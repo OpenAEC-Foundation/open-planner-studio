@@ -89,7 +89,6 @@
     "status_new": "Új",
     "status_dropped": "Elhagyott",
     "noBaseline": "Nincs aktív alapterv. Mentsen egy alaptervet, vagy állítson be egyet aktívként.",
-    "projectEndDelta": "Projektbefejezés: {{delta}} munkanap",
     "total": "Tevékenységek",
     "lateCount": "Később",
     "earlyCount": "Korábban"

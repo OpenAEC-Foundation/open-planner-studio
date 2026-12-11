@@ -1,7 +1,7 @@
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
-import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
+import type { WorkCalendar } from '@/types/calendar';
 import type { Baseline } from '@/types/baseline';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { ProjectSolveOptions } from '@/engine/scheduler/solveInput';
@@ -16,7 +16,7 @@ import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDate
 import { taskDateLabelIn, type TaskDateLabelOptions } from '@/utils/taskDateLabel';
 import { isDateOnly, isInstant, type InstantSide } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { progressState, taskWorkDays, type ProgressState } from '@/engine/scheduler/summaryProgress';
+import { progressState, taskWeightDays, taskWorkDays, type ProgressState } from '@/engine/scheduler/summaryProgress';
 import { type ReportingPeriod, type ResolvedPeriod, resolveReportingPeriod } from './reportingPeriod';
 import type { ReportTaskScope } from './reportTaskScope';
 
@@ -58,33 +58,19 @@ export function referenceDay(ctx: ReportContext): { day: string; statusDateMissi
 }
 
 
-export function statusMoment(ctx: Pick<ReportContext, 'statusDate' | 'calendar'>): Date | undefined {
-  return ctx.statusDate && isInstant(ctx.statusDate) && isHourModeCalendar(ctx.calendar) ? parseInstant(ctx.statusDate) : undefined;
+export function statusMoment(ctx: Pick<ReportContext, 'statusDate'>): Date | undefined {
+  return ctx.statusDate && isInstant(ctx.statusDate) ? parseInstant(ctx.statusDate) : undefined;
 }
 
-export function onHourCalendar(ctx: Pick<ReportContext, 'calendar' | 'calendars'>, t: Task): boolean {
-  return isHourModeCalendar(effectiveCalendarOf(t, ctx.calendar, ctx.calendars as WorkCalendar[]));
-}
-
-export function elapsedWorkFraction(eng: CalendarEngine, start: string, finish: string, day: string, moment?: Date): number {
-  if (!eng.isHourMode) {
-    const from = dayOf(start);
-    const to = dayOf(finish);
-    if (day < from) return 0;
-    if (day >= to) return 1;
-    const s = parseDate(from);
-    const total = eng.workDaysBetween(s, parseDate(to));
-    if (!(total > 0)) return 1;
-    return Math.min(1, Math.max(0, eng.workDaysBetween(s, parseDate(day)) / total));
-  }
+export function elapsedWorkFraction(eng: CalendarEngine, start: string, finish: string, day: string, moment?: Date, elapsed = false): number {
   const s = parseInstant(start);
   const f = isDateOnly(finish) ? new Date(parseDate(finish).getTime() + MS_PER_DAY) : parseInstant(finish);
   const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
   if (at <= s) return 0;
   if (at >= f) return 1;
-  const total = eng.measuredWorkdaysBetween(s, f);
-  if (!(total > 0)) return 1;
-  return Math.min(1, Math.max(0, eng.measuredWorkdaysBetween(s, at) / total));
+  const work = elapsed ? 0 : eng.workMinutesBetween(s, f);
+  const part = work > 0 ? eng.workMinutesBetween(s, at) / work : (at.getTime() - s.getTime()) / (f.getTime() - s.getTime());
+  return Math.min(1, Math.max(0, part));
 }
 
 export function referenceDayOf(statusDate: string | undefined, today: string): { day: string; statusDateMissing: boolean } {
@@ -103,8 +89,16 @@ export function scheduleSlip(t: Task, state: ProgressState, refDay: string): 'fi
   return undefined;
 }
 
-export function durationDays(ctx: ReportContext, t: Task): number {
+export function durationWeightDays(ctx: ReportContext, t: Task): number {
+  return taskWeightDays(t, ctx.calendar, ctx.calendars);
+}
+
+function exactDurationDays(ctx: ReportContext, t: Task): number {
   return taskWorkDays(t, ctx.calendar, ctx.calendars);
+}
+
+export function durationDays(ctx: ReportContext, t: Task): number {
+  return round1(exactDurationDays(ctx, t));
 }
 
 export function remainingDays(ctx: ReportContext, t: Task): number {
@@ -116,7 +110,7 @@ export function remainingDays(ctx: ReportContext, t: Task): number {
   } else if (t.time.remainingTime !== undefined) {
     return round1(t.time.remainingTime);
   }
-  return round1(durationDays(ctx, t) * (1 - t.time.completion));
+  return round1(exactDurationDays(ctx, t) * (1 - t.time.completion));
 }
 
 export function remainingMeasure(t: Task): MeasuredDuration {

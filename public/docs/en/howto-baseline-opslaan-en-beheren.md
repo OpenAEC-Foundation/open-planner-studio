@@ -44,7 +44,7 @@ Click the small wastebasket next to the baseline in the list. If you delete the 
 
 ### Variances in the task table
 
-Every baseline has six columns in the task table. Click the **+** at the right of the task list header (*Add column*) and open the category *Baseline*. Per baseline there are *Scheduled start*, *Scheduled finish*, *Duration*, *Start variance*, *Finish variance* and *Duration variance*, with the name of the baseline in front, for example *Baseline — Finish variance*. The variances are in work days: a plus is later, a minus is earlier. A task that is not in the baseline shows a dash (—) in those columns.
+Every baseline has six columns in the task table. Click the **+** at the right of the task list header (*Add column*) and open the category *Baseline*. Per baseline there are *Scheduled start*, *Scheduled finish*, *Duration*, *Start variance*, *Finish variance* and *Duration variance*, with the name of the baseline in front, for example *Baseline — Finish variance*. *Start variance* and *Finish variance* are in work days with one decimal, counted in working time on the project calendar; *Duration variance* is the current duration minus the baseline duration. A plus is later or longer, a minus is earlier or shorter. A task that is not in the baseline shows a dash (—) in those columns.
 
 ## Pitfalls and what the app does
 

@@ -89,7 +89,8 @@
     "status_new": "New",
     "status_dropped": "Dropped",
     "noBaseline": "No active baseline — save a baseline or set one active.",
-    "projectEndDelta": "Project end: {{delta}} work days",
+    "projectEndDelta_one": "Project end: {{delta}} work day",
+    "projectEndDelta_other": "Project end: {{delta}} work days",
     "total": "Tasks",
     "lateCount": "Later",
     "earlyCount": "Earlier"

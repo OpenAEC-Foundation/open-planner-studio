@@ -151,9 +151,9 @@ export const TUTORIAL_6: TutorialScript = {
         ...addColumn(l('Baseline', 'Baseline'), l('Basisplanning — Eindafwijking', 'Baseline — Finish variance')),
       ],
       expect: [
-        { see: { cell: { task: T.setout, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '0' },
-        { see: { cell: { task: T.excavate, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '1' },
-        { see: { cell: { task: T.handover, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '1' },
+        { see: { cell: { task: T.setout, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '0d' },
+        { see: { cell: { task: T.excavate, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '1d' },
+        { see: { cell: { task: T.handover, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: l('0,6d', '0.6d') },
       ],
     },
   ],

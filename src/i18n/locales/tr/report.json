@@ -89,7 +89,6 @@
     "status_new": "Yeni",
     "status_dropped": "Kaldırıldı",
     "noBaseline": "Etkin temel plan yok — bir temel plan kaydedin veya birini etkin olarak ayarlayın.",
-    "projectEndDelta": "Proje bitişi: {{delta}} iş günü",
     "total": "Görevler",
     "lateCount": "Daha geç",
     "earlyCount": "Daha erken"

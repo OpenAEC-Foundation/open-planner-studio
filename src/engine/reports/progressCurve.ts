@@ -3,10 +3,11 @@ import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceSideOf, varianceWorkDays } from '@/engine/variance';
 import { loadProgressOf, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
-  type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
+  type ReportContext, activityTasks, durationWeightDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { baselineHasCosts } from '@/types/baseline';
@@ -127,7 +128,7 @@ function dayEndingAt(ms: number): string {
 
 function workFraction(it: Weighted, win: Window, day: string, moment?: Date): number {
   const measure = it.cost?.measure;
-  if (!measure || !it.eng.isHourMode) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment);
+  if (!measure || !it.eng.isHourMode || isElapsedTask(it.task)) return elapsedWorkFraction(it.eng, win.startAt, win.finishAt, day, moment, isElapsedTask(it.task));
   const s = parseInstant(win.startAt);
   const f = new Date(momentOf(win.finishAt));
   const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
@@ -135,7 +136,8 @@ function workFraction(it: Weighted, win: Window, day: string, moment?: Date): nu
   if (at <= s) return 0;
   const between = (a: Date, b: Date) => (measure === 'minutes' ? it.eng.workMinutesBetween(a, b) : it.eng.measuredWorkdaysBetween(a, b));
   const total = between(s, f);
-  return total > 0 ? Math.min(1, Math.max(0, between(s, at) / total)) : 1;
+  const part = total > 0 ? between(s, at) / total : (at.getTime() - s.getTime()) / (f.getTime() - s.getTime());
+  return Math.min(1, Math.max(0, part));
 }
 
 function fractionAtMoment(it: Weighted, win: Window, ms: number): number {
@@ -279,7 +281,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     }
   } else {
     for (const t of leaves) {
-      const weight = durationDays(ctx, t);
+      const weight = durationWeightDays(ctx, t);
       if (!(weight > 0)) continue;
       items.push({ task: t, weight, eng: engines.forTask(t) });
       totalWeight += weight;
@@ -314,7 +316,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     return win(start, finish);
   };
   const actualScale = (w: Weighted) => (progressState(w.task) === 'complete' ? 1 : Math.min(1, Math.max(0, w.task.time.completion)));
-  const elapsedIn = (w: Window, it: Weighted) => (day: string, m?: Date) => elapsedWorkFraction(it.eng, w.startAt, w.finishAt, day, m);
+  const elapsedIn = (w: Window, it: Weighted) => (day: string, m?: Date) => elapsedWorkFraction(it.eng, w.startAt, w.finishAt, day, m, isElapsedTask(it.task));
 
   const byWork = new Map<Weighted, CostCurve>();
   const workCurve = (it: Weighted, cost: TaskCost) => {
@@ -451,7 +453,8 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     const finish = taskFinish(t);
     const bt = baseMap.get(t.id);
     const slip = scheduleSlip(t, state, ref) !== undefined;
-    const afterBaseline = !!bt && dayOf(finish) > dayOf(bt.finish);
+    const finishVariance = bt ? varianceWorkDays(engines.project, bt.finish, finish, varianceSideOf(bt, 'finish')) : undefined;
+    const afterBaseline = finishVariance !== undefined && finishVariance > 0;
     const late = slip || afterBaseline;
     const tf = t.time.totalFloat;
     const negative = Number.isFinite(tf) && tf < 0;
@@ -467,7 +470,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
       riskRows.push({
         taskId: t.id, wbs: t.wbsCode, name: t.name,
         baselineFinish: bt?.finish, finish,
-        finishVarianceDays: bt ? signedWorkDaysBetween(engines.forTask(t), bt.finish, finish) : undefined,
+        finishVarianceDays: finishVariance,
         totalFloat: tf, isCritical: t.time.isCritical, late,
       });
     }
@@ -485,7 +488,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     ?? (leaves.length ? leaves.map(taskFinish).sort()[leaves.length - 1] : undefined);
   const baselineFinish = ctx.baseline?.projectEnd;
   const finishVarianceDays = baselineFinish && forecastFinish
-    ? signedWorkDaysBetween(engines.project, baselineFinish, forecastFinish)
+    ? varianceWorkDays(engines.project, baselineFinish, forecastFinish, 'finish')
     : undefined;
 
   return {
