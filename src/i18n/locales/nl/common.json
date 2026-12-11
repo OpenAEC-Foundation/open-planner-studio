@@ -1961,7 +1961,7 @@
     "fromThisPc": "Van deze pc…",
     "saveTitle": "Opslaan op de site",
     "nameLabel": "Naam",
-    "saveHint": "Het project komt als nieuw IFC-bestand op de site. Daarna slaat Opslaan (Ctrl+S) daar een nieuwe versie op.",
+    "saveHint": "Het project komt als nieuw bestand op de site. Daarna slaat Opslaan (Ctrl+S) daar een nieuwe versie op.",
     "saveToSite": "Op de site opslaan",
     "toThisPc": "Op deze pc…"
   },

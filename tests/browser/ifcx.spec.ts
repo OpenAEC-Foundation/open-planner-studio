@@ -310,6 +310,10 @@ siteTest('IFCX op de site: openen, Ctrl+S als nieuwe versie en Opslaan als met e
   expect(second).toMatchObject({ id: null, name: 'Planning variant.ifcx', baseVersion: null });
   expect((JSON.parse(second.text) as { header: { ifcxVersion: string } }).header.ifcxVersion).toBe('ifcx_alpha');
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().filePath)).toBe('Planning variant.ifcx');
+  await expect.poll(() => activeDocument(page).then(d => d.isDirty)).toBe(false);
+  const savedTab = await page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+  await page.locator('.ops-tab-group').filter({ has: page.locator(`[data-ops-tab="${savedTab}"]`) }).locator('.ops-tab-close').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().siteFileId)).not.toBe('nieuw-1');
 
   await page.keyboard.press('Control+o');
   await expect(openDialog).toBeVisible();

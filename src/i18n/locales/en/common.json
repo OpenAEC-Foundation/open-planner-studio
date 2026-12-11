@@ -1961,7 +1961,7 @@
     "fromThisPc": "From this computer…",
     "saveTitle": "Save to the site",
     "nameLabel": "Name",
-    "saveHint": "The project is stored on the site as a new IFC file. After that, Save (Ctrl+S) stores a new version there.",
+    "saveHint": "The project is stored on the site as a new file. After that, Save (Ctrl+S) stores a new version there.",
     "saveToSite": "Save to site",
     "toThisPc": "On this computer…"
   },
