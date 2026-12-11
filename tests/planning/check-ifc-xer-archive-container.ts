@@ -117,8 +117,16 @@ expect('12 schema-2 accepteert geen ingespoten uitgebreide diagnosticschunk (str
 const projectLine = ifc.split('\n').find(line => line.includes('=IFCPROJECT('));
 if (!projectLine) throw new Error('IFCPROJECT ontbreekt in fixture');
 const duplicateProject = ifc.replace(projectLine, `${projectLine}\n${projectLine.replace(/^#[A-Za-z0-9_]+=/, '#999991=')}`);
-expect('13 archive-IFC met twee IFCPROJECT-entiteiten ⇒ structure',
-  dropsArchiveWith(duplicateProject, 'exact één IFCPROJECT', 'structure'));
+const secondProject = readIFC(duplicateProject);
+expect('13 archive-IFC met een tweede IFCPROJECT: het archief aan het eigen project blijft',
+  secondProject.xerSourceArchive !== undefined && secondProject.xerSourceProjectId === 'P6-ARCHIVE'
+  && sha256Hex(decodeXerSourceArchive(secondProject.xerSourceArchive)) === sha256Hex(bytes));
+const ownProjectRef = /^#([A-Za-z0-9_]+)=/.exec(projectLine)![1];
+const ownArchiveRelation = propertyRelationLine(ifc, psetId(ifc, 'OPS_XerSourceArchive'));
+const onBothRelation = ownArchiveRelation.replace(`(#${ownProjectRef})`, `(#${ownProjectRef},#999991)`);
+if (onBothRelation === ownArchiveRelation) throw new Error('Archiefrelatie naar het project ontbreekt in fixture');
+expect('13a archief aan twee IFCPROJECT-entiteiten ⇒ structure',
+  dropsArchiveWith(duplicateProject.replace(ownArchiveRelation, onBothRelation), 'hangt niet één-op-één', 'structure'));
 
 const selectorSetId = psetId(ifc, 'OPS_XerDocument');
 const selectorRelation = propertyRelationLine(ifc, selectorSetId);

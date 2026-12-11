@@ -119,6 +119,16 @@ functie van deze index en draait vóór de lezer. Een test eist dat de indeling 
 maakt. Dezelfde functie gebruikt de lezer, zodat indeling en lezer niet uiteen kunnen lopen. Ze neemt de huidige
 regels letterlijk over:
 
+- het eigen `IfcProject` (`chooseOwnProject` in `ownProject.ts`, knownbug 2920): bij meer dan één project het eerste
+  in bestandsvolgorde dat het eerste werkplan of het eerste live-schema verklaart (`IfcRelDeclares`), anders het eerste
+  met de owner history van dat werkplan (zelf of via een relatie naar het project), anders het eerste. Lezer (ook met
+  de flag uit), indeling, id-plan en merge gebruiken die ene regel; de bytes-route geeft de keuze van de scan aan de lezer (`projectStepId`). Een ander
+  project is vreemd en gaat met zijn psets byte-gelijk mee, ook met een `OPS_*`-naam; met de flag uit leest de lezer een
+  registerpset die alleen aan een ander project hangt niet. Een `OPS_CustomFields`- of `OPS_ActivityCodes`-sjabloon dat
+  alleen een ander project verklaart (`IfcRelDeclares`), is geen bron voor de eigen velden en codes, niet in de lezer en
+  niet in de indeling. Zo'n bestand komt uit een merge of federatie
+  (IfcOpenShell/Bonsai) die een ander project vooraan zet;
+
 - het werkplan dat de lezer kiest: het **eerste** `IfcWorkPlan` in het bestand (`ifcReader.ts:442, 1378`). Een tweede
   werkplan is vreemd en blijft byte-gelijk (§4.5). De writer schrijft het hele P-blok op de plek van het eerste P-stuk
   van de bron (§4.10). Het D-werkplan staat vóór elk ander werkplan, dus het blijft na opslaan het eerste (Opus en Sol,
@@ -175,7 +185,7 @@ anders niet (`IfcRelSequence` is D, stap 1):
 - **Eén keuze per eigenaar en naam** (fixronde 1 van #1641, 7 december 2026). Lezer, indeling, vastzetten, id-plan,
   writer en uitvoercontrole gebruiken dezelfde keuze van pset én relatie:
   - *Welke pset.* Voor het project en het live-schema kiest `readRegisterPset` per naam de eerste pset in
-    bestandsvolgorde die aan het eerste `IfcProject` of het eerste live-schema hangt, via elke vorm die de lezer kent:
+    bestandsvolgorde die aan het eigen `IfcProject` of het eerste live-schema hangt, via elke vorm die de lezer kent:
     een kale verwijzing of een `IfcPropertySetDefinitionSet`, ook in een relatie met meer objecten. De lezer leest op
     de bytes-route precies die pset (ook `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`; bij `OPS_Sequences`
     dus ook als meer bronnen dezelfde property hebben). Een tweede pset met dezelfde naam is vreemd.

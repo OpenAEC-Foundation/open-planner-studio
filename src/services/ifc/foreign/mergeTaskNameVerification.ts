@@ -26,7 +26,7 @@ export interface StepRecordRewrite extends StepByteRewrite {
 
 export type VerifiedPiece = VerifiedSlot | StepRecordRewrite;
 
-type RenameSelection = Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules'>;
+type RenameSelection = Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules' | 'project'>;
 type RenameClassification = { readonly classes: Uint8Array; readonly selection: RenameSelection };
 
 export interface RenameIndex {
@@ -58,9 +58,9 @@ export function renameSourceIndex(index: StepIndex, classes: Uint8Array, schedul
 }
 
 export function renameIndex(index: StepIndex, { classes, selection }: RenameClassification, literalCalendarIds: readonly string[]): RenameIndex {
-  const { inD, workPlan, liveSchedules } = selection;
+  const { inD, workPlan, liveSchedules, project } = selection;
   return { ...renameSourceIndex(index, classes, liveSchedules.length === 1 ? liveSchedules[0] : -1),
-    selection: { inD, workPlan, liveSchedules }, literalCalendarIds };
+    selection: { inD, workPlan, liveSchedules, project }, literalCalendarIds };
 }
 
 export function renamePieces(source: IfcSource, index: StepIndex, classification: RenameClassification, rename: TaskRename,

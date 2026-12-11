@@ -12,7 +12,7 @@ import type { IfcSourceSettlement, PendingIfcSource } from '@/services/importTyp
 import { withScanWorker, type ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
 import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
-import { ReaderScanFactsUnknown, type StepIdsOut } from '@/services/ifc/ifcReader';
+import { ReaderScanFactsUnknown, type ReaderScanFacts, type StepIdsOut } from '@/services/ifc/ifcReader';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 let passed = 0, failed = 0;
@@ -260,7 +260,7 @@ const ownOld = exampleText.replace("IFCAPPLICATION(#4,'0.2',", "IFCAPPLICATION(#
   .replace("'Set up site'", "'Pad C:\\map\\bestand'");
 {
   const bytes = encode(ownOld);
-  const factsOut: { value?: () => { planningTaskStepIds: ReadonlySet<string> } } = {};
+  const factsOut: { value?: () => ReaderScanFacts } = {};
   await readIFCWithXerReconstruction(ownOld, {}, { scanFactsOut: factsOut });
   const literalScan = scanForeignToOpenLiterally(bytes);
   check('de lezer leidt de planningstaken van een eigen 0.1-bestand zelf af, gelijk aan de letterlijke scan',

@@ -296,8 +296,6 @@ interface MergeIdPlan {
   readonly bySource: ReadonlyMap<number, { kind: string; id: string }>;
   readonly reserved: ReadonlySet<number>;
   readonly baselineHeads: ReadonlyMap<string, number>;
-  /** De stukken met `IfcProject`, in bronvolgorde. */
-  readonly projects: readonly number[];
   readonly appDuplicate?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   readonly carriedHistories?: readonly number[];
   readonly historyChain?: readonly number[];
@@ -370,16 +368,14 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
 }
 
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
-export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules'> },
+export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules' | 'project'> },
   stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
   bytes: Uint8Array, gap?: StepIdRange): MergeIdPlan {
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
   const inD = cls.selection.inD;
   const sid = (chunk: number) => Number(index.id(chunk));
-  const projects: number[] = [];
-  for (let i = 0; i < n; i++) if (index.isEntity(i) && index.type(i) === 'IFCPROJECT') projects.push(i);
-  const projectChunk = projects.length > 0 ? projects[0] : -1;
+  const projectChunk = cls.selection.project;
   const projectIsP = projectChunk >= 0 && isP(projectChunk);
   const keep = new Map<string, number>();
   const bySource = new Map<number, { kind: string; id: string }>();
@@ -560,7 +556,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     ...(appSourceId !== undefined ? { appSourceId } : {}),
     ...(carriedHistories.length > 0 ? { projectPartyInSettings: true } : {}),
   };
-  return { plan, keep, bySource, reserved, baselineHeads, projects, pinnedPsets, ...(appDuplicate ? { appDuplicate } : {}),
+  return { plan, keep, bySource, reserved, baselineHeads, pinnedPsets, ...(appDuplicate ? { appDuplicate } : {}),
     ...(carriedHistories.length > 0 ? { carriedHistories, historyChain, sharedChain } : {}) };
 }
 
@@ -688,13 +684,13 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     });
   }
   const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes, gap);
-  const { keep, bySource, reserved, baselineHeads, projects } = ids;
+  const { keep, bySource, reserved, baselineHeads } = ids;
   const plan: WriterMergeIds = {
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
   };
-  if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
+  if (cls.selection.projectAmbiguous) caseAt('meer-projecten', cls.selection.project, 'meer dan één IfcProject past even goed bij de planning');
   const gone = goneStepIds(source.stepIds, input);
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
@@ -1081,6 +1077,12 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       const want = pinnedOwner === undefined || carriedPinned.has(sid(pset))
         ? sourceProps(index, pset, p => !foreignMember.has(p))
         : ownPsetsOf.get(`${pinnedOwner}|${name}`)?.props;
+      if (pinnedOwner !== undefined && !carriedPinned.has(sid(pset))) {
+        const other = index.refsAt(r, 4).find(x => x >= 0 && x !== cls.selection.project && index.type(x) === 'IFCPROJECT');
+        if (other !== undefined && (!want || !sameProps(want, sourceProps(index, pset, p => !foreignMember.has(p))))) {
+          caseAt('meer-projecten', r, `${label(r)}: de pset ${name} veranderde, maar ${label(other)} deelt haar`);
+        }
+      }
       for (const owner of index.refsAt(r, 4).filter(x => x >= 0 && inD[x] && !rule.gone.has(sid(x)) && isOwnerOfKind(index.type(x), kind) && sid(x) !== pinnedOwner)) {
         const own = ownPsetsOf.get(`${sid(owner)}|${name}`);
         if (!own || !want || own.rels.some(rel => refList(rel.args[4]).length !== 1) || !sameProps(own.props, want)) {
@@ -2073,7 +2075,8 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
   const skip = (i: number) => cls.classes[i] === 4 && i !== scan.projectContext && !alsoRead.has(i);
   const bytes = concatParts(assemble(source, index, cls, block.map(line => line.text), skip, edits, new Map(), appended));
   return readIFCWithXerReconstruction(new TextDecoder('utf-8').decode(bytes), {}, {
-    planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP, stepTextCoding: foreignSourceTextCoding(source.bytes), textReadings: false,
+    planningTaskStepIds: new Set(taskIds.map(String)), projectDataInSettings: scan.projectNotP,
+    ...(scan.selection.project >= 0 ? { projectStepId: index.id(scan.selection.project) } : {}), stepTextCoding: foreignSourceTextCoding(source.bytes), textReadings: false,
   });
 }
 

@@ -29,6 +29,7 @@ import { isBaselineWorkControl } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
+import { chooseOwnProject, type OwnProjectChoice } from '../ownProject';
 
 export type ChunkClass = 'P' | 'C' | 'A' | 'V';
 const CLASS_NAMES: readonly (ChunkClass | undefined)[] = [undefined, 'P', 'C', 'A', 'V'];
@@ -55,6 +56,7 @@ interface PlanningSelection {
   readonly inD: Uint8Array;
   readonly registerPsets: ReadonlyMap<string, number>;
   readonly project: number;
+  readonly projectAmbiguous: boolean;
 }
 
 export interface Classification {
@@ -148,6 +150,33 @@ export function pinnedPsetOwner(index: StepIndex, isP: (i: number) => boolean, p
   return kind === 'project' ? project : kind === 'schedule' ? liveSchedule : -1;
 }
 
+export function ownProjectChunk(index: StepIndex, projects: readonly number[], workPlan: number, liveSchedule: number): OwnProjectChoice<number> {
+  if (projects.length < 2) return chooseOwnProject(projects, undefined);
+  const head = workPlan >= 0 ? workPlan : liveSchedule;
+  const planOwner = head >= 0 ? index.refAt(head, 1) : -1;
+  const declaresPlanning = new Set<number>(), withPlanningHistory = new Set<number>(), planningRelations = new Set<number>();
+  const ownTemplate = (x: number) => x >= 0 && index.type(x) === 'IFCPROPERTYSETTEMPLATE' && TEMPLATE_NAMES.has(index.name(x) ?? '');
+  for (const p of projects) {
+    if (planOwner >= 0 && index.refAt(p, 1) === planOwner) withPlanningHistory.add(p);
+    for (let k = index.inStart(p); k < index.inEnd(p); k++) {
+      const rel = index.inSource(k);
+      if (rel < 0 || index.inArg(k) !== 4) continue;
+      const type = index.type(rel);
+      if (type === 'IFCRELDECLARES') {
+        const declared = index.refsAt(rel, 5);
+        if (declared.some(x => x >= 0 && (x === workPlan || x === liveSchedule))) declaresPlanning.add(p);
+        if (planOwner >= 0 && index.refAt(rel, 1) === planOwner && declared.some(ownTemplate)) planningRelations.add(p);
+      } else if (type === 'IFCRELDEFINESBYPROPERTIES' && planOwner >= 0 && index.refAt(rel, 1) === planOwner) {
+        const pset = index.refAt(rel, 5);
+        if (pset >= 0 && index.type(pset) === 'IFCPROPERTYSET' && PSET_OWNER_KIND_BY_NAME.get(index.name(pset) ?? '') === 'project') {
+          planningRelations.add(p);
+        }
+      }
+    }
+  }
+  return chooseOwnProject(projects, { declaresPlanning, withPlanningHistory, planningRelations });
+}
+
 /** Is dit werkschema een baseline? Op het slot `PredefinedType` (`workControlSlots`), zoals de lezer. */
 function isBaselineSchedule(index: StepIndex, i: number): boolean {
   const wc = index.workControl(i);
@@ -182,9 +211,13 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const resources: number[] = [];
   const calendars: number[] = [];
   const registerCandidates = new Map<string, number[]>();
-  let project = -1;
+  const projects: number[] = [];
+  let dataSections = 0;
   for (let i = 0; i < n; i++) {
-    if (!index.isEntity(i)) continue;
+    if (!index.isEntity(i)) {
+      if (index.kind(i) === 'data') dataSections++;
+      continue;
+    }
     const t = index.type(i);
     if (t === 'IFCPROPERTYSET') {
       const name = index.name(i) ?? '';
@@ -193,7 +226,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
         if (list) list.push(i); else registerCandidates.set(name, [i]);
       }
     } else if (t === 'IFCPROJECT') {
-      if (project < 0) project = i;
+      if (dataSections === 1) projects.push(i);
     } else if (t === 'IFCWORKSCHEDULE') {
       schedules.push(i);
       if (isBaselineSchedule(index, i)) baseline[i] = 1; else live[i] = 1;
@@ -252,6 +285,8 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const tasks = allTasks.filter(i => !excluded[i]);
   for (const i of tasks) inD[i] = 1;
   const firstLive = schedules.find(s => live[s]) ?? -1;
+  const ownProject = ownProjectChunk(index, projects, workPlan, firstLive);
+  const project = ownProject.project ?? -1;
   const registerPsets = new Map<string, number>();
   for (const [name, candidates] of registerCandidates) {
     const owner = registerPsetOwner(name, { project: () => project, schedule: () => firstLive }) ?? -1;
@@ -321,15 +356,27 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
       && index.type(pred) === 'IFCTASK' && index.type(succ) === 'IFCTASK') sequences.push(i);
   }
   for (const s of sequences) inD[s] = 1;
-  return { workPlan, liveSchedules, ownBaselines, tasks, resources, calendars, sequences, inD, registerPsets, project };
+  return { workPlan, liveSchedules, ownBaselines, tasks, resources, calendars, sequences, inD, registerPsets, project, projectAmbiguous: ownProject.ambiguous };
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
-function structureTemplates(index: StepIndex): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
+function declaredByOtherProject(index: StepIndex, template: number, project: number): boolean {
+  let other = false;
+  for (let k = index.inStart(template); k < index.inEnd(template); k++) {
+    const rel = index.inSource(k);
+    if (rel < 0 || index.inArg(k) !== 5 || index.type(rel) !== 'IFCRELDECLARES') continue;
+    const relating = index.refAt(rel, 4);
+    if (relating === project) return false;
+    if (relating >= 0 && index.type(relating) === 'IFCPROJECT') other = true;
+  }
+  return other;
+}
+
+function structureTemplates(index: StepIndex, project: number): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
   const codeTypes: { name: string; codes: string[] }[] = [];
   const fieldNames: string[] = [];
   for (let i = 0; i < index.count; i++) {
-    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
+    if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE' || declaredByOtherProject(index, i, project)) continue;
     const setName = index.name(i);
     for (const tmpl of index.refsAt(i, 6)) {
       if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') continue;
@@ -345,12 +392,12 @@ function structureTemplates(index: StepIndex): { codeTypes: { name: string; code
   return { codeTypes, fieldNames };
 }
 
-function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
+function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>, project: number): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
   const unreadable = new Set<string>();
   let templates: ReturnType<typeof structureTemplates> | undefined;
-  const fromTemplates = () => templates ??= structureTemplates(index);
+  const fromTemplates = () => templates ??= structureTemplates(index, project);
   const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
   const meta = registerPsets.get(PSET.StructureMeta);
   for (const i of meta === undefined ? [] : [meta]) {
@@ -413,7 +460,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       case 'calendar': return x >= 0 && inD[x] === 1 && isType(x, 'IFCWORKCALENDAR');
     }
   };
-  const structure = structureNames(index, selection.registerPsets);
+  const structure = structureNames(index, selection.registerPsets, selection.project);
 
   // ── Stap 2: R ──
   const inR = new Uint8Array(n);
@@ -439,7 +486,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       case 'IFCRELAGGREGATES':
         return workPlan >= 0 && index.refAt(i, 4) === workPlan && targetsAt(index, i, 5).every(dSchedule);
       case 'IFCRELDECLARES':
-        return isType(index.refAt(i, 4), 'IFCPROJECT') && targetsAt(index, i, 5)
+        return selection.project >= 0 && index.refAt(i, 4) === selection.project && targetsAt(index, i, 5)
           .every(x => isType(x, 'IFCPROPERTYSETTEMPLATE') && TEMPLATE_NAMES.has(index.name(x) ?? ''));
       case 'IFCRELDEFINESBYPROPERTIES': {
         const pset = index.refAt(i, 5);

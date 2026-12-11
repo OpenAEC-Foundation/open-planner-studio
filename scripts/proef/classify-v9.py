@@ -51,6 +51,7 @@ if kw[-1] != 'END-ISO-10303-21': fout('geen END-ISO-10303-21;')
 # END-ISO-10303-21. Elke afwijking (ontbrekende ENDSEC, statement buiten een sectie) is ongeschikte invoer.
 if len(kw) < 2 or kw[1] != 'HEADER': fout('geen HEADER; na ISO-10303-21;')
 staat = 'kop'
+datasectie, sectie = 0, {}
 for st, body in sts[2:-1]:
     if staat == 'kop':
         if body == 'ENDSEC': staat = 'tussen'; continue
@@ -59,7 +60,7 @@ for st, body in sts[2:-1]:
         if not re.fullmatch(r'[A-Z][A-Z0-9_]*\s*\(.*\)', body, re.S): fout(f'onbekend statement in HEADER: {body[:40]!r}')
         continue
     if staat == 'tussen':
-        if body == 'DATA' or re.fullmatch(r'DATA\s*\(.*\)', body, re.S): staat = 'data'; continue
+        if body == 'DATA' or re.fullmatch(r'DATA\s*\(.*\)', body, re.S): staat = 'data'; datasectie += 1; continue
         fout(f'statement buiten een sectie: {body[:40]!r}')
     if body == 'ENDSEC': staat = 'tussen'; continue
     m = re.fullmatch(r'#(\d+)\s*=\s*([A-Z0-9_]+)\s*\((.*)\)', body, re.S)
@@ -69,7 +70,7 @@ for st, body in sts[2:-1]:
     if n_id in ents: fout(f'#{n_id} komt twee keer voor')
     # Knownbug 1007: de TS-scanner rekent in int32 en weigert een `#id` boven 2^31 − 1 met de reden `id-te-groot`.
     if n_id > 2147483647: fout(f'#{n_id} is groter dan 2147483647 (id-te-groot)')
-    ents[n_id] = (m.group(2), m.group(3)) if m else ('COMPLEX', m2.group(2)); pos[n_id] = st
+    ents[n_id] = (m.group(2), m.group(3)) if m else ('COMPLEX', m2.group(2)); pos[n_id] = st; sectie[n_id] = datasectie
 if staat == 'kop': fout('HEADER zonder ENDSEC')
 if staat == 'data': fout('DATA zonder ENDSEC')
 if not ents: fout('0 entiteiten')
@@ -163,12 +164,45 @@ plans = {min(allplans, key=lambda i: pos[i])} if allplans else set()  # de lezer
 agg_sched = set()
 for i in ents:
     if ty[i] == 'IFCRELAGGREGATES' and r1(i, 4) in plans: agg_sched |= {x for x in rl(i, 5) if x in sched}
-proj = {i for i in ents if ty[i] == 'IFCPROJECT'}
+def eigen_project():
+    # chooseOwnProject (ownProject.ts): alleen projecten uit de eerste datasectie (die de lezer leest); dan op rang: verklaart
+    # het werkplan of het eerste live-schema, dan de owner history van het werkplan op het project zelf, dan een eigen
+    # relatie onder die owner history (een registerpset van het project, of een eigen template). Bij een gelijke stand
+    # op een rang het eerste; zonder bewijs het eerste. Eén doorloop over de relaties.
+    projecten = sorted((i for i in ents if ty[i] == 'IFCPROJECT' and sectie[i] == 1), key=lambda i: pos[i])
+    if len(projecten) < 2: return projecten[0] if projecten else None
+    eerste_live = min(live, key=lambda i: pos[i]) if live else None
+    plan = min(allplans, key=lambda i: pos[i]) if allplans else None
+    planning = {x for x in (plan, eerste_live) if x is not None}
+    def oh(i):
+        r = r1(i, 1) if len(args[i]) > 1 else None
+        return r if r in ents else None
+    kop = plan if plan is not None else eerste_live
+    plan_oh = oh(kop) if kop is not None else None
+    kandidaat = set(projecten)
+    verklaart, eigen_relatie = set(), set()
+    for i in ents:
+        if ty[i] == 'IFCRELDECLARES' and r1(i, 4) in kandidaat:
+            verklaard = rl(i, 5)
+            if any(x in planning for x in verklaard): verklaart.add(r1(i, 4))
+            if plan_oh is not None and oh(i) == plan_oh and any(ty.get(x) == 'IFCPROPERTYSETTEMPLATE' and name(x) in ('OPS_CustomFields', 'OPS_ActivityCodes') for x in verklaard):
+                eigen_relatie.add(r1(i, 4))
+        elif ty[i] == 'IFCRELDEFINESBYPROPERTIES' and plan_oh is not None and oh(i) == plan_oh:
+            ps = r1(i, 5)
+            if ty.get(ps) == 'IFCPROPERTYSET' and OWNER_KIND.get(name(ps)) == 'project':
+                eigen_relatie |= {x for x in rl(i, 4) if x in kandidaat}
+    met_plan = {p for p in projecten if plan_oh is not None and oh(p) == plan_oh}
+    for rang in (verklaart, met_plan, eigen_relatie):
+        raak = [p for p in projecten if p in rang]
+        if raak: return raak[0]
+    return projecten[0]
+eigen = eigen_project()
+proj = {eigen} if eigen is not None else set()
 pset_rels = defaultdict(list)
 for i in ents:
     if ty[i] == 'IFCRELDEFINESBYPROPERTIES':
         for x in rl(i, 5): pset_rels[x].append(i)
-owner_of = {'project': min(proj, key=lambda i: pos[i]) if proj else None, 'schedule': min(live, key=lambda i: pos[i]) if live else None}
+owner_of = {'project': eigen, 'schedule': min(live, key=lambda i: pos[i]) if live else None}
 chosen = {}
 for i in sorted(ents, key=lambda i: pos[i]):
     if ty[i] != 'IFCPROPERTYSET' or OWNER_KIND.get(name(i)) not in owner_of or name(i) in chosen: continue
@@ -203,7 +237,14 @@ for i in ents:
             if isinstance(meta.get('activityCodeTypes'), list):
                 sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
             if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
+verklaard = defaultdict(set)
 for i in ents:
+    if ty[i] == 'IFCRELDECLARES':
+        for x in rl(i, 5): verklaard[x].add(r1(i, 4))
+def ander_sjabloon(i):
+    return eigen not in verklaard[i] and any(ty.get(p) == 'IFCPROJECT' for p in verklaard[i])
+for i in ents:
+    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and ander_sjabloon(i): continue
     if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_CustomFields':
         cf_names |= {pname(x) for x in refs[i] if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE'}
     if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_ActivityCodes':
@@ -274,6 +315,10 @@ vreemde_herkomst = {i for i in D | R if len(args[i]) > 1 and app_of(r1(i, 1)) !=
 oh_starts = [r1(i, 1) for i in vreemde_herkomst if r1(i, 1) is not None]
 # v20: Creators (argument 7) van werkplan en werkschema is een constant #-slot; zijn doelen zijn startpunten van Ext.
 oh_starts += [x for i in D if ty[i] in ('IFCWORKPLAN', 'IFCWORKSCHEDULE') for x in rl(i, 7)]
+eerste_plan = min(allplans, key=lambda i: pos[i]) if allplans else None
+plan_eigenaar = r1(eerste_plan, 1) if eerste_plan is not None and len(args[eerste_plan]) > 1 else None
+if plan_eigenaar in ents:
+    oh_starts += [i for i in ents if ty[i] == 'IFCPROJECT' and (r1(i, 1) if len(args[i]) > 1 else None) != plan_eigenaar]
 Ext, todo = set(), [i for i in ents if i not in Own] + oh_starts
 seen = set()
 while todo:

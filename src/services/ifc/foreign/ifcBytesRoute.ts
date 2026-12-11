@@ -197,8 +197,15 @@ export function readFitsScan(early: ReadBeforeScan, scan: ForeignScanResult): bo
   return scan.counts.V === 0 && factsFitScan(early, scan);
 }
 
+function sameProject(scan: ForeignScanResult, read: string | undefined): boolean {
+  const project = scan.selection.project;
+  if (project < 0 || read === undefined) return project < 0 && read === undefined;
+  return /^\d+$/.test(read) && Number(read) === scan.chunkIds[project];
+}
+
 function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult): boolean {
-  return sameIds(early.facts().planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks));
+  const facts = early.facts();
+  return sameProject(scan, facts.projectStepId) && sameIds(facts.planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks));
 }
 
 /** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
@@ -440,6 +447,7 @@ function selectionMismatch(scan: ForeignScanResult, stepIds: Readonly<Record<str
   if (!sameIds(calendars, chunkStepIds(scan, sel.calendars))) return 'kalenders';
   const sequences = chunkStepIds(scan, sel.sequences);
   for (const id of sequenceIds) if (!sequences.has(stepNumber(id))) return 'relaties';
+  if (!sameProject(scan, stepIds[ifcObjectSeed('proj', projectId)])) return 'project';
   const one = (chunk: number) => (chunk >= 0 ? String(scan.chunkIds[chunk]) : undefined);
   if (stepIds[ifcObjectSeed('wp', projectId)] !== one(sel.workPlan)) return 'werkplan';
   if (stepIds[ifcObjectSeed('ws', projectId)] !== one(sel.liveSchedule)) return 'werkschema';

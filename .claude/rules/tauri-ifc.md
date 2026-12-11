@@ -241,8 +241,10 @@ resource of taak), de soort waar de writer hem met een eigen relatie op zet. De 
 `IfcRelDefinesByProperties` alleen R met precies één related van die soort; een registerpset aan een ander object is
 vreemd en gaat byte-gelijk mee, een extra relatie naar een eigen pset wordt A. Eén keuze per eigenaar en naam geldt in
 lezer, indeling, vastzetten, id-plan, writer en uitvoercontrole (ontwerp §4.2, *Eén keuze per eigenaar en naam*). Voor
-project en live-schema kiest `readRegisterPset` per naam de eerste pset in bestandsvolgorde die aan het eerste
-`IfcProject` of het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
+project en live-schema kiest `readRegisterPset` per naam de eerste pset in bestandsvolgorde die aan het eigen
+`IfcProject` (`chooseOwnProject` in `ownProject.ts`: het project dat het werkplan verklaart, anders dat met de owner
+history van het werkplan, anders het eerste; lezer, indeling, id-plan en merge delen die regel, ook met de flag uit) of
+het eerste live-schema hangt, kaal of in een `IfcPropertySetDefinitionSet`; `selectPlanning`
 (`registerPsets`) en de lezer (`registerPsetsRead`, ook voor `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`)
 gebruiken die ene functie, de lezer alleen op de bytes-route (`planningTaskStepIds` of `scanFactsOut`; met de flag uit
 leest hij zoals main). De eigen relatie van een pset is de eerste directe relatie (laatste argument een kale `#n` in de
@@ -944,7 +946,7 @@ al open model boven de drempel), `tests/mcp/cases-doc-file.ts` (de app) en `test
 
 De bytes-route geeft `selectPlanning` mee via de bestaande leesopties. Alleen daar kiest `extractProject` voor auteur en
 bedrijf de eigen (`IFCAPPLICATION` identifier `OPS`) owner history van `IfcProject`, daarna die van het werkplan, daarna
-de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het (eerste)
+de eerste owner history. Alleen een `OPS_ProjectSettings` die via `IfcRelDefinesByProperties` aan het eigen
 `IfcProject` hangt telt (`projectSettingsSets`); een set aan een taak of ander object nooit, en op de bytes-route
 alleen de eerste zo'n set (`readRegisterPset`, zie *Het register van de eigen psets*). Op de bytes-route winnen
 `Author`/`Organization` uit die set, ook bewust leeg. Met de flag uit alleen met het merkteken van de merge

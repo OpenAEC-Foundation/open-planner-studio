@@ -150,7 +150,7 @@ export function nativeRenameIndex(source: IfcSource, scanned?: StepIndex, known?
     if (chunk < first || chunk >= foreignAt || classes[chunk] !== 1 || index.type(chunk) !== 'IFCTASK' || inD[chunk]) return undefined;
     inD[chunk] = 1;
   }
-  return { ...scope.renameSource, selection: { inD, workPlan, liveSchedules: [schedule] },
+  return { ...scope.renameSource, selection: { inD, workPlan, liveSchedules: [schedule], project: index.chunkOf(String(recoveryPlan.project)) },
     literalCalendarIds: written.literalCalendarIds, recoveryPlan,
     taskSpans: written.taskSpans, taskProperties: written.taskProperties,
     taskStructure: { first, foreignAt, lineOffset: header.length - first, emitted: written.emitted, rootGuids: scope.rootGuids } };
