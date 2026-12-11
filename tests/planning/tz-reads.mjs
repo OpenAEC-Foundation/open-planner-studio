@@ -10,6 +10,7 @@ const LOCAL_DATE_METHODS = [
 const ZONED_ISO = /^[+-]?\d{4,6}(-\d{2}(-\d{2})?)?$|(Z|[+-]\d{2}(:?\d{2})?)$/i;
 
 const READ_SITES_KEPT = 40;
+const currentMoments = new WeakSet();
 const readSites = new Set();
 
 function noteRead(api) {
@@ -22,7 +23,9 @@ function noteRead(api) {
 }
 
 const hasTimeZone = (options) => options !== null && typeof options === 'object' && options.timeZone !== undefined;
-const parsesAsLocal = (value) => typeof value === 'string' && !ZONED_ISO.test(value.trim());
+const OriginalDate = Date;
+const originalParse = Date.parse;
+const parsesAsLocal = (value) => typeof value === 'string' && !ZONED_ISO.test(value.trim()) && !Number.isNaN(originalParse.call(OriginalDate, value));
 
 for (const name of LOCAL_DATE_METHODS) {
   const original = Date.prototype[name];
@@ -32,7 +35,7 @@ for (const name of LOCAL_DATE_METHODS) {
     writable: true,
     value: {
       [name](...args) {
-        if (!(takesOptions && hasTimeZone(args[1]))) noteRead(`Date#${name}`);
+        if (!currentMoments.has(this) && !(takesOptions && hasTimeZone(args[1]))) noteRead(`Date#${name}`);
         return original.apply(this, args);
       },
     }[name],
@@ -43,17 +46,17 @@ const originalToPrimitive = Date.prototype[Symbol.toPrimitive];
 Object.defineProperty(Date.prototype, Symbol.toPrimitive, {
   configurable: true,
   value: function (hint) {
-    if (hint !== 'number') noteRead('Date als tekst');
+    if (hint !== 'number' && !currentMoments.has(this)) noteRead('Date als tekst');
     return originalToPrimitive.call(this, hint);
   },
 });
 
-const OriginalDate = Date;
-const originalParse = Date.parse;
 globalThis.Date = new Proxy(OriginalDate, {
   construct(target, args, newTarget) {
     if (args.length >= 2 || parsesAsLocal(args[0])) noteRead(`new Date(${args.length >= 2 ? 'jaar, maand, …' : JSON.stringify(args[0])})`);
-    return Reflect.construct(target, args, newTarget);
+    const date = Reflect.construct(target, args, newTarget);
+    if (args.length === 0) currentMoments.add(date);
+    return date;
   },
   apply(target, self, args) {
     noteRead('Date()');
