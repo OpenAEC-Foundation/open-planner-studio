@@ -14,6 +14,20 @@ function sniffMime(bytes: Uint8Array): ProjectLogoMime | undefined {
   return undefined;
 }
 
+const PNG_SIGNATURE_BYTES = 8;
+
+function isAnimatedPng(bytes: Uint8Array): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = PNG_SIGNATURE_BYTES;
+  while (at + 8 <= bytes.length) {
+    const type = String.fromCharCode(bytes[at + 4], bytes[at + 5], bytes[at + 6], bytes[at + 7]);
+    if (type === 'acTL') return true;
+    if (type === 'IDAT' || type === 'IEND') return false;
+    at += 12 + view.getUint32(at);
+  }
+  return false;
+}
+
 function loadImage(blob: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(blob);
   return new Promise<HTMLImageElement>((resolve, reject) => {
@@ -21,6 +35,9 @@ function loadImage(blob: Blob): Promise<HTMLImageElement> {
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('logo-unreadable'));
     image.src = url;
+  }).then(async image => {
+    await image.decode();
+    return image;
   }).finally(() => URL.revokeObjectURL(url));
 }
 
@@ -33,9 +50,7 @@ function targetSize(width: number, height: number): { width: number; height: num
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-async function rasterize(blob: Blob, isSvg: boolean): Promise<LogoImportResult> {
-  let image: HTMLImageElement;
-  try { image = await loadImage(blob); } catch { return { refusal: 'unreadable' }; }
+async function rasterize(image: HTMLImageElement, isSvg: boolean): Promise<LogoImportResult> {
   const naturalWidth = image.naturalWidth || (isSvg ? SVG_FALLBACK_SIDE_PX : 0);
   const naturalHeight = image.naturalHeight || (isSvg ? SVG_FALLBACK_SIDE_PX : 0);
   if (naturalWidth < 1 || naturalHeight < 1) return { refusal: 'unreadable' };
@@ -71,12 +86,18 @@ async function rasterize(blob: Blob, isSvg: boolean): Promise<LogoImportResult> 
 export async function importLogoFile(file: File): Promise<LogoImportResult> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = sniffMime(bytes);
-  if (mime) {
-    const logo = logoFromBytes(bytes, mime);
-    if (logo) return { logo };
+  const isSvg = !mime && (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name));
+  let image: HTMLImageElement;
+  try {
+    image = await loadImage(new Blob([bytes], { type: mime ?? (isSvg ? 'image/svg+xml' : file.type || 'application/octet-stream') }));
+  } catch {
+    return { refusal: 'unreadable' };
   }
-  const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
-  return rasterize(new Blob([bytes], { type: isSvg ? 'image/svg+xml' : file.type || 'application/octet-stream' }), isSvg);
+  if (mime && !(mime === 'image/png' && isAnimatedPng(bytes))) {
+    const logo = logoFromBytes(bytes, mime);
+    if (logo && logo.width === image.naturalWidth && logo.height === image.naturalHeight) return { logo };
+  }
+  return rasterize(image, isSvg);
 }
 
 export function logoDataUrl(logo: ProjectLogo): string {

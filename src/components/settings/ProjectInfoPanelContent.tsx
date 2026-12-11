@@ -436,7 +436,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           <p className="settings-hint">{tCommon('houseStyle.companyHint')}</p>
         </div>
 
-        <details className="flex flex-col gap-2" data-ops-project-house-style open={houseStyleInitiallyOpen}>
+        <details className="flex flex-col gap-2" data-ops-project-house-style open={houseStyleInitiallyOpen}
+          onKeyDown={e => { if (e.key === 'Enter' && enterActivatesItself(e.target)) e.stopPropagation(); }}>
           <summary className="text-text-secondary font-medium cursor-pointer">{tCommon('houseStyle.section')}</summary>
           <div className="flex flex-col gap-3 pt-2">
             <HouseStyleEditor value={draftHouseStyle} onChange={applyHouseStyleDraft} scope="project" />
@@ -586,3 +587,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     );
   },
 );
+
+function enterActivatesItself(target: EventTarget): boolean {
+  return target instanceof HTMLButtonElement || (target instanceof HTMLElement && target.tagName === 'SUMMARY');
+}

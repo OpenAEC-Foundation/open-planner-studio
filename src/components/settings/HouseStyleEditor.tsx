@@ -36,6 +36,8 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
   const fileInput = useRef<HTMLInputElement>(null);
   const [refusal, setRefusal] = useState<LogoImportRefusal | null>(null);
   const [importing, setImporting] = useState(false);
+  const latest = useRef(value);
+  useEffect(() => { latest.current = value; });
   const contact = value.contact ?? {};
   const setContact = (patch: Partial<ProjectContact>) => onChange({ ...value, contact: { ...contact, ...patch } });
 
@@ -46,7 +48,7 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
       const result = await importLogoFile(file);
       if ('logo' in result) {
         setRefusal(null);
-        onChange({ ...value, logo: result.logo });
+        onChange({ ...latest.current, logo: result.logo });
       } else {
         setRefusal(result.refusal);
       }

@@ -1790,6 +1790,16 @@ for (const schema of IFC_SCHEMAS) {
     addressLines: ['Kade 7', '2e verdieping'], postalCode: '3011 AA', town: 'Rotterdam', country: 'NL',
     phone: '010 123 45 67', email: 'info@kade.nl', website: 'https://kade.nl',
   }), `huisstijl: adressen van een ander programma (IFC2X3-telecom zonder MessagingIDs) worden gelezen (${JSON.stringify(foreign.project.contact)})`);
+  const offices = written.split('\n');
+  offices[orgIndex] = offices[orgIndex].replace(/,\$\);$/, `,(#${next},#${next + 1},#${next + 2},#${next + 3}));`);
+  offices.splice(orgIndex, 0,
+    `#${next}=IFCPOSTALADDRESS(.OFFICE.,$,$,$,('Markt 1'),$,'Delft',$,$,$);`,
+    `#${next + 1}=IFCTELECOMADDRESS(.OFFICE.,$,$,$,$,$,('delft@bouw.nl'),$);`,
+    `#${next + 2}=IFCPOSTALADDRESS(.OFFICE.,$,$,$,('Kleiweg 3'),$,'Gouda',$,'2801 AA','NL');`,
+    `#${next + 3}=IFCTELECOMADDRESS(.OFFICE.,$,$,('0182 123 456'),$,$,('gouda@bouw.nl'),'https://gouda.example');`);
+  const twoOffices = readIFC(offices.join('\n'));
+  assert(JSON.stringify(twoOffices.project.contact) === JSON.stringify({ addressLines: ['Markt 1'], town: 'Delft', email: 'delft@bouw.nl' }),
+    `huisstijl: bij twee kantoren komt het contact uit het eerste postadres en het eerste telecomrecord, zonder velden van het tweede (${JSON.stringify(twoOffices.project.contact)})`);
   const again = readIFC(writeIFC(foreign));
   assert(JSON.stringify(again.project.contact) === JSON.stringify(foreign.project.contact), 'huisstijl: gelezen adressen gaan ongewijzigd een tweede ronde door');
   for (const schema of IFC_SCHEMAS) {

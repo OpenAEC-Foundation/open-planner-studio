@@ -115,6 +115,7 @@ import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
+import { CONTACT_TEXT_KEYS, normalizeContact } from '@/utils/houseStyle';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -553,6 +554,11 @@ interface Pairing {
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
  *  normalisatie `id`; een eigen owner history naast een gedeelde van de bron). */
 const ADDRESS_TYPES = ['IFCPOSTALADDRESS', 'IFCTELECOMADDRESS'] as const;
+const CONTACT_FIELDS = ['addressLines', ...CONTACT_TEXT_KEYS] as const;
+const ADDRESS_SLOT_FIELDS: Readonly<Record<typeof ADDRESS_TYPES[number], Readonly<Record<number, typeof CONTACT_FIELDS[number]>>>> = {
+  IFCPOSTALADDRESS: { 4: 'addressLines', 6: 'town', 8: 'postalCode', 9: 'country' },
+  IFCTELECOMADDRESS: { 3: 'phone', 6: 'email', 7: 'website' },
+};
 
 const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
@@ -1613,6 +1619,8 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
   const pa = domain.project as unknown as Record<string, unknown>;
   const pb = pristine.project as unknown as Record<string, unknown>;
   for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) if (json(pa[k]) !== json(pb[k])) keys.add(`project.${k}`);
+  const contactA = normalizeContact(domain.project.contact), contactB = normalizeContact(pristine.project.contact);
+  for (const k of CONTACT_FIELDS) if (json(contactA?.[k]) !== json(contactB?.[k])) keys.add(`project.contact.${k}`);
   // `baselineOrphanGuids` is geen planning maar wat de lezer voor een weesrij aannam (PR 12e); de baselines zelf tellen hier wel.
   const skip = new Set(['tasks', 'sequences', 'resources', 'assignments', 'calendar', 'resourceCalendars', 'project', 'ifcSource', 'writeMode',
     'baselineOrphanGuids', 'baselineRawOrphanTaskGuids']);
@@ -2716,7 +2724,10 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
     return f ? `projectveld ${f} (${name})` : undefined;
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
-  if ((ADDRESS_TYPES as readonly string[]).includes(type) && field('contact')) return 'contactgegevens';
+  if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
+    const slotField = ADDRESS_SLOT_FIELDS[type as typeof ADDRESS_TYPES[number]][arg];
+    return field('contact') && (d.whole || (slotField !== undefined && field(`contact.${slotField}`))) ? 'contactgegevens' : undefined;
+  }
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
   // met de naam van die code).

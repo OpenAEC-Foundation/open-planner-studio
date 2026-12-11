@@ -144,6 +144,19 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
 }
 
 
+function projectHasUserData(project: Project): boolean {
+  return project.name !== '' || project.description !== '' || project.author !== '' || project.company !== ''
+    || project.contact !== undefined || project.logo !== undefined;
+}
+
+function isPristineDocument(st: {
+  tasks: readonly unknown[]; sequences: readonly unknown[]; resources: readonly unknown[];
+  filePath: string | null; isDirty: boolean; project: Project;
+}): boolean {
+  return st.tasks.length === 0 && st.sequences.length === 0 && st.resources.length === 0
+    && st.filePath === null && !st.isDirty && !projectHasUserData(st.project);
+}
+
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
   project: createDefaultProject(),
   calendar: createDefaultCalendar(),
@@ -366,11 +379,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   },
 
   createNewProject: (opts) => {
-    const st = get();
-    const pristine =
-      st.tasks.length === 0 && st.sequences.length === 0 && st.resources.length === 0 &&
-      st.filePath === null && !st.isDirty;
-    if (!pristine) get().newDocument();
+    if (!isPristineDocument(get())) get().newDocument();
 
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);

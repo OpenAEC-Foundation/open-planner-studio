@@ -1,4 +1,4 @@
-import type { Project, ProjectContact, ProjectLogo, ProjectLogoMime } from '@/types/project';
+import type { ProjectContact, ProjectLogo, ProjectLogoMime } from '@/types/project';
 
 export const PROJECT_LOGO_MAX_BYTES = 196_608;
 export const PROJECT_LOGO_MAX_SIDE_PX = 1200;
@@ -115,14 +115,6 @@ export function logoFromStored(mime: unknown, data: unknown): ProjectLogo | unde
 
 export function logoBytes(logo: ProjectLogo): Uint8Array {
   return base64ToBytes(logo.data) ?? new Uint8Array();
-}
-
-export function houseStyleOf(project: Pick<Project, 'company' | 'contact' | 'logo'>): HouseStyle {
-  return {
-    ...(project.company ? { company: project.company } : {}),
-    ...(normalizeContact(project.contact) ? { contact: normalizeContact(project.contact) } : {}),
-    ...(project.logo ? { logo: project.logo } : {}),
-  };
 }
 
 export function isEmptyHouseStyle(style: HouseStyle): boolean {

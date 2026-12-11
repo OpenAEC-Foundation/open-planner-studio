@@ -1512,21 +1512,19 @@ function stepTextList(token: string | undefined): string[] {
 }
 
 function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>): ProjectContact | undefined {
-  const contact: ProjectContact = {};
-  for (const ref of parseRefs(org.args[4] ?? '')) {
-    const address = entityMap.get(ref);
-    if (address?.type === 'IFCPOSTALADDRESS') {
-      const lines = stepTextList(address.args[4]);
-      if (lines.length > 0 && !contact.addressLines) contact.addressLines = lines;
-      contact.town ??= ifcSlotText(address.args[6]) || undefined;
-      contact.postalCode ??= ifcSlotText(address.args[8]) || undefined;
-      contact.country ??= ifcSlotText(address.args[9]) || undefined;
-    } else if (address?.type === 'IFCTELECOMADDRESS') {
-      contact.phone ??= stepTextList(address.args[3])[0];
-      contact.email ??= stepTextList(address.args[6])[0];
-      contact.website ??= ifcSlotText(address.args[7]) || undefined;
-    }
-  }
+  const addresses = parseRefs(org.args[4] ?? '').map(ref => entityMap.get(ref));
+  const postal = addresses.find(address => address?.type === 'IFCPOSTALADDRESS');
+  const telecom = addresses.find(address => address?.type === 'IFCTELECOMADDRESS');
+  const lines = postal ? stepTextList(postal.args[4]) : [];
+  const contact: ProjectContact = {
+    ...(lines.length > 0 ? { addressLines: lines } : {}),
+    town: postal ? ifcSlotText(postal.args[6]) || undefined : undefined,
+    postalCode: postal ? ifcSlotText(postal.args[8]) || undefined : undefined,
+    country: postal ? ifcSlotText(postal.args[9]) || undefined : undefined,
+    phone: telecom ? stepTextList(telecom.args[3])[0] : undefined,
+    email: telecom ? stepTextList(telecom.args[6])[0] : undefined,
+    website: telecom ? ifcSlotText(telecom.args[7]) || undefined : undefined,
+  };
   return normalizeContact(contact);
 }
 

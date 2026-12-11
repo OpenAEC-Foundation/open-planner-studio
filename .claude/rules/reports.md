@@ -257,6 +257,9 @@ het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders 
 
 **Huisstijl in de kop en voet** (#1604): logo en contactgegevens komen uit het project (`Project.logo`/`contact`, standaard
 per apparaat in `ui.houseStyle`); `PrintOptions.logo`/`logoPosition`/`logoSize`/`contactLines`, getekend via
-`Draw2D.drawImage` (canvas, SVG-`<image>`, PDF-XObject `IM0` in de gedeelde resources). Zonder huisstijl tekent de
-afdruk precies wat hij ervoor tekende. Besluit: `docs/adr/1410-huisstijl-per-apparaat-en-per-project.md`; pariteit in
+`Draw2D.drawImage` (canvas, SVG-`<image>`, PDF-XObject `IM0` in de gedeelde resources). Met een logo zet de render
+`sheetBoundHeader`; over meer bladen krijgt de render dan altijd de breedte van het eerste blad (`footerLayoutWidthFor`),
+ook zonder herhaalde voet, en staan logo en kop binnen dat blad. Zonder huisstijl tekent de afdruk precies wat hij ervoor
+tekende. Een geïmporteerd logo gaat altijd door een echte decodering; een geanimeerde PNG wordt één stilstaand beeld
+(`logoImport.ts`). Besluit: `docs/adr/1410-huisstijl-per-apparaat-en-per-project.md`; pariteit in
 `check-report-svg.ts`.

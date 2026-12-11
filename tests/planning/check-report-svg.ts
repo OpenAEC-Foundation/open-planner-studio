@@ -194,6 +194,40 @@ for (const [label, options] of variants) {
   ok(!!leftImage && !!name && name.x >= leftImage.x + leftImage.w, 'huisstijl links: de projectnaam begint rechts van het logo');
   ok(texts(left.ops).filter(text => text === 'Open Planner Studio').length === 1, 'huisstijl links: het merk staat nog in de kop, de voet toont het contact');
   for (const line of HOUSE_STYLE_CONTACT_LINES) ok(texts(left.ops).includes(line), `huisstijl: contactregel in de voet (${line})`);
+
+  const wide = baseOptions({ paperSize: 'A4', orientation: 'portrait', autoFit: false, customZoom: 30, logo, logoSize: 'large', logoPosition: 'right' });
+  const firstPass = expectedOps(renderWith(wide)).result;
+  const sheets = computeTileLayout(reportTileInput(firstPass, ganttTileOptions(wide, true, false)));
+  const sheetWidth = footerRelayoutWidth(sheets, firstPass.width);
+  ok(sheets.cols > 1 && sheetWidth !== undefined, `huisstijl over meer bladen: de kop krijgt de breedte van het eerste blad, ook zonder herhaalde voet (${sheets.cols} kolommen)`);
+  if (sheetWidth !== undefined) {
+    const narrowed = expectedOps(renderWith({ ...wide, footerLayoutWidth: sheetWidth }));
+    const sheetImage = narrowed.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(!!sheetImage && near(sheetImage.x + sheetImage.w, sheetWidth - 10, 1) && sheetImage.x >= 0,
+      `huisstijl over meer bladen: het logo staat rechts binnen het eerste blad (${sheetImage ? sheetImage.x + sheetImage.w : '-'} ≤ ${sheetWidth})`);
+    ok(!!sheetImage && sheetImage.w <= sheetWidth * 0.4 + 1e-6, 'huisstijl over meer bladen: het logo is hoogstens 40% van het blad breed');
+  }
+  const plainSheets = computeTileLayout(reportTileInput(expectedOps(renderWith({ ...wide, logo: undefined })).result, ganttTileOptions(wide, true, false)));
+  ok(footerLayoutWidthFor(plainSheets) === undefined, 'zonder logo en zonder herhaalde voet blijft de render op volle breedte, zoals voorheen');
+
+  const longName = 'Nieuwbouw multifunctioneel gezondheidscentrum met parkeergarage en woningen, fase 2, aan de Rijksstraatweg te Wassenaar';
+  const footerRun = expectedOps((mk) => renderReport(mk, project.tasks, project.sequences, project.calendar, longName,
+    baseOptions({ paperSize: 'A4', orientation: 'portrait', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const footerTop = footerRun.result.height - footerRun.result.footerHeight;
+  const footerTexts = footerRun.ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.y >= footerTop);
+  const rows = new Map<number, typeof footerTexts>();
+  for (const text of footerTexts) rows.set(Math.round(text.y), [...(rows.get(Math.round(text.y)) ?? []), text]);
+  let overlaps = 0;
+  for (const row of rows.values()) {
+    const spans = row.map(text => {
+      const width = metrics.measure(text.text, text.font);
+      return { left: text.align === 'right' ? text.x - width : text.x, right: text.align === 'right' ? text.x : text.x + width };
+    })
+      .sort((a, b) => a.left - b.left);
+    for (let i = 1; i < spans.length; i++) if (spans[i].left < spans[i - 1].right - 0.5) overlaps++;
+  }
+  ok(footerTexts.length >= 4 && overlaps === 0, `huisstijl: een lange projectnaam en het contact overlappen niet in de voet (${overlaps} overlappingen in ${footerTexts.length} teksten)`);
+  ok(footerTexts.some(text => text.text.startsWith('Nieuwbouw') && text.text.endsWith('…')), 'huisstijl: de lange projectnaam in de voet wordt ingekort');
 }
 
 for (const [label, options, rh, rf] of [

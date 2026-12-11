@@ -783,6 +783,7 @@ export interface RenderReportResult {
   dayWidth?: number;
   projectHeaderHeight?: number;
   tableColumnBounds?: { key: string; x: number; w: number }[];
+  sheetBoundHeader?: boolean;
 }
 
 export function renderReport(
@@ -933,6 +934,7 @@ export function renderReport(
     tableColumnBounds: cols.list.map(col => ({ key: col.key, x: col.x, w: col.w })),
     breakOffsets, ...(forcedBreakOffsets && forcedBreakOffsets.length > 0 ? { forcedBreakOffsets } : {}),
     ...(assignmentColumnsDropped ? { assignmentColumnsDropped } : {}),
+    ...(options.logo ? { sheetBoundHeader: true } : {}),
     dayWidth: zoom,
   };
 
@@ -1467,6 +1469,7 @@ function drawProjectHeader(
   d2d.lineWidth = 1;
   d2d.strokeRect(0.5, 0.5, canvasWidth - 1, hh - 1);
 
+  const sheetWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
   let textLeft = pad;
   let textRight = canvasWidth - pad;
   let brandWidth: number | undefined;
@@ -1474,7 +1477,7 @@ function drawProjectHeader(
   if (logo) {
     let logoH = m.s(headerLogoHeight(options));
     let logoW = logoH * logo.width / logo.height;
-    const maxW = canvasWidth * HEADER_LOGO_MAX_WIDTH_SHARE;
+    const maxW = sheetWidth * HEADER_LOGO_MAX_WIDTH_SHARE;
     if (logoW > maxW) {
       logoH *= maxW / logoW;
       logoW = maxW;
@@ -1484,8 +1487,8 @@ function drawProjectHeader(
       d2d.drawImage(logo, pad, logoY, logoW, logoH);
       textLeft = pad + logoW + m.s(12);
     } else {
-      d2d.drawImage(logo, canvasWidth - pad - logoW, logoY, logoW, logoH);
-      textRight = canvasWidth - pad - logoW - m.s(12);
+      d2d.drawImage(logo, sheetWidth - pad - logoW, logoY, logoW, logoH);
+      textRight = sheetWidth - pad - logoW - m.s(12);
     }
   }
   if (!logo || options.logoPosition === 'left') {
@@ -2004,6 +2007,27 @@ function strokeRoute(d2d: Draw2D, route: readonly [number, number][], clipX: rea
   return drawn;
 }
 
+interface FooterRow {
+  y: number;
+  left: string;
+  leftFont: string;
+  leftColor: string;
+  right?: string;
+}
+
+function fitFooterRow(d2d: Draw2D, row: FooterRow, avail: number, gap: number, rightFont: string): { left: string; right?: string } {
+  d2d.font = row.leftFont;
+  const leftW = d2d.measureText(row.left).width;
+  if (!row.right) return { left: ellipsize(d2d, row.left, avail) };
+  d2d.font = rightFont;
+  const rightNatural = d2d.measureText(row.right).width;
+  const rightRoom = Math.min(rightNatural, Math.max(avail * FOOTER_CONTACT_MAX_WIDTH_SHARE, avail - gap - leftW));
+  const right = ellipsize(d2d, row.right, rightRoom);
+  const rightW = d2d.measureText(right).width;
+  d2d.font = row.leftFont;
+  return { left: ellipsize(d2d, row.left, Math.max(0, avail - gap - rightW)), right };
+}
+
 function drawFooter(
   d2d: Draw2D,
   m: ReportMetrics,
@@ -2029,43 +2053,46 @@ function drawFooter(
 
   const midY = footerTop + m.footerHeight / 2;
 
-  d2d.fillStyle = PRINT_COLORS.text;
-  d2d.font = m.font(10, true);
-  d2d.textAlign = 'left';
-  d2d.textBaseline = 'middle';
-  d2d.fillText(projectName, pad, midY - m.s(8));
-  const leftNameW = d2d.measureText(projectName).width;
-
-  d2d.fillStyle = PRINT_COLORS.textSecondary;
-  d2d.font = m.font(8);
   const printLocale = options.locale ?? 'nl';
   const dateStr = new Date().toLocaleDateString(printLocale, { day: '2-digit', month: 'long', year: 'numeric' });
   const dateText = `${options.labels?.printed ?? 'Afgedrukt:'} ${dateStr}`;
-  d2d.fillText(dateText, pad, midY + m.s(8));
-  const leftBlockRight = pad + Math.max(leftNameW, d2d.measureText(dateText).width);
-
   const contactLines = (options.contactLines ?? []).filter(Boolean).slice(0, 2);
-  d2d.font = m.font(8);
-  let rightBlockLeft: number;
-  if (contactLines.length > 0) {
-    const maxW = layoutWidth * FOOTER_CONTACT_MAX_WIDTH_SHARE;
-    const shown = contactLines.map(line => ellipsize(d2d, line, maxW));
-    rightBlockLeft = layoutWidth - pad - Math.max(...shown.map(line => d2d.measureText(line).width));
-    d2d.fillStyle = PRINT_COLORS.textSecondary;
-    d2d.textAlign = 'right';
-    d2d.textBaseline = 'middle';
-    shown.forEach((line, i) => d2d.fillText(line, layoutWidth - pad, midY + m.s(shown.length === 1 || i === 1 ? 8 : -8)));
-  } else {
-    const brandText = 'Open Planner Studio';
-    const brandW = d2d.measureText(brandText).width;
-    rightBlockLeft = layoutWidth - pad - brandW;
+  const nameFont = m.font(10, true);
+  const smallFont = m.font(8);
+  const upperY = midY - m.s(8);
+  const lowerY = midY + m.s(8);
+  const rows: FooterRow[] = [
+    { y: upperY, left: projectName, leftFont: nameFont, leftColor: PRINT_COLORS.text },
+    { y: lowerY, left: dateText, leftFont: smallFont, leftColor: PRINT_COLORS.textSecondary },
+  ];
+  if (contactLines.length === 1) rows[1].right = contactLines[0];
+  else if (contactLines.length === 2) { rows[0].right = contactLines[0]; rows[1].right = contactLines[1]; }
+  else rows[1].right = 'Open Planner Studio';
+  const fitted = contactLines.length > 0
+    ? rows.map(row => fitFooterRow(d2d, row, layoutWidth - 2 * pad, m.s(16), smallFont))
+    : rows.map(row => ({ left: row.left, right: row.right }));
 
-    d2d.fillStyle = PRINT_COLORS.textSecondary;
-    d2d.textAlign = 'right';
-    d2d.textBaseline = 'middle';
-    d2d.font = m.font(8);
-    d2d.fillText(brandText, layoutWidth - pad, midY + m.s(8));
-  }
+  d2d.textAlign = 'left';
+  d2d.textBaseline = 'middle';
+  let leftBlockRight = pad;
+  rows.forEach((row, i) => {
+    d2d.fillStyle = row.leftColor;
+    d2d.font = row.leftFont;
+    d2d.fillText(fitted[i].left, pad, row.y);
+    leftBlockRight = Math.max(leftBlockRight, pad + d2d.measureText(fitted[i].left).width);
+  });
+
+  d2d.font = smallFont;
+  d2d.fillStyle = PRINT_COLORS.textSecondary;
+  d2d.textAlign = 'right';
+  d2d.textBaseline = 'middle';
+  let rightBlockLeft = layoutWidth - pad;
+  rows.forEach((row, i) => {
+    const text = fitted[i].right;
+    if (!text) return;
+    rightBlockLeft = Math.min(rightBlockLeft, layoutWidth - pad - d2d.measureText(text).width);
+    d2d.fillText(text, layoutWidth - pad, row.y);
+  });
 
   if (options.showLegend) {
     const availLeft = leftBlockRight + m.s(16);
