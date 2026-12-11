@@ -19,6 +19,7 @@ GROUPS = {
     "regel": {"A": ("base", "", "ifc", "none"), "C": ("main", "ifcx", "ifc", "none"), "D": ("main", "ifcx", "ifcx", "none")},
     # Herhaling van de cellen rond de 10 ms-lijn, met B (main, vlaggen uit) om de oorzaak aan de vlag of aan main toe te wijzen.
     "herhaal": {"A": ("base", "", "ifc", "none"), "B": ("main", "", "ifc", "none"), "C": ("main", "ifcx", "ifc", "none"), "D": ("main", "ifcx", "ifcx", "none")},
+    "herhaalD": {"A": ("base", "", "ifc", "none"), "D": ("main", "ifcx", "ifcx", "none")},
     "model": {"F0.1": ("main", "ifcx", "ifcx", "0.1"), "F20": ("main", "ifcx", "ifcx", "20"), "F100": ("main", "ifcx", "ifcx", "100")},
 }
 PAGE = os.sysconf("SC_PAGE_SIZE")
