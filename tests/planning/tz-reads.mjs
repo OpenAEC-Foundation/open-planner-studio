@@ -1,0 +1,88 @@
+import { appendFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import workerThreads from 'node:worker_threads';
+
+const LOCAL_DATE_METHODS = [
+  'getFullYear', 'getMonth', 'getDate', 'getDay', 'getHours', 'getMinutes', 'getTimezoneOffset', 'getYear',
+  'setFullYear', 'setMonth', 'setDate', 'setHours', 'setMinutes', 'setYear',
+  'toString', 'toDateString', 'toTimeString', 'toLocaleString', 'toLocaleDateString', 'toLocaleTimeString',
+];
+const ZONED_ISO = /^[+-]?\d{4,6}(-\d{2}(-\d{2})?)?$|(Z|[+-]\d{2}(:?\d{2})?)$/i;
+
+let firstRead = null;
+
+function noteRead(api) {
+  if (firstRead !== null) return;
+  const frames = (new Error().stack ?? '').split('\n').slice(3, 7).map(line => line.trim()).join(' < ');
+  firstRead = `${api} (${frames})`;
+  appendFileSync(process.env.OPS_TZ_READS, `${firstRead}\n`);
+}
+
+const hasTimeZone = (options) => options !== null && typeof options === 'object' && options.timeZone !== undefined;
+const parsesAsLocal = (value) => typeof value === 'string' && !ZONED_ISO.test(value.trim());
+
+for (const name of LOCAL_DATE_METHODS) {
+  const original = Date.prototype[name];
+  const takesOptions = name.startsWith('toLocale');
+  Object.defineProperty(Date.prototype, name, {
+    configurable: true,
+    writable: true,
+    value: {
+      [name](...args) {
+        if (!(takesOptions && hasTimeZone(args[1]))) noteRead(`Date#${name}`);
+        return original.apply(this, args);
+      },
+    }[name],
+  });
+}
+
+const originalToPrimitive = Date.prototype[Symbol.toPrimitive];
+Object.defineProperty(Date.prototype, Symbol.toPrimitive, {
+  configurable: true,
+  value: function (hint) {
+    if (hint !== 'number') noteRead('Date als tekst');
+    return originalToPrimitive.call(this, hint);
+  },
+});
+
+const OriginalDate = Date;
+const originalParse = Date.parse;
+globalThis.Date = new Proxy(OriginalDate, {
+  construct(target, args, newTarget) {
+    if (args.length >= 2 || parsesAsLocal(args[0])) noteRead(`new Date(${args.length >= 2 ? 'jaar, maand, …' : JSON.stringify(args[0])})`);
+    return Reflect.construct(target, args, newTarget);
+  },
+  apply(target, self, args) {
+    noteRead('Date()');
+    return Reflect.apply(target, self, args);
+  },
+  get(target, key, receiver) {
+    if (key === 'parse') {
+      return function parse(value) {
+        if (parsesAsLocal(value)) noteRead(`Date.parse(${JSON.stringify(value)})`);
+        return originalParse.call(target, value);
+      };
+    }
+    return Reflect.get(target, key, receiver);
+  },
+});
+
+const OriginalDateTimeFormat = Intl.DateTimeFormat;
+Intl.DateTimeFormat = new Proxy(OriginalDateTimeFormat, {
+  construct(target, args, newTarget) {
+    if (!hasTimeZone(args[1])) noteRead('Intl.DateTimeFormat zonder timeZone');
+    return Reflect.construct(target, args, newTarget);
+  },
+  apply(target, self, args) {
+    if (!hasTimeZone(args[1])) noteRead('Intl.DateTimeFormat zonder timeZone');
+    return Reflect.apply(target, self, args);
+  },
+});
+
+const OriginalWorker = workerThreads.Worker;
+workerThreads.Worker = class TracedWorker extends OriginalWorker {
+  constructor(script, options = {}) {
+    super(script, { ...options, execArgv: [...(options.execArgv ?? process.execArgv), `--import=${import.meta.url}`] });
+  }
+};
+syncBuiltinESMExports();
