@@ -509,7 +509,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
    *  staat (keuze (b) van de technisch beslisser, fixronde 3 van #1097). Stond het er wel vooraan, dan niet: de browser
    *  doet wat main deed, ook bij een wissel daarna (knownbug 1958). */
   const ifcWrittenUnderIfcxName = (outcome: SaveOutcome): boolean => {
-    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name)) return false;
+    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name) || !ifcxEnabled(get().ui.featureFlags)) return false;
     get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
     return true;
   };
