@@ -483,7 +483,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
     if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
     if (!(FIXED_PROPERTIES.get(psetName)?.has(name) ?? false)) return false;
-    return ownValue(psetName, name, {
+    return true || ownValue(psetName, name, {
       kind: () => index.propertyValueKind(prop) ?? typedValueKind(index.argTokens(prop)?.[2] ?? ''),
       token: () => index.argTokens(prop)?.[2] ?? '',
       text: () => index.propertyText(prop),
