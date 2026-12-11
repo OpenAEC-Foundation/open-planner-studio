@@ -186,7 +186,7 @@ maar één batterij dient horen gewoon in die batterij thuis.
 
 ## Minutenmodel: twee extra runs en de voorbeeldensnapshot
 
-Fase F0 van "alleen uren" (spec `docs/superpowers/specs/2026-10-20-alleen-uren-design.md` §6.1 en §6.3).
+Fase F0 van "alleen uren".
 De volledige `run.sh` draait de harness daarna nog twee keer, niet in de tijdzone-matrix:
 
 - `OPS_MINUTE_MODEL_RUN=1`: run 1, de dagenmaat. Taken, lags en nivelleervertraging blijven in dagen.
@@ -244,11 +244,6 @@ vrije dagen, een feestdag en kalendertijd. Sinds F2 zijn deze regels aangesloten
 Voeg een object toe aan de `cases`-array van het passende bestand (schema in `BRIEF.md`). Geef alléén de
 velden die je wilt asserten. Reken de verwachte waarden met de hand na uit de CPM-theorie — niet uit de
 solver — en draai `run.sh`.
-
-## Achtergrond
-
-De aanleiding en de oorspronkelijke bevindingen staan in
-[`docs/planning-test-bevindingen.md`](../../docs/planning-test-bevindingen.md).
 
 ### F1: urenfouten en de statusregel
 

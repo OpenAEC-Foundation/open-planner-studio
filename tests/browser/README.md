@@ -69,8 +69,7 @@ en `test-results/` als `playwright-*`-artefact (zeven dagen).
 
 De suite draait niet bij een gewone PR en niet bij een push op main (besluit eigenaar, 2026-10-30). De job
 `browser` in `ci.yml` draait elke vrijdag om 22:00 Nederlandse tijd op main, op een PR met
-het label `browsertests` en na `gh workflow run ci.yml --ref <branch>`. Wanneer een agent dat doet staat in
-`AGENTS.md`. Wat in de vrijdagrun rood wordt, repareert een geplande job (skill `browsertests-repareren`).
+het label `browsertests` en na `gh workflow run ci.yml --ref <branch>`.
 
 De shards zijn verdeeld op gemeten duur per spec (`scripts/browser-shards.mjs`, duren in
 `spec-durations.json`), niet met Playwrights `--shard`: die knipt op aantal tests in bestandsvolgorde,

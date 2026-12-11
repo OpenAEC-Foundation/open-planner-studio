@@ -1,21 +1,3 @@
-// Stap 1.5 (keuze 1 en het vangnet van keuze 6, Ethan 2026-11-03; `docs/relaties-tussen-projecten.md`):
-// de balk bij een nieuwe versie van een bron, met echte klikken. De rekenregels (wat telt als wijziging,
-// de gevolgen, Later en Accepteren in de store) staan in `tests/planning/check-external-source-update.ts`;
-// hier de bedrading: openen geeft de balk, Bekijken opent het venster, Later haalt alles weg, een nieuwe
-// versie geeft bij terugkeer naar het venster weer een balk, Accepteren zet de ankers en Ctrl+Z zet ze terug.
-// Review #811: Enter op een knop doet wat die knop doet. Enter op het kruisje sluit alleen het venster, Enter
-// op *Later* haalt de balk weg; geen van beide accepteert. Enter op *Accepteren* accepteert.
-// Review #811 ronde 2: F5 terwijl het venster open staat ⇒ het voorstel volgt de nieuwe berekening.
-//
-// Stap 1.11 (keuze 7 en keuze 3 zonder cloud): de andere kant. In het bronproject *Installateur* zoekt de
-// planner de afhankelijke projecten met een echte klik in het menu *Relatie*; het resultaat staat bij de
-// taak, en Ctrl+S vraagt eerst als ankers te krap worden. De mapkiezer zelf (`showDirectoryPicker`) is een
-// stub met *Aannemer.ifc* uit de fixtures; de regels staan in `tests/planning/check-dependent-projects.ts`.
-//
-// De fixtures zijn gewone IFC-bestanden van OPS: *Aannemer* heeft twee externe voorgangers naar
-// `/projecten/Installateur.ifc` met ankers uit een oudere versie (`sourceVersion` 1 november 2026);
-// *Installateur* heeft de auteur Anna de Vries. De dev-link `source=` laat de browser die bron uit de repo
-// lezen, met de `Last-Modified` van de dev-server als versie (`docs/dev-link.md`).
 import { readFileSync, utimesSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
@@ -712,11 +694,6 @@ test('browserbron bij bewerken: annuleren houdt de keuze, onleesbare bron wist d
   expect(after[0].sourceVersion).not.toBe(before[0].sourceVersion);
 });
 
-// Stap 1.9 (§6.1–6.3 in `docs/relaties-tussen-projecten.md`): een bron in dezelfde map op de site. Een eigen blok:
-// de beginstand is de app op de nep-site (`?fakeSite=1`), met het eigen project als startbestand. De nep-site
-// krijgt vooraf twee projecten: *Aannemer* (het eigen project) en *Installateur* (de bron). Een nieuwe versie van
-// de bron slaat de test op via de host, zoals een andere planner dat op de site doet. De klikken blijven echte
-// klikken.
 for (const shape of ['storage', 'supercloud'] as const) {
 test(`bron op de site (${shape}): koppelen, balk bij een nieuwe versie, vernieuwen en een bron die weg is`, async ({ page, ops }) => {
   test.setTimeout(120_000);
@@ -945,12 +922,6 @@ test('bronproject: afhankelijke projecten zoeken, het resultaat bij de taak en d
   await expect.poll(() => downloads).toBe(1);
 });
 
-// Stap 1.7 (keuze 5; vinkje als vaste projectinstelling, besluit Ethan 2026-11-10; §7.1 en §9 in
-// `docs/relaties-tussen-projecten.md`): de bron staat ook als document open, met niet-opgeslagen wijzigingen. Een
-// eigen blok: de beginstand zijn twee documenten in de app (het eigen project en de bron), en de route wisselt van
-// document. De bron komt uit OPFS, zoals in het blok van stap 1.8; de kiezer geeft dat handvat zowel bij
-// *Bronbestand kiezen…* als bij *Openen*. De klikken en toetsen blijven echt; alleen de wijzigingen in de bron zijn
-// een fixture.
 test('bron ook geopend met niet-opgeslagen wijzigingen: vinkje in Projectinstellingen, balk uit het geopende document, Accepteren, undo, opslaan en vinkje uit', async ({ page, ops: _ops }) => {
   test.setTimeout(120_000);
   await page.goto(`/?open=${DIR}/Aannemer.ifc`);

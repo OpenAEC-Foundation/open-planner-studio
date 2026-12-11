@@ -7,8 +7,8 @@
 en dezelfde vaste klok. De eerste taak heeft twee uitvoerkoppelingen. De kale UUID is het muurpad uit
 de tweebestandenproef van 27 november 2026. Het tweede pad, `/gevel/Raam-02`, is een zelfgekozen,
 ongecontroleerd doel. De bronverwijzing gebruikt de naam en de SHA-256 van de ongewijzigde
-`model.ifcx` uit die proef (ontwerpversie 23, commit `9b55f994e7f3021f6275bcde212afee3381c596b`,
-`docs/superpowers/evidence/2026-11-27-ifcx-verwijzing-los-modelbestand/`).
+`model.ifcx` uit die proef (ontwerpversie 23, commit `9b55f994e7f3021f6275bcde212afee3381c596b`).
+Die `model.ifcx` staat hier ook; `check-ifcx-app.ts` en `check-ifcx-herstel.ts` lezen hem.
 
 Opnieuw genereren vanuit de hoofdmap van de repo:
 

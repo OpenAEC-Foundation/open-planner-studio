@@ -411,8 +411,7 @@ blijven herkennen).
 ## Bekende beperkingen (bewust niet opgelost)
 
 Alle drie komen voort uit dezelfde wortel — **er is geen gedeelde opslag tussen machines**
-(local-first, geen server) — en worden opgelost in een apart vervolgproject "gedeelde opslag/sync"
-(zie ook `docs/TODO.md`).
+(local-first, geen server) — en worden opgelost in een apart vervolgproject "gedeelde opslag/sync".
 
 1. **Twee planners, zelfde resourcebibliotheek.** Pools kunnen op verschillende machines uiteenlopen.
    Kies je bij import de route "een bestaande resourcebibliotheek vervangen", dan waarschuwt de
@@ -451,7 +450,7 @@ Alle drie komen voort uit dezelfde wortel — **er is geen gedeelde opslag tusse
    identiteitsbewijs (zie hierboven). Een meegestuurd project van zo iemand herkent zijn bibliotheek
    dus NIET automatisch — de ontvanger moet de herkenningsstap zelf doorlopen (matching op naam neemt
    het dan over). Structurele fix (het standaardbedrijf bij eerste start een gegenereerd i.p.v. een
-   vast id geven) staat als openstaand punt in `docs/TODO.md` — vergt een migratie voor bestaande
+   vast id geven) staat nog open — vergt een migratie voor bestaande
    installaties en opgeslagen stempels, daarom nu niet gedaan.
 
 5. **Verdelen over projecten: rekenkern en schrijfpad.** Sinds B1c-etappe 2
@@ -482,8 +481,7 @@ Alle drie komen voort uit dezelfde wortel — **er is geen gedeelde opslag tusse
    De bediening (de dialoog "Verdelen over projecten" met pins, plafonds en de
    onderbrekingsschakelaar) volgt in een aparte PR; de tune-state daarvan hoort bij de
    verdeelsessie en niet bij het project — het zijn geen `DOCUMENT_FIELDS` en ze round-trippen dus
-   niet door het IFC. Zie
-   `docs/superpowers/plans/2026-08-31-b1c-plan3-schrijfpad-paneel.md` voor de volledige afweging.
+   niet door het IFC.
 
 ## Bekende kleine punten
 

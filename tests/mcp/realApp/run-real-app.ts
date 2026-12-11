@@ -1,11 +1,3 @@
-// Externe-clienttest tegen de ECHTE app: een Tauri-dev-build met de echte Rust-bridge
-// (`src-tauri/src/mcp_bridge.rs`). Dezelfde SDK-controles als `cases-externe-client.ts`
-// (`externalClient.ts`); alleen de `probe` verschilt: die bedient de app via het ops-test-kanaal
-// (`src/utils/devBridge.ts`, Tier 2 in `docs/self-test-harness.md`), zoals een gebruiker het
-// AI-tabblad en Ctrl+Z zou bedienen.
-//
-// Start de app NIET zelf; dat doet `tests/mcp/realApp/run.sh` (xvfb + `npm run tauri:dev`).
-// Geen cases-*.ts: `tests/mcp/run.sh` mag hem niet oppikken, want hij heeft een draaiende app nodig.
 import { test, run, assert, assertEq } from '../harness';
 import { readFileSync, writeFileSync, renameSync, existsSync, rmSync, readdirSync, statSync, mkdtempSync, copyFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

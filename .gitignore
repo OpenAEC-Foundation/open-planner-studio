@@ -12,18 +12,9 @@ headless/**/package-lock.json
 *.local
 .DS_Store
 .claude/*
-# Deel alleen de project-specifieke skills en rules mee; de rest van .claude/ blijft lokaal
 !.claude/skills/
-!.claude/rules/
 .claude/skills/*
 !.claude/skills/release/
-!.claude/skills/browsertests-repareren/
-!.claude/skills/wiki/
-!.claude/skills/update-ui-lang/
-!.claude/skills/nachtvertalingen/
-!.claude/skills/update-docs-lang/
-!.claude/skills/goed-plannen/
-!.claude/skills/progress-update/
 temp/
 
 # Build-uitvoer van `npm run gen:tutorial-project` (de extensie-build haalt hem hier op)
@@ -48,9 +39,9 @@ test-results/
 # Visual brainstorm companion mockups
 .superpowers/
 
-# Lokale QA-screenshots (niet committen). Gecommit schermbewijs bij een PR hoort juist in
-# artifacts/<onderwerp>/ — klein houden (PNG, ≤ ~150 KB, een handvol per PR); zie CLAUDE.md.
+# Lokale QA-screenshots (niet committen).
 qa/
+artifacts/
 
 # Gegenereerde wiki (build-artefact van scripts/publish-wiki.mjs)
 tests/planning/.*.mjs

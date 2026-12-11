@@ -3,7 +3,7 @@ name: Claude Desktop-bundel
 # Bouwt de Claude Desktop-bundel (`npm run build:mcpb`) en controleert het manifest met de
 # officiële MCPB-CLI (`mcpb validate`, versie vast). De werking via stdio, met en zonder app, toetst
 # `tests/mcp/cases-mcpb.ts` in `npm test`; dit is alleen de schemacontrole, die een download van
-# de CLI vraagt en daarom niet in `verify` zit. Zie docs/mcp-verificatie.md.
+# de CLI vraagt en daarom niet in `verify` zit.
 on:
   push:
     branches:

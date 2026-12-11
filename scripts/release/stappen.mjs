@@ -715,7 +715,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
     const vertaald = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad }).status === 0;
     const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaald });
     if (!vertaald) {
-      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
+      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); vertaal daar, commit en start het script opnieuw`);
     }
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });

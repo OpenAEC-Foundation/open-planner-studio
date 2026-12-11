@@ -55,7 +55,7 @@ HTTP-transport van de headless MCP-server (`headless/mcp-server/src/http.ts`). D
 over Rust zelf; dat doet de workflow hieronder. `cases-headless-server.ts` toetst de headless MCP-server met
 dezelfde controles, en daarnaast de gebouwde `server.mjs` over stdio en HTTP (zie `docs/headless-mcp.md`). De controles zelf staan in
 `externalClient.ts`, zodat `realApp/run-real-app.ts` ze tegen de echte Rust-bridge kan draaien
-(`.github/workflows/mcp-real-app.yml`; `realApp/` hoort bewust niet bij `run.sh`). Zie `docs/mcp-verificatie.md`.
+(`.github/workflows/mcp-real-app.yml`; `realApp/` hoort bewust niet bij `run.sh`).
 
 ## Valkuilen
 

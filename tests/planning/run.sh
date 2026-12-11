@@ -259,11 +259,9 @@ check_batteries
 # `check-tauri-refresh-evidence.ts` stil wees was geraakt: hij bestond, typechecte mee, maar draaide
 # nergens). Automatisch meenemen dicht datzelfde gat zonder dat elke nieuwe test dit script raakt.
 # CHECK_SCRIPT_ALLOWLIST is daarmee de lijst van checks die bewust NIET meedraaien — een
-# handmatige of bewust rode check, met een regel die uitlegt waarom, plus een verwijzing naar de
-# bijbehorende docs/TODO.md-notitie.
+# handmatige of bewust rode check, met een regel die uitlegt waarom.
 CHECK_SCRIPT_ALLOWLIST=(
-  # (Een bewust handmatige/rode check hoort hier met een regel die uitlegt waarom, plus een
-  # verwijzing naar de bijbehorende docs/TODO.md-notitie.)
+  # (Een bewust handmatige/rode check hoort hier met een regel die uitlegt waarom.)
   #
   # De twee X8-cataloguscontracten hieronder zijn PUUR compile-time: nul runtime-asserties, ze
   # bestaan alleen uit `@ts-expect-error`-regels die vastleggen dat de gedeelde XER-catalogus diep
@@ -1098,7 +1096,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   if bundle_check "$DIR/check-external-link-edit.ts" "$EXTEDITCHECK"; then node "$EXTEDITCHECK" || STATUS=1; fi
 
   # Tauri-verversing van externe relaties (tabel-overhaul, eindreview-bewijs): gehashte before/
-  # after/source-IFC's uit de ECHTE desktop-app (docs/superpowers/evidence/tabel-overhaul-*.md)
+  # after/source-IFC's uit de ECHTE desktop-app (tests/fixtures/tauri-refresh/)
   # tonen dat de lintactie "Alle externe relaties vernieuwen" het verouderde anker/sourceMissing/
   # identiteit herstelt via OPS_TaskIdentity/InternalProjectId/GlobalId-terugvallen. Was tot 2026-09
   # een wees (bestond, typechecte mee via tsconfig.check.json, maar door geen `bundle_check`-regel
@@ -1290,13 +1288,13 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   TRSCHECK="$DIR/.task-resource-scope.mjs"
   if bundle_check "$DIR/check-task-resource-scope.ts" "$TRSCHECK"; then node "$TRSCHECK" || STATUS=1; fi
 
-  # Gantt-coördinatorgrenzen (onderhoudbaarheidsprogramma plan 3): de rendererhost, viewport- en
+  # Gantt-coördinatorgrenzen: de rendererhost, viewport- en
   # pointercoördinator krijgen expliciete input/outputcontracten zonder AppState-megaobject of
   # singletonselector. De browserbatterij bewaakt gedrag; deze headless poort bewaakt eigenaarschap.
   GCCHECK="$DIR/.gantt-coordinator-contracts.mjs"
   if bundle_check "$DIR/check-gantt-coordinator-contracts.ts" "$GCCHECK"; then node "$GCCHECK" || STATUS=1; fi
 
-  # Mechanische Gantt-grenspoort (onderhoudbaarheidsprogramma plan 3): draait dezelfde AST-check
+  # Mechanische Gantt-grenspoort: draait dezelfde AST-check
   # als npm run verify en bewijst met tijdelijke bronfixtures dat echte grenslekken rood worden,
   # terwijl woorden in commentaar en strings geen vals alarm geven.
   GBCHECK="$DIR/.gantt-boundaries.mjs"
@@ -1626,15 +1624,14 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # Tijd-as-consolidatie (issue #21 punt 5, fase 0): geconsolideerde `timeAxis.dateToX`/`xToDate`/
   # `xToDayOffset` vs. letterlijk-gekopieerde OUDE formules (printPreview/GanttCanvas/GanttRenderer/
   # useBarDrag), plus een live-render-vergelijking van de grid-`startOffset`. Bewijst dat de
-  # consolidatie geen pixel verandert (docs/superpowers/werkdagen-as-ontwerp.md §3.2).
+  # consolidatie geen pixel verandert.
   AXCHECK="$DIR/.axis-consolidation.mjs"
   if bundle_check "$DIR/check-axis-consolidation.ts" "$AXCHECK"; then node "$AXCHECK" || STATUS=1; fi
 
   # WorkdayAxis (issue #21 punt 5, fase 1): de nieuwe gecomprimeerde-werkdagen-as, headless en
   # nog niet aangesloten op de renderer/UI. Round-trip datum→index→datum, kleef-rechts-naadlanding
   # voor za/zo/feestdag, 5-werkdagen-span over weekend+feestdag = 5 kolommen, consistentie met
-  # CalendarEngine.workDaysBetween/addWorkDays, sub-dag-fracties, lazy-groei + groei-plafond
-  # (docs/superpowers/werkdagen-as-ontwerp.md §2, §8 fase 1).
+  # CalendarEngine.workDaysBetween/addWorkDays, sub-dag-fracties, lazy-groei + groei-plafond.
   WDCHECK="$DIR/.workday-axis.mjs"
   if bundle_check "$DIR/check-workday-axis.ts" "$WDCHECK"; then node "$WDCHECK" || STATUS=1; fi
 
@@ -1824,7 +1821,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   EXTCONSENTCHECK="$DIR/.extconsent.mjs"
   if bundle_check "$DIR/check-ext-consent.ts" "$EXTCONSENTCHECK"; then node "$EXTCONSENTCHECK" || STATUS=1; fi
 
-  # Runtimevalidatie op de extensie-ingangen (onderhoudbaarheidsprogramma 1). Deze batterij begint
+  # Runtimevalidatie op de extensie-ingangen. Deze batterij begint
   # bij het manifestcontract; catalogus- en opslagcases worden in hun eigen tasks toegevoegd.
   EXTVALIDATIONCHECK="$DIR/.extvalidation.mjs"
   if bundle_check "$DIR/check-extension-validation.ts" "$EXTVALIDATIONCHECK"; then node "$EXTVALIDATIONCHECK" || STATUS=1; fi
@@ -1849,7 +1846,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   SFCHECK="$DIR/.storefactory.mjs"
   if bundle_check "$DIR/check-store-factory.ts" "$SFCHECK"; then node "$SFCHECK" || STATUS=1; fi
 
-  # Per-store runtime-isolatie (onderhoudbaarheidsprogramma 2). Dezelfde coalesceKey in twee
+  # Per-store runtime-isolatie. Dezelfde coalesceKey in twee
   # contexten, geneste/interleaved batches en de gedeeltelijk-committen throwsemantiek mogen elkaars
   # undo, redo of suppressiediepte nooit beïnvloeden.
   SRICHECK="$DIR/.store-runtime-isolation.mjs"
@@ -2155,7 +2152,7 @@ if [ "$HARNESS_OK" -eq 1 ]; then
   elif [ "${#FILES[@]}" -gt 0 ]; then
     node "$OUT" "${FILES[@]}" || STATUS=1
   fi
-  # Minutenmodel (spec docs/superpowers/specs/2026-10-20-alleen-uren-design.md §6.1, fase F0): elke
+  # Minutenmodel (fase F0): elke
   # dagcase nog twee keer op de tijdas in minuten, vergeleken op dagniveau. Run 1 met de dagenmaat,
   # run 2 met de urenmaat. Alleen in de volledige run, niet in de tijdzone-matrix. Het oordeel is het
   # vangnet `minute-model-runs.json`: een case die erbij komt of eraf gaat, is rood (zie README.md).

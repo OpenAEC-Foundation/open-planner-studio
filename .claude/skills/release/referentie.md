@@ -6,8 +6,7 @@ Lees het passende onderdeel tijdens de release. Dit bestand geeft geen zelfstand
 
 **Besluit 9: eigenaar, verduidelijkt door de orkestrator op 2026-10-23.** Lichte release-scripts
 mogen op de server; de bedoeling is overbelasting voorkomen, niet de release blokkeren.
-Dit is de vaste, smalle uitzondering op de
-[Server restriction in AGENTS.md](../../../AGENTS.md), aangehaald in [SKILL.md](SKILL.md).
+Dit is de vaste, smalle uitzondering op de regels voor zwaar werk op aia09-mp50, aangehaald in [SKILL.md](SKILL.md).
 Alleen de geplande wekelijkse releasejob op aia09-mp50 mag onderstaande Node-stappen uitvoeren.
 Zijn Haiku-vertaalstations mogen hun eigen pakketchecks uitvoeren binnen dezelfde job en worktree.
 Onderhoud aan de skill, losse releases, CI-fixagents en agents voor codereview krijgen geen uitzondering.
@@ -29,7 +28,7 @@ De volledige lijst:
 - In `release-website-generatie` (een tijdelijke kopie van de websitebranch, alleen daar):
   `node scripts/generate-release-notes.js`, `node scripts/generate-release-highlights.js`,
   `node scripts/build-i18n-pages.js` en `node scripts/build-release-notes-static.js`.
-- In `release-werk`, door de thread bij de taak `vertalen` ([update-ui-lang](../update-ui-lang/SKILL.md)):
+- In `release-werk`, door de thread bij de taak `vertalen`:
   `node -p 'process.execPath'`; `npm run translate -- prepare ui <taal> --missing`, `--stale` of `--avoid`;
   `npm run translate -- apply ui <taal>`, `npm run translate -- packages ui <talen> [--red]`,
   `npm run translate -- status [taal] [--strict]`, `npm run translate -- terms-lookup <taal>` en
@@ -47,11 +46,9 @@ of die runs groen zijn, met dezelfde regels als het script. Gerichte tests en fo
 
 ### Grenzen bij aangeroepen skills
 
-De [wiki-skill](../wiki/SKILL.md) vraagt alleen Node-stappen uit de lijst hierboven.
-Ook de lichte stappen uit [update-ui-lang](../update-ui-lang/SKILL.md) vallen binnen de lijst,
+De lichte stappen van het vertalen vallen binnen de lijst,
 inclusief pakketselectie, pakketchecks, i18n-onderhoud en termbaseherstel.
-Gebruik `release-werk` en zijn eenmaal geïnstalleerde dependencies. Sla de losse
-werkplekinrichting van `update-ui-lang` over; geen extra worktree, installatie of `node_modules`-link.
+Gebruik `release-werk` en zijn eenmaal geïnstalleerde dependencies; geen extra worktree, installatie of `node_modules`-link.
 Geef elk T3-Haiku-station expliciet het maandagmandaat, de worktree `release-werk` en toestemming voor
 zijn eigen `build/translate/check.mjs`-pakketcheck uit deze lijst mee. Dit geldt voor vertalen,
 nalezen en herstellen, uitsluitend binnen deze maandagjob. De stations installeren niets.
@@ -60,7 +57,7 @@ Behoud de bestaande pakketpoorten en wacht op alle vereiste stations vóór `app
 ## Node-uitzondering voor de nachttaak
 
 **Besluit Ethan, 2026-11-16 (vertalingen elke nacht), dat besluit 9 uitbreidt.** De geplande nachttaak
-op aia09-mp50 ([nachtvertalingen](../nachtvertalingen/SKILL.md)) mag dezelfde lichte stappen draaien als
+op aia09-mp50 mag dezelfde lichte stappen draaien als
 de maandagjob, beperkt tot de vertaling, uitsluitend in zijn eigen nachtworktree:
 
 - Eenmaal per run `npm ci` in de nachtworktree, en `node -p 'process.execPath'` voor het Node-pad.
@@ -138,7 +135,7 @@ opvolger krijgt nooit een extra bump, ook niet na een weekwissel.
 ## CI herstellen
 
 Besluit 8: eigenaar, gesprek 2026-10-22. Dit geldt voor rode main-CI, release-PR-CI en releaseworkflows
-na de tag. Een rode browserrun volgt de skill `browsertests-repareren`. Een rode poort blijft blokkeren; de job repareert de oorzaak zelf.
+na de tag. Een rode browserrun repareert de job met een fix-PR vanaf main. Een rode poort blijft blokkeren; de job repareert de oorzaak zelf.
 
 ### Geen eindtijd en voortgang
 
@@ -209,8 +206,8 @@ run. Bewaar het bewijs; herhaal niet ongewijzigd als die weer faalt. Nooit een v
 geslaagde `create-release` of een dispatch op main om de getagde gate te omzeilen.
 
 Stopt de `gate` bij **Check CI and browser run**, lees dan de `::error::`-regels. Is de reden weg, draai dan
-de gate opnieuw met `gh run rerun <run-id> --failed`. Browserrun afgewezen: volg de skill
-`browsertests-repareren` en geef haar de regel `BROWSERRUN=<id>` uit de log door. Staat main nog op de getagde commit,
+de gate opnieuw met `gh run rerun <run-id> --failed`. Browserrun afgewezen: repareer de rode browsertests met een fix-PR vanaf main; de regel `BROWSERRUN=<id>` in de log
+noemt de run. Staat main nog op de getagde commit,
 dan telt zijn bewijsrun voor de tag.
 Staat main verder, dan is de nieuwe run geen voorouder van de tag en stopt de gate weer: schrijf de tag af volgens
 punt 2 hieronder en maak een opvolgversie. Verander de gate niet om een tag door te laten.

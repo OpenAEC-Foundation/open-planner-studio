@@ -6,8 +6,8 @@ IFC 4.3 is het **native bestandsformaat** van Open Planner Studio, geen exportfo
 
 > **Domeindata die niet door de IFC-laag round-trippt, is bij de volgende keer openen weg.**
 
-Die regel staat al in `AGENTS.md`. Wat er niet stond is *hoe* — welke bestanden je aanraakt, in welke
-volgorde, en waar de compiler je tegenhoudt als je iets vergeet. Dit bestand is die route.
+Dit bestand beschrijft *hoe* — welke bestanden je aanraakt, in welke
+volgorde, en waar de compiler je tegenhoudt als je iets vergeet.
 
 **Dit is een toelichting, geen vervanging.** De afdwinging is mechanisch en zit in de code en de
 testsuite; die zijn leidend. Loopt dit document ooit achter, dan heeft de code gelijk. Waar je moet
@@ -96,8 +96,7 @@ mag blijven staan. `volgt` bindt een afhankelijk slot aan het slot waar het bij 
 merge lezen de posities daaruit (`relationRoles`). Bij openen van een bron met een
 vreemd deel bewaart `ifcSource.sourceSlots` (`foreign/sourceSlots.ts`) de tokens per slotnaam van elk D- en R-stuk
 van een ander programma. De merge kiest er per slot mee tussen het brontoken en de waarde van de writer
-(`foreign/sourceSlotWrite.ts`); wat de kaart niet draagt, weigert de merge (`vreemde-herkomst`). De schrijfbeslissing
-per soort (regels A, B en C) staat op één plek uitgewerkt: `.claude/rules/tauri-ifc.md`. `check-ifc-slotsoorten.ts` eist dat elk slot een soort
+(`foreign/sourceSlotWrite.ts`); wat de kaart niet draagt, weigert de merge (`vreemde-herkomst`). `check-ifc-slotsoorten.ts` eist dat elk slot een soort
 heeft, dat de slots de attributen van het schema volgen (in IFC4X3_ADD2, IFC4X3 en IFC4), dat de vaste lijst
 precies de constante slots bevat die volgens het schema een verwijzing kunnen dragen, en de plekken in de oude
 lay-outs.
@@ -160,7 +159,7 @@ custom-field- en activity-code-definities, de bedrijfsbibliotheek — schrijven 
 profiel ≠ het standaardprofiel (OPS zonder afwijkingen), zodat bestaande bestanden byte-identiek
 blijven. De lezer geeft hem voorrang op het (gemigreerde) `OPS_SchedulingOptions`-blok
 (`profileAfterRead` in `schedulingOptionsRead.ts`, migratie in `schedulingProfileMigration.ts`). Een nieuwe
-conventie heeft hier geen extra werk nodig (zie `docs/recepten/conventie.md`).
+conventie heeft hier geen extra werk nodig.
 
 De eigen taaktypes staan als JSON in `OPS_TaskTypes` (`definitions` en `taskTypeIds`). De lezer trimt id en
 naam van elke definitie en laat een definitie weg met een lege id of naam, een id die al voorkwam of een naam
@@ -485,7 +484,7 @@ aan stil 10, en schreef de writer dan geen `HoursPerDay` meer. Toetsen: `check-u
 
 ## Dagenmaat met een breuk, lagmaat en speling
 
-Bron: `docs/superpowers/specs/2026-10-20-alleen-uren-design.md` §3.3, §3.4, §3.10 en §5.4 (T5, T21). Code:
+Code:
 `src/services/ifc/dayMeasureIo.ts`, met de writer- en lezerkant in `ifcWriter.ts` en `ifcReader.ts`
 (`applyTaskTimeRecords`, `extractSequences`).
 
@@ -604,7 +603,7 @@ met precies die tekst als smalle set aan `normalizeImportedProgress`; die houdt 
 werkelijk einde en met de restduur uit het bestand. Een werkelijk einde wint altijd, onder 100 % verandert
 niets, en een andere Status-tekst negeert de lezer. Oude bestanden (`$`) lezen zoals voorheen. Een oudere
 app-versie negeert Status en maakt zo'n taak bij openen "Voltooid". De motor plant de vastgelegde restduur
-van zo'n taak nog niet in (`knownbugs.md` 114). Toets: `check-ifc-lopend-100.ts` en de twee IFC-corpuschecks
+van zo'n taak nog niet in. Toets: `check-ifc-lopend-100.ts` en de twee IFC-corpuschecks
 (A3040 in torture).
 
 ## Oude eigen FILE_NAME-kop
@@ -766,8 +765,7 @@ een gebouwmodel of gegevens van een ander programma blijft de vergelijkingsbasis
 bronbytes terug, en heropenen geeft hetzelfde herstel, omdat elke leesroute dezelfde keuzes uit de volledige bronbytes
 maakt (`planningRepairChoices`). Na een wijziging schrijft de merge alleen wat de controles van main uit het origineel
 bewijzen; anders weigert hij en biedt de app *Planning apart opslaan* (export zonder gebouwmodel). Welke gevallen
-volledig opslaan en welke apart gaan, toetst `check-ifc-opening-repairs.ts` per geval; de regels staan in
-`.claude/rules/tauri-ifc.md` ("Herstel bij openen"). Twee taken met dezelfde GlobalId houden die GlobalId in het model,
+volledig opslaan en welke apart gaan, toetst `check-ifc-opening-repairs.ts` per geval. Twee taken met dezelfde GlobalId houden die GlobalId in het model,
 ook na een wijziging elders; alleen de getoonde planning geeft de tweede een eigen GlobalId. Welke taak de gedeelde
 GlobalId houdt, volgt uit het laagste STEP-nummer, niet uit de volgorde in het bestand.
 
@@ -779,8 +777,7 @@ GlobalId houdt, volgt uit het laagste STEP-nummer, niet uit de volgorde in het b
   projectdata. Uitzondering: de herkomststempels van de bibliotheek round-trippen wél door het
   project-IFC, via hetzelfde `OPS_`-pset-patroon (zie `docs/library.md`).
 - **De vraag of andere programma's ons bestand kunnen lezen.** De round-trip-test bewijst dat *wij*
-  onze eigen data terugkrijgen. Interop met Synchro, BlenderBIM of Navisworks is nooit getest — dat
-  staat als open onzekerheid in `docs/onderhoudbaarheid/README.md` §6. Wél getoetst: of het bestand
+  onze eigen data terugkrijgen. Interop met Synchro, BlenderBIM of Navisworks is nooit getest. Wél getoetst: of het bestand
   schemageldig is (zie hieronder). Dat is een voorwaarde voor interop, geen bewijs ervan.
 
 ## Schemageldigheid
