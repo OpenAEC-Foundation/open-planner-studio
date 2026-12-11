@@ -80,7 +80,9 @@ for (const [schema, ifc] of richBySchema) {
 const RICH_COMPARISON_SHA256 = 'a9759ca30903110fa8c03a671851a4490b9595acd5516d523ba1f4a41f513155';
 const RICH_COMPARISON_BASE = 'main e7ffb5f8c';
 {
-  const comparison = writeIFCForComparison(inSchema(rich, DEFAULT_IFC_SCHEMA));
+  const { contact: _contact, logo: _logo, ...projectWithoutHouseStyle } = rich.project;
+  assert(_contact !== undefined && _logo !== undefined, 'bytevergelijking: testvoorwaarde — het rijke project draagt een huisstijl');
+  const comparison = writeIFCForComparison(inSchema({ ...rich, project: projectWithoutHouseStyle }, DEFAULT_IFC_SCHEMA));
   assert(/IFCCONSTRUCTIONMATERIALRESOURCE\('[^']{22}',#\d+,'Leges',[^\n]*,'COST',[^\n]*\.USERDEFINED\.\);/.test(comparison),
     'bytevergelijking: testvoorwaarde — een kostenresource met de COST-markering');
   assert(rich.baselines?.some(b => b.tasks.length === 0) === true, 'bytevergelijking: testvoorwaarde — een baseline zonder taken');
