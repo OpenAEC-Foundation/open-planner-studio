@@ -10,7 +10,7 @@ import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { latestFinish } from '@/utils/taskDates';
 import { projectTasksOf } from './reportTaskScope';
 import {
-  type ReportContext, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
+  type ReportContext, round1, durationDays, durationWeightDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
   taskDepths, taskFinish, taskStart,
 } from './reportCommon';
 
@@ -52,7 +52,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
   const projectEngine = makeEngineCache(ctx).project;
 
   const leafCache = new Map<string, Task[]>();
-  const workDays = (l: Task) => durationDays(ctx, l);
+  const workDays = (l: Task) => durationWeightDays(ctx, l);
 
   const rows: WbsSummaryRow[] = [];
   let elements = 0;

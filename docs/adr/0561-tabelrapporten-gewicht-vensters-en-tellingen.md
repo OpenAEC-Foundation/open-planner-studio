@@ -1,8 +1,21 @@
 # Tabelrapporten: gewicht van de voortgang, vensters in het verleden en wat meetelt
 
 De gewogen voortgang van het voortgangsrapport (`computeProgressReport` in `src/engine/reports/progressReport.ts`)
-weegt elke taak met haar huidige duur in werkdagen (`durationDays`), ook als er een baseline is. Alleen de geplande
-fractie meet op de baselinedatums.
+weegt elke taak met haar huidige duur in werkdagen (`durationWeightDays`), ook als er een baseline is. De geplande
+fractie meet alleen op de baselinedatums: verstreken werkdagen van de baselinespanne gedeeld door die hele spanne. De
+huidige duur is daar alleen het gewicht; een ingekorte taak verschuift haar geplande fractie dus niet.
+
+Dat gewicht is exact (besluit eigenaar 2026-12-08, voor elk rekenprofiel): de minuten van de taak gedeeld door de minuten
+per werkdag van haar kalender, niet afgerond. Een taak in verstreken tijd telt haar klokminuten (24 uur per verstreken
+dag, de omrekening van de planner, `elapsedMinutesOf`), in welke eenheid ze ook is ingevoerd. Hetzelfde gewicht
+(`taskWeightDays` in `summaryProgress.ts`) geldt voor de voortgang van een fase, de WBS-samenvatting, de voortgangscurve
+naar werkdagen en de tellingen die een taak met duur nul overslaan (*Ontbrekende resource* en DCMA-punt 10). De fase
+bewaart de onafgeronde verhouding, ook in IFC; een fase op 99,95 % is dus niet klaar. Afronden doet alleen de weergave.
+De duurkolom van de WBS-samenvatting toont bij een activiteit haar gemeten duur (`duration`, bijvoorbeeld *1h*) en
+alleen bij een WBS-element het getal `durationDays`; de lange-duurtoets van de planningsgezondheid vergelijkt
+`durationDays`, het getal dat zij toont (de werkduur op een tiende dag, zonder de klokomrekening). Met afgeronde
+gewichten woog een taak van twintig minuten op een dag van acht uur nul, en stond een fase met zo'n taak klaar naast een
+dag werk op 0 % in plaats van 4 %.
 
 Een venster dat helemaal vóór de referentiedag ligt, is een terugblik. Look-ahead (`computeLookAhead`) en
 resourcetoewijzingen (`computeResourceAssignments`) nemen dan geen achterstallig werk buiten het venster mee, en het voortgangsrapport

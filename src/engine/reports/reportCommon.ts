@@ -16,7 +16,7 @@ import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDate
 import { taskDateLabelIn, type TaskDateLabelOptions } from '@/utils/taskDateLabel';
 import { isDateOnly, isInstant, type InstantSide } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { progressState, taskWorkDays, type ProgressState } from '@/engine/scheduler/summaryProgress';
+import { progressState, taskWeightDays, taskWorkDays, type ProgressState } from '@/engine/scheduler/summaryProgress';
 import { type ReportingPeriod, type ResolvedPeriod, resolveReportingPeriod } from './reportingPeriod';
 import type { ReportTaskScope } from './reportTaskScope';
 
@@ -103,8 +103,16 @@ export function scheduleSlip(t: Task, state: ProgressState, refDay: string): 'fi
   return undefined;
 }
 
-export function durationDays(ctx: ReportContext, t: Task): number {
+export function durationWeightDays(ctx: ReportContext, t: Task): number {
+  return taskWeightDays(t, ctx.calendar, ctx.calendars);
+}
+
+function exactDurationDays(ctx: ReportContext, t: Task): number {
   return taskWorkDays(t, ctx.calendar, ctx.calendars);
+}
+
+export function durationDays(ctx: ReportContext, t: Task): number {
+  return round1(exactDurationDays(ctx, t));
 }
 
 export function remainingDays(ctx: ReportContext, t: Task): number {
@@ -116,7 +124,7 @@ export function remainingDays(ctx: ReportContext, t: Task): number {
   } else if (t.time.remainingTime !== undefined) {
     return round1(t.time.remainingTime);
   }
-  return round1(durationDays(ctx, t) * (1 - t.time.completion));
+  return round1(exactDurationDays(ctx, t) * (1 - t.time.completion));
 }
 
 export function remainingMeasure(t: Task): MeasuredDuration {

@@ -11,7 +11,7 @@ import { effHoursPerDay, effectiveCalendarOf, taskDurationMinutes } from '@/util
 import { dayOf, parseDate } from '@/utils/dateUtils';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, activityTasks, durationDays, makeEngineCache, progressState, taskFinish, taskStart,
+  type ReportContext, activityTasks, durationWeightDays, makeEngineCache, progressState, taskFinish, taskStart,
 } from './reportCommon';
 import { type LogicIndex, isHardConstraint } from './logicIndex';
 
@@ -246,7 +246,7 @@ export function computeDcmaAssessment(ctx: ReportContext, logic: LogicIndex): Dc
   const resourceNorm: DcmaNorm = { kind: 'maxPercent', value: 0 };
   const assigned = resourceLoadedTaskIds(ctx);
   if (assigned.size === 0) metrics.push(na(10, 'resources', resourceNorm, 'notResourceLoaded'));
-  else metrics.push(percentMetric(10, 'resources', resourceNorm, count(t => durationDays(ctx, t) > 0 && !assigned.has(t.id)), n));
+  else metrics.push(percentMetric(10, 'resources', resourceNorm, count(t => durationWeightDays(ctx, t) > 0 && !assigned.has(t.id)), n));
 
   const missedNorm: DcmaNorm = { kind: 'maxPercent', value: MAX_PERCENT };
   const beiNorm: DcmaNorm = { kind: 'minIndex', value: MIN_INDEX };

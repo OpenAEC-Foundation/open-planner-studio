@@ -1149,15 +1149,15 @@ async function tut6Stages(build: TutorialBuild): Promise<void> {
     },
     'tussen-tut-6-ontgraven': {
       duration: 55, critical: 14, finish: "2027-09-10T10:00", missed: 0, statusDate: "2027-06-28",
-      progress: { ...notStarted, ...voorbereiding, ...ontgraven }, phases: [1, 0.238, 0, 0],
+      progress: { ...notStarted, ...voorbereiding, ...ontgraven }, phases: [1, 2 / 8.375, 0, 0],
     },
     'tussen-tut-6-fundering': {
       duration: 48, critical: 11, finish: "2027-09-01T12:00", missed: 0, statusDate: "2027-06-28",
-      progress: { ...notStarted, ...voorbereiding, ...ontgraven, ...fundering }, phases: [1, 0.69, 0, 0],
+      progress: { ...notStarted, ...voorbereiding, ...ontgraven, ...fundering }, phases: [1, 5.75 / 8.375, 0, 0],
     },
     'tussen-tut-6-metselwerk': {
       duration: 47, critical: 11, finish: "2027-08-31T12:00", missed: 0, statusDate: "2027-06-28",
-      progress: { ...voorbereiding, ...ontgraven, ...fundering, ...metselwerk }, phases: [1, 0.81, 0, 0],
+      progress: { ...voorbereiding, ...ontgraven, ...fundering, ...metselwerk }, phases: [1, 6.75 / 8.375, 0, 0],
     },
   };
   for (const [id, want] of Object.entries(expected)) {

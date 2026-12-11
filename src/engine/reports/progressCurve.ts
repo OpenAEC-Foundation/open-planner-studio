@@ -6,7 +6,7 @@ import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import { loadProgressOf, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import {
-  type ReportContext, activityTasks, durationDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
+  type ReportContext, activityTasks, durationWeightDays, elapsedWorkFraction, makeEngineCache, progressState, referenceDay,
   round1, scheduleSlip, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { baselineHasCosts } from '@/types/baseline';
@@ -279,7 +279,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     }
   } else {
     for (const t of leaves) {
-      const weight = durationDays(ctx, t);
+      const weight = durationWeightDays(ctx, t);
       if (!(weight > 0)) continue;
       items.push({ task: t, weight, eng: engines.forTask(t) });
       totalWeight += weight;

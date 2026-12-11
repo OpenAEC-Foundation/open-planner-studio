@@ -4,7 +4,7 @@ import { dayOf, parseDate } from '@/utils/dateUtils';
 import { latestFinish } from '@/utils/taskDates';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
+  type ReportContext, type ProgressState, durationWeightDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
   remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
@@ -105,7 +105,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       status,
     });
 
-    const weight = durationDays(ctx, t);
+    const weight = durationWeightDays(ctx, t);
     if (weight <= 0) continue;
     const start = bt ? bt.start : taskStart(t);
     const finish = bt ? bt.finish : taskFinish(t);
@@ -114,7 +114,10 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     if (onHourCalendar(ctx, t) || (moment && eng.isHourMode)) plannedFrac = elapsedWorkFraction(eng, start, finish, ref, moment);
     else if (refDate < parseDate(start)) plannedFrac = 0;
     else if (refDate >= parseDate(finish)) plannedFrac = 1;
-    else plannedFrac = clamp(eng.workDaysBetween(parseDate(start), refDate) / weight, 0, 1);
+    else {
+      const span = eng.workDaysBetween(parseDate(start), parseDate(finish));
+      plannedFrac = span > 0 ? clamp(eng.workDaysBetween(parseDate(start), refDate) / span, 0, 1) : 1;
+    }
     if (bt) baselineWeighted = true;
     weightSum += weight;
     plannedSum += weight * plannedFrac;
