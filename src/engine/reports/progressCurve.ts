@@ -3,7 +3,7 @@ import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { varianceWorkDays } from '@/engine/variance';
+import { varianceSideOf, varianceWorkDays } from '@/engine/variance';
 import { loadProgressOf, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
@@ -136,7 +136,8 @@ function workFraction(it: Weighted, win: Window, day: string, moment?: Date): nu
   if (at <= s) return 0;
   const between = (a: Date, b: Date) => (measure === 'minutes' ? it.eng.workMinutesBetween(a, b) : it.eng.measuredWorkdaysBetween(a, b));
   const total = between(s, f);
-  return total > 0 ? Math.min(1, Math.max(0, between(s, at) / total)) : 1;
+  const part = total > 0 ? between(s, at) / total : (at.getTime() - s.getTime()) / (f.getTime() - s.getTime());
+  return Math.min(1, Math.max(0, part));
 }
 
 function fractionAtMoment(it: Weighted, win: Window, ms: number): number {
@@ -452,7 +453,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     const finish = taskFinish(t);
     const bt = baseMap.get(t.id);
     const slip = scheduleSlip(t, state, ref) !== undefined;
-    const finishVariance = bt ? varianceWorkDays(engines.project, bt.finish, finish, 'finish') : undefined;
+    const finishVariance = bt ? varianceWorkDays(engines.project, bt.finish, finish, varianceSideOf(bt, 'finish')) : undefined;
     const afterBaseline = finishVariance !== undefined && finishVariance > 0;
     const late = slip || afterBaseline;
     const tf = t.time.totalFloat;

@@ -25,9 +25,14 @@ gaf 0 en "op schema".
   laatste werkblok (een nachtdienst die na middernacht doorloopt hoort bij zijn begindag, ADR 0222). Een dag zonder
   werkblok telt van middernacht tot middernacht. Zo krijgt een oude dagbaseline tegen een einde om 16:00 op dezelfde
   dag 0 en geen −1.
+- **Een mijlpaal is één moment.** Voor een mijlpaal in de baseline geldt de rand die bij haar soort hoort, voor beide
+  afwijkingen (`varianceSideOf`): een eindmijlpaal het einde van de werkdag, anders het begin, zoals de omzetting naar
+  het minutenmodel haar plaatst. Anders telde dezelfde datum als 07:00 voor de start en 16:00 voor het einde, en kreeg
+  een ongewijzigde mijlpaal −1 of +1.
 - **De voortgangscurve volgt.** Of een taak in de curve te laat is ten opzichte van de baseline, beslist nu dezelfde
   eindafwijking (groter dan 0), op de projectkalender, in plaats van een vergelijking van datums. Een uitloop op
   dezelfde dag telt zo ook daar.
 
 Bewaking: `tests/planning/check-baseline-oude-dagtelling.ts` §6 (de gevallen uit het besluit, de drempel, datums
-zonder tijd en een werkdag van 10 uur).
+zonder tijd en een werkdag van 10 uur) en `check-baseline-referentie.ts` (de mijlpalen van
+`showcase-verbouwing-eengezinswoning.ifc`).

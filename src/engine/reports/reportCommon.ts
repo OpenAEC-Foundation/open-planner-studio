@@ -68,10 +68,9 @@ export function elapsedWorkFraction(eng: CalendarEngine, start: string, finish: 
   const at = moment ?? new Date(parseDate(day).getTime() + MS_PER_DAY);
   if (at <= s) return 0;
   if (at >= f) return 1;
-  const between = elapsed ? (a: Date, b: Date) => b.getTime() - a.getTime() : (a: Date, b: Date) => eng.measuredWorkdaysBetween(a, b);
-  const total = between(s, f);
-  if (!(total > 0)) return 1;
-  return Math.min(1, Math.max(0, between(s, at) / total));
+  const work = elapsed ? 0 : eng.workMinutesBetween(s, f);
+  const part = work > 0 ? eng.workMinutesBetween(s, at) / work : (at.getTime() - s.getTime()) / (f.getTime() - s.getTime());
+  return Math.min(1, Math.max(0, part));
 }
 
 export function referenceDayOf(statusDate: string | undefined, today: string): { day: string; statusDateMissing: boolean } {

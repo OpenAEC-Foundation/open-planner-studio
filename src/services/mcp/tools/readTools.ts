@@ -819,7 +819,7 @@ function compareBaseline(s: AppState, args: PageArgs) {
   const cal = new CalendarEngine(s.calendar);
   const currentEnd = s.cpmResult?.projectEnd || undefined;
   const variance = computeVariance(s.tasks, baseline, cal, currentEnd);
-  const deviations = variance.rows.filter((r) => r.status !== 'onSchedule');
+  const deviations = variance.rows.filter((r) => r.status === 'new' || r.status === 'dropped' || !!r.deltaStart || !!r.deltaFinish);
   const page = optionalPage(deviations, args);
   return {
     baselineId: baseline.id,
@@ -1056,8 +1056,9 @@ export const readTools: McpToolDef[] = [
   {
     name: 'planner_compare_baseline',
     description:
-      'Tasks that deviate from the ACTIVE baseline (refused without one): `late`/`early`/`new`/`dropped`, plus ' +
-      '`projectEndDelta`. Deltas are working days with one decimal (working minutes on the CURRENT project ' +
+      'Tasks whose start or finish deviates from the ACTIVE baseline (refused without one), plus `new`/`dropped` ' +
+      'tasks and `projectEndDelta`. `status` follows the finish (`late`/`early`/`onSchedule`), so a task that only ' +
+      'starts later is listed as `onSchedule` with its `deltaStart`. Deltas are working days with one decimal (working minutes on the CURRENT project ' +
       'calendar divided by its workday, later is positive; under 0.05 d counts as on schedule): after a ' +
       'calendar change trust the direction, not the size.' + optionalPageNote('deviations'),
     kind: 'read',

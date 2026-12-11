@@ -44,7 +44,7 @@ Klik in de lijst op het prullenbakje bij de baseline. Verwijder je de actieve ba
 
 ### Afwijkingen in de takentabel
 
-Elke baseline heeft zes kolommen in de takentabel. Klik op de **+** rechts in de kop van de takenlijst (*Kolom toevoegen*) en open de categorie *Baseline*. Per baseline staan er *Geplande start*, *Gepland einde*, *Duur*, *Startafwijking*, *Eindafwijking* en *Duurafwijking*, met de naam van de baseline ervoor, bijvoorbeeld *Basisplanning — Eindafwijking*. De afwijkingen staan in werkdagen met één decimaal, geteld in werktijd: een plus is later, een min is eerder. Een taak die niet in de baseline zit, toont een streepje (—) in die kolommen.
+Elke baseline heeft zes kolommen in de takentabel. Klik op de **+** rechts in de kop van de takenlijst (*Kolom toevoegen*) en open de categorie *Baseline*. Per baseline staan er *Geplande start*, *Gepland einde*, *Duur*, *Startafwijking*, *Eindafwijking* en *Duurafwijking*, met de naam van de baseline ervoor, bijvoorbeeld *Basisplanning — Eindafwijking*. *Startafwijking* en *Eindafwijking* staan in werkdagen met één decimaal, geteld in werktijd op de projectkalender; *Duurafwijking* is de huidige duur min de duur in de baseline. Een plus is later of langer, een min is eerder of korter. Een taak die niet in de baseline zit, toont een streepje (—) in die kolommen.
 
 ## Valkuilen en wat de app dan doet
 

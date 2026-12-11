@@ -46,6 +46,11 @@ export function varianceWorkDays(cal: CalendarEngine, fromIso: string, toIso: st
   return tenths === 0 ? 0 : (Math.sign(minutes) * tenths) / TENTHS;
 }
 
+export function varianceSideOf(bt: Pick<BaselineTask, 'isMilestone' | 'milestoneKind'>, side: VarianceSide): VarianceSide {
+  if (!bt.isMilestone) return side;
+  return bt.milestoneKind === 'FINISH' ? 'finish' : 'start';
+}
+
 function statusFromDelta(deltaFinish: number): VarianceStatus {
   if (deltaFinish > 0) return 'late';
   if (deltaFinish < 0) return 'early';
@@ -78,8 +83,8 @@ export function computeVariance(
       });
       continue;
     }
-    const deltaStart = varianceWorkDays(cal, bt.start, currentStart, 'start');
-    const deltaFinish = varianceWorkDays(cal, bt.finish, currentFinish, 'finish');
+    const deltaStart = varianceWorkDays(cal, bt.start, currentStart, varianceSideOf(bt, 'start'));
+    const deltaFinish = varianceWorkDays(cal, bt.finish, currentFinish, varianceSideOf(bt, 'finish'));
     rows.push({
       taskId: t.id, wbs: t.wbsCode, name: t.name,
       baselineStart: bt.start, baselineFinish: bt.finish,

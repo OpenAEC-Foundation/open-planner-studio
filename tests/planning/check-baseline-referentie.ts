@@ -20,6 +20,7 @@ import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import { buildBaselineLayers, buildBaselineOverlay, comparisonOverlays, type Baseline } from '@/types/baseline';
 import type { Task } from '@/types/task';
 import type { TaskColumnContext } from '@/types/taskGrid';
+import { readIFC } from '@/services/ifc/ifcReader';
 import { checkVoltooid } from './checkKit';
 
 const g = globalThis as unknown as Record<string, unknown>;
@@ -373,6 +374,33 @@ eq(J(await referentieBeeld()), J(voor), 'K4 na alle undo: tabel, rapporten, MCP 
     eq(keuze(), KEUZE, `K4 tabblad ${tab}: keuze ongewijzigd`);
   }
   eq(J(await referentieBeeld()), J(voor), 'K4 tabbladwissel: tabel, rapporten, MCP en export als vóór');
+}
+
+{
+  const showcase = readFileSync(join(ROOT, 'public', 'examples', 'showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
+  const gelezen = readIFC(showcase);
+  const vastgelegd = gelezen.baselines!.find(b => b.id === gelezen.activeBaselineId)!;
+  const mijlpaalRijen = vastgelegd.tasks.filter(bt => bt.isMilestone);
+  eq(mijlpaalRijen.map(bt => [bt.start, bt.milestoneKind]), [['2027-05-07', 'START'], ['2027-07-06', 'FINISH']], 'showcase: de baseline legt de mijlpalen vast als datum met hun soort');
+  await S().openExampleFromString(showcase, 'showcase-verbouwing-eengezinswoning.ifc');
+  S().runCPM();
+  const leesVariance = computeVariance(S().tasks, vastgelegd, new CalendarEngine(S().calendar));
+  for (const bt of mijlpaalRijen) {
+    const v = leesVariance.rows.find(r => r.taskId === bt.taskId)!;
+    eq([v.deltaStart, v.deltaFinish, v.status], [0, 0, 'onSchedule'], `showcase ${v.name}: herberekende mijlpaal tegen de baseline zonder tijd uit de lezer`);
+  }
+  const beeld = await referentieBeeld();
+  const mijlpalen = activeOf()!.tasks.filter(bt => bt.isMilestone);
+  eq(mijlpalen.length, 2, 'showcase: twee mijlpalen in de actieve baseline');
+  for (const bt of mijlpalen) {
+    const naam = S().tasks.find(t => t.id === bt.taskId)!.name;
+    const v = beeld.variance.rows.find(r => r.taskId === bt.taskId)!;
+    eq([v.deltaStart, v.deltaFinish, v.status], [0, 0, 'onSchedule'], `showcase ${naam}: ongewijzigde mijlpaal tegen een baseline zonder tijd`);
+    const naamVan = activeOf()!.name;
+    eq([beeld.grid[`${naamVan}/varianceStart/${naam}`]?.[0], beeld.grid[`${naamVan}/varianceFinish/${naam}`]?.[0]], ['0duration.suffixDay', '0duration.suffixDay'], `showcase ${naam}: tabelkolommen start- en eindafwijking`);
+    eq(beeld.wbs.rows.find(r => r.taskId === bt.taskId)?.finishVarianceDays, 0, `showcase ${naam}: WBS-samenvatting`);
+    ok(!(beeld.compare as { deviations: { taskId: string }[] }).deviations.some(r => r.taskId === bt.taskId), `showcase ${naam}: niet in planner_compare_baseline`);
+  }
 }
 
 console.log(`check-baseline-referentie: ${checks} controles, ${failures} fout`);

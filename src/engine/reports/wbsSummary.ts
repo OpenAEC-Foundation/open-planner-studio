@@ -1,7 +1,7 @@
 import type { MeasuredDuration } from '@/utils/taskDuration';
 import type { Task } from '@/types/task';
 import { flattenOrder } from '@/utils/wbs';
-import { varianceWorkDays } from '@/engine/variance';
+import { varianceSideOf, varianceWorkDays } from '@/engine/variance';
 import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@/engine/scheduler/summaryProgress';
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
@@ -73,6 +73,8 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
         bFinish = bFinish ? latestFinish([bFinish, b.finish]) : b.finish;
       }
     }
+    const ownBaseline = isSummary ? undefined : baseMap.get(t.id);
+    const finishSide = ownBaseline ? varianceSideOf(ownBaseline, 'finish') : 'finish';
     const spanLeaves = isSummary && projectById ? leafDescendants(t, byId) : [];
     const partial = isSummary && !!projectById && leafDescendants(t, projectById).length !== spanLeaves.length;
     const span = partial ? leafSpan(spanLeaves) : undefined;
@@ -96,7 +98,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       ...(isSummary ? {} : { duration: durationMeasure(t) }),
       hoursPerDay: taskHoursPerDay(ctx, t),
       completion,
-      finishVarianceDays: bFinish ? varianceWorkDays(projectEngine, bFinish, finish, 'finish') : undefined,
+      finishVarianceDays: bFinish ? varianceWorkDays(projectEngine, bFinish, finish, finishSide) : undefined,
       minTotalFloat: leaves.length ? leaves.reduce((m, l) => Math.min(m, l.time.totalFloat), Infinity) : t.time.totalFloat,
       isCritical: leaves.some(l => l.time.isCritical),
       counts: {

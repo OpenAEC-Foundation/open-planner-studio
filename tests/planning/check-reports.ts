@@ -984,6 +984,14 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
     tasks: [{ ...verstreken, time: { ...verstreken.time, durationType: 'ELAPSEDTIME' as const, durationMinutes: 20 } }], baseline: null };
   near('voortgang verstreken tijd 12:05–12:25 over de lunch, status 12:15: klokminuten, 50 %', computeProgressReport(overLunch, periode).summary.plannedPct, 50, 0.05);
   near('curve verstreken tijd 12:05–12:25 over de lunch, status 12:15: klokminuten, 50 %', computeProgressCurve(overLunch).plannedPct, 50, 0.05);
+  const korteDinsdag = { ...urenCal, workTime: { byWeekday: { ...urenCal.workTime.byWeekday, 2: [{ start: 480, end: 720 }] } } };
+  const ongelijk = { ...urenCtx('2026-06-01T08:00', '2026-06-02T12:00', 1.5, '2026-06-01T16:00', korteDinsdag) };
+  near('voortgang ma 8 u + di 4 u, taak van 12 u, status ma 16:00: 480 van 720 werkminuten', computeProgressReport(ongelijk, periode).summary.plannedPct, 66.7, 0.05);
+  near('curve ma 8 u + di 4 u, taak van 12 u, status ma 16:00: 480 van 720 werkminuten', computeProgressCurve(ongelijk).plannedPct, 66.7, 0.05);
+  const woTotVr = { ...urenCal, workTime: { byWeekday: { 1: [], 2: [], 3: werkdag, 4: werkdag, 5: werkdag, 6: [], 7: [] } } };
+  const zonderWerk = urenCtx('2026-06-01T08:00', '2026-06-02T16:00', 2, '2026-06-01', woTotVr);
+  near('voortgang baselinevenster ma–di zonder werk op de taakkalender, status ma: kloktijd, 16 van 32 uur', computeProgressReport(zonderWerk, periode).summary.plannedPct, 50, 0.05);
+  near('curve baselinevenster ma–di zonder werk op de taakkalender, status ma: kloktijd, 16 van 32 uur', computeProgressCurve(zonderWerk).plannedPct, 50, 0.05);
 
   for (const [naam, kalender] of [['uren', urenCal], ['scalair', scalair]] as const) {
     for (const [status, verwacht] of [['2026-06-01', 25], ['2026-06-02', 75]] as const) {

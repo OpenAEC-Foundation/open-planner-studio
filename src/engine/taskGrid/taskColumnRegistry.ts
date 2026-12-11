@@ -2,6 +2,7 @@ import { WORK_RULES } from '@/types/workRule';
 import { remainingMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
 import { assignmentWorkDeviation, workDeviationEffectKey } from '@/engine/work/assignmentWorkDeviation';
 import { matchContoursToAssignments } from '@/engine/contour/contourEngine';
+import { varianceSideOf } from '@/engine/variance';
 import type { Baseline, BaselineTask } from '@/types/baseline';
 import { RESOURCE_CURVES, isCostResource, resourceDrivesDuration, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
@@ -1325,7 +1326,7 @@ function baselineValue(
   const side = field === 'varianceStart' ? 'start' : 'finish';
   const from = side === 'start' ? baselineTask.start : baselineTask.finish;
   const to = side === 'start' ? shownStart(task) : shownFinish(task);
-  return ctx.baselineVarianceDays?.(from, to, side);
+  return ctx.baselineVarianceDays?.(from, to, varianceSideOf(baselineTask, side));
 }
 
 function baselineColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[] {
