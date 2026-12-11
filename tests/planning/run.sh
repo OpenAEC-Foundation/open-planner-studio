@@ -39,11 +39,6 @@ fi
 # De lijst moet schoon op stdout staan; de tussenregels hieronder gaan dan naar stderr.
 if [ "$LIST_ONLY" -eq 1 ]; then exec 3>&1 1>&2; fi
 
-# Elke gebouwde bundel wordt hier bijgehouden voor de tijdzone-matrix onderaan. Expliciet
-# bijhouden i.p.v. een glob op "$DIR"/.*.mjs, want zo'n glob pakt ook verouderde artefacten
-# van inmiddels verwijderde checks op (die daarna eeuwig blijven meedraaien).
-BUNDLES=()
-
 # STATUS staat bewust HIER al (en niet pas na de argumentafhandeling): `bundle_check`
 # hieronder zet hem, en die wordt al aangeroepen vóór dat punt.
 STATUS=0
@@ -71,8 +66,7 @@ ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
 # Tussen `node () { plan_node …` en `unset -f node` hieronder voert een checkregel niets uit: bundle_check
 # onthoudt de bundel en `node` wordt een functie die de run in het plan zet, met de omgevingsvariabelen
-# die de regel ervoor zet. `unset 'BUNDLES[-1]'` werkt zoals altijd, dus de tijdzone-matrix volgt uit
-# dezelfde regels. Daarom hoeft een nieuwe of samengevoegde checkregel niets van het plan te weten.
+# die de regel ervoor zet. Daarom hoeft een nieuwe of samengevoegde checkregel niets van het plan te weten.
 PLAN_ACTIVE=0
 PENDING_SRC=""
 PENDING_OUT=""
@@ -133,18 +127,20 @@ plan_cmd () {
   PLAN_CMDS+=("cmd"$'\t'"$id"$'\t'"$env"$'\t'"$PLAN_RESULT")
 }
 
-# Schrijf het plan weg en geef zijn pad terug. Een bundel in BUNDLES hoort in de tijdzone-matrix.
+# Schrijf het plan weg en geef zijn pad terug. Een check in zone-checks.txt hoort in de tijdzone-matrix.
 plan_write () {
-  local file i bundle in_matrix
+  local file i id in_matrix
   local -A matrix=()
   file="$(mktemp)"
-  for bundle in "${BUNDLES[@]}"; do matrix[$bundle]=1; done
+  while read -r id _; do
+    case "$id" in ''|'#'*) ;; *) matrix[$id]=1 ;; esac
+  done < "$DIR/zone-checks.txt"
   {
     printf 'esbuild'; printf '\t%s' "${ESBUILD_ARGS[@]}"; printf '\n'
     printf 'zones'; printf '\t%s' "${ZONES[@]}"; printf '\n'
     for i in "${!PLAN_IDS[@]}"; do
       in_matrix=0
-      if [ -n "${PLAN_OUTS[$i]}" ] && [ -n "${matrix[${PLAN_OUTS[$i]}]:-}" ]; then in_matrix=1; fi
+      if [ -n "${PLAN_OUTS[$i]}" ] && [ -n "${matrix[${PLAN_IDS[$i]}]:-}" ]; then in_matrix=1; fi
       printf 'check\t%s\t%s\t%s\t%s\t%s\t%s\n' "${PLAN_IDS[$i]}" "${PLAN_SRCS[$i]}" "${PLAN_OUTS[$i]}" \
         "$in_matrix" "${PLAN_ENVS[$i]}" "${PLAN_ARGVS[$i]}"
     done
@@ -175,7 +171,6 @@ bundle_check () {
       STATUS=1
     fi
     PENDING_SRC="$src" PENDING_OUT="$out"
-    BUNDLES+=("$out")
     return 0
   fi
   # --log-level=error: esbuild schrijft zijn groottemelding naar STDERR (niet stdout), dus die
@@ -186,7 +181,6 @@ bundle_check () {
     STATUS=1
     return 1
   fi
-  BUNDLES+=("$out")
   return 0
 }
 
@@ -195,8 +189,6 @@ bundle_check () {
 HARNESS_OK=1
 if [ "$LIST_ONLY" -eq 0 ]; then
   bundle_check "$DIR/harness.ts" "$OUT" || HARNESS_OK=0
-  # $OUT hoort niet in BUNDLES: het plan onderaan zet hem er apart in, mét "${FILES[@]}".
-  if [ "$HARNESS_OK" -eq 1 ]; then unset 'BUNDLES[-1]'; fi
 fi
 
 # ── Batterij-inventaris (bevinding K10b) ───────────────────────────────────────────────────────
@@ -511,7 +503,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERCORPUSLESSFIDELITYGATE="$DIR/.xer-corpusless-fidelity-gate.mjs"
   if bundle_check "$DIR/check-xer-corpusless-fidelity-gate.ts" "$XERCORPUSLESSFIDELITYGATE"; then
     node "$XERCORPUSLESSFIDELITYGATE" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Regel A (rekenprofielen-spec §5): corpusloos mutatiebewijs van de cel-poortlogica plus de
@@ -521,7 +512,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   FIDCELLSGATE="$DIR/.fidelity-cells-gate.mjs"
   if bundle_check "$DIR/check-fidelity-cells-gate.ts" "$FIDCELLSGATE"; then
     node "$FIDCELLSGATE" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Manifestuitsluiting per project/taak (eigenaarsbesluit, xerManifestExclusions.ts): corpusloze
@@ -529,7 +519,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERMANIFESTEXCL="$DIR/.xer-manifest-exclusions.mjs"
   if bundle_check "$DIR/check-xer-manifest-exclusions.ts" "$XERMANIFESTEXCL"; then
     node "$XERMANIFESTEXCL" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Manifestveld leveledProjects (nivelleerfundament, xerManifestLeveling.ts): mechanisme zonder data,
@@ -539,13 +528,11 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   LEVELINGINPUT="$DIR/.leveling-input.mjs"
   if bundle_check "$DIR/check-leveling-input.ts" "$LEVELINGINPUT"; then
     node "$LEVELINGINPUT" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   XERMANIFESTLVL="$DIR/.xer-manifest-leveling.mjs"
   if bundle_check "$DIR/check-xer-manifest-leveling.ts" "$XERMANIFESTLVL"; then
     node "$XERMANIFESTLVL" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #804 fase 1a: met de flag ifcForeignContent uit byte-gelijk aan main. De verwachting komt uit de code van main
@@ -553,7 +540,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNPARITEIT="$DIR/.ifc-foreign-pariteit.mjs"
   if bundle_check "$DIR/check-ifc-foreign-pariteit.ts" "$IFCFOREIGNPARITEIT"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNPARITEIT" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #804 fase 1b: hoe vaak de merge-writer weigert (bijsturing 1, punt 2): ruim 1200 merges met herlezen, ongeveer een
@@ -561,7 +547,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNTELLING="$DIR/.ifc-foreign-merge-telling.mjs"
   if bundle_check "$DIR/check-ifc-foreign-merge-telling.ts" "$IFCFOREIGNTELLING"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNTELLING" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Knownbug 2244: het werk van opslaan met gebouwmodel groeit lineair (geteld, geen tijd). Ruim een minuut: één keer,
@@ -569,13 +554,11 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNWERK="$DIR/.ifc-foreign-werk.mjs"
   if bundle_check "$DIR/check-ifc-foreign-werk.ts" "$IFCFOREIGNWERK"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNWERK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   IFCFOREIGNHISTORIEMATRIX="$DIR/.ifc-foreign-historie-matrix.mjs"
   if bundle_check "$DIR/check-ifc-foreign-historie-matrix.ts" "$IFCFOREIGNHISTORIEMATRIX"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNHISTORIEMATRIX" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Knownbug 2212: een eigen bestand met een BOM tegen de opname van main (scripts/proef/maak-main-bom-eigen-bestand.mjs,
@@ -583,20 +566,17 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCBOMEIGEN="$DIR/.ifc-bom-eigen-bestand.mjs"
   if bundle_check "$DIR/check-ifc-bom-eigen-bestand.ts" "$IFCBOMEIGEN"; then
     TZ=Europe/Amsterdam node "$IFCBOMEIGEN" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # 1107: één groot model, niet vijf keer in de tijdzonematrix (tijd/geheugen meten).
   IFCFOREIGNGROOT="$DIR/.ifc-foreign-groot.mjs"
   if bundle_check "$DIR/check-ifc-foreign-groot.ts" "$IFCFOREIGNGROOT"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNGROOT" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   RESOURCEVOLGORDEBREED="$DIR/.resource-volgorde-breed.mjs"
   if bundle_check "$DIR/check-resource-volgorde-breed.ts" "$RESOURCEVOLGORDEBREED"; then
     TZ=Europe/Amsterdam node "$RESOURCEVOLGORDEBREED" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #804 F3-1: opslaan en openen als IFCX tegen IFC op dezelfde 10.000 taken, in CPU-tijd en in één proces (besluit van
@@ -604,7 +584,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCXMETING="$DIR/.ifcx-meting.mjs"
   if bundle_check "$DIR/check-ifcx-meting.ts" "$IFCXMETING"; then
     TZ=Europe/Amsterdam OPS_RELAX_PERF=0 node "$IFCXMETING" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #804, knownbug 1936: de telling op het verschil tegen de volledige telling, op ruim 3000 gemuteerde uitvoeren. Rekent
@@ -612,7 +591,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNTELLINGVERSCHIL="$DIR/.ifc-foreign-telling-verschil.mjs"
   if bundle_check "$DIR/check-ifc-foreign-telling-verschil.ts" "$IFCFOREIGNTELLINGVERSCHIL"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNTELLINGVERSCHIL" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #804 fase 2, PR 11: reeksen van stappen op één crashherstel-tracker (eigenschapsproef). Rekent niet met datums:
@@ -620,7 +598,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   RECOVERYREEKSEN="$DIR/.recovery-identiteit-reeksen.mjs"
   if bundle_check "$DIR/check-recovery-identiteit-reeksen.ts" "$RECOVERYREEKSEN"; then
     TZ=Europe/Amsterdam node "$RECOVERYREEKSEN" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Onafhankelijke XER-fidelitymeetlat (X1): eigen TASK-%T/%F/%R-scan, per-projectmeting,
@@ -703,7 +680,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERPROGRESSCORPUSCHECK="$DIR/.xer-progress-corpus.mjs"
   if bundle_check "$DIR/check-xer-progress-corpus.ts" "$XERPROGRESSCORPUSCHECK"; then
     node "$XERPROGRESSCORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   XERPROJECTINDEXCHECK="$DIR/.xer-project-index.mjs"
@@ -741,7 +717,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERSCHEDOPTIONSCORPUSCHECK="$DIR/.xer-schedule-options-corpus.mjs"
   if bundle_check "$DIR/check-xer-schedule-options-corpus.ts" "$XERSCHEDOPTIONSCORPUSCHECK"; then
     node "$XERSCHEDOPTIONSCORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X4a-registercontract: .xer is lazy en binair, behoudt CP1252/UTF-16-BOM-bytes en wordt nooit
@@ -793,7 +768,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERTASKREPLAYCHECK="$DIR/.xer-task-replay.mjs"
   if bundle_check "$DIR/check-xer-task-replay.ts" "$XERTASKREPLAYCHECK"; then
     node "$XERTASKREPLAYCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # XER completed-backward/float-trace: corpusloze beslisbroninstrumentatie. Deze check
@@ -841,7 +815,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERARCHIVERECOVERYCORPUSCHECK="$DIR/.xer-archive-recovery-corpus.mjs"
   if bundle_check "$DIR/check-xer-archive-recovery-corpus.ts" "$XERARCHIVERECOVERYCORPUSCHECK"; then
     node "$XERARCHIVERECOVERYCORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #818: startvolgorde van de platformbouw met een host (het echte main.tsx, gebundeld als platformbouw).
@@ -849,7 +822,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   SITESTARTORDERCHECK="$DIR/.site-start-order.mjs"
   if bundle_check "$DIR/check-site-start-order.ts" "$SITESTARTORDERCHECK"; then
     node "$SITESTARTORDERCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #804, knownbug 1936: de productgrens van 150 MiB voor het openen van een model door de echte routes (openen per
@@ -858,7 +830,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"
   if bundle_check "$DIR/check-ifc-foreign-grens.ts" "$IFCFOREIGNGRENSCHECK"; then
     node "$IFCFOREIGNGRENSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # #1560: het resource-bewijs vergelijkt de resources zelf, niet alleen via de writer. Bouwt zelf een esbuild-bundel met
@@ -866,7 +837,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNRESOURCESEMITTERCHECK="$DIR/.ifc-foreign-resources-emitter.mjs"
   if bundle_check "$DIR/check-ifc-foreign-resources-emitter.ts" "$IFCFOREIGNRESOURCESEMITTERCHECK"; then
     node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X6: RSRC/RSRCRATE/TASKRSRC, immutable retained bronrijen en het X4b-aliasingcontract.
@@ -874,14 +844,12 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERRESOURCESCHECK="$DIR/.xer-resources.mjs"
   if bundle_check "$DIR/check-xer-resources.ts" "$XERRESOURCESCHECK"; then
     node "$XERRESOURCESCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X6: echte storeduplicatie met een rehab-grote retained catalogus. Ook deze check is datumvrij.
   XERRESOURCEDUPLICATECHECK="$DIR/.xer-resource-duplicate.mjs"
   if bundle_check "$DIR/check-xer-resource-duplicate.ts" "$XERRESOURCEDUPLICATECHECK"; then
     node "$XERRESOURCEDUPLICATECHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X8: metadata wordt éénmaal file-wide gemapt; de wiringfixture bewaakt projectisolatie,
@@ -899,7 +867,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERMETADATACORPUSCHECK="$DIR/.xer-metadata-corpus.mjs"
   if bundle_check "$DIR/check-xer-metadata-corpus.ts" "$XERMETADATACORPUSCHECK"; then
     node "$XERMETADATACORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X6: onafhankelijke, hashgepinde corpusmeting. Deze draait eenmaal met expliciete GC, zodat
@@ -907,7 +874,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERRESOURCECORPUSCHECK="$DIR/.xer-resource-corpus.mjs"
   if bundle_check "$DIR/check-xer-resource-corpus.ts" "$XERRESOURCECORPUSCHECK"; then
     node --expose-gc "$XERRESOURCECORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X3-openbare corpuspin: de echte productie-ingang zonder rijvoorfilter, vier concrete
@@ -916,7 +882,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   XERCALENDARCORPUSCHECK="$DIR/.xer-calendar-corpus.mjs"
   if bundle_check "$DIR/check-xer-calendar-corpus.ts" "$XERCALENDARCORPUSCHECK"; then
     node "$XERCALENDARCORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Uren per dag van blokkenkalenders door IFC opslaan en heropenen, op vier echte XER's (met
@@ -924,7 +889,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCURENPERDAGCORPUSCHECK="$DIR/.ifc-urenperdag-corpus.mjs"
   if bundle_check "$DIR/check-ifc-urenperdag-corpus.ts" "$IFCURENPERDAGCORPUSCHECK"; then
     node "$IFCURENPERDAGCORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Projectstart en -einde met tijd door IFC opslaan en heropenen, op vier echte XER's (met
@@ -932,7 +896,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCPROJECTDATUMCORPUSCHECK="$DIR/.ifc-projectdatum-corpus.mjs"
   if bundle_check "$DIR/check-ifc-projectdatum-corpus.ts" "$IFCPROJECTDATUMCORPUSCHECK"; then
     node "$IFCPROJECTDATUMCORPUSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # X2-corpuspoort: alle kedular-parserfixtures en publieke p6xer-robuustheidsgevallen zijn op
@@ -1175,7 +1138,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     # Deze poort is tijdzone-onafhankelijk en zwaar. Dwing hier normale CI-poorten af, ook als een
     # aanroepende shell OPS_RELAX_PERF=1 heeft, en neem hem niet vijf keer extra mee in de TZ-matrix.
     OPS_RELAX_PERF=0 node "$TGPERFCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
   # Bulk-plak-performance (FIX 5 uit de eindreview): eigen zware, tijdzone-onafhankelijke poort,
   # zelfde reden als hierboven om hem niet vijf keer extra in de TZ-matrix mee te nemen. Aanbeveling
@@ -1183,7 +1145,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   TGPASTEPERFCHECK="$DIR/.task-grid-paste-performance.mjs"
   if bundle_check "$DIR/check-task-grid-paste-performance.ts" "$TGPASTEPERFCHECK"; then
     OPS_RELAX_PERF=0 node "$TGPASTEPERFCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
   TGARIACHECK="$DIR/.task-grid-aria.mjs"
   if bundle_check "$DIR/check-task-grid-aria.ts" "$TGARIACHECK"; then node "$TGARIACHECK" || STATUS=1; fi
@@ -1304,7 +1265,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # bij de matrix onderaan).
   if bundle_check "$DIR/check-gantt-boundaries.ts" "$GBCHECK"; then
     node "$GBCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Zoomstap-regressie (K-item 34, voorbereidend): de in-/uitzoomstap stond op drie plekken los en
@@ -1670,7 +1630,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # bij de matrix onderaan).
   if bundle_check "$DIR/check-i18n-keys.ts" "$I18NKEYSCHECK"; then
     node "$I18NKEYSCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
   # Kern van `npm run i18n:fmt` / `i18n:add`: opmaken verandert nooit de inhoud (op alle 56 echte
   # locale-bestanden), nl-volgorde, meervoudsfamilies en de validatie vóór het schrijven.
@@ -1863,7 +1822,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # bij de matrix onderaan).
   if bundle_check "$DIR/check-store-runtime-boundaries.ts" "$SRBCHECK"; then
     node "$SRBCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Export-guard (bevinding K7). Exports schrijven CPM-datums naar derden; zonder guard ging een
@@ -2038,7 +1996,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   # bij de matrix onderaan).
   if bundle_check "$DIR/check-conventions-boundary.ts" "$CONVBOUNDARYCHECK"; then
     node "$CONVBOUNDARYCHECK" || STATUS=1
-    unset 'BUNDLES[-1]'
   fi
 
   # Issue #145: de afgeleide duur/datums van een verzameltaak. Draait mee in de tijdzone-matrix —
@@ -2110,8 +2067,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
 
   # ── Automatisch meegenomen checks ──────────────────────────────────────────────────────────
   # Elke check-*.ts zonder eigen `bundle_check`-regel hierboven (zie de check-scriptinventaris
-  # bovenin). Zelfde mechanisme als een gerichte run: bundelen, draaien, en via `bundle_check`
-  # vanzelf in BUNDLES, dus ook in de tijdzone-matrix.
+  # bovenin). Zelfde mechanisme als een gerichte run: bundelen en draaien.
   for name in "${AUTO_CHECK_SCRIPTS[@]}"; do
     out="$DIR/.${name%.ts}.mjs"
     if bundle_check "$DIR/$name" "$out"; then node "$out" || STATUS=1; fi
@@ -2151,7 +2107,6 @@ if [ "$HARNESS_OK" -eq 1 ]; then
   # toch aanroepen zou alleen een verwarrende "TOTAAL: 0/0" opleveren.
   if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     plan_add harness.ts "" "$OUT" "" "$OUT" "${FILES[@]}"
-    BUNDLES+=("$OUT")
   elif [ "${#FILES[@]}" -gt 0 ]; then
     node "$OUT" "${FILES[@]}" || STATUS=1
   fi
@@ -2168,34 +2123,17 @@ else
 fi
 
 # ── Tijdzone-matrix ────────────────────────────────────────────────────────────────────────
-# De hele suite draaide altijd onder de tijdzone van de machine, waardoor een tijdzone-
-# afhankelijke datumbug (K1: `parseDate` las een UTC-instant met lokale getters uit) onzichtbaar
-# bleef op een Europese laptop maar 120 cases roodmaakte in New York. Deze matrix herdraait de
-# AL GEBOUWDE bundels onder een andere TZ — bundelen is de dure stap en het artefact zelf is
-# tijdzone-onafhankelijk, dus dit kost alleen de looptijd van de checks. De tsc-typecheck van
-# het round-trip-contract hoort hier bewust niet bij (compile-stap, tijdzone-onafhankelijk).
+# Elke check draait één keer in UTC. Een check die de lokale tijdzone leest, draait daarna ook in de
+# vier zones hieronder; die checks staan in zone-checks.txt. Of een check de tijdzone leest, meet
+# planning-pool.mjs in elke run met tz-reads.mjs (lokale Date-getters en -setters, Date als tekst,
+# new Date(jaar, maand, …), een datumtekst zonder zone, Intl.DateTimeFormat zonder timeZone), ook in
+# workers en node-subprocessen. Leest een check buiten zone-checks.txt de tijdzone, dan is hij rood.
 #
-# De set dekt de vier manieren waarop een datum kan verschuiven:
-#   UTC               referentie/nulpunt (offset 0, geen DST)
-#   America/New_York  negatieve offset MÉT DST — de klassieke "dag valt terug"-zone
-#   Pacific/Midway    extreem negatief (UTC−11), grootste terugval
-#   Pacific/Auckland  extreem positief (UTC+12/+13), grootste vooruitsprong
-#   Atlantic/Azores   DST-variant die over UTC+0/−1 kantelt; op het ankerpunt 2026-06-01 van de
-#                     suite staat hij op +0, dus alleen deze zone betrapt fouten die pas buiten
-#                     de zomer (wintertijd = −1) zichtbaar worden.
-# Alleen bij een volledige run — met een losse batterij als argument is dit onnodige looptijd.
-#
-# Datumvrije detectorchecks (sinds 2026-10-20, testaudit review E): check-conventions-boundary,
-# check-gantt-boundaries, check-store-runtime-boundaries en check-i18n-keys staan NIET in de matrix.
-# Ze voeren vaste bronfixtures aan een AST-poort (scripts/verify-conventions.mjs,
-# verify-gantt-boundaries.mjs, verify-store-boundaries.mjs, verify-i18n-keys.mjs, scripts/lib/
-# ts-imports.mjs) en vergelijken exitcode en rapporttekst. Check en poort gebruiken alleen node:fs,
-# node:path, node:child_process en typescript; geen Date, Intl, toLocale* of TZ (gecontroleerd met
-# grep; de enige treffer is `new Date()` als fixturetekst in check-gantt-boundaries, die de poort
-# als AST leest en nooit uitvoert). Een andere TZ kan hun uitkomst dus niet veranderen. Krijgt zo'n
-# check of poort ooit datumlogica, haal dan de `unset 'BUNDLES[-1]'` bij die check weg.
-# Checks met datum- of tijdlogica blijven in de matrix: een teruggezette projectduurbug werd alleen
-# in de Auckland-run rood (review B).
+#   America/New_York  negatieve offset met zomertijd: de klassieke "dag valt terug"-zone
+#   Pacific/Midway    UTC−11, de grootste terugval
+#   Pacific/Auckland  UTC+12/+13, de grootste vooruitsprong
+#   Atlantic/Azores   kantelt over UTC+0/−1, dus vangt fouten die pas in de wintertijd zichtbaar worden
+# Alleen bij een volledige run.
 #
 # Parallel sinds 2026-09 (besluit werkwijze 4c), per run sinds 2026-10-31: scripts/planning-pool.mjs
 # zet de gewone runs en de zone-runs in één rij en draait hoogstens OPS_PLANNING_JOBS processen tegelijk
@@ -2205,7 +2143,7 @@ fi
 # tijdgevoelige checks (o.a. de 100-ms-grenzen in grid-nav/task-grid-selection en de tijdslimieten van
 # de .mpp-lezer) draaiden al onder deze belasting in de matrix.
 if [ "$RUN_HOLIDAYS" -eq 1 ]; then
-  ZONES=(UTC America/New_York Pacific/Midway Pacific/Auckland Atlantic/Azores)
+  ZONES=(America/New_York Pacific/Midway Pacific/Auckland Atlantic/Azores)
   PLAN_FILE="$(plan_write)"
   if [ "$LIST_ONLY" -eq 1 ]; then
     node "$ROOT/scripts/planning-pool.mjs" list "$PLAN_FILE" >&3
