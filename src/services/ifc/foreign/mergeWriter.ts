@@ -1298,7 +1298,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const returning = restorablePieces(source.detached, seed => writerIds[seed] !== undefined, sourceView);
   withoutRestoredMembers(returning, { lines, idOf: seed => writerIds[seed], scheduleSeed: `ws:${input.project.id}`, tasks: input.tasks }, sourceView);
   withReturnedSlots(source.detached?.objects, byId, seed => writerIds[seed], id => isP(index.chunkOf(String(id))));
-  const carriedRelations = carriedRelationsOf(index, cls, sourceSlots, bySource, departures.departedRows);
+  const carriedRelations = carriedRelationsOf(index, cls, sourceSlots, bySource, departures.sourceRowIds);
   const carriedKeys = new Set([...carriedRelations.map(r => r.key), ...(source.detached?.relations.keys() ?? [])]);
   let highestSourceId = 0;
   for (const id of source.chunkIds) if (id > highestSourceId) highestSourceId = id;
@@ -1511,6 +1511,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         const line = lineByGuid.get(`${type}|${key}`), roles = relationRoles(type);
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
+      boundRows: (key, relating) => departures.boundUnder(actual.index, stepIds, key, relating),
     });
     const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
@@ -1559,7 +1560,7 @@ function ownOccurrence(input: WriteIFCInput, departures: Departures, relation: D
 }
 
 function carriedRelationsOf(index: StepIndex, cls: Classification, sourceSlots: IfcSource['sourceSlots'],
-  bySource: ReadonlyMap<number, { kind: string; id: string }>, departedRows: Departures['departedRows']): CarriedRelation[] {
+  bySource: ReadonlyMap<number, { kind: string; id: string }>, sourceRowIds: Departures['sourceRowIds']): CarriedRelation[] {
   if (!sourceSlots) return [];
   const seed = (chunk: number) => { const d = chunk >= 0 ? bySource.get(Number(index.id(chunk))) : undefined; return d && `${d.kind}:${d.id}`; };
   return [...cls.foreignOrigin].flatMap(r => {
@@ -1567,14 +1568,14 @@ function carriedRelationsOf(index: StepIndex, cls: Classification, sourceSlots: 
     if (cls.selection.inD[r] || !cls.inR[r] || !CARRIED_RELATIONS.has(type) || !slots || !roles) return [];
     const relating = seed(index.refAt(r, roles.relating)), key = slots.slots.get('globalId')?.trim();
     if (!relating || !key) return [];
-    const departed = departedRows(r), members: string[] = [], rows: (string | null)[] = [];
+    const ids = sourceRowIds(r), members: string[] = [], rows: (string | null)[] = [];
     index.refsAt(r, roles.related).forEach((m, k) => {
       const s = seed(m);
       if (s === undefined) return;
       members.push(s);
-      rows.push(departed?.[k] ?? null);
+      rows.push(ids?.[k] ?? null);
     });
-    return [{ key, type, relating, members, slots, ...(departed ? { rows } : {}) }];
+    return [{ key, type, relating, members, slots, ...(ids ? { rows } : {}) }];
   });
 }
 

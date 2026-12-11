@@ -1297,6 +1297,167 @@ const guidsOf = (text: string) => [...text.matchAll(/^#\d+=IFCRELASSIGNSTOPROCES
   }
 }
 
+const R2_1637 = 'bevindingen ronde 2 van #1637';
+const corpusValue = (id: number, guid: string, k: number, units: string) => `#${id}=IFCPROPERTYSINGLEVALUE('${guid}#${k}',$,IFCTEXT('${units}|UNIFORM'),$);`;
+const corpusRelation = (id: number, guid: string, members: string, task = 65) => `#${id}=IFCRELASSIGNSTOPROCESS('${guid}',#330,$,$,(${members}),$,#${task},$);`;
+const roofValues = (ids: readonly number[]) => [ROOF_SET, `#157=IFCPROPERTYSET('189__mkvSZ4kbXQD0Hw2XN',#6,'OPS_Assignments',$,(${[156, ...ids].map(p => `#${p}`).join(',')}));`] as const;
+const CARPENTERS_GUID = '1XVcwxvomwVx$qDRoCxjQu', TILERS_GUID = '3MF88qqAQonUM32TrGFdCU', PLASTERERS_GUID = '1Fx9PuEx1ka1W$mXmmN9s0';
+const CORPUS_CARPENTERS_TWICE = epmWith([roofValues([9010, 9011]), [ROOF_146, corpusRelation(146, '0Rv1637CorpusDouble01', '#111,#111,#112')]], [], [
+  corpusValue(9010, CARPENTERS_GUID, 1, '4'), corpusValue(9011, PLASTERERS_GUID, 2, '3')]);
+const CORPUS_CARPENTERS_SPLIT = epmWith([roofValues([9010, 9011]), [ROOF_146, corpusRelation(146, '0Rv1637CorpusCarp2u01', '#111')]], [], [
+  corpusRelation(9004, '0Rv1637CorpusCarpPla1', '#111,#112'), corpusValue(9010, CARPENTERS_GUID, 1, '4'), corpusValue(9011, PLASTERERS_GUID, 2, '3')]);
+const CORPUS_MIXED_OWN = epmWith([roofValues([9010, 9011, 9012]), [ROOF_146, `${ROOF_146}\n${corpusRelation(9004, '0Rv1637MixCorpus00001', '#113,#111')}`]], [], [
+  "#9005=IFCRELASSIGNSTOPROCESS('0Rv1637MixOwnPlaster1',#6,$,$,(#112),$,#65,$);",
+  corpusValue(9010, TILERS_GUID, 1, '4'), corpusValue(9011, CARPENTERS_GUID, 2, '0.5'), corpusValue(9012, PLASTERERS_GUID, 3, '3')]);
+const CORPUS_TWICE_OVER_TWO = epmWith([roofValues([9010, 9011, 9012, 9013]), [ROOF_146, corpusRelation(146, '0Rv1637DupTwoFirst001', '#111,#113,#111')]], [], [
+  corpusRelation(9004, '0Rv1637DupTwoSecond01', '#113,#111'), corpusValue(9010, TILERS_GUID, 1, '4'), corpusValue(9011, CARPENTERS_GUID, 2, '0.5'),
+  corpusValue(9012, TILERS_GUID, 3, '1.5'), corpusValue(9013, CARPENTERS_GUID, 4, '3')]);
+const CORPUS_TWO_TASKS = epmWith([roofValues([9010]), [ROOF_146, corpusRelation(146, '0Rv1637TwoTaskRoof001', '#111,#110')],
+  [MIXED_150[0], corpusRelation(150, '0Rv1637TwoTaskTile001', '#113,#111', 75)]], [], [corpusValue(9010, '34SuBObt1dKPNSent0osWG', 1, '1.5')]);
+
+function corpusRelations(text: string): string[] {
+  const nameOf = (id: string) => text.match(new RegExp(`^#${id}=IFC\\w+\\('[^']*',[^,]*,'((?:[^']|'')*)'`, 'm'))?.[1] ?? `#${id}`;
+  return [...text.matchAll(/^#\d+=IFCRELASSIGNSTOPROCESS\('([^']*)',#330,\$,\$,\(([^)]*)\),\$,#(\d+),[^;]*\);$/gm)]
+    .map(m => `${m[1]} ${nameOf(m[3])}: ${m[2].split(',').filter(Boolean).map(x => nameOf(x.trim().slice(1))).join(',')}`);
+}
+
+const planningKey = (d: View) => d.tasks.map(t => `${t.id}[${d.assignments.filter(a => a.taskId === t.id).map(a => `${a.id}|${a.resourceId}|${a.unitsPerDay}`).join(';')}]`).join(' ');
+const assignmentUnits = (d: View) => d.tasks.flatMap(t => d.assignments.filter(a => a.taskId === t.id)
+  .map(a => `${t.name}: ${d.resources.find(r => r.id === a.resourceId)?.name} ${a.unitsPerDay}`));
+
+async function savedSession(source: Uint8Array) {
+  const session = await openInStore(source);
+  const st = () => session.store.getState();
+  const seen = new Map<string, string[]>([[planningKey(st()), corpusRelations(new TextDecoder().decode(source))]]);
+  let repeated = 0;
+  const save = async (label: string): Promise<string[] | undefined> => {
+    const { ifcSource, ...d } = session.snapshot(session.store);
+    try {
+      const prepared = await prepareIfcWrite(d as Domain, ifcSource!);
+      session.store.setState((x) => { x.ifcSource = prepared.source as never; });
+      eq(`${label}: na heropenen dezelfde toewijzingen`, assignmentUnits(await openForeign(prepared.bytes)), assignmentUnits(d as Domain));
+      const relations = corpusRelations(new TextDecoder().decode(prepared.bytes)), key = planningKey(st()), earlier = seen.get(key);
+      if (earlier) {
+        repeated++;
+        eq(`${label}: dezelfde planning als eerder geeft dezelfde relaties van CorpusModel, met hun GlobalId, taak en leden in volgorde`, relations, earlier);
+      } else seen.set(key, relations);
+      return relations;
+    } catch (e) {
+      eq(`${label}: geschreven`, e instanceof MergeNeedsPhase2Error ? e.cases.map(k => `${k.kind}: ${k.detail}`) : String(e), 'geschreven');
+      return undefined;
+    }
+  };
+  return { st, save, repeated: () => repeated };
+}
+
+{
+  const unassign = (s: AppState, resource: string, rank: number) =>
+    s.unassignResource(s.assignments.filter(a => a.taskId === taskId(s, ROOF) && a.resourceId === resourceId(s, resource))[rank].id);
+  const cases: { label: string; source: Uint8Array; steps: readonly (string | ((s: AppState) => void))[]; want: readonly (readonly string[] | undefined)[] }[] = [
+    {
+      label: 'punt 1, het dak in #146 (Carpenters, Tilers, Plasterers) van CorpusModel: Tilers gewist, opslaan, Plasterers gewist, opslaan, Ctrl+Z, opslaan, Ctrl+Z, opslaan',
+      source: CORPUS_THREE,
+      steps: [s => unassign(s, 'Tilers', 0), 'opslaan', s => unassign(s, 'Plasterers', 0), 'opslaan', 'ctrl+z', 'opslaan', 'ctrl+z', 'opslaan'],
+      want: [['0Rv1637CorpusThree001 Install roof structure: Carpenters,Plasterers'], ['0Rv1637CorpusThree001 Install roof structure: Carpenters'],
+        ['0Rv1637CorpusThree001 Install roof structure: Carpenters,Plasterers'], ['0Rv1637CorpusThree001 Install roof structure: Carpenters,Tilers,Plasterers']],
+    },
+    ...[1, 0].map(rank => ({
+      label: `punt 2, het dak in #146 (Carpenters 2, Carpenters 4, Plasterers) van CorpusModel: Carpenters ${rank === 0 ? 2 : 4} gewist, opslaan, Ctrl+Z, opslaan`,
+      source: CORPUS_CARPENTERS_TWICE,
+      steps: [(s: AppState) => unassign(s, 'Carpenters', rank), 'opslaan', 'ctrl+z', 'opslaan'],
+      want: [['0Rv1637CorpusDouble01 Install roof structure: Carpenters,Plasterers'], ['0Rv1637CorpusDouble01 Install roof structure: Carpenters,Carpenters,Plasterers']],
+    })),
+    {
+      label: 'punt 3, het dak in #146 (Carpenters 2) en #9004 (Carpenters 4, Plasterers) van CorpusModel: het dak gewist, opslaan, Ctrl+Z, opslaan',
+      source: CORPUS_CARPENTERS_SPLIT,
+      steps: [s => { s.deleteTask(taskId(s, ROOF)); }, 'opslaan', 'ctrl+z', 'opslaan'],
+      want: [[], ['0Rv1637CorpusCarp2u01 Install roof structure: Carpenters', '0Rv1637CorpusCarpPla1 Install roof structure: Carpenters,Plasterers']],
+    },
+  ];
+  for (const c of cases) {
+    const label = `${RC}, ${R2_1637}, ${c.label}`;
+    const { st, save } = await savedSession(c.source);
+    const written: (readonly string[] | undefined)[] = [];
+    for (const step of c.steps) {
+      if (step === 'opslaan') written.push(await save(`${label}, opslag ${written.length + 1}`));
+      else if (step === 'ctrl+z') st().undo();
+      else if (typeof step === 'function') step(st());
+    }
+    eq(`${label}: de relaties van CorpusModel per opslag`, written, c.want);
+  }
+}
+
+{
+  const SEED = 1637, PER_SOURCE = 16;
+  const sources: readonly { name: string; bytes: Uint8Array }[] = [
+    { name: 'het dak in #146 (Carpenters, Tilers, Plasterers) van CorpusModel', bytes: CORPUS_THREE },
+    { name: 'het dak in #146 (Carpenters, Tilers) en #9004 (Plasterers) van CorpusModel', bytes: CORPUS_TWO_AND_ONE },
+    { name: 'het dak in #146 (Carpenters twee keer, Plasterers) van CorpusModel', bytes: CORPUS_CARPENTERS_TWICE },
+    { name: 'het dak in #146 (Carpenters) en #9004 (Carpenters, Plasterers) van CorpusModel', bytes: CORPUS_CARPENTERS_SPLIT },
+    { name: 'het dak in eigen #146 (Carpenters), #9004 (Tilers, Carpenters) van CorpusModel en eigen #9005 (Plasterers)', bytes: CORPUS_MIXED_OWN },
+    { name: 'het dak in #146 (Carpenters, Tilers, Carpenters) en #9004 (Tilers, Carpenters) van CorpusModel', bytes: CORPUS_TWICE_OVER_TWO },
+    { name: 'het dak en Tiling elk in een relatie van CorpusModel met Carpenters', bytes: CORPUS_TWO_TASKS },
+    { name: '#146 (Carpenters) en #9004 (Tilers) van CorpusModel rond de bewaarde #9001 (Carpenters met wand)', bytes: FOREIGN_KEPT_FOREIGN },
+  ];
+  const random = seeded(SEED);
+  let saves = 0, restored = 0;
+  for (const source of sources) {
+    for (let run = 0; run < PER_SOURCE; run++) {
+      const { st, save, repeated } = await savedSession(source.bytes);
+      const steps: string[] = [];
+      let done = 0, undone = 0;
+      const length = 5 + Math.floor(random() * 8);
+      for (let i = 0; i < length; i++) {
+        const k = random(), s = st(), before = s.historyEvents.length;
+        if (k < 0.3) {
+          steps.push('opslaan');
+          if (await save(`${RC}, ${R2_1637}, reeksfuzz seed ${SEED}, ${source.name}, reeks ${run}: ${steps.join('; ')}`) !== undefined) saves++;
+          continue;
+        }
+        if (k < 0.45) {
+          if (done - undone > 0) { s.undo(); undone++; steps.push('Ctrl+Z'); }
+          continue;
+        }
+        if (k < 0.52) {
+          if (undone > 0) { s.redo(); undone--; steps.push('Ctrl+Y'); }
+          continue;
+        }
+        const roof = taskId(s, ROOF);
+        const pool = s.assignments.filter(a => a.taskId === roof || random() < 0.3);
+        if (k < 0.8) {
+          if (pool.length === 0) continue;
+          const a = pool[Math.floor(random() * pool.length)];
+          const rank = s.assignments.filter(x => x.taskId === a.taskId && x.resourceId === a.resourceId).indexOf(a);
+          steps.push(`${s.tasks.find(t => t.id === a.taskId)!.name} - ${s.resources.find(r => r.id === a.resourceId)!.name} #${rank}`);
+          s.unassignResource(a.id);
+        } else if (k < 0.87) {
+          const used = s.resources.filter(r => s.assignments.some(a => a.resourceId === r.id));
+          if (used.length === 0) continue;
+          const r = used[Math.floor(random() * used.length)];
+          steps.push(`${r.name} uit de bibliotheek`);
+          s.removeResource(r.id);
+        } else if (k < 0.94) {
+          const tasks = s.tasks.filter(t => s.assignments.some(a => a.taskId === t.id));
+          if (tasks.length === 0) continue;
+          const t = tasks[Math.floor(random() * tasks.length)];
+          steps.push(`${t.name} gewist`);
+          s.deleteTask(t.id);
+        } else {
+          const r = s.resources[Math.floor(random() * s.resources.length)];
+          if (!r || !s.tasks.some(t => t.id === roof)) continue;
+          steps.push(`dak + ${r.name}`);
+          s.assignResource(roof, r.id, 1);
+        }
+        const grown = st().historyEvents.length - before;
+        if (grown > 0) { done = done - undone + grown; undone = 0; }
+      }
+      restored += repeated();
+    }
+  }
+  eq(`${RC}, ${R2_1637}, reeksfuzz seed ${SEED}: er is geschreven, ook na Ctrl+Z`, [saves > 0, restored > 0], [true, true]);
+  console.log(`reeksfuzz seed ${SEED}: ${saves} keer geschreven, ${restored} keer met een planning die al eerder was geschreven of in de bron stond`);
+}
+
 function survivingRelations(bytes: Uint8Array, rows: View): string[] {
   const text = new TextDecoder().decode(bytes);
   const nameOf = (id: string) => text.match(new RegExp(`^#${id}=IFC\\w+\\('[^']*',[^,]*,'((?:[^']|'')*)'`, 'm'))?.[1];

@@ -29,8 +29,9 @@ export interface Departures {
   readonly ownGone: (relation: number) => boolean;
   readonly stays: (relation: number) => readonly (number | undefined)[] | undefined;
   readonly heldGuids: (taskId: string) => ReadonlySet<string> | undefined;
-  readonly departedRows: (relation: number) => readonly (string | null)[] | undefined;
+  readonly sourceRowIds: (relation: number) => readonly (string | null)[] | undefined;
   readonly stayOf: (taskId: string) => ReadonlySet<string> | undefined;
+  readonly boundUnder: (output: StepIndex, stepIds: Readonly<Record<string, number>>, guid: string, relating: string) => ReadonlySet<string> | undefined;
 }
 
 type DepartureClasses = Pick<Classification, 'classes'> & { readonly selection: Pick<Classification['selection'], 'inD'> };
@@ -194,7 +195,7 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
     const guid = guidToken(index, r) ?? '';
     if (!held) own.push({ relation: r, guid: GUID_TOKEN.test(guid) ? guid : ifcStr(ifcGuid128(`${guid}/${task}/eigen`)), rows: ownRows });
     const sourceRows: (SourceRow | undefined)[] | undefined = held && !foreign ? [] : undefined;
-    const seeds: (string | undefined)[] = [];
+    const seeds: (string | undefined)[] = [], befores: (string | undefined)[] = [];
     for (const m of index.refsAt(r, roles.related)) {
       const step = m < 0 || inD[m] !== 1 ? -1 : Number(index.id(m)), o = step < 0 ? undefined : ctx.objects.get(step);
       if (!o || o.kind !== 'res') {
@@ -210,11 +211,11 @@ function taskSource(index: StepIndex, cls: DepartureClasses, ctx: Context, chunk
       if (!held) ownRows.push(after);
       else if (ctx.now.has(o)) {
         members.push({ chunk: m, step, after });
-        if (sourceRows) seeds.push(ctx.seedOf.get(step));
+        if (sourceRows) { seeds.push(ctx.seedOf.get(step)); befores.push(before); }
       }
     }
     if (sourceRows) {
-      members = withRestored(ctx, task, guid, members, seeds, m => m.after,
+      members = withRestored(ctx, task, guid, members, seeds, befores, m => m.after,
         (row, seed) => ({ chunk: -1, step: ctx.stepIds[seed] ?? -1, after: row, restored: true }));
     }
     if (members.length > 0) kept.push({ relation: r, members, ...(sourceRows ? { carried: guid, sourceRows } : {}) });
@@ -233,21 +234,24 @@ function guidToken(index: StepIndex, r: number): string | undefined {
 }
 
 function withRestored<T>(ctx: Context, task: string, guid: string, members: readonly T[], seeds: readonly (string | undefined)[],
-  rowOf: (m: T) => string | undefined, restored: (row: string, seed: string, resource: string) => T): T[] {
+  befores: readonly (string | undefined)[], rowOf: (m: T) => string | undefined, restored: (row: string, seed: string, resource: string) => T): T[] {
   const back = ctx.returning?.get(guid);
   if (!back?.rows) return [...members];
   const rows = new Map(ctx.now.rows(task).map(r => [r.id, r.resource]));
   for (const m of members) { const row = rowOf(m); if (row !== undefined) rows.delete(row); }
-  const out: T[] = [];
-  let p = 0;
+  const at = new Map<string, number>();
+  befores.forEach((before, k) => { if (before !== undefined && !at.has(before)) at.set(before, k); });
+  const used = new Uint8Array(members.length), out: T[] = [];
   back.members.forEach((seed, i) => {
-    if (p < members.length && seeds[p] === seed) { out.push(members[p++]); return; }
-    const row = back.rows![i], resource = ctx.nowResource(seed);
+    const row = back.rows![i];
+    const k = row === null ? members.findIndex((_, j) => !used[j] && befores[j] === undefined && seeds[j] === seed) : at.get(row) ?? -1;
+    if (k >= 0 && !used[k]) { used[k] = 1; out.push(members[k]); return; }
+    const resource = ctx.nowResource(seed);
     if (row === null || rows.get(row) !== resource) return;
     rows.delete(row);
     out.push(restored(row, seed, resource));
   });
-  while (p < members.length) out.push(members[p++]);
+  members.forEach((m, k) => { if (!used[k]) out.push(m); });
   return out;
 }
 
@@ -598,7 +602,7 @@ function computeAssignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Con
 export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: PlanningChange | undefined): Departures {
   if (!planning) {
     return Object.assign(() => NOTHING, { ownSlot: () => undefined, ownParts: () => undefined, ownGone: () => false, stays: () => undefined, heldGuids: () => undefined,
-      departedRows: () => undefined, stayOf: () => undefined });
+      sourceRowIds: () => undefined, stayOf: () => undefined, boundUnder: () => undefined });
   }
   const inD = cls.selection.inD;
   const ctx = planningContext(planning);
@@ -678,10 +682,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     };
     return found.held.members.flatMap(m => (m.after !== undefined && found.stay.has(m.after) ? [chunkOf(m)] : []));
   };
-  const departedRows = (relation: number): readonly (string | null)[] | undefined => {
-    const found = carriedPlan(relation);
-    return found?.held.sourceRows?.map(row => (row?.before === undefined || (row.after !== undefined && found.stay.has(row.after)) ? null : row.before));
-  };
+  const sourceRowIds = (relation: number): readonly (string | null)[] | undefined => carriedPlan(relation)?.held.sourceRows?.map(row => row?.before ?? null);
   let held: Map<string, Set<string>> | undefined;
   const heldGuids = (taskId: string): ReadonlySet<string> | undefined => {
     if (!held) {
@@ -703,7 +704,41 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     return held.get(taskId);
   };
   return Object.assign(departure, { ownSlot: (taskId: string) => planned().slots?.get(taskId), ownParts: (taskId: string) => planned().parts.get(taskId),
-    ownGone: (relation: number) => planned().gone.has(relation), stays, heldGuids, departedRows, stayOf: (taskId: string) => planned().plans.get(taskId)?.stay });
+    ownGone: (relation: number) => planned().gone.has(relation), stays, heldGuids, sourceRowIds, stayOf: (taskId: string) => planned().plans.get(taskId)?.stay,
+    boundUnder: (output: StepIndex, stepIds: Readonly<Record<string, number>>, guid: string, relating: string) => boundUnder(ctx, output, stepIds, guid, relating) });
+}
+
+const seedsByStep = new WeakMap<Readonly<Record<string, number>>, Map<number, string>>();
+
+function boundUnder(ctx: Context, output: StepIndex, stepIds: Readonly<Record<string, number>>, guid: string, relating: string): ReadonlySet<string> | undefined {
+  const step = relating.startsWith('task:') ? stepIds[relating] : undefined;
+  const chunk = step === undefined ? -1 : output.chunkOf(step);
+  if (chunk < 0) return undefined;
+  let seedOf = seedsByStep.get(stepIds);
+  if (!seedOf) {
+    seedsByStep.set(stepIds, seedOf = new Map());
+    for (const [seed, id] of Object.entries(stepIds)) if (!seedOf.has(id)) seedOf.set(id, seed);
+  }
+  const rows = new Map<string, string[]>();
+  for (const r of ctx.now.rows(relating.slice(5))) {
+    const ids = rows.get(r.resource);
+    if (ids) ids.push(r.id); else rows.set(r.resource, [r.id]);
+  }
+  const roles = relationRoles(PROCESS)!, seen = new Map<string, number>();
+  let bound: Set<string> | undefined;
+  for (const r of processRelationsOf(output, chunk)) {
+    const mine = guidToken(output, r) === guid;
+    if (mine) bound ??= new Set();
+    for (const m of output.refsAt(r, roles.related)) {
+      const seed = m < 0 ? undefined : seedOf.get(Number(output.id(m)));
+      if (!seed?.startsWith('res:')) continue;
+      const resource = ctx.nowResource(seed), rank = seen.get(resource) ?? 0;
+      seen.set(resource, rank + 1);
+      const row = rows.get(resource)?.[rank];
+      if (mine && row !== undefined) bound!.add(row);
+    }
+  }
+  return bound;
 }
 
 export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepIds: PlanningChange['stepIds'], read: WriteIFCInput): Departures {
@@ -713,7 +748,7 @@ export function sourceDepartures(index: StepIndex, cls: DepartureClasses, stepId
     const d = departure(relation);
     return 'unknown' in d ? NOTHING : d;
   }, { ownSlot: departure.ownSlot, ownParts: departure.ownParts, ownGone: departure.ownGone, stays: departure.stays, heldGuids: departure.heldGuids,
-    departedRows: departure.departedRows, stayOf: departure.stayOf });
+    sourceRowIds: departure.sourceRowIds, stayOf: departure.stayOf, boundUnder: departure.boundUnder });
 }
 
 export function boundRowsChanged(index: StepIndex, cls: Pick<Classification, 'classes'>, stepIds: PlanningChange['stepIds'],
@@ -762,7 +797,7 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
         const list = held.get(resource);
         if (list) list.push(row); else held.set(resource, [row]);
       };
-      const entries: { resource: string; row: string | undefined }[] = [], seeds: (string | undefined)[] = [];
+      const entries: { resource: string; row: string | undefined }[] = [], seeds: (string | undefined)[] = [], befores: (string | undefined)[] = [];
       for (const m of source.refsAt(r, roles.related)) {
         const step = m >= 0 ? Number(source.id(m)) : -1, res = step < 0 ? undefined : ctx.objects.get(step);
         if (res?.kind !== 'res') continue;
@@ -773,9 +808,10 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
         if (!carried) { add(res.id, row); continue; }
         entries.push({ resource: res.id, row });
         seeds.push(ctx.seedOf.get(step));
+        befores.push(id);
       }
       if (key === undefined) return;
-      if (carried) for (const { resource, row } of withRestored(ctx, o.id, key, entries, seeds, e => e.row, (row, _seed, resource) => ({ resource, row }))) add(resource, row);
+      if (carried) for (const { resource, row } of withRestored(ctx, o.id, key, entries, seeds, befores, e => e.row, (row, _seed, resource) => ({ resource, row }))) add(resource, row);
       if (held.size) expected.set(key, held);
     });
     if (expected.size === 0) continue;
