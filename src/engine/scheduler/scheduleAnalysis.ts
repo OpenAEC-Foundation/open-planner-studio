@@ -281,7 +281,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
         const cd = constraintInstant(cc, cal);
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);
-        const dW = moment ?? snapOnOrBefore(cal, cd);
+        const elapsedFinishBound = cc.type === 'FNLT' && isElapsedTask(task) && cc.date?.includes('T');
+        const dW = moment ?? (elapsedFinishBound ? cd : snapOnOrBefore(cal, cd));
         const dS = moment ?? (!isElapsedTask(task) && !isZeroDurationMilestone(task)
           ? snapOnOrAfter(cal, cd)
           : dW);
