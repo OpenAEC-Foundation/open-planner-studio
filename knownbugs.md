@@ -278,9 +278,10 @@ en noem het in je rapport of PR-tekst.
      (2026-10-29). Review van #722 (Sol, ronde 1): nagespeeld met een eigen bytefixture met één COST-toewijzing en
      een afwijkende resourcekalender; op de kop en op main `3c2c1ec12` een walk met de volle taakduur op die
      kalender (`mppReader.ts:1517` filtert die tak niet op duursturing). — B
-441. **Een kostenresource uit `.mpp` of MSPDI wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
-     `ResourceType` kent geen COST, dus `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`) en de MSPDI-lezer
-     maken er LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
+441. **Een kostenresource uit `.mpp` wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
+     OPS kent nu COST. MS Project XML (MSPDI) herkent de kostenvlag bij openen en behoudt een geldig niet-negatief
+     bedrag op de toewijzing. De binaire `.mpp`-lezer `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`)
+     maakt er nog LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
      maar die lijst gaat niet het document in. `drivesDuration` in `src/engine/work/workRuleApply.ts` telt daarna elke
      niet-MATERIAL resource als duursturend: een inzet- of werkbewerking op zo'n toewijzing (in OzBuild inzet 0,0006)
      kan onder Vaste eenheden of Vast werk de taakduur veranderen, wat MS Project niet doet. Niet nagespeeld in de app.
