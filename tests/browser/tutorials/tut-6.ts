@@ -131,7 +131,7 @@ export const TUTORIAL_6: TutorialScript = {
         end('Einde: 31-08-2027 12:00', 'End: 31-08-2027 12:00'),
         status('Kritiek pad: 11 taken, 47 werkdagen', 'Critical path: 11 tasks, 47 work days'),
         { see: { cell: { task: PHASES.prep, column: PROGRESS } }, text: same('100%'), exact: true },
-        { see: { cell: { task: PHASES.foundation, column: PROGRESS } }, text: same('80.6%'), exact: true },
+        { see: { cell: { task: PHASES.foundation, column: PROGRESS } }, text: l('80,6%', '80.6%'), exact: true },
         { state: (s, lang) => [
           ...taskIs(s, lang, T.handover, { earlyFinish: '2027-08-31T12:00' }),
           ...taskIs(s, lang, PHASES.prep, { completion: 1 }),
