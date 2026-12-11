@@ -61,7 +61,7 @@ Useful when you work fast with the keyboard and know the WBS numbers.
 
 1. Click the **+** on the right of the task list header (*Add column*) and, under *Relations*, choose the *Predecessors* column. The *Successors* column works the same way.
 2. In the *Predecessors* column, click the cell of the successor.
-3. Type the predecessor's WBS number, a space and the type, for example `2.6 FS`. Put a lag straight after it: `2.6 FS+1d`. Separate several predecessors with a semicolon or comma: `3.1 FS; 3.2 SS+2d`.
+3. Type the predecessor's WBS number and the type, for example `2.6 FS`; you may leave out the space (`2.6FS`). Put a lag straight after it: `2.6 FS+1d`. Separate several predecessors with a semicolon or comma: `3.1 FS; 3.2 SS+2d`.
 4. Press Enter.
 
 What you type replaces the whole cell. If there are predecessors in it already, type them too (see the pitfalls). If you press Enter or F2 in the cell instead of typing, an input opens that keeps the existing relations: you search for a task by WBS number or name, and choose the type and lag for each relation.

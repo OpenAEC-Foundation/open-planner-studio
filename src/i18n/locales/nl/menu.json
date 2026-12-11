@@ -40,6 +40,11 @@
     "milestoneTitle": "Nieuwe mijlpaal",
     "relationTitle": "Afhankelijkheid toevoegen",
     "schedule": "Planning",
+    "scheduleMode": "Planningswijze",
+    "manualSchedule": "Handmatig",
+    "autoSchedule": "Automatisch",
+    "manualScheduleTitle": "De geselecteerde taken handmatig plannen: ze houden hun huidige start en einde.",
+    "autoScheduleTitle": "De geselecteerde taken weer automatisch plannen: relaties, beperkingen en de kalender bepalen hun datums.",
     "calculate": "Bereken",
     "calculateTitle": "CPM berekenen (F5)",
     "zoom": "Zoomen",
@@ -236,7 +241,8 @@
     "generate": "Genereer IFC",
     "apply": "Toepassen",
     "copy": "Kopieer",
-    "lines": "regels"
+    "lines": "regels",
+    "generateFailed": "IFC-code genereren is mislukt."
   },
   "projectInfo": {
     "title": "Projectinstellingen",
@@ -496,5 +502,12 @@
     "cut": "Knip",
     "fullscreen": "Schakel schermvullende weergave in/uit",
     "bringAllToFront": "Alles naar voren"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Bestandstype",
+      "fileTypeHint": "Een ander bestandstype kies je in de desktop-app met Bestand → Opslaan als.",
+      "schemaForIfcx": "IFCX heeft geen IFC-schema. Dit schema geldt als je de planning later als IFC opslaat."
+    }
   }
 }

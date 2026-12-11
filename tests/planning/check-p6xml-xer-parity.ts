@@ -24,6 +24,8 @@ import { readP6XML } from '@/services/p6/p6xmlReader';
 import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import { isMultiDocumentImport, type ImportResult } from '@/services/importTypes';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { OPS_DURATION_UNIT_NAME } from '@/services/xmlInterchange';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
@@ -41,6 +43,7 @@ import { captureTriangle, effectiveWorkRule, settleRuleChange, settleUnitsEdit, 
 import { XER_DURATION_TYPE_TOKEN } from '@/engine/work/workRuleMapping';
 import type { WorkRule } from '@/types/workRule';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -274,9 +277,29 @@ for (const variant of VARIANTS) {
   const reversed = readFirst('2026-03-05T14:30:00', '2026-03-03T10:15:00');
   eq('621 omgekeerde datums activeren P6 niet', [reversed.time.stop, reversed.time.resume, reversed.p6SuspendResume],
     ['2026-03-05T14:30', '2026-03-03T10:15', undefined]);
+  const reversedWithinMinute = readFirst('2026-03-03T12:00:45', '2026-03-03T12:00:10');
+  eq('621 bronvolgorde blijft bepalend bij gelijke opgeslagen minuten',
+    [reversedWithinMinute.time.stop, reversedWithinMinute.time.resume, reversedWithinMinute.p6SuspendResume],
+    ['2026-03-03T12:00', '2026-03-03T12:00', undefined]);
   const partial = readFirst('2026-03-03', 'ongeldig');
   eq('621 onleesbaar einde wordt niet verzonnen', [partial.time.stop, partial.time.resume, partial.p6SuspendResume],
     ['2026-03-03', undefined, undefined]);
+
+  const placeholder = '2000-01-01T00:00:00';
+  const notStarted = withDates(placeholder, placeholder)
+    .replace(`<Title>${OPS_DURATION_UNIT_NAME}</Title>`, '<Title>External duration unit</Title>')
+    .replace(/<Activity>([\s\S]*?)<\/Activity>/g, whole => whole.includes('<Id>A</Id>')
+      ? whole.replace(/<Status>[^<]*<\/Status>/, '<Status>Not Started</Status>')
+        .replace(/<Actual(?:Start|Finish)Date>[^<]*<\/Actual(?:Start|Finish)Date>/g, '')
+        .replace('</Activity>', `<ActualStartDate>${placeholder}</ActualStartDate><ActualFinishDate>${placeholder}</ActualFinishDate></Activity>`)
+      : whole);
+  const opened = openXml(notStarted);
+  eq('621 XML met vuldatums rekent', solve(opened), undefined);
+  const ifc = writeIFC({ ...opened, resourceCalendars: opened.calendars });
+  const reopened = readIFC(ifc).tasks.find(t => t.wbsCode === 'A')!;
+  eq('621 niet-gestarte taak krijgt geen onderbreking in opgeslagen IFC',
+    [reopened.time.stop, reopened.time.resume], [undefined, undefined]);
+  eq('621 geen vuldatum geschreven in IFC', ifc.includes('2000-01-01T00:00'), false);
 }
 
 {
@@ -529,3 +552,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`check-p6xml-xer-parity: ${checks} checks groen`);
+checkVoltooid();

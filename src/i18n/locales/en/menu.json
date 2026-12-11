@@ -40,6 +40,11 @@
     "milestoneTitle": "New milestone",
     "relationTitle": "Add dependency",
     "schedule": "Schedule",
+    "scheduleMode": "Scheduling mode",
+    "manualSchedule": "Manual",
+    "autoSchedule": "Auto",
+    "manualScheduleTitle": "Manually schedule the selected tasks: they keep their current start and finish.",
+    "autoScheduleTitle": "Auto schedule the selected tasks again: relationships, constraints and the calendar set their dates.",
     "calculate": "Calculate",
     "calculateTitle": "Run CPM (F5)",
     "zoom": "Zoom",
@@ -236,7 +241,8 @@
     "generate": "Generate IFC",
     "apply": "Apply",
     "copy": "Copy",
-    "lines": "lines"
+    "lines": "lines",
+    "generateFailed": "Could not generate IFC."
   },
   "projectInfo": {
     "title": "Project settings",
@@ -496,5 +502,12 @@
     "cut": "Cut",
     "fullscreen": "Toggle Full Screen",
     "bringAllToFront": "Bring All to Front"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "File type",
+      "fileTypeHint": "To use a different file type, choose File → Save As in the desktop app.",
+      "schemaForIfcx": "IFCX has no IFC schema. This schema applies when you later save the schedule as IFC."
+    }
   }
 }

@@ -9,6 +9,7 @@ import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { EXPORT_FORMATS, type ExportFormat } from '@/services/formatRegistry';
 import { exportProfileAdvice } from '@/state/exportProfileAdvice';
 import type { SchedulingProfile } from '@/types/project';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -91,7 +92,7 @@ for (const locale of locales) {
     eq(`${format}: export geslaagd`, [result.ok, captured - before], [true, 1]);
     const notes = S().ui.notifications;
     return {
-      params: notes.filter(n => n.messageKey === 'menu:export.profileHint').map(n => n.params),
+      params: notes.flatMap(n => [n, ...(n.detailLines ?? [])]).filter(n => n.messageKey === 'menu:export.profileHint').map(n => n.params),
       rules: notes.flatMap(n => n.detailLines ?? []).filter(l => l.messageKey === 'notifications.exportXerLossItem.schedulingRules').length,
     };
   };
@@ -106,6 +107,7 @@ for (const locale of locales) {
 
 if (diffs.length === 0) {
   console.log(`OK  export-profile-hint: ${checks} checks groen`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  export-profile-hint: ${diffs.length} afwijking(en) van ${checks}`);

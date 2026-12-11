@@ -4,10 +4,10 @@ import {
   type ViewRow,
   type ViewRowOpts,
 } from '@/engine/view/visibleRows';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { getNoneLabelValue, getResourceTypeLabelsValue } from '@/utils/noneLabel';
 
-/** Minimale structurele invoer; bewust geen AppState-import, zodat dit een echte bladmodule blijft. */
-export interface ViewRowsState {
+interface ViewRowsState {
   tasks: Parameters<typeof computeViewRows>[0];
   view: {
     filter: ViewRowOpts['filter'];
@@ -22,7 +22,6 @@ export interface ViewRowsState {
   assignments: ViewContext['assignments'];
 }
 
-/** Eén pure invoerprojectie voor viewupdates, historymaterialisatie en bandberekeningen. */
 export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: ViewContext } {
   return {
     opts: {
@@ -46,4 +45,34 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
 export function deriveViewRows(state: ViewRowsState): ViewRow[] {
   const { opts, ctx } = viewRowInputs(state);
   return computeViewRows(state.tasks, opts, ctx);
+}
+
+interface DerivedResultsState {
+  viewRows: ViewRow[];
+  resourceLoadResult: ResourceLoadResult | null;
+}
+
+export function frozenViewRows(rows: ViewRow[]): readonly ViewRow[] {
+  for (const row of rows) {
+    if (row.kind === 'milestones') Object.freeze(row.tasks);
+    Object.freeze(row);
+  }
+  return Object.freeze(rows);
+}
+
+export function setViewRows(s: { viewRows: ViewRow[] }, rows: readonly ViewRow[], copy = true): void {
+  s.viewRows = copy ? [...rows] : rows as ViewRow[];
+}
+
+export function setResourceLoadResult(s: { resourceLoadResult: ResourceLoadResult | null }, result: ResourceLoadResult | null): void {
+  s.resourceLoadResult = result;
+}
+
+export function applyDerivedResults(
+  s: DerivedResultsState,
+  derived: { viewRows: readonly ViewRow[]; resourceLoadResult: ResourceLoadResult | null },
+  opts?: { copyViewRows?: boolean },
+): void {
+  setViewRows(s, derived.viewRows, opts?.copyViewRows !== false);
+  setResourceLoadResult(s, derived.resourceLoadResult);
 }

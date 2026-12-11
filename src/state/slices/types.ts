@@ -22,6 +22,7 @@ import type {
   GroupLevel, SortLevel, Layout, LayoutSession, LayoutViewParts, SplitViewState, ViewState,
 } from '@/types/view';
 import type { BarColorSelection } from '@/types/barColor';
+import type { DateMarkerMode } from '@/types/display';
 import type { ScheduleErrorKey } from '@/i18n/scheduleErrors';
 export type {
   TimeScale, DateNotation, TimeNotation, DurationDisplay, BarSplitMode,
@@ -37,6 +38,7 @@ import type { McpServerStatus } from '@/services/mcp/contracts';
 import type { SiteOpenRequest, SiteSaveRequest } from '@/services/fileAccess/siteDialogs';
 import type { IfcSchemaQuestion } from '@/services/ifc/ifcSchemaQuestion';
 import type { PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
+import type { ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
 import type { XerWriteLossCode } from '@/services/xerWriteTypes';
 import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
@@ -46,7 +48,7 @@ import type { DependentLink, TightAnchor } from '@/engine/dependentProjects';
 /** Eén detailregel van de XER-exportmelding: een verliessoort van de writer, of `sourceDetails`
  *  (XER-broninformatie die geen writer terugschrijft, uit `detectXerExportLoss`), of een definitie
  *  (activiteitcode, eigen veld). */
-export type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
+type XerExportLossItem = XerWriteLossCode | 'sourceDetails' | 'activityCodeDefinitions' | 'customFieldDefinitions';
 export type { McpServerStatus };
 
 export type WeekStartDay = 'monday' | 'sunday';
@@ -70,11 +72,6 @@ export interface ModifierMap {
   shift: WheelFunction;
 }
 
-export const DEFAULT_MODIFIER_MAP: ModifierMap = {
-  plain: 'vertical',
-  ctrl: 'zoom',
-  shift: 'horizontal',
-};
 
 // Waarde-constanten bij de weergave-types uit `@/types/view`. De types worden
 // bovenaan her-geïmporteerd; deze arrays blijven in de state-laag (waarde-exports horen niet in
@@ -82,6 +79,8 @@ export const DEFAULT_MODIFIER_MAP: ModifierMap = {
 export const DATE_NOTATIONS: DateNotation[] = ['dmy', 'mdy', 'ymd'];
 
 export const TIME_NOTATIONS: TimeNotation[] = ['24h', '12h'];
+
+export const DATE_MARKER_MODES: DateMarkerMode[] = ['auto', 'on', 'off'];
 
 export const DURATION_DISPLAYS: DurationDisplay[] = ['auto', 'days', 'hours'];
 
@@ -207,6 +206,29 @@ export type NotificationMessageKey =
   | 'notifications.minuteModelConverted'
   | 'notifications.minuteModelCalendarRepaired'
   | 'notifications.openFailed'
+  | 'notifications.ifcPlanningRepaired'
+  | 'notifications.ifcRepairedTaskGlobalId'
+  | 'notifications.ifcRepairedTaskParent'
+  | 'notifications.ifcRepairedMergeRefused'
+  | 'ifcx.open.foreign'
+  | 'ifcx.open.noPlanning'
+  | 'ifcx.import.opened'
+  | 'ifcx.import.origin'
+  | 'ifcx.import.leftBehind'
+  | 'ifcx.import.workplans'
+  | 'ifcx.import.manual'
+  | 'ifcx.import.noTasks'
+  | 'ifcx.open.newer'
+  | 'ifcx.open.unsupportedVersion'
+  | 'ifcx.open.invalid'
+  | 'ifcx.open.notIfcx'
+  | 'ifcx.writeRefused'
+  | 'ifcx.flagOff'
+  | 'ifcx.model.opened'
+  | 'ifcx.model.unchecked'
+  | 'ifcx.model.saveAsIfc'
+  | 'ifcx.model.ifcExportLoss'
+  | 'ifcx.nameMismatch'
   // Rapport-tabblad (#861): de gekozen layout is verwijderd; het rapport valt terug op alle taken.
   | 'notifications.reportLayoutGone'
   // Eigen rapportlettertype (#770): zonder vette variant (vet in de gewone letter), of de kopie is weg (terug op Inter).
@@ -215,6 +237,7 @@ export type NotificationMessageKey =
   | 'notifications.layoutsNotSaved'
   // Slepen en neerzetten (#771): een formaat dat de app niet opent, of een dialoog die openstaat.
   | 'notifications.fileDropRefused'
+  | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
   | 'notifications.extGuideCallbackFailed'
@@ -230,10 +253,20 @@ export type NotificationMessageKey =
   // #804 fase 1a: opslaan van een document met een gebouwmodel is nog geweigerd (`state/ifcForeignGuard.ts`).
   | 'notifications.ifcForeignOpenSchema'
   | 'notifications.ifcForeignOpenUnsafe'
-  | 'notifications.ifcForeignOpenTooLarge'
+  | 'notifications.ifcForeignOpenLarge'
+  | 'notifications.ifcForeignScanAfterOpen'
+  | 'notifications.ifcForeignRereadConflict'
   | 'notifications.ifc2x3PlanningOnly'
+  | 'notifications.ifcUnreadableJson'
+  | 'notifications.ifcTextReadings'
+  | 'notifications.ifcTextReadingLine'
+  | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
+  | 'notifications.ifcForeignSourceMissingFlagOff'
+  | 'notifications.foreignLinksDropped'
+  | 'notifications.foreignChangesWritten'
+  | 'notifications.foreignChangesDownloaded'
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
   // Knownbug 1131 stap 2: Ctrl+S op het eigen bestand achter een handle.
@@ -248,10 +281,19 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignNewTargetOnly'
   // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
   | 'notifications.ifcForeignTargetOpenInTab'
+  | 'notifications.ifcForeignSourceNotSecured'
   // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
   | 'notifications.exportTargetOpenInTab'
   // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.
   | 'notifications.exportTargetOpenDocument'
+  | 'notifications.exportTargetOwnFile'
+  | 'notifications.exportReplaceNewTargetOnly'
+  | 'notifications.exportReplaceTargetChanged'
+  | 'notifications.exportReplaceTargetGone'
+  | 'notifications.exportReplaceNotRecorded'
+  | 'notifications.exportReplaceFailed'
+  | 'notifications.exportReplaceTargetTaken'
+  | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
   // Knownbug 1131 stap 5: het eigen bestand vervangen op de desktop (`state/ownFileReplace.ts`) en de restbestanden na
   // een crash. Parameters: paden (`file`, `copy`, `target`, `temp`, `previous`, `path`).
@@ -316,8 +358,10 @@ export type NotificationMessageKey =
   // Stap 1.7 (keuze 5): een bron staat ook als document open, met niet-opgeslagen wijzigingen, en het vinkje
   // *Ankers uit geopende documenten halen* staat uit. Het anker komt uit het opgeslagen bestand. Parameter `file`.
   | 'notifications.externalOpenSourceUnsaved'
+  | 'notifications.externalOpenSourceUnread'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
+  | 'notifications.ifcAssignmentWindowsConflict'
   | 'notifications.templateSaved'
   | 'notifications.relationDuplicate'
   | 'notifications.relationAncestorEndpoint'
@@ -350,6 +394,12 @@ export type NotificationMessageKey =
   | 'notifications.milestoneRefusedAssignmentsMany'
   | 'notifications.milestoneRefusedSummary'
   | 'notifications.milestoneRefusedSummaryMany'
+  | 'notifications.manualSchedulingRefusedSummary'
+  | 'notifications.manualSchedulingRefusedSummaryMany'
+  | 'notifications.manualSchedulingRefusedHammock'
+  | 'notifications.manualSchedulingRefusedHammockMany'
+  | 'notifications.manualSchedulingClearedOnPhase'
+  | 'notifications.manualSchedulingClearedOnPhaseMany'
   | 'notifications.assignmentsMovedToSubtask'
   | 'notifications.assignmentsMovedToSubtasks'
   | 'notifications.milestoneClearedOnPhase'
@@ -416,6 +466,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostSubprojects'
   | 'notifications.msProjectLostExternalTasks'
   | 'notifications.msProjectLostManualTasks'
+  | 'notifications.msProjectLostManualScheduleTexts'
   | 'notifications.msProjectLostLevelingDelays'
   | 'notifications.msProjectLostInactiveTasks'
   | 'notifications.msProjectLostCriticalSlack'
@@ -477,6 +528,8 @@ export type NotificationMessageKey =
   | 'notifications.exportSplitsLost'
   | 'notifications.exportP6Truncated'
   | 'notifications.exportInvalidXmlChars'
+  | 'notifications.exportDatedWorkTimesLost'
+  | 'notifications.exportContourWorkLost'
   | 'notifications.exportCriticalHoursLost'
   // Een onbruikbaar XER-bronarchief is bij het
   // openen weggelaten — zie `src/state/xerArchiveIssueNotice.ts`. Bewust geen meervoud (ook bij
@@ -541,13 +594,14 @@ export type NotificationMessageKey =
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
-export type NotificationActionLabelKey =
+type NotificationActionLabelKey =
   | 'notifications.actions.openProjectInfo'
   | 'notifications.actions.openHelp'
   | 'view.filter.clear'
   | 'scheduleShift.why'
   | 'scheduleShift.undo'
-  | 'notifications.actions.undo';
+  | 'notifications.actions.undo'
+  | 'notifications.actions.savePlanningSeparately';
 
 /** Een SERIALISEERBARE vervolgactie op een melding (geen functies in de store). `NotificationHost`
  *  voert hem uit en sluit daarna de melding; nieuwe soorten krijgen een eigen `kind`.
@@ -564,7 +618,8 @@ export type NotificationAction =
   | { kind: 'clearViewArrangement'; labelKey: NotificationActionLabelKey }
   | { kind: 'showScheduleShift'; labelKey: NotificationActionLabelKey }
   | { kind: 'undoScheduleShift'; labelKey: NotificationActionLabelKey }
-  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey };
+  | { kind: 'undoHistoryEvent'; eventId: string; labelKey: NotificationActionLabelKey }
+  | { kind: 'savePlanningSeparately'; documentId: string; sourceSha256: string; labelKey: NotificationActionLabelKey };
 
 /** Een vertaalde detailregel onder een toast. Anders dan `detail` is deze tekst altijd
  * gebruikerszichtbaar en dus via dezelfde gesloten sleutelunie en i18n-keten getypeerd. */
@@ -602,7 +657,7 @@ export interface AppNotification {
   /** Vertaalbare detailregel (namespace `common`) met `detailParams`; heeft voorrang op `detail`.
    *  Voor solverfouten, die als code + parameters komen (`src/i18n/scheduleErrors.ts`) zodat ze in
    *  de UI-taal verschijnen en bij een taalwissel meevertalen. */
-  detailKey?: ScheduleErrorKey;
+  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference';
   detailParams?: Record<string, string | number>;
   /** Samenvouw-sleutel: een tweede melding met dezelfde sleutel wordt één regel met een teller. */
   dedupeKey?: string;
@@ -917,6 +972,7 @@ export interface UIState {
 
   dateNotation: DateNotation;                // persisted — weergavenotatie voor datums; opslag blijft ISO
   timeNotation: TimeNotation;                // persisted — weergave/invoer van kloktijden (24 of 12 uur); opslag blijft ISO
+  dateMarkers: DateMarkerMode;
   // --- Duurinstellingen; ontbrekende sleutel ⇒ default (geen reset) ---
   /** persisted (`ops-showTaskTypes`) — toon de werkregel (taaktype) en het
    *  resterende werk per toewijzing in paneel, dialoog en raster. Default UIT; een document dat al
@@ -982,6 +1038,8 @@ export interface UIState {
   /** session — de openstaande vraag "alleen de planning" met haar reden (`services/ifc/planOnlyQuestion.ts`), of `null`.
    *  Het antwoord gaat via `state/planOnlyQuestionBridge.ts`. Een wachtende modale vraag: bevriest sneltoetsen. */
   pendingPlanOnlyQuestion: PlanOnlyReason | null;
+  pendingForeignChangesQuestion: ForeignChangesQuestion | null;
+  foreignChangesQuestion: boolean;
   /** session — de uitleg na het openen van een ander formaat dan IFC (`FormatNoticeDialog`), of
    *  `null`. Alleen de open-routes van de gebruiker zetten hem (`fileSlice`, `formatNoticeToShow`).
    *  Bewust NIET blokkerend in `hasBlockingDialogOpen`: het project staat er al achter, de uitleg

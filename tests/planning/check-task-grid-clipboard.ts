@@ -1,12 +1,18 @@
 import { useAppStore } from '@/state/appStore';
+import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { createTaskGridRowIndex } from '@/engine/taskGrid/rowIndex';
 import { createEmptyGridSelection, updateGridSelection } from '@/engine/taskGrid/selection';
 import {
   copyTaskGridSelection,
+  copyTaskGridSelectionWithExactLags,
   parseTaskGridTsv,
   planTaskGridClear,
   planTaskGridPaste,
@@ -22,6 +28,8 @@ import {
 import type { Task } from '@/types/task';
 import type { TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { readTaskGridExactLags } from '@/engine/taskGrid/exactLagClipboard';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -36,7 +44,6 @@ function ok(label: string, value: boolean): void {
   if (!value) diffs.push(`${label}: verwacht waar, kreeg onwaar`);
 }
 
-// Excel-TSV: rechthoek, quoting en regeleinden moeten bytegetrouw roundtrippen.
 {
   const matrix = [
     ['', 'a\tb', 'regel 1\nregel 2'],
@@ -63,7 +70,6 @@ function ok(label: string, value: boolean): void {
   });
 }
 
-// Persoonlijke datumweergave blijft aan de rand; de planningswaarde is ISO.
 eq('Datum dmy naar ISO', parseGridDate('31-12-2026', 'dmy'), '2026-12-31');
 eq('Datum mdy naar ISO', parseGridDate('12/31/2026', 'mdy'), '2026-12-31');
 eq('Datum ymd naar ISO', parseGridDate('2026.12.31', 'ymd'), '2026-12-31');
@@ -168,9 +174,6 @@ function liveEnvironment(
   };
 }
 
-/** Zoals `liveEnvironment`, maar over meerdere taken tegelijk — nodig voor FIX 6 (§8.6):
- * Excel-tegelherhaling (R×K-bron op een veelvoud-selectie) en het overslaan van read-only
- * doelcellen bewijzen zich alleen over een echte meerrijige selectie. */
 function liveMultiRowEnvironment(
   taskIds: readonly string[],
   visibleColumns: readonly TaskColumnId[],
@@ -197,7 +200,8 @@ function liveMultiRowEnvironment(
     baselinesById: new Map(state.baselines.map(baseline => [baseline.id, baseline])),
     scheduleStale: state.scheduleStale,
     wbsAutoNumber: state.project.wbsAutoNumber === true,
-    effectiveHoursPerDay: () => 8,
+    effectiveHoursPerDay: task => effHoursPerDay(effectiveCalendarOf(task, state.calendar, state.calendars)),
+    taskTypesUnlocked: state.ui.showTaskTypes || state.taskTypesVisible,
   };
   const rows = taskIds.map(taskId => taskRow(state.tasks.find(candidate => candidate.id === taskId)!));
   const rowIndex = createTaskGridRowIndex(rows);
@@ -228,7 +232,6 @@ function planAndCommitPaste(
   return { planned: true, committed: S().runGridMutation([planned.value]).ok };
 }
 
-// Kopie volgt visuele volgorde; groepskop levert geen lege TSV-rij.
 {
   const env = environment(
     [taskRow(first), groupRow, taskRow(second)], columns,
@@ -240,7 +243,6 @@ function planAndCommitPaste(
     'Eerste\t"A\tB"\r\nTweede\t"Regel 1\nRegel 2"');
 }
 
-// Mapping: alleen 1×1 vult; grotere matrices moeten passen of exact matchen.
 {
   const range = environment(
     [taskRow(first), taskRow(second)], columns,
@@ -268,7 +270,6 @@ function planAndCommitPaste(
     planTaskGridPaste('n1\td1\r\nn2\td2', atEdge).ok, false);
 }
 
-// Duplicate occurrences: dezelfde write dedupliceert, verschillende waarden blokkeren alles.
 {
   const duplicateRows = [taskRow(first, 'band-a/eerste'), taskRow(first, 'band-b/eerste')];
   const oneColumn = [taskColumnId('task.description')];
@@ -296,7 +297,6 @@ function planAndCommitPaste(
     emptyOptional.ok ? emptyOptional.value.writes.length : emptyOptional.errors, 0);
 }
 
-// Registryparsers en read-only gelden vóór er één PasteIntent ontstaat.
 {
   const rows = [taskRow(first)];
   const parsedCases: Array<[string, TaskColumnId, string, unknown]> = [
@@ -320,7 +320,6 @@ function planAndCommitPaste(
       expected);
   }
 
-  // Alleen één procentteken achteraan telt; '5%0' of '50%%' is geen getal.
   for (const bad of ['5%0', '50%%']) {
     const completion = taskColumnId('task.time.completion');
     const planned = planTaskGridPaste(bad, environment(rows, [completion], { rowKey: first.id, columnId: completion }));
@@ -371,7 +370,6 @@ function planAndCommitPaste(
   });
 }
 
-// Delete/Backspace gebruikt dezelfde atomaire lege-planner.
 {
   const mixed = environment(
     [taskRow(first)], columns,
@@ -391,8 +389,6 @@ function planAndCommitPaste(
     : cleared.errors, ['', '']);
 }
 
-// Productieketen: dynamisch schrijfbare cellen worden tegen de gezamenlijke paste-eindtoestand
-// beoordeeld. Deze regressies lopen bewust via planTaskGridPaste én de echte storetransactie.
 {
   S().newProject();
   const ordinaryNoop = S().addTask({ name: 'Ongewijzigd doel' });
@@ -512,8 +508,6 @@ function planAndCommitPaste(
     eq(`Constraint type/datum/hard permutatie ${index} commit`,
       planAndCommitPaste(taskId, order.map(key => ids[key]), order.map(key => values[key]).join('\t')),
       { planned: true, committed: true });
-    // F2 (spec §3.6, invoer; §4.2 D1): een geplakte MSO-datum zonder tijd wordt het begin van de
-    // werkdag op de standaardkalender (07:00). Fixronde 1 deel B, B1.
     eq(`Constraint type/datum/hard permutatie ${index} eindtoestand`,
       S().tasks.find(candidate => candidate.id === taskId)?.constraint,
       { type: 'MSO', date: '2026-08-27T07:00', hard: true });
@@ -532,8 +526,6 @@ function planAndCommitPaste(
       [task.isMilestone, task.isHammock ?? false], [false, false]);
   }
 
-  // Ook de hangmatschakelaar is een controller: duur en assignments zijn in de gezamenlijke
-  // eindtoestand alleen schrijfbaar vóór respectievelijk ná die overgang.
   for (const reverse of [false, true]) {
     S().newProject();
     const taskId = S().addTask({ name: `Hangmat uit met duur ${reverse}`, isHammock: true });
@@ -600,9 +592,6 @@ function planAndCommitPaste(
       .map(assignment => [assignment.resourceId, assignment.unitsPerDay, assignment.curve]),
     [[resourceId, 2, 'BELL']]);
 
-  // Units en curve zijn afgeleide editors van bestaand assignmentlidmaatschap. Zonder een
-  // resources-write in dezelfde transactie mogen zij een lege taak nooit stil een assignment
-  // geven, ook niet wanneer hun rijke klembordpayload alle bronvelden bevat.
   for (const column of [taskColumnId('assignment.unitsPerDay'), taskColumnId('assignment.curve')]) {
     const emptyId = S().addTask({ name: `Leeg doel voor ${column}` });
     const copied = copyTaskGridSelection(liveEnvironment(sourceTaskId, [column]));
@@ -621,7 +610,6 @@ function planAndCommitPaste(
     }), before);
   }
 
-  // Iedere visuele volgorde van de drie assignmentkolommen gebruikt dezelfde volledige payload.
   const assignmentOrders = [
     assignmentColumns,
     [assignmentColumns[0], assignmentColumns[2], assignmentColumns[1]],
@@ -643,7 +631,6 @@ function planAndCommitPaste(
       [[resourceId, 2, 'BELL']]);
   }
 
-  // Een tegenstrijdige eindtoestand (mijlpaal mét assignment) wordt volledig teruggerold.
   const conflictingTarget = S().addTask({ name: 'Atomair conflict' });
   const beforeConflict = JSON.stringify({
     task: S().tasks.find(candidate => candidate.id === conflictingTarget),
@@ -662,12 +649,10 @@ function planAndCommitPaste(
     }), beforeConflict);
 }
 
-// ── FIX 6 (§8.6, eindreview): Excel-tegelherhaling + read-only-cellen overslaan in een plak ────
 {
   S().newProject();
   const descColumn = [taskColumnId('task.description')];
 
-  // 1) Rij-herhaling: een 2×1-bron vult een 4×1-selectie door zichzelf te herhalen (A,B,A,B).
   {
     const ids = [0, 1, 2, 3].map(index => S().addTask({ name: `Rijherhaling ${index}` }));
     const env = liveMultiRowEnvironment(ids, descColumn);
@@ -680,12 +665,8 @@ function planAndCommitPaste(
       ids.map(id => S().tasks.find(task => task.id === id)?.description), ['A', 'B', 'A', 'B']);
   }
 
-  // 2) Blokherhaling: een 2×2-bron vult een 2×4-selectie (twee tegels naast elkaar).
   {
     const ids = [0, 1].map(index => S().addTask({ name: `Blokherhaling ${index}` }));
-    // Vier tekstkolommen (geen number/enum), zodat de tegelherhaling op even/oneven kolomposities
-    // consistent tekst blijft: kolom 0 en 2 krijgen bronkolom 0 (N1/N2), kolom 1 en 3 bronkolom 1
-    // (D1/D2) — task.notes is de tweede vrije tekstkolom naast description.
     const blockColumns = [
       taskColumnId('task.name'), taskColumnId('task.notes'),
       taskColumnId('task.description'), taskColumnId('task.color'),
@@ -706,9 +687,6 @@ function planAndCommitPaste(
       ['N2', 'D2', 'N2', 'D2']);
   }
 
-  // 3) Niet-passend veelvoud: een 2×1-bron op een 3×1-selectie past niet en wordt geweigerd —
-  //    de bestaande vanaf-actieve-cel-plak blijft dan gelden (hier: 3 > 2 beschikbare rijen na de
-  //    actieve cel, dus alsnog pasteBounds/pasteDimensions, geen stille afkap of foutieve tiling).
   {
     const ids = [0, 1, 2].map(index => S().addTask({ name: `Nietpassend ${index}` }));
     const env = liveMultiRowEnvironment(ids, descColumn);
@@ -718,9 +696,6 @@ function planAndCommitPaste(
       ids.map(id => S().tasks.find(task => task.id === id)?.description), ['', '', '']);
   }
 
-  // 4) Auto-WBS-plak: task.wbsCode is conditioneel read-only zolang wbsAutoNumber aanstaat. De
-  //    plak slaat die cellen over (in plaats van de hele transactie te weigeren) en de rest — hier
-  //    task.description — gaat gewoon door. Eén geaggregeerde K8a-melding meldt het aantal.
   {
     useAppStore.setState(state => { state.ui.notifications = []; });
     S().setWbsAutoNumber(true);
@@ -740,14 +715,11 @@ function planAndCommitPaste(
       S().ui.notifications.filter(n => n.messageKey === 'notifications.pasteSkippedReadOnly').length, 1);
     eq('De melding telt beide overgeslagen WBS-cellen samen',
       S().ui.notifications.find(n => n.messageKey === 'notifications.pasteSkippedReadOnly')?.params?.count, 2);
-    // Eigenaarsbesluit 2026-10-17: ook een deels gelukte weigering is rood, en noemt de taken.
     const skippedNote = S().ui.notifications.find(n => n.messageKey === 'notifications.pasteSkippedReadOnly');
     eq('Deels gelukte plak: de melding is een rode weigering', [skippedNote?.severity, skippedNote?.refusal], ['error', true]);
-    // De omschrijving van beide taken is wél geschreven: "Niet aangepast" zou onwaar zijn.
     eq('De melding noemt de taken als "niet toegepast bij" (een andere cel is wél geschreven)', skippedNote?.detailLines,
       [{ messageKey: 'notifications.notAppliedTaskNames', params: { names: 'AutoWBS 0, AutoWBS 1' } }]);
 
-    // Alleen de WBS-kolom plakken: in deze taken is niets geschreven ⇒ "Niet aangepast".
     useAppStore.setState(state => { state.ui.notifications = []; });
     const wbsOnly = liveMultiRowEnvironment(ids, [taskColumnId('task.wbsCode')]);
     const plannedWbs = planTaskGridPaste('999\r\n999', wbsOnly, { skipReadOnlyCells: true });
@@ -758,10 +730,6 @@ function planAndCommitPaste(
       [{ messageKey: 'notifications.refusedTaskNames', params: { names: 'AutoWBS 0, AutoWBS 1' } }]);
   }
 
-  // 5) Mijlpaalmetadata-case uit de reviewbrief: task.milestoneKind/task.mandatory plakken zonder
-  //    task.isMilestone in dezelfde paste blijven conditioneel read-only (niets in déze transactie
-  //    zet isMilestone aan) — vroeger weigerde dat de hele transactie; nu worden alleen die twee
-  //    cellen overgeslagen terwijl overige schrijfbare cellen (naam) gewoon doorgaan.
   {
     useAppStore.setState(state => { state.ui.notifications = []; });
     const targetId = S().addTask({ name: 'Mijlpaalmetadata voor' });
@@ -784,9 +752,6 @@ function planAndCommitPaste(
       [{ messageKey: 'notifications.notAppliedTaskNames', params: { names: 'Mijlpaalmetadata na' } }]);
   }
 
-  // 6) Delete/Backspace (planTaskGridClear) behoudt de BESTAANDE "één niet-leegbare cel ⇒
-  //    volledige rollback"-semantiek: skipReadOnlyCells staat daar bewust NIET aan (zie FIX 1 in
-  //    de review-evidence — dit is een andere UX-vraag dan een echte Ctrl+V-paste).
   {
     S().setWbsAutoNumber(true);
     const targetId = S().addTask({ name: 'Clear blijft hard' });
@@ -800,12 +765,6 @@ function planAndCommitPaste(
   }
 }
 
-// FIX 8b (eindreview, onderzoek): de no-op-eliminatie in clipboard.ts vergelijkt de geparseerde
-// bronwaarde tegen de geparseerde HUIDIGE waarde, en beide parses gebruiken hetzelfde `task`-
-// object — dus altijd de kalender van VÓÓR de paste, ook als diezelfde paste ook task.calendarId
-// wijzigt. De review vermoedde dat dit een echte wijziging stil kan wegfilteren. Empirisch
-// onderzocht met een controllerkolom (kalender) samen met een afhankelijke kolom (duur) waarvan
-// de weergegeven tekst gelijk blijft:
 {
   S().newProject();
   const fastCalendarId = S().addCalendar({ ...createDefaultCalendar(), name: 'Kalender4u', hoursPerDay: 4 });
@@ -814,29 +773,591 @@ function planAndCommitPaste(
 
   const columns = [taskColumnId('task.calendarId'), taskColumnId('task.time.scheduleDuration')];
   const env = liveMultiRowEnvironment([taskId], columns);
-  // "5d" is exact de tekst die de duurcel nu al toont (copy() geeft `${scheduleDuration}d`) — de
-  // gebruiker plakt bewust dezelfde duurtekst terug, samen met een NIEUWE kalender.
   const planned = planTaskGridPaste(`${fastCalendarId}\t5d`, env);
-  eq('Kalender+duur-plak plant alleen de kalenderwrite (duur blijft, tekstueel, een no-op)',
+  eq('Kalender+duur-plak laat de transactie de duur na de kalenderwissel beoordelen',
     planned.ok ? planned.value.writes.map(write => write.kind === 'cell-edit' ? String(write.columnId) : write) : planned.errors,
-    ['task.calendarId']);
+    ['task.calendarId', 'task.time.scheduleDuration']);
   const committed = planned.ok ? S().runGridMutation([planned.value]) : planned;
   eq('Kalender+duur-plak committeert', committed.ok, true);
   const after = S().tasks.find(task => task.id === taskId);
   eq('De kalender is gewijzigd', after?.calendarId, fastCalendarId);
-  // BEVINDING: dit is GEEN gat dat "verplaats de vergelijking naar de eindtoestand" simpelweg kan
-  // dichten. scheduleDuration is een kalenderRELATIEVE dagteller; "5d" blijft na deze paste
-  // letterlijk 5 — precies wat de gebruiker plakte, nu onder de nieuwe 4u/dag-kalender (dus minder
-  // totale uren, wat de bedoeling van een kalenderwissel is). Een variant die de duur-write NIET
-  // elimineert is apart geprobeerd (met dezelfde, onder de OUDE kalender geparseerde 2.400
-  // minuten): die komt via de eindtoestand-omgeving (die de NIEUWE kalender al meerekent) uit op
-  // scheduleDuration = 10 — een getal dat de gebruiker nooit typte en dat de paste onvoorspelbaarder
-  // maakt, niet correcter. Een echte fix vereist dat de duurcel opnieuw wordt GEPARSED onder de
-  // kalender die de paste zelf meebrengt (in plaats van louter "niet elimineren") — een structurele
-  // wijziging die buiten de scope van deze gerichte reparatie valt. Deze regressie legt daarom het
-  // GEDRAG vast zoals het nu is (voorspelbaar, tekstgetrouw) in plaats van het te "verplaatsen".
   eq('De duur blijft letterlijk 5 (tekstgetrouw, kalenderrelatief) — niet stil herrekend naar 10',
     after?.time.scheduleDuration, 5);
+}
+
+{
+  const calendar = taskColumnId('task.calendarId');
+  const duration = taskColumnId('task.time.scheduleDuration');
+  const paste = (taskId: string, columns: readonly TaskColumnId[], text: string) => {
+    const planned = planTaskGridPaste(text, liveMultiRowEnvironment([taskId], columns), { skipReadOnlyCells: true });
+    return planned.ok ? S().runGridMutation([planned.value]) : planned;
+  };
+  for (const resetCalendar of [false, true]) {
+    S().newProject();
+    const shortCalendar = S().addCalendar({
+      ...createDefaultCalendar(), name: 'Vier uur', hoursPerDay: 4, workStartHour: 8, workEndHour: 12,
+    });
+    const makeTask = () => {
+      const id = S().addTask({ name: 'Kalenderwissel' });
+      if (resetCalendar) S().updateTask(id, { calendarId: shortCalendar });
+      return id;
+    };
+    const target = resetCalendar ? '' : shortCalendar;
+    const sequential = makeTask();
+    eq('Losse kalenderplak slaagt', paste(sequential, [calendar], target).ok, true);
+    eq('Losse duurplak slaagt', paste(sequential, [duration], '2d 4u').ok, true);
+    const read = (id: string) => {
+      const task = S().tasks.find(candidate => candidate.id === id)!;
+      return [task.calendarId, task.time.scheduleDuration];
+    };
+    eq('Losse plak gebruikt het aantal uren per dag van de nieuwe kalender',
+      read(sequential), [target || undefined, resetCalendar ? 2.5 : 3]);
+    for (const durationFirst of [false, true]) {
+      const combined = makeTask();
+      const before = read(combined);
+      S().runCPM();
+      const history = S().historyEvents.length;
+      const columns = durationFirst ? [duration, calendar] : [calendar, duration];
+      const text = durationFirst ? `2d 4u\t${target}` : `${target}\t2d 4u`;
+      eq('Kalender en gemengde duur samen plakken lukt', paste(combined, columns, text).ok, true);
+      eq('Gemengde duur volgt de nieuwe kalender, ongeacht kolomvolgorde', read(combined), read(sequential));
+      eq('Kalender en duur delen één geschiedenisstap en maken de berekening verouderd',
+        [S().historyEvents.length - history, S().scheduleStale], [1, true]);
+      S().undo();
+      eq('Eén keer ongedaan maken herstelt kalender en duur', read(combined), before);
+    }
+  }
+}
+
+{
+  S().newProject();
+  S().setUI({ showTaskTypes: true });
+  const taskId = S().addTask({ name: 'Oud' });
+  const crew = S().addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 1 });
+  S().assignResource(taskId, crew, 1);
+  const task = () => S().tasks.find(candidate => candidate.id === taskId)!;
+  S().updateTask(taskId, { time: { ...task().time, durationType: 'ELAPSEDTIME' } });
+  S().runCPM();
+  useAppStore.setState(state => { state.ui.notifications = []; });
+  const history = S().historyEvents.length;
+  const assignment = () => S().assignments.find(candidate => candidate.taskId === taskId)!;
+  const before = assignment().remainingWorkMinutes;
+  const work = taskColumnId('assignment.remainingWork');
+  const columns = [taskColumnId('task.name'), work];
+  const env = liveMultiRowEnvironment([taskId], columns);
+  const strict = planTaskGridPaste('Strikt\tPloeg: 10', env);
+  const refused = strict.ok ? S().runGridMutation([strict.value]) : strict;
+  eq('Zonder overslaan weigert de rastertransactie restwerk in kalendertijd',
+    refused.ok ? undefined : refused.errors.map(error => error.code), ['readOnly']);
+  eq('Bij de weigering blijft ook de naam staan', task().name, 'Oud');
+  const planned = planTaskGridPaste('Nieuw\tPloeg: 10', env, { skipReadOnlyCells: true });
+  eq('De gewone plakactie slaagt', planned.ok && S().runGridMutation([planned.value]).ok, true);
+  eq('Naam is toegepast en restwerk is ongemoeid', [task().name, assignment().remainingWorkMinutes], ['Nieuw', before]);
+  const notices = S().ui.notifications.filter(notice => notice.messageKey === 'notifications.pasteSkippedReadOnly');
+  eq('Eén rode weigering noemt de taak en de ene overgeslagen cel',
+    notices.map(({ severity, refusal, params, detailLines }) => ({ severity, refusal, params, detailLines })),
+    [{ severity: 'error', refusal: true, params: { count: 1 },
+      detailLines: [{ messageKey: 'notifications.notAppliedTaskNames', params: { names: 'Nieuw' } }] }]);
+  eq('De geaccepteerde naam krijgt één geschiedenisstap', S().historyEvents.length - history, 1);
+  S().undo();
+  eq('Undo herstelt de naam en behoudt restwerk', [task().name, assignment().remainingWorkMinutes], ['Oud', before]);
+
+  useAppStore.setState(state => { state.ui.notifications = []; });
+  const durationType = taskColumnId('task.time.durationType');
+  const reopened = planTaskGridPaste('Ploeg: 10\tWORKTIME', liveMultiRowEnvironment([taskId], [work, durationType]),
+    { skipReadOnlyCells: true });
+  eq('Restwerk plakken slaagt als dezelfde rij overgaat op werktijd',
+    reopened.ok && S().runGridMutation([reopened.value]).ok, true);
+  eq('De taak in werktijd krijgt het geplakte restwerk', [task().time.durationType, assignment().remainingWorkMinutes],
+    ['WORKTIME', 600]);
+  eq('Schrijfbaar restwerk geeft geen weigering',
+    S().ui.notifications.some(notice => notice.messageKey === 'notifications.pasteSkippedReadOnly'), false);
+}
+
+{
+  const calendar = taskColumnId('task.calendarId');
+  const duration = taskColumnId('task.time.scheduleDuration');
+  S().newProject();
+  S().setProject({ schedulingProfile: builtInProfile('msproject') });
+  const short = S().addCalendar({ ...createDefaultCalendar(), name: 'Vier uur vast dagprofiel', hoursPerDay: 4,
+    workStartHour: 8, workEndHour: 12 });
+  const full = S().addCalendar({ ...createDefaultCalendar(), name: 'Andere achtuurskalender' });
+  const makeTask = () => {
+    const id = S().addTask({ name: 'Vijf dagen' });
+    const task = S().tasks.find(t => t.id === id)!;
+    S().updateTask(id, { time: { ...task.time, durationUnit: 'days', durationMinutes: undefined, scheduleDuration: 5 } });
+    return id;
+  };
+  const profileEnvironment = (id: string, columns: readonly TaskColumnId[]) => {
+    const env = liveMultiRowEnvironment([id], columns);
+    env.context.workdayDurationMeasure = effectiveSchedulingOptions(S().project).workdayDurationMeasure;
+    return env;
+  };
+  const paste = (id: string, columns: readonly TaskColumnId[], text: string) => {
+    const planned = planTaskGridPaste(text, profileEnvironment(id, columns), { skipReadOnlyCells: true });
+    return planned.ok ? S().runGridMutation([planned.value]).ok : false;
+  };
+  const durationOf = (id: string) => {
+    const task = S().tasks.find(t => t.id === id)!;
+    return [
+      task.calendarId, task.time.scheduleDuration,
+      task.time.durationMinutes ?? task.time.scheduleDuration * effHoursPerDay(effectiveCalendarOf(task, S().calendar, S().calendars)) * 60,
+    ];
+  };
+  const separate = makeTask();
+  eq('Vast dagprofiel: losse kalender en 10d plakken lukt',
+    [paste(separate, [calendar], short), paste(separate, [duration], '10d')], [true, true]);
+  eq('Vast dagprofiel: 10 dagen op 4 uur telt 2400 minuten', durationOf(separate), [short, 10, 2400]);
+  for (const durationFirst of [true, false]) {
+    const combined = makeTask();
+    const before = durationOf(combined);
+    const history = S().historyEvents.length;
+    const cols = durationFirst ? [duration, calendar] : [calendar, duration];
+    const text = durationFirst ? ['10d', short].join('\t') : [short, '10d'].join('\t');
+    eq('Vast dagprofiel: kalender en duur samen plakken lukt', paste(combined, cols, text), true);
+    eq('Vast dagprofiel: gelijke minuten vóór kalenderwissel wissen de duurwrite niet', durationOf(combined), durationOf(separate));
+    eq('Vast dagprofiel: kalender en duur krijgen één historiestap', S().historyEvents.length - history, 1);
+    S().undo();
+    eq('Vast dagprofiel: ongedaan maken herstelt kalender en duur', durationOf(combined), before);
+  }
+
+  const durationType = taskColumnId('task.time.durationType');
+  for (const durationFirst of [true, false]) {
+    const elapsed = makeTask();
+    const columns = durationFirst ? [duration, calendar, durationType] : [calendar, durationType, duration];
+    const text = durationFirst ? ['20h', short, 'ELAPSEDTIME'] : [short, 'ELAPSEDTIME', '20h'];
+    eq('Kalender, kalendertijd en duur plakken slaagt: ' + durationFirst, paste(elapsed, columns, text.join('\t')), true);
+    const target = S().tasks.find(t => t.id === elapsed)!;
+    eq('De geplakte duur blijft twintig klokuren: ' + durationFirst,
+      [target.calendarId, target.time.durationType, target.time.durationUnit, target.time.durationMinutes],
+      [short, 'ELAPSEDTIME', 'hours', 1200]);
+  }
+
+  const durationUnitOf = (id: string) => S().tasks.find(t => t.id === id)!.time.durationUnit;
+  const original = makeTask();
+  const copied = copyTaskGridSelection(profileEnvironment(original, [duration]));
+  eq('Vast dagprofiel: vijf dagen kopieert als 40 uur', copied.ok && copied.value, '40h');
+  if (copied.ok) {
+    eq('Vast dagprofiel: losse kalender en gekopieerde duur plakken lukt',
+      [paste(original, [calendar], full), paste(original, [duration], copied.value)], [true, true]);
+    eq('Vast dagprofiel: losse plak behoudt de dagen', [durationUnitOf(original), durationOf(original)],
+      ['days', [full, 5, 2400]]);
+    for (const durationFirst of [true, false]) {
+      const combined = makeTask();
+      const columns = durationFirst ? [duration, calendar] : [calendar, duration];
+      const text = durationFirst ? [copied.value, full] : [full, copied.value];
+      eq('Vast dagprofiel: kalender en ongewijzigde gekopieerde duur plakken lukt',
+        paste(combined, columns, text.join('\t')), true);
+      eq('Vast dagprofiel: gezamenlijke plak houdt dezelfde duur en eenheid als losse plak',
+        [durationUnitOf(combined), durationOf(combined)], [durationUnitOf(original), durationOf(original)]);
+    }
+  }
+  for (const skipReadOnlyCells of [false, true]) {
+    const summary = makeTask();
+    S().addTask({ name: 'Onderdeel', parentId: summary });
+    const copiedSummary = copyTaskGridSelection(profileEnvironment(summary, [duration]));
+    if (!copiedSummary.ok) throw new Error('Samenvattingsduur kopiëren mislukt');
+    useAppStore.setState(state => { state.ui.notifications = []; });
+    const planned = planTaskGridPaste([short, copiedSummary.value].join('	'),
+      profileEnvironment(summary, [calendar, duration]), { skipReadOnlyCells });
+    const result = planned.ok ? S().runGridMutation([planned.value]) : planned;
+    eq('Ongewijzigde samenvattingsduur laat de kalenderwissel toe',
+      [result.ok, durationOf(summary)[0]], [true, short]);
+    eq('Ongewijzigde samenvattingsduur geeft geen weigering',
+      S().ui.notifications.filter(notice => notice.messageKey === 'notifications.pasteSkippedReadOnly').length, 0);
+  }
+
+  const milestone = S().addTask({ name: 'Mijlpaal', isMilestone: true });
+  const copiedMilestone = copyTaskGridSelection(profileEnvironment(milestone, [duration]));
+  eq('Mijlpaalduur kan worden gekopieerd', copiedMilestone.ok, true);
+  if (copiedMilestone.ok) {
+    for (const skipReadOnlyCells of [false, true]) {
+      useAppStore.setState(state => { state.ui.notifications = []; });
+      const target = skipReadOnlyCells ? full : short;
+      const planned = planTaskGridPaste([target, copiedMilestone.value].join('\t'),
+        profileEnvironment(milestone, [calendar, duration]), { skipReadOnlyCells });
+      const result = planned.ok ? S().runGridMutation([planned.value]) : planned;
+      eq('Ongewijzigde mijlpaalduur belemmert de kalenderwissel niet',
+        [result.ok, durationOf(milestone)], [true, [target, 0, 0]]);
+      eq('Ongewijzigde mijlpaalduur geeft geen melding',
+        S().ui.notifications.filter(notice => notice.messageKey === 'notifications.pasteSkippedReadOnly').length, 0);
+    }
+  }
+}
+
+{
+  const name = taskColumnId('task.name');
+  const work = taskColumnId('assignment.remainingWork');
+  const durationType = taskColumnId('task.time.durationType');
+  const resources = taskColumnId('assignment.resources');
+  S().newProject();
+  S().setUI({ showTaskTypes: true });
+  const crew = S().addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 1 });
+  const paste = (id: string, columns: readonly TaskColumnId[], text: string, skipReadOnlyCells = true) => {
+    const planned = planTaskGridPaste(text, liveMultiRowEnvironment([id], columns), { skipReadOnlyCells });
+    return planned.ok ? S().runGridMutation([planned.value]) : planned;
+  };
+  const task = (id: string) => S().tasks.find(t => t.id === id)!;
+  const skips = () => S().ui.notifications.filter(n => n.messageKey === 'notifications.pasteSkippedReadOnly');
+  const clearNotices = () => useAppStore.setState(s => { s.ui.notifications = []; });
+
+  for (const elapsed of [true, false]) {
+    const id = S().addTask({ name: 'Oud' });
+    if (elapsed) {
+      S().assignResource(id, crew, 1);
+      S().updateTask(id, { time: { ...task(id).time, durationType: 'ELAPSEDTIME' } });
+    }
+    const workText = elapsed ? '' : 'Ploeg: 10';
+    const history = S().historyEvents.length;
+    clearNotices();
+    const strict = paste(id, [name, work], ['Strikt', workText].join('\t'), false);
+    eq('Ongeldige tekst in alleen-lezen restwerk: strikte plak weigert als read-only',
+      strict.ok ? null : strict.errors.map(error => [error.code, error.columnId, error.value]),
+      [['readOnly', work, workText]]);
+    eq('Strikte plak houdt naam en historie intact', [task(id).name, S().historyEvents.length], ['Oud', history]);
+    eq('Alleen-lezen restwerk blokkeert de overige plak niet', paste(id, [name, work], ['Nieuw', workText].join('\t')).ok, true);
+    eq('Naam en melding worden samen verwerkt', [task(id).name, skips().map(m => m.params?.count), S().historyEvents.length - history],
+      ['Nieuw', [1], 1]);
+  }
+
+  const newlyAssigned = S().addTask({ name: 'Voeg toewijzing toe' });
+  clearNotices();
+  eq('Restwerk ziet de resource die in dezelfde rij wordt toegevoegd',
+    paste(newlyAssigned, [work, resources], 'Ploeg: 10\tPloeg').ok, true);
+  eq('De toegevoegde resource krijgt 600 minuten zonder weigering',
+    [S().assignments.find(a => a.taskId === newlyAssigned)?.remainingWorkMinutes, skips().length], [600, 0]);
+
+  const unchangedHistory = S().historyEvents.length;
+  const copied = copyTaskGridSelection(liveMultiRowEnvironment([newlyAssigned], [work]));
+  eq('Gelijk restwerk is na validatie een no-op',
+    copied.ok && paste(newlyAssigned, [work], copied.value).ok, true);
+  eq('Gelijk restwerk maakt geen historie of weigeringsmelding',
+    [S().historyEvents.length, skips().length], [unchangedHistory, 0]);
+
+  const becomesReadOnly = S().addTask({ name: 'Werktijd' });
+  S().assignResource(becomesReadOnly, crew, 1);
+  clearNotices();
+  eq('Een overgang naar kalendertijd slaat ongeldige restwerktekst over',
+    paste(becomesReadOnly, [name, work, durationType], 'Kalendertijd met naam\t\tELAPSEDTIME').ok, true);
+  eq('Naam en kalendertijd zijn verwerkt met één overgeslagen cel',
+    [task(becomesReadOnly).name, task(becomesReadOnly).time.durationType, skips().map(m => m.params?.count)],
+    ['Kalendertijd met naam', 'ELAPSEDTIME', [1]]);
+
+  const invalid = S().addTask({ name: 'Kalendertijd' });
+  S().assignResource(invalid, crew, 1);
+  S().updateTask(invalid, { time: { ...task(invalid).time, durationType: 'ELAPSEDTIME' } });
+  const history = S().historyEvents.length;
+  const validation = paste(invalid, [name, work, durationType], 'Mag niet wijzigen\t\tWORKTIME');
+  eq('Een door dezelfde rij schrijfbaar geworden restwerkcel valideert de tekst alsnog',
+    validation.ok ? null : validation.errors.map(error => [error.code, error.rowKey, error.columnId, error.value]),
+    [['assignmentWork', invalid, work, '']]);
+  eq('Een parsefout in schrijfbaar restwerk draait de hele plak terug',
+    [task(invalid).name, task(invalid).time.durationType, S().historyEvents.length], ['Kalendertijd', 'ELAPSEDTIME', history]);
+
+  clearNotices();
+  const groupedRows = [taskRow(task(invalid), 'groep-a'), taskRow(task(invalid), 'groep-b')];
+  const rowIndex = createTaskGridRowIndex(groupedRows);
+  const selection = updateGridSelection(
+    updateGridSelection(createEmptyGridSelection(), { rowKey: 'groep-a', columnId: work }, rowIndex, [work], 'replace'),
+    { rowKey: 'groep-b', columnId: work }, rowIndex, [work], 'extend',
+  );
+  const groupedPaste = planTaskGridPaste('Ploeg: 10\nPloeg: 20', {
+    ...liveMultiRowEnvironment([invalid], [work]), rowIndex, selection,
+  }, { skipReadOnlyCells: true });
+  eq('Herhaalde alleen-lezen restwerkcellen worden allebei overgeslagen',
+    groupedPaste.ok && S().runGridMutation([groupedPaste.value]).ok, true);
+  eq('De melding telt beide broncellen', skips().map(m => m.params?.count), [2]);
+}
+
+{
+  const completion = taskColumnId('task.time.completion');
+  const duration = taskColumnId('task.time.scheduleDuration');
+  const remaining = taskColumnId('assignment.remainingWork');
+  S().newProject();
+  S().setProject({ startDate: '2026-03-02', statusDate: '2026-03-13' });
+  S().setUI({ showTaskTypes: true });
+  const alpha = S().addResource({ name: 'Alpha', type: 'LABOR', description: '', maxUnits: 1 });
+  const beta = S().addResource({ name: 'Beta', type: 'LABOR', description: '', maxUnits: 1 });
+  const task = (id: string) => S().tasks.find(t => t.id === id)!;
+  const makeTask = (workRule: 'FIXED_DURATION_RATE' | 'FIXED_RATE' = 'FIXED_DURATION_RATE') => {
+    const id = S().addTask({ name: 'Vijf dagen', workRule });
+    S().updateTask(id, { time: { ...task(id).time, durationUnit: 'days', scheduleDuration: 5 } });
+    S().assignResource(id, alpha, 1);
+    if (workRule === 'FIXED_DURATION_RATE') S().assignResource(id, beta, 1);
+    return id;
+  };
+  const paste = (id: string, columns: readonly TaskColumnId[], text: string) => {
+    const planned = planTaskGridPaste(text, liveMultiRowEnvironment([id], columns), { skipReadOnlyCells: true });
+    return planned.ok ? S().runGridMutation([planned.value]) : planned;
+  };
+
+  const control = makeTask();
+  const complete = makeTask();
+  const invalid = makeTask();
+  eq('Voortgang alleen kan de taak afronden', paste(control, [completion], '100%').ok, true);
+  eq('Afronden en alleen Alpha noemen lukt als Beta inmiddels nul restwerk heeft',
+    paste(complete, [completion, remaining], '100%\tAlpha: 40').ok, true);
+  eq('Afronden laat beide toewijzingen bestaan', [
+    task(complete).time.completion, S().assignments.filter(a => a.taskId === complete).map(a => a.resourceId),
+  ], [1, [alpha, beta]]);
+  const betaWork = (id: string) => S().assignments.find(a => a.taskId === id && a.resourceId === beta)?.remainingWorkMinutes;
+  eq('Niet genoemde Beta volgt alleen de gevolgen van voortgang', betaWork(complete), betaWork(control));
+  const rejected = paste(invalid, [remaining, completion], 'Alpha: 0\t100%');
+  eq('Expliciet nul restwerk blijft ongeldig',
+    rejected.ok ? null : rejected.errors.map(error => error.code), ['assignmentWork']);
+  eq('Expliciet ongeldige invoer draait ook de voortgang terug', task(invalid).time.completion, 0);
+
+  const shorter = makeTask();
+  eq('Duur inkorten en alleen Alpha noemen lukt', paste(shorter, [duration, remaining], '3d\tAlpha: 10').ok, true);
+  const betaAfterShortening = S().assignments.find(a => a.taskId === shorter && a.resourceId === beta)!;
+  eq('Inkorten zet voor niet genoemde Beta geen restwerk of nieuwe eenheden vast',
+    [task(shorter).time.scheduleDuration, betaAfterShortening.unitsPerDay, betaAfterShortening.remainingWorkMinutes],
+    [3, 1, undefined]);
+  for (const source of ['tekst', 'kopie', 'gemengd'] as const) {
+    const id = source === 'gemengd' ? makeTask() : makeTask('FIXED_RATE');
+    const copied = copyTaskGridSelection(liveMultiRowEnvironment([id], [remaining]));
+    const workText = source === 'tekst' ? 'Alpha: 40'
+      : source === 'gemengd' ? 'Alpha: 40; Beta: 12'
+      : copied.ok ? copied.value : '';
+    eq('Duur inkorten met restwerk slaagt: ' + source,
+      paste(id, [duration, remaining], ['3d', workText].join('\t')).ok, true);
+    const assignments = S().assignments.filter(assignment => assignment.taskId === id);
+    eq('Oude getoonde uren blijven afgeleid na inkorten: ' + source,
+      [task(id).time.scheduleDuration, assignments.find(assignment => assignment.resourceId === alpha)?.remainingWorkMinutes],
+      [3, undefined]);
+    eq('Alleen echt gewijzigde uren worden vastgelegd: ' + source,
+      assignments.find(assignment => assignment.resourceId === beta)?.remainingWorkMinutes,
+      source === 'gemengd' ? 720 : undefined);
+  }
+
+  const resources = taskColumnId('assignment.resources');
+  const units = taskColumnId('assignment.unitsPerDay');
+  const gamma = S().addResource({ name: 'Gamma', type: 'LABOR', description: '', maxUnits: 1 });
+  const assignmentsOf = (id: string) => S().assignments.filter(a => a.taskId === id);
+  const ownWorkCopy = (id: string) => {
+    const copied = copyTaskGridSelection(liveMultiRowEnvironment([id], [remaining]));
+    if (!copied.ok) throw new Error('Restwerk kopiëren mislukt');
+    return copied.value;
+  };
+
+  for (const structured of [false, true]) {
+    const id = makeTask();
+    const copied = structured ? ownWorkCopy(id) : 'Alpha: 40; Beta: 40.0';
+    eq('Ongewijzigd restwerk staat verwijderen van Beta toe: ' + structured,
+      paste(id, [resources, remaining], ['Alpha', copied].join('	')).ok, true);
+    eq('Na verwijderen blijft alleen Alpha met afgeleid restwerk staan: ' + structured,
+      assignmentsOf(id).map(a => [a.resourceId, a.remainingWorkMinutes]), [[alpha, undefined]]);
+  }
+
+  const replaced = makeTask();
+  eq('Dezelfde rij kan Beta verwijderen en nieuw restwerk aan Gamma geven',
+    paste(replaced, [remaining, resources], 'Alpha: 40; Beta: 40; Gamma: 12	Alpha; Gamma').ok, true);
+  eq('Alleen Gamma krijgt eigen restwerk',
+    assignmentsOf(replaced).map(a => [a.resourceId, a.remainingWorkMinutes]), [[alpha, undefined], [gamma, 720]]);
+
+  const changedSource = makeTask();
+  eq('De bronkopie bevat een wijziging in Beta', paste(changedSource, [remaining], 'Beta: 12').ok, true);
+  for (const source of ['Alpha: 40; Beta: 12', ownWorkCopy(changedSource)]) {
+    const id = makeTask();
+    const history = S().historyEvents.length;
+    eq('Gewijzigd restwerk voor verwijderde Beta weigert de plak',
+      paste(id, [resources, remaining], ['Alpha', source].join('	')).ok, false);
+    eq('Een weigering behoudt beide resources en maakt geen historiestap',
+      [assignmentsOf(id).map(a => a.resourceId), S().historyEvents.length - history], [[alpha, beta], 0]);
+  }
+
+  const makeFixedRate = (name: string, rows: readonly (readonly [string, number])[]) => {
+    const id = S().addTask({ name, workRule: 'FIXED_RATE' });
+    const minutes = Math.max(...rows.map(([, work]) => work));
+    S().updateTask(id, { time: { ...task(id).time, durationUnit: 'hours', durationMinutes: minutes } });
+    for (const [resourceId] of rows) S().assignResource(id, resourceId, 1);
+    const workByResource = new Map(rows);
+    useAppStore.setState(s => {
+      for (const assignment of s.assignments) {
+        if (assignment.taskId === id) assignment.remainingWorkMinutes = workByResource.get(assignment.resourceId);
+      }
+    });
+    return id;
+  };
+  const copiedWork = ownWorkCopy(makeFixedRate('Bron restwerk', [[beta, 4800], [alpha, 3600]]));
+  const readBackNames: string[] = [];
+  for (const [source, sourceLabel] of [[copiedWork, 'Kopie'], ['Beta: 80; Alpha: 60', 'Tekst']] as const) {
+    for (const unchangedAlpha of [true, false]) {
+      const label = sourceLabel + (unchangedAlpha ? ' behoudt Alpha' : ' volgt bronvolgorde');
+      const target = makeFixedRate(label, unchangedAlpha ? [[beta, 3600], [alpha, 3600]] : [[alpha, 1200], [beta, 1200]]);
+      const workFor = (id: string) => assignmentsOf(target).find(a => a.resourceId === id)?.remainingWorkMinutes;
+      eq(label + ': plakken slaagt', paste(target, [remaining], source).ok, true);
+      eq(label + ': beide waarden zijn exact', [workFor(beta), workFor(alpha)], [4800, 3600]);
+      readBackNames.push(label);
+    }
+  }
+  const storedTargets = [[beta, 3600], [alpha, 3600]] as const;
+  const reverseCopy = ownWorkCopy(makeFixedRate('Bron Alpha eerst', [[alpha, 3600], [beta, 4800]]));
+  for (const [label, source] of [
+    ['Alleen Beta', 'Beta: 80'], ['Alpha eerst als tekst', 'Alpha: 60; Beta: 80'], ['Alpha eerst als kopie', reverseCopy],
+  ] as const) {
+    const target = makeFixedRate(label, storedTargets);
+    eq(label + ': plakken slaagt', paste(target, [remaining], source).ok, true);
+    eq(label + ': Beta verandert, Alpha behoudt haar restwerk',
+      assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [4800, 3600]);
+    readBackNames.push(label);
+  }
+
+  const derived = makeFixedRate('Ongenoemd afgeleid restwerk', storedTargets);
+  useAppStore.setState(s => {
+    const assignment = s.assignments.find(item => item.taskId === derived && item.resourceId === alpha)!;
+    delete assignment.remainingWorkMinutes;
+  });
+  eq('Alleen Beta bewerken slaagt naast afgeleid restwerk', paste(derived, [remaining], 'Beta: 80').ok, true);
+  eq('Ongenoemd afgeleid restwerk blijft onvastgelegd',
+    assignmentsOf(derived).map(assignment => assignment.remainingWorkMinutes), [4800, undefined]);
+
+  const makeStarted = (name: string) => {
+    const id = makeFixedRate(name, storedTargets);
+    useAppStore.setState(s => {
+      const target = s.tasks.find(item => item.id === id)!;
+      const days = 60 / effHoursPerDay(effectiveCalendarOf(target, s.calendar, s.calendars));
+      target.status = 'STARTED';
+      Object.assign(target.time, {
+        durationUnit: 'hours', scheduleDuration: days, durationMinutes: 3600,
+        completion: 0, remainingTime: days, remainingMinutes: 3600, actualStart: '2026-03-02T07:00',
+      });
+    });
+    return id;
+  };
+  const completedTime = (task: Task) => [task.time.completion, task.time.durationMinutes, task.time.remainingMinutes];
+  const completionControlName = 'Afgerond met alleen voortgang';
+  const completionControl = makeStarted(completionControlName);
+  eq('Alleen voortgang plakken rondt de proeftaak af', paste(completionControl, [completion], '100%').ok, true);
+  eq('De controle rondt zestig uur af met nul resterende duur', completedTime(task(completionControl)), [1, 3600, 0]);
+  const completionReadBack: string[] = [];
+  for (const copy of [true, false]) {
+    const label = copy ? 'Afgerond met werk uit kopie' : 'Afgerond met werk uit tekst';
+    const target = makeStarted(label);
+    eq(label + ': de begonnen taak toont zestig uur restwerk per resource',
+      assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [3600, 3600]);
+    const work = copy ? ownWorkCopy(target) : 'Beta: 60; Alpha: 60';
+    eq(label + ': plakken slaagt', paste(target, [completion, remaining], ['100%', work].join('\t')).ok, true);
+    eq(label + ': de afronding houdt dezelfde duur als voortgang alleen',
+      completedTime(task(target)), completedTime(task(completionControl)));
+    eq(label + ': het restwerk blijft nul', assignmentsOf(target).map(assignment => assignment.remainingWorkMinutes), [0, 0]);
+    completionReadBack.push(label);
+  }
+
+  const reopened = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  const reopenedResource = (name: string) => reopened.resources.find(resource => resource.name === name)?.id;
+  for (const name of readBackNames) {
+    const id = reopened.tasks.find(t => t.name === name)?.id;
+    const workFor = (resource: string) => reopened.assignments.find(a => a.taskId === id
+      && a.resourceId === reopenedResource(resource))?.remainingWorkMinutes;
+    eq(name + ': beide waarden blijven exact in IFC', [workFor('Beta'), workFor('Alpha')], [4800, 3600]);
+  }
+
+  const savedCompletionControl = reopened.tasks.find(t => t.name === completionControlName)!;
+  for (const name of completionReadBack) {
+    const saved = reopened.tasks.find(t => t.name === name)!;
+    eq(name + ': de duur en voltooiing blijven na IFC gelijk aan de controle', completedTime(saved), completedTime(savedCompletionControl));
+    eq(name + ': nul restwerk overleeft IFC',
+      reopened.assignments.filter(assignment => assignment.taskId === saved.id).map(assignment => assignment.remainingWorkMinutes), [0, 0]);
+  }
+
+  const workText = 'Alpha: 24; Beta: 36';
+  const unitsText = 'Alpha: 2; Beta: 3';
+  const fixedWork = () => {
+    const id = makeTask();
+    S().setTaskWorkRule(id, 'FIXED_WORK');
+    return id;
+  };
+  const outcome = (id: string) => [
+    task(id).time.durationMinutes,
+    assignmentsOf(id).map(a => [a.unitsPerDay, a.remainingWorkMinutes]),
+  ];
+  for (const workFirst of [true, false]) {
+    const control = fixedWork();
+    const combined = fixedWork();
+    const [first, second] = workFirst ? [remaining, units] : [units, remaining];
+    const [firstText, secondText] = workFirst ? [workText, unitsText] : [unitsText, workText];
+    eq('Los plakken van restwerk en inzet slaagt: ' + workFirst,
+      [paste(control, [first], firstText).ok, paste(control, [second], secondText).ok], [true, true]);
+    eq('Samen plakken van restwerk en inzet slaagt: ' + workFirst,
+      paste(combined, [first, second], [firstText, secondText].join('	')).ok, true);
+    eq('Samen plakken bewaart de celvolgorde van restwerk en inzet: ' + workFirst,
+      outcome(combined), outcome(control));
+    if (workFirst) {
+      eq('Restwerk gevolgd door inzet geeft 12 uur met de gevraagde inzet en uren',
+        outcome(combined), [720, [[2, 1440], [3, 2160]]]);
+    }
+  }
+
+  const nameColumn = taskColumnId('task.name');
+  const finishedSource = makeTask();
+  eq('Voortgang plakken rondt de bron af', paste(finishedSource, [completion], '100%').ok, true);
+  const finishedCopy = copyTaskGridSelection(liveMultiRowEnvironment([finishedSource], [nameColumn, remaining]));
+  const finishedText = finishedCopy.ok ? finishedCopy.value : '';
+  const renamed = finishedText.replace(/^[^\t]*/, 'Nieuwe naam');
+  const renamedPaste = paste(finishedSource, [nameColumn, remaining], renamed);
+  eq('Het gekopieerde nul-restwerk van een voltooide taak blokkeert een nieuwe naam niet',
+    [renamedPaste.ok ? true : renamedPaste.errors.map(error => error.code), task(finishedSource).name], [true, 'Nieuwe naam']);
+
+  const progressName = 'Voortgang na geplakt restwerk';
+  const progressId = makeTask();
+  S().updateTask(progressId, { name: progressName });
+  useAppStore.setState(s => {
+    const target = s.tasks.find(item => item.id === progressId)!;
+    target.status = 'STARTED';
+    Object.assign(target.time, {
+      durationUnit: 'days', scheduleDuration: 10, completion: 0.25, remainingTime: 7.5,
+      actualStart: '2026-03-02T07:00',
+    });
+  });
+  const workPair = (assignment: { actualWorkMinutes?: number; remainingWorkMinutes?: number } | undefined) =>
+    [assignment?.actualWorkMinutes, assignment?.remainingWorkMinutes];
+  eq('Voor het plakken heeft de gestarte taak afgeleid werk voor beide resources',
+    assignmentsOf(progressId).map(workPair), [[undefined, undefined], [undefined, undefined]]);
+  eq('Alleen Alpha krijgt expliciet geplakt restwerk', paste(progressId, [remaining], 'Alpha: 44').ok, true);
+  eq('Beta behoudt het volledige werkpaar naast Alpha',
+    assignmentsOf(progressId).map(workPair), [[1200, 2640], [1200, 3600]]);
+
+  S().openAsDocument(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { name: 'resterend-werk.ifc', ref: null });
+  const resumed = S().tasks.find(item => item.name === progressName)!;
+  const betaId = S().resources.find(resource => resource.name === 'Beta')!.id;
+  eq('Na heropenen heeft Beta nog het volledige werkpaar',
+    workPair(assignmentsOf(resumed.id).find(assignment => assignment.resourceId === betaId)), [1200, 3600]);
+  S().setTaskProgress(resumed.id, 1);
+  eq('Voltooien boekt al het werk van Beta als werkelijk werk',
+    workPair(assignmentsOf(resumed.id).find(assignment => assignment.resourceId === betaId)), [4800, 0]);
+
+  const finished = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  const finishedTask = finished.tasks.find(item => item.name === progressName)!;
+  const finishedBeta = finished.resources.find(resource => resource.name === 'Beta')!.id;
+  eq('Het voltooide werk van Beta overleeft een tweede IFC-rondgang', [
+    finishedTask.time.completion,
+    workPair(finished.assignments.find(assignment => assignment.taskId === finishedTask.id && assignment.resourceId === finishedBeta)),
+  ], [1, [4800, 0]]);
+}
+
+{
+  const predecessors = taskColumnId('relation.predecessors');
+  S().newProject();
+  const a = S().addTask({ name: 'A' });
+  const b = S().addTask({ name: 'B' });
+  S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0, lagMinutes: 7.5 });
+  const copied = copyTaskGridSelectionWithExactLags(liveEnvironment(b, [predecessors]));
+  if (!copied.ok) throw new Error('Relatiecel kopiëren mislukt');
+  const pasteInNewRow = (text: string, withClipboardData = true) => {
+    const c = S().addTask({ name: 'Doel' });
+    const exactLags = withClipboardData ? readTaskGridExactLags(JSON.stringify(copied.value.exactLags ?? null), text) : undefined;
+    const planned = planTaskGridPaste(text, liveEnvironment(c, [predecessors]), { exactLags });
+    if (!planned.ok) return planned.errors.map(error => error.code);
+    return S().runGridMutation([planned.value]).ok
+      ? S().sequences.filter(seq => seq.successorId === c).map(seq => [seq.predecessorId, seq.lagMinutes])
+      : 'niet vastgelegd';
+  };
+  eq('Een P6-lag van 0,125 uur kopieert en plakt exact in een andere rij', pasteInNewRow(copied.value.text), [[a, 7.5]]);
+  eq('De platte tekst van de kopie blijft de gewone syntaxis', / FS\+0[.,]13[uh]$/.test(copied.value.text), true);
+  eq('Zonder de bijbehorende klemborddata plakt de tekst zoals altijd', pasteInNewRow(copied.value.text, false), [[a, 8]]);
+  const edited = copied.value.text.replace(/13([uh])$/, '14$1');
+  eq('Een bewerkte tekst gebruikt de exacte lag niet', pasteInNewRow(edited), [[a, 8]]);
 }
 
 if (diffs.length > 0) {
@@ -846,3 +1367,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  task-grid-clipboard: ${checks}/${checks}`);
 }
+checkVoltooid();
