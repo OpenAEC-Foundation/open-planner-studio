@@ -916,7 +916,7 @@ function checkF3Reference(build: TutorialBuild): void {
         calendar: payload.calendar, calendars: payload.calendars, cpmResult: null, baseline,
         statusDate: payload.project.statusDate, today: payload.project.statusDate!, solveOptions: solveOptionsFor(payload.project) };
       const planned = computeProgressReport(report, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct;
-      eq('na-tut-6: gepland % telt de werktijd binnen de dag (baselinestart metselen 10:00)', planned, 30.2);
+      eq('na-tut-6: gepland % telt de werktijd binnen de dag (baselinestart metselen 10:00)', planned, 30.1);
       eq('na-tut-6: de voortgangscurve wijst hetzelfde gepland % aan', computeProgressCurve(report).plannedPct, planned);
     }
     if (stage.id === 'na-tut-4') {

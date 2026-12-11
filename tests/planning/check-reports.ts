@@ -977,6 +977,13 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const groot = { ...urenTaak('2026-06-01T08:00', '2026-06-04T16:00', 4, 0.125), id: `${klein.id}-groot` };
   const gewogen = { ...urenCtx('2026-06-01T08:00', '2026-06-01T16:00', 1, '2026-06-01T12:00'), tasks: [klein, groot], baseline: null };
   near('voortgang statusmoment: gewicht blijft de duur (1 en 4 werkdagen)', computeProgressReport(gewogen, periode).summary.plannedPct, 20, 0.05);
+  const lunchdag = [{ start: 480, end: 720 }, { start: 780, end: 1020 }];
+  const lunchCal = { ...urenCal, workTime: { byWeekday: { 1: lunchdag, 2: lunchdag, 3: lunchdag, 4: lunchdag, 5: lunchdag, 6: [], 7: [] } } };
+  const verstreken = urenTaak('2026-06-01T12:05', '2026-06-01T12:25', 20 / 480, 0);
+  const overLunch = { ...urenCtx('2026-06-01T12:05', '2026-06-01T12:25', 20 / 480, '2026-06-01T12:15', lunchCal),
+    tasks: [{ ...verstreken, time: { ...verstreken.time, durationType: 'ELAPSEDTIME' as const, durationMinutes: 20 } }], baseline: null };
+  near('voortgang verstreken tijd 12:05–12:25 over de lunch, status 12:15: klokminuten, 50 %', computeProgressReport(overLunch, periode).summary.plannedPct, 50, 0.05);
+  near('curve verstreken tijd 12:05–12:25 over de lunch, status 12:15: klokminuten, 50 %', computeProgressCurve(overLunch).plannedPct, 50, 0.05);
 
   for (const [naam, kalender] of [['uren', urenCal], ['scalair', scalair]] as const) {
     for (const [status, verwacht] of [['2026-06-01', 25], ['2026-06-02', 75]] as const) {

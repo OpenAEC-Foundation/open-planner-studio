@@ -2,8 +2,11 @@
 
 De gewogen voortgang van het voortgangsrapport (`computeProgressReport` in `src/engine/reports/progressReport.ts`)
 weegt elke taak met haar huidige duur in werkdagen (`durationWeightDays`), ook als er een baseline is. De geplande
-fractie meet alleen op de baselinedatums: verstreken werkdagen van de baselinespanne gedeeld door die hele spanne. De
-huidige duur is daar alleen het gewicht; een ingekorte taak verschuift haar geplande fractie dus niet.
+fractie meet alleen in het venster van de baseline (`elapsedWorkFraction`): de werktijd van de taakkalender die op de
+statusdatum verstreken is, gedeeld door de werktijd van dat hele venster, ook binnen een dag en op een kalender zonder
+eigen werkblokken. Een statusdatum zonder tijd telt als het einde van die dag. Een taak in verstreken tijd telt
+klokminuten: van 12:05 tot 12:25 over een lunchpauze staat ze om 12:15 op de helft. De huidige duur is alleen het
+gewicht; een ingekorte taak verschuift haar geplande fractie dus niet.
 
 Dat gewicht is exact (besluit eigenaar 2026-12-08, voor elk rekenprofiel): de minuten van de taak gedeeld door de minuten
 per werkdag van haar kalender, niet afgerond. Een taak in verstreken tijd telt haar klokminuten (24 uur per verstreken
