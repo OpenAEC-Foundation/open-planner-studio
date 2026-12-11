@@ -83,7 +83,7 @@ const COL = {
   start:     { w: 55, max: 110 },
   end:       { w: 55, max: 110 },
   complete:  { w: 45, max: 90 },
-  units:     { w: 45, max: 90 },
+  units:     { w: 45, max: 130 },
   curve:     { w: 98 },
 };
 

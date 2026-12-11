@@ -41,7 +41,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 - **Each resource on a new page** — Default: off. Effect: each resource starts on a new page, so you can hand out one sheet per crew or employee.
 - **Include tasks without a resource** — Default: off. Effect: the tasks without a resource come as the last band, to see what nobody has yet.
 - **Group by resource type** — Default: off. Effect: first a band per resource type (labour, crew, subcontractor, equipment, material), within it per resource.
-- **Show units and curve** — Default: on. Effect: the *Units* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units/d and Curve columns were left out: …*.
+- **Show the Units and Curve columns** — Default: on. Effect: the *Units* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units and Curve columns were left out: …*.
 
 ### Columns
 

@@ -22,7 +22,7 @@ const resource = (name: L, type: L, max?: string, unit?: string): Action[] => [
 const assign = (task: L, res: L, units?: string): Action[] => [
   { click: { taskName: task } },
   { ribbon: 'resources:resourceAssign', label: l('Toewijzen', 'Assign') },
-  ...(units ? [{ click: { role: 'textbox', name: l('Inzet', 'Units') }, double: true } as Action, { type: units } as Action] : []),
+  ...(units ? [{ click: { role: 'spinbutton', name: l('Inzet', 'Units') }, double: true } as Action, { type: units } as Action] : []),
   { click: { button: res } },
 ];
 

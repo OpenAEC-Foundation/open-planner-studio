@@ -534,7 +534,8 @@ export function GanttReportStudio() {
   ].filter((v): v is string => typeof v === 'string');
 
   const assignmentColumnsShown = !!resourceResult && resourceOptions.showAssignmentColumns && !paperInfo?.assignmentColumnsDropped;
-  const assignmentLabels = [tTask('properties.assignments.units'), t('tableHeaders.curve')];
+  const assignmentColumnNames = { units: tTask('properties.assignments.units'), curve: t('tableHeaders.curve') };
+  const assignmentLabels = [assignmentColumnNames.units, assignmentColumnNames.curve];
   const paperColumnLabels = resolved.columns.flatMap(c => {
     const label = c.builtin ? labelForId(c.key) : c.header ?? c.key;
     return assignmentColumnsShown && c.builtin === 'name' ? [label, ...assignmentLabels] : [label];
@@ -697,7 +698,7 @@ export function GanttReportStudio() {
                       disabled={fromLayout}
                       title={fromLayout ? t('studio.tasks.typeLevelFromLayout') : undefined}
                       onChange={v => patchResourceOptions({ [key]: v }, key)}
-                      label={t(`resourceGantt.${key}`)}
+                      label={t(`resourceGantt.${key}`, assignmentColumnNames)}
                       dataKey={key}
                       focusSeq={focusOption?.key === key ? focusOption.seq : undefined}
                     />
@@ -712,7 +713,7 @@ export function GanttReportStudio() {
                   ].join(listSep)}
                 </p>
                 {paperInfo?.assignmentColumnsDropped && resourceOptions.showAssignmentColumns && (
-                  <StudioNotice tone="info" dataKey="assignment-columns-dropped">{t('resourceGantt.columnsDropped')}</StudioNotice>
+                  <StudioNotice tone="info" dataKey="assignment-columns-dropped">{t('resourceGantt.columnsDropped', assignmentColumnNames)}</StudioNotice>
                 )}
               </StudioGroup>
             )}

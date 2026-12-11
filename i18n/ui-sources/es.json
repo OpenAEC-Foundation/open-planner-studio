@@ -2556,6 +2556,8 @@
     "resourceGantt.pageBreakPerResource": "5aeb8013047d0749",
     "resourceGantt.includeUnassigned": "3e371be3abfd20a7",
     "resourceGantt.groupByType": "e86f6aad2ce413c5",
+    "resourceGantt.showAssignmentColumns": "a0712c7afc78b147",
+    "resourceGantt.columnsDropped": "93cfc4a8694cdcbb",
     "resourceGantt.emptyPeriod": "132d4b1b720ca5c8",
     "resourceGantt.outsidePeriod": "a8104b69cc4082c3",
     "resourceGantt.empty": "97a3c3cdd67ac9e2",
