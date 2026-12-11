@@ -3,7 +3,7 @@ import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { Task } from '@/types/task';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import { loadProgressOf, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
@@ -452,7 +452,8 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     const finish = taskFinish(t);
     const bt = baseMap.get(t.id);
     const slip = scheduleSlip(t, state, ref) !== undefined;
-    const afterBaseline = !!bt && dayOf(finish) > dayOf(bt.finish);
+    const finishVariance = bt ? varianceWorkDays(engines.project, bt.finish, finish, 'finish') : undefined;
+    const afterBaseline = finishVariance !== undefined && finishVariance > 0;
     const late = slip || afterBaseline;
     const tf = t.time.totalFloat;
     const negative = Number.isFinite(tf) && tf < 0;
@@ -468,7 +469,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
       riskRows.push({
         taskId: t.id, wbs: t.wbsCode, name: t.name,
         baselineFinish: bt?.finish, finish,
-        finishVarianceDays: bt ? signedWorkDaysBetween(engines.forTask(t), bt.finish, finish) : undefined,
+        finishVarianceDays: finishVariance,
         totalFloat: tf, isCritical: t.time.isCritical, late,
       });
     }
@@ -486,7 +487,7 @@ export function computeProgressCurve(ctx: ReportContext, options: ProgressCurveO
     ?? (leaves.length ? leaves.map(taskFinish).sort()[leaves.length - 1] : undefined);
   const baselineFinish = ctx.baseline?.projectEnd;
   const finishVarianceDays = baselineFinish && forecastFinish
-    ? signedWorkDaysBetween(engines.project, baselineFinish, forecastFinish)
+    ? varianceWorkDays(engines.project, baselineFinish, forecastFinish, 'finish')
     : undefined;
 
   return {

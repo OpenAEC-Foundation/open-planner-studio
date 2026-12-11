@@ -99,7 +99,6 @@
     "status_new": "جديد",
     "status_dropped": "محذوف",
     "noBaseline": "لا يوجد خط أساس نشط — احفظ خط أساس أو اجعل أحدها نشطًا.",
-    "projectEndDelta": "نهاية المشروع: {{delta}} يوم عمل",
     "total": "المهام",
     "lateCount": "متأخر",
     "earlyCount": "مبكر"

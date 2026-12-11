@@ -89,7 +89,6 @@
     "status_new": "신규",
     "status_dropped": "삭제됨",
     "noBaseline": "활성 기준선이 없습니다 — 기준선을 저장하거나 하나를 활성으로 설정하세요.",
-    "projectEndDelta": "프로젝트 종료: {{delta}} 근무일",
     "total": "작업",
     "lateCount": "지연",
     "earlyCount": "조기"

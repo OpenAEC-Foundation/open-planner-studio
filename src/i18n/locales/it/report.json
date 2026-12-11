@@ -93,7 +93,6 @@
     "status_new": "Nuova",
     "status_dropped": "Eliminata",
     "noBaseline": "Nessuna baseline attiva — salva una baseline o impostane una come attiva.",
-    "projectEndDelta": "Fine progetto: {{delta}} giorni lavorativi",
     "total": "Attività",
     "lateCount": "Più tardi",
     "earlyCount": "Più presto"

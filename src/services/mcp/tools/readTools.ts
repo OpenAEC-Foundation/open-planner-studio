@@ -1057,8 +1057,9 @@ export const readTools: McpToolDef[] = [
     name: 'planner_compare_baseline',
     description:
       'Tasks that deviate from the ACTIVE baseline (refused without one): `late`/`early`/`new`/`dropped`, plus ' +
-      '`projectEndDelta`. Deltas are working days on the CURRENT project calendar: after a calendar change ' +
-      'trust the direction, not the size.' + optionalPageNote('deviations'),
+      '`projectEndDelta`. Deltas are working days with one decimal (working minutes on the CURRENT project ' +
+      'calendar divided by its workday, later is positive; under 0.05 d counts as on schedule): after a ' +
+      'calendar change trust the direction, not the size.' + optionalPageNote('deviations'),
     kind: 'read',
     batchable: true,
     inputSchema: OPTIONAL_PAGE_SCHEMA,
@@ -1069,7 +1070,7 @@ export const readTools: McpToolDef[] = [
     name: 'planner_analyze_delay',
     description:
       'Delay against the ACTIVE baseline (refused without one). The delivery impact is `projectEndDelta` ' +
-      '(working days; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +
+      '(working days with one decimal; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +
       '`criticalShifters` (that double-counts a cascade).' + optionalPageNote('criticalShifters'),
     kind: 'read',
     batchable: true,

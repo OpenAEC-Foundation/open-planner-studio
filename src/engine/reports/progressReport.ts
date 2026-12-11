@@ -2,7 +2,7 @@ import { clamp } from '@/utils/collections';
 import type { MeasuredDuration } from '@/utils/taskDuration';
 import { dayOf } from '@/utils/dateUtils';
 import { latestFinish } from '@/utils/taskDates';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
   type ReportContext, type ProgressState, durationWeightDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, progressState, scheduleSlip,
@@ -125,7 +125,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     : ctx.baseline?.projectEnd;
   const projectEngine = engines.project;
   const finishVarianceDays = baselineFinish && forecastFinish
-    ? signedWorkDaysBetween(projectEngine, baselineFinish, forecastFinish)
+    ? varianceWorkDays(projectEngine, baselineFinish, forecastFinish, 'finish')
     : undefined;
 
   const completedInPeriod = all.filter(r => {

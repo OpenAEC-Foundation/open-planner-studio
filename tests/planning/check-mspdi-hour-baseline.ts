@@ -71,7 +71,8 @@ const cal = new CalendarEngine(r.calendar);
 const variance = (b: Baseline) => computeVariance([t1!, t3!], b, cal).rows
   .map(row => [row.baselineStart, row.baselineFinish, row.deltaStart, row.deltaFinish, row.status]);
 eq('4b variance gelijk', variance(imported!), variance(inApp));
-eq('4c variance: op schema', variance(imported!).map(row => row[4]), ['onSchedule', 'onSchedule']);
+eq('4c variance in werkminuten: Kraan begint 1 u later (0,125 d ⇒ +0,1) en eindigt 4 werkuren eerder (−0,5); Stort op schema',
+  variance(imported!).map(row => row.slice(2)), [[0.1, -0.5, 'early'], [0, 0, 'onSchedule']]);
 
 function project(dayMode: boolean, broken: boolean): string {
   const at = (d: string, h: string) => `${d}T${dayMode ? '08:00' : (h === 'S' ? '09:00' : '12:00')}:00`;

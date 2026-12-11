@@ -92,7 +92,6 @@
     "status_new": "جدید",
     "status_dropped": "حذف‌شده",
     "noBaseline": "خط مبنای فعالی وجود ندارد — یک خط مبنا ذخیره کنید یا یکی را فعال کنید.",
-    "projectEndDelta": "پایان پروژه: {{delta}} روز کاری",
     "total": "وظایف",
     "lateCount": "دیرتر",
     "earlyCount": "زودتر"

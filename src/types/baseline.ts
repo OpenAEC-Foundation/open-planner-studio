@@ -12,6 +12,8 @@ export interface BaselineTask {
   costCurve?: BaselineCostCurve;
 }
 
+export type VarianceSide = 'start' | 'finish';
+
 export interface BaselineCostCurve {
   from: string;
   points: number[];

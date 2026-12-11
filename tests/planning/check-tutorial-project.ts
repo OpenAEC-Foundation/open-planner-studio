@@ -909,8 +909,8 @@ function checkF3Reference(build: TutorialBuild): void {
     }
     if (stage.id === 'na-tut-6') {
       const baseline = payload.baselines.find(b => b.id === payload.activeBaselineId) ?? null;
-      eq('F3-referentie/na-tut-6: eindafwijking tegen de baseline',
-        computeVariance(tasks, baseline, new CalendarEngine(payload.calendar), result.projectEnd).projectEndDelta, 1);
+      eq('F3-referentie/na-tut-6: eindafwijking tegen de baseline, 30 aug 16:00 ⇒ 31 aug 12:00 = 5 werkuren = +0,6',
+        computeVariance(tasks, baseline, new CalendarEngine(payload.calendar), result.projectEnd).projectEndDelta, 0.6);
       const fileTasks = payload.tasks;
       const report = { tasks: fileTasks, sequences: payload.sequences, resources: payload.resources, assignments: payload.assignments,
         calendar: payload.calendar, calendars: payload.calendars, cpmResult: null, baseline,

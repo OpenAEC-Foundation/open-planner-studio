@@ -89,7 +89,6 @@
     "status_new": "新增",
     "status_dropped": "已删除",
     "noBaseline": "没有活动基线 — 请保存一个基线，或将某个基线设为活动。",
-    "projectEndDelta": "项目结束：{{delta}} 个工作日",
     "total": "任务",
     "lateCount": "延后",
     "earlyCount": "提前"

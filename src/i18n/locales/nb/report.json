@@ -91,7 +91,6 @@
     "status_new": "Ny",
     "status_dropped": "Fjernet",
     "noBaseline": "Ingen aktiv grunnlinje — lagre en grunnlinje, eller velg en som aktiv.",
-    "projectEndDelta": "Prosjektslutt: {{delta}} arbeidsdager",
     "total": "Aktiviteter",
     "lateCount": "Forsinket",
     "earlyCount": "Tidligere"

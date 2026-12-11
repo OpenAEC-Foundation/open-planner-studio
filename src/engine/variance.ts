@@ -1,8 +1,8 @@
 import type { Task } from '@/types/task';
 import { isLeafTask } from '@/utils/taskHierarchy';
-import type { Baseline, BaselineTask } from '@/types/baseline';
+import type { Baseline, BaselineTask, VarianceSide } from '@/types/baseline';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { parseDate } from '@/utils/dateUtils';
+import { MIN_PER_HOUR, MS_PER_DAY, MS_PER_MIN, parseDate, parseInstant } from '@/utils/dateUtils';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 
 export type VarianceStatus = 'onSchedule' | 'late' | 'early' | 'new' | 'dropped';
@@ -25,8 +25,25 @@ export interface VarianceResult {
   projectEndDelta?: number;
 }
 
-export function signedWorkDaysBetween(cal: CalendarEngine, aIso: string, bIso: string): number {
-  return cal.signedWorkDaysBetween(parseDate(aIso), parseDate(bIso));
+const TENTHS = 10;
+
+function varianceInstant(cal: CalendarEngine, iso: string, side: VarianceSide): Date {
+  if (iso.includes('T')) return parseInstant(iso);
+  const day = parseDate(iso);
+  const bands = cal.effectiveBandsOn(day);
+  if (bands.length === 0) return side === 'start' ? day : new Date(day.getTime() + MS_PER_DAY);
+  const minute = side === 'start'
+    ? Math.min(...bands.map(b => b.start))
+    : Math.max(MS_PER_DAY / MS_PER_MIN, ...bands.map(b => b.end));
+  return new Date(day.getTime() + minute * MS_PER_MIN);
+}
+
+export function varianceWorkDays(cal: CalendarEngine, fromIso: string, toIso: string, side: VarianceSide): number {
+  const minutesPerDay = cal.hoursPerDay * MIN_PER_HOUR;
+  if (!(minutesPerDay > 0)) return 0;
+  const minutes = cal.workMinutesBetween(varianceInstant(cal, fromIso, side), varianceInstant(cal, toIso, side));
+  const tenths = Math.round((Math.abs(minutes) * TENTHS) / minutesPerDay);
+  return tenths === 0 ? 0 : (Math.sign(minutes) * tenths) / TENTHS;
 }
 
 function statusFromDelta(deltaFinish: number): VarianceStatus {
@@ -61,8 +78,8 @@ export function computeVariance(
       });
       continue;
     }
-    const deltaStart = signedWorkDaysBetween(cal, bt.start, currentStart);
-    const deltaFinish = signedWorkDaysBetween(cal, bt.finish, currentFinish);
+    const deltaStart = varianceWorkDays(cal, bt.start, currentStart, 'start');
+    const deltaFinish = varianceWorkDays(cal, bt.finish, currentFinish, 'finish');
     rows.push({
       taskId: t.id, wbs: t.wbsCode, name: t.name,
       baselineStart: bt.start, baselineFinish: bt.finish,
@@ -83,7 +100,7 @@ export function computeVariance(
 
   const result: VarianceResult = { rows };
   if (baseline.projectEnd && currentEnd) {
-    result.projectEndDelta = signedWorkDaysBetween(cal, baseline.projectEnd, currentEnd);
+    result.projectEndDelta = varianceWorkDays(cal, baseline.projectEnd, currentEnd, 'finish');
   }
   return result;
 }

@@ -6,7 +6,7 @@ import { appStoreContext, useAppStore } from '@/state/appStore';
 import { getTool, registerAllTools } from '@/services/mcp/toolRegistry';
 import type { McpToolResult, McpToolOk } from '@/services/mcp/contracts';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { computeVariance } from '@/engine/variance';
+import { computeVariance, varianceWorkDays } from '@/engine/variance';
 import { computeWbsSummary } from '@/engine/reports/wbsSummary';
 import { computeProgressReport } from '@/engine/reports/progressReport';
 import type { ReportContext } from '@/engine/reports/reportCommon';
@@ -68,7 +68,7 @@ function gridCells(): Record<string, [string, string]> {
     projectId: 'p', tasksById: new Map(s.tasks.map(t => [t.id, t])),
     baselinesById: new Map(s.baselines.map(b => [b.id, b])),
     labelForText: (k: string) => k,
-    signedWorkDaysBetween: (a: string, b: string) => cal.signedWorkDaysBetween(new Date(a), new Date(b)),
+    baselineVarianceDays: (a: string, b: string, side: 'start' | 'finish') => varianceWorkDays(cal, a, b, side),
   } as unknown as TaskColumnContext;
   const reg = buildTaskColumnRegistry({ projectId: 'p', activityCodeTypes: [], customFieldDefs: [], baselines: s.baselines });
   const out: Record<string, [string, string]> = {};

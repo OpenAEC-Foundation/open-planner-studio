@@ -95,7 +95,6 @@
     "status_new": "Nowe",
     "status_dropped": "Usunięte",
     "noBaseline": "Brak aktywnego planu bazowego — zapisz plan bazowy lub ustaw jeden jako aktywny.",
-    "projectEndDelta": "Koniec projektu: {{delta}} dni robocze",
     "total": "Zadania",
     "lateCount": "Później",
     "earlyCount": "Wcześniej"

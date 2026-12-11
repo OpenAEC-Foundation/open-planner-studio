@@ -5,7 +5,7 @@ import { createTaskGridAdapter, type TaskGridAdapter } from '@/engine/taskGrid/t
 import { commitTaskCellEditorValue } from '@/components/task-grid/TaskCellEditor';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { shownStart } from '@/utils/taskDates';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -53,7 +53,7 @@ function adapter(): TaskGridAdapter {
     wbsAutoNumber: s.project.wbsAutoNumber === true, dateNotation: 'dmy',
     effectiveHoursPerDay: t => effHoursPerDay(effectiveCalendarOf(t, s.calendar, s.calendars)),
     effectiveCalendar: t => effectiveCalendarOf(t, s.calendar, s.calendars),
-    signedWorkDaysBetween: (a, b) => signedWorkDaysBetween(engine, a, b),
+    baselineVarianceDays: (a, b, side) => varianceWorkDays(engine, a, b, side),
     labelForColumn: key => key,
     rows: s.viewRows,
     selectedTaskIds: [],

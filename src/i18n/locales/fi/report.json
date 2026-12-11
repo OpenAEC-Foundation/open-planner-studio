@@ -91,7 +91,6 @@
     "status_new": "Uusi",
     "status_dropped": "Poistunut",
     "noBaseline": "Ei aktiivista perustasoa — tallenna perustaso tai aseta yksi aktiiviseksi.",
-    "projectEndDelta": "Projektin päättymispäivä: {{delta}} työpäivää",
     "total": "Tehtävät",
     "lateCount": "Myöhässä",
     "earlyCount": "Etuajassa"

@@ -9,7 +9,6 @@ import { taskDurationUnit } from '@/engine/scheduler/duration';
 import { isTaskActualPastStatusDate } from '@/engine/taskMutationRules';
 import { effHoursPerDay, effectiveCalendarOf, taskDurationMinutes } from '@/utils/taskDuration';
 import { dayOf, parseDate } from '@/utils/dateUtils';
-import { signedWorkDaysBetween } from '@/engine/variance';
 import {
   type ReportContext, activityTasks, durationWeightDays, makeEngineCache, progressState, taskFinish, taskStart,
 } from './reportCommon';
@@ -152,7 +151,7 @@ function criticalPathTest(ctx: ReportContext, solve: ProjectSolveOptions): DcmaM
   const end1 = after.find(x => x.id === end.id)!;
   const t1 = after.find(x => x.id === pick.id)!;
   const propagated = dayOf(taskFinish(end1)) >= dayOf(taskFinish(t1));
-  const endShiftDays = signedWorkDaysBetween(makeEngineCache(ctx).project, dayOf(taskFinish(end0)), dayOf(taskFinish(end1)));
+  const endShiftDays = makeEngineCache(ctx).project.signedWorkDaysBetween(parseDate(taskFinish(end0)), parseDate(taskFinish(end1)));
   return {
     point: 12, id: 'criticalPathTest', norm, result: propagated ? 'pass' : 'flag',
     test: {
@@ -174,7 +173,7 @@ function computeCpli(ctx: ReportContext, leaves: readonly Task[], statusDay: str
   if (cpl <= 0) return na(13, 'cpli', norm, 'finished');
   const bt = baseMap.get(end.id);
   const floatBasis = bt ? 'baseline' : 'schedule';
-  const tf = bt ? signedWorkDaysBetween(engine, endDay, dayOf(bt.finish)) : end.time.totalFloat;
+  const tf = bt ? engine.signedWorkDaysBetween(parseDate(endDay), parseDate(bt.finish)) : end.time.totalFloat;
   const value = round2((cpl + tf) / cpl);
   return {
     point: 13, id: 'cpli', norm, result: value >= MIN_INDEX ? 'pass' : 'flag', value,

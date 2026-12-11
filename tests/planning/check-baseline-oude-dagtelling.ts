@@ -10,8 +10,11 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { createTaskGridAdapter } from '@/engine/taskGrid/taskGridAdapter';
 import { baselineColumnId } from '@/engine/taskGrid/fieldIds';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
-import type { BaselineTask } from '@/types/baseline';
-import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import type { Baseline, BaselineTask } from '@/types/baseline';
+import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import type { Task } from '@/types/task';
+import { computeVariance } from '@/engine/variance';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { OpenedImport } from '@/services/importTypes';
 import { checkVoltooid } from './checkKit';
 
@@ -116,6 +119,71 @@ same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)),
     [adapter.getCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'duration'))?.text,
       adapter.copyCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'varianceDuration'))],
     ['233,75d', '-46.75']);
+}
+
+{
+  type Band = { start: number; end: number };
+  const weekdays = (bands: Band[]): WorkTimeBands => ({ byWeekday: { 1: bands, 2: bands, 3: bands, 4: bands, 5: bands, 6: [], 7: [] } });
+  function calendar(bands: Band[], hoursPerDay: number): WorkCalendar {
+    return {
+      id: 'cal', name: 'Kalender', description: '', workDays: [1, 2, 3, 4, 5],
+      workStartHour: bands[0].start / 60, workEndHour: bands[bands.length - 1].end / 60, hoursPerDay,
+      holidays: [], workTime: weekdays(bands),
+    };
+  }
+  const EIGHT = calendar([{ start: 420, end: 720 }, { start: 780, end: 960 }], 8);
+  const TEN = calendar([{ start: 420, end: 1020 }], 10);
+
+  function task(id: string, start: string, finish: string): Task {
+    return {
+      id, wbsCode: id, name: id, childIds: [],
+      time: { earlyStart: start, earlyFinish: finish, scheduleStart: start, scheduleFinish: finish, actualStart: '', actualFinish: '' },
+    } as unknown as Task;
+  }
+  function baseline(rows: [string, string, string][], projectEnd = ''): Baseline {
+    return {
+      id: 'b', name: 'B', createdAt: '2026-08-01T00:00:00Z', projectEnd, projectDuration: 0,
+      tasks: rows.map(([taskId, start, finish]) => ({ taskId, start, finish, duration: 1, isMilestone: false })),
+    };
+  }
+  function row(cal: WorkCalendar, base: [string, string], current: [string, string]) {
+    const r = computeVariance([task('T', ...current)], baseline([['T', ...base]]), new CalendarEngine(cal)).rows[0];
+    return [r.deltaStart, r.deltaFinish, r.status];
+  }
+
+  same('§6.1 afwijking in werkminuten: projecteinde do 16:00 ⇒ vr 12:00: 5 werkuren = 0,625 d ⇒ +0,6 (niet +1)',
+    computeVariance([], baseline([], '2026-09-03T16:00'), new CalendarEngine(EIGHT), '2026-09-04T12:00').projectEndDelta, 0.6);
+  same('§6.2 afwijking in werkminuten: begin +3 u en einde +4 u op dezelfde dag ⇒ +0,4 / +0,5, later (niet 0/0 op schema)',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T08:00'], ['2026-09-01T10:00', '2026-09-01T12:00']), [0.4, 0.5, 'late']);
+  same('§6.3 afwijking in werkminuten: einde di 15:00 ⇒ wo 08:00: 2 werkuren = 0,25 d ⇒ +0,3 (niet +1)',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T15:00'], ['2026-09-01T07:00', '2026-09-02T08:00']), [0, 0.3, 'late']);
+  same('§6.4 afwijking in werkminuten: begin vr 16:00 ⇒ ma 07:00: geen werktijd ertussen ⇒ 0 (niet +1)',
+    row(EIGHT, ['2026-09-04T16:00', '2026-09-07T12:00'], ['2026-09-07T07:00', '2026-09-07T12:00']), [0, 0, 'onSchedule']);
+  same('§6.5 afwijking in werkminuten: eerder: einde 12:00 ⇒ 08:00 dezelfde dag = −4 werkuren ⇒ −0,5',
+    row(EIGHT, ['2026-09-02T07:00', '2026-09-02T12:00'], ['2026-09-02T07:00', '2026-09-02T08:00']), [0, -0.5, 'early']);
+  same('§6.6 afwijking in werkminuten: hele werkdagen blijven gehele getallen: ma 16:00 ⇒ do 16:00 = +3',
+    row(EIGHT, ['2026-08-31T07:00', '2026-08-31T16:00'], ['2026-08-31T07:00', '2026-09-03T16:00']), [0, 3, 'late']);
+  same('§6.7 afwijking in werkminuten: een weekend telt niet: vr 16:00 ⇒ ma 16:00 = +1',
+    row(EIGHT, ['2026-09-04T07:00', '2026-09-04T16:00'], ['2026-09-04T07:00', '2026-09-07T16:00']), [0, 1, 'late']);
+
+  same('§6.8 afwijking in werkminuten: baseline zonder tijd: begin = begin van de dag, einde = einde van de dag ⇒ 0 tegen 07:00 en 16:00',
+    row(EIGHT, ['2026-09-01', '2026-09-01'], ['2026-09-01T07:00', '2026-09-01T16:00']), [0, 0, 'onSchedule']);
+  same('§6.8b afwijking in werkminuten: baseline zonder tijd tegen een einde de dag erna om 12:00 ⇒ +5 werkuren = +0,6',
+    row(EIGHT, ['2026-09-01', '2026-09-01'], ['2026-09-01T07:00', '2026-09-02T12:00']), [0, 0.6, 'late']);
+  same('§6.8c afwijking in werkminuten: baseline zonder tijd tegen een begin om 13:00 dezelfde dag ⇒ +5 werkuren = +0,6',
+    row(EIGHT, ['2026-09-01', '2026-09-02'], ['2026-09-01T13:00', '2026-09-02T16:00']), [0.6, 0, 'onSchedule']);
+  same('§6.8d afwijking in werkminuten: een huidig einde zonder tijd telt ook als einde van de dag',
+    computeVariance([], baseline([], '2026-09-01T16:00'), new CalendarEngine(EIGHT), '2026-09-02').projectEndDelta, 1);
+
+  same('§6.9 afwijking in werkminuten: drempel: +23 min = 0,048 d ⇒ 0, op schema',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T10:00'], ['2026-09-01T07:00', '2026-09-01T10:23']), [0, 0, 'onSchedule']);
+  same('§6.9b afwijking in werkminuten: drempel: +24 min = 0,05 d ⇒ +0,1, later',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T10:00'], ['2026-09-01T07:00', '2026-09-01T10:24']), [0, 0.1, 'late']);
+  same('§6.9c afwijking in werkminuten: drempel: −24 min ⇒ −0,1, eerder (symmetrisch)',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T10:24'], ['2026-09-01T07:00', '2026-09-01T10:00']), [0, -0.1, 'early']);
+
+  same('§6.10 afwijking in werkminuten: de dag telt met de werkdag van de kalender: 5 werkuren bij 10 u/dag = +0,5',
+    row(TEN, ['2026-09-01T07:00', '2026-09-01T12:00'], ['2026-09-01T07:00', '2026-09-01T17:00']), [0, 0.5, 'late']);
 }
 
 if (failures.length > 0) {

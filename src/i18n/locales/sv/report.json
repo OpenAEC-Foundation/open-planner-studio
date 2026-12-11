@@ -91,7 +91,6 @@
     "status_new": "Ny",
     "status_dropped": "Bortfallen",
     "noBaseline": "Ingen aktiv baslinje — spara en baslinje eller välj en som aktiv.",
-    "projectEndDelta": "Projektslut: {{delta}} arbetsdagar",
     "total": "Uppgifter",
     "lateCount": "Försenade",
     "earlyCount": "Tidigare"

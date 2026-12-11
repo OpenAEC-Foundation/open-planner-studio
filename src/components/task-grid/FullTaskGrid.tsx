@@ -60,7 +60,7 @@ import { sortFieldList } from '@/components/viewControls/fieldCatalog';
 import type { DataGridColumnSort } from './taskGridContext';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
 import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
@@ -480,7 +480,7 @@ export function TaskGridSurface({
     numberLocale: taskI18n.language,
     effectiveHoursPerDay: task => effHoursPerDay(effectiveCalendarOf(task, calendar, calendars)),
     effectiveCalendar: task => effectiveCalendarOf(task, calendar, calendars),
-    signedWorkDaysBetween: (fromIso, toIso) => signedWorkDaysBetween(calendarEngine, fromIso, toIso),
+    baselineVarianceDays: (fromIso, toIso, side) => varianceWorkDays(calendarEngine, fromIso, toIso, side),
     // ⚠ bij een baseline van een urentaak met de oude dagtelling (alleen weergave).
     baselineOldDay: createBaselineOldDayCheck(calendar, calendars),
     // "Datums zoals opgeslagen" — `undefined` buiten de modus, dus de kolom `recorded.source` en de "niet vastgelegd"-tak op late/float

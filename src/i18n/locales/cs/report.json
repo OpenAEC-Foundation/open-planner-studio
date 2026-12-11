@@ -95,7 +95,6 @@
     "status_new": "Nový",
     "status_dropped": "Vypuštěno",
     "noBaseline": "Žádný aktivní směrný plán — uložte směrný plán nebo některý nastavte jako aktivní.",
-    "projectEndDelta": "Dokončení projektu: {{delta}} pd",
     "total": "Úkoly",
     "lateCount": "Opožděno",
     "earlyCount": "Dříve"

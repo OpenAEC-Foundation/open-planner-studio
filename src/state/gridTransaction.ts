@@ -25,7 +25,7 @@ import {
 } from '@/engine/taskGrid/assignmentPlan';
 import { isHourModeCalendar } from '@/types/calendar';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { recordedGridBinding } from './recordedDatesSelectors';
@@ -175,8 +175,8 @@ function buildGridColumnRuntime(state: Readonly<AppState>): GridColumnRuntime {
     effectiveHoursPerDay: task => effHoursPerDay(effectiveCalendarOf(
       task, state.calendar, state.calendars,
     )),
-    signedWorkDaysBetween: (fromIso, toIso) => signedWorkDaysBetween(
-      projectEngine ??= new CalendarEngine(state.calendar), fromIso, toIso,
+    baselineVarianceDays: (fromIso, toIso, side) => varianceWorkDays(
+      projectEngine ??= new CalendarEngine(state.calendar), fromIso, toIso, side,
     ),
     recordedMark: recordedGridBinding(recordedDates, datesAsRecorded).recordedMark,
   };

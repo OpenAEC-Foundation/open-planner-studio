@@ -93,7 +93,6 @@
     "status_new": "Nova",
     "status_dropped": "Eliminada",
     "noBaseline": "Sem linha de base ativa — guarde uma linha de base ou defina uma como ativa.",
-    "projectEndDelta": "Fim do projeto: {{delta}} dias úteis",
     "total": "Tarefas",
     "lateCount": "Mais tarde",
     "earlyCount": "Mais cedo"
