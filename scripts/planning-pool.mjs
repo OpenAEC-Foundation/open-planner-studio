@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assignShards } from './browser-shards.mjs';
 
 const BASE_ZONE = '-';
@@ -277,7 +277,13 @@ async function commandRun(argv) {
     mkdirSync(dir, { recursive: true });
     run.log = join(logs, `${run.index}.log`);
     const env = { NODE_COMPILE_CACHE: join(work, 'compile-cache'), ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir };
-    if (run.zone !== BASE_ZONE) env.TZ = run.zone;
+    env.TZ = run.zone === BASE_ZONE ? 'UTC' : run.zone;
+    const tzReads = join(dir, 'tz-reads.txt');
+    const traced = run.zone === BASE_ZONE && !run.item.cmd && !run.item.matrix;
+    if (traced) {
+      env.OPS_TZ_READS = tzReads;
+      env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(join(root, 'tests/planning/tz-reads.mjs')).href}`.trim();
+    }
     for (const pair of run.item.env) {
       const at = pair.indexOf('=');
       env[pair.slice(0, at)] = pair.slice(at + 1);
@@ -288,6 +294,12 @@ async function commandRun(argv) {
     run.code = await runProcess(program, args, { cwd: process.cwd(), env, logPath: run.log });
     active.delete(run);
     run.ms = Date.now() - t0;
+    if (traced && existsSync(tzReads)) {
+      const sites = [...new Set(readFileSync(tzReads, 'utf8').split('\n').filter(Boolean))];
+      appendFileSync(run.log, `XX  ${run.item.id} leest de lokale tijdzone, maar staat niet in tests/planning/zone-checks.txt:\n`
+        + sites.map(site => `      ${site}\n`).join(''));
+      if (run.code === 0) run.code = 1;
+    }
     rmSync(dir, { recursive: true, force: true });
   };
 
