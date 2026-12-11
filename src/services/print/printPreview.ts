@@ -83,7 +83,7 @@ const COL = {
   start:     { w: 55, max: 110 },
   end:       { w: 55, max: 110 },
   complete:  { w: 45, max: 90 },
-  units:     { w: 45, max: 90 },
+  units:     { w: 45, max: Number.POSITIVE_INFINITY },
   curve:     { w: 98 },
 };
 
@@ -179,6 +179,10 @@ function minChartWidthPx(printableWidth: number): number {
   return Math.max(MIN_CHART_WIDTH_FLOOR_PX, printableWidth * MIN_CHART_WIDTH_FRACTION);
 }
 
+function unitsWidthWithin(unitsWidth: number, valueWidth: number | undefined, excess: number): number {
+  return Math.max(Math.min(unitsWidth, valueWidth ?? unitsWidth), Math.floor(unitsWidth - excess));
+}
+
 export const NAME_COLUMN_WIDTH_MIN = 60;
 export const NAME_COLUMN_WIDTH_MAX = 400;
 export const NAME_COLUMN_WIDTH_DEFAULT = 130;
@@ -270,7 +274,7 @@ export interface TableHeaderLabels {
 
 const DEFAULT_TABLE_HEADERS: Required<TableHeaderLabels> = {
   wbs: 'WBS', taskName: 'Taaknaam', start: 'Start', end: 'Einde', duration: 'Duur',
-  completion: 'Volt.', unitsPerDay: 'Eenh./d', curve: 'Curve',
+  completion: 'Volt.', unitsPerDay: 'Inzet', curve: 'Curve',
 };
 
 function headerLabel(labels: Partial<TableHeaderLabels> | undefined, key: keyof TableHeaderLabels): string {
@@ -405,14 +409,18 @@ function taskOwnCellTexts(task: Task, options: CellTextOptions): TaskOwnCellText
   return texts;
 }
 
+function unitsCellText(assignment: PrintRow['assignment'], numberLocale: string | undefined): string {
+  if (!assignment) return '';
+  if (assignment.cost) return assignment.costAmount !== undefined ? formatReportNumber(assignment.costAmount, numberLocale) : '—';
+  return formatReportNumber(assignment.unitsPerDay, numberLocale);
+}
+
 function taskTableCellTexts(row: PrintRow, options: CellTextOptions): TaskTableCellTexts {
   const task = row.kind === 'task' ? row.task : undefined;
   const assignment = row.assignment;
   return {
     ...(task ? taskOwnCellTexts(task, options) : NO_TASK_CELLS),
-    units: !assignment ? ''
-      : assignment.cost ? (assignment.costAmount !== undefined ? formatReportNumber(assignment.costAmount, options.numberLocale) : '—')
-      : formatReportNumber(assignment.unitsPerDay, options.numberLocale),
+    units: unitsCellText(assignment, options.numberLocale),
     curve: !assignment ? '' : assignment.cost || assignment.curve === null ? '—'
       : (options.curveLabels?.[assignment.curve] ?? assignment.curve),
   };
@@ -483,6 +491,20 @@ export function measureTableColumnWidths(
     widths[slot.key] = slot.kind === 'custom' ? resolveCustomColumnWidth(slot.spec, raw) : resolveAutoColumnWidth(slot.kind as AutoColumnKey, raw);
   }
   return widths;
+}
+
+export function measureUnitsValueWidth(
+  printRows: PrintRow[],
+  input: { numberLocale?: string; fontFamily?: string },
+  measure: (text: string, font: string) => number,
+): number {
+  const cellFont = tableTextFont(false, input.fontFamily);
+  let needed = 0;
+  for (const row of printRows) {
+    const text = unitsCellText(row.assignment, input.numberLocale);
+    if (text) needed = Math.max(needed, measure(text, cellFont));
+  }
+  return Math.max(AUTO_COLUMN_MIN_WIDTH, Math.ceil(needed + 2 * CELL_PAD + 1));
 }
 
 function slotHeaderText(slot: TableColumnSlot, labels: Partial<TableHeaderLabels> | undefined): string {
@@ -592,6 +614,7 @@ export interface PrintOptions {
   curveLabels?: Partial<Record<RowCurve, string>>;
   curveColumnWidth?: number;
   columnWidths?: TableColumnWidths;
+  unitsValueWidth?: number;
   tableColumns?: readonly PrintTableColumn[];
   numberLocale?: string;
   durationDisplay?: DurationDisplay;
@@ -786,7 +809,15 @@ export function renderReport(
   let assignmentColumns = !!options.assignmentColumns;
   let m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, assignmentColumns, options.curveColumnWidth, options.columnWidths, options.fontFamily, options.tableColumns);
   let assignmentColumnsDropped = false;
-  if (assignmentColumns && m.tableWidth > printableWidth - minChartWidthPx(printableWidth)) {
+  const tableRoom = printableWidth - minChartWidthPx(printableWidth);
+  if (assignmentColumns && m.cols.units && m.tableWidth > tableRoom) {
+    const unitsWidth = m.cols.units.w / m.k;
+    const fitted = unitsWidthWithin(unitsWidth, options.unitsValueWidth, (m.tableWidth - tableRoom) / m.k);
+    if (fitted < unitsWidth) {
+      m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, true, options.curveColumnWidth, { ...options.columnWidths, units: fitted }, options.fontFamily, options.tableColumns);
+    }
+  }
+  if (assignmentColumns && m.tableWidth > tableRoom) {
     assignmentColumns = false;
     assignmentColumnsDropped = true;
     m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, false, undefined, options.columnWidths, options.fontFamily, options.tableColumns);

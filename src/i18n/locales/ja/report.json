@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "フォント：",
   "timelineColumns_other": "{{count}} ページ",
   "companyPlaceholder": "会社名",
-  "exportPDF": "PDF エクスポート",
   "fileSuffix": {
     "gantt": "スケジュール",
     "resourceGantt": "リソース図",
@@ -51,7 +50,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "単位/日",
     "curve": "カーブ",
     "taskName": "タスク名",
     "start": "開始",
@@ -131,8 +129,8 @@
     "pageBreakPerResource": "リソースごとに改ページ",
     "includeUnassigned": "リソース未割当のタスクを含める",
     "groupByType": "リソースの種類でグループ化",
-    "showAssignmentColumns": "単位/日とカーブを表示",
-    "columnsDropped": "「単位/日」と「カーブ」の列は省略されました：表がタイムラインに残す幅が足りません。より大きい用紙か横向き、小さい文字サイズ、または幅の狭い表にすると余裕ができます。",
+    "showAssignmentColumns": "「{{units}}」と「{{curve}}」の列を表示",
+    "columnsDropped": "「{{units}}」と「{{curve}}」の列は省略されました：表がタイムラインに残す幅が足りません。より大きい用紙か横向き、小さい文字サイズ、または幅の狭い表にすると余裕ができます。",
     "emptyPeriod": "カスタム期間にタスクがありません — 別の日付を選ぶか、「カスタム期間」をオフにしてください。",
     "outsidePeriod": "期間外：",
     "empty": "リソースの割当がありません — まずタスクにリソースを割り当ててください。",
@@ -364,7 +362,6 @@
     "resourceAssignments": {
       "title": "リソース割当",
       "resource": "リソース",
-      "units": "単位/日",
       "resources": "リソース",
       "assignments": "割当",
       "unassigned": "リソース未割当のタスク",

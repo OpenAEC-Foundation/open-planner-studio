@@ -430,4 +430,24 @@ const hoursOf = (task: Task) => [task.time.durationUnit, task.time.durationMinut
   eq('rij met duursoort en eenheid: na heropenen 24 uur', reopened(w, 'Drogen').time.durationMinutes, 24 * 60);
 }
 
+{
+  const row = (withUnit: boolean) => {
+    const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: FULL }, '2027-06-07');
+    const id = w.addDays('Stelwerk', 5);
+    w.S().runCPM();
+    const cell = (columnId: string, value: string) => ({ kind: 'cell-edit', taskId: id, columnId, route: 'task-schedule', value }) as unknown as CellEditIntent;
+    const edits = [cell('task.time.start', '2027-06-08'), ...(withUnit ? [cell('task.time.durationUnit', 'hours')] : []), cell('task.time.finish', '2027-06-10')];
+    const res = w.S().runGridMutation(edits);
+    w.S().runCPM();
+    const time = w.taskOf(id).time;
+    return { ok: res.ok, unit: time.durationUnit, minutes: time.durationMinutes, days: time.scheduleDuration, start: time.earlyStart, finish: time.earlyFinish };
+  };
+  const days = row(false);
+  const hours = row(true);
+  eq('rij met begin, eenheid en einde: zonder eenheid drie dagen van dinsdag tot donderdag',
+    [days.ok, days.days, days.start?.slice(0, 10), days.finish?.slice(0, 10)], [true, 3, '2027-06-08', '2027-06-10']);
+  eq('rij met begin, eenheid en einde: het einde telt vanaf het geplakte begin, ook met de eenheid ertussen',
+    [hours.ok, hours.unit, hours.minutes, hours.start, hours.finish], [true, 'hours', 3 * 480, days.start, days.finish]);
+}
+
 finish('check-duureenheid-omzetten');

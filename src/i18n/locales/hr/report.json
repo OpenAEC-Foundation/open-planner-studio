@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} stranice",
   "timelineColumns_other": "{{count}} stranica",
   "companyPlaceholder": "Naziv tvrtke",
-  "exportPDF": "Izvezi PDF",
   "fileSuffix": {
     "gantt": "raspored",
     "resourceGantt": "dijagram-resursa",
@@ -55,7 +54,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jed./d",
     "curve": "Krivulja",
     "taskName": "Naziv zadatka",
     "start": "Početak",
@@ -135,8 +133,8 @@
     "pageBreakPerResource": "Svaki resurs na novoj stranici",
     "includeUnassigned": "Uključi zadatke bez resursa",
     "groupByType": "Grupiraj po vrsti resursa",
-    "showAssignmentColumns": "Prikaži jed./d i krivulju",
-    "columnsDropped": "Stupci Jed./d i Krivulja su izostavljeni: tablica je ostavila premalo mjesta za vremensku os. Veći papir ili vodoravna orijentacija, manja veličina slova ili uža tablica daju više prostora.",
+    "showAssignmentColumns": "Prikaži stupce {{units}} i {{curve}}",
+    "columnsDropped": "Stupci {{units}} i {{curve}} su izostavljeni: tablica je ostavila premalo mjesta za vremensku os. Veći papir ili vodoravna orijentacija, manja veličina slova ili uža tablica daju više prostora.",
     "emptyPeriod": "Nema zadataka u vlastitom razdoblju — odaberite druge datume ili isključite Vlastito razdoblje.",
     "outsidePeriod": "Izvan razdoblja:",
     "empty": "Nema dodjela resursa — najprije dodijelite resurse zadacima.",
@@ -368,7 +366,6 @@
     "resourceAssignments": {
       "title": "Dodjele resursa",
       "resource": "Resurs",
-      "units": "Jed./dan",
       "resources": "Resursi",
       "assignments": "Dodjele",
       "unassigned": "Zadaci bez resursa",

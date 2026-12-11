@@ -40,7 +40,7 @@ Every resource from the library that is booked in at least one open project gets
 
 The overview shows the problem, but does not resolve it. You have two options:
 
-- Move a task in one of the projects, or give it fewer units per day. Then recalculate that project with F5.
+- Move a task in one of the projects, or give it fewer units. Then recalculate that project with F5.
 - If someone really joins, raise *Max units* of the resource in the library. You do that in *Resources › Manage › Resources*, *Library* view.
 
 *Level…* in the ribbon does not help here: it looks at the resources of the one project you are in, see [Resolving overallocation](docs://howto-overbezetting-oplossen).

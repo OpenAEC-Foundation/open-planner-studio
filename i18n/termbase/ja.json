@@ -96,14 +96,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "1日あたりの割り当て単位",
-    "forms": [
-      "1日あたりの割り当て単位"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "ベースライン",
     "forms": [

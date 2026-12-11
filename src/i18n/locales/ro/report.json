@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} pagini",
   "timelineColumns_other": "{{count}} de pagini",
   "companyPlaceholder": "Numele companiei",
-  "exportPDF": "Exportare PDF",
   "fileSuffix": {
     "gantt": "planificare",
     "resourceGantt": "diagrama-resurse",
@@ -55,7 +54,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Unit./zi",
     "curve": "Curbă",
     "taskName": "Nume activitate",
     "start": "Început",
@@ -135,8 +133,8 @@
     "pageBreakPerResource": "Fiecare resursă pe o pagină nouă",
     "includeUnassigned": "Includere activități fără resursă",
     "groupByType": "Grupare pe tip de resursă",
-    "showAssignmentColumns": "Afișare unități de atribuire/zi și curbă",
-    "columnsDropped": "Coloanele Unit./zi și Curbă au fost omise: tabelul lăsa prea puțin spațiu pentru axa timpului. Mai mult spațiu oferă hârtie mai mare sau orizontală, o dimensiune de text mai mică sau un tabel mai îngust.",
+    "showAssignmentColumns": "Afișare coloane {{units}} și {{curve}}",
+    "columnsDropped": "Coloanele {{units}} și {{curve}} au fost omise: tabelul lăsa prea puțin spațiu pentru axa timpului. Mai mult spațiu oferă hârtie mai mare sau orizontală, o dimensiune de text mai mică sau un tabel mai îngust.",
     "emptyPeriod": "Nicio activitate în perioada proprie — alegeți alte date sau dezactivați Perioadă proprie.",
     "outsidePeriod": "În afara perioadei:",
     "empty": "Nicio atribuire de resurse — atribuiți mai întâi resurse activităților.",
@@ -368,7 +366,6 @@
     "resourceAssignments": {
       "title": "Atribuiri de resurse",
       "resource": "Resursă",
-      "units": "Unități de atribuire/zi",
       "resources": "Resurse",
       "assignments": "Atribuiri",
       "unassigned": "Activități fără resursă",

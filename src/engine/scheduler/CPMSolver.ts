@@ -37,6 +37,7 @@ import {
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
 import { isFiniteNumber } from '@/utils/guards';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { isHardPin } from '@/engine/scheduler/constraintValidation';
 
 import type { CPMResult, CpmLateFinishSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, TaskDateDriver, CPMTaskResult, ScheduleErrorInfo } from './cpmResultTypes';
 export type { CPMResult, CpmProjectEndSource, CpmFreeFloatSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, CPMTaskResult, ScheduleErrorCode, ScheduleErrorInfo } from './cpmResultTypes';
@@ -1989,7 +1990,7 @@ export class CPMSolver {
 
   private hardPinStart(task: Task, eng: CalendarEngine): Date | null {
     const c = task.constraint;
-    if (!c?.hard || (c.type !== 'MSO' && c.type !== 'MFO')) return null;
+    if (!isHardPin(c)) return null;
     const d = this.constraintInstant(c, eng);
     if (!d) return null;
     const milestoneMoment = this.milestoneConstraintMoment(task, c, eng);
@@ -2002,7 +2003,7 @@ export class CPMSolver {
 
   private hardPinFinish(task: Task, eng: CalendarEngine): Date | null {
     const c = task.constraint;
-    if (!c?.hard || (c.type !== 'MSO' && c.type !== 'MFO')) return null;
+    if (!isHardPin(c)) return null;
     const d = this.constraintInstant(c, eng);
     if (!d) return null;
     const milestoneMoment = this.milestoneConstraintMoment(task, c, eng);
@@ -2044,7 +2045,7 @@ export class CPMSolver {
 
   private hardPinRespectedByActual(task: Task, eng: CalendarEngine): boolean {
     const c = task.constraint;
-    if (!c?.hard || (c.type !== 'MSO' && c.type !== 'MFO')) return false;
+    if (!isHardPin(c)) return false;
     const t = task.time;
     if (c.type === 'MSO') {
       if (!t.actualStart) return false;

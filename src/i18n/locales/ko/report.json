@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "글꼴:",
   "timelineColumns_other": "{{count}}페이지",
   "companyPlaceholder": "회사 이름",
-  "exportPDF": "PDF 내보내기",
   "fileSuffix": {
     "gantt": "일정",
     "resourceGantt": "리소스-다이어그램",
@@ -51,7 +50,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "단위/일",
     "curve": "곡선",
     "taskName": "작업 이름",
     "start": "시작",
@@ -131,8 +129,8 @@
     "pageBreakPerResource": "자원마다 새 페이지",
     "includeUnassigned": "자원이 없는 작업 포함",
     "groupByType": "자원 유형별로 그룹화",
-    "showAssignmentColumns": "단위/일 및 곡선 표시",
-    "columnsDropped": "단위/일 및 곡선 열이 생략되었습니다: 표가 타임라인에 남긴 공간이 너무 적습니다. 더 큰 용지나 가로 방향, 더 작은 글자 크기 또는 더 좁은 표가 공간을 더 줍니다.",
+    "showAssignmentColumns": "{{units}} 및 {{curve}} 열 표시",
+    "columnsDropped": "{{units}} 및 {{curve}} 열이 생략되었습니다: 표가 타임라인에 남긴 공간이 너무 적습니다. 더 큰 용지나 가로 방향, 더 작은 글자 크기 또는 더 좁은 표가 공간을 더 줍니다.",
     "emptyPeriod": "사용자 지정 기간에 작업이 없습니다 — 다른 날짜를 선택하거나 '사용자 지정 기간'을 끄세요.",
     "outsidePeriod": "기간 외:",
     "empty": "자원 배정이 없습니다 — 먼저 작업에 자원을 배정하세요.",
@@ -364,7 +362,6 @@
     "resourceAssignments": {
       "title": "자원 배정",
       "resource": "자원",
-      "units": "단위/일",
       "resources": "자원",
       "assignments": "배정",
       "unassigned": "자원 없는 작업",

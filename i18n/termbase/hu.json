@@ -134,19 +134,6 @@
     "source": "model",
     "status": "model"
   },
-  "assignment-units": {
-    "term": "napi hozzárendelt mennyiség",
-    "forms": [
-      "napi hozzárendelt mennyiség",
-      "napi hozzárendelt mennyiséget",
-      "napi hozzárendelt mennyiségek"
-    ],
-    "avoid": [
-      "napi egység"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "alapterv",
     "forms": [

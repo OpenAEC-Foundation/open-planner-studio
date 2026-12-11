@@ -19,7 +19,6 @@
   "timelineColumns_many": "{{count}} páginas",
   "timelineColumns_other": "{{count}} páginas",
   "companyPlaceholder": "Nome da empresa",
-  "exportPDF": "Exportar PDF",
   "fileSuffix": {
     "gantt": "planeamento",
     "resourceGantt": "diagrama-de-recursos",
@@ -55,7 +54,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Unid./d",
     "curve": "Curva",
     "taskName": "Nome da tarefa",
     "start": "Início",
@@ -135,8 +133,8 @@
     "pageBreakPerResource": "Cada recurso numa nova página",
     "includeUnassigned": "Incluir tarefas sem recurso",
     "groupByType": "Agrupar por tipo de recurso",
-    "showAssignmentColumns": "Mostrar unidades/dia e curva",
-    "columnsDropped": "As colunas Unid./d e Curva foram omitidas: a tabela deixava pouco espaço para o eixo do tempo. Um papel maior ou paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
+    "showAssignmentColumns": "Mostrar as colunas {{units}} e {{curve}}",
+    "columnsDropped": "As colunas {{units}} e {{curve}} foram omitidas: a tabela deixava pouco espaço para o eixo do tempo. Um papel maior ou paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
     "emptyPeriod": "Nenhuma tarefa no período personalizado — escolha outras datas ou desative Período personalizado.",
     "outsidePeriod": "Fora do período:",
     "empty": "Sem atribuições de recursos — atribua primeiro recursos às tarefas.",
@@ -368,7 +366,6 @@
     "resourceAssignments": {
       "title": "Atribuições de recursos",
       "resource": "Recurso",
-      "units": "Unid./dia",
       "resources": "Recursos",
       "assignments": "Atribuições",
       "unassigned": "Tarefas sem recurso",

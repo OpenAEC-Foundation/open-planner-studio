@@ -4,7 +4,7 @@ import { useAppStore } from '@/state/appStore';
 import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
 import {
-  buildPrintRows, createTableColumnMeasureCache, curveCellFont, measureCurveColumnWidth, measureTableColumnWidths,
+  buildPrintRows, createTableColumnMeasureCache, curveCellFont, measureCurveColumnWidth, measureTableColumnWidths, measureUnitsValueWidth,
   measureTaskNameColumnWidth, nameCellFont,
   type PrintOptions, type PrintTableColumn, type TableColumnWidths, type TableHeaderLabels,
 } from '@/services/print/printPreview';
@@ -77,13 +77,13 @@ export function useStudioPrintOptions(
   const tableHeaders = useMemo<TableHeaderLabels>(() => ({
     wbs: t('tableHeaders.wbs'),
     taskName: t('tableHeaders.taskName'),
-    unitsPerDay: t('tableHeaders.unitsPerDay'),
+    unitsPerDay: tTask('properties.assignments.units'),
     curve: t('tableHeaders.curve'),
     start: t('tableHeaders.start'),
     end: t('tableHeaders.end'),
     duration: t('tableHeaders.duration'),
     completion: t('tableHeaders.completion', { defaultValue: 'Volt.' }),
-  }), [t]);
+  }), [t, tTask]);
 
   const reportRows = rowSource.rows;
   const resource = rowSource.resource;
@@ -141,6 +141,11 @@ export function useStudioPrintOptions(
     );
   }, [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
     durationDisplay, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
+
+  const unitsValueWidth = useMemo(() => {
+    if (!metrics || !assignmentColumns) return undefined;
+    return measureUnitsValueWidth(printRows, { numberLocale: locale, fontFamily: fontStack }, (text, font) => metrics.measure(text, font));
+  }, [metrics, assignmentColumns, printRows, locale, fontStack]);
 
   const barDateWords = useMemo<BarDateWords>(() => ({
     range: (start, finish) => tTask('barDates.range', { start, finish }),
@@ -222,6 +227,7 @@ export function useStudioPrintOptions(
       curveLabels,
       curveColumnWidth,
       columnWidths,
+      unitsValueWidth,
       tableColumns,
       numberLocale: locale,
       durationDisplay,
@@ -240,6 +246,6 @@ export function useStudioPrintOptions(
     companyName, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
     project.endDate, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
-    baselineComparisons, baselineNames, columnWidths, tableColumns, durationDisplay, durationSuffixes, calendars,
+    baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, durationSuffixes, calendars,
     workdayDurationMeasure, fontStack, rowFields, resource, curveLabels, curveColumnWidth, tasks.length, rowSource.window, reportRows]);
 }

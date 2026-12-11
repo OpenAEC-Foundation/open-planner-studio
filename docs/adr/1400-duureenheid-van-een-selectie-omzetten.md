@@ -12,7 +12,8 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
   `setTasksDurationUnit`; tabelcel en *Taak bewerken* door dezelfde schrijfstap (`applyTaskUnitConversion` in
   `src/utils/durationUnitChange.ts`). De tabelcel past de rij in haar eigen volgorde toe, met de omzetting als eigen
   stap: een duursoort links van de eenheid geldt dus al voor de omzetting, en de omzetting loopt niet door de
-  duurbewerking van de rest van de rij. *Taak bewerken* toont de omzetting in het concept, met de kalender en de stand
+  duurbewerking van de rest van de rij. Een einde in zo'n rij telt vanaf het begin dat de hele rij geeft
+  (`rowFinishAnchor`), ook als de eenheid tussen begin en einde staat. *Taak bewerken* toont de omzetting in het concept, met de kalender en de stand
   van het concept, en slaat precies die omzetting op, vóór de overige velden. Alleen een duur die de planner zelf
   intypt is een duurbewerking en wordt als zodanig getoetst. De selectie is één stap in de geschiedenis (één mutatie).
   De actie markeert de planning als verouderd en rekent niet zelf.

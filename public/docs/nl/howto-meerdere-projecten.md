@@ -56,7 +56,7 @@ Alle drie de stijlen openen hetzelfde overzicht, en Ctrl+1 tot en met Ctrl+9 wer
 
 **Ctrl+1 tot en met Ctrl+9 tellen op volgorde.** De sneltoets gaat naar het project op die plek in de rij. Sluit je een project, dan schuiven de andere plaatsen op. Heb je meer dan negen projecten open, dan bereik je de rest alleen via de tabbladen of het overzicht.
 
-**Bereken en Rapport werken op het actieve project.** Bereken (F5), *Exporteer PDF* en de rapporten gaan over het project dat nu actief is.
+**Bereken en Rapport werken op het actieve project.** Bereken (F5), *PDF exporteren* en de rapporten gaan over het project dat nu actief is.
 
 ## Zie ook
 

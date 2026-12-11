@@ -15,6 +15,7 @@ import {
 } from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
+  rowFinishAnchor,
   WRITABILITY_CONTROLLER_COLUMN_IDS as CONTROLLER_COLUMN_IDS,
   type TaskEditPlanEnvironment,
 } from '@/engine/taskGrid/taskEditPlan';
@@ -756,6 +757,7 @@ function applyCellEdits(
       { unit: true, edits: rowEdits.filter(edit => String(edit.columnId) === 'task.time.durationUnit') },
       { unit: false, edits: rowEdits.slice(unitAt + 1).filter(edit => String(edit.columnId) !== 'task.time.durationUnit') },
     ];
+  const finishAnchor = steps.length > 1 ? rowFinishAnchor(afterCalendar, rowEdits, environment) : undefined;
   let progressStart: string | undefined;
   let startNotice: StartEditNotice | undefined;
   let placementMoved = calendarEdits.length > 0 && changed;
@@ -779,6 +781,7 @@ function applyCellEdits(
     const workRuleBefore = current.workRule;
     const planned = planTaskCellEdits(current, step.edits, {
       ...environment,
+      ...(finishAnchor !== undefined && step.edits.some(edit => String(edit.columnId) === 'task.time.finish') ? { finishAnchor } : {}),
       plannedDates: edited => {
         const dates = plannedDates(edited);
         progressStart = dates?.earlyStart;

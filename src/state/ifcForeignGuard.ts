@@ -431,6 +431,7 @@ export interface WriteTargetDeps {
   securesSources?: boolean | 'start';
   ownBomVersion?: OwnBomVersion | null;
   writesIfcx?: boolean;
+  emptiedByPicker?: boolean;
   knownVersion?: boolean;
   classifyIfcx?: IfcxClassify;
 }
@@ -541,7 +542,7 @@ async function identityRefusal(
   s: WriteTargetState, sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef, deps: IdentityDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null | 'check-content'> {
-  if (await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
+  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
   if (!deps.writesIfcx && target.kind !== 'handle' && await isOpenIfcxFile(s, target, deps.identityFs)) return 'open-document';
   const own = ownVersion && s.getOpenDocumentPayloads().find(d => d.id === ownVersion.documentId)?.payload;
   const ownSource = !!own && own.ifcSource === ownVersion.source && hasForeignContent(own.ifcSource)

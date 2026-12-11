@@ -123,14 +123,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "unità di assegnazione al giorno",
-    "forms": [
-      "unità di assegnazione al giorno"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "baseline",
     "forms": [

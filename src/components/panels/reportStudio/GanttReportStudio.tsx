@@ -534,7 +534,8 @@ export function GanttReportStudio() {
   ].filter((v): v is string => typeof v === 'string');
 
   const assignmentColumnsShown = !!resourceResult && resourceOptions.showAssignmentColumns && !paperInfo?.assignmentColumnsDropped;
-  const assignmentLabels = [t('tableHeaders.unitsPerDay'), t('tableHeaders.curve')];
+  const assignmentColumnNames = { units: tTask('properties.assignments.units'), curve: t('tableHeaders.curve') };
+  const assignmentLabels = [assignmentColumnNames.units, assignmentColumnNames.curve];
   const paperColumnLabels = resolved.columns.flatMap(c => {
     const label = c.builtin ? labelForId(c.key) : c.header ?? c.key;
     return assignmentColumnsShown && c.builtin === 'name' ? [label, ...assignmentLabels] : [label];
@@ -576,10 +577,10 @@ export function GanttReportStudio() {
 
   const regionLabel = useCallback((target: PaperTarget) => t(`studio.region.${target}`), [t]);
   const columnLabelForPaper = useCallback((key: string) => {
-    if (key === 'units') return t('tableHeaders.unitsPerDay');
+    if (key === 'units') return tTask('properties.assignments.units');
     if (key === 'curve') return t('tableHeaders.curve');
     return labelForId(paperKeyToId(key));
-  }, [paperKeyToId, labelForId, t]);
+  }, [paperKeyToId, labelForId, t, tTask]);
 
   const mm = (px: number, fmt: Intl.NumberFormatOptions) => t('studio.mm', { value: (px * MM_PER_PX).toLocaleString(i18n.language, fmt) });
   const nameWidthText = mm(settings.taskNameColumnWidth * settings.reportFontScale / 100, { maximumFractionDigits: 0 });
@@ -697,7 +698,7 @@ export function GanttReportStudio() {
                       disabled={fromLayout}
                       title={fromLayout ? t('studio.tasks.typeLevelFromLayout') : undefined}
                       onChange={v => patchResourceOptions({ [key]: v }, key)}
-                      label={t(`resourceGantt.${key}`)}
+                      label={t(`resourceGantt.${key}`, assignmentColumnNames)}
                       dataKey={key}
                       focusSeq={focusOption?.key === key ? focusOption.seq : undefined}
                     />
@@ -712,7 +713,7 @@ export function GanttReportStudio() {
                   ].join(listSep)}
                 </p>
                 {paperInfo?.assignmentColumnsDropped && resourceOptions.showAssignmentColumns && (
-                  <StudioNotice tone="info" dataKey="assignment-columns-dropped">{t('resourceGantt.columnsDropped')}</StudioNotice>
+                  <StudioNotice tone="info" dataKey="assignment-columns-dropped">{t('resourceGantt.columnsDropped', assignmentColumnNames)}</StudioNotice>
                 )}
               </StudioGroup>
             )}
