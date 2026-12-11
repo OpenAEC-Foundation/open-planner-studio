@@ -26,10 +26,13 @@ een handmatige taak doet, staat in ADR 0024.
   (`resolveManualRow`): heeft ze een einde, dan valt een duur in dezelfde rij weg en wordt het einde, na de start,
   kalender, eenheid en modus van de rij, gemeten vanaf de start waarmee de rij eindigt. Pas daarna lopen de
   duurcontrole, de voortgang en de werkregel, tegen die duur: gedaan werk blijft gedaan, en een percentage in dezelfde
-  rij rekent met de nieuwe duur. Het einde zelf zet de transactie één keer, na alles (`settleManualRow`). Een einde
-  telt als het iets anders zegt dan de cel toonde, of als het samen met een cel komt die het einde zou verschuiven (een
-  ongewijzigd einde naast een nieuwe start of duur in een plakrij blijft staan); het getoonde einde alleen bevestigen
-  is geen bewerking. Een wissel naar handmatig in dezelfde rij is
+  rij rekent met de nieuwe duur; geeft de rij zelf een percentage of restduur, dan wint die van het gedane werk (de
+  regel van de werkregels), en een rij die een voltooide taak zo heropent meet haar einde ook. Het einde zelf zet de
+  transactie één keer, na alles (`settleManualRow`). Een einde telt als het iets anders zegt dan de cel toonde, of als
+  het samen met een cel komt die het einde zou verschuiven: start, duur, duursoort of kalender
+  (`movesManualFinish`, gedeeld met het klembord). Een eenheid of een moduswissel verschuift het einde niet, en het
+  getoonde einde alleen bevestigen is geen bewerking. De modus van de rij leest een lege cel als automatisch, net als
+  de cel zelf (`manualModeOf`). Een wissel naar handmatig in dezelfde rij is
   het vertrekpunt, zelf verschuift die wissel niets. Een andere duureenheid is geen duurbewerking maar dezelfde duur in
   een andere maat (ADR 1400): begin en einde blijven staan (`applyTaskUnitConversion`). Staat de eenheid midden in een
   rij, dan schuiven de cellen ervóór het einde vóór het omzetten, en telt een einde uit de rij na het omzetten, gemeten

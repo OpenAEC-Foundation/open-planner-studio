@@ -4,7 +4,7 @@ import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } 
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
 import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
 import { isGhostTaskId, newRowKey, newRowTaskId } from './ghostRow';
-import { WRITABILITY_CONTROLLER_COLUMN_IDS, writabilityControllerStates, type WritabilityControllerEdit } from './taskEditPlan';
+import { movesManualFinish, WRITABILITY_CONTROLLER_COLUMN_IDS, writabilityControllerStates, type WritabilityControllerEdit } from './taskEditPlan';
 import type { TaskGridRowIndex } from './rowIndex';
 import type { Task } from '@/types/task';
 import type { DateNotation } from '@/types/view';
@@ -255,10 +255,6 @@ interface TaskGridPasteOptions {
 }
 
 
-const MOVES_MANUAL_FINISH: ReadonlySet<string> = new Set([
-  'task.time.scheduleDuration', 'task.time.durationUnit', 'task.time.durationType', 'task.calendarId', 'task.manuallyScheduled',
-]);
-
 export function planTaskGridPaste(
   text: string,
   environment: TaskGridClipboardEnvironment,
@@ -410,7 +406,7 @@ export function planTaskGridPaste(
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
       movesFinish ||= columnId === 'task.time.start' || columnId === 'task.time.scheduleStart'
-        || (isManuallyScheduled(modeTask) && MOVES_MANUAL_FINISH.has(columnId));
+        || (isManuallyScheduled(modeTask) && movesManualFinish(columnId));
       for (const write of planned.value) {
         writes.push(compareDurationAfterCalendar && write.kind === 'cell-edit' ? {
           ...write,

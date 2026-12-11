@@ -14,6 +14,7 @@ import { copyTaskGridSelection, planTaskGridPaste, type TaskGridClipboardEnviron
 import { formatGridDateTime } from '@/engine/taskGrid/editors';
 import type { Task } from '@/types/task';
 import type { CellEditIntent, TaskColumnContext, TaskColumnId } from '@/types/taskGrid';
+import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { createCheckKit } from './checkKit';
 
 const { eq, finish } = createCheckKit();
@@ -696,6 +697,67 @@ const guidanceOf = (task: Task) => ({
     ['2026-06-01T07:00', '2026-06-04T16:00', 4]);
   settle();
   eq('handmatig combinatie: berekenen laat het handmatige einde staan', span(id), ['2026-06-01T07:00', '2026-06-04T16:00', 4]);
+
+  for (const column of ['task.time.finish', 'task.time.scheduleFinish'] as const) {
+    id = manualTask(5);
+    const result = row(id, [['task.calendarId', morning()], [column, '2026-06-05T16:00']]);
+    eq(`handmatig r3-1: een ongewijzigd einde naast een andere kalender blijft staan (${column})`,
+      [failed(result), taskOf(id).time.scheduleStart, taskOf(id).time.scheduleFinish], ['ok', '2026-06-01T07:00', '2026-06-05T16:00']);
+  }
+
+  id = manualTask(5);
+  S().setProject({ statusDate: '2026-06-05' });
+  row(id, [['task.time.completion', 1]]);
+  settle();
+  const reopened = row(id, [['task.time.scheduleFinish', '2026-06-03T16:00'], ['task.time.completion', 0.5]]);
+  eq('handmatig r3-2: een voltooide taak heropenen met een nieuw gepland einde meet de duur',
+    [failed(reopened), ...progressOf(id), taskOf(id).time.actualFinish],
+    ['ok', '2026-06-01T07:00', '2026-06-03T16:00', 3, 0.5, 1.5, undefined]);
+
+  id = halfDone();
+  const lowered = row(id, [['task.time.scheduleFinish', '2026-06-02T16:00'], ['task.time.completion', 0.25]]);
+  eq('handmatig r3-3: een einde met een lager percentage in dezelfde rij wordt niet geweigerd',
+    [failed(lowered), ...progressOf(id)], ['ok', '2026-06-01T07:00', '2026-06-02T16:00', 2, 0.25, 1.5]);
+
+  for (const column of ['task.time.finish', 'task.time.scheduleFinish'] as const) {
+    reset();
+    id = leaf('Gesplitst', 2);
+    S().setTaskSplits(id, [{ kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 }]);
+    S().setTasksManuallyScheduled([id], true);
+    settle();
+    const finishBefore = taskOf(id).time.scheduleFinish;
+    const converted = row(id, [[column, finishBefore], ['task.time.durationUnit', 'hours']]);
+    eq(`handmatig r3-4: een ongewijzigd einde naast alleen een eenheid zet gewoon om (${column})`,
+      [failed(converted), taskOf(id).time.durationUnit, taskOf(id).time.durationMinutes, taskOf(id).time.scheduleFinish,
+        taskOf(id).splitGaps?.length], ['ok', 'hours', 960, finishBefore, 1]);
+  }
+
+  id = manualTask(5);
+  const automatic = row(id, [['task.manuallyScheduled', undefined], ['task.time.finish', '2026-06-04T16:00'],
+    ['task.time.scheduleDuration', 960]]);
+  eq('handmatig r3-5: een lege handmatig-cel maakt de rij automatisch en de geplakte duur blijft',
+    [failed(automatic), taskOf(id).manuallyScheduled, taskOf(id).time.scheduleDuration], ['ok', undefined, 2]);
+
+  reset();
+  const many = Array.from({ length: 80 }, (_, n) => leaf(`Taak ${n + 1}`, 2));
+  S().setTasksManuallyScheduled(many, true);
+  settle();
+  const solve = CPMSolver.prototype.solve;
+  let solves = 0;
+  CPMSolver.prototype.solve = function countedSolve(this: CPMSolver) {
+    solves++;
+    return solve.call(this);
+  };
+  const renamed = runGridMutation([{
+    kind: 'paste',
+    writes: many.flatMap(taskId => [
+      { kind: 'cell-edit' as const, taskId, columnId: 'task.name' as CellEditIntent['columnId'], route: 'task-field' as const, value: `Nieuw ${taskId}` },
+      { kind: 'cell-edit' as const, taskId, columnId: 'task.time.durationUnit' as CellEditIntent['columnId'], route: 'task-schedule' as const, value: 'hours' },
+    ]),
+  }]);
+  CPMSolver.prototype.solve = solve;
+  eq('handmatig r3-6: namen en uren plakken rekent de planning niet per rij door',
+    [renamed.ok, taskOf(many[79]).time.durationMinutes, solves], [true, 960, 0]);
 
   for (const unit of ['days', 'hours'] as const) {
     id = manualTask(1);

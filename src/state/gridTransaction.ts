@@ -753,10 +753,12 @@ function applyCellEdits(
   const durationBasisChanged = finalEdits.some(edit =>
     (edit.columnId === 'task.time.durationType' && edit.value !== afterCalendar.time.durationType)
     || (edit.columnId === 'task.time.durationUnit' && edit.value !== afterCalendar.time.durationUnit));
-  const rowEdits = resolveManualRow(task, calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+  const manualRow = resolveManualRow(task, finalEdits);
+  const rowEdits = manualRow.edits.filter(edit =>
     !calendarEdits.includes(edit)
-    && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
-      || !matchesScheduledDurationDisplay(edit.value, afterCalendar, { ...runtime.context, ...edit.durationPasteDisplay }))));
+    && (calendarEdits.length === 0 || edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay
+      || durationBasisChanged
+      || !matchesScheduledDurationDisplay(edit.value, afterCalendar, { ...runtime.context, ...edit.durationPasteDisplay })));
   const unitAt = rowEdits.findIndex(edit => String(edit.columnId) === 'task.time.durationUnit');
   const steps: { unit: boolean; edits: CellEditIntent[] }[] = unitAt < 0
     ? [{ unit: false, edits: [...rowEdits] }]
@@ -779,11 +781,12 @@ function applyCellEdits(
       if (settleManualRow(current, manualBasis, undefined, manualCalendar(), countsWorkdays)) {
         changed = true;
         scheduleStale = true;
+        placementMoved = true;
       }
       const plannedUnit = planTaskCellEdits(current, step.edits, {
         ...environment,
-        manualRowResolved: true,
-        ...(changed ? { placementOf: placementOf({ ...state, scheduleStale: true }) } : {}),
+        manualRow,
+        ...(placementMoved ? { placementOf: placementOf({ ...state, scheduleStale: true }) } : {}),
       });
       if (!plannedUnit.ok) return plannedUnit;
       if (plannedUnit.value.changed) {
@@ -802,7 +805,7 @@ function applyCellEdits(
     const planned = planTaskCellEdits(current, step.edits, {
       ...environment,
       ...(finishAnchor !== undefined && step.edits.some(edit => String(edit.columnId) === 'task.time.finish') ? { finishAnchor } : {}),
-      manualRowResolved: true,
+      manualRow,
       plannedDates: edited => {
         const dates = plannedDates(edited);
         progressStart = dates?.earlyStart;

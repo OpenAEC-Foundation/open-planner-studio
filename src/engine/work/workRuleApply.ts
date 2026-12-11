@@ -726,12 +726,12 @@ export function finishDurationProgress(
 
 export function settleEditedDuration(
   task: Task, before: TaskTime, workHoursPerDay: number,
-  { statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion }: {
+  { statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion, progressGiven }: {
     statusDate?: string; calendar?: WorkCalendar; workdayDurationMeasure: boolean;
-    keepWork?: boolean; rescaleContours?: boolean; deferCompletion?: boolean;
+    keepWork?: boolean; rescaleContours?: boolean; deferCompletion?: boolean; progressGiven?: boolean;
   },
 ): { progress: DurationEditProgress | null; timephasedLost: boolean } {
-  const change = durationEditProgress(task, before, task.time, workHoursPerDay);
+  const change = progressGiven ? null : durationEditProgress(task, before, task.time, workHoursPerDay);
   if (change?.refused) return { progress: change, timephasedLost: false };
   const progress = task.isMilestone ? null : change;
   if (progress) {

@@ -102,7 +102,13 @@ export interface TaskEditPlanEnvironment {
   startDrivenByPredecessor?: boolean;
   placementOf?: (taskId: string) => TaskPlacement | null | undefined;
   finishAnchor?: string;
-  manualRowResolved?: boolean;
+  manualRow?: ResolvedManualRow;
+  progressFromRow?: boolean;
+}
+
+export interface ResolvedManualRow {
+  edits: CellEditIntent[];
+  measured?: CellEditIntent;
 }
 
 export interface PlannedTaskEdit {
@@ -198,6 +204,7 @@ function finishDurationEdit(
     rescaleContours: usableHours,
     keepWork: environment.contourKeepsWork,
     deferCompletion: environment.deferDurationCompletion,
+    progressGiven: environment.progressFromRow,
   });
   if (duration.progress?.refused) {
     return failure('durationBelowDoneWork', edit);
@@ -333,7 +340,7 @@ function manualDurationForFinish(
 
 const MANUAL_FINISH_COLUMNS: ReadonlySet<string> = new Set(['task.time.finish', 'task.time.scheduleFinish']);
 
-export function isManualFinishEdit(edit: CellEditIntent): boolean {
+function isManualFinishEdit(edit: CellEditIntent): boolean {
   return MANUAL_FINISH_COLUMNS.has(String(edit.columnId));
 }
 
@@ -341,22 +348,40 @@ function shownFinishOfColumn(task: Task, edit: CellEditIntent): string {
   return String(edit.columnId) === 'task.time.finish' ? shownFinish(task) : task.time.scheduleFinish;
 }
 
-function measuresManualFinish(task: Task): boolean {
-  return isManuallyScheduled(task) && !task.time.actualFinish && !isPinnedComplete(task.time);
+const MOVES_MANUAL_FINISH: ReadonlySet<string> = new Set([
+  'task.time.start', 'task.time.scheduleStart', 'task.time.scheduleDuration', 'task.time.durationType', 'task.calendarId',
+]);
+
+export function movesManualFinish(columnId: string): boolean {
+  return MOVES_MANUAL_FINISH.has(columnId);
 }
 
-export function resolveManualRow(before: Task, edits: readonly CellEditIntent[]): CellEditIntent[] {
-  const mode = edits.filter(edit => String(edit.columnId) === 'task.manuallyScheduled' && typeof edit.value === 'boolean').pop();
-  const manual = mode ? { ...before, manuallyScheduled: mode.value === true } : before;
-  if (!measuresManualFinish(manual)) return [...edits];
+export function manualModeOf(edit: CellEditIntent): boolean | null {
+  return optionalBoolean(edit.value) ? edit.value === true : null;
+}
+
+function reopensTask(edit: CellEditIntent): boolean {
+  const id = String(edit.columnId);
+  return edit.route === 'task-progress' && (
+    (id === 'task.time.completion' && isFiniteNumber(edit.value) && edit.value < 1)
+    || (id === 'task.time.actualFinish' && (edit.value === undefined || edit.value === '')));
+}
+
+export function resolveManualRow(before: Task, edits: readonly CellEditIntent[]): ResolvedManualRow {
+  const mode = edits.filter(edit => String(edit.columnId) === 'task.manuallyScheduled' && manualModeOf(edit) !== null).pop();
+  const manual = mode ? manualModeOf(mode) === true : isManuallyScheduled(before);
+  const complete = !!before.time.actualFinish || isPinnedComplete(before.time);
+  if (!manual || (complete && !edits.some(reopensTask))) return { edits: [...edits] };
   const finishes = edits.filter(edit => isManualFinishEdit(edit) && typeof edit.value === 'string');
-  if (finishes.length === 0) return [...edits];
+  if (finishes.length === 0) return { edits: [...edits] };
   const changing = finishes.filter(edit => edit.value !== shownFinishOfColumn(before, edit));
-  const counted = changing.length > 0 ? changing[changing.length - 1]
-    : edits.length > finishes.length ? finishes[finishes.length - 1] : undefined;
+  const measured = changing.length > 0 ? changing[changing.length - 1]
+    : edits.some(edit => movesManualFinish(String(edit.columnId))) ? finishes[finishes.length - 1] : undefined;
   const rest = edits.filter(edit => !finishes.includes(edit)
-    && !(counted && (String(edit.columnId) === 'task.time.scheduleDuration' || edit.route === 'task-progress')));
-  return counted ? [...rest, counted, ...edits.filter(edit => edit.route === 'task-progress')] : rest;
+    && !(measured && (String(edit.columnId) === 'task.time.scheduleDuration' || edit.route === 'task-progress')));
+  return measured
+    ? { edits: [...rest, measured, ...edits.filter(edit => edit.route === 'task-progress')], measured }
+    : { edits: rest };
 }
 
 function applyManualFinish(
@@ -505,6 +530,8 @@ function applyScheduleEdit(
     if (startIsActual(task)) return failure('startIsActual', edit);
     const anchor = startAnchorAfterEdit(task, edit.value);
     if (anchor !== undefined) lost = applyTypedStart(task, anchor, environment, effects);
+  } else if (edit === environment.manualRow?.measured) {
+    return applyManualFinish(task, edit, environment, effects, timeBefore);
   } else if (id === 'task.time.finish' && !isManuallyScheduled(task)) {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
@@ -520,8 +547,6 @@ function applyScheduleEdit(
     const duration = durationForFinish(task, start, edit.value, environment.effectiveCalendar, environment);
     if (!duration.ok) return failure(duration.code, edit);
     return applyParsedDuration(task, duration.value, edit, environment, timeBefore);
-  } else if (isManualFinishEdit(edit) && measuresManualFinish(task)) {
-    return applyManualFinish(task, edit, environment, effects, timeBefore);
   } else if (id === 'task.time.finish') {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
@@ -542,8 +567,8 @@ function applyScheduleEdit(
       }
     }
   } else if (id === 'task.manuallyScheduled') {
-    if (!optionalBoolean(edit.value)) return failure('boolean', edit);
-    const manual = edit.value === true;
+    const manual = manualModeOf(edit);
+    if (manual === null) return failure('boolean', edit);
     const refusal = manualSchedulingRefusal(task, manual);
     if (refusal) return failure(MANUAL_SCHEDULING_REFUSAL_CODES[refusal], edit);
     applyManualScheduling(task, manual);
@@ -1060,10 +1085,11 @@ export function planTaskCellEdit(
   edit: CellEditIntent,
   environment: TaskEditPlanEnvironment,
 ): GridResult<PlannedTaskEdit, readonly CellValidationError[]> {
-  if (!environment.manualRowResolved && resolveManualRow(task, [edit]).length === 0) {
+  const manualRow = environment.manualRow ?? resolveManualRow(task, [edit]);
+  if (manualRow.edits.length === 0) {
     return { ok: true, value: { task, changed: false, timephasedGuidanceLost: false, scheduleStale: false } };
   }
-  const applied = applyOneCellEdit(task, edit, environment);
+  const applied = applyOneCellEdit(task, edit, { ...environment, manualRow });
   if (!applied.ok) return applied;
   const { startConstraintTouched, ...planned } = applied.value;
   return {
@@ -1144,14 +1170,15 @@ export function planTaskCellEdits(
   environment: TaskEditPlanEnvironment,
   beforeDuration?: TaskTime,
 ): GridResult<PlannedTaskEdit, readonly CellValidationError[]> {
-  const edits = environment.manualRowResolved ? rowEdits : resolveManualRow(task, rowEdits);
+  const manualRow = environment.manualRow ?? resolveManualRow(task, rowEdits);
+  const edits = environment.manualRow ? rowEdits : manualRow.edits;
   if (edits.length === 0) {
     return {
       ok: true,
       value: { task, changed: false, timephasedGuidanceLost: false, scheduleStale: false },
     };
   }
-  if (edits.length === 1 && !beforeDuration) return planTaskCellEdit(task, edits[0], { ...environment, manualRowResolved: true });
+  if (edits.length === 1 && !beforeDuration) return planTaskCellEdit(task, edits[0], { ...environment, manualRow });
   for (const edit of edits) {
     if (task.id !== edit.taskId) return failure('taskMismatch', edit);
     const expected = expectedRoute(String(edit.columnId));
@@ -1169,11 +1196,13 @@ export function planTaskCellEdits(
   const editEnvironment: TaskEditPlanEnvironment = {
     ...environment,
     deferDurationCompletion: environment.deferDurationCompletion || progressEdits.length > 0,
+    progressFromRow: environment.progressFromRow || progressEdits.some(edit =>
+      String(edit.columnId) === 'task.time.completion' || String(edit.columnId) === 'task.time.remainingTime'),
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
   const finishAnchor = environment.finishAnchor ?? finishAnchorOfRow(task, edits, environment, beforeDuration);
-  const loopEnvironment = { ...editEnvironment, manualRowResolved: true, ...(finishAnchor === undefined ? {} : { finishAnchor }) };
+  const loopEnvironment = { ...editEnvironment, manualRow, ...(finishAnchor === undefined ? {} : { finishAnchor }) };
   let manualFinish: string | undefined;
   for (const edit of edits) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;
