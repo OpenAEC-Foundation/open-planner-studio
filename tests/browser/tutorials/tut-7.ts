@@ -5,6 +5,7 @@ const statusBar = { anchor: 'status-bar' } as const;
 const report = { anchor: 'report-panel' } as const;
 const notStale: Check = { state: (s: Snap) => (s.stale ? ['planning nog verouderd'] : []) };
 const status = (nl: string, en: string): Check => ({ see: statusBar, text: l(nl, en) });
+const end = (nl: string, en: string): Check => ({ see: { text: l(nl, en), within: statusBar, exact: true }, text: l(nl, en), exact: true });
 const reportType = { css: '[aria-haspopup="listbox"]', within: report } as const;
 const see = (nl: string, en: string): Check => ({ see: report, text: l(nl, en) });
 const exactly = (target: Target, text: Txt): Check => ({ see: target, text, exact: true });
@@ -23,7 +24,7 @@ export const TUTORIAL_7: TutorialScript = {
     {
       id: 'startpunt',
       do: [],
-      expect: [notStale, status('Einde: 31-08-2027 12:00', 'End: 31-08-2027 12:00'), status('Kritiek pad: 11 taken, 47 werkdagen', 'Critical path: 11 tasks, 47 work days')],
+      expect: [notStale, end('Einde: 31-08-2027 12:00', 'End: 31-08-2027 12:00'), status('Kritiek pad: 11 taken, 47 werkdagen', 'Critical path: 11 tasks, 47 work days')],
     },
     {
       id: 'rapport-openen',
@@ -32,6 +33,7 @@ export const TUTORIAL_7: TutorialScript = {
         { visible: report },
         exactly({ css: '[data-rs-value="all"] .rs-choice-title', within: report }, l('Alle taken', 'All tasks')),
         exactly({ css: '[data-rs-value="all"] .rs-count', within: report }, same('27')),
+        { visible: { css: '[data-rs-value="all"][role="radio"][aria-checked="true"]', within: report } },
         exactly({ css: '[data-rs-summary="page"]', within: report }, l('A3 liggend', 'A3 landscape')),
       ],
     },
