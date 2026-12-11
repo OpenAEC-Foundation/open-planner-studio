@@ -255,6 +255,10 @@ interface TaskGridPasteOptions {
 }
 
 
+const MOVES_MANUAL_FINISH: ReadonlySet<string> = new Set([
+  'task.time.scheduleDuration', 'task.time.durationUnit', 'task.time.durationType', 'task.calendarId', 'task.manuallyScheduled',
+]);
+
 export function planTaskGridPaste(
   text: string,
   environment: TaskGridClipboardEnvironment,
@@ -318,7 +322,7 @@ export function planTaskGridPaste(
     const unchangedFinishes: {
       value: unknown; plan: NonNullable<TaskColumnDescriptor['planWrite']>; source: string; columnId: TaskColumnId; at: number;
     }[] = [];
-    let writesStart = false;
+    let movesFinish = false;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
@@ -405,7 +409,8 @@ export function planTaskGridPaste(
         const first = planned.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
-      writesStart ||= columnId === 'task.time.start' || columnId === 'task.time.scheduleStart';
+      movesFinish ||= columnId === 'task.time.start' || columnId === 'task.time.scheduleStart'
+        || (isManuallyScheduled(modeTask) && MOVES_MANUAL_FINISH.has(columnId));
       for (const write of planned.value) {
         writes.push(compareDurationAfterCalendar && write.kind === 'cell-edit' ? {
           ...write,
@@ -416,7 +421,7 @@ export function planTaskGridPaste(
         } : write);
       }
     }
-    for (const unchangedFinish of writesStart ? unchangedFinishes.reverse() : []) {
+    for (const unchangedFinish of movesFinish ? unchangedFinishes.reverse() : []) {
       const planned = unchangedFinish.plan(unchangedFinish.value, task, environment.context);
       if (!planned.ok) {
         const first = planned.errors[0] ?? error('invalid', unchangedFinish.source);

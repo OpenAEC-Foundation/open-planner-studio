@@ -22,10 +22,14 @@ een handmatige taak doet, staat in ADR 0024.
   einde*, typen en plakken) is een duurbewerking: de duur wordt gemeten van `scheduleStart` tot het nieuwe einde, langs
   de werkregelbrug, en het einde blijft rauw staan zoals getypt. Een andere start, duur, duurmaat, kalender of duursoort
   verschuift het einde naar start plus duur (`finishOfTaskDuration`, de regel van de solver), op elke route: raster,
-  paneel, store, MCP en de werkregelbrug. In het raster gebeurt dat één keer per rij, ná alle andere cellen van de rij
-  en ná de werkregelbrug (`measureManualFinish` in het plan, `settleManualRow` in de transactie): een einde in de rij
-  wint dan van een duur in dezelfde rij, in elke volgorde, en wordt gemeten vanaf de start waarmee de rij eindigt; een
-  ongewijzigd einde naast een nieuwe start in een plakrij blijft staan. Een wissel naar handmatig in dezelfde rij is
+  paneel, store, MCP en de werkregelbrug. In het raster legt de rij eerst haar effectieve duur vast
+  (`resolveManualRow`): heeft ze een einde, dan valt een duur in dezelfde rij weg en wordt het einde, na de start,
+  kalender, eenheid en modus van de rij, gemeten vanaf de start waarmee de rij eindigt. Pas daarna lopen de
+  duurcontrole, de voortgang en de werkregel, tegen die duur: gedaan werk blijft gedaan, en een percentage in dezelfde
+  rij rekent met de nieuwe duur. Het einde zelf zet de transactie één keer, na alles (`settleManualRow`). Een einde
+  telt als het iets anders zegt dan de cel toonde, of als het samen met een cel komt die het einde zou verschuiven (een
+  ongewijzigd einde naast een nieuwe start of duur in een plakrij blijft staan); het getoonde einde alleen bevestigen
+  is geen bewerking. Een wissel naar handmatig in dezelfde rij is
   het vertrekpunt, zelf verschuift die wissel niets. Een andere duureenheid is geen duurbewerking maar dezelfde duur in
   een andere maat (ADR 1400): begin en einde blijven staan (`applyTaskUnitConversion`). Staat de eenheid midden in een
   rij, dan schuiven de cellen ervóór het einde vóór het omzetten, en telt een einde uit de rij na het omzetten, gemeten

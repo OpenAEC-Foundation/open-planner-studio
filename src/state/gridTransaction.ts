@@ -14,9 +14,8 @@ import {
   buildTaskColumnRegistry, canonicalGridJson, matchesScheduledDurationDisplay, parseAssignmentWork, readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
 import {
-  isManualFinishEdit,
-  manualFinishOfRow,
   planTaskCellEdits,
+  resolveManualRow,
   rowFinishAnchor,
   WRITABILITY_CONTROLLER_COLUMN_IDS as CONTROLLER_COLUMN_IDS,
   type TaskEditPlanEnvironment,
@@ -80,7 +79,6 @@ import type {
 } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { markDocumentEdited } from '@/state/documentEdited';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { placementOf, type PlacementOf } from '@/state/currentPlacement';
 import { refusalNotice, refusedNamesLine } from './refusalNotice';
 
@@ -747,27 +745,25 @@ function applyCellEdits(
       timephasedGuidanceLost ||= plannedCalendar.value.timephasedGuidanceLost;
       scheduleStale ||= plannedCalendar.value.scheduleStale;
       replaceTaskAt(state, taskIndex, plannedCalendar.value.task);
-      timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
+      const calendarSettled = settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state);
+      timephasedGuidanceLost = calendarSettled.timephasedLost || timephasedGuidanceLost;
     }
   }
   const afterCalendar = state.tasks[taskIndex];
   const durationBasisChanged = finalEdits.some(edit =>
     (edit.columnId === 'task.time.durationType' && edit.value !== afterCalendar.time.durationType)
     || (edit.columnId === 'task.time.durationUnit' && edit.value !== afterCalendar.time.durationUnit));
-  const rowEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+  const rowEdits = resolveManualRow(task, calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
     !calendarEdits.includes(edit)
     && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
-      || !matchesScheduledDurationDisplay(edit.value, afterCalendar, { ...runtime.context, ...edit.durationPasteDisplay })));
+      || !matchesScheduledDurationDisplay(edit.value, afterCalendar, { ...runtime.context, ...edit.durationPasteDisplay }))));
   const unitAt = rowEdits.findIndex(edit => String(edit.columnId) === 'task.time.durationUnit');
-  const manualFinishEdit = unitAt < 0 ? undefined : manualFinishOfRow(afterCalendar, switchedTask, rowEdits);
-  const aroundUnit = (edits: readonly CellEditIntent[]): CellEditIntent[] => edits.filter(edit =>
-    String(edit.columnId) !== 'task.time.durationUnit' && !(isManuallyScheduled(switchedTask) && isManualFinishEdit(edit)));
   const steps: { unit: boolean; edits: CellEditIntent[] }[] = unitAt < 0
     ? [{ unit: false, edits: [...rowEdits] }]
     : [
-      { unit: false, edits: aroundUnit(rowEdits.slice(0, unitAt)) },
+      { unit: false, edits: rowEdits.slice(0, unitAt) },
       { unit: true, edits: rowEdits.filter(edit => String(edit.columnId) === 'task.time.durationUnit') },
-      { unit: false, edits: [...aroundUnit(rowEdits.slice(unitAt + 1)), ...(manualFinishEdit ? [manualFinishEdit] : [])] },
+      { unit: false, edits: rowEdits.slice(unitAt + 1).filter(edit => String(edit.columnId) !== 'task.time.durationUnit') },
     ];
   const manualCalendar = () => resolveCalendar(state.tasks[taskIndex].calendarId, state.calendars, state.calendar);
   const countsWorkdays = effectiveSchedulingOptions(state.project).workdayDurationMeasure === true;
@@ -784,7 +780,11 @@ function applyCellEdits(
         changed = true;
         scheduleStale = true;
       }
-      const plannedUnit = planTaskCellEdits(current, step.edits, environment);
+      const plannedUnit = planTaskCellEdits(current, step.edits, {
+        ...environment,
+        manualRowResolved: true,
+        ...(changed ? { placementOf: placementOf({ ...state, scheduleStale: true }) } : {}),
+      });
       if (!plannedUnit.ok) return plannedUnit;
       if (plannedUnit.value.changed) {
         changed = true;
@@ -802,7 +802,7 @@ function applyCellEdits(
     const planned = planTaskCellEdits(current, step.edits, {
       ...environment,
       ...(finishAnchor !== undefined && step.edits.some(edit => String(edit.columnId) === 'task.time.finish') ? { finishAnchor } : {}),
-      ...(manualFinishEdit ? { manualFinishEdit } : {}),
+      manualRowResolved: true,
       plannedDates: edited => {
         const dates = plannedDates(edited);
         progressStart = dates?.earlyStart;
