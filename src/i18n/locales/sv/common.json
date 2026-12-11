@@ -356,8 +356,6 @@
       "baselines_other": "{{count}} baslinjer",
       "summaryRelations_one": "{{count}} samband med en sammanfattningsuppgift: P6 känner inte till sambandet",
       "summaryRelations_other": "{{count}} samband med sammanfattningsuppgifter: P6 känner inte till sambanden",
-      "hammocks_one": "{{count}} hängmatta har blivit en vanlig uppgift",
-      "hammocks_other": "{{count}} hängmattor har blivit vanliga uppgifter",
       "suspendResume_one": "{{count}} uppgift med ett stoppdatum eller återupptagningsdatum: datumen går förlorade",
       "suspendResume_other": "{{count}} uppgifter med stoppdatum eller återupptagningsdatum: datumen går förlorade",
       "priorities_one": "{{count}} egen prioritet går förlorad",
@@ -453,8 +451,6 @@
   },
   "yes": "Ja",
   "no": "Nej",
-  "days": "d",
-  "daysLong": "dagar",
   "dayUnitLong_one": "dag",
   "dayUnitLong_other": "dagar",
   "ok": "OK",
@@ -467,9 +463,6 @@
   "delete": "Ta bort",
   "properties": "Egenskaper",
   "sidebar": {
-    "properties": "Egenskaper",
-    "collapse": "Fäll ihop",
-    "expand": "Fäll ut",
     "collapseRail": "Fäll ihop sidokolumnen",
     "expandRail": "Fäll ut sidokolumnen",
     "closeProperties": "Stäng egenskaper"
@@ -598,7 +591,6 @@
     "autoFitColumnsHint": "Varje kolumn i uppgiftstabellen anpassar sin bredd efter innehållet; en kolumn som du drar själv behåller din bredd.",
     "autoCalcCPM": "Beräkna automatiskt",
     "autoCalcCPMHint": "Beräknar om tidsplanen automatiskt så snart den blir inaktuell, i stället för att vänta på F5.",
-    "constructionModeSection": "Byggläge",
     "constructionMode": "Aktivera byggläge",
     "constructionModeHint": "Nya projekt får en byggkalender med nederländska helgdagar, en byggsemester och fasmallar; befintliga projekt ändras inte.",
     "scrollMode": "Rullning och zoom",
@@ -785,11 +777,6 @@
     "args": "Argument",
     "result": "Svar"
   },
-  "confirm": {
-    "newProject": "Skapa nytt projekt? Osparade ändringar går förlorade.",
-    "deleteTask": "Vill du verkligen ta bort den här uppgiften?",
-    "unsavedChanges": "Osparade ändringar går förlorade. Vill du fortsätta?"
-  },
   "recovery": {
     "dialogTitle": "Återställ osparat arbete",
     "explanation": "Open Planner Studio stängdes inte av på rätt sätt. Följande dokument hade osparade ändringar som kan återställas:",
@@ -828,7 +815,6 @@
     "overviewTitle": "Öppnade projekt",
     "openBadge": "{{count}} öppna",
     "switchHint": "⌘1–9 för att byta",
-    "openProject": "Öppna projekt",
     "newOrOpenTitle": "Starta ett projekt",
     "newProject": "Nytt projekt",
     "openExistingProject": "Öppna befintligt projekt",
@@ -838,7 +824,6 @@
     "active": "Aktiv",
     "tasksWord": "uppgifter",
     "criticalWord": "kritiska",
-    "confirmClose": "Det här dokumentet har osparade ändringar. Vill du stänga det ändå?",
     "closeTitle": "Osparade ändringar",
     "closeBody": "'{{name}}' har ändringar som ännu inte är sparade.",
     "dontSave": "Spara inte",
@@ -846,7 +831,6 @@
     "stillSaving": "Sparas fortfarande…"
   },
   "feedback": {
-    "buttonTooltip": "Ge feedback",
     "title": "Ge feedback",
     "typeBug": "Något fungerar inte",
     "typeFeature": "Idé",
@@ -899,7 +883,6 @@
     "instructionStep3": "Tryck på Ctrl + V (Cmd + V på Mac). Din skärmbild laddas upp och visas i texten.",
     "instructionStep4": "Klicka längst ner på 'Submit new issue'.",
     "instructionFallback": "Går det inte att klistra in? Vi har skärmbilden också sparad på {{path}}. Dra den filen till textfältet.",
-    "openButton": "Ge feedback",
     "openGithub": "OK, gå till GitHub",
     "annotate": "Annotera",
     "editorDone": "Klar",
@@ -909,7 +892,6 @@
     "rotateFeature": "Lägg till en ny funktion"
   },
   "updates": {
-    "section": "Uppdateringar",
     "checkButton": "Sök efter uppdateringar",
     "dialogTitle": "Programuppdatering",
     "currentVersion": "Aktuell version",
@@ -934,11 +916,7 @@
     "openDownloads": "Öppna nedladdningssidan",
     "justUpdated": {
       "title": "Du är uppdaterad!",
-      "smaller": "{{size}} mindre än föregående version",
-      "larger": "{{size}} större än föregående version",
       "sameSize": "Lika stor som föregående version",
-      "daysSincePrevious": "Sedan föregående release: {{count}} dagar",
-      "currentOnly": "Du kör nu version {{version}}",
       "whatsNewButton": "Vad är nytt",
       "newVersion": "Ny version",
       "readGuide": "Läs guiden",
@@ -976,7 +954,6 @@
     "kind": {
       "scheduleError": "Tidsplanen kunde inte beräknas: {{message}}",
       "missedDeadline": "Måldatum {{deadline}} passerades. Tidigaste slut {{finish}}",
-      "violatedConstraint": "Restriktionen {{constraint}} överskrids av logiken (negativt slack)",
       "constraintLogicConflict": "Restriktionen {{constraint}} strider mot schemaläggningslogiken",
       "externalSuccessorViolatedSF": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den slutar senast {{anchor}}, den här uppgiften startar först {{own}}",
       "externalSuccessorViolatedFF": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den slutar senast {{anchor}}, den här uppgiften slutar först {{own}}",
@@ -1151,8 +1128,7 @@
       "confirmDeleteNo": "Avbryt",
       "empty": "Inga resurser än. Lägg till en för att börja.",
       "emptyLinkedTitle": "Det här projektet använder ännu inga resurser från biblioteket.",
-      "emptyLinkedHint": "Tilldela en från bibliotekvyn, eller skapa med “+ Ny resurs” en resurs som bara hör till det här projektet.",
-      "steps": "Steg"
+      "emptyLinkedHint": "Tilldela en från bibliotekvyn, eller skapa med “+ Ny resurs” en resurs som bara hör till det här projektet."
     },
     "compact": {
       "overallocated": "Överbeläggning",
@@ -1190,7 +1166,6 @@
       "remainingConflictsHint": "Resurskonflikter kvarstår för dessa uppgifter. Läs förklaringen nedan.",
       "intrinsicOverrun": "{{resource}} kräver {{peak}} tilldelningsenheter/dag vid toppen, kapaciteten är {{capacity}} — går inte att lösa genom att flytta.",
       "noChanges": "Inga uppgifter behöver flyttas — tidsplanen är redan konfliktfri.",
-      "notCalculated": "Klicka på Beräkna för att skapa ett utjämningsförslag.",
       "needsCPM": "Beräkna tidsplanen (F5) innan du jämnar ut.",
       "colTask": "Uppgift",
       "colOldStart": "Gammal start",
@@ -1388,10 +1363,8 @@
     "group": {
       "title": "Gruppera",
       "addLevel": "+ nivå",
-      "level": "Nivå {{n}}",
       "direction": "Riktning",
-      "noLevels": "Ingen gruppering — WBS-träd",
-      "maxLevels": "Högst 2 grupperingsnivåer"
+      "noLevels": "Ingen gruppering — WBS-träd"
     },
     "sort": {
       "title": "Sortera",
@@ -1401,17 +1374,8 @@
       "noLevels": "Ingen sortering — trädordning/bandordning"
     },
     "layout": {
-      "saveTitle": "Spara som layout…",
-      "manageTitle": "Hantera layouter",
       "name": "Namn",
-      "rename": "Byt namn",
       "delete": "Ta bort",
-      "apply": "Tillämpa",
-      "update": "Uppdatera",
-      "applyConfirm": "Tillämpa layouten \"{{name}}\"? Detta ersätter de aktuella kolumnerna/grupperingen/sorteringen/filtret/skalan.",
-      "missingRefs": "Vissa fält finns inte i det här dokumentet och hoppas över.",
-      "noLayouts": "Inga sparade layouter ännu.",
-      "activeLayout": "Layout",
       "none": "(ingen)",
       "builtinResourceDiagram": "Resursdiagram",
       "builtinHideCompleted": "Dölj avslutade",
@@ -1445,10 +1409,6 @@
     },
     "presentation": {
       "hint": "Tryck på Esc eller F11 för att lämna helskärm."
-    },
-    "splitView": {
-      "primary": "Primär",
-      "secondary": "Sekundär"
     },
     "dependencyModeHint": "Länkläge: dra i Gantt från en balk till en annan för att skapa ett samband. Esc stoppar.",
     "dependencyModeStop": "Stoppa",

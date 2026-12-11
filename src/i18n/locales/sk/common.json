@@ -556,10 +556,6 @@
       "summaryRelations_few": "{{count}} závislosti so súhrnnou úlohou: P6 tieto závislosti nepozná",
       "summaryRelations_many": "{{count}} závislosti so súhrnnou úlohou: P6 túto závislosť nepozná",
       "summaryRelations_other": "{{count}} závislostí so súhrnnou úlohou: P6 tieto závislosti nepozná",
-      "hammocks_one": "{{count}} úloha typu hamaka sa stala bežnou úlohou",
-      "hammocks_few": "{{count}} úlohy typu hamaka sa stali bežnými úlohami",
-      "hammocks_many": "{{count}} úlohy typu hamaka sa stala bežnou úlohou",
-      "hammocks_other": "{{count}} úloh typu hamaka sa stalo bežnými úlohami",
       "suspendResume_one": "{{count}} úloha s dátumom pozastavenia alebo obnovenia: tento dátum sa stratí",
       "suspendResume_few": "{{count}} úlohy s dátumom pozastavenia alebo obnovenia: tieto dátumy sa stratia",
       "suspendResume_many": "{{count}} úlohy s dátumom pozastavenia alebo obnovenia: tento dátum sa stratí",
@@ -679,8 +675,6 @@
   },
   "yes": "Áno",
   "no": "Nie",
-  "days": "d",
-  "daysLong": "dni",
   "dayUnitLong_one": "deň",
   "dayUnitLong_few": "dni",
   "dayUnitLong_many": "dňa",
@@ -695,9 +689,6 @@
   "delete": "Odstrániť",
   "properties": "Vlastnosti",
   "sidebar": {
-    "properties": "Vlastnosti",
-    "collapse": "Zbaliť",
-    "expand": "Rozbaliť",
     "collapseRail": "Zbaliť bočný panel",
     "expandRail": "Rozbaliť bočný panel",
     "closeProperties": "Zavrieť vlastnosti"
@@ -826,7 +817,6 @@
     "autoFitColumnsHint": "Každý stĺpec tabuľky úloh prispôsobí šírku svojmu obsahu; stĺpec, ktorý sami potiahnete, si zachová vašu šírku.",
     "autoCalcCPM": "Automatický prepočet",
     "autoCalcCPMHint": "Plán sa automaticky prepočíta hneď, ako zastará, namiesto čakania na F5.",
-    "constructionModeSection": "Stavebný režim",
     "constructionMode": "Zapnúť stavebný režim",
     "constructionModeHint": "Nové projekty dostanú stavebný kalendár s holandskými sviatkami, stavebnou dovolenkou a šablónami fázovania; existujúce projekty sa nezmenia.",
     "scrollMode": "Posúvanie a priblíženie",
@@ -1013,11 +1003,6 @@
     "args": "Argumenty",
     "result": "Odpoveď"
   },
-  "confirm": {
-    "newProject": "Vytvoriť nový projekt? Neuložené zmeny sa stratia.",
-    "deleteTask": "Naozaj chcete odstrániť túto úlohu?",
-    "unsavedChanges": "Neuložené zmeny sa stratia. Pokračovať?"
-  },
   "recovery": {
     "dialogTitle": "Obnoviť neuloženú prácu",
     "explanation": "Open Planner Studio sa neukončil správne. Nasledujúce dokumenty mali neuložené zmeny, ktoré je možné obnoviť:",
@@ -1058,7 +1043,6 @@
     "overviewTitle": "Otvorené projekty",
     "openBadge": "Otvorené: {{count}}",
     "switchHint": "⌘1–9 na prepnutie",
-    "openProject": "Otvoriť projekt",
     "newOrOpenTitle": "Začať projekt",
     "newProject": "Vytvoriť nový projekt",
     "openExistingProject": "Otvoriť existujúci projekt",
@@ -1068,7 +1052,6 @@
     "active": "Aktívny",
     "tasksWord": "úlohy",
     "criticalWord": "kritické",
-    "confirmClose": "Tento dokument obsahuje neuložené zmeny. Aj tak zavrieť?",
     "closeTitle": "Neuložené zmeny",
     "closeBody": "„{{name}}“ obsahuje zmeny, ktoré ešte nie sú uložené.",
     "dontSave": "Neukladať",
@@ -1076,7 +1059,6 @@
     "stillSaving": "Ešte sa ukladá…"
   },
   "feedback": {
-    "buttonTooltip": "Odoslať spätnú väzbu",
     "title": "Odoslať spätnú väzbu",
     "typeBug": "Niečo nefunguje",
     "typeFeature": "Nápad",
@@ -1129,7 +1111,6 @@
     "instructionStep3": "Stlačte Ctrl + V (na Macu Cmd + V). Snímka obrazovky sa nahrá a zobrazí sa v texte.",
     "instructionStep4": "Dole kliknite na „Submit new issue“.",
     "instructionFallback": "Nepodarí sa vložiť? Snímku sme uložili aj do {{path}}. Presuňte tento súbor do textového poľa.",
-    "openButton": "Poslať spätnú väzbu",
     "openGithub": "OK, prejsť na GitHub",
     "annotate": "Anotovať",
     "editorDone": "Dokončiť",
@@ -1139,7 +1120,6 @@
     "rotateFeature": "Pridať novú funkciu"
   },
   "updates": {
-    "section": "Aktualizácie",
     "checkButton": "Skontrolovať aktualizácie",
     "dialogTitle": "Aktualizácia softvéru",
     "currentVersion": "Aktuálna verzia",
@@ -1164,11 +1144,7 @@
     "openDownloads": "Otvoriť stránku na stiahnutie",
     "justUpdated": {
       "title": "Máte najnovšiu verziu!",
-      "smaller": "{{size}} menší ako predchádzajúca verzia",
-      "larger": "{{size}} väčší ako predchádzajúca verzia",
       "sameSize": "Rovnaká veľkosť ako predchádzajúca verzia",
-      "daysSincePrevious": "Dni od predchádzajúceho vydania: {{count}}",
-      "currentOnly": "Teraz používate verziu {{version}}",
       "whatsNewButton": "Zobraziť novinky",
       "newVersion": "Nová verzia",
       "readGuide": "Prečítať sprievodcu",
@@ -1210,7 +1186,6 @@
     "kind": {
       "scheduleError": "Plán sa nepodarilo prepočítať: {{message}}",
       "missedDeadline": "Termín {{deadline}} bol premeškaný — skoré dokončenie {{finish}}",
-      "violatedConstraint": "Logika plánu prekračuje obmedzenie {{constraint}} (záporná časová rezerva)",
       "constraintLogicConflict": "Obmedzenie {{constraint}} je v konflikte s logikou plánovania",
       "externalSuccessorViolatedSF": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): končí najneskôr {{anchor}}, táto úloha začína až {{own}}",
       "externalSuccessorViolatedFF": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): končí najneskôr {{anchor}}, táto úloha končí až {{own}}",
@@ -1389,8 +1364,7 @@
       "confirmDeleteNo": "Zrušiť",
       "empty": "Zatiaľ žiadne zdroje. Pridajte aspoň jeden, aby ste mohli začať.",
       "emptyLinkedTitle": "Tento projekt zatiaľ nepoužíva žiadne zdroje z knižnice.",
-      "emptyLinkedHint": "Priraďte ho v zobrazení Knižnica, alebo cez „+ Nový zdroj“ vytvorte zdroj, ktorý patrí len tomuto projektu.",
-      "steps": "Kroky"
+      "emptyLinkedHint": "Priraďte ho v zobrazení Knižnica, alebo cez „+ Nový zdroj“ vytvorte zdroj, ktorý patrí len tomuto projektu."
     },
     "compact": {
       "overallocated": "Preťažený",
@@ -1430,7 +1404,6 @@
       "remainingConflictsHint": "Pre tieto úlohy zostávajú konflikty zdrojov. Pozrite si podrobnosti nižšie.",
       "intrinsicOverrun": "{{resource}} má v špičke {{peak}} jedn./deň, kapacita je {{capacity}} — posunutím sa to nedá vyriešiť.",
       "noChanges": "Žiadne úlohy sa nemusia posunúť — plán je už bez konfliktov.",
-      "notCalculated": "Kliknutím na Prepočítať vytvorte návrh vyvažovania.",
       "needsCPM": "Pred vyvažovaním najprv prepočítajte plán (F5).",
       "colTask": "Úloha",
       "colOldStart": "Pôvodný začiatok",
@@ -1634,10 +1607,8 @@
     "group": {
       "title": "Zoskupiť",
       "addLevel": "+ úroveň",
-      "level": "Úroveň {{n}}",
       "direction": "Smer",
-      "noLevels": "Bez zoskupenia — strom WBS",
-      "maxLevels": "Najviac 2 úrovne zoskupenia"
+      "noLevels": "Bez zoskupenia — strom WBS"
     },
     "sort": {
       "title": "Triediť",
@@ -1647,17 +1618,8 @@
       "noLevels": "Bez triedenia — poradie stromu/blokov"
     },
     "layout": {
-      "saveTitle": "Uložiť ako rozloženie…",
-      "manageTitle": "Spravovať rozloženia",
       "name": "Názov",
-      "rename": "Premenovať",
       "delete": "Odstrániť",
-      "apply": "Použiť",
-      "update": "Aktualizovať",
-      "applyConfirm": "Použiť rozloženie „{{name}}“? Týmto sa nahradia aktuálne stĺpce, zoskupenie, triedenie, filter a mierka.",
-      "missingRefs": "Niektoré polia v tomto dokumente neexistujú a budú preskočené.",
-      "noLayouts": "Zatiaľ žiadne uložené rozloženia.",
-      "activeLayout": "Rozloženie",
       "none": "(žiadne)",
       "builtinResourceDiagram": "Diagram zdrojov",
       "builtinHideCompleted": "Skryť dokončené",
@@ -1691,10 +1653,6 @@
     },
     "presentation": {
       "hint": "Stlačte Esc alebo F11 na ukončenie celej obrazovky."
-    },
-    "splitView": {
-      "primary": "Primárny",
-      "secondary": "Sekundárny"
     },
     "dependencyModeHint": "Režim závislostí: potiahnite v Gantt z jedného pruhu na druhý a vytvorte závislosť. Esc ukončí režim.",
     "dependencyModeStop": "Ukončiť",

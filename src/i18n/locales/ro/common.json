@@ -456,9 +456,6 @@
       "summaryRelations_one": "{{count}} dependență cu o activitate rezumat: P6 nu cunoaște această dependență",
       "summaryRelations_few": "{{count}} dependențe cu activități rezumat: P6 nu cunoaște aceste dependențe",
       "summaryRelations_other": "{{count}} de dependențe cu activități rezumat: P6 nu cunoaște aceste dependențe",
-      "hammocks_one": "{{count}} activitate hamac a devenit o activitate obișnuită",
-      "hammocks_few": "{{count}} activități hamac au devenit activități obișnuite",
-      "hammocks_other": "{{count}} de activități hamac au devenit activități obișnuite",
       "suspendResume_one": "{{count}} activitate cu o dată de suspendare sau de reluare: aceste date se pierd",
       "suspendResume_few": "{{count}} activități cu date de suspendare sau de reluare: aceste date se pierd",
       "suspendResume_other": "{{count}} de activități cu date de suspendare sau de reluare: aceste date se pierd",
@@ -566,8 +563,6 @@
   },
   "yes": "Da",
   "no": "Nu",
-  "days": "z",
-  "daysLong": "zile",
   "dayUnitLong_one": "zi",
   "dayUnitLong_few": "zile",
   "dayUnitLong_other": "de zile",
@@ -581,9 +576,6 @@
   "delete": "Ștergere",
   "properties": "Proprietăți",
   "sidebar": {
-    "properties": "Proprietăți",
-    "collapse": "Restrângere",
-    "expand": "Extindere",
     "collapseRail": "Restrângere coloană laterală",
     "expandRail": "Extindere coloană laterală",
     "closeProperties": "Închidere proprietăți"
@@ -712,7 +704,6 @@
     "autoFitColumnsHint": "Fiecare coloană din tabelul de activități își ajustează lățimea după conținut; o coloană pe care o trageți singur își păstrează lățimea dumneavoastră.",
     "autoCalcCPM": "Calculare automată",
     "autoCalcCPMHint": "Recalculează automat planificarea de îndată ce devine învechită, în loc să așteptați F5.",
-    "constructionModeSection": "Mod construcții",
     "constructionMode": "Activare mod construcții",
     "constructionModeHint": "Proiectele noi primesc un calendar de construcții cu sărbătorile legale din Țările de Jos, concediul colectiv din construcții și șabloane de etapizare; proiectele existente nu se modifică.",
     "scrollMode": "Derulare și zoom",
@@ -899,11 +890,6 @@
     "args": "Argumente",
     "result": "Răspuns"
   },
-  "confirm": {
-    "newProject": "Creați un proiect nou? Modificările nesalvate se vor pierde.",
-    "deleteTask": "Sigur doriți să ștergeți această activitate?",
-    "unsavedChanges": "Modificările nesalvate se vor pierde. Continuați?"
-  },
   "recovery": {
     "dialogTitle": "Restaurare lucru nesalvat",
     "explanation": "Open Planner Studio nu s-a închis normal. Următoarele documente aveau modificări nesalvate care pot fi restaurate:",
@@ -943,7 +929,6 @@
     "overviewTitle": "Proiecte deschise",
     "openBadge": "Deschise: {{count}}",
     "switchHint": "⌘1–9 pentru comutare",
-    "openProject": "Deschidere proiect",
     "newOrOpenTitle": "Pornire proiect",
     "newProject": "Creare proiect nou",
     "openExistingProject": "Deschidere proiect existent",
@@ -953,7 +938,6 @@
     "active": "Activ",
     "tasksWord": "activități",
     "criticalWord": "critice",
-    "confirmClose": "Acest document are modificări nesalvate. Închideți oricum?",
     "closeTitle": "Modificări nesalvate",
     "closeBody": "'{{name}}' are modificări care nu au fost salvate încă.",
     "dontSave": "Fără salvare",
@@ -961,7 +945,6 @@
     "stillSaving": "Se mai salvează…"
   },
   "feedback": {
-    "buttonTooltip": "Trimitere feedback",
     "title": "Trimiteți feedback",
     "typeBug": "Ceva nu funcționează",
     "typeFeature": "Idee",
@@ -1014,7 +997,6 @@
     "instructionStep3": "Apăsați Ctrl + V (Cmd + V pe Mac) — captura de ecran se încarcă și apare în text.",
     "instructionStep4": "Faceți clic jos pe «Submit new issue».",
     "instructionFallback": "Nu reușiți să lipiți? Captura de ecran este salvată și la {{path}} — trageți acel fișier în câmpul de text.",
-    "openButton": "Trimitere feedback",
     "openGithub": "Deschidere GitHub",
     "annotate": "Adnotare",
     "editorDone": "Gata",
@@ -1024,7 +1006,6 @@
     "rotateFeature": "Adăugare funcție nouă"
   },
   "updates": {
-    "section": "Actualizări",
     "checkButton": "Verificare actualizări",
     "dialogTitle": "Actualizare software",
     "currentVersion": "Versiune curentă",
@@ -1049,11 +1030,7 @@
     "openDownloads": "Deschidere descărcări",
     "justUpdated": {
       "title": "Sunteți la zi!",
-      "smaller": "{{size}} mai mic decât versiunea anterioară",
-      "larger": "{{size}} mai mare decât versiunea anterioară",
       "sameSize": "Aceeași dimensiune ca versiunea anterioară",
-      "daysSincePrevious": "De la versiunea anterioară: {{count}} zile",
-      "currentOnly": "Acum rulați versiunea {{version}}",
       "whatsNewButton": "Noutăți",
       "newVersion": "Versiune nouă",
       "readGuide": "Citire ghid",
@@ -1093,7 +1070,6 @@
     "kind": {
       "scheduleError": "Planificarea nu a putut fi calculată: {{message}}",
       "missedDeadline": "Termen limită {{deadline}} depășit — sfârșit cel mai devreme {{finish}}",
-      "violatedConstraint": "Restricția {{constraint}} este depășită de logica planificării (marjă negativă)",
       "constraintLogicConflict": "Restricția {{constraint}} intră în conflict cu logica planificării",
       "externalSuccessorViolatedSF": "Marjă insuficientă pentru succesorul extern {{task}} ({{project}}, {{relation}}): se termină cel târziu pe {{anchor}}, această activitate începe abia pe {{own}}",
       "externalSuccessorViolatedFF": "Marjă insuficientă pentru succesorul extern {{task}} ({{project}}, {{relation}}): se termină cel târziu pe {{anchor}}, această activitate se termină abia pe {{own}}",
@@ -1270,8 +1246,7 @@
       "confirmDeleteNo": "Anulare",
       "empty": "Nicio resursă încă. Adăugați una pentru a începe.",
       "emptyLinkedTitle": "Acest proiect nu folosește încă resurse din bibliotecă.",
-      "emptyLinkedHint": "Atribuiți una din vizualizarea Bibliotecă sau folosiți „+ Resursă nouă” pentru o resursă care aparține doar acestui proiect.",
-      "steps": "Etape"
+      "emptyLinkedHint": "Atribuiți una din vizualizarea Bibliotecă sau folosiți „+ Resursă nouă” pentru o resursă care aparține doar acestui proiect."
     },
     "compact": {
       "overallocated": "Supraalocată",
@@ -1310,7 +1285,6 @@
       "remainingConflictsHint": "Pentru aceste activități rămân conflicte de resurse. Consultați explicația de mai jos.",
       "intrinsicOverrun": "{{resource}} atinge la vârf {{peak}} unit./zi, capacitatea este {{capacity}} — nu se poate rezolva prin deplasare.",
       "noChanges": "Nicio activitate nu trebuie mutată — planificarea este deja fără conflicte.",
-      "notCalculated": "Apăsați pe Calculare pentru a crea o propunere de redistribuire.",
       "needsCPM": "Calculați mai întâi planificarea (F5) înainte de redistribuire.",
       "colTask": "Activitate",
       "colOldStart": "Început vechi",
@@ -1511,10 +1485,8 @@
     "group": {
       "title": "Grupare",
       "addLevel": "+ nivel",
-      "level": "Nivel {{n}}",
       "direction": "Direcție",
-      "noLevels": "Fără grupare — arbore WBS",
-      "maxLevels": "Maximum 2 niveluri de grupare"
+      "noLevels": "Fără grupare — arbore WBS"
     },
     "sort": {
       "title": "Sortare",
@@ -1524,17 +1496,8 @@
       "noLevels": "Fără sortare — ordinea arborelui/intervalului"
     },
     "layout": {
-      "saveTitle": "Salvare ca aspect…",
-      "manageTitle": "Gestionare aspecte",
       "name": "Nume",
-      "rename": "Redenumire",
       "delete": "Ștergere",
-      "apply": "Aplicare",
-      "update": "Actualizare",
-      "applyConfirm": "Aplicați aspectul „{{name}}”? Aceasta înlocuiește coloanele, gruparea, sortarea, filtrul și scara curente.",
-      "missingRefs": "Unele câmpuri nu există în acest document și vor fi ignorate.",
-      "noLayouts": "Încă nu există aspecte salvate.",
-      "activeLayout": "Aspect",
       "none": "(niciunul)",
       "builtinResourceDiagram": "Diagrama resurselor",
       "builtinHideCompleted": "Ascunde finalizate",
@@ -1568,10 +1531,6 @@
     },
     "presentation": {
       "hint": "Apăsați Esc sau F11 pentru a ieși din ecranul complet."
-    },
-    "splitView": {
-      "primary": "Principal",
-      "secondary": "Secundar"
     },
     "dependencyModeHint": "Mod de dependență: trageți în Gantt de la o bară la alta pentru a crea o dependență. Apăsați Esc pentru a opri.",
     "dependencyModeStop": "Oprire",

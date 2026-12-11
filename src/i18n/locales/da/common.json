@@ -356,8 +356,6 @@
       "baselines_other": "{{count}} oprindelige planer",
       "summaryRelations_one": "{{count}} afhængighed til en hovedopgave: P6 kender ikke den afhængighed",
       "summaryRelations_other": "{{count}} afhængigheder til hovedopgaver: P6 kender ikke de afhængigheder",
-      "hammocks_one": "{{count}} hængekøje er blevet en almindelig opgave",
-      "hammocks_other": "{{count}} hængekøjer er blevet almindelige opgaver",
       "suspendResume_one": "{{count}} opgave med en stop- eller genoptagelsesdato: de datoer går tabt",
       "suspendResume_other": "{{count}} opgaver med en stop- eller genoptagelsesdato: de datoer går tabt",
       "priorities_one": "{{count}} egen prioritet går tabt",
@@ -453,8 +451,6 @@
   },
   "yes": "Ja",
   "no": "Nej",
-  "days": "d",
-  "daysLong": "dage",
   "dayUnitLong_one": "dag",
   "dayUnitLong_other": "dage",
   "ok": "OK",
@@ -467,9 +463,6 @@
   "delete": "Slet",
   "properties": "Egenskaber",
   "sidebar": {
-    "properties": "Egenskaber",
-    "collapse": "Skjul",
-    "expand": "Vis",
     "collapseRail": "Skjul sidekolonne",
     "expandRail": "Vis sidekolonne",
     "closeProperties": "Luk egenskaber"
@@ -598,7 +591,6 @@
     "autoFitColumnsHint": "Hver kolonne i opgavetabellen tilpasser sin bredde til indholdet; en kolonne du selv trækker i, beholder din bredde.",
     "autoCalcCPM": "Beregn automatisk",
     "autoCalcCPMHint": "Genberegner tidsplanen automatisk, så snart den er forældet, i stedet for at vente på F5.",
-    "constructionModeSection": "Byggetilstand",
     "constructionMode": "Slå byggetilstand til",
     "constructionModeHint": "Nye projekter får en byggekalender med hollandske helligdage, byggeferie og faseskabeloner; eksisterende projekter ændrer sig ikke.",
     "scrollMode": "Rul og zoom",
@@ -785,11 +777,6 @@
     "args": "Argumenter",
     "result": "Svar"
   },
-  "confirm": {
-    "newProject": "Opret nyt projekt? Ændringer, der ikke er gemt, går tabt.",
-    "deleteTask": "Er du sikker på, at du vil slette denne opgave?",
-    "unsavedChanges": "Ændringer, der ikke er gemt, går tabt. Fortsæt?"
-  },
   "recovery": {
     "dialogTitle": "Gendan ikke-gemt arbejde",
     "explanation": "Open Planner Studio lukkede ikke normalt. Følgende dokumenter havde ikke-gemte ændringer, som kan gendannes:",
@@ -828,7 +815,6 @@
     "overviewTitle": "Åbne projekter",
     "openBadge": "Åbne: {{count}}",
     "switchHint": "⌘1–9 for at skifte",
-    "openProject": "Åbn projekt",
     "newOrOpenTitle": "Start et projekt",
     "newProject": "Opret nyt projekt",
     "openExistingProject": "Åbn eksisterende projekt",
@@ -838,7 +824,6 @@
     "active": "Aktiv",
     "tasksWord": "opgaver",
     "criticalWord": "kritiske",
-    "confirmClose": "Dette dokument har ikke-gemte ændringer. Luk alligevel?",
     "closeTitle": "Ikke-gemte ændringer",
     "closeBody": "'{{name}}' har ændringer, der endnu ikke er gemt.",
     "dontSave": "Gem ikke",
@@ -846,7 +831,6 @@
     "stillSaving": "Gemmes stadig…"
   },
   "feedback": {
-    "buttonTooltip": "Giv feedback",
     "title": "Giv feedback",
     "typeBug": "Noget virker ikke",
     "typeFeature": "Idé",
@@ -899,7 +883,6 @@
     "instructionStep3": "Tryk på Ctrl + V (Cmd + V på Mac). Dit skærmbillede uploades og vises i teksten.",
     "instructionStep4": "Klik nederst på ‘Submit new issue’.",
     "instructionFallback": "Kan du ikke indsætte? Vi har også gemt skærmbilledet på {{path}}. Træk den fil ind i tekstfeltet.",
-    "openButton": "Giv feedback",
     "openGithub": "OK, gå til GitHub",
     "annotate": "Annotér",
     "editorDone": "Færdig",
@@ -909,7 +892,6 @@
     "rotateFeature": "Tilføj en ny funktion"
   },
   "updates": {
-    "section": "Opdateringer",
     "checkButton": "Søg efter opdateringer",
     "dialogTitle": "Softwareopdatering",
     "currentVersion": "Aktuel version",
@@ -934,11 +916,7 @@
     "openDownloads": "Åbn downloadside",
     "justUpdated": {
       "title": "Du er opdateret!",
-      "smaller": "{{size}} mindre end den forrige version",
-      "larger": "{{size}} større end den forrige version",
       "sameSize": "Samme størrelse som den forrige version",
-      "daysSincePrevious": "Siden den forrige udgivelse: {{count}} dage",
-      "currentOnly": "Du kører nu version {{version}}",
       "whatsNewButton": "Hvad er nyt",
       "newVersion": "Ny version",
       "readGuide": "Læs guiden",
@@ -976,7 +954,6 @@
     "kind": {
       "scheduleError": "Tidsplanen kunne ikke beregnes: {{message}}",
       "missedDeadline": "Deadline {{deadline}} overskredet. Tidligste slutdato {{finish}}",
-      "violatedConstraint": "Begrænsning {{constraint}} overstyres af logikken (negativ slæk)",
       "constraintLogicConflict": "Begrænsning {{constraint}} er i konflikt med planlægningslogikken",
       "externalSuccessorViolatedSF": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne opgave starter først {{own}}",
       "externalSuccessorViolatedFF": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne opgave slutter først {{own}}",
@@ -1151,8 +1128,7 @@
       "confirmDeleteNo": "Annuller",
       "empty": "Ingen ressourcer endnu. Tilføj en for at komme i gang.",
       "emptyLinkedTitle": "Dette projekt bruger endnu ingen ressourcer fra biblioteket.",
-      "emptyLinkedHint": "Tildel en fra biblioteksvisningen, eller brug “+ Ny ressource” til at oprette en ressource, der kun hører til dette projekt.",
-      "steps": "Trin"
+      "emptyLinkedHint": "Tildel en fra biblioteksvisningen, eller brug “+ Ny ressource” til at oprette en ressource, der kun hører til dette projekt."
     },
     "compact": {
       "overallocated": "Overallokeret",
@@ -1190,7 +1166,6 @@
       "remainingConflictsHint": "Der er stadig ressourcekonflikter for disse opgaver. Se forklaringen nedenfor.",
       "intrinsicOverrun": "{{resource}} kræver {{peak}} tildelingsenheder pr. dag på toppen, kapaciteten er {{capacity}} — kan ikke løses ved at forskyde.",
       "noChanges": "Ingen opgaver skal forskydes — tidsplanen er allerede konfliktfri.",
-      "notCalculated": "Klik på Beregn for at lave et udjævningsforslag.",
       "needsCPM": "Beregn tidsplanen (F5) før udjævning.",
       "colTask": "Opgave",
       "colOldStart": "Gammel start",
@@ -1388,10 +1363,8 @@
     "group": {
       "title": "Gruppér",
       "addLevel": "+ niveau",
-      "level": "Niveau {{n}}",
       "direction": "Retning",
-      "noLevels": "Ingen gruppering — WBS-træ",
-      "maxLevels": "Maksimalt 2 grupperingsniveauer"
+      "noLevels": "Ingen gruppering — WBS-træ"
     },
     "sort": {
       "title": "Sortér",
@@ -1401,17 +1374,8 @@
       "noLevels": "Ingen sortering — træ-/båndrækkefølge"
     },
     "layout": {
-      "saveTitle": "Gem layout som…",
-      "manageTitle": "Administrér layouts",
       "name": "Navn",
-      "rename": "Omdøb",
       "delete": "Slet",
-      "apply": "Anvend",
-      "update": "Opdatér",
-      "applyConfirm": "Anvend layout \"{{name}}\"? Dette erstatter de aktuelle kolonner/gruppering/sortering/filter/skala.",
-      "missingRefs": "Nogle felter findes ikke i dette dokument og springes over.",
-      "noLayouts": "Ingen gemte layouts endnu.",
-      "activeLayout": "Layout",
       "none": "(ingen)",
       "builtinResourceDiagram": "Ressourcediagram",
       "builtinHideCompleted": "Skjul afsluttede",
@@ -1445,10 +1409,6 @@
     },
     "presentation": {
       "hint": "Tryk på Esc eller F11 for at forlade fuldskærm."
-    },
-    "splitView": {
-      "primary": "Primær",
-      "secondary": "Sekundær"
     },
     "dependencyModeHint": "Afhængighedstilstand: træk i Gantt fra én bjælke til en anden for at oprette en afhængighed. Esc stopper.",
     "dependencyModeStop": "Stop",

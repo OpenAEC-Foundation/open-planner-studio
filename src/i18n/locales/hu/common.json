@@ -356,8 +356,6 @@
       "baselines_other": "{{count}} alapterv",
       "summaryRelations_one": "{{count}} kapcsolat összefoglaló tevékenységgel: a P6 ezt a kapcsolatot nem ismeri",
       "summaryRelations_other": "{{count}} kapcsolat összefoglaló tevékenységgel: a P6 ezeket a kapcsolatokat nem ismeri",
-      "hammocks_one": "{{count}} hangmat tevékenység normál tevékenységgé vált",
-      "hammocks_other": "{{count}} hangmat tevékenység normál tevékenységgé vált",
       "suspendResume_one": "{{count}} tevékenység leállítási vagy folytatási dátummal: ez a dátum elvész",
       "suspendResume_other": "{{count}} tevékenység leállítási vagy folytatási dátummal: ezek a dátumok elvesznek",
       "priorities_one": "{{count}} saját prioritás elvész",
@@ -453,8 +451,6 @@
   },
   "yes": "Igen",
   "no": "Nem",
-  "days": "n",
-  "daysLong": "napok",
   "dayUnitLong_one": "nap",
   "dayUnitLong_other": "nap",
   "ok": "OK",
@@ -467,9 +463,6 @@
   "delete": "Törlés",
   "properties": "Tulajdonságok",
   "sidebar": {
-    "properties": "Tulajdonságok",
-    "collapse": "Összecsukás",
-    "expand": "Kibontás",
     "collapseRail": "Oldalsáv összecsukása",
     "expandRail": "Oldalsáv kibontása",
     "closeProperties": "Tulajdonságok bezárása"
@@ -598,7 +591,6 @@
     "autoFitColumnsHint": "A tevékenységtáblázat minden oszlopa a tartalmához igazítja a szélességét; a kézzel áthúzott oszlop megtartja az Ön által megadott szélességet.",
     "autoCalcCPM": "Automatikus ütemezés-számítás",
     "autoCalcCPMHint": "Automatikusan újraszámítja az ütemezést, amint az elavulttá válik, ahelyett, hogy az F5 billentyűre várna.",
-    "constructionModeSection": "Építési mód",
     "constructionMode": "Építési mód bekapcsolása",
     "constructionModeHint": "Az új projektek építési naptárt kapnak holland ünnepnapokkal, építőipari szabadsággal és fázissablonokkal; a meglévő projektek nem változnak.",
     "scrollMode": "Görgetés és nagyítás",
@@ -785,11 +777,6 @@
     "args": "Argumentumok",
     "result": "Válasz"
   },
-  "confirm": {
-    "newProject": "Új projekt létrehozása? A nem mentett módosítások elvesznek.",
-    "deleteTask": "Biztos benne, hogy törli ezt a tevékenységet?",
-    "unsavedChanges": "A nem mentett módosítások elvesznek. Folytatja?"
-  },
   "recovery": {
     "dialogTitle": "Nem mentett munka visszaállítása",
     "explanation": "Az Open Planner Studio nem zárult le rendesen. Az alábbi dokumentumokban nem mentett módosítások voltak, amelyek visszaállíthatók:",
@@ -828,7 +815,6 @@
     "overviewTitle": "Megnyitott projektek",
     "openBadge": "{{count}} megnyitva",
     "switchHint": "⌘1–9 az átkapcsoláshoz",
-    "openProject": "Projekt megnyitása",
     "newOrOpenTitle": "Projekt indítása",
     "newProject": "Új projekt",
     "openExistingProject": "Meglévő projekt megnyitása",
@@ -838,7 +824,6 @@
     "active": "Aktív",
     "tasksWord": "tevékenység",
     "criticalWord": "kritikus",
-    "confirmClose": "Ennek a dokumentumnak nem mentett módosításai vannak. Mégis bezárja?",
     "closeTitle": "Nem mentett módosítások",
     "closeBody": "„{{name}}” módosításai még nincsenek mentve.",
     "dontSave": "Mentés nélkül",
@@ -846,7 +831,6 @@
     "stillSaving": "Mentés folyamatban…"
   },
   "feedback": {
-    "buttonTooltip": "Visszajelzés küldése",
     "title": "Visszajelzés küldése",
     "typeBug": "Valami nem működik",
     "typeFeature": "Ötlet",
@@ -899,7 +883,6 @@
     "instructionStep3": "Nyomja meg a Ctrl + V billentyűket (Mac-en Cmd + V) — a képernyőkép feltöltődik, és megjelenik a szövegben.",
     "instructionStep4": "Kattintson lent a „Submit new issue” gombra.",
     "instructionFallback": "Nem sikerül beilleszteni? A képernyőképet ezenkívül elmentettük ide: {{path}} — húzza ezt a fájlt a szövegmezőbe.",
-    "openButton": "Visszajelzés küldése",
     "openGithub": "OK, ugrás a GitHubra",
     "annotate": "Jegyzetelés",
     "editorDone": "Befejezés",
@@ -909,7 +892,6 @@
     "rotateFeature": "Új funkció kérése"
   },
   "updates": {
-    "section": "Frissítések",
     "checkButton": "Frissítések keresése",
     "dialogTitle": "Szoftverfrissítés",
     "currentVersion": "Jelenlegi verzió",
@@ -934,11 +916,7 @@
     "openDownloads": "Letöltési oldal megnyitása",
     "justUpdated": {
       "title": "Naprakész!",
-      "smaller": "Az előző verziónál {{size}} kisebb",
-      "larger": "Az előző verziónál {{size}} nagyobb",
       "sameSize": "Ugyanolyan nagy, mint az előző verzió",
-      "daysSincePrevious": "Az előző kiadás óta: {{count}} nap",
-      "currentOnly": "Most a(z) {{version}} verziót használja.",
       "whatsNewButton": "Újdonságok",
       "newVersion": "Új verzió",
       "readGuide": "Útmutató megnyitása",
@@ -976,7 +954,6 @@
     "kind": {
       "scheduleError": "Az ütemezést nem lehetett kiszámítani: {{message}}",
       "missedDeadline": "A {{deadline}} határidő lekésve — korai befejezés: {{finish}}",
-      "violatedConstraint": "A(z) {{constraint}} korlátozást a logika felülírja (negatív tartalékidő)",
       "constraintLogicConflict": "A(z) {{constraint}} korlátozás ütközik az ütemezési logikával",
       "externalSuccessorViolatedSF": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} fejeződik be, ez a feladat csak {{own}} kezdődik",
       "externalSuccessorViolatedFF": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} fejeződik be, ez a feladat csak {{own}} fejeződik be",
@@ -1151,8 +1128,7 @@
       "confirmDeleteNo": "Mégse",
       "empty": "Még nincsenek erőforrások. Adjon hozzá egyet a kezdéshez.",
       "emptyLinkedTitle": "Ez a projekt még nem használ erőforrástári erőforrásokat.",
-      "emptyLinkedHint": "Rendeljen hozzá egyet az Erőforrástár nézetből, vagy hozzon létre „+ Új erőforrás” gombbal egy csak ehhez a projekthez tartozó erőforrást.",
-      "steps": "Lépések"
+      "emptyLinkedHint": "Rendeljen hozzá egyet az Erőforrástár nézetből, vagy hozzon létre „+ Új erőforrás” gombbal egy csak ehhez a projekthez tartozó erőforrást."
     },
     "compact": {
       "overallocated": "Túlterhelt",
@@ -1190,7 +1166,6 @@
       "remainingConflictsHint": "Ezeknél a tevékenységeknél erőforrás-ütközések maradnak. Tekintse meg alul a magyarázatot.",
       "intrinsicOverrun": "{{resource}} csúcsán {{peak}} hozzárendelt mennyiség/nap igény van, a kapacitás {{capacity}} — eltolással nem oldható meg.",
       "noChanges": "Egyetlen tevékenységet sem kell eltolni — az ütemezés már ütközésmentes.",
-      "notCalculated": "Kattintson a Számítás gombra egy kiegyenlítési javaslat létrehozásához.",
       "needsCPM": "Számítsa ki előbb az ütemezést (F5), mielőtt simít.",
       "colTask": "Tevékenység",
       "colOldStart": "Régi kezdés",
@@ -1388,10 +1363,8 @@
     "group": {
       "title": "Csoportosítás",
       "addLevel": "+ szint",
-      "level": "{{n}}. szint",
       "direction": "Irány",
-      "noLevels": "Nincs csoportosítás — WBS-fa",
-      "maxLevels": "Legfeljebb 2 csoportosítási szint"
+      "noLevels": "Nincs csoportosítás — WBS-fa"
     },
     "sort": {
       "title": "Rendezés",
@@ -1401,17 +1374,8 @@
       "noLevels": "Nincs rendezés — fa-/sávsorrend"
     },
     "layout": {
-      "saveTitle": "Mentés elrendezésként…",
-      "manageTitle": "Elrendezések kezelése",
       "name": "Név",
-      "rename": "Átnevezés",
       "delete": "Törlés",
-      "apply": "Alkalmazás",
-      "update": "Frissítés",
-      "applyConfirm": "Alkalmazza a(z) \"{{name}}\" elrendezést? Ez felülírja a jelenlegi oszlopokat, csoportosítást, rendezést, szűrést és méretarányt.",
-      "missingRefs": "Egyes mezők nem léteznek ebben a dokumentumban, ezek ki lesznek hagyva.",
-      "noLayouts": "Még nincs mentett elrendezés.",
-      "activeLayout": "Elrendezés",
       "none": "(nincs)",
       "builtinResourceDiagram": "Erőforrásdiagram",
       "builtinHideCompleted": "Befejezettek elrejtése",
@@ -1445,10 +1409,6 @@
     },
     "presentation": {
       "hint": "Nyomja meg az Esc vagy az F11 billentyűt a teljes képernyőből való kilépéshez."
-    },
-    "splitView": {
-      "primary": "Elsődleges",
-      "secondary": "Másodlagos"
     },
     "dependencyModeHint": "Kapcsolatmód: húzzon a Gantt egyik sávjától a másikig kapcsolat létrehozásához. Az Esc leállítja.",
     "dependencyModeStop": "Leállítás",

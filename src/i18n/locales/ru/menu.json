@@ -248,10 +248,8 @@
   "projectInfo": {
     "title": "Настройки проекта",
     "name": "Название проекта",
-    "number": "Номер проекта",
     "description": "Описание",
     "author": "Автор",
-    "company": "Компания",
     "startDate": "Дата начала",
     "endDate": "Дата окончания",
     "defaultWorkRule": "Тип задачи по умолчанию",

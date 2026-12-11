@@ -356,8 +356,6 @@
       "baselines_other": "{{count}} Baselines",
       "summaryRelations_one": "{{count}} Beziehung zu einem Sammelvorgang: P6 kennt diese Beziehung nicht",
       "summaryRelations_other": "{{count}} Beziehungen zu Sammelvorgängen: P6 kennt diese Beziehungen nicht",
-      "hammocks_one": "{{count}} Hammock-Vorgang ist ein normaler Vorgang geworden",
-      "hammocks_other": "{{count}} Hammock-Vorgänge sind normale Vorgänge geworden",
       "suspendResume_one": "{{count}} Vorgang mit einem Stopp- oder Wiederaufnahmedatum: Diese Daten gehen verloren",
       "suspendResume_other": "{{count}} Vorgänge mit einem Stopp- oder Wiederaufnahmedatum: Diese Daten gehen verloren",
       "priorities_one": "{{count}} eigene Priorität geht verloren",
@@ -453,8 +451,6 @@
   },
   "yes": "Ja",
   "no": "Nein",
-  "days": "T",
-  "daysLong": "Tage",
   "dayUnitLong_one": "Tag",
   "dayUnitLong_other": "Tage",
   "ok": "OK",
@@ -467,9 +463,6 @@
   "delete": "Löschen",
   "properties": "Eigenschaften",
   "sidebar": {
-    "properties": "Eigenschaften",
-    "collapse": "Einklappen",
-    "expand": "Ausklappen",
     "collapseRail": "Seitenspalte einklappen",
     "expandRail": "Seitenspalte ausklappen",
     "closeProperties": "Eigenschaften schließen"
@@ -598,7 +591,6 @@
     "autoFitColumnsHint": "Jede Spalte der Vorgangstabelle passt ihre Breite an ihren Inhalt an; eine Spalte, die Sie selbst ziehen, behält Ihre Breite.",
     "autoCalcCPM": "Automatisch berechnen",
     "autoCalcCPMHint": "Berechnet den Terminplan automatisch neu, sobald er veraltet ist, statt auf F5 zu warten.",
-    "constructionModeSection": "Baumodus",
     "constructionMode": "Baumodus aktivieren",
     "constructionModeHint": "Neue Projekte erhalten einen Baukalender mit niederländischen Feiertagen, Bauferien und Phasenvorlagen; bestehende Projekte ändern sich nicht.",
     "scrollMode": "Scrollen und Zoomen",
@@ -785,11 +777,6 @@
     "args": "Argumente",
     "result": "Antwort"
   },
-  "confirm": {
-    "newProject": "Neues Projekt erstellen? Nicht gespeicherte Änderungen gehen verloren.",
-    "deleteTask": "Sind Sie sicher, dass Sie diesen Vorgang löschen möchten?",
-    "unsavedChanges": "Nicht gespeicherte Änderungen gehen verloren. Fortfahren?"
-  },
   "recovery": {
     "dialogTitle": "Nicht gespeicherte Arbeit wiederherstellen",
     "explanation": "Open Planner Studio wurde nicht normal beendet. Die folgenden Dokumente enthielten nicht gespeicherte Änderungen, die wiederhergestellt werden können:",
@@ -828,7 +815,6 @@
     "overviewTitle": "Offene Projekte",
     "openBadge": "{{count}} offen",
     "switchHint": "⌘1–9 zum Wechseln",
-    "openProject": "Projekt öffnen",
     "newOrOpenTitle": "Projekt starten",
     "newProject": "Neues Projekt",
     "openExistingProject": "Bestehendes Projekt öffnen",
@@ -838,7 +824,6 @@
     "active": "Aktiv",
     "tasksWord": "Vorgänge",
     "criticalWord": "kritisch",
-    "confirmClose": "Dieses Dokument enthält nicht gespeicherte Änderungen. Trotzdem schließen?",
     "closeTitle": "Nicht gespeicherte Änderungen",
     "closeBody": "„{{name}}“ enthält Änderungen, die noch nicht gespeichert wurden.",
     "dontSave": "Nicht speichern",
@@ -846,7 +831,6 @@
     "stillSaving": "Wird gespeichert…"
   },
   "feedback": {
-    "buttonTooltip": "Feedback geben",
     "title": "Feedback geben",
     "typeBug": "Etwas funktioniert nicht",
     "typeFeature": "Idee",
@@ -899,7 +883,6 @@
     "instructionStep3": "Drücken Sie Strg + V (Cmd + V auf dem Mac) — Ihr Screenshot wird hochgeladen und erscheint im Text.",
     "instructionStep4": "Klicken Sie unten auf „Submit new issue“.",
     "instructionFallback": "Einfügen klappt nicht? Wir haben den Screenshot auch unter {{path}} gespeichert — ziehen Sie diese Datei in das Textfeld.",
-    "openButton": "Feedback geben",
     "openGithub": "OK, zu GitHub",
     "annotate": "Anmerken",
     "editorDone": "Fertig",
@@ -909,7 +892,6 @@
     "rotateFeature": "Neue Funktion vorschlagen"
   },
   "updates": {
-    "section": "Updates",
     "checkButton": "Nach Updates suchen",
     "dialogTitle": "Software-Update",
     "currentVersion": "Aktuelle Version",
@@ -934,11 +916,7 @@
     "openDownloads": "Download-Seite öffnen",
     "justUpdated": {
       "title": "Du bist auf dem neuesten Stand!",
-      "smaller": "{{size}} kleiner als die vorige Version",
-      "larger": "{{size}} größer als die vorige Version",
       "sameSize": "Gleich groß wie die vorige Version",
-      "daysSincePrevious": "Seit dem vorigen Release: {{count}} Tage",
-      "currentOnly": "Du verwendest jetzt Version {{version}}",
       "whatsNewButton": "Neuerungen",
       "newVersion": "Neue Version",
       "readGuide": "Anleitung lesen",
@@ -976,7 +954,6 @@
     "kind": {
       "scheduleError": "Der Terminplan konnte nicht berechnet werden: {{message}}",
       "missedDeadline": "Stichtag {{deadline}} überschritten — frühestes Ende {{finish}}",
-      "violatedConstraint": "Einschränkung {{constraint}} wird durch die Logik überschritten (negativer Puffer)",
       "constraintLogicConflict": "Einschränkung {{constraint}} kollidiert mit der Planungslogik",
       "externalSuccessorViolatedSF": "Zu knapp für externen Nachfolger {{task}} ({{project}}, {{relation}}): er endet spätestens am {{anchor}}, diese Aufgabe beginnt erst am {{own}}",
       "externalSuccessorViolatedFF": "Zu knapp für externen Nachfolger {{task}} ({{project}}, {{relation}}): er endet spätestens am {{anchor}}, diese Aufgabe endet erst am {{own}}",
@@ -1151,8 +1128,7 @@
       "confirmDeleteNo": "Abbrechen",
       "empty": "Noch keine Ressourcen. Fügen Sie eine hinzu, um zu beginnen.",
       "emptyLinkedTitle": "Dieses Projekt verwendet noch keine Bibliotheksressourcen.",
-      "emptyLinkedHint": "Weisen Sie eine aus der Bibliotheksansicht zu, oder erstellen Sie mit „+ Neue Ressource“ eine Ressource, die nur zu diesem Projekt gehört.",
-      "steps": "Schritte"
+      "emptyLinkedHint": "Weisen Sie eine aus der Bibliotheksansicht zu, oder erstellen Sie mit „+ Neue Ressource“ eine Ressource, die nur zu diesem Projekt gehört."
     },
     "compact": {
       "overallocated": "Überlastet",
@@ -1190,7 +1166,6 @@
       "remainingConflictsHint": "Für diese Vorgänge bestehen weiterhin Ressourcenkonflikte. Die Details finden Sie unten.",
       "intrinsicOverrun": "{{resource}} erreicht einen Spitzenwert von {{peak}} Einh./Tag, Kapazität ist {{capacity}} — durch Verschieben nicht lösbar.",
       "noChanges": "Keine Vorgänge müssen verschoben werden — der Terminplan ist bereits konfliktfrei.",
-      "notCalculated": "Klicken Sie auf Berechnen, um einen Abgleichsvorschlag zu erstellen.",
       "needsCPM": "Berechnen Sie zuerst den Terminplan (F5), bevor Sie den Abgleich durchführen.",
       "colTask": "Vorgang",
       "colOldStart": "Alter Start",
@@ -1388,10 +1363,8 @@
     "group": {
       "title": "Gruppieren",
       "addLevel": "+ Ebene",
-      "level": "Ebene {{n}}",
       "direction": "Richtung",
-      "noLevels": "Keine Gruppierung — PSP-Baum",
-      "maxLevels": "Maximal 2 Gruppierungsebenen"
+      "noLevels": "Keine Gruppierung — PSP-Baum"
     },
     "sort": {
       "title": "Sortieren",
@@ -1401,17 +1374,8 @@
       "noLevels": "Keine Sortierung — Baum-/Bandreihenfolge"
     },
     "layout": {
-      "saveTitle": "Layout speichern als…",
-      "manageTitle": "Layouts verwalten",
       "name": "Name",
-      "rename": "Umbenennen",
       "delete": "Löschen",
-      "apply": "Übernehmen",
-      "update": "Aktualisieren",
-      "applyConfirm": "Layout „{{name}}“ übernehmen? Dies ersetzt die aktuellen Spalten/Gruppierung/Sortierung/Filter/Skala.",
-      "missingRefs": "Einige Felder sind in diesem Dokument nicht vorhanden und werden übersprungen.",
-      "noLayouts": "Noch keine gespeicherten Layouts.",
-      "activeLayout": "Layout",
       "none": "(keins)",
       "builtinResourceDiagram": "Ressourcendiagramm",
       "builtinHideCompleted": "Abgeschlossene ausblenden",
@@ -1445,10 +1409,6 @@
     },
     "presentation": {
       "hint": "Esc oder F11 drücken, um den Vollbildmodus zu verlassen."
-    },
-    "splitView": {
-      "primary": "Primär",
-      "secondary": "Sekundär"
     },
     "dependencyModeHint": "Verknüpfungsmodus: Im Gantt von einem Balken zum anderen ziehen, um eine Beziehung zu erstellen. Esc beendet.",
     "dependencyModeStop": "Beenden",

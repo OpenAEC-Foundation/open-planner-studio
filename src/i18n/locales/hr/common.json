@@ -456,9 +456,6 @@
       "summaryRelations_one": "{{count}} ovisnost sa zadatkom sažetka: P6 tu ovisnost ne poznaje",
       "summaryRelations_few": "{{count}} ovisnosti sa zadatkom sažetka: P6 te ovisnosti ne poznaje",
       "summaryRelations_other": "{{count}} ovisnosti sa zadatkom sažetka: P6 te ovisnosti ne poznaje",
-      "hammocks_one": "{{count}} hamak-zadatak postao je običan zadatak",
-      "hammocks_few": "{{count}} hamak-zadatka postali su obični zadaci",
-      "hammocks_other": "{{count}} hamak-zadataka postali su obični zadaci",
       "suspendResume_one": "{{count}} zadatak s datumom zaustavljanja ili nastavka: ti se datumi gube",
       "suspendResume_few": "{{count}} zadatka s datumima zaustavljanja ili nastavka: ti se datumi gube",
       "suspendResume_other": "{{count}} zadataka s datumima zaustavljanja ili nastavka: ti se datumi gube",
@@ -566,8 +563,6 @@
   },
   "yes": "Da",
   "no": "Ne",
-  "days": "d",
-  "daysLong": "dani",
   "dayUnitLong_one": "dan",
   "dayUnitLong_few": "dana",
   "dayUnitLong_other": "dana",
@@ -581,9 +576,6 @@
   "delete": "Izbriši",
   "properties": "Svojstva",
   "sidebar": {
-    "properties": "Svojstva",
-    "collapse": "Sažmi",
-    "expand": "Proširi",
     "collapseRail": "Sažmi bočnu traku",
     "expandRail": "Proširi bočnu traku",
     "closeProperties": "Zatvori svojstva"
@@ -712,7 +704,6 @@
     "autoFitColumnsHint": "Svaki stupac tablice zadataka prilagođava širinu svom sadržaju; stupac koji sami povučete zadržava vašu širinu.",
     "autoCalcCPM": "Automatsko izračunavanje",
     "autoCalcCPMHint": "Automatski ponovno izračunava raspored čim zastari, umjesto da čekate F5.",
-    "constructionModeSection": "Građevinski način rada",
     "constructionMode": "Omogući građevinski način rada",
     "constructionModeHint": "Novi projekti dobivaju građevinski kalendar s nizozemskim praznicima, kolektivni godišnji odmor u građevinarstvu i predloške faza; postojeći projekti ostaju nepromijenjeni.",
     "scrollMode": "Pomicanje i zumiranje",
@@ -899,11 +890,6 @@
     "args": "Argumenti",
     "result": "Odgovor"
   },
-  "confirm": {
-    "newProject": "Želite li stvoriti novi projekt? Nespremljene promjene bit će izgubljene.",
-    "deleteTask": "Jeste li sigurni da želite izbrisati ovaj zadatak?",
-    "unsavedChanges": "Nespremljene promjene bit će izgubljene. Želite li nastaviti?"
-  },
   "recovery": {
     "dialogTitle": "Vraćanje nespremljenog rada",
     "explanation": "Aplikacija Open Planner Studio nije se ispravno zatvorila. Sljedeći dokumenti imali su nespremljene promjene koje se mogu vratiti:",
@@ -943,7 +929,6 @@
     "overviewTitle": "Otvoreni projekti",
     "openBadge": "Otvoreno: {{count}}",
     "switchHint": "⌘1–9 za prebacivanje",
-    "openProject": "Otvori projekt",
     "newOrOpenTitle": "Pokreni projekt",
     "newProject": "Novi projekt",
     "openExistingProject": "Otvori postojeći projekt",
@@ -953,7 +938,6 @@
     "active": "Aktivno",
     "tasksWord": "zadaci",
     "criticalWord": "kritični",
-    "confirmClose": "Ovaj dokument ima nespremljene promjene. Želite li ga ipak zatvoriti?",
     "closeTitle": "Nespremljene promjene",
     "closeBody": "'{{name}}' ima promjene koje još nisu spremljene.",
     "dontSave": "Ne spremaj",
@@ -961,7 +945,6 @@
     "stillSaving": "Još se sprema…"
   },
   "feedback": {
-    "buttonTooltip": "Pošalji povratne informacije",
     "title": "Povratne informacije",
     "typeBug": "Nešto ne radi",
     "typeFeature": "Ideja",
@@ -1014,7 +997,6 @@
     "instructionStep3": "Pritisnite Ctrl + V (Cmd + V na Macu). Snimka zaslona se učitava i pojavljuje u tekstu.",
     "instructionStep4": "Na dnu kliknite „Submit new issue“.",
     "instructionFallback": "Ne možete zalijepiti? Snimku zaslona spremili smo i na {{path}}. Povucite tu datoteku u tekstualno polje.",
-    "openButton": "Pošalji feedback",
     "openGithub": "U redu, idi na GitHub",
     "annotate": "Označi",
     "editorDone": "Gotovo",
@@ -1024,7 +1006,6 @@
     "rotateFeature": "Dodaj novu značajku"
   },
   "updates": {
-    "section": "Ažuriranja",
     "checkButton": "Provjeri ažuriranja",
     "dialogTitle": "Ažuriranje softvera",
     "currentVersion": "Trenutna verzija",
@@ -1049,11 +1030,7 @@
     "openDownloads": "Otvori stranicu za preuzimanje",
     "justUpdated": {
       "title": "Sada ste ažurirani!",
-      "smaller": "{{size}} manje od prethodne verzije",
-      "larger": "{{size}} više od prethodne verzije",
       "sameSize": "Jednake veličine kao prethodna verzija",
-      "daysSincePrevious": "Dana od prethodnog izdanja: {{count}}",
-      "currentOnly": "Sada koristite verziju {{version}}",
       "whatsNewButton": "Što je novo",
       "newVersion": "Nova verzija",
       "readGuide": "Pročitaj vodič",
@@ -1093,7 +1070,6 @@
     "kind": {
       "scheduleError": "Raspored nije bilo moguće izračunati: {{message}}",
       "missedDeadline": "Rok za dovršetak {{deadline}} je propušten. Najraniji završetak: {{finish}}",
-      "violatedConstraint": "Logika nadjačava ograničenje {{constraint}} (negativna vremenska rezerva)",
       "constraintLogicConflict": "Ograničenje {{constraint}} sukobljava se s logikom rasporeda",
       "externalSuccessorViolatedSF": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): završava najkasnije {{anchor}}, ovaj zadatak počinje tek {{own}}",
       "externalSuccessorViolatedFF": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): završava najkasnije {{anchor}}, ovaj zadatak završava tek {{own}}",
@@ -1270,8 +1246,7 @@
       "confirmDeleteNo": "Odustani",
       "empty": "Još nema resursa. Dodajte jedan za početak.",
       "emptyLinkedTitle": "Ovaj projekt još ne koristi resurse iz biblioteke.",
-      "emptyLinkedHint": "Dodijelite jedan iz prikaza Biblioteka ili stvorite resurs koji pripada samo ovom projektu pomoću „+ Novi resurs”.",
-      "steps": "Koraci"
+      "emptyLinkedHint": "Dodijelite jedan iz prikaza Biblioteka ili stvorite resurs koji pripada samo ovom projektu pomoću „+ Novi resurs”."
     },
     "compact": {
       "overallocated": "Preopterećenje resursa",
@@ -1310,7 +1285,6 @@
       "remainingConflictsHint": "Ovi zadaci i dalje imaju sukobe resursa. Pogledajte pojedinosti u nastavku.",
       "intrinsicOverrun": "Resurs {{resource}}: vrhunac dnevnih jedinica dodjele je {{peak}}, kapacitet je {{capacity}} — ne može se riješiti pomicanjem.",
       "noChanges": "Nijedan zadatak ne treba pomaknuti — raspored je već bez sukoba.",
-      "notCalculated": "Kliknite Izračunaj da biste stvorili prijedlog uravnoteživanja.",
       "needsCPM": "Prvo izračunajte raspored (F5) prije uravnoteživanja.",
       "colTask": "Zadatak",
       "colOldStart": "Stari početak",
@@ -1511,10 +1485,8 @@
     "group": {
       "title": "Grupiranje",
       "addLevel": "+ razina",
-      "level": "Razina {{n}}",
       "direction": "Smjer",
-      "noLevels": "Bez grupiranja — stablo WBS-a",
-      "maxLevels": "Najviše 2 razine grupiranja"
+      "noLevels": "Bez grupiranja — stablo WBS-a"
     },
     "sort": {
       "title": "Sortiranje",
@@ -1524,17 +1496,8 @@
       "noLevels": "Bez sortiranja — redoslijed stabla/bloka"
     },
     "layout": {
-      "saveTitle": "Spremi izgled kao…",
-      "manageTitle": "Upravljaj izgledima",
       "name": "Naziv",
-      "rename": "Preimenuj",
       "delete": "Izbriši",
-      "apply": "Primijeni",
-      "update": "Ažuriraj",
-      "applyConfirm": "Želite li primijeniti izgled \"{{name}}\"? Time se zamjenjuju trenutačni stupci, grupiranje, sortiranje, filtar i mjerilo.",
-      "missingRefs": "Neka polja ne postoje u ovom dokumentu i preskočit će se.",
-      "noLayouts": "Još nema spremljenih izgleda.",
-      "activeLayout": "Izgled",
       "none": "(nema)",
       "builtinResourceDiagram": "Dijagram resursa",
       "builtinHideCompleted": "Sakrij dovršene",
@@ -1568,10 +1531,6 @@
     },
     "presentation": {
       "hint": "Pritisnite Esc ili F11 za izlaz iz cijelog zaslona."
-    },
-    "splitView": {
-      "primary": "Primarni",
-      "secondary": "Sekundarni"
     },
     "dependencyModeHint": "Način ovisnosti: povucite od jedne trake do druge u Gantt-prikazu da biste stvorili ovisnost. Pritisnite Esc za zaustavljanje.",
     "dependencyModeStop": "Zaustavi",

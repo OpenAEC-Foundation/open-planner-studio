@@ -756,12 +756,6 @@
       "summaryRelations_few": "{{count}} علاقات مع مهمة موجزة: لا يعرف P6 هذه العلاقات",
       "summaryRelations_many": "{{count}} علاقةً مع مهمة موجزة: لا يعرف P6 هذه العلاقات",
       "summaryRelations_other": "{{count}} علاقة مع مهمة موجزة: لا يعرف P6 هذه العلاقات",
-      "hammocks_zero": "لا توجد مهمة أرجوحة أصبحت مهمة عادية",
-      "hammocks_one": "مهمة أرجوحة واحدة أصبحت مهمة عادية",
-      "hammocks_two": "مهمتا أرجوحة أصبحتا مهمتين عاديتين",
-      "hammocks_few": "{{count}} مهام أرجوحة أصبحت مهامًا عادية",
-      "hammocks_many": "{{count}} مهمةً من مهام الأرجوحة أصبحت مهمة عادية",
-      "hammocks_other": "{{count}} مهمة أرجوحة أصبحت مهامًا عادية",
       "suspendResume_zero": "لا توجد مهمة لها تاريخ توقف أو استئناف",
       "suspendResume_one": "مهمة واحدة لها تاريخ توقف أو استئناف: يضيع هذا التاريخ",
       "suspendResume_two": "مهمتان لهما تاريخ توقف أو استئناف: تضيع هذه التواريخ",
@@ -905,8 +899,6 @@
   },
   "yes": "نعم",
   "no": "لا",
-  "days": "ي",
-  "daysLong": "أيام",
   "dayUnitLong_zero": "أيام",
   "dayUnitLong_one": "يوم",
   "dayUnitLong_two": "يومان",
@@ -923,9 +915,6 @@
   "delete": "حذف",
   "properties": "الخصائص",
   "sidebar": {
-    "properties": "الخصائص",
-    "collapse": "طي",
-    "expand": "توسيع",
     "collapseRail": "طي العمود الجانبي",
     "expandRail": "توسيع العمود الجانبي",
     "closeProperties": "إغلاق الخصائص"
@@ -1054,7 +1043,6 @@
     "autoFitColumnsHint": "يُضبط عرض كل عمود في جدول المهام تلقائيًا وفق محتواه. أما العمود الذي تسحبه بنفسك فيحتفظ بعرضك.",
     "autoCalcCPM": "الحساب التلقائي",
     "autoCalcCPMHint": "يعيد حساب الجدول تلقائيًا بمجرد أن يصبح قديمًا، بدلاً من انتظار F5.",
-    "constructionModeSection": "وضع البناء",
     "constructionMode": "تفعيل وضع البناء",
     "constructionModeHint": "تحصل المشاريع الجديدة على تقويم بناء يتضمن العطلات الرسمية الهولندية وعطلة البناء وقوالب المراحل؛ ولا تتغير المشاريع الموجودة.",
     "scrollMode": "التمرير والتكبير",
@@ -1241,11 +1229,6 @@
     "args": "المعطيات",
     "result": "الاستجابة"
   },
-  "confirm": {
-    "newProject": "إنشاء مشروع جديد؟ ستفقد التغييرات غير المحفوظة.",
-    "deleteTask": "هل أنت متأكد من حذف هذه المهمة؟",
-    "unsavedChanges": "ستفقد التغييرات غير المحفوظة. هل تريد المتابعة؟"
-  },
   "recovery": {
     "dialogTitle": "استعادة العمل غير المحفوظ",
     "explanation": "لم يتم إغلاق Open Planner Studio بشكل طبيعي. المستندات التالية بها تغييرات غير محفوظة يمكن استعادتها:",
@@ -1288,7 +1271,6 @@
     "overviewTitle": "المشاريع المفتوحة",
     "openBadge": "{{count}} مفتوح",
     "switchHint": "⌘1–9 للتبديل",
-    "openProject": "فتح مشروع",
     "newOrOpenTitle": "بدء مشروع",
     "newProject": "مشروع جديد",
     "openExistingProject": "فتح مشروع موجود",
@@ -1298,7 +1280,6 @@
     "active": "نشط",
     "tasksWord": "مهام",
     "criticalWord": "حرج",
-    "confirmClose": "يحتوي هذا المستند على تغييرات غير محفوظة. هل تريد الإغلاق على أي حال؟",
     "closeTitle": "تغييرات غير محفوظة",
     "closeBody": "يحتوي '{{name}}' على تغييرات لم تُحفظ بعد.",
     "dontSave": "عدم الحفظ",
@@ -1306,7 +1287,6 @@
     "stillSaving": "جارٍ الحفظ…"
   },
   "feedback": {
-    "buttonTooltip": "إرسال ملاحظات",
     "title": "إرسال ملاحظات",
     "typeBug": "شيء لا يعمل",
     "typeFeature": "فكرة",
@@ -1359,7 +1339,6 @@
     "instructionStep3": "اضغط Ctrl + V (أو Cmd + V على Mac) — سيتم رفع لقطة الشاشة وستظهر في النص.",
     "instructionStep4": "انقر على 'Submit new issue' في الأسفل.",
     "instructionFallback": "تعذّر اللصق؟ لقد حفظنا لقطة الشاشة أيضًا في {{path}} — اسحب هذا الملف إلى مربع النص.",
-    "openButton": "إرسال ملاحظات",
     "openGithub": "موافق، الانتقال إلى GitHub",
     "annotate": "إضافة تعليق",
     "editorDone": "تم",
@@ -1369,7 +1348,6 @@
     "rotateFeature": "اقتراح ميزة جديدة"
   },
   "updates": {
-    "section": "التحديثات",
     "checkButton": "التحقق من التحديثات",
     "dialogTitle": "تحديث البرنامج",
     "currentVersion": "الإصدار الحالي",
@@ -1394,11 +1372,7 @@
     "openDownloads": "فتح صفحة التنزيلات",
     "justUpdated": {
       "title": "أنت على أحدث إصدار!",
-      "smaller": "أصغر بمقدار {{size}} من الإصدار السابق",
-      "larger": "أكبر بمقدار {{size}} من الإصدار السابق",
       "sameSize": "بنفس حجم الإصدار السابق",
-      "daysSincePrevious": "منذ الإصدار السابق: {{count}} يوم",
-      "currentOnly": "أنت تستخدم الآن الإصدار {{version}}",
       "whatsNewButton": "الجديد",
       "newVersion": "إصدار جديد",
       "readGuide": "اقرأ الدليل",
@@ -1444,7 +1418,6 @@
     "kind": {
       "scheduleError": "تعذّر حساب الجدول: {{message}}",
       "missedDeadline": "تم تجاوز الموعد النهائي {{deadline}} — النهاية المبكرة {{finish}}",
-      "violatedConstraint": "القيد {{constraint}} يتجاوزه المنطق (فائض سالب)",
       "constraintLogicConflict": "القيد {{constraint}} يتعارض مع منطق الجدولة",
       "externalSuccessorViolatedSF": "هامش غير كافٍ للخلف الخارجي {{task}} ({{project}}، {{relation}}): ينتهي في موعد أقصاه {{anchor}}، وهذه المهمة لا تبدأ إلا في {{own}}",
       "externalSuccessorViolatedFF": "هامش غير كافٍ للخلف الخارجي {{task}} ({{project}}، {{relation}}): ينتهي في موعد أقصاه {{anchor}}، وهذه المهمة لا تنتهي إلا في {{own}}",
@@ -1627,8 +1600,7 @@
       "confirmDeleteNo": "إلغاء",
       "empty": "لا توجد موارد بعد. أضف واحدًا للبدء.",
       "emptyLinkedTitle": "لا يستخدم هذا المشروع أي موارد من المكتبة بعد.",
-      "emptyLinkedHint": "خصّص واحدًا من عرض المكتبة، أو استخدم «+ مورد جديد» لإنشاء مورد يخص هذا المشروع فقط.",
-      "steps": "المراحل"
+      "emptyLinkedHint": "خصّص واحدًا من عرض المكتبة، أو استخدم «+ مورد جديد» لإنشاء مورد يخص هذا المشروع فقط."
     },
     "compact": {
       "overallocated": "محمّل بشكل زائد",
@@ -1670,7 +1642,6 @@
       "remainingConflictsHint": "تبقى تعارضات الموارد لهذه المهام. راجع الشرح أدناه.",
       "intrinsicOverrun": "{{resource}} يبلغ ذروته عند {{peak}} وحدة/يوم، والسعة {{capacity}} — لا يمكن حل ذلك بالإزاحة.",
       "noChanges": "لا حاجة لنقل أي مهمة — الجدول خالٍ من التعارضات بالفعل.",
-      "notCalculated": "انقر على حساب لإنشاء اقتراح موازنة.",
       "needsCPM": "احسب الجدول أولاً (F5) قبل الموازنة.",
       "colTask": "المهمة",
       "colOldStart": "البداية القديمة",
@@ -1880,10 +1851,8 @@
     "group": {
       "title": "تجميع",
       "addLevel": "+ مستوى",
-      "level": "المستوى {{n}}",
       "direction": "الاتجاه",
-      "noLevels": "بلا تجميع — شجرة WBS",
-      "maxLevels": "حد أقصى مستويين للتجميع"
+      "noLevels": "بلا تجميع — شجرة WBS"
     },
     "sort": {
       "title": "فرز",
@@ -1893,17 +1862,8 @@
       "noLevels": "بلا فرز — ترتيب الشجرة/الشريط"
     },
     "layout": {
-      "saveTitle": "حفظ التخطيط باسم…",
-      "manageTitle": "إدارة التخطيطات",
       "name": "الاسم",
-      "rename": "إعادة تسمية",
       "delete": "حذف",
-      "apply": "تطبيق",
-      "update": "تحديث",
-      "applyConfirm": "تطبيق التخطيط '{{name}}'؟ سيؤدي هذا إلى استبدال الأعمدة/التجميع/الفرز/التصفية/المقياس الحالية.",
-      "missingRefs": "بعض الحقول غير موجودة في هذا المستند وسيتم تخطيها.",
-      "noLayouts": "لا توجد تخطيطات محفوظة بعد.",
-      "activeLayout": "التخطيط",
       "none": "(بلا)",
       "builtinResourceDiagram": "مخطط الموارد",
       "builtinHideCompleted": "إخفاء المكتملة",
@@ -1937,10 +1897,6 @@
     },
     "presentation": {
       "hint": "اضغط Esc أو F11 للخروج من ملء الشاشة."
-    },
-    "splitView": {
-      "primary": "أساسي",
-      "secondary": "ثانوي"
     },
     "dependencyModeHint": "وضع الربط: اسحب من شريط إلى آخر في مخطط جانت لإنشاء علاقة. اضغط Esc للإيقاف.",
     "dependencyModeStop": "إيقاف",

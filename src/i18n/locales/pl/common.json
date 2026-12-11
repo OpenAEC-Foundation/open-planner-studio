@@ -556,10 +556,6 @@
       "summaryRelations_few": "{{count}} relacje z zadaniem sumarycznym: P6 ich nie obsługuje",
       "summaryRelations_many": "{{count}} relacji z zadaniem sumarycznym: P6 ich nie obsługuje",
       "summaryRelations_other": "{{count}} relacji z zadaniem sumarycznym: P6 ich nie obsługuje",
-      "hammocks_one": "{{count}} zadanie typu hamak stało się zwykłym zadaniem",
-      "hammocks_few": "{{count}} zadania typu hamak stały się zwykłymi zadaniami",
-      "hammocks_many": "{{count}} zadań typu hamak stało się zwykłymi zadaniami",
-      "hammocks_other": "{{count}} zadania typu hamak stało się zwykłym zadaniem",
       "suspendResume_one": "{{count}} zadanie z datą wstrzymania lub wznowienia: te daty przepadają",
       "suspendResume_few": "{{count}} zadania z datą wstrzymania lub wznowienia: te daty przepadają",
       "suspendResume_many": "{{count}} zadań z datą wstrzymania lub wznowienia: te daty przepadają",
@@ -679,8 +675,6 @@
   },
   "yes": "Tak",
   "no": "Nie",
-  "days": "d",
-  "daysLong": "dni",
   "dayUnitLong_one": "dzień",
   "dayUnitLong_few": "dni",
   "dayUnitLong_many": "dni",
@@ -695,9 +689,6 @@
   "delete": "Usuń",
   "properties": "Właściwości",
   "sidebar": {
-    "properties": "Właściwości",
-    "collapse": "Zwiń",
-    "expand": "Rozwiń",
     "collapseRail": "Zwiń kolumnę boczną",
     "expandRail": "Rozwiń kolumnę boczną",
     "closeProperties": "Zamknij właściwości"
@@ -826,7 +817,6 @@
     "autoFitColumnsHint": "Każda kolumna tabeli zadań dopasowuje szerokość do swojej zawartości; kolumna, którą sam przeciągniesz, zachowuje Twoją szerokość.",
     "autoCalcCPM": "Oblicz automatycznie",
     "autoCalcCPMHint": "Automatycznie przelicza harmonogram, gdy tylko stanie się nieaktualny, zamiast czekać na F5.",
-    "constructionModeSection": "Tryb budowlany",
     "constructionMode": "Włącz tryb budowlany",
     "constructionModeHint": "Nowe projekty dostają kalendarz budowlany z holenderskimi świętami, urlop budowlany i szablony faz; istniejące projekty się nie zmieniają.",
     "scrollMode": "Przewijanie i powiększanie",
@@ -1013,11 +1003,6 @@
     "args": "Argumenty",
     "result": "Odpowiedź"
   },
-  "confirm": {
-    "newProject": "Utworzyć nowy projekt? Niezapisane zmiany zostaną utracone.",
-    "deleteTask": "Czy na pewno chcesz usunąć to zadanie?",
-    "unsavedChanges": "Niezapisane zmiany zostaną utracone. Kontynuować?"
-  },
   "recovery": {
     "dialogTitle": "Przywróć niezapisaną pracę",
     "explanation": "Open Planner Studio nie zostało zamknięte poprawnie. Poniższe dokumenty miały niezapisane zmiany, które można przywrócić:",
@@ -1058,7 +1043,6 @@
     "overviewTitle": "Otwarte projekty",
     "openBadge": "Otwarte: {{count}}",
     "switchHint": "⌘1–9 aby przełączyć",
-    "openProject": "Otwórz projekt",
     "newOrOpenTitle": "Rozpocznij projekt",
     "newProject": "Nowy projekt",
     "openExistingProject": "Otwórz istniejący projekt",
@@ -1068,7 +1052,6 @@
     "active": "Aktywny",
     "tasksWord": "zadania",
     "criticalWord": "krytyczne",
-    "confirmClose": "Ten dokument ma niezapisane zmiany. Zamknąć mimo to?",
     "closeTitle": "Niezapisane zmiany",
     "closeBody": "„{{name}}” ma zmiany, które nie zostały jeszcze zapisane.",
     "dontSave": "Nie zapisuj",
@@ -1076,7 +1059,6 @@
     "stillSaving": "Wciąż się zapisuje…"
   },
   "feedback": {
-    "buttonTooltip": "Wyślij opinię",
     "title": "Wyślij opinię",
     "typeBug": "Coś nie działa",
     "typeFeature": "Pomysł",
@@ -1129,7 +1111,6 @@
     "instructionStep3": "Naciśnij Ctrl + V (Cmd + V na Mac) — zrzut ekranu zostanie przesłany i pojawi się w tekście.",
     "instructionStep4": "Kliknij „Submit new issue” na dole.",
     "instructionFallback": "Wklejanie nie działa? Zrzut ekranu zapisaliśmy również w {{path}} — przeciągnij ten plik do pola tekstowego.",
-    "openButton": "Wyślij opinię",
     "openGithub": "OK, przejdź do GitHub",
     "annotate": "Zaznacz",
     "editorDone": "Gotowe",
@@ -1139,7 +1120,6 @@
     "rotateFeature": "Zaproponuj nową funkcję"
   },
   "updates": {
-    "section": "Aktualizacje",
     "checkButton": "Sprawdź aktualizacje",
     "dialogTitle": "Aktualizacja oprogramowania",
     "currentVersion": "Bieżąca wersja",
@@ -1164,11 +1144,7 @@
     "openDownloads": "Otwórz stronę pobierania",
     "justUpdated": {
       "title": "Masz najnowszą wersję!",
-      "smaller": "{{size}} mniej niż poprzednia wersja",
-      "larger": "{{size}} więcej niż poprzednia wersja",
       "sameSize": "Taki sam rozmiar jak poprzednia wersja",
-      "daysSincePrevious": "Od poprzedniego wydania: {{count}} dni",
-      "currentOnly": "Używasz teraz wersji {{version}}",
       "whatsNewButton": "Co nowego",
       "newVersion": "Nowa wersja",
       "readGuide": "Przeczytaj przewodnik",
@@ -1210,7 +1186,6 @@
     "kind": {
       "scheduleError": "Nie udało się obliczyć harmonogramu: {{message}}",
       "missedDeadline": "Przekroczono termin {{deadline}} — najwcześniejsze zakończenie {{finish}}",
-      "violatedConstraint": "Ograniczenie {{constraint}} jest nadpisywane przez logikę (ujemny zapas)",
       "constraintLogicConflict": "Ograniczenie {{constraint}} koliduje z logiką harmonogramowania",
       "externalSuccessorViolatedSF": "Za mała rezerwa dla zewnętrznego następnika {{task}} ({{project}}, {{relation}}): kończy się najpóźniej {{anchor}}, to zadanie rozpoczyna się dopiero {{own}}",
       "externalSuccessorViolatedFF": "Za mała rezerwa dla zewnętrznego następnika {{task}} ({{project}}, {{relation}}): kończy się najpóźniej {{anchor}}, to zadanie kończy się dopiero {{own}}",
@@ -1389,8 +1364,7 @@
       "confirmDeleteNo": "Anuluj",
       "empty": "Brak zasobów. Dodaj jeden, aby zacząć.",
       "emptyLinkedTitle": "Ten projekt nie korzysta jeszcze z żadnych zasobów z biblioteki.",
-      "emptyLinkedHint": "Przypisz jeden z widoku Biblioteka albo użyj „+ Nowy zasób”, aby utworzyć zasób należący wyłącznie do tego projektu.",
-      "steps": "Kroki"
+      "emptyLinkedHint": "Przypisz jeden z widoku Biblioteka albo użyj „+ Nowy zasób”, aby utworzyć zasób należący wyłącznie do tego projektu."
     },
     "compact": {
       "overallocated": "Przeciążony",
@@ -1430,7 +1404,6 @@
       "remainingConflictsHint": "Dla tych zadań nadal występują konflikty zasobów. Zobacz szczegóły poniżej.",
       "intrinsicOverrun": "{{resource}}: szczyt {{peak}} jedn./dzień, zdolność to {{capacity}} — nie da się tego rozwiązać przesunięciem.",
       "noChanges": "Żadne zadania nie wymagają przesunięcia — harmonogram jest już wolny od konfliktów.",
-      "notCalculated": "Kliknij Oblicz, aby utworzyć propozycję bilansowania.",
       "needsCPM": "Najpierw przelicz harmonogram (F5), zanim zbilansujesz zasoby.",
       "colTask": "Zadanie",
       "colOldStart": "Poprzedni start",
@@ -1634,10 +1607,8 @@
     "group": {
       "title": "Grupuj",
       "addLevel": "+ poziom",
-      "level": "Poziom {{n}}",
       "direction": "Kierunek",
-      "noLevels": "Brak grupowania — drzewo WBS",
-      "maxLevels": "Maksymalnie 2 poziomy grupowania"
+      "noLevels": "Brak grupowania — drzewo WBS"
     },
     "sort": {
       "title": "Sortuj",
@@ -1647,17 +1618,8 @@
       "noLevels": "Brak sortowania — kolejność drzewa/pasm"
     },
     "layout": {
-      "saveTitle": "Zapisz układ jako…",
-      "manageTitle": "Zarządzaj układami",
       "name": "Nazwa",
-      "rename": "Zmień nazwę",
       "delete": "Usuń",
-      "apply": "Zastosuj",
-      "update": "Aktualizuj",
-      "applyConfirm": "Zastosować układ „{{name}}”? Spowoduje to zastąpienie bieżących kolumn/grupowania/sortowania/filtra/skali.",
-      "missingRefs": "Niektóre pola nie istnieją w tym dokumencie i zostaną pominięte.",
-      "noLayouts": "Brak zapisanych układów.",
-      "activeLayout": "Układ",
       "none": "(brak)",
       "builtinResourceDiagram": "Diagram zasobów",
       "builtinHideCompleted": "Ukryj ukończone",
@@ -1691,10 +1653,6 @@
     },
     "presentation": {
       "hint": "Naciśnij Esc lub F11, aby wyjść z trybu pełnoekranowego."
-    },
-    "splitView": {
-      "primary": "Główny",
-      "secondary": "Dodatkowy"
     },
     "dependencyModeHint": "Tryb połączeń: przeciągnij od jednego paska do drugiego na wykresie Gantta, aby utworzyć relację. Esc kończy.",
     "dependencyModeStop": "Zakończ",

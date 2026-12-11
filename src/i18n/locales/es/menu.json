@@ -247,10 +247,8 @@
   "projectInfo": {
     "title": "Ajustes del proyecto",
     "name": "Nombre del proyecto",
-    "number": "Número del proyecto",
     "description": "Descripción",
     "author": "Autor",
-    "company": "Empresa",
     "startDate": "Fecha de inicio",
     "endDate": "Fecha de fin",
     "defaultWorkRule": "Tipo de tarea predeterminado",

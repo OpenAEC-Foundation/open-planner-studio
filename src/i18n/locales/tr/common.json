@@ -356,8 +356,6 @@
       "baselines_other": "{{count}} temel plan",
       "summaryRelations_one": "{{count}} özet görevle ilişki: P6 bu ilişkiyi tanımaz",
       "summaryRelations_other": "{{count}} özet görevle ilişki: P6 bu ilişkileri tanımaz",
-      "hammocks_one": "{{count}} hamak görevi normal bir göreve dönüştü",
-      "hammocks_other": "{{count}} hamak görevi normal görevlere dönüştü",
       "suspendResume_one": "{{count}} görevde durdurma veya devam tarihi var: bu tarihler kaybolur",
       "suspendResume_other": "{{count}} görevde durdurma veya devam tarihi var: bu tarihler kaybolur",
       "priorities_one": "{{count}} görev önceliği kaybolur",
@@ -453,8 +451,6 @@
   },
   "yes": "Evet",
   "no": "Hayır",
-  "days": "g",
-  "daysLong": "gün",
   "dayUnitLong_one": "gün",
   "dayUnitLong_other": "gün",
   "ok": "Tamam",
@@ -467,9 +463,6 @@
   "delete": "Sil",
   "properties": "Özellikler",
   "sidebar": {
-    "properties": "Özellikler",
-    "collapse": "Daralt",
-    "expand": "Genişlet",
     "collapseRail": "Yan sütunu daralt",
     "expandRail": "Yan sütunu genişlet",
     "closeProperties": "Özellikleri kapat"
@@ -598,7 +591,6 @@
     "autoFitColumnsHint": "Görev tablosunun her sütunu genişliğini içeriğine göre ayarlar; kendiniz sürüklediğiniz sütun sizin genişliğinizi korur.",
     "autoCalcCPM": "Otomatik hesapla",
     "autoCalcCPMHint": "Plan güncel olmadığında F5'i beklemek yerine otomatik olarak yeniden hesaplar.",
-    "constructionModeSection": "İnşaat modu",
     "constructionMode": "İnşaat modunu etkinleştir",
     "constructionModeHint": "Yeni projeler; Hollanda resmi tatillerini, inşaat tatilini ve aşama şablonlarını içeren bir inşaat takvimi alır. Mevcut projeler değişmez.",
     "scrollMode": "Kaydırma ve yakınlaştırma",
@@ -785,11 +777,6 @@
     "args": "Bağımsız değişkenler",
     "result": "Yanıt"
   },
-  "confirm": {
-    "newProject": "Yeni proje oluşturulsun mu? Kaydedilmemiş değişiklikler kaybolacak.",
-    "deleteTask": "Bu görevi silmek istediğinizden emin misiniz?",
-    "unsavedChanges": "Kaydedilmemiş değişiklikler kaybolacak. Devam edilsin mi?"
-  },
   "recovery": {
     "dialogTitle": "Kaydedilmemiş çalışmayı geri yükle",
     "explanation": "Open Planner Studio normal şekilde kapanmadı. Aşağıdaki belgelerde geri yüklenebilecek kaydedilmemiş değişiklikler vardı:",
@@ -828,7 +815,6 @@
     "overviewTitle": "Açık projeler",
     "openBadge": "{{count}} açık",
     "switchHint": "Geçiş için ⌘1–9",
-    "openProject": "Proje aç",
     "newOrOpenTitle": "Proje başlat",
     "newProject": "Yeni proje",
     "openExistingProject": "Mevcut projeyi aç",
@@ -838,7 +824,6 @@
     "active": "Etkin",
     "tasksWord": "görev",
     "criticalWord": "kritik",
-    "confirmClose": "Bu belgede kaydedilmemiş değişiklikler var. Yine de kapatılsın mı?",
     "closeTitle": "Kaydedilmemiş değişiklikler",
     "closeBody": "'{{name}}' belgesinde henüz kaydedilmemiş değişiklikler var.",
     "dontSave": "Kaydetme",
@@ -846,7 +831,6 @@
     "stillSaving": "Hâlâ kaydediliyor…"
   },
   "feedback": {
-    "buttonTooltip": "Geri bildirim gönder",
     "title": "Geri bildirim gönder",
     "typeBug": "Bir şey çalışmıyor",
     "typeFeature": "Fikir",
@@ -899,7 +883,6 @@
     "instructionStep3": "Ctrl + V (Mac'te Cmd + V) tuşlarına basın — ekran görüntünüz yüklenir ve metinde görünür.",
     "instructionStep4": "Altta 'Submit new issue'a tıklayın.",
     "instructionFallback": "Yapıştıramıyor musunuz? Ekran görüntüsünü {{path}} konumuna da kaydettik — o dosyayı metin alanına sürükleyin.",
-    "openButton": "Geri bildirim ver",
     "openGithub": "Tamam, GitHub'a git",
     "annotate": "Not ekle",
     "editorDone": "Bitti",
@@ -909,7 +892,6 @@
     "rotateFeature": "Yeni bir özellik ekle"
   },
   "updates": {
-    "section": "Güncellemeler",
     "checkButton": "Güncellemeleri denetle",
     "dialogTitle": "Yazılım güncellemesi",
     "currentVersion": "Mevcut sürüm",
@@ -934,11 +916,7 @@
     "openDownloads": "İndirme sayfasını aç",
     "justUpdated": {
       "title": "Güncelsiniz!",
-      "smaller": "Önceki sürümden {{size}} daha küçük",
-      "larger": "Önceki sürümden {{size}} daha büyük",
       "sameSize": "Önceki sürümle aynı boyutta",
-      "daysSincePrevious": "Önceki sürümden bu yana: {{count}} gün",
-      "currentOnly": "Şu anda {{version}} sürümünü kullanıyorsunuz",
       "whatsNewButton": "Yenilikler",
       "newVersion": "Yeni sürüm",
       "readGuide": "Kılavuzu oku",
@@ -976,7 +954,6 @@
     "kind": {
       "scheduleError": "Program hesaplanamadı: {{message}}",
       "missedDeadline": "Son tarih {{deadline}} kaçırıldı — erken bitiş {{finish}}",
-      "violatedConstraint": "{{constraint}} kısıtlaması mantık tarafından aşılıyor (negatif bolluk)",
       "constraintLogicConflict": "Kısıtlama {{constraint}} planlama mantığıyla çakışıyor",
       "externalSuccessorViolatedSF": "Dış ardıl {{task}} ({{project}}, {{relation}}) için çok sıkı: en geç {{anchor}} tarihinde bitiyor, bu görev ancak {{own}} tarihinde başlıyor",
       "externalSuccessorViolatedFF": "Dış ardıl {{task}} ({{project}}, {{relation}}) için çok sıkı: en geç {{anchor}} tarihinde bitiyor, bu görev ancak {{own}} tarihinde bitiyor",
@@ -1151,8 +1128,7 @@
       "confirmDeleteNo": "İptal",
       "empty": "Henüz kaynak yok. Başlamak için bir tane ekleyin.",
       "emptyLinkedTitle": "Bu proje henüz kitaplık kaynağı kullanmıyor.",
-      "emptyLinkedHint": "Kitaplık görünümünden bir tane atayın veya yalnızca bu projeye ait bir kaynak oluşturmak için “+ Yeni kaynak” kullanın.",
-      "steps": "Adımlar"
+      "emptyLinkedHint": "Kitaplık görünümünden bir tane atayın veya yalnızca bu projeye ait bir kaynak oluşturmak için “+ Yeni kaynak” kullanın."
     },
     "compact": {
       "overallocated": "Aşırı yüklü",
@@ -1190,7 +1166,6 @@
       "remainingConflictsHint": "Bu görevlerde kaynak çakışmaları devam ediyor. Aşağıdaki açıklamaya bakın.",
       "intrinsicOverrun": "{{resource}} zirvede {{peak}} birim/gün istiyor, kapasite {{capacity}} — kaydırarak çözülemez.",
       "noChanges": "Hiçbir görevin taşınması gerekmiyor — plan zaten çakışmasız.",
-      "notCalculated": "Bir dengeleme önerisi oluşturmak için Hesapla'ya tıklayın.",
       "needsCPM": "Dengelemeden önce planı hesaplayın (F5).",
       "colTask": "Görev",
       "colOldStart": "Eski başlangıç",
@@ -1388,10 +1363,8 @@
     "group": {
       "title": "Grupla",
       "addLevel": "+ düzey",
-      "level": "Düzey {{n}}",
       "direction": "Yön",
-      "noLevels": "Gruplama yok — WBS ağacı",
-      "maxLevels": "En fazla 2 gruplama düzeyi"
+      "noLevels": "Gruplama yok — WBS ağacı"
     },
     "sort": {
       "title": "Sırala",
@@ -1401,17 +1374,8 @@
       "noLevels": "Sıralama yok — ağaç/bant sırası"
     },
     "layout": {
-      "saveTitle": "Düzeni farklı kaydet…",
-      "manageTitle": "Düzenleri yönet",
       "name": "Ad",
-      "rename": "Yeniden adlandır",
       "delete": "Sil",
-      "apply": "Uygula",
-      "update": "Güncelle",
-      "applyConfirm": "'{{name}}' düzeni uygulansın mı? Bu, mevcut sütunları/gruplamayı/sıralamayı/filtreyi/ölçeği değiştirir.",
-      "missingRefs": "Bazı alanlar bu belgede yok ve atlanacak.",
-      "noLayouts": "Henüz kaydedilmiş düzen yok.",
-      "activeLayout": "Düzen",
       "none": "(yok)",
       "builtinResourceDiagram": "Kaynak diyagramı",
       "builtinHideCompleted": "Tamamlananları gizle",
@@ -1445,10 +1409,6 @@
     },
     "presentation": {
       "hint": "Tam ekrandan çıkmak için Esc veya F11'e basın."
-    },
-    "splitView": {
-      "primary": "Birincil",
-      "secondary": "İkincil"
     },
     "dependencyModeHint": "Bağlantı modu: Gantt'ta bir çubuktan diğerine sürükleyerek ilişki oluşturun. Durdurmak için Esc.",
     "dependencyModeStop": "Durdur",

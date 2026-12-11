@@ -107,7 +107,7 @@ export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
 
-export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings'];
+export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings', 'ifcWorkingExceptionRepairs'];
 
 const MODEL_KEYS = {
   project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, resourceCalendars: true,
@@ -118,7 +118,7 @@ const MODEL_KEYS = {
   xerOrigin: true, xerSourceArchive: true, ifcSource: true, pendingIfcSource: true, ifcLegacySchemaLoss: true, ifcUnreadableJson: true, ifcTextReadings: true, recoveryForeignSource: true,
   xerSourceProjectId: true, xerArchiveIssue: true, xerMissingPlannedStarts: true, p6xmlReport: true, msProjectReport: true,
   minuteModelPending: true, withheldTaskTimeFields: true, xerSourceArchiveStorage: true,
-  ifcPlanningRepairs: true,
+  ifcPlanningRepairs: true, ifcWorkingExceptionRepairs: true,
 } as const satisfies Record<ModelKey, true>;
 
 export const ALL_MODEL_KEYS = Object.keys(MODEL_KEYS) as ModelKey[];
