@@ -475,8 +475,8 @@
    "pad": "public/examples/showcase-appartementencomplex.ifc",
    "invoerSha256": "640148841af8121592aefa4f77d487516d1611b1f8276975f4e3d649939d26ca",
    "filePath": "showcase-appartementencomplex.ifc",
-   "opslaanSha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-   "opslaanLengte": 481752,
+   "opslaanSha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+   "opslaanLengte": 481780,
    "meldingen": [],
    "acties": [
     {
@@ -485,8 +485,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "showcase-appartementencomplex.ifc",
@@ -499,8 +499,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "kopie-showcase-appartementencomplex.ifc",
@@ -514,8 +514,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "showcase-appartementencomplex.ifc",
@@ -531,8 +531,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "<map>/showcase-appartementencomplex.ifc",
@@ -549,8 +549,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "showcase-appartementencomplex.ifc",
@@ -566,8 +566,8 @@
    "pad": "public/examples/showcase-rijwoningen-de-akkers.ifc",
    "invoerSha256": "535d01317fbb056da6f3d0870a8bd655dc445635b603ae1e4f46e3f6e9368b34",
    "filePath": "showcase-rijwoningen-de-akkers.ifc",
-   "opslaanSha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-   "opslaanLengte": 169883,
+   "opslaanSha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+   "opslaanLengte": 169896,
    "meldingen": [],
    "acties": [
     {
@@ -576,8 +576,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -590,8 +590,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "kopie-showcase-rijwoningen-de-akkers.ifc",
@@ -605,8 +605,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -622,8 +622,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "<map>/showcase-rijwoningen-de-akkers.ifc",
@@ -640,8 +640,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -2568,8 +2568,8 @@
    "pad": "examples/showcase-appartementencomplex.ifc",
    "invoerSha256": "640148841af8121592aefa4f77d487516d1611b1f8276975f4e3d649939d26ca",
    "filePath": "showcase-appartementencomplex.ifc",
-   "opslaanSha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-   "opslaanLengte": 481752,
+   "opslaanSha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+   "opslaanLengte": 481780,
    "meldingen": [],
    "acties": [
     {
@@ -2578,8 +2578,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "showcase-appartementencomplex.ifc",
@@ -2592,8 +2592,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "kopie-showcase-appartementencomplex.ifc",
@@ -2607,8 +2607,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "showcase-appartementencomplex.ifc",
@@ -2624,8 +2624,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "<map>/showcase-appartementencomplex.ifc",
@@ -2642,8 +2642,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "a69efe334de22ee7b6bf5cc7944fbaa0d2400dd6578f521089472e92d7b40405",
-       "lengte": 481752
+       "sha256": "680ce517c988618177d78e3a804994d35821e2356be5f92ac4ce7fd65c9a425e",
+       "lengte": 481780
       }
      ],
      "filePath": "showcase-appartementencomplex.ifc",
@@ -2750,8 +2750,8 @@
    "pad": "examples/showcase-rijwoningen-de-akkers.ifc",
    "invoerSha256": "535d01317fbb056da6f3d0870a8bd655dc445635b603ae1e4f46e3f6e9368b34",
    "filePath": "showcase-rijwoningen-de-akkers.ifc",
-   "opslaanSha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-   "opslaanLengte": 169883,
+   "opslaanSha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+   "opslaanLengte": 169896,
    "meldingen": [],
    "acties": [
     {
@@ -2760,8 +2760,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -2774,8 +2774,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "kopie-showcase-rijwoningen-de-akkers.ifc",
@@ -2789,8 +2789,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -2806,8 +2806,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "<map>/showcase-rijwoningen-de-akkers.ifc",
@@ -2824,8 +2824,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "98c45ac140bf40a548b1dc77761851207c6c1fc96a3354d0180fe9ffb0dbdd75",
-       "lengte": 169883
+       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
+       "lengte": 169896
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
