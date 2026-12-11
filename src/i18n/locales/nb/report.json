@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Skrifttype:",
   "timelineColumns_one": "{{count}} side",
   "timelineColumns_other": "{{count}} sider",
-  "exportPDF": "Eksporter PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "ressursdiagram",
@@ -52,7 +51,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurve",
     "taskName": "Aktivitetsnavn",
     "start": "Start",
@@ -132,8 +130,8 @@
     "pageBreakPerResource": "Hver ressurs på en ny side",
     "includeUnassigned": "Ta med aktiviteter uten ressurs",
     "groupByType": "Grupper etter ressurstype",
-    "showAssignmentColumns": "Vis enh./d og kurve",
-    "columnsDropped": "Kolonnene Enh./d og Kurve er utelatt. Tabellen ga for lite plass til tidsaksen. For mer plass: velg større eller liggende papir, en mindre skriftstørrelse eller en smalere tabell.",
+    "showAssignmentColumns": "Vis kolonnene {{units}} og {{curve}}",
+    "columnsDropped": "Kolonnene {{units}} og {{curve}} er utelatt. Tabellen ga for lite plass til tidsaksen. For mer plass: velg større eller liggende papir, en mindre skriftstørrelse eller en smalere tabell.",
     "emptyPeriod": "Ingen aktiviteter i den egne perioden — velg andre datoer eller slå av Egen periode.",
     "outsidePeriod": "Utenfor perioden:",
     "empty": "Ingen ressurstilordninger — tilordne først ressurser til aktiviteter.",
@@ -365,7 +363,6 @@
     "resourceAssignments": {
       "title": "Ressurstilordninger",
       "resource": "Ressurs",
-      "units": "Tildelingsenh./dag",
       "resources": "Ressurser",
       "assignments": "Tilordninger",
       "unassigned": "Aktiviteter uten ressurs",

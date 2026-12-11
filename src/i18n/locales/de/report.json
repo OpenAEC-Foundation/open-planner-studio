@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Schriftart:",
   "timelineColumns_one": "{{count}} Seite",
   "timelineColumns_other": "{{count}} Seiten",
-  "exportPDF": "PDF exportieren",
   "fileSuffix": {
     "gantt": "Terminplan",
     "resourceGantt": "Ressourcendiagramm",
@@ -52,7 +51,6 @@
   },
   "tableHeaders": {
     "wbs": "PSP",
-    "unitsPerDay": "Einh./T",
     "curve": "Kurve",
     "taskName": "Vorgangsname",
     "start": "Anfang",
@@ -132,8 +130,8 @@
     "pageBreakPerResource": "Jede Ressource auf einer neuen Seite",
     "includeUnassigned": "Vorgänge ohne Ressource einbeziehen",
     "groupByType": "Nach Ressourcentyp gruppieren",
-    "showAssignmentColumns": "Einheiten/Tag und Kurve anzeigen",
-    "columnsDropped": "Die Spalten Einh./T und Kurve wurden weggelassen: die Tabelle ließ zu wenig Platz für die Zeitachse. Mehr Platz geben ein größeres Papier oder Querformat, eine kleinere Schriftgröße oder eine schmalere Tabelle.",
+    "showAssignmentColumns": "Spalten {{units}} und {{curve}} anzeigen",
+    "columnsDropped": "Die Spalten {{units}} und {{curve}} wurden weggelassen: die Tabelle ließ zu wenig Platz für die Zeitachse. Mehr Platz geben ein größeres Papier oder Querformat, eine kleinere Schriftgröße oder eine schmalere Tabelle.",
     "emptyPeriod": "Keine Vorgänge im eigenen Zeitraum — wählen Sie andere Daten oder schalten Sie Eigener Zeitraum aus.",
     "outsidePeriod": "Außerhalb des Zeitraums:",
     "empty": "Keine Ressourcenzuweisungen — weisen Sie zuerst Ressourcen zu Vorgängen zu.",
@@ -365,7 +363,6 @@
     "resourceAssignments": {
       "title": "Ressourcenzuweisungen",
       "resource": "Ressource",
-      "units": "Einh./Tag",
       "resources": "Ressourcen",
       "assignments": "Zuweisungen",
       "unassigned": "Vorgänge ohne Ressource",

@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Fontti:",
   "timelineColumns_one": "{{count}} sivu",
   "timelineColumns_other": "{{count}} sivua",
-  "exportPDF": "Vie PDF",
   "fileSuffix": {
     "gantt": "aikataulu",
     "resourceGantt": "resurssikaavio",
@@ -52,7 +51,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Kuormitusaste/pv",
     "curve": "Käyrä",
     "taskName": "Tehtävän nimi",
     "start": "Alku",
@@ -132,8 +130,8 @@
     "pageBreakPerResource": "Jokainen resurssi omalle sivulle",
     "includeUnassigned": "Sisällytä tehtävät ilman resurssia",
     "groupByType": "Ryhmittele resurssityypin mukaan",
-    "showAssignmentColumns": "Näytä kuormitusaste/pv ja käyrä",
-    "columnsDropped": "Sarakkeet Kuormitusaste/pv ja Käyrä on jätetty pois: taulukko jätti aikajanalle liian vähän tilaa. Suurempi paperi tai vaakasuunta, pienempi fonttikoko tai kapeampi taulukko antaa lisää tilaa.",
+    "showAssignmentColumns": "Näytä sarakkeet {{units}} ja {{curve}}",
+    "columnsDropped": "Sarakkeet {{units}} ja {{curve}} on jätetty pois: taulukko jätti aikajanalle liian vähän tilaa. Suurempi paperi tai vaakasuunta, pienempi fonttikoko tai kapeampi taulukko antaa lisää tilaa.",
     "emptyPeriod": "Omalla aikajaksolla ei ole tehtäviä — valitse muut päivämäärät tai poista Oma aikajakso käytöstä.",
     "outsidePeriod": "Aikajakson ulkopuolella:",
     "empty": "Ei resurssikohdistuksia — kohdista ensin resursseja tehtäviin.",
@@ -365,7 +363,6 @@
     "resourceAssignments": {
       "title": "Resurssikohdistukset",
       "resource": "Resurssi",
-      "units": "Kuormitusaste/pv",
       "resources": "Resurssit",
       "assignments": "Resurssikohdistukset",
       "unassigned": "Tehtävät ilman resurssia",

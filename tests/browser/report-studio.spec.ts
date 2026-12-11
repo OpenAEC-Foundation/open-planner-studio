@@ -690,10 +690,10 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-switch="groupByType"]').click();
   await expect.poll(async () => (await saved()).resourceGantt).toMatchObject({ includeUnassigned: false, groupByType: false });
   await page.locator('[data-rs-step-head="bars"]').click();
-  await expect(page.locator('[data-rs-summary="columns"]')).toHaveText(/^3\D.*(Units\/d|Eenh\.\/d).*Curve/);
-  const unitsHead = page0.locator('text', { hasText: /^(Units\/d|Eenh\.\/d)$/ }).first();
+  await expect(page.locator('[data-rs-summary="columns"]')).toHaveText(/^3\D.*(Units|Inzet).*Curve/);
+  const unitsHead = page0.locator('text', { hasText: /^(Units|Inzet)$/ }).first();
   await unitsHead.hover();
-  await expect(page.locator('[data-rs-region-label]')).toHaveText(/^(Columns|Kolommen) · (Units\/d|Eenh\.\/d)$/);
+  await expect(page.locator('[data-rs-region-label]')).toHaveText(/^(Columns|Kolommen) · (Units|Inzet)$/);
   await unitsHead.click();
   await expect(page.locator('[data-rs-step-body="tasks"]')).toBeVisible();
   await expect(page.locator('[data-rs-option="showAssignmentColumns"]')).toBeFocused();
@@ -1132,7 +1132,7 @@ test('rapport-studio: de gekozen rapportletter staat in de PDF en blijft na een 
   await page.evaluate(id => { window.__OPS__!.store.getState().updateTask(id, { name: '施工 Lettertaak' }); }, letterTaskId);
   await expect(tableReport).toContainText('施工 Lettertaak');
   const rasterDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+  await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
   const rasterPdf = await readPdf(await rasterDownload);
   expect(type0BaseFonts(rasterPdf)).not.toContainEqual(expect.stringMatching(/LiberationSans/));
   const shotFamilies = await page.evaluate(() => ((window as Window & { __opsDomShots?: string[] }).__opsDomShots ?? [])

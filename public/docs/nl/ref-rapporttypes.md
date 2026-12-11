@@ -4,11 +4,11 @@ Elk rapport op het tabblad *Rapport*, met de opties die erbij horen: wat ze doen
 
 ## Zo werkt het rapportvenster
 
-Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links een zijbalk met de keuzelijst *Rapporttype*, vijf stappen en onderaan de knop *PDF exporteren*; rechts staat het papier. Bij de andere rapporten staat links de kolom *Rapportage* met de keuzelijst *Rapporttype*, het blok *Overzicht* met tellingen, het blok *Rapportopties* en onderaan de knop *Exporteer PDF*; rechts staat het rapport. Wat je op het scherm ziet, komt in de PDF.
+Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links een zijbalk met de keuzelijst *Rapporttype*, vijf stappen en onderaan de knop *PDF exporteren*; rechts staat het papier. Bij de andere rapporten staat links de kolom *Rapportage* met de keuzelijst *Rapporttype*, het blok *Overzicht* met tellingen, het blok *Rapportopties* en onderaan de knop *PDF exporteren*; rechts staat het rapport. Wat je op het scherm ziet, komt in de PDF.
 
 **Rapporttype** — welk rapport je ziet. Keuze uit elf rapporten. Standaard: *Gantt-afdruk*. Waar: *Rapport*, bovenaan de zijbalk of de kolom *Rapportage*.
 
-**PDF exporteren** en **Exporteer PDF** — maken de PDF. Effect: er komt alleen een PDF; de app stuurt niets naar een printer. Is de planning verouderd, dan rekent de app eerst door. Geeft de berekening een fout, bijvoorbeeld door een kring in de relaties, dan maakt de knop geen bestand en toont hij de fout. Waar: *Rapport*, onderaan de zijbalk of de kolom *Rapportage*.
+**PDF exporteren** — maakt de PDF. Effect: er komt alleen een PDF; de app stuurt niets naar een printer. Is de planning verouderd, dan rekent de app eerst door. Geeft de berekening een fout, bijvoorbeeld door een kring in de relaties, dan maakt de knop geen bestand en toont hij de fout. Waar: *Rapport*, onderaan de zijbalk of de kolom *Rapportage*.
 
 **Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Bedrijf, logo en contactgegevens horen wel bij het project: die pas je aan in *Projectinstellingen*.
 
@@ -41,7 +41,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 - **Elke resource op een nieuwe pagina** — Standaard: uit. Effect: elke resource begint op een nieuwe pagina, zodat je een blad per ploeg of medewerker kunt uitdelen.
 - **Taken zonder resource meenemen** — Standaard: uit. Effect: de taken zonder resource komen als laatste band, om te zien wat nog niemand heeft.
 - **Groeperen op resourcetype** — Standaard: uit. Effect: eerst een band per resourcetype (arbeid, ploeg, onderaannemer, materieel, materiaal), daarbinnen per resource.
-- **Eenheden/dag en curve tonen** — Standaard: aan. Effect: de kolommen *Eenh./d* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Eenh./d en Curve zijn weggelaten: …*.
+- **Kolommen Inzet en Curve tonen** — Standaard: aan. Effect: de kolommen *Inzet* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Inzet en Curve zijn weggelaten: …*.
 
 ### Kolommen
 
@@ -211,7 +211,7 @@ Per resource de activiteiten waaraan hij hangt: wat doet deze ploeg of kraan? Op
 
 **Voltooide taken meenemen** — Standaard: uit. Effect: aan neemt ook de toewijzingen van voltooide activiteiten mee.
 
-De rijen staan per resource, en binnen een resource op start. Het blok *Overzicht* telt *Resources*, *Toewijzingen* en *Taken zonder resource*. De kolommen zijn *Resource*, *Type*, *WBS*, *Naam*, *Start*, *Einde*, *Rest*, *Eenh./dag*, *Volt.*, *Kritiek* en *Status*. *Resource* en *Type* staan alleen op de eerste rij van een resource. De status per rij is dezelfde als bij het Voortgangsrapport: *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
+De rijen staan per resource, en binnen een resource op start. Het blok *Overzicht* telt *Resources*, *Toewijzingen* en *Taken zonder resource*. De kolommen zijn *Resource*, *Type*, *WBS*, *Naam*, *Start*, *Einde*, *Rest*, *Inzet*, *Volt.*, *Kritiek* en *Status*. *Resource* en *Type* staan alleen op de eerste rij van een resource. De status per rij is dezelfde als bij het Voortgangsrapport: *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
 
 ## WBS-samenvatting
 

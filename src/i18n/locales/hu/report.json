@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Betűtípus:",
   "timelineColumns_one": "{{count}} oldal",
   "timelineColumns_other": "{{count}} oldal",
-  "exportPDF": "PDF exportálás",
   "fileSuffix": {
     "gantt": "ütemezés",
     "resourceGantt": "erőforrás-diagram",
@@ -52,7 +51,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Hozz. mennyiség/nap",
     "curve": "Görbe",
     "taskName": "Tevékenységnév",
     "start": "Kezdés",
@@ -132,8 +130,8 @@
     "pageBreakPerResource": "Minden erőforrás új oldalon",
     "includeUnassigned": "Erőforrás nélküli tevékenységek belefoglalása",
     "groupByType": "Csoportosítás erőforrástípus szerint",
-    "showAssignmentColumns": "Hozzárendelt mennyiség/nap és görbe megjelenítése",
-    "columnsDropped": "A Hozz. mennyiség/nap és a Görbe oszlop kimaradt, mert a táblázat túl kevés helyet hagyott az idősávnak. Nagyobb papírméret vagy fekvő tájolás, kisebb betűméret vagy keskenyebb táblázat több helyet ad.",
+    "showAssignmentColumns": "A(z) {{units}} és a(z) {{curve}} oszlop megjelenítése",
+    "columnsDropped": "A(z) {{units}} és a(z) {{curve}} oszlop kimaradt, mert a táblázat túl kevés helyet hagyott az idősávnak. Nagyobb papírméret vagy fekvő tájolás, kisebb betűméret vagy keskenyebb táblázat több helyet ad.",
     "emptyPeriod": "Az egyéni időszakban nincs tevékenység — válasszon más dátumokat, vagy kapcsolja ki az Egyéni időszakot.",
     "outsidePeriod": "Az időszakon kívül:",
     "empty": "Nincsenek erőforrás-hozzárendelések. Rendeljen először erőforrásokat a tevékenységekhez.",
@@ -365,7 +363,6 @@
     "resourceAssignments": {
       "title": "Erőforrás-hozzárendelések",
       "resource": "Erőforrás",
-      "units": "Hozzárendelt mennyiség/nap",
       "resources": "Erőforrások",
       "assignments": "Hozzárendelések",
       "unassigned": "Erőforrás nélküli tevékenységek",

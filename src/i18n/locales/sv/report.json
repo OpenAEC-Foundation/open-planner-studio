@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Typsnitt:",
   "timelineColumns_one": "{{count}} sida",
   "timelineColumns_other": "{{count}} sidor",
-  "exportPDF": "Exportera PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "resursdiagram",
@@ -52,7 +51,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurva",
     "taskName": "Uppgiftsnamn",
     "start": "Start",
@@ -132,8 +130,8 @@
     "pageBreakPerResource": "Varje resurs på en ny sida",
     "includeUnassigned": "Ta med uppgifter utan resurs",
     "groupByType": "Gruppera efter resurstyp",
-    "showAssignmentColumns": "Visa enh./d och kurva",
-    "columnsDropped": "Kolumnerna Enh./d och Kurva är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
+    "showAssignmentColumns": "Visa kolumnerna {{units}} och {{curve}}",
+    "columnsDropped": "Kolumnerna {{units}} och {{curve}} är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
     "emptyPeriod": "Inga uppgifter i den egna perioden — välj andra datum eller stäng av Egen period.",
     "outsidePeriod": "Utanför perioden:",
     "empty": "Inga resurstilldelningar — tilldela resurser till uppgifter först.",
@@ -365,7 +363,6 @@
     "resourceAssignments": {
       "title": "Resurstilldelningar",
       "resource": "Resurs",
-      "units": "Enh./dag",
       "resources": "Resurser",
       "assignments": "Tilldelningar",
       "unassigned": "Uppgifter utan resurs",

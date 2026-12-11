@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} stránky",
   "timelineColumns_many": "{{count}} stránky",
   "timelineColumns_other": "{{count}} stránek",
-  "exportPDF": "Exportovat PDF",
   "fileSuffix": {
     "gantt": "plán",
     "resourceGantt": "diagram-zdrojů",
@@ -56,7 +55,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jedn./d",
     "curve": "Křivka",
     "taskName": "Název úkolu",
     "start": "Začátek",
@@ -136,8 +134,8 @@
     "pageBreakPerResource": "Každý zdroj na nové stránce",
     "includeUnassigned": "Zahrnout úkoly bez zdroje",
     "groupByType": "Seskupit podle typu zdroje",
-    "showAssignmentColumns": "Zobrazit jednotky/den a křivku",
-    "columnsDropped": "Sloupce Jedn./d a Křivka jsou vynechány: tabulka ponechala pro časovou osu příliš málo místa. Více místa získáte větším papírem nebo režimem na šířku, menší velikostí písma nebo užší tabulkou.",
+    "showAssignmentColumns": "Zobrazit sloupce {{units}} a {{curve}}",
+    "columnsDropped": "Sloupce {{units}} a {{curve}} jsou vynechány: tabulka ponechala pro časovou osu příliš málo místa. Více místa získáte větším papírem nebo režimem na šířku, menší velikostí písma nebo užší tabulkou.",
     "emptyPeriod": "Ve vlastním období nejsou žádné úkoly — zvolte jiná data nebo vypněte Vlastní období.",
     "outsidePeriod": "Mimo období:",
     "empty": "Žádná přiřazení zdrojů — nejprve přiřaďte zdroje k úkolům.",
@@ -369,7 +367,6 @@
     "resourceAssignments": {
       "title": "Přiřazení zdrojů",
       "resource": "Zdroj",
-      "units": "Jedn./den",
       "resources": "Zdroje",
       "assignments": "Přiřazení",
       "unassigned": "Úkoly bez zdroje",

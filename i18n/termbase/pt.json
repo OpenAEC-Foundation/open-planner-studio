@@ -107,14 +107,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "unidades de atribuição por dia",
-    "forms": [
-      "unidades de atribuição por dia"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "linha de base",
     "forms": [

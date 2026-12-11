@@ -289,7 +289,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     }, { stale: true });
     if (out.moved) {
       get().runCPM({ withinEvent: true });
-      get().requestFitToProject();
+      get().requestFitToProject('automatic');
     }
     return out;
   },

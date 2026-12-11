@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_many": "{{count}} pages",
   "timelineColumns_other": "{{count}} pages",
-  "exportPDF": "Exporter en PDF",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "diagramme-ressources",
@@ -54,7 +53,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Unités/j",
     "curve": "Courbe",
     "taskName": "Nom de la tâche",
     "start": "Début",
@@ -134,8 +132,8 @@
     "pageBreakPerResource": "Chaque ressource sur une nouvelle page",
     "includeUnassigned": "Inclure les tâches sans ressource",
     "groupByType": "Grouper par type de ressource",
-    "showAssignmentColumns": "Afficher unités/jour et courbe",
-    "columnsDropped": "Les colonnes Unités/j et Courbe ont été omises : le tableau ne laissait pas assez de place à l'axe du temps. Un papier plus grand ou en paysage, une police plus petite ou un tableau plus étroit donne plus de place.",
+    "showAssignmentColumns": "Afficher les colonnes {{units}} et {{curve}}",
+    "columnsDropped": "Les colonnes {{units}} et {{curve}} ont été omises : le tableau ne laissait pas assez de place à l'axe du temps. Un papier plus grand ou en paysage, une police plus petite ou un tableau plus étroit donne plus de place.",
     "emptyPeriod": "Aucune tâche dans la période personnalisée — choisissez d'autres dates ou désactivez Période personnalisée.",
     "outsidePeriod": "Hors période :",
     "empty": "Aucune affectation de ressource — affectez d'abord des ressources aux tâches.",
@@ -367,7 +365,6 @@
     "resourceAssignments": {
       "title": "Affectations des ressources",
       "resource": "Ressource",
-      "units": "Unités/jour",
       "resources": "Ressources",
       "assignments": "Affectations",
       "unassigned": "Tâches sans ressource",
