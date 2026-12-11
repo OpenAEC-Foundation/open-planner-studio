@@ -433,9 +433,10 @@ function applyScheduleEdit(
   } else if (id === 'task.time.finish') {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
-    if (edit.value === shownFinish(task)) return { ok: true, value: false };
+    const typedStart = environment.startTypedInSameEdit;
+    if (typedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    const start = environment.startTypedInSameEdit ?? shownStart(task);
+    const start = typedStart ?? shownStart(task);
     if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
     if (isManuallyScheduled(task)) {
       if (task.time.scheduleFinish !== edit.value) {
@@ -993,16 +994,20 @@ export function planTaskCellEdit(
   };
 }
 
-const isColumn = (edit: CellEditIntent, id: string) => String(edit.columnId) === id;
+const pinsStart = (task: Task) => [task.constraint, task.constraint2]
+  .some(constraint => constraint?.type === 'MSO' || constraint?.type === 'MFO');
 
-function finishAfterTypedStart(edits: readonly CellEditIntent[]): readonly CellEditIntent[] {
-  const start = edits.find(edit => isColumn(edit, 'task.time.start'));
-  if (!start) return edits;
-  const early = edits.slice(0, edits.indexOf(start)).filter(edit => isColumn(edit, 'task.time.finish'));
-  if (early.length === 0) return edits;
-  const rest = edits.filter(edit => !early.includes(edit));
-  const after = rest.indexOf(start) + 1;
-  return [...rest.slice(0, after), ...early, ...rest.slice(after)];
+function startTypedInEdit(
+  task: Task,
+  edit: CellEditIntent,
+  environment: TaskEditPlanEnvironment,
+): string | undefined {
+  const id = String(edit.columnId);
+  if (typeof edit.value !== 'string') return undefined;
+  if (id === 'task.time.start' ? startAnchorAfterEdit(task, edit.value) === undefined
+    : id !== 'task.time.scheduleStart' || edit.value === task.time.scheduleStart) return undefined;
+  if (pinsStart(task) || constraintBlockingStart(task, environment.startDrivenByPredecessor === true)) return undefined;
+  return edit.value;
 }
 
 export function planTaskCellEdits(
@@ -1032,21 +1037,21 @@ export function planTaskCellEdits(
   let startBlocked: TaskConstraint | undefined;
   const constraintEdits = edits.filter(edit => edit.route === 'task-constraint');
   const progressEdits = edits.filter(edit => edit.route === 'task-progress');
-  let loopEnvironment: TaskEditPlanEnvironment = {
+  const editEnvironment: TaskEditPlanEnvironment = {
     ...environment,
     deferDurationCompletion: environment.deferDurationCompletion || progressEdits.length > 0,
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
-  for (const edit of finishAfterTypedStart(edits)) {
+  const startTypedInSameEdit = edits.reduce<string | undefined>(
+    (typed, edit) => startTypedInEdit(task, edit, editEnvironment) ?? typed, undefined);
+  const loopEnvironment = startTypedInSameEdit === undefined
+    ? editEnvironment
+    : { ...editEnvironment, startTypedInSameEdit };
+  for (const edit of edits) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;
-    const typesStart = isColumn(edit, 'task.time.start') && typeof edit.value === 'string'
-      && startAnchorAfterEdit(next, edit.value) !== undefined;
     const planned = applyOneCellEdit(next, edit, loopEnvironment, false);
     if (!planned.ok) return planned;
-    if (typesStart && !planned.value.startBlocked) {
-      loopEnvironment = { ...loopEnvironment, startTypedInSameEdit: planned.value.task.time.scheduleStart };
-    }
     next = planned.value.task;
     timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
     scheduleStale ||= planned.value.scheduleStale;

@@ -1553,10 +1553,12 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
     newRowCell(id, nrStart).slice(0, 10), newRowCell(id, nrFinish).slice(0, 10), newRowCell(id, nrDuration)]);
   const expected = [['31-03-2027', '06-04-2027', '5d'], ['07-04-2027', '13-04-2027', '5d']];
   newRowPlan();
+  S().setProject({ startDate: '2026-12-07' });
+  S().runCPM();
   const result = newRowPaste(EXAMPLE, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }));
   const created = 'created' in result ? result.created ?? [] : [];
-  eq('Begin en einde in dezelfde geplakte rij geven meteen de duur van die rij',
-    created.map(id => newRowCell(id, nrDuration)), ['5d', '5d']);
+  eq('Vóór Bereken tonen de rijen nog hun oude datums, maar al de duur tussen het geplakte begin en einde',
+    dates(created), [['07-12-2026', '11-12-2026', '5d'], ['07-12-2026', '11-12-2026', '5d']]);
   S().runCPM();
   eq('Na Bereken staan begin, einde en duur van het blok uit het issue', dates(created), expected);
 
@@ -1573,6 +1575,41 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
   S().runCPM();
   eq('Staat het einde links van het begin, dan telt het einde toch vanaf het geplakte begin',
     dates('created' in reversed ? reversed.created ?? [] : []), expected);
+}
+
+{
+  const scheduleStart = taskColumnId('task.time.scheduleStart');
+  const plan = () => {
+    S().newProject();
+    S().setProject({ startDate: '2026-12-07' });
+    const id = S().addTask({ name: 'Ruwbouw' });
+    S().runCPM();
+    useAppStore.setState({ isDirty: false });
+    return id;
+  };
+  const span = (id: string) => [
+    newRowCell(id, nrStart).slice(0, 10), newRowCell(id, nrFinish).slice(0, 10), newRowCell(id, nrDuration)];
+  const pasteDates = (id: string, text: string, columns: TaskColumnId[]) => {
+    newRowPaste(text, newRowEnvironment({ rowKey: id, columnId: columns[0] }, { columns }));
+    S().runCPM();
+    return span(id);
+  };
+  let id = plan();
+  eq('Uitgangspunt: een taak van vijf dagen van maandag 7 tot vrijdag 11 december', span(id),
+    ['07-12-2026', '11-12-2026', '5d']);
+  eq('Een later begin met hetzelfde einde maakt de taak korter',
+    pasteDates(id, '08.12.26\t11.12.26', [nrStart, nrFinish]), ['08-12-2026', '11-12-2026', '4d']);
+  id = plan();
+  eq('Ook als het einde precies zo geplakt wordt als de cel het kopieert',
+    pasteDates(id, `08.12.26\t${newRowCell(id, nrFinish)}`, [nrStart, nrFinish]), ['08-12-2026', '11-12-2026', '4d']);
+  id = plan();
+  S().updateTask(id, { constraint: { type: 'MSO', date: '2026-12-07', hard: true } });
+  S().runCPM();
+  eq('Met een harde Moet beginnen op blijft het begin staan en telt het einde vanaf dat begin',
+    pasteDates(id, '15.12.26\t17.12.26', [nrStart, nrFinish]), ['07-12-2026', '17-12-2026', '9d']);
+  id = plan();
+  eq('Een geplakt gepland begin met een einde telt het einde vanaf dat begin',
+    pasteDates(id, '15.12.26\t17.12.26', [scheduleStart, nrFinish]), ['15-12-2026', '17-12-2026', '3d']);
 }
 
 {

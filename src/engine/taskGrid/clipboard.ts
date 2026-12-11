@@ -315,6 +315,10 @@ export function planTaskGridPaste(
       if (value.ok) controllerEdits.push({ columnId: controller.id, value: value.value });
     }
     const controlledStates = writabilityControllerStates(task, controllerEdits);
+    let unchangedFinish: {
+      value: unknown; plan: NonNullable<TaskColumnDescriptor['planWrite']>; source: string; columnId: TaskColumnId;
+    } | undefined;
+    let writesStart = false;
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
@@ -389,6 +393,7 @@ export function planTaskGridPaste(
           : parsedCurrent;
         if (validatedCurrent.ok
           && canonicalGridJson(validatedCurrent.value) === canonicalGridJson(validated.value)) {
+          if (columnId === 'task.time.finish') unchangedFinish = { value: validated.value, plan: planWrite, source, columnId };
           continue;
         }
       }
@@ -397,6 +402,7 @@ export function planTaskGridPaste(
         const first = planned.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
+      writesStart ||= columnId === 'task.time.start' || columnId === 'task.time.scheduleStart';
       for (const write of planned.value) {
         writes.push(compareDurationAfterCalendar && write.kind === 'cell-edit' ? {
           ...write,
@@ -406,6 +412,14 @@ export function planTaskGridPaste(
           },
         } : write);
       }
+    }
+    if (unchangedFinish && writesStart) {
+      const planned = unchangedFinish.plan(unchangedFinish.value, task, environment.context);
+      if (!planned.ok) {
+        const first = planned.errors[0] ?? error('invalid', unchangedFinish.source);
+        return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId: unchangedFinish.columnId, value: unchangedFinish.source }] };
+      }
+      writes.push(...planned.value);
     }
   }
   const keeps = (taskId: string) => !newRowIds.has(taskId) || rowsWithData.has(taskId);
