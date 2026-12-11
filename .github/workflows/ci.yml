@@ -273,6 +273,9 @@ jobs:
         if: matrix.part == 'static'
         run: node scripts/verify-parts.mjs --check-ci .github/workflows/ci.yml
 
+      - name: Verify (${{ matrix.name }})
+        run: node scripts/verify-parts.mjs ${{ matrix.part }}${{ matrix.shard && format(' -- --shard={0} --manifest=planning-manifest-{1}.tsv', matrix.shard, strategy.job-index) || '' }}
+
       # Agenttekst (AGENTS.md, CLAUDE.md, .claude/, nieuwe .md buiten de gebruikersdocs) alleen met het label
       # `tekst-akkoord`. Het label wordt hier gelezen, niet uit het event: na het zetten volstaat deze job opnieuw draaien.
       - name: Agent text only with the label tekst-akkoord
@@ -281,9 +284,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: node scripts/verify-text-lock.mjs HEAD^1 $(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
-
-      - name: Verify (${{ matrix.name }})
-        run: node scripts/verify-parts.mjs ${{ matrix.part }}${{ matrix.shard && format(' -- --shard={0} --manifest=planning-manifest-{1}.tsv', matrix.shard, strategy.job-index) || '' }}
 
       # Elke uitgevoerde run met zijn exitcode; de job `test` legt de delen naast de verwachte lijst.
       - name: Upload planning manifest
