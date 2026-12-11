@@ -483,7 +483,7 @@ pas dan `http.ts` mee aan.
 ## Claude Desktop-bundel
 
 De bundel voor Claude Desktop (`integrations/claude-desktop/`, issue #730) start deze server zelf, op de
-werkmap uit het installatievenster, als de desktop-app niet draait. Uitleg: `docs/mcp-verificatie.md`.
+werkmap uit het installatievenster, als de desktop-app niet draait.
 
 ## Tests
 

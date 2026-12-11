@@ -7,8 +7,7 @@ de app draait). De typen, de bestandsnamen en de leesregels staan in code in
 Een wijziging daar is een contractwijziging.
 
 Sinds issue #730 zijn er twee lezers. De Claude Desktop-bundel leest `runtime.json` om per aanvraag te kiezen
-tussen de app en de stand zonder app (`integrations/claude-desktop/src/discovery.ts`, uitleg in
-[MCP-verificatie](mcp-verificatie.md)). De headless MCP-server leest `open-files*.json` vóór elke schrijfactie
+tussen de app en de stand zonder app (`integrations/claude-desktop/src/discovery.ts`). De headless MCP-server leest `open-files*.json` vóór elke schrijfactie
 (`headless/mcp-server/src/appLock.ts`, uitleg in [Headless MCP-server](headless-mcp.md)).
 
 ## Waarom

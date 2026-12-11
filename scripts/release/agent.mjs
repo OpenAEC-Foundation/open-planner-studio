@@ -7,8 +7,6 @@ export const TEKST_PADEN = versie => [
   'public/docs/en/',
   'public/docs/manifest.json',
   'docs/wiki/',
-  'AGENTS.md',
-  '.claude/rules/',
 ];
 
 export const WEBSITE_TEKST_PADEN = [
@@ -35,7 +33,7 @@ Schrijf:
 1. docs/release-notes/v${versie}.md: 3 tot 6 korte bullets in het Engels, weinig opmaak, alleen de inhoud (scripts/release-notes.mjs voegt de kop en Downloads toe). Kijk naar de vorige bestanden in docs/release-notes/ voor de vorm.
 2. Bovenaan docs/CHANGELOG.md (onder de titel, boven de vorige versie) een uitgebreide Engelse sectie met precies de kop \`## v${versie} — <datum van vandaag, JJJJ-MM-DD>\` en waar passend Added / Changed / Fixed / Documentation. Geen commitdump en geen Unreleased-kop.
 3. In src/services/updater/releaseHighlights.ts alleen een nieuw versieblok \`'${versie}': { … }\` bovenaan RELEASE_HIGHLIGHT_CATALOG, in dezelfde vorm als de blokken eronder: precies vijf highlights (één primary met eventueel een \`docsId\` van een bestaand artikel, vier secondaries zonder gidslink), iconen uit HIGHLIGHT_ICONS, en copy voor alle 28 RELEASE_HIGHLIGHT_LOCALES in natuurlijke, korte taal per taal. Zet de stats-regel op \`stats: { daysSincePrevious: 0, commitsSincePrevious: 0, addedCodeLines: 0 },\`; het script vult de echte cijfers in. Verander niets aan andere blokken of aan de code.
-4. Documentatie: toets volgens .claude/skills/wiki/SKILL.md (Release-mandaat) elke inhoudelijke doc-claim tegen wat er echt is uitgebracht. Loopt een gids in public/docs/{nl,en}/ of een wiki-pagina in docs/wiki/ achter op de commits, pas hem aan (nl en en gelijk). Zo nodig ook AGENTS.md of .claude/rules/. Een nieuwe gids vraagt ook een manifest-entry (docs/recepten/in-app-gids.md).
+4. Documentatie: toets elke inhoudelijke doc-claim tegen wat er echt is uitgebracht. Loopt een gids in public/docs/{nl,en}/ of een wiki-pagina in docs/wiki/ achter op de commits, pas hem aan (nl en en gelijk). Een nieuwe gids vraagt ook een entry in public/docs/manifest.json.
 
 Je mag alleen deze bestanden wijzigen of aanmaken: ${TEKST_PADEN(versie).join(', ')}. Andere bestanden laat je ongemoeid; een wijziging daarbuiten laat de release stoppen.
 ${GIT_REGEL}

@@ -7,7 +7,7 @@
 //! Linux `renameat2` met `RENAME_NOREPLACE`, macOS `renameatx_np` met `RENAME_EXCL`, Windows
 //! `SetFileInformationByHandle(FileRenameInfo)` zonder vervangen.
 //!
-//! Het is bewust geen algemene bestands-API (AGENTS.md, *Rust is thin*): niet kopiëren, niet verwijderen,
+//! Het is bewust geen algemene bestands-API: niet kopiëren, niet verwijderen,
 //! niet lezen, geen map maken. Het weigert alles behalve een verplaatsing binnen één map waarvan precies
 //! één van beide namen een eigen hulpbestand is (`save-<id>.ops-save.tmp` of `<naam>.ops-vorige-<id>`),
 //! en alleen wat plugin-fs `rename` voor deze webview ook toelaat.

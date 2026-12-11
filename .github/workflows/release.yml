@@ -73,7 +73,7 @@ jobs:
 
       # Besluit B5 (2026-10-10): een PR vraagt alleen nl + en, dus main mag met vertalingen
       # achterlopen; een release niet. Elke UI-sleutel moet in elke taal vertaald en actueel zijn
-      # (skill update-ui-lang, release-skill stap 2); docs in andere talen mogen achterlopen (2026-10-12).
+      # (release-skill stap 2); docs in andere talen mogen achterlopen (2026-10-12).
       # Bewust niet in `npm run verify`, anders wordt elke PR rood.
       - name: Verify translations (UI in alle talen compleet en actueel)
         run: npm run verify:translations
@@ -604,7 +604,7 @@ jobs:
   # De Claude Desktop-bundel (`.mcpb`): met de app via de bridge, zonder app via de ingebouwde headless
   # server (#730); zonder signing.
   # Bouwt met `npm run build:mcpb`, controleert het manifest met de officiële CLI (vaste versie,
-  # dezelfde als mcpb.yml) en zet het bestand als asset op de draft. Zie docs/mcp-verificatie.md.
+  # dezelfde als mcpb.yml) en zet het bestand als asset op de draft.
   build-mcpb:
     needs: create-release
     timeout-minutes: 15

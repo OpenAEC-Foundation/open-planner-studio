@@ -58,7 +58,7 @@ const bytes = await metModel.toIfcBytes();       // alles naast de planning byte
 
 **Twee routes: tekst en bytes (#804).** In de app staat het openen en bewaren van een gebouwmodel achter de flag
 `ifcForeignContent`. Die flag staat in de `localStorage` van het venster; de kern heeft geen venster. Het ontwerp
-(`docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md`, §4.12) zegt niets over de flag in de kern.
+zegt niets over de flag in de kern.
 Daarom is de keuze van de ingang hier de flag:
 
 - `openIfc(text)` en `toIfc()` zijn de tekstroute van main, zoals de app met de flag uit. De lezer weigert een bestand met
@@ -117,8 +117,8 @@ uit het bestand tonen ("datums zoals opgeslagen", `docs`-rule `state`). `toIfc()
 datums.
 
 **Een oud bestand wordt bij het openen omgerekend.** Een IFC zonder de markering `TimeModel` (van een
-oudere versie van de app) is niet in minuten berekend. Het openen rekent het om, net als in de app
-(besluit B5 in `docs/superpowers/specs/2026-10-20-alleen-uren-design.md`). Krijgen taken daardoor een
+oudere versie van de app) is niet in minuten berekend. Het openen rekent het om, net als in de app.
+Krijgen taken daardoor een
 ander begin of einde, dan staat dat meteen in `openWarnings` als `MINUTE_MODEL_CONVERTED`: `ids` zijn
 die taken, `maxShiftWorkdays` is de grootste verschuiving in werkdagen (één decimaal). De app meldt
 hetzelfde met een melding. `toIfc()` schrijft de nieuwe datums, met de markering. Een nieuw bestand
@@ -194,7 +194,7 @@ niet om te parsen.
 | code | wanneer |
 |---|---|
 | `INVALID_INPUT` | De invoer is geen tekst (`openIfc`) of geen `Uint8Array` (`openIfcBytes`), is leeg, of begint (na een eventuele BOM en witruimte) niet met `ISO-10303-21;`. |
-| `IFC_READ_FAILED` | De IFC-lezer kan het bestand niet lezen, of het openen in de store mislukt (bijv. bij een extreem diepe WBS, knownbugs.md). Ook: een gebouwmodel op de tekstroute, zoals main. `openIfcBytes` opent zo'n bestand als de bytes-route het model bewaart en er een planning in staat; een model zonder taken of in een schema dat de bytes-route niet bewaart (bijv. IFC2X3) geeft ook daar deze fout. `openIfcBytes` geeft de fouten van de tekstroute van main, behalve voor een bestand waarvan de bytes-route het vreemde deel bewaart. |
+| `IFC_READ_FAILED` | De IFC-lezer kan het bestand niet lezen, of het openen in de store mislukt (bijv. bij een extreem diepe WBS). Ook: een gebouwmodel op de tekstroute, zoals main. `openIfcBytes` opent zo'n bestand als de bytes-route het model bewaart en er een planning in staat; een model zonder taken of in een schema dat de bytes-route niet bewaart (bijv. IFC2X3) geeft ook daar deze fout. `openIfcBytes` geeft de fouten van de tekstroute van main, behalve voor een bestand waarvan de bytes-route het vreemde deel bewaart. |
 | `NO_TASKS` | Het bestand heeft geen taken. |
 | `SCHEDULE_FAILED` | De planning is niet te berekenen, bijv. door een kring in de relaties, of de berekening gooit een fout. `details.reason` heeft de solvertekst, `details.taskIds` de taken van de kring. |
 | `IFC_WRITE_FAILED` | Het schrijven naar IFC mislukt of wordt vóór uitvoer geweigerd. `details.reason` (type `IfcWriteRefusalReason`): `foreign` (een vreemd deel dat deze route niet bewaart), `model` of `unreadable` (de andere scanuitkomsten van de tekstroute), `merge-needs-phase2` (de samenvoeging kan het vreemde deel bij deze wijziging nog niet bewaren). |

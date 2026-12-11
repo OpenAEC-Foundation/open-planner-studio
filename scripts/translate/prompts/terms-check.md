@@ -5,7 +5,7 @@ id and a term in that language. The domain is construction project scheduling so
 charts, resources, baselines, progress), like MS Project and Primavera P6.
 
 ## Rules
-- Read only the package. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only the package. Do not open, search or list any other file.
 - Write only `{{PACKAGE_DIR}}/{{ID}}.out.json`: `{ "<id>": { "backTranslation": "...", "standard": true|false, "suggestion": "..." } }`
   - `backTranslation`: the English scheduling term this word means.
   - `standard`: true only if a professional planner in that language would use this exact term in

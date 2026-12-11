@@ -34,7 +34,7 @@ async function main(): Promise<void> {
   const recoveryDir = mkdtempSync(join(tmpdir(), 'ops-ifcx-herstelset-'));
   const plan = join(dir, 'planning-met-model.ifcx');
   const model = join(dir, 'model.ifcx');
-  const modelBytes = readFileSync(join(root, 'docs/superpowers/evidence/2026-11-27-ifcx-verwijzing-los-modelbestand/model.ifcx'));
+  const modelBytes = readFileSync(join(root, 'tests/fixtures/ifcx/eigen/model.ifcx'));
   const planBytes = readFileSync(join(root, 'tests/fixtures/ifcx/eigen/planning-met-model.ifcx'));
   writeFileSync(model, modelBytes);
   writeFileSync(plan, planBytes);

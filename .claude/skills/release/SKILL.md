@@ -27,7 +27,7 @@ In deze volgorde; elke stap kijkt eerst op GitHub of hij al af is, dus het scrip
    niets veranderd: klaar. Groene `ci.yml`-pushrun op de basis.
 4. Werkplek `.claude/worktrees/release-werk`, `npm ci`, `npm run bump`, branch `release/v<versie>`.
 5. Teksten via één tekstagent (`claude -p`, Opus 5.5 high, zonder thread): notes, Engelse changelog, vijf highlights
-   in 28 talen, en de documentatie getoetst tegen de releasecommits zoals de [wiki-skill](../wiki/SKILL.md) vraagt.
+   in 28 talen, en de documentatie getoetst tegen de releasecommits.
    De agent mag alleen die bestanden schrijven. Daarna de checks; bij een fout gaat de melding één keer terug.
 6. `verify:translations`; rood is de taak `vertalen` (hieronder). PR `Release v<versie>`, [cijfers](referentie.md#releasecijfers),
    groene PR-CI, squashmerge met `--match-head-commit`.
@@ -70,8 +70,8 @@ uitkomst, letterlijk op in het eindrapport (zie hieronder); een melding stopt de
 
 | code | wat de thread doet |
 |---|---|
-| `vertalen` | [update-ui-lang](../update-ui-lang/SKILL.md) in `.claude/worktrees/release-werk` op de releasebranch, tot `verify:translations` groen is; commit daar (niet pushen). |
-| `browserreparatie` | De [reparatie](../browsertests-repareren/SKILL.md), met de regel `BROWSERRUN=<id>` uit de reden. |
+| `vertalen` | De ontbrekende UI-vertalingen in `.claude/worktrees/release-werk` op de releasebranch, tot `verify:translations` groen is; commit daar (niet pushen). |
+| `browserreparatie` | De rode browsertests repareren met een fix-PR vanaf main, met de regel `BROWSERRUN=<id>` uit de reden. |
 
 ### Stops
 
@@ -92,4 +92,4 @@ Een fout in het script zelf is ook een stop: herstel het script niet tijdens de 
 ## Eindrapport
 
 Kort, voor Ethan: de slotregel, de `RELEASE-MELDING`-regels, versie en tag-SHA, de link naar de PR-reactie, fix-PR's, wat open bleef (website, Snap Store en waarom), en wat de tekstagent niet zeker wist. Verwijder daarna alleen eigen schone
-worktrees zonder lopend werk (`git worktree remove` zonder force). Bijvangst gaat naar `knownbugs.md`.
+worktrees zonder lopend werk (`git worktree remove` zonder force). Bijvangst noem je in het eindrapport.

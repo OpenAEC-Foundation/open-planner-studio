@@ -8,8 +8,8 @@
 //! hernoemstap kent die een bestaand doel laat staan (#804, knownbug 1131).
 //!
 //! Hier stonden ook `read_file`/`write_file`: ongebruikte "escape hatch"-commands
-//! voor native bestand-I/O. Ze zijn verwijderd bij onderhoudbaarheidsbevinding
-//! K6a, omdat ongebruikt hier niet onbereikbaar betekent. Alles wat in de
+//! voor native bestand-I/O. Ze zijn verwijderd,
+//! omdat ongebruikt hier niet onbereikbaar betekent. Alles wat in de
 //! `invoke_handler` staat is aan te roepen via
 //! `window.__TAURI_INTERNALS__.invoke(...)`, dus ook vanuit extensiecode, die in
 //! dezelfde realm draait. Ze namen een willekeurig pad aan, deden geen enkele

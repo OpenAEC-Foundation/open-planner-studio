@@ -61,7 +61,7 @@ const own = fixture(FIXTURES[0]);
 const other = fixture(FIXTURES[1]);
 const withModel = fixture('planning-met-model.ifcx');
 const facade = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifcx/extern/gevel.ifcx')));
-const linkedModel = new Uint8Array(readFileSync(join(root, 'docs/superpowers/evidence/2026-11-27-ifcx-verwijzing-los-modelbestand/model.ifcx')));
+const linkedModel = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifcx/eigen/model.ifcx')));
 const dir = mkdtempSync(join(tmpdir(), 'ops-ifcx-app-'));
 const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 const text = (data: Uint8Array) => new TextDecoder().decode(data);

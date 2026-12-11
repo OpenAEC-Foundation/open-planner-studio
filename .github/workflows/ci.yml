@@ -5,7 +5,6 @@ name: CI
 # gevallen: elke vrijdagavond op main, handmatig op elke branch (`gh workflow run ci.yml --ref <branch>`,
 # ook als bewijs van de reparatie) en op een PR met het label `browsertests`. De gate van release.yml
 # leest of de pushrun en de laatste browserrun groen zijn.
-# Wanneer een agent dat doet staat in AGENTS.md.
 on:
   push:
     branches:
@@ -19,8 +18,7 @@ on:
     types: [opened, synchronize, reopened, labeled]
   schedule:
     # Vrijdag 22:00 Nederlandse tijd (besluit eigenaar, 2026-10-31). Met `timezone` blijft dat zo na de
-    # wisseling van zomer- en wintertijd. Wat rood is, repareert de vrijdagjob: zie de skill
-    # `.claude/skills/browsertests-repareren/`.
+    # wisseling van zomer- en wintertijd.
     - cron: '0 22 * * 5'
       timezone: Europe/Amsterdam
   # De geplande en de handmatige run horen in deze workflow, niet in een eigen bestand: de wekker kijkt

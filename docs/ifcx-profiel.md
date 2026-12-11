@@ -3,10 +3,8 @@
 Dit document beschrijft hoe Open Planner Studio een planning in IFCX schrijft en leest: de kop, de paden, de
 attributen met hun velden, de vorm en betekenis van elk veld, de projectie naar de gedeelde attributen, de betekenis
 van lag, de regels R0, R1, R3, R4, R5 en R6 (R2 ging op in R4), de route waarlangs schrijver en lezer lopen (*De route
-onder R6*), en de versieregel. Het ontwerp staat in
-`docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md` (§5 en §6); de code staat in
-`src/services/ifc/ifcx/`. De velden, de betekenis van lag en de proeven zijn eigen keuzes van deze repo (ontwerp §11,
-besluit 12).
+onder R6*), en de versieregel. De code staat in
+`src/services/ifc/ifcx/`. De velden, de betekenis van lag en de proeven zijn eigen keuzes van deze repo.
 
 ## Status: concept
 
@@ -28,8 +26,7 @@ gegevens en overige werkplannen alleen in de bron staan.
 
 **De profielversie.** Verandert later de projectie van de writer (wat de writer voor een planning in het bestand zet,
 gedeeld of precies), dan gaat de profielversie (`formatVersion`) omhoog, en moet de lezer voor een bestand met de oude
-versie de oude projectie kunnen narekenen; anders weigert R2 elk oud bestand. Deze regel komt in F3-4 in de
-`AGENTS.md` van het project (besluit van Trias, 24 november 2026).
+versie de oude projectie kunnen narekenen; anders weigert R2 elk oud bestand (besluit van Trias, 24 november 2026).
 
 ## De maat en de regels
 
@@ -228,8 +225,7 @@ opslaan de vergelijkingsbasis: ongewijzigd opslaan geeft de bronbytes terug en d
 als haar doel en effect uit het origineel volgen, zonder uitzondering voor herstel. Lukt dat niet, dan biedt de app
 *Planning apart opslaan*: de bevestigde export zonder gebouwmodel van de volledige herstelde planning. Een IFCX-bestand
 heeft geen gebouwmodel; opslaan bewaart daar het herstel. De STEP-lezer kiest bij twee ouders bij voorkeur een nest met
-naam of beschrijving, of een nest waarnaar een ander record verwijst, op elke leesroute met dezelfde keuze
-(`.claude/rules/tauri-ifc.md`, "Herstel bij openen").
+naam of beschrijving, of een nest waarnaar een ander record verwijst, op elke leesroute met dezelfde keuze.
 
 De boom zelf (een kind dat niet bestaat, een ouder die het kind niet in zijn lijst heeft) valt niet onder R0: de
 STEP-rondgang maakt de boom uit de kinderlijsten, zoals STEP hem bewaart.

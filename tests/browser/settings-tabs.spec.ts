@@ -71,7 +71,7 @@ async function assertGroupsAndSettings(container: Locator): Promise<void> {
       if (await container.locator('.modal-close-btn').count()) {
         for (const uiTheme of ['light', 'dark'] as const) {
           await page.evaluate(theme => window.__OPS__!.store.getState().setUI({ uiTheme: theme }), uiTheme);
-          await durationRow.screenshot({ path: `artifacts/uren-f4a/duurweergave-ops-${uiTheme}.png` });
+          await durationRow.screenshot({ path: `test-results/uren-f4a/duurweergave-ops-${uiTheme}.png` });
         }
       }
       await expect(durationRow.getByText(/^(In the OPS profile, each task shows its own unit\.|In het OPS-profiel toont elke taak zijn eigen maat\.)$/)).toBeVisible();

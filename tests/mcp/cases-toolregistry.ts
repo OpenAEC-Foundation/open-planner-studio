@@ -36,7 +36,7 @@ test('elke tool in de broncode is geregistreerd, en omgekeerd — namen matchen 
     missing, [],
     `deze tool(s) staan met een \`name:\`-literal in src/services/mcp/tools/ maar zijn NIET ` +
     `geregistreerd (module vergeten in toolRegistry.ts's MODULES, of het exporterende bestand ` +
-    `niet geïmporteerd — zie docs/recepten/mcp-tool.md): ${missing.join(', ') || '(geen)'}`,
+    `niet geïmporteerd): ${missing.join(', ') || '(geen)'}`,
   );
   assertEq(
     extra, [],
