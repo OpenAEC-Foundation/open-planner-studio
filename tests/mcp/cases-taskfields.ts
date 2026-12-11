@@ -217,7 +217,7 @@ test('X9: p6DurationType/p6ActivityType zijn via de echte MCP-update runtime rea
   assertEq(JSON.stringify(taskById(id)), before, 'beide geweigerde MCP-calls laten de taak byte-identiek');
 });
 
-test('knownbug 83: wbsCode schrijven wordt geweigerd, zoals de leestools uitleggen', async () => {
+test('wbsCode schrijven wordt geweigerd, zoals de leestools uitleggen', async () => {
   reset();
   const id = seedTask('WBS blijft afgeleid', 5);
   const before = JSON.stringify(taskById(id));
@@ -403,7 +403,7 @@ test('update_tasks: constraint / deadline / calendarId — gevalideerd, niet bli
   assertEq(taskById(id)!.calendarId, store.getState().calendar.id, 'een bestaande kalender-id landt');
 });
 
-test('knownbug 82: duur op een fase wordt geweigerd zonder schijnsucces of deelwijziging', async () => {
+test('duur op een fase wordt geweigerd zonder schijnsucces of deelwijziging', async () => {
   reset();
   const parent = store.getState().addTask({ name: 'Fase' });
   const child = store.getState().addTask({ name: 'Kind', parentId: parent });
@@ -427,7 +427,7 @@ test('knownbug 82: duur op een fase wordt geweigerd zonder schijnsucces of deelw
   assertEq(rejections(res).length, 1, 'expliciete fase krijgt één weigering');
 });
 
-test('knownbug 82: add_tasks weigert een expliciete duur op een nieuwe ouder, ongeacht volgorde', async () => {
+test('add_tasks weigert een expliciete duur op een nieuwe ouder, ongeacht volgorde', async () => {
   for (const reverse of [false, true]) {
     reset();
     const items = [{ tempId: 'tmp-phase', name: 'Fase', duration: 20 }, { tempId: 'tmp-child', name: 'Kind', parentId: 'tmp-phase', duration: 2 }];
@@ -457,7 +457,7 @@ test('knownbug 82: add_tasks weigert een expliciete duur op een nieuwe ouder, on
   assertEq(JSON.stringify(store.getState().tasks), beforeBatch, 'ook de eerdere batchstap is volledig teruggerold');
 });
 
-test('knownbug 82: batch meldt de geweigerde faseduur en werkt geldige bladtaken wel bij', async () => {
+test('batch meldt de geweigerde faseduur en werkt geldige bladtaken wel bij', async () => {
   reset();
   const res = await batchDef.handler({ steps: [
     { tool: 'planner_add_tasks', args: { tasks: [

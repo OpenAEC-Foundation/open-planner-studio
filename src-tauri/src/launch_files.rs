@@ -13,7 +13,7 @@
 //! (`rustc --edition 2021 --test src-tauri/src/launch_files.rs`). De bedrading met Tauri staat in `main.rs`.
 //!
 //! De fs-scope verandert hier niet: de webview leest het pad met plugin-fs, dus alleen binnen de bestaande
-//! scope (de thuismap). Een pad daarbuiten geeft de gewone leesfout (knownbug 2030).
+//! scope (de thuismap). Een pad daarbuiten geeft de gewone leesfout.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};

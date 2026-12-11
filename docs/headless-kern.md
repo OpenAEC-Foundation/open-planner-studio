@@ -92,7 +92,7 @@ Daarom is de keuze van de ingang hier de flag:
   dezelfde schrijfcontroles (ook de vreemdedeelscan vóór uitvoer), dezelfde bytes en dezelfde fouten. Een bestand
   zonder vreemd deel krijgt zo de uitkomst van `openIfc`: die van main, op de slottoets van #1219 na. Een bestand mét een vreemd deel
   leest de bytes-route volgens de regels van de app voor zulke bestanden, en dat kan een andere planning geven dan
-  `openIfc` voor dezelfde bytes (knownbug 2252). De HTTP-API gebruikt alleen de tekstroute en geeft op elk verzoek
+  `openIfc` voor dezelfde bytes. De HTTP-API gebruikt alleen de tekstroute en geeft op elk verzoek
   precies het antwoord van main ([headless-api.md](headless-api.md)).
 - Welk soort document het is, zegt `foreignContent` in de samenvatting: staat het erin, dan bewaart het document een
   vreemd deel; ontbreekt het, dan is het een tekstdocument. Schrijf een tekstdocument met `toIfc()` (zoals main; `toIfcBytes()` geeft er de
@@ -154,8 +154,7 @@ De samenvatting (`formatVersion: 1`) bevat alleen gewone JSON-waarden:
   `OPS_JSON_UNREADABLE` komt als een opgeslagen OPS-waarde (JSON in een `OPS_`-pset, register
   `OPS_JSON_PROPS` in `ifcPsets.ts`) na de gewone STEP-decodering niet te lezen is. Dat gebeurt in een gemengd
   bestand: inhoud van OPS 0.1, dat tekst nog niet als gewone STEP schreef, die ook door een ander programma is
-  geschreven, zodat de lezer het als gewone STEP leest (eigenaarsbesluit 5, 2026-12-05; de regel staat in
-  `docs/ifc-round-trip.md`, *Tekstcodering per bestand*). Een puur 0.1-bestand leest letterlijk, zoals OPS 0.1
+  geschreven, zodat de lezer het als gewone STEP leest (eigenaarsbesluit 5, 2026-12-05). Een puur 0.1-bestand leest letterlijk, zoals OPS 0.1
   het schreef, en geeft deze waarschuwing niet. De planning
   gebruikt die waarden niet, maar `toIfc()` schrijft ze byte-gelijk terug zolang het gegeven niet opnieuw is ingesteld. `ids` zijn de id's van de objecten die de
   waarde droegen (kalender, resource, taak of project), `detail` noemt elk object met de property, als
@@ -168,7 +167,7 @@ De samenvatting (`formatVersion: 1`) bevat alleen gewone JSON-waarden:
   `MINUTE_MODEL_CONVERTED` staat hierboven;
   `WORKING_EXCEPTIONS_REPAIRED` komt bij een oud eigen bestand dat een ander programma (IfcOpenShell MergeProjects)
   opnieuw nummerde, zodat `WorkingExceptionIds` niet meer naar de werkende uitzonderingen wees. De kern leest die
-  kalenders met de herstelregel van de app (`docs/ifc-round-trip.md`), ook als het herstel alleen een ongeldig nummer
+  kalenders met de herstelregel van de app, ook als het herstel alleen een ongeldig nummer
   wegliet. `ids` zijn de id's van de herstelde kalenders, `detail` noemt elke uitzondering die daar werkt, met haar
   kalender, als
   `Inhaalzaterdag (Construction calendar NL)`, gescheiden door `; `; een herstelde kalender waar geen uitzondering

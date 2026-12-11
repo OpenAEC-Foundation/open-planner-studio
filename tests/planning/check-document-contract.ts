@@ -536,8 +536,6 @@ eq('e loadState: filePath ONGEMOEID', S().filePath, '/tmp/behouden.ifc');
 eq('e loadState: undo-stack vers leeg', S().historyEvents.filter(event => event.state === 'applied').length, 0);
 truthy('e loadState: isDirty false na in-place load', S().isDirty === false);
 
-// Knownbug 127: IFC-editorinhoud is een documentbewerking, geen vervangende load. De UI-route
-// (echte klik op Toepassen) staat in document-switch.spec.ts; hier de opslag-/undocontracten.
 for (const target of ['path', 'handle', 'site', 'untitled'] as const) {
   for (const wasDirty of [false, true]) {
     const { store } = createAppStoreContext({ emitHostEvents: false });

@@ -24,10 +24,10 @@ for (const [label, cal] of [['dag', base], ['banden', banded]] as const) {
       const ok = result.hammockNoFinishDriverTaskIds.includes('h')
         && row?.earlyStart === row?.earlyFinish && task.time.scheduleDuration === 0
         && (task.time.durationMinutes === undefined || task.time.durationMinutes === 0);
-      console.log('KNOWNBUG7', JSON.stringify({label, profile, n, ok, row, time: task.time}));
+      console.log('GEVAL7', JSON.stringify({label, profile, n, ok, row, time: task.time}));
       if (!ok) errors++;
     }
   }
 }
-if (errors) throw new Error(`knownbug 7: ${errors} afwijkingen`);
+if (errors) throw new Error(`${errors} afwijkingen`);
 checkVoltooid();

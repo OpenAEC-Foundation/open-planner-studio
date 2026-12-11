@@ -168,8 +168,6 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
 /** Eigen bestanden die ook met (b) weigeren (`niet-gedragen`), met het geval. Elk ander eigen bestand haalt zonder
  *  wijziging de hele ronde (`roundTrip`). */
 const OWN_REFUSED: Readonly<Record<string, RegExp>> = {
-  // Een lege notitielijst (`'[]'`): de writer schrijft dan geen `OPS_TaskNotes` (knownbug 1101; OPS schreef die nooit).
-  // Een stuk zonder tegenhanger is geen slot; (b) zet het niet terug.
   'council/r7sol-vreemd-lid-bij-notitie.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
   'council/r7sol-vreemd-lid-bij-toewijzing.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
 };
@@ -357,9 +355,6 @@ const secondSchedule = enc.encode(withLines(baseText, SECOND_SCHEDULE));
 // met één IfcProject. Met de proeven van Sol (een massa-eenheid erbij) en Terra (millimeter in plaats van meter), en die
 // van wrakko: een model van een ander programma onder dat project, zoals Bonsai het schrijft.
 const OLD_OWN = 'tests/planning/fixtures/oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc';
-// v2026.7.2 schreef resources met 9 argumenten, en de writer schrijft er 11. Van fixronde 2 tot en met 6 weigerde het
-// bestand daarom zonder wijziging (`niet-gedragen`, knownbug 1024). Sinds fixronde 7 (BLOKKEERT 2) kent `alignment` die oude
-// lay-out: de eerste acht argumenten staan op hun plek, PredefinedType op 10. Nu de hele ronde, ook de tweede.
 await roundTrip('v2026.7.2 zoals opgeslagen', read(OLD_OWN));
 // Voor de proeven hieronder: de resources in de lay-out van nu (LongDescription, Usage, BaseCosts en BaseQuantity leeg),
 // daarna `settle`.
@@ -1015,9 +1010,6 @@ const COUNTER: readonly { label: string; bytes: Uint8Array; detail: RegExp; only
     bytes: enc.encode(replaceIn(eigen, TASK_51, TASK_51.replace("'2.1',$,$,$,", "'2.1',$,'ON HOLD',$,"))) },
   { label: 'B1 (Terra): IfcTaskTime.DurationType', keep: /IFCTASKTIME\('Set up site Time',\.PREDICTED\.,\$,\.NOTDEFINED\.,/, detail: /^IFCTASKTIME #50, argument 3: \.NOTDEFINED\. → \.WORKTIME\./, only: /^IFCTASKTIME #50\b/,
     bytes: enc.encode(replaceIn(eigen, TIME_50, TIME_50.replace('.WORKTIME.', '.NOTDEFINED.'))) },
-  // Een duur met dagen vóór T: sinds #871 leest de lezer de dagen mee (knownbug 1027 opgelost; in fixronde 4 en 5 weigerde
-  // de merge haar als `duur-deels-gelezen`). Maar een duur met een tijddeel maakt de kalender van dit bestand een
-  // uurkalender, en `OPS_Calendar` wordt dan anders: `niet-gedragen`, zoals bij `PT12H` (fixronde 5b).
   { label: 'B1 (Terra): IfcTaskTime.ScheduleDuration P2DT12H', detail: /^IFCPROPERTYSET #40 \(OPS_Calendar\), argument 4: \(#39\) → /,
     only: /^IFC(TASKTIME #50|PROPERTYSET #40|PROPERTYSINGLEVALUE #39)\b/,
     bytes: enc.encode(replaceIn(eigen, TIME_50, TIME_50.replace("'P0Y0M2D'", "'P2DT12H'"))) },
@@ -1068,9 +1060,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   if (r) ok("bewerking: Status: taak #51 krijgt 'STARTED'", lineOf(r.out, '51').includes("'2.1',$,'STARTED',"));
 }
 {
-  // Kalendertijd: na openen via de app heeft de taak tijdstippen die op kalendertijd niet op een daggrens vallen; de writer
-  // schrijft de kalender dan letterlijk, met elke datum erop in de vorm van de writer (#886, besluit van Trias over de vroegere
-  // knownbug 1102). De merge schrijft, en herlezen geeft de planning die de planner zag (`roundTrip`).
   const r = await roundTrip('bewerking: DurationType', enc.encode(eigen), (d) => { taskNamed(d, 'Set up site').time.durationType = 'ELAPSEDTIME'; });
   if (r) ok('bewerking: DurationType: kalendertijd in de uitvoer', /IFCTASKTIME\('Set up site Time',\.PREDICTED\.,\$,\.ELAPSEDTIME\.,/.test(text(r.out)));
 }
@@ -1444,10 +1433,6 @@ if (setupEigen) {
     ['IFCTASKTIME #46, argument 1 na de bewerking: .PREDICTED. → .MEASURED.']);
   // Fixronde 4, plek 4: O1 toetst ook zonder bewerking (een veld dat `changedScopes` niet ziet).
   eq('O1: ook zonder bewerking', run(withArg(task51, 3, "'Weg'"), () => {}), [`IFCTASK #51, argument 3 na de bewerking: $ → 'Weg'`]);
-  // Plek 1 en 2 (fixronde 4 en 5). Tot #872 toetste `check-ifc-foreign-strikt.ts` dit met knownbug 1026 als bron van het
-  // verlies; die is opgelost, dus de proef bouwt het verlies hier zelf: een andere eindtijd van taak #51 (07:00 in plaats van
-  // de bron). De projectnaam verklaart die niet (plek 1), en een deel van `time` waar de writer geen slot uit schrijft ook
-  // niet (plek 2, `TASKTIME_SLOT_FIELDS`). De tegenproef: wijzigt de planner de eindtijd zelf, dan is er geen melding.
   const finish51 = withArg(time51, 6, "'2099-01-01T07:00:00'");
   const finishFound = /^IFCTASKTIME #50, argument 6 na de bewerking: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d' → '2099-01-01T07:00:00'$/;
   const time51Task = (d: Domain) => d.tasks.find(t => t.name === task51.args[2].slice(1, -1))!;
@@ -1532,12 +1517,6 @@ if (setupEigen) {
   ok(`plek 34: een nieuwe registerpset heeft geen melding "nieuwe pset" (${ownPset.slice(0, 1).join('')})`, !ownPset.some(f => /nieuwe pset/.test(f)));
 }
 {
-  // Knownbug 1026, opgelost met #872 (4a8f76d9f). Gevonden met O1 en de telling: de writer koos per kalender ankerdatums of
-  // `LiteralTimes` op grond van alle taken. Wiste de planner de enige taak die `LiteralTimes` nodig had ('1. Preparation'),
-  // dan schreef hij de eindtijden van de andere taken als 07:00 in plaats van 16:00, en de werkweek anders. Die taken
-  // veranderden niet, dus de merge weigerde (`niet-gedragen`). Sinds #872 blijft een kalender die bij het openen letterlijk
-  // was ook letterlijk (`ifcLiteralCalendarIds`). Regressietest: het wissen schrijft, `LiteralTimes` blijft staan, en de
-  // taaktijden van de 51 taken die blijven en de werkweek zijn byte-gelijk aan de bron, op de `#id`'s na.
   const bytes = await settle(read('tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'));
   const opened = await openForeign(bytes);
   const edit = plannerEdits(opened, 40).find(e => e.label === 'task-mvp6ekzlhuk71306 wissen');

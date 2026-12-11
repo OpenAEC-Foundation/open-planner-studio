@@ -562,7 +562,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
-  # Knownbug 2244: het werk van opslaan met gebouwmodel groeit lineair (geteld, geen tijd). Ruim een minuut: één keer,
+  # Het werk van opslaan met gebouwmodel groeit lineair (geteld, geen tijd). Ruim een minuut: één keer,
   # buiten de matrix, met dezelfde vaste tijdzone als de andere checks van #804 hierboven.
   IFCFOREIGNWERK="$DIR/.ifc-foreign-werk.mjs"
   if bundle_check "$DIR/check-ifc-foreign-werk.ts" "$IFCFOREIGNWERK"; then
@@ -576,7 +576,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
-  # Knownbug 2212: een eigen bestand met een BOM tegen de opname van main (scripts/proef/maak-main-bom-eigen-bestand.mjs,
+  # Een eigen bestand met een BOM tegen de opname van main (scripts/proef/maak-main-bom-eigen-bestand.mjs,
   # met TZ=Europe/Amsterdam). De opname bevat volledige hashes van de geschreven bytes: daarom een vaste tijdzone.
   IFCBOMEIGEN="$DIR/.ifc-bom-eigen-bestand.mjs"
   if bundle_check "$DIR/check-ifc-bom-eigen-bestand.ts" "$IFCBOMEIGEN"; then
@@ -605,7 +605,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
-  # #804, knownbug 1936: de telling op het verschil tegen de volledige telling, op ruim 3000 gemuteerde uitvoeren. Rekent
+  # #804: de telling op het verschil tegen de volledige telling, op ruim 3000 gemuteerde uitvoeren. Rekent
   # niet met datums: één keer, buiten de matrix, met dezelfde vaste tijdzone als de andere checks van #804 hierboven.
   IFCFOREIGNTELLINGVERSCHIL="$DIR/.ifc-foreign-telling-verschil.mjs"
   if bundle_check "$DIR/check-ifc-foreign-telling-verschil.ts" "$IFCFOREIGNTELLINGVERSCHIL"; then
@@ -850,7 +850,7 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
-  # #804, knownbug 1936: de productgrens van 150 MiB voor het openen van een model door de echte routes (openen per
+  # #804: de productgrens van 150 MiB voor het openen van een model door de echte routes (openen per
   # route, de echte herstelvraag, een onderbroken opslag). Bouwt zelf een esbuild-bundel en hangt niet van de tijdzone
   # af: één keer, buiten de tijdzonematrix.
   IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"

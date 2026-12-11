@@ -82,7 +82,6 @@ async function check(name: string, action: () => Promise<void>) {
     console.error(`XX ${name}: ${text.slice(0, 1600)}`);
   }
 }
-/** Het eigen tijdelijke bestand van de nieuwe-naamroute (knownbug 1131 stap 4). */
 const isTemp = (path: string | undefined) => /[\\/]save-[0-9a-z]+\.ops-save\.tmp$/.test(path ?? '');
 const tempLeft = () => readdirSync(dir).filter(name => isTemp(join(dir, name)));
 /** Nam deze route de nieuwe weg: één `createNew` in het eigen tijdelijke bestand en één plaatsing op `target`? */
@@ -177,8 +176,6 @@ function assertNotice(store: Store, key: string) {
 }
 const clearNotices = (store: Store) => store.setState(s => { s.ui.notifications = []; });
 
-// Knownbug 1131 stap 5b: het gewone vervolg Opslaan als → Ctrl+S op het zojuist gemaakte bestand, en het origineel.
-// De vervanging zelf is uitgebreid beproefd in `check-ifc-own-file-replace.ts`; hier de keten vanaf de productie-ingang.
 await check('Ctrl+S en sluitvraag: origineel en zojuist gemaakte naam worden vervangen, het model bytegelijk', async () => {
   const appData = mkdtempSync(join(tmpdir(), 'ops-document-save-appdata-'));
   const ipc = desktop(appData);
@@ -214,9 +211,6 @@ await check('Ctrl+S en sluitvraag: origineel en zojuist gemaakte naam worden ver
   } finally { ipc.dispose(); rmSync(appData, { recursive: true, force: true }); }
 });
 
-// #804 keuze 4 (knownbug 1131 stap 8): Opslaan als over een bestaand bestand vervangt het langs de weg van Ctrl+S; de
-// proeven daarvan staan in `check-ifc-own-file-replace.ts` (deel c). Hier de grens van 1764 op die route: zonder
-// vastgelegde herstelronde schrijft de app niet, zoals bij Ctrl+S.
 await check('Opslaan als over een bestaand bestand zonder herstelronde: niets geschreven, de melding van Ctrl+S', async () => {
   const { store } = await openInStore(bytes); longer(store);
   const appData = mkdtempSync(join(tmpdir(), 'ops-document-save-appdata-'));
@@ -643,8 +637,6 @@ for (const kind of ['eigen-bron', 'andere-bron'] as const) await check(`IFC-expo
   } finally { ipc.dispose(); }
 });
 
-// Knownbug 1131 stap 4: `source-changed` na de plaatsing. De stand op schijf is onbekend: na de plaatsing raakt de app
-// niets meer aan, het document blijft zoals het was (niet opgeslagen) en de planner krijgt de eigen zin.
 for (const route of ['Opslaan als', 'Exporteren'] as const) await check(`${route}: source-changed laat alles staan, eigen melding`, async () => {
   const { store } = await openInStore(bytes); longer(store);
   const ipc = desktop(), target = join(dir, `onbekend-${route === 'Opslaan als' ? 'opslag' : 'export'}.ifc`);
@@ -683,8 +675,6 @@ await check('IFC-export browser: volledige download, bron/doel/dirty/kalenders i
   } finally { browser.dispose(); }
 });
 
-// Knownbug 1740 (besluit van de eigenaar, 16 november 2026): geen vraag vooraf, wel een zin na afloop. Alleen met een
-// gebouwmodel en de flag aan; verder dezelfde meldingen als zonder die zin, en vanuit een gewoon document niets nieuws.
 const PLAN_ONLY_EXPORT = 'notifications.exportPlanOnly';
 async function exportNotices(store: Store, format: import('@/services/formatRegistry').ExportFormat) {
   clearNotices(store);
@@ -826,9 +816,6 @@ for (const cause of ['flag-uit', 'sourceMissing', 'mergeweigering'] as const) aw
   } finally { ipc.dispose(); }
 });
 
-// Knownbug 1903 (besluit technisch beslisser, 21 november 2026): een documentwissel tijdens de kiezer is geen wijziging
-// van A. De export schrijft dan precies wat A zonder wissel schrijft, niets van het nieuwe tabblad. Tot #1097 eiste deze
-// proef nul bytes (`3ecdeec01`, toen de controle de bron van het actieve tabblad vergeleek).
 for (const cause of ['flag-uit-na-kiezer', 'sourceMissing-na-kiezer', 'nieuwe-bron', 'documentwissel'] as const) {
   await check(`IFC-export ${cause}: ${cause === 'documentwissel' ? 'precies de bytes van A' : 'nul bytes'} na voorbereiding`, async () => {
     const { store } = await openInStore(bytes); longer(store);
@@ -1137,10 +1124,6 @@ await check('zonder ja blijft planOnly geweigerd; een ja geldt één keer en all
     assert.equal(await askPlanOnly('export'), null, 'nee geeft geen bevestiging');
   } finally { resetPlanOnlyAsker(); }
 });
-// ── Knownbug 1131 stap 2: Ctrl+S op het eigen bestand via de bestandshandle (browser). ──
-// De dubbel overleeft `structuredClone` in de nep-IndexedDB (prototype terug in `onRead`), zodat het herstel na een
-// crash via dezelfde handle leest, zoals Chromium een handle uit IndexedDB teruggeeft. Inhoud en storingen staan per
-// naam buiten het object. Geen bewijs van browserrechten of van het wisselbestand van een echte browser.
 const handleFiles = new Map<string, Uint8Array>();
 interface HandleFaults {
   permission?: 'denied'; unreadable?: boolean; writeErrorAt?: number; closeError?: boolean;
@@ -1633,7 +1616,7 @@ await check('handle Ctrl+S drie keer (taak, duur, relatie; de derde via de sluit
   } finally { unregister(); browser.dispose(); await clearRecovery(); }
 });
 
-await check('handle Ctrl+S in "datums zoals opgeslagen" (knownbug 2231): ongewijzigd de bron byte voor byte, na hernoemen geschreven, het tabblad schoon, dezelfde getoonde datums', async () => {
+await check('handle Ctrl+S in "datums zoals opgeslagen": ongewijzigd de bron byte voor byte, na hernoemen geschreven, het tabblad schoon, dezelfde getoonde datums', async () => {
   const source = await recordedExample();
   const { store, name } = await openHandle(source), unregister = recoveryRounds(store), browser = browserDownload();
   const errors = () => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
@@ -1999,8 +1982,6 @@ for (const cause of ['geen herstelronde', 'IndexedDB weigert het manifest'] as c
   });
 }
 
-// Knownbug 1768 (besluit van de eigenaar, 16 november 2026): na de download blijft het document gewijzigd tot het
-// geopende bestand is bijgewerkt; de melding noemt de kopie. Ook *Opslaan* in de sluitvraag sluit dan niet.
 await check('handle zonder schrijftoestemming: download, het document blijft gewijzigd; later met toestemming opgeslagen', async () => {
   const { store, name } = await openHandle(), unregister = recoveryRounds(store), browser = browserDownload();
   try {
@@ -2250,8 +2231,6 @@ await check('drie kopieën, daarna CSV uit een gewone planning: download- en ver
   } finally { handleFaults.clear(); browser.dispose(); await clearRecovery(); }
 });
 
-// Knownbug 1768, punt 5: een document zonder gebouwmodel houdt de gewone route. Eerst de opslaankiezer; zonder kiezer een
-// download die het document op opgeslagen zet. Geen melding over een kopie.
 await check('gewoon document, handle zonder schrijftoestemming: eerst de opslaankiezer, anders een download, zoals main', async () => {
   const plain = new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc')));
   const win = window as unknown as Record<string, unknown>;
@@ -2710,7 +2689,6 @@ await check('doelcontrole: de uitzondering "eigen doel" alleen voor de eigen han
   assert.equal(await refusedWriteTarget(store.getState(), handle, deps, own), 'open-source', 'bron ontbreekt');
   const path = join(dir, 'pad-eigen-doel.ifc'); writeFileSync(path, bytes);
   const onPath = await openAt({ kind: 'path', path }), p = onPath.getState(), ownPath = { documentId: p.activeDocumentId, source: p.ifcSource! };
-  // Knownbug 1131 stap 5b: het eigen pad op de desktop krijgt de uitzondering; of er nog de bron staat, toetst de vervanging.
   assert.equal(await refusedWriteTarget(p, { kind: 'path', path }, deps, ownPath), null, 'eigen document, eigen pad');
   assert.equal(await refusedWriteTarget(p, { kind: 'path', path }, deps), 'open-source', 'zonder ownVersion (export, Opslaan als) geen uitzondering');
   assert.equal(await refusedWriteTarget(p, { kind: 'path', path }, deps, { ...ownPath, source: { ...ownPath.source } }), 'open-source', 'een andere bron');
@@ -2946,7 +2924,6 @@ await check('gebouwmodel via de opslagworker: Ctrl+S, Opslaan als en Exporteren 
     assert.equal(await ctrlS(plain.store), true);
     assert.equal(sw.requests().length, 4, 'de gewone writer ging naar de worker');
     assert.equal(sw.requests()[3]!.job.kind, 'writer');
-    // Knownbug 1936: elke merge rekende in een eigen worker, die daarna stopte; de gewone writer kreeg er een nieuwe.
     assert.deepEqual(sw.workers.map(w => [w.requests.map(r => r.job.kind), w.terminated]),
       [[['merge'], true], [['merge'], true], [['merge'], true], [['writer'], false]], 'een verse worker na elke merge');
   } finally { unregister(); browser.dispose(); sw.client.dispose(); await clearRecovery(); }
@@ -3560,8 +3537,6 @@ await check('gewoon document via de worker, handle Ctrl+S: een ander project tus
   } finally { handleFaults.clear(); sw.client.dispose(); }
 });
 
-// Knownbug 1896, de proef van de review van #1020 (ronde 2) en dezelfde voor een gewoon document: B laden in de
-// schrijfstap van de handle, vóór `close()`. Na de fix stopt de bestaande `abort()` de opslag.
 for (const kind of ['gebouwmodel', 'gewoon document'] as const) {
   await check(`1896, ${kind}: ander project nadat de browser de buffer schreef, vóór close(); het doel houdt zijn oorspronkelijke bytes`, async () => {
     const sw = saveWorker('manual');
@@ -3692,10 +3667,6 @@ await check('Automatisch opslaan, gewoon document: de ronde rekent via de bereke
   } finally { ipc.dispose(); sw.client.dispose(); }
 });
 
-// ── Fixronde 1 van #1027: de proeven van de review (Sol), aangepast aan de besluiten van Trias (19 november 2026) ──────
-// Blokkade 4 (knownbug 1896): de late controle op beide IFC-exports. Desktop: vóór de plaatsing, het doel blijft. Een
-// handle uit de opslaankiezer van de browser: die kiezer heeft een bestaand doel al leeggemaakt (knownbug 1899), dus de
-// export maakt het gevraagde bestand af, maar meldt geen succes en zet niets vast (geen Recent, geen kalenderkeuze).
 for (const route of ['Exporteren → IFC', 'export met bibliotheek'] as const) {
   for (const backend of ['desktop', 'handle'] as const) {
     await check(`review 1896: ${route}, ${backend}, projectwissel met de uitvoer nog in het hulpbestand`, async () => {
@@ -3802,8 +3773,6 @@ await check('review AutoSave: nieuw gebouwmodel op het doel bij het einde van de
   }
 });
 
-// Blokkade 3 (besluit Trias, knownbug 1899): na de opslaankiezer van de browser maakt de opslag het gekozen bestand af
-// met de inhoud waar de planner om vroeg, zoals main; alleen de commit weigert. Nooit 0 bytes.
 for (const route of ['Opslaan als', 'Ctrl+S zonder doel'] as const) await check(`review 1899: ${route} via de opslaankiezer van Chromium, projectwissel tijdens het schrijven: het volledige bestand, B krijgt niets`, async () => {
   const sw = saveWorker();
   const { createAppStoreContext } = await loadStore();
@@ -3962,8 +3931,6 @@ await check('review bytes: Opslaan als met ontbrekende bron leest de werkervaria
   }
 });
 
-// Een gewone ronde van Automatisch opslaan houdt de schrijfrij vast (knownbug 1904); die van een gebouwmodel wijkt (stap 8,
-// de voorrangsproeven onderaan).
 await check('review wachtrij: handmatig opslaan en sluiten wachten op AutoSave, AutoSave kiest geen kandidaat tijdens Ctrl+S', async () => {
   const sw = saveWorker('manual');
   const path = join(dir, 'review-autosave-wachtrij.ifc'), plain = plainBytes();
@@ -4007,7 +3974,6 @@ await check('review wachtrij: handmatig opslaan en sluiten wachten op AutoSave, 
   }
 });
 
-// Vervolgpunt 6 (besluit Trias): typen tijdens het rekenen van een gewone export weigert die export (knownbug 1894).
 await check('review exportbewerking: verder typen tijdens een gewone workerexport weigert de gekozen momentopname', async () => {
   const sw = saveWorker('manual');
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext({ ifcSaveCompute: sw.compute });
@@ -4089,9 +4055,6 @@ await check('review 1896: gebouwmodel, laadactie tussen de asynchrone broncontro
   }
 });
 
-// Review van #1027, ronde 2: een tabbladwissel is geen wijziging van de planning. De late controle van een IFC-export
-// (knownbug 1896) kijkt naar het geëxporteerde document, ook als dat intussen in een ander tabblad staat: de export van
-// A rondt af met de volledige bytes. De proef van de reviewer, vanaf de echte exportacties.
 for (const withPool of [false, true]) {
   const route = withPool ? 'met resourcebibliotheek' : 'IFC';
   await check(`review van #1027 ronde 2: desktopexport ${route} na een gewone tabbladwissel rondt af`, async () => {
@@ -4172,12 +4135,6 @@ for (const withPool of [false, true]) {
   });
 }
 
-/** Knownbugs 1901 (a) en 1903: de desktopexport van A, met op één moment eerst `change` op A (bewerken, of via de
- *  extensie een ander project laden) en dan een wissel naar tabblad B. `temp`: met de uitvoer van A in het hulpbestand,
- *  vóór de plaatsing (één schrijfpauze, zoals de proef van ronde 2 hierboven); `picker`: vlak na de bestandskiezer,
- *  vóór de doelcontrole terugkomt. `foreign`: A is een IFC met gebouwmodel (flag aan) en de export de volledige IFC, dus
- *  alleen een nieuwe naam. Ongewijzigd rondt de export af met precies de bytes van A; gewijzigd weigert hij met de
- *  bestaande melding en schrijft hij niets. */
 async function exportWithTabSwitch({ withPool, foreign, when, change }: {
   withPool: boolean; foreign: boolean; when: 'picker' | 'temp'; change: 'none' | 'edit' | 'replace';
 }) {
@@ -4277,34 +4234,19 @@ async function exportWithTabSwitch({ withPool, foreign, when, change }: {
 for (const withPool of [false, true]) {
   const route = withPool ? 'met resourcebibliotheek' : 'IFC';
   for (const change of ['edit', 'replace'] as const) {
-    await check(`knownbug 1901: desktopexport ${route}, A ${change === 'edit' ? 'bewerkt' : 'vervangen'} en dan naar B, weigert`,
+    await check(`desktopexport ${route}, A ${change === 'edit' ? 'bewerkt' : 'vervangen'} en dan naar B, weigert`,
       () => exportWithTabSwitch({ withPool, foreign: false, when: 'temp', change }));
   }
-  await check(`knownbug 1903: desktopexport ${route}, direct na de kiezer naar B, rondt af`,
+  await check(`desktopexport ${route}, direct na de kiezer naar B, rondt af`,
     () => exportWithTabSwitch({ withPool, foreign: false, when: 'picker', change: 'none' }));
-  await check(`knownbug 1903: desktopexport ${route}, na de kiezer A bewerkt en naar B, weigert vóór het schrijven`,
+  await check(`desktopexport ${route}, na de kiezer A bewerkt en naar B, weigert vóór het schrijven`,
     () => exportWithTabSwitch({ withPool, foreign: false, when: 'picker', change: 'edit' }));
 }
-await check('knownbug 1901: desktopexport IFC met gebouwmodel, met de uitvoer van A in het hulpbestand naar B, rondt af',
+await check('desktopexport IFC met gebouwmodel, met de uitvoer van A in het hulpbestand naar B, rondt af',
   () => exportWithTabSwitch({ withPool: false, foreign: true, when: 'temp', change: 'none' }));
-await check('knownbug 1903: desktopexport IFC met gebouwmodel, direct na de kiezer naar B, rondt af',
+await check('desktopexport IFC met gebouwmodel, direct na de kiezer naar B, rondt af',
   () => exportWithTabSwitch({ withPool: false, foreign: true, when: 'picker', change: 'none' }));
 
-// Knownbug 1903 in de browser (met knownbug 1899): de opslaankiezer van Chromium maakt een gekozen bestaand bestand al
-// leeg bij het kiezen. Weigerde de doelcontrole daarna om een tabbladwissel, dan bleef dat bestand leeg. Nu krijgt het de
-// bytes van A. Een A die na de kiezer verandert, schrijft de export niet; dan blijft het bestand leeg, zoals bij elke
-// weigering na deze kiezer (1899). Fixronde 2 van #1097 (keuze (b) van de technisch beslisser): staat A na de kiezer niet
-// meer vooraan, dan moet A ook tot aan `close()` ongewijzigd blijven, anders `abort()`. `change`:
-// - `edit-at-picker`: A bewerkt vóór de doelcontrole, dan naar B;
-// - `back-and-edit`: naar B bij de kiezer; tijdens de write terug naar A, een taak bewerkt, weer naar B;
-// - `rename-library`: naar B bij de kiezer; tijdens de write de bibliotheek van A hernoemd terwijl B vooraan blijft
-//   (`renameCompany` wijzigt `project.companyName` in het slapende A, en die naam gaat mee in het IFC);
-// - `back-and-stay` (fixronde 3): naar B bij de kiezer; tijdens de write terug naar A, een taak bewerkt, en op A blijven.
-//   De keuze voor de late controle valt bij de geslaagde doelcontrole (A stond daar niet vooraan), niet bij `close()`;
-// - `no-switch-edit`: geen wissel, A tijdens de write bewerkt. Dat is het late venster van main (knownbug 1958): de
-//   export plaatst de planning van vóór de wijziging en meldt succes. Bewust niet veranderd; deze proef legt main vast;
-// - `edit-then-switch` (fixronde 3): A vooraan tot en met de doelcontrole, tijdens de write A bewerkt en dán pas naar B.
-//   Ook dat is main (knownbug 1958): de eerste wissel kwam na de doelcontrole.
 const BROWSER_CHANGES = ['none', 'edit-at-picker', 'back-and-edit', 'rename-library', 'back-and-stay', 'no-switch-edit', 'edit-then-switch'] as const;
 const browserCases = [false, true].flatMap(withPool => BROWSER_CHANGES
   .filter(change => !withPool || change !== 'edit-at-picker')
@@ -4316,10 +4258,10 @@ for (const { withPool, change } of browserCases) {
     'back-and-edit': 'naar B, tijdens de write A bewerkt, breekt af vóór close',
     'rename-library': 'naar B, tijdens de write de bibliotheek van A hernoemd, breekt af vóór close',
     'back-and-stay': 'naar B, tijdens de write terug naar A en A bewerkt, breekt af vóór close',
-    'no-switch-edit': 'zonder wissel A bewerkt tijdens de write, plaatst de oude bytes zoals main (knownbug 1958)',
-    'edit-then-switch': 'A vooraan bij de doelcontrole, tijdens de write bewerkt en dan naar B, plaatst de oude bytes zoals main (knownbug 1958)',
+    'no-switch-edit': 'zonder wissel A bewerkt tijdens de write, plaatst de oude bytes zoals main',
+    'edit-then-switch': 'A vooraan bij de doelcontrole, tijdens de write bewerkt en dan naar B, plaatst de oude bytes zoals main',
   }[change];
-  await check(`knownbug 1903: browserexport ${withPool ? 'met resourcebibliotheek' : 'IFC'} naar een handle, ${label}`, async () => {
+  await check(`browserexport ${withPool ? 'met resourcebibliotheek' : 'IFC'} naar een handle, ${label}`, async () => {
     const { createAppStoreContext } = await loadStore();
     const sw = saveWorker();
     const { store } = createAppStoreContext({ ifcSaveCompute: sw.compute });
@@ -4981,7 +4923,6 @@ await check('stap 8, wekkers: de wekker van het gebouwmodel schrijft geen gewoon
     await until(39_000);
     assert.equal(dirty(plain), false, 'op 39 s: de gewone ronde');
     assert.deepEqual(autoErrors(store), []);
-    // Knownbug 1925: een gewijzigd gebouwmodel met Automatisch opslaan uit houdt de wekker niet wakker.
     store.getState().switchDocument(model); longer(store); store.getState().setAutoSaveToFile(false);
     await until(45_000);
     assert.equal(controller.nextModelRoundAt(), null, 'geen wekker voor een document dat niet meedoet');
@@ -5199,9 +5140,6 @@ async function modelAndPlain(compute: IfcOutputCompute, modelBytes = bytes) {
   return { store, name, model, plain, plainName, unregister };
 }
 
-// Fixronde 3 van de review van #1033 (knownbug 1930, besluit technisch beslisser): een gewone tik breekt een modelronde
-// niet meer af. Hij wacht in de rij en schrijft direct na de modelronde; de modelronde krijgt zo haar beurt, ook als de
-// planner in een gewoon document doorwerkt. Vervangt de proef van fixronde 2 "schrijft op zijn eigen tik van 40 s".
 for (const computeMs of [8_500, 15_000, 25_000]) {
   await check(`stap 8, fixronde 3: doorwerken in een gewoon document laat een modelronde van ${computeMs / 1000} s niet wijken; de gewone tik wacht en schrijft direct daarna`, async () => {
     const sw = saveWorker('manual');

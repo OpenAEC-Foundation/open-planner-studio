@@ -21,7 +21,7 @@ async function checkBrowserSourceReplacement(
     await writable.close();
     const b = await root.getFileHandle('Bron-B.ifc', { create: true });
     Object.defineProperty(b, 'getFile', {
-      value: async () => { throw new DOMException('knownbug 993: bron B kan niet worden gelezen', 'NotAllowedError'); },
+      value: async () => { throw new DOMException('bron B kan niet worden gelezen', 'NotAllowedError'); },
     });
     let calls = 0;
     window.showOpenFilePicker = async () => {
@@ -206,7 +206,7 @@ test('nieuwe versie van een bron: balk, Bekijken, Enter op het kruisje en op Lat
 // loopt via het `filechooser`-event van Playwright.
 test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe versie, vernieuwen met toestemming en opnieuw kiezen', async ({ page, ops }) => {
   test.setTimeout(120_000);
-  ops.acceptError(/chooseExternalSourceFile:.*knownbug 993/);
+  ops.acceptError(/chooseExternalSourceFile:.*bron B kan niet worden gelezen/);
   await page.goto(`/?open=${DIR}/Aannemer.ifc`);
   await expect.poll(() => page.evaluate(() => window.__OPS__?.store.getState().cpmResult?.projectEnd ?? ''), { timeout: 30_000 }).not.toBe('');
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showWelcomeDialog: false, showTourOverlay: false }));
@@ -465,7 +465,7 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
   expect(await page.evaluate(() => 'showOpenFilePicker' in window)).toBe(false);
   await forgetSources();
   await makeOld();
-  const secondProjectId = 'test-knownbug-991-project-b';
+  const secondProjectId = 'test-991-project-b';
   expect(sourceText.split(created.sourceRef.projectId)).toHaveLength(2);
   const secondSourceText = sourceText.replace(created.sourceRef.projectId, secondProjectId);
   const secondOldAnchor = '2027-01-08T16:00';
@@ -473,7 +473,7 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
     const s = window.__OPS__!.store.getState();
     const [first] = s.tasks.find(t => t.id === id)!.externalLinks!;
     s.updateTask(id, { externalLinks: [first, {
-      ...first, id: 'test-knownbug-991-link-b', anchorDate, sourceRef: { ...first.sourceRef, projectId },
+      ...first, id: 'test-991-link-b', anchorDate, sourceRef: { ...first.sourceRef, projectId },
     }] });
   }, { id: ownTaskId, projectId: secondProjectId, anchorDate: secondOldAnchor });
   const selectedAnchors = () => page.evaluate((id) =>
@@ -646,7 +646,7 @@ test('bronbestand kiezen in de browser: koppelen zonder pad, balk bij een nieuwe
 
 test('browserbron bij bewerken: annuleren houdt de keuze, onleesbare bron wist de keuze', async ({ page, ops }) => {
   test.setTimeout(60_000);
-  ops.acceptError(/chooseExternalSourceFile:.*knownbug 993/);
+  ops.acceptError(/chooseExternalSourceFile:.*bron B kan niet worden gelezen/);
   const source = readFileSync(SOURCE_FILE, 'utf8');
   await page.goto(`/?open=${DIR}/Aannemer.ifc`);
   await expect.poll(() => page.evaluate(() => window.__OPS__?.store.getState().cpmResult?.projectEnd ?? ''), { timeout: 30_000 }).not.toBe('');
@@ -1170,13 +1170,13 @@ test('bron ook geopend met niet-opgeslagen wijzigingen: vinkje in Projectinstell
 
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await toOwn();
-  const secondId = 'knownbug-1020-healthy-source';
+  const secondId = 'source-1020-healthy-source';
   const secondText = sourceText.replace(created.sourceRef.projectId, secondId);
   expect(secondText).not.toBe(sourceText);
   await page.evaluate(async ({ text, second, id, secondId }) => {
     const s = window.__OPS__!.store.getState(), first = s.tasks.find(t => t.id === id)!.externalLinks![0]!;
     s.updateTask(id, { externalLinks: [first, {
-      ...first, id: 'knownbug-1020-healthy-link', anchorDate: '2027-01-08T16:00',
+      ...first, id: 'source-1020-healthy-link', anchorDate: '2027-01-08T16:00',
       sourceRef: { ...first.sourceRef, projectId: secondId },
     }] });
     const root = await navigator.storage.getDirectory();

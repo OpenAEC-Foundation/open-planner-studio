@@ -12,9 +12,6 @@ headless/**/package-lock.json
 *.local
 .DS_Store
 .claude/*
-!.claude/skills/
-.claude/skills/*
-!.claude/skills/release/
 temp/
 
 # Build-uitvoer van `npm run gen:tutorial-project` (de extensie-build haalt hem hier op)

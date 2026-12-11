@@ -347,8 +347,6 @@ test('poort 9: frontmatter-name alleen binnen de frontmatter, leeg of anders = f
 
 test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit council-ronde 3)', () => {
   const fm = (desc: string) => `---\nname: a\ndescription: ${desc}\n---\n\nBody.\n`;
-  // Knownbug 1003: YAML kan deze ongequote waarden als null, boolean of getal lezen.
-  // Quotes maken er wél geldige tekst van; geen eigen, onvolledige YAML-typetabel nodig.
   for (const scalar of ['null', '~', 'true', 'false', '123', '-1.5', '0x10', '.inf', '2026-11-12', 'gewone tekst']) {
     assert(checkSkillFrontmatter(fm(scalar), 'a', 'x').some(d => d.includes('tussen aanhalingstekens')),
       `ongequote description geweigerd: ${scalar}`);

@@ -116,7 +116,7 @@ const saved = await tryMerge(d, source);
   });
   const result = await tryMerge(edited, input.ifcSource!);
   assert(!result.ok, 'de bekende, gemaakte lege-notitiefixture weigert na een echte bewerking');
-  const expected = { reason: 'lege notitielijst, knownbug 1101', cases: [
+  const expected = { reason: 'lege notitielijst', cases: [
     'niet-gedragen | 9111 | IFCPROPERTYSET #9111 (OPS_TaskNotes), argument 4 | 4 |  |  | 4 | false',
     'niet-gedragen | 9110 | IFCPROPERTYSINGLEVALUE #9110 (Notes) | -1 | ontbreekt |  |  | false',
   ] };

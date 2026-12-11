@@ -161,8 +161,6 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     beforeOpen: null as ((path: string) => void) | null,
     /** Paden buiten de scope: `open` en `write_file` weigeren ze met de tekst van plugin-fs. */
     forbidden: null as ((path: string) => boolean) | null,
-    /** Ook `stat` en `lstat` toetsen `forbidden`, zoals plugin-fs elke aanroep aan dezelfde scope toetst (knownbug 1902).
-     *  Standaard uit, zodat de oudere proeven hun nabootsing houden. */
     forbiddenMeta: false,
     noIdentity: false,
     mtimeGranuleMs: 1000 as number | null,

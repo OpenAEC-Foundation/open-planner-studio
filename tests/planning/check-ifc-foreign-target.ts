@@ -16,36 +16,6 @@
 //      krijgt geen planning eroverheen: na herstel ook een gewijzigde modelversie (Sol: één ander byte, een extra
 //      commentaarregel), een modelbestand dat niet open is, en bij AutoSave (twee documenten, één doel: model intact, A
 import { mayBePlainTarget } from '@/services/fileAccess/fileStamps';
-//      gewijzigd, precies één melding, geen nieuwe poging). Een bestaand CSV, een eigen IFC en een doel dat de app niet
-//      kan lezen, mogen. Per route (handle, Tauri-pad via plugin-fs `read`, site) en voor de dev-bridge; met de flag uit
-//      geen inhoudscontrole;
-//   6. fixronde 3, BLOKKEERT 1: een lange kop (Sol: 2 MiB + 1 commentaar na `HEADER;`) geeft geen vrijbrief: Opslaan
-//      als, export (IFC, CSV) en AutoSave weigeren, via de handle-route (stroom in stukken van 64 KiB) en het Tauri-pad
-//      (plugin-fs `read` in stukken van 1 MiB); dezelfde lange kop zonder model mag, na het hele bestand;
-//   7. fixronde 3, BLOKKEERT 2: een MCP-backup houdt het kenmerk (vingerafdruk en doel in de pset). De backup openen in
-//      een nieuwe sessie: Ctrl+S wordt Opslaan als, de bron als doel weigert (handle: inhoud; Tauri: pad, ook na een
-//      wijziging van de bron), een ander bestand mag en krijgt de pset nooit; de pset telt als eigen planning (100 % P);
-//      fase 1c PR 9d: met de flag aan is de bron ontbrekend, iedere IFC-route weigert en CSV blijft mogelijk;
-//   8. fixronde 3: hoogstens één `getFile()` en één SHA-256 van het doel per controle;
-//   9. fixronde 4: Terra's bestand (kapotte kop, alles op één regel) en Sol's bestand (kapotte kop, `#30=\nIFCWALL(`)
-//      als doel: Opslaan als, CSV-export en AutoSave schrijven niet, de bestaande tekst blijft, A blijft gewijzigd; per
-//      route (handle en Tauri-pad). Review van #870, ronde 6 (besluit Trias): een kapotte kop, ook van een eigen
-//      planning, en een STEP-bestand zonder DATA-sectie weigeren met de melding 'niet goed te lezen' (de scanner zegt
-//      'unreadable'), zonder terugspoelen. Een eigen bestand met `#900000=IFCWALL(` in commentaar of `#9=IFCWALL(` in een
-//      meerregelige string als doel: er komt een write.
-//      Ook `council/fix3-twee-data.ifc` (een wand in de tweede DATA-sectie) als doel, ook met parameters bij beide
-//      sectiekoppen (`DATA('…',(…));`): geen write.
-//  10. opslaan in de achtergrond, stap 2 (9c): de indeling van het doel draait in de scanworker. Bytes, stroom en
-//      FSA-bestand geven met een geïnjecteerde Worker (ook een die niet start, niet antwoordt of een fout geeft) precies de
-//      uitkomst van de synchrone weg van de kern; boven 300 MiB 'unreadable' zonder Worker; `targetRefusal` gebruikt de
-//      module-Worker van `globalThis`;
-//  11. fixronde 1 van #985 (9d): een Worker die niet start, houdt de doelcontrole en het schrijfslot hoogstens de korte
-//      starttijd op (productiewaarde); na een startbevestiging geldt de ruime rekentijd; late berichten doen niets; de
-//      echte handler van `foreignScan.worker.ts` antwoordt in de matrix van 9c;
-//  12. knownbug 1758 (9c, 9e): ook de modelscan van het doel draait in de scanworker. Een Worker die halverwege breekt,
-//      geeft de uitkomst van de hoofdthread (opnieuw vanaf het begin); het antwoord van de modelscan komt aantoonbaar uit
-//      de Worker; de vroege stop leest in de Worker dezelfde stukken als op de hoofdthread.
-// Exit 0 = alles groen.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -309,11 +279,6 @@ async function main(): Promise<void> {
     pick = null;
   }
 
-  // ── 2a'. #1022, browser: Opslaan als over het bestand van een ander tabblad (knownbug 1893) ──────────────────────────
-  // De opslaankiezer van Chromium maakt een gekozen bestaand bestand al leeg vóór de handle terugkomt (knownbug 1899);
-  // weigeren zou het andere tabblad dan een leeg bestand nalaten. Daarom vergelijkt de doelcontrole hier geen handles met
-  // de open tabbladen, en maakt Opslaan als het bestand af. Deze proef legt vast wat de planner dan overhoudt: een
-  // volledig bestand met de planning van A (niet leeg), en twee tabbladen op hetzelfde bestand. Met de flag uit en aan.
   for (const flag of [false, true]) {
     const label = `#1022 browser, flag ${flag ? 'aan' : 'uit'}`;
     const fileB = fakeHandle('planning-b.ifc', showcase);
@@ -577,7 +542,7 @@ async function main(): Promise<void> {
       dialogAnswer = modelPath;
       await restored.getState().saveFileAs();
       eq('Tauri herstel: Opslaan als naar het oude pad geweigerd', [unchanged(), restored.getState().filePath], [sha(bonsai), null]);
-      ok('Tauri herstel: met de melding van een vreemd deel zonder Opslaan als (flag uit, knownbug 1596)', modelNotices(restored).some(n => n.messageKey === SOURCE_MISSING_FLAG_OFF));
+      ok('Tauri herstel: met de melding van een vreemd deel zonder Opslaan als (flag uit)', modelNotices(restored).some(n => n.messageKey === SOURCE_MISSING_FLAG_OFF));
       dialogAnswer = join(dir, 'link.csv');
       const tauriCsv = await restored.getState().exportAs('csv');
       eq('Tauri herstel: export via een link naar het oude pad geweigerd', [tauriCsv, unchanged()], [{ ok: true, warnings: [], cancelled: true }, sha(bonsai)]);
@@ -2133,11 +2098,6 @@ async function main(): Promise<void> {
       (globalThis as { window?: unknown }).window = savedWindow;
       rmSync(dir, { recursive: true, force: true });
     }
-    // 9c. Stap 2 van achtergrond opslaan en knownbug 1758: de modelscan en de indeling van het doel draaien in de
-    // scanworker (`withScanWorker`), niet op de hoofdthread. Elke asynchrone ingang (bytes, stroom, FSA-bestand) geeft met
-    // een geïnjecteerde Worker (de echte handler) precies wat de synchrone weg van de kern geeft, ook als de Worker niet
-    // start, niet antwoordt, halverwege breekt of een fout geeft (dan rekent de hoofdthread vanaf het begin). Geen
-    // scanuitkomst is nooit 'no-model'.
     {
       const { scanForeignTargetBytes, scanForeignTargetBytesAsync, scanForeignTargetSource, scanForeignTargetBlob } =
         await import('@/services/ifc/foreign/targetForeignScan');
@@ -2327,7 +2287,7 @@ async function main(): Promise<void> {
         const other = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}), ownBomVersion: { ...version, sha256: '0'.repeat(64) } });
         const none = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}) });
         const unreadable = startsWithBom(c.bytes) ? 'unreadable-target' : withoutBom;
-        eq(`9c ${c.name}: knownbug 2212, het doel met precies de vastgelegde eigen BOM-versie scant zoals hetzelfde bestand zonder BOM; elke andere BOM-versie en een doel zonder vastgelegde versie blijven onleesbaar`,
+        eq(`9c ${c.name}: het doel met precies de vastgelegde eigen BOM-versie scant zoals hetzelfde bestand zonder BOM; elke andere BOM-versie en een doel zonder vastgelegde versie blijven onleesbaar`,
           [own, other, none], [withoutBom, unreadable, unreadable]);
       }
       const { bytesReadFrom, plainTargetRead } = await import('@/services/fileAccess/fileStamps');
@@ -2388,8 +2348,6 @@ async function main(): Promise<void> {
         t0 = performance.now();
         let refusedAt = 0;
         let queuedAt = 0;
-        // Het meetpunt ligt ín de beurt, vóór het slot vrijkomt. Een `.then` op de belofte van de beurt loopt pas als de
-        // gebeurtenislus eraan toekomt, en dat kan ná de start van de volgende beurt zijn (knownbug 1954: 3018 tegen 3021 ms).
         const save = runProjectFileWrite(async () => {
           const r = await targetRefusal({ kind: 'site', id: 'doel' }, { readSite: async () => externalPset });
           refusedAt = performance.now() - t0;
@@ -2409,8 +2367,6 @@ async function main(): Promise<void> {
           queuedAt >= refusedAt && queuedAt < FOREIGN_SCAN_START_TIMEOUT_MS + 1000);
       } finally { globalThis.Worker = originalWorker; }
     }
-    // 9e. Knownbug 1758: de modelscan in de Worker. Het antwoord van de modelscan komt uit de Worker, en de vroege stop
-    // blijft: de hoofdthread leest in de Worker-route precies de stukken die hij op de hoofdthread zou lezen.
     {
       const { scanForeignTargetBytesAsync, scanForeignTargetSource, scanForeignTargetBlob } = await import('@/services/ifc/foreign/targetForeignScan');
       const stats = fakeScanWorkerStats();

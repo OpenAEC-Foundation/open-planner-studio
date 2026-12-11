@@ -1,5 +1,3 @@
-// #804 fase 1c, T1 en knownbug 1131 stap 4: de voorbereide IFC-bytes alleen naar een nieuw lokaal doel (op de desktop
-// via een eigen tijdelijk bestand en `place_file_exclusive`), download of siteversie.
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -53,9 +51,6 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ops-ifc-bytes-'));
   const ipc = installNodeFileIpc();
   try {
-    // #804, knownbug 1131 stap 4: een nieuwe naam krijgt eerst een eigen tijdelijk bestand (de hele buffer in één
-    // rauwe aanroep), en `place_file_exclusive` zet het op de naam. Elke proef heeft een eigen map, zodat de stand op
-    // schijf na afloop compleet te zien is: welke bestanden er staan, met welke bytes.
     let caseNo = 0;
     const caseDir = () => { const d = path.join(dir, `geval-${++caseNo}`); fs.mkdirSync(d); return d; };
     const onDisk = (d: string) => Object.fromEntries(fs.readdirSync(d).sort().map(name => [name, fs.readFileSync(path.join(d, name)).toString('hex')]));
@@ -288,7 +283,6 @@ async function main() {
       assert.equal(writesTo(calls).some(c => c.path === target), false, 'het doel zelf is nooit geopend');
     });
 
-    // #804, knownbug 1131 stap 1: staat op het eigen doel nog precies de bron? Grootte eerst, dan stukken van 1 MiB.
     const content = contentFixture();
     const reads: number[] = [];
     const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown, o?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;

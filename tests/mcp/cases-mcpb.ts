@@ -851,7 +851,7 @@ test('geannuleerde wijziging in de wachtrij gaat nooit naar de bridge (review r1
   }
 });
 
-test('knownbugs 206/323: annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => {
+test('annuleren tijdens verbinden en na 404 voorkomt de tool-POST', async () => {
   const port = await freePort();
   const s = await startWithApp(port);
   let release = () => {};

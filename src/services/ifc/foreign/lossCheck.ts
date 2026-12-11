@@ -1,93 +1,5 @@
 import type { OutLine } from './outLine';
 export type { OutLine } from './outLine';
-/**
- * De verliesbewaking van de merge-writer: de leesverliestoets (#804 fase 1b; fixronde 2 tot en met 4 van #867).
- *
- * Regel: de verliesbewaking vergelijkt met de bron, nooit met de eigen uitvoer. Elk veld dat de bron had (ook in een
- * P-stuk, een hulpentiteit, een pset, een JSON-tekst of een constant slot) en dat de uitvoer niet terug heeft, laat de
- * merge weigeren met `merge-needs-phase2`, tenzij de planner juist dat veld veranderde. Een vrijstelling bewijst geen
- * behoud: er is geen lijst met velden die vooraf veilig heten. Bij twijfel weigert de merge (fixronde 4).
- *
- * Werkwijze. De merge schrijft twee keer met hetzelfde id-plan en dezelfde stappen (`mergeWriter.ts`): O0 voor het domein
- * zoals de lezer het uit de bron las, zonder bewerking (`pristineDomain`, via dezelfde ingang als openen), en O1 voor het
- * bewerkte domein.
- *  1. O0: elk P-stuk van de bron moet in O0 veld voor veld gelijk zijn. Elk argument; elke lijst met al haar leden, in
- *     dezelfde volgorde; elke verwijzing (naar een stuk dat niet P is: hetzelfde `#id`; naar een P-stuk: zijn
- *     tegenhanger); elke propertywaarde, ook een enumeratie of een lijst; elke JSON-tekst, teken voor teken. Ook een waarde
- *     in een slot van O0 waar de bron niets had, telt. Een P-stuk zonder tegenhanger in O0 telt ook, en twee P-stukken met
- *     één tegenhanger (`gedeeld`). Een heel stuk dat alleen O0 heeft (een pset die de writer toevoegt), ziet de toets niet.
- *  2. (b), het slotdeel van `sourceSlots` (fixronde 3, besluit 2 van Trias): een slot dat in O0 anders is dan in de bron,
- *     draagt de lezer niet. Kan (b) het terugzetten (`planRestores`), dan krijgt O0 de bronwaarde, en moet O0 daarna
- *     gelijk zijn aan de bron ("een kale schrijfronde is gelijk aan de bron, op de benoemde soorten na"). Wat dan nog
- *     verschilt: `niet-gedragen`, of `niet-eenduidig` als het stuk niet eenduidig paarde. In O1 krijgt hetzelfde slot de
- *     bronwaarde terug zolang de planner het veld niet wijzigde: "het veld" is het slot zoals de writer het uit het
- *     domein schrijft; is het in O1 gelijk aan O0 (verwijzingen als bronstuk), dan wijzigde de bewerking het niet.
- *     (b) zet niet terug: een heel stuk (ontbreekt, ander type, onbekende lay-out), een argument zonder slot in de
- *     uitvoer, structuur (`structural`: GlobalId en owner history van een `IfcRoot`, de leden van een relatie, de
- *     properties van een pset), tekst uit een stuk met de oude letterlijke codering die niet in beide coderingen gelijk
- *     leest, een slot van een kopie die ook bij een ander bronstuk hoort, een stuk dat niet eenduidig paarde, een
- *     verwijzing naar een P-stuk zonder (eenduidige) tegenhanger, en een slot waar de writer een verwijzing zet die niet
- *     van de bron komt.
- *  3. O1 (fixronde 4): is O0 gelijk, dan mag een P-stuk in O1 (met (b) erin) alleen anders zijn (of ontbreken) als de
- *     planner het veld veranderde dat de writer daar schrijft (`explainO1`). Er is geen algemene vrijstelling en niets per
- *     object: per stuk de weg waarlangs het bij een domeinobject hoort (`sourceScopes`: het object zelf, een slot, een
- *     relatie, een pset), en per slot of property het veld (`TASK_SLOT_FIELDS`, `CAL_PROP_FIELDS`, de per-taak-psets via
- *     hun eigen `write`, `PROJECT_SETTINGS_FIELDS`, …). Elke weg moet het verklaren. De leden van een relatie toetst
- *     `explainMembers` per lid. O1 toetst altijd, ook als `changedScopes` niets ziet. Een stuk van een object dat
- *     verdween, valt buiten de toets.
- *
- * Paren. Elk P-stuk van de bron krijgt een tegenhanger in de uitvoer:
- *  - een vast id (`stepIds`, de baselinekoppen) met de regel met hetzelfde id;
- *  - via de eigenaar: een gepaard stuk wijst in slot k naar een P-stuk, de regel van de writer wijst in hetzelfde slot naar
- *    de tegenhanger (per type; in een pset en een template op propertynaam; een eenheid op haar UnitType; een werktijd
- *    eerst op naam met begin- en einddatum, dan op naam; een blok werktijd op inhoud; daarna op positie);
- *  - een relatie zonder vast id via haar type en haar gepaarde relating; een `IfcRelDefinesByProperties` via de naam van
- *    haar pset en haar gepaarde eigenaren.
- * Hebben meer bronstukken of meer regels dezelfde sleutel, of paart een stuk alleen op positie terwijl het een naam heeft
- * die het aanwijst (een uitzondering in een kalender, een eenheid, een template), dan is het paar niet eenduidig
- * (`ambiguous`). De properties van `OPS_Assignments` paren op hun volle naam (`GUID#N`) in O0 en zolang de toewijzingen
- * van de taak niet veranderden, anders op de resource. Een kopie van een stuk dat niet P is (de normalisatie `id`)
- * bestaat alleen in de keten van de owner history (`COPY_TYPES`). Het paren zegt niets over gelijkheid: daarna vergelijkt
- * de toets elk paar volledig.
- *
- * Wat zonder melding mag, en alleen dit (elk met een eigen test in `check-ifc-foreign-preserve.ts`, deel 5f, 5h en 5i, en
- * `check-ifc-foreign-strikt.ts`):
- *  Normalisaties: de waarde blijft gelijk, en een ander programma dat het bestand leest, krijgt dezelfde waarde.
- *   - `getal` (`sameNumber`): een getal in een andere notatie (`8`, `8.`, `8.0`, `8.E0`), exact vergeleken (`decimalKey`:
- *     teken, cijfers, exponent; geen JavaScript-`Number`). Het type komt uit het schema of de getypeerde waarde.
- *   - `tekst` (`index.tokenText`, `decodeStepText`): een tekst in een andere STEP-codering (`\X2\00E9\X0\` of een
- *     letterlijk teken). Na decoderen dezelfde tekst. Een tekst met een reeks die de lezer letterlijk laat staan (geen
- *     geldige codering), alleen byte-gelijk (`stepTextIsValid`).
- *   - `id`: het `#id` van een P-stuk zonder vast id, en de kopie die de writer schrijft van een stuk dat niet P is in de
- *     keten van de owner history (een eigen owner history naast een gedeelde owner history van de bron). Een STEP-id is
- *     geen waarde; de verwijzing gaat naar de tegenhanger of de kopie, en die is zelf veld voor veld gelijk.
- *   - `duur` (`sameDuration`): een ISO 8601-duur met nul-onderdelen erbij of eraf (`PT12H` en `PT12H0M0S`), alleen in een
- *     duurslot of een `IFCDURATION`. Elk onderdeel is exact gelijk, dus de duur is gelijk; `P1D` en `PT24H` zijn niet
- *     gelijk. Een duur in een vorm die niet op de lijst staat van vormen die de lezer exact leest (`durationForms.ts`),
- *     weigert de merge vooraf (fixronde 6).
- *  GlobalId van een eigen hulpstuk (besluit 1, `ownAuxGuid`): de writer geeft een P-stuk zonder vast id elke keer een
- *  nieuwe GlobalId (knownbug 1023). Dat mag alleen als het stuk P is, eigen herkomst heeft (§4.5), en geen stuk dat niet
- *  P is ernaar wijst; de toets gaat dat zelf na in de inkomende verwijzingen van de index. Een stuk met een vast id (een
- *  taak, een resource) houdt zijn GlobalId; een kopie van een stuk dat niet P is ook.
- *  Lay-out (smal, besluit 3; `alignment`; geen normalisatie, want een ander programma merkt het): de argumenten van een
- *  oudere OPS-versie op hun plek in het schema: werkplan en werkschema met 15 argumenten (of 14 met de einddatum op
- *  PredefinedType), kalender met 8 (of 9 met de werkweek op Identification), taak met 12 (`ifcWorkControlSlots.ts`),
- *  resource met 9 (OPS tot `4f5008614`, fixronde 7: zonder BaseCosts en BaseQuantity). Elke waarde die de lezer las, blijft gelijk en staat daarna op haar plek in het schema. De gewone writer doet hetzelfde
- *  (#292). Een argument dat in de nieuwe lay-out geen slot heeft, mag alleen wegvallen als het `$` was (argument 11 van
- *  het oude werkplan, de `$` te veel vóór StartTime); had het een waarde (ook `''`), dan weigert de merge, want er is
- *  geen plek voor in het schema. Een slot dat alleen de uitvoer heeft, moet leeg zijn, of (b) zet er `$` terug.
- *  Toevoeging (smal, besluit 3; `sameMembers`): een pset met eigen herkomst mag properties bijkrijgen die de bron niet
- *  had: nieuwe gegevens uit het domein, zoals de vier projectvelden in `OPS_ProjectSettings` (§4.4). Elke property van de
- *  bron blijft, in dezelfde volgorde, en is zelf veld voor veld gelijk; een nieuwe property heeft een naam die de bron in
- *  die pset niet had.
- *  Schrijfvelden (smal, besluit 3; `saveField`): geen normalisatie (de waarde verandert), maar het opslaan zelf. De writer
- *  zet ze bij elk opslaan, ook zonder vreemd deel; ze beschrijven het moment en het programma van het opslaan, niet de
- *  planning (`SAVE_FIELDS`):
- *   - `IfcOwnerHistory.CreationDate`, alleen van de eigen owner history van de writer (`_owner`): het moment van opslaan;
- *   - `IfcApplication.Version`, alleen van de applicatie van die owner history: de versie van de app die opslaat;
- *   - `CreationDate` van het eigen werkplan en het eigen live-werkschema (een vast id): het moment van opslaan (een
- *     baselinekop draagt haar eigen datum en valt hier niet onder).
- */
 import { isStrictIsoDateTime, parseInstant } from '@/utils/dateUtils';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
@@ -241,8 +153,6 @@ export interface LossCheckInput {
   readonly objects1?: ReadonlyMap<number, string>;
   /** Meetstand: elk verschil in O1 dat een bewerking verklaart, met de regel (`explainO1`). */
   readonly explainedO1?: (diff: LossDiff, why: string) => void;
-  /** De kalenders die bij deze opslag letterlijk worden: letterlijk in O1 en niet in O0 (was knownbug 1102,
-   *  `literalWriterForm`). */
   readonly literalCalendarIds?: ReadonlySet<string>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
@@ -441,11 +351,6 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       }
       const now = line1.args[r.outArg].trim();
       const after = { chunk: r.chunk, arg: r.arg, source: r.token, out: now, outArg: r.outArg };
-      // Na de bewerking is de koppeling van het stuk (of van een stuk waar de bronwaarde naar wijst) niet eenduidig:
-      // dan is niet te zeggen bij welke regel de bronwaarde hoort (BLOKKEERT 5).
-      // Was knownbug 1102 (#886, besluit van Trias): wordt de kalender van dit slot bij deze opslag letterlijk, dan geldt de vorm
-      // van de writer, ook als het stuk niet eenduidig paart (een werkweek met één periode wordt blokken). De herleestoets
-      // (`sourceFormProblems`) gaat na dat herlezen geeft wat de planner zag; de toets van O1 hieronder verklaart het verschil.
       if (inLiteralWriterForm(ctx1, after)) continue;
       if (p1.ambiguous[r.chunk] || refsOutsideText(r.token).some(id => p1.ambiguous[index.chunkOf(String(id))] === 1)) {
         // Behalve een kale sleutel die alleen de vorm van de writer kreeg: die hoeft niet terug (fixronde 7).
@@ -457,8 +362,6 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       // (dezelfde tabellen per veld als de uitleg van O1), dan vervalt de bronwaarde en geldt de waarde van de writer, ook
       // als die gelijk bleef. Bij een soort die de lezer deels draagt, gaat dan een deel verloren: weigeren.
       if (explainO1(ctx1, after) !== undefined) {
-        // Een datum die de planner zelf wijzigde en die de lezer volledig droeg, verliest niets (#886: F5 na een
-        // duurwijziging, was knownbug 1102).
         if ((PARTIAL_KINDS.has(r.kind) && !plannerReplacedDate(ctx1, r))
           || (r.kind === 'duur' && !ctx1.carried(r.chunk, r.outArg))) say(after, true);
         continue;
@@ -1828,10 +1731,6 @@ export function slotFieldChanged(type: string, arg: number, object: string, chan
     .some(field => (field.startsWith('@') ? changed.has(field.slice(1)) : changed.has(`${object}#${field}`)));
 }
 
-/** `OPS_Calendar` (`writeCalendarGenerationMeta`): property → velden. `LiteralTimes` staat er niet in: een kalender die
- *  bij het openen letterlijk was, blijft letterlijk (#872, `ifcLiteralCalendarIds`; knownbug 1026 is daarmee opgelost);
- *  voor een andere kalender kiest de writer het op grond van alle taken (`minuteModelWriteView`). Geen bewerking van de
- *  kalender verklaart dus een andere waarde. */
 const CAL_PROP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.Calendar.RuleSetId]: ['generation'], [PROP.Calendar.Region]: ['generation'], [PROP.Calendar.BreakChoice]: ['generation'],
   [PROP.Calendar.GeneratedFromYear]: ['generation'], [PROP.Calendar.GeneratedToYear]: ['generation'],
@@ -2276,18 +2175,6 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
 const writerFormSlot = (type: string, arg: number) =>
   DATETIME_SLOTS[type]?.slots.includes(arg) === true || (type === 'IFCRECURRENCEPATTERN' && arg === 7);
 
-/**
- * Was knownbug 1102 (#886, besluit van Trias, 10 november 2026). Wordt de kalender van `scope` (`scopeCalendar`) bij
- * deze opslag letterlijk (`literalCalendarIds`), dan schrijft de writer elke datum en werktijd op die kalender als tijdstip, ook waar de planner
- * niets wijzigde; dat doet een gewone opslag op main ook (`minuteModelPending`). Zo'n datum is een vorm van OPS zelf, die
- * de lezer volledig draagt. Verklaard alleen als: het stuk P is (alleen P-stukken hebben een scope, `sourceScopes`); het
- * slot een datum of tijd is (`writerFormSlot`); en de lezing van deze bron de waarde van dat slot volledig draagt
- * (`carried`: de writer op de lezing geeft dezelfde waarde als de bron). Fixronde 1 van #886: een geldige schrijfwijze
- * bewijst dat niet; `'07:30:00'` in de enige periode van een scalaire kalender leest de lezer als 07:00. Zo'n slot houdt
- * de bronwaarde via (b), of de merge weigert.
- * De herleestoets (`sourceFormProblems`) vergelijkt met het domein waarin de lezer een waarde al kan zijn kwijtgeraakt;
- * de bewaking rekent er hier niet op.
- */
 function literalWriterForm(ctx: O1Context, d: LossDiff, type: string, arg: number, scope: string): string | undefined {
   const { input } = ctx;
   const calendarId = scopeCalendar(ctx, scope, type);

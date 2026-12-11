@@ -21,5 +21,5 @@ for(const profile of ['ops','p6','msproject'] as const) for(const mins of [240,4
  if(JSON.stringify(got)!==JSON.stringify(expected) || aResult.tf!==0 || bResult.tf!==0){errors++;console.error('XX',JSON.stringify({profile,mins,got,expected,A:aResult,B:bResult}));}
 }
 
-console.log(`Knownbug 2 deelgevallen: ${errors} fouten`); process.exitCode=errors?1:0;
+console.log(`deelgevallen: ${errors} fouten`); process.exitCode=errors?1:0;
 checkVoltooid();
