@@ -1,5 +1,5 @@
 import {
-  renderReport, measurePrintReport, PrintOptions, buildPrintRows, measureTaskNameColumnWidth, measureCurveColumnWidth,
+  renderReport, measurePrintReport, PrintOptions, buildPrintRows, measureTaskNameColumnWidth, measureCurveColumnWidth, measureUnitsValueWidth,
   measureTableColumnWidths, AUTO_COLUMN_MIN_WIDTH,
   NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MIN, NAME_COLUMN_AUTO_MAX,
 } from '@/services/print/printPreview';
@@ -560,18 +560,24 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       const bgLabels = { ...baseOptions().labels!, tableHeaders: { ...baseOptions().labels!.tableHeaders, unitsPerDay: bgUnits } };
       const bgOpts = (over: Partial<PrintOptions>) => baseOptions({
         rows: aBands, assignmentColumns: true, rowAssignments, labels: bgLabels, tableColumns: [],
-        curveColumnWidth: 58, columnWidths: { units: 117 }, ...over,
+        curveColumnWidth: 58, columnWidths: { units: 117 },
+        unitsValueWidth: measureUnitsValueWidth(buildPrintRows([T_NORM, T_CRIT], aBands, rowAssignments), {}, text => text.length * 6), ...over,
       });
       const bgA4 = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 400 }));
       const bgA4Units = bgA4.dims.tableWidth - 400 - 58;
       ok(bgA4.dims.assignmentColumnsDropped === undefined && bgA4.texts.some(t => t.text === '1.5'),
         `A4 staand, naamkolom 400, gemeten Inzet-kop 117 ⇒ de kolommen blijven (got dropped=${bgA4.dims.assignmentColumnsDropped}, tabel ${bgA4.dims.tableWidth})`);
-      ok(bgA4Units >= 90 && bgA4Units < 117, `de Inzet-kolom geeft eerst ruimte af, niet onder 90 (got ${bgA4Units})`);
+      ok(bgA4Units === 111, `de Inzet-kolom geeft precies de ontbrekende ruimte af (got ${bgA4Units})`);
+      const bg110 = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 400, reportFontScale: 110 }));
+      const bg110Units = bg110.dims.tableWidth / 1.1 - 400 - 58;
+      ok(bg110.dims.assignmentColumnsDropped === undefined && bg110.texts.some(t => t.text === '1.5') && bg110.texts.some(t => t.text === '2'),
+        `110 %, A4 staand, naamkolom 400 ⇒ de kop wordt afgekapt en de waarden blijven (got dropped=${bg110.dims.assignmentColumnsDropped}, Inzet ${bg110Units})`);
+      ok(bg110Units >= 30 && bg110Units < 90, `bij 110 % zakt de Inzet-kolom onder de oude 90 px, tot de breedte van haar waarden (got ${bg110Units})`);
       const bgA3 = record([T_NORM, T_CRIT], [], cal, bgOpts({ columnWidths: { units: 189 } }));
       ok(bgA3.dims.tableWidth === 130 + 189 + 58 && bgA3.texts.some(t => t.text === bgUnits),
         `A3 liggend met ruimte ⇒ de gemeten kop past voluit, ook boven de oude grens (got tabel ${bgA3.dims.tableWidth})`);
-      const bgNarrow = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 430 }));
-      ok(bgNarrow.dims.assignmentColumnsDropped === true, 'geen ruimte meer, ook niet met de Inzet-kolom op 90 ⇒ kolommen weggelaten');
+      const bgNarrow = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 500 }));
+      ok(bgNarrow.dims.assignmentColumnsDropped === true, 'ook de breedte van de waarden past niet meer ⇒ kolommen weggelaten');
 
       const weekend = record([T_CRIT], [], cal, baseOptions({ compressNonWorkdays: true, autoFit: false, customZoom: 20, timeWindow: { from: '2026-01-10', to: '2026-01-11' } }));
       const headTexts = weekend.texts.filter(t => t.y <= weekend.dims.headerHeight).map(t => t.text);
