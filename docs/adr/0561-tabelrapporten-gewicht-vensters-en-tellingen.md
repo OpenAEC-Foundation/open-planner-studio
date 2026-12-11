@@ -1,8 +1,16 @@
 # Tabelrapporten: gewicht van de voortgang, vensters in het verleden en wat meetelt
 
 De gewogen voortgang van het voortgangsrapport (`computeProgressReport` in `src/engine/reports/progressReport.ts`)
-weegt elke taak met haar huidige duur in werkdagen (`durationDays`), ook als er een baseline is. Alleen de geplande
+weegt elke taak met haar huidige duur in werkdagen (`durationWeightDays`), ook als er een baseline is. Alleen de geplande
 fractie meet op de baselinedatums.
+
+Dat gewicht is exact: de minuten van de taak gedeeld door de minuten per werkdag van haar kalender, niet afgerond
+(besluit eigenaar 2026-12-08, voor elk rekenprofiel). Hetzelfde gewicht geldt voor de voortgang van een fase
+(`taskWorkDays` in `summaryProgress.ts`), de WBS-samenvatting, de voortgangscurve naar werkdagen en de tellingen die een
+taak met duur nul overslaan (*Ontbrekende resource* en DCMA-punt 10). Op een tiende afronden doet alleen de weergave
+(`durationDays`: de duurkolom en de lange-duurtoets van de planningsgezondheid, die het getoonde getal vergelijkt). Met
+afgeronde gewichten woog een taak van twintig minuten op een dag van acht uur nul, en stond een fase met zo'n taak klaar
+naast een dag werk op 0 % in plaats van 4 %.
 
 Een venster dat helemaal vóór de referentiedag ligt, is een terugblik. Look-ahead (`computeLookAhead`) en
 resourcetoewijzingen (`computeResourceAssignments`) nemen dan geen achterstallig werk buiten het venster mee, en het voortgangsrapport

@@ -3,7 +3,11 @@ import { useAppStore } from '@/state/appStore';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { planTaskCellEdit } from '@/engine/taskGrid/taskEditPlan';
 import { buildTaskEditPlanEnvironment } from '@/state/gridTransaction';
-import { computeWbsSummary, type ReportContext } from '@/engine/reports';
+import {
+  computeDcmaAssessment, computeProgressCurve, computeProgressReport, computeScheduleHealth, computeWbsSummary,
+  type ReportContext,
+} from '@/engine/reports';
+import { buildLogicIndex } from '@/engine/reports/logicIndex';
 import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -198,6 +202,54 @@ async function main(): Promise<void> {
     S().runCPM();
     eq('Herberekenen verlaat de modus: weer afgeleid',
       { completion: byName('Fase').time.completion, status: byName('Fase').status }, { completion: 1, status: 'COMPLETED' });
+  }
+
+  {
+    const hourLeaf = (name: string, minutes: number, parentId: string): string => {
+      const id = S().addTask({ name, parentId });
+      setTime(id, { durationUnit: 'hours', durationMinutes: minutes, scheduleDuration: minutes / 480 });
+      return id;
+    };
+    const exactProject = (): void => {
+      S().newProject();
+      S().setProject({ startDate: '2026-06-01', statusDate: '2026-06-03' });
+    };
+
+    exactProject();
+    const fundering = S().addTask({ name: 'Fundering' });
+    const graven = hourLeaf('Graven', 6 * 60, fundering);
+    const storten = hourLeaf('Storten', 60, fundering);
+    S().runCPM();
+    S().setTaskProgress(graven, 1);
+    S().runCPM();
+    near('Exact gewicht: 0,75 d klaar van 0,875 d (niet 0,8 van 0,9)', task(fundering).time.completion, 0.857, 1e-9);
+    const rows = computeWbsSummary(reportContext(), { maxLevel: 0, includeActivities: true }).rows;
+    near('Exact gewicht: WBS-samenvatting rekent hetzelfde', rows.find(r => r.taskId === fundering)!.completion, 0.857, 1e-9);
+    eq('Exact gewicht: WBS-duurkolom blijft op een tiende', rows.find(r => r.taskId === storten)!.durationDays, 0.1);
+
+    exactProject();
+    const fase = S().addTask({ name: 'Fase' });
+    const kort = hourLeaf('Korte klus', 20, fase);
+    const dag = hourLeaf('Dag werk', 8 * 60, fase);
+    S().runCPM();
+    S().setTaskProgress(kort, 1);
+    S().runCPM();
+    near('Exact gewicht: 20 min klaar + 8 u niet gestart = 4%', task(fase).time.completion, 0.04, 1e-9);
+    const report = computeProgressReport(reportContext(), { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 });
+    near('Exact gewicht: voortgangsrapport weegt de korte klus mee', report.summary.actualPct, 4, 0.05);
+    const curve = computeProgressCurve(reportContext());
+    eq('Exact gewicht: voortgangscurve telt de korte klus mee', curve.weightedTasks, 2);
+    near('Exact gewicht: voortgangscurve werkelijk 4%', curve.actualPct, 4, 0.05);
+
+    const ploeg = S().addResource({ name: 'Ploeg', type: 'CREW', description: '', maxUnits: 1 });
+    S().assignResource(dag, ploeg, 1);
+    S().setTaskProgress(kort, 0);
+    S().runCPM();
+    const health = computeScheduleHealth(reportContext(), { highFloatDays: 44, longDurationDays: 44, lagDays: 10, nearCriticalDays: 5 });
+    eq('Exact gewicht: gezondheid meldt de korte klus zonder resource',
+      health.checks.find(c => c.id === 'missingResource')?.items.map(i => i.taskId), [kort]);
+    const dcma = computeDcmaAssessment(reportContext(), buildLogicIndex(reportContext()));
+    eq('Exact gewicht: DCMA-resourcetoets telt de korte klus', dcma.metrics.find(m => m.id === 'resources')?.count, 1);
   }
 
   if (diffs.length === 0) {

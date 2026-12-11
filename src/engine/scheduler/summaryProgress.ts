@@ -18,7 +18,7 @@ export function taskWorkDays(t: Task, projectCalendar: WorkCalendar, calendars: 
   const cal = effectiveCalendarOf(t, projectCalendar, calendars as WorkCalendar[]);
   const minPerDay = effHoursPerDay(cal) * 60;
   if (minPerDay <= 0) return t.time.scheduleDuration;
-  return Math.round((taskDurationMinutes(t, cal) / minPerDay) * 10) / 10;
+  return taskDurationMinutes(t, cal) / minPerDay;
 }
 
 export function descendantLeaves(

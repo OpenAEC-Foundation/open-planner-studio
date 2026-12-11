@@ -4,7 +4,7 @@ import { dayOf, parseDate } from '@/utils/dateUtils';
 import { latestFinish } from '@/utils/taskDates';
 import { signedWorkDaysBetween } from '@/engine/variance';
 import {
-  type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
+  type ReportContext, type ProgressState, durationWeightDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
   remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
@@ -105,7 +105,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       status,
     });
 
-    const weight = durationDays(ctx, t);
+    const weight = durationWeightDays(ctx, t);
     if (weight <= 0) continue;
     const start = bt ? bt.start : taskStart(t);
     const finish = bt ? bt.finish : taskFinish(t);
