@@ -683,6 +683,50 @@ projectgroepen (taken, relaties, kalenders, resources). De oude verklaringen (li
 is PR B van stap 5 deel 2, geparkeerd (knownbug 1953). Proef:
 `check-ifc-foreign-eigen-toets.ts`; de verliescontrole los op een nagebootste fout in O1: `lossProbe` in `ifcMergeKern.ts`.
 
+### Lege eigen waarden (#804, blocker-PR J, `foreign/emptyOwnValues.ts`)
+
+De writer laat een eigen eigenschap weg als haar waarde leeg is, en een pset zonder leden helemaal. Een bestand met zo'n
+lege eigen waarde (met de hand gemaakt of van een ander programma; OPS schreef ze in geen enkele versie) gaf daardoor bij
+elke bewerking `niet-gedragen`. Of een waarde leeg is, hangt af van hoe de lezer díe eigenschap leest. `emptyForm` kent
+vijf lege vormen: niets (`$`), leeg (`''`), spaties (`' '`), een lege lijst (`'[]'`, ook met spaties) en een leeg object
+(`'{}'`), elk in elk getypeerd IFC-type. `READS_ABSENT` zegt per pset, eigenschap en vorm of de lezer haar als afwezig leest
+(`NB`, `NBLO` of `NBSLO`). De tabel komt uit de lezer zelf: `tests/planning/legeEigenVormen.ts` opent elke eigenschap van
+`PSET`/`PROP` in elke vorm in vier contexten (model, rijk eigen bestand, XER-archief, herstelkenmerk) en vergelijkt met
+hetzelfde bestand zonder het lid. Een vorm staat in de tabel als de lezer haar in élke context als afwezig leest; leest
+één context een waarde (bv. `Region ' '` in een eigen bestand), dan niet. De proef faalt zodra tabel en lezer verschillen,
+ook voor een nieuwe eigenschap. Buiten de tabel heeft een eigenschap nooit een lege waarde: `WorkingExceptionKeysV1`
+betekent al iets door er te staan, en de psets met vrije namen (`OPS_CustomFields`, `OPS_ActivityCodes`) hebben geen vaste
+eigenschappen; `Author`, `Organization`, `ProjectStartDate` en `ProjectEndDate` vallen zonder lid terug op een andere bron.
+Dezelfde tabel geldt voor de drie plekken hieronder: `isEmptyOwnValue(pset, eigenschap, token)`,
+`emptyOwnPsets` zoekt de eigen psets (P) uit de tabel met zulke leden, in de volgorde van hun ledenlijst. In `buildLines`
+(vóór stap 6) draagt `carryEmptyOwnValues` ze mee:
+- schrijft de writer de pset niet en bevat de bron-pset alleen lege eigen leden, dan gaan lid, pset en relatie
+  bytegelijk mee (de nummering zet `preserveAuxiliaryIdentities` terug), op dezelfde eigenaren;
+- schrijft de writer de pset wel (de planner heeft er nu een waarde, of de pset heeft ook gevulde leden), dan komt
+  het lege lid er bytegelijk bij, op zijn plaats in de bronvolgorde; een lid dat de writer nu wel schrijft, wordt in
+  place bijgewerkt (pset houdt `#id` en GlobalId).
+Sectie 5 (gemengde psets) gebruikt dezelfde regel: hangt een registerpset met alleen lege eigen leden aan een gedeelde
+relatie (sinds #1641 vreemd, dus bytegelijk mee) en schrijft de writer voor die eigenaar niets, dan is dat gelijk
+(`holdsOnlyEmptyValues`). Wist de planner later de waarde, dan valt de pset weg: dat leest gelijk (leeg = afwezig). Controle (c) slaat lege leden
+en psets met alleen lege leden over in de boom (`withValue`, `onlyEmptyValues` in `ownGroups.ts`); ze blijven wel lid van
+hun groep, zodat de andere toets (a′) een waarde die de planner invult als bijwerking ziet. De indeling verandert niet.
+Nieuwe regels (gedragen lid, pset en relatie) krijgen hun `#id` van dezelfde bereikbewuste toewijzer als de rest van de
+merge (`newIds` in `buildLines`), dus ook de herkansing in het grootste vrije bereik na `id-te-groot`.
+Wat `carryEmptyOwnValues` droeg, toetst de uitvoercontrole op de uiteindelijke bytes (`carriedEmptyProblem` in
+`checkedBytes`): elke gedragen regel (lid, pset, relatie, met hun `#id`, GlobalId en eigenaren) staat er precies zo in als
+gepland. Bij een gemengde set zijn dat de pset van de writer en zijn relaties, gekoppeld aan hun bronregels. Een gedragen
+regel die na het hernummeren gelijk is aan zijn bronregel (zelfde `#id`, type en dezelfde tokens in dezelfde volgorde,
+commentaar en witruimte niet meegeteld) gaat met de bronbytes mee (`carriedEmptyLines`), dus met STEP-commentaar en
+Latin-1-bytes erin; die bytes zijn ook de verwachte waarde. Een uitvoer zonder die regels of met een ander GlobalId weigert
+met `uitvoer-controle`. Stap 6 hangt een vreemd
+lid op zijn plaats in de bronvolgorde (`inSourceOrder`: direct na het eigen lid dat er in de bron voor stond), niet
+achteraan; zo schrijft een eigen pset met een vreemd lid vóór of tussen de eigen leden bytegelijk.
+Proef: `check-ifc-foreign-lege-eigen-waarden.ts` (52 vormen, ook voor `OPS_Constraints`, `OPS_Leveling`, `OPS_Analysis`, `OPS_Milestone` en `P6NonWorkPenaltyDates`, commentaar in set, relatie, ledenlijst en eigenaarslijst, een Latin-1-byte in commentaar, een taak op `#2147483647`, ook een lid met een lange beschrijving, met STEP-commentaar en in
+omgekeerde volgorde; openen, opslaan, heropenen met de vlag aan en uit; de routes naam → waarde → wissen in de opslagworker,
+ook voor een tekstveld met de tekst `[]`, `{}` of `''` en een bedrijfsnaam met `[]`). Grens: een eigen bestand met zo'n waarde krijgt bij openen geen
+bewijs voor de bewezen route (`nativeRenameIndex` kent alleen de precieze writervorm); de eerste opslag gaat bewaakt,
+daarna zoals een eigen bestand.
+
 ### Koppelingen taak↔bouwdeel (#804 fase 2, `elementLinks`)
 
 `ifcSource.elementLinks` (ontwerp §4.6) is een afgeleide, alleen-lezen weergave per taak-id: `{ direction, target, found }[]`,

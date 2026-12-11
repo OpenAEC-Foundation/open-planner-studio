@@ -3209,14 +3209,6 @@ en noem het in je rapport of PR-tekst.
      Trias (10 november 2026): zo laten. Richting: fase 2: koppelen op een echte identiteit. Uit #867 (fase 1b,
      fixronde 5b). — B
 
-1101. **VERVOLG: een lege notitielijst `'[]'` in `OPS_TaskNotes` laat de merge weigeren.** De writer schrijft geen
-     `OPS_TaskNotes` bij een lege lijst. Een stuk zonder tegenhanger is geen slot, dus (b) zet het niet terug:
-     `niet-gedragen` ("ontbreekt in de uitvoer"). OPS schreef `'[]'` in geen enkele versie (sinds `1eb58ab9d`: "Afwezig/leeg
-     ⇒ niets geschreven"); alleen de proeven `tests/fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc` en
-     `…-bij-toewijzing.ifc` hebben hem, met de hand gemaakt in review ronde 7 van #867. Gesplitst uit 1024 (de resources
-     met 9 argumenten uit die knownbug zijn opgelost in #867, fixronde 7). Richting: een lege lijst lezen als "geen
-     notities" en de pset dan als bronstuk laten staan, of de lege lijst schrijven. Uit #867 (fase 1b, fixronde 7). — B
-
 1108. **Twee fixtures die geen gewone uitvoer van OPS zijn, blijven bewust geweigerd.** Onderzoek in #898:
      - `h7-kalender-oude-writer.ifc` is echte uitvoer van OPS `531940ac` (de naastliggende JSON noemt de
        writercommit). Opgelost: `sourceBandCalendarIds` gebruikt nu `workCalendarSlots`, ook bij de oude indeling
@@ -8051,3 +8043,12 @@ en noem het in je rapport of PR-tekst.
       op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
       `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
       van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+2929. **Een venstergrens in `OPS_TimephasedWindow` die geen datum is, laat openen mislukken zodra de planning bij openen rekent.**
+      De lezer neemt elke niet-lege tekst van `FinishFloor` en `StartAnchor` over (`ifcPsets.ts`, `apply` van
+      `PSET.Window`), ook `' '`, `'[]'`, `'{}'` of `'x'`. Rekent het openen (het 0.1-model
+      `r8sol-zonder-lege-notitie-pset.ifc`, vlag `ifcForeignContent` aan én uit), dan faalt het met
+      `notifications.openFailed`: `RangeError: Invalid time value` in `CalendarEngine.sourceBandsOn` via
+      `CPMSolver.shiftLagPred`. In een eigen bestand dat bij openen niet rekent, blijft de tekst als venstergrens staan
+      (`' '` en `'x'`, vlag aan en uit). Gemeten met een proef in `tests/planning` op `fix/804-lege-eigen-opties`; de
+      proef `check-ifc-foreign-lege-eigen-waarden.ts` laat deze tien lezingen als enige openfout toe. Richting: de lezer
+      neemt alleen een geldige datum over. Verwant: `Deadline`, `Resume` en `Stop` bewaren ook een ongeldige tekst. — B
