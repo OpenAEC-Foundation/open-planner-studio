@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Yazı tipi:",
   "timelineColumns_one": "{{count}} sayfa",
   "timelineColumns_other": "{{count}} sayfa",
-  "companyPlaceholder": "Şirket adı",
   "fileSuffix": {
     "gantt": "planlama",
     "resourceGantt": "kaynak-diyagramı",
@@ -622,7 +621,6 @@
     },
     "headerFooter": {
       "company": "Şirket adı üst bilgide",
-      "companyHint": "Yalnızca bu rapor için. Proje bilgileri aynı kalır.",
       "author": "Yazar (projeden)",
       "repeat": "Her sayfada",
       "summaryEvery": "Üst ve alt bilgi her sayfada",

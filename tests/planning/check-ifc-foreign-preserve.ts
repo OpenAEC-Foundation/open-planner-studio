@@ -51,6 +51,9 @@ import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { checkVoltooid } from './checkKit';
+import { TINY_PNG } from './houseStyleFixture';
+import { logoFromStored } from '@/utils/houseStyle';
+import type { Project } from '@/types/project';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -822,7 +825,13 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     const { store, snapshot } = await openInStore(bytes, `${file}.ifc`);
     const source = store.getState().ifcSource;
     if (!source?.foreign) { ok(`${file}: bron met vreemd deel`, false); break; }
-    const wanted = { author: `Auteur ronde ${round}`, company: `Bedrijf ronde ${round}` };
+    const wanted = {
+      author: `Auteur ronde ${round}`, company: `Bedrijf ronde ${round}`,
+      contact: round === 1
+        ? { addressLines: ['Straat 1', 'Gebouw B'], postalCode: '2611 AB', town: 'Delft', country: 'NL', phone: '+31 15 123', email: 'plan@example.nl' }
+        : { addressLines: ['Weg 2'], town: 'Gouda', website: 'https://example.nl' },
+      logo: round === 1 ? logoFromStored('image/png', TINY_PNG) : undefined,
+    };
     const patch = projectInfoPatch(store.getState().project, { ...store.getState().project, ...wanted });
     ok(`${file}, ronde ${round}: Projectgegevens past de wijziging toe`, store.getState().applyProjectInfo(patch, undefined).changed);
     eq(`${file}, ronde ${round}: Projectgegevens wijzigt beide velden`,
@@ -837,6 +846,8 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     const reopened = await openForeign(bytes, `${file}.ifc`);
     eq(`${file}, ronde ${round}: auteur en bedrijf na heropenen`,
       [reopened.project.author, reopened.project.company], [wanted.author, wanted.company]);
+    eq(`${file}, ronde ${round}: contactgegevens en logo na heropenen`,
+      [reopened.project.contact, reopened.project.logo?.data], [wanted.contact, wanted.logo?.data]);
     eq(`${file}, ronde ${round}: alle vreemde stukken blijven gelijk`, mergeProblems(original, bytes), []);
     const after = scanStep(bytes);
     const byId = new Map(Array.from({ length: after.count }, (_, i) => [after.id(i), i]));
@@ -846,6 +857,29 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
         && sameBytes(original.subarray(index.start(i), index.end(i)), bytes.subarray(after.start(j), after.end(j))));
     }
     console.log(`BEWIJS auteur-bedrijf ${file} ronde ${round}: heropend, auteur=${reopened.project.author}, bedrijf=${reopened.project.company}, C-keten=${shared.length}`);
+  }
+}
+
+{
+  const file = 'r4-k2';
+  const editContact = async (bytes: Uint8Array, contact: Project['contact']) => {
+    const { store, snapshot } = await openInStore(bytes, `${file}.ifc`);
+    const source = store.getState().ifcSource;
+    const patch = projectInfoPatch(store.getState().project, { ...store.getState().project, contact });
+    ok(`${file}: contact ${contact?.town} toegepast`, !!source?.foreign && store.getState().applyProjectInfo(patch, undefined).changed);
+    return source ? tryMerge(snapshot(store), source) : undefined;
+  };
+  const first = await editContact(read(`tests/fixtures/ifc-foreign/council/${file}.ifc`), { addressLines: ['Straat 1'], town: 'Delft', postalCode: '2611 AB' });
+  if (!first?.ok) ok(`${file}: contact Delft schrijft`, false);
+  else {
+    const boxed = text(first.bytes).replace(/(=IFCPOSTALADDRESS\(\.OFFICE\.,\$,\$,\$,\([^)]*\)),\$,('Delft'),\$,/, "$1,'Postbus 12',$2,'Zuid-Holland',");
+    ok(`${file}: postbus en regio staan in de bron`, boxed.includes("'Postbus 12','Delft','Zuid-Holland'"));
+    const kept = await editContact(enc.encode(boxed), { addressLines: ['Straat 1'], town: 'Gouda', postalCode: '2611 AB' });
+    if (!kept?.ok) ok(`${file}: alleen de plaats wijzigen schrijft (${kept?.ok === false ? kept.kinds.join(', ') : 'geen bron'})`, false);
+    else {
+      ok(`${file}: postbus en regio blijven staan als alleen de plaats verandert`, text(kept.bytes).includes("'Postbus 12','Gouda','Zuid-Holland'"));
+      eq(`${file}: de nieuwe plaats na heropenen`, (await openForeign(kept.bytes, `${file}.ifc`)).project.contact?.town, 'Gouda');
+    }
   }
 }
 

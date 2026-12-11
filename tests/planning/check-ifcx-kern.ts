@@ -50,6 +50,7 @@ import {
   saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const examplesDir = join(root, 'public/examples');
@@ -939,6 +940,7 @@ function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
   const project: Partial<Project> = {
     progressMode: 'PROGRESS_OVERRIDE', defaultWorkRule: 'FIXED_DURATION_WORK', companyId: 'bedrijf-1', companyName: 'Bouwbedrijf',
     p6ProjectCode: 'P6-01', dependentProjectsFolder: '/projecten/afhankelijk', anchorsFromOpenDocuments: true,
+    contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png'),
     schedulingOptions: {
       lagCalendar: 'predecessor', criticalDefinition: { mode: 'totalFloat', threshold: 1, thresholdHours: 4 }, totalFloatMode: 'smallest',
       makeOpenEndedCritical: true, useExpectedFinishDates: true, useProjectEndDateForFloat: true, nearCriticalThreshold: 2,
@@ -2246,6 +2248,30 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   const resourceText = writeIfcx(resourceOnly, CLOCK);
   assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
   assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
+});
+
+test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent het documentschema ze', () => {
+  const documentAttribute = 'openaec::ops::document';
+  const plain = datePlan();
+  const plainDocument = documentOf(writeIfcx(plain, CLOCK));
+  for (const [label, extra] of [['contact', { contact: FIXTURE_CONTACT }], ['logo', { logo: fixtureLogo('image/jpeg') }]] as const) {
+    const styled = { ...plain, project: { ...plain.project, ...extra } };
+    const text = writeIfcx(styled, CLOCK);
+    const styledDocument = documentOf(text);
+    assert.equal(entryWith(styledDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.4.0', label);
+    assert.notDeepEqual(styledDocument.schemas[documentAttribute], plainDocument.schemas[documentAttribute]);
+    assert.deepEqual(ifcxSchemaProblems(styledDocument), []);
+    const back = readIfcx(encode(text));
+    assert.deepEqual([back.project.contact, back.project.logo], [styled.project.contact, styled.project.logo]);
+    assertAsStep(back, styled);
+    const mismatched = { ...styledDocument, schemas: { ...styledDocument.schemas, [documentAttribute]: plainDocument.schemas[documentAttribute] } };
+    assert.equal(readError(JSON.stringify(mismatched)).code, 'invalid');
+    entryWith(styledDocument, documentAttribute).attributes[documentAttribute].formatVersion = '1.3.0';
+    const wrongVersion = readError(JSON.stringify(styledDocument));
+    assert.equal(wrongVersion.code, 'invalid');
+    assert.equal(wrongVersion.place?.field, 'formatVersion');
+  }
+  assert.equal(entryWith(plainDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.0.0');
 });
 
 for (const fixture of FIXTURES) {

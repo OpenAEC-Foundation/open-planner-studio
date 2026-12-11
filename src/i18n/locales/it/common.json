@@ -1191,7 +1191,6 @@
     "linkedCompany": "Libreria di risorse",
     "noCompanyLinked": "nessuna (progetto autonomo)",
     "addNewOption": "+ Nuova libreria di risorse…",
-    "clientOrg": "Committente/organizzazione",
     "companyView": "Libreria",
     "projectView": "Progetto",
     "companyViewHint": "Questo modifica la libreria e vale per tutti i progetti — fuori dall'annulla.",

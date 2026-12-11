@@ -24,6 +24,7 @@ import { buildPrintRows, measureTableColumnWidths, measureTaskNameColumnWidth, n
 import type { PdfVectorDraw2D } from '@/services/pdf/pdfVectorDraw2d';
 import type { Task } from '@/types/task';
 import { checkVoltooid } from './checkKit';
+import { fixtureLogo } from './houseStyleFixture';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -45,13 +46,15 @@ const metrics: SvgTextMetrics = createReportTextMetrics(interFonts);
 type Expected =
   | { k: 'rect'; x: number; y: number; w: number; h: number; paint: string; lw?: number; dash: string }
   | { k: 'path'; bbox: [number, number, number, number]; paint: string; lw?: number; dash: string }
-  | { k: 'text'; text: string; x: number; y: number; font: string; fill: string; align: TextAlign; baseline: TextBaseline };
+  | { k: 'text'; text: string; x: number; y: number; font: string; fill: string; align: TextAlign; baseline: TextBaseline }
+  | { k: 'image'; x: number; y: number; w: number; h: number; data: string };
 
 function expectedOps(run: (mk: (w: number, h: number) => Draw2D) => RenderReportResult) {
   const ops: Expected[] = [];
   const st = { font: '10px sans-serif', fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline, dash: '' };
   let pts: { x: number; y: number }[] = [];
   const d2d: Draw2D = {
+    drawImage(image, x, y, w, h) { ops.push({ k: 'image', x, y, w, h, data: image.data }); },
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -115,6 +118,10 @@ function compare(label: string, expected: Expected[], rec: SvgRecordingDraw2D): 
       if (e.text !== o.text || !near(e.x, o.x) || !near(y, o.y) || anchor !== o.anchor || e.fill !== o.fill || rec.fonts[o.font] !== e.font) {
         fail(`${where}: tekst ${JSON.stringify(e)} ↔ ${JSON.stringify({ ...o, font: rec.fonts[o.font] })}`); return;
       }
+    } else if (e.k === 'image' && o.k === 'image') {
+      if (!(near(e.x, o.x) && near(e.y, o.y) && near(e.w, o.w) && near(e.h, o.h)) || !o.href.endsWith(e.data)) {
+        fail(`${where}: afbeelding ${JSON.stringify({ ...e, data: e.data.slice(0, 12) })} ↔ ${JSON.stringify({ ...o, href: o.href.slice(0, 40) })}`); return;
+      }
     }
   }
 }
@@ -129,6 +136,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   statusLine: 'statusDate', statusDate: project.project.startDate,
   ...over,
 });
+const HOUSE_STYLE_CONTACT_LINES = ['Bouw BV · Bouwstraat 12 · 2611 AB Delft', '+31 15 123 45 67 · planning@voorbeeld.nl · https://voorbeeld.nl'];
 const renderWith = (options: PrintOptions) => (mk: (w: number, h: number) => Draw2D) =>
   renderReport(mk, project.tasks, project.sequences, project.calendar, project.project.name, options);
 
@@ -140,6 +148,10 @@ const variants: [string, PrintOptions][] = [
     { key: 'task.name', builtin: 'name' }, { key: 'x.kolom', header: 'Eigen <kop>', align: 'center', cells: new Map([[project.tasks[0].id, 'a & b']]) },
   ] })],
   ['letter Carlito', baseOptions({ fontFamily: reportFontStack('carlito') })],
+  ['logo links, groot, met contact', baseOptions({
+    logo: fixtureLogo('image/png'), logoPosition: 'left', logoSize: 'large', contactLines: HOUSE_STYLE_CONTACT_LINES,
+  })],
+  ['logo rechts, JPEG', baseOptions({ logo: fixtureLogo('image/jpeg'), logoPosition: 'right', logoSize: 'medium' })],
 ];
 for (const [label, options] of variants) {
   let svg: SvgRecordingDraw2D | undefined;
@@ -152,6 +164,70 @@ for (const [label, options] of variants) {
     `${label}: zelfde maten met beide backends`);
   ok(ops.length > 200, `${label}: genoeg opdrachten om te vergelijken (${ops.length})`);
   compare(label, ops, svg);
+}
+
+{
+  const plain = expectedOps(renderWith(baseOptions()));
+  const texts = (ops: Expected[]) => ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text').map(op => op.text);
+  ok(!plain.ops.some(op => op.k === 'image'), 'huisstijl: zonder logo tekent de kop geen afbeelding');
+  ok(texts(plain.ops).filter(text => text === 'Open Planner Studio').length === 2, 'huisstijl: zonder logo en contact staat het merk in kop en voet');
+  ok(plain.result.projectHeaderHeight === 64, `huisstijl: zonder logo blijft de kop 64 hoog (kreeg ${plain.result.projectHeaderHeight})`);
+  const logo = fixtureLogo('image/png');
+  const heights: number[] = [];
+  for (const logoSize of ['small', 'medium', 'large'] as const) {
+    const run = expectedOps(renderWith(baseOptions({ logo, logoSize, logoPosition: 'right' })));
+    heights.push(run.result.projectHeaderHeight ?? 0);
+    const images = run.ops.filter((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(images.length === 1, `huisstijl ${logoSize}: één logo in de kop (kreeg ${images.length})`);
+    const image = images[0];
+    if (image) {
+      ok(near(image.w / image.h, logo.width / logo.height), `huisstijl ${logoSize}: het logo houdt zijn verhouding`);
+      ok(image.y >= 0 && image.y + image.h <= (run.result.projectHeaderHeight ?? 0), `huisstijl ${logoSize}: het logo past in de kop`);
+      ok(near(image.x + image.w, run.result.width - 10, 1), `huisstijl ${logoSize}: rechts uitgelijnd op de kantlijn`);
+    }
+    ok(!texts(run.ops).slice(0, 4).includes('Open Planner Studio'), `huisstijl ${logoSize}: een logo rechts vervangt het merk in de kop`);
+  }
+  ok(heights[0] === 64 && heights[1] === 64 && heights[2] === 88, `huisstijl: alleen het grote logo laat de kop groeien (${heights.join(', ')})`);
+  const left = expectedOps(renderWith(baseOptions({ logo, logoSize: 'large', logoPosition: 'left', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const leftImage = left.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+  const name = left.ops.find((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.text !== 'Open Planner Studio');
+  ok(!!leftImage && !!name && name.x >= leftImage.x + leftImage.w, 'huisstijl links: de projectnaam begint rechts van het logo');
+  ok(texts(left.ops).filter(text => text === 'Open Planner Studio').length === 1, 'huisstijl links: het merk staat nog in de kop, de voet toont het contact');
+  for (const line of HOUSE_STYLE_CONTACT_LINES) ok(texts(left.ops).includes(line), `huisstijl: contactregel in de voet (${line})`);
+
+  const wide = baseOptions({ paperSize: 'A4', orientation: 'portrait', autoFit: false, customZoom: 30, logo, logoSize: 'large', logoPosition: 'right' });
+  const firstPass = expectedOps(renderWith(wide)).result;
+  const sheets = computeTileLayout(reportTileInput(firstPass, ganttTileOptions(wide, true, false)));
+  const sheetWidth = footerRelayoutWidth(sheets, firstPass.width);
+  ok(sheets.cols > 1 && sheetWidth !== undefined, `huisstijl over meer bladen: de kop krijgt de breedte van het eerste blad, ook zonder herhaalde voet (${sheets.cols} kolommen)`);
+  if (sheetWidth !== undefined) {
+    const narrowed = expectedOps(renderWith({ ...wide, footerLayoutWidth: sheetWidth }));
+    const sheetImage = narrowed.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(!!sheetImage && near(sheetImage.x + sheetImage.w, sheetWidth - 10, 1) && sheetImage.x >= 0,
+      `huisstijl over meer bladen: het logo staat rechts binnen het eerste blad (${sheetImage ? sheetImage.x + sheetImage.w : '-'} ≤ ${sheetWidth})`);
+    ok(!!sheetImage && sheetImage.w <= sheetWidth * 0.4 + 1e-6, 'huisstijl over meer bladen: het logo is hoogstens 40% van het blad breed');
+  }
+  const plainSheets = computeTileLayout(reportTileInput(expectedOps(renderWith({ ...wide, logo: undefined })).result, ganttTileOptions(wide, true, false)));
+  ok(footerLayoutWidthFor(plainSheets) === undefined, 'zonder logo en zonder herhaalde voet blijft de render op volle breedte, zoals voorheen');
+
+  const longName = 'Nieuwbouw multifunctioneel gezondheidscentrum met parkeergarage en woningen, fase 2, aan de Rijksstraatweg te Wassenaar';
+  const footerRun = expectedOps((mk) => renderReport(mk, project.tasks, project.sequences, project.calendar, longName,
+    baseOptions({ paperSize: 'A4', orientation: 'portrait', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const footerTop = footerRun.result.height - footerRun.result.footerHeight;
+  const footerTexts = footerRun.ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.y >= footerTop);
+  const rows = new Map<number, typeof footerTexts>();
+  for (const text of footerTexts) rows.set(Math.round(text.y), [...(rows.get(Math.round(text.y)) ?? []), text]);
+  let overlaps = 0;
+  for (const row of rows.values()) {
+    const spans = row.map(text => {
+      const width = metrics.measure(text.text, text.font);
+      return { left: text.align === 'right' ? text.x - width : text.x, right: text.align === 'right' ? text.x : text.x + width };
+    })
+      .sort((a, b) => a.left - b.left);
+    for (let i = 1; i < spans.length; i++) if (spans[i].left < spans[i - 1].right - 0.5) overlaps++;
+  }
+  ok(footerTexts.length >= 4 && overlaps === 0, `huisstijl: een lange projectnaam en het contact overlappen niet in de voet (${overlaps} overlappingen in ${footerTexts.length} teksten)`);
+  ok(footerTexts.some(text => text.text.startsWith('Nieuwbouw') && text.text.endsWith('…')), 'huisstijl: de lange projectnaam in de voet wordt ingekort');
 }
 
 for (const [label, options, rh, rf] of [
@@ -350,6 +426,10 @@ for (const [label, options, rh, rf] of [
     ['A4 staand, tijdlijn over 2', interFonts, INTER, { paperSize: 'A4', orientation: 'portrait', timelineColumns: 2 }, false, true],
     ['vaste schaal, zonder herhaling', interFonts, INTER, { autoFit: false, customZoom: 18 }, false, false],
     ['Carlito met Inter als terugval', carlitoFonts, CARLITO, { fontFamily: reportFontStack('carlito') }, true, true],
+    ['huisstijl: logo groot, contact, tijdlijn over 2', interFonts, INTER, {
+      logo: fixtureLogo('image/jpeg'), logoPosition: 'right', logoSize: 'large', contactLines: HOUSE_STYLE_CONTACT_LINES,
+      paperSize: 'A4', timelineColumns: 2,
+    }, false, true],
   ];
   const subsetFont = async (bytes: Uint8Array) => bytes;
   for (const [label, fonts, files, over, fullNames, repeat] of variants) {
@@ -359,7 +439,7 @@ for (const [label, options, rh, rf] of [
     const svgTexts = paper.recording.ops.filter((op): op is Extract<SvgOp, { k: 'text' }> => op.k === 'text');
 
     const passes: { notes: DrawnText[]; d2d?: PdfVectorDraw2D }[] = [];
-    await paginateVectorToPdfBytes(
+    const pdfBytes = await paginateVectorToPdfBytes(
       (make, footerLayoutWidth) => {
         const pass: { notes: DrawnText[]; d2d?: PdfVectorDraw2D } = { notes: [] };
         passes.push(pass);
@@ -408,6 +488,27 @@ for (const [label, options, rh, rf] of [
       ok(svgTexts.some(t => /^\d{2}-\d{2}-\d{4}/.test(t.text)), 'standaard: er staan datums in de tabel');
     }
     if (fullNames) ok(svgTexts.some(t => t.text === renamed.get(leaves[1].id)), `${label}: met "Volledig" staat de lange naam er heel`);
+    const pdfText = Buffer.from(pdfBytes).toString('latin1');
+    const embeddedImages = (pdfText.match(/\/Subtype\s*\/Image/g) ?? []).length;
+    if (!options.logo) {
+      ok(embeddedImages === 0, `${label}: zonder logo geen afbeelding in de PDF (${embeddedImages})`);
+      continue;
+    }
+    ok(embeddedImages === 1, `${label}: het logo staat één keer in de PDF, ook over meer bladen (${embeddedImages})`);
+    const svgImages = paper.recording.ops.filter((op): op is Extract<SvgOp, { k: 'image' }> => op.k === 'image');
+    const pdfOps = last?.d2d?.operators ?? [];
+    const drawn = pdfOps.flatMap((op, i) => {
+      if (op.toString().trim() !== '/IM0 Do') return [];
+      const [w, , , h, x, y] = pdfOps[i - 1].toString().trim().split(/\s+/).slice(0, 6).map(Number);
+      return [{ x, y: paper.result.height - y - h, w, h }];
+    });
+    ok(svgImages.length === 1 && drawn.length === 1, `${label}: één logo op papier en in de PDF (${svgImages.length} ↔ ${drawn.length})`);
+    if (svgImages[0] && drawn[0]) {
+      const [a, b] = [svgImages[0], drawn[0]];
+      ok(near(a.x, b.x, 0.01) && near(a.y, b.y, 0.01) && near(a.w, b.w, 0.01) && near(a.h, b.h, 0.01),
+        `${label}: het logo staat op papier en in de PDF op dezelfde plek (${[a.x, a.y, a.w, a.h].join(',')} ↔ ${[b.x, b.y, b.w, b.h].join(',')})`);
+    }
+    for (const line of HOUSE_STYLE_CONTACT_LINES) ok(last.notes.some(t => t.text === line), `${label}: contactregel in de PDF (${line})`);
   }
 }
 

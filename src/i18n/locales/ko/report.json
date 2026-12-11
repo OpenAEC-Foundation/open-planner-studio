@@ -16,7 +16,6 @@
   "repeatFooter": "각 페이지에 바닥글 반복",
   "reportFontFamilyLabel": "글꼴:",
   "timelineColumns_other": "{{count}}페이지",
-  "companyPlaceholder": "회사 이름",
   "fileSuffix": {
     "gantt": "일정",
     "resourceGantt": "리소스-다이어그램",
@@ -599,7 +598,6 @@
     },
     "headerFooter": {
       "company": "머리글의 회사 이름",
-      "companyHint": "이 보고서에만 적용됩니다. 프로젝트 정보는 그대로 유지됩니다.",
       "author": "작성자(프로젝트에서)",
       "repeat": "모든 페이지에",
       "summaryEvery": "머리글과 바닥글을 모든 페이지에",

@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Skrifttype:",
   "timelineColumns_one": "{{count}} side",
   "timelineColumns_other": "{{count}} sider",
-  "companyPlaceholder": "Selskapsnavn",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "ressursdiagram",
@@ -622,7 +621,6 @@
     },
     "headerFooter": {
       "company": "Firmanavn i topptekst",
-      "companyHint": "Bare for denne rapporten. Prosjektdataene forblir de samme.",
       "author": "Forfatter (fra prosjektet)",
       "repeat": "På hver side",
       "summaryEvery": "Topp- og bunntekst på hver side",

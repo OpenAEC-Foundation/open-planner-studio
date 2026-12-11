@@ -1,3 +1,7 @@
+import type { ProjectLogo } from '@/types/project';
+
+export type ReportImage = ProjectLogo;
+
 export type TextAlign = 'left' | 'right' | 'center';
 export type CornerRadii = number | readonly [number, number, number, number];
 
@@ -27,4 +31,5 @@ export interface Draw2D {
   roundRect(x: number, y: number, w: number, h: number, r: CornerRadii): void;
   fillText(text: string, x: number, y: number): void;
   measureText(text: string): { width: number };
+  drawImage(image: ReportImage, x: number, y: number, w: number, h: number): void;
 }

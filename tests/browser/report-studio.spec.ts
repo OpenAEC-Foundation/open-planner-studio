@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { crc32, inflateSync } from 'node:zlib';
 import { fontkit } from '@/services/pdf/fontkit';
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, type PDFPage } from 'pdf-lib';
 import type { Download, Page } from '@playwright/test';
@@ -327,17 +327,65 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-rs-popover]')).toHaveCount(0);
 
-  await page.locator('[data-rs-rail-step="headerFooter"]').click();
-  const company = page.locator('[data-rs-popover="headerFooter"] #rs-company');
-  await company.fill('');
-  await company.pressSequentially('abc');
-  await expect(company).toHaveValue('abc');
-  await expect(company).toBeFocused();
+  const headerStep = page.locator('[data-rs-rail-step="headerFooter"]');
+  const headerPopover = page.locator('[data-rs-popover="headerFooter"]');
+  await headerStep.click();
+  await expect(headerPopover.locator('[data-rs-segmented="logoPosition"]')).toHaveCount(0);
+  await headerPopover.locator('[data-rs-edit-house-style]').click();
+  const houseStyle = page.locator('[data-ops-project-house-style]');
+  await houseStyle.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(houseStyle).toHaveAttribute('open', '');
+  await expect(page.locator('[data-ops-project-dialog="info"]')).toBeVisible();
+  const town = houseStyle.locator('[data-ops-house-style-field="town"]');
+  await town.pressSequentially('Delft');
+  await expect(town).toHaveValue('Delft');
+  await expect(town).toBeFocused();
+  const stillLogo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGM4ISf3HxkzoAsAAA81EBmbqAf0AAAAAElFTkSuQmCC', 'base64');
+  const logoInput = houseStyle.locator('[data-ops-house-style-logo-input]');
+  await logoInput.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: stillLogo.subarray(0, 24) });
+  await expect(houseStyle.locator('[data-ops-house-style-logo-refusal="unreadable"]')).toBeVisible();
+  await expect(houseStyle.locator('[data-ops-house-style-logo-preview]')).toHaveCount(0);
+  const pngChunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const frameControl = Buffer.alloc(26);
+  frameControl.writeUInt32BE(4, 4);
+  frameControl.writeUInt32BE(2, 8);
+  frameControl.writeUInt16BE(1, 22);
+  const animationControl = Buffer.alloc(8);
+  animationControl.writeUInt32BE(1, 0);
+  const animatedLogo = Buffer.concat([
+    stillLogo.subarray(0, 33), pngChunk('acTL', animationControl), pngChunk('fcTL', frameControl), stillLogo.subarray(33),
+  ]);
+  await logoInput.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: animatedLogo });
+  await expect(houseStyle.locator('[data-ops-house-style-logo-preview]')).toBeVisible();
+  await expect(houseStyle.locator('[data-ops-house-style-logo-refusal]')).toHaveCount(0);
+  await page.locator('[data-ops-project-primary]').click();
+  await expect.poll(() => page.evaluate(() => {
+    const project = window.__OPS__!.store.getState().project;
+    return [project.contact?.town, project.logo?.mime, project.logo?.width, atob(project.logo?.data ?? '').includes('acTL')];
+  })).toEqual(['Delft', 'image/png', 4, false]);
+  if (!(await headerPopover.isVisible())) await headerStep.click();
+  await expect(headerPopover.locator('[data-rs-house-style-contact]')).toHaveText('Delft');
+  await headerPopover.locator('[data-rs-segmented="logoPosition"] [data-rs-value="left"]').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').logoPosition)).toBe('left');
   await page.keyboard.press('Escape');
 
   const download = page.waitForEvent('download');
   await fab.click();
-  expect((await download).suggestedFilename()).toMatch(/^Rapportstudio-.+\.pdf$/);
+  const reportPdf = await download;
+  expect(reportPdf.suggestedFilename()).toMatch(/^Rapportstudio-.+\.pdf$/);
+  const reportPdfDoc = await PDFDocument.load(await readFile(await reportPdf.path()));
+  expect(type0BaseFonts(reportPdfDoc).length).toBeGreaterThan(0);
+  const imageStreams = [...reportPdfDoc.context.enumerateIndirectObjects()]
+    .filter(([, obj]) => obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+  expect(imageStreams).toHaveLength(1);
 
   await page.locator('[data-rs-sidebar-toggle="expand"]').click();
   await expect(page.locator('[data-rs-export]')).toBeVisible();

@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} pagina",
   "timelineColumns_many": "{{count}} pagine",
   "timelineColumns_other": "{{count}} pagine",
-  "companyPlaceholder": "Nome azienda",
   "fileSuffix": {
     "gantt": "pianificazione",
     "resourceGantt": "diagramma-risorse",
@@ -645,7 +644,6 @@
     },
     "headerFooter": {
       "company": "Nome azienda nell'intestazione",
-      "companyHint": "Solo per questo report. I dati del progetto restano invariati.",
       "author": "Autore (dal progetto)",
       "repeat": "Su ogni pagina",
       "summaryEvery": "Intestazione e piè di pagina su ogni pagina",

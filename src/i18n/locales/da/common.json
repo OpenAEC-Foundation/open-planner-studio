@@ -1073,7 +1073,6 @@
     "linkedCompany": "Ressourcebibliotek",
     "noCompanyLinked": "intet bibliotek (frit projekt)",
     "addNewOption": "+ Opret nyt ressourcebibliotek…",
-    "clientOrg": "Opdragsgiver/organisation",
     "companyView": "Bibliotek",
     "projectView": "Projekt",
     "companyViewHint": "Dette redigerer biblioteket og gælder for alle projekter — kan ikke fortrydes.",

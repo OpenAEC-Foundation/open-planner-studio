@@ -8,6 +8,7 @@ import { computeHighResScale } from '@/utils/miniPdf';
 import { ensureReportFontLoaded, getArabicFontBytes, getInterFontBytes, getReportFontBytes } from '@/services/pdf/fontLoader';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { RTL_LOCALES, type Locale } from '@/i18n/config';
+import { loadReportImage } from '@/services/pdf/reportImages';
 import { ganttTileOptions } from '@/services/print/reportPaperModel';
 
 export function describeVectorFallback(err: unknown): string {
@@ -39,12 +40,13 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
     RTL_LOCALES.includes((options.locale ?? '') as Locale) ? 'rtl' : 'ltr';
 
   await ensureReportFontLoaded(fontId);
+  await loadReportImage(input.options.logo);
   const mode = options.autoFit ? 'fit-width' : 'actual';
 
   const exportRaster = (): Uint8Array => {
     const exportCanvas = document.createElement('canvas');
     const {
-      width: logicalWidth, height: logicalHeight, tableWidth, headerHeight, footerHeight, breakOffsets, forcedBreakOffsets,
+      width: logicalWidth, height: logicalHeight, tableWidth, headerHeight, footerHeight, breakOffsets, forcedBreakOffsets, sheetBoundHeader,
     } = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName, options, 1);
     const rasterTile: PaginateOptions = {
       paperSize: options.paperSize, orientation, mode,
@@ -54,6 +56,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
       timelineColumns,
       breakOffsetsPx: breakOffsets,
       forcedBreakOffsetsPx: forcedBreakOffsets,
+      sheetBoundHeader,
     };
     const exportScale = computeHighResScale(logicalWidth, logicalHeight);
     renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName,

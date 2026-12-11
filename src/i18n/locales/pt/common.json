@@ -1191,7 +1191,6 @@
     "linkedCompany": "Biblioteca de recursos",
     "noCompanyLinked": "nenhuma (projeto autónomo)",
     "addNewOption": "+ Nova biblioteca de recursos…",
-    "clientOrg": "Cliente/organização",
     "companyView": "Biblioteca",
     "projectView": "Projeto",
     "companyViewHint": "Isto edita a biblioteca e aplica-se a todos os projetos — fora do desfazer.",

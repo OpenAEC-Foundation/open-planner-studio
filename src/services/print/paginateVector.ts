@@ -9,7 +9,8 @@ import { embedReportFont } from '@/services/pdf/embedReportFont';
 import { PdfVectorDraw2D, type PdfResourcePool, type ArabicShapingFonts, type CjkVectorFont } from '@/services/pdf/pdfVectorDraw2d';
 import { getCjkFontProviders, type CjkFontProvider } from '@/services/pdf/fontRegistry';
 import { appLog } from '@/services/debug/appLog';
-import type { Draw2D } from '@/services/pdf/draw2d';
+import type { Draw2D, ReportImage } from '@/services/pdf/draw2d';
+import { logoBytes } from '@/utils/houseStyle';
 import type { RenderReportResult } from '@/services/print/printPreview';
 import { computeTileLayout, footerRelayoutWidth, reportTileInput, type PaginateMode } from './tileLayout';
 import type { Orientation, PaperSize } from './paperSizes';
@@ -192,6 +193,7 @@ export async function paginateVectorToPdfBytes(
     }
   }
 
+  await pool.embedImages();
   const resources = pool.buildResourcesDict();
   const xobj = doc.context.formXObject(d2d.operators, {
     BBox: [0, 0, dims.width, dims.height],
@@ -294,7 +296,8 @@ export async function paginateVectorToPdfBytes(
 }
 
 interface ResourcePool extends PdfResourcePool {
-  buildResourcesDict(): { Font: Record<string, PDFRef>; ExtGState: Record<string, PDFRef> };
+  embedImages(): Promise<void>;
+  buildResourcesDict(): { Font: Record<string, PDFRef>; ExtGState: Record<string, PDFRef>; XObject?: Record<string, PDFRef> };
   setArabicFonts(reg: PDFFont, bld: PDFFont): void;
   setCjkFont(key: string, font: PDFFont): void;
 }
@@ -303,6 +306,9 @@ function createResourcePool(doc: PDFDocument, regular: PDFFont, bold: PDFFont): 
   const alphaKeys = new Map<number, string>();
   const extgStates: Array<{ key: string; ref: PDFRef }> = [];
   const fonts: Record<string, PDFRef> = { F0: regular.ref, F1: bold.ref };
+  const imageKeys = new Map<string, string>();
+  const imagesToEmbed: Array<{ key: string; image: ReportImage }> = [];
+  const images: Record<string, PDFRef> = {};
 
   return {
     regular,
@@ -317,6 +323,22 @@ function createResourcePool(doc: PDFDocument, regular: PDFFont, bold: PDFFont): 
       extgStates.push({ key, ref });
       return key;
     },
+    registerImage(image: ReportImage): string {
+      const identity = `${image.mime};${image.data}`;
+      const existing = imageKeys.get(identity);
+      if (existing) return existing;
+      const key = `IM${imageKeys.size}`;
+      imageKeys.set(identity, key);
+      imagesToEmbed.push({ key, image });
+      return key;
+    },
+    async embedImages(): Promise<void> {
+      for (const { key, image } of imagesToEmbed.splice(0)) {
+        const bytes = logoBytes(image);
+        const embedded = image.mime === 'image/png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+        images[key] = embedded.ref;
+      }
+    },
     setArabicFonts(reg: PDFFont, bld: PDFFont): void {
       fonts.F2 = reg.ref;
       fonts.F3 = bld.ref;
@@ -330,6 +352,7 @@ function createResourcePool(doc: PDFDocument, regular: PDFFont, bold: PDFFont): 
       return {
         Font: { ...fonts },
         ExtGState: extg,
+        ...(Object.keys(images).length > 0 ? { XObject: { ...images } } : {}),
       };
     },
   };

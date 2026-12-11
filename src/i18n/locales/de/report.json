@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Schriftart:",
   "timelineColumns_one": "{{count}} Seite",
   "timelineColumns_other": "{{count}} Seiten",
-  "companyPlaceholder": "Unternehmensname",
   "fileSuffix": {
     "gantt": "Terminplan",
     "resourceGantt": "Ressourcendiagramm",
@@ -622,7 +621,6 @@
     },
     "headerFooter": {
       "company": "Firmenname in der Kopfzeile",
-      "companyHint": "Nur für diesen Bericht. Die Projektdaten bleiben gleich.",
       "author": "Autor (aus dem Projekt)",
       "repeat": "Auf jeder Seite",
       "summaryEvery": "Kopf- und Fußzeile auf jeder Seite",

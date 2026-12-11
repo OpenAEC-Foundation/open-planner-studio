@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} страницы",
   "timelineColumns_many": "{{count}} страниц",
   "timelineColumns_other": "{{count}} страницы",
-  "companyPlaceholder": "Название компании",
   "fileSuffix": {
     "gantt": "график",
     "resourceGantt": "ресурсная-диаграмма",
@@ -668,7 +667,6 @@
     },
     "headerFooter": {
       "company": "Название компании в верхнем колонтитуле",
-      "companyHint": "Только для этого отчета. Данные проекта не меняются.",
       "author": "Автор (из проекта)",
       "repeat": "На каждой странице",
       "summaryEvery": "Верхний и нижний колонтитулы на каждой странице",

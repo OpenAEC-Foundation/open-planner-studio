@@ -2,6 +2,7 @@ import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { checkVoltooid } from './checkKit';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -32,6 +33,35 @@ eq('05 nieuw tabblad: elke fasetaak heeft een zichtbare rij', rowTaskIds(), S().
 
 S().createNewProject({ name: 'Leeg', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [] });
 eq('06 leeg project: geen rijen', S().viewRows.length, 0);
+
+{
+  const huisstijl = createAppStoreContext();
+  const H = () => huisstijl.store.getState();
+  H().newProject();
+  const leegDocs = H().documents.length;
+  H().createNewProject({
+    name: 'Ziekenhuis', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [],
+    contact: { town: 'Gouda' }, logo: fixtureLogo('image/png'),
+  });
+  const eerste = H().activeDocumentId;
+  eq('07 huisstijl zonder fasen: in het lege tabblad', H().documents.length, leegDocs);
+  H().createNewProject({ name: 'Tweede', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [] });
+  eq('08 tweede nieuw project na een project zonder taken: nieuw tabblad', H().documents.length, leegDocs + 1);
+  H().switchDocument(eerste);
+  eq('09 het eerste project houdt zijn naam, plaats en logo',
+    [H().project.name, H().project.contact?.town, H().project.logo?.mime], ['Ziekenhuis', 'Gouda', 'image/png']);
+  const naamloos = (contact?: typeof FIXTURE_CONTACT) => H().createNewProject({
+    name: '', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [], ...(contact ? { contact } : {}),
+  });
+  H().newDocument();
+  const blanco = H().documents.length;
+  naamloos();
+  eq('10 een project zonder enig gegeven blijft vervangbaar', H().documents.length, blanco);
+  naamloos(FIXTURE_CONTACT);
+  eq('11 de vervanging krijgt het tabblad', H().documents.length, blanco);
+  naamloos();
+  eq('12 alleen contactgegevens: het volgende project krijgt een eigen tabblad', H().documents.length, blanco + 1);
+}
 
 if (diffs.length) {
   for (const d of diffs) console.log(`XX ${d}`);

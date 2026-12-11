@@ -1309,7 +1309,6 @@
     "linkedCompany": "Knižnica zdrojov",
     "noCompanyLinked": "žiadna knižnica (samostatný projekt)",
     "addNewOption": "+ Nová knižnica zdrojov…",
-    "clientOrg": "Objednávateľ/organizácia",
     "companyView": "Knižnica",
     "projectView": "Projekt",
     "companyViewHint": "Toto upravuje knižnicu a platí pre všetky projekty. Nedá sa vrátiť späť.",

@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "قلم:",
   "timelineColumns_one": "{{count}} صفحه",
   "timelineColumns_other": "{{count}} صفحه",
-  "companyPlaceholder": "نام شرکت",
   "fileSuffix": {
     "gantt": "برنامه",
     "resourceGantt": "نمودار منابع",
@@ -623,7 +622,6 @@
     },
     "headerFooter": {
       "company": "نام شرکت در سربرگ",
-      "companyHint": "فقط برای این گزارش. اطلاعات پروژه همان می‌ماند.",
       "author": "نویسنده (از پروژه)",
       "repeat": "روی هر صفحه",
       "summaryEvery": "سربرگ و پابرگ روی هر صفحه",

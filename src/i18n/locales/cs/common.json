@@ -1309,7 +1309,6 @@
     "linkedCompany": "Knihovna zdrojů",
     "noCompanyLinked": "žádná knihovna (samostatný projekt)",
     "addNewOption": "+ Nová knihovna zdrojů…",
-    "clientOrg": "Objednatel/organizace",
     "companyView": "Knihovna",
     "projectView": "Projekt",
     "companyViewHint": "Tím se upravuje knihovna a platí to pro všechny projekty — nelze to vrátit zpět.",

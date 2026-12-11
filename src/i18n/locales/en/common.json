@@ -666,7 +666,8 @@
       "planning": "Scheduling",
       "notices": "Notices",
       "advanced": "Advanced",
-      "about": "About"
+      "about": "About",
+      "houseStyle": "House style"
     },
     "groupsNav": "Settings groups",
     "searchPlaceholder": "Search settings…",
@@ -724,8 +725,11 @@
       "version": "version, update, what's new",
       "tour": "tour, introduction, onboarding",
       "stats": "statistics, downloads",
-      "benchmark": "benchmark, performance, speed"
-    }
+      "benchmark": "benchmark, performance, speed",
+      "houseStyle": "house style logo company address phone e-mail website contact report branding"
+    },
+    "houseStyle": "Default house style",
+    "houseStyleHint": "Company, contact details and logo that every new project on this device starts with. After that the house style belongs to the project and travels with the file."
   },
   "ai": {
     "start": "Start bridge",
@@ -1086,7 +1090,6 @@
     "linkedCompany": "Resource library",
     "noCompanyLinked": "none (standalone project)",
     "addNewOption": "+ New resource library…",
-    "clientOrg": "Client/organization",
     "companyView": "Library",
     "projectView": "Project",
     "companyViewHint": "This edits the library and applies to all projects — outside undo.",
@@ -2162,5 +2165,28 @@
     "bodyNew_other": "{{count}} IFC items outside the schedule refer to something that was deleted from the schedule. They will be adjusted or removed in the new file. The file you opened does not change.",
     "dontAskAgain": "Don't ask again",
     "dontAskAgainHint": "You can turn this back on in Settings → Notices."
+  },
+  "houseStyle": {
+    "section": "House style: logo and contact details",
+    "company": "Company",
+    "companyHint": "The organisation that makes the schedule. Shown in the report next to the logo and contact details.",
+    "addressLines": "Address (one line per address line)",
+    "postalCode": "Postal code",
+    "town": "Town",
+    "country": "Country",
+    "phone": "Phone",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Choose logo…",
+    "logoReplace": "Replace logo…",
+    "logoRemove": "Remove logo",
+    "logoHint": "PNG or JPEG. An SVG or other image is converted to PNG. At most 1200 pixels per side and 192 KB.",
+    "logoUnreadable": "This file is not an image the app can read. Choose a PNG, JPEG or SVG.",
+    "logoTooLarge": "This logo stays larger than 192 KB even when scaled down. Choose a simpler or smaller image.",
+    "useAppDefault": "Use the app default",
+    "makeAppDefault": "Make this the app default",
+    "projectHint": "The house style belongs to this project and travels with the file. A change here only affects this project.",
+    "wizardHint": "Filled in from the default in Settings → House style. The new project gets its own copy."
   }
 }

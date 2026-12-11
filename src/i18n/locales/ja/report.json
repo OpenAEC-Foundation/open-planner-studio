@@ -16,7 +16,6 @@
   "repeatFooter": "各ページにフッターを繰り返す",
   "reportFontFamilyLabel": "フォント：",
   "timelineColumns_other": "{{count}} ページ",
-  "companyPlaceholder": "会社名",
   "fileSuffix": {
     "gantt": "スケジュール",
     "resourceGantt": "リソース図",
@@ -599,7 +598,6 @@
     },
     "headerFooter": {
       "company": "ヘッダーの会社名",
-      "companyHint": "このレポートにのみ適用されます。プロジェクトのデータは変わりません。",
       "author": "作成者（プロジェクトから）",
       "repeat": "各ページに表示",
       "summaryEvery": "ヘッダーとフッターを各ページに表示",

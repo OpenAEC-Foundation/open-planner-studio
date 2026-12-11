@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} pagină",
   "timelineColumns_few": "{{count}} pagini",
   "timelineColumns_other": "{{count}} de pagini",
-  "companyPlaceholder": "Numele companiei",
   "fileSuffix": {
     "gantt": "planificare",
     "resourceGantt": "diagrama-resurse",
@@ -645,7 +644,6 @@
     },
     "headerFooter": {
       "company": "Numele companiei în antet",
-      "companyHint": "Doar pentru acest raport. Datele proiectului rămân aceleași.",
       "author": "Autor (din proiect)",
       "repeat": "Pe fiecare pagină",
       "summaryEvery": "Antet și subsol pe fiecare pagină",

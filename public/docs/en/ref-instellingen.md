@@ -4,7 +4,7 @@ Every setting of the app: what it does, its starting value, what changes and whe
 
 ## Where to find them and how they work
 
-The settings panel is in three places, and everywhere it is the same panel: the gear at the top of the window, *Settings › Project › App settings* and *File › App settings*. On the left are the groups *Appearance*, *Formats*, *Timeline*, *Workspace*, *Scheduling*, *Notices*, *Advanced* and *About*. For each setting below, the group name opens the settings at exactly that setting.
+The settings panel is in three places, and everywhere it is the same panel: the gear at the top of the window, *Settings › Project › App settings* and *File › App settings*. On the left are the groups *Appearance*, *Formats*, *Timeline*, *Workspace*, *Scheduling*, *House style*, *Notices*, *Advanced* and *About*. For each setting below, the group name opens the settings at exactly that setting.
 
 **Search.** Type part of the name, a word from the explanation or a term from MS Project or P6, such as *Task Type*, in the search bar at the top. You then see the matching settings from all groups, under a heading per group. In the window the cursor is in the search bar straight away. / or Ctrl+F puts it back there, and Escape clears the search. A setting that does nothing right now, such as *Screen division* outside the *Position* mode, is greyed out in the search results, with the reason below it.
 
@@ -74,6 +74,10 @@ A change takes effect immediately. There is no *Apply* button and no *Cancel*.
 **Allow mixed day/hour planning** — whether you choose the unit per task. Default: on. Effect: on shows the *Duration unit* drop-down next to the duration of every task. Off hides that drop-down. Where: [Scheduling](settings://mixedDayHour). See [Plan a task in hours](docs://howto-taak-in-uren-plannen).
 
 **Dissolve on a summary task** — what *Dissolve* does with a summary task. Choose from *The whole phase, with subtasks* and *Only the summary row*. Default: *The whole phase, with subtasks*. Effect: the whole phase removes the summary task with all its subtasks, like *Delete*, and links every predecessor from outside the phase to every successor outside the phase. Only the summary row removes just the summary task: its subtasks move up one level, into its place, and its own relations move to the first and last subtasks, with their type and lag. Where: [Scheduling](settings://dissolveSummaryMode). See [Selecting, deleting and undoing tasks](docs://howto-taken-selecteren-verwijderen).
+
+## House style
+
+**Default house style** — *Company*, *Address*, *Postal code*, *Town*, *Country*, *Phone*, *E-mail*, *Website* and *Logo*. Default: empty. Effect: every new project on this device gets a copy. After that the house style belongs to the project and travels with the file; a change here does not change existing projects. If the app runs embedded in a website, that website keeps the default, like your other settings. Where: [House style](settings://houseStyle). See [Setting up a house style](docs://howto-huisstijl-instellen).
 
 ## Notices
 

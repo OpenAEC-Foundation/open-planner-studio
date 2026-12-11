@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} stránky",
   "timelineColumns_many": "{{count}} stránky",
   "timelineColumns_other": "{{count}} stránek",
-  "companyPlaceholder": "Název společnosti",
   "fileSuffix": {
     "gantt": "plán",
     "resourceGantt": "diagram-zdrojů",
@@ -668,7 +667,6 @@
     },
     "headerFooter": {
       "company": "Název společnosti v záhlaví",
-      "companyHint": "Jen pro tuto sestavu. Údaje projektu zůstanou stejné.",
       "author": "Autor (z projektu)",
       "repeat": "Na každé stránce",
       "summaryEvery": "Záhlaví a zápatí na každé stránce",

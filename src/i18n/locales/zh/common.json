@@ -955,7 +955,6 @@
     "linkedCompany": "资源库",
     "noCompanyLinked": "无(独立项目)",
     "addNewOption": "+ 新建资源库…",
-    "clientOrg": "委托方/组织",
     "companyView": "资源库",
     "projectView": "项目",
     "companyViewHint": "此操作会编辑资源库数据，适用于所有项目——不在撤销范围内。",

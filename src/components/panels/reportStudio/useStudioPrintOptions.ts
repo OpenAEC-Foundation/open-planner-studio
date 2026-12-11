@@ -18,6 +18,7 @@ import type { ReportTextMetrics } from '@/services/pdf/reportTextMeasure';
 import type { ReportSettings } from '@/utils/reportSettings';
 import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
 import { reportBarColors } from './reportLayouts';
+import { contactFooterLines } from '@/utils/houseStyle';
 import type { BarDateWords } from '@/engine/renderer/barDateLabel';
 
 export interface StudioFont {
@@ -28,7 +29,6 @@ export interface StudioFont {
 
 export function useStudioPrintOptions(
   settings: ReportSettings,
-  companyName: string,
   tableColumns: readonly PrintTableColumn[],
   font: StudioFont | null,
   rowSource: StudioRowSource,
@@ -40,6 +40,7 @@ export function useStudioPrintOptions(
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
   const project = useAppStore(s => s.project);
+  const contactLines = useMemo(() => contactFooterLines(project.company, project.contact), [project.company, project.contact]);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
   const weekStartDay = useAppStore(s => s.ui.weekStartDay);
@@ -169,7 +170,9 @@ export function useStudioPrintOptions(
       customZoom: settings.customZoom,
       paperSize: settings.paperSize,
       orientation: settings.orientation,
-      companyName,
+      companyName: project.company,
+      ...(project.logo ? { logo: project.logo, logoPosition: settings.logoPosition, logoSize: settings.logoSize } : {}),
+      contactLines: contactLines,
       taskNameColumnWidth: settings.truncateTaskNames ? settings.taskNameColumnWidth : (autoNameWidth ?? settings.taskNameColumnWidth),
       labels: {
         noTasks: resource && tasks.length > 0
@@ -243,7 +246,7 @@ export function useStudioPrintOptions(
     settings.showTaskNames, settings.showCompletion, settings.showBarDates, barDateWords, i18n, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
-    companyName, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
+    project.company, project.logo, settings.logoPosition, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
     project.endDate, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
     baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, durationSuffixes, calendars,

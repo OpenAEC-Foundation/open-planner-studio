@@ -1309,7 +1309,6 @@
     "linkedCompany": "Biblioteka zasobów",
     "noCompanyLinked": "brak (projekt niezależny)",
     "addNewOption": "+ Nowa biblioteka zasobów…",
-    "clientOrg": "Zleceniodawca/organizacja",
     "companyView": "Biblioteka",
     "projectView": "Projekt",
     "companyViewHint": "To edytuje bibliotekę i dotyczy wszystkich projektów — poza cofaniem.",

@@ -1191,7 +1191,6 @@
     "linkedCompany": "Biblioteca de resurse",
     "noCompanyLinked": "fără bibliotecă (proiect independent)",
     "addNewOption": "+ Bibliotecă de resurse nouă…",
-    "clientOrg": "Beneficiar/organizație",
     "companyView": "Bibliotecă",
     "projectView": "Proiect",
     "companyViewHint": "Aceasta modifică biblioteca și se aplică tuturor proiectelor — nu poate fi anulată.",

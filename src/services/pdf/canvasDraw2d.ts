@@ -1,4 +1,5 @@
-import { resolveCornerRadii, type CornerRadii, type Draw2D, type TextAlign, type TextBaseline } from './draw2d';
+import { resolveCornerRadii, type CornerRadii, type Draw2D, type ReportImage, type TextAlign, type TextBaseline } from './draw2d';
+import { decodedReportImage } from './reportImages';
 import { hasRtlText, rtlReportFont } from './reportFont';
 
 export class CanvasDraw2D implements Draw2D {
@@ -70,6 +71,11 @@ export class CanvasDraw2D implements Draw2D {
 
   measureText(text: string): { width: number } {
     return hasRtlText(text) ? this.withScreenFont(() => this.ctx.measureText(text)) : this.ctx.measureText(text);
+  }
+
+  drawImage(image: ReportImage, x: number, y: number, w: number, h: number): void {
+    const element = decodedReportImage(image);
+    if (element) this.ctx.drawImage(element, x, y, w, h);
   }
 
   private withScreenFont<T>(run: () => T): T {

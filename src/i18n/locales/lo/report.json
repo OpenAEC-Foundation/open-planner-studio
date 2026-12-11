@@ -16,7 +16,6 @@
   "repeatFooter": "ສະແດງທ້າຍໜ້າຊ້ຳທຸກໜ້າ",
   "reportFontFamilyLabel": "ຟອນ:",
   "timelineColumns_other": "{{count}} ໜ້າ",
-  "companyPlaceholder": "ຊື່ບໍລິສັດ",
   "fileSuffix": {
     "gantt": "ແຜນງານ",
     "resourceGantt": "ແຜນວາດຊັບພະຍາກອນ",
@@ -599,7 +598,6 @@
     },
     "headerFooter": {
       "company": "ຊື່ບໍລິສັດໃນຫົວ",
-      "companyHint": "ເຉພາະລາຍງານນີ້ເທົ່ານັ້ນ. ຂໍ້ມູນໂຄງການຍັງຄືເກົ່າ.",
       "author": "ຜູ້ຂຽນ (ຈາກໂຄງການ)",
       "repeat": "ທຸກໜ້າ",
       "summaryEvery": "ຫົວ ແລະ ທ້າຍໃນທຸກໜ້າ",

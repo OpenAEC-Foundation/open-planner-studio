@@ -24,6 +24,7 @@ import { sameValue } from '@/utils/sameValue';
 import { migrateSavedFilters } from '@/engine/view/layoutPresets';
 import { AI_MODE_AVAILABLE } from '@/utils/buildFlags';
 import { isTauri } from '@/utils/platform';
+import type { HouseStyle } from '@/utils/houseStyle';
 import { siteHostTheme } from '@/services/fileAccess/siteHostPreferences';
 import {
   noteSiteHostSettingChanged, siteHostSettingWriteHeld, type SettingWriteOrigin,
@@ -625,6 +626,10 @@ export async function saveTutorialOfferAnswered(value: boolean): Promise<void> {
 
 export async function saveFeedbackEmail(value: string): Promise<void> {
   await setSetting('feedbackEmail', value);
+}
+
+export async function saveHouseStyle(value: HouseStyle): Promise<void> {
+  await setSetting('houseStyle', value);
 }
 
 export async function loadLastVersion(): Promise<string | undefined> {

@@ -39,6 +39,7 @@ interface TileLayoutInput {
   forcedBreakOffsetsPx?: readonly number[];
   timelineColumns?: number;
   marginPt?: number;
+  sheetBoundHeader?: boolean;
 }
 
 interface TileXWindow {
@@ -56,8 +57,10 @@ interface TileBodyRow {
   srcH: number;
 }
 
-export function footerLayoutWidthFor(layout: Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx'>): number | undefined {
-  return layout.repeatFooterPx > 0 ? layout.footerLayoutWidthPx : undefined;
+type SheetWidthLayout = Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx' | 'cols' | 'sheetBoundHeader'>;
+
+export function footerLayoutWidthFor(layout: SheetWidthLayout): number | undefined {
+  return layout.repeatFooterPx > 0 || (layout.sheetBoundHeader && layout.cols > 1) ? layout.footerLayoutWidthPx : undefined;
 }
 
 interface ReportTileDims {
@@ -68,6 +71,7 @@ interface ReportTileDims {
   footerHeight: number;
   breakOffsets?: readonly number[];
   forcedBreakOffsets?: readonly number[];
+  sheetBoundHeader?: boolean;
 }
 
 export interface ReportTileOptions {
@@ -94,10 +98,11 @@ export function reportTileInput(dims: ReportTileDims, opts: ReportTileOptions): 
     marginPt: opts.marginPt,
     breakOffsetsPx: dims.breakOffsets,
     forcedBreakOffsetsPx: dims.forcedBreakOffsets,
+    sheetBoundHeader: dims.sheetBoundHeader,
   };
 }
 
-export function footerRelayoutWidth(layout: Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx'>, renderWidth: number): number | undefined {
+export function footerRelayoutWidth(layout: SheetWidthLayout, renderWidth: number): number | undefined {
   const width = footerLayoutWidthFor(layout);
   return width !== undefined && width < renderWidth - 0.5 ? width : undefined;
 }
@@ -120,6 +125,7 @@ export interface TileLayout {
   repeatFooterSrcY: number;
   footerWindow: TileXWindow;
   footerLayoutWidthPx: number;
+  sheetBoundHeader: boolean;
   footerTopPt: number;
   bodyTopPt: number;
   columns: TileColumn[];
@@ -290,6 +296,7 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
     repeatFooterSrcY,
     footerWindow: { srcX: 0, srcW: Math.min(col0Bodypx, cw), pageX: marginPt },
     footerLayoutWidthPx: col0Bodypx,
+    sheetBoundHeader: input.sheetBoundHeader === true,
     bodyTopPt: marginPt + repeatHeaderPtH,
     footerTopPt: marginPt + printH - repeatFooterPtH,
     columns,

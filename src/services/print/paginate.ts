@@ -16,6 +16,7 @@ export interface PaginateOptions {
   marginPt?: number;
   breakOffsetsPx?: readonly number[];
   forcedBreakOffsetsPx?: readonly number[];
+  sheetBoundHeader?: boolean;
   quality?: number;
   supersample?: number;
 }

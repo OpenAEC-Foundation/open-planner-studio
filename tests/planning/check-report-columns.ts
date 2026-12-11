@@ -40,6 +40,7 @@ function record(options: PrintOptions): Recorded & { result: ReturnType<typeof r
   const st = { font: '10px x', fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline };
   const r = (v: number) => Math.round(v * 100) / 100;
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },

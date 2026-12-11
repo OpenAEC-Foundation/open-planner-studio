@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Typsnitt:",
   "timelineColumns_one": "{{count}} sida",
   "timelineColumns_other": "{{count}} sidor",
-  "companyPlaceholder": "Företagsnamn",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "resursdiagram",
@@ -622,7 +621,6 @@
     },
     "headerFooter": {
       "company": "Företagsnamn i sidhuvudet",
-      "companyHint": "Bara för den här rapporten. Projektuppgifterna förblir oförändrade.",
       "author": "Författare (från projektet)",
       "repeat": "På varje sida",
       "summaryEvery": "Sidhuvud och sidfot på varje sida",

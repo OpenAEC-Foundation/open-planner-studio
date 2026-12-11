@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} stranica",
   "timelineColumns_few": "{{count}} stranice",
   "timelineColumns_other": "{{count}} stranica",
-  "companyPlaceholder": "Naziv tvrtke",
   "fileSuffix": {
     "gantt": "raspored",
     "resourceGantt": "dijagram-resursa",
@@ -645,7 +644,6 @@
     },
     "headerFooter": {
       "company": "Naziv tvrtke u zaglavlju",
-      "companyHint": "Samo za ovo izvješće. Podaci o projektu ostaju isti.",
       "author": "Autor (iz projekta)",
       "repeat": "Na svakoj stranici",
       "summaryEvery": "Zaglavlje i podnožje na svakoj stranici",

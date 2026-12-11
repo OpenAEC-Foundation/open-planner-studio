@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Fontti:",
   "timelineColumns_one": "{{count}} sivu",
   "timelineColumns_other": "{{count}} sivua",
-  "companyPlaceholder": "Yrityksen nimi",
   "fileSuffix": {
     "gantt": "aikataulu",
     "resourceGantt": "resurssikaavio",
@@ -622,7 +621,6 @@
     },
     "headerFooter": {
       "company": "Yrityksen nimi ylätunnisteessa",
-      "companyHint": "Vain tälle raportille. Projektitiedot pysyvät samoina.",
       "author": "Tekijä (projektista)",
       "repeat": "Joka sivulla",
       "summaryEvery": "Ylätunniste ja alatunniste joka sivulla",

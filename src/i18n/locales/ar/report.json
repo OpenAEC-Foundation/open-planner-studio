@@ -21,7 +21,6 @@
   "timelineColumns_few": "{{count}} صفحات",
   "timelineColumns_many": "{{count}} صفحة",
   "timelineColumns_other": "{{count}} صفحة",
-  "companyPlaceholder": "اسم الشركة",
   "fileSuffix": {
     "gantt": "الجدول الزمني",
     "resourceGantt": "مخطط-الموارد",
@@ -714,7 +713,6 @@
     },
     "headerFooter": {
       "company": "اسم الشركة في الرأس",
-      "companyHint": "لهذا التقرير فقط. تبقى بيانات المشروع كما هي.",
       "author": "المؤلف (من المشروع)",
       "repeat": "في كل صفحة",
       "summaryEvery": "الرأس والتذييل في كل صفحة",

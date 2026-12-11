@@ -1073,7 +1073,6 @@
     "linkedCompany": "Ressourcenbibliothek",
     "noCompanyLinked": "keine (eigenständiges Projekt)",
     "addNewOption": "+ Neue Ressourcenbibliothek…",
-    "clientOrg": "Auftraggeber/Organisation",
     "companyView": "Bibliothek",
     "projectView": "Projekt",
     "companyViewHint": "Dies bearbeitet die Bibliothek und gilt für alle Projekte — außerhalb von Rückgängig.",

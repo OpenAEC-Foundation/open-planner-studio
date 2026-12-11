@@ -16,7 +16,6 @@
   "repeatFooter": "在每页重复页脚",
   "reportFontFamilyLabel": "字体：",
   "timelineColumns_other": "{{count}} 页",
-  "companyPlaceholder": "公司名称",
   "fileSuffix": {
     "gantt": "计划",
     "resourceGantt": "资源图",
@@ -599,7 +598,6 @@
     },
     "headerFooter": {
       "company": "页眉中的公司名称",
-      "companyHint": "仅用于此报表。项目数据保持不变。",
       "author": "作者（来自项目）",
       "repeat": "每页都显示",
       "summaryEvery": "每页都显示页眉和页脚",

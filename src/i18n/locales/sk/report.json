@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} stránky",
   "timelineColumns_many": "{{count}} stránky",
   "timelineColumns_other": "{{count}} stránok",
-  "companyPlaceholder": "Názov spoločnosti",
   "fileSuffix": {
     "gantt": "plán",
     "resourceGantt": "diagram-zdrojov",
@@ -668,7 +667,6 @@
     },
     "headerFooter": {
       "company": "Názov firmy v hlavičke",
-      "companyHint": "Len pre túto zostavu. Údaje o projekte zostanú rovnaké.",
       "author": "Autor (z projektu)",
       "repeat": "Na každej strane",
       "summaryEvery": "Hlavička a päta na každej strane",

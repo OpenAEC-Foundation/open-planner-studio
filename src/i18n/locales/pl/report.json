@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} strony",
   "timelineColumns_many": "{{count}} stron",
   "timelineColumns_other": "{{count}} strony",
-  "companyPlaceholder": "Nazwa firmy",
   "fileSuffix": {
     "gantt": "harmonogram",
     "resourceGantt": "diagram-zasobów",
@@ -668,7 +667,6 @@
     },
     "headerFooter": {
       "company": "Nazwa firmy w nagłówku",
-      "companyHint": "Tylko dla tego raportu. Dane projektu pozostają bez zmian.",
       "author": "Autor (z projektu)",
       "repeat": "Na każdej stronie",
       "summaryEvery": "Nagłówek i stopka na każdej stronie",

@@ -266,6 +266,14 @@
       "kind": "howto"
     },
     {
+      "id": "howto-huisstijl-instellen",
+      "title": {
+        "nl": "Een huisstijl instellen",
+        "en": "Setting up a house style"
+      },
+      "kind": "howto"
+    },
+    {
       "id": "howto-rapportageperiode-kiezen",
       "title": {
         "nl": "De rapportageperiode kiezen",
