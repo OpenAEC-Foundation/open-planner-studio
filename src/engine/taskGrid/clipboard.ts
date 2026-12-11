@@ -3,7 +3,10 @@ import { isManuallyScheduled, manualSchedulingRefusal, withManualScheduling } fr
 import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } from './editors';
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
 import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
+import { isGhostTaskId, newRowKey, newRowTaskId } from './ghostRow';
+import { WRITABILITY_CONTROLLER_COLUMN_IDS, writabilityControllerStates, type WritabilityControllerEdit } from './taskEditPlan';
 import type { TaskGridRowIndex } from './rowIndex';
+import type { Task } from '@/types/task';
 import type { DateNotation } from '@/types/view';
 import type {
   AssignmentWorkPasteIntent,
@@ -24,6 +27,11 @@ export interface TaskGridClipboardEnvironment {
   context: TaskColumnContext;
   dateNotation: DateNotation;
   booleanLabels?: TaskGridBooleanLabels;
+  newTaskTemplate?: Task;
+}
+
+export interface TaskGridPastePlan extends PasteIntent {
+  newTaskIds?: readonly string[];
 }
 
 function error(
@@ -47,7 +55,9 @@ function quoteTsvCell(value: string): string {
 }
 
 export function serializeTaskGridTsv(matrix: readonly (readonly string[])[]): string {
-  return matrix.map(row => row.map(quoteTsvCell).join('\t')).join('\r\n');
+  const lines = matrix.map(row => row.map(quoteTsvCell).join('\t'));
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines[lines.length - 1] = '""';
+  return lines.join('\r\n');
 }
 
 export function parseTaskGridTsv(text: string): GridResult<string[][], readonly CellValidationError[]> {
@@ -88,7 +98,7 @@ export function parseTaskGridTsv(text: string): GridResult<string[][], readonly 
     }
   }
   if (inQuotes) return fail('tsvQuote', text);
-  endRow();
+  if (!text.endsWith('\n')) endRow();
   const width = rows[0]?.length ?? 0;
   const ragged = rows.find(candidate => candidate.length !== width);
   return ragged
@@ -156,51 +166,103 @@ export function copyTaskGridSelectionWithExactLags(
   return { ok: true, value: exactCells.length > 0 ? { text, exactLags: { text, cells: exactCells } } : { text } };
 }
 
+interface TargetRow {
+  rowKey: string;
+  task: Task;
+}
+
+interface TargetRectangle {
+  rows: TargetRow[];
+  columns: TaskColumnId[];
+  newTaskIds: string[];
+}
+
+function existingRowCount(rowIndex: TaskGridRowIndex): number {
+  const last = rowIndex.taskRows[rowIndex.taskRows.length - 1];
+  return last && isGhostTaskId(last.task.id) ? rowIndex.taskRows.length - 1 : rowIndex.taskRows.length;
+}
+
+function targetRows(
+  rowKeys: readonly string[],
+  extraRows: number,
+  environment: TaskGridClipboardEnvironment,
+  skipGhostRows: boolean,
+): GridResult<{ rows: TargetRow[]; newTaskIds: string[] }, readonly CellValidationError[]> {
+  const rows: TargetRow[] = [];
+  const newTaskIds: string[] = [];
+  const template = environment.newTaskTemplate;
+  const addNewRow = (): boolean => {
+    if (!template) return false;
+    const id = newRowTaskId(newTaskIds.length);
+    rows.push({ rowKey: newRowKey(newTaskIds.length), task: { ...template, id } });
+    newTaskIds.push(id);
+    return true;
+  };
+  for (const rowKey of rowKeys) {
+    const task = environment.rowIndex.taskByRowKey.get(rowKey)!.task;
+    if (isGhostTaskId(task.id)) {
+      if (!skipGhostRows && !addNewRow()) return fail('pasteBounds');
+    } else {
+      rows.push({ rowKey, task });
+    }
+  }
+  for (let index = 0; index < extraRows; index++) {
+    if (!addNewRow()) return fail('pasteBounds');
+  }
+  return { ok: true, value: { rows, newTaskIds } };
+}
+
 function targetRectangle(
   source: readonly (readonly string[])[],
   environment: TaskGridClipboardEnvironment,
-): GridResult<CellRectangle, readonly CellValidationError[]> {
+  skipGhostRows: boolean,
+): GridResult<TargetRectangle, readonly CellValidationError[]> {
   const selected = selectionRectangle(environment);
   if (!selected || !environment.selection.active) return fail('selection');
   const sourceRows = source.length;
   const sourceColumns = source[0]?.length ?? 0;
   const selectedIsLarger = selected.rows.length > 1 || selected.columns.length > 1;
   if (selectedIsLarger) {
-    return sourceRows > 0 && sourceColumns > 0
-      && selected.rows.length % sourceRows === 0 && selected.columns.length % sourceColumns === 0
-      ? { ok: true, value: selected }
-      : fail('pasteDimensions', source);
+    if (!(sourceRows > 0 && sourceColumns > 0
+      && selected.rows.length % sourceRows === 0 && selected.columns.length % sourceColumns === 0)) {
+      return fail('pasteDimensions', source);
+    }
+    const rows = targetRows(selected.rows, 0, environment, skipGhostRows);
+    return rows.ok
+      ? { ok: true, value: { ...rows.value, columns: selected.columns } }
+      : fail('pasteBounds', source);
   }
 
   const activeTaskIndex = environment.rowIndex.taskIndexByRowKey.get(environment.selection.active.rowKey);
   const activeColumnIndex = environment.columns.indexOf(environment.selection.active.columnId);
   if (activeTaskIndex === undefined || activeColumnIndex < 0
-    || activeTaskIndex + sourceRows > environment.rowIndex.taskRows.length
     || activeColumnIndex + sourceColumns > environment.columns.length) {
     return fail('pasteBounds', source);
   }
-  return {
-    ok: true,
-    value: {
-      rows: environment.rowIndex.taskRows.slice(activeTaskIndex, activeTaskIndex + sourceRows).map(row => row.rowKey),
-      columns: environment.columns.slice(activeColumnIndex, activeColumnIndex + sourceColumns),
-    },
-  };
+  const existingEnd = Math.min(activeTaskIndex + sourceRows, existingRowCount(environment.rowIndex));
+  const existingKeys = environment.rowIndex.taskRows.slice(activeTaskIndex, Math.max(activeTaskIndex, existingEnd))
+    .map(row => row.rowKey);
+  const rows = targetRows(existingKeys, skipGhostRows ? 0 : sourceRows - existingKeys.length, environment, skipGhostRows);
+  return rows.ok
+    ? { ok: true, value: { ...rows.value, columns: environment.columns.slice(activeColumnIndex, activeColumnIndex + sourceColumns) } }
+    : fail('pasteBounds', source);
 }
 
 interface TaskGridPasteOptions {
   skipReadOnlyCells?: boolean;
   exactLags?: TaskGridExactLags;
+  skipGhostRows?: boolean;
 }
+
 
 export function planTaskGridPaste(
   text: string,
   environment: TaskGridClipboardEnvironment,
   options: TaskGridPasteOptions = {},
-): GridResult<PasteIntent, readonly CellValidationError[]> {
+): GridResult<TaskGridPastePlan, readonly CellValidationError[]> {
   const parsed = parseTaskGridTsv(text);
   if (!parsed.ok) return parsed;
-  const target = targetRectangle(parsed.value, environment);
+  const target = targetRectangle(parsed.value, environment, options.skipGhostRows === true);
   if (!target.ok) return target;
   const sourceRows = parsed.value.length;
   const sourceColumns = parsed.value[0]?.length ?? 0;
@@ -211,15 +273,18 @@ export function planTaskGridPaste(
     : undefined;
   const modeOffset = target.value.columns.findIndex(id => id === 'task.manuallyScheduled');
   const modeDescriptor = modeOffset >= 0 ? environment.descriptors.get(target.value.columns[modeOffset]) : undefined;
+  const controllerOffsets = target.value.columns.flatMap((id, offset) => (
+    WRITABILITY_CONTROLLER_COLUMN_IDS.has(id) ? [offset] : []));
+  const newRowIds = new Set(target.value.newTaskIds);
+  const rowsWithData = new Set<string>();
   const writes: GridWriteIntent[] = [];
   const byTarget = new Map<string, unknown>();
   const workSourcesByTask = new Map<string, AssignmentWorkPasteIntent['sources'][number][]>();
-  let skippedReadOnlyCount = 0;
-  const skippedReadOnlyTaskIds = new Set<string>();
+  const skippedReadOnly = new Map<string, number>();
+  const skipReadOnly = (taskId: string) => skippedReadOnly.set(taskId, (skippedReadOnly.get(taskId) ?? 0) + 1);
 
   for (let rowOffset = 0; rowOffset < target.value.rows.length; rowOffset++) {
-    const rowKey = target.value.rows[rowOffset];
-    const task = environment.rowIndex.taskByRowKey.get(rowKey)!.task;
+    const { rowKey, task } = target.value.rows[rowOffset];
     const sourceRow = parsed.value[rowOffset % sourceRows];
     const calendar = calendarDescriptor?.available(environment.context)
       ? calendarDescriptor.parse?.(sourceRow[calendarOffset % sourceColumns], task, environment.context)
@@ -239,17 +304,29 @@ export function planTaskGridPaste(
     const modeTask = manualAfterPaste !== isManuallyScheduled(task) && manualSchedulingRefusal(task, manualAfterPaste) === null
       ? withManualScheduling(task, manualAfterPaste)
       : task;
+    const isNewRow = newRowIds.has(task.id);
+    const controllerEdits: WritabilityControllerEdit[] = [];
+    for (const offset of controllerOffsets) {
+      const controller = environment.descriptors.get(target.value.columns[offset]);
+      const text = sourceRow[offset % sourceColumns];
+      if (!controller?.available(environment.context) || (isNewRow && text.trim() === '')) continue;
+      const value = parseGridEditorText(controller, text, task, environment.context, environment.dateNotation,
+        environment.booleanLabels);
+      if (value.ok) controllerEdits.push({ columnId: controller.id, value: value.value });
+    }
+    const controlledStates = writabilityControllerStates(task, controllerEdits);
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
       const source = sourceRow[columnOffset % sourceColumns];
+      if (isNewRow && source.trim() === '') continue;
       const descriptor = environment.descriptors.get(columnId);
       if (!descriptor || !descriptor.available(environment.context)) {
         return { ok: false, errors: [error('plannerNotAvailable', source, cell, task.id)] };
       }
       const planWrite = descriptor.planWriteUnchecked ?? descriptor.planWrite;
       if (!descriptor.parse || !planWrite) {
-        if (options.skipReadOnlyCells) { skippedReadOnlyCount++; skippedReadOnlyTaskIds.add(task.id); continue; }
+        if (options.skipReadOnlyCells) { skipReadOnly(task.id); continue; }
         return { ok: false, errors: [error('readOnly', source, cell, task.id)] };
       }
       if (columnId === 'assignment.remainingWork') {
@@ -262,10 +339,15 @@ export function planTaskGridPaste(
         sources.push({ text: source, rowKey, numberLocale: environment.context.numberLocale });
         continue;
       }
+      const { readOnly } = descriptor;
+      const readOnlyAfterPaste = typeof readOnly === 'function'
+        && controlledStates.every(state => readOnly(state, environment.context));
+      const staysReadOnly = options.skipReadOnlyCells === true && readOnlyAfterPaste;
       const parsedValue = parseGridEditorText(
         descriptor, source, columnId === 'task.time.scheduleDuration' ? durationTask : task,
         environment.context, environment.dateNotation, environment.booleanLabels,
       );
+      if (!parsedValue.ok && staysReadOnly) { skipReadOnly(task.id); continue; }
       if (!parsedValue.ok) {
         const first = parsedValue.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
@@ -276,10 +358,12 @@ export function planTaskGridPaste(
       const validated = descriptor.validate
         ? descriptor.validate(pastedValue, task, environment.context)
         : { ok: true as const, value: pastedValue };
+      if (!validated.ok && staysReadOnly) { skipReadOnly(task.id); continue; }
       if (!validated.ok) {
         const first = validated.errors[0] ?? error('invalid', source);
         return { ok: false, errors: [{ ...first, taskId: task.id, rowKey, columnId, value: source }] };
       }
+      if (isNewRow && !readOnlyAfterPaste) rowsWithData.add(task.id);
       const key = `${task.id}\u0000${columnId}`;
       const previous = byTarget.get(key);
       if (byTarget.has(key)) {
@@ -324,13 +408,18 @@ export function planTaskGridPaste(
       }
     }
   }
+  const keeps = (taskId: string) => !newRowIds.has(taskId) || rowsWithData.has(taskId);
+  const newTaskIds = target.value.newTaskIds.filter(keeps);
+  const skippedTaskIds = [...skippedReadOnly.keys()].filter(keeps);
+  const skippedReadOnlyCount = skippedTaskIds.reduce((sum, id) => sum + skippedReadOnly.get(id)!, 0);
   return {
     ok: true,
     value: {
       kind: 'paste',
-      writes,
+      writes: writes.filter(write => keeps(write.taskId)),
       ...(options.skipReadOnlyCells ? { allowSkippingReadOnlyCells: true } : {}),
-      ...(skippedReadOnlyCount > 0 ? { skippedReadOnlyCount, skippedReadOnlyTaskIds: [...skippedReadOnlyTaskIds] } : {}),
+      ...(skippedReadOnlyCount > 0 ? { skippedReadOnlyCount, skippedReadOnlyTaskIds: skippedTaskIds } : {}),
+      ...(newTaskIds.length > 0 ? { newTaskIds } : {}),
     },
   };
 }
@@ -338,5 +427,5 @@ export function planTaskGridPaste(
 export function planTaskGridClear(
   environment: TaskGridClipboardEnvironment,
 ): GridResult<PasteIntent, readonly CellValidationError[]> {
-  return planTaskGridPaste('', environment);
+  return planTaskGridPaste('', environment, { skipGhostRows: true });
 }
