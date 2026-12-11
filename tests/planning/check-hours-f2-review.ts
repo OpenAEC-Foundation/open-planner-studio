@@ -10,6 +10,7 @@ import { parseInstant } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 const calendar: WorkCalendar = { id: 'c', name: 'c', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 7, workEndHour: 16, hoursPerDay: 8, holidays: [] };
@@ -110,6 +111,18 @@ for (const chained of [false, true]) {
       [successor.earlyStart, successor.earlyFinish, successor.lateStart, successor.lateFinish],
       ['2026-06-03T22:00', '2026-06-04T06:00', '2026-06-03T22:00', '2026-06-04T06:00']);
   }
+}
+
+for (const baseId of ['ops', 'p6', 'msproject'] as const) {
+  const opts = { ...options, schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(baseId) }) };
+  const a = task('A', 2, '2026-06-01T22:00');
+  const b = task('B', 2, '2026-06-01T22:00');
+  const result = new CPMSolver([a, b], [{ ...fs, predecessorId: 'A', successorId: 'B', lagDays: 1 }], night, [], opts).solve();
+  const r = result.tasks.get('B')!;
+  eq(`271 ${baseId}: venster`, [r.earlyStart, r.earlyFinish, r.lateStart, r.lateFinish],
+    ['2026-06-04T22:00', '2026-06-06T06:00', '2026-06-04T22:00', '2026-06-06T06:00']);
+  eq(`271 ${baseId}: totale speling`, r.totalFloat, 0);
+  if (baseId !== 'p6') eq(`271 ${baseId}: vrije speling`, r.freeFloat, 0);
 }
 
 // Ronde 2A, punt 1: de opvolgergrens di 00:00 is ook het geldige einde van maandag. De wacht voor
@@ -380,6 +393,39 @@ for (const baseId of ['ops', 'p6', 'msproject'] as const) {
   }
 }
 
+{
+  const date = '2026-06-02T18:00';
+  const observed = [];
+  for (const baseId of ['ops', 'p6', 'msproject'] as const) {
+    const opts = { ...options, schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(baseId) }) };
+    for (const [calendarName, cal] of [['scalar', calendar], ['bands', blockCalendar]] as const) {
+      for (const kind of ['START', undefined] as const) {
+        for (const linked of [true, false]) {
+          const label = `${baseId}/${calendarName}/${kind ?? 'none'}/${linked ? 'FS+0' : 'root'}`;
+          const m = { ...task('M', 0), milestoneKind: kind, constraint: { type: 'FNET' as const, date } };
+          const solved = new CPMSolver(linked ? [task('P'), m] : [m], linked
+            ? [{ ...fs, predecessorId: 'P', successorId: 'M' }] : [], cal, [], opts).solve();
+          eq(`${label}: geen rekenfout`, solved.error ?? null, null);
+          const r = solved.tasks.get('M');
+          eq(`${label}: bestaand geldig startmoment op of na FNET`, !!r && parseInstant(r.earlyStart) >= parseInstant(date), true);
+          if (!r) continue;
+          eq(`${label}: vroege mijlpaal is een punt`, r.earlyFinish, r.earlyStart);
+          eq(`${label}: late mijlpaal is een punt`, r.lateFinish, r.lateStart);
+          eq(`${label}: constraint niet geschonden`, solved.violatedConstraintTaskIds.includes('M'), false);
+          observed.push([label, r.earlyStart, r.lateStart, r.totalFloat, solved.tasks.get('P')?.earlyFinish ?? null]);
+        }
+      }
+    }
+  }
+  eq('knownbug 276: alle profiel-/kalender-/netwerkcombinaties doorgerekend', observed.length, 24);
+  console.log('KNOWNBUG276_SUMMARY', JSON.stringify(observed));
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const outcomes = observed.map(([label, es, ls, float]) =>
+      `${label}=${es}/${ls}/${float}`).join('; ');
+    console.log(`::notice title=Knownbug 276 (ES/LS/TF)::${outcomes}`);
+  }
+}
+
 // B6 blijft gelden voor een losse mijlpaal met een andere constraint (SNET): einde van de werkdag.
 {
   const m = { ...task('M', 0), milestoneKind: 'START' as const, constraint: { type: 'SNET' as const, date: '2026-06-02' } };
@@ -390,3 +436,4 @@ for (const baseId of ['ops', 'p6', 'msproject'] as const) {
 for (const error of errors) console.error(`XX ${error}`);
 console.log(`F2-review: ${checks - errors.length}/${checks} controles geslaagd`);
 process.exitCode = errors.length ? 1 : 0;
+checkVoltooid();

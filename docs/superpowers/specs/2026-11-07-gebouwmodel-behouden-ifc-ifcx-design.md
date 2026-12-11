@@ -1,9 +1,11 @@
 # Gebouwmodel behouden in IFC en IFCX — ontwerp
 
-Status: ontwerp, versie 21 (9 november 2026: council-rondes 1–13, Opus en Sol gaven een 9; daarna fixrondes 1 tot en met
+Status: ontwerp, versie 24 (9 november 2026: council-rondes 1–13, Opus en Sol gaven een 9; daarna fixrondes 1 tot en met
 4 van de review van PR #839 door Sol en Terra, §12; daarna de uitkomst van fase 0, met drie besluiten van wrakko, §11;
 17 november 2026: de besluiten van de eigenaar van 16 en 17 november in §11, met de namen van de kopieën in §4.10 en
-het ritme van Automatisch opslaan en de export in §4.12).
+het ritme van Automatisch opslaan en de export in §4.12; 25 november 2026: het besluit van de eigenaar over IFCX met een
+gebouwmodel in §1, §5.0, §6, §8, §10 en §11). Op 27 november 2026 besloot de technisch eigenaar welke gegevens in
+de modelbron blijven, hoe de planning naar het model en de bouwdelen verwijst en hoe de app de bron bij opslaan beschermt (§5.0).
 Wordt in dezelfde sessie gebouwd.
 Issue #804 (IFCX naast IFC4X3). Raakt #748 (lokale 4D-workflow). Vervangt de weigering van PR #547
 (commit `5b2812f94`, 2026-10-23; de vroegere knownbug 110).
@@ -26,8 +28,9 @@ IFC-formaat en in IFCX. IFCX wordt in deze sessie volledig ingebouwd: alles uit 
 
 1. Een IFC4/IFC4X3-bestand openen, de planning bewerken en opslaan. Alles wat geen planning is, komt **byte-gelijk**
    terug: het model, de geometrie, gegevens van andere programma's.
-2. Hetzelfde voor een `.ifcx`-bestand (§6 zegt precies wat byte-gelijk is). Een planning die een ander programma in
-   `openaec::planning::` schreef, opent de app en is te bewerken (§5.5).
+2. Een `.ifcx`-bestand met een gebouwmodel blijft byte-gelijk, omdat de app het niet herschrijft: de planning staat in
+   een eigen bestand naast het model (besluit van 25 november 2026, §6). Een planning die een ander programma in
+   `openaec::planning::` schreef, opent de app en is te bewerken (§5.5); opslaan gebeurt in het eigen planningsbestand.
 3. Een planning als `.ifcx` opslaan en weer openen, zonder verlies van de gegevens in §5.4.
 4. Bestaande koppelingen taak↔bouwdeel blijven bestaan en zijn zichtbaar (alleen lezen).
 5. Een bestaand eigen IFC-project werkt precies zoals nu (eis uit #804).
@@ -38,9 +41,12 @@ IFC-formaat en in IFCX. IFCX wordt in deze sessie volledig ingebouwd: alles uit 
 - Een gebouwmodel omzetten tussen STEP en IFCX.
 - IFC2X3-bestanden met een model (§4.11). Dat is een echte beperking: veel modellen uit Revit en ArchiCAD in
   Nederland zijn nog IFC2X3.
-- Datalagen van een IFCX-bestand oplossen die via `imports` uit andere bestanden komen (§6.5).
-- De oude naam `openaec::activity` (huidige ifcx-explorer) als planning lezen. Die bijdrage blijft als vreemde bijdrage
-  staan (§6.2).
+- Datalagen van een IFCX-bestand oplossen die via `imports` uit andere bestanden komen (§6.5). De eigen planning
+  verwijst naar het modelbestand met een attribuut op het werkplan (§5.0).
+- De oude naam `openaec::activity` (huidige ifcx-explorer) als planning lezen. De app leest die bijdrage niet en schrijft
+  het bestand waarin ze staat niet terug (§5.0).
+- Een IFCX-bestand met inhoud van een ander programma bewerken en byte-gelijk terugschrijven (§6.1 tot en met §6.4 en
+  §6.6; besluit van 25 november 2026).
 
 ## 2. Wat we leerden uit het ecosysteem
 
@@ -156,8 +162,50 @@ anders niet (`IfcRelSequence` is D, stap 1):
 | `IfcRelAssignsToProcess` | relating = taak in D, related ⊆ resources in D |
 | `IfcRelAggregates` | relating = werkplan in D, related ⊆ schema's in D |
 | `IfcRelDeclares` | relating = het `IfcProject`, related ⊆ templates uit het register |
-| `IfcRelDefinesByProperties` | related ⊆ D ∪ {het `IfcProject`}, pset uit het register |
+| `IfcRelDefinesByProperties` | precies één related, van de soort waar de writer die pset op zet (hieronder), pset uit het register |
 
+- **Soort eigenaar per pset** (blokkerende PR F, 7 december 2026). De writer zet elke registerpset met een eigen
+  relatie op precies één object van één soort (`PSET_OWNER_KIND` in `ifcPsets.ts`): het project (`OPS_Project`,
+  `OPS_ProjectSettings`, `OPS_StructureMeta`, `OPS_TaskTypes`, `OPS_Library`, het XER-archief, `OPS_RecoveryForeignSource`),
+  het live-schema (`OPS_Baselines`, `OPS_SchedulingOptions`, `OPS_SchedulingProfile`, `OPS_ImportProvenance`,
+  `OPS_Sequences`), een kalender, een resource of een taak. Alleen zo'n relatie is R. Een registerpset aan een object van
+  een andere soort, of een relatie met meer dan één related, is geen R: de pset is dan een vreemd stuk dat byte-gelijk
+  meegaat, en een extra relatie naar een eigen pset wordt A. Vroeger was elke registerpset aan elk D-object of het project
+  R; de writer schreef zo'n pset daarna op zijn eigen object, en de merge weigerde (`niet-gedragen`, `niet-eenduidig`).
+- **Eén keuze per eigenaar en naam** (fixronde 1 van #1641, 7 december 2026). Lezer, indeling, vastzetten, id-plan,
+  writer en uitvoercontrole gebruiken dezelfde keuze van pset én relatie:
+  - *Welke pset.* Voor het project en het live-schema kiest `readRegisterPset` per naam de eerste pset in
+    bestandsvolgorde die aan het eerste `IfcProject` of het eerste live-schema hangt, via elke vorm die de lezer kent:
+    een kale verwijzing of een `IfcPropertySetDefinitionSet`, ook in een relatie met meer objecten. De lezer leest op
+    de bytes-route precies die pset (ook `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`; bij `OPS_Sequences`
+    dus ook als meer bronnen dezelfde property hebben). Een tweede pset met dezelfde naam is vreemd.
+  - *Welke relatie.* Per pset is de eigen relatie de eerste `IfcRelDefinesByProperties` in bestandsvolgorde met een kale
+    verwijzing (`#n`) als laatste argument en precies één related: de gekozen eigenaar (project, live-schema) of een
+    D-object van de soort uit `PSET_OWNER_KIND` (kalender, resource, taak). Elke andere relatie naar die pset (een
+    tweede, een gewikkelde, een met meer objecten) is vreemd en gaat byte-gelijk mee. De kale verwijzing komt uit de
+    STEP-tokens: commentaar telt als witruimte (fixronde 2 van #1641). De indeling en de merge kiezen die relatie met
+    één functie (`ownedRelation` in `classify.ts`).
+  - *Vast.* Wijst een ander stuk dan de eigen relatie de pset aan, dan is hij **vast**, voor elke soort eigenaar: P, de
+    Ext-wandeling stopt erbij, de merge houdt zijn `#id` en GlobalId (`pinnedPsets`, `WriterMergeIds.pinnedPsetGuids`)
+    en de writer schrijft zijn eigen inhoud op die plek (`registerPsetKeys` geeft per naam en eigenaar de sleutels).
+    Vreemde leden gaan mee op de vaste pset zelf; het aantal eigenaren telt alleen als de merge een vervangende pset
+    via de eigenaren zoekt. Een gemengde relatie naar een vaste pset vergelijkt de eigen pset van het andere object met
+    wat de vaste pset in de uitvoer draagt (de eigen properties van de gekozen eigenaar), niet met de vreemde leden.
+  - *Geen eigen relatie meer.* Heeft de vaste pset geen eigen relatie, dan laat de merge de relatie van de writer
+    vallen, want de bewaarde relatie koppelt hem al. Houdt een bewaarde gedeelde relatie na het wissen van een lid
+    alleen de eigenaar over, dan is zij de eigen relatie: merge en uitvoercontrole (c) beslissen dat met dezelfde
+    functie (`adoptedRelations`). Houden er meer zo'n relaties alleen de eigenaar over, dan is alleen de eerste in
+    bestandsvolgorde de eigen relatie (`ownedRelation`, dezelfde keuze als de indeling); de andere blijven vreemd. (c)
+    vergelijkt van de overgenomen relatie de koppeling met de herschrijving en haar naam en omschrijving met de bron.
+    Een nieuwe registerpset krijgt nooit de GlobalId van een vreemde registerpset in de bron
+    (`WriterMergeIds.reservedGlobalIds`): een losgelaten set houdt de GlobalId die de writer hem eerder gaf.
+  - *Niet meer geschreven.* Schrijft de writer een vaste pset niet meer (de laatste baseline gewist), dan verliest elke
+    vreemde relatie die hem direct aan zijn eigenaar hangt die eigenaar; een relatie die dan niets meer koppelt, vervalt
+    (zo leest de lezer de gewiste gegevens niet terug). Houdt hij daarna, en na de regels voor gewiste objecten, nog een
+    vreemde aanwijzing, dan gaat hij met zijn bronbytes mee voor die aanwijzing; anders gaat hij met de wissing weg.
+    `releasedPinnedSets` laat de uitvoercontrole een meegenomen set herkennen; de controle van de wijzigingslijst kent
+    de eigenaar van een losgelaten set (`pinnedPsetOwner`, dezelfde functie als het id-plan).
+  - Met de flag uit leest de lezer elke pset met de naam, zoals main.
 - **Register**: een gesloten lijst van de psets en templates die de writer echt schrijft en de lezer echt leest. De code
   haalt hem uit `ifcPsets.ts`; hij wordt niet overgetikt (een handlijst in de voorproef van ronde 5 had markers die geen
   pset zijn en miste `OPS_P6Progress`, `ifcPsets.ts:77, 707`). Een voorvoegsel `OPS_` alleen geeft geen schrijfrecht: een
@@ -197,7 +245,8 @@ anders niet (`IfcRelSequence` is D, stap 1):
     schrijft alleen die terug (voorbeeld: een extra `vendorCoordinationId` in `OPS_StructureMeta` gaat nu verloren,
     `ifcReader.ts:2211-2213`, `ifcWriter.ts:789`; Sol, review #839). De property is P, dus `sourceSlots` en controle 1
     zagen dat niet. Regel: het register noemt elke JSON-property met de sleutels die de lezer leest. Een **onbekende
-    JSON-sleutel** bewaart de app als ruw token (JSON-tokenizer van §6.1, na het decoderen van de STEP-tekst;
+    JSON-sleutel** bewaart de app als ruw token (JSON-tokenizer van §6.1, na het decoderen van de STEP-tekst; dit gebruik in STEP blijft, ook nu de tokenizer voor
+     IFCX-entries vervalt (§6);
     `ifcSource.jsonExtras`, per domeinobject, property en object in de JSON). De writer zet ze terug in hetzelfde
     object, na de bekende sleutels, in hun oorspronkelijke volgorde.
   - **Identiteit per JSON-structuur** (Sol en Terra, review #839, ronde 2: positie als sleutel koppelde vreemde velden aan
@@ -333,7 +382,7 @@ Gevolgen:
   breken dus geen verwijzing. Wijst toch een stuk buiten P naar een R-stuk, dan vindt controle 2 de loze verwijzing en
   schrijft de app niets.
 - Nieuwe D-objecten (in de app gemaakt) krijgen ook ids uit die reeks.
-- Teruggezette stukken (§4.7) krijgen ids boven die van de hulpstukken.
+- Teruggezette stukken (§4.7) krijgen ids boven die van de hulpstukken; een stuk dat nog in de bron staat, houdt zijn id.
 
 ### 4.4 De writer met een vreemd deel
 
@@ -373,8 +422,8 @@ verdwijnen.
   uit een oude lay-out, of uit een stuk met de oude letterlijke codering (`'0.1'`, §4.9), worden niet bewaard.
 - **Vier soorten slots.** Elk slot in elke descriptortabel heeft een soort; een test faalt bij een slot zonder soort.
   - **Domein**: de lezer vertaalt het naar een domeinveld. Eigen herkomst: altijd de waarde van de writer. Vreemde
-    herkomst: het brontoken als het domeinveld nog gelijk is aan wat de lezer eruit las, én het token in de codering van
-    de uitvoer dezelfde waarde geeft; anders de waarde van de writer. Zo blijft een Bonsai-`Status` staan.
+    herkomst: regel A in `.claude/rules/tauri-ifc.md`, de enige uitgewerkte beschrijving van de schrijfbeslissing. Zo
+    blijft een Bonsai-`Status` staan.
   - **Afgeleid**: de writer berekent het uit andere gegevens. Altijd de waarde van de writer. Voorbeelden:
     `IfcTaskTime.StatusTime` (`ifcWriter.ts:1542`), `IfcTaskTime.Name`, de naam van `IfcRelNests` bij eigen herkomst (`:1600`),
     StartTime/FinishTime/CreationDate van werkplan en werkschema (`:447-449`), naam en datums van de baselineschema's
@@ -383,8 +432,8 @@ verdwijnen.
   - **Constant**: de writer schrijft een vaste waarde (vaak `$`) en de lezer leest het slot niet. Dan het brontoken.
     Voorbeelden: `LongDescription`, `WorkMethod`, `IfcWorkPlan.Name` bij vreemde herkomst. In een bestand van de huidige
     writer is het brontoken al de constante.
-  - **Verwijzing** (`OwnerHistory` bij eigen herkomst, `TaskTime`, `Recurrence`, `WorkingTimes`): altijd de
-    eigen verwijzing van de writer.
+  - **Verwijzing** (`OwnerHistory` bij eigen herkomst, `TaskTime`, `Recurrence`, `WorkingTimes`): de eigen
+    verwijzing van de writer, met de uitzondering van regel B in `.claude/rules/tauri-ifc.md`.
   - Een brontoken met een `#` blijft alleen staan in een constant slot uit een vaste lijst: `OwnerHistory` bij vreemde
     herkomst, `Creators` van werkplan en werkschema (de writer zet daar `$`, `ifcWriter.ts:208`; besluit wrakko,
     9 november 2026, na fase 0), `IfcConstructionResource.Usage`,
@@ -468,6 +517,16 @@ met de bestaande `parseSTEP` (een kleine set; de lezer kent `IfcRelAssignsToProd
   `detached`. Houdt de relatie geen leden over, dan vervalt ze, ook via de wijzigingslijst. Zonder deze regel bleef de
   taak in de oude relatie en schreef de writer geen eigen nest; na heropenen ontbrak dan de gekozen ouder, want de lezer
   leidt `parentId` af uit taak-naar-taak-nesting (`ifcReader.ts:2393`).
+- **Gebouwd in fase 2, PR 8.** De writer haalt een gewijzigd planningslid uit een gemengde of bewaarde relatie en
+  schrijft de nieuwe plek of koppeling zelf (`departuresOf`, gedeeld met controle 1). Het stuk staat op de
+  wijzigingslijst en telt mee (§4.7). Afwijkingen: een wortel-taak van een tweede schema die een kind wordt, blijft in de
+  `IfcRelAssignsToControl` van dat schema staan, zoals op main (knownbug 2356); Ctrl+Z na het opslaan zet het lid niet
+  terug in de relatie van het andere programma: `detached` onthoudt alleen wat de regel van §4.7 uit een stuk haalt, want
+  terugzetten op aanwezigheid van het object zette een vertrokken lid terug zonder dat de koppeling terugkwam (knownbug
+  2355); een gewijzigde gedeelde pset
+  (geval b) weigert nog met `gemengde-relatie`, zoals op main (knownbug 2385); de volgorderegel kijkt per relatie
+  (knownbug 2386). Een
+  vreemd lid dat na opslaan als eigen veld gelezen zou worden (§4.2), vervalt via dezelfde lijst en telling.
 
 ### 4.7 Een P-object is verwijderd
 
@@ -480,8 +539,24 @@ Een A-stuk verwijst naar een D- of R-stuk dat in de uitvoer niet meer bestaat. D
 
 Elk gewijzigd of vervallen vreemd stuk staat in de **wijzigingslijst** (id, oude bytes, nieuwe bytes of "vervallen").
 Of een attribuut optioneel is, toetst de app niet zelf; `ifcopenshell.validate` in CI vangt de rest (§10). Melding na
-opslaan, via het meldingenkanaal: "3 gegevens van andere programma's hingen aan verwijderde taken of resources. Ze zijn
-aangepast of verwijderd."
+opslaan, via het meldingenkanaal, per geslaagde schrijfactie met de naam van het geschreven bestand: "bron.ifc: 3
+IFC-gegevens buiten de planning verwezen naar iets wat uit de planning is verwijderd. Ze zijn bij het opslaan aangepast
+of verwijderd." Elke geslaagde schrijfactie met een niet-lege lijst waarvoor de telling niet vooraf is getoond, meldt haar eigen telling
+(fixronde 3 van #1199); wat die melding niet kan, staat in knownbug 2357. De melding bij het wissen heeft sinds PR 7
+de knop *Ongedaan maken* (keuze 8b, §11): dezelfde knop als de melding over de uren van andere resources van main
+(`watchNotice` in `otherWorkNotice.ts`). Ze staat er zolang de melding zichtbaar is, de wisstap de stap van Ctrl+Z van
+het actieve document is en de flag aan staat, ook na een opslag en tijdens een lopende opslag: Ctrl+Z na opslaan zet de
+stukken bij de volgende opslag terug (hieronder). Een nieuwere stap, Ctrl+Z, een ander tabblad of de flag uit haalt de
+melding weg; Ctrl+Y meldt opnieuw, met de knop. Bij een volle stapel kan ze ontbreken (knownbug 2357).
+Vóór elke handmatige opslag van het document met gewijzigde of vervallen stukken op de lijst vraagt de app eerst of het mag, met hun
+aantal (besluit van de eigenaar, 25 november 2026: "1 maar wel met een optie om het niet meer te tonen"); teruggezette
+stukken tellen niet mee, dus Ctrl+Z na opslaan en dan opslaan vraagt niets. Een beantwoorde vraag toont de telling vooraf.
+Met de vraag uit ("Niet meer vragen", een instelling per apparaat) en bij een export blijft de telling na het opslaan.
+Automatisch opslaan stelt zelf de vraag (besluit eigenaar 27 november 2026).
+Na *Opslaan* meldt Automatisch opslaan later verlies achteraf zolang hetzelfde
+document open is en naar hetzelfde doel schrijft (besluit eigenaar 28 november 2026). Na sluiten, vervangen of een
+ander schrijfdoel vraagt het opnieuw. Na *Annuleren* wacht het voor dit document tot de planner zelf opslaat.
+Detail: "De vraag vóór het opslaan" in `.claude/rules/tauri-ifc.md`.
 
 Dezelfde regel geldt voor vreemde gegevens **binnen** een eigen stuk: de onbekende JSON-sleutels (§4.2) en de
 ongebruikte sleutels in `OPS_Assignments` horen bij hun object en vervallen met dat object. Ze staan dan ook op de
@@ -501,6 +576,30 @@ het document vervalt `detached`; dan kan ook Ctrl+Z het object niet meer terugbr
   het P-blok (§4.10), met ids boven die van de hulpstukken (§4.3); verwijzingen tussen teruggezette stukken worden
   meegenummerd. Controle 1 rekent ze mee als teruggezet.
 
+Zo is het gebouwd (PR 7, `foreign/detached.ts`). `detached` heeft drie delen:
+- **stukken**: per `#id` de oude bytes van een stuk op de wijzigingslijst (een eigen kopie, de oudste versie), met per
+  verwijzing naar een D-object diens domein-id. Een stuk dat nog in de bron staat (alleen een lid kwijt), krijgt zijn
+  teruggezette bytes op zijn plek en houdt zijn `#id`; een vervallen stuk komt terug direct na het P-blok. Alleen wat de
+  regel van §4.7 uit het stuk haalde, telt: leden die het stuk volgens §4.6 verlieten (`departuresOf`), staan niet in de
+  bewaarde bytes (knownbug 2355). Wat het stuk
+  bij terugzetten nog mist (een object dat nog weg is), gaat eruit volgens dezelfde regel (`applyForeignRule`); dan
+  blijft de oudste versie bewaard tot ook dat object terug is.
+- **objecten**: per domein-id van een verdwenen object zijn `sourceSlots` en zijn koppelingen. Komt het terug, dan
+  schrijft de writer het met de constante slots van de bron (de owner history van het andere programma); de slots met
+  domeinvelden krijgen de waarden van de writer. Het taakpaneel leest de koppelingen tussen Ctrl+Z en de volgende opslag
+  hieruit.
+- **relaties**: per GlobalId een bewaarde relatie van een ander programma (P, met `sourceSlots`) die bij een opslag een
+  lid kwijtraakte of verdween, met haar oudste ledenlijst. Komt een lid terug onder dezelfde relating, dan haalt de merge
+  het uit de eigen relatie van de writer en zet het terug in de bewaarde relatie, of maakt die opnieuw met haar slots.
+  Dat gebeurt na de verliesbewaking, net als het terugzetten van stukken: de verliesbewaking toetst wat de writer zelf
+  schreef, en controle 2 de planning na heropenen.
+
+Een teruggezette gemengde relatie (§4.6) laat haar D-leden uit de eigen relatie van de writer vallen, zoals een
+ongewijzigde gemengde relatie van de bron. Teruggezette stukken tellen niet mee in de melding na het opslaan. Wat
+`detached` nog niet meeneemt, staat in knownbug 2354. Proef: `check-ifc-foreign-detached.ts` (de regel "een tussentijdse
+opslag verandert niet wat er aan het eind in het bestand staat" als eigenschap, op `bonsai-4d.ifc`, de pinbron en
+`eigen-plus-model.ifc`).
+
 ### 4.8 `ifcSource`: waar de bron woont
 
 - Nieuw documentveld `ifcSource` met rol `snapshot: 'none'`, zoals `xerSourceArchive` (`documentContract.ts:298`).
@@ -510,17 +609,23 @@ het document vervalt `detached`; dan kan ook Ctrl+Z het object niet meer terugbr
   `foreignMembers`, `jsonExtras` en `unusedKeys` (§4.2), wat de lezer uit gemengde relaties las (§4.6), `elementLinks`, `detached`, `foreign` (is er een vreemd
   deel), het aantal bewaarde vreemde tokens in constante slots, de grootte en wijzigingstijd van het bestand op het eigen
   doel (§4.10), de id-uitzonderingen (§4.14) en het totaal aantal vreemde objecten voor de melding.
-- **De nieuwe bron komt van de writer.** De klassen, de kaart domein-id → `#id`, `sourceSlots`, `foreignMembers` en
-  `elementLinks` van de nieuwe bron komen uit wat de writer schreef, met de domein-ids van de sessie, niet uit een nieuwe
-  indeling van de uitvoer. Anders kregen in de app gemaakte objecten, of een `-dup-N`-object met een nieuwe GlobalId, bij
-  elk opslaan een ander id, en verdwenen vreemde koppelingen ernaar (Opus, ronde 8). Bij heropenen deelt de indeling
-  opnieuw in; een test eist dat die uitkomst gelijk is aan wat de writer als P schreef.
+- **De nieuwe bron: de kaart uit het schrijfplan, de klassen uit de uitvoer.** De kaart domein-id → `#id` van de nieuwe
+  bron komt uit het schrijfplan van de writer, met de ids na de hernummering en de domein-ids van de sessie
+  (`writerStepIds` in `checkedOutput`, `mergeWriter.ts`). Anders kregen in de app gemaakte objecten, of een
+  `-dup-N`-object met een nieuwe GlobalId, bij elk opslaan een ander id, en verdwenen vreemde koppelingen ernaar (Opus,
+  ronde 8). De klassen C, A en V komen uit de scan van de uitvoer; P moet precies samenvallen met de regels die de writer
+  schreef, anders weigert de merge met `uitvoer-controle`. `sourceSlots` komt uit de scan van de geschreven stukken van
+  vreemde herkomst, `elementLinks` uit de scan van de uitvoer met de kaart van de sessie, en `foreignMembers` zijn de
+  bronleden op hun plek in de uitvoer. Bij heropenen deelt de indeling opnieuw in; een test eist dat die uitkomst gelijk
+  is aan wat de writer als P schreef.
 - **Na elk geslaagd schrijven naar het eigen doel** van het document (Opslaan, Opslaan als, de echte AutoSave naar het
   bestand) vervangt de app `ifcSource` door de uitvoer (die de controles al gescand hebben). Dat gebeurt in dezelfde
   `set()` als het afronden van het opslaan, en los van de dirty-vlag: werkt de planner door tijdens een lange AutoSave,
   dan blijft het document gewijzigd (`commitSavedDocument`, `fileSlice.ts:576-594`), maar de bron is wel de uitvoer op
   schijf. Een export naar een ander doel (`exportAs`, Exporteren zonder gebouwmodel, pool-export) vervangt `ifcSource`
-  nooit; anders klopt de sha256 in het manifest niet meer met het eigen doel. Het vervangen neemt `detached` mee.
+  nooit; anders klopt de sha256 in het manifest niet meer met het eigen doel. Het vervangen neemt `detached` mee: de
+  merge zet het in de bron van de uitvoer (`PreparedIfcWrite.source`), dus een export houdt het oude `detached` en Opslaan
+  als het nieuwe.
 - **AutoSave en een nieuwe bron.** De controle op een verouderde kandidaat (`useAutoSave.ts:155`) eist ook dat
   `ifcSource` nog hetzelfde object is als waarop de kandidaat is gebouwd. Zo schrijft AutoSave geen uitvoer die op een
   oudere bron is gebouwd nadat een handmatig opslaan een nieuwe bron maakte (Opus, ronde 7).
@@ -568,7 +673,7 @@ het document vervalt `detached`; dan kan ook Ctrl+Z het object niet meer terugbr
    een JSON-pset heel blijft (Fable en Opus, ronde 6). In `k2.ifc` (Sol) staat de planning op een `'0.2'`-owner history en
    de oude `'0.1'` alleen achter het project: de planning volgt de norm. De writer schrijft elke P-tekst in de huidige
    codering; tokens uit een stuk met de oude codering hergebruikt hij niet (§4.5).
-6. **Terugval naar de huidige route (v21, fase 1a; afwijking 7).** De bytes-route valt terug op de route van nu: de bytes
+6. **Terugval naar de huidige route (v24, fase 1a; afwijking 7).** De bytes-route valt terug op de route van nu: de bytes
    als UTF-8-tekst naar `readIFC`, met de modelweigering en zonder `ifcSource`. Dat gebeurt in vier gevallen
    (`src/services/ifc/foreign/ifcBytesRoute.ts:77-96`):
    - de bron is groter dan 300 MiB (`IFC_BYTES_ROUTE_MAX_BYTES`, de technische grens, §4.13);
@@ -767,15 +872,18 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
     van wat de app gezien heeft); een leesbaar bestand dat geen IFC is, is een gewoon doel. Eén scan van de vastgelegde
     bytes, gedeeld door de controle na de kiezer en die na de eerste herstelronde (was knownbug 1891). De eigen bron
     blijft geweigerd, met een verwijzing naar *Opslaan*; het bestand of de bron van een ander open document krijgt de
-    melding van een open tabblad, net als bij Exporteren. Een link naar een modelbestand blijft geweigerd. Exporteren,
-    Ctrl+S met een opslagdoel, Automatisch opslaan en MCP krijgen die toestemming niet. Daarbij weigert
+    melding van een open tabblad, net als bij Exporteren. Een link naar een modelbestand blijft geweigerd. Ctrl+S met
+    een opslagdoel en Automatisch opslaan krijgen die toestemming niet. Daarbij weigert
     de vervanging ook een bestand dat in een ander tabblad open staat, ook een gewone planning zonder vreemd deel
     (fixronde 1 van #1019): na de eerste herstelronde en vóór de eerste schrijfactie in de map. Een vrije naam die een
     ander tabblad nog als pad onthoudt, blijft een vrije naam (fixronde 2). Of er een bestand staat, stelt de app direct na de
     terugkeer van de bestandskiezer vast; een toen leeg pad houdt de exclusieve aanmaak (knownbug 1890). Waar de vervanging
     niet kan (buiten de scope van de kiezer, knownbug 1762; een link of een harde link; een bestandssysteem zonder
     exclusieve stap), blijft de melding dat alleen een nieuwe naam kan; geen terugval. Met de flag uit is alles zoals
-    voorheen, ook de volgorde van de weigerredenen. Exporteren → IFC en `planner_export_ifc` blijven een bestaande naam weigeren.
+    voorheen, ook de volgorde van de weigerredenen. Exporteren → IFC (de planner in het venster) en `planner_export_ifc`
+    (alleen met `overwrite: true`) vervangen een bestaande naam bij een document met een vreemd deel langs dezelfde weg
+    (besluit van de eigenaar, 21 november 2026; #1179): zonder manifeststap, zonder vastleggen op het document, en niet
+    over het eigen bestand van het document.
   - **Stappen.** 0: een eigen herstelrecord voor deze vervanging, `recovery[.<slug>].replace.<id>.json` in de
     appDataDir, met `{ id, path, vorigeSha256, pendingSha256 }`, en in het manifest `pendingSha256` (§4.14). Het record
     staat bewust buiten het manifest (besluit van de technisch beslisser, 18 november 2026, na de review van #991): het
@@ -836,8 +944,10 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
     of een dubbel van de nieuwe uitvoer (wissen) is.
   - **Garantie.** Met het commando vervangt of verwijdert de app geen versie van het bestand die hij niet zelf
     gecontroleerd heeft: elke versie die op het doelpad stond, staat daarna nog als bestand (op het doel, als
-    `.ops-vorige` of als conflictkopie), of opslaan stopt. Grens: een programma dat via een al open handle in het oude
-    bestand schrijft na de controle in stap 5 en vóór het verwijderen; daartussen sluit de app alleen nog de leeshandle.
+    `.ops-vorige` of als conflictkopie), of opslaan stopt. Op Unix kan een ander programma via een al geopend
+    bestandshandvat in de opzijgezette versie blijven schrijven. Schrijft het na de inhoudscontrole in stap 5, dan kan
+    die wijziging verloren gaan wanneer de app de opzijgezette versie verwijdert. Dit geldt ook voor Automatisch
+    opslaan via deze vervangingsroute. De app houdt de opruimregel voor voorgangers aan (besluit #1446, 1 december 2026).
     Op een
     bestandssysteem zonder atomaire exclusieve hernoemstap overschrijft de app het bestand niet; daar is alleen
     *Opslaan als* mogelijk. Dat een bestand met een harde link niet vervangen wordt, geldt waar het bestandssysteem het
@@ -883,7 +993,7 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
 
 | Route | Waar | Gedrag met een vreemd deel |
 |---|---|---|
-| Opslaan, Opslaan als in hetzelfde formaat | `fileSlice.ts` | Volledig bestand (§4.10). |
+| Opslaan, Opslaan als in hetzelfde formaat | `fileSlice.ts` | Volledig bestand (§4.10). Laat de opslag IFC-gegevens buiten de planning vervallen, dan eerst de vraag met het aantal (§4.7), ook in de sluitvraag, bij afsluiten, op de site en bij een download. |
 | `exportAs('ifc')` | `fileSlice.ts:1396-1399` | Volledig bestand, zelfde controles; vervangt `ifcSource` niet (§4.8). |
 | Exporteren → IFC zonder gebouwmodel | `fileSlice.ts`, nieuw | Modus `planOnly`: alleen P (de huidige uitvoer). Vraag vooraf die dat zegt. |
 | `exportProjectWithPool` | `fileSlice.ts:1474` | Een export voor uitwisseling van resources: alleen planning en pool, zonder model, met een vraag vooraf. |
@@ -906,24 +1016,30 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
 - Bronbytes één keer in het geheugen (§4.8). Uitvoer = verwijzingen naar de bron plus de P-stukken.
 - De Tauri-app draait op WebKit (JavaScriptCore) op Linux en macOS en op WebView2 (V8) op Windows; de browserbuild op V8.
 - Twee grenzen, elk op één plek (besluit van de technisch beslisser, 21 november 2026, route A; knownbug 1936):
-  - **De productgrens**: 150 MiB (binair, 157.286.400 bytes), `IFC_MODEL_OPEN_MAX_BYTES` in `modelOpenLimit.ts`. Besluit
-    van de eigenaar: "tot 150 mb, later kunnen we dat nog uitbouwen, zorg dat de architectuur flexibel genoeg is om dat
-    alsnog te doen later." Openen weigert een bestand dat volgens de leesroute een gebouwmodel of vreemde gegevens heeft
-    en groter is dan 150 MiB, met een melding die de grens noemt. Dat gebeurt na het lezen: een model tussen 150 en
-    300 MiB wordt eerst gescand en dan geweigerd. Een planning zonder gebouwmodel en zonder vreemde gegevens heeft deze
-    grens niet, en een IFC2X3-bestand zonder gebouwmodel evenmin: dat opent via de schematerugval zonder `ifcSource`,
-    met de bestaande verliesmelding (§4.11). Alleen bij openen in de app: `openOpenedFile` toetst altijd, het
-    crashherstel valt erbuiten met een benoemde optie voor zijn eigen, gecontroleerde bron, en de site en
-    `planner_import_schedule` in de app toetsen zelf. Niet bij het crashherstel, de doelscan, opslaan of headless.
+  - **De drempel voor de waarschuwing**: 150 MiB (binair, 157.286.400 bytes), `IFC_FOREIGN_OPEN_WARN_BYTES` in
+    `foreignOpenSize.ts`. Eerste besluit van de eigenaar (21 november 2026): "tot 150 mb, later kunnen we dat nog
+    uitbouwen, zorg dat de architectuur flexibel genoeg is om dat alsnog te doen later." Openen weigerde toen daarboven.
+    Besluit van de eigenaar van 24 november 2026: "zo laten, kunnen we niet maken dat het toch kan en dan gewoon hier een
+    warning van maken dat het heel gevaarlijk is?", met de vorm "Het bestand opent meteen. De waarschuwing blijft staan
+    tot je haar wegklikt." Een bestand dat volgens de leesroute een gebouwmodel of vreemde gegevens heeft en groter is
+    dan 150 MiB, opent dus gewoon, met een openingsmelding zonder timer die zegt dat opslaan kan mislukken doordat het
+    geheugen opraakt en dat recente wijzigingen dan verloren kunnen gaan. Dat het bestand op schijf gelijk blijft, belooft
+    ze niet: dat is alleen gemeten voor een stop tijdens het rekenen, vóór het schrijven (knownbug 1936). Zonder timer is
+    niet hetzelfde als staan tot je haar wegklikt: de stapel van drie kan haar verdringen (knownbug 2253). De toets
+    gebruikt wat de leesroute al weet; geen tweede scan. Een planning zonder gebouwmodel en zonder vreemde gegevens krijgt de waarschuwing niet, en een
+    IFC2X3-bestand zonder gebouwmodel evenmin: dat opent via de schematerugval zonder `ifcSource`, met de bestaande
+    verliesmelding (§4.11). Elke route die in de app een nieuw document opent, toont haar, en `planner_import_schedule`
+    in de app zet haar ook in zijn antwoord. Niet bij het crashherstel (dat opent zijn bron in een eigen context), de
+    doelscan, opslaan of headless.
   - **De technische grens van de bytes-route**: 300 MiB, `IFC_FOREIGN_SCAN_MAX_BYTES` in `foreignScan.ts` (de meting van
     fase 0). Daarboven de terugval `te-groot` (§4.9 punt 6). De doelscan, het crashherstel en headless gebruiken alleen
     deze grens.
   Waarom twee: opslaan van een model van 157 MB piekte in de desktopapp op Linux na #1111 op 3,44 / 3,54 / 3,69 GB over
-  drie opslagen, bij een maat van 4 GB (meting van 21 november 2026 op main `2d585a295`, knownbug 1936); de eigenaar wil
-  een model tot 150 MB. Eén
+  drie opslagen, bij een maat van 4 GB (meting van 21 november 2026 op main `2d585a295`, knownbug 1936); de eigenaar wilde
+  op 21 november een model tot 150 MB, en sinds 24 november daarboven een waarschuwing in plaats van een weigering. Eén
   verlaagde technische grens schoof ook de terugval voor een planning zonder model, het herstel en de doelscan naar
   150 MiB, en daar verloor de app wat main bewaart (review van #1127, ronde 1 tot 3). De uitvoer van opslaan heeft geen
-  grens (knownbug 2043).
+  grens; een bestand dat door opslaan boven de drempel komt, opent daarna met de waarschuwing.
 
 ### 4.14 Herstel en een ontbrekende bron
 
@@ -982,11 +1098,75 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
 - Na openen, in de statusbalk: "Dit bestand bevat ook een gebouwmodel en gegevens van andere programma's
   (12.345 objecten). Bij opslaan blijven die ongewijzigd."
 - Bij openen, als de overname van planning uit een ander programma iets niet meeneemt: de lijst uit §4.5.
-- Na opslaan, alleen als de wijzigingslijst niet leeg is: de melding uit §4.7.
+- Vóór het opslaan van het document, alleen als de wijzigingslijst niet leeg is: de vraag uit §4.7, met Opslaan,
+  Annuleren en "Niet meer vragen". Na opslaan met de vraag uit, en na een export: de melding uit §4.7.
 - Handleiding: `howto-ifc-schema-kiezen` ("Voeg samen als laatste stap") en `docs/ifc-round-trip.md` herschrijven. Nieuwe
   how-to: "Een planning maken in een IFC-bestand met gebouwmodel".
 
 ## 5. IFCX: planning lezen en schrijven
+
+### 5.0 Besluiten over het losse planningsbestand
+
+De eigenaar besloot op 25 november 2026 dat de planning in IFCX in een eigen bestand naast het model staat (§6). De app
+schrijft dus alleen haar eigen planningsbestand en schrijft nooit terug in een bestand met inhoud van een ander programma.
+Voor de rest van §5 betekent dat:
+
+- **Blijft gelden:** alles over het eigen planningsbestand (de kop die de app schrijft, de profielversie, de namespaces,
+  de paden, de tabel met nodes, de gedeelde schema's, de vaste vorm en de projectie, §5.4), en de leesregels voor een
+  planning van een ander programma (§5.5: welke objecten, de afbeelding op het importcontract, de volgorde, de
+  leesregel voor datums, de weigeringen).
+- **Vervalt voor het schrijven:** elke regel die zegt dat iets van een ander bij opslaan byte-gelijk in hetzelfde bestand
+  blijft staan. Dat zijn: de kop van een andere bron (§5.1), `imports` en `schemas` van de bron (§5.1), vreemde
+  bijdragen en `children`-bijdragen van een ander (§5.2), een onbekend veld als token (§5.3, §5.5), `openaec::label` dat
+  blijft staan (§5.3), een ander werkplan dat blijft staan (§5.5) en verwijderen dat andere attributen op het pad laat staan (§5.5).
+  Het bestand van de ander verandert niet, omdat de app het niet schrijft. Waar zo'n regel hieronder staat, staat erbij:
+  *Vervalt voor het schrijven (§5.0).*
+- **(a) Bronverwijzing en koppelingen (B2).** De technisch eigenaar koos op 27 november 2026 voor
+  `openaec::ops::modelSource` op de node van het werkplan (vorm c). Het schema is een gesloten `Object` met precies
+  twee verplichte `String`-velden in `objectRestrictions.values`, in de volgorde `fileName`, `sha256`.
+  Het eerste veld bevat één lokale bestandsnaam
+  met de extensie `.ifcx` (hoofdletters mogen). Paden, stationsaanduidingen, URL’s en besturingstekens zijn ongeldig.
+  Het tweede veld bevat precies 64 kleine hextekens. De app berekent de SHA-256 over alle oorspronkelijke modelbytes,
+  vóór het lezen als JSON, en vergelijkt die met de hash van het gevonden bestand. Een pad, bestandshandle of site-id
+  blijft lokaal. De bestaande koppelingen naar bouwdelen staan op de taak als `openaec::links` (§6.4).
+  De schrijver zet `openaec::ops::document.formatVersion` op `"1.2.0"` precies wanneer de planning een bronverwijzing
+  of een modelkoppeling bevat. De kop houdt `ifcxVersion: "ifcx_alpha"` en dezelfde `dataVersion`.
+  Eigen planningen zonder bronverwijzing of modelkoppelingen in versie 1.0.0 en 1.1.0 houden hun vorm bij lezen en schrijven.
+  De app voegt nooit een import toe. Er is geen derde bestand nodig. Een pakket of manifest (vorm b) komt pas in
+  aanmerking voor uitwisseling met een afgesproken ontvanger.
+
+  De onderzochte lezers vinden een los modelbestand op verschillende manieren. In de proef vond buildingSMART
+  het geselecteerde model via zijn document-ID. Een import op bestandsnaam faalde. Uit de broncode van openbimrs
+  blijkt dat de schijflezer de import als pad gebruikt. Met de model-URN als pad vindt hij `model.ifcx` niet.
+  IFC Lite combineerde de gekozen bestanden. Beide beproefde lezers, buildingSMART en IFC Lite, accepteerden een
+  onjuiste `integrity`. [Onderzoeksrapport en proefbestanden](../evidence/2026-11-27-ifcx-verwijzing-los-modelbestand.md)
+- **(b) Onbekende planningsgegevens (B1).** Op 27 november 2026 koos de technisch eigenaar voor keuze 2. Bij import
+  uit een ander programma bewerkt de planner de bekende planning. Een onbekend veld in een gedeeld attribuut of een
+  onbekend `openaec::planning::`-attribuut blijft alleen in het oorspronkelijke bestand. Vóór de eerste eigen opslag ziet
+  de planner welke soorten of velden daardoor ontbreken in de kopie. De ruwe waarden meenemen zou behoud van de exacte
+  JSON-tokens, schemadefinities en eigendom per pad vragen (zo kan `JSON.parse` grote gehele getallen afronden).
+  Opslaan weigeren zou gewoon werk blokkeren bij één onschuldig extra veld. Een **eigen** bestand met een hogere
+  tussenversie die de app nog niet kent, weigert de app bij openen met `newer-profile`. Zo’n bestand gaat nooit
+  via de import voor bestanden van andere programma’s.
+- **(c) Opslagbescherming (B3).** De technisch eigenaar besloot op 27 november 2026 de vingerafdruk, de vergelijking
+  van de bestandsidentiteit, de eenmalige bevestiging bij omzetten en de alleen-lezen taakindicator uit STEP te hergebruiken.
+  Elke opslag- of exportroute die de modelbron als doel kan aanwijzen, gebruikt dezelfde doelbewaking, ook vóór de
+  eerste eigen opslag. IFCX krijgt eigen bronmetadata en een apart schrijfdoel voor de planning. De padkaart die
+  §5.2 aan `ifcSource` toeschrijft, hoort daarmee bij de IFCX-bronmetadata. `ifcSource` en
+  `foreignSourceMark.sourceMissing` blijven voor STEP, waar de app bij het samenvoegen de bewaarde modelbytes nodig
+  heeft. Toestemming uit een eerdere STEP-bestandskeuze geeft geen toestemming om de IFCX-modelbron te vervangen.
+  De classificatie van een bestaand IFCX-bestand als schrijfdoel (`classifyIfcx`) blijft streng: alleen een bestand in
+  de eigen schrijfvorm geldt als eigen bestand dat de app mag vervangen. Dat de app een bestand van een ander programma
+  kan openen of importeren, maakt het geen eigen bestand. Voorbeeld: de planner kiest bij *Opslaan als* het IFCX-model
+  van een ander project als doel; de app weigert, ook al is dat model nergens als bron geopend.
+- **Nog te beslissen door de eigenaar.** Het advies uit het rapport is om de planner bij een ontbrekend model te laten
+  doorwerken en de planning te laten opslaan met behoud van de verwijzingen. Bij een nieuwe modelversie is het advies
+  om eerst te tonen welke gekoppelde bouwdelen teruggevonden zijn, ontbreken of dubbelzinnig zijn en de nieuwe bron
+  bij opslaan pas vast te leggen nadat de planner de uitkomst heeft gezien en de versie heeft aanvaard. Als derde punt beslist
+  de eigenaar over de tekst die de planner vóór de eerste eigen opslag ziet over gegevens die alleen in de bron blijven.
+- **Wat nu gebouwd is (fase 3):** de lezer opent alleen een IFCX-bestand dat helemaal van Open Planner Studio is, en
+  weigert al het andere bij openen (`docs/ifcx-profiel.md`). Tot fase 4 komt een planning van een ander programma dus
+  niet verder dan die weigering.
 
 ### 5.1 Kop, versie en imports
 
@@ -994,11 +1174,12 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
   schrijft de kop: `ifcxVersion: "ifcx_alpha"`, `dataVersion: "1.0.0"` (de versie van deze dataset, zoals IFC5 het
   bedoelt), `id: "urn:openaec:planner:<project-uuid>"`, `author`, `timestamp` (ISO 8601).
 - **Elke andere bron**: de kop blijft byte-gelijk, ook `id`, `timestamp` en extra kopvelden (ifcx-explorer leest
-  bijvoorbeeld `openaecComposition`, `graph.rs:78`, en weigert een andere `id` in een pakket, `package.rs:104`).
+  bijvoorbeeld `openaecComposition`, `graph.rs:78`, en weigert een andere `id` in een pakket, `package.rs:104`). *Vervalt voor het schrijven (§5.0).*
 - `ifcxVersion` anders dan `ifcx_alpha`: openen geweigerd, met de gevonden waarde in de melding.
 - **Versie van het OPS-profiel**: alleen `openaec::ops::document.formatVersion` op het werkplan. Een hogere hoofdversie dan de app
-  kent: openen geweigerd ("gemaakt met een nieuwere versie van Open Planner Studio"). Een hogere tussenversie: openen
-  mag; onbekende `openaec::ops::`-attributen blijven als vreemde bijdrage staan (§6.2). Regel voor het profiel: een
+  kent: openen geweigerd ("gemaakt met een nieuwere versie van Open Planner Studio"). Ook bij een onbekende hogere
+  tussenversie weigert de app een eigen bestand bij openen met `newer-profile`, zonder de vreemde import te proberen
+  (§5.0, punt b). Regel voor het profiel: een
   tussenversie voegt alleen nieuwe attributen toe, nooit velden binnen een bestaand attribuut. Vindt de lezer toch een
   onbekend veld in een bekend `openaec::ops::`-attribuut, dan behandelt hij het bestand als een nieuwere hoofdversie en
   weigert hij het. Voor de gedeelde `openaec::planning::`-attributen geldt een andere regel (§5.3). Schrijft de app een
@@ -1008,7 +1189,8 @@ overschrijven met het oude. Eerst de controle, dan per opslagroute de garantie (
   (`SCHEMA_CONFLICT`).
 - De weigeringen in deze paragraaf en in §5.3 gelden alleen voor attributen op een pad dat een domeinobject wordt
   (§5.5). Een tweede werkplan met een onbekend veld is vreemd en geeft geen weigering.
-- `imports` en `schemas` van de bron blijven staan. De app voegt nooit een import toe: ifcx-explorer eist dat elke
+- `imports` en `schemas` van de bron blijven staan. *Vervalt voor het schrijven (§5.0).* De app voegt nooit een import
+  toe. Voor het modelbestand gebruikt de app de eigen bronverwijzing (§5.0, punt a). ifcx-explorer eist dat elke
   import een document in het pakket is (`MISSING_IMPORT`, `graph.rs:24`), en het IFC-kernschema heet daar anders
   (`"id": "ifc"`). Schema's voegt zij **per attribuutnaam** toe: voor elke naam die zij schrijft en die nog niet in
   `schemas` staat, zet zij de definitie erbij: de `openaec::ops::`-schema's zelf geschreven, de
@@ -1033,13 +1215,16 @@ is werk van fase 3 en staat in de schema's.
 
 - **Paden**: een nieuw object krijgt als pad de UUID van het object, dezelfde 128 bits als de IFC-GlobalId (vorm uit
   fase 0, uitgangspunt kale UUID). Een bestaand pad blijft altijd zoals het in de bron staat, ook `/planning/work-0`.
+  Tot de import van vreemde planningspaden in stuk 4 van fase 4 (§8) maakt de eigen schrijver de paden zoals nu uit de GlobalIds.
   De identiteit van een object uit de bron: heeft het **hele** pad de eigen padvorm (uit fase 0: een UUID, eventueel met
   voorloop-`/`), dan die 128 bits; anders een UUID v5 van het hele pad (vaste namespace-UUID van de app). Zo krijgen
   `/a/<uuid>` en `/b/<uuid>` verschillende ids. Bestaat een id al (uit een pad of uit `openaec::ops::task`, bijvoorbeeld
   omdat een ander programma een node kopieerde), dan krijgt het volgende object `-dup-N`, zoals bij dubbele ids in STEP
   (`ifcReader.ts:1731-1734`). Die UUID is
   het domein-id en de GlobalId. `ifcSource` bewaart per
-  domein-id het bronpad, en `detached` bewaart het bronpad van een verwijderd object (§6.6). De writer kiest het pad uit
+  domein-id het bronpad, en `detached` bewaart het bronpad van een verwijderd object. Van de bron bij IFCX
+  blijven twee dingen: deze padkaart, en per bekend veld of het bij openen ontbrak en welke waarde het direct na openen
+  had. De bronopslag voor het herschrijven van gemengde IFCX (§6.6) vervalt. De writer kiest het pad uit
   `ifcSource`, dan uit `detached`, en pas daarna een nieuw pad. Zo bevat geen domein-id een `/`, en blijft de identiteit
   gelijk na elke ronde, ook na Ctrl+Z na opslaan en bij opslaan als STEP. Ook de paden in het taakveld van een
   baseline gaan in die kaart, zodat een verwijderde baselinetaak bij elk opslaan hetzelfde pad houdt.
@@ -1070,7 +1255,8 @@ is werk van fase 3 en staat in de schema's.
 | Baseline | `<bl-uuid>` | `openaec::planning::baseline` |
 
 - De app schrijft geen `bsi::ifc::class`. Daarvoor zou een import van het IFC-kernschema nodig zijn (§5.1), en de
-  planningsattributen zeggen al wat een node is. Een `bsi::ifc::class` in de bron is altijd een vreemde bijdrage.
+  planningsattributen zeggen al wat een node is. Een `bsi::ifc::class` in de bron is altijd een vreemde bijdrage; de app
+  neemt haar niet over in het eigen planningsbestand (§5.0).
 - De app schrijft een `openaec::ops::`-attribuut alleen als zijn inhoud afwijkt van wat de lezer zonder dat attribuut
   zou afleiden (§5.5): "afwezig blijft afwezig" geldt ook voor een heel attribuut. Lezer en writer gebruiken daarvoor
   één gedeelde afleidfunctie. Een vreemde taak die de planner niet
@@ -1084,7 +1270,7 @@ is werk van fase 3 en staat in de schema's.
   toewijzing en baseline verwijzen ook met een pad-veld. De app schrijft geen `children`. Reden: `children` en
   paden met een `/` erin werken niet samen in de IFC5-composer (een pad met voorloop-`/` is nooit een wortel,
   `cycles.ts:50`; `children` naar `/planning/work-0` geeft `Unknown node`, `compose.ts:167`). Zo blijft ook elke
-  `children`-bijdrage van een ander byte-gelijk.
+  `children`-bijdrage van een ander byte-gelijk. *Vervalt voor het schrijven (§5.0).*
 - De `openaec::ops::`-schema's worden met de hand geschreven, met volledige `objectRestrictions`. Een test valideert de
   eigen attributen van elke uitvoer met de validator van IFC5-development.
 
@@ -1118,11 +1304,12 @@ is werk van fase 3 en staat in de schema's.
   `derived`), niet de voortgang; wat de app daar schrijft, spreken we af met Bjorn. Voorgangers staan in
   `openaec::planning::sequence`, niet in de taak.
 - Er komt geen aparte kopie in `openaec::activity` (dat was open besluit 2; het vervalt).
-- **Onbekend veld in een gedeeld attribuut** (een ander programma voegde het toe): de lezer weigert het bestand niet.
-  Het veld blijft als byte-gelijk token in hetzelfde attribuut staan (§6.2). Een bekend veld met een ongeldige waarde
+- **Onbekend veld in een gedeeld attribuut** (een ander programma voegde het toe): de import leest de bekende velden.
+  Het onbekende veld blijft alleen in het oorspronkelijke bestand. De planner ziet dit vóór de eerste eigen opslag
+  (§5.0, punt b). Een bekend veld met een ongeldige waarde
   (verkeerd type of vorm) geeft wel een weigering, met pad en veld in de melding.
 - **Naam van een taak**: het afgesproken naamveld in `openaec::planning::activity` gaat voor op `openaec::label`. De app
-  schrijft een nieuwe naam in dat veld; `openaec::label` is vreemd en blijft staan.
+  schrijft een nieuwe naam in dat veld; `openaec::label` is vreemd en blijft staan. *Vervalt voor het schrijven (§5.0).*
 - **Afwezige velden blijven afwezig.** Een bekend optioneel veld dat in de bron ontbrak, schrijft de app niet zolang
   het domein de waarde na openen houdt. Velden buiten de afgesproken kern zijn optioneel.
 
@@ -1138,15 +1325,22 @@ is werk van fase 3 en staat in de schema's.
 
 Besluit (Ethan, 9 november 2026): de app opent een planning die een ander programma in `openaec::planning::` schreef, en
 de planner kan die bewerken. Voorbeeld: IFCCAD slaat een gebouw op met tien taken in `openaec::planning::activity`. De
-planner opent het bestand, ziet de tien taken in de Gantt, verschuift er een en slaat op. Wat de app niet kent, blijft
-staan, zolang het object bestaat waar het bij hoort (§6.2).
+planner opent het bestand, ziet de tien taken in de Gantt en verschuift er een.
+
+Na het besluit van 25 november 2026 (§6, §5.0): de planner kan de ondersteunde planningsgegevens uit een gecombineerd
+IFCX-bestand openen en bewerken. Opslaan gebeurt in een eigen planningsbestand; het bestand van IFCCAD verandert niet.
+Op het werkplan staat de bronverwijzing uit §5.0 (a). De eigen kopie bewaart de bestaande koppelingen van een taak
+naar een bouwdeel (§6.4). De app houdt de modelbron en het schrijfdoel voor de planning apart (§5.0, punt c).
+Een eigen bestand met een onbekende hogere tussenversie krijgt bij openen `newer-profile` en komt nooit in deze import.
+§10 test dat de modelbron bytegelijk blijft en dat de losse planning opnieuw opent. De tests voor het terugschrijven van
+gemengde IFCX vervallen. De punten hieronder zijn leesregels, tenzij er iets anders bij staat.
 
 - **Welke objecten**: zoals `selectPlanning` in STEP (§4.2). Het eerste werkplan in bestandsvolgorde is de planning;
   elke activity wordt een taak, ongeacht het werkplan (zoals `ifcReader.ts:1749`). Een baseline verwijst naar levende
   taken (`BaselineTask.taskId`, `src/types/baseline.ts:2-5`) en maakt een taak dus niet tot baselinekopie; kalenders en
-  resources allemaal. Een ander werkplan wordt geen domeinobject; zijn attributen zijn dus vreemd (§6.2) en blijven
-  staan. **Geen werkplan in de bron** (zo schrijft ifcx-explorer nu: 22 taken, nul werkplannen): de app maakt bij
-  opslaan een nieuw werkplanpad.
+  resources allemaal. Een ander werkplan wordt geen domeinobject; zijn attributen zijn dus vreemd (§6.2) en gaan niet mee
+  naar het eigen planningsbestand (§5.0). **Geen werkplan in de bron** (zo schrijft ifcx-explorer nu: 22 taken, nul
+  werkplannen): de app maakt bij opslaan een nieuw werkplanpad in het eigen planningsbestand.
 - **Afbeelding op het importcontract.** Een taak zonder `openaec::ops::task` leest de app zoals de bestaande brug van
   ifcx-explorer haar nu al aanlevert (`adapters.ts:375-417`): handmatig gepland, met `start` en `endExclusive` als vaste
   datums en de duur als verstreken tijd. Openen verandert die datums dus niet. Verder: het document krijgt
@@ -1161,26 +1355,48 @@ staan, zolang het object bestaat waar het bij hoort (§6.2).
   kiest hij eerst de taken die toch al een `openaec::ops::task` krijgen, daarna de latere entry. Voorbeeld: taken `work-0..3` zonder volgnummer; de planner voegt N in tussen `work-1` en `work-2`. Alleen N
   krijgt volgnummer 2; de andere vullen plaats 0, 1, 3 en 4. Taken die de planner niet aanraakte, houden hun onderlinge
   volgorde en krijgen zo weinig mogelijk volgnummers.
-- **Opslaan**: de app schrijft de bekende velden van elk planningsattribuut uit het domein, in de vaste vorm (§5.3), en
-  de onbekende velden als token (§6.2). Een veld dat de planner niet aanraakte, houdt zijn waarde, ook na opslaan,
-  sluiten, heropenen en opnieuw opslaan.
+- **Opslaan**: de app schrijft de bekende velden van elk planningsattribuut uit het domein, in de vaste vorm (§5.3), naar
+  het eigen planningsbestand. Een bekend veld dat de planner niet aanraakte, houdt zijn waarde, ook na opslaan, sluiten,
+  heropenen en opnieuw opslaan. De eigen kopie bevat alleen bekende velden. De onbekende velden blijven in het
+  oorspronkelijke bestand (§5.0, punt b).
 - **Voorgangers**: zolang de afspraak met Bjorn er niet is (§11), heeft de testfixture haar `predecessor`-velden
   omgezet naar `openaec::planning::sequence`-nodes; een `predecessor` in de activity is een onbekend veld.
-- **Verwijderen**: verwijdert de planner zo'n taak, dan gaan de planningsattributen weg; andere attributen op het pad
-  blijven byte-gelijk staan (§6.2, laatste punt).
-- **Onbekend `openaec::planning::`-attribuut** (bijvoorbeeld een nieuwere gedeelde naam uit een ander programma): de app
-  opent het bestand, laat het attribuut staan als vreemde bijdrage, en meldt: "Dit bestand bevat planningsgegevens in een
-  nieuwere vorm die deze versie niet kent; die blijven ongewijzigd staan."
-- **Melding bij openen**: heeft het gekozen werkplan geen `openaec::ops::document` (of is er geen werkplan), dan toont
-  de app één keer: "Deze planning komt uit <author uit de kop>. Gegevens die Open Planner Studio niet kent, blijven bij
-  opslaan in het bestand." Na opslaan heeft het werkplan dat attribuut en komt de melding niet terug.
+- **Verwijderen**: verwijdert de planner zo'n taak, dan staat ze niet meer in het eigen planningsbestand. Het ontwerp liet
+  de andere attributen op het pad byte-gelijk staan (§6.2, laatste punt); dat wordt niet gebouwd, want de app schrijft
+  het bestand van de ander niet. *Vervalt voor het schrijven (§5.0).*
+- **Onbekend `openaec::planning::`-attribuut.** De planner kan de bekende planning bewerken. Vóór de eerste eigen
+  opslag ziet hij welke onbekende attributen of velden alleen in het oorspronkelijke bestand blijven en dus in zijn
+  kopie ontbreken. Bevat de bron uitsluitend onbekende planningsattributen, dan ziet hij ook dat de app geen bekende
+  taken kon inlezen.
+- **Melding bij openen.** Heeft het gekozen werkplan geen `openaec::ops::document` of ontbreekt het werkplan, dan
+  vermeldt de app bij openen de herkomst uit de kop. Vóór de eerste eigen opslag ziet de planner welke gegevens in de
+  bron achterblijven en in de eigen kopie ontbreken. De eigenaar beslist over de schermtekst (§5.0).
+  De vroegere melding ging uit van terugschrijven in het geopende bestand. *Vervalt voor het schrijven (§5.0).*
 - **Grens**: een programma dat geen vreemde IFCX terugschrijft (IFCCAD kan dat nog niet,
   `docs/experiments/ifccad-document-lifecycle.md:281-288`), laat bij een rondgang de `openaec::ops::`-gegevens vallen.
-  Wat het van `openaec::planning::` terugschrijft, leest de app zoals hierboven. Een verzegeld pakket van ifcx-explorer
-  weigert na opslaan met `CHECKSUM_MISMATCH` (`package.rs:100`) tot iemand het opnieuw verzegelt; de app verzegelt niet.
-  Verwijzingen uit andere documenten van zo'n pakket naar een verwijderde taak ziet de app niet.
+  Wat het van `openaec::planning::` terugschrijft, leest de app zoals hierboven. De zin over een verzegeld pakket van
+  ifcx-explorer dat na opslaan weigert met `CHECKSUM_MISMATCH` (`package.rs:100`) vervalt: de app schrijft niet in zo'n
+  pakket. Een pakket of manifest komt pas in aanmerking voor uitwisseling met een afgesproken ontvanger (§5.0, punt a).
 
 ## 6. IFCX: alles wat geen planning is, behouden
+
+**Besluit van de eigenaar (25 november 2026): de planning staat in IFCX in een eigen bestand naast het model.** De app
+schrijft een IFCX-bestand met alleen de planning, als eigen laag, en herschrijft het bestand met het gebouwmodel niet. Dat
+is dezelfde keuze als voor IFC (STEP) op 16 november 2026 (§11): standaard een eigen bestand, met het bestand van de
+architect als modelbron. De eigenaar koos dit boven "alles in één bestand".
+
+Wat dat voor deze paragraaf betekent:
+
+- §6.1 tot en met §6.3 en §6.6 beschrijven "alles in één bestand": een IFCX-bestand met vreemde inhoud openen, bewerken en
+  byte-gelijk terugschrijven. Dat wordt **niet gebouwd**. De tekst blijft staan als vastlegging van wat is onderzocht en
+  waarom het groot is (tokenizer voor IFCX-entries, eigendom per bijdrage, de bron bij IFCX). De JSON-tokenizer zelf
+  blijft nodig voor één STEP-tekstwaarde (`jsonExtras`, §4.2). Wat dit besluit in §5 verandert, staat in §5.0.
+- Wat overblijft, staat in §8 bij fase 4: de planningslaag verwijst naar het modelbestand via het bronattribuut op
+  het werkplan (§5.0, punt a). Fase 4 leest bestaande taak-bouwdeelkoppelingen, houdt ze zichtbaar en bewaart ze
+  in het eigen planningsbestand (§6.4). Koppelingen aanmaken en bewerken valt onder
+  #748.
+- De bronopslag voor het herschrijven van gemengde IFCX vervalt. §5.2 blijft eisen dat bestaande planningspaden bij
+  opslaan en heropenen gelijk blijven.
 
 ### 6.1 Entries als tokens
 
@@ -1277,16 +1493,30 @@ blijven, en eigen bijdragen direct na hun gemengde entry komen, volgt de vreemde
 
 ### 6.4 Koppelingen in IFCX
 
-`openaec::links` met `relation: "schedules"` op een planningspad leest de lezer als `elementLinks` met richting `output` en
-`target` = het pad. Is het laatste segment 32 hexadecimale tekens, dan rekent de app er een GlobalId uit (dezelfde 128
-bits, zoals in Open-Calculations-Studio `identiteit.ts`); anders blijft alleen het pad. De app schrijft zelf geen
-koppelingen; die komen pas met #748.
+Een bestaande koppeling van een taak naar een bouwdeel staat op het taakpad in de lijst `openaec::links` als
+`{"relation":"schedules","target":"<exact modelpad>"}`. De app leest haar als `elementLinks` met richting `output`.
+Bij opslaan schrijft de app de bestaande koppelingen in dezelfde vorm op het taakpad in het eigen planningsbestand,
+met de schemadefinitie van `openaec::links`. Het veld `target` heeft het type `Reference` en verwijst naar een extern
+doel in het modelbestand. Ook als het bouwdeel ontbreekt, bewaart de planning het exacte doelpad. Voor zo'n extern doel
+geldt een eigen toets op de vorm van het pad. De toets die voor een verwijzing naar een taak of kalender eist dat het
+doel in het planningsbestand bestaat (§5.2), geldt hier niet.
+
+De app vergelijkt eerst het exacte pad in de lokale `data` van het modelbestand. De waarde van `bsi::ifc::class.code`
+moet daar een product of producttype aanduiden volgens dezelfde klassegrens als bij STEP (`IfcProduct` of
+`IfcTypeProduct`). Een doel of klasse die alleen via een import beschikbaar is, telt niet mee (§6.5). Voor een
+verplaatst doel mag de app een GlobalId gebruiken als de conventie van de bekende schrijver die identiteit betrouwbaar
+maakt en één bouwdeel eenduidig overeenkomt. De app bewaart zo’n GlobalId in eigen metadata. Heeft het bouwdeel
+op het exacte pad een betrouwbare GlobalId die afwijkt van de bewaarde, dan is de koppeling dubbelzinnig: de app
+toont dat bouwdeel niet als gevonden en bewaart het doelpad. Dat geldt als het oorspronkelijke bouwdeel met zijn
+GlobalId op een ander pad staat (de app toont dan geen van beide als gevonden), en ook als het nergens meer
+voorkomt. Voorbeeld: in een nieuwe levering staat op het pad van het gekoppelde raam een ander raam; het
+oorspronkelijke raam is verplaatst of verwijderd. Koppelingen aanmaken of bewerken valt onder #748.
 
 ### 6.5 Imports met data
 
-`imports` kan andere bestanden als datalaag laden. De app lost die in deze versie niet op: hij bewaart de import-entry en
-leest alleen de planning uit het geopende bestand. Een koppeling naar een pad dat niet in dit bestand staat, toont "niet
-in dit bestand".
+`imports` kan andere bestanden als datalaag laden. De app lost deze imports niet op en voegt zelf nooit een import toe
+(§5.1). Voor bestaande taak-bouwdeelkoppelingen zoekt de app het doelpad in het modelbestand waarnaar het werkplan
+verwijst (§5.0, punt a). Voor een pad dat alleen in een andere importlaag staat, blijft de melding "niet in dit bestand".
 
 ### 6.6 De bron bij IFCX
 
@@ -1320,9 +1550,20 @@ ontbreekt" (alleen met `foreign`) en de controle op een vervangen bestand gelden
 | 1 | Bytes-openroutes, scanner, indeling, `ifcSource`, lezer met C-context, writer met behouden ids, controles 1 en 2 met `planningCanon`, `ifcSource` vernieuwen na opslaan. Achter de flag. | 3 PR's | hoog |
 | 2 | `sourceSlots` en de vijf nieuwe descriptortabellen, `jsonExtras` en `unusedKeys` (§4.2), de controle op een vervangen bestand en de exclusieve schrijfroute met `place_file_exclusive` (§4.10; Rust-code apart gereviewd door Sol, §11; in de eerste PR daarvan bewaart herstel elke volledige kandidaat met `pendingSha256` zolang die niet op het doel staat, ook bij een crash vóór stap 3, met een test voor een crash tijdens het herstel zelf: VERVOLG uit ronde 5 van #839, voor Terra blokkerend), herkomstmerken (`ifcOrigin`, §4.2), A-stukken bij verwijderen, `detached` voor undo, gemengde rels, `elementLinks`, alle routes uit §4.12 (ook headless bytes), herstel met manifest 6, `idExceptions` in het manifest en "bron ontbreekt", meldingen, handleiding. Flag eraf, weigering eruit (laatste PR). | 4–6 PR's | middel-hoog |
 | 3 | IFCX-planning zonder vreemde inhoud: voorstel gedeelde schema's aan Bjorn (§5.3), profiel `openaec::ops::` 1.0.0, schema's, lezer, writer, dialogen, keuze, vraag bij opslaan, round-trip STEP↔IFCX, handleiding over IFCX (nl/en; de andere talen via de vertaalstraat). Achter de flag. | 4–6 PR's | hoog: veel velden, alfa-formaat |
-| 4 | IFCX met vreemde inhoud: tokenizer, eigendom per bijdrage, planning van een ander programma (§5.5), onbekende velden als token, de lege entry bij verwijzingen, `openaec::links`, `ifcSource` voor IFCX (§6.6), handleiding en `docs/ifc-round-trip.md` bijwerken. Flag eraf. | 2–3 PR's | middel |
+| 4 | IFCX naast een gebouwmodel. De eigen planning bewaart de bronverwijzing en de bestaande taak-bouwdeelkoppelingen (§5.0, §6.4). De bouw volgt de acht stukken hieronder, achter de vlag `ifcx`. | 8 PR’s | middel |
 
-Hoe moeilijk: dit is groot werk, ongeveer 15 tot 19 PR's. Het knippen zelf is niet het lastige deel. Het lastige deel is
+**Bouwplan voor fase 4.** De eerste twee stukken zijn op 27 november 2026 gestart.
+
+1. **Model lezen.** Begin met een gewoon model met een lokale muur en een raam, bereken de hash van de bronbytes en lees de bouwdelen en bestaande koppelingen volgens B2. Dit stuk kan zelfstandig starten.
+2. **Eigen planning lezen en schrijven.** Na B2 kan profiel 1.2.0 de bronverwijzing en bestaande koppelingen bewaren, ook bij een ontbrekend doel. De oude vormen 1.0.0 en 1.1.0 blijven leesbaar.
+3. **Openen, opslaan en heropenen.** Na 1, 2 en de opslagroute uit #1299 opent de planner op desktop het model zonder schrijfdoel, slaat de planning apart op en heropent haar met het buurmodel. In de browser krijgt hij een download. Automatisch opslaan naar het bestand slaat een IFCX-planning over zolang ze gegevens draagt die deze route nog niet bewaart: een bronverwijzing, modelkoppelingen of bewaarde planningspaden uit een import (stuk 4). Dat duurt tot stuk 7 die gegevens bewaart; anders zou een automatische opslag de eigen planning vervangen door een kopie zonder die gegevens, of met opnieuw afgeleide paden.
+4. **Planning van een ander programma importeren.** Na B1 en B2 leest de import de bekende planning en bewaart de eigen kopie ook vreemde planningspaden (§5.2, §5.5). De uitzondering voor Automatisch opslaan uit stuk 3 geldt ook voor een planning met zulke bewaarde paden. Aansluiten op de app kan na 3. De eigenaar kiest de tekst van de melding over gegevens die in de bron blijven.
+5. **Model opnieuw aanwijzen of controleren.** De vergelijking van een ontbrekend, verplaatst of gewijzigd model kan beginnen na de twee productbesluiten over doorwerken en een nieuwe modelversie (§5.0). De aansluiting op openen en opslaan volgt op 3.
+6. **Opslaan als IFC.** Na 3 en de opslagroute uit #1299 kan de planner na eenmalige bevestiging alleen de planning als IFC opslaan in het gekozen schema. Annuleren schrijft niets.
+7. **Automatisch opslaan en crashherstel.** Na 2, het documentcontract uit 3 en het besluit over een ontbrekend model bewaren beide routes de bronverwijzing, de doelpaden en de planningspaden. Pas daarmee vervalt de uitzondering voor Automatisch opslaan uit stuk 3.
+8. **Rondgang en oplevering.** Na 1–7 volgen de app-rondgang op desktop, in de browser en via de site, de handleiding en `docs/ifc-round-trip.md`. De eindlijst, de metingen met grotere modellen en de schemacontrole in CI gaan vooraf aan het besluit om de vlag standaard aan te zetten.
+
+De eerste schatting voor het geheel, vóór de uitwerking van fase 4, was ongeveer 15 tot 19 PR's. Het knippen zelf is niet het lastige deel. Het lastige deel is
 waar de planning en de rest elkaar raken: de indeling, vreemde gegevens op taken, gemengde relaties, verwijderen en
 undo, planning van andere programma's en herstel zonder bron. Daarom eerst fase 0 met echte bestanden en de
 100 %-P-poort; daarna is de inspanning beter te schatten. Het grootste externe risico is IFCX zelf: het formaat is alfa en
@@ -1345,7 +1586,9 @@ daarom staat alles achter de flags tot het compleet is.
   gemengde entry gevolgd door een vreemde `null`-child, een ontsnapte attribuutnaam en een groot geheel getal; een
   planning van een ander programma in `openaec::planning::` zonder `openaec::ops::`, met een onbekend veld, een datum
   zonder tijd en een groot geheel getal in een gedeeld attribuut; het voorbeeld `work-packages.ifcx` van ifcx-explorer
-  (`openaec::activity`) en een kopie met de nieuwe attribuutnaam.
+  (`openaec::activity`) en een kopie met de nieuwe attribuutnaam. De IFCX-bestanden met inhoud van een ander dienen na
+  het besluit van 25 november 2026 als leesgeval en als bewijs dat de bron bytegelijk blijft, niet meer als geval voor
+  terugschrijven (§5.0).
 - **Poort: eigen bestanden = 100 % P en uitvoer zoals nu.** Elk `public/examples/*.ifc`, de echte writer-uitvoer in
   `tests/planning/fixtures/` (niet de fixtures met bewust hernoemde properties, zoals `werkdag-einde-tussenwaarde.ifc`, en
   niet die met een model), de uitvoer van de writer voor elk voorbeeldproject, en uitvoer van oudere release-tags geven
@@ -1479,6 +1722,20 @@ daarom staat alles achter de flags tot het compleet is.
     en 4: de nieuwe planning staat als herstelkopie naast het doel, met de melding. Browser: een wijziging vóór de controle bij `close()` stopt het opslaan.
 - **Controles zelf testen**: een writer die bewust een vreemd stuk weglaat, verdubbelt of verschuift, moet door controle 1
   worden tegengehouden; `planningCanon` met dubbele namen en WBS-codes.
+- **Na het besluit van 25 november 2026 (§6, §5.0):** opslaan van een planning uit een gecombineerd IFCX-bestand gebeurt
+  in een eigen planningsbestand. De test eist dat de modelbron bytegelijk blijft en dat de losse planning opnieuw opent
+  met dezelfde `planningCanon`. Fase 4 controleert ook de bestandsnaam en de SHA-256 van de oorspronkelijke modelbytes
+  na heropenen, en opent een oude eigen planning zonder bronverwijzing (§5.0, punt a).
+  Van het punt hieronder **blijven**: de rondgang IFC → IFCX → IFC van elk
+  voorbeeldproject, de veldentest uit §5.4, `planningCanon(open(x)) === planningCanon(open(save(open(x))))`, openen
+  zonder bewerken verandert geen datum, de taak uit STEP met `OPS_TaskIdentity`, een baseline zetten en heropenen, de
+  volgorde na heropenen, de IFC5-validator op de eigen attributen en de projectcontrole van ifcx-explorer op de eigen
+  uitvoer. **Vervallen**, omdat ze terugschrijven in het bestand van een ander eisen: onbekende velden byte-gelijk,
+  de vreemde compositie gelijk, `openaec::label` ongewijzigd, de lege entry bij een vreemde `children`- of
+  `openaec::links`-verwijzing, twee bijdragen op één pad, werkplan W1 en W2, de kop van een andere bron byte-gelijk, de
+  melding bij een onbekend attribuut, verwijderen dat vreemde attributen laat staan, Ctrl+Z dat onbekende velden
+  terugzet, `openaec::activity` byte-gelijk, een tweede werkplan en een losse `openaec::ops::task` byte-gelijk, en het
+  crashherstel van een vreemd IFCX-bestand met onbekende velden.
 - `check-ifcx-roundtrip.ts`: elk voorbeeldproject IFC → IFCX → IFC zonder verschil volgens `planningCanon` (drie hebben
   een baseline); de veldentest uit §5.4; de compositie per pad met de IFC5-flattener; planning van een ander programma openen, één taak verschuiven, opslaan: alleen de
   velden van die taak veranderen, onbekende velden zijn byte-gelijk, ongewijzigde velden houden hun waarde, afwezige velden blijven
@@ -1529,10 +1786,24 @@ De besluiten zijn genomen (Ethan, 9 november 2026):
 2. **`openaec::activity` meeschrijven**: vervalt; ifcx-explorer leest `openaec::planning::activity` (§5.3).
 3. **Planning van een ander programma in `openaec::planning::`**: openen en bewerken (§5.5).
 
+**IFCX met een gebouwmodel.** De eigenaar koos op 25 november 2026 voor een eigen planningsbestand naast het model
+(§6, §8 fase 4). Op 27 november 2026 besloot de technisch eigenaar dat onbekende gedeelde planningsgegevens alleen
+in het oorspronkelijke bestand blijven. De planner ziet dit vóór de eerste eigen opslag. Een eigen planning met een
+onbekende hogere tussenversie wordt bij openen geweigerd met `newer-profile`. De eigen planning gebruikt
+`openaec::ops::modelSource` voor de bestandsnaam en de hash van de bron, en `openaec::links` voor het exacte
+modelpad van een gekoppeld bouwdeel (§6.4). IFCX hergebruikt de opslagbescherming uit STEP en krijgt eigen
+bronmetadata en een apart schrijfdoel. De drie productvragen staan bij elkaar in §5.0.
+
 **Besluiten van de eigenaar, 16 en 17 november 2026.** Genomen tijdens de bouw van fase 1, elk op een voorgelegde
 keuze. Waar een besluit eerdere tekst vervangt, staat dat erbij. Nog niet herschreven naar deze besluiten: §4.10 (het
 bestand is intussen gewijzigd), §4.8, §1, §7, §5.1 en §6.5 (bijwerken en samenvoegen, de modelbron) en §5.3 (het
 profiel); daar geldt deze lijst.
+
+De punten over opslaan in het geopende bestand, over bijwerken en over het vanzelf laden van een nieuwe versie (punt 3
+en wat daarop voortbouwt) gelden voor STEP, waar het gebouwmodel en de planning in één bestand staan. Voor IFCX met
+een gebouwmodel gaat §5.0 voor, ook waar §5.1 en §6.5 over IFCX gaan: de app schrijft alleen het eigen
+planningsbestand en nooit in het bestand van een ander, en of een nieuwe modelversie vanzelf wordt geladen of pas na
+inzage en aanvaarding de bron wordt, beslist de eigenaar nog.
 
 1. **Ctrl+S buiten de thuismap** bij een bestand met een gebouwmodel (knownbug 1762): overal, maar later. Nu alleen in
    de thuismap; daarbuiten verwijst de app naar *Opslaan als*. De uitbreiding is de laatste bouwtaak vóór de
@@ -1566,8 +1837,9 @@ profiel); daar geldt deze lijst.
 8. **Een taak van een ander programma die de planner wijzigt**: de herkomst blijft zoals hij was (§4.5). Een eigen
    "laatst gewijzigd met Open Planner Studio" is een wens (knownbug 1757), pas te bouwen als iemand erom vraagt.
    **Koppelingen van een ander programma naar een taak die de planner wist** (§4.7): meteen bij het wissen een melding
-   met het aantal koppelingen dat bij het opslaan vervalt en een knop *Ongedaan maken*, zonder vraag; na het opslaan
-   dezelfde melding als nu. Fase 2.
+   met het aantal koppelingen dat bij het opslaan vervalt en een knop *Ongedaan maken*, zonder vraag. Bij het opslaan
+   van het document daarna een vraag met het aantal, met "Niet meer vragen" (besluit van de eigenaar, 25 november
+   2026); met de vraag uit en na een export de melding achteraf. Fase 2.
 9. **De namen van de kopieën**: §4.10. De overige teksten beoordeelt de eigenaar in de app, als ze definitief zijn.
 10. **Sluiten tijdens een opslag** (document of app): de app wacht, toont "Wordt nog opgeslagen…" en sluit daarna
     vanzelf.
@@ -1812,6 +2084,13 @@ aggregatie, nest of schematoewijzing voor wat al in een bewaarde relatie staat. 
 (wijzigingslijst, undo). Ook rechtgezet: kale sleutels in
 `OPS_Assignments` stonden in geen tag; meer psets hebben namen uit de data. Poort na de wijziging: 2607 checks groen, met
 de vergelijking met `classify-v9.py`.
+
+Na de tweebestandenproef (versie 23, 27 november 2026) koos de technisch eigenaar voor een eigen bronverwijzing op
+het werkplan. §5.0 legt de vorm en de eisen aan de profielversie en leesbaarheid vast en verwijst naar het onderzoeksrapport.
+§11 bakent af dat de besluiten van 16 en 17 november over terugschrijven en vanzelf laden voor STEP gelden; voor IFCX
+met een gebouwmodel gaat §5.0 voor.
+
+Op 27 november 2026 (versie 24) legde de technisch eigenaar de behandeling van onbekende planningsgegevens, de bronverwijzing en modelkoppelingen van profiel 1.2.0 en de opslagbescherming voor IFCX vast (§5.0, §5.5, §6.4). Het bouwplan staat in §8.
 
 ## 13. Bronnen
 

@@ -40,6 +40,11 @@
     "milestoneTitle": "Uusi välitavoite",
     "relationTitle": "Lisää riippuvuus",
     "schedule": "Aikataulu",
+    "scheduleMode": "Aikataulutapa",
+    "manualSchedule": "Manuaalinen",
+    "autoSchedule": "Automaattinen",
+    "manualScheduleTitle": "Suunnittele valitut tehtävät manuaalisesti: ne säilyttävät nykyisen alkunsa ja loppunsa.",
+    "autoScheduleTitle": "Suunnittele valitut tehtävät uudelleen automaattisesti: riippuvuudet, rajoitteet ja kalenteri määrittävät niiden päivämäärät.",
     "calculate": "Laske",
     "calculateTitle": "Laske CPM (F5)",
     "zoom": "Zoomaus",
@@ -496,5 +501,12 @@
     "cut": "Leikkaa",
     "fullscreen": "Vaihda kokonäyttötilaan",
     "bringAllToFront": "Tuo kaikki eteen"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tiedostotyyppi",
+      "fileTypeHint": "Toisen tiedostotyypin voit valita työpöytäsovelluksessa kohdasta Tiedosto → Tallenna nimellä.",
+      "schemaForIfcx": "IFCX:llä ei ole IFC-skeemaa. Tämä skeema koskee sitä, kun tallennat aikataulun myöhemmin IFC-muodossa."
+    }
   }
 }

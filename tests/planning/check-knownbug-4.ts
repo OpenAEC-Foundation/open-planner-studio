@@ -1,10 +1,10 @@
-// Knownbug 4: documenteer dat een harde MFO vóór de projectstart kan uitkomen.
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 const calendar: WorkCalendar = { id: 'c', name: 'c', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [] };
@@ -43,11 +43,10 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
         if (linked && mode === 'voor-harde' && !res.violatedConstraintTaskIds.includes(b.id)) {
           throw new Error('De relatie botst met de harde MFO, maar er is geen waarschuwing: ' + details);
         }
-        // Geen assert over afwezigheid van een projectstartwaarschuwing bij een worteltaak:
-        // het toevoegen van zo'n waarschuwing moet deze test niet breken.
         cases++;
       }
     }
   }
 }
 console.log('KNOWNBUG4_SUMMARY', JSON.stringify({ cases }));
+checkVoltooid();

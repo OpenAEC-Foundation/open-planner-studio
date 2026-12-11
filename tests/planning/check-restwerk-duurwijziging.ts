@@ -49,6 +49,7 @@ import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { ResourceAssignment } from '@/types/resource';
 import type { WorkRule } from '@/types/workRule';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -658,10 +659,6 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
     }
   }
 
-  // Duur én expliciet 100 % in één opslag, via de echte dialoogroute. Alleen een nieuwe duur gelijk aan
-  // het gedane deel (2 d) is een voltooiing door verkorting. Bij een andere duur (3 d, 8 d) blijven
-  // werkpaar, inzet en belasting zoals op de basis 9a636ec69: deze fix wist daar geen werk (review r1
-  // van #662). Het extra gedane deel als verricht boeken is knownbug 367.
   const saveDialog = (name: string, days: number): boolean => {
     const t = taskNamed(name);
     const duration = t.time.durationUnit === 'hours' ? { scheduleDuration: days, durationMinutes: days * 480 } : { scheduleDuration: days };
@@ -687,7 +684,9 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
         completed(name, `r14 ${name}`);
         continue;
       }
-      eq(`r15 ${name}: werkpaar, inzet en belasting blijven (geen werk gewist)`, pair(name), before);
+      const expected = days === 8 && rule === 'FIXED_DURATION_RATE'
+        ? { work: [3840, 0], units: 1, load: 3840 } : before;
+      eq(`r15 ${name}: werkpaar, inzet en belasting`, pair(name), expected);
       if (rule !== 'FIXED_DURATION_RATE') continue;
       const saved = snapshot(name);
       S().undo();
@@ -695,12 +694,11 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
       S().redo();
       eq(`r17 ${name}: redo herstelt exact`, snapshot(name), saved);
       S().runCPM();
-      eq(`r18 ${name}: F5 houdt het werkpaar`, pair(name), before);
+      eq(`r18 ${name}: F5 houdt het werkpaar`, pair(name), expected);
       S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
-      eq(`r19 ${name}: IFC-heropening houdt het werkpaar`, pair(name), before);
+      eq(`r19 ${name}: IFC-heropening houdt het werkpaar`, pair(name), expected);
     }
   }
-  const observed = [];
   for (const route of ['dialog', 'mcp-update', 'mcp-patch', 'sequential'] as const) {
     for (const completion of [0.75, 1]) {
       const name = `367 ${route} ${completion}`;
@@ -735,12 +733,11 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
       eq(`${name}: duur en voortgang opgeslagen`,
         [taskNamed(name).time.scheduleDuration, taskNamed(name).time.completion], [8, completion]);
       S().runCPM();
-      observed.push({ route, completion, ...pair(name) });
+      eq(`${name}: werkpaar, inzet en belasting zoals bij losse opslag`, pair(name), {
+        work: completion === 1 ? [3840, 0] : [2880, 960], units: 1, load: 3840,
+      });
     }
   }
-  const summary = JSON.stringify(observed);
-  console.log('KNOWNBUG367_SUMMARY', summary);
-  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Knownbug 367::${summary}`);
 
 }
 
@@ -750,3 +747,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-restwerk-duurwijziging: ${checks} checks groen`);
+checkVoltooid();

@@ -18,8 +18,8 @@ Klik je op *Bestand*, dan neemt een eigen scherm (de Backstage) de werkruimte ov
 - **Openen** — kiest een bestand en opent het als document. Sluit de Backstage.
 - **Recent** — lijst met recent geopende projecten; een klik opent het. Alleen zichtbaar als de omgeving bestanden kan heropenen: in de desktop-app en in browsers die bestandstoegang bieden, zoals Chrome en Edge. In andere browsers staat de knop er wel, maar blijft de pagina leeg.
 - **Voorbeelden** — meegeleverde voorbeeldplanningen, verdeeld in *Volledige showcase-planningen* (badge *Alle functies*) en *Eenvoudige voorbeelden*. Een klik opent er een in een nieuw tabblad.
-- **Opslaan** — schrijft het project naar het bestand van dit document. Heeft het document nog geen bestand, dan kies je eerst naam en plek. Een geopend bestand in een ander formaat dan IFC wordt nooit overschreven; dan vraagt *Opslaan* om een naam en plek voor een IFC-bestand.
-- **Opslaan als** — kiest een nieuwe naam of plek en slaat daar als IFC op.
+- **Opslaan** — werkt het projectbestand bij als de app ernaar kan schrijven. Na import uit CSV, XML, MPP of XER bewaart de app de planning in een nieuw IFC-bestand. Bij lokaal opslaan in Firefox krijg je een download.
+- **Opslaan als** — bewaart een kopie van de planning. Met de experimentele instelling *IFCX openen en opslaan* aan kun je in de desktop-app ook het bestandstype kiezen. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan).
 - **Exporteren** — kaarten per exportformaat, met een omschrijving. Een klik zet het project om en slaat het op, en brengt je terug naar *Start*. Heeft de planning een kring, dan staat de fout in de Backstage en blijf je daar. Is het project aan een resourcebibliotheek gekoppeld, dan staat eronder het vinkje *Bibliotheekbestand ernaast opslaan*; dat werkt alleen bij de IFC-kaart.
 - **Importeren** — bovenaan de kaart *Voortgang bijwerken uit een blad* (uitgeschakeld zonder taken), daaronder de importers die extensies toevoegen.
 - **Afdruk** — de knop *Open afdrukvoorbeeld* brengt je naar het tabblad *Rapport*.
@@ -69,6 +69,13 @@ De knop *Bereken* is dezelfde als op *Start*.
 
 - **Project verplaatsen…** — opent het venster *Project verplaatsen*. Uitgeschakeld zonder projectstartdatum. Zie [Project verplaatsen](docs://howto-project-verplaatsen).
 - **Waarschuwingspaneel** — toont of verbergt het paneel *Waarschuwingen* in de rechterkolom. De knop licht op zolang je het paneel ziet. Aanzetten klapt een ingeklapte kolom uit. Wat erin staat, lees je in [Meldingen en waarschuwingen](docs://ref-meldingen).
+
+### Planning › Planningswijze
+
+- **Handmatig** — plant de geselecteerde taken handmatig: ze houden hun huidige start en einde, en relaties, constraints en de kalender verschuiven ze niet meer. Licht op als alle geselecteerde taken handmatig gepland zijn.
+- **Automatisch** — plant de geselecteerde taken weer automatisch. Licht op als alle geselecteerde taken automatisch gepland zijn.
+
+Beide zijn uitgeschakeld zonder selectie. Een samenvattingstaak en een hammock worden niet handmatig; de app meldt dat. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
 
 ### Planning › Relaties
 
@@ -199,7 +206,7 @@ Deze groep heeft dezelfde naam als die op *Planning*, maar bevat de tekenopties 
 - **Resource-accent** — tekent een dun streepje in de resourcekleur onder elke bladbalk, verdeeld naar rato van de eenheden per dag. Standaard: uit.
 - **Spelingsband** — tekent de groene band na een niet-kritieke balk, tot het laatste einde van de taak. Standaard: aan.
 - **Relatielijnen** — toont of verbergt de relatielijnen tussen taken. Standaard: aan. De keuze hoort bij het document en bij de layout.
-- **Datums bij balken** — zet de begindatum links van elke balk en de einddatum rechts ervan, in je datumnotatie. Een mijlpaal krijgt één datum, tussen het ruitje en de naam. Een naam achter de balk staat achter de einddatum; is er rechts te weinig plek, dan wordt hij afgekapt en vervalt zo nodig de einddatum. Standaard: uit. De keuze geldt voor de app, niet per document.
+- **Datums bij balken** — zet bij elke balk één label met de naam en de datums, zoals *Fundering | 05-01-2026 tot 09-01-2026*, in je datumnotatie. Links van de balk staat niets, zodat binnenkomende relatielijnen vrij blijven. Past het hele label in de balk, dan staat het erin: de naam links, de datums rechts. Loopt de balk buiten beeld, dan telt het deel dat je ziet. In een gesplitste balk of een balk in meer kleuren moeten de naam en de datums elk op een getekend deel van de balk staan, nooit over een pauze heen; elk krijgt de tekstkleur die leesbaar is op de kleur eronder. Past het niet, dan staat het hele label rechts achter de balk; het wordt nooit over de rand van de balk verdeeld. Een mijlpaal krijgt één datum, alleen naast zijn volledige naam. Een taak die op één dag begint en eindigt krijgt één datum; begint of eindigt hij midden op de dag, dan volgen beide tijden, zoals *05-01-2026 10:00 tot 14:00*. Een taak zonder einddatum toont alleen de begindatum. Past het label niet meer in het zichtbare deel van de Gantt, in of rechts van de balk, dan staat alleen de naam er, zoals zonder datums; een mijlpaal met een naam toont dan alleen zijn naam. Een samenvattingsbalk en een hammock dragen hun label altijd rechts achter de balk. Standaard: uit. De keuze geldt voor de app, niet per document.
 
 ## Instellingen
 

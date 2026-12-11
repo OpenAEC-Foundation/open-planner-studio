@@ -25,6 +25,7 @@ import {
   buildNestedCfb, buildVarMetaBytes, concatBytes, encodeCompObjFileFormat, encodePropsEntries,
   encodePropsSingleByteEntry, minimalMpp14Bytes, mppTimestampBytes, type CfbTreeNode,
 } from './mppFixtures';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exitCode?: number };
 const S = () => useAppStore.getState();
@@ -497,7 +498,7 @@ async function main(): Promise<void> {
   eq('2a drie taken ingelezen', result.tasks.map(t => t.name), ['Fundering', 'Deelproject installaties', 'Oplevering (extern)']);
   eq('2b verslag', result.msProjectReport, {
     format: 'mpp', baselines: 4, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 3, notes: 4, hyperlinks: 2, fixedCosts: 1, resourceRates: 1,
-    subprojects: 1, externalTasks: 1, manualTasks: 0, levelingDelays: 0, inactiveTasks: 0,
+    subprojects: 1, externalTasks: 1, manualTasks: 0, manualScheduleTexts: 0, levelingDelays: 0, inactiveTasks: 0,
   });
   // Aantekeningen en baselines ontbreken nog; de kritiekgrens komt wel mee.
   eq('2c taakaantekening niet overgenomen', result.tasks[0]?.description ?? '', '');
@@ -754,9 +755,10 @@ async function main(): Promise<void> {
   numericBaseline.tasks[0].vars = { 27: int32(4800), 43: emptyDates[2][1] };
   numericBaseline.assignments[0].vars = { 32: double(500), 146: emptyDates[3][1] };
   eq('7 duur en kosten naast lege datums blijven tellen, dezelfde baseline één keer', (await readFixture(numericBaseline)).msProjectReport?.baselines, 1);
+  checkVoltooid();
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mpp-open-notice: ${f}`);
     process.exitCode = 1;

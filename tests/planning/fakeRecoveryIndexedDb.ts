@@ -1,25 +1,11 @@
-// Gedeelde headless IndexedDB-dubbel voor `recoveryStore` (web-backend). Eén bron i.p.v. zeven kopieën:
-// sinds 2026-10-07 gebruikt crashherstel twee object-stores in één transactie (`records` voor snapshots
-// en manifesten, `xer-archives` voor de content-adressed XER-archiefblobs), plus `getAllKeys` en `get`.
-// Recovery-DB v3 voegt een niet-unieke kind-index toe; indexlezingen tellen ook mee in onRead.
-//
-// Bewust minimaal en met dezelfde eigenaardigheid als de oude dubbels: `oncomplete` volgt in een
-// microtask na de eerste put/delete. Alle writes van één ronde gebeuren synchroon in dezelfde callback,
-// dus de inhoud is compleet vóór die microtask. Waarden worden met `structuredClone` opgeslagen, zoals
-// een echte IndexedDB doet (een `Uint8Array` blijft een `Uint8Array`).
-
 export interface FakeRecoveryIdbHooks {
-  /** Per geopende transactie (`readonly` of `readwrite`). */
   onTransaction?(mode: string): void;
   onOpen?(database: string, version: number | undefined): void;
-  /** Per put: de store, de nieuwe waarde en de vorige waarde onder dezelfde sleutel. */
   onPut?(store: string, value: { id: string }, previous: unknown): void;
-  /** Per leesverzoek (ook index): store, methode en uitkomst. Throw simuleert een IDB-leesfout. */
   onRead?(store: string, method: string, result: unknown): void;
 }
 
 export interface FakeRecoveryIdb {
-  /** De records per object-store (wordt lui aangemaakt). */
   store(name: string, database?: string): Map<string, unknown>;
   databases: Map<string, { version: number; stores: Set<string> }>;
 }
@@ -41,7 +27,29 @@ function request<T>(initial: T, compute: () => T, observe?: (result: T) => void)
   return req;
 }
 
+export function installTestRecoverySession(): void {
+  if (typeof sessionStorage === 'undefined') {
+    const values = new Map<string, string>();
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    } });
+  }
+  if (typeof navigator !== 'undefined' && navigator.locks) return;
+  const held = new Set<string>();
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: {
+    async request(name: string, _options: unknown, callback: (lock: object | null) => unknown) {
+      if (held.has(name)) return callback(null);
+      held.add(name);
+      try { return await callback({ name }); }
+      finally { held.delete(name); }
+    },
+  } } });
+}
+
 export function installFakeRecoveryIndexedDb(hooks: FakeRecoveryIdbHooks = {}): FakeRecoveryIdb {
+  installTestRecoverySession();
   const databases = new Map<string, { version: number; stores: Set<string> }>();
   const stores = new Map<string, Map<string, unknown>>();
   const indexes = new Map<string, Map<string, string>>();
@@ -95,7 +103,6 @@ export function installFakeRecoveryIndexedDb(hooks: FakeRecoveryIdbHooks = {}): 
             },
           }),
         };
-        // Een readonly-transactie zonder writes: de echte IndexedDB voltooit hem ook.
         if (mode === 'readonly') queueMicrotask(() => queueMicrotask(() => tx.oncomplete?.()));
         return tx;
       },
