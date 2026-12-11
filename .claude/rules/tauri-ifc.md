@@ -416,7 +416,8 @@ voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustm
 volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
 herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
 pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht
-(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint; Opslaan, Opslaan als,
+(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint, zolang een tabblad hem
+draagt (ook een kopie waarvan het origineel vóór die paint sloot); Opslaan, Opslaan als,
 Exporteren, de MCP-export (`planner_export_ifc`) en een expliciete herstelronde (`flushRecoveryNow`, via
 `untilAllSourcesSettled`) starten hem meteen. Opslaan en exporteren wachten alleen op
 de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding

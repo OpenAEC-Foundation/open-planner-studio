@@ -2,7 +2,7 @@ import type { RecoverySourceCopy } from './recoverySourceCopies';
 import { createSerialQueue } from '@/services/asyncUtil';
 import { ifcSourceMetaFields, sameRecoveryIfcSource } from './recoveryIfcSource';
 import { ifcxMetaFields, sameRecoveryIfcx } from './recoveryIfcx';
-import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { foreignSourceTargetOf } from '@/services/ifc/foreign/foreignSourceMark';
 import {
@@ -10,6 +10,7 @@ import {
   type RecoveryArchiveSupplier, type RecoveryDocContent, type RecoveryDocMetadata, type RecoverySaveInput, type RecoveryWritten,
 } from './recoveryStore';
 import { decodeXerSourceArchive } from '@/services/xerSourceArchive';
+import type { RecoveryBlockedDocument } from './recoveryFlush';
 import type { RecoverySnapshot } from './recoverySnapshotInput';
 import { pendingIfcSourceSha256, serializeWithReplacementPlan, type RecoveryReplacementSnapshot } from './recoveryPendingSource';
 import { hasSharedGlobalIds, type RecoverySnapshotIdentities } from './recoveryIdentity';
@@ -133,7 +134,7 @@ export class RecoveryDeltaTracker {
   private committed = new Map<string, SnapshotIdentities>();
   private recordedPending: ReadonlyMap<string, string> = new Map();
   private upserted = new Map<string, SnapshotIdentities>();
-  private readonly skipped = new Set<string>();
+  private readonly skipped = new Map<string, RecoveryBlockedDocument>();
   private readonly queue = createSerialQueue();
 
   runExclusive<T>(action: () => Promise<T>): Promise<T> {
@@ -160,9 +161,9 @@ export class RecoveryDeltaTracker {
     documents: readonly RecoverySourceDocument[],
     serialize: SerializeRecovery,
   ): Promise<RecoverySaveInput | null> {
+    this.skipped.clear();
     const delta = this.delta(activeDocumentId, documents);
     if (!delta.needsPersist) return null;
-    this.skipped.clear();
     for (const document of delta.changedDocuments) {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
@@ -176,9 +177,12 @@ export class RecoveryDeltaTracker {
           const snapshot = snapshotOf(output, tracked);
           this.serialized.set(document.id, { source: comparisonSource(document.source), ...snapshot });
         } catch (error) {
-          if (!(error instanceof IfcCalendarTimePrecisionError)) throw error;
-          this.skipped.add(document.id);
-          console.warn('Crashherstel slaat een document met een niet-schrijfbare kalender over; de vorige snapshot blijft staan.', document.id, error);
+          if (!(error instanceof IfcCalendarTimePrecisionError || error instanceof IfcMissingReferenceError)) throw error;
+          const identity = { id: document.id, name: document.source.project.name };
+          this.skipped.set(document.id, error instanceof IfcMissingReferenceError
+            ? { ...identity, kind: 'missing-reference', reference: error.referenceKey }
+            : { ...identity, kind: 'calendar-precision', minutes: error.minutes });
+          console.warn('Crashherstel slaat een document dat niet als IFC kan worden opgeslagen over; de vorige snapshot blijft staan.', document.id, error);
         }
       }
     }
@@ -227,6 +231,10 @@ export class RecoveryDeltaTracker {
     return documents.some(d => d.id === id) ? id : documents[0]?.id ?? null;
   }
 
+  get skippedDocuments(): readonly RecoveryBlockedDocument[] {
+    return [...this.skipped.values()];
+  }
+
   get hasPersistedSnapshot(): boolean {
     return this.persisted !== null;
   }
@@ -261,7 +269,7 @@ export class RecoveryDeltaTracker {
       activeDocumentId,
       documents: documents.map(document => this.manifestDocument(document)),
       upserts,
-      ...(this.skipped.size > 0 ? { skippedDocumentIds: new Set(this.skipped) } : {}),
+      ...(this.skipped.size > 0 ? { skippedDocumentIds: new Set(this.skipped.keys()) } : {}),
       ...(archives.size > 0 ? { archives } : {}),
       ifcSourceCopies: new Map(documents.flatMap(d => d.sourceCopy ? [[d.id, d.sourceCopy] as const] : [])),
     };

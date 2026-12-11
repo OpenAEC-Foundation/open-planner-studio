@@ -22,7 +22,7 @@ import {
   classifyResourceOnOpen,
 } from '@/services/library';
 import { markScheduleStale } from './transaction';
-import { applyDerivedResults } from './viewRows';
+import { applyDerivedResults, frozenViewRows } from './viewRows';
 import type { UIState } from './slices/types';
 import type { DocumentPayload } from './documentContract';
 import { isFreshImportOrigin } from './documentContract';
@@ -73,7 +73,7 @@ export function applyActivationSignals(
 }
 
 export function applyActivationResults(s: ActivationResultsState, activation: DocumentActivationMaterialization): void {
-  applyDerivedResults(s, activation);
+  applyDerivedResults(s, activation, { copyViewRows: false });
   applyActivationSignals(s, activation.signals);
 }
 
@@ -246,7 +246,7 @@ export function materializeLibraryBoundary(input: {
   refreshed.payload.resourceLoadResult = resourceLoadResult;
   return {
     payload: refreshed.payload,
-    viewRows: derivePayloadViewRows(refreshed.payload),
+    viewRows: frozenViewRows(derivePayloadViewRows(refreshed.payload)),
     resourceLoadResult,
     signals: {
       refreshed: refreshedCount,
