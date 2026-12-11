@@ -1721,8 +1721,8 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(step.getState().fileFormat, 'ifc');
     await step.getState().saveFileAs();
     assert.equal(pickerCalls, 1, 'een IFC-document gebruikt de kiezer zoals main');
-    assert.deepEqual(errors(step), ['ifcx.nameMismatch'], 'de kiezer gaf kopie.ifcx terug: niet bij het formaat');
-    assert.equal(writes, 0, 'niets naar dat doel geschreven');
+    assert.deepEqual(errors(step), [], 'de kiezer gaf kopie.ifcx terug en had het al leeggemaakt: geen weigering (knownbug 2366)');
+    assert.equal(writes, 1, 'de planning staat als IFC in het gekozen bestand');
     await step.getState().openOpenedFile({ name: 'gevel.ifcx', content: '', bytes: facade, ref: null });
     await settledAfterOpen(step);
     assert.equal(step.getState().filePath, null);
@@ -1769,6 +1769,62 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     delete win.showOpenFilePicker; delete win.showSaveFilePicker;
     if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
     else Reflect.deleteProperty(globalThis, 'document');
+  }
+});
+
+await check('browser (knownbug 2411, 2366): de opslaankiezer heeft het gekozen bestand al leeggemaakt; de app weigert die handle niet om een naam op .ifcx of om het open IFCX-model, maar schrijft wat gevraagd is', async () => {
+  const win = window as unknown as Record<string, unknown>;
+  const written = new Map<FileSystemFileHandle, string>();
+  const pickedFile = (name: string, entry: object = {}) => {
+    const chunks: string[] = [];
+    const handle = { kind: 'file', name, entry,
+      getFile: async () => new File([], name),
+      createWritable: async () => ({
+        write: async (data: string | Uint8Array) => { chunks.push(typeof data === 'string' ? data : text(data)); },
+        close: async () => { written.set(handle as unknown as FileSystemFileHandle, chunks.join('')); },
+        abort: async () => {},
+      }),
+      queryPermission: async () => 'granted', requestPermission: async () => 'granted',
+      isSameEntry: async (other: { entry?: object }) => other?.entry === entry,
+    };
+    return handle as unknown as FileSystemFileHandle;
+  };
+  let picked = pickedFile('gevel.ifcx');
+  win.showOpenFilePicker = async () => [];
+  win.showSaveFilePicker = async () => picked;
+  try {
+    const store = (await newApp(IFCX_ON)).store;
+    await store.getState().openOpenedFile({ name: 'stap.ifc', content: text(ownStep), ref: null });
+    await settledAfterOpen(store);
+    const stepTab = store.getState().activeDocumentId;
+    clearNotices(store);
+    await store.getState().saveFileAs();
+    assert.deepEqual(errors(store), [], 'geen weigering na de kiezer: het bestand was al leeg');
+    assert(isStep(new TextEncoder().encode(written.get(picked) ?? '')), 'de planning staat als IFC in het gekozen bestand, niet 0 bytes');
+    assert.equal(store.getState().fileHandle, picked);
+    assert.equal(store.getState().fileFormat, 'ifc');
+    const notice = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.nameMismatchWritten');
+    assert.equal(notice?.severity, 'info');
+    assert.deepEqual(notice?.params, { file: 'gevel.ifcx' });
+    const modelEntry = {};
+    const modelHandle = pickedFile('model.ifcx', modelEntry);
+    await store.getState().openOpenedFile({ name: 'model.ifcx', content: '', bytes: facade, ref: { kind: 'handle', handle: modelHandle } });
+    await settledAfterOpen(store);
+    assert.equal(store.getState().ifcxReferences?.modelSource?.sha256, hash(facade));
+    assert.equal(await store.getState().foreignTargetCheck(null)({ kind: 'handle', handle: modelHandle }), true,
+      'een handle die de kiezer niet leegmaakte, blijft geweigerd als model van een open IFCX-planning');
+    store.getState().switchDocument(stepTab);
+    for (const format of ['csv', 'ifc'] as const) {
+      picked = pickedFile('model.ifcx', modelEntry);
+      clearNotices(store);
+      await store.getState().exportAs(format);
+      assert.deepEqual(errors(store), [], `${format}: geen weigering na de kiezer`);
+      const content = written.get(picked);
+      assert(content && content.length > 0, `${format}: het gekozen model kreeg de export, niet 0 bytes`);
+      if (format === 'ifc') assert(isStep(new TextEncoder().encode(content)));
+    }
+  } finally {
+    delete win.showOpenFilePicker; delete win.showSaveFilePicker;
   }
 });
 

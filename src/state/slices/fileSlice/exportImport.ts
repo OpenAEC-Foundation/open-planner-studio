@@ -511,8 +511,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   const exportTargetChecks = (snapshot: AppState) => {
     const foreignCheck = foreignTargetCheck(snapshot.activeDocumentId, { ownFileToSave: true });
     let inactiveAtTarget = false;
-    const refuseTarget: SaveTargetCheck = async target => {
-      if ((await foreignCheck(target)) || refuseChangedExport(snapshot)) return true;
+    const refuseTarget: SaveTargetCheck = async (target, emptiedByPicker) => {
+      if ((await foreignCheck(target, emptiedByPicker)) || refuseChangedExport(snapshot)) return true;
       inactiveAtTarget = get().activeDocumentId !== snapshot.activeDocumentId;
       return false;
     };

@@ -132,9 +132,9 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     { permission, ownFileToSave = false }: { permission?: ReturnType<typeof exportTargetPermission>; ownFileToSave?: boolean } = {},
   ): SaveTargetCheck => {
     const readers = permission ? capturedTargetReaders(permission.chosenTarget.current, writeTargetReaders) : writeTargetReaders;
-    return async (target) => {
+    return async (target, emptiedByPicker = false) => {
       const reason = await refusedWriteTarget(get(), target,
-        { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission });
+        { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission, ...(emptiedByPicker ? { emptiedByPicker } : {}) });
       if (!reason) return false;
       const ownFile = ownFileToSave && reason === 'open-source' && ifcForeignContentEnabled(get().ui.featureFlags);
       get().notify(reason === 'open-document'
