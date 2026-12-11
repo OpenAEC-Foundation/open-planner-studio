@@ -49,6 +49,47 @@ function ok(label: string, value: boolean): void {
   if (!value) diffs.push(`${label}: verwacht waar, kreeg onwaar`);
 }
 
+function releasedParseTaskGridTsv(text: string): string[][] | 'tsvQuote' | 'tsvRectangle' {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let inQuotes = false;
+  let afterQuote = false;
+  const endCell = () => { row.push(cell); cell = ''; afterQuote = false; };
+  const endRow = () => { endCell(); rows.push(row); row = []; };
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (inQuotes) {
+      if (char === '"') {
+        if (text[index + 1] === '"') { cell += '"'; index++; }
+        else { inQuotes = false; afterQuote = true; }
+      } else {
+        cell += char;
+      }
+      continue;
+    }
+    if (afterQuote && char !== '\t' && char !== '\r' && char !== '\n') return 'tsvQuote';
+    if (char === '"') {
+      if (cell !== '') return 'tsvQuote';
+      inQuotes = true;
+    } else if (char === '\t') {
+      endCell();
+    } else if (char === '\n') {
+      endRow();
+    } else if (char === '\r') {
+      if (text[index + 1] !== '\n') return 'tsvQuote';
+      endRow();
+      index++;
+    } else {
+      cell += char;
+    }
+  }
+  if (inQuotes) return 'tsvQuote';
+  endRow();
+  const width = rows[0]?.length ?? 0;
+  return rows.some(candidate => candidate.length !== width) ? 'tsvRectangle' : rows;
+}
+
 {
   const matrix = [
     ['', 'a\tb', 'regel 1\nregel 2'],
@@ -64,9 +105,11 @@ function ok(label: string, value: boolean): void {
   eq('TSV behoudt CRLF binnen quotes', parseTaskGridTsv('"a\r\nb"\tc'), { ok: true, value: [['a\r\nb', 'c']] });
   eq('TSV: één regeleinde aan het slot sluit het blok af, een lege rij ervoor blijft',
     parseTaskGridTsv('a\r\n\r\n'), { ok: true, value: [['a'], ['']] });
-  eq('TSV: een kolom met een lege slotcel krijgt een extra regeleinde en komt heel terug',
-    [serializeTaskGridTsv([['Install frame'], ['']]), parseTaskGridTsv(serializeTaskGridTsv([['Install frame'], ['']]))],
-    ['Install frame\r\n\r\n', { ok: true, value: [['Install frame'], ['']] }]);
+  const finalEmpty = serializeTaskGridTsv([['Install frame'], ['']]);
+  eq('TSV: een kolom met een lege slotcel schrijft die cel als "" en komt heel terug',
+    [finalEmpty, parseTaskGridTsv(finalEmpty)], ['Install frame\r\n""', { ok: true, value: [['Install frame'], ['']] }]);
+  eq('TSV: de lezer van v2026.48.0 leest die kopie ook als een waarde en een lege cel',
+    releasedParseTaskGridTsv(finalEmpty), [['Install frame'], ['']]);
   eq('TSV: zonder lege slotcel blijft de kopie zonder regeleinde aan het slot',
     [serializeTaskGridTsv([['Ruwbouw']]), serializeTaskGridTsv([['a', ''], ['', '']])], ['Ruwbouw', 'a\t\r\n\t']);
   eq('TSV: één lege cel blijft één lege cel', parseTaskGridTsv(serializeTaskGridTsv([['']])), { ok: true, value: [['']] });
@@ -1402,12 +1445,16 @@ function newRowRuntime(withTemplate: boolean) {
     projectId: state.project.id,
     tasksById: new Map(tasks.map(task => [task.id, task])),
     relationIndex: buildTaskRelationIndex(tasks, state.sequences, state.cpmResult),
-    assignmentsByTaskId: new Map(),
-    resourcesById: new Map(),
+    assignmentsByTaskId: new Map(state.tasks.map(task => [
+      task.id, state.assignments.filter(assignment => assignment.taskId === task.id),
+    ] as const)),
+    resourcesById: new Map(state.resources.map(resource => [resource.id, resource])),
     baselinesById: new Map(),
     scheduleStale: state.scheduleStale,
     wbsAutoNumber: state.project.wbsAutoNumber === true,
     effectiveHoursPerDay: () => 8,
+    taskTypesUnlocked: state.ui.showTaskTypes || state.taskTypesVisible,
+    numberLocale: 'nl-NL',
   };
   const descriptors = new Map(buildTaskColumnRegistry({
     projectId: state.project.id, activityCodeTypes: [], customFieldDefs: [], baselines: [],
@@ -1663,6 +1710,48 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
   eq('Een overlooprij met de standaardduur van een nieuwe taak wordt toch een taak',
     ['created' in result ? result.created?.map(id => newRowCell(id, nrDuration)) : result, newRowCell(last, nrDuration)],
     [['5d'], '5d']);
+}
+
+{
+  const { last } = newRowPlan();
+  S().updateTask(last, { isHammock: true });
+  const hammock = taskColumnId('task.isHammock');
+  const manual = taskColumnId('task.manuallyScheduled');
+  const scheduleFinish = taskColumnId('task.time.scheduleFinish');
+  const env = newRowEnvironment({ rowKey: last, columnId: hammock }, { columns: [hammock, manual, scheduleFinish] });
+  const converted = planTaskGridPaste('Nee\tJa\tTBD', env, { skipReadOnlyCells: true });
+  eq('Wordt een hamocktaak in hetzelfde blok handmatig, dan meldt de app een onleesbaar gepland einde',
+    converted.ok ? 'geplakt' : converted.errors.map(error => error.columnId), [scheduleFinish]);
+  eq('Blijft de taak een hamock, dan slaat de app dat einde over',
+    planTaskGridPaste('Ja\tJa\tTBD', env, { skipReadOnlyCells: true }).ok, true);
+}
+
+{
+  const { last } = newRowPlan();
+  useAppStore.setState(state => { state.ui.showTaskTypes = true; });
+  const labor = S().addResource({ name: 'Timmerman', type: 'LABOR', description: '', maxUnits: 1 });
+  S().assignResource(last, labor, 1);
+  S().runCPM();
+  const resources = taskColumnId('assignment.resources');
+  const work = taskColumnId('assignment.remainingWork');
+  const columns = [nrName, resources, work];
+  const workOnly = copyTaskGridSelection(newRowEnvironment({ rowKey: last, columnId: work }, { columns }));
+  const planned = workOnly.ok
+    ? planTaskGridPaste(workOnly.value, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: work }, { columns }),
+      { skipReadOnlyCells: true })
+    : workOnly;
+  eq('Alleen resterend werk in de spookregel maakt geen taak zonder toewijzing',
+    planned.ok ? [planned.value.newTaskIds ?? [], planned.value.writes.length] : planned.errors, [[], 0]);
+  const both = copyTaskGridSelection(newRowEnvironment(
+    { rowKey: last, columnId: resources }, { columns, end: { rowKey: last, columnId: work } }));
+  const together = both.ok
+    ? newRowPaste(both.value, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: resources }, { columns }))
+    : both;
+  const created = 'created' in together ? together.created?.[0] : undefined;
+  eq('Resource en werk samen maken de taak met haar toewijzing',
+    [created !== undefined, S().assignments.filter(assignment => assignment.taskId === created).map(a => a.resourceId)],
+    [true, [labor]]);
+  useAppStore.setState(state => { state.ui.showTaskTypes = false; });
 }
 
 {

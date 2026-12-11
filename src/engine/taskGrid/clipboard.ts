@@ -4,9 +4,9 @@ import { copyGridEditorValue, parseGridEditorText, type TaskGridBooleanLabels } 
 import { gridSelectionCells, type GridCellAddress, type GridSelectionState } from './selection';
 import { exactLagTokens, withExactLags, type ExactLagCell, type TaskGridExactLags } from './exactLagClipboard';
 import { isGhostTaskId, newRowKey, newRowTaskId } from './ghostRow';
-import { WRITABILITY_CONTROLLER_COLUMN_IDS } from './taskEditPlan';
+import { WRITABILITY_CONTROLLER_COLUMN_IDS, writabilityControllerStates, type WritabilityControllerEdit } from './taskEditPlan';
 import type { TaskGridRowIndex } from './rowIndex';
-import type { ConstraintType, Task } from '@/types/task';
+import type { Task } from '@/types/task';
 import type { DateNotation } from '@/types/view';
 import type {
   AssignmentWorkPasteIntent,
@@ -55,8 +55,9 @@ function quoteTsvCell(value: string): string {
 }
 
 export function serializeTaskGridTsv(matrix: readonly (readonly string[])[]): string {
-  const text = matrix.map(row => row.map(quoteTsvCell).join('\t')).join('\r\n');
-  return text.endsWith('\n') ? `${text}\r\n` : text;
+  const lines = matrix.map(row => row.map(quoteTsvCell).join('\t'));
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines[lines.length - 1] = '""';
+  return lines.join('\r\n');
 }
 
 export function parseTaskGridTsv(text: string): GridResult<string[][], readonly CellValidationError[]> {
@@ -253,22 +254,6 @@ interface TaskGridPasteOptions {
   skipGhostRows?: boolean;
 }
 
-const isConstraintType = (value: unknown): value is ConstraintType => typeof value === 'string' && value !== '';
-
-function withPastedController(task: Task, columnId: TaskColumnId, value: unknown): Task {
-  switch (columnId) {
-    case 'task.isMilestone':
-      return typeof value === 'boolean' ? { ...task, isMilestone: value } : task;
-    case 'task.isHammock':
-      return typeof value === 'boolean' ? { ...task, isHammock: value } : task;
-    case 'task.constraint.type':
-      return isConstraintType(value) ? { ...task, constraint: { ...task.constraint, type: value } } : task;
-    case 'task.constraint2.type':
-      return { ...task, constraint2: isConstraintType(value) ? { ...task.constraint2, type: value } : undefined };
-    default:
-      return task;
-  }
-}
 
 export function planTaskGridPaste(
   text: string,
@@ -289,7 +274,7 @@ export function planTaskGridPaste(
   const modeOffset = target.value.columns.findIndex(id => id === 'task.manuallyScheduled');
   const modeDescriptor = modeOffset >= 0 ? environment.descriptors.get(target.value.columns[modeOffset]) : undefined;
   const controllerOffsets = target.value.columns.flatMap((id, offset) => (
-    id !== 'task.manuallyScheduled' && WRITABILITY_CONTROLLER_COLUMN_IDS.has(id) ? [offset] : []));
+    WRITABILITY_CONTROLLER_COLUMN_IDS.has(id) ? [offset] : []));
   const newRowIds = new Set(target.value.newTaskIds);
   const rowsWithData = new Set<string>();
   const writes: GridWriteIntent[] = [];
@@ -320,15 +305,16 @@ export function planTaskGridPaste(
       ? withManualScheduling(task, manualAfterPaste)
       : task;
     const isNewRow = newRowIds.has(task.id);
-    let controlledTask = modeTask;
+    const controllerEdits: WritabilityControllerEdit[] = [];
     for (const offset of controllerOffsets) {
       const controller = environment.descriptors.get(target.value.columns[offset]);
       const text = sourceRow[offset % sourceColumns];
       if (!controller?.available(environment.context) || (isNewRow && text.trim() === '')) continue;
       const value = parseGridEditorText(controller, text, task, environment.context, environment.dateNotation,
         environment.booleanLabels);
-      if (value.ok) controlledTask = withPastedController(controlledTask, controller.id, value.value);
+      if (value.ok) controllerEdits.push({ columnId: controller.id, value: value.value });
     }
+    const controlledStates = writabilityControllerStates(task, controllerEdits);
     for (let columnOffset = 0; columnOffset < target.value.columns.length; columnOffset++) {
       const columnId = target.value.columns[columnOffset];
       const cell = { rowKey, columnId };
@@ -351,11 +337,11 @@ export function planTaskGridPaste(
           writes.push({ kind: 'assignment-work-paste', taskId: task.id, columnId, sources });
         }
         sources.push({ text: source, rowKey, numberLocale: environment.context.numberLocale });
-        if (isNewRow) rowsWithData.add(task.id);
         continue;
       }
-      const readOnlyAfterPaste = typeof descriptor.readOnly === 'function'
-        && descriptor.readOnly(task, environment.context) && descriptor.readOnly(controlledTask, environment.context);
+      const { readOnly } = descriptor;
+      const readOnlyAfterPaste = typeof readOnly === 'function'
+        && controlledStates.every(state => readOnly(state, environment.context));
       const staysReadOnly = options.skipReadOnlyCells === true && readOnlyAfterPaste;
       const parsedValue = parseGridEditorText(
         descriptor, source, columnId === 'task.time.scheduleDuration' ? durationTask : task,
