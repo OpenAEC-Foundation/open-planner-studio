@@ -71,6 +71,7 @@ import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, Pr
 import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
 import { durationUnitNotices, planDurationUnitChange, type DurationUnitOutcome } from '../durationUnitBulk';
+import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
 
 export interface ManualSchedulingOutcome {
   changed: string[];
@@ -872,19 +873,20 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
   },
 
   setTasksDurationUnit: (ids, unit) => {
-    const { patches, outcome } = planDurationUnitChange(get(), ids, unit);
-    const apply = ({ id, patch }: (typeof patches)[number]) => get().updateTask(id, patch);
-    if (patches.length === 1) apply(patches[0]);
-    else if (patches.length > 1) {
-      createBatchTransactions({ store, runtime }).withTransaction(() => { for (const patch of patches) apply(patch); });
+    const { conversions, outcome } = planDurationUnitChange(get(), ids, unit);
+    let lost = 0;
+    if (conversions.length > 0) {
+      runtime.mutate(set, (s) => {
+        for (const { id, conversion, calendar } of conversions) {
+          const idx = taskIndexById(s, id);
+          if (idx >= 0 && applyTaskUnitConversion(s.tasks[idx], conversion, calendar)) lost++;
+        }
+        return { stale: true };
+      });
     }
-    const after = new Map(get().tasks.map(task => [task.id, task]));
-    for (const { id } of patches) {
-      const task = after.get(id);
-      if (task?.time.durationUnit === unit) outcome.converted.push(id);
-      else if (task) outcome.refused.push({ id, name: task.name });
-    }
+    if (lost > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lost);
     for (const notice of durationUnitNotices(outcome)) get().notify(notice);
+    get().recomputeViewRows();
     return outcome;
   },
 

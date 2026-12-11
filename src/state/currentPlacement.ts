@@ -1,20 +1,33 @@
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
+import type { Task } from '@/types/task';
+import { shownFinish, shownStart } from '@/utils/taskDates';
+import type { TaskPlacement } from '@/utils/taskDurationInput';
 import type { AppState } from './appStore';
 
-type PlacementSource = Pick<AppState, 'tasks' | 'sequences' | 'project' | 'calendar' | 'calendars' | 'scheduleStale'>;
+type PlacementSource = Pick<AppState, 'tasks' | 'sequences' | 'project' | 'calendar' | 'calendars' | 'scheduleStale' | 'cpmResult'>;
 
-export type PlacedStartOf = (taskId: string) => string | null | undefined;
+export type PlacementOf = (taskId: string) => TaskPlacement | null | undefined;
 
-export function placedStartOf(state: PlacementSource): PlacedStartOf {
-  if (!state.scheduleStale) return () => undefined;
-  let starts: Map<string, string> | null | undefined;
+function placementFrom(tasks: readonly Task[], resumes: Readonly<Record<string, string>> | undefined): PlacementOf {
+  const byId = new Map(tasks.map(task => [task.id, task]));
   return (taskId) => {
-    if (starts === undefined) {
+    const task = byId.get(taskId);
+    if (!task) return undefined;
+    const resume = resumes?.[taskId];
+    return { start: shownStart(task), finish: shownFinish(task), ...(resume ? { resume } : {}) };
+  };
+}
+
+export function placementOf(state: PlacementSource): PlacementOf {
+  if (!state.scheduleStale) return placementFrom(state.tasks, state.cpmResult?.remainingStartByTaskId);
+  let solved: PlacementOf | null | undefined;
+  return (taskId) => {
+    if (solved === undefined) {
       const tasks = cloneTasksForSolve(state.tasks);
       const result = solveProject(solveInputFor(state.project, tasks, state.sequences, state.calendar, state.calendars));
-      starts = result.error ? null : new Map(tasks.map(task => [task.id, task.time.earlyStart || task.time.scheduleStart]));
+      solved = result.error ? null : placementFrom(tasks, result.remainingStartByTaskId);
     }
-    return starts === null ? null : starts.get(taskId) ?? null;
+    return solved === null ? null : solved(taskId);
   };
 }

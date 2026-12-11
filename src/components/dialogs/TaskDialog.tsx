@@ -37,6 +37,7 @@ import { TaskAssignmentsSection } from '@/components/task-sections/TaskAssignmen
 import { TaskWorkRuleField } from '@/components/task-sections/TaskWorkRuleField';
 import { TaskCodesFieldsSection } from '@/components/task-sections/TaskCodesFieldsSection';
 import { TaskDurationField } from '@/components/task-sections/TaskDurationField';
+import { durationUnitPatch } from '@/utils/durationUnitChange';
 import { TASK_PROPERTIES_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { defaultTaskMeasure } from '@/state/newTaskMeasure';
 
@@ -343,7 +344,10 @@ export function TaskDialog() {
             </Field>
 
             <Field label={t('duration.label')}>
-              <TaskDurationField task={draft} calendar={effCal} onChange={onChange} />
+              <TaskDurationField
+                task={draft} calendar={effCal} onChange={onChange}
+                onConvertUnit={(_, conversion) => onChange(durationUnitPatch(conversion))}
+              />
             </Field>
           </div>
           <TaskWorkRuleField

@@ -1,8 +1,10 @@
 import { leafTaskIdsOf } from '@/engine/scheduler/summaryProgress';
-import type { Task, TaskDurationUnit } from '@/types/task';
-import { durationUnitChange, durationUnitPatch } from '@/utils/durationUnitChange';
+import type { WorkCalendar } from '@/types/calendar';
+import type { TaskDurationUnit } from '@/types/task';
+import { durationUnitChange } from '@/utils/durationUnitChange';
+import type { TaskUnitConversion } from '@/utils/taskDurationInput';
 import { effectiveCalendarOf, profileCountsWorkdays } from '@/utils/taskDuration';
-import { placedStartOf } from './currentPlacement';
+import { placementOf } from './currentPlacement';
 import { HOUR_TASKS_HELP_ARTICLE_ID } from './helpArticles';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from './refusalNotice';
 import type { NotificationDetailLine, NotifyInput } from './slices/types';
@@ -19,15 +21,14 @@ export interface DurationUnitOutcome {
   fixedWork: NamedTask[];
   stale: NamedTask[];
   notExact: NamedTask[];
-  refused: NamedTask[];
 }
 
 export interface DurationUnitPlan {
-  patches: { id: string; patch: Partial<Task> }[];
+  conversions: { id: string; conversion: TaskUnitConversion; calendar: WorkCalendar }[];
   outcome: DurationUnitOutcome;
 }
 
-type DurationUnitSource = Parameters<typeof placedStartOf>[0];
+type DurationUnitSource = Parameters<typeof placementOf>[0];
 
 export function planDurationUnitChange(
   source: DurationUnitSource,
@@ -36,17 +37,17 @@ export function planDurationUnitChange(
 ): DurationUnitPlan {
   const byId = new Map(source.tasks.map(task => [task.id, task]));
   const countsWorkdays = profileCountsWorkdays(source.project);
-  const placedStart = placedStartOf(source);
+  const placement = placementOf(source);
   const plan: DurationUnitPlan = {
-    patches: [],
-    outcome: { unit, converted: [], derived: [], fixedWork: [], stale: [], notExact: [], refused: [] },
+    conversions: [],
+    outcome: { unit, converted: [], derived: [], fixedWork: [], stale: [], notExact: [] },
   };
   for (const id of leafTaskIdsOf(ids, byId)) {
     const task = byId.get(id);
     if (!task) continue;
     const calendar = effectiveCalendarOf(task, source.calendar, source.calendars);
     const change = durationUnitChange(task, unit, {
-      calendar, countsWorkdays, defaultWorkRule: source.project.defaultWorkRule, placedStart: placedStart(id),
+      calendar, countsWorkdays, defaultWorkRule: source.project.defaultWorkRule, placement: placement(id),
     });
     const named = { id: task.id, name: task.name };
     if (change.kind === 'derived') plan.outcome.derived.push(named);
@@ -54,7 +55,8 @@ export function planDurationUnitChange(
     else if (change.kind === 'stale') plan.outcome.stale.push(named);
     else if (change.kind === 'notExact') plan.outcome.notExact.push(named);
     else if (change.kind === 'change') {
-      plan.patches.push({ id, patch: durationUnitPatch(change.conversion) });
+      plan.conversions.push({ id, conversion: change.conversion, calendar });
+      plan.outcome.converted.push(id);
     }
   }
   return plan;
@@ -72,14 +74,12 @@ function skippedLines(outcome: DurationUnitOutcome): NotificationDetailLine[] {
   count('notifications.durationUnitSkippedFixedWork', outcome.fixedWork);
   count('notifications.durationUnitSkippedStale', outcome.stale);
   count('notifications.durationUnitSkippedNotExact', outcome.notExact);
-  count('notifications.durationUnitSkippedRefused', outcome.refused);
-  const untouched = [...outcome.notExact, ...outcome.refused];
-  if (untouched.length > 0) lines.push(...refusedNamesLine(untouched.map(task => shortName(task.name)), 'untouched'));
+  if (outcome.notExact.length > 0) lines.push(...refusedNamesLine(outcome.notExact.map(task => shortName(task.name)), 'untouched'));
   return lines;
 }
 
 function skippedTasks(outcome: DurationUnitOutcome): NamedTask[] {
-  return [...outcome.derived, ...outcome.fixedWork, ...outcome.stale, ...outcome.notExact, ...outcome.refused];
+  return [...outcome.derived, ...outcome.fixedWork, ...outcome.stale, ...outcome.notExact];
 }
 
 export function durationUnitNotices(outcome: DurationUnitOutcome): NotifyInput[] {

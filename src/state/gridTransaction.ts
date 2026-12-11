@@ -75,7 +75,7 @@ import type {
 } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { markDocumentEdited } from '@/state/documentEdited';
-import { placedStartOf } from '@/state/currentPlacement';
+import { placementOf } from '@/state/currentPlacement';
 import { refusalNotice, refusedNamesLine } from './refusalNotice';
 
 export interface PreparedGridMutation {
@@ -548,7 +548,7 @@ export function buildTaskEditPlanEnvironment(state: AppState, task: Task): TaskE
     customFieldDefs: state.customFieldDefs,
     contourKeepsWork: contourKeepsWork(task, state.project.defaultWorkRule),
     defaultWorkRule: state.project.defaultWorkRule,
-    placedStartOf: placedStartOf(state),
+    placementOf: placementOf(state),
   };
 }
 
@@ -738,11 +738,24 @@ function applyCellEdits(
       timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
     }
   }
-  const current = state.tasks[taskIndex];
+  const beforeUnit = state.tasks[taskIndex];
   const durationBasisChanged = finalEdits.some(edit =>
-    (edit.columnId === 'task.time.durationType' && edit.value !== current.time.durationType)
-    || (edit.columnId === 'task.time.durationUnit' && edit.value !== current.time.durationUnit));
-  const remainingEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+    (edit.columnId === 'task.time.durationType' && edit.value !== beforeUnit.time.durationType)
+    || (edit.columnId === 'task.time.durationUnit' && edit.value !== beforeUnit.time.durationUnit));
+  const unitEdits = finalEdits.filter(edit => String(edit.columnId) === 'task.time.durationUnit');
+  if (unitEdits.length > 0) {
+    const plannedUnit = planTaskCellEdits(beforeUnit, unitEdits, environment);
+    if (!plannedUnit.ok) return plannedUnit;
+    if (plannedUnit.value.changed) {
+      changed = true;
+      timephasedGuidanceLost ||= plannedUnit.value.timephasedGuidanceLost;
+      scheduleStale ||= plannedUnit.value.scheduleStale;
+      replaceTaskAt(state, taskIndex, plannedUnit.value.task);
+    }
+  }
+  const current = state.tasks[taskIndex];
+  const afterOwnSteps = unitEdits.length === 0 ? finalEdits : finalEdits.filter(edit => !unitEdits.includes(edit));
+  const remainingEdits = calendarEdits.length === 0 ? afterOwnSteps : afterOwnSteps.filter(edit =>
     !calendarEdits.includes(edit)
     && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
       || !matchesScheduledDurationDisplay(edit.value, current, { ...runtime.context, ...edit.durationPasteDisplay })));

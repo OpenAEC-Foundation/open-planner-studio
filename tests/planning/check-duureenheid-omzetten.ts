@@ -5,6 +5,15 @@ import type { BuiltInProfileId } from '@/types/project';
 import type { Task } from '@/types/task';
 import type { CellEditIntent } from '@/types/taskGrid';
 import { createCheckKit } from './checkKit';
+import { createTaskDialogSave } from '@/state/taskDialogSave';
+import { placementOf } from '@/state/currentPlacement';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { workDaySlotsToPeriods } from '@/engine/contour/contourEdit';
+import { durationUnitChange, durationUnitPatch } from '@/utils/durationUnitChange';
+import { effectiveCalendarOf, profileCountsWorkdays } from '@/utils/taskDuration';
+import type { TaskDurationUnit } from '@/types/task';
 
 const { eq, finish } = createCheckKit();
 
@@ -200,6 +209,27 @@ function weekContext(bands: Record<1 | 2 | 3 | 4 | 5, [number, number]>, startDa
 }
 
 const FULL: [number, number] = [420, 900];
+const SHORT: [number, number] = [420, 600];
+
+type Week = ReturnType<typeof weekContext>;
+
+function saveViaTaskDialog(w: Week, id: string, unit: TaskDurationUnit): boolean {
+  const state = w.S();
+  const task = w.taskOf(id);
+  const change = durationUnitChange(task, unit, {
+    calendar: effectiveCalendarOf(task, state.calendar, state.calendars),
+    countsWorkdays: profileCountsWorkdays(state.project),
+    defaultWorkRule: state.project.defaultWorkRule,
+    placement: placementOf(state)(id),
+  });
+  if (change.kind !== 'change') return false;
+  const draft = { ...task, ...durationUnitPatch(change.conversion) };
+  const initialDuration = { unit: task.time.durationUnit, scheduleDuration: task.time.scheduleDuration, durationMinutes: task.time.durationMinutes };
+  return createTaskDialogSave(w.ctx)({ editingTaskId: id, draft, initialDuration, today: '2027-06-11' });
+}
+
+const reopened = (w: Week, name: string): Task => readIFC(writeIFC(buildWriteIFCInput(w.S(), 'planOnly'))).tasks.find(t => t.name === name)!;
+const hoursOf = (task: Task) => [task.time.durationUnit, task.time.durationMinutes, task.time.completion, task.time.remainingMinutes ?? null, task.time.actualFinish ?? null];
 
 {
   const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: [420, 780] }, '2027-06-11', '2027-06-11T11:30');
@@ -270,6 +300,83 @@ const FULL: [number, number] = [420, 900];
   fresh.S().setTasksDurationUnit([b], 'hours');
   eq('verouderd: rekent met de plek na F5, 5 uur op vrijdag',
     [stale.taskOf(a).time.durationMinutes, fresh.taskOf(b).time.durationMinutes], [300, 300]);
+}
+
+{
+  const w = weekContext({ 1: SHORT, 2: FULL, 3: FULL, 4: SHORT, 5: FULL }, '2027-06-10', '2027-06-14T07:00');
+  const id = w.addDays('Hervat', 2);
+  w.S().runCPM();
+  w.S().setTaskProgress(id, 0.5);
+  w.S().runCPM();
+  const finishBefore = w.taskOf(id).time.earlyFinish;
+  eq('hervat: voorwaarde do gedaan, de rest maandag 07:00 tot 10:00',
+    [w.taskOf(id).time.completion, w.taskOf(id).time.actualStart?.slice(0, 10), finishBefore], [0.5, '2027-06-10', '2027-06-14T10:00']);
+  w.S().setTasksDurationUnit([id], 'hours');
+  eq('hervat: 3 uur gedaan op donderdag en 3 uur rest op maandag, niet 8 uur van vrijdag',
+    hoursOf(w.taskOf(id)), ['hours', 360, 0.5, 180, null]);
+  w.S().runCPM();
+  eq('hervat: het einde blijft maandag 10:00', w.taskOf(id).time.earlyFinish, finishBefore);
+  eq('hervat: na opslaan en heropenen dezelfde uren', hoursOf(reopened(w, 'Hervat')), ['hours', 360, 0.5, 180, null]);
+}
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: [420, 780] }, '2027-06-11', '2027-06-11T11:30');
+  const id = w.addDays('Afwerken', 1);
+  w.S().runCPM();
+  w.S().setTaskProgress(id, 0.75);
+  w.S().runCPM();
+  const steps = w.S().historyEvents.length;
+  eq('Taak bewerken lopend: opslaan lukt', saveViaTaskDialog(w, id, 'hours'), true);
+  eq('Taak bewerken lopend: 6 uur, 75 % en 1,5 uur rest, geen werkelijk einde', hoursOf(w.taskOf(id)), ['hours', 360, 0.75, 90, null]);
+  eq('Taak bewerken lopend: één ongedaan-stap', w.S().historyEvents.length - steps, 1);
+  w.S().runCPM();
+  eq('Taak bewerken lopend: na F5 nog bezig', [w.taskOf(id).time.completion, w.taskOf(id).time.actualFinish ?? null], [0.75, null]);
+  eq('Taak bewerken lopend: na heropenen gelijk', hoursOf(reopened(w, 'Afwerken')), ['hours', 360, 0.75, 90, null]);
+}
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: SHORT, 5: SHORT }, '2027-06-10');
+  const id = w.addDays('Gevel', 2);
+  w.S().runCPM();
+  w.S().setTaskSplits(id, [{ kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 }]);
+  w.S().runCPM();
+  const finishBefore = w.taskOf(id).time.earlyFinish;
+  eq('Taak bewerken onderbreking: opslaan lukt', saveViaTaskDialog(w, id, 'hours'), true);
+  const gaps = (task: Task) => task.splitGaps?.map(g => [g.afterMinutes, g.gapMinutes]);
+  eq('Taak bewerken onderbreking: 11 uur met de pauze op vrijdag', [w.taskOf(id).time.durationMinutes, gaps(w.taskOf(id))], [660, [[180, 180]]]);
+  w.S().runCPM();
+  eq('Taak bewerken onderbreking: het einde blijft maandag 15:00', [w.taskOf(id).time.earlyFinish, finishBefore], [finishBefore, '2027-06-14T15:00']);
+  const back = reopened(w, 'Gevel');
+  eq('Taak bewerken onderbreking: na heropenen gelijk', [back.time.durationMinutes, gaps(back)], [660, [[180, 180]]]);
+}
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: SHORT, 5: SHORT }, '2027-06-10');
+  const id = w.addDays('Gevel', 2);
+  w.S().runCPM();
+  w.S().setTaskSplits(id, [{ kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 }]);
+  const crew = w.S().addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 2 });
+  w.S().assignResource(id, crew, 1);
+  const assignment = () => w.S().assignments.find(a => a.taskId === id)!;
+  w.S().setAssignmentContour(assignment().id, workDaySlotsToPeriods([480, 240], w.taskOf(id).splitGaps, 480));
+  w.S().runCPM();
+  const finishBefore = w.taskOf(id).time.earlyFinish;
+  const periods = (task: Task) => task.timephasedContours?.[0]?.periods.map(p => [p.afterMinutes, p.minutes, p.workMinutes]);
+  const workOf = (task: Task) => task.timephasedContours?.[0]?.periods.reduce((sum, p) => sum + p.workMinutes, 0);
+  eq('contour: voorwaarde 1 inzet op donderdag en een halve op maandag, 12 uur',
+    [periods(w.taskOf(id)), workOf(w.taskOf(id))], [[[0, 480, 480], [960, 480, 240]], 720]);
+  const workBefore = assignment().remainingWorkMinutes;
+  w.S().setTasksDurationUnit([id], 'hours');
+  const after = w.taskOf(id);
+  eq('contour: de pauze één keer omgezet, 3 uur na 3 uur werk', after.splitGaps?.map(g => [g.afterMinutes, g.gapMinutes]), [[180, 180]]);
+  eq('contour: de periodes op dezelfde dagen, het werk blijft 12 uur',
+    [periods(after), workOf(after)], [[[0, 180, 480], [360, 480, 240]], 720]);
+  eq('contour: het werk van de toewijzing blijft', assignment().remainingWorkMinutes, workBefore);
+  w.S().runCPM();
+  eq('contour: het einde blijft maandag 15:00', [w.taskOf(id).time.earlyFinish, finishBefore], [finishBefore, '2027-06-14T15:00']);
+  const back = reopened(w, 'Gevel');
+  eq('contour: na heropenen dezelfde pauze en hetzelfde werk',
+    [back.splitGaps?.map(g => [g.afterMinutes, g.gapMinutes]), workOf(back)], [[[180, 180]], 720]);
 }
 
 finish('check-duureenheid-omzetten');

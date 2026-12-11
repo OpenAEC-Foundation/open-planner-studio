@@ -22,6 +22,8 @@ import type { Task } from '@/types/task';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
 import type { PhaseAssignmentChoice } from '@/state/structuralTransition';
+import { planDurationUnitChange } from '@/state/durationUnitBulk';
+import { durationUnitPatch } from '@/utils/durationUnitChange';
 
 export interface TaskDialogInitialDuration {
   unit: 'days' | 'hours';
@@ -176,6 +178,29 @@ function savedTime(
   return time;
 }
 
+interface DialogUnitStep {
+  unit: Task['time']['durationUnit'];
+  converted: Task;
+  initialDuration: TaskDialogInitialDuration;
+}
+
+function dialogUnitStep(state: AppState, current: Task, draft: Task): DialogUnitStep | null {
+  const unit = draft.time.durationUnit;
+  if (unit === current.time.durationUnit || isSummaryTask(current)) return null;
+  const [step] = planDurationUnitChange(state, [current.id], unit).conversions;
+  if (!step) return null;
+  const converted = { ...current, ...durationUnitPatch(step.conversion) };
+  return {
+    unit,
+    converted,
+    initialDuration: {
+      unit,
+      scheduleDuration: converted.time.scheduleDuration,
+      durationMinutes: unit === 'hours' ? converted.time.durationMinutes : undefined,
+    },
+  };
+}
+
 export function createTaskDialogSave(context: AppStoreContext): (input: TaskDialogSaveInput) => boolean {
   const batch = createBatchTransactions(context);
   const S = () => context.store.getState();
@@ -183,6 +208,7 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
   const save = (
     { editingTaskId, draft, startDate, initialDuration, today, phaseAssignments }: TaskDialogSaveInput,
     notices: StartEditNotice[],
+    unitStep: DialogUnitStep | null,
   ): void => {
     const phaseOpts = phaseAssignments ? { phaseAssignments, answered: true } : undefined;
     if (draft.customTaskTypeId) {
@@ -191,6 +217,7 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
       if (definition) S().ensureProjectTaskType(definition);
     }
 
+    if (editingTaskId && unitStep) S().setTasksDurationUnit([editingTaskId], unitStep.unit);
     const editingTask = editingTaskId ? S().tasks.find(task => task.id === editingTaskId) : undefined;
     if (editingTask) {
       const time = savedTime(editingTask, draft, initialDuration);
@@ -262,7 +289,10 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
   };
 
   return (input) => {
-    const current = input.editingTaskId ? S().tasks.find(task => task.id === input.editingTaskId) : undefined;
+    const live = input.editingTaskId ? S().tasks.find(task => task.id === input.editingTaskId) : undefined;
+    const unitStep = live ? dialogUnitStep(S(), live, input.draft) : null;
+    const current = unitStep?.converted ?? live;
+    if (unitStep) input = { ...input, initialDuration: unitStep.initialDuration };
     if (current) {
       const hoursPerDay = taskCalendarHoursPerDay({ ...current, calendarId: input.draft.calendarId }, S().calendars, S().calendar);
       if (durationEditRefusal(current, savedTime(current, input.draft, input.initialDuration), hoursPerDay)) {
@@ -277,10 +307,10 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
     }
     const notices: StartEditNotice[] = [];
     if (input.session) {
-      save(input, notices);
+      save(input, notices, unitStep);
       S().squashHistorySince(input.session, 'Taak bewerken');
     } else {
-      batch.withTransaction(() => save(input, notices));
+      batch.withTransaction(() => save(input, notices, unitStep));
     }
     notifyStartEdit(S().notify, notices, S().ui.dateNotation, S().ui.timeNotation);
     return true;

@@ -5,7 +5,7 @@ import { Select } from '@/components/common/Select';
 import { HoverTooltip } from '@/components/canvas/HoverTooltip';
 import { StatusBanner } from '@/components/panels/StatusBanner';
 import { useAppStore } from '@/state/appStore';
-import { placedStartOf } from '@/state/currentPlacement';
+import { placementOf } from '@/state/currentPlacement';
 import {
   formatTaskDurationInput,
   parseTaskDurationInput,
@@ -15,7 +15,7 @@ import {
   type TaskUnitConversion,
 } from '@/utils/taskDurationInput';
 import { durationSuffixesFrom, effHoursPerDay, formatTaskDurationText } from '@/utils/taskDuration';
-import { durationUnitChange, durationUnitPatch, hasDerivedDuration, isFixedWorkTask } from '@/utils/durationUnitChange';
+import { durationUnitChange, hasDerivedDuration, isFixedWorkTask } from '@/utils/durationUnitChange';
 import { localizeDecimalPoint } from '@/utils/reportNumber';
 import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useDisclosure } from '@/hooks/useDisclosure';
@@ -23,10 +23,11 @@ import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task, TaskDurationUnit } from '@/types/task';
 
-export function TaskDurationField({ task, calendar, onChange }: {
+export function TaskDurationField({ task, calendar, onChange, onConvertUnit }: {
   task: Task;
   calendar: WorkCalendar;
   onChange: (patch: Partial<Task>) => void;
+  onConvertUnit: (target: TaskDurationUnit, conversion: TaskUnitConversion) => void;
 }) {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
@@ -65,15 +66,16 @@ export function TaskDurationField({ task, calendar, onChange }: {
     setNotExact(null);
   }, [task.id, seed, calendar, commitTick]);
 
-  const applyPatch = (patch: Partial<Task>) => {
-    onChange(patch);
+  const committed = () => {
     setMessage(null);
     setNotExact(null);
     setCommitTick((n) => n + 1);
   };
 
-  const apply = (parsed: ParsedTaskDuration) => applyPatch({ time: timeWithParsedDuration(task.time, parsed, calendar) });
-  const applyConversion = (conversion: TaskUnitConversion) => applyPatch(durationUnitPatch(conversion));
+  const apply = (parsed: ParsedTaskDuration) => {
+    onChange({ time: timeWithParsedDuration(task.time, parsed, calendar) });
+    committed();
+  };
 
   const commitInput = () => {
     if (derived) return;
@@ -88,8 +90,8 @@ export function TaskDurationField({ task, calendar, onChange }: {
   };
 
   const requestUnit = (target: TaskDurationUnit) => {
-    const placedStart = placedStartOf(useAppStore.getState())(task.id);
-    const change = durationUnitChange(task, target, { calendar, countsWorkdays, defaultWorkRule, placedStart });
+    const placement = placementOf(useAppStore.getState())(task.id);
+    const change = durationUnitChange(task, target, { calendar, countsWorkdays, defaultWorkRule, placement });
     if (change.kind === 'stale') {
       setNotExact(null);
       setMessage(t('duration.calculateFirst'));
@@ -101,8 +103,8 @@ export function TaskDurationField({ task, calendar, onChange }: {
       return;
     }
     if (change.kind !== 'change') return;
-    setNotExact(null);
-    applyConversion(change.conversion);
+    onConvertUnit(target, change.conversion);
+    committed();
   };
 
 

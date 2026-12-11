@@ -388,8 +388,6 @@
     "durationUnitSkippedStale_other": "{{count}} taken overgeslagen: bereken de planning eerst (F5), want de omzetting hangt af van waar de taken staan.",
     "durationUnitSkippedNotExact_one": "{{count}} taak niet omgezet: de duur, onderbrekingen of voortgang passen op de kalender niet precies in de andere eenheid.",
     "durationUnitSkippedNotExact_other": "{{count}} taken niet omgezet: de duur, onderbrekingen of voortgang passen op de kalender niet precies in de andere eenheid.",
-    "durationUnitSkippedRefused_one": "{{count}} taak niet omgezet: de wijziging werd geweigerd.",
-    "durationUnitSkippedRefused_other": "{{count}} taken niet omgezet: de wijziging werd geweigerd.",
     "costTypeChangeRefused": "De resourcebibliotheek wil het type wisselen tussen kosten en een ander type. De resource heeft toewijzingen in dit project, dus het type blijft zoals het is. De resource staat nu als afwijkend van de bibliotheek.",
     "reportLayoutGone": "De layout van het rapport bestaat niet meer. Het rapport toont weer alle taken.",
     "reportFontNoBold": "{{name}} heeft geen vette variant. Vette tekst in het rapport staat in de gewone letter.",

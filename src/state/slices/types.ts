@@ -601,8 +601,7 @@ export type NotificationMessageKey =
   | 'notifications.durationUnitSkippedDerived'
   | 'notifications.durationUnitSkippedFixedWork'
   | 'notifications.durationUnitSkippedStale'
-  | 'notifications.durationUnitSkippedNotExact'
-  | 'notifications.durationUnitSkippedRefused';
+  | 'notifications.durationUnitSkippedNotExact';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */

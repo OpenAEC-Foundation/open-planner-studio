@@ -8,11 +8,13 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
 
 ## Gevolgen
 
-- **Per taak dezelfde route als de keuzelijst.** Elke taak krijgt de tijdpatch van het paneel
-  (`timeWithParsedDuration`) en gaat door `updateTask`, dus door de werkregelbrug, met de werktijd per dag van haar
-  eigen kalender. Een selectie is daardoor taak voor taak gelijk aan de keuzelijst per taak; alleen de geschiedenis
-  verschilt: de selectie is één stap (`createBatchTransactions`), zoals *Handmatig plannen* (ADR 1390). De actie
-  markeert de planning als verouderd en rekent niet zelf, net als de keuzelijst.
+- **Eén omzetting voor elke ingang.** Lint, contextmenu, de keuzelijst in het paneel en *Taak bewerken* gaan door
+  `setTasksDurationUnit`; de tabelcel door dezelfde schrijfstap (`applyTaskUnitConversion` in
+  `src/utils/durationUnitChange.ts`), als eigen stap vóór de rest van de rij, zoals een kalenderwissel. *Taak bewerken*
+  toont de omzetting in het concept, maar slaat haar op via de store-actie en legt pas daarna de overige velden vast;
+  een duur die de planner na de wissel nog intypt, is daarna een gewone duurbewerking in de nieuwe eenheid. De
+  selectie is één stap in de geschiedenis (één mutatie). De actie markeert de planning als verouderd en rekent niet
+  zelf.
 - **Een fase zet haar subtaken om** (besluit eigenaar 7 december 2026, PR #1649). Zoals *Voortgang* in het
   contextmenu wordt een fase in de selectie uitgebreid tot alle taken eronder, ook als ze is ingeklapt; beide acties
   gebruiken dezelfde uitbreiding (`leafTaskIdsOf` in `summaryProgress.ts`), zodat ze niet uit elkaar kunnen lopen. Een
@@ -21,25 +23,26 @@ per taak staat op één plek, `durationUnitChange` in `src/utils/durationUnitCha
 - **Hammocks en mijlpalen zonder duur worden overgeslagen.** Ze hebben geen eigen duur. Direct geselecteerd tellen ze
   in de melding mee als overgeslagen. Onder een fase volgt de actie de uitbreiding van *Voortgang*: een mijlpaal hoort
   erbij en telt als overgeslagen, een hammock laat de uitbreiding al weg en telt dus niet mee.
-- **Een eenheidswissel is geen duurbewerking** (review ronde 1 van PR #1649; de keuzelijst op main had dezelfde fout).
-  Onder de werkdagmaat (OPS) is één dag één werkdag van de taakkalender, hoe lang ook; de uren volgen pas uit de
-  kalender. `convertTaskDurationUnit` (`src/utils/taskDurationInput.ts`) loopt daarom duur, onderbrekingen en het
-  gedane en resterende deel van een lopende taak langs dezelfde kalender, vanaf het begin van de taak (de werkelijke
-  start als die er is). De patch draagt zelf voortgang en onderbrekingen, zodat `updateTask` geen duurbewerking ziet:
-  die zou het gedane werk tegen de standaarddag van 8 uur waarderen (75 % van een vrijdag van 6 uur werd zo 100 %) en
-  een onderbreking voorbij de nieuwe duur weggooien. Past een grens niet, dan weigert de omzetting (niet exact).
-  Keuzelijst, tabelcel en selectie gebruiken deze ene functie. Een herberekeningspauze (nivelleren) gaat niet mee; die
+- **Een eenheidswissel is geen duurbewerking** (review ronde 1 en 2 van PR #1649; de keuzelijst op main had dezelfde
+  fout). Onder de werkdagmaat (OPS) is één dag één werkdag van de taakkalender, hoe lang ook; de uren volgen pas uit de
+  kalender. `convertTaskDurationUnit` (`src/utils/taskDurationInput.ts`) drukt dezelfde plaatsing uit in de andere
+  eenheid: het gedane deel gemeten vanaf de werkelijke start, het restwerk vanaf het punt waar de solver het hervat
+  (`remainingStartByTaskId`, anders terug vanaf het einde), en elke grens op de as (duur, onderbrekingen,
+  contourperiodes) langs dezelfde kalenderkaart. Het einde blijft zo gelijk. Past een grens niet, dan weigert de
+  omzetting (niet exact). De schrijfstap zet alleen die uitkomst en slaat de regels van een duurbewerking over: geen
+  herwaardering van het gedane werk tegen de standaarddag (75 % van een vrijdag van 6 uur werd zo 100 %), geen
+  herschaling van onderbrekingen of contour, en geen werkregelbrug. Wie hoeveel uur werkt verandert niet: het werk van
+  de toewijzingen en van elke contourperiode blijft gelijk. Een herberekeningspauze (nivelleren) gaat niet mee; die
   wist elke duurwijziging al.
 - **De plek van nu, niet de getoonde.** Onder de werkdagmaat hangt de uitkomst af van de dagen waarop de taak valt. Is
-  de planning verouderd en heeft de taak geen werkelijke start, dan kan de getoonde start nog een oude zijn. De
-  omzetting rekent dan één keer op een kopie door (`placedStartOf` in `state/currentPlacement.ts`, zoals
-  `progressPlannedDates`) en gebruikt de start die F5 zou geven. Niet eerst F5 eisen: elke omzetting maakt de planning
+  de planning verouderd, dan kan de getoonde plek nog een oude zijn. De
+  omzetting rekent dan één keer op een kopie door (`placementOf` in `state/currentPlacement.ts`, zoals
+  `progressPlannedDates`) en gebruikt de plaatsing die F5 zou geven: begin, einde en hervatpunt. Niet eerst F5 eisen: elke omzetting maakt de planning
   zelf verouderd, dus dan moest de planner tussen elke twee omzettingen in het paneel opnieuw berekenen, terwijl een
   omzetting de echte duur gelijk laat. Lukt dat doorrekenen niet (een kring), dan weigert de omzetting met de vraag
   eerst te berekenen. Onder P6 en MSP is een dag een vast aantal uren en speelt dit niet.
 - **Vast werk blijft in uren en een niet-exacte omzetting blijft staan.** Dezelfde weigeringen als de keuzelijst en de
-  tabelcel. De taak blijft onaangeroerd; de melding telt hoeveel taken zo bleven staan. Weigert `updateTask` een taak
-  alsnog bij het schrijven, dan telt de melding van de selectie die taak ook mee, met haar naam.
+  tabelcel. De taak blijft onaangeroerd; de melding telt hoeveel taken zo bleven staan, met hun namen.
 - **Wanneer er een melding komt.** Eén omgezette taak zonder iets over te slaan meldt niets, zoals de keuzelijst. Meer
   taken geven een informatiemelding met het aantal; wat overgeslagen is staat als regels eronder. Is er niets omgezet
   terwijl iets overgeslagen is, dan is het een weigering (`refusalNotice`). Een taak die al de gevraagde eenheid had,

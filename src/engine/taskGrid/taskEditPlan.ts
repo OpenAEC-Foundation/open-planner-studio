@@ -40,7 +40,9 @@ import {
   convertTaskDurationUnit,
   elapsedClockDuration,
   type ParsedTaskDuration,
+  type TaskPlacement,
 } from '@/utils/taskDurationInput';
+import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
 import {
   clearTimephasedDurationWalks,
   clearTimephasedWindow,
@@ -98,7 +100,7 @@ export interface TaskEditPlanEnvironment {
   contourKeepsWork?: boolean;
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
-  placedStartOf?: (taskId: string) => string | null | undefined;
+  placementOf?: (taskId: string) => TaskPlacement | null | undefined;
 }
 
 export interface PlannedTaskEdit {
@@ -386,17 +388,13 @@ function applyScheduleEdit(
     if (target === 'hours' && !(Number.isFinite(environment.effectiveHoursPerDay) && environment.effectiveHoursPerDay > 0)) {
       return failure('calendarHours', edit);
     }
-    const placedStart = environment.placedStartOf?.(task.id);
-    if (placedStart === null && conversionNeedsPlacement(task, environment.effectiveCalendar, environment)) {
+    const placement = environment.placementOf?.(task.id);
+    if (placement === null && conversionNeedsPlacement(task, environment.effectiveCalendar, environment)) {
       return failure('durationConversionNeedsCalculation', edit);
     }
-    const conversion = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment, placedStart ?? undefined);
+    const conversion = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment, placement ?? undefined);
     if (!conversion) return failure('durationConversionNotExact', edit);
-    Object.assign(task.time, conversion.time);
-    if (conversion.splitGaps) task.splitGaps = conversion.splitGaps;
-    const finished = finishDurationEdit(task, timeBefore, environment, edit);
-    if (!finished.ok) return finished;
-    lost = finished.value;
+    lost = applyTaskUnitConversion(task, conversion, environment.calendarFor?.(task.calendarId) ?? environment.effectiveCalendar);
   } else if (id === 'task.time.scheduleDuration') {
     if (edit.value && typeof edit.value === 'object' && 'unit' in edit.value) {
       return applyParsedDuration(task, edit.value as ParsedTaskDuration, edit, environment, timeBefore);
