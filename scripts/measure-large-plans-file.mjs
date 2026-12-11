@@ -218,10 +218,21 @@ async function rename(page, name, timeout) {
   await cell.click();
   await page.keyboard.press('X');
   await cell.locator('input').fill(name);
+  // Bewerklatentie: Enter → taaknaam in de store → eerstvolgende frame (rAF + macrotaak erna).
+  await page.evaluate(({ id, name }) => {
+    const nm = window.__nm;
+    nm.editCommit = null; nm.editFrame = null;
+    const unsubscribe = window.__OPS__.store.subscribe(s => {
+      if (nm.editCommit !== null || s.tasks.find(t => t.id === id)?.name !== name) return;
+      nm.editCommit = performance.now();
+      unsubscribe();
+      requestAnimationFrame(() => setTimeout(() => { nm.editFrame = performance.now(); }, 0));
+    });
+  }, { id: firstId, name });
   await cell.locator('input').press('Enter');
-  await page.waitForFunction(({ id, name }) => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === name,
-    { id: firstId, name }, { timeout });
-  return { taskId: firstId, at: await page.evaluate(() => window.__nm.input.keydown) };
+  await page.waitForFunction(() => window.__nm.editFrame !== null, null, { timeout });
+  const timing = await page.evaluate(() => ({ at: window.__nm.input.keydown, commit: window.__nm.editCommit, frame: window.__nm.editFrame }));
+  return { taskId: firstId, at: timing.at, editStoreMs: timing.commit - timing.at, editMs: timing.frame - timing.at };
 }
 
 async function editTaskTime(page, dataset, timeout) {
@@ -512,7 +523,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       const calendarEdit = phase === 'save' && dataset.calendarScenario ? await editCalendar(page, dataset, timeout) : null;
       const projectSettingsEdit = phase === 'save' && dataset.projectSettingsScenario ? await editProjectSettings(page, dataset, timeout) : null;
       const editAction = timeEdit ?? structureEdit ?? relationEdit ?? resourceEdit ?? calendarEdit ?? projectSettingsEdit;
-      const { taskId, at: edit } = editAction ?? await rename(page, marker, timeout);
+      const { taskId, at: edit, editMs, editStoreMs } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;
       let start = edit;
       if (key) {
@@ -595,7 +606,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         }
         measuredTimeEdit = proof;
       }
-      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit,
+      phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit, editMs, editStoreMs,
         ...measuredTimeEdit,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
