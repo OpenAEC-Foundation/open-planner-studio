@@ -6,7 +6,7 @@ const notStale: Check = { state: (s: Snap) => (s.stale ? ['planning nog verouder
 const status = (nl: string, en: string): Check => ({ see: statusBar, text: l(nl, en) });
 const END_AND_PATH: Check[] = [status('Einde: 01-09-2027', 'End: 01-09-2027'), status('Kritiek pad: 8 taken, 48 werkdagen', 'Critical path: 8 tasks, 48 work days')];
 
-const setDuration = (task: L, value: string): Action[] => [
+const setDuration = (task: L, value: L): Action[] => [
   { click: { taskName: task } },
   { click: { role: 'textbox', name: l('Duur', 'Duration') }, double: true },
   { type: value },
@@ -25,7 +25,7 @@ export const TUTORIAL_4: TutorialScript = {
     },
     {
       id: 'stort',
-      do: setDuration(T.pour, '6h'),
+      do: setDuration(T.pour, l('6u', '6h')),
       expect: [
         { state: (s, lang) => [...taskIs(s, lang, T.pour, { minutes: 360 }), ...(s.stale ? [] : ['niet verouderd'])] },
         { see: { cell: { task: T.pour, column: l('Duur', 'Duration') } }, text: l('6u', '6h') },
@@ -34,12 +34,12 @@ export const TUTORIAL_4: TutorialScript = {
     },
     {
       id: 'kraan-vloer',
-      do: setDuration(T.floor, '5h'),
+      do: setDuration(T.floor, l('5u', '5h')),
       expect: [{ state: (s, lang) => taskIs(s, lang, T.floor, { minutes: 300 }) }],
     },
     {
       id: 'kraan-dak',
-      do: setDuration(T.roofElements, '6h'),
+      do: setDuration(T.roofElements, l('6u', '6h')),
       expect: [{ state: (s, lang) => taskIs(s, lang, T.roofElements, { minutes: 360 }) }],
     },
     {
@@ -69,7 +69,7 @@ export const TUTORIAL_4: TutorialScript = {
     },
     {
       id: 'langere-kraan',
-      do: [...setDuration(T.roofElements, '12h'), { press: 'F5' }],
+      do: [...setDuration(T.roofElements, l('12u', '12h')), { press: 'F5' }],
       expect: [
         notStale,
         ...END_AND_PATH,
@@ -82,7 +82,7 @@ export const TUTORIAL_4: TutorialScript = {
     },
     {
       id: 'terugzetten',
-      do: [...setDuration(T.roofElements, '6h'), { press: 'F5' }],
+      do: [...setDuration(T.roofElements, l('6u', '6h')), { press: 'F5' }],
       expect: [
         notStale,
         ...END_AND_PATH,

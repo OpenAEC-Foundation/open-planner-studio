@@ -18,6 +18,9 @@ export type Target =
   | { css: string; within?: Target }
   | { taskName: Txt }
   | { cell: { task: Txt; column: Txt } }
+  | { reportCell: { row: Txt; column: Txt }; within?: Target }
+  | { summary: Txt; within?: Target }
+  | { assignmentUnits: Txt; within?: Target }
   | { dialog: true };
 
 export type Action =
@@ -34,7 +37,7 @@ export type Action =
   | { expand: Txt; within?: Target }
   | { histogramPick: Txt }
   | { waitFor: Target; state?: 'visible' | 'hidden' }
-  | { download: Action; filename: Txt }
+  | { download: Action; filename: Txt; pdf?: { pages: number; pageSize: [number, number] } }
   | { check: Check }
   | { shot: Shot };
 
@@ -93,7 +96,7 @@ export type StateCheck = (s: Snap, lang: Lang) => string[];
 
 export type Check =
   | { state: StateCheck }
-  | { see: Target; text: Txt }
+  | { see: Target; text: Txt; exact?: boolean }
   | { notSee: Target; text: Txt }
   | { visible: Target }
   | { gone: Target };
@@ -105,7 +108,6 @@ export interface Shot {
   maxWidth?: number;
   maxHeight?: number;
   viewport?: { width: number; height: number };
-  keepToasts?: boolean;
 }
 
 export interface Step {
