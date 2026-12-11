@@ -2,7 +2,7 @@ import type { DocumentPayload } from '@/state/documentContract';
 import { MINUTE_MODEL_TIME_MODEL } from '@/services/ifc/ifcConstants';
 import type { WorkCalendar } from '@/types/calendar';
 import type { MilestoneKind, Task, TaskTime } from '@/types/task';
-import type { Baseline, BaselineTask } from '@/types/baseline';
+import { isInstantBaselineMilestone, type Baseline, type BaselineTask } from '@/types/baseline';
 import { isElapsedTask, isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { settleFixedWorkMeasure, type WorkRuleDeps } from '@/engine/work/workRuleApply';
@@ -324,7 +324,7 @@ function migrateBaseline(
   const tasks = baseline.tasks.map((bt): BaselineTask => {
     const task = taskById.get(bt.taskId);
     const clock = task ? taskDateContext(task, clocks, milestonesAtDayEnd).clock : projectClock;
-    const milestoneKind: MilestoneKind | null = bt.isMilestone && bt.duration === 0
+    const milestoneKind: MilestoneKind | null = isInstantBaselineMilestone(bt)
       ? (bt.milestoneKind ?? (milestonesAtDayEnd?.has(bt.taskId) ? 'FINISH' : 'START'))
       : null;
     const ctx: TaskDateContext = { clock, milestoneKind };

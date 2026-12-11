@@ -1,6 +1,6 @@
 import type { Task } from '@/types/task';
 import { isLeafTask } from '@/utils/taskHierarchy';
-import type { Baseline, BaselineTask, VarianceSide } from '@/types/baseline';
+import { isInstantBaselineMilestone, type Baseline, type BaselineTask, type VarianceSide } from '@/types/baseline';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { MIN_PER_HOUR, MS_PER_DAY, MS_PER_MIN, parseDate, parseInstant } from '@/utils/dateUtils';
 import { shownStart, shownFinish } from '@/utils/taskDates';
@@ -46,8 +46,8 @@ export function varianceWorkDays(cal: CalendarEngine, fromIso: string, toIso: st
   return tenths === 0 ? 0 : (Math.sign(minutes) * tenths) / TENTHS;
 }
 
-export function varianceSideOf(bt: Pick<BaselineTask, 'isMilestone' | 'milestoneKind'>, side: VarianceSide): VarianceSide {
-  if (!bt.isMilestone) return side;
+export function varianceSideOf(bt: Pick<BaselineTask, 'isMilestone' | 'duration' | 'milestoneKind'>, side: VarianceSide): VarianceSide {
+  if (!isInstantBaselineMilestone(bt)) return side;
   return bt.milestoneKind === 'FINISH' ? 'finish' : 'start';
 }
 

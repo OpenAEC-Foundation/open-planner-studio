@@ -184,6 +184,18 @@ same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)),
 
   same('§6.10 afwijking in werkminuten: de dag telt met de werkdag van de kalender: 5 werkuren bij 10 u/dag = +0,5',
     row(TEN, ['2026-09-01T07:00', '2026-09-01T12:00'], ['2026-09-01T07:00', '2026-09-01T17:00']), [0, 0.5, 'late']);
+
+  const korteDinsdag: WorkCalendar = { ...calendar([{ start: 480, end: 960 }], 8),
+    workTime: { byWeekday: { 1: [{ start: 480, end: 960 }], 2: [{ start: 480, end: 720 }], 3: [{ start: 480, end: 960 }], 4: [{ start: 480, end: 960 }], 5: [{ start: 480, end: 960 }], 6: [], 7: [] } } };
+  const mijlpaalRij = (bt: Partial<BaselineTask>, current: [string, string]) => {
+    const b: Baseline = { ...baseline([]), tasks: [{ taskId: 'M', start: '', finish: '', duration: 0, isMilestone: true, ...bt }] };
+    const r = computeVariance([task('M', ...current)], b, new CalendarEngine(korteDinsdag)).rows[0];
+    return [r.deltaStart, r.deltaFinish, r.status];
+  };
+  same('§6.11 mijlpaal met duur 1,5 d (START, ma–di zonder tijd) houdt twee randen, zoals de minutenmigratie: 0 tegen ma 08:00–di 12:00',
+    mijlpaalRij({ start: '2026-09-07', finish: '2026-09-08', duration: 1.5, milestoneKind: 'START' }, ['2026-09-07T08:00', '2026-09-08T12:00']), [0, 0, 'onSchedule']);
+  same('§6.11b mijlpaal met duur 0 (FINISH, ma zonder tijd) is één moment: het einde van de dag, voor beide afwijkingen',
+    mijlpaalRij({ start: '2026-09-07', finish: '2026-09-07', milestoneKind: 'FINISH' }, ['2026-09-07T16:00', '2026-09-07T16:00']), [0, 0, 'onSchedule']);
 }
 
 if (failures.length > 0) {

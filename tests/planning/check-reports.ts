@@ -988,6 +988,11 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const ongelijk = { ...urenCtx('2026-06-01T08:00', '2026-06-02T12:00', 1.5, '2026-06-01T16:00', korteDinsdag) };
   near('voortgang ma 8 u + di 4 u, taak van 12 u, status ma 16:00: 480 van 720 werkminuten', computeProgressReport(ongelijk, periode).summary.plannedPct, 66.7, 0.05);
   near('curve ma 8 u + di 4 u, taak van 12 u, status ma 16:00: 480 van 720 werkminuten', computeProgressCurve(ongelijk).plannedPct, 66.7, 0.05);
+  const volgensBaseline = urenTaak('2026-06-01T08:00', '2026-06-02T12:00', 1.5, 1);
+  const voltooidOngelijk = computeProgressCurve({ ...urenCtx('2026-06-01T08:00', '2026-06-02T12:00', 1.5, '2026-06-03', korteDinsdag),
+    tasks: [{ ...volgensBaseline, time: { ...volgensBaseline.time, actualFinish: '2026-06-02T12:00' } }] });
+  near('curve werkelijk ma 8 u + di 4 u, taak van 12 u voltooid ma 08:00–di 12:00: maandag 480 van 720 werkminuten', pointAt(voltooidOngelijk.actualCurve, '2026-06-01'), 66.7, 0.05);
+  near('curve werkelijk en gepland in dezelfde maat: een taak volgens de baseline ligt op de geplande lijn', pointAt(voltooidOngelijk.actualCurve, '2026-06-01'), pointAt(voltooidOngelijk.plannedCurve, '2026-06-01') ?? NaN, 1e-9);
   const woTotVr = { ...urenCal, workTime: { byWeekday: { 1: [], 2: [], 3: werkdag, 4: werkdag, 5: werkdag, 6: [], 7: [] } } };
   const zonderWerk = urenCtx('2026-06-01T08:00', '2026-06-02T16:00', 2, '2026-06-01', woTotVr);
   near('voortgang baselinevenster ma–di zonder werk op de taakkalender, status ma: kloktijd, 16 van 32 uur', computeProgressReport(zonderWerk, periode).summary.plannedPct, 50, 0.05);

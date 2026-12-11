@@ -36,7 +36,7 @@ Alles is alleen-lezen: het rapport rekent niets opnieuw door, het leest wat de l
 | gegeven | bron |
 |---|---|
 | taken | bladtaken zonder hammocks (`activityTasks`), net als de andere rapporten |
-| gewicht van een taak | duur in werkdagen op de eigen kalender (`durationDays`); mijlpalen wegen 0 |
+| gewicht van een taak | exacte duur in werkdagen op de eigen kalender (`durationWeightDays`); mijlpalen wegen 0 |
 | statusdatum | `project.statusDate`; ontbreekt die, dan vandaag (`referenceDay`) |
 | baseline | de actieve baseline (`ctx.baseline`), per taak `start`/`finish` |
 | vroegste data | de getoonde data (`shownStart`/`shownFinish`): werkelijke data waar die er zijn, anders de berekende vroegste data |
@@ -45,14 +45,15 @@ Alles is alleen-lezen: het rapport rekent niets opnieuw door, het leest wat de l
 | speling, kritiek | `time.totalFloat`, `time.isCritical` |
 
 **Een curve.** Op een dag *d* telt elke taak mee met gewicht × het deel van haar venster dat op *d*
-verstreken is. Dat deel is werkdagen(start, *d*) ÷ werkdagen(start, einde) op de kalender van de taak.
-Beide grenzen tellen mee (zoals `workDaysBetween`), dus de waarde op een dag is de stand aan het
-einde van die dag. Dat is dezelfde telling als de geplande voortgang in het voortgangsrapport.
+verstreken is. Dat deel is werkminuten(start, *d*) ÷ werkminuten(start, einde) op de kalender van de taak;
+de waarde op een dag is de stand aan het einde van die dag. Dat is dezelfde telling als de geplande
+voortgang in het voortgangsrapport.
 
-Elk punt van de curve meet in de dagenmaat van de taakkalender: elke werkdag telt 1 en een taak mag midden
-op de dag starten of eindigen. Een taak van maandag 12:00 tot woensdag 12:00 staat aan het einde van maandag
-dus op 25 %. Een taak die hele dagen loopt, komt op de telling hierboven uit. Alle punten gebruiken dezelfde
-fractie (`elapsedWorkFraction`), dus een curve daalt niet.
+Elk punt van de curve meet in werkminuten van de taakkalender, ook binnen een dag (besluit eigenaar
+2026-12-08, review #1680). Een taak van maandag 12:00 tot woensdag 12:00 staat aan het einde van maandag
+op 25 %; met maandag 8 uur en dinsdag 4 uur staat een taak van 12 uur aan het einde van maandag op 66,7 %,
+niet op de helft. Een taak in verstreken tijd telt klokminuten, en een venster zonder werktijd op de
+taakkalender ook. Alle punten gebruiken dezelfde fractie (`elapsedWorkFraction`), dus een curve daalt niet.
 
 Een statusdatum mét tijd is een moment, op elke projectkalender (besluit eigenaar 2026-12-08). Dat is een
 eigen meetpunt, naast het einde van die dag: een taak van 08:00 tot 16:00 staat om 12:00 op 50 %, en de curve
@@ -62,8 +63,11 @@ binnen de dag: de motor plaatst taken daar sinds het minutenmodel ook op een tij
 zonder tijd blijft het einde van die dag.
 
 **De werkelijke curve** is een benadering. De app bewaart geen voortgang per week, alleen de stand van
-nu. Per taak loopt de voortgang daarom lineair (in werkdagen) van de werkelijke start naar de huidige
-voltooiing: tot het werkelijke einde bij een voltooide taak, tot de statusdatum bij een lopende taak.
+nu. Per taak loopt de voortgang daarom lineair in werkminuten (dezelfde fractie als *Gepland*) van de
+werkelijke start naar de huidige voltooiing: tot het werkelijke einde bij een voltooide taak, tot de
+statusdatum bij een lopende taak. Dezelfde maat als *Gepland* houdt de twee vergelijkbaar: een taak die
+precies volgens de baseline liep, ligt op elk punt op de geplande lijn. In werkdagen stond die taak met
+maandag 8 uur en dinsdag 4 uur aan het einde van maandag op 50 % tegen 66,7 % gepland, dus schijnbaar achter.
 Op de statusdatum is de curve precies de gewogen voortgang van nu. Het rapport zegt dit in een regel
 onder de grafiek.
 
@@ -77,7 +81,8 @@ baseline van 5 en een duur van 10 werkdagen).
 **Te laat** is een open taak die
 - volgens de planning al had moeten eindigen of starten (`scheduleSlip`, dezelfde regel als het
   voortgangsrapport), of
-- met een actieve baseline: een prognose-einde na het baseline-einde heeft (op dagniveau).
+- met een actieve baseline: een eindafwijking groter dan 0 heeft (`varianceWorkDays`, in werkminuten op de
+  projectkalender, ADR 1420).
 
 **De as** loopt van de vroegste start (vroeg, laat, baseline, werkelijk) tot een dag na het laatste
 einde, en altijd ook over de statusdatum. Er zijn hoogstens ongeveer 240 meetpunten; bij een lang
