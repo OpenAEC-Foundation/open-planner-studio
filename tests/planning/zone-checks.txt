@@ -1,2 +1,11 @@
 # Checks die de lokale tijdzone lezen: die draaien in elke zone van de tijdzone-matrix (tests/planning/run.sh).
 # planning-pool.mjs meet dat met tz-reads.mjs; een check die de tijdzone leest en hier niet staat, is rood.
+check-alap-chain.ts
+check-baseline-referentie.ts
+check-f4b-review-r1.ts
+check-f4b-review-r2.ts
+check-ifc-own-file-replace.ts
+check-ifcx-kern.ts
+check-reports.ts
+check-time-notation.ts
+check-vandaag-lokaal.ts

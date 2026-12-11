@@ -11,11 +11,13 @@ const ZONED_ISO = /^[+-]?\d{4,6}(-\d{2}(-\d{2})?)?$|(Z|[+-]\d{2}(:?\d{2})?)$/i;
 
 const READ_SITES_KEPT = 40;
 const currentMoments = new WeakSet();
+const NOW_IN_LOCAL_TIME = new Set(['localTodayIso', 'localNowOnDayAxis', 'createDefaultCalendar', 'replaceCopyTime']);
 const readSites = new Set();
 
 function noteRead(api) {
   if (readSites.size >= READ_SITES_KEPT) return;
   const caller = (new Error().stack ?? '').split('\n')[3]?.trim().replace(/^at /, '').replace(/ \(.*$/, '') ?? '?';
+  if (NOW_IN_LOCAL_TIME.has(caller.replace(/^Object\./, '').replace(/ \[as .*\]$/, ''))) return;
   const site = `${api} in ${caller}`;
   if (readSites.has(site)) return;
   readSites.add(site);
