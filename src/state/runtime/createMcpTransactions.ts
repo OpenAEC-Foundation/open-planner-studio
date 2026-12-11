@@ -326,6 +326,7 @@ function createMcpDraft(
       if (time) task.time = afterRest.time;
       if (changes.timeBase) {
         const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+          explicitRemaining: time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
@@ -402,6 +403,7 @@ function createMcpDraft(
       task.time = patchedTime;
       if (changes.timeBase) {
         const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, null, contourHpd, {
+          explicitRemaining: topRest.time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,

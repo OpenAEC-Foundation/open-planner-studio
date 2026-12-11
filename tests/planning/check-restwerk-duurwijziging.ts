@@ -23,7 +23,7 @@
  * raakt, houdt haar verrichte werk en krijgt restwerk 0, onder elke regel (aanval a03 na #600).
  */
 import './domStub';
-import { useAppStore } from '@/state/appStore';
+import { appStoreContext, useAppStore } from '@/state/appStore';
 import { runGridMutation } from '@/state/gridTransaction';
 import { draft, runInMcpTransaction } from '@/state/mcpTransaction';
 import { readXER } from '@/services/xer/xerReader';
@@ -44,6 +44,7 @@ import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { makeBands } from '@/utils/effectiveWorkTime';
 import { planTaskDialogProgress, saveTaskDialog } from '@/state/taskDialogSave';
+import { createExtensionApi } from '@/extensions/extensionApi';
 import { shownStart } from '@/utils/taskDates';
 import type { CellEditIntent } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
@@ -659,13 +660,13 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
     }
   }
 
-  const saveDialog = (name: string, days: number): boolean => {
+  const saveDialog = (name: string, days: number, completion = 1): boolean => {
     const t = taskNamed(name);
     const duration = t.time.durationUnit === 'hours' ? { scheduleDuration: days, durationMinutes: days * 480 } : { scheduleDuration: days };
     const startDate = shownStart(t);
     const initialDuration = { unit: t.time.durationUnit, scheduleDuration: t.time.scheduleDuration, durationMinutes: t.time.durationMinutes };
     const plan = planTaskDialogProgress(S(), { ...t, time: { ...t.time, ...duration } }, startDate,
-      { field: 'completion', value: 1 }, { initialDuration });
+      { field: 'completion', value: completion }, { initialDuration });
     return plan.ok && !!plan.change && saveTaskDialog({
       editingTaskId: t.id, draft: plan.change.task, startDate, initialDuration,
     });
@@ -736,6 +737,51 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
       eq(`${name}: werkpaar, inzet en belasting zoals bij losse opslag`, pair(name), {
         work: completion === 1 ? [3840, 0] : [2880, 960], units: 1, load: 3840,
       });
+    }
+  }
+
+  const withDistribution = (name: string) => {
+    start(name, 'FIXED_DURATION_RATE');
+    setDays(name, 6, 'store');
+    S().runCPM();
+    const t = taskNamed(name);
+    S().setAssignmentContour(own(name).id, workDaySlotsToPeriods([960, 480, 480, 480, 480, 480], t.splitGaps, 480));
+  };
+  withDistribution('367 urenverdeling');
+  const contourLeft = (name: string) => Math.round(taskNamed(name).timephasedContours?.[0]?.periods
+    .filter(period => period.kind !== 'actual').reduce((total, period) => total + period.workMinutes, 0) ?? -1);
+  eq('367 aangepaste urenverdeling begint met 40 uur restwerk', work('367 urenverdeling'), [960, 2400]);
+  ok('367 met urenverdeling: dialoog slaat op', saveDialog('367 urenverdeling', 8, 0.75));
+  S().runCPM();
+  eq('367 met urenverdeling: opgeslagen restwerk en urenverdeling blijven gelijk', contourLeft('367 urenverdeling'), work('367 urenverdeling')[1]);
+  S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
+  eq('367 met urenverdeling: heropening houdt dezelfde rest', contourLeft('367 urenverdeling'), work('367 urenverdeling')[1]);
+
+  withDistribution('367 melding na loslaten');
+  S().setAssignmentContour(own('367 melding na loslaten').id, null);
+  eq('367 losgelaten verdeling bewaart 40 uur restwerk', work('367 melding na loslaten'), [960, 2400]);
+  ok('367 zonder urenverdeling: dialoog slaat op', saveDialog('367 melding na loslaten', 8, 0.75));
+  eq('367 melding gebruikt het opgeslagen werkpaar', workNotices().map(n => n.numberParams), [{ before: 40, after: 16 }]);
+  eq('367 melding en opslag komen overeen', work('367 melding na loslaten'), [2880, 960]);
+  S().undo();
+  eq('367 één undo herstelt het werk van vóór de melding', work('367 melding na loslaten'), [960, 2400]);
+
+  const api = createExtensionApi('367-restduur', [], undefined, appStoreContext, { app: appStoreContext, showNotification: () => {} });
+  for (const [label, remainingTime] of [['expliciet', 3], ['gelijk aan vorige', 4], ['afgeleid', undefined]] as const) {
+    const name = `367 extensie ${label}`;
+    start(name, 'FIXED_DURATION_RATE');
+    setDays(name, 6, 'store');
+    api.data.updateTask(taskNamed(name).id, { time: {
+      scheduleDuration: 8, completion: 0.75, ...(remainingTime !== undefined ? { remainingTime } : {}),
+    } as never });
+    S().runCPM();
+    const expected = remainingTime ?? 2;
+    eq(`${name}: restduur in de planning`, taskNamed(name).time.remainingTime, expected);
+    eq(`${name}: werkpaar volgt de restduur`, work(name), [(8 - expected) * 480, expected * 480]);
+    if (remainingTime === 3) {
+      S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
+      eq(`${name}: restduur en werkpaar na IFC-heropening`,
+        [taskNamed(name).time.remainingTime, work(name)], [3, [2400, 1440]]);
     }
   }
 

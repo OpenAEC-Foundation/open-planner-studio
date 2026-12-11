@@ -781,14 +781,15 @@ export function settleProgressWork(task: Task, assignments: ResourceAssignment[]
 export function settleDurationAndProgressEdit(
   task: Task, before: TaskTime, assignments: ResourceAssignment[], deps: WorkRuleDeps,
   triangle: CapturedTriangle | null, progressBefore: ProgressWorkCapture | null, hoursPerDay: number,
-  options: Parameters<typeof settleEditedDuration>[3],
+  options: Parameters<typeof settleEditedDuration>[3] & { explicitRemaining?: Pick<TaskTime, 'remainingTime' | 'remainingMinutes'> },
 ): ReturnType<typeof settleEditedDuration> & { recomputedWork: RecomputedRemainingWork[] } {
   const requested = task.time;
   const durationOnly = {
     ...requested, completion: before.completion, actualStart: before.actualStart, actualFinish: before.actualFinish,
     remainingTime: before.remainingTime, remainingMinutes: before.remainingMinutes,
   };
-  const booksProgressAfterExtension = triangle?.state.assignments.some(a => a.drivesDuration)
+  const booksProgressAfterExtension = !task.timephasedContours?.length
+    && triangle?.state.assignments.some(a => a.drivesDuration)
     && triangle.state.rule === 'FIXED_DURATION_RATE'
     && requested.completion > before.completion
     && taskWorkMinutes(durationOnly, hoursPerDay) > taskWorkMinutes(before, hoursPerDay) + 1e-6;
@@ -807,8 +808,24 @@ export function settleDurationAndProgressEdit(
   task.time.actualStart = requested.actualStart;
   task.time.actualFinish = requested.actualFinish;
   applyProgressInvariants(task, options.statusDate, options.calendar);
+  const { remainingMinutes, remainingTime } = options.explicitRemaining ?? {};
+  if (task.time.completion < 1) {
+    if (isHourTask(task.time) && remainingMinutes !== undefined && Number.isFinite(remainingMinutes) && remainingMinutes >= 0) {
+      task.time.remainingMinutes = remainingMinutes;
+      task.time.remainingTime = hourRemainingDays(task.time, remainingMinutes);
+    } else if (remainingTime !== undefined && Number.isFinite(remainingTime) && remainingTime >= 0) {
+      task.time.remainingTime = remainingTime;
+      if (isHourTask(task.time) && task.time.scheduleDuration > 0) {
+        task.time.remainingMinutes = Math.round(remainingTime * task.time.durationMinutes / task.time.scheduleDuration);
+      }
+    }
+  }
   settleProgressWork(task, assignments, workBeforeProgress);
-  return { ...duration, progress: null, recomputedWork };
+  const finalWork = new Map(triangle?.assignments.map(a => [a.id, a.remainingWorkMinutes]));
+  const finalRecomputedWork = recomputedWork
+    .map(change => ({ ...change, afterMinutes: finalWork.get(change.assignmentId) ?? change.afterMinutes }))
+    .filter(change => Math.abs(change.afterMinutes - change.beforeMinutes) > 1e-6);
+  return { ...duration, progress: null, recomputedWork: finalRecomputedWork };
 }
 
 export function syncAssignmentWorkToContour(

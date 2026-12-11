@@ -159,12 +159,13 @@ en noem het in je rapport of PR-tekst.
      van #662 (GPT-6.1-Sol). — B
 
 367. **VERVOLG: gecombineerde duur- en voortgangsinvoer valt niet altijd onder dezelfde werkregel.**
-     Het geval uit #662 (vaste duur en inzet, 6 d naar 8 d en tegelijk 75 % of 100 %) boekt eerst de
-     langere duur en daarna de expliciete voortgang, in één opslag. Gecontroleerd in de dialoog en
-     beide interne MCP-wijzigingsroutes: bij 75 % 2880 min verricht / 960 rest, bij 100 % 3840 / 0.
-     Bij verkorten en bij de andere werkregels blijft het bestaande gedrag behouden; bepaal eerst
-     per geval welk werk moet blijven staan. De regressie voor voltooien door verkorten naar precies
-     het al verrichte werk blijft gelden. — S (overige gevallen)
+     Het geval uit #662 zonder vastgelegde urenverdeling (vaste duur en inzet, 6 d naar 8 d en tegelijk
+     75 % of 100 %) boekt eerst de langere duur en daarna de expliciete voortgang, in één opslag.
+     Gecontroleerd in de dialoog en beide interne MCP-wijzigingsroutes: bij 75 % 2880 min verricht /
+     960 rest, bij 100 % 3840 / 0. Bij een vastgelegde urenverdeling, verkorten en andere werkregels
+     blijft het bestaande gedrag behouden; bepaal eerst hoe het verrichte werk en de verdeling moeten
+     worden bijgewerkt. De regressie voor voltooien door verkorten naar precies het al verrichte werk
+     blijft gelden. — S (overige gevallen)
 
 345. **Het late SS-venster met een 24-uurslagkalender belooft een start die de opvolger alsnog vertraagt.**
      `src/engine/scheduler/relationMath.ts:875`. Kalender ma–vr 08:00–16:00; A 2 d vanaf ma 1 juni 08:00;
