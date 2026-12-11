@@ -10,6 +10,7 @@ export interface RecoveryIfcSource extends ForeignSourceFingerprint {
   readonly sourceHandle?: FileSystemFileHandle;
   readonly pendingSha256?: string;
   readonly copyBinding?: string;
+  readonly archived?: true;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -45,6 +46,7 @@ export function ifcSourceMetaFields(record: object | null | undefined): { ifcSou
     ...(sourceHandle?.kind === 'file' ? { sourceHandle } : {}),
     ...(pendingSha256 ? { pendingSha256 } : {}),
     ...(copyBinding ? { copyBinding } : {}),
+    ...(value.archived === true ? { archived: true } : {}),
   } };
 }
 
@@ -55,5 +57,6 @@ export function sameRecoveryIfcSource(a: { ifcSource?: RecoveryIfcSource }, b: {
     && a.ifcSource?.handleIsSaveTarget === b.ifcSource?.handleIsSaveTarget
     && a.ifcSource?.sourceHandle === b.ifcSource?.sourceHandle
     && a.ifcSource?.pendingSha256 === b.ifcSource?.pendingSha256
-    && a.ifcSource?.copyBinding === b.ifcSource?.copyBinding;
+    && a.ifcSource?.copyBinding === b.ifcSource?.copyBinding
+    && a.ifcSource?.archived === b.ifcSource?.archived;
 }

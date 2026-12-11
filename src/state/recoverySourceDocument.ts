@@ -6,6 +6,7 @@ import { ifcxEnabled } from '@/utils/featureFlags';
 import { recoverySaveTarget } from './ifcForeignGuard';
 import { recoveryIfcSourceFields } from '@/services/recovery/recoveryIfcSource';
 import { pendingIfcSourceSha256 } from '@/services/recovery/recoveryPendingSource';
+import { sourceCopyRequested } from '@/services/recovery/recoverySourceCopyRequests';
 import { foreignSourceTargetOf } from '@/services/ifc/foreign/foreignSourceMark';
 import type { RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
@@ -16,6 +17,7 @@ import { saveTargetRef } from '@/services/fileAccess';
 /** De momentopname voor de hook: actuele bronmetadata, nooit een hash uit de serialisatiecache. */
 export function recoverySourceDocument(id: string, payload: DocumentPayload, enabled: boolean, withIfcx = false): RecoverySourceDocument {
   const references = withIfcx && payload.ifcxReferences;
+  const copyRequired = !isTauri() && (!!payload.siteFileId || !payload.foreignSourceMark?.handle);
   const model = references && ifcxModelSession(references)?.ref;
   const targetRecentId = references && payload.fileHandle && recentIdForHandle(payload.fileHandle);
   return {
@@ -27,9 +29,10 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
       && payload.foreignSourceMark?.sourceMissing === undefined ? { ...payload, foreignSourceMark: null } : payload,
     ...recoverySaveTarget(payload),
     ...recoveryIfcSourceFields(payload, saveTargetRef(payload), enabled, pendingIfcSourceSha256(id)),
-    ...(enabled && !isTauri() && payload.ifcSource?.foreign && !payload.foreignSourceMark?.sourceMissing
-      && (payload.siteFileId || !payload.foreignSourceMark?.handle) ? { sourceCopy: {
+    ...(enabled && payload.ifcSource?.foreign && !payload.foreignSourceMark?.sourceMissing
+      && (copyRequired || sourceCopyRequested({ documentId: id, sha256: payload.ifcSource.sha256 })) ? { sourceCopy: {
         bytes: payload.ifcSource.bytes, siteFileId: payload.siteFileId, siteFileVersion: payload.siteFileVersion,
+        ...(copyRequired ? {} : { optional: true as const }),
       } } : {}),
     foreignSource: foreignSourceTargetOf(payload.foreignSourceMark),
     isDirty: payload.isDirty, datesAsRecorded: payload.datesAsRecorded,

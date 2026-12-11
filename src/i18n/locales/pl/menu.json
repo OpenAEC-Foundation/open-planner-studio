@@ -40,6 +40,11 @@
     "milestoneTitle": "Nowy kamień milowy",
     "relationTitle": "Dodaj zależność",
     "schedule": "Harmonogram",
+    "scheduleMode": "Tryb harmonogramowania",
+    "manualSchedule": "Ręcznie",
+    "autoSchedule": "Automatycznie",
+    "manualScheduleTitle": "Zaplanuj wybrane zadania ręcznie: zachowają ich bieżący początek i zakończenie.",
+    "autoScheduleTitle": "Zaplanuj wybrane zadania ponownie automatycznie: relacje, ograniczenia i kalendarz określą ich daty.",
     "calculate": "Oblicz",
     "calculateTitle": "Uruchom CPM (F5)",
     "zoom": "Zoom",
@@ -243,10 +248,8 @@
   "projectInfo": {
     "title": "Ustawienia projektu",
     "name": "Nazwa projektu",
-    "number": "Numer projektu",
     "description": "Opis",
     "author": "Autor",
-    "company": "Firma",
     "startDate": "Data rozpoczęcia",
     "endDate": "Data zakończenia",
     "defaultWorkRule": "Domyślny typ zadania",
@@ -500,5 +503,12 @@
     "cut": "Wytnij",
     "fullscreen": "Przełącz pełny ekran",
     "bringAllToFront": "Przenieś wszystko na wierzch"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Typ pliku",
+      "fileTypeHint": "Inny typ pliku wybierzesz w aplikacji desktopowej przez Plik → Zapisz jako.",
+      "schemaForIfcx": "IFCX nie ma schematu IFC. Ten schemat obowiązuje, gdy harmonogram później zapiszesz jako IFC."
+    }
   }
 }

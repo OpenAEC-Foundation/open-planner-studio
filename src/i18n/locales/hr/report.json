@@ -1,11 +1,6 @@
 {
   "title": "Izvješće",
   "summary": "Sažetak",
-  "tasks": "Zadaci:",
-  "leafTasks": "Listni zadaci:",
-  "critical": "Kritični:",
-  "relations": "Ovisnosti:",
-  "settings": "Postavke",
   "paper": "Papir:",
   "orientation": "Orijentacija:",
   "landscape": "Vodoravno",
@@ -15,23 +10,15 @@
   "showDependencies": "Ovisnosti",
   "showWeekends": "Vikendi",
   "showLegend": "Legenda",
-  "showTaskNames": "Nazivi zadataka na trakama",
-  "showCompletion": "Prikaži dovršenost",
-  "truncateTaskNames": "Skrati nazive zadataka",
   "taskNameColumnWidthHint": "Stupac naziva prilagođava se najdužem nazivu zadatka",
   "showBaselineOverlay": "Prikaži preklop temeljnog plana",
-  "autoFit": "Prilagodi papiru",
-  "zoom": "Zumiranje:",
   "repeatHeader": "Ponovi zaglavlje na svakoj stranici",
   "repeatFooter": "Ponovi podnožje na svakoj stranici",
   "reportFontFamilyLabel": "Font:",
   "timelineColumns_one": "{{count}} stranica",
   "timelineColumns_few": "{{count}} stranice",
   "timelineColumns_other": "{{count}} stranica",
-  "company": "Tvrtka:",
   "companyPlaceholder": "Naziv tvrtke",
-  "author": "Autor:",
-  "print": "Ispiši...",
   "exportPDF": "Izvezi PDF",
   "fileSuffix": {
     "gantt": "raspored",
@@ -142,7 +129,6 @@
   "statusLine_statusDate": "Linija datuma stanja",
   "statusLine_progress": "Linija napretka",
   "statusLineHint": "Najprije postavite datum stanja",
-  "followView": "Prati prikaz (filtar, grupiranje, sortiranje)",
   "statusDateLabel": "Datum stanja",
   "progressDateLabel": "Datum stanja",
   "resourceGantt": {
@@ -198,7 +184,16 @@
       "includeCompleted": "Uključi dovršene zadatke",
       "wbsLevel": "Razina:",
       "wbsLevelAll": "Cijela WBS",
-      "includeActivities": "Prikaži zadatke"
+      "includeActivities": "Prikaži zadatke",
+      "taskSource": "Zadaci:",
+      "taskSourceAll": "Svi zadaci",
+      "taskSourceView": "Kao prikaz",
+      "taskSourceViewText": "S filtrom vašeg trenutnog Gantt dijagrama.",
+      "taskSourceLayout": "Izgled: {{name}}",
+      "taskSourceLayoutUnresolved": "Izgled (još nije pročitan)",
+      "weighting": "Ponderiranje:",
+      "weighting_workDays": "Radni dani",
+      "weighting_cost": "Troškovi"
     },
     "periodPresets": {
       "nextWeek": "Sljedeći tjedan",
@@ -397,9 +392,13 @@
     },
     "progressCurve": {
       "title": "Krivulja napretka",
+      "costSubtitle": "Ponderirano prema troškovima",
       "kpiComplete": "Dovršeno",
       "kpiPlanned_baseline": "planirano {{value}}",
       "kpiPlanned_current": "planirano {{value}} (trenutni raspored)",
+      "kpiEarnedCost": "Ostvareni troškovi (procjena)",
+      "kpiCostDetail": "planirano {{planned}}",
+      "totalCost": "Ukupni troškovi",
       "kpiLate": "Kasni",
       "kpiLateCritical": "od toga kritičnih: {{value}}",
       "kpiNegativeFloat": "Negativna vremenska rezerva",
@@ -415,15 +414,38 @@
       "noMilestone": "nema otvorene kontrolne točke",
       "chartLabel": "S-krivulja kumulativnog napretka",
       "seriesPlanned": "Planirano (temeljni plan)",
+      "seriesPlannedEstimate": "Planirano (temeljni plan, procjena)",
       "seriesActual": "Stvarno",
+      "seriesActualEstimate": "Stvarno (procjena)",
       "seriesEarly": "Najraniji datumi",
       "band": "Ciljni pojas: najraniji do kasni datumi",
+      "bandCredits": "Ciljni pojas: troškovi na najranijim i na kasnim datumima",
       "actualFootnote": "Stvarna krivulja je procjena: po zadatku linearno od stvarnog početka do trenutne dovršenosti.",
+      "costActualFootnote": "Stvarno je procjena iz unesenog postotka dovršenog: po zadatku udio troškova pri tom dovršenju, raspoređen kroz vrijeme kako je rad evidentiran, od stvarnog početka do datuma stanja ili stvarnog završetka.",
+      "costFootnote": "100% = trenutni ukupni troškovi ({{total}}).",
+      "costBaselineSavedFootnote": "Planirano prati raspodjelu troškova spremljenu pri spremanju temeljnog plana; kasnije promjene rasporeda ne mijenjaju tu liniju.",
+      "costBaselineEstimateFootnote": "Planirano je procjena: ovaj temeljni plan ne sprema raspodjelu troškova (stariji ili uvezeni temeljni plan). Po zadatku su trenutni troškovi ravnomjerno raspoređeni kroz radno vrijeme između spremljenog početka i spremljenog završetka. Spremite temeljni plan ponovno za točnu liniju.",
+      "creditBandFootnote": "Ovaj projekt ima kreditne iznose. Ciljni pojas tada prikazuje dva scenarija troškova: svi zadaci na svojim najranijim datumima i svi zadaci na svojim kasnim datumima. Raspored bez kašnjenja može pasti izvan njega, na primjer kad kredit padne rano, a rad kasno. Stvarno ispod pojasa tada ne znači nužno kašnjenje.",
       "emptyChart": "Nema zadataka s trajanjem: nema krivulje za crtanje.",
+      "noCostChart": "Ovaj projekt nema troškova: krivulju troškova nema što nacrtati.",
+      "costNotPositiveChart": "Troškovi zbrojeni daju nulu ili manje: krivulju troškova nema što nacrtati.",
+      "costNearZeroChart": "Troškovi zbrojeni daju gotovo nulu: preblizu nuli za crtanje krivulje troškova.",
       "noBaselineNote": "Nema aktivnog temeljnog plana: nema planirane krivulje. Planirano dolazi iz trenutnog rasporeda.",
       "noProgressNote": "Napredak još nije unesen: stvarna krivulja je na 0 %.",
+      "noCostNote": "Ovaj projekt nema troškova. Dodijelite resursima standardnu tarifu po satu ili dodijelite resurs troška s iznosom, ili odaberite „Radni dani“ pod „Ponderiranje“.",
+      "costNotPositiveNote": "Troškovi ovog projekta zbrojeni daju {{total}}: negativne standardne tarife (kreditni iznosi) potpuno poništavaju pozitivne troškove ili su veće od njih. Tada nema upotrebljivih 100%, pa nema ni krivulje troškova. Pod „Ponderiranje“ odaberite „Radni dani“ ili provjerite negativne standardne tarife.",
+      "costNearZeroNote": "Troškovi ovog projekta zbrojeni daju {{total}}: negativne standardne tarife (kreditni iznosi) gotovo potpuno poništavaju pozitivne troškove. Taj zbroj je preblizu nuli za crtanje krivulje troškova. Pod „Ponderiranje“ odaberite „Radni dani“ ili provjerite negativne standardne tarife.",
+      "noCostKpi": "nema troškova",
+      "costNotPositiveKpi": "troškovi nula ili negativni",
+      "costNearZeroKpi": "troškovi preblizu nuli",
       "riskHeading": "Zadaci u riziku: kasni ili negativna vremenska rezerva",
       "riskEmpty": "Nema kasnih zadataka i nema negativne vremenske rezerve."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} od {{total}} zadataka, filtrirano kao prikaz.",
+      "noteLayout": "{{shown}} od {{total}} zadataka, filtrirano izgledom „{{name}}“.",
+      "held_loading": "Izgled ovog izvješća još se čita. Izvješće i PDF slijede čim filtar bude poznat.",
+      "held_unreadable": "Izgledi nisu mogli biti pročitani, pa filtar ovog izvješća nije poznat. Pod „Zadaci:“ odaberite „Svi zadaci“ ili drugi izvor, ili kasnije ponovno otvorite izvješće."
     }
   },
   "reportFontFamily": {
@@ -548,7 +570,7 @@
       "onBars": "Na trakama",
       "names": "Nazivi zadataka uz trake",
       "dates": "Datumi uz trake",
-      "datesSub": "Datum početka lijevo, datum završetka desno od trake",
+      "datesSub": "Jedna oznaka po traci: naziv | početak do završetka, unutar trake ako stane, inače iza nje",
       "completion": "Napredak u traci",
       "completionSub": "Dio koji je završen, tamno u traci",
       "criticalSub": "Kritične crte ovisnosti prikazane su crveno, a kritični put u legendi. Boju traka birate pod „Boje traka“.",
@@ -702,6 +724,23 @@
       "postscriptOutlines": "PostScript-konture (.otf); izvoz u PDF to još ne može sadržavati",
       "noRegular": "samo kurziv, nema normalnog reza",
       "unreadable": "nije čitljiva datoteka fonta"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "SAD (ANSI)",
+      "arch": "SAD arhitektonski (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

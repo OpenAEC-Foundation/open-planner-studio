@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
+import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
@@ -9,7 +10,29 @@ import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { buildImportLabels } from '@/i18n/importLabels';
 
+type UpdateDraft = (id: string, value: string | undefined, expected?: string) => void;
+
 export function IFCPanel() {
+  const documentId = useAppStore(s => s.activeDocumentId);
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const updateDraft: UpdateDraft = useCallback((id, value, expected) => {
+    setDrafts(previous => {
+      const current = previous.get(id);
+      if (current === value || (expected !== undefined && current !== expected)) return previous;
+      const next = new Map(previous);
+      if (value === undefined) next.delete(id);
+      else next.set(id, value);
+      return next;
+    });
+  }, []);
+  return <IFCDocumentEditor key={documentId} documentId={documentId} draft={drafts.get(documentId)} updateDraft={updateDraft} />;
+}
+
+function IFCDocumentEditor({ documentId, draft, updateDraft }: {
+  documentId: string;
+  draft: string | undefined;
+  updateDraft: UpdateDraft;
+}) {
   const { t } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const project = useAppStore(s => s.project);
@@ -36,33 +59,41 @@ export function IFCPanel() {
   const foreignContent = useAppStore(s => ifcSaveBlocked(s));
   const notify = useAppStore(s => s.notify);
 
-  const generated = useMemo(() => {
-    return writeIFC(buildWriteIFCInput({
-      project, calendar, tasks, sequences, resources, assignments,
-      activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
-    }, 'planOnly'));
+  const generate = useCallback(() => {
+    try {
+      return { content: writeIFC(buildWriteIFCInput({
+        project, calendar, tasks, sequences, resources, assignments,
+        activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
+        recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
+      }, 'planOnly')) };
+    } catch (error) {
+      return { error };
+    }
   }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
 
-  const [content, setContent] = useState(generated);
-  const [dirty, setDirty] = useState(false);
+  const preview = useMemo(generate, [generate]);
+  const [attempt, setAttempt] = useState<{ run: typeof generate; result: ReturnType<typeof generate> }>();
+  const generated = attempt?.run === generate ? attempt.result : preview;
+  const [cleanContent, setCleanContent] = useState(preview.content ?? '');
+  const content = draft ?? cleanContent;
 
   const handleGenerate = useCallback(() => {
-    const ifc = writeIFC(buildWriteIFCInput({
-      project, calendar, tasks, sequences, resources, assignments,
-      activityCodeTypes, customFieldDefs, customTaskTypes, calendars: resourceCalendars, baselines, activeBaselineId, comparedBaselineIds,
-      recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource,
-    }, 'planOnly'));
-    setContent(ifc);
-    setDirty(false);
-  }, [project, calendar, tasks, sequences, resources, assignments, activityCodeTypes, customFieldDefs, customTaskTypes, resourceCalendars, baselines, activeBaselineId, comparedBaselineIds, recordedDates, datesAsRecorded, minuteModelPending, ifcGlobalIds, ifcLiteralCalendarIds, ifcUnreadableJson, ifcSource]);
+    const next = generate();
+    setAttempt({ run: generate, result: next });
+    if (next.content === undefined) return;
+    setCleanContent(next.content);
+    updateDraft(documentId, undefined);
+  }, [generate, documentId, updateDraft]);
 
   const handleApply = useCallback(() => {
+    if (draft === undefined) return;
     void (async () => {
       try {
-        const data = await readIFCWithXerReconstruction(content, buildImportLabels(tCommon));
+        const data = await readIFCWithXerReconstruction(draft, buildImportLabels(tCommon));
+        if (useAppStore.getState().activeDocumentId !== documentId) return;
         applyProjectEdit(data, { viewStartDate: data.project.startDate });
-        setDirty(false);
+        setCleanContent(draft);
+        updateDraft(documentId, undefined, draft);
         const archiveNotice = withXerArchiveIssueNotice(undefined, [data.xerArchiveIssue]);
         if (archiveNotice) notify(archiveNotice);
       } catch (err) {
@@ -73,7 +104,7 @@ export function IFCPanel() {
         });
       }
     })();
-  }, [content, applyProjectEdit, notify, tCommon]);
+  }, [draft, documentId, updateDraft, applyProjectEdit, notify, tCommon]);
 
   const handleCopy = useCallback(() => {
     void navigator.clipboard.writeText(content);
@@ -100,7 +131,7 @@ export function IFCPanel() {
         </button>
         <button
           onClick={handleApply}
-          disabled={!dirty || foreignContent}
+          disabled={draft === undefined || foreignContent}
           className="px-3 py-1 text-small leading-4 bg-green-600 text-white hover:bg-green-700 disabled:opacity-40"
           style={{ borderRadius: 'var(--radius-md)' }}
         >
@@ -116,10 +147,18 @@ export function IFCPanel() {
         <span className="!text-small" style={{ color: 'var(--theme-text-muted)' }}>{lineCount} {t('ifc.lines')}</span>
       </div>
 
+      {generated.content === undefined && (
+        <p role="alert" className="px-3 py-2 text-small text-text-primary">
+          {t('ifc.generateFailed')}
+          {generated.error instanceof IfcMissingReferenceError && (
+            <> {tCommon('notifications.ifcMissingReference', { reference: generated.error.referenceKey })}</>
+          )}
+        </p>
+      )}
       <div className="flex-1 overflow-hidden relative">
         <textarea
           value={content}
-          onChange={e => { setContent(e.target.value); setDirty(true); }}
+          onChange={e => updateDraft(documentId, e.target.value)}
           spellCheck={false}
           className="absolute inset-0 w-full h-full bg-surface text-text-primary font-mono !text-body leading-5 p-3 resize-none outline-none border-none"
           style={{ tabSize: 2 }}

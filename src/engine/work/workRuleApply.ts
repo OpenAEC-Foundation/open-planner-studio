@@ -304,17 +304,25 @@ export function settleDurationEdit(task: Task, captured: CapturedTriangle | null
   const own = captured.assignments;
   const deviating = deviatingStoredWork(task, contourOwn(own, captured.ctx), captured.state);
   const written = applyTriangleResult(task, own, captured.state, result.state, captured.ctx, { skipDuration: true, actualWork: captured.actualWork });
-  const recomputedWork: RecomputedRemainingWork[] = [];
-  for (const before of deviating) {
-    const after = own.find((a) => a.id === before.id);
+  return { ...written, recomputedWork: remainingWorkChanges(task, own, deviating) };
+}
+
+function remainingWorkChanges(
+  task: Task,
+  assignments: readonly ResourceAssignment[],
+  original: ReturnType<typeof deviatingStoredWork>,
+): RecomputedRemainingWork[] {
+  const changes: RecomputedRemainingWork[] = [];
+  for (const before of original) {
+    const after = assignments.find((a) => a.id === before.id);
     if (!after || after.remainingWorkMinutes === undefined) continue;
     if (Math.abs(after.remainingWorkMinutes - before.minutes) <= 1e-6) continue;
-    recomputedWork.push({
+    changes.push({
       taskId: task.id, taskName: task.name, assignmentId: after.id, resourceId: after.resourceId,
       beforeMinutes: before.minutes, afterMinutes: after.remainingWorkMinutes,
     });
   }
-  return { ...written, recomputedWork };
+  return changes;
 }
 
 function completedByDurationEdit(state: TriangleState): { ok: true; state: TriangleState } {
@@ -776,6 +784,58 @@ export function settleProgressWork(task: Task, assignments: ResourceAssignment[]
     changed.push(a.id);
   }
   return changed;
+}
+
+export function settleDurationAndProgressEdit(
+  task: Task, before: TaskTime, assignments: ResourceAssignment[], deps: WorkRuleDeps,
+  triangle: CapturedTriangle | null, progressBefore: ProgressWorkCapture | null, hoursPerDay: number,
+  options: Parameters<typeof settleEditedDuration>[3] & { explicitRemaining?: Pick<TaskTime, 'remainingTime' | 'remainingMinutes'> },
+): ReturnType<typeof settleEditedDuration> & { recomputedWork: RecomputedRemainingWork[] } {
+  const requested = task.time;
+  const durationOnly = {
+    ...requested, completion: before.completion, actualStart: before.actualStart, actualFinish: before.actualFinish,
+    remainingTime: before.remainingTime, remainingMinutes: before.remainingMinutes,
+  };
+  const booksProgressAfterExtension = !task.timephasedContours?.length
+    && triangle?.state.assignments.some(a => a.drivesDuration)
+    && triangle.state.rule === 'FIXED_DURATION_RATE'
+    && requested.completion > before.completion
+    && taskWorkMinutes(durationOnly, hoursPerDay) > taskWorkMinutes(before, hoursPerDay) + 1e-6;
+  if (booksProgressAfterExtension && triangle && isHourTask(durationOnly)) {
+    durationOnly.scheduleDuration = durationOnly.durationMinutes / slotMinutesOf(triangle.ctx);
+  }
+  const durationChange = booksProgressAfterExtension ? durationEditProgress(task, before, durationOnly, hoursPerDay) : null;
+  const stageProgress = durationChange !== null && !durationChange.refused;
+  const deviating = stageProgress && triangle
+    ? deviatingStoredWork(task, contourOwn(triangle.assignments, triangle.ctx), triangle.state)
+    : [];
+  if (stageProgress) task.time = durationOnly;
+  const duration = settleEditedDuration(task, before, hoursPerDay, options);
+  const { recomputedWork } = settleDurationEdit(task, triangle);
+  if (!stageProgress) {
+    settleProgressWork(task, assignments, progressBefore);
+    return { ...duration, recomputedWork };
+  }
+
+  const workBeforeProgress = captureProgressWork(task, deps);
+  task.time.completion = requested.completion;
+  task.time.actualStart = requested.actualStart;
+  task.time.actualFinish = requested.actualFinish;
+  applyProgressInvariants(task, options.statusDate, options.calendar);
+  const { remainingMinutes, remainingTime } = options.explicitRemaining ?? {};
+  if (task.time.completion < 1) {
+    if (isHourTask(task.time) && remainingMinutes !== undefined && Number.isFinite(remainingMinutes) && remainingMinutes >= 0) {
+      task.time.remainingMinutes = remainingMinutes;
+      task.time.remainingTime = hourRemainingDays(task.time, remainingMinutes);
+    } else if (remainingTime !== undefined && Number.isFinite(remainingTime) && remainingTime >= 0) {
+      task.time.remainingTime = remainingTime;
+      if (isHourTask(task.time) && workBeforeProgress) {
+        task.time.remainingMinutes = Math.round(remainingTime * slotMinutesOf(workBeforeProgress.ctx));
+      }
+    }
+  }
+  settleProgressWork(task, assignments, workBeforeProgress);
+  return { ...duration, progress: null, recomputedWork: remainingWorkChanges(task, triangle?.assignments ?? [], deviating) };
 }
 
 export function syncAssignmentWorkToContour(

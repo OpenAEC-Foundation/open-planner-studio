@@ -46,6 +46,8 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Openen** — ja. De app herkent een `.xml`-bestand als MS Project XML aan het hoofdelement `Project` in de namespace van MS Project (of zonder namespace). Rekenprofiel: *Open Planner Studio*. Na het openen zegt de app in één melding wat ze niet heeft overgenomen; zie [Een MS Project-bestand (.mpp) openen](docs://howto-mpp-openen).
 
+**Kostenresources.** Een als kostenresource gemarkeerde resource uit MS Project XML stuurt de taakduur niet. Een geldig bedrag van nul of meer op de toewijzing gaat mee bij openen. Bewaar het project als IFC om die kosten te houden: bij export naar MS Project XML laat de app kostenresources weg en meldt ze dat. Projectbudgetten neemt de app niet over; die staan in het openingsverslag.
+
 **Onleesbare taakdatums.** Een waarde zoals `NA` geldt als een ontbrekende datum. De rest van het bestand opent gewoon. Een ontbrekende geplande start gebruikt de projectstart, of anders de vroegste leesbare taakstart. Voor een ontbrekend einde gelden dezelfde regels als bij een leeg datumveld. Een onleesbare werkelijke datum, constraintdatum, deadline of datum in de opgeslagen rekenuitvoer wordt niet als datum overgenomen.
 
 **Opslaan** — nee. Zo'n project krijgt geen opslagdoel.

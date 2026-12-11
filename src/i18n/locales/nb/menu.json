@@ -40,6 +40,11 @@
     "milestoneTitle": "Ny milepæl",
     "relationTitle": "Legg til avhengighet",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplanmodus",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planlegg de valgte aktivitetene manuelt: de beholder gjeldende start og slutt.",
+    "autoScheduleTitle": "Planlegg de valgte aktivitetene automatisk igjen: avhengigheter, begrensninger og kalenderen bestemmer datoene deres.",
     "calculate": "Beregn",
     "calculateTitle": "Beregn CPM (F5)",
     "zoom": "Zoom",
@@ -241,10 +246,8 @@
   "projectInfo": {
     "title": "Prosjektinnstillinger",
     "name": "Prosjektnavn",
-    "number": "Prosjektnummer",
     "description": "Beskrivelse",
     "author": "Forfatter",
-    "company": "Firma",
     "startDate": "Startdato",
     "endDate": "Sluttdato",
     "defaultWorkRule": "Standardaktivitetstype",
@@ -496,5 +499,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Slå fullskjerm av/på",
     "bringAllToFront": "Flytt alle til forgrunnen"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtype",
+      "fileTypeHint": "Velg en annen filtype i desktop-appen med Fil → Lagre som.",
+      "schemaForIfcx": "IFCX har ingen IFC-skjema. Dette skjemaet gjelder hvis du senere lagrer tidsplanen som IFC."
+    }
   }
 }

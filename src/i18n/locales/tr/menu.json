@@ -40,6 +40,11 @@
     "milestoneTitle": "Yeni kilometre taşı",
     "relationTitle": "İlişki ekle",
     "schedule": "Zamanlama",
+    "scheduleMode": "Planlama modu",
+    "manualSchedule": "Manuel",
+    "autoSchedule": "Otomatik",
+    "manualScheduleTitle": "Seçili görevleri manuel planlayın: mevcut başlangıç ve bitiş tarihlerini korurlar.",
+    "autoScheduleTitle": "Seçili görevleri yeniden otomatik planlayın: ilişkiler, kısıtlamalar ve takvim tarihlerini belirler.",
     "calculate": "Hesapla",
     "calculateTitle": "CPM çalıştır (F5)",
     "zoom": "Yakınlaştır",
@@ -241,10 +246,8 @@
   "projectInfo": {
     "title": "Proje ayarları",
     "name": "Proje adı",
-    "number": "Proje numarası",
     "description": "Açıklama",
     "author": "Yazar",
-    "company": "Şirket",
     "startDate": "Başlangıç tarihi",
     "endDate": "Bitiş tarihi",
     "defaultWorkRule": "Varsayılan görev türü",
@@ -496,5 +499,12 @@
     "cut": "Kes",
     "fullscreen": "Tam ekranı açın/kapatın",
     "bringAllToFront": "Tümünü öne getirin"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Dosya türü",
+      "fileTypeHint": "Farklı bir dosya türü seçmek için masaüstü uygulamasında Dosya → Farklı kaydet seçeneğini kullanın.",
+      "schemaForIfcx": "IFCX'in bir IFC şeması yoktur. Planlamayı daha sonra IFC olarak kaydettiğinizde bu şema geçerli olur."
+    }
   }
 }

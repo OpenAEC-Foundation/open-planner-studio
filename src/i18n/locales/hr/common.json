@@ -91,7 +91,7 @@
     "xmlUnknownSchedule": "Nepoznat format XML rasporeda. Otvorite MS Project XML (Project) ili Primavera P6 XML (APIBusinessObjects).",
     "mppEncrypted": "Ova .mpp datoteka zaštićena je lozinkom. Izvezite je u MS Project kao XML (Datoteka → Spremi kao → XML) i otvorite tu datoteku.",
     "saveFailed": "Spremanje nije uspjelo",
-    "ifcForeignSaveBlocked": "Ova datoteka sadrži model zgrade; spremanje još nije moguće.",
+    "ifcForeignSaveBlocked": "Ova datoteka sadrži model zgrade ili podatke drugog programa; spremanje još nije moguće.",
     "ifcForeignTargetSave": "Ova datoteka sadrži model zgrade ili podatke iz drugog programa. Odaberite drugu datoteku za spremanje.",
     "ifcForeignTargetExport": "Ova datoteka sadrži model zgrade ili podatke iz drugog programa. Odaberite drugu datoteku za izvoz.",
     "ifcExportChangedWhileWaiting": "Raspored se promijenio dok je izvoz čekao spremanje na drugu lokaciju. Ništa nije izvezeno. Izvezite ponovo.",
@@ -115,6 +115,8 @@
     "autoSaveNotWritable": "Automatsko spremanje nije uspjelo: postojeća projektna datoteka nije upisiva.",
     "recoveryManifestBlocked": "Podaci za oporavak imaju nepoznatu verziju ili neispravan format. Ova aplikacija ih ostavlja netaknutima i ne može pročitati ni ažurirati ovaj skup za oporavak. Pokušajte s verzijom aplikacije koja je izradila kopije ili s novijom verzijom. Novi rad sami spremite.",
     "recoveryStorageBlocked": "Spremište za oporavak privremeno je blokirano drugom otvorenom vezom. Postojeće kopije ostaju sačuvane; ova stranica ne izrađuje nove kopije za oporavak. Spremite rad sami, zatvorite druge kartice s ovom aplikacijom i ponovno učitajte ovu stranicu da biste ponovno pokušali oporavak.",
+    "recoveryHoldBlocked": "Odgađanje oporavka nije uspjelo. Postojeće kopije za oporavak ostaju sačuvane. Sami spremite novi rad i ponovno učitajte ovu stranicu da biste ponovno vidjeli kopije za oporavak.",
+    "recoverySessionPaused": "Oporavak od pada je pauziran jer ova kartica nije mogla uspostaviti vlastitu sesiju oporavka. Postojeće kopije za oporavak ostaju sačuvane. Sami spremite rad. Za IFC s modelom zgrade upotrijebite Spremi kao.",
     "recoveryReadFailed": "Oporavljenu datoteku nije bilo moguće pročitati",
     "recoveryRestoreFailed": "Vraćanje nije uspjelo",
     "hostSettingsUnavailable": "Postavke platforme nisu učitane. Sve postavke koje u ovoj sesiji promijenite neće biti spremljene.",
@@ -127,6 +129,7 @@
     "externalOpenSourceUnsaved": "{{file}} ima nespremljene promjene; referentni datum potječe iz spremljene verzije.",
     "scheduleFailed": "Raspored nije bilo moguće izračunati",
     "ifcParseFailed": "IFC nije bilo moguće pročitati",
+    "ifcAssignmentWindowsConflict": "Radne prozore IFC-resursa {{resourceGlobalId}} nije bilo moguće povezati s ispravnim dodjelama.",
     "templateSaved": "Grana spremljena kao predložak '{{name}}'",
     "relationDuplicate": "Ta ovisnost već postoji",
     "relationAncestorEndpoint": "Ovisnost između zadatka i njegovog vlastitog (pra)nadređenog zadatka sažetka nije dopuštena.",
@@ -159,6 +162,12 @@
     "exportInvalidXmlChars_one": "{{count}} znak koji XML ne dopušta zamijenjen je znakom � u izvozu.",
     "exportInvalidXmlChars_few": "{{count}} znaka koja XML ne dopušta zamijenjena su znakom � u izvozu.",
     "exportInvalidXmlChars_other": "{{count}} znakova koja XML ne dopušta zamijenjeno je znakom � u izvozu.",
+    "exportDatedWorkTimesLost_one": "{{count}} kalendar ima radna vremena vezana uz datum koja MS Project XML ne može točno zabilježiti; ta su radna vremena skraćena ili nisu izvezena.",
+    "exportDatedWorkTimesLost_few": "{{count}} kalendara imaju radna vremena vezana uz datum koja MS Project XML ne može točno zabilježiti; ta su radna vremena skraćena ili nisu izvezena.",
+    "exportDatedWorkTimesLost_other": "{{count}} kalendara imaju radna vremena vezana uz datum koja MS Project XML ne može točno zabilježiti; ta su radna vremena skraćena ili nisu izvezena.",
+    "exportContourWorkLost_one": "Dio raspodjele sati za {{count}} dodjelu pada na nijedan radni dan jer kalendar zadatka ima premalo radnog vremena; MS Project XML ne može zabilježiti taj rad, pa nije izvezen.",
+    "exportContourWorkLost_few": "Dio raspodjele sati za {{count}} dodjele pada na nijedan radni dan jer kalendar zadatka ima premalo radnog vremena; MS Project XML ne može zabilježiti taj rad, pa nije izvezen.",
+    "exportContourWorkLost_other": "Dio raspodjele sati za {{count}} dodjela pada na nijedan radni dan jer kalendar zadatka ima premalo radnog vremena; MS Project XML ne može zabilježiti taj rad, pa nije izvezen.",
     "exportCriticalHoursLost": "Pri izvozu u MS Project XML gubi se kritični prag u satima: MS Project poznaje prag samo u cijelim danima.",
     "exportXerLoss": "XER-izvoz je spremljen. Ovo se nije prenijelo ili se nije prenijelo točno:",
     "exportP6XmlLoss": "P6 XML-izvoz je spremljen. Ovo se nije prenijelo ili se nije prenijelo točno:",
@@ -208,6 +217,18 @@
     "milestoneRefusedSummaryMany_one": "{{count}} zadatak je zadatak sažetka s podzadacima i ne može postati kontrolna točka.",
     "milestoneRefusedSummaryMany_few": "{{count}} zadatka su zadaci sažetka s podzadacima i ne mogu postati kontrolne točke.",
     "milestoneRefusedSummaryMany_other": "{{count}} zadataka su zadaci sažetka s podzadacima i ne mogu postati kontrolne točke.",
+    "manualSchedulingRefusedSummary": "„{{task}}“ je zadatak sažetka i ne može se ručno planirati.",
+    "manualSchedulingRefusedSummaryMany_one": "{{count}} zadatak je zadatak sažetka i ne može se ručno planirati.",
+    "manualSchedulingRefusedSummaryMany_few": "{{count}} zadatka su zadaci sažetka i ne mogu se ručno planirati.",
+    "manualSchedulingRefusedSummaryMany_other": "{{count}} zadataka su zadaci sažetka i ne mogu se ručno planirati.",
+    "manualSchedulingRefusedHammock": "„{{task}}“ je hamak i ne može se ručno planirati.",
+    "manualSchedulingRefusedHammockMany_one": "{{count}} zadatak je hamak i ne može se ručno planirati.",
+    "manualSchedulingRefusedHammockMany_few": "{{count}} zadatka su hamaci i ne mogu se ručno planirati.",
+    "manualSchedulingRefusedHammockMany_other": "{{count}} zadataka su hamaci i ne mogu se ručno planirati.",
+    "manualSchedulingClearedOnPhase": "„{{phase}}“ je sada faza i slijedi svoje podzadatke; ručno planiranje je isključeno.",
+    "manualSchedulingClearedOnPhaseMany_one": "{{count}} zadatak je sada faza i slijedi svoje podzadatke; ručno planiranje je isključeno.",
+    "manualSchedulingClearedOnPhaseMany_few": "{{count}} zadatka su sada faze i slijede svoje podzadatke; ručno planiranje je isključeno.",
+    "manualSchedulingClearedOnPhaseMany_other": "{{count}} zadataka su sada faze i slijede svoje podzadatke; ručno planiranje je isključeno.",
     "assignmentsMovedToSubtask_one": "{{count}} dodjela premještena u podzadatak '{{child}}'.",
     "assignmentsMovedToSubtask_few": "{{count}} dodjele premještene u podzadatak '{{child}}'.",
     "assignmentsMovedToSubtask_other": "{{count}} dodjela premješteno u podzadatak '{{child}}'.",
@@ -232,7 +253,8 @@
     "actions": {
       "openProjectInfo": "Otvori profil izračuna",
       "openHelp": "Otvori pomoć",
-      "undo": "Poništi"
+      "undo": "Poništi",
+      "savePlanningSeparately": "Spremi raspored zasebno"
     },
     "xerArchiveUnusable": "Izvorni XER arhiv u ovoj datoteci je neupotrebljiv i izostavljen je; sam projekt je potpuno otvoren.",
     "xerArchiveUnusableLine": "Izvorni XER arhiv u ovoj datoteci bio je neupotrebljiv i izostavljen je.",
@@ -289,6 +311,9 @@
     "msProjectLostManualTasks_one": "{{count}} ručno planiran zadatak učitan je kao automatski planiran zadatak.",
     "msProjectLostManualTasks_few": "{{count}} ručno planirana zadatka učitana su kao automatski planirani zadaci.",
     "msProjectLostManualTasks_other": "{{count}} ručno planiranih zadataka učitano je kao automatski planirani zadaci.",
+    "msProjectLostManualScheduleTexts_one": "Tekst upisan kao početak, završetak ili trajanje za {{count}} ručno planirani zadatak nije preuzet. Aplikacija koristi datume i trajanje iz datoteke.",
+    "msProjectLostManualScheduleTexts_few": "Tekst upisan kao početak, završetak ili trajanje za {{count}} ručno planirana zadatka nije preuzet. Aplikacija koristi datume i trajanje iz datoteke.",
+    "msProjectLostManualScheduleTexts_other": "Tekst upisan kao početak, završetak ili trajanje za {{count}} ručno planiranih zadataka nije preuzet. Aplikacija koristi datume i trajanje iz datoteke.",
     "msProjectLostLevelingDelays_one": "Kašnjenje zbog uravnoteživanja za {{count}} zadatak nije preuzeto.",
     "msProjectLostLevelingDelays_few": "Kašnjenja zbog uravnoteživanja za {{count}} zadatka nisu preuzeta.",
     "msProjectLostLevelingDelays_other": "Kašnjenja zbog uravnoteživanja za {{count}} zadataka nisu preuzeta.",
@@ -431,9 +456,6 @@
       "summaryRelations_one": "{{count}} ovisnost sa zadatkom sažetka: P6 tu ovisnost ne poznaje",
       "summaryRelations_few": "{{count}} ovisnosti sa zadatkom sažetka: P6 te ovisnosti ne poznaje",
       "summaryRelations_other": "{{count}} ovisnosti sa zadatkom sažetka: P6 te ovisnosti ne poznaje",
-      "hammocks_one": "{{count}} hamak-zadatak postao je običan zadatak",
-      "hammocks_few": "{{count}} hamak-zadatka postali su obični zadaci",
-      "hammocks_other": "{{count}} hamak-zadataka postali su obični zadaci",
       "suspendResume_one": "{{count}} zadatak s datumom zaustavljanja ili nastavka: ti se datumi gube",
       "suspendResume_few": "{{count}} zadatka s datumima zaustavljanja ili nastavka: ti se datumi gube",
       "suspendResume_other": "{{count}} zadataka s datumima zaustavljanja ili nastavka: ti se datumi gube",
@@ -449,6 +471,7 @@
       "capacitySteps_one": "{{count}} resurs sa stupnjevima kapaciteta: prenosi se samo fiksni kapacitet",
       "capacitySteps_few": "{{count}} resursa sa stupnjevima kapaciteta: prenosi se samo fiksni kapacitet",
       "capacitySteps_other": "{{count}} resursa sa stupnjevima kapaciteta: prenosi se samo fiksni kapacitet",
+      "visualDetails": "Boje zadataka i resursa te opisi resursa nisu uključeni",
       "projectDetails": "Autor i tvrtka projekta"
     },
     "dependentProjectsFound": "Ovisni projekti: {{projects}}. Veze prema ovom projektu: {{links}}.",
@@ -460,8 +483,18 @@
     "reportFontMissing": "Vaš font {{name}} više nije na ovom uređaju. Izvješće ponovo koristi Inter.",
     "layoutsNotSaved": "Izgledi nisu mogli biti spremljeni. Ništa nije promijenjeno. Pokušajte ponovo.",
     "ifcForeignOpenSchema": "Ova IFC-datoteka sadrži podatke drugog programa i ima nepoznatu ili nedostajuću shemu. Otvaranje je zaustavljeno kako bi se spriječio gubitak podataka pri spremanju.",
+    "ifcForeignOpenLarge": "Ova datoteka je veća od {{limit}} MB. Spremanje može ne uspjeti jer ponestane memorije. Tada se nedavne promjene mogu izgubiti.",
     "ifcForeignOpenUnsafe": "Ova IFC-datoteka ne može se sigurno razvrstati. Otvaranje je zaustavljeno kako bi se spriječio gubitak podataka pri spremanju.",
+    "ifcForeignScanAfterOpen": "Raspored je već bio otvoren i ostaje otvoren, s vašim promjenama. Spremanje u ovu datoteku nije moguće. Upotrijebite Spremi kao da biste u novu datoteku spremili samo raspored.",
     "ifc2x3PlanningOnly": "IFC2X3 je otvoren kao raspored. Podaci drugih programa neće biti uključeni pri spremanju.",
+    "ifcUnreadableJson_one": "{{count}} spremljen OPS-podatak u ovoj IFC-datoteci nije čitljiv: {{items}}. Raspored ga ne koristi. Pri spremanju ostaje nepromijenjen u datoteci, dok ga sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
+    "ifcUnreadableJson_few": "{{count}} spremljena OPS-podatka u ovoj IFC-datoteci nisu čitljiva: {{items}}. Raspored ih ne koristi. Pri spremanju ostaju nepromijenjena u datoteci, dok ih sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
+    "ifcUnreadableJson_other": "{{count}} spremljenih OPS-podataka u ovoj IFC-datoteci nisu čitljivi: {{items}}. Raspored ih ne koristi. Pri spremanju ostaju nepromijenjeni u datoteci, dok ih sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
+    "ifcTextReadings_one": "{{count}} tekst u ovoj IFC-datoteci čita se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ovaj tekst čita kao običan STEP. Provjerite ga:",
+    "ifcTextReadings_few": "{{count}} teksta u ovoj IFC-datoteci čitaju se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ti tekstovi čitaju kao običan STEP. Provjerite ih:",
+    "ifcTextReadings_other": "{{count}} tekstova u ovoj IFC-datoteci čitaju se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ti tekstovi čitaju kao običan STEP. Provjerite ih:",
+    "ifcTextReadingLine": "{{record}}, polje {{field}}: pročitano kao „{{standard}}“; OPS 0.1 je pročitao „{{literal}}“",
+    "ifcTextReadingBoundaryLine": "{{record}}, polje {{field}}: u običnom STEP-u ovaj tekst ne završava na zatvorenom navodniku, pa se s granicom iz OPS 0.1 čita kao „{{standard}}“; OPS 0.1 je pročitao „{{literal}}“",
     "ifcForeignReplaceBlocked": "Nije spremljeno. Ovo je datoteka koju imate otvorenu. Upotrijebite „Spremi“ za ažuriranje ili „Spremi kao“ s novim nazivom za kopiju.",
     "ifcForeignTargetChanged": "Nije spremljeno. Datoteku je u međuvremenu promijenio drugi program. Vaše promjene su i dalje u aplikaciji. Odaberite „Spremi kao“ da ih spremite u novu datoteku.",
     "ifcForeignTargetGone": "Nije spremljeno. Datoteka je premještena, obrisana ili se više ne može pročitati. Vaše promjene su i dalje u aplikaciji. Odaberite „Spremi kao“ da ih spremite u novu datoteku.",
@@ -469,12 +502,21 @@
     "ifcForeignDownloadCopy": "Kopija preuzeta kao {{file}}. Otvorena datoteka nije ažurirana; promjene ostaju označene kao nespremljene.",
     "ifcForeignReplaceFailed": "Nije spremljeno. Datoteku nije bilo moguće zapisati. Vaše promjene su i dalje u aplikaciji. Pokušajte ponovno spremiti ili odaberite „Spremi kao“ da ih spremite u novu datoteku.",
     "ifcForeignMergeRefused": "IFC-datoteka nije spremljena. Model zgrade ili podaci drugog programa inače ne bi ostali u potpunosti sačuvani. Poništite posljednju promjenu ili izvezite samo raspored: u IFC s opcijom „Bez modela zgrade“ ili u drugi format.",
+    "ifcRepairedMergeRefused": "IFC-datoteka nije zapisana. Pri otvaranju je aplikacija odabrala koji zadatak ili koji nadređeni zadatak vrijedi za {{records}}. Izvorna datoteka ne dokazuje kako vaša promjena tamo treba završiti u modelu zgrade, a aplikacija ne pogađa. Spremite raspored zasebno: time se cijeli raspored zapiše u vlastitu datoteku, a IFC-datoteka ostaje nepromijenjena.",
     "ifcSaveChangedWhileWaiting": "Nije spremljeno. Dokument ili izvor modela zgrade promijenio se tijekom pripreme. Pokušajte ponovo spremiti.",
     "ifcSaveWorkerFailed": "IFC-datoteka nije zapisana: priprema u pozadini je prekinuta. Vaše promjene su i dalje u aplikaciji. Pokušajte ponovo.",
     "ifcForeignNewTargetOnly": "Ovu IFC datoteku moguće je zapisati samo pod novim nazivom. Odaberite naziv koji još ne postoji.",
     "ifcForeignTargetOpenInTab": "Nije spremljeno. Ova datoteka je otvorena u drugoj kartici. Zatvorite tu karticu ili odaberite drugi naziv.",
     "exportTargetOpenInTab": "Nije izvezeno. Ova datoteka je otvorena u drugoj kartici. Zatvorite tu karticu ili odaberite drugi naziv.",
     "exportTargetOpenDocument": "Nije izvezeno. Ova datoteka je otvorena u kartici. Odaberite drugi naziv ili prvo zatvorite tu karticu.",
+    "exportTargetOwnFile": "Nije izvezeno. Ovo je datoteka ovog rasporeda. Upotrijebite Spremi da je ažurirate ili izvezite pod drugim nazivom.",
+    "exportReplaceNewTargetOnly": "Nije izvezeno. Ova datoteka se ovdje ne može sigurno zamijeniti. Datoteka nije promijenjena. Izvezite pod novim nazivom.",
+    "exportReplaceTargetChanged": "Nije izvezeno. Datoteku je u međuvremenu promijenio drugi program i nije zamijenjena. Izvezite ponovno.",
+    "exportReplaceTargetGone": "Nije izvezeno. Datoteka je premještena ili obrisana, ili se više ne može pročitati. Izvezite ponovno.",
+    "exportReplaceNotRecorded": "Nije izvezeno. Datoteka se sada ne može sigurno zamijeniti jer se oporavak od pada ne može ažurirati. Datoteka nije promijenjena. Izvezite pod novim nazivom.",
+    "exportReplaceFailed": "Nije izvezeno. Datoteka se nije mogla zamijeniti. Pokušajte ponovno izvesti ili izvezite pod novim nazivom.",
+    "exportReplaceTargetTaken": "Nije izvezeno. Dok se izvozilo, drugi je program na {{target}} stavio novu datoteku. Sada postoje tri datoteke: ta nova datoteka na {{target}}, izvoz u {{temp}} i prethodna verzija u {{previous}}.",
+    "exportReplacePreviousStranded": "Nije izvezeno, a prethodna verzija datoteke nije se mogla vratiti na svoje mjesto. Sada se nalazi u {{previous}}.",
     "ifcForeignPlaceUnknown": "Aplikacija ne zna je li datoteka ispravno spremljena: tijekom spremanja u mapi se nešto promijenilo. Vaše promjene su i dalje u aplikaciji. Provjerite je li datoteka ispravna ili spremite ponovno pod novim nazivom.",
     "ifcForeignReplaceOtherVersion": "Drugi program promijenio je {{file}} dok ga je aplikacija spremala. Ta verzija spremljena je kao {{copy}}.",
     "ifcForeignReplaceUnsavedCopy": "Prethodno spremanje datoteke {{file}} nije dovršeno. Raspored koji se tada spremao nalazi se u {{copy}}. Izbrišite tu datoteku ako vam više nije potrebna.",
@@ -484,6 +526,16 @@
     "ifcForeignReplaceLeftOver": "Od prekinutog spremanja datoteke {{file}} ostala je ova datoteka: {{path}}. Provjerite je li vam još potrebna.",
     "ifcSourceCopyFailed": "Raspored se sprema za oporavak od pada, ali kopija modela zgrade nije mogla biti spremljena. Nakon pada model zgrade može nedostajati. Sami spremite svoj dokument kao cjelovitu IFC-datoteku.",
     "ifcForeignSourceMissing": "Nije spremljeno. Model zgrade ili podaci drugog programa nisu pronađeni. Upotrijebite „Spremi kao“ kako biste spremili samo raspored u novu datoteku. Otvorite izvornu IFC-datoteku da biste ponovo radili s cijelom datotekom.",
+    "ifcForeignSourceMissingFlagOff": "Nije spremljeno. Model zgrade ili podaci drugog programa nisu pronađeni. Raspored ostaje otvoren u aplikaciji.",
+    "foreignLinksDropped_one": "{{count}} IFC-podatak izvan rasporeda upućivao je na ono što ste obrisali. Spremite li raspored ovako, bit će prilagođen ili uklonjen.",
+    "foreignLinksDropped_few": "{{count}} IFC-podatka izvan rasporeda upućivala su na ono što ste obrisali. Spremite li raspored ovako, bit će prilagođeni ili uklonjeni.",
+    "foreignLinksDropped_other": "{{count}} IFC-podataka izvan rasporeda upućivalo je na ono što ste obrisali. Spremite li raspored ovako, bit će prilagođeni ili uklonjeni.",
+    "foreignChangesWritten_one": "{{file}}: {{count}} IFC-podatak izvan rasporeda upućivao je na nešto što je obrisano iz rasporeda. Pri spremanju je prilagođen ili uklonjen.",
+    "foreignChangesWritten_few": "{{file}}: {{count}} IFC-podatka izvan rasporeda upućivala su na nešto što je obrisano iz rasporeda. Pri spremanju su prilagođeni ili uklonjeni.",
+    "foreignChangesWritten_other": "{{file}}: {{count}} IFC-podataka izvan rasporeda upućivalo je na nešto što je obrisano iz rasporeda. Pri spremanju su prilagođeni ili uklonjeni.",
+    "foreignChangesDownloaded_one": "{{file}} (preuzimanje): {{count}} IFC-podatak izvan rasporeda upućivao je na nešto što je obrisano iz rasporeda. U preuzimanju je prilagođen ili uklonjen.",
+    "foreignChangesDownloaded_few": "{{file}} (preuzimanje): {{count}} IFC-podatka izvan rasporeda upućivala su na nešto što je obrisano iz rasporeda. U preuzimanju su prilagođeni ili uklonjeni.",
+    "foreignChangesDownloaded_other": "{{file}} (preuzimanje): {{count}} IFC-podataka izvan rasporeda upućivalo je na nešto što je obrisano iz rasporeda. U preuzimanju su prilagođeni ili uklonjeni.",
     "taskTypeRenameNameTaken": "U ovom projektu naziv ostaje „{{oldName}}”: druga kategorija radova u ovom projektu već se zove „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Zadatak sada traje {{days}} dan.",
@@ -494,7 +546,10 @@
       "durationHours_other": "Zadatak sada traje {{hours}} sati.",
       "durationSame": "Trajanje ostaje isto. Sati ostalih zadataka su promijenjeni.",
       "line": "{{name}}: {{before}} → {{after}} h"
-    }
+    },
+    "ifcPlanningRepaired": "Sukobi u IFC-rasporedu ispravljeni",
+    "ifcRepairedTaskGlobalId": "Zadatak „{{task}}“ dobio je novi GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Zadatak „{{task}}“ sada pripada samo zadatku „{{parent}}“."
   },
   "scheduleErrors": {
     "cycle": "Kružna ovisnost između zadataka: {{path}}",
@@ -508,8 +563,6 @@
   },
   "yes": "Da",
   "no": "Ne",
-  "days": "d",
-  "daysLong": "dani",
   "dayUnitLong_one": "dan",
   "dayUnitLong_few": "dana",
   "dayUnitLong_other": "dana",
@@ -523,9 +576,6 @@
   "delete": "Izbriši",
   "properties": "Svojstva",
   "sidebar": {
-    "properties": "Svojstva",
-    "collapse": "Sažmi",
-    "expand": "Proširi",
     "collapseRail": "Sažmi bočnu traku",
     "expandRail": "Proširi bočnu traku",
     "closeProperties": "Zatvori svojstva"
@@ -548,6 +598,9 @@
     "indent": "Uvući",
     "outdent": "Pomakni na višu razinu",
     "toggleMilestone": "Uključi/isključi kontrolnu točku",
+    "schedulingModeMenu": "Način planiranja",
+    "manuallySchedule": "Planiraj ručno",
+    "autoSchedule": "Planiraj automatski",
     "calendarMenu": "Dodijeli kalendar",
     "calendarProjectDefault": "Kalendar projekta",
     "progressMenu": "Napredak",
@@ -603,7 +656,11 @@
     "demoTopbarAnimation": "Demo: animacija u gornjoj traci",
     "demoTopbarAnimationHint": "Nježan narančasti sjaj preko gornje trake. Pokazuje kako radi eksperimentalna sklopka.",
     "ifcForeignContent": "Otvaranje IFC-a s modelom zgrade",
-    "ifcForeignContentHint": "Otvara i IFC-datoteku s modelom zgrade ili podacima drugih programa. Možete koristiti „Spremi kao“ za novu datoteku, spremiti na stranicu, preuzeti u pregledniku i koristiti „Izvezi → IFC“, također bez modela zgrade ili uz biblioteku resursa (tada samo s rasporedom). U Chromeu i Edgeu „Spremi“ sprema i samu otvorenu datoteku. Ako drugi program promijeni ovu datoteku baš tijekom spremanja, ta promjena može se izgubiti. U aplikaciji za radnu površinu „Spremi“ sprema i otvorenu datoteku ako se nalazi u vašoj početnoj mapi. Ako je drugi program u međuvremenu promijenio datoteku, spremanje se zaustavlja ili aplikacija tu verziju čuva kao zasebnu kopiju pored datoteke; samo promjena u potpuno istom trenutku još može biti izgubljena. Ako „Spremi kao“ prepiše neku drugu postojeću datoteku u vašoj početnoj mapi, aplikacija tu datoteku zamijeni na isti način, i kad sama sadrži model zgrade ili podatke drugog programa. I raspored bez modela zgrade smije takvu datoteku zamijeniti. Ne zamjenjuje se datoteka koju aplikacija ne može pročitati niti datoteka s drugim nazivom (veza). Neposredno prije zamjene aplikacija uspoređuje datoteku s verzijom koju je pročitala nakon vašeg izbora: ako se promijenila, spremanje se zaustavlja i datoteka ostaje kakva jest. Ako se verzija koju je aplikacija odložila ipak razlikuje, čuva je kao zasebnu kopiju pored datoteke, uz obavijest. Za oporavak modela zgrade nakon pada aplikacije potreban je pristup izvornoj datoteci ili spremljenoj kopiji u pregledniku.",
+    "ifcForeignContentHint": "Otvara i IFC-datoteku s modelom zgrade ili podacima drugih programa. Možete koristiti „Spremi kao“ za spremanje u novu datoteku, spremanje na web-mjesto, preuzimanje u pregledniku i „Izvezi → IFC“, također bez modela zgrade ili uz biblioteku resursa (tada samo s rasporedom). U Chromeu i Edgeu „Spremi“ sprema i samu otvorenu datoteku. Ako drugi program promijeni ovu datoteku baš tijekom spremanja, ta promjena se može izgubiti. U aplikaciji za radnu površinu „Spremi“ sprema i otvorenu datoteku ako se nalazi u vašoj početnoj mapi. Ako je drugi program u međuvremenu promijenio datoteku, spremanje se zaustavlja ili aplikacija tu verziju čuva kao zasebnu kopiju pored datoteke; samo promjena u potpuno istom trenutku još može biti izgubljena. „Spremi kao“ preko neke druge postojeće datoteke u vašoj početnoj mapi zamjenjuje tu datoteku na isti način, i kad ona sama sadrži model zgrade ili podatke drugog programa. I raspored bez modela zgrade smije takvu datoteku zamijeniti. „Izvezi → IFC“ na isti način zamjenjuje postojeću datoteku koju odaberete u dijalogu, osim same datoteke rasporeda. Ne zamjenjuje se datoteka koju aplikacija ne može pročitati niti datoteka s drugim nazivom (veza). Neposredno prije zamjene aplikacija uspoređuje datoteku s verzijom koju je pročitala nakon vašeg izbora: ako se promijenila, spremanje se zaustavlja i datoteka ostaje kakva jest. Ako se verzija koju je aplikacija odložila ipak razlikuje, čuva je kao zasebnu kopiju pored datoteke, uz obavijest. Za oporavak modela zgrade nakon pada aplikacije potreban je pristup izvornoj datoteci ili spremljenoj kopiji u pregledniku.",
+    "foreignChangesQuestion": "Pitaj prije spremanja ako se IFC-podaci izvan rasporeda brišu",
+    "foreignChangesQuestionHint": "Za datoteku s modelom zgrade. Kada je ovo isključeno, aplikacija odmah sprema i poslije prikazuje broj.",
+    "ifcx": "Otvaranje i spremanje IFCX-a",
+    "ifcxHint": "Otvara i sprema IFCX-rasporede. Model drugog programa s lokalnim građevinskim elementima i bez podataka o rasporedu možete otvoriti kao osnovu za zasebnu datoteku rasporeda. Taj raspored sami spremite kao IFCX da biste sačuvali referencu na model i veze s građevinskim elementima. Oporavak od pada čuva reference na model i veze s građevinskim elementima. Kada raspored ima vlastitu datoteku IFCX u koju se može pisati, možete uključiti Automatsko spremanje. Na desktopu pri Spremi kao možete birati između IFC-a i IFCX-a. IFCX je još u razvoju. Kasnija verzija može odbiti datoteku koju danas spremite. Za očuvanje izvornog P6-arhiva (XER) ili ugrađene biblioteke resursa upotrijebite Izvoz → IFC.",
     "tourHint": "Ponovno prođite uvodni obilazak aplikacije.",
     "theme": "Tema",
     "themeHint": "Shema boja sučelja.",
@@ -647,7 +704,6 @@
     "autoFitColumnsHint": "Svaki stupac tablice zadataka prilagođava širinu svom sadržaju; stupac koji sami povučete zadržava vašu širinu.",
     "autoCalcCPM": "Automatsko izračunavanje",
     "autoCalcCPMHint": "Automatski ponovno izračunava raspored čim zastari, umjesto da čekate F5.",
-    "constructionModeSection": "Građevinski način rada",
     "constructionMode": "Omogući građevinski način rada",
     "constructionModeHint": "Novi projekti dobivaju građevinski kalendar s nizozemskim praznicima, kolektivni godišnji odmor u građevinarstvu i predloške faza; postojeći projekti ostaju nepromijenjeni.",
     "scrollMode": "Pomicanje i zumiranje",
@@ -685,6 +741,12 @@
     "timeNotationHint": "Određuje kako se prikazuju i unose vremena na satu; datoteke ostaju u 24-satnom zapisu.",
     "timeNotation24h": "24 sata (13:00)",
     "timeNotation12h": "12 sati (1:00 PM)",
+    "dateMarkers": "Oznake datuma",
+    "dateMarkersHint": "Stavlja A iza stvarnog datuma i * iza datuma s ograničenjem, u tablici zadataka, u Tablici i u tabličnim izvješćima.",
+    "dateMarkersAuto": "Automatski",
+    "dateMarkersOn": "Uvijek uključeno",
+    "dateMarkersOff": "Isključeno",
+    "dateMarkersAutoHint": "Uključeno za projekt s profilom izračuna Primavera P6, inače isključeno.",
     "fontFamilyLabel": "Font",
     "fontScaleLabel": "Veličina teksta",
     "fontScaleHint": "Mijenja veličinu teksta i izgleda sučelja.",
@@ -738,6 +800,7 @@
       "fontScale": "veličina fonta, veličina, mjerilo, veće, manje, zoom, čitljivost, pristupačnost",
       "dateNotation": "datum, format datuma, dan, mjesec, godina",
       "timeNotation": "vrijeme, sat, sati, 12-satni, 24-satni, AM, PM",
+      "dateMarkers": "A, *, stvaran, actual, ograničenje, constraint, P6, Primavera, OPC, indikator, oznaka, zvjezdica",
       "durationDisplay": "trajanje, dani, sati, jedinica, jedinica trajanja",
       "weekStartDay": "tjedan, ponedjeljak, nedjelja, broj tjedna",
       "compressNonWorkdays": "vikend, praznici, radni dani, neradni dani, vremenska os, sažimanje",
@@ -755,6 +818,7 @@
       "mixedDayHour": "sati, dani, jedinica trajanja, planiranje u satima",
       "dissolveSummaryMode": "ukidanje, zadatak sažetka, faza, podzadaci, lanac, ovisnosti",
       "formatNotices": "objašnjenje, obavijest, uvoz, otvaranje, XER, MPP, P6, MS Project, CSV",
+      "foreignChangesQuestion": "spremi, pitaj, model zgrade, IFC, veza",
       "aiMode": "AI, MCP, asistent, Claude, most, veza",
       "aiAutostart": "AI, MCP, most, pokretanje, automatski",
       "debugTerminal": "debug, dnevnik, terminal, konzola, problem",
@@ -826,11 +890,6 @@
     "args": "Argumenti",
     "result": "Odgovor"
   },
-  "confirm": {
-    "newProject": "Želite li stvoriti novi projekt? Nespremljene promjene bit će izgubljene.",
-    "deleteTask": "Jeste li sigurni da želite izbrisati ovaj zadatak?",
-    "unsavedChanges": "Nespremljene promjene bit će izgubljene. Želite li nastaviti?"
-  },
   "recovery": {
     "dialogTitle": "Vraćanje nespremljenog rada",
     "explanation": "Aplikacija Open Planner Studio nije se ispravno zatvorila. Sljedeći dokumenti imali su nespremljene promjene koje se mogu vratiti:",
@@ -842,7 +901,8 @@
     "dontRestore": "Ne vraćaj",
     "unreadableOnlyExplanation": "Nijedna od kopija za oporavak ne može se pročitati. Sačuvajte ih za kasniji pokušaj oporavka ili ih izbrišite samo ako ih više ne trebate. Brisanje se ne može poništiti.",
     "keepCopies": "Zadrži kopije",
-    "deleteCopies": "Izbriši kopije"
+    "deleteCopies": "Izbriši kopije",
+    "discardFailed": "Kopije za oporavak nisu se mogle obrisati. Pokušajte ponovno."
   },
   "window": {
     "minimize": "Minimiziraj",
@@ -862,13 +922,13 @@
     "untitled": "Novi raspored",
     "imported": "Uvezeni projekt",
     "unassignedResource": "Nije dodijeljeno",
-    "ifcBuildingModelUnsupported": "Ova IFC datoteka sadrži objekte građevinskog modela. Otvaranje je blokirano jer bi spremanje te objekte uklonilo. Uredite zasebnu datoteku s rasporedom i zatim je ponovno spojite s građevinskim modelom."
+    "ifcBuildingModelUnsupported": "Ova IFC datoteka sadrži objekte građevinskog modela. Otvaranje je blokirano jer bi spremanje te objekte uklonilo. Uredite zasebnu datoteku s rasporedom i zatim je ponovno spojite s građevinskim modelom.",
+    "ifcAmbiguousTextBoundaries": "Granice teksta u ovoj IFC-datoteci nije moguće utvrditi. Otvaranje je blokirano jer bi dio rasporeda nedostajao."
   },
   "documents": {
     "overviewTitle": "Otvoreni projekti",
     "openBadge": "Otvoreno: {{count}}",
     "switchHint": "⌘1–9 za prebacivanje",
-    "openProject": "Otvori projekt",
     "newOrOpenTitle": "Pokreni projekt",
     "newProject": "Novi projekt",
     "openExistingProject": "Otvori postojeći projekt",
@@ -878,14 +938,13 @@
     "active": "Aktivno",
     "tasksWord": "zadaci",
     "criticalWord": "kritični",
-    "confirmClose": "Ovaj dokument ima nespremljene promjene. Želite li ga ipak zatvoriti?",
     "closeTitle": "Nespremljene promjene",
     "closeBody": "'{{name}}' ima promjene koje još nisu spremljene.",
     "dontSave": "Ne spremaj",
+    "changedOnDisk": "Datoteka {{name}} je promijenjena izvan ove kartice. Ova kartica i dalje prikazuje raniju verziju. Zatvorite ovu karticu i ponovno otvorite datoteku da biste vidjeli novu verziju.",
     "stillSaving": "Još se sprema…"
   },
   "feedback": {
-    "buttonTooltip": "Pošalji povratne informacije",
     "title": "Povratne informacije",
     "typeBug": "Nešto ne radi",
     "typeFeature": "Ideja",
@@ -938,7 +997,6 @@
     "instructionStep3": "Pritisnite Ctrl + V (Cmd + V na Macu). Snimka zaslona se učitava i pojavljuje u tekstu.",
     "instructionStep4": "Na dnu kliknite „Submit new issue“.",
     "instructionFallback": "Ne možete zalijepiti? Snimku zaslona spremili smo i na {{path}}. Povucite tu datoteku u tekstualno polje.",
-    "openButton": "Pošalji feedback",
     "openGithub": "U redu, idi na GitHub",
     "annotate": "Označi",
     "editorDone": "Gotovo",
@@ -948,7 +1006,6 @@
     "rotateFeature": "Dodaj novu značajku"
   },
   "updates": {
-    "section": "Ažuriranja",
     "checkButton": "Provjeri ažuriranja",
     "dialogTitle": "Ažuriranje softvera",
     "currentVersion": "Trenutna verzija",
@@ -973,11 +1030,7 @@
     "openDownloads": "Otvori stranicu za preuzimanje",
     "justUpdated": {
       "title": "Sada ste ažurirani!",
-      "smaller": "{{size}} manje od prethodne verzije",
-      "larger": "{{size}} više od prethodne verzije",
       "sameSize": "Jednake veličine kao prethodna verzija",
-      "daysSincePrevious": "Dana od prethodnog izdanja: {{count}}",
-      "currentOnly": "Sada koristite verziju {{version}}",
       "whatsNewButton": "Što je novo",
       "newVersion": "Nova verzija",
       "readGuide": "Pročitaj vodič",
@@ -1017,7 +1070,7 @@
     "kind": {
       "scheduleError": "Raspored nije bilo moguće izračunati: {{message}}",
       "missedDeadline": "Rok za dovršetak {{deadline}} je propušten. Najraniji završetak: {{finish}}",
-      "violatedConstraint": "Logika nadjačava ograničenje {{constraint}} (negativna vremenska rezerva)",
+      "constraintLogicConflict": "Ograničenje {{constraint}} sukobljava se s logikom rasporeda",
       "externalSuccessorViolatedSF": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): završava najkasnije {{anchor}}, ovaj zadatak počinje tek {{own}}",
       "externalSuccessorViolatedFF": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): završava najkasnije {{anchor}}, ovaj zadatak završava tek {{own}}",
       "externalSuccessorViolatedSS": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): počinje najkasnije {{anchor}}, ovaj zadatak počinje tek {{own}}",
@@ -1194,8 +1247,7 @@
       "confirmDeleteNo": "Odustani",
       "empty": "Još nema resursa. Dodajte jedan za početak.",
       "emptyLinkedTitle": "Ovaj projekt još ne koristi resurse iz biblioteke.",
-      "emptyLinkedHint": "Dodijelite jedan iz prikaza Biblioteka ili stvorite resurs koji pripada samo ovom projektu pomoću „+ Novi resurs”.",
-      "steps": "Koraci"
+      "emptyLinkedHint": "Dodijelite jedan iz prikaza Biblioteka ili stvorite resurs koji pripada samo ovom projektu pomoću „+ Novi resurs”."
     },
     "compact": {
       "overallocated": "Preopterećenje resursa",
@@ -1234,7 +1286,6 @@
       "remainingConflictsHint": "Ovi zadaci i dalje imaju sukobe resursa. Pogledajte pojedinosti u nastavku.",
       "intrinsicOverrun": "Resurs {{resource}}: vrhunac dnevnih jedinica dodjele je {{peak}}, kapacitet je {{capacity}} — ne može se riješiti pomicanjem.",
       "noChanges": "Nijedan zadatak ne treba pomaknuti — raspored je već bez sukoba.",
-      "notCalculated": "Kliknite Izračunaj da biste stvorili prijedlog uravnoteživanja.",
       "needsCPM": "Prvo izračunajte raspored (F5) prije uravnoteživanja.",
       "colTask": "Zadatak",
       "colOldStart": "Stari početak",
@@ -1304,6 +1355,7 @@
       "country": "Država",
       "region": "Regija",
       "regionNone": "Nacionalno",
+      "regionFederal": "Savezna",
       "bouwvakLabel": "Kolektivni godišnji odmor u građevinarstvu",
       "bouwvak": {
         "none": "Nema",
@@ -1331,7 +1383,17 @@
       "AT": "Austrija",
       "CH": "Švicarska",
       "US": "Sjedinjene Američke Države",
+      "CA": "Kanada",
       "BO": "Bolivija",
+      "ES": "Španjolska",
+      "IT": "Italija",
+      "PL": "Poljska",
+      "PT": "Portugal",
+      "CZ": "Češka",
+      "SE": "Švedska",
+      "DK": "Danska",
+      "NO": "Norveška",
+      "FI": "Finska",
       "none": "Bez praznika"
     },
     "preset": {
@@ -1424,10 +1486,8 @@
     "group": {
       "title": "Grupiranje",
       "addLevel": "+ razina",
-      "level": "Razina {{n}}",
       "direction": "Smjer",
-      "noLevels": "Bez grupiranja — stablo WBS-a",
-      "maxLevels": "Najviše 2 razine grupiranja"
+      "noLevels": "Bez grupiranja — stablo WBS-a"
     },
     "sort": {
       "title": "Sortiranje",
@@ -1437,19 +1497,11 @@
       "noLevels": "Bez sortiranja — redoslijed stabla/bloka"
     },
     "layout": {
-      "saveTitle": "Spremi izgled kao…",
-      "manageTitle": "Upravljaj izgledima",
       "name": "Naziv",
-      "rename": "Preimenuj",
       "delete": "Izbriši",
-      "apply": "Primijeni",
-      "update": "Ažuriraj",
-      "applyConfirm": "Želite li primijeniti izgled \"{{name}}\"? Time se zamjenjuju trenutačni stupci, grupiranje, sortiranje, filtar i mjerilo.",
-      "missingRefs": "Neka polja ne postoje u ovom dokumentu i preskočit će se.",
-      "noLayouts": "Još nema spremljenih izgleda.",
-      "activeLayout": "Izgled",
       "none": "(nema)",
       "builtinResourceDiagram": "Dijagram resursa",
+      "builtinHideCompleted": "Sakrij dovršene",
       "newTitle": "Novi izgled",
       "editTitle": "Uredi izgled",
       "icon": "Ikona",
@@ -1480,10 +1532,6 @@
     },
     "presentation": {
       "hint": "Pritisnite Esc ili F11 za izlaz iz cijelog zaslona."
-    },
-    "splitView": {
-      "primary": "Primarni",
-      "secondary": "Sekundarni"
     },
     "dependencyModeHint": "Način ovisnosti: povucite od jedne trake do druge u Gantt-prikazu da biste stvorili ovisnost. Pritisnite Esc za zaustavljanje.",
     "dependencyModeStop": "Zaustavi",
@@ -2185,13 +2233,63 @@
   "ifcExportWithoutModel": {
     "option": "Bez modela zgrade",
     "title": "Izvesti bez modela zgrade?",
-    "body": "Nova datoteka sadržavat će samo raspored. Model zgrade i podaci drugog programa neće biti uključeni. Otvorena datoteka ostaje nepromijenjena. Želite li nastaviti?",
-    "bodyWithPool": "Datoteka projekta sadržavat će samo raspored; biblioteka resursa spremit će se u drugu datoteku. Model zgrade i podaci drugog programa neće biti uključeni. Otvorena datoteka ostaje nepromijenjena. Želite li nastaviti?",
+    "body": "Nova datoteka sadržavat će samo raspored, sa svim zadacima vašeg rasporeda. Model zgrade i podaci drugog programa neće biti uključeni: veze između zadataka i elemenata modela, radni rasporedi i temeljni planovi tog programa, vrijednosti svojstava i podrijetlo (owner history). Otvorena datoteka ostaje nepromijenjena. Želite li nastaviti?",
+    "bodyWithPool": "Projektna datoteka sadržavat će samo raspored, sa svim zadacima vašeg rasporeda; biblioteka resursa spremit će se u drugu datoteku. Model zgrade i podaci drugog programa neće biti uključeni: veze između zadataka i elemenata modela, radni rasporedi i temeljni planovi tog programa, vrijednosti svojstava i podrijetlo (owner history). Otvorena datoteka ostaje nepromijenjena. Želite li nastaviti?",
     "continue": "Izvezi",
     "cancel": "Odustani"
   },
   "replaceCopy": {
     "otherProgram": "verzija drugog programa {{when}}",
     "unsavedSchedule": "nespremljeni raspored {{when}}"
+  },
+  "ifcx": {
+    "open": {
+      "foreign": "Aplikacija ne može otvoriti ovu IFCX-datoteku kao raspored ili model zgrade.",
+      "newer": "Ova IFCX-datoteka ima noviju verziju nego što ova aplikacija poznaje. Otvorite je s novijom verzijom Open Planner Studio.",
+      "unsupportedVersion": "Ova IFCX-datoteka ima IFCX-verziju koju ova aplikacija ne podržava, pa se ne otvara.",
+      "invalid": "IFCX-datoteka sadrži neispravne podatke i ne može se otvoriti.",
+      "notIfcx": "Ova datoteka nije IFCX-datoteka.",
+      "noPlanning": "Ova IFCX-datoteka ne sadrži podržane podatke o rasporedu niti lokalne građevinske elemente."
+    },
+    "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
+    "flagOff": "Ovo je IFCX-datoteka. Uključite eksperimentalnu funkciju Otvaranje i spremanje IFCX-a da biste je spremili. Nema li raspored referencije na IFCX-model, možete je spremiti i kao IFC s Spremi kao.",
+    "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
+    "saveAs": {
+      "title": "Spremi kao IFCX",
+      "planOnlyBody": "Datoteka IFCX sadrži samo raspored, bez modela zgrade i bez podataka drugih programa. Otvorena datoteka IFC se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX.",
+      "planOnlyContinue": "Spremi samo raspored",
+      "xerArchiveBody": "Izvorni P6 arhiv ne ide u IFCX. Sam raspored se prenosi. Otvorena datoteka se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX, bez izvornog arhiva.",
+      "xerArchiveContinue": "Nastavi",
+      "cancel": "Odustani",
+      "ifcWithoutLinksBody": "Datoteka IFC sadrži samo raspored. Poveznica na model i veze s elementima zgrade ne idu dalje. Model i ranije spremljeni raspored IFCX ostaju nepromijenjeni. Nastavljate rad u datoteci IFC."
+    },
+    "fileDropRefused": "Nije otvoreno: {{names}}. Aplikacija otvara samo IFC, IFCX, XML, MPP, XER i CSV.",
+    "planSuffix": "raspored",
+    "model": {
+      "opened": "Novi raspored uz {{file}}. Model ostaje nepromijenjen.",
+      "unchecked": "Model {{file}} nedostaje ili je promijenjen. Veze s elementima zgrade nisu provjerene.",
+      "saveAsIfc": "Spremite ovaj raspored kao IFCX da biste zadržali poveznice na model.",
+      "ifcExportLoss": "Poveznica na model i veze s elementima zgrade ostaju samo u rasporedu IFCX. Izvoz u IFC ih ne sadrži."
+    },
+    "import": {
+      "opened": "Raspored iz {{file}} je otvoren. Pri spremanju stvara se zasebna datoteka rasporeda.",
+      "origin": "Podrijetlo prema zaglavlju datoteke: {{origin}}.",
+      "leftBehind": "Samo u {{file}}: {{items}}.",
+      "workplans": "Ostali radni planovi u izvornoj datoteci ({{total}}): {{paths}}.",
+      "manual": "Zadaci koji su zbog promijenjenog datuma sada ručno planirani: {{total}}.",
+      "noTasks": "Nisu pronađeni podržani podaci o rasporedu."
+    }
+  },
+  "foreignChangesQuestion": {
+    "title": "Spremi u {{file}}",
+    "titleNew": "Spremi kao",
+    "body_one": "{{count}} IFC-podatak izvan rasporeda upućuje na nešto što je uklonjeno iz rasporeda. Pri spremanju bit će prilagođen ili uklonjen.",
+    "body_few": "{{count}} IFC-podatka izvan rasporeda upućuju na nešto što je uklonjeno iz rasporeda. Pri spremanju bit će prilagođeni ili uklonjeni.",
+    "body_other": "{{count}} IFC-podataka izvan rasporeda upućuje na nešto što je uklonjeno iz rasporeda. Pri spremanju bit će prilagođeni ili uklonjeni.",
+    "bodyNew_one": "{{count}} IFC-podatak izvan rasporeda upućuje na nešto što je uklonjeno iz rasporeda. U novoj datoteci bit će prilagođen ili uklonjen. Datoteka koju ste otvorili ostaje nepromijenjena.",
+    "bodyNew_few": "{{count}} IFC-podatka izvan rasporeda upućuju na nešto što je uklonjeno iz rasporeda. U novoj datoteci bit će prilagođeni ili uklonjeni. Datoteka koju ste otvorili ostaje nepromijenjena.",
+    "bodyNew_other": "{{count}} IFC-podataka izvan rasporeda upućuje na nešto što je uklonjeno iz rasporeda. U novoj datoteci bit će prilagođeni ili uklonjeni. Datoteka koju ste otvorili ostaje nepromijenjena.",
+    "dontAskAgain": "Ne pitajte ponovo",
+    "dontAskAgainHint": "Ponovno ga možete uključiti u Postavkama → Obavijesti."
   }
 }

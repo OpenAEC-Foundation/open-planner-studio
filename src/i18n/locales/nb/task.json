@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Velg først en begrensningstype før du skriver inn en begrensningsdato.",
       "constraintHardUnavailable": "En hard begrensning krever en begrensningstype med en dato.",
       "hammockUnavailable": "Denne aktiviteten kan ikke bli en hengekøyeaktivitet.",
+      "manualSchedulingSummary": "En hovedaktivitet følger delaktivitetene sine og kan ikke være manuelt planlagt. Sett aktivitetene under den til manuelt.",
+      "manualSchedulingHammock": "En hengekøye følger avhengighetene sine og kan ikke være manuelt planlagt.",
       "activityCode": "Velg en verdi fra denne aktivitetskoden.",
       "activityCodeAmbiguous": "Denne verdien for aktivitetskoden finnes flere ganger. Velg den fra listen.",
       "activityCodeTypeNotFound": "Denne aktivitetskoden finnes ikke lenger.",
@@ -269,6 +271,12 @@
       "pin": "Fest",
       "unpin": "Løsne",
       "autoFit": "Autotilpass",
+      "sortColumn": "Sorter etter {{column}} (Shift+klikk legger til et nivå)",
+      "sortAscending": "Sorter stigende",
+      "sortDescending": "Sorter synkende",
+      "clearSort": "Fjern sortering på denne kolonnen",
+      "sortRankAscending": "Sorteringsnivå {{level}}, stigende",
+      "sortRankDescending": "Sorteringsnivå {{level}}, synkende",
       "search": "Søk",
       "searchResults": "Søkeresultater",
       "noResults": "Ingen resultater"
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planlagt ankerdato. Den beregnede starten følger av tidsplanlogikken.",
     "duration": "Varighet (dager)",
     "constraint": "Begrensning",
+    "summaryConstraintWarning": "Begrensninger og tidsfrister på en hovedaktivitet tas ikke med i beregningen. Kontroller datoene for hovedaktiviteten og tidsplanen manuelt.",
     "constraintDate": "Begrensningsdato",
     "hardPin": "Obligatorisk (fastlåsing)",
     "hardPinTip": "Bare for MSO/MFO. Låser datoen hardt og overstyrer avhengighetslogikken (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primær og sekundær begrensning kan ikke begrense samme side."
     },
     "hammock": "Hengekøye (avledet varighet)",
+    "manuallyScheduled": "Manuelt planlagt",
+    "manuallyScheduledHint": "Start og slutt blir stående: avhengigheter, begrensninger og kalenderen flytter ikke denne aktiviteten. Etterfølgere følger likevel datoene.",
     "hammockDerivedHint": "Avledet varighet: spennet mellom den startstyrende og den sluttstyrende avhengigheten (skrivebeskyttet).",
     "startDriver": "Startstyrende avhengighet",
     "finishDriver": "Sluttstyrende avhengighet",
@@ -551,6 +562,13 @@
       "leveling": "utjevning",
       "unitDays": "arbeidsdager",
       "unitHours": "timer"
+    },
+    "elementLinks": {
+      "linked_one": "Koblet til {{count}} bygningselement",
+      "linked_other": "Koblet til {{count}} bygningselementer",
+      "notFound_one": "{{count}} av dem ikke funnet i denne filen",
+      "notFound_other": "{{count}} av dem ikke funnet i denne filen",
+      "unchecked": "Bygningselementkoblingene er ikke kontrollert."
     }
   },
   "relations": {
@@ -756,5 +774,16 @@
     "successor": "Etterfølger der",
     "predecessor": "Forgjenger der",
     "anchor": "regner med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Faktisk start, registrert som fremdrift",
+    "actualFinish": "Faktisk slutt, registrert som fremdrift",
+    "constraint": "Begrensning på denne datoen: {{type}}, {{date}}",
+    "legend": "A = faktisk dato · * = begrensning"
+  },
+  "barDates": {
+    "range": "{{start}} til {{finish}}",
+    "from": "fra {{start}}",
+    "until": "til {{finish}}"
   }
 }

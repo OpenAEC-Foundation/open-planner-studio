@@ -76,7 +76,7 @@
     "xmlUnknownSchedule": "Ukendt XML-tidsplanformat. Åbn en MS Project XML (Project) eller Primavera P6 XML (APIBusinessObjects).",
     "mppEncrypted": "Denne .mpp-fil er beskyttet med en adgangskode. Eksportér den i MS Project som XML (Fil → Gem som → XML), og åbn den fil.",
     "saveFailed": "Kunne ikke gemme",
-    "ifcForeignSaveBlocked": "Denne fil indeholder en bygningsmodel; at gemme er endnu ikke muligt.",
+    "ifcForeignSaveBlocked": "Denne fil indeholder en bygningsmodel eller data fra et andet program; at gemme er endnu ikke muligt.",
     "ifcForeignTargetSave": "Denne fil indeholder en bygningsmodel eller data fra et andet program. Vælg en anden fil at gemme til.",
     "ifcForeignTargetExport": "Denne fil indeholder en bygningsmodel eller data fra et andet program. Vælg en anden fil at eksportere til.",
     "ifcExportChangedWhileWaiting": "Tidsplanen ændrede sig, mens eksporten ventede på en anden lagring. Der blev ikke eksporteret noget. Eksportér igen.",
@@ -100,6 +100,8 @@
     "autoSaveNotWritable": "Automatisk lagring mislykkedes: den eksisterende projektfil er skrivebeskyttet.",
     "recoveryManifestBlocked": "Gendannelsesdata har en ukendt version eller en ugyldig struktur. Denne app lader dem være urørt og kan ikke læse eller opdatere dette gendannelsessæt. Prøv den appversion, der lavede kopierne, eller en nyere version. Gem nyt arbejde selv.",
     "recoveryStorageBlocked": "Gendannelseslageret er midlertidigt blokeret af en anden åben forbindelse. Eksisterende kopier bliver liggende; denne side laver ingen nye gendannelseskopier. Gem dit arbejde selv, luk andre faner med denne app, og genindlæs denne side for at prøve gendannelse igen.",
+    "recoveryHoldBlocked": "Udskydelse af genoprettelsen mislykkedes. De eksisterende genoprettelseskopier bliver liggende. Gem nyt arbejde selv, og indlæs siden igen for at se genoprettelseskopierne igen.",
+    "recoverySessionPaused": "Genoprettelse efter nedbrud er sat på pause, fordi denne fane ikke kan oprette sin egen genoprettelsessession. Eksisterende genoprettelseskopier bliver gemt. Gem dit arbejde selv. Brug Gem som for en IFC med en bygningsmodel.",
     "recoveryReadFailed": "Den genoprettede fil kunne ikke læses",
     "recoveryRestoreFailed": "Gendannelse mislykkedes",
     "hostSettingsUnavailable": "Webstedets indstillinger er ikke indlæst. Indstillinger, du ændrer i denne session, bliver ikke gemt.",
@@ -111,6 +113,7 @@
     "externalOpenSourceUnsaved": "{{file}} har ændringer, der ikke er gemt; ankeret kommer fra den gemte version.",
     "scheduleFailed": "Tidsplanen kunne ikke beregnes",
     "ifcParseFailed": "IFC kunne ikke læses",
+    "ifcAssignmentWindowsConflict": "Arbejdsvinduerne for IFC-ressource {{resourceGlobalId}} kunne ikke knyttes til de rigtige tildelinger.",
     "templateSaved": "Gren gemt som skabelon '{{name}}'",
     "relationDuplicate": "Denne afhængighed findes allerede",
     "relationAncestorEndpoint": "En afhængighed mellem en opgave og dens egen (over)ordnede hovedopgave er ikke tilladt.",
@@ -135,6 +138,10 @@
     "exportP6Truncated_other": "{{count}} navne eller koder er forkortet til den længde, P6 tillader.",
     "exportInvalidXmlChars_one": "{{count}} tegn, som XML ikke tillader, er erstattet med � i eksporten.",
     "exportInvalidXmlChars_other": "{{count}} tegn, som XML ikke tillader, er erstattet med � i eksporten.",
+    "exportDatedWorkTimesLost_one": "{{count}} kalender har datobundne arbejdstider, som MS Project XML ikke kan gemme præcist; disse arbejdstider er forkortet eller ikke eksporteret.",
+    "exportDatedWorkTimesLost_other": "{{count}} kalendere har datobundne arbejdstider, som MS Project XML ikke kan gemme præcist; disse arbejdstider er forkortet eller ikke eksporteret.",
+    "exportContourWorkLost_one": "En del af timefordelingen for {{count}} tildeling falder på ingen arbejdsdag, fordi opgavens kalender har for lidt arbejdstid; MS Project XML kan dette arbejde ikke gemme, så det er ikke eksporteret.",
+    "exportContourWorkLost_other": "En del af timefordelingen for {{count}} tildelinger falder på ingen arbejdsdag, fordi opgavens kalender har for lidt arbejdstid; MS Project XML kan dette arbejde ikke gemme, så det er ikke eksporteret.",
     "exportCriticalHoursLost": "Ved eksport til MS Project XML går den kritiske grænseværdi i timer tabt: MS Project kender kun en grænseværdi i hele dage.",
     "exportXerLoss": "XER-eksporten er gemt. Dette blev ikke medtaget, eller ikke helt:",
     "exportP6XmlLoss": "P6 XML-eksporten er gemt. Dette blev ikke medtaget, eller ikke helt:",
@@ -173,6 +180,15 @@
     "milestoneRefusedSummary": "'{{task}}' er en hovedopgave med underopgaver og kan ikke blive en milepæl.",
     "milestoneRefusedSummaryMany_one": "{{count}} opgave er en hovedopgave med underopgaver og kan ikke blive en milepæl.",
     "milestoneRefusedSummaryMany_other": "{{count}} opgaver er hovedopgaver med underopgaver og kan ikke blive milepæle.",
+    "manualSchedulingRefusedSummary": "'{{task}}' er en hovedopgave og kan ikke være manuelt planlagt.",
+    "manualSchedulingRefusedSummaryMany_one": "{{count}} opgave er en hovedopgave og kan ikke være manuelt planlagt.",
+    "manualSchedulingRefusedSummaryMany_other": "{{count}} opgaver er hovedopgaver og kan ikke være manuelt planlagt.",
+    "manualSchedulingRefusedHammock": "'{{task}}' er en hængekøje-opgave og kan ikke være manuelt planlagt.",
+    "manualSchedulingRefusedHammockMany_one": "{{count}} opgave er en hængekøje-opgave og kan ikke være manuelt planlagt.",
+    "manualSchedulingRefusedHammockMany_other": "{{count}} opgaver er hængekøje-opgaver og kan ikke være manuelt planlagt.",
+    "manualSchedulingClearedOnPhase": "'{{phase}}' er nu en fase og følger sine underopgaver; manuel planlægning er slået fra.",
+    "manualSchedulingClearedOnPhaseMany_one": "{{count}} opgave er nu en fase og følger sine underopgaver; manuel planlægning er slået fra.",
+    "manualSchedulingClearedOnPhaseMany_other": "{{count}} opgaver er nu faser og følger deres underopgaver; manuel planlægning er slået fra.",
     "assignmentsMovedToSubtask_one": "Tildelingen er flyttet til underopgaven '{{child}}'.",
     "assignmentsMovedToSubtask_other": "{{count}} tildelinger er flyttet til underopgaven '{{child}}'.",
     "assignmentsMovedToSubtasks_one": "Tildelingerne for {{count}} opgave er flyttet til en underopgave.",
@@ -193,7 +209,8 @@
     "actions": {
       "openProjectInfo": "Åbn beregningsprofil",
       "openHelp": "Åbn Hjælp",
-      "undo": "Fortryd"
+      "undo": "Fortryd",
+      "savePlanningSeparately": "Gem tidsplanen separat"
     },
     "xerArchiveUnusable": "XER-kildearkivet i denne fil er ubrugeligt og er udeladt. Selve projektet er fuldt åbnet.",
     "xerArchiveUnusableLine": "XER-kildearkivet i denne fil var ubrugeligt og er udeladt.",
@@ -239,6 +256,8 @@
     "msProjectLostInactiveTasks_other": "{{count}} inaktive opgaver er indlæst som aktive opgaver og tæller med i beregningen.",
     "msProjectLostManualTasks_one": "{{count}} manuelt planlagt opgave er indlæst som automatisk planlagt opgave.",
     "msProjectLostManualTasks_other": "{{count}} manuelt planlagte opgaver er indlæst som automatisk planlagte opgaver.",
+    "msProjectLostManualScheduleTexts_one": "Den tekst, der er skrevet som start, slutdato eller varighed for {{count}} manuelt planlagt opgave, er ikke overtaget. Appen bruger datoerne og varigheden fra filen.",
+    "msProjectLostManualScheduleTexts_other": "Den tekst, der er skrevet som start, slutdato eller varighed for {{count}} manuelt planlagte opgaver, er ikke overtaget. Appen bruger datoerne og varighederne fra filen.",
     "msProjectLostLevelingDelays_one": "Udjævningsforskydningen for {{count}} opgave er ikke overtaget.",
     "msProjectLostLevelingDelays_other": "Udjævningsforskydningerne for {{count}} opgaver er ikke overtaget.",
     "msProjectLostCriticalSlack_one": "Grænseværdien for kritisk fra filen (slæk op til {{count}} arbejdsdag) er ikke overtaget. Appen bruger grænseværdi 0.",
@@ -337,8 +356,6 @@
       "baselines_other": "{{count}} oprindelige planer",
       "summaryRelations_one": "{{count}} afhængighed til en hovedopgave: P6 kender ikke den afhængighed",
       "summaryRelations_other": "{{count}} afhængigheder til hovedopgaver: P6 kender ikke de afhængigheder",
-      "hammocks_one": "{{count}} hængekøje er blevet en almindelig opgave",
-      "hammocks_other": "{{count}} hængekøjer er blevet almindelige opgaver",
       "suspendResume_one": "{{count}} opgave med en stop- eller genoptagelsesdato: de datoer går tabt",
       "suspendResume_other": "{{count}} opgaver med en stop- eller genoptagelsesdato: de datoer går tabt",
       "priorities_one": "{{count}} egen prioritet går tabt",
@@ -349,6 +366,7 @@
       "resourceTypes_other": "{{count}} ressourcer af typen hold eller underentreprenør får en P6-type: deres egne typer går tabt",
       "capacitySteps_one": "{{count}} ressource med kapacitetstrin: kun den faste kapacitet medtages",
       "capacitySteps_other": "{{count}} ressourcer med kapacitetstrin: kun den faste kapacitet medtages",
+      "visualDetails": "Opgave- og ressourcefarver og ressourcebeskrivelser medtages ikke",
       "projectDetails": "Projektets forfatter og virksomhed"
     },
     "dependentProjectsFound": "Afhængige projekter: {{projects}}. Koblinger til dette projekt: {{links}}.",
@@ -360,8 +378,16 @@
     "reportFontMissing": "Din egen skrifttype {{name}} findes ikke længere på denne enhed. Rapporten bruger igen Inter.",
     "layoutsNotSaved": "Layouts kunne ikke gemmes. Intet er ændret. Prøv igen.",
     "ifcForeignOpenSchema": "Denne IFC-fil indeholder data fra et andet program og har et ukendt eller manglende skema. Åbningen er stoppet for at forhindre datatab ved gemning.",
+    "ifcForeignOpenLarge": "Denne fil er større end {{limit}} MB. Lagring kan mislykkes, fordi hukommelsen løber tør. Nylige ændringer kan da gå tabt.",
     "ifcForeignOpenUnsafe": "Denne IFC-fil kan ikke klassificeres sikkert. Åbningen er stoppet for at forhindre datatab ved gemning.",
+    "ifcForeignScanAfterOpen": "Tidsplanen var allerede åben og forbliver åben med dine ændringer. Lagring til denne fil er ikke mulig. Med Gem som gemmer du kun tidsplanen i en ny fil.",
     "ifc2x3PlanningOnly": "IFC2X3 er åbnet som tidsplan. Data fra andre programmer tages ikke med ved gemning.",
+    "ifcUnreadableJson_one": "{{count}} gemt OPS-værdi i denne IFC-fil kan ikke læses: {{items}}. Tidsplanen bruger den ikke. Ved lagring bliver den uændret i filen, indtil du selv angiver værdien igen. Filen stammer sandsynligvis fra Open Planner Studio 0.1, som endnu ikke skrev tekst som almindelig STEP.",
+    "ifcUnreadableJson_other": "{{count}} gemte OPS-værdier i denne IFC-fil kan ikke læses: {{items}}. Tidsplanen bruger dem ikke. Ved lagring bliver de uændrede i filen, indtil du selv angiver sådanne værdier igen. Filen stammer sandsynligvis fra Open Planner Studio 0.1, som endnu ikke skrev tekst som almindelig STEP.",
+    "ifcTextReadings_one": "{{count}} tekst i denne IFC-fil læses anderledes end i Open Planner Studio 0.1. Filen stammer fra OPS 0.1 og er også skrevet af et andet program, så denne tekst læses som almindelig STEP. Kontrollér den:",
+    "ifcTextReadings_other": "{{count}} tekster i denne IFC-fil læses anderledes end i Open Planner Studio 0.1. Filen stammer fra OPS 0.1 og er også skrevet af et andet program, så disse tekster læses som almindelig STEP. Kontrollér dem:",
+    "ifcTextReadingLine": "{{record}}, felt {{field}}: læst som “{{standard}}”; OPS 0.1 læste “{{literal}}”",
+    "ifcTextReadingBoundaryLine": "{{record}}, felt {{field}}: i almindelig STEP slutter denne tekst ikke ved det afsluttende anførselstegn, så den læses med OPS 0.1-grænsen som “{{standard}}”; OPS 0.1 læste “{{literal}}”",
     "ifcForeignReplaceBlocked": "Ikke gemt. Det er den fil, du har åben. Brug Gem for at opdatere den, eller Gem som med et nyt navn for en kopi.",
     "ifcForeignTargetChanged": "Ikke gemt. Filen er i mellemtiden ændret af et andet program. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
     "ifcForeignTargetGone": "Ikke gemt. Filen er flyttet, slettet eller kan ikke længere læses. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
@@ -369,12 +395,21 @@
     "ifcForeignDownloadCopy": "Kopi downloadet som {{file}}. Den åbnede fil er ikke opdateret; ændringerne står fortsat som ikke gemt.",
     "ifcForeignReplaceFailed": "Ikke gemt. Filen kunne ikke skrives. Dine ændringer er stadig i appen. Prøv at gemme igen, eller vælg »Gem som« for at gemme dem i en ny fil.",
     "ifcForeignMergeRefused": "IFC-filen blev ikke skrevet. Bygningsmodellen eller data fra et andet program ville ellers ikke blive fuldt bevaret. Fortryd din sidste ændring, eller eksportér kun tidsplanen: til IFC med »Uden bygningsmodel«, eller til et andet format.",
+    "ifcRepairedMergeRefused": "IFC-filen er ikke skrevet. Ved åbning valgte appen hvilken opgave eller hvilken overordnet opgave der gælder for {{records}}. Den oprindelige fil viser ikke, hvordan din ændring skal lande i bygningsmodellen der, og appen gætter ikke. Gem tidsplanen separat: så skrives hele tidsplanen til en egen fil, og IFC-filen forbliver uændret.",
     "ifcSaveChangedWhileWaiting": "Ikke gemt. Dokumentet eller kilden til bygningsmodellen ændrede sig under forberedelsen. Prøv at gemme igen.",
     "ifcSaveWorkerFailed": "IFC-filen blev ikke skrevet: forberedelsen i baggrunden blev afbrudt. Dine ændringer er stadig i appen. Prøv igen.",
     "ifcForeignNewTargetOnly": "Denne IFC-fil kan kun skrives til et nyt filnavn. Vælg et navn, der ikke findes endnu.",
     "ifcForeignTargetOpenInTab": "Ikke gemt. Denne fil er åben i en anden fane. Luk den fane, eller vælg et andet navn.",
     "exportTargetOpenInTab": "Ikke eksporteret. Denne fil er åben i en anden fane. Luk den fane, eller vælg et andet navn.",
     "exportTargetOpenDocument": "Ikke eksporteret. Denne fil er åben i en fane. Vælg et andet navn, eller luk den fane først.",
+    "exportTargetOwnFile": "Ikke eksporteret. Dette er filen for denne tidsplan. Brug Gem for at opdatere den, eller eksportér til et andet navn.",
+    "exportReplaceNewTargetOnly": "Ikke eksporteret. Denne fil kan ikke sikkert erstattes her. Filen er ikke ændret. Eksportér til et nyt navn.",
+    "exportReplaceTargetChanged": "Ikke eksporteret. Filen er i mellemtiden ændret af et andet program og er ikke erstattet. Eksportér igen.",
+    "exportReplaceTargetGone": "Ikke eksporteret. Filen er flyttet, slettet eller kan ikke længere læses. Eksportér igen.",
+    "exportReplaceNotRecorded": "Ikke eksporteret. Filen kan nu ikke sikkert erstattes, fordi genoprettelsen efter nedbrud ikke kan opdateres. Filen er ikke ændret. Eksportér til et nyt navn.",
+    "exportReplaceFailed": "Ikke eksporteret. Filen kunne ikke erstattes. Prøv at eksportere igen, eller eksportér til et nyt navn.",
+    "exportReplaceTargetTaken": "Ikke eksporteret. Under eksporten lagde et andet program en ny fil på {{target}}. Der er nu tre filer: den nye fil på {{target}}, eksporten i {{temp}} og den forrige version i {{previous}}.",
+    "exportReplacePreviousStranded": "Ikke eksporteret, og den forrige version af filen kunne ikke lægges tilbage på sin plads. Den ligger nu i {{previous}}.",
     "ifcForeignPlaceUnknown": "Appen ved ikke, om filen er gemt korrekt: mens der blev gemt, ændrede der sig noget i mappen. Dine ændringer er stadig i appen. Kontrollér, om filen er i orden, eller gem igen under et nyt navn.",
     "ifcForeignReplaceOtherVersion": "Et andet program ændrede {{file}}, mens appen gemte den. Den version er gemt som {{copy}}.",
     "ifcForeignReplaceUnsavedCopy": "En tidligere lagring af {{file}} blev ikke afsluttet. Tidsplanen, der blev gemt dengang, ligger i {{copy}}. Slet filen, hvis du ikke længere har brug for den.",
@@ -384,6 +419,13 @@
     "ifcForeignReplaceLeftOver": "Denne fil blev efterladt af en afbrudt lagring af {{file}}: {{path}}. Tjek, om du stadig har brug for den.",
     "ifcSourceCopyFailed": "Tidsplanen gemmes til genoprettelse efter nedbrud, men kopien af bygningsmodellen kunne ikke gemmes. Efter et nedbrud kan bygningsmodellen mangle. Gem selv dit arbejde som en komplet IFC-fil.",
     "ifcForeignSourceMissing": "Ikke gemt. Bygningsmodellen eller data fra et andet program blev ikke fundet. Brug »Gem som« for kun at gemme tidsplanen i en ny fil. Åbn den oprindelige IFC-fil for igen at arbejde med hele filen.",
+    "ifcForeignSourceMissingFlagOff": "Ikke gemt. Bygningsmodellen eller data fra et andet program blev ikke fundet. Tidsplanen forbliver åben i appen.",
+    "foreignLinksDropped_one": "{{count}} IFC-element uden for tidsplanen henviste til det, du slettede. Gemmer du tidsplanen sådan, bliver det tilpasset eller fjernet.",
+    "foreignLinksDropped_other": "{{count}} IFC-elementer uden for tidsplanen henviste til det, du slettede. Gemmer du tidsplanen sådan, bliver de tilpasset eller fjernet.",
+    "foreignChangesWritten_one": "{{file}}: {{count}} IFC-element uden for tidsplanen henviste til noget, der er slettet fra tidsplanen. Det blev tilpasset eller fjernet ved lagring.",
+    "foreignChangesWritten_other": "{{file}}: {{count}} IFC-elementer uden for tidsplanen henviste til noget, der er slettet fra tidsplanen. De blev tilpasset eller fjernet ved lagring.",
+    "foreignChangesDownloaded_one": "{{file}} (download): {{count}} IFC-element uden for tidsplanen henviste til noget, der er slettet fra tidsplanen. Det blev tilpasset eller fjernet i downloaden.",
+    "foreignChangesDownloaded_other": "{{file}} (download): {{count}} IFC-elementer uden for tidsplanen henviste til noget, der er slettet fra tidsplanen. De blev tilpasset eller fjernet i downloaden.",
     "taskTypeRenameNameTaken": "I dette projekt bliver navnet „{{oldName}}”: en anden arbejdskategori i dette projekt hedder allerede „{{takenName}}”.",
     "otherWork": {
       "durationDays_one": "Opgaven varer nu {{days}} dag.",
@@ -392,7 +434,10 @@
       "durationHours_other": "Opgaven varer nu {{hours}} timer.",
       "durationSame": "Varigheden forbliver den samme. Timerne for de andre er ændret.",
       "line": "{{name}}: {{before}} → {{after}} t"
-    }
+    },
+    "ifcPlanningRepaired": "Konflikter i IFC-tidsplanen er rettet",
+    "ifcRepairedTaskGlobalId": "Opgave ‘{{task}}’ fik et nyt GlobalId: {{from}} → {{to}}.",
+    "ifcRepairedTaskParent": "Opgave ‘{{task}}’ hører nu kun til ‘{{parent}}’."
   },
   "scheduleErrors": {
     "cycle": "Cirkulær afhængighed mellem opgaver: {{path}}",
@@ -406,8 +451,6 @@
   },
   "yes": "Ja",
   "no": "Nej",
-  "days": "d",
-  "daysLong": "dage",
   "dayUnitLong_one": "dag",
   "dayUnitLong_other": "dage",
   "ok": "OK",
@@ -420,9 +463,6 @@
   "delete": "Slet",
   "properties": "Egenskaber",
   "sidebar": {
-    "properties": "Egenskaber",
-    "collapse": "Skjul",
-    "expand": "Vis",
     "collapseRail": "Skjul sidekolonne",
     "expandRail": "Vis sidekolonne",
     "closeProperties": "Luk egenskaber"
@@ -445,6 +485,9 @@
     "indent": "Indryk",
     "outdent": "Udryk",
     "toggleMilestone": "Skift milepæl",
+    "schedulingModeMenu": "Planlægningsmåde",
+    "manuallySchedule": "Planlæg manuelt",
+    "autoSchedule": "Planlæg automatisk",
     "calendarMenu": "Tildel kalender",
     "calendarProjectDefault": "Projektkalender",
     "progressMenu": "Fremdrift",
@@ -500,7 +543,11 @@
     "demoTopbarAnimation": "Demo: animation i topbjælken",
     "demoTopbarAnimationHint": "En rolig orange glans over topbjælken. Viser hvordan en eksperimentel kontakt virker.",
     "ifcForeignContent": "Åbn IFC med bygningsmodel",
-    "ifcForeignContentHint": "Åbner også en IFC-fil med en bygningsmodel eller data fra andre programmer. Du kan bruge Gem som til en ny fil, gemme på webstedet, downloade i browseren og bruge Eksportér → IFC, også uden bygningsmodellen eller med ressourcebiblioteket ved siden af (så kun med tidsplanen). I Chrome og Edge gemmer Gem også selve den åbne fil. Ændrer et andet program denne fil præcis under gemningen, kan den ændring gå tabt. I desktop-appen gemmer Gem også selve den åbne fil, hvis den ligger i din hjemmemappe. Har et andet program ændret filen imens, stopper gemningen, eller også gemmer appen den version som en separat kopi ved siden af filen; kun en ændring på nøjagtig samme tidspunkt kan stadig gå tabt. Gem som over en anden eksisterende fil i din hjemmemappe erstatter den fil på samme måde, også når den selv indeholder en bygningsmodel eller data fra et andet program. Også en tidsplan uden bygningsmodel må erstatte sådan en fil. Filer, som appen ikke kan læse, og filer med et andet navn (et link), bliver ikke erstattet. Lige før erstatningen sammenligner appen filen med den version, den læste efter dit valg: er den ændret, stopper gemningen, og filen forbliver, som den er. Viser det sig, at den version appen flyttede til side alligevel er anderledes, gemmer appen den som separat kopi ved siden af filen, med en besked. Gendannelse af bygningsmodellen efter et nedbrud kræver adgang til den oprindelige fil eller en gemt kopi i browseren.",
+    "ifcForeignContentHint": "Åbner også en IFC-fil med en bygningsmodel eller data fra andre programmer. Du kan bruge Gem som til en ny fil, gemme på webstedet, downloade i browseren og bruge Eksportér → IFC, også uden bygningsmodellen eller med ressourcebiblioteket ved siden af (så kun med tidsplanen). I Chrome og Edge gemmer Gem også selve den åbne fil. Ændrer et andet program denne fil præcis under gemningen, kan den ændring gå tabt. I desktop-appen gemmer Gem også selve den åbne fil, hvis den ligger i din hjemmemappe. Har et andet program ændret filen imens, stopper gemningen, eller også gemmer appen den version som en separat kopi ved siden af filen; kun en ændring på nøjagtig samme tidspunkt kan stadig gå tabt. Gem som over en anden eksisterende fil i din hjemmemappe erstatter den fil på samme måde, også når den selv indeholder en bygningsmodel eller data fra et andet program. Også en tidsplan uden bygningsmodel må erstatte sådan en fil. Eksportér → IFC erstatter på samme måde en eksisterende fil, du vælger i dialogen, undtagen planens egen fil. Filer, som appen ikke kan læse, og filer med et andet navn (et link), bliver ikke erstattet. Lige før erstatningen sammenligner appen filen med den version, den læste efter dit valg: er den ændret, stopper gemningen, og filen forbliver, som den er. Viser det sig, at den version appen flyttede til side alligevel er anderledes, gemmer appen den som separat kopi ved siden af filen, med en besked. Gendannelse af bygningsmodellen efter et nedbrud kræver adgang til den oprindelige fil eller en gemt kopi i browseren.",
+    "foreignChangesQuestion": "Spørg før lagring, hvis IFC-elementer uden for tidsplanen fjernes",
+    "foreignChangesQuestionHint": "Gælder en fil med en bygningsmodel. Er dette slået fra, gemmer appen med det samme og melder antallet bagefter.",
+    "ifcx": "Åbn og gem IFCX",
+    "ifcxHint": "Åbner og gemmer IFCX-tidsplaner. En model fra et andet program med lokale bygningsdele og uden planlægningsdata kan du åbne som grundlag for en separat tidsplanfil. Gem selv den tidsplan som IFCX for at bevare modelreferencen og koblingerne til bygningsdelene. Genoprettelse efter nedbrud bevarer modelreferencerne og koblingerne til bygningsdelene. Når tidsplanen har en egen skrivbar IFCX-fil, kan du bruge Automatisk gem. På desktoppen kan du ved Gem som vælge mellem IFC og IFCX. IFCX er stadig under udvikling. En senere version kan afvise en fil, du gemmer i dag. Et P6-kildearkiv (XER) eller et medleveret ressourcebibliotek gemmer du med Eksportér → IFC.",
     "tourHint": "Gennemgå appens introduktionsrundvisning igen.",
     "theme": "Tema",
     "themeHint": "Interfacets farveskema.",
@@ -544,7 +591,6 @@
     "autoFitColumnsHint": "Hver kolonne i opgavetabellen tilpasser sin bredde til indholdet; en kolonne du selv trækker i, beholder din bredde.",
     "autoCalcCPM": "Beregn automatisk",
     "autoCalcCPMHint": "Genberegner tidsplanen automatisk, så snart den er forældet, i stedet for at vente på F5.",
-    "constructionModeSection": "Byggetilstand",
     "constructionMode": "Slå byggetilstand til",
     "constructionModeHint": "Nye projekter får en byggekalender med hollandske helligdage, byggeferie og faseskabeloner; eksisterende projekter ændrer sig ikke.",
     "scrollMode": "Rul og zoom",
@@ -582,6 +628,12 @@
     "timeNotationHint": "Hvordan klokkeslæt vises og indtastes; filer forbliver på 24 timer.",
     "timeNotation24h": "24 timer (13:00)",
     "timeNotation12h": "12 timer (1:00 PM)",
+    "dateMarkers": "Datomarkører",
+    "dateMarkersHint": "Sætter A efter en faktisk dato og * efter en dato med en begrænsning, i opgavetabellen, i Tabel og i tabelrapporterne.",
+    "dateMarkersAuto": "Automatisk",
+    "dateMarkersOn": "Altid til",
+    "dateMarkersOff": "Fra",
+    "dateMarkersAutoHint": "Til ved et projekt med beregningsprofilen Primavera P6, ellers fra.",
     "fontFamilyLabel": "Skrifttype",
     "fontScaleLabel": "Tekststørrelse",
     "fontScaleHint": "Skalerer tekst og layout i grænsefladen.",
@@ -635,6 +687,7 @@
       "fontScale": "skriftstørrelse, størrelse, skala, større, mindre, zoom, læsbarhed, tilgængelighed",
       "dateNotation": "dato, datoformat, dag, måned, år",
       "timeNotation": "tid, ur, time, 12 timer, 24 timer, AM, PM",
+      "dateMarkers": "A, *, faktisk, actual, begrænsning, constraint, P6, Primavera, OPC, indikator, markør, stjerne",
       "durationDisplay": "varighed, dage, timer, enhed, varighedsenhed",
       "weekStartDay": "uge, mandag, søndag, ugenummer",
       "compressNonWorkdays": "weekend, helligdage, arbejdsdage, ikke-arbejdsdage, tidsakse, komprimere",
@@ -652,6 +705,7 @@
       "mixedDayHour": "timer, dage, varighedsenhed, timeplanlægning",
       "dissolveSummaryMode": "opløse, hovedopgave, fase, underopgaver, kæde, afhængigheder",
       "formatNotices": "forklaring, meddelelse, importere, åbne, XER, MPP, P6, MS Project, CSV",
+      "foreignChangesQuestion": "gem, spørg, bygningsmodel, IFC, kobling",
       "aiMode": "AI, MCP, assistent, Claude, bro, forbindelse",
       "aiAutostart": "AI, MCP, bro, starte, automatisk",
       "debugTerminal": "debug, log, terminal, konsol, problem",
@@ -723,11 +777,6 @@
     "args": "Argumenter",
     "result": "Svar"
   },
-  "confirm": {
-    "newProject": "Opret nyt projekt? Ændringer, der ikke er gemt, går tabt.",
-    "deleteTask": "Er du sikker på, at du vil slette denne opgave?",
-    "unsavedChanges": "Ændringer, der ikke er gemt, går tabt. Fortsæt?"
-  },
   "recovery": {
     "dialogTitle": "Gendan ikke-gemt arbejde",
     "explanation": "Open Planner Studio lukkede ikke normalt. Følgende dokumenter havde ikke-gemte ændringer, som kan gendannes:",
@@ -738,7 +787,8 @@
     "dontRestore": "Gendan ikke",
     "unreadableOnlyExplanation": "Ingen af gendannelseskopierne kan læses. Behold dem til et senere gendannelsesforsøg, eller slet dem kun, hvis du ikke længere har brug for dem. Sletning kan ikke fortrydes.",
     "keepCopies": "Behold kopier",
-    "deleteCopies": "Slet kopier"
+    "deleteCopies": "Slet kopier",
+    "discardFailed": "Genoprettelseskopierne kunne ikke slettes. Prøv igen."
   },
   "window": {
     "minimize": "Minimer",
@@ -758,13 +808,13 @@
     "untitled": "Ny tidsplan",
     "imported": "Importeret projekt",
     "unassignedResource": "Ikke tildelt",
-    "ifcBuildingModelUnsupported": "Denne IFC-fil indeholder bygningsmodelobjekter. Åbning er blokeret, fordi gemning ville fjerne dem. Rediger den separate tidsplanfil, og flet den bagefter sammen med bygningsmodellen."
+    "ifcBuildingModelUnsupported": "Denne IFC-fil indeholder bygningsmodelobjekter. Åbning er blokeret, fordi gemning ville fjerne dem. Rediger den separate tidsplanfil, og flet den bagefter sammen med bygningsmodellen.",
+    "ifcAmbiguousTextBoundaries": "Tekstgrænserne i denne IFC-fil kan ikke fastslås. Åbning er blokeret, fordi en del af tidsplanen ville mangle."
   },
   "documents": {
     "overviewTitle": "Åbne projekter",
     "openBadge": "Åbne: {{count}}",
     "switchHint": "⌘1–9 for at skifte",
-    "openProject": "Åbn projekt",
     "newOrOpenTitle": "Start et projekt",
     "newProject": "Opret nyt projekt",
     "openExistingProject": "Åbn eksisterende projekt",
@@ -774,14 +824,13 @@
     "active": "Aktiv",
     "tasksWord": "opgaver",
     "criticalWord": "kritiske",
-    "confirmClose": "Dette dokument har ikke-gemte ændringer. Luk alligevel?",
     "closeTitle": "Ikke-gemte ændringer",
     "closeBody": "'{{name}}' har ændringer, der endnu ikke er gemt.",
     "dontSave": "Gem ikke",
+    "changedOnDisk": "{{name}} er ændret uden for denne fane. Denne fane viser stadig den tidligere version. Luk denne fane, og åbn filen igen for at se den nye version.",
     "stillSaving": "Gemmes stadig…"
   },
   "feedback": {
-    "buttonTooltip": "Giv feedback",
     "title": "Giv feedback",
     "typeBug": "Noget virker ikke",
     "typeFeature": "Idé",
@@ -834,7 +883,6 @@
     "instructionStep3": "Tryk på Ctrl + V (Cmd + V på Mac). Dit skærmbillede uploades og vises i teksten.",
     "instructionStep4": "Klik nederst på ‘Submit new issue’.",
     "instructionFallback": "Kan du ikke indsætte? Vi har også gemt skærmbilledet på {{path}}. Træk den fil ind i tekstfeltet.",
-    "openButton": "Giv feedback",
     "openGithub": "OK, gå til GitHub",
     "annotate": "Annotér",
     "editorDone": "Færdig",
@@ -844,7 +892,6 @@
     "rotateFeature": "Tilføj en ny funktion"
   },
   "updates": {
-    "section": "Opdateringer",
     "checkButton": "Søg efter opdateringer",
     "dialogTitle": "Softwareopdatering",
     "currentVersion": "Aktuel version",
@@ -869,11 +916,7 @@
     "openDownloads": "Åbn downloadside",
     "justUpdated": {
       "title": "Du er opdateret!",
-      "smaller": "{{size}} mindre end den forrige version",
-      "larger": "{{size}} større end den forrige version",
       "sameSize": "Samme størrelse som den forrige version",
-      "daysSincePrevious": "Siden den forrige udgivelse: {{count}} dage",
-      "currentOnly": "Du kører nu version {{version}}",
       "whatsNewButton": "Hvad er nyt",
       "newVersion": "Ny version",
       "readGuide": "Læs guiden",
@@ -911,7 +954,7 @@
     "kind": {
       "scheduleError": "Tidsplanen kunne ikke beregnes: {{message}}",
       "missedDeadline": "Deadline {{deadline}} overskredet. Tidligste slutdato {{finish}}",
-      "violatedConstraint": "Begrænsning {{constraint}} overstyres af logikken (negativ slæk)",
+      "constraintLogicConflict": "Begrænsning {{constraint}} er i konflikt med planlægningslogikken",
       "externalSuccessorViolatedSF": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne opgave starter først {{own}}",
       "externalSuccessorViolatedFF": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den slutter senest {{anchor}}, denne opgave slutter først {{own}}",
       "externalSuccessorViolatedSS": "For stramt for ekstern efterfølgende opgave {{task}} ({{project}}, {{relation}}): den starter senest {{anchor}}, denne opgave starter først {{own}}",
@@ -1086,8 +1129,7 @@
       "confirmDeleteNo": "Annuller",
       "empty": "Ingen ressourcer endnu. Tilføj en for at komme i gang.",
       "emptyLinkedTitle": "Dette projekt bruger endnu ingen ressourcer fra biblioteket.",
-      "emptyLinkedHint": "Tildel en fra biblioteksvisningen, eller brug “+ Ny ressource” til at oprette en ressource, der kun hører til dette projekt.",
-      "steps": "Trin"
+      "emptyLinkedHint": "Tildel en fra biblioteksvisningen, eller brug “+ Ny ressource” til at oprette en ressource, der kun hører til dette projekt."
     },
     "compact": {
       "overallocated": "Overallokeret",
@@ -1125,7 +1167,6 @@
       "remainingConflictsHint": "Der er stadig ressourcekonflikter for disse opgaver. Se forklaringen nedenfor.",
       "intrinsicOverrun": "{{resource}} kræver {{peak}} tildelingsenheder pr. dag på toppen, kapaciteten er {{capacity}} — kan ikke løses ved at forskyde.",
       "noChanges": "Ingen opgaver skal forskydes — tidsplanen er allerede konfliktfri.",
-      "notCalculated": "Klik på Beregn for at lave et udjævningsforslag.",
       "needsCPM": "Beregn tidsplanen (F5) før udjævning.",
       "colTask": "Opgave",
       "colOldStart": "Gammel start",
@@ -1192,6 +1233,7 @@
       "country": "Land",
       "region": "Region",
       "regionNone": "Landsdækkende",
+      "regionFederal": "Føderal",
       "bouwvakLabel": "Byggeferie",
       "bouwvak": {
         "none": "Ingen",
@@ -1219,7 +1261,17 @@
       "AT": "Østrig",
       "CH": "Schweiz",
       "US": "USA",
+      "CA": "Canada",
       "BO": "Bolivia",
+      "ES": "Spanien",
+      "IT": "Italien",
+      "PL": "Polen",
+      "PT": "Portugal",
+      "CZ": "Tjekkiet",
+      "SE": "Sverige",
+      "DK": "Danmark",
+      "NO": "Norge",
+      "FI": "Finland",
       "none": "Ingen helligdage"
     },
     "preset": {
@@ -1312,10 +1364,8 @@
     "group": {
       "title": "Gruppér",
       "addLevel": "+ niveau",
-      "level": "Niveau {{n}}",
       "direction": "Retning",
-      "noLevels": "Ingen gruppering — WBS-træ",
-      "maxLevels": "Maksimalt 2 grupperingsniveauer"
+      "noLevels": "Ingen gruppering — WBS-træ"
     },
     "sort": {
       "title": "Sortér",
@@ -1325,19 +1375,11 @@
       "noLevels": "Ingen sortering — træ-/båndrækkefølge"
     },
     "layout": {
-      "saveTitle": "Gem layout som…",
-      "manageTitle": "Administrér layouts",
       "name": "Navn",
-      "rename": "Omdøb",
       "delete": "Slet",
-      "apply": "Anvend",
-      "update": "Opdatér",
-      "applyConfirm": "Anvend layout \"{{name}}\"? Dette erstatter de aktuelle kolonner/gruppering/sortering/filter/skala.",
-      "missingRefs": "Nogle felter findes ikke i dette dokument og springes over.",
-      "noLayouts": "Ingen gemte layouts endnu.",
-      "activeLayout": "Layout",
       "none": "(ingen)",
       "builtinResourceDiagram": "Ressourcediagram",
+      "builtinHideCompleted": "Skjul afsluttede",
       "newTitle": "Nyt layout",
       "editTitle": "Redigér layout",
       "icon": "Ikon",
@@ -1368,10 +1410,6 @@
     },
     "presentation": {
       "hint": "Tryk på Esc eller F11 for at forlade fuldskærm."
-    },
-    "splitView": {
-      "primary": "Primær",
-      "secondary": "Sekundær"
     },
     "dependencyModeHint": "Afhængighedstilstand: træk i Gantt fra én bjælke til en anden for at oprette en afhængighed. Esc stopper.",
     "dependencyModeStop": "Stop",
@@ -2054,13 +2092,61 @@
   "ifcExportWithoutModel": {
     "option": "Uden bygningsmodel",
     "title": "Eksportér uden bygningsmodel?",
-    "body": "Den nye fil indeholder kun tidsplanen. Bygningsmodellen og data fra et andet program medtages ikke. Den åbne fil forbliver uændret. Vil du fortsætte?",
-    "bodyWithPool": "Projektfilen indeholder kun tidsplanen; ressourcebiblioteket kommer i en anden fil. Bygningsmodellen og data fra et andet program medtages ikke. Den åbne fil forbliver uændret. Vil du fortsætte?",
+    "body": "Den nye fil indeholder kun tidsplanen, med alle opgaver i din tidsplan. Bygningsmodellen og data fra et andet program medtages ikke: koblingerne mellem opgaver og modelelementer, det programmas arbejdsplaner og oprindelige planer, egenskabsværdierne og oprindelsen (owner history). Den åbne fil forbliver uændret. Vil du fortsætte?",
+    "bodyWithPool": "Projektfilen indeholder kun tidsplanen, med alle opgaver i din tidsplan; ressourcebiblioteket kommer i en anden fil. Bygningsmodellen og data fra et andet program medtages ikke: koblingerne mellem opgaver og modelelementer, det programmas arbejdsplaner og oprindelige planer, egenskabsværdierne og oprindelsen (owner history). Den åbne fil forbliver uændret. Vil du fortsætte?",
     "continue": "Eksportér",
     "cancel": "Annuller"
   },
   "replaceCopy": {
     "otherProgram": "version fra et andet program {{when}}",
     "unsavedSchedule": "ikke-gemt tidsplan {{when}}"
+  },
+  "ifcx": {
+    "open": {
+      "foreign": "Appen kan ikke åbne denne IFCX-fil som tidsplan eller bygningsmodel.",
+      "newer": "Denne IFCX-fil har en nyere version, end denne app kender. Åbn den med en nyere version af Open Planner Studio.",
+      "unsupportedVersion": "Denne IFCX-fil har en IFCX-version, som denne app ikke understøtter, så den åbnes ikke.",
+      "invalid": "IFCX-filen indeholder ugyldige data og kan ikke åbnes.",
+      "notIfcx": "Denne fil er ikke en IFCX-fil.",
+      "noPlanning": "Denne IFCX-fil indeholder ingen understøttede planlægningsdata eller lokale bygningsdele."
+    },
+    "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplan indeholder data, som appen endnu ikke gemmer i IFCX, eller kontrollen efter skrivningen fandt en forskel. Gem tidsplanen med Eksportér → IFC.",
+    "flagOff": "Dette er en IFCX-fil. Slå den eksperimentelle funktion Åbn og gem IFCX til for at gemme den. Har tidsplanen ingen IFCX-modelreferencer, kan du også gemme den som IFC med Gem som.",
+    "nameMismatch": "Dette navn passer ikke til tidsplanens filformat. Vælg et navn, der slutter på .ifc til IFC eller .ifcx til IFCX. Der er ikke skrevet noget til denne fil.",
+    "saveAs": {
+      "title": "Gem som IFCX",
+      "planOnlyBody": "IFCX-filen indeholder kun tidsplanen, uden bygningsmodellen og uden data fra andre programmer. Den åbne IFC-fil ændrer sig ikke. Bagefter arbejder du videre i IFCX-filen.",
+      "planOnlyContinue": "Gem kun tidsplanen",
+      "xerArchiveBody": "P6-kildearkivet medtages ikke i IFCX. Selve tidsplanen medtages. Den åbne fil ændrer sig ikke. Bagefter arbejder du videre i IFCX-filen uden kildearkivet.",
+      "xerArchiveContinue": "Fortsæt",
+      "cancel": "Annuller",
+      "ifcWithoutLinksBody": "IFC-filen indeholder kun tidsplanen. Henvisningen til modellen og koblingerne til bygningsdele medtages ikke. Modellen og den tidligere gemte IFCX-tidsplan forbliver uændret. Bagefter arbejder du videre i IFC-filen."
+    },
+    "fileDropRefused": "Ikke åbnet: {{names}}. Appen åbner kun IFC, IFCX, XML, MPP, XER og CSV.",
+    "planSuffix": "tidsplan",
+    "model": {
+      "opened": "Ny tidsplan ved {{file}}. Modellen forbliver uændret.",
+      "unchecked": "Modellen {{file}} mangler eller er ændret. Koblingerne til bygningsdele er ikke kontrolleret.",
+      "saveAsIfc": "Gem denne tidsplan som IFCX for at bevare henvisningerne til modellen.",
+      "ifcExportLoss": "Henvisningen til modellen og koblingerne til bygningsdele findes kun i IFCX-tidsplanen. IFC-eksporten indeholder dem ikke."
+    },
+    "import": {
+      "opened": "Tidsplan fra {{file}} åbnet. Når du gemmer, opretter du en egen tidsplanfil.",
+      "origin": "Herkomst ifølge filhovedet: {{origin}}.",
+      "leftBehind": "Kun i {{file}}: {{items}}.",
+      "workplans": "Øvrige arbejdsplaner i kildefilen ({{total}}): {{paths}}.",
+      "manual": "Opgaver der nu er planlagt manuelt, fordi en dato er ændret: {{total}}.",
+      "noTasks": "Ingen understøttede tidsplandata fundet."
+    }
+  },
+  "foreignChangesQuestion": {
+    "title": "Gem i {{file}}",
+    "titleNew": "Gem som",
+    "body_one": "{{count}} IFC-oplysning uden for tidsplanen henviser til noget, der er slettet fra tidsplanen. Ved gem bliver den tilpasset eller fjernet.",
+    "body_other": "{{count}} IFC-oplysninger uden for tidsplanen henviser til noget, der er slettet fra tidsplanen. Ved gem bliver de tilpasset eller fjernet.",
+    "bodyNew_one": "{{count}} IFC-oplysning uden for tidsplanen henviser til noget, der er slettet fra tidsplanen. Den bliver tilpasset eller fjernet i den nye fil. Filen du åbnede, ændres ikke.",
+    "bodyNew_other": "{{count}} IFC-oplysninger uden for tidsplanen henviser til noget, der er slettet fra tidsplanen. De bliver tilpasset eller fjernet i den nye fil. Filen du åbnede, ændres ikke.",
+    "dontAskAgain": "Spørg ikke igen",
+    "dontAskAgainHint": "Kan slås til igen under Indstillinger → Meddelelser."
   }
 }

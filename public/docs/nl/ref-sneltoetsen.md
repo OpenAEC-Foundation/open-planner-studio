@@ -34,7 +34,7 @@ De gebouwde app (desktop en de webversie op de site) blokkeert bovendien een aan
 
 **Ctrl+C** — *Kopiëren*: kopieert de geselecteerde taken. Alleen met een selectie. Niet in een dialoog. Niet in *Bestand*, niet op de tabbladen *Rapport* en *IFC* en niet als het volledige resourcepaneel openstaat. In het taakraster kopieert Ctrl+C de geselecteerde cellen, en ook de taken van die cellen, zodat je ze in een andere planning kunt plakken.
 
-**Ctrl+V** — *Plakken*: plakt gekopieerde taken. Niet in een dialoog. Niet in *Bestand*, niet op de tabbladen *Rapport* en *IFC* en niet als het volledige resourcepaneel openstaat, want daar staat de takenlijst niet in beeld. In het taakraster plakt het de cellen. Kopieerde je in het taakraster van een andere planning, dan plakt het die taken.
+**Ctrl+V** — *Plakken*: plakt gekopieerde taken. Niet in een dialoog. Niet in *Bestand*, niet op de tabbladen *Rapport* en *IFC* en niet als het volledige resourcepaneel openstaat, want daar staat de takenlijst niet in beeld. In het taakraster plakt het de cellen; in de grijze regel *Nieuwe taak*, of met meer rijen dan er vanaf de cursor taken staan, maakt het nieuwe taken van de extra rijen. Kopieerde je in het taakraster van een andere planning, dan plakt het die taken.
 
 **Ctrl+Z** — *Ongedaan maken*. Niet in een dialoog: sluit eerst het venster.
 

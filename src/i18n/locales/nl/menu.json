@@ -248,15 +248,14 @@
     "generate": "Genereer IFC",
     "apply": "Toepassen",
     "copy": "Kopieer",
-    "lines": "regels"
+    "lines": "regels",
+    "generateFailed": "IFC-code genereren is mislukt."
   },
   "projectInfo": {
     "title": "Projectinstellingen",
     "name": "Projectnaam",
-    "number": "Projectnummer",
     "description": "Beschrijving",
     "author": "Auteur",
-    "company": "Bedrijf",
     "startDate": "Startdatum",
     "endDate": "Einddatum",
     "defaultWorkRule": "Standaardtaaktype",

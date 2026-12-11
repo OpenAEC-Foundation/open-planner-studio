@@ -1,11 +1,6 @@
 {
   "title": "Jelentés",
   "summary": "Áttekintés",
-  "tasks": "Tevékenységek:",
-  "leafTasks": "Alsó szintű tevékenységek:",
-  "critical": "Kritikus:",
-  "relations": "Kapcsolatok:",
-  "settings": "Beállítások",
   "paper": "Papír:",
   "orientation": "Tájolás:",
   "landscape": "Fekvő",
@@ -15,22 +10,14 @@
   "showDependencies": "Kapcsolatok",
   "showWeekends": "Hétvégék",
   "showLegend": "Jelmagyarázat",
-  "showTaskNames": "Tevékenységnevek a sávokon",
-  "showCompletion": "Elkészültség megjelenítése",
-  "truncateTaskNames": "Tevékenységnevek csonkítása",
   "taskNameColumnWidthHint": "A névoszlop a leghosszabb tevékenységnévhez igazodik",
   "showBaselineOverlay": "Alapterv-réteg megjelenítése",
-  "autoFit": "Automatikus illesztés papírra",
-  "zoom": "Nagyítás:",
   "repeatHeader": "Fejléc ismétlése minden oldalon",
   "repeatFooter": "Lábléc ismétlése minden oldalon",
   "reportFontFamilyLabel": "Betűtípus:",
   "timelineColumns_one": "{{count}} oldal",
   "timelineColumns_other": "{{count}} oldal",
-  "company": "Cég:",
   "companyPlaceholder": "Cégnév",
-  "author": "Szerző:",
-  "print": "Nyomtatás...",
   "exportPDF": "PDF exportálás",
   "fileSuffix": {
     "gantt": "ütemezés",
@@ -140,7 +127,6 @@
   "statusLine_statusDate": "Állapotdátum-vonal",
   "statusLine_progress": "Előrehaladási vonal",
   "statusLineHint": "Állítsa be először az állapotdátumot",
-  "followView": "Nézet követése (szűrő, csoportosítás, rendezés)",
   "statusDateLabel": "Állapotdátum",
   "progressDateLabel": "Előrehaladás dátuma",
   "resourceGantt": {
@@ -196,7 +182,16 @@
       "includeCompleted": "Befejezett tevékenységek is",
       "wbsLevel": "Szint:",
       "wbsLevelAll": "Teljes WBS",
-      "includeActivities": "Tevékenységek megjelenítése"
+      "includeActivities": "Tevékenységek megjelenítése",
+      "taskSource": "Tevékenységek:",
+      "taskSourceAll": "Összes tevékenység",
+      "taskSourceView": "A nézet szerint",
+      "taskSourceViewText": "Az aktuális Gantt-diagram szűrőjével.",
+      "taskSourceLayout": "Elrendezés: {{name}}",
+      "taskSourceLayoutUnresolved": "Elrendezés (még nincs beolvasva)",
+      "weighting": "Súlyozás:",
+      "weighting_workDays": "Munkanapok",
+      "weighting_cost": "Költség"
     },
     "periodPresets": {
       "nextWeek": "Következő hét",
@@ -395,9 +390,13 @@
     },
     "progressCurve": {
       "title": "Előrehaladási görbe",
+      "costSubtitle": "Költség szerint súlyozva",
       "kpiComplete": "Kész",
       "kpiPlanned_baseline": "tervezett {{value}}",
       "kpiPlanned_current": "tervezett {{value}} (jelenlegi ütemezés)",
+      "kpiEarnedCost": "Megszerzett költség (becslés)",
+      "kpiCostDetail": "tervezett {{planned}}",
+      "totalCost": "Összes költség",
       "kpiLate": "Késésben",
       "kpiLateCritical": "ebből kritikus: {{value}}",
       "kpiNegativeFloat": "Negatív tartalékidő",
@@ -411,15 +410,38 @@
       "noMilestone": "nincs nyitott mérföldkő",
       "chartLabel": "Az összesített előrehaladás S-görbéje",
       "seriesPlanned": "Tervezett (alapterv)",
+      "seriesPlannedEstimate": "Tervezett (alapterv, becslés)",
       "seriesActual": "Tényleges",
+      "seriesActualEstimate": "Tényleges (becslés)",
       "seriesEarly": "Legkorábbi dátumok",
       "band": "Célsáv: legkorábbi és legkésőbbi dátumok",
+      "bandCredits": "Célsáv: költség a legkorábbi és a legkésőbbi dátumokon",
       "actualFootnote": "A tényleges görbe közelítés: tevékenységenként lineárisan a tényleges kezdéstől a jelenlegi elkészültségig.",
+      "costActualFootnote": "A tényleges érték becslés a megadott készültségi szint alapján: tevékenységenként a költségnek az a része, amely ennél az elkészültségnél esik, időben elosztva úgy, ahogy a munka le van könyvelve, a tényleges kezdéstől az állapotdátumig vagy a tényleges befejezésig.",
+      "costFootnote": "100% = a jelenlegi összes költség ({{total}}).",
+      "costBaselineSavedFootnote": "A tervezett vonal az alapterv mentésekor megőrzött költségeloszlást követi; az ütemezés későbbi módosításai nem változtatják meg ezt a vonalat.",
+      "costBaselineEstimateFootnote": "A tervezett érték becslés: ez az alapterv nem tárol költségeloszlást (régebbi vagy importált alapterv). Tevékenységenként a jelenlegi költség egyenletesen oszlik el a mentett kezdés és befejezés közötti munkaidőn. Mentse újra az alaptervet a pontos vonalért.",
+      "creditBandFootnote": "Ennél a projektnél vannak jóváírások. A célsáv ekkor két költségforgatókönyvet mutat: minden tevékenység a legkorábbi dátumán, és minden tevékenység a legkésőbbi dátumán. Késedelem nélküli ütemezés kieshet ezen kívül, például ha a jóváírás korán esik, a munka pedig későn. A sáv alatti tényleges érték ekkor nem feltétlenül jelent késedelmet.",
       "emptyChart": "Nincs időtartammal rendelkező tevékenység: nincs rajzolható görbe.",
+      "noCostChart": "Ennek a projektnek nincsenek költségei: nincs költséggörbe, amelyet ki lehetne rajzolni.",
+      "costNotPositiveChart": "A költségek összege nulla vagy kevesebb: nincs költséggörbe, amelyet ki lehetne rajzolni.",
+      "costNearZeroChart": "A költségek összege közel nulla: túl közel van a nullához költséggörbe rajzolásához.",
       "noBaselineNote": "Nincs aktív alapterv: nincs tervezett görbe. A tervezett adatok a jelenlegi ütemezésből származnak.",
       "noProgressNote": "Még nincs előrehaladás megadva: a tényleges görbe 0%-on van.",
+      "noCostNote": "Ennek a projektnek nincsenek költségei. Adjon meg az erőforrásoknak óradíjat, vagy rendeljen hozzá egy összeggel rendelkező költségerőforrást, vagy válassza a Súlyozás: Munkanapok lehetőséget.",
+      "costNotPositiveNote": "A projekt költségei összesen {{total}}: a negatív alapdíjak (jóváírások) teljesen kiegyenlítik a pozitív költségeket, vagy meghaladják azokat. Ilyenkor nincs használható 100%, így nincs költséggörbe. Válassza a Súlyozás: Munkanapok lehetőséget, vagy ellenőrizze a negatív alapdíjakat.",
+      "costNearZeroNote": "A projekt költségei összesen {{total}}: a negatív alapdíjak (jóváírások) szinte teljesen kiegyenlítik a pozitív költségeket. Ez az összeg túl közel van a nullához költséggörbe rajzolásához. Válassza a Súlyozás: Munkanapok lehetőséget, vagy ellenőrizze a negatív alapdíjakat.",
+      "noCostKpi": "nincsenek költségek",
+      "costNotPositiveKpi": "költség nulla vagy negatív",
+      "costNearZeroKpi": "költség túl közel nullához",
       "riskHeading": "Kockázatos tevékenységek: késésben vagy negatív tartalékidő",
       "riskEmpty": "Nincs késő tevékenység, nincs negatív tartalékidő."
+    },
+    "taskSource": {
+      "noteView": "{{total}} tevékenységből {{shown}}, a nézet szerint szűrve.",
+      "noteLayout": "{{total}} tevékenységből {{shown}}, a(z) „{{name}}” elrendezéssel szűrve.",
+      "held_loading": "A jelentés elrendezése még beolvasás alatt áll. A jelentés és a PDF a szűrő ismertté válása után jelenik meg.",
+      "held_unreadable": "Az elrendezéseket nem lehetett beolvasni, ezért ennek a jelentésnek a szűrője ismeretlen. Válassza a Tevékenységek: alatt az Összes tevékenység lehetőséget vagy másik forrást, vagy nyissa meg később újra a jelentést."
     }
   },
   "reportFontFamily": {
@@ -534,7 +556,7 @@
       "onBars": "A sávokon",
       "names": "Tevékenységnevek a sávoknál",
       "dates": "Dátumok a sávoknál",
-      "datesSub": "A kezdődátum a sáv bal oldalán, a befejezési dátum a jobb oldalán",
+      "datesSub": "Sávonként egy címke: név | kezdés–befejezés, a sávban, ha elfér, különben utána",
       "completion": "Előrehaladás a sávon belül",
       "completionSub": "A kész rész sötéten jelenik meg a sávon belül",
       "criticalSub": "A kritikus kapcsolatvonalak pirossal, a kritikus út a jelmagyarázatban látható. A sávok színét a „Sávszínek” alatt választhatja ki.",
@@ -676,6 +698,23 @@
       "postscriptOutlines": "PostScript-körvonalak (.otf); a PDF-export ezeket még nem tudja tartalmazni",
       "noRegular": "csak dőlt, nincs normál stílus",
       "unreadable": "nem olvasható betűtípusfájl"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA építészeti (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} hüvelyk"
     }
   }
 }

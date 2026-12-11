@@ -40,6 +40,11 @@
     "milestoneTitle": "Vytvoriť medzník",
     "relationTitle": "Pridať závislosť",
     "schedule": "Plán",
+    "scheduleMode": "Režim plánu",
+    "manualSchedule": "Ručne",
+    "autoSchedule": "Automaticky",
+    "manualScheduleTitle": "Vybrané úlohy naplánovať ručne: zachovajú aktuálny začiatok a dokončenie.",
+    "autoScheduleTitle": "Vybrané úlohy znova naplánovať automaticky: závislosti, obmedzenia a kalendár určia ich dátumy.",
     "calculate": "Prepočítať",
     "calculateTitle": "Prepočítať CPM (F5)",
     "zoom": "Priblíženie",
@@ -243,10 +248,8 @@
   "projectInfo": {
     "title": "Nastavenia projektu",
     "name": "Názov projektu",
-    "number": "Číslo projektu",
     "description": "Popis",
     "author": "Autor",
-    "company": "Spoločnosť",
     "startDate": "Dátum začiatku",
     "endDate": "Dátum dokončenia",
     "defaultWorkRule": "Predvolený typ úlohy",
@@ -500,5 +503,12 @@
     "cut": "Vystrihnúť",
     "fullscreen": "Prepnúť celú obrazovku",
     "bringAllToFront": "Priniesť všetko do popredia"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Typ súboru",
+      "fileTypeHint": "Iný typ súboru zvolíte v desktopovej aplikácii cez „Súbor → Uložiť ako“.",
+      "schemaForIfcx": "IFCX nemá schému IFC. Táto schéma platí, ak plán neskôr uložíte ako IFC."
+    }
   }
 }

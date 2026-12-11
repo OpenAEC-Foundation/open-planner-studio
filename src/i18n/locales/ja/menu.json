@@ -40,6 +40,11 @@
     "milestoneTitle": "新しいマイルストーン",
     "relationTitle": "依存関係を追加",
     "schedule": "スケジュール",
+    "scheduleMode": "スケジュール方式",
+    "manualSchedule": "手動",
+    "autoSchedule": "自動",
+    "manualScheduleTitle": "選択したタスクを手動スケジュールに設定します。現在の開始日と終了日を維持します。",
+    "autoScheduleTitle": "選択したタスクを自動スケジュールに戻します。関係、制約、カレンダーで日付が決まります。",
     "calculate": "計算",
     "calculateTitle": "CPM を実行 (F5)",
     "zoom": "ズーム",
@@ -240,10 +245,8 @@
   "projectInfo": {
     "title": "プロジェクト設定",
     "name": "プロジェクト名",
-    "number": "プロジェクト番号",
     "description": "説明",
     "author": "作成者",
-    "company": "会社",
     "startDate": "開始日",
     "endDate": "終了日",
     "defaultWorkRule": "既定のタスク種類",
@@ -494,5 +497,12 @@
     "cut": "カット",
     "fullscreen": "フルスクリーン表示の切り替え",
     "bringAllToFront": "すべてを前面に表示"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "ファイル形式",
+      "fileTypeHint": "別のファイル形式を選ぶには、デスクトップアプリで ファイル → 名前を付けて保存 を選んでください。",
+      "schemaForIfcx": "IFCXにはIFCスキーマがありません。スケジュールを後でIFCとして保存する場合、このスキーマが適用されます。"
+    }
   }
 }

@@ -40,6 +40,11 @@
     "milestoneTitle": "Opret milepæl",
     "relationTitle": "Tilføj afhængighed",
     "schedule": "Tidsplan",
+    "scheduleMode": "Planlægningstilstand",
+    "manualSchedule": "Manuel",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planlæg de valgte opgaver manuelt: de beholder deres nuværende start og slutdato.",
+    "autoScheduleTitle": "Planlæg de valgte opgaver automatisk igen: afhængigheder, begrænsninger og kalenderen bestemmer deres datoer.",
     "calculate": "Beregn",
     "calculateTitle": "Beregn CPM (F5)",
     "zoom": "Zoom",
@@ -241,10 +246,8 @@
   "projectInfo": {
     "title": "Projektindstillinger",
     "name": "Projektnavn",
-    "number": "Projektnummer",
     "description": "Beskrivelse",
     "author": "Forfatter",
-    "company": "Virksomhed",
     "startDate": "Startdato",
     "endDate": "Slutdato",
     "defaultWorkRule": "Standardopgavetype",
@@ -496,5 +499,12 @@
     "cut": "Klip",
     "fullscreen": "Skift fuldskærm",
     "bringAllToFront": "Bring alle til forgrunden"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtype",
+      "fileTypeHint": "Vil du bruge en anden filtype, så vælg Fil → Gem som i desktop-appen.",
+      "schemaForIfcx": "IFCX har intet IFC-skema. Dette skema gælder, hvis du senere gemmer tidsplanen som IFC."
+    }
   }
 }

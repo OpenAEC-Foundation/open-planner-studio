@@ -8,7 +8,7 @@ import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearOwnRecovery, recoveryHandoffPending, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
 import { createTickQueue } from '@/services/asyncUtil';
-import { registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
+import { IncompleteRecoveryFlushError, registerRecoveryClear, registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { hasPendingIfcSource } from '@/services/recovery/recoveryPendingSource';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { scheduleFileAutoSave } from '@/services/actualAutosave/fileAutoSaveTimers';
@@ -103,7 +103,14 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
     let lastSaveAt = 0;
     // Directe ronde op verzoek (updater vóór `relaunch`): wacht een lopende save af en schrijft
     // daarna de actuele staat, buiten de throttle om.
-    const unregisterFlush = registerRecoveryFlush(() => untilAllSourcesSettled(useAppStore.getState).then(runAutoSave), documentId => {
+    const unregisterFlush = registerRecoveryFlush(async requireComplete => {
+      await untilAllSourcesSettled(useAppStore.getState);
+      await runAutoSave();
+      if (requireComplete) {
+        const skipped = recoveryDelta.skippedDocuments;
+        if (skipped.length) throw new IncompleteRecoveryFlushError(skipped);
+      }
+    }, documentId => {
       if (!enabled() || recoveryStorageUnavailable()) return;
       const state = useAppStore.getState();
       recoveryDelta.prefetchOrdinary(documentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>

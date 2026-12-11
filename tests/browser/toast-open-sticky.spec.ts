@@ -87,6 +87,18 @@ test('MS Project XML met een extra baseline en een hyperlink: het verslag blijft
   await expect(toast).toHaveCount(0);
 });
 
+test('MS Project XML met alleen budgetverlies: het verslag blijft staan tot het kruisje', async ({ page, ops: _ops }) => {
+  await openMsProject(page, 'budget.xml');
+  await expect.poll(() => state(page).then(snapshot => snapshot.tasks.length)).toBe(1);
+  const toast = msProjectToast(page);
+  await expect(toast).toContainText('The budget amount for 1 assignment was not imported.');
+  await expect(toast).not.toContainText(/baseline|hyperlink/i);
+  await page.waitForTimeout(6000);
+  await expect(toast).toBeVisible();
+  await toast.locator('[data-ops-toast-close]').click();
+  await expect(toast).toHaveCount(0);
+});
+
 test('MS Project XML zonder verlies: geen importverslag', async ({ page, ops: _ops }) => {
   await openMsProject(page, 'schoon.xml');
   await expect.poll(() => state(page).then(snapshot => snapshot.tasks.length)).toBe(1);

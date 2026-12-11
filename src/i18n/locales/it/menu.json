@@ -40,6 +40,11 @@
     "milestoneTitle": "Nuovo cardine",
     "relationTitle": "Aggiungi dipendenza",
     "schedule": "Pianificazione",
+    "scheduleMode": "Modalità di pianificazione",
+    "manualSchedule": "Manuale",
+    "autoSchedule": "Auto",
+    "manualScheduleTitle": "Pianifica manualmente le attività selezionate: mantengono il loro inizio e la loro fine attuali.",
+    "autoScheduleTitle": "Pianifica di nuovo automaticamente le attività selezionate: relazioni, vincoli e calendario determinano le loro date.",
     "calculate": "Calcola",
     "calculateTitle": "Esegui CPM (F5)",
     "zoom": "Zoom",
@@ -242,10 +247,8 @@
   "projectInfo": {
     "title": "Impostazioni progetto",
     "name": "Nome del progetto",
-    "number": "Numero del progetto",
     "description": "Descrizione",
     "author": "Autore",
-    "company": "Azienda",
     "startDate": "Data di inizio",
     "endDate": "Data di fine",
     "defaultWorkRule": "Tipo di attività predefinito",
@@ -498,5 +501,12 @@
     "cut": "Taglia",
     "fullscreen": "Schermo intero",
     "bringAllToFront": "Porta tutto in primo piano"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tipo di file",
+      "fileTypeHint": "Per usare un altro tipo di file, scegli File → Salva come nell'app desktop.",
+      "schemaForIfcx": "IFCX non ha uno schema IFC. Questo schema vale quando in seguito salvi la pianificazione come IFC."
+    }
   }
 }

@@ -334,6 +334,14 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
   const [refreshReport, setRefreshReport] = useState<RelationRefreshReport>({ result: null, unreadProjectIds: [], otherUnread: 0 });
   const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
+  useEffect(() => useAppStore.getState().subscribeExternalProjectRefresh((sourceDocumentId, projectId) => {
+    if (sourceDocumentId !== documentId || useAppStore.getState().activeDocumentId !== documentId) return;
+    const refresh = refreshOrder.current;
+    refresh.lastProjectRead.set(projectId, ++refresh.sequence);
+    setRefreshReport(current => current.unreadProjectIds.includes(projectId)
+      ? { ...current, unreadProjectIds: remainingUnreadSources(current.unreadProjectIds, [projectId]) }
+      : current);
+  }), [documentId]);
   const reportRefresh = (order: number, result: RelationRefreshResult) => {
     if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
     const refresh = refreshOrder.current;
@@ -369,7 +377,8 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
       <Popover
         open={open}
         onClose={() => close()}
-        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0' }}
+        fitViewport
+        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0', boxSizing: 'border-box', overflowY: 'auto' }}
         trigger={
           <button
             className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
@@ -428,7 +437,6 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
     : [
         tTask('externalLinks.refreshedToast', { refreshed: lastResult.refreshed, missing: lastResult.missing }),
         ...(unmatched > 0 ? [tTask('externalLinks.chosenUnmatched', { count: unmatched })] : []),
-        ...(unreadCount > 0 ? [tTask('externalLinks.unreadSources', { count: unreadCount })] : []),
       ].join(' '));
   const canChooseSources = unreadProjectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
@@ -531,7 +539,13 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
           <span>{item.label}</span>
         </button>
       ))}
-      {refreshStatus && <div className="ribbon-relation-menu-status" role="status">{refreshStatus}</div>}
+      {refreshStatus && (
+        <div className="ribbon-relation-menu-status" role="status">
+          <div>{tTask('externalLinks.lastRibbonRefresh')}</div>
+          <div>{refreshStatus}</div>
+          {unreadCount > 0 && <div>{tTask('externalLinks.unreadSources', { count: unreadCount })}</div>}
+        </div>
+      )}
       {refreshStatus && canChooseSources && (
         <button
           type="button"

@@ -40,6 +40,11 @@
     "milestoneTitle": "Jalon nou",
     "relationTitle": "Adăugare dependență",
     "schedule": "Planificare",
+    "scheduleMode": "Mod de planificare",
+    "manualSchedule": "Manual",
+    "autoSchedule": "Automat",
+    "manualScheduleTitle": "Planificați manual activitățile selectate: își păstrează începutul și sfârșitul curente.",
+    "autoScheduleTitle": "Planificați din nou automat activitățile selectate: dependențele, restricțiile și calendarul le stabilesc datele.",
     "calculate": "Calculare",
     "calculateTitle": "Calculare CPM (F5)",
     "zoom": "Zoom",
@@ -242,10 +247,8 @@
   "projectInfo": {
     "title": "Setări proiect",
     "name": "Numele proiectului",
-    "number": "Numărul proiectului",
     "description": "Descriere",
     "author": "Autor",
-    "company": "Companie",
     "startDate": "Data de început",
     "endDate": "Data de sfârșit",
     "defaultWorkRule": "Tip de activitate implicit",
@@ -498,5 +501,12 @@
     "cut": "Decupare",
     "fullscreen": "Comutare ecran complet",
     "bringAllToFront": "Aducere tot în față"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tip de fișier",
+      "fileTypeHint": "Pentru un alt tip de fișier, alegeți în aplicația desktop „Salvare ca”.",
+      "schemaForIfcx": "IFCX nu are o schemă IFC. Această schemă se aplică dacă salvați planificarea mai târziu ca IFC."
+    }
   }
 }

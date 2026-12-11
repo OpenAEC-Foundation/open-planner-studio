@@ -249,8 +249,107 @@ async function main(): Promise<void> {
   }
   {
     const merged = read('tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc');
-    await one('buiten de groepen: ifc-arity-oude-writer-merged, projectbeschrijving', merged, beschrijving, 'weigert');
-    await one('buiten de groepen: ifc-arity-oude-writer-merged, hernoemen', merged, d => applyEdit(ordinaryEdits(d).find(e => e.kind === 'hernoemen')!, d), 'weigert');
+    const sourceLines = new Set(new TextDecoder().decode(merged).split('\n'));
+    const eq = (label: string, got: unknown, want: unknown) => ok(label, json(got) === json(want), json(got));
+    for (const [label, edit] of [['projectbeschrijving', beschrijving], ['hernoemen', (d: Domain) => applyEdit(ordinaryEdits(d).find(e => e.kind === 'hernoemen')!, d)]] as const) {
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, ${label}`, merged, edit, 'schrijft');
+      if (!o.ok) continue;
+      const out = new TextDecoder().decode(o.bytes).split('\n');
+      const line = (id: number) => out.find(l => l.startsWith(`#${id}=`)) ?? '';
+      eq(`ifc-arity-oude-writer-merged, ${label}: WorkingExceptionIds met de huidige ids`,
+        out.filter(l => l.includes("'WorkingExceptionIds'")).map(l => /IFCTEXT\('([^']*)'\)/.exec(l)?.[1]), ['["284"]', '["358"]']);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de eigen toewijzing aan het werkschema en de hoofdnest bytegelijk`,
+        [sourceLines.has(line(205)), sourceLines.has(line(256))], [true, true]);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de baselinekoppen houden id en GlobalId, met PredefinedType`,
+        [line(291).startsWith("#291=IFCWORKSCHEDULE('1rKTaAQ$sqPWfCcKB3mLl7',#14,'Baseline plan',"),
+          line(292).startsWith("#292=IFCWORKSCHEDULE('34DXuqOTBWGzES5VqfQMVa',#14,'Herplanning',"),
+          line(291).endsWith('.BASELINE.);'), line(292).endsWith('.BASELINE.);')],
+        [true, true, true, true]);
+    }
+    for (const [name, id, guid] of [['Baseline plan', 291, '1rKTaAQ$sqPWfCcKB3mLl7'], ['Herplanning', 292, '34DXuqOTBWGzES5VqfQMVa']] as const) {
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, baseline ${name} hernoemen`, merged,
+        se(s => s.renameBaseline(s.baselines.find((b: { name: string }) => b.name === name)!.id, `${name} hernoemd`)), 'schrijft');
+      if (!o.ok) continue;
+      const head = new TextDecoder().decode(o.bytes).split('\n').find(l => l.startsWith(`#${id}=`)) ?? '';
+      eq(`ifc-arity-oude-writer-merged, baseline ${name} hernoemen: de kop houdt id en GlobalId, met de nieuwe naam en PredefinedType`,
+        [head.startsWith(`#${id}=IFCWORKSCHEDULE('${guid}',#14,'${name} hernoemd',`), head.endsWith('.BASELINE.);')], [true, true]);
+    }
+    {
+      const { o } = await one('buiten de groepen: ifc-arity-oude-writer-merged, zonder bewerking', merged, d => d, 'schrijft');
+      ok('ifc-arity-oude-writer-merged, zonder bewerking: de bronbytes, met de verouderde lijsten', o.ok && sameBytes(o.bytes, merged));
+    }
+    const text = latin1(merged);
+    const variant = (label: string, changed: string) => { assert(changed !== text, label); return bytesOf(changed); };
+    const ids = (bytes: Uint8Array) => latin1(bytes).split('\n').filter(l => l.includes("'WorkingExceptionIds'")).map(l => /IFCTEXT\('([^']*)'\)/.exec(l)?.[1]);
+    const lineOf = (bytes: Uint8Array, id: number) => latin1(bytes).split('\n').find(l => l.startsWith(`#${id}=`));
+    const swapped = variant('id 37 en 265 gewisseld', text.replace(/#(37|265)(?![0-9])/g, (_, n: string) => n === '37' ? '#265' : '#37'));
+    const normal = variant('gewone uren', text.replace(/^#283=IFCRECURRENCEPATTERN\(\.DAILY\.,\$,\$,\$,\$,\$,\$,\(#282\)\);$/m, '#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,$);'));
+    const invalidListed = variant('een id op een feestdag naast een kloppend id',
+      text.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
+    for (const [label, bytes] of [['een verouderd id op een feestdag', swapped], ['werkende uitzondering met de gewone uren', normal],
+      ['een id op een feestdag naast een kloppend id', invalidListed]] as const) {
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, ${label}, projectbeschrijving`, bytes, beschrijving, 'schrijft');
+      if (!o.ok) continue;
+      eq(`ifc-arity-oude-writer-merged, ${label}: WorkingExceptionIds noemt alleen de werkende uitzonderingen`, ids(o.bytes), ['["284"]', '["358"]']);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de uitzondering en haar patroon bytegelijk`,
+        [lineOf(o.bytes, 283), lineOf(o.bytes, 284)], [lineOf(bytes, 283), lineOf(bytes, 284)]);
+    }
+    const opsHeader = variant('de FILE_NAME-kop van de oude OPS-writer',
+      text.replace(/^FILE_NAME\(.*\);$/m, latin1(read('tests/planning/fixtures/ifc-arity-oude-writer.ifc')).match(/^FILE_NAME\(.*\);$/m)![0]));
+    {
+      const { o } = await one('buiten de groepen: ifc-arity-oude-writer-merged met een OPS-kop, projectbeschrijving', opsHeader, beschrijving, 'schrijft');
+      if (o.ok) {
+        eq('ifc-arity-oude-writer-merged met een OPS-kop, projectbeschrijving: de eigen toewijzing aan het werkschema en de hoofdnest bytegelijk',
+          [lineOf(o.bytes, 205), lineOf(o.bytes, 256)], [lineOf(merged, 205), lineOf(merged, 256)]);
+      }
+    }
+    const described = await (async () => {
+      const { o, d } = await one('verliesproef: ifc-arity-oude-writer-merged, projectbeschrijving', merged, beschrijving, 'schrijft');
+      assert(o.ok, 'ifc-arity-oude-writer-merged: basis voor de verliesproef schrijft');
+      const p = await lossProbe(merged, d, o.bytes, true);
+      const sourceLine = new Map(p.o0.map(l => [l.id, l])), written = new Set(p.o1.map(l => l.id));
+      const project = p.o1.find(l => l.type === 'IFCPROJECT')!;
+      const writerO0 = [...p.o1.map(l => l === project ? { ...l, args: l.args.map((a, k) => k === 3 ? sourceLine.get(l.id)!.args[3] : a) } : l),
+        ...p.o0.filter(l => !written.has(l.id))];
+      ok('verliesproef ifc-arity-oude-writer-merged: de echte O1 slaagt', p.run(p.o1, undefined, writerO0).length === 0, p.details.slice(0, 2).join('; '));
+      const listed = (id: number, list: string) => p.o1.map(l => l.id === id ? { ...l, args: l.args.map((a, k) => k === 2 ? `IFCTEXT('${list}')` : a) } : l);
+      ok('verliesproef ifc-arity-oude-writer-merged: de herschreven lijsten zijn die van de echte O1',
+        p.run(listed(362, '["358"]'), undefined, writerO0).length === 0 && p.run(listed(287, '["284"]'), undefined, writerO0).length === 0);
+      for (const [what, id, list] of [
+        ['een lege lijst voor de projectkalender', 287, '[]'],
+        ['een feestdag in de lijst van de projectkalender', 287, '["265"]'],
+        ['de werkende uitzondering en een feestdag', 287, '["284","265"]'],
+        ['de werkende uitzondering van de andere kalender', 287, '["358"]'],
+        ['een lege lijst voor Tweeploegen', 362, '[]'],
+        ['een feestdag in de lijst van Tweeploegen', 362, '["355"]'],
+      ] as const) {
+        assert(p.o1.some(l => l.id === id && l.args[0].trim() === "'WorkingExceptionIds'"), `verliesproef: #${id} is WorkingExceptionIds in O1`);
+        const found = p.run(listed(id, list), undefined, writerO0);
+        ok(`verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds ${list} (${what}) weigert op #${id}`,
+          found.includes(p.index.chunkOf(String(id))), found.map(c => `#${p.index.id(c)}`).join(','));
+      }
+      const withoutList = p.o1.filter(l => l.id !== 287).map(l => l.id === 288 ? { ...l, args: l.args.map((a, k) => k === 4 ? a.replace(/#287,?|,#287/, '') : a) } : l);
+      assert(withoutList.length === p.o1.length - 1 && withoutList.some(l => l.id === 288 && !l.args[4].includes('#287')), 'verliesproef: #287 weg uit O1 en uit #288');
+      const foundGone = p.run(withoutList, undefined, writerO0);
+      ok('verliesproef ifc-arity-oude-writer-merged: WorkingExceptionIds van de projectkalender weg, terwijl Inhaalzaterdag werkt, weigert',
+        foundGone.includes(p.index.chunkOf('287')) || foundGone.includes(p.index.chunkOf('288')), foundGone.map(c => `#${p.index.id(c)}`).join(','));
+      return o.bytes;
+    })();
+    const HEADS = [[291, 'Baseline plan'], [292, 'Herplanning']] as const;
+    for (const names of [['Baseline plan'], ['Herplanning'], ['Baseline plan', 'Herplanning']]) {
+      const label = `baseline ${names.join(' en ')} wissen`;
+      const { o } = await one(`buiten de groepen: ifc-arity-oude-writer-merged, ${label}`, merged,
+        se(s => { for (const name of names) s.deleteBaseline(s.baselines.find((b: { name: string }) => b.name === name)!.id); }), 'schrijft');
+      if (!o.ok) continue;
+      const kept = HEADS.filter(([, name]) => !names.includes(name));
+      const reopened = await openForeign(o.bytes);
+      const head = (bytes: Uint8Array, id: number) => parseOutLine(lineOf(bytes, id) ?? '')?.args.filter((_, k) => k !== 11);
+      eq(`ifc-arity-oude-writer-merged, ${label}: de aggregatie houdt het live schema en de andere kop, gelijk aan een opslag zonder wissen op StartTime na; heropend de andere baseline`,
+        [lineOf(o.bytes, 293), kept.map(([id]) => head(o.bytes, id)), reopened.baselines?.map(b => b.name)],
+        [lineOf(merged, 293)!.replace('(#22,#291,#292)', `(${['#22', ...kept.map(([id]) => `#${id}`)].join(',')})`),
+          kept.map(([id]) => head(described, id)),
+          kept.map(([, name]) => name)]);
+    }
   }
 
   // ── 1. De gevallen van 7c en 7d, op de eigen bron, het kantoorvoorbeeld met een wand en de oude eigen bron ──
@@ -340,9 +439,7 @@ async function main(): Promise<void> {
     }
     await one(`reeks ${which}: oude baseline wissen + nieuwe maken (catalogus)`, saved, se(s => { s.deleteBaseline(s.baselines[0].id); s.saveBaseline('Reeks vervanger'); }), 'schrijft');
     await one(`reeks ${which}: alles wissen (catalogus)`, saved, se(deleteAll), 'schrijft');
-    // Op `ifc-arity-oude-writer.ifc` heeft geen kop een StartTime; de writer schrijft er een, dus (b) zet `$` terug en de koppen
-    // zijn in de bron niet gedragen. Dan beweegt een kop niet mee (E1): (c) toetst zo'n groep niet.
-    await one(`reeks ${which}: alles wissen (bron)`, raw, se(deleteAll), which === 'arity' ? 'weigert' : 'schrijft');
+    await one(`reeks ${which}: alles wissen (bron)`, raw, se(deleteAll), 'schrijft');
     await reopenedChain(which, raw, CHAIN);
   }
   const SESSION: [string, Step, Expect][] = [
@@ -479,12 +576,7 @@ async function main(): Promise<void> {
       ['2 de vergeleken baseline wissen', s => { s.deleteBaseline(s.comparedBaselineIds.find((id: any) => id)); }, 'schrijft'],
     ]);
   }
-  // Knownbug 1708: op `ifc-arity-oude-writer.ifc` (+ wand) verandert het openen `OPS_Baselines` in de ruwe vorm, niet in de
-  // bronvorm. Op dat bestand zelf beweegt de kop niet mee: (b) zet de lege StartTime van de koppen terug (hierboven). In een
-  // variant met de StartTime van de koppen zoals de writer hem schrijft (de baselines zelf blijven in hun oude vorm) valt
-  // `OPS_Baselines` met (a′) op de bronvorm onder de toets en beweegt de kop mee; met (a′) op de ruwe vorm gold de controle
-  // van main, en die verklaart een kop die wegvalt niet.
-  await one('arity: één baseline wissen (koppen niet gedragen)', arity, wisEen, 'weigert');
+  await one('arity: één baseline wissen', arity, wisEen, 'schrijft');
   const arityKoppen = (() => {
     let n = 0;
     const text = latin1(arity).split('\n').map(t => {
@@ -1067,10 +1159,6 @@ async function main(): Promise<void> {
         ok('per slot: vreemde Creators op een kop: de verwijzing blijft staan', /=IFCWORKSCHEDULE\([^\n]*\(#95300\)/.test(latin1(r.bytes)));
       }
     }
-    // Wat (c) niet eenduidig kan aanwijzen, komt niet bij (c): twee eigen properties met dezelfde naam, en twee eigen psets met
-    // dezelfde naam, paren in de verliescontrole niet eenduidig of hebben geen tegenhanger in O0. Dat weigert, zoals op de
-    // basis. Wat `restoredOwnSlots` doet als het toch zo ver komt (de hele groep buiten (c)), toetst
-    // `check-ifc-foreign-slotplaats.ts` los.
     {
       const ls = linesOfBytes(single);
       const settings = ls.find(l => l.type === 'IFCPROPERTYSET' && l.args[2].trim() === `'${PS}'`)!;
@@ -1084,7 +1172,14 @@ async function main(): Promise<void> {
         `#95402=IFCPROPERTYSINGLEVALUE(${confirmed.args.join(',')});`,
         `#95403=IFCRELDEFINESBYPROPERTIES('0R804SLOTTWEEDEREL0000',${rel.args[1]},$,$,${rel.args[4]},#95401);`,
       ]);
-      await one('per slot: twee psets OPS_ProjectSettings op het project, statusdatum zetten', second, statusdatum, 'weigert');
+      const twoSets = await one('per slot: twee psets OPS_ProjectSettings op het project, statusdatum zetten', second, statusdatum, 'schrijft');
+      if (twoSets.o.ok) {
+        const out = latin1(twoSets.o.bytes).split('\n'), lines = latin1(second).split('\n').filter(l => /^#9540[123]=/.test(l));
+        ok('per slot: twee psets OPS_ProjectSettings op het project: de tweede pset, haar property en relatie staan er precies één keer',
+          lines.length === 3 && lines.every(l => out.filter(x => x === l).length === 1));
+        ok('per slot: twee psets OPS_ProjectSettings op het project: heropend met de nieuwe statusdatum',
+          (await openForeign(twoSets.o.bytes)).project.statusDate?.startsWith('2026-12-01') === true);
+      }
     }
     // Een slot dat (b) terugzet en dat de planner wijzigde, weigert zoals tot nu: een onbekend veld in de typedefinities (JSON,
     // de lezer draagt een deel) en een nieuw type (blok 2, "grens: onbekend definitieveld, typegroei").

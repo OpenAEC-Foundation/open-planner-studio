@@ -19,6 +19,7 @@ import {
   type IfcOutputCompute,
 } from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
+import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, outputFormat } from '@/state/ifcxGuard';
@@ -36,6 +37,7 @@ import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
 import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
+  IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured,
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -217,9 +219,10 @@ export function createFileAutoSaveController(deps: {
       const target = saveTargetRef(now);
       if (!target || !sameFileRefSync(target, ref)) return 'stale';
       if (!modelDocument(getState(), now)) return 'refused';
-      const reason = await refusedWriteTarget(getState(), ref, targetDeps, { documentId: candidate.id, source });
+      const reason = await refusedWriteTarget(getState(), ref, { ...targetDeps, securesSources: true }, { documentId: candidate.id, source });
       if (reason) {
-        stopFor(candidate.id, ref, reason === 'unreadable-target' ? IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE : IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE);
+        stopFor(candidate.id, ref, reason === 'unreadable-target' ? IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE
+          : reason === 'source-not-secured' ? IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE : IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE);
         return 'refused';
       }
       return changed() ? 'stale' : null;
@@ -263,15 +266,22 @@ export function createFileAutoSaveController(deps: {
       // op het doel. Meldt zich tot dan een handmatige actie, ook terwijl het herstel nog geschreven wordt, dan wijkt de
       // ronde: niets geschreven, het herstel weer opgeruimd. Daarna loopt ze af en wacht de handmatige actie.
       if (ref.kind === 'handle') {
+        let unsecured = false;
         const result = await replaceOwnHandleWithRecovery({
           documentId: candidate.id, ref, prepared, source: source.bytes,
           // De grens: na het vastleggen van het herstel, vlak vóór `createWritable()`. `pass` laat de ronde daarna aflopen.
           stopBeforeWrite: () => expired() || !turn.pass(), refuseBeforePlace: expired, commit,
+          sourcesSecured: async () => {
+            if (await sourceReferencesSecured(getState(), ref, candidate.id, targetDeps.identityFs)) return true;
+            unsecured = true;
+            stopFor(candidate.id, ref, IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE);
+            return false;
+          },
         });
         if (result.code === 'replaced') return true;
         if (result.code === 'not-recorded') stopFor(candidate.id, ref, MODEL_AUTOSAVE_NOT_RECORDED_NOTICE);
         else if (result.code === 'target-changed') stopFor(candidate.id, ref, MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE);
-        else return yielded.aborted ? 'yielded' : 'stale';
+        else if (!unsecured) return yielded.aborted ? 'yielded' : 'stale';
         return 'refused';
       }
 
@@ -571,7 +581,9 @@ export function createFileAutoSaveController(deps: {
         severity: 'error',
         messageKey: error instanceof AutoSaveTargetUnavailableError
           ? 'notifications.autoSaveNotWritable' : 'notifications.autoSaveFailed',
-        detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message,
+        ...(error instanceof IfcMissingReferenceError
+          ? { detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey } }
+          : { detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message }),
         dedupeKey: 'actual-autosave',
       });
     },

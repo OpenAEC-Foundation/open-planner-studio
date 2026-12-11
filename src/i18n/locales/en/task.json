@@ -695,6 +695,7 @@
     "sourceMissing": "source not loaded — re-import to refresh",
     "pickTaskFirst": "Select a single task to add an external link.",
     "refreshedToast": "{{refreshed}} anchor(s) refreshed, {{missing}} outdated",
+    "lastRibbonRefresh": "Last ribbon refresh",
     "noSourcesToast": "No refreshable external sources (file path missing).",
     "notAvailableWeb": "Reading source files is desktop-only; use the manual fallback.",
     "source": "Source",

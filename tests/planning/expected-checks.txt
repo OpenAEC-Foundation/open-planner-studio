@@ -212,6 +212,7 @@ check-ifc-foreign-opgeslagen-datums.ts matrix
 check-ifc-foreign-oude-eigen.ts matrix
 check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts matrix
+check-ifc-foreign-projectinstellingen.ts matrix
 check-ifc-foreign-regel-c.ts matrix
 check-ifc-foreign-relaties.ts matrix
 check-ifc-foreign-resources-emitter.ts los
@@ -247,6 +248,7 @@ check-ifc-projectdatum-tijd.ts matrix
 check-ifc-property-relations.ts matrix
 check-ifc-pset-register.ts matrix
 check-ifc-real-values.ts matrix
+check-ifc-registerpset-keuze.ts matrix
 check-ifc-roundtrip.ts matrix
 check-ifc-saved-source.ts matrix
 check-ifc-scan-na-openen.ts matrix
@@ -433,6 +435,7 @@ check-relation-rules.ts matrix
 check-relation-set-plan.ts matrix
 check-relation-step.ts matrix
 check-relations-panel-parity.ts matrix
+check-release-doc-end.ts matrix
 check-remaining-duration.ts matrix
 check-render-caches.ts matrix
 check-renderer-dateless.ts matrix

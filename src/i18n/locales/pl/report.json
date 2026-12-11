@@ -1,11 +1,6 @@
 {
   "title": "Raport",
   "summary": "Podsumowanie",
-  "tasks": "Zadania:",
-  "leafTasks": "Zadania końcowe:",
-  "critical": "Krytyczne:",
-  "relations": "Relacje:",
-  "settings": "Ustawienia",
   "paper": "Papier:",
   "orientation": "Orientacja:",
   "landscape": "Poziomo",
@@ -15,13 +10,8 @@
   "showDependencies": "Zależności",
   "showWeekends": "Weekendy",
   "showLegend": "Legenda",
-  "showTaskNames": "Nazwy zadań na paskach",
-  "showCompletion": "Pokaż postęp",
-  "truncateTaskNames": "Skracaj nazwy zadań",
   "taskNameColumnWidthHint": "Kolumna nazwy dopasowuje się do najdłuższej nazwy zadania",
   "showBaselineOverlay": "Pokaż nakładkę planu bazowego",
-  "autoFit": "Dopasuj do papieru",
-  "zoom": "Powiększenie:",
   "repeatHeader": "Powtarzaj nagłówek na każdej stronie",
   "repeatFooter": "Powtarzaj stopkę na każdej stronie",
   "reportFontFamilyLabel": "Czcionka:",
@@ -29,10 +19,7 @@
   "timelineColumns_few": "{{count}} strony",
   "timelineColumns_many": "{{count}} stron",
   "timelineColumns_other": "{{count}} strony",
-  "company": "Firma:",
   "companyPlaceholder": "Nazwa firmy",
-  "author": "Autor:",
-  "print": "Drukuj...",
   "exportPDF": "Eksportuj PDF",
   "fileSuffix": {
     "gantt": "harmonogram",
@@ -144,7 +131,6 @@
   "statusLine_statusDate": "Linia daty statusu",
   "statusLine_progress": "Linia postępu",
   "statusLineHint": "Najpierw ustaw datę statusu",
-  "followView": "Podążaj za widokiem (filtr, grupowanie, sortowanie)",
   "statusDateLabel": "Data statusu",
   "progressDateLabel": "Data postępu",
   "resourceGantt": {
@@ -200,7 +186,16 @@
       "includeCompleted": "Uwzględnij ukończone zadania",
       "wbsLevel": "Poziom:",
       "wbsLevelAll": "Pełny WBS",
-      "includeActivities": "Pokaż czynności"
+      "includeActivities": "Pokaż czynności",
+      "taskSource": "Zadania:",
+      "taskSourceAll": "Wszystkie zadania",
+      "taskSourceView": "Zgodnie z widokiem",
+      "taskSourceViewText": "Z filtrem bieżącego diagramu Gantt.",
+      "taskSourceLayout": "Układ: {{name}}",
+      "taskSourceLayoutUnresolved": "Układ (jeszcze nie odczytany)",
+      "weighting": "Ważenie:",
+      "weighting_workDays": "Dni robocze",
+      "weighting_cost": "Koszt"
     },
     "periodPresets": {
       "nextWeek": "Następny tydzień",
@@ -399,9 +394,13 @@
     },
     "progressCurve": {
       "title": "Krzywa postępu",
+      "costSubtitle": "Ważone kosztem",
       "kpiComplete": "Ukończono",
       "kpiPlanned_baseline": "planowane {{value}}",
       "kpiPlanned_current": "planowane {{value}} (bieżący harmonogram)",
+      "kpiEarnedCost": "Wypracowany koszt (szacunek)",
+      "kpiCostDetail": "planowane {{planned}}",
+      "totalCost": "Całkowity koszt",
       "kpiLate": "Opóźnione",
       "kpiLateCritical": "w tym krytycznych: {{value}}",
       "kpiNegativeFloat": "Ujemny zapas",
@@ -419,15 +418,38 @@
       "noMilestone": "brak otwartego kamienia milowego",
       "chartLabel": "Krzywa S skumulowanego postępu",
       "seriesPlanned": "Planowane (plan bazowy)",
+      "seriesPlannedEstimate": "Planowane (plan bazowy, szacunek)",
       "seriesActual": "Rzeczywiste",
+      "seriesActualEstimate": "Rzeczywiste (szacunek)",
       "seriesEarly": "Najwcześniejsze terminy",
       "band": "Pasmo docelowe: od najwcześniejszych do późnych terminów",
+      "bandCredits": "Pasmo docelowe: koszt przy wczesnych i późnych terminach",
       "actualFootnote": "Rzeczywista krzywa jest przybliżona: dla każdego zadania liniowo od rzeczywistego rozpoczęcia do bieżącego ukończenia.",
+      "costActualFootnote": "Rzeczywiste jest szacunkiem na podstawie wpisanego procentu ukończenia: dla każdego zadania część kosztu przypadająca na to ukończenie, rozłożona w czasie tak, jak praca jest zaksięgowana, od rzeczywistego rozpoczęcia do daty statusu lub rzeczywistego zakończenia.",
+      "costFootnote": "100% = bieżący całkowity koszt ({{total}}).",
+      "costBaselineSavedFootnote": "Planowane podąża za rozkładem kosztów zapisanym przy zapisie planu bazowego; późniejsze zmiany w harmonogramie nie zmieniają tej linii.",
+      "costBaselineEstimateFootnote": "Planowane jest szacunkiem: ten plan bazowy nie zawiera zapisanego rozkładu kosztów (starszy lub zaimportowany plan bazowy). Dla każdego zadania bieżący koszt jest równomiernie rozłożony w godzinach pracy między zapisanym rozpoczęciem a zapisanym zakończeniem. Zapisz plan bazowy ponownie, aby uzyskać dokładną linię.",
+      "creditBandFootnote": "Ten projekt ma kwoty kredytowe. Pasmo docelowe pokazuje wtedy dwa scenariusze kosztów: wszystkie zadania na wczesnych terminach i wszystkie zadania na późnych terminach. Harmonogram bez opóźnienia może wypaść poza nie, na przykład gdy kredyt przypada wcześnie, a praca późno. Rzeczywiste poniżej pasma nie oznacza wtedy koniecznie opóźnienia.",
       "emptyChart": "Brak zadań z czasem trwania: nie ma krzywej do narysowania.",
+      "noCostChart": "Ten projekt nie ma kosztów: nie ma krzywej kosztów do narysowania.",
+      "costNotPositiveChart": "Koszty sumują się do zera lub mniej: nie ma krzywej kosztów do narysowania.",
+      "costNearZeroChart": "Koszty sumują się do prawie zera: zbyt blisko zera, by narysować krzywą kosztów.",
       "noBaselineNote": "Brak aktywnego planu bazowego: nie ma krzywej planowanej. Wartości planowane pochodzą z bieżącego harmonogramu.",
       "noProgressNote": "Nie wprowadzono jeszcze postępu: rzeczywista krzywa wynosi 0%.",
+      "noCostNote": "Ten projekt nie ma kosztów. Podaj zasobom stawkę godzinową albo przypisz zasób kosztowy z kwotą, albo wybierz Ważenie: Dni robocze.",
+      "costNotPositiveNote": "Koszty tego projektu sumują się do {{total}}: ujemne stawki (kredyty) całkowicie znoszą dodatnie koszty lub są od nich większe. Nie ma wtedy użytecznych 100%, więc nie ma krzywej kosztów. Wybierz Ważenie: Dni robocze albo sprawdź ujemne stawki.",
+      "costNearZeroNote": "Koszty tego projektu sumują się do {{total}}: ujemne stawki (kredyty) prawie całkowicie znoszą dodatnie koszty. Ta suma jest zbyt bliska zera, by narysować krzywą kosztów. Wybierz Ważenie: Dni robocze albo sprawdź ujemne stawki.",
+      "noCostKpi": "brak kosztów",
+      "costNotPositiveKpi": "koszt zero lub ujemny",
+      "costNearZeroKpi": "koszt zbyt blisko zera",
       "riskHeading": "Zadania zagrożone: opóźnione lub z ujemnym zapasem",
       "riskEmpty": "Brak opóźnionych zadań i brak ujemnego zapasu."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} z {{total}} zadań, filtrowanych zgodnie z widokiem.",
+      "noteLayout": "{{shown}} z {{total}} zadań, filtrowanych układem ‘{{name}}’.",
+      "held_loading": "Układ tego raportu jest jeszcze odczytywany. Raport i PDF pojawią się, gdy filtr będzie znany.",
+      "held_unreadable": "Układów nie udało się odczytać, więc filtr tego raportu jest nieznany. Wybierz Zadania: Wszystkie zadania albo inne źródło, albo otwórz raport później ponownie."
     }
   },
   "reportFontFamily": {
@@ -562,7 +584,7 @@
       "onBars": "Na paskach",
       "names": "Nazwy zadań przy paskach",
       "dates": "Daty przy paskach",
-      "datesSub": "Data początku po lewej, data zakończenia po prawej stronie paska",
+      "datesSub": "Jeden napis na każdy pasek: nazwa | początek do zakończenia, wewnątrz paska, jeśli się mieści, w przeciwnym razie za nim",
       "completion": "Postęp na pasku",
       "completionSub": "Wykonana część, ciemna na pasku",
       "criticalSub": "Krytyczne linie relacji na czerwono i ścieżka krytyczna w legendzie. Kolor pasków wybierzesz w „Kolory pasków”.",
@@ -728,6 +750,23 @@
       "postscriptOutlines": "zarysy PostScript (.otf); eksport PDF jeszcze ich nie obsługuje",
       "noRegular": "tylko kursywa, brak zwykłego kroju pisma",
       "unreadable": "nie jest plikiem czcionki, który da się odczytać"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA architektoniczny (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} cal"
     }
   }
 }

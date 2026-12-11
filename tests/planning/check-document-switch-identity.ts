@@ -25,6 +25,20 @@ S().switchDocument(b);
 S().switchDocument(a);
 ok('03 tweede rondje: nog steeds dezelfde bron', sameIFCSource(before, payloadOf(a)));
 
+for (let n = 0; n < 300; n++) S().addTask({ name: `A${n + 3}` });
+S().switchDocument(b);
+const isFrozen = Object.isFrozen;
+let probes = 0;
+Object.isFrozen = (value: unknown) => { probes++; return isFrozen(value); };
+try {
+  S().switchDocument(a);
+} finally {
+  Object.isFrozen = isFrozen;
+}
+const shownRows = S().viewRows.length;
+ok(`07 tabwissel: de store doorloopt de nieuwe rijen niet nog eens (${probes} vriescontroles bij ${shownRows} rijen)`,
+  shownRows > 300 && probes < shownRows / 2);
+
 const tasks = S().tasks.map((t) => ({ ...t, time: { ...t.time } }));
 const legacy = { ...tasks[0], time: { ...tasks[0].time } } as Task;
 delete (legacy.time as { durationUnit?: unknown }).durationUnit;
