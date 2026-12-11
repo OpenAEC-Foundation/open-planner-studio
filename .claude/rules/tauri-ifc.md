@@ -253,11 +253,30 @@ relatie de pset aan, dan is hij vast (`pinnedPsets`), voor elke soort eigenaar: 
 en de merge laat de eigen relatie van de writer vallen als de bron er geen had (`carriedPinnedRels`, ook in controle
 (c)). Een bewaarde gedeelde relatie die na het wissen van een lid alleen de eigenaar overhoudt, is de eigen relatie
 (`adoptedRelations`, merge en controle (c), alleen de eerste volgens `ownedRelation`; (c) toetst haar naam en omschrijving
-tegen de bron). Een vaste pset die de writer niet meer schrijft, verliest zijn eigenaar uit elke vreemde directe relatie
-(een relatie die dan leeg is vervalt) en gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft
-(`releasedPinnedSets` en `pinnedPsetOwner` in `mergeValidation.ts`); anders gaat hij met de wissing weg. De GlobalIds van
-vreemde registerpsets zijn voor nieuwe psets gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
-(de gevallen van #1641 ronde 1 en 2 en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
+tegen de bron). Dat geldt ook voor een gedeelde vreemde registerpset van een taak, resource of kalender, en voor de
+eerste andere gelijknamige pset van project of schema als de vaste pset loslaat. Een overgenomen relatie of pset krijgt de
+eigen owner history van de writer (`withAdoptedHistory`: 'gewijzigd' op de wijzigingslijst; de uitvoercontrole vergelijkt
+dan alles behalve argument 1, `adoptedHistory`): na opslaan is er geen tweede eigen owner history, en een history van een
+ander programma blokkeert de volgende opslag niet. Wat alleen via de overgenomen relatie eigen wordt (haar leden), mag
+ongeschreven in de uitvoer staan als het bytegelijk aan de bron is (`adoptedPieces` in `mergeValidation.ts`). Komt het
+gewiste lid terug (Ctrl+Z), dan zet de merge de overgenomen stukken met de bytes van vóór de overname terug en laat de
+eigen registerpsets van de eigenaren vallen, alleen als hun waarden gelijk zijn (`returningAdopted` en `adoptedReturn` in
+`detached.ts`); een teruggezet stuk op een P-stuk van de bron toetst de uitvoercontrole op id en bytes, en de binding van
+een vreemd lid via zo'n stuk vergelijkt ze niet met de bron. Sectie 5 van de merge
+vergelijkt bij een vreemde gedeelde pset alleen de properties die de lezer na opslaan als eigen leest: `isOwnPsetMember`
+(`classify.ts`, de ene regel voor eigen pset-leden) met de velden en codes van de uitvoer, dus een vreemd lid daarin is geen
+gemengde relatie. `Classification` blijft klonbare data (ze gaat naar de opslagworker): geen functies erin. Een vaste pset die de writer niet meer schrijft, laat los volgens één regel
+voor merge en uitvoercontrole (`releaseOfSets` in `registerRelease.ts`, per relatie over alle losgelaten psets samen):
+een directe relatie met alleen de eigenaar vervalt, een `IfcPropertySetDefinitionSet` met alleen de eigenaar verliest de
+losgelaten psets en vervalt als een verplichte lijst leeg wordt (`losesItsPlace`), een gedeelde relatie verliest de
+eigenaar, en een relatie die de eigenaar met andere objecten aan meer psets koppelt weigert (`gemengde-relatie`). Of een
+vaste pset loslaat, hangt af van of hij in de uitvoer nog aan zijn eigenaar hangt (`boundInOutput`), niet van zijn klasse.
+De pset gaat alleen met zijn bronbytes mee als daarna nog een vreemde aanwijzing blijft (`releasedPinnedSets` en
+`pinnedPsetOwner` in `mergeValidation.ts`); anders gaat hij met de wissing weg, en een vreemd lid ervan blijft in een
+eigen pset met die naam aan de eigenaar hangen. De uitvoercontrole trekt alleen de bindingen van de losgelaten pset af.
+De GlobalIds van vreemde registerpsets en van vreemde relaties naar een registerpset zijn voor nieuwe stukken van de writer
+gereserveerd (`WriterMergeIds.reservedGlobalIds`). Proeven: `check-ifc-registerpset-keuze.ts`
+(de gevallen van #1641 ronde 1 tot en met 3 en van #1664 ronde 1, de gedeelde notitieset en de sleutels van de writer), de blokken "anders gerelateerde registerpset" in
 `check-ifc-foreign-classify.ts` (klassen en `classify-v9.py`) en `check-ifc-foreign-preserve.ts` (opslaan en heropenen).
 
 ### Losse services direct in `src/services/`

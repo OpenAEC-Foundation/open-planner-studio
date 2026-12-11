@@ -102,6 +102,29 @@ export const REGISTER_PSET_NAMES: ReadonlySet<string> = new Set(FIXED_PROPERTIES
 const TEMPLATE_NAMES: ReadonlySet<string> = new Set(OWN_TEMPLATE_NAMES);
 const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
 
+export interface OwnStructure {
+  readonly codes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly fields: ReadonlySet<string>;
+}
+
+export function isOwnPsetMember(index: StepIndex, structure: OwnStructure, psetName: string, prop: number): boolean {
+  const t = index.type(prop);
+  const name = index.name(prop) ?? '';
+  if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
+  if (psetName === PSET.ActivityCodes) {
+    // Het waarde-id dat de writer bij een dubbele codetekst naast de enumeratie zet (`ifcWriter`, #885).
+    if (t === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
+      return structure.codes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
+    }
+    const codes = structure.codes.get(name);
+    return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
+  }
+  if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
+  if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
+  if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
+  return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
+}
+
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
 function targetsAt(index: StepIndex, i: number, arg: number): number[] {
   const out: number[] = [];
@@ -466,23 +489,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   }
 
   // ── Stap 3: Own ──
-  const ownProperty = (psetName: string, prop: number): boolean => {
-    const t = index.type(prop);
-    const name = index.name(prop) ?? '';
-    if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
-    if (psetName === PSET.ActivityCodes) {
-      // Het waarde-id dat de writer bij een dubbele codetekst naast de enumeratie zet (`ifcWriter`, #885).
-      if (t === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
-        return structure.codes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
-      }
-      const codes = structure.codes.get(name);
-      return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
-    }
-    if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
-    if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
-    if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
-    return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
-  };
+  const ownProperty = (psetName: string, prop: number): boolean => isOwnPsetMember(index, structure, psetName, prop);
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {
     if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;
     const name = index.name(tmpl) ?? '';
