@@ -740,12 +740,12 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
     }
   }
 
-  const withDistribution = (name: string) => {
+  const withDistribution = (name: string, firstDayMinutes = 960) => {
     start(name, 'FIXED_DURATION_RATE');
     setDays(name, 6, 'store');
     S().runCPM();
     const t = taskNamed(name);
-    S().setAssignmentContour(own(name).id, workDaySlotsToPeriods([960, 480, 480, 480, 480, 480], t.splitGaps, 480));
+    S().setAssignmentContour(own(name).id, workDaySlotsToPeriods([firstDayMinutes, 480, 480, 480, 480, 480], t.splitGaps, 480));
   };
   withDistribution('367 urenverdeling');
   const contourLeft = (name: string) => Math.round(taskNamed(name).timephasedContours?.[0]?.periods
@@ -757,14 +757,18 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
   S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
   eq('367 met urenverdeling: heropening houdt dezelfde rest', contourLeft('367 urenverdeling'), work('367 urenverdeling')[1]);
 
-  withDistribution('367 melding na loslaten');
-  S().setAssignmentContour(own('367 melding na loslaten').id, null);
-  eq('367 losgelaten verdeling bewaart 40 uur restwerk', work('367 melding na loslaten'), [960, 2400]);
-  ok('367 zonder urenverdeling: dialoog slaat op', saveDialog('367 melding na loslaten', 8, 0.75));
-  eq('367 melding gebruikt het opgeslagen werkpaar', workNotices().map(n => n.numberParams), [{ before: 40, after: 16 }]);
-  eq('367 melding en opslag komen overeen', work('367 melding na loslaten'), [2880, 960]);
-  S().undo();
-  eq('367 één undo herstelt het werk van vóór de melding', work('367 melding na loslaten'), [960, 2400]);
+  for (const [firstDayMinutes, beforeHours] of [[960, 40], [1440, 48]]) {
+    const name = `367 melding na loslaten ${beforeHours} u`;
+    withDistribution(name, firstDayMinutes);
+    S().setAssignmentContour(own(name).id, null);
+    S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
+    eq(`${name}: IFC-heropening bewaart het afwijkende werkpaar`, work(name), [960, beforeHours * H]);
+    ok(`${name}: dialoog slaat op`, saveDialog(name, 8, 0.75));
+    eq(`${name}: melding gebruikt voor- en eindwaarde`, workNotices().map(n => n.numberParams), [{ before: beforeHours, after: 16 }]);
+    eq(`${name}: melding en opslag komen overeen`, work(name), [2880, 960]);
+    S().undo();
+    eq(`${name}: één undo herstelt het werk van vóór de melding`, work(name), [960, beforeHours * H]);
+  }
 
   const api = createExtensionApi('367-restduur', [], undefined, appStoreContext, { app: appStoreContext, showNotification: () => {} });
   for (const [label, remainingTime] of [['expliciet', 3], ['gelijk aan vorige', 4], ['afgeleid', undefined]] as const) {
@@ -784,6 +788,25 @@ console.log('-- (r) voltooien door duurverkorting: restwerk 0, verricht werk bli
         [taskNamed(name).time.remainingTime, work(name)], [3, [2400, 1440]]);
     }
   }
+
+  const hourName = '367 extensie urenduur zonder afgeleide dagduur';
+  start(hourName, 'FIXED_DURATION_RATE');
+  const hourTask = taskNamed(hourName);
+  api.data.updateTask(hourTask.id, { time: {
+    durationUnit: 'hours', durationMinutes: 2880, scheduleDuration: 6,
+  } as never });
+  eq(`${hourName}: gaat uit van 48 uur en 32 uur rest`,
+    [taskNamed(hourName).time.durationMinutes, taskNamed(hourName).time.remainingMinutes, work(hourName)],
+    [2880, 1920, [960, 1920]]);
+  api.data.updateTask(hourTask.id, { time: { durationMinutes: 3840, completion: 0.75, remainingTime: 4 } as never });
+  S().runCPM();
+  eq(`${hourName}: vier dagen volgens de eigen kalender`,
+    [taskNamed(hourName).time.remainingTime, taskNamed(hourName).time.remainingMinutes, work(hourName)],
+    [4, 1920, [1920, 1920]]);
+  S().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))), { linkedOpen: true, recompute: true, filePath: null });
+  eq(`${hourName}: IFC-heropening bewaart vier dagen en hetzelfde werkpaar`,
+    [taskNamed(hourName).time.remainingTime, taskNamed(hourName).time.remainingMinutes, work(hourName)],
+    [4, 1920, [1920, 1920]]);
 
 }
 
