@@ -9,3 +9,14 @@
   Unfinished work that users can see stays behind a feature flag.
 - A release goes only through the `release` skill. A tag you push
   yourself rolls out to all users and cannot be undone.
+
+## Pull requests
+
+- Changes in the same area of the code go in one pull request.
+- Mark it ready when it is finished. On a green CI a reviewer posts what it
+  found. The reviewer finds. You decide. Fix what a real user doing real
+  things would run into. Leave the rest. Its comment says how to answer.
+- Main takes only what the reviewer has let through. GitHub merges by itself.
+- A follow-up point (`VP-…`) you fix in a new pull request: show that it
+  happens, then write `Fixes VP-…` in the description.
+- To get the reviewer's opinion on a draft, comment `/review`.
