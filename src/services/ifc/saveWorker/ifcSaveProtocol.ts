@@ -1,5 +1,5 @@
 import { freeze } from 'immer';
-import { IfcCalendarTimePrecisionError, IfcParseError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError, IfcParseError } from '@/services/ifc/ifcErrors';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError, type StepIndex } from '@/services/ifc/foreign/stepScanner';
@@ -7,7 +7,7 @@ import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import type { OpenedForeignScanOutcome } from '@/services/ifc/foreign/foreignScan';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { type CalendarEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
+import { type CalendarEdit, type ProjectSettingsEdit, type RelationEdit, type ResourceEdit, type TaskRename, type TaskSaveIntent, type TaskStructureEdit, type TaskTimeEdit } from '@/services/ifc/foreign/mergeEditIntent';
 import { isDetached } from '@/services/ifc/foreign/detached';
 import { isSourceSlots } from '@/services/ifc/foreign/sourceSlots';
 import { precomputeSha256, XerSourceArchiveValidationError } from '@/services/xerSourceArchive';
@@ -36,6 +36,7 @@ type TaskStructureSaveRequest = { readonly id: number; readonly taskStructure: S
 type RelationsSaveRequest = { readonly id: number; readonly relations: SourceIdentity & { readonly edit: RelationEdit } };
 type ResourcesSaveRequest = { readonly id: number; readonly resources: SourceIdentity & { readonly edit: ResourceEdit } };
 type CalendarsSaveRequest = { readonly id: number; readonly calendars: SourceIdentity & { readonly edit: CalendarEdit } };
+type ProjectSettingsSaveRequest = { readonly id: number; readonly projectSettings: SourceIdentity & { readonly edit: ProjectSettingsEdit } };
 export interface InputPart {
   readonly base: number | null;
   readonly version: number;
@@ -45,7 +46,7 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
-export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ScanOpenRequest | BindOpeningRequest
+export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ProjectSettingsSaveRequest | ScanOpenRequest | BindOpeningRequest
   | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
 
 export { WorkerMirrors } from './writerInputMirror';
@@ -70,7 +71,7 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly error: IfcSaveWireError };
 
 const CONTENT_ERRORS = {
-  MergeNeedsPhase2Error, IfcCalendarTimePrecisionError, StepScanError, IfcParseError, XerSourceArchiveValidationError,
+  MergeNeedsPhase2Error, IfcCalendarTimePrecisionError, IfcMissingReferenceError, StepScanError, IfcParseError, XerSourceArchiveValidationError,
   IfcxWriteRefusedError, TypeError, RangeError, Error,
 } as const;
 type ContentErrorType = keyof typeof CONTENT_ERRORS;
@@ -207,6 +208,8 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
       return (await import('@/services/ifc/foreign/mergeResourceVerification')).writeVerifiedResources(source, index, intent.edit);
     case 'calendars':
       return (await import('@/services/ifc/foreign/mergeCalendarVerification')).writeVerifiedCalendars(source, index, intent.edit);
+    case 'project-settings':
+      return (await import('@/services/ifc/foreign/mergeProjectSettingsVerification')).writeVerifiedProjectSettings(source, index, intent.edit);
   }
 }
 
@@ -273,6 +276,11 @@ async function handleIfcControlRequest(
   }
   if ('calendars' in request) {
     const result = await runTaskEdit(request.calendars, { kind: 'calendars', edit: request.calendars.edit });
+    return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
+      : { response: { id: request.id, renameMissing: true }, transfer: [] };
+  }
+  if ('projectSettings' in request) {
+    const result = await runTaskEdit(request.projectSettings, { kind: 'project-settings', edit: request.projectSettings.edit });
     return result ? { response: { id: request.id, result }, transfer: resultTransfer(result) }
       : { response: { id: request.id, renameMissing: true }, transfer: [] };
   }
@@ -348,7 +356,7 @@ export function resultFits(job: IfcSaveJob, result: unknown): result is IfcSaveR
       && source.renameProof.sha256 === sha256 && (source.renameProof.checked === 'full'
         || source.renameProof.checked === 'rename' || source.renameProof.checked === 'task-time'
         || source.renameProof.checked === 'task-structure' || source.renameProof.checked === 'relations'
-        || source.renameProof.checked === 'resources' || source.renameProof.checked === 'calendars')))
+        || source.renameProof.checked === 'resources' || source.renameProof.checked === 'calendars' || source.renameProof.checked === 'project-settings')))
     && typeof source.foreign === 'boolean'
     && typeof source.foreignObjectCount === 'number' && typeof source.buildingModel === 'boolean'
     && (source.lineEnding === '\n' || source.lineEnding === '\r\n') && (source.opened === undefined || isRecord(source.opened));

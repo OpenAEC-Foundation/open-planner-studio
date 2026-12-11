@@ -9,6 +9,7 @@ import { writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import type { XerWriteLoss } from '@/services/xerWriteTypes';
 import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { exportProfileNotice } from '@/state/exportProfileAdvice';
+import { bundleExportNotices } from '@/state/exportNoticeBundle';
 import { exportP6XmlLossNotice } from '@/state/p6XmlExportNotice';
 import { countSplitTasksWithoutContour } from '@/services/contourIo';
 import {
@@ -43,14 +44,14 @@ import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQ
 import { foreignSourceMarkFor, foreignSourceMarkFromRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import {
-  openedDocument, plainStepRead, reopenedAsleep, rereadKeepingLive, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf,
-  untouchedSinceOpen, type OpenedDocument,
+  liveSnapshotOf, noticeSignature, onOpenedTarget, openedDocument, openedFor, plainStepRead, rebaseCopiedTitle, rememberOpened, reopenedAsleep,
+  rereadKeepingLive,
+  scanCarried, setSourceScan, SourceScan, settledSourceFields, settledUnchanged, sourceScanOf, untouchedSinceOpen, userDataSnapshots, userLineage, withOpeningNotices,
 } from '../../documentSource';
 import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { castDraft } from 'immer';
 import { notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { claimTaskTypesNotice, notifyTaskTypesUnlocked, notifyTaskTypesUnlockedClaimed, TASK_TYPES_DETAIL_LINE } from '../../taskTypesNotice';
 import { taskTypesNeedNotice } from '../../taskTypesVisibility';
 import { ifcObjectSeed, noticedUnreadableJson } from '@/services/ifc/ifcWriter';
@@ -63,8 +64,12 @@ import { refreshProjectCalendarCache } from '../../syncProjectCalendar';
 import { stripLibraryOrigins } from '@/services/library/libraryOps';
 import { isMultiDocumentImport, type IfcSourceSettlement, type ImportLabels, type ImportResult, type ReadImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
-import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type TargetFingerprint } from '../../documentContract';
-import { applyRecordedDatesOnLoad, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
+import { capturePayload, hydratePayload, isFreshImportOrigin, payloadFromImport, type DocumentPayload, type TargetFingerprint } from '../../documentContract';
+import { createSnapshot, snapshotOfPayload, type Snapshot } from '../../snapshot';
+import { canUndoScheduleShift, rebasedScheduleShift, rebaseScheduleShift } from '../../scheduleShift';
+import { resourceLoadInputsEqual, resourceLoadOf } from '../../resourceLoadReuse';
+import { copyTitle, openProjectNames } from '../../copyTitle';
+import { applyRecordedDatesOnLoad, conversionRecordedDates, materializeLibraryBoundary, prepareLoadedPayload } from '../../documentActivation';
 import { notifyCalendarLibrarySettle } from '../../calendarTasks';
 import { unrecordedExportGate } from '../../recordedDatesSelectors';
 import { buildExportIFCInput, buildWriteIFCInput, sameIFCSource } from '../../ifcSaveInput';
@@ -80,12 +85,13 @@ import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import i18next from 'i18next';
 import { exportFileSuffix } from '@/i18n/exportFileSuffix';
-import { invalidateDocumentRedo, removeSessionHistoryForDocumentFromState, replaceDocumentDataHistory } from '../../sessionHistory';
+import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
+import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
 import { ensureExtension } from '@/utils/filePath';
 import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
-import { HOST_EVENTS } from '@/services/extensionEvents';
+import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
 import { withSchedulingProfileNotice } from '../../schedulingProfileNotice';
 import { msProjectImportNotice } from '../../msProjectImportNotice';
@@ -115,7 +121,7 @@ export function isActivePristine(s: AppState): boolean {
 
 export const OPEN_WAIT_POLL_MS = 200;
 
-const openedAt = new WeakMap<SourceScan, OpenedDocument>();
+type Reread = 'applied' | 'conflict' | 'failed';
 const settling = new WeakMap<SourceScan, Promise<void>>();
 
 export function saveErrorDetail(err: unknown): string {
@@ -326,23 +332,6 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
-export function withPlanOnlyExportSentence(
-  format: ExportFormat,
-  buildingModel: boolean,
-  notices: readonly (NotifyInput | null)[],
-): NotifyInput[] {
-  const shown = notices.filter((notice): notice is NotifyInput => notice !== null);
-  if (format === 'ifc' || !buildingModel) return shown;
-  const sentence = 'notifications.exportPlanOnly' as const;
-  const last = shown[shown.length - 1] as NotifyInput | undefined;
-  if (!last) return [{ severity: 'info', messageKey: sentence }];
-  return [...shown.slice(0, -1), {
-    ...last,
-    detailLines: [...(last.detailLines ?? []), { messageKey: sentence }],
-    ...(last.dedupeKey ? { dedupeKey: `${last.dedupeKey}:alleen-planning` } : {}),
-  }];
-}
-
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
   | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
@@ -404,7 +393,7 @@ export type FileExportImport = Pick<FileSlice,
 export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
-    foreignTargetCheck, pushRecent, downloadNotice, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
+    foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
   const settledForExport = async (): Promise<boolean> => {
@@ -610,34 +599,75 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     return { sha256, byteLength: bytes.byteLength, ...bomMark(bytes), ...(plain ? { plainStep: true as const } : {}), origin: 'opened' };
   };
 
-  const reactivated = (scan: SourceScan, result: ImportResult): boolean => {
-    const carrierOf = (state: AppState) => {
-      const carrying = state.documents.filter(document => document.sourceScan === scan);
-      return carrying.length === 1 ? carrying[0].id : null;
-    };
-    const documentId = carrierOf(get());
-    if (documentId === null) return false;
+  const publishedHostData = (event: HostEventName, data: unknown, payload: DocumentPayload): unknown => {
+    if (event === HOST_EVENTS.projectLoaded) {
+      return { tasks: payload.tasks.length, sequences: payload.sequences.length, resources: payload.resources.length };
+    }
+    if (event === HOST_EVENTS.scheduleCalculated) {
+      return {
+        hasError: !!payload.cpmResult?.error,
+        error: payload.cpmResult?.error ?? null,
+        criticalTasks: payload.tasks.filter(task => task.time.isCritical).length,
+      };
+    }
+    return data;
+  };
+
+  const rereadInto = (scan: SourceScan, result: ImportResult, documentId: string, notices: Map<string, NotifyInput>): Reread => {
+    const carries = (state: AppState) => state.documents.some(document => document.id === documentId && document.sourceScan === scan);
+    if (!carries(get())) return 'failed';
     if (documentId === get().activeDocumentId) runtime.finishPendingTextEdits();
     const app = get();
-    if (carrierOf(app) !== documentId || !untouchedSinceOpen(app, scan, documentId, openedAt.get(scan))) return false;
+    const opened = openedFor(scan, documentId);
+    if (!carries(app) || !opened || !onOpenedTarget(app, opened, documentId)) return 'failed';
     const active = documentId === app.activeDocumentId;
     const live = active ? capturePayload(app) : app.documents.find(document => document.id === documentId)?.payload;
-    if (!live) return false;
+    const liveSnapshot = liveSnapshotOf(app, documentId);
+    if (!live || !liveSnapshot) return 'failed';
     const out = runInScratchDocument(live, into => scan.reopen(into, result), documentId, (s) => {
       s.ui.featureFlags = app.ui.featureFlags;
       s.companies = app.companies;
       s.pools = app.pools;
     });
-    if (!out.ok) return false;
-    const payload = rereadKeepingLive(live, out.payload);
-    const history = out.history.filter(event => event.state === 'applied').map(event => ({
+    if (!out.ok) return 'failed';
+    const opening = out.history.filter(event => event.state === 'applied').map(event => ({
       label: event.label, deltas: event.deltas.filter(delta => delta.kind === 'document-data' && delta.documentId === documentId),
     })).filter(event => event.deltas.length > 0);
+    if (opening.length > 1) return 'failed';
+    const fresh = opening[0] ?? null;
+    const freshDelta = fresh?.deltas[0]?.kind === 'document-data' ? fresh.deltas[0] : null;
+    const rereadSnapshot = snapshotOfPayload(out.payload);
+    const rebase = rebaseCopiedTitle(
+      rereadRebase({ raw: opened.raw, opened: opened.effective }, { raw: freshDelta?.before ?? rereadSnapshot, opened: rereadSnapshot }),
+      opened.copiedTitle, title => copyTitle(title, openProjectNames(app, documentId)),
+    );
+    const lineage = userLineage(app, opened);
+    const current = rebase(liveSnapshot, lineage.live);
+    const rebased = new Map<Snapshot, Snapshot>();
+    for (const snapshot of userDataSnapshots(app, documentId, opened)) {
+      const next = rebase(snapshot, lineage.history);
+      if (!next) return 'conflict';
+      rebased.set(snapshot, next);
+    }
+    if (!current) return 'conflict';
+    const shift = active && app.scheduleShift?.documentId === documentId && canUndoScheduleShift(app) ? app.scheduleShift : null;
+    const filteredLoad = out.payload.resourceLoadResult;
+    const rebaseLoad = (next: Snapshot) => (filteredLoad !== null && resourceLoadInputsEqual(out.payload, next) ? filteredLoad : resourceLoadOf(next));
+    const shiftRebased = shift && rebasedScheduleShift(shift, snapshot => rebase(snapshot, lineage.live), rebaseLoad);
+    if (shift && !shiftRebased) return 'conflict';
+    const kept = rereadKeepingLive(live, out.payload);
+    const payload: DocumentPayload = untouchedSinceOpen(app, documentId, opened) ? kept : {
+      ...kept, ...current,
+      isDirty: live.isDirty || kept.isDirty,
+      importPristine: live.importPristine && kept.importPristine,
+      resourceLoadResult: rebaseLoad(current),
+    };
+    const shiftSurvives = !!shiftRebased && payload.cpmResult === live.cpmResult;
     let applied = false;
     set((s) => {
       const entry = s.documents.find(document => document.id === documentId);
       if (!entry || entry.sourceScan !== scan || (s.activeDocumentId === documentId) !== active) return;
-      replaceDocumentDataHistory(s, documentId, history);
+      reconcileOpeningHistory(s, documentId, opened.opening, fresh, snapshot => rebased.get(snapshot) ?? snapshot);
       if (payload.project.id !== live.project.id) replaceDocumentContent(s, documentId);
       if (active) {
         hydratePayload(s, payload);
@@ -645,17 +675,35 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       } else reopenedAsleep(entry, castDraft(payload));
       applied = true;
     });
-    if (!applied) return false;
+    if (!applied) return 'failed';
+    if (shiftSurvives) {
+      const published = createSnapshot(get());
+      set((s) => { rebaseScheduleShift(s, documentId, shiftRebased, published); });
+    }
     if (active) get().recomputeViewRows();
+    for (const notice of out.notices) {
+      const signature = noticeSignature(notice);
+      if (!opened.notices.has(signature)) notices.set(signature, notice);
+    }
+    if (active) for (const { event, data } of out.hostEvents) runtime.emitHostEvent(event, publishedHostData(event, data, payload));
     const large = largeForeignSourceNotice(payload.ifcSource);
-    if (large) get().notify(large);
-    return true;
+    if (large) notices.set(noticeSignature(large), large);
+    return 'applied';
+  };
+
+  const reactivated = (scan: SourceScan, result: ImportResult): ReadonlyMap<string, Reread> => {
+    const state = get();
+    const carriers = state.documents.filter(document => document.sourceScan === scan).map(document => document.id);
+    const notices = new Map<string, NotifyInput>();
+    const outcomes = new Map(carriers.map(documentId => [documentId, rereadInto(scan, result, documentId, notices)] as const));
+    for (const notice of notices.values()) get().notify(notice);
+    return outcomes;
   };
 
   const applySourceSettlement = (scan: SourceScan, found: IfcSourceSettlement, sha256: string) => {
-    const before = get();
-    if (!before.documents.some(document => document.sourceScan === scan)) return;
-    if (found.kind === 'reread' && reactivated(scan, found.result)) return;
+    if (!scanCarried(get(), scan)) return;
+    const rereads = found.kind === 'reread' ? [...reactivated(scan, found.result).values()] : [];
+    if (!scanCarried(get(), scan)) return;
     const settlement: Exclude<IfcSourceSettlement, { kind: 'reread' }> = found.kind === 'reread'
       ? { kind: 'refused', error: found.error } : found;
     const fields = settledSourceFields(scan, settlement, sha256,
@@ -675,7 +723,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     });
     if (fingerprint) fingerprintOfRead(fingerprint, scan.pending.bytes);
     if (plain) notePlainRead(scan.pending.bytes);
-    if (settlement.kind === 'refused') {
+    if (rereads.includes('conflict')) {
+      get().notify({ severity: 'error', sticky: true, messageKey: 'notifications.ifcForeignRereadConflict' });
+    } else if (settlement.kind === 'refused') {
       const refused = importFailureNotice(settlement.error, saveErrorDetail(settlement.error));
       get().notify({ ...refused, detailLines: [...(refused.detailLines ?? []), { messageKey: 'notifications.ifcForeignScanAfterOpen' }] });
     }
@@ -689,7 +739,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       done = (async () => {
         const found = await scan.pending.settle();
         applySourceSettlement(scan, found, await precomputeSha256(scan.pending.bytes));
-        scan.pending.release();
+        scan.end();
       })();
       settling.set(scan, done);
     }
@@ -848,7 +898,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       });
       const conversion = opts.recompute && !editing
         ? minuteModelTransition(payload, activation.payload,
-            () => captureRecordedDates(payload.tasks, parsed.recordedFields, parsed.recordedTimes))
+            () => conversionRecordedDates(payload.tasks, parsed))
         : null;
       if (conversion) activation.payload = conversion.after;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
@@ -857,6 +907,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const sourceScan = pendingSource && new SourceScan(pendingSource, activation.payload,
         { filePath: payload.filePath, siteFileId: payload.siteFileId, fileHandle: payload.fileHandle }, fingerprinted,
         (into, result) => { into.applyLoadedProject(result, parsed.ifcPlanningRepairs?.length ? { ...opts, ifcRepairNotice: false } : opts); });
+      const shownBefore = sourceScan ? new Set(current.ui.notifications) : null;
+      let openingSequence = 0;
       runtime.mutate(set, (s) => {
         clearRefusals(s.ui);
         if (!editing) {
@@ -870,13 +922,14 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         const entry = editing ? undefined : s.documents.find(document => document.id === s.activeDocumentId);
         if (entry) setSourceScan(entry, sourceScan || null);
         if (conversion) recordMinuteModelTransition(s, conversion);
+        if (sourceScan) openingSequence = reserveHistorySequence(s);
         applyActivationResults(s, activation);
         if (!editing) primeSupersededJson(s);
       }, { begin: editing, finish: editing, label: 'IFC toepassen' });
       if (sourceScan) {
         const documentId = get().activeDocumentId;
-        openedAt.set(sourceScan, openedDocument(get(), documentId));
-        nextFrame(() => setTimeout(() => { void get().ifcSourceOf(documentId); }, 0));
+        rememberOpened(sourceScan, documentId, openedDocument(get(), documentId, openingSequence, sourceScan.target));
+        nextFrame(() => setTimeout(() => { if (scanCarried(get(), sourceScan)) void settledScan(sourceScan); }, 0));
       }
       if (parsed.ownIfcxPlanBytes && parsed.ifcxRead && !editing && opts.linkedOpen && !payload.minuteModelPending && !activation.signals.refreshed) {
         const opened = get();
@@ -955,6 +1008,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         sequences: parsed.sequences.length,
         resources: parsed.resources.length,
       });
+      const openedId = get().activeDocumentId;
+      const openedScan = sourceScan && openedFor(sourceScan, openedId);
+      if (sourceScan && openedScan) {
+        rememberOpened(sourceScan, openedId, withOpeningNotices(openedScan, get().ui.notifications.filter(notice => !shownBefore?.has(notice))));
+      }
       return conversion;
     },
 
@@ -1333,7 +1391,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
       if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
-      const notices: (NotifyInput | null)[] = [downloadNotice(outcome)];
+      const notices: (NotifyInput | null)[] = [];
+      let completeReport = false;
       try {
         const lossFormat = format === 'mspdi' ? 'MSPDI' : format.toUpperCase();
         const categories = warnings.flatMap(warning => warning.categories);
@@ -1378,8 +1437,19 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           notices.push(exportProfileNotice(format, state.project.schedulingProfile, name => (
             i18next.isInitialized ? i18next.t('profiles.modified', { ns: 'common', name }) : name)));
         }
+        completeReport = true;
       } finally {
-        for (const notice of withPlanOnlyExportSentence(format, buildingModel, notices)) get().notify(notice);
+        const reportKey = `export-report:${state.activeDocumentId}:${format}`;
+        const planOnly = format !== 'ifc' && buildingModel
+          ? { severity: 'info', messageKey: 'notifications.exportPlanOnly' } as const
+          : null;
+        const report = bundleExportNotices([...notices, planOnly], reportKey);
+        if (completeReport && !report) {
+          const previous = get().ui.notifications.find(n => n.dedupeKey === reportKey);
+          if (previous) get().dismissNotification(previous.id);
+        }
+        noticeIfDownloaded(outcome);
+        if (report) get().notify(report);
       }
       return { ok: true, warnings };
     },

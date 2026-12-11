@@ -53,8 +53,8 @@ import {
 } from '@/state/hierarchyChange';
 import { notifyTimephasedLoss } from '../timephasedLossNotice';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, settleCalendarChange, settleEditedDuration,
-  settleDurationEdit, settleRuleChange, captureProgressWork, settleProgressWork, type RecomputedRemainingWork,
+  captureCalendarChange, captureTriangle, durationEditRefusal, settleCalendarChange, settleDurationAndProgressEdit,
+  settleRuleChange, captureProgressWork, settleProgressWork, type RecomputedRemainingWork,
   hourSourceOf, routeFixedWorkDurationToHours,
 } from '@/engine/work/workRuleApply';
 import { mergeStepRecomputedWork, remainingWorkRecomputedNotice } from '../remainingWorkNotice';
@@ -805,16 +805,16 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       Object.assign(task, rest);
       if (time) task.time = afterRest.time;
       if (changes.timeBase) {
-        const duration = settleEditedDuration(task, timeBefore, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+          explicitRemaining: time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
           keepWork: contourKeepsWork(task, s.project.defaultWorkRule),
         });
         lostTimephasedGuidance = duration.timephasedLost || lostTimephasedGuidance;
-        recomputedWork = settleDurationEdit(task, triangle).recomputedWork;
-      }
-      settleProgressWork(task, s.assignments, progressWork);
+        recomputedWork = duration.recomputedWork;
+      } else settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
         if (settleRuleChange(task, s.assignments, s, workRule).durationUnitChanged) keepsRecordedMode = false;
         if (workRule !== undefined) setTaskTypesVisible(s, true);

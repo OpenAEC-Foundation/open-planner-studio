@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -87,6 +88,9 @@ import { liveSelectionAnchor, pastesGridTaskCopy, shiftAnchor } from '@/state/sl
 import { isGanttWorkspaceVisible } from '@/state/ganttVisibility';
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { buildImportLabels } from '@/i18n/importLabels';
+import { externalSourceLocatorOf } from '@/engine/externalLinks';
+import { siteStorageAvailable } from '@/services/fileAccess/siteHost';
+import { isTauri } from '@/utils/platform';
 import type { DataGridCellModel, DataGridDataRowModel } from './taskGridContext';
 import type { GridEditorCommitResult } from './GridEditorHost';
 import type { Task } from '@/types/task';
@@ -121,6 +125,7 @@ interface ExternalRelationMenuState {
   taskId: string;
   relationId: string;
   filePath?: string;
+  browserSource?: boolean;
   trigger: HTMLElement;
 }
 
@@ -340,6 +345,7 @@ export function TaskGridSurface({
   const focusOnTask = useAppStore(state => state.focusOnTask);
   const removeExternalLink = useAppStore(state => state.removeExternalLink);
   const refreshExternalAnchorsFrom = useAppStore(state => state.refreshExternalAnchorsFrom);
+  const refreshExternalProjectAnchors = useAppStore(state => state.refreshExternalProjectAnchors);
   const addTask = useAppStore(state => state.addTask);
   const pasteTasks = useAppStore(state => state.pasteTasks);
   const copyTasks = useAppStore(state => state.copyTasks);
@@ -415,9 +421,22 @@ export function TaskGridSurface({
     if (canRestore) requestAnimationFrame(() => trigger.focus());
   }, [activeDocumentId, externalRelationMenu]);
 
+  useLayoutEffect(() => {
+    const menu = externalRelationMenuRef.current;
+    if (!menu || !externalRelationMenu || externalRelationMenu.documentId !== activeDocumentId) return;
+    const place = () => {
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(0, Math.min(externalRelationMenu.x, document.documentElement.clientWidth - width))}px`;
+      menu.style.top = `${Math.max(0, Math.min(externalRelationMenu.y, document.documentElement.clientHeight - height))}px`;
+    };
+    place();
+    menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [activeDocumentId, externalRelationMenu]);
+
   useEffect(() => {
     if (!externalRelationMenu || externalRelationMenu.documentId !== activeDocumentId) return;
-    externalRelationMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const close = () => closeExternalRelationMenu(false);
     window.addEventListener('pointerdown', close);
     return () => window.removeEventListener('pointerdown', close);
@@ -1200,8 +1219,9 @@ export function TaskGridSurface({
           items={relationItems}
           onFocusTask={focusOnTask}
           onExternalContextMenu={(item, event) => {
-            const external = item.parsedToken.kind === 'external' ? item.parsedToken.external : null;
-            if (!external) return;
+            const sourceRef = item.provenance?.sourceRef;
+            if (!sourceRef) return;
+            const locator = externalSourceLocatorOf(sourceRef);
             setExternalRelationMenu({
               documentId: activeDocumentId,
               x: event.clientX,
@@ -1210,7 +1230,8 @@ export function TaskGridSurface({
               relationId: item.relationId,
               trigger: event.currentTarget.closest<HTMLElement>('[role="gridcell"]')
                 ?? event.currentTarget,
-              ...(external.sourceRef.filePath ? { filePath: external.sourceRef.filePath } : {}),
+              ...(locator?.kind === 'path' ? { filePath: locator.filePath } : {}),
+              browserSource: !isTauri() && !siteStorageAvailable() && locator?.kind === 'project',
             });
           }}
         />
@@ -1416,21 +1437,24 @@ export function TaskGridSurface({
           >
             {tTask('externalLinks.edit')}
           </button>
-          {externalRelationMenu.filePath && (
+          {(externalRelationMenu.filePath || externalRelationMenu.browserSource) && (
             <button
               type="button"
               role="menuitem"
               onClick={() => {
-                const filePath = externalRelationMenu.filePath!;
+                const { taskId, relationId, filePath } = externalRelationMenu;
+                setSurfaceError(null);
                 closeExternalRelationMenu(false);
                 void (async () => {
-                const result = await refreshExternalAnchorsFrom(
-                  filePath,
-                  buildImportLabels(tCommon),
-                );
-                if (!result && useAppStore.getState().activeDocumentId === activeDocumentId) {
-                  setSurfaceError(tTask('externalLinks.notAvailableWeb', { defaultValue: 'Verversen is hier niet beschikbaar.' }));
-                }
+                  const labels = buildImportLabels(tCommon);
+                  const result = filePath
+                    ? await refreshExternalAnchorsFrom(filePath, labels)
+                    : await refreshExternalProjectAnchors(taskId, relationId, labels);
+                  if (!result && useAppStore.getState().activeDocumentId === activeDocumentId) {
+                    setSurfaceError(filePath
+                      ? tTask('externalLinks.notAvailableWeb')
+                      : tTask('externalLinks.reviewReadFailed'));
+                  }
                 })();
               }}
             >

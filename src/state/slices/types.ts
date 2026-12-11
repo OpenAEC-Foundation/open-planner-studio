@@ -255,6 +255,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignOpenUnsafe'
   | 'notifications.ifcForeignOpenLarge'
   | 'notifications.ifcForeignScanAfterOpen'
+  | 'notifications.ifcForeignRereadConflict'
   | 'notifications.ifc2x3PlanningOnly'
   | 'notifications.ifcUnreadableJson'
   | 'notifications.ifcTextReadings'
@@ -280,6 +281,7 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignNewTargetOnly'
   // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
   | 'notifications.ifcForeignTargetOpenInTab'
+  | 'notifications.ifcForeignSourceNotSecured'
   // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
   | 'notifications.exportTargetOpenInTab'
   // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.
@@ -356,6 +358,7 @@ export type NotificationMessageKey =
   // Stap 1.7 (keuze 5): een bron staat ook als document open, met niet-opgeslagen wijzigingen, en het vinkje
   // *Ankers uit geopende documenten halen* staat uit. Het anker komt uit het opgeslagen bestand. Parameter `file`.
   | 'notifications.externalOpenSourceUnsaved'
+  | 'notifications.externalOpenSourceUnread'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
   | 'notifications.ifcAssignmentWindowsConflict'
@@ -654,7 +657,7 @@ export interface AppNotification {
   /** Vertaalbare detailregel (namespace `common`) met `detailParams`; heeft voorrang op `detail`.
    *  Voor solverfouten, die als code + parameters komen (`src/i18n/scheduleErrors.ts`) zodat ze in
    *  de UI-taal verschijnen en bij een taalwissel meevertalen. */
-  detailKey?: ScheduleErrorKey;
+  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference';
   detailParams?: Record<string, string | number>;
   /** Samenvouw-sleutel: een tweede melding met dezelfde sleutel wordt één regel met een teller. */
   dedupeKey?: string;

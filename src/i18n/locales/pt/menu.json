@@ -40,6 +40,11 @@
     "milestoneTitle": "Novo marco",
     "relationTitle": "Adicionar dependência",
     "schedule": "Agendamento",
+    "scheduleMode": "Modo de planeamento",
+    "manualSchedule": "Manual",
+    "autoSchedule": "Automático",
+    "manualScheduleTitle": "Planeie manualmente as tarefas selecionadas: elas mantêm o seu início e fim atuais.",
+    "autoScheduleTitle": "Volte a planear automaticamente as tarefas selecionadas: as relações, as restrições e o calendário definem as suas datas.",
     "calculate": "Calcular",
     "calculateTitle": "Executar CPM (F5)",
     "zoom": "Zoom",
@@ -498,5 +503,12 @@
     "cut": "Cortar",
     "fullscreen": "Alternar ecrã completo",
     "bringAllToFront": "Trazer tudo para a frente"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tipo de ficheiro",
+      "fileTypeHint": "Para usar outro tipo de ficheiro, escolha Ficheiro → Guardar como na aplicação para computador.",
+      "schemaForIfcx": "IFCX não tem esquema IFC. Este esquema aplica-se quando guardar o planeamento mais tarde como IFC."
+    }
   }
 }

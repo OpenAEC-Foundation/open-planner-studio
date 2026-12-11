@@ -53,9 +53,9 @@ import { isThenable } from '@/utils/guards';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleEditedDuration,
+  captureCalendarChange, captureTriangle, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleDurationAndProgressEdit,
   captureProgressWork, settleProgressWork, syncAssignmentWorkToContour,
-  settleCalendarChange, settleDurationAftermath, settleDurationEdit, settleRuleChange,
+  settleCalendarChange, settleDurationAftermath, settleRuleChange,
   hourSourceOf, routeFixedWorkDurationToHours,
   type DurationEditProgress, type RecomputedRemainingWork,
 } from '@/engine/work/workRuleApply';
@@ -325,7 +325,8 @@ function createMcpDraft(
       Object.assign(task, rest);
       if (time) task.time = afterRest.time;
       if (changes.timeBase) {
-        const duration = settleEditedDuration(task, timeBefore, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+          explicitRemaining: time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
@@ -333,9 +334,8 @@ function createMcpDraft(
         });
         if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
-        recordRecomputedWork(settleDurationEdit(task, triangle).recomputedWork);
-      }
-      settleProgressWork(task, s.assignments, progressWork);
+        recordRecomputedWork(duration.recomputedWork);
+      } else settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
         recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
         if (workRule !== undefined) s.taskTypesVisible = true;
@@ -402,7 +402,8 @@ function createMcpDraft(
       Object.assign(task, topRest);
       task.time = patchedTime;
       if (changes.timeBase) {
-        const duration = settleEditedDuration(task, timeBefore, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, null, contourHpd, {
+          explicitRemaining: topRest.time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
@@ -411,7 +412,7 @@ function createMcpDraft(
         });
         if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
-        recordRecomputedWork(settleDurationEdit(task, triangle).recomputedWork);
+        recordRecomputedWork(duration.recomputedWork);
       }
       if ('workRule' in top && task.workRule !== workRule) {
         recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));

@@ -61,8 +61,8 @@ publiceren.
   onparseerbaar manifest blijft tegen schrijven en opruimen beschermd.
 - Crashherstel zet "datums zoals opgeslagen" terug uit die metadata — niet uit een heuristiek over
   de opgeslagen datums, en voor ALLE herstelde documenten, ook de slapende. Een slapend document
-  wordt bewust niet doorgerekend en krijgt daarom de modus zonder verschiltellertje (zie
-  `applyRestoredRecordedMode`).
+  in de modus gaat door dezelfde code als het actieve: eerst berekenen, dan de vastlegging
+  (`restoredPayload` in `documentSlice.ts`, ADR 0831).
 - De OZB-corpusfixture opent en herstelt twaalf niet-lege documenten. Eén edit herschrijft daarvan
   slechts één IFC-snapshot. De rehab-fixture herstelt haar bronbytes checksum-exact.
 

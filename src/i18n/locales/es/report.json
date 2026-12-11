@@ -198,7 +198,16 @@
       "includeCompleted": "Incluir tareas completadas",
       "wbsLevel": "Nivel:",
       "wbsLevelAll": "WBS completa",
-      "includeActivities": "Mostrar actividades"
+      "includeActivities": "Mostrar actividades",
+      "taskSource": "Tareas:",
+      "taskSourceAll": "Todas las tareas",
+      "taskSourceView": "Como la vista",
+      "taskSourceViewText": "Con el filtro de su diagrama Gantt actual.",
+      "taskSourceLayout": "Diseño: {{name}}",
+      "taskSourceLayoutUnresolved": "Diseño (aún no leído)",
+      "weighting": "Ponderación:",
+      "weighting_workDays": "Días laborables",
+      "weighting_cost": "Coste"
     },
     "periodPresets": {
       "nextWeek": "Próxima semana",
@@ -397,9 +406,13 @@
     },
     "progressCurve": {
       "title": "Curva de avance",
+      "costSubtitle": "Ponderado por coste",
       "kpiComplete": "Completado",
       "kpiPlanned_baseline": "planificado {{value}}",
       "kpiPlanned_current": "planificado {{value}} (planificación actual)",
+      "kpiEarnedCost": "Coste ganado (estimación)",
+      "kpiCostDetail": "planificado {{planned}}",
+      "totalCost": "Coste total",
       "kpiLate": "Con retraso",
       "kpiLateCritical": "de ellas críticas: {{value}}",
       "kpiNegativeFloat": "Holgura negativa",
@@ -415,15 +428,38 @@
       "noMilestone": "sin hito abierto",
       "chartLabel": "Curva S del avance acumulado",
       "seriesPlanned": "Planificado (línea base)",
+      "seriesPlannedEstimate": "Planificado (línea base, estimación)",
       "seriesActual": "Real",
+      "seriesActualEstimate": "Real (estimación)",
       "seriesEarly": "Fechas tempranas",
       "band": "Banda objetivo: fechas tempranas a fechas tardías",
+      "bandCredits": "Banda objetivo: coste en fechas tempranas y en fechas tardías",
       "actualFootnote": "La curva real es una estimación: por tarea, lineal desde el inicio real hasta la finalización actual.",
+      "costActualFootnote": "Real es una estimación a partir del porcentaje de avance introducido: por tarea, la parte del coste de ese avance, repartida en el tiempo según el trabajo registrado, desde el inicio real hasta la fecha de estado o el fin real.",
+      "costFootnote": "100 % = el coste total actual ({{total}}).",
+      "costBaselineSavedFootnote": "Planificado sigue la distribución del coste guardada con la línea base; los cambios posteriores en la planificación no modifican esa línea.",
+      "costBaselineEstimateFootnote": "Planificado es una estimación: esta línea base no guarda una distribución del coste (una línea base anterior o importada). Por tarea, el coste actual se reparte de manera uniforme sobre el horario laboral entre el inicio y el fin guardados. Guarde la línea base de nuevo para obtener una línea exacta.",
+      "creditBandFootnote": "Este proyecto tiene importes de crédito. La banda objetivo muestra entonces dos escenarios de coste: todas las tareas en sus fechas tempranas y todas las tareas en sus fechas tardías. Una planificación sin retraso puede quedar fuera de esa banda, por ejemplo cuando un crédito cae pronto y el trabajo tarde. Real por debajo de la banda no significa necesariamente retraso.",
       "emptyChart": "No hay tareas con duración: no hay curva que dibujar.",
+      "noCostChart": "Este proyecto no tiene costes: no hay curva de coste que dibujar.",
+      "costNotPositiveChart": "Los costes suman cero o menos: no hay curva de coste que dibujar.",
+      "costNearZeroChart": "Los costes suman casi cero: demasiado cerca de cero para dibujar una curva de coste.",
       "noBaselineNote": "No hay línea base activa: no hay curva planificada. Planificado procede de la planificación actual.",
       "noProgressNote": "Todavía no se ha introducido avance: la curva real está en 0 %.",
+      "noCostNote": "Este proyecto no tiene costes. Asigne a los recursos una tarifa por hora o asigne un recurso de coste con un importe, o elija en Ponderación: Días laborables.",
+      "costNotPositiveNote": "Los costes de este proyecto suman {{total}}: las tarifas negativas (créditos) anulan por completo los costes positivos o los superan. Así no hay un 100 % utilizable y, por tanto, no hay curva de coste. Elija en Ponderación: Días laborables, o revise las tarifas negativas.",
+      "costNearZeroNote": "Los costes de este proyecto suman {{total}}: las tarifas negativas (créditos) anulan casi por completo los costes positivos. Ese total está demasiado cerca de cero para dibujar una curva de coste. Elija en Ponderación: Días laborables, o revise las tarifas negativas.",
+      "noCostKpi": "sin costes",
+      "costNotPositiveKpi": "coste cero o negativo",
+      "costNearZeroKpi": "coste demasiado cercano a cero",
       "riskHeading": "Tareas en riesgo: con retraso o holgura negativa",
       "riskEmpty": "No hay tareas con retraso ni holgura negativa."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} de {{total}} tareas, filtradas como la vista.",
+      "noteLayout": "{{shown}} de {{total}} tareas, filtradas con el diseño ‘{{name}}’.",
+      "held_loading": "Todavía se está leyendo el diseño de este informe. El informe y el PDF se generan en cuanto se conozca su filtro.",
+      "held_unreadable": "No se pudieron leer los diseños, así que se desconoce el filtro de este informe. Elija en Tareas: Todas las tareas u otra fuente, o vuelva a abrir el informe más tarde."
     }
   },
   "reportFontFamily": {
@@ -548,7 +584,7 @@
       "onBars": "En las barras",
       "names": "Nombres de tarea junto a las barras",
       "dates": "Fechas junto a las barras",
-      "datesSub": "Fecha de inicio a la izquierda, fecha de fin a la derecha de la barra",
+      "datesSub": "Una etiqueta por barra: nombre | inicio a fin, dentro de la barra si cabe, si no, detrás de ella",
       "completion": "Avance en la barra",
       "completionSub": "La parte terminada, en oscuro dentro de la barra",
       "criticalSub": "Líneas de relación críticas en rojo, y la ruta crítica en la leyenda. El color de las barras lo elige en «Colores de barra».",
@@ -702,6 +738,23 @@
       "postscriptOutlines": "contornos PostScript (.otf); la exportación a PDF todavía no puede incluirlos",
       "noRegular": "solo cursiva, sin estilo normal",
       "unreadable": "no es un archivo de fuente legible"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "EE. UU. (ANSI)",
+      "arch": "EE. UU. arquitectónico (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

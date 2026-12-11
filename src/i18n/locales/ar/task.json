@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "حدّد نوع القيد قبل إدخال تاريخ القيد.",
       "constraintHardUnavailable": "القيد الصارم يتطلب نوع قيد مع تاريخ.",
       "hammockUnavailable": "لا يمكن أن تصبح هذه المهمة مهمة أرجوحة.",
+      "manualSchedulingSummary": "تتبع مهمة موجزة مهامها الفرعية ولا يمكن أن تكون مجدولة يدويًا. اجعل المهام أسفلها مجدولة يدويًا.",
+      "manualSchedulingHammock": "تتبع الأرجوحة علاقاتها ولا يمكن أن تكون مجدولة يدويًا.",
       "activityCode": "اختر قيمة من رمز النشاط هذا.",
       "activityCodeAmbiguous": "قيمة رمز النشاط هذه تتكرر أكثر من مرة. اخترها من القائمة.",
       "activityCodeTypeNotFound": "رمز النشاط هذا لم يعد موجودًا.",
@@ -269,6 +271,12 @@
       "pin": "تثبيت",
       "unpin": "إلغاء التثبيت",
       "autoFit": "ملاءمة تلقائية",
+      "sortColumn": "فرز حسب {{column}} (Shift+نقرة يضيف مستوى)",
+      "sortAscending": "فرز تصاعدي",
+      "sortDescending": "فرز تنازلي",
+      "clearSort": "مسح الفرز في هذا العمود",
+      "sortRankAscending": "مستوى الفرز {{level}}، تصاعدي",
+      "sortRankDescending": "مستوى الفرز {{level}}، تنازلي",
       "search": "بحث",
       "searchResults": "نتائج البحث",
       "noResults": "لا توجد نتائج"
@@ -429,6 +437,7 @@
     "scheduleStartHint": "تاريخ الإرساء المخطط — تاريخ البدء المحسوب مُشتق من منطق الجدولة.",
     "duration": "المدة (أيام)",
     "constraint": "قيد",
+    "summaryConstraintWarning": "لا تُدرج القيود والمواعيد النهائية لمهمة موجزة في الحساب. تحقق من تواريخ المرحلة والجدول الزمني يدويًا.",
     "constraintDate": "تاريخ القيد",
     "hardPin": "إلزامي (تثبيت صارم)",
     "hardPinTip": "فقط لـ MSO/MFO — يثبّت التاريخ بشكل صارم ويتجاوز منطق العلاقات (P6 Mandatory).",
@@ -444,6 +453,8 @@
       "secondary-same-side": "لا يجوز أن يحدّ القيدان الأساسي والثانوي نفس الجانب."
     },
     "hammock": "Hammock (مدة مشتقة)",
+    "manuallyScheduled": "مجدول يدويًا",
+    "manuallyScheduledHint": "تبقى البداية والنهاية في مكانهما: العلاقات والقيود والتقويم لا تحرك هذه المهمة. المهام اللاحقة تتبع تواريخها مع ذلك.",
     "hammockDerivedHint": "مدة مشتقة — الفترة بين محرِّك البداية ومحرِّك النهاية (للقراءة فقط).",
     "startDriver": "محرِّك البداية",
     "finishDriver": "محرِّك النهاية",
@@ -591,6 +602,21 @@
       "leveling": "التسوية",
       "unitDays": "أيام عمل",
       "unitHours": "ساعات"
+    },
+    "elementLinks": {
+      "linked_zero": "غير مرتبط بأي عنصر بناء",
+      "linked_one": "مرتبط بعنصر بناء واحد",
+      "linked_two": "مرتبط بعنصري بناء",
+      "linked_few": "مرتبط بـ {{count}} عناصر بناء",
+      "linked_many": "مرتبط بـ {{count}} عنصر بناء",
+      "linked_other": "مرتبط بـ {{count}} عنصر بناء",
+      "notFound_zero": "لم يُعثر على أي منها في هذا الملف",
+      "notFound_one": "لم يُعثر على واحد منها في هذا الملف",
+      "notFound_two": "لم يُعثر على اثنين منها في هذا الملف",
+      "notFound_few": "لم يُعثر على {{count}} منها في هذا الملف",
+      "notFound_many": "لم يُعثر على {{count}} منها في هذا الملف",
+      "notFound_other": "لم يُعثر على {{count}} منها في هذا الملف",
+      "unchecked": "لم يتم التحقق من روابط عناصر البناء."
     }
   },
   "relations": {
@@ -848,5 +874,16 @@
     "successor": "اللاحق هناك",
     "predecessor": "السابق هناك",
     "anchor": "يستخدم {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "البداية الفعلية، أُدخلت كتقدم",
+    "actualFinish": "النهاية الفعلية، أُدخلت كتقدم",
+    "constraint": "قيد على هذا التاريخ: {{type}}، {{date}}",
+    "legend": "A = التاريخ الفعلي · * = قيد"
+  },
+  "barDates": {
+    "range": "{{start}} إلى {{finish}}",
+    "from": "من {{start}}",
+    "until": "حتى {{finish}}"
   }
 }
