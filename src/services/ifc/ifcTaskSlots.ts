@@ -22,6 +22,7 @@ export interface TaskTimeWriteCtx {
   actualStartArg: string;
   actualFinishArg: string;
   remainingArg: string;
+  completionArg?: string;
   exactFloat?: ReadonlySet<'freeFloat' | 'totalFloat'>;
   withheld?: ReadonlySet<WithheldTaskTimeField>;
 }
@@ -127,7 +128,7 @@ const TASKTIME_TABLE = [
   },
   {
     key: 'completion', soort: 'domein',
-    write: (w) => ifcCompletionReal(w.task.time.completion ?? 0),
+    write: (w) => w.completionArg ?? ifcCompletionReal(w.task.time.completion ?? 0),
     read: (t, arg) => { t.completion = parseFloat(arg || '0') || 0; },
   },
 ] as const satisfies readonly TaskTimeSlot[];

@@ -171,7 +171,7 @@ function isBaselineSchedule(index: StepIndex, i: number): boolean {
  * taken dan de lezer van nu. Fase 1 moet de lezer dezelfde regel geven (de poort toont het verschil op
  * `fix1-leeg-live.ifc` uit het corpus).
  */
-export function selectPlanning(index: StepIndex): PlanningSelection {
+export function selectPlanning(index: StepIndex, first = 0, sourceProject = -1): PlanningSelection {
   const n = index.count;
   const inD = new Uint8Array(n);
   let workPlan = -1;
@@ -182,8 +182,8 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   const resources: number[] = [];
   const calendars: number[] = [];
   const registerCandidates = new Map<string, number[]>();
-  let project = -1;
-  for (let i = 0; i < n; i++) {
+  let project = sourceProject;
+  for (let i = first; i < n; i++) {
     if (!index.isEntity(i)) continue;
     const t = index.type(i);
     if (t === 'IFCPROPERTYSET') {
@@ -212,7 +212,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
     const baselineRoots: number[] = [];
     const liveRoots: number[] = [];
     const nestedUnder = new Map<number, number[]>();
-    for (let i = 0; i < n; i++) {
+    for (let i = first; i < n; i++) {
       if (!index.isEntity(i)) continue;
       const t = index.type(i);
       if (t === 'IFCRELNESTS') {
@@ -264,7 +264,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   // `OPS_Baselines`, en geen taken eronder. `OPS_Baselines` zoals `extractBaselines`: de laatste geldige lijst.
   const aggregated = new Uint8Array(n);
   let baselineItems: { name: string; createdAt: string }[] = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (!index.isEntity(i)) continue;
     const t = index.type(i);
     if (t === 'IFCRELAGGREGATES' && workPlan >= 0 && index.refAt(i, 4) === workPlan) {
@@ -313,7 +313,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
   for (const r of resources) inD[r] = 1;
   for (const c of calendars) inD[c] = 1;
   const sequences: number[] = [];
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCRELSEQUENCE') continue;
     const pred = index.refAt(i, 4);
     const succ = index.refAt(i, 5);
@@ -325,10 +325,10 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
-function structureTemplates(index: StepIndex): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
+function structureTemplates(index: StepIndex, first: number): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
   const codeTypes: { name: string; codes: string[] }[] = [];
   const fieldNames: string[] = [];
-  for (let i = 0; i < index.count; i++) {
+  for (let i = first; i < index.count; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSETTEMPLATE') continue;
     const setName = index.name(i);
     for (const tmpl of index.refsAt(i, 6)) {
@@ -345,12 +345,12 @@ function structureTemplates(index: StepIndex): { codeTypes: { name: string; code
   return { codeTypes, fieldNames };
 }
 
-function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
+function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>, first: number): { codes: Map<string, Set<string>>; fields: Set<string> } {
   let codeTypes: { name: string; codes: string[] }[] = [];
   let fieldNames: string[] = [];
   const unreadable = new Set<string>();
   let templates: ReturnType<typeof structureTemplates> | undefined;
-  const fromTemplates = () => templates ??= structureTemplates(index);
+  const fromTemplates = () => templates ??= structureTemplates(index, first);
   const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
   const meta = registerPsets.get(PSET.StructureMeta);
   for (const i of meta === undefined ? [] : [meta]) {
@@ -398,8 +398,21 @@ function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, num
   return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
 }
 
+export function classifyAppendedPlanning(index: StepIndex, source: StepIndex, sourceClasses: Classification): Classification {
+  if (sourceClasses.counts.P) return classify(index);
+  const first = source.count - 1;
+  let project = -1;
+  for (let part = 0; part < first; part++) {
+    const type = source.type(part);
+    if (type === 'IFCWORKSCHEDULE' || type === 'IFCPROPERTYSETTEMPLATE') return classify(index);
+    if (type === 'IFCPROJECT' && project < 0) project = part;
+    if (type === 'IFCPROPERTYSET' && isOnePerOwnerPset(source.name(part) ?? '')) return classify(index);
+  }
+  return classify(index, selectPlanning(index, first, project), first);
+}
+
 /** Stap 1 tot en met 4. */
-export function classify(index: StepIndex, selection: PlanningSelection = selectPlanning(index)): Classification {
+export function classify(index: StepIndex, selection: PlanningSelection = selectPlanning(index), first = 0): Classification {
   const n = index.count;
   const { inD, workPlan } = selection;
   const isType = (i: number, t: string) => i >= 0 && index.type(i) === t;
@@ -413,7 +426,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       case 'calendar': return x >= 0 && inD[x] === 1 && isType(x, 'IFCWORKCALENDAR');
     }
   };
-  const structure = structureNames(index, selection.registerPsets);
+  const structure = structureNames(index, selection.registerPsets, first);
 
   // ── Stap 2: R ──
   const inR = new Uint8Array(n);
@@ -461,7 +474,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
         return false;
     }
   };
-  for (let i = 0; i < n; i++) {
+  for (let i = first; i < n; i++) {
     if (index.isEntity(i) && index.type(i).startsWith('IFCREL') && !inD[i] && fitsPattern(i)) inR[i] = 1;
   }
 
@@ -489,6 +502,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     return templateName === PSET.CustomFields ? structure.fields.has(name) : structure.codes.has(name);
   };
   const inOwn = new Uint8Array(n);
+  const owned: number[] = [];
   const memberFlag = new Uint8Array(n);
   const stack: number[] = [];
   const pinned = new Uint8Array(n);
@@ -508,12 +522,13 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   }
   for (const pset of ownedSets) pin(pset);
   pinnedPsets.sort((a, b) => a - b);
-  for (let i = 0; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
+  for (let i = first; i < n; i++) if (inD[i] || inR[i]) stack.push(i);
   while (stack.length > 0) {
     const x = stack.pop()!;
     if (x < 0 || inOwn[x]) continue;
     if (!inD[x] && !inR[x] && !WRITER_ENTITY_TYPES.has(index.type(x))) continue;
     inOwn[x] = 1;
+    owned.push(x);
     const t = index.type(x);
     const setName = t === 'IFCPROPERTYSET' || t === 'IFCPROPERTYSETTEMPLATE' ? index.name(x) ?? '' : '';
     const memberArg = t === 'IFCPROPERTYSET' && REGISTER_PSET_NAMES.has(setName) ? 4
@@ -565,20 +580,26 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     }
   }
   const inExt = new Uint8Array(n);
-  const seen = new Uint8Array(n);
   const walk = (start: number) => {
     stack.length = 0;
     stack.push(start);
     while (stack.length > 0) {
       const x = stack.pop()!;
-      if (x < 0 || seen[x]) continue;
-      seen[x] = 1;
-      if (inOwn[x]) inExt[x] = 1;
+      if (x < 0 || !inOwn[x] || inExt[x]) continue;
+      inExt[x] = 1;
       if (inD[x] || inR[x] || pinned[x]) continue; // Ext loopt niet door D ∪ R heen: die houden hun #id.
       for (let k = index.outStart(x); k < index.outEnd(x); k++) stack.push(index.outTarget(k));
     }
   };
-  for (let i = 0; i < n; i++) if (index.isEntity(i) && !inOwn[i]) walk(i);
+  for (const x of owned) {
+    if (inExt[x]) continue;
+    for (let k = index.inStart(x); k < index.inEnd(x); k++) {
+      const from = index.inSource(k);
+      if (from < 0 || !index.isEntity(from) || inOwn[from]) continue;
+      walk(x);
+      break;
+    }
+  }
   for (const s of extStarts) walk(s);
 
   // ── Uitkomst ──

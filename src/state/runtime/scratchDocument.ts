@@ -25,9 +25,13 @@ export interface ScratchHostEvent {
   readonly data?: unknown;
 }
 
-export function createScratchDocumentContext(hostEvents?: ScratchHostEvent[]): AppStoreContext {
+export function createScratchDocumentContext({ documentIds, hostEvents }: {
+  documentIds?: StoreRuntimeOptions['documentIds'];
+  hostEvents?: ScratchHostEvent[];
+} = {}): AppStoreContext {
   if (!contextFactory) throw new Error('De scratch-documentcontextfabriek is nog niet gekoppeld');
-  return contextFactory(hostEvents ? { hostEvent: (event, data) => { hostEvents.push({ event, data }); } } : { emitHostEvents: false });
+  return contextFactory({ documentIds,
+    ...(hostEvents ? { hostEvent: (event: HostEventName, data?: unknown) => { hostEvents.push({ event, data }); } } : { emitHostEvents: false }) });
 }
 
 interface ScratchRunResult<T> {
@@ -65,7 +69,7 @@ export function runInScratchDocument<T>(
   seed?: (s: AppState) => void,
 ): ScratchRunResult<T> {
   const hostEvents: ScratchHostEvent[] = [];
-  const ctx = createScratchDocumentContext(hostEvents);
+  const ctx = createScratchDocumentContext({ hostEvents });
   ctx.store.setState((s) => {
     hydratePayload(s, payload);
     if (docId !== undefined) {

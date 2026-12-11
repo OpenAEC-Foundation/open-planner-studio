@@ -96,6 +96,7 @@ export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRenam
   | { readonly kind: 'project-settings'; readonly edit: ProjectSettingsEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
+  if (proof.requiresWholePlanningProjection) return false;
   switch (intent.kind) {
     case 'rename': return true;
     case 'task-time': return !!(proof.taskSpans && proof.taskProperties && proof.recoveryPlan);
@@ -105,6 +106,11 @@ export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boole
     case 'calendars': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
     case 'project-settings': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
   }
+}
+
+export function proofCanWritePlanning(proof: RenameIndex): boolean {
+  return !!(proof.taskStructure && proof.taskStructure.lineOffset === undefined && proof.recoveryPlan
+    && (!proof.mixedPlanning || proof.storedProjectionInput));
 }
 
 const planEditFields = new Set(['tasks', 'writeMode']);
@@ -510,7 +516,7 @@ function sameFields(before: object, after: object, omit?: ReadonlySet<string>): 
   return left.length === right.length && left.every((key, index) => key === right[index] && sameWriteValue(a[key], b[key]));
 }
 
-function sameWriteValue(a: unknown, b: unknown): boolean {
+export function sameWriteValue(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) {
     return a.length === b.length && a.every((value, i) => has(b, i) && sameWriteValue(value, b[i]))

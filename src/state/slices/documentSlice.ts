@@ -5,7 +5,6 @@ import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
 import { copyTitle, openProjectNames } from '../copyTitle';
 import type { AppSliceFactory } from './types';
-import { generateId } from '@/utils/id';
 import { dropSourceCopyRequest, inheritSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import {
   capturePayload,
@@ -218,21 +217,20 @@ function saveWaitWithNotice(setShown: (shown: boolean) => void): () => Promise<v
   };
 }
 
-function initialDocumentRegistry(): Pick<DocumentSlice, 'documents' | 'activeDocumentId'> {
-  const id = generateId('doc');
+function initialDocumentRegistry(id: string): Pick<DocumentSlice, 'documents' | 'activeDocumentId'> {
   return { documents: [{ id, payload: null }], activeDocumentId: id };
 }
 
 export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
-  ...initialDocumentRegistry(),
+  ...initialDocumentRegistry(runtime.documentIds('doc')),
 
   newDocument: () => {
     runtime.finishPendingTextEdits();
     const state = get();
     const outgoing = capturePayload(state);
-    const newId = generateId('doc');
+    const newId = runtime.documentIds('doc');
     const activation = materializeLibraryBoundary({
-      payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+      payload: freshPayload(runtime.documentIds), companies: state.companies, pools: state.pools, mode: 'silent-switch',
     });
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);
@@ -252,7 +250,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const source = get();
     const src = capturePayload(source);
     const copyName = name ?? copyTitle(src.project.name, openProjectNames(source));
-    const newId = generateId('doc');
+    const newId = runtime.documentIds('doc');
     if (source.activeDocumentId) inheritSourceCopy(source.activeDocumentId, newId);
 
     const copy: DocumentPayload = {
@@ -372,9 +370,9 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     dropSourceCopyRequest(id);
 
     if (state.documents.length === 1) {
-      const newId = generateId('doc');
+      const newId = runtime.documentIds('doc');
       const activation = materializeLibraryBoundary({
-        payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+        payload: freshPayload(runtime.documentIds), companies: state.companies, pools: state.pools, mode: 'silent-switch',
       });
       set((s) => {
         removeSessionHistoryForDocumentFromState(s, id);

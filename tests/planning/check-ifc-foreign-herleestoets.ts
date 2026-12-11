@@ -10,14 +10,177 @@ import { readbackDifference } from './ifcReadbackEquality';
 import { ifcGuid, ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { readFileSync } from 'node:fs';
 import { installDeterminism } from './ifcPariteitKern';
-import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, mergeProblems, openForeign, shownAfterOpen, tryMerge } from './ifcMergeKern';
-import { writeIfcMerge, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, lossProbe, mergeProblems, openForeign, openForeignRaw, reopenPlain, shownAfterOpen, tryMerge } from './ifcMergeKern';
+import { prepareIfcWrite, writeIfcMerge, MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { planningCanon } from '@/services/ifc/foreign/planningCanon';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import { workCalendarSlots } from '@/services/ifc/ifcWorkControlSlots';
+import { carriesPlanningStamp } from '@/services/ifc/foreign/ownedPlanningStamp';
+import { openedTaskTimes } from '@/services/ifc/foreign/openDerivedTaskTimes';
+import { generateId } from '@/utils/id';
+import { handleIfcSaveRequest, WorkerMirrors } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { checkVoltooid } from './checkKit';
+import { SOURCES, withWall } from './ifcEigenKern';
 
 const reseed = installDeterminism();
 const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model.ifc', import.meta.url)));
 const opened = await openForeign(bytes);
 const source = opened.ifcSource!;
+
+{
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const raw = readFileSync(new URL('./fixtures/h7-tijden-oude-writer.ifc', import.meta.url), 'utf8');
+  const model = generatedModel(root, raw, 0), opened = await openForeign(model);
+  const task = opened.tasks.find(task => task.name === 'Taak Halfuur netto')!;
+  const pristine = await openForeignRaw(model);
+  const openTimes = openedTaskTimes(opened, pristine);
+  reseed(804);
+  const beforeVerification = generateId('proef');
+  reseed(804);
+  assert(openTimes.fromOpen({ kind: 'task', id: task.id, field: 'time', sub: 'earlyStart' }));
+  const afterVerification = generateId('proef');
+  const counterStart = 'proef-'.length + Date.now().toString(36).length + 4;
+  assert.equal(afterVerification, beforeVerification.slice(0, counterStart) + (Number(beforeVerification.slice(counterStart)) + 1),
+    'de herberekening voor de bewijsstap gebruikt de sessie-ID-bron niet');
+
+  const edited = await applyEdit(ordinaryEdits(opened).find(edit => edit.kind === 'hernoemen')!, cloneDomain(opened));
+  const stored = await prepareIfcWrite(edited, opened.ifcSource!, undefined, undefined, { checkRename: true });
+  const taskTime = (bytes: Uint8Array, id: number) => {
+    const index = scanForeignStep(bytes);
+    const chunk = index.refAt(index.chunkOf(String(id)), 11);
+    return { chunk, step: Number(index.id(chunk)), args: index.argTokens(chunk)! };
+  };
+  const seed = `task:${task.id}`;
+  const before = taskTime(model, opened.ifcSource!.stepIds[seed]);
+  const after = taskTime(stored.bytes, stored.source.stepIds[seed]);
+  const expected = `'${task.time.earlyStart}:00'`;
+  assert.notEqual(before.args[7], expected, 'de oude bron bevat een verouderde vroege start');
+  assert.equal(after.args[7], expected, 'de bewaakte writer schrijft de waarde van de herberekening');
+  assert.deepEqual(after.args.slice(14, 20), before.args.slice(14, 20), 'status en actuals blijven op hun plek');
+  assert.equal(after.args[4], before.args[4], 'de ingevoerde duur behoudt de bronwaarde');
+  assert.deepEqual(mergeProblems(model, stored.bytes, stored.foreignChanges ?? []), []);
+
+  const clean = await openForeign(SOURCES.eigen);
+  const cleanInput = await applyEdit(ordinaryEdits(clean).find(edit => edit.kind === 'hernoemen')!, cloneDomain(clean));
+  const output = await writeIfcMerge(cleanInput, clean.ifcSource!);
+  const cleanTask = clean.tasks.find(task => !task.childIds.length)!;
+  const cleanSeed = `task:${cleanTask.id}`;
+  const cleanTime = taskTime(SOURCES.eigen, clean.ifcSource!.stepIds[cleanSeed]);
+  const outputTime = taskTime(output, clean.ifcSource!.stepIds[cleanSeed]);
+  const probe = await lossProbe(SOURCES.eigen, cleanInput, output, true);
+  assert.deepEqual(probe.run(probe.o1), [], 'de uitgangsversie gaat zonder mutatie door de verliescontrole');
+  const expectedToken = (id: string, slot: number | 'ExactFloat') => id === cleanTask.id && slot === 7 ? expected : undefined;
+  const withToken = (slot: number, token: string) => probe.o1.map(line => line.id === outputTime.step
+    ? { ...line, args: line.args.map((arg, at) => at === slot ? token : arg) } : line);
+  const allowed = (slot: number, token: string) => !probe.run(withToken(slot, token), cleanInput, probe.o0, undefined, expectedToken).includes(cleanTime.chunk);
+  assert.notEqual(expected, cleanTime.args[7]);
+  assert(allowed(7, expected), 'alleen de verwachte afgeleide waarde is toegestaan');
+  assert(!allowed(7, `'${task.time.earlyStart.slice(0, 10)}T07:31:00'`),
+    'een andere afgeleide waarde wordt geweigerd, ook als CPM de fout bij heropenen zou overschrijven');
+  assert(!allowed(4, "'P0Y0M999D'"),
+    'de vrijstelling geldt niet voor de ingevoerde duur');
+
+  const analysis = probe.o0.find(line => line.type === 'IFCPROPERTYSET' && line.args[2] === "'OPS_Analysis'")!;
+  const analysisChunk = probe.index.chunkOf(String(analysis.id));
+  const property = probe.index.refsAt(analysisChunk, 4).find(chunk => probe.index.name(chunk) === 'ExactFloat')!;
+  const relation = probe.o0.find(line => line.type === 'IFCRELDEFINESBYPROPERTIES' && line.args[5] === `#${analysis.id}`)!;
+  const owner = probe.index.refAt(probe.index.chunkOf(String(relation.id)), 4);
+  const ownerId = Object.entries(clean.ifcSource!.stepIds).find(([key, id]) => key.startsWith('task:') && id === Number(probe.index.id(owner)))![0].slice(5);
+  const propertyId = Number(probe.index.id(property));
+  const float = "IFCTEXT('{\"FreeFloat\":[1.125,540]}')";
+  const allowedFloat = (value: string) => !probe.run(probe.o0.map(line => line.id === propertyId
+    ? { ...line, args: line.args.map((arg, at) => at === 2 ? value : arg) } : line), cleanInput, probe.o0, undefined,
+  (id, slot) => id === ownerId && slot === 'ExactFloat' ? float : undefined).includes(property);
+  assert.notEqual(probe.index.argTokens(property)![2], float);
+  assert(allowedFloat(float));
+  assert(!allowedFloat("IFCTEXT('{\"FreeFloat\":[1.125,541]}')"), 'de exacte minuten van het rekenslot worden meegetoetst');
+  console.log('OK herberekening bij openen: alleen de aangetoonde taaktijd vervangt het rekenslot');
+}
+
+{
+  const bytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/eigen-plus-model-oud-dubbel.ifc', import.meta.url)));
+  const opened = await openForeign(bytes);
+  const edit = plannerEdits(opened).find(edit => edit.kind === 'relatie-erbij')!;
+  const edited = await applyEdit(edit, cloneDomain(opened));
+  const document = 'oude dubbele planning';
+  const { response: save } = await handleIfcSaveRequest({ id: 1, job: { kind: 'merge', document, source: opened.ifcSource!, input: { ...edited, writeMode: 'merge' },
+    checkRename: true, keepRenameCandidate: true } }, new WorkerMirrors());
+  assert('result' in save && save.result.kind === 'merge');
+  const stored = save.result.prepared;
+  assert(carriesPlanningStamp(stored.bytes));
+  const withoutStamp = (bytes: Uint8Array) => new TextEncoder().encode(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+    .decode(bytes).replace(/\/\*OPS-PLANNING-PROOF [A-Za-z0-9._-]+(?: [0-9a-f]{64}){4}\*\/\r?\n(?=END-ISO-10303-21;)/, ''));
+  const shown = await openForeign(stored.bytes);
+  assert.equal(planningCanon(shown), planningCanon(await reopenPlain(edited)), 'de heropening draagt de kalendervorm die vóór de herberekening is gekozen');
+  assert.deepEqual(mergeProblems(bytes, withoutStamp(stored.bytes), stored.foreignChanges ?? []), []);
+
+  const mirrors = new WorkerMirrors();
+  const source = shown.ifcSource!;
+  await handleIfcSaveRequest({ id: 2, scanOpen: stored.bytes }, mirrors);
+  const { response: opening } = await handleIfcSaveRequest({ id: 3, bindOpening: { document, source, opening: 2 } }, mirrors);
+  assert('openingProof' in opening && opening.openingProof);
+  assert.equal(opening.openingProof.requiresWholePlanningProjection, true, 'gewijzigde rekendatums vragen een volledige projectie');
+  const nextEdit = plannerEdits(shown).find(edit => edit.kind === 'relatie-erbij')!;
+  const nextInput = await applyEdit(nextEdit, cloneDomain(shown));
+  const key = { document, source, index: opening.openingProof, fromOpen: true } as const;
+  const { response: next } = await handleIfcSaveRequest({ id: 4, planning: { ...key, input: { ...nextInput, writeMode: 'merge' } } }, mirrors);
+  assert('result' in next && next.result.kind === 'merge');
+  assert.equal(next.result.prepared.source.renameProof?.checked, 'planning');
+  assert(carriesPlanningStamp(next.result.prepared.bytes));
+  assert.deepEqual(mergeProblems(withoutStamp(stored.bytes), withoutStamp(next.result.prepared.bytes)), []);
+  assert.equal(planningCanon(await openForeign(next.result.prepared.bytes)), planningCanon(await reopenPlain(nextInput)));
+  console.log('OK relatietoevoeging: correcte letterlijke kalender en tweede opslag met bewijs na heropenen');
+}
+
+{
+  const file = new URL('./fixtures/oude-tags/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc', import.meta.url);
+  const bytes = withWall(new Uint8Array(readFileSync(file)));
+  const opened = await openForeign(bytes);
+  const move = plannerEdits(opened).find(edit => edit.kind === 'andere-ouder' && edit.label.startsWith('task-ifc-sN2Bb$VPJLVbN76lbxcpCT'))!;
+  const edited = await applyEdit(move, cloneDomain(opened));
+  const first = await prepareIfcWrite(edited, opened.ifcSource!, undefined, undefined, { checkRename: true });
+  const reopened = await openForeign(first.bytes);
+  const next = plannerEdits(reopened, 3).find(edit => edit.kind === 'andere-ouder')!;
+  const changed = await applyEdit(next, cloneDomain(reopened));
+  const output = await prepareIfcWrite(changed, reopened.ifcSource!, undefined, undefined, { checkRename: true });
+  assert.deepEqual(mergeProblems(first.bytes, output.bytes, output.foreignChanges ?? []), []);
+  assert.deepEqual((await openForeign(output.bytes)).baselines, reopened.baselines);
+  console.log('OK twee WBS-wijzigingen: oude baseline-ids volgen dezelfde IFC-identiteiten en baselinewaarden blijven gelijk');
+}
+
+{
+  const file = new URL('./fixtures/h7-kalender-oude-writer.ifc', import.meta.url);
+  const bytes = withWall(new Uint8Array(readFileSync(file)));
+  const opened = await openForeign(bytes);
+  const bands = (bytes: Uint8Array, step: number) => {
+    const index = scanForeignStep(bytes), calendar = index.chunkOf(String(step));
+    const slot = workCalendarSlots(index.argTokens(calendar)!).workingTimes;
+    return index.refsAt(calendar, slot).flatMap(time => index.refsAt(index.refAt(time, 3), 7).map(period => index.argTokens(period)));
+  };
+  for (const id of ['task-muic9xl8t5ie11', 'task-muic9xlgqeig12']) {
+    const remove = plannerEdits(opened).find(edit => edit.kind === 'taak-wissen' && edit.label.startsWith(id))!;
+    const edited = await applyEdit(remove, cloneDomain(opened));
+    const output = await prepareIfcWrite(edited, opened.ifcSource!, undefined, undefined, { checkRename: true });
+    const calendar = `cal:${opened.tasks.find(task => task.id === id)!.calendarId ?? opened.calendar.id}`;
+    const before = bands(bytes, opened.ifcSource!.stepIds[calendar]);
+    assert.equal(before.length, 2);
+    assert.deepEqual(bands(output.bytes, output.source.stepIds[calendar]), before);
+    assert.deepEqual(mergeProblems(bytes, output.bytes, output.foreignChanges ?? []), []);
+    assert.equal((await openForeign(output.bytes)).tasks.some(task => task.id === id), false);
+  }
+  console.log('OK wissen van de laatste urentaak behoudt de oude twee kalenderperioden');
+}
+
+{
+  const file = new URL('./fixtures/oude-tags/v2026.43.0-urentaak-10-villa-wassenaar.ifc', import.meta.url);
+  const raw = await openForeignRaw(withWall(new Uint8Array(readFileSync(file))));
+  const source = raw.ifcSource!;
+  assert.equal(source.opened, undefined);
+  const expected = await prepareIfcWrite(raw, source);
+  const stored = await prepareIfcWrite(raw, source, undefined, undefined, { checkRename: true });
+  assert.deepEqual(stored.bytes, expected.bytes);
+  console.log('OK de kale IFC-lezing behoudt de bewaakte bronvorm zolang de app niet heeft herberekend');
+}
 
 // E4: elke getelde handeling gebruikt een verse apppayload, inclusief WBS en bewerkingsherkomst.
 {

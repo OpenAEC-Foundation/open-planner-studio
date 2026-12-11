@@ -1,5 +1,5 @@
 import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
-import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { PreparedIfcWrite, RecoveryPlanRanges } from '@/services/ifc/foreign/ifcSource';
 import { writeRecoveryMarker } from '@/services/ifc/ifcRecoveryMarker';
 import { MAX_STEP_ID } from '@/services/ifc/foreign/stepScanner';
 import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
@@ -48,6 +48,16 @@ export function confirmRecordedPending(recorded: (documentId: string) => string 
 
 const decode = new TextDecoder('utf-8', { fatal: true });
 
+export function recoveryPlanningText(bytes: Uint8Array, layout: RecoveryPlanRanges, lineEnding: string): string {
+  const part = (start: number, end: number) => decode.decode(bytes.subarray(start, end));
+  const snapshot = layout.snapshot;
+  if (!snapshot) return part(0, layout.ownedEnd);
+  const rows = (keep: (start: number) => boolean) => snapshot.retained.filter(([start]) => keep(start))
+    .map(([start, end]) => part(start, end) + lineEnding).join('');
+  return part(0, snapshot.headerEnd) + rows(start => start < snapshot.ownedStart) + part(snapshot.ownedStart, layout.ownedEnd)
+    + rows(start => start >= layout.ownedEnd);
+}
+
 function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): RecoveryReplacementSnapshot | undefined {
   const replacement = pending.get(documentId)?.recovery;
   if (!replacement) return undefined;
@@ -70,7 +80,7 @@ function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): 
   }, seed => seed === 'recovery_foreign' ? layout.markerGuid : layout.relationGuid, layout.owner, `#${layout.project}`,
   { sha256: mark.sha256, byteLength: mark.byteLength });
   if (nextId - 1 > MAX_STEP_ID) return undefined;
-  return { ifc: decode.decode(candidate.bytes.subarray(0, layout.ownedEnd)) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
+  return { ifc: recoveryPlanningText(candidate.bytes, layout, candidate.source.lineEnding) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
     pendingSha256: candidate.sha256 };
 }
 

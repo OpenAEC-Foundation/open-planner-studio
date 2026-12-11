@@ -508,7 +508,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
     if (type === NESTS && relatingType === 'IFCTASK' && owner?.kind === 'task') {
       if (present.some(o => o.kind !== 'task')) return { unknown: 'een D-lid is geen taak van de planning' };
       if (same(was.children(owner.id), now.children(owner.id))) return NOTHING;
-      const moved = present.filter(o => now.parent(o) !== owner.id), stay = present.filter(o => !moved.includes(o));
+      const moved = present.filter(o => now.parent(o) !== owner.id), stay = present.filter(o => now.parent(o) === owner.id);
       const kept = keptTail(now.children(owner.id), stay.map(o => o.id));
       return leave(chunksOf([...moved, ...stay.filter(o => !kept.has(o.id))]));
     }
@@ -638,4 +638,30 @@ export function assignmentBindingProblems(source: StepIndex, sourceClasses: Pick
     }
   }
   return problems;
+}
+
+export function heldRelationProblems(source: StepIndex, cls: DepartureClasses, output: StepIndex, planning: PlanningChange): string[] {
+  const inD = cls.selection.inD;
+  const held = new Set<number>();
+  for (let part = 0; part < inD.length; part++) {
+    if (inD[part] !== 1) continue;
+    for (let ref = source.inStart(part); ref < source.inEnd(part); ref++) {
+      const relation = source.inSource(ref), type = source.type(relation);
+      if (cls.classes[relation] === 1 || !STRUCTURAL.has(type) || source.inArg(ref) !== relationRoles(type)!.related) continue;
+      held.add(relation);
+    }
+  }
+  if (!held.size) return [];
+  const departure = departuresOf(source, cls, planning);
+  const problems: string[] = [];
+  for (const relation of [...held].sort((a, b) => a - b)) {
+    const relating = source.refAt(relation, relationRoles(source.type(relation))!.relating);
+    const d = departure(relation);
+    if ('unknown' in d) {
+      if (relating >= 0 && inD[relating] === 1) problems.push(`#${source.id(relation)}: ${d.unknown}`);
+    } else if (d.leave.size || (relating >= 0 && inD[relating] === 1 && d.leaveAt?.size)) {
+      problems.push(`#${source.id(relation)} moet na deze wijziging leden loslaten`);
+    }
+  }
+  return problems.length ? problems : assignmentBindingProblems(source, cls, output, planning);
 }

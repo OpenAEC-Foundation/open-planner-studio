@@ -248,7 +248,9 @@ try {
   const anchor = store.getState().tasks.find(t => !t.childIds.length)!;
   store.getState().addTask({ name: 'Bewaakte tussenstap', position: { anchorId: anchor.id, where: 'below' } });
   store.getState().setProject({ name: 'Bewaakte tussenstap' });
+  InProcessWorker.bareCandidates = true;
   await store.getState().saveFile();
+  InProcessWorker.bareCandidates = false;
   assert.equal(store.getState().ifcSource?.renameProof?.checked, 'full');
   store.getState().setProject({ name: 'Na de bewaakte opslag' });
   const asked = requestKinds().length;

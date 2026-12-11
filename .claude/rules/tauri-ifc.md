@@ -407,7 +407,21 @@ reist met de id van haar voorganger in de lijst van de planner (`placed`; de res
 reeks), zodat een toewijzing die `moveAssignment` achter de toewijzingen van haar nieuwe taak zet (#1620) via het bewijs gaat.
 Een bron met structuurindeling heeft achter de eigen rijen alleen vreemde IFCRELASSIGNSTORESOURCE-rijen
 (`inspectNativeRenameSource`), dus geen behouden IFCRELASSIGNSTOPROCESS waarvan de binding kan verschuiven: de
-bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
+bindingscontrole van de bewaakte merge (`assignmentBindingProblems`) heeft op deze route niets te toetsen. Een gestempeld
+gemengd bestand kan wel bewaarde IFCRELASSIGNSTOPROCESS-rijen hebben. Het bewijs houdt hun toewijzingen vast op het app-id
+van de toewijzing, niet op taak en resource (`retainedAssignmentMembers`); is zo'n toewijzing weg, dan valt het bewijs af.
+`placeVerifiedOwnedRows` eist van de bewezen uitvoer wat de bewaakte merge eist (`heldRelationProblems`): geen bewaarde
+relatie hoeft een lid los te laten (`departuresOf`) en de bindingen kloppen (`assignmentBindingProblems`). Anders rekent
+de bewaakte merge. Het compacte herstelplan (`planningRecoveryRanges`) is een sluiting tot een vast punt: van elke rij die
+erin komt, het eigen blok en elke bewaarde rij, volgt het de uitgaande verwijzingen en de relaties die de planninglezer
+leest en naar die rij wijzen (IFCRELNESTS, IFCRELSEQUENCE, IFCRELDEFINESBYPROPERTIES, IFCRELASSIGNSTOCONTROL,
+IFCRELASSIGNSTOPROCESS; niet via hun owner history). Andere relaties, zoals IFCRELASSIGNSTOGROUP of een elementkoppeling,
+leest de lezer niet; het plan neemt ze niet op, en dus ook niet wat alleen via hen bereikbaar is. Raakt de sluiting
+modelinhoud, dan is er geen compact plan en schrijft de gewone herstelwriter. Daarna bewijst
+`recoverySnapshotReadsSamePlanning` het plan: elke rij die de lezer in het volledige bestand kiest (D uit `selectPlanning`
+en de registerpsets) staat erin, en geen gelezen relatie buiten het plan wijst naar een rij erin. Faalt dat, dan is er
+geen compact plan. `recoveryPlanningText` zet de bewaarde rijen in bestandsvolgorde vóór
+of na het eigen blok. Proef: `check-ifc-foreign-tweede-bewijs.ts`. Het herstelplan van een geplaatste kandidaat begint zijn markeringsrijen na het hoogste STEP-nummer van de
 eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier markeringsrijen niet onder `MAX_STEP_ID`,
 dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
@@ -512,7 +526,8 @@ vraag. Met de flag uit zijn verzoek en antwoord gelijk aan die van vóór de vra
 de worker de uitvoerbuffers en de eventuele index over (`ifcSaveProtocol.ts`). Het bronbewijs hoort bij de precieze
 vastgelegde bron van een document. Alleen een documentopening houdt maximaal één openingsscan vast in de
 mergeworker. De openpoging geeft het ontvangstbewijs vrij bij afronding, tenzij de activatie-abonnee het overneemt
-voor die precieze bron. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
+voor die precieze bron. Een overgenomen scan blijft bij dat document voor de bewaakte merge tot de bron wisselt,
+het document wordt vergeten of gesloten, of de worker stopt. Een externe relatielezing gebruikt geen vasthoudende scan. De client bevestigt een kandidaat
 zodra de bestandsplaatsing en de bronwissel gelukt
 zijn. Annuleren en een exportkopie houden het bevestigde bewijs in stand. Sluiten, vervangen en uitzetten van de vlag
 ruimen het bijbehorende bewijs op. Een inhoudelijke
