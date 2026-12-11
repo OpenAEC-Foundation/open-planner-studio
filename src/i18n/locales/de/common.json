@@ -13,7 +13,6 @@
     "dismiss": "Benachrichtigung schließen",
     "taskEditRevertBlocked": "Eine Änderung durch den MCP-Client oder eine Erweiterung kam dazwischen. Die davor vorgenommenen Vorgangsänderungen wurden nicht zurückgesetzt und bleiben als normale Schritte unter „Rückgängig“ erhalten.",
     "openFailed": "Datei konnte nicht geöffnet werden",
-    "fileDropRefused": "Nicht geöffnet: {{names}}. Die App öffnet nur IFC, XML, MPP, XER und CSV.",
     "fileDropBlocked": "Nicht geöffnet: {{names}}. Schließen Sie zuerst das geöffnete Fenster.",
     "csvInvalidDate": "CSV nicht geöffnet: nicht erkennbares Datum „{{value}}“ in CSV-Zeile {{row}}, Spalte „{{column}}“. Verwenden Sie JJJJ-MM-TT, TT-MM-JJJJ oder TT/MM/JJJJ.",
     "extGuideCallbackFailed": "Ein Schritt der Erweiterung {{name}} ist fehlgeschlagen. Die Anleitung läuft weiter.",
@@ -546,8 +545,6 @@
     "ifcForeignContentHint": "Öffnet auch eine IFC-Datei mit einem Gebäudemodell oder Daten anderer Programme. Sie können „Speichern unter“ für eine neue Datei, Speichern auf der Website, Herunterladen im Browser und Exportieren → IFC verwenden, auch ohne Gebäudemodell oder mit der Ressourcenbibliothek daneben (dann nur mit dem Terminplan). In Chrome und Edge speichert Speichern auch die geöffnete Datei selbst. Ändert ein anderes Programm diese Datei genau während des Speicherns, kann diese Änderung verloren gehen. In der Desktop-App speichert Speichern die geöffnete Datei selbst, wenn sie in Ihrem Benutzerordner liegt. Hat ein anderes Programm die Datei inzwischen geändert, bricht das Speichern ab, oder die App bewahrt diese Version als separate Kopie neben der Datei auf; nur eine Änderung im selben Augenblick kann noch verloren gehen. „Speichern unter“ über eine andere bestehende Datei in Ihrem Benutzerordner ersetzt diese Datei auf dieselbe Weise, auch wenn sie selbst ein Gebäudemodell oder Daten eines anderen Programms enthält. Auch ein Terminplan ohne Gebäudemodell darf eine solche Datei ersetzen. Exportieren → IFC ersetzt eine bestehende Datei, die Sie im Dialog wählen, auf dieselbe Weise, außer der Datei des Terminplans selbst. Nicht ersetzt werden eine Datei, die die App nicht lesen kann, und eine Datei mit einem zweiten Namen (einem Link). Unmittelbar vor dem Ersetzen vergleicht die App die Datei mit der Version, die sie nach Ihrer Auswahl gelesen hat: Wurde sie geändert, bricht das Speichern ab und die Datei bleibt, wie sie ist. Stellt sich die Version, die die App beiseitegelegt hat, doch als anders heraus, bewahrt sie diese als separate Kopie neben der Datei auf, mit einem Hinweis. Die Wiederherstellung des Gebäudemodells nach einem Absturz erfordert Zugriff auf die ursprüngliche Datei oder eine gespeicherte Kopie im Browser.",
     "foreignChangesQuestion": "Vor dem Speichern nachfragen, wenn IFC-Elemente außerhalb des Terminplans entfallen",
     "foreignChangesQuestionHint": "Für eine Datei mit einem Gebäudemodell. Ist dies aus, speichert die App sofort und meldet danach die Anzahl.",
-    "ifcx": "IFCX öffnen und speichern",
-    "ifcxHint": "Öffnet und speichert IFCX-Terminpläne. Ein Modell eines anderen Programms mit lokalen Bauteilen und ohne Terminplandaten können Sie als Grundlage für eine separate Terminplandatei öffnen. Speichern Sie diesen Terminplan selbst als IFCX, um die Modellverweise und die Bauteilverknüpfungen zu bewahren. Die Absturzwiederherstellung bewahrt die Modellverweise und Bauteilverknüpfungen. Sobald der Terminplan eine eigene beschreibbare IFCX-Datei hat, können Sie Automatisch speichern verwenden. In der Desktop-App können Sie bei Speichern unter zwischen IFC und IFCX wählen. IFCX ist noch in Entwicklung. Eine spätere Version kann eine Datei ablehnen, die Sie heute speichern. Eine P6-Quellarchiv-Datei (XER) oder eine mitgelieferte Ressourcenbibliothek bewahren Sie mit Exportieren → IFC.",
     "tourHint": "Wiederhole die einführende Tour durch die App.",
     "theme": "Design",
     "themeHint": "Das Farbschema der Benutzeroberfläche.",
@@ -2111,7 +2108,6 @@
       "noPlanning": "Diese IFCX-Datei enthält keine unterstützten Planungsdaten oder lokalen Bauteile."
     },
     "writeRefused": "Die IFCX-Datei wurde nicht geschrieben. Dieser Terminplan enthält Daten, die die App noch nicht in IFCX speichert, oder die Prüfung nach dem Schreiben hat einen Unterschied gefunden. Speichern Sie den Terminplan mit Exportieren → IFC.",
-    "flagOff": "Dies ist eine IFCX-Datei. Schalten Sie die experimentelle Funktion IFCX öffnen und speichern ein, um sie zu speichern. Hat der Terminplan keine IFCX-Modellverweise, können Sie ihn mit Speichern unter auch als IFC speichern.",
     "nameMismatch": "Dieser Name passt nicht zum Dateiformat des Terminplans. Wählen Sie einen Namen mit der Endung .ifc für IFC oder .ifcx für IFCX. In diese Datei wurde nichts geschrieben.",
     "saveAs": {
       "title": "Als IFCX speichern",

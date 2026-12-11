@@ -13,7 +13,6 @@
     "dismiss": "Zatvori obavijest",
     "taskEditRevertBlocked": "Promjena od MCP-klijenta ili proširenja stigla je u međuvremenu. Izmjene zadataka prije nje nisu poništene i ostaju kao obični koraci pod Poništi.",
     "openFailed": "Otvaranje datoteke nije uspjelo",
-    "fileDropRefused": "Nije otvoreno: {{names}}. Aplikacija otvara samo IFC, XML, MPP, XER i CSV.",
     "fileDropBlocked": "Nije otvoreno: {{names}}. Najprije zatvorite otvoreni prozor.",
     "csvInvalidDate": "CSV nije otvoren: nepoznat datum \"{{value}}\" u CSV retku {{row}}, stupcu \"{{column}}\". Upotrijebite gggg-mm-dd, dd-mm-gggg ili dd/mm/gggg.",
     "extGuideCallbackFailed": "Jedan korak proširenja {{name}} javio je grešku. Vodič se nastavlja.",
@@ -659,8 +658,6 @@
     "ifcForeignContentHint": "Otvara i IFC-datoteku s modelom zgrade ili podacima drugih programa. Možete koristiti „Spremi kao“ za spremanje u novu datoteku, spremanje na web-mjesto, preuzimanje u pregledniku i „Izvezi → IFC“, također bez modela zgrade ili uz biblioteku resursa (tada samo s rasporedom). U Chromeu i Edgeu „Spremi“ sprema i samu otvorenu datoteku. Ako drugi program promijeni ovu datoteku baš tijekom spremanja, ta promjena se može izgubiti. U aplikaciji za radnu površinu „Spremi“ sprema i otvorenu datoteku ako se nalazi u vašoj početnoj mapi. Ako je drugi program u međuvremenu promijenio datoteku, spremanje se zaustavlja ili aplikacija tu verziju čuva kao zasebnu kopiju pored datoteke; samo promjena u potpuno istom trenutku još može biti izgubljena. „Spremi kao“ preko neke druge postojeće datoteke u vašoj početnoj mapi zamjenjuje tu datoteku na isti način, i kad ona sama sadrži model zgrade ili podatke drugog programa. I raspored bez modela zgrade smije takvu datoteku zamijeniti. „Izvezi → IFC“ na isti način zamjenjuje postojeću datoteku koju odaberete u dijalogu, osim same datoteke rasporeda. Ne zamjenjuje se datoteka koju aplikacija ne može pročitati niti datoteka s drugim nazivom (veza). Neposredno prije zamjene aplikacija uspoređuje datoteku s verzijom koju je pročitala nakon vašeg izbora: ako se promijenila, spremanje se zaustavlja i datoteka ostaje kakva jest. Ako se verzija koju je aplikacija odložila ipak razlikuje, čuva je kao zasebnu kopiju pored datoteke, uz obavijest. Za oporavak modela zgrade nakon pada aplikacije potreban je pristup izvornoj datoteci ili spremljenoj kopiji u pregledniku.",
     "foreignChangesQuestion": "Pitaj prije spremanja ako se IFC-podaci izvan rasporeda brišu",
     "foreignChangesQuestionHint": "Za datoteku s modelom zgrade. Kada je ovo isključeno, aplikacija odmah sprema i poslije prikazuje broj.",
-    "ifcx": "Otvaranje i spremanje IFCX-a",
-    "ifcxHint": "Otvara i sprema IFCX-rasporede. Model drugog programa s lokalnim građevinskim elementima i bez podataka o rasporedu možete otvoriti kao osnovu za zasebnu datoteku rasporeda. Taj raspored sami spremite kao IFCX da biste sačuvali referencu na model i veze s građevinskim elementima. Oporavak od pada čuva reference na model i veze s građevinskim elementima. Kada raspored ima vlastitu datoteku IFCX u koju se može pisati, možete uključiti Automatsko spremanje. Na desktopu pri Spremi kao možete birati između IFC-a i IFCX-a. IFCX je još u razvoju. Kasnija verzija može odbiti datoteku koju danas spremite. Za očuvanje izvornog P6-arhiva (XER) ili ugrađene biblioteke resursa upotrijebite Izvoz → IFC.",
     "tourHint": "Ponovno prođite uvodni obilazak aplikacije.",
     "theme": "Tema",
     "themeHint": "Shema boja sučelja.",
@@ -2252,7 +2249,6 @@
       "noPlanning": "Ova IFCX-datoteka ne sadrži podržane podatke o rasporedu niti lokalne građevinske elemente."
     },
     "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
-    "flagOff": "Ovo je IFCX-datoteka. Uključite eksperimentalnu funkciju Otvaranje i spremanje IFCX-a da biste je spremili. Nema li raspored referencije na IFCX-model, možete je spremiti i kao IFC s Spremi kao.",
     "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
     "saveAs": {
       "title": "Spremi kao IFCX",

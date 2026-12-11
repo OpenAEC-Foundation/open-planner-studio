@@ -13,7 +13,6 @@
     "dismiss": "Luk meddelelse",
     "taskEditRevertBlocked": "En ændring fra MCP-klienten eller en udvidelse kom imellem. De opgaveændringer før den er ikke fortrudt og står som almindelige trin under Fortryd.",
     "openFailed": "Kunne ikke åbne filen",
-    "fileDropRefused": "Ikke åbnet: {{names}}. Appen åbner kun IFC, XML, MPP, XER og CSV.",
     "fileDropBlocked": "Ikke åbnet: {{names}}. Luk det åbne vindue først.",
     "csvInvalidDate": "CSV er ikke åbnet: ugyldig dato „{{value}}“ i CSV-række {{row}}, kolonne „{{column}}“. Brug åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
     "extGuideCallbackFailed": "Et trin fra udvidelsen {{name}} gav en fejl. Vejledningen fortsætter.",
@@ -546,8 +545,6 @@
     "ifcForeignContentHint": "Åbner også en IFC-fil med en bygningsmodel eller data fra andre programmer. Du kan bruge Gem som til en ny fil, gemme på webstedet, downloade i browseren og bruge Eksportér → IFC, også uden bygningsmodellen eller med ressourcebiblioteket ved siden af (så kun med tidsplanen). I Chrome og Edge gemmer Gem også selve den åbne fil. Ændrer et andet program denne fil præcis under gemningen, kan den ændring gå tabt. I desktop-appen gemmer Gem også selve den åbne fil, hvis den ligger i din hjemmemappe. Har et andet program ændret filen imens, stopper gemningen, eller også gemmer appen den version som en separat kopi ved siden af filen; kun en ændring på nøjagtig samme tidspunkt kan stadig gå tabt. Gem som over en anden eksisterende fil i din hjemmemappe erstatter den fil på samme måde, også når den selv indeholder en bygningsmodel eller data fra et andet program. Også en tidsplan uden bygningsmodel må erstatte sådan en fil. Eksportér → IFC erstatter på samme måde en eksisterende fil, du vælger i dialogen, undtagen planens egen fil. Filer, som appen ikke kan læse, og filer med et andet navn (et link), bliver ikke erstattet. Lige før erstatningen sammenligner appen filen med den version, den læste efter dit valg: er den ændret, stopper gemningen, og filen forbliver, som den er. Viser det sig, at den version appen flyttede til side alligevel er anderledes, gemmer appen den som separat kopi ved siden af filen, med en besked. Gendannelse af bygningsmodellen efter et nedbrud kræver adgang til den oprindelige fil eller en gemt kopi i browseren.",
     "foreignChangesQuestion": "Spørg før lagring, hvis IFC-elementer uden for tidsplanen fjernes",
     "foreignChangesQuestionHint": "Gælder en fil med en bygningsmodel. Er dette slået fra, gemmer appen med det samme og melder antallet bagefter.",
-    "ifcx": "Åbn og gem IFCX",
-    "ifcxHint": "Åbner og gemmer IFCX-tidsplaner. En model fra et andet program med lokale bygningsdele og uden planlægningsdata kan du åbne som grundlag for en separat tidsplanfil. Gem selv den tidsplan som IFCX for at bevare modelreferencen og koblingerne til bygningsdelene. Genoprettelse efter nedbrud bevarer modelreferencerne og koblingerne til bygningsdelene. Når tidsplanen har en egen skrivbar IFCX-fil, kan du bruge Automatisk gem. På desktoppen kan du ved Gem som vælge mellem IFC og IFCX. IFCX er stadig under udvikling. En senere version kan afvise en fil, du gemmer i dag. Et P6-kildearkiv (XER) eller et medleveret ressourcebibliotek gemmer du med Eksportér → IFC.",
     "tourHint": "Gennemgå appens introduktionsrundvisning igen.",
     "theme": "Tema",
     "themeHint": "Interfacets farveskema.",
@@ -2111,7 +2108,6 @@
       "noPlanning": "Denne IFCX-fil indeholder ingen understøttede planlægningsdata eller lokale bygningsdele."
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplan indeholder data, som appen endnu ikke gemmer i IFCX, eller kontrollen efter skrivningen fandt en forskel. Gem tidsplanen med Eksportér → IFC.",
-    "flagOff": "Dette er en IFCX-fil. Slå den eksperimentelle funktion Åbn og gem IFCX til for at gemme den. Har tidsplanen ingen IFCX-modelreferencer, kan du også gemme den som IFC med Gem som.",
     "nameMismatch": "Dette navn passer ikke til tidsplanens filformat. Vælg et navn, der slutter på .ifc til IFC eller .ifcx til IFCX. Der er ikke skrevet noget til denne fil.",
     "saveAs": {
       "title": "Gem som IFCX",

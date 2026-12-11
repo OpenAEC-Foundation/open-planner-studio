@@ -148,7 +148,7 @@ const { planRecoveryDelta, persistedRecoveryState } = await import('@/services/r
 const { recoveryNames } = await import('@/services/recovery/recoveryPaths');
 const { setSiteOpenAsker, setSiteSaveAsker, resetSiteAskers } = await import('@/services/fileAccess/siteDialogs');
 const { useAppStore } = await import('@/state/appStore');
-const { isActivePristine, siteSaveDefaultName, siteVersionCopyName } = await import('@/state/slices/fileSlice');
+const { isActivePristine, siteVersionCopyName } = await import('@/state/slices/fileSlice');
 const { changedOnDiskShown } = await import('@/state/openDocumentFor');
 const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
@@ -723,7 +723,6 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   eq('G13 not-found ⇒ entry uit Recent', !!recentP1(), false);
 
   // G14 — namen.
-  eq('G14 standaardnaam eindigt op .ifc', siteSaveDefaultName({ filePath: 'plan', project: S().project, xerImportMetadata: null }), 'plan.ifc');
   eq('G14 kopienaam behoudt de extensie', siteVersionCopyName('bron.xer', '3', 'bron (versie 3)'), 'bron (versie 3).xer');
   eq('G14 kopienaam zonder label', siteVersionCopyName('a.ifc', '2'), 'a (2).ifc');
 
@@ -913,7 +912,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
         calls.push({ fn: 'save', args: [{ isBytes: ArrayBuffer.isView(bytes), ...options }] });
         const text = new TextDecoder().decode(bytes);
         if (options.id === undefined) {
-          if (!/\.ifc$/i.test(options.name ?? '')) throw { code: 'soort_niet_toegestaan', message: 'Alleen .ifc mag hier.' };
+          if (!/\.ifc$/i.test(options.name ?? '') || /\.pdf\./i.test(options.name ?? '')) throw { code: 'soort_niet_toegestaan', message: 'Alleen .ifc mag hier.' };
           const f: FlatFile = { id: 100 + ++seq, name: options.name!, versions: [{ version: 1, data: text }] };
           files.set(String(f.id), f);
           return ref(f);
@@ -1077,6 +1076,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   S().addTask({ name: 'PDF-poging' });
   setSiteSaveAsker(async () => ({ kind: 'site', name: 'Variant.pdf' }));
   await S().saveFileAs();
+  eq('H4 Opslaan als geeft de naam de extensie van het document', st.saves().at(-1), { isBytes: true, name: 'Variant.pdf.ifc' });
   const kindNote = S().ui.notifications.at(-1);
   eq('H4 soort_niet_toegestaan ⇒ saveFailed met de tekst', [kindNote?.messageKey, kindNote?.detail], ['notifications.saveFailed', 'Alleen .ifc mag hier.']);
   eq('H4 soort_niet_toegestaan ⇒ blijft gewijzigd', S().isDirty, true);

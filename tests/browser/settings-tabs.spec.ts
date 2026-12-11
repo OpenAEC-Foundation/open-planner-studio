@@ -564,11 +564,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await expect(ifcToggle).toBeChecked();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(true);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-featureFlags') ?? '{}').ifcForeignContent)).toBe(true);
-  const ifcxToggle = gearExperimental.locator('[data-ops-feature-flag="ifcx"]');
-  await expect(ifcxToggle).not.toBeChecked();
-  await ifcxToggle.check();
-  await expect(ifcxToggle).toBeChecked();
-  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcx)).toBe(true);
+  await expect(gearExperimental.locator('[data-ops-feature-flag="ifcx"]')).toHaveCount(0);
   await gearDialog.locator('.modal-close-btn').click();
 
   // #804 stap 5 en 6: de statusbalk toont "Opslaan…" en daarna "Opgeslagen <tijd>". Een waarnemer noteert elke stand,

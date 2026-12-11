@@ -127,7 +127,7 @@ const GATES = { openen: 'grens', opslaan: 'gemeld' } as const;
 function verdict(label: keyof typeof GATES, ratio: number): { passed: boolean; line: string } {
   const measured = `IFCX-verhouding ${label}: ${ratio.toFixed(2)}`;
   if (GATES[label] === 'grens') return { passed: ratio <= MAX_RATIO, line: `${measured} (grens ${MAX_RATIO})` };
-  return { passed: true, line: `${measured} (gemeld, geen grens in deze PR; hoogstens ${MAX_RATIO} is een voorwaarde vóór standaard aan, knownbug 2350)` };
+  return { passed: true, line: `${measured} (gemeld, niet afgedwongen; streefwaarde hoogstens ${MAX_RATIO})` };
 }
 
 test(`de poort: openen boven ${MAX_RATIO} keer IFC is rood, opslaan boven ${MAX_RATIO} keer IFC is groen met de melding, want opslaan wordt in deze PR gemeten en niet afgedwongen`, () => {
@@ -181,7 +181,7 @@ function saveSteps(input: WriteIFCInput, stepMedian: number): void {
 }
 
 const saveInput = plan(SIZE);
-ratioTest(`opslaan als IFCX bij ${SIZE} taken wordt gemeten en gemeld met de uitsplitsing per stap, niet afgedwongen (hoogstens ${MAX_RATIO} keer IFC is een voorwaarde vóór standaard aan, knownbug 2350)`, 'opslaan', () => {
+ratioTest(`opslaan als IFCX bij ${SIZE} taken wordt gemeten en gemeld met de uitsplitsing per stap, niet afgedwongen (streefwaarde hoogstens ${MAX_RATIO} keer IFC)`, 'opslaan', () => {
   assert.equal(readIFC(writeIFC(saveInput)).tasks.length, SIZE);
   return { step: () => writeIFC(saveInput), ifcx: () => writeIfcx(saveInput, CLOCK) };
 }, 'opslaan als IFC', 'opslaan als IFCX', stepMedian => saveSteps(saveInput, stepMedian));
@@ -222,7 +222,7 @@ async function appRatioTest(
     }
     const ratio = median(ifcx) / median(step);
     console.log(`   CPU-tijd in ms, mediaan van ${ROUNDS}, volgorde om en om: IFC-document ${median(step).toFixed(0)}, IFCX-document ${median(ifcx).toFixed(0)}; belasting ${before} → ${loadNow()}`);
-    console.log(`IFCX-verhouding ${label}: ${ratio.toFixed(2)} (gemeld, niet afgedwongen; ${MAX_RATIO} is een voorwaarde vóór standaard aan, knownbug 2350)`);
+    console.log(`IFCX-verhouding ${label}: ${ratio.toFixed(2)} (gemeld, niet afgedwongen; streefwaarde hoogstens ${MAX_RATIO})`);
     console.log(`OK ${name}`);
   } catch (error) {
     failed++;
@@ -245,7 +245,6 @@ async function appRatioTest(
       const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker('auto') });
       const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx });
       computes[format] = worker.compute;
-      store.setState(s => { s.ui.featureFlags = { ifcx: true }; });
       const opened = format === 'ifcx' ? { content: '', bytes: files[format] } : { content: new TextDecoder().decode(files[format]) };
       await store.getState().openOpenedFile({ name: `meting.${format}`, ...opened, ref: { kind: 'path', path } });
       assert.equal(store.getState().filePath, path, `het ${format}-document is geopend`);

@@ -13,7 +13,6 @@
     "dismiss": "Chiudi notifica",
     "taskEditRevertBlocked": "Una modifica del client MCP o di un'estensione è intervenuta nel frattempo. Le modifiche all'attività fatte prima non sono state annullate e restano come normali passaggi sotto Annulla.",
     "openFailed": "Apertura del file non riuscita",
-    "fileDropRefused": "Non aperto: {{names}}. L’app apre solo IFC, XML, MPP, XER e CSV.",
     "fileDropBlocked": "Non aperto: {{names}}. Chiudi prima la finestra aperta.",
     "csvInvalidDate": "CSV non aperto: data non riconosciuta \"{{value}}\" nella riga CSV {{row}}, colonna \"{{column}}\". Usa aaaa-mm-gg, gg-mm-aaaa o gg/mm/aaaa.",
     "extGuideCallbackFailed": "Un passaggio dell’estensione {{name}} non è riuscito. La guida continua.",
@@ -659,8 +658,6 @@
     "ifcForeignContentHint": "Apre anche un file IFC con un modello di edificio o con dati di altri programmi. Puoi usare «Salva come» per un nuovo file, salvare sul sito, scaricare nel browser ed «Esporta» → «IFC», anche senza modello di edificio o con la libreria di risorse accanto (allora solo con la pianificazione). In Chrome ed Edge «Salva» salva anche il file aperto stesso. Se un altro programma modifica questo file esattamente durante il salvataggio, quella modifica può andare persa. Nell'app desktop «Salva» salva anche il file aperto stesso, se si trova nella tua cartella personale. Se nel frattempo un altro programma ha modificato il file, il salvataggio si ferma oppure l'app conserva quella versione come copia separata accanto al file; solo una modifica nello stesso identico istante può ancora andare persa. «Salva come» su un altro file esistente nella tua cartella personale sostituisce quel file allo stesso modo, anche se quel file contiene a sua volta un modello di edificio o dati di un altro programma. Anche una pianificazione senza modello di edificio può sostituire un file così. «Esporta» → «IFC» sostituisce allo stesso modo un file esistente che scegli nella finestra, tranne il file della pianificazione stessa. Non vengono sostituiti un file che l'app non sa leggere né un file con un secondo nome (un link). Subito prima di sostituirlo, l'app confronta il file con la versione letta dopo la tua scelta: se è cambiato, il salvataggio si ferma e il file resta com'è. Se la versione che l'app ha messo da parte risulta invece diversa, la conserva come copia separata accanto al file, con un avviso. Il ripristino del modello di edificio dopo un crash richiede l'accesso al file originale o a una copia salvata nel browser.",
     "foreignChangesQuestion": "Chiedi prima di salvare quando gli elementi IFC fuori dalla pianificazione vengono rimossi",
     "foreignChangesQuestionHint": "Per un file con un modello edilizio. Se disattivato, l'app salva subito e segnala poi il numero.",
-    "ifcx": "Apri e salva IFCX",
-    "ifcxHint": "Apre e salva pianificazioni IFCX. Puoi aprire un modello di un altro programma con elementi edilizi locali e senza dati di pianificazione, come base per un file di pianificazione separato. Salva poi tu la pianificazione come IFCX per conservare il riferimento al modello e i collegamenti agli elementi edilizi. Il recupero in caso di arresto anomalo conserva i riferimenti al modello e i collegamenti agli elementi. Quando la pianificazione ha un proprio file IFCX scrivibile, puoi usare il Salvataggio automatico. Su desktop, con Salva come puoi scegliere tra IFC e IFCX. IFCX è ancora in sviluppo. Una versione successiva potrebbe rifiutare un file che salvi oggi. Per conservare un archivio sorgente P6 (XER) o una libreria di risorse incorporata, usa Esporta → IFC.",
     "tourHint": "Rifai il tour introduttivo dell'app.",
     "theme": "Tema",
     "themeHint": "Lo schema di colori dell'interfaccia.",
@@ -2252,7 +2249,6 @@
       "noPlanning": "Questo file IFCX non contiene dati di pianificazione supportati né elementi edilizi locali."
     },
     "writeRefused": "Il file IFCX non è stato scritto. Questa pianificazione contiene dati che l'app non conserva ancora in IFCX, oppure il controllo dopo la scrittura ha trovato una differenza. Conserva la pianificazione con Esporta → IFC.",
-    "flagOff": "Questo è un file IFCX. Attiva la funzione sperimentale Apri e salva IFCX per salvarlo. Se la pianificazione non ha riferimenti a modelli IFCX, puoi salvarla anche come IFC con Salva come.",
     "nameMismatch": "Questo nome non corrisponde al formato della pianificazione. Scegli un nome che termina con .ifc per IFC o con .ifcx per IFCX. In questo file non è stato scritto nulla.",
     "saveAs": {
       "title": "Salva come IFCX",

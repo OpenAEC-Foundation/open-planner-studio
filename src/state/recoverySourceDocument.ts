@@ -2,7 +2,6 @@ import { isTauri } from '@/utils/platform';
 import type { DocumentPayload } from './documentContract';
 import type { AppState } from './appStoreFactory';
 import { ifcxSaveRevisionOf } from './documentSaveState';
-import { ifcxEnabled } from '@/utils/featureFlags';
 import { recoverySaveTarget } from './ifcForeignGuard';
 import { recoveryIfcSourceFields } from '@/services/recovery/recoveryIfcSource';
 import { pendingIfcSourceSha256 } from '@/services/recovery/recoveryPendingSource';
@@ -15,8 +14,8 @@ import { recentIdForHandle } from '@/services/fileAccess/recentFiles';
 import { saveTargetRef } from '@/services/fileAccess';
 
 /** De momentopname voor de hook: actuele bronmetadata, nooit een hash uit de serialisatiecache. */
-export function recoverySourceDocument(id: string, payload: DocumentPayload, enabled: boolean, withIfcx = false): RecoverySourceDocument {
-  const references = withIfcx && payload.ifcxReferences;
+export function recoverySourceDocument(id: string, payload: DocumentPayload, enabled: boolean): RecoverySourceDocument {
+  const references = payload.ifcxReferences;
   const copyRequired = !isTauri() && (!!payload.siteFileId || !payload.foreignSourceMark?.handle);
   const model = references && ifcxModelSession(references)?.ref;
   const targetRecentId = references && payload.fileHandle && recentIdForHandle(payload.fileHandle);
@@ -48,11 +47,10 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
 
 export function unchangedIfcxSaveTargets(
   documents: readonly RecoverySourceDocument[], before: Pick<AppState, 'documents'>,
-  current: Pick<AppState, 'documents' | 'getOpenDocumentPayloads' | 'ui'>,
+  current: Pick<AppState, 'documents' | 'getOpenDocumentPayloads'>,
 ): boolean {
   const linked = documents.filter(doc => doc.ifcx?.references);
   if (!linked.length) return true;
-  if (!ifcxEnabled(current.ui.featureFlags)) return false;
   const open = new Map(current.getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
   return linked.every(doc => {
     const payload = open.get(doc.id);

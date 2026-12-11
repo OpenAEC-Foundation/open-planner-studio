@@ -1,7 +1,6 @@
-import { saveTargetRef, type FileFilter, type SaveTargetFields } from '@/services/fileAccess';
+import type { FileFilter } from '@/services/fileAccess';
 import type { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FILE_FILTERS } from '@/services/formatRegistry';
-import { ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { isIfcxName } from '@/utils/filePath';
 import type { DocumentFileFormat } from './documentContractTypes';
 import type { IFCWriteInput } from './ifcSaveInput';
@@ -11,20 +10,9 @@ import type { ReadImportResult } from '@/services/importTypes';
 
 export type { DocumentFileFormat };
 
-type FormatOwner = { readonly fileFormat: DocumentFileFormat };
-type Flags = Readonly<FeatureFlagValues>;
-
 export const IFC_FILE_FILTERS: FileFilter[] = [{ name: 'IFC Files', extensions: ['ifc'] }];
 
 export { isIfcxName };
-
-export function outputFormat(document: FormatOwner, featureFlags: Flags): DocumentFileFormat {
-  return document.fileFormat === 'ifcx' && ifcxEnabled(featureFlags) ? 'ifcx' : 'ifc';
-}
-
-export function namesFollowFormat(document: FormatOwner, featureFlags: Flags): boolean {
-  return document.fileFormat === 'ifcx' || ifcxEnabled(featureFlags);
-}
 
 export function nameFitsFormat(name: string, format: DocumentFileFormat): boolean {
   return isIfcxName(name) === (format === 'ifcx');
@@ -54,12 +42,6 @@ export function ifcxInputWithoutXerArchive(input: IFCWriteInput): IFCWriteInput 
 export function fileNameWithFormat(base: string, format: DocumentFileFormat): string {
   return `${base}.${format}`;
 }
-
-export function ifcxWriteBlocked(document: FormatOwner & SaveTargetFields, featureFlags: Flags): boolean {
-  return document.fileFormat === 'ifcx' && !ifcxEnabled(featureFlags) && saveTargetRef(document) !== null;
-}
-
-export const IFCX_FLAG_OFF_NOTICE: NotifyInput = refusalNotice({ messageKey: 'ifcx.flagOff', dedupeKey: 'ifcx-flag-off' });
 
 export const IFCX_NAME_MISMATCH_NOTICE: NotifyInput = refusalNotice({ messageKey: 'ifcx.nameMismatch', dedupeKey: 'ifcx-name-mismatch' });
 

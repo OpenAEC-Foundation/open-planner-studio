@@ -13,7 +13,6 @@
     "dismiss": "Zavrieť oznámenie",
     "taskEditRevertBlocked": "Medzitým prišla zmena od klienta MCP alebo rozšírenia. Zmeny úloh vykonané skôr sa nevrátili späť. Zostávajú ako bežné kroky pod „Vrátiť späť“.",
     "openFailed": "Otvorenie súboru zlyhalo",
-    "fileDropRefused": "Neotvorené: {{names}}. Aplikácia otvára len IFC, XML, MPP, XER a CSV.",
     "fileDropBlocked": "Neotvorené: {{names}}. Najprv zatvorte otvorené okno.",
     "csvInvalidDate": "CSV sa neotvoril: nerozpoznateľný dátum „{{value}}“ v riadku CSV {{row}}, stĺpci „{{column}}“. Použite formát rrrr-mm-dd, dd-mm-rrrr alebo dd/mm/rrrr.",
     "extGuideCallbackFailed": "Krok rozšírenia {{name}} zlyhal. Sprievodca pokračuje.",
@@ -772,8 +771,6 @@
     "ifcForeignContentHint": "Otvorí aj súbor IFC so stavebným modelom alebo údajmi z iných programov. Môžete použiť „Uložiť ako“ do nového súboru, uložiť na web, stiahnuť v prehliadači a „Exportovať → IFC“, aj bez stavebného modelu alebo s knižnicou zdrojov vedľa (potom len s plánom). V prehliadačoch Chrome a Edge „Uložiť“ uloží aj samotný otvorený súbor. Ak iný program tento súbor zmení presne počas ukladania, táto zmena sa môže stratiť. V aplikácii pre počítač uloží „Uložiť“ otvorený súbor sám, ak sa nachádza vo vašom domovskom priečinku. Ak iný program súbor medzitým zmenil, ukladanie sa zastaví alebo aplikácia túto verziu uloží ako samostatnú kópiu vedľa súboru; stratiť sa môže už len zmena v presne tom istom okamihu. „Uložiť ako“ nad iným existujúcim súborom vo vašom domovskom priečinku ho nahradí rovnakým spôsobom, aj keď sám obsahuje stavebný model alebo údaje z iného programu. Takýto súbor môže nahradiť aj plán bez stavebného modelu. „Exportovať → IFC“ nahradí existujúci súbor, ktorý zvolíte v dialógu, rovnakým spôsobom, okrem samotného súboru plánu. Nenahradí sa súbor, ktorý aplikácia nedokáže prečítať, ani súbor s druhým názvom (pevný odkaz). Tesne pred nahradením aplikácia porovná súbor s verziou, ktorú prečítala po vašom výbere: ak sa zmenil, ukladanie sa zastaví a súbor zostane taký, aký je. Ak sa ukáže, že verzia, ktorú aplikácia odložila bokom, je predsa iná, uloží ju ako samostatnú kópiu vedľa súboru, s upozornením. Obnovenie stavebného modelu po páde vyžaduje prístup k pôvodnému súboru alebo k uloženej kópii v prehliadači.",
     "foreignChangesQuestion": "Pýtať sa pred uložením, ak sa IFC údaje mimo plánu odstránia",
     "foreignChangesQuestionHint": "Pri súbore s modelom budovy. Ak je to vypnuté, aplikácia uloží hneď a počet nahlási až potom.",
-    "ifcx": "Otvárať a ukladať IFCX",
-    "ifcxHint": "Otvára a ukladá plány IFCX. Model z iného programu s lokálnymi stavebnými prvkami a bez údajov o plánovaní môžete otvoriť ako základ pre samostatný súbor plánu. Plán uložte ručne ako IFCX, aby sa zachovali odkaz na model a väzby na stavebné prvky. Zotavenie zo zlyhania uchováva odkazy na modely a väzby na stavebné prvky. Keď má plán vlastný zapisovateľný súbor IFCX, môžete zapnúť „Automatické ukladanie“. Na počítači môžete pri „Uložiť ako“ zvoliť IFC alebo IFCX. IFCX je vo vývoji. Neskoršia verzia môže odmietnuť súbor, ktorý dnes uložíte. Zdrojový archív P6 (XER) alebo priloženú knižnicu zdrojov zachováte cez Exportovať → IFC.",
     "tourHint": "Znova prejdite úvodnú prehliadku aplikácie.",
     "theme": "Motív",
     "themeHint": "Farebná schéma používateľského rozhrania.",
@@ -2393,7 +2390,6 @@
       "noPlanning": "Tento súbor IFCX neobsahuje podporované údaje plánovania ani lokálne stavebné prvky."
     },
     "writeRefused": "Súbor IFCX nebol zapísaný. Tento plán obsahuje údaje, ktoré aplikácia zatiaľ neuchováva v IFCX, alebo kontrola po zápise zistila rozdiel. Uložte plán pomocou Exportovať → IFC.",
-    "flagOff": "Toto je súbor IFCX. Ak ho chcete uložiť, zapnite experimentálnu funkciu „Otvárať a ukladať IFCX“. Ak plán nemá odkazy na model IFCX, môžete ho tiež uložiť ako IFC pomocou „Uložiť ako“.",
     "nameMismatch": "Tento názov nezodpovedá formátu plánu. Vyberte názov s príponou .ifc pre IFC alebo .ifcx pre IFCX. Do tohto súboru sa nič nezapísalo.",
     "saveAs": {
       "title": "Uložiť ako IFCX",

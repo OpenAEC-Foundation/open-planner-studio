@@ -7660,23 +7660,6 @@ en noem het in je rapport of PR-tekst.
      `objectType` in `openaec::planning::activity` komt; dan schrijft `projection.ts` de naam uit de werksoort van de taak.
      Gezien bij het bouwen van F3-3 (`src/services/ifc/ifcx/fields/`). — S
 
-2350. **Voorwaarde vóór "IFCX standaard aan": opslaan als IFCX hoogstens vier keer IFC en hoogstens 4 s bij 10.000 taken.**
-     Besluit van de technisch eigenaar (#1183, ronde 7b), letterlijk: "De grens van vier op openen blijft hard. Opslaan
-     als IFCX wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen. "Opslaan als IFCX hoogstens vier keer
-     IFC en hoogstens 4 s bij 10.000 taken, zonder dat de app blokkeert" wordt een harde voorwaarde in knownbug 2350
-     voor standaard aan, met het snelheidswerk als eigen stap na vrijdag, met eigen meting. Weg 4 niet: de
-     zelfcontrole blijft in de opslag zolang F3-2 en F3-3 niet af zijn. Automatisch opslaan volgt dezelfde gemelde
-     verhouding; geen stapeling blijft hard." `tests/planning/check-ifcx-meting.ts` toetst openen als IFCX hard
-     (hoogstens vier keer openen als IFC, mediaan van vijf, volgorde om en om, in de alleenloop van de planningspool) en
-     meldt opslaan als IFCX met de regel `IFCX-verhouding opslaan: …` en de uitsplitsing per stap (`IFCX-stap opslaan,
-     …`). De meting van nu: in de CI 8,14 (715 tegen 5.822 ms, `27ea25c32`), op aia09-mp50 8,4 tot 9,0. De opbouw: met R5
-     doet opslaan drie STEP-rondgangen (een lezing van de invoer, het eigen bestand van de canonieke planning, en de
-     zelfcontrole met de publieke lezer); één rondgang kost al ongeveer twee keer opslaan als IFC. Richting voor de
-     eigen stap: de schrijver schrijft eerst het eigen bestand van zijn ruwe invoer en maakt pas canoniek als de
-     publieke lezer het weigert (twee rondgangen in het gewone geval), en de rondgang zelf sneller. De marge op openen
-     verschilt per runner: openen als IFC kostte in de CI 502 tot 698 ms; met de noemer van `9894f6236` was de groene
-     3,18 van `23814bad4` ongeveer 4,23. De meetregels staan in het planningsdeel dat de proef draait. — B
-
 2351. **IFCX in de app (F3-4): de lezer geeft de planning na de laadgrens terug, en past de laadgrens zelf niet meer
      toe.** Sinds #1183 ronde 8 (R6) gaan alleen de schrijver en zijn ene STEP-rondgang door de laadgrens
      (`payloadFromImport`, `buildWriteIFCInput`). `readIfcx` geeft de planning terug zoals ze in het bestand staat; bij
@@ -7798,7 +7781,7 @@ en noem het in je rapport of PR-tekst.
       archief. — B
 
 2389. **Het bestandstype (IFC of IFCX) kies je alleen in het opslagvenster van de desktop-app.** Alleen
-      `saveDocumentAsOnTurn` op de desktop met de flag `ifcx` biedt twee filters (`typeChoice`, `saveAsFileFilters` in
+      `saveDocumentAsOnTurn` op de desktop biedt twee filters (`typeChoice`, `saveAsFileFilters` in
       `src/state/slices/fileSlice.ts`). Waar het niet kan: (a) de browser: Chromium maakt het gekozen bestand in de
       opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899; bij een naam van het andere type schrijft
       de app daar de planning in het type van het document), en een IFCX-document schrijft
@@ -7827,12 +7810,12 @@ en noem het in je rapport of PR-tekst.
       want een bevestiging geldt één keer (`spendPlanOnlyConfirmation`); (d) de merge van een groot gebouwmodel rekent
       vóór het venster voor niets als de planner IFCX kiest. Na omzetting van een IFC2X3-bron naar IFCX gebruikt een
       latere opslag als IFC het schema uit Projectinstellingen, standaard IFC4X3_ADD2. IFC2X3 is geen schrijfbare keuze.
-      Richting: met de flag `ifcx` het type vóór het rekenen
+      Richting: het type vóór het rekenen
       kennen (bijvoorbeeld de vragen en de merge na het venster), wat de volgorde van main voor hetzelfde type verandert;
       een keuze van de eigenaar. Gevonden bij F3-5. — B (code; (a) tot en met (c) niet in een proef nagespeeld)
 
-2394. **IFCX in de browser: Opslaan als verbreekt de koppeling met het geopende bestand.** Met de experimentele
-      instelling voor IFCX aan opent Chrome of Edge een eigen `.ifcx`-bestand met een schrijfbare verwijzing, en
+2394. **IFCX in de browser: Opslaan als verbreekt de koppeling met het geopende bestand.** Chrome of Edge
+      opent een eigen `.ifcx`-bestand met een schrijfbare verwijzing, en
       Ctrl+S werkt dat bestand bij. Kiest de planner daarna *Opslaan als*, dan downloadt de app een kopie (in
       `fileSlice.ts` gaat een IFCX-document buiten de desktop-app via `saveNewBytesDialog`), en volgens de bouwer van
       de gids vervalt daarmee de schrijfbare koppeling: elke volgende Ctrl+S is weer een download. De uitleg bij die
@@ -7841,8 +7824,7 @@ en noem het in je rapport of PR-tekst.
       opslagdoel. Hoort bij 2389 (de typekeuze en de browser). De keuze van de route is gelezen in de code; het
       vervallen van de koppeling en de melding zijn gemeld en niet nagespeeld in een browser. Gevonden bij de
       herstelronde van de gids voor IFCX (#804, F3-7); de gids beschrijft het gedrag zoals het is. Richting: in de
-      browser het opslagvenster ook voor IFCX gebruiken, of de koppeling met het origineel houden na een download.
-      Vóór de flag `ifcx` standaard aan gaat. — S
+      browser het opslagvenster ook voor IFCX gebruiken, of de koppeling met het origineel houden na een download. — S
 2395. **XER-export: een ingevulde einddatum van het project gaat niet mee en staat niet in de verliesmelding.** Vult
       de planner bij *Projectinstellingen* een einddatum in die na de laatste taak ligt, terwijl *Speling rekenen tot
       de einddatum van het project* uit staat, dan laat de XER-schrijver die datum weg
@@ -7855,18 +7837,17 @@ en noem het in je rapport of PR-tekst.
 
 2396. **Een IFCX-bouwdeel waarvan de klasse alleen via lokale erfenis geldt, ontbreekt in de bronindex.**
       `readIfcxModelSource` leest bijdragen op hun letterlijk opgegeven pad. Het volgt geen `inherits` of
-      `children` om een klasse op een ander pad te bepalen. Vóór de IFCX-flag standaard aan gaat, de samengestelde
-      kindpaden en erfenis over meerdere lagen toetsen, ook bij een cyclus. — S (ontwerpstap fase 4, §6)
+      `children` om een klasse op een ander pad te bepalen. Nog te doen: de samengestelde kindpaden en erfenis
+      over meerdere lagen toetsen, ook bij een cyclus. — S (ontwerpstap fase 4, §6)
 
 2397. **De leestijd en het piekgeheugen voor een groot extern IFCX-model zijn onbekend.** De proef van
-      `readIfcxModelSource` gebruikt kleine bestanden. Meet vóór het standaard aanzetten van IFCX in CI
-      hoeveel tijd en geheugen het hashen, decoderen en indexeren van echte modellen met geometrie kost.
-      De meting onder 2350 gaat over het opslaan van een planning. — S (ontwerpstap fase 4, §4 en §6)
+      `readIfcxModelSource` gebruikt kleine bestanden. Nog te meten in CI: hoeveel tijd en geheugen het
+      hashen, decoderen en indexeren van echte modellen met geometrie kost. — S (ontwerpstap fase 4, §4 en §6)
 
 2404. **Een kring van ouders in een vreemde IFCX-planning kan taken zonder zichtbare wortel opleveren.**
       De import van `openaec::planning::activity.parent` controleert of elke ouder een taak is.
-      Twee taken die elkaar als ouder noemen voldoen daaraan. Vóór de IFCX-flag standaard aan gaat
-      de kring door de laadroute toetsen en bepalen hoe de planner die taken terugvindt. — S
+      Twee taken die elkaar als ouder noemen voldoen daaraan. Nog te doen: de kring door de laadroute
+      toetsen en bepalen hoe de planner die taken terugvindt. — S
 
 2405. **Een ongeldige veldwaarde op een tweede werkplan kan de import van het eerste werkplan weigeren.**
       De IFCX-lezer toetst de bekende velden voordat hij het werkplan kiest. Tel een overgeslagen werkplan
@@ -7881,9 +7862,9 @@ en noem het in je rapport of PR-tekst.
       `leftBehind`, zodat de planner ze vóór de eerste eigen opslag terugziet. — S
 
 2409. **Een ongebruikelijke alias van een IFCX-model kan buiten de bestandsvergelijking vallen.**
-      De app herkent het bronpad en de bestandsidentiteit die het platform teruggeeft. Controleer vóór
-      het standaard aanzetten ook aliassen op volumes zonder betrouwbare bestandsidentiteit en een
-      externe vervanging tussen de laatste controle en het plaatsen. — S (ontwerpstap fase 4, §6)
+      De app herkent het bronpad en de bestandsidentiteit die het platform teruggeeft. Nog niet
+      gecontroleerd: aliassen op volumes zonder betrouwbare bestandsidentiteit en een externe vervanging
+      tussen de laatste controle en het plaatsen. — S (ontwerpstap fase 4, §6)
 
 2410. **Bij opnieuw kiezen van een open IFCX-planning toont het tabblad de vorige modelcontrole.**
       De app controleert het buurmodel opnieuw. Als dezelfde versie van de planning al open is, activeert
@@ -7912,9 +7893,8 @@ en noem het in je rapport of PR-tekst.
       een STEP-kopie van de planning. Die kopie bevat de modelverwijzing en de bouwdeelkoppelingen niet, en de
       app meldt dat niet (de backupknop zegt *Backup gemaakt*). De IFCX-planning zelf en het model blijven
       ongewijzigd. *Exporteren → IFC*, met en zonder bibliotheekbestand, meldt het verlies; de tool
-      `planner_export_ifc` meldt het in haar antwoord zolang de flag `ifcx` aan staat. Zet de planner de
-      flag uit terwijl zo'n planning nog open is, dan ontbreken de koppelingen in de STEP-export en
-      ontbreekt ook die melding. Nog na te gaan: *Toepassen* in het IFC-paneel op zo'n planning. Vóór de flag `ifcx` standaard aan gaat: de backup van zo'n planning als IFCX schrijven en één
+      `planner_export_ifc` meldt het in haar antwoord. Nog na te gaan: *Toepassen* in het IFC-paneel op zo'n
+      planning. Richting: de backup van zo'n planning als IFCX schrijven en één
       plek kiezen waar elke STEP-kopie van zo'n document langs moet (`buildWriteIFCInput`). Neem daarbij het
       heropenen mee: een IFCX-backup staat in de backupmap en niet naast het model, dus de zoekactie naar het
       buurmodel vindt het model daar niet. Gevolgd in de code bij de review van #1320, ronde 3 en 4. — S
@@ -7931,9 +7911,8 @@ en noem het in je rapport of PR-tekst.
       herstelronde. Stopt het hele proces daartussen en ligt er al een herstelset van versie 6, dan laadt
       de app na herstart die oudere stand, zonder haar te vergelijken met de nieuwere planning op het
       schrijfdoel. Het opgeslagen bestand zelf is goed. Gevolgd in de code bij de review van #1325,
-      ronde 1; de proef onderbreekt vóór de manifestwrite en niet erna. Vóór de flag `ifcx` standaard
-      aan gaat: bij herstel de herstelde stand vergelijken met het schrijfdoel, met een proef die na de
-      plaatsing onderbreekt. — S
+      ronde 1; de proef onderbreekt vóór de manifestwrite en niet erna. Nog te doen: bij herstel de
+      herstelde stand vergelijken met het schrijfdoel, met een proef die na de plaatsing onderbreekt. — S
 
 2425. **Een vreemd IFCX-taakpad in de vorm van een eigen tekstpad kan de eerste opslag blokkeren.**
       Met het pad `t-0061` voor de eerste taak in `uitbreidingen.ifcx` opent de planning. Bij
@@ -7958,13 +7937,6 @@ en noem het in je rapport of PR-tekst.
       app als gewijzigd staan. De aanroep in `fileAutoSave.ts` geeft de tweede inhoudscontrole van
       `src/services/fileAccess/ownFileReplace.ts` niet mee. Vóór de flag `ifcForeignContent` standaard aan gaat
       moet ook Automatisch opslaan de inhoud na het opzijzetten opnieuw toetsen. — B
-
-2431. **Zet de planner de flag `ifcx` uit terwijl een ronde van Automatisch opslaan wacht, dan kan die ronde nog één keer IFCX schrijven.**
-      Een al gekozen ronde gebruikt de flag van het moment waarop ze begon. Wacht ze nog op schrijfrecht
-      of op haar beurt, en is de planning ongewijzigd met hetzelfde schrijfdoel, dan schrijft ze de
-      IFCX-planning nog één keer met de verwijzingen. Gevolgd in de code bij de review van #1325, ronde 3.
-      Vóór de flag `ifcx` standaard aan gaat: de actuele flag ook vlak vóór de plaatsing toetsen, met een
-      wachtende ronde als proef. — S
 
 2432. **Vervangt een extensie het document terwijl de automatische IFC-vraag openstaat, dan blijft de oude vraag staan.**
       Een extensie kan via `api.data.loadProject` de inhoud van het actieve tabblad vervangen terwijl

@@ -13,7 +13,6 @@
     "dismiss": "Stänga meddelandet",
     "taskEditRevertBlocked": "En ändring från MCP-klienten eller ett tillägg kom emellan. Uppgiftsändringarna som gjordes före den har inte ångrats och finns kvar som vanliga steg under Ångra.",
     "openFailed": "Det gick inte att öppna filen",
-    "fileDropRefused": "Öppnades inte: {{names}}. Appen öppnar bara IFC, XML, MPP, XER och CSV.",
     "fileDropBlocked": "Öppnades inte: {{names}}. Stäng det öppna fönstret först.",
     "csvInvalidDate": "CSV:n öppnades inte: oläsbart datum ”{{value}}” på CSV-rad {{row}}, kolumn ”{{column}}”. Använd åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
     "extGuideCallbackFailed": "Ett steg från tillägget {{name}} gav ett fel. Guiden fortsätter.",
@@ -546,8 +545,6 @@
     "ifcForeignContentHint": "Öppnar även en IFC-fil med en byggnadsmodell eller data från andra program. Du kan använda Spara som till en ny fil, spara på webbplatsen, ladda ner i webbläsaren och använda Exportera → IFC, även utan byggnadsmodell eller med biblioteket bredvid (då bara med tidsplanen). I Chrome och Edge sparar Spara också den öppnade filen själv. Ändrar ett annat program just den här filen medan du sparar, kan den ändringen gå förlorad. I skrivbordsappen sparar Spara också den öppnade filen själv om den ligger i din hemmapp. Har ett annat program ändrat filen under tiden, stoppar sparandet eller så behåller appen den versionen som en separat kopia bredvid filen; bara en ändring i exakt samma ögonblick kan ändå gå förlorad. Spara som över en annan befintlig fil i din hemmapp ersätter den filen på samma sätt, även om den filen själv innehåller en byggnadsmodell eller data från ett annat program. Även en tidsplan utan byggnadsmodell får ersätta en sådan fil. Exportera → IFC ersätter på samma sätt en befintlig fil som du väljer i dialogen, utom filen för tidsplanen själv. Filer som appen inte kan läsa och filer med ett andra namn (en länk) ersätts inte. Precis före ersättningen jämför appen filen med versionen den läste efter ditt val: har den ändrats stoppar sparandet och filen lämnas som den är. Visar sig versionen som appen flyttade undan ändå vara annorlunda, sparar appen den som en separat kopia bredvid filen, med ett meddelande. Återställning av byggnadsmodellen efter en krasch kräver åtkomst till den ursprungliga filen eller en sparad kopia i webbläsaren.",
     "foreignChangesQuestion": "Fråga före sparande när IFC-data utanför tidsplanen tas bort",
     "foreignChangesQuestionHint": "För en fil med en byggnadsmodell. När den här är av sparar appen direkt och rapporterar antalet efteråt.",
-    "ifcx": "Öppna och spara IFCX",
-    "ifcxHint": "Öppnar och sparar IFCX-tidsplaner. En modell från ett annat program med lokala byggdelar och utan tidsplandata kan du öppna som grund för en separat tidsplanfil. Spara den tidsplanen själv som IFCX för att behålla modellreferensen och kopplingarna till byggdelarna. Kraschskyddet behåller modellreferenserna och byggdelskopplingarna. När tidsplanen har en egen skrivbar IFCX-fil kan du använda Automatisk sparning. På skrivbordet kan du med Spara som välja mellan IFC och IFCX. IFCX är under utveckling. En senare version kan vägra en fil som du sparar i dag. Använd Exportera → IFC för att behålla ett P6-källarkiv (XER) eller ett inbäddat resursbibliotek.",
     "tourHint": "Gå igenom appens introduktionsrundtur igen.",
     "theme": "Tema",
     "themeHint": "Gränssnittets färgschema.",
@@ -2111,7 +2108,6 @@
       "noPlanning": "Den här IFCX-filen innehåller inga stödda tidsplansdata eller lokala byggdelar."
     },
     "writeRefused": "IFCX-filen skrevs inte. Den här tidsplanen innehåller data som appen ännu inte sparar i IFCX, eller så hittade kontrollen efter skrivningen en skillnad. Spara tidsplanen med Exportera → IFC.",
-    "flagOff": "Det här är en IFCX-fil. Slå på den experimentella funktionen Öppna och spara IFCX för att spara den. Har tidsplanen inga IFCX-modellreferenser kan du också spara den som IFC med Spara som.",
     "nameMismatch": "Namnet passar inte till tidsplanens filformat. Välj ett namn som slutar på .ifc för IFC eller på .ifcx för IFCX. Ingenting har skrivits till den här filen.",
     "saveAs": {
       "title": "Spara som IFCX",

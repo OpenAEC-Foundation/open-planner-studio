@@ -13,7 +13,6 @@
     "dismiss": "Bildirimi kapat",
     "taskEditRevertBlocked": "Bu sırada bir MCP-istemcisinden veya bir uzantıdan değişiklik geldi. Bundan önceki görev düzenlemeleri geri alınmadı ve Geri al altında normal adımlar olarak duruyor.",
     "openFailed": "Dosya açılamadı",
-    "fileDropRefused": "Açılmadı: {{names}}. Uygulama yalnızca IFC, XML, MPP, XER ve CSV dosyalarını açar.",
     "fileDropBlocked": "Açılmadı: {{names}}. Önce açık pencereyi kapatın.",
     "csvInvalidDate": "CSV açılmadı: okunamayan tarih \"{{value}}\" CSV satır {{row}}, sütun \"{{column}}\" içinde. yyyy-aa-gg, gg-aa-yyyy veya gg/aa/yyyy biçimini kullanın.",
     "extGuideCallbackFailed": "{{name}} uzantısının bir adımı başarısız oldu. Rehber devam ediyor.",
@@ -546,8 +545,6 @@
     "ifcForeignContentHint": "Ayrıca yapı modeli veya başka programların verilerini içeren bir IFC dosyasını da açar. Yeni bir dosyaya Farklı kaydet, siteye kaydetme, tarayıcıda indirme ve Dışa aktar → IFC kullanabilirsiniz; yapı modeli olmadan veya yanında kaynak kitaplığı varken de (o zaman yalnızca planlamayla). Chrome ve Edge'de Kaydet, açık dosyanın kendisini de kaydeder. Kaydetme sırasında başka bir program bu dosyayı tam o anda değiştirirse, o değişiklik kaybolabilir. Masaüstü uygulamasında, dosya ana klasörünüzdeyse Kaydet açık dosyanın kendisini kaydeder. Başka bir program dosyayı bu arada değiştirdiyse, kaydetme durur ya da uygulama o sürümü dosyanın yanına ayrı bir kopya olarak kaydeder; yalnızca tam aynı anda yapılan bir değişiklik yine kaybolabilir. Ana klasörünüzdeki başka bir mevcut dosyanın üzerine Farklı kaydet ile kaydetmek, o dosyanın üzerine aynı şekilde yazar; dosya kendisi bir yapı modeli ya da başka bir programın verilerini içerse bile. Yapı modeli olmayan bir planlama da böyle bir dosyanın üzerine yazabilir. Dışa aktar → IFC, pencerede seçtiğiniz mevcut bir dosyanın üzerine aynı şekilde yazar; planlamanın kendi dosyası hariç. Uygulamanın okuyamadığı dosyanın ve ikinci bir adı olan dosyanın (bir sabit bağlantı) üzerine yazılmaz. Üzerine yazmadan hemen önce uygulama dosyayı, seçiminizden sonra okuduğu sürümle karşılaştırır; dosya değiştiyse kaydetme durur ve dosya olduğu gibi kalır. Uygulamanın kenara aldığı sürüm yine de farklı çıkarsa, onu bir bildirimle birlikte dosyanın yanında ayrı bir kopya olarak saklar. Bir çökmeden sonra yapı modelini geri yüklemek, özgün dosyaya ya da tarayıcıda saklanan bir kopyaya erişim gerektirir.",
     "foreignChangesQuestion": "Planlamanın dışındaki IFC verileri kaldırılacaksa kaydetmeden önce sor",
     "foreignChangesQuestionHint": "Yapı modeli olan bir dosya için. Bu kapalıysa uygulama hemen kaydeder ve sayıyı sonradan bildirir.",
-    "ifcx": "IFCX'i aç ve kaydet",
-    "ifcxHint": "IFCX planlamalarını açar ve kaydeder. Yerel yapı öğeleri olan ve planlama verisi içermeyen başka bir programın modelini, ayrı bir planlama dosyası için başlangıç olarak açabilirsiniz. Bu planlamayı IFCX olarak kendiniz kaydedin; böylece model referansı ve yapı öğesi bağlantıları korunur. Çökme kurtarma model referanslarını ve yapı öğesi bağlantılarını saklar. Planlamanın kendi yazılabilir bir IFCX dosyası olduğunda Otomatik kaydet'i kullanabilirsiniz. Masaüstünde “Farklı kaydet”, IFC ile IFCX arasında seçim yapmanızı sağlar. IFCX hâlâ geliştirme aşamasında; sonraki bir sürüm bugün kaydettiğiniz dosyayı reddedebilir. Bir P6 kaynak arşivini (XER) veya gömülü bir kaynak kitaplığını saklamak için Dışa aktar → IFC kullanın.",
     "tourHint": "Uygulamanın tanıtım turunu tekrar yapın.",
     "theme": "Tema",
     "themeHint": "Arayüzün renk şeması.",
@@ -2111,7 +2108,6 @@
       "noPlanning": "Bu IFCX dosyası desteklenen planlama verisi veya yerel yapı öğeleri içermiyor."
     },
     "writeRefused": "IFCX dosyası yazılmadı. Bu planlama, uygulamanın henüz IFCX'te saklamadığı veriler içeriyor veya yazmadan sonraki kontrol bir fark buldu. Planlamayı Dışa aktar → IFC ile saklayın.",
-    "flagOff": "Bu bir IFCX dosyası. Kaydetmek için “IFCX'i aç ve kaydet” deneysel özelliğini açın. Planlamanın IFCX model referansı yoksa, “Farklı kaydet” ile IFC olarak da kaydedebilirsiniz.",
     "nameMismatch": "Bu ad planlamanın dosya biçimiyle eşleşmiyor. IFC için .ifc, IFCX için .ifcx ile biten bir ad seçin. Bu dosyaya hiçbir şey yazılmadı.",
     "saveAs": {
       "title": "IFCX olarak kaydet",

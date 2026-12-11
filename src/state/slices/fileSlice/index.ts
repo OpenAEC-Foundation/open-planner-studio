@@ -40,7 +40,7 @@ import {
 export type { ExportFormat };
 export { suggestedFileBase, type SaveDestination } from './shared';
 export {
-  isActivePristine, OPEN_WAIT_POLL_MS, saveErrorDetail, siteSaveDefaultName, siteVersionCopyName,
+  isActivePristine, OPEN_WAIT_POLL_MS, saveErrorDetail, siteVersionCopyName,
   withRecordedDatesNotice, xerImportNotice, openFailureNotices, importFailureNotice, p6xmlImportNotice,
   exportGoesToRecents, exportSplitsLostNotice, exportModelReferencesLostNotice, exportCostResourcesLostNotice,
   exportP6TruncatedNotice, exportInvalidXmlCharsNotice, exportCriticalHoursLostNotice,

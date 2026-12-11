@@ -13,7 +13,6 @@
     "dismiss": "Lukk melding",
     "taskEditRevertBlocked": "En endring fra MCP-klienten eller en utvidelse kom imellom. Aktivitetsendringene fra før er ikke tilbakeført og står som vanlige steg under «Angre».",
     "openFailed": "Kunne ikke åpne fil",
-    "fileDropRefused": "Ikke åpnet: {{names}}. Appen åpner bare IFC, XML, MPP, XER og CSV.",
     "fileDropBlocked": "Ikke åpnet: {{names}}. Lukk det åpne vinduet først.",
     "csvInvalidDate": "CSV ikke åpnet: ugjenkjennelig dato «{{value}}» på CSV-rad {{row}}, kolonne «{{column}}». Bruk åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
     "extGuideCallbackFailed": "Et steg fra utvidelsen {{name}} gav en feil. Veiledningen fortsetter.",
@@ -546,8 +545,6 @@
     "ifcForeignContentHint": "Åpner også en IFC-fil med en bygningsmodell eller data fra andre programmer. Du kan bruke «Lagre som» til en ny fil, lagre på siten, laste ned i nettleseren og bruke «Eksporter → IFC», også uten bygningsmodell eller med ressursbiblioteket ved siden av (da med bare tidsplanen). I Chrome og Edge lagrer «Lagre» også den åpne filen selv. Endrer et annet program denne filen akkurat mens det lagres, kan den endringen gå tapt. I skrivebordsappen lagrer «Lagre» også den åpne filen selv hvis den ligger i hjemmemappen din. Har et annet program endret filen i mellomtiden, stopper lagringen, eller så lagrer appen den versjonen som en egen kopi ved siden av filen; bare en endring i nøyaktig samme øyeblikk kan fortsatt gå tapt. «Lagre som» over en annen eksisterende fil i hjemmemappen din erstatter den filen på samme måte, også når den selv inneholder en bygningsmodell eller data fra et annet program. Også en tidsplan uten bygningsmodell kan erstatte en slik fil. «Eksporter → IFC» erstatter på samme måte en eksisterende fil du velger i vinduet, bortsett fra filen til tidsplanen selv. Filer som appen ikke kan lese, og filer med et annet navn (en lenke), blir ikke erstattet. Rett før erstatningen sammenligner appen filen med versjonen den leste etter valget ditt: er den endret, stopper lagringen, og filen blir som den er. Viser det seg at versjonen appen satte til side likevel er annerledes, lagrer den den som en egen kopi ved siden av filen, med en melding. Gjenoppretting av bygningsmodellen etter et krasj krever tilgang til den opprinnelige filen eller en lagret kopi i nettleseren.",
     "foreignChangesQuestion": "Spør før lagring når IFC-data utenfor tidsplanen fjernes",
     "foreignChangesQuestionHint": "For en fil med en bygningsmodell. Er dette av, lagrer appen med en gang og melder antallet etterpå.",
-    "ifcx": "Åpne og lagre IFCX",
-    "ifcxHint": "Åpner og lagrer IFCX-tidsplaner. En modell fra et annet program med lokale bygningsdeler og uten tidsplandata kan du åpne som grunnlag for en egen tidsplanfil. Lagre den tidsplanen selv som IFCX for å beholde modellreferansen og koblingene til bygningsdelene. Gjenoppretting ved brudd beholder modellreferansene og koblingene til bygningsdelene. Når tidsplanen har en egen skrivbar IFCX-fil, kan du bruke Automatisk lagring. På skrivebordet kan du velge mellom IFC og IFCX under Lagre som. IFCX er under utvikling. En senere versjon kan avvise en fil du lagrer i dag. En P6-kildearkiv (XER) eller et innebygd ressursbibliotek bevarer du med Eksporter → IFC.",
     "tourHint": "Ta appens introduksjonsomvisning på nytt.",
     "theme": "Tema",
     "themeHint": "Fargeskjemaet for grensesnittet.",
@@ -2111,7 +2108,6 @@
       "noPlanning": "Denne IFCX-filen inneholder ingen støttede tidsplandata eller lokale bygningsdeler."
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplanen inneholder data som appen ennå ikke lagrer i IFCX, eller kontrollen etter skrivingen fant en forskjell. Lagre tidsplanen med Eksporter → IFC.",
-    "flagOff": "Dette er en IFCX-fil. Slå på den eksperimentelle funksjonen Åpne og lagre IFCX for å lagre den. Har tidsplanen ingen IFCX-modellreferanser, kan du også lagre den som IFC med Lagre som.",
     "nameMismatch": "Dette navnet passer ikke til formatet for tidsplanen. Velg et navn som slutter på .ifc for IFC eller på .ifcx for IFCX. Det er ikke skrevet noe til denne filen.",
     "saveAs": {
       "title": "Lagre som IFCX",

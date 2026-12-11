@@ -32,11 +32,11 @@ export async function openDroppedFiles(
     });
     return;
   }
-  const { openable, refused } = splitDroppedFiles(files, options.readOptions);
+  const { openable, refused } = splitDroppedFiles(files);
   if (refused.length > 0) {
     store.getState().notify({
       severity: 'error',
-      messageKey: options.readOptions?.ifcx ? 'ifcx.fileDropRefused' : 'notifications.fileDropRefused',
+      messageKey: 'ifcx.fileDropRefused',
       params: { names: fileNameList(refused) },
       helpArticleId: 'howto-bestand-openen-en-opslaan',
       dedupeKey: 'file-drop-refused',
