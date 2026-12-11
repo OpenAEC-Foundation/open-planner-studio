@@ -35,6 +35,7 @@ import type {
 } from '@/types/taskGrid';
 import {  parseDate, parseInstant , dayOf } from '@/utils/dateUtils';
 import {
+  conversionNeedsPlacement,
   convertTaskDurationUnit,
   elapsedClockDuration,
   type ParsedTaskDuration,
@@ -92,6 +93,7 @@ export interface TaskEditPlanEnvironment {
   contourKeepsWork?: boolean;
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
+  placedStartOf?: (taskId: string) => string | null | undefined;
 }
 
 export interface PlannedTaskEdit {
@@ -376,20 +378,17 @@ function applyScheduleEdit(
     if (target === 'days' && workRuleApplies(task)
       && effectiveWorkRule(task, environment.defaultWorkRule) === 'FIXED_WORK') return failure('fixedWorkIsHours', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
-    const proposal = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment);
-    if (!proposal) return failure('durationConversionNotExact', edit);
-    task.time.durationUnit = proposal.unit;
-    if (proposal.unit === 'days') {
-      task.time.scheduleDuration = proposal.scheduleDuration ?? 0;
-      task.time.durationMinutes = undefined;
-    } else {
-      if (!Number.isFinite(environment.effectiveHoursPerDay) || environment.effectiveHoursPerDay <= 0) {
-        return failure('calendarHours', edit);
-      }
-      const minutes = proposal.durationMinutes ?? 0;
-      task.time.durationMinutes = minutes;
-      task.time.scheduleDuration = minutes / (environment.effectiveHoursPerDay * 60);
+    if (target === 'hours' && !(Number.isFinite(environment.effectiveHoursPerDay) && environment.effectiveHoursPerDay > 0)) {
+      return failure('calendarHours', edit);
     }
+    const placedStart = environment.placedStartOf?.(task.id);
+    if (placedStart === null && conversionNeedsPlacement(task, environment.effectiveCalendar, environment)) {
+      return failure('durationConversionNeedsCalculation', edit);
+    }
+    const conversion = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment, placedStart ?? undefined);
+    if (!conversion) return failure('durationConversionNotExact', edit);
+    Object.assign(task.time, conversion.time);
+    if (conversion.splitGaps) task.splitGaps = conversion.splitGaps;
     const finished = finishDurationEdit(task, timeBefore, environment, edit);
     if (!finished.ok) return finished;
     lost = finished.value;

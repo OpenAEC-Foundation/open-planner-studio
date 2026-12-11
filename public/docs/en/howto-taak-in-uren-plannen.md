@@ -26,11 +26,11 @@ This shows the *Duration unit* selector. Without the selector, you can still typ
 
 ### Convert several tasks at once
 
-1. Select the tasks in the Gantt chart or the table. A selected phase brings all its subtasks along, even when it is collapsed. Ctrl+A selects all visible tasks and phases, so the whole schedule.
+1. Select the tasks in the Gantt chart or the table. A selected phase brings all its subtasks along, even when it is collapsed. Ctrl+A selects all visible tasks and phases. To convert the whole schedule, clear any filter first: Ctrl+A does not select tasks the filter hides.
 2. Right-click one of the selected tasks and choose *Duration unit › Days* or *Duration unit › Hours*. Or, on the ribbon, choose *Planning › Scheduling mode › Duration* and then **In days** or **In hours**.
 3. Press **Calculate** (F5).
 
-The app converts each task as the *Duration unit* selector does, with the working time per day of the task's own calendar: 3 days on an 8-hour calendar become `24h`, 2.5 days on a 6-hour calendar `15h`. *Undo* reverts the whole conversion in one step. A task you select both directly and through its phase is converted once. The app skips hammocks and zero-duration milestones, because they have no duration of their own. A notification says how many tasks were converted and what was skipped. Without a selection the ribbon button *Duration* is disabled.
+The app converts each task as the *Duration unit* selector does, with the working time per day of the task's own calendar: 3 days on an 8-hour calendar become `24h`, 2.5 days on a 6-hour calendar `15h`. A task in progress keeps its progress, and a break stays where it is. In the OPS profile the conversion depends on the days the task falls on. The app uses the place **Calculate** would give the task, even if you have not calculated again yet. *Undo* reverts the whole conversion in one step. A task you select both directly and through its phase is converted once. The app skips hammocks and zero-duration milestones, because they have no duration of their own. A notification says how many tasks were converted and what was skipped. Without a selection the ribbon button *Duration* is disabled.
 
 ### Default new tasks to hours
 

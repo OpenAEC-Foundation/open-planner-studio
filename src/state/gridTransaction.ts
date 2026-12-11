@@ -74,6 +74,7 @@ import type {
 } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { placedStartOf } from '@/state/currentPlacement';
 import { refusalNotice, refusedNamesLine } from './refusalNotice';
 
 export interface PreparedGridMutation {
@@ -546,6 +547,7 @@ export function buildTaskEditPlanEnvironment(state: AppState, task: Task): TaskE
     customFieldDefs: state.customFieldDefs,
     contourKeepsWork: contourKeepsWork(task, state.project.defaultWorkRule),
     defaultWorkRule: state.project.defaultWorkRule,
+    placedStartOf: placedStartOf(state),
   };
 }
 

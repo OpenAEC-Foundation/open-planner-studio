@@ -3,6 +3,7 @@ import { createAppStoreContext } from '@/state/appStore';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import type { BuiltInProfileId } from '@/types/project';
 import type { Task } from '@/types/task';
+import type { CellEditIntent } from '@/types/taskGrid';
 import { createCheckKit } from './checkKit';
 
 const { eq, finish } = createCheckKit();
@@ -177,6 +178,98 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
   f.ctx.store.setState(state => { state.ui.notifications = []; });
   f.S().setTasksDurationUnit([f.ids.daySix, f.ids.hourProject], 'days');
   eq('al in dagen: niets te melden en geen stap', [keys(), f.S().historyEvents.length], [[], history]);
+}
+
+function weekContext(bands: Record<1 | 2 | 3 | 4 | 5, [number, number]>, startDate: string, statusDate?: string) {
+  const ctx = createAppStoreContext();
+  const S = ctx.store.getState;
+  S().setProject({ startDate, ...(statusDate ? { statusDate } : {}), schedulingProfile: builtInProfile('ops') });
+  const day = (weekday: 1 | 2 | 3 | 4 | 5) => [{ start: bands[weekday][0], end: bands[weekday][1] }];
+  const calendarId = S().addCalendar({
+    ...S().calendar, name: 'Week', hoursPerDay: 8, workDays: [1, 2, 3, 4, 5],
+    workTime: { byWeekday: { 1: day(1), 2: day(2), 3: day(3), 4: day(4), 5: day(5), 6: [], 7: [] } },
+  });
+  const taskOf = (id: string): Task => S().tasks.find(t => t.id === id)!;
+  const addDays = (name: string, days: number): string => {
+    const id = S().addTask({ name });
+    S().setTaskCalendar(id, calendarId);
+    S().updateTask(id, { time: { ...taskOf(id).time, durationUnit: 'days', scheduleDuration: days, durationMinutes: undefined } });
+    return id;
+  };
+  return { ctx, S, taskOf, addDays };
+}
+
+const FULL: [number, number] = [420, 900];
+
+{
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: [420, 780] }, '2027-06-11', '2027-06-11T11:30');
+  const id = w.addDays('Afwerken', 1);
+  w.S().runCPM();
+  w.S().setTaskProgress(id, 0.75);
+  w.S().runCPM();
+  eq('lopend: voorwaarde 75 % op een vrijdag van 6 uur', [w.taskOf(id).time.completion, !!w.taskOf(id).time.actualStart], [0.75, true]);
+  const viaCell = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: [420, 780] }, '2027-06-11', '2027-06-11T11:30');
+  const cellId = viaCell.addDays('Afwerken', 1);
+  viaCell.S().runCPM();
+  viaCell.S().setTaskProgress(cellId, 0.75);
+  viaCell.S().runCPM();
+
+  w.S().setTasksDurationUnit([id], 'hours');
+  const time = w.taskOf(id).time;
+  eq('lopend: 1 dag op de vrijdag wordt 6 uur, voortgang blijft 75 % en de rest 1,5 uur',
+    [time.durationUnit, time.durationMinutes, time.completion, time.remainingMinutes, time.actualFinish ?? null],
+    ['hours', 360, 0.75, 90, null]);
+  w.S().runCPM();
+  eq('lopend: na F5 nog niet voltooid', [w.taskOf(id).time.completion, w.taskOf(id).time.actualFinish ?? null, w.taskOf(id).status], [0.75, null, 'STARTED']);
+  w.S().setTasksDurationUnit([id], 'days');
+  eq('lopend: terug naar 1 dag met 75 %', [w.taskOf(id).time.durationUnit, w.taskOf(id).time.scheduleDuration, w.taskOf(id).time.completion], ['days', 1, 0.75]);
+
+  const cell = { kind: 'cell-edit', taskId: cellId, columnId: 'task.time.durationUnit', route: 'task-schedule', value: 'hours' } as unknown as CellEditIntent;
+  const res = viaCell.S().runGridMutation([cell]);
+  const cellTime = viaCell.taskOf(cellId).time;
+  eq('lopend via de tabelcel: dezelfde omzetting',
+    [res.ok, cellTime.durationMinutes, cellTime.completion, cellTime.remainingMinutes, cellTime.actualFinish ?? null], [true, 360, 0.75, 90, null]);
+}
+
+{
+  const short: [number, number] = [420, 600];
+  const w = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: short, 5: short }, '2027-06-10');
+  const id = w.addDays('Gevel', 2);
+  w.S().runCPM();
+  eq('onderbreking: voorwaarde', w.S().setTaskSplits(id, [{ kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 }]), null);
+  w.S().runCPM();
+  const finish = w.taskOf(id).time.earlyFinish;
+  w.S().setTasksDurationUnit([id], 'hours');
+  eq('onderbreking: do 3 u werk, vr 3 u pauze, ma 8 u werk',
+    [w.taskOf(id).time.durationMinutes, w.taskOf(id).splitGaps?.map(g => [g.afterMinutes, g.gapMinutes, g.source])],
+    [660, [[180, 180, 'user']]]);
+  w.S().runCPM();
+  eq('onderbreking: het einde blijft maandag', w.taskOf(id).time.earlyFinish, finish);
+  w.S().setTasksDurationUnit([id], 'days');
+  eq('onderbreking: terug naar dagen', [w.taskOf(id).time.scheduleDuration, w.taskOf(id).splitGaps?.map(g => [g.afterMinutes, g.gapMinutes])], [2, [[480, 480]]]);
+}
+
+{
+  const friday: [number, number] = [420, 720];
+  const stale = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: friday }, '2027-06-10');
+  const fresh = weekContext({ 1: FULL, 2: FULL, 3: FULL, 4: FULL, 5: friday }, '2027-06-10');
+  const moveToFriday = (w: ReturnType<typeof weekContext>, id: string) => {
+    const cell = { kind: 'cell-edit', taskId: id, columnId: 'task.time.start', route: 'task-schedule', value: '2027-06-11' } as unknown as CellEditIntent;
+    return w.S().runGridMutation([cell]).ok;
+  };
+  const a = stale.addDays('Stort', 1);
+  stale.S().runCPM();
+  const b = fresh.addDays('Stort', 1);
+  fresh.S().runCPM();
+  eq('verouderd: voorwaarde start naar vrijdag', [moveToFriday(stale, a), moveToFriday(fresh, b)], [true, true]);
+  fresh.S().runCPM();
+  eq('verouderd: voorwaarde getoonde start nog donderdag, na F5 vrijdag',
+    [stale.S().scheduleStale, stale.taskOf(a).time.earlyStart?.slice(0, 10), fresh.taskOf(b).time.earlyStart?.slice(0, 10)],
+    [true, '2027-06-10', '2027-06-11']);
+  stale.S().setTasksDurationUnit([a], 'hours');
+  fresh.S().setTasksDurationUnit([b], 'hours');
+  eq('verouderd: rekent met de plek na F5, 5 uur op vrijdag',
+    [stale.taskOf(a).time.durationMinutes, fresh.taskOf(b).time.durationMinutes], [300, 300]);
 }
 
 finish('check-duureenheid-omzetten');

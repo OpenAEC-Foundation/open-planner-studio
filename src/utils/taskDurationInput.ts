@@ -1,15 +1,15 @@
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
-import { durationMinutesOf, elapsedMinutesOf } from '@/engine/scheduler/duration';
+import { durationMinutesOf, elapsedMinutesOf, minutesPerWorkDay } from '@/engine/scheduler/duration';
 import { parseInstant } from '@/utils/dateUtils';
 import { parseFlexibleDecimal } from '@/utils/decimalInput';
 import type { WorkCalendar } from '@/types/calendar';
 import type { EffectiveSchedulingOptions } from '@/types/project';
-import type { Task, TaskDurationUnit } from '@/types/task';
+import type { Task, TaskDurationUnit, TaskSplitGap, TaskTime } from '@/types/task';
 import type { DurationDisplay } from '@/types/view';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { shownStart } from '@/utils/taskDates';
-import { durationHoursPerDay } from '@/utils/taskDuration';
+import { durationHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 
 export interface ParsedTaskDuration {
   unit: TaskDurationUnit;
@@ -121,8 +121,9 @@ function trimDecimals(n: number): string {
   return n.toFixed(6).replace(/(?:\.0+|(\.\d*?)0+)$/, '$1');
 }
 
-function conversionStart(task: Task, engine: CalendarEngine): Date {
-  return engine.nextWorkInstant(parseInstant(shownStart(task)));
+function conversionStart(task: Task, engine: CalendarEngine, placedStart?: string): Date {
+  const start = placedStart && !task.time.actualStart ? placedStart : shownStart(task);
+  return engine.nextWorkInstant(parseInstant(start));
 }
 
 type DurationMeasure = Pick<EffectiveSchedulingOptions, 'workdayDurationMeasure'>;
@@ -198,11 +199,147 @@ function proposeFixedDayConversion(task: Task, target: TaskDurationUnit, engine:
   return { unit: 'days', scheduleDuration, explicitUnit: true };
 }
 
+export interface TaskUnitConversion {
+  time: TaskTime;
+  splitGaps?: TaskSplitGap[];
+}
+
+export function timeWithParsedDuration(time: TaskTime, parsed: ParsedTaskDuration, calendar: WorkCalendar): TaskTime {
+  const next: TaskTime = { ...time, durationUnit: parsed.unit };
+  if (parsed.unit === 'days') {
+    next.scheduleDuration = parsed.scheduleDuration ?? 0;
+    next.durationMinutes = undefined;
+  } else {
+    const minutes = parsed.durationMinutes ?? 0;
+    next.durationMinutes = minutes;
+    next.scheduleDuration = hourTaskScheduleDuration(minutes, calendar);
+  }
+  return next;
+}
+
+function countsWorkdaysOn(task: Task, engine: CalendarEngine, measure: DurationMeasure): boolean {
+  return engine.isHourMode
+    && taskCountsInWorkdays({ time: { durationUnit: 'days', durationType: task.time.durationType } }, measure);
+}
+
+export function conversionNeedsPlacement(task: Task, calendar: WorkCalendar, measure: DurationMeasure): boolean {
+  if (task.time.actualStart) return false;
+  return countsWorkdaysOn(task, new CalendarEngine(calendarForEngine(calendar)), measure);
+}
+
 export function convertTaskDurationUnit(
   task: Task,
   target: TaskDurationUnit,
   calendar: WorkCalendar,
   measure: DurationMeasure,
-): ParsedTaskDuration | null {
-  return proposeTaskDurationConversion(task, target, calendar, measure);
+  placedStart?: string,
+): TaskUnitConversion | null {
+  if (target === task.time.durationUnit) return null;
+  const engine = new CalendarEngine(calendarForEngine(calendar));
+  if (!engine.isHourMode) return null;
+  if (countsWorkdaysOn(task, engine, measure)) return convertOnWorkdayAxis(task, target, calendar, engine, placedStart);
+  const parsed = proposeTaskDurationConversion(task, target, calendar, measure);
+  return parsed ? { time: timeWithParsedDuration(task.time, parsed, calendar) } : null;
+}
+
+interface WalkAxis {
+  at: (position: number) => Date | null;
+  positionOf: (instant: Date) => number;
+}
+
+const AXIS_EPS = 1e-6;
+
+function axisOfWork(work: number, gaps: readonly TaskSplitGap[]): number {
+  let axis = work;
+  for (const gap of gaps) if (gap.afterMinutes < axis - AXIS_EPS) axis += gap.gapMinutes;
+  return axis;
+}
+
+function workOfAxis(axis: number, gaps: readonly TaskSplitGap[]): number {
+  let work = axis;
+  for (const gap of gaps) {
+    if (gap.afterMinutes + gap.gapMinutes <= axis + AXIS_EPS) work -= gap.gapMinutes;
+    else if (gap.afterMinutes < axis) work -= axis - gap.afterMinutes;
+  }
+  return work;
+}
+
+function convertOnWorkdayAxis(
+  task: Task, target: TaskDurationUnit, calendar: WorkCalendar, engine: CalendarEngine, placedStart?: string,
+): TaskUnitConversion | null {
+  const start = conversionStart(task, engine, placedStart);
+  const slot = minutesPerWorkDay(engine.hoursPerDay);
+  if (Number.isNaN(start.getTime()) || !(slot > 0)) return null;
+  const dayAxis: WalkAxis = {
+    at: (position) => {
+      const end = engine.addMeasuredWorkdaysChecked(start, position / slot);
+      return end.capped ? null : end.date;
+    },
+    positionOf: (instant) => engine.measuredWorkdaysBetween(start, instant) * slot,
+  };
+  const minuteAxis: WalkAxis = {
+    at: (position) => engine.addWorkMinutes(start, position),
+    positionOf: (instant) => engine.workMinutesBetween(start, instant),
+  };
+  const toHours = target === 'hours';
+  const [from, to] = toHours ? [dayAxis, minuteAxis] : [minuteAxis, dayAxis];
+  const round = toHours
+    ? (position: number) => Math.round(position)
+    : (position: number) => Number((position / slot).toFixed(6)) * slot;
+  const map = (position: number): number | null => {
+    if (position <= 0) return 0;
+    const instant = from.at(position);
+    if (!instant || Number.isNaN(instant.getTime())) return null;
+    const mapped = round(to.positionOf(instant));
+    return Number.isFinite(mapped) ? mapped : null;
+  };
+
+  const size = toHours ? task.time.scheduleDuration * slot : task.time.durationMinutes ?? 0;
+  if (!Number.isFinite(size) || size < 0) return null;
+  const gaps = [...(task.splitGaps ?? [])]
+    .filter(gap => gap.source !== 'leveling')
+    .sort((a, b) => a.afterMinutes - b.afterMinutes);
+  const newGaps: TaskSplitGap[] = [];
+  for (const gap of gaps) {
+    const after = map(gap.afterMinutes);
+    const end = map(gap.afterMinutes + gap.gapMinutes);
+    if (after === null || end === null || !(end > after)) return null;
+    newGaps.push({ ...gap, afterMinutes: after, gapMinutes: end - after });
+  }
+  const span = map(axisOfWork(size, gaps));
+  if (span === null) return null;
+  const newSize = workOfAxis(span, newGaps);
+  if (size > 0 && !(newSize > 0)) return null;
+
+  const time: TaskTime = { ...task.time, durationUnit: target };
+  if (toHours) {
+    time.durationMinutes = newSize;
+    time.scheduleDuration = hourTaskScheduleDuration(newSize, calendar);
+  } else {
+    time.scheduleDuration = Number((newSize / slot).toFixed(6));
+    time.durationMinutes = undefined;
+  }
+
+  const c = task.time.completion;
+  const running = (c > 0 || !!task.time.actualStart) && c < 1 && !task.time.actualFinish;
+  if (running && size > 0) {
+    const remaining = toHours
+      ? (task.time.remainingTime ?? task.time.scheduleDuration * (1 - c)) * slot
+      : task.time.remainingMinutes ?? size * (1 - c);
+    const done = map(axisOfWork(c * size, gaps));
+    const restStart = map(axisOfWork(Math.max(0, size - remaining), gaps));
+    if (done === null || restStart === null) return null;
+    const completion = workOfAxis(done, newGaps) / newSize;
+    if (!(completion >= 0 && completion < 1)) return null;
+    const newRemaining = Math.max(0, newSize - workOfAxis(restStart, newGaps));
+    time.completion = completion;
+    if (toHours) {
+      time.remainingMinutes = newRemaining;
+      time.remainingTime = time.scheduleDuration * newRemaining / newSize;
+    } else {
+      time.remainingTime = Number((newRemaining / slot).toFixed(6));
+      time.remainingMinutes = undefined;
+    }
+  }
+  return gaps.length > 0 ? { time, splitGaps: newGaps } : { time };
 }

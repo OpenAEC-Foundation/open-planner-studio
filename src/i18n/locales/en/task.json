@@ -186,6 +186,7 @@
       "calendarNotFound": "The chosen calendar does not exist.",
       "calendarHours": "The calendar of this task has no working hours per day.",
       "durationConversionNotExact": "This duration cannot be converted to the other unit on this calendar.",
+      "durationConversionNeedsCalculation": "Calculate the schedule first (F5): the conversion depends on where the task sits.",
       "fixedWorkIsHours": "A task with fixed work always uses the hour measure.",
       "milestoneRequired": "This field only applies to milestones.",
       "milestoneUnavailable": "A summary task with subtasks cannot become a milestone.",
@@ -349,6 +350,7 @@
     "hours": "Hours",
     "invalid": "Enter a number of days or hours, for example 2.5d or 12h.",
     "conversionNotExact": "{{value}} cannot be converted to the other unit on this calendar. The unit has not changed.",
+    "calculateFirst": "Calculate the schedule first (F5): the conversion depends on where the task sits.",
     "unitInfo": "The selected unit belongs to this task. Days count working days; hours count working hours within the calendar. A different calendar does not change the unit or entered duration, but it may change the finish date."
   },
   "dialog": {

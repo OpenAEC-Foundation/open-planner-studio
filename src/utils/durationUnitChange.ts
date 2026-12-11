@@ -1,22 +1,23 @@
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import { effectiveWorkRule, workRuleApplies } from '@/engine/work/workRuleApply';
 import type { WorkCalendar } from '@/types/calendar';
-import type { Task, TaskDurationUnit, TaskTime } from '@/types/task';
+import type { Task, TaskDurationUnit } from '@/types/task';
 import type { WorkRule } from '@/types/workRule';
-import { hourTaskScheduleDuration } from '@/utils/taskDuration';
-import { convertTaskDurationUnit, type ParsedTaskDuration } from '@/utils/taskDurationInput';
+import { conversionNeedsPlacement, convertTaskDurationUnit, type TaskUnitConversion } from '@/utils/taskDurationInput';
 
 export type DurationUnitChange =
   | { kind: 'same' }
   | { kind: 'derived' }
   | { kind: 'fixedWork' }
+  | { kind: 'stale' }
   | { kind: 'notExact' }
-  | { kind: 'change'; parsed: ParsedTaskDuration };
+  | { kind: 'change'; conversion: TaskUnitConversion };
 
 export interface DurationUnitContext {
   calendar: WorkCalendar;
   countsWorkdays: boolean;
   defaultWorkRule?: WorkRule;
+  placedStart?: string | null;
 }
 
 export function hasDerivedDuration(task: Task): boolean {
@@ -31,19 +32,12 @@ export function durationUnitChange(task: Task, target: TaskDurationUnit, context
   if (hasDerivedDuration(task)) return { kind: 'derived' };
   if (target === task.time.durationUnit) return { kind: 'same' };
   if (target === 'days' && isFixedWorkTask(task, context.defaultWorkRule)) return { kind: 'fixedWork' };
-  const parsed = convertTaskDurationUnit(task, target, context.calendar, { workdayDurationMeasure: context.countsWorkdays });
-  return parsed ? { kind: 'change', parsed } : { kind: 'notExact' };
+  const measure = { workdayDurationMeasure: context.countsWorkdays };
+  if (context.placedStart === null && conversionNeedsPlacement(task, context.calendar, measure)) return { kind: 'stale' };
+  const conversion = convertTaskDurationUnit(task, target, context.calendar, measure, context.placedStart ?? undefined);
+  return conversion ? { kind: 'change', conversion } : { kind: 'notExact' };
 }
 
-export function timeWithParsedDuration(time: TaskTime, parsed: ParsedTaskDuration, calendar: WorkCalendar): TaskTime {
-  const next: TaskTime = { ...time, durationUnit: parsed.unit };
-  if (parsed.unit === 'days') {
-    next.scheduleDuration = parsed.scheduleDuration ?? 0;
-    next.durationMinutes = undefined;
-  } else {
-    const minutes = parsed.durationMinutes ?? 0;
-    next.durationMinutes = minutes;
-    next.scheduleDuration = hourTaskScheduleDuration(minutes, calendar);
-  }
-  return next;
+export function durationUnitPatch(conversion: TaskUnitConversion): Pick<Task, 'time'> & Partial<Pick<Task, 'splitGaps'>> {
+  return conversion.splitGaps ? { time: conversion.time, splitGaps: conversion.splitGaps } : { time: conversion.time };
 }

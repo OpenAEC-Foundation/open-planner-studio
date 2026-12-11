@@ -53,7 +53,7 @@ import {
 } from './ribbonPrimitives';
 import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
-import { hasEditableSelection, linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
+import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
 import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
@@ -551,7 +551,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
 export function DurationUnitDropdown() {
   const { t: tMenu } = useTranslation('menu');
   const [open, { close, toggle }] = useDisclosure();
-  const editable = useAppStore(hasEditableSelection);
+  const editable = useAppStore(s => s.selectedTaskIds.length > 0);
 
   const convert = (unit: TaskDurationUnit) => {
     const state = useAppStore.getState();

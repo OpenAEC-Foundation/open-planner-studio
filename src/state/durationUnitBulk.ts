@@ -1,9 +1,8 @@
 import { leafTaskIdsOf } from '@/engine/scheduler/summaryProgress';
-import type { WorkCalendar } from '@/types/calendar';
-import type { Project } from '@/types/project';
-import type { Task, TaskDurationUnit, TaskTime } from '@/types/task';
-import { durationUnitChange, timeWithParsedDuration } from '@/utils/durationUnitChange';
+import type { Task, TaskDurationUnit } from '@/types/task';
+import { durationUnitChange, durationUnitPatch } from '@/utils/durationUnitChange';
 import { effectiveCalendarOf, profileCountsWorkdays } from '@/utils/taskDuration';
+import { placedStartOf } from './currentPlacement';
 import { HOUR_TASKS_HELP_ARTICLE_ID } from './helpArticles';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from './refusalNotice';
 import type { NotificationDetailLine, NotifyInput } from './slices/types';
@@ -18,20 +17,17 @@ export interface DurationUnitOutcome {
   converted: string[];
   derived: NamedTask[];
   fixedWork: NamedTask[];
+  stale: NamedTask[];
   notExact: NamedTask[];
+  refused: NamedTask[];
 }
 
 export interface DurationUnitPlan {
-  patches: { id: string; time: TaskTime }[];
+  patches: { id: string; patch: Partial<Task> }[];
   outcome: DurationUnitOutcome;
 }
 
-interface DurationUnitSource {
-  tasks: readonly Task[];
-  calendar: WorkCalendar;
-  calendars: WorkCalendar[];
-  project: Project;
-}
+type DurationUnitSource = Parameters<typeof placedStartOf>[0];
 
 export function planDurationUnitChange(
   source: DurationUnitSource,
@@ -40,23 +36,25 @@ export function planDurationUnitChange(
 ): DurationUnitPlan {
   const byId = new Map(source.tasks.map(task => [task.id, task]));
   const countsWorkdays = profileCountsWorkdays(source.project);
+  const placedStart = placedStartOf(source);
   const plan: DurationUnitPlan = {
     patches: [],
-    outcome: { unit, converted: [], derived: [], fixedWork: [], notExact: [] },
+    outcome: { unit, converted: [], derived: [], fixedWork: [], stale: [], notExact: [], refused: [] },
   };
   for (const id of leafTaskIdsOf(ids, byId)) {
     const task = byId.get(id);
     if (!task) continue;
     const calendar = effectiveCalendarOf(task, source.calendar, source.calendars);
     const change = durationUnitChange(task, unit, {
-      calendar, countsWorkdays, defaultWorkRule: source.project.defaultWorkRule,
+      calendar, countsWorkdays, defaultWorkRule: source.project.defaultWorkRule, placedStart: placedStart(id),
     });
     const named = { id: task.id, name: task.name };
     if (change.kind === 'derived') plan.outcome.derived.push(named);
     else if (change.kind === 'fixedWork') plan.outcome.fixedWork.push(named);
+    else if (change.kind === 'stale') plan.outcome.stale.push(named);
     else if (change.kind === 'notExact') plan.outcome.notExact.push(named);
     else if (change.kind === 'change') {
-      plan.patches.push({ id, time: timeWithParsedDuration(task.time, change.parsed, calendar) });
+      plan.patches.push({ id, patch: durationUnitPatch(change.conversion) });
     }
   }
   return plan;
@@ -67,38 +65,40 @@ const shortName = (name: string) => (name.length > MAX_NAME ? `${name.slice(0, M
 
 function skippedLines(outcome: DurationUnitOutcome): NotificationDetailLine[] {
   const lines: NotificationDetailLine[] = [];
-  if (outcome.derived.length > 0) {
-    lines.push({ messageKey: 'notifications.durationUnitSkippedDerived', params: { count: outcome.derived.length } });
-  }
-  if (outcome.fixedWork.length > 0) {
-    lines.push({ messageKey: 'notifications.durationUnitSkippedFixedWork', params: { count: outcome.fixedWork.length } });
-  }
-  if (outcome.notExact.length > 0) {
-    lines.push({ messageKey: 'notifications.durationUnitSkippedNotExact', params: { count: outcome.notExact.length } });
-    lines.push(...refusedNamesLine(outcome.notExact.map(task => shortName(task.name)), 'untouched'));
-  }
+  const count = (messageKey: NotificationDetailLine['messageKey'], tasks: readonly NamedTask[]) => {
+    if (tasks.length > 0) lines.push({ messageKey, params: { count: tasks.length } });
+  };
+  count('notifications.durationUnitSkippedDerived', outcome.derived);
+  count('notifications.durationUnitSkippedFixedWork', outcome.fixedWork);
+  count('notifications.durationUnitSkippedStale', outcome.stale);
+  count('notifications.durationUnitSkippedNotExact', outcome.notExact);
+  count('notifications.durationUnitSkippedRefused', outcome.refused);
+  const untouched = [...outcome.notExact, ...outcome.refused];
+  if (untouched.length > 0) lines.push(...refusedNamesLine(untouched.map(task => shortName(task.name)), 'untouched'));
   return lines;
 }
 
+function skippedTasks(outcome: DurationUnitOutcome): NamedTask[] {
+  return [...outcome.derived, ...outcome.fixedWork, ...outcome.stale, ...outcome.notExact, ...outcome.refused];
+}
+
 export function durationUnitNotices(outcome: DurationUnitOutcome): NotifyInput[] {
-  const skipped = outcome.derived.length + outcome.fixedWork.length + outcome.notExact.length;
+  const skipped = skippedTasks(outcome);
   const converted = outcome.converted.length;
-  if (skipped === 0 && converted <= 1) return [];
+  if (skipped.length === 0 && converted <= 1) return [];
   const days = outcome.unit === 'days';
   if (converted === 0) {
     return [refusalNotice({
       messageKey: days ? 'notifications.durationUnitNoneToDays' : 'notifications.durationUnitNoneToHours',
       detailLines: skippedLines(outcome),
       helpArticleId: HOUR_TASKS_HELP_ARTICLE_ID,
-      dedupeKey: refusedSetKey(`duration-unit-${outcome.unit}`, [
-        ...outcome.derived, ...outcome.fixedWork, ...outcome.notExact,
-      ].map(task => task.id)),
+      dedupeKey: refusedSetKey(`duration-unit-${outcome.unit}`, skipped.map(task => task.id)),
     })];
   }
   return [{
     severity: 'info',
     messageKey: days ? 'notifications.durationUnitConvertedToDays' : 'notifications.durationUnitConvertedToHours',
     params: { count: converted },
-    ...(skipped > 0 ? { detailLines: skippedLines(outcome), helpArticleId: HOUR_TASKS_HELP_ARTICLE_ID } : {}),
+    ...(skipped.length > 0 ? { detailLines: skippedLines(outcome), helpArticleId: HOUR_TASKS_HELP_ARTICLE_ID } : {}),
   }];
 }

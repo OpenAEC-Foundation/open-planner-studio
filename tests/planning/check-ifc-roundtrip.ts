@@ -21,8 +21,6 @@ import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { crewEdgeResources } from './ifcCrewIndexFixture';
 import { COST_RESOURCE_NAMES, fixture, plainTime, RMember, TM, TX } from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
-import { timeWithParsedDuration } from '@/utils/durationUnitChange';
-import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 
 declare const process: { exit(code: number): never };
 
@@ -1355,8 +1353,6 @@ const hasP6BoundarySequence = (input: ImportResult) =>
 {
   const taskDialogPath = join(HERE, '..', '..', 'src', 'components', 'dialogs', 'TaskDialog.tsx');
   const src = readFileSync(taskDialogPath, 'utf8');
-  const taskDurationFieldPath = join(HERE, '..', '..', 'src', 'components', 'task-sections', 'TaskDurationField.tsx');
-  const taskDurationFieldSource = readFileSync(taskDurationFieldPath, 'utf8');
   const milestoneTransitionPath = join(HERE, '..', '..', 'src', 'engine', 'taskMilestoneTransition.ts');
   const milestoneTransitionSource = readFileSync(milestoneTransitionPath, 'utf8');
   const dialogSavePath = join(HERE, '..', '..', 'src', 'state', 'taskDialogSave.ts');
@@ -1367,15 +1363,16 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     '(10d) TaskDialog.tsx moet Opslaan aan de gedeelde saveTaskDialog (state/taskDialogSave.ts) delegeren');
   assert(src.includes('<TaskDurationField'),
     '(10d) TaskDialog.tsx moet duurmutaties aan het gedeelde TaskDurationField delegeren');
-  assert(taskDurationFieldSource.includes('timeWithParsedDuration(task.time, parsed, calendar)'),
-    '(10d) TaskDurationField.tsx moet de tijdpatch aan het gedeelde timeWithParsedDuration (utils/durationUnitChange.ts) delegeren');
-  const dayTime = timeWithParsedDuration(
-    { ...plainTime('2027-06-07', '2027-06-08', 1.5), durationUnit: 'hours', durationMinutes: 720 },
-    { unit: 'days', scheduleDuration: 1.5, explicitUnit: true },
-    createDefaultCalendar(2027),
-  );
-  assert('durationMinutes' in dayTime && dayTime.durationMinutes === undefined && dayTime.durationUnit === 'days',
-    '(10d) de dagmodus moet durationMinutes met een aanwezige undefined-sleutel wissen (timeWithParsedDuration)');
+  const { useAppStore } = await import('@/state/appStore');
+  const S = () => useAppStore.getState();
+  S().newProject();
+  const unitId = S().addTask({ name: 'T14b-10d-eenheid' });
+  S().updateTask(unitId, { time: { ...S().tasks.find(t => t.id === unitId)!.time, durationUnit: 'hours', durationMinutes: 720, scheduleDuration: 1.5 } });
+  S().runCPM();
+  S().setTasksDurationUnit([unitId], 'days');
+  const dayTime = S().tasks.find(t => t.id === unitId)!.time;
+  assert(dayTime.durationUnit === 'days' && dayTime.durationMinutes === undefined,
+    `(10d) de duureenheid naar dagen moet durationMinutes wissen — kreeg ${dayTime.durationUnit} ${dayTime.durationMinutes}`);
   assert(dialogSaveSource.includes('taskMilestoneTransition(editingTask, draft.isMilestone)'),
     '(10d) het dialoog-Opslaan (taskDialogSave.ts) moet de gedeelde mijlpaaltransitie gebruiken');
   assert(/durationMinutes:\s*undefined/.test(milestoneTransitionSource),

@@ -873,13 +873,17 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
 
   setTasksDurationUnit: (ids, unit) => {
     const { patches, outcome } = planDurationUnitChange(get(), ids, unit);
-    const apply = ({ id, time }: (typeof patches)[number]) => get().updateTask(id, { time });
+    const apply = ({ id, patch }: (typeof patches)[number]) => get().updateTask(id, patch);
     if (patches.length === 1) apply(patches[0]);
     else if (patches.length > 1) {
       createBatchTransactions({ store, runtime }).withTransaction(() => { for (const patch of patches) apply(patch); });
     }
     const after = new Map(get().tasks.map(task => [task.id, task]));
-    outcome.converted = patches.map(patch => patch.id).filter(id => after.get(id)?.time.durationUnit === unit);
+    for (const { id } of patches) {
+      const task = after.get(id);
+      if (task?.time.durationUnit === unit) outcome.converted.push(id);
+      else if (task) outcome.refused.push({ id, name: task.name });
+    }
     for (const notice of durationUnitNotices(outcome)) get().notify(notice);
     return outcome;
   },
