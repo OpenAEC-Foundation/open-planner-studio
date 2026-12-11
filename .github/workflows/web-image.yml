@@ -218,18 +218,22 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Point latest at the newest release that has an image
+      - name: Point latest at the newest release if its image is pushed
         run: |
           set -euo pipefail
           newest="$(gh release view --repo "$REPO" --json tagName --jq .tagName)"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker buildx imagetools inspect "$IMAGE:${newest#v}" > /dev/null 2>&1; then
+          trap 'docker logout ghcr.io' EXIT
+          if lookup="$(docker buildx imagetools inspect "$IMAGE:${newest#v}" 2>&1)"; then
             docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:${newest#v}"
             echo "\`$IMAGE:latest\` points at \`${newest#v}\`, the newest release." >> "$GITHUB_STEP_SUMMARY"
-          else
+          elif grep -qiE 'not found|manifest unknown' <<< "$lookup"; then
             echo "The newest release $newest has no image yet; its own run moves latest." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$lookup"
+            echo "::error::Could not look up $IMAGE:${newest#v}; latest was not updated. Re-run this job."
+            exit 1
           fi
-          docker logout ghcr.io
       - name: Anyone can pull the image without logging in
         run: |
           repository="${IMAGE#ghcr.io/}"

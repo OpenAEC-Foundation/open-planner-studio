@@ -179,9 +179,11 @@ these files, the workflow, `package.json`, `package-lock.json`, `vite.config.ts`
 for the root and for `/planner/`, with a read-only container without capabilities. After each
 release (`workflow_run` on *Build and Release*, or a manually published release) it builds the image
 from the release tag, runs the HTTP smoke test, and pushes `linux/amd64` and `linux/arm64` to
-GHCR with the version tag. A separate job, one at a time across releases, then points `latest` at
-the newest release whose image is in GHCR, whichever release started the run, so an older run
-finishing late cannot move `latest` back. A failure there leaves the release itself untouched.
+GHCR with the version tag. A separate job, one at a time across releases, then looks up the
+release GitHub marks as latest, whichever release started the run, and points `latest` at it only
+when that release's image is already in GHCR; otherwise it leaves `latest` for that release's own
+run. So an older run finishing late cannot move `latest` back. If the registry lookup fails for any
+other reason, the job fails so it can be re-run. A failure there leaves the release itself untouched.
 
 **Once, after the first push:** GHCR creates a new package as private, so `docker pull` without a
 login fails until an organization owner opens the package on GitHub (*Packages* →
