@@ -59,6 +59,15 @@ function parseOsMap(v: unknown, where: string): Record<StatsOs, OsBucket> | stri
   return out;
 }
 
+function parsePublishedAt(value: unknown): string | null {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return null;
+  const day = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(value)?.[1];
+  if (!day) return null;
+  const midnight = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== day) return null;
+  return value;
+}
+
 export function parseDownloadStats(input: unknown): ParseResult {
   if (!isRecord(input)) return { ok: false, error: 'geen object' };
   if (input.schemaVersion !== DOWNLOAD_STATS_SCHEMA_VERSION) {
@@ -77,7 +86,7 @@ export function parseDownloadStats(input: unknown): ParseResult {
     if (typeof os === 'string') return { ok: false, error: os };
     releases.push({
       tag: r.tag,
-      publishedAt: typeof r.publishedAt === 'string' ? r.publishedAt : null,
+      publishedAt: parsePublishedAt(r.publishedAt),
       prerelease: r.prerelease === true,
       os,
       polls: num(r.polls),
