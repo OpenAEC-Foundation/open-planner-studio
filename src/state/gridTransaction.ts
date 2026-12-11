@@ -15,6 +15,7 @@ import {
 } from '@/engine/taskGrid/taskColumnRegistry';
 import {
   planTaskCellEdits,
+  rowFinishAnchor,
   WRITABILITY_CONTROLLER_COLUMN_IDS as CONTROLLER_COLUMN_IDS,
   type TaskEditPlanEnvironment,
 } from '@/engine/taskGrid/taskEditPlan';
@@ -75,6 +76,7 @@ import type {
 } from '@/types/taskGrid';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { placementOf, type PlacementOf } from '@/state/currentPlacement';
 import { refusalNotice, refusedNamesLine } from './refusalNotice';
 
 export interface PreparedGridMutation {
@@ -547,6 +549,7 @@ export function buildTaskEditPlanEnvironment(state: AppState, task: Task): TaskE
     customFieldDefs: state.customFieldDefs,
     contourKeepsWork: contourKeepsWork(task, state.project.defaultWorkRule),
     defaultWorkRule: state.project.defaultWorkRule,
+    placementOf: placementOf(state),
   };
 }
 
@@ -563,12 +566,14 @@ function applyCellEdits(
   assignmentsForTask: readonly AppState['assignments'][number][] = [],
   statusDateOverride?: string,
   deferDurationCompletion?: boolean,
+  placement?: PlacementOf,
 ): GridResult<{
   timephasedGuidanceLost: boolean;
   skippedReadOnlyCount: number;
   startNotice?: StartEditNotice;
   progressStart?: string;
   recomputedWork?: readonly RecomputedRemainingWork[];
+  placementMoved?: boolean;
 }, readonly CellValidationError[]> {
   const first = edits[0];
   if (!first) return { ok: true, value: { timephasedGuidanceLost: false, skippedReadOnlyCount: 0 } };
@@ -625,6 +630,7 @@ function applyCellEdits(
     : task;
   const environment: TaskEditPlanEnvironment = {
     ...buildTaskEditPlanEnvironment(state, taskForCalendar),
+    ...(placement ? { placementOf: placement } : {}),
     deferDurationCompletion,
     ...(statusDateOverride ? { statusDate: statusDateOverride } : {}),
     ...(validatedEdits.some(edit => TYPED_START_COLUMN_IDS.has(String(edit.columnId)))
@@ -722,7 +728,6 @@ function applyCellEdits(
   let changed = false;
   let timephasedGuidanceLost = false;
   let scheduleStale = false;
-  let recomputedWork: readonly RecomputedRemainingWork[] = [];
   const calendarEdits = finalEdits.filter(edit => String(edit.columnId) === 'task.calendarId');
   if (calendarEdits.length > 0) {
     const before = captureCalendarChange(task, assignmentsForTask, state);
@@ -736,54 +741,85 @@ function applyCellEdits(
       timephasedGuidanceLost ||= settleCalendarChange(state.tasks[taskIndex], state.assignments, before, state).timephasedLost;
     }
   }
-  const current = state.tasks[taskIndex];
+  const afterCalendar = state.tasks[taskIndex];
   const durationBasisChanged = finalEdits.some(edit =>
-    (edit.columnId === 'task.time.durationType' && edit.value !== current.time.durationType)
-    || (edit.columnId === 'task.time.durationUnit' && edit.value !== current.time.durationUnit));
-  const remainingEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
+    (edit.columnId === 'task.time.durationType' && edit.value !== afterCalendar.time.durationType)
+    || (edit.columnId === 'task.time.durationUnit' && edit.value !== afterCalendar.time.durationUnit));
+  const rowEdits = calendarEdits.length === 0 ? finalEdits : finalEdits.filter(edit =>
     !calendarEdits.includes(edit)
     && (edit.columnId !== 'task.time.scheduleDuration' || !edit.durationPasteDisplay || durationBasisChanged
-      || !matchesScheduledDurationDisplay(edit.value, current, { ...runtime.context, ...edit.durationPasteDisplay })));
-  const triangle = captureTriangle(current, assignmentsForTask, state);
-  const progressWork = captureProgressWork(current, state);
-  const workRuleBefore = current.workRule;
+      || !matchesScheduledDurationDisplay(edit.value, afterCalendar, { ...runtime.context, ...edit.durationPasteDisplay })));
+  const unitAt = rowEdits.findIndex(edit => String(edit.columnId) === 'task.time.durationUnit');
+  const steps: { unit: boolean; edits: CellEditIntent[] }[] = unitAt < 0
+    ? [{ unit: false, edits: [...rowEdits] }]
+    : [
+      { unit: false, edits: rowEdits.slice(0, unitAt) },
+      { unit: true, edits: rowEdits.filter(edit => String(edit.columnId) === 'task.time.durationUnit') },
+      { unit: false, edits: rowEdits.slice(unitAt + 1).filter(edit => String(edit.columnId) !== 'task.time.durationUnit') },
+    ];
+  const finishAnchor = steps.length > 1 ? rowFinishAnchor(afterCalendar, rowEdits, environment) : undefined;
   let progressStart: string | undefined;
-  const planned = planTaskCellEdits(current, remainingEdits, {
-    ...environment,
-    plannedDates: edited => {
-      const dates = plannedDates(edited);
-      progressStart = dates?.earlyStart;
-      return dates;
-    },
-  });
-  if (!planned.ok) return planned;
-  if (planned.value.changed) {
-    changed = true;
-    timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
-    scheduleStale ||= planned.value.scheduleStale;
-    replaceTaskAt(state, taskIndex, planned.value.task);
-    recomputedWork = settleDurationEdit(state.tasks[taskIndex], triangle).recomputedWork;
-    settleProgressWork(state.tasks[taskIndex], state.assignments, progressWork);
-    if (state.tasks[taskIndex].workRule !== workRuleBefore) {
-      if (settleRuleChange(state.tasks[taskIndex], state.assignments, state, state.tasks[taskIndex].workRule).durationUnitChanged) {
-        scheduleStale = true;
+  let startNotice: StartEditNotice | undefined;
+  let placementMoved = calendarEdits.length > 0 && changed;
+  const settled: RecomputedRemainingWork[] = [];
+  for (const step of steps) {
+    const current = state.tasks[taskIndex];
+    if (step.unit) {
+      const plannedUnit = planTaskCellEdits(current, step.edits, environment);
+      if (!plannedUnit.ok) return plannedUnit;
+      if (plannedUnit.value.changed) {
+        changed = true;
+        timephasedGuidanceLost ||= plannedUnit.value.timephasedGuidanceLost;
+        scheduleStale ||= plannedUnit.value.scheduleStale;
+        replaceTaskAt(state, taskIndex, plannedUnit.value.task);
       }
-      setTaskTypesVisible(state, true);
+      continue;
     }
+    if (step.edits.length === 0) continue;
+    const triangle = captureTriangle(current, assignmentsForTask, state);
+    const progressWork = captureProgressWork(current, state);
+    const workRuleBefore = current.workRule;
+    const planned = planTaskCellEdits(current, step.edits, {
+      ...environment,
+      ...(finishAnchor !== undefined && step.edits.some(edit => String(edit.columnId) === 'task.time.finish') ? { finishAnchor } : {}),
+      plannedDates: edited => {
+        const dates = plannedDates(edited);
+        progressStart = dates?.earlyStart;
+        return dates;
+      },
+    });
+    if (!planned.ok) return planned;
+    if (planned.value.changed) {
+      changed = true;
+      timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
+      scheduleStale ||= planned.value.scheduleStale;
+      placementMoved ||= planned.value.scheduleStale;
+      replaceTaskAt(state, taskIndex, planned.value.task);
+      settled.push(...settleDurationEdit(state.tasks[taskIndex], triangle).recomputedWork);
+      settleProgressWork(state.tasks[taskIndex], state.assignments, progressWork);
+      if (state.tasks[taskIndex].workRule !== workRuleBefore) {
+        if (settleRuleChange(state.tasks[taskIndex], state.assignments, state, state.tasks[taskIndex].workRule).durationUnitChanged) {
+          scheduleStale = true;
+          placementMoved = true;
+        }
+        setTaskTypesVisible(state, true);
+      }
+    }
+    const snet = planned.value.task.constraint;
+    startNotice ??= planned.value.startBlocked
+      ? { kind: 'blocked', name: planned.value.task.name, constraint: planned.value.startBlocked, taskId: planned.value.task.id,
+        dateLabel: planned.value.startBlocked.date ? workdayBoundaryLabel(dateContext.clock, planned.value.startBlocked.date,
+          constraintDateField(planned.value.startBlocked.type) === 'constraintFinish' ? 'end' : 'start') : undefined }
+      : planned.value.changed && planned.value.startConstraint && snet?.date
+        ? { kind: 'snet', name: planned.value.task.name, date: snet.date, change: planned.value.startConstraint,
+          dateLabel: workdayBoundaryLabel(dateContext.clock, snet.date, 'start') }
+        : undefined;
   }
   if (changed && scheduleStale) markDateMutation(state);
-  const snet = planned.value.task.constraint;
-  const startNotice: StartEditNotice | undefined = planned.value.startBlocked
-    ? { kind: 'blocked', name: planned.value.task.name, constraint: planned.value.startBlocked, taskId: planned.value.task.id,
-      dateLabel: planned.value.startBlocked.date ? workdayBoundaryLabel(dateContext.clock, planned.value.startBlocked.date,
-        constraintDateField(planned.value.startBlocked.type) === 'constraintFinish' ? 'end' : 'start') : undefined }
-    : planned.value.changed && planned.value.startConstraint && snet?.date
-      ? { kind: 'snet', name: planned.value.task.name, date: snet.date, change: planned.value.startConstraint,
-        dateLabel: workdayBoundaryLabel(dateContext.clock, snet.date, 'start') }
-      : undefined;
+  const recomputedWork: readonly RecomputedRemainingWork[] = settled;
   return {
     ok: true,
-    value: { timephasedGuidanceLost, skippedReadOnlyCount, startNotice, recomputedWork, progressStart },
+    value: { timephasedGuidanceLost, skippedReadOnlyCount, startNotice, recomputedWork, progressStart, placementMoved },
   };
 }
 
@@ -938,7 +974,16 @@ function prepareGridWrites(
     }
     const appliedCellTaskIds = new Set<string>();
     const progressStarts = new Map<string, string>();
+    let placementVersion = 0;
+    let placementCache: { version: number; lookup: PlacementOf } | null = null;
+    const placement: PlacementOf = (taskId) => {
+      if (!placementCache || placementCache.version !== placementVersion) {
+        placementCache = { version: placementVersion, lookup: placementOf(draft) };
+      }
+      return placementCache.lookup(taskId);
+    };
     for (const write of orderedWrites) {
+      if (write.kind !== 'cell-edit') placementVersion++;
       if (write.kind === 'cell-edit') {
         if (appliedCellTaskIds.has(write.taskId)) continue;
         appliedCellTaskIds.add(write.taskId);
@@ -948,7 +993,9 @@ function prepareGridWrites(
           draftAssignmentsByTaskId.get(write.taskId) ?? [],
           plansStatusDateToday ? today : undefined,
           progressAfterPlacement?.has(write.taskId),
+          placement,
         );
+        if (!applied.ok || applied.value.placementMoved) placementVersion++;
         if (!applied.ok) errors.push(...applied.errors);
         else {
           const currentTaskIndex = draftTaskIndexById.get(write.taskId);

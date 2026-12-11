@@ -594,7 +594,15 @@ export type NotificationMessageKey =
   // *Afhankelijke projecten zoeken…* (stap 1.11): het resultaat na een zoekactie met de hand.
   | 'notifications.dependentProjectsFound'
   | 'notifications.dependentProjectsNone'
-  | 'notifications.dependentProjectsFailed';
+  | 'notifications.dependentProjectsFailed'
+  | 'notifications.durationUnitConvertedToDays'
+  | 'notifications.durationUnitConvertedToHours'
+  | 'notifications.durationUnitNoneToDays'
+  | 'notifications.durationUnitNoneToHours'
+  | 'notifications.durationUnitSkippedDerived'
+  | 'notifications.durationUnitSkippedFixedWork'
+  | 'notifications.durationUnitSkippedStale'
+  | 'notifications.durationUnitSkippedNotExact';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
