@@ -101,7 +101,7 @@ Een nieuwe taak verandert nog niets aan de andere datums. De statusbalk meldt *V
 
 **Een subtaak onder een mijlpaal.** De mijlpaal wordt een samenvattingstaak en de app haalt de mijlpaalmarkering eraf, met een melding.
 
-**Begin én einde in dezelfde geplakte rij.** De tabel telt een geplakt einde vanaf het begin dat ze op dat moment toont, niet vanaf het begin in dezelfde rij. Dat getoonde begin verandert pas na **Bereken** (F5), dus de duur klopt dan niet. Plak daarom de naam, de duur en het begin, laat het einde weg en druk daarna op F5: het einde volgt dan uit de duur.
+**Begin en einde na elkaar typen.** Een begin dat je typt, toont de kolom *Begin* pas na **Bereken** (F5). Typ je daarna meteen een einde, dan telt de app de duur vanaf het begin dat de kolom nog toont. Druk daarom eerst op F5 (met *Automatisch berekenen* aan gaat dat vanzelf), of typ de duur in plaats van het einde. Plak je begin en einde in dezelfde rij, dan telt het einde wel meteen vanaf het geplakte begin.
 
 **Mijlpaal aan bij een samenvattingstaak of een taak met toewijzingen.** De app weigert dat en zegt waarom. Bij toewijzingen: verwijder die eerst.
 
