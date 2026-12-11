@@ -1,5 +1,6 @@
 // Bron: MPXJ `XmlProjectReader`, `XmlProjectWriter` en `DurationTypeHelper` als referentie voor percentages en labels (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
+import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { P6XmlImportError } from './p6xmlErrors';
 import { p6ConstraintFromCodeOrLabel } from './p6ConstraintTypes';
@@ -22,7 +23,7 @@ import {
 } from '@/services/xmlDayMeasure';
 import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResourceIds } from '@/services/importNormalize';
 import { flattenOrder } from '@/utils/wbs';
-import { emptyMissingScheduleDates, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
+import { emptyMissingScheduleDates, importDateTimeOrUndefined, isoDatePrefixOrToday, parseImportedInstant, resolveMissingScheduleDates } from '@/services/importDates';
 import { childElementNames, childElements, directChildText, startsWithNames, toInt, toFloat } from '@/services/xmlDom';
 import type { ImportResult, OpenedImport, P6XmlEmptyReason, P6XmlImportReport } from '@/services/importTypes';
 import type { Baseline } from '@/types/baseline';
@@ -857,6 +858,16 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const remainingRaw = getElementText(actEl, 'RemainingDuration');
     const actualStart = parseTaskDate(actualStartRaw);
     const actualFinish = parseTaskDate(actualFinishRaw);
+    const stopRaw = getElementText(actEl, 'SuspendDate');
+    const resumeRaw = getElementText(actEl, 'ResumeDate');
+    const stopMoment = parseImportedInstant(stopRaw).getTime();
+    const resumeMoment = parseImportedInstant(resumeRaw).getTime();
+    const hasPlaceholderDates = !writtenByOps && getElementText(actEl, 'Status').trim() === 'Not Started'
+      && stopMoment === resumeMoment
+      && stopMoment === parseImportedInstant(getElementText(actEl, 'ActualStartDate')).getTime()
+      && stopMoment === parseImportedInstant(getElementText(actEl, 'ActualFinishDate')).getTime();
+    const stop = hasPlaceholderDates ? undefined : importDateTimeOrUndefined(stopRaw, true);
+    const resume = hasPlaceholderDates ? undefined : importDateTimeOrUndefined(resumeRaw, true);
     const dayHoursPerDay = workdayIsWorkTime ? dayMeasureMinutesPerDay(effCal, false) / 60 : effHpd;
     const markerUnit = isHour ? 'hours' : 'days';
     const remainingHours = remainingRaw ? parseFloat(remainingRaw) : NaN;
@@ -951,6 +962,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
         isCritical: false,
         actualStart,
         actualFinish,
+        ...(stop ? { stop } : {}),
+        ...(resume ? { resume } : {}),
         remainingTime,
         ...(remainingMinutes != null ? { remainingMinutes } : {}),
         completion: percentComplete / 100,
@@ -959,6 +972,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       ...(taskCalendarId ? { calendarId: taskCalendarId } : {}),
     };
 
+    if (stop && resume && stopMoment <= resumeMoment
+      && hasValidP6SuspendResume({ ...task, p6SuspendResume: true })) task.p6SuspendResume = true;
     leafTasks.push(task);
     if (!p6DurationType && projectDefaultDurationType) inheritsDefaultDurationType.add(id);
     const running = writtenByOps
