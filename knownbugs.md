@@ -3217,13 +3217,10 @@ en noem het in je rapport of PR-tekst.
      met 9 argumenten uit die knownbug zijn opgelost in #867, fixronde 7). Richting: een lege lijst lezen als "geen
      notities" en de pset dan als bronstuk laten staan, of de lege lijst schrijven. Uit #867 (fase 1b, fixronde 7). — B
 
-1108. **Twee fixtures die geen gewone uitvoer van OPS zijn, blijven bewust geweigerd.** Onderzoek in #898:
+1108. **Een fixture die geen gewone uitvoer van OPS is, blijft bewust geweigerd.** Onderzoek in #898:
      - `h7-kalender-oude-writer.ifc` is echte uitvoer van OPS `531940ac` (de naastliggende JSON noemt de
        writercommit). Opgelost: `sourceBandCalendarIds` gebruikt nu `workCalendarSlots`, ook bij de oude indeling
        met de werkweek in slot 5. Zonder bewerking en na hernoemen schrijft hij; heropenen via de app geeft dezelfde planning.
-     - `ifc-arity-oude-writer-merged.ifc` is door IfcOpenShell MergeProjects 0.9.0 herschreven, geen uitvoer van OPS.
-       `check-ifc-legacy-arity.ts` documenteert dat de oude PredefinedType en de verwijzingen in WorkingExceptionIds
-       daar al veranderden. De werktijd heeft geen eenduidige tegenhanger; de merge blijft getypeerd weigeren.
      - `xer-archief-herschreven.ifc` is een met opzet beschadigde fixture (`check-xer-archive-fallback.ts`, kop en
        scenario D): `ByteChunkCount = 1` zonder chunk; manifest en selector staan er nog. De kop noemt OPS. De writers
        van OPS, oud en nieuw, schrijven de telling uit dezelfde verzameling als de chunks, en de gewone route bouwt die
@@ -3231,8 +3228,8 @@ en noem het in je rapport of PR-tekst.
        van #898). Welk programma of welke handeling zo'n bestand in het echt maakt, is niet vastgesteld. De lezer meldt
        de ontbrekende chunk en laat het archief weg; de merge weigert het verlies van het bronmanifest. De lezer blijft
        ongewijzigd.
-     De laatste twee staan met deze redenen in `OWN_MAY_REFUSE`; ze zijn geen voorbeelden van een OPS-versie die zijn
-     eigen uitvoer niet kan opslaan. De weigering blijft veilig; geen toestemming om hun brongegevens weg te schrijven. — B
+     Dit bestand is geen voorbeeld van een OPS-versie die zijn eigen uitvoer niet kan opslaan. De weigering blijft
+     veilig; geen toestemming om zijn brongegevens weg te schrijven. — B
 
 1113. **VERVOLG: een gewone opslag rondt een duur of rest met 17 cijfers af naar 6 decimalen.** Gemeten in #898, zonder
      model, op code waarvan de gewone writer en de open-route gelijk zijn aan main `d456e6e7b`: open
@@ -8051,3 +8048,17 @@ en noem het in je rapport of PR-tekst.
       op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
       `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
       van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+2923. **Een werkende uitzondering met een wekelijks herhalingspatroon weigert de bewaakte opslag.** Een oud eigen bestand
+      met `WorkingExceptionIds` waarvan een werkende uitzondering een wekelijks patroon met perioden heeft (in
+      `ifc-arity-oude-writer.ifc` zet `#36` op `.WEEKLY.` met `(6)`), opent met die uitzondering als werkend, zoals main.
+      Opslaan met de vlag aan na een projectbeschrijving weigert dan op main en op #1640 met `niet-gedragen`: de uitvoer
+      draagt `WorkingExceptionKeysV1`, en de lezer neemt via die sleutels alleen een uitzondering met een dagelijks patroon
+      als werkend (`buildCalendarFromEntity`), dus herlezen maakt er een feestdag van. De oude writer schreef zo'n patroon
+      niet. Gezien bij fixronde 2 van #1640 (finding 3), nagespeeld op main `a8d79f176`; de oorzaak uit de code gelezen. — B
+2930. **Een feestdag met een herhalingspatroon weigert de bewaakte opslag.** Een feestdag (een `IfcWorkTime` in de
+      uitzonderingen die niet als werkend leest) met een herhalingspatroon dat de planning niet draagt, zoals in
+      `check-ifc-legacy-arity.ts` 8o `#265` met `.WEEKLY.` en een periodelijst naar een `IfcWorkTime`: opslaan met de vlag
+      aan na een projectbeschrijving weigert met `niet-gedragen` op `IFCWORKTIME #265, argument 3: #9001 → $`. De writer
+      schrijft een feestdag zonder patroon, en de merge zet het patroon van de bron niet terug omdat het geen tegenhanger in
+      de uitvoer heeft. Met de vlag uit schrijft de gewone opslag de feestdag zonder patroon. Gezien bij fixronde 3 van
+      #1640 (finding 2); een gebouwd bestand. — B
