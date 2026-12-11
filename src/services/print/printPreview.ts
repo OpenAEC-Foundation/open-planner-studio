@@ -83,7 +83,7 @@ const COL = {
   start:     { w: 55, max: 110 },
   end:       { w: 55, max: 110 },
   complete:  { w: 45, max: 90 },
-  units:     { w: 45, max: 130 },
+  units:     { w: 45, max: Number.POSITIVE_INFINITY },
   curve:     { w: 98 },
 };
 
@@ -177,6 +177,12 @@ const MIN_CHART_WIDTH_FRACTION = 0.2;
 const MIN_CHART_WIDTH_FLOOR_PX = 160;
 function minChartWidthPx(printableWidth: number): number {
   return Math.max(MIN_CHART_WIDTH_FLOOR_PX, printableWidth * MIN_CHART_WIDTH_FRACTION);
+}
+
+const UNITS_COLUMN_SHRINK_FLOOR = 90;
+
+function unitsWidthWithin(unitsWidth: number, excess: number): number {
+  return Math.max(Math.min(unitsWidth, UNITS_COLUMN_SHRINK_FLOOR), Math.floor(unitsWidth - excess));
 }
 
 export const NAME_COLUMN_WIDTH_MIN = 60;
@@ -786,7 +792,15 @@ export function renderReport(
   let assignmentColumns = !!options.assignmentColumns;
   let m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, assignmentColumns, options.curveColumnWidth, options.columnWidths, options.fontFamily, options.tableColumns);
   let assignmentColumnsDropped = false;
-  if (assignmentColumns && m.tableWidth > printableWidth - minChartWidthPx(printableWidth)) {
+  const tableRoom = printableWidth - minChartWidthPx(printableWidth);
+  if (assignmentColumns && m.cols.units && m.tableWidth > tableRoom) {
+    const unitsWidth = m.cols.units.w / m.k;
+    const fitted = unitsWidthWithin(unitsWidth, (m.tableWidth - tableRoom) / m.k);
+    if (fitted < unitsWidth) {
+      m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, true, options.curveColumnWidth, { ...options.columnWidths, units: fitted }, options.fontFamily, options.tableColumns);
+    }
+  }
+  if (assignmentColumns && m.tableWidth > tableRoom) {
     assignmentColumns = false;
     assignmentColumnsDropped = true;
     m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, false, undefined, options.columnWidths, options.fontFamily, options.tableColumns);

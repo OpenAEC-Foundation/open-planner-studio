@@ -556,6 +556,23 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       const bigFont = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, paperSize: 'A4', orientation: 'portrait', reportFontScale: 125 }));
       ok(bigFont.dims.assignmentColumnsDropped === true, 'grote lettergrootte op A4 staand ⇒ kolommen weggelaten');
 
+      const bgUnits = 'Единици за назначение';
+      const bgLabels = { ...baseOptions().labels!, tableHeaders: { ...baseOptions().labels!.tableHeaders, unitsPerDay: bgUnits } };
+      const bgOpts = (over: Partial<PrintOptions>) => baseOptions({
+        rows: aBands, assignmentColumns: true, rowAssignments, labels: bgLabels, tableColumns: [],
+        curveColumnWidth: 58, columnWidths: { units: 117 }, ...over,
+      });
+      const bgA4 = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 400 }));
+      const bgA4Units = bgA4.dims.tableWidth - 400 - 58;
+      ok(bgA4.dims.assignmentColumnsDropped === undefined && bgA4.texts.some(t => t.text === '1.5'),
+        `A4 staand, naamkolom 400, gemeten Inzet-kop 117 ⇒ de kolommen blijven (got dropped=${bgA4.dims.assignmentColumnsDropped}, tabel ${bgA4.dims.tableWidth})`);
+      ok(bgA4Units >= 90 && bgA4Units < 117, `de Inzet-kolom geeft eerst ruimte af, niet onder 90 (got ${bgA4Units})`);
+      const bgA3 = record([T_NORM, T_CRIT], [], cal, bgOpts({ columnWidths: { units: 189 } }));
+      ok(bgA3.dims.tableWidth === 130 + 189 + 58 && bgA3.texts.some(t => t.text === bgUnits),
+        `A3 liggend met ruimte ⇒ de gemeten kop past voluit, ook boven de oude grens (got tabel ${bgA3.dims.tableWidth})`);
+      const bgNarrow = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 430 }));
+      ok(bgNarrow.dims.assignmentColumnsDropped === true, 'geen ruimte meer, ook niet met de Inzet-kolom op 90 ⇒ kolommen weggelaten');
+
       const weekend = record([T_CRIT], [], cal, baseOptions({ compressNonWorkdays: true, autoFit: false, customZoom: 20, timeWindow: { from: '2026-01-10', to: '2026-01-11' } }));
       const headTexts = weekend.texts.filter(t => t.y <= weekend.dims.headerHeight).map(t => t.text);
       ok(headTexts.includes('10') && headTexts.includes('11'), `weekendvenster op de kalender-as toont de dagcijfers 10 en 11 (got ${JSON.stringify(headTexts)})`);
