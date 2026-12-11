@@ -18,6 +18,15 @@ een handmatige taak doet, staat in ADR 0024.
   beoordeeld tegen de modus ná de wissel. Het klembord vergelijkt de geplakte datums ook met de taak ná de wissel
   (`planTaskGridPaste`): wie handmatig aanzet en de oude geplande datums plakt, krijgt die datums en niet de
   vastgelegde berekende. Een lege cel betekent automatisch; de kolom kopieert automatisch als nee.
+- **Start, duur en einde blijven bij elkaar, zoals in MS Project.** Een ander einde (de kolommen *Einde* en *Gepland
+  einde*, typen en plakken) is een duurbewerking: de duur wordt gemeten van `scheduleStart` tot het nieuwe einde, langs
+  de werkregelbrug, en het einde blijft rauw staan zoals getypt. Een andere start, duur, duurmaat, kalender of duursoort
+  verschuift het einde naar start plus duur (`reconcileHourInputFinish` met `finishOfTaskDuration`, de regel van de
+  solver), op elke route die die functie aanroept: raster, paneel, store, MCP en de werkregelbrug. Een wissel van de
+  modus zelf verschuift niets, en een einde uit dezelfde bewerking wint. Een mijlpaal en een gesplitste taak weigeren
+  een einde, zoals bij een automatische taak; kalendertijd telt klokminuten. Daarvóór bleef de duur bij een ander einde
+  staan en het einde bij een andere duur of start, zodat de duurkolom iets anders zei dan de balk en de taak na
+  automatisch zetten op een ander einde uitkwam.
 - **Uitzetten haalt alleen de vlag weg.** De start blijft het anker, de duur bepaalt het einde, en na F5 tellen
   relaties, constraints, kalender en de bewaarde sturing weer.
 - **Geen handmatige samenvattingstaak of hammock.** De solver kent ze wel (een ingelezen handmatige fase houdt haar

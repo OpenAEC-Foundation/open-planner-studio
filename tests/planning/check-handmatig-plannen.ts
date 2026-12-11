@@ -423,4 +423,38 @@ const guidanceOf = (task: Task) => ({
   eq('ingelezen handmatige fase: automatisch zetten mag', taskOf(imported).manuallyScheduled, undefined);
 }
 
+{
+  reset();
+  const m = leaf('Kozijnen leveren', 5);
+  settle();
+  S().setTasksManuallyScheduled([m], true);
+  settle();
+  const span = () => [computedStart(taskOf(m)), computedFinish(taskOf(m)), taskOf(m).time.scheduleDuration];
+  const edit = (columnId: string, value: unknown): boolean => runGridMutation([{
+    kind: 'cell-edit', taskId: m, columnId: columnId as CellEditIntent['columnId'], route: 'task-schedule', value,
+  }]).ok;
+  eq('handmatig: uitgangspunt maandag tot en met vrijdag, vijf dagen', span(), ['2026-06-01T07:00', '2026-06-05T16:00', 5]);
+  edit('task.time.finish', '2026-06-03T16:00');
+  settle();
+  eq('handmatig: een getypt einde maakt de duur korter', span(), ['2026-06-01T07:00', '2026-06-03T16:00', 3]);
+  paste('09.06.26', m, ['task.time.finish']);
+  settle();
+  eq('handmatig: een geplakt einde maakt de duur langer', span(), ['2026-06-01T07:00', '2026-06-09T16:00', 7]);
+  edit('task.time.scheduleFinish', '2026-06-04T16:00');
+  settle();
+  eq('handmatig: het geplande einde telt net zo', span(), ['2026-06-01T07:00', '2026-06-04T16:00', 4]);
+  edit('task.time.scheduleDuration', 960);
+  settle();
+  eq('handmatig: een kortere duur haalt het einde naar voren', span(), ['2026-06-01T07:00', '2026-06-02T16:00', 2]);
+  edit('task.time.scheduleStart', '2026-06-08T07:00');
+  settle();
+  eq('handmatig: een later begin neemt het einde mee en houdt de duur', span(), ['2026-06-08T07:00', '2026-06-09T16:00', 2]);
+  S().updateTask(m, { time: { ...taskOf(m).time, scheduleDuration: 3 } });
+  settle();
+  eq('handmatig: de duur in het paneel verplaatst het einde ook', span(), ['2026-06-08T07:00', '2026-06-10T16:00', 3]);
+  S().setTasksManuallyScheduled([m], false);
+  settle();
+  eq('handmatig: weer automatisch blijft de taak waar ze stond', span(), ['2026-06-08T07:00', '2026-06-10T16:00', 3]);
+}
+
 finish('check-handmatig-plannen');

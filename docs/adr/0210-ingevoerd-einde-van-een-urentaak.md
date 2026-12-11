@@ -12,7 +12,7 @@ de volgende. Het einde van een urentaak houdt daarom de invoerkant bij: `reconci
 - De uitzonderingen in `hourInputFinishFollowsEdits` en hun reden. Een dagtaak beweegt niet mee. Bij een taak met een
   andere `status` dan `NOT_STARTED`, werkelijke datums of voortgang is het geplande einde geschiedenis, zoals in P6.
   `p6ExplicitTargetWindow` zetten de XER- en de P6 XML-lezer: dat venster is bronwaarde en mag planningsruimte
-  bevatten. Bij een handmatig geplande taak is `scheduleFinish` het einde zelf (ADR 0024). Een hammock en een
+  bevatten. Een handmatig geplande taak volgt een eigen regel: haar einde volgt start en duur in elke maat, met de regel van de solver (`finishOfTaskDuration`), zoals in MS Project (ADR 1390). Een hammock en een
   samenvattingstaak hebben een afgeleide spanne.
 - `reconcileHourInputFinish` verandert het einde alleen als de sleutel van `hourInputFinishBasis` (start, eenheid,
   duur, duurtype, `calendarId`, mijlpaal) na de bewerking anders is dan ervoor, en als de bewerking `scheduleFinish`
