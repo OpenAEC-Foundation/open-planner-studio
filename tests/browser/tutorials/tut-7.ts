@@ -9,7 +9,7 @@ const reportType = { css: '[aria-haspopup="listbox"]', within: report } as const
 const see = (nl: string, en: string): Check => ({ see: report, text: l(nl, en) });
 const exactly = (target: Target, text: Txt): Check => ({ see: target, text, exact: true });
 const summary = (label: Txt, value: Txt): Check => exactly({ summary: label, within: report }, value);
-const delta = (row: Txt, start: string, finish: string): Check[] => [
+const delta = (row: Txt, start: Txt, finish: Txt): Check[] => [
   exactly({ reportCell: { row, column: l('Δ start (wd)', 'Δ start (wd)') }, within: report }, start),
   exactly({ reportCell: { row, column: l('Δ einde (wd)', 'Δ finish (wd)') }, within: report }, finish),
 ];
@@ -42,12 +42,12 @@ export const TUTORIAL_7: TutorialScript = {
         summary(l('Taken', 'Tasks'), same('23')),
         summary(l('Later', 'Later'), same('19')),
         summary(l('Eerder', 'Earlier'), same('0')),
-        see('Projecteinde: +1 werkdagen', 'Project end: +1 work days'),
+        see('Projecteinde: +0,6 werkdagen', 'Project end: +0.6 work days'),
         ...[T.start, T.site, T.garden, T.setout].flatMap(task => delta(task, '0', '0')),
         ...delta(T.excavate, '0', '+1'),
-        ...[T.rebar, T.inspection, T.pour, T.innerLeaf, T.outerLeaf, T.roofElements, T.roofing, T.handover].flatMap(task => delta(task, '+1', '+1')),
-        ...[T.foundBrick, T.floor].flatMap(task => delta(task, '+2', '+1')),
-        ...[T.frames, T.breakThrough, T.services, T.plaster, T.screed, T.tiling, T.painting, T.cleaning].flatMap(task => delta(task, '0', '+1')),
+        ...[T.rebar, T.inspection, T.pour].flatMap(task => delta(task, '+1', '+1')),
+        ...[T.foundBrick, T.floor, T.innerLeaf, T.outerLeaf, T.roofElements, T.roofing].flatMap(task => delta(task, l('+1,3', '+1.3'), l('+1,3', '+1.3'))),
+        ...[T.frames, T.breakThrough, T.services, T.plaster, T.screed, T.tiling, T.painting, T.cleaning, T.handover].flatMap(task => delta(task, l('+0,6', '+0.6'), l('+0,6', '+0.6'))),
         exactly({ reportCell: { row: T.handover, column: l('Baseline einde', 'Baseline finish') }, within: report }, same('30-08-2027')),
         exactly({ reportCell: { row: T.handover, column: l('Huidig einde', 'Current finish') }, within: report }, same('31-08-2027 12:00')),
       ],
@@ -62,9 +62,9 @@ export const TUTORIAL_7: TutorialScript = {
         summary(l('Vooruitblik t/m', 'Look ahead until'), same('29-07-2027')),
         summary(l('Baseline-einde', 'Baseline finish'), same('30-08-2027')),
         summary(l('Prognose-einde', 'Forecast finish'), same('31-08-2027')),
-        summary(l('Δ einde (wd)', 'Δ finish (wd)'), same('+1')),
-        summary(l('Gepland (baseline)', 'Planned (baseline)'), same('31%')),
-        summary(l('Werkelijk', 'Actual'), same('25%')),
+        summary(l('Δ einde (wd)', 'Δ finish (wd)'), l('+0,6', '+0.6')),
+        summary(l('Gepland (baseline)', 'Planned (baseline)'), l('30,1%', '30.1%')),
+        summary(l('Werkelijk', 'Actual'), l('24,9%', '24.9%')),
         summary(l('Voltooid', 'Complete'), same('8 / 23')),
         summary(l('In uitvoering', 'In progress'), same('1')),
         summary(l('Niet gestart', 'Not started'), same('14')),

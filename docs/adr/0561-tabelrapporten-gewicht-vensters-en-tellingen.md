@@ -1,8 +1,27 @@
 # Tabelrapporten: gewicht van de voortgang, vensters in het verleden en wat meetelt
 
 De gewogen voortgang van het voortgangsrapport (`computeProgressReport` in `src/engine/reports/progressReport.ts`)
-weegt elke taak met haar huidige duur in werkdagen (`durationDays`), ook als er een baseline is. Alleen de geplande
-fractie meet op de baselinedatums.
+weegt elke taak met haar huidige duur in werkdagen (`durationWeightDays`), ook als er een baseline is. De geplande
+fractie meet alleen in het venster van de baseline (`elapsedWorkFraction`): de werkminuten van de taakkalender die op de
+statusdatum verstreken zijn, gedeeld door de werkminuten van dat hele venster, ook binnen een dag en op een kalender zonder
+eigen werkblokken. Werkminuten, geen werkdagen: met maandag 8 uur en dinsdag 4 uur staat een taak van 12 uur op maandag
+16:00 op 66,7 %, niet op de helft. Een statusdatum zonder tijd telt als het einde van die dag. Een taak in verstreken tijd telt
+klokminuten: van 12:05 tot 12:25 over een lunchpauze staat ze om 12:15 op de helft. Heeft het venster geen werktijd op de
+taakkalender (de taak kreeg een kalender die buiten haar baselinevenster werkt), dan telt ook zij klokminuten over het
+venster: een open venster krijgt nooit 100 %. De huidige duur is alleen het
+gewicht; een ingekorte taak verschuift haar geplande fractie dus niet.
+
+Dat gewicht is exact (besluit eigenaar 2026-12-08, voor elk rekenprofiel): de minuten van de taak gedeeld door de minuten
+per werkdag van haar kalender, niet afgerond. Een taak in verstreken tijd telt haar klokminuten (24 uur per verstreken
+dag, de omrekening van de planner, `elapsedMinutesOf`), in welke eenheid ze ook is ingevoerd. Hetzelfde gewicht
+(`taskWeightDays` in `summaryProgress.ts`) geldt voor de voortgang van een fase, de WBS-samenvatting, de voortgangscurve
+naar werkdagen en de tellingen die een taak met duur nul overslaan (*Ontbrekende resource* en DCMA-punt 10). De fase
+bewaart de onafgeronde verhouding, ook in IFC; een fase op 99,95 % is dus niet klaar. Afronden doet alleen de weergave.
+De duurkolom van de WBS-samenvatting toont bij een activiteit haar gemeten duur (`duration`, bijvoorbeeld *1h*) en
+alleen bij een WBS-element het getal `durationDays`; de lange-duurtoets van de planningsgezondheid vergelijkt
+`durationDays`, het getal dat zij toont (de werkduur op een tiende dag, zonder de klokomrekening). Met afgeronde
+gewichten woog een taak van twintig minuten op een dag van acht uur nul, en stond een fase met zo'n taak klaar naast een
+dag werk op 0 % in plaats van 4 %.
 
 Een venster dat helemaal vóór de referentiedag ligt, is een terugblik. Look-ahead (`computeLookAhead`) en
 resourcetoewijzingen (`computeResourceAssignments`) nemen dan geen achterstallig werk buiten het venster mee, en het voortgangsrapport

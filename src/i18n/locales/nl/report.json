@@ -89,7 +89,8 @@
     "status_new": "Nieuw",
     "status_dropped": "Vervallen",
     "noBaseline": "Geen actieve baseline — sla een baseline op of kies er een als actief.",
-    "projectEndDelta": "Projecteinde: {{delta}} werkdagen",
+    "projectEndDelta_one": "Projecteinde: {{delta}} werkdag",
+    "projectEndDelta_other": "Projecteinde: {{delta}} werkdagen",
     "total": "Taken",
     "lateCount": "Later",
     "earlyCount": "Eerder"

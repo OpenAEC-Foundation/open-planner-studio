@@ -4,7 +4,7 @@ import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
   durationCompletionDates, effectiveWorkRule, routeFixedWorkDurationToHours, settleEditedDuration, workRuleApplies,
 } from '@/engine/work/workRuleApply';
-import { validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
+import { isHardPin, validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
 import { milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { decodeDynamicTaskColumnId } from '@/engine/taskGrid/fieldIds';
 import {
@@ -97,6 +97,7 @@ export interface TaskEditPlanEnvironment {
   contourKeepsWork?: boolean;
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
+  finishAnchor?: string;
 }
 
 export interface PlannedTaskEdit {
@@ -298,8 +299,9 @@ function applyParsedDuration(
   return finishDurationEdit(task, timeBefore, environment, edit);
 }
 
-function durationForShownFinish(
+function durationForFinish(
   task: Task,
+  startIso: string,
   finish: string,
   calendar: WorkCalendar,
   measure: Pick<TaskEditPlanEnvironment, 'workdayDurationMeasure'>,
@@ -307,12 +309,11 @@ function durationForShownFinish(
   if (task.time.durationUnit === 'hours') {
     const engine = new CalendarEngine(calendarForEngine(calendar));
     if (!engine.isHourMode) return { ok: false, code: 'calendarHours' };
-    const start = parseInstant(shownStart(task));
+    const start = parseInstant(startIso);
     const end = parseInstant(finish);
     if (!(end.getTime() > start.getTime())) return { ok: false, code: 'finishBeforeStart' };
     return { ok: true, value: { unit: 'hours', durationMinutes: engine.workMinutesBetween(start, end), explicitUnit: true } };
   }
-  const startIso = shownStart(task);
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (engine.isHourMode && startIso.includes('T') && finish.includes('T')) {
     const start = parseInstant(startIso);
@@ -432,9 +433,11 @@ function applyScheduleEdit(
   } else if (id === 'task.time.finish') {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
-    if (edit.value === shownFinish(task)) return { ok: true, value: false };
+    const typedStart = environment.finishAnchor;
+    if (typedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    if (dayOf(edit.value) < dayOf(shownStart(task))) return failure('finishBeforeStart', edit);
+    const start = typedStart ?? shownStart(task);
+    if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
     if (isManuallyScheduled(task)) {
       if (task.time.scheduleFinish !== edit.value) {
         task.time.scheduleFinish = edit.value;
@@ -446,7 +449,7 @@ function applyScheduleEdit(
     if (isZeroDurationMilestone(task) || task.time.durationType === 'ELAPSEDTIME'
       || (task.splitGaps?.length ?? 0) > 0) return failure('finishFromDuration', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
-    const duration = durationForShownFinish(task, edit.value, environment.effectiveCalendar, environment);
+    const duration = durationForFinish(task, start, edit.value, environment.effectiveCalendar, environment);
     if (!duration.ok) return failure(duration.code, edit);
     return applyParsedDuration(task, duration.value, edit, environment, timeBefore);
   } else if (id === 'task.time.scheduleStart' || id === 'task.time.scheduleFinish') {
@@ -991,6 +994,60 @@ export function planTaskCellEdit(
   };
 }
 
+function constraintEditsInOrder(edits: readonly CellEditIntent[]): CellEditIntent[] {
+  const constraintRank = (edit: CellEditIntent): number => {
+    const id = String(edit.columnId);
+    if (id === 'task.constraint.type') return 0;
+    if (id === 'task.constraint2.type') return 1;
+    if (id === 'task.constraint.date') return 2;
+    if (id === 'task.constraint2.date') return 3;
+    if (id === 'task.constraint.hard') return 4;
+    return 5;
+  };
+  return edits
+    .filter(edit => edit.route === 'task-constraint')
+    .map((edit, index) => ({ edit, index, rank: constraintRank(edit) }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map(item => item.edit);
+}
+
+function startsTyped(task: Task, edits: readonly CellEditIntent[]): boolean {
+  return edits.some(edit => {
+    const id = String(edit.columnId);
+    if (typeof edit.value !== 'string') return false;
+    if (id === 'task.time.start') return startAnchorAfterEdit(task, edit.value) !== undefined;
+    return id === 'task.time.scheduleStart' && edit.value !== task.time.scheduleStart;
+  });
+}
+
+function softStartFloor(task: Task, start: string): string {
+  return [task.constraint, task.constraint2].reduce((floor, constraint) =>
+    constraint?.date && !constraint.hard && (constraint.type === 'SNET' || constraint.type === 'MSO')
+      && dayOf(constraint.date) > dayOf(floor) ? constraint.date : floor, start);
+}
+
+function startTheSchedulerUses(draft: Task, startTyped: boolean): string | undefined {
+  if (startIsActual(draft)) return shownStart(draft);
+  if (isManuallyScheduled(draft)) return draft.time.scheduleStart;
+  if (isHardPin(draft.constraint)) return draft.constraint.type === 'MSO' ? draft.constraint.date : undefined;
+  return startTyped ? softStartFloor(draft, draft.time.scheduleStart) : undefined;
+}
+
+function finishAnchorOfRow(
+  task: Task,
+  edits: readonly CellEditIntent[],
+  environment: TaskEditPlanEnvironment,
+  beforeDuration: TaskTime | undefined,
+): string | undefined {
+  const others = edits.filter(edit => String(edit.columnId) !== 'task.time.finish');
+  if (others.length === edits.length || others.length === 0) return undefined;
+  const draft = planTaskCellEdits(task, others, environment, beforeDuration);
+  if (!draft.ok) return undefined;
+  const startMoved = startsTyped(task, others) && draft.value.task.time.scheduleStart !== task.time.scheduleStart;
+  const start = startTheSchedulerUses(draft.value.task, startMoved);
+  return start === undefined || start === shownStart(task) ? undefined : start;
+}
+
 export function planTaskCellEdits(
   task: Task,
   edits: readonly CellEditIntent[],
@@ -1018,12 +1075,14 @@ export function planTaskCellEdits(
   let startBlocked: TaskConstraint | undefined;
   const constraintEdits = edits.filter(edit => edit.route === 'task-constraint');
   const progressEdits = edits.filter(edit => edit.route === 'task-progress');
-  const loopEnvironment = {
+  const editEnvironment: TaskEditPlanEnvironment = {
     ...environment,
     deferDurationCompletion: environment.deferDurationCompletion || progressEdits.length > 0,
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
+  const finishAnchor = finishAnchorOfRow(task, edits, environment, beforeDuration);
+  const loopEnvironment = finishAnchor === undefined ? editEnvironment : { ...editEnvironment, finishAnchor };
   for (const edit of edits) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;
     const planned = applyOneCellEdit(next, edit, loopEnvironment, false);
@@ -1036,19 +1095,7 @@ export function planTaskCellEdits(
   }
   if (constraintEdits.length > 0) {
     const beforeGroup = cloneTaskForEdit(next);
-    const constraintRank = (edit: CellEditIntent): number => {
-      const id = String(edit.columnId);
-      if (id === 'task.constraint.type') return 0;
-      if (id === 'task.constraint2.type') return 1;
-      if (id === 'task.constraint.date') return 2;
-      if (id === 'task.constraint2.date') return 3;
-      if (id === 'task.constraint.hard') return 4;
-      return 5;
-    };
-    const ordered = constraintEdits
-      .map((edit, index) => ({ edit, index, rank: constraintRank(edit) }))
-      .sort((left, right) => left.rank - right.rank || left.index - right.index)
-      .map(item => item.edit);
+    const ordered = constraintEditsInOrder(constraintEdits);
     for (const edit of ordered) {
       const applied = applyConstraintEdit(next, edit, false);
       if (!applied.ok) return applied;

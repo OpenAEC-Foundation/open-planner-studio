@@ -24,7 +24,7 @@ Alle tools die een MCP-client via de bridge kan aanroepen, per groep, met wat ze
 ## Lezen: baselines en afwijking
 
 - `planner_list_baselines` (lezen) — de opgeslagen baselines en welke actief is.
-- `planner_compare_baseline` (lezen) — het huidige plan tegenover de actieve baseline: alleen de afwijkende taken en het verschil in projecteinde, in werkdagen op de huidige projectkalender. Desgewenst per pagina (`limit`, `offset`). Zonder actieve baseline weigert hij.
+- `planner_compare_baseline` (lezen) — het huidige plan tegenover de actieve baseline: alleen de afwijkende taken en het verschil in projecteinde, in werkdagen met één decimaal (werktijd op de huidige projectkalender). Desgewenst per pagina (`limit`, `offset`). Zonder actieve baseline weigert hij.
 - `planner_analyze_delay` (lezen) — vertragingsanalyse tegen de actieve baseline: het verschil in oplevering en de kritieke taken die verschoven zijn. Desgewenst per pagina (`limit`, `offset`). Zonder actieve baseline weigert hij.
 
 ## Taken en structuur

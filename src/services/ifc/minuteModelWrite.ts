@@ -1,6 +1,6 @@
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
-import type { Baseline } from '@/types/baseline';
+import { isInstantBaselineMilestone, type Baseline } from '@/types/baseline';
 import { isPinnedComplete } from '@/engine/scheduler/duration';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { DayClockCache, mapTaskDates, normalizeTaskDate, taskDateContext, taskDateFieldSide,
@@ -64,7 +64,7 @@ export function minuteModelWriteView(input: Pick<ImportResult, 'tasks' | 'calend
   const baselineContext = (bt: Baseline['tasks'][number]) => {
     const task = tasksById.get(bt.taskId);
     const base = contexts.get(bt.taskId) ?? { clock: clocks.calendarClock(undefined), milestoneKind: null };
-    const ctx: TaskDateContext = { ...base, milestoneKind: bt.isMilestone && bt.duration === 0
+    const ctx: TaskDateContext = { ...base, milestoneKind: isInstantBaselineMilestone(bt)
       ? bt.milestoneKind ?? (atDayEnd.has(bt.taskId) ? 'FINISH' : 'START') : null };
     return { task, ctx, finishField: task && isPinnedComplete(task.time) ? 'baselineFinishCompleted' as const : 'baselineFinish' as const };
   };

@@ -87,7 +87,6 @@
     "status_new": "新規",
     "status_dropped": "削除",
     "noBaseline": "アクティブなベースラインがありません — ベースラインを保存するか、いずれかをアクティブに設定してください。",
-    "projectEndDelta": "プロジェクト終了：{{delta}} 稼働日",
     "total": "タスク",
     "lateCount": "遅延",
     "earlyCount": "前倒し"

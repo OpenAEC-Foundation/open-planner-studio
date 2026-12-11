@@ -91,7 +91,6 @@
     "status_new": "Nouă",
     "status_dropped": "Eliminată",
     "noBaseline": "Nicio referință activă — salvați o referință sau setați una ca activă.",
-    "projectEndDelta": "Sfârșit proiect: {{delta}} zile lucrătoare",
     "total": "Activități",
     "lateCount": "Întârziate",
     "earlyCount": "Devansate"

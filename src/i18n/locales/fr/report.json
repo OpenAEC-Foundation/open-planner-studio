@@ -91,7 +91,6 @@
     "status_new": "Nouvelle",
     "status_dropped": "Supprimée",
     "noBaseline": "Aucune référence active — enregistrez une référence ou définissez-en une comme active.",
-    "projectEndDelta": "Fin de projet : {{delta}} jours ouvrés",
     "total": "Tâches",
     "lateCount": "Plus tard",
     "earlyCount": "Plus tôt"

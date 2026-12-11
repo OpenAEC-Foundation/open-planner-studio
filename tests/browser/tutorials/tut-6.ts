@@ -12,7 +12,7 @@ const ACTUAL_FINISH = l('Werkelijk einde', 'Actual finish');
 const PROGRESS = l('Voortgang', 'Progress');
 const FINISH_VARIANCE = l('Basisplanning — Eindafwijking', 'Baseline — Finish variance');
 const START_VARIANCE = l('Basisplanning — Startafwijking', 'Baseline — Start variance');
-const variance = (task: L, column: L, days: string): Check => ({ see: { cell: { task, column } }, text: days, exact: true });
+const variance = (task: L, column: L, days: string | L): Check => ({ see: { cell: { task, column } }, text: days, exact: true });
 
 const addColumn = (category: L, column: L): Action[] => [
   { ribbon: 'table:tableColumns', label: l('Kolommen…', 'Columns…') },
@@ -130,7 +130,7 @@ export const TUTORIAL_6: TutorialScript = {
         status('Einde: 31-08-2027 12:00', 'End: 31-08-2027 12:00'),
         status('Kritiek pad: 11 taken, 47 werkdagen', 'Critical path: 11 tasks, 47 work days'),
         { see: { cell: { task: PHASES.prep, column: PROGRESS } }, text: same('100%'), exact: true },
-        { see: { cell: { task: PHASES.foundation, column: PROGRESS } }, text: same('81%'), exact: true },
+        { see: { cell: { task: PHASES.foundation, column: PROGRESS } }, text: same('80.6%'), exact: true },
         { state: (s, lang) => [
           ...taskIs(s, lang, T.handover, { earlyFinish: '2027-08-31T12:00' }),
           ...taskIs(s, lang, PHASES.prep, { completion: 1 }),
@@ -157,10 +157,12 @@ export const TUTORIAL_6: TutorialScript = {
         ...addColumn(l('Baseline', 'Baseline'), START_VARIANCE),
       ],
       expect: [
-        ...[T.start, T.site, T.garden, T.setout].map(task => variance(task, FINISH_VARIANCE, '0')),
-        ...[T.excavate, T.rebar, T.foundBrick, T.frames, T.painting, T.handover].map(task => variance(task, FINISH_VARIANCE, '1')),
-        variance(T.excavate, START_VARIANCE, '0'),
-        variance(T.rebar, START_VARIANCE, '1'),
+        ...[T.start, T.site, T.garden, T.setout].map(task => variance(task, FINISH_VARIANCE, '0d')),
+        ...[T.excavate, T.rebar].map(task => variance(task, FINISH_VARIANCE, '1d')),
+        variance(T.foundBrick, FINISH_VARIANCE, l('1,3d', '1.3d')),
+        ...[T.frames, T.painting, T.handover].map(task => variance(task, FINISH_VARIANCE, l('0,6d', '0.6d'))),
+        variance(T.excavate, START_VARIANCE, '0d'),
+        variance(T.rebar, START_VARIANCE, '1d'),
       ],
     },
   ],

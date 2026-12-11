@@ -5,7 +5,7 @@ import { originalSequenceId } from '@/engine/scheduler/expandSummaryRelations';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
 import { effectiveCalendarOf } from '@/utils/taskDuration';
 import type { WorkCalendar } from '@/types/calendar';
-import { type ReportContext, durationDays, isNearCritical, progressState } from './reportCommon';
+import { type ReportContext, durationDays, durationWeightDays, isNearCritical, progressState } from './reportCommon';
 import { dayOf } from '@/utils/dateUtils';
 import { buildLogicIndex, isHardConstraint } from './logicIndex';
 import {
@@ -166,7 +166,7 @@ export function computeScheduleHealth(ctx: ReportContext, opts: HealthOptions): 
       if (statusDay && bt && dayOf(bt.finish) <= statusDay && isMissedTask(t, bt)) {
         add('missedTask', taskItem(t, { date: bt.finish }));
       }
-      if (resourced.size > 0 && state !== 'complete' && !resourced.has(t.id) && durationDays(ctx, t) > 0) {
+      if (resourced.size > 0 && state !== 'complete' && !resourced.has(t.id) && durationWeightDays(ctx, t) > 0) {
         add('missingResource', taskItem(t));
       }
     }
