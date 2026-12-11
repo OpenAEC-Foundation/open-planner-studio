@@ -7745,12 +7745,6 @@ en noem het in je rapport of PR-tekst.
      opslagworker helemaal (`ifcxTargetRefusal`). Het venster blijft reageren; de opslag wacht, bij 10.000 taken in de orde
      van seconden (niet gemeten in de app). Het eigen doel met een bekende versie toetst alleen de versie. — B (code), duur S
 
-2366. **In de browser leegt de opslaankiezer een gekozen bestaand bestand vóór elke controle, ook bij een naam die niet
-     bij het formaat past.** Een IFC-document dat met de flag `ifcx` aan in de kiezer een naam op `.ifcx` kiest (via "alle
-     bestanden"), krijgt de melding `ifcx.nameMismatch` en de app schrijft niets; het gekozen bestand heeft de browser dan
-     al leeg gemaakt of aangemaakt. Dat is de grens van main bij elk bestaand doel in die kiezer (knownbug 1899). Een
-     IFCX-document gebruikt de kiezer niet: een nieuw doel krijgt het als download met de naam op het formaat. — B (code)
-
 2372. **Opslaan als over een bestaand eigen IFCX classificeert op desktop dezelfde doelbytes twee keer.** Met beide
      flags aan toetst `placeOnDesktop` het gekozen doel na de kiezer en nog eens na het herstelrecord
      (`src/state/ownFileReplace.ts`). `capturedTargetReaders` deelt de STEP-scan van die vastgelegde bytes, maar de
@@ -7806,7 +7800,8 @@ en noem het in je rapport of PR-tekst.
 2389. **Het bestandstype (IFC of IFCX) kies je alleen in het opslagvenster van de desktop-app.** Alleen
       `saveDocumentAsOnTurn` op de desktop met de flag `ifcx` biedt twee filters (`typeChoice`, `saveAsFileFilters` in
       `src/state/slices/fileSlice.ts`). Waar het niet kan: (a) de browser: Chromium maakt het gekozen bestand in de
-      opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899, 2366), en een IFCX-document schrijft
+      opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899; bij een naam van het andere type schrijft
+      de app daar de planning in het type van het document), en een IFCX-document schrijft
       een nieuw doel daar alleen als download (F3-4); de kiezer biedt dus alleen het type van het document, en omzetten
       kan in de browser niet; (b) een site-host: het opslagvenster van de site heeft geen type; (c) Ctrl+S zonder doel
       (een nieuw document) biedt alleen het type van het document, want Ctrl+S houdt het formaat.
@@ -7895,13 +7890,6 @@ en noem het in je rapport of PR-tekst.
       ze het bestaande tabblad en vervalt de nieuwe controle. Een inmiddels gewijzigd model wordt pas
       zichtbaar na sluiten en heropenen. Leg bij stuk 5 vast hoe de modelcontrole op het open tabblad
       wordt ververst met behoud van de onopgeslagen planning. Gevolgd in de code bij de review. — S
-
-2411. **Chromium kan een IFCX-model leegmaken als het als doel voor een ander document wordt gekozen.**
-      Kiest de planner bij *Opslaan als* via *Alle bestanden* een bestaand IFCX-model, dan kapt de
-      browser het bestand af voordat de app de handle krijgt en het doel kan weigeren. Dezelfde grens
-      als bij 1899 en 2366 geldt ook voor een model van een ander. Gevolgd in de code, niet gemeten in
-      de browser. Vóór de flag `ifcx` standaard aan gaat: een kiezer die het bestand intact laat, of
-      een bevestiging vóór de kiezer. — S
 
 2415. **Een hoofdtaak met een lege vroege eindtijd kan na openen tot het einde van haar kinderen lopen.**
       In een variant van `precieze-taken.ifcx` heeft Pakket 0 een vroege start van 07:00, een geplande start
