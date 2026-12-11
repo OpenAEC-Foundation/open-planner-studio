@@ -1821,7 +1821,11 @@ await check('browser (knownbug 2411, 2366): de opslaankiezer heeft het gekozen b
       assert.deepEqual(errors(store), [], `${format}: geen weigering na de kiezer`);
       const content = written.get(picked);
       assert(content && content.length > 0, `${format}: het gekozen model kreeg de export, niet 0 bytes`);
-      if (format === 'ifc') assert(isStep(new TextEncoder().encode(content)));
+      if (format === 'ifc') {
+        assert(isStep(new TextEncoder().encode(content)));
+        const exported = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.nameMismatchWritten');
+        assert.deepEqual(exported?.params, { file: 'model.ifcx' }, 'ifc: de export meldt dat de naam op .ifc moet');
+      }
     }
   } finally {
     delete win.showOpenFilePicker; delete win.showSaveFilePicker;
