@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-11T04:01:54.018Z",
-  "downloads": 6598,
+  "generatedAt": "2026-12-11T06:02:00.101Z",
+  "downloads": 6599,
   "releases": [
     {
       "tag": "v2026.50.0",
@@ -12,20 +12,20 @@
       "os": {
         "windows": {
           "install": 124,
-          "update": 282,
+          "update": 284,
           "both": 0,
           "byKind": {
             "exe": 124,
-            "nsis.zip": 282
+            "nsis.zip": 284
           }
         },
         "macos": {
           "install": 28,
-          "update": 24,
+          "update": 25,
           "both": 0,
           "byKind": {
             "dmg": 28,
-            "app.tar.gz": 24
+            "app.tar.gz": 25
           }
         },
         "linux": {
@@ -40,7 +40,7 @@
           }
         }
       },
-      "polls": 1621
+      "polls": 1641
     },
     {
       "tag": "v2026.48.0",
@@ -270,11 +270,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1298,
+          "install": 1299,
           "update": 69,
           "both": 0,
           "byKind": {
-            "exe": 1298,
+            "exe": 1299,
             "nsis.zip": 69
           }
         },
@@ -1039,21 +1039,21 @@
   ],
   "totals": {
     "windows": {
-      "install": 3798,
-      "update": 1948,
+      "install": 3799,
+      "update": 1950,
       "both": 0,
       "byKind": {
-        "exe": 3798,
-        "nsis.zip": 1948
+        "exe": 3799,
+        "nsis.zip": 1950
       }
     },
     "macos": {
       "install": 706,
-      "update": 275,
+      "update": 276,
       "both": 0,
       "byKind": {
         "dmg": 706,
-        "app.tar.gz": 275
+        "app.tar.gz": 276
       }
     },
     "linux": {
@@ -1068,7 +1068,7 @@
       }
     }
   },
-  "polls": 23446,
+  "polls": 23466,
   "unknown": [
     "v2026.50.0: open-planner-studio-2026.50.0.mcpb",
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
