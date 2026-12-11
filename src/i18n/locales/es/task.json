@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Defina un tipo de restricción antes de introducir una fecha de restricción.",
       "constraintHardUnavailable": "Una restricción estricta requiere un tipo de restricción con fecha.",
       "hammockUnavailable": "Esta tarea no puede convertirse en tarea hamaca.",
+      "manualSchedulingSummary": "Una tarea de resumen sigue a sus subtareas y no puede programarse manualmente. Cambie las tareas de abajo a manual.",
+      "manualSchedulingHammock": "Una hamaca sigue sus relaciones y no puede programarse manualmente.",
       "activityCode": "Elija un valor de este código de actividad.",
       "activityCodeAmbiguous": "Este valor de código de actividad aparece varias veces. Elíjalo de la lista.",
       "activityCodeTypeNotFound": "Este código de actividad ya no existe.",
@@ -269,6 +271,12 @@
       "pin": "Fijar",
       "unpin": "Desfijar",
       "autoFit": "Autoajustar",
+      "sortColumn": "Ordenar por {{column}} (Mayús+clic añade un nivel)",
+      "sortAscending": "Orden ascendente",
+      "sortDescending": "Orden descendente",
+      "clearSort": "Quitar el orden de esta columna",
+      "sortRankAscending": "Nivel de orden {{level}}, ascendente",
+      "sortRankDescending": "Nivel de orden {{level}}, descendente",
       "search": "Buscar",
       "searchResults": "Resultados de búsqueda",
       "noResults": "Sin resultados"
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Fecha ancla planificada — el inicio calculado resulta de la lógica de planificación.",
     "duration": "Duración (días)",
     "constraint": "Restricción",
+    "summaryConstraintWarning": "Las restricciones y las fechas límite de una fase no se incluyen en el cálculo. Compruebe manualmente las fechas de la fase y la planificación.",
     "constraintDate": "Fecha de restricción",
     "hardPin": "Obligatorio (fijación forzada)",
     "hardPinTip": "Solo para MSO/MFO — fija la fecha de forma rígida y anula la lógica de relaciones (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "Las restricciones primaria y secundaria no pueden limitar el mismo lado."
     },
     "hammock": "Hamaca (duración derivada)",
+    "manuallyScheduled": "Programada manualmente",
+    "manuallyScheduledHint": "Inicio y fin se mantienen: las relaciones, las restricciones y el calendario no desplazan esta tarea. Los sucesores sí siguen sus fechas.",
     "hammockDerivedHint": "Duración derivada — el intervalo entre el driver de inicio y de fin (solo lectura).",
     "startDriver": "Driver de inicio",
     "finishDriver": "Driver de fin",
@@ -561,6 +572,15 @@
       "leveling": "nivelación",
       "unitDays": "días laborables",
       "unitHours": "horas"
+    },
+    "elementLinks": {
+      "linked_one": "Vinculado a {{count}} elemento de construcción",
+      "linked_many": "Vinculado a {{count}} elementos de construcción",
+      "linked_other": "Vinculado a {{count}} elementos de construcción",
+      "notFound_one": "{{count}} de ellos no se ha encontrado en este archivo",
+      "notFound_many": "{{count}} de ellos no se han encontrado en este archivo",
+      "notFound_other": "{{count}} de ellos no se han encontrado en este archivo",
+      "unchecked": "Los vínculos con elementos de construcción no están comprobados."
     }
   },
   "relations": {
@@ -779,5 +799,16 @@
     "successor": "Sucesora allí",
     "predecessor": "Predecesora allí",
     "anchor": "usa {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Inicio real, introducido como avance",
+    "actualFinish": "Fin real, introducido como avance",
+    "constraint": "Restricción en esta fecha: {{type}}, {{date}}",
+    "legend": "A = fecha real · * = restricción"
+  },
+  "barDates": {
+    "range": "{{start}} a {{finish}}",
+    "from": "desde {{start}}",
+    "until": "hasta {{finish}}"
   }
 }

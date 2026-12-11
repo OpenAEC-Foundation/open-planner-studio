@@ -197,6 +197,8 @@
       "constraintDateUnavailable": "Najprije postavite vrstu ograničenja, pa unesite datum ograničenja.",
       "constraintHardUnavailable": "Čvrsto ograničenje zahtijeva vrstu ograničenja s datumom.",
       "hammockUnavailable": "Ovaj zadatak ne može postati hamak.",
+      "manualSchedulingSummary": "Zadatak sažetka slijedi svoje podzadatke i ne može se ručno planirati. Postavite zadatke ispod njega na ručno planiranje.",
+      "manualSchedulingHammock": "Hamak slijedi svoje ovisnosti i ne može se ručno planirati.",
       "activityCode": "Odaberite vrijednost iz ove šifre zadatka.",
       "activityCodeAmbiguous": "Ova vrijednost šifre zadatka pojavljuje se više puta. Odaberite je s popisa.",
       "activityCodeTypeNotFound": "Ova šifra zadatka više ne postoji.",
@@ -269,6 +271,12 @@
       "pin": "Prikvači",
       "unpin": "Otkvači",
       "autoFit": "Automatski prilagodi",
+      "sortColumn": "Sortiraj po {{column}} (Shift+klik dodaje razinu)",
+      "sortAscending": "Sortiraj uzlazno",
+      "sortDescending": "Sortiraj silazno",
+      "clearSort": "Poništi sortiranje ovog stupca",
+      "sortRankAscending": "Razina sortiranja {{level}}, uzlazno",
+      "sortRankDescending": "Razina sortiranja {{level}}, silazno",
       "search": "Traži",
       "searchResults": "Rezultati pretraživanja",
       "noResults": "Nema rezultata"
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Planirani datum sidra — izračunati početak slijedi iz logike rasporeda.",
     "duration": "Trajanje (dani)",
     "constraint": "Ograničenje",
+    "summaryConstraintWarning": "Ograničenja i rokovi za dovršetak na zadatku sažetka nisu uključeni u izračun. Provjerite datume faza i raspored ručno.",
     "constraintDate": "Datum ograničenja",
     "hardPin": "Obvezno (logika fiksiranja)",
     "hardPinTip": "Samo za MSO/MFO — čvrsto fiksira datum i nadjačava logiku ovisnosti (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "Primarno i sekundarno ograničenje ne smiju ograničavati istu stranu."
     },
     "hammock": "Hamak (izvedeno trajanje)",
+    "manuallyScheduled": "Ručno planiran",
+    "manuallyScheduledHint": "Početak i završetak ostaju na mjestu: ovisnosti, ograničenja i kalendar ne pomiču ovaj zadatak. Nasljednici se i dalje računaju od ovih datuma.",
     "hammockDerivedHint": "Izvedeno trajanje — raspon između odlučujuće ovisnosti početka i odlučujuće ovisnosti završetka (samo za čitanje).",
     "startDriver": "Odlučujuća ovisnost početka",
     "finishDriver": "Odlučujuća ovisnost završetka",
@@ -561,6 +572,15 @@
       "leveling": "uravnoteživanje",
       "unitDays": "radni dani",
       "unitHours": "sati"
+    },
+    "elementLinks": {
+      "linked_one": "Povezano s {{count}} građevnim elementom",
+      "linked_few": "Povezano s {{count}} građevna elementa",
+      "linked_other": "Povezano s {{count}} građevnih elemenata",
+      "notFound_one": "{{count}} od njih nije pronađen u ovoj datoteci",
+      "notFound_few": "{{count}} od njih nisu pronađena u ovoj datoteci",
+      "notFound_other": "{{count}} od njih nije pronađeno u ovoj datoteci",
+      "unchecked": "Veze s građevnim elementima nisu provjerene."
     }
   },
   "relations": {
@@ -779,5 +799,16 @@
     "successor": "Nasljednik tamo",
     "predecessor": "Prethodnik tamo",
     "anchor": "računa na {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Stvarni početak, unesen kao napredak",
+    "actualFinish": "Stvarni završetak, unesen kao napredak",
+    "constraint": "Ograničenje na ovom datumu: {{type}}, {{date}}",
+    "legend": "A = stvaran datum · * = ograničenje"
+  },
+  "barDates": {
+    "range": "{{start}} do {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

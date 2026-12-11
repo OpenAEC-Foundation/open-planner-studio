@@ -14,11 +14,14 @@ import { parseOpenedFile } from '@/services/formatRegistry';
 import { useAppStore } from '@/state/appStore';
 import { msProjectImportNotice } from '@/state/msProjectImportNotice';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/services/documentData';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
+import { checkVoltooid } from './checkKit';
 
-declare const process: { exitCode?: number; env: Record<string, string | undefined> };
+declare const process: { exitCode?: number };
 installDOMParser();
 const S = () => useAppStore.getState();
 
@@ -101,7 +104,7 @@ async function main(): Promise<void> {
     ['Fundering', 'Deelproject installaties', 'Oplevering (extern)', 'Reserve']);
   eq('1b verslag', result.msProjectReport, {
     format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 3, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
-    subprojects: 1, externalTasks: 1, manualTasks: 1, levelingDelays: 1, inactiveTasks: 1,
+    subprojects: 1, externalTasks: 1, manualTasks: 1, manualScheduleTexts: 0, levelingDelays: 1, inactiveTasks: 1,
   });
   // Wat de lezer wél overneemt, telt niet: de taakaantekening, baseline 0 en het standaardtarief.
   eq('1c taakaantekening overgenomen', result.tasks[0]?.description, 'Taakaantekening komt mee');
@@ -307,39 +310,55 @@ async function main(): Promise<void> {
       assignmentBaseline('2026-03-02T08:00:00', '2026-03-05T17:00:00', { assignmentNumber }).msProjectReport, undefined);
   }
 
-  {
-    const summary = [];
-    for (const rule of ['FIXED_WORK', 'FIXED_RATE'] as const) {
-      for (const [key, type, cost] of [
-        ['work', 1, 0], ['material', 0, 0], ['cost-flag-0', 0, 1], ['cost-flag-1', 1, 1], ['cost-type-2', 2, 1],
-      ] as const) {
-        const xml = wrap(`<Tasks>${task(1, 'Taak')}</Tasks>
-          <Resources><Resource><UID>1</UID><ID>1</ID><Name>Bron</Name><Type>${type}</Type>
-          <IsCostResource>${cost}</IsCostResource></Resource></Resources>
-          <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID>
-          <Units>1</Units></Assignment></Assignments>`);
-        const parsed = activeImportResult(await open('kostenresource.xml', xml));
-        eq(`441 ${rule}/${key}: één taak, bron en toewijzing`,
-          [parsed.tasks.length, parsed.resources.length, parsed.assignments.length], [1, 1, 1]);
-        const t = S().tasks.find(row => row.name === 'Taak')!;
-        const a = S().assignments.find(row => row.taskId === t.id)!;
-        S().setTaskWorkRule(t.id, rule);
-        S().runCPM();
-        const snapshot = () => {
-          const row = S().tasks.find(x => x.id === t.id)!;
-          return [row.time.durationMinutes, row.time.earlyFinish,
-            S().assignments.find(x => x.id === a.id)?.remainingWorkMinutes];
-        };
-        const before = snapshot();
-        S().setAssignmentWork(a.id, 600);
-        S().runCPM();
-        summary.push({ rule, key, parsed: parsed.resources[0]?.type, before, after: snapshot() });
+  for (const rule of ['FIXED_WORK', 'FIXED_RATE'] as const) {
+    for (const [label, type, flag, expected, rawAmount, amount] of [
+      ['werk', 1, '0', 'LABOR', '1250.50', undefined],
+      ['materiaal', 0, 'false', 'MATERIAL', '1250.50', undefined],
+      ['kosten', 0, '1', 'COST', '1250.50', 1250.5],
+      ['kosten met werkcode', 1, 'true', 'COST', '0', 0],
+      ['kosten zonder huidig bedrag', 0, 'true', 'COST', '', undefined],
+    ] as const) {
+      const currentCost = rawAmount ? `<Cost>${rawAmount}</Cost>` : '';
+      const xml = wrap(`<Tasks>${task(1, 'Bekisting')}</Tasks>
+        <Resources><Resource><UID>1</UID><ID>1</ID><Name>Bron</Name><Type>${type}</Type>
+          <IsCostResource>${flag}</IsCostResource></Resource></Resources>
+        <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID>
+          <Units>0.5</Units><Work>PT8H0M0S</Work>${currentCost}
+          <Baseline><Number>0</Number><Cost>800</Cost></Baseline>
+        </Assignment></Assignments>`);
+      await open('kostenresource.xml', xml);
+      const t = S().tasks.find(row => row.name === 'Bekisting')!;
+      const a = S().assignments.find(row => row.taskId === t.id)!;
+      const resource = S().resources.find(r => r.id === a.resourceId);
+      eq(`441 ${rule}/${label}: type en actueel bedrag na openen`, [resource?.type, a.costAmount], [expected, amount]);
+      S().setTaskWorkRule(t.id, rule);
+      S().runCPM();
+      const scheduled = () => {
+        const row = S().tasks.find(x => x.id === t.id)!;
+        return [row.time.durationMinutes, row.time.earlyFinish];
+      };
+      const before = scheduled();
+      S().setAssignmentWork(a.id, 300);
+      S().runCPM();
+      const current = () => S().assignments.find(x => x.id === a.id)!;
+      if (expected === 'COST') {
+        eq(`441 ${rule}/${label}: werkbewerking verandert planning of werk niet`,
+          [scheduled(), current().remainingWorkMinutes, current().unitsPerDay], [before, undefined, 1]);
+        S().setAssignmentCost(a.id, 800);
+        eq(`441 ${rule}/${label}: bedrag wel wijzigbaar`, current().costAmount, 800);
+        S().undo();
+        eq(`441 ${rule}/${label}: undo herstelt het ingelezen bedrag`, current().costAmount, amount);
+        if (rule === 'FIXED_WORK' && label === 'kosten') {
+          const reopened = activeImportResult(await open('kostenimport.ifc', writeIFC(buildWriteIFCInput(S(), 'planOnly'))));
+          const savedCost = reopened.resources.find(r => r.name === 'Bron');
+          const savedAssignment = reopened.assignments.find(row => row.resourceId === savedCost?.id);
+          eq('441 IFC opslaan en openen behoudt kostentype en bedrag', [savedCost?.type, savedAssignment?.costAmount], ['COST', 1250.5]);
+        }
+      } else {
+        eq(`441 ${rule}/${label}: gewone werkbewerking blijft beschikbaar`, current().remainingWorkMinutes, 300);
+        eq(`441 ${rule}/${label}: alleen werk stuurt de duur`,
+          (scheduled()[0] as number) === before[0], expected === 'MATERIAL');
       }
-    }
-    eq('knownbug 441: aantal gevallen', summary.length, 10);
-    console.log(`KNOWNBUG441_SUMMARY ${JSON.stringify(summary)}`);
-    if (process.env.GITHUB_ACTIONS === 'true') {
-      console.log(`::notice title=Knownbug 441::${JSON.stringify(summary)}`);
     }
   }
 
@@ -351,9 +370,10 @@ async function main(): Promise<void> {
       eq(`5 ${loc}: ${key}`, typeof json.notifications[key], 'string');
     }
   }
+  checkVoltooid();
 }
 
-main().then(() => {
+await main().then(() => {
   if (fails.length > 0) {
     for (const f of fails) console.log(`XX  mspdi-open-notice: ${f}`);
     process.exitCode = 1;

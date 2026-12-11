@@ -1,6 +1,3 @@
-// De herbruikbare PF-pass moet per wijziging dezelfde starts geven als een verse forward-pass.
-// Inclusief teruggenomen delays/gaten, samenvallende wijzigingen, late takken vóór vroege takken,
-// voortgangsvensters en alle profielen. De kostentoets telt kalenderwerk i.p.v. wandkloktijd.
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { levelResources, LEVELER_TEST_HOOKS, type LevelingPoolLedger } from '@/engine/scheduler/ResourceLeveler';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
@@ -12,6 +9,7 @@ import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Resource } from '@/types/resource';
 import type { BuiltInProfileId } from '@/types/project';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -39,7 +37,6 @@ for (const baseId of ['ops', 'msproject', 'p6'] as const satisfies readonly Buil
   for (const hours of [false, true]) {
     const cal = hours ? hour : calendar;
     const tasks = Array.from({ length: 9 }, (_, i) => task(i, hours));
-    // Twee takken met een samenkomst, plus een dubbele relatie en een geïsoleerde taak.
     const sequences = [relation(0, 1), relation(1, 2, 'START_START', -1), relation(2, 3),
       relation(0, 4), relation(4, 5, 'FINISH_FINISH', 1), relation(5, 6, 'START_FINISH'),
       relation(3, 7), relation(6, 7), { ...relation(3, 7), id: 'dubbel' }];
@@ -56,7 +53,6 @@ for (const baseId of ['ops', 'msproject', 'p6'] as const satisfies readonly Buil
     if (!forward) throw new Error('geldige DAG afgewezen');
     const verify = (label: string) => {
       const expected = new CPMSolver(tasks, sequences, cal, [cal], options).solveEarlyStarts();
-      // Bewust niet topologisch opvragen: ook een uitgestelde vroege tak moet later vers zijn.
       for (const i of [8, 6, 1, 7, 0, 5, 2, 4, 3]) {
         eq(`${baseId}/${hours}/${label}/t${i}`, forward.earlyStart(`t${i}`), expected?.get(`t${i}`));
       }
@@ -99,9 +95,6 @@ for (const baseId of ['ops', 'msproject', 'p6'] as const satisfies readonly Buil
     eq('hammock blijft volledige solve', new CPMSolver(tasks, sequences, cal, [cal], options).createIncrementalForwardPass(), null);
   }
 }
-// Review P2: een voltooidvenster uit de resultaatpass is geen rauwe forward-start. Zonder
-// actualFinish blijft deze taak actief, zodat zowel het voorstel als de poolboeking die start nodig
-// hebben. De prefix dwingt óók een gewijzigde PF vóór die taak af (na de luie sessie-initialisatie).
 for (const prefix of [false, true]) {
   for (const actualStart of ['2026-06-01T08:00', undefined]) {
     const a = task(0, true), b = task(1, true);
@@ -142,8 +135,11 @@ for (const prefix of [false, true]) {
     eq(`P2 voorstel prefix=${prefix}/actualStart=${actualStart}`, fast.result, reference.result);
     eq(`P2 poolboekingen prefix=${prefix}/actualStart=${actualStart}`, fast.bookings, reference.bookings);
     if (!prefix) {
-      eq('P2 verwachte vertraging', fast.result.delays, { b: 2 });
+      eq('P2 vertraging vanaf het startanker', fast.result.delays, { b: 9 });
+      eq('P2 minutenvertraging vanaf het startanker', fast.result.delayMinutes, { b: 4320 });
       eq('P2 eerste boeking op statusdatum', fast.bookings[0], ['pool', '2026-06-10', 1]);
+      eq('P2 verschuiving komt op eerste vrije boekingsdag', fast.result.shifts.b?.newStart, '2026-06-12T08:00');
+      eq('P2 eerste boeking na het voltooidvenster', fast.bookings[2], ['pool', '2026-06-12', 1]);
     }
     eq('voltooid zonder einde vereist volledige solve',
       new CPMSolver(tasks, [], hour, [hour], options).createIncrementalForwardPass(), null);
@@ -153,8 +149,6 @@ function calendarWork(n: number): number {
   const tasks = Array.from({ length: n }, (_, i) => task(i));
   const sequences = tasks.slice(1).map((_, i) => relation(i, i + 1));
   const options = solveOptionsFor({ endDate: '', startDate: '2026-06-01' });
-  // F3 (alleen uren §3.14): een dagtaak loopt in het OPS-profiel met de dagenmaat-loper
-  // (`addMeasuredWorkdaysChecked`); tel beide lopers, zodat de kostentoets kalenderwerk blijft meten.
   const original = CalendarEngine.prototype.addWorkDaysChecked;
   const originalMeasured = CalendarEngine.prototype.addMeasuredWorkdaysChecked;
   let calls = 0;
@@ -179,4 +173,5 @@ checks++;
 if (small === 0 || large > small * 2.1) failures.push(`kalenderwerk groeit sterker dan lineair: ${small} -> ${large}`);
 console.log(`${failures.length ? 'XX' : 'OK'}  leveler-forward: ${checks} checks; kalenderwerk 100/200: ${small}/${large}`);
 for (const failure of failures.slice(0, 10)) console.log(`   ${failure}`);
+checkVoltooid();
 process.exit(failures.length ? 1 : 0);

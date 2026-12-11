@@ -40,6 +40,11 @@
     "milestoneTitle": "Új mérföldkő",
     "relationTitle": "Kapcsolat hozzáadása",
     "schedule": "Ütemezés",
+    "scheduleMode": "Ütemezési mód",
+    "manualSchedule": "Kézi",
+    "autoSchedule": "Automatikus",
+    "manualScheduleTitle": "A kijelölt tevékenységek kézi ütemezése: megtartják jelenlegi kezdésüket és befejezésüket.",
+    "autoScheduleTitle": "A kijelölt tevékenységek újra automatikus ütemezése: a kapcsolatok, a korlátozások és a naptár határozzák meg a dátumaikat.",
     "calculate": "Számítás",
     "calculateTitle": "Ütemezés-számítás (F5)",
     "zoom": "Nagyítás",
@@ -496,5 +501,12 @@
     "cut": "Kivágás",
     "fullscreen": "Teljes képernyő váltása",
     "bringAllToFront": "Összes előtérbe hozása"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Fájltípus",
+      "fileTypeHint": "Másik fájltípust az asztali alkalmazásban válasszon: Fájl → „Mentés másként”.",
+      "schemaForIfcx": "Az IFCX-nek nincs IFC-sémája. Ez a séma érvényes, ha az ütemezést később IFC-ként menti."
+    }
   }
 }

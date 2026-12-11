@@ -1,26 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog } from '@/components/common/Dialog';
+import { useEscapeKey } from '@/hooks/useEscapeKey';
 
 interface NewProfileDialogProps {
-  /** De naam van het profiel waarop het nieuwe profiel voortbouwt (al vertaald). */
   sourceName: string;
-  /** Voorgestelde naam ("Kopie van …"), al vertaald. */
   initialName: string;
   onCreate: (name: string) => void;
   onCancel: () => void;
 }
 
-/**
- * De naamvraag van de knop "Nieuw profiel" in het blok *Rekenprofiel en reken-opties* (geen native
- * `prompt()`). Het veld staat voorgevuld met "Kopie van …" en is geselecteerd, zodat de gebruiker
- * meteen een eigen naam typt. Een lege naam is niet geldig: de knop Maken staat dan uit, met dezelfde
- * melding als het naamveld van een eigen profiel.
- *
- * Stapelt boven Projectinfo (Backstage of de dialoog, waar Enter Toepassen is): daarom `z-[60]` en de
- * toetsen in de capture-fase, net als `ConfirmDialog`. Een dialoog met invoer sluit niet op een klik
- * naast het paneel (regel in `Dialog`), alleen via Annuleren of Escape.
- */
 export function NewProfileDialog({ sourceName, initialName, onCreate, onCancel }: NewProfileDialogProps) {
   const { t } = useTranslation('common');
   const { t: tTask } = useTranslation('task');
@@ -33,17 +22,17 @@ export function NewProfileDialog({ sourceName, initialName, onCreate, onCancel }
     inputRef.current?.select();
   }, []);
 
+  useEscapeKey((e) => { e.preventDefault(); e.stopPropagation(); onCancel(); }, true, true);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
-      else if (e.key === 'Enter' && !e.isComposing) {
-        e.preventDefault(); e.stopPropagation();
-        if (name.trim().length > 0) onCreate(name);
-      }
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault(); e.stopPropagation();
+      if (name.trim().length > 0) onCreate(name);
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [name, onCancel, onCreate]);
+  }, [name, onCreate]);
 
   return (
     <Dialog

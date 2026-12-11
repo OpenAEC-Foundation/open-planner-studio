@@ -4,9 +4,9 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 ## In één oogopslag
 
-**Openen** kan met IFC, CSV, MS Project XML, Primavera P6 XML, `.mpp` en `.xer`. Een bestand met een andere extensie behandelt de app als IFC.
+**Openen** kan standaard met IFC, CSV, MS Project XML, Primavera P6 XML, `.mpp` en `.xer`. Bij *Bestand › Openen* met een onbekende extensie probeert de app het bestand als IFC te lezen.
 
-**Opslaan** schrijft altijd IFC. Alleen een geopend IFC-bestand wordt het opslagdoel; een project uit een ander formaat heeft na het openen nog geen bestand en *Opslaan* vraagt dan waar het IFC-bestand moet komen.
+**Opslaan** schrijft standaard IFC. Met schrijftoegang kan de app het geopende IFC-bestand bijwerken. In Firefox levert lokaal opslaan een download op. Een planning die je importeert uit CSV, XML, `.mpp` of `.xer` krijgt bij *Opslaan* een nieuw IFC-bestand.
 
 **Exporteren** kan naar IFC, MS Project XML, Primavera P6 XML, Primavera XER (`.xer`), CSV en een voortgangsblad (Excel). Een export verandert je project niet.
 
@@ -16,13 +16,13 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Waar.** Openen: *Start › Bestand › Openen*, *Bestand › Openen* of Ctrl+O. Exporteren: *Start › Bestand › Exporteren* of *Bestand › Exporteren*. Een ingevuld voortgangsblad lees je in via *Bestand › Importeren*, of met de knop *Voortgang bijwerken uit een blad* in de lintgroep *Voortgang* op de tabbladen *Planning*, *Tabel* en *Rapport*.
 
-**Rekenprofiel bij openen.** Elk formaat opent met een rekenprofiel; wat dat is, staat in [Rekenopties en conventies](docs://ref-rekenopties-en-conventies). `.xer` en P6 XML openen met *Primavera P6*, `.mpp` met *Microsoft Project*, en CSV en MS Project XML met *Open Planner Studio*. IFC houdt het profiel dat in het bestand staat. Bij `.xer`, P6 XML en `.mpp` meldt de app dat het project zo rekent. Alleen IFC neemt het rekenprofiel en alle reken-opties mee. Van de reken-opties schrijft MS Project XML hooguit de kritiek-drempel; een `.xer` en P6 XML schrijven de planningsinstellingen van P6. Een heropende export naar `.xer` of P6 XML rekent als *Primavera P6*, een heropende export van een ander formaat als *Open Planner Studio*.
+**Rekenprofiel bij openen.** Elk formaat opent met een rekenprofiel; wat dat is, staat in [Rekenopties en conventies](docs://ref-rekenopties-en-conventies). `.xer` en P6 XML openen met *Primavera P6*, `.mpp` met *Microsoft Project*, en CSV en MS Project XML met *Open Planner Studio*. IFC houdt het profiel dat in het bestand staat. Bij `.xer`, P6 XML en `.mpp` meldt de app dat het project zo rekent. Van de formaten onder *Exporteren* neemt IFC het rekenprofiel en alle reken-opties mee. Van de reken-opties schrijft MS Project XML hooguit de kritiek-drempel; een `.xer` en P6 XML schrijven de planningsinstellingen van P6. Een heropende export naar `.xer` of P6 XML rekent als *Primavera P6*, een heropende CSV- of MS Project XML-export als *Open Planner Studio*.
 
 ## IFC
 
-**Openen** — ja, `.ifc`. De app leest IFC4 en IFC 4.3 (ook ADD2). Een bestand in een ander schema, zoals IFC2X3, opent ook. Bij het eerste opslaan kies je dan een schema dat de app kan schrijven (zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen)). Rekenprofiel: dat uit het bestand.
+**Openen** — ja, `.ifc`. De app leest IFC4 en IFC 4.3 (ook ADD2). Een planning zonder gebouwmodel in een ander schema, zoals IFC2X3, opent ook. Een IFC2X3-bestand met een gebouwmodel opent niet. Bij het eerste opslaan kies je dan een schema dat de app kan schrijven (zie [Het IFC-schema kiezen](docs://howto-ifc-schema-kiezen)). Rekenprofiel: dat uit het bestand.
 
-**Opslaan** — ja, en het is het enige formaat dat opslaat. *Opslaan* schrijft je hele project als IFC-bestand, in het IFC-schema van het project (standaard IFC 4.3 ADD2). Het bestand wordt het opslagdoel.
+**Opslaan** — ja, in het IFC-schema van het project (standaard IFC 4.3 ADD2). Bij een gewone planning schrijft *Opslaan* terug naar het bestand als de app daar toegang toe heeft.
 
 **Exporteren** — ja, als *IFC*, in het IFC-schema van het project (standaard IFC 4.3 ADD2). Standaardnaam: de projectnaam met de extensie `.ifc`. Is je project gekoppeld aan een resourcebibliotheek, dan staat in *Bestand › Exporteren* onder de kaarten het vakje *Bibliotheekbestand ernaast opslaan*. Aangevinkt vraagt de app na het project ook om een plek voor *projectnaam-bibliotheek.ifc*. Het vakje staat niet in de lijst op het tabblad *Start*.
 
@@ -32,9 +32,21 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Wat niet meegaat** — hoe je het scherm hebt ingesteld (zoom, scrollpositie, geselecteerde taak, ingeklapte fasen, gekozen filter en groepering) en de app-instellingen ([App-instellingen](docs://ref-instellingen)). Het tabblad *IFC* is een editor met de IFC-tekst van je project. *Genereer IFC* ververst haar en *Kopieer* zet haar op het klembord. *Toepassen* vervangt de inhoud van het huidige project als één stap voor *Ongedaan maken*. De bibliotheekkoppeling en het bestand waarnaar je opslaat blijven behouden. De bewerking staat op *Niet opgeslagen* totdat je opslaat.
 
+## IFCX
+
+**Openen en opslaan** — met de experimentele instelling *IFCX openen en opslaan* aan opent de app `.ifcx`-planningen die ze zelf schreef. Met schrijftoegang werkt *Opslaan* het geopende bestand bij. Bij lokaal *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
+
+**Wat meegaat** — met de experimentele instelling *IFCX openen en opslaan* aan bewaart het IFCX-formaat onder meer de taken, relaties, kalenders, resources, toewijzingen en baselines. Bij openen houdt de planning het opgeslagen rekenprofiel en de reken-opties.
+
+**Wat achterblijft** — met de experimentele instelling *IFCX openen en opslaan* aan bewaart een omzetting naar IFCX de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Bij een planning uit een XER-import vraagt ze of je zonder het P6-bronarchief wilt doorgaan. Een ingesloten resourcebibliotheek gaat niet mee naar IFCX.
+
+**Exporteren** — met de experimentele instelling *IFCX openen en opslaan* aan is IFCX beschikbaar via *Bestand › Opslaan als* in de desktop-app. De lijst onder *Exporteren* bevat IFC.
+
 ## MS Project XML (MSPDI)
 
 **Openen** — ja. De app herkent een `.xml`-bestand als MS Project XML aan het hoofdelement `Project` in de namespace van MS Project (of zonder namespace). Rekenprofiel: *Open Planner Studio*. Na het openen zegt de app in één melding wat ze niet heeft overgenomen; zie [Een MS Project-bestand (.mpp) openen](docs://howto-mpp-openen).
+
+**Kostenresources.** Een als kostenresource gemarkeerde resource uit MS Project XML stuurt de taakduur niet. Een geldig bedrag van nul of meer op de toewijzing gaat mee bij openen. Bewaar het project als IFC om die kosten te houden: bij export naar MS Project XML laat de app kostenresources weg en meldt ze dat.
 
 **Onleesbare taakdatums.** Een waarde zoals `NA` geldt als een ontbrekende datum. De rest van het bestand opent gewoon. Een ontbrekende geplande start gebruikt de projectstart, of anders de vroegste leesbare taakstart. Voor een ontbrekend einde gelden dezelfde regels als bij een leeg datumveld. Een onleesbare werkelijke datum, constraintdatum, deadline of datum in de opgeslagen rekenuitvoer wordt niet als datum overgenomen.
 
@@ -42,9 +54,9 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Exporteren** — ja, als *MS Project XML* (*Te openen in Microsoft Project. Volledige WBS-structuur.*). Standaardnaam: de projectnaam met `.xml`.
 
-**Wat meegaat** — taken met structuur (niveau en WBS), duur, datums en voortgang; relaties met lag, ook in uren of procenten; constraints, ook de deadline; kalenders, ook taak- en resourcekalenders; resources en toewijzingen, ook de capaciteit per periode en de curve of urenverdeling; de statusdatum; de kritiek-drempel, als een heel aantal werkdagen van 0 of meer of 0 uur, bij *Totale speling ≤ drempel*; de beschrijving van een taak (als notitie); het taaktype van een taak (als MS Project-taaktype); een eigen werksoort, in een vrij veld (`ExtendedAttribute`) dat de app terugleest en dat MS Project mag negeren. Van je baselines gaat alleen de actieve mee, als baseline 0. Een taak in uren behoudt haar eenheid, en een mijlpaal haar soort (start, einde of automatisch).
+**Wat meegaat** — taken met structuur (niveau en WBS), duur, datums en voortgang; relaties met lag, ook in uren of procenten; constraints, ook de deadline; kalenders, ook taak- en resourcekalenders; resources en toewijzingen, ook de capaciteit per periode en de curve of urenverdeling; de statusdatum; de kritiek-drempel, als een heel aantal werkdagen van 0 of meer of 0 uur, bij *Totale speling ≤ drempel*; de beschrijving van een taak (als notitie); het taaktype van een taak (als MS Project-taaktype); een eigen werksoort, in een vrij veld (`ExtendedAttribute`) dat de app terugleest en dat MS Project mag negeren. Voor elke handmatig geplande taak schrijft de app de markering *Handmatig gepland* met de handmatige datums van de taak. Open je het bestand weer in de app, dan blijft een taak alleen handmatig gepland als ze nog niet begonnen is, haar handmatige begin en einde geldige datums zijn die gelijk zijn aan haar begin en einde en, als het bestand ze heeft, aan haar vroegste begin en einde (`EarlyStart`, `EarlyFinish`), en elke periode met werk in haar urenverdeling niet op een eerdere kalenderdag begint dan de taak en, gemeten vanaf het begin van de taak in haar kalender, een periode van meer dan nul houdt. Werk dat bij dat meten wegvalt, maakt haar automatisch gepland. Van je baselines gaat alleen de actieve mee, als baseline 0. Een taak in uren behoudt haar eenheid, en een mijlpaal haar soort (start, einde of automatisch).
 
-**Wat niet meegaat** — aantekeningen (de checklist bij een taak), externe koppelingen naar andere projecten, activiteitcodes en eigen velden, een tweede constraint, de markering *Handmatig gepland*, de nivelleervertraging, het hervat- en stoppunt bij een uit-volgorde-taak, de conventies *Restwerk hervat na de al verstreken duur* en *Niet-gestarte taken niet naar de statusdatum* van een MS Project-profiel, en de overige reken-opties. Onderbroken taken zonder urenverdeling gaan zonder hun onderbrekingen mee.
+**Wat niet meegaat** — aantekeningen (de checklist bij een taak), externe koppelingen naar andere projecten, activiteitcodes en eigen velden, een tweede constraint, *Handmatig gepland* bij een taak die niet aan die voorwaarden voldoet (de app leest haar terug als automatisch gepland en waarschuwt vóór de export), de nivelleervertraging, het hervat- en stoppunt bij een uit-volgorde-taak, de conventies *Restwerk hervat na de al verstreken duur* en *Niet-gestarte taken niet naar de statusdatum* van een MS Project-profiel, en de overige reken-opties. Onderbroken taken zonder urenverdeling gaan zonder hun onderbrekingen mee. Heeft de kalender van een taak werktijd (werkdagen met een begin en einde, werkblokken of datumgebonden werktijd), dan gaat haar urenverdeling mee als werk per dag: dezelfde uren op dezelfde dagen als in de *Resourcebelasting*, ook werk dat daar in een onderbreking of na het einde van de taak op een werkdag terechtkomt. Heeft de taak in haar kalender geen enkele werkdag, of te weinig werktijd om al het werk op een dag te zetten (bijvoorbeeld een kalender met datumgebonden werktijd die vóór het einde van de taak ophoudt), dan gaat dat werk niet mee en meldt de app het na de export. Een kalender zonder enige werktijd rekent in hele werkdagen; dan gaat de urenverdeling mee per hele werkdag vanaf de start van de taak, en die melding komt niet.
 
 **Feestdagen bij openen.** Een afgeleide kalender erft de uitzonderingen van zijn basiskalender. Een kalender met een eigen werkweek en zonder uitzonderingen krijgt geen feestdagen. Alleen een kale kalender, zonder basiskalender, werkweek of uitzonderingen, houdt de Nederlandse standaardfeestdagen. Ontbreken er feestdagen, dan kan je einddatum afwijken: zie [Feestdagen en bouwvak genereren](docs://howto-feestdagen-genereren).
 
@@ -100,7 +112,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Wat de export meeneemt** — de WBS-structuur; activiteiten met duur, geplande en werkelijke datums, voortgang en twee constraints; relaties met lag; kalenders met werktijden, vrije dagen en werkende uitzonderingen; resources (arbeid, materieel en materiaal) met tarief en beschikbaarheid; toewijzingen met tempo, werk en urenverdeling; aantekeningen; de statusdatum; de planningsinstellingen van P6. De berekende datums en de speling staan er ook in. P6 toont ze tot je het project in P6 opnieuw doorrekent.
 
-**Wat de export niet meeneemt** — baselines, deadlines, activiteitcodes, eigen velden, externe relaties, beschrijvingen van taken, het vinkje bij een aantekening en de namen van vrije dagen. Een relatie met een samenvattingstaak wordt een relatie tussen de taken eronder. Een lag in procenten wordt een vaste lag, een lag in kalenderdagen een lag in werkuren. Een onderbreking valt weg. Na de export meldt de app *De XER-export is opgeslagen. Dit ging niet of niet precies mee:*, met per soort een regel en het aantal.
+**Wat de export niet meeneemt** — baselines, deadlines, activiteitcodes, eigen velden, externe relaties, beschrijvingen van taken, het vinkje bij een aantekening en de namen van vrije dagen. Een relatie met een samenvattingstaak wordt een relatie tussen de taken eronder. Een lag in procenten wordt een vaste lag, een lag in kalenderdagen een lag in werkuren. Een onderbreking valt weg. Herkent de app zulke verliezen, dan meldt ze na de export *De XER-export is opgeslagen. Dit ging niet of niet precies mee:*, met per soort een regel. Bij de meeste soorten staat het aantal erbij; een regel over rekenregels of projectgegevens noemt geen aantal. De melding noemt alleen de verliezen die de app herkent.
 
 **Tekens.** De app schrijft het bestand in Windows-1252, zoals P6. Past een teken daar niet in, zoals *Ł*, dan schrijft ze het hele bestand in UTF-8 en meldt ze hoeveel tekens het zijn. Controleer de tekst dan na de import in P6.
 
@@ -158,7 +170,7 @@ Een gevulde datumcel in een onherkende vorm stopt het openen van de hele CSV. De
 
 ## Zie ook
 
-- [Bestanden en formaten](docs://uitleg-bestanden): waarom IFC het eigen formaat is en wat een export verliest, met een voorbeeld.
+- [Bestanden en formaten](docs://uitleg-bestanden): wat de app in een bestand bewaart en wat een export verliest, met een voorbeeld.
 - [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan): de stappen.
 - [Exporteren](docs://howto-exporteren): een formaat kiezen en de meldingen na een export.
 - [Datums zoals opgeslagen](docs://uitleg-datums-zoals-opgeslagen): waarom een geopend bestand andere datums kan tonen.

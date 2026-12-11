@@ -89,7 +89,10 @@ vóór de snapshot met melding `durationBelowDoneWork`, "Taak bewerken" slaat ni
 restwerk 0, onder elke regel (`completedByDurationEdit` in `settleDurationEdit`, vóór de positieve-restweigering
 van de kern; het vervallen restwerk wordt niet als verricht geboekt). Dat geldt alleen als de nieuwe totale duur
 gelijk is aan het gedane deel van vóór de bewerking. Geeft dezelfde bewerking zelf voortgang op, dan wint die; een
-opslag met een andere duur én eigen voortgang boekt die voortgang (nog) niet in de werkvelden (knownbug 367).
+lopende taak met vaste duur en inzet, een arbeidsresource en zonder vastgelegde urenverdeling boekt een
+verlenging met een hoger percentage in twee stappen binnen één opslag: eerst de duur, dan de voortgang.
+Een expliciet meegegeven restduur blijft staan. Zie knownbug 367 voor verkorten, andere werkregels en
+taken met een vastgelegde urenverdeling.
 `setTaskSplits` valt erbuiten. Schrijft de brug de rest expliciet vanuit de driehoek of een kalenderwissel
 op een gestarte taak, dan volgt `completion` daaruit als 1 − rest ÷ duur (`syncCompletionToRemaining`,
 eigenaarsbesluit 2026-09-06), zodat Gantt-balk, solver en rapportage één waarheid delen — spec §6.4/§6.5,
@@ -110,3 +113,11 @@ ontsluit stil), één keer per document (`taskTypesNotice.ts`); selector `taskTy
 in globals.css, kop en regels als subgrid), en de rasterkolommen `task.workRule` en
 `assignment.remainingWork` (alleen `available` wanneer ontsloten; `TaskColumnContext.taskTypesUnlocked`).
 Gidsen: `public/docs/{nl,en}/howto-werkregel-kiezen.md` en het veld *Taaktype* in `ref-taak-eigenschappen.md`; browserspec `tests/browser/work-rule.spec.ts`.
+
+Besluiten in de werkregelbrug (`workRuleApply.ts`) staan in `docs/adr/`: momentopname, bewerking en terugschrijven
+(0200), verricht en resterend werk per toewijzing (0201) en vast werk als urenmaat, ook bij openen (0202).
+
+Keuzes die verrassen in de taaksecties (`src/components/task-sections/`, zonder commentaar), zoals de luie lijst
+*Verplaats naar…* en de uitleg bij *Werkregel*: `docs/adr/0850-taaksecties-keuzes-die-verrassen.md`.
+
+Waarom `importedAssignmentRate` (`workRuleMapping.ts`) een P6-resttempo binnen 1e-5 als het begrote ziet: ADR 0900.

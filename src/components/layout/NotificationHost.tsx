@@ -6,9 +6,10 @@ import type { AppNotification, NotificationAction } from '@/state/slices/types';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { notificationDetailText } from '@/utils/notificationDetail';
 import { subscribeDialogStack } from '@/hooks/useDialogKeys';
-import { leaveBackstageGuarded } from '@/components/backstage/backstageLeaveGuard';
+import { leaveBackstageGuarded } from '@/state/backstageLeaveGuard';
 import { clearViewArrangement } from '@/state/viewArrangement';
 import { canUndoScheduleShift, openScheduleShiftPanel } from '@/state/scheduleShift';
+import { savePlanningSeparatelyFits } from '@/state/ifcForeignGuard';
 import {
   measureToastPlacement, samePlacement, subscribeToastLayout, toastAvoidElements, type ToastPlacement,
 } from './toastPlacement';
@@ -123,6 +124,8 @@ export function NotificationHost() {
   const { t, i18n } = useTranslation(['common', 'menu']);
   const placement = useToastPlacement(notifications.length > 0);
   const canUndoShift = useAppStore(canUndoScheduleShift);
+  const activeDocumentId = useAppStore((s) => s.activeDocumentId);
+  const activeSourceSha256 = useAppStore((s) => s.ifcSource?.sha256);
 
   // Auto-dismiss uitsluitend voor `info`-meldingen (5 s, of `durationMs`); `error` en een `sticky`
   // info (openingsmelding met gewijzigde data, `state/openNoticeSticky.ts`) blijven staan tot de
@@ -162,6 +165,12 @@ export function NotificationHost() {
       dismissNotification(n.id);
       return;
     }
+    if (action.kind === 'savePlanningSeparately') {
+      dismissNotification(n.id);
+      const state = useAppStore.getState();
+      if (savePlanningSeparatelyFits(state.activeDocumentId, state.ifcSource?.sha256, action)) void state.exportAs('ifc', { withoutBuildingModel: true });
+      return;
+    }
     if (action.kind === 'showScheduleShift') {
       const { ui } = useAppStore.getState();
       const open = () => {
@@ -184,6 +193,7 @@ export function NotificationHost() {
   };
   const actionButton = (n: AppNotification, action: NotificationAction | undefined) => {
     if (!action || (action.kind === 'undoScheduleShift' && !canUndoShift)) return null;
+    if (action.kind === 'savePlanningSeparately' && !savePlanningSeparatelyFits(activeDocumentId, activeSourceSha256, action)) return null;
     return (
       <button
         type="button"
@@ -199,7 +209,7 @@ export function NotificationHost() {
   const renderToast = (n: AppNotification) => (
         <div
           key={n.id}
-          className={`ops-toast ${n.severity === 'error' ? 'toast-error' : 'toast-info'}`}
+          className={`ops-toast ${n.severity === 'error' ? 'toast-error' : 'toast-info'}${n.sticky ? ' ops-toast--still' : ''}`}
           role={n.severity === 'error' ? 'alert' : 'status'}
         >
           {/* Sluiten alleen met het kruisje (eigenaarsbesluit 2026-10-12): een klik op de tekst doet

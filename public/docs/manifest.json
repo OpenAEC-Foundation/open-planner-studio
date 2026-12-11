@@ -114,6 +114,14 @@
       "kind": "howto"
     },
     {
+      "id": "howto-handmatig-plannen",
+      "title": {
+        "nl": "Een taak handmatig plannen",
+        "en": "Manually scheduling a task"
+      },
+      "kind": "howto"
+    },
+    {
       "id": "howto-kalender-maken-en-toewijzen",
       "title": {
         "nl": "Een kalender maken en toewijzen",
@@ -385,6 +393,15 @@
         "en": "Choosing the IFC schema"
       },
       "kind": "howto"
+    },
+    {
+      "id": "howto-ifc-met-gebouwmodel",
+      "title": {
+        "nl": "Werken met een IFC-bestand met een gebouwmodel",
+        "en": "Working with an IFC file that has a building model"
+      },
+      "kind": "howto",
+      "draft": true
     },
     {
       "id": "howto-herstellen-na-een-crash",
