@@ -278,9 +278,10 @@ en noem het in je rapport of PR-tekst.
      (2026-10-29). Review van #722 (Sol, ronde 1): nagespeeld met een eigen bytefixture met één COST-toewijzing en
      een afwijkende resourcekalender; op de kop en op main `3c2c1ec12` een walk met de volle taakduur op die
      kalender (`mppReader.ts:1517` filtert die tak niet op duursturing). — B
-441. **Een kostenresource uit `.mpp` of MSPDI wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
-     `ResourceType` kent geen COST, dus `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`) en de MSPDI-lezer
-     maken er LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
+441. **Een kostenresource uit `.mpp` wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
+     OPS kent nu COST. MS Project XML (MSPDI) herkent de kostenvlag bij openen en behoudt een geldig niet-negatief
+     bedrag op de toewijzing. De binaire `.mpp`-lezer `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`)
+     maakt er nog LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
      maar die lijst gaat niet het document in. `drivesDuration` in `src/engine/work/workRuleApply.ts` telt daarna elke
      niet-MATERIAL resource als duursturend: een inzet- of werkbewerking op zo'n toewijzing (in OzBuild inzet 0,0006)
      kan onder Vaste eenheden of Vast werk de taakduur veranderen, wat MS Project niet doet. Niet nagespeeld in de app.
@@ -1771,6 +1772,14 @@ en noem het in je rapport of PR-tekst.
      eigen `format`, dus `readonlyColumn`/`editableColumn` vallen terug op `formatScalar`: een waarde van 2,5 dag staat
      als `2.5`, zonder `d`, zonder het decimaalteken van de taal en zonder de instelling *Duurweergave*. Gezien bij de
      audit voor #1288, alleen in de code gelezen. Voorstel: dezelfde duurformatter als de kolom *Duur*. — S
+3100. **A pasted or typed finish is measured from the shown start, not from a start set in the same edit.** In
+     `applyScheduleEdit` (`src/engine/taskGrid/taskEditPlan.ts`) the `task.time.finish` branch derives the duration from
+     `shownStart(task)`, which reads the computed start. A `task.time.start` write in the same paste row only sets
+     `scheduleStart` (and an SNET), so the computed start stays until F5. Pasting `X<TAB>5d<TAB>31.03.27<TAB>06.04.27`
+     onto a task starting 07-12-2026 gives start 31-03-2027 but duration 83d instead of 5d; the same happens on an
+     existing row and when typing start and then finish without recalculating. Replayed in Node for #1625. The guide
+     `howto-taken-en-mijlpalen-toevoegen` advises pasting name, duration and start and pressing F5. Proposal: let the
+     finish branch measure from a start typed earlier in the same edit (plumbed through `planTaskCellEdits`). — B
 
 ## Kalenders
 
@@ -3217,13 +3226,10 @@ en noem het in je rapport of PR-tekst.
      met 9 argumenten uit die knownbug zijn opgelost in #867, fixronde 7). Richting: een lege lijst lezen als "geen
      notities" en de pset dan als bronstuk laten staan, of de lege lijst schrijven. Uit #867 (fase 1b, fixronde 7). — B
 
-1108. **Twee fixtures die geen gewone uitvoer van OPS zijn, blijven bewust geweigerd.** Onderzoek in #898:
+1108. **Een fixture die geen gewone uitvoer van OPS is, blijft bewust geweigerd.** Onderzoek in #898:
      - `h7-kalender-oude-writer.ifc` is echte uitvoer van OPS `531940ac` (de naastliggende JSON noemt de
        writercommit). Opgelost: `sourceBandCalendarIds` gebruikt nu `workCalendarSlots`, ook bij de oude indeling
        met de werkweek in slot 5. Zonder bewerking en na hernoemen schrijft hij; heropenen via de app geeft dezelfde planning.
-     - `ifc-arity-oude-writer-merged.ifc` is door IfcOpenShell MergeProjects 0.9.0 herschreven, geen uitvoer van OPS.
-       `check-ifc-legacy-arity.ts` documenteert dat de oude PredefinedType en de verwijzingen in WorkingExceptionIds
-       daar al veranderden. De werktijd heeft geen eenduidige tegenhanger; de merge blijft getypeerd weigeren.
      - `xer-archief-herschreven.ifc` is een met opzet beschadigde fixture (`check-xer-archive-fallback.ts`, kop en
        scenario D): `ByteChunkCount = 1` zonder chunk; manifest en selector staan er nog. De kop noemt OPS. De writers
        van OPS, oud en nieuw, schrijven de telling uit dezelfde verzameling als de chunks, en de gewone route bouwt die
@@ -3231,8 +3237,8 @@ en noem het in je rapport of PR-tekst.
        van #898). Welk programma of welke handeling zo'n bestand in het echt maakt, is niet vastgesteld. De lezer meldt
        de ontbrekende chunk en laat het archief weg; de merge weigert het verlies van het bronmanifest. De lezer blijft
        ongewijzigd.
-     De laatste twee staan met deze redenen in `OWN_MAY_REFUSE`; ze zijn geen voorbeelden van een OPS-versie die zijn
-     eigen uitvoer niet kan opslaan. De weigering blijft veilig; geen toestemming om hun brongegevens weg te schrijven. — B
+     Dit bestand is geen voorbeeld van een OPS-versie die zijn eigen uitvoer niet kan opslaan. De weigering blijft
+     veilig; geen toestemming om zijn brongegevens weg te schrijven. — B
 
 1113. **VERVOLG: een gewone opslag rondt een duur of rest met 17 cijfers af naar 6 decimalen.** Gemeten in #898, zonder
      model, op code waarvan de gewone writer en de open-route gelijk zijn aan main `d456e6e7b`: open
@@ -8051,3 +8057,17 @@ en noem het in je rapport of PR-tekst.
       op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
       `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
       van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+2923. **Een werkende uitzondering met een wekelijks herhalingspatroon weigert de bewaakte opslag.** Een oud eigen bestand
+      met `WorkingExceptionIds` waarvan een werkende uitzondering een wekelijks patroon met perioden heeft (in
+      `ifc-arity-oude-writer.ifc` zet `#36` op `.WEEKLY.` met `(6)`), opent met die uitzondering als werkend, zoals main.
+      Opslaan met de vlag aan na een projectbeschrijving weigert dan op main en op #1640 met `niet-gedragen`: de uitvoer
+      draagt `WorkingExceptionKeysV1`, en de lezer neemt via die sleutels alleen een uitzondering met een dagelijks patroon
+      als werkend (`buildCalendarFromEntity`), dus herlezen maakt er een feestdag van. De oude writer schreef zo'n patroon
+      niet. Gezien bij fixronde 2 van #1640 (finding 3), nagespeeld op main `a8d79f176`; de oorzaak uit de code gelezen. — B
+2930. **Een feestdag met een herhalingspatroon weigert de bewaakte opslag.** Een feestdag (een `IfcWorkTime` in de
+      uitzonderingen die niet als werkend leest) met een herhalingspatroon dat de planning niet draagt, zoals in
+      `check-ifc-legacy-arity.ts` 8o `#265` met `.WEEKLY.` en een periodelijst naar een `IfcWorkTime`: opslaan met de vlag
+      aan na een projectbeschrijving weigert met `niet-gedragen` op `IFCWORKTIME #265, argument 3: #9001 → $`. De writer
+      schrijft een feestdag zonder patroon, en de merge zet het patroon van de bron niet terug omdat het geen tegenhanger in
+      de uitvoer heeft. Met de vlag uit schrijft de gewone opslag de feestdag zonder patroon. Gezien bij fixronde 3 van
+      #1640 (finding 2); een gebouwd bestand. — B

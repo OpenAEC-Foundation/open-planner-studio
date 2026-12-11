@@ -32,6 +32,7 @@ import type {
   CellEditIntent,
   CellValidationError,
   GridResult,
+  TaskColumnId,
 } from '@/types/taskGrid';
 import {  parseDate, parseInstant , dayOf } from '@/utils/dateUtils';
 import {
@@ -63,6 +64,10 @@ import {
   startConstraintAfterEdit,
   type StartConstraintChange,
 } from '@/engine/startEditConstraint';
+
+export const WRITABILITY_CONTROLLER_COLUMN_IDS: ReadonlySet<string> = new Set([
+  'task.isMilestone', 'task.isHammock', 'task.manuallyScheduled', 'task.constraint.type', 'task.constraint2.type',
+]);
 
 const TASK_TYPES: readonly TaskType[] = [
   'CONSTRUCTION', 'INSTALLATION', 'DEMOLITION', 'LOGISTIC', 'ATTENDANCE',
@@ -625,6 +630,54 @@ function applyProgressEdit(
   return { ok: true, value: undefined };
 }
 
+function applyHammockChoice(task: Task, hammock: boolean): boolean {
+  if (hammock && (task.isMilestone || task.childIds.length > 0)) return false;
+  task.isHammock = hammock || undefined;
+  if (hammock) applyManualScheduling(task, false);
+  return true;
+}
+
+export interface WritabilityControllerEdit {
+  columnId: TaskColumnId;
+  value: unknown;
+}
+
+function withWritabilityControllerEdit(task: Task, edit: WritabilityControllerEdit): Task | null {
+  const next = cloneTaskForEdit(task);
+  const id = String(edit.columnId);
+  if (id === 'task.isMilestone') {
+    if (typeof edit.value !== 'boolean' || task.isMilestone === edit.value) return null;
+    if (edit.value && milestoneRefusal({ hasChildren: isSummaryTask(task), hasAssignments: false })) return null;
+    const { time, ...fields } = taskMilestoneTransition(task, edit.value);
+    Object.assign(next, fields);
+    if (time) next.time = time;
+    return next;
+  }
+  if (id === 'task.isHammock') return typeof edit.value === 'boolean' && applyHammockChoice(next, edit.value) ? next : null;
+  if (id === 'task.manuallyScheduled') {
+    if (!optionalBoolean(edit.value) || manualSchedulingRefusal(task, edit.value === true)) return null;
+    applyManualScheduling(next, edit.value === true);
+    return next;
+  }
+  if (id === 'task.constraint.type' || id === 'task.constraint2.type') {
+    const intent: CellEditIntent = {
+      kind: 'cell-edit', taskId: task.id, columnId: edit.columnId, route: 'task-constraint', value: edit.value,
+    };
+    return nextConstraintType(next, intent, id === 'task.constraint2.type').ok ? next : null;
+  }
+  return null;
+}
+
+export function writabilityControllerStates(task: Task, edits: readonly WritabilityControllerEdit[]): Task[] {
+  const isConstraint = (edit: WritabilityControllerEdit) => String(edit.columnId).startsWith('task.constraint');
+  const states = [task];
+  for (const edit of [...edits.filter(edit => !isConstraint(edit)), ...edits.filter(isConstraint)]) {
+    const next = withWritabilityControllerEdit(states[states.length - 1], edit);
+    if (next) states.push(next);
+  }
+  return states;
+}
+
 function nextConstraintType(
   task: Task,
   edit: CellEditIntent,
@@ -893,13 +946,8 @@ function applyOneCellEdit(
   else if (edit.route === 'task-constraint') result = applyConstraintEdit(next, edit);
   else if (edit.route === 'task-hammock') {
     if (typeof edit.value !== 'boolean') result = failure('boolean', edit);
-    else if (edit.value && (next.isMilestone || next.childIds.length > 0)) {
-      result = failure('hammockUnavailable', edit);
-    } else {
-      next.isHammock = edit.value || undefined;
-      if (edit.value) applyManualScheduling(next, false);
-      result = { ok: true, value: undefined };
-    }
+    else if (!applyHammockChoice(next, edit.value)) result = failure('hammockUnavailable', edit);
+    else result = { ok: true, value: undefined };
   } else result = applyDynamicEdit(next, edit, environment);
   if (!result.ok) return result;
   if (edit.route === 'task-progress') rememberProgressBeforeRecalculation(task, next);

@@ -245,10 +245,8 @@
   "projectInfo": {
     "title": "项目设置",
     "name": "项目名称",
-    "number": "项目编号",
     "description": "描述",
     "author": "作者",
-    "company": "公司",
     "startDate": "开始日期",
     "endDate": "结束日期",
     "defaultWorkRule": "默认任务类型",

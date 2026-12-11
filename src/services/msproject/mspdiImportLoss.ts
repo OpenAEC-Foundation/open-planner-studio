@@ -123,6 +123,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
 
   for (const assignment of directChildren(directChild(root, 'Assignments') ?? root, 'Assignment')) {
     if (directChildText(assignment, 'Notes') !== '') report.notes++;
+    if (nonZero(directChildText(assignment, 'BudgetCost'))) report.budgetCosts = (report.budgetCosts ?? 0) + 1;
     collectBaselines(assignment);
     const own = baseline0Dates(assignment);
     if (own) {

@@ -456,9 +456,6 @@
       "summaryRelations_one": "{{count}} relazione con un'attività di riepilogo: P6 non la supporta",
       "summaryRelations_many": "{{count}} relazioni con attività di riepilogo: P6 non le supporta",
       "summaryRelations_other": "{{count}} relazioni con attività di riepilogo: P6 non le supporta",
-      "hammocks_one": "{{count}} attività hammock è diventata un'attività normale",
-      "hammocks_many": "{{count}} attività hammock sono diventate attività normali",
-      "hammocks_other": "{{count}} attività hammock sono diventate attività normali",
       "suspendResume_one": "{{count}} attività con una data di sospensione o ripresa: queste date vanno perse",
       "suspendResume_many": "{{count}} attività con date di sospensione o ripresa: queste date vanno perse",
       "suspendResume_other": "{{count}} attività con date di sospensione o ripresa: queste date vanno perse",
@@ -566,8 +563,6 @@
   },
   "yes": "Sì",
   "no": "No",
-  "days": "g",
-  "daysLong": "giorni",
   "dayUnitLong_one": "giorno",
   "dayUnitLong_many": "giorni",
   "dayUnitLong_other": "giorni",
@@ -581,9 +576,6 @@
   "delete": "Elimina",
   "properties": "Proprietà",
   "sidebar": {
-    "properties": "Proprietà",
-    "collapse": "Comprimi",
-    "expand": "Espandi",
     "collapseRail": "Comprimi la colonna laterale",
     "expandRail": "Espandi la colonna laterale",
     "closeProperties": "Chiudi proprietà"
@@ -712,7 +704,6 @@
     "autoFitColumnsHint": "Ogni colonna della tabella attività adatta la propria larghezza al suo contenuto; una colonna che trascini tu mantiene la tua larghezza.",
     "autoCalcCPM": "Calcola automaticamente",
     "autoCalcCPMHint": "Ricalcola automaticamente la pianificazione non appena diventa obsoleta, invece di attendere F5.",
-    "constructionModeSection": "Modalità cantiere",
     "constructionMode": "Attiva la modalità cantiere",
     "constructionModeHint": "I nuovi progetti ricevono un calendario di cantiere con festività olandesi, ferie edili e modelli di fasi; i progetti esistenti non cambiano.",
     "scrollMode": "Scorrimento e zoom",
@@ -899,11 +890,6 @@
     "args": "Argomenti",
     "result": "Risposta"
   },
-  "confirm": {
-    "newProject": "Creare un nuovo progetto? Le modifiche non salvate andranno perse.",
-    "deleteTask": "Sei sicuro di voler eliminare questa attività?",
-    "unsavedChanges": "Le modifiche non salvate andranno perse. Continuare?"
-  },
   "recovery": {
     "dialogTitle": "Ripristina lavoro non salvato",
     "explanation": "Open Planner Studio non si è chiuso normalmente. I seguenti documenti presentavano modifiche non salvate che possono essere ripristinate:",
@@ -943,7 +929,6 @@
     "overviewTitle": "Progetti aperti",
     "openBadge": "{{count}} aperti",
     "switchHint": "⌘1–9 per cambiare",
-    "openProject": "Apri progetto",
     "newOrOpenTitle": "Avvia un progetto",
     "newProject": "Nuovo progetto",
     "openExistingProject": "Apri progetto esistente",
@@ -953,7 +938,6 @@
     "active": "Attivo",
     "tasksWord": "attività",
     "criticalWord": "critico",
-    "confirmClose": "Questo documento contiene modifiche non salvate. Chiudere comunque?",
     "closeTitle": "Modifiche non salvate",
     "closeBody": "«{{name}}» contiene modifiche non ancora salvate.",
     "dontSave": "Non salvare",
@@ -961,7 +945,6 @@
     "stillSaving": "Salvataggio ancora in corso…"
   },
   "feedback": {
-    "buttonTooltip": "Invia feedback",
     "title": "Invia feedback",
     "typeBug": "Qualcosa non funziona",
     "typeFeature": "Idea",
@@ -1014,7 +997,6 @@
     "instructionStep3": "Premi Ctrl + V (Cmd + V su Mac) — il tuo screenshot verrà caricato e comparirà nel testo.",
     "instructionStep4": "Fai clic su \"Submit new issue\" in fondo.",
     "instructionFallback": "L'incolla non funziona? Abbiamo salvato lo screenshot anche in {{path}} — trascina quel file nell'area di testo.",
-    "openButton": "Invia feedback",
     "openGithub": "OK, vai su GitHub",
     "annotate": "Annota",
     "editorDone": "Fatto",
@@ -1024,7 +1006,6 @@
     "rotateFeature": "Proponi una nuova funzionalità"
   },
   "updates": {
-    "section": "Aggiornamenti",
     "checkButton": "Controlla aggiornamenti",
     "dialogTitle": "Aggiornamento software",
     "currentVersion": "Versione attuale",
@@ -1049,11 +1030,7 @@
     "openDownloads": "Apri pagina di download",
     "justUpdated": {
       "title": "Sei aggiornato!",
-      "smaller": "{{size}} in meno rispetto alla versione precedente",
-      "larger": "{{size}} in più rispetto alla versione precedente",
       "sameSize": "Stessa dimensione della versione precedente",
-      "daysSincePrevious": "Dalla versione precedente: {{count}} giorni",
-      "currentOnly": "Stai usando la versione {{version}}",
       "whatsNewButton": "Novità",
       "newVersion": "Nuova versione",
       "readGuide": "Leggi la guida",
@@ -1093,7 +1070,6 @@
     "kind": {
       "scheduleError": "Impossibile calcolare la pianificazione: {{message}}",
       "missedDeadline": "Scadenza {{deadline}} superata — fine anticipata {{finish}}",
-      "violatedConstraint": "Il vincolo {{constraint}} è superato dalla logica (margine negativo)",
       "constraintLogicConflict": "Il vincolo {{constraint}} è in conflitto con la logica di pianificazione",
       "externalSuccessorViolatedSF": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): termina al più tardi il {{anchor}}, questa attività inizia solo il {{own}}",
       "externalSuccessorViolatedFF": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): termina al più tardi il {{anchor}}, questa attività termina solo il {{own}}",
@@ -1271,8 +1247,7 @@
       "confirmDeleteNo": "Annulla",
       "empty": "Ancora nessuna risorsa. Aggiungine una per iniziare.",
       "emptyLinkedTitle": "Questo progetto non utilizza ancora risorse dalla libreria.",
-      "emptyLinkedHint": "Assegnane una dalla vista Libreria, oppure usa “+ Nuova risorsa” per creare una risorsa esclusiva di questo progetto.",
-      "steps": "Fasi"
+      "emptyLinkedHint": "Assegnane una dalla vista Libreria, oppure usa “+ Nuova risorsa” per creare una risorsa esclusiva di questo progetto."
     },
     "compact": {
       "overallocated": "Sovrassegnato",
@@ -1311,7 +1286,6 @@
       "remainingConflictsHint": "Per queste attività restano conflitti di risorse. Vedi i dettagli qui sotto.",
       "intrinsicOverrun": "{{resource}} raggiunge un picco di {{peak}} unità/giorno, la capacità è {{capacity}} — non risolvibile spostando.",
       "noChanges": "Nessuna attività deve essere spostata — la pianificazione è già priva di conflitti.",
-      "notCalculated": "Fai clic su Calcola per creare una proposta di livellamento.",
       "needsCPM": "Calcola la pianificazione (F5) prima di livellare.",
       "colTask": "Attività",
       "colOldStart": "Inizio precedente",
@@ -1512,10 +1486,8 @@
     "group": {
       "title": "Raggruppa",
       "addLevel": "+ livello",
-      "level": "Livello {{n}}",
       "direction": "Direzione",
-      "noLevels": "Nessun raggruppamento — albero WBS",
-      "maxLevels": "Massimo 2 livelli di raggruppamento"
+      "noLevels": "Nessun raggruppamento — albero WBS"
     },
     "sort": {
       "title": "Ordina",
@@ -1525,17 +1497,8 @@
       "noLevels": "Nessun ordinamento — ordine albero/banda"
     },
     "layout": {
-      "saveTitle": "Salva layout come…",
-      "manageTitle": "Gestisci layout",
       "name": "Nome",
-      "rename": "Rinomina",
       "delete": "Elimina",
-      "apply": "Applica",
-      "update": "Aggiorna",
-      "applyConfirm": "Applicare il layout «{{name}}»? Questo sostituisce le colonne/raggruppamento/ordinamento/filtro/scala attuali.",
-      "missingRefs": "Alcuni campi non esistono in questo documento e verranno ignorati.",
-      "noLayouts": "Ancora nessun layout salvato.",
-      "activeLayout": "Layout",
       "none": "(nessuno)",
       "builtinResourceDiagram": "Diagramma delle risorse",
       "builtinHideCompleted": "Nascondi completate",
@@ -1569,10 +1532,6 @@
     },
     "presentation": {
       "hint": "Premi Esc o F11 per uscire dalla modalità a schermo intero."
-    },
-    "splitView": {
-      "primary": "Principale",
-      "secondary": "Secondaria"
     },
     "dependencyModeHint": "Modalità collegamento: trascina da una barra all'altra nel Gantt per creare una relazione. Esc per uscire.",
     "dependencyModeStop": "Esci",
