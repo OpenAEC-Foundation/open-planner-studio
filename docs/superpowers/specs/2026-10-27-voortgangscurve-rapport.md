@@ -63,11 +63,14 @@ binnen de dag: de motor plaatst taken daar sinds het minutenmodel ook op een tij
 zonder tijd blijft het einde van die dag.
 
 **De werkelijke curve** is een benadering. De app bewaart geen voortgang per week, alleen de stand van
-nu. Per taak loopt de voortgang daarom lineair in werkminuten (dezelfde fractie als *Gepland*) van de
-werkelijke start naar de huidige voltooiing: tot het werkelijke einde bij een voltooide taak, tot de
-statusdatum bij een lopende taak. Dezelfde maat als *Gepland* houdt de twee vergelijkbaar: een taak die
+nu. Per taak loopt de voortgang daarom lineair in dezelfde fractie als *Gepland* (`elapsedWorkFraction`) van
+de werkelijke start naar de huidige voltooiing: tot het werkelijke einde bij een voltooide taak, tot de
+statusdatum bij een lopende taak. Dat zijn de werkminuten van de taakkalender, en bij een taak in verstreken
+tijd de klokminuten. Bij de weging naar werkdagen houdt dezelfde maat de twee vergelijkbaar: een taak die
 precies volgens de baseline liep, ligt op elk punt op de geplande lijn. In werkdagen stond die taak met
 maandag 8 uur en dinsdag 4 uur aan het einde van maandag op 50 % tegen 66,7 % gepland, dus schijnbaar achter.
+Bij de weging naar kosten volgt *Gepland* de bewaarde kostenverdeling en *Werkelijk* de verdiende kosten
+naar het geboekte werk; daar kunnen de lijnen van zo'n taak onderweg verschillen en komen ze samen op 100 %.
 Op de statusdatum is de curve precies de gewogen voortgang van nu. Het rapport zegt dit in een regel
 onder de grafiek.
 
