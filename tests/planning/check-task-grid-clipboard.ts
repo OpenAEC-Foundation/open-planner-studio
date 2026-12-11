@@ -1543,9 +1543,36 @@ const EXAMPLE = '3.1 Vorprojekt\t5d\t31.03.27\t06.04.27\r\n3.2 Bauprojekt\t5d\t0
     newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }));
   const created = 'created' in result ? result.created ?? [] : [];
   S().runCPM();
-  eq('Naam, duur en begin uit het blok geven na Bereken het begin en einde van het blok (gids)',
+  eq('Naam, duur en begin uit het blok geven na Bereken het begin en einde van het blok',
     created.map(id => [newRowCell(id, nrStart).slice(0, 10), newRowCell(id, nrFinish).slice(0, 10), newRowCell(id, nrDuration)]),
     [['31-03-2027', '06-04-2027', '5d'], ['07-04-2027', '13-04-2027', '5d']]);
+}
+
+{
+  const dates = (ids: readonly string[]) => ids.map(id => [
+    newRowCell(id, nrStart).slice(0, 10), newRowCell(id, nrFinish).slice(0, 10), newRowCell(id, nrDuration)]);
+  const expected = [['31-03-2027', '06-04-2027', '5d'], ['07-04-2027', '13-04-2027', '5d']];
+  newRowPlan();
+  const result = newRowPaste(EXAMPLE, newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }));
+  const created = 'created' in result ? result.created ?? [] : [];
+  eq('Begin en einde in dezelfde geplakte rij geven meteen de duur van die rij',
+    created.map(id => newRowCell(id, nrDuration)), ['5d', '5d']);
+  S().runCPM();
+  eq('Na Bereken staan begin, einde en duur van het blok uit het issue', dates(created), expected);
+
+  const { last } = newRowPlan();
+  const second = S().addTask({ name: 'Definitief ontwerp', position: { anchorId: last, where: 'below' } });
+  S().runCPM();
+  newRowPaste(EXAMPLE, newRowEnvironment({ rowKey: last, columnId: nrName }));
+  S().runCPM();
+  eq('Op bestaande rijen geeft hetzelfde blok hetzelfde begin, einde en dezelfde duur', dates([last, second]), expected);
+
+  newRowPlan();
+  const reversed = newRowPaste('3.1 Vorprojekt\t06.04.27\t31.03.27\r\n3.2 Bauprojekt\t13.04.27\t07.04.27',
+    newRowEnvironment({ rowKey: GHOST_ROW_KEY, columnId: nrName }, { columns: [nrName, nrFinish, nrStart] }));
+  S().runCPM();
+  eq('Staat het einde links van het begin, dan telt het einde toch vanaf het geplakte begin',
+    dates('created' in reversed ? reversed.created ?? [] : []), expected);
 }
 
 {

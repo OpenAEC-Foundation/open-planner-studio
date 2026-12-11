@@ -97,6 +97,7 @@ export interface TaskEditPlanEnvironment {
   contourKeepsWork?: boolean;
   defaultWorkRule?: WorkRule;
   startDrivenByPredecessor?: boolean;
+  startTypedInSameEdit?: string;
 }
 
 export interface PlannedTaskEdit {
@@ -298,8 +299,9 @@ function applyParsedDuration(
   return finishDurationEdit(task, timeBefore, environment, edit);
 }
 
-function durationForShownFinish(
+function durationForFinish(
   task: Task,
+  startIso: string,
   finish: string,
   calendar: WorkCalendar,
   measure: Pick<TaskEditPlanEnvironment, 'workdayDurationMeasure'>,
@@ -307,12 +309,11 @@ function durationForShownFinish(
   if (task.time.durationUnit === 'hours') {
     const engine = new CalendarEngine(calendarForEngine(calendar));
     if (!engine.isHourMode) return { ok: false, code: 'calendarHours' };
-    const start = parseInstant(shownStart(task));
+    const start = parseInstant(startIso);
     const end = parseInstant(finish);
     if (!(end.getTime() > start.getTime())) return { ok: false, code: 'finishBeforeStart' };
     return { ok: true, value: { unit: 'hours', durationMinutes: engine.workMinutesBetween(start, end), explicitUnit: true } };
   }
-  const startIso = shownStart(task);
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (engine.isHourMode && startIso.includes('T') && finish.includes('T')) {
     const start = parseInstant(startIso);
@@ -434,7 +435,8 @@ function applyScheduleEdit(
     if (edit.value === undefined) return failure('required', edit);
     if (edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    if (dayOf(edit.value) < dayOf(shownStart(task))) return failure('finishBeforeStart', edit);
+    const start = environment.startTypedInSameEdit ?? shownStart(task);
+    if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
     if (isManuallyScheduled(task)) {
       if (task.time.scheduleFinish !== edit.value) {
         task.time.scheduleFinish = edit.value;
@@ -446,7 +448,7 @@ function applyScheduleEdit(
     if (isZeroDurationMilestone(task) || task.time.durationType === 'ELAPSEDTIME'
       || (task.splitGaps?.length ?? 0) > 0) return failure('finishFromDuration', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
-    const duration = durationForShownFinish(task, edit.value, environment.effectiveCalendar, environment);
+    const duration = durationForFinish(task, start, edit.value, environment.effectiveCalendar, environment);
     if (!duration.ok) return failure(duration.code, edit);
     return applyParsedDuration(task, duration.value, edit, environment, timeBefore);
   } else if (id === 'task.time.scheduleStart' || id === 'task.time.scheduleFinish') {
@@ -991,6 +993,18 @@ export function planTaskCellEdit(
   };
 }
 
+const isColumn = (edit: CellEditIntent, id: string) => String(edit.columnId) === id;
+
+function finishAfterTypedStart(edits: readonly CellEditIntent[]): readonly CellEditIntent[] {
+  const start = edits.find(edit => isColumn(edit, 'task.time.start'));
+  if (!start) return edits;
+  const early = edits.slice(0, edits.indexOf(start)).filter(edit => isColumn(edit, 'task.time.finish'));
+  if (early.length === 0) return edits;
+  const rest = edits.filter(edit => !early.includes(edit));
+  const after = rest.indexOf(start) + 1;
+  return [...rest.slice(0, after), ...early, ...rest.slice(after)];
+}
+
 export function planTaskCellEdits(
   task: Task,
   edits: readonly CellEditIntent[],
@@ -1018,16 +1032,21 @@ export function planTaskCellEdits(
   let startBlocked: TaskConstraint | undefined;
   const constraintEdits = edits.filter(edit => edit.route === 'task-constraint');
   const progressEdits = edits.filter(edit => edit.route === 'task-progress');
-  const loopEnvironment = {
+  let loopEnvironment: TaskEditPlanEnvironment = {
     ...environment,
     deferDurationCompletion: environment.deferDurationCompletion || progressEdits.length > 0,
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
-  for (const edit of edits) {
+  for (const edit of finishAfterTypedStart(edits)) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;
+    const typesStart = isColumn(edit, 'task.time.start') && typeof edit.value === 'string'
+      && startAnchorAfterEdit(next, edit.value) !== undefined;
     const planned = applyOneCellEdit(next, edit, loopEnvironment, false);
     if (!planned.ok) return planned;
+    if (typesStart && !planned.value.startBlocked) {
+      loopEnvironment = { ...loopEnvironment, startTypedInSameEdit: planned.value.task.time.scheduleStart };
+    }
     next = planned.value.task;
     timephasedGuidanceLost ||= planned.value.timephasedGuidanceLost;
     scheduleStale ||= planned.value.scheduleStale;
