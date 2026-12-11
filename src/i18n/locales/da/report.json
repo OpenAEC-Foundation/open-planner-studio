@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} side",
   "timelineColumns_other": "{{count}} sider",
   "companyPlaceholder": "Virksomhedsnavn",
-  "exportPDF": "Eksporter PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "ressourcediagram",
@@ -53,7 +52,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurve",
     "taskName": "Opgavenavn",
     "start": "Start",
@@ -133,8 +131,8 @@
     "pageBreakPerResource": "Hver ressource på en ny side",
     "includeUnassigned": "Medtag opgaver uden ressource",
     "groupByType": "Gruppér efter ressourcetype",
-    "showAssignmentColumns": "Vis enh./dag og kurve",
-    "columnsDropped": "Kolonnerne Enh./d og Kurve er udeladt: tabellen gav for lidt plads til tidsaksen. Mere plads får du med større eller liggende papir, en mindre skriftstørrelse eller en smallere tabel.",
+    "showAssignmentColumns": "Vis kolonnerne {{units}} og {{curve}}",
+    "columnsDropped": "Kolonnerne {{units}} og {{curve}} er udeladt: tabellen gav for lidt plads til tidsaksen. Mere plads får du med større eller liggende papir, en mindre skriftstørrelse eller en smallere tabel.",
     "emptyPeriod": "Ingen opgaver i den egne periode — vælg andre datoer eller slå Egen periode fra.",
     "outsidePeriod": "Uden for perioden:",
     "empty": "Ingen ressourcetildelinger — tildel først ressourcer til opgaver.",
@@ -366,7 +364,6 @@
     "resourceAssignments": {
       "title": "Ressourcetildelinger",
       "resource": "Ressource",
-      "units": "Tild.enh./dag",
       "resources": "Ressourcer",
       "assignments": "Tildelinger",
       "unassigned": "Opgaver uden ressource",

@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "字体：",
   "timelineColumns_other": "{{count}} 页",
   "companyPlaceholder": "公司名称",
-  "exportPDF": "导出 PDF",
   "fileSuffix": {
     "gantt": "计划",
     "resourceGantt": "资源图",
@@ -51,7 +50,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "单位/天",
     "curve": "曲线",
     "taskName": "任务名称",
     "start": "开始",
@@ -131,8 +129,8 @@
     "pageBreakPerResource": "每个资源另起一页",
     "includeUnassigned": "包含未分配资源的任务",
     "groupByType": "按资源类型分组",
-    "showAssignmentColumns": "显示单位/天和曲线",
-    "columnsDropped": "已省略“单位/天”和“曲线”列：表格给时间轴留下的空间太少。更大或横向的纸张、更小的字号或更窄的表格可腾出更多空间。",
+    "showAssignmentColumns": "显示“{{units}}”和“{{curve}}”列",
+    "columnsDropped": "已省略“{{units}}”和“{{curve}}”列：表格给时间轴留下的空间太少。更大或横向的纸张、更小的字号或更窄的表格可腾出更多空间。",
     "emptyPeriod": "自定义期间内没有任务 — 请选择其他日期或关闭“自定义期间”。",
     "outsidePeriod": "期间之外：",
     "empty": "没有资源分配——请先为任务分配资源。",
@@ -364,7 +362,6 @@
     "resourceAssignments": {
       "title": "资源分配",
       "resource": "资源",
-      "units": "单位/日",
       "resources": "资源",
       "assignments": "分配",
       "unassigned": "无资源的任务",

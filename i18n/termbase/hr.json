@@ -126,15 +126,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "jedinice dodjele po danu",
-    "forms": [
-      "jedinice dodjele po danu",
-      "jedinica dodjele po danu"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "temeljni plan",
     "forms": [

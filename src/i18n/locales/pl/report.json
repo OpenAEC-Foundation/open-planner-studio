@@ -20,7 +20,6 @@
   "timelineColumns_many": "{{count}} stron",
   "timelineColumns_other": "{{count}} strony",
   "companyPlaceholder": "Nazwa firmy",
-  "exportPDF": "Eksportuj PDF",
   "fileSuffix": {
     "gantt": "harmonogram",
     "resourceGantt": "diagram-zasobów",
@@ -57,7 +56,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jedn./d",
     "curve": "Krzywa",
     "taskName": "Nazwa zadania",
     "start": "Początek",
@@ -137,8 +135,8 @@
     "pageBreakPerResource": "Każdy zasób na nowej stronie",
     "includeUnassigned": "Uwzględnij zadania bez zasobu",
     "groupByType": "Grupuj według typu zasobu",
-    "showAssignmentColumns": "Pokaż jednostki/dzień i krzywą",
-    "columnsDropped": "Pominięto kolumny Jedn./d i Krzywa: tabela zostawiała za mało miejsca na oś czasu. Więcej miejsca da większy papier lub orientacja pozioma, mniejsza czcionka albo węższa tabela.",
+    "showAssignmentColumns": "Pokaż kolumny {{units}} i {{curve}}",
+    "columnsDropped": "Pominięto kolumny {{units}} i {{curve}}: tabela zostawiała za mało miejsca na oś czasu. Więcej miejsca da większy papier lub orientacja pozioma, mniejsza czcionka albo węższa tabela.",
     "emptyPeriod": "Brak zadań we własnym okresie — wybierz inne daty lub wyłącz Własny okres.",
     "outsidePeriod": "Poza okresem:",
     "empty": "Brak przypisań zasobów — najpierw przypisz zasoby do zadań.",
@@ -370,7 +368,6 @@
     "resourceAssignments": {
       "title": "Przydziały zasobów",
       "resource": "Zasób",
-      "units": "Jedn./dzień",
       "resources": "Zasoby",
       "assignments": "Przydziały",
       "unassigned": "Zadania bez zasobu",

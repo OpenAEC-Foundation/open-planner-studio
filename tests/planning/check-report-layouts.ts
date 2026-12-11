@@ -93,7 +93,7 @@ const base = (over: Partial<PrintOptions>): PrintOptions => ({
       criticalPath: 'Kritiek pad', normal: 'Normaal', nearCritical: 'Bijna-kritiek', milestone: 'Mijlpaal',
       summary: 'Samenvatting', float: 'Speling', completion: 'Voortgang', relationStyle: 'Bepalend',
     },
-    tableHeaders: { wbs: 'WBS', taskName: 'Taak', start: 'Start', end: 'Eind', duration: 'Duur', completion: 'Volt.', unitsPerDay: 'Eenh./d', curve: 'Curve' },
+    tableHeaders: { wbs: 'WBS', taskName: 'Taak', start: 'Start', end: 'Eind', duration: 'Duur', completion: 'Volt.', unitsPerDay: 'Inzet', curve: 'Curve' },
   } as PrintOptions['labels'],
   curveLabels: { UNIFORM: 'Gelijk', BELL: 'Klok', FRONT_LOADED: 'Voorin' },
   ...over,

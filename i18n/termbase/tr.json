@@ -132,15 +132,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "günlük atama birimleri",
-    "forms": [
-      "günlük atama birimleri",
-      "günlük atama birimi"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "temel plan",
     "forms": [

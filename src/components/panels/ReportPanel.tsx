@@ -404,7 +404,7 @@ export function ReportPanel() {
             className="px-4 py-2 bg-accent text-accent-on rounded-lg hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-small leading-4 font-medium"
             style={{ boxShadow: 'var(--shadow-glow)' }}
           >
-            {t('exportPDF', { defaultValue: 'Exporteer PDF' })}
+            {t('studio.export.button')}
           </button>
           {exportError && (
             <div className="text-small leading-4" style={{ color: 'var(--error)' }} role="alert">
