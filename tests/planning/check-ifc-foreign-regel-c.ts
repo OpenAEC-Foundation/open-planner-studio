@@ -245,12 +245,23 @@ const crew = (o: Opened) => {
   const task = o.tasks.find(t => t.name === 'Wand A bouwen')!;
   return o.assignments.filter(a => a.taskId === task.id);
 };
-for (const [n, sourceId] of [[0, 120], [1, 8002]] as const) {
-  await reproduction(`Sol r2, reproductie 1: twee inzetten van dezelfde ploeg, inzet ${n + 1} gewist`, TWO_CREW, o => {
-    const rows = crew(o);
-    ok('de proef: twee inzetten van één ploeg op één taak', rows.length === 2 && rows[0].resourceId === rows[1].resourceId);
-    return d => storeEdit(d, s => { s.unassignResource(rows[n].id); });
-  }, sourceId);
+const RELATIONS_OF_CREW = ["3rmDhv9f7mdZ0AEONco1oi", "1rmDhv9f7mdZ0AEONco1oi"];
+for (const n of [0, 1]) {
+  const label = `Sol r2, reproductie 1: twee inzetten van dezelfde ploeg, inzet ${n + 1} gewist`;
+  const bytes = new TextEncoder().encode(TWO_CREW);
+  const o = await openForeign(bytes);
+  const rows = crew(o);
+  ok(`${label}: de proef: twee inzetten van één ploeg op één taak`, rows.length === 2 && rows[0].resourceId === rows[1].resourceId);
+  const edited = await storeEdit(cloneDomain(o), s => { s.unassignResource(rows[n].id); });
+  const result = await tryMerge(edited, o.ifcSource!);
+  ok(`${label}: geschreven (${refusal(result)})`, result.ok);
+  if (!result.ok) continue;
+  const graph = referenceGraph(bytes);
+  eq(`${label}: regel C, met precies de relatie van die inzet weg`, regelC(o.ifcSource!, graph, referenceGraph(result.bytes), editScope(graph, o.ifcSource!, o, edited, result.changes)), []);
+  const text = new TextDecoder().decode(result.bytes);
+  eq(`${label}: de relatie van de andere inzet blijft, die van de gewiste niet`,
+    RELATIONS_OF_CREW.map(guid => text.includes(`IFCRELASSIGNSTOPROCESS('${guid}'`)), RELATIONS_OF_CREW.map((_g, i) => i !== n));
+  eq(`${label}: na heropenen de andere inzet`, crew(await openForeign(result.bytes)).map(a => a.unitsPerDay), [rows[1 - n].unitsPerDay]);
 }
 const renameA = (o: Opened) => sync(d => { d.tasks.find(t => t.id === o.tasks.find(x => x.name === 'Wand A bouwen')!.id)!.name = 'Wand A hernoemd'; });
 await reproduction('Sol r2, reproductie 2: een gedeelde lag, een taak hernoemd', SHARED_LAG, renameA, 8010);

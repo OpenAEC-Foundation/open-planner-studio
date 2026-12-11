@@ -847,31 +847,67 @@ als `ownSlot`, en `assignmentPlacement` zet de eigen relaties alleen daar neer: 
 berekening. Zo blijft een bewaarde relatie met haar GlobalId en `QuantityInProcess` heel als de planner een toewijzing
 achteraan zet. De eigen relatie laat precies de voorkomens weg die in bewaarde relaties blijven (`ownSkip`, per resource
 het rangnummer), niet het eerste voorkomen zoals de `Bag`; O0 bouwt de merge met dezelfde regel (`sourceDepartures`).
-Heeft een taak in de bron meer dan één eigen toewijzingsrelatie, dan houdt elke eigen relatie haar GlobalId (`ownParts`
-op de `Departures`, `ownSplit`): de writer verdeelt de eigen toewijzingen van de taak in volgorde over de eigen
-bronrelaties (een toewijzing gaat naar de relatie waar ze in de bron stond, een nieuwe sluit aan bij de vorige), en een
-eigen relatie zonder toewijzingen vervalt. Is de lijst gewijzigd en houdt een verdeling over de eigen relaties op hun
-plek in de bron, met de bewaarde relaties ertussen, meer toewijzingen in een bewaarde relatie dan één eigen deel tussen
-een begin en een eind, dan kiest het plan die verdeling (`spreadOverContainers`: per rij de beste container, eigen
-relaties zonder bewaarde ertussen tellen als één groep; `slot` per deel zoals bij een ongewijzigde lijst). Bij het
-schrijven verdeelt `groupParts` de rijen van een groep weer over haar eigen relaties: zoveel mogelijk rijen blijven in
-de relatie waar ze in de bron stonden (langste niet-dalende reeks in de volgorde van de relaties in de bron), een rij
-daarbuiten of een nieuwe rij sluit aan bij de vorige. Zo houdt elke eigen relatie die nog
-toewijzingen heeft haar GlobalId, en blijft ze bytegelijk als haar toewijzingen gelijk zijn. `bestSplit` loopt
-lineair: past de hele lijst, dan stopt het direct, anders schuiven begin en eind samen op. `check-resource-volgorde-breed.ts`
-bewaakt dat langs de route: bewaakt opslaan en heropenen van één taak met 2000 en 8000 resources in twee gemengde
-relaties, met het werk geteld in functieaanroepen (V8 precise coverage), groeit hoogstens 4,2 keer. De verliescontrole paart
-relaties eerst op GlobalId (`pairRelations`); een toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een
-andere bronrelatie dragen, heeft geen tegenhanger meer, en een eigen relatie waarvan in de bewerkte planning geen
-toewijzing meer bestaat (`ownGone` op de `Departures`, alleen bij meer eigen relaties) paart in O1 niet op de eerste vrije
-kandidaat: ze is verwijderd, en de nieuwe relatie staat los.
-Is de lijst van een taak ongewijzigd en kan één eigen relatie de volgorde uit de bron niet nadoen (twee eigen relaties
-vóór en na een bewaarde), of heeft de taak meer eigen relaties, dan blijft elke eigen relatie op haar plek in de bron
-(`slot` per deel; in het eigen blok als ze daar stond) en blijven de bewaarde relaties van de taak heel: een bewerking
-elders, of van de hoeveelheden van de taak, schrijft altijd. Staat zo'n relatie op naam van een ander programma, dan
-neemt `foreignRelations` haar leden eerst uit het deel met hetzelfde GlobalId en zet haar daar neer; bij een gewijzigde
-lijst houdt zo'n taak de oude route (één eigen relatie, knownbug 2907). Alleen als de eerste plek van de taak vóór die
-van een eerdere taak zou komen, weigert de writer met `gemengde-relatie`, net als bij een D-lid van een andere soort. Staat
+Een toewijzingsrelatie van een ander programma die P is (OPS-structuur met de eigenaarsgeschiedenis van een ander
+programma, zoals CorpusModel) telt in het plan als bewaarde relatie (`carried` op de `HeldRelation`): haar leden binden
+op identiteit zoals bij een gemengde relatie, en ze staat op haar plek in de bron (in het eigen blok als ze daar
+stond). Alleen eigen relaties (OPS als programma) zijn eigen containers. Heeft een taak meer dan één eigen relatie of
+een relatie van een ander programma (ook één gedragen relatie zonder meer, #1637), dan verdeelt het plan de
+toewijzingen van de taak in delen (`ownParts` op de `Departures`): per deel het GlobalId, het aantal rijen en de plek.
+Een eigen relatie met een ongeldig GlobalId (geen token van 22 tekens) gaat het plan in onder een GlobalId van de
+writer, en blijft zo een eigen relatie. Een gedragen relatie die al haar leden verloor (resource uit de bibliotheek,
+toewijzing verplaatst), telt mee als lege gedragen relatie (`emptied` op de `TaskSource`): de taak houdt haar plan en
+haar delen, ook zonder rijen, zodat de `Bag` niet weigert met `niet-eenduidig` en een nieuwe toewijzing het GlobalId
+van die relatie niet overneemt. Geeft het plan geen enkel deel (elke toewijzing blijft in een gemengde
+relatie), dan schrijft de writer geen eigen relatie; een deel zonder toewijzingen weigert hij met `uitvoer-controle`
+in plaats van een relatie zonder leden te schrijven. De writer knipt de eigen relatie van de taak in die
+delen; een deel met het GlobalId van een relatie van een ander programma maakt `foreignRelations` tot die relatie, met
+precies de leden van dat deel en haar bewaarde slots (`sourceSlotArgs`), op de plek van het deel. Zonder deel vervalt
+zo'n relatie. Zo bepaalt één plan bij welke relatie elk voorkomen hoort, ook als dezelfde resource meer dan eens bij de
+taak staat; de weigering `niet-eenduidig` van de `Bag` geldt alleen nog voor een taak zonder plan. De verliescontrole
+verwacht voor zo'n relatie precies de leden die blijven (`processStays` = `Departures.stays`), en
+`assignmentBindingProblems` toetst ook haar binding, op GlobalId omdat de writer haar een nieuw id geeft. Wat zo'n
+relatie door een vertrek (en niet door het wissen van haar taak of resource) verliest, komt niet in `detached`: anders
+zette een latere opslag een andere toewijzing van dezelfde resource terug in die relatie. Wat ze door het wissen
+verliest, komt er in met per lid de toewijzing (`rows`, uit `Departures.departedRows`; `null` voor een lid dat
+blijft). Komt die toewijzing terug (Ctrl+Z na opslaan), dan zet het plan precies die rij terug op haar plek in de
+leden (`withRestored`, met `returning` op de planning; ook de bindingscontrole en `stays` kennen haar), en is de
+relatie geheel vervallen, dan herbouwt `withReturnedMembers` haar uit precies die rijen (`ownOccurrence`), niet uit
+de eerste toewijzing van dezelfde resource, en zet haar waar die rijen in de eigen relatie stonden: erachter als ze
+daar achteraan stonden, anders ervoor (anders las de lezer een eigen Carpenters na een teruggezette Tilers). Zo komen
+GlobalId, slots en volgorde terug zoals in de bron. Het GlobalId van een relatie van een
+ander programma bij de taak (`heldGuids` op de `Departures`: elke gemengde relatie, en elke gedragen relatie van een
+taak met plan) gaat nooit naar een eigen relatie die de writer schrijft: draagt de eigen regel zo'n GlobalId (de
+writer onthoudt het GlobalId waaronder hij de taak las, of geeft het vaste `assign_`-GlobalId uit), dan krijgt ze een
+eigen nieuw GlobalId. Anders nam een nieuwe toewijzing het GlobalId over van een gedragen relatie die verviel, of
+stond het GlobalId van een gemengde relatie twee keer in het bestand.
+Bij een ongewijzigde lijst met meer dan één relatie, of als één eigen relatie de volgorde uit de bron niet kan nadoen,
+blijft elke relatie op haar plek in de bron (`slot` per deel) en blijven de bewaarde relaties heel. Is de lijst
+gewijzigd, dan kiest het plan de verdeling die de meeste toewijzingen in hun bewaarde relatie houdt: `bestSplit` (een
+begin en een eind in bewaarde relaties, één eigen deel ertussen) of `spreadOverContainers` (per rij de beste container,
+in de volgorde van hun plek; eigen relaties zonder bewaarde ertussen tellen als één groep, en achteraan staat altijd een
+nieuwe eigen relatie direct na de laatst gebruikte container, voor een nieuwe toewijzing achter een bewaarde). Bij het
+schrijven verdeelt `runParts` de rijen van een groep weer over haar eigen relaties: elke relatie neemt het eerste
+voorkomen van een van haar eigen rijen in haar groep, anders het eerste in een andere groep, en de rijen tot de
+volgende; een groep zonder relatie krijgt een nieuwe eigen relatie. Zo heeft elk deel minstens één rij (twee
+relaties die dezelfde rij claimden, gaven eerder een lege relatie). Zo houdt elke eigen relatie die nog toewijzingen heeft haar GlobalId, in de
+volgorde van de planner (ook na weg en terug verplaatsen, VP-24), en blijft ze bytegelijk als haar toewijzingen gelijk
+zijn. Een eigen relatie zonder toewijzingen vervalt. `bestSplit` loopt lineair: past de hele lijst, dan stopt het
+direct, anders schuiven begin en eind samen op. `check-resource-volgorde-breed.ts` bewaakt dat langs de route: bewaakt
+opslaan en heropenen van één taak met 2000 en 8000 resources in twee gemengde relaties, en dezelfde met één eigen
+relatie ertussen (dan loopt `bestSplit` echt door begin en eind, VP-25), met het werk geteld in functieaanroepen (V8
+precise coverage), groeit hoogstens 4,2 keer. De verliescontrole paart een resource of taak die uit de planning verdween niet meer met een ander stuk (`goneObject`
+in `pairEditedOutput`, uit `objects1`), en een relatie waarvan elk lid zo verdween niet met een andere relatie met
+dezelfde sleutel. Anders paarde Painters uit de bibliotheek, met Bricklayers naar Painting, op plek met Bricklayers
+in de eigen relatie van Painting, en de tweede gewiste taak onder *Ruwbouw* met de regel van *Ruwbouw* (was
+knownbug 2371); beide gaven `niet-eenduidig`, ook op main. De verliescontrole paart relaties eerst op GlobalId (`pairRelations`);
+een toewijzingsrelatie wier kandidaten allemaal al het GlobalId van een andere bronrelatie dragen, heeft geen
+tegenhanger meer, en een eigen relatie waarvan in de bewerkte planning geen toewijzing meer bestaat (`ownGone` op de
+`Departures`, alleen bij meer eigen relaties) paart in O1 niet op de eerste vrije kandidaat: ze is verwijderd, en de
+nieuwe relatie staat los. Komt een taak door een bewerking na een andere taak dan in de bron (een verplaatsing via een
+taak die later staat), dan telt dat als wijziging van haar toewijzingen (`changedScopes` in `lossCheck.ts`: de
+voorganger van de taak in de volgorde van het eerste voorkomen veranderde), zodat de verliescontrole de verplaatste
+leden verklaart. Een eigen hulpstuk met een ongeldig GlobalId (bijvoorbeeld 23 tekens, alleen uit een met de hand
+bewerkt bestand) krijgt het GlobalId van de writer (`ownAuxGuid` toetst alleen het token van de writer). Staat
 dezelfde resource meer dan eens in één bewaarde relatie, dan verlaat precies het voorkomen dat vertrekt de relatie
 (`leaveAt` op de `Departure`, per resource het rangnummer in de relatie; `trimmedAt` in de uitkomst van de regel, en
 `withoutReferences` en `withoutRemovedMembers` knippen alleen dat voorkomen). Na het schrijven
@@ -882,11 +918,14 @@ ze na herlezen draagt, dezelfde identiteiten zijn als in de bron (een deelreeks 
 planning bij openen. Dat mag alleen als ook de ids van de toewijzingen gelijk zijn bij elke taak met een bewaarde of meer
 dan één toewijzingsrelatie (`boundRowsChanged`): een gewiste en opnieuw gegeven toewijzing is een nieuwe en gaat door de
 volle merge, zodat een latere opslag niets anders schrijft. De bindingscontrole zoekt de ids per resource één keer per
-taak op. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over zeven
-bronnen, ook een met twee eigen relaties rond een bewaarde, een met een resource twee keer in een bewaarde relatie, een
-met twee eigen relaties waarvan één een ander GlobalId heeft en `bonsai-4d.ifc`; na elke reeks volgt een opslag met
-alleen een omschrijving, waarin elke bewaarde relatie blijft zoals de vorige opslag haar schreef. Elke opslag schrijft
-met elke binding behouden, of weigert met de reden `gemengde-relatie` hierboven. Aggregates onder het werkplan en
+taak op. `check-resource-volgorde.ts` speelt de gevallen na en draait een vaste fuzz (seed 804) over twintig
+bronnen, met ook een taak wissen en een resource uit de bibliotheek halen als stap, ook een met twee eigen relaties rond een bewaarde, een met een resource twee keer in een bewaarde relatie, een
+met twee eigen relaties waarvan één een ander GlobalId heeft, twee met relaties van een ander programma naast dezelfde
+resource, een met een GlobalId van 23 tekens, een met een taak die alleen een gemengde relatie aan het eind heeft, onder het GlobalId dat OPS voor die taak uitgeeft, en
+`bonsai-4d.ifc`, en zes uit #1637 (eigen, gemengd, eigen, eigen; alleen een relatie van CorpusModel; die naast een gemengde; een
+eigen met 23 tekens naast een van CorpusModel; drie leden in één of twee relaties van CorpusModel); na elke reeks volgt een opslag met alleen een omschrijving, waarin elke bewaarde relatie blijft zoals
+de vorige opslag haar schreef. Elke opslag schrijft met elke binding en elk GlobalId van een relatie die een
+toewijzing houdt; er is geen toegestane weigering. Aggregates onder het werkplan en
 Control onder het schema hebben geen wijziging die het domein kan uitdrukken. Een vreemd lid dat de lezer na opslaan als
 eigen veld of code zou lezen, vervalt (`readAsOwnMembers`). `withLeaving` voegt dit bij de uitkomst van
 `applyForeignRule`: één wijzigingslijst, één telling (§4.7); een relatie zonder leden vervalt. Een vervallen vreemd lid

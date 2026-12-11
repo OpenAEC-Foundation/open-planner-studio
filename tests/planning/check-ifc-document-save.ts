@@ -5885,20 +5885,30 @@ await check('fixronde 3 van #1199, afsluiten: een lege lijst, de flag uit of een
   }
 });
 
-await check('fixronde 2 van #1199: de extensieroute laadt dezelfde taak met een nieuw id terug; Ctrl+S weigert en het bestand blijft gelijk, zoals op main', async () => {
+await check('fixronde 2 van #1199, sinds #1637: de extensieroute laadt dezelfde taak met een nieuw id terug; Ctrl+S vraagt eerst met het aantal, Nee laat het bestand gelijk, Opslaan schrijft de oude taak weg', async () => {
   const { store, name } = await openHandle(LINKED), unregister = recoveryRounds(store);
+  let save = false;
+  const asked = askerOn(store, () => ({ save, dontAskAgain: false }));
   try {
     const state = store.getState(), oldId = taskNamed(store, 'Set up site');
     const ext = { project: toExtProject(state.project), calendar: toExtCalendar(state.calendar), tasks: state.tasks.map(t => toExtTask(t)),
       sequences: state.sequences.map(toExtSequence), resources: state.resources.map(toExtResource), assignments: state.assignments.map(toExtAssignment) };
     loadExtensionProject(store, JSON.parse(JSON.stringify(ext).split(`"${oldId}"`).join('"taak-met-nieuw-id"')));
     assert.equal(store.getState().ifcSource, state.ifcSource, 'de bron blijft gekoppeld');
+    const expected = await preparedWrite(store);
+    assert(expected.foreignChanges?.length, 'de oude taak staat op de wijzigingslijst');
     clearNotices(store);
-    assert.equal(await ctrlS(store), false, 'Ctrl+S weigert');
+    assert.equal(await ctrlS(store), false, 'Nee: Ctrl+S schrijft niet');
+    assert.deepEqual(asked.map(q => q.count), [expected.foreignChanges.length], 'Ctrl+S vraagt met het aantal van de wijzigingslijst');
     assert.equal(hash(fileOf(name)), hash(LINKED), 'het bestand bytegelijk');
-    assert(store.getState().ui.notifications.some(n => n.severity === 'error'), 'met een weigering');
     assert.deepEqual(writtenNotices(store), [], 'en zonder telling');
-  } finally { unregister(); await clearRecovery(); }
+    save = true;
+    assert.equal(await ctrlS(store), true, 'Opslaan: Ctrl+S schrijft');
+    assert.equal(hash(fileOf(name)), expected.sha256, 'precies de voorbereide uitvoer');
+    assert.deepEqual(writtenNotices(store), [], 'zonder aparte telling: de vraag noemde het aantal al');
+    const reopened = await openForeign(fileOf(name));
+    assert.equal(reopened.tasks.filter(t => t.name === 'Set up site').length, 1, 'de taak staat er één keer, onder haar nieuwe id');
+  } finally { resetForeignChangesAsker(); unregister(); await clearRecovery(); }
 });
 
 await check('fixronde 3 van #1199: zonder vreemd deel, of met de flag uit, meldt Ctrl+S en Opslaan als niets', async () => {

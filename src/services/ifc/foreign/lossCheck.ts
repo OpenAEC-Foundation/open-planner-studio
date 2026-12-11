@@ -247,6 +247,7 @@ export interface LossCheckInput {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
   readonly ownGone?: (chunk: number) => boolean;
+  readonly processStays?: (chunk: number) => readonly (number | undefined)[] | undefined;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -561,7 +562,7 @@ const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONAN
  * die twee keer aan de taak hangt niet eenduidig (fixronde 4, plek 29: `#N` is een volgnummer, geen identiteit).
  */
 function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssignments: (pset: number) => boolean = () => true,
-  gone?: (chunk: number) => boolean): Pairing {
+  gone?: (chunk: number) => boolean, goneObject?: (chunk: number) => boolean): Pairing {
   const { index, cls, fixed } = input;
   const n = index.count;
   const isP = (i: number) => cls.classes[i] === 1;
@@ -657,6 +658,13 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
     return relGuids.get(guid) === 1;
   };
+  const leftWithItsMembers = (r: number) => {
+    if (!goneObject) return false;
+    const related = relationRoles(index.type(r))?.related;
+    if (related === undefined) return false;
+    const members = index.refsAt(r, related);
+    return members.length > 0 && members.every(m => m >= 0 && inD[m] === 1 && goneObject(m));
+  };
   const guidOut = new Set<number>();
   const pairRelations = () => {
     const rest: [number, string][] = [];
@@ -675,7 +683,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     }
     for (const [r, key] of rest) {
       const candidates = outRels.get(key)!;
-      if (guidIsIdentity(r, index.globalId(r)) || gone?.(r)) continue;
+      if (guidIsIdentity(r, index.globalId(r)) || gone?.(r) || leftWithItsMembers(r)) continue;
       let candidate = firstFreeByKey.get(key) ?? 0;
       while (candidate < candidates.length && usedOut.has(candidates[candidate])) candidate++;
       firstFreeByKey.set(key, candidate);
@@ -716,6 +724,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         if (carried && !chain!.shared.has(t)) return false;
         const o = outIdOf(t);
         if (o !== undefined && inType.has(o) && !taken.has(o)) { taken.add(o); if (!inD[t] && isP(t)) pair(t, o); return false; }
+        if (o === undefined && inD[t] && isP(t) && goneObject?.(t)) return false;
         return o === undefined || carried || (!isP(t) && COPY_TYPES.has(index.type(t)));
       });
       let left = outOfType.filter(x => !taken.has(x));
@@ -835,11 +844,24 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
 }
 
+function goneObjects(input: LossCheckInput, changed: ChangedScopes): ((chunk: number) => boolean) | undefined {
+  if (!input.objects1) return undefined;
+  const removed = new Set<string>();
+  for (const key of changed.keys) if (key.endsWith('#@') && (key.startsWith('task:') || key.startsWith('res:'))) removed.add(key.slice(0, -2));
+  if (removed.size === 0) return undefined;
+  const written = new Set(input.objects1.values()), gone = new Set<number>();
+  for (const [id, o] of input.bySource) {
+    const key = `${o.kind}:${o.id}`;
+    if (removed.has(key) && !written.has(key)) gone.add(id);
+  }
+  return gone.size === 0 ? undefined : (c: number) => gone.has(Number(input.index.id(c)));
+}
+
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
 function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: Pairing,
   changed = changedScopes(input.domain, input.pristine, input.opened)): Pairing {
   const exact = (pset: number) => psetOwners(input, pset).every(key => !['assignments', '*', '@'].some(f => changed.keys.has(`${key}#${f}`)));
-  const paired = pairOutput(input, lines, exact, input.ownGone);
+  const paired = pairOutput(input, lines, exact, input.ownGone, goneObjects(input, changed));
   unstableLists(input, p0, paired);
   return paired;
 }
@@ -1038,12 +1060,14 @@ function mappedTables(input: LossCheckInput): ReadonlyMap<number, IfcSlotTable> 
   return tables;
 }
 
-function expectedProcessMembers(input: LossCheckInput, r: number): number[] | undefined {
+function expectedProcessMembers(input: LossCheckInput, r: number): (number | undefined)[] | undefined {
   const { index, bySource } = input;
   const roles = relationRoles('IFCRELASSIGNSTOPROCESS')!;
   const relating = index.refAt(r, roles.relating);
   const task = relating >= 0 ? bySource.get(Number(index.id(relating))) : undefined;
   if (task?.kind !== 'task') return undefined;
+  const stays = input.processStays?.(r);
+  if (stays) return [...stays];
   const origin = input.assignmentOrigin;
   const kept: number[] = [];
   for (const m of index.refsAt(r, roles.related)) {
@@ -1234,7 +1258,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       covered.add(k2);
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
-      if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
+      if (k2 === 0 && at.startsWith("'") && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
         : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
@@ -1601,7 +1625,15 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
   const asgnB = byTask(pristine.assignments);
   diff('task', domain.tasks, pristine.tasks, t => asgnA.get(t.id), t => asgnB.get(t.id));
   const order = (list: readonly { taskId: string; resourceId: string }[]) => list.map(x => `${x.taskId}>${x.resourceId}`).join('\n');
-  if (order(domain.assignments) !== order(pristine.assignments)) keys.add('order:assignment');
+  if (order(domain.assignments) !== order(pristine.assignments)) {
+    keys.add('order:assignment');
+    const tasksInOrder = (list: readonly { taskId: string }[]) => [...new Set(list.map(x => x.taskId))];
+    const now = tasksInOrder(domain.assignments), was = tasksInOrder(pristine.assignments);
+    const inBoth = (list: readonly string[], other: readonly string[]) => { const there = new Set(other); return list.filter(t => there.has(t)); };
+    const previous = (list: readonly string[]) => new Map(list.map((t, i) => [t, i > 0 ? list[i - 1] : undefined]));
+    const before = previous(inBoth(was, now));
+    for (const [task, prior] of previous(inBoth(now, was))) if (before.get(task) !== prior) keys.add(`task:${task}#assignments`);
+  }
   diff('seq', domain.sequences, pristine.sequences);
   diff('res', domain.resources, pristine.resources);
   // De kalenders zoals de writer ze schrijft: de projectkalender, en de bibliotheek zonder de kopie onder het id van de

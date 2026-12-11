@@ -82,7 +82,8 @@ import { loadScratchDocumentContextFactory } from '@/state/runtime/scratchDocume
 import { taskTimeSlotProblem, type LiteralSourceSlots } from './taskTimeExpectation';
 import type { TaskTimeReading } from '../ifcReader';
 import { keptRecordedHistory, releasedPinnedSets, psetOwners, validateMergeOutput } from './mergeValidation';
-import { assignmentBindingProblems, boundRowsChanged, departuresOf, sourceDepartures, type Departures } from './departures';
+import type { DetachedRelation } from './detachedTypes';
+import { assignmentBindingProblems, boundRowsChanged, departuresOf, sourceDepartures, type Departures, type OwnPart } from './departures';
 import {
   detachedAfterWrite, renderedRestorations, restorablePieces, withoutRestoredMembers, withReturnedMembers, withReturnedSlots, type CarriedRelation, type Detached,
   type DetachedObject, type SourceView,
@@ -914,6 +915,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
 
     const parted = new Map<OwnLine, OwnLine[]>();
+    const pieceParts = new Map<string, OwnPart>();
     for (const line of lines) {
       const pos = relArgs(line.type);
       if (!pos) continue;
@@ -933,18 +935,36 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         return skip.get(m)?.has(rank) ?? false;
       };
       const after = before.filter(m => !(banned?.has(m)) && !held(m) && !(scheduleRel && notInSchedule.has(m)));
+      const guid = task?.kind === 'task' ? line.args[0]?.trim() : undefined;
+      const reserved = guid !== undefined ? departures.heldGuids(task!.id) : undefined;
+      const fresh = (taken: boolean) => (taken ? ifcStr(ifcGuid128(`${guid}/${task!.id}/eigen`)) : line.args[0]);
       if (parts && parts.reduce((n, part) => n + part.count, 0) === after.length) {
-        let from = 0;
-        const pieces = parts.map((part) => { const members = after.slice(from, from += part.count); return partArgs(line.args, pos.related, part.guid, members); });
+        const empty = parts.find(part => part.count < 1);
+        if (empty) {
+          throw new MergeNeedsPhase2Error([{ kind: 'uitvoer-controle', detail: `${line.type} van taak ${task!.id}: het plan geeft ${empty.guid ?? 'een nieuwe relatie'} geen enkele toewijzing` }]);
+        }
+        if (parts.length === 0) { line.drop = true; continue; }
+        let from = 0, unnamedCount = 0;
+        const named = new Set(parts.map(part => part.guid));
+        const unnamed = fresh(named.has(guid) || reserved?.has(guid!) === true);
+        const pieces = parts.map((part) => {
+          const members = after.slice(from, from += part.count);
+          const n = part.guid === undefined ? unnamedCount++ : -1;
+          const written = part.guid ?? (n === 0 ? unnamed : ifcStr(ifcGuid128(`${guid}/${task!.id}/eigen/${n}`)));
+          if (part.guid === undefined) pieceParts.set(written, part);
+          return partArgs(line.args, pos.related, written, members);
+        });
         parted.set(line, pieces.slice(1).map(args => ({ id: 0, type: line.type, args, text: '', drop: false })));
         setArgs(line, pieces[0]);
         continue;
       }
-      if (after.length === before.length) continue;
+      const renamed = reserved?.has(guid!) === true;
+      if (after.length === before.length && !renamed) continue;
       if (after.length === 0) line.drop = true;
       else {
         const args = [...line.args];
         args[pos.related] = formatRefs(after);
+        if (renamed) args[0] = fresh(true);
         setArgs(line, args);
       }
     }
@@ -1014,6 +1034,32 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           return cal !== null && (!cal || cal === input.calendar.id) ? id : undefined;
         };
         const task = domainOf(relating);
+        const parts = type === PROCESS && task?.kind === 'task' ? departures.ownParts(task.id) : undefined;
+        if (parts) {
+          const partGuids = new Set(parts.map(part => part.guid));
+          const ownByGuid = new Map<string | undefined, OwnLine[]>();
+          for (const o of own) {
+            const guid = o.args[0]?.trim(), list = ownByGuid.get(guid);
+            if (list) list.push(o); else ownByGuid.set(guid, [o]);
+          }
+          for (const r of rels) {
+            const guid = index.argTokens(r)?.[0]?.trim();
+            const line = ownByGuid.get(guid)?.find(o => !o.drop);
+            const piece = slots.get(sid(r))!;
+            const table = slotTableNamed(piece.table);
+            if (!line || !table || !partGuids.has(guid)) continue;
+            line.drop = true;
+            const writtenArgs = line.args.length === table.slots.length ? [...line.args] : table.slots.map(slot => piece.slots.get(slot.key) ?? '$');
+            writtenArgs[roles.relating] = `#${relatingOut}`;
+            writtenArgs[roles.related] = line.args[roles.related];
+            const carried: OwnLine = { id: nextId(), type: sourceEntity(table, piece, type), args: line.args.length === table.slots.length ? writtenArgs : [], text: '', drop: false };
+            setArgs(carried, sourceSlotArgs(table, piece, writtenArgs));
+            byId.set(carried.id, carried);
+            const list = inserted.get(line);
+            if (list) list.push(carried); else inserted.set(line, [carried]);
+          }
+          continue;
+        }
         if (before && type === PROCESS && task?.kind === 'task') {
           for (const r of rels) {
             for (const m of index.refsAt(r, roles.related)) {
@@ -1204,7 +1250,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       else if (key === '_calendar') objects.set(id, `cal:${input.calendar.id}`);
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
-      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers };
+      sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, pieceParts };
   }
   // Het domein zoals de lezer het uit de bron las (O0 hieronder), al vóór O1: de writer vergelijkt de taken ermee
   // (`sourceTaskTimes`, `sourceDayLagIds`, `sourceBandCalendarIds`).
@@ -1219,7 +1265,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
   const built0 = buildLines(pristine, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
   const departures = departuresOf(index, cls, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input,
-    ...(source.opened ? {} : { byRank: true as const }) });
+    ...(source.opened ? {} : { byRank: true as const }), ...(source.detached ? { returning: source.detached.relations } : {}) });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));
   // Was knownbug 1102 (besluit van Trias, 10 november 2026): een kalender die bij deze opslag letterlijk wordt (letterlijk in O1,
@@ -1252,7 +1298,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const returning = restorablePieces(source.detached, seed => writerIds[seed] !== undefined, sourceView);
   withoutRestoredMembers(returning, { lines, idOf: seed => writerIds[seed], scheduleSeed: `ws:${input.project.id}`, tasks: input.tasks }, sourceView);
   withReturnedSlots(source.detached?.objects, byId, seed => writerIds[seed], id => isP(index.chunkOf(String(id))));
-  const carriedRelations = carriedRelationsOf(index, cls, sourceSlots, bySource);
+  const carriedRelations = carriedRelationsOf(index, cls, sourceSlots, bySource, departures.sourceRowIds);
   const carriedKeys = new Set([...carriedRelations.map(r => r.key), ...(source.detached?.relations.keys() ?? [])]);
   let highestSourceId = 0;
   for (const id of source.chunkIds) if (id > highestSourceId) highestSourceId = id;
@@ -1309,7 +1355,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     ...(ids.appDuplicate ? { appReplacement: ids.appDuplicate } : {}),
     ...(sourceSlots ? { sourceSlots } : {}),
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
-    assignmentOrigin: built.origin, ownGone: departures.ownGone,
+    assignmentOrigin: built.origin, ownGone: departures.ownGone, processStays: departures.stays,
     // Fixronde 1 van #886: "de planner wijzigde dit" tegenover wat de app na het openen liet zien, met de invoer van de
     // planner (niet `domain`, waarin de bronvorm al staat).
     ...(source.opened ? { plannerChanged } : {}),
@@ -1396,7 +1442,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const remap = new Map(block.map((line, i) => [line.id, candidate[i].id]));
     const stepIds = writerStepIds(input, built.idMap, id => remap.get(id) ?? id);
     const textOf = (line: OutLine) => ('text' in line && typeof line.text === 'string' ? line.text : `#${line.id}=${line.type}(${line.args.join(',')});`);
-    const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, freshAfter(candidate.map(l => l.id)));
+    const outLines = withReturnedMembers(source.detached?.relations, candidate, seed => stepIds[seed], carriedKeys, freshAfter(candidate.map(l => l.id)),
+      relation => ownOccurrence(input, departures, relation));
     const back = renderedRestorations(returning, seed => stepIds[seed], freshAfter(outLines.map(l => l.id)), sourceView);
     const outside = outLines.find(line => outsideRange(line.id))?.id
       ?? returning.map(piece => (piece.at === undefined ? back.placed.get(piece.key) : undefined)).find(id => id !== undefined && outsideRange(id));
@@ -1406,7 +1453,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
     const outputEdits = withInPlace(index, pieceEdits, back.inPlace);
     const written = [...changes, ...back.entries];
-    const placed = assignmentPlacement(index, cls, stepIds, outLines, departures);
+    const placed = assignmentPlacement(index, cls, stepIds, outLines, departures, built.pieceParts);
     const assembleWith = (text: (line: OutLine) => string) => concatParts(assemble(source, index, cls, placed.block.map(text), undefined, outputEdits,
       new Map([...placed.after].map(([chunk, moved]) => [chunk, moved.map(text)])), back.appended));
     const assembled = assembleWith(textOf);
@@ -1464,6 +1511,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         const line = lineByGuid.get(`${type}|${key}`), roles = relationRoles(type);
         return line && roles ? refList(line.args[roles.related]).flatMap(id => seedOfOutput.get(id) ?? []) : undefined;
       },
+      boundRows: (key, relating) => departures.boundUnder(actual.index, stepIds, key, relating),
     });
     const writtenVersion = await writtenSource(actual.adopted?.input ?? input, actual.bytes, actual.index, actual.scan, stepIds, classes, members, actual.unusedKeys,
       outLines.map(line => actual.index.chunkOf(String(line.id))), nextReferences, detached, actual.repairRecords);
@@ -1498,15 +1546,36 @@ function sourceViewOf(source: IfcSource, index: StepIndex, cls: Classification, 
   };
 }
 
+function ownOccurrence(input: WriteIFCInput, departures: Departures, relation: DetachedRelation): (number | undefined)[] {
+  const task = relation.relating.startsWith('task:') ? relation.relating.slice(5) : undefined;
+  const stay = task === undefined ? undefined : departures.stayOf(task);
+  const own = task === undefined ? [] : input.assignments.filter(a => a.taskId === task && !stay?.has(a.id));
+  return (relation.rows ?? []).map((row, i) => {
+    const at = row === null ? -1 : own.findIndex(a => a.id === row);
+    if (at < 0 || relation.members[i] !== `res:${own[at].resourceId}`) return undefined;
+    let k = 0;
+    for (let j = 0; j < at; j++) if (own[j].resourceId === own[at].resourceId) k++;
+    return k;
+  });
+}
+
 function carriedRelationsOf(index: StepIndex, cls: Classification, sourceSlots: IfcSource['sourceSlots'],
-  bySource: ReadonlyMap<number, { kind: string; id: string }>): CarriedRelation[] {
+  bySource: ReadonlyMap<number, { kind: string; id: string }>, sourceRowIds: Departures['sourceRowIds']): CarriedRelation[] {
   if (!sourceSlots) return [];
   const seed = (chunk: number) => { const d = chunk >= 0 ? bySource.get(Number(index.id(chunk))) : undefined; return d && `${d.kind}:${d.id}`; };
   return [...cls.foreignOrigin].flatMap(r => {
     const type = index.type(r), slots = sourceSlots.get(Number(index.id(r))), roles = relationRoles(type);
     if (cls.selection.inD[r] || !cls.inR[r] || !CARRIED_RELATIONS.has(type) || !slots || !roles) return [];
     const relating = seed(index.refAt(r, roles.relating)), key = slots.slots.get('globalId')?.trim();
-    return relating && key ? [{ key, type, relating, members: index.refsAt(r, roles.related).flatMap(m => seed(m) ?? []), slots }] : [];
+    if (!relating || !key) return [];
+    const ids = sourceRowIds(r), members: string[] = [], rows: (string | null)[] = [];
+    index.refsAt(r, roles.related).forEach((m, k) => {
+      const s = seed(m);
+      if (s === undefined) return;
+      members.push(s);
+      rows.push(ids?.[k] ?? null);
+    });
+    return [{ key, type, relating, members, slots, ...(ids ? { rows } : {}) }];
   });
 }
 
@@ -1715,7 +1784,7 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   const readings = new Map<string, TaskTimeReading>();
   try {
     const planning = { stepIds: source.stepIds, before: opened, after: bytes === source.bytes ? opened : input,
-      ...(source.opened ? {} : { byRank: true as const }) };
+      ...(source.opened ? {} : { byRank: true as const }), ...(source.detached ? { returning: source.detached.relations } : {}) };
     actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     const bindings = assignmentBindingProblems(index, cls, actual.index, planning);
@@ -2078,7 +2147,7 @@ function readPlanning(source: IfcSource, index: StepIndex, cls: Classification, 
 }
 
 function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Readonly<Record<string, number>>, candidate: readonly OutLine[],
-  departures: Departures): { block: OutLine[]; after: Map<number, OutLine[]> } {
+  departures: Departures, pieceParts: ReadonlyMap<string, OwnPart>): { block: OutLine[]; after: Map<number, OutLine[]> } {
   const roles = relationRoles(PROCESS)!;
   let insertAt = -1;
   for (let i = 0; i < index.count && insertAt < 0; i++) if (cls.classes[i] === 1) insertAt = i;
@@ -2086,9 +2155,20 @@ function assignmentPlacement(index: StepIndex, cls: Classification, stepIds: Rea
   const taskOf = new Map<number, string>();
   for (const [key, id] of Object.entries(stepIds)) if (key.startsWith('task:')) taskOf.set(id, key.slice(5));
   const block: OutLine[] = [], after = new Map<number, OutLine[]>();
+  const partsOf = new Map<string, Map<string | undefined, OwnPart> | undefined>();
+  const byGuid = (task: string) => {
+    if (partsOf.has(task)) return partsOf.get(task);
+    const parts = departures.ownParts(task);
+    const named = parts && new Map<string | undefined, OwnPart>();
+    for (const p of parts ?? []) if (!named!.has(p.guid)) named!.set(p.guid, p);
+    partsOf.set(task, named);
+    return named;
+  };
   for (const line of candidate) {
     const task = line.type === PROCESS ? taskOf.get(refOf(line.args[roles.relating])) : undefined;
-    const part = task === undefined ? undefined : departures.ownParts(task)?.find(p => p.guid === line.args[0]?.trim());
+    const parts = task === undefined ? undefined : byGuid(task);
+    const guid = parts ? line.args[0]?.trim() : undefined;
+    const part = parts && ((guid !== undefined ? pieceParts.get(guid) : undefined) ?? parts.get(guid) ?? parts.get(undefined));
     const slot = part?.slot ?? (task === undefined ? undefined : departures.ownSlot(task));
     if (slot === undefined || slot === insertAt - 0.5) { block.push(line); continue; }
     const target = Math.floor(slot);

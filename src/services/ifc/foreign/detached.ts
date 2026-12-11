@@ -199,7 +199,8 @@ export function withReturnedSlots(objects: ReadonlyMap<string, DetachedObject> |
 }
 
 export function withReturnedMembers(relations: ReadonlyMap<string, DetachedRelation> | undefined, lines: readonly OutLine[],
-  idOf: (seed: string) => number | undefined, carried: ReadonlySet<string>, nextId: () => number): readonly OutLine[] {
+  idOf: (seed: string) => number | undefined, carried: ReadonlySet<string>, nextId: () => number,
+  ownOccurrence: (relation: DetachedRelation) => readonly (number | undefined)[]): readonly OutLine[] {
   if (!relations || relations.size === 0) return lines;
   const out = [...lines], dropped = new Set<number>(), before = new Map<number, OutLine[]>();
   const byRelating = new Map<string, number[]>(), byGuid = new Map<string, number>();
@@ -210,6 +211,15 @@ export function withReturnedMembers(relations: ReadonlyMap<string, DetachedRelat
     if (list) list.push(i); else byRelating.set(key, [i]);
     byGuid.set(`${l.type}|${l.args[0]?.trim()}`, i);
   });
+  const occurrences = new Map<number, string[]>();
+  for (const [key, list] of byRelating) {
+    const related = relationRoles(key.slice(0, key.indexOf('|')))!.related, seen = new Map<number, number>();
+    for (const i of list) {
+      if (carried.has(lines[i].args[0]?.trim())) continue;
+      occurrences.set(i, refList(lines[i].args[related]).map(m => { const k = seen.get(m) ?? 0; seen.set(m, k + 1); return `${m}#${k}`; }));
+    }
+  }
+  const claimed = new Set<string>();
   const membersAt = (i: number, related: number) => refList(out[i].args[related]);
   const withMembers = (i: number, related: number, members: readonly number[]) => {
     const args = [...out[i].args];
@@ -222,29 +232,47 @@ export function withReturnedMembers(relations: ReadonlyMap<string, DetachedRelat
     const own = (byRelating.get(`${relation.type}|${relating}`) ?? []).filter(i => !dropped.has(i) && !carried.has(out[i].args[0]?.trim()));
     const found = byGuid.get(`${relation.type}|${key}`);
     const line = found !== undefined && !dropped.has(found) ? found : -1;
+    if (relation.rows && line >= 0) continue;
     const current = line >= 0 ? membersAt(line, roles.related) : [];
     const wanted = relation.members.flatMap(m => idOf(m) ?? []);
     const available = own.flatMap(i => membersAt(i, roles.related));
     const follows = relation.type === NESTS && line < 0;
     const inCurrent = new Set(current), inAvailable = new Set(available), inWanted = new Set(wanted);
-    const take = follows ? available : wanted.filter(m => !inCurrent.has(m) && inAvailable.has(m));
-    if (take.length === 0) continue;
-    const pool = [...take];
+    const exact = relation.rows ? ownOccurrence(relation) : undefined;
+    const claims = exact ? relation.members.flatMap((m, i) => { const id = idOf(m); return id === undefined || exact[i] === undefined ? [] : [`${id}#${exact[i]}`]; }) : [];
+    const wants = new Set(claims.filter(c => !claimed.has(c)));
+    const take = follows ? available : exact ? [] : wanted.filter(m => !inCurrent.has(m) && inAvailable.has(m));
+    if (take.length === 0 && wants.size === 0) continue;
+    const pool = [...take], moves = new Set<string>();
+    const taken = (m: number, occurrence: string | undefined) => {
+      if (exact) { if (occurrence === undefined || !wants.has(occurrence)) return false; wants.delete(occurrence); moves.add(occurrence); return true; }
+      const at = pool.indexOf(m);
+      if (at < 0) return false;
+      pool.splice(at, 1);
+      return true;
+    };
+    let from = -1, after = false;
     for (const i of own) {
-      const members = membersAt(i, roles.related);
-      const left = members.filter(m => { const at = pool.indexOf(m); if (at < 0) return true; pool.splice(at, 1); return false; });
+      const members = membersAt(i, roles.related), keys = occurrences.get(i);
+      const moved = members.map((m, k) => taken(m, keys?.[k]));
+      const left = members.filter((_, k) => !moved[k]);
       if (left.length === members.length) continue;
+      if (from < 0) { from = i; after = left.length > 0 && moved.slice(moved.indexOf(true)).every(Boolean); }
+      if (keys) occurrences.set(i, keys.filter((_, k) => !moved[k]));
       if (left.length === 0) dropped.add(i);
       else withMembers(i, roles.related, left);
     }
+    for (const c of moves) claimed.add(c);
     const joined = new Set([...current, ...take]);
-    const members = follows ? take : [...wanted.filter(m => joined.has(m)), ...current.filter(m => !inWanted.has(m))];
+    const members = exact ? claims.filter(c => moves.has(c)).map(c => Number(c.slice(0, c.indexOf('#'))))
+      : follows ? take : [...wanted.filter(m => joined.has(m)), ...current.filter(m => !inWanted.has(m))];
+    if (members.length === 0) continue;
     if (line >= 0) { withMembers(line, roles.related, members); continue; }
     const template = own.length > 0 && lines[own[0]].args.length === table.slots.length ? [...lines[own[0]].args]
       : table.slots.map(slot => relation.slots.slots.get(slot.key) ?? '$');
     template[roles.relating] = `#${relating}`;
     template[roles.related] = formatRefs(members);
-    const at = own.length > 0 ? own[0] : out.length;
+    const at = from >= 0 ? from + (after ? 1 : 0) : own.length > 0 ? own[0] : out.length;
     before.set(at, [...(before.get(at) ?? []), { id: nextId(), type: sourceEntity(table, relation.slots, relation.type), args: sourceSlotArgs(table, relation.slots, template) }]);
   }
   return [...out.flatMap((l, i) => [...(before.get(i) ?? []), ...(dropped.has(i) ? [] : [l])]), ...(before.get(out.length) ?? [])];
@@ -264,6 +292,7 @@ interface DetachedAfterWrite {
   readonly present: (seed: string) => boolean;
   readonly carried: readonly CarriedRelation[];
   readonly membersOf: (key: string, type: string) => readonly string[] | undefined;
+  readonly boundRows: (key: string, relating: string) => ReadonlySet<string> | undefined;
 }
 
 export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefined {
@@ -300,6 +329,10 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   for (const [seed, object] of input.gone) if (!objects.has(seed) && (object.slots || object.links)) objects.set(seed, object);
   const relations = new Map<string, DetachedRelation>();
   const complete = (key: string, relation: DetachedRelation) => {
+    if (relation.rows) {
+      const bound = input.boundRows(key, relation.relating);
+      return bound !== undefined && relation.rows.every(row => row === null || bound.has(row));
+    }
     const written = input.membersOf(key, relation.type);
     if (written === undefined) return false;
     const members = new Set(written);
@@ -325,7 +358,9 @@ export function isDetached(value: unknown, isSlots: (value: unknown) => boolean)
   }
   for (const [key, relation] of value.relations) {
     if (typeof key !== 'string' || !isRecord(relation) || typeof relation.type !== 'string' || typeof relation.relating !== 'string'
-      || !Array.isArray(relation.members) || !relation.members.every(m => typeof m === 'string') || !isSlots(new Map([[1, relation.slots]]))) return false;
+      || !Array.isArray(relation.members) || !relation.members.every(m => typeof m === 'string') || !isSlots(new Map([[1, relation.slots]]))
+      || (relation.rows !== undefined && (!Array.isArray(relation.rows) || relation.rows.length !== relation.members.length
+        || !relation.rows.every(row => row === null || typeof row === 'string')))) return false;
   }
   return true;
 }
