@@ -9,13 +9,16 @@ const LOCAL_DATE_METHODS = [
 ];
 const ZONED_ISO = /^[+-]?\d{4,6}(-\d{2}(-\d{2})?)?$|(Z|[+-]\d{2}(:?\d{2})?)$/i;
 
-let firstRead = null;
+const READ_SITES_KEPT = 40;
+const readSites = new Set();
 
 function noteRead(api) {
-  if (firstRead !== null) return;
-  const frames = (new Error().stack ?? '').split('\n').slice(3, 7).map(line => line.trim()).join(' < ');
-  firstRead = `${api} (${frames})`;
-  appendFileSync(process.env.OPS_TZ_READS, `${firstRead}\n`);
+  if (readSites.size >= READ_SITES_KEPT) return;
+  const caller = (new Error().stack ?? '').split('\n')[3]?.trim().replace(/^at /, '').replace(/ \(.*$/, '') ?? '?';
+  const site = `${api} in ${caller}`;
+  if (readSites.has(site)) return;
+  readSites.add(site);
+  appendFileSync(process.env.OPS_TZ_READS, `${site}\n`);
 }
 
 const hasTimeZone = (options) => options !== null && typeof options === 'object' && options.timeZone !== undefined;

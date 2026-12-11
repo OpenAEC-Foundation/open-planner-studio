@@ -103,6 +103,8 @@ const ownCases = new Map<string, readonly MergePhase2Case[]>();
 /** Zonder bewerking, per bestand: de uitkomst op de oude testroute (de lezer direct). */
 const rawOutcome = new Map<string, string>();
 const FULL_RAW = process.env.OPS_TELLING_OUDE_ROUTE === '1';
+const EVERY_EDIT = process.env.OPS_TELLING_VOLLEDIG === '1';
+let filesWithForeignPart = 0;
 /** Met `OPS_TELLING_OUDE_ROUTE=1`: per bestand de telling op de oude route. */
 const rawTally = new Map<string, Map<EditKind, Tally>>();
 const rawOthers: string[] = [];
@@ -170,7 +172,9 @@ for (const file of files) {
   if (!opened.ifcSource?.foreign) continue;
   bytesOf.set(shown, bytes);
   const max = ownPath(file) && !file.startsWith(`${OLD_OWN}/`) && file !== H7 ? MAX_PER_SOORT_EXTRA : MAX_PER_SOORT;
-  const perKind = await runEdits(shown, bytes, opened, APP, others, true, max);
+  const everyEdit = [...plannerEdits(opened, max), ...ordinaryEdits(opened)] as Edit[];
+  const perKind = await runEdits(shown, bytes, opened, APP, others, true, max,
+    EVERY_EDIT ? everyEdit : nothingAndOneEdit(everyEdit, filesWithForeignPart++));
   tally.set(shown, perKind);
   // De oude testroute: alleen zonder bewerking, of met `OPS_TELLING_OUDE_ROUTE=1` alles.
   try {
@@ -183,6 +187,13 @@ for (const file of files) {
   } catch (e) {
     rawOutcome.set(shown, `fout bij openen: ${(e as Error).message.slice(0, 80)}`);
   }
+}
+
+function nothingAndOneEdit(edits: readonly Edit[], fileNumber: number): Edit[] {
+  const kinds = [...new Set(edits.map(edit => edit.kind).filter(kind => kind !== 'niets'))];
+  const kind = kinds[fileNumber % Math.max(kinds.length, 1)];
+  const chosen = edits.find(edit => edit.kind === kind);
+  return [...edits.filter(edit => edit.kind === 'niets'), ...(chosen ? [chosen] : [])];
 }
 
 /** De gewone bewerkingen op één bestand, met per bewerking één van de drie uitkomsten. `record`: de uitkomst zonder

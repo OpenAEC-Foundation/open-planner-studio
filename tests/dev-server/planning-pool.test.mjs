@@ -120,13 +120,13 @@ test('een gebundelde check zonder voltooiingssignaal is rood, met signaal groen'
   }
 });
 
-test('elk proces krijgt zijn eigen TMPDIR, zijn zone en de omgeving van zijn regel', async () => {
+test('elk proces krijgt zijn eigen TMPDIR, zijn zone (gewoon UTC) en de omgeving van zijn regel', async () => {
   const body = `import { tmpdir } from 'node:os';
     import { writeFileSync } from 'node:fs';
     import { join } from 'node:path';
     writeFileSync(join(tmpdir(), 'zelfde-naam'), 'x', { flag: 'wx' });
     console.log('ZONE=' + (process.env.TZ ?? 'geen'), 'EXTRA=' + (process.env.OPS_RELAX_PERF ?? 'geen'), 'TMP=' + tmpdir());
-    process.exit(process.env.TZ === 'UTC' ? 7 : 0);`;
+    process.exit(process.env.TZ === 'Pacific/Auckland' ? 7 : 0);`;
   const { dir, planPath, expectedPath } = fixture([
     { id: 'check-z.ts', matrix: true, body },
     { id: 'check-p.ts', matrix: false, env: 'OPS_RELAX_PERF=0', body },
@@ -140,7 +140,9 @@ test('elk proces krijgt zijn eigen TMPDIR, zijn zone en de omgeving van zijn reg
     });
     assert.equal(result.code, 1, result.stdout);
     assert.match(result.stdout, /ZONE=UTC EXTRA=geen/);
-    assert.match(result.stdout, /ZONE=geen EXTRA=0/);
+    assert.match(result.stdout, /ZONE=Pacific\/Auckland EXTRA=geen/);
+    assert.match(result.stdout, /ZONE=UTC EXTRA=0/);
+    assert.match(result.stdout, /TZ Pacific\/Auckland: ROOD — 1 check/);
     assert.doesNotMatch(result.stdout, /EEXIST/, 'geen twee processen op hetzelfde tijdelijke bestand');
     const tmps = [...result.stdout.matchAll(/TMP=(\S+)/g)].map(m => m[1]);
     assert.equal(new Set(tmps).size, tmps.length, 'elk proces een eigen map');
@@ -303,5 +305,26 @@ test('de vastgelegde lijst staat er, en noemt geen check die niet bestaat', () =
   for (const id of expected.kinds.keys()) {
     if (id.startsWith('check-')) assert.ok(existsSync(join(root, 'tests', 'planning', id)), `${id} staat in de lijst maar niet op schijf`);
   }
-  assert.equal(expected.zones.length, 5);
+  assert.equal(expected.zones.length, 4);
+});
+
+test('een check buiten de matrix die de lokale tijdzone leest, is rood en noemt waar', async () => {
+  const { dir, planPath, expectedPath } = fixture([
+    { id: 'check-lokaal.ts', matrix: false, body: "console.log('dag', new Date(Date.UTC(2026, 0, 1)).getDate());" },
+    { id: 'check-utc.ts', matrix: false, body: "console.log('dag', new Date('2026-01-01').getUTCDate(), new Date(0).toISOString());" },
+    { id: 'check-zone.ts', matrix: true, body: "console.log('dag', new Date(2026, 0, 1).getDate());" },
+  ]);
+  try {
+    const result = await new Promise((resolve) => {
+      execFile(process.execPath, [script, 'run', planPath, expectedPath], { env: { ...process.env, OPS_PLANNING_JOBS: '2' } },
+        (error, stdout) => resolve({ code: error?.code ?? 0, stdout }));
+    });
+    assert.equal(result.code, 1, result.stdout);
+    assert.match(result.stdout, /XX {2}check-lokaal\.ts leest de lokale tijdzone, maar staat niet in tests\/planning\/zone-checks\.txt:\n {6}Date#getDate in /);
+    assert.doesNotMatch(result.stdout, /check-utc\.ts leest/);
+    assert.doesNotMatch(result.stdout, /check-zone\.ts leest/);
+    assert.doesNotMatch(result.stdout, /XX {2}check-utc\.ts/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

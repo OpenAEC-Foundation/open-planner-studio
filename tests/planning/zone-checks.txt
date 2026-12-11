@@ -1,0 +1,2 @@
+# Checks die de lokale tijdzone lezen: die draaien in elke zone van de tijdzone-matrix (tests/planning/run.sh).
+# planning-pool.mjs meet dat met tz-reads.mjs; een check die de tijdzone leest en hier niet staat, is rood.
