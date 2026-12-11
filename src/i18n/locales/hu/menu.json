@@ -246,10 +246,8 @@
   "projectInfo": {
     "title": "Projektbeállítások",
     "name": "Projektnév",
-    "number": "Projektszám",
     "description": "Leírás",
     "author": "Szerző",
-    "company": "Cég",
     "startDate": "Kezdési dátum",
     "endDate": "Befejezési dátum",
     "defaultWorkRule": "Alapértelmezett tevékenységtípus",

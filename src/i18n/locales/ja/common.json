@@ -256,7 +256,6 @@
       "schedulingOptions": "プロジェクトの計算設定: P6は独自の設定で計算するため、日付とフロートが異なる場合があります",
       "baselines_other": "ベースライン{{count}}件",
       "summaryRelations_other": "サマリータスクとの関係{{count}}件: P6ではこの関係を扱えません",
-      "hammocks_other": "ハンモックのタスク{{count}}件は通常のタスクになりました",
       "suspendResume_other": "中断日または再開日を持つタスク{{count}}件: これらの日付は失われます",
       "priorities_other": "独自の優先度{{count}}件は失われます",
       "notes_other": "メモ{{count}}件",
@@ -340,8 +339,6 @@
   },
   "yes": "はい",
   "no": "いいえ",
-  "days": "日",
-  "daysLong": "日間",
   "dayUnitLong_other": "日",
   "ok": "OK",
   "apply": "適用",
@@ -353,9 +350,6 @@
   "delete": "削除",
   "properties": "プロパティ",
   "sidebar": {
-    "properties": "プロパティ",
-    "collapse": "折りたたむ",
-    "expand": "展開",
     "collapseRail": "サイド列を折りたたむ",
     "expandRail": "サイド列を展開",
     "closeProperties": "プロパティを閉じる"
@@ -484,7 +478,6 @@
     "autoFitColumnsHint": "タスクテーブルの各列は、内容に合わせて幅が調整されます。ご自身でドラッグした列は、その幅が保たれます。",
     "autoCalcCPM": "自動計算",
     "autoCalcCPMHint": "スケジュールが古くなったら、F5を待たずに自動的に再計算します。",
-    "constructionModeSection": "建設モード",
     "constructionMode": "建設モードを有効にする",
     "constructionModeHint": "新規プロジェクトには、オランダの祝日、建設業休暇、フェーズテンプレートを含む建設カレンダーが設定されます。既存のプロジェクトは変更されません。",
     "scrollMode": "スクロールとズーム",
@@ -671,11 +664,6 @@
     "args": "引数",
     "result": "応答"
   },
-  "confirm": {
-    "newProject": "新しいプロジェクトを作成しますか？保存されていない変更は失われます。",
-    "deleteTask": "このタスクを削除してもよろしいですか？",
-    "unsavedChanges": "保存されていない変更は失われます。続行しますか？"
-  },
   "recovery": {
     "dialogTitle": "未保存の作業を復元",
     "explanation": "Open Planner Studio が正常に終了しませんでした。以下のドキュメントには復元可能な未保存の変更があります：",
@@ -713,7 +701,6 @@
     "overviewTitle": "開いているプロジェクト",
     "openBadge": "{{count}} 件開いています",
     "switchHint": "⌘1–9 で切り替え",
-    "openProject": "プロジェクトを開く",
     "newOrOpenTitle": "プロジェクトを開始",
     "newProject": "新しいプロジェクト",
     "openExistingProject": "既存のプロジェクトを開く",
@@ -723,7 +710,6 @@
     "active": "アクティブ",
     "tasksWord": "タスク",
     "criticalWord": "クリティカル",
-    "confirmClose": "このドキュメントには保存されていない変更があります。閉じてもよろしいですか？",
     "closeTitle": "保存されていない変更",
     "closeBody": "「{{name}}」にはまだ保存されていない変更があります。",
     "dontSave": "保存しない",
@@ -731,7 +717,6 @@
     "stillSaving": "保存中…"
   },
   "feedback": {
-    "buttonTooltip": "フィードバックを送信",
     "title": "フィードバックを送信",
     "typeBug": "動作しない",
     "typeFeature": "アイデア",
@@ -784,7 +769,6 @@
     "instructionStep3": "Ctrl + V（Mac は Cmd + V）を押してください — スクリーンショットがアップロードされ、テキスト内に表示されます。",
     "instructionStep4": "下部の「Submit new issue」をクリックしてください。",
     "instructionFallback": "貼り付けがうまくいきませんか？スクリーンショットは {{path}} にも保存されています — そのファイルをテキストエリアにドラッグしてください。",
-    "openButton": "フィードバックを送る",
     "openGithub": "OK、GitHub へ移動",
     "annotate": "注釈を付ける",
     "editorDone": "完了",
@@ -794,7 +778,6 @@
     "rotateFeature": "新機能を提案"
   },
   "updates": {
-    "section": "アップデート",
     "checkButton": "アップデートを確認",
     "dialogTitle": "ソフトウェア更新",
     "currentVersion": "現在のバージョン",
@@ -819,11 +802,7 @@
     "openDownloads": "ダウンロードページを開く",
     "justUpdated": {
       "title": "最新の状態です！",
-      "smaller": "前のバージョンより {{size}} 小さい",
-      "larger": "前のバージョンより {{size}} 大きい",
       "sameSize": "前のバージョンと同じサイズ",
-      "daysSincePrevious": "前回のリリースから：{{count}} 日",
-      "currentOnly": "現在バージョン {{version}} を使用しています",
       "whatsNewButton": "更新内容",
       "newVersion": "新しいバージョン",
       "readGuide": "ガイドを読む",
@@ -859,7 +838,6 @@
     "kind": {
       "scheduleError": "スケジュールを計算できませんでした: {{message}}",
       "missedDeadline": "期限 {{deadline}} を超過 — 最早終了 {{finish}}",
-      "violatedConstraint": "制約 {{constraint}} がロジックによって上書きされています（負のフロート）",
       "constraintLogicConflict": "制約 {{constraint}} がスケジュールロジックと競合しています",
       "externalSuccessorViolatedSF": "外部後続 {{task}}（{{project}}、{{relation}}）に対して余裕不足: 遅くとも {{anchor}} に終了するが、このタスクの開始は {{own}}",
       "externalSuccessorViolatedFF": "外部後続 {{task}}（{{project}}、{{relation}}）に対して余裕不足: 遅くとも {{anchor}} に終了するが、このタスクの終了は {{own}}",
@@ -1033,8 +1011,7 @@
       "confirmDeleteNo": "キャンセル",
       "empty": "リソースがまだありません。追加して始めましょう。",
       "emptyLinkedTitle": "このプロジェクトはまだライブラリのリソースを使用していません。",
-      "emptyLinkedHint": "ライブラリビューから割り当てるか、「+ 新規リソース」でこのプロジェクト専用のリソースを作成してください。",
-      "steps": "ステップ"
+      "emptyLinkedHint": "ライブラリビューから割り当てるか、「+ 新規リソース」でこのプロジェクト専用のリソースを作成してください。"
     },
     "compact": {
       "overallocated": "過剰割り当て",
@@ -1071,7 +1048,6 @@
       "remainingConflictsHint": "これらのタスクでは、リソースの競合が残っています。下の詳細をご覧ください。",
       "intrinsicOverrun": "{{resource}} はピーク時に {{peak}} 単位/日必要ですが、キャパシティは {{capacity}} です — 移動では解決できません。",
       "noChanges": "移動が必要なタスクはありません — スケジュールはすでに競合がありません。",
-      "notCalculated": "「計算」をクリックして山崩しの提案を作成してください。",
       "needsCPM": "山崩しの前にスケジュールを計算してください（F5）。",
       "colTask": "タスク",
       "colOldStart": "旧開始日",
@@ -1266,10 +1242,8 @@
     "group": {
       "title": "グループ化",
       "addLevel": "+ レベル",
-      "level": "レベル {{n}}",
       "direction": "方向",
-      "noLevels": "グループ化なし — WBS ツリー",
-      "maxLevels": "グループ化は最大2レベルまで"
+      "noLevels": "グループ化なし — WBS ツリー"
     },
     "sort": {
       "title": "並べ替え",
@@ -1279,17 +1253,8 @@
       "noLevels": "並べ替えなし — ツリー/バンドの順序"
     },
     "layout": {
-      "saveTitle": "レイアウトを名前を付けて保存…",
-      "manageTitle": "レイアウトの管理",
       "name": "名前",
-      "rename": "名前の変更",
       "delete": "削除",
-      "apply": "適用",
-      "update": "更新",
-      "applyConfirm": "レイアウト「{{name}}」を適用しますか? 現在の列/グループ化/並べ替え/フィルター/スケールが置き換えられます。",
-      "missingRefs": "一部のフィールドはこのドキュメントに存在しないため、スキップされます。",
-      "noLayouts": "保存されたレイアウトはまだありません。",
-      "activeLayout": "レイアウト",
       "none": "(なし)",
       "builtinResourceDiagram": "リソース図",
       "builtinHideCompleted": "完了済みを非表示",
@@ -1323,10 +1288,6 @@
     },
     "presentation": {
       "hint": "Esc または F11 を押して全画面表示を終了します。"
-    },
-    "splitView": {
-      "primary": "プライマリ",
-      "secondary": "セカンダリ"
     },
     "dependencyModeHint": "リンクモード: ガントチャートでバーから別のバーへドラッグすると関係を作成します。Esc で終了します。",
     "dependencyModeStop": "終了",

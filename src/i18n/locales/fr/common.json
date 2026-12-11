@@ -456,9 +456,6 @@
       "summaryRelations_one": "{{count}} relation avec une tâche récapitulative : P6 ne connaît pas cette relation",
       "summaryRelations_many": "{{count}} de relations avec des tâches récapitulatives : P6 ne connaît pas ces relations",
       "summaryRelations_other": "{{count}} relations avec des tâches récapitulatives : P6 ne connaît pas ces relations",
-      "hammocks_one": "{{count}} tâche hamac est devenue une tâche normale",
-      "hammocks_many": "{{count}} de tâches hamac sont devenues des tâches normales",
-      "hammocks_other": "{{count}} tâches hamac sont devenues des tâches normales",
       "suspendResume_one": "{{count}} tâche avec une date de suspension ou de reprise : ces dates sont perdues",
       "suspendResume_many": "{{count}} de tâches avec une date de suspension ou de reprise : ces dates sont perdues",
       "suspendResume_other": "{{count}} tâches avec des dates de suspension ou de reprise : ces dates sont perdues",
@@ -566,8 +563,6 @@
   },
   "yes": "Oui",
   "no": "Non",
-  "days": "j",
-  "daysLong": "jours",
   "dayUnitLong_one": "jour",
   "dayUnitLong_many": "de jours",
   "dayUnitLong_other": "jours",
@@ -581,9 +576,6 @@
   "delete": "Supprimer",
   "properties": "Propriétés",
   "sidebar": {
-    "properties": "Propriétés",
-    "collapse": "Réduire",
-    "expand": "Développer",
     "collapseRail": "Réduire la colonne latérale",
     "expandRail": "Développer la colonne latérale",
     "closeProperties": "Fermer les propriétés"
@@ -712,7 +704,6 @@
     "autoFitColumnsHint": "Chaque colonne du tableau des tâches s'adapte à son contenu ; une colonne que vous faites glisser vous-même garde votre largeur.",
     "autoCalcCPM": "Calculer automatiquement",
     "autoCalcCPMHint": "Recalcule automatiquement la planification dès qu'elle devient obsolète, au lieu d'attendre F5.",
-    "constructionModeSection": "Mode construction",
     "constructionMode": "Activer le mode construction",
     "constructionModeHint": "Les nouveaux projets reçoivent un calendrier de chantier avec les jours fériés néerlandais, les congés du bâtiment et des modèles de phasage ; les projets existants ne changent pas.",
     "scrollMode": "Défilement et zoom",
@@ -899,11 +890,6 @@
     "args": "Arguments",
     "result": "Réponse"
   },
-  "confirm": {
-    "newProject": "Créer un nouveau projet ? Les modifications non enregistrées seront perdues.",
-    "deleteTask": "Êtes-vous sûr de vouloir supprimer cette tâche ?",
-    "unsavedChanges": "Les modifications non enregistrées seront perdues. Continuer ?"
-  },
   "recovery": {
     "dialogTitle": "Restaurer le travail non enregistré",
     "explanation": "Open Planner Studio ne s'est pas fermé normalement. Les documents suivants comportaient des modifications non enregistrées qui peuvent être restaurées :",
@@ -943,7 +929,6 @@
     "overviewTitle": "Projets ouverts",
     "openBadge": "{{count}} ouverts",
     "switchHint": "⌘1–9 pour changer",
-    "openProject": "Ouvrir le projet",
     "newOrOpenTitle": "Démarrer un projet",
     "newProject": "Nouveau projet",
     "openExistingProject": "Ouvrir un projet existant",
@@ -953,7 +938,6 @@
     "active": "Actif",
     "tasksWord": "tâches",
     "criticalWord": "critique",
-    "confirmClose": "Ce document contient des modifications non enregistrées. Fermer quand même ?",
     "closeTitle": "Modifications non enregistrées",
     "closeBody": "« {{name}} » contient des modifications qui n'ont pas encore été enregistrées.",
     "dontSave": "Ne pas enregistrer",
@@ -961,7 +945,6 @@
     "stillSaving": "Enregistrement…"
   },
   "feedback": {
-    "buttonTooltip": "Envoyer un commentaire",
     "title": "Envoyer un commentaire",
     "typeBug": "Quelque chose ne fonctionne pas",
     "typeFeature": "Idée",
@@ -1014,7 +997,6 @@
     "instructionStep3": "Appuyez sur Ctrl + V (Cmd + V sur Mac) — votre capture d'écran sera téléchargée et apparaîtra dans le texte.",
     "instructionStep4": "Cliquez sur « Submit new issue » en bas.",
     "instructionFallback": "Le collage ne fonctionne pas ? Nous avons aussi enregistré la capture d'écran dans {{path}} — glissez ce fichier dans la zone de texte.",
-    "openButton": "Donner mon avis",
     "openGithub": "OK, aller sur GitHub",
     "annotate": "Annoter",
     "editorDone": "Terminé",
@@ -1024,7 +1006,6 @@
     "rotateFeature": "Proposer une nouvelle fonctionnalité"
   },
   "updates": {
-    "section": "Mises à jour",
     "checkButton": "Rechercher des mises à jour",
     "dialogTitle": "Mise à jour du logiciel",
     "currentVersion": "Version actuelle",
@@ -1049,11 +1030,7 @@
     "openDownloads": "Ouvrir la page de téléchargement",
     "justUpdated": {
       "title": "Vous êtes à jour !",
-      "smaller": "{{size}} de moins que la version précédente",
-      "larger": "{{size}} de plus que la version précédente",
       "sameSize": "Même taille que la version précédente",
-      "daysSincePrevious": "Depuis la version précédente : {{count}} jours",
-      "currentOnly": "Vous utilisez maintenant la version {{version}}",
       "whatsNewButton": "Nouveautés",
       "newVersion": "Nouvelle version",
       "readGuide": "Lire le guide",
@@ -1093,7 +1070,6 @@
     "kind": {
       "scheduleError": "Le planning n'a pas pu être calculé : {{message}}",
       "missedDeadline": "Échéance {{deadline}} dépassée — fin au plus tôt {{finish}}",
-      "violatedConstraint": "La contrainte {{constraint}} est outrepassée par la logique (marge négative)",
       "constraintLogicConflict": "La contrainte {{constraint}} entre en conflit avec la logique de planification",
       "externalSuccessorViolatedSF": "Trop serré pour le successeur externe {{task}} ({{project}}, {{relation}}) : il se termine au plus tard le {{anchor}}, cette tâche ne commence que le {{own}}",
       "externalSuccessorViolatedFF": "Trop serré pour le successeur externe {{task}} ({{project}}, {{relation}}) : il se termine au plus tard le {{anchor}}, cette tâche ne se termine que le {{own}}",
@@ -1271,8 +1247,7 @@
       "confirmDeleteNo": "Annuler",
       "empty": "Aucune ressource pour l’instant. Ajoutez-en une pour commencer.",
       "emptyLinkedTitle": "Ce projet n'utilise pas encore de ressources de la bibliothèque.",
-      "emptyLinkedHint": "Attribuez-en une depuis la vue Bibliothèque, ou utilisez « + Nouvelle ressource » pour créer une ressource propre à ce projet.",
-      "steps": "Étapes"
+      "emptyLinkedHint": "Attribuez-en une depuis la vue Bibliothèque, ou utilisez « + Nouvelle ressource » pour créer une ressource propre à ce projet."
     },
     "compact": {
       "overallocated": "Surchargé",
@@ -1311,7 +1286,6 @@
       "remainingConflictsHint": "Des conflits de ressources subsistent pour ces tâches. Consultez les détails ci-dessous.",
       "intrinsicOverrun": "{{resource}} atteint un pic de {{peak}} unités/jour, la capacité est de {{capacity}} — ne peut pas être résolu en décalant.",
       "noChanges": "Aucune tâche ne doit être déplacée — la planification est déjà sans conflit.",
-      "notCalculated": "Cliquez sur Calculer pour créer une proposition de nivellement.",
       "needsCPM": "Calculez d'abord la planification (F5) avant de niveler.",
       "colTask": "Tâche",
       "colOldStart": "Ancien début",
@@ -1512,10 +1486,8 @@
     "group": {
       "title": "Grouper",
       "addLevel": "+ niveau",
-      "level": "Niveau {{n}}",
       "direction": "Direction",
-      "noLevels": "Aucun regroupement — arborescence WBS",
-      "maxLevels": "Maximum 2 niveaux de regroupement"
+      "noLevels": "Aucun regroupement — arborescence WBS"
     },
     "sort": {
       "title": "Trier",
@@ -1525,17 +1497,8 @@
       "noLevels": "Aucun tri — ordre arborescence/bande"
     },
     "layout": {
-      "saveTitle": "Enregistrer la disposition sous…",
-      "manageTitle": "Gérer les dispositions",
       "name": "Nom",
-      "rename": "Renommer",
       "delete": "Supprimer",
-      "apply": "Appliquer",
-      "update": "Mettre à jour",
-      "applyConfirm": "Appliquer la disposition « {{name}} » ? Cela remplace les colonnes/regroupement/tri/filtre/échelle actuels.",
-      "missingRefs": "Certains champs n'existent pas dans ce document et seront ignorés.",
-      "noLayouts": "Aucune disposition enregistrée pour l'instant.",
-      "activeLayout": "Disposition",
       "none": "(aucun)",
       "builtinResourceDiagram": "Diagramme des ressources",
       "builtinHideCompleted": "Masquer les terminées",
@@ -1569,10 +1532,6 @@
     },
     "presentation": {
       "hint": "Appuyez sur Échap ou F11 pour quitter le plein écran."
-    },
-    "splitView": {
-      "primary": "Principal",
-      "secondary": "Secondaire"
     },
     "dependencyModeHint": "Mode relation : faites glisser d'une barre à l'autre dans le Gantt pour créer une relation. Échap pour arrêter.",
     "dependencyModeStop": "Arrêter",
