@@ -244,7 +244,6 @@ async function main(): Promise<void> {
     const cleanTyping = createModelAutoSaveRhythm(() => clock);
     at(0); cleanTyping.observe('m', edit(), false); cleanTyping.touch('m');
     eq('19p typen in een schoon document plant niets', cleanTyping.dueAt('m'), null);
-    // De wekker telt alleen de documenten die meedoen (knownbug 1925).
     eq('19q nextDueAt met een filter', [two.nextDueAt(id => id !== 'b'), two.nextDueAt(id => id === 'b')], [null, 1_050_000]);
   }
 

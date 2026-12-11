@@ -6,7 +6,7 @@ terms MS Project and other Microsoft products use in that language, each with it
 If `existingUi` is true, each concept also has `ui`: texts from the app's current translation.
 
 ## Rules
-- Read only the package. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only the package. Do not open, search or list any other file.
 - Write only `{{PACKAGE_DIR}}/{{ID}}.out.json`: an object with one entry per concept id, plus `_style`.
 - Entry: `{ "term": "...", "forms": ["...", "..."], "avoid": ["..."], "source": "...", "status": "..." }`
   - Choose by meaning: the candidate whose definition matches the concept definition. Ignore candidates

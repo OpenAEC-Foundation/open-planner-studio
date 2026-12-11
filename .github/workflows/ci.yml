@@ -5,7 +5,6 @@ name: CI
 # gevallen: elke vrijdagavond op main, handmatig op elke branch (`gh workflow run ci.yml --ref <branch>`,
 # ook als bewijs van de reparatie) en op een PR met het label `browsertests`. De gate van release.yml
 # leest of de pushrun en de laatste browserrun groen zijn.
-# Wanneer een agent dat doet staat in AGENTS.md.
 on:
   push:
     branches:
@@ -19,8 +18,7 @@ on:
     types: [opened, synchronize, reopened, labeled]
   schedule:
     # Vrijdag 22:00 Nederlandse tijd (besluit eigenaar, 2026-10-31). Met `timezone` blijft dat zo na de
-    # wisseling van zomer- en wintertijd. Wat rood is, repareert de vrijdagjob: zie de skill
-    # `.claude/skills/browsertests-repareren/`.
+    # wisseling van zomer- en wintertijd.
     - cron: '0 22 * * 5'
       timezone: Europe/Amsterdam
   # De geplande en de handmatige run horen in deze workflow, niet in een eigen bestand: de wekker kijkt
@@ -208,6 +206,9 @@ jobs:
   # job `browser`: een `if` op jobniveau kan de matrix niet zien.
   verify:
     name: verify (${{ matrix.name }})
+    permissions:
+      contents: read
+      pull-requests: read
     if: >-
       (github.event_name == 'push' || github.event_name == 'pull_request')
       && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
@@ -245,6 +246,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: ${{ matrix.part == 'static' && 2 || 1 }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -272,6 +275,15 @@ jobs:
 
       - name: Verify (${{ matrix.name }})
         run: node scripts/verify-parts.mjs ${{ matrix.part }}${{ matrix.shard && format(' -- --shard={0} --manifest=planning-manifest-{1}.tsv', matrix.shard, strategy.job-index) || '' }}
+
+      # Agenttekst (AGENTS.md, CLAUDE.md, .claude/, nieuwe .md buiten de gebruikersdocs) alleen met het label
+      # `tekst-akkoord`. Het label wordt hier gelezen, niet uit het event: na het zetten volstaat deze job opnieuw draaien.
+      - name: Agent text only with the label tekst-akkoord
+        if: matrix.part == 'static' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node scripts/verify-text-lock.mjs HEAD^1 $(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
 
       # Elke uitgevoerde run met zijn exitcode; de job `test` legt de delen naast de verwachte lijst.
       - name: Upload planning manifest

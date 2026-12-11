@@ -5,8 +5,8 @@ the gate. In short: **`npm run verify` must be green**, and the rest of this
 document explains why things are the way they are.
 
 Note: this project's working language is Dutch — commit messages, decision records
-and the canonical source translations are Dutch. Code carries no comments
-(`docs/adr/0001-geen-commentaar-in-code.md`). Issues and pull requests in
+and the canonical source translations are Dutch. Code carries no comments.
+Issues and pull requests in
 English are welcome and will be answered in English.
 
 ## Setting up
@@ -38,7 +38,7 @@ npm run verify
 That is one definition, in `package.json`. CI runs its steps, split over parallel jobs by `scripts/verify-parts.mjs`;
 the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the browser run are green.
 CI leaves out the browser suite on an ordinary pull request or push: that suite runs every Friday evening,
-with the label `browsertests` or on a manual start (see `AGENTS.md`). Agents run targeted checks locally and let CI run the
+with the label `browsertests` or on a manual start. Agents run targeted checks locally and let CI run the
 gate on a draft PR. The steps, in this order:
 
 | component | what |
@@ -47,7 +47,7 @@ gate on a draft PR. The steps, in this order:
 | `npm run lint` | a minimal ESLint gate — promise-handling, control-regex and the React-hooks rules, **no style rules** |
 | `npm test` | the five behavior suites (`planning`, `library`, `mcp`, `dev-server`, `browser`) |
 | `npm run verify:examples` | the example projects in `examples/` |
-| `npm run verify:docs` | the in-app documentation (nl + en required, other locales checked when present) and the mechanical claims in AGENTS.md |
+| `npm run verify:docs` | the in-app documentation (nl + en required, other locales checked when present) and the mechanical claims in README.md and CONTRIBUTING.md |
 | `npm run verify:i18n` | `en` complete, plural forms per CLDR category, key typing, fixed locale-file format |
 | `npm run verify:release-highlights-json` | `public/release-highlights.json` matches the release-highlight catalog |
 | `npm run verify:store-boundaries` | core runtime factories and store-bound MCP tools never import `useAppStore`/`appStoreContext`; the headless core (`src/core/`) imports no value from `appStore` at all |
@@ -56,7 +56,7 @@ gate on a draft PR. The steps, in this order:
 | `npm run verify:cycles` | circular imports within `src/` |
 | `npm run verify:text-roles` | interface text sizes only via the six text roles (`text-caption` … `text-title`, `var(--text-…)`) — no bare px/rem, `text-[Npx]` or Tailwind default sizes |
 | `npm run verify:icons` | app icons match the approved logo in `docs/branding/`: source hash, size of every generated file, web icons named in `index.html` and the manifest |
-| `npm run verify:comments` | no new code comments: every comment line in a changed file must already exist on the base commit (`docs/adr/0001-geen-commentaar-in-code.md`) |
+| `npm run verify:comments` | no new code comments: every comment line in a changed file must already exist on the base commit |
 | `npm run verify:core-package` | builds the headless core package `@openaec/open-planner-core`, packs it with `npm pack`, installs it in a temporary copy of `headless/consumer-example/` and runs and type-checks that consumer (see `docs/headless-kern.md`) |
 
 `npm run verify:audit` (`npm audit --audit-level=high`) exists as a separate command but is
@@ -64,8 +64,8 @@ deliberately **not** part of `verify`: a newly published advisory would otherwis
 and deploy red regardless of the change. Dependabot security alerts are enabled on the repository
 and are the notification channel for new advisories; fix them in their own commit.
 
-Running individual components is also possible — see the command list at the top
-of [`AGENTS.md`](AGENTS.md). During work, `npm run test:planning` is usually
+Running individual components is also possible — every component is an npm script in
+`package.json`. During work, `npm run test:planning` is usually
 enough; run `npm run verify` before you push.
 
 There is **no formatter, and no style rules** — the linter only catches what
@@ -75,8 +75,7 @@ code stands out on its own. Follow the style of the surrounding code.
 
 ## Things that easily go wrong
 
-Four pitfalls that go wrong more often than the rest. The background is in
-[`AGENTS.md`](AGENTS.md); this is the short version.
+Four pitfalls that go wrong more often than the rest.
 
 1. **IFC is the file format, not an export.** New project data must round-trip
    through `src/services/ifc/` — otherwise it is gone after saving and reopening.
@@ -92,7 +91,7 @@ Four pitfalls that go wrong more often than the rest. The background is in
    the browser version, which is live.
 
 Visible text always goes through `t(...)`. Add new keys to `nl` and `en` with
-`npm run i18n:add` (recipe: `docs/recepten/i18n-sleutel.md`); the other 26 locales fall back to
+`npm run i18n:add`; the other 26 locales fall back to
 English until the translation pipeline fills them. `npm run verify:i18n` requires `en` to be
 complete and checks the CLDR plural families.
 
@@ -115,17 +114,11 @@ is red first is the best description of the bug.
 
 ## Documentation
 
-- [`AGENTS.md`](AGENTS.md) — the architecture and agent guide, also useful for humans
-  (`CLAUDE.md` only imports it; area depth in `.claude/rules/`).
-- [`PLAN.md`](PLAN.md) — the roadmap.
+- [`AGENTS.md`](AGENTS.md) — the working rules for this repository (`CLAUDE.md` only imports it).
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — noteworthy changes.
-- [`docs/TODO.md`](docs/TODO.md) — what is still open; a good place to look for
-  something to start on.
 - [`docs/extensions.md`](docs/extensions.md) — writing extensions.
 
-If your change affects the architecture or a command, update `AGENTS.md` (or the
-matching `.claude/rules/` file) in the same PR. `npm run verify:docs` mechanically enforces part
-of this for `AGENTS.md`/`README.md`/`CONTRIBUTING.md` — dangling `npm run`
+`npm run verify:docs` mechanically checks part of `README.md` and `CONTRIBUTING.md` — dangling `npm run`
 references, verify-chain step names and suite names must stay in sync with
 `package.json` — but it cannot check prose, so re-read what you touch rather
 than relying on the gate alone.

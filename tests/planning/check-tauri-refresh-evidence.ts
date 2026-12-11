@@ -12,11 +12,11 @@ function eq(label: string, got: unknown, want: unknown): void {
   }
 }
 
-const evidenceRoot = 'docs/superpowers/evidence';
+const fixtureRoot = 'tests/fixtures/tauri-refresh';
 const paths = {
-  before: `${evidenceRoot}/tabel-overhaul-tauri-refresh-before.ifc`,
-  after: `${evidenceRoot}/tabel-overhaul-tauri-refresh-after.ifc`,
-  source: `${evidenceRoot}/tabel-overhaul-tauri-refresh-source.ifc`,
+  before: `${fixtureRoot}/before.ifc`,
+  after: `${fixtureRoot}/after.ifc`,
+  source: `${fixtureRoot}/source.ifc`,
 } as const;
 const bytes = Object.fromEntries(Object.entries(paths).map(([key, path]) => (
   [key, readFileSync(path)]

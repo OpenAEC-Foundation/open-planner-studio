@@ -1,19 +1,3 @@
-// Voorstel 2 uit #792 (knownbug 6): een externe opvolger met een te krap anker gaf alleen negatieve
-// speling. Nu meldt de solver na F5 per koppeling dat de eigen taak het anker niet haalt
-// (`externalSuccessorViolations`); het paneel Waarschuwingen toont een regel `externalSuccessorViolated`
-// op de eigen taak, en de statusbalk telt ze.
-//
-// Wat deze check vastlegt, voor elk relatietype en elk rekenprofiel:
-// 1. Te krap ⇒ een melding met de taak en de koppeling. Ruim genoeg ⇒ geen melding.
-// 2. Een anker op een gelijkwaardig grenspunt (vrijdag 16:00 tegenover maandag 08:00, zonder werktijd
-//    ertussen) geeft geen melding. Een lag telt mee.
-// 3. Een externe voorganger geeft nooit deze melding; een taak met twee externe opvolgers krijgt alleen
-//    een regel voor de koppeling die te krap is.
-// 4. De regel in het paneel: soort, doel, ernst, de feiten en de volgorde ná de constraints.
-// 5. Review #810: bij SS en SF beslist de start, ook met voortgang (de echte voortgangsacties in de store).
-//    Te laat begonnen maar snel klaar ⇒ melding; op tijd begonnen maar lang bezig ⇒ geen melding.
-// 6. Review #810: een externe opvolger op een fase geeft een regel in het paneel bij de bladtaak.
-// 8. Na #808: de grens telt de lag in de lagkalender, en het grenspunt geldt op die kalender (24 uur).
 import './domStub';
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';

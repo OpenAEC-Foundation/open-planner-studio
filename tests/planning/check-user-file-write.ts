@@ -573,12 +573,6 @@ async function main(): Promise<void> {
       ipc.faults.directWriteError = null;
       ipc.faults.renameError = null;
 
-      // Knownbug 1797 (plugin-fs 2.7.0): de map van het bestand is een link naar buiten de scope, zoals
-      // `~/projecten` → `/data/projecten`. `root` staat hier voor `$HOME/**`. De dialoog gaf het gekozen
-      // bestand vrij (Tauri neemt ook zijn echte vorm op), het halffabricaat ernaast niet, en 2.7.1 toetst
-      // de toestemming op het echte pad (de map van een nieuw bestand opgelost). Opslaan valt dan terug op
-      // direct schrijven; 2.5.0 toetste de tekst en schreef het halffabricaat buiten de scope. Een link
-      // binnen de scope houdt het halffabricaat.
       if (sep !== '\\') {
         const buiten = mkdtempSync(join(tmpdir(), 'ops-user-write-buiten-'));
         try {
@@ -621,9 +615,6 @@ async function main(): Promise<void> {
         await save(target);
         eq(`7 ${kind}/mode: aanmaakmode 0600 begrensd door de CI-umask`, lstatSync(target).mode & 0o777, 0o600 & ~process.umask());
         eq(`7 ${kind}/mode: uitvoer compleet`, read(target), [...payload]);
-        // Knownbug 162 blijft zoals hij is: een alleen-lezen bestand in een schrijfbare map wordt vervangen
-        // en blijft 0444. Aanmaken en schrijven in één aanroep; een tweede opening van het 0444-halffabricaat
-        // zou (behalve als root) met EACCES falen en de opslag laten mislukken.
         reset();
         writeFileSync(target, OUD, { mode: 0o444 });
         eq(`7 ${kind}/mode 0444: opslaan slaagt`, String(await save(target).then(() => '', (e: unknown) => e)), '');
@@ -739,10 +730,6 @@ async function main(): Promise<void> {
       await compareFilePaths(fs, source, '/volume/verdwenen.ifc'), 'unknown');
   }
 
-  // 9. plugin-fs 2.6.0+ (knownbug 1797): `writeFile`/`writeTextFile` falen als de opties in de kop niet te
-  //    lezen zijn, vóór het openen; daarvóór vielen ze stil terug op aanmaken en afkappen, ook zonder
-  //    `createNew`. Een JSON-lijst als inhoud moet uit bytes bestaan. De adapter volgt 2.7.1; de opslagroutes
-  //    van blok 7 slagen er alleen mee als ze leesbare opties sturen.
   {
     const root = mkdtempSync(join(tmpdir(), 'ops-write-options-'));
     const ipc = installNodeFileIpc();

@@ -71,7 +71,7 @@ async function assertGroupsAndSettings(container: Locator): Promise<void> {
       if (await container.locator('.modal-close-btn').count()) {
         for (const uiTheme of ['light', 'dark'] as const) {
           await page.evaluate(theme => window.__OPS__!.store.getState().setUI({ uiTheme: theme }), uiTheme);
-          await durationRow.screenshot({ path: `artifacts/uren-f4a/duurweergave-ops-${uiTheme}.png` });
+          await durationRow.screenshot({ path: `test-results/uren-f4a/duurweergave-ops-${uiTheme}.png` });
         }
       }
       await expect(durationRow.getByText(/^(In the OPS profile, each task shows its own unit\.|In het OPS-profiel toont elke taak zijn eigen maat\.)$/)).toBeVisible();
@@ -493,9 +493,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await demo.uncheck();
   expect(await enabledDemo(page)).toBe(false);
   await expect(animation).toHaveCount(0);
-  // #804 stap 5 (knownbug 1849): de app start de opslagworker zelf, via zijn eigen constructor, bij de eerste opslag met
-  // een gebouwmodel. De proef kijkt alleen mee: welke workers de app maakt, wat de opslagworker terugstuurt en (knownbug
-  // 1936) of de app hem stopt.
   await page.addInitScript(() => {
     const Native = window.Worker;
     const log: SaveWorkerTrace[] = [];
@@ -639,10 +636,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     { message: 'de app geeft de opslagworker vóór de eerste opslag de basis van het startdocument' })
     .toEqual([{ messages: ['seed', 'started'], terminated: false }]);
 
-  // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
-  // De eigen planning wordt na openen niet bewerkt: ook dan moet de doelcontrole schrijven toelaten.
-  // Knownbug 1131 stap 2: de handle uit OPFS is een echte bestandshandle van Chromium. Ctrl+S op het eigen bestand
-  // met een gebouwmodel weigert niet meer vóór de merge; ongewijzigd schrijft de app de bronbytes zelf terug.
   for (const fixture of [
     { path: 'tests/fixtures/ifc-foreign/bonsai-4d.ifc', foreign: true },
     { path: 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc', foreign: true },
@@ -834,7 +827,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
       await expectSavingThenSaved();
       const saveWorkers = await saveWorkerLog();
-      // Knownbug 1936: de gewone writer houdt zijn worker; alleen na een merge stopt de app hem.
       expect(saveWorkers.length, 'dezelfde opslagworker als bij de vorige gewone opslag').toBe(workersBefore.length);
       const plainWorker = plainWorkerOf(saveWorkers)!;
       expect(saveWorkers.indexOf(plainWorker), 'modelopslag vervangt de gewone worker niet').toBe(workersBefore.indexOf(previousWriter));
@@ -872,16 +864,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         }));
       });
       const task = { ...await editFirstLeafDuration(), foreign: foreignBefore };
-      // Knownbug 1131 stap 2: Ctrl+S na de bewerking schrijft het volledige bestand via de echte handle. Teruglezen via
-      // dezelfde handle en heropenen via de bestandskiezer: de nieuwe duur, het vreemde deel byte voor byte.
-      // #804 stap 5: de merge rekent in de opslagworker van de app.
       await expect(page.locator('[data-ops-save-status]')).toHaveAttribute('data-ops-save-status', 'unsaved');
       await watchSaveStatus();
       await page.keyboard.press('Control+s');
       await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().isDirty)).toBe(false);
       await expectSavingThenSaved();
-      // Knownbug 1936: elke opslag met een gebouwmodel rekent in een eigen opslagworker, door de app zelf gestart, en de
-      // app stopt hem na zijn antwoord. Het bestand hieronder komt uit de worker die toen al gestopt was.
       await expectMergeWorker(/^result:merge$/, 'de bewerkte Ctrl+S');
       const readSaved = () => page.evaluate(async () => {
         const state = window.__OPS__!.store.getState();
@@ -943,13 +930,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         const melding = state.ui.notifications.find(n => n.messageKey === 'notifications.ifcForeignReplaceFailed');
         if (melding) state.dismissNotification(melding.id);
       });
-      // #804 stap 8: Automatisch opslaan bij dit bestand met een gebouwmodel. De schakelaar in de titelbalk, een echte
-      // bewerking, en de klok vooruit: na 10 s (het ritme van een gewoon document) nog niets, na 30 s rust vervangt de app
-      // het eigen bestand via dezelfde handle, met de merge uit de opslagworker. Het heropenen hieronder leest dat bestand:
-      // de nieuwe duur, en het vreemde deel byte voor byte.
-      // De klok staat stil vanaf vóór de bewerking: alleen de sprongen hieronder laten tijd verstrijken, niet het wachten
-      // van de proef. Is de ronde verschuldigd, dan loopt de klok weer gewoon tot de opslag klaar is, zodat de echte start
-      // en het echte antwoord van de worker hun eigen tijd houden (knownbug 1936, review van #1111).
       const autoSaveToggle = page.locator('[data-ops-autosave]');
       await autoSaveToggle.click();
       await expect(autoSaveToggle).toHaveAttribute('aria-checked', 'true');

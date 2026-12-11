@@ -1,6 +1,6 @@
 # Resourcebibliotheek-regressietests
 
-Headless tests voor de app-globale resourcebibliotheek (spec B1/B1.1, zie `docs/library.md`):
+Headless tests voor de app-globale resourcebibliotheek (spec B1/B1.1):
 `librarySlice`, pool-IFC-export/-import, herkomststempels, i18n-meervouden van de
 bibliotheek-UI, hoeveelheidsverdeling, en het bezettingsoverzicht (B1b, `src/services/library/occupancy.ts`).
 Ze draaien tegen de **échte** Zustand-store, headless via een esbuild-bundel — zelfde model als
@@ -61,7 +61,7 @@ getypecheckt. Die klasse fout kan nu niet meer optreden.)
 - Deze suite print zijn faalregels **ingesprongen**: elk `check-*.ts`-bestand gebruikt
   `console.log(\`   XX ${msg}\`)` (drie spaties vóór `XX`), niet `console.log('XX ...')` aan het
   regelbegin zoals `tests/planning/`. Een `grep -c '^XX'` geeft hier dus **misleidend 0** terwijl
-  de suite rood staat (gemeten 2026-07-28, zie ook `AGENTS.md` en `.claude/rules/tests.md`). Gebruik `grep -c 'XX '` als je
+  de suite rood staat (gemeten 2026-07-28). Gebruik `grep -c 'XX '` als je
   toch wilt tellen, en laat de exitcode altijd het oordeel vellen.
 - De tsc-compile-afdwinging faalt los van de losse checks: een rode `tsc`-regel bovenin de uitvoer
   betekent een fixture/type-gat, geen kapotte testlogica.

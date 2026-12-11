@@ -149,7 +149,7 @@ die lijst, en vul deze tabel aan.
 | `cases-edge.json` | cyclus, leeg, lange keten, WBS-/fase-oprol |
 | `cases-float.json` | totale vs. vrije speling, kritiek pad, diamanten/ladders |
 | `cases-hours.json` | uur-modus met de referentiekalenders: binnen-dag-FS, float in minuten, lunchpauze, nachtploeg over middernacht, 24/7, WORKTIME vs. ELAPSED (fase 2.8b) |
-| `cases-hours-blokgrenzen.json` | urenpad op een blokgrens (F1, knownbugs 138–142, 145 en 147): deadline zonder/met tijd, zachte MSO/SNLT op een blokbegin, nivelleervertraging die op een blokeinde landt, externe FS/FF-opvolger op een blokbegin, FF tussen dagtaken op een kalender met werkblokken, ook met een vrije dag op de opvolgerkalender en na een ELAPSEDTIME-voorganger; SNLT van een ELAPSEDTIME-taak en van een urenmijlpaal buiten werktijd; landing in de pauze en op een feestdag; eindmijlpalen na FF/FS met lag, FNET/FNLT/MFO zonder tijd, FF met splits en externe voorganger, en N2 met dagen- én minutenwaarde |
+| `cases-hours-blokgrenzen.json` | urenpad op een blokgrens (F1): deadline zonder/met tijd, zachte MSO/SNLT op een blokbegin, nivelleervertraging die op een blokeinde landt, externe FS/FF-opvolger op een blokbegin, FF tussen dagtaken op een kalender met werkblokken, ook met een vrije dag op de opvolgerkalender en na een ELAPSEDTIME-voorganger; SNLT van een ELAPSEDTIME-taak en van een urenmijlpaal buiten werktijd; landing in de pauze en op een feestdag; eindmijlpalen na FF/FS met lag, FNET/FNLT/MFO zonder tijd, FF met splits en externe voorganger, en N2 met dagen- én minutenwaarde |
 | `cases-hours-relations.json` | SS/FF/SF met lag > 0, = 0 en < 0 in uur-modus, vooruit én terug, plus pauze-, nacht-, weekend-, elapsed-, kruiskalender- en mijlpaalvarianten (vangnet voor de relatiewiskunde, P15) |
 | `cases-kalenders.json` | taakkalenders: lag in de voorgangerkalender, merges en SS/FF/SF over verschillende kalenders, geen-taakkalender-no-op, leveler, werkende uitzonderingen, undo |
 | `cases-lag-advanced.json` | lag-eenheid (werkdagen vs. kalenderdagen/elapsed) + procent-lag (fase 2.1) |
@@ -186,7 +186,7 @@ maar één batterij dient horen gewoon in die batterij thuis.
 
 ## Minutenmodel: twee extra runs en de voorbeeldensnapshot
 
-Fase F0 van "alleen uren" (spec `docs/superpowers/specs/2026-10-20-alleen-uren-design.md` §6.1 en §6.3).
+Fase F0 van "alleen uren".
 De volledige `run.sh` draait de harness daarna nog twee keer, niet in de tijdzone-matrix:
 
 - `OPS_MINUTE_MODEL_RUN=1`: run 1, de dagenmaat. Taken, lags en nivelleervertraging blijven in dagen.
@@ -245,11 +245,6 @@ Voeg een object toe aan de `cases`-array van het passende bestand (schema in `BR
 velden die je wilt asserten. Reken de verwachte waarden met de hand na uit de CPM-theorie — niet uit de
 solver — en draai `run.sh`.
 
-## Achtergrond
-
-De aanleiding en de oorspronkelijke bevindingen staan in
-[`docs/planning-test-bevindingen.md`](../../docs/planning-test-bevindingen.md).
-
 ### F1: urenfouten en de statusregel
 
 De blokgrensbatterij bevat 48 cases (30 uit PR #402, 18 uit F1b).
@@ -284,8 +279,7 @@ ze met dezelfde optie `OPS_MINUTE_MODEL_COMPAT_OUT`.
 
 ### F3c: dagenmaat, lagmaat en speling in IFC
 
-`check-ifc-dagenmaat.ts` toetst de vormen uit `docs/ifc-round-trip.md` ("Dagenmaat met een breuk, lagmaat en
-speling") heen en terug: duur, rest en werkelijke duur met een breuk, de zes lagvormen per lagkalender, de
+`check-ifc-dagenmaat.ts` toetst de dagenmaat met een breuk, de lagmaat en de speling heen en terug: duur, rest en werkelijke duur met een breuk, de zes lagvormen per lagkalender, de
 speling in hele dagen met het `ExactFloat`-record, de leesregel bij een gewijzigd standaardveld, en de
 voorbeeldweek met drie relaties. Met `OPS_MINUTE_MODEL_OLD_READER` leest hij dezelfde bestanden ook met de
 lezer van v2026.9.0: geen dag kwijt, geen dag te veel, alle datums gelijk.

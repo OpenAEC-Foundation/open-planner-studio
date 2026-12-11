@@ -233,14 +233,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return true;
   };
 
-  /** De bestandskiezer van een document: Opslaan als, en Ctrl+S zonder bruikbaar doel (die is Opslaan als, fixronde 1
-   *  van #1071). De doelcontrole direct na de
-   *  kiezer weigert, voor elk document, ook een bestaand pad dat een ander open document als bestand heeft (#1022): op de
-   *  desktop wijzigt de kiezer het bestand niet, dus dan is er niets geschreven. Een handle uit de opslaankiezer van de
-   *  browser vergelijkt ze niet: die kiezer heeft een bestaand doel al leeggemaakt, en weigeren liet het andere tabblad
-   *  dan een leeg bestand na (knownbug 1899, 1893). Hierlangs gaan de browser en, met de flag uit, de gewone planning op
-   *  de desktop (zoals main). De merge op de desktop en met de flag elke planning op de desktop gaan via
-   *  `saveAsOnDesktop`, de enige route met de toestemming van #804 keuze 4. */
   const documentSaveDialog = async (
     snapshot: AppState, write: IfcOutput, name: string, missingSourceSaveAs = false,
     picked?: { readonly path: string; readonly format: DocumentFileFormat },
@@ -250,7 +242,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs, format: picked?.format,
       }),
       refuseDownload: () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs),
-      // Niet op de handle uit de opslaankiezer van de browser: die is al leeg, een weigering liet 0 bytes (knownbug 1899).
       refuseBeforePlace: isTauri() ? () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs) : null,
     };
     // De merge: alleen een nieuwe naam. De gewone writer overschrijft een bestaand bestand zoals altijd, atomair
@@ -400,24 +391,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   };
 
-  /**
-   * #804 keuze 4 (knownbug 1131 stap 8; was knownbug 1891): *Opslaan als* op de desktop van een document met een vreemd
-   * deel (de merge), en met de flag ook van een gewone planning; ook de bestandskiezer van Ctrl+S bij een document zonder
-   * opslagdoel (fixronde 1 van #1071). Eén doelwaarneming bepaalt wat er gebeurt (fixronde 2 van #1071): het pad en wat er
-   * direct na de terugkeer van de kiezer stond (`pickSaveTarget`), voor elk document en elke inhoud van het doel.
-   * - Een gewoon bestand dat de kiezer las: de planner bevestigde het vervangen van die versie, ook een gebouwmodel of
-   *   gegevens van een ander programma (besluit van de eigenaar, 19 november 2026). Dezelfde vervanging als Ctrl+S
-   *   (`replaceExistingPath`), met die bytes als verwachte versie: een andere inhoud op het doel stopt de opslag, en een
-   *   versie die een ander programma intussen schreef, blijft als kopie bewaard.
-   * - Niets, een link of een map: de exclusieve aanmaak van een nieuwe naam, die een bestaande naam weigert
-   *   (`target-exists`, ook knownbug 1890).
-   * - Onleesbaar: de doelcontrole weigert (besluit van de technisch beslisser, 20 november 2026).
-   * De doelcontrole direct na de kiezer en die na de eerste herstelronde zijn dezelfde (`check`, met de waarneming als
-   * `chosenTarget`) en delen één scan van de vastgelegde bytes. `null`: niets geschreven (geannuleerd, geweigerd of
-   * mislukt, met de melding). Anders is het document vastgelegd (pad, bron); `committed` is de uitkomst van
-   * `commitSavedDocument` (schoon). Een fout van de exclusieve aanmaak gooit, zoals bij elke andere route
-   * (`newTargetWriteNotice`).
-   */
   const saveAsOnDesktop = async (
     documentId: string, state: AppState, write: IfcOutput | null, name: string, missingSourceSaveAs = false, typeChoice = false,
   ): Promise<{ outcome: SaveOutcome; committed: boolean } | null> => {
@@ -927,7 +900,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       // Met de flag ook een gewone planning: de toestemming van de kiezer hoort bij het gekozen doel en zijn gelezen
       // versie (fixronde 1 van #1071, A). Met de flag uit de route van main hieronder.
       if (isTauri() && (state.ifcxReferences || write.prepared || ifcForeignContentEnabled(state.ui.featureFlags))) {
-        // Zie hieronder: een vervangen inhoud krijgt geen Recent (knownbug 1899).
         await saveDesktop(write);
         return;
       }

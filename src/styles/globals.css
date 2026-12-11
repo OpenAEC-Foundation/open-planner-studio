@@ -1480,8 +1480,7 @@ button.task-grid-relation-reference {
    (`themePalette.ts` leest de opgeloste waarde) werken zonder dat ze iets van `--oa-*` weten.
    Wat de tokens niet kennen (balktinten, weekendarcering, relatierollen, de lichte rasterlijn)
    blijft een eigen OPS-waarde, per thema vastgezet. Volgende PR's vervangen `--theme-*` stap voor
-   stap door `--oa-*`; dit blok is de overgang. Spec: docs/superpowers/specs/2026-10-23-openaec-
-   style-repo-harmonisatie.md, fase B.
+   stap door `--oa-*`; dit blok is de overgang.
 
    Sleutel is `data-oa-theme`, niet `data-theme`: een element met een eigen `data-oa-theme` krijgt
    zo zowel de tokens als de brug opnieuw. `:root` staat erbij zodat een `<html>` zonder attribuut

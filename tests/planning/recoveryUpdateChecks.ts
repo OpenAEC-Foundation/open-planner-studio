@@ -1,6 +1,3 @@
-// Knownbug 329: de echte herstelhook moet opslagfouten tot aan de updater doorgeven.
-// Effectregistratie, klok, IndexedDB en desktopplugins worden hier nagebootst;
-// store, IFC-serialisatie, deltabepaling, schrijfketen en foutmeldingen zijn productiecode.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -84,7 +81,6 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     } },
     '@/services/asyncUtil': { createTickQueue },
     '@/services/recovery/recoveryFlush': { IncompleteRecoveryFlushError, registerRecoveryClear, registerRecoveryFlush },
-    // Knownbug 1131 stap 1: een lopende vervanging vraagt een ronde, ook in een schone sessie.
     '@/services/recovery/recoveryPendingSource': { hasPendingIfcSource },
     '@/services/fileAccess': {},
     '@/services/actualAutosave/actualAutoSave': {},

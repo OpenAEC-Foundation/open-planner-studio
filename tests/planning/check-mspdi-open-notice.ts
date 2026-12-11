@@ -259,8 +259,6 @@ async function main(): Promise<void> {
       .map(key => json.notifications[key]?.includes('Baseline 0')), [false, false]);
   }
 
-  // (7) Knownbug 156: ook één tariefrecord in tabel A kan verlies bevatten. Per resource één
-  //     telling, ongeacht het aantal verloren velden; het standaardtarief blijft gewoon ingelezen.
   const rate = (fields: string, table = '<RateTable>0</RateTable>') =>
     `<Rate>${table}<StandardRate>50</StandardRate>${fields}</Rate>`;
   const rateCases: { label: string; rates: string; resourceFields?: string; lost: number }[] = [
@@ -285,8 +283,6 @@ async function main(): Promise<void> {
       lost ? [['notifications.msProjectLostResourceRates', lost]] : undefined);
   }
 
-  // (8) Knownbug 160: Number en TaskUID worden numeriek gelezen, zoals in de reader. Een gelijke
-  //     toewijzingsbaseline geeft geen verlies; een afwijkende blijft ook met voorloopnullen gemeld.
   const numericCases = [
     { label: 'baselinenummer van de taak', taskNumber: '00' },
     { label: 'baselinenummer van de toewijzing', assignmentNumber: '00' },

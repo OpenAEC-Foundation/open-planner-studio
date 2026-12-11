@@ -61,7 +61,7 @@ const own = fixture(FIXTURES[0]);
 const other = fixture(FIXTURES[1]);
 const withModel = fixture('planning-met-model.ifcx');
 const facade = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifcx/extern/gevel.ifcx')));
-const linkedModel = new Uint8Array(readFileSync(join(root, 'docs/superpowers/evidence/2026-11-27-ifcx-verwijzing-los-modelbestand/model.ifcx')));
+const linkedModel = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifcx/eigen/model.ifcx')));
 const dir = mkdtempSync(join(tmpdir(), 'ops-ifcx-app-'));
 const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 const text = (data: Uint8Array) => new TextDecoder().decode(data);
@@ -241,7 +241,7 @@ await check('flag uit: een .ifcx opent niet als IFCX', async () => {
   assert.deepEqual(errors(store), ['notifications.openFailed']);
 });
 
-await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een nieuwer profiel ifcx.open.newer (#804, knownbug 2393)', async () => {
+await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een nieuwer profiel ifcx.open.newer (#804)', async () => {
   const versionDoc = JSON.parse(text(own));
   versionDoc.header.ifcxVersion = 'ifcx_beta';
   const versionPath = join(dir, 'andere-versie.ifcx');
@@ -1639,7 +1639,7 @@ await check('zonder classificatie in de worker weigert een IFCX-document een onb
   } finally { ipc.dispose(); }
 });
 
-await check('het P6-bronarchief van een XER-import: STEP weigert het compacte archief, de kern weigert het schrijven met één melding over de planning; Automatisch opslaan rekent dezelfde inhoud niet opnieuw (was knownbug 2367)', async () => {
+await check('het P6-bronarchief van een XER-import: STEP weigert het compacte archief, de kern weigert het schrijven met één melding over de planning; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
   const ipc = desktop();
   try {
     const path = join(dir, 'resource.ifcx'); writeFileSync(path, own);
@@ -1721,7 +1721,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(step.getState().fileFormat, 'ifc');
     await step.getState().saveFileAs();
     assert.equal(pickerCalls, 1, 'een IFC-document gebruikt de kiezer zoals main');
-    assert.deepEqual(errors(step), [], 'de kiezer gaf kopie.ifcx terug en had het al leeggemaakt: geen weigering (knownbug 2366)');
+    assert.deepEqual(errors(step), [], 'de kiezer gaf kopie.ifcx terug en had het al leeggemaakt: geen weigering');
     assert.equal(writes, 1, 'de planning staat als IFC in het gekozen bestand');
     await step.getState().openOpenedFile({ name: 'gevel.ifcx', content: '', bytes: facade, ref: null });
     await settledAfterOpen(step);
@@ -1772,7 +1772,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
   }
 });
 
-await check('browser (knownbug 2411, 2366): de opslaankiezer heeft het gekozen bestand al leeggemaakt; de app weigert die handle niet om een naam op .ifcx of om het open IFCX-model, maar schrijft wat gevraagd is', async () => {
+await check('browser: de opslaankiezer heeft het gekozen bestand al leeggemaakt; de app weigert die handle niet om een naam op .ifcx of om het open IFCX-model, maar schrijft wat gevraagd is', async () => {
   const win = window as unknown as Record<string, unknown>;
   const written = new Map<FileSystemFileHandle, string>();
   const pickedFile = (name: string, entry: object = {}) => {
@@ -2009,7 +2009,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
   } finally { ipc.dispose(); }
 });
 
-await check('een STEP-bestand met de naam .ifcx is een IFC-document: met de flag uit én daarna aan schrijft Ctrl+S STEP, zoals main (was knownbug 2364)', async () => {
+await check('een STEP-bestand met de naam .ifcx is een IFC-document: met de flag uit én daarna aan schrijft Ctrl+S STEP, zoals main', async () => {
   const path = join(dir, 'step-met-ifcx-naam.ifcx'); writeFileSync(path, ownStep);
   const ipc = desktop();
   try {

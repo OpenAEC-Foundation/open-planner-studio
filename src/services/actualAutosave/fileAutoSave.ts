@@ -530,7 +530,6 @@ export function createFileAutoSaveController(deps: {
       };
       if (!settling && (reason || guardedKnownTarget(start, candidate.ref!)) && await refusedTarget()) return 'refused';
       rememberLiteralCalendarsWritten(current, output.literalCalendarIds);
-      // Knownbug 1896: de laatste controle, vlak vóór de hernoeming of `close()`: hoort de ronde nog bij deze inhoud?
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
@@ -602,8 +601,6 @@ export function createFileAutoSaveController(deps: {
       const id = getState().activeDocumentId;
       if (tracked.has(id)) rhythm.touch(id);
     },
-    // Alleen de documenten die meedoen (knownbug 1925): een gewijzigd gebouwmodel met Automatisch opslaan uit, of na een
-    // stop, houdt de wekker niet wakker.
     nextModelRoundAt: () => {
       const payloads = new Map(getState().getOpenDocumentPayloads().map(({ id, payload }) => [id, payload]));
       return rhythm.nextDueAt(id => { const payload = payloads.get(id); return !!payload && takesPart(id, payload); });

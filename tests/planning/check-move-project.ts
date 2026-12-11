@@ -555,9 +555,6 @@ eq('156 de verschuiving is echt aangekomen (geen toevallig gelijke waarden)',
   }).filter(w => w.kind === 'violatedConstraint').map(w => w.id), [`violatedConstraint:${startedTask}`]);
 }
 
-// ── Knownbug 849: een externe koppeling op een taak met een ontbrekende kalender ─────────────────────────
-// De taak wijst naar een kalender die niet meer bestaat; de solver valt terug op de projectkalender. Na
-// verplaatsen blijft het anker staan en rekent de taak zoals dezelfde taak zonder eigen kalender.
 {
   const run = (calendarId?: string) => {
     S().newProject();

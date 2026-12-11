@@ -1,12 +1,3 @@
-// #886 (fixronde 1): de route van de app in de tests, zonder code die alleen op deze branch bestaat. Zo draait dezelfde
-// route ook met de code van main (`scripts/proef/maak-main-toets-trias.mjs`, zoals `maak-main-pariteit.mjs`).
-//
-// - `openInStore`: een bestand openen zoals Bestand → Openen met de flag `ifcForeignContent`.
-// - `storeWith`: een domein openen als document in een verse store (de omzetting en de herberekening bij openen).
-// - `lengthen`: de bewerking "een dag langer" op de eerste taak zonder kinderen die geen mijlpaal is (de bewerking `duur`
-//   van `ifcMergeKern.ts`).
-// - De toets van Trias (besluit over knownbug 1102): `TRIAS_FILES`, `withoutModel` en `plainSaveAfterF5`, de gewone
-//   opslag van het bestand zonder model na de duurwijziging en F5.
 import type { AppState } from '@/state/appStoreFactory';
 import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { createHash } from 'node:crypto';

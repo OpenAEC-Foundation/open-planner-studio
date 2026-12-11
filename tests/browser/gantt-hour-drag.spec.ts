@@ -166,7 +166,7 @@ test('voorinstelling Dag sleept per hele dag en Uur per uur', async ({ page, ops
     if (!box) throw new Error('Tijdkop ontbreekt');
     for (const uiTheme of ['light', 'dark'] as const) {
       await paintedAfter(page, () => page.evaluate(theme => window.__OPS__!.store.getState().setUI({ uiTheme: theme }), uiTheme));
-      await page.screenshot({ path: `artifacts/uren-f4a/tijdkop-${zoom === 100 ? 'dag' : 'uur'}-${uiTheme}.png`, clip: { x: box.x, y: box.y, width: Math.min(box.width, 1000), height: 100 } });
+      await page.screenshot({ path: `test-results/uren-f4a/tijdkop-${zoom === 100 ? 'dag' : 'uur'}-${uiTheme}.png`, clip: { x: box.x, y: box.y, width: Math.min(box.width, 1000), height: 100 } });
     }
   }
 });

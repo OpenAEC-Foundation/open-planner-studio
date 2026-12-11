@@ -1,27 +1,3 @@
-/**
- * Restduur en restwerk bij een duurwijziging (eigenaarsbesluit 2026-10-19, optie 2; spec
- * `docs/superpowers/specs/2026-09-04-spec-taaktypes-opgeslagen-werk.md` §3.5).
- *
- * De fout op main: de restduur van een NIET-gestarte taak volgde een duurbewerking niet. Een uit het
- * bestand gelezen restveld bleef op de oude duur staan, `settleDurationEdit` zag geen wijziging en
- * de toewijzingen bleven ongemoeid. Gevolgen: *Resterend* ≠ duur, een spookdeel "verricht" in het
- * histogram, een werkelijke start op 0 % die het restwerk alsnog liet springen (320 → 352 u), en
- * onder Vast werk een inzet die niet volgde.
- *
- * Het besluit: bij een duurwijziging volgt de app de regel van de taak, zoals P6, zonder vraag.
- * Werk volgt de duur (FIXED_DURATION_RATE) ⇒ restwerk = inzet × nieuwe restduur, óók als het
- * restwerk uit het bestand kwam en afweek; werkbeschermend (FIXED_WORK, FIXED_DURATION_WORK) ⇒ het
- * werk blijft en de inzet volgt. Verdwijnt daarbij een bewaard, afwijkend restwerk, dan volgt één
- * melding per transactie; Ctrl+Z zet het in één stap terug. Nooit iets bij openen of herberekenen.
- *
- * De fixture bootst Harbour Point DCP-03 Baseline Rev 0, taak E-1010, na (TT_Task, DT_FixedDrtn,
- * TK_NotStart, 80 h; Design Engineer target/remain 320 h bij 1/h, resttempo 0). Geen corpusbestand
- * in de repo. Daarnaast een Roads-achtige taak zonder toewijzingen (A15131), een gestarte taak,
- * Vast werk, Vaste duur en werk, een gewone dagtaak, splitsen, raster, MCP en IFC heen en terug.
- *
- * Sectie (r) heeft een eigen project: een lopende taak die door een duurverkorting precies voltooid
- * raakt, houdt haar verrichte werk en krijgt restwerk 0, onder elke regel (aanval a03 na #600).
- */
 import './domStub';
 import { appStoreContext, useAppStore } from '@/state/appStore';
 import { runGridMutation } from '@/state/gridTransaction';

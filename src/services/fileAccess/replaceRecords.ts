@@ -1,14 +1,3 @@
-/**
- * #804, knownbug 1131 stap 5: het herstelrecord van een vervanging van het eigen bestand op de desktop (ontwerp §4.10
- * stap 0, "Restbestanden na een crash"). Eén bestand per operatie in de appDataDir, `recovery[.<slug>].replace.<id>.json`,
- * los van het herstelmanifest: dat blijft versie 5, dus een oudere app leest haar herstelset zoals altijd en laat dit
- * bestand staan (het past niet in haar naamvormen, `isOwnFile` in `recoveryPaths.ts`). Ook de snapshotopruiming van deze
- * app (sessierotatie, wissen na de herstelkeuze, schoon afsluiten) raakt het niet: die werkt alleen op die naamvormen.
- *
- * Het record ontstaat vóór stap 1 en verdwijnt pas als er geen hulpbestand van de operatie meer staat. Bij de start en
- * vóór een lokaal pad gelezen wordt, handelt `settlePendingReplaces` de records af (`settleReplaceRemnants`: eigendom
- * alleen op inhoud). Zonder record voor een pad raakt dat de projectmap niet aan: alleen de appDataDir wordt gelezen.
- */
 import { ownRecoveryNames, recoveryTmpSuffix } from '@/services/recovery/recoveryPaths';
 import { replaceCopyLabel } from '@/i18n/replaceCopyName';
 import { precomputeSha256 } from '@/services/xerSourceArchive';

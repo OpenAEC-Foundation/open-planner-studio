@@ -154,7 +154,7 @@ async function oneSaveAtTheEnd(bytes: Uint8Array, plan: readonly Step[]): Promis
 type Base = 'één opslag aan het eind' | 'de bron zonder detached';
 interface KnownRefusal { readonly bug: string; readonly kind: string; readonly base: Base }
 const KNOWN_REFUSALS: readonly KnownRefusal[] = [
-  { bug: 'knownbug 2371', kind: 'niet-eenduidig', base: 'de bron zonder detached' },
+  { bug: 'detached-weigering', kind: 'niet-eenduidig', base: 'de bron zonder detached' },
   { bug: 'alle taken van bonsai-4d.ifc gewist', kind: 'planning-na-openen', base: 'één opslag aan het eind' },
 ];
 const knownAs = (refusal: string, base: Base) =>
@@ -232,7 +232,7 @@ interface Pinned { readonly lines: number; readonly first: string; readonly sha2
 const pinnedOf = (text: string): Pinned =>
   ({ lines: text.split('\n').length, first: text.split('\n')[0].slice(0, 160), sha256: createHash('sha256').update(text).digest('hex') });
 
-await check('knownbug 2371 vastgelegd: Wand A bouwen wissen, Ctrl+S, Wand B bouwen wissen, Ctrl+S weigert met precies de fout van de bron zonder detached; zonder tussentijdse opslag schrijft het', async () => {
+await check('Wand A bouwen wissen, Ctrl+S, Wand B bouwen wissen, Ctrl+S weigert met precies de fout van de bron zonder detached; zonder tussentijdse opslag schrijft het', async () => {
   const pinned: Pinned = {
     lines: 29, first: 'niet-eenduidig: IFCRELASSIGNSTOCONTROL #249, argument 1 na de bewerking: #233 → #101',
     sha256: 'd2767eaa9464e044162a6d9e0a90371aaf5f4c0f7fe1ed0a05b915847d89ca84',

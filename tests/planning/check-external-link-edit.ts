@@ -84,8 +84,6 @@ eq('bewerking maakt de planning stale', S().scheduleStale, true);
 S().undo();
 eq('één undo herstelt de volledige oude externe link', current(), { id: linkId, ...original });
 
-// Knownbug 241: vergelijk het anker ná dezelfde datumnormalisatie als bij het schrijven.
-// De eerste/tweede relatieletter kiest de externe kant; de kalender is die van de lokale taak.
 for (const ownCalendar of [false, true]) {
   for (const direction of ['predecessor', 'successor'] as const) {
     for (const relType of ['FS', 'SS', 'FF', 'SF'] as const) {

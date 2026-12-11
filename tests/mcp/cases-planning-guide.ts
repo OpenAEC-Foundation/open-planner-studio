@@ -25,7 +25,7 @@ import {
 } from '@/services/mcp/tools/guideTools';
 import type { McpContext } from '@/services/mcp/contracts';
 import { AGENT_GUIDE_FILE, checkAgentGuideLinks } from '../../scripts/lib/agent-guide-links';
-import { checkSkillFrontmatter, checkSkillSets, parseSkillFrontmatter, sharedClaudeSkills } from '../../scripts/lib/agent-skills-check';
+import { checkSkillFrontmatter, parseSkillFrontmatter } from '../../scripts/lib/agent-skills-check';
 
 registerAllTools();
 
@@ -284,7 +284,6 @@ test('de echte bestanden in public/ bestaan, en de tool levert precies die', asy
   for (const s of data.skills as { name: string; text: string }[]) {
     const file = readFileSync(join(PUBLIC, 'skills', s.name, 'SKILL.md'), 'utf8');
     assert(file.startsWith(`---\nname: ${s.name}\n`), `skill ${s.name}: het bestand heeft de frontmatter (om te installeren)`);
-    assertEq(file, readFileSync(join(ROOT, '.claude', 'skills', s.name, 'SKILL.md'), 'utf8'), `skill ${s.name}: public = .claude-kopie`);
     assertEq(s.text, file, `skill ${s.name} = public-bestand, het volle bestand (installatiepart)`);
     const installUrl = SKILL_INSTALL_HINT.split(' ')[1].replace('<name>', s.name);
     assertEq(installUrl, publicAssetUrl(skillAssetPath(s.name as 'goed-plannen' | 'progress-update')), `skill ${s.name}: installatie-URL`);
@@ -348,8 +347,6 @@ test('poort 9: frontmatter-name alleen binnen de frontmatter, leeg of anders = f
 
 test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit council-ronde 3)', () => {
   const fm = (desc: string) => `---\nname: a\ndescription: ${desc}\n---\n\nBody.\n`;
-  // Knownbug 1003: YAML kan deze ongequote waarden als null, boolean of getal lezen.
-  // Quotes maken er wél geldige tekst van; geen eigen, onvolledige YAML-typetabel nodig.
   for (const scalar of ['null', '~', 'true', 'false', '123', '-1.5', '0x10', '.inf', '2026-11-12', 'gewone tekst']) {
     assert(checkSkillFrontmatter(fm(scalar), 'a', 'x').some(d => d.includes('tussen aanhalingstekens')),
       `ongequote description geweigerd: ${scalar}`);
@@ -387,25 +384,10 @@ test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit cou
   assert(multi.some((d) => d.includes('op één regel')), `vervolgregel niet gemeld: ${JSON.stringify(multi)}`);
   const twice = checkSkillFrontmatter('---\nname: a\nname: a\ndescription: "d"\n---\n', 'a', 'x');
   assert(twice.some((d) => d.includes('twee keer')), `dubbele sleutel niet gemeld: ${JSON.stringify(twice)}`);
-  // De echte skills: bron en kopie.
   for (const s of AGENT_SKILLS) {
-    for (const file of [join(PUBLIC, skillAssetPath(s.name)), join(ROOT, '.claude', 'skills', s.name, 'SKILL.md')]) {
-      assertEq(checkSkillFrontmatter(readFileSync(file, 'utf8'), s.name, file), [], `${file}: frontmatter`);
-    }
+    const file = join(PUBLIC, skillAssetPath(s.name));
+    assertEq(checkSkillFrontmatter(readFileSync(file, 'utf8'), s.name, file), [], `${file}: frontmatter`);
   }
-});
-
-test('poort 9: een wees in .claude/skills/ en een niet-gedeelde agent-skill worden gemeld', () => {
-  const real = sharedClaudeSkills(readFileSync(join(ROOT, '.gitignore'), 'utf8'));
-  for (const n of ['release', 'wiki', 'update-ui-lang', 'update-docs-lang', 'goed-plannen', 'progress-update']) {
-    assert(real.includes(n), `.gitignore deelt ${n} niet`);
-  }
-  const base = { publicSkills: ['goed-plannen', 'progress-update'], claudeDirs: ['release', 'wiki', 'goed-plannen', 'progress-update', 'lokaal'], shared: real };
-  assertEq(checkSkillSets(base), [], 'de huidige situatie (plus een lokale, niet-gedeelde map) is groen');
-  const orphan = checkSkillSets({ ...base, publicSkills: ['goed-plannen'] });
-  assert(orphan.some((d) => d.includes('.claude/skills/progress-update/ is een wees')), `wees niet gemeld: ${JSON.stringify(orphan)}`);
-  const notShared = checkSkillSets({ ...base, shared: real.filter((n) => n !== 'progress-update') });
-  assert(notShared.some((d) => d.includes('!.claude/skills/progress-update/')), `ontbrekende .gitignore-regel niet gemeld: ${JSON.stringify(notShared)}`);
 });
 
 await run();

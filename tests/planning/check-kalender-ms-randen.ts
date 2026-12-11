@@ -1,45 +1,3 @@
-// Twee randen van de kalenderwandeling in hele milliseconden (was knownbug 390 en 391).
-//
-// Sinds review #591 r7 wandelt `CalendarEngine` werktijd in hele ms (`walkMs`). Twee randen deden dat nog niet:
-//  390: de werkplaatsing van belasting en nivelleerder (`workPlacement.ts`, urenmaat) telde kommagetalminuten op,
-//       en een `Date` kapte af. Vanaf ma 08:00 gaf 1920/7 min 12:34:17,142 tegen 12:34:17,143 bij
-//       `addWorkMinutes`. En 480,000005 min (een band-eind plus 0,3 ms) eindigt bij de solver ma 16:00, maar de
-//       plaatsing boekte nog een stukje op dinsdag: naast een volle dinsdag gaf dat een overbezetting.
-//  391: een lengte onder een halve ms is in hele ms 0, maar `addWorkMinutes` normaliseerde de start vooruit en
-//       `subtractWorkMinutes` achteruit. Vanaf ma 1 juni 08:00 kwam 0,000001 min terug op vr 29 mei 16:00.
-//
-// Alleen de tijdas rekent in hele ms. Het geboekte werk blijft de bronhoeveelheid (review #694 r1): boekte de
-// plaatsing de afgeronde lengte, dan maakten drie XER-taken van samen precies 8 u een volle dag overbezet.
-//
-// Wat deze check vastlegt:
-//  (a) het einde van de plaatsing is op de ms gelijk aan `addWorkMinutes` vanaf ma 08:00, de plaatsing boekt
-//      geen dag na dat einde, en het geboekte werk is de duur (alleen floatruis, geen halve ms): tienden
-//      0,1–5000 min, uren met twee decimalen 0,01–83 u, en breuken die geen heel aantal ms zijn (1920/7,
-//      1600,00002, 2407,40742 en twee band-einden plus 0,3 ms); op ma–vr 08:00–16:00 en op 08–12 + 13–17.
-//      Met splits is het einde `addWorkMinutes` over het werk plus de gaten ervóór, zoals de solver, en het
-//      geboekte werk de duur, ook als de as in een gat eindigt;
-//  (a2) via de keten van belasting en nivelleerder (`taskLoadPlacement`, `computeResourceLoad`,
-//      `levelResources`): A 480,000005 min op ma, B 480 min op di, één resource met capaciteit 1. A boekt niets
-//      op dinsdag, geen dag is overbezet, de uren zijn het bronwerk, en de nivelleerder schuift niets;
-//  (a3) de volle dag uit review #694 r1 via de echte openroute (XER → store → Bereken → nivelleren →
-//      Toepassen), onder OPS, P6 en MS Project: maandag precies 1 belast, 8 u werk, geen overbezetting, en
-//      de nivelleerder schuift niemand, ook niet na Toepassen;
-//  (a4) een rest onder een halve ms na een gewone inzetbewerking (review #694 r2): XER 8,888889 u, inzet 0,9,
-//      Vast werk of Vaste inzet, inzet naar 1, onder OPS, P6 en MS Project. Het werk is 480,000006 min, er
-//      is niets na het einde, geen overbezette dag en geen conflict, ook niet na Toepassen;
-//  (a5) een rest na een gat: geen stuk loopt het gat in, het werk is de duur; een contourperiode zo groot
-//      als de rest is werk zonder belasting, een langere periode na het gat valt op de dag van het einde;
-//  (a6) na (a4) de contourdialoog twee keer ongewijzigd Toepassen: het werk blijft 480,000006 min, niets
-//      na het einde, geen overbezette dag, geen conflict;
-//  (b) de spiegel `subtractWorkMinutes(addWorkMinutes(t, m), m)` voor m = 0, 0,000001, 0,000008 (net onder een
-//      halve ms) en 0,0000083334 (net boven), vanaf ma 08:00, ma 12:00 en vr 16:00, op beide kalenders. Onder
-//      een halve ms is de uitkomst `t` zelf. Vanaf een band-eind geeft 1 ms de volgende bandstart terug:
-//      hetzelfde punt op de werk-as (regel 3 bij de minuut-lussen in `CalendarEngine.ts`), dus
-//      `workMinutesBetween === 0`. Vanaf een werkmoment is de uitkomst altijd `t`;
-//  (b2) m onder een halve ms geeft in beide richtingen precies hetzelfde als m = 0, ook buiten werktijd; en
-//      de plaatsing van zo'n duur is leeg, met de start als einde, net als `addWorkMinutes`.
-//
-// Draait via run.sh (esbuild-bundel, ook in de tijdzone-matrix). Alleen de exitcode telt.
 import './domStub';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
@@ -119,7 +77,7 @@ for (const calendar of CALENDARS) {
 {
   const engine = new CalendarEngine(DAY);
   const placed = workPlacement(engine, { start: MONDAY, duration: 1920 / 7, measure: 'minutes' });
-  eq('(a) het geval uit de knownbug: 1920/7 min vanaf ma 08:00', iso(placed.finish), '2026-06-01T12:34:17.143Z');
+  eq('(a) 1920/7 min vanaf ma 08:00', iso(placed.finish), '2026-06-01T12:34:17.143Z');
   const tail = workPlacement(engine, { start: MONDAY, duration: 480.000005, measure: 'minutes' });
   eq('(a) band-eind plus 0,3 ms: alleen maandag, einde ma 16:00, geboekt de bronduur',
     [tail.days.map(d => d.iso), iso(tail.finish), bookedMinutes(tail.days)],
@@ -393,10 +351,9 @@ for (const calendar of CALENDARS) {
   }
 }
 {
-  // Het geval uit de knownbug, letterlijk.
   const engine = new CalendarEngine(DAY);
   const there = engine.addWorkMinutes(MONDAY, 0.000001);
-  eq('(b) knownbug 391: 0,000001 min vanaf ma 1 juni 08:00 heen en terug',
+  eq('(b) 0,000001 min vanaf ma 1 juni 08:00 heen en terug',
     [iso(there), iso(engine.subtractWorkMinutes(there, 0.000001))],
     ['2026-06-01T08:00:00.000Z', '2026-06-01T08:00:00.000Z']);
 }
@@ -428,7 +385,6 @@ for (const calendar of CALENDARS) {
     iso(engine.addWorkMinutes(MONDAY, 0.0000083334)), '2026-06-01T08:00:00.001Z');
 }
 
-// Knownbug 395: een positieve duur die op nul ms rondt, houdt ook in de solver haar anker.
 for (const minutes of [0, 0.000001, 0.000008]) {
   const { store } = createAppStoreContext();
   store.setState(s => {

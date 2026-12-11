@@ -232,9 +232,6 @@ function AppContent() {
   // Desktop: een bestand dat bij het starten is meegegeven, of door een tweede start (issue #1091). Ook pas
   // na de herstelkeuze; tot dan houdt Rust de paden vast.
   useLaunchFiles(recoveryResolved, recovery);
-  // Dev-link `?open=<pad>` (alleen de browser op de dev-server, docs/dev-link.md): opent na de
-  // herstelkeuze een bestand uit de repo, bijv. `examples/…`, via de gewone openroute. Niet in Tauri-dev. Valt
-  // met de dynamische import uit elke productiebouw, net als de haken in main.tsx.
   useEffect(() => {
     if (import.meta.env.DEV && !isTauri() && recoveryResolved && recovery === null) {
       void import('@/utils/devOpenLink').then(({ openDevLinkOnce }) => openDevLinkOnce());
@@ -344,8 +341,6 @@ function AppContent() {
   // wacht op de asynchrone instellingen-hydratatie en start hoogstens één keer per app-sessie).
   useAiAutostart();
 
-  // Register van open bestanden voor de MCP-plugin (`<appDataDir>/mcp/open-files.json`, Tauri-only,
-  // ook met de MCP-koppeling uit; zie docs/mcp-ontdekking.md).
   useMcpDiscovery();
 
   // Determine if we should show the gantt canvas or a full-panel view.

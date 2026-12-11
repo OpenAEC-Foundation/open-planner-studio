@@ -1,7 +1,6 @@
 # Opdrachten voor de vertaalagents
 
-Vaste opdrachten (Engels, kort en strikt) voor de Haiku-agents van de vertaalstraat; ontwerp
-`docs/superpowers/specs/2026-10-09-vertaalstraat-design.md` (§4, §6, §8). De orkestrator vult de
+Vaste opdrachten (Engels, kort en strikt) voor de Haiku-agents van de vertaalstraat. De orkestrator vult de
 plekhouders in vóór hij een agent start:
 
 | plekhouder | waarde |
@@ -36,8 +35,7 @@ Na elke run controleert de orkestrator `git status`: alleen `build/translate/` m
 
 De orkestrator start de stations met de Workflow-tool; de scripts staan in `scripts/translate/workflows/`
 en vullen de plekhouders hierboven zelf in. De invoer (`items`) komt uit
-`npm run translate -- packages ui|docs <taal…> [--red]`. Werkwijze: skills `update-ui-lang` en
-`update-docs-lang`.
+`npm run translate -- packages ui|docs <taal…> [--red]`.
 
 | script | wat |
 |---|---|

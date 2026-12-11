@@ -139,7 +139,7 @@ export function externalClientChecks(
 
   return [
     {
-      name: 'HTTP: notificatie krijgt 202 zonder body, requests blijven 200 JSON (knownbug 137)',
+      name: 'HTTP: notificatie krijgt 202 zonder body, requests blijven 200 JSON',
       fn: async () => {
         // De SDK accepteerde ook 200 met een lege body. Toets het HTTP-contract daarom rechtstreeks:
         // https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#sending-messages-to-the-server

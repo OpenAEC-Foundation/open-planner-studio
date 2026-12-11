@@ -184,5 +184,5 @@ const saveAndRead = (s: Store) => readIFC(writeIFC(buildWriteIFCInput(s.getState
 }
 
 if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
-console.log(`B1a aan de laadgrens (knownbug 253): ${checks - errors.length}/${checks} groen`);
+console.log(`B1a aan de laadgrens: ${checks - errors.length}/${checks} groen`);
 checkVoltooid();

@@ -53,8 +53,6 @@ let blockedSessionWrite: string | null = null;
   removeItem: (k: string) => { session.delete(k); },
 };
 
-// Knownbug 99: op een HTTP-adres ontbreekt randomUUID. Forceer bovendien een bezette
-// eerste sessieclaim, zodat ook het duplicaat-tabpad een nieuwe id moet maken.
 const uuidDescriptor = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
 Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
 const randomDescriptor = Object.getOwnPropertyDescriptor(Math, 'random')!;
@@ -280,7 +278,6 @@ for (const failingKey of ['ops-recovery-session:held', 'ops-recovery-session']) 
   await clearRecovery();
 }
 
-// ── Versiecontract (knownbug 96), echte opslaggrens met bestaande dubbels ────────────────────
 const rejectsManifest = async (label: string, action: () => Promise<unknown>) => {
   let refused = false;
   try { await action(); } catch (error) { refused = error instanceof RecoveryManifestError; }
@@ -364,7 +361,6 @@ eq('versieloos webmanifest: bestaand pad, bewaarde dirty-vlag en geen verzonnen 
   [['oud', 'oud.ifc', false, false, null]]);
 await clearRecovery();
 
-// Knownbug 201: oude docIds-generaties bewaren de vlag in het documentrecord.
 for (const version of [null, 1, 2]) {
   for (const dirty of [false, true, undefined]) {
     const record: Omit<typeof webRecord, 'isDirty'> & { isDirty?: boolean } = { ...webRecord, isDirty: dirty };
@@ -379,8 +375,6 @@ for (const version of [null, 1, 2]) {
     await clearRecovery();
   }
 }
-// Knownbug 330: ook een documents-manifest kan de optionele dirty-metadata missen.
-// Lees dan de bewaarde recordvlag; alleen als beide ontbreken is de veilige terugval true.
 for (const version of [1, 2, 3, 4, 5]) {
   for (const dirty of [false, true, undefined]) {
     const record: Omit<typeof webRecord, 'isDirty'> & { isDirty?: boolean } = { ...webRecord };
@@ -603,11 +597,6 @@ else Reflect.deleteProperty(crypto, 'getRandomValues');
 if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
 else Reflect.deleteProperty(globalThis, 'navigator');
 
-// ── Desktop (Tauri): gedeeltelijk herstel houdt de onleesbare snapshot vast (knownbug 37) ──────
-// De echte `saveTauri`/`loadTauri`/`holdTauri` tegen een nep-`invoke` met een map als schijf.
-// Nagebootst wordt wat `useRecoveryRestore` doet: laden, het leesbare document herstellen, het
-// onleesbare niet, `holdRecoveryForLater()`, en daarna gewone auto-saverondes met alleen het
-// herstelde document open.
 const DIR = '/appdata';
 const disk = new Map<string, Uint8Array>();
 let failManifestCommit = false;
@@ -762,8 +751,6 @@ for (const legacy of [true, false]) {
   await expectHeld(label + ' schone afsluiting', brokenName);
   await clearRecovery();
 }
-// Knownbug 202: een echte I/O-fout is iets anders dan leesbare maar onparseerbare IFC.
-// Zowel gemengd als volledig onleesbaar moet een keuze opleveren en de manifestregels behouden.
 for (const version of [1, RECOVERY_MANIFEST_VERSION]) {
   for (const allUnreadable of [false, true]) {
     const a = version === 1 ? N.ifcName('io-a') : N.generationIfcName('io-a', 'oud');

@@ -78,7 +78,7 @@ const checks = externalClientChecks(
 );
 for (const check of checks) test(`SDK-client: ${check.name}`, check.fn);
 
-test('tools/list telt 42 tools (feit in AGENTS.md en .claude/rules/mcp.md)', () => {
+test('tools/list telt 42 tools', () => {
   assertEq(getTools().length, 42, 'aantal planner_*-tools');
 });
 

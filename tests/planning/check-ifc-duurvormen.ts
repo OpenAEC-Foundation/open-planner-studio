@@ -1,21 +1,3 @@
-// #804 fase 1b, fixronde 6: de lijst van duurvormen die de merge laat staan (`src/services/ifc/foreign/durationForms.ts`).
-//
-// Voorwaarde 3 van Trias (bijsturing van 10 november 2026): per vorm een naam en een test die bewijst dat de lezer hem
-// exact leest. Deze check doet vier dingen:
-//  1. Per vorm en per slot een of meer voorbeelden. Elk voorbeeld gaat in een slot van de showcase en de check opent het
-//     met de lezer direct (`openForeignRaw`; via de store rekent openen de speling opnieuw uit, en dat is geen vraag van
-//     de lezer). De waarde na openen moet de waarde zijn die de tekst zegt. Die waarde
-//     staat hieronder met de hand uitgeschreven: geen tweede duurparser. De taak #55 staat op een kalender van 8 uur per
-//     dag (480 minuten), dus `P2DT12H` is 1680 minuten.
-//  2. Elke vorm heeft in elk van zijn slots een voorbeeld, en elk voorbeeld valt in zijn eigen vorm (de eerste die past).
-//  3. De vormen die de lezer anders leest, vallen buiten de lijst, en de lezer leest ze nu nog anders: de waarde na
-//     openen staat erbij (knownbugs 1028 tot en met 1030 en 1033 tot en met 1035, en de oude lagvorm).
-//  4. Elke duur in een eigen bestand van OPS in de repo staat op de lijst (voorwaarde 1: een planning die OPS maakte,
-//     weigert nooit om een duur), en ook elke duur die de writer van nu schrijft. Eén bestand is met de hand gemaakt
-//     en heeft een speling die OPS nooit schreef; die staat apart, met de reden. Ook elke datum en tijd van een eigen
-//     bestand staat op de lijst van datumvormen (knownbug 1031). Een eigen bestand dat de scanner niet leest, slaat de
-//     check over, met de reden van de scanner (`NOT_SCANNED`): de merge raakt het nooit.
-// Exit 0 = alles klopt.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -202,30 +184,30 @@ ok('elke vorm heeft een unieke naam', new Set(DURATION_FORMS.map(f => f.name)).s
 // ── 3: de merge blijft conservatief; de lezer leest deze vormen exact of weigert ze ──
 // [plek, tekst, de huidige leeswaarde of weigering, historische aanleiding]. `undefined`: alleen buiten de lijst (geen leesfout bekend).
 const OUTSIDE: readonly (readonly [Use, string, Value | 'duration' | undefined, string])[] = [
-  ['duur', 'PT-2H', 'duration', 'knownbug 1034: het minteken in het tijddeel valt weg'],
-  ['werkelijk', 'PT-12H', 'duration', 'knownbug 1034'],
-  ['lag-werktijd', 'PT-2H', 'duration', 'knownbug 1034'],
-  ['lag-kalendertijd', 'PT-2H', 'duration', 'knownbug 1034'],
-  ['duur', 'PT90S', m(1.5), 'knownbug 1035: 1,5 minuut wordt 2'],
-  ['duur', 'PT30S', m(.5), 'knownbug 1035: een halve minuut wordt 1'],
-  ['duur', 'PT0.01H', m(.6), 'knownbug 1035: 0,6 minuut wordt 1'],
-  ['rest-urentaak', 'PT90S', m(1.5), 'knownbug 1035'],
-  ['lag-werktijd', 'PT90S', m(1.5), 'knownbug 1035'],
-  ['lag-kalendertijd', 'PT1M30S', m(1.5), 'knownbug 1035'],
-  ['duur', 'P1,5D', d(1.5), 'knownbug 1029: alleen de cijfers na de komma'],
-  ['lag-oud', 'P1,5D', d(1.5), 'knownbug 1029'],
-  ['lag-werktijd-ongetypt', 'P1,5D', d(1.5), 'knownbug 1029'],
-  ['duur', 'P1W', 'duration', 'knownbug 1028: weken'],
-  ['duur', 'P0Y2M3D', 'duration', 'knownbug 1028: maanden'],
-  ['duur', 'p3d', 'duration', 'knownbug 1030: kleine letters'],
-  ['duur', 'P1E1D', 'duration', 'knownbug 1030: een exponent met hoofdletter'],
-  ['duur', 'PT1H1H', 'duration', 'knownbug 1030: een deel twee keer'],
-  ['duur', 'PT30M12H', 'duration', 'knownbug 1030: de delen in een andere volgorde'],
-  ['vrije-speling', 'PT28H', d(3.5), 'knownbug 1033: een speling in hele dagen naar boven (3,5 wordt 4)'],
-  ['totale-speling', 'P2DT12H', d(3.5), 'knownbug 1033: de uren na de dagen vallen weg'],
-  ['totale-speling', 'PT90M', d(.1875), 'knownbug 1033: minuten vallen weg'],
-  ['totale-speling', 'PT8H', d(1), 'knownbug 1033: hier toevallig exact (8 uur per dag), de lijst kent de kalender niet'],
-  ['lag-werktijd', 'P1DT2H', m(600), "knownbug 1033: de dag vóór T telt als 24 uur werktijd, terwijl 'P1D' één werkdag is"],
+  ['duur', 'PT-2H', 'duration', 'het minteken in het tijddeel valt weg'],
+  ['werkelijk', 'PT-12H', 'duration', ''],
+  ['lag-werktijd', 'PT-2H', 'duration', ''],
+  ['lag-kalendertijd', 'PT-2H', 'duration', ''],
+  ['duur', 'PT90S', m(1.5), '1,5 minuut wordt 2'],
+  ['duur', 'PT30S', m(.5), 'een halve minuut wordt 1'],
+  ['duur', 'PT0.01H', m(.6), '0,6 minuut wordt 1'],
+  ['rest-urentaak', 'PT90S', m(1.5), ''],
+  ['lag-werktijd', 'PT90S', m(1.5), ''],
+  ['lag-kalendertijd', 'PT1M30S', m(1.5), ''],
+  ['duur', 'P1,5D', d(1.5), 'alleen de cijfers na de komma'],
+  ['lag-oud', 'P1,5D', d(1.5), ''],
+  ['lag-werktijd-ongetypt', 'P1,5D', d(1.5), ''],
+  ['duur', 'P1W', 'duration', 'weken'],
+  ['duur', 'P0Y2M3D', 'duration', 'maanden'],
+  ['duur', 'p3d', 'duration', 'kleine letters'],
+  ['duur', 'P1E1D', 'duration', 'een exponent met hoofdletter'],
+  ['duur', 'PT1H1H', 'duration', 'een deel twee keer'],
+  ['duur', 'PT30M12H', 'duration', 'de delen in een andere volgorde'],
+  ['vrije-speling', 'PT28H', d(3.5), 'een speling in hele dagen naar boven (3,5 wordt 4)'],
+  ['totale-speling', 'P2DT12H', d(3.5), 'de uren na de dagen vallen weg'],
+  ['totale-speling', 'PT90M', d(.1875), 'minuten vallen weg'],
+  ['totale-speling', 'PT8H', d(1), 'hier toevallig exact (8 uur per dag), de lijst kent de kalender niet'],
+  ['lag-werktijd', 'P1DT2H', m(600), "de dag vóór T telt als 24 uur werktijd, terwijl 'P1D' één werkdag is"],
   ['lag-oud', 'P1DT2H', m(600), 'de oude lagvorm leest alleen dagen: de 2 uur vallen weg'],
   ['lag-oud', 'PT10H', m(600), 'de oude lagvorm leest uren als hele werkdagen naar boven'],
   ['duur', '-P2D', undefined, 'een negatieve taakduur: OPS schrijft die nooit'],
@@ -261,9 +243,6 @@ walk(ROOT);
 /** Eigen bestanden die de scanner niet leest, met de reden van de scanner. De merge raakt ze nooit: zonder scan opent het
  *  bestand via de route van main, zonder vreemd deel (`ifcBytesRoute.ts`), en de lijst van vormen geldt dan niet. */
 const NOT_SCANNED: Readonly<Record<string, StepScanReason>> = {
-  // OPS v2026.2.0 tot en met v2026.7.12 schreef de naam rauw in FILE_NAME (`771db15cb`): de apostrof van `O'Hara` opent
-  // een tekst die tot het einde van het bestand niet sluit. Het bestand kwam met #870 (`a026bed0f`); besluit van Trias
-  // (review van #870, ronde 8; knownbug 1052): zo'n bestand opent zoals op main.
   'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc': 'tekst-zonder-einde',
 };
 const notScanned = new Set<string>();
@@ -307,11 +286,6 @@ for (const file of files.sort()) {
   ok(`${rel}: elke duur staat op de lijst (buiten de lijst: ${found.out.slice(0, 3).join(', ')})`, found.out.length === expected.length && found.out.every(x => expected.includes(x)));
 }
 ok(`de repo heeft eigen bestanden van OPS (${ownFiles} bestanden, ${ownDurations} duren)`, ownFiles > 50 && ownDurations > 10000);
-// Hetzelfde voor de datums, tijden en datum-tijden (`dateTimeTexts`, `partialDateTime`): de lijst van datumvormen van
-// fixronde 5 en 6 (knownbug 1031). OPS schreef tot `32b6222de` (26 september 2026) een werktijd die niet op het hele uur
-// begint als uurbreuk (`'7.5:00:00'`). `clockToMinutes` leest die niet als tijdblok, `scalarHourFromClock` wel, als 7,5 uur:
-// alleen als enige periode van het enige patroon. Daar staat de vorm sinds fixronde 7 op de lijst (`OLD_FRACTIONAL_CLOCK`,
-// BLOKKEERT 3). Hier vastgelegd hoeveel er per bestand zijn, zodat dat pad niet stil wegvalt.
 const OLD_CLOCK: Readonly<Record<string, number>> = {
   'tests/planning/fixtures/h7-tijden-oude-writer.ifc': 4,
   'tests/planning/fixtures/periode-oude-scalarfractie-v2026.8.1.ifc': 1,

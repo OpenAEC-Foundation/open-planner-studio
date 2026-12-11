@@ -571,10 +571,7 @@ test('export_ifc: `overwritten` meldt de WERKELIJKHEID, niet de meegestuurde vla
   assertEq(again.overwritten, true, 'een bestaand bestand vervangen ⇒ overwritten:true');
 });
 
-// Knownbug 1907 (vervolg op #1022): met `overwrite: true` verving export_ifc het bestand van een ander open document
-// zonder melding; dat tabblad wees er nog naar. Nu dezelfde doelcontrole als Opslaan als in de app: geweigerd, ook via een
-// andere schrijfwijze van hetzelfde bestand. Het eigen bestand van het actieve document en een vrije naam blijven gewoon.
-test('export_ifc met overwrite: true over het bestand van een ander open document: geweigerd, doel bytegelijk (knownbug 1907)', async () => {
+test('export_ifc met overwrite: true over het bestand van een ander open document: geweigerd, doel bytegelijk', async () => {
   installFakeFs();
   resetToSingleEmptyDocument();
   loadSmallProject('Tabblad B');
@@ -602,7 +599,7 @@ test('export_ifc met overwrite: true over het bestand van een ander open documen
   assertEq(files.get(other), otherText, 'het bestand van het andere document blijft bytegelijk');
 });
 
-test('export_ifc over het eigen bestand legt de letterlijke kalenders vast (knownbug 1026, review #872 ronde 3)', async () => {
+test('export_ifc over het eigen bestand legt de letterlijke kalenders vast (review #872 ronde 3)', async () => {
   const fs = installFakeFs();
   resetToSingleEmptyDocument();
   loadSmallProject('Export');
@@ -697,7 +694,7 @@ test('export_ifc: pad buiten de $HOME-fs-scope ⇒ code SCOPE (ook via ..-traver
   assertEq(relative.code, 'SCOPE', 'een relatief pad is niet te scopen ⇒ geweigerd');
 });
 
-test('bestandstools weigeren UNC/devicepaden vóór bestandstoegang (knownbug 213)', async () => {
+test('bestandstools weigeren UNC/devicepaden vóór bestandstoegang', async () => {
   resetToSingleEmptyDocument();
   loadSmallProject('UNC-weigering');
   const unsupported = [
@@ -1107,7 +1104,7 @@ test('import_schedule: niet-pristine tabblad ⇒ NIEUW document + drift-anker ve
   assertEq(ctx.expectedDocId, data.documentId, 'het drift-anker verzet mee (anders zet de import zichzelf klem)');
 });
 
-test('import_schedule (#804, knownbug 1957): een pad dat al open is ⇒ met de flag het bestaande document, met de flag uit een nieuw', async () => {
+test('import_schedule (#804): een pad dat al open is ⇒ met de flag het bestaande document, met de flag uit een nieuw', async () => {
   const fs = installFakeFs();
   resetToSingleEmptyDocument();
   loadSmallProject('Kantoor');
@@ -1215,7 +1212,6 @@ test('import_schedule: IFC neemt het bronpad over als opslagdoel, CSV NIET (Ctrl
   const ifcPath = `${HOME}/onderaannemer.ifc`;
   files.set(ifcPath, writeIFC(buildWriteIFCInput(s, 'planOnly')));
 
-  // Knownbug 128: ook via MCP een gevulde onherkende datum weigeren vóór openAsDocument.
   const badPath = `${HOME}/onleesbaar.csv`;
   const ctx = makeCtx({ expectedDocId: s.activeDocumentId });
   const headers = ['Name', 'Duration', 'Start', 'Finish', 'Actual Start', 'Actual Finish'];
@@ -1409,12 +1405,6 @@ test('import_schedule in de app, op de echte bestandslaag (realFs): een model bo
   }
 });
 
-// T8-spec-review (B1, blokkerend): .mpp moet ECHT via het BYTES-pad (`readFile`, niet
-// `readTextFile`) binnenkomen, als 'MPP14' herkend worden mét de bijbehorende notice, en — als
-// binair bronformaat — GEEN opslagdoel krijgen. Gebruikt de minimale synthetische MPP14-fixture
-// hierboven (`buildMinimalMppBytes`) i.p.v. een corpusbestand: deze suite is bewust
-// corpus-onafhankelijk (zie de suite-tabel in .claude/rules/tests.md), en het testdoel hier is de MCP-ROUTERING,
-// niet de veldlaag (die heeft zijn eigen dekking in tests/planning/check-mpp-import.ts).
 test('import_schedule: .mpp gaat via het bytes-pad, wordt als MPP14 herkend mét notice, en krijgt GEEN opslagdoel', async () => {
   installFakeFs();
   resetToSingleEmptyDocument();
@@ -1564,7 +1554,6 @@ test('dialoog-guard: een open modaal blokkeert de document-/bestands-tools en de
   } finally {
     useAppStore.setState({ ui: { ...S().ui, showTaskDialog: false } });
   }
-  // Knownbug 1597: ook de vraag "alleen de planning" (#804 PR 9e en 13) blokkeert en wordt bij naam genoemd.
   useAppStore.setState({ ui: { ...S().ui, pendingPlanOnlyQuestion: 'export' } });
   try {
     const file = await callErr('planner_export_ifc', { path: `${HOME}/x.ifc` });
@@ -1751,9 +1740,6 @@ test('export_ifc: na het wissen van een taak met een koppeling van een ander pro
   } finally { useAppStore.setState(s => { s.ui.featureFlags = {}; }); resetToSingleEmptyDocument(); }
 });
 
-// Knownbug 1131 stap 4: de bestandsnaad van de app zelf (`realFs`), niet een nagebootste, op echte bestanden via de
-// plugin-fs-client en de nagebootste IPC. Een nieuwe naam ontstaat via het eigen tijdelijke bestand en
-// `place_file_exclusive`; een intussen verschenen bestand blijft staan; `source-changed` krijgt een eigen antwoord.
 test('export_ifc in de app: nieuwe naam via eigen tijdelijk bestand en place_file_exclusive (#804, 1131 stap 4)', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ops-mcp-plaatsen-'));
   const ipc = installNodeFileIpc();

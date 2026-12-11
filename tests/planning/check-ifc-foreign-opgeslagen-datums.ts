@@ -709,7 +709,7 @@ const CONVERSION_CASES: readonly ConversionCase[] = [
   { name: '2913 villa 0.1 met een tweede IfcApplication', conversion: true,
     bytes: () => enc.encode(withLine(read(VILLA), id => `#${id}=IFCAPPLICATION(#4,'2026','Revit','REVIT');`)) },
   { name: '2914 r7sol met TimeModel MINUTES-0, zonder de lege notitielijst', conversion: true, bytes: () => enc.encode(withoutEmptyNotes(r7Old())) },
-  { name: '2914 r7sol met TimeModel MINUTES-0 en de lege notitielijst (knownbug 1101)', conversion: true, bytes: () => enc.encode(r7Old()),
+  { name: '2914 r7sol met TimeModel MINUTES-0 en de lege notitielijst', conversion: true, bytes: () => enc.encode(r7Old()),
     refusal: /^de merge weigerde: niet-gedragen: IFCPROPERTYSET #9111 \(OPS_TaskNotes\)/ },
   { name: '2905 bonsai-4d met vroege datums: opent al in de modus, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(withBonsaiEarlyDates(read(BONSAI))) },
   { name: '2905 bonsai-4d zoals in de repo: geen vastgelegde rekendatums, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(read(BONSAI)) },

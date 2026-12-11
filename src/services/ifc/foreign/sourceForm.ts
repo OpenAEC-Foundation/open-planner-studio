@@ -1,50 +1,3 @@
-/**
- * Wat de planner niet wijzigde, in de vorm van de bron (#886; vervolg-PR van #867, "de merge via de route van de
- * app").
- *
- * De app opent een bestand via de store: de lezer, de omzetting naar het minutenmodel (een datum wordt een tijdstip, vast
- * werk wordt urenmaat, een baseline krijgt tijdstippen) en de herberekening bij openen (vroege en late datums, speling, de
- * duur en datums van samenvattingen). Daarna wijkt het domein af van de lezing van de bron, zonder dat de planner iets
- * deed. Regel (Trias, 10 november 2026): "de planner wijzigde dit veld" betekent: het wijkt af van wat de app na het
- * openen liet zien (`IfcSource.opened`), niet van de lezing van de bron. Een veld dat alleen door het openen veranderde,
- * krijgt hier de waarde uit de lezing van de bron terug. De writer schrijft het dan zoals in O0, (b) zet de bronwaarde
- * terug waar de lezer haar niet draagt, en de verliesbewaking, die met de bron blijft vergelijken, ziet geen wijziging.
- * Zo maakt ook een datum die alleen door het openen een tijd kreeg, de kalender niet letterlijk.
- *
- * Per veld, met d = het domein, o = `opened`, p = de lezing van de bron en m = p na de omzetting naar het minutenmodel
- * (`migrateToMinuteModel`, dezelfde functie als bij openen):
- *  - d ≠ o: de planner wijzigde het. De writer schrijft d.
- *  - d = o = p: er is niets terug te zetten.
- *  - d = o = m ≠ p: de omzetting maakte het. Het wordt p, als de omzetting van p met de taak en de kalender van nu weer d
- *    geeft (de voortoets hieronder). Zo niet (de planner wijzigde de kalender, een feestdag of de taak zelf zodat dezelfde
- *    datum een ander tijdstip wordt), dan schrijft de writer d.
- *  - d = o ≠ m, in `task.time`: de herberekening bij openen maakte het. Het wordt p: openen rekent het opnieuw uit, uit de
- *    invoer.
- *  - anders (een andere stap bij openen, zoals de bibliotheek of de WBS-nummering): d. De verliesbewaking beslist dan.
- *
- * Eenheden: een taak per veld en `time` per deel; een baseline als geheel. Een kalender nooit: het herstel van een oude
- * kalender gebeurt alleen bij een bestand zonder `TimeModel`, en de merge schrijft `TimeModel` altijd; een herstelde
- * kalender in de vorm van de bron las na openen dus anders. Relaties, resources, toewijzingen, het project en de overige
- * velden ook niet: de omzetting raakt ze niet.
- *
- * De voortoets: de omzetting van het domein met de teruggezette waarden, zoals heropenen haar doet (met `TimeModel`, dus
- * alleen de datums), moet voor elk teruggezet veld van de omzetting weer d geven. Een veld dat dat niet doet, blijft d; dat
- * kan de taak van een ander veld veranderen, dus de toets herhaalt tot niets meer afvalt. De datums van één taak (in `time`
- * de velden van `TIME_FIELDS`, en `deadline`, `constraint`, `constraint2` en `externalLinks`) gaan samen: blijft er één d,
- * dan blijven ze allemaal d. Een tijdstip dat niet op de kalender valt, laat de writer de taak letterlijk schrijven, en dan
- * schrijft hij ook een teruggezette datum anders dan in O0 (een werkdag die later begint: het begin blijft 07:30, het einde
- * zou de vorm van de bron houden). Na het schrijven gaat de herleestoets (`sourceFormProblems`) hetzelfde na op wat de
- * lezer uit de uitvoer leest.
- *
- * Een kalender die bij deze opslag letterlijk wordt (`minuteModelWriteView`: een gebroken duur, een taak op kalendertijd, of
- * een datum die na F5 op geen daganker past), schrijft de writer met tijdstippen, en dan leest de dagvorm van de bron niet
- * meer gelijk (was knownbug 1102). Besluit van Trias (10 november 2026): de merge schrijft dan elke datum op die kalender in de
- * vorm van de writer, zoals een gewone opslag op main dat al doet (`minuteModelPending`). Een datum in een eigen P-stuk is
- * een vorm van OPS zelf, en de lezer draagt hem volledig; de regel "de bronwaarde blijft" beschermt wat de lezer niet of
- * deels draagt, en daarvoor blijft (b) gelden. Daarom krijgen de datums van een taak op zo'n kalender hier geen bronwaarde
- * (`literalCalendarIds`), en gaat de herleestoets ze na, met de kalender zelf: herlezen moet geven wat de planner zag. De
- * verliesbewaking verklaart het verschil met de bron alleen voor de slots die de lezer exact leest (`lossCheck.ts`).
- */
 import type { ImportResult } from '@/services/importTypes';
 import type { DocumentPayload } from '@/state/documentContract';
 import type { Task } from '@/types/task';
@@ -141,13 +94,6 @@ export function orphanRowsWithoutId<T extends { tasks: readonly Task[]; baseline
   };
 }
 
-/**
- * De GlobalId van elke weesrij in `ifcGlobalIds` (PR 12e, was knownbug 1702). De lezer zet in `ifcGlobalIds` alleen de
- * GlobalIds van taken die er zijn; voor de rij van een gewiste taak schreef de writer daarom bij de volgende opslag een
- * nieuwe hash in `TaskGuids` (`objectGuid`), en was `OPS_Baselines` in het bestand daarna niet meer gedragen. Hier krijgt
- * elke weesrij zonder GlobalId de waarde van `guidOf`: voor een gelezen bestand de GlobalId die de lezer zelf voor die rij
- * aannam (`assumedRowGuid`). Een GlobalId die er al staat (een taak die de planner in deze sessie wiste) blijft.
- */
 export function withOrphanRowGuids<T extends { tasks: readonly Task[]; baselines?: readonly Baseline[];
   ifcGlobalIds?: Readonly<Record<string, string>> | null }>(planning: T, guidOf: (taskId: string) => string | undefined): T {
   const live = new Set(planning.tasks.map(t => t.id));

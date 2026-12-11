@@ -417,12 +417,12 @@ for (const baseId of ['ops', 'p6', 'msproject'] as const) {
       }
     }
   }
-  eq('knownbug 276: alle profiel-/kalender-/netwerkcombinaties doorgerekend', observed.length, 24);
-  console.log('KNOWNBUG276_SUMMARY', JSON.stringify(observed));
+  eq('alle profiel-/kalender-/netwerkcombinaties doorgerekend', observed.length, 24);
+  console.log('GEVAL276_SUMMARY', JSON.stringify(observed));
   if (process.env.GITHUB_ACTIONS === 'true') {
     const outcomes = observed.map(([label, es, ls, float]) =>
       `${label}=${es}/${ls}/${float}`).join('; ');
-    console.log(`::notice title=Knownbug 276 (ES/LS/TF)::${outcomes}`);
+    console.log(`::notice title=Meting 276 (ES/LS/TF)::${outcomes}`);
   }
 }
 
