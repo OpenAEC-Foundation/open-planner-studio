@@ -165,12 +165,15 @@ export const createViewSlice = (runtime: StoreRuntime): AppSlice<ViewSlice> => (
 
   requestFitToProject: (request) =>
     set((s) => {
-      s.view.pendingFit = request;
+      s.view.pendingFit = true;
+      if (request === 'explicit') s.view.pendingFitExplicit = true;
+      else delete s.view.pendingFitExplicit;
     }),
 
   clearPendingFit: () =>
     set((s) => {
-      s.view.pendingFit = undefined;
+      s.view.pendingFit = false;
+      delete s.view.pendingFitExplicit;
     }),
 
   focusOnTask: (taskId, opts) => {

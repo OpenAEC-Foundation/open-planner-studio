@@ -69,7 +69,7 @@ export async function measureGanttHover(page: Page, info: TestInfo): Promise<voi
         capacity: Object.fromEntries(resources.map(resource => [resource.id, { '2026-09-07': 2000, '2026-09-08': 2000 }])),
         overallocatedDays: {}, overallocatedReasons: {}, hours: {} },
       view: { ...s.view, histogramResourceId: undefined, scrollX: 0, scrollY: 0, zoom: 32,
-        viewStartDate: '2026-09-07', pendingFit: undefined, pendingFocusTaskId: undefined },
+        viewStartDate: '2026-09-07', pendingFit: false, pendingFocusTaskId: undefined },
       ui: { ...s.ui, showHistogram: true, autoCalcCPM: false },
     });
     bridge.store.getState().recomputeViewRows();

@@ -300,7 +300,7 @@ eq('118 resource.availabilitySteps[].from schuift mee',
   S().resources.find(r => r.id === rid)?.availabilitySteps?.[0].from, '2026-06-22');
 eq('119 de planning is vers doorgerekend (runCPM draaide mee)', S().scheduleStale, false);
 eq('120 projecteinde na de verschuiving (over de bouwvak heen)', S().cpmResult?.projectEnd, "2026-07-08T16:00");
-eq('121 het verplaatste project wordt in beeld gebracht (pendingFit)', S().view.pendingFit, 'automatic');
+eq('121 het verplaatste project wordt in beeld gebracht (pendingFit)', S().view.pendingFit, true);
 eq('122 document als gewijzigd gemarkeerd', S().isDirty, true);
 
 // --- Undo herstelt óók de projectdatums (bewaakt dat `project` in de undo-snapshot zit) ---

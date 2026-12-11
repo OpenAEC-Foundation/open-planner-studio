@@ -234,9 +234,9 @@ export function useGanttViewportCoordinator(
 
   useEffect(() => {
     const current = latest.current;
-    const request = current.view.pendingFit;
-    if (!request) return;
+    if (!current.view.pendingFit) return;
     if (!primaryContainerRef.current) return;
+    const request: FitRequest = current.view.pendingFitExplicit ? 'explicit' : 'automatic';
     current.clearPendingFit();
     fitToProject(request);
   }, [input.view.pendingFit, input.tasks, input.enableQuarterHourZoom, fitToProject]);

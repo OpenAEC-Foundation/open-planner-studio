@@ -104,7 +104,8 @@ export interface ViewState {
   splitView?: SplitViewState;
   showRelations?: boolean;
   layoutSession?: LayoutSession;
-  pendingFit?: FitRequest;
+  pendingFit?: boolean;
+  pendingFitExplicit?: boolean;
   pendingFocusTaskId?: string;
   pendingFocusTaskPreserveZoom?: boolean;
 }
