@@ -64,7 +64,7 @@ import { signedWorkDaysBetween } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
 import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
-import { withTransaction } from '@/state/batchTransaction';
+import { newRowNames, newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
 import { requestRelationAssign } from '@/state/relationActions';
 import {
   appendGhostRow,
@@ -73,11 +73,7 @@ import {
   hasGhostRow,
   intentsTouchGhost,
   isGhostTaskId,
-  lastTaskRow,
-  retargetGhostIntents,
 } from '@/engine/taskGrid/ghostRow';
-import { buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, seedNewHourTaskFinish } from '@/utils/taskDefaults';
-import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
 import { useEffectiveDurationDisplay, useLagHoursPerDay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
@@ -175,14 +171,19 @@ function askActualStartAndRetry(
   errors: readonly CellValidationError[],
   run: (intents: readonly GridIntent[]) => GridResult<void, readonly CellValidationError[]>,
   onRetryError: (error: CellValidationError) => void,
+  newRowNames: ReadonlyMap<string, string> = new Map(),
 ): boolean {
   if (errors.length === 0 || errors.some(error => error.code !== 'actualStartRequired')) return false;
   const tasks = useAppStore.getState().tasks;
   const items = errors.flatMap((error) => {
-    const task = tasks.find(candidate => candidate.id === error.taskId);
+    const taskName = newRowNames.get(error.taskId ?? '')
+      ?? tasks.find(candidate => candidate.id === error.taskId)?.name;
     const value = error.value as { statusDate: string; latest: string };
-    return task ? [{ taskId: task.id, taskName: task.name, statusDate: value.statusDate, latest: value.latest }] : [];
+    return error.taskId && taskName !== undefined
+      ? [{ taskId: error.taskId, taskName, statusDate: value.statusDate, latest: value.latest }]
+      : [];
   });
+  if (items.length !== errors.length) return false;
   void askActualStart(items).then((answers) => {
     if (!answers) return;
     const withStarts: GridIntent[] = [...intents, ...items.map((item): CellEditIntent => ({
@@ -373,23 +374,10 @@ export function TaskGridSurface({
   // De spookregel onderaan (review 2026-10-06, punt 1; zie `engine/taskGrid/ghostRow.ts`). Alleen
   // in de boomweergave: daar is "onderaan" ook de plek waar de nieuwe taak landt.
   const showGhostRow = hasGhostRow(view);
-  const ghostTask = useMemo<Task>(() => {
-    const last = lastTaskRow(viewRows);
-    const parentId = last?.task.parentId ?? null;
-    const task = buildNewTask({ name: '' }, {
-      id: GHOST_TASK_ID,
-      parentId,
-      parentTask: parentId ? tasks.find(task => task.id === parentId) : undefined,
-      constructionMode,
-      time: createDefaultTaskTime(project.startDate || localTodayIso(), 5, newTaskTimeUnit(project), calendar),
-    });
-    // Ook het editorsjabloon volgt profiel, eigen maatkeuze en vast werk, zoals de echte aanmaak.
-    const hoursPerDay = effHoursPerDay(calendar);
-    deriveScheduleDurationFromMinutes(task.time, hoursPerDay);
-    settleNewTaskMeasure(task, project, false, hoursPerDay);
-    seedNewHourTaskFinish(task, undefined, calendar);
-    return task;
-  }, [calendar, constructionMode, project, tasks, viewRows]);
+  const ghostTask = useMemo<Task>(
+    () => newRowTemplate({ calendar, constructionMode, project, tasks, viewRows }),
+    [calendar, constructionMode, project, tasks, viewRows],
+  );
   const gridRows = useMemo(
     () => (showGhostRow ? appendGhostRow(viewRows, ghostTask) : viewRows),
     [ghostTask, showGhostRow, viewRows],
@@ -523,43 +511,21 @@ export function TaskGridSurface({
     project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
     taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, showGhostRow, ghostTask,
   ]);
-  // Vastleggen op de spookregel: maak de taak (onderaan, op het niveau van de laatste taak) en schrijf
-  // de waarde er in ÉÉN undo-stap op. Weigert de transactie, dan verdwijnt de taak weer binnen
-  // dezelfde stap en is er per saldo niets gebeurd.
   const commitOnGhost = useCallback((
     intents: readonly GridIntent[],
     columnId: TaskColumnId | undefined,
   ): GridResult<void, readonly CellValidationError[]> => {
-    const wasDirty = useAppStore.getState().isDirty;
-    const box: { taskId: string; result: GridResult<void, readonly CellValidationError[]> | null } = {
-      taskId: '',
-      result: null,
-    };
-    withTransaction(() => {
-      const store = useAppStore.getState();
-      box.taskId = store.addTask({
-        name: tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
-        ...endOfListPosition(),
-      });
-      if (!box.taskId) return;
-      box.result = runGridMutation(
-        retargetGhostIntents(intents, box.taskId),
-        { ...progressEntryOptions(), recordHistory: false },
-      );
-      if (!box.result.ok) useAppStore.getState().deleteTask(box.taskId);
-    }, 'Taak toevoegen');
-    if (!box.taskId || !box.result?.ok) {
-      if (!wasDirty) useAppStore.setState({ isDirty: false });
-      return box.result && !box.result.ok
-        ? box.result
-        : { ok: false, errors: [{ code: 'invalid', messageKey: 'taskGrid.validation.invalid' }] };
-    }
-    selectTask(box.taskId, false);
-    if (columnId) pendingGhostSelectRef.current = { taskId: box.taskId, columnId };
+    const created = runGridMutationWithNewTasks(
+      intents, [GHOST_TASK_ID], tTask('defaultTask', { defaultValue: 'Nieuwe taak' }),
+      progressEntryOptions(),
+    );
+    if (!created.ok) return created;
+    selectTask(created.value[0], false);
+    if (columnId) pendingGhostSelectRef.current = { taskId: created.value[0], columnId };
     setEditing(null);
     setSurfaceError(null);
     return { ok: true, value: undefined };
-  }, [runGridMutation, selectTask, tTask]);
+  }, [selectTask, tTask]);
 
   const adapter = useMemo(() => createTaskGridAdapter({
     surfaceId,
@@ -839,7 +805,8 @@ export function TaskGridSurface({
     context: adapter.context,
     dateNotation,
     booleanLabels: { true: tCommon('yes'), false: tCommon('no') },
-  }), [adapter.context, adapter.descriptorsById, dateNotation, rowIndex, selection, tCommon, visibleColumnIds]);
+    ...(showGhostRow ? { newTaskTemplate: ghostTask } : {}),
+  }), [adapter.context, adapter.descriptorsById, dateNotation, ghostTask, rowIndex, selection, showGhostRow, tCommon, visibleColumnIds]);
 
   const handleCommand = useCallback((command: TaskGridCommand) => {
     if (command.kind === 'move') {
@@ -866,8 +833,6 @@ export function TaskGridSurface({
     if (command.kind === 'clear-cells') {
       if (!finishEditing()) return;
       const planned = planTaskGridClear(clipboardEnvironment());
-      // Wissen op de spookregel: daar staat nog niets, dus er valt ook niets te wissen.
-      if (planned.ok && intentsTouchGhost([planned.value])) return;
       if (!planned.ok) {
         setSurfaceError(validationMessage(planned.errors[0], 'taskGrid.validation.clearNotPossible'));
         return;
@@ -1363,9 +1328,11 @@ export function TaskGridSurface({
           copyTasks(undefined, copied.value.text);
         }}
         onPaste={event => {
+          if (!event.clipboardData.types.includes('text/plain')) return;
           if (!finishEditing()) return;
           const text = event.clipboardData.getData('text/plain');
-          if (pastesGridTaskCopy(useAppStore.getState().taskClipboard, text, activeDocumentId)) {
+          const taskClipboard = useAppStore.getState().taskClipboard;
+          if (pastesGridTaskCopy(taskClipboard, text, activeDocumentId)) {
             event.preventDefault();
             pasteTasks();
             return;
@@ -1377,11 +1344,20 @@ export function TaskGridSurface({
             return;
           }
           event.preventDefault();
-          const result = runGridMutation([planned.value], progressEntryOptions());
+          const newTaskIds = planned.value.newTaskIds ?? [];
+          const newTaskName = tTask('defaultTask', { defaultValue: 'Nieuwe taak' });
+          const run = (intents: readonly GridIntent[]): GridResult<void, readonly CellValidationError[]> => {
+            const created = runGridMutationWithNewTasks(intents, newTaskIds, newTaskName, progressEntryOptions());
+            if (!created.ok) return created;
+            setSurfaceError(null);
+            if (created.value.length > 0) selectTasks([...created.value], false, created.value[0]);
+            return { ok: true, value: undefined };
+          };
+          const result = run([planned.value]);
           if (!result.ok && !askActualStartAndRetry(
-            [planned.value], result.errors,
-            retryIntents => runGridMutation(retryIntents, progressEntryOptions()),
+            [planned.value], result.errors, run,
             error => setSurfaceError(validationMessage(error, 'taskGrid.validation.pasteFailed')),
+            newRowNames(planned.value, newTaskName),
           )) {
             setSurfaceError(validationMessage(result.errors[0], 'taskGrid.validation.pasteFailed'));
           }
