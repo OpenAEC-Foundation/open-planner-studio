@@ -1721,7 +1721,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(step.getState().fileFormat, 'ifc');
     await step.getState().saveFileAs();
     assert.equal(pickerCalls, 1, 'een IFC-document gebruikt de kiezer zoals main');
-    assert.deepEqual(errors(step), [], 'de kiezer gaf kopie.ifcx terug en had het al leeggemaakt: geen weigering (knownbug 2366)');
+    assert.deepEqual(errors(step), [], 'de kiezer gaf kopie.ifcx terug en had het al leeggemaakt: geen weigering');
     assert.equal(writes, 1, 'de planning staat als IFC in het gekozen bestand');
     await step.getState().openOpenedFile({ name: 'gevel.ifcx', content: '', bytes: facade, ref: null });
     await settledAfterOpen(step);
@@ -1772,7 +1772,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
   }
 });
 
-await check('browser (knownbug 2411, 2366): de opslaankiezer heeft het gekozen bestand al leeggemaakt; de app weigert die handle niet om een naam op .ifcx of om het open IFCX-model, maar schrijft wat gevraagd is', async () => {
+await check('browser: de opslaankiezer heeft het gekozen bestand al leeggemaakt; de app weigert die handle niet om een naam op .ifcx of om het open IFCX-model, maar schrijft wat gevraagd is', async () => {
   const win = window as unknown as Record<string, unknown>;
   const written = new Map<FileSystemFileHandle, string>();
   const pickedFile = (name: string, entry: object = {}) => {
