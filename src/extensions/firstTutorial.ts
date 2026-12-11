@@ -1,5 +1,6 @@
 import type { CatalogEntry, ExtensionStatus } from './types';
 import type { InstallOutcome } from './extensionService';
+import { catalogUpdateFor } from './extensionVersions';
 import { HOST_EVENTS, type HostTutorialRequest } from '@/services/extensionEvents';
 
 export const TUTORIALS_EXTENSION_ID = 'tutorials';
@@ -24,6 +25,8 @@ export interface FirstTutorialDeps {
   fetchCatalog(): Promise<void>;
   catalog(): { entries: readonly CatalogEntry[]; error: string | null };
   install(entry: CatalogEntry): Promise<InstallOutcome>;
+  installedVersion(id: string): string | null;
+  update(entry: CatalogEntry): Promise<InstallOutcome>;
   firstTutorialId(extensionId: string): string | null;
   emit(event: string, data: HostTutorialRequest): void;
   guideRunningFor(extensionId: string): boolean;
@@ -51,12 +54,18 @@ export async function startFirstTutorial(
     await deps.fetchCatalog();
     const { entries, error } = deps.catalog();
     const entry = entries.find(e => e.id === extensionId);
-    if (!entry) return { kind: 'unavailable', reason: error ? 'catalog-error' : 'no-entry' };
+    const installedVersion = status === null ? null : deps.installedVersion(extensionId);
 
-    const installed = await deps.install(entry);
-    if (installed === 'declined') return { kind: 'declined' };
-    if (installed === 'failed') return { kind: 'unavailable', reason: 'install-failed' };
-    await deps.whenSettled(extensionId);
+    if (installedVersion !== null && (!entry || catalogUpdateFor(installedVersion, entry).kind !== 'available')) {
+      await deps.enable(extensionId);
+      await deps.whenSettled(extensionId);
+    } else {
+      if (!entry) return { kind: 'unavailable', reason: error ? 'catalog-error' : 'no-entry' };
+      const installed = installedVersion === null ? await deps.install(entry) : await deps.update(entry);
+      if (installed === 'declined') return { kind: 'declined' };
+      if (installed === 'failed') return { kind: 'unavailable', reason: 'install-failed' };
+      await deps.whenSettled(extensionId);
+    }
     if (deps.extensionStatus(extensionId) !== 'enabled') return { kind: 'unavailable', reason: 'not-active' };
   }
 

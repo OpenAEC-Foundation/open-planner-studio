@@ -742,6 +742,25 @@ Bij een los `.js`-bestand mag het manifest als commentaarblok bovenaan:
 /** @manifest { "id": "mijn-extensie", "name": "Mijn Extensie", "version": "1.0.0", "apiVersion": "1.0", "minAppVersion": "0.0.0", "author": "Ik", "description": "…", "category": "Utility", "main": "main.js", "permissions": [] } */
 ````
 
+### Bijwerken vanuit de catalogus
+
+De app vergelijkt de geïnstalleerde `version` met de catalogusversie, numeriek per deel (`1.10.0` is
+nieuwer dan `1.9.0`, `1.2` is gelijk aan `1.2.0`). Alleen een nieuwere catalogusversie waarvan
+`minAppVersion` en `apiVersion` bij deze app passen, krijgt de knop **Bijwerken**; anders toont de kaart
+waarom niet. Een oudere of gelijke catalogusversie wordt nooit over een geïnstalleerde versie gezet.
+
+Bijwerken loopt door dezelfde route als installeren (download, `sha256`, manifestcontrole, exacte
+identiteit), plus drie eisen: de pakketversie is nieuwer dan de geïnstalleerde, en `minAppVersion` en
+`apiVersion` van het pakket passen al vóór het vervangen. De toestemmingsvraag komt alleen terug als
+het nieuwe manifest permissies opgeeft die het oude niet had, of als de catalogusentry geen `sha256`
+heeft. De ingeschakeld/uitgeschakeld-stand en `api.settings` (`ops-ext:<id>:…`) blijven bewaard. Faalt
+de download, de controle, het opslaan of de `onLoad` van de nieuwe versie, dan staat de oude versie weer
+in de opslag en draait ze zoals voorheen. Verhoog dus bij elke publicatie `version` in manifest én
+catalogus, en verwacht dat gebruikers een nieuwe permissie opnieuw moeten goedkeuren.
+
+Een ZIP of JS over een geïnstalleerde extensie vervangt haar ook, maar vraagt altijd toestemming en
+schakelt haar in.
+
 ## Beperkingen
 
 - Er is geen JavaScript-sandbox: extensie-code draait via `new Function(...)` en heeft toegang tot `window`, `document` en `fetch`. Permissies worden hard afgedwongen (default-deny) voor `ribbon`/`events`/`pdf-fonts`/`importSource`/`help`, in warn-modus voor `backstage`, en zijn voor `filesystem`/`network` puur informatief (geen technische grens). Installeer alleen extensies die je vertrouwt.

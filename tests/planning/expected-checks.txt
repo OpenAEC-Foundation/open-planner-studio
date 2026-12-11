@@ -100,6 +100,7 @@ check-ext-notify.ts matrix
 check-ext-parent.ts matrix
 check-ext-resourceids.ts matrix
 check-extension-lifecycle.ts matrix
+check-extension-update.ts matrix
 check-extension-validation.ts matrix
 check-external-lag-calendar.ts matrix
 check-external-lag-days.ts matrix
