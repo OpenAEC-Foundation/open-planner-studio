@@ -157,14 +157,19 @@ function pickViaInput(filters: FileFilter[], multiple: boolean): Promise<PickedW
   });
 }
 
-export async function pickFilesWeb(filters: FileFilter[], multiple: boolean): Promise<PickedWebFile[] | null> {
+export async function pickFilesWeb(
+  filters: FileFilter[], multiple: boolean, options?: { failOnSelectedReadError: boolean },
+): Promise<PickedWebFile[] | null> {
   if (hasFSA() && !platformRefusesReads && !featurePolicyBlocksFSA()) {
+    let selected = false;
     try {
       const handles = await window.showOpenFilePicker!({ multiple, types: toAcceptTypes(filters) });
+      selected = handles.length > 0;
       const picked: PickedWebFile[] = [];
       for (const handle of handles) picked.push({ file: await handle.getFile(), handle });
       return picked.length > 0 ? picked : null;
     } catch (err) {
+      if (selected && options?.failOnSelectedReadError) throw err;
       if (isAbort(err)) return null;
       if (isPlatformRefusal(err)) {
         platformRefusesReads = true;
