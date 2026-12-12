@@ -2,6 +2,7 @@ import { isRecord } from '@/utils/guards';
 import { checkValue, hasKey } from './fieldTable';
 import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas, type SchemaChoice } from './nodes';
 import { baselineCarriesCosts } from './fields/baselineFields';
+import { documentCarriesHouseStyle } from './fields/houseStyleFields';
 import type { IfcxErrorPlace, IfcxReadErrorCode } from './ifcxErrors';
 import { ATTRIBUTE, OPS_NAMESPACE } from './profile';
 import { LEGACY_DOCUMENT_SCHEMA, LEGACY_DOCUMENT_VALUE } from './legacyDocument';
@@ -39,13 +40,15 @@ function hasCanadianGeneration(value: unknown): boolean {
 export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>): SchemaChoice {
   let canadianGeneration = false;
   let baselineCosts = false;
+  let houseStyle = false;
   let contractWeeks = false;
   for (const [name, value] of attributes) {
+    if (name === ATTRIBUTE.document && documentCarriesHouseStyle(value)) houseStyle = true;
     if (name === ATTRIBUTE.document && isRecord(value) && (hasKey(value, 'showContractWeeks') || hasKey(value, 'contractStartDate'))) contractWeeks = true;
     if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;
     if (name === ATTRIBUTE.opsBaseline && baselineCarriesCosts(value)) baselineCosts = true;
   }
-  return { canadianGeneration, baselineCosts, contractWeeks };
+  return { canadianGeneration, baselineCosts, houseStyle, contractWeeks };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {

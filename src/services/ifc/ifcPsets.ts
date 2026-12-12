@@ -87,7 +87,7 @@ export const PROP = {
     'ShowContractWeeks', 'ContractStartDate',
     'ProjectStartDate', 'ProjectEndDate', 'CreatedAt', 'ModifiedAt', 'CompanyId', 'CompanyName', 'IfcSchemaConfirmed',
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
-    'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings',
+    'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings', 'LogoFormat', 'LogoData',
   ),
   StructureMeta: propNames('structure', 'structureUpdate'),
   TaskTypes: propNames('TaskTypes'),

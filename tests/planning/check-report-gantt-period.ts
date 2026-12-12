@@ -25,6 +25,7 @@ const eq = (msg: string, got: unknown, want: unknown) => {
 
 function fakeDraw2D(on: (d: Draw2D) => Partial<Draw2D>): Draw2D {
   const d: Draw2D = {
+    drawImage() {},
     font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline,
     setLineDash() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
     roundRect() {}, fillText() {},

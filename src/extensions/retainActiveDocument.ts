@@ -72,6 +72,8 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
     ...(active.project.showContractWeeks ? { showContractWeeks: true } : {}),
     ...(active.project.contractStartDate ? { contractStartDate: active.project.contractStartDate } : {}),
     ...(active.project.anchorsFromOpenDocuments ? { anchorsFromOpenDocuments: true } : {}),
+    ...(active.project.contact ? { contact: active.project.contact } : {}),
+    ...(active.project.logo ? { logo: active.project.logo } : {}),
   };
 
   const [sent] = withSourceFields([loaded.calendar], active.calendars, CALENDAR_SOURCE_FIELDS);

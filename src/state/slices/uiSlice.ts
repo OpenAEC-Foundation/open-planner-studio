@@ -139,6 +139,7 @@ export function createDefaultUI(): UIState {
     pendingRelationAssign: null,
     showFeedbackDialog: false,
     feedbackEmail: '',
+    houseStyle: {},
     feedbackDraft: null,
     showStructureDialog: false,
     traceMode: 'off',

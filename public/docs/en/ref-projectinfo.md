@@ -28,7 +28,7 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **Resource library** — which resource library the project is linked to. Choose from *none (standalone project)*, your existing libraries and *+ New resource library…*. Default: in *New project* the default library, in *Project settings* the current link. Effect: see [Using the resource library](docs://howto-resourcebibliotheek-gebruiken). With *+ New resource library…* you type a name in a field below; the library is only made at *Create* or *Apply*, so cancelling leaves nothing behind. A link in *Project settings* is only changed if you touch this field yourself.
 
-**Client/organization** — free text. Default: empty. Effect: goes into the IFC file and appears as *Company:* in the header of a report.
+**Company** — the organisation that makes the schedule. Default: in *New project* the company from the default house style, otherwise empty. Effect: goes into the IFC file and appears as *Company:* in the header of a report and at the start of the first contact line in the footer.
 
 **Start Date** — the start of the project. Default: in *New project* today. What the field does is below under *What the start date does*.
 
@@ -37,6 +37,8 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 **Default measure for new tasks** — Choose from *Day measure* and *Hour measure*. Default: *Day measure*. With the profile *Primavera P6* or *Microsoft Project* it is fixed on *Hour measure*. Effect: see [Plan a task in hours](docs://howto-taak-in-uren-plannen).
 
 **Calculation profile and options** — in *Project settings* the whole block, in *New project* only the drop-down *Calculation profile* with *Primavera P6*, *Microsoft Project* and *Open Planner Studio*. Default: *Open Planner Studio*. Choosing a profile also sets the default options of that profile. See [Calculation options and conventions](docs://ref-rekenopties-en-conventies).
+
+**House style: logo and contact details** — a collapsible block with *Address* (one line per address line), *Postal code*, *Town*, *Country*, *Phone*, *E-mail*, *Website* and *Logo*. Default: in *New project* a copy of the default house style from [App settings](docs://ref-instellingen), otherwise empty. Effect: the logo appears in the header of the Gantt chart and the contact details in the footer. The house style belongs to the project: it goes into the IFC file and a change here only affects this project. In *Project settings* there are two buttons: *Use the app default* puts the default house style in the form, *Make this the app default* makes the house style in this form the default for new projects. See [Setting up a house style](docs://howto-huisstijl-instellen).
 
 ## Only in Project settings
 
@@ -72,3 +74,4 @@ The start date is the anchor of the project. Three rules:
 - [Adding tasks and milestones](docs://howto-taken-en-mijlpalen-toevoegen): starting on the first tasks.
 - [Generating holidays and the construction holiday](docs://howto-feestdagen-genereren): the holiday set in detail.
 - [Choosing the IFC schema](docs://howto-ifc-schema-kiezen): saving for a building model in IFC4.
+- [Setting up a house style](docs://howto-huisstijl-instellen): logo and contact details in the report.

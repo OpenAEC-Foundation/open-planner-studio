@@ -1,36 +1,6 @@
 import type { RenderReportResult } from '@/services/print/printPreview';
-import type { TileLayout } from '@/services/print/tileLayout';
+import { pageWindows, type PageWindow, type TileLayout } from '@/services/print/tileLayout';
 import { clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, reportFontClass, type RecordedReport, type SvgOp } from '@/services/pdf/svgDraw2d';
-
-interface PageWindow {
-  srcX: number;
-  srcY: number;
-  srcW: number;
-  srcH: number;
-  dstX: number;
-  dstY: number;
-}
-
-export function pageWindows(layout: TileLayout, pageIndex: number): PageWindow[] {
-  const total = layout.rows * layout.cols;
-  if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= total) return [];
-  const row = layout.bodyRows[Math.floor(pageIndex / layout.cols)];
-  const column = layout.columns[pageIndex % layout.cols];
-  if (!row || !column) return [];
-  const windows: PageWindow[] = [];
-  const push = (srcX: number, srcY: number, srcW: number, srcH: number, dstX: number, dstY: number) => {
-    if (srcW > 0 && srcH > 0) windows.push({ srcX, srcY, srcW, srcH, dstX, dstY });
-  };
-  for (const win of column.xWindows) {
-    if (layout.repeatHeaderPx > 0) push(win.srcX, 0, win.srcW, layout.repeatHeaderPx, win.pageX, layout.marginPt);
-    push(win.srcX, row.srcY, win.srcW, row.srcH, win.pageX, layout.bodyTopPt);
-  }
-  if (layout.repeatFooterPx > 0) {
-    push(layout.footerWindow.srcX, layout.repeatFooterSrcY, layout.footerWindow.srcW, layout.repeatFooterPx,
-      layout.footerWindow.pageX, layout.footerTopPt);
-  }
-  return windows;
-}
 
 export function pageLabel(layout: TileLayout, pageIndex: number): { text: string; x: number; y: number } {
   return {
