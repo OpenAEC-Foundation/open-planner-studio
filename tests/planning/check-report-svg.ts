@@ -290,6 +290,11 @@ for (const [label, options, rh, rf] of [
   ok(nested === windows.length, `blad: één geneste svg per venster (${nested} ↔ ${windows.length})`);
   ok(windows.length === 3, `blad: kop, body en voet als venster (kreeg ${windows.length})`);
   const label = pageLabel(layout, 0);
+  for (const page of [0, total - 1]) {
+    const sheet = reportPageSvg(recording, layout, page, { rtl: true });
+    ok(sheet.split('Made with Open Planner Studio by OpenAEC Foundation').length === 2,
+      `blad ${page + 1}: één Engelse vermelding, ook bij een rechts-naar-linksrapport`);
+  }
   ok(label.text === `1 / ${total}` && svg0.includes(`>1 / ${total}</text>`), 'blad: paginanummer zoals de PDF');
   ok(svg0.includes('Bouw &amp; &lt;Co&gt; "BV"') && !svg0.includes('<Co>'), 'blad: tekst ge-escapet');
   ok(svg0.includes(`<rect width="${r2(layout.pageWidthPt)}" height="${r2(layout.pageHeightPt)}" fill="#ffffff"/>`), 'blad: wit papier, ook in donker thema');

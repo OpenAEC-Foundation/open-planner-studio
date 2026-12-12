@@ -12,7 +12,7 @@ import { appLog } from '@/services/debug/appLog';
 import type { Draw2D, ReportImage } from '@/services/pdf/draw2d';
 import { logoBytes } from '@/utils/houseStyle';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerRelayoutWidth, pageWindows, reportTileInput, type PaginateMode } from './tileLayout';
+import { computeTileLayout, footerRelayoutWidth, pageImprint, pageWindows, reportTileInput, type PaginateMode } from './tileLayout';
 import type { Orientation, PaperSize } from './paperSizes';
 
 interface VectorPaginateOptions {
@@ -38,7 +38,7 @@ interface ArabicFontBytes {
   bold: Uint8Array;
 }
 
-const PAGE_NUMBER_FONT_KEY = 'FP';
+const MARGIN_FONT_KEY = 'FP';
 
 export class VectorUnsupportedError extends Error {
   readonly codepoints: number[];
@@ -238,9 +238,11 @@ export async function paginateVectorToPdfBytes(
   };
 
   const regularFk = fontkit.create(fontBytes.regular);
+  const credit = pageImprint(layout);
+  const marginFont = await doc.embedFont(StandardFonts.Helvetica);
   const pageNumberFont = [...'0123456789 /'].every(c => regularFk.hasGlyphForCodePoint(c.codePointAt(0)!))
     ? undefined
-    : await doc.embedFont(StandardFonts.Helvetica);
+    : marginFont;
   for (let pageIndex = 1; pageIndex <= totalPages; pageIndex++) {
     const page = doc.addPage([pageW, pageH]);
     const leaf = page.node;
@@ -263,11 +265,17 @@ export async function paginateVectorToPdfBytes(
     const labelW = labelFont.widthOfTextAtSize(label, 8);
     const labelX = (pageW - marginPt) - labelW;
     const labelYUp = marginPt * 0.5;
-    if (pageNumberFont) leaf.setFontDictionary(PDFName.of(PAGE_NUMBER_FONT_KEY), pageNumberFont.ref);
+    leaf.setFontDictionary(PDFName.of(MARGIN_FONT_KEY), marginFont.ref);
     pageOps.push(
+      setFillingRgbColor(7 / 15, 7 / 15, 7 / 15),
+      beginText(),
+      setFontAndSize(MARGIN_FONT_KEY, credit.size),
+      setTextMatrix(1, 0, 0, 1, credit.x, pageH - credit.y),
+      showText(marginFont.encodeText(credit.text)),
+      endText(),
       setFillingRgbColor(0.6, 0.6, 0.6),
       beginText(),
-      setFontAndSize(pageNumberFont ? PAGE_NUMBER_FONT_KEY : 'F0', 8),
+      setFontAndSize(pageNumberFont ? MARGIN_FONT_KEY : 'F0', 8),
       setTextMatrix(1, 0, 0, 1, labelX, labelYUp),
       showText(labelFont.encodeText(label)),
       endText(),

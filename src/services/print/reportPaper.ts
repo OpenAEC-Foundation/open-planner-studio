@@ -1,5 +1,5 @@
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { pageWindows, type PageWindow, type TileLayout } from '@/services/print/tileLayout';
+import { pageImprint, pageWindows, type PageWindow, type TileLayout } from '@/services/print/tileLayout';
 import { clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, reportFontClass, type RecordedReport, type SvgOp } from '@/services/pdf/svgDraw2d';
 
 export function pageLabel(layout: TileLayout, pageIndex: number): { text: string; x: number; y: number } {
@@ -52,8 +52,10 @@ export function reportPageSvg(
     parts.push(...body);
     parts.push('</svg>');
   }
+  const credit = pageImprint(layout);
   const label = pageLabel(layout, pageIndex);
   parts.push(
+    `<text x="${num(credit.x)}" y="${num(credit.y)}" direction="ltr" lang="en" fill="#777777" style="font:${credit.size}px Helvetica, Arial, sans-serif">${credit.text}</text>`,
     `<text x="${num(label.x)}" y="${num(label.y)}" text-anchor="${options.rtl ? 'start' : 'end'}" fill="#999999"`
       + ` style="font:${options.pageLabelFont ?? '8px InterPDF, sans-serif'};font-kerning:none">${label.text}</text>`,
   );

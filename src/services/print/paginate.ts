@@ -1,5 +1,5 @@
 import { buildImagePdf, type PdfImagePage } from '@/utils/miniPdf';
-import { computeTileLayout, pageWindows, type PaginateMode } from './tileLayout';
+import { computeTileLayout, pageImprint, pageWindows, type PaginateMode } from './tileLayout';
 import type { Orientation, PaperSize } from './paperSizes';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 
@@ -48,6 +48,12 @@ function paginateCanvasToTile(
     drawTile(ctx, canvas, srcScale, win.srcX, win.srcY, win.srcW, win.srcH,
       win.dstX * pxPt, win.dstY * pxPt, win.srcW * layout.scale * pxPt, win.srcH * layout.scale * pxPt);
   }
+  const credit = pageImprint(layout);
+  ctx.direction = 'ltr';
+  ctx.fillStyle = '#777777';
+  ctx.font = `${credit.size * pxPt}px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(credit.text, credit.x * pxPt, credit.y * pxPt);
   ctx.fillStyle = '#999999';
   ctx.font = `${Math.round(8 * pxPt)}px sans-serif`;
   ctx.textAlign = 'right';

@@ -24,6 +24,15 @@ export function printableWidthLogicalPx(
 
 export const PAGE_NUMBER_PT = 14;
 
+export function pageImprint(layout: TileLayout) {
+  return {
+    text: 'Made with Open Planner Studio by OpenAEC Foundation',
+    x: layout.marginPt,
+    y: layout.pageHeightPt - Math.max(5, layout.marginPt * 0.5),
+    size: 7,
+  };
+}
+
 const MAX_TIMELINE_COLUMNS = 32;
 
 interface TileLayoutInput {
