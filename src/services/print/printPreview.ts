@@ -37,9 +37,8 @@ import type { BarColorContext } from '@/engine/view/barColorCategories';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { BarColorSelection } from '@/types/barColor';
-import type { ViewRow } from '@/engine/view/visibleRows';
 import type { RowAssignment, RowCurve } from '@/engine/reports/resourceGantt';
-import { taskTreeRows } from '@/engine/reports/reportPeriodRows';
+import { taskTreeRows, type GanttReportRow } from '@/engine/reports/reportPeriodRows';
 import { formatReportNumber } from '@/utils/reportNumber';
 import { baselineReach, type BaselineOverlay } from '@/types/baseline';
 import {
@@ -280,6 +279,7 @@ const AUTO_COLUMN_HEADER: Record<AutoColumnKey, keyof TableHeaderLabels> = {
 
 interface PrintRow {
   kind: 'task' | 'group';
+  phasePath?: string[];
   task?: Task;
   depth: number;
   label?: string;
@@ -289,13 +289,14 @@ interface PrintRow {
 
 export function buildPrintRows(
   tasks: Task[],
-  rows: ViewRow[] | undefined,
+  rows: GanttReportRow[] | undefined,
   rowAssignments?: ReadonlyMap<string, RowAssignment>,
 ): PrintRow[] {
   const printRows: PrintRow[] = [];
   for (const row of rows ?? taskTreeRows(tasks)) {
     if (row.kind === 'task') printRows.push({ kind: 'task', task: row.task, depth: row.depth, assignment: rowAssignments?.get(row.rowKey) });
     else if (row.kind === 'milestones') for (const task of row.tasks) printRows.push({ kind: 'task', task, depth: row.depth });
+    else if (row.kind === 'phase') printRows.push({ kind: 'group', depth: 0, label: row.path.join(' › '), phasePath: row.path });
     else printRows.push({ kind: 'group', depth: row.depth, label: row.label, count: row.count });
   }
   return printRows;
@@ -305,12 +306,22 @@ function groupBandLabel(row: PrintRow): string {
   return `${row.label ?? ''}${row.count !== undefined ? ` (${row.count})` : ''}`;
 }
 
+function phaseLabel(d2d: Draw2D, row: PrintRow, width: number): string {
+  const full = row.label ?? '';
+  if (!row.phasePath || d2d.measureText(full).width <= width) return full;
+  const last = row.phasePath.at(-1) ?? '';
+  const short = row.phasePath.length > 2 ? `${row.phasePath[0]} › … › ${last}` : full;
+  if (d2d.measureText(short).width <= width) return short;
+  return ellipsize(d2d, row.phasePath.length > 1 ? `… › ${last}` : last, width);
+}
+
 export function measureTaskNameColumnWidth(
   printRows: PrintRow[],
   measure: (text: string, bold: boolean) => number,
 ): number {
   let needed = 0;
   for (const row of printRows) {
+    if (row.phasePath) continue;
     const bold = row.kind === 'group' || (row.task?.childIds.length ?? 0) > 0;
     const text = row.kind === 'group' ? groupBandLabel(row) : (row.task?.name ?? '');
     const indent = row.depth * NAME_INDENT_PER_LEVEL;
@@ -636,7 +647,7 @@ export interface PrintOptions {
   baselineOverlay?: BaselineOverlay;
   baselineComparisons?: { slot: 1 | 2; overlay: BaselineOverlay }[];
   baselineNames?: Partial<Record<BaselineSlot, string>>;
-  rows?: ViewRow[];
+  rows?: GanttReportRow[];
   pageBreakBeforeGroups?: boolean;
   footerLayoutWidth?: number;
   barColorsLegendLabels?: {
@@ -996,7 +1007,8 @@ export function renderReport(
 
   const cols = m.cols;
 
-  const breakOffsets = printRows.map((_, i) => m.totalHeaderHeight + (i + 1) * m.rowHeight);
+  const breakOffsets: number[] = [];
+  for (let i = 0; i < printRows.length; i++) if (!printRows[i].phasePath) breakOffsets.push(rowToY(i + 1));
   const forcedBreakOffsets = options.pageBreakBeforeGroups
     ? printRows.flatMap((row, i) => (row.kind === 'group' && i > 0 && printRows[i - 1].kind !== 'group' ? [m.totalHeaderHeight + i * m.rowHeight] : []))
     : undefined;
@@ -1135,6 +1147,7 @@ export function renderReport(
     const y = rowToY(i) + barOffset;
 
     if (row.kind === 'group') {
+      if (row.phasePath) continue;
       d2d.fillStyle = PRINT_COLORS.gridWeekend;
       d2d.fillRect(m.tableWidth, rowToY(i), canvasWidth - m.tableWidth, m.rowHeight);
       if (options.showTaskNames) {
@@ -1535,7 +1548,7 @@ function drawTimelineHeader(
   const top = m.projectHeaderHeight;
   const h = m.timelineHeaderHeight;
   const monthRowH = h / 2;
-  const weekRowH = h / 2;
+  const showDays = zoom > 15 && timelineDates.length <= MAX_DAILY_GRID_STEPS;
 
   const todayLabel = reserveTodayLabel(d2d, m, canvasWidth, options, todayX);
   const statusLabel = statusLineX === null
@@ -1606,6 +1619,7 @@ function drawTimelineHeader(
     monthCursor = nextMonth;
   }
 
+  const weekRowH = showDays || todayLabel || statusLabel ? m.s(12) : h / 2;
   if (zoom * (compressed ? 5 : 7) >= 1 && calendarDays <= MAX_DAILY_GRID_STEPS * 7) {
     const firstWeekOffset = (weekStartDow - isoDayOfWeek(minDate) + 7) % 7;
     let weekCursor = addCalendarDays(minDate, firstWeekOffset);
@@ -1637,7 +1651,7 @@ function drawTimelineHeader(
     }
   }
 
-  if (zoom > 15 && timelineDates.length <= MAX_DAILY_GRID_STEPS) {
+  if (showDays) {
     for (const date of timelineDates) {
       const x = dateToX(date);
       const dow = isoDayOfWeek(date);
@@ -1756,13 +1770,14 @@ function drawTaskTable(
 
     if (row.kind === 'group') {
       const indent = row.depth * m.s(NAME_INDENT_PER_LEVEL);
-      d2d.fillStyle = PRINT_COLORS.summary;
-      d2d.font = m.font(9, true);
+      d2d.fillStyle = row.phasePath ? PRINT_COLORS.textSecondary : PRINT_COLORS.summary;
+      d2d.font = m.font(9, !row.phasePath);
       d2d.textAlign = 'left';
       d2d.textBaseline = 'middle';
       const nameX = cols.name.x + cellPad + indent;
       const nameAvail = cols.name.x + cols.name.w - m.s(NAME_RIGHT_PAD) - nameX;
-      d2d.fillText(ellipsize(d2d, groupBandLabel(row), nameAvail), nameX, textY);
+      if (row.phasePath) d2d.fillText(phaseLabel(d2d, row, m.tableWidth - 2 * cellPad), cellPad, textY);
+      else d2d.fillText(ellipsize(d2d, groupBandLabel(row), nameAvail), nameX, textY);
       d2d.textAlign = 'left';
       d2d.textBaseline = 'alphabetic';
       continue;

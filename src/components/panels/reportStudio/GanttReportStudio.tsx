@@ -38,11 +38,11 @@ import { fieldsAreDefault, useStudioSettings, type StudioSettingKey } from './us
 import { useStudioPrintOptions, type StudioFont } from './useStudioPrintOptions';
 import type { StudioRowSource } from './studioRowSource';
 import {
-  layoutReportPatch, reportBarColors, reportTaskSource, taskSourceFromKey, taskSourceKey, taskSourcePatch, type ReportTaskSource,
+  layoutReportPatch, reportBarColors, reportTaskSource, taskSourceFromKey, taskSourceKey, taskSourcePatch, type GanttTaskSource,
 } from './reportLayouts';
 import { useReportLayouts } from './useReportLayouts';
 import { computeLayoutReportRows, groupIsMultiBand, resourceBandShape } from '@/engine/reports/layoutReport';
-import { leavesOutsidePeriod, taskInPeriod, treeRowsInPeriod } from '@/engine/reports/reportPeriodRows';
+import { leavesOutsidePeriod, selectedReportRows, taskInPeriod, treeRowsInPeriod } from '@/engine/reports/reportPeriodRows';
 import type { ReportingPeriod } from '@/engine/reports/reportingPeriod';
 import { computeViewRows, type ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
@@ -85,7 +85,7 @@ const daySliderPos = (px: number) => Math.round(
 const daySliderValue = (pos: number) => REPORT_MIN_DAY_WIDTH * (REPORT_MAX_ZOOM / REPORT_MIN_DAY_WIDTH) ** (pos / DAY_SLIDER_STEPS);
 
 const STEP_KEYS: Record<StudioStepId, readonly StudioSettingKey[]> = {
-  tasks: ['followView', 'layoutId', 'reportType', 'period', 'legacyResourcePeriod', 'resourceGantt'],
+  tasks: ['followView', 'selectedOnly', 'layoutId', 'reportType', 'period', 'legacyResourcePeriod', 'resourceGantt'],
   columns: ['columns', 'truncateTaskNames', 'taskNameColumnWidth'],
   bars: ['showTaskNames', 'showBarDates', 'showCompletion', 'showFloat', 'showBaselineOverlay', 'barColors', 'showDeps', 'showCritical', 'statusLine', 'showWeekends', 'compressNonWorkdays'],
   page: ['paperSize', 'orientation', 'autoFit', 'customZoom', 'timelineColumns', 'reportFontFamily', 'reportFontScale'],
@@ -128,6 +128,7 @@ export function GanttReportStudio() {
   const project = useAppStore(s => s.project);
 
   const viewRows = useAppStore(s => s.viewRows);
+  const selectedIds = useAppStore(s => s.selectedTaskIds);
   const view = useAppStore(s => s.view);
   const viewGroup = view.group;
   const collapsedTaskIds = useAppStore(s => s.ui.collapsedTaskIds);
@@ -242,6 +243,10 @@ export function GanttReportStudio() {
   }) : null), [chosenLayout, tasks, layoutCtx, resourceTypeLabels, resourceOptions.includeUnassigned,
     resourceOptions.groupByType, periodWindow, locale]);
   const { rowSource, outsidePeriod } = useMemo(() => {
+    if (source.kind === 'selected') {
+      const { rows, outsidePeriod } = selectedReportRows(tasks, selectedIds, periodWindow);
+      return { rowSource: { rows, multiBand: false, resource: null, window: periodWindow }, outsidePeriod };
+    }
     const base: Omit<StudioRowSource, 'window'> = layoutRows ? {
       rows: layoutRows.rows,
       multiBand: layoutRows.multiBand,
@@ -271,13 +276,13 @@ export function GanttReportStudio() {
       rows = treeRowsInPeriod(tasks, periodWindow);
     }
     return { rowSource: { ...base, rows, window: periodWindow }, outsidePeriod: leavesOutsidePeriod(tasks, periodWindow, passes) };
-  }, [layoutRows, resourceOptions, periodWindow, source.kind, viewRows, viewGroup, tasks, view, collapsedTaskIds,
+  }, [layoutRows, resourceOptions, periodWindow, source.kind, selectedIds, viewRows, viewGroup, tasks, view, collapsedTaskIds,
     activityCodeTypes, customFieldDefs, resources, assignments, chosenLayout, layoutCtx]);
   const multiBand = rowSource.multiBand;
   const resourceResult = rowSource.resource?.result ?? null;
   const fileName = `${fileBase}-${t(resourceResult ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt')}.pdf`;
 
-  const chooseSource = useCallback((next: ReportTaskSource) => {
+  const chooseSource = useCallback((next: GanttTaskSource) => {
     if (taskSourceKey(next) === sourceKey) return;
     patch(taskSourcePatch(next), 'taskSource');
   }, [sourceKey, patch]);
@@ -431,6 +436,7 @@ export function GanttReportStudio() {
   );
 
   const [exportBusy, setExportBusy] = useState(false);
+  const emptySelection = source.kind === 'selected' && !rowSource.rows?.length;
   const [errorPulse, setErrorPulse] = useState(0);
   const exportPendingRef = useRef(false);
   const latest = useRef({ options, tasks, sequences, calendar, projectName, settings, fileName, loadedFont });
@@ -442,7 +448,7 @@ export function GanttReportStudio() {
       return;
     }
     const cur = latest.current;
-    if (!cur.options) return;
+    if (!cur.options || (cur.settings.selectedOnly && !cur.options.rows?.length)) return;
     setExportBusy(true);
     try {
       const bytes = await buildGanttReportPdf({
@@ -526,8 +532,10 @@ export function GanttReportStudio() {
     paper: paperSizeLabel(settings.paperSize),
     orientation: t(settings.orientation === 'landscape' ? 'studio.page.landscape' : 'studio.page.portrait').toLocaleLowerCase(i18n.language),
   });
-  const shownRows = rowSource.rows ? rowSource.rows.length : tasks.length;
+  const shownRows = source.kind === 'selected' ? rowSource.rows?.filter(r => r.kind === 'task').length ?? 0
+    : rowSource.rows ? rowSource.rows.length : tasks.length;
   const sourceSummary = chosenLayout ? t('studio.tasks.summaryLayout', { layout: chosenLayout.name, count: shownRows })
+    : source.kind === 'selected' ? t('studio.tasks.summarySelected', { count: shownRows })
     : source.kind === 'view' ? t('studio.tasks.summaryView', { count: shownRows }) : t('studio.tasks.summaryAll', { count: shownRows });
   const rowsSummary = periodWindow
     ? [sourceSummary, `${dd.date(periodWindow.from)} – ${dd.date(periodWindow.to)}`].join(listSep)
@@ -643,10 +651,12 @@ export function GanttReportStudio() {
             <StudioChoiceGroup
               ariaLabel={t('studio.tasks.title')}
               value={sourceKey}
-              onChange={key => chooseSource(taskSourceFromKey(key))}
+              onChange={key => chooseSource(key === 'selected' ? { kind: 'selected' } : taskSourceFromKey(key))}
               options={[
                 { value: 'all', title: t('studio.tasks.all'), text: t('studio.tasks.allText'), count: tasks.length },
                 { value: 'view', title: t('studio.tasks.view'), text: t('studio.tasks.viewText'), count: viewRows.length },
+                { value: 'selected', title: t('studio.tasks.selected'), count: selectedIds.length,
+                  text: t(selectedIds.length ? 'studio.tasks.selectedText' : 'studio.tasks.selectFirst') },
                 ...layouts.map((layout, i) => ({
                   value: taskSourceKey({ kind: 'layout', id: layout.id }),
                   title: layout.name,
@@ -1161,7 +1171,7 @@ export function GanttReportStudio() {
                 <span className="rs-foot-label">{t('studio.export.file')}</span>
                 <span className="rs-foot-name">{fileName}</span>
               </div>
-              <button type="submit" className="btn btn--primary w-full" aria-busy={exportBusy} title={exportTitle} data-rs-export>
+              <button type="submit" className="btn btn--primary w-full" disabled={emptySelection} aria-busy={exportBusy} title={exportTitle} data-rs-export>
                 {exportIcon}
                 {exportLabel}
               </button>
@@ -1176,6 +1186,7 @@ export function GanttReportStudio() {
           type="button"
           className="btn btn--primary rs-fab"
           onClick={exportPdf}
+          disabled={emptySelection}
           aria-busy={exportBusy}
           title={exportTitle}
           data-rs-fab-export

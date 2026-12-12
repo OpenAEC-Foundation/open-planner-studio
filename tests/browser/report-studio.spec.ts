@@ -86,11 +86,13 @@ async function exportStudioPdf(page: Page, name: RegExp): Promise<Uint8Array> {
 
 test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk inklappen', async ({ page, ops: _ops }) => {
   test.slow();
-  await seedProject(page, [
+  const [foundation] = await seedProject(page, [
     { name: 'Fundering storten', start: '2026-09-07', finish: '2026-09-18', durationDays: 10 },
     { name: 'Wanden metselen', start: '2026-09-21', finish: '2026-10-09', durationDays: 15 },
   ], 'Rapportstudio');
 
+  await page.locator(`[data-task-grid-surface-id="gantt-task-grid"] [data-grid-row-key="${foundation}"] [data-grid-column-id="task.name"]`).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().selectedTaskIds)).toEqual([foundation]);
   await page.getByRole('button', { name: /^(Report|Rapport)$/ }).click();
   const studio = page.locator('[data-rs-studio]');
   await expect(studio).toBeVisible();
@@ -101,6 +103,19 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
 
   await expect(page.locator('[data-rs-step-body="tasks"]')).toBeVisible();
   await expect(page.locator('[data-rs-paper-hint]')).toBeVisible();
+
+  const selectedTasks = page.locator('[data-rs-step-body="tasks"] [data-rs-value="selected"]');
+  await expect(selectedTasks.locator('.rs-count')).toHaveText('1');
+  await selectedTasks.click();
+  await expect(page0.getByText('Wanden metselen', { exact: true })).toHaveCount(0);
+  await expect(page0.getByText('Fundering storten', { exact: true }).first()).toBeAttached();
+  await expect(page.locator('[data-rs-export]')).toBeEnabled();
+  await page.evaluate(() => window.__OPS__!.store.getState().deselectAll());
+  await expect(page.locator('[data-rs-export]')).toBeDisabled();
+  await expect(selectedTasks).toHaveAttribute('aria-checked', 'true');
+  await expect(page0.getByText('Fundering storten', { exact: true })).toHaveCount(0);
+  await page.locator('[data-rs-step-body="tasks"] [data-rs-value="all"]').click();
+  await expect(page0.getByText('Wanden metselen', { exact: true }).first()).toBeAttached();
 
   const sheet = page.locator('[data-preview-page="0"]');
   const sheetBox = (await sheet.boundingBox())!;

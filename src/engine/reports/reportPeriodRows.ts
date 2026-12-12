@@ -1,8 +1,11 @@
 import type { Task } from '@/types/task';
 import { leavesWithAncestors, type ViewRow } from '@/engine/view/visibleRows';
 import { isLeafTask } from '@/utils/taskHierarchy';
+import { ancestorIds, flattenOrder } from '@/utils/wbs';
 import type { ResolvedPeriod } from './reportingPeriod';
 import { overlapsWindow, taskFinish, taskStart } from './reportCommon';
+
+export type GanttReportRow = ViewRow | { kind: 'phase'; path: string[] };
 
 export function taskTreeRows(tasks: readonly Task[]): ViewRow[] {
   const childrenOf = new Map<string, Task[]>();
@@ -38,6 +41,33 @@ export function taskInPeriod(task: Task, period: ResolvedPeriod): boolean {
 export function treeRowsInPeriod(tasks: readonly Task[], period: ResolvedPeriod): ViewRow[] {
   const selected = leavesWithAncestors(tasks, task => taskInPeriod(task, period));
   return taskTreeRows(tasks).filter(row => row.kind === 'task' && selected.has(row.task.id));
+}
+
+export function selectedReportRows(tasks: readonly Task[], ids: readonly string[], period?: ResolvedPeriod) {
+  const rows: GanttReportRow[] = [];
+  let outsidePeriod = 0;
+  if (!ids.length) return { rows, outsidePeriod };
+  const chosen = new Set(ids);
+  const byId = new Map(tasks.map(t => [t.id, t]));
+  let previous: Task | undefined;
+  for (const task of flattenOrder(tasks)) {
+    if (!chosen.has(task.id)) continue;
+    if (period && !taskInPeriod(task, period)) {
+      outsidePeriod++;
+      continue;
+    }
+    if (task.parentId && previous?.parentId !== task.parentId && previous?.id !== task.parentId) {
+      const path: string[] = [];
+      for (const id of ancestorIds(task.id, id => byId.get(id)?.parentId)) {
+        const parent = byId.get(id);
+        if (parent) path.push(parent.name);
+      }
+      if (path.length) rows.push({ kind: 'phase', path: path.reverse() });
+    }
+    rows.push({ kind: 'task', task, depth: 0, dimmed: false, rowKey: task.id });
+    previous = task;
+  }
+  return { rows, outsidePeriod };
 }
 
 export function leavesOutsidePeriod(

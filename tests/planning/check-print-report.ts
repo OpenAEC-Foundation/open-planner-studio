@@ -142,6 +142,14 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(texts.some(t => t.text === 'Januari 2026'), 'de laatste dag van december verdringt het opschrift van de volle maand januari niet');
 }
 {
+  const { texts, dims } = record(FIX_TASKS, [], cal, baseOptions({
+    autoFit: true, reportFontScale: 100, timeWindow: { from: '2026-03-02', to: '2026-03-08' },
+  }));
+  const week = texts.find(t => t.text === 'W10');
+  const day = texts.find(t => t.text === '2' && t.x > dims.tableWidth && t.y < dims.headerHeight);
+  ok(!!week && !!day && day.y - week.y >= 13, 'het dagnummer aan het begin van de week blijft vrij van het weeknummer');
+}
+{
   const { texts } = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ rows: viewRows }));
   ok(!texts.some(t => t.text.includes('Gefilterde taak')), 'volg-weergave: gefilterde taak komt nergens voor');
   ok(texts.some(t => t.text === 'Metselaar (1)'), 'volg-weergave: groepsband-label met count aanwezig');

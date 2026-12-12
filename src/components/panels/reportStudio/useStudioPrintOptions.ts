@@ -87,6 +87,7 @@ export function useStudioPrintOptions(
   }), [t, tTask]);
 
   const reportRows = rowSource.rows;
+  const noSelection = useAppStore(s => settings.selectedOnly && !s.selectedTaskIds.length);
   const resource = rowSource.resource;
   const rowFields = useMemo(
     () => studioRowPrintFields(rowSource, { showDeps: settings.showDeps, showCritical: settings.showCritical }),
@@ -178,7 +179,7 @@ export function useStudioPrintOptions(
       contactLines: contactLines,
       taskNameColumnWidth: settings.truncateTaskNames ? settings.taskNameColumnWidth : (autoNameWidth ?? settings.taskNameColumnWidth),
       labels: {
-        noTasks: resource && tasks.length > 0
+        noTasks: noSelection ? t('studio.tasks.selectFirst') : resource && tasks.length > 0
           ? (resource.result.counts.inPeriod === 0 && resource.result.counts.outsidePeriod > 0 ? t('resourceGantt.emptyPeriod') : t('resourceGantt.empty'))
           : rowSource.window && tasks.length > 0 && reportRows?.length === 0 ? t('resourceGantt.emptyPeriod') : t('noTasks'),
         printed: t('printed'),
@@ -248,7 +249,7 @@ export function useStudioPrintOptions(
         categoriesMore: (count: number) => t('legend.categoriesMore', { count }),
       },
     };
-  }, [fontReady, settings.showFloat, settings.showWeekends, settings.showLegend,
+  }, [fontReady, noSelection, settings.showFloat, settings.showWeekends, settings.showLegend,
     settings.showTaskNames, settings.showCompletion, settings.showBarDates, barDateWords, i18n, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,

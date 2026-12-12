@@ -510,7 +510,11 @@
       "appliedBars": "{{layout}}: balkopties overgenomen.",
       "appliedBoth": "{{layout}}: kolommen en balkopties overgenomen.",
       "resourceGroup": "Per resource",
-      "typeLevelFromLayout": "De layout groepeert al op resourcetype."
+      "typeLevelFromLayout": "De layout groepeert al op resourcetype.",
+      "selected": "Geselecteerde taken",
+      "selectedText": "Alleen je selectie. Bovenliggende fasen staan in lichtgrijs boven de taken.",
+      "selectFirst": "Selecteer eerst één of meer taken in de planning.",
+      "summarySelected": "Geselecteerde taken ({{count}})"
     },
     "columns": {
       "summary_one": "{{count}} kolom",

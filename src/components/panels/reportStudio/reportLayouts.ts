@@ -6,26 +6,31 @@ import type { ReportSettings, ReportTaskSource } from '@/utils/reportSettings';
 import { reportColumnsFromGrid } from './reportColumns';
 
 export type { ReportTaskSource };
+export type GanttTaskSource = ReportTaskSource | { kind: 'selected' };
+type GanttSourceSettings = Pick<ReportSettings, 'reportType' | 'layoutId' | 'followView' | 'selectedOnly'>;
 
-export function reportTaskSource(settings: Pick<ReportSettings, 'reportType' | 'layoutId' | 'followView'>): ReportTaskSource {
+export function reportTaskSource(settings: GanttSourceSettings): GanttTaskSource {
   if (settings.reportType === 'resourceGantt') return { kind: 'layout', id: RESOURCE_DIAGRAM_LAYOUT_ID };
   if (settings.layoutId) return { kind: 'layout', id: settings.layoutId };
+  if (settings.selectedOnly) return { kind: 'selected' };
   return settings.followView ? { kind: 'view' } : { kind: 'all' };
 }
 
-export function taskSourcePatch(source: ReportTaskSource): Pick<ReportSettings, 'reportType' | 'layoutId' | 'followView'> {
-  if (source.kind === 'layout') return { reportType: 'gantt', layoutId: source.id, followView: false };
-  return { reportType: 'gantt', layoutId: '', followView: source.kind === 'view' };
+export function taskSourcePatch(source: GanttTaskSource): GanttSourceSettings {
+  return {
+    reportType: 'gantt', layoutId: source.kind === 'layout' ? source.id : '', followView: source.kind === 'view',
+    selectedOnly: source.kind === 'selected' || undefined,
+  };
 }
 
 export function reportBarColors(
-  settings: Pick<ReportSettings, 'reportType' | 'layoutId' | 'followView' | 'barColors'>,
+  settings: GanttSourceSettings & Pick<ReportSettings, 'barColors'>,
   screen: BarColorSelection,
 ): BarColorSelection {
   return reportTaskSource(settings).kind === 'view' ? screen : settings.barColors;
 }
 
-export function taskSourceKey(source: ReportTaskSource): string {
+export function taskSourceKey(source: GanttTaskSource): string {
   return source.kind === 'layout' ? `layout:${source.id}` : source.kind;
 }
 

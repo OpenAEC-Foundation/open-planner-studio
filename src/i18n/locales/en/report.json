@@ -510,7 +510,11 @@
       "appliedBars": "{{layout}}: bar options applied.",
       "appliedBoth": "{{layout}}: columns and bar options applied.",
       "resourceGroup": "Per resource",
-      "typeLevelFromLayout": "The layout already groups by resource type."
+      "typeLevelFromLayout": "The layout already groups by resource type.",
+      "selected": "Selected tasks",
+      "selectedText": "Only the tasks you selected. Parent phases appear in light grey above them.",
+      "selectFirst": "Select one or more tasks in the schedule first.",
+      "summarySelected": "Selected tasks ({{count}})"
     },
     "columns": {
       "summary_one": "{{count}} column",

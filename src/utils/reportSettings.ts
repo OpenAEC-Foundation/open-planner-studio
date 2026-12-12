@@ -156,6 +156,7 @@ export interface ReportSettings {
   customReportFont: CustomReportFontRef | null;
   statusLine: 'none' | 'statusDate' | 'progress';
   followView: boolean;
+  selectedOnly?: boolean;
   layoutId: string;
   period: ReportingPeriod;
   legacyResourcePeriod?: ReportingPeriod;
@@ -409,6 +410,7 @@ function parseReportSettings(raw: unknown): ReportSettings {
     customReportFont: parseCustomReportFont(s.customReportFont),
     statusLine: parseEnum(STATUS_LINES, s.statusLine) ?? d.statusLine,
     followView: parseBoolean(s.followView) ?? d.followView,
+    selectedOnly: s.selectedOnly === true || undefined,
     layoutId: parseReportLayoutId(s.layoutId) ?? d.layoutId,
     ...parseGanttPeriod(s),
     tableReports: parseTableReportOptions(s.tableReports),
