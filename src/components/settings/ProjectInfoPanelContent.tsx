@@ -225,12 +225,12 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
 
     const calSpan = useMemo(() => computeGenerateSpan(startDate, endDate || undefined), [startDate, endDate]);
 
-    const draftValid = hasValidProfileName(scheduling.profile)
-      && (!showContractWeeks || !contractStartDate || contractDateValid);
+    const invalidContractDate = showContractWeeks && !!contractStartDate && !contractDateValid;
+    const draftValid = hasValidProfileName(scheduling.profile) && !invalidContractDate;
     useEffect(() => { onValidityChange?.(draftValid); }, [draftValid, onValidityChange]);
 
     const dirty = !isNew && (
-      Object.keys(projectInfoPatch(project, draftMeta)).length > 0
+      invalidContractDate || Object.keys(projectInfoPatch(project, draftMeta)).length > 0
       || (calcTouched && !sameSettings({ profile: project.schedulingProfile, options: project.schedulingOptions }, scheduling))
       || pendingNewCompany
       || (companyTouched && linkedCompanyId !== (project.companyId ?? ''))
