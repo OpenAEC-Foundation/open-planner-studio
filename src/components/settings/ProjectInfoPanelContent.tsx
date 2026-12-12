@@ -88,6 +88,10 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const [houseStyleInitiallyOpen] = useState(() => !isEmptyHouseStyle({ contact, logo }));
     const [startDate, setStartDate] = useState(isNew ? localTodayIso() : project.startDate);
     const [endDate, setEndDate] = useState(isNew ? '' : project.endDate);
+    const [draftRevision, setDraftRevision] = useState(0);
+    const [startReset, setStartReset] = useState(0);
+    const [validStart, setValidStart] = useState(true);
+    const [validEnd, setValidEnd] = useState(true);
     const [defaultTaskDurationUnit, setDefaultTaskDurationUnit] = useState<'days' | 'hours'>(
       isNew ? 'days' : (project.defaultTaskDurationUnit ?? 'days'),
     );
@@ -133,6 +137,9 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       setLogo(p.logo);
       setStartDate(p.startDate);
       setEndDate(p.endDate);
+      setValidStart(true);
+      setValidEnd(true);
+      setDraftRevision(value => value + 1);
       setDefaultTaskDurationUnit(p.defaultTaskDurationUnit ?? 'days');
       setDefaultWorkRule(p.defaultWorkRule ?? DEFAULT_WORK_RULE);
       setIfcSchema(projectIfcSchema(p));
@@ -214,14 +221,11 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
 
     const calSpan = useMemo(() => computeGenerateSpan(startDate || endDate, endDate || undefined), [startDate, endDate]);
 
-    const [startReset, setStartReset] = useState(0);
-    const [validStart, setValidStart] = useState(true);
-    const [validEnd, setValidEnd] = useState(true);
     const draftValid = hasValidProfileName(scheduling.profile) && validStart && validEnd && (!isNew || !!startDate || !!endDate);
     useEffect(() => { onValidityChange?.(draftValid); }, [draftValid, onValidityChange]);
 
     const dirty = !isNew && (
-      Object.keys(projectInfoPatch(project, draftMeta)).length > 0
+      !validStart || !validEnd || Object.keys(projectInfoPatch(project, draftMeta)).length > 0
       || (calcTouched && !sameSettings({ profile: project.schedulingProfile, options: project.schedulingOptions }, scheduling))
       || pendingNewCompany
       || (companyTouched && linkedCompanyId !== (project.companyId ?? ''))
@@ -460,7 +464,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </details>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div key={draftRevision} className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-text-secondary font-medium">{tMenu('projectInfo.startDate')}</label>
             <div className="flex items-center gap-1">

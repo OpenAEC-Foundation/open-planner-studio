@@ -231,4 +231,23 @@ test('alleen een einddatum: eerst advies, dan een expliciete start en daarna all
   await expect(feedback).toContainText(/1 (werkdag|work(ing)? day)/i);
   await expect(choose).toHaveCount(0);
   expect(await snapshot()).toEqual(before);
+  const projectName = page.locator('[data-ops-project-name]');
+  const apply = page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ });
+  const startDay = page.getByRole('group', { name: /^(Startdatum|Start date)$/i }).locator('input').first();
+  const endDay = page.getByRole('group', { name: /^(Einddatum|End date)$/i }).locator('input').first();
+  for (const [day, stored] of [[startDay, '01'], [endDay, '05']] as const) {
+    await day.fill('32');
+    await projectName.click();
+    await expect(day).toHaveAttribute('aria-invalid', 'true');
+    await expect(apply).toBeDisabled();
+    await page.locator('[data-ops-project-info-discard]').click();
+    await projectName.fill('Brugdek');
+    await expect(apply).toBeEnabled();
+    await expect(day).toHaveValue(stored);
+  }
+  await apply.click();
+  await expect.poll(() => page.evaluate(() => {
+    const { name, startDate, endDate } = window.__OPS__!.store.getState().project;
+    return [name, startDate, endDate];
+  })).toEqual(['Brugdek', '2027-03-01', '2027-03-05']);
 });
