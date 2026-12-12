@@ -502,12 +502,15 @@ await check('reservekopie: actieve planning als download met model, geen downloa
     assert.equal((await openForeign(output)).tasks.find(t => t.id === task)!.time.scheduleDuration,
       state.tasks.find(t => t.id === task)!.time.scheduleDuration);
     unchanged(store, before);
+    assert.deepEqual(await backup(), { name: browser.names[1], viaDownload: true });
+    assert.notEqual(browser.names[1], browser.names[0]);
+    unchanged(store, before);
     store.setState(s => {
       s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
       s.ifcSource = null;
     });
     assert.equal(await backup(), null);
-    assert.equal(browser.downloads.length, 1);
+    assert.equal(browser.downloads.length, 2);
   } finally { browser.dispose(); }
 });
 

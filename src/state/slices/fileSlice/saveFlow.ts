@@ -36,7 +36,8 @@ import { tightAnchorsIfSaved } from '../../dependentCandidates';
 import { askDependentAnchors } from '../../dependentAnchorQuestion';
 import { applyIfcSchemaChoice } from '../../ifcSchemaChoice';
 import { browserSaveNotice } from '../../browserSaveNotice';
-import { basename, ensureExtension } from '@/utils/filePath';
+import { basename, ensureExtension, stripExtension } from '@/utils/filePath';
+import { generateId } from '@/utils/id';
 import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, nameWithFormat,
   saveAsFileFilters, type DocumentFileFormat,
@@ -72,11 +73,13 @@ export type FileSaveFlow = Pick<FileSlice,
   | 'settleFingerprintAfterExport' | 'forgetKnownTargetFingerprint' | 'recordLiteralCalendarsWritten'
 >;
 
-function boundedCopyName(name: string): string {
+function boundedCopyName(base: string, format: DocumentFileFormat): string {
+  const suffix = isTauri() ? '' : ` - ${generateId()}`;
+  const name = fileNameWithFormat(base + suffix, format);
   const encoder = new TextEncoder();
   const limit = 240;
   if (encoder.encode(name).length <= limit) return name;
-  const ending = '…' + Array.from(name).slice(-32).join('');
+  const ending = '…' + Array.from(name).slice(-32 - suffix.length).join('');
   const budget = new Uint8Array(limit - encoder.encode(ending).length);
   return name.slice(0, encoder.encodeInto(name, budget).read) + ending;
 }
@@ -267,7 +270,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (picked) return saveDataToPath(picked.path, write.prepared ? write.prepared.bytes : writerData(write), options);
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (!isTauri() && activeVariant(snapshot)) {
-      const copy = await saveNewBytesDialog(boundedCopyName(name), writeBytes(write), filters, options);
+      const format = attemptFormat(snapshot);
+      const base = stripExtension(saveTargetRef(snapshot) ? name : proposedPlanName(snapshot, format));
+      const copy = await saveNewBytesDialog(boundedCopyName(base, format), writeBytes(write), filters, options);
       if (copy?.viaDownload && saveTargetRef(snapshot)) {
         get().notify(downloadCopyNotice(copy.name));
         notifyWritten(write.prepared, () => copy.name, true);
@@ -1022,7 +1027,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           return null;
         }
         const check = documentTargetCheck(state, write, false, { openDocumentsExcept: null });
-        const name = boundedCopyName(fileNameWithFormat(suggestedFileBase(state) + ' - backup', format));
+        const name = boundedCopyName(suggestedFileBase(state) + ' - backup', format);
         const saved = await saveNewBytesDialog(name, writeBytes(write), documentFileFilters(format), {
           refuseTarget: async target => stale() || await check(target) || stale(),
           refuseDownload: stale, refuseBeforePlace: stale,
