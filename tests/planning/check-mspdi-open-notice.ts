@@ -155,6 +155,11 @@ async function main(): Promise<void> {
   eq('4b eigen taaktype teruggelezen', reread.tasks[0]?.customTaskTypeId, 'ctt-1');
   eq('4c geen verslag bij een eigen bestand', reread.msProjectReport, undefined);
 
+  const declared = readMSPDI(written.replace('<ExtendedAttributes>', '<ExtendedAttributes>'
+    + '<ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName></ExtendedAttribute>'));
+  eq('Een gewone Text1-declaratie laat de eigen werksoort intact',
+    [declared.tasks[0]?.customTaskTypeId, declared.customFieldDefs?.length ?? 0], ['ctt-1', 0]);
+
   const texts = readMSPDI(wrap(`<ExtendedAttributes>
     <ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Projectnummer</Alias></ExtendedAttribute>
     <ExtendedAttribute><FieldID>188743737</FieldID><FieldName>Text3</FieldName><Alias>Wie &amp; wat</Alias></ExtendedAttribute>
