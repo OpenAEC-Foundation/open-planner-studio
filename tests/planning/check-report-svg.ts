@@ -262,6 +262,34 @@ for (const [label, options] of variants) {
   ok(!hiddenPage.includes('Zonder kop') && !hiddenPage.includes('<image ') && hiddenPage.includes('Made with Open Planner Studio')
     && hidden.result.headerHeight === 44 && hidden.result.footerHeight === 0, 'zonder kop en voet blijven tijdas en vermelding staan');
 
+  const leftLogo = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
+    logo: wideLogo, logoPosition: 'left', logoSize: 'large',
+    companyName: 'Bouwcombinatie Noordelijke Randstad Infrastructuur en Utiliteitsbouw B.V.',
+  }), true, true, metrics);
+  const headerPx = leftLogo.layout.projectHeaderPx;
+  const headerTexts = leftLogo.recording.ops.filter((op): op is Extract<typeof op, { k: 'text' }> => op.k === 'text' && op.b[3] <= headerPx + 1e-6);
+  const logoLeft = leftLogo.recording.ops.find(op => op.k === 'image');
+  const company = headerTexts.find(op => op.text.startsWith('Bouwcombinatie'));
+  ok(leftLogo.layout.cols === 2 && !!logoLeft && !!company, `logo links, twee tijdlijnbladen: logo en bedrijfsregel in de kop over ${leftLogo.layout.cols} bladen`);
+  const shownWhole = (sheet: number, b: readonly number[]) => {
+    const spans = pageWindows(leftLogo.layout, sheet).filter(w => b[3] > w.srcY && b[1] < w.srcY + w.srcH)
+      .map(w => ({ from: w.srcX, to: w.srcX + w.srcW, page: w.dstX - w.srcX * leftLogo.layout.scale }))
+      .sort((x, y) => x.from - y.from);
+    const runs: { from: number; to: number; page: number }[] = [];
+    for (const span of spans) {
+      const last = runs[runs.length - 1];
+      if (last && Math.abs(last.to - span.from) < 1e-6 && Math.abs(last.page - span.page) < 1e-6) last.to = span.to;
+      else runs.push({ ...span });
+    }
+    return runs.some(run => b[0] >= run.from - 1e-6 && b[2] <= run.to + 1e-6);
+  };
+  for (let sheet = 0; sheet < leftLogo.layout.cols; sheet++) {
+    for (const [label, op] of [['het logo', logoLeft], ['de bedrijfsregel', company]] as const) {
+      if (op) ok(shownWhole(sheet, op.b), `logo links, twee tijdlijnbladen: blad ${sheet + 1} toont ${label} helemaal (${op.b[0].toFixed(0)}–${op.b[2].toFixed(0)})`);
+    }
+  }
+
   const longName = 'Nieuwbouw multifunctioneel gezondheidscentrum met parkeergarage en woningen, fase 2, aan de Rijksstraatweg te Wassenaar';
   const footerRun = expectedOps((mk) => renderReport(mk, project.tasks, project.sequences, project.calendar, longName,
     baseOptions({ paperSize: 'A4', orientation: 'portrait', contactLines: HOUSE_STYLE_CONTACT_LINES })));

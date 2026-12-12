@@ -73,6 +73,21 @@ eq('06 leeg project: geen rijen', S().viewRows.length, 0);
   eq('14 het volgende project krijgt een eigen tabblad', H().documents.length, blanco + 1);
 }
 
+{
+  const model = createAppStoreContext();
+  const M = () => model.store.getState();
+  M().newProject();
+  const gevel = new Uint8Array(readFileSync(join(ROOT, 'tests/fixtures/ifcx/extern/gevel.ifcx')));
+  await M().openOpenedFile({ name: 'gevel.ifcx', content: '', bytes: gevel, ref: null });
+  const modelTab = M().activeDocumentId;
+  const docs = M().documents.length;
+  eq('15 het IFCX-model opent met een modelverwijzing en zonder taken', [!!M().ifcxReferences, M().tasks.length], [true, 0]);
+  M().createNewProject({ name: 'Nieuw', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [] });
+  eq('16 een nieuw project krijgt een eigen tabblad naast het model', [M().documents.length, M().activeDocumentId !== modelTab], [docs + 1, true]);
+  M().switchDocument(modelTab);
+  eq('17 het modeltabblad houdt zijn verwijzing', !!M().ifcxReferences, true);
+}
+
 if (diffs.length) {
   for (const d of diffs) console.log(`XX ${d}`);
   console.log(`check-new-project-view-rows: ${diffs.length}/${checks} afwijkingen`);

@@ -22,6 +22,7 @@ import { replaceBaselines, replaceCalendarAt, replaceResources, replaceTasks } f
 import { clearLibraryBoundarySignals } from '../documentActivation';
 import { applyIfcSchemaChoice, splitIfcSchemaPatch } from '../ifcSchemaChoice';
 import { markDocumentUnsaved } from '../documentEdited';
+import { isActivePristine } from '../activePlaceholder';
 import {
   computeMoveDelta, computeMoveImpact, computeHolidayGaps, shiftIso, shiftTask,
   shiftProjectDates, shiftResource, shiftBaseline,
@@ -370,11 +371,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   },
 
   createNewProject: (opts) => {
-    const st = get();
-    const pristine =
-      st.tasks.length === 0 && st.sequences.length === 0 && st.resources.length === 0 &&
-      st.filePath === null && !st.isDirty;
-    if (!pristine) get().newDocument();
+    if (!isActivePristine(get())) get().newDocument();
 
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
