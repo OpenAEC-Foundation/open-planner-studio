@@ -1,10 +1,12 @@
+import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
+import { changeBarColorMode } from '@/types/barColor';
 import { CriticalBarColorsEditor } from '@/components/viewControls/CriticalBarColors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import type { ParseKeys } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
-import { GroupEditor, defaultGroup, type GroupNode } from './FilterDialog';
+import { GroupEditor, activeFilter, defaultGroup, type GroupNode } from './FilterDialog';
 import { LevelListEditor } from '@/components/viewControls/LevelListEditor';
 import { sortFieldList, filterFieldList, fieldOptions } from '@/components/viewControls/fieldCatalog';
 import { groupFieldList } from '@/engine/view/fieldLists';
@@ -52,7 +54,7 @@ function encodeBarColors(selection: BarColorSelection): string {
   return selection.mode === 'category' ? `category:${encodeFieldRef(selection.field)}` : selection.mode;
 }
 function decodeBarColors(value: string): BarColorSelection {
-  if (value === 'critical' || value === 'auto') return { mode: value };
+  if (value === 'critical' || value === 'auto' || value === 'wbsLevel') return { mode: value };
   return { mode: 'category', field: decodeFieldRef(value.slice('category:'.length)) };
 }
 
@@ -122,7 +124,7 @@ export function LayoutsDialog() {
       : [...new Set([...current, ...rowParts])]));
   };
   const filterRoot: GroupNode = draft.filter && draft.filter.kind === 'group' ? draft.filter : defaultGroup();
-  const setFilterRoot = (root: GroupNode) => setDraft(d => ({ ...d, filter: root.children.length === 0 ? null : root }));
+  const setFilterRoot = (root: GroupNode) => setDraft(d => ({ ...d, filter: activeFilter(root) }));
 
   const build = (id: string, layoutName: string): Layout => ({
     ...pickLayoutParts({ ...draft, id, name: layoutName }, overlaysStored ? parts : parts.filter(p => p !== 'overlays')),
@@ -200,6 +202,7 @@ export function LayoutsDialog() {
         const colorOptions = [
           { value: 'critical', label: t('menu:ribbon.screenColors_critical') },
           { value: 'auto', label: t('menu:ribbon.screenColors_auto') },
+          { value: 'wbsLevel', label: t('menu:ribbon.screenColors_wbsLevel') },
           ...barColorFields.map(option => ({
             value: `category:${encodeFieldRef(option.field)}`,
             label: `${t('menu:ribbon.screenColors_category')}: ${option.label}`,
@@ -244,7 +247,7 @@ export function LayoutsDialog() {
               <span>{t('menu:ribbon.screenColors')}</span>
               <select
                 value={colorValue}
-                onChange={e => setOverlay({ barColors: { ...decodeBarColors(e.target.value), colors: overlays.barColors.colors } })}
+                onChange={e => setOverlay({ barColors: changeBarColorMode(overlays.barColors, decodeBarColors(e.target.value)) })}
                 className="input !text-small !leading-4 !px-1.5 !py-1"
                 style={{ width: 'auto' }}
                 aria-label={t('menu:ribbon.screenColors')}
@@ -253,6 +256,8 @@ export function LayoutsDialog() {
                 {colorOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
+            {overlays.barColors.mode === 'wbsLevel' && <WbsLevelColorsEditor selection={overlays.barColors}
+              onChange={barColors => setOverlay({ barColors })} />}
             {overlays.barColors.mode === 'critical' && <CriticalBarColorsEditor colors={overlays.barColors.colors}
               onChange={colors => setOverlay({ barColors: { ...overlays.barColors, colors } })} />}
           </>

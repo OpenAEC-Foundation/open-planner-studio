@@ -47,7 +47,8 @@
     "completion": "Voltooid",
     "relationStyle": "Bepalend / niet-bepalend",
     "categoriesMore_one": "… en {{count}} categorie meer",
-    "categoriesMore_other": "… en nog {{count}} categorieën"
+    "categoriesMore_other": "… en nog {{count}} categorieën",
+    "wbsLevel": "WBS-niveau {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -384,7 +385,10 @@
       "elements": "WBS-elementen",
       "activitiesLabel": "Activiteiten",
       "levelSubtitle": "Tot en met niveau {{level}}",
-      "empty": "Geen WBS-elementen."
+      "empty": "Geen WBS-elementen.",
+      "plannedCost": "Geplande kosten",
+      "incompleteCost": "* Tarief of bedrag ontbreekt. Alleen bekende kosten zijn opgeteld.",
+      "unavailableHours": "† Toegewezen uren konden niet worden berekend. Alleen bekende kosten zijn opgeteld."
     },
     "progressCurve": {
       "title": "Voortgangscurve",
