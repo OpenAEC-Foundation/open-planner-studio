@@ -32,6 +32,8 @@ The layout is now a button in the ribbon, but it is not applied yet. Click the b
 
 ### Setting up the filter
 
+Choose *2* under *Up to level* to show the first two levels of the task tree. Top-level tasks are level 1. Custom WBS codes and grouping leave the level unchanged. Choose *Full WBS* to remove the limit. If you add filter rules, the view shows branches with matching tasks up to the chosen level. A grouped view shows only leaf tasks within the limit.
+
 Under *Filter* you build rules. Click *+ rule*, choose a *Field*, an *Operator* and a value. If you only want the critical tasks: field *Critical*, operator *equals*, value *Yes*. The fields include *Task Name*, *Start*, *Finish*, *Total Float*, *Progress*, *Status* and *Milestone*, plus your own activity codes and fields and *Resources*. The operators depend on the kind of field: for text you can choose *contains*, for numbers and dates *between*.
 
 Which operators you get depends on the kind of field:

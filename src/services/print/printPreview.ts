@@ -2,6 +2,7 @@ import { parseReportZones, type LegendGroup, type ReportZones } from '@/utils/re
 import { bandHeight, drawBand, numberAnchor, reportFields } from './reportBands';
 import { drawLegend, LEGEND_ROW_HEIGHT, legendRows, printBaselineColor, reportLegend, type LegendEntry } from './reportLegend';
 import type { PageNumberAnchor } from './tileLayout';
+import { taskDepths } from '@/utils/wbs';
 import type { CustomTaskType, Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
@@ -29,7 +30,7 @@ import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { snapToChoice } from '@/utils/numberChoice';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import {
-  computeBarColors,
+  computeBarColors, wbsBarColor,
   type BarFill,
   type BarPalette,
 } from '@/services/print/barColors';
@@ -652,6 +653,7 @@ export interface PrintOptions {
   footerLayoutWidth?: number;
   barColorsLegendLabels?: {
     criticalOutline: string;
+    wbsLevel?: (level: number) => string;
     categoriesMore?: (n: number) => string;
   };
 }
@@ -936,6 +938,10 @@ export function renderReport(
   const momentInWindow = (moment: { date: Date; hourMode: boolean } | null) => !!moment && (moment.hourMode
     ? moment.date.getTime() >= windowFromMs && moment.date.getTime() < windowToMs
     : inWindowTime(moment.date, addCalendarDays(moment.date, 1)));
+  const sheets = timelineSheetWindows({
+    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
+    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
+  });
   const axis = resolveGanttAxis({
     calendar: calEngine, compressNonWorkdays: compressed,
     origin: minDate, chartOriginX: m.tableWidth + datePad.left, zoom, scrollX: 0,
@@ -978,6 +984,7 @@ export function renderReport(
     uncategorized: PRINT_COLORS.uncategorized,
   };
   const colorContext: BarColorContext = {
+    wbsLevels: options.barColorSelection?.mode === 'wbsLevel' ? taskDepths(tasks) : undefined,
     activityCodeTypes: options.activityCodeTypes ?? [],
     customFieldDefs: options.customFieldDefs ?? [],
     resources,
@@ -1224,10 +1231,12 @@ export function renderReport(
 
       const sumCompletion = options.showCompletion ? Math.max(0, Math.min(1, task.time.completion || 0)) : 0;
       const sumProgressX = sumCompletion >= 1 ? Infinity : sumCompletion > 0 ? rawX1 + (rawX2 - rawX1) * sumCompletion : -Infinity;
-      const sumGrey = doneBarTones(PRINT_COLORS.summary, false).fill;
-      paintProgressBarPiece(d2d, sx1, sx1 + width, barY, barH, 0, PRINT_COLORS.summary, sumProgressX, false);
+      const summaryColor = options.barColorSelection?.mode === 'wbsLevel'
+        ? wbsBarColor(task, options.barColorSelection, colorContext) : PRINT_COLORS.summary;
+      const sumGrey = doneBarTones(summaryColor, false).fill;
+      paintProgressBarPiece(d2d, sx1, sx1 + width, barY, barH, 0, summaryColor, sumProgressX, false);
 
-      d2d.fillStyle = sumCompletion > 0 ? sumGrey : PRINT_COLORS.summary;
+      d2d.fillStyle = sumCompletion > 0 ? sumGrey : summaryColor;
       if (x1 === rawX1) {
         d2d.beginPath();
         d2d.moveTo(sx1, barY);
@@ -1237,7 +1246,7 @@ export function renderReport(
         d2d.fill();
       }
 
-      d2d.fillStyle = sumCompletion >= 1 ? sumGrey : PRINT_COLORS.summary;
+      d2d.fillStyle = sumCompletion >= 1 ? sumGrey : summaryColor;
       if (x2 === rawX2) {
         d2d.beginPath();
         d2d.moveTo(sx1 + width, barY);
@@ -1387,10 +1396,6 @@ export function renderReport(
       windowed ? [m.tableWidth, canvasWidth] : undefined);
   }
 
-  const sheets = timelineSheetWindows({
-    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
-    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
-  });
   for (const job of barLabelJobs) {
     if (job.dates !== undefined) {
       drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, sheets,

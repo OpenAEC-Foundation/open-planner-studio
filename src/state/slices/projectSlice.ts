@@ -98,6 +98,7 @@ export interface ProjectSlice {
   knownTargetFingerprint: TargetFingerprint | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
+  autoSaveStart: import('../documentContract').DocumentPayload['autoSaveStart'];
   xerImportMetadata: XerImportMetadata | null;
   xerSourceArchive: XerSourceArchive | null;
   xerSourceProjectId: string | null;
@@ -160,6 +161,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   knownTargetFingerprint: null,
   fileFormat: 'ifc',
   autoSaveToFile: false,
+  autoSaveStart: 'off',
   xerImportMetadata: null,
   xerSourceArchive: null,
   xerSourceProjectId: null,
@@ -362,7 +364,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
       replaceDocumentContent(s, s.activeDocumentId);
-      hydratePayload(s, freshPayload());
+      hydratePayload(s, freshPayload(s.ui.autoSaveByDefault));
       clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
@@ -392,7 +394,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       proj.schedulingProfile = profile ? copyProfile(profile) : undefined;
       proj.schedulingOptions = normalizeOptions(opts.schedulingOptions);
 
-      const payload = freshPayload();
+      const payload = freshPayload(s.ui.autoSaveByDefault);
       payload.project = proj;
       payload.calendar = opts.calendar;
       const phaseHoursPerDay = effHoursPerDay(opts.calendar);

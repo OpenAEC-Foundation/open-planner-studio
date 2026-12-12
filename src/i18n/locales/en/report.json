@@ -48,6 +48,7 @@
     "relationStyle": "Driving / non-driving",
     "categoriesMore_one": "… and {{count}} more category",
     "categoriesMore_other": "… and {{count}} more categories",
+    "wbsLevel": "WBS level {{level}}",
     "criticalOutline": "Critical path (outline)"
   },
   "tableHeaders": {
@@ -384,7 +385,10 @@
       "elements": "WBS elements",
       "activitiesLabel": "Activities",
       "levelSubtitle": "Up to level {{level}}",
-      "empty": "No WBS elements."
+      "empty": "No WBS elements.",
+      "plannedCost": "Planned cost",
+      "incompleteCost": "* A rate or amount is missing. Only known costs are included.",
+      "unavailableHours": "† Assignment hours could not be calculated. Only known costs are included."
     },
     "progressCurve": {
       "title": "Progress curve",

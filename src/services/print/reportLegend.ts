@@ -9,7 +9,7 @@ import type { Draw2D } from '@/services/pdf/draw2d';
 import type { Task } from '@/types/task';
 import type { LegendGroup } from '@/utils/reportZones';
 import { isSummaryTask } from '@/utils/taskHierarchy';
-import { barCategoryDisplayColor, type BarPalette } from './barColors';
+import { barCategoryDisplayColor, visibleWbsLevelColors, type BarPalette } from './barColors';
 import type { PrintOptions } from './printPreview';
 import type { BandMetrics } from './reportBands';
 
@@ -46,17 +46,20 @@ export function reportLegend(
       add('critical', lg?.nearCritical ?? 'Bijna-kritiek', 'bar', color('nearCritical'));
     }
   } else {
-    if (selection.mode === 'category') {
-      const categories = visibleBarColorCategories(tasks, selection.field, context);
-      const cap = 8;
-      for (const category of categories.slice(0, cap)) add('bars', category.label, 'bar', barCategoryDisplayColor(category, palette));
+    if (selection.mode === 'category' || selection.mode === 'wbsLevel') {
+      const categories = selection.mode === 'category'
+        ? visibleBarColorCategories(tasks, selection.field, context)
+          .map(value => ({ label: value.label, color: barCategoryDisplayColor(value, palette) }))
+        : visibleWbsLevelColors(tasks, selection, context, options.barColorsLegendLabels?.wbsLevel);
+      const cap = selection.mode === 'category' ? 8 : categories.length;
+      for (const category of categories.slice(0, cap)) add('bars', category.label, 'bar', category.color);
       const more = options.barColorsLegendLabels?.categoriesMore;
       if (categories.length > cap && more) add('bars', more(categories.length - cap), 'more', COLORS.textSecondary);
     }
     add('critical', options.barColorsLegendLabels?.criticalOutline ?? 'Kritiek pad', 'outline', palette.critical);
   }
-  if (tasks.some(t => isZeroDurationMilestone(t))) add('milestone', lg?.milestone ?? 'Mijlpaal', 'milestone', palette.milestone);
-  if (tasks.some(t => isSummaryTask(t))) add('summary', lg?.summary ?? 'Samenvatting', 'summary', COLORS.summary);
+  if (selection.mode !== 'wbsLevel' && tasks.some(t => isZeroDurationMilestone(t))) add('milestone', lg?.milestone ?? 'Mijlpaal', 'milestone', palette.milestone);
+  if (selection.mode !== 'wbsLevel' && tasks.some(t => isSummaryTask(t))) add('summary', lg?.summary ?? 'Samenvatting', 'summary', COLORS.summary);
   if (visible.weekend) add('weekend', lg?.weekend ?? 'Weekend', 'day', COLORS.gridWeekend);
   if (visible.holiday) add('holiday', lg?.holiday ?? 'Feestdag', 'day', COLORS.gridHoliday);
   if (visible.status) add('status', lg?.status ?? (options.statusLine === 'progress' ? 'Voortgangslijn' : 'Statuslijn'), 'status', COLORS.today);

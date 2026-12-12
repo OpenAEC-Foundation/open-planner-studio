@@ -246,6 +246,7 @@ export function useStudioPrintOptions(
       workdayDurationMeasure,
       barColorsLegendLabels: {
         criticalOutline: t('legend.criticalOutline'),
+        wbsLevel: (level: number) => t('legend.wbsLevel', { level }),
         categoriesMore: (count: number) => t('legend.categoriesMore', { count }),
       },
     };

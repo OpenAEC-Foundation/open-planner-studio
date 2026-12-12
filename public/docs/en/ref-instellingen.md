@@ -63,6 +63,8 @@ A change takes effect immediately. There is no *Apply* button and no *Cancel*.
 
 **Auto-fit columns** — the column widths of the task table follow their content. Default: off. Effect: every column fits its width to the values in that column, after opening and after each confirmed edit. A long column header is then cut off. If you drag a column yourself, it keeps your width until you double-click the column edge. Where: [Workspace](settings://autoFitColumns). See [Adjusting table columns](docs://howto-tabelkolommen-aanpassen).
 
+**Turn on AutoSave by default** — enable AutoSave for projects you create or open from now on. Initially off. Open tabs keep their current setting. Find it in [Workspace](settings://autoSaveByDefault). See [Turning on AutoSave](docs://howto-automatisch-opslaan).
+
 ## Scheduling
 
 **Enable construction mode** — construction-oriented starting values for new projects. Default: on. Effect: on gives a new project the calendar *Bouwkalender NL* with the Dutch public holidays, lets you choose a builders' holiday when generating holidays, offers the phasing templates *Residential construction* and *Commercial / renovation* and gives new tasks the work category *Construction*. Off gives the calendar *Standaardkalender* without holidays, only the template *Empty* and the work category *Other*. A new task under a parent task that has a work category takes over that work category first; *Construction* or *Other* applies after that. Existing tasks and calendars do not change. Where: [Scheduling](settings://constructionMode).
@@ -129,7 +131,7 @@ The app also keeps these choices on this device, but you set them at the item it
 
 **Dates beside bars** — one label per bar with the name and the dates (*name | start to finish*), in the date notation; inside the bar if it fits completely, otherwise to the right of it. Default: off. Where: *View › Bars › Dates beside bars*.
 
-**Bar colors** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic* and *By category*. Default: *Critical path*. In it, critical bars are red by default, near-critical amber and the others blue. Effect: the Gantt on screen. The report has its own bar colours; only with *As in the view* does it follow this choice. Where: *View › Bars › Bar colors*.
+**Bar colors** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic*, *By WBS level* and *By category*. Default: *Critical path*. In it, critical bars are red by default, near-critical amber and the others blue. Effect: the Gantt on screen. The report has its own bar colours; only with *As in the view* does it follow this choice. Where: *View › Bars › Bar colors*.
 
 **Histogram** — the histogram strip under the Gantt. Default: off. Where: *Resources › Histogram › Histogram*, *View › Panels › Histogram* or Ctrl+Shift+H. You set the height of the strip (default 160 pixels, between 80 and 480) by dragging its edge.
 

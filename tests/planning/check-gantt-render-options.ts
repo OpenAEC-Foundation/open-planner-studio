@@ -358,6 +358,7 @@ const baseInput: GanttRenderOptionsInput = {
   showBarDates: true,
   barDateWords: { range: (a, b) => `${a} tot ${b}`, from: a => `vanaf ${a}`, until: b => `tot ${b}` },
   rtl: true,
+  wbsLevels: undefined,
   barColorSelection: { mode: 'category', field: { src: 'activityCode', typeId: 'discipline' } },
   activityCodeTypes: [{
     id: 'discipline', name: 'Discipline',

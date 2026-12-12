@@ -242,7 +242,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const outgoing = capturePayload(state);
     const newId = generateId('doc');
     const activation = materializeLibraryBoundary({
-      payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+      payload: freshPayload(state.ui.autoSaveByDefault), companies: state.companies, pools: state.pools, mode: 'silent-switch',
     });
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);
@@ -295,7 +295,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       siteFileVersion: null,
       knownTargetFingerprint: null,
       fileFormat: src.fileFormat,
-      autoSaveToFile: false,
+      autoSaveToFile: source.ui.autoSaveByDefault,
+      autoSaveStart: source.ui.autoSaveByDefault ? 'on' : 'off',
       isDirty: true,
       xerImportMetadata: src.xerImportMetadata
         ? cloneXerImportMetadata(src.xerImportMetadata, src.xerSourceArchive)
@@ -384,7 +385,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (state.documents.length === 1) {
       const newId = generateId('doc');
       const activation = materializeLibraryBoundary({
-        payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+        payload: freshPayload(state.ui.autoSaveByDefault), companies: state.companies, pools: state.pools, mode: 'silent-switch',
       });
       set((s) => {
         removeSessionHistoryForDocumentFromState(s, id);

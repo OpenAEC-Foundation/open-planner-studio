@@ -13,6 +13,8 @@ interface BarColorFieldContext {
 export interface BarColorContext extends BarColorFieldContext {
   resources: ReadonlyArray<Resource>;
   assignments: ReadonlyArray<ResourceAssignment>;
+  wbsLevels?: ReadonlyMap<string, number>;
+  darkTheme?: boolean;
   taskTypeLabels?: Readonly<Record<string, string>>;
   customTaskTypes?: ReadonlyArray<CustomTaskType>;
   noneLabel: string;
