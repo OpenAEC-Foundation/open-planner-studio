@@ -2009,7 +2009,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "De app nam taken met structuur over, plus relaties, constraints, kalenders, resources, toewijzingen, voortgang, de statusdatum en baseline 0.",
-        "limited": "Aantekeningen, activiteitcodes en eigen velden komen niet mee. Het project rekent met het profiel Open Planner Studio, niet als Microsoft Project.",
+        "limited": "De app leest eigen tekstvelden. Andere eigen velden, activiteitcodes en aantekeningen komen niet mee. Het project rekent met het profiel Open Planner Studio.",
         "save": "Opslaan schrijft een nieuw IFC-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › MS Project XML."
       },
       "p6xml": {
@@ -2020,7 +2020,7 @@
       },
       "csv": {
         "name": "CSV-bestand",
-        "kept": "De app las per regel één taak: naam, WBS-code, duur, datums, voorgangers en voortgang.",
+        "kept": "De app las per regel één taak met naam, WBS-code, duur, datums, voorgangers, voortgang en de gekozen tekstvelden.",
         "limited": "Een CSV bevat geen resources, kalenders, constraints, deadlines of baselines. Het project heet CSV Import.",
         "save": "Opslaan schrijft een nieuw IFC-bestand: je CSV verandert niet. Terugschrijven kan met Exporteren › CSV (puntkomma-gescheiden)."
       }
@@ -2212,5 +2212,45 @@
     "all": "Alle tekstkolommen selecteren",
     "open": "Openen",
     "selection": "{{selected}} van {{total}} geselecteerd"
+  },
+  "weekly": {
+    "title": "Planning bijwerken uit een weeklijst",
+    "intro": "Vergelijk een CSV of Excel-bestand (.xlsx) met dit project. Kies zelf welke taken, datums en teksten je overneemt.",
+    "key": "Sleutel in de lijst",
+    "target": "Koppelen aan",
+    "choose": "Kies een kolom",
+    "hint": "Kies een unieke, vaste sleutel, zoals Projectnummer. Lege cellen wissen niets. Voor een nieuwe taak zijn naam, start en einde nodig.",
+    "field": "Nieuw tekstveld “{{name}}”",
+    "skip": "Overslaan",
+    "mapping": "Kolommen koppelen",
+    "conflict": "Gebruik elk doelveld maar één keer.",
+    "compare": "Vergelijken",
+    "order": "Datumvolgorde",
+    "strict": "Alleen eenduidige datums",
+    "dmy": "Dag, maand, jaar",
+    "mdy": "Maand, dag, jaar",
+    "unreadable": "Controleer of dit een leesbare CSV of .xlsx is met unieke kolomkoppen en gegevens eronder. De limiet is 16 MB en 50.000 rijen.",
+    "added": "Nieuwe taken",
+    "absent": "Ontbreken deze week · blijven staan",
+    "dates": "Verschoven datums",
+    "text": "Gewijzigde tekst",
+    "blocked": "Overgeslagen",
+    "missing": "Sleutel ontbreekt",
+    "duplicate": "Dubbele sleutel in lijst of project",
+    "invalid": "Ongeldige of dubbelzinnige datum. Kies zo nodig de datumvolgorde.",
+    "incomplete": "Naam, start of einde ontbreekt",
+    "protected": "De datums blijven staan vanwege voortgang of het soort taak.",
+    "range": "Controleer de volgorde, werktijd en duur.",
+    "weeks": "{{shift}} wk",
+    "noChanges": "Geen wijzigingen om toe te passen.",
+    "manual": "Nieuwe en verschoven taken worden handmatig gepland. Relaties blijven staan. Bij een andere duur kunnen de uren veranderen.",
+    "wbsManual": "Bij nieuwe taken gaat automatische WBS-nummering uit om de sleutels te behouden.",
+    "selected": "Geselecteerd {{selected}} van {{total}}",
+    "backup": "Volledige back-up opslaan",
+    "failed": "Geen back-up opgeslagen. De planning is niet bijgewerkt.",
+    "received": "Ik heb gecontroleerd dat ik “{{name}}” heb ontvangen.",
+    "saved": "Back-up opgeslagen als “{{name}}”.",
+    "stale": "De planning is gewijzigd. Vergelijk opnieuw voordat je wijzigingen toepast.",
+    "more": "Volgende 100 tonen"
   }
 }

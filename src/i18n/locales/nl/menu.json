@@ -478,7 +478,7 @@
     "minAppVersionRequired": "Vereist Open Planner Studio ≥ {{minVersion}} (huidige versie: {{appVersion}})",
     "missingPermission": "Extensie \"{{extensionId}}\" mist permissie: {{permission}}",
     "import": "Importeren",
-    "importSubtitle": "Importeer projectdata via geïnstalleerde extensies.",
+    "importSubtitle": "Werk de open planning bij uit een bestand of importeer gegevens via een extensie.",
     "importEmpty": "Geen import-extensies geïnstalleerd. Voeg er een toe via Extensies."
   },
   "wizard": {

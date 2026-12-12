@@ -2009,7 +2009,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "The app took over tasks with their structure, plus relationships, constraints, calendars, resources, assignments, progress, the status date and baseline 0.",
-        "limited": "Notes, activity codes and custom fields are not included. The project calculates with the Open Planner Studio profile, not as Microsoft Project.",
+        "limited": "The app reads custom text fields. Other custom fields, activity codes and notes are omitted. The project uses the Open Planner Studio calculation profile.",
         "save": "Save writes a new IFC file: your XML file does not change. You can write back with Export › MS Project XML."
       },
       "p6xml": {
@@ -2020,7 +2020,7 @@
       },
       "csv": {
         "name": "CSV file",
-        "kept": "The app read one task per row: name, WBS code, duration, dates, predecessors and progress.",
+        "kept": "The app read one task per row with its name, WBS code, duration, dates, predecessors, progress and selected text fields.",
         "limited": "A CSV contains no resources, calendars, constraints, deadlines or baselines. The project is called CSV Import.",
         "save": "Save writes a new IFC file: your CSV does not change. You can write back with Export › CSV (semicolon-separated)."
       }
@@ -2212,5 +2212,45 @@
     "all": "Select all text columns",
     "open": "Open",
     "selection": "{{selected}} of {{total}} selected"
+  },
+  "weekly": {
+    "title": "Update schedule from a weekly list",
+    "intro": "Compare a CSV or Excel file (.xlsx) with this project. Choose which tasks, dates and text to apply.",
+    "key": "Key in the list",
+    "target": "Match to",
+    "choose": "Choose a column",
+    "hint": "Choose a unique, stable key such as Project number. Empty cells never clear values. New tasks need a name, start and finish.",
+    "field": "New text field “{{name}}”",
+    "skip": "Skip",
+    "mapping": "Map columns",
+    "conflict": "Use each target field only once.",
+    "compare": "Compare",
+    "order": "Date order",
+    "strict": "Unambiguous dates only",
+    "dmy": "Day, month, year",
+    "mdy": "Month, day, year",
+    "unreadable": "Check that this is a readable CSV or .xlsx file with unique column headings and data below them. The limit is 16 MB and 50,000 rows.",
+    "added": "New tasks",
+    "absent": "Absent this week · kept",
+    "dates": "Date shifts",
+    "text": "Changed text",
+    "blocked": "Skipped",
+    "missing": "Missing key",
+    "duplicate": "Duplicate key in list or project",
+    "invalid": "Invalid or ambiguous date. Choose the date order if needed.",
+    "incomplete": "Name, start or finish missing",
+    "protected": "Dates kept because of progress or the type of task.",
+    "range": "Check date order, working time and duration.",
+    "weeks": "{{shift}} wk",
+    "noChanges": "No changes to apply.",
+    "manual": "New and rescheduled tasks will be scheduled manually. Links are kept. A change in duration can affect work hours.",
+    "wbsManual": "Adding tasks turns off automatic WBS numbering to preserve the keys.",
+    "selected": "Selected {{selected}} of {{total}}",
+    "backup": "Save full backup",
+    "failed": "No backup saved. The schedule has not been updated.",
+    "received": "I have checked that I received “{{name}}”.",
+    "saved": "Backup saved as “{{name}}”.",
+    "stale": "The schedule has changed. Compare again before applying changes.",
+    "more": "Show next 100"
   }
 }
