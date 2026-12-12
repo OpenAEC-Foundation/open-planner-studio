@@ -307,7 +307,7 @@
       "target": "The end date is a target. The app does not enforce it.",
       "wizard": "Only know the end date? Clear the start date. After creating the project, add tasks and links and check the latest start in Project settings.",
       "empty": "Add a task with a duration first. While the project start is blank, new tasks temporarily start on the original end date.",
-      "noWork": "Add a task with a duration to check the end date.",
+      "noWork": "Add a task or milestone to check the end date.",
       "latest": "Latest start on {{start}}",
       "use": "Use this start date",
       "apply": "Apply moves the provisional task dates and recalculates the schedule.",
@@ -321,7 +321,8 @@
       "actual": "This schedule has progress. The check uses the current task dates and keeps actuals in place.",
       "clear": "Clear start date",
       "back": "Calculate backwards",
-      "check": "Check end date"
+      "check": "Check end date",
+      "calculated": "Calculated finish on {{finish}}."
     }
   },
   "newProject": {

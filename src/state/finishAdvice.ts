@@ -1,12 +1,13 @@
-import { blocksClock, dayEndInstant, dayStartInstant } from '@/engine/calendar/workdayRules';
+import { blocksClock, dayEndInstant } from '@/engine/calendar/workdayRules';
 import { hasRecordedProgress } from '@/engine/progressEntry';
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { finishOfTaskDuration } from '@/engine/scheduler/duration';
 import type { CPMResult, TaskDateDriver } from '@/engine/scheduler/cpmResultTypes';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { cloneTasksForSolve, solveProject, type SolveProjectInput } from '@/engine/scheduler/solveProject';
-import { formatDate, formatInstant, parseDate, parseInstant } from '@/utils/dateUtils';
+import { formatInstant, parseInstant } from '@/utils/dateUtils';
 import { isLeafTask } from '@/utils/taskHierarchy';
+import type { FinishSeed } from './documentSaveState';
 import type { AppState } from './appStoreFactory';
 import { DayClockCache, normalizeTaskDate, taskDateContext } from './migrations/minuteModel';
 
@@ -14,26 +15,34 @@ type Plan = Pick<AppState, 'project' | 'tasks' | 'sequences' | 'calendar' | 'cal
 
 type ActivePlan = Pick<AppState, 'activeDocumentId' | 'documents' | 'project'>;
 
-export function provisionalStart(s: ActivePlan): string | undefined {
+export function provisionalStart(s: ActivePlan): FinishSeed | undefined {
   if (s.project.startDate) return undefined;
   return s.documents.find(d => d.id === s.activeDocumentId)?.finishSeed;
 }
 
 export function newTaskStart(s: ActivePlan) {
-  return s.project.startDate || provisionalStart(s) || s.project.endDate;
+  return s.project.startDate || provisionalStart(s)?.date || '';
+}
+
+export function rememberProvisionalStart(s: ActivePlan, task: Plan['tasks'][number], supplied?: string) {
+  const seed = provisionalStart(s);
+  if (seed && (!supplied || supplied === seed.date)) seed.anchors[task.id] = task.time.scheduleStart;
+}
+
+function isProvisional(task: Plan['tasks'][number], seed: FinishSeed) {
+  return isLeafTask(task) && !task.isHammock && !task.manuallyScheduled && !hasRecordedProgress(task.time)
+    && task.time.scheduleStart === seed.anchors[task.id];
 }
 
 export function planHasProgress(tasks: Plan['tasks']) {
   return tasks.some(t => isLeafTask(t) && hasRecordedProgress(t.time));
 }
 
-export function setProvisionalTaskStarts(plan: SolveProjectInput, seed: string, start: string) {
+export function setProvisionalTaskStarts(plan: SolveProjectInput, seed: FinishSeed, start: string) {
   const clocks = new DayClockCache(plan.calendar, plan.calendars);
-  const initial = dayStartInstant(clocks.calendarClock(undefined), seed);
   for (const task of plan.tasks) {
-    if (!isLeafTask(task) || task.isHammock || task.manuallyScheduled || hasRecordedProgress(task.time)) continue;
+    if (!isProvisional(task, seed)) continue;
     const context = taskDateContext(task, clocks);
-    if (task.time.scheduleStart !== initial && task.time.scheduleStart !== normalizeTaskDate(seed, 'scheduleStart', context)) continue;
     const next = normalizeTaskDate(start, 'scheduleStart', context);
     const clock = clocks.calendarClock(task.calendarId);
     if (!next || clock.kind !== 'blocks') continue;
@@ -81,33 +90,33 @@ function conflict(result: CPMResult, sequences: Plan['sequences']) {
     ?? sequences.find(s => s.id === result.outOfSequenceSequenceIds[0])?.successorId;
 }
 
-export function finishAdvice(plan: Plan, seed?: string) {
+export function finishAdvice(plan: Plan, seed?: FinishSeed) {
   const { project, tasks, sequences, calendar, calendars } = plan;
-  if (!tasks.some(t => isLeafTask(t) && !t.isHammock && !t.isMilestone
-    && (t.time.durationMinutes ?? t.time.scheduleDuration) > 0)) return { kind: 'empty' } as const;
+  const progress = planHasProgress(tasks);
+  const proposing = seed && !project.startDate && !progress;
+  if (!tasks.some(t => isLeafTask(t) && !t.isHammock
+    && (!proposing || (!t.isMilestone && (t.time.durationMinutes ?? t.time.scheduleDuration) > 0)))) return { kind: 'empty' } as const;
 
   const clock = blocksClock(calendar);
   const target = dayEndInstant(clock, project.endDate) ?? project.endDate;
   const limit = parseInstant(target);
   if (isNaN(limit.getTime()) || clock.kind !== 'blocks') return { kind: 'error' } as const;
-  const progress = planHasProgress(tasks);
+  const provisional = proposing ? new Set(tasks.filter(t => isProvisional(t, seed)).map(t => t.id)) : undefined;
   const calculate = (startDate: string, backward = false) => {
     const input = solveInputFor({ ...project, startDate }, cloneTasksForSolve(tasks), sequences, calendar, calendars);
     if (seed && startDate && !progress) setProvisionalTaskStarts(input, seed, startDate);
-    if (backward) input.schedulingOptions.useProjectEndDateForFloat = true;
+    if (backward) {
+      input.schedulingOptions.useProjectEndDateForFloat = true;
+      input.provisionalTaskIds = provisional;
+    }
     return solveProject({ ...input, traceDateDrivers: !backward });
   };
   let start = project.startDate;
-  const propose = seed && !start && !progress && tasks.some(t => isLeafTask(t) && !t.isHammock && !t.manuallyScheduled);
+  const propose = !!provisional?.size;
   if (propose) {
     const backward = calculate('', true);
-    if (incomplete(backward)) return { kind: 'error' } as const;
-    let first = '';
-    for (const time of backward.tasks.values()) {
-      if (!first || time.lateStart < first) first = time.lateStart;
-    }
-    if (!first) return { kind: 'error' } as const;
-    start = formatDate(clock.engine.prevWorkDay(parseDate(first)));
+    if (incomplete(backward) || !backward.latestProjectStart) return { kind: 'error' } as const;
+    start = backward.latestProjectStart;
   }
   const result = calculate(start);
   if (incomplete(result)) return { kind: 'error' } as const;

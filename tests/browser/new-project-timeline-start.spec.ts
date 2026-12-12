@@ -250,4 +250,21 @@ test('alleen een einddatum: eerst advies, dan een expliciete start en daarna all
     const { name, startDate, endDate } = window.__OPS__!.store.getState().project;
     return [name, startDate, endDate];
   })).toEqual(['Brugdek', '2027-03-01', '2027-03-05']);
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const deck = s.tasks[0];
+    const time = { ...deck.time, scheduleDuration: 1 };
+    s.updateTask(deck.id, { time, constraint: { type: 'SNLT', date: '2027-02-26' } });
+    let predecessorId = deck.id;
+    for (const name of ['Bevestigen', 'Afstellen', 'Testen', 'Overdracht']) {
+      const successorId = s.addTask({ name, time: { ...time } });
+      s.addSequence({ predecessorId, successorId, type: 'FINISH_START', lagDays: 0 });
+      predecessorId = successorId;
+    }
+  });
+  await openSettings();
+  await page.getByRole('button', { name: /^(Einddatum toetsen|Check end date)$/ }).click();
+  await expect(feedback.locator('.alert')).toContainText('Dek monteren');
+  await expect(feedback).toContainText(/(Berekend einde op|Calculated finish on) 05-03-2027/);
+  await expect(feedback).toContainText(/Dek monteren.* → Bevestigen → Afstellen → Testen → Overdracht/);
 });

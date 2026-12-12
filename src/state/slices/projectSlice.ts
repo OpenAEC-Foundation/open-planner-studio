@@ -1,3 +1,4 @@
+import { rememberProvisionalStart } from '../finishAdvice';
 import type { IfcSchemaId, Project, ProgressMode, ProjectContact, ProjectLogo, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
 import { normalizeContact, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
@@ -422,6 +423,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
       payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
+      if (finishSeed) for (const task of s.tasks) rememberProvisionalStart(s, task);
       clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);

@@ -51,21 +51,18 @@ export function ProjectFinishAdvice({ startDate, endDate, settingsChanged, onCho
     : reason === 'leveling' ? common('scheduleShift.reason.resourceLeveling')
     : reason && reason !== 'other' ? common(`scheduleShift.reason.${reason}`) : '';
   const sourceDate = reason === 'constraint' ? constraint?.date : reason === 'statusDate' ? undefined : advice.from;
-  const chain = path.length > 4 ? ['…', ...path.slice(-2)] : path.slice(1);
   return (
     <div role="status" data-ops-finish-advice className="flex flex-col gap-1 border-s-2 border-accent ps-2 text-body">
       {latest && <strong>{t('latest', { start: dd.date(latest) })}</strong>}
-      {(!conflict || late) && (
-        <p className={late ? 'font-medium text-error' : ''}>
-          {t(late ? 'late' : 'fits', { finish: dd.dateTime(advice.finish) })}
-          {daysLate > 0 && <> {common('scheduleShift.deliveryLater', { count: daysLate, days: formatReportNumber(daysLate, i18n.language) })}</>}
-        </p>
-      )}
+      <p className={late ? 'font-medium text-error' : ''}>
+        {t(late ? 'late' : conflict ? 'calculated' : 'fits', { finish: dd.dateTime(advice.finish) })}
+        {daysLate > 0 && <> {common('scheduleShift.deliveryLater', { count: daysLate, days: formatReportNumber(daysLate, i18n.language) })}</>}
+      </p>
       {conflict && <p className="alert alert--warning">{t('conflict', { task: conflict })}</p>}
-      <p className="break-words">
+      <p className="max-h-32 overflow-y-auto break-words">
         {t('driver')} · {path[0]}
         {cause && <> ({cause}{sourceDate && ` ${dd.dateTime(sourceDate)}`})</>}
-        {chain.map((name, i) => <span key={i}> → {name}</span>)}
+        {path.length > 1 && ' → ' + path.slice(1).join(' → ')}
       </p>
       <p className="settings-hint">{t('basis', { target: dd.dateTime(advice.target), calendar: calendar.name })}</p>
       {advice.progress && <p className="settings-hint">{t('actual')}</p>}

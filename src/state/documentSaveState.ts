@@ -4,7 +4,12 @@ export interface DocumentSaveState {
   readonly ifcxSaveRevision?: number;
 }
 
-type Registry = { documents: Array<{ id: string; content?: number; finishSeed?: string; saveState?: DocumentSaveState; changedOnDisk?: true; sourceScan?: unknown }> };
+export interface FinishSeed {
+  date: string;
+  anchors: Record<string, string>;
+}
+
+type Registry = { documents: Array<{ id: string; content?: number; finishSeed?: FinishSeed; saveState?: DocumentSaveState; changedOnDisk?: true; sourceScan?: unknown }> };
 
 export interface DocumentContentRef {
   readonly id: string;
@@ -25,7 +30,7 @@ export function replaceDocumentContent(s: Registry, documentId: string, finishSe
   if (!entry) return;
   entry.content = (entry.content ?? 0) + 1;
   delete entry.saveState;
-  if (finishSeed) entry.finishSeed = finishSeed;
+  if (finishSeed) entry.finishSeed = { date: finishSeed, anchors: {} };
   else delete entry.finishSeed;
   delete entry.changedOnDisk;
   delete entry.sourceScan;

@@ -307,7 +307,7 @@
       "target": "De einddatum is een streefdatum. De app dwingt de oplevering niet af.",
       "wizard": "Ken je alleen de einddatum? Wis de startdatum. Voeg na het aanmaken taken en relaties toe en bekijk de laatste start in Projectinstellingen.",
       "empty": "Voeg eerst een taak met duur toe. Zolang de projectstart leeg is, krijgen nieuwe taken voorlopig de oorspronkelijke einddatum als start.",
-      "noWork": "Voeg een taak met duur toe om de einddatum te toetsen.",
+      "noWork": "Voeg een taak of mijlpaal toe om de einddatum te toetsen.",
       "latest": "Uiterlijk starten op {{start}}",
       "use": "Startdatum overnemen",
       "apply": "Met Toepassen verschuiven de voorlopige taakdatums en rekent de app het plan opnieuw door.",
@@ -321,7 +321,8 @@
       "actual": "Dit plan bevat voortgang. De controle gebruikt de bestaande taakdatums en laat het uitgevoerde werk staan.",
       "clear": "Startdatum wissen",
       "back": "Terugrekenen",
-      "check": "Einddatum toetsen"
+      "check": "Einddatum toetsen",
+      "calculated": "Berekend einde op {{finish}}."
     }
   },
   "newProject": {

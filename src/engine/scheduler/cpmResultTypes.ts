@@ -23,6 +23,7 @@ export interface CPMResult {
   externalLagCalendarFallbackTaskIds?: string[];
   droppedSequenceIds?: string[];
   projectEnd: string;
+  latestProjectStart?: string;
   projectDuration: number;
   error?: string;
   errorInfo?: ScheduleErrorInfo;
