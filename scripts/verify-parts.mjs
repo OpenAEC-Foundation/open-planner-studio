@@ -12,7 +12,6 @@ const ASSIGN = {
   'test:browser': 'browser',
   'test:library': 'suites',
   'test:mcp': 'suites',
-  'test:dev-server': 'suites',
 };
 
 function chainSteps(scripts, name) {
