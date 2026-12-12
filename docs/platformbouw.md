@@ -243,8 +243,9 @@ Afspraken (de `storage`-vorm; de SuperCloud-vorm volgt ze via de adapter):
     haalt dat bij het starten in), telt als een laat antwoord: de tool leest hem dan, met dezelfde regels. Antwoordt
     zo'n host binnen 5 s, dan volgt alleen de melding; anders eerst de pop-up.
 
-  Niet mee: `ops-mcpPort`, `ops-mcpToken`, `ops-downloadStats` (van één apparaat) en de instellingen van extensies
-  (`ops-ext:`); die leest, wijzigt en schrijft de tool nooit bij de host. Een fout van de host is nooit een crash.
+  De kolomkoppelingen per project voor weeklijsten (`ops-weeklyMappings`), de instellingen van extensies
+  (`ops-ext:`), `ops-mcpPort`, `ops-mcpToken` en `ops-downloadStats` blijven lokaal op het apparaat.
+  Een fout van de host is nooit een crash.
   Een fout bij het neerzetten of teruglezen in `localStorage`, of geen `localStorage`, zet het bewaren uit voor de
   rest van de sessie, met één melding die blijft staan: zo wordt een fout nooit een wisactie, en overschrijft de
   tool niets wat hij niet begreep. Een mislukte `set` of `delete` probeert hij bij de volgende wijziging opnieuw.
