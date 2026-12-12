@@ -2407,15 +2407,19 @@ en noem het in je rapport of PR-tekst.
 2379. **Wissen, opslaan, een taak erbij, opslaan, een taak tot wortel maken en opslaan weigert met `planning-na-openen`.** Flag
       aan, `tests/fixtures/ifc-foreign/bonsai-4d.ifc`: *Wand B bouwen* wissen en opslaan (schrijft; `#116` en `#122`
       gewijzigd, `#178` vervallen), een nieuwe taak boven *Stucwerk* en opslaan (schrijft, lege lijst), *Wand A bouwen*
-      bovenaan als wortel-taak en opslaan. De derde opslag weigert met `taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit:
-      "hours" → "days"` (*Ruwbouw*, dat zo zijn laatste kind verliest). Main (`4f9c435c9`) geeft dezelfde drie uitkomsten,
-      met dezelfde lijsten en dezelfde reden (gemeten op 25 november 2026). Geen verlies (de merge weigert), wel een opslag
-      die niet lukt. Vermoeden, niet nagegaan: na de eerste opslag heeft *Ruwbouw* een taaktijd in de bron, en een fase die
-      daarna haar laatste kind verliest, krijgt niet de taaktijd met de duur-eenheid van de planner; herstelronde 4 van #1205
-      deed dat alleen voor een fase zonder taaktijd in de bron (2256). Richting: dezelfde uitzondering ook voor een fase met
-      een taaktijd die haar laatste kind verliest. Vastgelegd in `tests/planning/check-ifc-foreign-gemengde-relaties.ts` met
-      de reden van vandaag; dezelfde wortel vermoedelijk ook in reeks 804d stap 5 (`durationUnit`) en stap 6 (`lateStart`)
-      daar. — B
+      bovenaan als wortel-taak en opslaan. De derde opslag weigert met `taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.scheduleDuration:
+      0 → 5` (*Ruwbouw*, dat zo zijn laatste kind verliest): na heropenen heeft *Ruwbouw* de duur van zijn taaktijd in de
+      bron (5 werkdagen), niet die van de planner. Main (`4f9c435c9`) gaf dezelfde drie uitkomsten (gemeten op 25 november
+      2026), met als eerste verschil `durationUnit: "hours" → "days"`; de controle noemt alleen het eerste verschil. Sinds
+      #1693 toont een fase haar duur in de standaardmaat van het project (hier dagen), dus de eenheid klopt en komt het
+      volgende verschil vooraan. Alle verschillen op een rij (gemeten op 12 december 2026, main `5c812e553` tegen #1693):
+      dezelfde lijst, op `durationUnit` en `durationMinutes` na. Geen verlies (de merge weigert), wel een opslag die niet
+      lukt. Vermoeden, niet nagegaan: na de eerste opslag heeft *Ruwbouw* een taaktijd in de bron, en een fase die daarna
+      haar laatste kind verliest, krijgt niet de taaktijd van de planner; herstelronde 4 van #1205 deed dat alleen voor een
+      fase zonder taaktijd in de bron (2256). Richting: dezelfde uitzondering ook voor een fase met een taaktijd die haar
+      laatste kind verliest. Vastgelegd in `tests/planning/check-ifc-foreign-gemengde-relaties.ts` met de reden van vandaag;
+      dezelfde wortel vermoedelijk ook in reeks 804d stap 5 (`scheduleDuration: 10 → 5`, op main eerst `durationUnit`) en
+      stap 6 (`lateStart`) daar. — B
 2383. **`foreignChangesIfSaved` telt de leden niet die de merge uit een gemengde relatie haalt.** Flag aan,
       `tests/fixtures/ifc-foreign/bonsai-4d.ifc`: de toewijzing van de Metselploeg aan *Wand A bouwen* wissen.
       `foreignChangesIfSaved` (`src/state/foreignLinksNotice.ts`) geeft dan 0, de merge schrijft `gewijzigd #120` (1). De

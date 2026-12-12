@@ -109,7 +109,7 @@ function render() {
     [taskOf(D).time.earlyFinish, taskOf(H).time.earlyFinish], ['2026-06-05T16:00', '2026-06-05T13:00']);
   const f = taskOf(F);
   eq('3a fase-einde = het einde van de dag van het dagkind', f.time.earlyFinish, '2026-06-05T16:00');
-  eq('3b afgeleide faseduur (uur-projectkalender) = 40 uur', [f.time.durationUnit, f.time.durationMinutes], ['hours', 40 * 60]);
+  eq('3b afgeleide faseduur (uur-projectkalender, project in dagen) = 5 werkdagen', [f.time.durationUnit, f.time.scheduleDuration, f.time.durationMinutes], ['days', 5, undefined]);
 }
 
 if (diffs.length === 0) {

@@ -352,7 +352,7 @@ async function main(): Promise<void> {
     eq(`${at}: de tweede opslag schrijft`, [second.written, second.changes], [true, []]);
     store.getState().moveTaskTo(task(store.getState(), 'Wand A bouwen').id, { parentId: null, childIndex: 0 }, PHASES);
     const third = await savedStep(`${at}: Wand A bouwen bovenaan als wortel-taak, opslaan`, store);
-    eq(`${at}: de derde opslag weigert nog om dezelfde redenen`, third.all, ['planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: "hours" → "days"']);
+    eq(`${at}: de derde opslag weigert nog om dezelfde redenen`, third.all, ['planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.scheduleDuration: 0 → 5']);
   }
 
   async function refusesOutput(label: string, source: string, act: (s: State) => void,
@@ -549,7 +549,7 @@ async function main(): Promise<void> {
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
     ],
     "reeks 804d, stap 5": [
-      "planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: \"hours\" → \"days\"",
+      "planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.scheduleDuration: 10 → 5",
     ],
     "reeks 804d, stap 6": [
       "planning-na-openen #undefined: taak task-ifc-22icVZXFsEZ1Ius5rjnii6.time.lateStart: \"2026-02-09T07:00\" → \"2026-02-02T09:00\"",
