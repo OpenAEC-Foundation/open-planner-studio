@@ -20,3 +20,9 @@
 - A follow-up point (`VP-…`) you fix in a new pull request: show that it
   happens, then write `Fixes VP-…` in the description.
 - To get the reviewer's opinion on a draft, comment `/review`.
+
+## Tests
+
+A test stays when it catches a fault that a real user doing real things would
+run into, and no other check catches it. A test that proves a fix is proof,
+not a permanent test: show it in the pull request, do not commit it.
