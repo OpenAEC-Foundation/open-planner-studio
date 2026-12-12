@@ -62,6 +62,7 @@ interface DocumentEntry {
   pendingWorkRuleSettle?: CalendarLibrarySettle;
   saveState?: DocumentSaveState;
   content?: number;
+  finishSeed?: string;
   changedOnDisk?: true;
   sourceScan?: SourceScan;
 }

@@ -4,7 +4,7 @@ export interface DocumentSaveState {
   readonly ifcxSaveRevision?: number;
 }
 
-type Registry = { documents: Array<{ id: string; content?: number; saveState?: DocumentSaveState; changedOnDisk?: true; sourceScan?: unknown }> };
+type Registry = { documents: Array<{ id: string; content?: number; finishSeed?: string; saveState?: DocumentSaveState; changedOnDisk?: true; sourceScan?: unknown }> };
 
 export interface DocumentContentRef {
   readonly id: string;
@@ -20,11 +20,13 @@ export function sameDocumentContent(s: Readonly<Registry>, ref: DocumentContentR
   return documentContentOf(s, ref.id)?.content === ref.content;
 }
 
-export function replaceDocumentContent(s: Registry, documentId: string): void {
+export function replaceDocumentContent(s: Registry, documentId: string, finishSeed?: string): void {
   const entry = s.documents.find(document => document.id === documentId);
   if (!entry) return;
   entry.content = (entry.content ?? 0) + 1;
   delete entry.saveState;
+  if (finishSeed) entry.finishSeed = finishSeed;
+  else delete entry.finishSeed;
   delete entry.changedOnDisk;
   delete entry.sourceScan;
 }

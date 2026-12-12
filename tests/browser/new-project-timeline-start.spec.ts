@@ -180,3 +180,55 @@ test('sjabloon met fasen en latere start: zoom blijft gelijk, fasen in raster en
   expect((await projectView(page)).startDate).toBe(laterIso);
   await expectProjectStartAtOrigin(page);
 });
+
+test('alleen een einddatum: eerst advies, dan een expliciete start en daarna alleen een controle', async ({ page, ops: _ops }) => {
+  await page.locator('[data-ops-ribbon-item="new"]').click();
+  const dialog = page.locator('[data-ops-project-dialog="new"]');
+  const start = dialog.getByRole('group', { name: /^(Startdatum|Start date)$/i });
+  await expect(start).toBeVisible();
+  await dialog.getByRole('button', { name: /^(Startdatum wissen|Clear start date)$/ }).click();
+  await expect(start.locator('input').first()).toHaveValue('');
+  await expect(dialog.locator('[data-ops-project-primary]')).toBeDisabled();
+  const end = dialog.getByRole('group', { name: /^(Einddatum|End date)$/i });
+  await end.locator('input').first().click();
+  await page.keyboard.type('05032027');
+  await dialog.locator('[data-ops-project-primary]').click();
+  await expect(dialog).toBeHidden();
+  expect((await projectView(page)).startDate).toBe('');
+  await page.getByText(/^(Nieuwe taak|New task)$/).first().click();
+  await page.keyboard.type('Dek monteren');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state(page).then(s => s.tasks.length)).toBe(1);
+  const openSettings = async () => {
+    await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+    await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
+  };
+  await openSettings();
+  const feedback = page.locator('[data-ops-finish-advice]');
+  await expect(feedback).toHaveCount(0);
+  await page.getByRole('button', { name: /^(Terugrekenen|Calculate backwards)$/ }).click();
+  await expect(feedback).toContainText('01-03-2027');
+  await expect(feedback).toContainText('Dek monteren');
+  const choose = feedback.getByRole('button', { name: /^(Startdatum overnemen|Use this start date)$/ });
+  await choose.click();
+  expect((await projectView(page)).startDate).toBe('');
+  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  await expect.poll(() => projectView(page).then(p => p.startDate)).toBe('2027-03-01');
+  expect((await state(page)).tasks[0].scheduleStart.slice(0, 10)).toBe('2027-03-01');
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.updateTask(s.tasks[0].id, { constraint: { type: 'SNET', date: '2027-03-02' } });
+  });
+  const snapshot = () => page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return [s.project, s.tasks, s.scheduleStale];
+  });
+  const before = await snapshot();
+  await openSettings();
+  await expect(feedback).toHaveCount(0);
+  await page.getByRole('button', { name: /^(Einddatum toetsen|Check end date)$/ }).click();
+  await expect(feedback).toContainText('08-03-2027');
+  await expect(feedback).toContainText(/1 (werkdag|work(ing)? day)/i);
+  await expect(choose).toHaveCount(0);
+  expect(await snapshot()).toEqual(before);
+});

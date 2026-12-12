@@ -1,5 +1,10 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
+import { finishAdvice, provisionalStart } from '@/state/finishAdvice';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -86,6 +91,99 @@ eq('06 leeg project: geen rijen', S().viewRows.length, 0);
   eq('16 een nieuw project krijgt een eigen tabblad naast het model', [M().documents.length, M().activeDocumentId !== modelTab], [docs + 1, true]);
   M().switchDocument(modelTab);
   eq('17 het modeltabblad houdt zijn verwijzing', !!M().ifcxReferences, true);
+}
+
+{
+  const plan = createAppStoreContext();
+  const P = () => plan.store.getState();
+  const calendar = { ...createDefaultCalendar(2027), holidays: [] };
+  P().createNewProject({ name: '', startDate: '', endDate: '2027-03-05', calendar, phaseNames: [] });
+  eq('Alleen oplevering blijft bewaard, zonder verzonnen start', [P().project.startDate, P().project.endDate, P().isDirty], ['', '2027-03-05', true]);
+  const advice = () => finishAdvice(P(), provisionalStart(P()));
+  eq('Geen startadvies voor een leeg plan', advice().kind, 'empty');
+  const reopened = createAppStoreContext();
+  const R = () => reopened.store.getState();
+  const reopen = () => R().applyLoadedProject(readIFC(writeIFC(buildWriteIFCInput(P(), 'planOnly'))), { recompute: true });
+  reopen();
+  eq('Ook zonder taken blijven beide velden na heropenen intact', [R().project.startDate, R().project.endDate], ['', '2027-03-05']);
+  R().addTask({ name: 'Nieuwe taak na heropenen' });
+  eq('Eerste taak na heropenen gebruikt de enige opgegeven datum', R().tasks[0].time.scheduleStart.slice(0, 10), '2027-03-05');
+  const deck = P().addTask({ name: 'Dek monteren', time: createDefaultTaskTime('2027-03-05', 3) });
+  const test = P().addTask({ name: 'Testen', time: createDefaultTaskTime('2027-03-05', 2) });
+  P().addSequence({ predecessorId: deck, successorId: test, type: 'FINISH_START', lagDays: 0 });
+  const show = () => {
+    const a = advice();
+    return a.kind === 'calculated' ? [a.latest, a.finish.slice(0, 10), a.daysLate, a.path, a.reason] : a.kind;
+  };
+  const chain = ['Dek monteren', 'Testen'];
+  reopen();
+  const check = finishAdvice(R(), provisionalStart(R()));
+  eq('Opnieuw geopend met taken, alleen de toets en geen ingevulde projectstart',
+    [R().project.startDate, R().project.endDate, check.kind === 'calculated' && !check.latest && check.late], ['', '2027-03-05', true]);
+  const untouched = JSON.stringify([P().project, P().tasks, P().sequences]);
+  eq('Drie dagen montage en twee dagen testen', show(), ['2027-03-01', '2027-03-05', 0, chain, 'ownStart']);
+  eq('Bekijken laat de invoer en rekenopties ongemoeid', JSON.stringify([P().project, P().tasks, P().sequences]), untouched);
+  P().updateTask(deck, { constraint: { type: 'SNET', date: '2027-03-02' } });
+  eq('Ook in het nieuwe plan verhindert de kraan een onhaalbaar startvoorstel', show(), [undefined, '2027-03-08', 1, chain, 'constraint']);
+  P().undo();
+  P().applyProjectInfo({ startDate: '2027-03-01' }, undefined);
+  eq('Overnemen en toepassen berekent dezelfde oplevering', [P().project.startDate, P().cpmResult?.projectEnd.slice(0, 10)], ['2027-03-01', '2027-03-05']);
+  eq('De voorlopige taak eindigt na drie werkdagen op woensdag', P().tasks[0].time.scheduleFinish.slice(0, 10), '2027-03-03');
+  P().undo();
+  eq('Startdatum en voorlopige taakdatums samen ongedaan', [P().project.startDate, P().tasks[0].time.scheduleStart.slice(0, 10)], ['', '2027-03-05']);
+  P().redo();
+  eq('Met start alleen de haalbaarheid', show(), [undefined, '2027-03-05', 0, chain, 'ownStart']);
+  P().updateTask(deck, { constraint: { type: 'SNET', date: '2027-03-02' } });
+  eq('Kraan pas dinsdag beschikbaar', show(), [undefined, '2027-03-08', 1, chain, 'constraint']);
+  const saved = JSON.stringify([P().project, P().tasks, P().cpmResult]);
+  advice();
+  eq('Controleren schrijft ook na een bewerking niets terug', JSON.stringify([P().project, P().tasks, P().cpmResult]), saved);
+  P().updateTask(test, { manuallyScheduled: true, time: createDefaultTaskTime('2027-03-09', 2) });
+  const manual = advice();
+  eq('De handmatige test bepaalt het einde', manual.kind === 'calculated' && [manual.finish.slice(0, 10), manual.reason], ['2027-03-10', 'manual']);
+  P().undo();
+  P().setStatusDate('2027-03-09');
+  P().setTaskProgress(deck, 1);
+  const completed = JSON.stringify(P().tasks);
+  const afterWork = advice();
+  eq('Werkelijke datums blijven staan en verhinderen een groen advies', afterWork.kind === 'calculated' && afterWork.progress && afterWork.late, true);
+  eq('De toets overschrijft geen werkelijke datums', JSON.stringify(P().tasks), completed);
+  P().createNewProject({ name: 'Testkalender', startDate: '', endDate: '2027-03-05', calendar, phaseNames: [] });
+  const milestone = P().addTask({ name: 'Oplevering', isMilestone: true });
+  eq('Een losse mijlpaal levert geen schijnstart op', advice().kind, 'empty');
+  P().deleteTask(milestone);
+  const special = P().addCalendar({ ...calendar, name: 'Testploeg', workDays: [1, 2, 3, 5] });
+  const one = P().addTask({ name: chain[0], time: createDefaultTaskTime('2027-03-05', 3) });
+  const two = P().addTask({ name: chain[1], time: createDefaultTaskTime('2027-03-05', 2), calendarId: special });
+  P().addSequence({ predecessorId: one, successorId: two, type: 'FINISH_START', lagDays: 0 });
+  eq('Testploeg op donderdag vrij', show()[0], '2027-02-26');
+  P().createNewProject({ name: 'Vroege ploeg', startDate: '', endDate: '2027-03-05', calendar, phaseNames: [] });
+  const crew = P().addCalendar({ ...calendar, name: 'Vroeg', workStartHour: 6, workEndHour: 15 });
+  const task = P().addTask({ name: chain[0], time: createDefaultTaskTime('2027-03-05', 3) });
+  P().updateTask(task, { calendarId: crew });
+  const early = advice();
+  eq('Andere werktijden na het invoeren van de taak', early.kind === 'calculated' && [early.latest, early.finish], ['2027-03-03', '2027-03-05T15:00']);
+  for (const [type, lagDays, holiday, expected] of [
+    ['FINISH_START', 1, false, '2027-02-26'],
+    ['FINISH_START', -1, false, '2027-03-02'],
+    ['START_FINISH', 4, false, '2027-03-02'],
+    ['START_START', 2, false, '2027-03-02'],
+    ['FINISH_FINISH', 0, false, '2027-03-03'],
+    ['FINISH_START', 0, true, '2027-02-26'],
+  ] as const) {
+    P().createNewProject({
+      name: type, startDate: '', endDate: '2027-03-05', phaseNames: [],
+      calendar: holiday ? { ...calendar, holidays: [{ name: 'Vrij', startDate: '2027-03-03', endDate: '2027-03-03' }] } : calendar,
+    });
+    const first = P().addTask({ name: chain[0] });
+    const second = P().addTask({ name: chain[1] });
+    eq('Nieuwe taken beginnen voorlopig bij de oplevering', P().tasks[0].time.scheduleStart.slice(0, 10), '2027-03-05');
+    P().updateTask(first, { time: { ...P().tasks[0].time, scheduleDuration: 3 } });
+    P().updateTask(second, { time: { ...P().tasks[1].time, scheduleDuration: 2 } });
+    P().addSequence({ predecessorId: first, successorId: second, type, lagDays });
+    const a = advice();
+    eq(type + ' wachttijd ' + lagDays + ' vrije dag ' + holiday, a.kind === 'calculated' && a.latest, expected);
+  }
 }
 
 if (diffs.length) {

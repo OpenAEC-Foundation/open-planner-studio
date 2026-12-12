@@ -375,7 +375,8 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
 
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
-      replaceDocumentContent(s, s.activeDocumentId);
+      const finishSeed = !opts.startDate && opts.endDate ? opts.endDate : undefined;
+      replaceDocumentContent(s, s.activeDocumentId, finishSeed);
       const proj = createDefaultProject();
       proj.name = opts.name.trim() || proj.name;
       proj.description = opts.description ?? '';
@@ -384,7 +385,8 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       const contact = normalizeContact(opts.contact);
       if (contact) proj.contact = contact;
       if (opts.logo) proj.logo = opts.logo;
-      proj.startDate = opts.startDate || proj.startDate;
+      proj.startDate = finishSeed ? '' : opts.startDate || proj.startDate;
+      const initialDate = finishSeed ?? proj.startDate;
       proj.endDate = opts.endDate ?? '';
       proj.calendarId = opts.calendar.id;
       proj.defaultTaskDurationUnit = opts.defaultTaskDurationUnit ?? 'days';
@@ -397,7 +399,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       payload.calendar = opts.calendar;
       const phaseHoursPerDay = effHoursPerDay(opts.calendar);
       payload.tasks = opts.phaseNames.map((name, i): Task => {
-        const time = createDefaultTaskTime(proj.startDate, 5, newTaskTimeUnit(proj), opts.calendar);
+        const time = createDefaultTaskTime(initialDate, 5, newTaskTimeUnit(proj), opts.calendar);
         deriveScheduleDurationFromMinutes(time, phaseHoursPerDay);
         const task: Task = {
           id: generateId('task'),
@@ -417,8 +419,8 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
-      payload.view.viewStartDate = proj.startDate;
+      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
+      payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
       clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);

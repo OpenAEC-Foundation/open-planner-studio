@@ -16,6 +16,7 @@ import {
 } from '@/utils/taskDefaults';
 import { sameValue } from '@/utils/sameValue';
 import { generateId } from '@/utils/id';
+import { newTaskStart } from '../finishAdvice';
 import { parseDate, localTodayIso } from '@/utils/dateUtils';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -672,7 +673,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
 
 
-      const now = s.project.startDate || localTodayIso();
+      const now = newTaskStart(s) || localTodayIso();
       const effectiveNewTaskCalendar = resolveCalendar(partial.calendarId, s.calendars, s.calendar);
       const initialTime = mergeTaskTime(createDefaultTaskTime(
         now,
@@ -1185,7 +1186,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
 
 
-      const startDate = s.project.startDate || localTodayIso();
+      const startDate = newTaskStart(s) || localTodayIso();
 
       for (const tt of template.tasks) {
         const id = idMap.get(tt.id)!;
