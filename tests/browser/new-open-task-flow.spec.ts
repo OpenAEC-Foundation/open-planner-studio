@@ -370,7 +370,26 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   });
   expect(copy).toEqual({ id: expect.any(String), target: null, auto: false, dirty: true });
   expect(copy.id).not.toBe(main);
+  await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory();
+    const existing = await dir.getFileHandle('Brug (variant 2).ifc', { create: true });
+    const writer = await existing.createWritable();
+    await writer.write('Behouden');
+    await writer.close();
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: async () => dir });
+  });
+  await page.keyboard.press('Control+Shift+s');
+  const readVariant = () => page.evaluate(async () => {
+    const s = window.__OPS__!.store.getState();
+    if (!s.fileHandle || s.isDirty) return null;
+    const dir = await navigator.storage.getDirectory();
+    const existing = await dir.getFileHandle('Brug (variant 2).ifc');
+    return [s.fileHandle.name, await (await existing.getFile()).text(), await (await s.fileHandle.getFile()).text()];
+  });
+  await expect.poll(readVariant).toEqual(['Brug (variant 2) (2).ifc', 'Behouden', expect.stringContaining('IFCTASK')]);
   await rename('Twee ploegen');
+  await page.keyboard.press('Control+s');
+  await expect.poll(readVariant).toEqual(['Brug (variant 2) (2).ifc', 'Behouden', expect.stringContaining('Twee ploegen')]);
   await page.locator(`[data-ops-tab="${main}"]`).click();
   expect((await state(page)).tasks[0].name).toBe('Eén ploeg');
   await rename('Nieuwe afspraak');

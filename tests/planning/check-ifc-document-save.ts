@@ -283,6 +283,28 @@ await check('reservekopie: variant overnemen met model, behoud van doel, contrac
   } finally { ipc.dispose(); rmSync(appData, { recursive: true, force: true }); }
 });
 
+await check('reservekopie: alleen opslaan geeft geen verlieswaarschuwing en de werkregel blijft zichtbaar', async () => {
+  const data = new Uint8Array(readFileSync(join(root, 'public/examples/05-brugvervanging-n279.ifc')));
+  const { store } = await openInStore(data, 'brug.ifc', {}), ipc = desktop();
+  try {
+    const s = store.getState(), task = s.tasks.find(t => !t.childIds.length && !t.isMilestone)!.id;
+    const variant = s.duplicateDocument(undefined, true);
+    store.getState().setTaskWorkRule(task, 'FIXED_WORK');
+    store.getState().switchDocument(s.activeDocumentId);
+    const path = join(dir, 'brug.ifc');
+    ipc.choose(path);
+    await store.getState().saveFileAs();
+    assert.equal(store.getState().filePath, path);
+    store.getState().switchDocument(variant);
+    const promotion = store.getState().prepareVariantPromotion()!;
+    assert.equal(promotion.changed, false);
+    ipc.choose(join(dir, 'brug-backup.ifc'));
+    assert((await promotion.backup())?.apply());
+    assert.equal(store.getState().tasks.find(t => t.id === task)?.workRule, 'FIXED_WORK');
+    assert.equal(store.getState().taskTypesVisible, true);
+  } finally { ipc.dispose(); }
+});
+
 await check('reservekopie: na sluiten of vervangen van de bron nooit naar een ander tabblad uitwijken', async () => {
   for (const replace of [false, true]) {
     const { store } = await openInStore(bytes);
@@ -569,6 +591,8 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
     try {
       const store = kind === 'nieuw' ? (await openInStore(bytes)).store : await openAt({ kind: 'site', id: 'bron' });
       if (kind !== 'nieuw') store.setState(s => { s.siteFileVersion = kind === 'zonder-basis' ? null : 'v1'; });
+      const main = store.getState();
+      if (kind === 'nieuw') main.duplicateDocument(undefined, true);
       const id = longer(store), duration = store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration;
       const before = preserved(store), expected = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), before.source!);
       clearNotices(store);
@@ -586,6 +610,19 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
       assert.equal(store.getState().foreignSourceMark!.sha256, hash(output));
       assert.equal(hash(store.getState().ifcSource!.bytes), hash(output));
       assert.equal(store.getState().isDirty, false);
+      if (kind === 'nieuw') {
+        const browser = browserDownload();
+        try {
+          const promotion = store.getState().prepareVariantPromotion();
+          assert(promotion, 'een op de site bewaarde variant hoort nog bij hetzelfde model');
+          assert((await promotion.backup())?.apply());
+          const adopted = store.getState();
+          assert(adopted.ifcSource === main.ifcSource);
+          assert.equal(adopted.siteFileId, main.siteFileId);
+          assert.equal(adopted.tasks.find(t => t.id === id)!.time.scheduleDuration, duration);
+          assert.equal(requests.length, 1);
+        } finally { browser.dispose(); }
+      }
     } finally { delete win.openaecHost; resetSiteAskers(); }
   });
 }

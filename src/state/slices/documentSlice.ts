@@ -4,8 +4,7 @@ import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
 import { documentContentOf, type DocumentContentRef, type DocumentSaveState } from '../documentSaveState';
-import { unchangedDocument } from '../documentVersion';
-import { preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
+import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
 import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
 import type { StoreRuntime } from '../runtime/storeRuntime';
@@ -349,7 +348,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     });
     const variant = asVariant ? {
       main: documentContentOf(source, source.activeDocumentId)!, generatedName: copyName,
-      unchanged: unchangedDocument(source, source.activeDocumentId),
+      original: { ...snapshotOfPayload(src), cpmResult: null }, modelOrigin: modelOrigin(src.ifcSource),
     } : undefined;
     const pendingScan = sourceScanOf(source, source.activeDocumentId);
     if (pendingScan) {
@@ -378,7 +377,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
 
   prepareVariantPromotion: () => {
     runtime.finishPendingTextEdits();
-    return preparePromotion(get, (id, payload) => activateOpenDocument(runtime, set, get, id, payload));
+    return preparePromotion(get, (id, payload) => activateOpenDocument(runtime, set, get, id, payload), runtime.ifcSaveCompute);
   },
 
   switchDocument: (id) => {

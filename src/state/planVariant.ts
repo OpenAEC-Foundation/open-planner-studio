@@ -7,13 +7,36 @@ import { sourceScanPending } from './documentSource';
 import { unchangedDocument } from './documentVersion';
 import { ifcFullWriteBlocked } from './ifcForeignGuard';
 import { withFileIfcSchema } from './ifcSchemaChoice';
-import { snapshotOfPayload } from './snapshot';
-import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
+import { documentDataChanged, snapshotOfPayload, type Snapshot } from './snapshot';
+import { buildWriteIFCInput } from './ifcSaveInput';
+import { computeForDocument, prepareIfcOutput, type IfcOutputCompute } from './prepareIfcOutput';
+import { writtenForeignChangeCount } from './foreignChangesWrittenNotice';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 
 export interface VariantLink {
   readonly main: DocumentContentRef;
   readonly generatedName: string;
-  readonly unchanged: (state: AppState) => boolean;
+  readonly original: Snapshot;
+  readonly modelOrigin: string | null;
+}
+
+const savedOrigins = new WeakMap<IfcSource, string>();
+
+export function modelOrigin(source: IfcSource | null): string | null {
+  return source && (savedOrigins.get(source) ?? source.sha256);
+}
+
+export function rememberSavedOrigin(before: IfcSource | null, after: IfcSource): void {
+  const origin = modelOrigin(before);
+  if (origin && before !== after) savedOrigins.set(after, origin);
+}
+
+function keepMainFields(snapshot: Snapshot, main: DocumentPayload) {
+  return {
+    ...snapshot, project: withFileIfcSchema(snapshot.project, main.project),
+    baselines: main.baselines, activeBaselineId: main.activeBaselineId, comparedBaselineIds: main.comparedBaselineIds,
+  };
 }
 
 export interface VariantPromotion {
@@ -31,6 +54,7 @@ export function activeVariant(state: AppState): VariantLink | undefined {
 export function preparePromotion(
   get: () => AppState,
   publish: (id: string, after: DocumentPayload) => void,
+  compute?: IfcOutputCompute,
 ): VariantPromotion | null {
   const state = get(), link = activeVariant(state);
   if (!link || !sameDocumentContent(state, link.main)) return null;
@@ -38,7 +62,8 @@ export function preparePromotion(
   const main = state.documents.find(d => d.id === mainId)?.payload;
   if (!main || sourceScanPending(state, mainId) || sourceScanPending(state) || hasChangedOnDisk(state, mainId)
     || state.xerArchiveIssue || state.ifcUnreadableJson?.length || main.xerSourceProjectId !== state.xerSourceProjectId
-    || main.fileFormat !== state.fileFormat || main.ifcSource !== state.ifcSource
+    || main.fileFormat !== state.fileFormat || modelOrigin(main.ifcSource) !== modelOrigin(state.ifcSource)
+    || (link.modelOrigin !== null && link.modelOrigin !== modelOrigin(main.ifcSource))
     || main.ifcxReferences?.modelSource?.fileName !== state.ifcxReferences?.modelSource?.fileName
     || main.ifcxReferences?.modelSource?.sha256 !== state.ifcxReferences?.modelSource?.sha256
     || main.xerSourceArchive !== state.xerSourceArchive || main.project.id !== state.project.id
@@ -50,23 +75,32 @@ export function preparePromotion(
     && !saveQuestionOpen(live.ui) && !live.documents.some(d => (d.id === mainId || d.id === variantId) && d.saveState?.saving)
     && !live.ui.appClosing && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId;
   return {
-    mainId, variantId, changed: !link.unchanged(state),
+    mainId, variantId, changed: documentDataChanged(keepMainFields(link.original, main), snapshotOfPayload(main)),
     backup: async () => {
-      if (!current(get())) return null;
+      const live = get();
+      if (!current(live)) return null;
+      const variant = keepMainFields(snapshotOfPayload(capturePayload(live)), main);
+      const project = variant.project;
+      const promoted: DocumentPayload = {
+        ...main, ...variant,
+        project: project.name === link.generatedName ? { ...project, name: main.project.name } : project,
+        taskTypesVisible: main.taskTypesVisible || live.taskTypesVisible,
+        resourceLoadResult: null, selectedTaskIds: [], activeTaskId: null, autoSaveToFile: false,
+      };
+      markDocumentEdited(promoted);
+      if (main.ifcSource) {
+        const compatible = await runProjectFileWrite(async () => {
+          if (!current(get())) return false;
+          const output = await prepareIfcOutput({ ...promoted, ui: live.ui }, buildWriteIFCInput(promoted, 'merge'),
+            undefined, computeForDocument(compute, mainId));
+          return !!output.prepared && !writtenForeignChangeCount(output.prepared);
+        }, () => false).catch(() => false);
+        if (!compatible || !current(get())) return null;
+      }
       const saved = await get().saveDocumentBackup(mainId);
       if (!saved || !current(get())) return null;
       const apply = () => {
-        const live = get();
-        if (!current(live) || isProjectFileWriteBusy()) return false;
-        const variant = capturePayload(live);
-        const project = withFileIfcSchema(variant.project, main.project);
-        const promoted: DocumentPayload = {
-          ...main, ...snapshotOfPayload(variant),
-          project: project.name === link.generatedName ? { ...project, name: main.project.name } : project,
-          baselines: main.baselines, activeBaselineId: main.activeBaselineId, comparedBaselineIds: main.comparedBaselineIds,
-          resourceLoadResult: null, selectedTaskIds: [], activeTaskId: null, autoSaveToFile: false,
-        };
-        markDocumentEdited(promoted);
+        if (!current(get()) || isProjectFileWriteBusy()) return false;
         publish(mainId, promoted);
         return true;
       };

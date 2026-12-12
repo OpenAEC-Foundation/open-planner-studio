@@ -26,6 +26,7 @@ import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import {
   bomMark, computeForDocument, planOnlyQuestionApplies, withUtf8Bom, writtenFingerprint, type IfcOutput, type IfcOutputCompute,
 } from '../../prepareIfcOutput';
+import { saveVariantInFolderWeb } from '@/services/fileAccess/webBackend';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
@@ -62,7 +63,7 @@ import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
 import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
-import { activeVariant } from '../../planVariant';
+import { activeVariant, rememberSavedOrigin } from '../../planVariant';
 import { unchangedDocument } from '../../documentVersion';
 import { afterSourceSettled, untilSourceSettled } from '../../documentSource';
 
@@ -258,7 +259,10 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (picked) return saveDataToPath(picked.path, write.prepared ? write.prepared.bytes : writerData(write), options);
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
-    if (!isTauri() && (snapshot.fileFormat === 'ifcx' || activeVariant(snapshot))) return saveNewBytesDialog(name, writeBytes(write), filters, options);
+    if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
+    if (!isTauri() && activeVariant(snapshot)) {
+      return saveVariantInFolderWeb(name, writeBytes(write), { ...options, refuseBeforePlace: options.refuseDownload });
+    }
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
     if (outcome?.ref?.kind === 'handle' && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
       get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
@@ -567,6 +571,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
+      rememberSavedOrigin(savedSource.ifcSource, prepared.source);
       runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
     }
     const refs = savedSource.ifcxReferences;
