@@ -53,7 +53,7 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  OPS_JSON_PROPS, PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
+  OPS_JSON_PROPS, PSET, PROP, readContractWeekValue, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
   readRegisterPset, registerPsetOwner, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
@@ -2279,6 +2279,10 @@ function extractStructure(
           if (v === 'days' || v === 'hours') project.defaultTaskDurationUnit = v;
         } else if (name === PROP.ProjectSettings.DefaultWorkRule) {
           if (typeof v === 'string' && (WORK_RULES as readonly string[]).includes(v)) project.defaultWorkRule = v as WorkRule;
+        } else if (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate) {
+          const contract = readContractWeekValue(name, prop.args[2]);
+          if (typeof contract === 'boolean') project.showContractWeeks = contract;
+          if (typeof contract === 'string') project.contractStartDate = contract;
         } else if (name === PROP.ProjectSettings.StatusDate) {
           if (typeof v === 'string' && v) project.statusDate = readIfcDate(prop.args[2] || '', v, importStatusDate);
         } else if (name === PROP.ProjectSettings.ProgressMode) {

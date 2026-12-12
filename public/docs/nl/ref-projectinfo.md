@@ -34,6 +34,8 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 
 **Einddatum** — het geplande einde van het project. Standaard: leeg. Effect: een gegeven, geen eis: de app plant niet naar deze datum toe. Hij staat in de kop van een rapport en in exports, en bepaalt tot welk jaar de feestdagen worden gegenereerd. Alleen bij een Primavera-bestand met de instelling *Speling rekenen tot de einddatum van het project* (zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies)) rekent de speling tot deze datum.
 
+**Contractweken weergeven** staat standaard uit. Zet dit aan om onder de kalenderweken in de Gantt en de Gantt-afdruk (ook PDF) de contractweken te zien. De week van de **Contractstartdatum** is C1. De telling volgt de ingestelde eerste dag van de week en loopt door over de jaargrens. **Projectstart volgen** staat standaard aan. Als je de projectstart wijzigt, schuift C1 mee. Zet *Projectstart volgen* uit om een vaste contractstartdatum te kiezen. De taken veranderen hierdoor niet.
+
 **Standaardmaat voor nieuwe taken** — Keuze uit *Dagenmaat* en *Urenmaat*. Standaard: *Dagenmaat*. Onder het profiel *Primavera P6* of *Microsoft Project* staat hij vast op *Urenmaat*. Effect: zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen).
 
 **Rekenprofiel en reken-opties** — in *Projectinstellingen* het hele blok, in *Nieuw project* alleen de keuzelijst *Rekenprofiel* met *Primavera P6*, *Microsoft Project* en *Open Planner Studio*. Standaard: *Open Planner Studio*. Een profiel kiezen zet ook de standaardopties van dat profiel. Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).
