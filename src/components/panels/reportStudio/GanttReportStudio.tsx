@@ -4,7 +4,8 @@ import { Icon, type IconId } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Select } from '@/components/common/Select';
 import { HelpButton } from '@/components/common/HelpButton';
-import { HouseStyleImport } from '@/components/settings/HouseStyleImport';
+import { ReportBandEditor } from './ReportBandEditor';
+import { ZoneContext, type BandSelection, type ZoneControls } from './PaperZones';
 import { REPORT_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { ensureReportFontLoaded, loadReportTextMetrics } from '@/services/pdf/fontLoader';
 import { DEFAULT_REPORT_FONT_ID } from '@/services/pdf/reportFont';
@@ -60,7 +61,7 @@ import { samePaperInfo, StudioPaper, type PaperInfo } from './StudioPaper';
 import { ColumnsEditor, type ReportColumnsSource } from './ColumnsEditor';
 import type { ColumnChooserLabels } from '@/components/task-grid/ColumnChooser';
 import { markReportInput } from './studioPerf';
-import { contactFooterLines, REPORT_LOGO_POSITIONS, REPORT_LOGO_SIZES, type ReportLogoPosition, type ReportLogoSize } from '@/utils/houseStyle';
+
 import './reportStudio.css';
 
 type StudioStepId = ReportStudioStep;
@@ -88,7 +89,7 @@ const STEP_KEYS: Record<StudioStepId, readonly StudioSettingKey[]> = {
   columns: ['columns', 'truncateTaskNames', 'taskNameColumnWidth'],
   bars: ['showTaskNames', 'showBarDates', 'showCompletion', 'showFloat', 'showBaselineOverlay', 'barColors', 'showDeps', 'showCritical', 'statusLine', 'showWeekends', 'compressNonWorkdays'],
   page: ['paperSize', 'orientation', 'autoFit', 'customZoom', 'timelineColumns', 'reportFontFamily', 'reportFontScale'],
-  headerFooter: ['logoPosition', 'logoSize', 'repeatHeader', 'repeatFooter', 'showLegend'],
+  headerFooter: ['zones', 'logoSize', 'repeatHeader', 'repeatFooter', 'showLegend', 'legendGroups'],
 };
 
 const STEP_ICONS: Record<StudioStepId, IconId> = {
@@ -125,9 +126,7 @@ export function GanttReportStudio() {
   const sequences = useAppStore(s => s.sequences);
   const calendar = useAppStore(s => s.calendar);
   const project = useAppStore(s => s.project);
-  const activeDocumentId = useAppStore(s => s.activeDocumentId);
-  const setProject = useAppStore(s => s.setProject);
-  const setUI = useAppStore(s => s.setUI);
+
   const viewRows = useAppStore(s => s.viewRows);
   const view = useAppStore(s => s.view);
   const viewGroup = view.group;
@@ -341,7 +340,17 @@ export function GanttReportStudio() {
   const headRefs = useRef(new Map<StudioStepId, HTMLButtonElement>());
   const fabRef = useRef<HTMLButtonElement>(null);
 
+  const [selection, selectBand] = useState<BandSelection>({ band: 'header', position: 'left' });
+  const zoneControls = useMemo<ZoneControls>(() => ({
+    zones: settings.zones, selection, selectBand, change: zones => patch({ zones }, 'zones'),
+  }), [settings.zones, selection, patch]);
+
   const openStepFromPaper = useCallback((pick: PaperPick) => {
+    if (pick.target === 'header' || pick.target === 'footer') {
+      const [a, b] = settings.zones[pick.target].cuts;
+      const offset = pick.offset ?? 0;
+      selectBand({ band: pick.legend ? 'legend' : pick.target, position: offset < a ? 'left' : offset < b ? 'center' : 'right' });
+    }
     const assignmentColumn = pick.target === 'columns' && !!pick.column && ASSIGNMENT_COLUMN_KEYS.has(pick.column);
     const step = assignmentColumn ? 'tasks' : TARGET_STEP[pick.target];
     markReportInput('paper-click');
@@ -354,7 +363,7 @@ export function GanttReportStudio() {
       setOpenStep(step);
       requestAnimationFrame(() => headRefs.current.get(step)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
-  }, [rail, paperKeyToId, remember, setOpenStep]);
+  }, [rail, paperKeyToId, remember, setOpenStep, settings.zones]);
 
   const openStepDirect = useCallback((step: StudioStepId | null) => {
     setFocusColumn(null);
@@ -571,7 +580,10 @@ export function GanttReportStudio() {
       warn: tableTooWide,
     },
     headerFooter: {
-      text: settings.repeatHeader && settings.repeatFooter
+      text: !settings.zones.header.visible
+        ? t(settings.zones.footer.visible ? 'studio.zones.footerOnly' : 'studio.zones.none')
+        : !settings.zones.footer.visible ? t('studio.zones.headerOnly')
+        : settings.repeatHeader && settings.repeatFooter
         ? t('studio.headerFooter.summaryEvery')
         : settings.repeatHeader ? t('studio.headerFooter.summaryHeaderOnly')
           : settings.repeatFooter ? t('studio.headerFooter.summaryFooterOnly') : t('studio.headerFooter.summaryOnce'),
@@ -1005,56 +1017,7 @@ export function GanttReportStudio() {
           </>
         );
       case 'headerFooter':
-        return (
-          <>
-            <div className="rs-field-row">
-              <span className="rs-field-label">{t('studio.headerFooter.company')}</span>
-              <span className="rs-hint truncate" data-rs-house-style-company>{project.company || '—'}</span>
-            </div>
-            <div className="rs-field-row">
-              <span className="rs-field-label">{t('studio.headerFooter.author')}</span>
-              <span className="rs-hint truncate">{project.author || '—'}</span>
-            </div>
-            <div className="rs-field-row">
-              <span className="rs-field-label">{t('studio.headerFooter.contact')}</span>
-              <span className="rs-hint truncate" data-rs-house-style-contact>{contactFooterLines(undefined, project.contact).join(' · ') || '—'}</span>
-            </div>
-            {project.logo && (
-              <StudioGroup label={t('studio.headerFooter.logo')}>
-                <StudioSegmented
-                  ariaLabel={t('studio.headerFooter.logoPosition')}
-                  value={settings.logoPosition}
-                  onChange={v => patch({ logoPosition: v as ReportLogoPosition }, 'logoPosition')}
-                  options={REPORT_LOGO_POSITIONS.map(position => ({ value: position, label: t(`studio.headerFooter.logoPositions.${position}`) }))}
-                  dataKey="logoPosition"
-                />
-                <StudioSegmented
-                  ariaLabel={t('studio.headerFooter.logoSize')}
-                  value={settings.logoSize}
-                  onChange={v => patch({ logoSize: v as ReportLogoSize }, 'logoSize')}
-                  options={REPORT_LOGO_SIZES.map(size => ({ value: size, label: t(`studio.headerFooter.logoSizes.${size}`) }))}
-                  dataKey="logoSize"
-                />
-              </StudioGroup>
-            )}
-            <span className="rs-hint">
-              {t('studio.headerFooter.houseStyleHint')}{' '}
-              <button type="button" className="ops-textlink" data-rs-edit-house-style
-                onClick={() => { markReportInput('step'); setUI({ showProjectInfoDialog: true }); }}>
-                {t('studio.headerFooter.editHouseStyle')}
-              </button>
-            </span>
-            <HouseStyleImport key={activeDocumentId} current={project} onApply={({ company, logo, contact }) => {
-              markReportInput('step');
-              setProject({ company: company ?? '', logo, contact });
-            }} />
-            <StudioGroup label={t('studio.headerFooter.repeat')}>
-              <StudioSwitch checked={settings.repeatHeader} onChange={v => patch({ repeatHeader: v }, 'repeatHeader')} label={t('repeatHeader')} dataKey="repeatHeader" />
-              <StudioSwitch checked={settings.repeatFooter} onChange={v => patch({ repeatFooter: v }, 'repeatFooter')} label={t('repeatFooter')} dataKey="repeatFooter" />
-              <StudioSwitch checked={settings.showLegend} onChange={v => patch({ showLegend: v }, 'showLegend')} label={t('showLegend')} dataKey="showLegend" />
-            </StudioGroup>
-          </>
-        );
+        return <ReportBandEditor controls={zoneControls} settings={settings} patch={patch} entries={paperInfo?.legendEntries ?? []} />;
     }
   };
 
@@ -1083,7 +1046,7 @@ export function GanttReportStudio() {
   const activeStep = popover?.step ?? (rail ? null : openStep);
   const selectedColumn = activeStep === 'columns' && focusColumn ? focusColumnPaperKey(focusColumn.id) : undefined;
   const selected = useMemo(
-    () => (activeStep ? { targets: STEP_TARGETS[activeStep], column: selectedColumn } : null),
+    () => (activeStep && activeStep !== 'headerFooter' ? { targets: STEP_TARGETS[activeStep], column: selectedColumn } : null),
     [activeStep, selectedColumn],
   );
 
@@ -1222,22 +1185,23 @@ export function GanttReportStudio() {
         </button>
       )}
 
-      <StudioPaper
-        input={paperInput}
-        loading={!fontReady || !options}
-        selected={selected}
-        onPick={openStepFromPaper}
-        regionLabel={regionLabel}
-        columnLabel={columnLabelForPaper}
-        statusItems={statusItems}
-        actions={paperActions}
-        onInfo={onPaperInfo}
-        fabZone={fabZone}
-        hint={paperHint}
-        banner={banner}
-        notice={undoNotice}
-      />
-
+      <ZoneContext.Provider value={activeStep === 'headerFooter' ? zoneControls : null}>
+        <StudioPaper
+          input={paperInput}
+          loading={!fontReady || !options}
+          selected={selected}
+          onPick={openStepFromPaper}
+          regionLabel={regionLabel}
+          columnLabel={columnLabelForPaper}
+          statusItems={statusItems}
+          actions={paperActions}
+          onInfo={onPaperInfo}
+          fabZone={fabZone}
+          hint={paperHint}
+          banner={banner}
+          notice={undoNotice}
+        />
+      </ZoneContext.Provider>
 
       {popover && (
         <StepPopover

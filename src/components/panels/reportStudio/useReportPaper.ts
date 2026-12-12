@@ -1,3 +1,4 @@
+import type { LegendEntry } from '@/services/print/reportLegend';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
@@ -18,6 +19,7 @@ export interface ReportPaperModel {
   headerHeight: number;
   dayWidth: number;
   assignmentColumnsDropped: boolean;
+  legendEntries: readonly LegendEntry[];
   pageSvg: (pageIndex: number) => string;
   pageRegions: (pageIndex: number) => PageRegions;
   prepare: (pages: readonly number[]) => void;
@@ -70,6 +72,7 @@ export function useReportPaper(input: ReportPaperInput, visibleHint: { readonly 
         headerHeight: result.headerHeight,
         dayWidth: result.dayWidth ?? 0,
         assignmentColumnsDropped: result.assignmentColumnsDropped === true,
+        legendEntries: result.legendEntries ?? [],
         pageSvg: (pageIndex: number) => {
           let svg = svgCache.get(pageIndex);
           if (svg === undefined) {

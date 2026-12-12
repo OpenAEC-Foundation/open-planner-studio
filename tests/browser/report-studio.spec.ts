@@ -332,7 +332,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   const headerStep = page.locator('[data-rs-rail-step="headerFooter"]');
   const headerPopover = page.locator('[data-rs-popover="headerFooter"]');
   await headerStep.click();
-  await expect(headerPopover.locator('[data-rs-segmented="logoPosition"]')).toHaveCount(0);
+  await expect(headerPopover.locator('[data-rs-segmented="logoSize"]')).toHaveCount(0);
   await headerPopover.locator('[data-rs-edit-house-style]').click();
   const houseStyle = page.locator('[data-ops-project-house-style]');
   await houseStyle.locator('summary').focus();
@@ -418,8 +418,12 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-ops-project-cancel]').click();
   expect(await projectStyle()).toEqual(originalStyle);
   if (!(await headerPopover.isVisible())) await headerStep.click();
-  await headerPopover.locator('[data-rs-segmented="logoPosition"] [data-rs-value="left"]').click();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').logoPosition)).toBe('left');
+  await headerPopover.locator('.rs-zone-widths [data-rs-zone="left"]').click();
+  await headerPopover.locator('[data-rs-field-choice] button').click();
+  await page.locator('[role="option"][data-value="logo"]').click();
+  const headerSlots = () => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').zones.header);
+  await expect.poll(headerSlots).toMatchObject({ left: 'logo', right: 'projectInfo' });
+  await expect.poll(() => page0.locator('image').evaluate(el => Number(el.getAttribute('x')))).toBeLessThan(25);
   await page.keyboard.press('Escape');
 
   const download = page.waitForEvent('download');
@@ -436,6 +440,40 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(page.locator('[data-rs-export]')).toBeVisible();
   expect(await toggleIcon()).toBe(collapseIcon);
   await expect(fab).toHaveCount(0);
+
+  await openStep(page, 'headerFooter');
+  const paperHeader = page.locator('[data-preview-page="0"] .rs-zone-on-paper[data-rs-band="header"]');
+  const leftSlot = paperHeader.locator('[data-rs-zone="left"]');
+  const middleSlot = paperHeader.locator('[data-rs-zone="center"]');
+  await leftSlot.dragTo(middleSlot);
+  await expect.poll(headerSlots).toMatchObject({ left: 'empty', center: 'logo', right: 'projectInfo' });
+  await expect.poll(() => page0.locator('image').evaluate(el => Number(el.getAttribute('x')))).toBeGreaterThan(100);
+  const divider = paperHeader.locator('[role="slider"]').first();
+  const dividerRect = (await divider.boundingBox())!;
+  const bandRect = (await paperHeader.boundingBox())!;
+  await page.mouse.move(dividerRect.x + dividerRect.width / 2, dividerRect.y + dividerRect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bandRect.x + bandRect.width * 0.3, dividerRect.y + dividerRect.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(headerSlots).toMatchObject({ cuts: [30, 75] });
+  await page.locator('.rs-zone-widths [role="slider"]').first().press('ArrowRight');
+  await expect.poll(headerSlots).toMatchObject({ cuts: [31, 75] });
+  const chooseBand = (value: string) => page.locator(`[data-rs-segmented="reportBand"] [data-rs-value="${value}"]`).click();
+  await chooseBand('legend');
+  await page.locator('[data-rs-segmented="legendMode"] [data-rs-value="custom"]').click();
+  const weekendKey = page0.locator('text', { hasText: /^Weekend$/ });
+  await expect(weekendKey).toHaveCount(1);
+  await page.locator('[data-rs-option="legend-weekend"]').uncheck();
+  await expect(weekendKey).toHaveCount(0);
+  await expect(page0.locator('text', { hasText: /^Made with Open Planner Studio by OpenAEC Foundation$/ })).toHaveCount(1);
+  await chooseBand('footer');
+  await page.locator('.rs-zone-widths [data-rs-zone="center"]').click();
+  await page.locator('[data-rs-field-choice] button').click();
+  await page.locator('[role="option"][data-value="pageNumber"]').click();
+  await expect(page0.locator('text', { hasText: /^1 \/ 1$/ })).toHaveAttribute('text-anchor', 'middle');
+  await page.locator('[data-rs-step="headerFooter"] [data-rs-reset="headerFooter"]').click();
+  await expect(weekendKey).toHaveCount(1);
+  await expect.poll(headerSlots).toMatchObject({ left: 'projectInfo', right: 'logo' });
 
   const refreshStored = (patch: Record<string, unknown>) => page.evaluate(next => {
     const oldValue = localStorage.getItem('ops-reportSettings');
@@ -578,6 +616,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-option="timelineColumns-more"]').click();
   await expect(page.locator('[data-preview-page]')).toHaveCount(2);
   await page.locator('[data-rs-step-head="headerFooter"]').click();
+  await chooseBand('footer');
   const footerSwitch = page.locator('[data-rs-switch="repeatFooter"]');
   await expect(footerSwitch.locator('input')).toBeChecked();
   const withFooter = await pageShapes(await exportStudioPdf(page, /^Rapportstudio-.+\.pdf$/));
@@ -587,7 +626,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   const withoutFooter = await pageShapes(await exportStudioPdf(page, /^Rapportstudio-.+\.pdf$/));
   expect(withoutFooter).toHaveLength(2);
   withoutFooter.forEach((shape, i) => {
-    expect(shape.draws).toBe(withFooter[i].draws - 1);
+    expect(shape.draws).toBe(withFooter[i].draws - (i === 0 ? 1 : 0));
     expect(shape.footerRects).toHaveLength(0);
   });
   await footerSwitch.click();

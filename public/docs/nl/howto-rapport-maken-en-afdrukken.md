@@ -103,11 +103,19 @@ De app bewaart een kopie op dit apparaat en zet het lettertype in de PDF. Wie de
 
 **Het lettertype is weg.** Is de kopie op dit apparaat verdwenen, bijvoorbeeld omdat de opslag van de browser is gewist, dan gebruikt het rapport weer Inter. De app meldt dat één keer.
 
+## Kop, voet en legenda indelen
+
+Klik in de Gantt-afdruk op de kop, voet of legenda. De stap *Kop en voet* opent bij het deel dat je aanklikt.
+
+1. Kies bij *Kop* of *Voet* een vak onder *Plaats en breedte*. Kies de *Inhoud*. Voor een logo links, de projectnaam in het midden en de statusdatum rechts kies je achtereenvolgens *Logo*, *Projectnaam* en *Statusdatum*.
+2. Sleep een vak op het papier naar een ander vak om de inhoud te wisselen. Dat kan ook met *Verplaatsen naar*. Sleep de scheidslijnen om ruimte te verdelen. Met Tab ga je naar een scheidslijn in de zijbalk en met de pijltjestoetsen verplaats je die.
+3. Kies *Legenda*. *Automatisch* volgt de balkkleuren en symbolen van het rapport. Met *Zelf kiezen* kun je bijvoorbeeld de weekendstroken wel afdrukken en alleen hun uitleg weglaten. Kies *Balkkleuren* om de kleuren per resource te verklaren als je de balken op resource kleurt.
+
+Met *Huisstijl bewerken* pas je de gegevens van dit project aan. Met *Huisstijl overnemen…* bekijk en kopieer je de huisstijl uit een ander project. Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
+
 ## Valkuilen en wat de app dan doet
 
 **Ctrl+P opent Rapport.** Ctrl+P brengt je naar het tabblad Rapport; het start geen export. Exporteren doe je met *PDF exporteren*. Er is geen aparte printopdracht in de app: de weg naar papier loopt via de PDF. Werkt Ctrl+P niet (zie stap 1), dan opent in de browser het printvenster van de browser, en dat drukt het scherm af, niet het rapport.
-
-**Bedrijf, logo en contact komen uit het project.** De stap *Kop en voet* toont *Bedrijf*, *Auteur (uit het project)* en *Contactgegevens*, maar je typt ze hier niet. Met *Huisstijl bewerken* open je *Projectinstellingen*; daar pas je ze aan en bevestig je met *Toepassen*. Heeft het project een logo, dan kies je hier de *Plaats van het logo* en de *Grootte van het logo*. Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
 
 **Balkkleuren: alleen voor het rapport.** Het rapport heeft eigen *Balkkleuren*, in de stap *Balken en tijdlijn*. Standaard kleuren de balken op kritiek pad, ook als je scherm een andere keuze heeft. Je Gantt op het scherm verandert niet. Koos je bij *Taken en groepering* voor *Zoals de weergave*, dan volgen de balkkleuren je scherm.
 

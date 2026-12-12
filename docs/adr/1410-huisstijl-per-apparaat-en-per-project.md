@@ -30,9 +30,11 @@ land, telefoon, e-mail, website) en het logo (`Project.logo`).
 - **IFCX 1.4.0.** De velden `contact` en `logo` staan in `openaec::ops::document` vanaf profielversie `1.4.0`. Een
   document zonder huisstijl houdt het oude documentschema en de oude versie, zodat bestaande IFCX-bestanden bytegelijk
   blijven (`DOCUMENT_VALUE_WITHOUT_HOUSE_STYLE` in `nodes.ts`, zoals de kostenverdeling in `1.3.0`).
-- **Het rapport leest het project.** De stap *Kop en voet* van de Gantt-afdruk toont bedrijf, auteur en contact alleen
-  ter lezing en opent met *Huisstijl bewerken* de projectinstellingen. Het veld dat de bedrijfsnaam alleen voor de
-  sessie liet overtypen is weg: een tweede bron naast het project liep stil uit elkaar met het bestand. De plaats
-  (links of rechts) en de grootte van het logo zijn rapportkeuzes en staan in `ops-reportSettings`. Een logo rechts
-  vervangt het merk in de kop, contactregels vervangen het merk in de voet; zonder huisstijl tekent de afdruk
-  precies wat hij vóór #1604 tekende. Alleen een groot logo maakt de kop hoger.
+- **Het rapport leest het project.** De stap *Kop en voet* van de Gantt-afdruk laat bedrijf, auteur, logo en
+  contact uit het project zien. *Huisstijl bewerken* opent de projectinstellingen. De vakken voor het logo en de
+  contactgegevens en de grootte van het logo zijn rapportkeuzes op dit apparaat (ADR 0236).
+- **Overnemen zonder documentwissel.** *Huisstijl overnemen* leest een IFC- of IFCX-project via het gewone
+  formaatregister. Alleen het bedrijf, het logo en het contact gaan naar het voorbeeld. Na bevestiging vervangt
+  de nieuwe huisstijl de bestaande als geheel. *Projectinstellingen* werkt in het formulier tot *Toepassen*.
+  Vanuit *Rapport* gaat dezelfde wijziging in één stap via `setProject`. De auteur, het opslagdoel, de bron van
+  het huidige document en de standaard voor nieuwe projecten blijven ongemoeid.

@@ -1,23 +1,8 @@
 import { buildImagePdf, type PdfImagePage } from '@/utils/miniPdf';
-import { computeTileLayout, pageImprint, pageWindows, type PaginateMode } from './tileLayout';
-import type { Orientation, PaperSize } from './paperSizes';
+import { computeTileLayout, pageImprint, pageLabel, pageWindows, type TileLayoutInput } from './tileLayout';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 
-export interface PaginateOptions {
-  paperSize: PaperSize;
-  orientation: Orientation;
-  mode: PaginateMode;
-  logicalWidth: number;
-  logicalHeight: number;
-  frozenColumnWidthPx?: number;
-  repeatHeaderHeightPx?: number;
-  repeatFooterHeightPx?: number;
-  timelineColumns?: number;
-  marginPt?: number;
-  breakOffsetsPx?: readonly number[];
-  forcedBreakOffsetsPx?: readonly number[];
-  sheetBoundHeader?: boolean;
-  projectHeaderHeightPx?: number;
+export interface PaginateOptions extends TileLayoutInput {
   quality?: number;
   supersample?: number;
 }
@@ -54,12 +39,11 @@ function paginateCanvasToTile(
   ctx.font = `${credit.size * pxPt}px Helvetica, Arial, sans-serif`;
   ctx.textAlign = 'left';
   ctx.fillText(credit.text, credit.x * pxPt, credit.y * pxPt);
-  ctx.fillStyle = '#999999';
+  const label = pageLabel(layout, pageIndex);
   ctx.font = `${Math.round(8 * pxPt)}px sans-serif`;
-  ctx.textAlign = 'right';
+  ctx.textAlign = label.align;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`${pageIndex + 1} / ${totalPages}`, (layout.pageWidthPt - layout.marginPt) * pxPt,
-    (layout.pageHeightPt - layout.marginPt * 0.5) * pxPt);
+  ctx.fillText(label.text, label.x * pxPt, label.y * pxPt);
   return pageCanvas;
 }
 

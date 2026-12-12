@@ -35,7 +35,28 @@ export function pageImprint(layout: TileLayout) {
 
 const MAX_TIMELINE_COLUMNS = 32;
 
-interface TileLayoutInput {
+export interface PageNumberAnchor {
+  x: number;
+  y: number;
+  align: 'left' | 'center' | 'right';
+}
+
+export function pageLabel(layout: TileLayout, pageIndex: number) {
+  const text = `${pageIndex + 1} / ${layout.rows * layout.cols}`;
+  const anchor = layout.pageNumber;
+  if (anchor) {
+    const win = pageWindows(layout, pageIndex).find(w => anchor.x >= w.srcX && anchor.x <= w.srcX + w.srcW
+      && anchor.y >= w.srcY && anchor.y < w.srcY + w.srcH);
+    if (win) return {
+      text, align: anchor.align,
+      x: win.dstX + (anchor.x - win.srcX) * layout.scale,
+      y: win.dstY + (anchor.y - win.srcY) * layout.scale + 2.8,
+    };
+  }
+  return { text, align: 'right' as const, x: layout.pageWidthPt - layout.marginPt, y: pageImprint(layout).y };
+}
+
+export interface TileLayoutInput {
   paperSize: PaperSize;
   orientation: Orientation;
   mode: PaginateMode;
@@ -50,6 +71,8 @@ interface TileLayoutInput {
   marginPt?: number;
   sheetBoundHeader?: boolean;
   projectHeaderHeightPx?: number;
+  projectFooterHeightPx?: number;
+  pageNumber?: PageNumberAnchor;
 }
 
 interface TileXWindow {
@@ -83,6 +106,7 @@ interface ReportTileDims {
   forcedBreakOffsets?: readonly number[];
   sheetBoundHeader?: boolean;
   projectHeaderHeight?: number;
+  pageNumber?: PageNumberAnchor;
 }
 
 export interface ReportTileOptions {
@@ -111,6 +135,8 @@ export function reportTileInput(dims: ReportTileDims, opts: ReportTileOptions): 
     forcedBreakOffsetsPx: dims.forcedBreakOffsets,
     sheetBoundHeader: dims.sheetBoundHeader,
     projectHeaderHeightPx: dims.projectHeaderHeight,
+    projectFooterHeightPx: dims.sheetBoundHeader ? dims.footerHeight : 0,
+    pageNumber: dims.pageNumber,
   };
 }
 
@@ -139,6 +165,8 @@ export interface TileLayout {
   footerLayoutWidthPx: number;
   sheetBoundHeader: boolean;
   projectHeaderPx: number;
+  projectFooterTopPx: number;
+  pageNumber?: PageNumberAnchor;
   footerTopPt: number;
   bodyTopPt: number;
   columns: TileColumn[];
@@ -311,6 +339,8 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
     footerLayoutWidthPx: col0Bodypx,
     sheetBoundHeader: input.sheetBoundHeader === true,
     projectHeaderPx: Math.min(Math.max(0, input.projectHeaderHeightPx ?? 0), ch),
+    projectFooterTopPx: Math.max(0, ch - Math.max(0, input.projectFooterHeightPx ?? 0)),
+    pageNumber: input.pageNumber,
     bodyTopPt: marginPt + repeatHeaderPtH,
     footerTopPt: marginPt + printH - repeatFooterPtH,
     columns,
@@ -342,7 +372,9 @@ export function pageWindows(layout: TileLayout, pageIndex: number): PageWindow[]
   const band = (y0: number, y1: number, dstY: number) => {
     const split = Math.min(Math.max(ownHeaderEnd, y0), y1);
     if (split > y0) push(layout.footerWindow, y0, split - y0, dstY);
-    for (const win of column.xWindows) push(win, split, y1 - split, dstY + (split - y0) * layout.scale);
+    const foot = columnIndex > 0 ? Math.max(split, Math.min(y1, layout.projectFooterTopPx)) : y1;
+    for (const win of column.xWindows) push(win, split, foot - split, dstY + (split - y0) * layout.scale);
+    if (foot < y1) push(layout.footerWindow, foot, y1 - foot, dstY + (foot - y0) * layout.scale);
   };
   if (layout.repeatHeaderPx > 0) band(0, layout.repeatHeaderPx, layout.marginPt);
   band(row.srcY, row.srcY + row.srcH, layout.bodyTopPt);

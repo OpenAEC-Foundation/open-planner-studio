@@ -83,17 +83,15 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 ### Header and footer
 
-**Company**, **Author (from the project)** and **Contact details** — read only, from *Project settings*. Effect: company and author appear in the header. If there are contact details, they appear in two lines on the right of the footer, instead of *Open Planner Studio*. *Edit house style* opens *Project settings*.
+**Header** and **Footer** each have three boxes. By default the header shows project details on the left and the logo on the right. The footer shows the project name and print date on the left and contact details on the right. The centre boxes are empty. Choose *Empty* to clear a box. The logo and page number each have one position. Choosing a different box swaps the contents.
 
-**Logo position** — only if the project has a logo. Choice of *Left* and *Right*. Default: *Right*. Effect: on the right the logo sits in the corner of the header, instead of *Open Planner Studio*; on the left it comes before the project name.
+**Position and width** selects the box to edit and sets its width. Each box keeps at least 12% of the width. Long text is shortened to fit. The layout applies to Gantt printouts on this device. Company, author, logo and contact details come from the open project.
 
-**Logo size** — only if the project has a logo. Choice of *Small*, *Medium* and *Large*. Default: *Medium*. Effect: the height of the logo in the header. With *Large* the header grows taller. A wide logo takes at most 40% of the header width.
+**Logo size** offers *Small*, *Medium* (default) and *Large*. The logo fits inside its box. With *Large*, the header or footer takes more space.
 
-**Repeat header on each page** — Default: on. Effect: on puts the page header on every page; off only on the first.
+**Show header**, **Show footer fields** and **Show legend** are on by default. Choose *On each page* to repeat the header or footer. The legend follows the footer repeat setting. With repetition off, the header appears on the first row of sheets and the footer on the last. The page number appears in the bottom margin when the page has no box for it.
 
-**Repeat footer on each page** — Default: on. Effect: on puts the footer (project name, print date and legend) on every page; off only on the last.
-
-**Legend** — Default: on. Effect: the legend in the footer.
+**Legend** follows the printout by default. *Custom* remembers which items to explain on the page. Weekends, days off and the status line only appear in the legend when they are visible. For bars coloured by category the legend lists the first eight categories and counts the rest.
 
 ## Milestone overview
 

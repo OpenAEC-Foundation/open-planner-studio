@@ -12,7 +12,7 @@ import { appLog } from '@/services/debug/appLog';
 import type { Draw2D, ReportImage } from '@/services/pdf/draw2d';
 import { logoBytes } from '@/utils/houseStyle';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerRelayoutWidth, pageImprint, pageWindows, reportTileInput, type PaginateMode } from './tileLayout';
+import { computeTileLayout, footerRelayoutWidth, pageImprint, pageLabel, pageWindows, reportTileInput, type PaginateMode } from './tileLayout';
 import type { Orientation, PaperSize } from './paperSizes';
 
 interface VectorPaginateOptions {
@@ -204,7 +204,7 @@ export async function paginateVectorToPdfBytes(
   const texts = d2d.texts;
 
   const {
-    pageWidthPt: pageW, pageHeightPt: pageH, marginPt, scale, rows, cols,
+    pageWidthPt: pageW, pageHeightPt: pageH, scale, rows, cols,
   } = layout;
 
   const ch = dims.height;
@@ -260,11 +260,10 @@ export async function paginateVectorToPdfBytes(
       drawTile(pageOps, win.srcX, win.srcY, win.srcW, win.srcH, win.dstX, pageH - win.dstY);
     }
 
-    const label = `${pageIndex} / ${totalPages}`;
+    const label = pageLabel(layout, pageIndex - 1);
     const labelFont = pageNumberFont ?? regular;
-    const labelW = labelFont.widthOfTextAtSize(label, 8);
-    const labelX = (pageW - marginPt) - labelW;
-    const labelYUp = marginPt * 0.5;
+    const labelW = labelFont.widthOfTextAtSize(label.text, 8);
+    const labelX = label.x - (label.align === 'left' ? 0 : label.align === 'center' ? labelW / 2 : labelW);
     leaf.setFontDictionary(PDFName.of(MARGIN_FONT_KEY), marginFont.ref);
     pageOps.push(
       setFillingRgbColor(7 / 15, 7 / 15, 7 / 15),
@@ -273,11 +272,10 @@ export async function paginateVectorToPdfBytes(
       setTextMatrix(1, 0, 0, 1, credit.x, pageH - credit.y),
       showText(marginFont.encodeText(credit.text)),
       endText(),
-      setFillingRgbColor(0.6, 0.6, 0.6),
       beginText(),
       setFontAndSize(pageNumberFont ? MARGIN_FONT_KEY : 'F0', 8),
-      setTextMatrix(1, 0, 0, 1, labelX, labelYUp),
-      showText(labelFont.encodeText(label)),
+      setTextMatrix(1, 0, 0, 1, labelX, pageH - label.y),
+      showText(labelFont.encodeText(label.text)),
       endText(),
     );
 

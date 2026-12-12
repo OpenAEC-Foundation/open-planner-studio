@@ -101,11 +101,19 @@ The app keeps a copy on this device and puts the font in the PDF. Anyone who ope
 
 **The font is gone.** If the copy on this device has gone, for example because the browser storage was cleared, the report uses Inter again. The app tells you once.
 
+## Arrange the header, footer and legend
+
+Click the header, footer or legend on the Gantt chart printout. The *Header and footer* step opens at the part you clicked.
+
+1. In *Header* or *Footer*, choose a box under *Position and width*. Choose its *Content*. For a logo on the left, the project name in the centre and the status date on the right, choose *Logo*, *Project name* and *Status date* in turn.
+2. Drag one box onto another on the page to swap their contents. You can also use *Move to*. Drag the dividers to adjust widths. In the sidebar, press Tab to reach a divider and move it with the arrow keys.
+3. Choose *Legend*. *Automatic* follows the colours and symbols of the report. With *Custom* you can keep the weekend shading and leave out its explanation. Choose *Bar colours* to explain the colours by resource when you colour the bars by resource.
+
+Use *Edit house style* to change this project’s details. Use *Copy house style…* to preview and copy a style from another project. See [Setting up a house style](docs://howto-huisstijl-instellen).
+
 ## Pitfalls and what the app does
 
 **Ctrl+P opens Report.** Ctrl+P takes you to the Report tab; it does not start an export. You export with *Export PDF*. There is no separate print command in the app: the way to paper goes through the PDF. If Ctrl+P does not work (see step 1), the print dialog of the browser opens in the browser, and that prints the screen, not the report.
-
-**Company, logo and contact come from the project.** The *Header and footer* step shows *Company*, *Author (from the project)* and *Contact details*, but you do not type them here. *Edit house style* opens *Project settings*; change them there and confirm with *Apply*. If the project has a logo, you choose the *Logo position* and the *Logo size* here. See [Setting up a house style](docs://howto-huisstijl-instellen).
 
 **Bar colours: for the report only.** The report has its own *Bar colours*, in the *Bars and timeline* step. By default the bars are coloured by critical path, also when your screen has another choice. Your Gantt on screen does not change. If you chose *As in the view* under *Tasks and grouping*, the bar colours follow your screen.
 

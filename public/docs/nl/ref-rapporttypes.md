@@ -83,17 +83,15 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 ### Kop en voet
 
-**Bedrijf**, **Auteur (uit het project)** en **Contactgegevens** — alleen lezen, uit *Projectinstellingen*. Effect: bedrijf en auteur staan in de kop. Zijn er contactgegevens, dan staan die in twee regels rechts in de voet, in plaats van *Open Planner Studio*. *Huisstijl bewerken* opent *Projectinstellingen*.
+**Kop** en **Voet** hebben ieder drie vakken. Links in de kop staan standaard de projectgegevens, rechts het logo. Links in de voet staan de projectnaam en afdrukdatum, rechts de contactgegevens. De middelste vakken zijn leeg. Kies *Leeg* om een vak vrij te maken. Het logo en het paginanummer hebben elk één plek. Kies je een andere plek, dan wisselen de vakken van inhoud.
 
-**Plaats van het logo** — alleen als het project een logo heeft. Keuze uit *Links* en *Rechts*. Standaard: *Rechts*. Effect: rechts staat het logo in de hoek van de kop, in plaats van *Open Planner Studio*; links staat het vóór de projectnaam.
+**Plaats en breedte** bepaalt welk vak je bewerkt en hoeveel ruimte het krijgt. Een vak houdt minstens 12% van de breedte. Tekst die te lang is, wordt ingekort. De indeling geldt voor de Gantt-afdrukken op dit apparaat. Bedrijf, auteur, logo en contact komen uit het geopende project.
 
-**Grootte van het logo** — alleen als het project een logo heeft. Keuze uit *Klein*, *Middel* en *Groot*. Standaard: *Middel*. Effect: de hoogte van het logo in de kop. Bij *Groot* wordt de kop hoger. Een breed logo neemt hoogstens 40% van de kopbreedte.
+**Grootte van het logo** heeft drie standen, *Klein*, *Middel* (standaard) en *Groot*. Het logo past binnen het gekozen vak. Bij *Groot* neemt de kop of voet meer hoogte in.
 
-**Kop op elke pagina herhalen** — Standaard: aan. Effect: aan zet de paginakop op elke pagina; uit alleen op de eerste.
+**Kop tonen**, **Voetvelden tonen** en **Legenda tonen** staan standaard aan. Met *Op elk blad* herhaal je de kop of de voet. De legenda volgt de herhaling van de voet. Zet je herhalen uit, dan staat de kop op de eerste rij bladen en de voet op de laatste. Het paginanummer staat in de ondermarge als er op dat blad geen vak voor is.
 
-**Voet op elke pagina herhalen** — Standaard: aan. Effect: aan zet de voet (projectnaam, afdrukdatum en legenda) op elke pagina; uit alleen op de laatste.
-
-**Legenda** — Standaard: aan. Effect: de legenda in de voet.
+**Legenda** volgt standaard de afdruk. *Zelf kiezen* onthoudt per onderdeel of de uitleg op het blad mag staan. Weekenden, vrije dagen en de statuslijn komen alleen in de legenda als ze ook zichtbaar zijn. Bij balkkleuren per categorie staan de eerste acht categorieën in de legenda en het aantal overige categorieën erbij.
 
 ## Mijlpalen-overzicht
 

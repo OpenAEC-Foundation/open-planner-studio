@@ -4,12 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { hitPaperRegion, type PageRegions, type PaperRect, type PaperRegionId } from '@/services/print/reportPaper';
 import type { ReportPaperModel } from './useReportPaper';
+import { PaperZones } from './PaperZones';
 import { markReportPaperCommitted } from './studioPerf';
 
 export type PaperTarget = PaperRegionId | 'page';
 
 export interface PaperPick {
   target: PaperTarget;
+  offset?: number;
+  legend?: boolean;
   column?: string;
   anchor: { x: number; y: number };
 }
@@ -250,7 +253,13 @@ export function ReportPaperView({
     if (!current || rect.width === 0) return null;
     const x = ((e.clientX - rect.left) / rect.width) * current.layout.pageWidthPt;
     const y = ((e.clientY - rect.top) / rect.height) * current.layout.pageHeightPt;
-    const hit = hitPaperRegion(current.pageRegions(pageIndex), x, y);
+    const regions = current.pageRegions(pageIndex);
+    const hit = hitPaperRegion(regions, x, y);
+    if (hit && (hit.id === 'header' || hit.id === 'footer')) {
+      const field = regions.bands[hit.id];
+      if (field && y >= field.y) return { target: hit.id, offset: (x - field.x) / field.w * 100 };
+      if (hit.id === 'footer') return { target: hit.id, legend: true };
+    }
     return hit ? { target: hit.id as PaperTarget, column: hit.column } : { target: 'page' as PaperTarget };
   }, []);
 
@@ -471,6 +480,7 @@ const PaperPage = memo(function PaperPage({
           {selectedRects.map((r, i) => <div key={`s${i}`} className="rs-region" data-kind="selected" style={rectStyle(r)} />)}
           {hoverRects.map((r, i) => <div key={`h${i}`} className="rs-region" style={rectStyle(r)} data-rs-hover={hover?.target} />)}
           {columnRects.map((r, i) => <div key={`c${i}`} className="rs-region" data-kind="column" style={rectStyle(r)} />)}
+          {regions && svg !== null && <PaperZones bands={regions.bands} rectStyle={rectStyle} />}
           {index === 0 && regions && REGION_ORDER.map(id => {
             const r = regions.regions.find(region => region.id === id)?.rects[0];
             if (!r) return null;

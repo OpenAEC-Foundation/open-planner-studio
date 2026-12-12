@@ -10,23 +10,30 @@ typelaag) krijgt geen eigen overgang, anders stond de typekop alleen op een verd
 
 ## Gevolgen
 
-- De render tekent geen paginanummer: hij kent het aantal bladen niet, en de voet komt op elk blad terug. Beide
-  pagineerders zetten zelf `n / totaal` in de ondermarge.
-- `footerLayoutWidth` legt de inhoud van de voet (naam en datum links, legenda in het midden, merknaam rechts) binnen
-  één paginabreedte; de grijze strook blijft zo breed als het rapport. De herhaalde voet komt uit één vast stuk van de
-  bron, dus bij meer dan één kolom bladen moet de voet op één blad compleet zijn. Elke route haalt die breedte uit de
-  bladindeling: het papier (`reportPaperModel.ts`) en de vector-PDF (`paginateVector.ts`) via `footerRelayoutWidth`, de
-  rasterexport (`exportGanttReportPdf.ts`) via `footerLayoutWidthFor`, beide uit `tileLayout.ts`.
+- Kop en voet hebben elk drie vakken. De gebruiker kiest de inhoud en de twee scheidslijnen per strook. De
+  verhoudingen zijn percentages met minimaal 12% per vak. De vakken staan in `ops-reportSettings` als `zones`,
+  net als de papierkeuze op dit apparaat. Een oud `logoPosition: left` wordt een linker logovak. De projectgegevens
+  zelf reizen met het project mee (ADR 1410). Er is geen extra bestandsformaat.
+- `footerLayoutWidth` geeft kop, voet en legenda de beschikbare breedte van één blad. Het papier
+  (`reportPaperModel.ts`) en de vector-PDF (`paginateVector.ts`) bepalen de tweede slag via
+  `footerRelayoutWidth`, de rasterexport (`exportGanttReportPdf.ts`) via `footerLayoutWidthFor`. De tweede
+  slag bepaalt ook de hoogte. Een lange legenda kan op een smaller blad een extra regel kosten.
+  `pageWindows` neemt op elk horizontaal blad de volledige stroken uit dezelfde bron, los van de herhaalde tabel.
+  Zonder herhaling staan ze alleen op de eerste of laatste rij bladen.
+- De render kent het aantal pagina's nog niet. `pageLabel` plaatst na paginering het nummer `n / totaal` in
+  het gekozen vak of, als dat op het blad ontbreekt, rechts in de ondermarge. `pageImprint` houdt links in de
+  ondermarge van ieder blad één vaste Engelse vermelding. Beide gebruiken dezelfde positie op het papier en
+  in beide PDF-routes. De tabelrapporten delen de marge. Hun tabelopmaak heeft geen Gantt-kop of -voet.
 - Zonder afgedrukte taak (en zonder tijdvak met rijen) tekent de render alleen een melding in een vak van 600 × 200 px,
   zonder kop en voet (`headerHeight` en `footerHeight` zijn 0, er is niets te herhalen). De tekst breekt op woorden,
   zodat een aanwijzing als "kies een andere periode" niet halverwege wordt afgekapt.
-- De legenda staat tussen het linker- en het rechterblok. Is er te weinig ruimte, dan laat `drawFooter` items van
-  achteren weg in plaats van over de blokken heen te tekenen. De regel die de lijnstijl van de relaties verklaart, staat
-  daarom achteraan: hij is het minst nodig. Hij staat er alleen bij `showDeps` en `drivingSequenceIds`; zonder die ids
-  is elke lijn doorgetrokken en zou de regel een onderscheid beloven dat er niet is (ADR 0235).
+- De legenda heeft eigen regels boven de voetvelden. `reportLegend` maakt de voorbeelden voor zowel papier
+  als bediening uit de rapportkleuren en kalender. Bij `legendGroups: null` staan alle toepasselijke onderdelen
+  aan. Een eigen selectie filtert alleen de legenda. Weekend, vrije dagen en statuslijn volgen de zichtbare
+  tijdlijn. De relatielijnen staan er alleen bij `showDeps` en `drivingSequenceIds` (ADR 0235).
 - Buiten de kleurmodus *Kritiek pad* (`barColorSelection.mode` niet `critical`) vervallen de blokjes Kritiek pad en
   Normaal, want de balken hebben dan een andere betekenis; er komt een regel voor de rode rand om een kritieke taak. In
-  de modus `category` staan hoogstens acht categorieën (`LEGEND_CATEGORY_CAP`), plus een regel voor de rest als de
+  de modus `category` staan hoogstens acht categorieën, plus een regel voor de rest als de
   aanroeper daar een tekst voor geeft (`barColorsLegendLabels.categoriesMore`).
 - Het blokje Voltooid tekent met `paintProgressBarPiece`, dezelfde regel als de balken, zodat het laat zien wat het
   grijs in een balk betekent.

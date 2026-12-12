@@ -40,6 +40,8 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 
 **Huisstijl: logo en contactgegevens** — een uitklapblok met *Adres* (een regel per adresregel), *Postcode*, *Plaats*, *Land*, *Telefoon*, *E-mail*, *Website* en *Logo*. Standaard: in *Nieuw project* een kopie van de standaard huisstijl uit [App-instellingen](docs://ref-instellingen), anders leeg. Effect: het logo staat in de kop van de Gantt-afdruk en de contactgegevens in de voet. De huisstijl hoort bij het project: hij gaat mee in het IFC-bestand en een wijziging hier verandert alleen dit project. In *Projectinstellingen* staan er twee knoppen bij: *Standaard van de app gebruiken* zet de standaard huisstijl in het formulier, *Als standaard van de app instellen* maakt de huisstijl van dit formulier de standaard voor nieuwe projecten. Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
 
+**Huisstijl overnemen…** leest uit een ander IFC- of IFCX-project het bedrijf, het logo en de contactgegevens. Controleer het voorbeeld en kies *Huisstijl vervangen*. Met *Toepassen* bewaar je dit in je project. Bij *Annuleren* blijft de oude huisstijl staan.
+
 ## Alleen in Projectinstellingen
 
 **Standaardtaaktype** — kies *Vaste duur en inzet*, *Vaste duur en werk*, *Vast werk* of *Vaste inzet*. Zonder eigen projectkeuze geldt *Vaste duur en inzet*. Na *Toepassen* volgen alle bestaande en nieuwe taken op *Projectstandaard* deze keuze; taken met een eigen taaktype behouden hun keuze. De instelling wordt in het IFC-bestand bewaard en de wijziging is één stap in *Ongedaan*. Zie [Een taaktype kiezen](docs://howto-werkregel-kiezen).

@@ -14,10 +14,18 @@ The house style lives in two places. The default house style is in the app setti
 2. Under *Default house style*, fill in your *Company* and the contact details. Under *Address*, type one line per address line.
 3. Click *Choose logo…* and pick a PNG or JPEG. The app converts an SVG or other image to PNG.
 4. Create a new project with *File › New*. The *House style: logo and contact details* block is already filled in.
-5. Open the *Report* tab and choose the *Header and footer* step. Choose the *Logo position* and the *Logo size* there.
+5. Go to *Report › Header and footer › Header*. The logo starts on the right. Drag it to another box on the page or select a box and choose *Logo* under *Content*. Set the *Logo size*.
 6. Click *Export PDF*.
 
 For an existing project, open *Settings › Project › Project settings*. In the *House style: logo and contact details* block, click *Use the app default* and then *Apply*. If you updated the house style in a project and want it for every new project from now on, click *Make this the app default*.
+
+## Copy a colleague’s house style
+
+1. Choose *Copy house style…* under *Report › Header and footer › Header* or *Footer*. The same action is available under house style in *Project settings*.
+2. Select an IFC or IFCX project. Check the company, logo and contact details in the preview. Your own schedule stays open.
+3. Choose *Replace house style*. A logo or address missing from the preview is also removed from your project. In *Project settings*, finish with *Apply*. From *Report*, Ctrl+Z undoes the entire change.
+
+The author, report layout and default for new projects stay the same.
 
 ## Pitfalls and what the app does
 
@@ -25,11 +33,11 @@ For an existing project, open *Settings › Project › Project settings*. In th
 
 **A logo that is too large.** A logo may be at most 1200 pixels per side and 192 KB. If it is larger, the app scales it down. If it is still too large after that, the app says so and the old logo stays. A photo is sometimes kept as JPEG to stay within the limit.
 
-**No logo, no choice.** The *Logo position* and *Logo size* choices only appear when the project has a logo.
+**An empty box.** You can reserve a box for the logo before the project has one. Choose the size once the project has a logo.
 
-**A large logo makes the header taller.** With *Large* the page header grows taller, so slightly fewer rows fit on a page. A wide logo takes at most 40% of the header width.
+**A large logo takes space.** The logo keeps its proportions and fits inside its box. With *Large*, fewer tasks may fit on a page. Drag the divider to give a wide logo more room.
 
-**The name Open Planner Studio disappears.** A logo on the right takes the place of *Open Planner Studio* in the header. Contact details take that place in the footer.
+**The bottom margin.** Every page keeps the small credit *Made with Open Planner Studio by OpenAEC Foundation*, even when you use your own logo.
 
 **Other programs read the address.** The app keeps the address, phone, e-mail and website as the ordinary IFC address of the organisation. An IFC file from another program with such an address therefore also shows that address in the project settings. The logo is only for Open Planner Studio.
 

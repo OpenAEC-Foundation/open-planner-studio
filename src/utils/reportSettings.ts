@@ -1,7 +1,8 @@
 import { readLocal, tryReadLocal, writeLocal } from '@/utils/settingsStore';
 import { snapToChoice } from '@/utils/numberChoice';
 import { parseBoolean, parseClampedInt, parseClampedNumber, parseEnum } from '@/utils/settingParsers';
-import { REPORT_LOGO_POSITIONS, REPORT_LOGO_SIZES, type ReportLogoPosition, type ReportLogoSize } from '@/utils/houseStyle';
+import { REPORT_LOGO_SIZES, type ReportLogoSize } from '@/utils/houseStyle';
+import { DEFAULT_REPORT_ZONES, parseLegendGroups, parseReportZones, type LegendGroup, type ReportZones } from '@/utils/reportZones';
 import { parseBarColorSelection } from '@/utils/barColorSettings';
 import { DEFAULT_BAR_COLOR_SELECTION, type BarColorSelection } from '@/types/barColor';
 import { NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MAX, NAME_COLUMN_WIDTH_MIN, REPORT_FONT_SCALES, REPORT_MAX_ZOOM, REPORT_MIN_DAY_WIDTH } from '@/services/print/printPreview';
@@ -146,7 +147,8 @@ export interface ReportSettings {
   orientation: ReportOrientation;
   repeatHeader: boolean;
   repeatFooter: boolean;
-  logoPosition: ReportLogoPosition;
+  zones: ReportZones;
+  legendGroups: LegendGroup[] | null;
   logoSize: ReportLogoSize;
   timelineColumns: number;
   reportFontScale: number;
@@ -186,7 +188,8 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   orientation: 'landscape',
   repeatHeader: true,
   repeatFooter: true,
-  logoPosition: 'right',
+  zones: DEFAULT_REPORT_ZONES,
+  legendGroups: null,
   logoSize: 'medium',
   timelineColumns: 1,
   reportFontScale: 100,
@@ -397,7 +400,8 @@ function parseReportSettings(raw: unknown): ReportSettings {
     orientation: parseEnum(ORIENTATIONS, s.orientation) ?? d.orientation,
     repeatHeader: parseBoolean(s.repeatHeader) ?? d.repeatHeader,
     repeatFooter: parseBoolean(s.repeatFooter) ?? d.repeatFooter,
-    logoPosition: parseEnum(REPORT_LOGO_POSITIONS, s.logoPosition) ?? d.logoPosition,
+    zones: parseReportZones(s.zones, s.logoPosition),
+    legendGroups: Array.isArray(s.legendGroups) ? parseLegendGroups(s.legendGroups) : null,
     logoSize: parseEnum(REPORT_LOGO_SIZES, s.logoSize) ?? d.logoSize,
     timelineColumns: parseClampedInt(s.timelineColumns, TIMELINE_COLUMNS_MIN, TIMELINE_COLUMNS_MAX) ?? d.timelineColumns,
     reportFontScale: snapToChoice(FONT_SCALES, s.reportFontScale) ?? d.reportFontScale,
