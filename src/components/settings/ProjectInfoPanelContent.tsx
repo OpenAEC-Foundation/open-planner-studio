@@ -467,7 +467,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
               <DateTextInput key={startReset} value={startDate} onCommit={setStartDate} onDraftValidChange={setValidStart}
                 className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.startDate')} />
               {isNew && (
-                <button type="button" className="btn btn--ghost btn--sm" disabled={!startDate && validStart}
+                <button type="button" className="p-1 hover:bg-surface-hover rounded-[6px] shrink-0 disabled:opacity-50" disabled={!startDate && validStart}
                   title={tMenu('projectInfo.finish.clear')} aria-label={tMenu('projectInfo.finish.clear')}
                   onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}
                   onClick={() => { setStartDate(''); setStartReset(n => n + 1); }}>
