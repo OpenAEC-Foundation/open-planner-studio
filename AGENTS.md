@@ -40,16 +40,14 @@ npm run verify       # THE gate; CI runs the same steps in parallel, the browser
 npm run typecheck    # tsc over src/ AND scripts/+tests/ — use this, not just build (incremental)
 npm run lint         # deliberately minimal ESLint (promises, control-regex, React hooks)
 npm run lint:fast    # same lint with a cache, for iterating; `lint` stays the gate
-npm test             # all five suites
+npm test             # all four suites
 npm run tauri:build  # installers
 npm run bump         # JJJJ.W.N: ISO week-year/week + next sequence from current version and live origin tags; sync all package versions
 # Optional explicit version: npm run bump 2026.44.1 (never lower than the current version)
 ```
 
-Single suites: `npm run test:planning`, `npm run test:library`, `npm run test:mcp`, `npm run test:dev-server`,
+Single suites: `npm run test:planning`, `npm run test:library`, `npm run test:mcp`,
 `npm run test:browser` (one-time: `npx playwright install --with-deps --only-shell chromium`).
-`npm run test:browser:x11` runs headed locally and needs `OPS_XER_CORPUS` + a desktop display; it does not
-replace the corpus-free CI gate.
 One battery: `bash tests/planning/run.sh cases-<x>.json` or `bash tests/planning/run.sh check-<x>.ts`.
 A new `check-*.ts` runs automatically (also in the timezone matrix); add your own `if bundle_check` line in
 `tests/planning/run.sh` only for an environment variable, a fixed order or no matrix (grep a neighbouring check).
@@ -72,7 +70,7 @@ the CI push run on the tagged commit and the last browser run on `main` since Fr
 decision 2026-10-31; what reaches `main` after that gets no browser test). The deploy (live.yml)
 runs no verify of its own: it starts after a green ci.yml run on `main` (`workflow_run`) and only for the commit CI
 tested (a serial verify there took 31–45 min and hit the 45-minute job limit on 2026-10-13). The
-steps, in order: `typecheck` → `lint` → `test` (all five suites) → `verify:examples` → `verify:docs` →
+steps, in order: `typecheck` → `lint` → `test` (all four suites) → `verify:examples` → `verify:docs` →
 `verify:i18n` → `verify:release-highlights-json` → `verify:store-boundaries` → `verify:conventions` →
 `verify:gantt-boundaries` → `verify:cycles` → `verify:text-roles` → `verify:icons` → `verify:core-package` →
 `verify:comments`.
@@ -147,9 +145,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Judge every suite by its exit code.** Intermediate lines such as "alles groen" only cover their own part;
   `tests/planning/` ends with `EINDOORDEEL planningssuite: GROEN/ROOD`, equal to the exit code.
   `grep '^XX'` only works there; `tests/library/` prints failure lines indented.
-- The five suites behind `npm test`: `tests/planning/` (data-driven CPM/calendar cases + `check-*.ts` contract
-  batteries + a timezone matrix, headless on Node via esbuild), `tests/library/`, `tests/mcp/`,
-  `tests/dev-server/` (`node:test` + an integration script) and `tests/browser/` (real Chromium via Playwright).
+- The four suites behind `npm test`: `tests/planning/` (data-driven CPM/calendar cases + `check-*.ts` contract
+  batteries + a timezone matrix, headless on Node via esbuild), `tests/library/`, `tests/mcp/` and
+  `tests/browser/` (real Chromium via Playwright).
 - There is no vitest/jest. `tsc --strict` (`noUnusedLocals`/`noUnusedParameters`) is the main static check.
   ESLint only enforces `@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises`,
   `no-control-regex`, `react-hooks/rules-of-hooks`, `react-hooks/exhaustive-deps` and unused `eslint-disable`
