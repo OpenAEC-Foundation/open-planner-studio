@@ -147,6 +147,8 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-recalculate]').click();
   await expect(stale).toHaveCount(0);
   expect(await page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(false);
+  const lastFinish = await page.evaluate(() => window.__OPS__!.store.getState().tasks.find(t => t.name === 'Wanden metselen')!.time.scheduleFinish.slice(0, 10));
+  expect(lastFinish).toBe('2026-10-19');
 
   const calendarDays = (await page.evaluate(() => document.documentElement.lang)).startsWith('nl') ? 'Kalenderdagen' : 'Calendar days';
   const chooser = page.getByRole('dialog', { name: /^(Choose column|Kolom kiezen)$/ });
@@ -373,6 +375,49 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   })).toEqual(['Delft', 'image/png', 4, false]);
   if (!(await headerPopover.isVisible())) await headerStep.click();
   await expect(headerPopover.locator('[data-rs-house-style-contact]')).toHaveText('Delft');
+  const styles = await page.evaluate(async () => {
+    const writerPath = '/src/services/ifc/ifcWriter.ts';
+    const ifcxPath = '/src/services/ifc/ifcx/ifcxWriter.ts';
+    const inputPath = '/src/state/ifcSaveInput.ts';
+    const { writeIFC } = await import(writerPath) as typeof import('@/services/ifc/ifcWriter');
+    const { writeIfcx } = await import(ifcxPath) as typeof import('@/services/ifc/ifcx/ifcxWriter');
+    const { buildWriteIFCInput } = await import(inputPath) as typeof import('@/state/ifcSaveInput');
+    const state = window.__OPS__!.store.getState();
+    const input = buildWriteIFCInput(state, 'planOnly');
+    input.project = { ...input.project, name: 'Ander project', company: 'Kade', contact: { town: 'Leiden' }, logo: undefined };
+    for (const host of [window, Window.prototype]) delete (host as unknown as Record<string, unknown>).showOpenFilePicker;
+    return { ifc: writeIFC(input), ifcx: writeIfcx(input), id: state.activeDocumentId, defaults: state.ui.houseStyle };
+  });
+  const pickStyle = async (ext: 'ifc' | 'ifcx', file: string) => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('[data-ops-house-style-pick]:visible').last().click();
+    await (await chooser).setFiles({ name: 'Kade.' + ext, mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
+  };
+  const projectStyle = () => page.evaluate(() => {
+    const { activeDocumentId, project, ui } = window.__OPS__!.store.getState();
+    return [activeDocumentId, project.name, project.company, project.contact?.town, !!project.logo, ui.houseStyle];
+  });
+  const originalStyle = await projectStyle();
+  await pickStyle('ifc', 'invalid');
+  await expect(headerPopover.locator('[data-ops-house-style-import] [role="status"]')).toContainText(/geldig|valid/);
+  expect(await projectStyle()).toEqual(originalStyle);
+  await pickStyle('ifcx', styles.ifcx);
+  await expect(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Leiden');
+  expect(await projectStyle()).toEqual(originalStyle);
+  await headerPopover.locator('[data-ops-house-style-replace]').click();
+  await expect(headerPopover.locator('[data-rs-house-style-contact]')).toHaveText('Leiden');
+  expect(await projectStyle()).toEqual([styles.id, 'Rapportstudio', 'Kade', 'Leiden', false, styles.defaults]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(projectStyle).toEqual(originalStyle);
+  if (!(await headerPopover.isVisible())) await headerStep.click();
+  await headerPopover.locator('[data-rs-edit-house-style]').click();
+  await expect(houseStyle).toHaveAttribute('open', '');
+  await pickStyle('ifc', styles.ifc);
+  await houseStyle.locator('[data-ops-house-style-replace]').click();
+  await expect(town).toHaveValue('Leiden');
+  await page.locator('[data-ops-project-cancel]').click();
+  expect(await projectStyle()).toEqual(originalStyle);
+  if (!(await headerPopover.isVisible())) await headerStep.click();
   await headerPopover.locator('[data-rs-segmented="logoPosition"] [data-rs-value="left"]').click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').logoPosition)).toBe('left');
   await page.keyboard.press('Escape');
@@ -505,7 +550,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(ownPeriod).not.toBeChecked();
   await expect(ganttPeriod).toHaveCount(0);
   await ownPeriod.check();
-  await expect.poll(async () => (await saved()).period).toEqual({ preset: 'custom', from: '2026-09-07', to: '2026-10-09' });
+  await expect.poll(async () => (await saved()).period).toEqual({ preset: 'custom', from: '2026-09-07', to: lastFinish });
   const fillPeriodDay = async (which: RegExp, day: string, month: string) => {
     const parts = ganttPeriod.getByRole('group', { name: which }).getByRole('textbox');
     await parts.nth(0).fill(day);

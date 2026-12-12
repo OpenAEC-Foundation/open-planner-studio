@@ -4,6 +4,7 @@ import { Icon, type IconId } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { Select } from '@/components/common/Select';
 import { HelpButton } from '@/components/common/HelpButton';
+import { HouseStyleImport } from '@/components/settings/HouseStyleImport';
 import { REPORT_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { ensureReportFontLoaded, loadReportTextMetrics } from '@/services/pdf/fontLoader';
 import { DEFAULT_REPORT_FONT_ID } from '@/services/pdf/reportFont';
@@ -124,6 +125,8 @@ export function GanttReportStudio() {
   const sequences = useAppStore(s => s.sequences);
   const calendar = useAppStore(s => s.calendar);
   const project = useAppStore(s => s.project);
+  const activeDocumentId = useAppStore(s => s.activeDocumentId);
+  const setProject = useAppStore(s => s.setProject);
   const setUI = useAppStore(s => s.setUI);
   const viewRows = useAppStore(s => s.viewRows);
   const view = useAppStore(s => s.view);
@@ -1041,6 +1044,10 @@ export function GanttReportStudio() {
                 {t('studio.headerFooter.editHouseStyle')}
               </button>
             </span>
+            <HouseStyleImport key={activeDocumentId} current={project} onApply={({ company, logo, contact }) => {
+              markReportInput('step');
+              setProject({ company: company ?? '', logo, contact });
+            }} />
             <StudioGroup label={t('studio.headerFooter.repeat')}>
               <StudioSwitch checked={settings.repeatHeader} onChange={v => patch({ repeatHeader: v }, 'repeatHeader')} label={t('repeatHeader')} dataKey="repeatHeader" />
               <StudioSwitch checked={settings.repeatFooter} onChange={v => patch({ repeatFooter: v }, 'repeatFooter')} label={t('repeatFooter')} dataKey="repeatFooter" />

@@ -19,6 +19,7 @@ import { isEmptyHouseStyle, parseHouseStyle, sameHouseStyle, type HouseStyle } f
 import { saveHouseStyle } from '@/utils/settingsStore';
 import { applySetting } from './applySetting';
 import { HouseStyleEditor } from './HouseStyleEditor';
+import { HouseStyleImport } from './HouseStyleImport';
 import { DEFAULT_WORK_RULE, WORK_RULES, type WorkRule } from '@/types/workRule';
 import { computeGenerateSpan, type HolidayGenParams } from '@/engine/calendar/generateCalendarHolidays';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
@@ -439,6 +440,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           onKeyDown={e => { if (e.key === 'Enter' && enterActivatesItself(e.target)) e.stopPropagation(); }}>
           <summary className="text-text-secondary font-medium cursor-pointer">{tCommon('houseStyle.section')}</summary>
           <div className="flex flex-col gap-3 pt-2">
+            <HouseStyleImport key={activeDocumentId} current={normalizedDraftHouseStyle} onApply={applyHouseStyleDraft} />
             <HouseStyleEditor value={draftHouseStyle} onChange={applyHouseStyleDraft} scope="project" />
             {!isNew && (
               <div className="flex items-center gap-2 flex-wrap">
