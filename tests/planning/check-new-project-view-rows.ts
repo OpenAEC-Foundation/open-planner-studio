@@ -223,6 +223,18 @@ eq('06 leeg project: geen rijen', S().viewRows.length, 0);
   eq('De wissel van ploeg vereist een eerdere start', show().slice(0, 2), ['2027-03-04', '2027-03-05']);
   P().applyProjectInfo({ startDate: '2027-03-04' }, undefined);
   eq('Na toepassen is de tweede ploeg op vrijdag klaar', P().cpmResult?.projectEnd, '2027-03-05T16:00');
+  newPlan();
+  const inspectionCrew = P().addCalendar({ ...calendar, name: 'Inspectie', workStartHour: 6, workEndHour: 15 });
+  const assembly = P().addTask({ name: 'Montage', time: createDefaultTaskTime('2027-03-05', 1) });
+  const inspection = P().addTask({
+    name: 'Inspectie', calendarId: inspectionCrew, manuallyScheduled: true,
+    time: { ...createDefaultTaskTime('2027-03-05', 1), scheduleStart: '2027-03-05T06:00', scheduleFinish: '2027-03-05T15:00' },
+  });
+  P().addSequence({ predecessorId: assembly, successorId: inspection, type: 'FINISH_START', lagDays: 0 });
+  eq('Voor een handmatige inspectie op vrijdag volstaat montage op donderdag', show().slice(0, 2), ['2027-03-04', '2027-03-05']);
+  P().applyProjectInfo({ startDate: '2027-03-04' }, undefined);
+  eq('Na toepassen blijft de handmatige inspectie op de afgesproken uren', P().tasks.map(t => [t.time.earlyStart, t.time.earlyFinish]),
+    [['2027-03-04T07:00', '2027-03-04T16:00'], ['2027-03-05T06:00', '2027-03-05T15:00']]);
   newPlan('2027-03-05', '2027-03-01');
   P().addTask({ name: 'Overdracht', isMilestone: true, time: createDefaultTaskTime('2027-03-08', 0) });
   const handover = advice();

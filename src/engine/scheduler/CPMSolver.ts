@@ -1010,7 +1010,7 @@ export class CPMSolver {
     const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
     const milestone = isZeroDurationMilestone(predTask);
-    const checkHandoff = this.options.provisionalTaskIds && !boundedSuccessor && predCal !== succCal
+    const checkHandoff = this.options.provisionalTaskIds && !boundedSuccessor && predCal !== succCal && this.seqConstraint.has(seq.id)
       && seq.type === 'FINISH_START' && seq.lagUnit !== 'ELAPSEDTIME' && !lagCal.hasBoundedWorkingTimes();
     if (checkHandoff || (boundedSuccessor && seq.type !== 'FINISH_FINISH')) {
       const finishSide = seq.type === 'START_FINISH';
