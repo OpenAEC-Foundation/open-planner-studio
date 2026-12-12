@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { openFileDialog } from '@/services/fileAccess';
 import { binaryExtensions, readFormatForFile } from '@/services/formatRegistry';
+import { isBuildingModelRefusal } from '@/services/ifc/ifcErrors';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { logoDataUrl } from '@/services/houseStyle/logoImport';
 import { contactFooterLines, isEmptyHouseStyle, parseHouseStyle, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
@@ -10,11 +11,16 @@ type Preview = { name: string; style: HouseStyle };
 type ImportStatus = 'reading' | 'noStyle' | 'unreadableStyle';
 
 async function chooseHouseStyle(): Promise<Preview | null> {
-  const options = { ifcBytes: true };
+  const options = { fingerprintIfc: true };
   const file = await openFileDialog([{ name: 'IFC / IFCX', extensions: ['ifc', 'ifcx'] }], { binaryExtensions: binaryExtensions(options) });
   if (!file) return null;
   if (!/\.ifcx?$/i.test(file.name)) throw new Error('IFC / IFCX');
-  const parsed = await readFormatForFile(file.name).read({ name: file.name, text: file.content, bytes: file.bytes }, undefined, options);
+  const format = readFormatForFile(file.name);
+  const input = { name: file.name, text: file.content, bytes: file.bytes };
+  const parsed = await format.read(input, undefined, options).catch(error => {
+    if (format.id !== 'ifc' || !isBuildingModelRefusal(error)) throw error;
+    return format.read(input, undefined, { ifcBytes: true });
+  });
   if (isMultiDocumentImport(parsed)) throw new Error('IFC / IFCX');
   const style = parseHouseStyle(parsed.project) ?? {};
   if (style.logo) {

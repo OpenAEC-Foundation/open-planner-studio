@@ -37,26 +37,31 @@ const MAX_TIMELINE_COLUMNS = 32;
 
 export interface PageNumberAnchor {
   room: number;
-  digitWidth: number;
+  digitWidths: readonly number[];
   separatorWidth: number;
   x: number;
   y: number;
   align: 'left' | 'center' | 'right';
 }
 
-export function pageLabel(layout: TileLayout, pageIndex: number) {
-  const text = `${pageIndex + 1} / ${layout.rows * layout.cols}`;
+export function pageLabel(layout: TileLayout, pageIndex: number, measure?: (text: string) => number) {
+  const page = String(pageIndex + 1);
+  const total = String(layout.rows * layout.cols);
+  const text = `${page} / ${total}`;
   const anchor = layout.pageNumber;
-  if (anchor && anchor.room * layout.scale >= anchor.separatorWidth + (text.length - 3) * anchor.digitWidth) {
+  const width = measure ? measure(text) : anchor
+    ? [...page, ...total].reduce((sum, digit) => sum + anchor.digitWidths[Number(digit)], anchor.separatorWidth)
+    : 0;
+  if (anchor && anchor.room * layout.scale >= width) {
     const win = pageWindows(layout, pageIndex).find(w => anchor.x >= w.srcX && anchor.x <= w.srcX + w.srcW
       && anchor.y >= w.srcY && anchor.y < w.srcY + w.srcH);
     if (win) return {
-      text, align: anchor.align,
+      text, width, align: anchor.align,
       x: win.dstX + (anchor.x - win.srcX) * layout.scale,
       y: win.dstY + (anchor.y - win.srcY) * layout.scale + 2.8,
     };
   }
-  return { text, align: 'right' as const, x: layout.pageWidthPt - layout.marginPt, y: pageImprint(layout).y };
+  return { text, width, align: 'right' as const, x: layout.pageWidthPt - layout.marginPt, y: pageImprint(layout).y };
 }
 
 export interface TileLayoutInput {

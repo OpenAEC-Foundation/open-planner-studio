@@ -1,3 +1,4 @@
+import { escapeXmlAttr } from '@/services/xmlInterchange';
 import type { RenderReportResult } from '@/services/print/printPreview';
 import { pageImprint, pageLabel, pageWindows, type PageWindow, type TileLayout } from '@/services/print/tileLayout';
 import { clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, reportFontClass, type RecordedReport, type SvgOp } from '@/services/pdf/svgDraw2d';
@@ -51,7 +52,7 @@ export function reportPageSvg(
   parts.push(
     `<text x="${num(credit.x)}" y="${num(credit.y)}" direction="ltr" lang="en" fill="#777777" style="font:${credit.size}px Helvetica, Arial, sans-serif">${credit.text}</text>`,
     `<text x="${num(label.x)}" y="${num(label.y)}" direction="ltr" text-anchor="${label.align === 'left' ? 'start' : label.align === 'center' ? 'middle' : 'end'}" fill="#777777"`
-      + ` style="font:${options.pageLabelFont ?? '8px InterPDF, sans-serif'};font-kerning:none">${label.text}</text>`,
+      + ` style="font:${escapeXmlAttr(options.pageLabelFont ?? '8px InterPDF, sans-serif')};font-kerning:none">${label.text}</text>`,
   );
   parts.push('</svg>');
   return parts.join('');

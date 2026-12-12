@@ -163,6 +163,16 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(!dims.legendEntries?.some(item => item.group === 'relations'), 'geen relatie in de legenda als de opvolger buiten de afdruk valt');
   const all = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ drivingSequenceIds: ['s1'] }));
   ok(!!all.dims.legendEntries?.some(item => item.group === 'relations'), 'relatie in de legenda als beide taken worden afgedrukt');
+  const longTasks = [T_NORM, T_HIDDEN].map(task => ({ ...task, time: mkTime({
+    earlyStart: '2026-03-02', earlyFinish: '2026-03-27', scheduleStart: '2026-03-02', scheduleFinish: '2026-03-27',
+  }) }));
+  for (const [to, visible] of [['2026-03-08', false], ['2026-03-31', true]] as const) {
+    const printed = record(longTasks, [{ ...SEQ_HIDDEN[0], type: 'FINISH_FINISH' }], cal, baseOptions({
+      timeWindow: { from: '2026-03-02', to }, drivingSequenceIds: ['s1'],
+    }));
+    ok(printed.dims.legendEntries?.some(item => item.group === 'relations') === visible,
+      `eind-eindrelatie alleen in de legenda als de lijn op het blad valt (tot ${to})`);
+  }
   const depPaths = paths.filter(p => p.pts.length >= 3);
   ok(depPaths.length === 0, `volg-weergave: geen relatiepijlen naar onzichtbare endpoints (got ${depPaths.length})`);
 }

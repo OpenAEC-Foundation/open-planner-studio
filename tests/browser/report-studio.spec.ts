@@ -421,6 +421,11 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
     return [activeDocumentId, project.name, project.company, project.contact?.town, !!project.logo, ui.houseStyle];
   });
   const originalStyle = await projectStyle();
+  const wideId = styles.ifc.replace(/ENDSEC;\nEND-ISO/, "#2147483648=IFCPERSON($,'Grens',$,$,$,$,$,$);\nENDSEC;\nEND-ISO");
+  expect(wideId).not.toBe(styles.ifc);
+  await pickStyle('ifc', wideId);
+  await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Leiden');
+  expect(await projectStyle()).toEqual(originalStyle);
   await pickStyle('ifc', await readFile(join(process.cwd(), 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8'));
   await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Van Dijk Construction BV');
   expect(await projectStyle()).toEqual(originalStyle);
@@ -1264,6 +1269,7 @@ test('rapport-studio: de gekozen rapportletter staat in de PDF en blijft na een 
   await expect(fontPicker).toContainText(/^Carlito/);
   await expect.poll(() => loadedWeights('OpsReportCarlito'), { timeout: 20_000 }).toEqual(['400', '700']);
 
+  await expect(page0.locator('text').filter({ hasText: /^1 \/ \d+$/ })).toHaveCSS('font-family', /OpsReportCarlito/);
   const carlitoFonts = type0BaseFonts(await PDFDocument.load(await exportStudioPdf(page, /^Rapportletter-.+\.pdf$/)));
   expect(carlitoFonts).toContainEqual(expect.stringMatching(/^\/Carlito-Regular-\d+$/));
   expect(carlitoFonts).toContainEqual(expect.stringMatching(/^\/Carlito-Bold-\d+$/));

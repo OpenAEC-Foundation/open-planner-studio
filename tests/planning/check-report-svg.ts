@@ -252,15 +252,20 @@ for (const [label, options] of variants) {
         `blad ${i + 1}: nummer in het gekozen vak of in de marge als de voet ontbreekt`);
     }
   }
-  const narrow = recordReportPaper([project.tasks.find(t => !t.childIds.length)!], [], project.calendar, 'Project', baseOptions({
+  const numbered = (cuts: [number, number]) => recordReportPaper([project.tasks.find(t => !t.childIds.length)!], [], project.calendar, 'Project', baseOptions({
     paperSize: 'A4', orientation: 'landscape', autoFit: false, customZoom: 2, taskNameColumnWidth: 40,
     tableColumns: [{ key: 'task.name', builtin: 'name' }], timeWindow: { from: '2026-03-02', to: '2026-03-03' },
     projectAuthor: 'I', showLegend: false,
     zones: {
       header: { visible: false, left: 'empty', center: 'empty', right: 'empty', cuts: [33, 66] },
-      footer: { visible: true, left: 'pageNumber', center: 'author', right: 'empty', cuts: [12, 24] },
+      footer: { visible: true, left: 'pageNumber', center: 'author', right: 'empty', cuts },
     },
   }), true, true, metrics);
+  const fitting = numbered([56, 80]);
+  const fitted = pageLabel(fitting.layout, 0);
+  ok(fitted.align === 'left' && fitted.y < fitting.layout.pageHeightPt - fitting.layout.marginPt
+    && reportPageSvg(fitting.recording, fitting.layout, 0).includes('>1 / 1</text>'), 'het smalle nummer 1 / 1 past in het gekozen linkervak');
+  const narrow = numbered([12, 24]);
   const narrowNumber = pageLabel(narrow.layout, 0);
   ok(narrowNumber.align === 'right' && narrowNumber.y > narrow.layout.pageHeightPt - narrow.layout.marginPt
     && reportPageSvg(narrow.recording, narrow.layout, 0).includes('>1 / 1</text>'), 'paginanummer in de marge als het eigen vak te smal is');

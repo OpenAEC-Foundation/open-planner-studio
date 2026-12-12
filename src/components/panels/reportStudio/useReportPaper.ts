@@ -46,8 +46,6 @@ let recordingSeq = 0;
 
 const modelCache = new WeakMap<ReportPaperInput, ReportPaperModel>();
 
-const PAGE_LABEL_FONT = '8px InterPDF, sans-serif';
-
 export function useReportPaper(input: ReportPaperInput, visibleHint: { readonly current: readonly number[] }): ReportPaperState {
   const deferred = useAfterPaint(input);
   const model = useMemo((): ReportPaperModel | null => {
@@ -79,7 +77,8 @@ export function useReportPaper(input: ReportPaperInput, visibleHint: { readonly 
             const recording = recordingFor([pageIndex]);
             ensurePaperFontRules(recording.fonts);
             svg = timeReportStep('ops-report:svg', () => reportPageSvg(recording, layout, pageIndex, {
-              rtl, pageLabelFont: PAGE_LABEL_FONT, embedFontStyle: false, windowCache,
+              rtl, pageLabelFont: options.fontFamily ? `8px ${options.fontFamily}` : undefined,
+              embedFontStyle: false, windowCache,
             }));
             svgCache.set(pageIndex, svg);
           }

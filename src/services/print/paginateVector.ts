@@ -260,10 +260,9 @@ export async function paginateVectorToPdfBytes(
       drawTile(pageOps, win.srcX, win.srcY, win.srcW, win.srcH, win.dstX, pageH - win.dstY);
     }
 
-    const label = pageLabel(layout, pageIndex - 1);
     const labelFont = pageNumberFont ?? regular;
-    const labelW = labelFont.widthOfTextAtSize(label.text, 8);
-    const labelX = label.x - (label.align === 'left' ? 0 : label.align === 'center' ? labelW / 2 : labelW);
+    const label = pageLabel(layout, pageIndex - 1, text => labelFont.widthOfTextAtSize(text, 8));
+    const labelX = label.x - (label.align === 'left' ? 0 : label.align === 'center' ? label.width / 2 : label.width);
     leaf.setFontDictionary(PDFName.of(MARGIN_FONT_KEY), marginFont.ref);
     pageOps.push(
       setFillingRgbColor(7 / 15, 7 / 15, 7 / 15),

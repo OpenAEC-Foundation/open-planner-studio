@@ -83,8 +83,8 @@ export function numberAnchor(zones: ReportZones, boxes: Record<ReportBand, BandB
     const { x, y, room } = zoneBox(zones[band], pos, boxes[band], m);
     d.font = m.font(8);
     const width = (text: string) => d.measureText(text).width / m.s(1);
-    const digitWidth = Math.max(...[...'0123456789'].map(width));
-    return { x, y, align: pos, room, digitWidth, separatorWidth: width(' / ') };
+    const digitWidths = [...'0123456789'].map(width);
+    return { x, y, align: pos, room, digitWidths, separatorWidth: width(' / ') };
   }
   return undefined;
 }

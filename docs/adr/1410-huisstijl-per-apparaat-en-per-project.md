@@ -34,8 +34,9 @@ land, telefoon, e-mail, website) en het logo (`Project.logo`).
   contact uit het project zien. *Huisstijl bewerken* opent de projectinstellingen. De vakken voor het logo en de
   contactgegevens en de grootte van het logo zijn rapportkeuzes op dit apparaat (ADR 0236).
 - **Overnemen zonder documentwissel.** *Huisstijl overnemen* leest een IFC- of IFCX-project via het gewone
-  formaatregister. Bij IFC gebruikt deze alleen-lezenactie de byteslezer die de planning uit een gebouwmodel
-  kan halen, ook als het openen van zo'n model als document uitstaat. Alleen het bedrijf, het logo en het
+  formaatregister. De gewone IFC-lezer kan ook planningen lezen met instantienummers boven de grens
+  voor bewaakte opslag. Herkent deze lezer een gebouwmodel, dan haalt de byteslezer de planning eruit,
+  ook als het openen van zo'n model als document uitstaat. Alleen het bedrijf, het logo en het
   contact gaan naar het voorbeeld. Na bevestiging vervangt
   de nieuwe huisstijl de bestaande als geheel. *Projectinstellingen* werkt in het formulier tot *Toepassen*.
   Vanuit *Rapport* gaat dezelfde wijziging in één stap via `setProject`. De auteur, het opslagdoel, de bron van

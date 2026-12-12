@@ -39,8 +39,8 @@ function paginateCanvasToTile(
   ctx.font = `${credit.size * pxPt}px Helvetica, Arial, sans-serif`;
   ctx.textAlign = 'left';
   ctx.fillText(credit.text, credit.x * pxPt, credit.y * pxPt);
-  const label = pageLabel(layout, pageIndex);
   ctx.font = `${Math.round(8 * pxPt)}px sans-serif`;
+  const label = pageLabel(layout, pageIndex, layout.pageNumber ? text => ctx.measureText(text).width / pxPt : undefined);
   ctx.textAlign = label.align;
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(label.text, label.x * pxPt, label.y * pxPt);
