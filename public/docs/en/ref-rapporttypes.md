@@ -10,7 +10,7 @@ Open the *Report* tab (or press Ctrl+P). For the Gantt chart, on the left is a s
 
 **Export PDF** — makes the PDF. Effect: the result is only a PDF; the app does not send anything to a printer. If the schedule is out of date, the app calculates first. If the calculation gives an error, for example because of a loop in the relations, the button makes no file and shows the error. Where: *Report*, at the bottom of the sidebar or the *Report* column.
 
-**Remembered.** The app keeps all report options on this device, for all your projects. They do not belong to the project file. Only the *Company name in the header* field of the Gantt chart is not kept.
+**Remembered.** The app keeps all report options on this device, for all your projects. They do not belong to the project file. Company, logo and contact details do belong to the project: you change them in *Project settings*.
 
 **Current schedule.** The reports use the last calculation. If the schedule has changed since then, the table reports show at the top *The schedule changed since the last calculation — press Calculate (F5) for current values.* If nothing has ever been calculated it says *Not calculated yet — press Calculate (F5) for dates and float.* If the project is in the view *Dates as recorded*, the reports show the dates from the source file and a strip says so.
 
@@ -83,9 +83,11 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 ### Header and footer
 
-**Company name in the header** — Default: the company from the project settings. Effect: only the header of the report; what you type over it is not kept.
+**Company**, **Author (from the project)** and **Contact details** — read only, from *Project settings*. Effect: company and author appear in the header. If there are contact details, they appear in two lines on the right of the footer, instead of *Open Planner Studio*. *Edit house style* opens *Project settings*.
 
-**Author (from the project)** — read only.
+**Logo position** — only if the project has a logo. Choice of *Left* and *Right*. Default: *Right*. Effect: on the right the logo sits in the corner of the header, instead of *Open Planner Studio*; on the left it comes before the project name.
+
+**Logo size** — only if the project has a logo. Choice of *Small*, *Medium* and *Large*. Default: *Medium*. Effect: the height of the logo in the header. With *Large* the header grows taller. A wide logo takes at most 40% of the header width.
 
 **Repeat header on each page** — Default: on. Effect: on puts the page header on every page; off only on the first.
 

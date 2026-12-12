@@ -106,17 +106,8 @@ import { runInScratchDocument } from '../../runtime/scratchDocument';
 import { suggestedFileBase, type FileSliceShared } from './shared';
 import type { FileSlice } from './index';
 
-export function isActivePristine(s: AppState): boolean {
-  return (
-    s.tasks.length === 0 &&
-    s.sequences.length === 0 &&
-    s.resources.length === 0 &&
-    s.filePath === null &&
-    !s.ifcxReferences &&
-    s.siteFileId === null &&
-    !s.isDirty
-  );
-}
+import { isActivePristine } from '../../activePlaceholder';
+export { isActivePristine };
 
 export const OPEN_WAIT_POLL_MS = 200;
 

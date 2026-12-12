@@ -58,6 +58,7 @@ export const HOST_PERSISTED_KEYS: readonly string[] = [
   'ops-barSplitMode',
   'ops-dissolveSummaryMode',
   'ops-compressNonWorkdays',
+  'ops-houseStyle',
   'ops-tutorialOfferAnswered',
   'ops-formatNoticeHidden',
   'ops-foreignChangesQuestion',

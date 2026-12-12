@@ -128,6 +128,25 @@ export function projectIfcSchema(project: Pick<Project, 'ifcSchema'>): IfcSchema
   return isIfcSchemaId(project.ifcSchema) ? project.ifcSchema : DEFAULT_IFC_SCHEMA;
 }
 
+export interface ProjectContact {
+  addressLines?: string[];
+  postalCode?: string;
+  town?: string;
+  country?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+}
+
+export type ProjectLogoMime = 'image/png' | 'image/jpeg';
+
+export interface ProjectLogo {
+  mime: ProjectLogoMime;
+  data: string;
+  width: number;
+  height: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -153,5 +172,7 @@ export interface Project {
   p6ProjectCode?: string;
   dependentProjectsFolder?: string;
   anchorsFromOpenDocuments?: boolean;
+  contact?: ProjectContact;
+  logo?: ProjectLogo;
 }
 

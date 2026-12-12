@@ -10,6 +10,7 @@ import { STRUCTURE_DOCUMENT_FIELDS } from './structureFields';
 import type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
 export type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
 import { BASELINE_SET_FIELDS } from './baselineFields';
+import { HOUSE_STYLE_FIELDS } from './houseStyleFields';
 
 type DocumentField = IfcxField<DocumentWriteSource, DocumentReadTarget>;
 
@@ -85,6 +86,7 @@ export const DOCUMENT_FIELDS: readonly DocumentField[] = [
     write: s => s.project.company || undefined,
     read: (v, t) => { t.project.company = (v as string | undefined) ?? ''; },
   },
+  ...HOUSE_STYLE_FIELDS,
   {
     key: 'ifcSchema', value: enumOf(IFC_SCHEMAS), optional: true,
     write: s => s.project.ifcSchema,
@@ -130,7 +132,7 @@ export const DOCUMENT_FIELDS: readonly DocumentField[] = [
 ];
 
 export const PROJECT_KEYS_CARRIED: readonly (keyof Project)[] = [
-  'id', 'name', 'description', 'startDate', 'endDate', 'calendarId', 'createdAt', 'modifiedAt', 'author', 'company',
+  'id', 'name', 'description', 'startDate', 'endDate', 'calendarId', 'createdAt', 'modifiedAt', 'author', 'company', 'contact', 'logo',
   'ifcSchema', 'wbsAutoNumber', 'defaultTaskDurationUnit', 'statusDate',
   ...PROJECT_SETTINGS_KEYS_CARRIED, ...SCHEDULING_KEYS_CARRIED,
 ];

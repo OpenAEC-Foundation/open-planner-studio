@@ -64,6 +64,7 @@ import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource'
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
+import { keptOrganizationAddresses } from './organizationAddresses';
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
@@ -693,6 +694,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
+    keptAddresses: keptOrganizationAddresses(index, isP),
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
   const gone = goneStepIds(source.stepIds, input);

@@ -70,6 +70,8 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
     ...(p6ProjectCode ? { p6ProjectCode } : {}),
     ...(active.project.dependentProjectsFolder ? { dependentProjectsFolder: active.project.dependentProjectsFolder } : {}),
     ...(active.project.anchorsFromOpenDocuments ? { anchorsFromOpenDocuments: true } : {}),
+    ...(active.project.contact ? { contact: active.project.contact } : {}),
+    ...(active.project.logo ? { logo: active.project.logo } : {}),
   };
 
   const [sent] = withSourceFields([loaded.calendar], active.calendars, CALENDAR_SOURCE_FIELDS);

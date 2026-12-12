@@ -50,6 +50,7 @@ import {
 import type { CalendarGeneration } from '@/types/calendar';
 import { ifcSchemaBlocksSilentWrite } from '@/services/ifc/ifcSchemaQuestion';
 import { checkVoltooid } from './checkKit';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
 async function main(): Promise<void> {
   const diffs: string[] = [];
@@ -118,7 +119,7 @@ async function main(): Promise<void> {
     project: ['companyId', 'companyName', 'ifcSchema', 'ifcSchemaUnconfirmed',
       'p6ProjectCode',
       'dependentProjectsFolder',
-      'anchorsFromOpenDocuments'] as readonly string[],
+      'anchorsFromOpenDocuments', 'contact', 'logo'] as readonly string[],
     calendar: ['generation', 'libraryOrigin', 'p6NonWorkPenaltyDatesState', 'ifcTimePeriods', 'boundedWorkingTimes'] as readonly string[],
     resource: ['availability', 'libraryOrigin'] as readonly string[],
     task: [] as readonly string[],
@@ -248,6 +249,8 @@ async function main(): Promise<void> {
     p6ProjectCode: 'OZB-05',
     dependentProjectsFolder: '/projecten/Zuidas',
     anchorsFromOpenDocuments: true,
+    contact: FIXTURE_CONTACT,
+    logo: fixtureLogo('image/png'),
   } satisfies Required<Project>;
 
   const VOL_CALENDAR = {
@@ -1206,6 +1209,12 @@ async function main(): Promise<void> {
     const nieuwId = herladen((r) => { r.project = { ...r.project, id: 'ander-project-schema' }; });
     eq('N3D-15 ander id ⇒ nieuw project: geen schema en geen open vraag van het vorige bestand',
       [nieuwId.project.ifcSchema, nieuwId.project.ifcSchemaUnconfirmed, nieuwId.filePath], [undefined, undefined, null]);
+
+    zetDocument();
+    useAppStore.setState((s) => { s.project.contact = FIXTURE_CONTACT; s.project.logo = fixtureLogo('image/jpeg'); });
+    const huisstijl = herladen((r) => { r.project = { ...r.project, name: 'Hernoemd door extensie' }; });
+    eq('N3D-16 logo en contact blijven na loadProject, ook al draagt het contract ze niet',
+      [huisstijl.project.name, huisstijl.project.contact, huisstijl.project.logo?.data], ['Hernoemd door extensie', FIXTURE_CONTACT, fixtureLogo('image/jpeg').data]);
 
     zetDocument();
     useAppStore.setState((s) => {

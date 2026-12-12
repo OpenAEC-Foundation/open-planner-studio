@@ -7,7 +7,7 @@ import {
 import {
   saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveBarSplitMode, saveCompressNonWorkdays,
   saveConstructionMode, saveDateMarkers, saveDateNotation, saveDebugTerminalEnabled, saveDissolveSummaryMode, saveDocumentChromeStyle, saveDurationDisplay,
-  saveForeignChangesQuestion, saveFormatNoticeHidden, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
+  saveForeignChangesQuestion, saveFormatNoticeHidden, saveHouseStyle, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
   saveTimeNotation, saveUIFontFamily, saveUIFontScale, saveZoomSettings, startTheme,
 } from '@/utils/settingsStore';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
@@ -27,6 +27,7 @@ import {
   BenchmarkControl, ExperimentalControl, FormatNoticesControl, ModifierMapControl, StatsControl, ThemeControl,
   TourControl, VersionControl, experimentalSearchTexts, modifierMapSearchTexts, themeSearchTexts, versionSearchTexts,
 } from '../settingCustomControls';
+import { HouseStyleSettingControl } from '../HouseStyleEditor';
 import { SETTING_IDS, SETTINGS_GROUP_IDS, type SettingId, type SettingsGroupId } from '@/utils/settingIds';
 import type { ChoiceOption, CommonKey, SettingBinding, SettingEntry } from './types';
 
@@ -207,6 +208,11 @@ const ENTRIES: readonly SettingEntry[] = [
     requires: { met: s => ifcForeignContentEnabled(s.ui.featureFlags), reasonKey: 'settings.ifcForeignContent', hide: 'always' },
     inputProps: { 'data-ops-setting-foreign-changes-question': '' },
   },
+  {
+    kind: 'custom', id: 'houseStyle', group: 'houseStyle', labelKey: 'settings.houseStyle', hintKey: 'settings.houseStyleHint',
+    keywordsKey: 'settings.keywords.houseStyle', Control: HouseStyleSettingControl,
+    binding: bind('houseStyle', saveHouseStyle),
+  },
 
   {
     kind: 'toggle', id: 'aiMode', group: 'advanced', labelKey: 'settings.aiMode', hintKey: 'settings.aiModeHint',
@@ -273,6 +279,7 @@ export const GROUP_LABEL_KEYS = {
   timeline: 'settings.groups.timeline',
   workspace: 'settings.groups.workspace',
   planning: 'settings.groups.planning',
+  houseStyle: 'settings.groups.houseStyle',
   notices: 'settings.groups.notices',
   advanced: 'settings.groups.advanced',
   about: 'settings.groups.about',
