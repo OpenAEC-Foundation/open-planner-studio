@@ -315,6 +315,95 @@ await check('Standaard AutoSave beschermt het werk van een andere sessie bij opn
   assert.ok(fresh.getState().tasks.some(t => t.name === extra));
 });
 
+async function withOpenPicker(handle: FakeHandle, run: (store: Store) => Promise<void>) {
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+  const win = window as unknown as Record<string, unknown>;
+  win.showOpenFilePicker = async () => [new FakeHandle(handle.name)];
+  win.showSaveFilePicker = () => { throw new Error('niet gebruikt'); };
+  try { await run(store); }
+  finally {
+    onGetFile = null;
+    delete win.showOpenFilePicker;
+    delete win.showSaveFilePicker;
+  }
+}
+
+await check('Een handmatig aangezette AutoSave blijft de enige schrijver na wijzigen van de standaard', async () => {
+  const file = newHandle(otherPlainBytes());
+  await withOpenPicker(file, async store => {
+    store.getState().setUI({ autoSaveByDefault: false });
+    await store.getState().openFile();
+    store.getState().setAutoSaveToFile(true);
+    const original = store.getState().activeDocumentId;
+    edit(store);
+    const first = store.getState().tasks.at(-1)!.name;
+    store.getState().setUI({ autoSaveByDefault: true });
+    await store.getState().openFile();
+    assert.equal(store.getState().activeDocumentId, original);
+    assert.equal(store.getState().getOpenDocumentPayloads().filter(t => t.payload.fileHandle?.name === file.name).length, 1);
+    edit(store);
+    const second = store.getState().tasks.at(-1)!.name;
+    await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
+    const saved = await readIfcFromText(new TextDecoder().decode(handleFiles.get(file.name)!));
+    for (const name of [first, second]) assert(saved.tasks.some(t => t.name === name), name);
+  });
+});
+
+await check('Een ongewijzigd bestand met BOM heropent ook na uitzetten van de standaard zonder waarschuwing', async () => {
+  const file = newHandle(new Uint8Array([0xef, 0xbb, 0xbf, ...withoutLiteralBytes()]));
+  await withOpenPicker(file, async store => {
+    await store.getState().openFile();
+    const id = store.getState().activeDocumentId;
+    store.getState().setUI({ autoSaveByDefault: false });
+    await store.getState().openFile();
+    assert.equal(store.getState().activeDocumentId, id);
+    assert.equal(changedOnDiskShown(store.getState()), false);
+    handleFiles.set(file.name, otherPlainBytes());
+    await store.getState().openFile();
+    assert.equal(changedOnDiskShown(store.getState()), true);
+  });
+});
+
+await check('Uitzetten van de standaard tijdens het lezen opent een geldig IFC zonder AutoSave', async () => {
+  const file = newHandle(withoutLiteralBytes());
+  await withOpenPicker(file, async store => {
+    onGetFile = () => store.getState().setUI({ autoSaveByDefault: false });
+    await store.getState().openFile();
+    assert.equal(store.getState().fileHandle?.name, file.name);
+    assert.equal(store.getState().autoSaveToFile, false);
+    assert(store.getState().tasks.length > 0);
+  });
+});
+
+await check('Slepen en kiezen van hetzelfde bestand tijdens het lezen geven maar één schrijvend tabblad', async () => {
+  const { openDroppedFiles } = await import('@/state/fileDrop');
+  const { droppedFilesFromDataTransfer } = await import('@/services/fileAccess/fileDrop');
+  const file = newHandle(withoutLiteralBytes());
+  await withOpenPicker(file, async store => {
+    const win = window as unknown as Record<string, unknown>;
+    let release!: () => void, started!: () => void;
+    const holding = new Promise<void>(resolve => { release = resolve; });
+    const waiting = new Promise<void>(resolve => { started = resolve; });
+    class SlowHandle extends FakeHandle {
+      override async getFile() { started(); await holding; return super.getFile(); }
+    }
+    win.showOpenFilePicker = async () => [new SlowHandle(file.name)];
+    const picking = store.getState().openFile();
+    await waiting;
+    const source = await file.getFile();
+    const readOptions = { fingerprintIfc: true };
+    const drops = droppedFilesFromDataTransfer({ types: ['Files'], items: [{
+      kind: 'file', getAsFile: () => source, getAsFileSystemHandle: async () => file as unknown as FileSystemFileHandle,
+    }] }, readOptions);
+    try { await openDroppedFiles(store, drops, {} as Parameters<typeof openDroppedFiles>[2], () => false, { readOptions }); }
+    finally { release(); await picking; }
+    const tabs = store.getState().getOpenDocumentPayloads().filter(t => t.payload.fileHandle?.name === file.name);
+    assert.equal(tabs.length, 1);
+    assert.equal(tabs[0].payload.autoSaveToFile, true);
+  });
+});
+
 await check('Bij gelijktijdig openen van hetzelfde IFC maakt AutoSave één tabblad', async () => {
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
   store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });

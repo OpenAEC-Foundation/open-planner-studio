@@ -1,6 +1,6 @@
 import type { FileRef, OpenedFile } from '@/services/fileAccess';
 import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
-import { readFormatForFile, type FormatReadOptions } from '@/services/formatRegistry';
+import { readFormatForFile, readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { knownSha256, precomputeSha256, sha256Hex } from '@/services/xerSourceArchive';
 import type { AppState } from './appStoreFactory';
@@ -44,30 +44,38 @@ export function readsOwnIfcx(parsed: OpenedImport): boolean {
   return !isMultiDocumentImport(parsed) && !!parsed.ifcxRead;
 }
 
-function tracksAutoSave(s: AppState): boolean {
-  return s.ui.autoSaveByDefault || s.getOpenDocumentPayloads().some(t => t.payload.autoSaveToFile);
+type OpenState = Tabs & Pick<AppState, 'ui'>;
+
+function tracksAutoSave(s: OpenState): boolean {
+  return s.ui.autoSaveByDefault || s.getOpenDocumentPayloads().some(t => t.payload.autoSaveToFile || t.payload.knownTargetFingerprint?.autoSave);
 }
 
-export function watchAutoSaveOpens() {
-  const opening = new Set<{ handle: FileSystemFileHandle; peers: Set<FileSystemFileHandle> }>();
-  return (s: AppState, ref: HandleRef, readOptions: FormatReadOptions, name = ref.handle.name): OpenLookup | null => {
-    if (isIfcxName(name) || readOptions.ifcBytes) return looksUpOpenTab(readOptions, name) ? startOpenLookup(s, ref) : null;
-    if (readFormatForFile(name).id !== 'ifc' || !tracksAutoSave(s)) return null;
-    const next = { handle: ref.handle, peers: new Set<FileSystemFileHandle>() };
-    for (const other of opening) {
-      void sameEntry(ref.handle, other.handle).then(same => {
-        if (same) {
-          next.peers.add(other.handle);
-          other.peers.add(next.handle);
-        }
-      });
-    }
-    opening.add(next);
-    return {
-      ...startOpenLookup(s, ref),
-      peers: next.peers,
-      done: () => { opening.delete(next); },
-    };
+export function documentReadOptions(s: OpenState): FormatReadOptions {
+  return readOptionsFor(s.ui.featureFlags, tracksAutoSave(s));
+}
+
+type Opening = { handle: FileSystemFileHandle; peers: Set<FileSystemFileHandle> };
+const openings = new WeakMap<Tabs['getOpenDocumentPayloads'], Set<Opening>>();
+
+export function trackOpen(s: OpenState, ref: HandleRef, readOptions: FormatReadOptions, name = ref.handle.name): OpenLookup | null {
+  if (isIfcxName(name) || readOptions.ifcBytes) return looksUpOpenTab(readOptions, name) ? startOpenLookup(s, ref) : null;
+  if (readFormatForFile(name).id !== 'ifc' || !(readOptions.fingerprintIfc || tracksAutoSave(s))) return null;
+  const opening = openings.get(s.getOpenDocumentPayloads) ?? new Set<Opening>();
+  openings.set(s.getOpenDocumentPayloads, opening);
+  const next = { handle: ref.handle, peers: new Set<FileSystemFileHandle>() };
+  for (const other of opening) {
+    void sameEntry(ref.handle, other.handle).then(same => {
+      if (same) {
+        next.peers.add(other.handle);
+        other.peers.add(next.handle);
+      }
+    });
+  }
+  opening.add(next);
+  return {
+    ...startOpenLookup(s, ref),
+    peers: next.peers,
+    done: () => { opening.delete(next); },
   };
 }
 
@@ -145,15 +153,17 @@ interface OpenTab {
   readonly provenSame: boolean;
 }
 
-export function openTabFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null): OpenTab | null {
-  let changed: string | null = null;
+export function openTabFor(s: ScanningTabs, ref: FileRef, lookup: OpenLookup | null, read: ReadVersion | null, reuseWithoutVersion = false): OpenTab | null {
+  let changed: string | null = null, unknown: string | null = null;
   for (const { id, payload } of s.getOpenDocumentPayloads()) {
     if (!holds(ref, id, payload, lookup)) continue;
     const same = versionMatches(s, id, payload, read);
     if (same) return { id, changedOnDisk: false, provenSame: true };
     if (same === false) changed ??= id;
+    else if (reuseWithoutVersion) unknown ??= id;
   }
-  return changed === null ? null : { id: changed, changedOnDisk: true, provenSame: false };
+  if (changed !== null) return { id: changed, changedOnDisk: true, provenSame: false };
+  return unknown === null ? null : { id: unknown, changedOnDisk: false, provenSame: false };
 }
 
 export function launchTabFor(s: ScanningTabs, id: string, read: ReadVersion | null): OpenTab {

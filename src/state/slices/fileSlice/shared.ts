@@ -24,7 +24,7 @@ import {
   IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
   exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, refusedWriteTarget,
 } from '../../ifcForeignGuard';
-import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
+import { documentReadOptions } from '@/state/openDocumentFor';
 import { unchangedSaveFields, type IFCWriteInput } from '../../ifcSaveInput';
 import type { DocumentPayload, TargetFingerprint } from '../../documentContract';
 import { ifcxWriteRefusedNotice, type DocumentFileFormat } from '../../ifcxGuard';
@@ -77,7 +77,7 @@ export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xer
 }
 
 export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
-  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags, get().ui.autoSaveByDefault);
+  const formatReadOptions = () => documentReadOptions(get());
 
   const refuseForeignDocumentWrite = (state: AppState = get()): boolean => {
     if (!ifcFullWriteBlocked(state)) return false;

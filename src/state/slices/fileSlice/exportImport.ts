@@ -79,7 +79,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  autoSaveVersion, watchAutoSaveOpens, launchTabFor, oneTabPerFile, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
+  autoSaveVersion, trackOpen, launchTabFor, oneTabPerFile, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -390,6 +390,7 @@ export interface OpenOpenedFileOptions {
    *  activeren; de aanroeper leest opnieuw (een startbestand, #1091). */
   stale?: () => boolean;
   lookup?: OpenLookup | null;
+  fingerprintIfc?: boolean;
 }
 
 export type FileExportImport = Pick<FileSlice,
@@ -407,7 +408,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
-  const trackOpen = watchAutoSaveOpens();
 
   const settledForExport = async (): Promise<boolean> => {
     if (await settledUnchanged(get, snapshotContent(get()))) return true;
@@ -1177,7 +1177,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         for (const notice of openFailureNotices(err)) get().notify(notice);
         return;
       }
-      if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup });
+      if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup, fingerprintIfc: readOptions.fingerprintIfc });
       else found.lookup?.done?.();
     },
 
@@ -1189,7 +1189,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
-          { ...readOptions, deferForeignScan: true });
+          { ...readOptions, fingerprintIfc: options?.fingerprintIfc ?? readOptions.fingerprintIfc, deferForeignScan: true });
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
@@ -1217,7 +1217,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             return;
           }
         } else if (opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
-          const existing = oneTab || autoSaveRead ? openTabFor(get(), opened.ref, lookup, read) : null;
+          const existing = oneTab || autoSaveRead ? openTabFor(get(), opened.ref, lookup, read, !!autoSaveRead) : null;
           if (existing !== null) {
             switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);
@@ -1559,7 +1559,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const lookup = entry.ref.kind === 'handle' ? trackOpen(get(), entry.ref, readOptions, entry.name) : null;
       try {
         const opened = await readLocalRef(entry.ref, entry.name, readOptions);
-        if (opened) await get().openOpenedFile(opened, labels, { lookup });
+        if (opened) await get().openOpenedFile(opened, labels, { lookup, fingerprintIfc: readOptions.fingerprintIfc });
       } catch (err) {
         console.error('Failed to open recent file:', err);
         for (const notice of openFailureNotices(err)) get().notify(notice);

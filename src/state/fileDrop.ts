@@ -3,7 +3,7 @@ import type { ImportLabels } from '@/services/importTypes';
 import { splitDroppedFiles, type DroppedFile } from '@/services/fileAccess/fileDrop';
 import type { FormatReadOptions } from '@/services/formatRegistry';
 import { openFailureNotices } from '@/state/slices/fileSlice';
-import { looksUpOpenTab, startOpenLookup, type HandleRef, type OpenLookup } from '@/state/openDocumentFor';
+import { looksUpOpenTab, trackOpen, type HandleRef, type OpenLookup } from '@/state/openDocumentFor';
 
 export function fileNameList(names: readonly string[]): string {
   const MAX = 5;
@@ -46,20 +46,21 @@ export async function openDroppedFiles(
   const waitWhile = () => isBlocked() || store.getState().ui.pendingFormatNotice !== null;
   const readOptions = options.readOptions;
   for (const file of openable) {
-    let lookup: OpenLookup | null = null;
+    const found: { lookup: OpenLookup | null } = { lookup: null };
     const beforeRead = readOptions && looksUpOpenTab(readOptions, file.name)
-      ? (ref: HandleRef) => { lookup = startOpenLookup(store.getState(), ref); }
+      ? (ref: HandleRef) => { found.lookup = trackOpen(store.getState(), ref, readOptions, file.name); }
       : undefined;
     let opened;
     try {
       opened = await file.read(beforeRead);
     } catch (err) {
+      found.lookup?.done?.();
       console.error('Failed to read dropped file:', err);
       for (const notice of openFailureNotices(err)) store.getState().notify(notice);
       continue;
     }
     await store.getState().openOpenedFile(opened, labels, {
-      waitWhile, existingDocument: file.existingDocument, stale: file.stale, lookup,
+      waitWhile, existingDocument: file.existingDocument, stale: file.stale, lookup: found.lookup, fingerprintIfc: readOptions?.fingerprintIfc,
     });
   }
 }
