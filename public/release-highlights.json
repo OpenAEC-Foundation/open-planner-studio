@@ -1,8 +1,971 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-07T21:23:37.367Z",
+  "generated": "2026-12-10T08:04:05.998Z",
   "releases": [
+    {
+      "version": "2026.50.1",
+      "tag": "v2026.50.1",
+      "stats": {
+        "daysSincePrevious": 2,
+        "commitsSincePrevious": 173,
+        "addedCodeLines": 5986
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "GEBOUWMODEL",
+            "title": "Doorwerken tijdens de controle",
+            "description": "Experimenteel: bewerkingen, Ongedaan maken en F5 tijdens de controle van een IFC met gebouwmodel blijven staan.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "OPSLAAN",
+              "title": "Opslaan in hetzelfde bestand",
+              "description": "Na de controle schrijft Opslaan nog steeds naar het geopende bestand.",
+              "icon": "import"
+            },
+            {
+              "category": "MELDINGEN",
+              "title": "Duidelijke melding bij een conflict",
+              "description": "Alleen een wijziging in een anders gelezen deel blokkeert opslaan. Opslaan als blijft werken.",
+              "icon": "relations"
+            },
+            {
+              "category": "TABBLADEN",
+              "title": "Kopieën houden hun naam",
+              "description": "Kopieën van een tabblad tijdens de controle houden hun variantnummers op volgorde.",
+              "icon": "examples"
+            },
+            {
+              "category": "ONGEDAAN MAKEN",
+              "title": "Geschiedenis blijft op volgorde",
+              "description": "Ongedaan maken, Opnieuw en het F5-verschuivingsrapport werken na de controle gewoon.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "BUILDING MODEL",
+            "title": "Keep working while the file is checked",
+            "description": "Experimental: edits, Undo and F5 made while an IFC with a building model is checked now stay.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "SAVING",
+              "title": "Save to the same file",
+              "description": "After the check, Save still writes to the file you opened.",
+              "icon": "import"
+            },
+            {
+              "category": "NOTIFICATIONS",
+              "title": "A clear message on a conflict",
+              "description": "Only an edit on a part read differently blocks saving. Save As still works.",
+              "icon": "relations"
+            },
+            {
+              "category": "TABS",
+              "title": "Copies keep their names",
+              "description": "Tab copies made during the check keep their variant numbers in order.",
+              "icon": "examples"
+            },
+            {
+              "category": "UNDO",
+              "title": "History stays in order",
+              "description": "Undo, Redo and the F5 shift report keep working after the check.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "MAQUETTE",
+            "title": "Continuez pendant la vérification",
+            "description": "Expérimental : modifications, Annuler et F5 faits pendant la vérification d’un IFC avec maquette sont conservés.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ENREGISTREMENT",
+              "title": "Enregistrez dans le même fichier",
+              "description": "Après la vérification, Enregistrer écrit toujours dans le fichier ouvert.",
+              "icon": "import"
+            },
+            {
+              "category": "NOTIFICATIONS",
+              "title": "Un message clair en cas de conflit",
+              "description": "Seule une modification d’une partie lue autrement bloque l’enregistrement. Enregistrer sous fonctionne toujours.",
+              "icon": "relations"
+            },
+            {
+              "category": "ONGLETS",
+              "title": "Les copies gardent leur nom",
+              "description": "Les copies d’onglet faites pendant la vérification gardent leurs numéros de variante dans l’ordre.",
+              "icon": "examples"
+            },
+            {
+              "category": "ANNULATION",
+              "title": "L’historique reste dans l’ordre",
+              "description": "Annuler, Rétablir et le rapport de décalage F5 fonctionnent après la vérification.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "GEBÄUDEMODELL",
+            "title": "Weiterarbeiten während der Prüfung",
+            "description": "Experimentell: Änderungen, Rückgängig und F5 während der Prüfung einer IFC mit Gebäudemodell bleiben erhalten.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "SPEICHERN",
+              "title": "In dieselbe Datei speichern",
+              "description": "Nach der Prüfung schreibt Speichern weiter in die geöffnete Datei.",
+              "icon": "import"
+            },
+            {
+              "category": "MELDUNGEN",
+              "title": "Klare Meldung bei einem Konflikt",
+              "description": "Nur eine Änderung an einem anders gelesenen Teil verhindert das Speichern. Speichern unter funktioniert weiter.",
+              "icon": "relations"
+            },
+            {
+              "category": "REGISTERKARTEN",
+              "title": "Kopien behalten ihren Namen",
+              "description": "Kopien einer Registerkarte während der Prüfung behalten ihre Variantennummern in Reihenfolge.",
+              "icon": "examples"
+            },
+            {
+              "category": "RÜCKGÄNGIG",
+              "title": "Verlauf bleibt in Reihenfolge",
+              "description": "Rückgängig, Wiederholen und der F5-Verschiebungsbericht funktionieren nach der Prüfung.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "MODELO",
+            "title": "Siga trabajando durante la comprobación",
+            "description": "Experimental: los cambios, Deshacer y F5 hechos mientras se comprueba un IFC con modelo se conservan.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "GUARDADO",
+              "title": "Guarde en el mismo archivo",
+              "description": "Tras la comprobación, Guardar sigue escribiendo en el archivo abierto.",
+              "icon": "import"
+            },
+            {
+              "category": "AVISOS",
+              "title": "Un aviso claro en caso de conflicto",
+              "description": "Solo un cambio en una parte leída de otro modo bloquea el guardado. Guardar como sigue funcionando.",
+              "icon": "relations"
+            },
+            {
+              "category": "PESTAÑAS",
+              "title": "Las copias conservan su nombre",
+              "description": "Las copias de pestaña hechas durante la comprobación conservan sus números de variante en orden.",
+              "icon": "examples"
+            },
+            {
+              "category": "DESHACER",
+              "title": "El historial sigue en orden",
+              "description": "Deshacer, Rehacer y el informe de desplazamientos de F5 funcionan tras la comprobación.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "建筑模型",
+            "title": "检查期间继续工作",
+            "description": "实验功能：检查含建筑模型的 IFC 时所做的编辑、撤销和 F5 现在都会保留。",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "保存",
+              "title": "保存到同一文件",
+              "description": "检查完成后，保存仍写入你打开的文件。",
+              "icon": "import"
+            },
+            {
+              "category": "通知",
+              "title": "冲突时有明确提示",
+              "description": "只有改动了读取结果不同的部分才会阻止保存，“另存为”仍可使用。",
+              "icon": "relations"
+            },
+            {
+              "category": "标签页",
+              "title": "副本保留名称",
+              "description": "检查期间复制的标签页按顺序保留变体编号。",
+              "icon": "examples"
+            },
+            {
+              "category": "撤销",
+              "title": "历史记录保持顺序",
+              "description": "检查完成后，撤销、重做和 F5 偏移报告照常可用。",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "MODELLO",
+            "title": "Continuare durante il controllo",
+            "description": "Sperimentale: modifiche, Annulla e F5 fatti durante il controllo di un IFC con modello restano.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "SALVATAGGIO",
+              "title": "Salvare nello stesso file",
+              "description": "Dopo il controllo, Salva scrive ancora nel file aperto.",
+              "icon": "import"
+            },
+            {
+              "category": "NOTIFICHE",
+              "title": "Un messaggio chiaro in caso di conflitto",
+              "description": "Solo una modifica a una parte letta diversamente blocca il salvataggio. Salva con nome funziona ancora.",
+              "icon": "relations"
+            },
+            {
+              "category": "SCHEDE",
+              "title": "Le copie mantengono il nome",
+              "description": "Le copie di una scheda fatte durante il controllo mantengono i numeri di variante in ordine.",
+              "icon": "examples"
+            },
+            {
+              "category": "ANNULLA",
+              "title": "La cronologia resta in ordine",
+              "description": "Annulla, Ripeti e il report degli spostamenti di F5 funzionano dopo il controllo.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "MODELO",
+            "title": "Continue a trabalhar durante a verificação",
+            "description": "Experimental: alterações, Anular e F5 feitos durante a verificação de um IFC com modelo mantêm-se.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "GRAVAÇÃO",
+              "title": "Guarde no mesmo ficheiro",
+              "description": "Após a verificação, Guardar continua a escrever no ficheiro aberto.",
+              "icon": "import"
+            },
+            {
+              "category": "NOTIFICAÇÕES",
+              "title": "Mensagem clara em caso de conflito",
+              "description": "Só uma alteração numa parte lida de outra forma bloqueia a gravação. Guardar como continua a funcionar.",
+              "icon": "relations"
+            },
+            {
+              "category": "SEPARADORES",
+              "title": "As cópias mantêm o nome",
+              "description": "As cópias de um separador feitas durante a verificação mantêm os números de variante por ordem.",
+              "icon": "examples"
+            },
+            {
+              "category": "ANULAR",
+              "title": "O histórico mantém a ordem",
+              "description": "Anular, Refazer e o relatório de deslocações do F5 funcionam após a verificação.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "MODEL BUDYNKU",
+            "title": "Pracuj dalej podczas sprawdzania",
+            "description": "Eksperymentalne: zmiany, Cofnij i F5 wykonane podczas sprawdzania IFC z modelem zostają zachowane.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ZAPIS",
+              "title": "Zapis do tego samego pliku",
+              "description": "Po sprawdzeniu Zapisz nadal zapisuje do otwartego pliku.",
+              "icon": "import"
+            },
+            {
+              "category": "POWIADOMIENIA",
+              "title": "Jasny komunikat przy konflikcie",
+              "description": "Zapis blokuje tylko zmiana w części odczytanej inaczej. Zapisz jako nadal działa.",
+              "icon": "relations"
+            },
+            {
+              "category": "KARTY",
+              "title": "Kopie zachowują nazwy",
+              "description": "Kopie karty utworzone podczas sprawdzania zachowują numery wariantów po kolei.",
+              "icon": "examples"
+            },
+            {
+              "category": "COFANIE",
+              "title": "Historia zachowuje kolejność",
+              "description": "Cofnij, Ponów i raport przesunięć F5 działają po sprawdzeniu.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "YAPI MODELİ",
+            "title": "Kontrol sırasında çalışmaya devam edin",
+            "description": "Deneysel: yapı modelli bir IFC kontrol edilirken yapılan düzenlemeler, Geri Al ve F5 artık korunur.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "KAYDETME",
+              "title": "Aynı dosyaya kaydedin",
+              "description": "Kontrolden sonra Kaydet yine açtığınız dosyaya yazar.",
+              "icon": "import"
+            },
+            {
+              "category": "BİLDİRİMLER",
+              "title": "Çakışmada açık bir mesaj",
+              "description": "Yalnızca farklı okunan bir bölümdeki değişiklik kaydetmeyi engeller. Farklı Kaydet çalışmaya devam eder.",
+              "icon": "relations"
+            },
+            {
+              "category": "SEKMELER",
+              "title": "Kopyalar adlarını korur",
+              "description": "Kontrol sırasında oluşturulan sekme kopyaları varyant numaralarını sırayla korur.",
+              "icon": "examples"
+            },
+            {
+              "category": "GERİ ALMA",
+              "title": "Geçmiş sırasını korur",
+              "description": "Geri Al, Yinele ve F5 kayma raporu kontrolden sonra çalışır.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "نموذج المبنى",
+            "title": "واصل العمل أثناء الفحص",
+            "description": "تجريبي: التعديلات والتراجع وF5 أثناء فحص ملف IFC بنموذج مبنى تبقى الآن محفوظة.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "الحفظ",
+              "title": "الحفظ في الملف نفسه",
+              "description": "بعد الفحص، يظل الحفظ يكتب في الملف الذي فتحته.",
+              "icon": "import"
+            },
+            {
+              "category": "الإشعارات",
+              "title": "رسالة واضحة عند التعارض",
+              "description": "لا يمنع الحفظ إلا تعديلٌ على جزء قُرئ بشكل مختلف. يظل «حفظ باسم» متاحًا.",
+              "icon": "relations"
+            },
+            {
+              "category": "علامات التبويب",
+              "title": "النسخ تحتفظ بأسمائها",
+              "description": "تحتفظ نسخ علامة التبويب المنشأة أثناء الفحص بأرقام نسخها بالترتيب.",
+              "icon": "examples"
+            },
+            {
+              "category": "التراجع",
+              "title": "السجل يبقى مرتبًا",
+              "description": "يعمل التراجع والإعادة وتقرير الإزاحة من F5 بعد الفحص.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "建物モデル",
+            "title": "チェック中も作業を続行",
+            "description": "試験機能：建物モデル付き IFC のチェック中に行った編集、元に戻す、F5 が保持されるようになりました。",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "保存",
+              "title": "同じファイルに保存",
+              "description": "チェック後も、保存は開いたファイルに書き込みます。",
+              "icon": "import"
+            },
+            {
+              "category": "通知",
+              "title": "競合時にわかりやすい通知",
+              "description": "読み取り結果が変わった部分を編集した場合だけ保存できません。名前を付けて保存は使えます。",
+              "icon": "relations"
+            },
+            {
+              "category": "タブ",
+              "title": "コピーは名前を保持",
+              "description": "チェック中に作成したタブのコピーは、バリアント番号を順番どおり保持します。",
+              "icon": "examples"
+            },
+            {
+              "category": "元に戻す",
+              "title": "履歴の順序を保持",
+              "description": "チェック後も、元に戻す、やり直し、F5 のずれレポートが使えます。",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "건물 모델",
+            "title": "검사 중에도 계속 작업",
+            "description": "실험 기능: 건물 모델이 있는 IFC를 검사하는 동안 한 편집, 실행 취소, F5가 이제 유지됩니다.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "저장",
+              "title": "같은 파일에 저장",
+              "description": "검사 후에도 저장은 연 파일에 씁니다.",
+              "icon": "import"
+            },
+            {
+              "category": "알림",
+              "title": "충돌 시 명확한 알림",
+              "description": "다르게 읽힌 부분을 편집한 경우에만 저장이 막힙니다. 다른 이름으로 저장은 계속 됩니다.",
+              "icon": "relations"
+            },
+            {
+              "category": "탭",
+              "title": "복사본 이름 유지",
+              "description": "검사 중 만든 탭 복사본은 변형 번호를 순서대로 유지합니다.",
+              "icon": "examples"
+            },
+            {
+              "category": "실행 취소",
+              "title": "기록 순서 유지",
+              "description": "검사 후에도 실행 취소, 다시 실행, F5 이동 보고서가 작동합니다.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "مدل ساختمان",
+            "title": "ادامهٔ کار هنگام بررسی",
+            "description": "آزمایشی: ویرایش‌ها، واگرد و F5 هنگام بررسی IFC دارای مدل ساختمان اکنون حفظ می‌شوند.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ذخیره",
+              "title": "ذخیره در همان فایل",
+              "description": "پس از بررسی، ذخیره همچنان در فایل بازشده می‌نویسد.",
+              "icon": "import"
+            },
+            {
+              "category": "اعلان‌ها",
+              "title": "پیام روشن هنگام تعارض",
+              "description": "فقط ویرایش بخشی که متفاوت خوانده شد ذخیره را متوقف می‌کند. «ذخیره به‌عنوان» همچنان کار می‌کند.",
+              "icon": "relations"
+            },
+            {
+              "category": "زبانه‌ها",
+              "title": "نسخه‌ها نامشان را نگه می‌دارند",
+              "description": "نسخه‌های زبانه که هنگام بررسی ساخته شوند شمارهٔ گونه‌شان را به ترتیب نگه می‌دارند.",
+              "icon": "examples"
+            },
+            {
+              "category": "واگرد",
+              "title": "تاریخچه مرتب می‌ماند",
+              "description": "واگرد، ازنو و گزارش جابه‌جایی F5 پس از بررسی کار می‌کنند.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "МОДЕЛЬ ЗДАНИЯ",
+            "title": "Работайте во время проверки",
+            "description": "Экспериментально: правки, Отмена и F5 во время проверки IFC с моделью здания теперь сохраняются.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "СОХРАНЕНИЕ",
+              "title": "Сохранение в тот же файл",
+              "description": "После проверки Сохранить по-прежнему пишет в открытый файл.",
+              "icon": "import"
+            },
+            {
+              "category": "УВЕДОМЛЕНИЯ",
+              "title": "Понятное сообщение при конфликте",
+              "description": "Сохранение блокирует только правка части, прочитанной иначе. Сохранить как работает.",
+              "icon": "relations"
+            },
+            {
+              "category": "ВКЛАДКИ",
+              "title": "Копии сохраняют имена",
+              "description": "Копии вкладки, созданные во время проверки, сохраняют номера вариантов по порядку.",
+              "icon": "examples"
+            },
+            {
+              "category": "ОТМЕНА",
+              "title": "История остаётся по порядку",
+              "description": "Отмена, Повтор и отчёт о сдвигах F5 работают после проверки.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "МОДЕЛЬ БУДІВЛІ",
+            "title": "Працюйте під час перевірки",
+            "description": "Експериментально: зміни, Скасувати й F5 під час перевірки IFC з моделлю будівлі тепер зберігаються.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ЗБЕРЕЖЕННЯ",
+              "title": "Збереження в той самий файл",
+              "description": "Після перевірки Зберегти й далі записує у відкритий файл.",
+              "icon": "import"
+            },
+            {
+              "category": "СПОВІЩЕННЯ",
+              "title": "Зрозуміле повідомлення про конфлікт",
+              "description": "Зберегти заважає лише зміна частини, прочитаної інакше. Зберегти як працює.",
+              "icon": "relations"
+            },
+            {
+              "category": "ВКЛАДКИ",
+              "title": "Копії зберігають назви",
+              "description": "Копії вкладки, створені під час перевірки, зберігають номери варіантів по черзі.",
+              "icon": "examples"
+            },
+            {
+              "category": "СКАСУВАННЯ",
+              "title": "Історія лишається впорядкованою",
+              "description": "Скасувати, Повторити й звіт про зсуви F5 працюють після перевірки.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "MODEL BUDOVY",
+            "title": "Pracujte i během kontroly",
+            "description": "Experimentální: úpravy, Zpět a F5 během kontroly IFC s modelem budovy se nyní zachovají.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "UKLÁDÁNÍ",
+              "title": "Uložení do stejného souboru",
+              "description": "Po kontrole Uložit dál zapisuje do otevřeného souboru.",
+              "icon": "import"
+            },
+            {
+              "category": "OZNÁMENÍ",
+              "title": "Jasná zpráva při konfliktu",
+              "description": "Uložení zablokuje jen úprava části přečtené jinak. Uložit jako funguje dál.",
+              "icon": "relations"
+            },
+            {
+              "category": "KARTY",
+              "title": "Kopie si drží názvy",
+              "description": "Kopie karty vytvořené během kontroly si drží čísla variant v pořadí.",
+              "icon": "examples"
+            },
+            {
+              "category": "ZPĚT",
+              "title": "Historie zůstává v pořadí",
+              "description": "Zpět, Znovu a přehled posunů z F5 po kontrole fungují.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "MODEL BUDOVY",
+            "title": "Pracujte aj počas kontroly",
+            "description": "Experimentálne: úpravy, Späť a F5 počas kontroly IFC s modelom budovy sa teraz zachovajú.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "UKLADANIE",
+              "title": "Uloženie do toho istého súboru",
+              "description": "Po kontrole Uložiť ďalej zapisuje do otvoreného súboru.",
+              "icon": "import"
+            },
+            {
+              "category": "OZNÁMENIA",
+              "title": "Jasná správa pri konflikte",
+              "description": "Uloženie zablokuje len úprava časti prečítanej inak. Uložiť ako funguje ďalej.",
+              "icon": "relations"
+            },
+            {
+              "category": "KARTY",
+              "title": "Kópie si držia názvy",
+              "description": "Kópie karty vytvorené počas kontroly si držia čísla variantov v poradí.",
+              "icon": "examples"
+            },
+            {
+              "category": "SPÄŤ",
+              "title": "História zostáva v poradí",
+              "description": "Späť, Znova a prehľad posunov z F5 po kontrole fungujú.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "МОДЕЛ ЗГРАДЕ",
+            "title": "Радите и током провере",
+            "description": "Експериментално: измене, Опозови и F5 током провере IFC-а са моделом зграде сада остају.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ЧУВАЊЕ",
+              "title": "Чување у исту датотеку",
+              "description": "После провере Сачувај и даље пише у отворену датотеку.",
+              "icon": "import"
+            },
+            {
+              "category": "ОБАВЕШТЕЊА",
+              "title": "Јасна порука при сукобу",
+              "description": "Чување блокира само измена дела који је прочитан другачије. Сачувај као и даље ради.",
+              "icon": "relations"
+            },
+            {
+              "category": "КАРТИЦЕ",
+              "title": "Копије задржавају имена",
+              "description": "Копије картице направљене током провере задржавају бројеве варијанти по реду.",
+              "icon": "examples"
+            },
+            {
+              "category": "ОПОЗИВ",
+              "title": "Историја остаје по реду",
+              "description": "Опозови, Понови и извештај о померањима F5 раде после провере.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "MODEL ZGRADE",
+            "title": "Radite i tijekom provjere",
+            "description": "Eksperimentalno: izmjene, Poništi i F5 tijekom provjere IFC-a s modelom zgrade sada ostaju.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "SPREMANJE",
+              "title": "Spremanje u istu datoteku",
+              "description": "Nakon provjere Spremi i dalje piše u otvorenu datoteku.",
+              "icon": "import"
+            },
+            {
+              "category": "OBAVIJESTI",
+              "title": "Jasna poruka pri sukobu",
+              "description": "Spremanje blokira samo izmjena dijela koji je pročitan drukčije. Spremi kao i dalje radi.",
+              "icon": "relations"
+            },
+            {
+              "category": "KARTICE",
+              "title": "Kopije zadržavaju imena",
+              "description": "Kopije kartice napravljene tijekom provjere zadržavaju brojeve varijanti po redu.",
+              "icon": "examples"
+            },
+            {
+              "category": "PONIŠTAVANJE",
+              "title": "Povijest ostaje po redu",
+              "description": "Poništi, Ponovi i izvještaj o pomacima F5 rade nakon provjere.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "МОДЕЛ НА СГРАДА",
+            "title": "Работете и по време на проверката",
+            "description": "Експериментално: промените, Отмяна и F5 по време на проверка на IFC с модел на сграда вече се запазват.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ЗАПИСВАНЕ",
+              "title": "Записване в същия файл",
+              "description": "След проверката Запиши продължава да пише в отворения файл.",
+              "icon": "import"
+            },
+            {
+              "category": "ИЗВЕСТИЯ",
+              "title": "Ясно съобщение при конфликт",
+              "description": "Записването спира само промяна в част, прочетена различно. Запиши като продължава да работи.",
+              "icon": "relations"
+            },
+            {
+              "category": "РАЗДЕЛИ",
+              "title": "Копията запазват имената си",
+              "description": "Копията на раздел, направени по време на проверката, запазват номерата на вариантите по ред.",
+              "icon": "examples"
+            },
+            {
+              "category": "ОТМЯНА",
+              "title": "Историята остава подредена",
+              "description": "Отмяна, Повтори и отчетът за изместванията от F5 работят след проверката.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "ÉPÜLETMODELL",
+            "title": "Dolgozzon tovább ellenőrzés közben",
+            "description": "Kísérleti: az épületmodelles IFC ellenőrzése közben tett módosítások, a Visszavonás és az F5 most megmaradnak.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "MENTÉS",
+              "title": "Mentés ugyanabba a fájlba",
+              "description": "Az ellenőrzés után a Mentés továbbra is a megnyitott fájlba ír.",
+              "icon": "import"
+            },
+            {
+              "category": "ÉRTESÍTÉSEK",
+              "title": "Egyértelmű üzenet ütközéskor",
+              "description": "Csak a másképp olvasott részt érintő módosítás akadályozza a mentést. A Mentés másként továbbra is működik.",
+              "icon": "relations"
+            },
+            {
+              "category": "LAPOK",
+              "title": "A másolatok megtartják a nevüket",
+              "description": "Az ellenőrzés közben készült lapmásolatok sorrendben megtartják változatszámukat.",
+              "icon": "examples"
+            },
+            {
+              "category": "VISSZAVONÁS",
+              "title": "Az előzmények sorrendje marad",
+              "description": "A Visszavonás, az Ismét és az F5 eltolási jelentése az ellenőrzés után is működik.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "MODEL CLĂDIRE",
+            "title": "Lucrați în timpul verificării",
+            "description": "Experimental: modificările, Anulare și F5 făcute în timpul verificării unui IFC cu model de clădire se păstrează acum.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "SALVARE",
+              "title": "Salvare în același fișier",
+              "description": "După verificare, Salvare scrie în continuare în fișierul deschis.",
+              "icon": "import"
+            },
+            {
+              "category": "NOTIFICĂRI",
+              "title": "Mesaj clar la conflict",
+              "description": "Doar o modificare într-o parte citită altfel blochează salvarea. Salvare ca funcționează în continuare.",
+              "icon": "relations"
+            },
+            {
+              "category": "FILE",
+              "title": "Copiile își păstrează numele",
+              "description": "Copiile unei file create în timpul verificării își păstrează numerele de variantă în ordine.",
+              "icon": "examples"
+            },
+            {
+              "category": "ANULARE",
+              "title": "Istoricul rămâne în ordine",
+              "description": "Anulare, Refacere și raportul de decalaje F5 funcționează după verificare.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "BYGGNADSMODELL",
+            "title": "Fortsätt arbeta under kontrollen",
+            "description": "Experimentellt: ändringar, Ångra och F5 medan en IFC med byggnadsmodell kontrolleras behålls nu.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "SPARA",
+              "title": "Spara till samma fil",
+              "description": "Efter kontrollen skriver Spara fortfarande till den öppnade filen.",
+              "icon": "import"
+            },
+            {
+              "category": "MEDDELANDEN",
+              "title": "Tydligt meddelande vid konflikt",
+              "description": "Bara en ändring i en del som lästes annorlunda hindrar sparandet. Spara som fungerar fortfarande.",
+              "icon": "relations"
+            },
+            {
+              "category": "FLIKAR",
+              "title": "Kopior behåller sina namn",
+              "description": "Flikkopior som skapas under kontrollen behåller sina variantnummer i ordning.",
+              "icon": "examples"
+            },
+            {
+              "category": "ÅNGRA",
+              "title": "Historiken behåller ordningen",
+              "description": "Ångra, Gör om och F5-rapporten över förskjutningar fungerar efter kontrollen.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "BYGNINGSMODELL",
+            "title": "Arbeid videre under kontrollen",
+            "description": "Eksperimentelt: endringer, Angre og F5 mens en IFC med bygningsmodell kontrolleres, blir nå beholdt.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "LAGRING",
+              "title": "Lagre til samme fil",
+              "description": "Etter kontrollen skriver Lagre fortsatt til filen du åpnet.",
+              "icon": "import"
+            },
+            {
+              "category": "VARSLER",
+              "title": "Tydelig melding ved konflikt",
+              "description": "Bare en endring i en del som ble lest annerledes, stopper lagring. Lagre som virker fortsatt.",
+              "icon": "relations"
+            },
+            {
+              "category": "FANER",
+              "title": "Kopier beholder navnene",
+              "description": "Fanekopier laget under kontrollen beholder variantnumrene i rekkefølge.",
+              "icon": "examples"
+            },
+            {
+              "category": "ANGRE",
+              "title": "Historikken holder rekkefølgen",
+              "description": "Angre, Gjør om og F5-rapporten over forskyvninger virker etter kontrollen.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "BYGNINGSMODEL",
+            "title": "Arbejd videre under kontrollen",
+            "description": "Eksperimentelt: ændringer, Fortryd og F5, mens en IFC med bygningsmodel kontrolleres, bevares nu.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "GEM",
+              "title": "Gem i samme fil",
+              "description": "Efter kontrollen skriver Gem stadig til den fil, du åbnede.",
+              "icon": "import"
+            },
+            {
+              "category": "MEDDELELSER",
+              "title": "Tydelig besked ved konflikt",
+              "description": "Kun en ændring i en del, der blev læst anderledes, stopper gemning. Gem som virker stadig.",
+              "icon": "relations"
+            },
+            {
+              "category": "FANER",
+              "title": "Kopier beholder deres navne",
+              "description": "Fanekopier lavet under kontrollen beholder deres variantnumre i rækkefølge.",
+              "icon": "examples"
+            },
+            {
+              "category": "FORTRYD",
+              "title": "Historikken holder rækkefølgen",
+              "description": "Fortryd, Gentag og F5-rapporten over forskydninger virker efter kontrollen.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "RAKENNUSMALLI",
+            "title": "Jatka työtä tarkistuksen aikana",
+            "description": "Kokeellinen: muokkaukset, Kumoa ja F5 rakennusmallillisen IFC:n tarkistuksen aikana säilyvät nyt.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "TALLENNUS",
+              "title": "Tallenna samaan tiedostoon",
+              "description": "Tarkistuksen jälkeen Tallenna kirjoittaa yhä avattuun tiedostoon.",
+              "icon": "import"
+            },
+            {
+              "category": "ILMOITUKSET",
+              "title": "Selkeä viesti ristiriidassa",
+              "description": "Vain toisin luetun osan muokkaus estää tallennuksen. Tallenna nimellä toimii yhä.",
+              "icon": "relations"
+            },
+            {
+              "category": "VÄLILEHDET",
+              "title": "Kopiot pitävät nimensä",
+              "description": "Tarkistuksen aikana tehdyt välilehden kopiot pitävät versionumeronsa järjestyksessä.",
+              "icon": "examples"
+            },
+            {
+              "category": "KUMOA",
+              "title": "Historia pysyy järjestyksessä",
+              "description": "Kumoa, Tee uudelleen ja F5:n siirtymäraportti toimivat tarkistuksen jälkeen.",
+              "icon": "tasks"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ແບບຈຳລອງອາຄານ",
+            "title": "ເຮັດວຽກຕໍ່ໃນລະຫວ່າງການກວດ",
+            "description": "ທົດລອງ: ການແກ້ໄຂ, ຍົກເລີກ ແລະ F5 ໃນລະຫວ່າງການກວດ IFC ທີ່ມີແບບຈຳລອງອາຄານ ຕອນນີ້ຖືກຮັກສາໄວ້.",
+            "icon": "import"
+          },
+          "secondary": [
+            {
+              "category": "ການບັນທຶກ",
+              "title": "ບັນທຶກໃສ່ໄຟລ໌ເດີມ",
+              "description": "ຫຼັງການກວດ, ບັນທຶກ ຍັງຂຽນໃສ່ໄຟລ໌ທີ່ທ່ານເປີດ.",
+              "icon": "import"
+            },
+            {
+              "category": "ການແຈ້ງເຕືອນ",
+              "title": "ຂໍ້ຄວາມຊັດເຈນເມື່ອມີຂໍ້ຂັດແຍ່ງ",
+              "description": "ມີແຕ່ການແກ້ໄຂສ່ວນທີ່ຖືກອ່ານຕ່າງໄປເທົ່ານັ້ນທີ່ກັນການບັນທຶກ. ບັນທຶກເປັນ ຍັງໃຊ້ໄດ້.",
+              "icon": "relations"
+            },
+            {
+              "category": "ແຖບ",
+              "title": "ສຳເນົາຮັກສາຊື່ໄວ້",
+              "description": "ສຳເນົາແຖບທີ່ສ້າງໃນລະຫວ່າງການກວດ ຮັກສາເລກລຸ້ນຕາມລຳດັບ.",
+              "icon": "examples"
+            },
+            {
+              "category": "ຍົກເລີກ",
+              "title": "ປະຫວັດຮັກສາລຳດັບ",
+              "description": "ຍົກເລີກ, ເຮັດຊ້ຳ ແລະ ລາຍງານການເລື່ອນຂອງ F5 ໃຊ້ໄດ້ຫຼັງການກວດ.",
+              "icon": "tasks"
+            }
+          ]
+        }
+      }
+    },
     {
       "version": "2026.50.0",
       "tag": "v2026.50.0",
