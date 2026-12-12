@@ -1,6 +1,6 @@
 // Bron: MPXJ als referentie voor de cumulatieve `elapsedWorkMinutes`-as van splitsingen (LGPL-2.1, github.com/joniles/mpxj).
 import {  MS_PER_MIN , MS_PER_DAY } from '@/utils/dateUtils';
-import type { Task, TaskSplitGap, TaskTime } from '@/types/task';
+import type { Task, TaskDurationUnit, TaskSplitGap, TaskTime } from '@/types/task';
 import type { CalendarEngine } from './CalendarEngine';
 
 export function isPinnedComplete(time: TaskTime): time is TaskTime & { actualFinish: string } {
@@ -30,17 +30,12 @@ export interface DurationCalendar {
 }
 
 interface SpanCalendar extends DurationCalendar {
-  readonly hasOwnWorkBlocks?: boolean;
   workMinutesBetween(a: Date, b: Date): number;
   workDaysBetween(start: Date, end: Date): number;
 }
 
-export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalendar, preserveScalarDays = false): void {
-  const scalarDays = preserveScalarDays && cal.hasOwnWorkBlocks === false;
-  const spanDays = task.time.durationType === 'ELAPSEDTIME'
-    ? (ef.getTime() - es.getTime()) / (MS_PER_DAY)
-    : cal.workMinutesBetween(es, ef) / (cal.hoursPerDay * 60);
-  task.time.durationUnit = cal.isHourMode && !(scalarDays && Number.isInteger(spanDays)) ? 'hours' : 'days';
+export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalendar, unit: TaskDurationUnit): void {
+  task.time.durationUnit = cal.isHourMode ? unit : 'days';
   if (task.time.durationType === 'ELAPSEDTIME') {
     if (cal.isHourMode) {
       const mins = Math.round((ef.getTime() - es.getTime()) / MS_PER_MIN);

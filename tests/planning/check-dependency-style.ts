@@ -61,7 +61,7 @@ function buildFixture() {
   ];
   const cpm = new CPMSolver(tasks, sequences, calendar, [], legacyCpmOptions()).solve();
   if (cpm.error) throw new Error('fixture: CPM-fout ' + cpm.error);
-  applyCpmResult(tasks, cpm, { projectCalendar: calendar, calendars: [] });
+  applyCpmResult(tasks, cpm, { projectCalendar: calendar, calendars: [], summaryDurationUnit: 'days' });
   return { tasks, sequences, cpm };
 }
 

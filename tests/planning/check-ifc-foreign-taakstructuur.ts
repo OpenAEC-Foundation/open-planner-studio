@@ -15,7 +15,7 @@ const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
-const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
+const { solveOptionsFor, projectDurationUnit } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
@@ -48,7 +48,8 @@ for (const scenario of ['toevoegen', 'verwijderen', 'inspringen', 'uitspringen',
   }
   const solved = new CPMSolver(data.tasks.filter(t => t.childIds.length === 0),
     expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar],
+    summaryDurationUnit: projectDurationUnit(data.project) });
   const native = writeIFCWithChoices(data, new Date('2026-01-05T00:00:01Z')).content;
   const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];
   const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];

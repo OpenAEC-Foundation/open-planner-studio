@@ -2,7 +2,7 @@ import { normalizeRecordedTimes } from './minuteModelTransition';
 import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { cloneTasksForSolve, solveProject } from '@/engine/scheduler/solveProject';
-import { solveInputFor } from '@/engine/scheduler/solveInput';
+import { projectDurationUnit, solveInputFor } from '@/engine/scheduler/solveInput';
 import {
   applyRecordedTimesToTasks,
   captureRecordedDates,
@@ -343,7 +343,8 @@ function entersRecordedModeOnOpen(parsed: RecordedSourceInput, prepared: Documen
 }
 
 function enterRecordedDatesMode(payload: DocumentPayload, times: Record<string, RecordedTime>): void {
-  payload.cpmResult = applyRecordedTimesToTasks(payload.tasks, times, payload.calendar, payload.calendars);
+  payload.cpmResult = applyRecordedTimesToTasks(
+    payload.tasks, times, payload.calendar, payload.calendars, projectDurationUnit(payload.project));
   payload.datesAsRecorded = true;
   payload.scheduleStale = false;
 }

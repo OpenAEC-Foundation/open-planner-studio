@@ -8,7 +8,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { computeIfcOutputHere, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
-import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { solveOptionsFor, projectDurationUnit } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { writeIFC, writeIfcMergeLines, type WriteIFCInput, type WriterMergeIds } from '@/services/ifc/ifcWriter';
@@ -75,7 +75,7 @@ export function gegenereerdeIfc(genSeed: number, grootte: number): string {
   const solver = new CPMSolver(leaves, sequences, data.calendar, [data.calendar], solveOptionsFor(data.project));
   const result = solver.solve();
   if (!result || result.error) throw new Error(`benchmarkgenerator: rekenen mislukt: ${result?.error ?? 'geen resultaat'}`);
-  applyCpmResult(data.tasks, result, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  applyCpmResult(data.tasks, result, { projectCalendar: data.calendar, calendars: [data.calendar], summaryDurationUnit: projectDurationUnit(data.project) });
   return writeIFC(data);
 }
 

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
-import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { solveOptionsFor, projectDurationUnit } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { levelResources } from '@/engine/scheduler/ResourceLeveler';
@@ -20,7 +20,8 @@ export function createMeasurement(size: number) {
   const options = solveOptionsFor(data.project);
   const cpm = new CPMSolver(tasks, sequences, data.calendar, [data.calendar], options).solve();
   if (cpm.error) throw new Error(`ongeldige meetinvoer: ${JSON.stringify(cpm.error)}`);
-  applyCpmResult(data.tasks, cpm, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  applyCpmResult(data.tasks, cpm, { projectCalendar: data.calendar, calendars: [data.calendar],
+    summaryDurationUnit: projectDurationUnit(data.project) });
   const inputHash = hash(data);
   return () => {
     const start = performance.now();

@@ -1,4 +1,4 @@
-import type { Task, TaskTimeComputed, TaskTimeInput } from '@/types/task';
+import type { Task, TaskDurationUnit, TaskTimeComputed, TaskTimeInput } from '@/types/task';
 import { rollupSummaryTasks } from './applyCpmResult';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import type { WorkCalendar } from '@/types/calendar';
@@ -291,6 +291,7 @@ export function applyRecordedTimesToTasks(
   times: Record<string, RecordedTime>,
   calendar: WorkCalendar,
   calendars: WorkCalendar[],
+  summaryDurationUnit: TaskDurationUnit,
 ): CPMResult {
   for (const task of tasks) {
     const rec = times[task.id];
@@ -314,7 +315,9 @@ export function applyRecordedTimesToTasks(
     task.time.isNearCritical = undefined;
     task.time.floatPath = undefined;
   }
-  rollupSummaryTasks(tasks, { skip: task => times[task.id] !== undefined, projectCalendar: calendar });
+  rollupSummaryTasks(tasks, {
+    skip: task => times[task.id] !== undefined, project: { calendar, durationUnit: summaryDurationUnit },
+  });
   for (const task of tasks) {
     if (isLeafTask(task) || times[task.id]) continue;
     task.time.interferingFloat = undefined;

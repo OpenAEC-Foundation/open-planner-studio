@@ -1,10 +1,11 @@
-import type { Task } from '@/types/task';
+import type { Task, TaskDurationUnit } from '@/types/task';
 import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { EffectiveSchedulingOptions, ProgressMode } from '@/types/project';
 import { CPMSolver, type CPMResult } from './CPMSolver';
 import { applyCpmResult } from './applyCpmResult';
+import { projectDurationUnit } from './solveInput';
 import { expandSummaryRelations, foldSyntheticSequenceIds, leafTasksForSolve } from './expandSummaryRelations';
 
 export interface SolveProjectInput {
@@ -17,6 +18,7 @@ export interface SolveProjectInput {
   schedulingOptions: EffectiveSchedulingOptions;
   projectStartDate?: string;
   projectEndDate?: string;
+  defaultTaskDurationUnit?: TaskDurationUnit;
   traceDateDrivers?: boolean;
 }
 
@@ -40,7 +42,10 @@ export function solveProject(input: SolveProjectInput, originalTasks?: readonly 
 
   if (result.error) return result;
 
-  applyCpmResult(input.tasks, result, { projectCalendar: input.calendar, calendars: input.calendars });
+  applyCpmResult(input.tasks, result, {
+    projectCalendar: input.calendar, calendars: input.calendars,
+    summaryDurationUnit: projectDurationUnit({ defaultTaskDurationUnit: input.defaultTaskDurationUnit }, input.schedulingOptions),
+  });
 
   if (originalTasks && input.dataDate && !input.schedulingOptions.unstartedIgnoresStatusDate) {
     progressPlans.set(result, { input: { ...input, tasks: originalTasks } });

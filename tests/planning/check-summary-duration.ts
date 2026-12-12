@@ -112,8 +112,74 @@ function parentWithChild(days: number): { parent: string; child: string } {
   eq('Uurproject: het kind beslaat twee werkdagen',
     [task(child).time.earlyStart, task(child).time.earlyFinish],
     ['2026-09-01T08:00', '2026-09-02T17:00']);
-  eq('Uurproject: de verzameltaak telt precies die 16 uur, geen 8',
-    [task(parent).time.durationMinutes, task(parent).time.durationUnit], [960, 'hours']);
+  eq('Uurkalender, project in dagen: de verzameltaak telt precies die 16 uur als 2 dagen',
+    [task(parent).time.scheduleDuration, task(parent).time.durationMinutes, task(parent).time.durationUnit],
+    [2, undefined, 'days']);
+}
+
+function mixedPhase(unit: 'days' | 'hours'): { parent: string; day: string; pour: string } {
+  reset();
+  S().setProject({ defaultTaskDurationUnit: unit });
+  const parent = S().addTask({ name: 'Fundering' });
+  const day = S().addTask({ name: 'Grondwerk', parentId: parent });
+  const pour = S().addTask({ name: 'Storten', parentId: parent });
+  setTime(day, { durationUnit: 'days', durationMinutes: undefined, scheduleDuration: 2 });
+  setTime(pour, { durationUnit: 'hours', durationMinutes: 6 * 60 });
+  S().addSequence({ predecessorId: day, successorId: pour, type: 'FINISH_START', lagDays: 0 });
+  S().runCPM();
+  return { parent, day, pour };
+}
+
+{
+  const { parent, pour } = mixedPhase('days');
+  const hoursPerDay = S().calendar.hoursPerDay;
+  eq('Fase met dag- en uurtaken, project in dagen: de fase toont dagen',
+    [task(parent).time.durationUnit, task(parent).time.durationMinutes, task(parent).time.scheduleDuration],
+    ['days', undefined, (2 * hoursPerDay * 60 + 360) / (hoursPerDay * 60)]);
+  eq('…het uurkind houdt zijn uren', [task(pour).time.durationUnit, task(pour).time.durationMinutes], ['hours', 360]);
+  eq('…en de cel toont dagen', durationCellText(parent).endsWith('d'), true);
+}
+
+{
+  const { parent } = mixedPhase('hours');
+  const hoursPerDay = S().calendar.hoursPerDay;
+  eq('Dezelfde fase, project in uren: de fase toont uren',
+    [task(parent).time.durationUnit, task(parent).time.durationMinutes],
+    ['hours', 2 * hoursPerDay * 60 + 360]);
+  eq('…en de cel toont uren', durationCellText(parent).endsWith('d'), false);
+}
+
+{
+  const { parent } = mixedPhase('days');
+  const computed = () => S().tasks.map(t => {
+    const time = t.time;
+    return [t.id, time.earlyStart, time.earlyFinish, time.lateStart, time.lateFinish, time.totalFloat, time.freeFloat,
+      time.totalFloatMinutes, time.freeFloatMinutes, time.isCritical, time.scheduleStart, time.scheduleFinish,
+      t.id === parent ? time.scheduleDuration : [time.durationUnit, time.durationMinutes, time.scheduleDuration]];
+  });
+  const before = computed();
+  S().setProject({ defaultTaskDurationUnit: 'hours' });
+  S().runCPM();
+  eq('De projecteenheid wisselen verandert geen datum, speling of duur, alleen de eenheid van de fase',
+    computed(), before);
+  eq('…de fase staat nu in uren', task(parent).time.durationUnit, 'hours');
+}
+
+{
+  reset();
+  S().setProject({ defaultTaskDurationUnit: 'hours' });
+  const { parent, child } = parentWithChild(10);
+  setTime(child, { durationUnit: 'days', durationMinutes: undefined, scheduleDuration: 10 });
+  S().runCPM();
+  eq('Hele dagen, project in uren: de fase toont uren',
+    [task(parent).time.durationUnit, task(parent).time.durationMinutes],
+    ['hours', 10 * S().calendar.hoursPerDay * 60]);
+  reset();
+  const days = parentWithChild(10);
+  S().runCPM();
+  eq('Hele dagen, project in dagen: de fase toont dagen',
+    [task(days.parent).time.durationUnit, task(days.parent).time.scheduleDuration, durationCellText(days.parent)],
+    ['days', 10, '10d']);
 }
 
 {
@@ -213,7 +279,7 @@ function parentWithChild(days: number): { parent: string; child: string } {
   } as unknown as CPMResult;
   let error: unknown = null;
   try {
-    applyCpmResult(cyclic, result, { projectCalendar: S().calendar, calendars: [] });
+    applyCpmResult(cyclic, result, { projectCalendar: S().calendar, calendars: [], summaryDurationUnit: 'days' });
   } catch (err) {
     error = err;
   }

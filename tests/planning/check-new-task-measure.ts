@@ -6,7 +6,8 @@ import type { Project } from '@/types/project';
 import { createAppStoreContext, type AppStoreContext } from '@/state/appStoreFactory';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { defaultTaskMeasure, defaultTaskMeasureLocked } from '@/state/newTaskMeasure';
+import { defaultTaskMeasureLocked } from '@/state/newTaskMeasure';
+import { projectDurationUnit } from '@/engine/scheduler/solveInput';
 import { checkVoltooid } from './checkKit';
 
 let checks = 0;
@@ -49,15 +50,15 @@ const MSP = builtInProfile('msproject');
 const DAYS_5 = { unit: 'days', minutes: null, days: 5, finish: '2026-06-05T14:00' };
 const HOURS_40 = { unit: 'hours', minutes: 2400, days: 5, finish: '2026-06-08T09:00' };
 
-eq('r1 OPS zonder veld: dagenmaat, vrij te kiezen', [defaultTaskMeasure({}), defaultTaskMeasureLocked({})], ['days', false]);
-eq('r2 OPS met urenmaat gekozen', defaultTaskMeasure({ defaultTaskDurationUnit: 'hours' }), 'hours');
+eq('r1 OPS zonder veld: dagenmaat, vrij te kiezen', [projectDurationUnit({}), defaultTaskMeasureLocked({})], ['days', false]);
+eq('r2 OPS met urenmaat gekozen', projectDurationUnit({ defaultTaskDurationUnit: 'hours' }), 'hours');
 eq('r3 P6 en MSP: vast op urenmaat, ook als het veld dagen zegt',
-  [defaultTaskMeasure({ schedulingProfile: P6, defaultTaskDurationUnit: 'days' }), defaultTaskMeasure({ schedulingProfile: MSP }),
+  [projectDurationUnit({ schedulingProfile: P6, defaultTaskDurationUnit: 'days' }), projectDurationUnit({ schedulingProfile: MSP }),
     defaultTaskMeasureLocked({ schedulingProfile: P6 })], ['hours', 'hours', true]);
 eq('r4 eigen profiel op OPS-basis zonder dagenmaat: vast op urenmaat',
   defaultTaskMeasureLocked({ schedulingProfile: { ...builtInProfile('ops'), id: 'eigen', name: 'Eigen', overrides: { workdayDurationMeasure: false } } }), true);
 eq('r5 eigen profiel op P6-basis met dagenmaat: vrij te kiezen',
-  defaultTaskMeasure({ schedulingProfile: { ...P6, id: 'eigen-p6', name: 'Eigen P6', overrides: { workdayDurationMeasure: true } }, defaultTaskDurationUnit: 'days' }), 'days');
+  projectDurationUnit({ schedulingProfile: { ...P6, id: 'eigen-p6', name: 'Eigen P6', overrides: { workdayDurationMeasure: true } }, defaultTaskDurationUnit: 'days' }), 'days');
 
 {
   const c = app();
@@ -79,7 +80,7 @@ for (const [label, profile] of [['P6', P6], ['MSP', MSP]] as const) {
 {
   const c = app({ schedulingProfile: P6, defaultTaskDurationUnit: 'hours' });
   c.store.getState().setProject({ schedulingProfile: undefined });
-  eq('s6 terug naar OPS: de eigen keuze urenmaat geldt weer', [c.store.getState().project.defaultTaskDurationUnit, defaultTaskMeasure(c.store.getState().project)], ['hours', 'hours']);
+  eq('s6 terug naar OPS: de eigen keuze urenmaat geldt weer', [c.store.getState().project.defaultTaskDurationUnit, projectDurationUnit(c.store.getState().project)], ['hours', 'hours']);
 }
 {
   const c = app({ defaultWorkRule: 'FIXED_WORK' });

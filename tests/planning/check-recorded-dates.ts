@@ -288,7 +288,7 @@ async function main(): Promise<void> {
       [mk('a', { earlyStart: '2026-09-01', earlyFinish: '2026-09-05', totalFloat: 2, isCritical: true })],
       { a: ['earlyStart', 'earlyFinish', 'totalFloat', 'isCritical'] },
     ).times;
-    const kernResult = applyRecordedTimesToTasks(kernTasks, kernTimes, cal, []);
+    const kernResult = applyRecordedTimesToTasks(kernTasks, kernTimes, cal, [], 'days');
     const verwachtResult = cpmResultFromRecorded(kernTimes, kernTasks, cal, []);
     eq('3s applyRecordedTimesToTasks levert hetzelfde CPMResult als cpmResultFromRecorded op dezelfde times',
       kernResult, verwachtResult);
@@ -454,7 +454,7 @@ async function main(): Promise<void> {
         const oracleBefore = JSON.stringify(oracle);
         const captured = route === 'orakel' ? captureRecordedDates([task], undefined, oracle) : currentRecordedTimes({ tasks: [task] });
         task.time.scheduleDuration = 0; task.time.durationUnit = 'hours'; task.time.durationMinutes = 0;
-        applyRecordedTimesToTasks([task], captured.times, input.calendar, []);
+        applyRecordedTimesToTasks([task], captured.times, input.calendar, [], 'days');
         eq(`356 ${durationUnit}/${route}: onafhankelijke duurkopie`, duration(task), want);
         eq(`356 ${durationUnit}/${route}: bronorakel ongewijzigd`, JSON.stringify(oracle), oracleBefore);
       }
@@ -1245,7 +1245,7 @@ async function main(): Promise<void> {
       A: { start: '2026-03-02', finish: '2026-03-06', lateStart: '2026-03-09', lateFinish: '2026-03-13', totalFloat: 5, freeFloat: 0, isCritical: false },
       B: { start: '2026-03-09', finish: '2026-03-13', lateStart: '2026-03-09', lateFinish: '2026-03-13', totalFloat: 0, freeFloat: 0, isCritical: true },
     };
-    const cpm = applyRecordedTimesToTasks(tasks, times, createDefaultCalendar(), []);
+    const cpm = applyRecordedTimesToTasks(tasks, times, createDefaultCalendar(), [], 'days');
     const s = tasks[0].time;
     eq('15a de samenvatting omspant de VASTGELEGDE kinderen (vroege zijde)',
       [s.earlyStart, s.earlyFinish], ['2026-03-02', '2026-03-13']);
@@ -1259,7 +1259,7 @@ async function main(): Promise<void> {
       (() => {
         const alone: Task = { ...summary, id: 'S2', childIds: ['C'], time: { ...summary.time } } as Task;
         const c = leaf('C', 'S2', '2026-09-01', '2026-09-05');
-        applyRecordedTimesToTasks([alone, c], {}, createDefaultCalendar(), []);
+        applyRecordedTimesToTasks([alone, c], {}, createDefaultCalendar(), [], 'days');
         return [alone.time.earlyStart, alone.time.earlyFinish];
       })(), ['2026-09-01', '2026-09-05']);
     eq('15f de opgerolde samenvatting zit in cpmResult.tasks met dezelfde waarden als task.time',
@@ -1275,7 +1275,7 @@ async function main(): Promise<void> {
         RA: { start: '2026-03-02', finish: '2026-03-06', lateStart: '2026-03-09', lateFinish: '2026-03-13', totalFloat: 5, freeFloat: 0, isCritical: false },
         RB: { start: '2026-03-09', finish: '2026-03-13', lateStart: '2026-03-09', lateFinish: '2026-03-13', totalFloat: 0, freeFloat: 0, isCritical: true },
       };
-      const rCpm = applyRecordedTimesToTasks(rTasks, rTimes, createDefaultCalendar(), []);
+      const rCpm = applyRecordedTimesToTasks(rTasks, rTimes, createDefaultCalendar(), [], 'days');
       const r = rTasks[0].time;
       eq('15g een samenvatting mét eigen vastlegging blijft staan zoals het bestand haar gaf (geen rollup eroverheen)',
         [r.earlyStart, r.earlyFinish, r.lateStart, r.lateFinish, r.totalFloat, r.freeFloat, r.isCritical],

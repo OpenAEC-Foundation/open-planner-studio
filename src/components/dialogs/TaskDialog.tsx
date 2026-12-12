@@ -39,7 +39,7 @@ import { TaskCodesFieldsSection } from '@/components/task-sections/TaskCodesFiel
 import { TaskDurationField } from '@/components/task-sections/TaskDurationField';
 import { durationUnitPatch } from '@/utils/durationUnitChange';
 import { TASK_PROPERTIES_HELP_ARTICLE_ID } from '@/state/helpArticles';
-import { defaultTaskMeasure } from '@/state/newTaskMeasure';
+import { projectDurationUnit } from '@/engine/scheduler/solveInput';
 
 function blankDraft(startDate: string, constructionMode: boolean, durationUnit: 'days' | 'hours' = 'days'): Task {
   return {
@@ -67,7 +67,7 @@ export function TaskDialog() {
 
   const editingTask = editingTaskId ? tasks.find(t => t.id === editingTaskId) : null;
 
-  const newTaskUnit = defaultTaskMeasure(project);
+  const newTaskUnit = projectDurationUnit(project);
   const [draft, setDraft] = useState<TaskDialogDraft>(() => blankDraft(project.startDate, constructionMode, newTaskUnit));
   const [saveProgressError, setSaveProgressError] = useState<'afterStatusDate' | 'actualFinishBeforeStart'>();
   const onChange = (patch: Partial<TaskDialogDraft>) => {

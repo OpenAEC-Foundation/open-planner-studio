@@ -1467,7 +1467,7 @@ export class CPMSolver {
           ? { ef: parseInstant(task.time.scheduleFinish), hasFinishDriver: true }
           : this.hammockEarlyFinish(task, preds, results, es, cal);
         if (!hasFinishDriver) this.hammockNoFinishDriverIds.push(taskId);
-        writeDerivedSpan(task, es, ef, cal);
+        writeDerivedSpan(task, es, ef, cal, 'hours');
         if (drivers) drivers[taskId] = DRIVER.hammock;
         results.set(taskId, { es, ef });
         continue;

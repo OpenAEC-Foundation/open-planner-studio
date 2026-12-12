@@ -10,10 +10,6 @@ export function defaultTaskMeasureLocked(project: ProfileFields): boolean {
   return effectiveSchedulingOptions(project).workdayDurationMeasure !== true;
 }
 
-export function defaultTaskMeasure(project: MeasureFields): TaskDurationUnit {
-  return defaultTaskMeasureLocked(project) ? 'hours' : (project.defaultTaskDurationUnit ?? 'days');
-}
-
 export function newTaskTimeUnit(project: MeasureFields): TaskDurationUnit {
   return !defaultTaskMeasureLocked(project) && project.defaultTaskDurationUnit === 'hours' ? 'hours' : 'days';
 }

@@ -1,5 +1,5 @@
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
-import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { projectDurationUnit, solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { writeIFC } from '@/services/ifc/ifcWriter';
@@ -126,7 +126,9 @@ export async function runBenchmark({ size, version, resourceCount, onProgress }:
   phases.push({ phase: 'cpm', iterations: cpmIters, ...stats(cpmSamples) });
 
   if (lastResult && !lastResult.error) {
-    applyCpmResult(data.tasks, lastResult, { projectCalendar: data.calendar, calendars: [data.calendar] });
+    applyCpmResult(data.tasks, lastResult, {
+      projectCalendar: data.calendar, calendars: [data.calendar], summaryDurationUnit: projectDurationUnit(data.project),
+    });
   }
   await yieldToUi();
 

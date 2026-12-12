@@ -5,6 +5,7 @@ import { recordSessionHistoryDeltas } from './sessionHistory';
 import type { DocumentPayload } from './documentContract';
 import type { RecordedDates, RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
 import { applyRecordedTimesToTasks, captureSpanDuration, hasSpanDuration, recordedModeBase, shiftedTaskIds } from '@/engine/scheduler/recordedDates';
+import { projectDurationUnit } from '@/engine/scheduler/solveInput';
 import { DayClockCache, normalizeTaskDate, taskDateContext } from './migrations/minuteModel';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 import { parseInstant } from '@/utils/dateUtils';
@@ -56,7 +57,8 @@ export function minuteModelTransition(input: DocumentPayload, computed: Document
   const after = { ...computed, minuteModelPending: false };
   if (shifted.length === 0) return { before: input, after, shifted, maxWorkdays: 0 };
   const tasks = recordedModeBase(input.tasks, computed.tasks, normalized.times);
-  const cpmResult = applyRecordedTimesToTasks(tasks, normalized.times, input.calendar, input.calendars);
+  const cpmResult = applyRecordedTimesToTasks(
+    tasks, normalized.times, input.calendar, input.calendars, projectDurationUnit(input.project));
   const before: DocumentPayload = { ...input, tasks, cpmResult, scheduleStale: false, datesAsRecorded: true, minuteModelPending: false,
     recordedDates: { ...normalized, shifted: shifted.length, shiftedTaskIds: shifted, origin: captured.origin ?? 'ifc-own', sourceFormat: captured.sourceFormat ?? 'ifc' } };
   const clocks = new DayClockCache(input.calendar, input.calendars);

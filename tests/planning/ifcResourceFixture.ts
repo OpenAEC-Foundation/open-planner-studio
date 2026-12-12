@@ -4,7 +4,7 @@ export const unusedResource = { id: 'toets-los', name: 'Toetsmachine', descripti
 export async function resourceFixture(relationId: number) {
   const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
   const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
-  const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
+  const { solveOptionsFor, projectDurationUnit } = await import('@/engine/scheduler/solveInput');
   const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
   const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
   const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
@@ -15,7 +15,8 @@ export async function resourceFixture(relationId: number) {
   loaded.curve = 'FRONT_LOADED';
   const solved = new CPMSolver(data.tasks.filter(task => task.childIds.length === 0),
     expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar],
+    summaryDurationUnit: projectDurationUnit(data.project) });
   const date = new Date();
   const native = writeIFCWithChoices(data, new Date(date.getTime() - 3_600_000)).content;
   const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];

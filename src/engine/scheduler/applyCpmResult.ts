@@ -1,4 +1,4 @@
-import type { Task } from '@/types/task';
+import type { Task, TaskDurationUnit } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { CPMResult } from './CPMSolver';
@@ -17,18 +17,27 @@ function minOfDefined(values: (number | undefined)[]): number | undefined {
 interface ApplyCpmCalendars {
   projectCalendar: WorkCalendar;
   calendars: WorkCalendar[];
+  summaryDurationUnit: TaskDurationUnit;
 }
 
-function applyDerivedSummaryDuration(task: Task, engine: CalendarEngine): void {
+function applyDerivedSummaryDuration(task: Task, engine: CalendarEngine, unit: TaskDurationUnit): void {
   if (isZeroDurationMilestone(task)) return;
   if (!task.time.earlyStart || !task.time.earlyFinish) return;
   const es = parseInstant(task.time.earlyStart);
   const ef = engine.isHourMode ? finishInstant(task.time.earlyFinish) : parseInstant(task.time.earlyFinish);
   if (Number.isNaN(es.getTime()) || Number.isNaN(ef.getTime())) return;
-  writeDerivedSpan(task, es, ef, engine, true);
+  writeDerivedSpan(task, es, ef, engine, unit);
 }
 
 export function applyCpmResult(tasks: Task[], result: CPMResult, cals: ApplyCpmCalendars): void {
+  applyCpmTimes(tasks, result);
+  rollupSummaryTasks(tasks, {
+    project: { calendar: cals.projectCalendar, durationUnit: cals.summaryDurationUnit },
+    progressCalendars: cals.calendars,
+  });
+}
+
+export function applyCpmTimes(tasks: Task[], result: CPMResult): void {
   for (const task of tasks) {
     const r = result.tasks.get(task.id);
     if (!r) continue;
@@ -49,23 +58,22 @@ export function applyCpmResult(tasks: Task[], result: CPMResult, cals: ApplyCpmC
       task.time.scheduleStart = formatInstant(parseInstant(task.time.scheduleStart), 'hour');
     }
   }
-
-  rollupSummaryTasks(tasks, { projectCalendar: cals.projectCalendar, progressCalendars: cals.calendars });
 }
 
 export function rollupSummaryTasks(
   tasks: Task[],
   options?: {
     skip?: (task: Task) => boolean;
-    projectCalendar?: WorkCalendar;
+    project?: { calendar: WorkCalendar; durationUnit: TaskDurationUnit };
     progressCalendars?: WorkCalendar[];
   },
 ): void {
   const byId = new Map<string, Task>(tasks.map(t => [t.id, t]));
-  const summaryEngine = options?.projectCalendar ? new CalendarEngine(options.projectCalendar) : null;
+  const project = options?.project;
+  const summary = project ? { engine: new CalendarEngine(project.calendar), unit: project.durationUnit } : null;
   const visited = new Set<string>();
-  const progressCals = options?.projectCalendar && options.progressCalendars
-    ? { projectCalendar: options.projectCalendar, calendars: options.progressCalendars }
+  const progressCals = project && options.progressCalendars
+    ? { projectCalendar: project.calendar, calendars: options.progressCalendars }
     : null;
   const leafCache = new Map<string, Task[]>();
   const workDaysCache = new Map<string, number>();
@@ -116,7 +124,7 @@ export function rollupSummaryTasks(
       task.time.freeFloatMinutes = minOfDefined(children.map(c => c.time.freeFloatMinutes));
       task.time.interferingFloat = task.time.totalFloat - task.time.freeFloat;
 
-      if (summaryEngine) applyDerivedSummaryDuration(task, summaryEngine);
+      if (summary) applyDerivedSummaryDuration(task, summary.engine, summary.unit);
 
       if (progressCals) {
         writeSummaryProgress(task, summaryProgressOf(descendantLeaves(task, byId, leafCache), workDaysOf));

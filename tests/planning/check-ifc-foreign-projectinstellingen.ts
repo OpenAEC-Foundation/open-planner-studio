@@ -15,7 +15,7 @@ const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 const { ifcGuid128, writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
-const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
+const { solveOptionsFor, projectDurationUnit } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
@@ -41,7 +41,8 @@ function benchmark() {
   const data = generateBenchmarkProject(100, { seed: 0x5eed });
   const solved = new CPMSolver(data.tasks.filter(task => task.childIds.length === 0),
     expandSummaryRelations(data.tasks, data.sequences).sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar],
+    summaryDurationUnit: projectDurationUnit(data.project) });
   const native = writeIFCWithChoices(data, new Date(date.getTime() - 3_600_000)).content;
   const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1], stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];
   const foreign = `#190000=IFCRELASSIGNSTORESOURCE('0000000000000000190000',$,'Vreemde koppeling',$,(#${stepTask}),$,#${stepResource});\n`;

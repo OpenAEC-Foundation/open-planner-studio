@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
-import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { solveOptionsFor, projectDurationUnit } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
 import { applyCpmResult } from '@/engine/scheduler/applyCpmResult';
 import { writeIFCWithChoices } from '@/services/ifc/ifcWriter';
@@ -106,7 +106,7 @@ for (const size of sizes) {
     cpm.push(performance.now() - t0);
   }
   if (!result || result.error) throw new Error(`rekenen mislukt bij ${size}: ${result?.error ?? 'geen resultaat'}`);
-  applyCpmResult(data.tasks, result, { projectCalendar: data.calendar, calendars: [data.calendar] });
+  applyCpmResult(data.tasks, result, { projectCalendar: data.calendar, calendars: [data.calendar], summaryDurationUnit: projectDurationUnit(data.project) });
   const critical = [...result.tasks.values()].filter(t => t.isCritical).length;
 
   const write: number[] = [];

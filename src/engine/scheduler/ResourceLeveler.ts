@@ -7,7 +7,7 @@ import { CalendarEngine } from './CalendarEngine';
 import { LevelingQueue } from './levelingQueue';
 import { resolveCalendar } from './resolveCalendar';
 import { CPMSolver, type CPMResult, type CPMOptions } from './CPMSolver';
-import { applyCpmResult } from './applyCpmResult';
+import { applyCpmTimes } from './applyCpmResult';
 import { cloneTasksForSolve } from './solveProject';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import {
@@ -556,9 +556,8 @@ export function levelResources(
     const beforeTasks = cloneTasksForSolve(tasks);
     const before = new CPMSolver(beforeTasks, sequences, projectCalendar, resourceCalendars, cpmOptions).solve();
     if (!before.error) {
-      const calendars = { projectCalendar, calendars: resourceCalendars };
-      applyCpmResult(beforeTasks, before, calendars);
-      applyCpmResult(workTasks, trial, calendars);
+      applyCpmTimes(beforeTasks, before);
+      applyCpmTimes(workTasks, trial);
       const loadChanges = new Map<string, Map<string, DailyLoad>>();
       const trackChange = (sign: -1 | 1) =>
         (assignment: ResourceAssignment, { isos, units }: { isos: readonly string[]; units: readonly number[] }) => {

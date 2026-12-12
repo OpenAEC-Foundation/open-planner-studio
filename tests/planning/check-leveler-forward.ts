@@ -119,7 +119,7 @@ for (const prefix of [false, true]) {
     const resource: Resource = { id: 'r', name: 'r', type: 'LABOR', description: '', maxUnits: 1 };
     const assignments = tasks.map(t => ({ id: `a-${t.id}`, taskId: t.id, resourceId: 'r', unitsPerDay: 1 }));
     const cpm = new CPMSolver(tasks, [], hour, [hour], options).solve();
-    applyCpmResult(tasks, cpm, { projectCalendar: hour, calendars: [hour] });
+    applyCpmResult(tasks, cpm, { projectCalendar: hour, calendars: [hour], summaryDurationUnit: 'days' });
     const run = (incremental: boolean) => {
       const bookings: Array<[string, string, number]> = [];
       const ledger: LevelingPoolLedger = { poolItemOf: () => 'pool', residualOn: () => 100,

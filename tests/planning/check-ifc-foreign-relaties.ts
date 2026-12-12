@@ -15,7 +15,7 @@ const reseed = installDeterminism();
 const { createAppStoreContext, buildWriteIFCInput } = await loadStore();
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 const { CPMSolver } = await import('@/engine/scheduler/CPMSolver');
-const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
+const { solveOptionsFor, projectDurationUnit } = await import('@/engine/scheduler/solveInput');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
@@ -42,7 +42,8 @@ const domainAdd = { predecessorId: 'bm-leaf-0', successorId: 'bm-leaf-2', type: 
 data.sequences = [initial];
 const solved = new CPMSolver(data.tasks.filter(task => task.childIds.length === 0),
   data.sequences, data.calendar, [data.calendar], solveOptionsFor(data.project)).solve();
-applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar] });
+applyCpmResult(data.tasks, solved, { projectCalendar: data.calendar, calendars: [data.calendar],
+  summaryDurationUnit: projectDurationUnit(data.project) });
 const native = writeIFCWithChoices(data, new Date(date.getTime() - 3_600_000)).content;
 const stepTask = /^#(\d+)=IFCTASK\(/m.exec(native)![1];
 const stepResource = /^#(\d+)=IFC[A-Z]+RESOURCE\(/m.exec(native)![1];

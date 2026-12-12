@@ -642,7 +642,7 @@ eq('186 detector-gate CONTROLE: geen actuals + structureel te laat ⇒ violation
     projectStart: '2026-06-01', projectEnd: '2026-06-05', criticalPath: ['AC-kid1'],
   } as unknown as Parameters<typeof applyCpmResult>[1];
 
-  applyCpmResult(tasks, result, { projectCalendar: CAL, calendars: [CAL] });
+  applyCpmResult(tasks, result, { projectCalendar: CAL, calendars: [CAL], summaryDurationUnit: 'days' });
 
   eq('187 rollup: earlyStart = vroegste kind', sum.time.earlyStart, '2026-06-01');
   eq('188 rollup: earlyFinish = laatste kind', sum.time.earlyFinish, '2026-06-05');
@@ -783,7 +783,7 @@ eq('213 Z8-slotronde: es blijft de voorganger-gedreven 2026-06-08T08:00, niet he
     projectStart: '2026-06-01', projectEnd: '2026-08-05', criticalPath: ['Z9B3-kid1'],
   } as unknown as Parameters<typeof applyCpmResult>[1];
 
-  applyCpmResult(tasks, result, { projectCalendar: CAL, calendars: [CAL] });
+  applyCpmResult(tasks, result, { projectCalendar: CAL, calendars: [CAL], summaryDurationUnit: 'days' });
 
   eq('219 Z9b/manual-rollup: earlyStart = eigen scheduleStart, NIET het vroegste kind', msum.time.earlyStart, '2026-07-01');
   eq('220 Z9b/manual-rollup: earlyFinish = eigen scheduleFinish, NIET het laatste kind', msum.time.earlyFinish, '2026-07-03');
