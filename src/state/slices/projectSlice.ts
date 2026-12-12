@@ -61,6 +61,8 @@ interface NewProjectOptions {
   logo?: ProjectLogo;
   startDate: string;
   endDate?: string;
+  showContractWeeks?: boolean;
+  contractStartDate?: string;
   calendar: WorkCalendar;
   phaseNames: string[];
   defaultTaskDurationUnit?: 'days' | 'hours';
@@ -99,6 +101,7 @@ export interface ProjectSlice {
   knownTargetFingerprint: TargetFingerprint | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
+  autoSaveStart: import('../documentContract').DocumentPayload['autoSaveStart'];
   xerImportMetadata: XerImportMetadata | null;
   xerSourceArchive: XerSourceArchive | null;
   xerSourceProjectId: string | null;
@@ -147,6 +150,7 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
 
 function enteredProjectData(project: Project, appHouseStyle: HouseStyle): boolean {
   return project.name !== '' || project.description !== '' || project.author !== ''
+    || !!project.showContractWeeks || !!project.contractStartDate
     || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, appHouseStyle);
 }
 
@@ -161,6 +165,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   knownTargetFingerprint: null,
   fileFormat: 'ifc',
   autoSaveToFile: false,
+  autoSaveStart: 'off',
   xerImportMetadata: null,
   xerSourceArchive: null,
   xerSourceProjectId: null,
@@ -363,7 +368,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
       replaceDocumentContent(s, s.activeDocumentId);
-      hydratePayload(s, freshPayload());
+      hydratePayload(s, freshPayload(s.ui.autoSaveByDefault));
       clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
@@ -389,13 +394,15 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       proj.startDate = finishSeed ? '' : opts.startDate || proj.startDate;
       const initialDate = finishSeed ?? proj.startDate;
       proj.endDate = opts.endDate ?? '';
+      if (opts.showContractWeeks) proj.showContractWeeks = true;
+      if (opts.contractStartDate) proj.contractStartDate = opts.contractStartDate;
       proj.calendarId = opts.calendar.id;
       proj.defaultTaskDurationUnit = opts.defaultTaskDurationUnit ?? 'days';
       const profile = normalizeProfile(opts.schedulingProfile);
       proj.schedulingProfile = profile ? copyProfile(profile) : undefined;
       proj.schedulingOptions = normalizeOptions(opts.schedulingOptions);
 
-      const payload = freshPayload();
+      const payload = freshPayload(s.ui.autoSaveByDefault);
       payload.project = proj;
       payload.calendar = opts.calendar;
       const phaseHoursPerDay = effHoursPerDay(opts.calendar);

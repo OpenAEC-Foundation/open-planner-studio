@@ -63,6 +63,8 @@ Een wijziging werkt direct. Er is geen knop *Toepassen* en geen *Annuleren*.
 
 **Kolommen automatisch aanpassen** — kolombreedtes van de taaktabel volgen hun inhoud. Standaard: uit. Effect: elke kolom past zijn breedte aan de waarden in die kolom aan, na het openen en na elke bevestigde bewerking. Een lange kolomkop wordt dan afgekapt. Sleep je zelf een kolom, dan houdt die jouw breedte tot je dubbelklikt op de kolomrand. Waar: [Werkruimte](settings://autoFitColumns). Zie [Tabelkolommen aanpassen](docs://howto-tabelkolommen-aanpassen).
 
+**Automatisch opslaan standaard aanzetten** — zet automatisch opslaan aan voor projecten die je vanaf nu maakt of opent. De instelling staat eerst uit. Open tabbladen houden hun eigen keuze. Je vindt de instelling bij [Werkruimte](settings://autoSaveByDefault). Zie [Automatisch opslaan aanzetten](docs://howto-automatisch-opslaan).
+
 ## Planning
 
 **Bouwmodus inschakelen** — bouwgerichte beginwaarden voor nieuwe projecten. Standaard: aan. Effect: aan geeft een nieuw project de kalender *Bouwkalender NL* met de Nederlandse feestdagen, laat je bij het genereren van feestdagen een bouwvak kiezen, biedt de fasesjablonen *Woningbouw* en *Utiliteitsbouw / renovatie* aan en geeft nieuwe taken de werksoort *Bouw*. Uit geeft de kalender *Standaardkalender* zonder feestdagen, alleen het sjabloon *Leeg* en de werksoort *Overig*. Een nieuwe taak onder een bovenliggende taak met een werksoort neemt eerst die werksoort over; *Bouw* of *Overig* geldt daarna. Bestaande taken en kalenders veranderen niet. Waar: [Planning](settings://constructionMode).
@@ -129,7 +131,7 @@ Deze keuzes bewaart de app ook op dit apparaat, maar je stelt ze in bij het onde
 
 **Datums bij balken** — één label per balk met de naam en de datums (*naam | begin tot einde*), in de datumnotatie; in de balk als het helemaal past, anders rechts erachter. Standaard: uit. Waar: *Beeld › Balken › Datums bij balken*.
 
-**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch* en *Op categorie*. Standaard: *Kritiek pad*. Daarin zijn kritieke balken standaard rood, bijna-kritieke amber en de andere blauw. Effect: de Gantt op het scherm. Het rapport heeft eigen balkkleuren; alleen bij *Zoals de weergave* volgt het deze keuze. Waar: *Beeld › Balken › Balkkleuren*.
+**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch*, *Per WBS-niveau* en *Op categorie*. Standaard: *Kritiek pad*. Daarin zijn kritieke balken standaard rood, bijna-kritieke amber en de andere blauw. Effect: de Gantt op het scherm. Het rapport heeft eigen balkkleuren; alleen bij *Zoals de weergave* volgt het deze keuze. Waar: *Beeld › Balken › Balkkleuren*.
 
 **Histogram** — de histogramstrook onder de Gantt. Standaard: uit. Waar: *Resources › Histogram › Histogram*, *Beeld › Panelen › Histogram* of Ctrl+Shift+H. De hoogte van de strook (standaard 160 pixels, tussen 80 en 480) stel je in door de rand te slepen.
 

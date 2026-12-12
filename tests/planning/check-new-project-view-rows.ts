@@ -44,6 +44,15 @@ eq('05 nieuw tabblad: elke fasetaak heeft een zichtbare rij', rowTaskIds(), S().
 S().createNewProject({ name: 'Leeg', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [] });
 eq('06 leeg project: geen rijen', S().viewRows.length, 0);
 
+S().createNewProject({
+  name: '', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [],
+  showContractWeeks: true, contractStartDate: '2027-02-01',
+});
+const contractDoc = S().activeDocumentId;
+eq('Een contractdatum zonder taken moet nog worden opgeslagen', S().isDirty, true);
+create();
+eq('Nieuw laat het project met een contractdatum open', S().documents.some(d => d.id === contractDoc) && S().activeDocumentId !== contractDoc, true);
+
 {
   const huisstijl = createAppStoreContext();
   const H = () => huisstijl.store.getState();

@@ -160,8 +160,19 @@ test('sjabloon met fasen en latere start: zoom blijft gelijk, fasen in raster en
   later.setFullYear(later.getFullYear() + 1, later.getMonth(), 1);
   const pad = (n: number) => String(n).padStart(2, '0');
   const laterIso = `${later.getFullYear()}-${pad(later.getMonth() + 1)}-01`;
+  const showWeeks = page.getByRole('checkbox', { name: /^(Contractweken weergeven|Show contract weeks)$/ });
+  const follow = page.getByRole('checkbox', { name: /^(Projectstart volgen|Follow project start)$/ });
+  const contract = page.getByRole('group', { name: /^(Contractstartdatum|Contract start date)$/ }).locator('input');
+  await expect(showWeeks).not.toBeChecked();
+  await showWeeks.check();
+  await expect(follow).toBeChecked();
+  await expect(contract.first()).toBeDisabled();
   await dialog.getByRole('group', { name: /^(Startdatum|Start date)$/i }).locator('input').first().click();
   await page.keyboard.type(`01${pad(later.getMonth() + 1)}${later.getFullYear()}`);
+  await page.keyboard.press('Tab');
+  await expect(contract.nth(2)).toHaveValue(String(later.getFullYear()));
+  await follow.uncheck();
+  await contract.first().fill('07');
   await page.keyboard.press('Tab');
   await dialog.locator('[data-ops-project-primary]').click();
   await expect(dialog).toBeHidden();
@@ -179,6 +190,37 @@ test('sjabloon met fasen en latere start: zoom blijft gelijk, fasen in raster en
   await expect.poll(() => page.evaluate(id => window.__OPS__!.gantt.taskBarPoint(id), first.id)).not.toBeNull();
   expect((await projectView(page)).startDate).toBe(laterIso);
   await expectProjectStartAtOrigin(page);
+  const storedContract = () => page.evaluate(() => {
+    const { showContractWeeks, contractStartDate } = window.__OPS__!.store.getState().project;
+    return [showContractWeeks, contractStartDate ?? null];
+  });
+  expect(await storedContract()).toEqual([true, laterIso.slice(0, 8) + '07']);
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
+  await expect(follow).not.toBeChecked();
+  await expect(contract.first()).toHaveValue('07');
+  const discard = page.locator('[data-ops-project-info-discard]');
+  const apply = page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ });
+  await contract.first().fill('32');
+  await page.keyboard.press('Tab');
+  await expect(contract.first()).toHaveAttribute('aria-invalid', 'true');
+  await expect(apply).toBeDisabled();
+  await discard.click();
+  await expect(contract.first()).toHaveValue('07');
+  await expect(discard).toHaveCount(0);
+  await page.locator('[data-ops-project-name]').fill('Concept');
+  await contract.first().click();
+  await page.keyboard.type('31022026');
+  await page.keyboard.press('Tab');
+  await expect(contract.first()).toHaveAttribute('aria-invalid', 'true');
+  await discard.click();
+  await expect(contract.first()).toHaveValue('07');
+  await expect(contract.nth(1)).toHaveValue(pad(later.getMonth() + 1));
+  await expect(contract.first()).not.toHaveAttribute('aria-invalid', 'true');
+  await follow.check();
+  await expect(contract.first()).toHaveValue('01');
+  await apply.click();
+  await expect.poll(storedContract).toEqual([true, null]);
 });
 
 test('alleen een einddatum: eerst advies, dan een expliciete start en daarna alleen een controle', async ({ page, ops: _ops }) => {
@@ -192,6 +234,19 @@ test('alleen een einddatum: eerst advies, dan een expliciete start en daarna all
   const end = dialog.getByRole('group', { name: /^(Einddatum|End date)$/i });
   await end.locator('input').first().click();
   await page.keyboard.type('05032027');
+  const weeks = page.getByRole('checkbox', { name: /^(Contractweken weergeven|Show contract weeks)$/ });
+  const follow = page.getByRole('checkbox', { name: /^(Projectstart volgen|Follow project start)$/ });
+  const contract = page.getByRole('group', { name: /^(Contractstartdatum|Contract start date)$/ }).locator('input');
+  const expectLinkedContract = async (date: string) => {
+    await expect(weeks).toBeChecked();
+    await expect(follow).toBeChecked();
+    await expect(contract.first()).toBeDisabled();
+    await expect(contract.first()).toHaveValue(date.slice(8, 10));
+    await expect(contract.nth(1)).toHaveValue(date.slice(5, 7));
+    await expect(contract.nth(2)).toHaveValue(date.slice(0, 4));
+  };
+  await weeks.check();
+  await expectLinkedContract('');
   await dialog.locator('[data-ops-project-primary]').click();
   await expect(dialog).toBeHidden();
   expect((await projectView(page)).startDate).toBe('');
@@ -210,7 +265,9 @@ test('alleen een einddatum: eerst advies, dan een expliciete start en daarna all
   await expect(feedback).toContainText('01-03-2027');
   await expect(feedback).toContainText('Dek monteren');
   const choose = feedback.getByRole('button', { name: /^(Startdatum overnemen|Use this start date)$/ });
+  await expectLinkedContract('');
   await choose.click();
+  await expectLinkedContract('2027-03-01');
   expect((await projectView(page)).startDate).toBe('');
   await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
   await expect.poll(() => projectView(page).then(p => p.startDate)).toBe('2027-03-01');
@@ -228,6 +285,7 @@ test('alleen een einddatum: eerst advies, dan een expliciete start en daarna all
   await expect(feedback).toHaveCount(0);
   await page.getByRole('button', { name: /^(Einddatum toetsen|Check end date)$/ }).click();
   await expect(feedback).toContainText('08-03-2027');
+  await expectLinkedContract('2027-03-01');
   await expect(feedback).toContainText(/1 (werkdag|work(ing)? day)/i);
   await expect(choose).toHaveCount(0);
   expect(await snapshot()).toEqual(before);

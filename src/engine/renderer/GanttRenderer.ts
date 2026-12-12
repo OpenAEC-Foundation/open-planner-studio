@@ -1,3 +1,4 @@
+import { contractWeekLabel } from '@/utils/contractWeeks';
 import { clamp } from '@/utils/collections';
 import { Task } from '@/types/task';
 import type { BaselineOverlay } from '@/types/baseline';
@@ -15,7 +16,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { firstRowIndexByTask, type ViewRow } from '@/engine/view/visibleRows';
-import { assignmentsForTask, computeBarColors, type BarPalette } from '@/services/print/barColors';
+import { assignmentsForTask, computeBarColors, wbsBarColor, type BarPalette } from '@/services/print/barColors';
 import type { BarColorContext } from '@/engine/view/barColorCategories';
 import type { BarColorSelection } from '@/types/barColor';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
@@ -120,6 +121,7 @@ export interface GanttRenderOptions {
   rtl?: boolean;
   darkTheme?: boolean;
   barColorSelection?: BarColorSelection;
+  wbsLevels?: ReadonlyMap<string, number>;
   activityCodeTypes?: ActivityCodeType[];
   customFieldDefs?: CustomFieldDef[];
   taskTypeLabels?: Record<string, string>;
@@ -136,6 +138,7 @@ export interface GanttRenderOptions {
   localizedMonths?: string[];
   localizedWeekdays?: string[];
   weekStartDay?: 'monday' | 'sunday';
+  contractWeekStart?: string;
   timeNotation?: TimeNotation;
   dateNotation?: DateNotation;
   enableQuarterHourZoom?: boolean;
@@ -280,6 +283,8 @@ export class GanttRenderer {
     this.missedDeadlineSet = new Set(opts.missedDeadlineTaskIds ?? []);
     this.highContrast = !!opts.highContrast;
     this.barColorContext = {
+      wbsLevels: opts.wbsLevels,
+      darkTheme: opts.darkTheme,
       activityCodeTypes: opts.activityCodeTypes ?? [],
       customFieldDefs: opts.customFieldDefs ?? [],
       resources: opts.resources ?? [],
@@ -311,6 +316,11 @@ export class GanttRenderer {
     return this.highContrast
       ? ensureHighContrastBarVisible(color, this.highContrastBackgrounds())
       : ensureThemeVisible(color, this.opts.darkTheme === true);
+  }
+
+  private structuralBarColor(task: Task, fallback: string): string {
+    const selection = this.opts.barColorSelection;
+    return selection?.mode === 'wbsLevel' ? this.categoryColor(wbsBarColor(task, selection, this.barColorContext)) : fallback;
   }
 
   private barColor(task: Task, overrideColor?: string): string {
@@ -769,32 +779,18 @@ export class GanttRenderer {
     const startDate = this.axis.dateAtIndex(axisViewStartIdx + Math.floor(view.scrollX / view.zoom) - 1);
     const endDate = this.axis.dateAtIndex(axisViewStartIdx + Math.ceil((view.scrollX + canvasWidth) / view.zoom) + 1);
 
-    if (mid) {
-      ctx.font = this.font('body', true);
-      ctx.fillStyle = this.colors.text;
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      this.drawTierLabels(major, startDate, endDate, headerHeight / 6);
-
-      ctx.font = this.font('small');
-      ctx.fillStyle = this.colors.textSecondary;
-      this.drawTierLabels(mid, startDate, endDate, headerHeight / 2);
-
-      ctx.font = this.font('small');
-      ctx.fillStyle = this.colors.textSecondary;
-      this.drawTierLabels(minor, startDate, endDate, headerHeight * 5 / 6);
-      return;
-    }
-
+    const contract = this.opts.contractWeekStart && (mid === 'week' || minor === 'week');
+    const rowHeight = headerHeight / ((mid ? 3 : 2) + (contract ? 1 : 0));
     ctx.font = this.font('body', true);
     ctx.fillStyle = this.colors.text;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    this.drawTierLabels(major, startDate, endDate, headerHeight / 4);
+    this.drawTierLabels(major, startDate, endDate, rowHeight / 2);
 
     ctx.font = this.font('small');
     ctx.fillStyle = this.colors.textSecondary;
-    this.drawTierLabels(minor, startDate, endDate, headerHeight * 3 / 4);
+    this.drawTierLabels(mid ?? minor, startDate, endDate, rowHeight * 1.5, contract ? rowHeight : 0);
+    if (mid) this.drawTierLabels(minor, startDate, endDate, headerHeight - rowHeight / 2);
   }
 
   private drawTierLabels(
@@ -802,6 +798,7 @@ export class GanttRenderer {
     startDate: Date,
     endDate: Date,
     yCenter: number,
+    contractRowOffset = 0,
   ): void {
     const { canvasWidth, weekStartDay, localizedMonths, localizedWeekdays } = this.opts;
     const wsd = weekStartDay ?? 'monday';
@@ -832,6 +829,10 @@ export class GanttRenderer {
       if (x1 >= canvasWidth) break;
 
       lastDrawnRight = this.drawTickLabel(labelText, x1, x2, yCenter, cfg.minLabelWidth, lastDrawnRight);
+      if (contractRowOffset && this.opts.contractWeekStart) {
+        const label = contractWeekLabel(cursor, this.opts.contractWeekStart, wsd);
+        if (label) this.drawTickLabel(label, x1, x2, yCenter + contractRowOffset, cfg.minLabelWidth, -Infinity);
+      }
       cursor = next;
     }
   }
@@ -1366,7 +1367,7 @@ export class GanttRenderer {
     if (x2 < 0 || x1 >= this.opts.canvasWidth) return;
 
     const width = Math.max(x2 - x1, 4);
-    const color = overrideColor ?? this.colors.hammock;
+    const color = overrideColor ?? this.structuralBarColor(task, this.colors.hammock);
     const barY = y + height * 0.4;
     const barH = height * 0.2;
     const hook = height * 0.42;
@@ -1406,7 +1407,7 @@ export class GanttRenderer {
     const barY = y + height * 0.3;
     const barH = height * 0.4;
 
-    const base = overrideColor ?? this.colors.summary;
+    const base = overrideColor ?? this.structuralBarColor(task, this.colors.summary);
     const completion = overrideColor ? 0 : clamp(task.time.completion || 0, 0, 1);
     const progressX = completion >= 1 ? Infinity : completion > 0 ? x1 + width * completion : -Infinity;
     const dark = this.opts.darkTheme === true;
