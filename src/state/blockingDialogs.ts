@@ -12,7 +12,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
   return (
     ui.showTaskDialog || ui.showProjectSettings || ui.showProjectInfoDialog ||
     ui.showSettingsDialog || ui.showCalendarDialog || ui.showUpdateDialog ||
-    ui.showNewProjectDialog || ui.showFeedbackDialog || ui.showStructureDialog ||
+    ui.showNewProjectDialog || ui.showNewOrOpenProjectDialog || ui.showFeedbackDialog || ui.showStructureDialog ||
     ui.showLevelingDialog || ui.showBaselineDialog || ui.showColumnsDialog ||
     ui.showFilterDialog || ui.showLayoutsDialog || ui.showProjectOverview ||
     ui.presentationMode || ui.showTourOverlay || ui.showWelcomeDialog || ui.showTutorialOffer || ui.showStatsDialog ||

@@ -62,6 +62,7 @@ import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
 import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
+import { activeVariant } from '../../planVariant';
 import { unchangedDocument } from '../../documentVersion';
 import { afterSourceSettled, untilSourceSettled } from '../../documentSource';
 
@@ -257,7 +258,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (picked) return saveDataToPath(picked.path, write.prepared ? write.prepared.bytes : writerData(write), options);
     const filters = documentFileFilters(attemptFormat(snapshot));
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
-    if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
+    if (!isTauri() && (snapshot.fileFormat === 'ifcx' || activeVariant(snapshot))) return saveNewBytesDialog(name, writeBytes(write), filters, options);
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
     if (outcome?.ref?.kind === 'handle' && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
       get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });

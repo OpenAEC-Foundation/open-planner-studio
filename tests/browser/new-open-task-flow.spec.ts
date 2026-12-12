@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, seedProject, state, test } from './fixtures/ops';
+import { barPoint, expect, seedProject, state, test } from './fixtures/ops';
 
 test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen document', async ({ page, ops }) => {
   const before = await state(page);
@@ -338,4 +338,70 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   const saved = await leesKiezer();
   expect(saved.tekst).toContain('Kiezerwijziging');
   console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (${requests.map(r => `${r.name} ${r.mode}`).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
+});
+
+test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daarna vervangen en ongedaan maken', async ({ page, ops: _ops }) => {
+  test.setTimeout(60_000);
+  const [id] = await seedProject(page, [
+    { name: 'Eén ploeg', start: '2026-03-02', finish: '2026-03-06', durationDays: 5 },
+  ], 'Brug');
+  const main = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setViewStartDate('2026-03-02');
+    s.setZoom(18);
+    s.setScroll(0, 0);
+    s.saveBaseline('Contract');
+    return s.activeDocumentId;
+  });
+  const plus = page.locator('[data-ops-tabstrip] .ops-tabstrip-add');
+  const rename = async (name: string) => {
+    const point = await barPoint(page, id);
+    await page.mouse.dblclick(point.x, point.y);
+    const dialog = page.locator('[data-ops-task-dialog]');
+    await dialog.locator('[data-ops-task-name]').fill(name);
+    await dialog.locator('[data-ops-task-save]').click();
+    await expect(dialog).toBeHidden();
+  };
+  await plus.click();
+  await page.getByRole('button', { name: 'Create variant' }).click();
+  const copy = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { id: s.activeDocumentId, target: s.filePath, auto: s.autoSaveToFile, dirty: s.isDirty };
+  });
+  expect(copy).toEqual({ id: expect.any(String), target: null, auto: false, dirty: true });
+  expect(copy.id).not.toBe(main);
+  await rename('Twee ploegen');
+  await page.locator(`[data-ops-tab="${main}"]`).click();
+  expect((await state(page)).tasks[0].name).toBe('Eén ploeg');
+  await rename('Nieuwe afspraak');
+  await page.locator(`[data-ops-tab="${copy.id}"]`).click();
+  const promote = page.getByRole('button', { name: 'Use as main schedule' });
+  await plus.click();
+  await promote.click();
+  await expect(page.getByRole('alert')).toContainText('has changed since');
+  await page.keyboard.press('Escape');
+  expect((await state(page)).activeDocumentId).toBe(copy.id);
+  await plus.click();
+  await promote.click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Create backup' }).click();
+  const saved = await download;
+  await expect(promote).toBeDisabled();
+  await page.getByRole('checkbox', { name: /finished downloading/ }).check();
+  await promote.click();
+  await expect.poll(() => state(page).then(s => s.activeDocumentId)).toBe(main);
+  expect((await state(page)).tasks[0].name).toBe('Twee ploegen');
+  expect(await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return [s.project.name, s.isDirty, s.autoSaveToFile, s.baselines.map(b => b.name)];
+  })).toEqual(['Brug', true, false, ['Contract']]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Twee ploegen');
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('button.ribbon-btn').filter({ hasText: /^Open$/ }).click();
+  await (await chooser).setFiles({ name: saved.suggestedFilename(), mimeType: 'application/octet-stream', buffer: readFileSync((await saved.path())!) });
+  await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().baselines.map(b => b.name))).toEqual(['Contract']);
 });

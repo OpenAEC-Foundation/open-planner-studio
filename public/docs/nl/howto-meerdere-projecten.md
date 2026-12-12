@@ -26,6 +26,18 @@ Bij elk tabblad staat een gekleurd bolletje, dat bij het project hoort. Een tabb
 
 Passen niet alle tabbladen in de breedte, dan verschijnen tussen de tabbladen en het plusje twee pijlen (*Tabbladen naar het begin schuiven* en *Tabbladen naar het eind schuiven*). Elke klik schuift twee tabbladen op. Een pijl is grijs als je al aan het begin of het eind staat. Je kunt ook met het scrollwiel boven de tabbladen schuiven. Het tabblad dat je kiest, schuift altijd vanzelf in beeld.
 
+### Een variant uitproberen
+
+1. Open de hoofdplanning en klik op de **+** naast de tabbladen. Kies *Variant maken*. De kopie krijgt een eigen tabblad, zonder opslaglocatie. Automatisch opslaan staat uit.
+2. Werk in de kopie. Wil je het verschil in datums meten? Leg dan vóór het kopiëren een [baseline](docs://howto-baseline-opslaan-en-beheren) vast. Je kunt de variant ook apart opslaan.
+3. Besluit je voor de variant te kiezen? Klik vanuit de variant op **+** en kies *Als hoofdplanning gebruiken*. Controleer de namen. Als je de hoofdplanning intussen hebt gewijzigd, zie je een waarschuwing. Die latere wijzigingen vervallen bij het vervangen.
+4. Klik op *Reservekopie maken*. Kies een nieuwe bestandsnaam. Controleer in de browser of de download volledig is en vink de bevestiging aan. De reservekopie bevat de hele huidige hoofdplanning, inclusief wijzigingen die je nog niet hebt opgeslagen.
+5. Bevestig met *Als hoofdplanning gebruiken*. De hele planning wordt vervangen. De hoofdplanning houdt haar eigen baselines en opslaglocatie. Controleer het resultaat en sla zelf op. Automatisch opslaan staat uit.
+
+Met Ctrl+Z draai je de vervanging in één stap terug. Je kunt de reservekopie ook via *Openen* in een apart tabblad openen. Een baseline bevat alleen vergelijkingsgegevens en kan het volledige bestand niet herstellen.
+
+De koppeling geldt alleen voor de geopende tabbladen in deze sessie. Na sluiten of opnieuw openen kun je de variant nog als apart bestand gebruiken. Als de bron is vervangen of er geen volledige reservekopie mogelijk is, stopt de vervanging.
+
 ### Een project sluiten
 
 Klik op het kruisje naast de naam op het tabblad (*Sluiten*), of op het kruisje op een kaart in het overzicht. Een project zonder wijzigingen sluit meteen. Heeft het niet-opgeslagen wijzigingen, dan vraagt de app *Niet-opgeslagen wijzigingen* met drie keuzes:

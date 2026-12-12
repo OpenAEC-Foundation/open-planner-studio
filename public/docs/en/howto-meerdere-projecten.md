@@ -26,6 +26,18 @@ Each tab has a coloured dot that belongs to the project. A tab with a small dot 
 
 If the tabs do not all fit in the width, two arrows appear between the tabs and the plus (*Scroll tabs towards the start* and *Scroll tabs towards the end*). Each click moves the tabs by two. An arrow is grey when you are already at the start or the end. You can also scroll with the mouse wheel over the tabs. The tab you choose always moves into view by itself.
 
+### Trying a variant
+
+1. Open the main schedule, click the **+** next to the tabs and choose *Create variant*. The copy opens in its own tab with no save location and AutoSave off.
+2. Edit the copy. To compare dates, save a [baseline](docs://howto-baseline-opslaan-en-beheren) before making the copy. You can also save the variant separately.
+3. To adopt the variant, open its tab, click **+** and choose *Use as main schedule*. Check both names. A warning appears if you have changed the main schedule since creating the variant. Replacing it discards those later changes.
+4. Click *Create backup*. Choose a new file name. In the browser, check that the download has finished and tick the box to confirm. The backup contains the entire current main schedule, including unsaved edits.
+5. Confirm with *Use as main schedule*. This replaces the whole schedule. The main schedule keeps its baselines and save location. Check the result and save it yourself. AutoSave is off.
+
+Press Ctrl+Z to undo the replacement in one step. You can also use *Open* to open the backup in a separate tab. A baseline holds comparison data only and cannot restore a complete file.
+
+The link only works while both tabs are open in the same session. Once you close or reopen a tab, you can still use a separately saved variant as its own file. Replacement stops if the original has been replaced or a full backup is unavailable.
+
 ### Closing a project
 
 Click the cross next to the name on the tab (*Close*), or the cross on a card in the overview. A project without changes closes at once. If it has unsaved changes, the app asks *Unsaved changes* with three choices:

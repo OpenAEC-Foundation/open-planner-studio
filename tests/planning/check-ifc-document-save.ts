@@ -203,6 +203,81 @@ await check('reservekopie: slapend document met model en onopgeslagen duur, nooi
   } finally { ipc.dispose(); }
 });
 
+await check('reservekopie: variant overnemen met model, behoud van doel, contract en één stap terug', async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-variant-'));
+  const ipc = desktop(appData), path = join(dir, 'variant-bron.ifc');
+  try {
+    writeFileSync(path, bytes);
+    const store = await openAt({ kind: 'path', path });
+    const main = store.getState().activeDocumentId;
+    store.getState().setAutoSaveToFile(true);
+    const contract = store.getState().saveBaseline('Contract');
+    const variant = store.getState().duplicateDocument(undefined, true);
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
+    assert.equal(store.getState().autoSaveToFile, false);
+    const task = longer(store);
+    const duration = () => store.getState().tasks.find(t => t.id === task)!.time.scheduleDuration;
+    const planned = duration();
+    store.getState().deleteBaseline(contract);
+    store.getState().addResource({ name: 'Kraan', type: 'EQUIPMENT', maxUnits: 1, costPerHour: 45, description: '' });
+    store.getState().switchDocument(main);
+    store.getState().updateTask(task, { name: 'Nieuw in de hoofdplanning' });
+    const before = preserved(store), original = duration();
+    store.getState().switchDocument(variant);
+    const prompt = store.getState().prepareVariantPromotion()!;
+    assert.equal(prompt.changed, true);
+    ipc.choose(join(dir, 'oude-stand.ifc'));
+    const stale = await prompt.backup();
+    assert(stale);
+    store.getState().switchDocument(main);
+    store.getState().updateTask(task, { name: 'Laatste afspraak' });
+    store.getState().switchDocument(variant);
+    assert.equal(stale.apply(), false);
+    const target = join(dir, 'laatste-stand.ifc');
+    ipc.choose(target);
+    const latest = await store.getState().prepareVariantPromotion()!.backup();
+    assert(latest);
+    const reopened = await openForeign(new Uint8Array(readFileSync(target)));
+    assert.equal(reopened.tasks.find(t => t.id === task)!.name, 'Laatste afspraak');
+    assert(latest.apply());
+    assert.equal(store.getState().activeDocumentId, main);
+    unchanged(store, before);
+    assert.equal(store.getState().autoSaveToFile, false);
+    assert.equal(store.getState().activeBaselineId, contract);
+    assert.equal(duration(), planned);
+    assert(store.getState().resources.some(r => r.name === 'Kraan'));
+    assert.equal(hash(readFileSync(path)), hash(bytes));
+    store.getState().undo();
+    assert.equal(duration(), original);
+    assert.equal(store.getState().tasks.find(t => t.id === task)!.name, 'Laatste afspraak');
+    assert(!store.getState().resources.some(r => r.name === 'Kraan'));
+    store.getState().redo();
+    assert.equal(duration(), planned);
+    const unregister = recoveryRounds(store);
+    try {
+      assert(await store.getState().saveFileForDocument(main));
+    } finally { unregister(); await clearRecovery(); }
+    const saved = new Uint8Array(readFileSync(path));
+    assert.deepEqual(mergeProblems(bytes, saved), []);
+    assert.equal((await openForeign(saved)).tasks.find(t => t.id === task)!.time.scheduleDuration, planned);
+  } finally { ipc.dispose(); rmSync(appData, { recursive: true, force: true }); }
+});
+
+await check('reservekopie: na sluiten of vervangen van de bron nooit naar een ander tabblad uitwijken', async () => {
+  for (const replace of [false, true]) {
+    const { store } = await openInStore(bytes);
+    const id = store.getState().activeDocumentId;
+    const copy = store.getState().duplicateDocument(undefined, true);
+    const pending = store.getState().prepareVariantPromotion()!;
+    store.getState().switchDocument(id);
+    if (replace) store.getState().newProject();
+    else store.getState().closeDocument(id);
+    store.getState().switchDocument(copy);
+    assert.equal(await pending.backup(), null);
+    assert.equal(store.getState().prepareVariantPromotion(), null);
+  }
+});
+
 function assertNotice(store: Store, key: string) {
   assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), [key]);
   assert.equal(store.getState().ui.notifications.find(n => n.messageKey === key)?.count, 1, 'één weigering');
