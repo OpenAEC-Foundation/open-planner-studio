@@ -1186,12 +1186,18 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
 
     for (const settings of projectSettings) {
+      const sourceId = sid(settings);
+      if (carriedPinned.has(sourceId)) continue;
       const owners = psetOwners(index, settings);
-      if (owners.length !== 1 || owners[0] < 0 || carriedPinned.has(sid(settings))) continue;
-      const own = ownPsetsOf.get(`${sid(owners[0])}|${PSET.ProjectSettings}`);
-      if (!own || own.pset.drop) continue;
-      const generated = new Map(own.propLines.map(line => [unquote(line.args[0]), line.id]));
-      const members = refList(own.pset.args[4]);
+      const pset = ids.pinnedPsets.has(sourceId) ? byId.get(sourceId)
+        : owners.length === 1 && owners[0] >= 0 ? ownPsetsOf.get(`${sid(owners[0])}|${PSET.ProjectSettings}`)?.pset : undefined;
+      if (!pset || pset.drop) continue;
+      const members = refList(pset.args[4]);
+      const generated = new Map<string, number>();
+      for (const id of members) {
+        const line = byId.get(id);
+        if (line) generated.set(unquote(line.args[0]), id);
+      }
       const present = new Set(members);
       const existing = new Set<number>();
       for (const member of index.refsAt(settings, 4)) {
@@ -1207,10 +1213,10 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       const ordered = [...existing];
       let next = 0;
       const refs = formatRefs(members.map(id => existing.has(id) ? ordered[next++] : id));
-      if (refs === own.pset.args[4]) continue;
-      const args = [...own.pset.args];
+      if (refs === pset.args[4]) continue;
+      const args = [...pset.args];
       args[4] = refs;
-      setArgs(own.pset, args);
+      setArgs(pset, args);
     }
 
     if (extraPsets.size > 0) {

@@ -48,7 +48,9 @@ function benchmark() {
   return { foreign, bytes: encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO')) };
 }
 const { foreign, bytes } = benchmark();
-for (const [show, dateToken, expectedDate, beforeProjectStart] of [
+for (const [show, dateToken, expectedDate, beforeProjectStart, shared] of [
+  [true, "IFCDATE('2026-06-08')", '2026-06-08', true, true],
+  [true, "IFCDATETIME('2026-06-08T00:00:00')", undefined, false, true],
   [false],
   [true, "IFCDATETIME('2026-06-08T00:00:00')"],
   [undefined, "IFCTEXT('0099-06-08')", '0099-06-08'],
@@ -56,12 +58,13 @@ for (const [show, dateToken, expectedDate, beforeProjectStart] of [
   [true, "IFCDATE('2026-06-\\X\\308')", '2026-06-08'],
 ] as const) {
   reseed(804);
-  const original = decode.decode(bytes);
+  const original = shared ? readFileSync('tests/fixtures/ifc-foreign/eigen-plus-model.ifc', 'utf8') : decode.decode(bytes);
   const properties = new Map<string, string>();
   if (show !== undefined) properties.set('#99901', `'ShowContractWeeks',$,IFCBOOLEAN(.${show ? 'T' : 'F'}.)`);
   if (dateToken) properties.set('#99902', `'ContractStartDate',$,${dateToken}`);
   const records = [...properties].map(([id, value]) => `${id}=IFCPROPERTYSINGLEVALUE(${value},$);`);
-  const start = /^(#\d+)=IFCPROPERTYSINGLEVALUE\('ProjectStartDate',/m.exec(original)![1];
+  if (shared) records.push("#99903=IFCRELDEFINESBYPROPERTIES('0000000000000000099903',$,$,$,(#354),#183);");
+  const start = shared ? '#175' : /^(#\d+)=IFCPROPERTYSINGLEVALUE\('ProjectStartDate',/m.exec(original)![1];
   const members = /^#\d+=IFCPROPERTYSET\(.*'OPS_ProjectSettings',\$,\(([^)]+)\)\);$/m;
   const added = [...properties.keys()].join(',');
   const input = original.replace(members, (line, ids: string) => line.replace(ids, beforeProjectStart
@@ -82,7 +85,9 @@ for (const [show, dateToken, expectedDate, beforeProjectStart] of [
   assert.equal(reopened.project.name, 'Uitvoering');
   assert.equal(reopened.project.showContractWeeks, show);
   assert.equal(reopened.project.contractStartDate, expectedDate);
-  assert.equal(members.exec(output)![1], members.exec(input)![1]);
+  const sourceIds = members.exec(input)![1].split(',');
+  const writtenIds = members.exec(output)![1].split(',');
+  assert.deepEqual(shared ? writtenIds.filter(id => sourceIds.includes(id)) : writtenIds, sourceIds);
   if (!dateToken?.includes('\\')) for (const record of records) assert.ok(output.includes(record), record);
   if (dateToken && !expectedDate) {
     store.getState().applyProjectInfo({ contractStartDate: '2026-06-09' }, undefined);
