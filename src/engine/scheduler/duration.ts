@@ -32,9 +32,12 @@ export interface DurationCalendar {
 interface SpanCalendar extends DurationCalendar {
   workMinutesBetween(a: Date, b: Date): number;
   workDaysBetween(start: Date, end: Date): number;
+  measuredWorkdaysBetween(a: Date, b: Date): number;
 }
 
-export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalendar, unit: TaskDurationUnit): void {
+export function writeDerivedSpan(
+  task: Task, es: Date, ef: Date, cal: SpanCalendar, unit: TaskDurationUnit, ownHoursPerDay = cal.hoursPerDay,
+): void {
   task.time.durationUnit = cal.isHourMode ? unit : 'days';
   if (task.time.durationType === 'ELAPSEDTIME') {
     if (cal.isHourMode) {
@@ -45,10 +48,15 @@ export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalend
       task.time.durationMinutes = undefined;
       task.time.scheduleDuration = (ef.getTime() - es.getTime()) / (MS_PER_DAY);
     }
-  } else if (cal.isHourMode) {
+  } else if (cal.isHourMode && task.time.durationUnit === 'hours') {
     const mins = cal.workMinutesBetween(es, ef);
-    task.time.durationMinutes = task.time.durationUnit === 'hours' ? mins : undefined;
+    task.time.durationMinutes = mins;
     task.time.scheduleDuration = mins / (cal.hoursPerDay * 60);
+  } else if (cal.isHourMode) {
+    task.time.durationMinutes = undefined;
+    task.time.scheduleDuration = ownHoursPerDay > 0
+      ? cal.measuredWorkdaysBetween(es, ef) * cal.hoursPerDay / ownHoursPerDay
+      : 0;
   } else {
     task.time.durationMinutes = undefined;
     task.time.scheduleDuration = cal.workDaysBetween(es, ef);

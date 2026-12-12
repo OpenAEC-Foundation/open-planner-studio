@@ -23,3 +23,9 @@ hetzelfde datumbereik "10d" is.
 - De voortgangsstaat van een blad (`progressState`) neemt de meest afgeronde lezing: een blad met een werkelijk
   einde en voortgang 0,9 telt als voltooid. Het gezondheidsrapport meldt zo'n inconsistentie apart. Een fase krijgt
   pas een werkelijk einde als al haar bladen voltooid zijn.
+- De afgeleide duur staat in de maat van het project (`projectDurationUnit`; onder P6 en MSP uren, #1693). In de
+  dagenmaat telt ze werkdagen zoals de solver een dagtaak telt (`measuredWorkdaysBetween`: een deel van een korte dag
+  is een deel van die dag), uitgedrukt in de werkdag van de kalender waarmee elke lezer de duur van die taak omrekent:
+  haar eigen kalender (`ownHoursPerDay` van `writeDerivedSpan`). Zo schrijven IFC en MSPDI de werkuren van de span, en
+  houdt een fase die na uitspringen een blad wordt dezelfde span. Een gewone werkdag als deler gaf bij een eigen
+  kalender van 4 uur de helft van de uren, en op een korte maandag een te kort blad.

@@ -37,7 +37,7 @@ The app converts each task as the *Duration unit* selector does, with the workin
 1. Open *Project settings*.
 2. Choose *Hour measure* under *Default measure for new tasks* and click *Apply*.
 
-New tasks get the chosen measure. A phase also shows its duration in that measure, even when its tasks run in the other measure: if the project is set to *Day measure*, a phase with 101 working hours on an 8-hour calendar shows `12.63d`. The same choice is available when creating a project, alongside the shift preset. In the P6 and MSP profiles the choice is fixed on *Hour measure*. The text below the list then says so.
+New tasks get the chosen measure. A phase whose duration the calculation derives from its tasks also shows that duration in this measure, even when its tasks run in the other measure: if the project is set to *Day measure*, a phase with 101 working hours on an 8-hour calendar shows `12.63d`. A manually scheduled phase keeps its own duration, as does a phase that shows its duration from the file in *Dates as recorded*. The same choice is available when creating a project, alongside the shift preset. In the P6 and MSP profiles the choice is fixed on *Hour measure*. The text below the list then says so.
 
 ## Pitfalls and what the app does
 

@@ -8,6 +8,9 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { opsSolveInput } from './legacySolveOptions';
 import { checkVoltooid } from './checkKit';
 
@@ -322,6 +325,73 @@ function mixedPhase(unit: 'days' | 'hours'): { parent: string; day: string; pour
     [JSON.stringify(empty.time), JSON.stringify(orphan.time)], [emptyTime, orphanTime]);
   eq('Rollup verandert geen taakvolgorde, identiteiten, verwijzingen of fasemarkeringen',
     JSON.stringify(nodes.map(t => [t.id, t.parentId, t.childIds, t.isSummary])), shape);
+}
+
+const hm = (h: number) => h * 60;
+function hourCalendar(id: string, byWeekday: Partial<Record<1 | 2 | 3 | 4 | 5, number[]>>): WorkCalendar {
+  const bands = (span: number[] | undefined) => span ? [{ start: hm(span[0]), end: hm(span[1]) }] : [];
+  return {
+    id, name: id, description: '', workDays: [1, 2, 3, 4, 5], workStartHour: 8, workEndHour: 16, hoursPerDay: 8,
+    holidays: [],
+    workTime: { byWeekday: {
+      1: bands(byWeekday[1]), 2: bands(byWeekday[2]), 3: bands(byWeekday[3]), 4: bands(byWeekday[4]),
+      5: bands(byWeekday[5]), 6: [], 7: [],
+    } },
+  };
+}
+
+{
+  reset();
+  const { parent, child } = parentWithChild(1);
+  setTime(child, { durationUnit: 'hours', durationMinutes: 6 * 60 });
+  S().runCPM();
+  eq('Projectinstellingen, uitgangspunt: de fase toont 6 uur als 0,75 dag',
+    [task(parent).time.durationUnit, task(parent).time.scheduleDuration], ['days', 0.75]);
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('Toepassen met een andere maat zet de planning op herberekenen', S().scheduleStale, true);
+  S().runCPM();
+  eq('…en de volgende berekening toont de fase in uren',
+    [task(parent).time.durationUnit, task(parent).time.durationMinutes], ['hours', 360]);
+  reset();
+  S().addTask({ name: 'Los' });
+  S().runCPM();
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('Zonder fase blijft de planning na Toepassen berekend', S().scheduleStale, false);
+}
+
+{
+  reset('2026-09-07');
+  const eight = hourCalendar('acht', { 1: [8, 16], 2: [8, 16], 3: [8, 16], 4: [8, 16], 5: [8, 16] });
+  const four = hourCalendar('vier', { 1: [8, 12], 2: [8, 12], 3: [8, 12], 4: [8, 12], 5: [8, 12] });
+  S().setCalendar(eight);
+  useAppStore.setState(s => { s.calendars.push(four); });
+  const { parent, child } = parentWithChild(1);
+  setTime(child, { durationUnit: 'hours', durationMinutes: 6 * 60, scheduleStart: '2026-09-07T08:00' });
+  S().setTaskCalendar(parent, 'vier');
+  S().runCPM();
+  const st = S();
+  const ifc = writeIFC(buildWriteIFCInput(st, 'planOnly'));
+  const taskLine = ifc.split('\n').find(line => /=IFCTASK\('[^']*',[^,]*,'Fase',/.test(line)) ?? '';
+  const timeRef = /,(#\d+),\.[A-Z]+\.\);$/.exec(taskLine)?.[1];
+  const timeLine = ifc.split('\n').find(line => timeRef !== undefined && line.startsWith(`${timeRef}=IFCTASKTIME(`)) ?? '';
+  eq('Fase met een eigen kalender van 4 uur: IFC schrijft de 6 werkuren van haar span',
+    /'(PT[^']*)'/.exec(timeLine)?.[1], 'PT6H0M0S');
+  const xml = writeMSPDI(st.project, st.calendar, st.tasks, st.sequences, st.resources, st.assignments, st.calendars);
+  eq('…en MSPDI ook', /<Name>Fase<\/Name>[\s\S]*?<Duration>([^<]+)<\/Duration>/.exec(xml)?.[1], 'PT6H0M0S');
+}
+
+{
+  reset('2026-09-07');
+  S().setCalendar(hourCalendar('korte-maandag', { 1: [8, 12], 2: [8, 16], 3: [8, 16], 4: [8, 16], 5: [8, 16] }));
+  const { parent, child } = parentWithChild(1);
+  setTime(child, { durationUnit: 'hours', durationMinutes: 4 * 60, scheduleStart: '2026-09-07T08:00' });
+  S().runCPM();
+  eq('Korte maandag: de fase beslaat de hele maandag',
+    [task(parent).time.earlyStart, task(parent).time.earlyFinish], ['2026-09-07T08:00', '2026-09-07T12:00']);
+  S().outdentTasks([child]);
+  S().runCPM();
+  eq('Het laatste kind uitspringen: de vroegere fase houdt als taak dezelfde span',
+    [task(parent).time.earlyStart, task(parent).time.earlyFinish], ['2026-09-07T08:00', '2026-09-07T12:00']);
 }
 
 if (diffs.length === 0) {

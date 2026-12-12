@@ -316,7 +316,7 @@ export function applyRecordedTimesToTasks(
     task.time.floatPath = undefined;
   }
   rollupSummaryTasks(tasks, {
-    skip: task => times[task.id] !== undefined, project: { calendar, durationUnit: summaryDurationUnit },
+    skip: task => times[task.id] !== undefined, project: { calendar, calendars, durationUnit: summaryDurationUnit },
   });
   for (const task of tasks) {
     if (isLeafTask(task) || times[task.id]) continue;

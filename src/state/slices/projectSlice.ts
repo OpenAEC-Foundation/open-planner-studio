@@ -14,7 +14,7 @@ import { sameValue } from '@/utils/sameValue';
 import { diffDays } from '@/utils/dateUtils';
 import { applyWbsNumbering } from '@/utils/wbs';
 import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
-import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { projectDurationUnit, solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyProjectPatch } from '../projectPatch';
 import { sourceScanPending } from '../documentSource';
@@ -189,10 +189,13 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     let measureChanged = false;
     runtime.mutate(set, (s) => {
       if (!projectChanges(s.project, updates)) return false;
+      const unitBefore = projectDurationUnit(s.project);
       const outcome = applyProjectPatch(s, updates);
       clampedAnchors = outcome.clampedAnchors;
       measureChanged = outcome.measureChangedTaskIds.length > 0;
-      return { stale: 'startDate' in updates || measureChanged };
+      const phaseUnitChanged = projectDurationUnit(s.project) !== unitBefore
+        && s.tasks.some(t => t.childIds.length > 0 && !t.manuallyScheduled);
+      return { stale: 'startDate' in updates || measureChanged || phaseUnitChanged };
     });
     if (measureChanged) {
       get().recomputeResourceLoad();
