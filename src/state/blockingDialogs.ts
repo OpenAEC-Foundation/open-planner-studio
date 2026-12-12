@@ -25,7 +25,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
     ui.pendingPhaseAssignmentQuestion !== null ||
     // Openen van/opslaan op de site wacht op een keuze; de opslaanroute houdt intussen de
     // schrijfvergrendeling vast.
-    ui.pendingSiteOpen !== null || ui.pendingSiteSave !== null ||
+    ui.pendingCsvColumns != null || ui.pendingSiteOpen !== null || ui.pendingSiteSave !== null ||
     // De schemavraag bij opslaan wacht op een keuze; de opslaanroute houdt intussen de
     // schrijfvergrendeling vast.
     ui.pendingIfcSchemaQuestion !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingForeignChangesQuestion !== null ||
@@ -51,7 +51,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
  *  projecten). Zolang die openstaat start Ctrl+S geen nieuwe opslag, en staat "Wordt nog opgeslagen…" er niet overheen:
  *  het wachten hangt dan aan het antwoord van de planner (#804 stap 3). */
 export function saveQuestionOpen(ui: UIState, savingDocumentId?: string): boolean {
-  return ui.pendingSiteSave !== null || ui.pendingSiteOpen !== null || ui.pendingIfcSchemaQuestion !== null
+  return ui.pendingSiteSave !== null || ui.pendingCsvColumns != null || ui.pendingSiteOpen !== null || ui.pendingIfcSchemaQuestion !== null
     || ui.pendingDependentAnchorWarning !== null || ui.pendingPlanOnlyQuestion !== null
     || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId));
 }

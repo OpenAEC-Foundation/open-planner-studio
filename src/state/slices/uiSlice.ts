@@ -203,6 +203,7 @@ export function createDefaultUI(): UIState {
     pendingActualStartQuestion: null,
     pendingPhaseAssignmentQuestion: null,
     pendingSiteOpen: null,
+    pendingCsvColumns: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
     pendingPlanOnlyQuestion: null,

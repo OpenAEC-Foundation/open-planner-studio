@@ -103,10 +103,12 @@ async function main(): Promise<void> {
   eq('1a vier taken ingelezen (ook subproject, externe en inactieve taak)', result.tasks.map(t => t.name),
     ['Fundering', 'Deelproject installaties', 'Oplevering (extern)', 'Reserve']);
   eq('1b verslag', result.msProjectReport, {
-    format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 3, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
+    format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 1, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
     subprojects: 1, externalTasks: 1, manualTasks: 1, manualScheduleTexts: 0, levelingDelays: 1, inactiveTasks: 1,
   });
   // Wat de lezer wél overneemt, telt niet: de taakaantekening, baseline 0 en het standaardtarief.
+  eq('Tekstvelden zonder alias blijven beschikbaar', S().customFieldDefs.map(def => [def.name, S().tasks[0].customFields?.[def.id]]),
+    [['Text1', 'Kavel 3'], ['Text2', 'Noord']]);
   eq('1c taakaantekening overgenomen', result.tasks[0]?.description, 'Taakaantekening komt mee');
   eq('1d baseline 0 overgenomen', result.baselines?.length, 1);
   eq('1e standaardtarief overgenomen', result.resources.map(r => r.costPerHour), [undefined, 50, 120]);
@@ -124,7 +126,7 @@ async function main(): Promise<void> {
     ['notifications.msProjectLostManualTasks', 1],
     ['notifications.msProjectLostLevelingDelays', 1],
     ['notifications.msProjectLostExtraBaselines', 2],
-    ['notifications.msProjectLostCustomFields', 3],
+    ['notifications.msProjectLostCustomFields', 1],
     ['notifications.msProjectLostNotes', 2],
     ['notifications.msProjectLostHyperlinks', 2],
     ['notifications.msProjectLostFixedCosts', 1],
@@ -152,6 +154,25 @@ async function main(): Promise<void> {
   const reread = readMSPDI(written);
   eq('4b eigen taaktype teruggelezen', reread.tasks[0]?.customTaskTypeId, 'ctt-1');
   eq('4c geen verslag bij een eigen bestand', reread.msProjectReport, undefined);
+
+  const texts = readMSPDI(wrap(`<ExtendedAttributes>
+    <ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Projectnummer</Alias></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743737</FieldID><FieldName>Text3</FieldName><Alias>Wie &amp; wat</Alias></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188744016</FieldID><FieldName>Text30</FieldName><Alias>Uitvoerder</Alias></ExtendedAttribute>
+  </ExtendedAttributes><Tasks>${task(1, 'Montage', `<ExtendedAttribute><FieldID>188743731</FieldID><Value>0012</Value></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743737</FieldID><Value>  Ploeg &amp; kraan  </Value></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188744016</FieldID><Value>days</Value></ExtendedAttribute>`)}</Tasks>`));
+  const fields = (doc: ReturnType<typeof readMSPDI>) => (doc.customFieldDefs ?? []).map(def => [def.name, doc.tasks[0]?.customFields?.[def.id]]);
+  const expected = [['Projectnummer', '0012'], ['Wie & wat', '  Ploeg & kraan  '], ['Uitvoerder', 'days']];
+  eq('Tekst uit Text1, Text3 en Text30 gebruikt de namen uit het bestand', fields(texts), expected);
+  eq('Een gewone tekst in Text30 verandert de eenheid niet', texts.tasks[0].time.durationUnit, readMSPDI(wrap(`<Tasks>${task(1, 'Montage')}</Tasks>`)).tasks[0].time.durationUnit);
+  eq('Een ingelezen tekstveld telt niet als verlies', texts.msProjectReport, undefined);
+  texts.tasks[0].customTaskTypeId = 'ctt-1';
+  texts.tasks[0].taskType = 'USERDEFINED';
+  const restored = readMSPDI(writeMSPDI(texts.project, texts.calendar, texts.tasks, [], [], [], [], [], null, customTaskTypes, texts.customFieldDefs));
+  eq('Werksoort en tekstvelden kunnen samen terug naar MS Project', fields(restored), expected);
+  eq('Ook de werksoort blijft behouden', restored.tasks[0]?.customTaskTypeId, 'ctt-1');
+  eq('Ook na heropenen geen onterechte melding over eigen velden', restored.msProjectReport, undefined);
 
   // (6) Regressies uit de review van #392.
   const only = (inner: string) => readMSPDI(wrap(`<Tasks>${task(1, 'Fundering', inner)}</Tasks>`)).msProjectReport;

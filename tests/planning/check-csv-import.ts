@@ -70,6 +70,25 @@ const lagsByLink = (r: ImportResult) => {
 };
 
 {
+  const sheet = readCSV('WBS;Naam;Start;Projectnr;Status;Uitvoerder;Uitvoerder\r\n1;Brug;2026-03-02;0012;Gereed;"West; Zuid";"  Van ""Oost""  "\r\n2;Kade;2026-03-03;0099;;"A\r\nB";');
+  const columns = (data: ImportResult) => (data.customFieldDefs ?? []).map(field => [
+    field.name, field.type, ...data.tasks.map(row => row.customFields?.[field.id] ?? ''),
+  ]);
+  const expected = [
+    ['Projectnr', 'text', '0012', '0099'], ['Status', 'text', 'Gereed', ''],
+    ['Uitvoerder', 'text', 'West; Zuid', 'A\r\nB'], ['Uitvoerder (2)', 'text', '  Van "Oost"  ', ''],
+  ];
+  eq('CSV met extra kolommen behoudt cijfers als tekst en dubbele koppen als aparte velden', columns(sheet), expected);
+  const own = writeCSV(sheet.project, sheet.calendar, sheet.tasks, sheet.sequences, [], [], [], undefined, 'u', undefined, sheet.customFieldDefs);
+  const back = readCSV(own);
+  eq('CSV opnieuw openen bewaart de eigen statuskolom en alle tekst', columns(back), expected);
+  const saved = readIFC(writeIFC(buildWriteIFCInput(payloadFromImport(back, null), 'planOnly')));
+  eq('Dezelfde velden blijven na opslaan als IFC beschikbaar', columns(saved), expected);
+  eq('De vaste OPS-kolommen leveren geen overbodige velden op', readCSV(writeCSV(noProject, noCalendar,
+    [task('b', '1', 'Brug')], [], [], [])).customFieldDefs ?? [], []);
+}
+
+{
   const csv = writeCSV(noProject, noCalendar, [task('t1', '1', 'Net gestart', { completion: 0.01, actualStart: '2026-03-02' })], [], [], []);
   eq('1a eigen export schrijft hele procenten ("1")', csv.split('\r\n')[1].split(';')[11], '1');
   const back = readCSV(csv).tasks[0];

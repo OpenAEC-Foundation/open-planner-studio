@@ -1,3 +1,4 @@
+import { setCsvColumnAsker, type CsvColumnQuestion, type CsvColumnsAnswer } from './csvColumnQuestion';
 import { useAppStore } from '@/state/appStore';
 import type { ActualStartQuestionItem, ActualStartQuestionRequest } from './slices/types';
 import type { TightAnchor } from '@/engine/dependentProjects';
@@ -75,6 +76,20 @@ defineQuestionKind<ForeignChangesQuestion>('foreignChanges', {
   hide: () => useAppStore.getState().setUI({ pendingForeignChangesQuestion: null }),
   cancel: CANCEL_FOREIGN_CHANGES,
 });
+
+defineQuestionKind<CsvColumnQuestion>('csvColumns', {
+  show: (payload) => useAppStore.getState().setUI({ pendingCsvColumns: payload }),
+  hide: () => useAppStore.getState().setUI({ pendingCsvColumns: null }),
+  cancel: null,
+});
+
+export function installCsvColumnAsker(): void {
+  setCsvColumnAsker(request => askQuestion<CsvColumnsAnswer>('csvColumns', request));
+}
+
+export function answerCsvColumns(choice: CsvColumnsAnswer): void {
+  answerQuestion('csvColumns', choice);
+}
 
 defineQuestionKind<SiteOpenRequest>('siteOpen', {
   show: (payload) => useAppStore.getState().setUI({ pendingSiteOpen: payload }),

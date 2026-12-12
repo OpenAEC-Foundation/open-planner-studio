@@ -240,6 +240,8 @@ export type NotificationMessageKey =
   | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
+  | 'notifications.importedTextFields'
+  | 'notifications.mspdiTextLimit'
   | 'notifications.extGuideCallbackFailed'
   | 'notifications.extHelpProjectOpenFailed'
   // Een extensie-importer (Backstage → Importeren) gooide een fout. Parameter `name` (de naam van de
@@ -1040,6 +1042,7 @@ export interface UIState {
    *  VRAAG; het antwoord gaat via de resolver in `state/siteDialogBridge.ts` (zoals bij
    *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingSiteOpen: SiteOpenRequest | null;
+  pendingCsvColumns: import('../csvColumnQuestion').CsvColumnQuestion | null;
   /** session — de openstaande vraag "Opslaan op de site", of `null`. Zelfde opzet als
    *  `pendingSiteOpen`. */
   pendingSiteSave: SiteSaveRequest | null;

@@ -1,3 +1,5 @@
+import type { CustomFieldDef } from '@/types/structure';
+import { mspdiTextColumns } from './mspdiTextFields';
 // Bron: MPXJ `MPPTaskField`, `WorkContour` en `MSPDIWriter` als referentie voor veld-id's, contourcodes en `<TimephasedData>` (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint } from '@/types/task';
@@ -307,6 +309,7 @@ export function writeMSPDIWithReport(
   baselines: Baseline[] = [],
   activeBaselineId: string | null = null,
   customTaskTypes: readonly CustomTaskType[] = [],
+  customFieldDefs: readonly CustomFieldDef[] = [],
 ): { xml: string; invalidXmlChars: number; datedWorkTimesLost: number; contourWorkLost: number } {
   const costIds = new Set(resources.filter(r => r.type === 'COST').map(r => r.id));
   if (costIds.size > 0) {
@@ -420,6 +423,14 @@ export function writeMSPDIWithReport(
     lines.push(`${indent(3)}<FieldID>${OPS_LAG_CALENDAR_FIELD_ID}</FieldID>`);
     lines.push(`${indent(3)}<FieldName>${OPS_LAG_CALENDAR_NAME}</FieldName>`);
     lines.push(`${indent(3)}<Alias>${OPS_LAG_CALENDAR_NAME}</Alias>`);
+    lines.push(`${indent(2)}</ExtendedAttribute>`);
+  }
+  const textColumns = mspdiTextColumns(customFieldDefs);
+  for (const { fieldId, fieldName, def } of textColumns) {
+    lines.push(`${indent(2)}<ExtendedAttribute>`);
+    lines.push(`${indent(3)}<FieldID>${fieldId}</FieldID>`);
+    lines.push(`${indent(3)}<FieldName>${fieldName}</FieldName>`);
+    lines.push(`${indent(3)}<Alias>${escapeXml(def.name)}</Alias>`);
     lines.push(`${indent(2)}</ExtendedAttribute>`);
   }
   lines.push(`${indent(1)}</ExtendedAttributes>`);
@@ -553,6 +564,10 @@ export function writeMSPDIWithReport(
       lines.push(`${indent(3)}<RemainingDuration>${minutesToIsoDuration(writtenRemaining.minutes)}</RemainingDuration>`);
     }
     lines.push(`${indent(3)}<Priority>${Number.isFinite(task.priority) ? task.priority : 500}</Priority>`);
+    for (const { def, fieldId } of textColumns) {
+      const text = task.customFields?.[def.id];
+      if (typeof text === 'string') pushOpsTaskField(lines, indent, fieldId, text);
+    }
     if (task.customTaskTypeId) {
       const value = encodeCustomTaskType(task.customTaskTypeId, customTaskTypes);
       lines.push(`${indent(3)}<ExtendedAttribute><FieldID>${OPS_CUSTOM_TASK_TYPE_FIELD_ID}</FieldID><Value>${escapeXml(value)}</Value></ExtendedAttribute>`);

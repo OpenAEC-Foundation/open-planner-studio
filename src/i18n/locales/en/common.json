@@ -460,7 +460,9 @@
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
     "ifcMissingReference": "Missing IFC reference: {{reference}}.",
-    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed."
+    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed.",
+    "importedTextFields": "Imported as text fields — {{names}}",
+    "mspdiTextLimit": "MS Project XML has room for {{limit}} custom text fields. These fields were omitted — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",
@@ -2201,5 +2203,14 @@
     "makeAppDefault": "Make this the app default",
     "projectHint": "The house style belongs to this project and travels with the file. A change here only affects this project.",
     "wizardHint": "Filled in from the default in Settings → House style. The new project gets its own copy."
+  },
+  "csvColumns": {
+    "title": "Open CSV",
+    "hint": "Which extra columns do you want to keep as text fields?",
+    "column": "Column",
+    "sample": "Example from the file",
+    "all": "Select all text columns",
+    "open": "Open",
+    "selection": "{{selected}} of {{total}} selected"
   }
 }

@@ -460,7 +460,9 @@
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
     "ifcMissingReference": "IFC-verwijzing ontbreekt: {{reference}}.",
-    "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd."
+    "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd.",
+    "importedTextFields": "Als tekstveld overgenomen — {{names}}",
+    "mspdiTextLimit": "In MS Project XML passen {{limit}} eigen tekstvelden. Deze velden zijn weggelaten — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",
@@ -2201,5 +2203,14 @@
     "makeAppDefault": "Als standaard van de app instellen",
     "projectHint": "De huisstijl hoort bij dit project en reist mee in het bestand. Een wijziging hier verandert alleen dit project.",
     "wizardHint": "Ingevuld met de standaard uit Instellingen → Huisstijl. Het nieuwe project krijgt een eigen kopie."
+  },
+  "csvColumns": {
+    "title": "CSV openen",
+    "hint": "Welke extra kolommen wil je bewaren als tekstveld?",
+    "column": "Kolom",
+    "sample": "Voorbeeld uit het bestand",
+    "all": "Alle tekstkolommen selecteren",
+    "open": "Openen",
+    "selection": "{{selected}} van {{total}} geselecteerd"
   }
 }
