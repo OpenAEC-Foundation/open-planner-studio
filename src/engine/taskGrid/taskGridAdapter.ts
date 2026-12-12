@@ -139,6 +139,7 @@ interface CreateTaskGridAdapterDomainInput {
   timeNotation?: TimeNotation;
   calendarOptions?: readonly { value: string; label: string }[];
   durationDisplay?: DurationDisplay;
+  phaseUnit?: TaskColumnContext['phaseUnit'];
   lagHoursPerDay?: TaskColumnContext['lagHoursPerDay'];
   externalLagHoursPerDay?: TaskColumnContext['externalLagHoursPerDay'];
   workdayDurationMeasure?: boolean;
@@ -302,6 +303,7 @@ export function createTaskGridAdapterDomain(
     baselineVarianceDays: input.baselineVarianceDays,
     baselineOldDay: input.baselineOldDay,
     durationDisplay: input.durationDisplay,
+    phaseUnit: input.phaseUnit,
     lagHoursPerDay: input.lagHoursPerDay,
     externalLagHoursPerDay: input.externalLagHoursPerDay,
     workdayDurationMeasure: input.workdayDurationMeasure,

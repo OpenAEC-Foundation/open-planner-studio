@@ -385,6 +385,7 @@ const baseInput: GanttRenderOptionsInput = {
   barSplitMode: 'always',
 
   durationDisplay: 'auto',
+  phaseUnit: undefined,
   workdayDurationMeasure: false,
   durationSuffixes: { day: 'd', hour: 'u', minute: 'm' },
   externalStaleLabel: 'verouderd (NL-test)',
@@ -461,6 +462,7 @@ const passthrough: [string, unknown, unknown][] = [
   ['effectiveCalById', optsOk.effectiveCalById, baseInput.effectiveCalById],
   ['barSplitMode', optsOk.barSplitMode, baseInput.barSplitMode],
   ['durationDisplay', optsOk.durationDisplay, baseInput.durationDisplay],
+  ['phaseUnit', optsOk.phaseUnit, baseInput.phaseUnit],
   ['workdayDurationMeasure', optsOk.workdayDurationMeasure, baseInput.workdayDurationMeasure],
   ['durationSuffixes', optsOk.durationSuffixes, baseInput.durationSuffixes],
   ['externalStaleLabel', optsOk.externalStaleLabel, baseInput.externalStaleLabel],

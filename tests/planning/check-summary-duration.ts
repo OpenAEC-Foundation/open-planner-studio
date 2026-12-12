@@ -8,6 +8,7 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { phaseDurationUnit } from '@/state/phaseDurationUnit';
 import { opsSolveInput } from './legacySolveOptions';
 import { checkVoltooid } from './checkKit';
 
@@ -256,6 +257,63 @@ function parentWithChild(days: number): { parent: string; child: string } {
     [JSON.stringify(empty.time), JSON.stringify(orphan.time)], [emptyTime, orphanTime]);
   eq('Rollup verandert geen taakvolgorde, identiteiten, verwijzingen of fasemarkeringen',
     JSON.stringify(nodes.map(t => [t.id, t.parentId, t.childIds, t.isSummary])), shape);
+}
+
+function shownPhaseText(id: string): string {
+  const t = task(id);
+  const ctx = { phaseUnit: phaseDurationUnit(S().project, S().datesAsRecorded ? S().recordedDates?.times : undefined) } as TaskColumnContext;
+  const raw = durationColumn.read(t, ctx);
+  return durationColumn.format ? durationColumn.format(raw, t, ctx) : String(raw);
+}
+
+function hourCalendarPhase(): { parent: string; day: string; pour: string } {
+  reset();
+  const band = [{ start: 480, end: 720 }, { start: 780, end: 1020 }];
+  useAppStore.setState(state => {
+    state.calendar = {
+      ...state.calendar,
+      workTime: { byWeekday: { 1: band, 2: band, 3: band, 4: band, 5: band, 6: [], 7: [] } },
+    } as WorkCalendar;
+  });
+  const parent = S().addTask({ name: 'Fundering' });
+  const day = S().addTask({ name: 'Grondwerk', parentId: parent });
+  const pour = S().addTask({ name: 'Storten', parentId: parent });
+  setTime(day, { durationUnit: 'days', durationMinutes: undefined, scheduleDuration: 2, scheduleStart: '2026-09-01T08:00' });
+  setTime(pour, { durationUnit: 'hours', durationMinutes: 6 * 60 });
+  S().addSequence({ predecessorId: day, successorId: pour, type: 'FINISH_START', lagDays: 0 });
+  S().runCPM();
+  return { parent, day, pour };
+}
+
+{
+  const { parent, pour } = hourCalendarPhase();
+  eq('Fase op een urenkalender, project in dagen: de fase toont dagen', shownPhaseText(parent), '2.75d');
+  eq('…het uurkind houdt zijn uren', shownPhaseText(pour), '6h');
+  const stored = J(S().tasks);
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('Project in uren: dezelfde fase toont uren', shownPhaseText(parent), '22h');
+  eq('De maat wisselen verandert geen enkel taakveld', J(S().tasks), stored);
+  eq('…en zet de planning niet op herberekenen', S().scheduleStale, false);
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  markImportedManual(parent);
+  S().runCPM();
+  eq('Een handmatig geplande fase houdt haar eigen maat', shownPhaseText(parent), durationCellText(parent));
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  const own = durationCellText(parent);
+  useAppStore.setState(state => {
+    state.datesAsRecorded = true;
+    state.recordedDates = {
+      times: { [parent]: { start: task(parent).time.earlyStart, finish: task(parent).time.earlyFinish } },
+      total: 1,
+    };
+  });
+  eq('Een fase met haar duur uit het bestand houdt haar eigen maat', shownPhaseText(parent), own);
 }
 
 if (diffs.length === 0) {

@@ -1,5 +1,5 @@
 import { clamp } from '@/utils/collections';
-import { Task } from '@/types/task';
+import { Task, type PhaseUnitOf } from '@/types/task';
 import type { BaselineOverlay } from '@/types/baseline';
 import { Sequence } from '@/types/sequence';
 import type { ViewState, BarSplitMode, DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
@@ -142,6 +142,7 @@ export interface GanttRenderOptions {
   effectiveCalById?: Map<string, WorkCalendar>;
   barSplitMode?: BarSplitMode;
   durationDisplay?: DurationDisplay;
+  phaseUnit?: PhaseUnitOf;
   workdayDurationMeasure?: boolean;
   durationSuffixes?: DurationSuffixes;
   externalStaleLabel?: string;
@@ -339,6 +340,8 @@ export class GanttRenderer {
       cal,
       this.opts.durationDisplay ?? 'auto',
       this.opts.durationSuffixes,
+      undefined,
+      this.opts.phaseUnit,
     );
   }
 
@@ -1708,7 +1711,7 @@ export class GanttRenderer {
     const startStr = shownStart(task) || '';
     const endStr = shownFinish(task) || '';
     const hourMode = startStr.includes('T') || endStr.includes('T');
-    if (hourMode && (this.opts.durationDisplay ?? 'auto') === 'auto') {
+    if (hourMode && (this.opts.durationDisplay ?? 'auto') === 'auto' && !this.opts.phaseUnit?.(task)) {
       const cal = this.opts.effectiveCalById?.get(task.id) ?? this.opts.calendar;
       const hoursPerDay = durationHoursPerDay(task, effHoursPerDay(cal));
       const minutes = task.time.durationMinutes

@@ -1,5 +1,5 @@
 import { ensureCustomBarVisible } from '@/engine/renderer/resourcePalette';
-import type { CustomTaskType, Task } from '@/types/task';
+import type { CustomTaskType, PhaseUnitOf, Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
 import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
@@ -341,7 +341,7 @@ interface TaskTableCellTexts extends Record<AutoColumnKey, string> {
 }
 
 type CellTextOptions = Pick<PrintOptions,
-  'dateNotation' | 'timeNotation' | 'numberLocale' | 'curveLabels' | 'durationDisplay' | 'durationSuffixes' | 'calendars'> & {
+  'dateNotation' | 'timeNotation' | 'numberLocale' | 'curveLabels' | 'durationDisplay' | 'phaseUnit' | 'durationSuffixes' | 'calendars'> & {
   calendar?: WorkCalendar;
   labels?: Pick<NonNullable<PrintOptions['labels']>, 'daySuffix'>;
 };
@@ -352,6 +352,7 @@ function durationCellText(task: Task, options: CellTextOptions): string {
     : 8;
   return formatTaskDurationText(task, hoursPerDay, {
     display: options.durationDisplay,
+    phaseUnit: options.phaseUnit,
     suffixes: options.durationSuffixes
       ?? (options.labels?.daySuffix ? { day: options.labels.daySuffix, hour: 'h', minute: 'm' } : undefined),
     locale: options.numberLocale,
@@ -391,14 +392,15 @@ function taskDayRange(task: Task): TaskDayRange {
   return range;
 }
 
-const cellTextCaches: { calendar?: WorkCalendar; calendars?: readonly WorkCalendar[]; key: string; map: WeakMap<Task, TaskOwnCellTexts> }[] = [];
+const cellTextCaches: { calendar?: WorkCalendar; calendars?: readonly WorkCalendar[]; phaseUnit?: PhaseUnitOf; key: string; map: WeakMap<Task, TaskOwnCellTexts> }[] = [];
 
 function cellTextCacheFor(options: CellTextOptions): WeakMap<Task, TaskOwnCellTexts> {
   const key = JSON.stringify([options.dateNotation, options.timeNotation, options.numberLocale, options.durationDisplay,
     options.durationSuffixes, options.labels?.daySuffix]);
-  const hit = cellTextCaches.find(c => c.calendar === options.calendar && c.calendars === options.calendars && c.key === key);
+  const hit = cellTextCaches.find(c => c.calendar === options.calendar && c.calendars === options.calendars
+    && c.phaseUnit === options.phaseUnit && c.key === key);
   if (hit) return hit.map;
-  const entry = { calendar: options.calendar, calendars: options.calendars, key, map: new WeakMap<Task, TaskOwnCellTexts>() };
+  const entry = { calendar: options.calendar, calendars: options.calendars, phaseUnit: options.phaseUnit, key, map: new WeakMap<Task, TaskOwnCellTexts>() };
   cellTextCaches.unshift(entry);
   if (cellTextCaches.length > 4) cellTextCaches.pop();
   return entry.map;
@@ -633,6 +635,7 @@ export interface PrintOptions {
   tableColumns?: readonly PrintTableColumn[];
   numberLocale?: string;
   durationDisplay?: DurationDisplay;
+  phaseUnit?: PhaseUnitOf;
   durationSuffixes?: DurationSuffixes;
   calendars?: WorkCalendar[];
   workdayDurationMeasure?: boolean;

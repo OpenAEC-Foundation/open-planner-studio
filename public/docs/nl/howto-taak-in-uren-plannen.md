@@ -39,6 +39,8 @@ De app rekent elke taak om zoals bij de keuzelijst *Duureenheid*, met de werktij
 
 Nieuwe taken krijgen de gekozen maat. Dezelfde keuze staat bij het maken van een project, naast de ploegpreset. Onder het P6- en het MSP-profiel staat de keuze vast op *Urenmaat*. De uitleg onder de keuzelijst zegt dat dan.
 
+Een fase waarvan de berekening de duur uit haar taken afleidt, toont die duur in dezelfde maat. Heeft het project de dagenmaat en de fase taken in uren, dan staat de fase in dagen: 22 werkuren op een kalender van 8 uur per dag staat als `2,75d`. Alleen de weergave verandert: de datums, de speling en het opgeslagen bestand blijven hetzelfde. Een handmatig geplande fase houdt haar eigen maat, net als een fase die in *Datums zoals opgeslagen* haar duur uit het bestand toont.
+
 ## Valkuilen en wat de app dan doet
 
 **Afgeleide duur.** Bij een fase, een hammock of een mijlpaal met nul duur kun je de duur niet zelf typen.

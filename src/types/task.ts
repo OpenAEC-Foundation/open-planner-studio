@@ -54,6 +54,8 @@ export type DurationType = 'WORKTIME' | 'ELAPSEDTIME';
 
 export type TaskDurationUnit = 'days' | 'hours';
 
+export type PhaseUnitOf = (task: Task) => TaskDurationUnit | undefined;
+
 export interface TaskSplitGap {
   afterMinutes: number;
   gapMinutes: number;
