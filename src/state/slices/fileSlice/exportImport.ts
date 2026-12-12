@@ -848,7 +848,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           companyId: current.project.companyId,
           companyName: current.project.companyName,
         };
-        payload.autoSaveToFile = current.autoSaveToFile;
       }
       if (opts.linkedOpen && !editing) payload.project = inferWbsAutoNumberOnOpen(payload.project, payload.tasks);
       payload.view = opts.viewStartDate === undefined
@@ -857,6 +856,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       payload.collapsedTaskIds = current.ui.collapsedTaskIds;
       payload.fileHandle = opts.fileHandle !== undefined ? opts.fileHandle : current.fileHandle;
       payload.siteFileId = opts.siteFileId !== undefined ? opts.siteFileId : current.siteFileId;
+      payload.autoSaveToFile = editing ? current.autoSaveToFile
+        : !inheritsTarget && !payload.siteFileId && current.ui.autoSaveByDefault;
       payload.siteFileVersion = !payload.siteFileId
         ? null
         : opts.siteFileVersion !== undefined

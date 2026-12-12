@@ -332,9 +332,10 @@ export function hydratePayload(s: AppState, p: DocumentPayload): void {
   if (import.meta.env?.DEV) assertMinuteModelTaskDates(s.tasks);
 }
 
-export function freshPayload(): DocumentPayload {
+export function freshPayload(autoSaveToFile = false): DocumentPayload {
   const out: Record<string, unknown> = {};
   for (const f of DOCUMENT_FIELDS) out[f.key] = f.fresh();
+  out.autoSaveToFile = autoSaveToFile;
   return out as unknown as DocumentPayload;
 }
 

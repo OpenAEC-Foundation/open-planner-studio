@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useAppStore } from '@/state/appStore';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { documentProjectCode } from '@/utils/documentProjectCode';
@@ -10,7 +11,10 @@ import { isMacPlatform } from '@/hooks/keyboard/shortcutFormat';
 import { SwitcherPill } from '@/components/layout/DocumentChrome/SwitcherPill';
 import { canRedo, canUndo } from '@/state/sessionHistory';
 import { isGlobalShortcutFrozen } from '@/hooks/keyboard/shortcutRegistry';
-import { canWriteToRefWithoutPrompt, saveTargetRef } from '@/services/fileAccess';
+import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
+import { applySetting } from '@/components/settings/applySetting';
+import { saveAutoSaveByDefault, shouldOfferAutoSaveDefault } from '@/utils/settingsStore';
+import { canWriteToRefWithoutPrompt, sameFileRefSync, saveTargetRef, supportsHandles } from '@/services/fileAccess';
 import { isFeatureEnabled } from '@/utils/featureFlags';
 import { FEEDBACK_AVAILABLE } from '@/utils/buildFlags';
 
@@ -41,7 +45,8 @@ export function TitleBar() {
   const fileHandle = useAppStore(s => s.fileHandle);
   const siteFileId = useAppStore(s => s.siteFileId);
   const autoSaveToFile = useAppStore(s => s.autoSaveToFile);
-  const setAutoSaveToFile = useAppStore(s => s.setAutoSaveToFile);
+  const autoSaveByDefault = useAppStore(s => s.ui.autoSaveByDefault);
+  const [offerAutoSave, setOfferAutoSave] = useState(false);
   const documentChromeStyle = useAppStore(s => s.ui.documentChromeStyle);
   const demoAnimation = useAppStore(s => isFeatureEnabled(s.ui.featureFlags, 'demo-topbar-animation'));
 
@@ -108,19 +113,30 @@ export function TitleBar() {
   );
   const autoSaveOnSite = autoSaveTarget?.kind === 'site';
   const autoSaveRef = autoSaveOnSite ? null : autoSaveTarget;
-  const autoSaveActive = autoSaveToFile && !autoSaveOnSite;
+  const canPrepareAutoSave = !autoSaveTarget && supportsHandles() && (autoSaveByDefault || autoSaveToFile);
+  const autoSaveActive = autoSaveToFile && (!!autoSaveRef || canPrepareAutoSave);
   const autoSaveTitle = autoSaveOnSite
     ? tCommon('autosave.siteDisabled')
     : !autoSaveRef
-      ? tCommon('autosave.noFile')
-      : tCommon(autoSaveToFile ? 'autosave.onHint' : 'autosave.offHint');
+      ? tCommon(autoSaveActive ? 'autosave.pending' : 'autosave.noFile')
+      : !autoSaveActive ? tCommon('autosave.offHint')
+        : tCommon(autoSaveRef.kind === 'handle' ? 'autosave.browserHint' : 'autosave.onHint');
   const toggleAutoSave = useCallback(() => {
-    if (!autoSaveRef) return;
-    if (autoSaveToFile) { setAutoSaveToFile(false); return; }
+    const state = useAppStore.getState();
+    if (state.autoSaveToFile) { state.setAutoSaveToFile(false); return; }
+    if (!autoSaveRef) {
+      if (canPrepareAutoSave) state.setAutoSaveToFile(true);
+      return;
+    }
     void canWriteToRefWithoutPrompt(autoSaveRef).then((canWrite) => {
-      if (canWrite) setAutoSaveToFile(true);
+      const current = useAppStore.getState();
+      const target = saveTargetRef(current);
+      if (!canWrite || current.autoSaveToFile || current.activeDocumentId !== state.activeDocumentId
+        || !target || !sameFileRefSync(target, autoSaveRef)) return;
+      current.setAutoSaveToFile(true);
+      if (!current.ui.autoSaveByDefault && shouldOfferAutoSaveDefault()) setOfferAutoSave(true);
     });
-  }, [autoSaveRef, autoSaveToFile, setAutoSaveToFile]);
+  }, [autoSaveRef, canPrepareAutoSave]);
 
   return (
     <div ref={rootRef} className="title-bar" data-tauri-drag-region style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}>
@@ -137,7 +153,7 @@ export function TitleBar() {
             role="switch"
             aria-checked={autoSaveActive}
             aria-label={tCommon('autosave.label')}
-            disabled={questionPending || !autoSaveRef}
+            disabled={questionPending || (!autoSaveRef && !canPrepareAutoSave)}
             title={autoSaveTitle}
             onClick={toggleAutoSave}
             data-ops-autosave
@@ -145,6 +161,20 @@ export function TitleBar() {
             <span>{tCommon('autosave.label')}</span>
             <span className="title-bar-autosave-track" aria-hidden><span /></span>
           </button>
+          {offerAutoSave && createPortal(
+            <ConfirmDialog
+              message={tCommon('autosave.offer')}
+              confirmLabel={tCommon('autosave.accept')}
+              cancelLabel={tCommon('autosave.decline')}
+              requireButtonFocus
+              onCancel={() => setOfferAutoSave(false)}
+              onConfirm={() => {
+                applySetting('autoSaveByDefault', true, saveAutoSaveByDefault);
+                setOfferAutoSave(false);
+              }}
+            />,
+            document.body,
+          )}
 
           <div className="quick-access-separator" />
 

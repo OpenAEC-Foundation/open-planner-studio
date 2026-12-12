@@ -8,16 +8,22 @@ You work a long session on one schedule, or you keep forgetting to save, and you
 
 ## Steps
 
-1. If the project has no file yet, first save it once with *Home › File › Save As*. As long as there is no file, the switch is grey and the tooltip says: *Save this project first to use AutoSave.*
-2. At the top left in the bar at the top, click the *AutoSave* switch. When it is on, the tooltip says: *AutoSave is on: changes are written to this file.*
+1. Save a new project once with *Home › File › Save As*. If the switch is already on, AutoSave starts once you have a writable file.
+2. If *AutoSave* is off, click the switch at the top left of the title bar.
 3. Keep working. As soon as your project has changes, the app writes it to your file, without a window and at most once every ten seconds. The *Unsaved* marker then disappears by itself.
 4. If you want to stop, click the switch once more. The tooltip then says: *AutoSave is off. Crash recovery remains active.*
 
-Chrome and Edge first let you only read a file that you opened. The switch does nothing there until you have saved once with *Save* (Ctrl+S) and the browser has given permission to write. After that you can turn it on. In Firefox the switch stays grey: the app cannot write into your file there.
+Chrome and Edge need permission to write. If necessary, save once with Ctrl+S and grant permission. Browsers that can only download files, such as Firefox, cannot update your file automatically.
+
+## Turn on AutoSave by default
+
+Go to [Workspace](settings://autoSaveByDefault) and select *Turn on AutoSave by default*. This applies to projects you create or open from then on. Save files on the site yourself with Ctrl+S.
+
+The third time you turn on AutoSave yourself, the app offers this option once. Choose *Turn on by default* or *No thanks*. Either way, AutoSave stays on for the current project.
 
 ## Pitfalls and what the app does then
 
-**The switch belongs to one project.** Every tab has its own state. After opening a project it is always off, and the app does not remember it for a next time.
+**The switch applies to one project.** Each tab keeps its own setting. AutoSave is off after crash recovery.
 
 **AutoSave only writes to the file the project already has.** If you choose *Save As*, it writes to the new file from then on. The app only writes if there are changes.
 
@@ -31,9 +37,9 @@ Chrome and Edge first let you only read a file that you opened. The switch does 
 
 **A file with a building model has its own rhythm.** This only applies when the experimental setting *Open IFC with a building model* is on (see [App settings](docs://ref-instellingen)). Such a file is large, so the app only writes it after you made no change for 30 seconds, and if you keep working without a pause, at most 5 minutes after your first change. Typing in a table cell also counts as working, even before you press Enter. If saving takes long, the app waits longer afterwards, so that saving takes at most a tenth of the time. If you press Ctrl+S, choose *Save As*, export, or close a tab or the app in the meantime, that goes first: auto-save then stops without writing anything and tries again after the next 30 seconds of rest. If the app was already replacing the file, it finishes that first and your action follows right after. Auto-save of your other open files waits in the meantime and follows right after that save; with a large model that can take up to about 20 seconds. If saving would make an anchor of a dependent project too tight, auto-save skips the file; Ctrl+S then asks you. If another program changed the file in the meantime, or the app cannot replace it safely in that location, one message says that auto-save has stopped; it starts again when you save yourself or choose another file.
 
-**After a recovery in the browser the switch is grey again.** A project that you get back in the browser after a crash is no longer linked to its file. Save it once, and the switch works again. See [Recovering after a crash](docs://howto-herstellen-na-een-crash).
+**AutoSave is off after recovery in the browser.** Check the recovered project and save it yourself to the file you want to use. See [Recovering after a crash](docs://howto-herstellen-na-een-crash).
 
-**A project from another format has no file.** A CSV, XML, `.mpp` or `.xer` file only gets an IFC file when you save. After that you can turn on AutoSave.
+**A project from another format has no file.** A CSV, XML, `.mpp` or `.xer` file only gets an IFC file when you save.
 
 ## See also
 

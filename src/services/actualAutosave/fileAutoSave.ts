@@ -385,8 +385,9 @@ export function createFileAutoSaveController(deps: {
    *  schrijft (IFC2X3), dan zou automatisch opslaan het bestandstype stil veranderen. Dan wacht het bestand op het eerste
    *  expliciete opslaan, met de vraag. Crashherstel loopt gewoon door. */
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
-    settleRefusal(id, payload, autoSaveRef(payload));
-    return payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
+    const target = autoSaveRef(payload);
+    settleRefusal(id, payload, target);
+    return !!target && payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
   };
 
   /** Doet dit document zonder gebouwmodel mee met de gewone tik? Dezelfde toets bij de keuze (`listPlain`) en bij de beurt

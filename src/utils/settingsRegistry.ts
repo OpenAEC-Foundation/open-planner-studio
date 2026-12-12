@@ -120,6 +120,7 @@ export const SETTINGS: SettingDescriptor[] = [
   setting({ key: 'autoCalcCPM', field: 'autoCalcCPM', parse: parseBoolean }),
 
   setting({ key: 'autoFitColumns', field: 'autoFitColumns', parse: parseBoolean }),
+  setting({ key: 'autoSaveByDefault', field: 'autoSaveByDefault', parse: parseBoolean }),
 
   setting({ key: 'dateNotation', field: 'dateNotation', parse: parseEnum(DATE_NOTATIONS) }),
   setting({ key: 'timeNotation', field: 'timeNotation', parse: parseEnum(TIME_NOTATIONS) }),
