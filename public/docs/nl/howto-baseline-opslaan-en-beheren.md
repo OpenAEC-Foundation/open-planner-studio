@@ -34,6 +34,8 @@ Elke baseline heeft een eigen kleur: de actieve is grijs, de tweede cyaan en de 
 
 De keuze hoort bij het project: de app bewaart hem in het projectbestand, en Ctrl+Z maakt een wijziging ongedaan. Het rapport tekent dezelfde strook als *Baseline-overlay tonen* aan staat.
 
+De titel van het *Variance-rapport* en de PDF vermeldt de actieve baseline. Extra lijnen in de Gantt veranderen die keuze niet. Een nieuwe taak heeft geen baseline-datums. Een vervallen taak heeft geen huidige datums. In beide gevallen staat er een streepje bij de afwijking. In de tabel blijft elke afwijkingskolom gekoppeld aan de baseline in de kolomkop.
+
 ### Een baseline hernoemen
 
 Pas in de lijst de naam aan. De wijziging geldt meteen; je hoeft niet op *Opslaan* te klikken.

@@ -6,7 +6,7 @@ import { computeVariance, type VarianceResult, type VarianceStatus } from '@/eng
 import { useTaskIdDateText } from '@/hooks/displayDate';
 import { formatSignedReportNumber } from '@/utils/reportNumber';
 
-export function useVarianceResult(): VarianceResult {
+export function useVarianceResult(): VarianceResult & { baselineName?: string } {
   const tasks = useAppStore(s => s.tasks);
   const cpmResult = useAppStore(s => s.cpmResult);
   const baselines = useAppStore(s => s.baselines);
@@ -18,7 +18,7 @@ export function useVarianceResult(): VarianceResult {
     if (!active) return { rows: [] };
     const cal = new CalendarEngine(calendar);
     const currentEnd = cpmResult && !cpmResult.error ? cpmResult.projectEnd : undefined;
-    return computeVariance(tasks, active, cal, currentEnd);
+    return { ...computeVariance(tasks, active, cal, currentEnd), baselineName: active.name };
   }, [tasks, cpmResult, baselines, activeBaselineId, calendar]);
 }
 
@@ -37,9 +37,8 @@ export function fmtDelta(v: number | undefined, locale?: string): string {
   return formatSignedReportNumber(v, locale);
 }
 
-export function VarianceReport() {
+export function VarianceReport({ rows }: Pick<VarianceResult, 'rows'>) {
   const { t, i18n } = useTranslation('report');
-  const { rows } = useVarianceResult();
   const taskDate = useTaskIdDateText();
 
   return (
