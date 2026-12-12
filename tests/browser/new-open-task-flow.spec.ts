@@ -391,13 +391,17 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   await expect(page.locator('[data-ops-close-dialog]')).toBeHidden();
   expect((await state(page)).activeDocumentId).toBe(copy.id);
   expect(await dirty()).toBe(true);
+  const names = new Set<string>();
   const downloadVariant = async (shortcut: string, task: string) => {
     const downloaded = page.waitForEvent('download');
     if (shortcut !== 'close') await page.keyboard.press(shortcut);
     else await closeVariant();
     const file = await downloaded;
     expect(Buffer.byteLength(file.suggestedFilename())).toBeLessThanOrEqual(240);
-    expect(file.suggestedFilename()).toMatch(/ \(variant 2\)\.ifc$/);
+    expect(file.suggestedFilename()).toMatch(/ \(variant 2\) - [a-z0-9]+\.ifc$/);
+    expect(names.has(file.suggestedFilename())).toBe(false);
+    names.add(file.suggestedFilename());
+    await expect(receipt).toHaveAccessibleName(`I checked that “${file.suggestedFilename()}” finished downloading.`);
     expect(readFileSync((await file.path())!, 'utf8')).toContain(task);
     expect(await page.evaluate(() => window.__OPS__!.store.getState().fileHandle)).toBeNull();
     await expect(confirmDownload).toBeDisabled();
@@ -409,7 +413,17 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   };
   await downloadVariant('Control+Shift+s', 'IFCTASK');
   await rename('Twee ploegen');
+  await page.evaluate(() => {
+    document.documentElement.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied'));
+  });
+  await page.locator('.ribbon-tab').filter({ hasText: /^View$/ }).click();
+  await page.getByRole('button', { name: 'Presentation', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.presentationMode)).toBe(true);
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
   await downloadVariant('Control+s', 'Twee ploegen');
+  await page.keyboard.press('F11');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.presentationMode)).toBe(false);
+  await page.locator('[data-ops-ribbon-tab="start"]').click();
   await page.locator(`[data-ops-tab="${main}"]`).click();
   expect((await state(page)).tasks[0].name).toBe('Eén ploeg');
   await rename('Nieuwe afspraak');
@@ -426,7 +440,8 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   await page.getByRole('button', { name: 'Create backup' }).click();
   const saved = await download;
   expect(Buffer.byteLength(saved.suggestedFilename())).toBeLessThanOrEqual(240);
-  expect(saved.suggestedFilename()).toMatch(/ - backup\.ifc$/);
+  expect(saved.suggestedFilename()).toMatch(/ - backup - [a-z0-9]+\.ifc$/);
+  await expect(receipt).toHaveAccessibleName(`I checked that “${saved.suggestedFilename()}” finished downloading.`);
   await expect(promote).toBeDisabled();
   await page.getByRole('checkbox', { name: /finished downloading/ }).check();
   await promote.click();

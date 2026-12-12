@@ -363,6 +363,21 @@ function AppContent() {
   const railHasPanel = showPropertiesPanel || (showResourcePanel && resourcePanelDocked) || showWarningsPanel
     || showScheduleShiftPanel;
 
+  const fileQuestions = (
+    <>
+      {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
+      <SiteOpenDialog />
+      <SiteSaveDialog />
+      {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
+      <IfcSchemaQuestionDialog />
+      <PlanOnlyQuestionDialog />
+      {pendingVariantDownload && <VariantDownloadDialog file={pendingVariantDownload} />}
+      <ForeignChangesQuestionDialog />
+      {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
+      {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+    </>
+  );
+
   // Presentation mode: één wrapper-conditie i.p.v. losse `&& !presentationMode`-
   // guards door de hele boom — alle chrome (TitleBar/Ribbon/tabbar/brand-strip/rechterpaneel/
   // StatusBar/Backstage) valt weg; alleen de Gantt-kaart full-bleed (+ mini-map, indien aan) blijft.
@@ -374,6 +389,7 @@ function AppContent() {
           <GanttWorkspace />
         </div>
         <PresentationHint />
+        <Suspense fallback={null}>{fileQuestions}</Suspense>
         {/* Gebruikersmeldingen — óók in de presentatiemodus: hier is verder geen
             chrome, dus een stille opslaafout mag juist niet onzichtbaar worden. */}
         <NotificationHost />
@@ -549,16 +565,7 @@ function AppContent() {
         {/* "Taak wordt een samenvattingstaak": rendert alleen bij `ui.pendingPhaseAssignmentQuestion`; stapelt
             boven "Taak bewerken". */}
         <PhaseAssignmentDialog />
-        {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
-        <SiteOpenDialog />
-        <SiteSaveDialog />
-        {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
-        <IfcSchemaQuestionDialog />
-        <PlanOnlyQuestionDialog />
-        {pendingVariantDownload && <VariantDownloadDialog file={pendingVariantDownload} />}
-        <ForeignChangesQuestionDialog />
-        {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
-        {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+        {fileQuestions}
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />
