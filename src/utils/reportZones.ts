@@ -1,3 +1,6 @@
+import type { ProjectLogo } from '@/types/project';
+import type { ReportLogoSize } from './houseStyle';
+
 export const REPORT_FIELDS = [
   'empty', 'logo', 'projectName', 'projectInfo', 'projectPrint', 'period', 'company', 'author',
   'contact', 'reportType', 'statusDate', 'printed', 'pageNumber',
@@ -9,7 +12,12 @@ export const REPORT_BANDS = ['header', 'footer'] as const;
 export type ReportBand = typeof REPORT_BANDS[number];
 export type ZoneAddress = { band: ReportBand; position: ZonePosition };
 
-export interface BandLayout extends Record<ZonePosition, ReportField> {
+export const MAX_ZONE_TEXT_LENGTH = 58;
+export type ZoneContent = ReportField
+  | { kind: 'text'; text: string }
+  | { kind: 'image'; image: ProjectLogo; size: ReportLogoSize };
+
+export interface BandLayout extends Record<ZonePosition, ZoneContent> {
   visible: boolean;
   cuts: [number, number];
 }
@@ -75,8 +83,12 @@ export function swapZones(zones: ReportZones, from: ZoneAddress, to: ZoneAddress
   return next;
 }
 
-export function assignZone(zones: ReportZones, to: ZoneAddress, field: ReportField): ReportZones {
-  if (field !== 'empty') {
+export function hasCustomZones(zones: ReportZones) {
+  return REPORT_BANDS.some(band => ZONE_POSITIONS.some(position => typeof zones[band][position] !== 'string'));
+}
+
+export function assignZone(zones: ReportZones, to: ZoneAddress, field: ZoneContent): ReportZones {
+  if (typeof field === 'string' && field !== 'empty') {
     for (const band of REPORT_BANDS) {
       if (band !== to.band && field !== 'logo' && field !== 'pageNumber') continue;
       const position = ZONE_POSITIONS.find(key => zones[band][key] === field);

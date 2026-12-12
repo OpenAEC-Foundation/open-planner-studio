@@ -8,6 +8,7 @@ import { computeHighResScale } from '@/utils/miniPdf';
 import { ensureReportFontLoaded, getArabicFontBytes, getInterFontBytes, getReportFontBytes } from '@/services/pdf/fontLoader';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { RTL_LOCALES, type Locale } from '@/i18n/config';
+import { REPORT_BANDS, ZONE_POSITIONS } from '@/utils/reportZones';
 import { loadReportImage } from '@/services/pdf/reportImages';
 import { ganttTileOptions } from '@/services/print/reportPaperModel';
 
@@ -39,7 +40,16 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
     RTL_LOCALES.includes((options.locale ?? '') as Locale) ? 'rtl' : 'ltr';
 
   await ensureReportFontLoaded(fontId);
-  await loadReportImage(input.options.logo);
+  const images = [loadReportImage(options.logo)];
+  for (const band of REPORT_BANDS) {
+    const layout = options.zones?.[band];
+    if (!layout?.visible) continue;
+    for (const position of ZONE_POSITIONS) {
+      const field = layout[position];
+      if (typeof field !== 'string' && field.kind === 'image') images.push(loadReportImage(field.image));
+    }
+  }
+  await Promise.all(images);
 
   const exportRaster = (): Uint8Array => {
     const exportCanvas = document.createElement('canvas');

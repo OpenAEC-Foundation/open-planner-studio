@@ -3,22 +3,29 @@ import { useTranslation } from 'react-i18next';
 import type { PageRegions, PaperRect } from '@/services/print/reportPaper';
 import {
   MIN_ZONE_PERCENT, REPORT_BANDS, ZONE_POSITIONS, resizeZone, swapZones, zoneEdges,
-  type BandLayout, type ReportBand, type ReportField, type ReportZones, type ZoneAddress, type ZonePosition,
+  type BandLayout, type ReportBand, type ZoneContent, type ReportZones, type ZoneAddress, type ZonePosition,
 } from '@/utils/reportZones';
+import type { ImageFailure, ImageTarget } from './useZoneImages';
 
-export type BandSelection = { band: ReportBand | 'legend'; position: ZonePosition };
+export type ZoneEditor = 'field' | 'text' | 'image';
+export type BandSelection = { editor?: ZoneEditor; band: ReportBand | 'legend'; position: ZonePosition };
 export interface ZoneControls {
   zones: ReportZones;
   selection: BandSelection;
   selectBand: (selection: BandSelection) => void;
   change: (zones: ReportZones) => void;
+  pickImage: (address: ZoneAddress, target: ImageTarget) => void;
+  pending: boolean;
+  refusal: ImageFailure | null;
+  hasLogo: boolean;
 }
 
 export const ZoneContext = createContext<ZoneControls | null>(null);
 
 export function useZoneLabels() {
   const { t } = useTranslation('report');
-  const label = (field: ReportField) => {
+  const label = (field: ZoneContent) => {
+    if (typeof field !== 'string') return t(field.kind === 'image' ? 'studio.zones.image' : 'studio.zones.text');
     switch (field) {
       case 'company': case 'contact': case 'logo': return t(`studio.headerFooter.${field}`);
       case 'statusDate': return t('tableReports.statusDate');
@@ -78,6 +85,8 @@ export function ZoneStrip({ controls, band, drag }: {
   };
   const selectOrSwap = (to: ZoneAddress, from: ZoneAddress) => {
     if (from.band !== to.band || from.position !== to.position) change(swapZones(zones, from, to));
+    const clicked = from.band === to.band && from.position === to.position;
+    if (clicked && zones[to.band][to.position] === 'logo' && !controls.hasLogo) controls.pickImage(to, 'logo');
     selectBand(to);
   };
 
@@ -90,6 +99,10 @@ export function ZoneStrip({ controls, band, drag }: {
         const here = { band, position };
         const target = drag?.current?.to;
         const chosen = selection.band === band && selection.position === position;
+        const content = old[position];
+        const prompt = content === 'logo' && !controls.hasLogo ? t('studio.zones.pickLogo')
+          : content === 'empty' ? t('studio.zones.choose')
+          : typeof content !== 'string' && content.kind === 'text' && !content.text.trim() ? t('studio.zones.type') : '';
         const full = t('studio.zones.fieldPosition', { position: address(here), field: label(old[position]) });
         return (
           <button type="button" key={position} className="rs-zone-slot" aria-label={full} title={full}
@@ -115,6 +128,7 @@ export function ZoneStrip({ controls, band, drag }: {
               drag.set(null);
             }}
             onLostPointerCapture={() => drag?.set(null)}>
+            {drag && prompt && <span className="rs-zone-invite"><span aria-hidden="true">+</span> <span>{prompt}</span></span>}
             {!drag && (
               <>
                 <span className="rs-zone-place" dir="auto">{place(position)}</span>

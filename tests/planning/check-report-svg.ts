@@ -252,6 +252,29 @@ for (const [label, options] of variants) {
         `blad ${i + 1}: nummer in het gekozen vak of in de marge als de voet ontbreekt`);
     }
   }
+  const annotated = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Project', baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, logo: wideLogo, showLegend: true,
+    zones: {
+      header: {
+        visible: true, left: 'logo', center: { kind: 'text', text: 'Ter controle\nA & B' },
+        right: { kind: 'image', image: fixtureLogo('image/jpeg'), size: 'large' }, cuts: [30, 70],
+      },
+      footer: {
+        visible: true, left: { kind: 'image', image: fixtureLogo('image/png'), size: 'small' },
+        center: 'pageNumber', right: { kind: 'text', text: 'Revisie C\n<concept>' }, cuts: [35, 65],
+      },
+    },
+  }), true, true, metrics);
+  const annotatedSheets = annotated.layout.cols * annotated.layout.rows;
+  for (let i = 0; i < annotatedSheets; i++) {
+    const svg = reportPageSvg(annotated.recording, annotated.layout, i);
+    ok((svg.match(/<image /g) ?? []).length === 3 && svg.includes('data:image/jpeg'),
+      `eigen afbeeldingen en projectlogo passen op blad ${i + 1}`);
+    for (const text of ['Ter controle', 'A &amp; B', 'Revisie C', '&lt;concept&gt;', `${i + 1} / ${annotatedSheets}`]) {
+      ok(svg.split('>' + text + '</text>').length === 2, `eigen regels en bladnummer op blad ${i + 1} staan elk één keer op papier (${text})`);
+    }
+  }
+
   const hidden = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Zonder kop', baseOptions({
     logo, showLegend: false, zones: {
       header: { ...DEFAULT_REPORT_ZONES.header, visible: false },

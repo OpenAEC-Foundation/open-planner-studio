@@ -106,9 +106,17 @@ The app keeps a copy on this device and puts the font in the PDF. Anyone who ope
 
 Click the header, footer or legend on the Gantt chart printout. The *Header and footer* step opens at the part you clicked.
 
-1. In *Header* or *Footer*, choose a box under *Position and width*. Choose its *Content*. For a logo on the left, the project name in the centre and the status date on the right, choose *Logo*, *Project name* and *Status date* in turn.
-2. Drag one box onto another on the page to swap their contents. You can also use *Move to*. Drag the dividers to adjust widths. In the sidebar, press Tab to reach a divider and move it with the arrow keys.
-3. Choose *Legend*. *Automatic* follows the colours and symbols of the report. With *Custom* you can keep the weekend shading and leave out its explanation. Choose *Bar colours* to explain the colours by resource when you colour the bars by resource.
+Click a box on the page or select it under *Position and width*. Each of the three boxes in the header and footer offers the same choices.
+
+- Choose *Project field* and select *Project name*, *Status date* or *Logo*, for example. Click *Choose logo* in an empty logo box to add your company logo to the project.
+- Choose *Text* for up to two lines and 58 characters. Try *For construction* with *Revision B* on the second line. Check that the text fits on the page.
+- Choose *Image* to add a separate image, such as a client stamp. Pick its size below the image. Your company logo can stay in another box.
+
+Drag one box onto another on the page to swap their contents. You can also use *Move to*. Drag the dividers to adjust widths. In the sidebar, press Tab to reach a divider and move it with the arrow keys.
+
+Choose *Legend*. *Automatic* follows the colours and symbols of the report. With *Custom* you can keep the weekend shading and leave out its explanation. Choose *Bar colours* to explain the colours by resource when you colour the bars by resource.
+
+The PDF includes your text and images. The app keeps them and their layout in the project tab until you close the project. They stay out of the project file and other projects’ reports. Your company logo is part of the project file.
 
 Use *Edit house style* to change this project’s details. Use *Copy house style…* to preview and copy a style from another project. See [Setting up a house style](docs://howto-huisstijl-instellen).
 

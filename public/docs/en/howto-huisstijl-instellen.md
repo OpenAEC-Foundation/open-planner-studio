@@ -33,7 +33,7 @@ The author, report layout and default for new projects stay the same.
 
 **A logo that is too large.** A logo may be at most 1200 pixels per side and 192 KB. If it is larger, the app scales it down. If it is still too large after that, the app says so and the old logo stays. A photo is sometimes kept as JPEG to stay within the limit.
 
-**An empty box.** You can reserve a box for the logo before the project has one. Choose the size once the project has a logo.
+**An empty logo box.** In *Header and footer*, click *Choose logo* to add a logo to this project. Choose *Image* to use a stamp or a second logo just for this report.
 
 **A large logo takes space.** The logo keeps its proportions and fits inside its box. With *Large*, fewer tasks may fit on a page. Drag the divider to give a wide logo more room.
 

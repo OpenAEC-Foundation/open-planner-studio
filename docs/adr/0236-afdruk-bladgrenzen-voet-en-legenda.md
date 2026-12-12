@@ -14,6 +14,12 @@ typelaag) krijgt geen eigen overgang, anders stond de typekop alleen op een verd
   verhoudingen zijn percentages met minimaal 12% per vak. De vakken staan in `ops-reportSettings` als `zones`,
   net als de papierkeuze op dit apparaat. Een oud `logoPosition: left` wordt een linker logovak. De projectgegevens
   zelf reizen met het project mee (ADR 1410). Er is geen extra bestandsformaat.
+- Zodra een vak een eigen tekst (maximaal twee regels en 58 tekens) of losse afbeelding bevat, hoort
+  de hele vakindeling bij dat geopende document. `DocumentEntry.reportZones` houdt die indeling bij een
+  tabwissel vast. De indeling vervalt bij sluiten of vervangen van het document. Een stempel of revisietekst
+  van de ene opdrachtgever kan zo niet op een rapport van een andere opdrachtgever terechtkomen.
+  De losse afbeeldingen volgen de grenzen voor het bedrijfslogo. De PDF bevat de gekozen inhoud, zonder
+  die op te nemen in apparaatinstellingen, de huisstijl of een projectbestand.
 - `footerLayoutWidth` geeft kop, voet en legenda de beschikbare breedte van één blad. Het papier
   (`reportPaperModel.ts`) en de vector-PDF (`paginateVector.ts`) bepalen de tweede slag via
   `footerRelayoutWidth`, de rasterexport (`exportGanttReportPdf.ts`) via `footerLayoutWidthFor`. De tweede

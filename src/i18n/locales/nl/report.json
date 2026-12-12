@@ -706,7 +706,7 @@
       "printed": "Afdrukdatum",
       "field": "Inhoud",
       "move": "Verplaatsen naar",
-      "guide": "Sleep vakken op het papier om ze te wisselen. Verplaats een scheidslijn met de muis of de pijltjestoetsen.",
+      "guide": "Klik op een vak om het te vullen. Versleep de vakken om ze te wisselen. Verplaats een scheidslijn met de muis of de pijltjestoetsen.",
       "missing": "Dit veld is nog leeg in het project.",
       "showLegend": "Legenda tonen",
       "auto": "Automatisch",
@@ -729,7 +729,21 @@
       "widths": "Plaats en breedte",
       "divide": "Grens tussen {{left}} en {{right}}",
       "perPage": "Op elk blad",
-      "appearsLater": "Zodra dit onderdeel zichtbaar is in de planning, geldt je keuze ook voor de legenda."
+      "appearsLater": "Zodra dit onderdeel zichtbaar is in de planning, geldt je keuze ook voor de legenda.",
+      "projectField": "Projectveld",
+      "text": "Tekst",
+      "image": "Afbeelding",
+      "pickLogo": "Logo kiezen",
+      "choose": "Inhoud kiezen",
+      "type": "Tekst typen",
+      "example": "Voor uitvoering\nRevisie B · 12 mei 2027",
+      "lines": "Maximaal twee regels",
+      "replaceImage": "Andere afbeelding…",
+      "chooseImage": "Afbeelding kiezen…",
+      "clear": "Wissen",
+      "tooLarge": "De afbeelding is ook na verkleinen groter dan 192 kB. Kies een eenvoudiger afbeelding.",
+      "imageSize": "Grootte van de afbeelding",
+      "session": "Eigen tekst en losse afbeeldingen komen in de PDF. Ze blijven hier tot je het project sluit."
     }
   },
   "customFont": {

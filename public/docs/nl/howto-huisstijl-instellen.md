@@ -33,7 +33,7 @@ De auteur, de indeling van het rapport en de standaard voor nieuwe projecten bli
 
 **Een te groot logo.** Een logo mag hoogstens 1200 pixels per zijde en 192 KB zijn. Is het groter, dan verkleint de app het. Blijft het daarna te groot, dan meldt de app dat en blijft het oude logo staan. Een foto wordt soms als JPEG bewaard om binnen de grens te blijven.
 
-**Een leeg vak.** Je kunt een vak reserveren voor een logo zonder dat het project er al een heeft. Het formaat kies je zodra het project een logo heeft.
+**Een leeg logovak.** Klik in *Kop en voet* op *Logo kiezen* om het logo van dit project toe te voegen. Kies *Afbeelding* als je alleen voor dit rapport een stempel of een tweede logo wilt gebruiken.
 
 **Een groot logo kost ruimte.** Het logo behoudt zijn verhoudingen en blijft binnen het vak. Bij *Groot* passen er soms minder taken op een blad. Sleep de scheidslijn om een breed logo meer ruimte te geven.
 

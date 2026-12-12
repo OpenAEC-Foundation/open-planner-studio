@@ -1,10 +1,10 @@
 import { PRINT_PALETTE as COLORS } from '@/engine/renderer/themePalette';
-import { ellipsize } from '@/engine/renderer/textFit';
+import { ellipsize, wrapText } from '@/engine/renderer/textFit';
 import type { Draw2D } from '@/services/pdf/draw2d';
 import { diffCalendarDays, parseDate } from '@/utils/dateUtils';
 import { displayDate, displayDateTime } from '@/utils/displayDate';
 import type { ReportLogoSize } from '@/utils/houseStyle';
-import { ZONE_POSITIONS, zoneEdges, type BandLayout, type ReportBand, type ReportField, type ReportZones, type ZonePosition } from '@/utils/reportZones';
+import { ZONE_POSITIONS, zoneEdges, type BandLayout, type ReportBand, type ReportField, type ReportZones, type ZoneContent, type ZonePosition } from '@/utils/reportZones';
 import { statusDateAsUsed } from '@/utils/statusDateTime';
 import type { PrintOptions } from './printPreview';
 import type { PageNumberAnchor } from './tileLayout';
@@ -16,10 +16,18 @@ export interface BandMetrics {
   font(size: number, bold?: boolean): string;
 }
 
+function imageIn(field: ZoneContent, options: PrintOptions) {
+  if (typeof field !== 'string') return field.kind === 'image' ? field : undefined;
+  if (field === 'logo' && options.logo) return { image: options.logo, size: options.logoSize ?? 'medium' };
+}
+
 export function bandHeight(layout: BandLayout, band: ReportBand, options: PrintOptions) {
   if (!layout.visible) return 0;
   const fields = ZONE_POSITIONS.map(pos => layout[pos]);
-  const logoHeight = fields.includes('logo') && options.logo ? LOGO_HEIGHT[options.logoSize ?? 'medium'] + 16 : 0;
+  const logoHeight = Math.max(...fields.map(field => {
+    const item = imageIn(field, options);
+    return item ? LOGO_HEIGHT[item.size] + 16 : 0;
+  }));
   const textHeight = band === 'header' || fields.includes('projectInfo') ? 64 : options.showLegend ? 32 : 50;
   return Math.max(textHeight, logoHeight);
 }
@@ -78,6 +86,16 @@ export function numberAnchor(zones: ReportZones, boxes: Record<ReportBand, BandB
   return undefined;
 }
 
+function shortLines(d: Draw2D, m: BandMetrics, value: string, room: number): BandLine[] {
+  const text = value.trim();
+  if (!text) return [];
+  d.font = m.font(10, true);
+  const parts = text.includes('\n') ? text.split('\n') : wrapText(d, text, room);
+  const lines: BandLine[] = [{ text: parts[0] ?? '', size: 10, bold: true }];
+  if (parts.length > 1) lines.push({ text: parts.slice(1).join(' '), size: 9 });
+  return lines;
+}
+
 export function drawBand(
   d: Draw2D, m: BandMetrics, band: ReportBand, layout: BandLayout, box: BandBox,
   fields: Record<ReportField, BandLine[]>, options: PrintOptions,
@@ -99,15 +117,17 @@ export function drawBand(
   for (const pos of ZONE_POSITIONS) {
     const field = layout[pos];
     const { x, y, room } = zoneBox(layout, pos, box, m);
-    if (field === 'logo' && options.logo) {
-      const logo = options.logo;
-      const scale = Math.min(m.s(LOGO_HEIGHT[options.logoSize ?? 'medium']) / logo.height, room / logo.width);
+    const item = imageIn(field, options);
+    if (item) {
+      const logo = item.image;
+      const scale = Math.min(m.s(LOGO_HEIGHT[item.size]) / logo.height, room / logo.width);
       const w = logo.width * scale;
       const h = logo.height * scale;
       d.drawImage(logo, x - (pos === 'center' ? w / 2 : pos === 'right' ? w : 0), y - h / 2, w, h);
       continue;
     }
-    const lines = fields[field].filter(line => line.text);
+    const lines = typeof field === 'string' ? fields[field].filter(line => line.text)
+      : field.kind === 'text' ? shortLines(d, m, field.text, room) : [];
     d.textAlign = pos;
     const step = m.s(lines.length > 2 || header ? 16 : 13);
     for (const [index, line] of lines.entries()) {

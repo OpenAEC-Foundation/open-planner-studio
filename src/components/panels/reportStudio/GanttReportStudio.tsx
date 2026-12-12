@@ -5,6 +5,7 @@ import { useAppStore } from '@/state/appStore';
 import { Select } from '@/components/common/Select';
 import { HelpButton } from '@/components/common/HelpButton';
 import { ReportBandEditor } from './ReportBandEditor';
+import { useZoneImages } from './useZoneImages';
 import { ZoneContext, type BandSelection, type ZoneControls } from './PaperZones';
 import { REPORT_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { ensureReportFontLoaded, loadReportTextMetrics } from '@/services/pdf/fontLoader';
@@ -346,9 +347,11 @@ export function GanttReportStudio() {
   const fabRef = useRef<HTMLButtonElement>(null);
 
   const [selection, selectBand] = useState<BandSelection>({ band: 'header', position: 'left' });
+  const changeZones = useCallback<ZoneControls['change']>(zones => patch({ zones }, 'zones'), [patch]);
+  const { picker, pickImage, pending, refusal } = useZoneImages(settings.zones, changeZones);
   const zoneControls = useMemo<ZoneControls>(() => ({
-    zones: settings.zones, selection, selectBand, change: zones => patch({ zones }, 'zones'),
-  }), [settings.zones, selection, patch]);
+    zones: settings.zones, selection, selectBand, change: changeZones, pickImage, pending, refusal, hasLogo: !!project.logo,
+  }), [settings.zones, selection, changeZones, pickImage, pending, refusal, project.logo]);
 
   const openStepFromPaper = useCallback((pick: PaperPick) => {
     if (pick.target === 'header' || pick.target === 'footer') {
@@ -1196,6 +1199,7 @@ export function GanttReportStudio() {
         </button>
       )}
 
+      {picker}
       <ZoneContext.Provider value={activeStep === 'headerFooter' ? zoneControls : null}>
         <StudioPaper
           input={paperInput}

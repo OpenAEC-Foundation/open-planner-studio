@@ -1,3 +1,4 @@
+import type { ReportZones } from '@/utils/reportZones';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
 import { castDraft } from 'immer';
@@ -58,6 +59,7 @@ export type { DocumentPayload, RecoveryDocInput } from '../documentContract';
 
 interface DocumentEntry {
   id: string;
+  reportZones?: ReportZones;
   payload: DocumentPayload | null;
   pendingWorkRuleSettle?: CalendarLibrarySettle;
   saveState?: DocumentSaveState;
@@ -93,6 +95,7 @@ export interface DocumentInfo {
 export interface DocumentSlice {
   documents: DocumentEntry[];
   activeDocumentId: string;
+  setReportZones: (zones: ReportZones | undefined) => void;
   newDocument: () => string;
   duplicateDocument: (name?: string) => string;
   switchDocument: (id: string) => void;
@@ -225,6 +228,13 @@ function initialDocumentRegistry(): Pick<DocumentSlice, 'documents' | 'activeDoc
 
 export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
   ...initialDocumentRegistry(),
+
+  setReportZones: zones => set(s => {
+    const entry = s.documents.find(d => d.id === s.activeDocumentId);
+    if (!entry) return;
+    if (zones) entry.reportZones = zones;
+    else delete entry.reportZones;
+  }),
 
   newDocument: () => {
     runtime.finishPendingTextEdits();

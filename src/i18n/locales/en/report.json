@@ -706,7 +706,7 @@
       "printed": "Print date",
       "field": "Content",
       "move": "Move to",
-      "guide": "Drag boxes on the page to swap them. Move a divider with the mouse or the arrow keys.",
+      "guide": "Click a box to fill it. Drag boxes to swap them. Move a divider with the mouse or arrow keys.",
       "missing": "This field is empty in this project.",
       "showLegend": "Show legend",
       "auto": "Automatic",
@@ -729,7 +729,21 @@
       "widths": "Position and width",
       "divide": "Divider between {{left}} and {{right}}",
       "perPage": "On each page",
-      "appearsLater": "Your choice applies as soon as this item appears in the chart."
+      "appearsLater": "Your choice applies as soon as this item appears in the chart.",
+      "projectField": "Project field",
+      "text": "Text",
+      "image": "Image",
+      "pickLogo": "Choose logo",
+      "choose": "Choose content",
+      "type": "Type text",
+      "example": "For construction\nRevision B · 12 May 2027",
+      "lines": "Up to two lines",
+      "replaceImage": "Replace image…",
+      "chooseImage": "Choose image…",
+      "clear": "Clear",
+      "tooLarge": "The image still exceeds 192 KB after resizing. Choose a simpler image.",
+      "imageSize": "Image size",
+      "session": "Your text and added images appear in the PDF and stay here until you close the project."
     }
   },
   "customFont": {
