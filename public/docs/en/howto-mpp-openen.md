@@ -23,7 +23,7 @@ If the file contains tasks with splits, leveling or a resource-driven schedule, 
 - external tasks from another project: the app reads them as a normal task;
 - baselines: from an `.mpp` the app takes over no baseline, from MS Project XML only Baseline 0 of tasks, and of that only the dates and the duration (for a task in hours also the time; not the work and cost, and no baselines of resources and assignments);
 - with MS Project XML: an assignment whose baseline has other dates than its task. The app keeps only the baseline of the task; if they are the same, nothing is lost and the app reports nothing. A different time on the same day also counts as a difference;
-- custom fields with values, such as custom fields, values from a lookup table and outline codes (the app does not count yes/no fields in an `.mpp`);
+- custom fields with values, such as custom fields, values from a lookup table and outline codes (plain task text fields from XML are imported, and the app does not count yes/no fields in an `.mpp`);
 - notes (also a note with only a picture) on resources and assignments, and from an `.mpp` also on tasks (from MS Project XML the note of a task comes along as its description);
 - with MS Project XML: omitted budget amounts on assignments, such as the budget on the project summary task. These are not imported as ordinary costs;
 - hyperlinks;
