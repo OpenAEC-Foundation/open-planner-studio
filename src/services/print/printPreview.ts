@@ -809,6 +809,7 @@ export interface RenderReportResult {
   projectHeaderHeight?: number;
   tableColumnBounds?: { key: string; x: number; w: number }[];
   sheetBoundHeader?: boolean;
+  sheetBoundFooter?: boolean;
 }
 
 export function renderReport(
@@ -996,6 +997,7 @@ export function renderReport(
     breakOffsets, ...(forcedBreakOffsets && forcedBreakOffsets.length > 0 ? { forcedBreakOffsets } : {}),
     ...(assignmentColumnsDropped ? { assignmentColumnsDropped } : {}),
     ...(options.logo ? { sheetBoundHeader: true } : {}),
+    ...(levelHeight > 0 ? { sheetBoundFooter: true } : {}),
     dayWidth: zoom,
   };
 

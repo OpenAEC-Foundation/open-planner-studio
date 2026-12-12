@@ -276,6 +276,28 @@ for (const [label, options] of variants) {
   ok(footerTexts.some(text => text.text.startsWith('Nieuwbouw') && text.text.endsWith('…')), 'huisstijl: de lange projectnaam in de voet wordt ingekort');
 }
 
+{
+  const branch = Array.from({ length: 4 }, (_, i) => ({
+    ...project.tasks.find(t => !t.isSummary && !t.isMilestone)!,
+    id: String(i), name: `Taak ${i}`, isSummary: i < 3,
+    parentId: i ? String(i - 1) : null, childIds: i < 3 ? [String(i + 1)] : [],
+  }));
+  const { layout, recording } = recordReportPaper(branch, [], project.calendar, 'Dak', baseOptions({
+    paperSize: 'A4', orientation: 'portrait', timelineColumns: 2, reportFontScale: 125,
+    tableColumns: [{ key: 'task.name', builtin: 'name' }], taskNameColumnWidth: 380,
+    barColorSelection: { mode: 'wbsLevel' },
+    barColorsLegendLabels: { criticalOutline: 'Kritiek pad (rand)', wbsLevel: level => `WBS-niveau ${level}` },
+  }), true, false, metrics);
+  const levels = recording.ops.filter(op => op.k === 'text' && op.text.startsWith('WBS-niveau '));
+  ok(layout.cols === 2 && levels.length === 4, 'WBS: vier niveaus op twee tijdlijnbladen');
+  for (const sheet of [0, 1]) {
+    const svg = reportPageSvg(recording, layout, sheet);
+    ok((svg.match(/WBS-niveau /g) ?? []).length === 4 && levels.every(({ b }) =>
+      pageWindows(layout, sheet).some(w => b[0] >= w.srcX && b[2] <= w.srcX + w.srcW && b[1] >= w.srcY && b[3] <= w.srcY + w.srcH)),
+    `WBS: blad ${sheet + 1} toont elk niveau eenmaal en volledig bij een eenmalige voet`);
+  }
+}
+
 for (const [label, options, rh, rf] of [
   ['één kolom', baseOptions(), true, true],
   ['tijdlijn over 3', baseOptions({ timelineColumns: 3, paperSize: 'A4' }), true, true],

@@ -223,7 +223,7 @@ The schedule rolled up per WBS element: the management overview. Options under *
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
 
-**Planned cost** adds up planned hours multiplied by hourly rates and the amounts assigned to cost resources for each work package. Each leaf task counts once, even when only summary tasks are shown. Filter rules determine which leaf tasks contribute. The lower of the filter and report level limits determines which rows you see. A dash means there is no known amount. An asterisk next to an amount or dash means a rate or amount is missing. The PDF uses the same notation.
+**Planned cost** adds up planned hours multiplied by hourly rates and the amounts assigned to cost resources for each work package. Each leaf task counts once, even when only summary tasks are shown. Filter rules determine which leaf tasks contribute. The lower of the filter and report level limits determines which rows you see. A dash means there is no known amount. An asterisk next to an amount or dash means a rate or amount is missing. A dagger (†) means assignment hours could not be calculated, for example when a task is manually scheduled on a non-working day. In both cases the report and PDF show only known costs.
 
 ## Tasks in the table reports
 

@@ -614,7 +614,8 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
     { key: 'completion', header: t('tableReports.common.completion'), width: 60, align: 'right', text: r => pct(r.completion) },
     { key: 'variance', header: t(`${p}.finishVariance`), width: 80, align: 'right', text: r => (r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays)), color: r => (r.finishVarianceDays !== undefined && r.finishVarianceDays > 0 ? REPORT_COLORS.error : undefined), bold: r => r.finishVarianceDays !== undefined && r.finishVarianceDays > 0 },
     { key: 'plannedCost', header: t(`${p}.plannedCost`), width: 120, align: 'right', bold: r => r.isSummary,
-      text: r => (r.plannedCost === undefined ? '—' : dd.num(r.plannedCost)) + (r.incompleteCost ? '*' : '') },
+      text: r => (r.plannedCost === undefined ? '—' : dd.num(r.plannedCost))
+        + (r.missingPrice ? '*' : '') + (r.unavailableHours ? '†' : '') },
     { key: 'minFloat', header: t(`${p}.minFloat`), width: 70, align: 'right', text: r => dd.num(r.minTotalFloat), color: r => floatColor(r.minTotalFloat), bold: r => r.minTotalFloat < 0 },
     { key: 'activities', header: t(`${p}.activities`), width: 55, align: 'right', text: r => (r.isSummary ? String(r.counts.total) : '') },
     { key: 'critical', header: t(`${p}.critical`), width: 55, align: 'right', text: r => (r.isSummary ? String(r.counts.critical) : ''), color: r => (r.counts.critical ? REPORT_COLORS.error : undefined) },
@@ -624,7 +625,11 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   return {
     title: t(`${p}.title`),
     subtitle: o.wbsSummaryLevel > 0 ? t(`${p}.levelSubtitle`, { level: o.wbsSummaryLevel }) : t('tableReports.options.wbsLevelAll'),
-    notes: [...commonNotes(t, dd, ctx, stale), ...(r.rows.some(row => row.incompleteCost) ? [t(`${p}.incompleteCost`)] : [])],
+    notes: [
+      ...commonNotes(t, dd, ctx, stale),
+      ...(r.rows.some(row => row.missingPrice) ? [t(`${p}.incompleteCost`)] : []),
+      ...(r.rows.some(row => row.unavailableHours) ? [t(`${p}.unavailableHours`)] : []),
+    ],
     summary: [
       { label: t(`${p}.elements`), value: String(r.counts.elements) },
       { label: t(`${p}.activitiesLabel`), value: String(r.counts.activities) },

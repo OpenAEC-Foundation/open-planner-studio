@@ -21,6 +21,7 @@ import { DEFAULT_TABLE_REPORT_OPTIONS, parseReportingPeriod, parseTableReportOpt
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { solveProject } from '@/engine/scheduler/solveProject';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -583,7 +584,7 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
     ],
   });
   const planned = (context: ReportContext, maxLevel = 0) => computeWbsSummary(context, { maxLevel, includeActivities: true })
-    .rows.map(r => [r.level, r.plannedCost, r.incompleteCost]);
+    .rows.map(r => [r.level, r.plannedCost, r.missingPrice]);
   eq('WBS: uurloon, korting, ontbrekend tarief en vaste kosten op een mijlpaal',
     planned(costs), [[1, 355, true], [2, 300, true], [3, 300, false], [3, undefined, true], [2, 55, false]]);
   eq('WBS: bij alleen de hoofdfase tellen diepe taken één keer mee', planned(costs, 1), [[1, 355, true]]);
@@ -603,6 +604,31 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
       { id: 'fee', taskId: 'zero', resourceId: 'fixed', unitsPerDay: 1, costAmount: 23 },
     ],
   }), [[1, 23, true], [2, 23, true]]);
+  const manualCost = (holiday: boolean) => {
+    const day = '2026-09-07';
+    const shift = [{ start: 480, end: 960 }];
+    const calendar = {
+      ...ctx.calendar, workStartHour: 8, workEndHour: 16, hoursPerDay: 8,
+      workTime: { byWeekday: { 1: shift, 2: shift, 3: shift, 4: shift, 5: shift, 6: [], 7: [] } },
+      holidays: holiday ? [{ name: 'Vrij', startDate: day, endDate: day }] : [],
+    };
+    const manual = mk('manual', 'Werk', 'pkg', [], day + 'T08:00', day + 'T16:00', { manuallyScheduled: true });
+    manual.time = { ...manual.time, durationUnit: 'hours', durationMinutes: 480, remainingMinutes: 480 };
+    const plan = {
+      tasks: [mk('pkg', 'Fase', null, ['manual'], day, day), manual],
+      sequences: [], calendar, calendars: [calendar],
+    };
+    const cpmResult = solveProject({ ...costs.solveOptions, ...plan, dataDate: undefined });
+    const [row] = computeWbsSummary({
+      ...costs, ...plan, cpmResult, statusDate: undefined, assignments: [
+        { id: 'crew', taskId: 'manual', resourceId: 'rate', unitsPerDay: 1 },
+        { id: 'fee', taskId: 'manual', resourceId: 'fixed', unitsPerDay: 1, costAmount: 23 },
+      ],
+    }, { maxLevel: 1, includeActivities: false }).rows;
+    return [row.plannedCost, row.missingPrice, row.unavailableHours];
+  };
+  eq('WBS: geplande dag met tarief en vaste kosten', manualCost(false), [343, false, false]);
+  eq('WBS: op een vrije dag ontbreken uren, het tarief is bekend', manualCost(true), [23, false, true]);
   const y = tasks.find(t => t.id === 'Y')!;
   y.time = { ...y.time, isCritical: true, totalFloat: 0 };
   const synth: ReportContext = {

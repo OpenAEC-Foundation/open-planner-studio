@@ -2791,6 +2791,7 @@
     "tableReports.wbsSummary.empty": "99d4145785e9579a",
     "tableReports.wbsSummary.plannedCost": "48a29fd6df931c3d",
     "tableReports.wbsSummary.incompleteCost": "1f095adf1e50281d",
+    "tableReports.wbsSummary.unavailableHours": "6bfc0de46a7294d6",
     "tableReports.progressCurve.title": "355f2feb8235f9d6",
     "tableReports.progressCurve.costSubtitle": "17c3b6779dc33f6d",
     "tableReports.progressCurve.kpiComplete": "2ccee71bd373c519",

@@ -386,7 +386,8 @@
       "levelSubtitle": "Up to level {{level}}",
       "empty": "No WBS elements.",
       "plannedCost": "Planned cost",
-      "incompleteCost": "* A rate or amount is missing. Only known costs are included."
+      "incompleteCost": "* A rate or amount is missing. Only known costs are included.",
+      "unavailableHours": "† Assignment hours could not be calculated. Only known costs are included."
     },
     "progressCurve": {
       "title": "Progress curve",

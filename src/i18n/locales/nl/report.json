@@ -386,7 +386,8 @@
       "levelSubtitle": "Tot en met niveau {{level}}",
       "empty": "Geen WBS-elementen.",
       "plannedCost": "Geplande kosten",
-      "incompleteCost": "* Tarief of bedrag ontbreekt. Alleen bekende kosten zijn opgeteld."
+      "incompleteCost": "* Tarief of bedrag ontbreekt. Alleen bekende kosten zijn opgeteld.",
+      "unavailableHours": "† Toegewezen uren konden niet worden berekend. Alleen bekende kosten zijn opgeteld."
     },
     "progressCurve": {
       "title": "Voortgangscurve",

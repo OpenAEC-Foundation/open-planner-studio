@@ -379,7 +379,14 @@ test('WBS: eigen niveaus in een layout, afdruk en geplande kosten per werkpakket
     const root = s.addTask({ name: 'Project', wbsCode: 'Z.90.extra' });
     const pkg = s.addTask({ name: 'Dak', parentId: root, wbsCode: '7' });
     const work = s.addTask({ name: 'Montage', parentId: pkg, wbsCode: 'A' });
-    const fee = s.addTask({ name: 'Leges', parentId: root, wbsCode: 'Q.3.8.9' });
+    const fee = s.addTask({ name: 'Leges', parentId: root, wbsCode: 'Q.3.8.9', manuallyScheduled: true });
+    const date = '2026-09-10';
+    const task = window.__OPS__!.store.getState().tasks.find(t => t.id === fee)!;
+    s.updateTask(fee, { time: { ...task.time, scheduleStart: date + 'T08:00', scheduleFinish: date + 'T17:00',
+      scheduleDuration: 1, durationUnit: 'hours', durationMinutes: 480, remainingMinutes: 480 } });
+    s.setCalendar({ ...s.calendar, holidays: [{ name: 'Vrij', startDate: date, endDate: date }] });
+    const priced = s.addResource({ name: 'Adviseur', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 40 });
+    s.assignResource(fee, priced, 1);
     const fixed = s.addResource({ name: 'Bedrag', type: 'COST', description: '', maxUnits: 1 });
     const missing = s.addResource({ name: 'Ploeg', type: 'CREW', description: '', maxUnits: 1 });
     s.assignResource(work, fixed, 1, undefined, 230);
@@ -436,8 +443,8 @@ test('WBS: eigen niveaus in een layout, afdruk en geplande kosten per werkpakket
   const ownPeriod = page.locator('[data-rs-option="ownPeriod"]');
   await ownPeriod.check();
   const period = page.locator('[data-ops-report-period="ganttPeriod"]');
-  await typeDate(page, period.getByRole('group', { name: /^(To|Tot)$/ }), '2026-09-18');
-  await typeDate(page, period.getByRole('group', { name: /^(From|Van)$/ }), '2026-09-14');
+  await typeDate(page, period.getByRole('group', { name: /^(To|Tot)$/ }), '2026-09-25');
+  await typeDate(page, period.getByRole('group', { name: /^(From|Van)$/ }), '2026-09-21');
   await expect(page.locator('[data-rs-period-outside]')).toHaveText(/2/);
   await page.locator('[data-rs-layout]').filter({ hasText: 'Hoofdlijnen' }).click();
   await expect(page.locator('[data-rs-period-outside]')).toHaveText(/2/);
@@ -450,15 +457,18 @@ test('WBS: eigen niveaus in een layout, afdruk en geplande kosten per werkpakket
   await page.getByLabel(/^(Level:|Niveau:)$/).first().click();
   await page.getByRole('option', { name: /^(Full WBS|Volledige WBS)$/ }).click();
   await page.locator('[data-ops-report-option="wbsSummaryIncludeActivities"]').check();
-  await expect(report.locator('tbody tr').filter({ hasText: 'Leges' })).toContainText('125');
+  await expect(report.locator('tbody tr').filter({ hasText: 'Leges' })).toContainText('125†');
+  await expect(report).toContainText(/Assignment hours|Toegewezen uren/);
   await expect(report).not.toContainText('Montage');
-  await expect(report.locator('tbody tr').filter({ hasText: 'Project' })).toContainText('355*');
+  await expect(report.locator('tbody tr').filter({ hasText: 'Project' })).toContainText('355*†');
   await expect(report.locator('tbody tr').filter({ hasText: 'Dak' })).toContainText('230*');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
   const text = pdfText(await PDFDocument.load(await readFile(await (await download).path())));
   expect(text).toMatch(/Planned cost|Geplande kosten/);
-  expect(text).toContain('355*');
+  expect(text).toContain('355*†');
+  expect(text).toContain('125†');
+  expect(text).toMatch(/Assignment hours|Toegewezen uren/);
   expect(text).toContain('230*');
   expect(text).toMatch(/rate or amount|Tarief of bedrag/);
 });

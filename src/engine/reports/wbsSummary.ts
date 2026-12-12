@@ -34,7 +34,8 @@ export interface WbsSummaryRow {
   hoursPerDay: number;
   completion: number;
   plannedCost?: number;
-  incompleteCost: boolean;
+  missingPrice: boolean;
+  unavailableHours: boolean;
   finishVarianceDays?: number;
   minTotalFloat: number;
   isCritical: boolean;
@@ -53,10 +54,11 @@ export interface WbsSummaryResult {
 
 function plannedCosts(ctx: ReportContext, tasks: ReadonlyMap<string, Task>) {
   const totals = new Map<string, number>();
-  const missing = new Set<string>();
+  const missingPrices = new Set<string>();
+  const missingHours = new Set<string>();
   const resources = new Map(ctx.resources.map(r => [r.id, r]));
   const add = (id: string, cost: number | undefined) => {
-    if (cost === undefined || !Number.isFinite(cost)) missing.add(id);
+    if (cost === undefined || !Number.isFinite(cost)) missingPrices.add(id);
     else totals.set(id, (totals.get(id) ?? 0) + cost);
   };
   if (ctx.assignments.length) {
@@ -76,19 +78,27 @@ function plannedCosts(ctx: ReportContext, tasks: ReadonlyMap<string, Task>) {
       } else if (!task.isMilestone) {
         const duration = durationMeasure(task);
         const zero = duration.unit === 'hours' ? duration.minutes === 0 : duration.days === 0;
-        add(task.id, workCost(resource, hours.get(a) ?? (zero ? 0 : undefined)));
+        const assigned = hours.get(a) ?? (zero ? 0 : undefined);
+        if (!Number.isFinite(assigned)) {
+          missingHours.add(task.id);
+          if (!Number.isFinite(resource?.costPerHour)) missingPrices.add(task.id);
+        } else {
+          add(task.id, workCost(resource, assigned));
+        }
       }
     }
   }
   return (leaves: readonly Task[]) => {
     let plannedCost: number | undefined;
-    let incompleteCost = false;
+    let missingPrice = false;
+    let unavailableHours = false;
     for (const leaf of leaves) {
       const cost = totals.get(leaf.id);
       if (cost !== undefined) plannedCost = (plannedCost ?? 0) + cost;
-      if (missing.has(leaf.id)) incompleteCost = true;
+      if (missingPrices.has(leaf.id)) missingPrice = true;
+      if (missingHours.has(leaf.id)) unavailableHours = true;
     }
-    return { plannedCost, incompleteCost };
+    return { plannedCost, missingPrice, unavailableHours };
   };
 }
 
