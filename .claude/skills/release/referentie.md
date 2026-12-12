@@ -15,7 +15,7 @@ Onderhoud aan de skill, losse releases, CI-fixagents en agents voor codereview k
 Alleen in de eigen worktrees van de job onder `.claude/worktrees/`. Geen Node in de hoofdcheckout of een CI-fixworktree.
 De volledige lijst:
 
-- `node scripts/release/run.mjs` (ook `--droog`) vanuit `release-script`, een losse worktree op `origin/main`.
+- `node scripts/release/run.mjs` (ook `--droog` en `--vrijgeven`) vanuit `release-script`, een losse worktree op `origin/main`.
   Het script gebruikt alleen ingebouwde modules; daar geen `npm ci`. Het draait zelf
   `node scripts/release-ci-check.mjs "$SHA"` en met `--browser`, vanuit dezelfde worktree.
 - In `release-werk` (de releasebranch, daarna los op de releasecommit), door het script:
@@ -126,7 +126,10 @@ titel `Release v<versie>` tellen. Een ongetagde versie op main of een open relea
 numeriek hoger is dan `PREV` (jaar, week, volgnummer als getallen); de kalenderweek van vandaag is geen ondergrens.
 
 - **Open release-PR:** de bestaande branch, versie en voortgang; geen tweede PR, geen bump, geen dubbel blok.
-  Het script merget actuele main erin en vernieuwt cijfers en CI.
+  Het script merget actuele main erin en vernieuwt teksten, cijfers en CI. De tekstcommit vermeldt
+  `Release-text-base: v<versie> <main-SHA>` na de tekstcontroles, ook als de schrijver alles kon behouden.
+  Ontbreekt die bevestiging voor de huidige basis, dan krijgt de schrijver de volledige commitlijst opnieuw.
+  Dit geldt ook als main tijdens de PR-controles verandert.
 - **Ongetagde versie op main met een gemergde release-PR:** direct naar de poorten vóór de tag. Ontbreekt inhoud,
   dan is dat een stop (`inhoud-ontbreekt`); de thread vult haar aan via een correctie-PR voor dezelfde versie.
 - **Geen van beide:** `npm run bump`, en alleen als er commits zijn sinds `PREV`.
@@ -135,6 +138,26 @@ Stop zonder bump of tag bij: twee open release-PR's, een titel die niet bij de p
 PR-versie, een kandidaat die niet hoger is dan `PREV`, of botsende kandidaatversies. Een bestaande ongetagde
 opvolger krijgt nooit een extra bump, ook niet na een weekwissel.
 
+## Mergepauze
+
+Na de browsercontrole, het afronden van de vorige tag en het wachten op de nachtvertaling bepaalt het
+script of er een kandidaat of nieuw werk is. Zo ja, dan voegt het via de GitHub-API één tijdelijke verplichte
+status `ops-release/<uuid>` toe aan de bestaande bescherming van `main` in Open Planner Studio.
+Het haalt daarna main opnieuw op voor de definitieve basis. Een proef en een run zonder nieuw werk
+maken geen pauze. Bij ontbrekende rechten of een onbekende pauze stopt de release.
+
+Alleen de gecontroleerde release-head krijgt deze status op groen, vlak vóór de squashmerge met
+`--match-head-commit`. De verplichte `review` blijft staan. De website heeft een eigen repository.
+De pauze blijft bij `RELEASE-TAAK vertalen` bewaard op aia09-mp50 in
+`~/.local/state/ops-release/mergepauze`. Herstart het script na het vertalen. Moet het wachten op een
+browserreparatie of een nachtvertaling, dan geeft het eerst main vrij om die PR te laten mergen.
+
+Bij afronding en bij een fout verwijdert het script uitsluitend zijn eigen status uit de verplichte
+controles. Bij een onderbreking of een netwerkfout kan die blijven staan. Controleer of de releasetaak
+nog werkt. Na afbreken gebruikt de eigenaar van de taak het [startblok](SKILL.md#starten-en-hervatten)
+met `--vrijgeven`. Dit ruimt alleen de eigen pauze op en begint geen release. Bewaar bij een fout het
+lokale bestand en meld de exacte statusnaam. Verwijder nooit alle controles of de bescherming van main.
+
 ## CI herstellen
 
 Besluit 8: eigenaar, gesprek 2026-10-22. Dit geldt voor rode main-CI, release-PR-CI en releaseworkflows
@@ -142,10 +165,10 @@ na de tag. Een rode browserrun volgt de skill `browsertests-repareren`. Een rode
 
 ### Geen eindtijd en voortgang
 
-De maandagjob start op maandag om 07:00 Europe/Amsterdam en heeft geen eindtijd (besluit Ethan, 2026-11-09). Hij gaat door
+De [maandagjob](scheduled-job.md) start zodra de weekendstop afloopt en heeft geen eindtijd (besluit Ethan, 2026-11-09). Hij gaat door
 tot hij af is, ook 's avonds, en vraagt geen toestemming om door te gaan. Alleen een echte blokkade stopt hem:
 een BLOKKEERT, een rode CI die je niet zelf kunt repareren, of een vaste regel. De weekendstop (zaterdag 23:00
-tot maandag 01:00) en zondag blijven gelden.
+tot maandag 00:01) en zondag blijven gelden.
 Gebruik de lokale datum/tijd met de IANA-tijdzone Europe/Amsterdam; geen vaste UTC-offset (zomer-/wintertijd).
 Wacht begrensd op runs en reviewtaken; meld een taak die vastzit als blokkade.
 Bij een blokkade: geen nieuwe mutaties; bewaar de actuele status en rapporteer de precieze oorzaak.
@@ -305,7 +328,9 @@ Het highlight-blok `#whats-new` en zijn woordenboeken komen **niet** vanzelf mee
 
 Website-werk telt als af zodra `whatsnew.label` in het Engelse woordenboek op website-main deze versie (of een
 nieuwere) noemt, de nieuwste `deploy.yml`-run op main (`push` of `workflow_dispatch`) `success` is op inhoud met
-die versie, en de live pagina `https://open-aec.com/open-planner-studio/` die versie toont. Anders:
+die versie, en de live pagina `https://open-aec.com/open-planner-studio/` de uitgerolde versie toont in
+zowel het unieke `#whats-new` als het unieke gegenereerde tijdlijnblok. De live controle geldt voor de
+Nederlandse pagina. De andere vier taalpagina's worden tijdens het genereren bijgewerkt. Anders:
 
 1. Wachten tot de live `release-highlights.json` de versie noemt.
 2. Websitebranch `release/open-planner-studio-<tag>` in de map `.claude/worktrees/release-website` (een kloon, geen

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DroogStop, ReleaseStop, ReleaseTaak, slotregel } from '../../scripts/release/uitkomst.mjs';
@@ -8,6 +8,7 @@ import { BEGIN, EIND, inWeekendstop, volgRun, verslagTekst, wachtOpReview } from
 import {
   ciCheck, controleerOrigin, gewijzigdePaden, isAfgeschreven, kiesKandidaat, lever, vervolgRun, originTags, release, teksten, vergelijk, vervangBlok, wachtOpReparatie, website, websiteBlokkenLive, zetCijfers,
 } from '../../scripts/release/stappen.mjs';
+import { hervatMerges } from '../../scripts/release/mergepauze.mjs';
 import { maakContext, neemSlot } from '../../scripts/release/run.mjs';
 import { execFileSync } from 'node:child_process';
 
@@ -52,7 +53,7 @@ function nep({ gh = [], git = [], run = [], http = {}, bestanden = {}, droog = f
       readOrNull: p => bestanden[p] ?? null,
       write: (p, t) => { bestanden[p] = t; },
       mtimeMs: () => null,
-      rm: () => {},
+      rm: p => { delete bestanden[p]; },
       copyDir: () => {},
     },
   };
@@ -121,11 +122,14 @@ test('uitkomst: vaste slotregels en exitcodes', () => {
   assert.throws(() => new ReleaseStop('verzonnen', 'x'), /onbekende stopcode/);
 });
 
-test('weekendstop: zaterdag 23:00 tot maandag 01:00 Nederlandse tijd', () => {
+test('weekendstop: zaterdag 23:00 tot maandag 00:01 Nederlandse tijd', () => {
   assert.equal(inWeekendstop(Date.parse('2026-11-21T21:59:00Z')), false);
   assert.equal(inWeekendstop(Date.parse('2026-11-21T22:00:00Z')), true);
   assert.equal(inWeekendstop(Date.parse('2026-11-22T12:00:00Z')), true);
-  assert.equal(inWeekendstop(Date.parse('2026-11-22T23:59:00Z')), true);
+  assert.equal(inWeekendstop(Date.parse('2026-11-22T23:00:59Z')), true);
+  assert.equal(inWeekendstop(Date.parse('2026-11-22T23:01:00Z')), false);
+  assert.equal(inWeekendstop(Date.parse('2026-07-05T22:00:59Z')), true);
+  assert.equal(inWeekendstop(Date.parse('2026-07-05T22:01:00Z')), false);
   assert.equal(inWeekendstop(Date.parse('2026-11-23T00:00:00Z')), false);
   assert.equal(inWeekendstop(Date.parse('2026-07-04T21:00:00Z')), true);
 });
@@ -282,6 +286,52 @@ test('teksten: de agent mag niet buiten zijn bestanden schrijven', () => {
   assert.throws(() => teksten(leeg.ctx, pad, info), e => e.code === 'tekst-agent' && /ontbreekt/.test(e.reden));
 });
 
+test('release hervatten: de teksten volgen nieuwe wijzigingen op main, eenmaal per basis', () => {
+  const pad = mkdtempSync(join(tmpdir(), 'ops-release-tekst-'));
+  try {
+    const ctx = maakContext({ droog: false, scriptRoot: pad, root: pad, log: () => {} });
+    const git = (...args) => ctx.git(args);
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'test');
+    git('config', 'user.email', 'test@example.invalid');
+    git('commit', '--allow-empty', '-qm', 'previous release');
+    const info = { versie: '2026.48.0', prev: git('rev-parse', 'HEAD'), pad };
+    git('commit', '--allow-empty', '-qm', 'Export PDF');
+    info.base = git('rev-parse', 'HEAD');
+    git('switch', '-qc', 'release/v2026.48.0');
+    mkdirSync(join(pad, 'docs/release-notes'), { recursive: true });
+    mkdirSync(join(pad, 'src/services/updater'), { recursive: true });
+    const notes = join(pad, 'docs/release-notes/v2026.48.0.md');
+    const changelog = join(pad, 'docs/CHANGELOG.md');
+    const highlights = join(pad, 'src/services/updater/releaseHighlights.ts');
+    writeFileSync(changelog, '# Changelog');
+    writeFileSync(highlights, '');
+    const opdrachten = [];
+    ctx.run = () => ({ status: 0, stdout: '', stderr: '' });
+    ctx.claude = prompt => {
+      opdrachten.push(prompt);
+      const tekst = prompt.includes('Import IFC') ? 'Export PDF and import IFC' : 'Export PDF';
+      writeFileSync(notes, tekst);
+      writeFileSync(changelog, `## v2026.48.0 — 2026-11-23\n${tekst}`);
+      writeFileSync(highlights, `'2026.48.0': { title: '${tekst}', stats: { daysSincePrevious: 0, commitsSincePrevious: 0, addedCodeLines: 0 }, }`);
+      return { ok: true, result: tekst };
+    };
+    teksten(ctx, pad, info);
+    assert.equal(readFileSync(notes, 'utf8'), 'Export PDF');
+    git('switch', '-q', 'main');
+    git('commit', '--allow-empty', '-qm', 'Import IFC');
+    info.base = git('rev-parse', 'HEAD');
+    git('switch', '-q', 'release/v2026.48.0');
+    git('merge', '--no-edit', '-q', 'main');
+    teksten(ctx, pad, info);
+    for (const bestand of [notes, changelog, highlights]) assert.match(readFileSync(bestand, 'utf8'), /import IFC/);
+    teksten(ctx, pad, info);
+    assert.equal(opdrachten.length, 2);
+  } finally {
+    rmSync(pad, { recursive: true, force: true });
+  }
+});
+
 test('release: vorige tag helemaal uitgeleverd en niets veranderd: klaar zonder één schrijfstap', () => {
   const { ctx, spoor } = nep({
     git: [...GIT_BASIS, ['rev-list --count', '0']],
@@ -368,12 +418,95 @@ test('release: een afgeschreven vorige tag wordt niet uitgeleverd', () => {
   assert.equal(spoor.gh.some(a => /releases\/tags/.test(a)), false);
 });
 
+function bescherming() {
+  const vereist = new Set(['review', 'andere-controle']);
+  const toegelaten = new Map();
+  const gh = [
+    [/branches\/main\/protection\/required_status_checks\/contexts/, args => {
+      const naam = args.find(a => a.startsWith('contexts[]='))?.slice('contexts[]='.length);
+      if (args.includes('POST')) vereist.add(naam);
+      if (args.includes('DELETE')) vereist.delete(naam);
+      return [...vereist];
+    }],
+    [/\/statuses\//, args => {
+      const sha = args.find(a => a.includes('/statuses/')).split('/').at(-1);
+      if (args.includes('state=success')) toegelaten.set(sha, args.find(a => a.startsWith('context=')).slice(8));
+      return {};
+    }],
+  ];
+  return { gh, vereist, magMergen: sha => [...vereist].every(c => ['review', 'andere-controle', toegelaten.get(sha)].includes(c)) };
+}
+
 test('release: nieuwe commits en een rode main-CI na de rerun stopt vóór de werkplek', () => {
   const rood = run({ id: 60, head_sha: SHA_MAIN, head_branch: 'main', run_attempt: 2, conclusion: 'failure' });
-  const gh = [...GH_BASIS, ...uitgeleverd(), [/workflows\/ci\.yml\/runs/, { workflow_runs: [rood] }], [/actions\/runs\/60$/, rood]];
+  const slot = bescherming();
+  const gh = [...slot.gh, ...GH_BASIS, ...uitgeleverd(), [/workflows\/ci\.yml\/runs/, { workflow_runs: [rood] }], [/actions\/runs\/60$/, () => {
+    assert.equal(slot.magMergen('andere-pr'), false);
+    return rood;
+  }]];
   const { ctx, spoor } = nep({ git: [...GIT_BASIS, ['rev-list --count', '12']], gh, run: RUN_BASIS, http: HTTP });
   assert.throws(() => release(ctx), e => e.code === 'main-ci-rood');
-  assert.deepEqual(spoor.acts, []);
+  assert.equal(spoor.acts.some(a => a.includes('werkplek')), false);
+  assert.deepEqual([...slot.vereist], ['review', 'andere-controle']);
+});
+
+test('release: herstel na een verloren GitHub-antwoord laat bestaande controles intact', () => {
+  const slot = bescherming();
+  const bestanden = {};
+  const start = () => nep({ bestanden, git: [...GIT_BASIS, ['rev-list --count', '12']], gh: [...slot.gh, ...GH_BASIS, ...uitgeleverd()], run: RUN_BASIS, http: HTTP }).ctx;
+  const ctx = start();
+  const api = ctx.ghJson;
+  ctx.ghJson = args => {
+    if (args.includes('DELETE')) throw new Error('offline');
+    const antwoord = api(args);
+    if (args.includes('POST')) throw new Error('antwoord kwijt');
+    return antwoord;
+  };
+  assert.throws(() => release(ctx), e => e.code === 'mergepauze' && /vrijgeven/.test(e.reden));
+  assert.equal(slot.magMergen('andere-pr'), false);
+  slot.vereist.add('later-toegevoegd');
+  hervatMerges(start());
+  assert.deepEqual([...slot.vereist], ['review', 'andere-controle', 'later-toegevoegd']);
+  slot.vereist.add('ops-release/andere-job');
+  assert.throws(() => release(start()), e => e.code === 'mergepauze');
+  assert.ok(slot.vereist.has('ops-release/andere-job'));
+});
+
+test('release: tijdens vertalen en hervatten mag alleen de goedgekeurde release-head door', () => {
+  const slot = bescherming();
+  const head = 'd'.repeat(40);
+  const pr = { title: 'Release v2026.48.0', headRefName: 'release/v2026.48.0', headRefOid: head, number: 42, isDraft: true };
+  const main = run({ id: 60, head_sha: SHA_MAIN, head_branch: 'main' });
+  const ci = run({ id: 61, head_sha: head, event: 'pull_request' });
+  const pad = '/repo/.claude/worktrees/release-werk';
+  const bestanden = {
+    [`${pad}/package.json`]: '{"version":"2026.48.0"}',
+    [`${pad}/docs/release-notes/v2026.48.0.md`]: 'Nieuw',
+    [`${pad}/docs/CHANGELOG.md`]: '## v2026.48.0 — 2026-11-23',
+    [`${pad}/src/services/updater/releaseHighlights.ts`]: "'2026.48.0': { stats: { daysSincePrevious: 0, commitsSincePrevious: 2, addedCodeLines: 0 }, }",
+  };
+  const git = [...GIT_BASIS, ['show-ref', true], ['worktree add', ''], ['merge --ff-only', ''], ['branch --show-current', pr.headRefName],
+    ['log --first-parent', head], ['status --porcelain', ''], ['rev-list --count', '1'], ['diff --numstat', ''],
+    ['log -1', '2026-11-23T08:00:00Z'], ['rev-parse HEAD', head], ['rev-parse --verify', head], ['rev-parse origin/release', head]];
+  const gh = [...slot.gh, [/pr list .*--base main --state open/, [pr]], ...GH_BASIS, ...uitgeleverd(),
+    ['contents/package.json', bestanden[`${pad}/package.json`]], [/workflows\/ci\.yml\/runs/, { workflow_runs: [main, ci] }],
+    [/actions\/runs\/60$/, main], [/actions\/runs\/61$/, ci], ['pr ready', ''], ['/check-runs', { check_runs: [] }],
+    [`commits/${head}/status`, () => {
+      assert.equal(slot.magMergen(head), false);
+      return { statuses: [{ context: 'review', state: 'success' }] };
+    }],
+    ['issues/42/comments', []], ['pr merge', args => {
+      assert.equal(args.at(-1), head);
+      assert.equal(slot.magMergen(head), true);
+      assert.equal(slot.magMergen('andere-pr'), false);
+      throw new Error('test stopt bij de merge');
+    }]];
+  const start = status => nep({ bestanden, git, gh, http: HTTP, run: [...RUN_BASIS, ['verify:translations', { status }], [/.*/, { status: 0, stdout: '', stderr: '' }]] }).ctx;
+  assert.throws(() => release(start(1)), e => e.code === 'vertalen');
+  assert.equal(slot.magMergen('andere-pr'), false);
+  assert.equal(slot.magMergen(head), false);
+  assert.throws(() => release(start(0)), /test stopt bij de merge/);
+  assert.deepEqual([...slot.vereist], ['review', 'andere-controle']);
 });
 
 test('release (droog): wacht op de pushrun voor de exacte main-SHA vóór de werkplek', () => {

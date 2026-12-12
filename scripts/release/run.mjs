@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DroogStop, ReleaseStop, slotregel } from './uitkomst.mjs';
 import { release } from './stappen.mjs';
+import { hervatMerges } from './mergepauze.mjs';
 
 const REPO = 'OpenAEC-Foundation/open-planner-studio';
 const MODEL = 'claude-opus-5-5';
@@ -132,7 +133,14 @@ function main(argv) {
   try {
     const root = resolve(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: scriptRoot, encoding: 'utf8' }).trim(), '..');
     if (!droog) laat = neemSlot(join(homedir(), '.local/state/ops-release/slot'));
-    uitkomst = release(maakContext({ droog, scriptRoot, root, log }));
+    if (argv.length > 1 || (argv.length && !['--droog', '--vrijgeven'].includes(argv[0]))) throw new Error('onbekende releaseoptie');
+    const ctx = maakContext({ droog, scriptRoot, root, log });
+    if (argv[0] === '--vrijgeven') {
+      hervatMerges(ctx);
+      uitkomst = 'eigen mergepauze opgeheven';
+    } else {
+      uitkomst = release(ctx);
+    }
   } catch (err) {
     uitkomst = err;
   } finally {
