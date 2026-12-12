@@ -864,7 +864,9 @@
     "closeBody": "'{{name}}' heeft wijzigingen die nog niet zijn opgeslagen.",
     "dontSave": "Niet opslaan",
     "changedOnDisk": "{{name}} is buiten dit tabblad gewijzigd. Dit tabblad toont nog de eerdere versie. Sluit dit tabblad en open het bestand opnieuw om de nieuwe versie te zien.",
-    "stillSaving": "Wordt nog opgeslagen…"
+    "stillSaving": "Wordt nog opgeslagen…",
+    "progress": "Voortgang {{percent}}",
+    "live": "Live uit de open tabbladen"
   },
   "feedback": {
     "title": "Feedback geven",
@@ -1251,7 +1253,11 @@
       "peak": "Piek",
       "capacity": "Capaciteit",
       "documents": "Documenten",
-      "selectHint": "Selecteer een resource om het histogram te zien."
+      "selectHint": "Selecteer een resource om het histogram te zien.",
+      "counted": "Meegeteld",
+      "excluded": "Niet meegeteld",
+      "conflictDay": "Dubbel geboekt op",
+      "openTask": "Taak openen in {{project}}"
     },
     "color": "Kleur",
     "notForCost": "Geldt niet voor een kostenresource: die heeft alleen een vast bedrag per toewijzing.",

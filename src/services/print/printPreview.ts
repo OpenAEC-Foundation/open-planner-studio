@@ -2,11 +2,12 @@ import { parseReportZones, type LegendGroup, type ReportZones } from '@/utils/re
 import { bandHeight, drawBand, numberAnchor, reportFields } from './reportBands';
 import { drawLegend, LEGEND_ROW_HEIGHT, legendRows, printBaselineColor, reportLegend, type LegendEntry } from './reportLegend';
 import type { PageNumberAnchor } from './tileLayout';
+import { contractWeekLabel } from '@/utils/contractWeeks';
 import { taskDepths } from '@/utils/wbs';
 import type { CustomTaskType, Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
-import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
+import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, getWeekStartFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
@@ -618,6 +619,7 @@ export interface PrintOptions {
   dateNotation?: DateNotation;
   timeNotation?: TimeNotation;
   weekStartDay?: 'monday' | 'sunday';
+  contractWeekStart?: string;
   timelineColumns?: number;
   timeWindow?: { from: string; to: string };
   assignmentColumns?: boolean;
@@ -843,6 +845,12 @@ export function renderReport(
     assignmentColumns = false;
     assignmentColumnsDropped = true;
     m = metrics();
+  }
+
+  if (options.contractWeekStart) {
+    const extra = m.s(12);
+    m.timelineHeaderHeight += extra;
+    m.totalHeaderHeight += extra;
   }
 
   const printRows = buildPrintRows(tasks, options.rows, assignmentColumns ? options.rowAssignments : undefined);
@@ -1559,7 +1567,7 @@ function drawTimelineHeader(
 ) {
   const top = m.projectHeaderHeight;
   const h = m.timelineHeaderHeight;
-  const monthRowH = h / 2;
+  const monthRowH = m.s(TIMELINE_HEADER_HEIGHT / 2);
   const showDays = zoom > 15 && timelineDates.length <= MAX_DAILY_GRID_STEPS;
 
   const todayLabel = reserveTodayLabel(d2d, m, canvasWidth, options, todayX);
@@ -1631,15 +1639,16 @@ function drawTimelineHeader(
     monthCursor = nextMonth;
   }
 
-  const weekRowH = showDays || todayLabel || statusLabel ? m.s(12) : h / 2;
+  const weekRowH = options.contractWeekStart || showDays || todayLabel || statusLabel ? m.s(12) : h / 2;
   if (zoom * (compressed ? 5 : 7) >= 1 && calendarDays <= MAX_DAILY_GRID_STEPS * 7) {
     const firstWeekOffset = (weekStartDow - isoDayOfWeek(minDate) + 7) % 7;
-    let weekCursor = addCalendarDays(minDate, firstWeekOffset);
+    let weekCursor = options.contractWeekStart ? getWeekStartFor(minDate, wsd) : addCalendarDays(minDate, firstWeekOffset);
     while (weekCursor < endExclusive) {
       const date = weekCursor;
+      weekCursor = addCalendarDays(date, 7);
       const dow = isoDayOfWeek(date);
       if (dow === weekStartDow) {
-        const x = dateToX(date);
+        const x = dateToX(date < minDate ? minDate : date);
         const weekLabel = `W${getWeekNumberFor(date, wsd)}`;
 
         d2d.strokeStyle = PRINT_COLORS.grid;
@@ -1650,16 +1659,24 @@ function drawTimelineHeader(
         d2d.stroke();
 
         const weekLabelStart = x + m.s(2);
-        d2d.font = m.font(9);
         if (weekLabelStart >= lastWeekLabelRight + m.s(4)) {
+          d2d.font = m.font(9);
+          const contract = options.contractWeekStart ? contractWeekLabel(date, options.contractWeekStart, wsd) : '';
+          const labelRight = weekLabelStart + Math.max(d2d.measureText(weekLabel).width, contract ? d2d.measureText(contract).width : 0);
+          if (options.contractWeekStart) {
+            const cropped = date < minDate || weekCursor > endExclusive;
+            const right = dateToX(weekCursor > endExclusive ? endExclusive : weekCursor);
+            if (right <= x || (cropped && labelRight + m.s(2) > right)) continue;
+          }
           d2d.fillStyle = PRINT_COLORS.textSecondary;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
-          d2d.fillText(weekLabel, weekLabelStart, top + monthRowH + weekRowH / 2);
-          lastWeekLabelRight = weekLabelStart + d2d.measureText(weekLabel).width;
+          const weekY = top + monthRowH + weekRowH / 2;
+          d2d.fillText(weekLabel, weekLabelStart, weekY);
+          if (contract) d2d.fillText(contract, weekLabelStart, weekY + weekRowH);
+          lastWeekLabelRight = labelRight;
         }
       }
-      weekCursor = addCalendarDays(weekCursor, 7);
     }
   }
 

@@ -864,7 +864,9 @@
     "closeBody": "'{{name}}' has changes that haven't been saved yet.",
     "dontSave": "Don't save",
     "changedOnDisk": "{{name}} was changed outside this tab. This tab still shows the earlier version. Close this tab and open the file again to see the new version.",
-    "stillSaving": "Still saving…"
+    "stillSaving": "Still saving…",
+    "progress": "Progress {{percent}}",
+    "live": "Live from open tabs"
   },
   "feedback": {
     "title": "Send feedback",
@@ -1251,7 +1253,11 @@
       "peak": "Peak",
       "capacity": "Capacity",
       "documents": "Documents",
-      "selectHint": "Select a resource to see the histogram."
+      "selectHint": "Select a resource to see the histogram.",
+      "counted": "Included",
+      "excluded": "Excluded",
+      "conflictDay": "Double-booked on",
+      "openTask": "Open task in {{project}}"
     },
     "color": "Color",
     "notForCost": "Does not apply to a cost resource: it only has a fixed amount per assignment.",
