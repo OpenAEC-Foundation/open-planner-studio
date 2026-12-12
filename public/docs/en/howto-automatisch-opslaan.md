@@ -19,7 +19,7 @@ Chrome and Edge need permission to write. If necessary, save once with Ctrl+S an
 
 Go to [Workspace](settings://autoSaveByDefault) and select *Turn on AutoSave by default*. This applies to projects you create or open from then on. Save files on the site yourself with Ctrl+S.
 
-If the app repairs an IFC file while opening it, AutoSave waits for your first edit. You can also save the repairs immediately with Ctrl+S. Opening the same local file again takes you back to its existing tab.
+If the app repairs an IFC file while opening it, AutoSave waits for your first edit. You can also save the repairs immediately with Ctrl+S. Opening the same local file again takes you back to its existing tab. If someone changed the file elsewhere, a message appears. Use *Save As* to keep your work under a new name before opening the other version.
 
 The third time you turn on AutoSave yourself, the app offers this option once. Choose *Turn on by default* or *No thanks*. Either way, AutoSave stays on for the current project.
 
@@ -31,7 +31,7 @@ The third time you turn on AutoSave yourself, the app offers this option once. C
 
 **The writing can fail.** If the file has disappeared or is locked, for example, the message *Auto-save failed* appears with the reason. If the browser does not (or no longer) have permission to write, the app skips that round silently: it does not ask for it.
 
-**If someone else changed the file in the meantime, AutoSave stops.** This applies when the experimental setting *Open IFC with a building model* is on and, for a schedule without a building model or data from another program, as long as this tab knows the version of its own file: after opening, after saving and after an export over that file, not after a recovery from a crash or if writing to the file itself failed in the desktop app. Before every round the app then checks whether the file is still that version. If it changed, the message *Auto-save has stopped: the file was changed, moved or deleted in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.* appears once. It starts again as soon as you save yourself (with *Save* or *Save As*), write an export over the same file, choose another file or turn the setting off.
+**If someone else changed the file in the meantime, AutoSave stops.** This check applies to local IFC files you open or save with AutoSave on by default, IFCX files and IFC files when *Open IFC with a building model* is on. The app needs to know which version it last read or saved. It may lose that information after crash recovery or a failed write on the desktop. Before every round the app then checks whether the file is still that version. If it changed, the message *Auto-save has stopped: the file was changed, moved or deleted in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.* appears once. It starts again as soon as you save yourself (with *Save* or *Save As*), write an export over the same file, choose another file or turn the setting off.
 
 **The file also gets changes you would rather not keep.** AutoSave writes the state of your project as it is at that moment. If you undo something with Ctrl+Z, the file gets that undone state too: within ten seconds, or for a file with a building model after the rest described below. If you want to keep an older version, first make a copy with *Save As*.
 

@@ -25,7 +25,7 @@ export function useLaunchFiles(recoveryResolved: boolean, recovery: RecoveryStat
       }, (paths) => {
         void openLaunchFiles(
           useAppStore, paths, io, buildImportLabels((key) => i18n.t(key, { ns: 'common' })), isDocumentLeaveBlocked,
-          { readOptions: readOptionsFor(useAppStore.getState().ui.featureFlags), identityFs: fileIdentityFs },
+          { readOptions: readOptionsFor(useAppStore.getState().ui.featureFlags, useAppStore.getState().ui.autoSaveByDefault), identityFs: fileIdentityFs },
         );
       });
     })().catch((err: unknown) => appLog.emit('error', 'launch-files', 'luisteren naar meegegeven bestanden faalde', err));

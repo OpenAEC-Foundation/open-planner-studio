@@ -1,14 +1,15 @@
-import { fileIdentityFs, sameFileRef, sameFileRefSync, saveTargetRef, type FileRef } from '@/services/fileAccess';
-import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
+import type { FileRef, OpenedFile } from '@/services/fileAccess';
+import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile, type FormatReadOptions } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
-import { knownSha256, precomputeSha256 } from '@/services/xerSourceArchive';
+import { knownSha256, precomputeSha256, sha256Hex } from '@/services/xerSourceArchive';
 import type { AppState } from './appStoreFactory';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import { hasChangedOnDisk } from './documentSaveState';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { isIfcxName } from '@/utils/filePath';
 import { versionGuarded } from './versionGuard';
+import { bomMark } from './prepareIfcOutput';
 
 type Tabs = Pick<AppState, 'getOpenDocumentPayloads'>;
 type TabFile = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'siteFileVersion' | 'knownTargetFingerprint'>;
@@ -16,11 +17,13 @@ export type HandleRef = Extract<FileRef, { kind: 'handle' }>;
 
 export interface OpenLookup {
   readonly hits: readonly { readonly id: string; readonly handle: FileSystemFileHandle }[];
+  readonly peers?: ReadonlySet<FileSystemFileHandle>;
+  readonly done?: () => void;
 }
 
 export function looksUpOpenTab(readOptions: FormatReadOptions, name: string): boolean {
   if (isIfcxName(name)) return true;
-  return !!readOptions.ifcBytes && !!readFormatForFile(name).canBeSaveTarget;
+  return !!(readOptions.ifcBytes || readOptions.fingerprintIfc) && !!readFormatForFile(name).canBeSaveTarget;
 }
 
 export function startOpenLookup(s: Tabs, ref: HandleRef): OpenLookup {
@@ -41,23 +44,37 @@ export function readsOwnIfcx(parsed: OpenedImport): boolean {
   return !isMultiDocumentImport(parsed) && !!parsed.ifcxRead;
 }
 
-export async function autoSaveTabFor(get: () => AppState, ref: FileRef): Promise<string | null> {
-  const state = get();
-  const tabs = state.getOpenDocumentPayloads().filter(({ payload }) => state.ui.autoSaveByDefault || payload.autoSaveToFile);
-  if (!tabs.length || ref.kind === 'site') return null;
-  const identityFs = ref.kind === 'path' ? await fileIdentityFs() : undefined;
-  for (const { id, payload } of tabs) {
-    const target = saveTargetRef(payload);
-    if (!target || target.kind !== ref.kind) continue;
-    const same = ref.kind === 'path' && target.kind === 'path'
-      ? await sameLocalFile(ref.path, target.path, { identityFs })
-      : await sameFileRef(ref, target);
-    if (!same) continue;
-    const live = get().getOpenDocumentPayloads().find(tab => tab.id === id);
-    const current = live && saveTargetRef(live.payload);
-    if (current && sameFileRefSync(current, target)) return id;
-  }
-  return null;
+function tracksAutoSave(s: AppState): boolean {
+  return s.ui.autoSaveByDefault || s.getOpenDocumentPayloads().some(t => t.payload.autoSaveToFile);
+}
+
+export function watchAutoSaveOpens() {
+  const opening = new Set<{ handle: FileSystemFileHandle; peers: Set<FileSystemFileHandle> }>();
+  return (s: AppState, ref: HandleRef, readOptions: FormatReadOptions, name = ref.handle.name): OpenLookup | null => {
+    if (isIfcxName(name) || readOptions.ifcBytes) return looksUpOpenTab(readOptions, name) ? startOpenLookup(s, ref) : null;
+    if (readFormatForFile(name).id !== 'ifc' || !tracksAutoSave(s)) return null;
+    const next = { handle: ref.handle, peers: new Set<FileSystemFileHandle>() };
+    for (const other of opening) {
+      void sameEntry(ref.handle, other.handle).then(same => {
+        if (same) {
+          next.peers.add(other.handle);
+          other.peers.add(next.handle);
+        }
+      });
+    }
+    opening.add(next);
+    return {
+      ...startOpenLookup(s, ref),
+      peers: next.peers,
+      done: () => { opening.delete(next); },
+    };
+  };
+}
+
+export function autoSaveVersion(s: AppState, file: OpenedFile): TargetFingerprint | undefined {
+  if (!file.ref || file.ref.kind === 'site' || readFormatForFile(file.name).id !== 'ifc' || !tracksAutoSave(s)) return;
+  const bytes = file.bytes ?? new TextEncoder().encode(file.content);
+  return { sha256: sha256Hex(bytes), byteLength: bytes.byteLength, origin: 'opened', autoSave: true, ...bomMark(bytes) };
 }
 
 export function oneTabPerFile(featureFlags: Readonly<FeatureFlagValues>, parsed: OpenedImport): boolean {
@@ -108,7 +125,8 @@ function holds(ref: FileRef, id: string, payload: TabFile, lookup: OpenLookup | 
   if (payload.siteFileId) return false;
   if (ref.kind === 'handle') {
     return payload.fileHandle === ref.handle
-      || (!!payload.fileHandle && !!lookup?.hits.some(hit => hit.id === id && hit.handle === payload.fileHandle));
+      || (!!payload.fileHandle && (!!lookup?.peers?.has(payload.fileHandle)
+        || !!lookup?.hits.some(hit => hit.id === id && hit.handle === payload.fileHandle)));
   }
   return !payload.fileHandle && payload.filePath === ref.path;
 }
@@ -150,6 +168,6 @@ export function switchToOpenDocument(s: Pick<AppState, 'switchDocument' | 'markC
   else if (tab.provenSame) s.forgetChangedOnDisk(tab.id);
 }
 
-export function changedOnDiskShown(s: Pick<AppState, 'ui' | 'documents' | 'activeDocumentId' | 'fileFormat'>): boolean {
-  return versionGuarded(s.ui.featureFlags, s.fileFormat) && hasChangedOnDisk(s, s.activeDocumentId);
+export function changedOnDiskShown(s: Pick<AppState, 'ui' | 'documents' | 'activeDocumentId' | 'fileFormat' | 'knownTargetFingerprint'>): boolean {
+  return versionGuarded(s.ui.featureFlags, s.fileFormat, s.knownTargetFingerprint) && hasChangedOnDisk(s, s.activeDocumentId);
 }

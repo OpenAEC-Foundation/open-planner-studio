@@ -354,7 +354,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat)) clearKnownTargetFingerprint(s);
+        if (!versionGuarded(flags, s.fileFormat, s.knownTargetFingerprint)) clearKnownTargetFingerprint(s);
         clearUnguardedDocumentMarkers(s, flags);
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';

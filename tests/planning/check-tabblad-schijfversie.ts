@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
+import { changedOnDiskShown } from '@/state/openDocumentFor';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { readIfcFromText } from '@/services/formatRegistry';
@@ -255,8 +256,18 @@ await check('Standaard AutoSave houdt twee keer hetzelfde IFC in één tabblad',
   assert.equal(store.getState().activeDocumentId, first);
   assert.equal(store.getState().tasks.at(-1)!.name, task);
   edit(store);
-  await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
+  const auto = createFileAutoSaveController({ getState: store.getState, enabled: () => true });
+  await auto.flush();
   assert.ok(new TextDecoder().decode(handleFiles.get(handle.name)).includes(task));
+  await open(new FakeHandle(handle.name));
+  assert.equal(store.getState().activeDocumentId, first);
+  assert.equal(changedOnDiskShown(store.getState()), false);
+  handleFiles.set(handle.name, withoutLiteralBytes());
+  const changed = onHandle(handle);
+  edit(store);
+  await auto.flush();
+  assert.deepEqual(onHandle(handle), changed, 'ook na de eerste AutoSave blijft andermans werk beschermd');
+  assert.equal(store.getState().isDirty, true);
 });
 
 await check('Standaard AutoSave keert op de desktop terug naar het geopende bestand', async () => {
@@ -273,6 +284,86 @@ await check('Standaard AutoSave keert op de desktop terug naar het geopende best
     await open();
     assert.equal(store.getState().activeDocumentId, first);
     assert.equal(store.getState().isDirty, true);
+  } finally { ipc.dispose(); }
+});
+
+await check('Standaard AutoSave beschermt het werk van een andere sessie bij opnieuw openen', async () => {
+  const { createAppStoreContext } = await loadStore();
+  const first = createAppStoreContext().store, second = createAppStoreContext().store;
+  const handle = newHandle(new Uint8Array(readFileSync(join(root, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'))));
+  const open = async (store: Store) => {
+    store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+    await store.getState().openOpenedFile({
+      name: handle.name, ref: handleRef(new FakeHandle(handle.name)), content: new TextDecoder().decode(handleFiles.get(handle.name)!),
+    });
+  };
+  await open(first);
+  await open(second);
+  edit(second);
+  const extra = second.getState().tasks.at(-1)!.name;
+  assert.equal(await ctrlS(second), true);
+  const fromSecond = onHandle(handle);
+  edit(first);
+  const own = first.getState().tasks.at(-1)!.name;
+  await open(first);
+  await createFileAutoSaveController({ getState: first.getState, enabled: () => true }).flush();
+  assert.deepEqual(onHandle(handle), fromSecond, 'de andere sessie wordt niet overschreven');
+  assert.ok(first.getState().tasks.some(t => t.name === own) && first.getState().isDirty, 'lokaal werk staat er nog');
+  assert.ok(changedOnDiskShown(first.getState()), 'de planner ziet het verschil met de schijf');
+  const fresh = createAppStoreContext().store;
+  await open(fresh);
+  assert.ok(fresh.getState().tasks.some(t => t.name === extra));
+});
+
+await check('Bij gelijktijdig openen van hetzelfde IFC maakt AutoSave één tabblad', async () => {
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+  const first = newHandle(otherPlainBytes()), other = newHandle(new Uint8Array([0xef, 0xbb, 0xbf, ...withoutLiteralBytes()]));
+  const win = window as unknown as Record<string, unknown>;
+  const releases: (() => void)[] = [];
+  class OtherHandle extends FakeHandle {
+    override async isSameEntry(entry: unknown) {
+      if (entry === first) await new Promise<void>(resolve => releases.push(resolve));
+      return super.isSameEntry(entry);
+    }
+  }
+  const files = [first, new OtherHandle(other.name), new OtherHandle(other.name)];
+  win.showOpenFilePicker = async () => [files.shift()];
+  win.showSaveFilePicker = () => { throw new Error('niet gebruikt'); };
+  try {
+    await store.getState().openFile();
+    const a = store.getState().openFile(), b = store.getState().openFile();
+    await settled();
+    releases[0]?.();
+    await a;
+    releases[1]?.();
+    await b;
+    assert.equal(store.getState().fileHandle?.name, other.name);
+    const tabs = store.getState().getOpenDocumentPayloads().filter(t => t.payload.fileHandle?.name === other.name);
+    assert.equal(tabs.length, 1, 'één tabblad voor het tweede bestand');
+    assert.ok(tabs[0].payload.autoSaveToFile);
+    edit(store);
+    await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
+    assert.equal(store.getState().isDirty, false, 'een oorspronkelijk bestand met UTF-8-BOM kan ook worden opgeslagen');
+    assert.deepEqual([...handleFiles.get(other.name)!.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  } finally {
+    for (const release of releases) release();
+    delete win.showOpenFilePicker;
+    delete win.showSaveFilePicker;
+  }
+});
+
+await check('Standaard AutoSave houdt twee Windows-bestanden met alleen een andere hoofdletter uit elkaar', async () => {
+  const ipc = desktop();
+  try {
+    const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+    store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+    for (const [name, data] of [['Plan.ifc', otherPlainBytes()], ['plan.ifc', withoutLiteralBytes()]] as const) {
+      const path = 'C:\\Werk\\' + name;
+      await store.getState().openOpenedFile({ name, content: new TextDecoder().decode(data), ref: { kind: 'path', path } });
+      assert.equal(store.getState().filePath, path);
+    }
+    assert.equal(store.getState().documents.length, 2);
   } finally { ipc.dispose(); }
 });
 

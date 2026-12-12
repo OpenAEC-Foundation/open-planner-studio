@@ -77,7 +77,7 @@ export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xer
 }
 
 export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
-  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags);
+  const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags, get().ui.autoSaveByDefault);
 
   const refuseForeignDocumentWrite = (state: AppState = get()): boolean => {
     if (!ifcFullWriteBlocked(state)) return false;

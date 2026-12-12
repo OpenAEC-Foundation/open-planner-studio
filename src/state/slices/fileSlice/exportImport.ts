@@ -79,7 +79,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  autoSaveTabFor, launchTabFor, looksUpOpenTab, oneTabPerFile, openTabFor, readVersionOf, startOpenLookup, hashedForTabs, switchToOpenDocument, type OpenLookup,
+  autoSaveVersion, watchAutoSaveOpens, launchTabFor, oneTabPerFile, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -346,6 +346,7 @@ export type ExportResult =
 export interface ExportOptions { readonly withoutBuildingModel?: boolean }
 
 export interface ApplyLoadedProjectOpts {
+  autoSaveRead?: TargetFingerprint;
   intent?: 'edit';
   filePath?: string | null;
   fileHandle?: FileSystemFileHandle | null;
@@ -361,6 +362,7 @@ export interface ApplyLoadedProjectOpts {
 }
 
 export interface OpenedFileSource {
+  autoSaveRead?: TargetFingerprint;
   name: string;
   ref: FileRef | null;
   siteFileVersion?: string | null;
@@ -404,6 +406,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
     foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
+
+  const trackOpen = watchAutoSaveOpens();
 
   const settledForExport = async (): Promise<boolean> => {
     if (await settledUnchanged(get, snapshotContent(get()))) return true;
@@ -889,7 +893,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const pendingTarget = pendingSource && saveTargetRef(payload);
       const fingerprinted = !editing && !inheritsTarget && !parsed.ifcxRead && ifcForeignContentEnabled(current.ui.featureFlags)
         && !!pendingTarget && pendingTarget.kind !== 'site';
-      const read = parsed.ifcxRead ?? (ownSource && ifcForeignContentEnabled(current.ui.featureFlags)
+      const read = parsed.ifcxRead ?? opts.autoSaveRead ?? (ownSource && ifcForeignContentEnabled(current.ui.featureFlags)
         ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes),
           ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
@@ -1132,6 +1136,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
 
       return get().applyOpenedImport(parsed, {
+        autoSaveRead: source.autoSaveRead,
         filePath: target.filePath,
         fileHandle: target.fileHandle,
         siteFileId: target.siteFileId,
@@ -1163,20 +1168,24 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         opened = await openFileDialog(openDialogFilters(), {
           binaryExtensions: binaryExtensions(readOptions),
           beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
-            if (looksUpOpenTab(readOptions, ref.handle.name)) found.lookup = startOpenLookup(get(), ref);
+            found.lookup = trackOpen(get(), ref, readOptions);
           },
         });
       } catch (err) {
+        found.lookup?.done?.();
         console.error('Failed to open file:', err);
         for (const notice of openFailureNotices(err)) get().notify(notice);
         return;
       }
       if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup });
+      else found.lookup?.done?.();
     },
 
     openOpenedFile: async (opened, labels, options) => {
       const readOptions = formatReadOptions();
       const releaseScan = openingScan(readOptions);
+      const lookup = options?.lookup ?? (opened.ref?.kind === 'handle' && !readOptions.ifcBytes
+        ? trackOpen(get(), opened.ref, readOptions, opened.name) : null);
       try {
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
@@ -1196,9 +1205,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           while (options.waitWhile()) await new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_POLL_MS));
         }
         const oneTab = oneTabPerFile(get().ui.featureFlags, parsed);
-        if (oneTab && opened.ref) await hashedForTabs(get, opened.ref, options?.lookup ?? null, parsed, !!options?.existingDocument);
+        if (oneTab && opened.ref) await hashedForTabs(get, opened.ref, lookup, parsed, !!options?.existingDocument);
+        const autoSaveRead = !oneTab ? autoSaveVersion(get(), opened) : undefined;
         // In dezelfde synchrone stap: staat dit bestand nu al in een tabblad, dan dat tabblad (een startbestand, #1091).
-        const read = oneTab && opened.ref ? readVersionOf(opened.ref, parsed) : null;
+        const read = autoSaveRead ? { kind: 'bytes' as const, fingerprint: autoSaveRead }
+          : oneTab && opened.ref ? readVersionOf(opened.ref, parsed) : null;
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
@@ -1206,9 +1217,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             return;
           }
         } else if (opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
-          const autoSaveTab = oneTab ? null : await autoSaveTabFor(get, opened.ref);
-          const existing = oneTab ? openTabFor(get(), opened.ref, options?.lookup ?? null, read)
-            : autoSaveTab ? launchTabFor(get(), autoSaveTab, null) : null;
+          const existing = oneTab || autoSaveRead ? openTabFor(get(), opened.ref, lookup, read) : null;
           if (existing !== null) {
             switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);
@@ -1217,7 +1226,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         if (options?.stale?.()) return;
 
-        get().openAsDocument(parsed, ifcRepairNotice ? { name: opened.name, ref: opened.ref, ifcRepairNotice } : { name: opened.name, ref: opened.ref });
+        get().openAsDocument(parsed, {
+          name: opened.name, ref: opened.ref, ifcRepairNotice, autoSaveRead: get().ui.autoSaveByDefault ? autoSaveRead : undefined,
+        });
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);
@@ -1227,6 +1238,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
       } finally {
+        lookup?.done?.();
         releaseScan?.();
       }
     },
@@ -1543,16 +1555,16 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         await openRecentSiteFile(entry, labels);
         return;
       }
+      const readOptions = formatReadOptions();
+      const lookup = entry.ref.kind === 'handle' ? trackOpen(get(), entry.ref, readOptions, entry.name) : null;
       try {
-        const readOptions = formatReadOptions();
-        const lookup = entry.ref.kind === 'handle' && looksUpOpenTab(readOptions, entry.name)
-          ? startOpenLookup(get(), entry.ref) : null;
         const opened = await readLocalRef(entry.ref, entry.name, readOptions);
-        if (!opened) return;
-        await get().openOpenedFile(opened, labels, { lookup });
+        if (opened) await get().openOpenedFile(opened, labels, { lookup });
       } catch (err) {
         console.error('Failed to open recent file:', err);
         for (const notice of openFailureNotices(err)) get().notify(notice);
+      } finally {
+        lookup?.done?.();
       }
     },
 

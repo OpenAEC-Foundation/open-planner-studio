@@ -11,7 +11,7 @@ import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
 import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
 import { openDroppedFiles } from '@/state/fileDrop';
 
-const dropReadOptions = () => readOptionsFor(useAppStore.getState().ui.featureFlags);
+const dropReadOptions = () => readOptionsFor(useAppStore.getState().ui.featureFlags, useAppStore.getState().ui.autoSaveByDefault);
 
 const FILE_DRAG_IDLE_MS = 1500;
 

@@ -23,12 +23,13 @@ interface ReadFormat {
 
 export interface FormatReadOptions {
   ifcBytes?: boolean;
+  fingerprintIfc?: boolean;
   deferForeignScan?: boolean;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
 
-export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
-  return { ifcBytes: ifcForeignContentEnabled(featureFlags) };
+export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>, autoSaveByDefault = false): FormatReadOptions {
+  return { ifcBytes: ifcForeignContentEnabled(featureFlags), ...(autoSaveByDefault ? { fingerprintIfc: true } : {}) };
 }
 
 function xmlRootElement(content: string): { localName: string; namespace: string } | null {
@@ -99,7 +100,7 @@ export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(i.text ?? '', labels);
+    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '', labels);
     return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
@@ -180,7 +181,7 @@ export function openDialogFilters(): FileFilter[] {
 }
 
 function readsFormatAsBytes(format: ReadFormat, opts?: FormatReadOptions): boolean {
-  return format.kind === 'binary' || (!!opts?.ifcBytes && format === IFC_FORMAT);
+  return format.kind === 'binary' || ((opts?.ifcBytes || !!opts?.fingerprintIfc) && format === IFC_FORMAT);
 }
 
 export function binaryExtensions(opts?: FormatReadOptions): string[] {
