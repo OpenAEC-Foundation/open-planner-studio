@@ -567,8 +567,8 @@
    "pad": "public/examples/showcase-rijwoningen-de-akkers.ifc",
    "invoerSha256": "535d01317fbb056da6f3d0870a8bd655dc445635b603ae1e4f46e3f6e9368b34",
    "filePath": "showcase-rijwoningen-de-akkers.ifc",
-   "opslaanSha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-   "opslaanLengte": 169896,
+   "opslaanSha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+   "opslaanLengte": 170153,
    "meldingen": [],
    "acties": [
     {
@@ -577,8 +577,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -591,8 +591,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "kopie-showcase-rijwoningen-de-akkers.ifc",
@@ -606,8 +606,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -623,8 +623,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "<map>/showcase-rijwoningen-de-akkers.ifc",
@@ -641,8 +641,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -2751,8 +2751,8 @@
    "pad": "examples/showcase-rijwoningen-de-akkers.ifc",
    "invoerSha256": "535d01317fbb056da6f3d0870a8bd655dc445635b603ae1e4f46e3f6e9368b34",
    "filePath": "showcase-rijwoningen-de-akkers.ifc",
-   "opslaanSha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-   "opslaanLengte": 169896,
+   "opslaanSha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+   "opslaanLengte": 170153,
    "meldingen": [],
    "acties": [
     {
@@ -2761,8 +2761,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -2775,8 +2775,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "kopie-showcase-rijwoningen-de-akkers.ifc",
@@ -2790,8 +2790,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -2807,8 +2807,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "<map>/showcase-rijwoningen-de-akkers.ifc",
@@ -2825,8 +2825,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "0f89d045892e6f461d551faa1a7de823df00b6dcb43a1b3c7b0d71f667b45a02",
-       "lengte": 169896
+       "sha256": "4fb56fa32d29d281e0f5f14ba69936d056eed373117076d342063f6a081a9dfd",
+       "lengte": 170153
       }
      ],
      "filePath": "showcase-rijwoningen-de-akkers.ifc",
@@ -3501,8 +3501,8 @@
    "pad": "tests/planning/fixtures/oude-tags/v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
    "invoerSha256": "9e35fff740cfa35fa4aea51cc1789bdc60f72a356329625a32273e299e45ac7b",
    "filePath": "v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
-   "opslaanSha256": "85222d81487df1a687d855a844606605ceb51a797fc787881d5fa9fb1606c486",
-   "opslaanLengte": 59429,
+   "opslaanSha256": "adf6742f9e50aed3662b45d8c4d8fc5b329ea17104c3471f54a4308e4ee86c9d",
+   "opslaanLengte": 59678,
    "meldingen": [
     {
      "severity": "info",
@@ -3525,8 +3525,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "85222d81487df1a687d855a844606605ceb51a797fc787881d5fa9fb1606c486",
-       "lengte": 59429
+       "sha256": "adf6742f9e50aed3662b45d8c4d8fc5b329ea17104c3471f54a4308e4ee86c9d",
+       "lengte": 59678
       }
      ],
      "filePath": "v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
@@ -3539,8 +3539,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "85222d81487df1a687d855a844606605ceb51a797fc787881d5fa9fb1606c486",
-       "lengte": 59429
+       "sha256": "adf6742f9e50aed3662b45d8c4d8fc5b329ea17104c3471f54a4308e4ee86c9d",
+       "lengte": 59678
       }
      ],
      "filePath": "kopie-v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
@@ -3554,8 +3554,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "85222d81487df1a687d855a844606605ceb51a797fc787881d5fa9fb1606c486",
-       "lengte": 59429
+       "sha256": "adf6742f9e50aed3662b45d8c4d8fc5b329ea17104c3471f54a4308e4ee86c9d",
+       "lengte": 59678
       }
      ],
      "filePath": "v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
@@ -3571,8 +3571,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "85222d81487df1a687d855a844606605ceb51a797fc787881d5fa9fb1606c486",
-       "lengte": 59429
+       "sha256": "adf6742f9e50aed3662b45d8c4d8fc5b329ea17104c3471f54a4308e4ee86c9d",
+       "lengte": 59678
       }
      ],
      "filePath": "<map>/v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
@@ -3589,8 +3589,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "85222d81487df1a687d855a844606605ceb51a797fc787881d5fa9fb1606c486",
-       "lengte": 59429
+       "sha256": "adf6742f9e50aed3662b45d8c4d8fc5b329ea17104c3471f54a4308e4ee86c9d",
+       "lengte": 59678
       }
      ],
      "filePath": "v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
@@ -3606,8 +3606,8 @@
    "pad": "tests/planning/fixtures/oude-tags/v2026.43.0-urentaak-10-villa-wassenaar.ifc",
    "invoerSha256": "198478f47a91019ebea69674f3b8cda3d03df84f268421e87810fd461e57928f",
    "filePath": "v2026.43.0-urentaak-10-villa-wassenaar.ifc",
-   "opslaanSha256": "95ec9a170555492060a79314dd5e3fdf7bd456fd7587e7991648dbea71a68101",
-   "opslaanLengte": 59400,
+   "opslaanSha256": "2282c1da48b299c9385c9a46a73f6c0a25820368b9e9cd8a3ee58865109c6021",
+   "opslaanLengte": 59649,
    "meldingen": [
     {
      "severity": "info",
@@ -3630,8 +3630,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "95ec9a170555492060a79314dd5e3fdf7bd456fd7587e7991648dbea71a68101",
-       "lengte": 59400
+       "sha256": "2282c1da48b299c9385c9a46a73f6c0a25820368b9e9cd8a3ee58865109c6021",
+       "lengte": 59649
       }
      ],
      "filePath": "v2026.43.0-urentaak-10-villa-wassenaar.ifc",
@@ -3644,8 +3644,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "95ec9a170555492060a79314dd5e3fdf7bd456fd7587e7991648dbea71a68101",
-       "lengte": 59400
+       "sha256": "2282c1da48b299c9385c9a46a73f6c0a25820368b9e9cd8a3ee58865109c6021",
+       "lengte": 59649
       }
      ],
      "filePath": "kopie-v2026.43.0-urentaak-10-villa-wassenaar.ifc",
@@ -3659,8 +3659,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "95ec9a170555492060a79314dd5e3fdf7bd456fd7587e7991648dbea71a68101",
-       "lengte": 59400
+       "sha256": "2282c1da48b299c9385c9a46a73f6c0a25820368b9e9cd8a3ee58865109c6021",
+       "lengte": 59649
       }
      ],
      "filePath": "v2026.43.0-urentaak-10-villa-wassenaar.ifc",
@@ -3676,8 +3676,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "95ec9a170555492060a79314dd5e3fdf7bd456fd7587e7991648dbea71a68101",
-       "lengte": 59400
+       "sha256": "2282c1da48b299c9385c9a46a73f6c0a25820368b9e9cd8a3ee58865109c6021",
+       "lengte": 59649
       }
      ],
      "filePath": "<map>/v2026.43.0-urentaak-10-villa-wassenaar.ifc",
@@ -3694,8 +3694,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "95ec9a170555492060a79314dd5e3fdf7bd456fd7587e7991648dbea71a68101",
-       "lengte": 59400
+       "sha256": "2282c1da48b299c9385c9a46a73f6c0a25820368b9e9cd8a3ee58865109c6021",
+       "lengte": 59649
       }
      ],
      "filePath": "v2026.43.0-urentaak-10-villa-wassenaar.ifc",
@@ -3998,8 +3998,8 @@
    "pad": "tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc",
    "invoerSha256": "bc1ecf64de9e055201426ca07012d584f189ea69ff993690e5ec0a36d3e9b222",
    "filePath": "v2026.7.7-urentaak-10-villa-wassenaar.ifc",
-   "opslaanSha256": "3510b91fa0afc7280961402041790dcd7d9d62f6d2774dd841a04489fb9e5a14",
-   "opslaanLengte": 50320,
+   "opslaanSha256": "43bc6cd8584b680942ae0f2cabf0c0a325f6a502bb5aa274c0e3216e474ad0f0",
+   "opslaanLengte": 50557,
    "meldingen": [
     {
      "severity": "info",
@@ -4022,8 +4022,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "c60d39571102332aaf8b536a420129a6ff0ef3936465fb082d5729afd60d692e",
-       "lengte": 50315
+       "sha256": "0933bfe9c5a5766554d79c59da101a6fb7a62372134777a77e75374dc79b06ef",
+       "lengte": 50552
       }
      ],
      "filePath": "v2026.7.7-urentaak-10-villa-wassenaar.ifc",
@@ -4036,8 +4036,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "c60d39571102332aaf8b536a420129a6ff0ef3936465fb082d5729afd60d692e",
-       "lengte": 50315
+       "sha256": "0933bfe9c5a5766554d79c59da101a6fb7a62372134777a77e75374dc79b06ef",
+       "lengte": 50552
       }
      ],
      "filePath": "kopie-v2026.7.7-urentaak-10-villa-wassenaar.ifc",
@@ -4051,8 +4051,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "c60d39571102332aaf8b536a420129a6ff0ef3936465fb082d5729afd60d692e",
-       "lengte": 50315
+       "sha256": "0933bfe9c5a5766554d79c59da101a6fb7a62372134777a77e75374dc79b06ef",
+       "lengte": 50552
       }
      ],
      "filePath": "v2026.7.7-urentaak-10-villa-wassenaar.ifc",
@@ -4068,8 +4068,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "c60d39571102332aaf8b536a420129a6ff0ef3936465fb082d5729afd60d692e",
-       "lengte": 50315
+       "sha256": "0933bfe9c5a5766554d79c59da101a6fb7a62372134777a77e75374dc79b06ef",
+       "lengte": 50552
       }
      ],
      "filePath": "<map>/v2026.7.7-urentaak-10-villa-wassenaar.ifc",
@@ -4086,8 +4086,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "c60d39571102332aaf8b536a420129a6ff0ef3936465fb082d5729afd60d692e",
-       "lengte": 50315
+       "sha256": "0933bfe9c5a5766554d79c59da101a6fb7a62372134777a77e75374dc79b06ef",
+       "lengte": 50552
       }
      ],
      "filePath": "v2026.7.7-urentaak-10-villa-wassenaar.ifc",
@@ -4208,8 +4208,8 @@
    "pad": "tests/planning/fixtures/oude-tags/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
    "invoerSha256": "b7a7174bd81ec04cd59b8bd7c88cb3c9a464ca74773fd9fac8aa79ff6c081d06",
    "filePath": "v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
-   "opslaanSha256": "44c7729d7041c4215b77a34cff0ddbf2693fce114aa40615f1a9731c7f396075",
-   "opslaanLengte": 59937,
+   "opslaanSha256": "472d1adb0d7f7110120d4f8213f8515d76f4f7d7960dbcc03804699cb83c7e0f",
+   "opslaanLengte": 60191,
    "meldingen": [
     {
      "severity": "info",
@@ -4232,8 +4232,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "5dcdaeb40a5c7aa164402b7865334de896ee37283c4db138d000a3e14585e14f",
-       "lengte": 59932
+       "sha256": "5c5c1bf340b36cace6752949b41d1104f70b59b9b588f338327b4dda82f034a7",
+       "lengte": 60186
       }
      ],
      "filePath": "v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
@@ -4246,8 +4246,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "5dcdaeb40a5c7aa164402b7865334de896ee37283c4db138d000a3e14585e14f",
-       "lengte": 59932
+       "sha256": "5c5c1bf340b36cace6752949b41d1104f70b59b9b588f338327b4dda82f034a7",
+       "lengte": 60186
       }
      ],
      "filePath": "kopie-v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
@@ -4261,8 +4261,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "5dcdaeb40a5c7aa164402b7865334de896ee37283c4db138d000a3e14585e14f",
-       "lengte": 59932
+       "sha256": "5c5c1bf340b36cace6752949b41d1104f70b59b9b588f338327b4dda82f034a7",
+       "lengte": 60186
       }
      ],
      "filePath": "v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
@@ -4278,8 +4278,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "5dcdaeb40a5c7aa164402b7865334de896ee37283c4db138d000a3e14585e14f",
-       "lengte": 59932
+       "sha256": "5c5c1bf340b36cace6752949b41d1104f70b59b9b588f338327b4dda82f034a7",
+       "lengte": 60186
       }
      ],
      "filePath": "<map>/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
@@ -4296,8 +4296,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "5dcdaeb40a5c7aa164402b7865334de896ee37283c4db138d000a3e14585e14f",
-       "lengte": 59932
+       "sha256": "5c5c1bf340b36cace6752949b41d1104f70b59b9b588f338327b4dda82f034a7",
+       "lengte": 60186
       }
      ],
      "filePath": "v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
@@ -4313,8 +4313,8 @@
    "pad": "tests/planning/fixtures/oude-tags/v2026.9.0-urentaak-10-villa-wassenaar.ifc",
    "invoerSha256": "f1eb46debd0823eaf3e605dc538f0e77215e6aab22effdaf880f25954702efa3",
    "filePath": "v2026.9.0-urentaak-10-villa-wassenaar.ifc",
-   "opslaanSha256": "d61e37c3692193678ba10ba7cf9ec64ad57d62186cca51717db58cf1192cb86b",
-   "opslaanLengte": 59239,
+   "opslaanSha256": "08355f90f0699b3b361253600073737277c060c52b79a82e1692ba96d181ac6b",
+   "opslaanLengte": 59481,
    "meldingen": [
     {
      "severity": "info",
@@ -4337,8 +4337,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "90a7ffb55c6e00a6d1e00e2e9bc3d76b24d218ae8f18013e4bc9d93473982d98",
-       "lengte": 59234
+       "sha256": "3f99932577aab29dfb15e6bd2ecaf22ed66cc95eda44f16dc5923641980246b5",
+       "lengte": 59476
       }
      ],
      "filePath": "v2026.9.0-urentaak-10-villa-wassenaar.ifc",
@@ -4351,8 +4351,8 @@
      "dialogen": 1,
      "writes": [
       {
-       "sha256": "90a7ffb55c6e00a6d1e00e2e9bc3d76b24d218ae8f18013e4bc9d93473982d98",
-       "lengte": 59234
+       "sha256": "3f99932577aab29dfb15e6bd2ecaf22ed66cc95eda44f16dc5923641980246b5",
+       "lengte": 59476
       }
      ],
      "filePath": "kopie-v2026.9.0-urentaak-10-villa-wassenaar.ifc",
@@ -4366,8 +4366,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "90a7ffb55c6e00a6d1e00e2e9bc3d76b24d218ae8f18013e4bc9d93473982d98",
-       "lengte": 59234
+       "sha256": "3f99932577aab29dfb15e6bd2ecaf22ed66cc95eda44f16dc5923641980246b5",
+       "lengte": 59476
       }
      ],
      "filePath": "v2026.9.0-urentaak-10-villa-wassenaar.ifc",
@@ -4383,8 +4383,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "90a7ffb55c6e00a6d1e00e2e9bc3d76b24d218ae8f18013e4bc9d93473982d98",
-       "lengte": 59234
+       "sha256": "3f99932577aab29dfb15e6bd2ecaf22ed66cc95eda44f16dc5923641980246b5",
+       "lengte": 59476
       }
      ],
      "filePath": "<map>/v2026.9.0-urentaak-10-villa-wassenaar.ifc",
@@ -4401,8 +4401,8 @@
      "uitkomst": "klaar",
      "writes": [
       {
-       "sha256": "90a7ffb55c6e00a6d1e00e2e9bc3d76b24d218ae8f18013e4bc9d93473982d98",
-       "lengte": 59234
+       "sha256": "3f99932577aab29dfb15e6bd2ecaf22ed66cc95eda44f16dc5923641980246b5",
+       "lengte": 59476
       }
      ],
      "filePath": "v2026.9.0-urentaak-10-villa-wassenaar.ifc",

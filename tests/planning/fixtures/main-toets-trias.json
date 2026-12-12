@@ -16,8 +16,8 @@
   {
    "pad": "tests/planning/fixtures/oude-tags/v2026.7.7-urentaak-10-villa-wassenaar.ifc",
    "invoerSha256": "bc1ecf64de9e055201426ca07012d584f189ea69ff993690e5ec0a36d3e9b222",
-   "uitvoerSha256": "cee3c881628ddda3deb8962c2565f236c782d31da0c616cf013aa5c184018b9c",
-   "lengte": 50322
+   "uitvoerSha256": "a16ec5f26cbfc43506bcaed8001a8264c400cd35010d71e8093f2dd90949b31e",
+   "lengte": 50559
   },
   {
    "pad": "tests/planning/fixtures/oude-tags/v2026.9.0-10-villa-wassenaar.ifc",
@@ -28,8 +28,8 @@
   {
    "pad": "tests/planning/fixtures/oude-tags/v2026.9.0-17-cijfers-10-villa-wassenaar.ifc",
    "invoerSha256": "b7a7174bd81ec04cd59b8bd7c88cb3c9a464ca74773fd9fac8aa79ff6c081d06",
-   "uitvoerSha256": "987eaef271fd1dc181b6298358005a6d1e847d8404fdb09863c7b1e7f0d8b30f",
-   "lengte": 59937
+   "uitvoerSha256": "0a959c353dbe01e019d840c76a90fc433e0b6dfed1c1ecebca282b2c1b057d1a",
+   "lengte": 60191
   },
   {
    "pad": "tests/planning/fixtures/oude-tags/v2026.43.0-10-villa-wassenaar.ifc",
@@ -40,14 +40,14 @@
   {
    "pad": "tests/planning/fixtures/oude-tags/v2026.43.0-halve-dag-10-villa-wassenaar.ifc",
    "invoerSha256": "9e35fff740cfa35fa4aea51cc1789bdc60f72a356329625a32273e299e45ac7b",
-   "uitvoerSha256": "25ba84554df8dd0cc13bb2c68b3700c95052e5e9ad8b5003355bee095b0e0267",
-   "lengte": 59431
+   "uitvoerSha256": "34e0a8eecf5f7fae9087feade9914b5526ef519dec9b99d5fe9225f9fe790eac",
+   "lengte": 59680
   },
   {
    "pad": "tests/planning/fixtures/oude-tags/v2026.43.0-urentaak-10-villa-wassenaar.ifc",
    "invoerSha256": "198478f47a91019ebea69674f3b8cda3d03df84f268421e87810fd461e57928f",
-   "uitvoerSha256": "30fb8d5eed2f4d2d7429f5a25ad54c27cffd5538934b2d94207de29b32dd5961",
-   "lengte": 59157
+   "uitvoerSha256": "dc0a3c9cb94d52f15c11510dd804335067af0b640c8bb273c58cafea5488d768",
+   "lengte": 59406
   },
   {
    "pad": "tests/planning/fixtures/h7-tijden-oude-writer.ifc",
