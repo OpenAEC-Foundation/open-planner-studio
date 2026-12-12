@@ -38,7 +38,7 @@ function cellText(cell: XlsxCell | undefined, epoch1904: boolean): string | unde
   return cell.text;
 }
 
-function rowTexts(row: XlsxRow, epoch1904: boolean): string[] {
+export function rowTexts(row: XlsxRow, epoch1904: boolean): string[] {
   const width = row.cells.reduce((max, cell) => Math.max(max, cell.col + 1), 0);
   const texts = new Array<string>(width).fill('');
   for (const cell of row.cells) {

@@ -109,6 +109,7 @@ const BenchmarkDialog = lazy(() => import('@/components/dialogs/BenchmarkDialog'
 const StatsDialog = lazy(() => import('@/components/dialogs/StatsDialog').then(m => ({ default: m.StatsDialog })));
 const SettingsDelayDialog = lazy(() => import('@/components/dialogs/SettingsDelayDialog').then(m => ({ default: m.SettingsDelayDialog })));
 const PoolImportDialog = lazy(() => import('@/components/dialogs/PoolImportDialog').then(m => ({ default: m.PoolImportDialog })));
+const WeeklyDialog = lazy(() => import('@/components/dialogs/WeeklyDialog').then(m => ({ default: m.WeeklyDialog })));
 const ProgressImportDialog = lazy(() => import('@/components/dialogs/ProgressImportDialog').then(m => ({ default: m.ProgressImportDialog })));
 const LibraryLinkDialog = lazy(() => import('@/components/dialogs/LibraryLinkDialog').then(m => ({ default: m.LibraryLinkDialog })));
 const RecoveryDialog = lazy(() => import('@/components/dialogs/RecoveryDialog').then(m => ({ default: m.RecoveryDialog })));
@@ -157,6 +158,8 @@ function AppContent() {
   const showMoveProjectDialog = useAppStore(s => s.ui.showMoveProjectDialog);
   const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
+  const showCsvColumns = useAppStore(s => s.ui.pendingCsvColumns !== null);
+  const showWeeklyDialog = useAppStore(s => s.ui.showWeeklyDialog);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
@@ -531,6 +534,7 @@ function AppContent() {
         {EXTENSIONS_ENABLED && showTutorialOffer && <TutorialOfferDialog />}
         {UPDATES_AVAILABLE && <UpdateDialog />}
         <PoolImportDialog />
+        {showWeeklyDialog && <WeeklyDialog />}
         {/* Voorwaardelijk gemount — anders dan PoolImportDialog, die permanent
             gemount blijft en intern op `!open` teruggeeft. Bij deze dialoog is dat verschil van
             belang: een unmount is de schoonste reset van zijn lokale state (sheet/rijen/overrides),
@@ -550,8 +554,8 @@ function AppContent() {
         <PhaseAssignmentDialog />
         {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
         <SiteOpenDialog />
-        <CsvColumnsDialog />
         <SiteSaveDialog />
+        {showCsvColumns && <CsvColumnsDialog />}
         {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
         <IfcSchemaQuestionDialog />
         <PlanOnlyQuestionDialog />

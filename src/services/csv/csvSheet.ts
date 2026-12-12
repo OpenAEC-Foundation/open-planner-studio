@@ -20,7 +20,13 @@ function detectDelimiter(content: string): string {
   return semicolons >= commas ? ';' : ',';
 }
 
-function splitCSVRecords(content: string, delimiter: string): string[] {
+interface CsvLimits {
+  maxRows: number;
+  maxCols: number;
+  maxCellChars: number;
+}
+
+function splitCSVRecords(content: string, delimiter: string, limits?: CsvLimits): string[] {
   const records: string[] = [];
   let inQuotes = false;
   let fieldStart = true;
@@ -36,6 +42,7 @@ function splitCSVRecords(content: string, delimiter: string): string[] {
       inQuotes = true;
       fieldStart = false;
     } else if (ch === '\n' || ch === '\r') {
+      if (limits && records.length > limits.maxRows) throw new Error('Too many records');
       records.push(content.slice(start, i));
       if (ch === '\r' && content[i + 1] === '\n') i++;
       start = i + 1;
@@ -44,11 +51,12 @@ function splitCSVRecords(content: string, delimiter: string): string[] {
       fieldStart = ch === delimiter || (fieldStart && (ch === ' ' || ch === '\t'));
     }
   }
+  if (limits && inQuotes) throw new Error('Unclosed quote');
   records.push(content.slice(start));
   return records.filter(r => r.trim());
 }
 
-export function parseCSVLine(line: string, delimiter: string): string[] {
+export function parseCSVLine(line: string, delimiter: string, limits?: CsvLimits): string[] {
   const fields: string[] = [];
   let current = '';
   let inQuotes = false;
@@ -73,6 +81,7 @@ export function parseCSVLine(line: string, delimiter: string): string[] {
       if (ch === '"' && atFieldStart) {
         inQuotes = true;
       } else if (ch === delimiter) {
+        if (limits && fields.length + 1 >= limits.maxCols) throw new Error('Too many columns');
         fields.push(current);
         current = '';
         fieldStart = true;
@@ -81,15 +90,16 @@ export function parseCSVLine(line: string, delimiter: string): string[] {
         if (atFieldStart && (ch === ' ' || ch === '\t')) fieldStart = true;
       }
     }
+    if (limits && current.length > limits.maxCellChars) throw new Error('Cell too long');
   }
   fields.push(current);
   return fields;
 }
 
-export function csvSheet(content: string) {
+export function csvSheet(content: string, limits?: CsvLimits) {
   const clean = content.replace(/^\uFEFF/, '');
   const delimiter = detectDelimiter(clean);
-  const lines = splitCSVRecords(clean, delimiter);
+  const lines = splitCSVRecords(clean, delimiter, limits);
   if (lines.length < 2) throw new Error('CSV file must have at least a header and one data row');
-  return { headers: parseCSVLine(lines[0], delimiter), lines, delimiter };
+  return { headers: parseCSVLine(lines[0], delimiter, limits), lines, delimiter };
 }

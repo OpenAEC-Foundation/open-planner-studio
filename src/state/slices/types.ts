@@ -1079,6 +1079,7 @@ export interface UIState {
    *  `hasBlockingDialogOpen`/`BLOCKING_UI_FLAGS` zodat een documentwissel onmogelijk is zolang hij open
    *  staat, en in `resetDocumentScopedUI` als vangnet dat in de praktijk nooit mag afgaan. */
   showProgressImportDialog: boolean;
+  showWeeklyDialog: boolean;
   /** session — aantal items dat de meest recente stille verversing heeft bijgewerkt, of `null`
    *  zonder openstaand signaal (het verversingssignaal in de UI). */
   libraryRefreshNotice: number | null;

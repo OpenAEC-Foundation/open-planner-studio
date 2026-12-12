@@ -2243,7 +2243,7 @@
     "range": "Check date order, working time and duration.",
     "weeks": "{{shift}} wk",
     "noChanges": "No changes to apply.",
-    "manual": "New and rescheduled tasks will be scheduled manually. Links are kept. A change in duration can affect work hours.",
+    "manual": "New and rescheduled tasks will be scheduled manually. The app recalculates the schedule, which can affect linked tasks and work hours. Links are kept.",
     "wbsManual": "Adding tasks turns off automatic WBS numbering to preserve the keys.",
     "selected": "Selected {{selected}} of {{total}}",
     "backup": "Save full backup",
@@ -2251,6 +2251,7 @@
     "received": "I have checked that I received “{{name}}”.",
     "saved": "Backup saved as “{{name}}”.",
     "stale": "The schedule has changed. Compare again before applying changes.",
-    "more": "Show next 100"
+    "more": "Show next 100",
+    "longKey": "WBS code longer than {{limit}} characters"
   }
 }

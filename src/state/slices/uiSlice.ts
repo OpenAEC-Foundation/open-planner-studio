@@ -214,6 +214,7 @@ export function createDefaultUI(): UIState {
     showPoolImportDialog: false,
     poolImportCompanyId: null,
     showLibraryLinkDialog: false,
+    showWeeklyDialog: false,
     showProgressImportDialog: false,
     libraryRefreshNotice: null,
     resourcesView: 'project',

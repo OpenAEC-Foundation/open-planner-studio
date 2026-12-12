@@ -548,6 +548,7 @@ function SettingsSection() {
 }
 
 function ImportSection() {
+  const { t } = useTranslation('common');
   const { t: tMenu } = useTranslation('menu');
   const importers = useAppStore(s => s.extensionImporters);
   const setUI = useAppStore(s => s.setUI);
@@ -579,6 +580,14 @@ function ImportSection() {
       <h2 className="backstage-title">{tMenu('extensions.import')}</h2>
       <p className="backstage-subtitle">{tMenu('extensions.importSubtitle')}</p>
       <div className="backstage-export-grid">
+        <button className="backstage-export-card" data-ops-weekly-card
+          onClick={() => setUI({ activeRibbonTab: 'start', showWeeklyDialog: true })}>
+          <span className="backstage-export-icon"><Icon id="file.import" size={20} /></span>
+          <span className="backstage-export-info">
+            <h4>{t('weekly.title')}</h4>
+            <p>{t('weekly.intro')}</p>
+          </span>
+        </button>
         <button
           className="backstage-export-card"
           onClick={openProgressImport}

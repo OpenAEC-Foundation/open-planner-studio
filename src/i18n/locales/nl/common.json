@@ -2243,7 +2243,7 @@
     "range": "Controleer de volgorde, werktijd en duur.",
     "weeks": "{{shift}} wk",
     "noChanges": "Geen wijzigingen om toe te passen.",
-    "manual": "Nieuwe en verschoven taken worden handmatig gepland. Relaties blijven staan. Bij een andere duur kunnen de uren veranderen.",
+    "manual": "Nieuwe en verschoven taken worden handmatig gepland. De app herberekent de planning. Gekoppelde taken en werkuren kunnen daardoor veranderen. Relaties blijven staan.",
     "wbsManual": "Bij nieuwe taken gaat automatische WBS-nummering uit om de sleutels te behouden.",
     "selected": "Geselecteerd {{selected}} van {{total}}",
     "backup": "Volledige back-up opslaan",
@@ -2251,6 +2251,7 @@
     "received": "Ik heb gecontroleerd dat ik “{{name}}” heb ontvangen.",
     "saved": "Back-up opgeslagen als “{{name}}”.",
     "stale": "De planning is gewijzigd. Vergelijk opnieuw voordat je wijzigingen toepast.",
-    "more": "Volgende 100 tonen"
+    "more": "Volgende 100 tonen",
+    "longKey": "WBS-code langer dan {{limit}} tekens"
   }
 }
