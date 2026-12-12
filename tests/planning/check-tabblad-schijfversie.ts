@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { changedOnDiskShown } from '@/state/openDocumentFor';
+import { changedOnDiskShown, documentReadOptions } from '@/state/openDocumentFor';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { readIfcFromText } from '@/services/formatRegistry';
@@ -403,6 +403,56 @@ await check('Slepen en kiezen van hetzelfde bestand tijdens het lezen geven maar
     assert.equal(tabs[0].payload.autoSaveToFile, true);
   });
 });
+
+for (const timing of ['zonder kiezer', 'vóór het lezen met kiezer', 'tijdens het lezen met kiezer']) {
+  await check(`AutoSave aanzetten tijdens het slepen, ${timing}: één schrijfbaar tabblad voor de versie met BOM`, async () => {
+    const { openDroppedFiles } = await import('@/state/fileDrop');
+    const { droppedFilesFromDataTransfer } = await import('@/services/fileAccess/fileDrop');
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...withoutLiteralBytes()]);
+    const file = newHandle(bytes);
+    await withOpenPicker(file, async store => {
+      store.getState().setUI({ autoSaveByDefault: false });
+      const readOptions = documentReadOptions(store.getState());
+      let reading!: () => void, resume!: () => void, finish!: () => void;
+      const started = new Promise<void>(resolve => { reading = resolve; });
+      const wait = new Promise<void>(resolve => { resume = resolve; });
+      const late = new Promise<void>(resolve => { finish = resolve; });
+      class DraggedFile extends File {
+        override async text() { reading(); await wait; return super.text(); }
+        override async arrayBuffer() { reading(); await wait; return super.arrayBuffer(); }
+      }
+      class DropHandle extends FakeHandle {
+        override async isSameEntry(other: unknown) { await late; return super.isSameEntry(other); }
+      }
+      const drops = droppedFilesFromDataTransfer({ types: ['Files'], items: [{
+        kind: 'file', getAsFile: () => new DraggedFile([bytes], file.name),
+        getAsFileSystemHandle: async () => new DropHandle(file.name) as unknown as FileSystemFileHandle,
+      }] }, readOptions);
+      const dropping = openDroppedFiles(store, drops, {} as Parameters<typeof openDroppedFiles>[2], () => false, { readOptions });
+      const names: string[] = [];
+      const add = () => { edit(store); names.push(store.getState().tasks.at(-1)!.name); };
+      try {
+        if (timing !== 'vóór het lezen met kiezer') await started;
+        store.getState().setUI({ autoSaveByDefault: true });
+        if (timing !== 'zonder kiezer') {
+          await started;
+          await store.getState().openFile();
+          add();
+        }
+        resume();
+        await dropping;
+      } finally { resume(); finish(); }
+      const tabs = store.getState().getOpenDocumentPayloads().filter(t => t.payload.fileHandle?.name === file.name);
+      assert.equal(tabs.length, 1, 'één schrijvend tabblad');
+      assert(store.getState().autoSaveToFile);
+      add();
+      await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
+      assert.equal(store.getState().isDirty, false, 'de ongewijzigde schijfversie laat de bewerking door');
+      const saved = await readIfcFromText(new TextDecoder().decode(handleFiles.get(file.name)!));
+      for (const name of names) assert(saved.tasks.some(t => t.name === name), name);
+    });
+  });
+}
 
 await check('Bij gelijktijdig openen van hetzelfde IFC maakt AutoSave één tabblad', async () => {
   const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();

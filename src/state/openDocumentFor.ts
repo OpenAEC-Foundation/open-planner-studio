@@ -7,23 +7,18 @@ import type { AppState } from './appStoreFactory';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import { hasChangedOnDisk } from './documentSaveState';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { isIfcxName } from '@/utils/filePath';
 import { versionGuarded } from './versionGuard';
 import { bomMark } from './prepareIfcOutput';
 
 type Tabs = Pick<AppState, 'getOpenDocumentPayloads'>;
 type TabFile = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'siteFileVersion' | 'knownTargetFingerprint'>;
-export type HandleRef = Extract<FileRef, { kind: 'handle' }>;
+type HandleRef = Extract<FileRef, { kind: 'handle' }>;
 
 export interface OpenLookup {
   readonly hits: readonly { readonly id: string; readonly handle: FileSystemFileHandle }[];
   readonly peers?: ReadonlySet<FileSystemFileHandle>;
+  readonly startAutoSaveLookup?: (state: OpenState) => void;
   readonly done?: () => void;
-}
-
-export function looksUpOpenTab(readOptions: FormatReadOptions, name: string): boolean {
-  if (isIfcxName(name)) return true;
-  return !!(readOptions.ifcBytes || readOptions.fingerprintIfc) && !!readFormatForFile(name).canBeSaveTarget;
 }
 
 export function startOpenLookup(s: Tabs, ref: HandleRef): OpenLookup {
@@ -50,31 +45,41 @@ function tracksAutoSave(s: OpenState): boolean {
   return s.ui.autoSaveByDefault || s.getOpenDocumentPayloads().some(t => t.payload.autoSaveToFile || t.payload.knownTargetFingerprint?.autoSave);
 }
 
-export function documentReadOptions(s: OpenState): FormatReadOptions {
-  return readOptionsFor(s.ui.featureFlags, tracksAutoSave(s));
+export function documentReadOptions(s: Pick<AppState, 'ui'>): FormatReadOptions {
+  const { ifcBytes } = readOptionsFor(s.ui.featureFlags);
+  return { ifcBytes, fingerprintIfc: !ifcBytes };
 }
 
 type Opening = { handle: FileSystemFileHandle; peers: Set<FileSystemFileHandle> };
 const openings = new WeakMap<Tabs['getOpenDocumentPayloads'], Set<Opening>>();
 
 export function trackOpen(s: OpenState, ref: HandleRef, readOptions: FormatReadOptions, name = ref.handle.name): OpenLookup | null {
-  if (isIfcxName(name) || readOptions.ifcBytes) return looksUpOpenTab(readOptions, name) ? startOpenLookup(s, ref) : null;
-  if (readFormatForFile(name).id !== 'ifc' || !(readOptions.fingerprintIfc || tracksAutoSave(s))) return null;
+  const format = readFormatForFile(name);
+  if (!format.canBeSaveTarget) return null;
+  if (format.id === 'ifcx' || readOptions.ifcBytes) return startOpenLookup(s, ref);
   const opening = openings.get(s.getOpenDocumentPayloads) ?? new Set<Opening>();
   openings.set(s.getOpenDocumentPayloads, opening);
   const next = { handle: ref.handle, peers: new Set<FileSystemFileHandle>() };
-  for (const other of opening) {
-    void sameEntry(ref.handle, other.handle).then(same => {
-      if (same) {
-        next.peers.add(other.handle);
-        other.peers.add(next.handle);
-      }
-    });
-  }
   opening.add(next);
+  let lookup: OpenLookup | undefined;
+  const startAutoSaveLookup = (state: OpenState) => {
+    if (lookup || !tracksAutoSave(state)) return;
+    lookup = startOpenLookup(state, ref);
+    for (const other of opening) {
+      if (other === next) continue;
+      void sameEntry(ref.handle, other.handle).then(same => {
+        if (same) {
+          next.peers.add(other.handle);
+          other.peers.add(next.handle);
+        }
+      });
+    }
+  };
+  startAutoSaveLookup(s);
   return {
-    ...startOpenLookup(s, ref),
+    get hits() { return lookup?.hits ?? []; },
     peers: next.peers,
+    startAutoSaveLookup,
     done: () => { opening.delete(next); },
   };
 }

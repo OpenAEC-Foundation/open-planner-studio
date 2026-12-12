@@ -79,7 +79,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  autoSaveVersion, trackOpen, launchTabFor, oneTabPerFile, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
+  autoSaveVersion, documentReadOptions, trackOpen, launchTabFor, oneTabPerFile, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -1164,7 +1164,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             return;
           }
         }
-        readOptions = formatReadOptions();
+        readOptions = documentReadOptions(get());
         opened = await openFileDialog(openDialogFilters(), {
           binaryExtensions: binaryExtensions(readOptions),
           beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
@@ -1187,9 +1187,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const lookup = options?.lookup ?? (opened.ref?.kind === 'handle' && !readOptions.ifcBytes
         ? trackOpen(get(), opened.ref, readOptions, opened.name) : null);
       try {
+        lookup?.startAutoSaveLookup?.(get());
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
-          { ...readOptions, fingerprintIfc: options?.fingerprintIfc ?? readOptions.fingerprintIfc, deferForeignScan: true });
+          { ...readOptions, fingerprintIfc: options?.fingerprintIfc, deferForeignScan: true });
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
@@ -1555,7 +1556,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         await openRecentSiteFile(entry, labels);
         return;
       }
-      const readOptions = formatReadOptions();
+      const readOptions = documentReadOptions(get());
       const lookup = entry.ref.kind === 'handle' ? trackOpen(get(), entry.ref, readOptions, entry.name) : null;
       try {
         const opened = await readLocalRef(entry.ref, entry.name, readOptions);

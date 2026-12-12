@@ -28,8 +28,8 @@ export interface FormatReadOptions {
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
 
-export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>, autoSaveByDefault = false): FormatReadOptions {
-  return { ifcBytes: ifcForeignContentEnabled(featureFlags), ...(autoSaveByDefault ? { fingerprintIfc: true } : {}) };
+export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
+  return { ifcBytes: ifcForeignContentEnabled(featureFlags) };
 }
 
 function xmlRootElement(content: string): { localName: string; namespace: string } | null {
