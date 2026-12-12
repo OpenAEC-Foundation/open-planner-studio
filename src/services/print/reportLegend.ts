@@ -176,11 +176,12 @@ export function drawLegend(d: Draw2D, m: BandMetrics, rows: LegendEntry[][], top
   d.textBaseline = 'middle';
   for (const [i, row] of rows.entries()) {
     const y = top + m.s(LEGEND_ROW_HEIGHT * (i + 0.5));
-    const gap = m.s(16);
     const sizes = row.map(item => item.symbol === 'more' ? 0 : m.s(20));
-    const space = width - m.s(20) - gap * (row.length - 1) - sizes.reduce((a, b) => a + b, 0);
+    const available = width - m.s(20) - sizes.reduce((a, b) => a + b, 0);
     const widths = row.map(item => Math.min(d.measureText(item.label).width, m.s(MAX_LABEL_WIDTH)));
     const total = widths.reduce((a, b) => a + b, 0);
+    const gap = Math.max(m.s(6), Math.min(m.s(16), (available - total) / Math.max(1, row.length - 1)));
+    const space = available - gap * (row.length - 1);
     const ratio = total ? Math.max(0, Math.min(1, space / total)) : 1;
     let x = m.s(10) + Math.max(0, space - total) / 2;
     for (const [j, item] of row.entries()) {

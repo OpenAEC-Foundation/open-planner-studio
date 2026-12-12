@@ -354,13 +354,18 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       scheduleFinish: `2026-01-${String(6 + i).padStart(2, '0')}`,
     }),
   }));
-  const legend = record(nine, [], cal, baseOptions({
+  const options = baseOptions({
     barColorSelection: { mode: 'category', field: { src: 'customField', defId: 'legend' } },
     customFieldDefs: [{ id: 'legend', name: 'Legenda', type: 'text' }],
-  }));
+  });
+  const legend = record(nine, [], cal, options);
   for (let i = 1; i <= 8; i++) ok(legend.texts.some(t => t.text === `V${i}`), `categorielegenda bevat zichtbare waarde V${i}`);
   ok(!legend.texts.some(t => t.text === 'V9'), 'categorielegenda kapt af na acht waarden');
   ok(legend.texts.some(t => t.text === '… en 1 meer'), 'categorielegenda meldt één extra waarde');
+  const phases = nine.slice(0, 7).map((task, i) => ({ ...task, customFields: { legend: `Bouwstroom ${i + 1}` } }));
+  const narrow = record(phases, [], cal, { ...options, paperSize: 'A4', orientation: 'portrait' });
+  ok(phases.every(task => narrow.texts.some(t => t.text === task.customFields.legend)),
+    'op staand A4 blijven de nummers aan het eind van alle zeven bouwstromen leesbaar');
 }
 
 {
