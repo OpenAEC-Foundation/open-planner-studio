@@ -230,7 +230,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   const profileDoc = JSON.parse(text(own));
   const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.['openaec::ops::document']);
   const profilePath = join(dir, 'nieuwer-profiel.ifcx');
-  for (const future of ['1.5.0', '2.0.0']) {
+  for (const future of ['1.7.0', '2.0.0']) {
     documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
     assert.deepEqual(errors(await openAt(profilePath, NO_FLAGS)), ['ifcx.open.newer']);

@@ -84,10 +84,10 @@ function task(id: string, days: number, opts: { alap?: boolean; start?: string; 
 }
 const fs = (p: string, s: string): Sequence => ({ id: `${p}-${s}`, predecessorId: p, successorId: s, type: 'FINISH_START', lagDays: 0 });
 
-function run(profile: Profile, tasks: Task[], seqs: Sequence[], cal: WorkCalendar, lagCalendar?: string, extra: WorkCalendar[] = []) {
+function run(profile: Profile, tasks: Task[], seqs: Sequence[], cal: WorkCalendar, lagCalendar?: string, extra: WorkCalendar[] = [], pinStart = false) {
   const project = {
     startDate: '2026-06-01', schedulingProfile: builtInProfile(profile),
-    schedulingOptions: lagCalendar ? { lagCalendar } : {},
+    schedulingOptions: { lagCalendar, ...(pinStart && profile === 'p6' ? { keepPlannedStartForAsap: true } : {}) },
   } as Parameters<typeof solveInputFor>[0];
   const r = solveProject(solveInputFor(project, structuredClone(tasks), seqs, cal, [cal, ...extra]));
   if (r.error) diffs.push(`${profile}: rekenfout ${r.error}`);
@@ -115,7 +115,7 @@ function withoutAlapAt(tasks: Task[], alapId: string, start: string): Task[] {
 function expectFeasible(label: string, profile: Profile, tasks: Task[], seqs: Sequence[], cal: WorkCalendar, alapId: string, lagCalendar?: string, extra: WorkCalendar[] = []) {
   const first = run(profile, tasks, seqs, cal, lagCalendar, extra);
   const placed = first.tasks.get(alapId)!;
-  const again = run(profile, withoutAlapAt(tasks, alapId, placed.earlyStart), seqs, cal, lagCalendar, extra);
+  const again = run(profile, withoutAlapAt(tasks, alapId, placed.earlyStart), seqs, cal, lagCalendar, extra, true);
   const windowOf = (r: typeof first, id: string) => [r.tasks.get(id)!.earlyStart, r.tasks.get(id)!.earlyFinish];
   for (const t of tasks) {
     eq(`${label}: ${t.id} gelijk na herberekening vanaf de ALAP-start`, windowOf(again, t.id), windowOf(first, t.id));
@@ -208,7 +208,7 @@ for (const profile of PROFILES) {
         const tasks = [task('A', 2, { unit }), task('B', 1, { unit: 'hours' })];
         const first = run(profile, tasks, seqs, SCALAR, lagCalendar);
         const a = first.tasks.get('A')!, b = first.tasks.get('B')!;
-        const replay = run(profile, withoutAlapAt(tasks, 'A', a.lateStart), seqs, SCALAR, lagCalendar);
+        const replay = run(profile, withoutAlapAt(tasks, 'A', a.lateStart), seqs, SCALAR, lagCalendar, [], true);
         const a2 = replay.tasks.get('A')!, b2 = replay.tasks.get('B')!;
         eq(`345 ${label}: A begint bij herberekenen echt op LS`, a2.earlyStart, a.lateStart);
         observations.push({ label, a: a.earlyStart, ls: a.lateStart, tf: a.totalFloatMinutes,
@@ -410,7 +410,8 @@ for (const { profile, calName, cal } of variants(SHORT_FRIDAY_EXCEPTION, SHORT_F
     eq(`C14=${c14}: effectieve optie`, input.schedulingOptions.p6AlapPositionedFromSuccessors, c14);
     const first = solveProject(input);
     const placed = first.tasks.get('A')!;
-    const replay = solveProject(solveInputFor(project, withoutAlapAt(tasks, 'A', placed.earlyStart), seqs, cal, [cal, TEN]));
+    const pinned = { ...project, schedulingOptions: { ...project.schedulingOptions, keepPlannedStartForAsap: true } };
+    const replay = solveProject(solveInputFor(pinned, withoutAlapAt(tasks, 'A', placed.earlyStart), seqs, cal, [cal, TEN]));
     const replayed = replay.tasks.get('A')!;
     eq(`C14=${c14}: geen rekenfout`, Boolean(first.error || replay.error), false);
     eq(`C14=${c14}: herberekening op dezelfde start`, replayed.earlyStart, placed.earlyStart);
@@ -447,11 +448,11 @@ for (const { profile, calName, cal } of variants(SHORT_FRIDAY_EXCEPTION, SHORT_F
             const r = run(profile, tasks, seqs, cal, lagCalendar, [TEN]);
             const ar = r.tasks.get('A')!;
             const br = r.tasks.get('B')!;
-            const again = run(profile, withoutAlapAt(tasks, 'A', ar.earlyStart), seqs, cal, lagCalendar, [TEN]);
+            const again = run(profile, withoutAlapAt(tasks, 'A', ar.earlyStart), seqs, cal, lagCalendar, [TEN], true);
             eq(`${label}: uitvoerbaar`, [again.tasks.get('A')!.earlyFinish, again.tasks.get('B')!.earlyStart], [ar.earlyFinish, br.earlyStart]);
             const later = new Date(`${ar.earlyStart}Z`);
             later.setUTCDate(later.getUTCDate() + 1);
-            const moved = run(profile, withoutAlapAt(tasks, 'A', later.toISOString().slice(0, 16)), seqs, cal, lagCalendar, [TEN]);
+            const moved = run(profile, withoutAlapAt(tasks, 'A', later.toISOString().slice(0, 16)), seqs, cal, lagCalendar, [TEN], true);
             const ma = moved.tasks.get('A')!;
             const mb = moved.tasks.get('B')!;
             addCheck();

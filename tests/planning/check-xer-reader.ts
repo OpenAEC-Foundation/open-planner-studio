@@ -107,7 +107,7 @@ eq('3 PROJECT-kalender blijft de hoofdkalender', {
   mondayBands: result.calendar.workTime?.byWeekday[1],
 }, { id: 'C1', hourMode: true, mondayBands: [{ start: 480, end: 960 }] });
 
-const p6Lunch = read([
+const lunchFixture = read([
   'ERMHDR\t23.12\t2026-04-01\t\t\t\t\t\tEUR',
   '%T\tCALENDAR',
   '%F\tclndr_id\tclndr_name\tclndr_type\tday_hr_cnt\tweek_hr_cnt\tclndr_data',
@@ -142,17 +142,32 @@ const p6Lunch = read([
   '%R\tR7\t8010\t8000\tP1\tP1\tPR_FS\t0',
   '%E',
 ]);
-setConvention(p6Lunch, 'p6FinishMilestoneBoundaryWindow', true);
-solveProject({
-  tasks: p6Lunch.tasks,
-  sequences: p6Lunch.sequences,
-  calendar: p6Lunch.calendar,
-  calendars: p6Lunch.resourceCalendars ?? [],
-  dataDate: p6Lunch.project.statusDate,
-  progressMode: p6Lunch.project.progressMode,
-  schedulingOptions: solveOptionsFor(p6Lunch.project).schedulingOptions,
-  projectStartDate: p6Lunch.project.startDate,
-});
+setConvention(lunchFixture, 'p6FinishMilestoneBoundaryWindow', true);
+function solveLunch(keepPlannedStartForAsap = false) {
+  const input = structuredClone(lunchFixture);
+  if (keepPlannedStartForAsap) {
+    input.project.schedulingOptions = { ...input.project.schedulingOptions, keepPlannedStartForAsap };
+  }
+  input.tasks.find(task => task.id === '6000')!.constraint = { type: 'SNET', date: '2026-06-02T16:49' };
+  solveProject({
+    tasks: input.tasks,
+    sequences: input.sequences,
+    calendar: input.calendar,
+    calendars: input.resourceCalendars ?? [],
+    dataDate: input.project.statusDate,
+    progressMode: input.project.progressMode,
+    schedulingOptions: solveOptionsFor(input.project).schedulingOptions,
+    projectStartDate: input.project.startDate,
+  });
+  return input;
+}
+const fromNetwork = solveLunch();
+eq('P6 zonder ondergrens plant de eerste taak en haar opvolger vanaf de projectstart',
+  ['5000', '5010'].map(id => fromNetwork.tasks.find(task => task.id === id)?.time.earlyStart),
+  ['2026-04-01T08:00', '2026-04-02T08:00']);
+eq('P6 zonder ondergrens volgt een SS-taak de opgegeven start van de voorganger',
+  fromNetwork.tasks.find(task => task.id === '6010')?.time.earlyStart, '2026-06-02T16:49');
+const p6Lunch = solveLunch(true);
 eq('3a lege P6-5x8-kalender leidt lunchbanden af uit geplande start/eind/duur', {
   bands: p6Lunch.calendar.workTime?.byWeekday[1],
   earlyFinish: p6Lunch.tasks.find(task => task.id === '1010')?.time.earlyFinish,
@@ -176,9 +191,9 @@ eq('3d P6-startmijlpaal op geplande dagstart blijft de volgende werkstart',
 eq('3e XER-geplande start blijft ondergrens wanneer voorgangerlogica eerder vrijgeeft',
   p6Lunch.tasks.find(task => task.id === '5010')?.time.earlyStart,
   '2026-06-01T08:00');
-eq('3f een geplande volgende-start vervangt geen relatie-instant binnen één dag',
+eq('3f de gekozen ondergrens houdt ook de eerstvolgende werkstart vast',
   p6Lunch.tasks.find(task => task.id === '6010')?.time.earlyStart,
-  '2026-06-02T16:49');
+  '2026-06-03T08:00');
 eq('3g P6 TT_FinMile op bandstart plus één minuut gebruikt start- en vorige finishgrens', {
   earlyStart: p6Lunch.tasks.find(task => task.id === '7000')?.time.earlyStart,
   earlyFinish: p6Lunch.tasks.find(task => task.id === '7000')?.time.earlyFinish,
