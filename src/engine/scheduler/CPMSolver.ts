@@ -1010,11 +1010,16 @@ export class CPMSolver {
     const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
     const milestone = isZeroDurationMilestone(predTask);
-    if (boundedSuccessor && seq.type !== 'FINISH_FINISH') {
+    const checkHandoff = this.options.provisionalTaskIds && !boundedSuccessor && predCal !== succCal
+      && seq.type === 'FINISH_START' && seq.lagUnit !== 'ELAPSEDTIME' && !lagCal.hasBoundedWorkingTimes();
+    if (checkHandoff || (boundedSuccessor && seq.type !== 'FINISH_FINISH')) {
       const finishSide = seq.type === 'START_FINISH';
       const successorBound = finishSide ? successor.lf : successor.ls;
-      const milestoneBound = milestone ? this.probeCalendarWalk(solveBound) : null;
-      const finishLimit = milestoneBound && milestoneBound < latestFinish ? milestoneBound : latestFinish;
+      const bound = milestone || checkHandoff ? this.probeCalendarWalk(solveBound) : null;
+      const finishLimit = bound && bound < latestFinish ? bound : latestFinish;
+      if (checkHandoff && bound && forwardConstraint(
+        this.relDeps, { es: earlyStart, ef: finishLimit }, predTask, seq, succTask, predCal, succCal, finishMilestone,
+      ) <= successorBound) return bound;
       const deadline = seq.lagUnit === 'ELAPSEDTIME'
         ? new Date(successorBound.getTime() - elapsedMilliseconds(this.resolveElapsedMinutes(seq, predTask)))
         : finishLimit;

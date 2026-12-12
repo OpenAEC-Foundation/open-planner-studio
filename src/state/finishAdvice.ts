@@ -29,7 +29,7 @@ export function rememberProvisionalStart(s: ActivePlan, task: Plan['tasks'][numb
   if (seed && (!supplied || supplied === seed.date)) seed.anchors[task.id] = task.time.scheduleStart;
 }
 
-function isProvisional(task: Plan['tasks'][number], seed: FinishSeed) {
+export function isProvisional(task: Plan['tasks'][number], seed: FinishSeed) {
   return isLeafTask(task) && !task.isHammock && !task.manuallyScheduled && !hasRecordedProgress(task.time)
     && task.time.scheduleStart === seed.anchors[task.id];
 }

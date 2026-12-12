@@ -1,3 +1,4 @@
+import { restoreFinishSeed } from '../documentSaveState';
 import { restoreSnapshot } from '../snapshot';
 import {
   isSessionHistoryEventApplicable,
@@ -96,6 +97,7 @@ function applyHistoryEvent(
     for (const target of targets) {
       if (target.kind === 'document-data') {
         restoreSnapshot(state, target.snapshot, { clearImportPristine: target.clearImportPristine });
+        if (target.finishSeed !== undefined) restoreFinishSeed(state, target.documentId, target.finishSeed);
         applyDerivedResults(state, target, { copyViewRows: false });
       } else if (target.kind === 'document-view') {
         applyViewPatch(state, target.view);
@@ -202,10 +204,11 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
     for (const session of runs) {
       const first = session[0].deltas[0] as DocumentDataHistoryDelta;
       const last = session[session.length - 1].deltas[0] as DocumentDataHistoryDelta;
+      const finishSeed = session.map(event => (event.deltas[0] as DocumentDataHistoryDelta).finishSeed).find(Boolean);
       replaced.set(session[0].id, withoutSessionKey({
         ...session[0],
         label: session.length > 1 ? label : session[0].label,
-        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after }],
+        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, ...(finishSeed ? { finishSeed } : {}) }],
       }));
       for (const event of session.slice(1)) dropped.add(event.id);
     }

@@ -25,6 +25,13 @@ export function sameDocumentContent(s: Readonly<Registry>, ref: DocumentContentR
   return documentContentOf(s, ref.id)?.content === ref.content;
 }
 
+export function restoreFinishSeed(s: Registry, documentId: string, seed: FinishSeed | null) {
+  const entry = s.documents.find(d => d.id === documentId);
+  if (!entry) return;
+  if (seed) entry.finishSeed = seed;
+  else delete entry.finishSeed;
+}
+
 export function replaceDocumentContent(s: Registry, documentId: string, finishSeed?: string): void {
   const entry = s.documents.find(document => document.id === documentId);
   if (!entry) return;
