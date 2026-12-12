@@ -91,7 +91,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Kop op elke pagina herhalen** — Standaard: aan. Effect: aan zet de paginakop op elke pagina; uit alleen op de eerste.
 
-**Voet op elke pagina herhalen** — Standaard: aan. Effect: aan zet de voet (projectnaam, afdrukdatum en legenda) op elke pagina; uit alleen op de laatste.
+**Voet op elke pagina herhalen** staat standaard aan. De projectnaam, afdrukdatum en legenda staan dan op elke pagina. Zet je dit uit, dan staat de voet alleen onder de laatste rij taken. Loopt de tijdlijn over meerdere bladen naast elkaar, dan zie je bij *Per WBS-niveau* de volledige legenda op elk blad van die laatste rij.
 
 **Legenda** — Standaard: aan. Effect: de legenda in de voet.
 

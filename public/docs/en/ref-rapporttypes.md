@@ -91,7 +91,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Repeat header on each page** — Default: on. Effect: on puts the page header on every page; off only on the first.
 
-**Repeat footer on each page** — Default: on. Effect: on puts the footer (project name, print date and legend) on every page; off only on the last.
+**Repeat footer on each page** is on by default. The project name, print date and legend appear on every page. Turn it off to show the footer only below the last task row. If the timeline spans several sheets side by side, *By WBS level* shows the complete legend on each sheet in that last row.
 
 **Legend** — Default: on. Effect: the legend in the footer.
 
