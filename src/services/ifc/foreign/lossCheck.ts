@@ -1712,6 +1712,8 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.wbsAutoNumber]: ['wbsAutoNumber'],
   [PROP.ProjectSettings.DefaultTaskDurationUnit]: ['defaultTaskDurationUnit'],
   [PROP.ProjectSettings.DefaultWorkRule]: ['defaultWorkRule'],
+  [PROP.ProjectSettings.ShowContractWeeks]: ['showContractWeeks'],
+  [PROP.ProjectSettings.ContractStartDate]: ['contractStartDate'],
   [PROP.ProjectSettings.StatusDate]: ['statusDate'],
   [PROP.ProjectSettings.ProgressMode]: ['progressMode'],
   [PROP.ProjectSettings.ProjectStartDate]: ['startDate'],

@@ -1,3 +1,4 @@
+import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
@@ -43,6 +44,7 @@ export function useStudioPrintOptions(
   const contactLines = useMemo(() => contactFooterLines(project.company, project.contact), [project.company, project.contact]);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
+  const contractStart = contractWeekStart(project);
   const weekStartDay = useAppStore(s => s.ui.weekStartDay);
   const cpmResult = useAppStore(s => s.cpmResult);
   const resources = useAppStore(s => s.resources);
@@ -209,6 +211,7 @@ export function useStudioPrintOptions(
       dateNotation,
       timeNotation,
       weekStartDay,
+      contractWeekStart: contractStart,
       compressNonWorkdays: settings.compressNonWorkdays,
       timelineColumns: settings.timelineColumns,
       reportFontScale: settings.reportFontScale,
@@ -250,7 +253,7 @@ export function useStudioPrintOptions(
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
     project.company, project.logo, settings.logoPosition, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
-    project.endDate, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
+    project.endDate, contractStart, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
     baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, phaseUnit, durationSuffixes, calendars,
     workdayDurationMeasure, fontStack, rowFields, resource, curveLabels, curveColumnWidth, tasks.length, rowSource.window, reportRows]);

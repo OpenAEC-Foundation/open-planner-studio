@@ -1,3 +1,4 @@
+import { contractWeekLabel } from '@/utils/contractWeeks';
 import { clamp } from '@/utils/collections';
 import { Task, type PhaseUnitOf } from '@/types/task';
 import type { BaselineOverlay } from '@/types/baseline';
@@ -137,6 +138,7 @@ export interface GanttRenderOptions {
   localizedMonths?: string[];
   localizedWeekdays?: string[];
   weekStartDay?: 'monday' | 'sunday';
+  contractWeekStart?: string;
   timeNotation?: TimeNotation;
   dateNotation?: DateNotation;
   enableQuarterHourZoom?: boolean;
@@ -780,32 +782,18 @@ export class GanttRenderer {
     const startDate = this.axis.dateAtIndex(axisViewStartIdx + Math.floor(view.scrollX / view.zoom) - 1);
     const endDate = this.axis.dateAtIndex(axisViewStartIdx + Math.ceil((view.scrollX + canvasWidth) / view.zoom) + 1);
 
-    if (mid) {
-      ctx.font = this.font('body', true);
-      ctx.fillStyle = this.colors.text;
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      this.drawTierLabels(major, startDate, endDate, headerHeight / 6);
-
-      ctx.font = this.font('small');
-      ctx.fillStyle = this.colors.textSecondary;
-      this.drawTierLabels(mid, startDate, endDate, headerHeight / 2);
-
-      ctx.font = this.font('small');
-      ctx.fillStyle = this.colors.textSecondary;
-      this.drawTierLabels(minor, startDate, endDate, headerHeight * 5 / 6);
-      return;
-    }
-
+    const contract = this.opts.contractWeekStart && (mid === 'week' || minor === 'week');
+    const rowHeight = headerHeight / ((mid ? 3 : 2) + (contract ? 1 : 0));
     ctx.font = this.font('body', true);
     ctx.fillStyle = this.colors.text;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    this.drawTierLabels(major, startDate, endDate, headerHeight / 4);
+    this.drawTierLabels(major, startDate, endDate, rowHeight / 2);
 
     ctx.font = this.font('small');
     ctx.fillStyle = this.colors.textSecondary;
-    this.drawTierLabels(minor, startDate, endDate, headerHeight * 3 / 4);
+    this.drawTierLabels(mid ?? minor, startDate, endDate, rowHeight * 1.5, contract ? rowHeight : 0);
+    if (mid) this.drawTierLabels(minor, startDate, endDate, headerHeight - rowHeight / 2);
   }
 
   private drawTierLabels(
@@ -813,6 +801,7 @@ export class GanttRenderer {
     startDate: Date,
     endDate: Date,
     yCenter: number,
+    contractRowOffset = 0,
   ): void {
     const { canvasWidth, weekStartDay, localizedMonths, localizedWeekdays } = this.opts;
     const wsd = weekStartDay ?? 'monday';
@@ -843,6 +832,10 @@ export class GanttRenderer {
       if (x1 >= canvasWidth) break;
 
       lastDrawnRight = this.drawTickLabel(labelText, x1, x2, yCenter, cfg.minLabelWidth, lastDrawnRight);
+      if (contractRowOffset && this.opts.contractWeekStart) {
+        const label = contractWeekLabel(cursor, this.opts.contractWeekStart, wsd);
+        if (label) this.drawTickLabel(label, x1, x2, yCenter + contractRowOffset, cfg.minLabelWidth, -Infinity);
+      }
       cursor = next;
     }
   }
