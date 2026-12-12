@@ -5,9 +5,14 @@
   "autosave": {
     "label": "AutoSave",
     "noFile": "Save this project first to use AutoSave.",
+    "pending": "AutoSave starts after your first save to a writable file.",
+    "browserHint": "AutoSave is on. If the browser needs permission to write, save once with Ctrl+S.",
     "onHint": "AutoSave is on: changes are written to this file.",
     "offHint": "AutoSave is off. Crash recovery remains active.",
-    "siteDisabled": "On the site, Save (Ctrl+S) stores a new version. AutoSave is off here; crash recovery remains active."
+    "siteDisabled": "On the site, Save (Ctrl+S) stores a new version. AutoSave is off here; crash recovery remains active.",
+    "offer": "You often turn on AutoSave. Would you like it on for every project you create or open? Changes will be saved directly to the file.",
+    "accept": "Turn on by default",
+    "decline": "No thanks"
   },
   "notifications": {
     "dismiss": "Close notification",
@@ -615,6 +620,8 @@
     "weekStartSunday": "Sunday",
     "autoFitColumns": "Fit columns automatically",
     "autoFitColumnsHint": "Each task grid column fits its width to its content; a column you drag yourself keeps your width.",
+    "autoSaveByDefault": "Turn on AutoSave by default",
+    "autoSaveByDefaultHint": "Save changes directly to the file for new and newly opened projects. Open tabs keep their current setting.",
     "autoCalcCPM": "Calculate automatically",
     "autoCalcCPMHint": "Automatically recalculates the schedule as soon as it becomes out of date, instead of waiting for F5.",
     "constructionMode": "Enable construction mode",
@@ -726,6 +733,7 @@
       "documentChrome": "tabs, documents, projects, switch, pill",
       "ribbonWheel": "ribbon, mouse wheel, tab",
       "autoFitColumns": "column, column width, table, task grid, width",
+      "autoSaveByDefault": "autosave, automatic saving, file",
       "constructionMode": "construction, calendar, public holidays, builders' holiday, templates, phasing",
       "autoCalc": "calculate, recalculate, schedule, F5, CPM, automatic",
       "taskTypes": "task type, Task Type, Duration Type, work, units, MS Project, P6",

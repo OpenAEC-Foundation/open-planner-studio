@@ -223,7 +223,7 @@ const KEPT_ON_REREAD = {
   xerImportMetadata: false, xerSourceArchive: false, xerSourceProjectId: false, ifcSource: false, ifcxReferences: false,
   foreignSourceMark: false, importPristine: false, xerArchiveIssue: false, ifcGlobalIds: false, ifcLiteralCalendarIds: false, ifcUnreadableJson: false,
   selectedTaskIds: true, activeTaskId: true, view: true, collapsedTaskIds: true, filePath: true, fileHandle: true,
-  siteFileId: true, siteFileVersion: true, autoSaveToFile: true, taskTypesVisible: true,
+  siteFileId: true, siteFileVersion: true, autoSaveToFile: true, autoSaveStart: true, taskTypesVisible: true,
 } as const satisfies Record<keyof DocumentPayload, boolean>;
 
 export function rereadKeepingLive(live: DocumentPayload, reread: DocumentPayload): DocumentPayload {

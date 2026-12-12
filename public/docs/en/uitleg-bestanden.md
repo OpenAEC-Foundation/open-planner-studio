@@ -64,7 +64,7 @@ These are three different things. They look alike, but they write to a different
 
 **Save** is something you do. The app writes your project to your file and removes the *Unsaved* marker.
 
-**AutoSave** is off by default, and you turn it on yourself for each project. The app then writes, without a window, to the same file whenever there are changes, at most once every ten seconds. It only works if the project already has a file. See [Turning on AutoSave](docs://howto-automatisch-opslaan).
+**AutoSave** is off by default. Turn it on for one project or set a default in [Workspace](settings://autoSaveByDefault). The app then writes, without a window, to the same file whenever there are changes, at most once every ten seconds. It only works if the project already has a file. See [Turning on AutoSave](docs://howto-automatisch-opslaan).
 
 **Crash recovery** is always on. As soon as there is a change anywhere, the app keeps, also at most once every ten seconds, a recovery copy of all open projects, including projects you did not change yourself. That copy is not in your project file: on the desktop app it is in the app's data folder, in the browser it is in the browser's storage. At the next start the app offers that copy. You read about that in [Recovering after a crash](docs://howto-herstellen-na-een-crash). Crash recovery never writes to your project file.
 
