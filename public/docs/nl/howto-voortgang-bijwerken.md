@@ -84,7 +84,7 @@ Elke wijziging in voortgang of statusdatum maakt de planning verouderd: de statu
 
 **Een fase.** Een fase heeft geen eigen voortgang. In het paneel staat *Afgeleid uit de onderliggende taken: wijzig de voortgang daar. De samenvattende taak volgt na berekenen (F5).* In de tabel meldt de cel *De voortgang van een samenvattende taak wordt afgeleid uit de onderliggende taken en kan hier niet worden gewijzigd.*
 
-**De statusdatum later verzetten.** Het restwerk van lopende taken begint op de nieuwe statusdatum, en werk dat nog niet begonnen is kan niet voor die datum liggen. Verzet hem dus alleen samen met een update van de voortgang. Zet je een statusdatum zonder ook voortgang in te vullen, dan schuift alle werk dat nog niet begonnen is naar die datum (behalve in het profiel Microsoft Project).
+**De statusdatum later verzetten.** Het restwerk van lopende taken begint op de nieuwe statusdatum. Verzet hem dus samen met een update van de voortgang. Niet-gestart werk schuift normaal mee naar de nieuwe statusdatum, behalve in het profiel Microsoft Project. De statusdatum overschrijft een geldige, verplichte begin- of einddatum niet, ook als die eerder ligt.
 
 **Een vergissing.** Elke voortgangswijziging is één stap voor Ctrl+Z.
 

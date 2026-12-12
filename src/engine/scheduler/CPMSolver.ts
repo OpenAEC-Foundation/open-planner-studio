@@ -1774,7 +1774,7 @@ export class CPMSolver {
           continue;
         }
         if (
-          dataDate && t.completion === 0 && earlyStart < dataDate
+          dataDate && t.completion === 0 && earlyStart < dataDate && !hardFinishPin
           && !this.options.schedulingOptions?.unstartedIgnoresStatusDate
         ) {
           this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);

@@ -153,3 +153,38 @@ test('uur-modus zonder tijd in de statusdatum: leeg tijdveld, tijd zetten en weg
   await page.keyboard.press('Enter');
   await expect.poll(async () => (await store(page)).statusDate).toBe('2006-09-20');
 });
+
+test('harde eindbeperking blijft staan bij herberekening met latere statusdatum', async ({ page, ops: _ops }) => {
+  await openFixture(page);
+  await expect.poll(async () => (await store(page)).statusDate).toBe('2006-09-20T17:00');
+  const ids = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setProject({ startDate: '2006-09-18', schedulingProfile: { id: 'ops', baseId: 'ops', name: '', overrides: {} } });
+    return [
+      { name: 'Oplevering vast op eindtijd', constraint: { type: 'MFO', date: '2006-09-19T15:00', hard: true } as const },
+      { name: 'Levering vast op starttijd', constraint: { type: 'MSO', date: '2006-09-19T13:00', hard: true } as const },
+      { name: 'Werk zonder harde beperking' },
+    ].map(task => {
+      const id = s.addTask(task);
+      const time = window.__OPS__!.store.getState().tasks.find(row => row.id === id)!.time;
+      s.updateTask(id, { time: {
+        ...time, scheduleStart: '2006-09-19T13:00', scheduleFinish: '2006-09-19T15:00', scheduleDuration: 0.25,
+        durationUnit: 'hours', durationMinutes: 120, durationType: 'WORKTIME',
+      } });
+      return id;
+    });
+  });
+  await expect(page.getByText('Oplevering vast op eindtijd', { exact: true }).first()).toBeVisible();
+  await page.keyboard.press('F5');
+  await expect.poll(() => page.evaluate((ids) => {
+    const s = window.__OPS__!.store.getState();
+    return [s.scheduleStale, ...ids.map(id => {
+      const t = s.tasks.find(row => row.id === id);
+      return [t?.time.earlyStart, t?.time.earlyFinish];
+    })];
+  }, ids)).toEqual([false,
+    ['2006-09-19T13:00', '2006-09-19T15:00'],
+    ['2006-09-19T13:00', '2006-09-19T15:00'],
+    ['2006-09-21T08:00', '2006-09-21T10:00'],
+  ]);
+});
