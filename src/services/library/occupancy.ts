@@ -71,10 +71,14 @@ function noTasks(): Task[] {
   return [];
 }
 
-function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, itemId: string, day: string): Task[] {
-  const resourceIds = new Set(doc.resources.filter(r => resourceHasLoad(r)
-    && r.libraryOrigin?.companyId === doc.companyId && r.libraryOrigin.libraryItemId === itemId).map(r => r.id));
-  const selected = groupBy(doc.assignments.filter(a => resourceIds.has(a.resourceId)), a => a.taskId);
+interface AssignmentSpan {
+  assignment: ResourceAssignment;
+  first: string;
+  last: string;
+}
+
+function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, spans: AssignmentSpan[], day: string): Task[] {
+  const selected = groupBy(spans.filter(s => s.first <= day && day <= s.last), s => s.assignment.taskId);
   const contourOf = contourLookup(contourSiblings(doc.assignments, costResourceIds(doc.resources)));
   const { forTask } = createTaskEngineCache(doc.calendars, doc.calendar);
   const progress = loadProgressOf(doc, solved ? null : doc);
@@ -83,7 +87,7 @@ function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, itemId: st
     if (!assignments || !isLeafTask(task) || task.isMilestone) return false;
     const engine = forTask(task);
     const placement = taskLoadPlacement(task, engine, doc.loadOptions);
-    return assignments.some(a => {
+    return assignments.some(({ assignment: a }) => {
       const { isos, units } = assignmentDaily(task, a, engine, contourOf(task, a), placement, progress);
       return isos.some((iso, i) => iso === day && units[i] > 0);
     });
@@ -124,6 +128,7 @@ export function computeLibraryOccupancy(
     doc: OccupancyDocInput;
     counted: boolean;
     solvedTasks: Task[] | null;
+    spans: AssignmentSpan[];
     daily: Map<string, number>;
   }
   const perItem = new Map<string, { byDoc: Map<string, DocBucket>; total: Map<string, number> }>();
@@ -161,14 +166,22 @@ export function computeLibraryOccupancy(
         if (!doc.assignments.some(a => a.resourceId === resource.id)) continue;
         const bucket = bucketFor(resource.libraryOrigin!.libraryItemId);
         if (!bucket.byDoc.has(doc.docId)) {
-          bucket.byDoc.set(doc.docId, { doc, counted: false, solvedTasks: null, daily: new Map() });
+          bucket.byDoc.set(doc.docId, { doc, counted: false, solvedTasks: null, spans: [], daily: new Map() });
         }
       }
       continue;
     }
 
+    const itemIds = new Map(stampedResources.map(r => [r.id, r.libraryOrigin!.libraryItemId]));
+    const spansByItem = new Map<string, AssignmentSpan[]>();
     const loadResult = computeResourceLoad(doc.resources, doc.assignments, solvedTasks ?? doc.tasks, doc.calendar, doc.calendars,
-      doc.loadOptions, undefined, loadProgressOf(doc, solvedTasks ? null : doc));
+      doc.loadOptions, (assignment, { isos }) => {
+        const itemId = itemIds.get(assignment.resourceId);
+        if (!itemId || !isos.length) return;
+        const spans = spansByItem.get(itemId) ?? [];
+        spans.push({ assignment, first: isos[0], last: isos[isos.length - 1] });
+        spansByItem.set(itemId, spans);
+      }, loadProgressOf(doc, solvedTasks ? null : doc));
 
     for (const resource of stampedResources) {
       const daily = loadResult.load[resource.id];
@@ -180,7 +193,7 @@ export function computeLibraryOccupancy(
       for (const [iso, units] of Object.entries(daily)) {
         if (units <= 0) continue;
         if (!docBucket) {
-          docBucket = { doc, counted: true, solvedTasks, daily: new Map() };
+          docBucket = { doc, counted: true, solvedTasks, spans: spansByItem.get(itemId) ?? [], daily: new Map() };
           bucket.byDoc.set(doc.docId, docBucket);
         }
         docBucket.daily.set(iso, (docBucket.daily.get(iso) ?? 0) + units);
@@ -210,7 +223,7 @@ export function computeLibraryOccupancy(
     }
 
     const docBookings: OccupancyDocBooking[] = [];
-    for (const { doc, counted, solvedTasks, daily } of bucket.byDoc.values()) {
+    for (const { doc, counted, solvedTasks, spans, daily } of bucket.byDoc.values()) {
       let firstDay: string | null = null;
       let lastDay: string | null = null;
       let peak = 0;
@@ -233,7 +246,7 @@ export function computeLibraryOccupancy(
         peak,
         dailyLoad,
         tasksOn: counted && conflictDays.length
-          ? day => dailyLoad[day] > 0 && conflictDays.includes(day) ? conflictTasks(doc, solvedTasks, poolItem.id, day) : []
+          ? day => dailyLoad[day] > 0 && conflictDays.includes(day) ? conflictTasks(doc, solvedTasks, spans, day) : []
           : noTasks,
       });
     }
