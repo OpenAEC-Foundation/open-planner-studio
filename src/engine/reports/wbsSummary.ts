@@ -51,7 +51,7 @@ export interface WbsSummaryResult {
   counts: { elements: number; activities: number };
 }
 
-function plannedCosts(ctx: ReportContext) {
+function plannedCosts(ctx: ReportContext, tasks: ReadonlyMap<string, Task>) {
   const totals = new Map<string, number>();
   const missing = new Set<string>();
   const resources = new Map(ctx.resources.map(r => [r.id, r]));
@@ -60,15 +60,24 @@ function plannedCosts(ctx: ReportContext) {
     else totals.set(id, (totals.get(id) ?? 0) + cost);
   };
   if (ctx.assignments.length) {
+    const hours = new Map<ResourceAssignment, number>();
     computeResourceLoad(
       ctx.resources as Resource[], ctx.assignments as ResourceAssignment[], ctx.tasks as Task[],
       ctx.calendar, ctx.calendars as WorkCalendar[], ctx.solveOptions?.schedulingOptions ?? resolveConventions(undefined),
-      (a, _, hours) => add(a.taskId, workCost(resources.get(a.resourceId), hours)),
+      (a, _, value) => hours.set(a, value),
       loadProgressOf(ctx, ctx.cpmResult),
     );
     for (const a of ctx.assignments) {
+      const task = tasks.get(a.taskId);
+      if (!task || !isLeafTask(task)) continue;
       const resource = resources.get(a.resourceId);
-      if (isCostResource(resource)) add(a.taskId, fixedCost(resource, a));
+      if (isCostResource(resource)) {
+        add(task.id, fixedCost(resource, a));
+      } else if (!task.isMilestone) {
+        const duration = durationMeasure(task);
+        const zero = duration.unit === 'hours' ? duration.minutes === 0 : duration.days === 0;
+        add(task.id, workCost(resource, hours.get(a) ?? (zero ? 0 : undefined)));
+      }
     }
   }
   return (leaves: readonly Task[]) => {
@@ -90,7 +99,7 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
   const baseMap = new Map(ctx.baseline ? ctx.baseline.tasks.map(b => [b.taskId, b]) : []);
   const projectEngine = makeEngineCache(ctx).project;
 
-  const costOf = plannedCosts(ctx);
+  const costOf = plannedCosts(ctx, byId);
   const workDays = (l: Task) => durationWeightDays(ctx, l);
 
   const rows: WbsSummaryRow[] = [];

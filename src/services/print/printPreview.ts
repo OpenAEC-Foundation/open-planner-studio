@@ -934,6 +934,34 @@ export function renderReport(
   const momentInWindow = (moment: { date: Date; hourMode: boolean } | null) => !!moment && (moment.hourMode
     ? moment.date.getTime() >= windowFromMs && moment.date.getTime() < windowToMs
     : inWindowTime(moment.date, addCalendarDays(moment.date, 1)));
+  const resources = options.resources ?? [];
+  const assignments = options.assignments ?? [];
+  const pal: BarPalette = {
+    critical: PRINT_COLORS.critical, normal: PRINT_COLORS.normal,
+    nearCritical: PRINT_COLORS.nearCritical, milestone: PRINT_COLORS.milestone,
+    uncategorized: PRINT_COLORS.uncategorized,
+  };
+  const colorContext: BarColorContext = {
+    wbsLevels: options.barColorSelection?.mode === 'wbsLevel' ? taskDepths(tasks) : undefined,
+    activityCodeTypes: options.activityCodeTypes ?? [],
+    customFieldDefs: options.customFieldDefs ?? [],
+    resources,
+    assignments,
+    taskTypeLabels: options.taskTypeLabels,
+    customTaskTypes: options.customTaskTypes,
+    noneLabel: options.barColorNoneLabel ?? '(geen)',
+  };
+  const sheets = timelineSheetWindows({
+    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
+    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
+  });
+  const levels = options.showLegend && options.barColorSelection?.mode === 'wbsLevel'
+    ? visibleWbsLevelColors(printedTasks, options.barColorSelection, colorContext, options.barColorsLegendLabels?.wbsLevel)
+    : [];
+  const legendWidth = Math.min(sheets[0]?.right ?? canvasWidth, options.footerLayoutWidth || canvasWidth);
+  const columns = Math.max(1, Math.floor((legendWidth - m.s(20)) / m.s(112)));
+  const levelHeight = Math.ceil(levels.length / columns) * m.s(18);
+  m.footerHeight += levelHeight;
   const canvasHeight = m.totalHeaderHeight + printRows.length * m.rowHeight + m.footerHeight;
 
   const d2d = makeDraw2D(canvasWidth, canvasHeight);
@@ -1148,23 +1176,6 @@ export function renderReport(
     } : {}),
   });
 
-  const resources = options.resources ?? [];
-  const assignments = options.assignments ?? [];
-  const pal: BarPalette = {
-    critical: PRINT_COLORS.critical, normal: PRINT_COLORS.normal,
-    nearCritical: PRINT_COLORS.nearCritical, milestone: PRINT_COLORS.milestone,
-    uncategorized: PRINT_COLORS.uncategorized,
-  };
-  const colorContext: BarColorContext = {
-    wbsLevels: options.barColorSelection?.mode === 'wbsLevel' ? taskDepths(tasks) : undefined,
-    activityCodeTypes: options.activityCodeTypes ?? [],
-    customFieldDefs: options.customFieldDefs ?? [],
-    resources,
-    assignments,
-    taskTypeLabels: options.taskTypeLabels,
-    customTaskTypes: options.customTaskTypes,
-    noneLabel: options.barColorNoneLabel ?? '(geen)',
-  };
   const colorAdvice = (task: Task, width?: number): BarFill => computeBarColors(
     task,
     options.barColorSelection ?? { mode: 'critical' },
@@ -1412,10 +1423,6 @@ export function renderReport(
       windowed ? [m.tableWidth, canvasWidth] : undefined);
   }
 
-  const sheets = timelineSheetWindows({
-    paperSize: options.paperSize, orientation: options.orientation, mode: options.autoFit ? 'fit-width' : 'actual',
-    logicalWidth: canvasWidth, frozenColumnWidthPx: m.tableWidth, timelineColumns: options.timelineColumns ?? 1,
-  });
   for (const job of barLabelJobs) {
     if (job.dates !== undefined) {
       drawBarLabelWithDates(d2d, m, job.name, job.dates, job.barEndX ?? job.barRightX, job.barLeftX, job.y, sheets,
@@ -1433,7 +1440,25 @@ export function renderReport(
 
   drawTaskTable(d2d, m, printRows, canvasHeight, cols, { ...options, calendar }, rowDrawn);
 
-  drawFooter(d2d, m, canvasWidth, canvasHeight, projectName, options, printedTasks, colorContext, pal);
+  drawFooter(d2d, m, canvasWidth, canvasHeight, projectName, options, printedTasks, colorContext, pal, levelHeight);
+  if (levels.length) {
+    const cell = (legendWidth - m.s(20)) / columns;
+    const top = canvasHeight - m.footerHeight;
+    d2d.textBaseline = 'middle';
+    levels.forEach(({ label, color }, index) => {
+      const x = m.s(10) + index % columns * cell;
+      const y = top + (Math.floor(index / columns) + 0.5) * m.s(18);
+      d2d.fillStyle = color;
+      d2d.roundRect(x, y - m.s(5), m.s(16), m.s(10), m.s(2));
+      d2d.fill();
+      d2d.fillStyle = PRINT_COLORS.textSecondary;
+      d2d.font = m.font(8);
+      const ratio = (cell - m.s(28)) / d2d.measureText(label).width;
+      if (ratio < 1) d2d.font = m.font(8 * ratio);
+      d2d.fillText(label, x + m.s(20), y);
+    });
+    d2d.textBaseline = 'alphabetic';
+  }
 
   return result;
 }
@@ -2074,6 +2099,7 @@ function drawFooter(
   visibleTasks: readonly Task[],
   legendContext: BarColorContext,
   legendPalette: BarPalette,
+  levelHeight: number,
 ) {
   const footerTop = canvasHeight - m.footerHeight;
   const pad = m.s(10);
@@ -2089,7 +2115,7 @@ function drawFooter(
   d2d.lineTo(canvasWidth, footerTop);
   d2d.stroke();
 
-  const midY = footerTop + m.footerHeight / 2;
+  const midY = footerTop + (m.footerHeight + levelHeight) / 2;
 
   const printLocale = options.locale ?? 'nl';
   const dateStr = new Date().toLocaleDateString(printLocale, { day: '2-digit', month: 'long', year: 'numeric' });
@@ -2170,15 +2196,12 @@ function drawFooter(
         }
       }
       const effective = effectiveBarColorSelection(selection, legendContext).effective;
-      if (effective.mode === 'category' || effective.mode === 'wbsLevel') {
-        const categories = effective.mode === 'category'
-          ? visibleBarColorCategories(visibleTasks, effective.field, legendContext)
-            .map(value => ({ label: value.label, color: barCategoryDisplayColor(value, legendPalette) }))
-          : visibleWbsLevelColors(visibleTasks, effective, legendContext, options.barColorsLegendLabels?.wbsLevel);
+      if (effective.mode === 'category') {
+        const categories = visibleBarColorCategories(visibleTasks, effective.field, legendContext);
         const LEGEND_CATEGORY_CAP = 8;
         for (const category of categories.slice(0, LEGEND_CATEGORY_CAP)) {
           items.push({ label: category.label, draw: (x) => {
-            d2d.fillStyle = category.color;
+            d2d.fillStyle = barCategoryDisplayColor(category, legendPalette);
             d2d.roundRect(x, midY - swatchH / 2, swatchW, swatchH, m.s(2));
             d2d.fill();
           } });

@@ -433,6 +433,15 @@ test('WBS: eigen niveaus in een layout, afdruk en geplande kosten per werkpakket
   const ganttText = pdfText(await PDFDocument.load(await readFile(await (await ganttDownload).path())));
   expect(ganttText).toMatch(/WBS[- ](?:level|niveau) 2/);
   expect(ganttText).not.toMatch(/Montage|WBS[- ](?:level|niveau) 3/);
+  const ownPeriod = page.locator('[data-rs-option="ownPeriod"]');
+  await ownPeriod.check();
+  const period = page.locator('[data-ops-report-period="ganttPeriod"]');
+  await typeDate(page, period.getByRole('group', { name: /^(To|Tot)$/ }), '2026-09-18');
+  await typeDate(page, period.getByRole('group', { name: /^(From|Van)$/ }), '2026-09-14');
+  await expect(page.locator('[data-rs-period-outside]')).toHaveText(/2/);
+  await page.locator('[data-rs-layout]').filter({ hasText: 'Hoofdlijnen' }).click();
+  await expect(page.locator('[data-rs-period-outside]')).toHaveText(/2/);
+  await ownPeriod.uncheck();
   await page.getByLabel(/^(Report type|Rapporttype)$/).first().click();
   await page.getByRole('option', { name: /^(WBS summary|WBS-samenvatting)$/ }).click();
   await page.locator('#report-opt-taskSource').click();

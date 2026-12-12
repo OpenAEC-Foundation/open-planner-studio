@@ -570,12 +570,13 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const costs = withSolve({
     ...ctx, tasks: nested, resources: [
       { ...ctx.resources[0], id: 'rate', costPerHour: 40 },
+      { ...ctx.resources[0], id: 'credit', costPerHour: -2.5 },
       { ...ctx.resources[0], id: 'missing' },
       { ...ctx.resources[0], id: 'fixed', type: 'COST' },
     ],
     assignments: [
       { id: 'a', taskId: 'work', resourceId: 'rate', unitsPerDay: 1 },
-      { id: 'b', taskId: 'work', resourceId: 'fixed', unitsPerDay: 1, costAmount: -20 },
+      { id: 'b', taskId: 'work', resourceId: 'credit', unitsPerDay: 1 },
       { id: 'c', taskId: 'unknown', resourceId: 'missing', unitsPerDay: 1 },
       { id: 'd', taskId: 'fee', resourceId: 'fixed', unitsPerDay: 1, costAmount: 55 },
       { id: 'e', taskId: 'sub', resourceId: 'fixed', unitsPerDay: 1, costAmount: 999 },
@@ -589,6 +590,19 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const priced = narrowReportContext(costs, { kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'eq', value: 'Dakwerk' },
     { resources: [], assignments: [], customFieldDefs: [], activityCodeTypes: [], noneLabel: '' });
   eq('WBS: gefilterde kosten en waarschuwing alleen uit de selectie', planned(priced, 1), [[1, 300, false]]);
+  const zero = mk('zero', 'Controle', 'parent', [], '2026-09-07', '2026-09-07');
+  zero.time.scheduleDuration = 0;
+  const noHours = {
+    ...costs, tasks: [mk('parent', 'Fase', null, ['zero'], '2026-09-07', '2026-09-07'), zero],
+    assignments: [{ id: 'crew', taskId: 'zero', resourceId: 'rate', unitsPerDay: 1 }],
+  };
+  eq('WBS: een activiteit van nul dagen met tarief kost nul', planned(noHours), [[1, 0, false], [2, 0, false]]);
+  eq('WBS: bij nul uren blijft het ontbrekende tarief zichtbaar naast een vast bedrag', planned({
+    ...noHours, assignments: [
+      { ...noHours.assignments[0], resourceId: 'missing' },
+      { id: 'fee', taskId: 'zero', resourceId: 'fixed', unitsPerDay: 1, costAmount: 23 },
+    ],
+  }), [[1, 23, true], [2, 23, true]]);
   const y = tasks.find(t => t.id === 'Y')!;
   y.time = { ...y.time, isCritical: true, totalFloat: 0 };
   const synth: ReportContext = {

@@ -46,7 +46,7 @@ import { leavesOutsidePeriod, taskInPeriod, treeRowsInPeriod } from '@/engine/re
 import type { ReportingPeriod } from '@/engine/reports/reportingPeriod';
 import { computeViewRows, type ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
-import { matchesLeaf } from '@/engine/view/filterEval';
+import { evaluate, matchesLeaf, type ViewContext } from '@/engine/view/filterEval';
 import { viewRowInputs } from '@/state/viewRows';
 import { isFilterOnlyLayout } from '@/engine/view/layoutPresets';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
@@ -256,18 +256,20 @@ export function GanttReportStudio() {
     if (base.resource) return { rowSource: { ...base, window: periodWindow }, outsidePeriod: 0 };
     const within = (task: Task) => taskInPeriod(task, periodWindow);
     let rows: ViewRow[];
+    const periodFilter = (filter: typeof view.filter, ctx: ViewContext, grouped: boolean) => {
+      if (!filter) return undefined;
+      return grouped ? matchesLeaf(tasks, filter, ctx) : (leaf: Task) => evaluate(filter, leaf, ctx);
+    };
     let passes: ((leaf: Task) => boolean) | undefined;
     if (chosenLayout && layoutRows) {
       rows = layoutRows.rows;
-      const filter = chosenLayout.filter;
-      passes = filter ? matchesLeaf(tasks, filter, layoutCtx) : undefined;
+      passes = periodFilter(chosenLayout.filter ?? null, layoutCtx, !!chosenLayout.group?.length);
     } else if (source.kind === 'view') {
       const { opts, ctx } = viewRowInputs({
         tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments,
       });
       rows = computeViewRows(tasks, { ...opts, within }, ctx);
-      const filter = opts.filter;
-      passes = filter ? matchesLeaf(tasks, filter, ctx) : undefined;
+      passes = periodFilter(opts.filter, ctx, opts.group.length > 0);
     } else {
       rows = treeRowsInPeriod(tasks, periodWindow);
     }
