@@ -73,6 +73,15 @@ export type FileSaveFlow = Pick<FileSlice,
   | 'settleFingerprintAfterExport' | 'forgetKnownTargetFingerprint' | 'recordLiteralCalendarsWritten'
 >;
 
+function boundedCopyName(name: string): string {
+  const encoder = new TextEncoder();
+  const limit = 240;
+  if (encoder.encode(name).length <= limit) return name;
+  const ending = '…' + Array.from(name).slice(-32).join('');
+  const budget = new Uint8Array(limit - encoder.encode(ending).length);
+  return name.slice(0, encoder.encodeInto(name, budget).read) + ending;
+}
+
 export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
@@ -1000,7 +1009,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           return null;
         }
         const check = documentTargetCheck(state, write, false, { openDocumentsExcept: null });
-        const name = fileNameWithFormat(suggestedFileBase(state) + ' - backup', format);
+        const name = boundedCopyName(fileNameWithFormat(suggestedFileBase(state) + ' - backup', format));
         const saved = await saveNewBytesDialog(name, writeBytes(write), documentFileFilters(format), {
           refuseTarget: async target => stale() || await check(target) || stale(),
           refuseDownload: stale, refuseBeforePlace: stale,

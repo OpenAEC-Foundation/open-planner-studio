@@ -12,7 +12,7 @@ export function unchangedDocument(state: AppState, id: string): (live: AppState)
   const fields = documentFields(state, id);
   if (!ref || !fields || sourceScanPending(state, id)) return () => false;
   const sameData = unchangedSaveFields(fields);
-  const { filePath, fileHandle, fileFormat, siteFileId, siteFileVersion, knownTargetFingerprint, isDirty, autoSaveToFile, xerArchiveIssue } = fields;
+  const { filePath, fileHandle, fileFormat, siteFileId, siteFileVersion, knownTargetFingerprint, isDirty, autoSaveToFile, autoSaveStart, xerArchiveIssue } = fields;
   const changed = hasChangedOnDisk(state, id);
   return live => {
     const now = documentFields(live, id);
@@ -20,6 +20,7 @@ export function unchangedDocument(state: AppState, id: string): (live: AppState)
       && now.filePath === filePath && now.fileHandle === fileHandle && now.fileFormat === fileFormat
       && now.siteFileId === siteFileId && now.siteFileVersion === siteFileVersion
       && now.knownTargetFingerprint === knownTargetFingerprint && hasChangedOnDisk(live, id) === changed
-      && now.isDirty === isDirty && now.autoSaveToFile === autoSaveToFile && now.xerArchiveIssue === xerArchiveIssue;
+      && now.isDirty === isDirty && now.autoSaveToFile === autoSaveToFile && now.autoSaveStart === autoSaveStart
+      && now.xerArchiveIssue === xerArchiveIssue;
   };
 }
