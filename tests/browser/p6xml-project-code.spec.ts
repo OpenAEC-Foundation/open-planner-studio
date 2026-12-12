@@ -164,11 +164,32 @@ test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async (
   await openOccupancy();
   await row.locator('[data-ops-occupancy-expand]').click();
   await expect(details.getByRole('button', { name: /Montage gevel$/ })).toBeVisible();
-  await page.getByRole('button', { name: /^(Close|Sluiten) Project B/ }).click();
+
+  await details.getByRole('button', { name: /Montage gevel$/ }).click();
+  await page.locator('[data-ops-task-save]').click();
+  await page.evaluate(() => window.__OPS__!.store.getState().setFilePath('/North/Phase.ifc'));
+  await tabC.click();
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setFilePath('/South/Phase.ifc');
+    s.updateTask(s.tasks.find(task => task.wbsCode === 'C1000')!.id, { name: 'Montage gevel' });
+    s.runCPM();
+  });
+  await openOccupancy();
+  await row.locator('[data-ops-occupancy-expand]').click();
+  await expect(details.getByText('/South/Phase.ifc', { exact: true }).first()).toBeVisible();
+  await expect(details.getByRole('button', { name: /South.*Montage gevel$/ })).toBeVisible();
+  await details.getByRole('button', { name: /North.*Montage gevel$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().filePath)).toBe('/North/Phase.ifc');
+  await page.locator('[data-ops-task-save]').click();
+  await page.locator('.ops-tabstrip-menu').click();
+  await cards.filter({ hasText: '/South/Phase.ifc' }).click();
+  await openOccupancy();
+  await page.getByRole('button', { name: /^(Close|Sluiten) Phase$/ }).first().click();
   await page.locator('[data-ops-close-choice="discard"]').click();
-  await expect(tabB).toHaveCount(0);
-  await expect(sources).not.toContainText('B-BOUW');
-  await expect(sources).toContainText('C-AFBOUW');
+  await expect(page.getByRole('tab', { name: 'Phase' })).toHaveCount(1);
+  await expect(sources).not.toContainText('North');
+  await expect(sources).toContainText('Phase');
   await expect(row.locator('[data-ops-occupancy-conflict]')).toHaveCount(0);
 });
 

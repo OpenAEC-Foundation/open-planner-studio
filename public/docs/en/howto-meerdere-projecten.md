@@ -22,7 +22,7 @@ The project appears in its own tab and is active straight away. *New* and *Open*
 - Press Ctrl+1 to Ctrl+9 (⌘ instead of Ctrl on macOS) for the project at that place in the row, counted from left to right.
 - Click the menu icon to the left of the tabs (*All projects*). In *Open projects*, click a card to continue working in that project. Esc closes the overview.
 
-Each card shows the project name, file name if available, schedule thumbnail, task and critical task counts, and end date. If you see *Out of date*, open that project and press F5 to recalculate the schedule.
+Each card shows the project name, file name if available, schedule thumbnail, task and critical task counts, and end date. If project names match, this overview and *Occupancy* show the file path when available. If the names still match, the tab number distinguishes them. If you see *Out of date*, open that project and press F5 to recalculate the schedule.
 
 The status date and progress come straight from the tab, including unsaved edits. Longer tasks carry more weight, as they do for a summary task. Summary tasks and hammocks are excluded from the calculation. A dash means you have not set a status date or there are no tasks to measure progress against.
 

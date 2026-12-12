@@ -833,8 +833,8 @@ let afterPayload: DocumentPayload | null = null;
   });
   const conflict = computeLibraryOccupancy('c1', p, [d1, d2]).rows[0];
   const split = conflict.docs.find(d => d.docId === 'd1')!;
-  assert(conflict.conflictDays.length === 5 && split.conflictTaskIds.get('2026-08-05')?.has('d1-t1') === true
-    && !split.conflictTaskIds.has('2026-08-04') && !split.conflictTaskIds.has('2026-08-06'),
+  assert(conflict.conflictDays.length === 5 && split.tasksOn('2026-08-05').some(t => t.id === 'd1-t1')
+    && !split.tasksOn('2026-08-04').length && !split.tasksOn('2026-08-06').length,
     'case 22: een conflictdag in een onderbreking wijst niet naar de gesplitste taak');
 }
 

@@ -12,7 +12,7 @@ import {
   type OccupancyDocInput,
   type OccupancyRow,
 } from '@/services/library/occupancy';
-import { documentTitle, untitledOrdinals, displayDocumentTitle, DOC_PALETTE } from '@/utils/documents';
+import { documentTitle, untitledOrdinals, displayDocumentTitle, overviewTitles, DOC_PALETTE } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
@@ -161,11 +161,15 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     }
   }, [autoCalcCPM, staleSleepingCount, recalculateStaleSleepingDocuments]);
 
-  const { rows, inputs, included, excluded, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors } = useMemo(() => {
+  const { rows, included, excluded, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors } = useMemo(() => {
     const payloads = openDocumentPayloads;
     const rawTitles = payloads.map(({ payload }) =>
       documentTitle(payload.filePath, payload.project.name, documentProjectCode(payload.project, payload.xerImportMetadata)));
     const ordinals = untitledOrdinals(rawTitles);
+    const titles = overviewTitles(
+      rawTitles.map((raw, i) => displayDocumentTitle(raw, ordinals[i], untitledLabel)),
+      payloads.map(({ payload }) => payload.filePath),
+    );
     const inputs: OccupancyDocInput[] = payloads.map(({ id, payload }, i) => {
       const isActive = id === activeDocumentId;
       const resolved = resolveLibrarySliceCache(sliceCacheRef.current, payload, companyId, pool);
@@ -173,7 +177,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
       const { slice } = resolved;
       return {
         docId: id,
-        title: displayDocumentTitle(rawTitles[i], ordinals[i], untitledLabel),
+        title: titles[i],
         scheduleStale: payload.scheduleStale,
         companyId: payload.project.companyId ?? null,
         resources: slice.resources,
@@ -213,7 +217,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     }
     const included = inputs.filter(doc => countedIds.has(doc.docId));
     const excluded = inputs.filter(doc => !countedIds.has(doc.docId));
-    return { rows: sorted, inputs, included, excluded, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors };
+    return { rows: sorted, included, excluded, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors };
   }, [
     openDocumentPayloads, activeDocumentId, pool, companyId, untitledLabel, i18n.language,
   ]);
@@ -346,7 +350,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
                     <tr style={{ background: 'var(--theme-surface-alt)' }} data-ops-occupancy-docs={row.libraryItemId}>
                       <td colSpan={5} className="px-3 py-2">
                         <div className="flex flex-col gap-1">
-                          {hasConflict && <ConflictBookings row={row} inputs={inputs} />}
+                          {hasConflict && <ConflictBookings row={row} />}
                           {row.docs.map(doc => (
                             <div key={doc.docId} className="flex items-center gap-2 min-w-0">
                               <span
@@ -439,10 +443,13 @@ function openBooking(docId: string, taskId: string) {
   state.setUI({ showResourcePanel: false, activeRibbonTab: 'resources', showTaskDialog: true, editingTaskId: taskId });
 }
 
-function ConflictBookings({ row, inputs }: { row: OccupancyRow; inputs: OccupancyDocInput[] }) {
+function ConflictBookings({ row }: { row: OccupancyRow }) {
   const { t } = useTranslation('common');
   const [selected, setSelected] = useState(row.conflictDays[0]);
   const day = row.conflictDays.includes(selected) ? selected : row.conflictDays[0];
+  const bookings = useMemo(() => row.docs.map(doc => ({
+    doc, tasks: doc.tasksOn(day),
+  })), [row, day]);
   return (
     <div className="flex flex-col gap-1.5 pb-2 mb-1 border-b border-border text-body">
       <label className="flex items-center gap-2 font-semibold">
@@ -451,18 +458,17 @@ function ConflictBookings({ row, inputs }: { row: OccupancyRow; inputs: Occupanc
           {row.conflictDays.map(iso => <option key={iso} value={iso}>{iso}</option>)}
         </select>
       </label>
-      {row.docs.map(doc => {
-        const ids = doc.conflictTaskIds.get(day);
-        if (!ids) return null;
-        const input = inputs.find(d => d.docId === doc.docId)!;
+      {bookings.map(({ doc, tasks }) => {
+        if (!tasks.length) return null;
         return (
           <div key={doc.docId} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-medium">{doc.title}</span>
-            {input.tasks.filter(task => ids.has(task.id)).map(task => (
+            <span className="font-medium [overflow-wrap:anywhere]">{doc.title}</span>
+            {tasks.map(task => (
               <button
                 key={task.id}
                 className="underline underline-offset-2 cursor-pointer text-start"
                 style={{ color: 'var(--theme-accent)' }}
+                aria-label={`${doc.title} · ${task.wbsCode} ${task.name || task.id}`}
                 title={t('resource.occupancy.openTask', { project: doc.title })}
                 onClick={() => openBooking(doc.docId, task.id)}
               >

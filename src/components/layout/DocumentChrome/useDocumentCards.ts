@@ -9,7 +9,7 @@ import { basename } from '@/utils/filePath';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import {
   documentTitle, documentColor, documentCode, buildStats, buildThumbnail,
-  untitledOrdinals, displayDocumentTitle,
+  untitledOrdinals, displayDocumentTitle, overviewTitles,
   type ThumbBar,
 } from '@/utils/documents';
 
@@ -59,6 +59,11 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
     });
     const ordinals = untitledOrdinals(rawTitles);
 
+    const titles = rawTitles.map((raw, i) => displayDocumentTitle(raw, ordinals[i], untitled));
+    const labels = includeOverview
+      ? overviewTitles(titles, documents.map(entry => entry.id === activeId ? filePath : entry.payload!.filePath))
+      : titles;
+
     return documents.map((entry, i) => {
       const active = entry.id === activeId;
       const p = active ? project : entry.payload!.project;
@@ -68,7 +73,7 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
       const dirty = active ? isDirty : entry.payload!.isDirty;
 
       const color = documentColor(p.id);
-      const title = displayDocumentTitle(rawTitles[i], ordinals[i], untitled);
+      const title = labels[i];
       const stats = buildStats(tl, cpm, p.endDate);
       const cal = active ? calendar : entry.payload!.calendar;
       const cals = active ? calendars : entry.payload!.calendars;
@@ -80,7 +85,7 @@ export function useDocumentCards(includeOverview = false): DocumentCard[] {
       return {
         id: entry.id,
         title,
-        fileName: fileBase(fp),
+        fileName: title === fp ? null : fileBase(fp),
         code: documentCode(title),
         color,
         isActive: active,

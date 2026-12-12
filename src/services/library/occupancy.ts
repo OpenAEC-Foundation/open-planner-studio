@@ -62,25 +62,23 @@ export function solveClone(
   return { tasks, result };
 }
 
-interface TaskLoad {
-  taskId: string;
-  isos: readonly string[];
-  units: readonly number[];
+function documentLoad(doc: OccupancyDocInput, solved: Task[] | null, onLoad?: Parameters<typeof computeResourceLoad>[6]) {
+  return computeResourceLoad(doc.resources, doc.assignments, solved ?? doc.tasks, doc.calendar, doc.calendars,
+    doc.loadOptions, onLoad, loadProgressOf(doc, solved ? null : doc));
 }
 
-function conflictTaskIdsByDay(loads: TaskLoad[], conflicts: Set<string>): Map<string, Set<string>> {
-  const result = new Map<string, Set<string>>();
-  if (!conflicts.size) return result;
-  for (const { taskId, isos, units } of loads) {
-    for (let i = 0; i < isos.length; i++) {
-      const iso = isos[i];
-      if (!conflicts.has(iso) || !(units[i] > 0)) continue;
-      const ids = result.get(iso);
-      if (ids) ids.add(taskId);
-      else result.set(iso, new Set([taskId]));
-    }
-  }
-  return result;
+function noTasks(): Task[] {
+  return [];
+}
+
+function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, itemId: string, day: string): Task[] {
+  const resourceIds = new Set(doc.resources.filter(r => resourceHasLoad(r)
+    && r.libraryOrigin?.companyId === doc.companyId && r.libraryOrigin.libraryItemId === itemId).map(r => r.id));
+  const taskIds = new Set<string>();
+  documentLoad(doc, solved, ({ resourceId, taskId }, { isos, units }) => {
+    if (resourceIds.has(resourceId) && isos.some((iso, i) => iso === day && units[i] > 0)) taskIds.add(taskId);
+  });
+  return doc.tasks.filter(task => taskIds.has(task.id));
 }
 
 interface OccupancyDocBooking {
@@ -93,7 +91,7 @@ interface OccupancyDocBooking {
   lastDay: string | null;
   peak: number;
   dailyLoad: Record<string, number>;
-  conflictTaskIds: Map<string, Set<string>>;
+  tasksOn: (day: string) => Task[];
 }
 
 export interface OccupancyRow {
@@ -116,9 +114,8 @@ export function computeLibraryOccupancy(
   interface DocBucket {
     doc: OccupancyDocInput;
     counted: boolean;
-    ephemeralComputed: boolean;
+    solvedTasks: Task[] | null;
     daily: Map<string, number>;
-    taskLoads: TaskLoad[];
   }
   const perItem = new Map<string, { byDoc: Map<string, DocBucket>; total: Map<string, number> }>();
 
@@ -155,20 +152,13 @@ export function computeLibraryOccupancy(
         if (!doc.assignments.some(a => a.resourceId === resource.id)) continue;
         const bucket = bucketFor(resource.libraryOrigin!.libraryItemId);
         if (!bucket.byDoc.has(doc.docId)) {
-          bucket.byDoc.set(doc.docId, { doc, counted: false, ephemeralComputed: false, daily: new Map(), taskLoads: [] });
+          bucket.byDoc.set(doc.docId, { doc, counted: false, solvedTasks: null, daily: new Map() });
         }
       }
       continue;
     }
 
-    const loadTasks = solvedTasks ?? doc.tasks;
-    const loadsByResource = new Map<string, TaskLoad[]>();
-    const loadResult = computeResourceLoad(doc.resources, doc.assignments, loadTasks, doc.calendar, doc.calendars, doc.loadOptions,
-      ({ resourceId, taskId }, { isos, units }) => {
-        const loads = loadsByResource.get(resourceId) ?? [];
-        loads.push({ taskId, isos, units });
-        loadsByResource.set(resourceId, loads);
-      }, loadProgressOf(doc, solvedTasks ? null : doc));
+    const loadResult = documentLoad(doc, solvedTasks);
 
     for (const resource of stampedResources) {
       const daily = loadResult.load[resource.id];
@@ -180,14 +170,11 @@ export function computeLibraryOccupancy(
       for (const [iso, units] of Object.entries(daily)) {
         if (units <= 0) continue;
         if (!docBucket) {
-          docBucket = { doc, counted: true, ephemeralComputed: solvedTasks !== null, daily: new Map(), taskLoads: [] };
+          docBucket = { doc, counted: true, solvedTasks, daily: new Map() };
           bucket.byDoc.set(doc.docId, docBucket);
         }
         docBucket.daily.set(iso, (docBucket.daily.get(iso) ?? 0) + units);
         bucket.total.set(iso, (bucket.total.get(iso) ?? 0) + units);
-      }
-      if (docBucket) {
-        for (const load of loadsByResource.get(resource.id) ?? []) docBucket.taskLoads.push(load);
       }
     }
   }
@@ -212,9 +199,8 @@ export function computeLibraryOccupancy(
       if (exceedsCapacity(sum, maxUnitsOn(poolItem, iso))) conflictDays.push(iso);
     }
 
-    const conflicts = new Set(conflictDays);
     const docBookings: OccupancyDocBooking[] = [];
-    for (const { doc, counted, ephemeralComputed, daily, taskLoads } of bucket.byDoc.values()) {
+    for (const { doc, counted, solvedTasks, daily } of bucket.byDoc.values()) {
       let firstDay: string | null = null;
       let lastDay: string | null = null;
       let peak = 0;
@@ -231,12 +217,14 @@ export function computeLibraryOccupancy(
         title: doc.title,
         scheduleStale: doc.scheduleStale,
         counted,
-        ephemeralComputed,
+        ephemeralComputed: solvedTasks !== null,
         firstDay,
         lastDay,
         peak,
         dailyLoad,
-        conflictTaskIds: conflictTaskIdsByDay(taskLoads, conflicts),
+        tasksOn: counted && conflictDays.length
+          ? day => dailyLoad[day] > 0 && conflictDays.includes(day) ? conflictTasks(doc, solvedTasks, poolItem.id, day) : []
+          : noTasks,
       });
     }
 
