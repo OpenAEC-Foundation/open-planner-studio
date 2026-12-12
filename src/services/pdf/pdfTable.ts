@@ -243,7 +243,11 @@ export function makeTableRenderReport<Row>(
   const columns = measure ? fitColumnsToHeaders(spec.columns, measure, fontStack, spec.rows) : spec.columns;
   return (makeDraw2D) => {
     const tableWidth = columns.reduce((sum, c) => sum + c.width, 0);
-    const titleH = spec.title ? TITLE_HEIGHT : 0;
+    const titleFont = `bold ${TITLE_FONT_SIZE}px ${fontStack}`;
+    const lines = !spec.title ? [] : measure && measure(spec.title, titleFont) > tableWidth
+      ? wrapText({ measureText: text => ({ width: measure(text, titleFont) }) }, spec.title, tableWidth)
+      : [spec.title];
+    const titleH = lines.length * TITLE_HEIGHT;
     const height = titleH + tableHeight(spec.rows.length);
 
     const d2d = makeDraw2D(tableWidth, height);
@@ -255,10 +259,10 @@ export function makeTableRenderReport<Row>(
 
     if (spec.title) {
       d2d.fillStyle = COLORS.text;
-      d2d.font = `bold ${TITLE_FONT_SIZE}px ${fontStack}`;
+      d2d.font = titleFont;
       d2d.textAlign = 'left';
       d2d.textBaseline = 'alphabetic';
-      d2d.fillText(spec.title, 0, titleH - TITLE_BASELINE_GAP);
+      lines.forEach((line, i) => d2d.fillText(line, 0, (i + 1) * TITLE_HEIGHT - TITLE_BASELINE_GAP));
       y = titleH;
     }
 

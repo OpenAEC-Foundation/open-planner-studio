@@ -745,6 +745,15 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     const wideRows = [{ n: 'x' }];
     const noMeasure = makeTableRenderReport({ title: 'T', columns: narrowCols, rows: wideRows })(() => stub);
     const measured = makeTableRenderReport({ title: 'T', columns: narrowCols, rows: wideRows }, meterPdf)(() => stub);
+    const longTitle = 'Variance report — ' + 'W'.repeat(160) + ' Phase B';
+    const titleDraws: { text: string; y: number }[] = [];
+    const wrapped = makeTableRenderReport({ title: longTitle, columns: narrowCols, rows: wideRows }, meterPdf)(() => ({
+      ...stub, fillText(text, _x, y) { titleDraws.push({ text, y }); },
+    }));
+    const heading = titleDraws.slice(0, titleDraws.findIndex(t => t.text === narrowCols[0].header));
+    ok(heading.map(t => t.text).join('').replace(/\s/g, '') === longTitle.replace(/\s/g, '')
+      && heading.every((t, i) => meterPdf(t.text) <= wrapped.width && (!i || t.y > heading[i - 1].y))
+      && wrapped.height > measured.height, 'de lange baselinenaam staat volledig boven de tabel binnen de paginabreedte');
     ok(noMeasure.width === 370 && measured.width === 395,
       `tabelrapport: zonder meting de spec-breedte, met meting 25 px breder (got ${noMeasure.width}/${measured.width})`);
     const sectioned = makeSectionedRenderReport({

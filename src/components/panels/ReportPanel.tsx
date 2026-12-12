@@ -448,7 +448,7 @@ export function ReportPanel() {
               className="bg-surface p-4"
               style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1100, ...reportFontStyle(reportFont) }}
             >
-              <h3 className="ui-card-header !text-small !leading-4 mb-3">{varianceTitle}</h3>
+              <h3 className="ui-card-header !text-small !leading-4 mb-3 [overflow-wrap:anywhere]">{varianceTitle}</h3>
               <VarianceReport rows={varianceResult.rows} />
             </div>
           </div>
