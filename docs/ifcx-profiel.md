@@ -304,7 +304,7 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.5.0` als contractweken aanstaan of het project een eigen contractstartdatum heeft (#1646).
+De schrijver kiest `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
 Alleen dan bevat het documentschema de twee velden voor contractweken.
 Zonder contractinstellingen kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).

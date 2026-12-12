@@ -907,6 +907,13 @@ en MSPDI-export schreven dan 08:00 (Roads: 07:00 werd 08:00). De motor leest van
 alleen de datum, maar van het projecteinde de tijd, als `useProjectEndDateForFloat` aan staat.
 Getoetst in `check-ifc-projectdatum-tijd.ts`, op het corpus in `check-ifc-projectdatum-corpus.ts`.
 
+**Contractweken.** In `OPS_ProjectSettings` bewaart `ShowContractWeeks` de zichtbaarheid als IFCBOOLEAN,
+ook bij een expliciete waarde `.F.`. Zonder `ContractStartDate` volgt de weektelling de projectstart.
+Een vaste start is een kalenderdatum zonder tijd. Die reist mee als IFCDATE, of als IFCTEXT voor de
+jaren 0000 tot en met 0099 volgens [ADR 0423](adr/0423-ifc-waarden-in-een-eigen-property.md).
+Bij het bewerken van een IFC met gebouwmodel laat de schrijver andere vormen, zoals IFCDATETIME,
+bij de oorspronkelijke gegevens staan.
+
 **Datums in een property.** Eén regel voor `StatusDate`, `ProjectStartDate`/`-EndDate`, `ConstraintDate`,
 `ConstraintDate2`, `Deadline` en een eigen veld van het type datum (`ifcDateValue` en `readIfcDate` in
 `ifcPsets.ts`). Tot 2026-10 schreef de writer een constraintdatum met tijd als IFCDATE, een schemafout.

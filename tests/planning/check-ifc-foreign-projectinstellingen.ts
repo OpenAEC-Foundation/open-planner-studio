@@ -48,9 +48,10 @@ function benchmark() {
   return { foreign, bytes: encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO')) };
 }
 const { foreign, bytes } = benchmark();
-for (const [name, value] of [
+for (const [name, value, dateValue] of [
   ['ShowContractWeeks', 'IFCBOOLEAN(.F.)'],
   ['ContractStartDate', "IFCDATETIME('2026-06-08T00:00:00')"],
+  ['ContractStartDate', "IFCTEXT('0099-06-08')", '0099-06-08'],
 ] as const) {
   reseed(804);
   const property = `#99901=IFCPROPERTYSINGLEVALUE('${name}',$,${value},$);`;
@@ -69,7 +70,7 @@ for (const [name, value] of [
   const reopened = await readIfcBytes(result.bytes);
   assert.equal(reopened.project.name, 'Uitvoering');
   if (name === 'ShowContractWeeks') assert.equal(reopened.project.showContractWeeks, false);
-  else assert.equal(reopened.project.contractStartDate, undefined);
+  else assert.equal(reopened.project.contractStartDate, dateValue);
 }
 const edits = [
   { name: "Nieuwe naam 'é'", description: 'Een andere omschrijving' },

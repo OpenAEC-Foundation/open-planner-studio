@@ -172,22 +172,28 @@ function isCalendarDate(m: RegExpExecArray): boolean {
   return isExistingYmd(Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
+function typedDate(m: RegExpExecArray | null): boolean {
+  return !!m && Number(m[1]) >= 100 && isCalendarDate(m);
+}
+
 export function readContractWeekValue(name: string, raw = ''): boolean | string | undefined {
   if (name === PROP.ProjectSettings.ShowContractWeeks) {
-    const value = /^IFCBOOLEAN\s*\(\s*\.([TF])\.\s*\)$/i.exec(raw.trim());
-    return value ? value[1].toUpperCase() === 'T' : undefined;
+    const value = /^IFCBOOLEAN\s*\(\s*(\.[TF]\.)\s*\)$/i.exec(raw.trim());
+    return value ? value[1].toUpperCase() === ifcBool(true) : undefined;
   }
   if (name !== PROP.ProjectSettings.ContractStartDate) return undefined;
-  const value = /^IFCDATE\s*\(\s*'(\d{4}-\d{2}-\d{2})'\s*\)$/i.exec(raw.trim())?.[1];
-  const date = value && IFC_DATE_FORM.exec(value);
-  return date && isCalendarDate(date) ? value : undefined;
+  const field = /^(IFCDATE|IFCTEXT)\s*\(\s*'([^']+)'\s*\)$/i.exec(raw.trim());
+  if (!field) return undefined;
+  const date = IFC_DATE_FORM.exec(field[2]);
+  if (!date || !isCalendarDate(date)) return undefined;
+  return field[1].toUpperCase() === (typedDate(date) ? 'IFCDATE' : 'IFCTEXT') ? field[2] : undefined;
 }
 
 export function ifcDateValue(value: string): string {
   const date = IFC_DATE_FORM.exec(value);
-  if (date && isCalendarDate(date)) return `IFCDATE(${ifcStr(value)})`;
+  if (typedDate(date)) return `IFCDATE(${ifcStr(value)})`;
   const dateTime = IFC_DATE_TIME_FORM.exec(value);
-  if (dateTime && isCalendarDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
+  if (typedDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
   return `IFCTEXT(${value ? ifcStr(value) : "''"})`;
 }
 

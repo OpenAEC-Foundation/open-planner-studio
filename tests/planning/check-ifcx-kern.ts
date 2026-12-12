@@ -2222,6 +2222,7 @@ test('contractweken blijven gekoppeld of vast na opnieuw openen, ook bij een ver
   const plan = datePlan();
   const variants: Partial<Project>[] = [
     { showContractWeeks: true }, { contractStartDate: '2026-01-07' },
+    { showContractWeeks: false }, { showContractWeeks: true, contractStartDate: '0099-06-08' },
     { showContractWeeks: true, contractStartDate: '2026-01-07', contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png') },
   ];
   for (const settings of variants) {
