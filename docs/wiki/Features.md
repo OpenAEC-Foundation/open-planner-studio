@@ -85,9 +85,8 @@ bridge and automatic updates.
   default. With it on, Save writes over the document's own file, Save As on the desktop can replace a
   confirmed existing file, AutoSave runs on its own rhythm, and files with a building model open up
   to 300 MB, with a warning above 150 MB that saving may run out of memory.
-- **IFCX (experimental)** — with the experimental setting *Open and save IFCX*, open and save the
-  schedule as an `.ifcx` file, choose IFC or IFCX in desktop Save As, and open a schedule or a new
-  plan next to a building model from another program's IFCX file. Off by default.
+- **IFCX** — open and save the schedule as an `.ifcx` file, choose IFC or IFCX in desktop Save As,
+  and open a schedule or a new plan next to a building model from another program's IFCX file.
 - **Import/export** — CSV, Microsoft Project XML and Primavera P6 XML adapters, experimental
   Primavera P6 XER export, and read-only opening of native Microsoft Project `.mpp` files. P6 XML
   and XER export show explicit loss notices; save the editable project as IFC. An imported original

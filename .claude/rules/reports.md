@@ -247,6 +247,8 @@ het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders 
 
 **Besluiten van de rekenlaag van de rapporten** (`src/engine/reports/`):
 `docs/adr/0560-dcma-kritiek-padtest-en-ongeldige-datums.md` en `0561-tabelrapporten-gewicht-vensters-en-tellingen.md`.
+De afwijking tegen de baseline (variance, rasterkolommen, tabelrapporten, MCP) telt werkminuten en toont werkdagen met
+één decimaal: `docs/adr/1420-baselineafwijking-in-werkminuten.md`.
 
 **Getallen in rapporten** (`src/utils/reportNumber.ts`): `docs/adr/0620-getallen-in-rapporten-latijnse-cijfers-en-bidi-markering.md`.
 **Besluiten van het Rapport-tabblad** (`src/components/panels/reportStudio/`):

@@ -224,7 +224,6 @@ export type NotificationMessageKey =
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
   | 'ifcx.writeRefused'
-  | 'ifcx.flagOff'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
   | 'ifcx.model.saveAsIfc'
@@ -238,7 +237,6 @@ export type NotificationMessageKey =
   | 'notifications.reportFontMissing'
   | 'notifications.layoutsNotSaved'
   // Slepen en neerzetten (#771): een formaat dat de app niet opent, of een dialoog die openstaat.
-  | 'notifications.fileDropRefused'
   | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
@@ -595,7 +593,15 @@ export type NotificationMessageKey =
   // *Afhankelijke projecten zoeken…* (stap 1.11): het resultaat na een zoekactie met de hand.
   | 'notifications.dependentProjectsFound'
   | 'notifications.dependentProjectsNone'
-  | 'notifications.dependentProjectsFailed';
+  | 'notifications.dependentProjectsFailed'
+  | 'notifications.durationUnitConvertedToDays'
+  | 'notifications.durationUnitConvertedToHours'
+  | 'notifications.durationUnitNoneToDays'
+  | 'notifications.durationUnitNoneToHours'
+  | 'notifications.durationUnitSkippedDerived'
+  | 'notifications.durationUnitSkippedFixedWork'
+  | 'notifications.durationUnitSkippedStale'
+  | 'notifications.durationUnitSkippedNotExact';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */

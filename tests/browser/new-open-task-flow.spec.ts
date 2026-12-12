@@ -140,7 +140,7 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await expect(overlay).toBeVisible();
   expect(await fire(pdf, 'drop', '[data-ops-file-drop-overlay]')).toBe(true);
   await expect(overlay).toBeHidden({ timeout: 1000 });
-  const refused = page.locator('.ops-toast', { hasText: 'Not opened: tekening.pdf. The app only opens IFC, XML, MPP, XER and CSV.' });
+  const refused = page.locator('.ops-toast', { hasText: 'Not opened: tekening.pdf. The app only opens IFC, IFCX, XML, MPP, XER and CSV.' });
   await expect(refused).toBeVisible();
   expect((await state(page)).documentIds).toEqual(beforeDrop.documentIds);
   await refused.locator('[data-ops-toast-close]').click();

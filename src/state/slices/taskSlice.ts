@@ -2,7 +2,7 @@ import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
 import { isElapsedTask } from '@/engine/scheduler/duration';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
-import { Task, type ExternalLink } from '@/types/task';
+import { Task, type ExternalLink, type TaskDurationUnit } from '@/types/task';
 import { currentAppState, originalAppState, taskAssignmentDrafts, taskIndexById } from '@/state/immerDraft';
 import { carryLiveProgressPlan, liveProgressPlannedDates, progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { type SplitPiece, type SplitRefusal } from '@/engine/scheduler/splitEdit';
@@ -70,6 +70,10 @@ import { buildProgressImportPlan } from '@/services/progressImport';
 import type { ProgressConflictChoices, ProgressImportPlan, ProgressOverrides, ProgressRow } from '@/services/progressImport';
 import type { ProgressPlanDeps } from '@/services/progressImport';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
+import { durationUnitNotices, planDurationUnitChange, type DurationUnitOutcome } from '../durationUnitBulk';
+import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
+import type { TaskUnitConversion } from '@/utils/taskDurationInput';
+import type { WorkCalendar } from '@/types/calendar';
 
 export interface ManualSchedulingOutcome {
   changed: string[];
@@ -90,6 +94,8 @@ export interface TaskSlice {
   updateTask: (id: string, updates: Partial<Task>, opts?: { coalesceKey?: string }) => void;
   setTaskWorkRule: (id: string, rule: WorkRule | undefined) => void;
   setTasksManuallyScheduled: (ids: readonly string[], manual: boolean) => ManualSchedulingOutcome;
+  setTasksDurationUnit: (ids: readonly string[], unit: TaskDurationUnit) => DurationUnitOutcome;
+  applyDurationUnitConversion: (id: string, conversion: TaskUnitConversion, calendar: WorkCalendar) => void;
   deleteTask: (id: string) => void;
   deleteTasksBulk: (ids: readonly string[]) => void;
   dissolveTasksBulk: (ids: readonly string[]) => void;
@@ -824,7 +830,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
         lostTimephasedGuidance = invalidateForTimeBaseChange(task) || lostTimephasedGuidance;
       }
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
       return { stale: !keepsRecordedMode };
     }, { coalesceKey: opts?.coalesceKey });
@@ -869,6 +876,36 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
     return outcome;
   },
 
+  setTasksDurationUnit: (ids, unit) => {
+    const { conversions, outcome } = planDurationUnitChange(get(), ids, unit);
+    let lost = 0;
+    if (conversions.length > 0) {
+      runtime.mutate(set, (s) => {
+        for (const { id, conversion, calendar } of conversions) {
+          const idx = taskIndexById(s, id);
+          if (idx >= 0 && applyTaskUnitConversion(s.tasks[idx], conversion, calendar)) lost++;
+        }
+        return { stale: true };
+      });
+    }
+    if (lost > 0) notifyTimephasedLoss(get().notify, get().activeDocumentId, lost);
+    for (const notice of durationUnitNotices(outcome)) get().notify(notice);
+    get().recomputeViewRows();
+    return outcome;
+  },
+
+  applyDurationUnitConversion: (id, conversion, calendar) => {
+    let lost = false;
+    runtime.mutate(set, (s) => {
+      const idx = taskIndexById(s, id);
+      if (idx < 0) return false;
+      lost = applyTaskUnitConversion(s.tasks[idx], conversion, calendar);
+      return { stale: true };
+    });
+    if (lost) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);
+    get().recomputeViewRows();
+  },
+
   setTaskSplits: (taskId, pieces, opts) => {
     let lostTimephasedGuidance = false;
     let recomputedWork: RecomputedRemainingWork[] = [];
@@ -905,7 +942,8 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const settled = settleCalendarChange(task, own, before, s);
       lostTimephasedGuidance = settled.timephasedLost || clearTimephasedWindow(task);
       clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
     }, { stale: true });
     if (lostTimephasedGuidance) notifyTimephasedLoss(get().notify, get().activeDocumentId, 1);

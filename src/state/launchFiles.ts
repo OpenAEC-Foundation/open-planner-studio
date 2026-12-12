@@ -81,7 +81,7 @@ export async function openLaunchFiles(
         },
       };
     });
-    await openDroppedFiles(store, files, labels, isBlocked, { waitWhenBlocked: true, ...(options.readOptions?.ifcx ? { readOptions: { ifcx: true } } : {}) });
+    await openDroppedFiles(store, files, labels, isBlocked, { waitWhenBlocked: true });
     pending = reread;
   }
 }

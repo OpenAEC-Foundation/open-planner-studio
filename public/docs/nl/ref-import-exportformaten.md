@@ -34,13 +34,13 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 ## IFCX
 
-**Openen en opslaan** — met de experimentele instelling *IFCX openen en opslaan* aan opent de app `.ifcx`-planningen die ze zelf schreef. Met schrijftoegang werkt *Opslaan* het geopende bestand bij. Bij lokaal *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
+**Openen en opslaan** — de app opent `.ifcx`-planningen die ze zelf schreef. Met schrijftoegang werkt *Opslaan* het geopende bestand bij. Bij lokaal *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
 
-**Wat meegaat** — met de experimentele instelling *IFCX openen en opslaan* aan bewaart het IFCX-formaat onder meer de taken, relaties, kalenders, resources, toewijzingen en baselines. Bij openen houdt de planning het opgeslagen rekenprofiel en de reken-opties.
+**Wat meegaat** — het IFCX-formaat bewaart onder meer de taken, relaties, kalenders, resources, toewijzingen en baselines. Bij openen houdt de planning het opgeslagen rekenprofiel en de reken-opties.
 
-**Wat achterblijft** — met de experimentele instelling *IFCX openen en opslaan* aan bewaart een omzetting naar IFCX de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Bij een planning uit een XER-import vraagt ze of je zonder het P6-bronarchief wilt doorgaan. Een ingesloten resourcebibliotheek gaat niet mee naar IFCX.
+**Wat achterblijft** — een omzetting naar IFCX bewaart de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Bij een planning uit een XER-import vraagt ze of je zonder het P6-bronarchief wilt doorgaan. Een ingesloten resourcebibliotheek gaat niet mee naar IFCX.
 
-**Exporteren** — met de experimentele instelling *IFCX openen en opslaan* aan is IFCX beschikbaar via *Bestand › Opslaan als* in de desktop-app. De lijst onder *Exporteren* bevat IFC.
+**Exporteren** — IFCX is beschikbaar via *Bestand › Opslaan als* in de desktop-app. De lijst onder *Exporteren* bevat IFC.
 
 ## MS Project XML (MSPDI)
 

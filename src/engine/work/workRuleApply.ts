@@ -1,3 +1,4 @@
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Project } from '@/types/project';
 import { isCostResource, resourceDrivesDuration, type Resource, type ResourceAssignment } from '@/types/resource';
@@ -209,7 +210,7 @@ function reconcileContourWork(
 export interface WorkRuleDeps {
   calendars: readonly WorkCalendar[];
   calendar: WorkCalendar;
-  project: Pick<Project, 'defaultWorkRule'>;
+  project: Pick<Project, 'defaultWorkRule' | 'schedulingProfile' | 'schedulingOptions'>;
   resources: readonly Resource[];
 }
 
@@ -557,7 +558,8 @@ export function settleDurationAftermath(
   const lost = applyDurationChangeRules(task, oldWorkMinutes, hpd, {
     keepWork: contourKeepsWork(task, deps.project.defaultWorkRule),
   });
-  reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, deps.calendars as WorkCalendar[], deps.calendar));
+  reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, deps.calendars as WorkCalendar[], deps.calendar),
+    effectiveSchedulingOptions(deps.project).workdayDurationMeasure === true);
   return lost;
 }
 
@@ -724,12 +726,12 @@ export function finishDurationProgress(
 
 export function settleEditedDuration(
   task: Task, before: TaskTime, workHoursPerDay: number,
-  { statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion }: {
+  { statusDate, calendar, workdayDurationMeasure, keepWork, rescaleContours, deferCompletion, progressGiven }: {
     statusDate?: string; calendar?: WorkCalendar; workdayDurationMeasure: boolean;
-    keepWork?: boolean; rescaleContours?: boolean; deferCompletion?: boolean;
+    keepWork?: boolean; rescaleContours?: boolean; deferCompletion?: boolean; progressGiven?: boolean;
   },
 ): { progress: DurationEditProgress | null; timephasedLost: boolean } {
-  const change = durationEditProgress(task, before, task.time, workHoursPerDay);
+  const change = progressGiven ? null : durationEditProgress(task, before, task.time, workHoursPerDay);
   if (change?.refused) return { progress: change, timephasedLost: false };
   const progress = task.isMilestone ? null : change;
   if (progress) {

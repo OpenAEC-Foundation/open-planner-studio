@@ -219,7 +219,7 @@ De test doet daarnaast twee dingen die makkelijk te vergeten zijn:
 
 ## IFCX: een nieuw veld moet er ook in
 
-IFCX (#804, achter de featureflag `ifcx`) schrijft wat STEP na de laadgrens teruggeeft; het profiel staat in
+IFCX (#804) schrijft wat STEP na de laadgrens teruggeeft; het profiel staat in
 `docs/ifcx-profiel.md`. Een veld dat STEP bewaart en IFCX niet draagt, laat opslaan als IFCX weigeren: met
 `unsupported` als het veld niet in de lijst van gedragen velden staat (`*_KEYS_CARRIED` in
 `src/services/ifc/ifcx/fields/`), met `self-check` als het er wel staat maar niet terugkomt. Daarom krijgt een

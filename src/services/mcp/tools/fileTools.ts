@@ -71,8 +71,7 @@ import {
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
 import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
-import { namesFollowFormat } from '@/state/ifcxGuard';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 
 /** #804: IFC-uitvoer blijft geweigerd met ontbrekende bronbytes of de flag uit (`state/ifcForeignGuard.ts`). */
@@ -477,8 +476,7 @@ export const fileTools: McpToolDef[] = [
         return toolError(ctx, 'VALIDATION', 'Parameter \'overwrite\' must be true or false.');
       }
       const overwrite = raw.overwrite === true;
-      const asked = ctx.app.store.getState();
-      if (namesFollowFormat(asked, asked.ui.featureFlags) && isIfcxName(raw.path.trim())) {
+      if (isIfcxName(raw.path.trim())) {
         return toolError(ctx, 'VALIDATION', IFCX_EXPORT_REFUSAL);
       }
 
@@ -651,7 +649,7 @@ export const fileTools: McpToolDef[] = [
           tasks: state.tasks.length,
           /** Werkelijke uitkomst: stond er al een bestand op dit pad dat nu vervangen is? */
           overwritten: existed,
-          ...(state.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? {
+          ...(state.ifcxReferences ? {
             notice: 'The model reference and element links stay in the IFCX schedule. The IFC export omits them.',
           } : {}),
           ...(replaceNotice ? { replaceNotice } : {}),
@@ -674,7 +672,7 @@ export const fileTools: McpToolDef[] = [
   {
     name: 'planner_import_schedule',
     description:
-      'Open a schedule file (.ifc, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
       'new active tab (an empty, unchanged active tab is reused); nothing is merged. In the app, with the experimental ' +
       'setting "Open IFC with a building model" on, an IFC path that is already open in a tab (the same path text after it is resolved ' +
       'inside the home folder) switches to that tab instead and returns it with `alreadyOpen: true`; that tab keeps its own content. ' +

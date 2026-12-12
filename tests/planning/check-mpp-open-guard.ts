@@ -74,8 +74,7 @@ eq('00d readFormatForFile: .xml heeft id "xml" (niet "ifc")', readFormatForFile(
 
 {
   const saveTargets = allReadFormats().filter((f) => f.canBeSaveTarget === true);
-  eq('00e exact één formaat draagt canBeSaveTarget', saveTargets.length, 1);
-  eq('00f canBeSaveTarget staat op de IFC-entry', saveTargets[0]?.id, 'ifc');
+  eq('00e canBeSaveTarget staat alleen op IFC en IFCX', saveTargets.map((f) => f.id).join(','), 'ifc,ifcx');
 }
 
 {

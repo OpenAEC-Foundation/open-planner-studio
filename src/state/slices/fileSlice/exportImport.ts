@@ -34,7 +34,7 @@ import {
   binaryExtensions, importErrorMessageKey, openDialogFilters, parseOpenedFile, readFormatForFile, readIfcFromText, readsAsBytes, saveTargetFor,
   writeXerExport, type ExportFormat, type FormatReadOptions,
 } from '@/services/formatRegistry';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { exportReplaceFailedNotice, exportReplaceNotices, remnantNotices } from '../../ownFileReplace';
 import {
   IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE, exportNewTargetWriteNotice, exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice,
@@ -88,7 +88,6 @@ import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
-import { ensureExtension } from '@/utils/filePath';
 import { IFC_FILE_FILTERS, ifcxImportNotice, isIfcxName } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
@@ -104,7 +103,7 @@ import type { ScheduleErrorInfo } from '@/engine/scheduler/CPMSolver';
 import type { NotifyInput, NotificationDetailLine } from '../types';
 import type { AppState } from '../../appStore';
 import { runInScratchDocument } from '../../runtime/scratchDocument';
-import { documentFileName, suggestedFileBase, type FileSliceShared } from './shared';
+import { suggestedFileBase, type FileSliceShared } from './shared';
 import type { FileSlice } from './index';
 
 export function isActivePristine(s: AppState): boolean {
@@ -128,10 +127,6 @@ export function saveErrorDetail(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
   return String(err);
-}
-
-export function siteSaveDefaultName(s: Pick<AppState, 'filePath' | 'project' | 'xerImportMetadata'>): string {
-  return ensureExtension(documentFileName(s), 'ifc');
 }
 
 export function siteVersionCopyName(sourceName: string, version: string, copyLabel?: string): string {
@@ -315,9 +310,8 @@ export function exportSplitsLostNotice(format: ExportFormat, tasks: readonly Tas
   return count > 0 ? { severity: 'info', messageKey: 'notifications.exportSplitsLost', params: { count } } : null;
 }
 
-export function exportModelReferencesLostNotice(format: ExportFormat, state: Pick<AppState, 'ifcxReferences' | 'ui'>): NotifyInput | null {
-  const references = state.ifcxReferences;
-  if (format !== 'ifc' || !references || (!references.modelSource && !ifcxEnabled(state.ui.featureFlags))) return null;
+export function exportModelReferencesLostNotice(format: ExportFormat, state: Pick<AppState, 'ifcxReferences'>): NotifyInput | null {
+  if (format !== 'ifc' || !state.ifcxReferences) return null;
   return { severity: 'info', messageKey: 'ifcx.model.ifcExportLoss' };
 }
 
@@ -509,7 +503,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
    *  staat (keuze (b) van de technisch beslisser, fixronde 3 van #1097). Stond het er wel vooraan, dan niet: de browser
    *  doet wat main deed, ook bij een wissel daarna (knownbug 1958). */
   const ifcWrittenUnderIfcxName = (outcome: SaveOutcome): boolean => {
-    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name) || !ifcxEnabled(get().ui.featureFlags)) return false;
+    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name)) return false;
     get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
     return true;
   };
@@ -1130,7 +1124,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (model && parsed.ifcxReferences) bindIfcxModel(parsed.ifcxReferences, source.ref, model);
       const target = model || source.saveTarget === false
         ? { filePath: null, fileHandle: null, siteFileId: null }
-        : saveTargetFor(readFormatForFile(source.name, formatReadOptions()), source.ref, source.name);
+        : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
 
       return get().applyOpenedImport(parsed, {
         filePath: target.filePath,
@@ -1151,7 +1145,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const found: { lookup: OpenLookup | null } = { lookup: null };
       try {
         if (siteStorageAvailable()) {
-          const extensions = [...new Set(openDialogFilters(formatReadOptions()).flatMap((filter) => filter.extensions))];
+          const extensions = [...new Set(openDialogFilters().flatMap((filter) => filter.extensions))];
           const choice = await askSiteOpen({ extensions });
           if (!choice) return;
           if (choice.kind === 'site') {
@@ -1160,11 +1154,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           }
         }
         readOptions = formatReadOptions();
-        opened = await openFileDialog(openDialogFilters(readOptions), {
+        opened = await openFileDialog(openDialogFilters(), {
           binaryExtensions: binaryExtensions(readOptions),
-          ...(readOptions.ifcBytes || readOptions.ifcx ? { beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
+          beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
             if (looksUpOpenTab(readOptions, ref.handle.name)) found.lookup = startOpenLookup(get(), ref);
-          } } : {}),
+          },
         });
       } catch (err) {
         console.error('Failed to open file:', err);

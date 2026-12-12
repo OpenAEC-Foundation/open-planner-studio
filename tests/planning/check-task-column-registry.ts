@@ -13,7 +13,7 @@ import {
 } from '@/engine/taskGrid/fieldIds';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import {
   TASK_COLUMN_CATEGORY_ORDER,
   buildTaskColumnRegistry,
@@ -171,7 +171,7 @@ const ctx: TaskColumnContext = {
     'taskGrid.summary.externalRelations': `${values?.count} externe relaties`,
     'taskGrid.summary.baselineMissing': 'Niet aanwezig in deze baseline',
   }[key] ?? key),
-  signedWorkDaysBetween: () => 42,
+  baselineVarianceDays: () => 42,
 };
 const registry = buildTaskColumnRegistry({
   projectId: ctx.projectId,
@@ -249,7 +249,7 @@ baselineStart.autoFitText(task, ctx);
 eq('Baseline.tasks wordt exact één keer per registrybouw geïndexeerd en nooit per cel', baselineTasksReads, 1);
 
 eq('baselineafwijking zonder kalenderroute verzint geen ma–vr-telling',
-  baselineVariance.read(task, { ...ctx, signedWorkDaysBetween: undefined }), undefined);
+  baselineVariance.read(task, { ...ctx, baselineVarianceDays: undefined }), undefined);
 const newYearEngine = new CalendarEngine({
   id: 'cal:nieuwjaar', name: 'Nieuwjaar', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8,
@@ -265,10 +265,14 @@ const dateCellCases: readonly (readonly [string, boolean])[] = [
 for (const [text, valid] of dateCellCases) {
   eq(`datumcel ${text} is ${valid ? 'geldig' : 'ongeldig'}`, deadlineColumn.parse!(text, task, ctx).ok, valid);
 }
-eq('baselineafwijking met de echte kalenderroute slaat de feestdag over',
-  baselineVariance.read(task, {
-    ...ctx, signedWorkDaysBetween: (from, to) => signedWorkDaysBetween(newYearEngine, from, to),
-  }), 0);
+const newYearCtx: TaskColumnContext = {
+  ...ctx, baselineVarianceDays: (from, to, side) => varianceWorkDays(newYearEngine, from, to, side),
+};
+const startingOn = (day: string) => ({ ...task, time: { ...task.time, earlyStart: day, scheduleStart: day } }) as Task;
+eq('baselineafwijking met de echte kalenderroute slaat de feestdag over: begin wo 31-12 ⇒ do 1-1 (feestdag) of vr 2-1 is één werkdag later',
+  [baselineVariance.read(task, newYearCtx), baselineVariance.read(startingOn('2026-01-02'), newYearCtx)], [1, 1]);
+eq('baselineafwijking toont werkdagen zoals de duurafwijking',
+  baselineVariance.format(-0.6, task, { ...newYearCtx, numberLocale: 'nl', labelForText: key => key === 'duration.suffixDay' ? 'd' : key }), '-0,6d');
 
 const otherProjectCtx: TaskColumnContext = { ...ctx, projectId: 'ander-project' };
 const activityCode = registry.find(column => column.id === activityCodeColumnId(ctx.projectId, 'fase:1'))!;

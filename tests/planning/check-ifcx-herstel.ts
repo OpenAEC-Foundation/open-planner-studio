@@ -19,11 +19,10 @@ import { taskElementLinks, uncheckedModelLinks } from '@/state/taskElementLinks'
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
-import { clearRecovery, loadRecovery, RecoveryManifestError } from '@/services/recovery/recoveryStore';
+import { clearRecovery, loadRecovery } from '@/services/recovery/recoveryStore';
 import { recoveryManifestName } from '@/services/recovery/recoveryPaths';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { createTickQueue } from '@/services/asyncUtil';
-import { saveFeatureFlags } from '@/utils/settingsStore';
 import { checkVoltooid } from './checkKit';
 import { settledAfterOpen } from './scanNaOpenen';
 
@@ -38,7 +37,6 @@ async function main(): Promise<void> {
   const planBytes = readFileSync(join(root, 'tests/fixtures/ifcx/eigen/planning-met-model.ifcx'));
   writeFileSync(model, modelBytes);
   writeFileSync(plan, planBytes);
-  const flags = { ifcx: true };
   const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker('auto') });
   const db = installFakeRecoveryIndexedDb({ onRead: (store, method, entries) => {
     if (store === 'recents' && method === 'getAll' && Array.isArray(entries)) {
@@ -47,7 +45,6 @@ async function main(): Promise<void> {
   } });
   function app() {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx });
-    store.setState(s => { s.ui.featureFlags = flags; });
     return store;
   }
   type Store = ReturnType<typeof app>;
@@ -60,7 +57,7 @@ async function main(): Promise<void> {
     compute: worker.compute, classifyIfcx: worker.classifyIfcx }).flush();
   function tick(s: Store, tracker = new RecoveryDeltaTracker(), serialize?: Parameters<typeof runRecoveryTick>[3]) {
     const state = s.getState();
-    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, false, !!state.ui.featureFlags.ifcx));
+    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, false));
     return runRecoveryTick(tracker, state.activeDocumentId, docs, serialize, () =>
       unchangedIfcxSaveTargets(docs, state, s.getState()));
   }
@@ -101,7 +98,6 @@ async function main(): Promise<void> {
   const manifestPath = join(recoveryDir, recoveryManifestName);
   const manifest = () => JSON.parse(readFileSync(manifestPath, 'utf8'));
   const ipc = installNodeFileIpc({ appDataDir: recoveryDir });
-  await saveFeatureFlags(flags);
   try {
     const fresh = app();
     await open(fresh, model);
@@ -169,14 +165,6 @@ async function main(): Promise<void> {
     assert.deepEqual(readIfcx(readFileSync(plan)).elementLinks, initial.elementLinks);
     console.log('OK handmatig opslaan tijdens herstelserialisatie, alleen de laatste opslag komt terug');
 
-    const previousManifest = readFileSync(manifestPath);
-    assert.equal(await tick(s, new RecoveryDeltaTracker(), async source => {
-      s.setState(state => { state.ui.featureFlags = {}; });
-      return writeRecoverySnapshot(recoverySnapshotInput(source));
-    }), false);
-    assert.deepEqual(readFileSync(manifestPath), previousManifest);
-    s.setState(state => { state.ui.featureFlags = flags; });
-
     s.getState().setAutoSaveToFile(true);
     edit('Automatisch bijgewerkt');
     await auto(s);
@@ -221,36 +209,15 @@ async function main(): Promise<void> {
     }
     console.log('OK Automatisch opslaan neemt de verwijzingen mee en weigert het model en een STEP-doel');
 
-    const bytes = readFileSync(manifestPath);
-    await saveFeatureFlags({});
-    await assert.rejects(loadRecovery, RecoveryManifestError);
-    await assert.rejects(clearRecovery, RecoveryManifestError);
-    assert.deepEqual(readFileSync(manifestPath), bytes);
-    await saveFeatureFlags(flags);
     await clearRecovery();
-    s.setState(st => { st.ui.featureFlags = {}; });
-    await saveFeatureFlags({});
-    await tick(s);
-    assert.equal(manifest().version, 5);
-    assert(!(await loadRecovery()).docs.some(d => d.id === s.getState().activeDocumentId));
     const ordinary = app();
-    ordinary.setState(state => { state.ui.featureFlags = {}; });
     const ordinaryTask = ordinary.getState().addTask({ name: 'Gewone planning' });
-    const ordinaryTracker = new RecoveryDeltaTracker();
-    assert.equal(await tick(ordinary, ordinaryTracker), true);
-    const plainManifest = readFileSync(manifestPath);
+    assert.equal(await tick(ordinary), true);
     assert.equal(manifest().version, 5);
-    const plainSnapshot = (await loadRecovery()).docs[0].ifc;
-    ordinary.setState(state => { state.ui.featureFlags = flags; });
-    await saveFeatureFlags(flags);
-    assert.equal(await tick(ordinary, ordinaryTracker), false);
-    assert.deepEqual(readFileSync(manifestPath), plainManifest);
-    assert.equal((await loadRecovery()).docs[0].ifc, plainSnapshot);
     assert.equal((await restore()).getState().tasks.find(t => t.id === ordinaryTask)?.name, 'Gewone planning');
-    console.log('OK flag uit weigert een versie 6 en laat haar staan, gewone herstelsets blijven versie 5');
+    console.log('OK gewone herstelsets zonder IFCX-verwijzingen blijven versie 5');
   } finally { ipc.dispose(); }
 
-  await saveFeatureFlags(flags);
   class BrowserHandle {
     constructor(readonly name: string, readonly path: string) {}
     async getFile() { return new File([new Uint8Array(readFileSync(this.path))], this.name); }

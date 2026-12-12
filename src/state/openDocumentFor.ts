@@ -19,7 +19,7 @@ export interface OpenLookup {
 }
 
 export function looksUpOpenTab(readOptions: FormatReadOptions, name: string): boolean {
-  if (readOptions.ifcx && isIfcxName(name)) return true;
+  if (isIfcxName(name)) return true;
   return !!readOptions.ifcBytes && !!readFormatForFile(name).canBeSaveTarget;
 }
 

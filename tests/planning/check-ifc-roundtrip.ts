@@ -1353,8 +1353,6 @@ const hasP6BoundarySequence = (input: ImportResult) =>
 {
   const taskDialogPath = join(HERE, '..', '..', 'src', 'components', 'dialogs', 'TaskDialog.tsx');
   const src = readFileSync(taskDialogPath, 'utf8');
-  const taskDurationFieldPath = join(HERE, '..', '..', 'src', 'components', 'task-sections', 'TaskDurationField.tsx');
-  const taskDurationFieldSource = readFileSync(taskDurationFieldPath, 'utf8');
   const milestoneTransitionPath = join(HERE, '..', '..', 'src', 'engine', 'taskMilestoneTransition.ts');
   const milestoneTransitionSource = readFileSync(milestoneTransitionPath, 'utf8');
   const dialogSavePath = join(HERE, '..', '..', 'src', 'state', 'taskDialogSave.ts');
@@ -1365,9 +1363,16 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     '(10d) TaskDialog.tsx moet Opslaan aan de gedeelde saveTaskDialog (state/taskDialogSave.ts) delegeren');
   assert(src.includes('<TaskDurationField'),
     '(10d) TaskDialog.tsx moet duurmutaties aan het gedeelde TaskDurationField delegeren');
-  const assignCount = (taskDurationFieldSource.match(/time\.durationMinutes = undefined;/g) ?? []).length;
-  assert(assignCount === 1,
-    `(10d) TaskDurationField.tsx moet de dagmodus precies 1× met \`time.durationMinutes = undefined;\` wissen — kreeg ${assignCount}`);
+  const { useAppStore } = await import('@/state/appStore');
+  const S = () => useAppStore.getState();
+  S().newProject();
+  const unitId = S().addTask({ name: 'T14b-10d-eenheid' });
+  S().updateTask(unitId, { time: { ...S().tasks.find(t => t.id === unitId)!.time, durationUnit: 'hours', durationMinutes: 720, scheduleDuration: 1.5 } });
+  S().runCPM();
+  S().setTasksDurationUnit([unitId], 'days');
+  const dayTime = S().tasks.find(t => t.id === unitId)!.time;
+  assert(dayTime.durationUnit === 'days' && dayTime.durationMinutes === undefined,
+    `(10d) de duureenheid naar dagen moet durationMinutes wissen — kreeg ${dayTime.durationUnit} ${dayTime.durationMinutes}`);
   assert(dialogSaveSource.includes('taskMilestoneTransition(editingTask, draft.isMilestone)'),
     '(10d) het dialoog-Opslaan (taskDialogSave.ts) moet de gedeelde mijlpaaltransitie gebruiken');
   assert(/durationMinutes:\s*undefined/.test(milestoneTransitionSource),

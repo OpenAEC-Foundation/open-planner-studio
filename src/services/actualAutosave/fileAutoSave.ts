@@ -22,7 +22,7 @@ import { isIfcxName } from '@/utils/filePath';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
-import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, outputFormat } from '@/state/ifcxGuard';
+import { ifcxWriteRefusedNotice } from '@/state/ifcxGuard';
 import type { IfcxClassify } from '@/services/fileAccess/foreignSourceTarget';
 import {
   canWriteToRefWithoutPrompt, fileIdentityFs, localTargetName, sameFileRefSync, saveTargetRef, saveToRefWithoutPrompt, sourceTargetContent,
@@ -130,7 +130,6 @@ export function createFileAutoSaveController(deps: {
   const targetDeps: WriteTargetDeps = deps.targetDeps ?? { identityFs: fileIdentityFs, readers: writeTargetReaders };
   // #804 fase 1a: één melding per document als AutoSave aanstaat maar het vreemde deel opslaan verhindert.
   const foreignNotified = new Set<string>();
-  const ifcxFlagOffNotified = new Set<string>();
   const ifcxRefusedSource = new Map<string, IFCSaveSource>();
   // #804 fixronde 2: per document het doel dat de doelcontrole weigerde (de bron van een ander open document met een
   // vreemd deel, of een bestaand bestand met een gebouwmodel). AutoSave probeert daar niet opnieuw naartoe tot de
@@ -392,9 +391,9 @@ export function createFileAutoSaveController(deps: {
 
   /** Doet dit document zonder gebouwmodel mee met de gewone tik? Dezelfde toets bij de keuze (`listPlain`) en bij de beurt
    *  in de rij (`write`, fixronde 4 van de review van #1033): een document met een vreemd deel schrijft deze route nooit. */
-  const plainTakesPart = (id: string, payload: DocumentPayload, featureFlags: KnownTargetState['featureFlags']): boolean =>
-    takesPart(id, payload) && (!payload.ifcxReferences || (outputFormat(payload, featureFlags) === 'ifcx'
-      && isIfcxName(payload.fileHandle?.name ?? payload.filePath))) && !ifcSaveBlocked(payload) && !ifcxWriteBlocked(payload, featureFlags)
+  const plainTakesPart = (id: string, payload: DocumentPayload): boolean =>
+    takesPart(id, payload) && (!payload.ifcxReferences || (payload.fileFormat === 'ifcx'
+      && isIfcxName(payload.fileHandle?.name ?? payload.filePath))) && !ifcSaveBlocked(payload)
     && !sameRefusedIfcx(id, payload);
   const sameRefusedIfcx = (id: string, payload: DocumentPayload): boolean => {
     const refused = ifcxRefusedSource.get(id);
@@ -430,11 +429,7 @@ export function createFileAutoSaveController(deps: {
         foreignNotified.add(id);
         getState().notify(ifcWriteBlockedNotice({ ...payload, ui: state.ui }));
       }
-      if (ifcxWriteBlocked(payload, state.ui.featureFlags) && payload.autoSaveToFile && payload.isDirty && !ifcxFlagOffNotified.has(id)) {
-        ifcxFlagOffNotified.add(id);
-        getState().notify(IFCX_FLAG_OFF_NOTICE);
-      }
-      const enabled = plainTakesPart(id, payload, state.ui.featureFlags);
+      const enabled = plainTakesPart(id, payload);
       candidates.push({ id, content: documentContentOf(state, id)!.content, enabled, dirty: payload.isDirty,
         ref: autoSaveRef(payload), source: payload,
         start: { featureFlags: state.ui.featureFlags, format: payload.fileFormat, known: payload.knownTargetFingerprint } });
@@ -476,7 +471,7 @@ export function createFileAutoSaveController(deps: {
       // tussen deze toets en het voorbereiden; de schrijftoestemming vraagt de controller zoals vóór stap 8 (`canWrite`).
       const target = autoSaveRef(current);
       const start = candidate.start ?? knownTargetOf(candidate.id);
-      if (!deps.enabled() || !current.isDirty || !plainTakesPart(candidate.id, current, start.featureFlags)
+      if (!deps.enabled() || !current.isDirty || !plainTakesPart(candidate.id, current)
         || !target || !sameFileRefSync(target, candidate.ref!)) return 'refused';
       const document = { id: candidate.id, content: candidate.content };
       if (!sameDocumentContent(getState(), document)) return 'stale';
@@ -485,7 +480,7 @@ export function createFileAutoSaveController(deps: {
       // (de opslagworker). Typt de planner intussen, dan schrijft de ronde deze momentopname en blijft het document
       // gewijzigd (`commitSavedDocument`); de volgende ronde neemt het latere werk mee.
       const ui = { ...getState().ui, featureFlags: start.featureFlags };
-      const format = outputFormat({ fileFormat: start.format }, ui.featureFlags);
+      const format = start.format;
       const at = { getOpenDocumentPayloads: () => getState().getOpenDocumentPayloads(), ui };
       const ownVersion = guardedKnownTarget(start, candidate.ref!);
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;

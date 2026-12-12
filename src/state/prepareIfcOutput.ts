@@ -1,7 +1,7 @@
 import { plainWriteLiteralCalendarIds, writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import type { DocumentFileFormat } from './documentContractTypes';
 import { versionGuarded } from './versionGuard';
@@ -113,7 +113,7 @@ export function encodedOnce(output: IfcOutput): IfcOutput {
 export function planOnlyQuestionApplies(
   state: Parameters<typeof ifcFullWriteBlocked>[0] & Pick<IFCSaveSource, 'ifcxReferences'>, reason: PlanOnlyReason,
 ): boolean {
-  if (reason === 'ifcxModelSaveAsIfc') return ifcxEnabled(state.ui.featureFlags) && !!state.ifcxReferences && !ifcSaveBlocked(state);
+  if (reason === 'ifcxModelSaveAsIfc') return !!state.ifcxReferences && !ifcSaveBlocked(state);
   if (reason === 'ifcxXerArchive' || !ifcForeignContentEnabled(state.ui.featureFlags)) return false;
   const missing = state.foreignSourceMark?.sourceMissing === true;
   if (reason === 'ifcxSaveAs') return missing || hasForeignContent(state.ifcSource);

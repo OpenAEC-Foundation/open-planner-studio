@@ -53,7 +53,7 @@ publiceren.
   blijven eveneens leesbaar; schema 2 wordt in een koud proces via
   `readIFCWithXerReconstruction` uit uitsluitend de opgeslagen bronbytes herbouwd.
 - De leespoort ondersteunt manifestversies 1–5 en de historische versieloze webvorm met `docIds`.
-  Met de experimentele instelling `ifcx` aan leest ze ook versie 6 voor planningen bij een IFCX-model.
+  Versie 6 leest ze ook, voor planningen bij een IFCX-model.
   Documentidentiteiten moeten binnen elk manifest uniek zijn, ook in `docIds`; een duplicaat kan
   anders twee snapshots tot één geopend document reduceren. Onbekende/ongeldige manifesten blokkeren
   lezen en latere mutaties van die herstelset, met één blijvende sessiemelding. De bestaande

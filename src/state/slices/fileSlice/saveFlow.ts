@@ -9,7 +9,7 @@ import { isSiteConflict, siteErrorMessage, siteStorageAvailable } from '@/servic
 import { saveNewSiteFile, saveNewSiteFileBytes, saveSiteFileVersion, saveSiteFileVersionBytes } from '@/services/fileAccess/siteBackend';
 import { askSiteSave } from '@/services/fileAccess/siteDialogs';
 import { refusalNotice } from '@/state/refusalNotice';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { versionGuarded } from '../../versionGuard';
 import { fingerprintPlaced, plainTargetAt, siteStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 import {
@@ -38,8 +38,8 @@ import { applyIfcSchemaChoice } from '../../ifcSchemaChoice';
 import { browserSaveNotice } from '../../browserSaveNotice';
 import { basename, ensureExtension } from '@/utils/filePath';
 import {
-  documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, namesFollowFormat, nameWithFormat,
-  outputFormat, saveAsFileFilters, type DocumentFileFormat,
+  documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, nameWithFormat,
+  saveAsFileFilters, type DocumentFileFormat,
 } from '../../ifcxGuard';
 import { literalCalendarIdsWritten, mergeDocumentLiteralCalendarIds, mergeProjectLiteralCalendarIds, rememberLiteralCalendarsWritten } from '../../savedLiteralCalendars';
 import { clearKnownTargetFingerprint, clearProjectDirty, setKnownTargetFingerprint } from '../../projectPatch';
@@ -56,7 +56,7 @@ import { isTauri } from '@/utils/platform';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { writerOutput } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { sameOwnIfcxContent } from '@/services/ifc/ifcx/ifcxInput';
-import { saveErrorDetail, siteSaveDefaultName } from './exportImport';
+import { saveErrorDetail } from './exportImport';
 import { suggestedFileBase, type FileSliceShared, type SaveAsAttempt, type SaveDestination } from './shared';
 import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
@@ -73,7 +73,7 @@ export type FileSaveFlow = Pick<FileSlice,
 export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
-    refuseIfcxWithoutFlag, refuseForeignDocumentWrite, writerData, ifcxCopies, SAVE_CHANGED_NOTICE, snapshotContent,
+    refuseForeignDocumentWrite, writerData, ifcxCopies, SAVE_CHANGED_NOTICE, snapshotContent,
     pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
     placePicked, writeBytes,
   } = shared;
@@ -85,11 +85,9 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const model = ref?.kind === 'path' ? ref.path : source.fileName;
     return model.slice(0, -5) + ' - planning.ifcx';
   };
-  const attemptFormat = (state: AppState): DocumentFileFormat => outputFormat(state, state.ui.featureFlags);
-  const newTargetName = (state: AppState, name: string): string =>
-    namesFollowFormat(state, state.ui.featureFlags) ? nameWithFormat(name, attemptFormat(state)) : name;
-  const siteDefaultName = (state: AppState): string => namesFollowFormat(state, state.ui.featureFlags)
-    ? ensureExtension(newTargetName(state, documentFileName(state)), attemptFormat(state)) : siteSaveDefaultName(state);
+  const attemptFormat = (state: AppState): DocumentFileFormat => state.fileFormat;
+  const newTargetName = (state: AppState, name: string): string => nameWithFormat(name, attemptFormat(state));
+  const siteDefaultName = (state: AppState): string => ensureExtension(newTargetName(state, documentFileName(state)), attemptFormat(state));
 
   const missingSourceSaveAsAllowed = (state: Parameters<typeof ifcFullWriteBlocked>[0]) =>
     planOnlyQuestionApplies(state, 'missingSourceSaveAs');
@@ -193,7 +191,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     const ownVersion = write?.prepared && target.kind === 'site' && snapshot.siteFileId === target.id
       ? { documentId: snapshot.activeDocumentId, baseVersion: snapshot.siteFileVersion, source: snapshot.ifcSource! }
       : ownLocal ? { documentId: snapshot.activeDocumentId, source: snapshot.ifcSource! } : undefined;
-    if (!ownTarget && !emptiedByPicker && target.kind !== 'site' && namesFollowFormat(snapshot, snapshot.ui.featureFlags)
+    if (!ownTarget && !emptiedByPicker && target.kind !== 'site'
       && !nameFitsFormat(target.kind === 'handle' ? target.handle.name : target.path, format)) {
       get().notify(IFCX_NAME_MISMATCH_NOTICE);
       return true;
@@ -260,8 +258,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
     if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
-    if (outcome?.ref?.kind === 'handle' && namesFollowFormat(snapshot, snapshot.ui.featureFlags)
-      && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
+    if (outcome?.ref?.kind === 'handle' && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
       get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
     }
     return outcome;
@@ -289,7 +286,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const saveAsNewSiteFile = async (state: AppState, write: IfcOutput, name: string, missingSourceSaveAs = false): Promise<boolean> => {
     if (refuseChangedDocumentWrite(state, write, missingSourceSaveAs)) return false;
-    const siteName = namesFollowFormat(state, state.ui.featureFlags) ? ensureExtension(newTargetName(state, name), attemptFormat(state)) : name;
+    const siteName = ensureExtension(newTargetName(state, name), attemptFormat(state));
     const info = write.prepared ? await saveNewSiteFileBytes(siteName, write.prepared.bytes) : await saveNewSiteFile(siteName, writerData(write));
     if (!write.prepared && plainPlanWrite(state, attemptFormat(state))) plainTargetAt({ kind: 'site', id: info.id }, siteStamp(info.id, info.version));
     const saved = commitSavedDocument(snapshotContent(state), state, {
@@ -547,7 +544,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     };
     const savedAt = Date.now();
     set((state) => {
-      const revision = currentSource.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? ++ifcxSaveRevision : undefined;
+      const revision = currentSource.ifcxReferences ? ++ifcxSaveRevision : undefined;
       stampSaved(state, document, savedAt, revision);
       if (state.activeDocumentId === documentId) {
         applyDestination(state);
@@ -581,7 +578,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   const trackSave = <T,>(requested: DocumentContentRef, save: Promise<T>): Promise<T> => {
     const start = get();
-    const before = ifcxEnabled(start.ui.featureFlags) && saveSourceForDocument(start, requested.id)?.ifcxReferences
+    const before = saveSourceForDocument(start, requested.id)?.ifcxReferences
       ? ifcxSaveRevisionOf(start, requested.id) : null;
     set(s => { changeSaving(s, requested, 1); });
     const settled = before !== null ? save.then(async result => {
@@ -635,7 +632,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return sleeping ? notifyUnperformedSave(before) : false;
     }
     if (refuseForeignDocumentWrite(before)) return false;
-    if (refuseIfcxWithoutFlag(before)) return false;
     if (!(await settleIfcSchemaQuestion(before, !sleeping))) return false;
     if (!(await settleDependentAnchors(sleeping ? before : get(), !sleeping))) return false;
     const live = get();
@@ -645,7 +641,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
     const state = sleeping ? before : live;
     if (refuseForeignDocumentWrite(state)) return false;
-    if (refuseIfcxWithoutFlag(state)) return false;
     const format = attemptFormat(state);
     let siteName: string | null = null;
     let handleWriteFailed = false;
@@ -903,7 +898,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
     try {
       const defaultName = state.filePath ? newTargetName(state, state.filePath) : proposedPlanName(state, attemptFormat(state));
-      const typeChoice = isTauri() && ifcxEnabled(state.ui.featureFlags);
+      const typeChoice = isTauri();
       const saveDesktop = async (write: IfcOutput | null) => {
         const saved = await saveAsOnDesktop(documentId, state, write, defaultName, missingSourceSaveAs, typeChoice);
         if (saved && sameDocumentContent(get(), snapshotContent(state))) await pushRecent(saved.outcome.ref, saved.outcome.name);

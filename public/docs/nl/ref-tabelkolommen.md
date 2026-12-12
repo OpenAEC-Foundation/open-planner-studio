@@ -122,7 +122,7 @@ Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).
 Per baseline van het project komen er kolommen bij, met de naam van de baseline voor de kolomnaam (`<baseline> — Geplande start`). Ze zijn alleen-lezen. Een taak die niet in de baseline staat, toont een streepje met de tooltip *Niet aanwezig in deze baseline*.
 
 - **Geplande start**, **Gepland einde** en **Duur** — de start, het einde en de duur zoals de baseline ze vastlegde.
-- **Startafwijking** en **Eindafwijking** — het aantal werkdagen tussen de baseline en de getoonde start of het getoonde einde, in de kalender van het project; positief als de taak later staat.
+- **Startafwijking** en **Eindafwijking** — de werktijd tussen de baseline en de getoonde start of het getoonde einde, in werkdagen met één decimaal, in de kalender van het project; positief als de taak later staat. Ze tellen werkminuten, geen datums: drie uur later op dezelfde dag is bij 8 uur per dag +0,4. Een baselinedatum zonder tijd telt als het begin van de dag (start) of het einde van de dag (einde).
 - **Duurafwijking** — de huidige duur min de duur in de baseline, in werkdagen. Voortgang verandert de geplande duur niet: een taak die 2 werkdagen gepland stond en er 3 duurde, heeft een eindafwijking van +1 en een duurafwijking van 0.
 
 ## Aangepast

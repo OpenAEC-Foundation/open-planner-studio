@@ -101,7 +101,7 @@ A new task does not change the other dates yet. The status bar says *Out of date
 
 **A subtask under a milestone.** The milestone becomes a summary task and the app removes the milestone flag, with a message.
 
-**Start and finish in the same pasted row.** The table measures a pasted finish from the start it shows at that moment, not from the start in the same row. That shown start only changes after **Calculate** (F5), so the duration is then wrong. Paste the name, the duration and the start instead, leave out the finish and press F5 afterwards: the finish then follows from the duration.
+**Typing a start and then a finish.** A start you type only appears in the *Start* column after **Calculate** (F5). If you type a finish straight after it, the app measures the duration from the start the column still shows. So press F5 first (with *Calculate automatically* on, that happens by itself), or type the duration instead of the finish. If you paste a start and a finish in the same row, the finish is measured from the pasted start straight away.
 
 **Milestone on for a summary task or a task with assignments.** The app refuses and says why. With assignments: remove them first.
 

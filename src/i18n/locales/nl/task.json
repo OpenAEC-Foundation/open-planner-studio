@@ -184,6 +184,7 @@
       "calendarNotFound": "De gekozen kalender bestaat niet.",
       "calendarHours": "De kalender van deze taak heeft geen werkuren per dag.",
       "durationConversionNotExact": "Deze duur is op deze kalender niet naar de andere eenheid om te rekenen.",
+      "durationConversionNeedsCalculation": "Bereken de planning eerst (F5): de omzetting hangt af van waar de taak staat.",
       "fixedWorkIsHours": "Een taak met vast werk heeft altijd de urenmaat.",
       "milestoneRequired": "Dit veld geldt alleen voor mijlpalen.",
       "milestoneUnavailable": "Een samenvattingstaak met subtaken kan geen mijlpaal worden.",
@@ -347,6 +348,7 @@
     "hours": "Uren",
     "invalid": "Voer een aantal dagen of uren in, bijvoorbeeld 2,5d of 12u.",
     "conversionNotExact": "{{value}} is op deze kalender niet om te rekenen naar de andere eenheid. De eenheid is niet veranderd.",
+    "calculateFirst": "Bereken de planning eerst (F5): de omzetting hangt af van waar de taak staat.",
     "unitInfo": "De gekozen eenheid hoort bij deze taak. Dagen tellen werkdagen; uren tellen werkuren binnen de kalender. Een andere kalender verandert de eenheid of ingevoerde duur niet, maar kan wel de einddatum veranderen."
   },
   "dialog": {
