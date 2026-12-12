@@ -1,6 +1,7 @@
 import type { AppState } from './appStore';
 import { saveQuestionOpen } from './blockingDialogs';
 import { capturePayload, type DocumentPayload } from './documentContract';
+import { markDocumentEdited } from './documentEdited';
 import { hasChangedOnDisk, sameDocumentContent, type DocumentContentRef } from './documentSaveState';
 import { sourceScanPending } from './documentSource';
 import { unchangedDocument } from './documentVersion';
@@ -59,12 +60,14 @@ export function preparePromotion(
         if (!current(live) || isProjectFileWriteBusy()) return false;
         const variant = capturePayload(live);
         const project = withFileIfcSchema(variant.project, main.project);
-        publish(mainId, {
+        const promoted: DocumentPayload = {
           ...main, ...snapshotOfPayload(variant),
           project: project.name === link.generatedName ? { ...project, name: main.project.name } : project,
           baselines: main.baselines, activeBaselineId: main.activeBaselineId, comparedBaselineIds: main.comparedBaselineIds,
-          resourceLoadResult: null, selectedTaskIds: [], activeTaskId: null, autoSaveToFile: false, isDirty: true, importPristine: false,
-        });
+          resourceLoadResult: null, selectedTaskIds: [], activeTaskId: null, autoSaveToFile: false,
+        };
+        markDocumentEdited(promoted);
+        publish(mainId, promoted);
         return true;
       };
       return { ...saved, apply };
