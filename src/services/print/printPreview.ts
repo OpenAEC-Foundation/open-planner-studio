@@ -1691,7 +1691,8 @@ function drawTimelineHeader(
 
         const weekLabelStart = x + m.s(2);
         d2d.font = m.font(9);
-        if (weekLabelStart >= lastWeekLabelRight + m.s(4)) {
+        const visible = !options.contractWeekStart || !compressed || dateToX(addCalendarDays(date, 7)) > x;
+        if (visible && weekLabelStart >= lastWeekLabelRight + m.s(4)) {
           d2d.fillStyle = PRINT_COLORS.textSecondary;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';

@@ -414,7 +414,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = opts.phaseNames.length > 0;
+      payload.isDirty = opts.phaseNames.length > 0 || !!proj.showContractWeeks || !!proj.contractStartDate;
       payload.view.viewStartDate = proj.startDate;
       hydratePayload(s, payload);
       clearLibraryBoundarySignals(s);

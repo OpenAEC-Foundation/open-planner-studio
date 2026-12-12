@@ -82,6 +82,10 @@ S().runCPM();
   const timeWindow = { from: '2026-06-02', to: '2026-06-19' };
   const { header } = renderPrint({ timeWindow, contractWeekStart: '2026-06-07', weekStartDay: 'sunday' });
   const first = header.find(t => t.text === 'C1');
+  const weekend = renderPrint({
+    timeWindow: { from: '2026-06-06', to: timeWindow.to }, compressNonWorkdays: true, contractWeekStart: '2026-06-01',
+  }).header;
+  ok('bij een verborgen weekend staat de contractweek van maandag vooraan', weekend.find(t => /^C\d+$/.test(t.text))?.text === 'C2');
   ok('zondag 7 juni begint contractweek 1 onder de juiste kalenderweek', header.some(t => t.text === 'W24' && t.x === first?.x && t.y < first.y));
   ok('de eerste gedeeltelijke week telt mee bij uitsnijden', renderPrint({ timeWindow, contractWeekStart: '2026-06-01' }).header.some(t => t.text === 'C1'));
   const p = renderPrint({});
