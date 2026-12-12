@@ -8,10 +8,11 @@ import {
   dragCarriesFiles, droppedFilesFromDataTransfer, droppedFilesFromPaths, type DroppedFile,
 } from '@/services/fileAccess/fileDrop';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
-import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
+import type { FormatReadOptions } from '@/services/formatRegistry';
+import { documentReadOptions } from '@/state/openDocumentFor';
 import { openDroppedFiles } from '@/state/fileDrop';
 
-const dropReadOptions = () => readOptionsFor(useAppStore.getState().ui.featureFlags);
+const dropReadOptions = () => documentReadOptions(useAppStore.getState());
 
 const FILE_DRAG_IDLE_MS = 1500;
 

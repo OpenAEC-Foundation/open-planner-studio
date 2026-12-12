@@ -385,8 +385,10 @@ export function createFileAutoSaveController(deps: {
    *  schrijft (IFC2X3), dan zou automatisch opslaan het bestandstype stil veranderen. Dan wacht het bestand op het eerste
    *  expliciete opslaan, met de vraag. Crashherstel loopt gewoon door. */
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
-    settleRefusal(id, payload, autoSaveRef(payload));
-    return payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
+    const target = autoSaveRef(payload);
+    settleRefusal(id, payload, target);
+    return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'
+      && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
   };
 
   /** Doet dit document zonder gebouwmodel mee met de gewone tik? Dezelfde toets bij de keuze (`listPlain`) en bij de beurt
@@ -484,7 +486,8 @@ export function createFileAutoSaveController(deps: {
       const at = { getOpenDocumentPayloads: () => getState().getOpenDocumentPayloads(), ui };
       const ownVersion = guardedKnownTarget(start, candidate.ref!);
       const ownBomVersion = ownVersion?.utf8Bom ? ownVersion : null;
-      const output = await prepareDocumentWrite({ ...current, ui }, buildWriteIFCInput(current, 'merge'), format,
+      const source = { ...current, ui };
+      const output = await prepareDocumentWrite(source, buildWriteIFCInput(current, 'merge'), format,
         computeForDocument(deps.compute, candidate.id)).catch((error: unknown) => {
         if (error instanceof IfcxWriteRefusedError) ifcxRefusedSource.set(candidate.id, current);
         throw error;
@@ -495,7 +498,7 @@ export function createFileAutoSaveController(deps: {
       // wordt niet overschreven. Eén doelscan; daarna beslist alleen nog de synchrone inhoudscontrole hieronder.
       const ownVerified = verifiedKnownTarget(start, candidate.ref!, current.ifcSource);
       const bomData = ownBomVersion ? withUtf8Bom(output.bytes ?? output.content) : null;
-      const bomHashing = bomData && output.bytes !== undefined ? writtenFingerprint(ui.featureFlags, format, output, bomData)?.() ?? null : null;
+      const bomHashing = bomData && output.bytes !== undefined ? writtenFingerprint(source, format, output, bomData)?.() ?? null : null;
       const writeDeps: WriteTargetDeps = {
         ...targetDeps, ...(format === 'ifcx' ? { writesIfcx: true, classifyIfcx: deps.classifyIfcx, knownVersion: !!ownVersion } : {}),
         ...(ownBomVersion ? { ownBomVersion } : {}),
@@ -529,8 +532,8 @@ export function createFileAutoSaveController(deps: {
       let replaced = false;
       const contentReplaced = () => (replaced = !sameDocumentContent(getState(), document));
       if (contentReplaced()) return 'stale';
-      const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(ui.featureFlags, format, output, bomData))
-        : writtenFingerprint(ui.featureFlags, format, output);
+      const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(source, format, output, bomData))
+        : writtenFingerprint(source, format, output);
       const place = async (pending: Promise<void> | null) => {
         const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
         let unsettled = false;

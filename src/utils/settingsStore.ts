@@ -504,6 +504,17 @@ export async function saveAutoCalcCPM(value: boolean): Promise<void> {
   await setSetting('autoCalcCPM', value);
 }
 
+export function saveAutoSaveByDefault(value: boolean): Promise<void> {
+  return setSetting('autoSaveByDefault', value);
+}
+
+export function shouldOfferAutoSaveDefault(): boolean {
+  const count = Number(readLocal('ops-autoSaveEnableCount'));
+  if (!Number.isInteger(count) || count < 0 || count >= 3) return false;
+  writeLocal('ops-autoSaveEnableCount', String(count + 1));
+  return count === 2;
+}
+
 export async function saveAutoFitColumns(value: boolean): Promise<void> {
   await setSetting('autoFitColumns', value);
 }

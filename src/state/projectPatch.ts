@@ -5,7 +5,7 @@ import type { Project } from '@/types/project';
 import type { Sequence } from '@/types/sequence';
 import { clampProjectStartAnchors } from '@/engine/scheduler/projectStartAnchorClamp';
 import { settleDefaultWorkRuleSwitch, type DefaultWorkRuleSwitchState } from './defaultWorkRuleSwitch';
-import type { TargetFingerprint } from './documentContract';
+import type { DocumentPayload, TargetFingerprint } from './documentContract';
 
 export type ClearableProjectKey = 'statusDate' | 'progressMode' | 'defaultWorkRule';
 
@@ -55,6 +55,7 @@ export function clearProjectDirty(s: { isDirty: boolean }): void {
   s.isDirty = false;
 }
 
-export function setProjectAutoSave(s: { autoSaveToFile: boolean }, enabled: boolean): void {
+export function setProjectAutoSave(s: Pick<DocumentPayload, 'autoSaveToFile' | 'autoSaveStart'>, enabled: boolean): void {
   s.autoSaveToFile = enabled;
+  if (enabled && s.autoSaveStart === 'off') s.autoSaveStart = 'on';
 }

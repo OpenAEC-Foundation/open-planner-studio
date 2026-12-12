@@ -64,7 +64,7 @@ Dit zijn drie verschillende dingen. Ze lijken op elkaar, maar schrijven naar een
 
 **Opslaan** doe jij. De app schrijft je project naar je bestand en haalt de markering *Niet opgeslagen* weg.
 
-**Automatisch opslaan** staat standaard uit en zet je per project zelf aan. De app schrijft dan, zonder venster, telkens als er wijzigingen zijn naar hetzelfde bestand, hoogstens eens per tien seconden. Het werkt alleen als het project al een bestand heeft. Zie [Automatisch opslaan aanzetten](docs://howto-automatisch-opslaan).
+**Automatisch opslaan** staat standaard uit. Je kunt het per project aanzetten of als standaard kiezen in [Werkruimte](settings://autoSaveByDefault). De app schrijft dan, zonder venster, telkens als er wijzigingen zijn naar hetzelfde bestand, hoogstens eens per tien seconden. Het werkt alleen als het project al een bestand heeft. Zie [Automatisch opslaan aanzetten](docs://howto-automatisch-opslaan).
 
 **Crashherstel** staat altijd aan. Zodra er ergens een wijziging is, bewaart de app, ook hoogstens eens per tien seconden, een herstelkopie van álle open projecten, ook van projecten die je zelf niet wijzigde. Die kopie staat niet in je projectbestand: op de desktopapp in de datamap van de app, in de browser in de opslag van de browser. Bij de volgende start biedt de app die kopie aan. Dat lees je in [Herstellen na een crash](docs://howto-herstellen-na-een-crash). Crashherstel schrijft nooit naar je projectbestand.
 
