@@ -1719,6 +1719,7 @@ function drawTimelineHeader(
     let weekCursor = options.contractWeekStart ? getWeekStartFor(minDate, wsd) : addCalendarDays(minDate, firstWeekOffset);
     while (weekCursor < endExclusive) {
       const date = weekCursor;
+      weekCursor = addCalendarDays(date, 7);
       const dow = isoDayOfWeek(date);
       if (dow === weekStartDow) {
         const x = dateToX(date < minDate ? minDate : date);
@@ -1732,20 +1733,24 @@ function drawTimelineHeader(
         d2d.stroke();
 
         const weekLabelStart = x + m.s(2);
-        d2d.font = m.font(9);
-        const visible = !options.contractWeekStart || !compressed || dateToX(addCalendarDays(date, 7)) > x;
-        if (visible && weekLabelStart >= lastWeekLabelRight + m.s(4)) {
+        if (weekLabelStart >= lastWeekLabelRight + m.s(4)) {
+          d2d.font = m.font(9);
+          const contract = options.contractWeekStart ? contractWeekLabel(date, options.contractWeekStart, wsd) : '';
+          const labelRight = weekLabelStart + Math.max(d2d.measureText(weekLabel).width, contract ? d2d.measureText(contract).width : 0);
+          if (options.contractWeekStart) {
+            const cropped = date < minDate || weekCursor > endExclusive;
+            const right = dateToX(weekCursor > endExclusive ? endExclusive : weekCursor);
+            if (right <= x || (cropped && labelRight + m.s(2) > right)) continue;
+          }
           d2d.fillStyle = PRINT_COLORS.textSecondary;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
           const weekY = top + monthRowH + weekRowH / 2;
-          const contract = options.contractWeekStart ? contractWeekLabel(date, options.contractWeekStart, wsd) : '';
           d2d.fillText(weekLabel, weekLabelStart, weekY);
           if (contract) d2d.fillText(contract, weekLabelStart, weekY + weekRowH);
-          lastWeekLabelRight = weekLabelStart + Math.max(d2d.measureText(weekLabel).width, contract ? d2d.measureText(contract).width : 0);
+          lastWeekLabelRight = labelRight;
         }
       }
-      weekCursor = addCalendarDays(weekCursor, 7);
     }
   }
 

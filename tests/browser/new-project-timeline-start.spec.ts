@@ -199,6 +199,15 @@ test('sjabloon met fasen en latere start: zoom blijft gelijk, fasen in raster en
   await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
   await expect(follow).not.toBeChecked();
   await expect(contract.first()).toHaveValue('07');
+  await page.locator('[data-ops-project-name]').fill('Concept');
+  await contract.first().click();
+  await page.keyboard.type('31022026');
+  await page.keyboard.press('Tab');
+  await expect(contract.first()).toHaveAttribute('aria-invalid', 'true');
+  await page.locator('[data-ops-project-info-discard]').click();
+  await expect(contract.first()).toHaveValue('07');
+  await expect(contract.nth(1)).toHaveValue(pad(later.getMonth() + 1));
+  await expect(contract.first()).not.toHaveAttribute('aria-invalid', 'true');
   await follow.check();
   await expect(contract.first()).toHaveValue('01');
   await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();

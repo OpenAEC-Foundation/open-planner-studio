@@ -86,6 +86,8 @@ function renderHeaderOps(
 
 {
   for (const compress of [false, true]) {
+    const historic = renderHeaderOps(18, 0, compress, false, '0099-06-08');
+    eq('contractweken tellen vanaf het hele viercijferige jaar', historic.some(op => op.text === 'C100570'), true);
     const ops = renderHeaderOps(18, 0, compress, false, '2026-12-30');
     const first = ops.find(op => op.text === 'C1');
     const second = ops.find(op => op.text === 'C2');

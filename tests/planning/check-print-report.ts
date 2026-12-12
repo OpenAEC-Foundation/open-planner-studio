@@ -474,6 +474,13 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     {
       const win = { from: '2026-01-10', to: '2026-01-14' };
       const fixed = baseOptions({ autoFit: false, customZoom: 60, showFloat: false });
+      const cropped = record([T_CRIT], [], cal, { ...fixed, customZoom: 10, timeWindow: { from: '2026-06-07', to: '2026-06-21' },
+        contractWeekStart: '2026-06-08', weekStartDay: 'monday', compressNonWorkdays: false });
+      const calendarWeek = cropped.texts.find(t => t.text === 'W24');
+      const firstContract = cropped.texts.find(t => t.text === 'C1');
+      ok(!!calendarWeek && !!firstContract && calendarWeek.x === firstContract.x && firstContract.y > calendarWeek.y,
+        'één zichtbare zondag neemt geen ruimte van de eerste volledige contractweek in');
+      ok(cropped.texts.some(t => t.text === 'W25') && cropped.texts.some(t => t.text === 'C2'), 'ook de volgende week blijft leesbaar');
       const rec = record(FIX_TASKS, [], cal, { ...fixed, timeWindow: win });
       const d = rec.dims;
       ok(Math.abs(d.width - (d.tableWidth + 5 * 60)) < 1e-6, `venster van 5 dagen ⇒ chart 5 × zoom breed (got ${d.width - d.tableWidth})`);

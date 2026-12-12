@@ -91,6 +91,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const [showContractWeeks, setShowContractWeeks] = useState(!isNew && !!project.showContractWeeks);
     const [contractStartDate, setContractStartDate] = useState(isNew ? '' : project.contractStartDate ?? '');
     const [contractDateValid, setContractDateValid] = useState(true);
+    const [draftRevision, setDraftRevision] = useState(0);
     const [endDate, setEndDate] = useState(isNew ? '' : project.endDate);
     const [defaultTaskDurationUnit, setDefaultTaskDurationUnit] = useState<'days' | 'hours'>(
       isNew ? 'days' : (project.defaultTaskDurationUnit ?? 'days'),
@@ -140,6 +141,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       setShowContractWeeks(!!p.showContractWeeks);
       setContractStartDate(p.contractStartDate ?? '');
       setContractDateValid(true);
+      setDraftRevision(value => value + 1);
       setDefaultTaskDurationUnit(p.defaultTaskDurationUnit ?? 'days');
       setDefaultWorkRule(p.defaultWorkRule ?? DEFAULT_WORK_RULE);
       setIfcSchema(projectIfcSchema(p));
@@ -489,7 +491,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
               <div className="grid grid-cols-2 items-end gap-3">
                 <div className="flex flex-col gap-1">
                   <label className="text-text-secondary font-medium">{tMenu('projectInfo.contractStartDate')}</label>
-                  <DateTextInput key={contractStartDate ? 'fixed' : 'linked'} className={inputCls}
+                  <DateTextInput key={`${draftRevision}-${contractStartDate ? 'fixed' : 'linked'}`} className={inputCls}
                     value={contractStartDate || startDate} disabled={!contractStartDate}
                     onCommit={setContractStartDate} onDraftValidChange={setContractDateValid}
                     ariaLabel={tMenu('projectInfo.contractStartDate')} required commitMode="live" />

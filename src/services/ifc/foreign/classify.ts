@@ -21,7 +21,7 @@ import type { StepIndex } from './stepScanner';
 import { parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
 import {
-  ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
+  ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, readContractWeekValue, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
   isXerArchiveChunkName, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
@@ -504,6 +504,9 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
     if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
     if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
+    if (psetName === PSET.ProjectSettings && (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate)) {
+      return readContractWeekValue(name, index.argTokens(prop)?.[2]) !== undefined;
+    }
     return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
   };
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {

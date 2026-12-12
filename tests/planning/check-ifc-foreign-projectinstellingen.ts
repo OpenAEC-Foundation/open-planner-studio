@@ -48,10 +48,34 @@ function benchmark() {
   return { foreign, bytes: encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO')) };
 }
 const { foreign, bytes } = benchmark();
+for (const [name, value] of [
+  ['ShowContractWeeks', 'IFCBOOLEAN(.F.)'],
+  ['ContractStartDate', "IFCDATETIME('2026-06-08T00:00:00')"],
+] as const) {
+  reseed(804);
+  const property = `#99901=IFCPROPERTYSINGLEVALUE('${name}',$,${value},$);`;
+  const input = decode.decode(bytes)
+    .replace(/^(#\d+=IFCPROPERTYSET\(.*'OPS_ProjectSettings',\$,\(.*)\)\);$/m, '$1,#99901));')
+    .replace(/ENDSEC;\nEND-ISO/, property + '\nENDSEC;\nEND-ISO');
+  assert.ok(input.includes(',#99901));'));
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes: encode.encode(input), ref: null });
+  await settledAfterOpen(store);
+  const source = store.getState().ifcSource!;
+  store.getState().setProject({ name: 'Uitvoering' });
+  const result = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), source);
+  assert.ok(decode.decode(result.bytes).includes(property), name);
+  const reopened = await readIfcBytes(result.bytes);
+  assert.equal(reopened.project.name, 'Uitvoering');
+  if (name === 'ShowContractWeeks') assert.equal(reopened.project.showContractWeeks, false);
+  else assert.equal(reopened.project.contractStartDate, undefined);
+}
 const edits = [
   { name: "Nieuwe naam 'é'", description: 'Een andere omschrijving' },
   { author: 'Toetsplanner', company: 'Toetsbedrijf' },
   { defaultTaskDurationUnit: 'hours' },
+  { showContractWeeks: true, contractStartDate: '2026-06-08' },
   'baseline',
   'structuurcatalogus',
   'taakdetails',

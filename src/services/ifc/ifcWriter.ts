@@ -1321,13 +1321,6 @@ function writeStructure(
   const contractDateProp = (key: string, name: string, value: string): number =>
     addLine(ctx, key,
       `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value ? ifcDateValue(value) : '$'},$)`);
-  if (project.showContractWeeks) {
-    projSettingProps.push(addLine(ctx, '_ps_showcontractweeks',
-      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ShowContractWeeks)},$,IFCBOOLEAN(.T.),$)`));
-  }
-  if (project.contractStartDate) {
-    projSettingProps.push(contractDateProp('_ps_contractstart', PROP.ProjectSettings.ContractStartDate, project.contractStartDate));
-  }
   projSettingProps.push(contractDateProp('_ps_projstart', PROP.ProjectSettings.ProjectStartDate, project.startDate));
   projSettingProps.push(contractDateProp('_ps_projend', PROP.ProjectSettings.ProjectEndDate, project.endDate));
 
@@ -1386,6 +1379,13 @@ function writeStructure(
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.AnchorsFromOpenDocuments)},$,IFCBOOLEAN(.T.),$)`));
+  }
+  if (project.showContractWeeks !== undefined) {
+    projSettingProps.push(addLine(ctx, '_ps_showcontractweeks',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ShowContractWeeks)},$,IFCBOOLEAN(${project.showContractWeeks ? '.T.' : '.F.'}),$)`));
+  }
+  if (project.contractStartDate) {
+    projSettingProps.push(contractDateProp('_ps_contractstart', PROP.ProjectSettings.ContractStartDate, project.contractStartDate));
   }
   if (projSettingProps.length > 0) {
     const setId = addLine(ctx, OWNER_PSET_KEYS.ProjectSettings.pset,
