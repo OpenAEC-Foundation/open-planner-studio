@@ -1,9 +1,9 @@
 import { hasKey, ifc5ValueDescription, membersOf, objectOf, TEXT, type IfcxMember } from './fieldTable';
-import { DOCUMENT_FIELDS } from './fields/documentFields';
+import { DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS } from './fields/documentFields';
 import { ATTRIBUTE } from './profile';
 import type { IfcxDocument } from './projection';
 
-const fields = DOCUMENT_FIELDS.flatMap<(IfcxMember & { key: string })>(field => field.key === 'ifcSchema'
+const fields = DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS.flatMap<(IfcxMember & { key: string })>(field => field.key === 'ifcSchema'
   ? [field, { key: 'ifcSchemaUnconfirmed', value: TEXT, optional: true }]
   : [field]);
 

@@ -71,7 +71,7 @@ const NOT_IN_KERN_TASK_FIELDS = [
 ];
 const NOT_IN_KERN_PROJECT_FIELDS = [
   'progressMode', 'schedulingOptions', 'schedulingProfile', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode',
-  'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'dependentProjectsFolder', 'anchorsFromOpenDocuments', 'showContractWeeks', 'contractStartDate',
 ];
 
 function without<T extends object>(object: T, keys: readonly string[]): T {
@@ -937,6 +937,7 @@ function maximalPlan(): WriteIFCInput {
 
 function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
   const project: Partial<Project> = {
+    showContractWeeks: true, contractStartDate: '2026-01-07',
     progressMode: 'PROGRESS_OVERRIDE', defaultWorkRule: 'FIXED_DURATION_WORK', companyId: 'bedrijf-1', companyName: 'Bouwbedrijf',
     p6ProjectCode: 'P6-01', dependentProjectsFolder: '/projecten/afhankelijk', anchorsFromOpenDocuments: true,
     schedulingOptions: {
@@ -2214,6 +2215,22 @@ const FIXTURES: readonly { file: string; input: () => ImportResult }[] = [
   { file: 'datumgevallen.ifcx', input: datePlan },
   { file: 'verbouwing-eengezinswoning-kern.ifcx', input: () => kernOf(fullExamples.get('showcase-verbouwing-eengezinswoning.ifc')!) },
 ];
+
+test('contractweken blijven gekoppeld of vast na opnieuw openen, ook bij een verborgen rij', () => {
+  const plan = datePlan();
+  for (const settings of [{ showContractWeeks: true }, { contractStartDate: '2026-01-07' }]) {
+    const input = { ...plan, project: { ...plan.project, ...settings } };
+    const text = writeIfcx(input, CLOCK);
+    const back = readIfcx(encode(text));
+    assert.equal(back.project.showContractWeeks, settings.showContractWeeks);
+    assert.equal(back.project.contractStartDate, settings.contractStartDate);
+    const doc = documentOf(text);
+    const metadata = entryWith(doc, 'openaec::ops::document').attributes['openaec::ops::document'];
+    assert.equal(metadata.formatVersion, '1.5.0');
+    metadata.formatVersion = '1.3.0';
+    assert.equal(readError(JSON.stringify(doc)).code, 'invalid');
+  }
+});
 
 test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese generatieherkomst heeft', () => {
   const onDisk = readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8');

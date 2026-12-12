@@ -273,6 +273,7 @@ const PROJECT_CANON = {
   schedulingProfile: KEEP,
   defaultTaskDurationUnit: KEEP,
   defaultWorkRule: KEEP,
+  showContractWeeks: KEEP, contractStartDate: KEEP,
   companyId: KEEP, companyName: KEEP,
   ifcSchema: KEEP,
   ifcSchemaUnconfirmed: KEEP,

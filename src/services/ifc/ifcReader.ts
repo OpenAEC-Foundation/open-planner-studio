@@ -24,7 +24,7 @@ import type { LibraryOrigin } from '@/types/library';
 import { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import { Baseline, BaselineTask, isBaselineCostCurve, normalizeComparedBaselines, type ComparedBaselineIds } from '@/types/baseline';
 import { generateId } from '@/utils/id';
-import { formatDate, formatInstant, localTodayIso } from '@/utils/dateUtils';
+import { formatDate, formatInstant, isStrictIsoDateTime, localTodayIso } from '@/utils/dateUtils';
 import { ifcGuid, ifcGuid128, ifcObjectSeed, replacementTaskGlobalId } from './ifcWriter';
 import type { ChooseIfcNests, IfcNestConflict, IfcPlanningRepair } from './planningRepairs';
 import { resolveAcyclicParents } from './acyclicParents';
@@ -2248,6 +2248,10 @@ function extractStructure(
           if (v === 'days' || v === 'hours') project.defaultTaskDurationUnit = v;
         } else if (name === PROP.ProjectSettings.DefaultWorkRule) {
           if (typeof v === 'string' && (WORK_RULES as readonly string[]).includes(v)) project.defaultWorkRule = v as WorkRule;
+        } else if (name === PROP.ProjectSettings.ShowContractWeeks) {
+          if (v === true) project.showContractWeeks = true;
+        } else if (name === PROP.ProjectSettings.ContractStartDate) {
+          if (typeof v === 'string' && v.length === 10 && isStrictIsoDateTime(v, { maxFractionDigits: 0 })) project.contractStartDate = v;
         } else if (name === PROP.ProjectSettings.StatusDate) {
           if (typeof v === 'string' && v) project.statusDate = readIfcDate(prop.args[2] || '', v, importStatusDate);
         } else if (name === PROP.ProjectSettings.ProgressMode) {

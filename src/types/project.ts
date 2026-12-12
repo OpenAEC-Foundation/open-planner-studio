@@ -142,6 +142,8 @@ export interface Project {
   defaultTaskDurationUnit?: import('@/types/task').TaskDurationUnit;
   defaultWorkRule?: import('@/types/workRule').WorkRule;
   wbsAutoNumber?: boolean;
+  showContractWeeks?: boolean;
+  contractStartDate?: string;
   statusDate?: string;
   progressMode?: ProgressMode;
   schedulingOptions?: ProjectSchedulingOptions;

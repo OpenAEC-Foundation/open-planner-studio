@@ -1,3 +1,4 @@
+import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
@@ -42,6 +43,7 @@ export function useStudioPrintOptions(
   const project = useAppStore(s => s.project);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
+  const contractStart = contractWeekStart(project);
   const weekStartDay = useAppStore(s => s.ui.weekStartDay);
   const cpmResult = useAppStore(s => s.cpmResult);
   const resources = useAppStore(s => s.resources);
@@ -205,6 +207,7 @@ export function useStudioPrintOptions(
       dateNotation,
       timeNotation,
       weekStartDay,
+      contractWeekStart: contractStart,
       compressNonWorkdays: settings.compressNonWorkdays,
       timelineColumns: settings.timelineColumns,
       reportFontScale: settings.reportFontScale,
@@ -244,7 +247,7 @@ export function useStudioPrintOptions(
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
     companyName, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
-    project.endDate, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
+    project.endDate, contractStart, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
     baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, durationSuffixes, calendars,
     workdayDurationMeasure, fontStack, rowFields, resource, curveLabels, curveColumnWidth, tasks.length, rowSource.window, reportRows]);

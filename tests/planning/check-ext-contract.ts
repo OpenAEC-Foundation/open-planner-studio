@@ -118,7 +118,7 @@ async function main(): Promise<void> {
     project: ['companyId', 'companyName', 'ifcSchema', 'ifcSchemaUnconfirmed',
       'p6ProjectCode',
       'dependentProjectsFolder',
-      'anchorsFromOpenDocuments'] as readonly string[],
+      'showContractWeeks', 'contractStartDate', 'anchorsFromOpenDocuments'] as readonly string[],
     calendar: ['generation', 'libraryOrigin', 'p6NonWorkPenaltyDatesState', 'ifcTimePeriods', 'boundedWorkingTimes'] as readonly string[],
     resource: ['availability', 'libraryOrigin'] as readonly string[],
     task: [] as readonly string[],
@@ -247,6 +247,7 @@ async function main(): Promise<void> {
     ifcSchemaUnconfirmed: 'IFC4',
     p6ProjectCode: 'OZB-05',
     dependentProjectsFolder: '/projecten/Zuidas',
+    showContractWeeks: true, contractStartDate: '2026-01-07',
     anchorsFromOpenDocuments: true,
   } satisfies Required<Project>;
 

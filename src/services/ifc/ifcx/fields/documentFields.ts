@@ -4,7 +4,7 @@ import {
   type IfcxField, type SharedField,
 } from '../fieldTable';
 import { existingDatePart } from '../dateProjection';
-import { PROJECT_SETTINGS_FIELDS, PROJECT_SETTINGS_KEYS_CARRIED } from './projectSettingsFields';
+import { CONTRACT_WEEK_FIELDS, PROJECT_SETTINGS_FIELDS, PROJECT_SETTINGS_KEYS_CARRIED } from './projectSettingsFields';
 import { SCHEDULING_FIELDS, SCHEDULING_KEYS_CARRIED } from './schedulingFields';
 import { STRUCTURE_DOCUMENT_FIELDS } from './structureFields';
 import type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
@@ -128,6 +128,8 @@ export const DOCUMENT_FIELDS: readonly DocumentField[] = [
   ...PROJECT_SETTINGS_FIELDS, ...SCHEDULING_FIELDS, ...STRUCTURE_DOCUMENT_FIELDS,
   ...BASELINE_SET_FIELDS,
 ];
+
+export const DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS = DOCUMENT_FIELDS.filter(field => !CONTRACT_WEEK_FIELDS.includes(field));
 
 export const PROJECT_KEYS_CARRIED: readonly (keyof Project)[] = [
   'id', 'name', 'description', 'startDate', 'endDate', 'calendarId', 'createdAt', 'modifiedAt', 'author', 'company',

@@ -1,8 +1,9 @@
+import { contractWeekLabel } from '@/utils/contractWeeks';
 import { ensureCustomBarVisible } from '@/engine/renderer/resourcePalette';
 import type { CustomTaskType, Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
 import { isHourModeCalendar, WorkCalendar } from '@/types/calendar';
-import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
+import { parseDate, formatDate, addCalendarDays, getWeekNumberFor, getWeekStartFor, diffCalendarDays, isoDayOfWeek, utcDayStart, localNowOnDayAxis } from '@/utils/dateUtils';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { isZeroDurationMilestone } from '@/engine/scheduler/duration';
 import type { DateNotation, DurationDisplay, TimeNotation } from '@/types/view';
@@ -607,6 +608,7 @@ export interface PrintOptions {
   dateNotation?: DateNotation;
   timeNotation?: TimeNotation;
   weekStartDay?: 'monday' | 'sunday';
+  contractWeekStart?: string;
   timelineColumns?: number;
   timeWindow?: { from: string; to: string };
   assignmentColumns?: boolean;
@@ -821,6 +823,12 @@ export function renderReport(
     assignmentColumns = false;
     assignmentColumnsDropped = true;
     m = makeMetrics(options.reportFontScale, options.showCompletion, options.taskNameColumnWidth, false, undefined, options.columnWidths, options.fontFamily, options.tableColumns);
+  }
+
+  if (options.contractWeekStart) {
+    const extra = m.s(12);
+    m.timelineHeaderHeight += extra;
+    m.totalHeaderHeight += extra;
   }
 
   const printRows = buildPrintRows(tasks, options.rows, assignmentColumns ? options.rowAssignments : undefined);
@@ -1595,8 +1603,8 @@ function drawTimelineHeader(
 ) {
   const top = m.projectHeaderHeight;
   const h = m.timelineHeaderHeight;
-  const monthRowH = h / 2;
-  const weekRowH = h / 2;
+  const monthRowH = m.s(TIMELINE_HEADER_HEIGHT / 2);
+  const weekRowH = options.contractWeekStart ? m.s(12) : h / 2;
 
   const todayLabel = reserveTodayLabel(d2d, m, canvasWidth, options, todayX);
   const statusLabel = statusLineX === null
@@ -1666,12 +1674,12 @@ function drawTimelineHeader(
 
   if (zoom * (compressed ? 5 : 7) >= 1 && calendarDays <= MAX_DAILY_GRID_STEPS * 7) {
     const firstWeekOffset = (weekStartDow - isoDayOfWeek(minDate) + 7) % 7;
-    let weekCursor = addCalendarDays(minDate, firstWeekOffset);
+    let weekCursor = options.contractWeekStart ? getWeekStartFor(minDate, wsd) : addCalendarDays(minDate, firstWeekOffset);
     while (weekCursor < endExclusive) {
       const date = weekCursor;
       const dow = isoDayOfWeek(date);
       if (dow === weekStartDow) {
-        const x = dateToX(date);
+        const x = dateToX(date < minDate ? minDate : date);
         const weekLabel = `W${getWeekNumberFor(date, wsd)}`;
 
         d2d.strokeStyle = PRINT_COLORS.grid;
@@ -1687,8 +1695,11 @@ function drawTimelineHeader(
           d2d.fillStyle = PRINT_COLORS.textSecondary;
           d2d.textAlign = 'left';
           d2d.textBaseline = 'middle';
-          d2d.fillText(weekLabel, weekLabelStart, top + monthRowH + weekRowH / 2);
-          lastWeekLabelRight = weekLabelStart + d2d.measureText(weekLabel).width;
+          const weekY = top + monthRowH + weekRowH / 2;
+          const contract = options.contractWeekStart ? contractWeekLabel(date, options.contractWeekStart, wsd) : '';
+          d2d.fillText(weekLabel, weekLabelStart, weekY);
+          if (contract) d2d.fillText(contract, weekLabelStart, weekY + weekRowH);
+          lastWeekLabelRight = weekLabelStart + Math.max(d2d.measureText(weekLabel).width, contract ? d2d.measureText(contract).width : 0);
         }
       }
       weekCursor = addCalendarDays(weekCursor, 7);

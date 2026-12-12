@@ -271,6 +271,8 @@ const project = {
   wbsAutoNumber: true, statusDate: '2026-07-25', progressMode: 'PROGRESS_OVERRIDE',
   defaultTaskDurationUnit: 'days',
   defaultWorkRule: 'FIXED_RATE',
+  showContractWeeks: true,
+  contractStartDate: '2026-01-07',
   companyId: 'c-fixture', companyName: 'Fixture Bouw BV',
   p6ProjectCode: 'OZB-14 1st Update',
   dependentProjectsFolder: '/projecten/Zuidas \\ fase \'2\'',

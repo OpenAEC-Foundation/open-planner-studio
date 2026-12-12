@@ -26,7 +26,7 @@ const ROUNDS = 5;
 const CLOCK = new Date('2027-01-01T00:00:00.000Z');
 const NOT_IN_KERN_PROJECT_FIELDS = [
   'progressMode', 'schedulingOptions', 'schedulingProfile', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode',
-  'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'dependentProjectsFolder', 'anchorsFromOpenDocuments', 'showContractWeeks', 'contractStartDate',
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');

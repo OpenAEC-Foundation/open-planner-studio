@@ -56,6 +56,8 @@ interface NewProjectOptions {
   company?: string;
   startDate: string;
   endDate?: string;
+  showContractWeeks?: boolean;
+  contractStartDate?: string;
   calendar: WorkCalendar;
   phaseNames: string[];
   defaultTaskDurationUnit?: 'days' | 'hours';
@@ -379,6 +381,8 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       proj.company = opts.company ?? '';
       proj.startDate = opts.startDate || proj.startDate;
       proj.endDate = opts.endDate ?? '';
+      if (opts.showContractWeeks) proj.showContractWeeks = true;
+      if (opts.contractStartDate) proj.contractStartDate = opts.contractStartDate;
       proj.calendarId = opts.calendar.id;
       proj.defaultTaskDurationUnit = opts.defaultTaskDurationUnit ?? 'days';
       const profile = normalizeProfile(opts.schedulingProfile);
