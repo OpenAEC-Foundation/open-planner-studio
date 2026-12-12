@@ -68,8 +68,8 @@ export function displayDocumentTitle(
 export function overviewTitles(titles: string[], paths: (string | null)[]): string[] {
   const labels = titles.map((title, i) =>
     titles.indexOf(title) === titles.lastIndexOf(title) ? title : paths[i] || title);
-  return labels.map((label, i) =>
-    labels.indexOf(label) === labels.lastIndexOf(label) ? label : `#${i + 1} · ${label}`);
+  if (new Set(labels).size === labels.length) return labels;
+  return labels.map((label, i) => `#${i + 1} · ${label}`);
 }
 
 interface DocStats {

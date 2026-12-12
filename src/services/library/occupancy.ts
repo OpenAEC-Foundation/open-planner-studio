@@ -1,10 +1,15 @@
-import { resourceHasLoad, type Resource, type ResourceAssignment } from '@/types/resource';
+import { contourSiblings, costResourceIds, resourceHasLoad, type Resource, type ResourceAssignment } from '@/types/resource';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CompanyPool } from '@/types/library';
-import { computeResourceLoad, loadProgressOf, maxUnitsOn, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import {
+  assignmentDaily, computeResourceLoad, contourLookup, loadProgressOf, maxUnitsOn, taskLoadPlacement, type LoadOptions,
+} from '@/engine/scheduler/ResourceLoad';
+import { createTaskEngineCache } from '@/engine/scheduler/taskEngineCache';
+import { groupBy } from '@/utils/collections';
+import { isLeafTask } from '@/utils/taskHierarchy';
 import { solveProject, cloneTasksForSolve } from '@/engine/scheduler/solveProject';
 import { solveOptionsFor, type ProjectSolveOptions, type SolveProjectFields } from '@/engine/scheduler/solveInput';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
@@ -62,11 +67,6 @@ export function solveClone(
   return { tasks, result };
 }
 
-function documentLoad(doc: OccupancyDocInput, solved: Task[] | null, onLoad?: Parameters<typeof computeResourceLoad>[6]) {
-  return computeResourceLoad(doc.resources, doc.assignments, solved ?? doc.tasks, doc.calendar, doc.calendars,
-    doc.loadOptions, onLoad, loadProgressOf(doc, solved ? null : doc));
-}
-
 function noTasks(): Task[] {
   return [];
 }
@@ -74,11 +74,20 @@ function noTasks(): Task[] {
 function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, itemId: string, day: string): Task[] {
   const resourceIds = new Set(doc.resources.filter(r => resourceHasLoad(r)
     && r.libraryOrigin?.companyId === doc.companyId && r.libraryOrigin.libraryItemId === itemId).map(r => r.id));
-  const taskIds = new Set<string>();
-  documentLoad(doc, solved, ({ resourceId, taskId }, { isos, units }) => {
-    if (resourceIds.has(resourceId) && isos.some((iso, i) => iso === day && units[i] > 0)) taskIds.add(taskId);
+  const selected = groupBy(doc.assignments.filter(a => resourceIds.has(a.resourceId)), a => a.taskId);
+  const contourOf = contourLookup(contourSiblings(doc.assignments, costResourceIds(doc.resources)));
+  const { forTask } = createTaskEngineCache(doc.calendars, doc.calendar);
+  const progress = loadProgressOf(doc, solved ? null : doc);
+  return (solved ?? doc.tasks).filter(task => {
+    const assignments = selected.get(task.id);
+    if (!assignments || !isLeafTask(task) || task.isMilestone) return false;
+    const engine = forTask(task);
+    const placement = taskLoadPlacement(task, engine, doc.loadOptions);
+    return assignments.some(a => {
+      const { isos, units } = assignmentDaily(task, a, engine, contourOf(task, a), placement, progress);
+      return isos.some((iso, i) => iso === day && units[i] > 0);
+    });
   });
-  return doc.tasks.filter(task => taskIds.has(task.id));
 }
 
 interface OccupancyDocBooking {
@@ -158,7 +167,8 @@ export function computeLibraryOccupancy(
       continue;
     }
 
-    const loadResult = documentLoad(doc, solvedTasks);
+    const loadResult = computeResourceLoad(doc.resources, doc.assignments, solvedTasks ?? doc.tasks, doc.calendar, doc.calendars,
+      doc.loadOptions, undefined, loadProgressOf(doc, solvedTasks ? null : doc));
 
     for (const resource of stampedResources) {
       const daily = loadResult.load[resource.id];
