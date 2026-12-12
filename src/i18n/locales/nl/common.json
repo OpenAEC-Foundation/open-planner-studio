@@ -865,6 +865,8 @@
     "dontSave": "Niet opslaan",
     "changedOnDisk": "{{name}} is buiten dit tabblad gewijzigd. Dit tabblad toont nog de eerdere versie. Sluit dit tabblad en open het bestand opnieuw om de nieuwe versie te zien.",
     "stillSaving": "Wordt nog opgeslagen…",
+    "progress": "Voortgang {{percent}}",
+    "live": "Live uit de open tabbladen",
     "createVariant": "Variant maken",
     "useVariant": "Als hoofdplanning gebruiken",
     "replacePlan": "Je vervangt de hele planning ‘{{main}}’ door ‘{{variant}}’. De baselines van de hoofdplanning blijven staan. Automatisch opslaan gaat uit. Sla de nieuwe hoofdplanning zelf op.",
@@ -1264,7 +1266,11 @@
       "peak": "Piek",
       "capacity": "Capaciteit",
       "documents": "Documenten",
-      "selectHint": "Selecteer een resource om het histogram te zien."
+      "selectHint": "Selecteer een resource om het histogram te zien.",
+      "counted": "Meegeteld",
+      "excluded": "Niet meegeteld",
+      "conflictDay": "Dubbel geboekt op",
+      "openTask": "Taak openen in {{project}}"
     },
     "color": "Kleur",
     "notForCost": "Geldt niet voor een kostenresource: die heeft alleen een vast bedrag per toewijzing.",
