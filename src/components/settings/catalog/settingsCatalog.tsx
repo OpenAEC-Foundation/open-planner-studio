@@ -27,7 +27,7 @@ import {
   BenchmarkControl, ExperimentalControl, FormatNoticesControl, ModifierMapControl, StatsControl, ThemeControl,
   TourControl, VersionControl, experimentalSearchTexts, modifierMapSearchTexts, themeSearchTexts, versionSearchTexts,
 } from '../settingCustomControls';
-import { HouseStyleSettingControl } from '../HouseStyleEditor';
+import { HouseStyleSettingControl, houseStyleSearchTexts } from '../HouseStyleEditor';
 import { SETTING_IDS, SETTINGS_GROUP_IDS, type SettingId, type SettingsGroupId } from '@/utils/settingIds';
 import type { ChoiceOption, CommonKey, SettingBinding, SettingEntry } from './types';
 
@@ -210,7 +210,7 @@ const ENTRIES: readonly SettingEntry[] = [
   },
   {
     kind: 'custom', id: 'houseStyle', group: 'houseStyle', labelKey: 'settings.houseStyle', hintKey: 'settings.houseStyleHint',
-    keywordsKey: 'settings.keywords.houseStyle', Control: HouseStyleSettingControl,
+    keywordsKey: 'settings.keywords.houseStyle', Control: HouseStyleSettingControl, searchTexts: houseStyleSearchTexts,
     binding: bind('houseStyle', saveHouseStyle),
   },
 

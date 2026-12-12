@@ -2186,7 +2186,7 @@
     "addressLines": "Adres (een regel per adresregel)",
     "postalCode": "Postcode",
     "town": "Plaats",
-    "country": "Land",
+    "country": "Land (adres)",
     "phone": "Telefoon",
     "email": "E-mail",
     "website": "Website",
