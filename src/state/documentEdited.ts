@@ -3,6 +3,7 @@ export function markDocumentEdited(state: { isDirty: boolean; importPristine: bo
   state.importPristine = false;
 }
 
-export function markDocumentUnsaved(state: { isDirty: boolean }): void {
+export function markDocumentUnsaved(state: { isDirty: boolean; autoSaveStart?: import('./documentContract').DocumentPayload['autoSaveStart'] }): void {
+  if (state.autoSaveStart === 'awaitingEdit') state.autoSaveStart = 'on';
   state.isDirty = true;
 }
