@@ -241,7 +241,8 @@
     "addLayout": "Nieuwe layout",
     "toggleRelations": "Relatielijnen",
     "relationFindDependents": "Afhankelijke projecten zoeken…",
-    "relationFindDependentsHint": "Zoek in een map naar projecten met een externe relatie naar deze planning."
+    "relationFindDependentsHint": "Zoek in een map naar projecten met een externe relatie naar deze planning.",
+    "screenColors_wbsLevel": "Per WBS-niveau"
   },
   "ifc": {
     "title": "IFC-editor",
