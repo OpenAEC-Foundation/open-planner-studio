@@ -173,7 +173,7 @@ export interface LossDiff {
  * lezer alleen de datum leest). Een tekst die de lezer helemaal niet draagt (O0 leeg, zoals `Status 'ON HOLD'`), is een
  * `tekst`: wijzigt de planner dat veld, dan geldt zijn waarde.
  */
-type SlotKind = 'enumeratie' | 'duur' | 'tekst' | 'samengesteld' | 'getal' | 'verwijzing' | 'lijst' | 'json' | 'leeg';
+type SlotKind = 'enumeratie' | 'duur' | 'tekst' | 'samengesteld' | 'getal' | 'verwijzing' | 'lijst' | 'json' | 'jsonvorm' | 'leeg';
 /** Properties waarvan de waarde een lijst STEP-ids van de writer is (`ifcWriter.ts`, `writeCalendarGenerationMeta`). */
 const ID_LIST_PROPS: ReadonlySet<string> = new Set([PROP.Calendar.WorkingExceptionIds]);
 /** Is dit slot de waarde van zo'n property? */
@@ -388,8 +388,9 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   // `mergeWriter.ts`), en de controle na openen dat de planning gelijk blijft. Elke andere groep (ook een groep met één slot
   // van (b): die valt hier helemaal buiten, ook als (c) haar per slot toetst), en alles buiten de eigen groepen, blijft onder
   // de controle hieronder.
-  const uncarried = new Set(restores.map(r => input.ownGroups?.get(r.chunk)).filter((g): g is string => g !== undefined));
+  const uncarried = new Set(restores.filter(r => !carried(r.chunk, r.outArg)).map(r => input.ownGroups?.get(r.chunk)).filter((g): g is string => g !== undefined));
   const ownGroupCarries = (chunk: number) => { const g = input.ownGroups?.get(chunk); return g !== undefined && !uncarried.has(g); };
+  const inWriterForm = new Set(restores.filter(r => r.kind === 'jsonvorm').map(r => r.chunk));
   // De tweede vormen (E1 de baselinekop, PR 12c; E2 de typenaam op de taak, PR 12d): valt de pset van een vorm onder de toets
   // hierboven (in de bron, gedragen, niet door het openen veranderd), veranderde het openen ook de vorm zelf niet, en zette
   // (b) niets in die vorm terug, dan mag de vorm meebewegen met wat de planner in de pset deed (`SECOND_FORMS`). Anders
@@ -481,7 +482,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
-      const dropped = droppedStructureMember(ctx, d);
+      const dropped = inWriterForm.has(d.chunk) ? undefined : droppedStructureMember(ctx, d);
       if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
       if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
@@ -1362,12 +1363,13 @@ function slotKind(type: string, outArg: number, token: string, outToken: string,
   const read = innerText(outToken, stepText);
   const source = innerText(t, text);
   const part = composite || (read !== undefined && read !== '' && source !== undefined && source !== read && source.includes(read));
-  if (t.startsWith("'")) return DURATION_SLOTS[type]?.includes(outArg) ? 'duur' : isJson(t) ? 'json' : part ? 'samengesteld' : 'tekst';
+  const jsonKind = (): SlotKind => (source !== undefined && read !== undefined && jsonInWriterForm(source, read) ? 'jsonvorm' : 'json');
+  if (t.startsWith("'")) return DURATION_SLOTS[type]?.includes(outArg) ? 'duur' : isJson(t) ? jsonKind() : part ? 'samengesteld' : 'tekst';
   const typed = /^([A-Za-z0-9_]+)\s*\(([\s\S]*)\)$/.exec(t);
   if (typed) {
     const inner = typed[2].trim();
     if (typed[1].toUpperCase() === 'IFCDURATION') return 'duur';
-    if (inner.startsWith("'")) return isJson(inner) ? 'json' : part ? 'samengesteld' : 'tekst';
+    if (inner.startsWith("'")) return isJson(inner) ? jsonKind() : part ? 'samengesteld' : 'tekst';
     return inner.startsWith('.') ? 'enumeratie' : 'getal';
   }
   return /^[+-]?\d/.test(t) ? 'getal' : 'enumeratie';
@@ -2402,6 +2404,7 @@ function taskTimeMinutesPerDay(input: LossCheckInput, chunk: number, pristineTas
  * Een tekst zonder betekenis, of een ander slot: niet gedragen (de writer schreef iets anders).
  */
 export function sameMeaning(index: StepIndex, r: SlotRestore, o0Token: string | undefined, minutesPerDay?: number): boolean {
+  if (r.kind === 'jsonvorm') return true;
   if (r.kind === 'duur') {
     const slot = index.type(r.chunk) === 'IFCTASKTIME' ? TASK_TIME_DURATION_SLOTS.get(r.arg) : undefined;
     if (!slot || !minutesPerDay || !Number.isFinite(minutesPerDay) || minutesPerDay <= 0) return false;
@@ -2944,6 +2947,100 @@ export function decimalKey(s: string, comma = false): string | undefined {
   exp += BigInt(digits.length - trimmed.length);
   digits = trimmed;
   return `${sign}${digits}e${exp}`;
+}
+
+type JsonNode =
+  | { readonly t: 'o'; readonly m: ReadonlyMap<string, JsonNode> }
+  | { readonly t: 'a'; readonly v: readonly JsonNode[] }
+  | { readonly t: 'n'; readonly k: string }
+  | { readonly t: 's' | 'b' | 'z'; readonly v: unknown };
+
+function strictJson(text: string): JsonNode | undefined {
+  let i = 0;
+  const space = () => { while (i < text.length && (text[i] === ' ' || text[i] === '\t' || text[i] === '\n' || text[i] === '\r')) i++; };
+  const string = (): string | undefined => {
+    const start = i;
+    for (i++; i < text.length; i++) {
+      if (text[i] === '\\') i++;
+      else if (text[i] === '"') { i++; const r = parsedJson(text.slice(start, i)); return r.ok ? r.value as string : undefined; }
+    }
+    return undefined;
+  };
+  const value = (depth: number): JsonNode | undefined => {
+    space();
+    const c = text[i];
+    if (depth > 512) return undefined;
+    if (c === '{') {
+      const m = new Map<string, JsonNode>();
+      i++; space();
+      if (text[i] === '}') { i++; return { t: 'o', m }; }
+      for (;;) {
+        space();
+        if (text[i] !== '"') return undefined;
+        const key = string();
+        if (key === undefined || m.has(key)) return undefined;
+        space();
+        if (text[i++] !== ':') return undefined;
+        const v = value(depth + 1);
+        if (!v) return undefined;
+        m.set(key, v);
+        space();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i++] !== '}') return undefined;
+        return { t: 'o', m };
+      }
+    }
+    if (c === '[') {
+      const v: JsonNode[] = [];
+      i++; space();
+      if (text[i] === ']') { i++; return { t: 'a', v }; }
+      for (;;) {
+        const x = value(depth + 1);
+        if (!x) return undefined;
+        v.push(x);
+        space();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i++] !== ']') return undefined;
+        return { t: 'a', v };
+      }
+    }
+    if (c === '"') { const s = string(); return s === undefined ? undefined : { t: 's', v: s }; }
+    for (const [word, node] of [['true', { t: 'b', v: true }], ['false', { t: 'b', v: false }], ['null', { t: 'z', v: null }]] as const) {
+      if (text.startsWith(word, i)) { i += word.length; return node; }
+    }
+    const n = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(text.slice(i, i + 400));
+    const k = n ? decimalKey(n[0]) : undefined;
+    if (!n || k === undefined) return undefined;
+    i += n[0].length;
+    return { t: 'n', k };
+  };
+  const root = value(0);
+  space();
+  return root && i === text.length ? root : undefined;
+}
+
+function coveredBy(source: JsonNode, out: JsonNode): boolean {
+  if (source.t !== out.t) return false;
+  if (source.t === 'o') {
+    const m = (out as Extract<JsonNode, { t: 'o' }>).m;
+    for (const [key, value] of source.m) {
+      const other = m.get(key);
+      if (!other || !coveredBy(value, other)) return false;
+    }
+    return true;
+  }
+  if (source.t === 'a') {
+    const v = (out as Extract<JsonNode, { t: 'a' }>).v;
+    return source.v.length === v.length && source.v.every((x, at) => coveredBy(x, v[at]));
+  }
+  if (source.t === 'n') return source.k === (out as Extract<JsonNode, { t: 'n' }>).k;
+  return source.v === (out as Extract<JsonNode, { t: 's' | 'b' | 'z' }>).v;
+}
+
+export function jsonInWriterForm(sourceText: string, writerText: string): boolean {
+  const source = strictJson(sourceText);
+  const out = source && strictJson(writerText);
+  return !!source && !!out && coveredBy(source, out);
 }
 
 /** Normalisatie `getal`: twee STEP-getallen met precies dezelfde waarde (`8`, `8.`, `8.0`, `8.E0`; `decimalKey`). Het

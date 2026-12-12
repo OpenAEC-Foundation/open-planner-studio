@@ -5020,13 +5020,14 @@ en noem het in je rapport of PR-tekst.
       project, en `prepareIfcWrite` weigert met `merge-needs-phase2: meer-projecten (1)`. Zonder de pset aan het vreemde
       project slaagt dezelfde stap. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
 
-2921. **Een eigen `OPS_SchedulingProfile` met verkorte JSON in een bestand met vreemde inhoud: het profiel wijzigen of
-      wissen weigert de merge.**
-      Hang in `public/examples/03-kantoorgebouw-zuidas.ifc` met een losse vreemde pset een eigen `OPS_SchedulingProfile` met
-      `'{"baseId":"p6","id":"p6"}'` (owner history `#6`) aan werkplan `#47`, open met de flag `ifcForeignContent` aan, zet een
-      ander rekenprofiel of wis het en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2: niet-gedragen`. Hernoemen
-      slaagt, en met het profiel in de vorm die de writer schrijft slaagt ook wijzigen en wissen. Geen bekende OPS-versie
-      schrijft de verkorte vorm. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
+2934. **Eigen `OPS_SchedulingOptions` met `leveling.resources` in een bestand met vreemde inhoud: de opties of het
+      rekenprofiel wijzigen weigert de merge.**
+      Schrijf de planning uit `ifcRoundtripFixture` (`tests/planning/`) met `writeIFC`, hang er een losse vreemde pset aan,
+      open met de flag `ifcForeignContent` aan, wijzig een rekenoptie of het rekenprofiel en sla op: `prepareIfcWrite`
+      weigert met `merge-needs-phase2: niet-gedragen` op `OPS_SchedulingOptions`. De lezer zet de resource-ids in
+      `leveling.resources` om (`remapLevelingResourceIds` in `ifcReader.ts`), dus de bronwaarde staat niet in de vorm van de
+      writer en blijft een gedeeltelijk `json`-slot. Met `leveling.resources: []` slaagt dezelfde stap. Gezien bij de proef
+      `check-ifc-foreign-eigen-json-vormen.ts` op `fix/804-planprofiel-verkort` (basis `a34010765`). — B
 
 ## Rondleiding, Help en extensie-gidsen
 
