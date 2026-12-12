@@ -20,7 +20,7 @@ import {
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
-import { foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
+import { writtenForeignChangeCount, foreignChangesQuestionFor, notifyForeignChangesWritten } from '../../foreignChangesWrittenNotice';
 import { askForeignChanges, type ForeignChangesQuestion } from '@/services/ifc/foreignChangesQuestion';
 import { saveForeignChangesQuestion } from '@/utils/settingsStore';
 import {
@@ -62,11 +62,12 @@ import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
 import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
-import { afterSourceSettled } from '../../documentSource';
+import { unchangedDocument } from '../../documentVersion';
+import { afterSourceSettled, untilSourceSettled } from '../../documentSource';
 
 
 export type FileSaveFlow = Pick<FileSlice,
-  'saveFile' | 'saveFileForDocument' | 'saveFileAs' | 'confirmForeignChangesWrite' | 'commitSavedDocument'
+  'saveFile' | 'saveDocumentBackup' | 'saveFileForDocument' | 'saveFileAs' | 'confirmForeignChangesWrite' | 'commitSavedDocument'
   | 'settleFingerprintAfterExport' | 'forgetKnownTargetFingerprint' | 'recordLiteralCalendarsWritten'
 >;
 
@@ -181,7 +182,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       readers = writeTargetReaders, openDocumentsExcept, chosenTarget, missingSourceSaveAs, leaveContentToKnownTarget = false, ownKnown = null,
       format = attemptFormat(snapshot), securesSources = false,
     }: {
-      readers?: () => TargetReaders; openDocumentsExcept?: string; chosenTarget?: PickedSaveTarget; missingSourceSaveAs?: boolean;
+      readers?: () => TargetReaders; openDocumentsExcept?: string | null; chosenTarget?: PickedSaveTarget; missingSourceSaveAs?: boolean;
       leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean | 'start';
     } = {},
   ): SaveTargetCheck => async (target, emptiedByPicker = false) => {
@@ -961,6 +962,52 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     }
   };
 
+  const saveDocumentBackup: FileSlice['saveDocumentBackup'] = async id => {
+    try {
+      runtime.finishPendingTextEdits();
+      const requested = documentContentOf(get(), id);
+      if (!requested) return null;
+      await untilSourceSettled(get, () => id);
+      const app = get(), fields = saveSourceForDocument(app, id);
+      if (!fields || !sameDocumentContent(app, requested) || saveQuestionOpen(app.ui, id)) return null;
+      const state = app.activeDocumentId === id ? app : { ...app, ...fields, activeDocumentId: id };
+      const unchanged = unchangedDocument(app, id);
+      const stale = () => {
+        if (unchanged(get()) && !ifcFullWriteBlocked({ ...state, ui: get().ui })) return false;
+        get().notify(SAVE_CHANGED_NOTICE);
+        return true;
+      };
+      if (refuseForeignDocumentWrite(state)) return null;
+      const format = state.fileFormat;
+      if (state.xerArchiveIssue || state.ifcUnreadableJson?.length || ifcSchemaQuestionFor(state.project, state.ifcSource)
+        || (format === 'ifcx' ? carriesXerImport(state) || hasForeignContent(state.ifcSource) : state.ifcxReferences)) {
+        notifyUnperformedSave(state);
+        return null;
+      }
+      return await runProjectFileWrite(async () => {
+        if (stale()) return null;
+        const write = await shared.prepareAppIfcWrite(state, buildWriteIFCInput(state, 'merge'), undefined,
+          format === 'ifcx' ? format : undefined, computeForDocument(runtime.ifcSaveCompute, id));
+        if (!write || stale()) return null;
+        if (writtenForeignChangeCount(write.prepared)) {
+          notifyUnperformedSave(state);
+          return null;
+        }
+        const check = documentTargetCheck(state, write, false, { openDocumentsExcept: null });
+        const name = fileNameWithFormat(suggestedFileBase(state) + ' - backup', format);
+        const saved = await saveNewBytesDialog(name, writeBytes(write), documentFileFilters(format), {
+          refuseTarget: async target => stale() || await check(target) || stale(),
+          refuseDownload: stale, refuseBeforePlace: stale,
+        });
+        if (!saved || stale()) return null;
+        return saved.viaDownload ? { name: saved.name, viaDownload: true } : { name: saved.name };
+      }, () => null);
+    } catch (error) {
+      get().notify(newTargetWriteNotice(error) ?? { severity: 'error', messageKey: 'notifications.saveFailed', detail: saveErrorDetail(error) });
+      return null;
+    }
+  };
+
   const waitingSaves = new Map<string, Promise<boolean>>();
   const saveActiveDocument = (expectedDocumentId?: string): Promise<boolean> => {
     const requested = documentContentOf(get(), expectedDocumentId ?? get().activeDocumentId);
@@ -981,6 +1028,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
 
   return {
     saveFile: async () => { await saveActiveDocument(); },
+    saveDocumentBackup,
     saveFileForDocument: (documentId) => saveActiveDocument(documentId),
     saveFileAs: async () => {
       if (siteQuestionOpen()) return;

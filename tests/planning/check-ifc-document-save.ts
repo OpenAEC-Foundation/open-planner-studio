@@ -171,6 +171,38 @@ async function openAt(ref: import('@/services/fileAccess/fileAccessTypes').FileR
   assert(opened.ifcSource || opened.knownTargetFingerprint?.plainStep, 'echte bytes-openroute afgerond');
   return store;
 }
+await check('reservekopie: slapend document met model en onopgeslagen duur, nooit vervangen of een verouderde kopie accepteren', async () => {
+  const ipc = desktop(), file = join(dir, 'reservekopie.ifc'), path = join(dir, 'hoofdplanning.ifc');
+  try {
+    writeFileSync(path, bytes);
+    const store = await openAt({ kind: 'path', path });
+    const task = longer(store), main = store.getState(), before = preserved(store);
+    const duration = main.tasks.find(t => t.id === task)!.time.scheduleDuration;
+    const other = main.duplicateDocument();
+    const backup = () => store.getState().saveDocumentBackup(main.activeDocumentId);
+    ipc.choose(file);
+    assert.deepEqual(await backup(), { name: 'reservekopie.ifc' });
+    assert.equal(store.getState().activeDocumentId, other);
+    const output = new Uint8Array(readFileSync(file));
+    assert.deepEqual(mergeProblems(bytes, output), []);
+    assert.equal((await openForeign(output)).tasks.find(t => t.id === task)!.time.scheduleDuration, duration);
+    store.getState().switchDocument(main.activeDocumentId);
+    unchanged(store, before);
+    longer(store);
+    assert.equal(await backup(), null);
+    assert.equal(hash(readFileSync(file)), hash(output));
+    ipc.choose(null);
+    assert.equal(await backup(), null);
+    const stale = join(dir, 'verouderd.ifc');
+    ipc.choose(stale);
+    ipc.onPick(() => longer(store));
+    assert.equal(await backup(), null);
+    assert(!existsSync(stale));
+    assert.equal(hash(readFileSync(path)), hash(bytes));
+    unchanged(store, before);
+  } finally { ipc.dispose(); }
+});
+
 function assertNotice(store: Store, key: string) {
   assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), [key]);
   assert.equal(store.getState().ui.notifications.find(n => n.messageKey === key)?.count, 1, 'één weigering');
@@ -329,6 +361,26 @@ function browserDownload() {
     else Reflect.deleteProperty(globalThis, 'document');
   } };
 }
+await check('reservekopie: actieve planning als download met model, geen download zonder bron', async () => {
+  const { store } = await openInStore(bytes), browser = browserDownload();
+  try {
+    const task = longer(store), before = preserved(store), state = store.getState();
+    const backup = () => state.saveDocumentBackup(state.activeDocumentId);
+    assert.deepEqual(await backup(), { name: browser.names[0], viaDownload: true });
+    const output = new Uint8Array(await browser.downloads[0].arrayBuffer());
+    assert.deepEqual(mergeProblems(bytes, output), []);
+    assert.equal((await openForeign(output)).tasks.find(t => t.id === task)!.time.scheduleDuration,
+      state.tasks.find(t => t.id === task)!.time.scheduleDuration);
+    unchanged(store, before);
+    store.setState(s => {
+      s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
+      s.ifcSource = null;
+    });
+    assert.equal(await backup(), null);
+    assert.equal(browser.downloads.length, 1);
+  } finally { browser.dispose(); }
+});
+
 await check('download: twee volledige heropeningen, bron/doel/kenmerk blijven bij openen', async () => {
   const { store } = await openInStore(bytes), browser = browserDownload();
   try {
