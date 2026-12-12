@@ -165,7 +165,8 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   const lastFinish = await page.evaluate(() => window.__OPS__!.store.getState().tasks.find(t => t.name === 'Wanden metselen')!.time.scheduleFinish.slice(0, 10));
   expect(lastFinish).toBe('2026-10-19');
 
-  const calendarDays = (await page.evaluate(() => document.documentElement.lang)).startsWith('nl') ? 'Kalenderdagen' : 'Calendar days';
+  const dutch = (await page.evaluate(() => document.documentElement.lang)).startsWith('nl');
+  const calendarDays = dutch ? 'Kalenderdagen' : 'Calendar days';
   const chooser = page.getByRole('dialog', { name: /^(Choose column|Kolom kiezen)$/ });
   const addColumn = async (label: string) => {
     await page.locator('[data-rs-add-column]').click();
@@ -1078,7 +1079,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(colorPicker).toContainText(/Per task — automatic|Per taak — automatisch/);
   expect(await screenColors()).toEqual({ mode: 'critical' });
   const paper = page.locator('[data-report-page-svg="0"]');
-  const outline = /Critical path \(outline\)|Kritiek pad \(rand\)/;
+  const outline = dutch ? 'Kritiek pad (rand)' : 'Critical path (outline)';
   await expect(paper).toContainText(outline);
   await page.evaluate(() => window.__OPS__!.store.getState().setOverlays({ barColors: { mode: 'category', field: { src: 'builtin', key: 'taskType' } } }));
   await expect.poll(screenColors).toMatchObject({ mode: 'category' });

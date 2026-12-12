@@ -47,7 +47,8 @@
     "completion": "Voltooid",
     "relationStyle": "Bepalend / niet-bepalend",
     "categoriesMore_one": "… en {{count}} categorie meer",
-    "categoriesMore_other": "… en nog {{count}} categorieën"
+    "categoriesMore_other": "… en nog {{count}} categorieën",
+    "criticalOutline": "Kritiek pad (rand)"
   },
   "tableHeaders": {
     "wbs": "WBS",
