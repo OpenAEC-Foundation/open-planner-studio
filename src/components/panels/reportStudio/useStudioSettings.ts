@@ -64,12 +64,11 @@ function applyStudioSettings(patch: ReportSettingsPatch) {
   if (!patch.zones) return patchReportSettings(patch);
   const state = useAppStore.getState();
   const { zones, ...others } = patch;
-  if (hasCustomZones(zones)) {
+  if (documentZones(state) || hasCustomZones(zones)) {
     state.setReportZones(zones);
     if (Object.keys(others).length) patchReportSettings(others);
     return;
   }
-  if (documentZones(state)) state.setReportZones(undefined);
   patchReportSettings(patch);
 }
 

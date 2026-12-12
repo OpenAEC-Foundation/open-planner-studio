@@ -27,7 +27,7 @@ export interface LegendEntry {
 
 export function reportLegend(
   options: PrintOptions, tasks: Task[], palette: BarPalette, context: BarColorContext,
-  visible: { weekend: boolean; holiday: boolean; status: boolean },
+  visible: { weekend: boolean; holiday: boolean; status: boolean; relations: boolean },
 ): LegendEntry[] {
   const lg = options.labels?.legend;
   const items: LegendEntry[] = [];
@@ -72,7 +72,7 @@ export function reportLegend(
       add('baseline', name ?? lg?.baseline ?? 'Baseline', 'baseline', printBaselineColor(slot));
     }
   }
-  if (options.showDeps && options.drivingSequenceIds) add('relations', lg?.relationStyle ?? 'Bepalend / niet-bepalend', 'relations', COLORS.dependency);
+  if (visible.relations && options.drivingSequenceIds) add('relations', lg?.relationStyle ?? 'Bepalend / niet-bepalend', 'relations', COLORS.dependency);
   return items;
 }
 

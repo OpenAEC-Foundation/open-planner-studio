@@ -29,7 +29,9 @@ const PAGES_PAD = 24;
 const PAGES_PAD_TOP = 30;
 const PX_PER_PT = 96 / 72;
 
-type PaperFit = { fit: 'page' | 'width' | 'row' } | { scale: number };
+export type PaperFit = { fit: 'page' | 'width' | 'row' } | { scale: number };
+
+export type PaperZoom = [PaperFit, (fit: PaperFit) => void];
 
 export interface FabZone { width: number; height: number }
 
@@ -44,9 +46,10 @@ function pct(v: number, of: number): string {
 const EMPTY_PAGES: ReadonlySet<number> = new Set();
 
 export function ReportPaperView({
-  paper, stale, loading, selected, onPick, regionLabel, columnLabel, status, actions, onVisible,
+  zoom, paper, stale, loading, selected, onPick, regionLabel, columnLabel, status, actions, onVisible,
   fabZone = null, hint, banner, notice,
 }: {
+  zoom: PaperZoom;
   paper: ReportPaperModel | null;
   stale: boolean;
   loading: boolean;
@@ -66,7 +69,7 @@ export function ReportPaperView({
   const wrapRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  const [fit, setFit] = useState<PaperFit>({ fit: 'page' });
+  const [fit, setFit] = zoom;
   const [hover, setHover] = useState<HoverState | null>(null);
   const pendingScroll = useRef<{ ratio: number; px: number; py: number } | null>(null);
 
@@ -124,7 +127,7 @@ export function ReportPaperView({
       pendingScroll.current = { ratio: target / prev, px, py };
     }
     setFit({ scale: target });
-  }, []);
+  }, [setFit]);
 
   const pendingPage = useRef<number | null>(null);
   const chooseFit = useCallback((mode: 'page' | 'width' | 'row') => {
@@ -133,7 +136,7 @@ export function ReportPaperView({
       pendingPage.current = node ? mostVisiblePage(node) : null;
     }
     setFit({ fit: mode });
-  }, []);
+  }, [setFit]);
 
   useLayoutEffect(() => {
     const node = viewportRef.current;
@@ -495,7 +498,7 @@ const PaperPage = memo(function PaperPage({
                 onClick={e => {
                   e.stopPropagation();
                   const rect = e.currentTarget.getBoundingClientRect();
-                  onKeyPick({ target: id, anchor: { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } });
+                  onKeyPick({ target: id, legend: id === 'footer' && !regions.bands.footer, anchor: { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } });
                 }}
               />
             );

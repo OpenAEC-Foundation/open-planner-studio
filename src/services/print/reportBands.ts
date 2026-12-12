@@ -76,12 +76,15 @@ function zoneBox(layout: BandLayout, pos: ZonePosition, box: BandBox, m: BandMet
   };
 }
 
-export function numberAnchor(zones: ReportZones, boxes: Record<ReportBand, BandBox>, m: BandMetrics): PageNumberAnchor | undefined {
+export function numberAnchor(zones: ReportZones, boxes: Record<ReportBand, BandBox>, m: BandMetrics, d: Draw2D): PageNumberAnchor | undefined {
   for (const band of ['header', 'footer'] as const) {
     const pos = ZONE_POSITIONS.find(key => zones[band][key] === 'pageNumber');
     if (!pos || !boxes[band].height) continue;
-    const { x, y } = zoneBox(zones[band], pos, boxes[band], m);
-    return { x, y, align: pos };
+    const { x, y, room } = zoneBox(zones[band], pos, boxes[band], m);
+    d.font = m.font(8);
+    const width = (text: string) => d.measureText(text).width / m.s(1);
+    const digitWidth = Math.max(...[...'0123456789'].map(width));
+    return { x, y, align: pos, room, digitWidth, separatorWidth: width(' / ') };
   }
   return undefined;
 }

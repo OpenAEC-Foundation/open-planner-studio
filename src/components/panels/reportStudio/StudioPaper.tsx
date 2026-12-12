@@ -2,7 +2,7 @@ import type { LegendEntry } from '@/services/print/reportLegend';
 import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useReportPaper, type ReportPaperInput } from './useReportPaper';
-import { ReportPaperView, type FabZone, type PaperPick, type PaperTarget } from './ReportPaperView';
+import { ReportPaperView, type FabZone, type PaperPick, type PaperTarget, type PaperZoom } from './ReportPaperView';
 
 export interface PaperInfo {
   totalPages: number;
@@ -25,6 +25,7 @@ export function samePaperInfo(a: PaperInfo | null, b: PaperInfo | null): boolean
 }
 
 interface StudioPaperProps {
+  zoom: PaperZoom;
   input: ReportPaperInput;
   loading: boolean;
   selected: { targets: PaperTarget[]; column?: string } | null;
@@ -41,7 +42,7 @@ interface StudioPaperProps {
 }
 
 export const StudioPaper = memo(function StudioPaper({
-  input, loading, selected, onPick, regionLabel, columnLabel, statusItems, actions, onInfo, fabZone, hint, banner, notice,
+  zoom, input, loading, selected, onPick, regionLabel, columnLabel, statusItems, actions, onInfo, fabZone, hint, banner, notice,
 }: StudioPaperProps) {
   const { t } = useTranslation('report');
   const visibleHint = useRef<readonly number[]>([0]);
@@ -78,6 +79,7 @@ export const StudioPaper = memo(function StudioPaper({
 
   return (
     <ReportPaperView
+      zoom={zoom}
       paper={paper}
       stale={stale}
       loading={loading}

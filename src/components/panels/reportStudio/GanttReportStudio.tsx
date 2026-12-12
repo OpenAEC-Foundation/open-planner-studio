@@ -57,7 +57,7 @@ import type { ResourceGanttReportOptions } from '@/utils/reportSettings';
 import { useReportColumnDomain } from './useReportColumnDomain';
 import { useDisplayDate } from '@/hooks/displayDate';
 import { BUILTIN_REPORT_COLUMNS, isDefaultReportColumns, reportColumnsFromGrid, reportColumnsNeedBuild, resolveReportColumns } from './reportColumns';
-import type { PaperPick, PaperTarget } from './ReportPaperView';
+import type { PaperPick, PaperTarget, PaperZoom } from './ReportPaperView';
 import { samePaperInfo, StudioPaper, type PaperInfo } from './StudioPaper';
 import { ColumnsEditor, type ReportColumnsSource } from './ColumnsEditor';
 import type { ColumnChooserLabels } from '@/components/task-grid/ColumnChooser';
@@ -115,7 +115,7 @@ const LAYOUT_BAR_KEYS: readonly StudioSettingKey[] = ['showDeps', 'showBaselineO
 
 interface PopoverState { step: StudioStepId; anchor: { x: number; y: number }; from: 'rail' | 'paper' }
 
-export function GanttReportStudio() {
+export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const { t } = useTranslation('report');
   const { t: tCommon, i18n } = useTranslation('common');
   const { t: tTask } = useTranslation('task');
@@ -1202,6 +1202,7 @@ export function GanttReportStudio() {
       {picker}
       <ZoneContext.Provider value={activeStep === 'headerFooter' ? zoneControls : null}>
         <StudioPaper
+          zoom={zoom}
           input={paperInput}
           loading={!fontReady || !options}
           selected={selected}

@@ -421,6 +421,9 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
     return [activeDocumentId, project.name, project.company, project.contact?.town, !!project.logo, ui.houseStyle];
   });
   const originalStyle = await projectStyle();
+  await pickStyle('ifc', await readFile(join(process.cwd(), 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8'));
+  await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Van Dijk Construction BV');
+  expect(await projectStyle()).toEqual(originalStyle);
   await pickStyle('ifc', 'invalid');
   await expect(headerPopover.locator('[data-ops-house-style-import] [role="status"]')).toContainText(/geldig|valid/);
   expect(await projectStyle()).toEqual(originalStyle);
@@ -490,6 +493,12 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(weekendKey).toHaveCount(0);
   await expect(page0.locator('text', { hasText: /^Made with Open Planner Studio by OpenAEC Foundation$/ })).toHaveCount(1);
   await chooseBand('footer');
+  await page.locator('[data-rs-option="show-footer"]').uncheck();
+  await expect(page.locator('[data-preview-page="0"] .rs-zone-on-paper[data-rs-band="footer"]')).toHaveCount(0);
+  await page.locator('[data-rs-region-button="footer"]').press('Enter');
+  await expect.soft(page.locator('[data-rs-segmented="legendMode"]')).toBeVisible();
+  await chooseBand('footer');
+  await page.locator('[data-rs-option="show-footer"]').check();
   await page.locator('.rs-zone-widths [data-rs-zone="center"]').click();
   await page.locator('[data-rs-field-choice] button').click();
   await page.locator('[role="option"][data-value="pageNumber"]').click();
@@ -543,8 +552,12 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(page0.locator('image')).toHaveCount(0);
   const pageCounter = page0.locator('text', { hasText: /^1 \/ 1$/ });
   await expect(pageCounter).toHaveAttribute('text-anchor', 'middle');
+  const widthFit = page.locator('[data-rs-zoom="width"]');
+  await widthFit.click();
   await page.locator('[data-ops-tab-index="1"]').click();
   await expect(lineOne).toHaveCount(1);
+  await expect.soft(widthFit).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-rs-zoom="page"]').click();
   await expect(page0.locator('image')).toHaveCount(2);
   await openStep(page, 'headerFooter');
   const resetBands = page.locator('[data-rs-step="headerFooter"] [data-rs-reset="headerFooter"]');
@@ -568,7 +581,11 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(lineOne).toHaveCount(1);
   await resetBands.click();
   await expect(weekendKey).toHaveCount(1);
-  await expect.poll(headerSlots).toMatchObject({ left: 'projectInfo', right: 'logo' });
+  await page.locator('[data-ops-tab-index="2"]').click();
+  await expect(page0.locator('text', { hasText: /^Ander werk$/ }).first()).toBeAttached();
+  await expect.soft(pageCounter).toHaveAttribute('text-anchor', 'middle');
+  await page.locator('[data-ops-tab-index="1"]').click();
+  await expect(weekendKey).toHaveCount(1);
 
   const refreshStored = (patch: Record<string, unknown>) => page.evaluate(next => {
     const oldValue = localStorage.getItem('ops-reportSettings');

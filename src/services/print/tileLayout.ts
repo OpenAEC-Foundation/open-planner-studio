@@ -36,6 +36,9 @@ export function pageImprint(layout: TileLayout) {
 const MAX_TIMELINE_COLUMNS = 32;
 
 export interface PageNumberAnchor {
+  room: number;
+  digitWidth: number;
+  separatorWidth: number;
   x: number;
   y: number;
   align: 'left' | 'center' | 'right';
@@ -44,7 +47,7 @@ export interface PageNumberAnchor {
 export function pageLabel(layout: TileLayout, pageIndex: number) {
   const text = `${pageIndex + 1} / ${layout.rows * layout.cols}`;
   const anchor = layout.pageNumber;
-  if (anchor) {
+  if (anchor && anchor.room * layout.scale >= anchor.separatorWidth + (text.length - 3) * anchor.digitWidth) {
     const win = pageWindows(layout, pageIndex).find(w => anchor.x >= w.srcX && anchor.x <= w.srcX + w.srcW
       && anchor.y >= w.srcY && anchor.y < w.srcY + w.srcH);
     if (win) return {

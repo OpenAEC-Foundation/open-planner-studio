@@ -987,7 +987,20 @@ export function renderReport(
     noneLabel: options.barColorNoneLabel ?? '(geen)',
   };
   const sheetWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
+  const rowIndexOf = new Map<string, number>();
+  const tasksById = new Map<string, Task>();
+  if (options.showDeps && sequences.length) {
+    printRows.forEach((row, i) => {
+      if (row.kind !== 'task' || !row.task) return;
+      rowIndexOf.set(row.task.id, i);
+      tasksById.set(row.task.id, row.task);
+    });
+  }
+  const visibleLinks = options.showDeps
+    ? sequences.filter(seq => rowIndexOf.has(seq.predecessorId) && rowIndexOf.has(seq.successorId))
+    : [];
   const legendEntries = reportLegend(options, printedTasks, pal, colorContext, {
+    relations: visibleLinks.length > 0,
     weekend: daysOff.some(d => !d.holiday), holiday: daysOff.some(d => d.holiday), status: !!statusLine,
   });
   const legend = legendRows(legendEntries, options, sheetWidth, m);
@@ -1014,7 +1027,7 @@ export function renderReport(
     : undefined;
   const result: RenderReportResult = {
     width: canvasWidth, height: canvasHeight, tableWidth: m.tableWidth, headerHeight: m.totalHeaderHeight,
-    footerHeight, legendHeight, legendEntries, pageNumber: numberAnchor(zones, boxes, m),
+    footerHeight, legendHeight, legendEntries, pageNumber: numberAnchor(zones, boxes, m, d2d),
     projectHeaderHeight: m.projectHeaderHeight,
     tableColumnBounds: cols.list.map(col => ({ key: col.key, x: col.x, w: col.w })),
     breakOffsets, ...(forcedBreakOffsets && forcedBreakOffsets.length > 0 ? { forcedBreakOffsets } : {}),
@@ -1369,12 +1382,7 @@ export function renderReport(
   }
 
   if (options.showDeps) {
-    const rowIndexOf = new Map<string, number>();
-    const tasksById = new Map<string, Task>();
-    printRows.forEach((r, idx) => {
-      if (r.kind === 'task' && r.task) { rowIndexOf.set(r.task.id, idx); tasksById.set(r.task.id, r.task); }
-    });
-    drawDependencies(d2d, m, tasksById, sequences, dateToX, rowToY, zoom, options, rowIndexOf,
+    drawDependencies(d2d, m, tasksById, visibleLinks, dateToX, rowToY, zoom, options, rowIndexOf,
       win ? (lo, hi) => rowDrawn(lo) || rowDrawn(hi) || (rowToY(lo) < win.y1 + m.rowHeight && rowToY(hi) + m.rowHeight > win.y0 - m.rowHeight) : undefined,
       windowed ? [m.tableWidth, canvasWidth] : undefined);
   }

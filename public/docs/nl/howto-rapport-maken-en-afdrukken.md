@@ -118,7 +118,7 @@ Sleep een vak op het papier naar een ander vak om de inhoud te wisselen. Dat kan
 
 Kies *Legenda*. *Automatisch* volgt de balkkleuren en symbolen van het rapport. Met *Zelf kiezen* kun je bijvoorbeeld de weekendstroken wel afdrukken en alleen hun uitleg weglaten. Kies *Balkkleuren* om de kleuren per resource te verklaren als je de balken op resource kleurt.
 
-De PDF bevat de eigen tekst en afbeeldingen. In de app blijven die samen met de indeling in het projecttabblad totdat je het project sluit. Ze komen niet in het projectbestand of in de rapporten van andere projecten. Je bedrijfslogo hoort wel bij het projectbestand.
+De PDF bevat de eigen tekst en afbeeldingen. In de app blijven die samen met de indeling in het projecttabblad totdat je het project sluit. Ook als je daarna de vakken wist of herstelt, verandert de indeling van andere projecten niet. Je bedrijfslogo hoort bij het projectbestand. Losse afbeeldingen en eigen tekst blijven daarbuiten.
 
 Met *Huisstijl bewerken* pas je de gegevens van dit project aan. Met *Huisstijl overnemen…* bekijk en kopieer je de huisstijl uit een ander project. Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
 

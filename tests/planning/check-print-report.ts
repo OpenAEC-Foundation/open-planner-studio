@@ -159,7 +159,10 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(texts.some(t => t.text.includes('Gefilterde taak')), 'boom-modus: alle taken zichtbaar (oud gedrag)');
 }
 {
-  const { paths } = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ rows: viewRows, showDeps: true }));
+  const { paths, dims } = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ rows: viewRows, showDeps: true, drivingSequenceIds: ['s1'] }));
+  ok(!dims.legendEntries?.some(item => item.group === 'relations'), 'geen relatie in de legenda als de opvolger buiten de afdruk valt');
+  const all = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ drivingSequenceIds: ['s1'] }));
+  ok(!!all.dims.legendEntries?.some(item => item.group === 'relations'), 'relatie in de legenda als beide taken worden afgedrukt');
   const depPaths = paths.filter(p => p.pts.length >= 3);
   ok(depPaths.length === 0, `volg-weergave: geen relatiepijlen naar onzichtbare endpoints (got ${depPaths.length})`);
 }

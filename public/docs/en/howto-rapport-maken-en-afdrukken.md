@@ -116,7 +116,7 @@ Drag one box onto another on the page to swap their contents. You can also use *
 
 Choose *Legend*. *Automatic* follows the colours and symbols of the report. With *Custom* you can keep the weekend shading and leave out its explanation. Choose *Bar colours* to explain the colours by resource when you colour the bars by resource.
 
-The PDF includes your text and images. The app keeps them and their layout in the project tab until you close the project. They stay out of the project file and other projects’ reports. Your company logo is part of the project file.
+The PDF includes your text and images. The app keeps them and their layout in the project tab until you close the project. Clearing or resetting the boxes in that tab leaves the layout in other projects unchanged. The project file stores your company logo. It excludes custom text and separate images.
 
 Use *Edit house style* to change this project’s details. Use *Copy house style…* to preview and copy a style from another project. See [Setting up a house style](docs://howto-huisstijl-instellen).
 

@@ -252,6 +252,18 @@ for (const [label, options] of variants) {
         `blad ${i + 1}: nummer in het gekozen vak of in de marge als de voet ontbreekt`);
     }
   }
+  const narrow = recordReportPaper([project.tasks.find(t => !t.childIds.length)!], [], project.calendar, 'Project', baseOptions({
+    paperSize: 'A4', orientation: 'landscape', autoFit: false, customZoom: 2, taskNameColumnWidth: 40,
+    tableColumns: [{ key: 'task.name', builtin: 'name' }], timeWindow: { from: '2026-03-02', to: '2026-03-03' },
+    projectAuthor: 'I', showLegend: false,
+    zones: {
+      header: { visible: false, left: 'empty', center: 'empty', right: 'empty', cuts: [33, 66] },
+      footer: { visible: true, left: 'pageNumber', center: 'author', right: 'empty', cuts: [12, 24] },
+    },
+  }), true, true, metrics);
+  const narrowNumber = pageLabel(narrow.layout, 0);
+  ok(narrowNumber.align === 'right' && narrowNumber.y > narrow.layout.pageHeightPt - narrow.layout.marginPt
+    && reportPageSvg(narrow.recording, narrow.layout, 0).includes('>1 / 1</text>'), 'paginanummer in de marge als het eigen vak te smal is');
   const annotated = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Project', baseOptions({
     paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, logo: wideLogo, showLegend: true,
     zones: {

@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAppStore } from '@/state/appStore';
 import { openFileDialog } from '@/services/fileAccess';
-import { binaryExtensions, readFormatForFile, readOptionsFor } from '@/services/formatRegistry';
+import { binaryExtensions, readFormatForFile } from '@/services/formatRegistry';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { logoDataUrl } from '@/services/houseStyle/logoImport';
 import { contactFooterLines, isEmptyHouseStyle, parseHouseStyle, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
@@ -11,7 +10,7 @@ type Preview = { name: string; style: HouseStyle };
 type ImportStatus = 'reading' | 'noStyle' | 'unreadableStyle';
 
 async function chooseHouseStyle(): Promise<Preview | null> {
-  const options = readOptionsFor(useAppStore.getState().ui.featureFlags);
+  const options = { ifcBytes: true };
   const file = await openFileDialog([{ name: 'IFC / IFCX', extensions: ['ifc', 'ifcx'] }], { binaryExtensions: binaryExtensions(options) });
   if (!file) return null;
   if (!/\.ifcx?$/i.test(file.name)) throw new Error('IFC / IFCX');

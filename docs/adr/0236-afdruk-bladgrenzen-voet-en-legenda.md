@@ -16,7 +16,8 @@ typelaag) krijgt geen eigen overgang, anders stond de typekop alleen op een verd
   zelf reizen met het project mee (ADR 1410). Er is geen extra bestandsformaat.
 - Zodra een vak een eigen tekst (maximaal twee regels en 58 tekens) of losse afbeelding bevat, hoort
   de hele vakindeling bij dat geopende document. `DocumentEntry.reportZones` houdt die indeling bij een
-  tabwissel vast. De indeling vervalt bij sluiten of vervangen van het document. Een stempel of revisietekst
+  tabwissel vast. Ook na wissen of herstellen van de vakken blijft de indeling lokaal tot het document sluit
+  of wordt vervangen. De zoomstand van het papier blijft bij een tabwissel behouden. Een stempel of revisietekst
   van de ene opdrachtgever kan zo niet op een rapport van een andere opdrachtgever terechtkomen.
   De losse afbeeldingen volgen de grenzen voor het bedrijfslogo. De PDF bevat de gekozen inhoud, zonder
   die op te nemen in apparaatinstellingen, de huisstijl of een projectbestand.
@@ -27,7 +28,7 @@ typelaag) krijgt geen eigen overgang, anders stond de typekop alleen op een verd
   `pageWindows` neemt op elk horizontaal blad de volledige stroken uit dezelfde bron, los van de herhaalde tabel.
   Zonder herhaling staan ze alleen op de eerste of laatste rij bladen.
 - De render kent het aantal pagina's nog niet. `pageLabel` plaatst na paginering het nummer `n / totaal` in
-  het gekozen vak of, als dat op het blad ontbreekt, rechts in de ondermarge. `pageImprint` houdt links in de
+  het gekozen vak of, als dat op het blad ontbreekt of te smal is, rechts in de ondermarge. `pageImprint` houdt links in de
   ondermarge van ieder blad één vaste Engelse vermelding. Beide gebruiken dezelfde positie op het papier en
   in beide PDF-routes. De tabelrapporten delen de marge. Hun tabelopmaak heeft geen Gantt-kop of -voet.
 - Zonder afgedrukte taak (en zonder tijdvak met rijen) tekent de render alleen een melding in een vak van 600 × 200 px,
