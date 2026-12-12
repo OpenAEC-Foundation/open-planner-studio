@@ -464,7 +464,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         },
       },
       create: async (place, created, bytes) => {
-        const fingerprintLater = writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write, bytes);
+        const fingerprintLater = writtenFingerprint(state, attempt.format, attempt.write, bytes);
         if (!(await place())) return false;
         const hashing = fingerprintLater?.() ?? null;
         const fingerprint = hashing instanceof Promise ? await hashing : hashing;
@@ -737,7 +737,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!(await confirmForeignChanges(state, write, questionFile, !sleeping))) return false;
       const ownVerified = ref && !handleRefused && !write.prepared ? verifiedKnownTarget(start, ref, state.ifcSource) : null;
       const bomData = ownBomVersion && !handleRefused && !write.prepared ? withUtf8Bom(writerData(write)) : null;
-      const bomHashing = bomData && write.bytes !== undefined ? writtenFingerprint(state.ui.featureFlags, format, write, bomData)?.() ?? null : null;
+      const bomHashing = bomData && write.bytes !== undefined ? writtenFingerprint(state, format, write, bomData)?.() ?? null : null;
       if (ref && await documentTargetCheck(state, write, true, {
         leaveContentToKnownTarget: !!ownVerified, ownKnown: ownVersion, securesSources: !!write.prepared,
       })(ref)) return false;
@@ -778,8 +778,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           };
           if (!settling && (ownVerified || (!write.prepared && guardedKnownTarget(start, ref))) && await refusedTarget()) return false;
           if (refuseChangedDocumentWrite(state, write)) return false;
-          const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(state.ui.featureFlags, format, write, bomData))
-            : writtenFingerprint(state.ui.featureFlags, format, write);
+          const fingerprintLater = bomData ? (bomHashing ? () => bomHashing : writtenFingerprint(state, format, write, bomData))
+            : writtenFingerprint(state, format, write);
           const place = async (pending: Promise<void> | null) => {
             const last = lastWriteCheck(state, write);
             let unsettled = false;
@@ -835,7 +835,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         await pushRecent(saved.outcome.ref, saved.outcome.name);
         return saved.committed;
       }
-      const hashing = writtenFingerprint(state.ui.featureFlags, format, write)?.() ?? null;
+      const hashing = writtenFingerprint(state, format, write)?.() ?? null;
       const outcome = await documentSaveDialog(state, write, proposedPlanName(state, format));
       if (!outcome) return false;
       if (write.prepared && outcome.viaDownload && ref?.kind === 'handle' && hasBuildingModel(state.ifcSource)) {
@@ -934,12 +934,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         return;
       }
       const own: SaveAsAttempt = { write, format: attemptFormat(state), missingSourceSaveAs };
-      const ownHashing = writtenFingerprint(state.ui.featureFlags, own.format, write)?.() ?? null;
+      const ownHashing = writtenFingerprint(state, own.format, write)?.() ?? null;
       const path = typeChoice ? await pickSavePath(defaultName, saveAsFileFilters(own.format)) : null;
       if (typeChoice && !path) return;
       const attempt = path ? await saveAsInFormat(state, own, path) : own;
       if (!attempt) return;
-      const hashing = attempt === own ? ownHashing : writtenFingerprint(state.ui.featureFlags, attempt.format, attempt.write)?.() ?? null;
+      const hashing = attempt === own ? ownHashing : writtenFingerprint(state, attempt.format, attempt.write)?.() ?? null;
       const outcome = await documentSaveDialog(state, attempt.write, defaultName, attempt.missingSourceSaveAs,
         path ? { path, format: attempt.format } : undefined);
       if (!outcome) return;
@@ -1043,11 +1043,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     confirmForeignChangesWrite,
     commitSavedDocument,
     settleFingerprintAfterExport: (documentId, written) => {
-      if (!ifcForeignContentEnabled(get().ui.featureFlags)) return undefined;
       const documentFields = (s: AppState) => s.activeDocumentId === documentId ? s
         : s.documents.find(document => document.id === documentId)?.payload;
       const content = documentContentOf(get(), documentId);
       const current = documentFields(get());
+      const autoSave = current?.knownTargetFingerprint?.autoSave;
+      if (!autoSave && !ifcForeignContentEnabled(get().ui.featureFlags)) return undefined;
       const ref = current?.knownTargetFingerprint ? saveTargetRef(current) : null;
       if (!content || !ref || ref.kind === 'site') return undefined;
       const own = ref;
@@ -1059,7 +1060,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const target = documentFields(s);
           const now = target ? saveTargetRef(target) : null;
           if (!target || !now || !sameFileRefSync(now, own) || !sameDocumentContent(s, content)) return;
-          target.knownTargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes) };
+          target.knownTargetFingerprint = { sha256, byteLength: bytes.byteLength, origin: 'written', ...bomMark(bytes), ...(autoSave ? { autoSave } : {}) };
           clearChangedOnDisk(s, documentId);
         });
       })();
