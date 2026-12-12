@@ -69,10 +69,29 @@ function realF5Shift(f: Fixture): number {
   return countShiftedTasks(f.S().tasks, times);
 }
 
-console.log('-- voorwaarde: de fixture opent in de modus met strookgetal 1 --');
+console.log('-- voorwaarde: de strook voorspelt welke losse taken F5 vervroegt --');
 {
   const f = fixture();
-  eq('v1 modus aan, niet verouderd, strook 1', [f.S().datesAsRecorded, f.S().scheduleStale, strip(f)], [true, false, 1]);
+  eq('v1 zoals opgeslagen: alleen R2 en R3 kunnen eerder beginnen',
+    [f.S().datesAsRecorded, f.S().scheduleStale, strip(f), f.S().recordedDates?.shiftedTaskIds], [true, false, 2, ['R2', 'R3']]);
+  eq('v2 de bewaarde startdatums staan nog in beeld', f.S().tasks.map(t => t.time.earlyStart.slice(0, 10)),
+    ['2026-01-05', '2026-02-09', '2026-03-02']);
+  eq('v3 F5 verschuift twee taken', realF5Shift(f), 2);
+  eq('v4 beide starten op de projectstart, de geplande start blijft bewaard',
+    f.S().tasks.slice(1).map(t => [t.time.earlyStart, t.time.scheduleStart]),
+    [['2026-01-05T08:00', '2026-02-02T08:00'], ['2026-01-05T08:00', '2026-03-02T08:00']]);
+}
+{
+  const f = fixture();
+  const times = f.S().recordedDates!.times;
+  const project = f.S().project;
+  f.S().applySchedulingSettings({
+    profile: project.schedulingProfile, options: { ...project.schedulingOptions, keepPlannedStartForAsap: true },
+  });
+  f.S().runCPM();
+  eq('v5 met geplande start verschuift alleen R2, van 9 naar 2 februari',
+    [countShiftedTasks(f.S().tasks, times), ...f.S().tasks.slice(1).map(t => t.time.earlyStart)],
+    [1, '2026-02-02T08:00', '2026-03-02T08:00']);
 }
 
 console.log('-- (a) actief document: bibliotheekkalender bewerken --');
@@ -113,7 +132,7 @@ console.log('-- (c) resolveDeviation(company): "Bibliotheekwaarden gebruiken" --
     cal.libraryOrigin = { ...cal.libraryOrigin!, syncedHash: 'lokaal-bewerkt' };
   });
   fridayOff(f);
-  eq('c0 voorwaarde: de afwijkende kopie is niet vanzelf ververst', [f.S().calendar.workDays, strip(f)], [[1, 2, 3, 4, 5], 1]);
+  eq('c0 voorwaarde: de afwijkende kopie is niet vanzelf ververst', [f.S().calendar.workDays, strip(f)], [[1, 2, 3, 4, 5], 2]);
   const datesBefore = shownDates(f);
   f.S().resolveDeviation({ kind: 'calendar', projectId: f.S().project.calendarId }, 'company');
   eq('c1 bibliotheekwaarden overgenomen', f.S().calendar.workDays, [1, 2, 3, 4]);
@@ -144,7 +163,7 @@ console.log('-- (e) hertelling met een solverfout: geen verzonnen meting --');
 {
   const f = fixture();
   const st = f.S();
-  eq('e0 voorwaarde: er is een meting', [st.recordedDates?.shifted, st.recordedDates?.shiftedTaskIds?.length], [1, 1]);
+  eq('e0 voorwaarde: er is een meting', [st.recordedDates?.shifted, st.recordedDates?.shiftedTaskIds?.length], [2, 2]);
   const [a, b] = st.tasks;
   const cyclus: Sequence[] = [
     { id: 'cyc-1', predecessorId: a!.id, successorId: b!.id, type: 'FINISH_START', lagDays: 0 },
