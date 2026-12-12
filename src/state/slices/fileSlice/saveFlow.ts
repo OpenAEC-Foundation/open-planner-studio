@@ -31,7 +31,7 @@ import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { changeSaving, clearChangedOnDisk, documentContentOf, ifcxSaveRevisionOf, sameDocumentContent, stampSaved, type DocumentContentRef } from '../../documentSaveState';
 import { otherDocumentAutoSaveQuestion, saveQuestionOpen } from '@/state/blockingDialogs';
-import { askIfcSchema, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
+import { askIfcSchema, ifcSchemaBlocksSilentWrite, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
 import { tightAnchorsIfSaved } from '../../dependentCandidates';
 import { askDependentAnchors } from '../../dependentAnchorQuestion';
 import { applyIfcSchemaChoice } from '../../ifcSchemaChoice';
@@ -980,7 +980,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       };
       if (refuseForeignDocumentWrite(state)) return null;
       const format = state.fileFormat;
-      if (state.xerArchiveIssue || state.ifcUnreadableJson?.length || ifcSchemaQuestionFor(state.project, state.ifcSource)
+      if (state.xerArchiveIssue || state.ifcUnreadableJson?.length || ifcSchemaBlocksSilentWrite(state.project, state.ifcSource)
         || (format === 'ifcx' ? carriesXerImport(state) || hasForeignContent(state.ifcSource) : state.ifcxReferences)) {
         notifyUnperformedSave(state);
         return null;

@@ -171,6 +171,26 @@ async function openAt(ref: import('@/services/fileAccess/fileAccessTypes').FileR
   assert(opened.ifcSource || opened.knownTargetFingerprint?.plainStep, 'echte bytes-openroute afgerond');
   return store;
 }
+await check('reservekopie: ouder IFC-bestand bewaart de openstaande schemakeuze en de laatste wijzigingen', async () => {
+  const path = join(dir, 'oud.ifc'), ipc = desktop();
+  try {
+    const data = new Uint8Array(readFileSync(join(root, 'tests/planning/fixtures/ifc-arity-oude-writer.ifc')));
+    const { store } = await openInStore(data, 'oud.ifc', {});
+    const s = store.getState(), task = s.tasks[0].id;
+    assert.equal(s.project.ifcSchemaUnconfirmed, 'IFC4X3');
+    s.updateTask(task, { name: 'Nieuwe afspraak' });
+    const before = preserved(store);
+    ipc.choose(path);
+    assert(await s.saveDocumentBackup(s.activeDocumentId));
+    unchanged(store, before);
+    assert.equal(store.getState().project.ifcSchemaUnconfirmed, 'IFC4X3');
+    const reopened = (await openInStore(new Uint8Array(readFileSync(path)), 'kopie.ifc', {})).store.getState();
+    assert.equal(reopened.project.ifcSchemaUnconfirmed, 'IFC4X3');
+    assert.equal(reopened.tasks.length, s.tasks.length);
+    assert.equal(reopened.tasks.find(t => t.id === task)?.name, 'Nieuwe afspraak');
+  } finally { ipc.dispose(); }
+});
+
 await check('reservekopie: slapend document met model en onopgeslagen duur, nooit vervangen of een verouderde kopie accepteren', async () => {
   const ipc = desktop(), file = join(dir, 'reservekopie.ifc'), path = join(dir, 'hoofdplanning.ifc');
   try {
