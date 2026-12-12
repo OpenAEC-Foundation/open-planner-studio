@@ -66,7 +66,8 @@ interface Source extends WeeklySheet {
 }
 
 export function WeeklyDialog() {
-  const { t } = useTranslation();
+  const { t } = useTranslation('common');
+  const { t: tTask } = useTranslation('task');
   const [source, setSource] = useState<Source>();
   const [order, setOrder] = useState<DateOrder | ''>('');
   const [plan, setPlan] = useState<WeeklyPlan>();
@@ -81,9 +82,9 @@ export function WeeklyDialog() {
   const mapping = source?.mapping;
   const fields = useMemo(() => source ? [...source.fields, ...source.added] : [], [source]);
   const labels = new Map(fields.map(field => [textRole(field), field.name]));
-  labels.set('name', t('task:table.name'));
-  labels.set('start', t('task:table.start'));
-  labels.set('finish', t('task:table.finish'));
+  labels.set('name', tTask('table.name'));
+  labels.set('start', tTask('table.start'));
+  labels.set('finish', tTask('table.finish'));
   const valid = mapping && validMapping(mapping, fields);
   const total = plan?.changes.filter(row => 'task' in row).length ?? 0;
   const loadSheet = (sheet: WeeklySheet) => {
@@ -194,7 +195,7 @@ export function WeeklyDialog() {
             <select className={selectClass} data-weekly-target value={mapping.target} disabled={mapping.key < 0}
               onChange={event => update({ target: event.target.value })}>
               <option value="">{t('weekly.choose')}</option>
-              <option value="wbs">{t('task:table.wbs')}</option>
+              <option value="wbs">{tTask('table.wbs')}</option>
               {options(source.headers[mapping.key])}
             </select>
           </label>
