@@ -23,7 +23,7 @@ const LEVELING = objectOf({
   resources: optional(arrayOf(objectOf({ resourceId: required(TEXT), maxUnitsPerHour: optional(REAL) }))),
 } satisfies Record<keyof LevelingSettings, IfcxMember>);
 
-const PROJECT_OPTIONS = objectOf({
+const ORIGINAL_OPTIONS = {
   lagCalendar: optional(enumOfTable(LAG_CALENDARS)),
   criticalDefinition: optional(objectOf({
     mode: required(enumOfTable(CRITICAL_MODES)), threshold: optional(REAL), thresholdHours: optional(REAL),
@@ -39,7 +39,14 @@ const PROJECT_OPTIONS = objectOf({
   p6CompletedLateFromRemainingWindow: optional(BOOLEAN),
   startToStartLagFrom: optional(enumOfTable(START_TO_START_LAG_FROM)),
   leveling: optional(LEVELING),
-} satisfies Record<ProjectOptionKey, IfcxMember>);
+} satisfies Record<Exclude<ProjectOptionKey, 'keepPlannedStartForAsap'>, IfcxMember>;
+
+const PROJECT_OPTIONS = objectOf({ ...ORIGINAL_OPTIONS, keepPlannedStartForAsap: optional(BOOLEAN) });
+const ORIGINAL_PROJECT_OPTIONS = objectOf(ORIGINAL_OPTIONS);
+
+export function withoutAsapOption(field: DocumentField): DocumentField {
+  return field.key === 'schedulingOptions' ? { ...field, value: ORIGINAL_PROJECT_OPTIONS } : field;
+}
 
 const CONVENTION_OVERRIDES = {
   milestoneWithoutPredecessorAtDayEnd: optional(BOOLEAN),

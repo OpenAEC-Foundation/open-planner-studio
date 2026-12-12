@@ -5,6 +5,7 @@ import { createTaskGridAdapter, type TaskGridAdapter } from '@/engine/taskGrid/t
 import { commitTaskCellEditorValue } from '@/components/task-grid/TaskCellEditor';
 import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import { builtInProfile } from '@/engine/scheduler/conventions/registry';
 import { varianceWorkDays } from '@/engine/variance';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { shownStart } from '@/utils/taskDates';
@@ -89,6 +90,53 @@ function setup(): { a: string; b: string } {
   S().runCPM();
   clearNotices();
   return { a, b };
+}
+
+{
+  const { a, b } = setup();
+  S().applySchedulingSettings({ profile: builtInProfile('p6'), options: undefined });
+  S().setProject({ statusDate: '2026-06-01' });
+  const changeDuration = (days: number) => {
+    S().updateTask(a, { time: { ...task(a).time, scheduleDuration: days } });
+    S().recalculate();
+    return shownStart(task(b));
+  };
+  type(b, 'task.time.start', '15-06-2026');
+  S().recalculate();
+  eq('P6: afspraak blijft gelden', shownStart(task(b)), '2026-06-15T07:00');
+  S().updateTask(b, {
+    constraint: { type: 'ASAP' },
+    time: { ...task(b).time, scheduleFinish: '2026-06-17T16:00' },
+  });
+  S().recalculate();
+  eq('P6: zonder afspraak mag de montage op 8 juni beginnen', shownStart(task(b)), '2026-06-08T07:00');
+  eq('P6: de montage schuift mee bij vertraging', changeDuration(15), '2026-06-22T07:00');
+  eq('P6: de montage kan ook weer terug', changeDuration(5), '2026-06-08T07:00');
+  eq('P6: de berekening overschrijft het eerdere plan niet', task(b).time.scheduleStart, '2026-06-15T07:00');
+  S().applySchedulingSettings({ profile: builtInProfile('p6'), options: { keepPlannedStartForAsap: true } });
+  eq('P6: op verzoek geldt de oorspronkelijke start', shownStart(task(b)), '2026-06-15T07:00');
+  eq('P6: een latere voorganger gaat voor', changeDuration(15), '2026-06-22T07:00');
+  eq('P6: terug tot de oorspronkelijke start', changeDuration(5), '2026-06-15T07:00');
+  const saved = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
+  S().applyOpenedImport(saved, { filePath: null, recompute: true });
+  eq('P6: na openen van het IFC geldt de bewaarde start', shownStart(task(b)), '2026-06-15T07:00');
+  S().applySchedulingSettings({ profile: builtInProfile('p6'), options: undefined });
+  eq('P6: na uitzetten geldt weer de voorganger', shownStart(task(b)), '2026-06-08T07:00');
+  S().updateTask(b, { time: { ...task(b).time, scheduleStart: '2026-06-09T07:00', scheduleFinish: '2026-06-11T16:00' } });
+  S().applySchedulingSettings({ profile: builtInProfile('p6'), options: { keepPlannedStartForAsap: true } });
+  eq('P6: de gekozen ondergrens geldt ook bij één dag verschil', shownStart(task(b)), '2026-06-09T07:00');
+  S().applySchedulingSettings({ profile: builtInProfile('p6'), options: undefined });
+  eq('P6: zonder de ondergrens kan de montage een dag eerder beginnen', shownStart(task(b)), '2026-06-08T07:00');
+  S().updateTask(b, { time: { ...task(b).time, scheduleStart: '2026-06-15T07:00', scheduleFinish: '2026-06-17T16:00' } });
+  type(a, 'task.time.start', '17-06-2026');
+  S().recalculate();
+  eq('P6: een zelf gekozen start zonder voorganger blijft staan', shownStart(task(a)), '2026-06-17T07:00');
+  eq('P6: die handmatige datum is een expliciete afspraak', task(a).constraint?.type, 'SNET');
+  S().updateTask(a, { constraint: { type: 'ASAP' } });
+  S().setProject({ statusDate: '2026-06-03' });
+  S().recalculate();
+  eq('P6: zonder voorganger of afspraak vanaf de statusdatum', shownStart(task(a)), '2026-06-03T07:00');
+  eq('P6: de oude start van de eerste taak begrenst de opvolger niet', shownStart(task(b)), '2026-06-10T07:00');
 }
 
 {

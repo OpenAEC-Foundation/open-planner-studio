@@ -38,6 +38,7 @@ import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/duratio
 import { isFiniteNumber } from '@/utils/guards';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { isHardPin } from '@/engine/scheduler/constraintValidation';
+import { asapFromNetwork, isUnstartedAsap } from './asap';
 
 import type { CPMResult, CpmLateFinishSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, TaskDateDriver, CPMTaskResult, ScheduleErrorInfo } from './cpmResultTypes';
 export type { CPMResult, CpmProjectEndSource, CpmFreeFloatSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, CPMTaskResult, ScheduleErrorCode, ScheduleErrorInfo } from './cpmResultTypes';
@@ -1407,6 +1408,11 @@ export class CPMSolver {
     return result;
   }
 
+  private asapRootStart(task: Task): Date | null {
+    if (!asapFromNetwork(this.options.schedulingOptions) || !isUnstartedAsap(task)) return null;
+    return this.projectStartRaw ?? (this.options.schedulingOptions.unstartedIgnoresStatusDate ? null : this.dataDate);
+  }
+
   private forwardProjectStart(): Date | null {
     let projectStart: Date | null = null;
     for (const t of this.tasks.values()) {
@@ -1415,7 +1421,8 @@ export class CPMSolver {
       const anchor = isZeroDurationMilestone(t) && !eng.hasOwnWorkBlocks && taskDurationUnit(t) !== 'hours'
         ? this.dayFirstBandStart(eng, parseInstant(t.time.scheduleStart))?.toISOString().slice(0, 16) ?? t.time.scheduleStart
         : t.time.scheduleStart;
-      const s = this.rootFloor(eng, anchor, isElapsedTask(t));
+      const base = this.asapRootStart(t);
+      const s = base ? this.snapOnOrAfter(eng, base) : this.rootFloor(eng, anchor, isElapsedTask(t));
       if (!projectStart || s < projectStart) projectStart = s;
     }
     return projectStart;
@@ -1494,8 +1501,7 @@ export class CPMSolver {
         const rootElapsed = isElapsedTask(task);
         const rawOwnAnchor = parseInstant(task.time.scheduleStart);
         const rootAnchorIsBandEnd = this.isExactBandEnd(cal, rawOwnAnchor);
-        const timephasedAnchorIsDegenerateResnap = !!task.timephasedStartAnchor && rootAnchorIsBandEnd;
-        const timephasedAnchor = timephasedAnchorIsDegenerateResnap ? undefined : task.timephasedStartAnchor;
+        const timephasedAnchor = rootAnchorIsBandEnd ? undefined : task.timephasedStartAnchor;
         timephasedFinishFloorIsDegenerateResnap = !!task.timephasedFinishFloor && rootAnchorIsBandEnd;
         earlyStart = rootElapsed
           ? parseInstant(task.time.scheduleStart)
@@ -1503,6 +1509,11 @@ export class CPMSolver {
             ? parseInstant(timephasedAnchor)
             : this.ownAnchor(cal, task.time.scheduleStart, task);
         driver = DRIVER.ownStart;
+        const base = this.asapRootStart(task);
+        if (base) {
+          earlyStart = this.snapOnOrAfter(cal, base);
+          driver = this.projectStartRaw ? DRIVER.projectStart : DRIVER.statusDate;
+        }
         if (this.dataDate && this.isUnstartedAlapPositionedFromSuccessors(task, cal)) {
           earlyStart = this.snapOnOrAfter(cal, this.dataDate);
           driver = DRIVER.statusDate;
@@ -1571,13 +1582,16 @@ export class CPMSolver {
           const plannedFinish = parseInstant(task.time.scheduleFinish);
           const p6InvertedFinishBoundary = isZeroDurationMilestone(task)
             && task.milestoneKind === 'FINISH' && plannedFinish < plannedFloor;
+          const asap = isUnstartedAsap(task);
           const plannedWindowIsLater = p6InvertedFinishBoundary
             ? plannedFloor > earlyStart
             : plannedFloor.getTime() - earlyStart.getTime() > MS_PER_DAY
               && plannedFinish.getTime() - networkFinish.getTime() > MS_PER_DAY;
           const startedTaskSkipsFloor = this.options.schedulingOptions?.p6StartedTaskIgnoresPlannedStartFloor === true
             && !!task.time.actualStart && task.time.completion < 1;
-          const alapSkipsFloor = this.isUnstartedAlapPositionedFromSuccessors(task, cal);
+          const floorApplied = asap
+            ? this.options.schedulingOptions.keepPlannedStartForAsap === true && plannedFloor > earlyStart
+            : plannedWindowIsLater && !startedTaskSkipsFloor && !this.isUnstartedAlapPositionedFromSuccessors(task, cal);
           if (
             task.p6ActivityType !== undefined
             && task.p6ExplicitTargetWindow === true
@@ -1605,14 +1619,14 @@ export class CPMSolver {
                 targetStart: plannedFloor.toISOString().slice(0, 16),
                 targetFinish: plannedFinish.toISOString().slice(0, 16),
                 plannedWindowIsLater,
-                floorApplied: plannedWindowIsLater && !startedTaskSkipsFloor && !alapSkipsFloor,
+                floorApplied,
                 boundarySource,
                 ...(drivingSequence ? { boundarySequenceId: drivingSequence.id } : {}),
                 ...(drivingPredecessor ? { boundaryPredecessorTaskCode: drivingPredecessor.wbsCode } : {}),
               };
             }
           }
-          if (plannedWindowIsLater && !startedTaskSkipsFloor && !alapSkipsFloor) earlyStart = plannedFloor;
+          if (floorApplied) earlyStart = plannedFloor;
         }
         if (rawMax && projectStart && rawMax < projectStart) {
           for (const seq of preds) {

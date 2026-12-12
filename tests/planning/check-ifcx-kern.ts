@@ -944,6 +944,7 @@ function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
     schedulingOptions: {
       lagCalendar: 'predecessor', criticalDefinition: { mode: 'totalFloat', threshold: 1, thresholdHours: 4 }, totalFloatMode: 'smallest',
       makeOpenEndedCritical: true, useExpectedFinishDates: true, useProjectEndDateForFloat: true, nearCriticalThreshold: 2,
+      keepPlannedStartForAsap: true,
       floatPaths: { enabled: true, method: 'FREE_FLOAT', maxPaths: 3 }, p6CompletedLateFromRemainingWindow: true, startToStartLagFrom: 'actualStart',
       leveling: {
         preserveScheduledDates: true, levelAllResources: false, priority: [{ field: 'priority', direction: 'DESC' }],
@@ -2272,6 +2273,28 @@ test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent
     assert.equal(wrongVersion.place?.field, 'formatVersion');
   }
   assert.equal(entryWith(plainDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.0.0');
+});
+
+test('een bewaarde vroegste start in het P6-profiel overleeft het openen als IFCX en STEP', () => {
+  const key = 'openaec::ops::document';
+  const plain = datePlan();
+  for (const enabled of [false, true]) {
+    const project: Project = {
+      ...plain.project, schedulingProfile: { id: 'p6', baseId: 'p6', name: '', overrides: {} },
+      schedulingOptions: { lagCalendar: 'predecessor', keepPlannedStartForAsap: enabled },
+    };
+    const input = { ...plain, project };
+    const text = writeIfcx(input, CLOCK);
+    const document = documentOf(text);
+    const fields = entryWith(document, key).attributes[key];
+    assert.equal(fields.formatVersion, '1.6.0');
+    assert.deepEqual(ifcxSchemaProblems(document), []);
+    const back = readIfcx(encode(text));
+    assert.equal(back.project.schedulingOptions?.keepPlannedStartForAsap, enabled);
+    assertAsStep(back, input);
+    fields.formatVersion = '1.5.0';
+    assert.equal(readError(JSON.stringify(document)).place?.field, 'formatVersion');
+  }
 });
 
 for (const fixture of FIXTURES) {

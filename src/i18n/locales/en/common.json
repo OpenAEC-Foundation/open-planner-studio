@@ -1753,7 +1753,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Planned start as an extra floor",
-      "help": "The planned start acts as a floor once both start and finish lie more than one calendar day later than the network allows. For a finish milestone with planned finish before planned start, a later planned start suffices. Excludes an in-progress task when “Planned start is not a floor for a task in progress” is on, and an unstarted ALAP task positioned from its successors. Does not require XER provenance."
+      "help": "For unstarted As Soon As Possible tasks, ‘Keep the planned start from the file’ determines whether this date applies. For other tasks the planned start is a lower bound when both dates are more than one calendar day later than calculated. A later start alone suffices for finish milestones with reversed dates. Tasks in progress and As Late As Possible tasks have separate rules."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Finish milestone as a boundary window",
@@ -1927,7 +1927,9 @@
       "days_one": "{{count}} work day",
       "days_other": "{{count}} work days",
       "tfAuto": "Automatic"
-    }
+    },
+    "keepPlannedStart": "Keep the planned start from the file",
+    "keepPlannedStartHint": "By default, unstarted As Soon As Possible tasks can move earlier. Select this to use their planned start as the earliest allowed date."
   },
   "dialogHelp": {
     "button": "Help on this topic",

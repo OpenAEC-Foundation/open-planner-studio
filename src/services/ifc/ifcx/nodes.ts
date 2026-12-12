@@ -12,6 +12,7 @@ import {
   BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELINE_TASK_KEYS_CARRIED, BASELINE_VALUE_1_0,
 } from './fields/baselineFields';
 import { HOUSE_STYLE_KEYS } from './fields/houseStyleFields';
+import { withoutAsapOption } from './fields/schedulingFields';
 
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
@@ -149,14 +150,16 @@ export interface SchemaChoice {
   readonly canadianGeneration: boolean;
   readonly baselineCosts: boolean;
   readonly houseStyle: boolean;
+  readonly asapOption: boolean;
 }
 
-const DOCUMENT_VALUE_WITHOUT_HOUSE_STYLE = objectOf(membersOf(DOCUMENT_FIELDS.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key))));
-
 function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: SchemaChoice): IfcxValue {
+  if (name === ATTRIBUTE.document) {
+    const fields = choice.houseStyle ? DOCUMENT_FIELDS : DOCUMENT_FIELDS.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key));
+    return objectOf(membersOf(choice.asapOption ? fields : fields.map(withoutAsapOption)));
+  }
   if (name === ATTRIBUTE.opsCalendar && !choice.canadianGeneration) return CALENDAR_VALUE_1_0;
   if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;
-  if (name === ATTRIBUTE.document && !choice.houseStyle) return DOCUMENT_VALUE_WITHOUT_HOUSE_STYLE;
   return value;
 }
 

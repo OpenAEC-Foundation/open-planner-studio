@@ -56,7 +56,8 @@ import {
   type GanttRenderOptionsSourceInput,
 } from './ganttRenderOptions';
 import { buildTrace } from '@/engine/taskGrid/trace';
-import { isLooseDayEndMilestone, predecessorDrivenTaskIds } from '@/engine/startEditConstraint';
+import { calculatedStartIds, isLooseDayEndMilestone } from '@/engine/startEditConstraint';
+import { asapFromNetwork } from '@/engine/scheduler/asap';
 import { useGanttRendererHost, useGanttRendererRefs } from './hooks/useGanttRendererHost';
 import { useGanttViewportCoordinator } from './hooks/useGanttViewportCoordinator';
 import { useGanttHistogramInteraction } from './hooks/useGanttHistogramInteraction';
@@ -125,10 +126,6 @@ export function GanttCanvas({
   const notify = useAppStore(s => s.notify);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
-  const isStartDrivenByPredecessor = useCallback(
-    (taskId: string) => predecessorDrivenTaskIds(tasks, allSequences).has(taskId),
-    [tasks, allSequences],
-  );
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const splitMode = useAppStore(s => s.ui.showSplitMode);
   const setTaskSplits = useAppStore(s => s.setTaskSplits);
@@ -177,6 +174,10 @@ export function GanttCanvas({
   const statusDate = useAppStore(s => s.project.statusDate);
   const schedulingProfile = useAppStore(s => s.project.schedulingProfile);
   const projectSchedulingOptions = useAppStore(s => s.project.schedulingOptions);
+  const isStartDrivenByPredecessor = useCallback(
+    (taskId: string) => calculatedStartIds(tasks, allSequences, { schedulingProfile, schedulingOptions: projectSchedulingOptions }).has(taskId),
+    [tasks, allSequences, schedulingProfile, projectSchedulingOptions],
+  );
   const looseDayEndMilestone = useCallback((taskId: string) => {
     const task = tasks.find(t => t.id === taskId);
     const dayEnd = effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions })
@@ -357,7 +358,9 @@ export function GanttCanvas({
     deriveScheduleDurationFromMinutes(task.time, hoursPerDay);
     settleNewTaskMeasure(task, state.project, false, hoursPerDay);
     seedNewHourTaskFinish(task, undefined, calendar);
-    addTaskAtEnd({ ...partial, time: task.time });
+    const constraint = asapFromNetwork(effectiveSchedulingOptions(state.project))
+      ? { type: 'SNET' as const, date: task.time.scheduleStart } : undefined;
+    addTaskAtEnd({ ...partial, time: task.time, constraint });
   };
   const revealTaskIfOffscreen = useCallback((task: Task) => {
     const canvas = canvasRef.current;

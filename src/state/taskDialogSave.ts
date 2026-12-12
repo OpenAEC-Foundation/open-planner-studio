@@ -7,7 +7,7 @@ import {
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
 import {
-  constraintBlockingStart, predecessorDrivenTaskIds, startConstraintAfterEdit,
+  constraintBlockingStart, calculatedStartIds, startConstraintAfterEdit,
 } from '@/engine/startEditConstraint';
 import { notifyStartEdit, type StartEditNotice } from '@/state/startConstraintNotice';
 import {
@@ -64,7 +64,7 @@ export interface TaskDialogSaveInput {
 const PROGRESS_KEYS = ['completion', 'actualStart', 'actualFinish'] as const;
 
 function planTaskDialogStart(
-  state: Pick<AppState, 'tasks' | 'sequences'>, editingTask: Task, draft: Task,
+  state: Pick<AppState, 'tasks' | 'sequences' | 'project'>, editingTask: Task, draft: Task,
   startDate: TaskDialogSaveInput['startDate'],
 ): { anchor?: string; constraint: Task['constraint']; notice?: StartEditNotice } {
   const unchanged = { constraint: draft.constraint };
@@ -79,7 +79,7 @@ function planTaskDialogStart(
   if (anchor === undefined) return unchanged;
   const explicitConstraint = JSON.stringify(draft.constraint) !== JSON.stringify(editingTask.constraint)
     || JSON.stringify(draft.constraint2) !== JSON.stringify(editingTask.constraint2);
-  const driven = !explicitConstraint && predecessorDrivenTaskIds(state.tasks, state.sequences).has(editingTask.id);
+  const driven = !explicitConstraint && calculatedStartIds(state.tasks, state.sequences, state.project).has(editingTask.id);
   const prospective = { ...editingTask, isHammock: draft.isHammock, time: timeBeforeProgress };
   const blocked = constraintBlockingStart(prospective, driven);
   if (blocked) return {

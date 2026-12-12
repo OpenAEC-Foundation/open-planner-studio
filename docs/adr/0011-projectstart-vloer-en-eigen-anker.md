@@ -32,3 +32,22 @@ dus een niet-bindende FF of SF laat de opvolger gewoon op de vloer staan.
   strengste grens. De vergelijking is op dag (`formatDate`), niet op moment.
 - `snapWorkInstantOnOrAfter` is de ene snapregel voor het anker, gedeeld met `projectStartAnchorClamp.ts`. Een kale
   datum zonder kalendersnap landt in een urenkalender op middernacht in plaats van op het eerste werkblok.
+
+## Zo vroeg mogelijk in het Primavera-profiel (#1674)
+
+Voor een automatisch geplande taak die nog moet beginnen en geen datumafspraak heeft, volgt de geplande start
+in Primavera P6 de berekende vroege start. Een aparte beperking *Start On or After* kan die datum wel begrenzen.
+Zie [Oracle over taakdatums](https://docs.oracle.com/cd/G48902_01/English/User_Guides/p6_pro_user/activity_dates.htm)
+en [Oracle over de vroegste start](https://docs.oracle.com/cd/G48902_01/client_help/en_US/start_on_or_after_constraint.htm).
+
+In een profiel met conventie A16 bepaalt de projectoptie `keepPlannedStartForAsap` of de geplande start van
+zo'n taak bij het doorrekenen als extra ondergrens geldt. Standaard rekent een taak zonder voorganger vanaf de
+projectstart, op de eigen kalender. De statusdatum blijft gelden volgens het profiel. Ook de ondergrens voor de
+opvolgers krijgt deze berekende start. Met de optie aan telt de oorspronkelijke datum ook bij een verschil van
+minder dan één dag. Een vertraging verandert de bewaarde start zelf nooit. Een start die de gebruiker daarna
+invult wordt een zichtbare afspraak *Start niet eerder dan*, ook als de eerste taak geen voorganger heeft.
+
+Deze uitzondering geldt voor gewone taken. Mijlpalen, taken met een eigen verdeling in de tijd, handmatig
+geplande taken, samenvattingen, hammocks, taken met voortgang en taken met een datumafspraak behouden hun regels.
+De keuze reist met het project mee in IFC en IFCX. De weergave van ingelezen datums blijft bij het openen gelijk
+tot de gebruiker om een herberekening vraagt.
