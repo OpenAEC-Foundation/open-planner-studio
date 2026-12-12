@@ -26,6 +26,17 @@ Node alleen volgens besluit 9, de lijst *Node-uitzondering voor de nachttaak* in
 ## Stappen
 
 ### 0. Markering
+Controleer vóór je een markering schrijft of de release merges naar main heeft gepauzeerd.
+
+```bash
+gh api repos/OpenAEC-Foundation/open-planner-studio/branches/main/protection/required_status_checks/contexts \
+  --jq '[.[] | select(startswith("ops-release/"))] | length'
+```
+
+Wacht bij een pauze zonder markering. Controleer om de vijf minuten tot de uitkomst 0 is.
+Bij een opvraagfout is de uitkomst onbekend. Probeer opnieuw en meld aan wrakko als de controle
+of de pauze na drie uur nog blokkeert. Laat de bescherming van main altijd intact.
+
 `M=~/.local/state/ops-nachtvertalingen/actief`. Bestaat `$M` en is hij jonger dan 24 uur: deze nacht
 slaat over (de vorige loopt nog). Ouder: meld het aan wrakko en ga door. Schrijf `date -Iseconds` in `$M`.
 Haal hem aan het eind altijd weg, ook bij vervallen of mislukken.
@@ -139,7 +150,11 @@ gh api "repos/OpenAEC-Foundation/open-planner-studio/commits/$HEAD/status" \
 
 Herhaal bij `missing`, `pending` of `error` om de twee minuten, maximaal drie uur. Bij `error` krijgt de reviewer
 tijd voor zijn herpoging. Ga alleen bij `success` door. Gebruik de afsluitroute bij `failure`, een opvraagfout,
-een verlopen wachttijd of een gewijzigde PR-head. Controleer bij succesvolle review vlak vóór de merge opnieuw de basis:
+een verlopen wachttijd of een gewijzigde PR-head.
+
+Controleer bij succesvolle review de mergepauze uit stap 0 opnieuw. Laat bij een pauze of onbekende
+uitkomst de groene PR open en wacht zoals in stap 0. Behoud nu wel de markering. Controleer na het
+wachten nogmaals de PR-head, groene CI en review en vlak vóór de merge de basis:
 
 ```bash
 git fetch origin &&
@@ -148,8 +163,10 @@ git fetch origin &&
 ```
 
 Is main verder, gebruik de afsluitroute met de reden "main is verder; de volgende nacht doet het opnieuw".
-Controleer na de mergepoging met `gh pr view "$NR" --json state` of de PR `MERGED` is. Gebruik de
-afsluitroute voor een nog open PR, met de foutreden, zodat de release er niet op blijft wachten.
+Controleer na de mergepoging met `gh pr view "$NR" --json state` of de PR `MERGED` is. Is de PR nog open,
+controleer dan eerst stap 0 opnieuw. Een pauze kan tijdens de mergepoging zijn begonnen. Wacht in dat geval
+met de PR open en herhaal de controles en mergepoging zodra main vrij is. Gebruik alleen bij een andere
+mergefout de afsluitroute met de foutreden.
 
 ### 8. Eind
 `git worktree remove "$W"` (na de merge of het sluiten), `rm -f "$M"`. Mislukte of vervallen de vorige

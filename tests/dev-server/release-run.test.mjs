@@ -52,6 +52,7 @@ function nep({ gh = [], git = [], run = [], http = {}, bestanden = {}, droog = f
       read: p => { if (!(p in bestanden)) throw new Error(`geen bestand ${p}`); return bestanden[p]; },
       readOrNull: p => bestanden[p] ?? null,
       write: (p, t) => { bestanden[p] = t; },
+      rename: (van, naar) => { bestanden[naar] = bestanden[van]; delete bestanden[van]; },
       mtimeMs: () => null,
       rm: p => { delete bestanden[p]; },
       copyDir: () => {},
@@ -467,6 +468,19 @@ test('release: herstel na een verloren GitHub-antwoord laat bestaande controles 
   slot.vereist.add('later-toegevoegd');
   hervatMerges(start());
   assert.deepEqual([...slot.vereist], ['review', 'andere-controle', 'later-toegevoegd']);
+  const vertraagd = start();
+  let toevoegen;
+  vertraagd.ghJson = args => {
+    if (!args.includes('POST')) return api(args);
+    toevoegen = () => api(args);
+    throw new Error('verbinding verbroken');
+  };
+  assert.throws(() => release(vertraagd), e => e.code === 'mergepauze');
+  assert.throws(() => hervatMerges(start()), e => e.code === 'mergepauze');
+  toevoegen();
+  assert.equal([...slot.vereist].some(c => c.startsWith('ops-release/')), true);
+  hervatMerges(start());
+  assert.deepEqual([...slot.vereist], ['review', 'andere-controle', 'later-toegevoegd']);
   slot.vereist.add('ops-release/andere-job');
   assert.throws(() => release(start()), e => e.code === 'mergepauze');
   assert.ok(slot.vereist.has('ops-release/andere-job'));
@@ -505,6 +519,14 @@ test('release: tijdens vertalen en hervatten mag alleen de goedgekeurde release-
   assert.throws(() => release(start(1)), e => e.code === 'vertalen');
   assert.equal(slot.magMergen('andere-pr'), false);
   assert.equal(slot.magMergen(head), false);
+  const fork = start(0);
+  fork.git = () => 'https://github.com/iemand/open-planner-studio.git';
+  assert.throws(() => release(fork), e => e.code === 'origin');
+  assert.equal(slot.magMergen('andere-pr'), false);
+  const andereKloon = start(0);
+  andereKloon.root = '/andere-kloon';
+  assert.throws(() => release(andereKloon), e => e.code === 'mergepauze');
+  assert.equal(slot.magMergen('andere-pr'), false);
   assert.throws(() => release(start(0)), /test stopt bij de merge/);
   assert.deepEqual([...slot.vereist], ['review', 'andere-controle']);
 });

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DroogStop, ReleaseStop, slotregel } from './uitkomst.mjs';
-import { release } from './stappen.mjs';
+import { controleerOrigin, release } from './stappen.mjs';
 import { hervatMerges } from './mergepauze.mjs';
 
 const REPO = 'OpenAEC-Foundation/open-planner-studio';
@@ -98,6 +98,7 @@ export function maakContext({ droog, scriptRoot, root, log }) {
       read: p => readFileSync(p, 'utf8'),
       readOrNull: p => (existsSync(p) ? readFileSync(p, 'utf8') : null),
       write: (p, tekst) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, tekst); },
+      rename: renameSync,
       mtimeMs: p => (existsSync(p) ? statSync(p).mtimeMs : null),
       rm: p => rmSync(p, { recursive: true, force: true }),
       copyDir: (van, naar) => cpSync(van, naar, { recursive: true, filter: bron => !bron.includes(`${join(van, '.git')}`) }),
@@ -131,11 +132,13 @@ function main(argv) {
   let uitkomst;
   let laat = () => {};
   try {
-    const root = resolve(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: scriptRoot, encoding: 'utf8' }).trim(), '..');
+    const cwd = argv[0] === '--vrijgeven' ? process.cwd() : scriptRoot;
+    const root = resolve(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim(), '..');
     if (!droog) laat = neemSlot(join(homedir(), '.local/state/ops-release/slot'));
     if (argv.length > 1 || (argv.length && !['--droog', '--vrijgeven'].includes(argv[0]))) throw new Error('onbekende releaseoptie');
     const ctx = maakContext({ droog, scriptRoot, root, log });
     if (argv[0] === '--vrijgeven') {
+      controleerOrigin(ctx);
       hervatMerges(ctx);
       uitkomst = 'eigen mergepauze opgeheven';
     } else {

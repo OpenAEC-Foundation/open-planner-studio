@@ -2,13 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { ReleaseStop, ReleaseTaak } from './uitkomst.mjs';
 
-const pad = ctx => join(ctx.home, '.local/state/ops-release/mergepauze');
+const pad = ctx => join(ctx.root, '.git/ops-release-mergepauze');
+const onbevestigd = ctx => pad(ctx) + '.onbevestigd';
 const endpoint = ctx => `repos/${ctx.repo}/branches/main/protection/required_status_checks/contexts`;
 const prefix = 'ops-release/';
 
-function eigenPauze(ctx) {
-  const naam = ctx.fs.readOrNull(pad(ctx));
+function eigenPauze(ctx, lijst) {
+  const wacht = ctx.fs.readOrNull(onbevestigd(ctx));
+  const naam = wacht ?? ctx.fs.readOrNull(pad(ctx));
   if (naam !== null && !/^ops-release\/[0-9a-f-]{36}$/.test(naam)) throw new ReleaseStop('mergepauze', 'onbekend lokaal pauzebestand');
+  if (wacht !== null) {
+    if (!lijst.includes(naam)) throw new ReleaseStop('mergepauze', `${naam} nog onbevestigd, bewaar de naam en herhaal --vrijgeven`);
+    ctx.fs.rename(onbevestigd(ctx), pad(ctx));
+  }
   return naam;
 }
 
@@ -22,18 +28,16 @@ function controles(ctx, methode, naam) {
 
 export function pauzeerMerges(ctx) {
   if (ctx.droog) return;
-  let naam = eigenPauze(ctx);
   const lijst = controles(ctx);
+  const naam = eigenPauze(ctx, lijst) ?? prefix + randomUUID();
   if (!lijst.includes('review')) throw new ReleaseStop('mergepauze', 'review is niet verplicht op main');
   if (lijst.some(c => c.startsWith(prefix) && c !== naam)) throw new ReleaseStop('mergepauze', 'andere release actief op main');
-  if (!naam) {
-    naam = prefix + randomUUID();
-    ctx.fs.write(pad(ctx), naam);
-  }
   ctx.mergepauze = naam;
   if (!lijst.includes(naam)) {
+    ctx.fs.write(onbevestigd(ctx), naam);
     const na = ctx.act(`merges naar main pauzeren (${naam})`, () => controles(ctx, 'POST', naam));
     if (!na.includes(naam) || !lijst.every(c => na.includes(c))) throw new ReleaseStop('mergepauze', 'GitHub bevestigt de mergepauze niet');
+    ctx.fs.rename(onbevestigd(ctx), pad(ctx));
   }
 }
 
@@ -48,11 +52,11 @@ export function laatReleaseDoor(ctx, head) {
 }
 
 export function hervatMerges(ctx) {
-  if (ctx.droog) return;
-  const naam = eigenPauze(ctx);
-  if (!naam) return;
+  if (ctx.droog || !(ctx.fs.exists(pad(ctx)) || ctx.fs.exists(onbevestigd(ctx)))) return;
+  let naam;
   try {
     const lijst = controles(ctx);
+    naam = eigenPauze(ctx, lijst);
     if (lijst.includes(naam)) {
       const na = ctx.act(`mergepauze opheffen (${naam})`, () => controles(ctx, 'DELETE', naam));
       if (na.includes(naam) || !lijst.every(c => c === naam || na.includes(c))) throw new Error('GitHub bevestigt het opheffen niet');
@@ -60,7 +64,8 @@ export function hervatMerges(ctx) {
     ctx.fs.rm(pad(ctx));
     ctx.mergepauze = null;
   } catch (err) {
-    throw new ReleaseStop('mergepauze', `${naam} mogelijk nog actief, voer --vrijgeven uit. ${err.message}`);
+    if (err instanceof ReleaseStop) throw err;
+    throw new ReleaseStop('mergepauze', `${naam ?? 'Pauze'} mogelijk nog actief, voer --vrijgeven uit. ${err.message}`);
   }
 }
 

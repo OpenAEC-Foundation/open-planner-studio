@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 if [[ $# != 1 || ( $1 != --uitbrengen && $1 != --droog && $1 != --vrijgeven ) ]]; then
   echo 'Gebruik --uitbrengen, --droog of --vrijgeven' >&2
   exit 1
@@ -16,7 +16,11 @@ if ! flock -n 9; then
   echo 'EXIT:2'
   exit 2
 fi
-if [[ ! -d "$S" ]]; then
+if [[ $1 == --vrijgeven ]]; then
+  S=$(mktemp -d "$STATE/herstel-XXXXXX")
+  trap 'rm -rf -- "$S"' EXIT
+  git -C "$REPO" archive origin/main scripts/release scripts/bump-version.js package.json | tar -x -C "$S"
+elif [[ ! -d "$S" ]]; then
   git -C "$REPO" worktree add --detach "$S" origin/main
 else
   common=$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)
@@ -33,7 +37,7 @@ fi
 LOG=$(mktemp "$STATE/run-$(date +%F-%H%M)-XXXXXX.log")
 echo "$LOG"
 status=0
-node "$S/scripts/release/run.mjs" "${args[@]}" > "$LOG" 2>&1 9>&- || status=$?
+node "$S/scripts/release/run.mjs" "${args[@]}" > "$LOG" 2>&1 || status=$?
 echo "EXIT:$status" >> "$LOG"
 grep '^RELEASE-MELDING ' "$LOG" || true
 tail -n 2 "$LOG"

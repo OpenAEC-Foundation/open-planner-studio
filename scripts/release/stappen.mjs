@@ -577,12 +577,12 @@ function commitAlles(ctx, pad, bericht, tekstBasis = null) {
 }
 
 export function release(ctx) {
+  controleerOrigin(ctx);
   return metMergepauze(ctx, () => releaseStappen(ctx));
 }
 
 function releaseStappen(ctx) {
   const regels = [];
-  controleerOrigin(ctx);
   haal(ctx);
 
   wachtOpReparatie(ctx);

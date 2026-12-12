@@ -15,7 +15,8 @@ Onderhoud aan de skill, losse releases, CI-fixagents en agents voor codereview k
 Alleen in de eigen worktrees van de job onder `.claude/worktrees/`. Geen Node in de hoofdcheckout of een CI-fixworktree.
 De volledige lijst:
 
-- `node scripts/release/run.mjs` (ook `--droog` en `--vrijgeven`) vanuit `release-script`, een losse worktree op `origin/main`.
+- `node scripts/release/run.mjs` (ook `--droog`) vanuit `release-script`, een losse worktree op `origin/main`.
+  Voor `--vrijgeven` gebruikt de starter een tijdelijke kopie van het script uit `origin/main`.
   Het script gebruikt alleen ingebouwde modules; daar geen `npm ci`. Het draait zelf
   `node scripts/release-ci-check.mjs "$SHA"` en met `--browser`, vanuit dezelfde worktree.
 - In `release-werk` (de releasebranch, daarna los op de releasecommit), door het script:
@@ -148,15 +149,19 @@ maken geen pauze. Bij ontbrekende rechten of een onbekende pauze stopt de releas
 
 Alleen de gecontroleerde release-head krijgt deze status op groen, vlak vóór de squashmerge met
 `--match-head-commit`. De verplichte `review` blijft staan. De website heeft een eigen repository.
-De pauze blijft bij `RELEASE-TAAK vertalen` bewaard op aia09-mp50 in
-`~/.local/state/ops-release/mergepauze`. Herstart het script na het vertalen. Moet het wachten op een
+De pauze blijft bij `RELEASE-TAAK vertalen` bewaard in `.git/ops-release-mergepauze` van de hoofdcheckout
+op aia09-mp50. Herstart het script na het vertalen. Moet het wachten op een
 browserreparatie of een nachtvertaling, dan geeft het eerst main vrij om die PR te laten mergen.
 
 Bij afronding en bij een fout verwijdert het script uitsluitend zijn eigen status uit de verplichte
 controles. Bij een onderbreking of een netwerkfout kan die blijven staan. Controleer of de releasetaak
 nog werkt. Na afbreken gebruikt de eigenaar van de taak het [startblok](SKILL.md#starten-en-hervatten)
-met `--vrijgeven`. Dit ruimt alleen de eigen pauze op en begint geen release. Bewaar bij een fout het
-lokale bestand en meld de exacte statusnaam. Verwijder nooit alle controles of de bescherming van main.
+met `--vrijgeven`. Dit werkt ook bij lokale wijzigingen in `release-script` en begint geen release.
+Bewaar bij een fout het lokale bestand en meld de exacte statusnaam. De uitgang `.onbevestigd` betekent dat
+GitHub het toevoegen nog niet heeft bevestigd. Ook als de status nog ontbreekt kan de aanvraag onderweg
+zijn. Herhaal `--vrijgeven` zodra GitHub de status toont. Is de aanvraag aantoonbaar geweigerd, bewaar
+het bewijs en de naam bij het log en verplaats alleen dat onbevestigde bestand daarheen. Laat het bij
+twijfel staan en meld dit aan Ethan. Verwijder nooit alle controles of de bescherming van main.
 
 ## CI herstellen
 
