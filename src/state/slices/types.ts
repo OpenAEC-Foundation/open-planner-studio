@@ -1051,6 +1051,7 @@ export interface UIState {
   /** session — de openstaande vraag "alleen de planning" met haar reden (`services/ifc/planOnlyQuestion.ts`), of `null`.
    *  Het antwoord gaat via `state/planOnlyQuestionBridge.ts`. Een wachtende modale vraag: bevriest sneltoetsen. */
   pendingPlanOnlyQuestion: PlanOnlyReason | null;
+  pendingVariantDownload: string | null;
   pendingForeignChangesQuestion: ForeignChangesQuestion | null;
   foreignChangesQuestion: boolean;
   /** session — de uitleg na het openen van een ander formaat dan IFC (`FormatNoticeDialog`), of

@@ -21,6 +21,17 @@ export interface VariantLink {
   readonly modelOrigin: string | null;
 }
 
+type VariantDownloadAsker = (file: string) => Promise<boolean>;
+let confirmDownload: VariantDownloadAsker = () => Promise.resolve(false);
+
+export function setVariantDownloadAsker(ask: VariantDownloadAsker): void {
+  confirmDownload = ask;
+}
+
+export function askVariantDownload(file: string): Promise<boolean> {
+  return confirmDownload(file);
+}
+
 const savedOrigins = new WeakMap<IfcSource, string>();
 
 export function modelOrigin(source: IfcSource | null): string | null {
@@ -70,7 +81,7 @@ export function preparePromotion(
     || main.xerSourceArchive !== state.xerSourceArchive || main.project.id !== state.project.id
     || ifcFullWriteBlocked(state) || ifcFullWriteBlocked({ ...main, ui: state.ui })) return null;
 
-  const keepName = state.project.name === link.generatedName;
+  const keepName = state.project.name === link.generatedName || state.project.name === main.project.name;
   const sameMain = unchangedDocument(state, mainId), sameVariant = unchangedDocument(state, variantId);
   const current = (live: AppState) => live.activeDocumentId === variantId && activeVariant(live) === link
     && sameMain(live) && sameVariant(live) && !ifcFullWriteBlocked(live)

@@ -31,7 +31,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
     ui.pendingIfcSchemaQuestion !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingForeignChangesQuestion !== null ||
     // De vraag over te krappe ankers van afhankelijke projecten (stap 1.11) wacht op een keuze; de
     // opslaanroute houdt intussen de schrijfvergrendeling vast.
-    ui.pendingDependentAnchorWarning !== null ||
+    ui.pendingDependentAnchorWarning !== null || ui.pendingVariantDownload !== null ||
     // De sluitvraag ("wijzigingen opslaan?") is modaal, maar gebruikt geen `Dialog` en staat dus
     // niet op de dialoogstapel. Zonder deze vlag verwijderde Delete een taak terwijl de vraag
     // openstond, en zette *Opslaan* die verwijdering daarna in het bestand.
@@ -52,7 +52,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
  *  het wachten hangt dan aan het antwoord van de planner (#804 stap 3). */
 export function saveQuestionOpen(ui: UIState, savingDocumentId?: string): boolean {
   return ui.pendingSiteSave !== null || ui.pendingSiteOpen !== null || ui.pendingIfcSchemaQuestion !== null
-    || ui.pendingDependentAnchorWarning !== null || ui.pendingPlanOnlyQuestion !== null
+    || ui.pendingDependentAnchorWarning !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingVariantDownload !== null
     || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId));
 }
 

@@ -713,6 +713,8 @@
     "documents.variantUnavailable": "a88eebb5781d6cf4",
     "documents.variantStale": "00b25587396958ac",
     "documents.backupStopped": "83c845900e371580",
+    "documents.variantDownload": "80e1e6ff9229e264",
+    "documents.markSaved": "16bd506126121d97",
     "feedback.title": "cd26802616f396d1",
     "feedback.typeBug": "8c4c73dcbd5d3903",
     "feedback.typeFeature": "3c03fb56bf7a15fc",

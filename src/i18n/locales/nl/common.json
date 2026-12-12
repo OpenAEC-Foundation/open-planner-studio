@@ -875,7 +875,9 @@
     "checkDownload": "Ik heb gecontroleerd dat ‘{{file}}’ volledig is gedownload.",
     "variantUnavailable": "De oorspronkelijke hoofdplanning is gesloten of vervangen, of de bestanden zijn niet meer compatibel. Je kunt deze variant apart opslaan.",
     "variantStale": "De planning is gewijzigd of wordt opgeslagen. Er is niets vervangen. Probeer het opnieuw.",
-    "backupStopped": "Geen volledige reservekopie gemaakt. De hoofdplanning is niet vervangen."
+    "backupStopped": "Geen volledige reservekopie gemaakt. De hoofdplanning is niet vervangen.",
+    "variantDownload": "Controleer de download van de variant",
+    "markSaved": "Als opgeslagen markeren"
   },
   "feedback": {
     "title": "Feedback geven",

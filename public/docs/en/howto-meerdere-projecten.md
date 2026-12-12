@@ -29,7 +29,7 @@ If the tabs do not all fit in the width, two arrows appear between the tabs and 
 ### Trying a variant
 
 1. Open the main schedule, click the **+** next to the tabs and choose *Create variant*. The copy opens in its own tab with no save location and AutoSave off.
-2. Edit the copy. To compare dates, save a [baseline](docs://howto-baseline-opslaan-en-beheren) before making the copy. You can also save the variant separately. When saving a variant locally in the browser, each save downloads a separate copy. Check the download before closing the tab. To keep editing that file directly, open it with *Open* in a browser that supports local file access.
+2. Edit the copy. To compare dates, save a [baseline](docs://howto-baseline-opslaan-en-beheren) before making the copy. When you save a variant locally in the browser, each save downloads a separate copy. Check that the download finished, tick the box and choose *Mark as saved*. If you cancel, the tab stays open with your unsaved changes. To edit the file directly, open it with *Open* in a browser that supports local file access.
 3. To adopt the variant, open its tab, click **+** and choose *Use as main schedule*. Check both names. A warning appears if you have changed the main schedule since creating the variant. Replacing it discards those later changes.
 4. Click *Create backup*. Choose a new file name. In the browser, check that the download has finished and tick the box to confirm. The backup contains the entire current main schedule, including unsaved edits.
 5. Confirm with *Use as main schedule*. This replaces the whole schedule. The main schedule keeps its baselines and save location. Check the result and save it yourself. AutoSave is off.

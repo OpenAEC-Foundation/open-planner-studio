@@ -875,7 +875,9 @@
     "checkDownload": "I checked that “{{file}}” finished downloading.",
     "variantUnavailable": "The original main schedule was closed or replaced, or the files are no longer compatible. You can save this variant separately.",
     "variantStale": "The schedule changed or is being saved. Nothing was replaced. Try again.",
-    "backupStopped": "No full backup was made. The main schedule was left unchanged."
+    "backupStopped": "No full backup was made. The main schedule was left unchanged.",
+    "variantDownload": "Check the variant download",
+    "markSaved": "Mark as saved"
   },
   "feedback": {
     "title": "Send feedback",

@@ -375,14 +375,37 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
     Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: () => { throw new Error('folder picker'); } });
     Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: () => { throw new Error('save picker'); } });
   });
+  const closeVariant = async () => {
+    await page.locator('.ops-tab-group').filter({ has: page.locator(`[data-ops-tab="${copy.id}"]`) }).locator('.ops-tab-close').click();
+    await page.locator('[data-ops-close-choice="save"]').click();
+  };
+  const receipt = page.getByRole('checkbox', { name: /finished downloading/ });
+  const confirmDownload = page.getByRole('button', { name: 'Mark as saved' });
+  const dirty = () => page.evaluate(() => window.__OPS__!.store.getState().isDirty);
+  const unconfirmed = page.waitForEvent('download');
+  await closeVariant();
+  await (await unconfirmed).delete();
+  await expect(receipt).toBeVisible();
+  await expect(confirmDownload).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-ops-close-dialog]')).toBeHidden();
+  expect((await state(page)).activeDocumentId).toBe(copy.id);
+  expect(await dirty()).toBe(true);
   const downloadVariant = async (shortcut: string, task: string) => {
     const downloaded = page.waitForEvent('download');
-    await page.keyboard.press(shortcut);
+    if (shortcut !== 'close') await page.keyboard.press(shortcut);
+    else await closeVariant();
     const file = await downloaded;
     expect(Buffer.byteLength(file.suggestedFilename())).toBeLessThanOrEqual(240);
     expect(file.suggestedFilename()).toMatch(/ \(variant 2\)\.ifc$/);
     expect(readFileSync((await file.path())!, 'utf8')).toContain(task);
     expect(await page.evaluate(() => window.__OPS__!.store.getState().fileHandle)).toBeNull();
+    await expect(confirmDownload).toBeDisabled();
+    expect(await dirty()).toBe(true);
+    await receipt.check();
+    await confirmDownload.click();
+    if (shortcut !== 'close') await expect.poll(dirty).toBe(false);
+    else await expect.poll(() => state(page).then(s => s.documentIds)).not.toContain(copy.id);
   };
   await downloadVariant('Control+Shift+s', 'IFCTASK');
   await rename('Twee ploegen');
@@ -417,6 +440,9 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
   await page.keyboard.press('Control+y');
   await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Twee ploegen');
+  await page.locator(`[data-ops-tab="${copy.id}"]`).click();
+  await rename('Drie ploegen');
+  await downloadVariant('close', 'Drie ploegen');
   const chooser = page.waitForEvent('filechooser');
   await page.locator('button.ribbon-btn').filter({ hasText: /^Open$/ }).click();
   await (await chooser).setFiles({ name: saved.suggestedFilename(), mimeType: 'application/octet-stream', buffer: readFileSync((await saved.path())!) });

@@ -62,7 +62,7 @@ import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
 import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
-import { activeVariant, rememberSavedOrigin } from '../../planVariant';
+import { activeVariant, askVariantDownload, rememberSavedOrigin } from '../../planVariant';
 import { unchangedDocument } from '../../documentVersion';
 import { afterSourceSettled, untilSourceSettled } from '../../documentSource';
 
@@ -272,6 +272,14 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         get().notify(downloadCopyNotice(copy.name));
         notifyWritten(write.prepared, () => copy.name, true);
         return null;
+      }
+      if (copy?.viaDownload) {
+        const unchanged = unchangedDocument(snapshot, snapshot.activeDocumentId);
+        if (!(await askVariantDownload(copy.name))) return null;
+        if (!unchanged(get())) {
+          get().notify(SAVE_CHANGED_NOTICE);
+          return null;
+        }
       }
       return copy;
     }
@@ -864,7 +872,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         : commitSavedDocument(snapshotContent(state), state, localDestination(outcome, format), write.prepared, false, fingerprint);
       if (!sameDocumentContent(get(), snapshotContent(state))) return false;
       await pushRecent(outcome.ref, outcome.name);
-      if (!isTauri() && (!handleWriteFailed || outcome.viaDownload)) {
+      if (!isTauri() && !activeVariant(state) && (!handleWriteFailed || outcome.viaDownload)) {
         const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
         if (notice) get().notify(notice);
       }
@@ -968,7 +976,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (!sameDocumentContent(get(), snapshotContent(state))) return;
       await pushRecent(outcome.ref, outcome.name);
-      noticeIfDownloaded(outcome);
+      if (!activeVariant(state)) noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {
         notifySiteSaveError(err, siteName);

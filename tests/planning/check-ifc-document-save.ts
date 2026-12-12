@@ -301,6 +301,10 @@ await check('reservekopie: alleen opslaan geeft geen verlieswaarschuwing en de w
     store.getState().switchDocument(s.activeDocumentId);
     store.getState().setProject({ name: 'Nieuwe brugnaam' });
     store.getState().switchDocument(variant);
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
+    store.getState().setProject({ name: 'Eigen variantnaam' });
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, true);
+    store.getState().setProject({ name: 'Nieuwe brugnaam' });
     const promotion = store.getState().prepareVariantPromotion()!;
     assert.equal(promotion.changed, false);
     ipc.choose(join(dir, 'brug-backup.ifc'));
