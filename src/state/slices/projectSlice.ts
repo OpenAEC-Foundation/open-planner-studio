@@ -1,5 +1,5 @@
 import type { IfcSchemaId, Project, ProgressMode, ProjectContact, ProjectLogo, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
-import { normalizeContact } from '@/utils/houseStyle';
+import { normalizeContact, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
@@ -143,18 +143,9 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
     .some((k) => k !== 'modifiedAt' && !sameValue(current[k], updates[k]));
 }
 
-
-function projectHasUserData(project: Project): boolean {
-  return project.name !== '' || project.description !== '' || project.author !== '' || project.company !== ''
-    || project.contact !== undefined || project.logo !== undefined;
-}
-
-function isPristineDocument(st: {
-  tasks: readonly unknown[]; sequences: readonly unknown[]; resources: readonly unknown[];
-  filePath: string | null; isDirty: boolean; project: Project;
-}): boolean {
-  return st.tasks.length === 0 && st.sequences.length === 0 && st.resources.length === 0
-    && st.filePath === null && !st.isDirty && !projectHasUserData(st.project);
+function enteredProjectData(project: Project, appHouseStyle: HouseStyle): boolean {
+  return project.name !== '' || project.description !== '' || project.author !== ''
+    || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, appHouseStyle);
 }
 
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
@@ -379,7 +370,11 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   },
 
   createNewProject: (opts) => {
-    if (!isPristineDocument(get())) get().newDocument();
+    const st = get();
+    const pristine =
+      st.tasks.length === 0 && st.sequences.length === 0 && st.resources.length === 0 &&
+      st.filePath === null && !st.isDirty;
+    if (!pristine) get().newDocument();
 
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
@@ -425,7 +420,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = opts.phaseNames.length > 0;
+      payload.isDirty = opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
       payload.view.viewStartDate = proj.startDate;
       hydratePayload(s, payload);
       clearLibraryBoundarySignals(s);

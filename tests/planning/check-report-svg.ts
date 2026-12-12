@@ -3,14 +3,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixedScaleStartDayWidth, renderReport, REPORT_MIN_DAY_WIDTH, type PrintOptions, type RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerLayoutWidthFor, footerRelayoutWidth, reportTileInput } from '@/services/print/tileLayout';
+import { computeTileLayout, footerLayoutWidthFor, footerRelayoutWidth, pageWindows, reportTileInput } from '@/services/print/tileLayout';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import {
   clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, opToSvg, REPORT_PAGE_TEXT_RULE, reportFontClass, reportFontRule,
   SvgRecordingDraw2D, type SvgOp, type SvgTextMetrics,
 } from '@/services/pdf/svgDraw2d';
 import { createReportPaperRecorder, ganttTileOptions, recordReportPaper } from '@/services/print/reportPaperModel';
-import { hitPaperRegion, pageLabel, pageWindows, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
+import { hitPaperRegion, pageLabel, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ARABIC_REPORT_UNICODE_RANGE, reportFontStack } from '@/services/pdf/reportFont';
 import { layoutRuns } from '@/services/pdf/bidiShape';
@@ -209,6 +209,24 @@ for (const [label, options] of variants) {
   }
   const plainSheets = computeTileLayout(reportTileInput(expectedOps(renderWith({ ...wide, logo: undefined })).result, ganttTileOptions(wide, true, false)));
   ok(footerLayoutWidthFor(plainSheets) === undefined, 'zonder logo en zonder herhaalde voet blijft de render op volle breedte, zoals voorheen');
+
+  const wideLogo = { ...fixtureLogo('image/png'), width: 700, height: 100 };
+  const twoSheets = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
+    logo: wideLogo, logoPosition: 'right', logoSize: 'large',
+  }), true, true, metrics);
+  const logoBox = twoSheets.recording.ops.find(op => op.k === 'image')?.b;
+  ok(twoSheets.layout.cols === 2 && !!logoBox, `huisstijl, twee tijdlijnbladen: één logo over ${twoSheets.layout.cols} bladen`);
+  if (logoBox) {
+    for (let sheet = 0; sheet < twoSheets.layout.cols; sheet++) {
+      const touching = pageWindows(twoSheets.layout, sheet).filter(w => logoBox[2] > w.srcX && logoBox[0] < w.srcX + w.srcW
+        && logoBox[3] > w.srcY && logoBox[1] < w.srcY + w.srcH);
+      const whole = touching.filter(w => logoBox[0] >= w.srcX - 1e-6 && logoBox[2] <= w.srcX + w.srcW + 1e-6
+        && logoBox[1] >= w.srcY - 1e-6 && logoBox[3] <= w.srcY + w.srcH + 1e-6);
+      ok(touching.length === 1 && whole.length === 1,
+        `huisstijl, twee tijdlijnbladen: blad ${sheet + 1} toont het hele logo één keer en geen stuk ervan (${touching.length} vensters raken het, ${whole.length} heel)`);
+    }
+  }
 
   const longName = 'Nieuwbouw multifunctioneel gezondheidscentrum met parkeergarage en woningen, fase 2, aan de Rijksstraatweg te Wassenaar';
   const footerRun = expectedOps((mk) => renderReport(mk, project.tasks, project.sequences, project.calendar, longName,

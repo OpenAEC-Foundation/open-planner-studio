@@ -115,7 +115,8 @@ import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
-import { CONTACT_TEXT_KEYS, normalizeContact } from '@/utils/houseStyle';
+import { normalizeContact } from '@/utils/houseStyle';
+import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, type AddressType } from './organizationAddresses';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -553,12 +554,6 @@ interface Pairing {
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
  *  normalisatie `id`; een eigen owner history naast een gedeelde van de bron). */
-const ADDRESS_TYPES = ['IFCPOSTALADDRESS', 'IFCTELECOMADDRESS'] as const;
-const CONTACT_FIELDS = ['addressLines', ...CONTACT_TEXT_KEYS] as const;
-const ADDRESS_SLOT_FIELDS: Readonly<Record<typeof ADDRESS_TYPES[number], Readonly<Record<number, typeof CONTACT_FIELDS[number]>>>> = {
-  IFCPOSTALADDRESS: { 4: 'addressLines', 6: 'town', 8: 'postalCode', 9: 'country' },
-  IFCTELECOMADDRESS: { 3: 'phone', 6: 'email', 7: 'website' },
-};
 
 const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
@@ -2725,7 +2720,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
   if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
-    const slotField = ADDRESS_SLOT_FIELDS[type as typeof ADDRESS_TYPES[number]][arg];
+    const slotField = ADDRESS_SLOT_FIELDS[type as AddressType][arg];
     return field('contact') && (d.whole || (slotField !== undefined && field(`contact.${slotField}`))) ? 'contactgegevens' : undefined;
   }
   if (d.whole) return undefined;

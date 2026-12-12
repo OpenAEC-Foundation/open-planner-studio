@@ -881,6 +881,19 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
       eq(`${file}: de nieuwe plaats na heropenen`, (await openForeign(kept.bytes, `${file}.ifc`)).project.contact?.town, 'Gouda');
     }
   }
+  const townOnly = await editContact(read(`tests/fixtures/ifc-foreign/council/${file}.ifc`), { town: 'Delft' });
+  if (!townOnly?.ok) ok(`${file}: alleen de plaats Delft schrijft`, false);
+  else {
+    const boxed = text(townOnly.bytes).replace(/(=IFCPOSTALADDRESS\(\.OFFICE\.,\$,\$,\$,\$),\$,('Delft'),\$,/, "$1,'Postbus 12',$2,'Zuid-Holland',");
+    ok(`${file}: postbus en regio staan naast alleen een plaats`, boxed.includes("'Postbus 12','Delft','Zuid-Holland'"));
+    const cleared = await editContact(enc.encode(boxed), undefined);
+    if (!cleared?.ok) ok(`${file}: de plaats wissen schrijft (${cleared?.ok === false ? cleared.kinds.join(', ') : 'geen bron'})`, false);
+    else {
+      ok(`${file}: postbus en regio blijven staan als de plaats gewist is`,
+        /=IFCPOSTALADDRESS\(\.OFFICE\.,\$,\$,\$,\$,'Postbus 12',\$,'Zuid-Holland',\$,\$\);/.test(text(cleared.bytes)));
+      eq(`${file}: geen plaats na heropenen`, (await openForeign(cleared.bytes, `${file}.ifc`)).project.contact?.town, undefined);
+    }
+  }
 }
 
 // §4.4: de aanwezige velden in OPS_ProjectSettings winnen van de eigen werkplaneigenaar, ook bewust leeg.

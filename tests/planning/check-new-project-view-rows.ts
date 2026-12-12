@@ -1,9 +1,13 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checkVoltooid } from './checkKit';
 import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const diffs: string[] = [];
 let checks = 0;
 const eq = (label: string, got: unknown, want: unknown) => {
@@ -44,11 +48,14 @@ eq('06 leeg project: geen rijen', S().viewRows.length, 0);
     contact: { town: 'Gouda' }, logo: fixtureLogo('image/png'),
   });
   const eerste = H().activeDocumentId;
-  eq('07 huisstijl zonder fasen: in het lege tabblad', H().documents.length, leegDocs);
-  H().createNewProject({ name: 'Tweede', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [] });
-  eq('08 tweede nieuw project na een project zonder taken: nieuw tabblad', H().documents.length, leegDocs + 1);
+  eq('07 huisstijl zonder fasen: in het lege tabblad, en het document is gewijzigd', [H().documents.length, H().isDirty], [leegDocs, true]);
+  H().requestCloseDocument(eerste);
+  eq('08 sluiten vraagt eerst om op te slaan', [H().ui.pendingCloseDocId, H().documents.length], [eerste, leegDocs]);
+  H().setUI({ pendingCloseDocId: null });
+  const voorbeeld = readFileSync(join(ROOT, 'public/examples/03-kantoorgebouw-zuidas.ifc'), 'utf8');
+  eq('09 openen komt in een eigen tabblad', [await H().openExampleFromString(voorbeeld, 'zuidas'), H().documents.length], [true, leegDocs + 1]);
   H().switchDocument(eerste);
-  eq('09 het eerste project houdt zijn naam, plaats en logo',
+  eq('10 het eerste project houdt zijn naam, plaats en logo',
     [H().project.name, H().project.contact?.town, H().project.logo?.mime], ['Ziekenhuis', 'Gouda', 'image/png']);
   const naamloos = (contact?: typeof FIXTURE_CONTACT) => H().createNewProject({
     name: '', startDate: '2027-03-01', calendar: createDefaultCalendar(2027), phaseNames: [], ...(contact ? { contact } : {}),
@@ -56,11 +63,14 @@ eq('06 leeg project: geen rijen', S().viewRows.length, 0);
   H().newDocument();
   const blanco = H().documents.length;
   naamloos();
-  eq('10 een project zonder enig gegeven blijft vervangbaar', H().documents.length, blanco);
+  eq('11 een project zonder ingevoerde gegevens blijft ongewijzigd en vervangbaar', [H().documents.length, H().isDirty], [blanco, false]);
+  H().setUI({ houseStyle: { contact: FIXTURE_CONTACT } });
   naamloos(FIXTURE_CONTACT);
-  eq('11 de vervanging krijgt het tabblad', H().documents.length, blanco);
+  eq('12 alleen de standaardhuisstijl van de app: ongewijzigd', [H().documents.length, H().isDirty], [blanco, false]);
+  naamloos({ ...FIXTURE_CONTACT, town: 'Gouda' });
+  eq('13 een eigen plaats naast de standaard: gewijzigd, in hetzelfde tabblad', [H().documents.length, H().isDirty], [blanco, true]);
   naamloos();
-  eq('12 alleen contactgegevens: het volgende project krijgt een eigen tabblad', H().documents.length, blanco + 1);
+  eq('14 het volgende project krijgt een eigen tabblad', H().documents.length, blanco + 1);
 }
 
 if (diffs.length) {

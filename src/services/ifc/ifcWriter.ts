@@ -61,6 +61,7 @@ import {
   type ExactMinutesKey, type ExactMinutesRecord,
 } from './dayMeasureIo';
 import type { PerTaskWriteOptions } from './ifcPsets';
+import type { OrganizationAddressKind } from './foreign/organizationAddresses';
 
 export const WRITER_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCAPPLICATION', 'IFCOWNERHISTORY',
@@ -133,15 +134,15 @@ function ifcOptionalStr(value: string | undefined): string {
 }
 
 function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']): number[] {
-  const contact = normalizeContact(raw);
-  if (!contact) return [];
+  const contact = normalizeContact(raw) ?? {};
+  const kept = ctx.merge?.keptAddresses;
   const ids: number[] = [];
   const lines = contact.addressLines ?? [];
-  if (lines.length > 0 || contact.town || contact.postalCode || contact.country) {
+  if (lines.length > 0 || contact.town || contact.postalCode || contact.country || kept?.has('postal')) {
     ids.push(addLine(ctx, '_org_postal',
       `IFCPOSTALADDRESS(.OFFICE.,$,$,$,${ifcLabelList(lines)},$,${ifcOptionalStr(contact.town)},$,${ifcOptionalStr(contact.postalCode)},${ifcOptionalStr(contact.country)})`));
   }
-  if (contact.phone || contact.email || contact.website) {
+  if (contact.phone || contact.email || contact.website || kept?.has('telecom')) {
     ids.push(addLine(ctx, '_org_telecom',
       `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcLabelList([contact.phone])},$,$,${ifcLabelList([contact.email])},${ifcOptionalStr(contact.website)},$)`));
   }
@@ -235,6 +236,7 @@ export interface WriterMergeIds {
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
+  readonly keptAddresses?: ReadonlySet<OrganizationAddressKind>;
 }
 
 export interface SourceTaskTime {

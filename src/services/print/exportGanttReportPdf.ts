@@ -46,7 +46,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
   const exportRaster = (): Uint8Array => {
     const exportCanvas = document.createElement('canvas');
     const {
-      width: logicalWidth, height: logicalHeight, tableWidth, headerHeight, footerHeight, breakOffsets, forcedBreakOffsets, sheetBoundHeader,
+      width: logicalWidth, height: logicalHeight, tableWidth, headerHeight, footerHeight, breakOffsets, forcedBreakOffsets, sheetBoundHeader, projectHeaderHeight,
     } = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName, options, 1);
     const rasterTile: PaginateOptions = {
       paperSize: options.paperSize, orientation, mode,
@@ -57,6 +57,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
       breakOffsetsPx: breakOffsets,
       forcedBreakOffsetsPx: forcedBreakOffsets,
       sheetBoundHeader,
+      projectHeaderHeightPx: projectHeaderHeight,
     };
     const exportScale = computeHighResScale(logicalWidth, logicalHeight);
     renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName,

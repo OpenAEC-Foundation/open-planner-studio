@@ -12,7 +12,7 @@ import { appLog } from '@/services/debug/appLog';
 import type { Draw2D, ReportImage } from '@/services/pdf/draw2d';
 import { logoBytes } from '@/utils/houseStyle';
 import type { RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerRelayoutWidth, reportTileInput, type PaginateMode } from './tileLayout';
+import { computeTileLayout, footerRelayoutWidth, pageWindows, reportTileInput, type PaginateMode } from './tileLayout';
 import type { Orientation, PaperSize } from './paperSizes';
 
 interface VectorPaginateOptions {
@@ -204,8 +204,7 @@ export async function paginateVectorToPdfBytes(
   const texts = d2d.texts;
 
   const {
-    pageWidthPt: pageW, pageHeightPt: pageH, marginPt, scale, rows, cols, repeatHeaderPx, bodyTopPt,
-    repeatFooterPx, repeatFooterSrcY, footerTopPt, footerWindow,
+    pageWidthPt: pageW, pageHeightPt: pageH, marginPt, scale, rows, cols,
   } = layout;
 
   const ch = dims.height;
@@ -238,58 +237,44 @@ export async function paginateVectorToPdfBytes(
     pageOps.push(popGraphicsState());
   };
 
-  const printTopYUp = pageH - marginPt;
-  const bodyTopYUp = pageH - bodyTopPt;
-  const footerTopYUp = pageH - footerTopPt;
-
   const regularFk = fontkit.create(fontBytes.regular);
   const pageNumberFont = [...'0123456789 /'].every(c => regularFk.hasGlyphForCodePoint(c.codePointAt(0)!))
     ? undefined
     : await doc.embedFont(StandardFonts.Helvetica);
-  let pageIndex = 0;
-  for (const row of layout.bodyRows) {
-    for (const column of layout.columns) {
-      pageIndex++;
-      const page = doc.addPage([pageW, pageH]);
-      const leaf = page.node;
-      leaf.setXObject(PDFName.of('X0'), xobjRef);
-      for (const [key, ref] of Object.entries(resources.Font)) {
-        leaf.setFontDictionary(PDFName.of(key), ref);
-      }
-      for (const [key, ref] of Object.entries(resources.ExtGState)) {
-        leaf.setExtGState(PDFName.of(key), ref);
-      }
-
-      const pageOps: PDFOperator[] = [];
-
-      for (const win of column.xWindows) {
-        if (repeatHeaderPx > 0) {
-          drawTile(pageOps, win.srcX, 0, win.srcW, repeatHeaderPx, win.pageX, printTopYUp);
-        }
-        drawTile(pageOps, win.srcX, row.srcY, win.srcW, row.srcH, win.pageX, bodyTopYUp);
-      }
-      if (repeatFooterPx > 0) {
-        drawTile(pageOps, footerWindow.srcX, repeatFooterSrcY, footerWindow.srcW, repeatFooterPx, footerWindow.pageX, footerTopYUp);
-      }
-
-      const label = `${pageIndex} / ${totalPages}`;
-      const labelFont = pageNumberFont ?? regular;
-      const labelW = labelFont.widthOfTextAtSize(label, 8);
-      const labelX = (pageW - marginPt) - labelW;
-      const labelYUp = marginPt * 0.5;
-      if (pageNumberFont) leaf.setFontDictionary(PDFName.of(PAGE_NUMBER_FONT_KEY), pageNumberFont.ref);
-      pageOps.push(
-        setFillingRgbColor(0.6, 0.6, 0.6),
-        beginText(),
-        setFontAndSize(pageNumberFont ? PAGE_NUMBER_FONT_KEY : 'F0', 8),
-        setTextMatrix(1, 0, 0, 1, labelX, labelYUp),
-        showText(labelFont.encodeText(label)),
-        endText(),
-      );
-
-      const contentRef = doc.context.register(doc.context.contentStream(pageOps));
-      leaf.addContentStream(contentRef);
+  for (let pageIndex = 1; pageIndex <= totalPages; pageIndex++) {
+    const page = doc.addPage([pageW, pageH]);
+    const leaf = page.node;
+    leaf.setXObject(PDFName.of('X0'), xobjRef);
+    for (const [key, ref] of Object.entries(resources.Font)) {
+      leaf.setFontDictionary(PDFName.of(key), ref);
     }
+    for (const [key, ref] of Object.entries(resources.ExtGState)) {
+      leaf.setExtGState(PDFName.of(key), ref);
+    }
+
+    const pageOps: PDFOperator[] = [];
+
+    for (const win of pageWindows(layout, pageIndex - 1)) {
+      drawTile(pageOps, win.srcX, win.srcY, win.srcW, win.srcH, win.dstX, pageH - win.dstY);
+    }
+
+    const label = `${pageIndex} / ${totalPages}`;
+    const labelFont = pageNumberFont ?? regular;
+    const labelW = labelFont.widthOfTextAtSize(label, 8);
+    const labelX = (pageW - marginPt) - labelW;
+    const labelYUp = marginPt * 0.5;
+    if (pageNumberFont) leaf.setFontDictionary(PDFName.of(PAGE_NUMBER_FONT_KEY), pageNumberFont.ref);
+    pageOps.push(
+      setFillingRgbColor(0.6, 0.6, 0.6),
+      beginText(),
+      setFontAndSize(pageNumberFont ? PAGE_NUMBER_FONT_KEY : 'F0', 8),
+      setTextMatrix(1, 0, 0, 1, labelX, labelYUp),
+      showText(labelFont.encodeText(label)),
+      endText(),
+    );
+
+    const contentRef = doc.context.register(doc.context.contentStream(pageOps));
+    leaf.addContentStream(contentRef);
   }
 
   return doc.save();
