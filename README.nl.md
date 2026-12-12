@@ -48,7 +48,7 @@ Geïnstalleerde apps werken zichzelf bij als er een nieuwe versie is (Windows, m
 - **Rekenregels naar keuze.** Reken per project met de conventies van Primavera P6, Microsoft Project of Open Planner Studio.
 - **Gemaakt voor de bouw.** Feestdagen, bouwvak, werkkalenders, keuringsmomenten, fasering, resource-nivellering.
 - **MCP.** Een ingebouwde MCP-server laat een AI-assistent je planning lezen en bewerken, met veiligheidsschakelaars die jij beheert.
-- **Meertalig.** 28 talen, ook Arabisch en Perzisch (van rechts naar links).
+- **Meertalig.** 29 talen, ook Arabisch en Perzisch (van rechts naar links).
 
 ## Schermafbeeldingen
 
@@ -119,7 +119,7 @@ Zie [Een AI-assistent koppelen](public/docs/nl/howto-ai-assistent-koppelen.md) e
 - **Vijf suites** draaien achter `npm test`: `planning`, `library`, `mcp`, `dev-server` en `browser`.
 - CI draait de hele poort (`npm run verify`) bij elke pull request. Een rode suite blokkeert de deploy en de release.
 
-Bronnen van de aantallen: [`public/docs/manifest.json`](public/docs/manifest.json) (gepubliceerde artikelen; concepten tellen niet mee), [`src/i18n/locales.ts`](src/i18n/locales.ts) (28 talen), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) en de geregistreerde modules (41 tools). Voor planning en browser tellen de bestandspatronen hierboven.
+Bronnen van de aantallen: [`public/docs/manifest.json`](public/docs/manifest.json) (gepubliceerde artikelen; concepten tellen niet mee), [`src/i18n/locales.ts`](src/i18n/locales.ts) (29 talen), [`src/services/mcp/toolRegistry.ts`](src/services/mcp/toolRegistry.ts) en de geregistreerde modules (41 tools). Voor planning en browser tellen de bestandspatronen hierboven.
 
 ## Huidige beperkingen
 

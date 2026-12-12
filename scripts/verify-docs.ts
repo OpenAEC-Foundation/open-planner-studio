@@ -275,7 +275,7 @@ function checkAgentDocs(diffs: string[]): void {
   //     GEPARSED en als verzameling vergeleken. Bewust niet met `agents.includes('ko')`: een
   //     tweeletterige code komt overal als deelwoord voor ("ko" in "koppeling"), dus zo'n check
   //     slaagt altijd — vacuüm groen, precies de faalmodus die dit script hoort te vangen.
-  const listSpan = [...agents.matchAll(/`([a-z]{2}(?:,\s*[a-z]{2})+)`/g)]
+  const listSpan = [...agents.matchAll(/`([a-z]{2}(?:-[A-Z]{2})?(?:,\s*[a-z]{2}(?:-[A-Z]{2})?)+)`/g)]
     .map((m) => m[1].split(',').map((s) => s.trim()))
     .find((codes) => codes.length >= UI_LANGS.length - 2);
   if (!listSpan) {

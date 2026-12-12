@@ -61,7 +61,7 @@ eq('label Experimenteel alleen bij P6 XML en XER', EXPORT_FORMATS.filter(f => 'e
 // De tekst: elke taal heeft de sleutel, met beide invulplekken, en de oude sleutel is weg.
 const root = 'src/i18n/locales';
 const locales = readdirSync(root);
-eq('28 talen', locales.length, 28);
+eq('29 talen', locales.length, 29);
 for (const locale of locales) {
   const menu = JSON.parse(readFileSync(`${root}/${locale}/menu.json`, 'utf8')) as { export: Record<string, string> };
   const text = menu.export.profileHint ?? '';
