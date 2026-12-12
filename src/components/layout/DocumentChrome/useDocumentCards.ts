@@ -1,6 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { summaryProgressOf, taskWeightDays } from '@/engine/scheduler/summaryProgress';
+import { isHourModeCalendar } from '@/types/calendar';
+import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
+import { isLeafTask } from '@/utils/taskHierarchy';
 import { basename } from '@/utils/filePath';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import {
@@ -21,15 +25,22 @@ export interface DocumentCard {
   milestoneCount: number;
   criticalCount: number;
   endDate: string | null;
+  scheduleStale?: boolean;
+  statusDate?: string;
+  showStatusTime?: boolean;
+  completion?: number;
   thumb: ThumbBar[];
 }
 
-export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
+export function useDocumentCards(includeOverview = false): DocumentCard[] {
   const { t } = useTranslation('common');
   const documents = useAppStore((s) => s.documents);
   const activeId = useAppStore((s) => s.activeDocumentId);
   const project = useAppStore((s) => s.project);
   const tasks = useAppStore((s) => s.tasks);
+  const calendar = useAppStore(s => s.calendar);
+  const calendars = useAppStore(s => s.calendars);
+  const scheduleStale = useAppStore(s => s.scheduleStale);
   const cpmResult = useAppStore((s) => s.cpmResult);
   const filePath = useAppStore((s) => s.filePath);
   const isDirty = useAppStore((s) => s.isDirty);
@@ -59,6 +70,12 @@ export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
       const color = documentColor(p.id);
       const title = displayDocumentTitle(rawTitles[i], ordinals[i], untitled);
       const stats = buildStats(tl, cpm, p.endDate);
+      const cal = active ? calendar : entry.payload!.calendar;
+      const cals = active ? calendars : entry.payload!.calendars;
+      const leaves = includeOverview ? tl.filter(task => isLeafTask(task) && !task.isHammock) : [];
+      const completion = leaves.length
+        ? summaryProgressOf(leaves, task => taskWeightDays(task, cal, cals)).completion
+        : undefined;
 
       return {
         id: entry.id,
@@ -71,11 +88,15 @@ export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
         taskCount: stats.taskCount,
         milestoneCount: stats.milestoneCount,
         criticalCount: stats.criticalCount,
-        endDate: stats.endDate,
-        thumb: includeThumbnails ? buildThumbnail(tl, color) : [],
+        endDate: includeOverview && stats.endDate ? momentLabel(calendarClock(cal), stats.endDate, 'end') : stats.endDate,
+        scheduleStale: active ? scheduleStale : entry.payload!.scheduleStale,
+        statusDate: p.statusDate,
+        showStatusTime: isHourModeCalendar(cal),
+        completion,
+        thumb: includeOverview ? buildThumbnail(tl, color) : [],
       };
     });
-  }, [documents, activeId, project, tasks, cpmResult, filePath, isDirty, activeCode, t, includeThumbnails]);
+  }, [documents, activeId, project, tasks, calendar, calendars, scheduleStale, cpmResult, filePath, isDirty, activeCode, t, includeOverview]);
 }
 
 export function useDocumentActions() {

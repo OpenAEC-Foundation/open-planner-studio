@@ -161,7 +161,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     }
   }, [autoCalcCPM, staleSleepingCount, recalculateStaleSleepingDocuments]);
 
-  const { rows, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors } = useMemo(() => {
+  const { rows, inputs, included, excluded, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors } = useMemo(() => {
     const payloads = openDocumentPayloads;
     const rawTitles = payloads.map(({ payload }) =>
       documentTitle(payload.filePath, payload.project.name, documentProjectCode(payload.project, payload.xerImportMetadata)));
@@ -196,9 +196,11 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     let anyUncountedStale = false;
     let anyCountedStale = false;
     let anyStaleAsShown = false;
+    const countedIds = new Set<string>();
     const docColors = new Map<string, string>();
     for (const row of sorted) {
       for (const doc of row.docs) {
+        if (doc.counted) countedIds.add(doc.docId);
         if (!doc.counted) anyUncountedStale = true;
         else if (doc.scheduleStale) {
           if (doc.ephemeralComputed) anyCountedStale = true;
@@ -209,7 +211,9 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
         }
       }
     }
-    return { rows: sorted, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors };
+    const included = inputs.filter(doc => countedIds.has(doc.docId));
+    const excluded = inputs.filter(doc => !countedIds.has(doc.docId));
+    return { rows: sorted, inputs, included, excluded, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors };
   }, [
     openDocumentPayloads, activeDocumentId, pool, companyId, untitledLabel, i18n.language,
   ]);
@@ -246,6 +250,17 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
 
   return (
     <div className="flex-1 overflow-auto" data-ops-occupancy-view>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 text-body border-b border-border" data-ops-occupancy-sources>
+        <strong>{pool.companyName} · {t('documents.live')}</strong>
+        <span className="break-words">
+          {t('resource.occupancy.counted')}: {included.map(doc => doc.title).join(' · ') || '—'}
+        </span>
+        {excluded.length > 0 && (
+          <span className="break-words text-text-secondary">
+            {t('resource.occupancy.excluded')}: {excluded.map(doc => doc.title).join(' · ')}
+          </span>
+        )}
+      </div>
       {anyUncountedStale ? (
         <StatusBanner tone="warning" bannerProps={{ 'data-ops-occupancy-stale-banner': true }}>
           {t('resource.occupancy.staleBanner')}
@@ -294,6 +309,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
                         <button
                           onClick={e => { e.stopPropagation(); setExpandedItem(open ? null : row.libraryItemId); }}
                           title={t('resource.occupancy.documents')}
+                          aria-expanded={open}
                           className="p-0.5 rounded hover:bg-surface-hover text-text-secondary flex-shrink-0"
                           data-ops-occupancy-expand
                         >
@@ -303,7 +319,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
                       </div>
                     </td>
                     <td className="px-2 py-1.5 text-text-secondary">
-                      {t('resource.occupancy.docCount', { count: row.docs.length })}
+                      {t('resource.occupancy.docCount', { count: row.docs.filter(d => d.counted).length })}
                     </td>
                     <td className="px-2 py-1.5 tabular-nums text-text-secondary">{rowPeriod(row)}</td>
                     <td
@@ -314,13 +330,15 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
                     </td>
                     <td className="px-2 py-1.5">
                       {hasConflict && (
-                        <span
-                          className="badge badge--red"
+                        <button
+                          className="badge badge--red cursor-pointer"
+                          onClick={e => { e.stopPropagation(); setExpandedItem(open ? null : row.libraryItemId); }}
+                          aria-expanded={open}
                           title={conflictDatesLabel(row)}
                           data-ops-occupancy-conflict
                         >
                           {t('resource.occupancy.conflictDays', { count: row.conflictDays.length })}
-                        </span>
+                        </button>
                       )}
                     </td>
                   </tr>
@@ -328,11 +346,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
                     <tr style={{ background: 'var(--theme-surface-alt)' }} data-ops-occupancy-docs={row.libraryItemId}>
                       <td colSpan={5} className="px-3 py-2">
                         <div className="flex flex-col gap-1">
-                          {hasConflict && (
-                            <span className="!text-small" style={{ color: 'var(--error)' }}>
-                              {conflictDatesLabel(row)}
-                            </span>
-                          )}
+                          {hasConflict && <ConflictBookings row={row} inputs={inputs} />}
                           {row.docs.map(doc => (
                             <div key={doc.docId} className="flex items-center gap-2 min-w-0">
                               <span
@@ -413,6 +427,51 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
       <p className="px-3 py-2 !text-small" style={{ color: 'var(--theme-text-muted)' }} data-ops-occupancy-machine-only>
         {t('resource.occupancy.machineOnly')}
       </p>
+    </div>
+  );
+}
+
+function openBooking(docId: string, taskId: string) {
+  useAppStore.getState().switchDocument(docId);
+  const state = useAppStore.getState();
+  if (state.activeDocumentId !== docId || !state.tasks.some(task => task.id === taskId)) return;
+  state.focusOnTask(taskId);
+  state.setUI({ showResourcePanel: false, activeRibbonTab: 'resources', showTaskDialog: true, editingTaskId: taskId });
+}
+
+function ConflictBookings({ row, inputs }: { row: OccupancyRow; inputs: OccupancyDocInput[] }) {
+  const { t } = useTranslation('common');
+  const [selected, setSelected] = useState(row.conflictDays[0]);
+  const day = row.conflictDays.includes(selected) ? selected : row.conflictDays[0];
+  return (
+    <div className="flex flex-col gap-1.5 pb-2 mb-1 border-b border-border text-body">
+      <label className="flex items-center gap-2 font-semibold">
+        {t('resource.occupancy.conflictDay')}
+        <select className="input !w-auto tabular-nums" value={day} onChange={e => setSelected(e.target.value)}>
+          {row.conflictDays.map(iso => <option key={iso} value={iso}>{iso}</option>)}
+        </select>
+      </label>
+      {row.docs.map(doc => {
+        const ids = doc.conflictTaskIds.get(day);
+        if (!ids) return null;
+        const input = inputs.find(d => d.docId === doc.docId)!;
+        return (
+          <div key={doc.docId} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-medium">{doc.title}</span>
+            {input.tasks.filter(task => ids.has(task.id)).map(task => (
+              <button
+                key={task.id}
+                className="underline underline-offset-2 cursor-pointer text-start"
+                style={{ color: 'var(--theme-accent)' }}
+                title={t('resource.occupancy.openTask', { project: doc.title })}
+                onClick={() => openBooking(doc.docId, task.id)}
+              >
+                {task.wbsCode} {task.name || task.id}
+              </button>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -19,21 +19,21 @@ Het overzicht telt alleen resources die uit de resourcebibliotheek komen, in pro
 ### 2. Open het overzicht
 
 1. Ga naar een van de projecten en kies *Resources › Beheer › Resources*.
-2. Kies rechtsboven *Bezetting*. Het overzicht hoort bij de bibliotheek van het project waarin je staat. In dit paneel kun je niets wijzigen: het is een leesvenster.
+2. Kies rechtsboven *Bezetting*. Het overzicht hoort bij de bibliotheek van het project waarin je staat. Boven de tabel zie je welke open projecten meetellen en welke buiten de berekening vallen. Bezetting volgt de wijzigingen in je tabbladen, ook vóór het opslaan. Twee kranen met dezelfde naam tellen alleen samen als ze naar hetzelfde bibliotheekitem verwijzen.
 
 ### 3. Lees de tabel
 
 Elke resource uit de bibliotheek die in minstens één geopend project geboekt is, krijgt een rij. Resources zonder boeking staan er niet. De rijen met de meeste dubbel geboekte dagen staan bovenaan, daarna alfabetisch.
 
-- *Documenten* zegt in hoeveel projecten de resource geboekt is, bijvoorbeeld *2 documenten*.
+- *Documenten* geeft aan hoeveel open projecten meetellen voor deze resource, bijvoorbeeld *2 documenten*.
 - *Periode* loopt van de eerste tot en met de laatste dag met belasting, geschreven als jjjj-mm-dd, bijvoorbeeld *2027-06-07 – 2027-06-14*.
 - *Piek / Capaciteit* zet de hoogste dagbelasting van alle projecten samen tegenover de capaciteit van de resource in de bibliotheek, bijvoorbeeld *4,0 / 3,0*. Is er minstens één dubbel geboekte dag, dan staat het in het rood.
 - Een rode markering achter de rij, bijvoorbeeld *3 dagen dubbel geboekt*, telt de dagen waarop de som groter is dan de capaciteit. Houd je de muis erboven, dan zie je de datums.
 
 ### 4. Kijk per project
 
-1. Klik op het pijltje voor de naam van een resource. De rij klapt open.
-2. Bovenaan staan de dubbel geboekte datums, de eerste vijf en daarna *… en 3 meer* als het er meer zijn. Eronder staat per project de naam met de periode en de piek van dat ene project, bijvoorbeeld *Woningen Noord 2027-06-07 – 2027-06-11 Piek: 2,0*.
+1. Klik op het pijltje voor de resourcenaam of op de rode markering. De rij klapt open en toont per project de periode en de piek.
+2. Bij een dubbele boeking kies je een datum bij *Dubbel geboekt op*. Je ziet per project welke taken die dag inzet vragen. Klik op een taak om die in het juiste project te openen. Pas daar de planning of de inzet aan. De andere projecten blijven ongemoeid.
 3. Klik op de rij zelf om onderaan een histogram te zien. Elk project heeft een eigen kleur en de staven staan op elkaar. De gestippelde lijn is de capaciteit van de bibliotheek. Verandert die in de tijd, dan zie je trapjes. Dagen die dubbel geboekt zijn, krijgen een rode band achter de staven. Klik nog een keer op de rij om het histogram weer te sluiten. Zonder gekozen rij staat er *Selecteer een resource om het histogram te zien.*
 
 ### 5. Los het op

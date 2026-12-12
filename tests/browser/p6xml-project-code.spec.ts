@@ -92,30 +92,84 @@ test('P6 XML: rapportkop en PDF-naam dragen "Naam (code)"', async ({ page, ops: 
   expect((await download).suggestedFilename()).toBe('Project C (C-AFBOUW)-schedule.pdf');
 });
 
-test('P6 XML: het bezettingsoverzicht noemt het document "Naam (code)"', async ({ page, ops: _ops }) => {
+test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async ({ page, ops: _ops }) => {
   await openMulti(page);
-  const poolResourceId = await page.evaluate(() => {
+  const tabB = page.getByRole('tab', { name: 'Project B & bouw (B-BOUW)' });
+  const tabC = page.getByRole('tab', { name: 'Project C (C-AFBOUW)' });
+  const { companyId, crane, otherCrane } = await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     const companyId = s.addCompany('Codebibliotheek');
-    const pool = s.addPoolResource(companyId, { name: 'Codekraan', type: 'LABOR', description: '', maxUnits: 2 });
-    if (!pool) throw new Error('poolresource kon niet worden aangemaakt');
+    const resource = { name: 'Codekraan', type: 'LABOR' as const, description: '', maxUnits: 1 };
+    const crane = s.addPoolResource(companyId, resource)!;
+    const otherCrane = s.addPoolResource(companyId, resource)!;
     s.bindProjectToCompany(companyId);
-    const materialized = s.addLibraryResourceToProject(companyId, pool);
-    if (!materialized.resourceId) throw new Error('poolresource kon niet worden gematerialiseerd');
-    const task = s.tasks.find(t => !t.isSummary && !t.isMilestone && !s.tasks.some(o => o.parentId === t.id)
-      && (t.time.completion ?? 0) === 0 && !t.time.actualStart);
-    if (!task) throw new Error('fixture: B heeft geen gewone taak');
-    s.assignResource(task.id, materialized.resourceId, 1);
-    if (!window.__OPS__!.store.getState().assignments.some(a => a.taskId === task.id)) throw new Error('fixture: toewijzing mislukt');
+    const copy = s.addLibraryResourceToProject(companyId, crane);
+    const id = s.addTask({ name: 'Montage', manuallyScheduled: true });
+    const task = window.__OPS__!.store.getState().tasks.find(t => t.id === id)!;
+    s.updateTask(id, { time: { ...task.time, scheduleStart: '2026-06-01', scheduleFinish: '2026-06-03',
+      scheduleDuration: 3, durationMinutes: 3 * 8 * 60 } });
+    s.assignResource(id, copy.resourceId!, 1);
     s.runCPM();
-    s.setUI({ showResourcePanel: true, resourcePanelDocked: false, resourcesView: 'project' });
-    return pool;
+    return { companyId, crane, otherCrane };
   });
-  await page.locator('[data-ops-occupancy-view-button]').click();
-  const row = page.locator(`[data-ops-occupancy-row="${poolResourceId}"]`);
-  await expect(row).toBeVisible();
+  await tabC.click();
+  await page.evaluate(({ companyId, crane, otherCrane }) => {
+    const s = window.__OPS__!.store.getState();
+    s.bindProjectToCompany(companyId);
+    const shared = s.addLibraryResourceToProject(companyId, crane).resourceId!;
+    const separate = s.addLibraryResourceToProject(companyId, otherCrane).resourceId!;
+    const tasks = s.tasks.filter(t => t.wbsCode === 'C1000' || t.wbsCode === 'C1010');
+    for (const task of tasks) s.assignResource(task.id, shared, 1);
+    s.assignResource(tasks[0].id, separate, 1);
+    s.runCPM();
+  }, { companyId, crane, otherCrane });
+
+  const openOccupancy = async () => {
+    await page.locator('button.ribbon-tab').filter({ hasText: /^Resources$/ }).click();
+    await page.locator('[data-ops-ribbon-item="openResourcePanel"]').click();
+    await page.locator('[data-ops-occupancy-view-button]').click();
+  };
+  await openOccupancy();
+  const row = page.locator(`[data-ops-occupancy-row="${crane}"]`);
+  await expect(page.locator('[data-ops-occupancy-row]')).toHaveCount(2);
+  await expect(page.locator(`[data-ops-occupancy-row="${otherCrane}"] [data-ops-occupancy-conflict]`)).toHaveCount(0);
+  await expect(row.locator('[data-ops-occupancy-conflict]')).toBeVisible();
+  const sources = page.locator('[data-ops-occupancy-sources]');
+  await expect(sources).toContainText('Project B & bouw (B-BOUW)');
+  await expect(sources).toContainText('Project C (C-AFBOUW)');
+  await expect(sources).not.toContainText(/Excluded|Niet meegeteld/);
+  await row.locator('[data-ops-occupancy-conflict]').click();
+  const details = page.locator(`[data-ops-occupancy-docs="${crane}"]`);
+  await expect(details).toContainText('Project B & bouw (B-BOUW)');
+  await expect(details.getByRole('button', { name: /Afbouw$/ })).toBeVisible();
+  await expect(details.getByRole('button', { name: /Oplevering$/ })).toHaveCount(0);
+  await details.getByRole('combobox').selectOption('2026-06-03');
+  await expect(details.getByRole('button', { name: /Oplevering$/ })).toBeVisible();
+  await expect(details.getByRole('button', { name: /Afbouw$/ })).toHaveCount(0);
+  await details.getByRole('button', { name: /Montage$/ }).click();
+  await expect(tabB).toHaveAttribute('aria-selected', 'true');
+  const name = page.locator('[data-ops-task-dialog] [data-ops-task-name]');
+  await expect(name).toHaveValue('Montage');
+  await name.fill('Montage gevel');
+  await page.locator('[data-ops-task-save]').click();
+
+  await page.locator('.ops-tabstrip-menu').click();
+  const cards = page.locator('[data-ops-overview-card]');
+  await expect(cards.filter({ hasText: 'B-BOUW' })).toContainText(/20-04-2026|04-20-2026|2026-04-20/);
+  await expect(cards.filter({ hasText: 'B-BOUW' })).toContainText(/46[.,]4%/);
+  await expect(cards.filter({ hasText: 'C-AFBOUW' })).toContainText('0%');
+  await expect(cards.filter({ hasText: 'C-AFBOUW' })).toContainText(/Status date: —|Statusdatum: —/);
+  await cards.filter({ hasText: 'C-AFBOUW' }).click();
+  await expect(tabC).toHaveAttribute('aria-selected', 'true');
+  await openOccupancy();
   await row.locator('[data-ops-occupancy-expand]').click();
-  await expect(page.locator(`[data-ops-occupancy-docs="${poolResourceId}"]`)).toContainText('Project B & bouw (B-BOUW)');
+  await expect(details.getByRole('button', { name: /Montage gevel$/ })).toBeVisible();
+  await page.getByRole('button', { name: /^(Close|Sluiten) Project B/ }).click();
+  await page.locator('[data-ops-close-choice="discard"]').click();
+  await expect(tabB).toHaveCount(0);
+  await expect(sources).not.toContainText('B-BOUW');
+  await expect(sources).toContainText('C-AFBOUW');
+  await expect(row.locator('[data-ops-occupancy-conflict]')).toHaveCount(0);
 });
 
 test('P6 XML: het herstelvenster noemt de documenten "Naam (code)", ook na hernoemen', async ({ page, ops: _ops }) => {

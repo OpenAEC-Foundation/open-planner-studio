@@ -825,6 +825,17 @@ let afterPayload: DocumentPayload | null = null;
     booking !== undefined && booking.dailyLoad['2026-08-03'] === 1 && booking.dailyLoad['2026-08-05'] === 1 && booking.dailyLoad['2026-08-07'] === 1,
     'case 22: elke werkdag draagt de volle 1 eenheid (UNIFORM-curve)',
   );
+
+  const d2 = doc('d2', {
+    resources: [stamped('d2-r1', 'lib-1')],
+    tasks: [task('d2-t1', '2026-08-03', '2026-08-07', 5)],
+    assignments: [assign('d2-a1', 'd2-t1', 'd2-r1', 3)],
+  });
+  const conflict = computeLibraryOccupancy('c1', p, [d1, d2]).rows[0];
+  const split = conflict.docs.find(d => d.docId === 'd1')!;
+  assert(conflict.conflictDays.length === 5 && split.conflictTaskIds.get('2026-08-05')?.has('d1-t1') === true
+    && !split.conflictTaskIds.has('2026-08-04') && !split.conflictTaskIds.has('2026-08-06'),
+    'case 22: een conflictdag in een onderbreking wijst niet naar de gesplitste taak');
 }
 
 {
