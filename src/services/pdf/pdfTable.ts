@@ -266,7 +266,7 @@ export function makeTableRenderReport<Row>(
       y = titleH;
     }
 
-    const breakOffsets: number[] = [];
+    const breakOffsets = lines.slice(1).map((_, i) => (i + 1) * TITLE_HEIGHT);
     drawTable(d2d, y, columns, spec.rows, spec.emptyText, fontStack, breakOffsets);
 
     d2d.textAlign = 'left';
