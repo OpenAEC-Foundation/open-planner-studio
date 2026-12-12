@@ -1,5 +1,5 @@
-import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
-import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
+import { fileIdentityFs, sameFileRef, sameFileRefSync, saveTargetRef, type FileRef } from '@/services/fileAccess';
+import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile, type FormatReadOptions } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { knownSha256, precomputeSha256 } from '@/services/xerSourceArchive';
@@ -39,6 +39,25 @@ type ReadVersion =
 
 export function readsOwnIfcx(parsed: OpenedImport): boolean {
   return !isMultiDocumentImport(parsed) && !!parsed.ifcxRead;
+}
+
+export async function autoSaveTabFor(get: () => AppState, ref: FileRef): Promise<string | null> {
+  const state = get();
+  const tabs = state.getOpenDocumentPayloads().filter(({ payload }) => state.ui.autoSaveByDefault || payload.autoSaveToFile);
+  if (!tabs.length || ref.kind === 'site') return null;
+  const identityFs = ref.kind === 'path' ? await fileIdentityFs() : undefined;
+  for (const { id, payload } of tabs) {
+    const target = saveTargetRef(payload);
+    if (!target || target.kind !== ref.kind) continue;
+    const same = ref.kind === 'path' && target.kind === 'path'
+      ? await sameLocalFile(ref.path, target.path, { identityFs })
+      : await sameFileRef(ref, target);
+    if (!same) continue;
+    const live = get().getOpenDocumentPayloads().find(tab => tab.id === id);
+    const current = live && saveTargetRef(live.payload);
+    if (current && sameFileRefSync(current, target)) return id;
+  }
+  return null;
 }
 
 export function oneTabPerFile(featureFlags: Readonly<FeatureFlagValues>, parsed: OpenedImport): boolean {

@@ -387,7 +387,8 @@ export function createFileAutoSaveController(deps: {
   const takesPart = (id: string, payload: DocumentPayload): boolean => {
     const target = autoSaveRef(payload);
     settleRefusal(id, payload, target);
-    return !!target && payload.autoSaveToFile && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
+    return !!target && payload.autoSaveToFile && payload.autoSaveStart !== 'awaitingEdit'
+      && !ifcSchemaBlocksSilentWrite(payload.project, payload.ifcSource) && !targetDecisions.get(id)?.refusal;
   };
 
   /** Doet dit document zonder gebouwmodel mee met de gewone tik? Dezelfde toets bij de keuze (`listPlain`) en bij de beurt

@@ -286,6 +286,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       knownTargetFingerprint: null,
       fileFormat: src.fileFormat,
       autoSaveToFile: source.ui.autoSaveByDefault,
+      autoSaveStart: source.ui.autoSaveByDefault ? 'on' : 'off',
       isDirty: true,
       xerImportMetadata: src.xerImportMetadata
         ? cloneXerImportMetadata(src.xerImportMetadata, src.xerSourceArchive)

@@ -86,6 +86,10 @@ test('AutoSave staat bovenin, is voor een naamloos project uitgeschakeld en wiss
   await preference.uncheck();
   await page.keyboard.press('Escape');
   await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   await page.locator(`[data-ops-tab="${docA}"]`).click();
   await toggle.click();
   await toggle.click();
@@ -99,13 +103,21 @@ test('Na afwijzen blijft de vraag weg en de instelling werkt na herstart op een 
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const fileHandle = await root.getFileHandle('first.ifc', { create: true });
-    window.__OPS__!.store.setState({ fileHandle });
+    window.__OPS__!.store.setState(s => {
+      s.fileHandle = fileHandle;
+      s.project.ifcSchemaUnconfirmed = 'IFC4';
+    });
   });
   for (let i = 0; i < 3; i++) {
     if (i > 0) await toggle.click();
     await toggle.click();
     await expect(toggle).toBeChecked();
   }
+  const question = page.locator('[data-ops-ifc-schema-question]');
+  await page.keyboard.press('Control+s');
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
   await page.getByRole('button', { name: 'No thanks' }).click();
   await expect(toggle).toBeChecked();
   await page.getByTitle('App settings', { exact: true }).click();

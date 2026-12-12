@@ -79,7 +79,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  launchTabFor, looksUpOpenTab, oneTabPerFile, openTabFor, readVersionOf, startOpenLookup, hashedForTabs, switchToOpenDocument, type OpenLookup,
+  autoSaveTabFor, launchTabFor, looksUpOpenTab, oneTabPerFile, openTabFor, readVersionOf, startOpenLookup, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -354,6 +354,7 @@ export interface ApplyLoadedProjectOpts {
   recompute?: boolean;
   fit?: boolean;
   linkedOpen?: boolean;
+  fromSite?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
   ifcRepairNotice?: NotifyInput | false;
@@ -364,6 +365,7 @@ export interface OpenedFileSource {
   ref: FileRef | null;
   siteFileVersion?: string | null;
   saveTarget?: false;
+  fromSite?: boolean;
   ifcRepairNotice?: NotifyInput;
 }
 
@@ -575,7 +577,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
         ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
       if (choice.version === undefined && opened.readOnly) {
-        get().openAsDocument(parsed, { name: opened.name, ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
+        get().openAsDocument(parsed, { name: opened.name, ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
         await pushRecent({ kind: 'site', id: choice.id }, opened.name);
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
@@ -594,7 +596,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         await pushRecent(opened.ref, opened.name);
         return;
       }
-      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
+      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
       offerFormatNotice(opened.name, opened.content);
     } finally {
       releaseScan?.();
@@ -857,7 +859,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       payload.fileHandle = opts.fileHandle !== undefined ? opts.fileHandle : current.fileHandle;
       payload.siteFileId = opts.siteFileId !== undefined ? opts.siteFileId : current.siteFileId;
       payload.autoSaveToFile = editing ? current.autoSaveToFile
-        : !inheritsTarget && !payload.siteFileId && current.ui.autoSaveByDefault;
+        : !inheritsTarget && !opts.fromSite && !payload.siteFileId && current.ui.autoSaveByDefault;
       payload.siteFileVersion = !payload.siteFileId
         ? null
         : opts.siteFileVersion !== undefined
@@ -914,6 +916,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             () => conversionRecordedDates(payload.tasks, parsed))
         : null;
       if (conversion) activation.payload = conversion.after;
+      activation.payload.autoSaveStart = editing ? current.autoSaveStart : !payload.autoSaveToFile ? 'off'
+        : activation.payload.isDirty ? 'awaitingEdit' : 'on';
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
@@ -1135,6 +1139,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         recompute: true,
         fit: true,
         linkedOpen: true,
+        fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
       });
     },
@@ -1200,8 +1205,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             switchToOpenDocument(get(), launchTabFor(get(), launched, read));
             return;
           }
-        } else if (oneTab && opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
-          const existing = openTabFor(get(), opened.ref, options?.lookup ?? null, read);
+        } else if (opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
+          const autoSaveTab = oneTab ? null : await autoSaveTabFor(get, opened.ref);
+          const existing = oneTab ? openTabFor(get(), opened.ref, options?.lookup ?? null, read)
+            : autoSaveTab ? launchTabFor(get(), autoSaveTab, null) : null;
           if (existing !== null) {
             switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);

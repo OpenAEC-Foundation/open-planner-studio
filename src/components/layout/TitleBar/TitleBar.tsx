@@ -45,7 +45,7 @@ export function TitleBar() {
   const fileHandle = useAppStore(s => s.fileHandle);
   const siteFileId = useAppStore(s => s.siteFileId);
   const autoSaveToFile = useAppStore(s => s.autoSaveToFile);
-  const autoSaveByDefault = useAppStore(s => s.ui.autoSaveByDefault);
+  const autoSaveStart = useAppStore(s => s.autoSaveStart);
   const [offerAutoSave, setOfferAutoSave] = useState(false);
   const documentChromeStyle = useAppStore(s => s.ui.documentChromeStyle);
   const demoAnimation = useAppStore(s => isFeatureEnabled(s.ui.featureFlags, 'demo-topbar-animation'));
@@ -113,7 +113,7 @@ export function TitleBar() {
   );
   const autoSaveOnSite = autoSaveTarget?.kind === 'site';
   const autoSaveRef = autoSaveOnSite ? null : autoSaveTarget;
-  const canPrepareAutoSave = !autoSaveTarget && supportsHandles() && (autoSaveByDefault || autoSaveToFile);
+  const canPrepareAutoSave = !autoSaveTarget && supportsHandles() && autoSaveStart !== 'off';
   const autoSaveActive = autoSaveToFile && (!!autoSaveRef || canPrepareAutoSave);
   const autoSaveTitle = autoSaveOnSite
     ? tCommon('autosave.siteDisabled')

@@ -19,6 +19,8 @@ Chrome en Edge hebben toestemming nodig om te schrijven. Sla zo nodig eerst zelf
 
 Kies *Automatisch opslaan standaard aanzetten* in [Werkruimte](settings://autoSaveByDefault). Dit geldt voor projecten die je daarna maakt of opent. Bestanden op de site bewaar je zelf met Ctrl+S.
 
+Als de app bij het openen een IFC-bestand herstelt, wacht automatisch opslaan op je eerste bewerking. Je kunt de reparatie ook meteen bewaren met Ctrl+S. Open je hetzelfde lokale bestand opnieuw, dan ga je terug naar het bestaande tabblad.
+
 De derde keer dat je automatisch opslaan zelf aanzet, stelt de app dit eenmalig voor. Kies *Standaard aanzetten* of *Nee, bedankt*. In beide gevallen blijft automatisch opslaan aan voor het huidige project.
 
 ## Valkuilen en wat de app dan doet

@@ -19,6 +19,8 @@ Chrome and Edge need permission to write. If necessary, save once with Ctrl+S an
 
 Go to [Workspace](settings://autoSaveByDefault) and select *Turn on AutoSave by default*. This applies to projects you create or open from then on. Save files on the site yourself with Ctrl+S.
 
+If the app repairs an IFC file while opening it, AutoSave waits for your first edit. You can also save the repairs immediately with Ctrl+S. Opening the same local file again takes you back to its existing tab.
+
 The third time you turn on AutoSave yourself, the app offers this option once. Choose *Turn on by default* or *No thanks*. Either way, AutoSave stays on for the current project.
 
 ## Pitfalls and what the app does then

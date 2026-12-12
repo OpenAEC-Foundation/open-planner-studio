@@ -94,6 +94,7 @@ export interface ProjectSlice {
   knownTargetFingerprint: TargetFingerprint | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
+  autoSaveStart: import('../documentContract').DocumentPayload['autoSaveStart'];
   xerImportMetadata: XerImportMetadata | null;
   xerSourceArchive: XerSourceArchive | null;
   xerSourceProjectId: string | null;
@@ -152,6 +153,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   knownTargetFingerprint: null,
   fileFormat: 'ifc',
   autoSaveToFile: false,
+  autoSaveStart: 'off',
   xerImportMetadata: null,
   xerSourceArchive: null,
   xerSourceProjectId: null,

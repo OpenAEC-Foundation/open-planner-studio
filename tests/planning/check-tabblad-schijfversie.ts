@@ -221,6 +221,61 @@ const fileAt = (name: string, data: Uint8Array) => {
   return path;
 };
 
+await check('Standaard AutoSave schrijft een openingsreparatie pas na een bewerking', async () => {
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+  const content = new TextDecoder().decode(otherPlainBytes()).replace('1tOTGtWTg8bYqp7BjjuF0J', '3tnheN$v5p_jlZahOp7ksg');
+  const bytes = new TextEncoder().encode(content);
+  const handle = newHandle(bytes);
+  await store.getState().openOpenedFile({ name: handle.name, content, ref: handleRef(handle) });
+  assert.equal(store.getState().isDirty, true);
+  assert.equal(store.getState().autoSaveToFile, true);
+  const controller = createFileAutoSaveController({ getState: store.getState, enabled: () => true });
+  await controller.flush();
+  assert.deepEqual(onHandle(handle), print(bytes));
+  assert.equal(store.getState().isDirty, true);
+  edit(store);
+  await controller.flush();
+  assert.equal(store.getState().isDirty, false);
+  assert.notDeepEqual(onHandle(handle), print(bytes));
+});
+
+await check('Standaard AutoSave houdt twee keer hetzelfde IFC in één tabblad', async () => {
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+  const handle = newHandle(otherPlainBytes());
+  const open = (file: FakeHandle) => store.getState().openOpenedFile({
+    name: file.name, ref: handleRef(file), content: new TextDecoder().decode(handleFiles.get(file.name)!),
+  });
+  await open(handle);
+  const first = store.getState().activeDocumentId;
+  edit(store);
+  const task = store.getState().tasks.at(-1)!.name;
+  await open(new FakeHandle(handle.name));
+  assert.equal(store.getState().activeDocumentId, first);
+  assert.equal(store.getState().tasks.at(-1)!.name, task);
+  edit(store);
+  await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
+  assert.ok(new TextDecoder().decode(handleFiles.get(handle.name)).includes(task));
+});
+
+await check('Standaard AutoSave keert op de desktop terug naar het geopende bestand', async () => {
+  const ipc = desktop(), path = fileAt('opnieuw.ifc', otherPlainBytes());
+  try {
+    const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+    store.getState().setUI({ featureFlags: {}, autoSaveByDefault: true });
+    const open = () => store.getState().openOpenedFile({
+      name: basename(path), ref: { kind: 'path', path }, content: readFileSync(path, 'utf8'),
+    });
+    await open();
+    const first = store.getState().activeDocumentId;
+    edit(store);
+    await open();
+    assert.equal(store.getState().activeDocumentId, first);
+    assert.equal(store.getState().isDirty, true);
+  } finally { ipc.dispose(); }
+});
+
 await check('openen van een eigen pad of handle: het veld is de SHA-256 van de gelezen bytes', async () => {
   const ipc = desktop();
   try {
