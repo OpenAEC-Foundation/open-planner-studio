@@ -540,6 +540,8 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(page0.locator('text', { hasText: /^Ander werk$/ }).first()).toBeAttached();
   await expect(lineOne).toHaveCount(0);
   await expect(page0.locator('image')).toHaveCount(0);
+  const pageCounter = page0.locator('text', { hasText: /^1 \/ 1$/ });
+  await expect(pageCounter).toHaveAttribute('text-anchor', 'middle');
   await page.locator('[data-ops-tab-index="1"]').click();
   await expect(lineOne).toHaveCount(1);
   await expect(page0.locator('image')).toHaveCount(2);
@@ -551,6 +553,14 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-undo-button]').click();
   await expect(lineOne).toHaveCount(1);
   await expect(page0.locator('image')).toHaveCount(2);
+  await page.locator('[data-ops-tab-index="2"]').click();
+  await expect(page0.locator('text', { hasText: /^Ander werk$/ }).first()).toBeAttached();
+  await expect(pageCounter).toHaveAttribute('text-anchor', 'middle');
+  await expect(lineOne).toHaveCount(0);
+  await expect(page0.locator('image')).toHaveCount(0);
+  await page.locator('[data-ops-tab-index="1"]').click();
+  await expect(lineOne).toHaveCount(1);
+  await openStep(page, 'headerFooter');
   await leftSlot.click();
   await page.locator('[data-rs-zone-clear]').click();
   await expect(page0.locator('image')).toHaveCount(1);
