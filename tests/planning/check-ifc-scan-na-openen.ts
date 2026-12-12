@@ -727,6 +727,15 @@ END-ISO-10303-21;
       && !!shifted.getState().resourceLoadResult && restoredLoad(shifted) === directLoad(shifted),
     `capaciteit ${openedCapacities} → ${capacities(shifted)}, na de scan ${capacities(shiftedControl)}; belasting gelijk aan directe berekening ${restoredLoad(shifted) === directLoad(shifted)}, controle ${restoredLoad(shiftedControl) === directLoad(shiftedControl)}`);
 
+  const summaryUnits = (store: Store) => JSON.stringify(store.getState().tasks.filter(task => task.childIds.length > 0).map(task => task.time.durationUnit));
+  const staleAfterUndo = shifted.getState().scheduleStale;
+  shifted.getState().runCPM();
+  shiftedControl.getState().runCPM();
+  check('en na F5 volgen de fasen de maat van het nieuwe rekenprofiel (P6: uren), zoals na dezelfde stappen na de scan',
+    staleAfterUndo && summaryUnits(shifted).includes('"hours"') && !summaryUnits(shifted).includes('"days"')
+      && summaryUnits(shifted) === summaryUnits(shiftedControl),
+    `verouderd ${staleAfterUndo}, ${summaryUnits(shifted)} tegen ${summaryUnits(shiftedControl)}`);
+
   const directHours = (store: Store) => JSON.stringify((JSON.parse(directLoad(store)) as { hours?: unknown } | null)?.hours ?? null);
   const settledCounting = async (label: string, edit: (store: Store) => void) => {
     const { store } = await opened(loose, `belasting-${label}.ifc`);

@@ -445,7 +445,10 @@ van de gebruiker en elke momentopname in zijn geschiedenis veld voor veld om: wa
 waarde van de gebruiker; waar ze verschillen en de gebruiker nog de oude lezing heeft, komt de nieuwe; heeft de gebruiker
 zo'n veld zelf veranderd, dan is dat een conflict, behalve `project` en `calendar`, die per eigenschap samengaan.
 `project.modifiedAt` is een aanraakstempel: heeft de gebruiker het project bewerkt, dan blijft zijn tijd, zonder conflict.
-Toewijzingen tellen gelijk zonder hun gegenereerde id's. Een gemengde uitkomst zet `scheduleStale`. Van welke lezing de
+Toewijzingen tellen gelijk zonder hun gegenereerde id's. Taken tellen gelijk zonder de duureenheid en de minuten van een
+fase: die schrijft de rollup uit de projectmaat, die bij P6 en MSP vastligt op uren (#1693); verschillen de lezingen
+alleen daarin, dan blijven de taken van de gebruiker en zet de omzetting `scheduleStale`, zodat de volgende berekening de
+maat van de nieuwe lezing schrijft. Een gemengde uitkomst zet `scheduleStale`. Van welke lezing de
 gebruiker uitgaat, volgt uit de openingsstap (`userLineage`): toegepast, dan de stand na openen; ongedaan gemaakt, dan staat
 de huidige stand op de ruwe lezing, terwijl de latere stappen in de geschiedenis op de stand na openen zijn gemaakt. Is de
 openingsstap uit de geschiedenis verdwenen, dan is onbekend van welke lezing een waarde komt en wordt dubbelzinnigheid een

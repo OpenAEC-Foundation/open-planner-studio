@@ -1,4 +1,5 @@
 import type { ResourceAssignment } from '@/types/resource';
+import type { Task } from '@/types/task';
 import type { Snapshot } from './snapshot';
 import { markScheduleStale } from './scheduleStale';
 
@@ -45,8 +46,20 @@ function assignmentContents(assignments: readonly ResourceAssignment[]): string[
   return assignments.map(({ id: _generated, ...content }) => JSON.stringify(content, sortedKeys)).sort();
 }
 
+const withoutSummaryUnits = (tasks: readonly Task[]): unknown[] => tasks.map(task => {
+  if (task.childIds.length === 0) return task;
+  const { durationUnit: _rolledUp, durationMinutes: _rolledUpMinutes, ...time } = task.time;
+  return { ...task, time };
+});
+
+function sameApartFromSummaryUnits(key: string, a: unknown, b: unknown): boolean {
+  return key === 'tasks' && Array.isArray(a) && Array.isArray(b)
+    && sameDeep(withoutSummaryUnits(a as Task[]), withoutSummaryUnits(b as Task[]));
+}
+
 function sameRead(key: string, a: unknown, b: unknown): boolean {
   if (a === b) return true;
+  if (key === 'tasks') return sameDeep(a, b) || sameApartFromSummaryUnits(key, a, b);
   if (key !== 'assignments' || !Array.isArray(a) || !Array.isArray(b)) return sameDeep(a, b);
   if (a.length !== b.length) return false;
   const left = assignmentContents(a as ResourceAssignment[]);
@@ -108,6 +121,8 @@ export function rereadRebase(opened: ReadChain, reread: ReadChain): (snapshot: S
     }
     return same;
   };
+  const summaryUnitsMoved = (['raw', 'opened'] as const).some(base => !sameDeep(opened[base].tasks, reread[base].tasks)
+    && sameApartFromSummaryUnits('tasks', opened[base].tasks, reread[base].tasks));
   const memo = new Map<string, Map<Snapshot, Snapshot | null>>();
   return (snapshot, prefer) => {
     const lineage = `${prefer}`;
@@ -126,7 +141,7 @@ export function rereadRebase(opened: ReadChain, reread: ReadChain): (snapshot: S
       }
       out[key] = value;
     }
-    if (result && outcome.kept && outcome.moved) markScheduleStale(result);
+    if (result && ((outcome.kept && outcome.moved) || summaryUnitsMoved)) markScheduleStale(result);
     done.set(snapshot, result);
     return result;
   };
