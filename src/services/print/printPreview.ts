@@ -1502,9 +1502,9 @@ function drawProjectHeader(
 
   const sheetWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
   let textLeft = pad;
-  let textRight = canvasWidth - pad;
-  let brandWidth: number | undefined;
   const logo = options.logo;
+  let textRight = (logo ? sheetWidth : canvasWidth) - pad;
+  let brandWidth: number | undefined;
   if (logo) {
     let logoH = m.s(headerLogoHeight(options));
     let logoW = logoH * logo.width / logo.height;
