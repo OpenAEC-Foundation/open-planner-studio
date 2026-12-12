@@ -588,7 +588,7 @@
     "dissolveSummaryModeHint": "Wat Dissolve doet met een samenvattingstaak. De hele fase: de subtaken gaan mee weg, zoals bij Verwijderen. Alleen de kopregel: de subtaken schuiven een niveau omhoog en blijven staan.",
     "allowMixedDayHour": "Gemengde dag/uur-planning toestaan",
     "defaultTaskDurationUnit": "Standaardmaat voor nieuwe taken",
-    "defaultTaskDurationUnitHint": "Dagenmaat: een duur telt in werkdagen van de kalender. Urenmaat: een duur telt in werkuren. Bestaande taken veranderen niet. Een taak met vast werk heeft altijd de urenmaat.",
+    "defaultTaskDurationUnitHint": "Dagenmaat: een duur telt in werkdagen van de kalender. Urenmaat: een duur telt in werkuren. Bestaande taken veranderen niet; een fase toont haar duur in deze maat. Een taak met vast werk heeft altijd de urenmaat.",
     "defaultTaskDurationUnitDays": "Dagenmaat",
     "defaultTaskDurationUnitHours": "Urenmaat",
     "defaultTaskDurationUnitLocked": "Het profiel {{profile}} rekent een duur in uren. Nieuwe taken krijgen daarom de urenmaat.",

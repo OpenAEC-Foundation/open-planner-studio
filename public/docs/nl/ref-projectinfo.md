@@ -34,7 +34,7 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 
 **Einddatum** — het geplande einde van het project. Standaard: leeg. Effect: een gegeven, geen eis: de app plant niet naar deze datum toe. Hij staat in de kop van een rapport en in exports, en bepaalt tot welk jaar de feestdagen worden gegenereerd. Alleen bij een Primavera-bestand met de instelling *Speling rekenen tot de einddatum van het project* (zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies)) rekent de speling tot deze datum.
 
-**Standaardmaat voor nieuwe taken** — Keuze uit *Dagenmaat* en *Urenmaat*. Standaard: *Dagenmaat*. Onder het profiel *Primavera P6* of *Microsoft Project* staat hij vast op *Urenmaat*. Effect: zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen).
+**Standaardmaat voor nieuwe taken** — Keuze uit *Dagenmaat* en *Urenmaat*. Standaard: *Dagenmaat*. Onder het profiel *Primavera P6* of *Microsoft Project* staat hij vast op *Urenmaat*. Effect: nieuwe taken krijgen deze maat, en elke fase toont haar duur in deze maat; datums en speling veranderen niet. Zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen).
 
 **Rekenprofiel en reken-opties** — in *Projectinstellingen* het hele blok, in *Nieuw project* alleen de keuzelijst *Rekenprofiel* met *Primavera P6*, *Microsoft Project* en *Open Planner Studio*. Standaard: *Open Planner Studio*. Een profiel kiezen zet ook de standaardopties van dat profiel. Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).
 

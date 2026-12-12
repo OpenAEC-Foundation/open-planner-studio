@@ -37,7 +37,7 @@ De app rekent elke taak om zoals bij de keuzelijst *Duureenheid*, met de werktij
 1. Open *Projectinstellingen*.
 2. Kies bij *Standaardmaat voor nieuwe taken* de *Urenmaat* en klik op *Toepassen*.
 
-Nieuwe taken krijgen de gekozen maat. Dezelfde keuze staat bij het maken van een project, naast de ploegpreset. Onder het P6- en het MSP-profiel staat de keuze vast op *Urenmaat*. De uitleg onder de keuzelijst zegt dat dan.
+Nieuwe taken krijgen de gekozen maat. Een fase toont haar duur ook in die maat, ook als haar taken in de andere maat lopen: staat het project op *Dagenmaat*, dan toont een fase met 101 werkuren op een kalender van 8 uur `12,63d`. Dezelfde keuze staat bij het maken van een project, naast de ploegpreset. Onder het P6- en het MSP-profiel staat de keuze vast op *Urenmaat*. De uitleg onder de keuzelijst zegt dat dan.
 
 ## Valkuilen en wat de app dan doet
 
