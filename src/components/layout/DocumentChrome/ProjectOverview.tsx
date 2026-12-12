@@ -8,7 +8,7 @@ import { projectOverviewCloseButtonId, projectOverviewCloseFocusTarget } from '.
 import './DocumentChrome.css';
 
 export function ProjectOverview() {
-  const { t, i18n } = useTranslation('common');
+  const { t, i18n } = useTranslation(['common', 'menu']);
   const dd = useDisplayDate();
   const open = useAppStore((s) => s.ui.showProjectOverview);
   const cards = useDocumentCards(open);
