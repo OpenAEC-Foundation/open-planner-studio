@@ -108,8 +108,7 @@ complete and checks the CLDR plural families.
   manifest entry; the other languages come from the translation pipeline), and a UI interaction with a
   browser test in `tests/browser/`.
 
-Does your change touch scheduling code? Add a case to `tests/planning/` — see
-[`tests/planning/README.md`](tests/planning/README.md). For a bugfix, a case that
+Does your change touch scheduling code? Add a case to `tests/planning/`. For a bugfix, a case that
 is red first is the best description of the bug.
 
 ## Documentation

@@ -2155,7 +2155,7 @@ if [ "$HARNESS_OK" -eq 1 ]; then
   # Minutenmodel (fase F0): elke
   # dagcase nog twee keer op de tijdas in minuten, vergeleken op dagniveau. Run 1 met de dagenmaat,
   # run 2 met de urenmaat. Alleen in de volledige run, niet in de tijdzone-matrix. Het oordeel is het
-  # vangnet `minute-model-runs.json`: een case die erbij komt of eraf gaat, is rood (zie README.md).
+  # vangnet `minute-model-runs.json`: een case die erbij komt of eraf gaat, is rood.
   if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     plan_add harness.ts#minutenmodel-1 "" "" OPS_MINUTE_MODEL_RUN=1 "$OUT" "${FILES[@]}"
     plan_add harness.ts#minutenmodel-2 "" "" OPS_MINUTE_MODEL_RUN=2 "$OUT" "${FILES[@]}"
