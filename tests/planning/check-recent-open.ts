@@ -93,7 +93,7 @@ win.__TAURI_INTERNALS__ = {
     }
     reads.push([cmd, args.path]);
     if (failure !== null) throw failure;
-    return new TextEncoder().encode(ifc);
+    return new TextEncoder().encode(`\uFEFF${ifc}`);
   },
 };
 
@@ -101,7 +101,7 @@ mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T09:00:00Z') });
 for (const pristine of [true, false]) {
   S().newProject();
   if (!pristine) S().addTask({ name: 'Bestaand onopgeslagen werk' });
-  for (const extension of ['ifc', 'mpp']) {
+  for (const extension of ['ifc', 'mpp', 'xml']) {
     const path = `D:\\Budowy Łódź\\Zażółć gęślą jaźń.${extension}`;
     for (const reason of [
       `failed to open file at path: ${path}: The system cannot find the file specified. (os error 2)`,
@@ -124,7 +124,7 @@ for (const pristine of [true, false]) {
       eq(`${label}: recente lijst behouden`, S().recentFiles, recentsBefore);
       eq(`${label}: ook na herladen behouden`, await loadRecents(), recentsBefore);
       eq(`${label}: ongewijzigd Windows-pad en juiste leesroute`, reads.at(-1),
-        [extension === 'mpp' ? 'plugin:fs|read_file' : 'plugin:fs|read_text_file', path]);
+        [extension === 'xml' ? 'plugin:fs|read_text_file' : 'plugin:fs|read_file', path]);
     }
   }
 }

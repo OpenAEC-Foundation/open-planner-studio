@@ -140,6 +140,7 @@ export function loadExtensionProject(store: AppStore, result: ExtImportResult): 
     markDocumentEdited(s);
     if (sameProject) {
       s.autoSaveToFile = autoSaveToFile;
+      s.autoSaveStart = before.autoSaveStart === 'awaitingEdit' ? 'on' : before.autoSaveStart;
     } else {
       s.filePath = null;
       s.fileHandle = null;

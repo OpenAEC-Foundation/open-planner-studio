@@ -1,3 +1,5 @@
+import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
+import { changeBarColorMode } from '@/types/barColor';
 import { CriticalBarColorsEditor } from '@/components/viewControls/CriticalBarColors';
 import { Fragment, useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { Popover } from '@/components/common/Popover';
@@ -881,15 +883,15 @@ export function ScreenColorsPopoverButton() {
   const [open, { close, toggle }] = useDisclosure();
 
   const updateSelection = (next: typeof selection) => setOverlays({ barColors: next });
-  const selectMode = (mode: 'critical' | 'auto' | 'category') => {
-    if (mode === 'critical' || mode === 'auto') {
-      updateSelection({ mode, colors: selection.colors });
+  const selectMode = (mode: typeof selection.mode) => {
+    if (mode !== 'category') {
+      updateSelection(changeBarColorMode(selection, { mode }));
       return;
     }
     const effectiveField = control.effective.mode === 'category'
       ? control.effective.field
       : fields[0]?.field;
-    if (effectiveField) updateSelection({ mode: 'category', field: effectiveField, colors: selection.colors });
+    if (effectiveField) updateSelection(changeBarColorMode(selection, { mode: 'category', field: effectiveField }));
   };
   const effectiveFieldValue = control.effective.mode === 'category'
     ? encodeFieldRef(control.effective.field)
@@ -921,7 +923,7 @@ export function ScreenColorsPopoverButton() {
       <div data-ops-bar-colors-menu className="ribbon-info !text-body" style={{ fontWeight: 600, padding: '2px 6px 4px', flex: 'none' }}>
         {tMenu('ribbon.screenColors')}
       </div>
-      {(['critical', 'auto', 'category'] as const).map(mode => {
+      {(['critical', 'auto', 'category', 'wbsLevel'] as const).map(mode => {
         const selected = selection.mode === mode;
         return (
           <Fragment key={mode}>
@@ -939,13 +941,18 @@ export function ScreenColorsPopoverButton() {
                 <CriticalBarColorsEditor colors={selection.colors} onChange={colors => updateSelection({ ...selection, colors })} />
               </div>
             )}
+            {selected && mode === 'wbsLevel' && (
+              <div className="ribbon-choice-block">
+                <WbsLevelColorsEditor selection={selection} onChange={updateSelection} />
+              </div>
+            )}
             {selected && mode === 'category' && fields.length > 0 && (
               <div className="ribbon-choice-detail">
                 <div className="ribbon-choice-row">
                   <RibbonInlineSelect
                     value={effectiveFieldValue}
                     options={fields.map(option => ({ value: encodeFieldRef(option.field), label: option.label }))}
-                    onChange={value => updateSelection({ mode: 'category', field: decodeFieldRef(value), colors: selection.colors })}
+                    onChange={value => updateSelection(changeBarColorMode(selection, { mode: 'category', field: decodeFieldRef(value) }))}
                     ariaLabel={tMenu('ribbon.screenColors_category')}
                   />
                 </div>

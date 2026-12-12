@@ -61,7 +61,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Show baseline overlay** — Default: off. Effect: a thin bar in the baseline colour below the task bar, only for tasks that are in the active baseline.
 
-**Bar colours** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic* and *By category*, with a *Category field* list for *By category*. Default: *Critical path*. Effect: the report only; your Gantt chart does not change. With *As in the view* the bar colours follow your screen. If the chosen field does not exist in this project, it says *This field does not exist in this project. Work category is used temporarily.*
+**Bar colours** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic*, *By WBS level* and *By category*, with a *Category field* list for *By category*. Default: *Critical path*. Effect: the report only; your Gantt chart does not change. With *As in the view* the bar colours follow your screen. If the chosen field does not exist in this project, it says *This field does not exist in this project. Work category is used temporarily.*
 
 **Dependencies** — Default: on. Effect: draws the relation lines between the bars.
 
@@ -91,7 +91,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Repeat header on each page** — Default: on. Effect: on puts the page header on every page; off only on the first.
 
-**Repeat footer on each page** — Default: on. Effect: on puts the footer (project name, print date and legend) on every page; off only on the last.
+**Repeat footer on each page** is on by default. The project name, print date and legend appear on every page. Turn it off to show the footer only below the last task row. If the timeline spans several sheets side by side, *By WBS level* shows the complete legend on each sheet in that last row.
 
 **Legend** — Default: on. Effect: the legend in the footer.
 
@@ -222,6 +222,8 @@ The schedule rolled up per WBS element: the management overview. Options under *
 **Show activities** — Default: off. Effect: on also shows the leaf tasks themselves under each element.
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
+
+**Planned cost** adds up planned hours multiplied by hourly rates and the amounts assigned to cost resources for each work package. Each leaf task counts once, even when only summary tasks are shown. Filter rules determine which leaf tasks contribute. The lower of the filter and report level limits determines which rows you see. A dash means there is no known amount. An asterisk next to an amount or dash means a rate or amount is missing. A dagger (†) means assignment hours could not be calculated, for example when a task is manually scheduled on a non-working day. In both cases the report and PDF show only known costs.
 
 ## Tasks in the table reports
 

@@ -241,7 +241,8 @@
     "addLayout": "New layout",
     "toggleRelations": "Relationship lines",
     "relationFindDependents": "Find dependent projects…",
-    "relationFindDependentsHint": "Search a folder for projects with an external relation to this schedule."
+    "relationFindDependentsHint": "Search a folder for projects with an external relation to this schedule.",
+    "screenColors_wbsLevel": "By WBS level"
   },
   "ifc": {
     "title": "IFC Editor",

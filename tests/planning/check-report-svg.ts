@@ -276,6 +276,39 @@ for (const [label, options] of variants) {
   ok(footerTexts.some(text => text.text.startsWith('Nieuwbouw') && text.text.endsWith('…')), 'huisstijl: de lange projectnaam in de voet wordt ingekort');
 }
 
+{
+  const branch = Array.from({ length: 4 }, (_, i) => ({
+    ...project.tasks.find(t => !t.isSummary && !t.isMilestone)!,
+    id: String(i), name: `Taak ${i}`, isSummary: i < 3,
+    parentId: i ? String(i - 1) : null, childIds: i < 3 ? [String(i + 1)] : [],
+  }));
+  branch[3].time = { ...branch[3].time, isCritical: true };
+  const longName = 'Renovation of the north annex and link corridor of the main railway station';
+  const extraRows = Array.from({ length: 60 }, (_, i) => ({ ...branch[3], id: `extra${i}`, parentId: null }));
+  for (const [width, repeat, tasks] of [[380, false, branch], [140, false, branch],
+    [140, false, [...branch, ...extraRows]], [140, true, [...branch, ...extraRows]]] as const) {
+    const { layout, recording } = recordReportPaper([...tasks], [], project.calendar, longName, baseOptions({
+      paperSize: 'A4', orientation: 'portrait', timelineColumns: 2, reportFontScale: 125,
+      tableColumns: [{ key: 'task.name', builtin: 'name' }], taskNameColumnWidth: width,
+      contactLines: HOUSE_STYLE_CONTACT_LINES, barColorSelection: { mode: 'wbsLevel' },
+      barColorsLegendLabels: { criticalOutline: 'Kritiek pad (rand)', wbsLevel: level => `WBS-niveau ${level}` },
+    }), true, repeat, metrics);
+    const labels = ['Kritiek pad (rand)', 'Speling', ...branch.map((_, i) => `WBS-niveau ${i + 1}`)];
+    const entries = recording.ops.filter(op => op.k === 'text' && labels.includes(op.text));
+    ok(layout.cols === 2 && (tasks.length === 4 || layout.rows > 1), 'WBS: twee tijdlijnbladen naast elkaar en alle rijen');
+    const total = layout.rows * layout.cols;
+    for (let sheet = 0; sheet < total; sheet++) {
+      const svg = reportPageSvg(recording, layout, sheet);
+      const hasFooter = repeat || sheet >= total - layout.cols;
+      const windows = pageWindows(layout, sheet);
+      ok(labels.every(label => svg.split(label).length === (hasFooter ? 2 : 1))
+        && (!hasFooter || entries.every(({ b }) => windows.some(w => b[0] >= w.srcX && b[2] <= w.srcX + w.srcW
+          && b[1] >= w.srcY && b[3] <= w.srcY + w.srcH))),
+      `WBS: niveaus, kritiek pad en speling volledig op de juiste bladen (breedte ${width}, herhalen ${repeat}, blad ${sheet + 1}/${total})`);
+    }
+  }
+}
+
 for (const [label, options, rh, rf] of [
   ['één kolom', baseOptions(), true, true],
   ['tijdlijn over 3', baseOptions({ timelineColumns: 3, paperSize: 'A4' }), true, true],
