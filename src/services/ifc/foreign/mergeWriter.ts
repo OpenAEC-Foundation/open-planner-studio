@@ -701,9 +701,11 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
   const rule = applyForeignRule(references, gone, source.unusedKeys);
+  const projectSettings: number[] = [];
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
+    if (index.type(i) === 'IFCPROPERTYSET' && index.name(i) === PSET.ProjectSettings) projectSettings.push(i);
     const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
     if (hidden > 0) {
       caseAt('verstopt-stuk', i, `vóór ${label(i)} staat buiten de tokens een # met een getal (#${hidden}); daar kan volgens de norm een stuk staan,`
@@ -1181,6 +1183,34 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           setArgs(tmpl, args);
         }
       }
+    }
+
+    for (const settings of projectSettings) {
+      const owners = psetOwners(index, settings);
+      if (owners.length !== 1 || owners[0] < 0 || carriedPinned.has(sid(settings))) continue;
+      const own = ownPsetsOf.get(`${sid(owners[0])}|${PSET.ProjectSettings}`);
+      if (!own || own.pset.drop) continue;
+      const generated = new Map(own.propLines.map(line => [unquote(line.args[0]), line.id]));
+      const members = refList(own.pset.args[4]);
+      const present = new Set(members);
+      const existing = new Set<number>();
+      for (const member of index.refsAt(settings, 4)) {
+        if (member < 0) continue;
+        const name = index.name(member) ?? '';
+        const id = generated.get(name);
+        if (foreignMember.has(member) && id !== undefined) {
+          caseAt('vreemd-lid', member, `${label(member)} heeft in ${PSET.ProjectSettings} al de naam ${name}`);
+        }
+        const outputId = id ?? sid(member);
+        if (present.has(outputId)) existing.add(outputId);
+      }
+      const ordered = [...existing];
+      let next = 0;
+      const refs = formatRefs(members.map(id => existing.has(id) ? ordered[next++] : id));
+      if (refs === own.pset.args[4]) continue;
+      const args = [...own.pset.args];
+      args[4] = refs;
+      setArgs(own.pset, args);
     }
 
     if (extraPsets.size > 0) {

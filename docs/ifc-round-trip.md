@@ -911,8 +911,10 @@ Getoetst in `check-ifc-projectdatum-tijd.ts`, op het corpus in `check-ifc-projec
 ook bij een expliciete waarde `.F.`. Zonder `ContractStartDate` volgt de weektelling de projectstart.
 Een vaste start is een kalenderdatum zonder tijd. Die reist mee als IFCDATE, of als IFCTEXT voor de
 jaren 0000 tot en met 0099 volgens [ADR 0423](adr/0423-ifc-waarden-in-een-eigen-property.md).
-Bij het bewerken van een IFC met gebouwmodel laat de schrijver andere vormen, zoals IFCDATETIME,
-bij de oorspronkelijke gegevens staan.
+Bij het bewerken van een IFC met gebouwmodel behouden de bestaande projectinstellingen hun volgorde.
+Een afwijkende waarde zoals IFCDATETIME blijft ongewijzigd. Kiest de planner een vaste datum terwijl
+die afwijkende waarde dezelfde veldnaam heeft, dan stopt het opslaan vóór het schrijven. Zo blijft het
+origineel intact en krijgt de eigenschappenset geen dubbele naam.
 
 **Datums in een property.** Eén regel voor `StatusDate`, `ProjectStartDate`/`-EndDate`, `ConstraintDate`,
 `ConstraintDate2`, `Deadline` en een eigen veld van het type datum (`ifcDateValue` en `readIfcDate` in

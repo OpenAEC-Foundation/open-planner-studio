@@ -25,6 +25,7 @@ import {
   isXerArchiveChunkName, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
+import { decodeQuotedSegments } from '../stepLexical';
 import { isBaselineWorkControl, lostPredefinedType, workControlSlots } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
 import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
@@ -505,7 +506,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
     if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
     if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
     if (psetName === PSET.ProjectSettings && (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate)) {
-      return readContractWeekValue(name, index.argTokens(prop)?.[2]) !== undefined;
+      return readContractWeekValue(name, decodeQuotedSegments(index.argTokens(prop)?.[2] ?? '')) !== undefined;
     }
     return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
   };
