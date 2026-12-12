@@ -1,3 +1,5 @@
+import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
+import { changeBarColorMode } from '@/types/barColor';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconId } from '@/components/icons';
@@ -44,7 +46,7 @@ import { leavesOutsidePeriod, taskInPeriod, treeRowsInPeriod } from '@/engine/re
 import type { ReportingPeriod } from '@/engine/reports/reportingPeriod';
 import { computeViewRows, type ViewRow } from '@/engine/view/visibleRows';
 import type { Task } from '@/types/task';
-import { evaluate } from '@/engine/view/filterEval';
+import { matchesLeaf } from '@/engine/view/filterEval';
 import { viewRowInputs } from '@/state/viewRows';
 import { isFilterOnlyLayout } from '@/engine/view/layoutPresets';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
@@ -114,6 +116,7 @@ interface PopoverState { step: StudioStepId; anchor: { x: number; y: number }; f
 
 export function GanttReportStudio() {
   const { t } = useTranslation('report');
+  const { t: tMenu } = useTranslation('menu');
   const { t: tCommon, i18n } = useTranslation('common');
   const { t: tTask } = useTranslation('task');
   const paperSizeLabel = usePaperSizeLabel();
@@ -257,14 +260,14 @@ export function GanttReportStudio() {
     if (chosenLayout && layoutRows) {
       rows = layoutRows.rows;
       const filter = chosenLayout.filter;
-      passes = filter ? leaf => evaluate(filter, leaf, layoutCtx) : undefined;
+      passes = filter ? matchesLeaf(tasks, filter, layoutCtx) : undefined;
     } else if (source.kind === 'view') {
       const { opts, ctx } = viewRowInputs({
         tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments,
       });
       rows = computeViewRows(tasks, { ...opts, within }, ctx);
       const filter = opts.filter;
-      passes = filter ? leaf => evaluate(filter, leaf, ctx) : undefined;
+      passes = filter ? matchesLeaf(tasks, filter, ctx) : undefined;
     } else {
       rows = treeRowsInPeriod(tasks, periodWindow);
     }
@@ -829,24 +832,28 @@ export function GanttReportStudio() {
                   value={paperBarColors.mode}
                   disabled={columnsFollowView}
                   onChange={value => {
-                    if (value === 'critical' || value === 'auto') { patch({ barColors: { mode: value, colors: paperBarColors.colors } }, 'barColor'); return; }
+                    if (value === 'critical' || value === 'auto' || value === 'wbsLevel') { patch({ barColors: changeBarColorMode(paperBarColors, { mode: value }) }, 'barColor'); return; }
                     const field = barColorControl.effective.mode === 'category' ? barColorControl.effective.field : barColorFields[0]?.field;
-                    if (field) patch({ barColors: { mode: 'category', field, colors: paperBarColors.colors } }, 'barColor');
+                    if (field) patch({ barColors: changeBarColorMode(paperBarColors, { mode: 'category', field }) }, 'barColor');
                   }}
                   options={[
                     { value: 'critical', label: t('barColorMode_critical') },
                     { value: 'auto', label: t('barColorMode_auto') },
                     { value: 'category', label: t('barColorMode_category') },
+                    { value: 'wbsLevel', label: tMenu('ribbon.screenColors_wbsLevel') },
                   ]}
                 />
               </div>
+              {paperBarColors.mode === 'wbsLevel' && !columnsFollowView && (
+                <WbsLevelColorsEditor selection={paperBarColors} onChange={barColors => patch({ barColors }, 'barColor')} />
+              )}
               {paperBarColors.mode === 'category' && barColorControl.effective.mode === 'category' && (
                 <Select
                   className="w-full min-w-0 !py-1.5 !px-2.5"
                   aria-label={t('barColorFieldLabel')}
                   value={encodeFieldRef(barColorControl.effective.field)}
                   disabled={columnsFollowView}
-                  onChange={value => patch({ barColors: { mode: 'category', field: decodeFieldRef(value), colors: paperBarColors.colors } }, 'barColor')}
+                  onChange={value => patch({ barColors: changeBarColorMode(paperBarColors, { mode: 'category', field: decodeFieldRef(value) }) }, 'barColor')}
                   options={barColorFields.map(option => ({ value: encodeFieldRef(option.field), label: option.label }))}
                 />
               )}

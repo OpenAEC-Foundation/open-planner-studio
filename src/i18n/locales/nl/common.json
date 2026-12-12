@@ -1389,7 +1389,8 @@
         "between": "tussen",
         "isEmpty": "is leeg",
         "in": "is een van"
-      }
+      },
+      "throughLevel": "Tot en met niveau"
     },
     "group": {
       "title": "Groeperen",

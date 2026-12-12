@@ -61,7 +61,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Baseline-overlay tonen** — Standaard: uit. Effect: een dunne balk in de baseline-kleur onder de taakbalk, alleen voor taken die in de actieve baseline staan.
 
-**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch* en *Op categorie*, met bij *Op categorie* een keuzelijst *Categorieveld*. Standaard: *Kritiek pad*. Effect: alleen het rapport; je Gantt-diagram verandert niet. Bij *Zoals de weergave* volgen de balkkleuren je scherm. Bestaat het gekozen veld niet in dit project, dan staat er *Dit veld bestaat niet in dit project. Werksoort wordt tijdelijk gebruikt.*
+**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch*, *Per WBS-niveau* en *Op categorie*, met bij *Op categorie* een keuzelijst *Categorieveld*. Standaard: *Kritiek pad*. Effect: alleen het rapport; je Gantt-diagram verandert niet. Bij *Zoals de weergave* volgen de balkkleuren je scherm. Bestaat het gekozen veld niet in dit project, dan staat er *Dit veld bestaat niet in dit project. Werksoort wordt tijdelijk gebruikt.*
 
 **Afhankelijkheden** — Standaard: aan. Effect: tekent de relatielijnen tussen de balken.
 
@@ -222,6 +222,8 @@ De planning opgerold per WBS-element: het managementoverzicht. Opties onder *Rap
 **Activiteiten tonen** — Standaard: uit. Effect: aan toont onder elk element ook de bladtaken zelf.
 
 De kolommen zijn onder meer *WBS*, *Naam*, *Start*, *Einde*, *Baseline start*, *Baseline einde*, *Duur*, *Volt.*, *Δ einde (wd)*, *Min. TF*, *Act.* (aantal activiteiten), *Krit.*, *Bezig* en *Klaar*. Start en einde van een verzameltaak komen uit de laatste berekening. De voortgang is duurgewogen over de bladtaken. *Min. TF* en de tellingen gaan over de bladtaken eronder. Het blok *Overzicht* telt *WBS-elementen* en *Activiteiten*.
+
+**Geplande kosten** telt voor elk werkpakket de geplande uren maal het uurtarief en de bedragen van kostenresources op. Elke bladtaak telt één keer mee, ook als je alleen de fasen toont. De filterregels bepalen welke bladtaken meetellen. De laagste niveaugrens van filter en rapport bepaalt welke rijen je ziet. Een streepje betekent dat er geen bekend bedrag is. Een sterretje bij een bedrag of streepje betekent dat er een tarief of bedrag ontbreekt. Dit geldt ook in de PDF.
 
 ## Taken in de tabelrapporten
 

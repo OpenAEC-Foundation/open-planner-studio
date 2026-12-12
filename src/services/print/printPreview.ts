@@ -1,3 +1,4 @@
+import { taskDepths } from '@/utils/wbs';
 import { ensureCustomBarVisible } from '@/engine/renderer/resourcePalette';
 import type { CustomTaskType, Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
@@ -27,7 +28,7 @@ import { snapToChoice } from '@/utils/numberChoice';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import {
   barCategoryDisplayColor,
-  computeBarColors,
+  computeBarColors, wbsBarColor, visibleWbsLevelColors,
   type BarFill,
   type BarPalette,
 } from '@/services/print/barColors';
@@ -657,6 +658,7 @@ export interface PrintOptions {
   footerLayoutWidth?: number;
   barColorsLegendLabels?: {
     criticalOutline: string;
+    wbsLevel?: (level: number) => string;
     categoriesMore?: (n: number) => string;
   };
 }
@@ -1154,6 +1156,7 @@ export function renderReport(
     uncategorized: PRINT_COLORS.uncategorized,
   };
   const colorContext: BarColorContext = {
+    wbsLevels: options.barColorSelection?.mode === 'wbsLevel' ? taskDepths(tasks) : undefined,
     activityCodeTypes: options.activityCodeTypes ?? [],
     customFieldDefs: options.customFieldDefs ?? [],
     resources,
@@ -1239,10 +1242,12 @@ export function renderReport(
 
       const sumCompletion = options.showCompletion ? Math.max(0, Math.min(1, task.time.completion || 0)) : 0;
       const sumProgressX = sumCompletion >= 1 ? Infinity : sumCompletion > 0 ? rawX1 + (rawX2 - rawX1) * sumCompletion : -Infinity;
-      const sumGrey = doneBarTones(PRINT_COLORS.summary, false).fill;
-      paintProgressBarPiece(d2d, sx1, sx1 + width, barY, barH, 0, PRINT_COLORS.summary, sumProgressX, false);
+      const summaryColor = options.barColorSelection?.mode === 'wbsLevel'
+        ? wbsBarColor(task, options.barColorSelection, colorContext) : PRINT_COLORS.summary;
+      const sumGrey = doneBarTones(summaryColor, false).fill;
+      paintProgressBarPiece(d2d, sx1, sx1 + width, barY, barH, 0, summaryColor, sumProgressX, false);
 
-      d2d.fillStyle = sumCompletion > 0 ? sumGrey : PRINT_COLORS.summary;
+      d2d.fillStyle = sumCompletion > 0 ? sumGrey : summaryColor;
       if (x1 === rawX1) {
         d2d.beginPath();
         d2d.moveTo(sx1, barY);
@@ -1252,7 +1257,7 @@ export function renderReport(
         d2d.fill();
       }
 
-      d2d.fillStyle = sumCompletion >= 1 ? sumGrey : PRINT_COLORS.summary;
+      d2d.fillStyle = sumCompletion >= 1 ? sumGrey : summaryColor;
       if (x2 === rawX2) {
         d2d.beginPath();
         d2d.moveTo(sx1 + width, barY);
@@ -1428,7 +1433,7 @@ export function renderReport(
 
   drawTaskTable(d2d, m, printRows, canvasHeight, cols, { ...options, calendar }, rowDrawn);
 
-  drawFooter(d2d, m, canvasWidth, canvasHeight, projectName, options, printRows);
+  drawFooter(d2d, m, canvasWidth, canvasHeight, projectName, options, printedTasks, colorContext, pal);
 
   return result;
 }
@@ -2066,7 +2071,9 @@ function drawFooter(
   canvasHeight: number,
   projectName: string,
   options: PrintOptions,
-  printRows: { kind: 'task' | 'group'; task?: Task; depth: number; label?: string; count?: number }[],
+  visibleTasks: readonly Task[],
+  legendContext: BarColorContext,
+  legendPalette: BarPalette,
 ) {
   const footerTop = canvasHeight - m.footerHeight;
   const pad = m.s(10);
@@ -2138,22 +2145,6 @@ function drawFooter(
       type LegendItem = { label: string; draw: (x: number) => void };
       const items: LegendItem[] = [];
 
-      const legendPalette: BarPalette = {
-        critical: PRINT_COLORS.critical,
-        normal: PRINT_COLORS.normal,
-        nearCritical: PRINT_COLORS.nearCritical,
-        milestone: PRINT_COLORS.milestone,
-        uncategorized: PRINT_COLORS.uncategorized,
-      };
-      const legendContext: BarColorContext = {
-        activityCodeTypes: options.activityCodeTypes ?? [],
-        customFieldDefs: options.customFieldDefs ?? [],
-        resources: options.resources ?? [],
-        assignments: options.assignments ?? [],
-        taskTypeLabels: options.taskTypeLabels,
-        customTaskTypes: options.customTaskTypes,
-        noneLabel: options.barColorNoneLabel ?? '(geen)',
-      };
       const selection = options.barColorSelection ?? { mode: 'critical' };
       const isCriticalMode = selection.mode === 'critical';
       if (isCriticalMode) {
@@ -2169,8 +2160,7 @@ function drawFooter(
           d2d.roundRect(x, midY - swatchH / 2, swatchW, swatchH, m.s(2));
           d2d.fill();
         } });
-        const hasNearCritical = printRows.some(row => row.kind === 'task' && row.task
-          && !row.task.time.isCritical && row.task.time.isNearCritical);
+        const hasNearCritical = visibleTasks.some(task => !task.time.isCritical && task.time.isNearCritical);
         if (hasNearCritical) {
           items.push({ label: lg?.nearCritical ?? 'Bijna-kritiek', draw: (x) => {
             d2d.fillStyle = selection.mode === 'critical' && selection.colors?.nearCritical ? ensureCustomBarVisible(selection.colors.nearCritical, false) : PRINT_COLORS.nearCritical;
@@ -2179,28 +2169,23 @@ function drawFooter(
           } });
         }
       }
-      if (selection.mode === 'category') {
-        const effective = effectiveBarColorSelection(selection, legendContext).effective;
-        if (effective.mode === 'category') {
-          const visibleTasks = printRows
-            .filter(row => row.kind === 'task' && row.task)
-            .map(row => row.task!);
-          const categories = visibleBarColorCategories(visibleTasks, effective.field, legendContext);
-          const LEGEND_CATEGORY_CAP = 8;
-          for (const category of categories.slice(0, LEGEND_CATEGORY_CAP)) {
-            items.push({ label: category.label, draw: (x) => {
-              d2d.fillStyle = barCategoryDisplayColor(category, legendPalette);
-              d2d.roundRect(x, midY - swatchH / 2, swatchW, swatchH, m.s(2));
-              d2d.fill();
-            } });
-          }
-          const moreLabel = options.barColorsLegendLabels?.categoriesMore;
-          if (categories.length > LEGEND_CATEGORY_CAP && moreLabel) {
-            items.push({
-              label: moreLabel(categories.length - LEGEND_CATEGORY_CAP),
-              draw: () => { },
-            });
-          }
+      const effective = effectiveBarColorSelection(selection, legendContext).effective;
+      if (effective.mode === 'category' || effective.mode === 'wbsLevel') {
+        const categories = effective.mode === 'category'
+          ? visibleBarColorCategories(visibleTasks, effective.field, legendContext)
+            .map(value => ({ label: value.label, color: barCategoryDisplayColor(value, legendPalette) }))
+          : visibleWbsLevelColors(visibleTasks, effective, legendContext, options.barColorsLegendLabels?.wbsLevel);
+        const LEGEND_CATEGORY_CAP = 8;
+        for (const category of categories.slice(0, LEGEND_CATEGORY_CAP)) {
+          items.push({ label: category.label, draw: (x) => {
+            d2d.fillStyle = category.color;
+            d2d.roundRect(x, midY - swatchH / 2, swatchW, swatchH, m.s(2));
+            d2d.fill();
+          } });
+        }
+        const moreLabel = options.barColorsLegendLabels?.categoriesMore;
+        if (categories.length > LEGEND_CATEGORY_CAP && moreLabel) {
+          items.push({ label: moreLabel(categories.length - LEGEND_CATEGORY_CAP), draw: () => { } });
         }
       }
       if (!isCriticalMode) {
@@ -2211,7 +2196,7 @@ function drawFooter(
           d2d.stroke();
         } });
       }
-      items.push({ label: lg?.milestone ?? 'Mijlpaal', draw: (x) => {
+      if (selection.mode !== 'wbsLevel') items.push({ label: lg?.milestone ?? 'Mijlpaal', draw: (x) => {
         d2d.fillStyle = PRINT_COLORS.milestone;
         const mx = x + swatchW / 2;
         d2d.beginPath();
@@ -2222,7 +2207,7 @@ function drawFooter(
         d2d.closePath();
         d2d.fill();
       } });
-      items.push({ label: lg?.summary ?? 'Samenvatting', draw: (x) => {
+      if (selection.mode !== 'wbsLevel') items.push({ label: lg?.summary ?? 'Samenvatting', draw: (x) => {
         d2d.fillStyle = PRINT_COLORS.summary;
         d2d.fillRect(x, midY - m.s(2), swatchW, m.s(4));
         d2d.beginPath();
@@ -2232,7 +2217,7 @@ function drawFooter(
         d2d.closePath();
         d2d.fill();
       } });
-      if (options.showCompletion && printRows.some(row => row.kind === 'task' && (row.task?.time.completion ?? 0) > 0)) {
+      if (options.showCompletion && visibleTasks.some(task => task.time.completion > 0)) {
         items.push({ label: lg?.completion ?? 'Voltooid', draw: (x) => {
           paintProgressBarPiece(d2d, x, x + swatchW, midY - m.s(4), m.s(8), m.s(2), PRINT_COLORS.normal, x + swatchW / 2, false);
         } });
@@ -2247,7 +2232,7 @@ function drawFooter(
       if (options.baselineOverlay) layerOverlays.push({ slot: 0, overlay: options.baselineOverlay });
       for (const c of options.baselineComparisons ?? []) layerOverlays.push(c);
       const shownLayers = options.showBaselineOverlay
-        ? layerOverlays.filter(l => printRows.some(row => row.kind === 'task' && row.task && l.overlay.has(row.task.id)))
+        ? layerOverlays.filter(l => visibleTasks.some(task => l.overlay.has(task.id)))
         : [];
       const swatch = (slot: BaselineSlot) => (x: number) => {
         d2d.fillStyle = printBaselineColor(slot);

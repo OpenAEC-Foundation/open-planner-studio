@@ -1,3 +1,4 @@
+import { parseBarColorSelection } from './parseBarColorSelection';
 import type {
   WeekStartDay,
   UITheme,
@@ -347,16 +348,7 @@ function isLayoutOverlays(value: unknown): value is LayoutOverlays {
   const o = value as Record<string, unknown>;
   const flags = ['baseline', 'progressLine', 'statusDateLine', 'resourceAccent', 'floatBand'] as const;
   if (!flags.every(flag => typeof o[flag] === 'boolean')) return false;
-  const colors = o.barColors as Record<string, unknown> | null | undefined;
-  if (!colors || typeof colors !== 'object') return false;
-  if (colors.colors !== undefined) {
-    if (!colors.colors || typeof colors.colors !== 'object' || Array.isArray(colors.colors)) return false;
-    const custom = colors.colors as Record<string, unknown>;
-    if (!['critical', 'nearCritical', 'normal'].every(key => custom[key] === undefined || (typeof custom[key] === 'string' && /^#[0-9a-f]{6}$/i.test(custom[key] as string)))) return false;
-  }
-  if (colors.mode === 'critical' || colors.mode === 'auto') return true;
-  const field = colors.field as Record<string, unknown> | null | undefined;
-  return colors.mode === 'category' && !!field && typeof field === 'object' && typeof field.src === 'string';
+  return !!parseBarColorSelection(o.barColors);
 }
 
 function baseLayout(v: unknown): Record<string, unknown> | null {
@@ -474,6 +466,7 @@ function isFilterNode(value: unknown): value is FilterNode {
   if (!value || typeof value !== 'object') return false;
   const node = value as Record<string, unknown>;
   if (node.kind === 'group') {
+    if (node.maxWbsLevel !== undefined && (typeof node.maxWbsLevel !== 'number' || !Number.isSafeInteger(node.maxWbsLevel) || node.maxWbsLevel < 1)) return false;
     return (node.op === 'AND' || node.op === 'OR') && Array.isArray(node.children) && node.children.every(isFilterNode);
   }
   if (node.kind !== 'rule' || !FILTER_OPERATORS.has(node.operator as string)) return false;

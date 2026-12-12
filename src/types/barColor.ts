@@ -10,8 +10,13 @@ export type BarColorSelection =
   (
   | { mode: 'critical' }
   | { mode: 'auto' }
+  | { mode: 'wbsLevel' }
   | { mode: 'category'; field: FieldRef }
-  ) & { colors?: CriticalBarColors };
+  ) & { colors?: CriticalBarColors; levelColors?: Record<number, string> };
+
+export function changeBarColorMode(selection: BarColorSelection, next: BarColorSelection): BarColorSelection {
+  return { ...next, colors: selection.colors, levelColors: selection.levelColors };
+}
 
 export const DEFAULT_CRITICAL_BAR_COLORS: Required<CriticalBarColors> = { critical: '#dc2626', nearCritical: '#f59e0b', normal: '#2563eb' };
 

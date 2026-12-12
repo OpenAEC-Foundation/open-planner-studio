@@ -15,7 +15,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { isZeroDurationMilestone, taskDurationUnit } from '@/engine/scheduler/duration';
 import { firstRowIndexByTask, type ViewRow } from '@/engine/view/visibleRows';
-import { assignmentsForTask, computeBarColors, type BarPalette } from '@/services/print/barColors';
+import { assignmentsForTask, computeBarColors, wbsBarColor, type BarPalette } from '@/services/print/barColors';
 import type { BarColorContext } from '@/engine/view/barColorCategories';
 import type { BarColorSelection } from '@/types/barColor';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
@@ -120,6 +120,7 @@ export interface GanttRenderOptions {
   rtl?: boolean;
   darkTheme?: boolean;
   barColorSelection?: BarColorSelection;
+  wbsLevels?: ReadonlyMap<string, number>;
   activityCodeTypes?: ActivityCodeType[];
   customFieldDefs?: CustomFieldDef[];
   taskTypeLabels?: Record<string, string>;
@@ -280,6 +281,8 @@ export class GanttRenderer {
     this.missedDeadlineSet = new Set(opts.missedDeadlineTaskIds ?? []);
     this.highContrast = !!opts.highContrast;
     this.barColorContext = {
+      wbsLevels: opts.wbsLevels,
+      darkTheme: opts.darkTheme,
       activityCodeTypes: opts.activityCodeTypes ?? [],
       customFieldDefs: opts.customFieldDefs ?? [],
       resources: opts.resources ?? [],
@@ -311,6 +314,11 @@ export class GanttRenderer {
     return this.highContrast
       ? ensureHighContrastBarVisible(color, this.highContrastBackgrounds())
       : ensureThemeVisible(color, this.opts.darkTheme === true);
+  }
+
+  private structuralBarColor(task: Task, fallback: string): string {
+    const selection = this.opts.barColorSelection;
+    return selection?.mode === 'wbsLevel' ? this.categoryColor(wbsBarColor(task, selection, this.barColorContext)) : fallback;
   }
 
   private barColor(task: Task, overrideColor?: string): string {
@@ -1366,7 +1374,7 @@ export class GanttRenderer {
     if (x2 < 0 || x1 >= this.opts.canvasWidth) return;
 
     const width = Math.max(x2 - x1, 4);
-    const color = overrideColor ?? this.colors.hammock;
+    const color = overrideColor ?? this.structuralBarColor(task, this.colors.hammock);
     const barY = y + height * 0.4;
     const barH = height * 0.2;
     const hook = height * 0.42;
@@ -1406,7 +1414,7 @@ export class GanttRenderer {
     const barY = y + height * 0.3;
     const barH = height * 0.4;
 
-    const base = overrideColor ?? this.colors.summary;
+    const base = overrideColor ?? this.structuralBarColor(task, this.colors.summary);
     const completion = overrideColor ? 0 : clamp(task.time.completion || 0, 0, 1);
     const progressX = completion >= 1 ? Infinity : completion > 0 ? x1 + width * completion : -Infinity;
     const dark = this.opts.darkTheme === true;
