@@ -232,6 +232,7 @@ await check('reservekopie: variant overnemen met model, behoud van doel, contrac
     const main = store.getState().activeDocumentId;
     store.getState().setAutoSaveToFile(true);
     const contract = store.getState().saveBaseline('Contract');
+    store.getState().setUI({ autoSaveByDefault: true });
     const variant = store.getState().duplicateDocument(undefined, true);
     assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
     assert.equal(store.getState().autoSaveToFile, false);
@@ -296,12 +297,20 @@ await check('reservekopie: alleen opslaan geeft geen verlieswaarschuwing en de w
     await store.getState().saveFileAs();
     assert.equal(store.getState().filePath, path);
     store.getState().switchDocument(variant);
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
+    store.getState().switchDocument(s.activeDocumentId);
+    store.getState().setProject({ name: 'Nieuwe brugnaam' });
+    store.getState().switchDocument(variant);
     const promotion = store.getState().prepareVariantPromotion()!;
     assert.equal(promotion.changed, false);
     ipc.choose(join(dir, 'brug-backup.ifc'));
     assert((await promotion.backup())?.apply());
     assert.equal(store.getState().tasks.find(t => t.id === task)?.workRule, 'FIXED_WORK');
     assert.equal(store.getState().taskTypesVisible, true);
+    assert.equal(store.getState().project.name, 'Nieuwe brugnaam');
+    store.getState().switchDocument(variant);
+    store.getState().setProject({ name: 'Eigen variantnaam' });
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, true);
   } finally { ipc.dispose(); }
 });
 
@@ -620,7 +629,16 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
           assert(adopted.ifcSource === main.ifcSource);
           assert.equal(adopted.siteFileId, main.siteFileId);
           assert.equal(adopted.tasks.find(t => t.id === id)!.time.scheduleDuration, duration);
+          adopted.switchDocument(promotion.variantId);
+          store.getState().updateTask(id, { name: 'Lokale variant' });
+          setSiteSaveAsker(async () => ({ kind: 'local' }));
+          await store.getState().saveFileAs();
+          assert.equal(store.getState().siteFileId, 'nieuw');
+          assert.equal(store.getState().isDirty, true);
           assert.equal(requests.length, 1);
+          assert.equal(browser.downloads.length, 2);
+          const local = await openForeign(new Uint8Array(await browser.downloads[1].arrayBuffer()));
+          assert.equal(local.tasks.find(t => t.id === id)!.name, 'Lokale variant');
         } finally { browser.dispose(); }
       }
     } finally { delete win.openaecHost; resetSiteAskers(); }

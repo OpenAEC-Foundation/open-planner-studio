@@ -100,43 +100,6 @@ export async function saveNewBytesDialogWeb(
   return { ref: null, name: defaultName, viaDownload: true };
 }
 
-export async function saveVariantInFolderWeb(
-  defaultName: string, bytes: Uint8Array, opts: SaveDialogOpts & { refuseBeforePlace: RefuseBeforePlace },
-): Promise<SaveOutcome | null> {
-  if (!window.showDirectoryPicker || platformRefusesWrites) return saveNewBytesDialogWeb(defaultName, bytes, opts);
-  let folder: FileSystemDirectoryHandle;
-  try { folder = await window.showDirectoryPicker({ mode: 'readwrite' }); }
-  catch (error) {
-    if (isAbort(error)) return null;
-    if (isSecurityRefusal(error)) return saveNewBytesDialogWeb(defaultName, bytes, opts);
-    throw error;
-  }
-  const dot = defaultName.lastIndexOf('.');
-  const base = defaultName.slice(0, dot).replace(/[<>:"/\\|?*\p{Cc}]/gu, '_');
-  for (let n = 1; ; n++) {
-    const name = base + (n === 1 ? '' : ` (${n})`) + defaultName.slice(dot);
-    try {
-      await folder.getFileHandle(name);
-      continue;
-    } catch (error) {
-      if (!(error instanceof DOMException)) throw error;
-      if (error.name === 'TypeMismatchError') continue;
-      if (error.name !== 'NotFoundError') throw error;
-    }
-    if (opts.refuseBeforePlace()) return null;
-    const handle = await folder.getFileHandle(name, { create: true });
-    const ref = { kind: 'handle' as const, handle };
-    const stillEmpty = async () => {
-      if ((await handle.getFile()).size !== 0) throw new ByteWriteError('create-new');
-      return true;
-    };
-    await stillEmpty();
-    if (await opts.refuseTarget?.(ref)) return null;
-    if (!await replaceHandleWithBytesWeb(handle, bytes, stillEmpty, opts.refuseBeforePlace)) return null;
-    return { ref, name };
-  }
-}
-
 export async function saveNewBytesToRefWeb(ref: FileRef, _bytes: Uint8Array): Promise<boolean> {
   if (ref.kind !== 'handle') return false;
   throw new ByteWriteError('handle-not-exclusive');

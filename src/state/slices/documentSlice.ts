@@ -296,6 +296,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const newId = generateId('doc');
     if (source.activeDocumentId) inheritSourceCopy(source.activeDocumentId, newId);
 
+    const autoSaveToFile = !asVariant && source.ui.autoSaveByDefault;
     const copy: DocumentPayload = {
       project: { ...deepClone(src.project), name: copyName },
       calendar: deepClone(src.calendar),
@@ -326,8 +327,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       siteFileVersion: null,
       knownTargetFingerprint: null,
       fileFormat: src.fileFormat,
-      autoSaveToFile: source.ui.autoSaveByDefault,
-      autoSaveStart: source.ui.autoSaveByDefault ? 'on' : 'off',
+      autoSaveToFile,
+      autoSaveStart: autoSaveToFile ? 'on' : 'off',
       isDirty: true,
       xerImportMetadata: src.xerImportMetadata
         ? cloneXerImportMetadata(src.xerImportMetadata, src.xerSourceArchive)

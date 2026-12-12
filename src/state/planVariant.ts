@@ -32,9 +32,10 @@ export function rememberSavedOrigin(before: IfcSource | null, after: IfcSource):
   if (origin && before !== after) savedOrigins.set(after, origin);
 }
 
-function keepMainFields(snapshot: Snapshot, main: DocumentPayload) {
+function keepMainFields(snapshot: Snapshot, main: DocumentPayload, keepName: boolean) {
+  const project = withFileIfcSchema(snapshot.project, main.project);
   return {
-    ...snapshot, project: withFileIfcSchema(snapshot.project, main.project),
+    ...snapshot, project: keepName ? { ...project, name: main.project.name } : project,
     baselines: main.baselines, activeBaselineId: main.activeBaselineId, comparedBaselineIds: main.comparedBaselineIds,
   };
 }
@@ -69,21 +70,20 @@ export function preparePromotion(
     || main.xerSourceArchive !== state.xerSourceArchive || main.project.id !== state.project.id
     || ifcFullWriteBlocked(state) || ifcFullWriteBlocked({ ...main, ui: state.ui })) return null;
 
+  const keepName = state.project.name === link.generatedName;
   const sameMain = unchangedDocument(state, mainId), sameVariant = unchangedDocument(state, variantId);
   const current = (live: AppState) => live.activeDocumentId === variantId && activeVariant(live) === link
     && sameMain(live) && sameVariant(live) && !ifcFullWriteBlocked(live)
     && !saveQuestionOpen(live.ui) && !live.documents.some(d => (d.id === mainId || d.id === variantId) && d.saveState?.saving)
     && !live.ui.appClosing && !live.ui.savingBeforeClose && !live.ui.pendingCloseDocId;
   return {
-    mainId, variantId, changed: documentDataChanged(keepMainFields(link.original, main), snapshotOfPayload(main)),
+    mainId, variantId, changed: documentDataChanged(keepMainFields(link.original, main, keepName), snapshotOfPayload(main)),
     backup: async () => {
       const live = get();
       if (!current(live)) return null;
-      const variant = keepMainFields(snapshotOfPayload(capturePayload(live)), main);
-      const project = variant.project;
+      const variant = keepMainFields(snapshotOfPayload(capturePayload(live)), main, keepName);
       const promoted: DocumentPayload = {
         ...main, ...variant,
-        project: project.name === link.generatedName ? { ...project, name: main.project.name } : project,
         taskTypesVisible: main.taskTypesVisible || live.taskTypesVisible,
         resourceLoadResult: null, selectedTaskIds: [], activeTaskId: null, autoSaveToFile: false,
       };

@@ -342,9 +342,10 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
 
 test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daarna vervangen en ongedaan maken', async ({ page, ops: _ops }) => {
   test.setTimeout(60_000);
+  const projectName = 'Brug ' + 'Ĳ'.repeat(250);
   const [id] = await seedProject(page, [
     { name: 'Eén ploeg', start: '2026-03-02', finish: '2026-03-06', durationDays: 5 },
-  ], 'Brug');
+  ], projectName);
   const main = await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     s.setViewStartDate('2026-03-02');
@@ -370,26 +371,22 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   });
   expect(copy).toEqual({ id: expect.any(String), target: null, auto: false, dirty: true });
   expect(copy.id).not.toBe(main);
-  await page.evaluate(async () => {
-    const dir = await navigator.storage.getDirectory();
-    const existing = await dir.getFileHandle('Brug (variant 2).ifc', { create: true });
-    const writer = await existing.createWritable();
-    await writer.write('Behouden');
-    await writer.close();
-    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: async () => dir });
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: () => { throw new Error('folder picker'); } });
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: () => { throw new Error('save picker'); } });
   });
-  await page.keyboard.press('Control+Shift+s');
-  const readVariant = () => page.evaluate(async () => {
-    const s = window.__OPS__!.store.getState();
-    if (!s.fileHandle || s.isDirty) return null;
-    const dir = await navigator.storage.getDirectory();
-    const existing = await dir.getFileHandle('Brug (variant 2).ifc');
-    return [s.fileHandle.name, await (await existing.getFile()).text(), await (await s.fileHandle.getFile()).text()];
-  });
-  await expect.poll(readVariant).toEqual(['Brug (variant 2) (2).ifc', 'Behouden', expect.stringContaining('IFCTASK')]);
+  const downloadVariant = async (shortcut: string, task: string) => {
+    const downloaded = page.waitForEvent('download');
+    await page.keyboard.press(shortcut);
+    const file = await downloaded;
+    expect(Buffer.byteLength(file.suggestedFilename())).toBeLessThanOrEqual(240);
+    expect(file.suggestedFilename()).toMatch(/ \(variant 2\)\.ifc$/);
+    expect(readFileSync((await file.path())!, 'utf8')).toContain(task);
+    expect(await page.evaluate(() => window.__OPS__!.store.getState().fileHandle)).toBeNull();
+  };
+  await downloadVariant('Control+Shift+s', 'IFCTASK');
   await rename('Twee ploegen');
-  await page.keyboard.press('Control+s');
-  await expect.poll(readVariant).toEqual(['Brug (variant 2) (2).ifc', 'Behouden', expect.stringContaining('Twee ploegen')]);
+  await downloadVariant('Control+s', 'Twee ploegen');
   await page.locator(`[data-ops-tab="${main}"]`).click();
   expect((await state(page)).tasks[0].name).toBe('Eén ploeg');
   await rename('Nieuwe afspraak');
@@ -405,6 +402,8 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Create backup' }).click();
   const saved = await download;
+  expect(Buffer.byteLength(saved.suggestedFilename())).toBeLessThanOrEqual(240);
+  expect(saved.suggestedFilename()).toMatch(/ - backup\.ifc$/);
   await expect(promote).toBeDisabled();
   await page.getByRole('checkbox', { name: /finished downloading/ }).check();
   await promote.click();
@@ -413,7 +412,7 @@ test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daar
   expect(await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     return [s.project.name, s.isDirty, s.autoSaveToFile, s.baselines.map(b => b.name)];
-  })).toEqual(['Brug', true, false, ['Contract']]);
+  })).toEqual([projectName, true, false, ['Contract']]);
   await page.keyboard.press('Control+z');
   await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
   await page.keyboard.press('Control+y');
