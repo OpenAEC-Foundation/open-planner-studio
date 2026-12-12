@@ -309,7 +309,7 @@ function groupBandLabel(row: PrintRow): string {
 function phaseLabel(d2d: Draw2D, row: PrintRow, width: number): string {
   const full = row.label ?? '';
   if (!row.phasePath || d2d.measureText(full).width <= width) return full;
-  const last = row.phasePath.at(-1) ?? '';
+  const last = row.phasePath[row.phasePath.length - 1] ?? '';
   const short = row.phasePath.length > 2 ? `${row.phasePath[0]} › … › ${last}` : full;
   if (d2d.measureText(short).width <= width) return short;
   return ellipsize(d2d, row.phasePath.length > 1 ? `… › ${last}` : last, width);
