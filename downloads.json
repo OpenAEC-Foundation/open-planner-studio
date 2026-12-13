@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-13T04:01:52.516Z",
-  "downloads": 6817,
+  "generatedAt": "2026-12-13T06:01:49.700Z",
+  "downloads": 6820,
   "releases": [
     {
       "tag": "v2026.50.0",
@@ -11,12 +11,12 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 191,
-          "update": 375,
+          "install": 194,
+          "update": 379,
           "both": 0,
           "byKind": {
-            "exe": 191,
-            "nsis.zip": 375
+            "exe": 194,
+            "nsis.zip": 379
           }
         },
         "macos": {
@@ -40,7 +40,7 @@
           }
         }
       },
-      "polls": 2405
+      "polls": 2421
     },
     {
       "tag": "v2026.48.0",
@@ -1039,12 +1039,12 @@
   ],
   "totals": {
     "windows": {
-      "install": 3882,
-      "update": 2041,
+      "install": 3885,
+      "update": 2045,
       "both": 0,
       "byKind": {
-        "exe": 3882,
-        "nsis.zip": 2041
+        "exe": 3885,
+        "nsis.zip": 2045
       }
     },
     "macos": {
@@ -1068,7 +1068,7 @@
       }
     }
   },
-  "polls": 24230,
+  "polls": 24246,
   "unknown": [
     "v2026.50.0: open-planner-studio-2026.50.0.mcpb",
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
