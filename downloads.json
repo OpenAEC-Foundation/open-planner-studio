@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-13T16:01:10.039Z",
-  "downloads": 6845,
+  "generatedAt": "2026-12-13T18:01:45.441Z",
+  "downloads": 6850,
   "releases": [
     {
       "tag": "v2026.50.0",
@@ -20,27 +20,27 @@
           }
         },
         "macos": {
-          "install": 62,
+          "install": 66,
           "update": 44,
           "both": 0,
           "byKind": {
-            "dmg": 62,
+            "dmg": 66,
             "app.tar.gz": 44
           }
         },
         "linux": {
           "install": 16,
           "update": 0,
-          "both": 204,
+          "both": 205,
           "byKind": {
             "snap": 16,
             "rpm": 31,
-            "AppImage": 100,
+            "AppImage": 101,
             "deb": 73
           }
         }
       },
-      "polls": 2570
+      "polls": 2586
     },
     {
       "tag": "v2026.48.0",
@@ -1048,27 +1048,27 @@
       }
     },
     "macos": {
-      "install": 742,
+      "install": 746,
       "update": 295,
       "both": 0,
       "byKind": {
-        "dmg": 742,
+        "dmg": 746,
         "app.tar.gz": 295
       }
     },
     "linux": {
       "install": 152,
       "update": 0,
-      "both": 2052,
+      "both": 2053,
       "byKind": {
         "snap": 152,
         "rpm": 281,
-        "AppImage": 1103,
+        "AppImage": 1104,
         "deb": 668
       }
     }
   },
-  "polls": 24395,
+  "polls": 24411,
   "unknown": [
     "v2026.50.0: open-planner-studio-2026.50.0.mcpb",
     "v2026.48.0: open-planner-studio-2026.48.0.mcpb",
