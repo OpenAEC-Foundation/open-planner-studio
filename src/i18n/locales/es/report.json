@@ -49,7 +49,8 @@
     "relationStyle": "Determinante / no determinante",
     "categoriesMore_one": "… y {{count}} categoría más",
     "categoriesMore_many": "… y {{count}} categorías más",
-    "categoriesMore_other": "… y {{count}} categorías más"
+    "categoriesMore_other": "… y {{count}} categorías más",
+    "wbsLevel": "Nivel WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -77,6 +78,7 @@
   },
   "variance": {
     "title": "Informe de Variance",
+    "withBaseline": "Informe de Variance — {{name}}",
     "baselineStart": "Inicio de la línea base",
     "baselineFinish": "Fin de la línea base",
     "currentStart": "Inicio actual",
@@ -90,6 +92,9 @@
     "status_new": "Nueva",
     "status_dropped": "Eliminada",
     "noBaseline": "No hay ninguna línea base activa — guarda una línea base o marca una como activa.",
+    "projectEndDelta_one": "Fin del proyecto: {{delta}} día laborable",
+    "projectEndDelta_many": "Fin del proyecto: {{delta}} de días laborables",
+    "projectEndDelta_other": "Fin del proyecto: {{delta}} días laborables",
     "total": "Tareas",
     "lateCount": "Más tarde",
     "earlyCount": "Más pronto"
@@ -383,7 +388,10 @@
       "elements": "Elementos WBS",
       "activitiesLabel": "Actividades",
       "levelSubtitle": "Hasta el nivel {{level}}",
-      "empty": "No hay elementos WBS."
+      "empty": "No hay elementos WBS.",
+      "plannedCost": "Coste planificado",
+      "incompleteCost": "* Falta la tarifa o el importe. Solo se suman los costes conocidos.",
+      "unavailableHours": "† No se han podido calcular las horas de asignación. Solo se suman los costes conocidos."
     },
     "progressCurve": {
       "title": "Curva de avance",
@@ -642,13 +650,28 @@
       "gridPages_other": "{{count}} páginas: {{cols}} una al lado de otra, {{rows}} una debajo de otra"
     },
     "headerFooter": {
-      "company": "Nombre de la empresa en el encabezado",
+      "company": "Empresa",
       "author": "Autor (del proyecto)",
       "repeat": "En cada página",
       "summaryEvery": "Encabezado y pie en cada página",
       "summaryHeaderOnly": "Encabezado en cada página, pie una vez",
       "summaryFooterOnly": "Pie en cada página, encabezado una vez",
-      "summaryOnce": "Encabezado y pie una vez"
+      "summaryOnce": "Encabezado y pie una vez",
+      "contact": "Datos de contacto",
+      "logo": "Logotipo",
+      "logoPosition": "Posición del logotipo",
+      "logoPositions": {
+        "left": "Izquierda",
+        "right": "Derecha"
+      },
+      "logoSize": "Tamaño del logotipo",
+      "logoSizes": {
+        "small": "Pequeño",
+        "medium": "Mediano",
+        "large": "Grande"
+      },
+      "houseStyleHint": "La empresa, el logotipo y los datos de contacto proceden del proyecto.",
+      "editHouseStyle": "Editar imagen corporativa"
     },
     "export": {
       "button": "Exportar PDF",

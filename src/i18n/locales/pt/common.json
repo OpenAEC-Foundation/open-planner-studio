@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Guardar automaticamente",
     "noFile": "Guarde primeiro este projeto para usar a gravação automática.",
+    "pending": "A gravação automática começa depois de guardar pela primeira vez num ficheiro com permissão de escrita.",
+    "browserHint": "A gravação automática está ativada. Se o navegador ainda não tiver permissão de escrita, guarde primeiro manualmente com Ctrl+S.",
     "onHint": "A gravação automática está ativa: as alterações são gravadas neste ficheiro.",
     "offHint": "A gravação automática está desativada. A recuperação continua ativa.",
-    "siteDisabled": "No site, Guardar (Ctrl+S) guarda uma nova versão. A gravação automática está desativada aqui; a recuperação continua ativa."
+    "siteDisabled": "No site, Guardar (Ctrl+S) guarda uma nova versão. A gravação automática está desativada aqui; a recuperação continua ativa.",
+    "offer": "Costuma ativar a gravação automática. Deseja que fique ativa em todos os projetos que criar ou abrir? As alterações serão guardadas diretamente no ficheiro.",
+    "accept": "Ativar por padrão",
+    "decline": "Não, obrigado"
   },
   "notifications": {
     "dismiss": "Fechar notificação",
@@ -343,6 +348,9 @@
     "msProjectLostFixedCosts_one": "Os custos fixos de {{count}} tarefa não foram importados.",
     "msProjectLostFixedCosts_many": "Os custos fixos de {{count}} tarefas não foram importados.",
     "msProjectLostFixedCosts_other": "Os custos fixos de {{count}} tarefas não foram importados.",
+    "msProjectLostBudgetCosts_one": "O montante do orçamento de {{count}} atribuição não foi importado.",
+    "msProjectLostBudgetCosts_many": "Os montantes do orçamento de {{count}} de atribuições não foram importados.",
+    "msProjectLostBudgetCosts_other": "Os montantes do orçamento de {{count}} atribuições não foram importados.",
     "msProjectLostResourceRates_one": "As tarifas de {{count}} recurso não foram importadas.",
     "msProjectLostResourceRates_many": "As tarifas de {{count}} recursos não foram importadas.",
     "msProjectLostResourceRates_other": "As tarifas de {{count}} recursos não foram importadas.",
@@ -476,6 +484,26 @@
     "dependentProjectsFound": "Projetos dependentes: {{projects}}. Ligações a este projeto: {{links}}.",
     "dependentProjectsNone": "Não foram encontrados projetos com uma relação externa a este cronograma.",
     "dependentProjectsFailed": "Não foi possível ler a pasta com os projetos dependentes.",
+    "durationUnitConvertedToDays_one": "{{count}} tarefa convertida para dias.",
+    "durationUnitConvertedToDays_many": "{{count}} de tarefas convertidas para dias.",
+    "durationUnitConvertedToDays_other": "{{count}} tarefas convertidas para dias.",
+    "durationUnitConvertedToHours_one": "{{count}} tarefa convertida para horas.",
+    "durationUnitConvertedToHours_many": "{{count}} de tarefas convertidas para horas.",
+    "durationUnitConvertedToHours_other": "{{count}} tarefas convertidas para horas.",
+    "durationUnitNoneToDays": "Nenhuma tarefa convertida para dias.",
+    "durationUnitNoneToHours": "Nenhuma tarefa convertida para horas.",
+    "durationUnitSkippedDerived_one": "{{count}} marco ou hammock ignorado: não tem duração própria.",
+    "durationUnitSkippedDerived_many": "{{count}} de marcos ou hammocks ignorados: não têm duração própria.",
+    "durationUnitSkippedDerived_other": "{{count}} marcos ou hammocks ignorados: não têm duração própria.",
+    "durationUnitSkippedFixedWork_one": "{{count}} tarefa com trabalho fixo continua em horas.",
+    "durationUnitSkippedFixedWork_many": "{{count}} de tarefas com trabalho fixo continuam em horas.",
+    "durationUnitSkippedFixedWork_other": "{{count}} tarefas com trabalho fixo continuam em horas.",
+    "durationUnitSkippedStale_one": "{{count}} tarefa ignorada: é preciso calcular primeiro o planeamento (F5), porque a conversão depende da posição da tarefa.",
+    "durationUnitSkippedStale_many": "{{count}} de tarefas ignoradas: é preciso calcular primeiro o planeamento (F5), porque a conversão depende da posição das tarefas.",
+    "durationUnitSkippedStale_other": "{{count}} tarefas ignoradas: é preciso calcular primeiro o planeamento (F5), porque a conversão depende da posição das tarefas.",
+    "durationUnitSkippedNotExact_one": "{{count}} tarefa não convertida: a duração, as interrupções ou o progresso não correspondem exatamente à outra unidade no respetivo calendário.",
+    "durationUnitSkippedNotExact_many": "{{count}} de tarefas não convertidas: a duração, as interrupções ou o progresso não correspondem exatamente à outra unidade no respetivo calendário.",
+    "durationUnitSkippedNotExact_other": "{{count}} tarefas não convertidas: a duração, as interrupções ou o progresso não correspondem exatamente à outra unidade no respetivo calendário.",
     "costTypeChangeRefused": "A biblioteca de recursos quer trocar o tipo entre custo e outro tipo. O recurso tem atribuições neste projeto, por isso o tipo fica como está. O recurso aparece agora como divergente da biblioteca.",
     "reportLayoutGone": "O layout do relatório já não existe. O relatório volta a mostrar todas as tarefas.",
     "reportFontNoBold": "{{name}} não tem estilo negrito. O texto em negrito no relatório usa o estilo normal.",
@@ -485,6 +513,7 @@
     "ifcForeignOpenLarge": "Este ficheiro tem mais de {{limit}} MB. Guardar pode falhar porque a memória se esgota. As alterações recentes podem então perder-se.",
     "ifcForeignOpenUnsafe": "Este ficheiro IFC não pode ser classificado com segurança. A abertura foi interrompida para evitar perda de dados ao guardar.",
     "ifcForeignScanAfterOpen": "O planeamento já estava aberto e continua aberto, com as suas alterações. Não é possível guardar neste ficheiro. Use Guardar como para guardar só o planeamento num novo ficheiro.",
+    "ifcForeignRereadConflict": "Após a verificação ao abrir, a aplicação leu uma parte deste ficheiro de forma diferente da primeira vez. As suas alterações afetam justamente essa parte. Continuam como as fez, mas por isso não é possível guardar neste ficheiro. Utilize Guardar como para guardar apenas o planeamento num novo ficheiro.",
     "ifc2x3PlanningOnly": "O IFC2X3 foi aberto como planeamento. Os dados de outras aplicações não serão incluídos ao guardar.",
     "ifcUnreadableJson_one": "{{count}} valor OPS guardado neste ficheiro IFC não pode ser lido: {{items}}. O planeamento não o usa. Ao guardar, fica inalterado no ficheiro, até que você defina esse valor de novo. O ficheiro provavelmente vem do Open Planner Studio 0.1, que ainda não escrevia o texto como STEP normal.",
     "ifcUnreadableJson_many": "{{count}} valores OPS guardados neste ficheiro IFC não podem ser lidos: {{items}}. O planeamento não os usa. Ao guardar, ficam inalterados no ficheiro, até que você defina esses valores de novo. O ficheiro provavelmente vem do Open Planner Studio 0.1, que ainda não escrevia o texto como STEP normal.",
@@ -494,6 +523,12 @@
     "ifcTextReadings_other": "{{count}} textos neste ficheiro IFC são lidos de forma diferente do que no Open Planner Studio 0.1. O ficheiro vem do OPS 0.1 e também foi escrito por outro programa, por isso estes textos são lidos como STEP normal. Verifique-os:",
     "ifcTextReadingLine": "{{record}}, campo {{field}}: lido como “{{standard}}”; o OPS 0.1 lia “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, campo {{field}}: em STEP normal este texto não termina na aspa de fecho, por isso é lido com o limite do OPS 0.1 como “{{standard}}”; o OPS 0.1 lia “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} exceção neste ficheiro IFC é lida como dia útil: {{items}}. Outro programa, como o IfcOpenShell, renumerou o ficheiro, e depois as referências às exceções de dia útil deixaram de apontar para essas exceções. Por isso, uma exceção à qual o ficheiro atribui horário de trabalho, próprio ou habitual, conta como dia útil. Se guardar depois de uma alteração ao planeamento, as referências são escritas de novo.",
+    "ifcWorkingExceptionsRepaired_many": "{{count}} de exceções neste ficheiro IFC são lidas como dias úteis: {{items}}. Outro programa, como o IfcOpenShell, renumerou o ficheiro, e depois as referências às exceções de dia útil deixaram de apontar para essas exceções. Por isso, uma exceção à qual o ficheiro atribui horário de trabalho, próprio ou habitual, conta como dia útil. Se guardar depois de uma alteração ao planeamento, as referências são escritas de novo.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} exceções neste ficheiro IFC são lidas como dias úteis: {{items}}. Outro programa, como o IfcOpenShell, renumerou o ficheiro, e depois as referências às exceções de dia útil deixaram de apontar para essas exceções. Por isso, uma exceção à qual o ficheiro atribui horário de trabalho, próprio ou habitual, conta como dia útil. Se guardar depois de uma alteração ao planeamento, as referências são escritas de novo.",
+    "ifcWorkingExceptionsRepairedNone_one": "Em {{count}} calendário deste ficheiro IFC já nenhuma exceção é lida como dia útil: {{calendars}}. Outro programa, como o IfcOpenShell, renumerou o ficheiro, e depois as referências às exceções de dia útil deixaram de apontar para exceções com horário de trabalho. Por isso, essas referências não contam. Se guardar depois de uma alteração ao planeamento, deixam de existir.",
+    "ifcWorkingExceptionsRepairedNone_many": "Em {{count}} de calendários deste ficheiro IFC já nenhuma exceção é lida como dia útil: {{calendars}}. Outro programa, como o IfcOpenShell, renumerou o ficheiro, e depois as referências às exceções de dia útil deixaram de apontar para exceções com horário de trabalho. Por isso, essas referências não contam. Se guardar depois de uma alteração ao planeamento, deixam de existir.",
+    "ifcWorkingExceptionsRepairedNone_other": "Em {{count}} calendários deste ficheiro IFC já nenhuma exceção é lida como dia útil: {{calendars}}. Outro programa, como o IfcOpenShell, renumerou o ficheiro, e depois as referências às exceções de dia útil deixaram de apontar para exceções com horário de trabalho. Por isso, essas referências não contam. Se guardar depois de uma alteração ao planeamento, deixam de existir.",
     "ifcForeignReplaceBlocked": "Não guardado. Este é o ficheiro que tem aberto. Utilize «Guardar» para o atualizar, ou «Guardar como» com um novo nome para obter uma cópia.",
     "ifcForeignTargetChanged": "Não guardado. O ficheiro foi entretanto alterado por outro programa. As suas alterações continuam na aplicação. Escolha Guardar como para as guardar num novo ficheiro.",
     "ifcForeignTargetGone": "Não guardado. O ficheiro foi movido, eliminado ou já não pode ser lido. As suas alterações continuam na aplicação. Escolha Guardar como para as guardar num novo ficheiro.",
@@ -506,6 +541,7 @@
     "ifcSaveWorkerFailed": "O ficheiro IFC não foi guardado: a preparação em segundo plano foi interrompida. As suas alterações continuam na aplicação. Tente novamente.",
     "ifcForeignNewTargetOnly": "Este ficheiro IFC só pode ser escrito com um novo nome de ficheiro. Escolha um nome que ainda não exista.",
     "ifcForeignTargetOpenInTab": "Não guardado. Este ficheiro está aberto noutro separador. Feche esse separador ou escolha outro nome.",
+    "ifcForeignSourceNotSecured": "Não guardado. Outro separador usa este ficheiro como fonte do seu modelo de edifício, e a aplicação não conseguiu guardar essa fonte em separado para a recuperação em caso de falha. Guarde primeiro esse separador com outro nome ou feche-o, e depois volte a guardar.",
     "exportTargetOpenInTab": "Não exportado. Este ficheiro está aberto noutro separador. Feche esse separador ou escolha outro nome.",
     "exportTargetOpenDocument": "Não exportado. Este ficheiro está aberto num separador. Escolha outro nome ou feche primeiro esse separador.",
     "exportTargetOwnFile": "Não exportado. Este é o ficheiro deste planeamento. Use Guardar para o atualizar ou exporte para outro nome.",
@@ -548,7 +584,9 @@
     },
     "ifcPlanningRepaired": "Conflitos no planeamento IFC corrigidos",
     "ifcRepairedTaskGlobalId": "A tarefa ‘{{task}}’ recebeu um novo GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "A tarefa ‘{{task}}’ pertence agora apenas a ‘{{parent}}’."
+    "ifcRepairedTaskParent": "A tarefa ‘{{task}}’ pertence agora apenas a ‘{{parent}}’.",
+    "ifcMissingReference": "Referência IFC em falta: {{reference}}.",
+    "externalOpenSourceUnread": "Não foi possível ler o ficheiro aberto {{file}}. As âncoras desta fonte não foram atualizadas."
   },
   "scheduleErrors": {
     "cycle": "Dependência circular entre tarefas: {{path}}",
@@ -600,6 +638,9 @@
     "schedulingModeMenu": "Modo de planeamento",
     "manuallySchedule": "Agendar manualmente",
     "autoSchedule": "Agendar automaticamente",
+    "durationUnitMenu": "Unidade de duração",
+    "durationUnitDays": "Dias",
+    "durationUnitHours": "Horas",
     "calendarMenu": "Atribuir calendário",
     "calendarProjectDefault": "Calendário do projeto",
     "progressMenu": "Progresso",
@@ -674,7 +715,7 @@
     "dissolveSummaryModeHint": "O que Dissolve faz a uma tarefa de resumo. Toda a fase: as subtarefas são eliminadas com ela, como em Eliminar. Apenas a linha de resumo: as subtarefas sobem um nível e mantêm-se.",
     "allowMixedDayHour": "Permitir planeamento misto de dias/horas",
     "defaultTaskDurationUnit": "Unidade padrão para novas tarefas",
-    "defaultTaskDurationUnitHint": "Unidade de dias: uma duração conta em dias úteis do calendário. Unidade de horas: uma duração conta em horas de trabalho. As tarefas existentes não mudam. Uma tarefa com trabalho fixo usa sempre a unidade de horas.",
+    "defaultTaskDurationUnitHint": "Unidade de dias: uma duração conta em dias úteis do calendário. Unidade de horas: uma duração conta em horas de trabalho. As tarefas existentes não mudam; uma fase calculada mostra a sua duração nesta unidade. Uma tarefa com trabalho fixo usa sempre a unidade de horas.",
     "defaultTaskDurationUnitDays": "Unidade em dias",
     "defaultTaskDurationUnitHours": "Unidade em horas",
     "defaultTaskDurationUnitLocked": "O perfil {{profile}} calcula uma duração em horas. Por isso, as novas tarefas recebem a unidade em horas.",
@@ -699,6 +740,8 @@
     "weekStartSunday": "Domingo",
     "autoFitColumns": "Ajustar colunas automaticamente",
     "autoFitColumnsHint": "Cada coluna da tabela de tarefas ajusta a largura ao seu conteúdo; uma coluna que arrastar manualmente mantém a largura que definiu.",
+    "autoSaveByDefault": "Ativar a gravação automática por padrão",
+    "autoSaveByDefaultHint": "As alterações são guardadas diretamente no ficheiro nos projetos novos e nos projetos abertos de novo. Os separadores abertos mantêm a escolha atual.",
     "autoCalcCPM": "Calcular automaticamente",
     "autoCalcCPMHint": "Recalcula a planificação automaticamente assim que fica desatualizada, em vez de esperar por F5.",
     "constructionMode": "Ativar o modo construção",
@@ -766,7 +809,8 @@
       "planning": "Planeamento",
       "notices": "Avisos",
       "advanced": "Avançado",
-      "about": "Sobre a aplicação"
+      "about": "Sobre a aplicação",
+      "houseStyle": "Identidade visual"
     },
     "groupsNav": "Grupos de definições",
     "searchPlaceholder": "Pesquisar uma definição…",
@@ -809,6 +853,7 @@
       "documentChrome": "separadores, documentos, projetos, alternar, tabs, pílula",
       "ribbonWheel": "friso, roda do rato, separador, ribbon",
       "autoFitColumns": "coluna, largura da coluna, tabela, tabela de tarefas, largura",
+      "autoSaveByDefault": "autosave, gravação automática, guardar automaticamente, ficheiro, guardar",
       "constructionMode": "obra, calendário de obra, feriados, férias da construção, modelos, fases",
       "autoCalc": "calcular, recalcular, F5, CPM, planeamento, automático",
       "taskTypes": "tipo de tarefa, Task Type, Duration Type, duração, trabalho, unidades, MS Project, P6",
@@ -824,8 +869,11 @@
       "version": "versão, atualização, atualizar, novidades",
       "tour": "visita guiada, explicação, introdução, tour",
       "stats": "estatísticas, transferências",
-      "benchmark": "benchmark, desempenho, velocidade"
-    }
+      "benchmark": "benchmark, desempenho, velocidade",
+      "houseStyle": "identidade visual logótipo empresa morada telefone e-mail website contacto relatório"
+    },
+    "houseStyle": "Identidade visual por padrão",
+    "houseStyleHint": "Empresa, dados de contacto e logótipo com que cada projeto novo neste dispositivo começa. Depois disso, a identidade visual pertence ao projeto e segue com o ficheiro."
   },
   "ai": {
     "start": "Iniciar ponte",
@@ -939,7 +987,22 @@
     "closeBody": "«{{name}}» tem alterações que ainda não foram guardadas.",
     "dontSave": "Não guardar",
     "changedOnDisk": "{{name}} foi alterado fora deste separador. Este separador ainda mostra a versão anterior. Feche este separador e abra o ficheiro de novo para ver a nova versão.",
-    "stillSaving": "Ainda a guardar…"
+    "stillSaving": "Ainda a guardar…",
+    "progress": "Progresso {{percent}}",
+    "live": "Em direto a partir dos separadores abertos",
+    "createVariant": "Criar variante",
+    "useVariant": "Usar como planeamento principal",
+    "replacePlan": "Vai substituir todo o planeamento «{{main}}» por «{{variant}}». As linhas de base do planeamento principal mantêm-se. A gravação automática é desligada. Guarde por si o novo planeamento principal.",
+    "mainChanged": "O planeamento principal foi alterado desde que criou a variante. Ao substituí-lo, perdem-se as alterações posteriores. A cópia de segurança inclui essas alterações.",
+    "backupFirst": "Crie primeiro uma cópia de segurança completa do planeamento principal atual, incluindo as alterações não guardadas.",
+    "makeBackup": "Criar cópia de segurança",
+    "backupDone": "Cópia de segurança guardada como «{{file}}».",
+    "checkDownload": "Verifiquei que a transferência de «{{file}}» foi concluída.",
+    "variantUnavailable": "O planeamento principal original foi fechado ou substituído, ou os ficheiros deixaram de ser compatíveis. Pode guardar esta variante separadamente.",
+    "variantStale": "O planeamento foi alterado ou está a ser guardado. Não foi substituído nada. Tente novamente.",
+    "backupStopped": "Não foi criada uma cópia de segurança completa. O planeamento principal não foi substituído.",
+    "variantDownload": "Verifique a transferência da variante",
+    "markSaved": "Marcar como guardado"
   },
   "feedback": {
     "title": "Enviar feedback",
@@ -1041,7 +1104,10 @@
       "smallerLabel": "pacote menor",
       "largerLabel": "pacote maior",
       "acknowledge": "Entendi"
-    }
+    },
+    "recoveryIncomplete": "A atualização não foi instalada porque nem todos os projetos abertos puderam ser guardados em segurança. Resolva os problemas abaixo e tente novamente.",
+    "recoveryCalendarPrecision": "O tempo de calendário de {{minutes}} minutos não pode ser guardado com exatidão com os dados de origem originais.",
+    "recoveryUnnamedProject": "Projeto sem nome"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} prazo(s) ultrapassado(s)",
@@ -1331,7 +1397,11 @@
       "peak": "Pico",
       "capacity": "Capacidade",
       "documents": "Documentos",
-      "selectHint": "Selecione um recurso para ver o histograma."
+      "selectHint": "Selecione um recurso para ver o histograma.",
+      "counted": "Incluído",
+      "excluded": "Não incluído",
+      "conflictDay": "Sobrealocado em",
+      "openTask": "Abrir tarefa em {{project}}"
     },
     "color": "Cor",
     "notForCost": "Não se aplica a um recurso de custo: este só tem um montante fixo por atribuição.",
@@ -1477,7 +1547,8 @@
         "between": "entre",
         "isEmpty": "está vazio",
         "in": "é um de"
-      }
+      },
+      "throughLevel": "Até ao nível"
     },
     "group": {
       "title": "Agrupar",
@@ -2078,7 +2149,7 @@
     "fromThisPc": "A partir deste computador…",
     "saveTitle": "Guardar no site",
     "nameLabel": "Nome",
-    "saveHint": "O projeto é guardado no site como um novo ficheiro IFC. Depois, Guardar (Ctrl+S) guarda lá uma nova versão.",
+    "saveHint": "O projeto fica guardado no site como um novo ficheiro. Depois, Guardar (Ctrl+S) guarda lá uma nova versão.",
     "saveToSite": "Guardar no site",
     "toThisPc": "Neste computador…"
   },
@@ -2249,6 +2320,7 @@
     },
     "writeRefused": "O ficheiro IFCX não foi escrito. Este planeamento contém dados que a aplicação ainda não guarda em IFCX, ou a verificação após a escrita encontrou uma diferença. Guarde o planeamento com Exportar → IFC.",
     "nameMismatch": "Este nome não corresponde ao formato do ficheiro do planeamento. Escolha um nome com a extensão .ifc para IFC ou .ifcx para IFCX. Não foi escrito nada neste ficheiro.",
+    "nameMismatchWritten": "{{file}} contém agora o planeamento como IFC. Um nome com .ifcx abre como IFCX: mude o nome do ficheiro para terminar em .ifc para o voltar a abrir.",
     "saveAs": {
       "title": "Guardar como IFCX",
       "planOnlyBody": "O ficheiro IFCX contém apenas o planeamento, sem o modelo de edifício e sem dados de outros programas. O ficheiro IFC aberto não muda. Depois de guardar, continue a trabalhar no ficheiro IFCX.",
@@ -2286,5 +2358,28 @@
     "bodyNew_other": "{{count}} dados IFC fora do planeamento referem-se a algo que foi eliminado do planeamento. No novo ficheiro serão ajustados ou removidos. O ficheiro que abriu não muda.",
     "dontAskAgain": "Não voltar a perguntar",
     "dontAskAgainHint": "Pode voltar a ativar em Definições → Avisos."
+  },
+  "houseStyle": {
+    "section": "Identidade visual: logótipo e dados de contacto",
+    "company": "Empresa",
+    "companyHint": "A organização que elabora o planeamento. Aparece no relatório, ao lado do logótipo e dos dados de contacto.",
+    "addressLines": "Morada (uma linha por linha da morada)",
+    "postalCode": "Código postal",
+    "town": "Localidade",
+    "country": "País (morada)",
+    "phone": "Telefone",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logótipo",
+    "logoPick": "Escolher logótipo…",
+    "logoReplace": "Outro logótipo…",
+    "logoRemove": "Remover logótipo",
+    "logoHint": "PNG ou JPEG. Um SVG ou outra imagem é convertido em PNG. No máximo 1200 pixels por lado e 192 KB.",
+    "logoUnreadable": "Este ficheiro não é uma imagem que a aplicação consiga ler. Escolha um PNG, JPEG ou SVG.",
+    "logoTooLarge": "Este logótipo continua com mais de 192 KB mesmo reduzido. Escolha uma imagem mais simples ou mais pequena.",
+    "useAppDefault": "Usar o padrão da aplicação",
+    "makeAppDefault": "Definir como padrão da aplicação",
+    "projectHint": "A identidade visual pertence a este projeto e segue com o ficheiro. Uma alteração aqui afeta apenas este projeto.",
+    "wizardHint": "Preenchido com o padrão de Definições → Identidade visual. O projeto novo recebe uma cópia própria."
   }
 }

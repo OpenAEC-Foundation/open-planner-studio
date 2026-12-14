@@ -47,7 +47,8 @@
     "completion": "Fullført",
     "relationStyle": "Styrende / ikke-styrende",
     "categoriesMore_one": "… og {{count}} kategori til",
-    "categoriesMore_other": "… og {{count}} kategorier til"
+    "categoriesMore_other": "… og {{count}} kategorier til",
+    "wbsLevel": "WBS-nivå {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -75,6 +76,7 @@
   },
   "variance": {
     "title": "Avviksrapport",
+    "withBaseline": "Avviksrapport — {{name}}",
     "baselineStart": "Grunnlinje start",
     "baselineFinish": "Grunnlinje slutt",
     "currentStart": "Gjeldende start",
@@ -88,6 +90,8 @@
     "status_new": "Ny",
     "status_dropped": "Fjernet",
     "noBaseline": "Ingen aktiv grunnlinje — lagre en grunnlinje, eller velg en som aktiv.",
+    "projectEndDelta_one": "Prosjektslutt: {{delta}} arbeidsdag",
+    "projectEndDelta_other": "Prosjektslutt: {{delta}} arbeidsdager",
     "total": "Aktiviteter",
     "lateCount": "Forsinket",
     "earlyCount": "Tidligere"
@@ -381,7 +385,10 @@
       "elements": "WBS-elementer",
       "activitiesLabel": "Aktiviteter",
       "levelSubtitle": "Til og med nivå {{level}}",
-      "empty": "Ingen WBS-elementer."
+      "empty": "Ingen WBS-elementer.",
+      "plannedCost": "Planlagte kostnader",
+      "incompleteCost": "* Standardsats eller beløp mangler. Bare kjente kostnader er summert.",
+      "unavailableHours": "† Tilordningstimer kunne ikke beregnes. Bare kjente kostnader er summert."
     },
     "progressCurve": {
       "title": "Fremdriftskurve",
@@ -619,13 +626,28 @@
       "gridPages_other": "{{count}} sider: {{cols}} ved siden av hverandre, {{rows}} under hverandre"
     },
     "headerFooter": {
-      "company": "Firmanavn i topptekst",
+      "company": "Bedrift",
       "author": "Forfatter (fra prosjektet)",
       "repeat": "På hver side",
       "summaryEvery": "Topp- og bunntekst på hver side",
       "summaryHeaderOnly": "Topptekst på hver side, bunntekst én gang",
       "summaryFooterOnly": "Bunntekst på hver side, topptekst én gang",
-      "summaryOnce": "Topp- og bunntekst én gang"
+      "summaryOnce": "Topp- og bunntekst én gang",
+      "contact": "Kontaktopplysninger",
+      "logo": "Logo",
+      "logoPosition": "Plassering av logo",
+      "logoPositions": {
+        "left": "Venstre",
+        "right": "Høyre"
+      },
+      "logoSize": "Størrelse på logo",
+      "logoSizes": {
+        "small": "Liten",
+        "medium": "Middels",
+        "large": "Stor"
+      },
+      "houseStyleHint": "Firma, logo og kontaktopplysninger hentes fra prosjektet.",
+      "editHouseStyle": "Rediger firmaprofil"
     },
     "export": {
       "button": "Eksporter PDF",

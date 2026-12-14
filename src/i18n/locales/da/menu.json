@@ -45,6 +45,13 @@
     "autoSchedule": "Automatisk",
     "manualScheduleTitle": "Planlæg de valgte opgaver manuelt: de beholder deres nuværende start og slutdato.",
     "autoScheduleTitle": "Planlæg de valgte opgaver automatisk igen: afhængigheder, begrænsninger og kalenderen bestemmer deres datoer.",
+    "durationUnit": "Varighed",
+    "durationUnitTitle": "Konverter varighedsenheden for de valgte opgaver til dage eller timer.",
+    "durationUnitDays": "I dage",
+    "durationUnitHours": "I timer",
+    "durationUnitDaysTitle": "Konverter varigheden for de valgte opgaver til dage. Hovedopgaver, milepæle og hængekøjer bliver stående: deres varighed følger af andre opgaver.",
+    "durationUnitHoursTitle": "Konverter varigheden for de valgte opgaver til timer. Hovedopgaver, milepæle og hængekøjer bliver stående: deres varighed følger af andre opgaver.",
+    "durationUnitNoSelection": "Vælg først de opgaver, hvis varighedsenhed du vil konvertere.",
     "calculate": "Beregn",
     "calculateTitle": "Beregn CPM (F5)",
     "zoom": "Zoom",
@@ -234,14 +241,16 @@
     "addLayout": "Opret layout",
     "toggleRelations": "Afhængighedslinjer",
     "relationFindDependents": "Find afhængige projekter…",
-    "relationFindDependentsHint": "Søg i en mappe efter projekter med en ekstern afhængighed til denne tidsplan."
+    "relationFindDependentsHint": "Søg i en mappe efter projekter med en ekstern afhængighed til denne tidsplan.",
+    "screenColors_wbsLevel": "Pr. WBS-niveau"
   },
   "ifc": {
     "title": "IFC-editor",
     "generate": "Generér IFC",
     "apply": "Anvend",
     "copy": "Kopiér",
-    "lines": "linjer"
+    "lines": "linjer",
+    "generateFailed": "Kunne ikke generere IFC-kode."
   },
   "projectInfo": {
     "title": "Projektindstillinger",
@@ -250,6 +259,10 @@
     "author": "Forfatter",
     "startDate": "Startdato",
     "endDate": "Slutdato",
+    "showContractWeeks": "Vis kontraktuger",
+    "contractStartDate": "Kontraktstartdato",
+    "followProjectStart": "Følg projektstartdato",
+    "contractWeeksHint": "Ugen med kontraktstarten er C1. Tællingen fortsætter efter årsskiftet, også i printet Gantt-udskrift.",
     "defaultWorkRule": "Standardopgavetype",
     "defaultWorkRuleHint": "Opgaver, der er sat til ‘Projektstandard’, følger dette valg. Opgaver med en egen opgavetype beholder deres valg.",
     "anchorsFromOpenDocuments": "Hent ankre fra åbne dokumenter",
@@ -294,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Filen indeholder data fra et andet program. Derfor bliver skemaet fra den oprindelige header bevaret."
+    },
+    "finish": {
+      "target": "Slutdatoen er en måldato. Appen håndhæver ikke afleveringen.",
+      "wizard": "Kender du kun slutdatoen? Ryd startdatoen. Tilføj opgaver og afhængigheder, når projektet er oprettet, og se den seneste startdato under Projektindstillinger.",
+      "empty": "Tilføj først en opgave med varighed. Så længe projektstartdatoen er tom, får nye opgaver midlertidigt den oprindelige slutdato som start.",
+      "noWork": "Tilføj en opgave eller milepæl for at kontrollere slutdatoen.",
+      "latest": "Seneste startdato: {{start}}",
+      "use": "Overtag startdato",
+      "apply": "Med „Anvend“ flyttes de foreløbige opgavedatoer, og appen genberegner planen.",
+      "fits": "Opnåeligt. Beregnet slutdato: {{finish}}.",
+      "late": "For sent. Beregnet slutdato: {{finish}}.",
+      "driver": "Bestemmende for afleveringen",
+      "basis": "Måldato {{target}} ifølge {{calendar}}. Kontrollen bruger de samme kalendere som F5 og eksisterende udjævningsforskydninger. Ressourcernes tilgængelighed kontrolleres ikke igen.",
+      "error": "Intet pålideligt resultat. Kontrollér beregningen med F5, afhængighederne og arbejdstimerne.",
+      "conflict": "Kontrollér begrænsningen eller afhængigheden ved {{task}}. Beregningen kan ikke opfylde den.",
+      "changed": "Anvend først de ændrede projektindstillinger, før du kontrollerer slutdatoen.",
+      "actual": "Denne tidsplan indeholder fremdrift. Kontrollen bruger de nuværende opgavedatoer og lader det udførte arbejde stå.",
+      "clear": "Ryd startdato",
+      "back": "Beregn baglæns",
+      "check": "Kontrollér slutdato",
+      "calculated": "Beregnet slutdato: {{finish}}."
     }
   },
   "newProject": {

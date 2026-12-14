@@ -131,7 +131,7 @@
       "workWindowFinish": "Çalışma penceresi bitişi",
       "workWindowStart": "Çalışma penceresi başlangıcı",
       "workRule": "Görev türü",
-      "assignmentPlannedUnits": "Günlük planlanmış birim",
+      "assignmentPlannedUnits": "Planlanmış birim",
       "assignmentPlannedWork": "Planlanan iş (saat)",
       "assignmentActualWork": "Gerçek iş (saat)",
       "assignmentRemainingWork": "Kalan iş (saat)"
@@ -184,6 +184,7 @@
       "calendarNotFound": "Seçilen takvim mevcut değil.",
       "calendarHours": "Bu görevin takviminde günlük çalışma saati yok.",
       "durationConversionNotExact": "Bu süre, bu takvimde diğer birime dönüştürülemez.",
+      "durationConversionNeedsCalculation": "Önce planlamayı hesaplayın (F5): dönüştürme görevin konumuna bağlıdır.",
       "fixedWorkIsHours": "Sabit işi olan bir görev her zaman saat ölçüsünü kullanır.",
       "milestoneRequired": "Bu alan yalnızca kilometre taşları için geçerlidir.",
       "milestoneUnavailable": "Alt görevleri olan bir özet görev kilometre taşı olamaz.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Bu kaynak göreve zaten atanmış.",
       "assignmentDuplicateId": "Bu atama birden çok kez geçiyor.",
       "assignmentIdentity": "Bu atama başka bir kaynağa ait.",
-      "assignmentUnits": "Günlük birimleri 0'dan büyük bir sayı olarak girin.",
+      "assignmentUnits": "Birimi 0'dan büyük bir sayı olarak girin.",
       "assignmentWork": "Kalan işi saat olarak 0'dan büyük bir sayı girin (ad: saat; …).",
       "assignmentCurve": "Bilinen bir yük eğrisi seçin.",
       "assignmentCostResource": "Bir maliyet kaynağının yalnızca bir tutarı olabilir: birim, eğri veya iş olamaz.",
@@ -347,6 +348,7 @@
     "hours": "Saat",
     "invalid": "Gün veya saat sayısı girin, örneğin 2,5d veya 12h.",
     "conversionNotExact": "{{value}} bu takvimde diğer birime dönüştürülemez. Birim değişmedi.",
+    "calculateFirst": "Önce planlamayı hesaplayın (F5): dönüştürme görevin konumuna bağlıdır.",
     "unitInfo": "Seçilen birim bu göreve aittir. Günler iş günlerini, saatler takvim içindeki çalışma saatlerini sayar. Farklı bir takvim birimi veya girilen süreyi değiştirmez, ancak bitiş tarihini değiştirebilir."
   },
   "dialog": {
@@ -690,6 +692,7 @@
     "sourceMissing": "kaynak yüklenmedi — yenilemek için yeniden içe aktarın",
     "pickTaskFirst": "Dış ilişki eklemek için tek bir görev seçin.",
     "refreshedToast": "{{refreshed}} bağlantı noktası yenilendi, {{missing}} eski",
+    "lastRibbonRefresh": "Şerit üzerinden son yenileme",
     "noSourcesToast": "Yenilenebilir dış kaynak yok (dosya yolu eksik).",
     "notAvailableWeb": "Kaynak dosyaları okumak yalnızca masaüstü uygulamasında mümkündür; manuel yedeği kullanın.",
     "source": "Kaynak",

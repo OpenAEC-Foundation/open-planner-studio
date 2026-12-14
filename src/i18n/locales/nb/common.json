@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automatisk lagring",
     "noFile": "Lagre prosjektet først for å bruke automatisk lagring.",
+    "pending": "Automatisk lagring starter etter første gang du lagrer til en fil det kan skrives til.",
+    "browserHint": "Automatisk lagring er på. Hvis nettleseren ennå ikke har skrivetillatelse, lagre først selv med Ctrl+S.",
     "onHint": "Automatisk lagring er på: endringer skrives til denne filen.",
     "offHint": "Automatisk lagring er av. Gjenoppretting ved brudd er alltid aktiv.",
-    "siteDisabled": "En ny versjon lagres på siten med Lagre (Ctrl+S). Automatisk lagring er av her; gjenoppretting ved brudd er fortsatt aktiv."
+    "siteDisabled": "En ny versjon lagres på siten med Lagre (Ctrl+S). Automatisk lagring er av her; gjenoppretting ved brudd er fortsatt aktiv.",
+    "offer": "Du slår ofte på automatisk lagring. Vil du ha det på for hvert prosjekt du lager eller åpner? Endringer blir da lagret automatisk i filen.",
+    "accept": "Slå på som standard",
+    "decline": "Nei takk"
   },
   "notifications": {
     "dismiss": "Lukk melding",
@@ -277,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperkoblinger er ikke overtatt.",
     "msProjectLostFixedCosts_one": "Den faste kostnaden for {{count}} aktivitet er ikke overtatt.",
     "msProjectLostFixedCosts_other": "De faste kostnadene for {{count}} aktiviteter er ikke overtatt.",
+    "msProjectLostBudgetCosts_one": "Budsjettbeløpet for {{count}} tilordning ble ikke overført.",
+    "msProjectLostBudgetCosts_other": "Budsjettbeløpene for {{count}} tilordninger ble ikke overført.",
     "msProjectLostResourceRates_one": "Standardsatsene for {{count}} ressurs er ikke overtatt.",
     "msProjectLostResourceRates_other": "Standardsatsene for {{count}} ressurser er ikke overtatt.",
     "minuteModelConverted_one": "{{document}}: {{count}} aktivitet har en annen start eller slutt etter konverteringen; den største forskyvningen er {{days}} arbeidsdager. Ctrl+Z setter de lagrede datoene tilbake.",
@@ -371,6 +378,20 @@
     "dependentProjectsFound": "Avhengige prosjekter: {{projects}}. Koblinger til dette prosjektet: {{links}}.",
     "dependentProjectsNone": "Fant ingen prosjekter med en ekstern kobling til denne planen.",
     "dependentProjectsFailed": "Mappen med avhengige prosjekter kunne ikke leses.",
+    "durationUnitConvertedToDays_one": "{{count}} aktivitet konvertert til dager.",
+    "durationUnitConvertedToDays_other": "{{count}} aktiviteter konvertert til dager.",
+    "durationUnitConvertedToHours_one": "{{count}} aktivitet konvertert til timer.",
+    "durationUnitConvertedToHours_other": "{{count}} aktiviteter konvertert til timer.",
+    "durationUnitNoneToDays": "Ingen aktivitet konvertert til dager.",
+    "durationUnitNoneToHours": "Ingen aktivitet konvertert til timer.",
+    "durationUnitSkippedDerived_one": "{{count}} milepæl eller hengekøye hoppet over: den har ingen egen varighet.",
+    "durationUnitSkippedDerived_other": "{{count}} milepæler eller hengekøyer hoppet over: de har ingen egen varighet.",
+    "durationUnitSkippedFixedWork_one": "{{count}} aktivitet med fast arbeid forblir i timer.",
+    "durationUnitSkippedFixedWork_other": "{{count}} aktiviteter med fast arbeid forblir i timer.",
+    "durationUnitSkippedStale_one": "{{count}} aktivitet hoppet over: beregn tidsplanen først (F5), for omregningen avhenger av hvor aktiviteten står.",
+    "durationUnitSkippedStale_other": "{{count}} aktiviteter hoppet over: beregn tidsplanen først (F5), for omregningen avhenger av hvor aktivitetene står.",
+    "durationUnitSkippedNotExact_one": "{{count}} aktivitet ikke omregnet: varigheten, avbruddene eller fremdriften passer ikke helt nøyaktig i den andre enheten i kalenderen.",
+    "durationUnitSkippedNotExact_other": "{{count}} aktiviteter ikke omregnet: varighetene, avbruddene eller fremdriften passer ikke helt nøyaktig i den andre enheten i kalenderne.",
     "costTypeChangeRefused": "Ressursbiblioteket vil bytte type mellom kostnad og en annen type. Ressursen har tilordninger i dette prosjektet, så typen blir som den er. Ressursen vises nå som avvikende fra biblioteket.",
     "reportLayoutGone": "Oppsettet for rapporten finnes ikke lenger. Rapporten viser igjen alle aktiviteter.",
     "reportFontNoBold": "{{name}} har ingen fet variant. Fet tekst i rapporten bruker vanlig skrift.",
@@ -380,6 +401,7 @@
     "ifcForeignOpenLarge": "Denne filen er større enn {{limit}} MB. Lagring kan mislykkes fordi minnet går tomt. Nylige endringer kan da gå tapt.",
     "ifcForeignOpenUnsafe": "Denne IFC-filen kan ikke trygt klassifiseres. Åpningen er stoppet for å unngå tap av data ved lagring.",
     "ifcForeignScanAfterOpen": "Tidsplanen var allerede åpnet og forblir åpen, med endringene dine. Lagring til denne filen er ikke mulig. Med Lagre som lagrer du bare tidsplanen i en ny fil.",
+    "ifcForeignRereadConflict": "Ved kontrollen etter åpning leste appen en del av denne filen annerledes enn først. Endringene dine berører nettopp den delen. De blir værende slik du laget dem, men lagring til denne filen er derfor ikke mulig. Bruk Lagre som for å beholde bare tidsplanen i en ny fil.",
     "ifc2x3PlanningOnly": "IFC2X3 er åpnet som tidsplan. Data fra andre programmer tas ikke med ved lagring.",
     "ifcUnreadableJson_one": "{{count}} lagret OPS-verdi i denne IFC-filen kan ikke leses: {{items}}. Tidsplanen bruker den ikke. Ved lagring blir den uendret i filen, til du selv angir verdien på nytt. Filen stammer sannsynligvis fra Open Planner Studio 0.1, som ennå ikke skrev tekst som vanlig STEP.",
     "ifcUnreadableJson_other": "{{count}} lagrede OPS-verdier i denne IFC-filen kan ikke leses: {{items}}. Tidsplanen bruker dem ikke. Ved lagring blir de uendret i filen, til du selv angir slike verdier på nytt. Filen stammer sannsynligvis fra Open Planner Studio 0.1, som ennå ikke skrev tekst som vanlig STEP.",
@@ -387,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} tekster i denne IFC-filen leses annerledes enn i Open Planner Studio 0.1. Filen stammer fra OPS 0.1 og er også skrevet av et annet program, så disse tekstene leses som vanlig STEP. Kontroller dem:",
     "ifcTextReadingLine": "{{record}}, felt {{field}}: lest som «{{standard}}»; OPS 0.1 leste «{{literal}}»",
     "ifcTextReadingBoundaryLine": "{{record}}, felt {{field}}: i vanlig STEP slutter denne teksten ikke ved det avsluttende anførselstegnet, så den leses med grensen fra OPS 0.1 som «{{standard}}»; OPS 0.1 leste «{{literal}}»",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} unntak i denne IFC-filen leses som arbeidsdag: {{items}}. Et annet program, som IfcOpenShell, har nummerert filen på nytt, og etterpå pekte referansen til det arbeidende unntaket ikke lenger til dette unntaket. Et unntak som filen gir arbeidstimer, egen eller de vanlige, gjelder derfor som arbeidsdag. Lagrer du etter en endring i tidsplanen, skrives referansen på nytt.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} unntak i denne IFC-filen leses som arbeidsdag: {{items}}. Et annet program, som IfcOpenShell, har nummerert filen på nytt, og etterpå pekte ikke referansene lenger til de arbeidende unntakene. Et unntak som filen gir arbeidstimer, egen eller de vanlige, gjelder derfor som arbeidsdag. Lagrer du etter en endring i tidsplanen, skrives referansene på nytt.",
+    "ifcWorkingExceptionsRepairedNone_one": "I {{count}} kalender i denne IFC-filen leser ingen unntak lenger som arbeidsdag: {{calendars}}. Et annet program, som IfcOpenShell, har nummerert filen på nytt, og etterpå pekte referansen ikke lenger til et unntak med arbeidstimer. Den referansen gjelder derfor ikke. Lagrer du etter en endring i tidsplanen, forsvinner den.",
+    "ifcWorkingExceptionsRepairedNone_other": "I {{count}} kalendere i denne IFC-filen leser ingen unntak lenger som arbeidsdag: {{calendars}}. Et annet program, som IfcOpenShell, har nummerert filen på nytt, og etterpå pekte ikke referansene lenger til unntak med arbeidstimer. Disse referansene gjelder derfor ikke. Lagrer du etter en endring i tidsplanen, forsvinner de.",
     "ifcForeignReplaceBlocked": "Ikke lagret. Dette er filen du har åpen. Bruk «Lagre» for å oppdatere den, eller «Lagre som» med et nytt navn for en kopi.",
     "ifcForeignTargetChanged": "Ikke lagret. Filen er endret av et annet program i mellomtiden. Endringene dine står fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil.",
     "ifcForeignTargetGone": "Ikke lagret. Filen er flyttet, slettet eller kan ikke leses lenger. Endringene dine står fortsatt i appen. Velg Lagre som for å beholde dem i en ny fil.",
@@ -399,6 +425,7 @@
     "ifcSaveWorkerFailed": "IFC-filen ble ikke skrevet: forberedelsen i bakgrunnen ble avbrutt. Endringene dine står fortsatt i appen. Prøv igjen.",
     "ifcForeignNewTargetOnly": "Denne IFC-filen kan bare skrives til et nytt filnavn. Velg et navn som ikke finnes ennå.",
     "ifcForeignTargetOpenInTab": "Ikke lagret. Denne filen er åpen i en annen fane. Lukk fanen eller velg et annet navn.",
+    "ifcForeignSourceNotSecured": "Ikke lagret. Et annet faneblad bruker denne filen som kilde for bygningsmodellen sin, og appen kunne ikke lagre en egen kopi av den kilden for gjenoppretting ved brudd. Lagre det fanebladet først under et annet navn, eller lukk det, og lagre deretter på nytt.",
     "exportTargetOpenInTab": "Ikke eksportert. Denne filen er åpen i en annen fane. Lukk fanen eller velg et annet navn.",
     "exportTargetOpenDocument": "Ikke eksportert. Denne filen er åpen i en fane. Velg et annet navn, eller lukk fanen først.",
     "exportTargetOwnFile": "Ikke eksportert. Dette er filen til denne tidsplanen. Bruk Lagre for å oppdatere den, eller eksporter til et annet navn.",
@@ -436,7 +463,9 @@
     },
     "ifcPlanningRepaired": "Konflikter i IFC-tidsplanen er reparert",
     "ifcRepairedTaskGlobalId": "Aktiviteten «{{task}}» fikk en ny GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Aktiviteten «{{task}}» ligger nå bare under «{{parent}}»."
+    "ifcRepairedTaskParent": "Aktiviteten «{{task}}» ligger nå bare under «{{parent}}».",
+    "ifcMissingReference": "IFC-referanse mangler: {{reference}}.",
+    "externalOpenSourceUnread": "Den åpnede filen {{file}} kunne ikke leses. Ankerne fra denne kilden er ikke oppdatert."
   },
   "scheduleErrors": {
     "cycle": "Sirkulær avhengighet mellom aktiviteter: {{path}}",
@@ -487,6 +516,9 @@
     "schedulingModeMenu": "Planleggingsmodus",
     "manuallySchedule": "Planlegg manuelt",
     "autoSchedule": "Planlegg automatisk",
+    "durationUnitMenu": "Varighetsenhet",
+    "durationUnitDays": "Dager",
+    "durationUnitHours": "Timer",
     "calendarMenu": "Tilordne kalender",
     "calendarProjectDefault": "Prosjektkalender",
     "progressMenu": "Fremdrift",
@@ -561,7 +593,7 @@
     "dissolveSummaryModeHint": "Hva Dissolve gjør med en hovedaktivitet. Hele fasen: delaktivitetene går med, som ved Slett. Bare overskriftsraden: delaktivitetene flytter ett nivå opp og blir stående.",
     "allowMixedDayHour": "Tillat blandet dag/timeplanlegging",
     "defaultTaskDurationUnit": "Standardenhet for nye aktiviteter",
-    "defaultTaskDurationUnitHint": "Dagsenhet: en varighet telles i arbeidsdager i kalenderen. Timeenhet: en varighet telles i arbeidstimer. Eksisterende aktiviteter endres ikke. En aktivitet med fast arbeid bruker alltid timeenheten.",
+    "defaultTaskDurationUnitHint": "Dagsenhet: en varighet telles i arbeidsdager i kalenderen. Timeenhet: en varighet telles i arbeidstimer. Eksisterende aktiviteter endres ikke; en beregnet fase viser varigheten sin i denne enheten. En aktivitet med fast arbeid bruker alltid timeenheten.",
     "defaultTaskDurationUnitDays": "Dagsenhet",
     "defaultTaskDurationUnitHours": "Timeenhet",
     "defaultTaskDurationUnitLocked": "Profilen {{profile}} regner varighet i timer. Nye aktiviteter får derfor timeenheten.",
@@ -586,6 +618,8 @@
     "weekStartSunday": "Søndag",
     "autoFitColumns": "Tilpass kolonnene automatisk",
     "autoFitColumnsHint": "Hver kolonne i aktivitetstabellen tilpasser bredden etter innholdet; en kolonne du drar selv, beholder din bredde.",
+    "autoSaveByDefault": "Slå på automatisk lagring som standard",
+    "autoSaveByDefaultHint": "Skriv endringer automatisk til filen for nye og nylig åpnede prosjekter. Åpne faner beholder sitt eget valg.",
     "autoCalcCPM": "Beregne automatisk",
     "autoCalcCPMHint": "Omberegner tidsplanen automatisk så snart den blir utdatert, i stedet for å vente på F5.",
     "constructionMode": "Slå på byggmodus",
@@ -653,7 +687,8 @@
       "planning": "Planlegging",
       "notices": "Meldinger",
       "advanced": "Avansert",
-      "about": "Om appen"
+      "about": "Om appen",
+      "houseStyle": "Husstil"
     },
     "groupsNav": "Grupper med innstillinger",
     "searchPlaceholder": "Søk etter en innstilling…",
@@ -696,6 +731,7 @@
       "documentChrome": "faner, dokumenter, prosjekter, bytte, tabs, pil",
       "ribbonWheel": "bånd, musehjul, fane, ribbon",
       "autoFitColumns": "kolonne, kolonnebredde, tabell, aktivitetstabell, bredde",
+      "autoSaveByDefault": "autolagring, automatisk lagring, fil, lagre",
       "constructionMode": "bygg, byggkalender, helligdager, byggferie, maler, fasering",
       "autoCalc": "beregne, omberegne, F5, CPM, automatisk",
       "taskTypes": "aktivitetstype, Task Type, Duration Type, arbeid, tildelingsenheter, MS Project, P6",
@@ -711,8 +747,11 @@
       "version": "versjon, oppdatering, oppdatere, hva er nytt",
       "tour": "omvisning, forklaring, introduksjon, tur",
       "stats": "statistikk, nedlastinger",
-      "benchmark": "benchmark, ytelse, hastighet"
-    }
+      "benchmark": "benchmark, ytelse, hastighet",
+      "houseStyle": "husstil logo bedrift adresse telefon e-post nettsted kontakt rapport"
+    },
+    "houseStyle": "Standard husstil",
+    "houseStyleHint": "Bedrift, kontaktopplysninger og logo som hvert nytt prosjekt på denne enheten får fra start. Deretter hører husstilen til prosjektet og følger med i filen."
   },
   "ai": {
     "start": "Start bro",
@@ -825,7 +864,22 @@
     "closeBody": "«{{name}}» har endringer som ikke er lagret ennå.",
     "dontSave": "Ikke lagre",
     "changedOnDisk": "{{name}} er endret utenfor denne fanen. Denne fanen viser fortsatt den tidligere versjonen. Lukk denne fanen og åpne filen på nytt for å se den nye versjonen.",
-    "stillSaving": "Lagres fortsatt…"
+    "stillSaving": "Lagres fortsatt…",
+    "progress": "Fremdrift {{percent}}",
+    "live": "Live fra åpne faner",
+    "createVariant": "Lag variant",
+    "useVariant": "Bruk som hovedtidsplan",
+    "replacePlan": "Du erstatter hele tidsplanen «{{main}}» med «{{variant}}». Grunnlinjene i hovedtidsplanen blir stående. Automatisk lagring blir slått av. Lagre den nye hovedtidsplanen selv.",
+    "mainChanged": "Hovedtidsplanen er endret siden du laget varianten. Senere endringer i hovedtidsplanen går tapt ved erstatning. Reservekopien inneholder disse endringene.",
+    "backupFirst": "Lag først en fullstendig reservekopi av den gjeldende hovedtidsplanen, inkludert ulagrede endringer.",
+    "makeBackup": "Lag reservekopi",
+    "backupDone": "Reservekopi lagret som «{{file}}».",
+    "checkDownload": "Jeg har kontrollert at «{{file}}» er fullstendig lastet ned.",
+    "variantUnavailable": "Den opprinnelige hovedtidsplanen er lukket eller erstattet, eller filene er ikke lenger kompatible. Du kan lagre denne varianten separat.",
+    "variantStale": "Tidsplanen er endret eller lagres nå. Ingenting ble erstattet. Prøv igjen.",
+    "backupStopped": "Ingen fullstendig reservekopi ble laget. Hovedtidsplanen ble ikke erstattet.",
+    "variantDownload": "Kontroller nedlastingen av varianten",
+    "markSaved": "Merk som lagret"
   },
   "feedback": {
     "title": "Gi tilbakemelding",
@@ -927,7 +981,10 @@
       "smallerLabel": "mindre pakke",
       "largerLabel": "større pakke",
       "acknowledge": "Forstått"
-    }
+    },
+    "recoveryIncomplete": "Oppdateringen ble ikke installert fordi ikke alle åpne prosjekter kunne lagres på en trygg måte. Løs problemene nedenfor og prøv igjen.",
+    "recoveryCalendarPrecision": "Kalendertiden på {{minutes}} minutter kan ikke lagres nøyaktig med de opprinnelige kildedataene.",
+    "recoveryUnnamedProject": "Navnløst prosjekt"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} tidsfrist(er) oversittet",
@@ -1209,7 +1266,11 @@
       "peak": "Topp",
       "capacity": "Kapasitet",
       "documents": "Dokumenter",
-      "selectHint": "Velg en ressurs for å se histogrammet."
+      "selectHint": "Velg en ressurs for å se histogrammet.",
+      "counted": "Medregnet",
+      "excluded": "Ikke medregnet",
+      "conflictDay": "Overallokering på",
+      "openTask": "Åpne aktivitet i {{project}}"
     },
     "color": "Farge",
     "notForCost": "Gjelder ikke for en kostnadsressurs: den har bare et fast beløp per tilordning.",
@@ -1355,7 +1416,8 @@
         "between": "mellom",
         "isEmpty": "er tom",
         "in": "er en av"
-      }
+      },
+      "throughLevel": "Til og med nivå"
     },
     "group": {
       "title": "Grupper",
@@ -1947,7 +2009,7 @@
     "fromThisPc": "Fra denne PC-en…",
     "saveTitle": "Lagre på siten",
     "nameLabel": "Navn",
-    "saveHint": "Prosjektet lagres på siten som en ny IFC-fil. Deretter lagres en ny versjon der med Lagre (Ctrl+S).",
+    "saveHint": "Prosjektet lagres på nettstedet som en ny fil. Deretter lagrer Lagre (Ctrl+S) en ny versjon der.",
     "saveToSite": "Lagre på siten",
     "toThisPc": "Til denne PC-en…"
   },
@@ -2108,6 +2170,7 @@
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplanen inneholder data som appen ennå ikke lagrer i IFCX, eller kontrollen etter skrivingen fant en forskjell. Lagre tidsplanen med Eksporter → IFC.",
     "nameMismatch": "Dette navnet passer ikke til formatet for tidsplanen. Velg et navn som slutter på .ifc for IFC eller på .ifcx for IFCX. Det er ikke skrevet noe til denne filen.",
+    "nameMismatchWritten": "{{file}} inneholder nå tidsplanen som IFC. Et navn som ender på .ifcx åpnes som IFCX: gi filen et navn som ender på .ifc for å åpne den igjen.",
     "saveAs": {
       "title": "Lagre som IFCX",
       "planOnlyBody": "IFCX-filen inneholder bare tidsplanen, uten bygningsmodellen og uten data fra andre programmer. Den åpnede IFC-filen endres ikke. Etter lagring jobber du videre i IFCX-filen.",
@@ -2143,5 +2206,28 @@
     "bodyNew_other": "{{count}} IFC-elementer utenfor tidsplanen viser til noe som er slettet fra tidsplanen. I den nye filen blir de tilpasset eller fjernet. Filen du åpnet, endres ikke.",
     "dontAskAgain": "Ikke spør igjen",
     "dontAskAgainHint": "Kan slås på igjen under Innstillinger → Varsler."
+  },
+  "houseStyle": {
+    "section": "Husstil: logo og kontaktopplysninger",
+    "company": "Bedrift",
+    "companyHint": "Organisasjonen som lager tidsplanen. Vises i rapporten ved siden av logoen og kontaktopplysningene.",
+    "addressLines": "Adresse (én linje per adresselinje)",
+    "postalCode": "Postnummer",
+    "town": "Sted",
+    "country": "Land (adresse)",
+    "phone": "Telefon",
+    "email": "E-post",
+    "website": "Nettsted",
+    "logo": "Logo",
+    "logoPick": "Velg logo…",
+    "logoReplace": "Bytt logo…",
+    "logoRemove": "Fjern logo",
+    "logoHint": "PNG eller JPEG. En SVG eller annet bilde blir omgjort til PNG. Høyst 1200 piksler per side og 192 KB.",
+    "logoUnreadable": "Denne filen er ikke et bilde appen kan lese. Velg en PNG, JPEG eller SVG.",
+    "logoTooLarge": "Denne logoen er fortsatt større enn 192 KB, også når den er forminsket. Velg et enklere eller mindre bilde.",
+    "useAppDefault": "Bruk appens standard",
+    "makeAppDefault": "Gjør til appens standard",
+    "projectHint": "Husstilen hører til dette prosjektet og følger med i filen. En endring her påvirker bare dette prosjektet.",
+    "wizardHint": "Fylt inn med standarden fra Innstillinger → Husstil. Det nye prosjektet får sin egen kopi."
   }
 }

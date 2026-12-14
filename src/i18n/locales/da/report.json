@@ -47,7 +47,8 @@
     "completion": "Afsluttet",
     "relationStyle": "Bestemmende afhængighed / ikke-bestemmende",
     "categoriesMore_one": "… og {{count}} kategori mere",
-    "categoriesMore_other": "… og {{count}} kategorier mere"
+    "categoriesMore_other": "… og {{count}} kategorier mere",
+    "wbsLevel": "WBS-niveau {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -75,6 +76,7 @@
   },
   "variance": {
     "title": "Afvigelsesrapport",
+    "withBaseline": "Afvigelsesrapport — {{name}}",
     "baselineStart": "Oprindelig startdato",
     "baselineFinish": "Oprindelig slutdato",
     "currentStart": "Aktuel start",
@@ -88,6 +90,8 @@
     "status_new": "Ny",
     "status_dropped": "Udgået",
     "noBaseline": "Ingen aktiv oprindelig plan — gem en oprindelig plan, eller vælg en som aktiv.",
+    "projectEndDelta_one": "Projektslutdato: {{delta}} arbejdsdag",
+    "projectEndDelta_other": "Projektslutdato: {{delta}} arbejdsdage",
     "total": "Opgaver",
     "lateCount": "Forsinket",
     "earlyCount": "Tidligere"
@@ -381,7 +385,10 @@
       "elements": "WBS-elementer",
       "activitiesLabel": "Opgaver",
       "levelSubtitle": "Til og med niveau {{level}}",
-      "empty": "Ingen WBS-elementer."
+      "empty": "Ingen WBS-elementer.",
+      "plannedCost": "Planlagte omkostninger",
+      "incompleteCost": "* Standardsats eller beløb mangler. Kun kendte omkostninger er medregnet.",
+      "unavailableHours": "† Timer for tildelinger kunne ikke beregnes. Kun kendte omkostninger er medregnet."
     },
     "progressCurve": {
       "title": "Fremdriftskurve",
@@ -619,13 +626,28 @@
       "gridPages_other": "{{count}} sider: {{cols}} ved siden af hinanden, {{rows}} under hinanden"
     },
     "headerFooter": {
-      "company": "Virksomhedsnavn i sidehovedet",
+      "company": "Virksomhed",
       "author": "Forfatter (fra projektet)",
       "repeat": "På hver side",
       "summaryEvery": "Sidehoved og sidefod på hver side",
       "summaryHeaderOnly": "Sidehoved på hver side, sidefod én gang",
       "summaryFooterOnly": "Sidefod på hver side, sidehoved én gang",
-      "summaryOnce": "Sidehoved og sidefod én gang"
+      "summaryOnce": "Sidehoved og sidefod én gang",
+      "contact": "Kontaktoplysninger",
+      "logo": "Logo",
+      "logoPosition": "Logoplacering",
+      "logoPositions": {
+        "left": "Venstre",
+        "right": "Højre"
+      },
+      "logoSize": "Logostørrelse",
+      "logoSizes": {
+        "small": "Lille",
+        "medium": "Mellem",
+        "large": "Stor"
+      },
+      "houseStyleHint": "Virksomhed, logo og kontaktoplysninger hentes fra projektet.",
+      "editHouseStyle": "Rediger visuel identitet"
     },
     "export": {
       "button": "Eksportér PDF",

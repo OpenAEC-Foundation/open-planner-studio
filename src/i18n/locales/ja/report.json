@@ -45,7 +45,8 @@
     "float": "フロート",
     "completion": "完了",
     "relationStyle": "駆動 / 非駆動",
-    "categoriesMore_other": "… 他{{count}}カテゴリ"
+    "categoriesMore_other": "… 他{{count}}カテゴリ",
+    "wbsLevel": "WBS レベル {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -73,6 +74,7 @@
   },
   "variance": {
     "title": "差異レポート",
+    "withBaseline": "差異レポート — {{name}}",
     "baselineStart": "ベースライン開始",
     "baselineFinish": "ベースライン終了",
     "currentStart": "現在の開始",
@@ -86,6 +88,7 @@
     "status_new": "新規",
     "status_dropped": "削除",
     "noBaseline": "アクティブなベースラインがありません — ベースラインを保存するか、いずれかをアクティブに設定してください。",
+    "projectEndDelta_other": "プロジェクト終了日：{{delta}} 稼働日",
     "total": "タスク",
     "lateCount": "遅延",
     "earlyCount": "前倒し"
@@ -379,7 +382,10 @@
       "elements": "WBS 要素",
       "activitiesLabel": "アクティビティ",
       "levelSubtitle": "レベル {{level}} まで",
-      "empty": "WBS 要素はありません。"
+      "empty": "WBS 要素はありません。",
+      "plannedCost": "計画されたコスト",
+      "incompleteCost": "* 単価または金額がありません。既知のコストのみが合計されています。",
+      "unavailableHours": "† 割り当て時間を計算できませんでした。既知のコストのみが合計されています。"
     },
     "progressCurve": {
       "title": "進捗曲線",
@@ -596,13 +602,28 @@
       "gridPages_other": "{{count}} ページ：横に {{cols}}、縦に {{rows}}"
     },
     "headerFooter": {
-      "company": "ヘッダーの会社名",
+      "company": "会社",
       "author": "作成者（プロジェクトから）",
       "repeat": "各ページに表示",
       "summaryEvery": "ヘッダーとフッターを各ページに表示",
       "summaryHeaderOnly": "ヘッダーは各ページに、フッターは1回表示",
       "summaryFooterOnly": "フッターは各ページに、ヘッダーは1回表示",
-      "summaryOnce": "ヘッダーとフッターを1回表示"
+      "summaryOnce": "ヘッダーとフッターを1回表示",
+      "contact": "連絡先情報",
+      "logo": "ロゴ",
+      "logoPosition": "ロゴの位置",
+      "logoPositions": {
+        "left": "左",
+        "right": "右"
+      },
+      "logoSize": "ロゴのサイズ",
+      "logoSizes": {
+        "small": "小",
+        "medium": "中",
+        "large": "大"
+      },
+      "houseStyleHint": "会社名、ロゴ、連絡先情報はプロジェクトから取得されます。",
+      "editHouseStyle": "ハウススタイルを編集"
     },
     "export": {
       "button": "PDF を書き出す",
