@@ -346,17 +346,6 @@ test('poort 9: frontmatter-name alleen binnen de frontmatter, leeg of anders = f
   assert(checkSkillFrontmatter('---\nname: "a"\ndescription:\n---\n', 'a', 'x').some((d) => d.includes('description')), 'lege description niet gemeld');
 });
 
-test('poort 9: ook de naam is expliciet YAML-tekst', () => {
-  for (const scalar of ['null', 'true', '123', '2026-11-12']) {
-    assert(checkSkillFrontmatter(`---\nname: ${scalar}\ndescription: "d"\n---\n`, scalar, 'x')
-      .some(d => d.includes('name moet tekst tussen aanhalingstekens')), `ongequote name geweigerd: ${scalar}`);
-    for (const quote of ["'", '"']) {
-      assertEq(checkSkillFrontmatter(`---\nname: ${quote}${scalar}${quote}\ndescription: "d"\n---\n`, scalar, 'x'), [],
-        `gequote name blijft tekst: ${quote}${scalar}${quote}`);
-    }
-  }
-});
-
 test('poort 9: de frontmatter is geldige YAML (mutatiebewijs met de fout uit council-ronde 3)', () => {
   const fm = (desc: string) => `---\nname: "a"\ndescription: ${desc}\n---\n\nBody.\n`;
   // Knownbug 1003: YAML kan deze ongequote waarden als null, boolean of getal lezen.

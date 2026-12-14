@@ -125,8 +125,11 @@ await (async () => {
     ['ongeldige datum', null],
     ['2026-02-29T10:00:00Z', null],
     ['2026-04-31T10:00:00Z', null],
+    ['2024-02-29T24:00:00Z', null],
     ['2024-02-29T10:00:00Z', '2024-02-29T10:00:00Z'],
     ['2024-02-29T23:59:59-05:00', '2024-02-29T23:59:59-05:00'],
+    ['2026-09-02t06:49:44.677z', '2026-09-02t06:49:44.677z'],
+    ['2024-02-29', '2024-02-29'],
   ] as const) {
     const datedFixture = { ...FIXTURE, releases: [{ ...FIXTURE.releases[0], publishedAt }] };
     const datedStorage = memStorage();

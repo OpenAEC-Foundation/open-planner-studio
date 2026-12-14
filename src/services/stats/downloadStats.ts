@@ -60,9 +60,9 @@ function parseOsMap(v: unknown, where: string): Record<StatsOs, OsBucket> | stri
 }
 
 function parsePublishedAt(value: unknown): string | null {
-  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return null;
-  const day = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(value)?.[1];
-  if (!day) return null;
+  if (typeof value !== 'string') return null;
+  const day = /^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):|$)/i.exec(value)?.[1];
+  if (!day || Number.isNaN(Date.parse(value))) return null;
   const midnight = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(midnight.getTime()) || midnight.toISOString().slice(0, 10) !== day) return null;
   return value;

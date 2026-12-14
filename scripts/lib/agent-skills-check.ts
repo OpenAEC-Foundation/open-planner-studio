@@ -78,11 +78,10 @@ export function checkSkillFrontmatter(text: string, dirName: string, label: stri
   if (fm === null) return [`${label}: geen frontmatter (een SKILL.md begint met een ---blok met name en description)`];
   const parsed = parseSkillFrontmatter(fm);
   const diffs: string[] = parsed.errors.map((e) => `${label}: ${e}`);
-  const field = (key: string) => parsed.values[key]?.trim();
-  const name = field('name');
-  if (name === undefined || name === '') diffs.push(`${label}: frontmatter-name ontbreekt of is leeg (verwacht "${dirName}", de mapnaam)`);
+  const name = parsed.values.name;
+  if (name === undefined || name.trim() === '') diffs.push(`${label}: frontmatter-name ontbreekt of is leeg (verwacht "${dirName}", de mapnaam)`);
   else if (name !== dirName) diffs.push(`${label}: frontmatter-name is "${name}", verwacht "${dirName}" (de mapnaam)`);
-  const description = field('description');
+  const description = parsed.values.description?.trim();
   if (description === undefined || description === '') diffs.push(`${label}: frontmatter-description ontbreekt of is leeg (daarop kiest een agent de skill)`);
   return diffs;
 }
