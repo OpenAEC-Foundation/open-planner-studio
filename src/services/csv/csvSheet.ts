@@ -98,7 +98,7 @@ export function parseCSVLine(line: string, delimiter: string, limits?: CsvLimits
 
 export function csvSheet(content: string, limits?: CsvLimits) {
   const clean = content.replace(/^\uFEFF/, '');
-  const delimiter = detectDelimiter(clean);
+  const delimiter = detectDelimiter(clean.trimStart());
   const lines = splitCSVRecords(clean, delimiter, limits);
   if (lines.length < 2) throw new Error('CSV file must have at least a header and one data row');
   return { headers: parseCSVLine(lines[0], delimiter, limits), lines, delimiter };

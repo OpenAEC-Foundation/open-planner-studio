@@ -16,7 +16,11 @@ export async function readWeeklySheet(file: { name: string; content: string; byt
   let rows: WeeklySheet['rows'];
   if (extension === 'xlsx' && file.bytes) {
     const sheet = await readXlsxSheet(file.bytes, { ...XLSX_LIMITS, maxBytes, maxRows: maxRows + 1 });
-    rows = sheet.rows.map(row => ({ number: row.rowNumber, cells: rowTexts(row, sheet.epoch1904) }));
+    rows = sheet.rows.map(row => {
+      const cells = rowTexts(row, sheet.epoch1904);
+      while (cells.length && !cells[cells.length - 1].trim()) cells.pop();
+      return { number: row.rowNumber, cells };
+    });
   } else if (extension === 'csv' && new TextEncoder().encode(file.content).length <= maxBytes) {
     const limits = { maxRows, maxCellChars, maxCols: XLSX_LIMITS.maxCols };
     const { lines, delimiter, headers } = csvSheet(file.content, limits);

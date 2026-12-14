@@ -70,13 +70,13 @@ const lagsByLink = (r: ImportResult) => {
 };
 
 {
-  const sheet = readCSV('WBS;Naam;Start;Projectnr;Status;Uitvoerder;Uitvoerder\r\n1;Brug;2026-03-02;0012;Gereed;"West; Zuid";"  Van ""Oost""  "\r\n2;Kade;2026-03-03;0099;;"A\r\nB";');
+  const sheet = readCSV('WBS;Naam;Start;Projectnr;Status;Uitvoerder;Uitvoerder;uitvoerder\r\n1;Brug;2026-03-02;0012;Gereed;"West; Zuid";"  Van ""Oost""  ";002\r\n2;Kade;2026-03-03;0099;;"A\r\nB";;');
   const columns = (data: ImportResult) => (data.customFieldDefs ?? []).map(field => [
     field.name, field.type, ...data.tasks.map(row => row.customFields?.[field.id] ?? ''),
   ]);
   const expected = [
     ['Projectnr', 'text', '0012', '0099'], ['Status', 'text', 'Gereed', ''],
-    ['Uitvoerder', 'text', 'West; Zuid', 'A\r\nB'], ['Uitvoerder (2)', 'text', '  Van "Oost"  ', ''],
+    ['Uitvoerder', 'text', 'West; Zuid', 'A\r\nB'], ['Uitvoerder (2)', 'text', '  Van "Oost"  ', ''], ['uitvoerder', 'text', '002', ''],
   ];
   eq('CSV met extra kolommen behoudt cijfers als tekst en dubbele koppen als aparte velden', columns(sheet), expected);
   const own = writeCSV(sheet.project, sheet.calendar, sheet.tasks, sheet.sequences, [], [], [], undefined, 'u', undefined, sheet.customFieldDefs);

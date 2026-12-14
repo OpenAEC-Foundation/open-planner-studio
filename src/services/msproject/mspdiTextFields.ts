@@ -19,7 +19,6 @@ export function mspdiTextColumns(defs: readonly CustomFieldDef[]) {
 export function readTaskTextFields(root: Element, internal: ReadonlySet<string>) {
   const column = textColumnNames();
   const byId = new Map<string, CustomFieldDef>();
-  const aliased = new Set<string>();
   const consumed = new WeakSet<Element>();
   function define(fieldId: string, name?: string) {
     const index = TASK_TEXT_IDS.indexOf(fieldId);
@@ -31,15 +30,11 @@ export function readTaskTextFields(root: Element, internal: ReadonlySet<string>)
     for (const field of childElements(header, 'ExtendedAttribute')) {
       const fieldId = directChildText(field, 'FieldID');
       const alias = directChildText(field, 'Alias');
-      if (alias) {
-        aliased.add(fieldId);
-        define(fieldId, alias);
-      }
+      if (alias) define(fieldId, alias);
     }
   }
 
   return {
-    aliased,
     consumed,
     definitions: () => [...byId.values()],
     read(task: Element, taskTypeField?: string) {

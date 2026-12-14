@@ -497,8 +497,8 @@ const stubDeps: ProgressPlanDeps = { planEdits: stubPlanEdits };
 async function weeklyLists() {
   const S = useAppStore.getState;
   S().newProject();
-  const sheet = async (rows: string[], order: 'mdy' | 'dmy' | '' = '') => {
-    const content = ['WBS,Name,Start,Finish', ...rows].join('\n');
+  const sheet = async (rows: string[], order: 'mdy' | 'dmy' | '' = '', header = 'WBS,Name,Start,Finish') => {
+    const content = [header, ...rows].join('\n');
     const source = await readWeeklySheet({ name: 'week.csv', content });
     const { fields, added } = weeklyFields(source.headers, S().customFieldDefs);
     return previewWeekly(S(), source, suggestMapping(source.headers, fields, added), added, order);
@@ -546,6 +546,33 @@ async function weeklyLists() {
   eq('Alleen het einde wijzigt en de werkelijke datums van afgerond werk blijven bewaard',
     [shownStart(wall()), shownFinish(wall()).slice(0, 10), S().tasks[0].time.actualStart?.slice(0, 10), S().tasks[0].time.actualFinish?.slice(0, 10)],
     [before[0], '2026-03-27', '2026-03-02', '2026-03-06']);
+  S().newProject();
+  S().setUI({ autoCalcCPM: false });
+  S().setProject({ startDate: '2026-03-02', wbsAutoNumber: false });
+  const pending = S().addTask({ name: 'Dak', wbsCode: '031', time: createDefaultTaskTime('2026-03-02', 5) });
+  S().runCPM();
+  S().updateTask(pending, { time: { ...S().tasks[0].time, scheduleStart: '2026-03-09' } });
+  const finishOnly = await sheet(['031,Dak,,2026-03-20']);
+  eq('Vergelijken laat de nog niet doorgerekende planning ongemoeid',
+    [S().scheduleStale, shownStart(S().tasks[0]).slice(0, 10)], [true, '2026-03-02']);
+  ok('Alleen de einddatum overnemen na lokaal gewijzigde start', apply(finishOnly));
+  eq('Een lege start behoudt de verplaatste start', shownStart(S().tasks[0]).slice(0, 10), '2026-03-09');
+  S().newProject();
+  const timed = ['1,Wand,2026-03-02T08:00:33,2026-03-02T12:00:44'];
+  ok('De lijst met seconden wordt toegepast', apply(await sheet(timed)));
+  eq('Seconden geven bij opnieuw vergelijken geen verschil', (await sheet(timed)).changes.map(c => c.kind), []);
+  S().newProject();
+  const baseline = await sheet(['1,Wand,2026-03-02,2026-03-06,2026-03-27'], '', 'WBS,Name,Start,Finish,Finish (Baseline)');
+  ok('Geplande en referentiedatum naast elkaar', apply(baseline));
+  eq('Alleen de geplande einddatum wordt voorgesteld', S().tasks[0]?.time.scheduleFinish.slice(0, 10), '2026-03-06');
+  const spaced = await sheet(['1,Wand,2026-03-02,2026-03-13'], '', '  \r\nWBS,Name,Start,Finish');
+  ok('Kommalijst met lege beginregel kan de planning bijwerken', apply(spaced));
+  eq('Einddatum na de lege regel', S().tasks[0]?.time.scheduleFinish.slice(0, 10), '2026-03-13');
+  const memo = S().addCustomField('Memo', 'text');
+  S().addCustomField('memo', 'text');
+  ok('De exacte veldnaam koppelt aan de juiste kolom', apply(await sheet(['1,002'], '', 'WBS,Memo')));
+  eq('Alleen Memo is bijgewerkt', S().tasks[0].customFields, { [memo]: '002' });
+  eq('Zonder eenduidige veldnaam geen automatische koppeling', (await sheet(['1,003'], '', 'WBS,MEMO')).changes, []);
 }
 
 void weeklyLists().then(() => {

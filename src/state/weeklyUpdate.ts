@@ -11,11 +11,11 @@ import type { Task } from '@/types/task';
 import type { CustomFieldDef } from '@/types/structure';
 import { dayOf, MS_PER_DAY, parseDate, parseInstant } from '@/utils/dateUtils';
 import { generateId } from '@/utils/id';
-import { shownFinish, shownStart } from '@/utils/taskDates';
 import { buildNewTask, createDefaultTaskTime } from '@/utils/taskDefaults';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import type { AppState, AppStoreContext } from './appStore';
+import { placementOf } from './currentPlacement';
 import { unchangedDocument } from './documentVersion';
 import { buildTaskEditPlanEnvironment } from './gridTransaction';
 import { assignInsertedWbsCodes } from './insertedBranch';
@@ -37,7 +37,7 @@ function readDate(raw: string, order: DateOrder | '') {
   const mdy = parseSheetDate(raw, 'mdy');
   if (!order && dmy?.kind === 'value' && mdy?.kind === 'value' && dmy.iso !== mdy.iso) return null;
   const parsed = order === 'mdy' || (!order && dmy?.kind !== 'value') ? mdy : dmy;
-  return parsed?.kind === 'value' ? parsed.iso : null;
+  return parsed?.kind === 'value' ? parsed.iso.slice(0, 16) : null;
 }
 
 function newTask(s: AppState, name: string, start: string, wbsCode: string) {
@@ -70,6 +70,7 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
   const documentId = s.activeDocumentId;
   const unchanged = unchangedDocument(s, documentId);
   const current = (live: AppState) => live.activeDocumentId === documentId && unchanged(live);
+  const placement = placementOf(s);
   const clocks = new DayClockCache(s.calendar, s.calendars);
   const changes: Change[] = [];
   const byKey = new Map<string, Task[]>();
@@ -141,8 +142,10 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
       dates.push({ role, before, after: raw, weeks });
       return after;
     };
-    const from = resolve('start', start, shownStart(task));
-    const to = resolve('finish', finish, shownFinish(task));
+    const currentDates = original ? placement(task.id) : undefined;
+    if (original && !currentDates) { block('range'); continue; }
+    const from = resolve('start', start, currentDates?.start ?? '');
+    const to = resolve('finish', finish, currentDates?.finish ?? '');
     if (!dates.length) continue;
     if (hasRecordedProgress(task.time) || isSummaryTask(task) || task.isMilestone || task.isHammock || task.splitGaps?.length) {
       block('protected', dates);

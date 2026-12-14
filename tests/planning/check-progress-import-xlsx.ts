@@ -11,6 +11,7 @@ import {
 import { parseZipEntries, writeZip } from '@/services/zip';
 import { isoToSerial } from '@/services/xlsx/serialDate';
 import { writeProgressSheetXLSX, type ProgressXlsxText } from '@/services/xlsx';
+import { readWeeklySheet } from '@/services/weekly/sheet';
 import { parseProgressXlsx } from '@/services/progressImport/parseProgressXlsx';
 import { detectDateOrder, finalizeProgressRows } from '@/services/progressImport/sheetValues';
 import { buildProgressImportPlan, type ProgressPlanDeps } from '@/services/progressImport/buildPlan';
@@ -169,6 +170,17 @@ ${pr}<sheets><sheet name="Voortgang" sheetId="1" r:id="rId1"/></sheets></workboo
 
   const SERIAL_2026_06_09 = isoToSerial('2026-06-09')!;
   const SERIAL_2026_07_01 = isoToSerial('2026-07-01')!;
+
+  {
+    const bytes = await makeWorkbook({
+      shared: ['WBS', 'Name', 'Start', 'Finish', '001', 'Wand'],
+      rows: '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c></row>'
+        + '<row r="2"><c r="A2" t="s"><v>4</v></c><c r="B2" t="s"><v>5</v></c>'
+        + `<c r="C2" s="1"><v>${SERIAL_2026_06_09}</v></c><c r="D2" s="1"><v>${SERIAL_2026_07_01}</v></c><c r="E2" s="1"/></row>`,
+    });
+    const weekly = await readWeeklySheet({ name: 'week.xlsx', content: '', bytes });
+    eq('Een lege opgemaakte cel naast de weeklijst telt niet mee', weekly.rows[0].cells, ['001', 'Wand', '2026-06-09', '2026-07-01']);
+  }
 
   {
     const rows = [

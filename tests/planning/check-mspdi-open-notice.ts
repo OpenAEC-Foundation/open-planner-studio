@@ -160,21 +160,31 @@ async function main(): Promise<void> {
   eq('Een gewone Text1-declaratie laat de eigen werksoort intact',
     [declared.tasks[0]?.customTaskTypeId, declared.customFieldDefs?.length ?? 0], ['ctt-1', 0]);
 
+  const aliased = readMSPDI(written.replace('<ExtendedAttributes>', '<ExtendedAttributes>'
+    + '<ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Memo</Alias></ExtendedAttribute>')
+    .replace('</Tasks>', task(57, 'Andere taak', '<ExtendedAttribute><FieldID>188743731</FieldID><Value>001</Value></ExtendedAttribute>') + '</Tasks>'));
+  const memo = aliased.customFieldDefs?.find(def => def.name === 'Memo');
+  eq('Text1 met alias bevat per taak een werksoort of gewone tekst',
+    [aliased.tasks[0].customTaskTypeId, aliased.tasks[0].customFields, memo && aliased.tasks.at(-1)?.customFields?.[memo.id]],
+    ['ctt-1', undefined, '001']);
+
   const texts = readMSPDI(wrap(`<ExtendedAttributes>
     <ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Projectnummer</Alias></ExtendedAttribute>
     <ExtendedAttribute><FieldID>188743737</FieldID><FieldName>Text3</FieldName><Alias>Wie &amp; wat</Alias></ExtendedAttribute>
     <ExtendedAttribute><FieldID>188744016</FieldID><FieldName>Text30</FieldName><Alias>Uitvoerder</Alias></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743740</FieldID><FieldName>Text4</FieldName><Alias>projectnummer</Alias></ExtendedAttribute>
   </ExtendedAttributes><Tasks>${task(1, 'Montage', `<ExtendedAttribute><FieldID>188743731</FieldID><Value>0012</Value></ExtendedAttribute>
     <ExtendedAttribute><FieldID>188743737</FieldID><Value>  Ploeg &amp; kraan  </Value></ExtendedAttribute>
-    <ExtendedAttribute><FieldID>188744016</FieldID><Value>days</Value></ExtendedAttribute>`)}</Tasks>`));
+    <ExtendedAttribute><FieldID>188744016</FieldID><Value>days</Value></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743740</FieldID><Value>001&amp;&#13;\n002</Value></ExtendedAttribute>`)}</Tasks>`));
   const fields = (doc: ReturnType<typeof readMSPDI>) => (doc.customFieldDefs ?? []).map(def => [def.name, doc.tasks[0]?.customFields?.[def.id]]);
-  const expected = [['Projectnummer', '0012'], ['Wie & wat', '  Ploeg & kraan  '], ['Uitvoerder', 'days']];
+  const expected = [['Projectnummer', '0012'], ['Wie & wat', '  Ploeg & kraan  '], ['Uitvoerder', 'days'], ['projectnummer', '001&\r\n002']];
   eq('Tekst uit Text1, Text3 en Text30 gebruikt de namen uit het bestand', fields(texts), expected);
   eq('Een gewone tekst in Text30 verandert de eenheid niet', texts.tasks[0].time.durationUnit, readMSPDI(wrap(`<Tasks>${task(1, 'Montage')}</Tasks>`)).tasks[0].time.durationUnit);
   eq('Een ingelezen tekstveld telt niet als verlies', texts.msProjectReport, undefined);
   texts.tasks[0].customTaskTypeId = 'ctt-1';
   texts.tasks[0].taskType = 'USERDEFINED';
-  const restored = readMSPDI(writeMSPDI(texts.project, texts.calendar, texts.tasks, [], [], [], [], [], null, customTaskTypes, texts.customFieldDefs));
+  const restored = readMSPDI(writeMSPDI(texts.project, texts.calendar, texts.tasks, [], [], [], [], [], null, customTaskTypes, texts.customFieldDefs).replace(/\r\n?/g, '\n'));
   eq('Werksoort en tekstvelden kunnen samen terug naar MS Project', fields(restored), expected);
   eq('Ook de werksoort blijft behouden', restored.tasks[0]?.customTaskTypeId, 'ctt-1');
   eq('Ook na heropenen geen onterechte melding over eigen velden', restored.msProjectReport, undefined);

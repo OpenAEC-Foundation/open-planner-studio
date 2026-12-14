@@ -556,7 +556,7 @@ export function readMSPDI(content: string): ImportResult {
     const percentComplete = getElementInt(te, 'PercentComplete');
     const priority = getElementInt(te, 'Priority', 500);
     const description = getElementText(te, 'Notes');
-    const customTaskType = text.aliased.has(OPS_CUSTOM_TASK_TYPE_FIELD_ID) ? undefined : readOpsCustomTaskType(te);
+    const customTaskType = readOpsCustomTaskType(te);
     if (customTaskType?.name && !customTaskTypes.has(customTaskType.id)) {
       customTaskTypes.set(customTaskType.id, { id: customTaskType.id, name: customTaskType.name });
     }
@@ -806,7 +806,7 @@ export function readMSPDI(content: string): ImportResult {
     || (dayMeasureDurationsEnabled && fieldId === OPS_DAY_MEASURE_DURATIONS_FIELD_ID)
     || (exactMinutesEnabled && fieldId === OPS_EXACT_MINUTES_FIELD_ID)
     || (dayMeasureLagsEnabled && fieldId === OPS_DAY_MEASURE_LAGS_FIELD_ID)
-    || (fieldId === OPS_CUSTOM_TASK_TYPE_FIELD_ID && !text.aliased.has(fieldId) && decodeCustomTaskType(value) !== undefined));
+    || (fieldId === OPS_CUSTOM_TASK_TYPE_FIELD_ID && decodeCustomTaskType(value) !== undefined));
   msProjectReport.manualTasks = manualTasksNotHonoured;
   msProjectReport.manualScheduleTexts = manualScheduleTexts;
 

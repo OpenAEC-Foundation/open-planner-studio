@@ -25,11 +25,16 @@ export function weeklyFields(headers: string[], defs: CustomFieldDef[]) {
 }
 
 export function suggestMapping(headers: string[], fields: CustomFieldDef[], added: CustomFieldDef[]): WeeklyMapping {
-  const detected = mapColumnIndex(headers);
+  const detected = mapColumnIndex(headers, 'exact');
   const number = headers.findIndex(h => /^(projectnummer|project number|projectnr\.?|project id)$/i.test(h));
   const key = number >= 0 ? number : detected.wbs ?? -1;
-  const existing = new Map(fields.map(field => [field.name.toLowerCase(), textRole(field)]));
-  const matching = (header: string) => existing.get(header.toLowerCase());
+  const matching = (header: string) => {
+    const name = header.toLowerCase();
+    const matches = fields.filter(field => field.name.toLowerCase() === name);
+    const exact = matches.filter(field => field.name === header);
+    const candidates = exact.length ? exact : matches;
+    return candidates.length === 1 ? textRole(candidates[0]) : undefined;
+  };
   const columns = headers.map((header, i) => {
     for (const role of ['name', 'start', 'finish']) if (detected[role] === i) return role;
     return matching(header) ?? '';

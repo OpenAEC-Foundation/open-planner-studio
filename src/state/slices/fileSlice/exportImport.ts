@@ -563,6 +563,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     };
   };
 
+  const columnWait = (waitWhile?: () => boolean) => ({
+    blocked: () => get().ui.pendingCsvColumns != null || !!waitWhile?.(),
+    pollMs: OPEN_WAIT_POLL_MS,
+  });
+
   const openSiteChoice = async (choice: Extract<SiteOpenChoice, { kind: 'site' }>, labels?: ImportLabels) => {
     const readOptions = formatReadOptions();
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
@@ -570,7 +575,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     try {
       const document = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
         { ...readOptions, deferForeignScan: true });
-      const parsed = await selectCsvColumns(opened.name, document);
+      const parsed = await selectCsvColumns(opened.name, document, columnWait());
       if (!parsed) return;
       const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
       const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
@@ -1192,7 +1197,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const document = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
           { ...readOptions, fingerprintIfc: options?.fingerprintIfc, deferForeignScan: true });
-        const parsed = await selectCsvColumns(opened.name, document);
+        const parsed = await selectCsvColumns(opened.name, document, columnWait(options?.waitWhile));
         if (!parsed) return;
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;

@@ -88,7 +88,7 @@ function pushOpsTaskField(lines: string[], indent: (level: number) => string, fi
   if (value === undefined) return;
   lines.push(`${indent(3)}<ExtendedAttribute>`);
   lines.push(`${indent(4)}<FieldID>${fieldId}</FieldID>`);
-  lines.push(`${indent(4)}<Value>${escapeXml(value)}</Value>`);
+  lines.push(`${indent(4)}<Value>${escapeXml(value).replace(/\r/g, '&#13;')}</Value>`);
   lines.push(`${indent(3)}</ExtendedAttribute>`);
 }
 

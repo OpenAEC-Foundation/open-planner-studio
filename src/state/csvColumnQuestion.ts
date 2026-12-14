@@ -13,8 +13,11 @@ export function setCsvColumnAsker(ask: typeof choose) {
   choose = ask;
 }
 
-export async function selectCsvColumns(name: string, document: OpenedImport): Promise<OpenedImport | null> {
+export async function selectCsvColumns(
+  name: string, document: OpenedImport, wait: { blocked: () => boolean; pollMs: number },
+): Promise<OpenedImport | null> {
   if (!choose || !/\.csv$/i.test(name) || isMultiDocumentImport(document) || !document.customFieldDefs?.length) return document;
+  while (wait.blocked()) await new Promise(resolve => setTimeout(resolve, wait.pollMs));
   const samples = new Map<string, string>();
   for (const task of document.tasks) {
     for (const [id, value] of Object.entries(task.customFields ?? {})) {
