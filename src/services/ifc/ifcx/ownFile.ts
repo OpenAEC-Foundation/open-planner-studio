@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { checkValue } from './fieldTable';
-import { identityProblems, type PlanningModel } from './identity';
+import { identityProblems, type GlobalIdOfObject, type PlanningModel } from './identity';
 import { HEADER_VALUE } from './ownAttributes';
 import { attributeValueProblem } from './schemaCheck';
 import { IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
@@ -21,8 +21,8 @@ function refused(details: readonly string[], fields: readonly string[], place?: 
   return new IfcxWriteRefusedError('invalid', details.join('; '), [...new Set(fields)], place);
 }
 
-export function assertIdentity(planning: PlanningModel): void {
-  const identity = identityProblems(planning, globalIdsOf(planning));
+export function assertIdentity(planning: PlanningModel, globalIdOf: GlobalIdOfObject = globalIdsOf(planning)): void {
+  const identity = identityProblems(planning, globalIdOf);
   if (identity.length > 0) {
     throw new IfcxWriteRefusedError('inconsistent', identity.map(item => item.detail).join('; '), [...new Set(identity.map(item => item.field))]);
   }
@@ -45,10 +45,10 @@ function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string,
   return undefined;
 }
 
-export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writtenAt: Date, attributeValues: 'checked' | 'deferred' = 'checked'): OwnFile {
+export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writtenAt: Date, attributeValues: 'checked' | 'deferred' = 'checked',
+  globalIdOf: GlobalIdOfObject = globalIdsOf(planning)): OwnFile {
   if (Number.isNaN(writtenAt.getTime())) throw refused(['Het moment van schrijven is geen geldige datum'], ['header.timestamp']);
-  assertIdentity(planning);
-  const globalIdOf = globalIdsOf(planning);
+  assertIdentity(planning, globalIdOf);
   let document: IfcxDocument;
   try {
     document = composeIfcxDocument(planning, writtenAt, globalIdOf);

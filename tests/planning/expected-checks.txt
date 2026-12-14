@@ -270,6 +270,7 @@ check-ifc-werktijd-per-dag.ts matrix
 check-ifc-xer-archive-container.ts matrix
 check-ifcx-app.ts matrix
 check-ifcx-bronverwijzing.ts matrix
+check-ifcx-directe-route.ts matrix
 check-ifcx-herstel.ts matrix
 check-ifcx-kern.ts matrix
 check-ifcx-meting.ts los

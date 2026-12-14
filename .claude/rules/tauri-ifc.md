@@ -130,8 +130,8 @@ altijd als bytes (`isIfcxName`, een naam zonder punt is nooit IFCX), lui via `sr
 lengte en SHA-256 van de gelezen bytes mee (`ReadImportResult.ifcxRead`); `applyLoadedProject` maakt daarvan de bekende
 versie van het doel, ook met `ifcForeignContent` uit (`versionGuarded`, `src/state/versionGuard.ts`). De naam van het doel
 beslist niets over een bestaand document. Een poging legt het formaat vast bij haar begin (`fileFormat` van de
-momentopname; één stand per poging, zie `state.md`); bij IFCX zet de documentopslag dan `format: 'ifcx'` op de writer-job, die alleen de opslagworker rekent (`writeIfcx`, met de
-letterlijke kalenders van de gewone writer, `plainWriteLiteralCalendarIds`). Het eigen doel toetst de bekende versie
+momentopname; één stand per poging, zie `state.md`); bij IFCX zet de documentopslag dan `format: 'ifcx'` op de writer-job, die alleen de opslagworker rekent (`writeIfcxWithChoices`: de tekst en de
+letterlijke kalenders van de gewone writer, `plainWriteLiteralCalendarIds`, één keer gerekend). Het eigen doel toetst de bekende versie
 (#1174); een ander bestaand doel classificeert de worker (`classifyIfcx` via `ifcxTargetRefusal`, `TargetReaders.readPath`
 leest het pad helemaal) en alleen een eigen IFCX, een leeg bestand of een nieuwe naam mag. Een STEP-schrijfactie naar het bestand van een open IFCX-document weigert (`isOpenIfcxFile`). In de browser
 schrijft een IFCX-document een nieuw doel alleen als download (`saveNewBytesDialog`, zoals een merge).

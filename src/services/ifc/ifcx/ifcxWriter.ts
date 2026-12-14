@@ -1,7 +1,7 @@
 import { errorText } from '@/utils/errors';
 import { readIFC } from '../ifcReader';
 import { resolveAcyclicParents } from '../acyclicParents';
-import { ifcObjectSeed, writeIFC, type WriteIFCInput } from '../ifcWriter';
+import { ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFC, type WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { baselineStart } from '@/types/baseline';
 import { buildWriteIFCInput, documentDataFromImport } from '@/services/documentData';
@@ -14,6 +14,7 @@ import { readIfcx } from './ifcxReader';
 import { assertIdentity, ownFileFor, type CanonicalPlanning } from './ownFile';
 import { serializeIfcx } from './projection';
 import { savedModelReferences, type IfcxModelReferences } from './modelReferences';
+import { directPlanning } from './directPlanning';
 
 export type { IfcxDocument, IfcxEntry, IfcxHeader } from './projection';
 
@@ -53,16 +54,15 @@ function stepReading(given: WriteIFCInput & IfcxModelReferences): ImportResult {
   return { ...step, ifcGlobalIds, recordedFields };
 }
 
-export function filePlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning & IfcxModelReferences {
-  assertIdentity(given);
-  if (!resolveAcyclicParents(new Map(given.tasks.map(task => [task.id, task])))) {
-    throw new IfcxWriteRefusedError('inconsistent', 'De IFCX-taakboom bevat een cyclus', ['parent']);
-  }
+function stepPlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning {
   const reading = stepReading(given);
   delete reading.project.ifcSchemaUnconfirmed;
   const { writeMode, minuteModelPending, ...loaded } = buildWriteIFCInput(documentDataFromImport(structuredClone(reading)), 'planOnly');
   const { milestonesAtDayEnd, ...hintsLeft } = reading;
-  const planning: CanonicalPlanning = { ...hintsLeft, ...loaded, ...(minuteModelPending ? { minuteModelPending } : {}), recordedFields: reading.recordedFields };
+  return { ...hintsLeft, ...loaded, ...(minuteModelPending ? { minuteModelPending } : {}), recordedFields: reading.recordedFields };
+}
+
+function fileFrom(given: WriteIFCInput & IfcxModelReferences, planning: CanonicalPlanning): CanonicalPlanning & IfcxModelReferences {
   const unsupported = unsupportedContent(planning);
   if (unsupported.length > 0) {
     const named = unsupported.map(item => (item.objects.length > 0 ? `${item.field} (${item.objects.join(', ')})` : item.field));
@@ -78,8 +78,57 @@ export function filePlanning(given: WriteIFCInput & IfcxModelReferences): Canoni
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}) };
 }
 
-export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): string {
-  const planning = filePlanning(given);
+function checkedGiven(given: WriteIFCInput & IfcxModelReferences): ReadonlyMap<string, string> {
+  const intended = intendedGlobalIds(given);
+  assertIdentity(given, (kind, id) => intended.get(ifcObjectSeed(kind, id))!);
+  if (!resolveAcyclicParents(new Map(given.tasks.map(task => [task.id, task])))) {
+    throw new IfcxWriteRefusedError('inconsistent', 'De IFCX-taakboom bevat een cyclus', ['parent']);
+  }
+  return intended;
+}
+
+export function filePlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning & IfcxModelReferences {
+  const intended = checkedGiven(given);
+  return fileFrom(given, directOrNothing(given, intended) ?? stepPlanning(given));
+}
+
+type Literal = { readonly ids: string[] } | { readonly error: unknown };
+
+function literalOf(given: WriteIFCInput): Literal {
+  try {
+    return { ids: plainWriteLiteralCalendarIds(given) };
+  } catch (error) {
+    return { error };
+  }
+}
+
+function directOrNothing(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>,
+  literal: Literal = literalOf(given)): CanonicalPlanning | undefined {
+  if (!('ids' in literal)) return undefined;
+  try {
+    return directPlanning(given, stepPlanning, intended, literal.ids);
+  } catch {
+    return undefined;
+  }
+}
+
+function directFileText(file: CanonicalPlanning & IfcxModelReferences, writtenAt: Date): string {
+  const globalIds = file.ifcGlobalIds ?? {};
+  return serializeIfcx(ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)]).document);
+}
+
+function directText(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>, writtenAt: Date,
+  literal: Literal): string | undefined {
+  const direct = directOrNothing(given, intended, literal);
+  if (!direct) return undefined;
+  try {
+    return directFileText(fileFrom(given, direct), writtenAt);
+  } catch {
+    return undefined;
+  }
+}
+
+function selfCheckedText(planning: CanonicalPlanning & IfcxModelReferences, writtenAt: Date): string {
   const text = serializeIfcx(ownFileFor(planning, writtenAt).document);
   let reread;
   try {
@@ -96,4 +145,31 @@ export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt:
       differences.map(difference => difference.slice(0, difference.indexOf(': '))));
   }
   return text;
+}
+
+function stepText(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date): string {
+  return selfCheckedText(fileFrom(given, stepPlanning(given)), writtenAt);
+}
+
+export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): {
+  content: string; literalCalendarIds: string[];
+} {
+  const intended = checkedGiven(given);
+  const literal = literalOf(given);
+  const content = directText(given, intended, writtenAt, literal) ?? stepText(given, writtenAt);
+  if (!('ids' in literal)) throw literal.error;
+  return { content, literalCalendarIds: literal.ids };
+}
+
+export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): string {
+  return writeIfcxWithChoices(given, writtenAt).content;
+}
+
+export function writeIfcxRoute(route: 'direct' | 'step', given: WriteIFCInput & IfcxModelReferences, writtenAt: Date, selfCheck: boolean): string | undefined {
+  const intended = checkedGiven(given);
+  const planning = route === 'step' ? stepPlanning(given) : directOrNothing(given, intended);
+  if (!planning) return undefined;
+  const file = fileFrom(given, planning);
+  if (selfCheck) return selfCheckedText(file, writtenAt);
+  return route === 'direct' ? directFileText(file, writtenAt) : serializeIfcx(ownFileFor(file, writtenAt).document);
 }

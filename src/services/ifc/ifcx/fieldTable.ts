@@ -148,16 +148,32 @@ function within(problem: Problem | undefined, step: string): Problem | undefined
   return problem;
 }
 
+const FORM_VERDICT_LIMIT = 4096;
+const formVerdicts = new Map<IfcxForm, Map<string, boolean>>();
+
+function formAccepts(form: IfcxForm, value: string): boolean {
+  if (!form.accepts) return form.pattern.test(value);
+  let verdicts = formVerdicts.get(form);
+  if (!verdicts) formVerdicts.set(form, verdicts = new Map());
+  let verdict = verdicts.get(value);
+  if (verdict === undefined) {
+    verdict = form.pattern.test(value) && form.accepts(value);
+    if (verdicts.size >= FORM_VERDICT_LIMIT) verdicts.clear();
+    verdicts.set(value, verdict);
+  }
+  return verdict;
+}
+
 function problemOf(spec: IfcxValue, value: unknown, paths?: ReadonlySet<string>): Problem | undefined {
   const found = JSON.stringify;
   switch (spec.dataType) {
     case 'String':
     case 'DateTime':
       if (typeof value !== 'string') return invalidValue(`verwacht tekst, gevonden ${found(value)}`);
-      if (!spec.form.pattern.test(value) || spec.form.accepts?.(value) === false) return invalidValue(`verwacht de vorm ${spec.form.name}, gevonden ${found(value)}`);
+      if (!formAccepts(spec.form, value)) return invalidValue(`verwacht de vorm ${spec.form.name}, gevonden ${found(value)}`);
       return;
     case 'Reference':
-      return typeof value === 'string' && (spec.accepts ? spec.accepts(value) : isIdentityPath(value) || paths?.has(value))
+      return typeof value === 'string' && (spec.accepts ? spec.accepts(value) : paths?.has(value) || isIdentityPath(value))
         ? undefined : invalidValue(`verwacht een pad, gevonden ${found(value)}`);
     case 'Boolean':
       return typeof value === 'boolean' ? undefined : invalidValue(`verwacht waar of onwaar, gevonden ${found(value)}`);

@@ -255,20 +255,21 @@ bij formaat `ifcx`.
 Per veld loopt de route door het bestand anders:
 
 - `modelSource` en `elementLinks` bewaart `savedModelReferences` (`src/services/ifc/ifcx/modelReferences.ts`,
-  aangeroepen in `filePlanning` in `src/services/ifc/ifcx/ifcxWriter.ts`): `modelSource` op het werkplan en per
+  aangeroepen in `fileFrom` in `src/services/ifc/ifcx/ifcxWriter.ts`, op beide routes): `modelSource` op het werkplan en per
   taak `openaec::links` met `relation: "schedules"` (`composeIfcxDocument` in
   `src/services/ifc/ifcx/projection.ts`). De lezer leest ze terug (`src/services/ifc/ifcx/ifcxReader.ts`,
-  koppelingen met `found: false`) en de zelfcontrole vergelijkt juist deze twee velden afgezonderlijk met de
+  koppelingen met `found: false`) en de zelfcontrole (STEP-route) vergelijkt juist deze twee velden afgezonderlijk met de
   teruggelezen waarden (`selfCheckDifferences` in `src/services/ifc/ifcx/selfCheck.ts`).
-- `sourcePaths` loopt via de entrypaden: `filePlanning` bewaart ze per GlobalId (`ifcxWriter.ts`), de projectie
+- `sourcePaths` loopt via de entrypaden: `fileFrom` bewaart ze per GlobalId (`ifcxWriter.ts`), de projectie
   zet ze via die GlobalId op hun eigen plek (`pathsOf` in `projection.ts`), en de lezer leest ze terug als
   `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`; afgeweken paden staan alleen toe in profiel `1.2.0`
   met een `modelSource` in het bestand, `sourcePathsAllowed` in `ifcxReader.ts`).
-- `baselineStarts` loopt via het gedeelde baseline-attribuut: `filePlanning` bewaart per baseline-id de start
+- `baselineStarts` loopt via het gedeelde baseline-attribuut: `fileFrom` bewaart per baseline-id de start
   waarvan de precieze kant er geen heeft (`ifcxWriter.ts`, `baselineStart` in `src/types/baseline.ts`), de
   projectie schrijft die als gedeelde `start` (`sourceStart` in `projection.ts`), en de lezer leest een
   gedeelde `start` zonder precieze start terug als `baselineStarts` (`ifcxReader.ts`).
-- In de zelfcontrole gaan `sourcePaths` en `baselineStarts` mee met de planning (`selfCheck.ts`).
+- In de zelfcontrole van de STEP-route en in de proef van de directe route (`check-ifcx-directe-route.ts`) gaan
+  `sourcePaths` en `baselineStarts` mee met de planning (`selfCheck.ts`).
 
 Bij heropenen zijn bronidentiteit, hashcontrole en inhoudscontrole drie aparte controles:
 

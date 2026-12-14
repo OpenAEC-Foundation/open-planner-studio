@@ -182,7 +182,7 @@ Het pad van een nieuw object volgt uit zijn GlobalId, met één functie heen en 
   de GlobalIds in `ifcxReferences.sourcePaths`. Zo blijft een pad bruikbaar als STEP tijdens het schrijven
   een intern id afleidt. De lezer staat afgeweken paden alleen toe vanaf profiel `1.2.0` met een
   `openaec::ops::modelSource` in het bestand (`sourcePathsAllowed` in `ifcxReader.ts`); de schrijver neemt ze
-  over uit `ifcxReferences.sourcePaths` (`pathsOf` in `projection.ts`, bewaard per GlobalId in `filePlanning` in
+  over uit `ifcxReferences.sourcePaths` (`pathsOf` in `projection.ts`, bewaard per GlobalId in `fileFrom` in
   `ifcxWriter.ts`) en de lezer leest ze terug als `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`). De
   strikte toets op de eigen schrijfvorm geldt ook voor dit bestand.
 
@@ -464,7 +464,7 @@ geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaar
 `openaec::planning::baseline` (projectie): `name`, `start` (de datum van de vroegste start van de rijen) en `finish` (de
 datum van `projectEnd`), zoals STEP het baselineschema schrijft. Staat in een bestand met bronverwijzing een
 gedeelde `start` op een baseline waarvan de precieze kant geen start draagt, dan bewaart de lezer die als
-`ifcxReferences.baselineStarts` (`ifcxReader.ts`) en schrijft de schrijver haar opnieuw (`filePlanning` in
+`ifcxReferences.baselineStarts` (`ifcxReader.ts`) en schrijft de schrijver haar opnieuw (`fileFrom` in
 `ifcxWriter.ts`).
 
 ## De overige velden (F3-3)
@@ -609,13 +609,17 @@ kinderen op dezelfde plaats, een plaats buiten de lijst, een plaats op een taak 
 
 Er is één STEP-rondgang, en die zit in de schrijver. De lezer doet geen rondgang en gaat niet door de laadgrens. Een
 proef eist dat (`R6: precies één plek …` in `check-ifcx-kern.ts`): `writeIFC`, `readIFC`, `payloadFromImport` en
-`buildWriteIFCInput` komen in `src/services/ifc/ifcx/` elk precies één keer voor, in `ifcxWriter.ts`, en de lezer
-bereikt die module niet, ook niet via een andere module van de kern.
+`buildWriteIFCInput` komen in `src/services/ifc/ifcx/` alleen in `ifcxWriter.ts` voor, en de lezer bereikt die module
+en de directe route (`directPlanning.ts`) niet, ook niet via een andere module van de kern.
 
 **Schrijven** (`writeIfcx` in `ifcxWriter.ts`):
 
-1. R0 op de invoer van de aanroeper (`assertIdentity`: `inconsistent`, met de namen).
-2. De planning van het bestand (`filePlanning`). Eerst de ene STEP-rondgang op de invoer: `writeIFC`, daarna `readIFC`,
+1. R0 op de invoer van de aanroeper (`assertIdentity`: `inconsistent`, met de namen), en een taakboom zonder kring.
+2. De planning van het bestand. Valt de invoer in de klasse van de directe route, dan maakt `directPlanning` de
+   canonieke planning rechtstreeks uit de invoer, zonder STEP-rondgang over de hele planning (zie *De directe route*);
+   stap 3 en 4 volgen, en stap 5 niet. Anders, of als stap 3 of 4 op de directe planning weigert, de STEP-route
+   (`stepPlanning`), en daarna stap 3 tot en met 5 op haar planning. De STEP-route begint met de ene STEP-rondgang op de
+   invoer: `writeIFC`, daarna `readIFC`,
    met de aanmaak- en wijzigingsdatum van de invoer als terugval (`projectTimestampFallback`, dezelfde optie als de
    verliescontrole van de app; zonder die optie zou de STEP-lezer voor een lege datum het moment van lezen invullen).
    Weigert of breekt STEP af, dan weigert IFCX met `invalid`, `planning` en de reden van STEP. Een GlobalId die STEP
@@ -631,7 +635,8 @@ bereikt die module niet, ook niet via een andere module van de kern.
    en de veldnamen.
 4. De projectie: `ownFileFor` in `ownFile.ts` (R0, `composeIfcxDocument` en de waardetoets met dezelfde functie als de
    lezer), dan `serializeIfcx`.
-5. De zelfcontrole: `readIfcx` op de eigen bytes geeft precies de planning van stap 2 terug (zie *Zelfcontrole*).
+5. Alleen op de STEP-route de zelfcontrole: `readIfcx` op de eigen bytes geeft precies de planning van stap 2 terug
+   (zie *Zelfcontrole*).
 
 **Lezen** (`readIfcx` in `ifcxReader.ts`): de vormtoets, de omgekeerde projectie en R4 (zie *R4*). De lezer geeft de
 planning terug zoals ze in het bestand staat.
@@ -649,6 +654,40 @@ geeft: `readIfcx(writeIfcx(readIfcx(writeIfcx(x))))` is diep gelijk aan de tweed
 proef zelf gemaakt. Waar STEP dan iets verandert, verandert IFCX hetzelfde (*Wat een tweede opslag verandert*). Diep
 gelijk is gelijk op elk niveau, met de volgorde van lijsten; een ontbrekend veld en `undefined` zijn hetzelfde, en `-0`
 en `0` ook.
+
+## De directe route
+
+Opslaan als IFCX kostte met de STEP-rondgang en de zelfcontrole ruim zes keer opslaan als IFC. De directe route
+(`directPlanning.ts`) maakt voor de meeste planningen dezelfde canonieke planning zonder die rondgang. Ze bouwt de
+planning op zoals de STEP-lezing haar zou teruggeven: de nieuwe id's van relaties, bibliotheekkalenders en resources
+(`seq-ifc-<GlobalId>`, `rescal-ifc-<GlobalId>`, `res-ifc-<GlobalId>`), de bibliotheekkalenders met de gebruikte voorop,
+de toewijzingen per taak met hun afgeleide id, de ingevulde tijdvelden, de wezen van een baseline en de GlobalIds. Wat
+STEP met de projectgegevens, de kalenders, de codes en de eigen velden doet, leest ze niet na in eigen regels: ze haalt
+alleen die (met één proeftaak per kalender) door dezelfde STEP-rondgang als de STEP-route, en eist dat ze ongewijzigd
+terugkomen. Ze onthoudt die uitkomst voor de laatste waarden, zodat een volgende opslag met dezelfde projectgegevens en kalenders haar niet opnieuw rekent.
+De letterlijke kalenders (`plainWriteLiteralCalendarIds`) rekent een opslag één keer: `writeIfcxWithChoices` geeft ze
+met de tekst terug aan de opslagroute, en de directe route gebruikt dezelfde lijst.
+
+De klasse is wat STEP ongewijzigd teruggeeft: elk veld dat de route kent, met een waarde die STEP precies zo bewaart
+(datums als moment `JJJJ-MM-DDTuu:mm`, de voortgang zoals `normalizeImportedProgress` haar laat staan, een urentaak met
+de uurmaat uit de minuten, een lag in de vorm die STEP schrijft, en zo verder; de regels staan in `outsideDirectClass`).
+Een invoer met een onbekend veld, een waarde die STEP rechtzet of laat vallen, of iets wat de route niet kent, gaat
+langs de STEP-route met haar zelfcontrole, zoals voorheen. Weigert stap 3 of 4 op de directe planning, dan ook.
+
+Het bewijs staat in de CI, niet in de opslag (`check-ifcx-directe-route.ts`), over de voorbeelden, de eigen
+IFCX-fixtures, die planningen met codes, eigen velden en twee baselines, de benchmark van 300 taken na F5, en 600
+mutaties met een vaste seed (één tot drie per planning, uit 29 soorten), op een vaste klok (de STEP-lezer vult een
+ontbrekende projectdatum met de klok, dus buiten de klasse hangt de uitkomst van beide routes van het moment af):
+
+1. Wat de directe route schrijft, is byte voor byte wat de STEP-route vóór haar zelfcontrole schrijft.
+2. `readIfcx` van die bytes geeft precies de planning terug die de directe route schreef (dezelfde vergelijking als de
+   zelfcontrole).
+3. Elke andere invoer krijgt van `writeIfcx` precies de uitkomst van de STEP-route met haar zelfcontrole: dezelfde
+   bytes, of dezelfde weigering (`invalid`, `inconsistent`, `unsupported` of `self-check`).
+
+Eén verschil met de STEP-route volgt uit 2: waar de STEP-lezing een afgeleid veld dat het bestand niet draagt een fractie
+anders uitrekent dan de invoer (de rest van een urentaak, `0.03125` tegen `0.031249999999999997`), weigerde de
+STEP-route met `self-check`; de directe route schrijft dezelfde bytes, en die lezen terug als de invoer.
 
 ## R1: schrijven is de STEP-rondgang
 
@@ -854,7 +893,8 @@ op het lege tekstpad opent niet (`header.id`).
 - De pauzeweigering (`unstableBreak` in `ifcxWriter.ts`) en haar melding: IFCX volgt STEP (punt 3).
 - De tweede en de derde STEP-rondgang: `ownFileFor` doet geen rondgang meer, en de lezer gaat niet meer door de
   rondgang en de laadgrens. Weg zijn `canonicalPlanning` en `canonicalFor` in `ownFile.ts` en de module
-  `stepRoundtrip.ts`; de rondgang en de laadgrens staan alleen nog in `filePlanning`.
+  `stepRoundtrip.ts`; de rondgang en de laadgrens staan alleen nog in `stepReading` in `ifcxWriter.ts` (de STEP-route, en de
+  contextproef van de directe route).
 - De modelvergelijking in de lezer (het model dat de schrijver zou opslaan naast het gelezen model): R4 vergelijkt de
   bytes met de projectie.
 - Het veld `openaec::ops::task.atDayEnd`: de planning van het bestand is die van na de laadgrens, en daarin is de hint
@@ -944,8 +984,8 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `unsupported`: de planning van het bestand heeft iets wat dit profiel nog niet draagt: de bibliotheek, het
   P6-bronarchief, en elk veld van project, kalender, taak, relatie, resource, toewijzing, baseline of baselinerij dat geen
   veldgroep draagt (`unsupportedContent.ts`), met de veldnamen in `fields`;
-- `self-check`: de eigen uitvoer leest niet terug, of geeft een andere planning dan de planning van het bestand
-  (`fields` noemt de paden van de eerste verschillen).
+- `self-check`: alleen op de STEP-route: de eigen uitvoer leest niet terug, of geeft een andere planning dan de planning
+  van het bestand (`fields` noemt de paden van de eerste verschillen).
 
 ## Wat de lezer weigert
 
@@ -1007,10 +1047,10 @@ schrijven alleen codes en plaatsen in het eigen programma en de eigen bestanden,
 
 ## Zelfcontrole
 
-Na het schrijven leest `writeIfcx` zijn eigen uitvoer terug met de publieke lezer (`readIfcx`, met R4), en legt wat die
-teruggeeft rechtstreeks naast de planning die hij projecteerde, die van stap 2 van *De route onder R6*
-(`selfCheck.ts`). De zelfcontrole blijft in de opslag zolang F3-2 en F3-3 niet af zijn (besluit van de technisch
-eigenaar, fixronde 7b). Weigert de lezer, of is er een verschil, dan
+Na het schrijven langs de STEP-route leest `writeIfcx` zijn eigen uitvoer terug met de publieke lezer (`readIfcx`, met
+R4), en legt wat die teruggeeft rechtstreeks naast de planning die hij projecteerde, die van stap 2 van *De route onder
+R6* (`selfCheck.ts`). De directe route heeft geen zelfcontrole in de opslag: dezelfde vergelijking draait in de CI over
+haar hele klasse (zie *De directe route*). Weigert de lezer, of is er een verschil, dan
 weigert de schrijver met `self-check`. De vergelijking is algemeen: elk veld telt mee, op elk niveau, met de volgorde
 van lijsten; alleen een ontbrekend veld en `undefined` zijn hetzelfde, en `-0` en `0`. Er zijn geen uitzonderingen.
 
@@ -1028,9 +1068,9 @@ wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen." Hoogstens vi
 10.000 taken voor opslaan was een voorwaarde vóór "IFCX standaard aan"; de eigenaar besloot op 11 december 2026
 IFCX zonder die voorwaarde aan te zetten, met het snelheidswerk als eigen stap na de release.
 `check-ifcx-meting.ts` meet beide verhoudingen bij 10.000 taken, met dezelfde planning in hetzelfde proces: opslaan
-als IFCX (`writeIfcx`, met rondgang en zelfcontrole) tegenover `writeIFC`, gemeld met de uitsplitsing per stap
-(`IFCX-stap opslaan, …`: de planning van het bestand met de ene STEP-rondgang en de laadgrens, de projectie met de
-waardetoets, serialiseren, de zelfcontrole, de vergelijking), en openen
+als IFCX (`writeIfcx`, sinds de directe route zonder rondgang en zelfcontrole) tegenover `writeIFC`, gemeld met de
+uitsplitsing per stap (`IFCX-stap opslaan, …`: de planning van het bestand langs de directe route, de projectie met de
+waardetoets, serialiseren, en ter vergelijking het teruglezen en de vergelijking die alleen de STEP-route nog doet), en openen
 als IFCX (`readIfcx` op de bytes) tegenover openen als IFC (de bytes decoderen en `readIFC`), met de grens. De absolute CPU-tijd staat alleen in de uitvoer; die hoort
 bij een meting op Windows en macOS. Met `OPS_IFCX_MEASURE=1` geeft de meting ook de tabel per
 stuk.
