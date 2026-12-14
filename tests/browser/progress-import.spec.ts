@@ -582,12 +582,21 @@ test('weeklijst van CSV naar Excel met selectie, back-up, herhaling en één kee
       ? { name: 'week.xlsx', mimeType: XLSX_MIME, buffer: Buffer.from(await xlsxFromText(text)) }
       : { name: 'week.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
   };
+  const names = new Set<string>();
   const backup = async () => {
     const download = page.waitForEvent('download');
     await button(/^(Save full backup|Volledige back-up opslaan)$/).click();
-    const file = readIFC((await downloadBytes(await download)).toString());
+    const copy = await download;
+    const name = copy.suggestedFilename();
+    expect(names.has(name)).toBe(false);
+    names.add(name);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(240);
+    const file = readIFC((await downloadBytes(copy)).toString());
     await expect(button(APPLY)).toBeDisabled();
-    await panel.getByRole('checkbox', { name: /received|ontvangen/ }).check();
+    const receipt = panel.getByRole('checkbox', { name });
+    await expect(receipt).not.toBeChecked();
+    await receipt.check();
+    await expect(button(APPLY)).toBeEnabled();
     return file;
   };
   const first = [
@@ -637,6 +646,7 @@ test('weeklijst van CSV naar Excel met selectie, back-up, herhaling en één kee
     await expect(group('blocked')).toContainText('Zonder code');
     await expect(group('blocked')).toContainText('Onduidelijk');
   };
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Rénovation '.repeat(30) }));
   await openSecond();
   await backup();
   await page.evaluate(() => {
@@ -647,6 +657,7 @@ test('weeklijst van CSV naar Excel met selectie, back-up, herhaling en één kee
   await expect(button(APPLY)).toBeDisabled();
   await expect(panel.getByRole('alert')).toContainText(/changed|gewijzigd/);
   await button(CANCEL).click();
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Weeklijst' }));
   await openSecond();
   const before = await storeTasks(page);
   await group('text').getByRole('checkbox').first().uncheck();
@@ -667,11 +678,19 @@ test('weeklijst van CSV naar Excel met selectie, back-up, herhaling en één kee
   await button(APPLY).click();
   const saved = page.waitForEvent('download');
   await page.keyboard.press('Control+s');
-  const reopened = readIFC((await downloadBytes(await saved)).toString());
-  expect(reopened.tasks).toHaveLength(5);
-  expect(reopened.tasks[0].time.scheduleStart).toMatch(/^2026-03-16/);
-  expect(Object.values(reopened.tasks[0].customFields!)).toEqual(expect.arrayContaining(['0012', 'Bouw']));
-  expect(Object.values(reopened.tasks[2].customFields!)).toContain('Bouw');
+  const output = await saved;
+  const buffer = await downloadBytes(output);
+  const original = (await state(page)).activeDocumentId;
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await chooser).setFiles({ name: output.suggestedFilename(), mimeType: 'application/octet-stream', buffer });
+  await expect.poll(async () => (await state(page)).activeDocumentId).not.toBe(original);
+  const reopened = await storeTasks(page);
+  expect(reopened).toHaveLength(5);
+  expect(reopened[0].time.scheduleStart).toMatch(/^2026-03-16/);
+  expect(Object.values(reopened[0].customFields!)).toEqual(expect.arrayContaining(['0012', 'Bouw']));
+  expect(Object.values(reopened[2].customFields!)).toContain('Bouw');
+  expect((await state(page)).sequences).toHaveLength(1);
   await choose(second, true);
   await compare();
   await expect(panel).toContainText(/No changes to apply|Geen wijzigingen om toe te passen/);
