@@ -10,6 +10,14 @@ build: it opens and saves IFC files (via the File System Access API on Chromium-
 download fallback elsewhere) and keeps an auto-save recovery copy. The in-app updater and the optional
 AI-assistant bridge are desktop-only.
 
+## Hosting the browser version yourself
+
+Every release also publishes the web app as a Docker image for `linux/amd64` and `linux/arm64`:
+`ghcr.io/openaec-foundation/open-planner-studio`, tagged with the release version and `latest`. The
+server only hands out static files; planning, saving and crash recovery stay in each user's browser.
+See [Self-hosting Open Planner Studio](https://github.com/OpenAEC-Foundation/open-planner-studio/blob/main/docs/self-hosting.md)
+for running it, HTTPS and a sub-path.
+
 ## Desktop downloads
 
 Download the latest installer for your platform from the
