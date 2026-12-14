@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-14T12:40:12.778Z",
+  "generated": "2026-12-14T13:24:41.422Z",
   "releases": [
     {
       "version": "2026.50.1",
@@ -175,8 +175,8 @@
             },
             {
               "category": "GANTT",
-              "title": "Semanas de contrato y niveles de EDT",
-              "description": "Muestre semanas de contrato bajo las semanas del calendario y coloree las barras por nivel de EDT.",
+              "title": "Semanas de contrato y niveles de WBS",
+              "description": "Muestre semanas de contrato bajo las semanas del calendario y coloree las barras por nivel de WBS.",
               "icon": "tasks"
             },
             {
@@ -280,8 +280,8 @@
             },
             {
               "category": "GANTT",
-              "title": "Semanas contratuais e níveis da EDT",
-              "description": "Mostre semanas contratuais sob as semanas do calendário e cores de barra por nível da EDT.",
+              "title": "Semanas contratuais e níveis WBS",
+              "description": "Mostre semanas contratuais sob as semanas do calendário e cores de barra por nível WBS.",
               "icon": "tasks"
             },
             {
