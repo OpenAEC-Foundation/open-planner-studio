@@ -307,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (default)",
       "optionIfc4": "IFC4",
       "foreignLocked": "The file contains data from another application, so the schema from its original header is kept."
+    },
+    "finish": {
+      "target": "The end date is a target. The app does not enforce it.",
+      "wizard": "Only know the end date? Clear the start date. After creating the project, add tasks and links and check the latest start in Project settings.",
+      "empty": "Add a task with a duration first. While the project start is blank, new tasks temporarily start on the original end date.",
+      "noWork": "Add a task or milestone to check the end date.",
+      "latest": "Latest start on {{start}}",
+      "use": "Use this start date",
+      "apply": "Apply moves the provisional task dates and recalculates the schedule.",
+      "fits": "Feasible. Calculated finish on {{finish}}.",
+      "late": "Late. Calculated finish on {{finish}}.",
+      "driver": "What drives the finish",
+      "basis": "Target {{target}} on {{calendar}}. The check uses the same calendars as F5 and existing leveling delays. It does not recheck resource availability.",
+      "error": "No reliable result. Check the calculation with F5, the links and the working hours.",
+      "conflict": "Check the constraint or link on {{task}}. The calculation cannot satisfy it.",
+      "changed": "Apply the changed project settings before checking the end date.",
+      "actual": "This schedule has progress. The check uses the current task dates and keeps actuals in place.",
+      "clear": "Clear start date",
+      "back": "Calculate backwards",
+      "check": "Check end date",
+      "calculated": "Calculated finish on {{finish}}."
     }
   },
   "newProject": {

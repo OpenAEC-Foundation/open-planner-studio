@@ -3,6 +3,7 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { isCostResource, type ResourceAssignment } from '@/types/resource';
 import type { TaskAssignmentResourceKind } from '@/types/taskGrid';
+import { isProvisional, provisionalStart } from '../finishAdvice';
 import { subtreeCollector } from '@/state/taskTree';
 import { generateId } from '@/utils/id';
 import { baseList } from '@/state/immerDraft';
@@ -33,6 +34,7 @@ export function reconcileTaskCursorSelection(
 }
 
 export interface TaskClipboard {
+  documentId?: string;
   tasks: Task[];
   sequences: Sequence[];
   assignments: ResourceAssignment[];
@@ -200,7 +202,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const resourceKinds: Record<string, TaskAssignmentResourceKind> = {};
       for (const r of s.resources) if (usedResourceIds.has(r.id)) resourceKinds[r.id] = isCostResource(r) ? 'cost' : 'work';
 
-      s.taskClipboard = JSON.parse(JSON.stringify({ tasks, sequences, assignments, resourceKinds }));
+      s.taskClipboard = JSON.parse(JSON.stringify({ documentId: s.activeDocumentId, tasks, sequences, assignments, resourceKinds }));
       if (gridText !== undefined) {
         s.taskClipboard!.fromGrid = { text: sameClipboardText(gridText), documentId: s.activeDocumentId };
       }
@@ -244,6 +246,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
       const idMap = new Map<string, string>();
       for (const t of clip.tasks) idMap.set(t.id, generateId('task'));
 
+      const seed = clip.documentId === s.activeDocumentId ? provisionalStart(s) : undefined;
       const inserted: Task[] = [];
       for (const src of clip.tasks) {
         const newId = idMap.get(src.id)!;
@@ -257,6 +260,7 @@ export const createSelectionSlice: AppSliceFactory<SelectionSlice> = (runtime) =
           childIds: src.childIds.filter(c => copiedIds.has(c)).map(c => idMap.get(c)!),
           resourceIds: src.resourceIds.filter(r => targetById.has(r) && !skippedResourceIds.get(src.id)?.has(r)),
         };
+        if (seed && isProvisional(src, seed)) seed.anchors[newId] = task.time.scheduleStart;
         inserted.push(task);
       }
       appendTasks(s, inserted);
