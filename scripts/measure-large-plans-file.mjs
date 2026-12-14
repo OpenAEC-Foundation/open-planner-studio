@@ -16,18 +16,52 @@ export function installPickers({ flags, file }) {
     if (options?.mode === 'readwrite' && this.name === state().autoTarget) state().permissionTimes.push(performance.now());
     return permission.call(this, options);
   };
+  const step = (kind, detail) => { if (state().stepsOn) (state().steps ??= []).push({ t: performance.now(), kind, ...detail }); };
+  const timed = (proto, name, label, keep = () => true) => {
+    const fn = proto[name];
+    proto[name] = function (...args) {
+      const detail = { label: label(this, args) };
+      if (!keep(this, args)) return fn.apply(this, args);
+      step(name + ':start', detail);
+      const out = fn.apply(this, args);
+      if (out && typeof out.then === 'function') return out.then(v => { step(name + ':end', { ...detail, size: v?.byteLength ?? v?.size }); return v; },
+        e => { step(name + ':error', detail); throw e; });
+      step(name + ':end', detail);
+      return out;
+    };
+  };
+  timed(FileSystemFileHandle.prototype, 'getFile', h => h.name);
+  timed(Blob.prototype, 'arrayBuffer', b => b.size, b => b.size > 65536);
+  timed(Blob.prototype, 'text', b => b.size, b => b.size > 65536);
+  timed(SubtleCrypto.prototype, 'digest', (_, a) => a[1]?.byteLength, (_, a) => (a[1]?.byteLength ?? 0) > 65536);
+  timed(FileSystemHandle.prototype, 'requestPermission', h => h.name);
+  timed(FileSystemFileHandle.prototype, 'createWritable', h => h.name);
+  timed(FileSystemWritableFileStream.prototype, 'write', (_, a) => a[0]?.byteLength ?? a[0]?.length ?? a[0]?.size);
+  timed(FileSystemWritableFileStream.prototype, 'abort', () => '');
+  const NativeWorker = window.Worker;
+  window.Worker = class extends NativeWorker {
+    constructor(...args) {
+      super(...args);
+      step('worker:new', { label: String(args[0]).split('/').pop() });
+      this.addEventListener('message', ({ data }) => step('worker:answer', { label: data && typeof data === 'object' ? Object.keys(data).join(',') : typeof data,
+        size: data?.result?.bytes?.byteLength }));
+    }
+  };
   const original = FileSystemFileHandle.prototype.createWritable;
   FileSystemFileHandle.prototype.createWritable = async function (...args) {
     const stream = await original.apply(this, args);
     const close = stream.close.bind(stream);
     stream.close = async () => {
+      step('close:start', { label: this.name });
       await close();
+      step('close:end', { label: this.name });
       state().lastWrite = { end: performance.now(), file: this.name };
     };
     return stream;
   };
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
+    step('worker:post', { label: message && typeof message === 'object' ? Object.keys(message).join(',') + (message.job ? ':' + message.job.kind + ':' + (message.job.format ?? 'ifc') : '') : typeof message });
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
     if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources
       || message?.calendars || message?.projectSettings) {
@@ -514,7 +548,8 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
     page.on('download', downloaded);
     try {
       await page.evaluate(({ phase, target }) => {
-        Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null });
+        Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null,
+          steps: [], stepsOn: true });
       }, { phase, target });
       const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
       const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await editTaskStructure(page, dataset, timeout) : null;
@@ -537,6 +572,12 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         start = await page.evaluate(([edit, end]) => window.__nm.permissionTimes.find(t => t >= edit && t <= end), [edit, end]);
         if (start == null) throw new Error('Schrijfrechtcontrole van de AutoSave-tik niet gezien');
       }
+      const steps = await page.evaluate(([edit, from, to]) => {
+        window.__nm.stepsOn = false;
+        const lt = window.__nm.longTasks ? window.__nm.longTasks(from, to).map(e => ({ t: e.s, kind: 'longtask', ms: Math.round(e.d) })) : [];
+        return [...(window.__nm.steps ?? []).filter(s => s.t >= Math.min(edit, from) - 1 && s.t <= to + 1), ...lt].sort((a, b) => a.t - b.t)
+          .map(s => ({ ...s, t: Math.round((s.t - from) * 10) / 10 }));
+      }, [edit, start, end]);
       let path, name = target;
       if (route === 'download') {
         download ??= await page.waitForEvent('download', { timeout });
@@ -607,7 +648,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         measuredTimeEdit = proof;
       }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit, editMs, editStoreMs,
-        ...measuredTimeEdit,
+        ...measuredTimeEdit, steps,
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };

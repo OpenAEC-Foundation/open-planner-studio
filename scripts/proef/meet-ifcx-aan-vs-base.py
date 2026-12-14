@@ -83,7 +83,7 @@ def measure(head, builds, cache, out, scenarios, name, size, rep, route_timeout,
                 keep = {k: (round(v, 1) if isinstance(v, float) else v) for k, v in phase.items()
                         if k in ("ok", "ms", "storeMs", "paintMs", "planMs", "modelMs", "editMs", "editStoreMs", "editToFileMs",
                                  "longestTaskMs", "editLongestTaskMs", "bytes", "route", "error", "idbTransactionMs",
-                                 "editToCommitMs", "ifcChars", "domMs", "bootToWelcomeMs")}
+                                 "editToCommitMs", "ifcChars", "domMs", "bootToWelcomeMs", "steps")}
                 phases[key] = keep
             record["notes"] = run.get("notes", [])[:5]
         except (json.JSONDecodeError, KeyError, IndexError) as error:
