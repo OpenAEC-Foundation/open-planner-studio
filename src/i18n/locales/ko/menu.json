@@ -245,10 +245,8 @@
   "projectInfo": {
     "title": "프로젝트 설정",
     "name": "프로젝트 이름",
-    "number": "프로젝트 번호",
     "description": "설명",
     "author": "작성자",
-    "company": "회사",
     "startDate": "시작일",
     "endDate": "종료일",
     "defaultWorkRule": "기본 작업 유형",

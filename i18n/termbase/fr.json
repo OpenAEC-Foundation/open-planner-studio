@@ -125,17 +125,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "unités d’affectation par jour",
-    "forms": [
-      "unités d’affectation par jour"
-    ],
-    "avoid": [
-      "unités par jour"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "référence",
     "forms": [

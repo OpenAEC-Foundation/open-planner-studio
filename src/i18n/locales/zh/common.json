@@ -13,7 +13,6 @@
     "dismiss": "关闭通知",
     "taskEditRevertBlocked": "一项 MCP 客户端或扩展的更改在此期间插入。之前的任务修改没有被还原，仍作为普通步骤保留在“撤销”中。",
     "openFailed": "打开文件失败",
-    "fileDropRefused": "未打开：{{names}}。本应用只能打开 IFC、XML、MPP、XER 和 CSV。",
     "fileDropBlocked": "未打开：{{names}}。请先关闭当前打开的窗口。",
     "csvInvalidDate": "未打开 CSV：CSV 第 {{row}} 行、“{{column}}”列中的日期“{{value}}”无法识别。请使用 yyyy-mm-dd、dd-mm-yyyy 或 dd/mm/yyyy。",
     "extGuideCallbackFailed": "扩展 {{name}} 的一个步骤出错。引导将继续。",
@@ -256,7 +255,6 @@
       "schedulingOptions": "项目计算设置：P6 使用自身设置，因此日期和浮时可能有所不同",
       "baselines_other": "{{count}} 个基线",
       "summaryRelations_other": "{{count}} 个与摘要任务相关的关系：P6 不支持这些关系",
-      "hammocks_other": "{{count}} 个吊床任务已变为普通任务",
       "suspendResume_other": "{{count}} 个带有暂停或恢复日期的任务：这些日期将丢失",
       "priorities_other": "{{count}} 个任务优先级将丢失",
       "notes_other": "{{count}} 条备注",
@@ -340,8 +338,6 @@
   },
   "yes": "是",
   "no": "否",
-  "days": "天",
-  "daysLong": "天",
   "dayUnitLong_other": "天",
   "ok": "确定",
   "apply": "应用",
@@ -353,9 +349,6 @@
   "delete": "删除",
   "properties": "属性",
   "sidebar": {
-    "properties": "属性",
-    "collapse": "折叠",
-    "expand": "展开",
     "collapseRail": "折叠侧边栏",
     "expandRail": "展开侧边栏",
     "closeProperties": "关闭属性"
@@ -439,8 +432,6 @@
     "ifcForeignContentHint": "也可以打开含有建筑模型或其他程序数据的 IFC 文件。你可以使用“另存为”保存为新文件、保存到站点、在浏览器中下载，以及使用 导出 → IFC，即使没有建筑模型，或与资源库一起使用（此时只包含计划）也可以。在 Chrome 和 Edge 中，“保存”也会保存已打开的文件本身。如果另一个程序恰好在保存的同时修改这个文件，该修改可能会丢失。在桌面应用中，如果已打开的文件位于你的主文件夹中，“保存”会直接保存该文件本身。如果另一个程序在此期间修改了文件，保存会停止，或应用会将该版本作为独立副本保存在文件旁边；只有在完全相同的时刻发生的修改仍可能丢失。在你的主文件夹中，用“另存为”覆盖另一个已有文件时，同样会替换该文件，即使该文件本身包含建筑模型或其他程序的数据。只包含计划、不含建筑模型的内容也可以替换这类文件。导出 → IFC 同样会替换你在对话框中选择的已有文件，但不包括计划本身的文件。应用不会替换无法读取的文件，也不会替换带有第二个名称的文件（即链接）。在替换之前，应用会将文件与你选择后读取的版本进行比较：如果文件已改变，保存会停止，文件保持原样。如果应用移开的版本经检查后确实不同，它会将该版本作为独立副本保存在文件旁边，并给出提示。崩溃后恢复建筑模型，需要访问原始文件或浏览器中保存的副本。",
     "foreignChangesQuestion": "当计划之外的 IFC 数据将被移除时，保存前先询问",
     "foreignChangesQuestionHint": "适用于带有建筑模型的文件。关闭时，应用会立即保存，之后再报告数量。",
-    "ifcx": "打开和保存 IFCX",
-    "ifcxHint": "打开和保存 IFCX 计划。你可以打开另一个程序中包含本地建筑构件且没有计划数据的模型，作为单独计划文件的基础。请将该计划手动保存为 IFCX，以保留模型引用和建筑构件链接。崩溃恢复会保留模型引用和建筑构件链接。计划拥有自己可写的 IFCX 文件后，你就可以使用 自动保存。桌面版中，在另存为里可以选择 IFC 或 IFCX。IFCX 仍在开发中，之后的版本可能会拒绝你今天保存的文件。P6 源存档（XER）或随附的资源库请使用 导出 → IFC 保存。",
     "tourHint": "重新查看应用的入门导览。",
     "theme": "主题",
     "themeHint": "界面的配色方案。",
@@ -484,7 +475,6 @@
     "autoFitColumnsHint": "任务表的每一列都会根据其内容调整宽度；你自己拖动过的列则保留你设定的宽度。",
     "autoCalcCPM": "自动计算",
     "autoCalcCPMHint": "计划过期时自动重新计算，无需等待按 F5。",
-    "constructionModeSection": "施工模式",
     "constructionMode": "启用施工模式",
     "constructionModeHint": "新项目将获得一个施工日历，其中包含荷兰假日、建筑业假期和阶段模板；现有项目不会改变。",
     "scrollMode": "滚动与缩放",
@@ -671,11 +661,6 @@
     "args": "参数",
     "result": "响应"
   },
-  "confirm": {
-    "newProject": "创建新项目？未保存的更改将丢失。",
-    "deleteTask": "确定要删除此任务吗？",
-    "unsavedChanges": "未保存的更改将丢失。是否继续？"
-  },
   "recovery": {
     "dialogTitle": "恢复未保存的工作",
     "explanation": "Open Planner Studio 未正常关闭。以下文档存在可恢复的未保存更改：",
@@ -713,7 +698,6 @@
     "overviewTitle": "打开的项目",
     "openBadge": "已打开 {{count}} 个",
     "switchHint": "⌘1–9 切换",
-    "openProject": "打开项目",
     "newOrOpenTitle": "开始项目",
     "newProject": "新建项目",
     "openExistingProject": "打开现有项目",
@@ -723,7 +707,6 @@
     "active": "活动",
     "tasksWord": "任务",
     "criticalWord": "关键",
-    "confirmClose": "此文档有未保存的更改。仍要关闭吗？",
     "closeTitle": "未保存的更改",
     "closeBody": "“{{name}}”有尚未保存的更改。",
     "dontSave": "不保存",
@@ -731,7 +714,6 @@
     "stillSaving": "仍在保存…"
   },
   "feedback": {
-    "buttonTooltip": "发送反馈",
     "title": "发送反馈",
     "typeBug": "功能异常",
     "typeFeature": "想法",
@@ -784,7 +766,6 @@
     "instructionStep3": "按 Ctrl + V（Mac 上为 Cmd + V）— 截图将被上传并显示在文本中。",
     "instructionStep4": "点击底部的“Submit new issue”。",
     "instructionFallback": "无法粘贴？我们也已将截图保存到 {{path}} — 将该文件拖到文本框中即可。",
-    "openButton": "发送反馈",
     "openGithub": "确定，前往 GitHub",
     "annotate": "标注",
     "editorDone": "完成",
@@ -794,7 +775,6 @@
     "rotateFeature": "提出新功能"
   },
   "updates": {
-    "section": "更新",
     "checkButton": "检查更新",
     "dialogTitle": "软件更新",
     "currentVersion": "当前版本",
@@ -819,11 +799,7 @@
     "openDownloads": "打开下载页面",
     "justUpdated": {
       "title": "已更新到最新版本！",
-      "smaller": "比上一个版本小 {{size}}",
-      "larger": "比上一个版本大 {{size}}",
       "sameSize": "与上一个版本大小相同",
-      "daysSincePrevious": "距上次发布：{{count}} 天",
-      "currentOnly": "你现在使用的是 {{version}} 版本",
       "whatsNewButton": "更新内容",
       "newVersion": "新版本",
       "readGuide": "阅读指南",
@@ -859,7 +835,6 @@
     "kind": {
       "scheduleError": "无法计算计划：{{message}}",
       "missedDeadline": "已错过截止日期 {{deadline}} — 最早完成 {{finish}}",
-      "violatedConstraint": "限制 {{constraint}} 被逻辑覆盖（负浮时）",
       "constraintLogicConflict": "约束 {{constraint}} 与计划逻辑冲突",
       "externalSuccessorViolatedSF": "外部后续任务 {{task}}（{{project}}，{{relation}}）时间过紧：它最晚于 {{anchor}} 完成，本任务要到 {{own}} 才开始",
       "externalSuccessorViolatedFF": "外部后续任务 {{task}}（{{project}}，{{relation}}）时间过紧：它最晚于 {{anchor}} 完成，本任务要到 {{own}} 才完成",
@@ -977,7 +952,6 @@
     "linkedCompany": "资源库",
     "noCompanyLinked": "无(独立项目)",
     "addNewOption": "+ 新建资源库…",
-    "clientOrg": "委托方/组织",
     "companyView": "资源库",
     "projectView": "项目",
     "companyViewHint": "此操作会编辑资源库数据，适用于所有项目——不在撤销范围内。",
@@ -1033,8 +1007,7 @@
       "confirmDeleteNo": "取消",
       "empty": "尚无资源。添加一个开始使用。",
       "emptyLinkedTitle": "此项目尚未使用资源库中的资源。",
-      "emptyLinkedHint": "从资源库视图中分配一个，或使用“+新建资源”创建仅属于此项目的资源。",
-      "steps": "阶段"
+      "emptyLinkedHint": "从资源库视图中分配一个，或使用“+新建资源”创建仅属于此项目的资源。"
     },
     "compact": {
       "overallocated": "过度分配",
@@ -1071,7 +1044,6 @@
       "remainingConflictsHint": "这些任务仍存在资源冲突。请查看下面的详细信息。",
       "intrinsicOverrun": "{{resource}} 峰值需求为 {{peak}} 单位/天，而产能为 {{capacity}} — 无法通过移动解决。",
       "noChanges": "没有任务需要移动 — 计划已无冲突。",
-      "notCalculated": "点击计算以生成平衡方案。",
       "needsCPM": "请先计算计划 (F5)，再进行平衡。",
       "colTask": "任务",
       "colOldStart": "原开始",
@@ -1266,10 +1238,8 @@
     "group": {
       "title": "分组",
       "addLevel": "+ 级别",
-      "level": "级别 {{n}}",
       "direction": "方向",
-      "noLevels": "未分组 — WBS 树",
-      "maxLevels": "最多 2 个分组级别"
+      "noLevels": "未分组 — WBS 树"
     },
     "sort": {
       "title": "排序",
@@ -1279,17 +1249,8 @@
       "noLevels": "未排序 — 树/带状顺序"
     },
     "layout": {
-      "saveTitle": "另存布局为…",
-      "manageTitle": "管理布局",
       "name": "名称",
-      "rename": "重命名",
       "delete": "删除",
-      "apply": "应用",
-      "update": "更新",
-      "applyConfirm": "应用布局“{{name}}”？这将替换当前的列/分组/排序/筛选/比例。",
-      "missingRefs": "此文档中不存在某些字段，将被跳过。",
-      "noLayouts": "尚无已保存的布局。",
-      "activeLayout": "布局",
       "none": "(无)",
       "builtinResourceDiagram": "资源图",
       "builtinHideCompleted": "隐藏已完成",
@@ -1323,10 +1284,6 @@
     },
     "presentation": {
       "hint": "按 Esc 或 F11 退出全屏模式。"
-    },
-    "splitView": {
-      "primary": "主要",
-      "secondary": "次要"
     },
     "dependencyModeHint": "链接模式：在甘特图中从一个条形拖到另一个条形即可创建关系。按 Esc 退出。",
     "dependencyModeStop": "退出",
@@ -2009,7 +1966,6 @@
       "noPlanning": "此 IFCX 文件不包含受支持的计划数据或本地建筑构件。"
     },
     "writeRefused": "IFCX 文件未写入。此计划包含应用尚不会以 IFCX 保存的数据，或写入后的检查发现了差异。请使用 导出 → IFC 保存计划。",
-    "flagOff": "这是一个 IFCX 文件。请开启实验性功能 打开和保存 IFCX 才能保存它。如果计划没有 IFCX 模型引用，你也可以使用 另存为 将其保存为 IFC。",
     "nameMismatch": "这个名称与计划的格式不符。请为 IFC 选择以 .ifc 结尾的名称，或为 IFCX 选择以 .ifcx 结尾的名称。此文件中未写入任何内容。",
     "saveAs": {
       "title": "另存为 IFCX",

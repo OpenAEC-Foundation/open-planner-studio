@@ -13,7 +13,6 @@
     "dismiss": "Fechar notificação",
     "taskEditRevertBlocked": "Uma alteração do cliente MCP ou de uma extensão ocorreu entretanto. As alterações da tarefa feitas antes não foram revertidas e continuam como passos normais em Desfazer.",
     "openFailed": "Falha ao abrir o ficheiro",
-    "fileDropRefused": "Não aberto: {{names}}. A aplicação só abre IFC, XML, MPP, XER e CSV.",
     "fileDropBlocked": "Não aberto: {{names}}. Feche primeiro a janela aberta.",
     "csvInvalidDate": "CSV não aberto: data não reconhecida \"{{value}}\" na linha CSV {{row}}, coluna \"{{column}}\". Use aaaa-mm-dd, dd-mm-aaaa ou dd/mm/aaaa.",
     "extGuideCallbackFailed": "Um passo da extensão {{name}} falhou. O guia continua.",
@@ -456,9 +455,6 @@
       "summaryRelations_one": "{{count}} relação com uma tarefa de resumo: o P6 não conhece essa relação",
       "summaryRelations_many": "{{count}} relações com tarefas de resumo: o P6 não conhece essas relações",
       "summaryRelations_other": "{{count}} relações com tarefas de resumo: o P6 não conhece essas relações",
-      "hammocks_one": "{{count}} tarefa hammock passou a ser uma tarefa normal",
-      "hammocks_many": "{{count}} tarefas hammock passaram a ser tarefas normais",
-      "hammocks_other": "{{count}} tarefas hammock passaram a ser tarefas normais",
       "suspendResume_one": "{{count}} tarefa com uma data de suspensão ou de retoma: essas datas são eliminadas",
       "suspendResume_many": "{{count}} tarefas com datas de suspensão ou de retoma: essas datas são eliminadas",
       "suspendResume_other": "{{count}} tarefas com datas de suspensão ou de retoma: essas datas são eliminadas",
@@ -566,8 +562,6 @@
   },
   "yes": "Sim",
   "no": "Não",
-  "days": "d",
-  "daysLong": "dias",
   "dayUnitLong_one": "dia",
   "dayUnitLong_many": "dias",
   "dayUnitLong_other": "dias",
@@ -581,9 +575,6 @@
   "delete": "Eliminar",
   "properties": "Propriedades",
   "sidebar": {
-    "properties": "Propriedades",
-    "collapse": "Recolher",
-    "expand": "Expandir",
     "collapseRail": "Recolher a coluna lateral",
     "expandRail": "Expandir a coluna lateral",
     "closeProperties": "Fechar propriedades"
@@ -667,8 +658,6 @@
     "ifcForeignContentHint": "Abre também um ficheiro IFC com um modelo de edifício ou dados de outros programas. Pode usar «Guardar como» para um novo ficheiro, guardar no site, transferir no navegador e «Exportar → IFC», também sem modelo de edifício ou com a biblioteca de recursos ao lado (nesse caso só com o planeamento). No Chrome e no Edge, «Guardar» também guarda o próprio ficheiro aberto. Se outro programa alterar este ficheiro exatamente enquanto se guarda, essa alteração pode perder-se. Na aplicação de ambiente de trabalho, «Guardar» também guarda o próprio ficheiro aberto se estiver na sua pasta pessoal. Se outro programa tiver entretanto alterado o ficheiro, a gravação para ou a aplicação guarda essa versão como cópia separada ao lado do ficheiro; só uma alteração no mesmo instante pode ainda perder-se. «Guardar como» sobre outro ficheiro existente na sua pasta pessoal substitui esse ficheiro da mesma forma, mesmo que ele próprio contenha um modelo de edifício ou dados de outro programa. Também um planeamento sem modelo de edifício pode substituir um desses ficheiros. «Exportar → IFC» substitui da mesma forma um ficheiro existente que escolher na janela, exceto o próprio ficheiro do planeamento. Não se substitui um ficheiro que a aplicação não consegue ler nem um ficheiro com um segundo nome (uma ligação). Imediatamente antes de substituir, a aplicação compara o ficheiro com a versão que leu depois da sua escolha: se tiver sido alterado, a gravação para e o ficheiro mantém-se como está. Se a versão que a aplicação pôs de lado afinal for diferente, guarda-a como cópia separada ao lado do ficheiro, com uma notificação. Recuperar o modelo de edifício após uma falha exige acesso ao ficheiro original ou a uma cópia guardada no navegador.",
     "foreignChangesQuestion": "Perguntar antes de guardar quando itens IFC fora do planeamento forem eliminados",
     "foreignChangesQuestionHint": "Para um ficheiro com modelo de edifício. Desligado, a aplicação guarda logo e indica depois o número de alterações.",
-    "ifcx": "Abrir e guardar IFCX",
-    "ifcxHint": "Abre e guarda planeamentos IFCX. Pode abrir um modelo de outro programa, com elementos de construção locais e sem dados de planeamento, como base para um ficheiro de planeamento separado. Guarde esse planeamento manualmente como IFCX para manter a referência ao modelo e as ligações aos elementos de construção. A recuperação após falha mantém as referências ao modelo e as ligações aos elementos de construção. Quando o planeamento tiver um ficheiro IFCX próprio e gravável, pode usar Guardar automaticamente. No desktop, em Guardar como, pode escolher entre IFC e IFCX. O IFCX ainda está em desenvolvimento. Uma versão posterior pode recusar um ficheiro que guarda hoje. Um ficheiro fonte P6 (XER) ou uma biblioteca de recursos incluída guarda-se com Exportar → IFC.",
     "tourHint": "Repita o tour introdutório da aplicação.",
     "theme": "Tema",
     "themeHint": "O esquema de cores da interface.",
@@ -712,7 +701,6 @@
     "autoFitColumnsHint": "Cada coluna da tabela de tarefas ajusta a largura ao seu conteúdo; uma coluna que arrastar manualmente mantém a largura que definiu.",
     "autoCalcCPM": "Calcular automaticamente",
     "autoCalcCPMHint": "Recalcula a planificação automaticamente assim que fica desatualizada, em vez de esperar por F5.",
-    "constructionModeSection": "Modo construção",
     "constructionMode": "Ativar o modo construção",
     "constructionModeHint": "Os novos projetos recebem um calendário de obra com feriados neerlandeses, férias da construção e modelos de fases; os projetos existentes não mudam.",
     "scrollMode": "Deslocar e ampliar",
@@ -899,11 +887,6 @@
     "args": "Argumentos",
     "result": "Resposta"
   },
-  "confirm": {
-    "newProject": "Criar novo projeto? As alterações não guardadas serão perdidas.",
-    "deleteTask": "Tem a certeza de que deseja eliminar esta tarefa?",
-    "unsavedChanges": "As alterações não guardadas serão perdidas. Continuar?"
-  },
   "recovery": {
     "dialogTitle": "Restaurar trabalho não guardado",
     "explanation": "O Open Planner Studio não foi fechado normalmente. Os seguintes documentos tinham alterações não guardadas que podem ser restauradas:",
@@ -943,7 +926,6 @@
     "overviewTitle": "Projetos abertos",
     "openBadge": "{{count}} abertos",
     "switchHint": "⌘1–9 para alternar",
-    "openProject": "Abrir projeto",
     "newOrOpenTitle": "Iniciar projeto",
     "newProject": "Novo projeto",
     "openExistingProject": "Abrir projeto existente",
@@ -953,7 +935,6 @@
     "active": "Ativo",
     "tasksWord": "tarefas",
     "criticalWord": "crítico",
-    "confirmClose": "Este documento tem alterações não guardadas. Fechar mesmo assim?",
     "closeTitle": "Alterações não guardadas",
     "closeBody": "«{{name}}» tem alterações que ainda não foram guardadas.",
     "dontSave": "Não guardar",
@@ -961,7 +942,6 @@
     "stillSaving": "Ainda a guardar…"
   },
   "feedback": {
-    "buttonTooltip": "Enviar feedback",
     "title": "Enviar feedback",
     "typeBug": "Algo não funciona",
     "typeFeature": "Ideia",
@@ -1014,7 +994,6 @@
     "instructionStep3": "Prima Ctrl + V (Cmd + V no Mac) — a sua captura de ecrã será carregada e aparecerá no texto.",
     "instructionStep4": "Clique em 'Submit new issue' no final.",
     "instructionFallback": "Não consegue colar? Também guardámos a captura em {{path}} — arraste esse ficheiro para a área de texto.",
-    "openButton": "Enviar feedback",
     "openGithub": "OK, ir para o GitHub",
     "annotate": "Anotar",
     "editorDone": "Concluído",
@@ -1024,7 +1003,6 @@
     "rotateFeature": "Sugerir uma nova funcionalidade"
   },
   "updates": {
-    "section": "Atualizações",
     "checkButton": "Verificar atualizações",
     "dialogTitle": "Atualização de software",
     "currentVersion": "Versão atual",
@@ -1049,11 +1027,7 @@
     "openDownloads": "Abrir página de downloads",
     "justUpdated": {
       "title": "Você está atualizado!",
-      "smaller": "{{size}} menor que a versão anterior",
-      "larger": "{{size}} maior que a versão anterior",
       "sameSize": "Do mesmo tamanho que a versão anterior",
-      "daysSincePrevious": "Desde a versão anterior: {{count}} dias",
-      "currentOnly": "Você está usando a versão {{version}}",
       "whatsNewButton": "Novidades",
       "newVersion": "Nova versão",
       "readGuide": "Ler o guia",
@@ -1093,7 +1067,6 @@
     "kind": {
       "scheduleError": "Não foi possível calcular o planeamento: {{message}}",
       "missedDeadline": "Prazo {{deadline}} ultrapassado — fim antecipado {{finish}}",
-      "violatedConstraint": "A restrição {{constraint}} é ultrapassada pela lógica (folga negativa)",
       "constraintLogicConflict": "A restrição {{constraint}} entra em conflito com a lógica de planeamento",
       "externalSuccessorViolatedSF": "Demasiado apertado para o sucessor externo {{task}} ({{project}}, {{relation}}): termina o mais tardar em {{anchor}}, esta tarefa só começa em {{own}}",
       "externalSuccessorViolatedFF": "Demasiado apertado para o sucessor externo {{task}} ({{project}}, {{relation}}): termina o mais tardar em {{anchor}}, esta tarefa só termina em {{own}}",
@@ -1215,7 +1188,6 @@
     "linkedCompany": "Biblioteca de recursos",
     "noCompanyLinked": "nenhuma (projeto autónomo)",
     "addNewOption": "+ Nova biblioteca de recursos…",
-    "clientOrg": "Cliente/organização",
     "companyView": "Biblioteca",
     "projectView": "Projeto",
     "companyViewHint": "Isto edita a biblioteca e aplica-se a todos os projetos — fora do desfazer.",
@@ -1271,8 +1243,7 @@
       "confirmDeleteNo": "Cancelar",
       "empty": "Ainda não há recursos. Adicione um para começar.",
       "emptyLinkedTitle": "Este projeto ainda não usa recursos da biblioteca.",
-      "emptyLinkedHint": "Atribui um a partir da vista Biblioteca, ou usa “+ Novo recurso” para criar um recurso exclusivo deste projeto.",
-      "steps": "Etapas"
+      "emptyLinkedHint": "Atribui um a partir da vista Biblioteca, ou usa “+ Novo recurso” para criar um recurso exclusivo deste projeto."
     },
     "compact": {
       "overallocated": "Sobrealocado",
@@ -1311,7 +1282,6 @@
       "remainingConflictsHint": "Para estas tarefas continuam a existir conflitos de recursos. Consulte a explicação abaixo.",
       "intrinsicOverrun": "{{resource}} atinge um pico de {{peak}} unidades/dia, a capacidade é {{capacity}} — não é possível resolver deslocando.",
       "noChanges": "Nenhuma tarefa precisa de ser deslocada — a planificação já está livre de conflitos.",
-      "notCalculated": "Clique em Calcular para criar uma proposta de nivelamento.",
       "needsCPM": "Calcule primeiro a planificação (F5) antes de nivelar.",
       "colTask": "Tarefa",
       "colOldStart": "Início anterior",
@@ -1512,10 +1482,8 @@
     "group": {
       "title": "Agrupar",
       "addLevel": "+ nível",
-      "level": "Nível {{n}}",
       "direction": "Direção",
-      "noLevels": "Sem agrupamento — árvore WBS",
-      "maxLevels": "Máximo de 2 níveis de agrupamento"
+      "noLevels": "Sem agrupamento — árvore WBS"
     },
     "sort": {
       "title": "Ordenar",
@@ -1525,17 +1493,8 @@
       "noLevels": "Sem ordenação — ordem de árvore/faixa"
     },
     "layout": {
-      "saveTitle": "Guardar layout como…",
-      "manageTitle": "Gerir layouts",
       "name": "Nome",
-      "rename": "Mudar o nome",
       "delete": "Eliminar",
-      "apply": "Aplicar",
-      "update": "Atualizar",
-      "applyConfirm": "Aplicar o layout «{{name}}»? Isto substitui as colunas/agrupamento/ordenação/filtro/escala atuais.",
-      "missingRefs": "Alguns campos não existem neste documento e serão ignorados.",
-      "noLayouts": "Ainda sem layouts guardados.",
-      "activeLayout": "Layout",
       "none": "(nenhum)",
       "builtinResourceDiagram": "Diagrama de recursos",
       "builtinHideCompleted": "Ocultar concluídas",
@@ -1569,10 +1528,6 @@
     },
     "presentation": {
       "hint": "Prima Esc ou F11 para sair do ecrã inteiro."
-    },
-    "splitView": {
-      "primary": "Principal",
-      "secondary": "Secundário"
     },
     "dependencyModeHint": "Modo de ligação: arraste de uma barra para outra no Gantt para criar uma relação. Esc para sair.",
     "dependencyModeStop": "Sair",
@@ -2293,7 +2248,6 @@
       "noPlanning": "Este ficheiro IFCX não contém dados de planeamento suportados nem elementos de construção locais."
     },
     "writeRefused": "O ficheiro IFCX não foi escrito. Este planeamento contém dados que a aplicação ainda não guarda em IFCX, ou a verificação após a escrita encontrou uma diferença. Guarde o planeamento com Exportar → IFC.",
-    "flagOff": "Este é um ficheiro IFCX. Ative a funcionalidade experimental Abrir e guardar IFCX para o guardar. Se o planeamento não tiver referências de modelo IFCX, também pode usar Guardar como para o guardar como IFC.",
     "nameMismatch": "Este nome não corresponde ao formato do ficheiro do planeamento. Escolha um nome com a extensão .ifc para IFC ou .ifcx para IFCX. Não foi escrito nada neste ficheiro.",
     "saveAs": {
       "title": "Guardar como IFCX",

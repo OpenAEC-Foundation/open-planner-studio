@@ -5,15 +5,19 @@
   "autosave": {
     "label": "AutoSave",
     "noFile": "Save this project first to use AutoSave.",
+    "pending": "AutoSave starts after your first save to a writable file.",
+    "browserHint": "AutoSave is on. If the browser needs permission to write, save once with Ctrl+S.",
     "onHint": "AutoSave is on: changes are written to this file.",
     "offHint": "AutoSave is off. Crash recovery remains active.",
-    "siteDisabled": "On the site, Save (Ctrl+S) stores a new version. AutoSave is off here; crash recovery remains active."
+    "siteDisabled": "On the site, Save (Ctrl+S) stores a new version. AutoSave is off here; crash recovery remains active.",
+    "offer": "You often turn on AutoSave. Would you like it on for every project you create or open? Changes will be saved directly to the file.",
+    "accept": "Turn on by default",
+    "decline": "No thanks"
   },
   "notifications": {
     "dismiss": "Close notification",
     "taskEditRevertBlocked": "A change by the MCP client or an extension came in between. The task edits made before it were not reverted and remain as ordinary steps under Undo.",
     "openFailed": "Failed to open file",
-    "fileDropRefused": "Not opened: {{names}}. The app only opens IFC, XML, MPP, XER and CSV.",
     "fileDropBlocked": "Not opened: {{names}}. Close the open dialog first.",
     "csvInvalidDate": "CSV not opened: unrecognised date \"{{value}}\" in CSV row {{row}}, column \"{{column}}\". Use yyyy-mm-dd, dd-mm-yyyy or dd/mm/yyyy.",
     "extGuideCallbackFailed": "A step from the extension {{name}} failed. The guide continues.",
@@ -278,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinks were not imported.",
     "msProjectLostFixedCosts_one": "The fixed cost of {{count}} task was not imported.",
     "msProjectLostFixedCosts_other": "The fixed costs of {{count}} tasks were not imported.",
+    "msProjectLostBudgetCosts_one": "The budget amount for {{count}} assignment was not imported.",
+    "msProjectLostBudgetCosts_other": "The budget amounts for {{count}} assignments were not imported.",
     "msProjectLostResourceRates_one": "The rates of {{count}} resource were not imported.",
     "msProjectLostResourceRates_other": "The rates of {{count}} resources were not imported.",
     "minuteModelConverted_one": "{{document}}: {{count}} task has a different start or finish after conversion; the largest shift is {{days}} workdays. Undo restores the recorded dates.",
@@ -356,8 +362,6 @@
       "baselines_other": "{{count}} baselines",
       "summaryRelations_one": "{{count}} relationship with a summary task: P6 does not support it",
       "summaryRelations_other": "{{count}} relationships with a summary task: P6 does not support them",
-      "hammocks_one": "{{count}} hammock task became a normal task",
-      "hammocks_other": "{{count}} hammock tasks became normal tasks",
       "suspendResume_one": "{{count}} task with a suspend or resume date: those dates are lost",
       "suspendResume_other": "{{count}} tasks with a suspend or resume date: those dates are lost",
       "priorities_one": "{{count}} task priority is lost",
@@ -374,6 +378,20 @@
     "dependentProjectsFound": "Dependent projects: {{projects}}. Links to this project: {{links}}.",
     "dependentProjectsNone": "No projects found with an external relation to this schedule.",
     "dependentProjectsFailed": "The folder with dependent projects could not be read.",
+    "durationUnitConvertedToDays_one": "{{count}} task converted to days.",
+    "durationUnitConvertedToDays_other": "{{count}} tasks converted to days.",
+    "durationUnitConvertedToHours_one": "{{count}} task converted to hours.",
+    "durationUnitConvertedToHours_other": "{{count}} tasks converted to hours.",
+    "durationUnitNoneToDays": "No task converted to days.",
+    "durationUnitNoneToHours": "No task converted to hours.",
+    "durationUnitSkippedDerived_one": "{{count}} milestone or hammock skipped: it has no duration of its own.",
+    "durationUnitSkippedDerived_other": "{{count}} milestones or hammocks skipped: they have no duration of their own.",
+    "durationUnitSkippedFixedWork_one": "{{count}} task with fixed work stays in hours.",
+    "durationUnitSkippedFixedWork_other": "{{count}} tasks with fixed work stay in hours.",
+    "durationUnitSkippedStale_one": "{{count}} task skipped: calculate the schedule first (F5), because the conversion depends on where the task sits.",
+    "durationUnitSkippedStale_other": "{{count}} tasks skipped: calculate the schedule first (F5), because the conversion depends on where the tasks sit.",
+    "durationUnitSkippedNotExact_one": "{{count}} task not converted: its duration, breaks or progress do not fit exactly in the other unit on its calendar.",
+    "durationUnitSkippedNotExact_other": "{{count}} tasks not converted: their duration, breaks or progress do not fit exactly in the other unit on their calendar.",
     "costTypeChangeRefused": "The resource library wants to switch the type between cost and another type. The resource has assignments in this project, so the type stays as it is. The resource now shows as deviating from the library.",
     "reportLayoutGone": "The report's layout no longer exists. The report shows all tasks again.",
     "reportFontNoBold": "{{name}} has no bold style. Bold text in the report uses the regular style.",
@@ -391,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} texts in this IFC file read differently than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so these texts are read as standard STEP. Check them:",
     "ifcTextReadingLine": "{{record}}, field {{field}}: read as “{{standard}}”; OPS 0.1 read “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, field {{field}}: in standard STEP this text does not end at its closing quote, so it is read with the OPS 0.1 boundary as “{{standard}}”; OPS 0.1 read “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} exception in this IFC file reads as a working day: {{items}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to those exceptions. An exception that the file gives working hours, its own or the normal ones, therefore counts as working. When you save after a change to the schedule, the references are written again.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} exceptions in this IFC file read as working days: {{items}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to those exceptions. An exception that the file gives working hours, its own or the normal ones, therefore counts as working. When you save after a change to the schedule, the references are written again.",
+    "ifcWorkingExceptionsRepairedNone_one": "In {{count}} calendar in this IFC file, no exception reads as a working day any more: {{calendars}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to exceptions with working hours. Those references therefore do not count. When you save after a change to the schedule, they are dropped.",
+    "ifcWorkingExceptionsRepairedNone_other": "In {{count}} calendars in this IFC file, no exception reads as a working day any more: {{calendars}}. Another program, such as IfcOpenShell, renumbered the file, after which the references to the working exceptions no longer pointed to exceptions with working hours. Those references therefore do not count. When you save after a change to the schedule, they are dropped.",
     "ifcForeignReplaceBlocked": "Not saved. This is the file you have open. Use Save to update it, or Save As with a new name for a copy.",
     "ifcForeignTargetChanged": "Not saved. The file was changed by another program in the meantime. Your changes are still in the app. Choose Save As to keep them in a new file.",
     "ifcForeignTargetGone": "Not saved. The file was moved or deleted, or can no longer be read. Your changes are still in the app. Choose Save As to keep them in a new file.",
@@ -457,8 +479,6 @@
   },
   "yes": "Yes",
   "no": "No",
-  "days": "d",
-  "daysLong": "days",
   "dayUnitLong_one": "day",
   "dayUnitLong_other": "days",
   "ok": "OK",
@@ -471,9 +491,6 @@
   "delete": "Delete",
   "properties": "Properties",
   "sidebar": {
-    "properties": "Properties",
-    "collapse": "Collapse",
-    "expand": "Expand",
     "collapseRail": "Collapse side column",
     "expandRail": "Expand side column",
     "closeProperties": "Close properties"
@@ -499,6 +516,9 @@
     "schedulingModeMenu": "Scheduling mode",
     "manuallySchedule": "Manually schedule",
     "autoSchedule": "Auto schedule",
+    "durationUnitMenu": "Duration unit",
+    "durationUnitDays": "Days",
+    "durationUnitHours": "Hours",
     "calendarMenu": "Assign calendar",
     "calendarProjectDefault": "Project calendar",
     "progressMenu": "Progress",
@@ -557,8 +577,6 @@
     "ifcForeignContentHint": "Also opens an IFC file with a building model or data from other programs. You can use Save As to a new file, save to the site, download in the browser and Export → IFC, also without the building model or with the resource library alongside (then with the schedule only). In Chrome and Edge, Save also saves the opened file itself. If another program changes this file exactly while saving, that change can be lost. In the desktop app, Save also saves the opened file itself if it is in your home folder. If another program changed the file in the meantime, saving stops or the app keeps that version as a separate copy next to the file; only a change at exactly the same moment can still be lost. Save As over another existing file in your home folder replaces that file in the same way, also when that file itself contains a building model or data from another program. A schedule without a building model can replace such a file too. Export → IFC replaces an existing file you choose in the dialog in the same way, except the schedule's own file. The app does not replace a file it cannot read or a file with a second name (a link). Just before replacing, the app compares the file with the version it read after your choice: if it changed, saving stops and the file stays as it is. If the version the app moved aside turns out to be different after all, the app keeps it as a separate copy next to the file, with a message. Recovering the building model after a crash requires access to the original file or a saved copy in the browser.",
     "foreignChangesQuestion": "Ask before saving when IFC items outside the schedule are removed",
     "foreignChangesQuestionHint": "For a file with a building model. When off, the app saves right away and reports the number afterwards.",
-    "ifcx": "Open and save IFCX",
-    "ifcxHint": "Opens and saves IFCX schedules. You can open a model from another program with local building elements and no scheduling data to start a separate schedule file. Save that schedule manually as IFCX to keep the model reference and the links to building elements. Crash recovery keeps the model references and element links. Once the schedule has its own writable IFCX file, you can turn on Auto-save. On desktop, Save As lets you choose between IFC and IFCX. IFCX is under development. A later version may refuse a file you save today. Use Export → IFC to keep a P6 source archive (XER) or an embedded resource library.",
     "tourHint": "Take the app's introductory tour again.",
     "theme": "Theme",
     "themeHint": "The interface's colour scheme.",
@@ -600,9 +618,10 @@
     "weekStartSunday": "Sunday",
     "autoFitColumns": "Fit columns automatically",
     "autoFitColumnsHint": "Each task grid column fits its width to its content; a column you drag yourself keeps your width.",
+    "autoSaveByDefault": "Turn on AutoSave by default",
+    "autoSaveByDefaultHint": "Save changes directly to the file for new and newly opened projects. Open tabs keep their current setting.",
     "autoCalcCPM": "Calculate automatically",
     "autoCalcCPMHint": "Automatically recalculates the schedule as soon as it becomes out of date, instead of waiting for F5.",
-    "constructionModeSection": "Construction mode",
     "constructionMode": "Enable construction mode",
     "constructionModeHint": "New projects get a construction calendar with Dutch public holidays, a builders' holiday and phasing templates; existing projects don't change.",
     "scrollMode": "Scroll and zoom",
@@ -668,7 +687,8 @@
       "planning": "Scheduling",
       "notices": "Notices",
       "advanced": "Advanced",
-      "about": "About"
+      "about": "About",
+      "houseStyle": "House style"
     },
     "groupsNav": "Settings groups",
     "searchPlaceholder": "Search settings…",
@@ -711,6 +731,7 @@
       "documentChrome": "tabs, documents, projects, switch, pill",
       "ribbonWheel": "ribbon, mouse wheel, tab",
       "autoFitColumns": "column, column width, table, task grid, width",
+      "autoSaveByDefault": "autosave, automatic saving, file",
       "constructionMode": "construction, calendar, public holidays, builders' holiday, templates, phasing",
       "autoCalc": "calculate, recalculate, schedule, F5, CPM, automatic",
       "taskTypes": "task type, Task Type, Duration Type, work, units, MS Project, P6",
@@ -726,8 +747,11 @@
       "version": "version, update, what's new",
       "tour": "tour, introduction, onboarding",
       "stats": "statistics, downloads",
-      "benchmark": "benchmark, performance, speed"
-    }
+      "benchmark": "benchmark, performance, speed",
+      "houseStyle": "house style logo company address phone e-mail website contact report branding"
+    },
+    "houseStyle": "Default house style",
+    "houseStyleHint": "Company, contact details and logo that every new project on this device starts with. After that the house style belongs to the project and travels with the file."
   },
   "ai": {
     "start": "Start bridge",
@@ -789,11 +813,6 @@
     "args": "Arguments",
     "result": "Response"
   },
-  "confirm": {
-    "newProject": "Create new project? Unsaved changes will be lost.",
-    "deleteTask": "Are you sure you want to delete this task?",
-    "unsavedChanges": "Unsaved changes will be lost. Continue?"
-  },
   "recovery": {
     "dialogTitle": "Restore unsaved work",
     "explanation": "Open Planner Studio did not close normally. The following documents had unsaved changes that can be restored:",
@@ -832,7 +851,6 @@
     "overviewTitle": "Open projects",
     "openBadge": "{{count}} open",
     "switchHint": "⌘1–9 to switch",
-    "openProject": "Open project",
     "newOrOpenTitle": "Start a project",
     "newProject": "New project",
     "openExistingProject": "Open existing project",
@@ -842,15 +860,28 @@
     "active": "Active",
     "tasksWord": "tasks",
     "criticalWord": "critical",
-    "confirmClose": "This document has unsaved changes. Close anyway?",
     "closeTitle": "Unsaved changes",
     "closeBody": "'{{name}}' has changes that haven't been saved yet.",
     "dontSave": "Don't save",
     "changedOnDisk": "{{name}} was changed outside this tab. This tab still shows the earlier version. Close this tab and open the file again to see the new version.",
-    "stillSaving": "Still saving…"
+    "stillSaving": "Still saving…",
+    "progress": "Progress {{percent}}",
+    "live": "Live from open tabs",
+    "createVariant": "Create variant",
+    "useVariant": "Use as main schedule",
+    "replacePlan": "You will replace the entire schedule “{{main}}” with “{{variant}}”. The main schedule keeps its baselines. AutoSave will be turned off. Save the new main schedule yourself.",
+    "mainChanged": "The main schedule has changed since you created the variant. Replacing it will discard those later changes. The backup will include them.",
+    "backupFirst": "First make a full backup of the current main schedule, including unsaved edits.",
+    "makeBackup": "Create backup",
+    "backupDone": "Backup saved as “{{file}}”.",
+    "checkDownload": "I checked that “{{file}}” finished downloading.",
+    "variantUnavailable": "The original main schedule was closed or replaced, or the files are no longer compatible. You can save this variant separately.",
+    "variantStale": "The schedule changed or is being saved. Nothing was replaced. Try again.",
+    "backupStopped": "No full backup was made. The main schedule was left unchanged.",
+    "variantDownload": "Check the variant download",
+    "markSaved": "Mark as saved"
   },
   "feedback": {
-    "buttonTooltip": "Send feedback",
     "title": "Send feedback",
     "typeBug": "Something's not working",
     "typeFeature": "Idea",
@@ -903,7 +934,6 @@
     "instructionStep3": "Press Ctrl + V (Cmd + V on Mac) — your screenshot will be uploaded and appear in the text.",
     "instructionStep4": "Click 'Submit new issue' at the bottom.",
     "instructionFallback": "Can't paste? We also saved the screenshot to {{path}} — drag that file into the text area.",
-    "openButton": "Give feedback",
     "openGithub": "OK, go to GitHub",
     "annotate": "Annotate",
     "editorDone": "Done",
@@ -913,7 +943,6 @@
     "rotateFeature": "Add a new feature"
   },
   "updates": {
-    "section": "Updates",
     "checkButton": "Check for updates",
     "dialogTitle": "Software update",
     "currentVersion": "Current version",
@@ -938,11 +967,7 @@
     "openDownloads": "Open downloads page",
     "justUpdated": {
       "title": "You've been updated!",
-      "smaller": "{{size}} smaller than the previous version",
-      "larger": "{{size}} larger than the previous version",
       "sameSize": "Same size as the previous version",
-      "daysSincePrevious": "Since the previous release: {{count}} days",
-      "currentOnly": "You're now running version {{version}}",
       "whatsNewButton": "What's new",
       "newVersion": "New version",
       "readGuide": "Read the guide",
@@ -983,7 +1008,6 @@
     "kind": {
       "scheduleError": "The schedule could not be calculated: {{message}}",
       "missedDeadline": "Deadline {{deadline}} missed — early finish {{finish}}",
-      "violatedConstraint": "Constraint {{constraint}} is overridden by the logic (negative float)",
       "constraintLogicConflict": "Constraint {{constraint}} conflicts with the scheduling logic",
       "externalSuccessorViolatedSF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task starts only on {{own}}",
       "externalSuccessorViolatedFF": "Too tight for external successor {{task}} ({{project}}, {{relation}}): it finishes no later than {{anchor}}, this task finishes only on {{own}}",
@@ -1103,7 +1127,6 @@
     "linkedCompany": "Resource library",
     "noCompanyLinked": "none (standalone project)",
     "addNewOption": "+ New resource library…",
-    "clientOrg": "Client/organization",
     "companyView": "Library",
     "projectView": "Project",
     "companyViewHint": "This edits the library and applies to all projects — outside undo.",
@@ -1159,8 +1182,7 @@
       "confirmDeleteNo": "Cancel",
       "empty": "No resources yet. Add one to get started.",
       "emptyLinkedTitle": "This project isn't using any library resources yet.",
-      "emptyLinkedHint": "Assign one from the Library view, or use “+ New resource” to create a resource that belongs only to this project.",
-      "steps": "Steps"
+      "emptyLinkedHint": "Assign one from the Library view, or use “+ New resource” to create a resource that belongs only to this project."
     },
     "compact": {
       "overallocated": "Overallocated",
@@ -1198,7 +1220,6 @@
       "remainingConflictsHint": "Resource conflicts remain for these tasks. See the details below.",
       "intrinsicOverrun": "{{resource}} peaks at {{peak}} units/day, capacity is {{capacity}} — cannot be resolved by shifting.",
       "noChanges": "No tasks need to move — the schedule is already conflict-free.",
-      "notCalculated": "Click Calculate to build a leveling proposal.",
       "needsCPM": "Calculate the schedule (F5) before leveling.",
       "colTask": "Task",
       "colOldStart": "Old start",
@@ -1245,7 +1266,11 @@
       "peak": "Peak",
       "capacity": "Capacity",
       "documents": "Documents",
-      "selectHint": "Select a resource to see the histogram."
+      "selectHint": "Select a resource to see the histogram.",
+      "counted": "Included",
+      "excluded": "Excluded",
+      "conflictDay": "Double-booked on",
+      "openTask": "Open task in {{project}}"
     },
     "color": "Color",
     "notForCost": "Does not apply to a cost resource: it only has a fixed amount per assignment.",
@@ -1391,15 +1416,14 @@
         "between": "between",
         "isEmpty": "is empty",
         "in": "is one of"
-      }
+      },
+      "throughLevel": "Up to level"
     },
     "group": {
       "title": "Group",
       "addLevel": "+ level",
-      "level": "Level {{n}}",
       "direction": "Direction",
-      "noLevels": "No grouping — WBS tree",
-      "maxLevels": "Maximum of 2 grouping levels"
+      "noLevels": "No grouping — WBS tree"
     },
     "sort": {
       "title": "Sort",
@@ -1409,17 +1433,8 @@
       "noLevels": "No sorting — tree/band order"
     },
     "layout": {
-      "saveTitle": "Save layout as…",
-      "manageTitle": "Manage layouts",
       "name": "Name",
-      "rename": "Rename",
       "delete": "Delete",
-      "apply": "Apply",
-      "update": "Update",
-      "applyConfirm": "Apply layout \"{{name}}\"? This replaces the current columns/grouping/sorting/filter/scale.",
-      "missingRefs": "Some fields don't exist in this document and will be skipped.",
-      "noLayouts": "No saved layouts yet.",
-      "activeLayout": "Layout",
       "none": "(none)",
       "builtinResourceDiagram": "Resource diagram",
       "builtinHideCompleted": "Hide completed",
@@ -1453,10 +1468,6 @@
     },
     "presentation": {
       "hint": "Press Esc or F11 to exit full screen."
-    },
-    "splitView": {
-      "primary": "Primary",
-      "secondary": "Secondary"
     },
     "dependencyModeHint": "Link mode: drag from one bar to another in the Gantt to create a relation. Press Esc to stop.",
     "dependencyModeStop": "Stop",
@@ -1998,7 +2009,7 @@
     "fromThisPc": "From this computer…",
     "saveTitle": "Save to the site",
     "nameLabel": "Name",
-    "saveHint": "The project is stored on the site as a new IFC file. After that, Save (Ctrl+S) stores a new version there.",
+    "saveHint": "The project is stored on the site as a new file. After that, Save (Ctrl+S) stores a new version there.",
     "saveToSite": "Save to site",
     "toThisPc": "On this computer…"
   },
@@ -2158,8 +2169,8 @@
       "noPlanning": "This IFCX file contains no supported scheduling data or local building elements."
     },
     "writeRefused": "The IFCX file was not written. This schedule contains data that the app does not yet keep in IFCX, or the check after writing found a difference. Keep the schedule with Export → IFC.",
-    "flagOff": "This is an IFCX file. Turn on the experimental feature Open and save IFCX to save it. If the schedule has no IFCX model references, you can also use Save As to save it as IFC.",
     "nameMismatch": "This name does not match the file format of the schedule. Choose a name ending in .ifc for IFC or .ifcx for IFCX. Nothing was written to this file.",
+    "nameMismatchWritten": "{{file}} now contains the schedule as IFC. A name ending in .ifcx opens as IFCX: rename the file to end in .ifc to open it again.",
     "saveAs": {
       "title": "Save as IFCX",
       "planOnlyBody": "The IFCX file contains only the schedule, without the building model and without data from other programs. The open IFC file does not change. After saving, you continue working in the IFCX file.",
@@ -2195,5 +2206,28 @@
     "bodyNew_other": "{{count}} IFC items outside the schedule refer to something that was deleted from the schedule. They will be adjusted or removed in the new file. The file you opened does not change.",
     "dontAskAgain": "Don't ask again",
     "dontAskAgainHint": "You can turn this back on in Settings → Notices."
+  },
+  "houseStyle": {
+    "section": "House style: logo and contact details",
+    "company": "Company",
+    "companyHint": "The organisation that makes the schedule. Shown in the report next to the logo and contact details.",
+    "addressLines": "Address (one line per address line)",
+    "postalCode": "Postal code",
+    "town": "Town",
+    "country": "Country (address)",
+    "phone": "Phone",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Choose logo…",
+    "logoReplace": "Replace logo…",
+    "logoRemove": "Remove logo",
+    "logoHint": "PNG or JPEG. An SVG or other image is converted to PNG. At most 1200 pixels per side and 192 KB.",
+    "logoUnreadable": "This file is not an image the app can read. Choose a PNG, JPEG or SVG.",
+    "logoTooLarge": "This logo stays larger than 192 KB even when scaled down. Choose a simpler or smaller image.",
+    "useAppDefault": "Use the app default",
+    "makeAppDefault": "Make this the app default",
+    "projectHint": "The house style belongs to this project and travels with the file. A change here only affects this project.",
+    "wizardHint": "Filled in from the default in Settings → House style. The new project gets its own copy."
   }
 }

@@ -10,6 +10,7 @@ import { formatReportNumber, formatSignedReportNumber, localizeDecimalPoint } fr
 import type { ReportType, TableReportOptions } from '@/utils/reportSettings';
 import type { ReportingPeriod } from '@/engine/reports';
 import { isTableReportType } from '@/utils/reportSettings';
+import { filterLevel } from '@/engine/view/filterEval';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { SEQUENCE_TYPE_OPTIONS } from '@/types/sequence';
 import { formatLagShort } from '@/utils/lagFormat';
@@ -568,7 +569,7 @@ function buildResourceLoading(ctx: SolvedReportContext, o: TableReportOptions, t
   };
 }
 
-function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: T, tCommon: TFunction<'common'>, dd: DD, stale: boolean): TableReportSpec {
+function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: T, tCommon: TFunction<'common'>, tTask: TFunction<'task'>, dd: DD, stale: boolean): TableReportSpec {
   const r = computeResourceAssignments(ctx, { period: o.resourceAssignmentPeriod, includeCompleted: o.resourceAssignmentIncludeCompleted });
   const p = 'tableReports.resourceAssignments';
   const firstOfGroup = firstOfResourceGroup(r.rows, row => row.assignmentId);
@@ -579,7 +580,7 @@ function buildResourceAssignments(ctx: ReportContext, o: TableReportOptions, t: 
     shownDateCol('start', t('tableReports.common.start'), r => r.start, 'start', dd),
     shownDateCol('finish', t('tableReports.common.finish'), r => r.finish, 'finish', dd),
     remainingCol(t, dd),
-    { key: 'units', header: t(`${p}.units`), width: 75, align: 'right',
+    { key: 'units', header: tTask('properties.assignments.units'), width: 75, align: 'right',
       text: r => r.resourceType === 'COST' ? (r.costAmount !== undefined ? dd.num(r.costAmount) : '—') : dd.num(r.unitsPerDay) },
     completionCol(t),
     { key: 'critical', header: t('tableReports.common.critical'), width: 60, align: 'left', text: r => (r.isCritical ? t('tableReports.common.yes') : ''), color: r => (r.isCritical ? REPORT_COLORS.error : undefined), bold: r => r.isCritical },
@@ -612,6 +613,9 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
     { key: 'duration', header: t(`${p}.duration`), width: 70, align: 'right', text: r => (r.duration ? dd.duration(r.duration, r.hoursPerDay) : dd.workDays(r.durationDays)) },
     { key: 'completion', header: t('tableReports.common.completion'), width: 60, align: 'right', text: r => pct(r.completion) },
     { key: 'variance', header: t(`${p}.finishVariance`), width: 80, align: 'right', text: r => (r.finishVarianceDays === undefined ? '—' : dd.signed(r.finishVarianceDays)), color: r => (r.finishVarianceDays !== undefined && r.finishVarianceDays > 0 ? REPORT_COLORS.error : undefined), bold: r => r.finishVarianceDays !== undefined && r.finishVarianceDays > 0 },
+    { key: 'plannedCost', header: t(`${p}.plannedCost`), width: 120, align: 'right', bold: r => r.isSummary,
+      text: r => (r.plannedCost === undefined ? '—' : dd.num(r.plannedCost))
+        + (r.missingPrice ? '*' : '') + (r.unavailableHours ? '†' : '') },
     { key: 'minFloat', header: t(`${p}.minFloat`), width: 70, align: 'right', text: r => dd.num(r.minTotalFloat), color: r => floatColor(r.minTotalFloat), bold: r => r.minTotalFloat < 0 },
     { key: 'activities', header: t(`${p}.activities`), width: 55, align: 'right', text: r => (r.isSummary ? String(r.counts.total) : '') },
     { key: 'critical', header: t(`${p}.critical`), width: 55, align: 'right', text: r => (r.isSummary ? String(r.counts.critical) : ''), color: r => (r.counts.critical ? REPORT_COLORS.error : undefined) },
@@ -621,7 +625,11 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
   return {
     title: t(`${p}.title`),
     subtitle: o.wbsSummaryLevel > 0 ? t(`${p}.levelSubtitle`, { level: o.wbsSummaryLevel }) : t('tableReports.options.wbsLevelAll'),
-    notes: commonNotes(t, dd, ctx, stale),
+    notes: [
+      ...commonNotes(t, dd, ctx, stale),
+      ...(r.rows.some(row => row.missingPrice) ? [t(`${p}.incompleteCost`)] : []),
+      ...(r.rows.some(row => row.unavailableHours) ? [t(`${p}.unavailableHours`)] : []),
+    ],
     summary: [
       { label: t(`${p}.elements`), value: String(r.counts.elements) },
       { label: t(`${p}.activitiesLabel`), value: String(r.counts.activities) },
@@ -634,6 +642,7 @@ function buildWbsSummary(ctx: ReportContext, o: TableReportOptions, t: T, dd: DD
 export function useTableReportSpec(reportType: ReportType, options: TableReportOptions, scope: TableReportTaskScope): TableReportSpec | null {
   const { t, i18n } = useTranslation('report');
   const { t: tCommon } = useTranslation('common');
+  const { t: tTask } = useTranslation('task');
   const dates = useDisplayDate();
   const { ctx, stale } = useReportContext();
   const locale = i18n.language;
@@ -665,7 +674,14 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     };
   }, [dates, locale, hourSuffix, ctx, tCommon, durationDisplay, markersShown, markerLabel]);
   const datesAsRecorded = useAppStore(s => s.datesAsRecorded);
-  const scoped = useMemo(() => narrowReportContext(ctx, scope.filter, scope.viewCtx), [ctx, scope.filter, scope.viewCtx]);
+  const depthLimit = reportType === 'wbsSummary' ? filterLevel(scope.filter) : undefined;
+  const scoped = useMemo(() => {
+    const filter = scope.filter;
+    if (depthLimit && filter?.kind === 'group') {
+      return narrowReportContext(ctx, filter.children.length ? { ...filter, maxWbsLevel: undefined } : null, scope.viewCtx);
+    }
+    return narrowReportContext(ctx, filter, scope.viewCtx);
+  }, [ctx, scope.filter, scope.viewCtx, depthLimit]);
   return useMemo(() => {
     if (!isTableReportType(reportType)) return null;
     const build = (): TableReportSpec | null => {
@@ -676,8 +692,12 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
         case 'progressCurve': return buildProgressCurve(ctx, options, t, dd, stale, locale);
         case 'health': return buildHealth(ctx, options, t, dd, stale);
         case 'resourceLoading': return buildResourceLoading(ctx, options, t, tCommon, dd, stale, locale);
-        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, dd, stale);
-        case 'wbsSummary': return buildWbsSummary(scoped, options, t, dd, stale);
+        case 'resourceAssignments': return buildResourceAssignments(scoped, options, t, tCommon, tTask, dd, stale);
+        case 'wbsSummary': {
+          const maxLevel = depthLimit && (!options.wbsSummaryLevel || depthLimit < options.wbsSummaryLevel)
+            ? depthLimit : options.wbsSummaryLevel;
+          return buildWbsSummary(scoped, { ...options, wbsSummaryLevel: maxLevel }, t, dd, stale);
+        }
         default: return null;
       }
     };
@@ -688,5 +708,5 @@ export function useTableReportSpec(reportType: ReportType, options: TableReportO
     if (datesAsRecorded) spec.notes = [t('tableReports.recordedDatesNote'), ...spec.notes];
     if (markersShown && spec.sections.some(s => s.columns.some(c => c.marker))) spec.footnote = markerLegend;
     return spec;
-  }, [reportType, options, ctx, scoped, scope.label, stale, datesAsRecorded, t, tCommon, dd, locale, markersShown, markerLegend]);
+  }, [reportType, options, ctx, scoped, depthLimit, scope.label, stale, datesAsRecorded, t, tCommon, tTask, dd, locale, markersShown, markerLegend]);
 }

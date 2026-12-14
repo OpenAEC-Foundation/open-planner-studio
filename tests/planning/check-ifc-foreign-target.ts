@@ -1106,7 +1106,7 @@ async function main(): Promise<void> {
       writeFileSync(ifcxPath, readFileSync(join(ROOT, 'tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx')));
       utimesSync(ifcxPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
       const plan = createAppStoreContext().store;
-      plan.setState(s => { s.ui.featureFlags = { ifcForeignContent: true, ifcx: true }; });
+      plan.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       const ifcxOpened = await readOpenedPath(ifcxPath, true);
       const ifcxAt = ipc.calls.length;
       const ifcxFrom = ipc.bytesRead();
@@ -1117,7 +1117,7 @@ async function main(): Promise<void> {
       writeFileSync(controlPath, showcase);
       utimesSync(controlPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
       const control = createAppStoreContext().store;
-      control.setState(s => { s.ui.featureFlags = { ifcForeignContent: true, ifcx: true }; });
+      control.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       const controlAt = ipc.calls.length;
       await control.getState().openOpenedFile(await readOpenedPath(controlPath, true));
       await settledAfterOpen(control);

@@ -54,6 +54,12 @@ export interface IfcTextReading {
   readonly boundary?: true;
 }
 
+export interface IfcWorkingExceptionRepair {
+  readonly calendarId: string;
+  readonly calendar: string;
+  readonly exceptions: readonly string[];
+}
+
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
   endMarkerSeen: boolean;
@@ -389,6 +395,7 @@ export interface ImportResult {
   ifcLegacySchemaLoss?: true;
   ifcUnreadableJson?: readonly UnreadableOpsJson[];
   ifcTextReadings?: readonly IfcTextReading[];
+  ifcWorkingExceptionRepairs?: readonly IfcWorkingExceptionRepair[];
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset
    *  `OPS_RecoveryForeignSource`, de vingerafdruk van een bron met een vreemd deel (in een backup met het doel). Alleen
    *  crashherstel en de MCP-backup schrijven hem; een gewone opslag of export niet. Nooit schrijfinvoer. */
@@ -506,6 +513,7 @@ export interface MsProjectImportReport {
   hyperlinks: number;
   /** Taken met vaste kosten ≠ 0. */
   fixedCosts: number;
+  budgetCosts?: number;
   /** Resources met een tarief dat niet is overgenomen. MSPDI: overwerktarief, kosten per gebruik,
    *  tarieftabel B–E of een tariefwijziging in tabel A (het standaardtarief komt mee); `.mpp`: elk
    *  tarief ≠ 0 (de lezer leest geen tarieven). */

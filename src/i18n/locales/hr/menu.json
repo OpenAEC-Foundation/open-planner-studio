@@ -247,10 +247,8 @@
   "projectInfo": {
     "title": "Postavke projekta",
     "name": "Naziv projekta",
-    "number": "Broj projekta",
     "description": "Opis",
     "author": "Autor",
-    "company": "Tvrtka",
     "startDate": "Datum početka",
     "endDate": "Datum završetka",
     "defaultWorkRule": "Zadana vrsta zadatka",

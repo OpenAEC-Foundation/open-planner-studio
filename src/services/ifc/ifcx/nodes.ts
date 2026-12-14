@@ -2,7 +2,7 @@ import type { WriteIFCInput } from '../ifcWriter';
 import { ifc5ValueDescription, membersOf, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
 import { ATTRIBUTE, type IfcxAttributeName } from './profile';
 import { LINKS_VALUE, MODEL_SOURCE_VALUE } from './modelReferences';
-import { DOCUMENT_FIELDS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
+import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, CALENDAR_VALUE_1_0 } from './fields/calendarFields';
 import { TASK_FIELDS, TASK_KEYS_CARRIED, TASK_SHARED_FIELDS, TASK_TIME_KEYS_CARRIED } from './fields/taskFields';
 import { SEQUENCE_FIELDS, SEQUENCE_KEYS_CARRIED, SEQUENCE_SHARED_FIELDS } from './fields/sequenceFields';
@@ -11,6 +11,7 @@ import { ASSIGNMENT_FIELDS, ASSIGNMENT_KEYS_CARRIED, ASSIGNMENT_SHARED_FIELDS } 
 import {
   BASELINE_FIELDS, BASELINE_KEYS_CARRIED, BASELINE_SHARED_FIELDS, BASELINE_TASK_KEYS_CARRIED, BASELINE_VALUE_1_0,
 } from './fields/baselineFields';
+import { HOUSE_STYLE_KEYS } from './fields/houseStyleFields';
 
 export type NodeKind = 'workplan' | 'schedule' | 'calendar' | 'task' | 'sequence' | 'resource' | 'assignment' | 'baseline';
 export type ModelKey = keyof WriteIFCInput;
@@ -106,7 +107,7 @@ export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
 
-export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings'];
+export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings', 'ifcWorkingExceptionRepairs'];
 
 const MODEL_KEYS = {
   project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, resourceCalendars: true,
@@ -117,7 +118,7 @@ const MODEL_KEYS = {
   xerOrigin: true, xerSourceArchive: true, ifcSource: true, pendingIfcSource: true, ifcLegacySchemaLoss: true, ifcUnreadableJson: true, ifcTextReadings: true, recoveryForeignSource: true,
   xerSourceProjectId: true, xerArchiveIssue: true, xerMissingPlannedStarts: true, p6xmlReport: true, msProjectReport: true,
   minuteModelPending: true, withheldTaskTimeFields: true, xerSourceArchiveStorage: true,
-  ifcPlanningRepairs: true,
+  ifcPlanningRepairs: true, ifcWorkingExceptionRepairs: true,
 } as const satisfies Record<ModelKey, true>;
 
 export const ALL_MODEL_KEYS = Object.keys(MODEL_KEYS) as ModelKey[];
@@ -147,9 +148,15 @@ export function isOwnAttributeName(name: string): name is IfcxAttributeName {
 export interface SchemaChoice {
   readonly canadianGeneration: boolean;
   readonly baselineCosts: boolean;
+  readonly houseStyle: boolean;
+  readonly contractWeeks: boolean;
 }
 
 function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: SchemaChoice): IfcxValue {
+  if (name === ATTRIBUTE.document) {
+    const fields = choice.contractWeeks ? DOCUMENT_FIELDS : DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS;
+    return objectOf(membersOf(choice.houseStyle ? fields : fields.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key))));
+  }
   if (name === ATTRIBUTE.opsCalendar && !choice.canadianGeneration) return CALENDAR_VALUE_1_0;
   if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;
   return value;

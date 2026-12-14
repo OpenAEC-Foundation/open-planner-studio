@@ -248,7 +248,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
               <th className={cellCls}>{t('contourDialog.from')}</th>
               <th className={cellCls}>{t('contourDialog.to')}</th>
               <th className={`${cellCls} text-right`}>{t('contourDialog.days')}</th>
-              <th className={`${cellCls} text-right`}>{t('contourDialog.unitsPerDay')}</th>
+              <th className={`${cellCls} text-right`}>{t('properties.assignments.units')}</th>
               <th className={`${cellCls} text-right`}>{t('contourDialog.hoursPerDayCol')}</th>
               {model.hasActual && <th className={`${cellCls} text-right`}>{t('contourDialog.actual')}</th>}
               <th className={`${cellCls} text-right`}>{t('contourDialog.hoursTotal')}</th>
@@ -289,7 +289,7 @@ export function ContourDialog({ assignmentId, onClose }: { assignmentId: string;
                     <input
                       type="text" inputMode="decimal"
                       value={unitsText[i] ?? ''}
-                      aria-label={`${t('contourDialog.unitsPerDay')} ${i + 1}`}
+                      aria-label={`${t('properties.assignments.units')} ${i + 1}`}
                       aria-invalid={invalidRows[i]}
                       data-ops-contour-units={i}
                       onChange={e => commitUnitsText(i, e.target.value)}

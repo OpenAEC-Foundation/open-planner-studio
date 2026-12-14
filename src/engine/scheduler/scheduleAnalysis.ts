@@ -8,6 +8,7 @@ import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
 import { isElapsedTask, isZeroDurationMilestone } from './duration';
 import { deadlineBound } from './deadlineBound';
+import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { explainP6CompletedDataDateWindowResolved } from '@/engine/scheduler/p6CompletedTargetWindow';
 import {
@@ -277,7 +278,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     {
       for (const cc of [task.constraint, task.constraint2]) {
         if (!cc) continue;
-        if (cc.hard && (cc.type === 'MSO' || cc.type === 'MFO')) continue;
+        if (isHardPin(cc)) continue;
         const cd = constraintInstant(cc, cal);
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);

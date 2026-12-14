@@ -81,3 +81,5 @@ export const FORMAT_NOTICE_P6XML_HELP_ARTICLE_ID = 'ref-import-exportformaten#pr
 export const XER_EXPORT_HELP_ARTICLE_ID = 'ref-import-exportformaten';
 
 export const FORMAT_NOTICE_CSV_HELP_ARTICLE_ID = 'ref-import-exportformaten#csv';
+
+export const HOUR_TASKS_HELP_ARTICLE_ID = 'howto-taak-in-uren-plannen';

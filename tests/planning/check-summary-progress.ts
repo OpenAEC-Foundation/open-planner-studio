@@ -3,13 +3,18 @@ import { useAppStore } from '@/state/appStore';
 import { buildTaskColumnRegistry } from '@/engine/taskGrid/taskColumnRegistry';
 import { planTaskCellEdit } from '@/engine/taskGrid/taskEditPlan';
 import { buildTaskEditPlanEnvironment } from '@/state/gridTransaction';
-import { computeWbsSummary, type ReportContext } from '@/engine/reports';
+import {
+  computeDcmaAssessment, computeProgressCurve, computeProgressReport, computeScheduleHealth, computeWbsSummary,
+  type ReportContext,
+} from '@/engine/reports';
+import { buildLogicIndex } from '@/engine/reports/logicIndex';
 import { contextMenuBulk } from '@/components/canvas/contextMenuScope';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
+import { formatMeasuredDurationText } from '@/utils/taskDuration';
 import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
@@ -198,6 +203,93 @@ async function main(): Promise<void> {
     S().runCPM();
     eq('Herberekenen verlaat de modus: weer afgeleid',
       { completion: byName('Fase').time.completion, status: byName('Fase').status }, { completion: 1, status: 'COMPLETED' });
+  }
+
+  {
+    const hourLeaf = (name: string, minutes: number, parentId: string): string => {
+      const id = S().addTask({ name, parentId });
+      setTime(id, { durationUnit: 'hours', durationMinutes: minutes, scheduleDuration: minutes / 480 });
+      return id;
+    };
+    const exactProject = (): void => {
+      S().newProject();
+      S().setProject({ startDate: '2026-06-01', statusDate: '2026-06-03' });
+    };
+
+    exactProject();
+    const fundering = S().addTask({ name: 'Fundering' });
+    const graven = hourLeaf('Graven', 6 * 60, fundering);
+    const storten = hourLeaf('Storten', 60, fundering);
+    S().runCPM();
+    S().setTaskProgress(graven, 1);
+    S().runCPM();
+    eq('Exact gewicht: 0,75 d klaar van 0,875 d (niet 0,8 van 0,9), onafgerond opgeslagen', task(fundering).time.completion, 0.75 / 0.875);
+    const rows = computeWbsSummary(reportContext(), { maxLevel: 0, includeActivities: true }).rows;
+    eq('Exact gewicht: WBS-samenvatting rekent hetzelfde', rows.find(r => r.taskId === fundering)!.completion, 0.75 / 0.875);
+    const stortRow = rows.find(r => r.taskId === storten)!;
+    eq('Exact gewicht: WBS-duurkolom toont de gemeten duur', formatMeasuredDurationText(stortRow.duration!, stortRow.hoursPerDay), '1h');
+
+    exactProject();
+    const fase = S().addTask({ name: 'Fase' });
+    const kort = hourLeaf('Korte klus', 20, fase);
+    const dag = hourLeaf('Dag werk', 8 * 60, fase);
+    S().runCPM();
+    S().setTaskProgress(kort, 1);
+    S().runCPM();
+    near('Exact gewicht: 20 min klaar + 8 u niet gestart = 4%', task(fase).time.completion, 0.04, 1e-9);
+    const report = computeProgressReport(reportContext(), { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 });
+    near('Exact gewicht: voortgangsrapport weegt de korte klus mee', report.summary.actualPct, 4, 0.05);
+    const curve = computeProgressCurve(reportContext());
+    eq('Exact gewicht: voortgangscurve telt de korte klus mee', curve.weightedTasks, 2);
+    near('Exact gewicht: voortgangscurve werkelijk 4%', curve.actualPct, 4, 0.05);
+
+    const ploeg = S().addResource({ name: 'Ploeg', type: 'CREW', description: '', maxUnits: 1 });
+    S().assignResource(dag, ploeg, 1);
+    S().setTaskProgress(kort, 0);
+    S().runCPM();
+    const health = computeScheduleHealth(reportContext(), { highFloatDays: 44, longDurationDays: 44, lagDays: 10, nearCriticalDays: 5 });
+    eq('Exact gewicht: gezondheid meldt de korte klus zonder resource',
+      health.checks.find(c => c.id === 'missingResource')?.items.map(i => i.taskId), [kort]);
+    const dcma = computeDcmaAssessment(reportContext(), buildLogicIndex(reportContext()));
+    eq('Exact gewicht: DCMA-resourcetoets telt de korte klus', dcma.metrics.find(m => m.id === 'resources')?.count, 1);
+
+    exactProject();
+    const verstreken = S().addTask({ name: 'Verstreken' });
+    const inDagen = S().addTask({ name: 'Uitharden in dagen', parentId: verstreken });
+    setTime(inDagen, { durationType: 'ELAPSEDTIME', durationUnit: 'days', scheduleDuration: 0.0125 });
+    const inUren = S().addTask({ name: 'Uitharden in uren', parentId: verstreken });
+    setTime(inUren, { durationType: 'ELAPSEDTIME', durationUnit: 'hours', durationMinutes: 18, scheduleDuration: 18 / 1440 });
+    S().runCPM();
+    S().setTaskProgress(inDagen, 1);
+    S().runCPM();
+    near('Exact gewicht: 0,0125 verstreken dag en 18 verstreken minuten wegen gelijk', task(verstreken).time.completion, 0.5, 1e-9);
+
+    exactProject();
+    const lang = S().addTask({ name: 'Bijna klaar' });
+    const lange = S().addTask({ name: 'Lange taak', parentId: lang });
+    setTime(lange, { scheduleDuration: 110 });
+    hourLeaf('Laatste klus', 25, lang);
+    S().runCPM();
+    S().setTaskProgress(lange, 1);
+    S().runCPM();
+    const bijna = task(lang);
+    ok('Exact gewicht: 99,95% blijft onder 1', bijna.time.completion < 1 && bijna.time.completion > 0.9995, String(bijna.time.completion));
+    eq('Exact gewicht: 99,95% is gestart, niet voltooid', bijna.status, 'STARTED');
+    const herlezen = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly'))).tasks.find(t => t.name === 'Bijna klaar')!;
+    eq('Exact gewicht: IFC bewaart de exacte fasevoortgang', [herlezen.time.completion, herlezen.status], [bijna.time.completion, 'STARTED']);
+
+    S().newProject();
+    S().setProject({ startDate: '2026-06-08', statusDate: '2026-06-08' });
+    const bl = S().addTask({ name: 'Baselinefase' });
+    const korter = hourLeaf('Korter gemaakt', 16 * 60, bl);
+    S().runCPM();
+    const blId = S().saveBaseline('B0');
+    setTime(korter, { durationMinutes: 15 * 60 + 45, scheduleDuration: 945 / 480 });
+    S().runCPM();
+    const baseline = S().baselines.find(b => b.id === blId) ?? null;
+    const blReport = computeProgressReport({ ...reportContext(), baseline }, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 });
+    near('Exact gewicht: gepland volgt de baselinespanne, niet de ingekorte duur', blReport.summary.plannedPct, 50, 0.05);
+    near('Exact gewicht: de curve geeft hetzelfde gepland', computeProgressCurve({ ...reportContext(), baseline }).plannedPct, 50, 0.05);
   }
 
   if (diffs.length === 0) {

@@ -2,6 +2,7 @@ import { WORK_RULES } from '@/types/workRule';
 import { remainingMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
 import { assignmentWorkDeviation, workDeviationEffectKey } from '@/engine/work/assignmentWorkDeviation';
 import { matchContoursToAssignments } from '@/engine/contour/contourEngine';
+import { varianceSideOf } from '@/engine/variance';
 import type { Baseline, BaselineTask } from '@/types/baseline';
 import { RESOURCE_CURVES, isCostResource, resourceDrivesDuration, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
@@ -760,6 +761,10 @@ function workHoursText(minutes: number | undefined, locale: string | undefined):
   return formatReportNumber(minutes / 60, locale);
 }
 
+function completionText(completion: number, locale: string | undefined): string {
+  return `${formatReportNumber(Math.round(completion * 10000) / 100, locale)}%`;
+}
+
 function unitsText(unitsPerDay: number, locale: string | undefined): string {
   return formatReportNumber(unitsPerDay, locale);
 }
@@ -1019,7 +1024,7 @@ function fixedTimeColumns(): TaskColumnDescriptor[] {
     editableColumn({ id: 'task.time.actualDuration', labelKey: 'taskGrid.columns.actualDuration', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualDuration, parse: parseTaskDuration, validate: validateOptionalDuration }),
     editableColumn({ id: 'task.time.remainingTime', labelKey: 'taskGrid.columns.remainingTime', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.remainingTime, format: (_value, task, ctx) => formatRemainingDurationText(task, effectiveHoursPerDay(task, ctx), gridDurationFormat(ctx)), parse: parseTaskDuration, validate: validateOptionalDuration }),
     readonlyColumn({ id: 'task.time.remainingMinutes', labelKey: 'taskGrid.columns.remainingMinutes', category: 'technical', valueKind: 'number', read: task => task.time.remainingMinutes }),
-    editableColumn({ id: 'task.time.completion', labelKey: 'taskGrid.columns.completion', category: 'progress', valueKind: 'number', editorKind: 'percentage', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.completion, format: value => typeof value === 'number' ? `${Math.round(value * 10000) / 100}%` : '—', copy: task => `${Math.round(task.time.completion * 10000) / 100}%`, parse: parsePercentage, validate: validatePercentage }),
+    editableColumn({ id: 'task.time.completion', labelKey: 'taskGrid.columns.completion', category: 'progress', valueKind: 'number', editorKind: 'percentage', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.completion, format: (value, _task, ctx) => typeof value === 'number' ? completionText(value, ctx.numberLocale) : '—', copy: (task, ctx) => completionText(task.time.completion, ctx.numberLocale), parse: parsePercentage, validate: validatePercentage }),
   ];
 }
 
@@ -1127,7 +1132,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
       }]),
     }),
     editableColumn({
-      id: 'assignment.unitsPerDay', labelKey: 'taskGrid.columns.assignmentUnits', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
+      id: 'assignment.unitsPerDay', labelKey: 'properties.assignments.units', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
       read: assignmentTokens,
       readOnly: (task, ctx) => task.isMilestone || task.childIds.length > 0 || workAssignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length ? value.map(raw => {
@@ -1322,10 +1327,10 @@ function baselineValue(
   if (field === 'isMilestone') return baselineTask.isMilestone;
   if (field === 'milestoneKind') return baselineTask.milestoneKind;
   if (field === 'varianceDuration') return task.time.scheduleDuration - baselineTask.duration;
-  const dateField = field === 'varianceStart' ? 'start' : 'finish';
-  const from = dateField === 'start' ? baselineTask.start : baselineTask.finish;
-  const to = dateField === 'start' ? shownStart(task) : shownFinish(task);
-  return ctx.signedWorkDaysBetween?.(from, to);
+  const side = field === 'varianceStart' ? 'start' : 'finish';
+  const from = side === 'start' ? baselineTask.start : baselineTask.finish;
+  const to = side === 'start' ? shownStart(task) : shownFinish(task);
+  return ctx.baselineVarianceDays?.(from, to, varianceSideOf(baselineTask, side));
 }
 
 function baselineColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[] {
@@ -1364,8 +1369,9 @@ function baselineColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[]
           return snapshot ? baselineValue(fieldName, snapshot, task, ctx) : BASELINE_MISSING;
         },
         format: (value, _task, ctx) => value === BASELINE_MISSING ? '—'
-          : fieldName === 'duration' || fieldName === 'varianceDuration' ? workDaysCellText(value, ctx)
-            : formatScalar(value),
+          : fieldName === 'start' || fieldName === 'finish' || fieldName === 'isMilestone' || fieldName === 'milestoneKind'
+            ? formatScalar(value)
+            : workDaysCellText(value, ctx),
         tooltip: (value, _task, ctx) => value === BASELINE_MISSING
           ? ctx.labelForText?.('taskGrid.summary.baselineMissing') ?? null
           : null,

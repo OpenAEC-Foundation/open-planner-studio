@@ -10,24 +10,13 @@ g.window = g.window ?? {};
 type FakeInput = {
   type: string;
   accept: string;
-  files?: unknown[];
+  files?: File[];
   onchange: (() => void | Promise<void>) | null;
   addEventListener: (event: string, cb: () => void) => void;
   click: () => void;
 };
 
-function makeFakeFile(name: string, opts: { text?: string; bytes?: Uint8Array }): unknown {
-  return {
-    name,
-    text: async () => opts.text ?? '',
-    arrayBuffer: async () => {
-      const bytes = opts.bytes ?? new Uint8Array(0);
-      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    },
-  };
-}
-
-let nextFile: unknown = null;
+let nextFile: File | null = null;
 
 g.document = {
   createElement: (tag: string) => {
@@ -74,8 +63,7 @@ eq('00d readFormatForFile: .xml heeft id "xml" (niet "ifc")', readFormatForFile(
 
 {
   const saveTargets = allReadFormats().filter((f) => f.canBeSaveTarget === true);
-  eq('00e exact één formaat draagt canBeSaveTarget', saveTargets.length, 1);
-  eq('00f canBeSaveTarget staat op de IFC-entry', saveTargets[0]?.id, 'ifc');
+  eq('00e canBeSaveTarget staat alleen op IFC en IFCX', saveTargets.map((f) => f.id).join(','), 'ifc,ifcx');
 }
 
 {
@@ -85,7 +73,7 @@ eq('00d readFormatForFile: .xml heeft id "xml" (niet "ifc")', readFormatForFile(
   const ifcText = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
 
   S().newProject();
-  nextFile = makeFakeFile('bron.ifc', { text: ifcText });
+  nextFile = new File([ifcText], 'bron.ifc');
   await S().openFile();
 
   eq('01 IFC-open: document telt de geïmporteerde taak', S().tasks.length, 1);
@@ -100,7 +88,7 @@ eq('00d readFormatForFile: .xml heeft id "xml" (niet "ifc")', readFormatForFile(
   const csvText = writeCSV(state.project, state.calendar, state.tasks, state.sequences, state.resources, state.assignments);
 
   S().newProject();
-  nextFile = makeFakeFile('bron.csv', { text: csvText });
+  nextFile = new File([csvText], 'bron.csv');
   await S().openFile();
 
   eq('03 CSV-open: document telt de geïmporteerde taak', S().tasks.length, 1);
@@ -120,7 +108,7 @@ installDOMParser();
   );
 
   S().newProject();
-  nextFile = makeFakeFile('bron.xml', { text: xmlText });
+  nextFile = new File([xmlText], 'bron.xml');
   await S().openFile();
 
   eq('06 XML-open: document telt de geïmporteerde taak', S().tasks.length, 1);
@@ -143,7 +131,7 @@ if (!corpusPresent || corpusFiles.length === 0) {
     const tag = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 
     S().newProject();
-    nextFile = makeFakeFile(name, { bytes });
+    nextFile = new File([bytes], name);
     await S().openFile();
 
     truthy(`09 [${tag}] MPP-open: taken geladen`, S().tasks.length > 0);
@@ -155,7 +143,7 @@ if (!corpusPresent || corpusFiles.length === 0) {
   }
 }
 
-function makeFakeHandle(file: unknown): FileSystemFileHandle {
+function makeFakeHandle(file: File): FileSystemFileHandle {
   return {
     kind: 'file',
     name: 'fixture',
@@ -172,7 +160,7 @@ function makeFakeHandle(file: unknown): FileSystemFileHandle {
   } else {
     const name = corpusFiles[0];
     const bytes = new Uint8Array(readFileSync(join(CORPUS, name)));
-    const handle = makeFakeHandle(makeFakeFile(name, { bytes }));
+    const handle = makeFakeHandle(new File([bytes], name));
     const tag = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 
     S().newProject();
@@ -191,7 +179,7 @@ function makeFakeHandle(file: unknown): FileSystemFileHandle {
   S().setProject({ name: 'Guard-Recents-IFC-bron', startDate: '2026-08-03' });
   S().addTask({ name: 'Recents-werkje' });
   const ifcText = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
-  const handle = makeFakeHandle(makeFakeFile('recents-bron.ifc', { text: ifcText }));
+  const handle = makeFakeHandle(new File(['\uFEFF', ifcText], 'recents-bron.ifc'));
 
   S().newProject();
   useAppStore.setState({ recentFiles: [{ id: 'recent-test-ifc', name: 'recents-bron.ifc', ref: { kind: 'handle', handle }, addedAt: Date.now() }] });

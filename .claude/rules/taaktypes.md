@@ -89,7 +89,10 @@ vóór de snapshot met melding `durationBelowDoneWork`, "Taak bewerken" slaat ni
 restwerk 0, onder elke regel (`completedByDurationEdit` in `settleDurationEdit`, vóór de positieve-restweigering
 van de kern; het vervallen restwerk wordt niet als verricht geboekt). Dat geldt alleen als de nieuwe totale duur
 gelijk is aan het gedane deel van vóór de bewerking. Geeft dezelfde bewerking zelf voortgang op, dan wint die; een
-opslag met een andere duur én eigen voortgang boekt die voortgang (nog) niet in de werkvelden (knownbug 367).
+lopende taak met vaste duur en inzet, een arbeidsresource en zonder vastgelegde urenverdeling boekt een
+verlenging met een hoger percentage in twee stappen binnen één opslag: eerst de duur, dan de voortgang.
+Een expliciet meegegeven restduur blijft staan. Zie knownbug 367 voor verkorten, andere werkregels en
+taken met een vastgelegde urenverdeling.
 `setTaskSplits` valt erbuiten. Schrijft de brug de rest expliciet vanuit de driehoek of een kalenderwissel
 op een gestarte taak, dan volgt `completion` daaruit als 1 − rest ÷ duur (`syncCompletionToRemaining`,
 eigenaarsbesluit 2026-09-06), zodat Gantt-balk, solver en rapportage één waarheid delen — spec §6.4/§6.5,

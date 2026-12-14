@@ -35,7 +35,7 @@ export interface SaveDialogOpts {
   stampOut?: StampOut | null;
 }
 
-export type SaveTargetCheck = (target: FileRef) => Promise<boolean>;
+export type SaveTargetCheck = (target: FileRef, emptiedByPicker?: boolean) => Promise<boolean>;
 
 export type RefuseBeforePlace = (() => boolean) & { readonly ready?: Promise<unknown> };
 

@@ -247,10 +247,8 @@
   "projectInfo": {
     "title": "Setări proiect",
     "name": "Numele proiectului",
-    "number": "Numărul proiectului",
     "description": "Descriere",
     "author": "Autor",
-    "company": "Companie",
     "startDate": "Data de început",
     "endDate": "Data de sfârșit",
     "defaultWorkRule": "Tip de activitate implicit",

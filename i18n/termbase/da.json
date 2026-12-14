@@ -115,15 +115,6 @@
     "source": "model",
     "status": "model"
   },
-  "assignment-units": {
-    "term": "tildelingsenheder pr. dag",
-    "forms": [
-      "tildelingsenheder pr. dag",
-      "tildelingsenhed"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "oprindelig plan",
     "forms": [

@@ -171,6 +171,168 @@ async function openAt(ref: import('@/services/fileAccess/fileAccessTypes').FileR
   assert(opened.ifcSource || opened.knownTargetFingerprint?.plainStep, 'echte bytes-openroute afgerond');
   return store;
 }
+await check('reservekopie: ouder IFC-bestand bewaart de openstaande schemakeuze en de laatste wijzigingen', async () => {
+  const path = join(dir, 'oud.ifc'), ipc = desktop();
+  try {
+    const data = new Uint8Array(readFileSync(join(root, 'tests/planning/fixtures/ifc-arity-oude-writer.ifc')));
+    const { store } = await openInStore(data, 'oud.ifc', {});
+    const s = store.getState(), task = s.tasks[0].id;
+    assert.equal(s.project.ifcSchemaUnconfirmed, 'IFC4X3');
+    s.updateTask(task, { name: 'Nieuwe afspraak' });
+    const before = preserved(store);
+    ipc.choose(path);
+    assert(await s.saveDocumentBackup(s.activeDocumentId));
+    unchanged(store, before);
+    assert.equal(store.getState().project.ifcSchemaUnconfirmed, 'IFC4X3');
+    const reopened = (await openInStore(new Uint8Array(readFileSync(path)), 'kopie.ifc', {})).store.getState();
+    assert.equal(reopened.project.ifcSchemaUnconfirmed, 'IFC4X3');
+    assert.equal(reopened.tasks.length, s.tasks.length);
+    assert.equal(reopened.tasks.find(t => t.id === task)?.name, 'Nieuwe afspraak');
+  } finally { ipc.dispose(); }
+});
+
+await check('reservekopie: slapend document met model en onopgeslagen duur, nooit vervangen of een verouderde kopie accepteren', async () => {
+  const ipc = desktop(), file = join(dir, 'reservekopie.ifc'), path = join(dir, 'hoofdplanning.ifc');
+  try {
+    writeFileSync(path, bytes);
+    const store = await openAt({ kind: 'path', path });
+    const task = longer(store), main = store.getState(), before = preserved(store);
+    const duration = main.tasks.find(t => t.id === task)!.time.scheduleDuration;
+    const other = main.duplicateDocument();
+    const backup = () => store.getState().saveDocumentBackup(main.activeDocumentId);
+    ipc.choose(file);
+    assert.deepEqual(await backup(), { name: 'reservekopie.ifc' });
+    assert.equal(store.getState().activeDocumentId, other);
+    const output = new Uint8Array(readFileSync(file));
+    assert.deepEqual(mergeProblems(bytes, output), []);
+    assert.equal((await openForeign(output)).tasks.find(t => t.id === task)!.time.scheduleDuration, duration);
+    store.getState().switchDocument(main.activeDocumentId);
+    unchanged(store, before);
+    longer(store);
+    assert.equal(await backup(), null);
+    assert.equal(hash(readFileSync(file)), hash(output));
+    ipc.choose(null);
+    assert.equal(await backup(), null);
+    const stale = join(dir, 'verouderd.ifc');
+    ipc.choose(stale);
+    ipc.onPick(() => longer(store));
+    assert.equal(await backup(), null);
+    assert(!existsSync(stale));
+    assert.equal(hash(readFileSync(path)), hash(bytes));
+    unchanged(store, before);
+  } finally { ipc.dispose(); }
+});
+
+await check('reservekopie: variant overnemen met model, behoud van doel, contract en één stap terug', async () => {
+  const appData = mkdtempSync(join(tmpdir(), 'ops-variant-'));
+  const ipc = desktop(appData), path = join(dir, 'variant-bron.ifc');
+  try {
+    writeFileSync(path, bytes);
+    const store = await openAt({ kind: 'path', path });
+    const main = store.getState().activeDocumentId;
+    store.getState().setAutoSaveToFile(true);
+    const contract = store.getState().saveBaseline('Contract');
+    store.getState().setUI({ autoSaveByDefault: true });
+    const variant = store.getState().duplicateDocument(undefined, true);
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
+    assert.equal(store.getState().autoSaveToFile, false);
+    const task = longer(store);
+    const duration = () => store.getState().tasks.find(t => t.id === task)!.time.scheduleDuration;
+    const planned = duration();
+    store.getState().deleteBaseline(contract);
+    store.getState().addResource({ name: 'Kraan', type: 'EQUIPMENT', maxUnits: 1, costPerHour: 45, description: '' });
+    store.getState().switchDocument(main);
+    store.getState().updateTask(task, { name: 'Nieuw in de hoofdplanning' });
+    const before = preserved(store), original = duration();
+    store.getState().switchDocument(variant);
+    const prompt = store.getState().prepareVariantPromotion()!;
+    assert.equal(prompt.changed, true);
+    ipc.choose(join(dir, 'oude-stand.ifc'));
+    const stale = await prompt.backup();
+    assert(stale);
+    store.getState().switchDocument(main);
+    store.getState().updateTask(task, { name: 'Laatste afspraak' });
+    store.getState().switchDocument(variant);
+    assert.equal(stale.apply(), false);
+    const target = join(dir, 'laatste-stand.ifc');
+    ipc.choose(target);
+    const latest = await store.getState().prepareVariantPromotion()!.backup();
+    assert(latest);
+    const reopened = await openForeign(new Uint8Array(readFileSync(target)));
+    assert.equal(reopened.tasks.find(t => t.id === task)!.name, 'Laatste afspraak');
+    assert(latest.apply());
+    assert.equal(store.getState().activeDocumentId, main);
+    unchanged(store, before);
+    assert.equal(store.getState().autoSaveToFile, false);
+    assert.equal(store.getState().activeBaselineId, contract);
+    assert.equal(duration(), planned);
+    assert(store.getState().resources.some(r => r.name === 'Kraan'));
+    assert.equal(hash(readFileSync(path)), hash(bytes));
+    store.getState().undo();
+    assert.equal(duration(), original);
+    assert.equal(store.getState().tasks.find(t => t.id === task)!.name, 'Laatste afspraak');
+    assert(!store.getState().resources.some(r => r.name === 'Kraan'));
+    store.getState().redo();
+    assert.equal(duration(), planned);
+    const unregister = recoveryRounds(store);
+    try {
+      assert(await store.getState().saveFileForDocument(main));
+    } finally { unregister(); await clearRecovery(); }
+    const saved = new Uint8Array(readFileSync(path));
+    assert.deepEqual(mergeProblems(bytes, saved), []);
+    assert.equal((await openForeign(saved)).tasks.find(t => t.id === task)!.time.scheduleDuration, planned);
+  } finally { ipc.dispose(); rmSync(appData, { recursive: true, force: true }); }
+});
+
+await check('reservekopie: alleen opslaan geeft geen verlieswaarschuwing en de werkregel blijft zichtbaar', async () => {
+  const data = new Uint8Array(readFileSync(join(root, 'public/examples/05-brugvervanging-n279.ifc')));
+  const { store } = await openInStore(data, 'brug.ifc', {}), ipc = desktop();
+  try {
+    const s = store.getState(), task = s.tasks.find(t => !t.childIds.length && !t.isMilestone)!.id;
+    const variant = s.duplicateDocument(undefined, true);
+    store.getState().setTaskWorkRule(task, 'FIXED_WORK');
+    store.getState().switchDocument(s.activeDocumentId);
+    const path = join(dir, 'brug.ifc');
+    ipc.choose(path);
+    await store.getState().saveFileAs();
+    assert.equal(store.getState().filePath, path);
+    store.getState().switchDocument(variant);
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
+    store.getState().switchDocument(s.activeDocumentId);
+    store.getState().setProject({ name: 'Nieuwe brugnaam' });
+    store.getState().switchDocument(variant);
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, false);
+    store.getState().setProject({ name: 'Eigen variantnaam' });
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, true);
+    store.getState().setProject({ name: 'Nieuwe brugnaam' });
+    const promotion = store.getState().prepareVariantPromotion()!;
+    assert.equal(promotion.changed, false);
+    ipc.choose(join(dir, 'brug-backup.ifc'));
+    assert((await promotion.backup())?.apply());
+    assert.equal(store.getState().tasks.find(t => t.id === task)?.workRule, 'FIXED_WORK');
+    assert.equal(store.getState().taskTypesVisible, true);
+    assert.equal(store.getState().project.name, 'Nieuwe brugnaam');
+    store.getState().switchDocument(variant);
+    store.getState().setProject({ name: 'Eigen variantnaam' });
+    assert.equal(store.getState().prepareVariantPromotion()?.changed, true);
+  } finally { ipc.dispose(); }
+});
+
+await check('reservekopie: na sluiten of vervangen van de bron nooit naar een ander tabblad uitwijken', async () => {
+  for (const replace of [false, true]) {
+    const { store } = await openInStore(bytes);
+    const id = store.getState().activeDocumentId;
+    const copy = store.getState().duplicateDocument(undefined, true);
+    const pending = store.getState().prepareVariantPromotion()!;
+    store.getState().switchDocument(id);
+    if (replace) store.getState().newProject();
+    else store.getState().closeDocument(id);
+    store.getState().switchDocument(copy);
+    assert.equal(await pending.backup(), null);
+    assert.equal(store.getState().prepareVariantPromotion(), null);
+  }
+});
+
 function assertNotice(store: Store, key: string) {
   assert.deepEqual(store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey), [key]);
   assert.equal(store.getState().ui.notifications.find(n => n.messageKey === key)?.count, 1, 'één weigering');
@@ -329,6 +491,29 @@ function browserDownload() {
     else Reflect.deleteProperty(globalThis, 'document');
   } };
 }
+await check('reservekopie: actieve planning als download met model, geen download zonder bron', async () => {
+  const { store } = await openInStore(bytes), browser = browserDownload();
+  try {
+    const task = longer(store), before = preserved(store), state = store.getState();
+    const backup = () => state.saveDocumentBackup(state.activeDocumentId);
+    assert.deepEqual(await backup(), { name: browser.names[0], viaDownload: true });
+    const output = new Uint8Array(await browser.downloads[0].arrayBuffer());
+    assert.deepEqual(mergeProblems(bytes, output), []);
+    assert.equal((await openForeign(output)).tasks.find(t => t.id === task)!.time.scheduleDuration,
+      state.tasks.find(t => t.id === task)!.time.scheduleDuration);
+    unchanged(store, before);
+    assert.deepEqual(await backup(), { name: browser.names[1], viaDownload: true });
+    assert.notEqual(browser.names[1], browser.names[0]);
+    unchanged(store, before);
+    store.setState(s => {
+      s.foreignSourceMark = { ...s.foreignSourceMark!, sourceMissing: true };
+      s.ifcSource = null;
+    });
+    assert.equal(await backup(), null);
+    assert.equal(browser.downloads.length, 2);
+  } finally { browser.dispose(); }
+});
+
 await check('download: twee volledige heropeningen, bron/doel/kenmerk blijven bij openen', async () => {
   const { store } = await openInStore(bytes), browser = browserDownload();
   try {
@@ -422,6 +607,8 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
     try {
       const store = kind === 'nieuw' ? (await openInStore(bytes)).store : await openAt({ kind: 'site', id: 'bron' });
       if (kind !== 'nieuw') store.setState(s => { s.siteFileVersion = kind === 'zonder-basis' ? null : 'v1'; });
+      const main = store.getState();
+      if (kind === 'nieuw') main.duplicateDocument(undefined, true);
       const id = longer(store), duration = store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration;
       const before = preserved(store), expected = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), before.source!);
       clearNotices(store);
@@ -439,6 +626,28 @@ for (const kind of ['nieuw', 'versie', 'conflictkopie', 'zonder-basis'] as const
       assert.equal(store.getState().foreignSourceMark!.sha256, hash(output));
       assert.equal(hash(store.getState().ifcSource!.bytes), hash(output));
       assert.equal(store.getState().isDirty, false);
+      if (kind === 'nieuw') {
+        const browser = browserDownload();
+        try {
+          const promotion = store.getState().prepareVariantPromotion();
+          assert(promotion, 'een op de site bewaarde variant hoort nog bij hetzelfde model');
+          assert((await promotion.backup())?.apply());
+          const adopted = store.getState();
+          assert(adopted.ifcSource === main.ifcSource);
+          assert.equal(adopted.siteFileId, main.siteFileId);
+          assert.equal(adopted.tasks.find(t => t.id === id)!.time.scheduleDuration, duration);
+          adopted.switchDocument(promotion.variantId);
+          store.getState().updateTask(id, { name: 'Lokale variant' });
+          setSiteSaveAsker(async () => ({ kind: 'local' }));
+          await store.getState().saveFileAs();
+          assert.equal(store.getState().siteFileId, 'nieuw');
+          assert.equal(store.getState().isDirty, true);
+          assert.equal(requests.length, 1);
+          assert.equal(browser.downloads.length, 2);
+          const local = await openForeign(new Uint8Array(await browser.downloads[1].arrayBuffer()));
+          assert.equal(local.tasks.find(t => t.id === id)!.name, 'Lokale variant');
+        } finally { browser.dispose(); }
+      }
     } finally { delete win.openaecHost; resetSiteAskers(); }
   });
 }
@@ -714,19 +923,99 @@ for (const format of ['csv', 'mspdi', 'p6', 'xer', 'progress-xlsx'] as const) aw
   assert.deepEqual(ordinary, withoutSentence(ordinary), 'gewoon document: geen zin');
 });
 
-// Review van #1002 (BLOKKEERT 1): MS Project XML met een kostenresource en een kritieke drempel in uren geeft vijf meldingen,
-// meer dan de store tegelijk toont (`MAX_NOTIFICATIONS`). Wat de planner na afloop ziet, draagt de zin precies één keer.
-await check('export mspdi met vijf meldingen: na afloop staat de zin er nog, precies één keer', async () => {
+await check('export mspdi met meerdere verliezen: alleen-planningzin blijft één keer in het verslag', async () => {
   const { store } = await openInStore(bytes);
   store.getState().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
   store.getState().setProject({ schedulingOptions: { criticalDefinition: { mode: 'totalFloat', thresholdHours: 2 } } });
-  const shown = new Set<string>();
-  const stop = store.subscribe(now => { for (const n of now.ui.notifications) shown.add(n.id); });
+  const final = await exportNotices(store, 'mspdi');
+  const keys = final.flatMap(n => [n.key, ...n.lines]);
+  assert.deepEqual(keys.filter(key => key === PLAN_ONLY_EXPORT), [PLAN_ONLY_EXPORT], 'de zin precies één keer');
+  const report = final.find(n => n.lines.includes(PLAN_ONLY_EXPORT));
+  for (const key of ['notifications.exportCostResourcesLost', 'notifications.exportCriticalHoursLost'] as const) {
+    assert.equal(keys.filter(visible => visible === key).length, 1, key);
+    assert(report && [report.key, ...report.lines].includes(key), `${key} staat in hetzelfde verslag`);
+  }
+});
+
+await check('CSV-export van een gebouwmodel houdt na een verliesloze herhaling alleen download en alleen-planningzin', async () => {
+  const { store } = await openInStore(bytes);
+  store.setState(s => {
+    s.baselines = [];
+    s.assignments = [];
+    for (const task of s.tasks) {
+      task.constraint = undefined;
+      task.constraint2 = undefined;
+    }
+  });
+  const id = store.getState().addTask({ name: 'Tijdelijke notitie' });
+  assert(id);
+  store.getState().updateTask(id, { notes: [{ id: 'tijdelijk', text: 'Wordt niet meegenomen', done: false }] });
+  clearNotices(store);
+  const browser = browserDownload();
   try {
-    const final = await exportNotices(store, 'mspdi');
-    assert(shown.size > (await import('@/state/slices/uiSlice')).MAX_NOTIFICATIONS, `meer meldingen dan de grens (${shown.size})`);
-    assert.deepEqual(final.flatMap(n => [n.key, ...n.lines]).filter(key => key === PLAN_ONLY_EXPORT), [PLAN_ONLY_EXPORT], 'de zin precies één keer');
-  } finally { stop(); }
+    const first = await store.getState().exportAs('csv');
+    assert(first.ok && first.warnings.some(w => w.categories.includes('notes')));
+    const previous = store.getState().ui.notifications.find(n => n.messageKey === 'notifications.exportDataLoss');
+    assert(previous);
+    assert(previous.detailLines?.some(line => line.messageKey === PLAN_ONLY_EXPORT));
+    store.getState().updateTask(id, { notes: [] });
+    const done = await store.getState().exportAs('csv');
+    assert(done.ok && !done.cancelled);
+    assert.deepEqual(done.warnings, []);
+    assert.equal(browser.downloads.length, 2);
+    const final = store.getState().ui.notifications;
+    assert(!final.some(n => n.messageKey === 'notifications.exportDataLoss'), 'het oude verlies verdwijnt');
+    const saved = final.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.equal(saved.length, 1, 'één downloadbevestiging');
+    assert.deepEqual(saved[0]?.detailLines ?? [], []);
+    assert.deepEqual(final.filter(n => n.messageKey !== 'notifications.savedViaDownload').map(n => n.messageKey), [PLAN_ONLY_EXPORT]);
+  } finally { browser.dispose(); }
+});
+
+await check('CSV gevolgd door volledige IFC-export houdt de eerdere alleen-planningwaarschuwing', async () => {
+  const model = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/model-ifc4x3.ifc')));
+  const { store } = await openInStore(model);
+  assert(store.getState().addTask({ name: 'Taak bij het gebouwmodel' }));
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const csv = await store.getState().exportAs('csv');
+    assert(csv.ok && !csv.cancelled);
+    assert.deepEqual(csv.warnings, []);
+    const result = await store.getState().exportAs('ifc');
+    assert(result.ok && !result.cancelled);
+    assert.deepEqual(browser.names.map(name => name.slice(name.lastIndexOf('.'))), ['.csv', '.ifc']);
+    const full = new Uint8Array(await browser.downloads[1].arrayBuffer());
+    assert.deepEqual(mergeProblems(model, full), []);
+    const notices = store.getState().ui.notifications;
+    const saved = notices.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.deepEqual(saved.map(n => n.params?.name), [browser.names[1]]);
+    assert(!saved.some(n => n.detailLines?.some(l => l.messageKey === PLAN_ONLY_EXPORT)));
+    assert.equal(notices.flatMap(n => [n, ...(n.detailLines ?? [])])
+      .filter(n => n.messageKey === PLAN_ONLY_EXPORT).length, 1, 'de waarschuwing van CSV blijft zichtbaar');
+  } finally { browser.dispose(); }
+});
+
+await check('CSV, Opslaan als en MS Project XML: nieuwste download blijft naast beide verliesverslagen', async () => {
+  const { store } = await openInStore(new Uint8Array(readFileSync(join(root, 'public/examples/03-kantoorgebouw-zuidas.ifc'))));
+  const id = store.getState().addTask({ name: 'Taak voor twee exports' });
+  assert(id);
+  store.getState().updateTask(id, { notes: [{ id: 'export-note', text: 'Notitie', done: false }] });
+  clearNotices(store);
+  const browser = browserDownload();
+  try {
+    const csv = await store.getState().exportAs('csv');
+    assert(csv.ok && !csv.cancelled && csv.warnings.length > 0);
+    await store.getState().saveFileAs();
+    const xml = await store.getState().exportAs('mspdi');
+    assert(xml.ok && !xml.cancelled);
+    assert.deepEqual(browser.names.map(name => name.slice(name.lastIndexOf('.'))), ['.csv', '.ifc', '.xml']);
+    const notices = store.getState().ui.notifications;
+    const saved = notices.filter(n => n.messageKey === 'notifications.savedViaDownload');
+    assert.deepEqual(saved.map(n => n.params?.name), [browser.names[2]], 'de bevestiging toont de laatste download');
+    assert(notices.some(n => n.messageKey === 'notifications.exportDataLoss' && n.params?.format === 'CSV'));
+    assert(notices.some(n => n.messageKey === 'notifications.exportDataLoss' && n.params?.format === 'MSPDI'));
+  } finally { browser.dispose(); }
 });
 
 for (const cause of ['flag-uit', 'sourceMissing', 'mergeweigering'] as const) await check(`IFC-export ${cause}: nul bytes vóór kiezer`, async () => {

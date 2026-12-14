@@ -247,10 +247,8 @@
   "projectInfo": {
     "title": "Definições do projeto",
     "name": "Nome do projeto",
-    "number": "Número do projeto",
     "description": "Descrição",
     "author": "Autor",
-    "company": "Empresa",
     "startDate": "Data de início",
     "endDate": "Data de fim",
     "defaultWorkRule": "Tipo de tarefa padrão",

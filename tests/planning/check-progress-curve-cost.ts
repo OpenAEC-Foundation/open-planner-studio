@@ -871,7 +871,7 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   eq('ronde 9: schatting', r.plannedEstimate, true);
   near('ronde 9: na 4 van 12 werkuren 50 van 150', r.cost?.planned, 50);
   near('ronde 9: bewaarde verdeling geeft hetzelfde', computeProgressCurve(ctx, costOptions(ctx)).cost?.planned, 50);
-  near('ronde 9: werkdagen houden hun dagtelling', computeProgressCurve(legacy).plannedPct, 50);
+  near('ronde 9: de curve naar duur telt werkminuten, 4 van 12 werkuren', computeProgressCurve(legacy).plannedPct, 33.3);
 }
 
 {

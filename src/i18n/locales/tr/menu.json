@@ -246,10 +246,8 @@
   "projectInfo": {
     "title": "Proje ayarları",
     "name": "Proje adı",
-    "number": "Proje numarası",
     "description": "Açıklama",
     "author": "Yazar",
-    "company": "Şirket",
     "startDate": "Başlangıç tarihi",
     "endDate": "Bitiş tarihi",
     "defaultWorkRule": "Varsayılan görev türü",

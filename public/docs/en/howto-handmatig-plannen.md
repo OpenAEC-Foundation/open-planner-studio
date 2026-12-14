@@ -19,6 +19,8 @@ The routes to *Manual*:
 - Tick *Manually scheduled* in the *Properties* panel (one task).
 - Turn on the *Manually scheduled* column under *Planning* in the table. An empty cell means automatic, also when you paste.
 
+The start, duration and finish of a manual task stay together. Type or paste another finish and the duration adjusts. Change the duration or the start and the finish moves along, keeping the duration.
+
 Automatic again: choose *Planning › Scheduling mode › Auto*, or *Scheduling mode › Auto schedule* in the context menu, or clear the tick. After **Calculate** the task follows its relationships, constraints and calendar again. Its start remains the starting point, its duration sets the finish.
 
 Switching a selection is one step: *Undo* (Ctrl+Z) reverts all tasks at once.

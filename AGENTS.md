@@ -125,7 +125,11 @@ Workflows outside `verify` (depth: `ci-release` and `mcp` rules): `headless-api.
 `mcpb.yml` (builds the Claude Desktop bundle and checks its manifest with the pinned official `mcpb validate`),
 `windows-sign-check.yml` / `macos-sign-check.yml` (prove signing on a PR, without a tag), `appimage-im-check.yml`
 (builds only the AppImage and checks it ships the IBus/Fcitx input-method modules, issue #764; `release.yml` runs the
-same `scripts/check-appimage-im-modules.sh` before publishing), `mcp-real-app.yml` (MCP
+same `scripts/check-appimage-im-modules.sh` before publishing), `web-image.yml` (the self-hosted web app image,
+`deploy/web/`: on a PR that touches it, `package.json`, the lockfile, `vite.config.ts` or `index.html` it builds the
+image for `/` and `/planner/` and runs `deploy/web/smoke.mjs --browser`; after every release, `workflow_run` on
+*Build and Release*, it builds the release tag and pushes `ghcr.io/openaec-foundation/open-planner-studio:<version>`
+and `latest` for amd64 + arm64, apart from the release gate; docs `docs/self-hosting.md`), `mcp-real-app.yml` (MCP
 bridge tests against the real Rust bridge), `rust-tests.yml` (`cargo test place_file` on Ubuntu 22.04, macOS and
 Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand). Docs: `docs/release-verificatie.md`, `docs/mcp-verificatie.md`.
 
@@ -329,7 +333,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   Other inputs retain main's data-section rule (knownbug 1061); broken headers
   outside that exact template are unreadable as targets. Original bytes/positions and strict DATA scanning remain.
   Other foreign-content write routes stay blocked.
-- **IFC 4.3 is the native format**; there is no JSON project format, except IFCX behind the feature flag `ifcx` (#804
+- **IFC 4.3 is the native format**; there is no JSON project format, except IFCX (#804
   phase 3, below). New domain data must round-trip through
   `ifcWriter`/`ifcReader`, or it is gone after saving. CSV/MSPDI/P6/`.mpp`/`.xer` are adapters. The file schema is
   per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Text is read with
@@ -340,13 +344,11 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   old OPS header counts as well-formed); when no reading gives complete record boundaries, opening refuses
   (`onduidelijke-tekstgrenzen`) instead of showing part of the schedule. Route:
   `docs/ifc-round-trip.md`; depth in the `tauri-ifc` rule.
-- **IFCX behind the flag `ifcx` (#804 phase 3, F3-4).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
+- **IFCX (#804 phase 3, F3-4; on for everyone since the flag `ifcx` was removed, December 2026).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
   `classifyIfcx`, profile in `docs/ifcx-profiel.md`) imports nothing from `src/state/` and reaches no store, slice,
   component or hook (`verify:store-boundaries`); the load boundary it shares with the app (`documentDataFromImport`,
-  `buildWriteIFCInput`) lives in `src/services/documentData.ts`. Only with the flag the registry knows the format `ifcx`
-  (`FormatReadOptions.ifcx`). The app's open routes (dialog, Recent, site, drop, launch files, MCP import and
-  external links, dev link) take their options from `readOptionsFor(flags)`; the launch route passes only its `ifcx`
-  part on, and the dev bridge (`window.__OPS__`) builds `{ ifcx: true }` itself, both only with the flag on. One name
+  `buildWriteIFCInput`) lives in `src/services/documentData.ts`. The registry always knows the format `ifcx`, also in
+  the headless MCP server. One name
   rule, `isIfcxName` (a name without a dot is never IFCX), serves the registry and the write routes. **Rule F: the
   format is a property of the document.** The reader that opened the file records it (`fileFormat` in
   `DOCUMENT_FIELDS`, default `ifc`), and for IFCX also the read version (length and SHA-256 of the read bytes) as
@@ -354,14 +356,11 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `recoveryIfcx.ts`). The #1174 version guard always applies to an IFCX document, also with `ifcForeignContent` off;
   for a document read as STEP it stays as on main (`versionGuarded` in `src/state/versionGuard.ts`, the one place).
   The name of a target never decides the format of an existing document: a document read as STEP writes STEP, also
-  when it is called `.ifcx`. A write attempt fixes the document format and the flags at its start (`outputFormat` in
-  `src/state/ifcxGuard.ts`, from the state it captures); a flag switch counts from the next attempt. An IFCX document
-  writes IFCX to its own target with the flag on and refuses with it off (`ifcxWriteBlocked`, one notice); Save As
-  then writes STEP to a name on `.ifc`. A new target gets a name in the written format (`nameWithFormat`); in the
+  when it is called `.ifcx`. A write attempt fixes the document format at its start (`fileFormat` of the state it
+  captures). An IFCX document writes IFCX to its own target; Save As on the desktop offers both file types. A new target gets a name in the written format (`nameWithFormat`); in the
   browser an IFCX document writes a new target only as a download, like a merge (the save picker has already emptied
   an existing file). A STEP write (export, `planner_export_ifc` with `overwrite: true`, dev bridge) to the file of an
-  open IFCX document refuses (`isOpenIfcxFile`), and `planner_export_ifc` refuses a `.ifcx` path while names follow the
-  format. An IFCX writer job runs only in the save worker (no main-thread fallback; without a worker the existing save
+  open IFCX document refuses (`isOpenIfcxFile`), and `planner_export_ifc` refuses a `.ifcx` path. An IFCX writer job runs only in the save worker (no main-thread fallback; without a worker the existing save
   error); an existing target that is not the own known version is classified by the worker (`classifyIfcx`), and only
   an own IFCX, an empty file or a new name may be replaced. A refusal of the core (`IfcxWriteRefusedError`, also across
   the worker) is one notice; Auto-save does not compute the same refused content again. Proof: `check-ifcx-app.ts`.
@@ -681,9 +680,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   never edited by hand (`wiki` skill).
 - **Releases**: only via the `release` skill; a `v*` tag is irreversible and rolls out to all users
   (updater + Snap Store). The weekly job on aia09-mp50 runs that skill automatically,
-  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 07:00
-  (owner, 2026-11-07) and has no end time: it continues until done, and only a real blocker stops it
-  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 01:00) and Sunday still apply.
+  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 00:01 Europe/Amsterdam
+  (owner, 2026-12-12) and has no end time: it continues until done, and only a real blocker stops it
+  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 00:01 for releases) and Sunday still apply.
   When you tell a reporter in an issue comment when a fix ships, name the date of the next Monday release,
   checked against today's date (`date`). Green main CI, a green
   last browser run (since Friday 22:00) and the release gates are mandatory. Resume unfinished work for the latest tag before checking for new
@@ -697,6 +696,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
   Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
   around it (2026-11-28); the release script waits for that status before it squashes the release PR.
+  During the release, a temporary required status `ops-release/<uuid>` holds other merges to main.
+  Only the release script clears it. Leave waiting PRs alone. Recovery is in the release reference.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
   (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.
@@ -775,7 +776,7 @@ Design docs: start at `docs/superpowers/README.md` — read them as *why*, not a
 | CPM solver / calendar engine | `src/engine/scheduler/`, `src/engine/calendar/` |
 | Canvas renderer | `src/engine/renderer/` |
 | IFC read/write | `src/services/ifc/ifcReader`, `ifcWriter` |
-| IFCX (flag `ifcx`) | core `src/services/ifc/ifcx/`, load boundary `src/services/documentData.ts`, reader `src/services/ifc/ifcxOpen.ts`, document format `fileFormat` + `src/state/ifcxGuard.ts`, version guard `src/state/versionGuard.ts` |
+| IFCX | core `src/services/ifc/ifcx/`, load boundary `src/services/documentData.ts`, reader `src/services/ifc/ifcxOpen.ts`, document format `fileFormat` + `src/state/ifcxGuard.ts`, version guard `src/state/versionGuard.ts` |
 | File I/O (Tauri↔web↔site) | `src/services/fileAccess/` (+ `recentFiles.ts`; site contract `siteHost.ts`) |
 | Auto-save / recovery | `src/hooks/useAutoSave.ts`, `src/services/recovery/recoveryStore.ts` |
 | Rust commands (thin) | `src-tauri/src/commands/mod.rs` (`install_kind`), `src-tauri/src/commands/place_file.rs` (`place_file_exclusive`), `src-tauri/src/mcp_bridge.rs` (`mcp_bridge_start`/`mcp_bridge_stop`) |

@@ -88,6 +88,7 @@ test('Gantt bodydrag wijzigt de datum en Ctrl+Z herstelt exact één handeling',
   const msBefore = await milestoneTime();
   expect(msBefore.duration).toBe(0);
   const msUndoBefore = (await state(page)).undoDepth;
+  const originalMilestonePoint = await barPoint(page, milestoneId);
   for (const edge of ['body', 'right'] as const) {
     const msPoint = await barPoint(page, milestoneId, edge);
     await page.mouse.move(msPoint.x - (edge === 'right' ? 1 : 0), msPoint.y);
@@ -101,6 +102,9 @@ test('Gantt bodydrag wijzigt de datum en Ctrl+Z herstelt exact één handeling',
     expect((await state(page)).undoDepth).toBe(msUndoBefore + 1);
     await page.keyboard.press('Control+z');
     await expect.poll(() => milestoneTime()).toEqual(msBefore);
+    await expect.poll(() => page.evaluate(id => window.__OPS__!.gantt.taskBarPoint(id), milestoneId), {
+      message: 'na undo staat de getekende mijlpaal weer op de oorspronkelijke plek',
+    }).toEqual(originalMilestonePoint);
   }
   const msPoint = await barPoint(page, milestoneId);
   await page.mouse.move(msPoint.x, msPoint.y);

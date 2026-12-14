@@ -247,10 +247,8 @@
   "projectInfo": {
     "title": "Impostazioni progetto",
     "name": "Nome del progetto",
-    "number": "Numero del progetto",
     "description": "Descrizione",
     "author": "Autore",
-    "company": "Azienda",
     "startDate": "Data di inizio",
     "endDate": "Data di fine",
     "defaultWorkRule": "Tipo di attività predefinito",

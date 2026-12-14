@@ -1,11 +1,6 @@
 {
   "title": "Rapportage",
   "summary": "Overzicht",
-  "tasks": "Taken:",
-  "leafTasks": "Bladtaken:",
-  "critical": "Kritiek:",
-  "relations": "Relaties:",
-  "settings": "Instellingen",
   "paper": "Papier:",
   "orientation": "Oriëntatie:",
   "landscape": "Liggend",
@@ -15,23 +10,13 @@
   "showDependencies": "Afhankelijkheden",
   "showWeekends": "Weekenden",
   "showLegend": "Legenda",
-  "showTaskNames": "Taaknamen op staafjes",
-  "showCompletion": "Voltooiing tonen",
-  "truncateTaskNames": "Taaknamen afkappen",
   "taskNameColumnWidthHint": "De naamkolom past zich aan de langste taaknaam aan",
   "showBaselineOverlay": "Baseline-overlay tonen",
-  "autoFit": "Auto-fit op papier",
-  "zoom": "Zoomen:",
   "repeatHeader": "Kop op elke pagina herhalen",
   "repeatFooter": "Voet op elke pagina herhalen",
   "reportFontFamilyLabel": "Lettertype:",
   "timelineColumns_one": "{{count}} pagina",
   "timelineColumns_other": "{{count}} pagina's",
-  "company": "Bedrijf:",
-  "companyPlaceholder": "Bedrijfsnaam",
-  "author": "Auteur:",
-  "print": "Afdrukken...",
-  "exportPDF": "Exporteer PDF",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "resourcediagram",
@@ -62,11 +47,11 @@
     "completion": "Voltooid",
     "relationStyle": "Bepalend / niet-bepalend",
     "categoriesMore_one": "… en {{count}} categorie meer",
-    "categoriesMore_other": "… en nog {{count}} categorieën"
+    "categoriesMore_other": "… en nog {{count}} categorieën",
+    "wbsLevel": "WBS-niveau {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Eenh./d",
     "curve": "Curve",
     "taskName": "Taaknaam",
     "start": "Start",
@@ -91,6 +76,7 @@
   },
   "variance": {
     "title": "Variance-rapport",
+    "withBaseline": "Variance-rapport — {{name}}",
     "baselineStart": "Baseline start",
     "baselineFinish": "Baseline einde",
     "currentStart": "Huidige start",
@@ -104,7 +90,8 @@
     "status_new": "Nieuw",
     "status_dropped": "Vervallen",
     "noBaseline": "Geen actieve baseline — sla een baseline op of kies er een als actief.",
-    "projectEndDelta": "Projecteinde: {{delta}} werkdagen",
+    "projectEndDelta_one": "Projecteinde: {{delta}} werkdag",
+    "projectEndDelta_other": "Projecteinde: {{delta}} werkdagen",
     "total": "Taken",
     "lateCount": "Later",
     "earlyCount": "Eerder"
@@ -140,15 +127,14 @@
   "statusLine_statusDate": "Statusdatumlijn",
   "statusLine_progress": "Voortgangslijn",
   "statusLineHint": "Stel eerst een statusdatum in",
-  "followView": "Volg weergave (filter, groepering, sortering)",
   "statusDateLabel": "Statusdatum",
   "progressDateLabel": "Voortgangsdatum",
   "resourceGantt": {
     "pageBreakPerResource": "Elke resource op een nieuwe pagina",
     "includeUnassigned": "Taken zonder resource meenemen",
     "groupByType": "Groeperen op resourcetype",
-    "showAssignmentColumns": "Eenheden/dag en curve tonen",
-    "columnsDropped": "De kolommen Eenh./d en Curve zijn weggelaten: de tabel liet te weinig ruimte voor de tijdlijn over. Meer ruimte geeft groter of liggend papier, een kleinere lettergrootte of een smallere tabel.",
+    "showAssignmentColumns": "Kolommen {{units}} en {{curve}} tonen",
+    "columnsDropped": "De kolommen {{units}} en {{curve}} zijn weggelaten: de tabel liet te weinig ruimte voor de tijdlijn over. Meer ruimte geeft groter of liggend papier, een kleinere lettergrootte of een smallere tabel.",
     "emptyPeriod": "Geen taken in de eigen periode — kies andere datums of zet Eigen periode uit.",
     "outsidePeriod": "Buiten de periode:",
     "empty": "Geen resourcetoewijzingen — wijs eerst resources toe aan taken.",
@@ -380,7 +366,6 @@
     "resourceAssignments": {
       "title": "Resourcetoewijzingen",
       "resource": "Resource",
-      "units": "Eenh./dag",
       "resources": "Resources",
       "assignments": "Toewijzingen",
       "unassigned": "Taken zonder resource",
@@ -400,7 +385,10 @@
       "elements": "WBS-elementen",
       "activitiesLabel": "Activiteiten",
       "levelSubtitle": "Tot en met niveau {{level}}",
-      "empty": "Geen WBS-elementen."
+      "empty": "Geen WBS-elementen.",
+      "plannedCost": "Geplande kosten",
+      "incompleteCost": "* Tarief of bedrag ontbreekt. Alleen bekende kosten zijn opgeteld.",
+      "unavailableHours": "† Toegewezen uren konden niet worden berekend. Alleen bekende kosten zijn opgeteld."
     },
     "progressCurve": {
       "title": "Voortgangscurve",
@@ -638,14 +626,28 @@
       "gridPages_other": "{{count}} pagina's: {{cols}} naast elkaar, {{rows}} onder elkaar"
     },
     "headerFooter": {
-      "company": "Bedrijfsnaam in de kop",
-      "companyHint": "Alleen voor dit rapport. De projectgegevens blijven gelijk.",
+      "company": "Bedrijf",
       "author": "Auteur (uit het project)",
       "repeat": "Op elke pagina",
       "summaryEvery": "Kop en voet op elke pagina",
       "summaryHeaderOnly": "Kop op elke pagina, voet één keer",
       "summaryFooterOnly": "Voet op elke pagina, kop één keer",
-      "summaryOnce": "Kop en voet één keer"
+      "summaryOnce": "Kop en voet één keer",
+      "contact": "Contactgegevens",
+      "logo": "Logo",
+      "logoPosition": "Plaats van het logo",
+      "logoPositions": {
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "logoSize": "Grootte van het logo",
+      "logoSizes": {
+        "small": "Klein",
+        "medium": "Middel",
+        "large": "Groot"
+      },
+      "houseStyleHint": "Bedrijf, logo en contactgegevens komen uit het project.",
+      "editHouseStyle": "Huisstijl bewerken"
     },
     "export": {
       "button": "PDF exporteren",

@@ -80,8 +80,8 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 ## Resources
 
 - **Assigned resources** — the names of the assigned resources, separated by commas. Editable: adding a name assigns the resource with 1 unit per day, removing a name removes the assignment. Read-only on a milestone or summary task.
-- **Assignment units per day** — the units per resource, as `Name: 1; Name: 0.5`, with at most two decimals. The stored value stays exact. Editable on a task with assignments.
-- **Planned units per day** — the planned rate per resource, as `Name: 1.11`, with at most two decimals, like *Assignment units per day*. Only for an assignment from Primavera P6 with a different remaining rate; *Assignment units per day* then shows the remaining rate. Read-only.
+- **Units** — the units per resource, as `Name: 1; Name: 0.5`, with at most two decimals. The stored value stays exact. Editable on a task with assignments.
+- **Planned units** — the planned rate per resource, as `Name: 1.11`, with at most two decimals, like *Units*. Only for an assignment from Primavera P6 with a different remaining rate; *Units* then shows the remaining rate. Read-only.
 - **Assignment curve** — the curve per resource, as `Name: Uniform`. Editable on a task with assignments.
 - **Work window start** and **Work window finish** — the work window per resource, from an imported file, as `Name: date`. Read-only.
 - **Planned work (hours)** and **Actual work (hours)** — the planned and actual work per resource in hours, as `Name: 617.14`, with at most two decimals, from an imported file. Read-only.
@@ -122,7 +122,7 @@ See [Calculation options and conventions](docs://ref-rekenopties-en-conventies).
 For each baseline of the project, columns are added, with the name of the baseline in front of the column name (`<baseline> — Scheduled start`). They are read-only. A task that is not in the baseline shows a dash with the tooltip *Not present in this baseline*.
 
 - **Scheduled start**, **Scheduled finish** and **Duration** — the start, the finish and the duration as the baseline recorded them.
-- **Start variance** and **Finish variance** — the number of working days between the baseline and the displayed start or finish, in the calendar of the project; positive if the task is later.
+- **Start variance** and **Finish variance** — the working time between the baseline and the displayed start or finish, in working days with one decimal, in the calendar of the project; positive if the task is later. They count working minutes, not dates: three hours later on the same day is +0.4 at 8 hours per day. A baseline date without a time counts as the start of the day (start) or the end of the day (finish).
 - **Duration variance** — the current duration minus the duration in the baseline, in working days. Progress does not change the planned duration: a task planned at 2 working days that took 3 has a finish variance of +1 and a duration variance of 0.
 
 ## Custom

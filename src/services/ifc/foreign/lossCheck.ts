@@ -101,7 +101,7 @@ import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
 import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
-import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
+import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
@@ -109,12 +109,14 @@ import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
 import { parsedJson } from '../jsonMembers';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { hasOwnOrigin, isOwnBaselineHead, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
+import { normalizeContact } from '@/utils/houseStyle';
+import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, type AddressType } from './organizationAddresses';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -126,6 +128,8 @@ import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
 import { foreignSourceTextCoding } from '../stepTextCoding';
 import { planningRepairChoices } from './planningRepairChoices';
+import { calendarExceptionRefs, workingExceptionIdListMatches } from '../workingExceptionIds';
+import { lookupOfStepTokens, type StepLookup } from '../workTimeRead';
 
 export function stepIdsInWriterText(line: OutLine): number[] | undefined {
   if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
@@ -550,7 +554,8 @@ interface Pairing {
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
  *  normalisatie `id`; een eigen owner history naast een gedeelde van de bron). */
-const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+
+const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
 /**
  * Paar de P-stukken van de bron met `lines`. `exactAssignments(pset)`: mogen de properties van deze `OPS_Assignments` op
@@ -1077,7 +1082,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
     if (type === 'IFCOWNERHISTORY') return o === ownerOut;
     if (type === 'IFCAPPLICATION') return o === ownApp;
-    return fixed.has(sid(s)) && !isBaselineHead(index, s);
+    return fixed.has(sid(s)) && !isOwnBaselineHead(index, s);
   };
   /** GlobalId van een eigen hulpstuk (besluit 1): het stuk is P, heeft geen vast id, heeft eigen herkomst, en geen stuk dat
    *  niet P is, wijst ernaar (de inkomende verwijzingen uit de index). De toets gaat dat zelf na. */
@@ -1141,14 +1146,18 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const xs = textIdList(a, q => stepText(q));
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
-    return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
+    const lookup = indexLookup(index);
+    const exceptions = calendarExceptionsOf(index, s, lookup);
+    if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
+    return workingExceptionIdListMatches(xs.map(String), ys, exceptions, lookup, id => allowed(index.chunkOf(id)));
   };
 
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
-    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     if (unordered) {
@@ -1169,7 +1178,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
         j++;
       }
     }
-    if (xs.length === 0) return a === b;
+    if (all.length === 0) return a === b;
     if (ys.length === xs.length) return true;
     if (unordered) return false;
     if (!hasOwnOrigin(index, s)) return false;
@@ -1239,8 +1248,9 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
     // Een slot dat alleen de nieuwe lay-out heeft, moet leeg zijn (of (b) zet er `$` terug).
     // (Properties die een eigen pset erbij krijgt: zie `sameMembers`.)
+    const refilled = ANY_SOURCE_ARITY.has(type) && type !== 'IFCWORKCALENDAR' && lostPredefinedType(a) ? WORK_CONTROL_SLOT.predefinedType : -1;
     for (let j = 0; j < b.length; j++) {
-      if (!covered.has(j) && b[j].trim() !== '$') push({ chunk: s, arg: j, source: '', out: b[j].trim(), slotless: 'uitvoer', outArg: j });
+      if (!covered.has(j) && j !== refilled && b[j].trim() !== '$') push({ chunk: s, arg: j, source: '', out: b[j].trim(), slotless: 'uitvoer', outArg: j });
     }
   }
 
@@ -1291,7 +1301,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u]) continue;
+    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
@@ -1604,6 +1614,8 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
   const pa = domain.project as unknown as Record<string, unknown>;
   const pb = pristine.project as unknown as Record<string, unknown>;
   for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) if (json(pa[k]) !== json(pb[k])) keys.add(`project.${k}`);
+  const contactA = normalizeContact(domain.project.contact), contactB = normalizeContact(pristine.project.contact);
+  for (const k of CONTACT_FIELDS) if (json(contactA?.[k]) !== json(contactB?.[k])) keys.add(`project.contact.${k}`);
   // `baselineOrphanGuids` is geen planning maar wat de lezer voor een weesrij aannam (PR 12e); de baselines zelf tellen hier wel.
   const skip = new Set(['tasks', 'sequences', 'resources', 'assignments', 'calendar', 'resourceCalendars', 'project', 'ifcSource', 'writeMode',
     'baselineOrphanGuids', 'baselineRawOrphanTaskGuids']);
@@ -1618,7 +1630,7 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
 function objectKey(input: LossCheckInput, c: number): string | undefined {
   const o = input.bySource.get(Number(input.index.id(c)));
   if (o && OBJECT_KINDS.has(o.kind)) return `${o.kind}:${o.id}`;
-  if (!o && input.fixed.has(Number(input.index.id(c))) && isBaselineHead(input.index, c)) return 'baselines';
+  if (!o && input.fixed.has(Number(input.index.id(c))) && isOwnBaselineHead(input.index, c)) return 'baselines';
   return undefined;
 }
 
@@ -1700,6 +1712,8 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.wbsAutoNumber]: ['wbsAutoNumber'],
   [PROP.ProjectSettings.DefaultTaskDurationUnit]: ['defaultTaskDurationUnit'],
   [PROP.ProjectSettings.DefaultWorkRule]: ['defaultWorkRule'],
+  [PROP.ProjectSettings.ShowContractWeeks]: ['showContractWeeks'],
+  [PROP.ProjectSettings.ContractStartDate]: ['contractStartDate'],
   [PROP.ProjectSettings.StatusDate]: ['statusDate'],
   [PROP.ProjectSettings.ProgressMode]: ['progressMode'],
   [PROP.ProjectSettings.ProjectStartDate]: ['startDate'],
@@ -1717,6 +1731,8 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.Author]: ['author'],
   [PROP.ProjectSettings.Organization]: ['company'],
   [PROP.ProjectSettings.ProjectDataInSettings]: ['author', 'company'],
+  [PROP.ProjectSettings.LogoFormat]: ['logo'],
+  [PROP.ProjectSettings.LogoData]: ['logo'],
 };
 
 /**
@@ -1899,7 +1915,7 @@ function o1Context(input: LossCheckInput, p: Pairing, changed: ChangedScopes, ca
 }
 
 /** De keten van de owner history: auteur en bedrijf (`explainField`), voor elk object. */
-const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
 type ProjectExplainer = (ctx: O1Context, d: LossDiff, way: string) => string | false | undefined;
 
@@ -1994,7 +2010,7 @@ function explainImportProvenance(ctx: O1Context, d: LossDiff): string | undefine
   const relArgs = index.argTokens(rel) ?? [];
   const owners = index.refsAt(rel, 4);
   if (relArgs.length !== 6 || relArgs[2].trim() !== '$' || relArgs[3].trim() !== '$' || owners.length !== 1
-    || owners[0] < 0 || index.type(owners[0]) !== 'IFCWORKSCHEDULE' || isBaselineHead(index, owners[0])
+    || owners[0] < 0 || index.type(owners[0]) !== 'IFCWORKSCHEDULE' || isOwnBaselineHead(index, owners[0])
     || !input.fixed.has(Number(index.id(owners[0])))) return undefined;
   if (d.whole === 'ontbreekt') {
     if (d.chunk === flag || (members.length === 1 && (d.chunk === set || d.chunk === rel))) return 'importPristine vervalt';
@@ -2564,7 +2580,7 @@ function headsFollowBaselines(ctx: O1Context, d: LossDiff): boolean {
   const members = index.refsAt(s, 5);
   if (!line || members.some(c => c < 0)) return false;
   const isBaselineLine = (l: OutLine | undefined) => l?.type === 'IFCWORKSCHEDULE' && l.args[workControlSlots(l.args).predefinedType]?.trim() === '.BASELINE.';
-  const dropped = new Set(members.filter(c => input.fixed.has(Number(index.id(c))) && isBaselineHead(index, c) && !p.out.has(Number(index.id(c)))));
+  const dropped = new Set(members.filter(c => input.fixed.has(Number(index.id(c))) && isOwnBaselineHead(index, c) && !p.out.has(Number(index.id(c)))));
   if (dropped.size > removedBaselineCount(ctx)) return false;
   const kept = members.filter(c => !dropped.has(c));
   const out: number[] = [];
@@ -2617,9 +2633,13 @@ const SECOND_FORMS: readonly {
   readonly restored: (index: StepIndex, r: SlotRestore) => boolean;
   readonly follows: (ctx: O1Context, d: LossDiff) => boolean;
 }[] = [
-  { pset: PSET.Baselines, restored: (index, r) => isBaselineHead(index, r.chunk), follows: headsFollowBaselines },
+  { pset: PSET.Baselines, restored: (index, r) => isOwnBaselineHead(index, r.chunk) && !blankHeadStart(index, r), follows: headsFollowBaselines },
   { pset: PSET.TaskTypes, restored: (index, r) => index.type(r.chunk) === 'IFCTASK' && (r.outArg === 4 || r.outArg === 12), follows: typeNameFollowsDefinition },
 ];
+
+function blankHeadStart(index: StepIndex, r: SlotRestore): boolean {
+  return r.token.trim() === '$' && r.arg === workControlSlots(index.argTokens(r.chunk) ?? []).startTime;
+}
 
 /** Hoeveel baselines de planner wiste, tegenover de toestand bij openen. */
 function removedBaselineCount(ctx: O1Context): number {
@@ -2701,6 +2721,10 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
     return f ? `projectveld ${f} (${name})` : undefined;
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
+  if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
+    const slotField = ADDRESS_SLOT_FIELDS[type as AddressType][arg];
+    return field('contact') && (d.whole || (slotField !== undefined && field(`contact.${slotField}`))) ? 'contactgegevens' : undefined;
+  }
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
   // met de naam van die code).
@@ -2714,7 +2738,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   }
   if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && name === PROP.Project.TimeModel && psetNameOf(index, s) === PSET.Project
     && !input.domain.minuteModelPending) return 'minutenmodel';
-  const live = input.fixed.has(Number(index.id(s))) && !isBaselineHead(index, s);
+  const live = input.fixed.has(Number(index.id(s))) && !isOwnBaselineHead(index, s);
   if ((type === 'IFCPROJECT' || (type === 'IFCWORKPLAN' && live)) && arg === 2 && field('name')) return 'projectnaam';
   if ((type === 'IFCPROJECT' || (type === 'IFCWORKPLAN' && live)) && arg === 3 && field('description')) return 'projectomschrijving';
   // StartTime en FinishTime van het eigen werkplan en live-schema: de vroegste start en het laatste einde van de taken
@@ -2724,6 +2748,7 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4 && field('contact')) return 'contactgegevens';
   return undefined;
 }
 
@@ -2866,6 +2891,46 @@ function psetOwners(input: LossCheckInput, s: number): string[] {
   return keys;
 }
 
+function indexLookup(index: StepIndex): StepLookup {
+  return lookupOfStepTokens(id => {
+    const c = index.chunkOf(id);
+    return c >= 0 && index.isEntity(c) ? { type: index.type(c), args: index.argTokens(c) ?? [] } : undefined;
+  });
+}
+
+function emptiedWorkingExceptionIds(index: StepIndex, prop: number): boolean {
+  if (prop < 0 || index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.Calendar.WorkingExceptionIds) return false;
+  const ids = textIdList(index.argTokens(prop)?.[2] ?? '', stepText);
+  const lookup = indexLookup(index);
+  const exceptions = calendarExceptionsOf(index, prop, lookup);
+  return !!ids && !!exceptions && workingExceptionIdListMatches(ids.map(String), [], exceptions, lookup, () => []);
+}
+
+function emptiedCalendarMember(index: StepIndex, chunk: number): boolean {
+  if (emptiedWorkingExceptionIds(index, chunk)) return true;
+  const set = index.type(chunk) === 'IFCRELDEFINESBYPROPERTIES' ? index.refAt(chunk, 5) : chunk;
+  if (set < 0 || index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== PSET.Calendar) return false;
+  const members = index.refsAt(set, 4);
+  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c));
+}
+
+function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): string[] | undefined {
+  const calendars = new Set<number>();
+  for (let k = index.inStart(s); k < index.inEnd(s); k++) {
+    const pset = index.inSource(k);
+    if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.inArg(k) !== 4) continue;
+    for (let j = index.inStart(pset); j < index.inEnd(pset); j++) {
+      const rel = index.inSource(j);
+      if (rel < 0 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES' || index.inArg(j) !== 5) continue;
+      for (const owner of index.refsAt(rel, 4)) calendars.add(owner);
+    }
+  }
+  if (calendars.size !== 1) return undefined;
+  const calendar = [...calendars][0];
+  const record = calendar < 0 || index.type(calendar) !== 'IFCWORKCALENDAR' ? undefined : lookup(index.id(calendar));
+  return record && calendarExceptionRefs(record);
+}
+
 /** De naam van de pset die property `s` als lid heeft (de eerste), of ''. */
 function psetNameOf(index: StepIndex, s: number): string {
   for (let k = index.inStart(s); k < index.inEnd(s); k++) {
@@ -2875,12 +2940,6 @@ function psetNameOf(index: StepIndex, s: number): string {
   return '';
 }
 
-/** Is dit stuk de kop van een baseline (`IfcWorkSchedule` met `.BASELINE.`)? Die draagt haar eigen CreationDate. */
-function isBaselineHead(index: StepIndex, s: number): boolean {
-  if (index.type(s) !== 'IFCWORKSCHEDULE') return false;
-  const a = index.argTokens(s) ?? [];
-  return a[workControlSlots(a).predefinedType]?.trim() === '.BASELINE.';
-}
 
 /**
  * Een decimaal getal als exacte waarde (fixronde 4, BLOKKEERT 4): het teken, de cijfers zonder voorloop- en sluitnullen,

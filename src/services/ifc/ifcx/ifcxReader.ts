@@ -148,7 +148,10 @@ function assertValues(nodes: readonly IfcxNode[], legacyDocument: boolean): void
 function assertSchemas(schemas: unknown, nodes: readonly IfcxNode[], legacyDocument: boolean): void {
   const used = new Set<string>(nodes.flatMap(node => [...node.attributes.keys()]));
   const choice = schemaChoiceOf(nodes.flatMap(node => [...node.attributes]));
-  const [problem] = schemaDefinitionProblems(schemas, used, choice, legacyDocument);
+  const documentPath = nodes.find(node => node.attributes.has(ATTRIBUTE.document))?.path;
+  const problem = schemaDefinitionProblems(schemas, used, choice, legacyDocument)
+    .flatMap(found => (found.place.attribute !== ATTRIBUTE.document || found.place.path !== undefined ? [found]
+      : documentPath === undefined ? [] : [{ ...found, place: { ...found.place, path: documentPath } }]))[0];
   if (problem) throw thrown(problem);
 }
 

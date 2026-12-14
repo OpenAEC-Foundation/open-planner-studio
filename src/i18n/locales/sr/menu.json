@@ -247,10 +247,8 @@
   "projectInfo": {
     "title": "Подешавања пројекта",
     "name": "Назив пројекта",
-    "number": "Број пројекта",
     "description": "Опис",
     "author": "Аутор",
-    "company": "Компанија",
     "startDate": "Датум почетка",
     "endDate": "Датум завршетка",
     "defaultWorkRule": "Подразумевани тип задатка",

@@ -31,6 +31,7 @@ SCHEMAS = ['IFC4X3_ADD2', 'IFC4X3', 'IFC4']
 # `IFCxxx(`-token hier (of bij de getypeerde waarden) staat.
 OPS_ENTITIES = [
     'IfcPerson', 'IfcOrganization', 'IfcPersonAndOrganization', 'IfcApplication', 'IfcOwnerHistory',
+    'IfcPostalAddress', 'IfcTelecomAddress',
     'IfcSIUnit', 'IfcUnitAssignment', 'IfcCartesianPoint', 'IfcAxis2Placement3D',
     'IfcGeometricRepresentationContext', 'IfcProject',
     'IfcWorkPlan', 'IfcWorkSchedule', 'IfcWorkCalendar', 'IfcWorkTime', 'IfcRecurrencePattern',

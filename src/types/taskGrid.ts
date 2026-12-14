@@ -1,4 +1,4 @@
-import type { Baseline, BaselineTask } from '@/types/baseline';
+import type { Baseline, BaselineTask, VarianceSide } from '@/types/baseline';
 import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
@@ -142,7 +142,7 @@ export interface TaskColumnContext {
   externalLagHoursPerDay?: (ownTaskId: string) => number;
   workdayDurationMeasure?: boolean;
   numberLocale?: string;
-  signedWorkDaysBetween?: (fromIso: string, toIso: string) => number;
+  baselineVarianceDays?: (fromIso: string, toIso: string, side: VarianceSide) => number;
   baselineOldDay?: (task: Task, baselineTask: BaselineTask) => boolean;
   recordedMark?: (task: Task) => RecordedTaskMark;
   recordedUnrecordedAxes?: (task: Task) => readonly RecordedTaskAxis[];

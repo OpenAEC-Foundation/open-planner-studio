@@ -131,7 +131,7 @@ interface CreateTaskGridAdapterDomainInput {
   textDirection?: 'ltr' | 'rtl';
   effectiveHoursPerDay?: (task: Task) => number;
   effectiveCalendar?: TaskColumnContext['effectiveCalendar'];
-  signedWorkDaysBetween?: (fromIso: string, toIso: string) => number;
+  baselineVarianceDays?: TaskColumnContext['baselineVarianceDays'];
   baselineOldDay?: TaskColumnContext['baselineOldDay'];
   recordedMark?: (task: Task) => RecordedTaskMark;
   recordedUnrecordedAxes?: (task: Task) => readonly RecordedTaskAxis[];
@@ -299,7 +299,7 @@ export function createTaskGridAdapterDomain(
     wbsAutoNumber: input.wbsAutoNumber,
     effectiveHoursPerDay: input.effectiveHoursPerDay,
     effectiveCalendar: input.effectiveCalendar,
-    signedWorkDaysBetween: input.signedWorkDaysBetween,
+    baselineVarianceDays: input.baselineVarianceDays,
     baselineOldDay: input.baselineOldDay,
     durationDisplay: input.durationDisplay,
     lagHoursPerDay: input.lagHoursPerDay,

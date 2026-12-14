@@ -1,7 +1,7 @@
 import type { Task } from '@/types/task';
 import type { GroupLevel, Layout, SortLevel } from '@/types/view';
 import { computeViewRows, sortTasks, type ViewContext, type ViewRow } from '@/engine/view/visibleRows';
-import { evaluate } from '@/engine/view/filterEval';
+import { matchesLeaf } from '@/engine/view/filterEval';
 import { computeResourceGanttRows, type ResourceGanttRowsOptions, type ResourceGanttRowsResult } from './resourceGantt';
 import { taskInPeriod } from './reportPeriodRows';
 
@@ -58,7 +58,8 @@ export function computeLayoutReportRows(
   const tasks = input.tasks as Task[];
   const shape = resourceBandShape(group);
   if (shape) {
-    const filtered = filter === null ? tasks : tasks.filter(task => task.childIds.length > 0 || evaluate(filter, task, ctx));
+    const passes = filter && matchesLeaf(tasks, filter, ctx);
+    const filtered = passes ? tasks.filter(task => task.childIds.length > 0 || passes(task)) : tasks;
     const ownSort = sort.length > 0 && !isStartAscending(sort);
     const resource = computeResourceGanttRows(
       { tasks: filtered, resources: ctx.resources, assignments: ctx.assignments },

@@ -161,7 +161,7 @@ const dates = (t: Task) => {
   G().runCPM();
   const fase = (id: string) => [at(id).status, at(id).time.completion, at(id).time.actualFinish ?? null];
   eq('1e opzet: F1 (taken klaar + niet-gestarte mijlpaal) is STARTED op 1 zonder werkelijk einde', fase(f1), ['STARTED', 1, null]);
-  eq('1f opzet: F2 (99,96 %) is STARTED op 1 zonder werkelijk einde', fase(f2), ['STARTED', 1, null]);
+  eq('1f opzet: F2 (enige taak K2 op 99,96 %) is STARTED op 0,9996, onafgerond, zonder werkelijk einde', fase(f2), ['STARTED', 0.9996, null]);
   eq('1g opzet: W is STARTED op 1 mét werkelijk einde', fase(w), ['STARTED', 1, "2015-01-06T16:00"]);
   const fIfc = writeIFC(buildWriteIFCInput(G(), 'planOnly'));
   eq('1h F1 (fase): IfcTask.Status blijft $', argsOf(fIfc, 'IFCTASK', 'F1')[STATUS], '$');

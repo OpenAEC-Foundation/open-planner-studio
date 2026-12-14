@@ -9,6 +9,7 @@ import { writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import type { XerWriteLoss } from '@/services/xerWriteTypes';
 import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { exportProfileNotice } from '@/state/exportProfileAdvice';
+import { bundleExportNotices } from '@/state/exportNoticeBundle';
 import { exportP6XmlLossNotice } from '@/state/p6XmlExportNotice';
 import { countSplitTasksWithoutContour } from '@/services/contourIo';
 import {
@@ -33,7 +34,7 @@ import {
   binaryExtensions, importErrorMessageKey, openDialogFilters, parseOpenedFile, readFormatForFile, readIfcFromText, readsAsBytes, saveTargetFor,
   writeXerExport, type ExportFormat, type FormatReadOptions,
 } from '@/services/formatRegistry';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { exportReplaceFailedNotice, exportReplaceNotices, remnantNotices } from '../../ownFileReplace';
 import {
   IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE, exportNewTargetWriteNotice, exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice,
@@ -78,7 +79,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  launchTabFor, looksUpOpenTab, oneTabPerFile, openTabFor, readVersionOf, startOpenLookup, hashedForTabs, switchToOpenDocument, type OpenLookup,
+  autoSaveVersion, documentReadOptions, trackOpen, launchTabFor, oneTabPerFile, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -87,8 +88,7 @@ import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
-import { ensureExtension } from '@/utils/filePath';
-import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
+import { IFC_FILE_FILTERS, ifcxImportNotice, isIfcxName } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
@@ -103,20 +103,11 @@ import type { ScheduleErrorInfo } from '@/engine/scheduler/CPMSolver';
 import type { NotifyInput, NotificationDetailLine } from '../types';
 import type { AppState } from '../../appStore';
 import { runInScratchDocument } from '../../runtime/scratchDocument';
-import { documentFileName, suggestedFileBase, type FileSliceShared } from './shared';
+import { suggestedFileBase, type FileSliceShared } from './shared';
 import type { FileSlice } from './index';
 
-export function isActivePristine(s: AppState): boolean {
-  return (
-    s.tasks.length === 0 &&
-    s.sequences.length === 0 &&
-    s.resources.length === 0 &&
-    s.filePath === null &&
-    !s.ifcxReferences &&
-    s.siteFileId === null &&
-    !s.isDirty
-  );
-}
+import { isActivePristine } from '../../activePlaceholder';
+export { isActivePristine };
 
 export const OPEN_WAIT_POLL_MS = 200;
 
@@ -127,10 +118,6 @@ export function saveErrorDetail(err: unknown): string {
   if (err instanceof Error) return err.message;
   if (typeof err === 'string') return err;
   return String(err);
-}
-
-export function siteSaveDefaultName(s: Pick<AppState, 'filePath' | 'project' | 'xerImportMetadata'>): string {
-  return ensureExtension(documentFileName(s), 'ifc');
 }
 
 export function siteVersionCopyName(sourceName: string, version: string, copyLabel?: string): string {
@@ -266,6 +253,19 @@ export function textReadingsNotice(results: readonly ImportResult[]): NotifyInpu
   };
 }
 
+export function workingExceptionRepairNotice(results: readonly ImportResult[]): NotifyInput | undefined {
+  const repairs = results.flatMap(result => result.ifcWorkingExceptionRepairs ?? []);
+  const items = repairs.flatMap(({ calendar, exceptions }) => exceptions.map(name => `${name} (${calendar})`));
+  const calendars = repairs.filter(({ exceptions }) => exceptions.length === 0).map(({ calendar }) => calendar);
+  const none = { messageKey: 'notifications.ifcWorkingExceptionsRepairedNone' as const, params: { count: calendars.length, calendars: calendars.join('; ') } };
+  if (items.length === 0) return calendars.length === 0 ? undefined : { severity: 'info', sticky: true, ...none };
+  return {
+    severity: 'info', sticky: true, messageKey: 'notifications.ifcWorkingExceptionsRepaired',
+    params: { count: items.length, items: items.join('; ') },
+    ...(calendars.length > 0 ? { detailLines: [none] } : {}),
+  };
+}
+
 export function p6xmlImportNotice(results: readonly ImportResult[]): NotifyInput | undefined {
   const report = results.find(result => result.p6xmlReport)?.p6xmlReport;
   if (!report) return undefined;
@@ -301,9 +301,8 @@ export function exportSplitsLostNotice(format: ExportFormat, tasks: readonly Tas
   return count > 0 ? { severity: 'info', messageKey: 'notifications.exportSplitsLost', params: { count } } : null;
 }
 
-export function exportModelReferencesLostNotice(format: ExportFormat, state: Pick<AppState, 'ifcxReferences' | 'ui'>): NotifyInput | null {
-  const references = state.ifcxReferences;
-  if (format !== 'ifc' || !references || (!references.modelSource && !ifcxEnabled(state.ui.featureFlags))) return null;
+export function exportModelReferencesLostNotice(format: ExportFormat, state: Pick<AppState, 'ifcxReferences'>): NotifyInput | null {
+  if (format !== 'ifc' || !state.ifcxReferences) return null;
   return { severity: 'info', messageKey: 'ifcx.model.ifcExportLoss' };
 }
 
@@ -331,23 +330,6 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
-export function withPlanOnlyExportSentence(
-  format: ExportFormat,
-  buildingModel: boolean,
-  notices: readonly (NotifyInput | null)[],
-): NotifyInput[] {
-  const shown = notices.filter((notice): notice is NotifyInput => notice !== null);
-  if (format === 'ifc' || !buildingModel) return shown;
-  const sentence = 'notifications.exportPlanOnly' as const;
-  const last = shown[shown.length - 1] as NotifyInput | undefined;
-  if (!last) return [{ severity: 'info', messageKey: sentence }];
-  return [...shown.slice(0, -1), {
-    ...last,
-    detailLines: [...(last.detailLines ?? []), { messageKey: sentence }],
-    ...(last.dedupeKey ? { dedupeKey: `${last.dedupeKey}:alleen-planning` } : {}),
-  }];
-}
-
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
   | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
@@ -355,6 +337,7 @@ export type ExportResult =
 export interface ExportOptions { readonly withoutBuildingModel?: boolean }
 
 export interface ApplyLoadedProjectOpts {
+  autoSaveRead?: TargetFingerprint;
   intent?: 'edit';
   filePath?: string | null;
   fileHandle?: FileSystemFileHandle | null;
@@ -363,16 +346,19 @@ export interface ApplyLoadedProjectOpts {
   recompute?: boolean;
   fit?: boolean;
   linkedOpen?: boolean;
+  fromSite?: boolean;
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
   ifcRepairNotice?: NotifyInput | false;
 }
 
 export interface OpenedFileSource {
+  autoSaveRead?: TargetFingerprint;
   name: string;
   ref: FileRef | null;
   siteFileVersion?: string | null;
   saveTarget?: false;
+  fromSite?: boolean;
   ifcRepairNotice?: NotifyInput;
 }
 
@@ -395,6 +381,7 @@ export interface OpenOpenedFileOptions {
    *  activeren; de aanroeper leest opnieuw (een startbestand, #1091). */
   stale?: () => boolean;
   lookup?: OpenLookup | null;
+  fingerprintIfc?: boolean;
 }
 
 export type FileExportImport = Pick<FileSlice,
@@ -409,8 +396,9 @@ export type FileExportImport = Pick<FileSlice,
 export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
-    foreignTargetCheck, pushRecent, downloadNotice, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
+    foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
+
 
   const settledForExport = async (): Promise<boolean> => {
     if (await settledUnchanged(get, snapshotContent(get()))) return true;
@@ -511,11 +499,16 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
    *  vooraan (waar main nog weigerde, knownbug 1903), dan loopt ze vlak vóór `close()`, welk tabblad dan ook vooraan
    *  staat (keuze (b) van de technisch beslisser, fixronde 3 van #1097). Stond het er wel vooraan, dan niet: de browser
    *  doet wat main deed, ook bij een wissel daarna (knownbug 1958). */
+  const ifcWrittenUnderIfcxName = (outcome: SaveOutcome): boolean => {
+    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name)) return false;
+    get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
+    return true;
+  };
   const exportTargetChecks = (snapshot: AppState) => {
     const foreignCheck = foreignTargetCheck(snapshot.activeDocumentId, { ownFileToSave: true });
     let inactiveAtTarget = false;
-    const refuseTarget: SaveTargetCheck = async target => {
-      if ((await foreignCheck(target)) || refuseChangedExport(snapshot)) return true;
+    const refuseTarget: SaveTargetCheck = async (target, emptiedByPicker) => {
+      if ((await foreignCheck(target, emptiedByPicker)) || refuseChangedExport(snapshot)) return true;
       inactiveAtTarget = get().activeDocumentId !== snapshot.activeDocumentId;
       return false;
     };
@@ -579,7 +572,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
         ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
       if (choice.version === undefined && opened.readOnly) {
-        get().openAsDocument(parsed, { name: opened.name, ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
+        get().openAsDocument(parsed, { name: opened.name, ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
         offerFormatNotice(opened.name, opened.content);
         await pushRecent({ kind: 'site', id: choice.id }, opened.name);
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.siteFileReadOnly', params: { name: opened.name } });
@@ -598,7 +591,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         await pushRecent(opened.ref, opened.name);
         return;
       }
-      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, ...(ifcRepairNotice && { ifcRepairNotice }) });
+      get().openAsDocument(parsed, { name: siteVersionCopyName(opened.name, choice.version, choice.copyName), ref: modelRef, fromSite: true, ...(ifcRepairNotice && { ifcRepairNotice }) });
       offerFormatNotice(opened.name, opened.content);
     } finally {
       releaseScan?.();
@@ -852,7 +845,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           companyId: current.project.companyId,
           companyName: current.project.companyName,
         };
-        payload.autoSaveToFile = current.autoSaveToFile;
       }
       if (opts.linkedOpen && !editing) payload.project = inferWbsAutoNumberOnOpen(payload.project, payload.tasks);
       payload.view = opts.viewStartDate === undefined
@@ -861,6 +853,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       payload.collapsedTaskIds = current.ui.collapsedTaskIds;
       payload.fileHandle = opts.fileHandle !== undefined ? opts.fileHandle : current.fileHandle;
       payload.siteFileId = opts.siteFileId !== undefined ? opts.siteFileId : current.siteFileId;
+      payload.autoSaveToFile = editing ? current.autoSaveToFile
+        : !inheritsTarget && !opts.fromSite && !payload.siteFileId && current.ui.autoSaveByDefault;
       payload.siteFileVersion = !payload.siteFileId
         ? null
         : opts.siteFileVersion !== undefined
@@ -890,7 +884,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const pendingTarget = pendingSource && saveTargetRef(payload);
       const fingerprinted = !editing && !inheritsTarget && !parsed.ifcxRead && ifcForeignContentEnabled(current.ui.featureFlags)
         && !!pendingTarget && pendingTarget.kind !== 'site';
-      const read = parsed.ifcxRead ?? (ownSource && ifcForeignContentEnabled(current.ui.featureFlags)
+      const read = parsed.ifcxRead ?? opts.autoSaveRead ?? (ownSource && ifcForeignContentEnabled(current.ui.featureFlags)
         ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes),
           ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) } : null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
@@ -917,6 +911,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             () => conversionRecordedDates(payload.tasks, parsed))
         : null;
       if (conversion) activation.payload = conversion.after;
+      activation.payload.autoSaveStart = editing ? current.autoSaveStart : !payload.autoSaveToFile ? 'off'
+        : activation.payload.isDirty ? 'awaitingEdit' : 'on';
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(activation.payload, 'merge') } };
       }
@@ -990,7 +986,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           criticalTasks: activation.payload.tasks.filter(task => task.time.isCritical).length,
         });
       }
-      if (opts.fit) get().requestFitToProject();
+      if (opts.fit) get().requestFitToProject('automatic');
       if (duplicateIds > 0) {
         get().notify({
           severity: 'info',
@@ -1097,6 +1093,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (jsonNotice) get().notify(jsonNotice);
       const readingsNotice = textReadingsNotice(results);
       if (readingsNotice) get().notify(readingsNotice);
+      const repairNotice = workingExceptionRepairNotice(results);
+      if (repairNotice) get().notify(repairNotice);
       if (results.some(result => result.ifcLegacySchemaLoss)) {
         get().notify({ severity: 'info', sticky: true, messageKey: 'notifications.ifc2x3PlanningOnly' });
       }
@@ -1126,9 +1124,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (model && parsed.ifcxReferences) bindIfcxModel(parsed.ifcxReferences, source.ref, model);
       const target = model || source.saveTarget === false
         ? { filePath: null, fileHandle: null, siteFileId: null }
-        : saveTargetFor(readFormatForFile(source.name, formatReadOptions()), source.ref, source.name);
+        : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
 
       return get().applyOpenedImport(parsed, {
+        autoSaveRead: source.autoSaveRead,
         filePath: target.filePath,
         fileHandle: target.fileHandle,
         siteFileId: target.siteFileId,
@@ -1136,6 +1135,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         recompute: true,
         fit: true,
         linkedOpen: true,
+        fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
       });
     },
@@ -1147,7 +1147,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const found: { lookup: OpenLookup | null } = { lookup: null };
       try {
         if (siteStorageAvailable()) {
-          const extensions = [...new Set(openDialogFilters(formatReadOptions()).flatMap((filter) => filter.extensions))];
+          const extensions = [...new Set(openDialogFilters().flatMap((filter) => filter.extensions))];
           const choice = await askSiteOpen({ extensions });
           if (!choice) return;
           if (choice.kind === 'site') {
@@ -1155,28 +1155,33 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             return;
           }
         }
-        readOptions = formatReadOptions();
-        opened = await openFileDialog(openDialogFilters(readOptions), {
+        readOptions = documentReadOptions(get());
+        opened = await openFileDialog(openDialogFilters(), {
           binaryExtensions: binaryExtensions(readOptions),
-          ...(readOptions.ifcBytes || readOptions.ifcx ? { beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
-            if (looksUpOpenTab(readOptions, ref.handle.name)) found.lookup = startOpenLookup(get(), ref);
-          } } : {}),
+          beforeRead: (ref: Extract<FileRef, { kind: 'handle' }>) => {
+            found.lookup = trackOpen(get(), ref, readOptions);
+          },
         });
       } catch (err) {
+        found.lookup?.done?.();
         console.error('Failed to open file:', err);
         for (const notice of openFailureNotices(err)) get().notify(notice);
         return;
       }
-      if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup });
+      if (opened) await get().openOpenedFile(opened, labels, { lookup: found.lookup, fingerprintIfc: readOptions.fingerprintIfc });
+      else found.lookup?.done?.();
     },
 
     openOpenedFile: async (opened, labels, options) => {
       const readOptions = formatReadOptions();
       const releaseScan = openingScan(readOptions);
+      const lookup = options?.lookup ?? (opened.ref?.kind === 'handle' && !readOptions.ifcBytes
+        ? trackOpen(get(), opened.ref, readOptions, opened.name) : null);
       try {
+        lookup?.startAutoSaveLookup?.(get());
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
         const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
-          { ...readOptions, deferForeignScan: true });
+          { ...readOptions, fingerprintIfc: options?.fingerprintIfc, deferForeignScan: true });
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
@@ -1192,17 +1197,19 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           while (options.waitWhile()) await new Promise((resolve) => setTimeout(resolve, OPEN_WAIT_POLL_MS));
         }
         const oneTab = oneTabPerFile(get().ui.featureFlags, parsed);
-        if (oneTab && opened.ref) await hashedForTabs(get, opened.ref, options?.lookup ?? null, parsed, !!options?.existingDocument);
+        if (oneTab && opened.ref) await hashedForTabs(get, opened.ref, lookup, parsed, !!options?.existingDocument);
+        const autoSaveRead = !oneTab ? autoSaveVersion(get(), opened) : undefined;
         // In dezelfde synchrone stap: staat dit bestand nu al in een tabblad, dan dat tabblad (een startbestand, #1091).
-        const read = oneTab && opened.ref ? readVersionOf(opened.ref, parsed) : null;
+        const read = autoSaveRead ? { kind: 'bytes' as const, fingerprint: autoSaveRead }
+          : oneTab && opened.ref ? readVersionOf(opened.ref, parsed) : null;
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
             switchToOpenDocument(get(), launchTabFor(get(), launched, read));
             return;
           }
-        } else if (oneTab && opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
-          const existing = openTabFor(get(), opened.ref, options?.lookup ?? null, read);
+        } else if (opened.ref && readFormatForFile(opened.name).canBeSaveTarget) {
+          const existing = oneTab || autoSaveRead ? openTabFor(get(), opened.ref, lookup, read, !!autoSaveRead) : null;
           if (existing !== null) {
             switchToOpenDocument(get(), existing);
             await pushRecent(opened.ref, opened.name);
@@ -1211,7 +1218,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         if (options?.stale?.()) return;
 
-        get().openAsDocument(parsed, ifcRepairNotice ? { name: opened.name, ref: opened.ref, ifcRepairNotice } : { name: opened.name, ref: opened.ref });
+        get().openAsDocument(parsed, {
+          name: opened.name, ref: opened.ref, ifcRepairNotice, autoSaveRead: get().ui.autoSaveByDefault ? autoSaveRead : undefined,
+        });
         offerFormatNotice(opened.name, opened.content);
 
         await pushRecent(opened.ref, opened.name);
@@ -1221,6 +1230,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         console.error('Failed to open file:', err);
         get().notify(importFailureNotice(err, saveErrorDetail(err)));
       } finally {
+        lookup?.done?.();
         releaseScan?.();
       }
     },
@@ -1405,9 +1415,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       // In de laatste fase van afsluiten of van de updater (fixronde 1) schrijft een export niets, net als na annuleren.
       const outcome = await runProjectFileWrite(writeAndRecord, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
-      if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name);
+      const ifcUnderIfcxName = ext === 'ifc' && ifcWrittenUnderIfcxName(outcome);
+      if (exportGoesToRecents(format) && !ifcUnderIfcxName) await pushRecent(outcome.ref, outcome.name);
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
-      const notices: (NotifyInput | null)[] = [downloadNotice(outcome)];
+      const notices: (NotifyInput | null)[] = [];
+      let completeReport = false;
       try {
         const lossFormat = format === 'mspdi' ? 'MSPDI' : format.toUpperCase();
         const categories = warnings.flatMap(warning => warning.categories);
@@ -1452,8 +1464,19 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           notices.push(exportProfileNotice(format, state.project.schedulingProfile, name => (
             i18next.isInitialized ? i18next.t('profiles.modified', { ns: 'common', name }) : name)));
         }
+        completeReport = true;
       } finally {
-        for (const notice of withPlanOnlyExportSentence(format, buildingModel, notices)) get().notify(notice);
+        const reportKey = `export-report:${state.activeDocumentId}:${format}`;
+        const planOnly = format !== 'ifc' && buildingModel
+          ? { severity: 'info', messageKey: 'notifications.exportPlanOnly' } as const
+          : null;
+        const report = bundleExportNotices([...notices, planOnly], reportKey);
+        if (completeReport && !report) {
+          const previous = get().ui.notifications.find(n => n.dedupeKey === reportKey);
+          if (previous) get().dismissNotification(previous.id);
+        }
+        noticeIfDownloaded(outcome);
+        if (report) get().notify(report);
       }
       return { ok: true, warnings };
     },
@@ -1487,7 +1510,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         return written;
       }, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
-      await pushRecent(outcome.ref, outcome.name);
+      if (!ifcWrittenUnderIfcxName(outcome)) await pushRecent(outcome.ref, outcome.name);
       noticeIfDownloaded(outcome);
       const referencesLost = exportModelReferencesLostNotice('ifc', state);
       if (referencesLost) get().notify(referencesLost);
@@ -1524,16 +1547,16 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         await openRecentSiteFile(entry, labels);
         return;
       }
+      const readOptions = documentReadOptions(get());
+      const lookup = entry.ref.kind === 'handle' ? trackOpen(get(), entry.ref, readOptions, entry.name) : null;
       try {
-        const readOptions = formatReadOptions();
-        const lookup = entry.ref.kind === 'handle' && looksUpOpenTab(readOptions, entry.name)
-          ? startOpenLookup(get(), entry.ref) : null;
         const opened = await readLocalRef(entry.ref, entry.name, readOptions);
-        if (!opened) return;
-        await get().openOpenedFile(opened, labels, { lookup });
+        if (opened) await get().openOpenedFile(opened, labels, { lookup, fingerprintIfc: readOptions.fingerprintIfc });
       } catch (err) {
         console.error('Failed to open recent file:', err);
         for (const notice of openFailureNotices(err)) get().notify(notice);
+      } finally {
+        lookup?.done?.();
       }
     },
 
@@ -1567,6 +1590,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (jsonNotice) get().notify(jsonNotice);
         const readingsNotice = textReadingsNotice([parsed]);
         if (readingsNotice) get().notify(readingsNotice);
+        const repairNotice = workingExceptionRepairNotice([parsed]);
+        if (repairNotice) get().notify(repairNotice);
         return true;
       } catch (err) {
         console.error(`Failed to open example "${name}":`, err);

@@ -1,3 +1,4 @@
+import { documentFields } from '../../documentVersion';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
@@ -8,7 +9,7 @@ import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../own
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { addRecent } from '@/services/fileAccess/recentFiles';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
 import { documentContentOf, type DocumentContentRef } from '../../documentSaveState';
 import { refusalNotice } from '@/state/refusalNotice';
@@ -27,7 +28,7 @@ import {
 import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
 import { unchangedSaveFields, type IFCWriteInput } from '../../ifcSaveInput';
 import type { DocumentPayload, TargetFingerprint } from '../../documentContract';
-import { IFCX_FLAG_OFF_NOTICE, ifcxWriteBlocked, ifcxWriteRefusedNotice, type DocumentFileFormat } from '../../ifcxGuard';
+import { ifcxWriteRefusedNotice, type DocumentFileFormat } from '../../ifcxGuard';
 import { documentFileBase } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import type { AppSlice, NotifyInput } from '../types';
@@ -79,12 +80,6 @@ export function documentFileName(s: Pick<AppState, 'filePath' | 'project' | 'xer
 export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   const formatReadOptions = (): FormatReadOptions => readOptionsFor(get().ui.featureFlags);
 
-  const refuseIfcxWithoutFlag = (state: AppState = get()): boolean => {
-    if (!ifcxWriteBlocked(state, state.ui.featureFlags)) return false;
-    get().notify(IFCX_FLAG_OFF_NOTICE);
-    return true;
-  };
-
   const refuseForeignDocumentWrite = (state: AppState = get()): boolean => {
     if (!ifcFullWriteBlocked(state)) return false;
     get().notify(ifcWriteBlockedNotice(state));
@@ -132,9 +127,9 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     { permission, ownFileToSave = false }: { permission?: ReturnType<typeof exportTargetPermission>; ownFileToSave?: boolean } = {},
   ): SaveTargetCheck => {
     const readers = permission ? capturedTargetReaders(permission.chosenTarget.current, writeTargetReaders) : writeTargetReaders;
-    return async (target) => {
+    return async (target, emptiedByPicker = false) => {
       const reason = await refusedWriteTarget(get(), target,
-        { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission });
+        { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission, ...(emptiedByPicker ? { emptiedByPicker } : {}) });
       if (!reason) return false;
       const ownFile = ownFileToSave && reason === 'open-source' && ifcForeignContentEnabled(get().ui.featureFlags);
       get().notify(reason === 'open-document'
@@ -147,7 +142,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
 
   const pushRecent = async (ref: FileRef | null, name: string) => {
     if (!ref) return;
-    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences && ifcxEnabled(get().ui.featureFlags));
+    const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences);
     set((s) => { s.recentFiles = list; });
   };
 
@@ -165,11 +160,6 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   const onOwnFile = (target: Parameters<typeof saveTargetRef>[0], fingerprint: TargetFingerprint | null): TargetFingerprint | null => {
     const ref = saveTargetRef(target);
     return ref && ref.kind !== 'site' ? fingerprint : null;
-  };
-
-  const saveSourceForDocument = (state: AppState, documentId: string): AppState | DocumentPayload | null => {
-    if (state.activeDocumentId === documentId) return state;
-    return state.documents.find(document => document.id === documentId)?.payload ?? null;
   };
 
   const siteQuestionOpen = () => saveQuestionOpen(get().ui);
@@ -225,7 +215,6 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     set,
     get,
     formatReadOptions,
-    refuseIfcxWithoutFlag,
     refuseForeignDocumentWrite,
     writerData,
     prepareAppIfcWrite,
@@ -237,7 +226,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     downloadNotice,
     noticeIfDownloaded,
     onOwnFile,
-    saveSourceForDocument,
+    saveSourceForDocument: documentFields,
     siteQuestionOpen,
     documentFileName,
     placeOnDesktop,

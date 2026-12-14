@@ -323,7 +323,7 @@ export function TaskCellEditor({
                       data-assignment-number="units"
                       value={numberDrafts[tokenKey]
                         ?? (Number.isFinite(token.unitsPerDay) ? formatReportNumber(token.unitsPerDay, numberLocale) : '')}
-                      aria-label={`${resourceLabel} — ${labelForOption('properties.assignments.unitsPerDay', 'units')}`}
+                      aria-label={`${resourceLabel} — ${labelForOption('properties.assignments.units', 'units')}`}
                       onChange={event => {
                         const typed = event.currentTarget.value;
                         const original = initialTokenByKey.get(tokenKey)?.unitsPerDay;

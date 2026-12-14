@@ -6,7 +6,7 @@ import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
 import {
-  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers,
+  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
 } from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
@@ -92,6 +92,7 @@ const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
 const DependentAnchorWarningDialog = lazy(() => import('@/components/dialogs/DependentAnchorWarningDialog').then(m => ({ default: m.DependentAnchorWarningDialog })));
+const VariantDownloadDialog = lazy(() => import('@/components/dialogs/VariantDownloadDialog').then(m => ({ default: m.VariantDownloadDialog })));
 const PlanOnlyQuestionDialog = lazy(() => import('@/components/dialogs/PlanOnlyQuestionDialog').then(m => ({ default: m.PlanOnlyQuestionDialog })));
 const ForeignChangesQuestionDialog = lazy(() => import('@/components/dialogs/ForeignChangesQuestionDialog').then(m => ({ default: m.ForeignChangesQuestionDialog })));
 const IfcSchemaQuestionDialog = lazy(() => import('@/components/dialogs/IfcSchemaQuestionDialog').then(m => ({ default: m.IfcSchemaQuestionDialog })));
@@ -155,6 +156,7 @@ function AppContent() {
   const showBaselineDialog = useAppStore(s => s.ui.showBaselineDialog);
   const showMoveProjectDialog = useAppStore(s => s.ui.showMoveProjectDialog);
   const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
+  const pendingVariantDownload = useAppStore(s => s.ui.pendingVariantDownload);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
@@ -217,7 +219,7 @@ function AppContent() {
   useEffect(() => { installSiteDialogAskers(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
-  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); }, []);
+  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); installVariantDownloadAsker(); }, []);
   // Een lopend sleepgebaar hoort bij zijn document (review #1004, ronde 12): een documentwissel
   // beëindigt het, synchroon binnen de wissel.
   useEffect(() => useAppStore.subscribe((state, previous) => {
@@ -361,6 +363,21 @@ function AppContent() {
   const railHasPanel = showPropertiesPanel || (showResourcePanel && resourcePanelDocked) || showWarningsPanel
     || showScheduleShiftPanel;
 
+  const fileQuestions = (
+    <>
+      {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
+      <SiteOpenDialog />
+      <SiteSaveDialog />
+      {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
+      <IfcSchemaQuestionDialog />
+      <PlanOnlyQuestionDialog />
+      {pendingVariantDownload && <VariantDownloadDialog file={pendingVariantDownload} />}
+      <ForeignChangesQuestionDialog />
+      {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
+      {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+    </>
+  );
+
   // Presentation mode: één wrapper-conditie i.p.v. losse `&& !presentationMode`-
   // guards door de hele boom — alle chrome (TitleBar/Ribbon/tabbar/brand-strip/rechterpaneel/
   // StatusBar/Backstage) valt weg; alleen de Gantt-kaart full-bleed (+ mini-map, indien aan) blijft.
@@ -372,6 +389,7 @@ function AppContent() {
           <GanttWorkspace />
         </div>
         <PresentationHint />
+        <Suspense fallback={null}>{fileQuestions}</Suspense>
         {/* Gebruikersmeldingen — óók in de presentatiemodus: hier is verder geen
             chrome, dus een stille opslaafout mag juist niet onzichtbaar worden. */}
         <NotificationHost />
@@ -547,15 +565,7 @@ function AppContent() {
         {/* "Taak wordt een samenvattingstaak": rendert alleen bij `ui.pendingPhaseAssignmentQuestion`; stapelt
             boven "Taak bewerken". */}
         <PhaseAssignmentDialog />
-        {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
-        <SiteOpenDialog />
-        <SiteSaveDialog />
-        {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
-        <IfcSchemaQuestionDialog />
-        <PlanOnlyQuestionDialog />
-        <ForeignChangesQuestionDialog />
-        {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
-        {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+        {fileQuestions}
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />

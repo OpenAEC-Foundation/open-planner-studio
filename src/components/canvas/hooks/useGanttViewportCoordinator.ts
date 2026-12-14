@@ -39,6 +39,7 @@ import type {
   GanttViewportCoordinatorOutput,
 } from './ganttCoordinatorTypes';
 import { shownFinish, shownStart } from '@/utils/taskDates';
+import type { FitRequest } from '@/types/view';
 
 function hScrollViewportWidth(element: HTMLElement): number {
   return element.parentElement?.clientWidth ?? element.clientWidth;
@@ -187,12 +188,12 @@ export function useGanttViewportCoordinator(
     current.setScroll(0, 0);
   }, []);
 
-  const fitToProject = useCallback(() => {
+  const fitToProject = useCallback((request: FitRequest = 'explicit') => {
     const current = latest.current;
     const container = primaryContainerRef.current;
     if (!container) return;
     if (current.tasks.length === 0) {
-      resetZoom();
+      if (request === 'explicit') resetZoom();
       return;
     }
     const rect = container.getBoundingClientRect();
@@ -234,28 +235,11 @@ export function useGanttViewportCoordinator(
   useEffect(() => {
     const current = latest.current;
     if (!current.view.pendingFit) return;
-    const container = primaryContainerRef.current;
-    if (!container) return;
-    if (current.tasks.length === 0) {
-      current.clearPendingFit();
-      return;
-    }
-    const rect = container.getBoundingClientRect();
-    const fit = computeFitToProject(
-      current.tasks,
-      rect.width,
-      current.enableQuarterHourZoom,
-
-      dayDistance,
-      current.baselineReach?.earliest ?? null,
-    );
+    if (!primaryContainerRef.current) return;
+    const request: FitRequest = current.view.pendingFitExplicit ? 'explicit' : 'automatic';
     current.clearPendingFit();
-    if (!fit) return;
-    registerBoundsForZoom(fit.zoom);
-    current.setZoom(fit.zoom);
-    current.setViewStartDate(fit.viewStartDate);
-    current.setScroll(fit.scrollX, 0);
-  }, [input.view.pendingFit, input.tasks, input.enableQuarterHourZoom, input.clearPendingFit, input.setZoom, input.setViewStartDate, input.setScroll, dayDistance, registerBoundsForZoom]);
+    fitToProject(request);
+  }, [input.view.pendingFit, input.tasks, input.enableQuarterHourZoom, fitToProject]);
 
   useEffect(() => {
     const current = latest.current;

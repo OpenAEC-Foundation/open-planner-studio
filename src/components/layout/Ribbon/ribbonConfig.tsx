@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore, type AppState } from '@/state/appStore';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
-import { COMMANDS, hasEditableSelection } from '@/state/commands';
+import { COMMANDS } from '@/state/commands';
+import { hasEditableSelection } from '@/state/relationActions';
 import { useCommandBinding } from './useCommandBinding';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
 import { isTreeMode } from '@/engine/view/visibleRows';
@@ -14,7 +15,7 @@ import { BaselineOverlaySplitButton } from './BaselineOverlaySplitButton';
 import { applySetting } from '@/components/settings/applySetting';
 import { saveShowBarDates } from '@/utils/settingsStore';
 import {
-  BaselinesProgressGroupContent, MilestoneDropdown, RelationDropdown, TemplatesDropdown, RecentFilesDropdown,
+  BaselinesProgressGroupContent, DurationUnitDropdown, MilestoneDropdown, RelationDropdown, TemplatesDropdown, RecentFilesDropdown,
   ScreenColorsPopoverButton,
   ExportDropdown, ResourceAssignDropdown, LayoutGroupContent, PresentationGroupContent,
   TimeScaleGroupContent, DisplayGroupContent, OverallocationIndicator, IfcInfo,
@@ -374,7 +375,9 @@ function scheduleModeButton(manual: boolean): RibbonButtonSpec {
 
 const scheduleModeGroup: RibbonGroupSpec = {
   id: 'scheduleMode', labelKey: 'menu:ribbon.scheduleMode',
-  items: [{ kind: 'stack', id: 'scheduleModeStack', items: [scheduleModeButton(true), scheduleModeButton(false)] }],
+  items: [{ kind: 'stack', id: 'scheduleModeStack', items: [
+    scheduleModeButton(true), scheduleModeButton(false), { kind: 'component', id: 'durationUnit', Component: DurationUnitDropdown },
+  ] }],
 };
 
 const planningTab: RibbonTabConfig = [

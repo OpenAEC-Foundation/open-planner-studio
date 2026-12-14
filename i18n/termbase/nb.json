@@ -133,18 +133,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "tildelingsenheter per dag",
-    "forms": [
-      "tildelingsenheter per dag",
-      "tildelingsenhetene per dag"
-    ],
-    "avoid": [
-      "tilordningsenheter per dag"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "grunnlinje",
     "forms": [

@@ -40,10 +40,10 @@ import {
 export type { ExportFormat };
 export { suggestedFileBase, type SaveDestination } from './shared';
 export {
-  isActivePristine, OPEN_WAIT_POLL_MS, saveErrorDetail, siteSaveDefaultName, siteVersionCopyName,
+  isActivePristine, OPEN_WAIT_POLL_MS, saveErrorDetail, siteVersionCopyName,
   withRecordedDatesNotice, xerImportNotice, openFailureNotices, importFailureNotice, p6xmlImportNotice,
   exportGoesToRecents, exportSplitsLostNotice, exportModelReferencesLostNotice, exportCostResourcesLostNotice,
-  exportP6TruncatedNotice, exportInvalidXmlCharsNotice, exportCriticalHoursLostNotice, withPlanOnlyExportSentence,
+  exportP6TruncatedNotice, exportInvalidXmlCharsNotice, exportCriticalHoursLostNotice,
   type ExportResult, type ExportOptions, type ApplyLoadedProjectOpts, type OpenedFileSource,
   type AppliedOpenedImport, type OpenOpenedFileOptions,
 } from './exportImport';
@@ -55,6 +55,7 @@ export interface FileSlice {
   ) => Promise<void>;
   saveFile: () => Promise<void>;
   saveFileForDocument: (documentId: string) => Promise<boolean>;
+  saveDocumentBackup: (documentId: string) => Promise<{ name: string; viaDownload?: boolean } | null>;
   saveFileAs: () => Promise<void>;
   confirmForeignChangesWrite: (prepared: PreparedIfcWrite, question: ForeignChangesQuestion) => Promise<boolean>;
   commitSavedDocument: (document: DocumentContentRef, savedSource: IFCSaveSource, destination?: SaveDestination, prepared?: PreparedIfcWrite, missingSourceSaveAs?: boolean, written?: TargetFingerprint | null, writtenName?: string) => boolean;

@@ -30,7 +30,7 @@ import { checkVoltooid } from './checkKit';
 installDeterminism();
 const encode = (text: string) => new TextEncoder().encode(text);
 const clock = new Date('2026-11-30T12:00:00Z');
-const both = { ifcForeignContent: true, ifcx: true };
+const both = { ifcForeignContent: true };
 const datumgevallen = Uint8Array.from(readFileSync('tests/fixtures/ifcx/eigen/datumgevallen.ifcx'));
 const input = readIfcx(datumgevallen);
 const [a, b, child, other] = input.tasks;
@@ -93,7 +93,7 @@ async function check(name: string, run: () => Promise<void>) {
 }
 
 for (const [name, bytes, flags] of [
-  ['hersteld-off.ifc', encode(stepWithBoth), { ifcx: true }],
+  ['hersteld-off.ifc', encode(stepWithBoth), {}],
   ['hersteld-on.ifc', encode(stepWithBoth), both],
   ['hersteld.ifcx', encode(serializeIfcx(changedIfcx)), both],
   ['hersteld-extern.ifcx', encode(serializeIfcx(foreignIfcx)), both],
@@ -307,7 +307,7 @@ await check('zonder flags opent een gedeelde GlobalId ook met een #id boven de g
   const shared = cleanStep.replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`)
     .replace(new RegExp(`#${taskStepId(b.id)}(?!\\d)`, 'g'), `#${high}`);
   assert.equal(readIFC(shared).tasks.length, 4);
-  const { store } = await openInStore(encode(shared), 'hoog-id.ifc', { ifcx: true });
+  const { store } = await openInStore(encode(shared), 'hoog-id.ifc', {});
   assert.deepEqual(store.getState().tasks.map(task => task.name).sort(), input.tasks.map(task => task.name).sort());
   assert.equal(notices(store).length, 1);
   const rows = stateOf(store);

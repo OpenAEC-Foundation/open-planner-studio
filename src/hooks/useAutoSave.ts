@@ -1,5 +1,5 @@
 import { recoverySourceDocument, unchangedIfcxSaveTargets } from '@/state/recoverySourceDocument';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { useEffect, type MutableRefObject } from 'react';
 import { appStoreContext, useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
@@ -60,7 +60,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
         // Vergelijk de echte IFC-bronvelden (Immer-referenties) en niet `isDirty`: zo krijgt één
         // taakbewerking één volledige IFC-upsert, terwijl een actieve-tabwissel manifest-only is.
         const recoveryDocs: RecoverySourceDocument[] = docs.map(({ id, payload }) =>
-          recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags), ifcxEnabled(state.ui.featureFlags)));
+          recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags)));
         // Backend-keuze (Tauri-bestanden of IndexedDB) zit in recoveryStore. De volledige
         // documentlijst is manifestmetadata; alleen `upserts` bevat IFC-teksten, en die dragen het
         // XER-bronarchief alleen als verwijzing (eigenaarsbesluit plan (9), `serializeRecoverySnapshot`).
@@ -114,7 +114,7 @@ export function useAutoSave(autoSaveEnabled: MutableRefObject<boolean>): void {
       if (!enabled() || recoveryStorageUnavailable()) return;
       const state = useAppStore.getState();
       recoveryDelta.prefetchOrdinary(documentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-        recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags), ifcxEnabled(state.ui.featureFlags))), serializer.serialize);
+        recoverySourceDocument(id, payload, ifcForeignContentEnabled(state.ui.featureFlags))), serializer.serialize);
     });
     // Schone exit (`useAppCloseGuard`): wissen in dezelfde volgorde als de rondes, en daarna geldt er geen opgeslagen basis
     // meer. Gaat het venster toch niet dicht, dan schrijft de hervatte ronde alles opnieuw (knownbug 1819).

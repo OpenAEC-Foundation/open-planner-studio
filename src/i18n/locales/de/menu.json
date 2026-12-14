@@ -246,10 +246,8 @@
   "projectInfo": {
     "title": "Projekteinstellungen",
     "name": "Projektname",
-    "number": "Projektnummer",
     "description": "Beschreibung",
     "author": "Autor",
-    "company": "Unternehmen",
     "startDate": "Startdatum",
     "endDate": "Enddatum",
     "defaultWorkRule": "Standard-Vorgangsart",

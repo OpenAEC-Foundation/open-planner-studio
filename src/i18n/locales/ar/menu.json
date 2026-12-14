@@ -250,10 +250,8 @@
   "projectInfo": {
     "title": "إعدادات المشروع",
     "name": "اسم المشروع",
-    "number": "رقم المشروع",
     "description": "الوصف",
     "author": "المؤلف",
-    "company": "الشركة",
     "startDate": "تاريخ البداية",
     "endDate": "تاريخ النهاية",
     "defaultWorkRule": "نوع المهمة الافتراضي",

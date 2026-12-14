@@ -13,7 +13,6 @@
     "dismiss": "Bezárás",
     "taskEditRevertBlocked": "Az MCP-kliens vagy egy bővítmény közben módosított. A korábbi tevékenység-módosításokat nem vontuk vissza; ezek normál lépésekként maradnak a Visszavonás alatt.",
     "openFailed": "A fájl megnyitása sikertelen",
-    "fileDropRefused": "Nem nyílt meg: {{names}}. Az alkalmazás csak IFC, XML, MPP, XER és CSV fájlt nyit meg.",
     "fileDropBlocked": "Nem nyílt meg: {{names}}. Először zárja be a megnyitott ablakot.",
     "csvInvalidDate": "CSV nem nyílt meg: felismerhetetlen dátum: „{{value}}” a CSV {{row}}. sorában, „{{column}}” oszlopban. Használja az éééé-hh-nn, nn-hh-éééé vagy nn/hh/éééé formátumot.",
     "extGuideCallbackFailed": "A(z) {{name}} bővítmény egyik lépése hibát jelzett. Az útmutató folytatódik.",
@@ -356,8 +355,6 @@
       "baselines_other": "{{count}} alapterv",
       "summaryRelations_one": "{{count}} kapcsolat összefoglaló tevékenységgel: a P6 ezt a kapcsolatot nem ismeri",
       "summaryRelations_other": "{{count}} kapcsolat összefoglaló tevékenységgel: a P6 ezeket a kapcsolatokat nem ismeri",
-      "hammocks_one": "{{count}} hangmat tevékenység normál tevékenységgé vált",
-      "hammocks_other": "{{count}} hangmat tevékenység normál tevékenységgé vált",
       "suspendResume_one": "{{count}} tevékenység leállítási vagy folytatási dátummal: ez a dátum elvész",
       "suspendResume_other": "{{count}} tevékenység leállítási vagy folytatási dátummal: ezek a dátumok elvesznek",
       "priorities_one": "{{count}} saját prioritás elvész",
@@ -453,8 +450,6 @@
   },
   "yes": "Igen",
   "no": "Nem",
-  "days": "n",
-  "daysLong": "napok",
   "dayUnitLong_one": "nap",
   "dayUnitLong_other": "nap",
   "ok": "OK",
@@ -467,9 +462,6 @@
   "delete": "Törlés",
   "properties": "Tulajdonságok",
   "sidebar": {
-    "properties": "Tulajdonságok",
-    "collapse": "Összecsukás",
-    "expand": "Kibontás",
     "collapseRail": "Oldalsáv összecsukása",
     "expandRail": "Oldalsáv kibontása",
     "closeProperties": "Tulajdonságok bezárása"
@@ -553,8 +545,6 @@
     "ifcForeignContentHint": "Olyan IFC-fájlt is megnyit, amely épületmodellt vagy más programok adatait tartalmazza. Használhatja a „Mentés másként” parancsot új fájlhoz, a webhelyre mentést, a böngészőből történő letöltést és az „Exportálás → IFC” parancsot is, akár épületmodell nélkül, akár az erőforrástár mellett (ekkor csak az ütemezéssel). A Chrome-ban és az Edge-ben a „Mentés” a megnyitott fájlt is közvetlenül menti. Ha egy másik program pontosan a mentés közben módosítja ezt a fájlt, ez a módosítás elveszhet. Az asztali alkalmazásban a „Mentés” a megnyitott fájlt is közvetlenül menti, ha az az Ön otthoni mappájában van. Ha közben egy másik program módosította a fájlt, a mentés leáll, vagy az alkalmazás ezt a változatot külön másolatként a fájl mellett megőrzi; csak egy pontosan ugyanabban a pillanatban történő módosítás veszhet még el. A „Mentés másként” az Ön otthoni mappájában lévő, másik meglévő fájl fölött ugyanígy lecseréli azt a fájlt, akkor is, ha az maga is épületmodellt vagy más program adatait tartalmazza. Egy épületmodell nélküli ütemezés is lecserélhet ilyen fájlt. Nem cserélhető le az a fájl, amelyet az alkalmazás nem tud beolvasni, és a második nevű fájl (kemény link). A csere előtt az alkalmazás összehasonlítja a fájlt azzal a változattal, amelyet a kiválasztása után olvasott be: ha megváltozott, a mentés leáll, és a fájl változatlan marad. Ha az alkalmazás félretett változata mégis eltér, azt külön másolatként a fájl mellett megőrzi, és értesítést jelenít meg. Az épületmodell összeomlás utáni helyreállításához hozzáférés szükséges az eredeti fájlhoz vagy a böngészőben tárolt mentett másolathoz.",
     "foreignChangesQuestion": "Kérdés mentés előtt, ha az ütemezésen kívüli IFC-adatok törlődnek",
     "foreignChangesQuestionHint": "Épületmodellt tartalmazó fájl esetén. Ha ez ki van kapcsolva, az alkalmazás azonnal ment, és utána megjeleníti a darabszámot.",
-    "ifcx": "IFCX megnyitása és mentése",
-    "ifcxHint": "Megnyitja és menti az IFCX-ütemezéseket. Egy másik program modelljét, amely helyi épületelemeket tartalmaz, de ütemezési adatokat nem, megnyithatja egy külön ütemezési fájl alapjaként. Ezt az ütemezést kézzel mentse IFCX-ként, hogy megőrizze a modellhivatkozást és az épületelemekhez való kapcsolatokat. A visszaállás összeomlás után megőrzi a modellhivatkozásokat és az épületelem-kapcsolatokat. Ha az ütemezésnek saját, írható IFCX-fájlja van, bekapcsolhatja az Automatikus mentést. Asztali gépen a Mentés másként paranccsal választhat IFC és IFCX között. Az IFCX fejlesztés alatt áll. Egy későbbi verzió visszautasíthat olyan fájlt, amelyet ma ment. Egy Primavera P6-forrásarchívumot (XER) vagy a beágyazott erőforrástárat az Exportálás → IFC paranccsal őrizze meg.",
     "tourHint": "Indítsa újra az alkalmazás bevezető bemutatóját.",
     "theme": "Téma",
     "themeHint": "A felület színsémája.",
@@ -598,7 +588,6 @@
     "autoFitColumnsHint": "A tevékenységtáblázat minden oszlopa a tartalmához igazítja a szélességét; a kézzel áthúzott oszlop megtartja az Ön által megadott szélességet.",
     "autoCalcCPM": "Automatikus ütemezés-számítás",
     "autoCalcCPMHint": "Automatikusan újraszámítja az ütemezést, amint az elavulttá válik, ahelyett, hogy az F5 billentyűre várna.",
-    "constructionModeSection": "Építési mód",
     "constructionMode": "Építési mód bekapcsolása",
     "constructionModeHint": "Az új projektek építési naptárt kapnak holland ünnepnapokkal, építőipari szabadsággal és fázissablonokkal; a meglévő projektek nem változnak.",
     "scrollMode": "Görgetés és nagyítás",
@@ -785,11 +774,6 @@
     "args": "Argumentumok",
     "result": "Válasz"
   },
-  "confirm": {
-    "newProject": "Új projekt létrehozása? A nem mentett módosítások elvesznek.",
-    "deleteTask": "Biztos benne, hogy törli ezt a tevékenységet?",
-    "unsavedChanges": "A nem mentett módosítások elvesznek. Folytatja?"
-  },
   "recovery": {
     "dialogTitle": "Nem mentett munka visszaállítása",
     "explanation": "Az Open Planner Studio nem zárult le rendesen. Az alábbi dokumentumokban nem mentett módosítások voltak, amelyek visszaállíthatók:",
@@ -828,7 +812,6 @@
     "overviewTitle": "Megnyitott projektek",
     "openBadge": "{{count}} megnyitva",
     "switchHint": "⌘1–9 az átkapcsoláshoz",
-    "openProject": "Projekt megnyitása",
     "newOrOpenTitle": "Projekt indítása",
     "newProject": "Új projekt",
     "openExistingProject": "Meglévő projekt megnyitása",
@@ -838,7 +821,6 @@
     "active": "Aktív",
     "tasksWord": "tevékenység",
     "criticalWord": "kritikus",
-    "confirmClose": "Ennek a dokumentumnak nem mentett módosításai vannak. Mégis bezárja?",
     "closeTitle": "Nem mentett módosítások",
     "closeBody": "„{{name}}” módosításai még nincsenek mentve.",
     "dontSave": "Mentés nélkül",
@@ -846,7 +828,6 @@
     "stillSaving": "Mentés folyamatban…"
   },
   "feedback": {
-    "buttonTooltip": "Visszajelzés küldése",
     "title": "Visszajelzés küldése",
     "typeBug": "Valami nem működik",
     "typeFeature": "Ötlet",
@@ -899,7 +880,6 @@
     "instructionStep3": "Nyomja meg a Ctrl + V billentyűket (Mac-en Cmd + V) — a képernyőkép feltöltődik, és megjelenik a szövegben.",
     "instructionStep4": "Kattintson lent a „Submit new issue” gombra.",
     "instructionFallback": "Nem sikerül beilleszteni? A képernyőképet ezenkívül elmentettük ide: {{path}} — húzza ezt a fájlt a szövegmezőbe.",
-    "openButton": "Visszajelzés küldése",
     "openGithub": "OK, ugrás a GitHubra",
     "annotate": "Jegyzetelés",
     "editorDone": "Befejezés",
@@ -909,7 +889,6 @@
     "rotateFeature": "Új funkció kérése"
   },
   "updates": {
-    "section": "Frissítések",
     "checkButton": "Frissítések keresése",
     "dialogTitle": "Szoftverfrissítés",
     "currentVersion": "Jelenlegi verzió",
@@ -934,11 +913,7 @@
     "openDownloads": "Letöltési oldal megnyitása",
     "justUpdated": {
       "title": "Naprakész!",
-      "smaller": "Az előző verziónál {{size}} kisebb",
-      "larger": "Az előző verziónál {{size}} nagyobb",
       "sameSize": "Ugyanolyan nagy, mint az előző verzió",
-      "daysSincePrevious": "Az előző kiadás óta: {{count}} nap",
-      "currentOnly": "Most a(z) {{version}} verziót használja.",
       "whatsNewButton": "Újdonságok",
       "newVersion": "Új verzió",
       "readGuide": "Útmutató megnyitása",
@@ -976,7 +951,6 @@
     "kind": {
       "scheduleError": "Az ütemezést nem lehetett kiszámítani: {{message}}",
       "missedDeadline": "A {{deadline}} határidő lekésve — korai befejezés: {{finish}}",
-      "violatedConstraint": "A(z) {{constraint}} korlátozást a logika felülírja (negatív tartalékidő)",
       "constraintLogicConflict": "A(z) {{constraint}} korlátozás ütközik az ütemezési logikával",
       "externalSuccessorViolatedSF": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} fejeződik be, ez a feladat csak {{own}} kezdődik",
       "externalSuccessorViolatedFF": "Túl szoros a(z) {{task}} külső utód számára ({{project}}, {{relation}}): legkésőbb {{anchor}} fejeződik be, ez a feladat csak {{own}} fejeződik be",
@@ -1096,7 +1070,6 @@
     "linkedCompany": "Erőforrástár",
     "noCompanyLinked": "nincs erőforrástár (önálló projekt)",
     "addNewOption": "+ Új erőforrástár…",
-    "clientOrg": "Megrendelő/szervezet",
     "companyView": "Erőforrástár",
     "projectView": "Projekt",
     "companyViewHint": "Ez az erőforrástárat szerkeszti, és az összes projektre hat — ez nem vonható vissza.",
@@ -1152,8 +1125,7 @@
       "confirmDeleteNo": "Mégse",
       "empty": "Még nincsenek erőforrások. Adjon hozzá egyet a kezdéshez.",
       "emptyLinkedTitle": "Ez a projekt még nem használ erőforrástári erőforrásokat.",
-      "emptyLinkedHint": "Rendeljen hozzá egyet az Erőforrástár nézetből, vagy hozzon létre „+ Új erőforrás” gombbal egy csak ehhez a projekthez tartozó erőforrást.",
-      "steps": "Lépések"
+      "emptyLinkedHint": "Rendeljen hozzá egyet az Erőforrástár nézetből, vagy hozzon létre „+ Új erőforrás” gombbal egy csak ehhez a projekthez tartozó erőforrást."
     },
     "compact": {
       "overallocated": "Túlterhelt",
@@ -1191,7 +1163,6 @@
       "remainingConflictsHint": "Ezeknél a tevékenységeknél erőforrás-ütközések maradnak. Tekintse meg alul a magyarázatot.",
       "intrinsicOverrun": "{{resource}} csúcsán {{peak}} hozzárendelt mennyiség/nap igény van, a kapacitás {{capacity}} — eltolással nem oldható meg.",
       "noChanges": "Egyetlen tevékenységet sem kell eltolni — az ütemezés már ütközésmentes.",
-      "notCalculated": "Kattintson a Számítás gombra egy kiegyenlítési javaslat létrehozásához.",
       "needsCPM": "Számítsa ki előbb az ütemezést (F5), mielőtt simít.",
       "colTask": "Tevékenység",
       "colOldStart": "Régi kezdés",
@@ -1389,10 +1360,8 @@
     "group": {
       "title": "Csoportosítás",
       "addLevel": "+ szint",
-      "level": "{{n}}. szint",
       "direction": "Irány",
-      "noLevels": "Nincs csoportosítás — WBS-fa",
-      "maxLevels": "Legfeljebb 2 csoportosítási szint"
+      "noLevels": "Nincs csoportosítás — WBS-fa"
     },
     "sort": {
       "title": "Rendezés",
@@ -1402,17 +1371,8 @@
       "noLevels": "Nincs rendezés — fa-/sávsorrend"
     },
     "layout": {
-      "saveTitle": "Mentés elrendezésként…",
-      "manageTitle": "Elrendezések kezelése",
       "name": "Név",
-      "rename": "Átnevezés",
       "delete": "Törlés",
-      "apply": "Alkalmazás",
-      "update": "Frissítés",
-      "applyConfirm": "Alkalmazza a(z) \"{{name}}\" elrendezést? Ez felülírja a jelenlegi oszlopokat, csoportosítást, rendezést, szűrést és méretarányt.",
-      "missingRefs": "Egyes mezők nem léteznek ebben a dokumentumban, ezek ki lesznek hagyva.",
-      "noLayouts": "Még nincs mentett elrendezés.",
-      "activeLayout": "Elrendezés",
       "none": "(nincs)",
       "builtinResourceDiagram": "Erőforrásdiagram",
       "builtinHideCompleted": "Befejezettek elrejtése",
@@ -1446,10 +1406,6 @@
     },
     "presentation": {
       "hint": "Nyomja meg az Esc vagy az F11 billentyűt a teljes képernyőből való kilépéshez."
-    },
-    "splitView": {
-      "primary": "Elsődleges",
-      "secondary": "Másodlagos"
     },
     "dependencyModeHint": "Kapcsolatmód: húzzon a Gantt egyik sávjától a másikig kapcsolat létrehozásához. Az Esc leállítja.",
     "dependencyModeStop": "Leállítás",
@@ -2151,7 +2107,6 @@
       "noPlanning": "Ez az IFCX-fájl nem tartalmaz támogatott ütemezési adatokat és helyi épületelemeket."
     },
     "writeRefused": "Az IFCX-fájl nem lett megírva. Ez az ütemezés olyan adatokat tartalmaz, amelyeket az alkalmazás még nem őriz IFCX-ben, vagy az írás utáni ellenőrzés eltérést talált. Mentse az ütemezést az Exportálás → IFC paranccsal.",
-    "flagOff": "Ez egy IFCX-fájl. Kapcsolja be a kísérleti funkciót: IFCX megnyitása és mentése, hogy el tudja menteni. Ha az ütemezésnek nincsenek IFCX-modellhivatkozásai, a Mentés másként paranccsal IFC-ként is elmentheti.",
     "nameMismatch": "Ez a név nem illik az ütemezés fájlformátumához. Válasszon .ifc végződésű nevet az IFC-hez, vagy .ifcx végződésűt az IFCX-hez. Ebbe a fájlba nem íródott semmi.",
     "saveAs": {
       "title": "Mentés IFCX-ként",

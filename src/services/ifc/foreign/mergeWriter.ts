@@ -47,7 +47,7 @@ import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
+import { classify, isOwnBaselineHead, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -64,6 +64,7 @@ import type { IfcSource, PreparedIfcWrite, UnusedKeysOfTask } from './ifcSource'
 import {
   droppedUnusedKeysProblem, duplicateAssignmentKeyProblem, foreignAssignmentKeyNamesForWriter, unusedKeysForWriter, unusedKeysFromRead, unusedKeysProblem,
 } from './unusedKeys';
+import { keptOrganizationAddresses } from './organizationAddresses';
 import { readFileSchemaName } from '../ifcReader';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { scanForeignStep } from './oldOwnHeader';
@@ -545,7 +546,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   for (let i = 0; i < n; i++) {
     if (!inD[i] || !index.isEntity(i) || index.type(i) !== 'IFCWORKSCHEDULE') continue;
     const guid = index.globalId(i);
-    if (!guid || !index.argTokens(i)?.includes('.BASELINE.')) continue;
+    if (!guid || !isOwnBaselineHead(index, i)) continue;
     if (baselineHeads.has(guid)) sharedHeadGuid.add(guid);
     baselineHeads.set(guid, sid(i));
   }
@@ -693,15 +694,18 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
+    keptAddresses: keptOrganizationAddresses(index, isP),
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
   const gone = goneStepIds(source.stepIds, input);
   const references = gone.size > 0 ? source.foreignReferences ?? foreignReferences(index, cls.classes, source.bytes, cls.selection.inD)
     : emptyForeignReferences();
   const rule = applyForeignRule(references, gone, source.unusedKeys);
+  const projectSettings: number[] = [];
   // Een verstopt stuk vóór een P-stuk (#886): het commentaar ervóór gaat met het P-stuk weg.
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || !isP(i)) continue;
+    if (index.type(i) === 'IFCPROPERTYSET' && index.name(i) === PSET.ProjectSettings) projectSettings.push(i);
     const hidden = highestHashNumber(source.bytes, index.start(i), index.entityStart(i));
     if (hidden > 0) {
       caseAt('verstopt-stuk', i, `vóór ${label(i)} staat buiten de tokens een # met een getal (#${hidden}); daar kan volgens de norm een stuk staan,`
@@ -1179,6 +1183,40 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           setArgs(tmpl, args);
         }
       }
+    }
+
+    for (const settings of projectSettings) {
+      const sourceId = sid(settings);
+      if (carriedPinned.has(sourceId)) continue;
+      const owners = psetOwners(index, settings);
+      const pset = ids.pinnedPsets.has(sourceId) ? byId.get(sourceId)
+        : owners.length === 1 && owners[0] >= 0 ? ownPsetsOf.get(`${sid(owners[0])}|${PSET.ProjectSettings}`)?.pset : undefined;
+      if (!pset || pset.drop) continue;
+      const members = refList(pset.args[4]);
+      const generated = new Map<string, number>();
+      for (const id of members) {
+        const line = byId.get(id);
+        if (line) generated.set(unquote(line.args[0]), id);
+      }
+      const present = new Set(members);
+      const existing = new Set<number>();
+      for (const member of index.refsAt(settings, 4)) {
+        if (member < 0) continue;
+        const name = index.name(member) ?? '';
+        const id = generated.get(name);
+        if (foreignMember.has(member) && id !== undefined) {
+          caseAt('vreemd-lid', member, `${label(member)} heeft in ${PSET.ProjectSettings} al de naam ${name}`);
+        }
+        const outputId = id ?? sid(member);
+        if (present.has(outputId)) existing.add(outputId);
+      }
+      const ordered = [...existing];
+      let next = 0;
+      const refs = formatRefs(members.map(id => existing.has(id) ? ordered[next++] : id));
+      if (refs === pset.args[4]) continue;
+      const args = [...pset.args];
+      args[4] = refs;
+      setArgs(pset, args);
     }
 
     if (extraPsets.size > 0) {

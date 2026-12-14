@@ -13,7 +13,6 @@
     "dismiss": "Sulje ilmoitus",
     "taskEditRevertBlocked": "Muutos MCP-asiakkaalta tai laajennuksesta tuli väliin. Sitä edeltäneitä tehtävämuutoksia ei palautettu. Ne jäävät tavallisina vaiheina kohtaan Kumoa.",
     "openFailed": "Avaaminen epäonnistui",
-    "fileDropRefused": "Ei avattu: {{names}}. Sovellus avaa vain IFC-, XML-, MPP-, XER- ja CSV-tiedostoja.",
     "fileDropBlocked": "Ei avattu: {{names}}. Sulje ensin avoinna oleva ikkuna.",
     "csvInvalidDate": "CSV-tiedostoa ei avattu: tunnistamaton päivämäärä ”{{value}}” CSV-rivillä {{row}}, sarake ”{{column}}”. Käytä muotoa vvvv-kk-pp, pp-kk-vvvv tai pp/kk/vvvv.",
     "extGuideCallbackFailed": "Laajennuksen {{name}} vaihe aiheutti virheen. Opastus jatkuu.",
@@ -356,8 +355,6 @@
       "baselines_other": "{{count}} perustasoa",
       "summaryRelations_one": "{{count}} yhteenvetotehtävän riippuvuus: P6 ei tunne tällaista riippuvuutta",
       "summaryRelations_other": "{{count}} yhteenvetotehtävän riippuvuutta: P6 ei tunne tällaisia riippuvuuksia",
-      "hammocks_one": "{{count}} riippumattotehtävä on muuttunut tavalliseksi tehtäväksi",
-      "hammocks_other": "{{count}} riippumattotehtävää ovat muuttuneet tavallisiksi tehtäviksi",
       "suspendResume_one": "{{count}} tehtävä, jolla on keskeytys- tai jatkopäivä: päivämäärät katoavat",
       "suspendResume_other": "{{count}} tehtävää, joilla on keskeytys- tai jatkopäivä: päivämäärät katoavat",
       "priorities_one": "{{count}} oma prioriteetti katoaa",
@@ -453,8 +450,6 @@
   },
   "yes": "Kyllä",
   "no": "Ei",
-  "days": "pv",
-  "daysLong": "päivät",
   "dayUnitLong_one": "päivä",
   "dayUnitLong_other": "päivää",
   "ok": "OK",
@@ -467,9 +462,6 @@
   "delete": "Poista",
   "properties": "Ominaisuudet",
   "sidebar": {
-    "properties": "Ominaisuudet",
-    "collapse": "Tiivistä",
-    "expand": "Laajenna",
     "collapseRail": "Tiivistä sivupalkki",
     "expandRail": "Laajenna sivupalkki",
     "closeProperties": "Sulje ominaisuudet"
@@ -553,8 +545,6 @@
     "ifcForeignContentHint": "Avaa myös IFC-tiedoston, jossa on rakennusmalli tai muiden ohjelmien tietoja. ”Tallenna nimellä” -toiminto uuteen tiedostoon, tallentaminen sivustolle, lataaminen selaimeen ja Vie → IFC onnistuvat myös ilman rakennusmallia tai resurssikirjaston rinnalla (silloin vain aikataulu). Chromessa ja Edgessä Tallenna tallentaa myös avatun tiedoston itse. Jos toinen ohjelma muuttaa tätä tiedostoa täsmälleen tallennuksen aikana, muutos voi kadota. Työpöytäsovelluksessa Tallenna tallentaa avatun tiedoston itse, jos se on kotikansiossa. Jos toinen ohjelma on muuttanut tiedostoa välissä, tallennus pysähtyy tai sovellus säilyttää tuon version erillisenä kopiona tiedoston viereen; vain täsmälleen samalla hetkellä tehty muutos voi silti kadota. ”Tallenna nimellä” korvaa kotikansiossa olevan toisen tiedoston samalla tavalla, myös silloin kun se sisältää itse rakennusmallin tai muiden ohjelmien tietoja. Myös aikataulu ilman rakennusmallia voi korvata tällaisen tiedoston. Vie → IFC korvaa samalla tavalla valitun olemassa olevan tiedoston, paitsi aikataulun oman tiedoston. Sovellus ei korvaa tiedostoa, jota se ei voi lukea, eikä tiedostoa, jolla on toinen nimi (linkki). Juuri ennen korvaamista sovellus vertaa tiedostoa siihen versioon, jonka se luki valinnan jälkeen: jos tiedosto on muuttunut, tallennus pysähtyy ja tiedosto jää ennalleen. Jos sivuun siirretty versio osoittautuu silti erilaiseksi, sovellus säilyttää sen erillisenä kopiona tiedoston viereen ja ilmoittaa siitä. Rakennusmallin palautus kaatumisen jälkeen vaatii pääsyn alkuperäiseen tiedostoon tai selaimeen tallennettuun kopioon.",
     "foreignChangesQuestion": "Kysy ennen tallennusta, jos IFC-tietoja poistuu aikataulun ulkopuolelta",
     "foreignChangesQuestionHint": "Rakennusmallia sisältävälle tiedostolle. Kun tämä on pois päältä, sovellus tallentaa heti ja ilmoittaa määrän jälkeenpäin.",
-    "ifcx": "Avaa ja tallenna IFCX",
-    "ifcxHint": "Avaa ja tallentaa IFCX-aikatauluja. Voi avata toisen ohjelman mallin, jossa on paikallisia rakennusosia eikä aikataulutietoja, perustaksi erilliselle aikataulutiedostolle. Tallenna se aikataulu itse IFCX-muodossa, jotta mallin viittaus ja rakennusosakytkennät säilyvät. Kaatumispalautus säilyttää mallin viittaukset ja rakennusosakytkennät. Kun aikataululla on oma kirjoitettava IFCX-tiedosto, Automaattitallennus voi olla käytössä. Työpöydällä komennolla Tallenna nimellä voi valita IFC:n ja IFCX:n välillä. IFCX on vielä kehitteillä, ja myöhempi versio voi hylätä tiedoston, jonka tallennat nyt. P6-lähdearkiston (XER) tai mukana tulevan resurssikirjaston tallennat komennolla Vie → IFC.",
     "tourHint": "Käy sovelluksen esittelykierros uudelleen.",
     "theme": "Teema",
     "themeHint": "Käyttöliittymän värimaailma.",
@@ -598,7 +588,6 @@
     "autoFitColumnsHint": "Jokainen tehtävätaulukon sarake sovittaa leveytensä sisältöönsä; sarake, jonka vedät itse, säilyttää leveytensä.",
     "autoCalcCPM": "Laske automaattisesti",
     "autoCalcCPMHint": "Laske aikataulu uudelleen automaattisesti heti, kun se vanhenee. Ei tarvitse odottaa F5-näppäintä.",
-    "constructionModeSection": "Rakennustila",
     "constructionMode": "Ota rakennustila käyttöön",
     "constructionModeHint": "Uusille projekteille luodaan rakennuskalenteri, jossa on hollantilaiset vapaapäivät, rakennusalan kesäloma ja vaiheistusmallit; olemassa olevat projektit eivät muutu.",
     "scrollMode": "Vieritys ja zoomaus",
@@ -785,11 +774,6 @@
     "args": "Argumentit",
     "result": "Vastaus"
   },
-  "confirm": {
-    "newProject": "Luodaanko uusi projekti? Tallentamattomat muutokset menetetään.",
-    "deleteTask": "Poistetaanko tämä tehtävä varmasti?",
-    "unsavedChanges": "Tallentamattomat muutokset menetetään. Jatketaanko?"
-  },
   "recovery": {
     "dialogTitle": "Palauta tallentamaton työ",
     "explanation": "Open Planner Studio ei sulkeutunut normaalisti. Seuraavissa asiakirjoissa oli tallentamattomia muutoksia, jotka voidaan palauttaa:",
@@ -828,7 +812,6 @@
     "overviewTitle": "Avoimet projektit",
     "openBadge": "{{count}} avoinna",
     "switchHint": "⌘1–9 vaihtamiseen",
-    "openProject": "Avaa projekti",
     "newOrOpenTitle": "Aloita projekti",
     "newProject": "Luo uusi projekti",
     "openExistingProject": "Avaa olemassa oleva projekti",
@@ -838,7 +821,6 @@
     "active": "Aktiivinen",
     "tasksWord": "tehtävät",
     "criticalWord": "kriittinen",
-    "confirmClose": "Tässä asiakirjassa on tallentamattomia muutoksia. Suljetaanko silti?",
     "closeTitle": "Tallentamattomat muutokset",
     "closeBody": "'{{name}}' sisältää muutoksia, joita ei ole vielä tallennettu.",
     "dontSave": "Älä tallenna",
@@ -846,7 +828,6 @@
     "stillSaving": "Tallennetaan vielä…"
   },
   "feedback": {
-    "buttonTooltip": "Anna palautetta",
     "title": "Anna palautetta",
     "typeBug": "Jokin ei toimi",
     "typeFeature": "Idea",
@@ -899,7 +880,6 @@
     "instructionStep3": "Paina Ctrl + V (Mac: Cmd + V) — kuvakaappaus ladataan ylös ja näkyy tekstissä.",
     "instructionStep4": "Napsauta alareunassa ‘Submit new issue’.",
     "instructionFallback": "Liittäminen ei onnistu? Kuvakaappaus on tallennettu myös tänne: {{path}} — vedä tiedosto tekstikenttään.",
-    "openButton": "Anna palautetta",
     "openGithub": "OK, siirry GitHubiin",
     "annotate": "Merkitse",
     "editorDone": "Tehty",
@@ -909,7 +889,6 @@
     "rotateFeature": "Lisää uusi ominaisuus"
   },
   "updates": {
-    "section": "Päivitykset",
     "checkButton": "Tarkista päivitykset",
     "dialogTitle": "Ohjelmiston päivitys",
     "currentVersion": "Nykyinen versio",
@@ -934,11 +913,7 @@
     "openDownloads": "Avaa lataussivu",
     "justUpdated": {
       "title": "Päivitys on tehty!",
-      "smaller": "{{size}} pienempi kuin edellinen versio",
-      "larger": "{{size}} suurempi kuin edellinen versio",
       "sameSize": "Yhtä suuri kuin edellinen versio",
-      "daysSincePrevious": "Edellisestä julkaisusta: {{count}} pv",
-      "currentOnly": "Käytössä on nyt versio {{version}}",
       "whatsNewButton": "Näytä mitä on uutta",
       "newVersion": "Uusi versio",
       "readGuide": "Lue opas",
@@ -976,7 +951,6 @@
     "kind": {
       "scheduleError": "Aikataulua ei voitu laskea: {{message}}",
       "missedDeadline": "Tavoitepäivä {{deadline}} ylitetty — varhaisin valmistumispäivä {{finish}}",
-      "violatedConstraint": "Logiikka ylittää rajoitteen {{constraint}} (negatiivinen pelivara)",
       "constraintLogicConflict": "Rajoite {{constraint}} on ristiriidassa aikataulun logiikan kanssa",
       "externalSuccessorViolatedSF": "Liian tiukka ulkoiselle seuraajalle {{task}} ({{project}}, {{relation}}): se päättyy viimeistään {{anchor}}, tämä tehtävä alkaa vasta {{own}}",
       "externalSuccessorViolatedFF": "Liian tiukka ulkoiselle seuraajalle {{task}} ({{project}}, {{relation}}): se päättyy viimeistään {{anchor}}, tämä tehtävä päättyy vasta {{own}}",
@@ -1096,7 +1070,6 @@
     "linkedCompany": "Kirjasto",
     "noCompanyLinked": "ei kirjastoa (erillinen projekti)",
     "addNewOption": "+ Uusi kirjasto…",
-    "clientOrg": "Tilaaja/organisaatio",
     "companyView": "Kirjasto",
     "projectView": "Projekti",
     "companyViewHint": "Tämä muokkaa kirjastoa ja koskee kaikkia projekteja. Tätä ei voi kumota.",
@@ -1152,8 +1125,7 @@
       "confirmDeleteNo": "Peruuta",
       "empty": "Ei vielä resursseja. Lisää yksi, jotta voi aloittaa.",
       "emptyLinkedTitle": "Tämä projekti ei vielä käytä kirjaston resursseja.",
-      "emptyLinkedHint": "Kohdista yksi Kirjasto-näkymästä, tai luo painamalla “+ Uusi resurssi” resurssi, joka kuuluu vain tähän projektiin.",
-      "steps": "Vaiheet"
+      "emptyLinkedHint": "Kohdista yksi Kirjasto-näkymästä, tai luo painamalla “+ Uusi resurssi” resurssi, joka kuuluu vain tähän projektiin."
     },
     "compact": {
       "overallocated": "Ylikuormitettu",
@@ -1191,7 +1163,6 @@
       "remainingConflictsHint": "Näiden tehtävien resurssiristiriidat eivät ratkea. Katso alla oleva selvitys.",
       "intrinsicOverrun": "{{resource}} vaatii huipussa {{peak}} kuormitusastetta/päivä, kapasiteetti on {{capacity}}. Tätä ei voi ratkaista siirtämällä.",
       "noChanges": "Yhtään tehtävää ei tarvitse siirtää — aikataulu on jo ristiriidaton.",
-      "notCalculated": "Paina Laske, niin tasaamisen ehdotus luodaan.",
       "needsCPM": "Laske aikataulu ensin (F5) ennen tasaamista.",
       "colTask": "Tehtävä",
       "colOldStart": "Vanha alku",
@@ -1389,10 +1360,8 @@
     "group": {
       "title": "Ryhmittely",
       "addLevel": "+ taso",
-      "level": "Taso {{n}}",
       "direction": "Suunta",
-      "noLevels": "Ei ryhmittelyä — WBS-puu",
-      "maxLevels": "Enintään 2 ryhmittelytasoa"
+      "noLevels": "Ei ryhmittelyä — WBS-puu"
     },
     "sort": {
       "title": "Lajittelu",
@@ -1402,17 +1371,8 @@
       "noLevels": "Ei lajittelua — puun tai lohkojen järjestys"
     },
     "layout": {
-      "saveTitle": "Tallenna asettelu…",
-      "manageTitle": "Hallitse asetteluja",
       "name": "Nimi",
-      "rename": "Nimeä uudelleen",
       "delete": "Poista",
-      "apply": "Käytä",
-      "update": "Ajantasaista",
-      "applyConfirm": "Käytetäänkö asettelua \"{{name}}\"? Tämä korvaa nykyiset sarakkeet, ryhmittelyn, lajittelun, suodattimen ja mittakaavan.",
-      "missingRefs": "Joitakin kenttiä ei ole tässä asiakirjassa. Ne ohitetaan.",
-      "noLayouts": "Ei tallennettuja asetteluja.",
-      "activeLayout": "Asettelu",
       "none": "(ei mitään)",
       "builtinResourceDiagram": "Resurssikaavio",
       "builtinHideCompleted": "Piilota valmiit",
@@ -1446,10 +1406,6 @@
     },
     "presentation": {
       "hint": "Paina Esc tai F11 poistuaksesi koko näytön tilasta."
-    },
-    "splitView": {
-      "primary": "Ensisijainen",
-      "secondary": "Toissijainen"
     },
     "dependencyModeHint": "Linkitystila: vedä Gantt-kaaviossa palkista toiseen luodaksesi riippuvuuden. Esc lopettaa.",
     "dependencyModeStop": "Lopeta",
@@ -2151,7 +2107,6 @@
       "noPlanning": "Tämä IFCX-tiedosto ei sisällä tuettuja aikataulutietoja eikä paikallisia rakennusosia."
     },
     "writeRefused": "IFCX-tiedostoa ei kirjoitettu. Tämä aikataulu sisältää tietoja, joita sovellus ei vielä tallenna IFCX-muodossa, tai kirjoittamisen jälkeinen tarkistus löysi eron. Tallenna aikataulu komennolla Vie → IFC.",
-    "flagOff": "Tämä on IFCX-tiedosto. Ota kokeellinen ominaisuus Avaa ja tallenna IFCX käyttöön, jotta sen voi tallentaa. Jos aikataululla ei ole IFCX-mallin viittauksia, sen voi tallentaa myös IFC:nä komennolla Tallenna nimellä.",
     "nameMismatch": "Tämä nimi ei vastaa aikataulun tiedostomuotoa. Valitse nimi, joka päättyy .ifc-tunnisteeseen IFC-muodossa tai .ifcx-tunnisteeseen IFCX-muodossa. Tähän tiedostoon ei kirjoitettu mitään.",
     "saveAs": {
       "title": "Tallenna IFCX-muodossa",
