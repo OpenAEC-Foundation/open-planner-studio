@@ -143,7 +143,10 @@ aanroeper nergens op, zoals main. Anders `changedKnownTarget`: het bestand weg i
 grootte is veranderd; dezelfde grootte is lezen en SHA-256 (`knownTargetContent` in `fileAccess`). Veranderd of
 onleesbaar: niet schrijven, de melding van een gebouwmodel (`ownTargetContentNotice`; Automatisch opslaan
 `MODEL_AUTOSAVE_TARGET_CHANGED_NOTICE` en `stopFor` met die versie). De toets is de laatste inhoudstoets vóór het
-schrijven, ná de broncontrole en ná elke doelscan (fixronde 1 van #1194).
+schrijven, ná de broncontrole en ná elke doelscan (fixronde 1 van #1194). Ctrl+S laat de lezing van `changedKnownTarget`
+lopen terwijl de schrijflaag het tijdelijke bestand of de tijdelijke stroom vult, zoals bij een zelf geschreven versie
+hieronder: de schrijflaag wacht er vlak vóór het plaatsen op (`refuseBeforePlace.ready`); was het doel veranderd of
+onleesbaar, dan plaatst ze niet, en de toets loopt daarna nog eens op zichzelf voor de melding (`round.unsettled`).
 **Een zelf geschreven of bij openen gecontroleerde versie** (`verifiedKnownTarget`; knownbug 2203). Zelf geschreven
 (`origin: 'written'`): eigen schrijfuitvoer die op het
 doel staat, ook als een export haar op een andere naam schreef en het doel bytegelijk is (`settleFingerprintAfterExport`

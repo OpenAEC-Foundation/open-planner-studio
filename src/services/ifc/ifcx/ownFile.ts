@@ -46,9 +46,9 @@ function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string,
 }
 
 export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writtenAt: Date, attributeValues: 'checked' | 'deferred' = 'checked',
-  globalIdOf: GlobalIdOfObject = globalIdsOf(planning)): OwnFile {
+  globalIdOf: GlobalIdOfObject = globalIdsOf(planning), identity: 'check' | 'proven' = 'check'): OwnFile {
   if (Number.isNaN(writtenAt.getTime())) throw refused(['Het moment van schrijven is geen geldige datum'], ['header.timestamp']);
-  assertIdentity(planning, globalIdOf);
+  if (identity === 'check') assertIdentity(planning, globalIdOf);
   let document: IfcxDocument;
   try {
     document = composeIfcxDocument(planning, writtenAt, globalIdOf);

@@ -796,8 +796,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
           let stable = false;
+          const guardedKnown = !ownVerified && !write.prepared && ref.kind !== 'site' ? guardedKnownTarget(start, ref) : null;
           const settling = ownVerified && ref.kind !== 'site'
-            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined) : null;
+            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined)
+            : guardedKnown ? changedKnownTarget(() => start, guardedKnown, ref).then(change => { stable = change === null; }, () => undefined)
+              : null;
           const refusedTarget = async (): Promise<boolean> => {
             if (ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return true;
             const known = write.prepared ? null : guardedKnownTarget(start, ref);

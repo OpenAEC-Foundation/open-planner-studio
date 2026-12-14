@@ -4,7 +4,7 @@ import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, taskStatusArg, type Re
 import { dayTaskWritesMinutes, exactMinutesRecord, recordDayValue, roundDays, taskMinutesPerDay } from '../dayMeasureIo';
 import { normalizeImportedProgress } from '@/services/importNormalize';
 import { isBaselineCostCurve, normalizeComparedBaselines, type Baseline } from '@/types/baseline';
-import type { ResourceAssignment, Resource } from '@/types/resource';
+import { COST_RESOURCE_CLEARED_FIELDS, type ResourceAssignment, type Resource } from '@/types/resource';
 import type { Sequence } from '@/types/sequence';
 import type { Task, TaskTime } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
@@ -17,9 +17,12 @@ import { effectiveCalendarByTask } from '@/services/subdayIo';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { storedExternalLinks } from '@/engine/externalLinks';
 import { carriesValue } from './fieldTable';
+import { WORK_RULES } from '@/types/workRule';
 import { intendedGlobalIds } from './identity';
 import type { CanonicalPlanning } from './ownFile';
 import type { IfcxModelReferences } from './modelReferences';
+import { projectForWbsRoundTrip } from '@/utils/wbs';
+import { effectiveWorkRule, workRuleApplies } from '@/engine/work/workRuleApply';
 
 type Given = WriteIFCInput & IfcxModelReferences;
 export type StepCanonical = (given: Given) => CanonicalPlanning;
@@ -35,7 +38,8 @@ const MODEL_KEYS = new Set<string>([
 const TASK_KEYS = new Set<string>([
   'id', 'name', 'description', 'wbsCode', 'taskType', 'status', 'isMilestone', 'milestoneKind', 'mandatory', 'priority', 'parentId', 'childIds',
   'time', 'calendarId', 'manuallyScheduled', 'activityCodes', 'customFields', 'constraint', 'constraint2', 'deadline', 'isHammock', 'notes',
-  'resourceIds', 'isSummary', 'externalLinks',
+  'resourceIds', 'isSummary', 'externalLinks', 'workRule', 'mspTaskType', 'effortDriven', 'p6DurationType', 'p6ActivityType', 'p6ProjectId',
+  'p6TaskId', 'p6ExplicitTargetWindow',
 ]);
 const TIME_KEYS = new Set<string>([
   'actualFinish', 'actualStart', 'completion', 'durationType', 'durationUnit', 'earlyFinish', 'earlyStart', 'freeFloat', 'freeFloatMinutes',
@@ -62,6 +66,11 @@ const TASK_TYPES = new Set<string>([
   'RENOVATION', 'ATTENDANCE', 'NOTDEFINED',
 ]);
 const STATUSES = new Set<string>(['NOT_STARTED', 'STARTED', 'COMPLETED']);
+const WORK_RULE_NAMES = new Set<string>(WORK_RULES);
+const MSP_TASK_TYPES = new Set<string>(['FIXED_UNITS', 'FIXED_DURATION', 'FIXED_WORK']);
+const P6_DURATION_TYPES = new Set<string>(['DT_FixedDrtn', 'DT_FixedDUR2', 'DT_FixedRate', 'DT_FixedQty']);
+const P6_ACTIVITY_TYPES = new Set<string>(['TT_Task', 'TT_Rsrc', 'TT_LOE', 'TT_Mile', 'TT_FinMile', 'TT_WBS']);
+const inSet = (set: ReadonlySet<string>, value: unknown) => value === undefined || (typeof value === 'string' && set.has(value));
 const RESOURCE_TYPES = new Set<string>(['LABOR', 'EQUIPMENT', 'MATERIAL', 'SUBCONTRACTOR', 'CREW', 'COST']);
 const SEQUENCE_TYPES = new Set<string>(['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_FINISH']);
 const CONSTRAINT_TYPES = new Set<string>(['SNET', 'SNLT', 'FNET', 'FNLT', 'MSO', 'MFO', 'ASAP', 'ALAP']);
@@ -133,7 +142,8 @@ function hourTimeProblem(task: Task, calendar: WorkCalendar): string | undefined
   if (t.scheduleDuration !== hourTaskScheduleDuration(t.durationMinutes, calendar)) return 'task.hourDuration';
   if (task.isMilestone && (t.durationMinutes !== 0 || t.scheduleDuration !== 0)) return 'task.milestone';
   if (t.remainingMinutes === undefined) return t.remainingTime === undefined ? undefined : 'task.hourRemaining';
-  if (!exactMinutes(t.remainingMinutes) || t.remainingTime !== hourRemainingDays(t, t.remainingMinutes)) return 'task.hourRemaining';
+  if (!exactMinutes(t.remainingMinutes)) return 'task.hourRemaining';
+  if (t.remainingTime !== undefined && t.remainingTime !== hourRemainingDays(t, t.remainingMinutes)) return 'task.hourRemaining';
   return undefined;
 }
 
@@ -147,6 +157,10 @@ function taskProblem(task: Task, given: Given, byId: ReadonlyMap<string, Task>, 
   if (task.milestoneKind !== undefined && (task.milestoneKind !== 'START' && task.milestoneKind !== 'FINISH')) return 'task.milestoneKind';
   if (!isOptionalBoolean(task.mandatory) || !isOptionalBoolean(task.manuallyScheduled) || !isOptionalBoolean(task.isHammock)) return 'task.flags';
   if (task.isSummary !== undefined && task.isSummary !== true) return 'task.isSummary';
+  if (!inSet(WORK_RULE_NAMES, task.workRule) || !inSet(MSP_TASK_TYPES, task.mspTaskType) || !isOptionalBoolean(task.effortDriven)) return 'task.workRule';
+  if (t.durationUnit !== 'hours' && effectiveWorkRule(task, given.project.defaultWorkRule) === 'FIXED_WORK' && workRuleApplies(task)) return 'task.fixedWorkDays';
+  if (!inSet(P6_DURATION_TYPES, task.p6DurationType) || !inSet(P6_ACTIVITY_TYPES, task.p6ActivityType)) return 'task.p6Types';
+  if (!isOptionalText(task.p6ProjectId) || !isOptionalText(task.p6TaskId) || !isOptionalBoolean(task.p6ExplicitTargetWindow)) return 'task.p6Ids';
   if (task.calendarId !== undefined && !calendars.has(task.calendarId)) return 'task.calendarId';
   if (!task.isMilestone && (task.milestoneKind !== undefined || task.mandatory !== undefined)) return 'task.milestoneOnly';
   if (task.notes !== undefined && task.notes.length === 0) return 'task.notes';
@@ -209,7 +223,8 @@ function lagSettled(sequence: Sequence, minutesPerDay: () => number): boolean {
     if (!isFinite(lagPercent) || lagDays !== 0 || lagMinutes !== undefined) return false;
     return Math.round(parseFloat(stepReal(lagPercent / 100)!) * 100 * 1e6) / 1e6 === lagPercent;
   }
-  if (lagMinutes !== undefined) return Number.isInteger(lagMinutes) && lagMinutes !== 0 && lagDays === 0;
+  if (lagMinutes === 0) return lagDays === 0 && lagUnit === undefined;
+  if (lagMinutes !== undefined) return Number.isInteger(lagMinutes) && lagDays === 0;
   return lagUnit === undefined || lagDays !== 0;
 }
 
@@ -226,13 +241,13 @@ function sameValue(a: unknown, b: unknown): boolean {
   return leftKeys.length === rightKeys.length && leftKeys.every(key => right[key] !== undefined && sameValue(left[key], right[key]));
 }
 
-function outsideDirectClass(given: Given): string | undefined {
+export function outsideDirectClass(given: Given): string | undefined {
   if (given.minuteModelPending) return 'minuteModelPending';
   const seeds = Object.values(given.ifcGlobalIds ?? {});
   if (new Set(seeds).size !== seeds.length) return 'ifcGlobalIds';
   for (const key in given) if (!MODEL_KEYS.has(key) && carriesValue((given as unknown as Record<string, unknown>)[key])) return key;
   const project = given.project;
-  if (!isDay(project.startDate)) return 'project.startDate';
+  if (!isDay(project.startDate) && !isMoment(project.startDate)) return 'project.startDate';
   if (project.calendarId !== given.calendar.id) return 'project.calendarId';
   if (project.statusDate !== undefined && !isMoment(project.statusDate) && !isDay(project.statusDate)) return 'project.statusDate';
   const library = (given.resourceCalendars ?? []).filter(calendar => calendar.id !== given.calendar.id);
@@ -266,10 +281,12 @@ function outsideDirectClass(given: Given): string | undefined {
     if (!stepsSettled(resource.availabilitySteps)) return 'resource.availabilitySteps';
     if (resource.parentId !== undefined && !(isText(resource.parentId) && resourceById.has(resource.parentId))) return 'resource.parentId';
     if (resource.calendarId !== undefined && !calendars.has(resource.calendarId)) return 'resource.calendarId';
+    if (resource.type === 'COST' && (resource.maxUnits !== 1 || COST_RESOURCE_CLEARED_FIELDS.some(key => resource[key] !== undefined))) return 'resource.cost';
   }
   for (const assignment of given.assignments ?? []) {
     if (!onlyKeys(assignment, ASSIGNMENT_KEYS) || !byId.has(assignment.taskId) || !resourceById.has(assignment.resourceId)) return 'assignment';
     if (!isFinite(assignment.unitsPerDay)) return 'assignment.unitsPerDay';
+    if (resourceById.get(assignment.resourceId)!.type === 'COST' && (assignment.unitsPerDay !== 1 || assignment.curve !== undefined)) return 'assignment.cost';
   }
   const codeTypeNames = new Set<string>();
   for (const type of given.activityCodeTypes ?? []) {
@@ -320,7 +337,7 @@ function stepsSettled(steps: unknown): boolean {
   if (steps === undefined) return true;
   if (!Array.isArray(steps) || steps.length === 0) return false;
   return steps.every((step, index) => typeof step === 'object' && step !== null && onlyKeys(step, STEP_KEYS) && isDay(step.from) && isFinite(step.maxUnits)
-    && (index === 0 || (steps[index - 1] as { from: string }).from.localeCompare(step.from) <= 0));
+    && (index === 0 || (steps[index - 1] as { from: string }).from.localeCompare(step.from) < 0));
 }
 
 function renamed(kind: IfcObjectKind, prefix: string, ids: readonly string[], intended: ReadonlyMap<string, string>, globalIds: Record<string, string>): Map<string, string> | undefined {
@@ -336,7 +353,8 @@ function renamed(kind: IfcObjectKind, prefix: string, ids: readonly string[], in
   return out;
 }
 
-let lastContext: { readonly inputs: unknown; readonly fits: boolean } | undefined;
+type Context = { readonly project: CanonicalPlanning['project'] } | undefined;
+let lastContext: { readonly inputs: unknown; readonly context: Context } | undefined;
 
 function probeTasks(given: Given): Task[] {
   const template = given.tasks[0];
@@ -354,14 +372,12 @@ function probeTasks(given: Given): Task[] {
   }) as unknown as Task);
 }
 
-function contextFits(given: Given, step: StepCanonical, literal: readonly string[]): boolean {
+function canonicalContext(given: Given, step: StepCanonical, literal: readonly string[]): Context {
   const calendars = [given.calendar, ...(given.resourceCalendars ?? [])];
   const seeds = [...(['proj', 'wp', 'ws'] as const).map(kind => ifcObjectSeed(kind, given.project.id)), ...calendars.map(calendar => ifcObjectSeed('cal', calendar.id))];
   const globalIds = Object.fromEntries(seeds.flatMap(seed => (given.ifcGlobalIds?.[seed] ? [[seed, given.ifcGlobalIds[seed]]] : [])));
   const inputs = [given.project, calendars, globalIds, literal, given.tasks[0]?.taskType ?? null, given.activityCodeTypes ?? [], given.customFieldDefs ?? []];
-  if (lastContext && sameValue(lastContext.inputs, inputs)) return lastContext.fits;
-  const project = { ...given.project };
-  delete project.ifcSchemaUnconfirmed;
+  if (lastContext && sameValue(lastContext.inputs, inputs)) return lastContext.context;
   const library = (given.resourceCalendars ?? []).filter(calendar => calendar.id !== given.calendar.id);
   const readsBack = (tasks: Task[]) => {
     const mini = step({
@@ -373,23 +389,24 @@ function contextFits(given: Given, step: StepCanonical, literal: readonly string
     return sameValue(mini.calendar, given.calendar)
       && sameValue(mini.activityCodeTypes ?? [], given.activityCodeTypes ?? []) && sameValue(mini.customFieldDefs ?? [], given.customFieldDefs ?? [])
       && (mini.resourceCalendars ?? []).length === library.length
-      && library.every((calendar, i) => sameValue({ ...mini.resourceCalendars![i], id: calendar.id }, calendar))
-      && (tasks.length > 0 || sameValue(mini.project, project));
+      && library.every((calendar, i) => sameValue({ ...mini.resourceCalendars![i], id: calendar.id }, calendar)) ? mini : undefined;
   };
-  let fits = false;
+  let context: Context;
   try {
-    fits = readsBack([]) && (given.tasks.length === 0 || readsBack(probeTasks(given)));
+    const empty = readsBack([]);
+    context = empty && (given.tasks.length === 0 || readsBack(probeTasks(given))) ? { project: empty.project } : undefined;
   } catch {
-    fits = false;
+    context = undefined;
   }
-  lastContext = { inputs: structuredClone(inputs), fits };
-  return fits;
+  lastContext = { inputs: structuredClone(inputs), context };
+  return context;
 }
 
 export function directPlanning(given: Given, step: StepCanonical, intended: ReadonlyMap<string, string>,
   literalGiven: readonly string[]): CanonicalPlanning | undefined {
   if (outsideDirectClass(given) !== undefined) return undefined;
-  if (!contextFits(given, step, literalGiven)) return undefined;
+  const context = canonicalContext(given, step, literalGiven);
+  if (!context) return undefined;
   const projectCalendarId = given.calendar.id;
   const resourcesGiven = given.resources ?? [];
   const referenced = new Set<string>();
@@ -432,6 +449,7 @@ export function directPlanning(given: Given, step: StepCanonical, intended: Read
   const tasks: Task[] = given.tasks.map(task => {
     const time = { ...task.time };
     for (const key of TIME_KEYS_DROPPED) delete (time as unknown as Record<string, unknown>)[key];
+    if (time.durationUnit === 'hours' && time.remainingMinutes !== undefined && time.remainingTime === undefined) time.remainingTime = hourRemainingDays(time, time.remainingMinutes);
     const named = given.recordedFields?.[task.id];
     const present = slotKeys.filter(key => {
       const value = (time as unknown as Record<string, unknown>)[key];
@@ -442,7 +460,9 @@ export function directPlanning(given: Given, step: StepCanonical, intended: Read
     if (task.calendarId !== undefined) next.calendarId = calendarOf(task.calendarId);
     return next;
   });
-  const sequences: Sequence[] = given.sequences.map(sequence => ({ ...sequence, id: sequenceIds.get(sequence.id)! }));
+  const sequences: Sequence[] = given.sequences.map(({ lagMinutes, ...sequence }) => ({
+    ...sequence, id: sequenceIds.get(sequence.id)!, ...(lagMinutes === undefined || lagMinutes === 0 ? {} : { lagMinutes }),
+  }));
 
   const liveTasks = new Set(given.tasks.map(task => task.id));
   const taskGuid = (id: string) => given.ifcGlobalIds?.[ifcObjectSeed('task', id)] || ifcGuid128(ifcObjectSeed('task', id));
@@ -457,8 +477,9 @@ export function directPlanning(given: Given, step: StepCanonical, intended: Read
       orphans[row.taskId] = guid;
     }
   }
-  const project = { ...given.project };
-  delete project.ifcSchemaUnconfirmed;
+  const { wbsAutoNumber: _contextWbs, ...contextProject } = context.project;
+  const givenWbs = given.project.wbsAutoNumber;
+  const project = projectForWbsRoundTrip(givenWbs === undefined ? contextProject : { ...contextProject, wbsAutoNumber: givenWbs }, tasks);
   const activeBaselineId = given.activeBaselineId ?? null;
   const planning = {
     project,
