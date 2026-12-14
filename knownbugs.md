@@ -17,6 +17,7 @@ en noem het in je rapport of PR-tekst.
   De blokken onder 3100 zijn uitgedeeld in een register dat niet meer bestaat; ook een blok dat een oudere
   overdracht of handoff noemt, geldt niet meer. Een sessie die zo'n blok had, claimt een nieuw blok.
   - 3100–3149: sessie gebruikersissues op aia09-mp50 (december 2026).
+  - 3150–3199: sessie IFCX snel opslaan (#1709) op aia09-mp50 (december 2026).
 - Eén punt: **wat er misgaat** (vetgedrukt, kort), dan waar (de functie en het bestand, bij een bestand zonder
   functie de kop of de sleutel, een scherm of een stap) en hoe je het zag, en een voorstel als je er een hebt. Een
   regelnummer is hoogstens aanvullend. Sluit af met de zekerheid:
@@ -5036,6 +5037,19 @@ en noem het in je rapport of PR-tekst.
       ander rekenprofiel of wis het en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2: niet-gedragen`. Hernoemen
       slaagt, en met het profiel in de vorm die de writer schrijft slaagt ook wijzigen en wissen. Geen bekende OPS-versie
       schrijft de verkorte vorm. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
+
+3150. **Een baseline met een apostrof in `createdAt` of `projectEnd` breekt het STEP-bestand, en opslaan als IFCX schrijft
+      dan stil een planning zonder taken.**
+      `ifcDateTime` (`ifcWriter.ts`) zet een waarde die geen datum is letterlijk tussen aanhalingstekens, zonder `ifcStr`.
+      Nagespeeld met `public/examples/03-kantoorgebouw-zuidas.ifc` plus `saveBaseline`, daarna `createdAt` van de baseline
+      op `gisteren's`: de writer schrijft `#48=IFCWORKSCHEDULE(...,'gisteren'sT07:00:00',...)`, `readIFC` van die uitvoer
+      geeft 0 van de 57 taken, en `writeIfcx` slaagt met een bestand zonder taken: de STEP-route van IFCX leest die
+      uitvoer, en haar zelfcontrole vergelijkt met dezelfde lege lezing. `projectEnd` `eind'e` geeft hetzelfde; een waarde
+      zonder apostrof (`geen datum`) leest 57 van de 57 taken terug. De directe route van #1709 neemt zo'n waarde niet
+      (`isStepDateText`), dus gaat ze langs de STEP-route. Bereikbaar zodra zo'n waarde in het document komt, bijvoorbeeld
+      een aanmaakdatum uit een ander programma (niet nagespeeld). Voorstel: `ifcDateTime` schrijft alleen een geldige datum
+      en anders `$` of `ifcStr`, en de STEP-route van IFCX weigert als de lezing minder taken heeft dan de invoer.
+      Nagespeeld op `d05abc0d5` (#1709). — B
 
 ## Rondleiding, Help en extensie-gidsen
 
