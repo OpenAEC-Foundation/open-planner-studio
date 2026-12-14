@@ -20,7 +20,9 @@ export function useEffectiveDurationDisplay(): DurationDisplay {
 export function usePhaseDurationUnit(): PhaseUnitOf {
   const project = useAppStore(s => s.project);
   const calendar = useAppStore(s => s.calendar);
-  return useMemo(() => phaseDurationUnit(project, calendar), [project, calendar]);
+  const calendars = useAppStore(s => s.calendars);
+  const recordedTimes = useAppStore(s => (s.datesAsRecorded ? s.recordedDates?.times : undefined));
+  return useMemo(() => phaseDurationUnit(project, calendar, calendars, recordedTimes), [project, calendar, calendars, recordedTimes]);
 }
 
 export function useTaskHoursPerDay(task: Task): number {

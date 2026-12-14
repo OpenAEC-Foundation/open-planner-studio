@@ -1,4 +1,4 @@
-import type { PhaseDurationBasis, PhaseUnitOf, Task } from '@/types/task';
+import type { PhaseUnitOf, Task, TaskDurationUnit } from '@/types/task';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { TFunction } from 'i18next';
 import { deriveHoursPerDay } from '@/services/subdayIo';
@@ -49,9 +49,16 @@ export function taskDurationMinutes(task: Task, cal: WorkCalendar): number {
   return task.time.scheduleDuration * hpd * 60;
 }
 
-export function phaseUnitOf(basis: PhaseDurationBasis): PhaseUnitOf {
+export function phaseUnitOf(unit: TaskDurationUnit, spanHoursPerDay: (task: Task) => number): PhaseUnitOf {
   return task => task.childIds.length > 0 && !task.manuallyScheduled && !task.isHammock && !isZeroDurationMilestone(task)
-    ? { unit: basis.unit, hoursPerDay: durationHoursPerDay(task, basis.hoursPerDay) }
+    ? { unit, hoursPerDay: spanHoursPerDay(task) }
+    : undefined;
+}
+
+export function pairedHoursPerDay(task: Pick<Task, 'time'>): number | undefined {
+  const { scheduleDuration, durationMinutes } = task.time;
+  return durationMinutes !== undefined && durationMinutes > 0 && scheduleDuration > 0
+    ? durationMinutes / scheduleDuration / 60
     : undefined;
 }
 

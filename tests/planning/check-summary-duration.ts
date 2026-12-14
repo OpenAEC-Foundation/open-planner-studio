@@ -9,7 +9,7 @@ import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { phaseDurationUnit } from '@/state/phaseDurationUnit';
-import { effectiveCalendarOf, effHoursPerDay, formatTaskDurationDisplay } from '@/utils/taskDuration';
+import { effectiveCalendarOf, effHoursPerDay, formatRemainingDurationText, formatTaskDurationDisplay } from '@/utils/taskDuration';
 import { captureSpanDuration } from '@/engine/scheduler/recordedDates';
 import { formatTaskDurationInput } from '@/utils/taskDurationInput';
 import { createAppStoreContext } from '@/state/appStoreFactory';
@@ -269,7 +269,7 @@ function parentWithChild(days: number): { parent: string; child: string } {
 type StateOf = typeof S;
 
 function shownPhaseUnit(get: StateOf = S) {
-  return phaseDurationUnit(get().project, get().calendar);
+  return phaseDurationUnit(get().project, get().calendar, get().calendars, get().datesAsRecorded ? get().recordedDates?.times : undefined);
 }
 
 function shownPhaseText(id: string, get: StateOf = S): string {
@@ -403,6 +403,44 @@ function withoutPhaseDuration(text: string, phaseName: string, earlyFinish: stri
   ok('…na opslaan en heropenen draagt de vastlegging de duur van de fase',
     second().datesAsRecorded && second().recordedDates?.times[secondId]?.spanDuration !== undefined);
   eq('…en de fase toont nog steeds de projectmaat', shownPhaseText(secondId, second), '2.75d');
+}
+
+function shownRemainingText(id: string, get: StateOf = S): string {
+  const t = get().tasks.find(k => k.id === id)!;
+  return formatRemainingDurationText(t, effHoursPerDay(effectiveCalendarOf(t, get().calendar, get().calendars)),
+    { phaseUnit: shownPhaseUnit(get) });
+}
+
+{
+  reset();
+  const fourHour: WorkCalendar = { ...S().calendar, id: 'cal4', name: '4 uur', hoursPerDay: 4 };
+  useAppStore.setState(state => { state.calendars = [...state.calendars, fourHour]; });
+  const { parent } = parentWithChild(2);
+  S().updateTask(parent, { calendarId: 'cal4' });
+  S().runCPM();
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  const name = task(parent).name;
+  useAppStore.setState(state => {
+    const phase = state.tasks.find(k => k.id === parent)!;
+    phase.time = { ...phase.time, durationUnit: 'days', scheduleDuration: 1.5, durationMinutes: undefined,
+      remainingTime: 1.25, earlyFinish: '2026-09-02T11:00', scheduleFinish: '2026-09-02T11:00' };
+  });
+  const saved = writeIFC({ ...buildWriteIFCInput(S(), 'planOnly'), recordedSourceFormat: 'ifc' });
+  ok('Opgeslagen fase op een eigen kalender van 4 uur: het bestand bewaart PT6H en een rest van PT5H',
+    saved.includes(`IFCTASKTIME('${name} Time',`) && /PT6H0M0S/.test(saved) && /PT5H0M0S/.test(saved));
+  const opened = reopen(saved);
+  const openedId = opened().tasks.find(k => k.name === name)!.id;
+  ok('…opent in Datums zoals opgeslagen met de duur uit het bestand',
+    opened().datesAsRecorded && opened().recordedDates?.times[openedId]?.spanDuration !== undefined);
+  eq('…project in uren: Duur en Rest tonen de waarden uit het bestand',
+    [shownPhaseText(openedId, opened), shownRemainingText(openedId, opened)], ['6h', '5h']);
+  const savedAs = reopen(writeIFC(buildWriteIFCInput(opened(), 'planOnly')));
+  const savedAsId = savedAs().tasks.find(k => k.name === name)!.id;
+  eq('…na Opslaan als en heropenen nog steeds 6h en 5h',
+    [shownPhaseText(savedAsId, savedAs), shownRemainingText(savedAsId, savedAs)], ['6h', '5h']);
+  savedAs().applyProjectInfo({ defaultTaskDurationUnit: 'days' }, undefined);
+  eq('…project in dagen: dezelfde waarden op de kalender van de fase',
+    [shownPhaseText(savedAsId, savedAs), shownRemainingText(savedAsId, savedAs)], ['1.5d', '1.25d']);
 }
 
 if (diffs.length === 0) {
