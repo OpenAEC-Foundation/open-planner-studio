@@ -1,4 +1,4 @@
-import type { PhaseUnitOf, Task, TaskDurationUnit } from '@/types/task';
+import type { PhaseDurationBasis, PhaseUnitOf, Task } from '@/types/task';
 import { isHourModeCalendar, type WorkCalendar } from '@/types/calendar';
 import type { TFunction } from 'i18next';
 import { deriveHoursPerDay } from '@/services/subdayIo';
@@ -49,9 +49,9 @@ export function taskDurationMinutes(task: Task, cal: WorkCalendar): number {
   return task.time.scheduleDuration * hpd * 60;
 }
 
-export function phaseUnitOf(projectUnit: TaskDurationUnit, recordedTaskIds?: ReadonlySet<string>): PhaseUnitOf {
+export function phaseUnitOf(basis: PhaseDurationBasis, fileDurationIds?: ReadonlySet<string>): PhaseUnitOf {
   return task => task.childIds.length > 0 && !task.manuallyScheduled && !task.isHammock
-    && !isZeroDurationMilestone(task) && !recordedTaskIds?.has(task.id) ? projectUnit : undefined;
+    && !isZeroDurationMilestone(task) && !fileDurationIds?.has(task.id) ? basis : undefined;
 }
 
 export interface DurationTextFormat {
@@ -61,11 +61,13 @@ export interface DurationTextFormat {
   phaseUnit?: PhaseUnitOf;
 }
 
-function inPhaseUnit(task: Task, duration: MeasuredDuration, hoursPerDay: number, fmt?: DurationTextFormat): MeasuredDuration {
-  const unit = fmt?.phaseUnit?.(task);
-  if (!unit || unit === duration.unit) return duration;
-  if (duration.unit === 'hours') return { unit: 'days', days: hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN };
-  return { unit: 'hours', minutes: duration.days * hoursPerDay * 60 };
+function shownMeasure(task: Task, duration: MeasuredDuration, taskHoursPerDay: number, fmt?: DurationTextFormat): { duration: MeasuredDuration; hoursPerDay: number } {
+  const phase = fmt?.phaseUnit?.(task);
+  if (!phase) return { duration, hoursPerDay: durationHoursPerDay(task, taskHoursPerDay) };
+  const { unit, hoursPerDay } = phase;
+  if (unit === duration.unit) return { duration, hoursPerDay };
+  if (duration.unit === 'hours') return { duration: { unit: 'days', days: hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN }, hoursPerDay };
+  return { duration: { unit: 'hours', minutes: duration.days * hoursPerDay * 60 }, hoursPerDay };
 }
 
 function suffixesOf(fmt: DurationTextFormat | undefined): DurationSuffixes {
@@ -87,8 +89,8 @@ function hoursText(minutes: number, hoursPerDay: number, suffixes: DurationSuffi
 
 export function formatTaskDurationText(task: Task, hoursPerDay: number, fmt?: DurationTextFormat): string {
   if (isZeroDurationMilestone(task)) return `0${suffixesOf(fmt).day}`;
-  const perDay = durationHoursPerDay(task, hoursPerDay);
-  return formatMeasuredDurationText(inPhaseUnit(task, taskMeasuredDuration(task), perDay, fmt), perDay, fmt);
+  const shown = shownMeasure(task, taskMeasuredDuration(task), hoursPerDay, fmt);
+  return formatMeasuredDurationText(shown.duration, shown.hoursPerDay, fmt);
 }
 
 export type MeasuredDuration = { unit: 'days'; days: number } | { unit: 'hours'; minutes: number };
@@ -124,8 +126,8 @@ export function remainingTaskMinutes(task: Task): number {
 }
 
 export function formatRemainingDurationText(task: Task, hoursPerDay: number, fmt?: DurationTextFormat): string {
-  const perDay = durationHoursPerDay(task, hoursPerDay);
-  return formatMeasuredDurationText(inPhaseUnit(task, remainingTaskMeasure(task), perDay, fmt), perDay, fmt);
+  const shown = shownMeasure(task, remainingTaskMeasure(task), hoursPerDay, fmt);
+  return formatMeasuredDurationText(shown.duration, shown.hoursPerDay, fmt);
 }
 
 export function remainingTaskMeasure(task: Task): MeasuredDuration {

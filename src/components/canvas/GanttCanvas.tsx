@@ -9,7 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useEffectiveDurationDisplay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
 import { useResolvedUITheme } from '@/hooks/useResolvedUITheme';
 import { useDisplayDate } from '@/hooks/displayDate';
@@ -116,7 +116,6 @@ export function GanttCanvas({
   const compressNonWorkdays = useAppStore(s => s.ui.compressNonWorkdays);
 
   const durationDisplay = useEffectiveDurationDisplay();
-  const phaseUnit = usePhaseDurationUnit();
   const workdayDurationMeasure = useProfileCountsWorkdays();
   const view = useAppStore(s => s.view);
   const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
@@ -572,7 +571,6 @@ export function GanttCanvas({
     barSplitMode,
 
     durationDisplay,
-    phaseUnit,
     workdayDurationMeasure,
     durationSuffixes,
     externalStaleLabel: tTask('externalLinks.stale'),
@@ -584,7 +582,7 @@ export function GanttCanvas({
     axis: sharedAxis,
     fontFamily: canvasFontFamily,
     fontScale,
-  }), [viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, contractStart, wbsLevels, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, durationDisplay, phaseUnit, workdayDurationMeasure, durationSuffixes, tTask, durationDrag, uiTheme, compressNonWorkdays, sharedAxis, canvasFontFamily, fontScale]);
+  }), [viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, contractStart, wbsLevels, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, durationDisplay, workdayDurationMeasure, durationSuffixes, tTask, durationDrag, uiTheme, compressNonWorkdays, sharedAxis, canvasFontFamily, fontScale]);
 
   const secondaryRenderInput = useMemo<GanttRenderOptionsSourceInput | undefined>(() => (
     splitView ? {
@@ -631,7 +629,6 @@ export function GanttCanvas({
       barSplitMode,
 
       durationDisplay: undefined,
-      phaseUnit: undefined,
       workdayDurationMeasure,
       durationSuffixes: undefined,
       externalStaleLabel: tTask('externalLinks.stale'),

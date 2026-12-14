@@ -9,6 +9,8 @@ import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { phaseDurationUnit } from '@/state/phaseDurationUnit';
+import { effectiveCalendarOf, effHoursPerDay, formatTaskDurationDisplay } from '@/utils/taskDuration';
+import { captureSpanDuration } from '@/engine/scheduler/recordedDates';
 import { opsSolveInput } from './legacySolveOptions';
 import { checkVoltooid } from './checkKit';
 
@@ -259,9 +261,16 @@ function parentWithChild(days: number): { parent: string; child: string } {
     JSON.stringify(nodes.map(t => [t.id, t.parentId, t.childIds, t.isSummary])), shape);
 }
 
+function shownPhaseUnit() {
+  return phaseDurationUnit(S().project, S().calendar, S().datesAsRecorded ? S().recordedDates?.times : undefined);
+}
+
 function shownPhaseText(id: string): string {
   const t = task(id);
-  const ctx = { phaseUnit: phaseDurationUnit(S().project, S().datesAsRecorded ? S().recordedDates?.times : undefined) } as TaskColumnContext;
+  const ctx = {
+    phaseUnit: shownPhaseUnit(),
+    effectiveHoursPerDay: (t: Task) => effHoursPerDay(effectiveCalendarOf(t, S().calendar, S().calendars)),
+  } as TaskColumnContext;
   const raw = durationColumn.read(t, ctx);
   return durationColumn.format ? durationColumn.format(raw, t, ctx) : String(raw);
 }
@@ -304,16 +313,44 @@ function hourCalendarPhase(): { parent: string; day: string; pour: string } {
 }
 
 {
-  const { parent } = hourCalendarPhase();
-  const own = durationCellText(parent);
+  reset();
+  const fourHour: WorkCalendar = { ...S().calendar, id: 'cal4', name: '4 uur', hoursPerDay: 4 };
+  useAppStore.setState(state => { state.calendars = [...state.calendars, fourHour]; });
+  const { parent } = parentWithChild(2);
+  S().updateTask(parent, { calendarId: 'cal4' });
+  S().runCPM();
+  eq('Fase met een eigen kalender van 4 uur, project in dagen', shownPhaseText(parent), '2d');
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('…project in uren: de fase telt op de projectkalender, 2 × 8 uur', shownPhaseText(parent), '16h');
+  eq('…de tooltip en de afdruk tonen hetzelfde',
+    formatTaskDurationDisplay(task(parent), fourHour, 'auto', undefined, undefined, shownPhaseUnit()), '16h');
+}
+
+function recordPhase(id: string, withDuration: boolean): void {
+  const t = task(id);
   useAppStore.setState(state => {
     state.datesAsRecorded = true;
     state.recordedDates = {
-      times: { [parent]: { start: task(parent).time.earlyStart, finish: task(parent).time.earlyFinish } },
+      times: { [id]: {
+        start: t.time.earlyStart, finish: t.time.earlyFinish,
+        ...(withDuration ? { spanDuration: captureSpanDuration(t) } : {}),
+      } },
       total: 1,
     };
   });
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  const own = durationCellText(parent);
+  recordPhase(parent, true);
   eq('Een fase met haar duur uit het bestand houdt haar eigen maat', shownPhaseText(parent), own);
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  recordPhase(parent, false);
+  eq('Een fase met alleen datums uit het bestand toont de projectmaat', shownPhaseText(parent), '2.75d');
 }
 
 if (diffs.length === 0) {

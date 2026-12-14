@@ -38,9 +38,10 @@ export function TaskDurationField({ task, calendar, onChange, onConvertUnit }: {
   const hoursPerDay = effHoursPerDay(calendar);
   const phaseUnit = usePhaseDurationUnit();
   const inputContext = taskDurationInputContext(task, { countsWorkdays, hoursPerDay, display });
-  const phaseShownUnit = display === 'auto' ? phaseUnit(task) : undefined;
+  const phase = phaseUnit(task);
+  const phaseShownUnit = display === 'auto' ? phase?.unit : undefined;
   const seed = localizeDecimalPoint(formatTaskDurationInput(task, {
-    shownUnit: phaseShownUnit ?? inputContext.shownUnit, hoursPerDay: inputContext.hoursPerDay,
+    shownUnit: phaseShownUnit ?? inputContext.shownUnit, hoursPerDay: phase?.hoursPerDay ?? inputContext.hoursPerDay,
   }), i18n.language);
   const fixedWork = isFixedWorkTask(task, defaultWorkRule);
   const [value, setValue] = useState(seed);
