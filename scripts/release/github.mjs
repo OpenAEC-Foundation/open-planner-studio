@@ -10,11 +10,11 @@ export function inWeekendstop(ms) {
   const deel = Object.fromEntries(klok.formatToParts(ms).map(({ type, value }) => [type, value]));
   const dag = DAGEN.indexOf(deel.weekday);
   const minuut = Number(deel.hour) * 60 + Number(deel.minute);
-  return (dag === 6 && minuut >= 23 * 60) || dag === 0 || (dag === 1 && minuut < 60);
+  return (dag === 6 && minuut >= 23 * 60) || dag === 0 || (dag === 1 && minuut === 0);
 }
 
 export function stopBijWeekend(ctx) {
-  if (inWeekendstop(ctx.now())) throw new ReleaseStop('weekendstop', 'het is tussen zaterdag 23:00 en maandag 01:00; de release gaat maandag verder');
+  if (inWeekendstop(ctx.now())) throw new ReleaseStop('weekendstop', 'het is tussen zaterdag 23:00 en maandag 00:01; de release gaat maandag verder');
 }
 
 export function wacht(ctx, label, probe, { intervalMs = 2 * MINUUT, maxMs = 3 * UUR } = {}) {

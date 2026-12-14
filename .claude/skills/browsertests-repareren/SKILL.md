@@ -10,7 +10,7 @@ komt moet dan automatisch gefixt worden zodat de release door kan gaan."
 
 `ci.yml` draait de browsersuite elke vrijdag om 22:00 Nederlandse tijd op main. Deze job zoekt die run en
 repareert alles wat rood is, zonder de eigenaar. Stel geen vragen. Het doel is een groene browserrun op main.
-De laatste browserrun vóór de release (maandag 07:00) is die van zaterdag 22:00; de gate leest die als laatste run.
+De laatste browserrun vóór de [maandagrelease](../release/scheduled-job.md) is die van zaterdag 22:00; de gate leest die als laatste run.
 
 ## Grenzen
 
@@ -22,7 +22,7 @@ De laatste browserrun vóór de release (maandag 07:00) is die van zaterdag 22:0
 - Er werkt nooit meer dan één Sol-taak tegelijk op main. Hervat bestaand werk (zie stap 1); maak geen dubbel
   issue of dubbele PR.
 
-**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan
+**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór de start van de maandagrelease. Lukt dat niet, ga dan
 door tot uiterlijk **14:00**. Controleer de tijd vóór elke rerun, delegatie, merge en dispatch. Om 14:00 stop je: volg
 *Stoppen om 14:00*. Het issue blijft dan open en de release wacht erop; de release zelf heeft geen eindtijd
 (besluit Ethan, 2026-11-09). De weekendstop (zaterdag 23:00 tot maandag 01:00) en zondag blijven gelden.
@@ -196,7 +196,7 @@ Vorm gekozen door de orkestrator, 2026-10-31.
   (`bindToCurrentThread: false`).
 - Titel: `Browsertests repareren Open Planner Studio`.
 - Schedule: `{"type":"fixed_time","timeOfDay":"23:30","weekdays":[5]}`. De scheduler rekent in de lokale tijd van
-  aia, Europe/Amsterdam: de releasetaak van 07:00 staat op 06:00 UTC in de winter.
+  aia, Europe/Amsterdam.
 - Agent: alleen de doorgever draait in de taak zelf. Het werk gaat naar **Sol xhigh**. De taak start elke week, ook
   als de run niet startte of de wekker niets ziet.
 - Begroting: de run duurde 15 tot 22 minuten (gemeten op #757). Schatting voor een fix-PR met review en PR-CI: 1 tot 2 uur.
@@ -236,7 +236,7 @@ zelf vóór 14:00, met groene PR-CI en groene review op dezelfde head, met --mer
 Start na de laatste merge de browserrun op main opnieuw en bewijs dat hij groen is. Dat is het einde van de job.
 Geen tag, geen release, geen andere releasestappen. Kom niet aan de gate in release.yml.
 Draai zo min mogelijk lokaal. De browsersuite draait in CI, niet op aia. Volg de Node-grenzen uit de skill.
-Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan door tot uiterlijk 14:00 Europe/Amsterdam.
+Wees klaar vóór de start van de maandagrelease. Lukt dat niet, ga dan door tot uiterlijk 14:00 Europe/Amsterdam.
 Stop dan. Zet bovenaan je eindrapport wat er nog rood is, voor Ethan. Open fix-PR's en het issue blijven staan.
 Draai zware runs in de voorgrond of wacht met een echte until-lus; beëindig je beurt niet terwijl je wacht.
 ----------
