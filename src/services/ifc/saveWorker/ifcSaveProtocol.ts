@@ -46,8 +46,9 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
+export type IfcWarmRequest = { readonly warm: 'ifcx' };
 export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ProjectSettingsSaveRequest | ScanOpenRequest | BindOpeningRequest
-  | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
+  | IfcSeedRequest | IfcForgetRequest | ForgetOpening | IfcWarmRequest;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -213,7 +214,11 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
   }
 }
 
-export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
+export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | IfcWarmRequest, mirrors: WorkerMirrors): void {
+  if ('warm' in request) {
+    void import('@/services/ifc/ifcx').catch(() => undefined);
+    return;
+  }
   if ('seed' in request) {
     try {
       receivePart(mirrors, request.seed, request.part);

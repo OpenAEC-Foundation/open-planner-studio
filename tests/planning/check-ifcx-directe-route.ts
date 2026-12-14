@@ -10,6 +10,10 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
 import { CLOCK } from './ifcxProof';
+import { WORK_RULES } from '@/types/workRule';
+import { outsideDirectClass } from '@/services/ifc/ifcx/directPlanning';
+import { installDOMParser } from './xmldom-shim';
+import { CSV_FIXTURE, MSPDI_FIXTURE, P6XML_FIXTURE } from '../fixtures/recordedTimesFormats';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 globalThis.Date = new Proxy(Date, {
@@ -49,6 +53,7 @@ const NUMBERS = [0, 1, 2, 0.5, 0.3, 1 / 3, 2.333333, -1, -0.5, 10, 480, 1e-7, 10
 const STRINGS = ['', 'x', 'Taak é ✓', ' spatie ', 'a\nb', "quote'\"\\"];
 
 function candidates(current: unknown, key: string): unknown[] {
+  if (ENUMS[key]) return [...ENUMS[key], undefined, ''];
   if (/date|start|finish|stop|resume|deadline|createdAt|modifiedAt|from$/i.test(key) && (typeof current === 'string' || current === undefined)) return [...DATES, undefined];
   if (typeof current === 'number') return [...NUMBERS, undefined];
   if (typeof current === 'boolean') return [true, false, undefined];
@@ -65,7 +70,13 @@ function mutateObject(target: Record<string, unknown>, keys: readonly string[], 
 }
 
 const TASK_KEYS = ['name', 'description', 'wbsCode', 'taskType', 'status', 'isMilestone', 'milestoneKind', 'mandatory', 'priority', 'calendarId',
-  'manuallyScheduled', 'customTaskTypeId', 'deadline', 'isHammock', 'color', 'workRule', 'effortDriven', 'mspTaskType', 'levelingDelay'];
+  'manuallyScheduled', 'customTaskTypeId', 'deadline', 'isHammock', 'color', 'workRule', 'effortDriven', 'mspTaskType', 'levelingDelay',
+  'p6DurationType', 'p6ActivityType', 'p6ProjectId', 'p6TaskId', 'p6ExplicitTargetWindow'];
+const ENUMS: Record<string, readonly unknown[]> = {
+  workRule: [...WORK_RULES, 'FIXED_X'], defaultWorkRule: [...WORK_RULES, 'FIXED_X'], mspTaskType: ['FIXED_UNITS', 'FIXED_DURATION', 'FIXED_WORK', 'fixed'],
+  p6DurationType: ['DT_FixedDrtn', 'DT_FixedDUR2', 'DT_FixedRate', 'DT_FixedQty', 'DT_X'],
+  p6ActivityType: ['TT_Task', 'TT_Rsrc', 'TT_LOE', 'TT_Mile', 'TT_FinMile', 'TT_WBS', 'TT_X'],
+};
 const TIME_KEYS = ['durationType', 'completion', 'durationUnit', 'scheduleDuration', 'durationMinutes', 'scheduleStart', 'scheduleFinish', 'earlyStart',
   'earlyFinish', 'lateStart', 'lateFinish', 'freeFloat', 'totalFloat', 'totalFloatMinutes', 'freeFloatMinutes', 'isCritical', 'actualStart',
   'actualFinish', 'actualDuration', 'remainingTime', 'remainingMinutes', 'floatPath', 'isNearCritical', 'interferingFloat'];
@@ -74,14 +85,14 @@ const RES_KEYS = ['name', 'type', 'description', 'maxUnits', 'costPerHour', 'uni
 const ASG_KEYS = ['unitsPerDay', 'plannedUnitsPerDay', 'curve', 'plannedWorkMinutes', 'costAmount'];
 const CAL_KEYS = ['name', 'description', 'workStartHour', 'workEndHour', 'hoursPerDay', 'workDays'];
 const PROJECT_KEYS = ['name', 'description', 'startDate', 'endDate', 'statusDate', 'author', 'company', 'ifcSchema', 'wbsAutoNumber', 'defaultTaskDurationUnit',
-  'ifcSchemaUnconfirmed', 'createdAt', 'modifiedAt'];
+  'ifcSchemaUnconfirmed', 'createdAt', 'modifiedAt', 'defaultWorkRule'];
 
 type Given = Record<string, any>;
 function mutate(given: Given): string {
   const tasks = given.tasks as Given[];
   const kind = pick(['task', 'time', 'time', 'time', 'seq', 'seq-add', 'seq-del', 'res', 'asg', 'asg-move', 'asg-add', 'cal', 'project', 'task-del-leaf', 'parent',
     'baseline', 'constraint', 'note', 'code', 'holiday', 'task-cal', 'res-cal', 'gid-del', 'lit', 'add-task', 'milestone', 'sched',
-    'hours', 'hours', 'progress', 'progress', 'extlink', 'avail', 'avail']);
+    'hours', 'hours', 'progress', 'progress', 'extlink', 'avail', 'avail', 'res-cost']);
   if (kind === 'hours' && tasks.length) {
     const task = pick(tasks);
     const minutes = pick([0, 30, 90, 480, 0.5, 123.25, 2400]);
@@ -207,6 +218,7 @@ function mutate(given: Given): string {
     return 'seq-add';
   }
   if (kind === 'seq-del' && given.sequences.length) { given.sequences.splice(Math.floor(rnd() * given.sequences.length), 1); return 'seq-del'; }
+  if (kind === 'res-cost' && given.resources?.length) { const res = pick(given.resources as Given[]); res.type = 'COST'; return `res-cost=${res.id}`; }
   if (kind === 'res' && given.resources?.length) return mutateObject(pick(given.resources), RES_KEYS, 'res');
   if (kind === 'asg' && given.assignments?.length) return mutateObject(pick(given.assignments), ASG_KEYS, 'asg');
   if (kind === 'asg-move' && given.assignments?.length > 1) {
@@ -247,6 +259,7 @@ function mutate(given: Given): string {
 }
 
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
+const { ifcxInputWithoutXerArchive } = await import('@/state/ifcxGuard');
 type OpenedStore = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInputOf = (store: OpenedStore): Given => {
   const state = store.getState();
@@ -296,6 +309,27 @@ for (const file of files) {
   bases.push(['benchmark met 300 taken na F5', saveInputOf(store)]);
 }
 
+installDOMParser();
+const listed = (dir: string, extension: string) => readdirSync(join(root, dir)).filter(name => name.endsWith(extension)).map(name => `${dir}/${name}`);
+const imported: [string, Uint8Array][] = [
+  ...['extern', 'planningsimport', 'vreemd'].flatMap(dir => listed(`tests/fixtures/ifcx/${dir}`, '.ifcx')),
+  ...listed('tests/browser/fixtures/msproject', '.xml'), 'tests/browser/fixtures/statusdatum-1700.xml',
+  'tests/planning/fixtures/p6xml-genest-meerdere-projecten.xml', ...listed('tests/browser/fixtures/xer', '.xer'),
+].map(path => [path, new Uint8Array(readFileSync(join(root, path)))] as [string, Uint8Array]);
+imported.push(['P6XML_FIXTURE.xml', new TextEncoder().encode(P6XML_FIXTURE)], ['MSPDI_FIXTURE.xml', new TextEncoder().encode(MSPDI_FIXTURE)],
+  ['CSV_FIXTURE.csv', new TextEncoder().encode(String(CSV_FIXTURE))]);
+const importedPlans: [string, Given][] = [];
+const unopened: string[] = [];
+for (const [path, bytes] of imported) {
+  let opened;
+  try { opened = await openInStore(bytes, path.split('/').pop()!, {}); } catch { unopened.push(path); continue; }
+  const { store } = opened;
+  const input = () => ({ ...ifcxInputWithoutXerArchive(saveInputOf(store) as never), ...(store.getState().ifcxReferences ?? {}) }) as Given;
+  importedPlans.push([`${path} na openen`, input()]);
+  store.getState().runCPM();
+  importedPlans.push([`${path} na F5`, input()]);
+}
+
 const same = (a: Outcome | undefined, b: Outcome | undefined) => a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b);
 
 function routeProblem(given: Given): { problem?: string; direct: boolean; stepRefused?: string } {
@@ -327,6 +361,46 @@ test('elke planning uit de voorbeelden, de IFCX-fixtures en de benchmark gaat de
   assert.deepEqual(wrong, []);
   assert.ok(bases.some(([, base]) => (base.tasks as Given[]).some(task => task.time.durationUnit === 'hours')), 'er is een urentaak');
   assert.ok(bases.some(([, base]) => (base.resources as Given[] | undefined)?.some(resource => resource.availabilitySteps?.length)), 'er is een beschikbaarheidsstap');
+});
+
+const CONTEXT = 'samenhang met de STEP-lezing';
+const FALLBACKS: Record<string, string> = {
+  'tests/browser/fixtures/msproject/budget.xml na openen': 'withheldTaskTimeFields',
+  'tests/browser/fixtures/msproject/schoon.xml na openen': 'withheldTaskTimeFields',
+  'tests/browser/fixtures/msproject/verslag.xml na openen': 'withheldTaskTimeFields',
+  'MSPDI_FIXTURE.xml na openen': 'withheldTaskTimeFields',
+  'P6XML_FIXTURE.xml na openen': 'withheldTaskTimeFields',
+  'tests/browser/fixtures/statusdatum-1700.xml na openen': 'recordedSourceFormat',
+  'tests/planning/fixtures/p6xml-genest-meerdere-projecten.xml na openen': 'task.float',
+  'tests/planning/fixtures/p6xml-genest-meerdere-projecten.xml na F5': 'task.float',
+  'tests/browser/fixtures/xer/onbekend-taaktype.xer na openen': CONTEXT,
+  'tests/browser/fixtures/xer/onbekend-taaktype.xer na F5': CONTEXT,
+  'tests/browser/fixtures/xer/zonder-bijzonderheden.xer na openen': CONTEXT,
+  'tests/browser/fixtures/xer/zonder-bijzonderheden.xer na F5': CONTEXT,
+  'tests/browser/fixtures/xer/zonder-geplande-start.xer na openen': CONTEXT,
+  'tests/browser/fixtures/xer/zonder-geplande-start.xer na F5': CONTEXT,
+  'tests/fixtures/ifcx/planningsimport/gevel.ifcx na openen': CONTEXT,
+  'tests/fixtures/ifcx/planningsimport/gevel.ifcx na F5': CONTEXT,
+};
+const UNOPENED: string[] = [
+  'tests/fixtures/ifcx/extern/zonder-bouwdelen.ifcx',
+  'tests/fixtures/ifcx/planningsimport/ongeldig-veld.ifcx',
+  'tests/fixtures/ifcx/planningsimport/oud-attribuut.ifcx',
+  'tests/fixtures/ifcx/vreemd/werkpakketten.ifcx',
+];
+
+test('elke ingelezen planning uit de fixtures (IFCX van buiten, MSPDI, P6 XML, XER en CSV) gaat de directe route, behalve de vastgelegde uitzonderingen, en elke uitkomst is die van de STEP-route', () => {
+  const wrong: string[] = [];
+  const fallbacks: Record<string, string> = {};
+  for (const [label, given] of importedPlans) {
+    const { problem, direct } = routeProblem(given);
+    if (problem) wrong.push(`${label}: ${problem}`);
+    if (direct) bases.push([label, given]);
+    else fallbacks[label] = outsideDirectClass(given as never) ?? CONTEXT;
+  }
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(unopened, UNOPENED);
+  assert.deepEqual(fallbacks, FALLBACKS);
 });
 
 test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de directe route geeft de tekst van de STEP-route en leest terug als haar planning, en elke andere planning krijgt precies de uitkomst van de STEP-route met haar zelfcontrole`, () => {

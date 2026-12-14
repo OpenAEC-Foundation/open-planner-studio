@@ -14,6 +14,7 @@ import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { remnantNotices } from '@/state/ownFileReplace';
 import { settlePendingReplaces } from '@/services/fileAccess/replaceRecords';
 import { errorText } from '@/utils/errors';
+import { basename } from '@/utils/filePath';
 
 export interface RecoveryState {
   entries: RecoveryEntry[];
@@ -52,6 +53,9 @@ export function useRecoveryRestore(): RecoveryRestore {
       try {
         const loaded = await loadRecovery();
         const readFailures = loaded.readFailures ?? [];
+        for (const { path } of loaded.superseded ?? []) {
+          useAppStore.getState().notify({ severity: 'info', messageKey: 'notifications.recoverySavedAfter', params: { file: basename(path) } });
+        }
         if (loaded.docs.length === 0 && readFailures.length === 0) { finish(); return; }
         for (const failure of readFailures) {
           useAppStore.getState().notify({

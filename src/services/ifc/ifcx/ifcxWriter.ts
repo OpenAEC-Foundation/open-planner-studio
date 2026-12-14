@@ -114,7 +114,7 @@ function directOrNothing(given: WriteIFCInput & IfcxModelReferences, intended: R
 
 function directFileText(file: CanonicalPlanning & IfcxModelReferences, writtenAt: Date): string {
   const globalIds = file.ifcGlobalIds ?? {};
-  return serializeIfcx(ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)]).document);
+  return serializeIfcx(ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)], 'proven').document);
 }
 
 function directText(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>, writtenAt: Date,

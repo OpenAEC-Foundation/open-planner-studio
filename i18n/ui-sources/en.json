@@ -88,6 +88,7 @@
     "notifications.recoveryHoldBlocked": "6599c8fe961e983f",
     "notifications.recoverySessionPaused": "91ea4c57f9be666f",
     "notifications.recoveryReadFailed": "f0c59bf2764629f7",
+    "notifications.recoverySavedAfter": "bf177bf173927779",
     "notifications.recoveryRestoreFailed": "e955d8d5e451d23d",
     "notifications.hostSettingsUnavailable": "efdca862087d36fa",
     "notifications.hostThemeUntilRestart": "faa7bcf98db811da",
