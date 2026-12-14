@@ -53,15 +53,10 @@ export function useRecoveryRestore(): RecoveryRestore {
       try {
         const loaded = await loadRecovery();
         const readFailures = loaded.readFailures ?? [];
-        const superseded = (loaded.superseded ?? []).map(({ doc }) => doc);
         for (const { path } of loaded.superseded ?? []) {
           useAppStore.getState().notify({ severity: 'info', messageKey: 'notifications.recoverySavedAfter', params: { file: basename(path) } });
         }
-        if (loaded.docs.length === 0 && readFailures.length === 0) {
-          if (superseded.length > 0) await retainRestoredRecovery(superseded);
-          finish();
-          return;
-        }
+        if (loaded.docs.length === 0 && readFailures.length === 0) { finish(); return; }
         for (const failure of readFailures) {
           useAppStore.getState().notify({
             severity: 'error', messageKey: 'notifications.recoveryReadFailed',
@@ -115,7 +110,7 @@ export function useRecoveryRestore(): RecoveryRestore {
                 const accepted = restored.filter(doc => !skipped.includes(doc.id));
                 const acceptedIds = new Set(accepted.map(doc => doc.id));
                 const loadedSourceIds = new Set(accepted.filter(doc => doc.sourceRestored).map(doc => doc.id));
-                await retainRestoredRecovery([...loaded.docs.filter(doc => acceptedIds.has(doc.id)), ...superseded],
+                await retainRestoredRecovery(loaded.docs.filter(doc => acceptedIds.has(doc.id)),
                   failed === 0 && skipped.length === 0 ? 'complete' : 'partial', loadedSourceIds);
               } catch (err) {
                 console.error('Recovery: herstellen mislukt — snapshots blijven staan:', err);

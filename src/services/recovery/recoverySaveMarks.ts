@@ -18,17 +18,18 @@ export function captureRecoveryState(): number {
   return ++sequence;
 }
 
-function savedAfterCapture(documentId: string, capture: number | null): RecoverySavedAfter[] {
-  const list = marks.get(documentId);
-  if (!list) return [];
-  if (capture === null) return list.map(mark => mark.saved);
-  const later = list.filter(mark => mark.capture > capture);
-  if (later.length > 0) marks.set(documentId, later);
-  else marks.delete(documentId);
-  return later.map(mark => mark.saved);
-}
-
-registerSaveMarks(savedAfterCapture);
+registerSaveMarks({
+  after: (documentId, capture) => (marks.get(documentId) ?? [])
+    .filter(mark => capture === null || mark.capture > capture).map(mark => mark.saved),
+  published: (rows, round) => {
+    for (const [documentId, list] of marks) {
+      const capture = rows.has(documentId) ? rows.get(documentId)! : round;
+      const kept = capture === null ? list : list.filter(mark => mark.capture > capture);
+      if (kept.length > 0) marks.set(documentId, kept);
+      else marks.delete(documentId);
+    }
+  },
+});
 
 export async function inRecoveryRound<T>(run: (capture: number) => Promise<T>): Promise<T> {
   openRounds++;
@@ -39,8 +40,8 @@ export async function inRecoveryRound<T>(run: (capture: number) => Promise<T>): 
   }
 }
 
-export function savesBeforeCapture(capture: number): boolean {
-  for (const list of marks.values()) if (list.some(mark => mark.capture <= capture)) return true;
+export function savesBeforeCapture(capture: number, documentIds: Iterable<string>): boolean {
+  for (const id of documentIds) if (marks.get(id)?.some(mark => mark.capture <= capture)) return true;
   return false;
 }
 

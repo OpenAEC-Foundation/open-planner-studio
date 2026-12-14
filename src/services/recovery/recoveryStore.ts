@@ -63,7 +63,10 @@ export interface RecoveryWritten {
   readonly pending: ReadonlyMap<string, string>;
 }
 
-type SaveMarks = (documentId: string, capture: number | null) => RecoverySavedAfter[];
+interface SaveMarks {
+  after(documentId: string, capture: number | null): RecoverySavedAfter[];
+  published(rows: ReadonlyMap<string, number | null>, capture: number | null): void;
+}
 let saveMarks: SaveMarks | null = null;
 
 export function registerSaveMarks(marks: SaveMarks): void {
@@ -533,7 +536,7 @@ export function recoveryNamesDocument(documentId: string): boolean {
 }
 
 export function recordSavedAfter(documentId: string): Promise<void> {
-  if (!isTauri() || !saveMarks || !recoveryNamesDocument(documentId)) return Promise.resolve();
+  if (!isTauri() || !saveMarks) return Promise.resolve();
   return serializeRecoveryWrite(async () => {
     const { readTextFile } = await import('@tauri-apps/plugin-fs');
     const { appDataDir } = await import('@tauri-apps/api/path');
@@ -543,9 +546,8 @@ export function recordSavedAfter(documentId: string): Promise<void> {
     const manifest = parseRecoveryManifest(raw);
     const entry = manifest?.documents.find(document => document.id === documentId);
     if (!manifest || !entry) return;
-    const capture = manifestCaptures.get(documentId);
-    const saved = [...capture === undefined ? savedAfterFields(entry).savedAfter ?? [] : [], ...saveMarks?.(documentId, capture ?? null) ?? []];
-    const documents = manifest.documents.map(document => document === entry ? withSavedAfter(document, saved) : document);
+    const documents = manifest.documents.map(document => document === entry
+      ? markedRow(document, manifestCaptures.get(documentId)) : document);
     await writeTextFileAtomicAt(paths.manifest, paths.tmp, JSON.stringify({ ...manifest, documents }));
   });
 }
@@ -561,6 +563,11 @@ function manifestPaths(dir: string): Promise<{ manifest: string; tmp: string }> 
     manifestPathsByDir.set(dir, paths);
   }
   return paths;
+}
+
+function markedRow(document: RecoveryManifestDoc, capture: number | undefined): RecoveryManifestDoc {
+  return withSavedAfter(document, [...capture === undefined ? savedAfterFields(document).savedAfter ?? [] : [],
+    ...saveMarks?.after(document.id, capture ?? null) ?? []]);
 }
 
 async function supersededBySave(docs: readonly LoadedRecoveryDoc[]): Promise<Map<string, string>> {
@@ -640,13 +647,16 @@ async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
     const capture = input.skippedDocumentIds?.has(document.id) ? manifestCaptures.get(document.id) : input.captured;
     return capture === undefined ? [] : [[document.id, capture] as const];
   }));
-  const previousMarks = new Map((prev?.documents ?? []).map(document => [document.id, savedAfterFields(document).savedAfter ?? []]));
-  const marked = snapshotPlan.documents.map(document => {
-    const capture = captures.get(document.id);
-    return withSavedAfter(document, [...capture === undefined ? previousMarks.get(document.id) ?? [] : [],
-      ...saveMarks?.(document.id, capture ?? null) ?? []]);
-  });
-  const documents = [...marked, ...carriedRestores, ...plan.carryOver.filter(document => !currentIds.has(document.id))];
+  const previousRows = new Map((prev?.documents ?? []).map(document => [document.id, document]));
+  const documents = [
+    ...snapshotPlan.documents.map(document => {
+      const capture = captures.get(document.id);
+      const previous = previousRows.get(document.id);
+      return markedRow(capture === undefined && previous ? { ...document, ...savedAfterFields(previous) } : document, capture);
+    }),
+    ...[...carriedRestores, ...plan.carryOver.filter(document => !currentIds.has(document.id))]
+      .map(document => markedRow(document, undefined)),
+  ];
   const manifest: RecoveryManifest = {
     version: recoveryManifestVersion(documents),
     activeDocumentId: input.activeDocumentId,
@@ -657,6 +667,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
   await writeAtomic(manifestName, JSON.stringify(manifest));
   manifestCaptures.clear();
   for (const [id, capture] of captures) manifestCaptures.set(id, capture);
+  saveMarks?.published(new Map(documents.map(document => [document.id, captures.get(document.id) ?? null])), input.captured ?? null);
   commitSourceCopies(archivedSources(snapshotPlan.documents));
 
   for (const sha of plan.deferredArchives) trackedArchives.add(sha);
@@ -1890,8 +1901,10 @@ export function saveRecovery(input: RecoverySaveInput): Promise<RecoveryWritten>
 
 export async function loadRecovery(): Promise<LoadedRecovery> {
   let loaded: LoadedRecovery;
-  if (isTauri()) loaded = await loadTauri();
-  else if (webStorageUnavailable) return emptyRecovery();
+  if (isTauri()) {
+    loaded = await loadTauri();
+    if (loaded.superseded) await retainRestoredRecovery(loaded.superseded.map(({ doc }) => doc));
+  } else if (webStorageUnavailable) return emptyRecovery();
   else {
     try { loaded = await loadWeb(); } catch (error) {
       if (isStorageRefusal(error)) { markStorageUnavailable(error); return emptyRecovery(); }

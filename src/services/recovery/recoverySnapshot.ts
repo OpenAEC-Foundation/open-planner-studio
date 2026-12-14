@@ -22,7 +22,8 @@ export async function runRecoveryTick(
       ? retained[0]?.id ?? null : activeDocumentId;
     try {
       if (!enabled()) return false;
-      const save = await tracker.prepareAsync(active, retained, serialize, () => savesBeforeCapture(captured));
+      const save = await tracker.prepareAsync(active, retained, serialize,
+        () => savesBeforeCapture(captured, retained.map(document => document.id)));
       if (!save || !enabled()) return false;
       const written = await saveRecovery({ ...save, captured, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
       tracker.commit(active, retained, written);
