@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automatisk gem",
     "noFile": "Gem projektet først for at bruge automatisk gem.",
+    "pending": "AutoSave starter, når du har gemt første gang i en fil, der kan skrives til.",
+    "browserHint": "AutoSave er slået til. Hvis browseren endnu ikke har skrivetilladelse, så gem først selv med Ctrl+S.",
     "onHint": "Automatisk gem er til: ændringer skrives til denne fil.",
     "offHint": "Automatisk gem er fra. Genoprettelse efter nedbrud forbliver altid aktiv.",
-    "siteDisabled": "På webstedet gemmer Gem (Ctrl+S) en ny version. Automatisk gemning er slået fra her; genoprettelse efter nedbrud forbliver aktiv."
+    "siteDisabled": "På webstedet gemmer Gem (Ctrl+S) en ny version. Automatisk gemning er slået fra her; genoprettelse efter nedbrud forbliver aktiv.",
+    "offer": "Du slår AutoSave til ofte. Vil du have det til for alle projekter, du opretter eller åbner? Ændringer gemmes så direkte i filen.",
+    "accept": "Slå til som standard",
+    "decline": "Nej tak"
   },
   "notifications": {
     "dismiss": "Luk meddelelse",
@@ -277,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinks er ikke overtaget.",
     "msProjectLostFixedCosts_one": "De faste omkostninger for {{count}} opgave er ikke overtaget.",
     "msProjectLostFixedCosts_other": "De faste omkostninger for {{count}} opgaver er ikke overtaget.",
+    "msProjectLostBudgetCosts_one": "Budgetbeløbet for {{count}} tildeling blev ikke importeret.",
+    "msProjectLostBudgetCosts_other": "Budgetbeløbene for {{count}} tildelinger blev ikke importeret.",
     "msProjectLostResourceRates_one": "Standardsatsen for {{count}} ressource er ikke overtaget.",
     "msProjectLostResourceRates_other": "Standardsatserne for {{count}} ressourcer er ikke overtaget.",
     "minuteModelConverted_one": "{{document}}: {{count}} opgave har efter konverteringen en anden start eller slutdato; den største forskydning er {{days}} arbejdsdage. Ctrl+Z gendanner de gemte datoer.",
@@ -371,6 +378,20 @@
     "dependentProjectsFound": "Afhængige projekter: {{projects}}. Koblinger til dette projekt: {{links}}.",
     "dependentProjectsNone": "Der blev ikke fundet projekter med en ekstern afhængighed til denne tidsplan.",
     "dependentProjectsFailed": "Mappen med afhængige projekter kunne ikke læses.",
+    "durationUnitConvertedToDays_one": "{{count}} opgave konverteret til dage.",
+    "durationUnitConvertedToDays_other": "{{count}} opgaver konverteret til dage.",
+    "durationUnitConvertedToHours_one": "{{count}} opgave konverteret til timer.",
+    "durationUnitConvertedToHours_other": "{{count}} opgaver konverteret til timer.",
+    "durationUnitNoneToDays": "Ingen opgave konverteret til dage.",
+    "durationUnitNoneToHours": "Ingen opgave konverteret til timer.",
+    "durationUnitSkippedDerived_one": "{{count}} milepæl eller hængekøje sprunget over: den har ingen egen varighed.",
+    "durationUnitSkippedDerived_other": "{{count}} milepæle eller hængekøjer sprunget over: de har ingen egen varighed.",
+    "durationUnitSkippedFixedWork_one": "{{count}} opgave med fast arbejde bliver i timer.",
+    "durationUnitSkippedFixedWork_other": "{{count}} opgaver med fast arbejde bliver i timer.",
+    "durationUnitSkippedStale_one": "{{count}} opgave sprunget over: beregn tidsplanen først (F5), for omregningen afhænger af, hvor opgaven står.",
+    "durationUnitSkippedStale_other": "{{count}} opgaver sprunget over: beregn tidsplanen først (F5), for omregningen afhænger af, hvor opgaverne står.",
+    "durationUnitSkippedNotExact_one": "{{count}} opgave ikke konverteret: varigheden, afbrydelserne eller fremdriften passer ikke præcist i den anden enhed på kalenderen.",
+    "durationUnitSkippedNotExact_other": "{{count}} opgaver ikke konverteret: varighederne, afbrydelserne eller fremdriften passer ikke præcist i den anden enhed på kalenderen.",
     "costTypeChangeRefused": "Ressourcebiblioteket vil skifte typen mellem omkostning og en anden type. Ressourcen har tildelinger i dette projekt, så typen bliver, som den er. Ressourcen vises nu som afvigende fra biblioteket.",
     "reportLayoutGone": "Rapportens layout findes ikke længere. Rapporten viser igen alle opgaver.",
     "reportFontNoBold": "{{name}} har ingen fed variant. Fed tekst i rapporten bruger den almindelige skrifttype.",
@@ -380,6 +401,7 @@
     "ifcForeignOpenLarge": "Denne fil er større end {{limit}} MB. Lagring kan mislykkes, fordi hukommelsen løber tør. Nylige ændringer kan da gå tabt.",
     "ifcForeignOpenUnsafe": "Denne IFC-fil kan ikke klassificeres sikkert. Åbningen er stoppet for at forhindre datatab ved gemning.",
     "ifcForeignScanAfterOpen": "Tidsplanen var allerede åben og forbliver åben med dine ændringer. Lagring til denne fil er ikke mulig. Med Gem som gemmer du kun tidsplanen i en ny fil.",
+    "ifcForeignRereadConflict": "Ved kontrollen efter åbning læste appen en del af denne fil anderledes end først. Dine ændringer rører netop den del. De bliver, som du lavede dem, men at gemme til denne fil er derfor ikke muligt. Med Gem som gemmer du kun tidsplanen i en ny fil.",
     "ifc2x3PlanningOnly": "IFC2X3 er åbnet som tidsplan. Data fra andre programmer tages ikke med ved gemning.",
     "ifcUnreadableJson_one": "{{count}} gemt OPS-værdi i denne IFC-fil kan ikke læses: {{items}}. Tidsplanen bruger den ikke. Ved lagring bliver den uændret i filen, indtil du selv angiver værdien igen. Filen stammer sandsynligvis fra Open Planner Studio 0.1, som endnu ikke skrev tekst som almindelig STEP.",
     "ifcUnreadableJson_other": "{{count}} gemte OPS-værdier i denne IFC-fil kan ikke læses: {{items}}. Tidsplanen bruger dem ikke. Ved lagring bliver de uændrede i filen, indtil du selv angiver sådanne værdier igen. Filen stammer sandsynligvis fra Open Planner Studio 0.1, som endnu ikke skrev tekst som almindelig STEP.",
@@ -387,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} tekster i denne IFC-fil læses anderledes end i Open Planner Studio 0.1. Filen stammer fra OPS 0.1 og er også skrevet af et andet program, så disse tekster læses som almindelig STEP. Kontrollér dem:",
     "ifcTextReadingLine": "{{record}}, felt {{field}}: læst som “{{standard}}”; OPS 0.1 læste “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, felt {{field}}: i almindelig STEP slutter denne tekst ikke ved det afsluttende anførselstegn, så den læses med OPS 0.1-grænsen som “{{standard}}”; OPS 0.1 læste “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} undtagelse i denne IFC-fil læses som arbejdsdag: {{items}}. Et andet program, f.eks. IfcOpenShell, har nummereret filen igen, og derefter pegede henvisningerne til de arbejdsdagsundtagelser ikke længere på disse undtagelser. En undtagelse, som filen giver arbejdstimer, egne eller de normale, gælder derfor som arbejdsdag. Gemmer du efter en ændring i tidsplanen, skrives henvisningerne igen.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} undtagelser i denne IFC-fil læses som arbejdsdage: {{items}}. Et andet program, f.eks. IfcOpenShell, har nummereret filen igen, og derefter pegede henvisningerne til de arbejdsdagsundtagelser ikke længere på disse undtagelser. En undtagelse, som filen giver arbejdstimer, egne eller de normale, gælder derfor som arbejdsdag. Gemmer du efter en ændring i tidsplanen, skrives henvisningerne igen.",
+    "ifcWorkingExceptionsRepairedNone_one": "I {{count}} kalender i denne IFC-fil læses ingen undtagelse længere som arbejdsdag: {{calendars}}. Et andet program, f.eks. IfcOpenShell, har nummereret filen igen, og derefter pegede henvisningerne til de arbejdsdagsundtagelser ikke længere på undtagelser med arbejdstimer. Disse henvisninger gælder derfor ikke. Gemmer du efter en ændring i tidsplanen, bortfalder de.",
+    "ifcWorkingExceptionsRepairedNone_other": "I {{count}} kalendere i denne IFC-fil læses ingen undtagelse længere som arbejdsdag: {{calendars}}. Et andet program, f.eks. IfcOpenShell, har nummereret filen igen, og derefter pegede henvisningerne til de arbejdsdagsundtagelser ikke længere på undtagelser med arbejdstimer. Disse henvisninger gælder derfor ikke. Gemmer du efter en ændring i tidsplanen, bortfalder de.",
     "ifcForeignReplaceBlocked": "Ikke gemt. Det er den fil, du har åben. Brug Gem for at opdatere den, eller Gem som med et nyt navn for en kopi.",
     "ifcForeignTargetChanged": "Ikke gemt. Filen er i mellemtiden ændret af et andet program. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
     "ifcForeignTargetGone": "Ikke gemt. Filen er flyttet, slettet eller kan ikke længere læses. Dine ændringer er stadig i appen. Vælg »Gem som« for at gemme dem i en ny fil.",
@@ -399,6 +425,7 @@
     "ifcSaveWorkerFailed": "IFC-filen blev ikke skrevet: forberedelsen i baggrunden blev afbrudt. Dine ændringer er stadig i appen. Prøv igen.",
     "ifcForeignNewTargetOnly": "Denne IFC-fil kan kun skrives til et nyt filnavn. Vælg et navn, der ikke findes endnu.",
     "ifcForeignTargetOpenInTab": "Ikke gemt. Denne fil er åben i en anden fane. Luk den fane, eller vælg et andet navn.",
+    "ifcForeignSourceNotSecured": "Ikke gemt. En anden fane bruger denne fil som kilde til sin bygningsmodel, og appen kunne ikke gemme en separat kopi af den kilde til genoprettelse efter nedbrud. Gem den fane først under et andet navn, eller luk den, og gem derefter igen.",
     "exportTargetOpenInTab": "Ikke eksporteret. Denne fil er åben i en anden fane. Luk den fane, eller vælg et andet navn.",
     "exportTargetOpenDocument": "Ikke eksporteret. Denne fil er åben i en fane. Vælg et andet navn, eller luk den fane først.",
     "exportTargetOwnFile": "Ikke eksporteret. Dette er filen for denne tidsplan. Brug Gem for at opdatere den, eller eksportér til et andet navn.",
@@ -436,7 +463,9 @@
     },
     "ifcPlanningRepaired": "Konflikter i IFC-tidsplanen er rettet",
     "ifcRepairedTaskGlobalId": "Opgave ‘{{task}}’ fik et nyt GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Opgave ‘{{task}}’ hører nu kun til ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Opgave ‘{{task}}’ hører nu kun til ‘{{parent}}’.",
+    "ifcMissingReference": "IFC-reference mangler: {{reference}}.",
+    "externalOpenSourceUnread": "Den åbnede fil {{file}} kunne ikke læses. Ankrene fra denne kilde blev ikke opdateret."
   },
   "scheduleErrors": {
     "cycle": "Cirkulær afhængighed mellem opgaver: {{path}}",
@@ -487,6 +516,9 @@
     "schedulingModeMenu": "Planlægningsmåde",
     "manuallySchedule": "Planlæg manuelt",
     "autoSchedule": "Planlæg automatisk",
+    "durationUnitMenu": "Varighedsenhed",
+    "durationUnitDays": "Dage",
+    "durationUnitHours": "Timer",
     "calendarMenu": "Tildel kalender",
     "calendarProjectDefault": "Projektkalender",
     "progressMenu": "Fremdrift",
@@ -586,6 +618,8 @@
     "weekStartSunday": "Søndag",
     "autoFitColumns": "Tilpas kolonner automatisk",
     "autoFitColumnsHint": "Hver kolonne i opgavetabellen tilpasser sin bredde til indholdet; en kolonne du selv trækker i, beholder din bredde.",
+    "autoSaveByDefault": "Slå AutoSave til som standard",
+    "autoSaveByDefaultHint": "Skriv ændringer direkte til filen for nye og nyligt åbnede projekter. Åbne faner beholder deres aktuelle indstilling.",
     "autoCalcCPM": "Beregn automatisk",
     "autoCalcCPMHint": "Genberegner tidsplanen automatisk, så snart den er forældet, i stedet for at vente på F5.",
     "constructionMode": "Slå byggetilstand til",
@@ -653,7 +687,8 @@
       "planning": "Tidsplan",
       "notices": "Meddelelser",
       "advanced": "Avanceret",
-      "about": "Om appen"
+      "about": "Om appen",
+      "houseStyle": "Husstil"
     },
     "groupsNav": "Indstillingsgrupper",
     "searchPlaceholder": "Søg efter en indstilling…",
@@ -696,6 +731,7 @@
       "documentChrome": "faner, dokumenter, projekter, skifte, tabs, pil",
       "ribbonWheel": "bånd, musehjul, fane, båndfane",
       "autoFitColumns": "kolonne, kolonnebredde, tabel, opgavetabel, bredde",
+      "autoSaveByDefault": "autosave, automatisk gemning, fil, gemme",
       "constructionMode": "bygning, byggekalender, helligdage, byggeferie, skabeloner, faseinddeling",
       "autoCalc": "beregne, genberegne, F5, CPM, automatisk",
       "taskTypes": "opgavetype, Task Type, Duration Type, arbejde, tildelingsenheder, MS Project, P6",
@@ -711,8 +747,11 @@
       "version": "version, opdatering, opdater, hvad er nyt",
       "tour": "rundvisning, forklaring, introduktion, tour",
       "stats": "statistik, downloads",
-      "benchmark": "benchmark, ydeevne, hastighed"
-    }
+      "benchmark": "benchmark, ydeevne, hastighed",
+      "houseStyle": "husstil logo virksomhed adresse telefon e-mail website kontakt rapport"
+    },
+    "houseStyle": "Standard husstil",
+    "houseStyleHint": "Virksomhed, kontaktoplysninger og logo, som hvert nyt projekt på denne enhed starter med. Herefter hører husstilen til projektet og rejser med filen."
   },
   "ai": {
     "start": "Start bro",
@@ -825,7 +864,22 @@
     "closeBody": "'{{name}}' har ændringer, der endnu ikke er gemt.",
     "dontSave": "Gem ikke",
     "changedOnDisk": "{{name}} er ændret uden for denne fane. Denne fane viser stadig den tidligere version. Luk denne fane, og åbn filen igen for at se den nye version.",
-    "stillSaving": "Gemmes stadig…"
+    "stillSaving": "Gemmes stadig…",
+    "progress": "Fremdrift {{percent}}",
+    "live": "Live fra åbne faner",
+    "createVariant": "Opret variant",
+    "useVariant": "Brug som hovedtidsplan",
+    "replacePlan": "Du erstatter hele tidsplanen „{{main}}“ med „{{variant}}“. De oprindelige planer for hovedtidsplanen bliver stående. AutoSave slås fra. Gem den nye hovedtidsplan selv.",
+    "mainChanged": "Hovedtidsplanen er ændret, siden du oprettede varianten. Senere ændringer i hovedtidsplanen går tabt ved erstatning. Sikkerhedskopien indeholder dem.",
+    "backupFirst": "Opret først en fuld sikkerhedskopi af den nuværende hovedtidsplan, inklusive ikke-gemte ændringer.",
+    "makeBackup": "Opret sikkerhedskopi",
+    "backupDone": "Sikkerhedskopi gemt som „{{file}}“.",
+    "checkDownload": "Jeg har kontrolleret, at „{{file}}“ er downloadet helt.",
+    "variantUnavailable": "Den oprindelige hovedtidsplan er lukket eller erstattet, eller filerne er ikke længere kompatible. Du kan gemme denne variant separat.",
+    "variantStale": "Tidsplanen er ændret eller bliver gemt. Intet er erstattet. Prøv igen.",
+    "backupStopped": "Ingen fuld sikkerhedskopi oprettet. Hovedtidsplanen er ikke erstattet.",
+    "variantDownload": "Kontroller downloaden af varianten",
+    "markSaved": "Markér som gemt"
   },
   "feedback": {
     "title": "Giv feedback",
@@ -927,7 +981,10 @@
       "smallerLabel": "mindre pakke",
       "largerLabel": "større pakke",
       "acknowledge": "Forstået"
-    }
+    },
+    "recoveryIncomplete": "Opdateringen er ikke installeret, fordi ikke alle åbne projekter kunne gemmes sikkert. Løs problemerne nedenfor, og prøv igen.",
+    "recoveryCalendarPrecision": "Kalendertiden på {{minutes}} minutter kan ikke gemmes nøjagtigt med de oprindelige kildedata.",
+    "recoveryUnnamedProject": "Unavngivet projekt"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) overskredet",
@@ -1209,7 +1266,11 @@
       "peak": "Top",
       "capacity": "Kapacitet",
       "documents": "Dokumenter",
-      "selectHint": "Vælg en ressource for at se histogrammet."
+      "selectHint": "Vælg en ressource for at se histogrammet.",
+      "counted": "Medregnet",
+      "excluded": "Ikke medregnet",
+      "conflictDay": "Overallokeret på",
+      "openTask": "Åbn opgave i {{project}}"
     },
     "color": "Farve",
     "notForCost": "Gælder ikke for en omkostningsressource: den har kun et fast beløb pr. tildeling.",
@@ -1355,7 +1416,8 @@
         "between": "mellem",
         "isEmpty": "er tom",
         "in": "er en af"
-      }
+      },
+      "throughLevel": "Op til og med niveau"
     },
     "group": {
       "title": "Gruppér",
@@ -1947,7 +2009,7 @@
     "fromThisPc": "Fra denne pc…",
     "saveTitle": "Gem på webstedet",
     "nameLabel": "Navn",
-    "saveHint": "Projektet gemmes på webstedet som ny IFC-fil. Derefter gemmer Gem (Ctrl+S) en ny version der.",
+    "saveHint": "Projektet gemmes på webstedet som en ny fil. Derefter gemmer Gem (Ctrl+S) en ny version der.",
     "saveToSite": "Gem på webstedet",
     "toThisPc": "På denne pc…"
   },
@@ -2108,6 +2170,7 @@
     },
     "writeRefused": "IFCX-filen er ikke skrevet. Denne tidsplan indeholder data, som appen endnu ikke gemmer i IFCX, eller kontrollen efter skrivningen fandt en forskel. Gem tidsplanen med Eksportér → IFC.",
     "nameMismatch": "Dette navn passer ikke til tidsplanens filformat. Vælg et navn, der slutter på .ifc til IFC eller .ifcx til IFCX. Der er ikke skrevet noget til denne fil.",
+    "nameMismatchWritten": "{{file}} indeholder nu tidsplanen som IFC. Et navn, der ender på .ifcx, åbnes som IFCX: omdøb filen, så den ender på .ifc, for at åbne den igen.",
     "saveAs": {
       "title": "Gem som IFCX",
       "planOnlyBody": "IFCX-filen indeholder kun tidsplanen, uden bygningsmodellen og uden data fra andre programmer. Den åbne IFC-fil ændrer sig ikke. Bagefter arbejder du videre i IFCX-filen.",
@@ -2143,5 +2206,28 @@
     "bodyNew_other": "{{count}} IFC-oplysninger uden for tidsplanen henviser til noget, der er slettet fra tidsplanen. De bliver tilpasset eller fjernet i den nye fil. Filen du åbnede, ændres ikke.",
     "dontAskAgain": "Spørg ikke igen",
     "dontAskAgainHint": "Kan slås til igen under Indstillinger → Meddelelser."
+  },
+  "houseStyle": {
+    "section": "Husstil: logo og kontaktoplysninger",
+    "company": "Virksomhed",
+    "companyHint": "Organisationen, der laver tidsplanen. Vises i rapporten ved siden af logoet og kontaktoplysningerne.",
+    "addressLines": "Adresse (én linje pr. adresselinje)",
+    "postalCode": "Postnummer",
+    "town": "By",
+    "country": "Land (adresse)",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Vælg logo…",
+    "logoReplace": "Vælg andet logo…",
+    "logoRemove": "Fjern logo",
+    "logoHint": "PNG eller JPEG. En SVG eller et andet billede omdannes til PNG. Højst 1200 pixels pr. side og 192 KB.",
+    "logoUnreadable": "Denne fil er ikke et billede, som appen kan læse. Vælg en PNG, JPEG eller SVG.",
+    "logoTooLarge": "Dette logo er stadig større end 192 KB, også når det er skaleret ned. Vælg et enklere eller mindre billede.",
+    "useAppDefault": "Brug appens standard",
+    "makeAppDefault": "Gør dette til appens standard",
+    "projectHint": "Husstilen hører til dette projekt og rejser med filen. En ændring her påvirker kun dette projekt.",
+    "wizardHint": "Udfyldt med standarden fra Indstillinger → Husstil. Det nye projekt får sin egen kopi."
   }
 }

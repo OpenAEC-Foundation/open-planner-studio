@@ -5,9 +5,14 @@
   "autosave": {
     "label": "자동 저장",
     "noFile": "자동 저장을 사용하려면 먼저 이 프로젝트를 저장하세요.",
+    "pending": "자동 저장은 쓸 수 있는 파일에 처음 저장한 뒤부터 시작됩니다.",
+    "browserHint": "자동 저장이 켜져 있습니다. 브라우저에 쓰기 권한이 없으면 Ctrl+S로 먼저 저장하세요.",
     "onHint": "자동 저장이 켜져 있습니다. 변경 사항이 이 파일에 기록됩니다.",
     "offHint": "자동 저장이 꺼져 있습니다. 충돌 복구는 계속 활성화됩니다.",
-    "siteDisabled": "사이트에서는 저장(Ctrl+S)을 누르면 새 버전이 저장됩니다. 여기서는 자동 저장이 꺼져 있으며 충돌 복구는 계속 활성화됩니다."
+    "siteDisabled": "사이트에서는 저장(Ctrl+S)을 누르면 새 버전이 저장됩니다. 여기서는 자동 저장이 꺼져 있으며 충돌 복구는 계속 활성화됩니다.",
+    "offer": "자동 저장을 자주 켜시는 편입니다. 만들거나 여는 모든 프로젝트에 자동 저장을 켜 두시겠습니까? 그러면 변경 사항이 파일에 바로 저장됩니다.",
+    "accept": "기본으로 켜기",
+    "decline": "아니요, 괜찮습니다"
   },
   "notifications": {
     "dismiss": "알림 닫기",
@@ -211,6 +216,7 @@
     "msProjectLostNotes_other": "메모 {{count}}개를 가져오지 않았습니다.",
     "msProjectLostHyperlinks_other": "하이퍼링크 {{count}}개를 가져오지 않았습니다.",
     "msProjectLostFixedCosts_other": "작업 {{count}}개의 고정 비용을 가져오지 않았습니다.",
+    "msProjectLostBudgetCosts_other": "{{count}}개 할당의 예산 금액은 가져오지 않았습니다.",
     "msProjectLostResourceRates_other": "리소스 {{count}}개의 단가를 가져오지 않았습니다.",
     "minuteModelConverted_other": "{{document}}: 변환 후 {{count}}개 작업의 시작 또는 완료일이 달라졌습니다. 가장 큰 이동은 {{days}}근무일입니다. Ctrl+Z를 누르면 저장된 날짜가 복원됩니다.",
     "minuteModelCalendarRepaired": "달력 “{{calendar}}”의 종료 시각 또는 휴식 시간이 저장된 근무 시간과 맞지 않아 복구되었습니다.",
@@ -266,6 +272,14 @@
     "dependentProjectsFound": "종속 프로젝트: {{projects}}. 이 프로젝트에 대한 링크: {{links}}.",
     "dependentProjectsNone": "이 일정과 외부 관계가 있는 프로젝트를 찾지 못했습니다.",
     "dependentProjectsFailed": "종속 프로젝트 폴더를 읽을 수 없습니다.",
+    "durationUnitConvertedToDays_other": "작업 {{count}}개를 일 단위로 변환했습니다.",
+    "durationUnitConvertedToHours_other": "작업 {{count}}개를 시간 단위로 변환했습니다.",
+    "durationUnitNoneToDays": "일 단위로 변환된 작업이 없습니다.",
+    "durationUnitNoneToHours": "시간 단위로 변환된 작업이 없습니다.",
+    "durationUnitSkippedDerived_other": "마일스톤 또는 해먹 {{count}}개를 건너뛰었습니다. 자체 기간이 없습니다.",
+    "durationUnitSkippedFixedWork_other": "고정 작업량이 있는 작업 {{count}}개는 시간 단위로 유지됩니다.",
+    "durationUnitSkippedStale_other": "작업 {{count}}개를 건너뛰었습니다. 변환은 작업의 위치에 따라 달라지므로 먼저 일정을 계산하세요(F5).",
+    "durationUnitSkippedNotExact_other": "작업 {{count}}개를 변환하지 않았습니다. 기간, 중단 또는 진행률이 해당 달력의 다른 단위에 정확히 맞지 않습니다.",
     "costTypeChangeRefused": "리소스 라이브러리가 비용과 다른 유형 사이에서 유형을 바꾸려 합니다. 이 리소스에는 이 프로젝트에 할당이 있으므로 유형은 그대로 유지됩니다. 이제 이 리소스는 라이브러리와 다르게 표시됩니다.",
     "reportLayoutGone": "보고서의 레이아웃이 더 이상 없습니다. 보고서에 다시 모든 작업이 표시됩니다.",
     "reportFontNoBold": "{{name}}에는 굵은 스타일이 없습니다. 보고서에서 굵은 텍스트는 일반 스타일로 표시됩니다.",
@@ -275,11 +289,14 @@
     "ifcForeignOpenLarge": "이 파일은 {{limit}}MB보다 큽니다. 메모리가 부족해 저장에 실패할 수 있습니다. 이 경우 최근 변경 내용이 사라질 수 있습니다.",
     "ifcForeignOpenUnsafe": "이 IFC 파일은 안전하게 분류할 수 없습니다. 저장할 때 데이터가 손실되지 않도록 열기를 중지했습니다.",
     "ifcForeignScanAfterOpen": "일정은 이미 열려 있으며 변경 내용과 함께 계속 열려 있습니다. 이 파일에는 저장할 수 없습니다. 다른 이름으로 저장을 사용하면 일정만 새 파일에 저장됩니다.",
+    "ifcForeignRereadConflict": "열기 후 파일 확인에서 앱이 이 파일의 일부를 처음과 다르게 읽었습니다. 변경 사항이 바로 그 부분에 닿아 있습니다. 변경 사항은 만든 그대로 남아 있지만, 이 파일에는 저장할 수 없습니다. 일정만 새 파일에 저장하려면 \"다른 이름으로 저장\"을 사용하세요.",
     "ifc2x3PlanningOnly": "IFC2X3은 일정으로 열렸습니다. 다른 프로그램의 데이터는 저장할 때 포함되지 않습니다.",
     "ifcUnreadableJson_other": "이 IFC 파일에 저장된 OPS 값 {{count}}개를 읽을 수 없습니다: {{items}}. 일정은 이 값을 사용하지 않습니다. 저장하면 직접 다시 설정하기 전까지 파일에 그대로 남습니다. 이 파일은 텍스트를 아직 일반 STEP으로 기록하지 않던 Open Planner Studio 0.1에서 만들어졌을 가능성이 높습니다.",
     "ifcTextReadings_other": "이 IFC 파일의 텍스트 {{count}}개가 Open Planner Studio 0.1과 다르게 읽힙니다. 이 파일은 OPS 0.1에서 왔고 다른 프로그램에서도 기록되었으므로 이 텍스트는 일반 STEP으로 읽습니다. 확인하세요:",
     "ifcTextReadingLine": "{{record}}, 필드 {{field}}: “{{standard}}”로 읽음; OPS 0.1은 “{{literal}}”로 읽었음",
     "ifcTextReadingBoundaryLine": "{{record}}, 필드 {{field}}: 일반 STEP에서는 이 텍스트가 닫는 따옴표에서 끝나지 않으므로, OPS 0.1의 경계로 “{{standard}}”로 읽음; OPS 0.1은 “{{literal}}”로 읽었음",
+    "ifcWorkingExceptionsRepaired_other": "이 IFC 파일에서 근무일로 읽히는 예외가 {{count}}개 있습니다: {{items}}. IfcOpenShell 같은 다른 프로그램이 파일의 번호를 다시 매겼고, 그 뒤 근무일로 지정된 예외를 가리키던 참조가 더 이상 해당 예외를 가리키지 않게 되었습니다. 따라서 파일이 근무 시간을 지정한 예외(자체 또는 기본)는 근무일로 간주합니다. 일정을 바꾼 뒤 저장하면 참조가 다시 기록됩니다.",
+    "ifcWorkingExceptionsRepairedNone_other": "이 IFC 파일의 달력 {{count}}개에서는 더 이상 어떤 예외도 근무일로 읽히지 않습니다: {{calendars}}. IfcOpenShell 같은 다른 프로그램이 파일의 번호를 다시 매겼고, 그 뒤 근무일로 지정된 예외를 가리키던 참조가 근무 시간이 있는 예외를 더 이상 가리키지 않게 되었습니다. 따라서 그 참조는 적용되지 않습니다. 일정을 바꾼 뒤 저장하면 해당 참조가 삭제됩니다.",
     "ifcForeignReplaceBlocked": "저장되지 않았습니다. 지금 열려 있는 파일입니다. 파일을 갱신하려면 “저장”을, 복사본을 만들려면 새 이름으로 “다른 이름으로 저장”을 사용하세요.",
     "ifcForeignTargetChanged": "저장되지 않았습니다. 그 사이 다른 프로그램이 파일을 변경했습니다. 변경 사항은 아직 앱에 남아 있습니다. 새 파일에 보관하려면 “다른 이름으로 저장”을 선택하세요.",
     "ifcForeignTargetGone": "저장되지 않았습니다. 파일이 이동 또는 삭제되었거나 더 이상 읽을 수 없습니다. 변경 사항은 아직 앱에 남아 있습니다. 새 파일에 보관하려면 “다른 이름으로 저장”을 선택하세요.",
@@ -292,6 +309,7 @@
     "ifcSaveWorkerFailed": "IFC 파일이 기록되지 않았습니다. 백그라운드 준비가 중단되었습니다. 변경 사항은 아직 앱에 남아 있습니다. 다시 시도하세요.",
     "ifcForeignNewTargetOnly": "이 IFC 파일은 새 파일 이름으로만 쓸 수 있습니다. 아직 없는 이름을 선택하세요.",
     "ifcForeignTargetOpenInTab": "저장되지 않았습니다. 이 파일은 다른 탭에서 열려 있습니다. 해당 탭을 닫거나 다른 이름을 선택하세요.",
+    "ifcForeignSourceNotSecured": "저장되지 않았습니다. 다른 탭이 이 파일을 건물 모델의 원본으로 사용 중이며, 앱이 충돌 복구를 위해 그 원본의 별도 사본을 보관할 수 없었습니다. 먼저 그 탭을 다른 이름으로 저장하거나 닫은 뒤 다시 저장하세요.",
     "exportTargetOpenInTab": "내보내지 않았습니다. 이 파일은 다른 탭에서 열려 있습니다. 해당 탭을 닫거나 다른 이름을 선택하세요.",
     "exportTargetOpenDocument": "내보내지 않았습니다. 이 파일은 탭에서 열려 있습니다. 다른 이름을 선택하거나 먼저 해당 탭을 닫으세요.",
     "exportTargetOwnFile": "내보내지 않았습니다. 이 파일은 이 일정의 파일입니다. 업데이트하려면 저장을 사용하거나 다른 이름으로 내보내세요.",
@@ -324,7 +342,9 @@
     },
     "ifcPlanningRepaired": "IFC 일정의 충돌을 복구했습니다.",
     "ifcRepairedTaskGlobalId": "작업 ‘{{task}}’이(가) 새 GlobalId를 받았습니다: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "작업 ‘{{task}}’은(는) 이제 ‘{{parent}}’ 아래에만 있습니다."
+    "ifcRepairedTaskParent": "작업 ‘{{task}}’은(는) 이제 ‘{{parent}}’ 아래에만 있습니다.",
+    "ifcMissingReference": "IFC 참조가 없습니다: {{reference}}.",
+    "externalOpenSourceUnread": "열린 파일 {{file}}을(를) 읽을 수 없었습니다. 이 원본의 앵커는 새로 고쳐지지 않았습니다."
   },
   "scheduleErrors": {
     "cycle": "작업 간 순환 관계: {{path}}",
@@ -374,6 +394,9 @@
     "schedulingModeMenu": "일정 방식",
     "manuallySchedule": "수동 일정으로 설정",
     "autoSchedule": "자동 일정으로 설정",
+    "durationUnitMenu": "기간 단위",
+    "durationUnitDays": "일",
+    "durationUnitHours": "시간",
     "calendarMenu": "달력 지정",
     "calendarProjectDefault": "프로젝트 달력",
     "progressMenu": "진행률",
@@ -473,6 +496,8 @@
     "weekStartSunday": "일요일",
     "autoFitColumns": "열 자동 맞춤",
     "autoFitColumnsHint": "작업 표의 각 열은 내용에 맞게 너비가 조정됩니다. 직접 끌어서 너비를 바꾼 열은 지정한 너비를 유지합니다.",
+    "autoSaveByDefault": "자동 저장을 기본으로 켜기",
+    "autoSaveByDefaultHint": "새 프로젝트와 다시 연 프로젝트의 변경 사항을 파일에 바로 저장합니다. 열려 있는 탭은 현재 설정을 유지합니다.",
     "autoCalcCPM": "자동 계산",
     "autoCalcCPMHint": "일정이 오래되면 F5를 기다리지 않고 자동으로 다시 계산합니다.",
     "constructionMode": "건설 모드 사용",
@@ -540,7 +565,8 @@
       "planning": "일정",
       "notices": "알림",
       "advanced": "고급",
-      "about": "앱 정보"
+      "about": "앱 정보",
+      "houseStyle": "하우스 스타일"
     },
     "groupsNav": "설정 그룹",
     "searchPlaceholder": "설정 검색…",
@@ -583,6 +609,7 @@
       "documentChrome": "탭, 문서, 프로젝트, 전환, 화살표",
       "ribbonWheel": "리본, 마우스 휠, 탭",
       "autoFitColumns": "열, 열 너비, 표, 작업 표, 너비",
+      "autoSaveByDefault": "자동 저장, autosave, 자동 보관, 파일, 저장",
       "constructionMode": "건설, 건설 달력, 공휴일, 건설 휴가, 템플릿, 단계 구분",
       "autoCalc": "계산, 다시 계산, 일정, F5, CPM, 자동",
       "taskTypes": "작업 유형, Task Type, Duration Type, 작업량, 단위, MS Project, P6",
@@ -598,8 +625,11 @@
       "version": "버전, 업데이트, 새로운 기능",
       "tour": "둘러보기, 안내, 소개, 투어",
       "stats": "통계, 다운로드",
-      "benchmark": "벤치마크, 성능, 속도"
-    }
+      "benchmark": "벤치마크, 성능, 속도",
+      "houseStyle": "하우스 스타일 로고 회사 주소 전화 이메일 웹사이트 연락처 보고서 브랜딩 house style"
+    },
+    "houseStyle": "기본 하우스 스타일",
+    "houseStyleHint": "이 기기에서 만드는 모든 새 프로젝트가 처음부터 갖게 되는 회사, 연락처 및 로고입니다. 그 뒤 하우스 스타일은 프로젝트에 속하며 파일과 함께 이동합니다."
   },
   "ai": {
     "start": "브리지 시작",
@@ -711,7 +741,22 @@
     "closeBody": "'{{name}}'에 아직 저장되지 않은 변경 사항이 있습니다.",
     "dontSave": "저장 안 함",
     "changedOnDisk": "{{name}}은(는) 이 탭 밖에서 변경되었습니다. 이 탭에는 아직 이전 버전이 표시됩니다. 이 탭을 닫고 파일을 다시 열어 새 버전을 확인하세요.",
-    "stillSaving": "아직 저장 중…"
+    "stillSaving": "아직 저장 중…",
+    "progress": "진행률 {{percent}}",
+    "live": "열려 있는 탭에서 실시간 반영",
+    "createVariant": "변형 만들기",
+    "useVariant": "주 일정으로 사용",
+    "replacePlan": "일정 ‘{{main}}’ 전체를 ‘{{variant}}’로 바꾸게 됩니다. 주 일정의 기준선은 그대로 남습니다. 자동 저장은 꺼집니다. 새 주 일정은 직접 저장하세요.",
+    "mainChanged": "변형을 만든 뒤 주 일정이 변경되었습니다. 교체하면 그 이후의 변경 사항이 사라집니다. 백업 파일에는 이러한 변경 사항이 포함됩니다.",
+    "backupFirst": "먼저 저장되지 않은 변경 사항을 포함하여 현재 주 일정의 전체 백업을 만드세요.",
+    "makeBackup": "백업 만들기",
+    "backupDone": "백업을 ‘{{file}}’ 파일로 저장했습니다.",
+    "checkDownload": "‘{{file}}’ 다운로드가 완료되었는지 확인했습니다.",
+    "variantUnavailable": "원래 주 일정이 닫혔거나 교체되었거나, 파일이 더 이상 호환되지 않습니다. 이 변형은 따로 저장할 수 있습니다.",
+    "variantStale": "일정이 변경되었거나 저장 중입니다. 아무것도 교체되지 않았습니다. 다시 시도하세요.",
+    "backupStopped": "전체 백업을 만들지 않았습니다. 주 일정은 바뀌지 않았습니다.",
+    "variantDownload": "변형 다운로드 확인",
+    "markSaved": "저장됨으로 표시"
   },
   "feedback": {
     "title": "피드백 보내기",
@@ -813,7 +858,10 @@
       "smallerLabel": "더 작은 패키지",
       "largerLabel": "더 큰 패키지",
       "acknowledge": "확인"
-    }
+    },
+    "recoveryIncomplete": "모든 열린 프로젝트를 안전하게 보관할 수 없어 업데이트가 설치되지 않았습니다. 아래 문제를 해결하고 다시 시도하세요.",
+    "recoveryCalendarPrecision": "{{minutes}}분의 달력 시간을 원래 원본 데이터와 함께 정확하게 저장할 수 없습니다.",
+    "recoveryUnnamedProject": "이름 없는 프로젝트"
   },
   "statusWarnings": {
     "missedDeadlines": "기한 초과: {{count}}건",
@@ -1087,7 +1135,11 @@
       "peak": "피크",
       "capacity": "용량",
       "documents": "문서",
-      "selectHint": "히스토그램을 보려면 리소스를 선택하세요."
+      "selectHint": "히스토그램을 보려면 리소스를 선택하세요.",
+      "counted": "포함됨",
+      "excluded": "제외됨",
+      "conflictDay": "과다 할당 날짜",
+      "openTask": "{{project}}에서 작업 열기"
     },
     "color": "색상",
     "notForCost": "비용 리소스에는 해당하지 않습니다. 비용 리소스는 할당마다 고정 금액만 가집니다.",
@@ -1233,7 +1285,8 @@
         "between": "사이",
         "isEmpty": "비어 있음",
         "in": "다음 중 하나"
-      }
+      },
+      "throughLevel": "수준까지"
     },
     "group": {
       "title": "그룹화",
@@ -1816,7 +1869,7 @@
     "fromThisPc": "이 PC에서…",
     "saveTitle": "사이트에 저장",
     "nameLabel": "이름",
-    "saveHint": "프로젝트가 사이트에 새 IFC 파일로 저장됩니다. 이후 저장(Ctrl+S)을 누르면 그곳에 새 버전이 저장됩니다.",
+    "saveHint": "프로젝트가 사이트에 새 파일로 저장됩니다. 이후 저장(Ctrl+S)을 누르면 그곳에 새 버전이 저장됩니다.",
     "saveToSite": "사이트에 저장",
     "toThisPc": "이 PC에…"
   },
@@ -1967,6 +2020,7 @@
     },
     "writeRefused": "IFCX 파일이 기록되지 않았습니다. 이 일정에는 앱이 아직 IFCX로 보관하지 않는 데이터가 있거나, 기록 후 검사에서 차이가 발견되었습니다. 내보내기 → IFC로 일정을 보관하세요.",
     "nameMismatch": "이 이름은 일정 파일 형식과 맞지 않습니다. IFC용으로는 .ifc로 끝나는 이름을, IFCX용으로는 .ifcx로 끝나는 이름을 선택하세요. 이 파일에는 아무것도 저장되지 않았습니다.",
+    "nameMismatchWritten": "{{file}}에는 이제 일정이 IFC로 들어 있습니다. .ifcx로 끝나는 이름은 IFCX로 열립니다. 다시 열려면 파일 이름을 .ifc로 끝나도록 바꾸세요.",
     "saveAs": {
       "title": "IFCX로 저장",
       "planOnlyBody": "IFCX 파일에는 일정만 포함되며, 건물 모델과 다른 프로그램의 데이터는 들어가지 않습니다. 열려 있는 IFC 파일은 변경되지 않습니다. 저장한 후에는 IFCX 파일에서 계속 작업합니다.",
@@ -2000,5 +2054,28 @@
     "bodyNew_other": "일정 밖의 IFC 데이터 {{count}}개가 일정에서 삭제된 항목을 참조합니다. 새 파일에서 이 데이터가 수정되거나 삭제됩니다. 열었던 파일은 변경되지 않습니다.",
     "dontAskAgain": "다시 묻지 않기",
     "dontAskAgainHint": "설정 → 알림에서 다시 켤 수 있습니다."
+  },
+  "houseStyle": {
+    "section": "하우스 스타일: 로고와 연락처",
+    "company": "회사",
+    "companyHint": "일정을 만드는 조직입니다. 보고서에서 로고 및 연락처 옆에 표시됩니다.",
+    "addressLines": "주소(줄마다 한 행)",
+    "postalCode": "우편번호",
+    "town": "도시",
+    "country": "국가(주소)",
+    "phone": "전화",
+    "email": "이메일",
+    "website": "웹사이트",
+    "logo": "로고",
+    "logoPick": "로고 선택…",
+    "logoReplace": "다른 로고…",
+    "logoRemove": "로고 삭제",
+    "logoHint": "PNG 또는 JPEG입니다. SVG나 다른 이미지는 PNG로 변환됩니다. 한 변은 최대 1200픽셀, 192KB까지입니다.",
+    "logoUnreadable": "이 파일은 앱이 읽을 수 있는 이미지가 아닙니다. PNG, JPEG 또는 SVG를 선택하세요.",
+    "logoTooLarge": "이 로고는 축소해도 192KB보다 큽니다. 더 단순하거나 작은 이미지를 선택하세요.",
+    "useAppDefault": "앱 기본값 사용",
+    "makeAppDefault": "앱 기본값으로 설정",
+    "projectHint": "하우스 스타일은 이 프로젝트에 속하며 파일과 함께 이동합니다. 여기서 바꾸면 이 프로젝트만 바뀝니다.",
+    "wizardHint": "설정 → 하우스 스타일의 기본값으로 채워집니다. 새 프로젝트는 자체 사본을 갖습니다."
   }
 }

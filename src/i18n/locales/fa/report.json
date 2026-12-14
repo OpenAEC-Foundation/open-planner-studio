@@ -48,7 +48,8 @@
     "relationStyle": "تعیین‌کننده / غیرتعیین‌کننده",
     "categoriesMore_zero": "… و {{count}} دسته دیگر",
     "categoriesMore_one": "… و یک دسته دیگر",
-    "categoriesMore_other": "… و {{count}} دسته دیگر"
+    "categoriesMore_other": "… و {{count}} دسته دیگر",
+    "wbsLevel": "سطح WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -76,6 +77,7 @@
   },
   "variance": {
     "title": "گزارش انحراف",
+    "withBaseline": "گزارش انحراف — {{name}}",
     "baselineStart": "شروع خط مبنا",
     "baselineFinish": "پایان خط مبنا",
     "currentStart": "شروع کنونی",
@@ -89,6 +91,8 @@
     "status_new": "جدید",
     "status_dropped": "حذف‌شده",
     "noBaseline": "خط مبنای فعالی وجود ندارد — یک خط مبنا ذخیره کنید یا یکی را فعال کنید.",
+    "projectEndDelta_one": "پایان پروژه: {{delta}} روز کاری",
+    "projectEndDelta_other": "پایان پروژه: {{delta}} روزهای کاری",
     "total": "وظایف",
     "lateCount": "دیرتر",
     "earlyCount": "زودتر"
@@ -382,7 +386,10 @@
       "elements": "عناصر WBS",
       "activitiesLabel": "فعالیت‌ها",
       "levelSubtitle": "تا سطح {{level}}",
-      "empty": "عنصر WBS وجود ندارد."
+      "empty": "عنصر WBS وجود ندارد.",
+      "plannedCost": "هزینه‌های برنامه‌ریزی‌شده",
+      "incompleteCost": "* نرخ یا مبلغ ثبت نشده است. فقط هزینه‌های شناخته‌شده جمع شده‌اند.",
+      "unavailableHours": "† ساعت‌های تخصیص‌یافته محاسبه نشد. فقط هزینه‌های شناخته‌شده جمع شده‌اند."
     },
     "progressCurve": {
       "title": "منحنی پیشرفت",
@@ -620,13 +627,28 @@
       "gridPages_other": "{{count}} صفحه: {{cols}} کنار هم، {{rows}} زیر هم"
     },
     "headerFooter": {
-      "company": "نام شرکت در سربرگ",
+      "company": "شرکت",
       "author": "نویسنده (از پروژه)",
       "repeat": "روی هر صفحه",
       "summaryEvery": "سربرگ و پابرگ روی هر صفحه",
       "summaryHeaderOnly": "سربرگ روی هر صفحه، پابرگ یک بار",
       "summaryFooterOnly": "پابرگ روی هر صفحه، سربرگ یک بار",
-      "summaryOnce": "سربرگ و پابرگ یک بار"
+      "summaryOnce": "سربرگ و پابرگ یک بار",
+      "contact": "اطلاعات تماس",
+      "logo": "لوگو",
+      "logoPosition": "محل لوگو",
+      "logoPositions": {
+        "left": "چپ",
+        "right": "راست"
+      },
+      "logoSize": "اندازه لوگو",
+      "logoSizes": {
+        "small": "کوچک",
+        "medium": "متوسط",
+        "large": "بزرگ"
+      },
+      "houseStyleHint": "شرکت، لوگو و اطلاعات تماس از پروژه گرفته می‌شوند.",
+      "editHouseStyle": "ویرایش هویت بصری"
     },
     "export": {
       "button": "خروجی PDF بگیرید",

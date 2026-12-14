@@ -47,7 +47,8 @@
     "completion": "Befejezett",
     "relationStyle": "Meghatározó / nem meghatározó kapcsolat",
     "categoriesMore_one": "… és {{count}} további kategória",
-    "categoriesMore_other": "… és még {{count}} kategória"
+    "categoriesMore_other": "… és még {{count}} kategória",
+    "wbsLevel": "WBS-szint {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -75,6 +76,7 @@
   },
   "variance": {
     "title": "Eltérésjelentés",
+    "withBaseline": "Eltérésjelentés — {{name}}",
     "baselineStart": "Alapterv kezdése",
     "baselineFinish": "Alapterv befejezése",
     "currentStart": "Jelenlegi kezdés",
@@ -88,6 +90,8 @@
     "status_new": "Új",
     "status_dropped": "Elhagyott",
     "noBaseline": "Nincs aktív alapterv. Mentsen egy alaptervet, vagy állítson be egyet aktívként.",
+    "projectEndDelta_one": "Projektbefejezés: {{delta}} munkanap",
+    "projectEndDelta_other": "Projektbefejezés: {{delta}} munkanap",
     "total": "Tevékenységek",
     "lateCount": "Később",
     "earlyCount": "Korábban"
@@ -381,7 +385,10 @@
       "elements": "WBS-elemek",
       "activitiesLabel": "Tevékenységek",
       "levelSubtitle": "{{level}}. szintig",
-      "empty": "Nincsenek WBS-elemek."
+      "empty": "Nincsenek WBS-elemek.",
+      "plannedCost": "Tervezett költség",
+      "incompleteCost": "* Az alapdíj vagy az összeg hiányzik. Csak az ismert költségek lettek összeadva.",
+      "unavailableHours": "† A hozzárendelések óraszámát nem lehetett kiszámítani. Csak az ismert költségek lettek összeadva."
     },
     "progressCurve": {
       "title": "Előrehaladási görbe",
@@ -619,13 +626,28 @@
       "gridPages_other": "{{count}} oldal: {{cols}} egymás mellett, {{rows}} egymás alatt"
     },
     "headerFooter": {
-      "company": "Cégnév a fejlécben",
+      "company": "Cég",
       "author": "Szerző (a projektből)",
       "repeat": "Minden oldalon",
       "summaryEvery": "Fejléc és lábléc minden oldalon",
       "summaryHeaderOnly": "Fejléc minden oldalon, lábléc egyszer",
       "summaryFooterOnly": "Lábléc minden oldalon, fejléc egyszer",
-      "summaryOnce": "Fejléc és lábléc egyszer"
+      "summaryOnce": "Fejléc és lábléc egyszer",
+      "contact": "Elérhetőség",
+      "logo": "Logó",
+      "logoPosition": "A logó helye",
+      "logoPositions": {
+        "left": "Balra",
+        "right": "Jobbra"
+      },
+      "logoSize": "A logó mérete",
+      "logoSizes": {
+        "small": "Kicsi",
+        "medium": "Közepes",
+        "large": "Nagy"
+      },
+      "houseStyleHint": "A cég, a logó és az elérhetőség a projektből származik.",
+      "editHouseStyle": "Arculat szerkesztése"
     },
     "export": {
       "button": "PDF exportálása",

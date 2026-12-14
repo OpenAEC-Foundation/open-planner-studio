@@ -51,7 +51,8 @@
     "categoriesMore_one": "… і ще {{count}} категорія",
     "categoriesMore_few": "… і ще {{count}} категорії",
     "categoriesMore_many": "… і ще {{count}} категорій",
-    "categoriesMore_other": "… і ще {{count}} категорії"
+    "categoriesMore_other": "… і ще {{count}} категорії",
+    "wbsLevel": "Рівень робочої структури проєкту {{level}}"
   },
   "tableHeaders": {
     "wbs": "Робоча структура проєкту",
@@ -79,6 +80,7 @@
   },
   "variance": {
     "title": "Звіт про відхилення",
+    "withBaseline": "Звіт про відхилення — {{name}}",
     "baselineStart": "Початок базового плану",
     "baselineFinish": "Завершення базового плану",
     "currentStart": "Поточний початок",
@@ -92,6 +94,10 @@
     "status_new": "Нове",
     "status_dropped": "Вилучено",
     "noBaseline": "Немає активного базового плану. Збережіть базовий план або зробіть його активним.",
+    "projectEndDelta_one": "Кінець проєкту: {{delta}} робочий день",
+    "projectEndDelta_few": "Кінець проєкту: {{delta}} робочі дні",
+    "projectEndDelta_many": "Кінець проєкту: {{delta}} робочих днів",
+    "projectEndDelta_other": "Кінець проєкту: {{delta}} робочого дня",
     "total": "Завдання",
     "lateCount": "Пізніше",
     "earlyCount": "Раніше"
@@ -385,7 +391,10 @@
       "elements": "Елементи робочої структури проєкту",
       "activitiesLabel": "Завдання",
       "levelSubtitle": "До рівня {{level}} включно",
-      "empty": "Немає елементів робочої структури проєкту."
+      "empty": "Немає елементів робочої структури проєкту.",
+      "plannedCost": "Планові витрати",
+      "incompleteCost": "* Стандартна ставка або сума відсутня. Враховано лише відомі витрати.",
+      "unavailableHours": "† Години призначень не вдалося обчислити. Враховано лише відомі витрати."
     },
     "progressCurve": {
       "title": "Крива прогресу",
@@ -665,13 +674,28 @@
       "gridPages_other": "{{count}} сторінки: {{cols}} поруч, {{rows}} один під одним"
     },
     "headerFooter": {
-      "company": "Назва компанії у верхньому колонтитулі",
+      "company": "Компанія",
       "author": "Автор (з проєкту)",
       "repeat": "На кожній сторінці",
       "summaryEvery": "Верхній і нижній колонтитул на кожній сторінці",
       "summaryHeaderOnly": "Верхній колонтитул на кожній сторінці, нижній один раз",
       "summaryFooterOnly": "Нижній колонтитул на кожній сторінці, верхній один раз",
-      "summaryOnce": "Верхній і нижній колонтитули один раз"
+      "summaryOnce": "Верхній і нижній колонтитули один раз",
+      "contact": "Контактні дані",
+      "logo": "Логотип",
+      "logoPosition": "Розміщення логотипу",
+      "logoPositions": {
+        "left": "Ліворуч",
+        "right": "Праворуч"
+      },
+      "logoSize": "Розмір логотипу",
+      "logoSizes": {
+        "small": "Малий",
+        "medium": "Середній",
+        "large": "Великий"
+      },
+      "houseStyleHint": "Компанія, логотип і контактні дані беруться з проєкту.",
+      "editHouseStyle": "Редагувати фірмовий стиль"
     },
     "export": {
       "button": "Експортувати PDF",
