@@ -3,7 +3,7 @@ import { recoverySnapshotInput, serializeRecoverySnapshot, writeRecoverySnapshot
 import { saveRecovery } from './recoveryStore';
 import type { RecoveryDeltaTracker, RecoverySourceDocument } from './recoveryDelta';
 import { confirmRecordedPending } from './recoveryPendingSource';
-import { captureRecoveryState, savesBeforeCapture } from './recoverySaveMarks';
+import { inRecoveryRound, savesBeforeCapture } from './recoverySaveMarks';
 
 export { serializeRecoverySnapshot };
 
@@ -16,8 +16,7 @@ export async function runRecoveryTick(
   enabled: () => boolean = () => true,
   onSourceCopyFailure?: (documentId: string) => void,
 ): Promise<boolean> {
-  const captured = captureRecoveryState();
-  return tracker.runExclusive(async () => {
+  return inRecoveryRound(captured => tracker.runExclusive(async () => {
     const retained = documents.filter(document => !document.source.ifcxReferences || document.ifcx?.references);
     const active = activeDocumentId && documents.some(doc => doc.id === activeDocumentId && doc.source.ifcxReferences && !doc.ifcx?.references)
       ? retained[0]?.id ?? null : activeDocumentId;
@@ -31,5 +30,5 @@ export async function runRecoveryTick(
     } finally {
       confirmRecordedPending(id => tracker.recordedPendingSha256(id));
     }
-  });
+  }));
 }

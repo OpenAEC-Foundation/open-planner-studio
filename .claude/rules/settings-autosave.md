@@ -121,7 +121,7 @@ of `pendingSha256` en neemt de gevonden versie. Een oudere app negeert het veld.
 het aan (stap 2, `tauri-ifc.md`); zonder vastgelegd manifest schrijft hij niet (1764).
 Knownbug 2424: Ctrl+S en Automatisch opslaan naar een eigen pad op de desktop zetten vlak vóór het plaatsen `savedAfter`
 (pad, grootte, sha256) in de manifestregel van het document (`markSaveBeforePlacement` in `recoverySaveMarks.ts`,
-`recordSavedAfter`, vier bestandsaanroepen, alleen als het manifest het document noemt). Een ronde die haar stand ná
+`recordSavedAfter`, vier bestandsaanroepen; de hash en het merkteken alleen als het manifest het document noemt of een herstelronde loopt, anders blijft de opslag zoals ze was). Een ronde die haar stand ná
 die opslag nam, schrijft het manifest zonder merkteken. Staan precies die bytes op het pad, dan laat `loadRecovery` het
 document weg (`superseded`) en meldt de start `notifications.recoverySavedAfter`. Keuzes en grenzen: ADR 1030; browser:
 knownbug 2931. Proef: `check-herstel-na-opslag.ts`.

@@ -528,11 +528,12 @@ async function existingTauriManifest(dir: string): Promise<RecoveryManifest | nu
   return manifest;
 }
 
+export function recoveryNamesDocument(documentId: string): boolean {
+  return manifestCaptures.has(documentId) || [...restoredIfc.values()].some(document => document.id === documentId);
+}
+
 export function recordSavedAfter(documentId: string): Promise<void> {
-  if (!isTauri() || !saveMarks) return Promise.resolve();
-  if (!manifestCaptures.has(documentId) && ![...restoredIfc.values()].some(document => document.id === documentId)) {
-    return Promise.resolve();
-  }
+  if (!isTauri() || !saveMarks || !recoveryNamesDocument(documentId)) return Promise.resolve();
   return serializeRecoveryWrite(async () => {
     const { readTextFile } = await import('@tauri-apps/plugin-fs');
     const { appDataDir } = await import('@tauri-apps/api/path');
