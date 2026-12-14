@@ -31,6 +31,8 @@ The bottom may show *Settings from the source file*: read-only calculation optio
 
 For example, with *Primavera P6*, installation planned for the 15th can start on the 11th if the foundations are ready. This applies to an unstarted *As Soon As Possible* task. Use *Start no earlier than (SNET)* to set the 15th as a limit for this task alone. Select *Keep the planned start from the file* in the project calculation options to keep the planned start as a limit for all such tasks in the project.
 
+When you change the start date of a new task under this calculation rule, the app adds a *Start no earlier than* constraint. Leaving the suggested date unchanged lets the task move on recalculation. If an external predecessor is missing from an XER file, an unstarted task with no other constraint gets the external early start as its lower bound. If that date is also missing, the app uses the planned task start. You can edit or remove this constraint in the task properties.
+
 ### Where you choose the profile
 
 For a new project the profile is in the *New project* window, which you open through *Home › File › New*. There, *Calculation profile* is a drop-down list. If you choose a profile there, the app replaces the calculation options you had already filled in with that profile's defaults; only settings from a source file stay. With *Primavera P6*, *Float calculation* is then *Finish float*. With *Microsoft Project* and *Open Planner Studio* every calculation option is at its default, so *Float calculation* is *Automatic (default)*. With a status date, that is also how MS Project itself calculates: a started task gets the finish float and every other task the smaller of start and finish float.

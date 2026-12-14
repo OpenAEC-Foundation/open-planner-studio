@@ -1428,9 +1428,10 @@ export class CPMSolver {
     return result;
   }
 
-  private asapRootStart(task: Task): Date | null {
+  private asapRootStart(task: Task, cal: CalendarEngine): Date | null {
     if (!asapFromNetwork(this.options.schedulingOptions) || !isUnstartedAsap(task)) return null;
-    return this.projectStartRaw ?? (this.options.schedulingOptions.unstartedIgnoresStatusDate ? null : this.dataDate);
+    const base = this.projectStartRaw ?? (this.options.schedulingOptions.unstartedIgnoresStatusDate ? null : this.dataDate);
+    return base && !isElapsedTask(task) ? this.snapOnOrAfter(cal, base) : base;
   }
 
   private forwardProjectStart(): Date | null {
@@ -1441,8 +1442,7 @@ export class CPMSolver {
       const anchor = isZeroDurationMilestone(t) && !eng.hasOwnWorkBlocks && taskDurationUnit(t) !== 'hours'
         ? this.dayFirstBandStart(eng, parseInstant(t.time.scheduleStart))?.toISOString().slice(0, 16) ?? t.time.scheduleStart
         : t.time.scheduleStart;
-      const base = this.asapRootStart(t);
-      const s = base ? this.snapOnOrAfter(eng, base) : this.rootFloor(eng, anchor, isElapsedTask(t));
+      const s = this.asapRootStart(t, eng) ?? this.rootFloor(eng, anchor, isElapsedTask(t));
       if (!projectStart || s < projectStart) projectStart = s;
     }
     return projectStart;
@@ -1529,9 +1529,9 @@ export class CPMSolver {
             ? parseInstant(timephasedAnchor)
             : this.ownAnchor(cal, task.time.scheduleStart, task);
         driver = DRIVER.ownStart;
-        const base = this.asapRootStart(task);
+        const base = this.asapRootStart(task, cal);
         if (base) {
-          earlyStart = this.snapOnOrAfter(cal, base);
+          earlyStart = base;
           driver = this.projectStartRaw ? DRIVER.projectStart : DRIVER.statusDate;
         }
         if (this.dataDate && this.isUnstartedAlapPositionedFromSuccessors(task, cal)) {
@@ -1812,7 +1812,8 @@ export class CPMSolver {
           && !this.options.schedulingOptions?.unstartedIgnoresStatusDate
         ) {
           this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);
-          earlyStart = dataDate;
+          earlyStart = asapFromNetwork(this.options.schedulingOptions) && isUnstartedAsap(task) && !isElapsedTask(task)
+            ? this.snapOnOrAfter(cal, dataDate) : dataDate;
           driver = DRIVER.statusDate;
         }
       }

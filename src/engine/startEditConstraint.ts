@@ -5,7 +5,7 @@ import { computedStart } from '@/utils/taskDates';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { asapFromNetwork, isUnstartedAsap } from './scheduler/asap';
 import { effectiveSchedulingOptions } from './scheduler/conventions/registry';
-import type { Project } from '@/types/project';
+import type { EffectiveSchedulingOptions, Project } from '@/types/project';
 
 export function predecessorDrivenTaskIds(
   tasks: readonly Task[],
@@ -18,15 +18,19 @@ export function predecessorDrivenTaskIds(
   return driven;
 }
 
+export function rootStartIsCalculated(task: Task, options: EffectiveSchedulingOptions): boolean {
+  return options.p6UseTaskPlannedStartFloor === true
+    && (task.constraint?.type === 'SNET' || (asapFromNetwork(options) && isUnstartedAsap(task)));
+}
+
 export function calculatedStartIds(
   tasks: readonly Task[], sequences: readonly Sequence[],
   project: Pick<Project, 'schedulingProfile' | 'schedulingOptions'>,
 ): Set<string> {
   const driven = predecessorDrivenTaskIds(tasks, sequences);
-  if (asapFromNetwork(effectiveSchedulingOptions(project))) {
-    for (const task of tasks) {
-      if (isUnstartedAsap(task) || task.constraint?.type === 'SNET') driven.add(task.id);
-    }
+  const options = effectiveSchedulingOptions(project);
+  if (options.p6UseTaskPlannedStartFloor) {
+    for (const task of tasks) if (rootStartIsCalculated(task, options)) driven.add(task.id);
   }
   return driven;
 }

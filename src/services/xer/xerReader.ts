@@ -51,6 +51,7 @@ import {
 import { readXerCalendars } from './xerCalendarData';
 import { readXerOpsFields, XER_DURATION_FIELDS, type XerOpsFields } from './xerOpsMarkers';
 import { sourceInstant } from './xerInstant';
+import { isUnstartedAsap } from '@/engine/scheduler/asap';
 import { readXerRecordedTimes } from './xerRecordedTimes';
 import { buildXerMetadataCatalog, materializeXerMetadata, type XerMetadataCatalog } from './xerMetadata';
 import { indexXerTaskResourceRows } from './xerResourceAssignments';
@@ -80,6 +81,7 @@ interface XerProjectRowsIndex {
   tasksByProject: ReadonlyMap<string, readonly XerRow[]>;
   wbsByProject: ReadonlyMap<string, readonly XerRow[]>;
   relationsByProject: ReadonlyMap<string, readonly XerRow[]>;
+  missingPredecessors: ReadonlySet<XerRow>;
   visitCount: number;
   relationResolutionIssues: readonly {
     reason: 'ambiguous' | 'dangling';
@@ -95,6 +97,7 @@ export function indexXerProjectRows(tables: XerTables): XerProjectRowsIndex {
   const wbsByProject = new Map<string, XerRow[]>();
   const relationsByProject = new Map<string, XerRow[]>();
   const projectsByTaskId = new Map<string, Set<string>>();
+  const missingPredecessors = new Set<XerRow>();
   const relationResolutionIssues: Array<XerProjectRowsIndex['relationResolutionIssues'][number]> = [];
   const unscopedRelationResolution = new Map<string, {
     projectId?: string;
@@ -120,6 +123,8 @@ export function indexXerProjectRows(tables: XerTables): XerProjectRowsIndex {
     const successorProjectId = (row.cells.proj_id ?? '').trim();
     const predecessorProjectId = (row.cells.pred_proj_id ?? '').trim();
     if (successorProjectId || predecessorProjectId) {
+      if (predecessorProjectId && predecessorProjectId !== successorProjectId
+        && !projectsByTaskId.get(row.cells.pred_task_id)?.has(predecessorProjectId)) missingPredecessors.add(row);
       const projects = new Set([successorProjectId || predecessorProjectId, predecessorProjectId || successorProjectId]);
       for (const projectId of projects) append(relationsByProject, projectId, row);
       continue;
@@ -165,7 +170,7 @@ export function indexXerProjectRows(tables: XerTables): XerProjectRowsIndex {
     }
     append(relationsByProject, resolution.projectId, row);
   }
-  return { tasksByProject, wbsByProject, relationsByProject, visitCount, relationResolutionIssues };
+  return { tasksByProject, wbsByProject, relationsByProject, missingPredecessors, visitCount, relationResolutionIssues };
 }
 
 const ACTIVITY_TYPES: readonly P6ActivityType[] = [
@@ -535,9 +540,11 @@ function readXerProject(
   assertUniqueId(activityRows, 'TASK', 'task_id');
   assertUniqueId(relationRows, 'TASKPRED', 'task_pred_id');
   const localTaskIds = new Set(activityRows.map(row => row.cells.task_id));
+  const missingIncoming = new Set<string>();
   for (const row of relationRows) {
     const successorProjectId = row.cells.proj_id || projectId;
     const predecessorProjectId = row.cells.pred_proj_id || successorProjectId;
+    if (successorProjectId === projectId && projectRowsIndex.missingPredecessors.has(row)) missingIncoming.add(row.cells.task_id);
     const missingField = successorProjectId === projectId && !localTaskIds.has(row.cells.task_id)
       ? 'task_id'
       : predecessorProjectId === projectId && !localTaskIds.has(row.cells.pred_task_id)
@@ -810,6 +817,13 @@ function readXerProject(
   resolveMissingScheduleDates(mappedActivities, missingDates, '', task =>
     calendarById.get(task.calendarId ?? '') ?? projectCalendar);
 
+  for (const [index, task] of mappedActivities.entries()) {
+    if (!missingIncoming.has(task.id) || !isUnstartedAsap(task)) continue;
+    const calendar = calendarById.get(task.calendarId ?? '') ?? projectCalendar;
+    const externalStart = activityRows[index].cells.external_early_start_date ?? '';
+    task.constraint = { type: 'SNET', date: sourceInstant(externalStart, calendar.workTime !== undefined) ?? task.time.scheduleStart };
+  }
+
   const opsDefaultWorkRule = opsFields.defaultWorkRuleByProject.get(projectId);
   const defaultWorkRule = opsDefaultWorkRule
     && XER_DURATION_TYPE_TOKEN[opsDefaultWorkRule] === projectRow.cells.def_duration_type?.trim()
@@ -850,7 +864,8 @@ function readXerProject(
   };
   const starts = mappedActivities.map(task => task.time.scheduleStart).filter(Boolean).sort();
   const finishes = mappedActivities.map(task => task.time.scheduleFinish).filter(Boolean).sort();
-  const projectStart = starts[0];
+  const plannedStart = sourceInstant(projectRow.cells.plan_start_date ?? '', projectHourMode);
+  const projectStart = plannedStart && plannedStart < starts[0] ? plannedStart : starts[0];
   const taskDerivedProjectEnd = finishes[finishes.length - 1] ?? projectStart;
   const projectEnd = schedulingOptions.useProjectEndDateForFloat
     ? sourceProjectEnd ?? ''

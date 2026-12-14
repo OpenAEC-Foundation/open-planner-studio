@@ -1,3 +1,4 @@
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { appStoreContext, type AppState, type AppStoreContext } from '@/state/appStore';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
@@ -7,7 +8,7 @@ import {
 import { taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
 import {
-  constraintBlockingStart, calculatedStartIds, startConstraintAfterEdit,
+  constraintBlockingStart, calculatedStartIds, rootStartIsCalculated, startConstraintAfterEdit,
 } from '@/engine/startEditConstraint';
 import { notifyStartEdit, type StartEditNotice } from '@/state/startConstraintNotice';
 import {
@@ -274,8 +275,14 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
     }
 
     const newStart = (typeof startDate === 'object' ? startDate.date : startDate) ?? draft.time.scheduleStart;
+    const enteredStart = typeof startDate === 'object' || (startDate && startDate !== draft.time.scheduleStart);
+    const snet = enteredStart
+      ? startConstraintAfterEdit(draft, newStart, rootStartIsCalculated(draft, effectiveSchedulingOptions(S().project)))
+      : undefined;
     S().addTask({
       name: draft.name,
+      constraint: snet?.constraint ?? draft.constraint,
+      constraint2: draft.constraint2,
       description: draft.description,
       wbsCode: draft.wbsCode,
       taskType: draft.taskType,

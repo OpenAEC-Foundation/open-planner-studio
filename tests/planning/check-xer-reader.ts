@@ -97,7 +97,7 @@ eq('1 PROJECT-identiteit, statusdatum, projectkalender en header-valuta', {
   calendarId: 'C1',
   currency: 'EUR',
 });
-eq('2 projectdatumbereik komt uit input-TASK-velden, nooit uit PROJECT plan/output', {
+eq('2 een PROJECT-start in 2099 overschrijft de eerdere taakdatums niet', {
   start: result.project.startDate,
   end: result.project.endDate,
 }, { start: '2026-04-06T08:00', end: '2026-04-10T16:00' });

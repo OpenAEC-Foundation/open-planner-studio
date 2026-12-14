@@ -126,6 +126,29 @@ test('Taak bewerken: Startdatum typen op een taak met voorganger wordt SNET bij 
   await expect.poll(async () => (await taskState(page, b)).start).toBe("2026-06-15T07:00");
 });
 
+test('P6: nieuwe taak met ingevulde startdatum of met de standaarddatum na F5', async ({ page, ops: _ops }) => {
+  await seedChain(page);
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({
+    schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} },
+  }));
+  const dialog = page.locator('[data-ops-task-dialog]');
+  for (const name of ['Inmeten', 'Standaard']) {
+    await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showTaskDialog: true, editingTaskId: null }));
+    await dialog.locator('[data-ops-task-name]').fill(name);
+    if (name === 'Inmeten') {
+      await typeDate(dialog.getByRole('group', { name: /^(Start date|Startdatum)$/ }), '17062026');
+      await page.keyboard.press('Tab');
+    }
+    await dialog.locator('[data-ops-task-save]').click();
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press('F5');
+    const id = await page.evaluate(title => window.__OPS__!.store.getState().tasks.find(t => t.name === title)!.id, name);
+    await expect.poll(() => taskState(page, id)).toMatchObject(name === 'Inmeten'
+      ? { constraint: { type: 'SNET' }, start: '2026-06-17T07:00' }
+      : { constraint: null, start: '2026-06-01T07:00' });
+  }
+});
+
 test('Taak bewerken: een in dezelfde dialoog gekozen constraint wint van de getypte start', async ({ page, ops: _ops }) => {
   const { b } = await seedChain(page);
   await page.evaluate(id => window.__OPS__!.store.getState().setUI({ showTaskDialog: true, editingTaskId: id }), b);
