@@ -9,7 +9,8 @@ Dit document start geen vertaling bij onderhoud aan de skill.
 - Lees `orchestrator_capabilities`. Provider `claudeAgent` moet delegatie ondersteunen en model
   `claude-haiku-5-5` aanbieden. Ontbreekt dat: stop met die precieze fout; geen ander model gokken.
 - Gebruik de bestaande release-worktree. Bepaal `repo` en het absolute Node-pad (`process.execPath`).
-  Neem `[lang, id]` letterlijk uit `npm run translate -- packages ui <talen>`.
+  Volg voor release- en nachtvertalingen [Bundels](#bundels). Neem bij los vertaalwerk en
+  termherstel (`--avoid`, `ui-termfix.md`) één `[lang, id]` uit `npm run translate -- packages ui <talen>` per opdracht.
   `prepare ui` uit stap 2 bouwt ook `build/translate/check.mjs`; controleer dat het bestaat.
 - Maak een unieke ronde-ID voor de stationsrun. Retry van dezelfde delegatie houdt dezelfde
   `clientRequestId`; een nieuwe vertaal-/herstelronde krijgt een nieuwe ID.
@@ -56,7 +57,7 @@ zolang een vereist station onafgerond of onbekend is, ook als `<id>.out.json` gr
    <repo>/build/translate/<lang>/<id>.json`. Beoordeel de exitcode. Rood blijft open voor de
    herstelroute van stap 4 in SKILL.md; pas een rood pakket niet met de hand toe.
 
-Gebruik voor elk pakket eigen taak-ID's en bestanden. Deel de gitignored pakketten via
+Gebruik voor elk station van een pakket of bundel een eigen taak-ID. Deel de gitignored pakketten via
 `isolation:"shared"`; een nieuwe worktree zou de pakketten en ongeschreven wijzigingen missen.
 Pas met alle vereiste stations afgerond (`OPEN_STATIONS=0`) mag de ouder `apply ui` uitvoeren.
 Daarna volgen `--stale` en de bestaande eindpoorten.
@@ -64,17 +65,33 @@ Alleen de ouder past de locale-/hashbestanden toe en maakt de vertaalcommit.
 
 ## Bundels
 
-Met `packages ui <talen> --bundle <tekens>` (de nachttaak, [nachtvertalingen](../nachtvertalingen/SKILL.md))
-krijgt elke bundel `[lang, [id, …]]` één delegatie per station in plaats van één per pakket. Alles
-hierboven blijft gelden, met deze waarden:
+Gebruik bij elke [release](../release/SKILL.md) voor ontbrekende en verouderde teksten en bij
+[nachtvertalingen](../nachtvertalingen/SKILL.md) standaard deze opdracht na het voorbereiden.
+
+```bash
+npm run translate -- packages ui <talen> --bundle 60000
+```
+
+Elke bundel `[lang, [id, …]]` bevat één taal. De CLI telt de bestandsgroottes in bytes en begint
+boven de grens een nieuwe bundel. Een groter pakket blijft heel en komt alleen in een bundel.
+Vraag `--red` apart op.
+
+De CLI kent de T3-taakstatus niet. Houd bij hervatten de oorspronkelijke indeling en taak-ID's
+van gestarte stations aan. Verwijder al gestart en afgerond werk uit de lijst voor nieuwe
+delegaties en sla lege bundels over. Controleer dat elk pakket precies één keer is ingedeeld.
+
+Start per bundel één vertaler, daarna een onafhankelijke nalezer en zo nodig een hersteller.
+Volg de stations hierboven met deze aanpassingen.
 
 - `{{PACKAGES}}` = de pakketpaden van de bundel, gescheiden door `, `
   (`<repo>/build/translate/<lang>/<id>.json`). `{{PACKAGE}}` en `{{ID}}` vallen weg; `{{PACKAGE_DIR}}`,
   `{{NODE}}` en `{{CHECK}}` blijven.
 - `{{REVIEW_FILE}}` = `<repo>/build/translate/<lang>/review-<eerste id>.json`, één lijst voor de hele
-  bundel; elk item noemt zijn `package`.
+  bundel. Elk item moet een `package` uit deze bundel noemen. Een onbekend of ontbrekend
+  pakket-ID maakt de nalezing ongeldig.
 - `clientRequestId` = `<ronde>:<lang>:<eerste id>:<station>`.
 - Herstellen: alleen als de lijst niet leeg is, met `{{PACKAGES}}` = de pakketten die in de lijst
   voorkomen. Een pakket zonder bevindingen hoeft niet opnieuw.
-- Poort: de ouder draait `check.mjs` op elk pakket van de bundel apart. Een rood pakket houdt de andere
-  pakketten van de bundel niet tegen; `apply` neemt alleen groene pakketten.
+- Draai als ouder `check.mjs` op elk pakket van de bundel apart. Ontbreekt een uitvoerbestand of
+  geldige nalezing, dan blijft het station open. Pas bij `OPEN_STATIONS=0` voor de hele ronde
+  neemt `apply` de groene pakketten over.

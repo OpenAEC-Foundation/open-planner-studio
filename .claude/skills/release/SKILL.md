@@ -79,7 +79,7 @@ en meld de fout met het logpad. Bewaar alle `RELEASE-MELDING`-regels uit alle po
 
 | code | wat de thread doet |
 |---|---|
-| `vertalen` | [update-ui-lang](../update-ui-lang/SKILL.md) in `.claude/worktrees/release-werk` op de releasebranch, tot `verify:translations` groen is; commit daar (niet pushen). |
+| `vertalen` | Volg [update-ui-lang](../update-ui-lang/SKILL.md) in `.claude/worktrees/release-werk` op de releasebranch. Gebruik standaard [bundels per taal](../update-ui-lang/t3-stations.md#bundels). Commit daar zodra `npm run verify:translations` groen is. Het script pusht. |
 | `browserreparatie` | De [reparatie](../browsertests-repareren/SKILL.md), met de regel `BROWSERRUN=<id>` uit de reden. |
 
 ### Stops
