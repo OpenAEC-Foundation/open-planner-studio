@@ -2216,7 +2216,7 @@
     "addressLines": "Address (one line per address line)",
     "postalCode": "Postal code",
     "town": "Town",
-    "country": "Country",
+    "country": "Country (address)",
     "phone": "Phone",
     "email": "E-mail",
     "website": "Website",
