@@ -837,7 +837,7 @@
     "dissolveSummaryModeHint": "Co Dissolve udělá se souhrnným úkolem. Celá fáze: dílčí úkoly odejdou spolu s ní, stejně jako u „Odstranit“. Pouze řádek souhrnného úkolu: dílčí úkoly se posunou o úroveň výš a zůstanou na místě.",
     "allowMixedDayHour": "Povolit smíšené plánování po dnech a v hodinách",
     "defaultTaskDurationUnit": "Výchozí jednotka pro nové úkoly",
-    "defaultTaskDurationUnitHint": "Denní jednotka: doba trvání se počítá v pracovních dnech kalendáře. Hodinová jednotka: doba trvání se počítá v pracovních hodinách. Stávající úkoly se nemění. Úkol s pevnou prací má vždy hodinovou jednotku.",
+    "defaultTaskDurationUnitHint": "Denní jednotka: doba trvání se počítá v pracovních dnech kalendáře. Hodinová jednotka: doba trvání se počítá v pracovních hodinách. Stávající úkoly se nemění; vypočtená fáze zobrazuje svou dobu trvání v této jednotce. Úkol s pevnou prací má vždy hodinovou jednotku.",
     "defaultTaskDurationUnitDays": "Jednotka: dny",
     "defaultTaskDurationUnitHours": "Jednotka: hodiny",
     "defaultTaskDurationUnitLocked": "Profil {{profile}} počítá dobu trvání v hodinách. Nové úkoly proto dostanou hodinovou jednotku.",

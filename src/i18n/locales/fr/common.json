@@ -715,7 +715,7 @@
     "dissolveSummaryModeHint": "Ce que fait Dissolve avec une tâche récapitulative. Toute la phase : les sous-tâches partent avec elle, comme pour Supprimer. Seulement la ligne récapitulative : les sous-tâches remontent d’un niveau et restent en place.",
     "allowMixedDayHour": "Autoriser la planification mixte jour/heure",
     "defaultTaskDurationUnit": "Unité de durée par défaut des nouvelles tâches",
-    "defaultTaskDurationUnitHint": "Unité en jours : une durée se compte en jours ouvrés du calendrier. Unité en heures : une durée se compte en heures de travail. Les tâches existantes ne changent pas. Une tâche à travail fixe utilise toujours l'unité en heures.",
+    "defaultTaskDurationUnitHint": "Unité en jours : une durée se compte en jours ouvrés du calendrier. Unité en heures : une durée se compte en heures de travail. Les tâches existantes ne changent pas ; une phase calculée affiche sa durée dans cette unité. Une tâche à travail fixe utilise toujours l'unité en heures.",
     "defaultTaskDurationUnitDays": "Unité en jours",
     "defaultTaskDurationUnitHours": "Unité en heures",
     "defaultTaskDurationUnitLocked": "Le profil {{profile}} calcule une durée en heures. Les nouvelles tâches reçoivent donc l’unité en heures.",

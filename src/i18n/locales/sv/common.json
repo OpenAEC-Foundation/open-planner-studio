@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Vad Dissolve gör med en sammanfattningsuppgift. Hela fasen: underuppgifterna följer med bort, som vid ”Ta bort”. Endast sammanfattningsraden: underuppgifterna flyttas upp en nivå och står kvar.",
     "allowMixedDayHour": "Tillåt blandad dag/timplanering",
     "defaultTaskDurationUnit": "Standardenhet för nya uppgifter",
-    "defaultTaskDurationUnitHint": "Dagsenhet: en varaktighet räknas i kalenderns arbetsdagar. Timenhet: en varaktighet räknas i arbetstimmar. Befintliga uppgifter ändras inte. En uppgift med fast arbete använder alltid timenheten.",
+    "defaultTaskDurationUnitHint": "Dagsenhet: en varaktighet räknas i arbetsdagar i kalendern. Timenhet: en varaktighet räknas i arbetstimmar. Befintliga uppgifter ändras inte; en beräknad fas visar sin varaktighet i denna enhet. En uppgift med fast arbete använder alltid timenheten.",
     "defaultTaskDurationUnitDays": "Dagmått",
     "defaultTaskDurationUnitHours": "Timmått",
     "defaultTaskDurationUnitLocked": "Profilen {{profile}} räknar en varaktighet i timmar. Nya uppgifter får därför timmått.",

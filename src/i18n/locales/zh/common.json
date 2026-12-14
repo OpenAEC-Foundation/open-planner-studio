@@ -471,7 +471,7 @@
     "dissolveSummaryModeHint": "Dissolve 对摘要任务的处理方式。整个阶段：子任务一并移除，与“删除”相同。仅标题行：子任务上移一级并保留在原位。",
     "allowMixedDayHour": "允许混合按天/按小时计划",
     "defaultTaskDurationUnit": "新任务的默认工期单位",
-    "defaultTaskDurationUnitHint": "按天：工期按日历的工作日计算。按小时：工期按工作小时计算。现有任务不会改变。带固定工时的任务始终使用按小时。",
+    "defaultTaskDurationUnitHint": "按天：工期按日历的工作日计算。按小时：工期按工作小时计算。现有任务不会改变；计算出的阶段会以此单位显示其工期。带固定工时的任务始终使用按小时。",
     "defaultTaskDurationUnitDays": "天单位",
     "defaultTaskDurationUnitHours": "小时单位",
     "defaultTaskDurationUnitLocked": "{{profile}} 配置按小时计算工期. 因此新任务使用小时单位.",

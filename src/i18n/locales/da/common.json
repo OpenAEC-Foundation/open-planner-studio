@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Hvad Dissolve gør med en hovedopgave. Hele fasen: underopgaverne går med, som ved Slet. Kun overskriftsrækken: underopgaverne rykker et niveau op og bliver stående.",
     "allowMixedDayHour": "Tillad blandet dag/timeplanlægning",
     "defaultTaskDurationUnit": "Standardenhed for nye opgaver",
-    "defaultTaskDurationUnitHint": "Dagsenhed: en varighed tælles i arbejdsdage i kalenderen. Timeenhed: en varighed tælles i arbejdstimer. Eksisterende opgaver ændrer sig ikke. En opgave med fast arbejde har altid timeenheden.",
+    "defaultTaskDurationUnitHint": "Dagsenhed: en varighed tælles i arbejdsdage i kalenderen. Timeenhed: en varighed tælles i arbejdstimer. Eksisterende opgaver ændrer sig ikke; en beregnet fase viser sin varighed i denne enhed. En opgave med fast arbejde bruger altid timeenheden.",
     "defaultTaskDurationUnitDays": "Dagsenhed",
     "defaultTaskDurationUnitHours": "Timeenhed",
     "defaultTaskDurationUnitLocked": "Profilen {{profile}} regner en varighed i timer. Nye opgaver får derfor timeenheden.",

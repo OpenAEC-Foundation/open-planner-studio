@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Hva Dissolve gjør med en hovedaktivitet. Hele fasen: delaktivitetene går med, som ved Slett. Bare overskriftsraden: delaktivitetene flytter ett nivå opp og blir stående.",
     "allowMixedDayHour": "Tillat blandet dag/timeplanlegging",
     "defaultTaskDurationUnit": "Standardenhet for nye aktiviteter",
-    "defaultTaskDurationUnitHint": "Dagsenhet: en varighet telles i arbeidsdager i kalenderen. Timeenhet: en varighet telles i arbeidstimer. Eksisterende aktiviteter endres ikke. En aktivitet med fast arbeid bruker alltid timeenheten.",
+    "defaultTaskDurationUnitHint": "Dagsenhet: en varighet telles i arbeidsdager i kalenderen. Timeenhet: en varighet telles i arbeidstimer. Eksisterende aktiviteter endres ikke; en beregnet fase viser varigheten sin i denne enheten. En aktivitet med fast arbeid bruker alltid timeenheten.",
     "defaultTaskDurationUnitDays": "Dagsenhet",
     "defaultTaskDurationUnitHours": "Timeenhet",
     "defaultTaskDurationUnitLocked": "Profilen {{profile}} regner varighet i timer. Nye aktiviteter får derfor timeenheten.",

@@ -715,7 +715,7 @@
     "dissolveSummaryModeHint": "Lo que hace Dissolve con una tarea de resumen. Toda la fase: las subtareas se van con ella, igual que al Eliminar. Solo la fila de resumen: las subtareas suben un nivel y se quedan donde están.",
     "allowMixedDayHour": "Permitir planificación mixta de días/horas",
     "defaultTaskDurationUnit": "Unidad predeterminada para tareas nuevas",
-    "defaultTaskDurationUnitHint": "Unidad de días: una duración cuenta en días laborables del calendario. Unidad de horas: una duración cuenta en horas laborables. Las tareas existentes no cambian. Una tarea con trabajo fijo usa siempre la unidad de horas.",
+    "defaultTaskDurationUnitHint": "Unidad de días: una duración cuenta en días laborables del calendario. Unidad de horas: una duración cuenta en horas laborables. Las tareas existentes no cambian; una fase calculada muestra su duración en esta unidad. Una tarea con trabajo fijo usa siempre la unidad de horas.",
     "defaultTaskDurationUnitDays": "Unidad en días",
     "defaultTaskDurationUnitHours": "Unidad en horas",
     "defaultTaskDurationUnitLocked": "El perfil {{profile}} calcula la duración en horas. Por eso, las nuevas tareas reciben la unidad en horas.",

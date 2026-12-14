@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Mitä Dissolve tekee yhteenvetotehtävälle. Koko vaihe: alitehtävät poistuvat mukana, kuten Poista-komennolla. Vain otsikkorivi: alitehtävät siirtyvät yhden tason ylemmäs ja jäävät paikoilleen.",
     "allowMixedDayHour": "Salli sekoitettu päivä/tuntisuunnittelu",
     "defaultTaskDurationUnit": "Oletusmitta uusille tehtäville",
-    "defaultTaskDurationUnitHint": "Päivämitta: kesto lasketaan kalenterin työpäivien mukaan. Tuntimitta: kesto lasketaan työtunteina. Olemassa olevat tehtävät eivät muutu. Tehtävässä, jolla on kiinteä työmäärä, käytetään aina tuntimittaa.",
+    "defaultTaskDurationUnitHint": "Päivämitta: kesto lasketaan kalenterin työpäivien mukaan. Tuntimitta: kesto lasketaan työtunteina. Olemassa olevat tehtävät eivät muutu. Laskettu vaihe näyttää kestonsa tässä mitassa. Tehtävässä, jolla on kiinteä työmäärä, käytetään aina tuntimittaa.",
     "defaultTaskDurationUnitDays": "Päiväyksikkö",
     "defaultTaskDurationUnitHours": "Tuntiyksikkö",
     "defaultTaskDurationUnitLocked": "Profiili {{profile}} laskee keston tunteina. Uudet tehtävät saavat siksi tuntiyksikön.",

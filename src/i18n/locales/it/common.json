@@ -715,7 +715,7 @@
     "dissolveSummaryModeHint": "Cosa fa Dissolve con un'attività di riepilogo. L'intera fase: le sottoattività vanno via con essa, come con «Elimina». Solo la riga di riepilogo: le sottoattività salgono di un livello e restano.",
     "allowMixedDayHour": "Consenti pianificazione mista giorno/ora",
     "defaultTaskDurationUnit": "Unità predefinita per le nuove attività",
-    "defaultTaskDurationUnitHint": "Unità in giorni: una durata conta in giorni lavorativi del calendario. Unità in ore: una durata conta in ore di lavoro. Le attività esistenti non cambiano. Un'attività con lavoro fisso usa sempre l'unità in ore.",
+    "defaultTaskDurationUnitHint": "Unità in giorni: una durata conta in giorni lavorativi del calendario. Unità in ore: una durata conta in ore di lavoro. Le attività esistenti non cambiano; una fase calcolata mostra la sua durata in questa unità. Un'attività con lavoro fisso usa sempre l'unità in ore.",
     "defaultTaskDurationUnitDays": "Unità in giorni",
     "defaultTaskDurationUnitHours": "Unità in ore",
     "defaultTaskDurationUnitLocked": "Il profilo {{profile}} conta la durata in ore. Le nuove attività ricevono quindi l'unità in ore.",

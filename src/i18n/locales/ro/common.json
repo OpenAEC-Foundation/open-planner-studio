@@ -715,7 +715,7 @@
     "dissolveSummaryModeHint": "Ce face Dissolve cu o activitate rezumat. Toată faza: subactivitățile dispar împreună cu ea, ca la Ștergere. Doar rândul rezumat: subactivitățile urcă un nivel și rămân pe loc.",
     "allowMixedDayHour": "Permitere planificare pe ore și zile combinate",
     "defaultTaskDurationUnit": "Unitate implicită pentru activități noi",
-    "defaultTaskDurationUnitHint": "Unitate pe zile: durata se măsoară în zile lucrătoare ale calendarului. Unitate pe ore: durata se măsoară în ore de lucru. Activitățile existente nu se modifică. O activitate cu muncă fixă folosește întotdeauna unitatea pe ore.",
+    "defaultTaskDurationUnitHint": "Unitate pe zile: durata se măsoară în zile lucrătoare ale calendarului. Unitate pe ore: durata se măsoară în ore de lucru. Activitățile existente nu se modifică; o fază calculată își afișează durata în această unitate. O activitate cu muncă fixă folosește întotdeauna unitatea pe ore.",
     "defaultTaskDurationUnitDays": "Unitate în zile",
     "defaultTaskDurationUnitHours": "Unitate în ore",
     "defaultTaskDurationUnitLocked": "Profilul {{profile}} calculează o durată în ore. Prin urmare, activitățile noi primesc unitatea în ore.",

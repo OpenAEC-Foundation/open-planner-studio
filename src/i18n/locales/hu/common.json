@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Azt, amit a Dissolve tesz egy összefoglaló tevékenységgel. Teljes fázis: az altevékenységek együtt törlődnek, ahogy a Törlés esetén. Csak a fejlécsor: az altevékenységek egy szinttel feljebb lépnek, és megmaradnak.",
     "allowMixedDayHour": "Vegyes nap/óraalapú tervezés engedélyezése",
     "defaultTaskDurationUnit": "Alapértelmezett egység új tevékenységekhez",
-    "defaultTaskDurationUnitHint": "Napi mértékegység: az időtartam a naptár munkanapjaiban számít. Órás mértékegység: az időtartam munkaórában számít. A meglévő tevékenységek nem változnak. A rögzített munkát tartalmazó tevékenység mindig az órás mértékegységet használja.",
+    "defaultTaskDurationUnitHint": "Napi mértékegység: az időtartam a naptár munkanapjaiban számít. Órás mértékegység: az időtartam munkaórában számít. A meglévő tevékenységek nem változnak; egy kiszámított fázis időtartama ebben a mértékegységben jelenik meg. A rögzített munkát tartalmazó tevékenység mindig az órás mértékegységet használja.",
     "defaultTaskDurationUnitDays": "Napi mértékegység",
     "defaultTaskDurationUnitHours": "Órás mértékegység",
     "defaultTaskDurationUnitLocked": "A(z) „{{profile}}” profil az időtartamot órában számolja. Az új tevékenységek ezért az órás mértékegységet kapják.",

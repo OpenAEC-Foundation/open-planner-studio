@@ -837,7 +837,7 @@
     "dissolveSummaryModeHint": "Čo urobí Dissolve so súhrnnou úlohou. Celá fáza: čiastkové úlohy odídu spolu s ňou, ako pri Odstrániť. Iba riadok súhrnnej úlohy: čiastkové úlohy sa posunú o úroveň vyššie a zostanú.",
     "allowMixedDayHour": "Povoliť zmiešané plánovanie dní/hodín",
     "defaultTaskDurationUnit": "Predvolená jednotka pre nové úlohy",
-    "defaultTaskDurationUnitHint": "Dňová jednotka: trvanie sa počíta v pracovných dňoch kalendára. Hodinová jednotka: trvanie sa počíta v pracovných hodinách. Existujúce úlohy sa nemenia. Úloha s pevnou prácou má vždy hodinovú jednotku.",
+    "defaultTaskDurationUnitHint": "Dňová jednotka: trvanie sa počíta v pracovných dňoch kalendára. Hodinová jednotka: trvanie sa počíta v pracovných hodinách. Existujúce úlohy sa nemenia; vypočítaná fáza zobrazuje svoje trvanie v tejto jednotke. Úloha s pevnou prácou má vždy hodinovú jednotku.",
     "defaultTaskDurationUnitDays": "Mierka dní",
     "defaultTaskDurationUnitHours": "Mierka hodín",
     "defaultTaskDurationUnitLocked": "Profil „{{profile}}“ počíta trvanie v hodinách. Nové úlohy preto dostanú mierku hodín.",

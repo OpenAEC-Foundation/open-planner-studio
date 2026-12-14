@@ -837,7 +837,7 @@
     "dissolveSummaryModeHint": "Co Dissolve robi z zadaniem sumarycznym. Cała faza: podzadania znikają razem z nim, tak jak przy „Usuń”. Tylko wiersz sumaryczny: podzadania przesuwają się o jeden poziom w górę i zostają.",
     "allowMixedDayHour": "Zezwól na mieszane planowanie dniowo-godzinowe",
     "defaultTaskDurationUnit": "Domyślna jednostka nowych zadań",
-    "defaultTaskDurationUnitHint": "Jednostka dniowa: czas trwania liczy się w dniach roboczych kalendarza. Jednostka godzinowa: czas trwania liczy się w godzinach pracy. Istniejące zadania nie zmieniają się. Zadanie ze stałą pracą zawsze używa jednostki godzinowej.",
+    "defaultTaskDurationUnitHint": "Jednostka dniowa: czas trwania liczy się w dniach roboczych kalendarza. Jednostka godzinowa: czas trwania liczy się w godzinach pracy. Istniejące zadania nie zmieniają się; obliczona faza pokazuje swój czas trwania w tej jednostce. Zadanie ze stałą pracą zawsze używa jednostki godzinowej.",
     "defaultTaskDurationUnitDays": "Miara w dniach",
     "defaultTaskDurationUnitHours": "Miara w godzinach",
     "defaultTaskDurationUnitLocked": "Profil {{profile}} liczy czas trwania w godzinach. Nowe zadania dostają dlatego miarę w godzinach.",

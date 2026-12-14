@@ -471,7 +471,7 @@
     "dissolveSummaryModeHint": "요약 작업에서 Dissolve가 하는 일입니다. 전체 단계: 하위 작업도 삭제할 때처럼 함께 사라집니다. 요약 행만: 하위 작업이 한 단계 위로 올라가 그대로 남습니다.",
     "allowMixedDayHour": "일/시간 혼합 계획 허용",
     "defaultTaskDurationUnit": "새 작업의 기본 단위",
-    "defaultTaskDurationUnitHint": "일 단위: 기간은 달력의 근무일로 셉니다. 시간 단위: 기간은 근무 시간으로 셉니다. 기존 작업은 바뀌지 않습니다. 고정 작업량이 있는 작업은 항상 시간 단위를 사용합니다.",
+    "defaultTaskDurationUnitHint": "일 단위: 기간은 달력의 근무일로 셉니다. 시간 단위: 기간은 근무 시간으로 셉니다. 기존 작업은 바뀌지 않습니다. 계산된 단계는 이 단위로 기간을 표시합니다. 고정 작업량이 있는 작업은 항상 시간 단위를 사용합니다.",
     "defaultTaskDurationUnitDays": "일 단위",
     "defaultTaskDurationUnitHours": "시간 단위",
     "defaultTaskDurationUnitLocked": "{{profile}} 프로필은 기간을 시간으로 계산합니다. 따라서 새 작업에는 시간 단위가 적용됩니다.",

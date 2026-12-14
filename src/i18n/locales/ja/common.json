@@ -471,7 +471,7 @@
     "dissolveSummaryModeHint": "サマリータスクに対して Dissolve が何をするかを指定します。フェーズ全体：サブタスクも一緒に削除されます（削除と同じ）。サマリー行のみ：サブタスクは1階層上に移動し、そのまま残ります。",
     "allowMixedDayHour": "日単位と時間単位の混在計画を許可する",
     "defaultTaskDurationUnit": "新しいタスクの既定単位",
-    "defaultTaskDurationUnitHint": "日単位：期間は、カレンダーの稼働日で数えます。時間単位：期間は、稼働時間で数えます。既存のタスクは変わりません。固定作業のタスクは、常に時間単位を使います。",
+    "defaultTaskDurationUnitHint": "日単位：期間は、カレンダーの稼働日で数えます。時間単位：期間は、稼働時間で数えます。既存のタスクは変わりません。計算されたフェーズは、この単位で期間を表示します。固定作業のタスクは、常に時間単位を使います。",
     "defaultTaskDurationUnitDays": "日単位",
     "defaultTaskDurationUnitHours": "時間単位",
     "defaultTaskDurationUnitLocked": "プロファイル {{profile}} は期間を時間で計算します。そのため、新しいタスクは時間単位になります。",

@@ -715,7 +715,7 @@
     "dissolveSummaryModeHint": "Što Dissolve radi sa zadatkom sažetka. Cijela faza: podzadaci odlaze s njim, kao kod „Izbriši“. Samo redak sažetka: podzadaci se pomaknu za jednu razinu više i ostanu na mjestu.",
     "allowMixedDayHour": "Dopusti mješoviti raspored po danima i satima",
     "defaultTaskDurationUnit": "Zadana mjera za nove zadatke",
-    "defaultTaskDurationUnitHint": "Mjera u danima: trajanje se računa u radnim danima kalendara. Mjera u satima: trajanje se računa u radnim satima. Postojeći zadaci se ne mijenjaju. Zadatak tipa fiksni rad uvijek koristi mjeru u satima.",
+    "defaultTaskDurationUnitHint": "Mjera u danima: trajanje se računa u broju radnih dana kalendara. Mjera u satima: trajanje se računa u radnim satima. Postojeći zadaci se ne mijenjaju; izračunata faza prikazuje svoje trajanje u ovoj mjeri. Zadatak tipa fiksni rad uvijek koristi mjeru u satima.",
     "defaultTaskDurationUnitDays": "Mjera u danima",
     "defaultTaskDurationUnitHours": "Mjera u satima",
     "defaultTaskDurationUnitLocked": "Profil {{profile}} računa trajanje u satima. Novi zadaci zato dobivaju mjeru u satima.",

@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Was Dissolve mit einem Sammelvorgang macht. Die ganze Phase: Die Teilvorgänge werden mitentfernt, wie bei Löschen. Nur die Kopfzeile: Die Teilvorgänge rücken eine Ebene nach oben und bleiben erhalten.",
     "allowMixedDayHour": "Gemischte Tages-/Stundenplanung zulassen",
     "defaultTaskDurationUnit": "Standardmaß für neue Vorgänge",
-    "defaultTaskDurationUnitHint": "Tagesmaß: Eine Dauer zählt in Arbeitstagen des Kalenders. Stundenmaß: Eine Dauer zählt in Arbeitsstunden. Bestehende Vorgänge ändern sich nicht. Ein Vorgang mit fester Arbeit hat immer das Stundenmaß.",
+    "defaultTaskDurationUnitHint": "Tagesmaß: Eine Dauer zählt in Arbeitstagen des Kalenders. Stundenmaß: Eine Dauer zählt in Arbeitsstunden. Bestehende Vorgänge ändern sich nicht; eine berechnete Phase zeigt ihre Dauer in diesem Maß. Ein Vorgang mit fester Arbeit hat immer das Stundenmaß.",
     "defaultTaskDurationUnitDays": "Tagesmaß",
     "defaultTaskDurationUnitHours": "Stundenmaß",
     "defaultTaskDurationUnitLocked": "Das Profil {{profile}} rechnet eine Dauer in Stunden. Neue Vorgänge erhalten daher das Stundenmaß.",

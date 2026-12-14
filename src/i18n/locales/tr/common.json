@@ -593,7 +593,7 @@
     "dissolveSummaryModeHint": "Dissolve bir özet görevle ne yapar. Tüm aşama: alt görevler de Sil gibi birlikte gider. Yalnızca başlık satırı: alt görevler bir düzey yukarı çıkar ve yerinde kalır.",
     "allowMixedDayHour": "Karma gün/saat planlamasına izin ver",
     "defaultTaskDurationUnit": "Yeni görevler için varsayılan ölçü",
-    "defaultTaskDurationUnitHint": "Gün ölçüsü: bir süre, takvimin iş günlerinde sayılır. Saat ölçüsü: bir süre, çalışma saatlerinde sayılır. Mevcut görevler değişmez. Sabit işi olan bir görev her zaman saat ölçüsünü kullanır.",
+    "defaultTaskDurationUnitHint": "Gün ölçüsü: bir süre, takvimin iş günlerinde sayılır. Saat ölçüsü: bir süre, çalışma saatlerinde sayılır. Mevcut görevler değişmez; hesaplanan bir aşama süresini bu ölçüde gösterir. Sabit işi olan bir görev her zaman saat ölçüsünü kullanır.",
     "defaultTaskDurationUnitDays": "Gün birimi",
     "defaultTaskDurationUnitHours": "Saat birimi",
     "defaultTaskDurationUnitLocked": "{{profile}} profili süreyi saat cinsinden hesaplar. Bu nedenle yeni görevler saat birimini alır.",
