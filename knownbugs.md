@@ -6,8 +6,12 @@ en noem het in je rapport of PR-tekst.
 
 **Zo voeg je iets toe**
 
-- Onderaan in de passende sectie, met het volgende vrije nummer. Nummers worden nooit hergebruikt, ook niet
-  na een fix (andere teksten verwijzen ernaar).
+- Onderaan in de passende sectie, met het volgende vrije nummer uit het blok van je sessie. Nummers worden nooit
+  hergebruikt, ook niet na een fix (andere teksten verwijzen ernaar).
+- Elke sessie krijgt een eigen blok van 50 nummers, zodat parallelle PR's niet hetzelfde nummer pakken. Heeft je
+  sessie nog geen blok, neem dan het eerste blok boven het hoogste blok hieronder en zet het in deze lijst, in de PR
+  met je eerste punt. De blokken onder 3100 zijn uitgedeeld vóór deze lijst bestond.
+  - 3100–3149: sessie gebruikersissues op aia09-mp50 (december 2026).
 - Eén punt: **wat er misgaat** (vetgedrukt, kort), dan waar (de functie en het bestand, bij een bestand zonder
   functie de kop of de sleutel, een scherm of een stap) en hoe je het zag, en een voorstel als je er een hebt. Een
   regelnummer is hoogstens aanvullend. Sluit af met de zekerheid:
