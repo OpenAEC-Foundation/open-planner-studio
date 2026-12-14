@@ -1,6 +1,7 @@
 import { readLocal, tryReadLocal, writeLocal } from '@/utils/settingsStore';
 import { snapToChoice } from '@/utils/numberChoice';
 import { parseBoolean, parseClampedInt, parseClampedNumber, parseEnum } from '@/utils/settingParsers';
+import { REPORT_LOGO_POSITIONS, REPORT_LOGO_SIZES, type ReportLogoPosition, type ReportLogoSize } from '@/utils/houseStyle';
 import { parseBarColorSelection } from '@/utils/barColorSettings';
 import { DEFAULT_BAR_COLOR_SELECTION, type BarColorSelection } from '@/types/barColor';
 import { NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MAX, NAME_COLUMN_WIDTH_MIN, REPORT_FONT_SCALES, REPORT_MAX_ZOOM, REPORT_MIN_DAY_WIDTH } from '@/services/print/printPreview';
@@ -8,8 +9,10 @@ import {
   REPORTING_PERIOD_PRESETS, type ReportingPeriod, isIsoDay, weeksToPreset,
 } from '@/engine/reports/reportingPeriod';
 import type { ResourceLoadingBucket } from '@/engine/reports/resourceLoading';
+import type { ProgressCurveWeighting } from '@/engine/reports/progressCurve';
 import { DEFAULT_REPORT_FONT_ID, REPORT_FONT_IDS, type ReportFontChoice } from '@/services/pdf/reportFont';
 import { RESOURCE_DIAGRAM_LAYOUT_ID } from '@/engine/view/layoutPresets';
+import { DEFAULT_PAPER_SIZE, PAPER_SIZES, type PaperSize } from '@/services/print/paperSizes';
 
 const LOCAL_KEY = 'ops-reportSettings';
 
@@ -62,6 +65,7 @@ export interface TableReportOptions {
   progressTaskSource: ReportTaskSource;
   resourceAssignmentTaskSource: ReportTaskSource;
   wbsSummaryTaskSource: ReportTaskSource;
+  progressCurveWeighting: ProgressCurveWeighting;
 }
 
 export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
@@ -83,6 +87,7 @@ export const DEFAULT_TABLE_REPORT_OPTIONS: TableReportOptions = {
   progressTaskSource: { kind: 'all' },
   resourceAssignmentTaskSource: { kind: 'all' },
   wbsSummaryTaskSource: { kind: 'all' },
+  progressCurveWeighting: 'workDays',
 };
 
 const TABLE_REPORT_PERIOD_KEYS = ['lookAheadPeriod', 'progressPeriod', 'resourceLoadPeriod', 'resourceAssignmentPeriod'] as const;
@@ -108,7 +113,6 @@ export const TABLE_REPORT_LIMITS = {
   lagDays: { min: 0, max: 365 },
   wbsLevel: { min: 0, max: 8 },
 } as const;
-export type ReportPaperSize = 'A4' | 'A3' | 'A2' | 'A1';
 export type ReportOrientation = 'landscape' | 'portrait';
 
 export const REPORT_DEFAULT_COLUMNS: readonly string[] = [
@@ -138,10 +142,12 @@ export interface ReportSettings {
   showBaselineOverlay: boolean;
   autoFit: boolean;
   customZoom: number;
-  paperSize: ReportPaperSize;
+  paperSize: PaperSize;
   orientation: ReportOrientation;
   repeatHeader: boolean;
   repeatFooter: boolean;
+  logoPosition: ReportLogoPosition;
+  logoSize: ReportLogoSize;
   timelineColumns: number;
   reportFontScale: number;
   reportFontFamily: ReportFontChoice;
@@ -176,10 +182,12 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   showBaselineOverlay: false,
   autoFit: true,
   customZoom: 22,
-  paperSize: 'A3',
+  paperSize: DEFAULT_PAPER_SIZE,
   orientation: 'landscape',
   repeatHeader: true,
   repeatFooter: true,
+  logoPosition: 'right',
+  logoSize: 'medium',
   timelineColumns: 1,
   reportFontScale: 100,
   reportFontFamily: DEFAULT_REPORT_FONT_ID,
@@ -224,7 +232,6 @@ function parseReportLayoutId(raw: unknown): string | undefined {
 }
 
 const REPORT_TYPES: readonly ReportType[] = ['gantt', 'resourceGantt', 'milestones', 'variance', ...TABLE_REPORT_TYPES];
-const PAPER_SIZES: readonly ReportPaperSize[] = ['A4', 'A3', 'A2', 'A1'];
 const ORIENTATIONS: readonly ReportOrientation[] = ['landscape', 'portrait'];
 const STATUS_LINES: readonly ReportSettings['statusLine'][] = ['none', 'statusDate', 'progress'];
 const SIDEBAR_MODES: readonly ReportSidebarMode[] = ['open', 'rail'];
@@ -253,6 +260,7 @@ function legacyWeeksPeriod(raw: unknown, direction: 'next' | 'last', zeroIsProje
 }
 
 const LOAD_BUCKETS: readonly ResourceLoadingBucket[] = ['week', 'month'];
+export const PROGRESS_CURVE_WEIGHTINGS: readonly ProgressCurveWeighting[] = ['workDays', 'cost'];
 
 function parseReportTaskSource(raw: unknown): ReportTaskSource {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { kind: 'all' };
@@ -289,6 +297,7 @@ export function parseTableReportOptions(raw: unknown): TableReportOptions {
     progressTaskSource: parseReportTaskSource(s.progressTaskSource),
     resourceAssignmentTaskSource: parseReportTaskSource(s.resourceAssignmentTaskSource),
     wbsSummaryTaskSource: parseReportTaskSource(s.wbsSummaryTaskSource),
+    progressCurveWeighting: parseEnum(PROGRESS_CURVE_WEIGHTINGS, s.progressCurveWeighting) ?? d.progressCurveWeighting,
   };
 }
 
@@ -388,6 +397,8 @@ function parseReportSettings(raw: unknown): ReportSettings {
     orientation: parseEnum(ORIENTATIONS, s.orientation) ?? d.orientation,
     repeatHeader: parseBoolean(s.repeatHeader) ?? d.repeatHeader,
     repeatFooter: parseBoolean(s.repeatFooter) ?? d.repeatFooter,
+    logoPosition: parseEnum(REPORT_LOGO_POSITIONS, s.logoPosition) ?? d.logoPosition,
+    logoSize: parseEnum(REPORT_LOGO_SIZES, s.logoSize) ?? d.logoSize,
     timelineColumns: parseClampedInt(s.timelineColumns, TIMELINE_COLUMNS_MIN, TIMELINE_COLUMNS_MAX) ?? d.timelineColumns,
     reportFontScale: snapToChoice(FONT_SCALES, s.reportFontScale) ?? d.reportFontScale,
     reportFontFamily: parseReportFontChoice(s.reportFontFamily, parseCustomReportFont(s.customReportFont)),

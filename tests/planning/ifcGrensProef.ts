@@ -11,6 +11,7 @@ import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { mount } from './reactHookDouble';
 import type { RecoveryState } from '@/hooks/useRecoveryRestore';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const GRENS = 65536;
 const mode = process.argv[2] === 'desktop' ? 'desktop' : 'web';
@@ -108,6 +109,7 @@ if (mode === 'web') {
   const open = async (bytes: Uint8Array, name = 'bestand.ifc') => {
     const store = newStore();
     await store.getState().openOpenedFile({ name, content: '', bytes, ref: null }, {});
+    await settledAfterOpen(store);
     return store;
   };
   const below = pad(model, GRENS - 1);
@@ -126,20 +128,27 @@ if (mode === 'web') {
   const pset = await open(psetBytes);
   eq('openen, vreemde pset boven de drempel: opent met zijn bron en de waarschuwing zonder timer', [pset.getState().ifcSource?.sha256 ?? null, warnings(pset)], [sha(psetBytes), LARGE]);
 
-  const literal = String.raw`Planning \X2\00E9\X0\ deel`;
-  const mixedText = plan.replace("'Start of refurbishment'", `'${literal}'`)
+  const encoded = String.raw`Planning \X2\00E9\X0\ deel`;
+  const decoded = 'Planning é deel';
+  const mixedText = plan.replace("'Start of refurbishment'", `'${encoded}'`)
     .replace(/(#47=IFCTASK\('[^']+',)#6,/, '$1#9002,')
     .replace(/\nENDSEC;\s*END-ISO-10303-21;/,
       "\n#9001=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');\n#9002=IFCOWNERHISTORY(#3,#9001,$,.NOCHANGE.,$,$,$,1793014266);\nENDSEC;\nEND-ISO-10303-21;");
-  assert(mixedText.includes(literal) && mixedText.includes('#9002,'), 'de gemengde proeftekst is niet opgebouwd');
+  assert(mixedText.includes(encoded) && mixedText.includes('#9002,'), 'de gemengde proeftekst is niet opgebouwd');
   const mixed = pad(mixedText, GRENS + 1);
   const scan = scanForeign(mixed);
   eq('gemengd: alleen eigen stukken (P)', scan.ok ? scan.counts.C + scan.counts.A + scan.counts.V : 'scanfout', 0);
   const plain = await open(mixed, 'gemengd.ifc');
   const names = (store: Store) => store.getState().tasks.map(t => t.name);
-  eq('gemengd boven de drempel: opent met bron en zonder waarschuwing, de letterlijke naam van OPS 0.1 blijft (zoals main)',
-    [plain.getState().ifcSource?.sha256 ?? null, plain.getState().tasks.length, names(plain).filter(n => n === literal).length, notices(plain)],
-    [sha(mixed), 20, 1, []]);
+  const READINGS_KEY = 'notifications.ifcTextReadings';
+  const readings = (store: Store) => store.getState().ui.notifications.filter(n => n.messageKey === READINGS_KEY);
+  eq('gemengd boven de drempel: opent zonder vastgehouden bron, de naam van OPS 0.1 leest als gewone STEP, één melding met de vier afwijkende teksten (besluit 5)',
+    [plain.getState().ifcSource, plain.getState().tasks.length, names(plain).filter(n => n === decoded).length, notices(plain)],
+    [null, 20, 1, [[READINGS_KEY, { count: 4 }]]]);
+  const lines = readings(plain)[0]?.detailLines?.map(l => l.params as { record: string; standard: string; literal: string }) ?? [];
+  eq('gemengd: de melding noemt vier teksten, waaronder de taaknaam met beide lezingen',
+    [lines.length, lines.some(l => l.standard === decoded && l.literal === encoded)], [4, true]);
+  const openNotice = readings(plain)[0];
   let written = '';
   // De webroute kiest de bestandskiezer alleen als `showOpenFilePicker` bestaat (`hasFSA`).
   Reflect.set(window, 'showOpenFilePicker', async () => []);
@@ -153,16 +162,18 @@ if (mode === 'web') {
     }),
   }));
   await plain.getState().saveFileAs();
-  eq('gemengd: Opslaan als zonder melding', notices(plain), []);
+  eq('gemengd: Opslaan als geeft geen nieuwe melding; alleen die van het openen staat er', [notices(plain), readings(plain)[0] === openNotice],
+    [[[READINGS_KEY, { count: 4 }]], true]);
   const reopened = await open(enc.encode(written), 'kopie.ifc');
   eq('gemengd: na Opslaan als en heropenen dezelfde taaknamen', names(reopened), names(plain));
-  eq('gemengd: de heropende kopie draagt de letterlijke naam', [written.length > 0, names(reopened).includes(literal)], [true, true]);
+  eq('gemengd: de heropende kopie draagt dezelfde naam', [written.length > 0, names(reopened).includes(decoded)], [true, true]);
 
   files.set('model.ifc', over);
   {
     const store = newStore();
     Reflect.set(window, 'showOpenFilePicker', async () => [handleOf('model.ifc')]);
     await store.getState().openFile({});
+    await settledAfterOpen(store);
     eq('route Bestand → Openen: opent met de waarschuwing', [store.getState().ifcSource?.sha256 ?? null, warnings(store)], [sha(over), LARGE]);
     Reflect.deleteProperty(window, 'showOpenFilePicker');
   }
@@ -170,6 +181,7 @@ if (mode === 'web') {
     const store = newStore();
     store.setState(s => { s.recentFiles = [{ id: 'r1', name: 'model.ifc', ref: { kind: 'handle', handle: handleOf('model.ifc') }, addedAt: 0 }]; });
     await store.getState().openRecentFile('r1', {});
+    await settledAfterOpen(store);
     eq('route Recent: opent met de waarschuwing', [store.getState().ifcSource?.sha256 ?? null, warnings(store)], [sha(over), LARGE]);
   }
   {
@@ -207,6 +219,7 @@ if (mode === 'web') {
   {
     const plainCall = newStore();
     await plainCall.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: over, ref: null }, {});
+    await settledAfterOpen(plainCall);
     eq('openOpenedFile: een nieuwe aanroeper krijgt de waarschuwing', [plainCall.getState().ifcSource?.sha256 ?? null, warnings(plainCall)], [sha(over), LARGE]);
   }
   {
@@ -214,6 +227,7 @@ if (mode === 'web') {
     const aboveTechnical = async (bytes: Uint8Array) => {
       const store = newStore();
       await store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: new FakeLength(bytes), ref: null }, {});
+      await settledAfterOpen(store);
       const s = store.getState();
       return [s.ifcSource?.sha256 ?? null, s.tasks.length, s.ui.notifications.map(n => [n.messageKey, n.severity, n.sticky ?? false, /building model/.test(String(n.detail ?? '')), /te-groot/.test(String(n.detail ?? ''))])];
     };
@@ -227,12 +241,14 @@ if (mode === 'web') {
     };
     const refusedOff = flagOff();
     await refusedOff.getState().openOpenedFile({ name: 'model.ifc', content: dec.decode(over), ref: null }, {});
+    await settledAfterOpen(refusedOff);
     eq('flag uit, model: de modelweigering van main', [refusedOff.getState().ifcSource?.sha256 ?? null, refusedOff.getState().ui.notifications.map(n => n.messageKey),
       String(refusedOff.getState().ui.notifications[0]?.detail ?? '').includes('building model')], [null, ['notifications.openFailed'], true]);
     const { parseOpenedFile } = await import('@/services/formatRegistry');
     const planText = dec.decode(pad(plan, GRENS + 1));
     const viaOpen = flagOff();
     await viaOpen.getState().openOpenedFile({ name: 'planning.ifc', content: planText, ref: null }, {});
+    await settledAfterOpen(viaOpen);
     const direct = flagOff();
     direct.getState().openAsDocument(await parseOpenedFile({ name: 'planning.ifc', text: planText }), { name: 'planning.ifc', ref: null });
     const saved = async (store: ReturnType<typeof flagOff>) => {
@@ -281,15 +297,16 @@ const restart = () => {
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), ownerId: 'vorige-start' }));
 };
 const cases = mode === 'desktop' ? ['desktop'] : ['zonder handle', 'met handle', 'sitebestand', 'twee tabbladen'];
+const sourceCopyCount = () => mode === 'web' ? db.store('sources', SOURCE_COPY_DB).size : 0;
+await clearRecovery();
 for (const label of cases) {
-  await clearRecovery();
   if (mode === 'desktop') writeFileSync(diskPath, bytes);
   if (label === 'met handle') files.set('herstel.ifc', bytes);
   const siteFileId = label === 'sitebestand' ? 'site-model' : null;
   const id = `model-${label}`;
   const record = { id, isDirty: true, filePath: null, datesAsRecorded: false, ifc: snapshotText('Voor de crash'),
     foreignSource: { filePath: mode === 'desktop' ? diskPath : null, siteFileId },
-    ifcSource: { ...reference, ...(label === 'met handle' ? { handle: handleOf('herstel.ifc') } : {}) } };
+    ifcSource: { ...reference, ...(label === 'met handle' ? { handle: handleOf('herstel.ifc'), handleIsSaveTarget: true as const } : {}) } };
   const healthy = { id: 'gezond', isDirty: true, filePath: null, datesAsRecorded: false, ifc: snapshotText('Gezond tabblad') };
   const hasCopy = mode === 'web' && label !== 'met handle';
   await saveRecovery({
@@ -303,7 +320,9 @@ for (const label of cases) {
   eq(`herstel ${label}: geen waarschuwing`, largeWarnings(useAppStore), []);
   eq(`herstel ${label}: het opslagdoel`, saveTargetRef(first.state)?.kind ?? null,
     mode === 'desktop' ? 'path' : label === 'met handle' ? 'handle' : siteFileId ? 'site' : null);
-  eq(`herstel ${label}: opgeruimd na Herstellen`, (await loadRecovery()).docs.length, 0);
+  const expectedIds = label === 'twee tabbladen' ? ['gezond', id].sort() : [id];
+  eq(`herstel ${label}: snapshots en bronkopieën blijven na Herstellen bewaard`,
+    [(await loadRecovery()).docs.map(doc => doc.id).sort(), sourceCopyCount()], [expectedIds, hasCopy ? 1 : 0]);
 
   const tracker = new RecoveryDeltaTracker();
   useAppStore.getState().updateTask(first.state.tasks[0].id, { name: 'Na eerste Herstellen' });
@@ -323,8 +342,11 @@ for (const label of cases) {
   const second = await restoreViaDialog();
   eq(`herstel ${label}: tweede Herstellen, model en de bewerkte planning`, [doc(second.state), second.ids], [[reference.sha256, true, 'Na eerste Herstellen'], [id]]);
   eq(`herstel ${label}: tweede Herstellen zonder waarschuwing`, largeWarnings(useAppStore), []);
-  eq(`herstel ${label}: opgeruimd na het tweede Herstellen`,
-    [(await loadRecovery()).docs.length, mode === 'web' ? db.store('sources', SOURCE_COPY_DB).size : 0], [0, 0]);
+  eq(`herstel ${label}: de vervangende snapshot blijft ook na het tweede Herstellen bewaard`,
+    [(await loadRecovery()).docs.map(doc => doc.id), sourceCopyCount()], [[id], hasCopy ? 1 : 0]);
+  await clearRecovery();
+  eq(`herstel ${label}: expliciet wissen ruimt snapshots en bronkopieën op`,
+    [(await loadRecovery()).docs.length, sourceCopyCount()], [0, 0]);
   if (mode === 'desktop') eq(`herstel ${label}: het bestand op schijf ongewijzigd`, sha(readFileSync(diskPath)), reference.sha256);
 }
 
@@ -340,6 +362,7 @@ if (mode === 'web') {
   const before = enc.encode(model);
   files.set('onderbroken.ifc', before);
   await app.getState().openOpenedFile({ name: 'onderbroken.ifc', content: '', bytes: before, ref: { kind: 'handle', handle: handleOf('onderbroken.ifc') } }, {});
+  await settledAfterOpen(app);
   const edit = `Planning uit herstel ${'a'.repeat(GRENS * 2)}`;
   app.getState().updateTask(app.getState().tasks[0].id, { name: edit });
   const output = await prepareIfcOutput(app.getState(), buildWriteIFCInput(app.getState(), 'merge'));

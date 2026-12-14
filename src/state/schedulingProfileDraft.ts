@@ -1,5 +1,5 @@
 import type {
-  BuiltInProfileId, ConventionKey, ProjectSchedulingOptions, SchedulingConventions, SchedulingProfile,
+  BuiltInProfileId, ConventionKey, Project, ProjectSchedulingOptions, SchedulingConventions, SchedulingProfile,
 } from '@/types/project';
 import {
   CONVENTION_KEYS, builtInProfile, defaultOptionsFor, diffAgainstBase, isBuiltInProfileId,
@@ -252,4 +252,14 @@ export function ssLagHasHourPlanning(
   if (options?.lagCalendar === '24hour') return true;
   if (options?.lagCalendar === 'projectDefault') return isHourModeCalendar(calendar);
   return fileHasHourData(tasks, [calendar, ...calendars]);
+}
+
+export function applySchedulingProfileToProject(
+  s: { project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'modifiedAt'> },
+  profile: SchedulingProfile | undefined,
+  options: ProjectSchedulingOptions | undefined,
+): void {
+  s.project.schedulingProfile = profile ? { ...copyProfile(profile), name: profile.name.trim() } : undefined;
+  s.project.schedulingOptions = options;
+  s.project.modifiedAt = new Date().toISOString();
 }

@@ -31,42 +31,36 @@ export const createSequenceSlice: AppSliceFactory<SequenceSlice> = (runtime) => 
     const current = get();
     if (!relationAddVerdict(current.tasks, current.sequences, seq).ok) return null;
     const id = generateId('seq');
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       s.sequences.push({ ...seq, id });
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     return id;
   },
 
   updateSequence: (id, patch) => {
     let applied = false;
-    set((s) => {
+    runtime.mutate(set, (s) => {
       const seq = s.sequences.find(e => e.id === id);
-      if (!seq) return;
+      if (!seq) return false;
       const next = patchedSequence(seq, patch);
       if (sameValue(seq, next)) {
         applied = true;
-        return;
+        return false;
       }
       const collides = next.type !== seq.type && s.sequences.some(
         e => e.id !== id && e.predecessorId === seq.predecessorId
           && e.successorId === seq.successorId && e.type === next.type
       );
-      if (collides) return;
-      runtime.beginUndoable(s);
+      if (collides) return false;
       Object.assign(seq, next);
-      runtime.finishMutation(s, { stale: true });
       applied = true;
-    });
+    }, { stale: true });
     return applied;
   },
 
   removeSequence: (id) =>
-    set((s) => {
-      if (!s.sequences.some(seq => seq.id === id)) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.sequences.some(seq => seq.id === id)) return false;
       s.sequences = s.sequences.filter(seq => seq.id !== id);
-      runtime.finishMutation(s, { stale: true });
-    }),
+    }, { stale: true }),
 });

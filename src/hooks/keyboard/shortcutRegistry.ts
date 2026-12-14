@@ -204,9 +204,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'menu:ribbon.open',
     // `openFile` opent doorgaans in een NIEUW document — dat is zelf een documentwissel
     // en moet dus dicht zolang een blokkerende dialoog (bv. de voortgangsimportdialoog) openstaat.
-    // Zelfde guard als `documentSwitchShortcuts`. Let op: in PRODUCTIEBUILDS vangt de browser-
-    // sneltoets-voorpoort in `useKeyboardShortcuts.ts` Ctrl+O al vóór dit register af — díe tak heeft
-    // zijn EIGEN `!isAnyDialogOpen()`-guard nodig, deze `when` alleen dekt dev/test.
     when: () => !isDocumentLeaveBlocked(),
     run: COMMANDS.open.run,
   },

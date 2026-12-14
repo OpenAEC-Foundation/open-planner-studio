@@ -32,6 +32,10 @@ const byName = (name: string): Task => S().tasks.find(t => t.name === name)!;
 const actualsOf = (t: Task) => ({ as: t.time.actualStart ?? null, af: t.time.actualFinish ?? null });
 const progressOf = (t: Task) => ({ completion: t.time.completion, status: t.status });
 
+function markImportedManual(id: string): void {
+  useAppStore.setState(state => { state.tasks.find(t => t.id === id)!.manuallyScheduled = true; });
+}
+
 function setTime(id: string, patch: Partial<Task['time']>): void {
   S().updateTask(id, { time: { ...task(id).time, ...patch } });
 }
@@ -118,7 +122,8 @@ function completeAll(ids: ReturnType<typeof reset>): void {
 {
   const ids = reset();
   S().setActualStart(ids.K1, '2026-03-03');
-  S().updateTask(ids.P, { manuallyScheduled: true, status: 'STARTED' });
+  markImportedManual(ids.P);
+  S().updateTask(ids.P, { status: 'STARTED' });
   setTime(ids.P, { actualStart: '2026-02-26', completion: 0.1 });
   S().runCPM();
   eq('Handmatige fase: opgeslagen werkelijke start blijft staan', actualsOf(task(ids.P)), { as: "2026-02-26T07:00", af: null });

@@ -66,7 +66,7 @@ export const TASK_FIELD_COVERAGE = {
   timephasedStartAnchor: field('technical', 'task.timephasedStartAnchor'),
   timephasedDurationWalks: field('technical', 'task.timephasedDurationWalks'),
   timephasedContours: field('technical', 'task.timephasedContours'),
-  manuallyScheduled: field('technical', 'task.manuallyScheduled'),
+  manuallyScheduled: field('direct', 'task.manuallyScheduled'),
   mspTaskType: field('technical', 'task.mspTaskType'),
   effortDriven: field('technical', 'task.effortDriven'),
   workRule: field('direct', 'task.workRule'),
@@ -181,6 +181,7 @@ const BASELINE_TASK_FIELD_COVERAGE = {
   milestoneKind: dynamic('technical', 'baseline'),
   sourceTaskId: dynamic('technical', 'baseline'),
   sourceTaskCode: dynamic('technical', 'baseline'),
+  costCurve: dynamic('technical', 'baseline'),
 } satisfies Record<keyof BaselineTask, FieldCoverage>;
 
 const SPLIT_GAP_FIELD_COVERAGE = {

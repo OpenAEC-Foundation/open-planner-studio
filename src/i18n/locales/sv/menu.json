@@ -40,6 +40,11 @@
     "milestoneTitle": "Ny milstolpe",
     "relationTitle": "Lägg till samband",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplaneringsläge",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planera de markerade uppgifterna manuellt: de behåller sin nuvarande start och slut.",
+    "autoScheduleTitle": "Planera de markerade uppgifterna automatiskt igen: samband, restriktioner och kalendern avgör deras datum.",
     "calculate": "Beräkna",
     "calculateTitle": "Beräkna CPM (F5)",
     "zoom": "Zoom",
@@ -241,10 +246,8 @@
   "projectInfo": {
     "title": "Projektinställningar",
     "name": "Projektnamn",
-    "number": "Projektnummer",
     "description": "Beskrivning",
     "author": "Författare",
-    "company": "Företag",
     "startDate": "Startdatum",
     "endDate": "Slutdatum",
     "defaultWorkRule": "Standarduppgiftstyp",
@@ -496,5 +499,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Växla helskärm",
     "bringAllToFront": "Flytta alla till framsidan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtyp",
+      "fileTypeHint": "Välj en annan filtyp i skrivbordsappen med Fil → Spara som.",
+      "schemaForIfcx": "IFCX har inget IFC-schema. Detta schema gäller om du senare sparar tidsplanen som IFC."
+    }
   }
 }

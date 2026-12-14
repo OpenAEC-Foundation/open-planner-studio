@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { inflateSync } from 'node:zlib';
+import { crc32, inflateSync } from 'node:zlib';
 import { fontkit } from '@/services/pdf/fontkit';
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, type PDFPage } from 'pdf-lib';
 import type { Download, Page } from '@playwright/test';
@@ -67,6 +67,11 @@ async function openStep(page: Page, step: string): Promise<void> {
   const head = page.locator(`[data-rs-step-head="${step}"]`);
   if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
   await expect(head).toHaveAttribute('aria-expanded', 'true');
+}
+
+async function pickPaper(page: Page, size: string): Promise<void> {
+  await page.locator('#rs-paper-size').click();
+  await page.locator(`[role="option"][data-value="${size}"]`).click();
 }
 
 async function exportStudioPdf(page: Page, name: RegExp): Promise<Uint8Array> {
@@ -240,7 +245,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-step="columns"] [data-rs-reset="columns"]').click();
   await expect(page.locator('[data-rs-column]')).toHaveCount(6);
   await openStep(page, 'page');
-  await page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A2"]').click();
+  await pickPaper(page, 'A2');
   await page.locator('[data-rs-undo-button]').click();
   await expect.poll(async () => (await saved()).columns.length).toBe(7);
   expect((await saved()).paperSize).toBe('A2');
@@ -322,17 +327,65 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-rs-popover]')).toHaveCount(0);
 
-  await page.locator('[data-rs-rail-step="headerFooter"]').click();
-  const company = page.locator('[data-rs-popover="headerFooter"] #rs-company');
-  await company.fill('');
-  await company.pressSequentially('abc');
-  await expect(company).toHaveValue('abc');
-  await expect(company).toBeFocused();
+  const headerStep = page.locator('[data-rs-rail-step="headerFooter"]');
+  const headerPopover = page.locator('[data-rs-popover="headerFooter"]');
+  await headerStep.click();
+  await expect(headerPopover.locator('[data-rs-segmented="logoPosition"]')).toHaveCount(0);
+  await headerPopover.locator('[data-rs-edit-house-style]').click();
+  const houseStyle = page.locator('[data-ops-project-house-style]');
+  await houseStyle.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(houseStyle).toHaveAttribute('open', '');
+  await expect(page.locator('[data-ops-project-dialog="info"]')).toBeVisible();
+  const town = houseStyle.locator('[data-ops-house-style-field="town"]');
+  await town.pressSequentially('Delft');
+  await expect(town).toHaveValue('Delft');
+  await expect(town).toBeFocused();
+  const stillLogo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAEklEQVR4nGM4ISf3HxkzoAsAAA81EBmbqAf0AAAAAElFTkSuQmCC', 'base64');
+  const logoInput = houseStyle.locator('[data-ops-house-style-logo-input]');
+  await logoInput.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: stillLogo.subarray(0, 24) });
+  await expect(houseStyle.locator('[data-ops-house-style-logo-refusal="unreadable"]')).toBeVisible();
+  await expect(houseStyle.locator('[data-ops-house-style-logo-preview]')).toHaveCount(0);
+  const pngChunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const frameControl = Buffer.alloc(26);
+  frameControl.writeUInt32BE(4, 4);
+  frameControl.writeUInt32BE(2, 8);
+  frameControl.writeUInt16BE(1, 22);
+  const animationControl = Buffer.alloc(8);
+  animationControl.writeUInt32BE(1, 0);
+  const animatedLogo = Buffer.concat([
+    stillLogo.subarray(0, 33), pngChunk('acTL', animationControl), pngChunk('fcTL', frameControl), stillLogo.subarray(33),
+  ]);
+  await logoInput.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: animatedLogo });
+  await expect(houseStyle.locator('[data-ops-house-style-logo-preview]')).toBeVisible();
+  await expect(houseStyle.locator('[data-ops-house-style-logo-refusal]')).toHaveCount(0);
+  await page.locator('[data-ops-project-primary]').click();
+  await expect.poll(() => page.evaluate(() => {
+    const project = window.__OPS__!.store.getState().project;
+    return [project.contact?.town, project.logo?.mime, project.logo?.width, atob(project.logo?.data ?? '').includes('acTL')];
+  })).toEqual(['Delft', 'image/png', 4, false]);
+  if (!(await headerPopover.isVisible())) await headerStep.click();
+  await expect(headerPopover.locator('[data-rs-house-style-contact]')).toHaveText('Delft');
+  await headerPopover.locator('[data-rs-segmented="logoPosition"] [data-rs-value="left"]').click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').logoPosition)).toBe('left');
   await page.keyboard.press('Escape');
 
   const download = page.waitForEvent('download');
   await fab.click();
-  expect((await download).suggestedFilename()).toMatch(/^Rapportstudio-.+\.pdf$/);
+  const reportPdf = await download;
+  expect(reportPdf.suggestedFilename()).toMatch(/^Rapportstudio-.+\.pdf$/);
+  const reportPdfDoc = await PDFDocument.load(await readFile(await reportPdf.path()));
+  expect(type0BaseFonts(reportPdfDoc).length).toBeGreaterThan(0);
+  const imageStreams = [...reportPdfDoc.context.enumerateIndirectObjects()]
+    .filter(([, obj]) => obj instanceof PDFRawStream && obj.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
+  expect(imageStreams).toHaveLength(1);
 
   await page.locator('[data-rs-sidebar-toggle="expand"]').click();
   await expect(page.locator('[data-rs-export]')).toBeVisible();
@@ -349,11 +402,11 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-step="columns"] [data-rs-reset="columns"]').click();
   await expect(page.locator('[data-rs-column]')).toHaveCount(6);
   await openStep(page, 'page');
-  await page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A3"]').click();
+  await pickPaper(page, 'A3');
   await expect.poll(async () => (await saved()).paperSize).toBe('A3');
   await expect(page.locator('[data-rs-undo-button]')).toBeVisible();
   await refreshStored({ paperSize: 'A1', columns: ['task.name'] });
-  await expect(page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A1"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A1');
   await expect(page0.locator('text', { hasText: /^Start$/ })).toHaveCount(0);
   await expect(page.locator('[data-rs-undo-button]')).toHaveCount(0);
   await page.locator('[data-rs-segmented="orientation"] [data-rs-value="portrait"]').click();
@@ -368,6 +421,28 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   expect(await saved()).toMatchObject({ paperSize: 'A1', columns: ['task.name'], tableReports: { nearCriticalDays: 13 } });
   await page.locator('[data-rs-segmented="orientation"] [data-rs-value="portrait"]').click();
   await expect.poll(async () => (await saved()).orientation).toBe('portrait');
+  const paperPicker = page.locator('#rs-paper-size');
+  await expect(paperPicker).toHaveAccessibleName(/^(Paper|Papier)$/);
+  await expect(paperPicker).toHaveAccessibleDescription('A1');
+  await paperPicker.click();
+  await expect(page.locator('.ops-select__group')).toHaveText([/^ISO A$/i, /^ISO B$/i, /ANSI/i, /ARCH/i]);
+  await expect(page.locator('[role="option"][data-value="Letter"]')).toContainText(/8[.,]5 × 11 in/);
+  await expect(page.getByRole('option', { name: 'Letter', exact: true })).toHaveAccessibleDescription(/^8[.,]5 × 11 in(ch)?$/);
+  await page.locator('[role="option"][data-value="ARCH-D"]').click();
+  await expect.poll(async () => (await saved()).paperSize).toBe('ARCH-D');
+  await expect(paperPicker).toContainText('Arch D');
+  await expect(paperPicker).toHaveAccessibleName(/^(Paper|Papier)$/);
+  await expect(paperPicker).toHaveAccessibleDescription('Arch D');
+  await expect.poll(async () => {
+    const box = (await page.locator('[data-preview-page="0"]').boundingBox())!;
+    return box.height / box.width;
+  }).toBeCloseTo(36 / 24, 2);
+  const archPdf = await PDFDocument.load(await exportStudioPdf(page, /^Rapportstudio-.+\.pdf$/));
+  expect(archPdf.getPages().map(p => [p.getWidth(), p.getHeight()])).toEqual(archPdf.getPages().map(() => [1728, 2592]));
+  await refreshStored({ paperSize: 'A0' });
+  await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A3');
+  await pickPaper(page, 'A1');
+  await expect.poll(async () => (await saved()).paperSize).toBe('A1');
 
   await refreshStored({ reportType: 'milestones' });
   await expect(studio).toHaveCount(0);
@@ -396,7 +471,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await typePicker.click();
   await page.getByRole('option', { name: /^(Gantt chart|Gantt-afdruk)$/ }).click();
   await expect(studio).toBeVisible();
-  await expect(page.locator('[data-rs-segmented="paperSize"] [data-rs-value="A4"]')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('#rs-paper-size')).toHaveAttribute('data-value', 'A4');
   await expect(page0.locator('text', { hasText: /^Start$/ })).toHaveCount(0);
   expect(await saved()).toMatchObject({ reportType: 'gantt', paperSize: 'A4', columns: ['task.name'], orientation: 'portrait' });
   const kept = ['columns', 'barColors', 'layoutId', 'followView', 'sidebar', 'resourceGantt', 'truncateTaskNames', 'taskNameColumnWidth'];
@@ -615,10 +690,10 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-switch="groupByType"]').click();
   await expect.poll(async () => (await saved()).resourceGantt).toMatchObject({ includeUnassigned: false, groupByType: false });
   await page.locator('[data-rs-step-head="bars"]').click();
-  await expect(page.locator('[data-rs-summary="columns"]')).toHaveText(/^3\D.*(Units\/d|Eenh\.\/d).*Curve/);
-  const unitsHead = page0.locator('text', { hasText: /^(Units\/d|Eenh\.\/d)$/ }).first();
+  await expect(page.locator('[data-rs-summary="columns"]')).toHaveText(/^3\D.*(Units|Inzet).*Curve/);
+  const unitsHead = page0.locator('text', { hasText: /^(Units|Inzet)$/ }).first();
   await unitsHead.hover();
-  await expect(page.locator('[data-rs-region-label]')).toHaveText(/^(Columns|Kolommen) · (Units\/d|Eenh\.\/d)$/);
+  await expect(page.locator('[data-rs-region-label]')).toHaveText(/^(Columns|Kolommen) · (Units|Inzet)$/);
   await unitsHead.click();
   await expect(page.locator('[data-rs-step-body="tasks"]')).toBeVisible();
   await expect(page.locator('[data-rs-option="showAssignmentColumns"]')).toBeFocused();
@@ -695,10 +770,10 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   const paperBefore = (await saved()).paperSize;
   const otherPaper = paperBefore === 'A2' ? 'A3' : 'A2';
   await openStep(page, 'page');
-  await page.locator(`[data-rs-segmented="paperSize"] [data-rs-value="${otherPaper}"]`).click();
+  await pickPaper(page, otherPaper);
   await expect.poll(async () => (await saved()).paperSize).toBe(otherPaper);
   expect(await saved()).toMatchObject({ layoutId: 'layout-rapport', followView: false });
-  await page.locator(`[data-rs-segmented="paperSize"] [data-rs-value="${paperBefore}"]`).click();
+  await pickPaper(page, paperBefore);
   await expect.poll(async () => (await saved()).paperSize).toBe(paperBefore);
   await page.locator('[data-rs-step-head="tasks"]').click();
   await page.locator('[data-rs-step-body="tasks"] [data-rs-value="all"]').click();
@@ -1057,7 +1132,7 @@ test('rapport-studio: de gekozen rapportletter staat in de PDF en blijft na een 
   await page.evaluate(id => { window.__OPS__!.store.getState().updateTask(id, { name: '施工 Lettertaak' }); }, letterTaskId);
   await expect(tableReport).toContainText('施工 Lettertaak');
   const rasterDownload = page.waitForEvent('download');
-  await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+  await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
   const rasterPdf = await readPdf(await rasterDownload);
   expect(type0BaseFonts(rasterPdf)).not.toContainEqual(expect.stringMatching(/LiberationSans/));
   const shotFamilies = await page.evaluate(() => ((window as Window & { __opsDomShots?: string[] }).__opsDomShots ?? [])

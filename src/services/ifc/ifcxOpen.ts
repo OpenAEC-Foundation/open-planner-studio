@@ -35,7 +35,7 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
     const { modelSource, elementLinks, sourcePaths, baselineStarts } = read;
     return { ...read, ...(modelSource || elementLinks ? { ifcxReferences: { modelSource, elementLinks,
       ...(sourcePaths && { sourcePaths }), ...(baselineStarts && { baselineStarts }) } } : {}),
-      ...(modelSource && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
+      ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {
     if (!(error instanceof IfcxReadError) || !(error.code === 'foreign' || (error.code === 'invalid' && utf8BomLength(bytes)))) throw error;

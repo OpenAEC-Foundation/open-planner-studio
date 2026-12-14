@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { generatedModel } from './ifcGeneratedModel';
 import { storeWith, loadStore, storeEdit } from './ifcAppRoute';
 import { readbackDifference } from './ifcReadbackEquality';
-import { ifcGuid, writeIFC } from '@/services/ifc/ifcWriter';
+import { ifcGuid, ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { readFileSync } from 'node:fs';
 import { installDeterminism } from './ifcPariteitKern';
 import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, mergeProblems, openForeign, shownAfterOpen, tryMerge } from './ifcMergeKern';
@@ -207,6 +207,18 @@ const saved = await tryMerge(d, source);
   orphanBack.baselines![0].tasks.find(t => t.taskId === 'derde')!.duration += 1e-12;
   assert.match(numberProblem(onlyOrphans, before, onlyOrphans, orphanBack) ?? '', /task:derde.*duration/,
     'ook verweesde regels blijven op taskId gekoppeld als de eerste regel vervalt');
+  const oldRelation = { ...structuredClone(before), sequences: [
+    { id: 'sessierelatie', predecessorId: 'eerste', successorId: 'blijft', type: 'FINISH_START' as const, lagDays: 2.5 },
+  ] };
+  const newRelation = structuredClone(oldRelation);
+  const guid = ifcGuid128('seq:sessierelatie');
+  newRelation.sequences[0].id = `seq-ifc-${guid}`;
+  newRelation.ifcGlobalIds = { ...newRelation.ifcGlobalIds, [`seq:seq-ifc-${guid}`]: guid };
+  assert.equal(numberProblem(oldRelation, oldRelation, oldRelation, newRelation), undefined,
+    'een relatie houdt haar numerieke waarde bij overgang van sessiesleutel naar IFC-id');
+  newRelation.sequences[0].lagDays += 1e-12;
+  assert.match(numberProblem(oldRelation, oldRelation, oldRelation, newRelation) ?? '', /sequences\[id:seq-ifc-.*lagDays/,
+    'dezelfde relatie wordt na heropenen op haar exacte vertraging getoetst');
   console.log('OK E20: baseline op taskId, eerste regel weg, andere volgorde en dubbele voorkomens');
 }
 

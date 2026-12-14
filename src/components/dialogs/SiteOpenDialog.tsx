@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { formatLocalDateTime } from '@/utils/displayTime';
+import { createLatestRequestGuard } from '@/utils/latestRequest';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { answerSiteOpen } from '@/state/pendingQuestion';
 import { listSiteFiles, listSiteVersions } from '@/services/fileAccess/siteBackend';
@@ -29,6 +30,7 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
   const [files, setFiles] = useState<Loaded<SiteFileInfo>>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [versions, setVersions] = useState<Record<string, Loaded<SiteVersionInfo>>>({});
+  const versionRequests = useRef(createLatestRequestGuard<string>());
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +48,7 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
 
   const toggleVersions = (id: string) => {
     if (versions[id]) {
+      versionRequests.current.end(id);
       setVersions((prev) => {
         const next = { ...prev };
         delete next[id];
@@ -53,22 +56,27 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
       });
       return;
     }
+    const token = versionRequests.current.begin(id);
     setVersions((prev) => ({ ...prev, [id]: { status: 'loading' } }));
     void listSiteVersions(id).then(
-      (items) => setVersions((prev) => (prev[id] ? { ...prev, [id]: { status: 'ready', items } } : prev)),
-      (err: unknown) => setVersions((prev) => (
-        prev[id] ? { ...prev, [id]: { status: 'error', message: siteErrorMessage(err) } } : prev
-      )),
+      (items) => {
+        if (!versionRequests.current.isActive(id, token)) return;
+        setVersions((prev) => (prev[id] ? { ...prev, [id]: { status: 'ready', items } } : prev));
+      },
+      (err: unknown) => {
+        if (!versionRequests.current.isActive(id, token)) return;
+        setVersions((prev) => (
+          prev[id] ? { ...prev, [id]: { status: 'error', message: siteErrorMessage(err) } } : prev
+        ));
+      },
     );
   };
 
   const cancel = () => answerSiteOpen(null);
   const openLatest = (file: SiteFileInfo) => answerSiteOpen({ kind: 'site', id: file.id });
-  const isLatest = (file: SiteFileInfo, version: SiteVersionInfo, index: number) => (
-    file.version !== undefined ? version.version === file.version : index === 0
-  );
+  const isLatest = (index: number) => index === 0;
   const openVersion = (file: SiteFileInfo, version: SiteVersionInfo, index: number) => {
-    if (isLatest(file, version, index)) {
+    if (isLatest(index)) {
       openLatest(file);
       return;
     }
@@ -169,7 +177,7 @@ function SiteOpenDialogBody({ extensions }: { extensions: string[] }) {
                           <div className="text-text-secondary">{t('siteFiles.versionsEmpty')}</div>
                         )}
                         {fileVersions.status === 'ready' && fileVersions.items.map((version, index) => {
-                          const latest = isLatest(file, version, index);
+                          const latest = isLatest(index);
                           const versionWhen = when(version.modified);
                           return (
                             <div key={version.version} className="flex items-center gap-2" data-ops-site-version={version.version}>

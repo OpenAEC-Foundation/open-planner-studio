@@ -27,11 +27,11 @@ daar nu van afwijkt, staat hieronder met het nummer in `knownbugs.md`.
   dan via `updateTask` (knownbug 2486). De andere cellen worden daarna gepland, met een nieuwe momentopname van de
   driehoek in de nieuwe slot; de omgeving is al met de geplakte kalender gebouwd (`taskForCalendar`). Beide stappen
   lopen, er is geen `else`: anders viel een duur in dezelfde plakactie weg.
-- De klembordparser (`parseScheduledTaskDuration` in `taskColumnRegistry.ts`) leest de duurtekst vóór de transactie,
-  met de kalender die de taak op dat moment heeft. Invoer die `parseTaskDurationInput` niet leest, zoals `2d 4u`,
-  wordt zo een aantal minuten in de oude kalender, en de transactie plant die minuten in de geplakte kalender. Een
-  kalender en zo'n duur in dezelfde rij geven daardoor een andere duur dan dezelfde duur na de kalenderwissel
-  (knownbug 2484).
+- De klembordparser leest de geplakte taakduur met de kalender die in dezelfde rij staat, ook als de duurkolom
+  links van de kalender staat. Bij een lege kalendercel gebruikt ze de projectkalender. Als de kalender verandert,
+  beoordeelt de transactie de duur pas na die wijziging. Zo krijgt `2d 4u` op een vieruurskalender dezelfde 720 minuten
+  als bij twee losse plakacties. Ook `10d` op die kalender blijft een duurbewerking als de vroegere vijf dagen op een
+  achtuurskalender hetzelfde aantal minuten hadden.
 - `captureTriangle` en `captureProgressWork` komen vóór het plan van de overige cellen; bij een wijziging volgen
   `settleDurationEdit` en `settleProgressWork`. Het afwijkende restwerk dat `settleDurationEdit` over alle taken van
   de transactie herschreef, geeft samen één melding (`remainingWorkRecomputedNotice`).

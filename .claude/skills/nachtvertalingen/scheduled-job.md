@@ -15,7 +15,7 @@ Besluit Ethan, 2026-11-16 (vertalingen elke nacht, alleen werk dat af is).
   vanaf `origin/main`.
 - Besluit 9: alleen de lichte Node-stappen uit
   [referentie.md](../release/referentie.md#node-uitzondering-voor-de-nachttaak), in die worktree.
-- Merge zonder Sol-review, na groene CI, met `--match-head-commit` en alleen als main niet verder is.
+- De taak merget na groene CI en automatische review op de PR-head, met `--match-head-commit` en alleen als main niet verder is.
 
 ## Letterlijke prompt
 
@@ -28,7 +28,8 @@ eenmaal npm ci in de nachtworktree, geen tests, builds, volledige verify of dev-
 Geef elk Haiku-station het nachtmandaat, de nachtworktree en toestemming voor zijn eigen
 pakketcheck mee. De stations installeren niets. Behoud alle vertaalpoorten.
 Vervalt de nacht (night-guard, main verder vóór de merge, padcontrole), stop dan zonder merge.
-Merge alleen na groene CI, met --match-head-commit, als origin/main nog gelijk is aan de basis.
+Volg stap 7 voor het label zelf-mergen, groene CI en groene review op de exacte PR-head.
+Merge met --match-head-commit, als origin/main nog gelijk is aan de basis.
 Rapporteer de uitkomst, de aantallen per taal, rode pakketten en het aantal Haiku-runs.
 Meld twee mislukte of vervallen nachten op rij aan wrakko.
 ```

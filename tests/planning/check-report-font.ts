@@ -31,6 +31,7 @@ function recorder(): { d2d: Draw2D; fonts: string[] } {
   const fonts: string[] = [];
   const st = { font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline };
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -153,7 +154,7 @@ async function inspect(pdf: Uint8Array): Promise<{ fonts: string[]; page1: strin
   return { fonts: fonts.sort(), page1, pages: doc.getPageCount() };
 }
 
-const tableOpts = { paperSize: 'a4' as const, orientation: 'portrait' as const, mode: 'fit-width' as const, subsetFont };
+const tableOpts = { paperSize: 'A4' as const, orientation: 'portrait' as const, mode: 'fit-width' as const, subsetFont };
 const CYRILLIC_TITLE = 'Фундамент — график';
 
 {
@@ -204,7 +205,7 @@ const CYRILLIC_TITLE = 'Фундамент — график';
 {
   const pdf = await paginateVectorToPdfBytes(
     (make, footerLayoutWidth) => renderGantt(make, { fontFamily: PROEF_STACK }, footerLayoutWidth),
-    { paperSize: 'a4', orientation: 'landscape', mode: 'fit-width', repeatHeader: true, repeatFooter: true, subsetFont,
+    { paperSize: 'A4', orientation: 'landscape', mode: 'fit-width', repeatHeader: true, repeatFooter: true, subsetFont,
       fallbackFonts: [{ id: 'inter', bytes: INTER }] },
     SMAL, ARABIC,
   );
@@ -283,7 +284,7 @@ for (const id of REPORT_FONT_IDS) {
     subsetCalls.length = 0;
     const gantt = await inspect(await paginateVectorToPdfBytes(
       ganttWith(stack),
-      { paperSize: 'a4', orientation: 'landscape', mode: 'fit-width', repeatHeader: true, repeatFooter: true, subsetFont, fallbackFonts },
+      { paperSize: 'A4', orientation: 'landscape', mode: 'fit-width', repeatHeader: true, repeatFooter: true, subsetFont, fallbackFonts },
       bytes, ARABIC,
     ));
     ok(gantt.pages >= 2, `C2 ${id}: Gantt op A4 heeft maar ${gantt.pages} pagina('s)`);

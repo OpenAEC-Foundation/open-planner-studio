@@ -86,18 +86,21 @@ export function taskMeasuredDuration(task: Task): MeasuredDuration {
 }
 
 export function formatMeasuredDurationText(duration: MeasuredDuration, hoursPerDay: number, fmt?: DurationTextFormat): string {
-  const suffixes = suffixesOf(fmt);
-  const minutes = duration.unit === 'hours' ? duration.minutes : duration.days * hoursPerDay * 60;
-  const native = duration.unit === 'days'
-    ? formatWorkDaysText(duration.days, fmt)
-    : hoursText(minutes, hoursPerDay, suffixes);
-
   const display = fmt?.display ?? 'auto';
-  if (display === 'auto' || display === duration.unit) return native;
-  const converted = display === 'days'
-    ? formatWorkDaysText(hoursPerDay > 0 ? minutes / (hoursPerDay * 60) : NaN, fmt)
-    : hoursText(minutes, hoursPerDay, suffixes);
-  return `${converted}(${native})`;
+  const shownUnit = display === 'auto' ? duration.unit : display;
+  if (shownUnit === 'days') {
+    return formatWorkDaysText(duration.unit === 'days'
+      ? duration.days
+      : hoursPerDay > 0 ? duration.minutes / (hoursPerDay * 60) : NaN, fmt);
+  }
+  const minutes = duration.unit === 'hours' ? duration.minutes : duration.days * hoursPerDay * 60;
+  if (display === 'hours') return formatWorkHoursText(minutes / 60, fmt);
+  return hoursText(minutes, hoursPerDay, suffixesOf(fmt));
+}
+
+function formatWorkHoursText(hours: number, fmt?: DurationTextFormat): string {
+  const text = formatReportNumber(hours, fmt?.locale);
+  return text ? `${text}${suffixesOf(fmt).hour}` : '—';
 }
 
 export function remainingTaskMinutes(task: Task): number {
@@ -106,8 +109,8 @@ export function remainingTaskMinutes(task: Task): number {
     ?? Math.round((task.time.durationMinutes ?? 0) * (1 - task.time.completion)));
 }
 
-export function formatRemainingDurationText(task: Task, fmt?: DurationTextFormat): string {
-  return formatMeasuredDurationText(remainingTaskMeasure(task), 1, { ...fmt, display: 'auto' });
+export function formatRemainingDurationText(task: Task, hoursPerDay: number, fmt?: DurationTextFormat): string {
+  return formatMeasuredDurationText(remainingTaskMeasure(task), durationHoursPerDay(task, hoursPerDay), fmt);
 }
 
 export function remainingTaskMeasure(task: Task): MeasuredDuration {
@@ -125,3 +128,16 @@ export function formatTaskDurationDisplay(
   return formatTaskDurationText(task, effHoursPerDay(cal), { display, suffixes, locale });
 }
 
+export type SplitLabelAmount =
+  | { workMinutes: number; hoursPerDay: number }
+  | { workdays: number };
+
+const hundredths = (value: number): number => Math.round(value * 100) / 100;
+
+export function shownSplitAmount(amount: SplitLabelAmount, display: DurationDisplay): { hours: boolean; count: number } {
+  if ('workdays' in amount) return { hours: false, count: amount.workdays };
+  if (display === 'days' && amount.hoursPerDay > 0) {
+    return { hours: false, count: hundredths(amount.workMinutes / (amount.hoursPerDay * 60)) };
+  }
+  return { hours: true, count: hundredths(amount.workMinutes / 60) };
+}

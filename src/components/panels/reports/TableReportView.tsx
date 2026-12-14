@@ -1,6 +1,7 @@
 import { forwardRef, type CSSProperties } from 'react';
 import type { TableReportSpec, ReportSection } from './tableReportSpec';
 import { CurveChartView } from './CurveChartView';
+import { DateMarkerTag } from '@/components/common/DateMarkerTag';
 
 function SectionTable({ s }: { s: ReportSection }) {
   return (
@@ -32,6 +33,7 @@ function SectionTable({ s }: { s: ReportSection }) {
               const color = c.color?.(row);
               const bold = c.bold?.(row) ?? false;
               const indent = c.indent?.(row) ?? 0;
+              const marker = c.marker?.(row);
               return (
                 <td
                   key={c.key}
@@ -39,6 +41,7 @@ function SectionTable({ s }: { s: ReportSection }) {
                   style={{ color, fontWeight: bold ? 600 : undefined, whiteSpace: 'nowrap', paddingLeft: indent > 0 ? `${8 + indent}px` : undefined }}
                 >
                   {c.text(row)}
+                  {marker && <DateMarkerTag label={marker} />}
                 </td>
               );
             })}
@@ -102,6 +105,9 @@ export const TableReportView = forwardRef<HTMLDivElement, { spec: TableReportSpe
           </div>
         </div>
       ))}
+      {spec.footnote && (
+        <div className="text-small leading-4" style={{ color: 'var(--theme-text-muted)' }} data-ops-report-footnote>{spec.footnote}</div>
+      )}
     </div>
   );
 });

@@ -20,7 +20,11 @@ Het project verschijnt in een eigen tabblad en is meteen actief. Ook *Nieuw* en 
 
 - Klik op het tabblad van het project.
 - Druk op Ctrl+1 tot en met Ctrl+9 (⌘ in plaats van Ctrl op macOS) voor het project op die plek in de rij, van links naar rechts geteld.
-- Klik links van de tabbladen op het menu-icoon (*Alle projecten*). Het overzicht *Open projecten* toont per project een kaart met naam, de bestandsnaam (als het project een bestand heeft), een miniatuur van de planning, het aantal taken, het aantal kritieke taken en de einddatum. Klik op een kaart om ernaartoe te gaan. Esc sluit het overzicht.
+- Klik links van de tabbladen op het menu-icoon (*Alle projecten*). Klik in *Open projecten* op een kaart om in dat project verder te werken. Esc sluit het overzicht.
+
+Op elke kaart zie je de projectnaam, eventueel de bestandsnaam, een miniatuur van de planning, het aantal taken en kritieke taken en de einddatum. Bij gelijke projectnamen zie je in dit overzicht en in *Bezetting* het bestandspad als dat beschikbaar is. Zijn de namen dan nog gelijk, dan zie je het nummer van het tabblad. Staat er *Verouderd*, open dan dat project en druk op F5 om de planning bij te werken.
+
+De statusdatum en voortgang komen rechtstreeks uit het tabblad, ook vóór het opslaan. Langere taken wegen zwaarder, net als bij de voortgang van een fase. Samenvattingstaken en hammocks tellen zelf niet mee. Een streepje betekent dat je geen statusdatum hebt ingesteld of dat er geen taken zijn om de voortgang te bepalen.
 
 Bij elk tabblad staat een gekleurd bolletje, dat bij het project hoort. Een tabblad met een stipje erachter heeft niet-opgeslagen wijzigingen.
 
@@ -56,7 +60,7 @@ Alle drie de stijlen openen hetzelfde overzicht, en Ctrl+1 tot en met Ctrl+9 wer
 
 **Ctrl+1 tot en met Ctrl+9 tellen op volgorde.** De sneltoets gaat naar het project op die plek in de rij. Sluit je een project, dan schuiven de andere plaatsen op. Heb je meer dan negen projecten open, dan bereik je de rest alleen via de tabbladen of het overzicht.
 
-**Bereken en Rapport werken op het actieve project.** Bereken (F5), *Exporteer PDF* en de rapporten gaan over het project dat nu actief is.
+**Bereken en Rapport werken op het actieve project.** Bereken (F5), *PDF exporteren* en de rapporten gaan over het project dat nu actief is.
 
 ## Zie ook
 

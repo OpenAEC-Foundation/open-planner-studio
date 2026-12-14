@@ -1,11 +1,6 @@
 {
   "title": "Rapport",
   "summary": "Översikt",
-  "tasks": "Uppgifter:",
-  "leafTasks": "Lövuppgifter:",
-  "critical": "Kritisk:",
-  "relations": "Samband:",
-  "settings": "Inställningar",
   "paper": "Papper:",
   "orientation": "Orientering:",
   "landscape": "Liggande",
@@ -15,23 +10,13 @@
   "showDependencies": "Samband",
   "showWeekends": "Helger",
   "showLegend": "Förklaring",
-  "showTaskNames": "Uppgiftsnamn på staplar",
-  "showCompletion": "Visa slutförandegrad",
-  "truncateTaskNames": "Korta av uppgiftsnamn",
   "taskNameColumnWidthHint": "Namnkolumnen anpassar sig efter det längsta uppgiftsnamnet",
   "showBaselineOverlay": "Visa baslinjeöverlägg",
-  "autoFit": "Anpassa till papper",
-  "zoom": "Zoom:",
   "repeatHeader": "Upprepa sidhuvud på varje sida",
   "repeatFooter": "Upprepa sidfot på varje sida",
   "reportFontFamilyLabel": "Typsnitt:",
   "timelineColumns_one": "{{count}} sida",
   "timelineColumns_other": "{{count}} sidor",
-  "company": "Företag:",
-  "companyPlaceholder": "Företagsnamn",
-  "author": "Författare:",
-  "print": "Skriva ut...",
-  "exportPDF": "Exportera PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "resursdiagram",
@@ -66,7 +51,6 @@
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurva",
     "taskName": "Uppgiftsnamn",
     "start": "Start",
@@ -104,7 +88,6 @@
     "status_new": "Ny",
     "status_dropped": "Bortfallen",
     "noBaseline": "Ingen aktiv baslinje — spara en baslinje eller välj en som aktiv.",
-    "projectEndDelta": "Projektslut: {{delta}} arbetsdagar",
     "total": "Uppgifter",
     "lateCount": "Försenade",
     "earlyCount": "Tidigare"
@@ -140,15 +123,14 @@
   "statusLine_statusDate": "Rapportdatumlinje",
   "statusLine_progress": "Framdriftslinje",
   "statusLineHint": "Ange först ett rapportdatum",
-  "followView": "Följa vyn (filter, gruppering, sortering)",
   "statusDateLabel": "Rapportdatum",
   "progressDateLabel": "Rapportdatum",
   "resourceGantt": {
     "pageBreakPerResource": "Varje resurs på en ny sida",
     "includeUnassigned": "Ta med uppgifter utan resurs",
     "groupByType": "Gruppera efter resurstyp",
-    "showAssignmentColumns": "Visa enh./d och kurva",
-    "columnsDropped": "Kolumnerna Enh./d och Kurva är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
+    "showAssignmentColumns": "Visa kolumnerna {{units}} och {{curve}}",
+    "columnsDropped": "Kolumnerna {{units}} och {{curve}} är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
     "emptyPeriod": "Inga uppgifter i den egna perioden — välj andra datum eller stäng av Egen period.",
     "outsidePeriod": "Utanför perioden:",
     "empty": "Inga resurstilldelningar — tilldela resurser till uppgifter först.",
@@ -196,7 +178,16 @@
       "includeCompleted": "Ta med slutförda uppgifter",
       "wbsLevel": "Nivå:",
       "wbsLevelAll": "Hela WBS",
-      "includeActivities": "Visa uppgifter"
+      "includeActivities": "Visa uppgifter",
+      "taskSource": "Uppgifter:",
+      "taskSourceAll": "Alla uppgifter",
+      "taskSourceView": "Som vyn",
+      "taskSourceViewText": "Med filtret från ditt nuvarande Gantt-diagram.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (ännu inte läst)",
+      "weighting": "Viktning:",
+      "weighting_workDays": "Arbetsdagar",
+      "weighting_cost": "Kostnad"
     },
     "periodPresets": {
       "nextWeek": "Nästa vecka",
@@ -371,7 +362,6 @@
     "resourceAssignments": {
       "title": "Resurstilldelningar",
       "resource": "Resurs",
-      "units": "Enh./dag",
       "resources": "Resurser",
       "assignments": "Tilldelningar",
       "unassigned": "Uppgifter utan resurs",
@@ -395,9 +385,13 @@
     },
     "progressCurve": {
       "title": "Framdriftskurva",
+      "costSubtitle": "Viktat efter kostnad",
       "kpiComplete": "Klar",
       "kpiPlanned_baseline": "planerad {{value}}",
       "kpiPlanned_current": "planerad {{value}} (aktuell tidsplan)",
+      "kpiEarnedCost": "Intjänad kostnad (uppskattning)",
+      "kpiCostDetail": "planerad {{planned}}",
+      "totalCost": "Total kostnad",
       "kpiLate": "Försenade",
       "kpiLateCritical": "varav kritisk: {{value}}",
       "kpiNegativeFloat": "Negativt slack",
@@ -411,15 +405,38 @@
       "noMilestone": "ingen öppen milstolpe",
       "chartLabel": "S-kurva för kumulativ framdrift",
       "seriesPlanned": "Planerad (baslinje)",
+      "seriesPlannedEstimate": "Planerad (baslinje, uppskattning)",
       "seriesActual": "Verklig",
+      "seriesActualEstimate": "Verklig (uppskattning)",
       "seriesEarly": "Tidigaste datum",
       "band": "Målband: tidigaste till senaste datum",
+      "bandCredits": "Målband: kostnad på tidigaste och på senaste datum",
       "actualFootnote": "Den verkliga kurvan är uppskattad: per uppgift linjärt från verklig start till aktuell slutförandegrad.",
+      "costActualFootnote": "Verklig är en uppskattning utifrån angiven procent färdig: per uppgift den del av kostnaden vid den slutförandegraden, fördelad över tiden som arbetet är bokat, från verklig start till rapportdatumet eller verkligt slut.",
+      "costFootnote": "100 % = den nuvarande totala kostnaden ({{total}}).",
+      "costBaselineSavedFootnote": "Planerad följer kostnadsfördelningen som sparades med baslinjen; senare ändringar i tidsplanen ändrar inte den linjen.",
+      "costBaselineEstimateFootnote": "Planerad är en uppskattning: den här baslinjen sparar ingen kostnadsfördelning (en äldre eller importerad baslinje). Per uppgift är den nuvarande kostnaden jämnt fördelad över arbetstiden mellan den sparade starten och det sparade slutet. Spara baslinjen igen för en exakt linje.",
+      "creditBandFootnote": "Det här projektet har krediteringar. Målbandet visar då två kostnadsscenarier: alla uppgifter på sina tidigaste datum, och alla uppgifter på sina senaste datum. En tidsplan utan försening kan ligga utanför det, till exempel när en kredit infaller tidigt och arbetet sent. Verklig under bandet betyder då inte nödvändigtvis försening.",
       "emptyChart": "Inga uppgifter med varaktighet: det finns ingen kurva att rita.",
+      "noCostChart": "Det här projektet har ingen kostnad: det finns ingen kostnadskurva att rita.",
+      "costNotPositiveChart": "Kostnaderna summeras till noll eller mindre: det finns ingen kostnadskurva att rita.",
+      "costNearZeroChart": "Kostnaderna summeras till nästan noll: för nära noll för att rita en kostnadskurva.",
       "noBaselineNote": "Ingen aktiv baslinje: det finns ingen planerad kurva. Planerad kommer från den aktuella tidsplanen.",
       "noProgressNote": "Ingen framdrift inmatad ännu: den verkliga kurvan ligger på 0%.",
+      "noCostNote": "Det här projektet har ingen kostnad. Ge resurser en standardkostnad per timme eller tilldela en kostnadsresurs med ett belopp, eller välj Viktning: Arbetsdagar.",
+      "costNotPositiveNote": "Kostnaderna i det här projektet summeras till {{total}}: negativa standardkostnader (krediteringar) tar bort de positiva kostnaderna helt eller är större. Det finns då ingen användbar 100 % och därmed ingen kostnadskurva. Välj Viktning: Arbetsdagar, eller kontrollera de negativa standardkostnaderna.",
+      "costNearZeroNote": "Kostnaderna i det här projektet summeras till {{total}}: negativa standardkostnader (krediteringar) tar nästan helt bort de positiva kostnaderna. Den totalen ligger för nära noll för att rita en kostnadskurva. Välj Viktning: Arbetsdagar, eller kontrollera de negativa standardkostnaderna.",
+      "noCostKpi": "ingen kostnad",
+      "costNotPositiveKpi": "kostnad noll eller negativ",
+      "costNearZeroKpi": "kostnad för nära noll",
       "riskHeading": "Riskuppgifter: försenade eller negativt slack",
       "riskEmpty": "Inga försenade uppgifter och inget negativt slack."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} av {{total}} uppgifter, filtrerade som vyn.",
+      "noteLayout": "{{shown}} av {{total}} uppgifter, filtrerade med layouten ”{{name}}”.",
+      "held_loading": "Layouten för den här rapporten läses ännu. Rapporten och PDF:en följer så snart filtret är känt.",
+      "held_unreadable": "Layouterna kunde inte läsas, så filtret för den här rapporten är okänt. Välj Uppgifter: Alla uppgifter eller en annan källa, eller öppna rapporten igen senare."
     }
   },
   "reportFontFamily": {
@@ -534,7 +551,7 @@
       "onBars": "På balkarna",
       "names": "Uppgiftsnamn vid balkarna",
       "dates": "Datum vid balkarna",
-      "datesSub": "Startdatum till vänster och slutdatum till höger om balken",
+      "datesSub": "En etikett per balk: namn | start till slut, i balken om den ryms, annars efter den",
       "completion": "Framdrift i balken",
       "completionSub": "Den delen som är klar, mörk i balken",
       "criticalSub": "Kritiska sambandslinjer i rött, och den kritiska linjen i förklaringen. Balkfärgen väljer du under ”Balkfärger”.",
@@ -603,7 +620,6 @@
     },
     "headerFooter": {
       "company": "Företagsnamn i sidhuvudet",
-      "companyHint": "Bara för den här rapporten. Projektuppgifterna förblir oförändrade.",
       "author": "Författare (från projektet)",
       "repeat": "På varje sida",
       "summaryEvery": "Sidhuvud och sidfot på varje sida",
@@ -676,6 +692,23 @@
       "postscriptOutlines": "PostScript-konturer (.otf); PDF-exporten kan ännu inte innehålla dem",
       "noRegular": "bara kursiv, ingen vanlig stil",
       "unreadable": "ingen läsbar teckensnittsfil"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA arkitektur (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} tum"
     }
   }
 }

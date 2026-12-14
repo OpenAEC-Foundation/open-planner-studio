@@ -4,6 +4,7 @@
 // van elk verzoek via `structuredClone`, elk antwoord als eigen taak met `transfer`, en na het stoppen geen luisteraar
 // meer. De modi zetten daar een storing omheen.
 import { createForeignScanHandler, type ForeignScanWorkerRequest, type ForeignScanWorkerResponse } from '@/services/ifc/foreign/foreignScanHandler';
+import { scanForeignToOpen } from '@/services/ifc/foreign/foreignScan';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
 
 /**
@@ -13,7 +14,7 @@ import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner
  * breekt het transport; `vals-model`: elke stap van de modelscan zegt 'model'; `vals-indeling`: de indeling telt één C
  * extra. De twee valse modi bewijzen dat het antwoord van de Worker gold en niet een terugval.
  */
-export type FakeScanWorkerMode = 'ok' | 'transport' | 'indeling' | 'stil' | 'gestart-stil' | 'laat' | 'halverwege' | 'vals-model' | 'vals-indeling';
+export type FakeScanWorkerMode = 'ok' | 'transport' | 'indeling' | 'stil' | 'gestart-stil' | 'laat' | 'halverwege' | 'vals-model' | 'vals-indeling' | 'vals-werkschema';
 
 /** Na zoveel ms antwoordt de `laat`-Worker. */
 export const LATE_MS = 60;
@@ -35,9 +36,10 @@ export interface FakeScanWorkerStats {
 
 export const fakeScanWorkerStats = (): FakeScanWorkerStats => ({ workers: 0, classify: 0, pushes: 0, steps: 0, terminated: 0, ignored: 0 });
 
-export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerStats = fakeScanWorkerStats()): ForeignScanWorker {
+export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerStats = fakeScanWorkerStats(), compareOpen = false): ForeignScanWorker {
   stats.workers++;
   let requests = 0;
+  let withMergeIndex = false;
   const w: ForeignScanWorker = {
     onmessage: null, onerror: null, onmessageerror: null,
     terminate: () => { stats.terminated++; },
@@ -55,9 +57,12 @@ export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerSt
     if (mode === 'vals-indeling' && 'outcome' in data && data.outcome.ok) {
       data = { id: data.id, outcome: { ...data.outcome, counts: { ...data.outcome.counts, C: data.outcome.counts.C + 1 } } };
     }
+    if (mode === 'vals-werkschema' && 'outcome' in data && data.outcome.ok) {
+      data = { id: data.id, outcome: { ...data.outcome, selection: { ...data.outcome.selection, liveSchedule: -1 } } };
+    }
     // Elk antwoord een eigen taak, zoals tussen threads.
     setTimeout(() => deliver(data, transfer), 0);
-  });
+  }, compareOpen ? bytes => scanForeignToOpen(bytes, withMergeIndex) : undefined);
   (w as { postMessage: (msg: ForeignScanWorkerRequest) => void }).postMessage = (msg) => {
     requests++;
     if ('bytes' in msg) stats.classify++;
@@ -74,6 +79,7 @@ export function fakeScanWorker(mode: FakeScanWorkerMode, stats: FakeScanWorkerSt
         if (mode === 'indeling') setTimeout(() => deliver({ id: copy.id, error: 'indeling faalt' }), 0);
         return;
       }
+      withMergeIndex = compareOpen && 'bytes' in copy && copy.withMergeIndex === true;
       handle(copy);
     }, mode === 'laat' ? LATE_MS : 0);
   };

@@ -21,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
 await loadStore();
 const { prepareIfcOutput, computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { handleIfcSaveRequest, wireError, errorFromWire } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, wireError, errorFromWire, resultFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { createIfcSaveWorker, ifcSaveTimeoutMs } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { IfcSaveWorkerError } = await import('@/services/ifc/saveWorker/ifcSaveWorkerError');
 const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
@@ -48,7 +48,12 @@ function checkWithTimers(name: string, action: () => Promise<void>) {
 const startTimeoutMs = 50;
 const requestTimeoutMs = 3_000;
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-const turn = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const turn = async () => {
+  for (let i = 0; i < 40; i++) {
+    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+};
 const read = (rel: string) => new Uint8Array(readFileSync(join(root, rel)));
 
 type Outcome = { readonly output: IfcOutput } | { readonly error: unknown };
@@ -281,6 +286,27 @@ await checkWithTimers('de worker start niet: de hoofdthread rekent en geeft hetz
   }
 });
 
+await check('een worker die nooit start, terwijl elke wekker te laat komt: na één keer opnieuw wachten valt hij terug', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  try {
+    const client = createIfcSaveWorker({ createWorker: () => new InProcessWorker('silent'), startTimeoutMs });
+    let settled = false;
+    const run = outcome(() => client.compute(writerJob)).finally(() => { settled = true; });
+    await turn();
+    let lateAlarms = 0;
+    while (!settled && lateAlarms < 5) {
+      mock.timers.setTime(Date.now() + startTimeoutMs + 1_000);
+      mock.timers.tick(0);
+      lateAlarms++;
+      await turn();
+    }
+    assert.equal(lateAlarms, 2, 'de eerste te late wekker wacht nog één keer, de tweede geeft op');
+    const fallback = await run;
+    sameOutcome(fallback, await outcome(() => computeIfcOutputHere(writerJob)), 'terugval na de tweede te late wekker');
+    client.dispose();
+  } finally { mock.timers.reset(); }
+});
+
 await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verkeerd: een fout, de hoofdthread rekent niet opnieuw', async () => {
   for (const [label, act, reason] of [
     ['sterft', (w: InProcessWorker) => w.fail('Out of memory'), 'crashed'],
@@ -333,27 +359,34 @@ await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verke
     ['een koppeling met een onbekende richting', mergeJob, { result: { kind: 'merge', prepared: { ...prepared, source: { ...prepared.source, elementLinks: new Map([['taak', [{ direction: 'beide', target: 'X', found: true }]]]) } } } }],
     ['een onbekende antwoordsoort', writerJob, { result: { kind: 'iets', bytes: new Uint8Array([35]), literalCalendarIds: [] } }],
     ['letterlijke kalenders geen lijst', writerJob, { result: { kind: 'writer', bytes: new Uint8Array([35]), literalCalendarIds: 'cal' } }],
+    ['letterlijke kalenders met een numeriek every-veld', writerJob, { result: { kind: 'writer', bytes: new Uint8Array([35]), literalCalendarIds: Object.assign([], { every: 1 }) } }],
     ['een fout van een onbekende soort', writerJob, { error: { type: 'BestaatNiet', name: 'X', message: 'x', data: {} } }],
     ['een fout zonder tekst', writerJob, { error: { type: 'Error', name: 'Error', data: {} } }],
     ['geen uitkomst en geen fout', writerJob, {}],
   ];
   for (const [label, job, body] of wrong) {
-    const port = new InProcessWorker('manual');
+    const workers: InProcessWorker[] = [];
     let created = 0;
-    const client = createIfcSaveWorker({ createWorker: () => { created++; return port; } });
+    const client = createIfcSaveWorker({ createWorker: () => { created++; const w = new InProcessWorker('manual'); workers.push(w); return w; } });
     const run = client.compute(job);
     await turn();
-    port.start();
-    port.emit({ id: port.requests[0]!.id, ...(body as object) } as IfcSaveResponse);
+    workers[0]!.start();
+    workers[0]!.emit({ id: workers[0]!.requests[0]!.id, ...(body as object) } as IfcSaveResponse);
     await assert.rejects(run, (error: unknown) => error instanceof IfcSaveWorkerError && error.reason === 'transport', label);
-    assert.equal(port.terminated, true, `${label}: de worker is gestopt`);
+    assert.equal(workers[0]!.terminated, true, `${label}: de worker is gestopt`);
     // De volgende opslag krijgt een nieuwe worker.
     const next = client.compute(writerJob);
     await turn();
     assert.equal(created, 2, `${label}: een nieuwe worker`);
-    port.start();
+    const fresh = workers[1]!;
+    assert.equal(fresh.requests.length, 1, `${label}: het volgende verzoek ging naar de nieuwe worker`);
+    assert.equal(fresh.requests[0]!.id, workers[0]!.requests[0]!.id + 1, `${label}: het verzoeknummer loopt door over de workers heen`);
+    fresh.start();
+    await fresh.answer(0);
+    const nextOutput = await next;
+    assert.ok(nextOutput.bytes instanceof Uint8Array && nextOutput.bytes.length > 0, `${label}: de volgende save rekende in de worker`);
     client.dispose();
-    await assert.rejects(next);
+    assert.equal(fresh.terminated, true, `${label}: dispose stopt de nieuwe worker`);
   }
   const linked = new Map([['taak', [
     { direction: 'output', target: '0oHvMxggWNftrR39jeFeUQ', found: true }, { direction: 'input', target: '#9999', found: false },
@@ -652,6 +685,25 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   assert.ok(mergeJob.source.chunkStarts.length > 0 && mergeJob.source.classes.length > 0);
   assert.notEqual(port.requests[0]!.job.kind === 'merge' && port.requests[0]!.job.source.bytes, mergeJob.source.bytes, 'een eigen kopie');
   client.dispose();
+});
+
+await check('de worker hasht zijn bytes niet: het antwoord draagt geen hash en een antwoord met een hash past niet', async () => {
+  const port = new InProcessWorker('auto');
+  const client = createIfcSaveWorker({ createWorker: () => port });
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: number[] = [];
+  const spy = mock.method(subtle, 'digest', (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    hashed.push(data.byteLength);
+    return digest(algorithm, data);
+  });
+  try {
+    const output = await client.compute(writerJob);
+    const bytes = output.bytes!;
+    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 0, 'de worker hasht niet');
+    assert.equal(output.sha256, undefined, 'geen hash in het antwoord');
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [] }), true);
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een antwoord met een hash past niet');
+  } finally { spy.mock.restore(); client.dispose(); }
 });
 
 await check('de rekentijd groeit mee met de bron', () => {

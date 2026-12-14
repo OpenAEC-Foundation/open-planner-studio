@@ -170,6 +170,7 @@ export async function runMutateTool(
   fn: () => MutationOutcome,
   opts?: {
     beforeTransaction?: () => void;
+    afterTransaction?: () => void;
   },
 ): Promise<McpToolResult> {
   const preErr = preBackupGuards(ctx);
@@ -204,6 +205,7 @@ export async function runMutateTool(
     return toolError(ctx, mapTransactionError(res.error), res.error);
   }
 
+  opts?.afterTransaction?.();
   const envelope = buildEnvelope(ctx);
   if (backupPath) envelope.backupCreated = backupPath;
   if (backupWithheld) envelope.backupWithheld = backupWithheld;

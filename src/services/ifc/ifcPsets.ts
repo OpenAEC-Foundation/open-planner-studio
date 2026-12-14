@@ -2,6 +2,7 @@ import type {
   Task, ConstraintType, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType, WorkRule,
   P6CompletePctType, P6DurationType, P6ActivityType,
 } from '@/types/task';
+import { isExistingYmd } from '@/utils/dateUtils';
 import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
@@ -84,11 +85,12 @@ export const PROP = {
   Summary: propNames('IsSummary'),
   ProjectSettings: propNames(
     'InternalProjectId', 'wbsAutoNumber', 'DefaultTaskDurationUnit', 'DefaultWorkRule', 'StatusDate', 'ProgressMode',
+    'ShowContractWeeks', 'ContractStartDate',
     'ProjectStartDate', 'ProjectEndDate', 'CreatedAt', 'ModifiedAt', 'CompanyId', 'CompanyName', 'IfcSchemaConfirmed',
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
-    'ProjectName', 'ProjectDescription', 'Author', 'Organization',
+    'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings', 'LogoFormat', 'LogoData',
   ),
-  StructureMeta: propNames('structure'),
+  StructureMeta: propNames('structure', 'structureUpdate'),
   TaskTypes: propNames('TaskTypes'),
   CustomFields: propNames(),
   ActivityCodes: propNames(),
@@ -109,11 +111,33 @@ export const PROP = {
   Calendar: propNames(
     'LiteralTimes', 'RuleSetId', 'Region', 'BreakChoice', 'GeneratedFromYear', 'GeneratedToYear', 'LibraryOrigin',
     'HoursPerDay', 'WorkStartHour', 'WorkEndHour', 'SimpleBreakStart', 'SimpleBreakDuration', 'IsHourCalendar',
-    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
+    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'LegacyWorkTimeIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
   ),
   Library: propNames('pool'),
   Project: propNames('TimeModel'),
 } as const satisfies { readonly [K in keyof typeof PSET]: Readonly<Record<string, string>> };
+
+export const OPS_JSON_PROPS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([
+  [PSET.ExternalLink, new Set([PROP.ExternalLink.Links])],
+  [PSET.TaskNotes, new Set([PROP.TaskNotes.Notes])],
+  [PSET.Analysis, new Set([EXACT_FLOAT_PROP])],
+  [PSET.Splits, new Set([PROP.Splits.Splits])],
+  [PSET.DurationWalks, new Set([PROP.DurationWalks.DurationWalks])],
+  [PSET.Contours, new Set([PROP.Contours.Contours])],
+  [PSET.WorkRule, new Set([DAY_MEASURE_DURATIONS_PROP, EXACT_MINUTES_PROP])],
+  [PSET.StructureMeta, new Set([PROP.StructureMeta.structure, PROP.StructureMeta.structureUpdate])],
+  [PSET.TaskTypes, new Set([PROP.TaskTypes.TaskTypes])],
+  [PSET.Resource, new Set([PROP.Resource.LibraryOrigin])],
+  [PSET.Timephased, new Set([PROP.Timephased.Windows])],
+  [PSET.Baselines, new Set([PROP.Baselines.Baselines, PROP.Baselines.ComparedBaselineIds, PROP.Baselines.TaskGuids])],
+  [PSET.SchedulingOptions, new Set([PROP.SchedulingOptions.SchedulingOptions])],
+  [PSET.SchedulingProfile, new Set([PROP.SchedulingProfile.SchedulingProfile])],
+  [PSET.Sequences, new Set([PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids, DAY_MEASURE_LAGS_PROP, EXACT_MINUTE_LAGS_PROP])],
+  [PSET.Calendar, new Set([
+    PROP.Calendar.LibraryOrigin, PROP.Calendar.WorkingExceptionKeysV1, PROP.Calendar.WorkingExceptionIds, PROP.Calendar.P6NonWorkPenaltyDates,
+  ])],
+  [PSET.Library, new Set([PROP.Library.pool])],
+]);
 
 export const XER_ARCHIVE_CHUNK = { bytes: 'ByteChunk', diagnostics: 'DiagnosticsChunk' } as const;
 export type XerArchiveChunkPrefix = typeof XER_ARCHIVE_CHUNK[keyof typeof XER_ARCHIVE_CHUNK];
@@ -145,16 +169,31 @@ const IFC_DATE_FORM = /^(\d{4})-(\d{2})-(\d{2})$/;
 const IFC_DATE_TIME_FORM = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function isCalendarDate(m: RegExpExecArray): boolean {
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+  return isExistingYmd(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+function typedDate(m: RegExpExecArray | null): boolean {
+  return !!m && Number(m[1]) >= 100 && isCalendarDate(m);
+}
+
+export function readContractWeekValue(name: string, raw = ''): boolean | string | undefined {
+  if (name === PROP.ProjectSettings.ShowContractWeeks) {
+    const value = /^IFCBOOLEAN\s*\(\s*(\.[TF]\.)\s*\)$/i.exec(raw.trim());
+    return value ? value[1].toUpperCase() === ifcBool(true) : undefined;
+  }
+  if (name !== PROP.ProjectSettings.ContractStartDate) return undefined;
+  const field = /^(IFCDATE|IFCTEXT)\s*\(\s*'([^']+)'\s*\)$/i.exec(raw.trim());
+  if (!field) return undefined;
+  const date = IFC_DATE_FORM.exec(field[2]);
+  if (!date || !isCalendarDate(date)) return undefined;
+  return field[1].toUpperCase() === (typedDate(date) ? 'IFCDATE' : 'IFCTEXT') ? field[2] : undefined;
 }
 
 export function ifcDateValue(value: string): string {
   const date = IFC_DATE_FORM.exec(value);
-  if (date && isCalendarDate(date)) return `IFCDATE(${ifcStr(value)})`;
+  if (typedDate(date)) return `IFCDATE(${ifcStr(value)})`;
   const dateTime = IFC_DATE_TIME_FORM.exec(value);
-  if (dateTime && isCalendarDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
+  if (typedDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
   return `IFCTEXT(${value ? ifcStr(value) : "''"})`;
 }
 
@@ -163,7 +202,6 @@ export function readIfcDate(rawArg: string, value: string, legacy: (v: string) =
 }
 
 export const OPS_APP_VERSION = '0.2';
-export const OPS_LEGACY_LITERAL_APP_VERSION = '0.1';
 
 const STEP_PLAIN = /^[\x20-\x26\x28-\x5B\x5D-\x7E]*$/;
 const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');
@@ -660,3 +698,69 @@ export const OWN_PSET_PROPERTY_NAMES: Readonly<Record<string, readonly string[]>
 export const ACTIVITY_CODE_ID_SUFFIX = ' #id';
 
 export const OWN_TEMPLATE_NAMES: readonly string[] = [PSET.CustomFields, PSET.ActivityCodes];
+
+export type PsetOwnerKind = 'project' | 'schedule' | 'calendar' | 'resource' | 'task';
+
+export const PSET_OWNER_KIND: { readonly [K in keyof typeof PSET]: PsetOwnerKind } = {
+  TaskIdentity: 'task',
+  Constraints: 'task',
+  ExternalLink: 'task',
+  Hammock: 'task',
+  Milestone: 'task',
+  Leveling: 'task',
+  TaskNotes: 'task',
+  TaskAppearance: 'task',
+  Analysis: 'task',
+  Splits: 'task',
+  Manual: 'task',
+  Resume: 'task',
+  Window: 'task',
+  DurationWalks: 'task',
+  Contours: 'task',
+  MspTaskType: 'task',
+  WorkRule: 'task',
+  P6Progress: 'task',
+  Summary: 'task',
+  ProjectSettings: 'project',
+  StructureMeta: 'project',
+  TaskTypes: 'project',
+  CustomFields: 'task',
+  ActivityCodes: 'task',
+  Resource: 'resource',
+  Assignments: 'task',
+  Timephased: 'task',
+  Baselines: 'schedule',
+  SchedulingOptions: 'schedule',
+  SchedulingProfile: 'schedule',
+  ImportProvenance: 'schedule',
+  XerSourceArchive: 'project',
+  XerDocument: 'project',
+  RecoveryForeignSource: 'project',
+  Sequences: 'schedule',
+  Calendar: 'calendar',
+  Library: 'project',
+  Project: 'project',
+};
+
+export const PSET_OWNER_KIND_BY_NAME: ReadonlyMap<string, PsetOwnerKind> = new Map(
+  (Object.keys(PSET) as (keyof typeof PSET)[]).map(key => [PSET[key], PSET_OWNER_KIND[key]]),
+);
+
+const ONE_PSET_PER_OWNER_KINDS: ReadonlySet<PsetOwnerKind> = new Set<PsetOwnerKind>(['project', 'schedule']);
+
+export function isOnePerOwnerPset(name: string): boolean {
+  const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+  return kind !== undefined && ONE_PSET_PER_OWNER_KINDS.has(kind);
+}
+
+export type OnePerOwnerKind = 'project' | 'schedule';
+
+export function registerPsetOwner<T>(name: string, owners: { readonly [K in OnePerOwnerKind]: () => T | undefined }): T | undefined {
+  const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+  return kind !== undefined && ONE_PSET_PER_OWNER_KINDS.has(kind) ? owners[kind as OnePerOwnerKind]() : undefined;
+}
+
+export function readRegisterPset<P>(psetsInFileOrder: Iterable<P>, relatedToOwner: (pset: P) => boolean): P | undefined {
+  for (const pset of psetsInFileOrder) if (relatedToOwner(pset)) return pset;
+  return undefined;
+}

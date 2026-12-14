@@ -1,3 +1,4 @@
+import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
 import {
   clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   recoveryStorageUnavailable, RecoveryStorageUnavailableError,
@@ -19,6 +20,7 @@ Object.defineProperty(globalThis, 'indexedDB', {
   configurable: true,
   get() { reads++; throw new DOMException('Access is denied for this document.', 'SecurityError'); },
 });
+installTestRecoverySession();
 const infoLines: unknown[][] = [];
 const originalInfo = console.info;
 console.info = (...args: unknown[]) => { infoLines.push(args); };

@@ -92,7 +92,10 @@ Bestaat zolang de desktop-app draait, ook met de MCP-koppeling uit.
 nieuw, naamloos document staat er niet in. De app schrijft het register opnieuw zodra de set paden verandert:
 openen, sluiten, *Opslaan als*, en een documentwissel die een pad verandert. Een wijziging zonder ander pad
 schrijft niets; `updatedAt` verandert dus alleen bij een andere lijst. Bij het afsluiten verwijdert de app het
-bestand.
+bestand. Gaat de app na die opruiming toch verder, dan publiceert de schrijver de actuele open bestanden en de
+actieve bridge opnieuw, via dezelfde wachtrij als het opruimen. De schrijver controleert de stand aan het begin van
+elke publicatie en opnieuw vóór het vervangen. Een tussentijdse stop of wijziging laat een achterhaalde publicatie
+vervallen. Is haar tijdelijke bestand al geschreven, dan ruimt de schrijver dat op.
 
 ### Paden: letterlijk
 

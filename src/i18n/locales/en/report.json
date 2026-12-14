@@ -1,11 +1,6 @@
 {
   "title": "Report",
   "summary": "Summary",
-  "tasks": "Tasks:",
-  "leafTasks": "Leaf tasks:",
-  "critical": "Critical:",
-  "relations": "Relations:",
-  "settings": "Settings",
   "paper": "Paper:",
   "orientation": "Orientation:",
   "landscape": "Landscape",
@@ -15,23 +10,13 @@
   "showDependencies": "Dependencies",
   "showWeekends": "Weekends",
   "showLegend": "Legend",
-  "showTaskNames": "Task names on bars",
-  "showCompletion": "Show completion",
-  "truncateTaskNames": "Truncate task names",
   "taskNameColumnWidthHint": "The name column adapts to the longest task name",
   "showBaselineOverlay": "Show baseline overlay",
-  "autoFit": "Auto-fit to paper",
-  "zoom": "Zoom:",
   "repeatHeader": "Repeat header on each page",
   "repeatFooter": "Repeat footer on each page",
   "reportFontFamilyLabel": "Font:",
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_other": "{{count}} pages",
-  "company": "Company:",
-  "companyPlaceholder": "Company name",
-  "author": "Author:",
-  "print": "Print...",
-  "exportPDF": "Export PDF",
   "fileSuffix": {
     "gantt": "schedule",
     "resourceGantt": "resource-diagram",
@@ -62,11 +47,11 @@
     "completion": "Completed",
     "relationStyle": "Driving / non-driving",
     "categoriesMore_one": "… and {{count}} more category",
-    "categoriesMore_other": "… and {{count}} more categories"
+    "categoriesMore_other": "… and {{count}} more categories",
+    "wbsLevel": "WBS level {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Units/d",
     "curve": "Curve",
     "taskName": "Task Name",
     "start": "Start",
@@ -104,7 +89,8 @@
     "status_new": "New",
     "status_dropped": "Dropped",
     "noBaseline": "No active baseline — save a baseline or set one active.",
-    "projectEndDelta": "Project end: {{delta}} work days",
+    "projectEndDelta_one": "Project end: {{delta}} work day",
+    "projectEndDelta_other": "Project end: {{delta}} work days",
     "total": "Tasks",
     "lateCount": "Later",
     "earlyCount": "Earlier"
@@ -140,15 +126,14 @@
   "statusLine_statusDate": "Status date line",
   "statusLine_progress": "Progress line",
   "statusLineHint": "Set a status date first",
-  "followView": "Follow view (filter, grouping, sort)",
   "statusDateLabel": "Status date",
   "progressDateLabel": "Progress date",
   "resourceGantt": {
     "pageBreakPerResource": "Each resource on a new page",
     "includeUnassigned": "Include tasks without a resource",
     "groupByType": "Group by resource type",
-    "showAssignmentColumns": "Show units/day and curve",
-    "columnsDropped": "The Units/d and Curve columns were left out: the table left too little room for the time axis. A larger paper size or landscape, a smaller font size or a narrower table gives more room.",
+    "showAssignmentColumns": "Show the {{units}} and {{curve}} columns",
+    "columnsDropped": "The {{units}} and {{curve}} columns were left out: the table left too little room for the time axis. A larger paper size or landscape, a smaller font size or a narrower table gives more room.",
     "emptyPeriod": "No tasks in the custom period — choose other dates or turn off Custom period.",
     "outsidePeriod": "Outside the period:",
     "empty": "No resource assignments — assign resources to tasks first.",
@@ -202,7 +187,10 @@
       "taskSourceView": "As the view",
       "taskSourceViewText": "With the filter of your current Gantt chart.",
       "taskSourceLayout": "Layout: {{name}}",
-      "taskSourceLayoutUnresolved": "Layout (not read yet)"
+      "taskSourceLayoutUnresolved": "Layout (not read yet)",
+      "weighting": "Weighting:",
+      "weighting_workDays": "Work days",
+      "weighting_cost": "Cost"
     },
     "periodPresets": {
       "nextWeek": "Next week",
@@ -377,7 +365,6 @@
     "resourceAssignments": {
       "title": "Resource assignments",
       "resource": "Resource",
-      "units": "Units/day",
       "resources": "Resources",
       "assignments": "Assignments",
       "unassigned": "Tasks without a resource",
@@ -397,13 +384,20 @@
       "elements": "WBS elements",
       "activitiesLabel": "Activities",
       "levelSubtitle": "Up to level {{level}}",
-      "empty": "No WBS elements."
+      "empty": "No WBS elements.",
+      "plannedCost": "Planned cost",
+      "incompleteCost": "* A rate or amount is missing. Only known costs are included.",
+      "unavailableHours": "† Assignment hours could not be calculated. Only known costs are included."
     },
     "progressCurve": {
       "title": "Progress curve",
+      "costSubtitle": "Weighted by cost",
       "kpiComplete": "Complete",
       "kpiPlanned_baseline": "planned {{value}}",
       "kpiPlanned_current": "planned {{value}} (current schedule)",
+      "kpiEarnedCost": "Earned cost (estimate)",
+      "kpiCostDetail": "planned {{planned}}",
+      "totalCost": "Total cost",
       "kpiLate": "Late",
       "kpiLateCritical": "critical: {{value}}",
       "kpiNegativeFloat": "Negative float",
@@ -417,13 +411,30 @@
       "noMilestone": "no open milestone",
       "chartLabel": "S-curve of cumulative progress",
       "seriesPlanned": "Planned (baseline)",
+      "seriesPlannedEstimate": "Planned (baseline, estimate)",
       "seriesActual": "Actual",
+      "seriesActualEstimate": "Actual (estimate)",
       "seriesEarly": "Early dates",
       "band": "Target band: early to late dates",
+      "bandCredits": "Target band: cost on early and on late dates",
       "actualFootnote": "The actual curve is an estimate: per task, linear from the actual start to the current completion.",
+      "costActualFootnote": "Actual is an estimate from the entered % complete: per task, the share of the cost at that completion, spread over time as the work is booked, from the actual start to the status date or the actual finish.",
+      "costFootnote": "100% = the current total cost ({{total}}).",
+      "costBaselineSavedFootnote": "Planned follows the cost distribution saved with the baseline; later changes to the schedule do not change that line.",
+      "costBaselineEstimateFootnote": "Planned is an estimate: this baseline has no saved cost distribution (an older or imported baseline). Per task, the current cost is spread evenly over the working time between the saved start and finish. Save the baseline again for an exact line.",
+      "creditBandFootnote": "This project has credits. The target band then shows two cost scenarios: all tasks on their early dates, and all tasks on their late dates. A schedule without delay can fall outside it, for example when a credit falls early and the work falls late. Actual below the band then does not necessarily mean delay.",
       "emptyChart": "No tasks with a duration: there is no curve to draw.",
+      "noCostChart": "This project has no costs: there is no cost curve to draw.",
+      "costNotPositiveChart": "The costs add up to zero or less: there is no cost curve to draw.",
+      "costNearZeroChart": "The costs add up to almost zero: too close to zero to draw a cost curve.",
       "noBaselineNote": "No active baseline: there is no planned curve. Planned comes from the current schedule.",
       "noProgressNote": "No progress entered yet: the actual curve is at 0%.",
+      "noCostNote": "This project has no costs. Give resources a cost per hour or assign a cost resource with an amount, or choose Weighting: Work days.",
+      "costNotPositiveNote": "This project's costs add up to {{total}}: negative rates (credits) cancel out the positive costs entirely or exceed them. There is then no usable 100%, so there is no cost curve. Choose Weighting: Work days, or check the negative rates.",
+      "costNearZeroNote": "This project's costs add up to {{total}}: negative rates (credits) almost entirely cancel out the positive costs. That total is too close to zero to draw a cost curve. Choose Weighting: Work days, or check the negative rates.",
+      "noCostKpi": "no costs",
+      "costNotPositiveKpi": "cost zero or negative",
+      "costNearZeroKpi": "cost too close to zero",
       "riskHeading": "Tasks at risk: late or negative float",
       "riskEmpty": "No late tasks and no negative float."
     },
@@ -546,7 +557,7 @@
       "onBars": "On the bars",
       "names": "Task names next to the bars",
       "dates": "Dates next to the bars",
-      "datesSub": "Start date to the left, finish date to the right of the bar",
+      "datesSub": "One label per bar: name | start to finish, inside the bar if it fits, otherwise after it",
       "completion": "Progress in the bar",
       "completionSub": "The finished part, dark in the bar",
       "criticalSub": "Critical relation lines in red, and the critical path in the legend. You choose the colour of the bars under Bar colours.",
@@ -614,14 +625,28 @@
       "gridPages_other": "{{count}} pages: {{cols}} across, {{rows}} down"
     },
     "headerFooter": {
-      "company": "Company name in the header",
-      "companyHint": "Only for this report. The project data stays the same.",
+      "company": "Company",
       "author": "Author (from the project)",
       "repeat": "On every page",
       "summaryEvery": "Header and footer on every page",
       "summaryHeaderOnly": "Header on every page, footer once",
       "summaryFooterOnly": "Footer on every page, header once",
-      "summaryOnce": "Header and footer once"
+      "summaryOnce": "Header and footer once",
+      "contact": "Contact details",
+      "logo": "Logo",
+      "logoPosition": "Logo position",
+      "logoPositions": {
+        "left": "Left",
+        "right": "Right"
+      },
+      "logoSize": "Logo size",
+      "logoSizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "houseStyleHint": "Company, logo and contact details come from the project.",
+      "editHouseStyle": "Edit house style"
     },
     "export": {
       "button": "Export PDF",
@@ -688,6 +713,23 @@
       "postscriptOutlines": "PostScript outlines (.otf); the PDF export cannot contain those yet",
       "noRegular": "italic only, no regular style",
       "unreadable": "not a readable font file"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "US (ANSI)",
+      "arch": "US architectural (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} in"
     }
   }
 }

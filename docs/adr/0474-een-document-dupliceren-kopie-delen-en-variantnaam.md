@@ -30,8 +30,8 @@ en de wijzigingsvlag van de bron.
 - Vers: geen selectie, geen opslagdoel (`filePath`, `fileHandle`, `siteFileId`, `siteFileVersion` en
   `knownTargetFingerprint` leeg), `autoSaveToFile: false`, `isDirty: true` en `importPristine: false` (ADR 0433). Zonder
   het lege site-doel schreef Ctrl+S in de kopie een nieuwe versie van het sitebestand van de bron. Het bronkenmerk
-  `foreignSourceMark` deelt de kopie wel (hieronder), met de browserhandle van het origineel erin; na crashherstel kan
-  die handle het opslagdoel van de kopie worden (knownbug 2511).
+  `foreignSourceMark` deelt de kopie wel (hieronder), met de browserhandle van het origineel erin. Een nieuwe
+  herstelronde bewaart die als leesbron en de variant houdt na herstel een leeg browserdoel (ADR 0435).
 - In de voorbereide kopie per referentie gedeeld: de rekenvelden (`cpmResult`, `resourceLoadResult`, `scheduleStale`,
   `recordedDates`, `datesAsRecorded`, `minuteModelPending`), want ze zijn afgeleid en worden als geheel vervangen
   (ADR 0431, en ADR 0432 voor `resourceLoadResult`). Na de activatie (hierboven) heeft de kopie een eigen

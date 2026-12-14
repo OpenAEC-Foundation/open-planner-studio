@@ -8,7 +8,6 @@
     "from": "開始",
     "to": "終了",
     "days": "日数",
-    "unitsPerDay": "投入量 (単位/日)",
     "hoursPerDayCol": "時間/日",
     "actual": "実績 (h)",
     "hoursTotal": "時間",
@@ -62,7 +61,6 @@
       "assignmentId": "割り当て ID",
       "assignmentResourceId": "割り当てリソース ID",
       "assignmentTaskId": "割り当てタスク ID",
-      "assignmentUnits": "1日あたりの割り当て単位",
       "calendar": "カレンダー",
       "childIds": "子タスク ID",
       "color": "色",
@@ -197,6 +195,8 @@
       "constraintDateUnavailable": "制約日を入力する前に制約の種類を設定してください。",
       "constraintHardUnavailable": "ハード制約には日付付きの制約の種類が必要です。",
       "hammockUnavailable": "このタスクはハンモックタスクにできません。",
+      "manualSchedulingSummary": "サマリータスクはその下のサブタスクに合わせて日付が決まるため、手動スケジュールにできません。その下のタスクを手動に設定してください。",
+      "manualSchedulingHammock": "ハンモックはその関係に従うため、手動スケジュールにできません。",
       "activityCode": "このアクティビティコードから値を選んでください。",
       "activityCodeAmbiguous": "このアクティビティコードの値は複数あります。一覧から選んでください。",
       "activityCodeTypeNotFound": "このアクティビティコードはもう存在しません。",
@@ -269,6 +269,12 @@
       "pin": "固定",
       "unpin": "固定を解除",
       "autoFit": "自動調整",
+      "sortColumn": "{{column}} で並べ替え（Shift+クリックでレベルを追加）",
+      "sortAscending": "昇順に並べ替え",
+      "sortDescending": "降順に並べ替え",
+      "clearSort": "この列の並べ替えを解除",
+      "sortRankAscending": "並べ替えレベル {{level}}、昇順",
+      "sortRankDescending": "並べ替えレベル {{level}}、降順",
       "search": "検索",
       "searchResults": "検索結果",
       "noResults": "結果なし"
@@ -409,6 +415,7 @@
     "scheduleStartHint": "計画アンカー日 — 計算された開始日はスケジュールロジックに基づきます。",
     "duration": "期間（日）",
     "constraint": "制約",
+    "summaryConstraintWarning": "フェーズの制約と期限は計算に含まれません。フェーズの日付とスケジュールを手動で確認してください。",
     "constraintDate": "制約日",
     "hardPin": "必須（ピン留めロジック）",
     "hardPinTip": "MSO/MFO専用 — 日付を強制的に固定し、関係のロジックを上書きします（P6 Mandatory）。",
@@ -424,6 +431,8 @@
       "secondary-same-side": "主制約と副制約は同じ側を境界にできません。"
     },
     "hammock": "Hammock（派生期間）",
+    "manuallyScheduled": "手動スケジュール",
+    "manuallyScheduledHint": "開始日と終了日は変わりません。関係、制約、カレンダーはこのタスクを移動しません。後続タスクは、これらの日付を基準に計算されます。",
     "hammockDerivedHint": "派生期間 — 開始ドライバーと終了ドライバーの間隔（読み取り専用）。",
     "startDriver": "開始ドライバー",
     "finishDriver": "終了ドライバー",
@@ -489,7 +498,6 @@
       "resource": "リソース",
       "add": "リソースを割り当てる",
       "remove": "削除",
-      "unitsPerDay": "単位/日",
       "units": "単位数",
       "curve": "曲線",
       "amount": "金額",
@@ -541,6 +549,11 @@
       "leveling": "山崩し",
       "unitDays": "稼働日",
       "unitHours": "時間"
+    },
+    "elementLinks": {
+      "linked_other": "{{count}} 件の建築部材にリンクされています",
+      "notFound_other": "そのうち {{count}} 件がこのファイルに見つかりません",
+      "unchecked": "建築部材のリンクは未確認です。"
     }
   },
   "relations": {
@@ -733,5 +746,16 @@
     "successor": "相手側の後続タスク",
     "predecessor": "相手側の先行タスク",
     "anchor": "{{date}} を使用"
+  },
+  "dateMarkers": {
+    "actualStart": "実績開始日（進捗として入力）",
+    "actualFinish": "実績終了日（進捗として入力）",
+    "constraint": "この日付の制約: {{type}}、{{date}}",
+    "legend": "A = 実績日 · * = 制約"
+  },
+  "barDates": {
+    "range": "{{start}} ～ {{finish}}",
+    "from": "{{start}} から",
+    "until": "{{finish}} まで"
   }
 }

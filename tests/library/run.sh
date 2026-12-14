@@ -16,6 +16,11 @@ ESBUILD="$ROOT/node_modules/.bin/esbuild"
 TSC="$ROOT/node_modules/.bin/tsc"
 STATUS=0
 
+source "$ROOT/scripts/lib/esbuild-args.sh"
+ESBUILD_ARGS=()
+ops_esbuild_base_args "$ROOT"
+ops_esbuild_defines test
+
 # Compile-afdwinging (fixture-/type-volledigheid) — dedicated tsconfig, want de hoofd-tsconfig
 # sluit tests/ uit. Draait altijd mee, ook bij een gerichte run: hij typecheckt alle check-*.ts in
 # één keer en is geen los te schakelen kostenpost.
@@ -29,12 +34,7 @@ node "$TSC" --noEmit -p "$DIR/tsconfig.check.json" || STATUS=1
 # Aanroepen als: if bundle_check "$DIR/check-x.ts" "$XCHECK"; then node "$XCHECK" || STATUS=1; fi
 bundle_check () {
   local src="$1" out="$2"
-  if ! "$ESBUILD" "$src" --log-level=error \
-      --bundle --platform=node --format=esm --alias:@="$ROOT/src" \
-      --define:import.meta.env.DEV=false \
-      --define:import.meta.env.PROD=true \
-      --define:import.meta.env.MODE='"production"' \
-      --define:__OPS_DEV_INSTANCE__='"test"' \
+  if ! "$ESBUILD" "$src" "${ESBUILD_ARGS[@]}" \
       --outfile="$out" >/dev/null; then
     echo "XX  bundelen mislukt: $(basename "$src") — zie de esbuild-fout hierboven"
     STATUS=1

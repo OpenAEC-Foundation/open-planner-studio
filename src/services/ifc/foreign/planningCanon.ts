@@ -6,6 +6,7 @@
  * Alleen de bibliotheeklijst resourceCalendars telt op id; haar inhoud wordt ook zonder schrijfafronding vergeleken.
  */
 import { writeIFCForComparison, type WriteIFCInput } from '../ifcWriter';
+import { ifcStr } from '../ifcPsets';
 import { planningIdentityInput } from './planningIdentity';
 import { firstById } from '@/utils/firstById';
 import { orphanRowsWithoutId } from './sourceForm';
@@ -26,6 +27,16 @@ export function planningCanon(input: WriteIFCInput): string {
     value !== null && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : value);
   return `${written}\nresourceCalendars=${exact}`;
+}
+
+export function sameWrittenPlanning(a: WriteIFCInput, b: WriteIFCInput): boolean {
+  if (a.tasks.length === b.tasks.length) {
+    for (let i = 0; i < a.tasks.length; i++) {
+      const before = a.tasks[i].name, after = b.tasks[i].name;
+      if (before && after && before !== after && ifcStr(before) !== ifcStr(after)) return false;
+    }
+  }
+  return planningCanon(a) === planningCanon(b);
 }
 
 const isRegeneratedAssignmentId = (path: string, key: string): boolean =>

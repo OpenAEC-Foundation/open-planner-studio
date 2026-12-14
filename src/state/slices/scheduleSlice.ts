@@ -1,4 +1,5 @@
 import { castDraft } from 'immer';
+import { assignTaskStatusAt, assignTaskTimeAt } from '../collectionFields';
 import { markDocumentUnsaved } from '../documentEdited';
 import { capturePayload } from '../documentContract';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition } from '../minuteModelTransition';
@@ -19,9 +20,10 @@ import {
 import { markScheduleStale } from '../transaction';
 import { restoreSnapshot, createSnapshot } from '../snapshot';
 import {
-  SCHEDULE_SHIFT_NOTICE_KEY, canUndoScheduleShift, previousSolveBasis, scheduleShiftNotice,
-  type ScheduleShift,
+  canUndoScheduleShift, clearScheduleShift, dismissScheduleShiftNotification, previousSolveBasis,
+  scheduleShiftNotice, type ScheduleShift,
 } from '../scheduleShift';
+import { setShowScheduleShiftPanel } from '../uiFields';
 import { buildShiftReport } from '@/engine/scheduler/shiftExplanation';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { HOST_EVENTS } from '@/services/extensionEvents';
@@ -68,7 +70,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
   recomputeResourceLoad: () => {
     const s = get();
     const result = computeReliableResourceLoad(
-      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project),
+      s.cpmResult, s.resources, s.assignments, s.tasks, s.calendar, s.calendars, effectiveSchedulingOptions(s.project), s.project.statusDate,
     );
     set((st) => { st.resourceLoadResult = result; });
   },
@@ -80,6 +82,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     const result = solveProject({ ...input, traceDateDrivers: options?.traceDateDrivers }, before.tasks);
     const resourceLoad = computeReliableResourceLoad(
       result, before.resources, before.assignments, tasks, before.calendar, before.calendars, input.schedulingOptions,
+      before.project.statusDate,
     );
 
     const computed = { ...capturePayload(before), tasks, cpmResult: result, resourceLoadResult: resourceLoad,
@@ -107,8 +110,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
 
       for (let i = 0; i < tasks.length; i++) {
         const task = tasks[i];
-        if (!sameTaskTime(task.time, before.tasks[i].time)) Object.assign(s.tasks[i].time, task.time);
-        if (task.status !== before.tasks[i].status) s.tasks[i].status = task.status;
+        if (!sameTaskTime(task.time, before.tasks[i].time)) assignTaskTimeAt(s, i, task.time);
+        if (task.status !== before.tasks[i].status) assignTaskStatusAt(s, i, task.status);
       }
       s.cpmResult = result;
       s.minuteModelPending = conversion.after.minuteModelPending;
@@ -147,8 +150,8 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
     const after = get();
     if (!after.cpmResult || after.cpmResult.error) {
       set((s) => {
-        s.scheduleShift = null;
-        s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+        clearScheduleShift(s);
+        dismissScheduleShiftNotification(s);
       });
       return;
     }
@@ -175,9 +178,7 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
         historyEventId,
         refreshedHistoryEvent: historyEventId === null && before.scheduleStale && !before.datesAsRecorded,
       };
-      if (report.tasks.length === 0) {
-        s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
-      }
+      if (report.tasks.length === 0) dismissScheduleShiftNotification(s);
     });
     if (report.tasks.length > 0) get().notify(scheduleShiftNotice(report));
   },
@@ -196,9 +197,9 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
       });
     }
     set((s) => {
-      s.scheduleShift = null;
-      s.ui.showScheduleShiftPanel = false;
-      s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+      clearScheduleShift(s);
+      setShowScheduleShiftPanel(s, false);
+      dismissScheduleShiftNotification(s);
     });
     get().recomputeViewRows();
   },
@@ -226,11 +227,9 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
 
   applyLeveling: (write, opts) => {
     let roundedCount = 0;
-    set((s) => {
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
       roundedCount = writeLevelingResult(s.tasks, write, opts?.scopeTaskIds);
-      runtime.finishMutation(s, { stale: true });
-    });
+    }, { stale: true });
     if (roundedCount > 0) {
       notifyLevelingDelayRounded(get().notify, get().activeDocumentId, roundedCount);
     }
@@ -240,15 +239,13 @@ export const createScheduleSlice: AppSliceFactory<ScheduleSlice> = (runtime) => 
   clearLeveling: () => {
     let changed = false;
     let roundedCount = 0;
-    set((s) => {
-      if (!s.tasks.some(hasLevelingOutput)) return;
-      runtime.beginUndoable(s);
+    runtime.mutate(set, (s) => {
+      if (!s.tasks.some(hasLevelingOutput)) return false;
       for (const task of s.tasks) {
         if (clearLevelingOutput(task)) roundedCount++;
       }
-      runtime.finishMutation(s, { stale: true });
       changed = true;
-    });
+    }, { stale: true });
     if (roundedCount > 0) {
       notifyLevelingDelayRounded(get().notify, get().activeDocumentId, roundedCount);
     }

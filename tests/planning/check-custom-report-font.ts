@@ -186,7 +186,7 @@ async function main(): Promise<void> {
     };
     const pdfBytes = await paginateVectorToPdfBytes(
       makeSectionedRenderReport(spec, undefined, reportFontStack('custom')),
-      { paperSize: 'a4', orientation: 'portrait', mode: 'fit-width', subsetFont: async (ttf: Uint8Array) => ttf,
+      { paperSize: 'A4', orientation: 'portrait', mode: 'fit-width', subsetFont: async (ttf: Uint8Array) => ttf,
         fallbackFonts: [{ id: 'inter', bytes: INTER }] },
       { regular: SANS, bold: SANS }, ARABIC,
     );
@@ -228,7 +228,7 @@ async function main(): Promise<void> {
         { header: 'Naam', width: 300, align: 'left' as const, text: (r: unknown) => (r as { n: string }).n },
       ], rows: rows.map(n => ({ n })) }],
     }, undefined, reportFontStack('custom'));
-    const opts = { paperSize: 'a4' as const, orientation: 'portrait' as const, mode: 'actual' as const,
+    const opts = { paperSize: 'A4' as const, orientation: 'portrait' as const, mode: 'actual' as const,
       subsetFont: async (ttf: Uint8Array) => ttf, fallbackFonts: [{ id: 'inter', bytes: INTER }] };
 
     for (const [name, bytes, row] of [['Koptisch', COPTIC, ABBREVIATION], ['Carlito', CARLITO, 'bouwlogistiek']] as const) {

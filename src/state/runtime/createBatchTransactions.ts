@@ -1,11 +1,13 @@
 import type { AppStoreContext } from '../appStore';
 import { createSnapshot } from '../snapshot';
 
+type BatchContext = { store: Pick<AppStoreContext['store'], 'getState' | 'setState'>; runtime: AppStoreContext['runtime'] };
+
 export interface BatchTransactions {
   withTransaction<T>(fn: () => T, label?: string): T;
 }
 
-export function createBatchTransactions(context: AppStoreContext): BatchTransactions {
+export function createBatchTransactions(context: BatchContext): BatchTransactions {
   const { store, runtime } = context;
 
   return {

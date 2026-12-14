@@ -76,7 +76,7 @@ for (const tasks of [planning.tasks, loaded.tasks]) {
   for (const task of tasks) {
     assert.equal(task.manuallyScheduled, true);
     assert.equal(task.time.durationType, 'ELAPSEDTIME');
-    assert.deepEqual(planning.recordedFields?.[task.id], ['scheduleStart', 'scheduleFinish']);
+    assert.deepEqual(planning.recordedFields?.[task.id], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
   }
 }
 assert.deepEqual(work, readForeignIfcxPlanning(fixture('werkpakketten').toString('utf8')));

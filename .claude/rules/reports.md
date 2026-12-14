@@ -154,6 +154,14 @@ WebKit (de desktopapp op Linux en macOS) kent canvas-`textRendering` en -`fontKe
 Latijnse tekst, dus tekent het smaller dan de meting. Het canvas kapt nog af met zijn eigen meting
 (GSUB-verschillen zoals Carlito "ti", knownbug 968); een CJK-extensie tekent alleen in de PDF (knownbug 967).
 
+**Papierformaten** (issue #1290, besluit Ethan 2026-11-30). Eén tabel: `PAPER_SIZE_SPECS` in
+`src/services/print/paperSizes.ts` (id, standaardnaam, groep ISO A/ISO B/ANSI/ARCH, maat in mm of inch); daaruit komen
+het type `PaperSize`, `PAPER_PT` (pt, op twee decimalen) en `pagePt(formaat, stand)`. Opslag, render, bladindeling en
+beide PDF-routes gebruiken dezelfde id (`A4`, `Letter`, `ANSI-C`, `ARCH-D`, …); geen tweede lijst en geen
+`toLowerCase`-cast. Een onbekende id in `ops-reportSettings` laadt als de standaard A3. De keuzelijst is
+`PaperSizeSelect` (`reports/reportFormPrimitives.tsx`, ook in de stap *Pagina*): groepskoppen via `SelectOption.group`,
+de maat als hint; alleen de groepen en Letter/Legal/Tabloid zijn vertaalbaar. Bewaking: `check-paper-sizes.ts`.
+
 **Rijvenster voor het papier** (issue #817). `renderReport` neemt een optioneel laatste argument
 `rowWindow` (`ReportRowWindowRequest`): het krijgt het renderresultaat (maten liggen vast vóór het tekenen)
 en geeft een y-bereik terug. Dan tekent de render alleen de rijen daarin (plus een rij marge, en altijd de
@@ -239,6 +247,8 @@ het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders 
 
 **Besluiten van de rekenlaag van de rapporten** (`src/engine/reports/`):
 `docs/adr/0560-dcma-kritiek-padtest-en-ongeldige-datums.md` en `0561-tabelrapporten-gewicht-vensters-en-tellingen.md`.
+De afwijking tegen de baseline (variance, rasterkolommen, tabelrapporten, MCP) telt werkminuten en toont werkdagen met
+één decimaal: `docs/adr/1420-baselineafwijking-in-werkminuten.md`.
 
 **Getallen in rapporten** (`src/utils/reportNumber.ts`): `docs/adr/0620-getallen-in-rapporten-latijnse-cijfers-en-bidi-markering.md`.
 **Besluiten van het Rapport-tabblad** (`src/components/panels/reportStudio/`):
@@ -246,3 +256,12 @@ het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders 
 **Besluiten in `ReportPanel.tsx`**: de export pas na de herberekening en de sleepzone buiten de kolom
 (`docs/adr/0691-rapportpaneel-export-na-herberekening-en-sleepzone.md`).
 **Besluiten in `reports/`** (optieblok en lettertypevenster): `docs/adr/0930-rapportopties-labels-boven-het-veld-en-lettertypelijst-na-een-klik.md`.
+
+**Huisstijl in de kop en voet** (#1604): logo en contactgegevens komen uit het project (`Project.logo`/`contact`, standaard
+per apparaat in `ui.houseStyle`); `PrintOptions.logo`/`logoPosition`/`logoSize`/`contactLines`, getekend via
+`Draw2D.drawImage` (canvas, SVG-`<image>`, PDF-XObject `IM0` in de gedeelde resources). Met een logo zet de render
+`sheetBoundHeader`; over meer bladen krijgt de render dan altijd de breedte van het eerste blad (`footerLayoutWidthFor`),
+ook zonder herhaalde voet, en staan logo en kop binnen dat blad. Zonder huisstijl tekent de afdruk precies wat hij ervoor
+tekende. Een geïmporteerd logo gaat altijd door een echte decodering; een geanimeerde PNG wordt één stilstaand beeld
+(`logoImport.ts`). Besluit: `docs/adr/1410-huisstijl-per-apparaat-en-per-project.md`; pariteit in
+`check-report-svg.ts`.

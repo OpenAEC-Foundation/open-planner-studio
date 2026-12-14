@@ -72,3 +72,48 @@ test('resourcepaneel: Totaal = uren van de contourdialoog × tarief, ook op een 
     expect(Math.abs(box.x + box.width - (head!.x + head!.width))).toBeLessThan(2);
   }
 });
+
+test('resourcepaneel: bedrag uit MS Project XML blijft een vast bedrag en stuurt de planning niet', async ({ page, ops: _ops }) => {
+  const msProject = `<?xml version="1.0" encoding="UTF-8"?>
+<Project xmlns="http://schemas.microsoft.com/project">
+  <Name>Kostenimport</Name><StartDate>2026-06-01T08:00:00</StartDate><MinutesPerDay>480</MinutesPerDay>
+  <Tasks><Task><UID>1</UID><ID>1</ID><Name>Bekisting</Name><OutlineLevel>1</OutlineLevel>
+    <Start>2026-06-01T08:00:00</Start><Finish>2026-06-02T17:00:00</Finish><Duration>PT16H0M0S</Duration>
+  </Task></Tasks>
+  <Resources><Resource><UID>1</UID><ID>1</ID><Name>Leges</Name><Type>0</Type><IsCostResource>1</IsCostResource></Resource></Resources>
+  <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID>
+    <Units>0</Units><Work>PT0H0M0S</Work><Cost>1250.50</Cost>
+  </Assignment></Assignments>
+</Project>`;
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+  await (await chooser).setFiles({ name: 'kostenimport.xml', mimeType: 'application/xml', buffer: Buffer.from(msProject) });
+  await expect(page.getByText('Bekisting', { exact: true }).first()).toBeVisible();
+  const ids = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const t = s.tasks.find(row => row.name === 'Bekisting')!;
+    const a = s.assignments.find(row => row.taskId === t.id)!;
+    s.setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
+    s.selectTask(t.id);
+    return { taskId: t.id, assignmentId: a.id, resourceId: a.resourceId };
+  });
+  const result = () => page.evaluate(({ taskId, assignmentId }) => {
+    const s = window.__OPS__!.store.getState();
+    const t = s.tasks.find(row => row.id === taskId)!;
+    const a = s.assignments.find(row => row.id === assignmentId)!;
+    return { duration: t.time.durationMinutes, finish: t.time.earlyFinish, amount: a.costAmount };
+  }, ids);
+  await page.keyboard.press('F5');
+  const before = await result();
+  const row = page.locator(`[data-ops-assignment-row="${ids.assignmentId}"]`);
+  const amount = row.locator('input.assignment-units');
+  await expect(amount).toHaveValue(/^1250[.,]5(?:0)?$/);
+  expect(before).toMatchObject({ duration: 960, amount: 1250.5 });
+  await amount.fill('800');
+  await page.keyboard.press('Enter');
+  await expect.poll(result).toEqual({ ...before, amount: 800 });
+  await page.keyboard.press('F5');
+  expect(await result()).toEqual({ ...before, amount: 800 });
+  await page.keyboard.press('Control+z');
+  await expect.poll(result).toEqual(before);
+});

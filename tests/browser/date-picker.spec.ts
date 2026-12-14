@@ -11,6 +11,17 @@ const segments = (field: Locator) => field.getByRole('textbox');
 const focusInField = (field: Locator) => field.evaluate(el => el.contains(document.activeElement)
   && document.activeElement?.tagName === 'INPUT');
 
+async function clickWithoutNativeButtonFocus(button: Locator) {
+  await button.evaluate(el => {
+    document.body.addEventListener('mousedown', event => {
+      if (event.defaultPrevented || !el.contains(event.target as Node)) return;
+      event.preventDefault();
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }, { once: true });
+  });
+  await button.click();
+}
+
 const deadlineOf = (page: Page, id: string) => page.evaluate(
   taskId => window.__OPS__!.store.getState().tasks.find(t => t.id === taskId)!.deadline?.slice(0, 10) ?? null, id,
 );
@@ -36,11 +47,14 @@ test('datumkiezer in het eigenschappenpaneel: klikken, toetsen, typen, notatie e
   await expect.poll(() => focusedIso(page)).toBe('2026-11-18');
   await expect(day(page, '2026-11-18')).toHaveAttribute('aria-label', 'woensdag 18 november 2026');
   await expect(day(page, '2026-11-18').locator('xpath=..')).toHaveAttribute('aria-selected', 'true');
-  await picker(page).locator('[data-ops-date-picker-nav="next"]').click();
+  const nextMonth = picker(page).locator('[data-ops-date-picker-nav="next"]');
+  await clickWithoutNativeButtonFocus(nextMonth);
   await expect(title(page)).toHaveText('december 2026');
-  await picker(page).locator('[data-ops-date-picker-nav="previous"]').click();
+  await expect(nextMonth).toBeFocused();
+  await clickWithoutNativeButtonFocus(picker(page).locator('[data-ops-date-picker-nav="previous"]'));
   await expect(title(page)).toHaveText('november 2026');
-  await day(page, '2026-11-25').click();
+  expect(await deadlineOf(page, taskId)).toBe('2026-11-18');
+  await clickWithoutNativeButtonFocus(day(page, '2026-11-25'));
   await expect(picker(page)).toHaveCount(0);
   await expect.poll(() => deadlineOf(page, taskId)).toBe('2026-11-25');
   await expect(segments(field).nth(0)).toHaveValue('25');
@@ -199,6 +213,8 @@ test('datumkiezer in een tabelcel: kiezen legt de cel vast, Escape laat de edito
   const depth = (await state(page)).undoDepth;
   await page.keyboard.press('Alt+ArrowDown');
   await expect.poll(() => focusedIso(page)).toBe('2026-09-07');
+  await picker(page).locator('[data-ops-date-picker-nav="previous"]').click();
+  await expect(title(page)).toHaveText('August 2026');
   await page.keyboard.press('Escape');
   await expect(picker(page)).toHaveCount(0);
   await expect(input).toBeFocused();

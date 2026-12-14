@@ -15,7 +15,14 @@ const storage = {
 };
 g.localStorage = storage;
 g.sessionStorage = storage;
-installFakeRecoveryIndexedDb();
+let failRecentWrite = false;
+let recentWriteTransactions = 0;
+const fakeDb = installFakeRecoveryIndexedDb({
+  onTransaction: (mode) => { if (mode === 'readwrite') recentWriteTransactions++; },
+  onPut: (store) => {
+    if (store === 'recents' && failRecentWrite) throw new Error('Geen ruimte voor Recent');
+  },
+});
 
 const { createAppStoreContext } = await import('@/state/appStoreFactory');
 const { addRecent, loadRecents } = await import('@/services/fileAccess/recentFiles');
@@ -40,6 +47,39 @@ function documentState() {
   });
 }
 
+{
+  const key = 'open-planner-studio-recent-files';
+  const paths = ['C:\\Legacy\\Bouw.ifc', 'C:\\Legacy\\Grond.ifc'];
+  storage.setItem(key, JSON.stringify(paths));
+  failRecentWrite = true;
+  await loadRecents();
+  eq('#1435 de oude lijst blijft na een schrijffout', storage.getItem(key), JSON.stringify(paths));
+  eq('#1435 de mislukte batch heeft niets opgeslagen', fakeDb.store('recents', 'ops-recent-files').size, 0);
+  failRecentWrite = false;
+  const before = recentWriteTransactions;
+  eq('#1435 de herhaling bewaart beide namen in volgorde', (await loadRecents()).map(entry => entry.name), ['Bouw.ifc', 'Grond.ifc']);
+  eq('#1435 de oude lijst verdwijnt na de geslaagde migratie', storage.getItem(key), null);
+  eq('#1435 één transactie voor alle migratieregels', recentWriteTransactions - before, 1);
+  fakeDb.store('recents', 'ops-recent-files').clear();
+}
+
+{
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T09:00:00Z') });
+  const a = { kind: 'path', path: '/test/A.ifc' } as const;
+  const b = { kind: 'path', path: '/test/B.ifc' } as const;
+  await addRecent(a, 'A.ifc');
+  const next = await addRecent(b, 'B.ifc');
+  eq('#1446 tweede toevoeging in dezelfde milliseconde staat bovenaan', next.map(entry => entry.name), ['B.ifc', 'A.ifc']);
+  eq('#1446 volgorde blijft na herladen gelijk', (await loadRecents()).map(entry => entry.name), ['B.ifc', 'A.ifc']);
+  const c = { kind: 'path', path: '/test/C.ifc' } as const;
+  const d = { kind: 'path', path: '/test/D.ifc' } as const;
+  await Promise.all([addRecent(c, 'C.ifc'), addRecent(d, 'D.ifc')]);
+  eq('#1446 twee tegelijk aangevraagde toevoegingen blijven in volgorde', (await loadRecents()).map(entry => entry.name),
+    ['D.ifc', 'C.ifc', 'B.ifc', 'A.ifc']);
+  mock.timers.reset();
+  fakeDb.store('recents', 'ops-recent-files').clear();
+}
+
 S().newProject();
 S().setProject({ name: 'Źródło Łódź', startDate: '2026-01-05' });
 S().addTask({ name: 'Zażółć gęślą jaźń' });
@@ -53,7 +93,7 @@ win.__TAURI_INTERNALS__ = {
     }
     reads.push([cmd, args.path]);
     if (failure !== null) throw failure;
-    return new TextEncoder().encode(ifc);
+    return new TextEncoder().encode(`\uFEFF${ifc}`);
   },
 };
 
@@ -61,7 +101,7 @@ mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T09:00:00Z') });
 for (const pristine of [true, false]) {
   S().newProject();
   if (!pristine) S().addTask({ name: 'Bestaand onopgeslagen werk' });
-  for (const extension of ['ifc', 'mpp']) {
+  for (const extension of ['ifc', 'mpp', 'xml']) {
     const path = `D:\\Budowy Łódź\\Zażółć gęślą jaźń.${extension}`;
     for (const reason of [
       `failed to open file at path: ${path}: The system cannot find the file specified. (os error 2)`,
@@ -84,7 +124,7 @@ for (const pristine of [true, false]) {
       eq(`${label}: recente lijst behouden`, S().recentFiles, recentsBefore);
       eq(`${label}: ook na herladen behouden`, await loadRecents(), recentsBefore);
       eq(`${label}: ongewijzigd Windows-pad en juiste leesroute`, reads.at(-1),
-        [extension === 'mpp' ? 'plugin:fs|read_file' : 'plugin:fs|read_text_file', path]);
+        [extension === 'xml' ? 'plugin:fs|read_text_file' : 'plugin:fs|read_file', path]);
     }
   }
 }

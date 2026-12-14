@@ -24,8 +24,7 @@ ook op alleen haar start meetellen.
   en een plaatshouder 0 zou "niets verschuift" beweren. `RecordedDatesState.shifted` en `shiftedTaskIds` zijn daarom
   optioneel en worden samen gezet (`applyRecordedDatesOnLoad`, `recountShiftedAfterLibraryRefresh`,
   `minuteModelTransition`; de tweede wist ze samen bij een fout van de berekening). Een slapend hersteld document
-  (`applyRestoredRecordedMode`) is niet berekend en heeft ze eerst niet; een verversing uit de bibliotheek
-  (`recountShiftedAfterLibraryRefresh`) kan ze daarna alsnog vullen. Zolang ze ontbreken, toont
+  in de modus wordt berekend zoals het actieve (ADR 0831) en heeft ze dus ook. Zolang ze ontbreken, toont
   `RecordedDatesNotice` de tekst zonder aantal en geeft `recordedTaskWillShift` `undefined`, zodat het
   eigenschappenpaneel er niets over zegt. Wat aan `times` hangt (de export, de kolommen "niet vastgelegd", de
   markering) werkt dan gewoon. De lijst per taak is een eigenaarsbesluit van 2026-10-17.

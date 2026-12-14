@@ -34,7 +34,8 @@ function inputs(context: AppStoreContext): DistributionDocInput[] {
       docId: document.id, title: p.project.name, companyId: p.project.companyId ?? null,
       tasks: p.tasks, sequences: p.sequences, resources: p.resources, assignments: p.assignments,
       calendar: p.calendar, calendars: p.calendars, scheduleStale: p.scheduleStale,
-      loadOptions: solveInput.options.schedulingOptions, solveInput, levelInput: solveInput,
+      loadOptions: solveInput.options.schedulingOptions, statusDate: p.project.statusDate,
+      remainingStartByTaskId: p.cpmResult?.remainingStartByTaskId, solveInput, levelInput: solveInput,
       rank: index + 1, pinned: false, datesAsRecorded: p.datesAsRecorded, ceilingWorkdays: null,
     };
   });
@@ -161,8 +162,7 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) {
             const beforeTasks = inputs(context).map(doc => JSON.stringify(doc.tasks));
             const before = occupancy(context);
             const total = before.docs.reduce((sum, doc) => sum + (doc.dailyLoad['2026-06-01'] ?? 0), 0);
-            const expectedLoad = complete || (profile === 'msproject' && progressMode === 'RETAINED_LOGIC') ? 2 : 1.5;
-            assert.equal(total, expectedLoad, `de uitgangslast is werkelijk 2 of 1,5 op capaciteit één: ${JSON.stringify({
+            assert.equal(total, 2, `de uitgangslast is werkelijk 2 op capaciteit één, ook met het gedane werk van een gestarte taak: ${JSON.stringify({
               time: payload(context, fixed.docId).tasks[0].time, assignments: payload(context, fixed.docId).assignments,
             })}`);
             const docs = inputs(context);

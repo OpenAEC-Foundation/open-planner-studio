@@ -1,4 +1,4 @@
-import type { XerReadResult } from './xerReader';
+import type { XerReadResult } from './xerReadResultTypes';
 import type {
   MultiDocumentImport,
   XerBaselineFallbackReason,

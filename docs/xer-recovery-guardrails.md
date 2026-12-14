@@ -38,8 +38,9 @@ publiceren.
   Iedere `kind: 'manifest'`-record en iedere canonieke manifestsleutel is kandidaat voor dezelfde
   controle bij lezen, schrijven, wissen, uitstellen en blobbeheer. Een afwijkende sleutel of een
   gezonde eerste kandidaat geeft geen uitzondering. Een andere ondersteunde generatie verloopt
-  als haar manifest ouder is dan 7 dagen of ontbreekt. Onbekende kandidaten en hun sessies blijven
-  behouden; zolang er één is, worden geen vreemde records of gedeelde archiefblobs opgeruimd.
+  als haar manifest ouder is dan 7 dagen of ontbreekt. Een door dit tabblad uitgestelde generatie
+  blijft tijdens de schrijfrondes beschikbaar. Onbekende kandidaten en hun sessies blijven behouden;
+  zolang er één is, worden geen vreemde records of gedeelde archiefblobs opgeruimd.
   De eigen ondersteunde herstelset kan wel worden bijgewerkt.
 - De SHA-256 van het bronarchief wordt bij openen en bij herstel vooraf native berekend
   (`precomputeSha256`, `crypto.subtle`; pure JS alleen als terugval). Zelfde algoritme, dus dezelfde
@@ -52,7 +53,7 @@ publiceren.
   blijven eveneens leesbaar; schema 2 wordt in een koud proces via
   `readIFCWithXerReconstruction` uit uitsluitend de opgeslagen bronbytes herbouwd.
 - De leespoort ondersteunt manifestversies 1–5 en de historische versieloze webvorm met `docIds`.
-  Met de experimentele instelling `ifcx` aan leest ze ook versie 6 voor planningen bij een IFCX-model.
+  Versie 6 leest ze ook, voor planningen bij een IFCX-model.
   Documentidentiteiten moeten binnen elk manifest uniek zijn, ook in `docIds`; een duplicaat kan
   anders twee snapshots tot één geopend document reduceren. Onbekende/ongeldige manifesten blokkeren
   lezen en latere mutaties van die herstelset, met één blijvende sessiemelding. De bestaande
@@ -60,8 +61,8 @@ publiceren.
   onparseerbaar manifest blijft tegen schrijven en opruimen beschermd.
 - Crashherstel zet "datums zoals opgeslagen" terug uit die metadata — niet uit een heuristiek over
   de opgeslagen datums, en voor ALLE herstelde documenten, ook de slapende. Een slapend document
-  wordt bewust niet doorgerekend en krijgt daarom de modus zonder verschiltellertje (zie
-  `applyRestoredRecordedMode`).
+  in de modus gaat door dezelfde code als het actieve: eerst berekenen, dan de vastlegging
+  (`restoredPayload` in `documentSlice.ts`, ADR 0831).
 - De OZB-corpusfixture opent en herstelt twaalf niet-lege documenten. Eén edit herschrijft daarvan
   slechts één IFC-snapshot. De rehab-fixture herstelt haar bronbytes checksum-exact.
 

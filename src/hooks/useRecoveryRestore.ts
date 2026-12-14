@@ -7,14 +7,18 @@ import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import type { RecoveryEntry } from '@/components/dialogs/RecoveryDialog';
 import { type RecoveryDocInput } from '@/state/documentContract';
-import { loadRecovery, clearRecovery, holdRecoveryForLater } from '@/services/recovery/recoveryStore';
+import { loadRecovery, clearRecovery, holdRecoveryForLater, retainRestoredRecovery } from '@/services/recovery/recoveryStore';
+import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { remnantNotices } from '@/state/ownFileReplace';
 import { settlePendingReplaces } from '@/services/fileAccess/replaceRecords';
+import { errorText } from '@/utils/errors';
 
 export interface RecoveryState {
   entries: RecoveryEntry[];
+  discarding: boolean;
+  discardError: string | null;
   onRestore: () => void;
   onDiscard: () => void;
   onClose: () => void;
@@ -83,23 +87,27 @@ export function useRecoveryRestore(): RecoveryRestore {
           }
         }
 
-        if (entries.length === 0 && failed === 0) {
-          await clearRecovery();
-          finish();
-          return;
-        }
-
+        let actionPending = false;
         setRecovery({
           entries,
+          discarding: false,
+          discardError: null,
           onRestore: () => {
+            if (actionPending) return;
+            actionPending = true;
             void (async () => {
+              let restoredAny = false;
               try {
                 const skipped = restored.length > 0
                   ? useAppStore.getState().restoreDocuments(restored, loaded.activeDocumentId).skippedIds
                   : [];
                 setRecovery(null);
-                if (failed === 0 && skipped.length === 0) await clearRecovery();
-                else await holdRecoveryForLater(restored.filter(doc => !skipped.includes(doc.id)).map(doc => doc.id));
+                restoredAny = restored.length > skipped.length;
+                const accepted = restored.filter(doc => !skipped.includes(doc.id));
+                const acceptedIds = new Set(accepted.map(doc => doc.id));
+                const loadedSourceIds = new Set(accepted.filter(doc => doc.sourceRestored).map(doc => doc.id));
+                await retainRestoredRecovery(loaded.docs.filter(doc => acceptedIds.has(doc.id)),
+                  failed === 0 && skipped.length === 0 ? 'complete' : 'partial', loadedSourceIds);
               } catch (err) {
                 console.error('Recovery: herstellen mislukt — snapshots blijven staan:', err);
                 if (!notifyRecoveryError(err, useAppStore.getState().notify)) useAppStore.getState().notify({
@@ -115,19 +123,26 @@ export function useRecoveryRestore(): RecoveryRestore {
               } finally {
                 setRecovery(null);
                 finish();
+                if (restoredAny) void flushRecoveryNow().catch(() => {});
               }
             })();
           },
           onDiscard: () => {
-            void clearRecovery().catch((err: unknown) => {
-              if (!notifyRecoveryError(err, useAppStore.getState().notify)) {
-                console.error('Recovery: verwerpen mislukt:', err);
-              }
+            if (actionPending) return;
+            actionPending = true;
+            setRecovery(current => current && { ...current, discarding: true, discardError: null });
+            void clearRecovery().then(() => {
+              setRecovery(null);
+              finish();
+            }, (err: unknown) => {
+              actionPending = false;
+              if (!notifyRecoveryError(err, useAppStore.getState().notify)) console.error('Recovery: verwerpen mislukt:', err);
+              setRecovery(current => current && { ...current, discarding: false, discardError: errorText(err) });
             });
-            setRecovery(null);
-            finish();
           },
           onClose: () => {
+            if (actionPending) return;
+            actionPending = true;
             setRecovery(null);
             void holdRecoveryForLater()
               .catch((err: unknown) => {

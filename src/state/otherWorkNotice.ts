@@ -11,6 +11,7 @@ import { matchContoursToAssignments } from '@/engine/contour/contourEngine';
 import { contourSiblings, costResourceIds, resourceDrivesDuration } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { taskCalendarHoursPerDay } from '@/utils/taskDefaults';
+import { effectiveDurationDisplay, profileCountsWorkdays } from '@/utils/taskDuration';
 
 export const OTHER_WORK_NOTICE_KEY = 'other-work-changed';
 
@@ -82,7 +83,7 @@ export function notifyOtherWorkChanged(store: NoticeStore, edit: AssignmentEdit 
   const durationChanged = t.scheduleDuration !== was.time.scheduleDuration || t.durationMinutes !== was.time.durationMinutes;
   const head: Pick<NotifyInput, 'messageKey' | 'params' | 'numberParams'> = !durationChanged
     ? { messageKey: 'notifications.otherWork.durationSame' }
-    : isHourTask(t)
+    : isHourTask(t) && effectiveDurationDisplay(state.ui.durationDisplay, profileCountsWorkdays(state.project)) !== 'days'
       ? { messageKey: 'notifications.otherWork.durationHours', params: { count: t.durationMinutes / 60 }, numberParams: { hours: t.durationMinutes / 60 } }
       : { messageKey: 'notifications.otherWork.durationDays', params: { count: t.scheduleDuration }, numberParams: { days: t.scheduleDuration } };
   state.notify({

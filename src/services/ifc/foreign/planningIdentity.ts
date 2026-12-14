@@ -43,13 +43,25 @@ export function planningIdentities(input: ImportResult) {
   return { resource, calendar, guids };
 }
 
-export function planningIdentityInput<T extends ImportResult>(input: T): T {
+export function planningIdentityInput<T extends ImportResult>(input: T, purpose?: 'number-check'): T {
   const ids = planningIdentities(input);
-  return withRenamedPlanningIds(input, {
+  const normalized = withRenamedPlanningIds(input, {
     resource: id => ids.resource.get(id) ?? id,
     calendar: id => ids.calendar.get(id) ?? id,
     ifcGlobalIds: ids.guids,
   });
+  if (purpose !== 'number-check') return normalized;
+  const guids = normalized.sequences.map(sequence => {
+    const key = ifcObjectSeed('seq', sequence.id);
+    return normalized.ifcGlobalIds?.[key] ?? ifcGuid128(key);
+  });
+  const seen = new Set<string>(), shared = new Set<string>();
+  for (const guid of guids) {
+    if (seen.has(guid)) shared.add(guid);
+    seen.add(guid);
+  }
+  return { ...normalized,
+    sequences: normalized.sequences.map((sequence, i) => shared.has(guids[i]) ? sequence : { ...sequence, id: `seq-ifc-${guids[i]}` }) };
 }
 
 interface PlanningIdRenames {

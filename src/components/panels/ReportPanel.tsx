@@ -13,7 +13,7 @@ import { saveBytesDialog } from '@/services/fileAccess';
 import { describeVectorFallback } from '@/services/print/exportGanttReportPdf';
 import {
   patchReportSettings, reportFontKey, TABLE_REPORT_TYPES,
-  type ReportPaperSize, type ReportOrientation, type ReportType, type TableReportOptions,
+  type ReportOrientation, type ReportType, type TableReportOptions,
 } from '@/utils/reportSettings';
 import { reportFontStyle, TableReportView } from './reports/TableReportView';
 import { TableReportOptionsBlock } from './reports/TableReportOptionsBlock';
@@ -30,6 +30,7 @@ import type { TFunction } from 'i18next';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { useReportSettings } from '@/hooks/useReportSettings';
+import type { PaperSize } from '@/services/print/paperSizes';
 
 function buildMilestoneColumns(t: TFunction<'report'>, taskDate: TaskIdDateText): PdfTableColumn<MilestoneRow>[] {
   return [
@@ -109,7 +110,7 @@ export function ReportPanel() {
   const reportFontLoadKey = reportFontKey(reportSettings);
   useEffect(() => { void ensureReportFontLoaded(reportFontFamily); }, [reportFontFamily, reportFontLoadKey]);
   const patchTableOptions = useCallback((patch: Partial<TableReportOptions>) => { patchReportSettings({ tableReports: patch }); }, []);
-  const setPaperSize = useCallback((v: ReportPaperSize) => { patchReportSettings({ paperSize: v }); }, []);
+  const setPaperSize = useCallback((v: PaperSize) => { patchReportSettings({ paperSize: v }); }, []);
   const setOrientation = useCallback((v: ReportOrientation) => { patchReportSettings({ orientation: v }); }, []);
   const setReportFontFamily = useCallback((v: ReportFontChoice) => { patchReportSettings({ reportFontFamily: v }); }, []);
   const chooseReportType = useCallback((next: ReportType) => { patchReportSettings({ reportType: next }); }, []);
@@ -172,7 +173,6 @@ export function ReportPanel() {
     }
     setExportError(null);
 
-    const lowerPaper = paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1';
     const exportBaseDir: 'ltr' | 'rtl' = RTL_LOCALES.includes(locale as Locale) ? 'rtl' : 'ltr';
 
     await ensureReportFontLoaded(reportFontFamily);
@@ -213,7 +213,7 @@ export function ReportPanel() {
         });
 
       return paginateCanvasToPdfBytes(shot, {
-        paperSize: lowerPaper,
+        paperSize,
         orientation,
         mode: 'fit-width',
         logicalWidth: node.offsetWidth,
@@ -231,7 +231,7 @@ export function ReportPanel() {
         loadVectorFonts(),
       ]);
       const vectorOpts = {
-        paperSize: lowerPaper, orientation, mode: 'fit-width', baseDir: exportBaseDir, subsetFont, fallbackFonts: fonts.fallbackFonts,
+        paperSize, orientation, mode: 'fit-width', baseDir: exportBaseDir, subsetFont, fallbackFonts: fonts.fallbackFonts,
       } as const;
 
       const headerMetrics = await loadReportTextMetrics(reportFontFamily, exportBaseDir);
@@ -371,7 +371,7 @@ export function ReportPanel() {
                 {varianceResult.projectEndDelta !== undefined && (
                   <>
                     <span className="text-text-secondary col-span-2 mt-1" style={{ color: varianceResult.projectEndDelta > 0 ? '#DC2626' : 'var(--theme-text-dim)' }}>
-                      {t('variance.projectEndDelta', { delta: varianceResult.projectEndDelta > 0 ? `+${varianceResult.projectEndDelta}` : `${varianceResult.projectEndDelta}` })}
+                      {t('variance.projectEndDelta', { count: Math.abs(varianceResult.projectEndDelta), delta: fmtDelta(varianceResult.projectEndDelta, locale) })}
                     </span>
                   </>
                 )}
@@ -404,7 +404,7 @@ export function ReportPanel() {
             className="px-4 py-2 bg-accent text-accent-on rounded-lg hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-small leading-4 font-medium"
             style={{ boxShadow: 'var(--shadow-glow)' }}
           >
-            {t('exportPDF', { defaultValue: 'Exporteer PDF' })}
+            {t('studio.export.button')}
           </button>
           {exportError && (
             <div className="text-small leading-4" style={{ color: 'var(--error)' }} role="alert">

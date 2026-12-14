@@ -34,7 +34,7 @@ The built app (desktop and the web version on the site) also blocks a number of 
 
 **Ctrl+C** — *Copy*: copies the selected tasks. Only with a selection. Not in a dialog. Not in *File*, not on the *Report* and *IFC* tabs and not while the full resource panel is open. In the task grid Ctrl+C copies the selected cells, and also the tasks of those cells, so you can paste them into another plan.
 
-**Ctrl+V** — *Paste*: pastes copied tasks. Not in a dialog. Not in *File*, not on the *Report* and *IFC* tabs and not while the full resource panel is open, because the task list is not in view there. In the task grid it pastes the cells. If you copied in the task grid of another plan, it pastes those tasks.
+**Ctrl+V** — *Paste*: pastes copied tasks. Not in a dialog. Not in *File*, not on the *Report* and *IFC* tabs and not while the full resource panel is open, because the task list is not in view there. In the task grid it pastes the cells; on the grey *New task* row, or with more rows than there are tasks from the cursor down, it turns the extra rows into new tasks. If you copied in the task grid of another plan, it pastes those tasks.
 
 **Ctrl+Z** — *Undo*. Not in a dialog: close the window first.
 

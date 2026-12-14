@@ -1,3 +1,5 @@
+import { createSerialQueue } from '@/services/asyncUtil';
+import { withRetry } from '@/services/asyncRetry';
 import { siteHostSettings, type SiteHostSettings } from './siteHostPreferences';
 import { HOST_PERSISTED_KEYS, isHostPersistedKey } from './siteHostSettingKeys';
 
@@ -76,13 +78,12 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
   const listeners = new Set<(event: HostSettingsEvent) => void>();
   let isDelayed = false;
   let inFlight = false;
-  let retries = 0;
   let flushTimer: unknown = null;
   let delayTimer: unknown = null;
   let retryTimer: unknown = null;
   let pendingApplied: LateSettingsApplied | null = null;
   let settleStart: ((outcome: HydrateOutcome) => void) | null = null;
-  let chain: Promise<void> = Promise.resolve();
+  const flushQueue = createSerialQueue();
 
   const emit = (event: HostSettingsEvent) => {
     for (const listener of [...listeners]) {
@@ -245,19 +246,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     finishStart('geladen');
   };
 
-  const onFailure = (error: unknown) => {
-    if (phase !== 'reading') return;
-    if (retries >= MAX_RETRIES) {
-      stop(false, 'Instellingen van de host niet gelezen, ook niet na herhalen; ze worden deze sessie niet bij de host bewaard', error);
-      return;
-    }
-    deps.warn('Instellingen van de host niet gelezen; de tool probeert het later opnieuw', error);
-    markDelayed('fout');
-    retries++;
-    retryTimer = deps.setTimer(() => { retryTimer = null; attempt(); }, RETRY_DELAY_MS);
-  };
-
-  const attempt = () => {
+  const attemptOnce = async (): Promise<void> => {
     const host = activeHost;
     if (phase !== 'reading' || inFlight || !host) return;
     inFlight = true;
@@ -265,16 +254,33 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
     for (const request of requests) {
       request.catch(() => { if (phase === 'reading') markDelayed('fout'); });
     }
-    void Promise.allSettled(requests).then(results => {
-      inFlight = false;
-      let values: Map<string, string | null>;
-      try {
-        values = toValues(results);
-      } catch (error) {
-        onFailure(error);
-        return;
+    const results = await Promise.allSettled(requests);
+    inFlight = false;
+    const values = toValues(results);
+    onAnswer(host, values);
+  };
+
+  const attempt = () => {
+    void withRetry(attemptOnce, {
+      retries: MAX_RETRIES,
+      delayMs: RETRY_DELAY_MS,
+      setTimer: (fn, ms) => {
+        const handle = deps.setTimer(() => {
+          if (retryTimer === handle) retryTimer = null;
+          fn();
+        }, ms);
+        retryTimer = handle;
+        return handle;
+      },
+      shouldRetry: () => phase === 'reading',
+      onRetry: (error) => {
+        deps.warn('Instellingen van de host niet gelezen; de tool probeert het later opnieuw', error);
+        markDelayed('fout');
+      },
+    }).catch((error) => {
+      if (phase === 'reading') {
+        stop(false, 'Instellingen van de host niet gelezen, ook niet na herhalen; ze worden deze sessie niet bij de host bewaard', error);
       }
-      onAnswer(host, values);
     });
   };
 
@@ -292,7 +298,7 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
 
   const flush = (): Promise<void> => {
     clear(flushTimer); flushTimer = null;
-    chain = chain.then(async () => {
+    return flushQueue.run(async () => {
       const host = activeHost;
       if (phase !== 'synced' || !host || deps.host() !== host) return;
       const storage = deps.storage();
@@ -320,7 +326,6 @@ export function createHostSettingsSync(deps: HostSettingsSyncDeps): HostSettings
         } catch { }
       }
     });
-    return chain;
   };
 
   const hydrate = (timeoutMs = HYDRATE_TIMEOUT_MS): Promise<HydrateOutcome> => {

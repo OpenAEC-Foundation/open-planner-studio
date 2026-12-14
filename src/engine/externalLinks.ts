@@ -27,7 +27,10 @@ interface RefreshResult {
   refreshed: number;
   missing: number;
   changed: boolean;
+  matchedLinks: MatchedExternalLink[];
 }
+
+export type MatchedExternalLink = readonly [taskId: string, linkId: string];
 
 type ExternalSourceMatchScope = 'project-or-path' | 'file-path' | 'project-without-path' | 'site-file';
 
@@ -111,6 +114,7 @@ export function linkMatchesSource(
     return !link.sourceRef.filePath && !!link.sourceRef.projectId && link.sourceRef.projectId === source.projectId;
   }
   if (matchScope === 'project-or-path'
+    && !link.sourceRef.filePath
     && link.sourceRef.projectId
     && link.sourceRef.projectId === source.projectId) return true;
   if (!link.sourceRef.filePath || !source.filePath) return false;
@@ -137,18 +141,20 @@ export function refreshExternalAnchors(
   tasks: Task[],
   source: ExternalSourceDoc,
   matchScope: ExternalSourceMatchScope = 'project-or-path',
-  skip?: (link: ExternalLink) => boolean,
+  skip?: (link: ExternalLink, taskId: string) => boolean,
 ): RefreshResult {
   const srcById = new Map(source.tasks.map((t) => [t.id, t]));
   let refreshed = 0;
   let missing = 0;
   let anyChanged = false;
+  const matchedLinks: MatchedExternalLink[] = [];
 
   const outTasks = tasks.map((task) => {
     if (!task.externalLinks || task.externalLinks.length === 0) return task;
     let taskChanged = false;
     const links = task.externalLinks.map((link): ExternalLink => {
-      if (skip?.(link) || !linkMatchesSource(link, source, matchScope)) return link;
+      if (!linkMatchesSource(link, source, matchScope) || skip?.(link, task.id)) return link;
+      matchedLinks.push([task.id, link.id]);
 
       const srcTask = srcById.get(link.sourceRef.taskId);
       if (!srcTask) {
@@ -196,13 +202,15 @@ export function refreshExternalAnchors(
     return { ...task, externalLinks: links };
   });
 
-  return { tasks: anyChanged ? outTasks : tasks, refreshed, missing, changed: anyChanged };
+  return { tasks: anyChanged ? outTasks : tasks, refreshed, missing, changed: anyChanged, matchedLinks };
 }
 
 export function refreshFromSources(
   tasks: Task[],
   sources: readonly ExternalSourceDoc[],
   readPaths?: ReadonlySet<string>,
+  canApply: (source: ExternalSourceDoc) => boolean = () => true,
+  skipLink?: (link: ExternalLink, taskId: string) => boolean,
 ): RefreshResult {
   const pathsByProjectId = new Map<string, Set<string>>();
   for (const source of sources) {
@@ -228,20 +236,23 @@ export function refreshFromSources(
   let refreshed = 0;
   let missing = 0;
   let changed = false;
+  const matchedLinks: MatchedExternalLink[] = [];
   for (const source of sources) {
+    if (!canApply(source)) continue;
     const result = refreshExternalAnchors(
       out,
       source,
       externalSourceScope(source) !== 'file-path' ? externalSourceScope(source)
         : ambiguousProjectIds.has(source.projectId.trim()) ? 'file-path' : 'project-or-path',
-      skip,
+      (link, taskId) => !!skip?.(link) || !!skipLink?.(link, taskId),
     );
     out = result.tasks;
     refreshed += result.refreshed;
     missing += result.missing;
+    for (const match of result.matchedLinks) matchedLinks.push(match);
     if (result.changed) changed = true;
   }
-  return { tasks: out, refreshed, missing, changed };
+  return { tasks: out, refreshed, missing, changed, matchedLinks };
 }
 
 type ExternalAnchorProvenance =

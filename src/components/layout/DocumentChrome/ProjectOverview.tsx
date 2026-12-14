@@ -1,13 +1,15 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
+import { useDisplayDate } from '@/hooks/displayDate';
 import { useAppStore } from '@/state/appStore';
 import { useDocumentCards, useDocumentActions, type DocumentCard } from './useDocumentCards';
 import { projectOverviewCloseButtonId, projectOverviewCloseFocusTarget } from './projectOverviewFocus';
 import './DocumentChrome.css';
 
 export function ProjectOverview() {
-  const { t } = useTranslation('common');
+  const { t, i18n } = useTranslation(['common', 'menu']);
+  const dd = useDisplayDate();
   const open = useAppStore((s) => s.ui.showProjectOverview);
   const cards = useDocumentCards(open);
   const { switchTo, closeWithGuard, chooseNewOrOpenProject, closeOverview } = useDocumentActions();
@@ -45,6 +47,7 @@ export function ProjectOverview() {
 
   if (!open) return null;
 
+  const percent = new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1 });
   const onCard = (card: DocumentCard) => {
     if (!card.isActive) switchTo(card.id);
     closeOverview();
@@ -58,7 +61,7 @@ export function ProjectOverview() {
         position: 'absolute', inset: 0, zIndex: 70,
         background: 'rgba(15,16,20,0.72)', backdropFilter: 'blur(3px)',
         display: 'flex', flexDirection: 'column', alignItems: 'center',
-        paddingTop: 84, animation: 'ops-fade 0.12s ease-out',
+        paddingBlock: 'min(10vh, 84px) 24px', overflowY: 'auto', animation: 'ops-fade 0.12s ease-out',
       }}
     >
       <div onClick={(e) => e.stopPropagation()} style={{ width: 760, maxWidth: '92%' }}>
@@ -68,7 +71,7 @@ export function ProjectOverview() {
               {t('documents.overviewTitle')}
             </span>
             <span className="!text-body" style={{ color: 'rgba(255,255,255,0.55)' }}>
-              {t('documents.openBadge', { count: cards.length })} · {t('documents.switchHint')}
+              {t('documents.openBadge', { count: cards.length })} · {t('documents.live')} · {t('documents.switchHint')}
             </span>
           </div>
           <button
@@ -86,7 +89,7 @@ export function ProjectOverview() {
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: 12 }}>
           {cards.map((card) => (
             <div
               key={card.id}
@@ -144,6 +147,13 @@ export function ProjectOverview() {
                 </button>
               </div>
 
+              <div className="flex flex-wrap items-baseline justify-between gap-2 ms-2 mb-2 text-body tabular-nums">
+                <strong>{t('documents.progress', { percent: card.completion === undefined ? '—' : percent.format(card.completion) })}</strong>
+                <span className="text-text-secondary">
+                  {t('menu:ribbon.statusDateValue', { date: (card.showStatusTime ? dd.dateTime : dd.date)(card.statusDate) || '—' })}
+                </span>
+              </div>
+
               <div style={{
                 position: 'relative', height: 104, background: 'var(--theme-bg)',
                 border: '1px solid var(--theme-border-light)', borderRadius: 'var(--radius-md)',
@@ -160,8 +170,13 @@ export function ProjectOverview() {
               <div className="!text-body" style={{ display: 'flex', gap: 14, marginTop: 11, paddingLeft: 6, color: 'var(--theme-text-dim)' }}>
                 <span><b style={{ color: 'var(--theme-text)', fontWeight: 600 }}>{card.taskCount}</b> {t('documents.tasksWord')}</span>
                 <span><b style={{ color: 'var(--theme-critical-text)', fontWeight: 600 }}>{card.criticalCount}</b> {t('documents.criticalWord')}</span>
-                {card.endDate && <span style={{ marginLeft: 'auto', color: 'var(--theme-text-muted)' }}>{card.endDate}</span>}
+                {card.endDate && <span style={{ marginLeft: 'auto', color: 'var(--theme-text-muted)' }}>{t('menu:status.end')} {dd.dateTime(card.endDate)}</span>}
               </div>
+              {card.scheduleStale && (
+                <div className="flex items-center gap-1 mt-1 ms-2 text-body" style={{ color: 'var(--theme-warning-text)' }}>
+                  <Icon id="status.warning" size={13} />{t('menu:status.scheduleStale')}
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -86,9 +86,9 @@ export function CurveChartView({ spec }: { spec: CurveChartSpec }) {
           </span>
         ))}
       </div>
-      {spec.footnote && (
-        <div className="text-small leading-4 mt-1" style={{ color: 'var(--theme-text-muted)' }}>{spec.footnote}</div>
-      )}
+      {spec.footnotes?.map((footnote, i) => (
+        <div key={i} className={`text-small leading-4${i === 0 ? ' mt-1' : ''}`} style={{ color: 'var(--theme-text-muted)' }}>{footnote}</div>
+      ))}
     </div>
   );
 }

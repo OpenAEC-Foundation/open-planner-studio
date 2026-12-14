@@ -1,41 +1,16 @@
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { applyForeignRule, type ForeignChange, type RestoredForeignPiece } from './changeList';
-import type { ElementLink } from './elementLinks';
 import { pieceReferences, pieceRefs, renumberedPiece, withoutReferences } from './foreignReferences';
 import {
   CONTROL, formatRefs, NESTS, refList, refOf, relArgs, setArgs, SINGLE_MEMBERSHIP, type OwnLine,
 } from './ownLine';
-import type { OutLine } from './lossCheck';
+import type { OutLine } from './outLine';
 import { OWNED_BY_TABLE, type SourcePieceSlots } from './sourceSlots';
 import { sourceEntity, sourceSlotArgs } from './sourceSlotWrite';
 import { skipBlank, splitStepArgs } from './stepScanner';
 
-interface DetachedPiece {
-  readonly bytes: Uint8Array;
-  readonly objects: ReadonlyMap<number, string>;
-  readonly at?: number;
-}
-
-export interface DetachedObject {
-  readonly slots?: SourcePieceSlots;
-  readonly links?: readonly ElementLink[];
-}
-
-interface DetachedRelation {
-  readonly type: string;
-  readonly relating: string;
-  readonly members: readonly string[];
-  readonly slots: SourcePieceSlots;
-}
-
-export interface Detached {
-  readonly pieces: ReadonlyMap<number, DetachedPiece>;
-  readonly objects: ReadonlyMap<string, DetachedObject>;
-  readonly relations: ReadonlyMap<string, DetachedRelation>;
-}
-
-type PieceTarget = { readonly seed: string } | { readonly piece: number } | { readonly source: number };
-
+import type { PieceTarget, DetachedPiece, DetachedObject, DetachedRelation, Detached } from './detachedTypes';
+export type { DetachedObject, Detached } from './detachedTypes';
 interface RestorablePiece {
   readonly key: number;
   readonly bytes: Uint8Array;
@@ -100,10 +75,9 @@ interface RestoredOutput {
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, k) => byte === b[k]);
 
 export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: (seed: string) => number | undefined,
-  firstNewId: number, source: SourceView): RestoredOutput {
+  nextId: () => number, source: SourceView): RestoredOutput {
   const placed = new Map<number, number>();
-  let next = firstNewId;
-  for (const piece of pieces) placed.set(piece.key, piece.at ?? next++);
+  for (const piece of pieces) placed.set(piece.key, piece.at ?? nextId());
   const inPlace = new Map<number, Uint8Array>(), appended: Uint8Array[] = [], entries: RestoredForeignPiece[] = [];
   for (const piece of pieces) {
     const id = placed.get(piece.key)!;
@@ -298,7 +272,10 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   for (const [key, piece] of input.previous?.pieces ?? []) {
     const at = input.placed.get(key);
     if (restorable.get(key)?.complete && at !== undefined) continue;
-    pieces.set(key, { bytes: piece.bytes, objects: piece.objects, ...(at !== undefined ? { at } : {}) });
+    pieces.set(key, {
+      bytes: piece.bytes, objects: piece.objects,
+      ...(at !== undefined ? { at } : {}),
+    });
   }
   const known = new Set<number>();
   for (const [key, piece] of input.previous?.pieces ?? []) {
@@ -313,7 +290,10 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
       const seed = input.objectOf(ref);
       if (seed !== undefined) objects.set(ref, seed);
     }
-    pieces.set(change.id, { bytes: change.oldBytes, objects, ...(change.kind === 'gewijzigd' ? { at: change.id } : {}) });
+    pieces.set(change.id, {
+      bytes: change.oldBytes, objects,
+      ...(change.kind === 'gewijzigd' ? { at: change.id } : {}),
+    });
   }
   const objects = new Map<string, DetachedObject>();
   for (const [seed, object] of input.previous?.objects ?? []) if (!input.present(seed)) objects.set(seed, object);

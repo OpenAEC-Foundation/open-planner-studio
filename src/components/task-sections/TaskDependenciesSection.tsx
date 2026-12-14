@@ -6,6 +6,7 @@ import { Task } from '@/types/task';
 import { RelationSentence, relationSentenceName } from '@/components/common/RelationSentence';
 import { Select } from '@/components/common/Select';
 import { SequenceLagInput } from '@/components/common/SequenceLagInput';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import { HoverTooltip } from '@/components/canvas/HoverTooltip';
 import { TaskTooltipContent } from '@/components/canvas/TaskTooltipContent';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
@@ -50,6 +51,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
   const updateSequence = useAppStore(s => s.updateSequence);
   const removeSequence = useAppStore(s => s.removeSequence);
   const focusOnTask = useAppStore(s => s.focusOnTask);
+  const lagShown = useLagShown();
   const stepTargets = useMemo(() => ({
     predecessor: relationStepTarget({ tasks, sequences, cpmResult }, taskId, 'predecessor'),
     successor: relationStepTarget({ tasks, sequences, cpmResult }, taskId, 'successor'),
@@ -265,6 +267,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
             </span>
             <SequenceLagInput
               seq={seq}
+              shown={lagShown.internal(seq)}
               title={t('properties.lag')}
               className="dependency-lag-field input !w-full !text-small !px-1 !py-0.5 text-right"
               onCommit={patch => updateSequence(seq.id, patch)}
@@ -416,6 +419,7 @@ export function TaskDependenciesSection({ taskId, interactive = true }: { taskId
             </span>
             <SequenceLagInput
               seq={draftSequence}
+              shown={lagShown.internal(draftSequence)}
               title={t('properties.lag')}
               className="dependency-lag-field input !w-full !text-small !px-1 !py-0.5 text-right"
               onCommit={patch => setDraft(current => (current ? { ...current, lag: patch } : current))}

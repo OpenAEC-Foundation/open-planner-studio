@@ -71,6 +71,24 @@ test('productie-benchmark: alleen expliciete brug telt echte primary/secondary/h
             expect(await page.evaluate(({ id, surface }) => window.__OPS__!.gantt.taskBarPoint(id, 'body', surface),
               { id: taskId, surface })).not.toBeNull();
           }
+
+          const { follower, finish } = await page.evaluate(() => {
+            const store = window.__OPS__!.store;
+            const s = store.getState();
+            s.setUI({ autoCalcCPM: false });
+            const first = s.addTask({ name: 'Fundering', time: { scheduleDuration: 5 } as never });
+            const second = s.addTask({ name: 'Metselwerk', time: { scheduleDuration: 3 } as never });
+            const link = s.addSequence({ predecessorId: first, successorId: second, type: 'FINISH_START', lagDays: 0 })!;
+            s.runCPM();
+            (window as unknown as { opsSamePage?: boolean }).opsSamePage = true;
+            store.getState().removeSequence(link);
+            return { follower: second, finish: store.getState().tasks.find(t => t.id === second)!.time.earlyFinish };
+          });
+          await page.keyboard.press('F5');
+          await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!
+            .time.earlyFinish, follower)).not.toBe(finish);
+          expect(await page.evaluate(() => (window as unknown as { opsSamePage?: boolean }).opsSamePage)).toBe(true);
+          await expect(page.locator('.ops-toast').filter({ hasText: 'moved' })).toBeVisible();
         }
         expect(errors).toEqual([]);
       } finally {

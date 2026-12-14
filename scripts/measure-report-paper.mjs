@@ -195,8 +195,9 @@ try {
 
     await openStep('page');
     for (const size of ['A2', 'A3', 'A2', 'A3']) {
+      await page.locator('#rs-paper-size').click();
       await page.evaluate(() => window.__meet.arm({ trigger: 'click', needPaper: true }));
-      await page.locator(`[data-rs-segmented="paperSize"] [data-rs-value="${size}"]`).click();
+      await page.locator(`[role="option"][data-value="${size}"]`).click();
       await record('papier', { size, ...await done() });
       await ready();
     }

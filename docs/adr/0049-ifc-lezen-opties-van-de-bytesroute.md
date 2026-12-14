@@ -1,18 +1,18 @@
-# De bytes-route stuurt de IFC-lezer met vier opties; zonder die opties leest hij als vóór #804
+# De bytes-route geeft de keuzes van de scanner aan de IFC-lezer door
 
 Met de flag `ifcForeignContent` leest elke IFC-openroute bytes via `foreign/ifcBytesRoute.ts`: de scanner deelt het
 bestand in en kiest de planning (`selectPlanning`). De lezer mag daarna niet zelf iets anders als planning zien dan
 die indeling, anders lopen indeling en lezer uiteen. De route geeft daarom haar keuzes mee als leesopties in
-`IfcReadOptions`, in plaats van dat de lezer ze opnieuw afleidt. Zonder deze opties (de flag uit, of een andere
-aanroeper) leest `readIFC` precies zoals vóór #804. Ontwerp: `docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md`
+`IfcReadOptions`, in plaats van dat de lezer ze opnieuw afleidt.
+Ontwerp: `docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md`
 §4.2 tot en met §4.4 en §4.9.
 
 ## Gevolgen
 
-- `literalStepIds`: de codering per entiteit. De lezer decodeert de STEP-strings van elke entiteit die hier niet in
-  staat. De keuze voor het hele bestand vervalt dan: zonder deze optie leest de lezer een eigen bestand met versie
-  `'0.1'`, en een oud bestand met `OPS_`-psets zonder `IFCAPPLICATION` van OPS, letterlijk en de rest gecodeerd (ADR
-  0041).
+- De route geeft geen tekstcodering mee. Elke STEP-string leest als gewone ISO 10303-21, in de scanner en in de
+  lezer, met één decoder (`stepLexical.ts`). Oude letterlijke OPS 0.1-tekst leest dus ook gewone STEP (besluit van
+  de eigenaar, 2026-12-03). De gewone lezer stopt bij het eerste `ENDSEC;` na weglaten
+  van commentaar. Bij `ENDSEC ;` met echte witruimte leest hij door.
 - `planningTaskStepIds`: de taken van `selectPlanning` als STEP-ids. De lezer leest precies die taken, in plaats van
   zelf de bomen onder een baselineschema uit te sluiten (ADR 0044). Met deze optie kiest de lezer ook de eigen
   owner history voor auteur en bedrijf (zie *Auteur en bedrijf* in `.claude/rules/tauri-ifc.md`).

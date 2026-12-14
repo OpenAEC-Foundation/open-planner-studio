@@ -1,3 +1,5 @@
+import { skipStepComment, stepStringEnd } from '../stepLexical';
+
 export type StepValue =
   | { readonly kind: 'atom'; readonly text: string }
   | { readonly kind: 'list'; readonly items: readonly StepValue[] }
@@ -6,18 +8,17 @@ export type StepValue =
 
 const QUOTE = "'";
 
-function compact(text: string): string {
+function compact(text: string): string | undefined {
   let out = '';
   for (let i = 0; i < text.length;) {
     const c = text[i];
     if (c === QUOTE) {
-      let j = i + 1;
-      while (j < text.length && !(text[j] === QUOTE && text[j + 1] !== QUOTE)) j += text[j] === QUOTE ? 2 : 1;
-      out += text.slice(i, j + 1);
-      i = j + 1;
-    } else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 2;
+      const close = stepStringEnd(text, i);
+      if (close < 0) return undefined;
+      out += text.slice(i, close + 1);
+      i = close + 1;
+    } else if (c === '/' && skipStepComment(text, i) >= 0) {
+      i = skipStepComment(text, i);
     } else {
       if (!/\s/.test(c)) out += c;
       i++;
@@ -57,8 +58,9 @@ function parseItem(text: string, at: number): Parsed {
   let i = at;
   while (i < text.length && text[i] !== ',' && text[i] !== ')') {
     if (text[i] === QUOTE) {
-      i++;
-      while (i < text.length && !(text[i] === QUOTE && text[i + 1] !== QUOTE)) i += text[i] === QUOTE ? 2 : 1;
+      const close = stepStringEnd(text, i);
+      if (close < 0) return undefined;
+      i = close;
     }
     i++;
   }
@@ -67,6 +69,7 @@ function parseItem(text: string, at: number): Parsed {
 
 export function entityValue(bytes: Uint8Array, entityStart: number, end: number): StepValue | undefined {
   const text = compact(new TextDecoder('utf-8').decode(bytes.subarray(entityStart, end)));
+  if (text === undefined) return undefined;
   const body = text.slice(text.indexOf('=') + 1, text.lastIndexOf(';'));
   if (body.startsWith('(')) {
     const items = parseItems(body, 0, false);
@@ -118,8 +121,15 @@ export function losesItsPlace(value: StepValue, removed: ReadonlySet<number>): b
   return value.items.some(item => losesItsPlace(item, removed));
 }
 
-export function withoutRemovedMembers(value: StepValue, removed: ReadonlySet<number>): StepValue {
+export function withoutRemovedMembers(value: StepValue, removed: ReadonlySet<number>, removedAt?: ReadonlyMap<number, ReadonlySet<number>>): StepValue {
   if (value.kind === 'atom') return value;
-  const kept = value.kind === 'list' ? value.items.filter(item => { const id = memberRef(item); return id === undefined || !removed.has(id); }) : value.items;
-  return { ...value, items: kept.map(item => withoutRemovedMembers(item, removed)) };
+  const seen = new Map<number, number>();
+  const kept = value.kind === 'list' ? value.items.filter((item) => {
+    const id = memberRef(item);
+    if (id === undefined) return true;
+    const rank = seen.get(id) ?? 0;
+    seen.set(id, rank + 1);
+    return !removed.has(id) && !(removedAt?.get(id)?.has(rank) ?? false);
+  }) : value.items;
+  return { ...value, items: kept.map(item => withoutRemovedMembers(item, removed, removedAt)) };
 }

@@ -8,5 +8,6 @@ export function buildImportLabels(t: ImportLabelT): ImportLabels {
     ifcxPlanSuffix: t('ifcx.planSuffix'),
     unassignedResource: t('project.unassignedResource'),
     ifcBuildingModelUnsupported: t('project.ifcBuildingModelUnsupported'),
+    ifcAmbiguousTextBoundaries: t('project.ifcAmbiguousTextBoundaries'),
   };
 }

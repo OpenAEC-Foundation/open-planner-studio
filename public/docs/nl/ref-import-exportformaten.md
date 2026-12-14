@@ -34,17 +34,19 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 ## IFCX
 
-**Openen en opslaan** — met de experimentele instelling *IFCX openen en opslaan* aan opent de app `.ifcx`-planningen die ze zelf schreef. Met schrijftoegang werkt *Opslaan* het geopende bestand bij. Bij lokaal *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
+**Openen en opslaan** — de app opent `.ifcx`-planningen die ze zelf schreef. Met schrijftoegang werkt *Opslaan* het geopende bestand bij. Bij lokaal *Opslaan als*, of bij *Opslaan* zonder schrijfbaar bestand, downloadt de browser een `.ifcx`-kopie. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan) voor de typekeuze in het opslagvenster van de desktop-app.
 
-**Wat meegaat** — met de experimentele instelling *IFCX openen en opslaan* aan bewaart het IFCX-formaat onder meer de taken, relaties, kalenders, resources, toewijzingen en baselines. Bij openen houdt de planning het opgeslagen rekenprofiel en de reken-opties.
+**Wat meegaat** — het IFCX-formaat bewaart onder meer de taken, relaties, kalenders, resources, toewijzingen en baselines. Bij openen houdt de planning het opgeslagen rekenprofiel en de reken-opties.
 
-**Wat achterblijft** — met de experimentele instelling *IFCX openen en opslaan* aan bewaart een omzetting naar IFCX de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Bij een planning uit een XER-import vraagt ze of je zonder het P6-bronarchief wilt doorgaan. Een ingesloten resourcebibliotheek gaat niet mee naar IFCX.
+**Wat achterblijft** — een omzetting naar IFCX bewaart de planning. Bevat de bron een gebouwmodel of gegevens van andere programma's, dan vraagt de app of je alleen de planning wilt opslaan. Bij een planning uit een XER-import vraagt ze of je zonder het P6-bronarchief wilt doorgaan. Een ingesloten resourcebibliotheek gaat niet mee naar IFCX.
 
-**Exporteren** — met de experimentele instelling *IFCX openen en opslaan* aan is IFCX beschikbaar via *Bestand › Opslaan als* in de desktop-app. De lijst onder *Exporteren* bevat IFC.
+**Exporteren** — IFCX is beschikbaar via *Bestand › Opslaan als* in de desktop-app. De lijst onder *Exporteren* bevat IFC.
 
 ## MS Project XML (MSPDI)
 
 **Openen** — ja. De app herkent een `.xml`-bestand als MS Project XML aan het hoofdelement `Project` in de namespace van MS Project (of zonder namespace). Rekenprofiel: *Open Planner Studio*. Na het openen zegt de app in één melding wat ze niet heeft overgenomen; zie [Een MS Project-bestand (.mpp) openen](docs://howto-mpp-openen).
+
+**Kostenresources.** Een als kostenresource gemarkeerde resource uit MS Project XML stuurt de taakduur niet. Een geldig bedrag van nul of meer op de toewijzing gaat mee bij openen. Bewaar het project als IFC om die kosten te houden: bij export naar MS Project XML laat de app kostenresources weg en meldt ze dat. Projectbudgetten neemt de app niet over; die staan in het openingsverslag.
 
 **Onleesbare taakdatums.** Een waarde zoals `NA` geldt als een ontbrekende datum. De rest van het bestand opent gewoon. Een ontbrekende geplande start gebruikt de projectstart, of anders de vroegste leesbare taakstart. Voor een ontbrekend einde gelden dezelfde regels als bij een leeg datumveld. Een onleesbare werkelijke datum, constraintdatum, deadline of datum in de opgeslagen rekenuitvoer wordt niet als datum overgenomen.
 
@@ -52,9 +54,9 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Exporteren** — ja, als *MS Project XML* (*Te openen in Microsoft Project. Volledige WBS-structuur.*). Standaardnaam: de projectnaam met `.xml`.
 
-**Wat meegaat** — taken met structuur (niveau en WBS), duur, datums en voortgang; relaties met lag, ook in uren of procenten; constraints, ook de deadline; kalenders, ook taak- en resourcekalenders; resources en toewijzingen, ook de capaciteit per periode en de curve of urenverdeling; de statusdatum; de kritiek-drempel, als een heel aantal werkdagen van 0 of meer of 0 uur, bij *Totale speling ≤ drempel*; de beschrijving van een taak (als notitie); het taaktype van een taak (als MS Project-taaktype); een eigen werksoort, in een vrij veld (`ExtendedAttribute`) dat de app terugleest en dat MS Project mag negeren. Van je baselines gaat alleen de actieve mee, als baseline 0. Een taak in uren behoudt haar eenheid, en een mijlpaal haar soort (start, einde of automatisch).
+**Wat meegaat** — taken met structuur (niveau en WBS), duur, datums en voortgang; relaties met lag, ook in uren of procenten; constraints, ook de deadline; kalenders, ook taak- en resourcekalenders; resources en toewijzingen, ook de capaciteit per periode en de curve of urenverdeling; de statusdatum; de kritiek-drempel, als een heel aantal werkdagen van 0 of meer of 0 uur, bij *Totale speling ≤ drempel*; de beschrijving van een taak (als notitie); het taaktype van een taak (als MS Project-taaktype); een eigen werksoort, in een vrij veld (`ExtendedAttribute`) dat de app terugleest en dat MS Project mag negeren. Voor elke handmatig geplande taak schrijft de app de markering *Handmatig gepland* met de handmatige datums van de taak. Open je het bestand weer in de app, dan blijft een taak alleen handmatig gepland als ze nog niet begonnen is, haar handmatige begin en einde geldige datums zijn die gelijk zijn aan haar begin en einde en, als het bestand ze heeft, aan haar vroegste begin en einde (`EarlyStart`, `EarlyFinish`), en elke periode met werk in haar urenverdeling niet op een eerdere kalenderdag begint dan de taak en, gemeten vanaf het begin van de taak in haar kalender, een periode van meer dan nul houdt. Werk dat bij dat meten wegvalt, maakt haar automatisch gepland. Van je baselines gaat alleen de actieve mee, als baseline 0. Een taak in uren behoudt haar eenheid, en een mijlpaal haar soort (start, einde of automatisch).
 
-**Wat niet meegaat** — aantekeningen (de checklist bij een taak), externe koppelingen naar andere projecten, activiteitcodes en eigen velden, een tweede constraint, de markering *Handmatig gepland*, de nivelleervertraging, het hervat- en stoppunt bij een uit-volgorde-taak, de conventies *Restwerk hervat na de al verstreken duur* en *Niet-gestarte taken niet naar de statusdatum* van een MS Project-profiel, en de overige reken-opties. Onderbroken taken zonder urenverdeling gaan zonder hun onderbrekingen mee.
+**Wat niet meegaat** — aantekeningen (de checklist bij een taak), externe koppelingen naar andere projecten, activiteitcodes en eigen velden, een tweede constraint, *Handmatig gepland* bij een taak die niet aan die voorwaarden voldoet (de app leest haar terug als automatisch gepland en waarschuwt vóór de export), de nivelleervertraging, het hervat- en stoppunt bij een uit-volgorde-taak, de conventies *Restwerk hervat na de al verstreken duur* en *Niet-gestarte taken niet naar de statusdatum* van een MS Project-profiel, en de overige reken-opties. Onderbroken taken zonder urenverdeling gaan zonder hun onderbrekingen mee. Heeft de kalender van een taak werktijd (werkdagen met een begin en einde, werkblokken of datumgebonden werktijd), dan gaat haar urenverdeling mee als werk per dag: dezelfde uren op dezelfde dagen als in de *Resourcebelasting*, ook werk dat daar in een onderbreking of na het einde van de taak op een werkdag terechtkomt. Heeft de taak in haar kalender geen enkele werkdag, of te weinig werktijd om al het werk op een dag te zetten (bijvoorbeeld een kalender met datumgebonden werktijd die vóór het einde van de taak ophoudt), dan gaat dat werk niet mee en meldt de app het na de export. Een kalender zonder enige werktijd rekent in hele werkdagen; dan gaat de urenverdeling mee per hele werkdag vanaf de start van de taak, en die melding komt niet.
 
 **Feestdagen bij openen.** Een afgeleide kalender erft de uitzonderingen van zijn basiskalender. Een kalender met een eigen werkweek en zonder uitzonderingen krijgt geen feestdagen. Alleen een kale kalender, zonder basiskalender, werkweek of uitzonderingen, houdt de Nederlandse standaardfeestdagen. Ontbreken er feestdagen, dan kan je einddatum afwijken: zie [Feestdagen en bouwvak genereren](docs://howto-feestdagen-genereren).
 
@@ -86,7 +88,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Baselines.** Een `<BaselineProject>` in het bestand wordt een baseline van zijn project. De baseline die P6 als actief aanwijst, is ook in de app actief.
 
-**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`RemainingUnitsPerTime`) de *Eenh./dag*. Anders is dat het begrote tempo (`PlannedUnitsPerTime`). Bij materiaal blijft het begrote tempo staan. De app rekent bij openen niets om. Bij een export naar P6 XML schrijft ze het begrote tempo als `PlannedUnitsPerTime`. Het resterende tempo schrijft ze als `RemainingUnitsPerTime`, maar alleen als de toewijzing een apart begroot tempo heeft.
+**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`RemainingUnitsPerTime`) de *Inzet*. Anders is dat het begrote tempo (`PlannedUnitsPerTime`). Bij materiaal blijft het begrote tempo staan. De app rekent bij openen niets om. Bij een export naar P6 XML schrijft ze het begrote tempo als `PlannedUnitsPerTime`. Het resterende tempo schrijft ze als `RemainingUnitsPerTime`, maar alleen als de toewijzing een apart begroot tempo heeft.
 
 **Geen leesbare activiteiten.** Vindt de app geen activiteit die ze kan lezen, dan opent ze geen tabblad. Ze meldt dat, met de reden als die bekend is. Voorbeelden: activiteiten zonder `ObjectId`, of XER-kolomnamen in een XML-bestand. Exporteer het project dan opnieuw uit P6 als P6 XML, of open het als `.xer`.
 
@@ -120,7 +122,7 @@ Per bestandsformaat: of je het kunt openen, opslaan en exporteren, wat er wel en
 
 **Wat meegaat** — de WBS-structuur en activiteiten met duur, datums, constraints en voortgang; relaties met lag; kalenders; resources met toewijzingen; activiteitcodes; eigen velden (UDF's); aantekeningen; de planningsinstellingen van P6. Een activiteit van het type *Level of Effort* wordt een hammock. Een baselineproject wordt de actieve baseline van het project dat ernaar verwijst. Een relatie tussen twee projecten bewaart de app als brongegeven.
 
-**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`remain_qty_per_hr`) de *Eenh./dag*. Anders is dat het begrote tempo (`target_qty_per_hr`). Het begrote werk, het verrichte werk en het resterende werk blijven zoals in het bestand. Bij materiaal blijft het begrote tempo staan.
+**Tempo van een toewijzing.** Is er nog werk te doen, dan wordt het resterende tempo (`remain_qty_per_hr`) de *Inzet*. Anders is dat het begrote tempo (`target_qty_per_hr`). Het begrote werk, het verrichte werk en het resterende werk blijven zoals in het bestand. Bij materiaal blijft het begrote tempo staan.
 
 **Een vrije zaterdag of zondag die niet in het bestand staat.** Sommige P6-exports schuiven een vrije weekenddag in een blok van meer vrije dagen naar de vrijdag ervoor of de maandag erna. Werkt de kalender op zaterdag of zondag, dan zou die dag zo ten onrechte een werkdag worden. Ziet de app dat patroon in een blok van minstens drie vrije dagen, dan maakt ze die weekenddag alsnog vrij. De dag heet in de kalender *Calendar exception (weekend reconstruction)* en telt mee in de regel *N kalenderbevindingen.* van de melding. Op een kalender die in het weekend niet werkt, verandert er niets.
 
@@ -164,7 +166,7 @@ Een gevulde datumcel in een onherkende vorm stopt het openen van de hele CSV. De
 
 **Opslaan** — nee.
 
-**Exporteren** — ja, uit een rapport: op het tabblad *Rapport* de knop *Exporteer PDF*. De app stuurt een rapport niet zelf naar een printer; de weg naar papier loopt via de PDF. De inhoud hangt van het rapporttype af: zie [Rapporttypes](docs://ref-rapporttypes) en [Een rapport maken en afdrukken](docs://howto-rapport-maken-en-afdrukken).
+**Exporteren** — ja, uit een rapport: op het tabblad *Rapport* de knop *PDF exporteren*. De app stuurt een rapport niet zelf naar een printer; de weg naar papier loopt via de PDF. De inhoud hangt van het rapporttype af: zie [Rapporttypes](docs://ref-rapporttypes) en [Een rapport maken en afdrukken](docs://howto-rapport-maken-en-afdrukken).
 
 ## Zie ook
 

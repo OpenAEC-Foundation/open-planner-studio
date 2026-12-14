@@ -82,6 +82,7 @@ interface DialogHelp {
 }
 
 interface DialogHeaderProps {
+  titleId?: string;
   title: ReactNode;
   icon?: ReactNode;
   onClose: () => void;
@@ -90,13 +91,14 @@ interface DialogHeaderProps {
   help?: DialogHelp;
 }
 
-export function DialogHeader({ title, icon, onClose, closeDisabled, closeIconSize = 16, help }: DialogHeaderProps) {
+export function DialogHeader({ titleId, title, icon, onClose, closeDisabled, closeIconSize = 16, help }: DialogHeaderProps) {
   const { t } = useTranslation('common');
   const closeLabel = t('close');
 
   return (
     <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-surface">
       <span
+        id={titleId}
         className={icon ? 'text-body leading-5 font-semibold flex items-center gap-2' : 'text-body leading-5 font-semibold'}
         style={{ fontFamily: 'var(--font-heading)' }}
       >

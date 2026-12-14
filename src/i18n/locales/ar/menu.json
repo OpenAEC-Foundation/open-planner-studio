@@ -40,6 +40,11 @@
     "milestoneTitle": "معلم جديد",
     "relationTitle": "إضافة تبعية",
     "schedule": "الجدولة",
+    "scheduleMode": "وضع الجدول الزمني",
+    "manualSchedule": "يدوي",
+    "autoSchedule": "تلقائي",
+    "manualScheduleTitle": "جدولة المهام المحددة يدوياً: تحتفظ بتاريخَي بدايتها ونهايتها الحاليين.",
+    "autoScheduleTitle": "أعِد جدولة المهام المحددة تلقائياً: تحدد العلاقات والقيود والتقويم تواريخها.",
     "calculate": "حساب",
     "calculateTitle": "تشغيل CPM (F5)",
     "zoom": "تكبير",
@@ -245,10 +250,8 @@
   "projectInfo": {
     "title": "إعدادات المشروع",
     "name": "اسم المشروع",
-    "number": "رقم المشروع",
     "description": "الوصف",
     "author": "المؤلف",
-    "company": "الشركة",
     "startDate": "تاريخ البداية",
     "endDate": "تاريخ النهاية",
     "defaultWorkRule": "نوع المهمة الافتراضي",
@@ -504,5 +507,12 @@
     "cut": "قص",
     "fullscreen": "تبديل ملء الشاشة",
     "bringAllToFront": "إحضار الكل إلى الأمام"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "نوع الملف",
+      "fileTypeHint": "لاستخدام نوع ملف آخر، اختر «الملف» ← «حفظ باسم» في تطبيق سطح المكتب.",
+      "schemaForIfcx": "لا يملك IFCX مخطط IFC. يُطبَّق هذا المخطط عندما تحفظ الجدول الزمني لاحقاً بصيغة IFC."
+    }
   }
 }

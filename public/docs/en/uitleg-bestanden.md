@@ -6,7 +6,7 @@ What is actually in the file you save? And what happens to your schedule when yo
 
 By default the app saves a schedule in the **IFC format** (`.ifc`), an open exchange format for construction information. The app writes the IFC schema of the project, IFC 4.3 ADD2 by default (see [Choosing the IFC schema](docs://howto-ifc-schema-kiezen)). The *IFC* tab shows the IFC text of the schedule. *Generate IFC* refreshes the text and *Copy* puts it on the clipboard. Use *Apply* to replace the schedule in the current tab with the edited text. The button is disabled for a building model or data from another program.
 
-With the experimental setting *Open and save IFCX* on, you can also save a schedule in the **IFCX format** (`.ifcx`), an exchange format for construction information that is still in development. On the desktop, use *Save As* to save your schedule in a new IFCX file and reopen it in Open Planner Studio. The building model or P6 source archive stays in the original file. To exchange files with another program, use the IFC format if that program reads IFC. A later version of the app may refuse an experimental IFCX file.
+You can also save a schedule in the **IFCX format** (`.ifcx`), an exchange format for construction information that is still in development. On the desktop, use *Save As* to save your schedule in a new IFCX file and reopen it in Open Planner Studio. The building model or P6 source archive stays in the original file. To exchange files with another program, use the IFC format if that program reads IFC.
 
 CSV, XML, MPP and XER are for exchanging data with other programs. The app reads CSV, MS Project XML, Primavera P6 XML, MS Project files (`.mpp`) and Primavera files (`.xer`). It writes CSV, MS Project XML, Primavera P6 XML, Primavera files (`.xer`) and a progress sheet for Excel. You cannot export to `.mpp`.
 
@@ -24,7 +24,7 @@ After opening, the app always recalculates. If the file comes from another packa
 
 The **save target** is the file that *Save* updates. This can be the IFC file you opened, if the app can write to it. After importing CSV, XML, `.mpp` or `.xer`, *Save* writes the schedule to a new IFC file. In Firefox, saving locally downloads a copy.
 
-With the experimental setting *Open and save IFCX* on, *Save* updates the open IFCX file if the app has write access. For a new local IFCX file, the browser downloads a copy. To change the type, use [Save As in the desktop app](docs://howto-bestand-openen-en-opslaan).
+*Save* updates the open IFCX file if the app has write access. For a new local IFCX file, the browser downloads a copy. To change the type, use [Save As in the desktop app](docs://howto-bestand-openen-en-opslaan).
 
 ### What saving writes
 
@@ -46,7 +46,7 @@ An export to another format does not touch your project. After an export the pro
 
 Every adapter carries over what its format knows.
 
-**MS Project XML** carries over tasks, relations, calendars, resources, assignments, constraints, deadlines and the status date. Of your baselines only the active one goes along. Activity codes, custom fields, notes and external links do not go along. A second constraint on a task does not go along. A constraint *Must start on (MSO)* or *Must finish on (MFO)* without the choice *Mandatory (pin logic)* comes back as *Start no earlier than (SNET)* or *Finish no earlier than (FNET)*. *Manually scheduled* and the *Leveling delay* of a task do not come back. A hammock becomes an ordinary task with calculated dates.
+**MS Project XML** carries over tasks, relations, calendars, resources, assignments, constraints, deadlines and the status date. Of your baselines only the active one goes along. Activity codes, custom fields, notes and external links do not go along. A second constraint on a task does not go along. A constraint *Must start on (MSO)* or *Must finish on (MFO)* without the choice *Mandatory (pin logic)* comes back as *Start no earlier than (SNET)* or *Finish no earlier than (FNET)*. *Manually scheduled* comes back only for a task that has not started, whose manual dates equal its start and finish (and its early start and finish, when the file has them) and each of whose periods with work in the hour distribution begins on no earlier calendar day and keeps some time when measured from the task start in its calendar; the *Leveling delay* of a task does not come back. A hammock becomes an ordinary task with calculated dates.
 
 **Primavera P6 XML** carries over tasks, relations, calendars, resources, assignments, constraints and the status date. Baselines and deadlines do not go along, and neither do activity codes, custom fields, notes and external links. A hammock goes along as *Level of Effort*, as in an `.xer`. P6 has no lag in percentages: the app converts such a lag to a fixed number of days. A lag in calendar days becomes a lag in working days.
 
@@ -64,7 +64,7 @@ These are three different things. They look alike, but they write to a different
 
 **Save** is something you do. The app writes your project to your file and removes the *Unsaved* marker.
 
-**AutoSave** is off by default, and you turn it on yourself for each project. The app then writes, without a window, to the same file whenever there are changes, at most once every ten seconds. It only works if the project already has a file. See [Turning on AutoSave](docs://howto-automatisch-opslaan).
+**AutoSave** is off by default. Turn it on for one project or set a default in [Workspace](settings://autoSaveByDefault). The app then writes, without a window, to the same file whenever there are changes, at most once every ten seconds. It only works if the project already has a file. See [Turning on AutoSave](docs://howto-automatisch-opslaan).
 
 **Crash recovery** is always on. As soon as there is a change anywhere, the app keeps, also at most once every ten seconds, a recovery copy of all open projects, including projects you did not change yourself. That copy is not in your project file: on the desktop app it is in the app's data folder, in the browser it is in the browser's storage. At the next start the app offers that copy. You read about that in [Recovering after a crash](docs://howto-herstellen-na-een-crash). Crash recovery never writes to your project file.
 

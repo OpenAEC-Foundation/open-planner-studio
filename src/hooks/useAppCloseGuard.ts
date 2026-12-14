@@ -25,15 +25,24 @@ export function useAppCloseGuard(autoSaveEnabled: MutableRefObject<boolean>): vo
           return () => { autoSaveEnabled.current = before; };
         },
         clearRecovery: () => clearRecoveryNow() ?? clearOwnRecovery(),
-        destroyWindow: async () => {
-          const shutdown = getMcpDiscoveryWriter()?.shutdown();
-          if (shutdown) await Promise.race([shutdown, new Promise((resolve) => { setTimeout(resolve, 1500); })]);
-          await appWindow.destroy();
+        prepareDestroy: async () => {
+          const writer = getMcpDiscoveryWriter();
+          if (!writer) return;
+          let timeout: ReturnType<typeof setTimeout> | undefined;
+          const deadline = new Promise<void>((resolve) => { timeout = setTimeout(resolve, 1500); });
+          try {
+            await Promise.race([writer.shutdown(), deadline]);
+          } finally {
+            clearTimeout(timeout);
+          }
+          return () => { void writer.resume(); };
         },
+        destroyWindow: () => appWindow.destroy(),
       }));
       unsubscribe = useAppStore.subscribe(() => { if (controller.active) controller.step(); });
       const stop = await appWindow.onCloseRequested((event) => {
-        if (controller.requestQuit()) event.preventDefault();
+        event.preventDefault();
+        controller.requestQuit();
       });
       if (disposed) stop();
       else unlisten = stop;

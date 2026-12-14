@@ -275,15 +275,56 @@
     },
     {
       "id": "prog-oos-sf",
-      "title": "Out-of-sequence SF: opvolger voltooid terwijl voorganger niet voltooid ⇒ relatie in outOfSequenceSet.",
+      "title": "Out-of-sequence SF: opvolger voltooid vóór werkelijke start van de voorganger.",
       "anchor": "2026-07-06",
       "statusDate": "2026-07-10",
       "tasks": [
-        { "name": "A", "dur": 5, "start": "2026-07-06", "completion": 0.5, "actualStart": "2026-07-06" },
-        { "name": "B", "dur": 3, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06", "actualFinish": "2026-07-09" }
+        { "name": "A", "dur": 5, "start": "2026-07-06", "completion": 0.5, "actualStart": "2026-07-08T08:00" },
+        { "name": "B", "dur": 2, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-07T17:00" }
       ],
       "links": [ { "pred": "A", "succ": "B", "type": "START_FINISH" } ],
       "expect": { "outOfSequenceSet": [ ["A", "B", "START_FINISH"] ], "error": false }
+    },
+    {
+      "id": "prog-oos-sf-voorganger-al-gestart",
+      "title": "SF is voldaan zodra de voorganger is gestart vóór het einde van de opvolger.",
+      "anchor": "2026-07-06",
+      "statusDate": "2026-07-10",
+      "tasks": [
+        { "name": "A", "dur": 3, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-08T17:00" },
+        { "name": "B", "dur": 2, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-07T17:00" }
+      ],
+      "links": [ { "pred": "A", "succ": "B", "type": "START_FINISH" } ],
+      "expect": { "outOfSequenceSet": [], "error": false }
+    },
+    {
+      "id": "prog-oos-sf-met-wachttijd",
+      "title": "SF+2d: de opvolger eindigt na de werkelijke start, maar vóór twee werkdagen zijn verstreken.",
+      "anchor": "2026-07-06",
+      "statusDate": "2026-07-10",
+      "tasks": [
+        { "name": "A", "dur": 2, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-07T08:00", "actualFinish": "2026-07-08T17:00" },
+        { "name": "B", "dur": 2, "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-06T08:00", "actualFinish": "2026-07-07T17:00" }
+      ],
+      "links": [ { "pred": "A", "succ": "B", "type": "START_FINISH", "lag": 2 } ],
+      "expect": { "outOfSequenceSet": [ ["A", "B", "START_FINISH"] ], "error": false }
+    },
+    {
+      "id": "prog-oos-sf-met-voorsprong",
+      "title": "SF-4u: alleen de opvolger die meer dan vier werkuren vóór de werkelijke start eindigt, krijgt een waarschuwing.",
+      "anchor": "2026-07-06",
+      "statusDate": "2026-07-10",
+      "calendar": { "workTime": { "byWeekday": { "1": [{ "start": 480, "end": 960 }], "2": [{ "start": 480, "end": 960 }], "3": [{ "start": 480, "end": 960 }], "4": [{ "start": 480, "end": 960 }], "5": [{ "start": 480, "end": 960 }], "6": [], "7": [] } } },
+      "tasks": [
+        { "name": "A", "dur": "4u", "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-08T08:00", "actualFinish": "2026-07-08T12:00" },
+        { "name": "B", "dur": "4u", "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-07T08:00", "actualFinish": "2026-07-07T12:00" },
+        { "name": "C", "dur": "3u", "start": "2026-07-06", "completion": 1, "actualStart": "2026-07-07T08:00", "actualFinish": "2026-07-07T11:00" }
+      ],
+      "links": [
+        { "pred": "A", "succ": "B", "type": "START_FINISH", "lagMinutes": -240 },
+        { "pred": "A", "succ": "C", "type": "START_FINISH", "lagMinutes": -240 }
+      ],
+      "expect": { "outOfSequenceSet": [ ["A", "C", "START_FINISH"] ], "error": false }
     },
     {
       "id": "prog-raw-completion-safetynet",

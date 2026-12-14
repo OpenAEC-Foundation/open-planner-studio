@@ -5,6 +5,7 @@ import type { Project, ProjectSchedulingOptions } from '@/types/project';
 import type { WorkCalendar, CalendarGeneration } from '@/types/calendar';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Baseline } from '@/types/baseline';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 import type { ImportResult } from '@/services/importTypes';
 
 const PROJ_GEN: Required<CalendarGeneration> = {
@@ -27,7 +28,7 @@ const projCal = {
   p6NonWorkPenaltyDatesState: 'VALID_VALUES',
   generation: PROJ_GEN, shift: 'SECOND',
   libraryOrigin: { companyId: 'c-fixture', libraryItemId: 'lib-projcal', poolVersion: 4 },
-} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
+} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'boundedWorkingTimes'>;
 const libCal = {
   id: 'libcal', name: 'Sublokatie kalender', description: 'Ma-za 07-15',
   workDays: [1, 2, 3, 4, 5, 6], workStartHour: 7, workEndHour: 15, hoursPerDay: 8,
@@ -42,7 +43,7 @@ const libCal = {
   p6NonWorkPenaltyDatesState: 'VALID_EMPTY',
   generation: LIB_GEN, shift: 'THIRD',
   libraryOrigin: { companyId: 'c-fixture', libraryItemId: 'lib-libcal', poolVersion: 4 },
-} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
+} satisfies Omit<Required<WorkCalendar>, 'workTime' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'boundedWorkingTimes'>;
 
 const MA_DO = [{ start: 420, end: 720 }, { start: 750, end: 930 }];
 const hourCal = {
@@ -57,13 +58,14 @@ const hourCal = {
   generation: LIB_GEN, shift: 'USERDEFINED',
   libraryOrigin: { companyId: 'c-fixture', libraryItemId: 'lib-hourcal', poolVersion: 4 },
   workTime: { byWeekday: { 1: MA_DO, 2: MA_DO, 3: MA_DO, 4: MA_DO, 5: [{ start: 420, end: 660 }], 6: [], 7: [] } },
-} satisfies Omit<Required<WorkCalendar>, 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>;
+} satisfies Omit<Required<WorkCalendar>, 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes' | 'boundedWorkingTimes'>;
 
 const _CALENDAR_FIELD_WITNESS = {
   id: 'w', name: 'w', description: 'w', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8, holidays: [],
   simpleBreakStartMinute: 720, simpleBreakDurationMinutes: 30,
   workingExceptions: [{ name: 'w', startDate: '2026-01-01', endDate: '2026-01-01', bands: [{ start: 0, end: 60 }] }],
+  boundedWorkingTimes: [{ name: 'w', startDate: '2026-01-01', endDate: '2026-01-01' }],
   ifcTimePeriods: [],
   p6Source: 'XER',
   p6NonWorkPenaltyDates: [],
@@ -266,10 +268,12 @@ const project = {
   id: 'proj-1', name: 'Nieuwbouw Testtoren', description: 'Beschrijving X',
   startDate: '2026-06-15', endDate: '2026-09-30', calendarId: 'projcal',
   createdAt: '2026-01-01T00:00:00.000Z', modifiedAt: '2026-06-01T00:00:00.000Z',
-  author: 'Ir. Testz', company: 'Bouw BV',
+  author: 'Ir. Testz', company: 'Bouw BV', contact: FIXTURE_CONTACT, logo: fixtureLogo('image/jpeg'),
   wbsAutoNumber: true, statusDate: '2026-07-25', progressMode: 'PROGRESS_OVERRIDE',
   defaultTaskDurationUnit: 'days',
   defaultWorkRule: 'FIXED_RATE',
+  showContractWeeks: true,
+  contractStartDate: '2026-01-07',
   companyId: 'c-fixture', companyName: 'Fixture Bouw BV',
   p6ProjectCode: 'OZB-14 1st Update',
   dependentProjectsFolder: '/projecten/Zuidas \\ fase \'2\'',

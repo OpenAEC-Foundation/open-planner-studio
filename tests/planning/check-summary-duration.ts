@@ -35,6 +35,10 @@ function durationCellText(id: string): string {
   return durationColumn.format ? durationColumn.format(raw, t, {} as TaskColumnContext) : String(raw);
 }
 
+function markImportedManual(id: string): void {
+  useAppStore.setState(state => { state.tasks.find(t => t.id === id)!.manuallyScheduled = true; });
+}
+
 function setTime(id: string, patch: Partial<Task['time']>): void {
   S().updateTask(id, { time: { ...task(id).time, ...patch } });
 }
@@ -153,8 +157,8 @@ function parentWithChild(days: number): { parent: string; child: string } {
 {
   reset();
   const { parent } = parentWithChild(10);
+  markImportedManual(parent);
   S().updateTask(parent, {
-    manuallyScheduled: true,
     time: { ...task(parent).time, scheduleStart: '2026-09-01', scheduleFinish: '2026-09-03', scheduleDuration: 3 },
   });
   S().runCPM();

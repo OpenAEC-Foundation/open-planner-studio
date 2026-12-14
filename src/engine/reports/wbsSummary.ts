@@ -1,16 +1,21 @@
 import type { MeasuredDuration } from '@/utils/taskDuration';
+import { computeResourceLoad, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
+import { resolveConventions } from '@/engine/scheduler/conventions/registry';
+import { isCostResource, type Resource, type ResourceAssignment } from '@/types/resource';
+import type { WorkCalendar } from '@/types/calendar';
+import { workCost, fixedCost } from '@/utils/resourceCostTotals';
 import type { Task } from '@/types/task';
 import { flattenOrder } from '@/utils/wbs';
-import { signedWorkDaysBetween } from '@/engine/variance';
-import { descendantLeaves, isSummaryProgressDerived, summaryProgressOf } from '@/engine/scheduler/summaryProgress';
+import { varianceSideOf, varianceWorkDays } from '@/engine/variance';
+import { isSummaryProgressDerived, summaryProgressOf } from '@/engine/scheduler/summaryProgress';
 import { MS_PER_DAY, dayOf, parseDate, parseInstant } from '@/utils/dateUtils';
 import { isDateOnly } from '@/engine/calendar/workdayRules';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { isLeafTask } from '@/utils/taskHierarchy';
+import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { latestFinish } from '@/utils/taskDates';
 import { projectTasksOf } from './reportTaskScope';
 import {
-  type ReportContext, round1, durationDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
+  type ReportContext, round1, durationDays, durationWeightDays, durationMeasure, taskHoursPerDay, makeEngineCache, progressState,
   taskDepths, taskFinish, taskStart,
 } from './reportCommon';
 
@@ -28,6 +33,9 @@ export interface WbsSummaryRow {
   duration?: MeasuredDuration;
   hoursPerDay: number;
   completion: number;
+  plannedCost?: number;
+  missingPrice: boolean;
+  unavailableHours: boolean;
   finishVarianceDays?: number;
   minTotalFloat: number;
   isCritical: boolean;
@@ -44,6 +52,56 @@ export interface WbsSummaryResult {
   counts: { elements: number; activities: number };
 }
 
+function plannedCosts(ctx: ReportContext, tasks: ReadonlyMap<string, Task>) {
+  const totals = new Map<string, number>();
+  const missingPrices = new Set<string>();
+  const missingHours = new Set<string>();
+  const resources = new Map(ctx.resources.map(r => [r.id, r]));
+  const add = (id: string, cost: number | undefined) => {
+    if (cost === undefined || !Number.isFinite(cost)) missingPrices.add(id);
+    else totals.set(id, (totals.get(id) ?? 0) + cost);
+  };
+  if (ctx.assignments.length) {
+    const hours = new Map<ResourceAssignment, number>();
+    computeResourceLoad(
+      ctx.resources as Resource[], ctx.assignments as ResourceAssignment[], ctx.tasks as Task[],
+      ctx.calendar, ctx.calendars as WorkCalendar[], ctx.solveOptions?.schedulingOptions ?? resolveConventions(undefined),
+      (a, _, value) => hours.set(a, value),
+      loadProgressOf(ctx, ctx.cpmResult),
+    );
+    for (const a of ctx.assignments) {
+      const task = tasks.get(a.taskId);
+      if (!task || !isLeafTask(task)) continue;
+      const resource = resources.get(a.resourceId);
+      if (isCostResource(resource)) {
+        add(task.id, fixedCost(resource, a));
+      } else if (!task.isMilestone) {
+        const duration = durationMeasure(task);
+        const zero = duration.unit === 'hours' ? duration.minutes === 0 : duration.days === 0;
+        const assigned = hours.get(a) ?? (zero ? 0 : undefined);
+        if (!Number.isFinite(assigned)) {
+          missingHours.add(task.id);
+          if (!Number.isFinite(resource?.costPerHour)) missingPrices.add(task.id);
+        } else {
+          add(task.id, workCost(resource, assigned));
+        }
+      }
+    }
+  }
+  return (leaves: readonly Task[]) => {
+    let plannedCost: number | undefined;
+    let missingPrice = false;
+    let unavailableHours = false;
+    for (const leaf of leaves) {
+      const cost = totals.get(leaf.id);
+      if (cost !== undefined) plannedCost = (plannedCost ?? 0) + cost;
+      if (missingPrices.has(leaf.id)) missingPrice = true;
+      if (missingHours.has(leaf.id)) unavailableHours = true;
+    }
+    return { plannedCost, missingPrice, unavailableHours };
+  };
+}
+
 export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): WbsSummaryResult {
   const byId = new Map(ctx.tasks.map(t => [t.id, t]));
   const projectById = ctx.scope ? new Map(projectTasksOf(ctx).map(t => [t.id, t])) : null;
@@ -51,19 +109,20 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
   const baseMap = new Map(ctx.baseline ? ctx.baseline.tasks.map(b => [b.taskId, b]) : []);
   const projectEngine = makeEngineCache(ctx).project;
 
-  const leafCache = new Map<string, Task[]>();
-  const workDays = (l: Task) => durationDays(ctx, l);
+  const costOf = plannedCosts(ctx, byId);
+  const workDays = (l: Task) => durationWeightDays(ctx, l);
 
   const rows: WbsSummaryRow[] = [];
   let elements = 0;
   let activities = 0;
   for (const t of flattenOrder(ctx.tasks)) {
     const level = depths.get(t.id) ?? 1;
-    const isSummary = t.childIds.length > 0;
+    const isSummary = isSummaryTask(t);
     if (opts.maxLevel > 0 && level > opts.maxLevel) continue;
     if (!isSummary && !opts.includeActivities) continue;
 
-    const leaves = descendantLeaves(t, byId, leafCache);
+    const spanLeaves = isSummary ? leafDescendants(t, byId) : [t];
+    const leaves = spanLeaves.filter(leaf => !leaf.isHammock);
     let bStart: string | undefined;
     let bFinish: string | undefined;
     for (const l of leaves) {
@@ -73,7 +132,8 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
         bFinish = bFinish ? latestFinish([bFinish, b.finish]) : b.finish;
       }
     }
-    const spanLeaves = isSummary && projectById ? leafDescendants(t, byId) : [];
+    const ownBaseline = isSummary ? undefined : baseMap.get(t.id);
+    const finishSide = ownBaseline ? varianceSideOf(ownBaseline, 'finish') : 'finish';
     const partial = isSummary && !!projectById && leafDescendants(t, projectById).length !== spanLeaves.length;
     const span = partial ? leafSpan(spanLeaves) : undefined;
     const start = span?.start ?? taskStart(t);
@@ -96,7 +156,8 @@ export function computeWbsSummary(ctx: ReportContext, opts: WbsSummaryOptions): 
       ...(isSummary ? {} : { duration: durationMeasure(t) }),
       hoursPerDay: taskHoursPerDay(ctx, t),
       completion,
-      finishVarianceDays: bFinish ? signedWorkDaysBetween(projectEngine, bFinish, finish) : undefined,
+      ...costOf(spanLeaves),
+      finishVarianceDays: bFinish ? varianceWorkDays(projectEngine, bFinish, finish, finishSide) : undefined,
       minTotalFloat: leaves.length ? leaves.reduce((m, l) => Math.min(m, l.time.totalFloat), Infinity) : t.time.totalFloat,
       isCritical: leaves.some(l => l.time.isCritical),
       counts: {
@@ -116,8 +177,8 @@ function leafDescendants(root: Task, byId: ReadonlyMap<string, Task>): Task[] {
   const stack: Task[] = [root];
   while (stack.length) {
     const t = stack.pop()!;
-    for (const id of t.childIds) {
-      const c = byId.get(id);
+    for (let i = t.childIds.length - 1; i >= 0; i--) {
+      const c = byId.get(t.childIds[i]);
       if (!c || seen.has(c.id)) continue;
       seen.add(c.id);
       if (isLeafTask(c)) out.push(c); else stack.push(c);

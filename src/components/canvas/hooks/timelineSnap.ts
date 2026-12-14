@@ -5,6 +5,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { shiftByDisplayedColumns } from '@/engine/renderer/barDragMath';
 import { workdayOfInstant } from '@/engine/calendar/workdayRules';
 import { addCalendarDays, formatInstant, parseDate, utcDayStart } from '@/utils/dateUtils';
+import type { SplitLabelAmount } from '@/utils/taskDuration';
 
 export function hourSnapMinutesFor(zoom: number, enableQuarterHourZoom: boolean): number {
   if (zoom < MAX_DAY_ZOOM) return 1440;
@@ -76,6 +77,22 @@ export function splitWorkdayUnits(start: Date, minutes: number, eng: CalendarEng
     at = firstWorkdayStartOnOrAfter(addCalendarDays(parseDate(day), 1), eng);
   }
   return Math.round(days * 100) / 100;
+}
+
+export interface SplitLabelAxis {
+  axisKind: 'minutes' | 'dagslots' | 'days';
+  dayZoom: boolean;
+  hoursUnit: boolean;
+  unitMinutes: number;
+  eng: CalendarEngine;
+  cal: WorkCalendar;
+}
+
+export function splitLabelAmount(axis: SplitLabelAxis, start: Date, minutes: number): SplitLabelAmount {
+  if (axis.axisKind === 'dagslots') return { workdays: Math.round((minutes / dagslotMinutes(axis.eng)) * 100) / 100 };
+  if (axis.axisKind === 'minutes' && axis.dayZoom) return { workdays: splitWorkdayUnits(start, minutes, axis.eng, axis.cal) };
+  if (axis.axisKind === 'minutes' && axis.hoursUnit) return { workMinutes: minutes, hoursPerDay: axis.eng.hoursPerDay };
+  return { workdays: axis.unitMinutes > 0 ? Math.round(minutes / axis.unitMinutes) : 0 };
 }
 
 export function dagslotMinutes(eng: CalendarEngine): number {

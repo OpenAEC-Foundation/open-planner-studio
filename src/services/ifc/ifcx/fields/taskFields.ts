@@ -4,32 +4,13 @@ import {
   arrayOf, BOOLEAN, CALENDAR_DATE, enumOf, FRACTION, integer, LOCAL_MOMENT_OR_EMPTY, membersOf, NON_EMPTY_TEXT, objectOf,
   readFields, REAL, REFERENCE, TEXT, writeFields, type IfcxField, type IfcxValue, type SharedField,
 } from '../fieldTable';
-import type { SharedSpan } from '../dateProjection';
 import { ALL_RECORDED_SLOT_KEYS, type RecordedFieldKey } from '../../ifcTaskSlots';
 import { STRUCTURE_TASK_FIELDS, STRUCTURE_TASK_KEYS_CARRIED } from './structureFields';
 import { TASK_SCHEDULE_FIELDS, TASK_SCHEDULE_KEYS_CARRIED } from './taskScheduleFields';
 import { TASK_NOTE_FIELDS, TASK_NOTE_KEYS_CARRIED } from './taskNoteFields';
 import { TASK_SOURCE_FIELDS, TASK_SOURCE_KEYS_CARRIED } from './taskSourceFields';
-
-export interface TaskWriteSource {
-  readonly task: Task;
-  readonly path: string;
-  readonly parentPath?: string;
-  readonly calendarPath?: string;
-  readonly place?: number;
-  readonly span: SharedSpan;
-  readonly derivesDays: boolean;
-  readonly unrecorded: readonly RecordedFieldKey[];
-}
-
-export interface TaskReadTarget {
-  readonly task: Task;
-  readonly path: string;
-  parentPath?: string;
-  calendarPath?: string;
-  place?: number;
-  unrecorded: readonly RecordedFieldKey[];
-}
+import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
+export type { TaskReadTarget, TaskWriteSource } from './taskTargets';
 
 interface TimeWriteSource {
   readonly time: TaskTime;

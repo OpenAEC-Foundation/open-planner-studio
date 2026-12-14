@@ -97,7 +97,6 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
     if (nonZero(directChildText(task, 'FixedCost'))) report.fixedCosts++;
     if (directChildText(task, 'IsSubproject') === '1') report.subprojects++;
     if (directChildText(task, 'ExternalTask') === '1') report.externalTasks++;
-    if (directChildText(task, 'Manual') === '1') report.manualTasks++;
     if (nonZero(directChildText(task, 'LevelingDelay'))) report.levelingDelays++;
     if (directChildText(task, 'Active') === '0') report.inactiveTasks++;
   }
@@ -124,6 +123,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
 
   for (const assignment of directChildren(directChild(root, 'Assignments') ?? root, 'Assignment')) {
     if (directChildText(assignment, 'Notes') !== '') report.notes++;
+    if (nonZero(directChildText(assignment, 'BudgetCost'))) report.budgetCosts = (report.budgetCosts ?? 0) + 1;
     collectBaselines(assignment);
     const own = baseline0Dates(assignment);
     if (own) {

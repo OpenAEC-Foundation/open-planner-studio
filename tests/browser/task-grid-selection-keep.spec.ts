@@ -38,9 +38,14 @@ async function scrollUntilVisible(page: Page, surface: Surface, id: string): Pro
 }
 
 async function isInGrid(page: Page, surface: Surface, id: string): Promise<boolean> {
-  if (await row(page, surface, id).count() === 0) return false;
-  const [g, r] = await Promise.all([grid(page, surface).boundingBox(), row(page, surface, id).boundingBox()]);
-  return !!g && !!r && r.y >= g.y && r.y + r.height <= g.y + g.height;
+  return page.evaluate(({ surface, id }) => {
+    const root = document.querySelector(`[data-task-grid-surface-id="${surface}"]`);
+    const g = root?.querySelector('[role="grid"]')?.getBoundingClientRect();
+    const match = [...(root?.querySelectorAll('[data-grid-data-row="true"]') ?? [])]
+      .find(el => el.getAttribute('data-grid-row-key') === id);
+    const r = match?.getBoundingClientRect();
+    return !!g && !!r && r.y >= g.y && r.y + r.height <= g.y + g.height;
+  }, { surface, id });
 }
 
 const selection = (page: Page) => page.evaluate(() => {

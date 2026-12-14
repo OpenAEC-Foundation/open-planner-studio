@@ -1,5 +1,6 @@
 import { recognizeOldOwnHeader } from './oldOwnHeader';
 import { StepStringState, isStepControl, stepString } from './stepLexical';
+import { toUpperAscii } from './stepCharClasses';
 
 export const STEP_HEADER = 'ISO-10303-21;';
 
@@ -25,7 +26,7 @@ export class StepDataSectionFinder {
   private prev1 = -1;
   private prev2 = -1;
 
-  constructor(private readonly utf8: boolean, private readonly literalStrings = false) {}
+  constructor(private readonly utf8: boolean, private readonly literal = false) {}
 
   step(c: number, at: number): boolean {
     this.anchor(c, at);
@@ -45,7 +46,7 @@ export class StepDataSectionFinder {
     const line = this.line;
     if (line === LINE_DEAD) return;
     if (line === 0 && (c === 0x20 || c === 0x09)) return;
-    const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
+    const u = toUpperAscii(c);
     if (u !== DATA[line]) { this.line = LINE_DEAD; return; }
     if (line === 0) this.lineAt = at;
     this.line = line + 1;
@@ -58,7 +59,7 @@ export class StepDataSectionFinder {
   private code(c: number): boolean {
     switch (this.mode) {
       case Mode.Str:
-        this.stringState = stepString(this.stringState, c, this.literalStrings);
+        this.stringState = stepString(this.stringState, c, this.literal);
         if (this.stringState !== StepStringState.End) return false;
         this.mode = Mode.Code;
         break;
@@ -80,7 +81,7 @@ export class StepDataSectionFinder {
     }
     if (c === QUOTE) { this.strict = 0; this.mode = Mode.Str; this.stringState = StepStringState.Text; return false; }
     if (c === SLASH) { this.strict = 0; this.mode = Mode.Slash; return false; }
-    const u = c >= 0x61 && c <= 0x7a ? c - 0x20 : c;
+    const u = toUpperAscii(c);
     if (u === DATA[this.strict]) {
       this.strict++;
       if (this.strict === DATA.length) { this.strict = 0; return true; }
@@ -91,10 +92,10 @@ export class StepDataSectionFinder {
   }
 }
 
-export function indexOfStepDataSection(content: string, literalStrings = false): number {
+export function indexOfStepDataSection(content: string, literal = false): number {
   const oldOwn = recognizeOldOwnHeader(content);
   if (oldOwn && oldOwn !== 'main') return oldOwn.dataStart;
-  const finder = new StepDataSectionFinder(false, literalStrings);
+  const finder = new StepDataSectionFinder(false, literal);
   for (let i = 0; i < content.length; i++) {
     if (finder.step(content.charCodeAt(i), i)) return i - 4;
   }

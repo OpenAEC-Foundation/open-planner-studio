@@ -265,6 +265,13 @@ const withAssignments = (assignments: ResourceAssignment[]): BarColorContext => 
   );
   ok(legend.length === 2 && legend[0].label === 'Constructie' && legend[1].label === 'Installatie',
     'legenda dedupliceert zichtbare bladtaken in first-appearance-volgorde');
+  const literal = 'customField:text:none';
+  const collision = visibleBarColorCategories(
+    [mkTask('empty'), mkTask('literal', { customFields: { text: literal } })],
+    { src: 'customField', defId: 'text' }, CTX,
+  );
+  ok(collision.length === 2 && collision[0].isNone && !collision[1].isNone && collision[1].label === literal,
+    '#1466: lege categorie en ingevoerde tekst blijven apart in de legenda');
 }
 
 {

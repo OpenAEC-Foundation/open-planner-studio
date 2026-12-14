@@ -229,6 +229,47 @@ test('Taak bewerken: voortgang alleen via de dialoog zet de status (gestart, vol
   await dialog.locator('[data-ops-task-save]').click();
   await expect(dialog).toBeHidden();
   expect(await readTask(page, taskId)).toMatchObject({ completion: 1, actualFinish: '2026-03-04T16:00' });
+
+  const assignedId = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setUI({ autoCalcCPM: false });
+    s.setProject({ statusDate: '2026-03-04' });
+    const id = s.addTask({ name: 'Ploegwerk' });
+    const task = window.__OPS__!.store.getState().tasks.find(candidate => candidate.id === id)!;
+    s.updateTask(id, { workRule: 'FIXED_DURATION_RATE', status: 'STARTED', time: {
+      ...task.time, durationUnit: 'days', scheduleStart: '2026-03-02', scheduleDuration: 6,
+      completion: 1 / 3, actualStart: '2026-03-02T07:00', remainingTime: 4,
+    } });
+    const resource = s.addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 1 });
+    s.assignResource(id, resource, 1);
+    window.__OPS__!.store.setState(draft => {
+      const assignment = draft.assignments.find(a => a.taskId === id)!;
+      assignment.actualWorkMinutes = 960;
+      assignment.remainingWorkMinutes = 1920;
+    });
+    s.runCPM();
+    return id;
+  });
+  const workPair = () => page.evaluate(id => {
+    const assignment = window.__OPS__!.store.getState().assignments.find(a => a.taskId === id)!;
+    return [assignment.actualWorkMinutes, assignment.remainingWorkMinutes];
+  }, assignedId);
+  expect(await workPair()).toEqual([960, 1920]);
+  await page.locator(`[data-task-grid-surface-id="gantt-task-grid"] [data-grid-row-key="${assignedId}"][data-grid-column-id="task.name"]`)
+    .click({ button: 'right' });
+  await page.getByRole('button', { name: /^(Edit|Bewerken)\.\.\.$/ }).click();
+  dialog = page.locator('[data-ops-task-dialog]');
+  const editDuration = dialog.locator('[data-ops-duration-value]');
+  await editDuration.fill('8');
+  await editDuration.press('Tab');
+  await pressSlider(page, dialog.locator('[data-ops-progress-slider]'), { end: true });
+  await dialog.locator('[data-ops-task-save]').click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('F5');
+  expect((await readTask(page, assignedId)).completion).toBe(1);
+  expect(await workPair()).toEqual([3840, 0]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(workPair).toEqual([960, 1920]);
 });
 
 test('Taak bewerken: voortgang en startanker volgen de actuele planning na het verwijderen van een voorganger', async ({ page, ops: _ops }) => {

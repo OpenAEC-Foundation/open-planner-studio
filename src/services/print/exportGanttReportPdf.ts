@@ -2,12 +2,13 @@ import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { renderPrintCanvas, renderReport, type PrintOptions } from '@/services/print/printPreview';
-import { paginateCanvasToPdfBytes, type PaginateOptions } from '@/services/print/paginate';
-import { computeTileLayout, footerLayoutWidthFor } from '@/services/print/tileLayout';
+import { paginateCanvasToPdfBytes } from '@/services/print/paginate';
+import { computeTileLayout, footerLayoutWidthFor, reportTileInput } from '@/services/print/tileLayout';
 import { computeHighResScale } from '@/utils/miniPdf';
 import { ensureReportFontLoaded, getArabicFontBytes, getInterFontBytes, getReportFontBytes } from '@/services/pdf/fontLoader';
 import type { ReportFontChoice } from '@/services/pdf/reportFont';
 import { RTL_LOCALES, type Locale } from '@/i18n/config';
+import { loadReportImage } from '@/services/pdf/reportImages';
 import { ganttTileOptions } from '@/services/print/reportPaperModel';
 
 export function describeVectorFallback(err: unknown): string {
@@ -33,33 +34,21 @@ interface GanttReportPdfInput {
 
 export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<Uint8Array> {
   const { tasks, sequences, calendar, projectName, options, repeatHeader, repeatFooter, fontId = 'inter' } = input;
-  const lowerPaper = options.paperSize.toLowerCase() as 'a4' | 'a3' | 'a2' | 'a1';
-  const orientation = options.orientation;
-  const timelineColumns = options.timelineColumns ?? 1;
+  const tile = ganttTileOptions(options, repeatHeader, repeatFooter);
   const exportBaseDir: 'ltr' | 'rtl' =
     RTL_LOCALES.includes((options.locale ?? '') as Locale) ? 'rtl' : 'ltr';
 
   await ensureReportFontLoaded(fontId);
-  const mode = options.autoFit ? 'fit-width' : 'actual';
+  await loadReportImage(input.options.logo);
 
   const exportRaster = (): Uint8Array => {
     const exportCanvas = document.createElement('canvas');
-    const {
-      width: logicalWidth, height: logicalHeight, tableWidth, headerHeight, footerHeight, breakOffsets, forcedBreakOffsets,
-    } = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName, options, 1);
-    const rasterTile: PaginateOptions = {
-      paperSize: lowerPaper, orientation, mode,
-      logicalWidth, logicalHeight, frozenColumnWidthPx: tableWidth,
-      repeatHeaderHeightPx: repeatHeader ? headerHeight : 0,
-      repeatFooterHeightPx: repeatFooter ? footerHeight : 0,
-      timelineColumns,
-      breakOffsetsPx: breakOffsets,
-      forcedBreakOffsetsPx: forcedBreakOffsets,
-    };
-    const exportScale = computeHighResScale(logicalWidth, logicalHeight);
-    renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName,
-      { ...options, footerLayoutWidth: footerLayoutWidthFor(computeTileLayout(rasterTile)) }, exportScale);
-    return paginateCanvasToPdfBytes(exportCanvas, rasterTile);
+    const first = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName, options, 1);
+    const layout = computeTileLayout(reportTileInput(first, tile));
+    const exportScale = computeHighResScale(first.width, first.height);
+    const result = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName,
+      { ...options, footerLayoutWidth: footerLayoutWidthFor(layout) }, exportScale);
+    return paginateCanvasToPdfBytes(exportCanvas, reportTileInput(result, tile));
   };
 
   try {
@@ -78,7 +67,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
     return await paginateVectorToPdfBytes(
       (make, footerLayoutWidth) => renderReport(make, tasks, sequences, calendar, projectName, { ...options, footerLayoutWidth }),
       {
-        ...ganttTileOptions(options, repeatHeader, repeatFooter),
+        ...tile,
         baseDir: exportBaseDir,
         subsetFont,
         fallbackFonts,

@@ -20,8 +20,8 @@ veldmapping en standaardwaarden hebben (ADR 0434), en zet daarna alleen wat bij 
   de planner gaat verder met F5.
 - `datesAsRecorded` zet `payloadFromInput` niet: samen met `scheduleStale: true` is dat een verboden combinatie (regel
   `state`, *Datums zoals opgeslagen*, punt 2; `check-recorded-dates.ts` 11d tot en met 11g). De modus komt er pas na
-  de payloadbouw op, met `applyRecordedDatesOnLoad` voor het actieve document en `applyRestoredRecordedMode` voor een
-  slapend document (`documentActivation.ts`). In de metadata is `datesAsRecorded` een feit uit het manifest, geen
+  de payloadbouw op, met `applyRecordedDatesOnLoad` (`documentActivation.ts`) voor het actieve en voor een slapend
+  document in de modus (`restoredPayload` in `documentSlice.ts`, ADR 0831). In de metadata is `datesAsRecorded` een feit uit het manifest, geen
   projectdata (ADR 0195).
 - `foreignSourceMark`: met `sourceRestored` (alleen gezet nadat de herstelroute de volledige bron teruglas en de hash
   controleerde; geen manifestveld) komt het kenmerk uit de teruggelezen bron, met het doel uit de metadata. Anders komt
@@ -32,6 +32,14 @@ veldmapping en standaardwaarden hebben (ADR 0434), en zet daarna alleen wat bij 
   uit komt ze uit de herstel-IFC. In beide gevallen blijft de bron als ontbrekend gemarkeerd (`restoredMark`): alleen een expliciete
   `sourceMissing: false` blijft onwaar. Die waarde betekent alleen nog doelbescherming na een bewuste opslag van alleen
   de planning (#804 PR 9e, regel `settings-autosave`); oude metadata zonder de waarde blijft dicht.
-- `fileHandle` komt alleen terug met `sourceRestored`. `siteFileVersion` alleen met een `siteFileId`: zonder die basis
+- Bij herstel van een IFC-bron komt `fileHandle` alleen terug na een geslaagde broncontrole via `handle` met
+  `handleIsSaveTarget: true`. De schrijver zet dat optionele v5-veld wanneer die bronhandle ook het opslagdoel
+  van het document is. Oude v5-manifesten konden dezelfde `handle` opslaan voor een origineel en zijn variant.
+  Zonder het bewijs blijft de handle een leesbron, net als de optionele `sourceHandle` van een browservariant.
+  Na een geslaagde broncontrole via die handle komt hij terug in het bronkenmerk. Het document houdt de volledige
+  IFC-bron en gebruikt met Ctrl+S of Opslaan als de route voor een nieuw doel. Een volgende herstelronde bewaart
+  de gedeelde handle als `sourceHandle`. Een mislukte handlecontrole laat het browserdoel leeg, ook als de bron
+  via een bewaarde kopie terugkomt. De vingerafdruk blijft een byte-identiek doel beschermen.
+  `siteFileVersion` komt alleen terug met een `siteFileId`: zonder die basis
   stuurt Ctrl+S na herstel geen `baseVersion` mee en ziet de site geen conflict. Met het IFCX-kenmerk (`ifcx`) wordt
   `fileFormat` `'ifcx'` en komt `knownTargetFingerprint` uit dat kenmerk, behalve bij een site-doel.

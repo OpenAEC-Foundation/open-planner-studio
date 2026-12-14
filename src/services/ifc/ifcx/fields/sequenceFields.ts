@@ -1,28 +1,10 @@
 import type { LagUnit, Sequence, SequenceType } from '@/types/sequence';
 import { enumOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, type IfcxField, type IfcxValue, type SharedField } from '../fieldTable';
 import { SEQUENCE_SOURCE_FIELDS, SEQUENCE_SOURCE_KEYS_CARRIED } from './sequenceSourceFields';
-
-export interface SequenceWriteSource {
-  readonly sequence: Sequence;
-  readonly path: string;
-  readonly predecessorPath: string;
-  readonly successorPath: string;
-  readonly shared: SharedLag;
-}
-
-export interface SequenceReadTarget {
-  readonly sequence: Sequence;
-  readonly path: string;
-  predecessorPath: string;
-  successorPath: string;
-}
+import type { SequenceReadTarget, SequenceWriteSource, SharedLag } from './sequenceTargets';
+export type { SequenceReadTarget, SequenceWriteSource } from './sequenceTargets';
 
 type SequenceField = IfcxField<SequenceWriteSource, SequenceReadTarget>;
-
-interface SharedLag {
-  timeLag?: string;
-  timeLagRatio?: number;
-}
 
 export const LAG_AMOUNT_UNITS = ['DAYS', 'MINUTES', 'PERCENT'] as const;
 type LagAmountUnit = typeof LAG_AMOUNT_UNITS[number];

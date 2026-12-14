@@ -18,7 +18,7 @@ import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
 import { HEADER_VALUE } from '@/services/ifc/ifcx/ownAttributes';
-import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
+import { ALL_MODEL_KEYS, LOAD_BOUNDARY_MODEL_KEYS, NODES, OPEN_NOTICE_MODEL_KEYS, OWN_ATTRIBUTE_VALUES, STEP_WRITER_INPUT_NOT_CARRIED } from '@/services/ifc/ifcx/nodes';
 import { IDENTITY_KINDS, intendedGlobalIds, type PlanningModel } from '@/services/ifc/ifcx/identity';
 import { unsupportedContent } from '@/services/ifc/ifcx/unsupportedContent';
 import { TASK_TIME_FIELDS } from '@/services/ifc/ifcx/fields/taskFields';
@@ -50,6 +50,7 @@ import {
   saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const examplesDir = join(root, 'public/examples');
@@ -71,7 +72,7 @@ const NOT_IN_KERN_TASK_FIELDS = [
 ];
 const NOT_IN_KERN_PROJECT_FIELDS = [
   'progressMode', 'schedulingOptions', 'schedulingProfile', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode',
-  'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'dependentProjectsFolder', 'anchorsFromOpenDocuments', 'showContractWeeks', 'contractStartDate',
 ];
 
 function without<T extends object>(object: T, keys: readonly string[]): T {
@@ -395,10 +396,10 @@ test('de eigen schemacontrole keurt een kapotte uitvoer af', () => {
 });
 
 const NOT_CARRIED_YET = [
-  'libraryPool', 'sourceScheduleNotes', 'recordedTimes',
-  'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'ifcLegacySchemaLoss', 'recoveryForeignSource',
+  'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
+  'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
   'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
-  'xerSourceArchiveStorage',
+  'xerSourceArchiveStorage', 'ifcPlanningRepairs',
 ];
 
 function stepAssignmentIds(step: ImportResult): string[] {
@@ -438,6 +439,7 @@ test('R1 volledig: elk veld dat de STEP-lezer naast het model teruggeeft, is ing
     assert.ok(carried.has(key as never), `${key} hoort bij een node`);
   }
   assert.deepEqual(LOAD_BOUNDARY_MODEL_KEYS, ['milestonesAtDayEnd'], 'de laadgrens verbruikt de hint; de planning van het bestand heeft haar niet');
+  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings', 'ifcWorkingExceptionRepairs'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
   for (const input of [d7Plan(), maximalPlan()]) assert.ok(!('milestonesAtDayEnd' in readIfcx(encode(writeIfcx(input, CLOCK)))));
 });
 
@@ -912,7 +914,7 @@ function maximalPlan(): WriteIFCInput {
   const milestoneRow = row('eindmijlpaal', 4, { start: moment(4, '16:00'), duration: 0, isMilestone: true, milestoneKind: 'FINISH' });
   const baselines: Baseline[] = [
     { id: 'bl-contract', name: 'Contract', createdAt: '2027-05-01T08:00:00.000Z', sourceProjectId: 'p6-project',
-      tasks: [row('binnen-een-dag', 1, { sourceTaskId: 'A1000', sourceTaskCode: 'A-1000' }), milestoneRow, row('weg', 8)],
+      tasks: [row('binnen-een-dag', 1, { sourceTaskId: 'A1000', sourceTaskCode: 'A-1000', costCurve: { from: moment(1, '07:00'), points: [0, 0, 240, 412.5, 300, 412.5, 540, 1250.75] } }), milestoneRow, row('weg', 8)],
       projectEnd: moment(9, '16:00'), projectDuration: 7 },
     { id: 'bl-herplanning', name: 'Herplanning', createdAt: '2027-05-15T08:00:00.000Z', tasks: [milestoneRow, row('vol', 2)],
       projectEnd: moment(10, '16:00'), projectDuration: 8 },
@@ -936,8 +938,10 @@ function maximalPlan(): WriteIFCInput {
 
 function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
   const project: Partial<Project> = {
+    showContractWeeks: true, contractStartDate: '2026-01-07',
     progressMode: 'PROGRESS_OVERRIDE', defaultWorkRule: 'FIXED_DURATION_WORK', companyId: 'bedrijf-1', companyName: 'Bouwbedrijf',
     p6ProjectCode: 'P6-01', dependentProjectsFolder: '/projecten/afhankelijk', anchorsFromOpenDocuments: true,
+    contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png'),
     schedulingOptions: {
       lagCalendar: 'predecessor', criticalDefinition: { mode: 'totalFloat', threshold: 1, thresholdHours: 4 }, totalFloatMode: 'smallest',
       makeOpenEndedCritical: true, useExpectedFinishDates: true, useProjectEndDateForFloat: true, nearCriticalThreshold: 2,
@@ -1258,7 +1262,7 @@ const STEP_CASES: readonly StepCase[] = [
     return withTask(plan, 'fase', task => ({ ...task, childIds: [...task.childIds, 'bestaat-niet'] }));
   } },
   { name: 'ronde 1: een kind dat haar ouder niet noemt', input: () => withTask(withPhase(appPlan()), 'handmatig', task => ({ ...task, parentId: null })) },
-  { name: 'ronde 1: een kring in de ouders', input: () => {
+  { name: 'ronde 1: een kring in de ouders', refusedBy: { code: 'inconsistent', rule: 'R0' }, input: () => {
     const plan = appPlan();
     return withTask(withTask(plan, 'binnen-een-dag', task => ({ ...task, parentId: 'einde-middernacht', childIds: ['einde-middernacht'] })),
       'einde-middernacht', task => ({ ...task, parentId: 'binnen-een-dag', childIds: ['binnen-een-dag'] }));
@@ -1955,7 +1959,8 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   }
   const reader = sources.get('ifcxReader.ts')!, writer = sources.get('ifcxWriter.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
-  assert.match(reader, /if \(checked\) assertOwnProjection\(text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed\);\n\s+return read;/);
+  assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
+  assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
   assert.match(writer, /const planning = filePlanning\(given\);\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
   assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
   assert.match(writer, /selfCheckDifferences\(planning, reread\)/);
@@ -2213,6 +2218,29 @@ const FIXTURES: readonly { file: string; input: () => ImportResult }[] = [
   { file: 'verbouwing-eengezinswoning-kern.ifcx', input: () => kernOf(fullExamples.get('showcase-verbouwing-eengezinswoning.ifc')!) },
 ];
 
+test('contractweken blijven gekoppeld of vast na opnieuw openen, ook bij een verborgen rij', () => {
+  const plan = datePlan();
+  const variants: Partial<Project>[] = [
+    { showContractWeeks: true }, { contractStartDate: '2026-01-07' },
+    { showContractWeeks: false }, { showContractWeeks: true, contractStartDate: '0099-06-08' },
+    { showContractWeeks: true, contractStartDate: '2026-01-07', contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png') },
+  ];
+  for (const settings of variants) {
+    const input = { ...plan, project: { ...plan.project, ...settings } };
+    const text = writeIfcx(input, CLOCK);
+    const back = readIfcx(encode(text));
+    assert.equal(back.project.showContractWeeks, settings.showContractWeeks);
+    assert.equal(back.project.contractStartDate, settings.contractStartDate);
+    assert.deepEqual([back.project.contact, back.project.logo], [settings.contact, settings.logo]);
+    assertAsStep(back, input);
+    const doc = documentOf(text);
+    const metadata = entryWith(doc, 'openaec::ops::document').attributes['openaec::ops::document'];
+    assert.equal(metadata.formatVersion, '1.5.0');
+    metadata.formatVersion = '1.4.0';
+    assert.equal(readError(JSON.stringify(doc)).code, 'invalid');
+  }
+});
+
 test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese generatieherkomst heeft', () => {
   const onDisk = readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8');
   const original = readIfcx(encode(onDisk));
@@ -2244,6 +2272,30 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   const resourceText = writeIfcx(resourceOnly, CLOCK);
   assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
   assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
+});
+
+test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent het documentschema ze', () => {
+  const documentAttribute = 'openaec::ops::document';
+  const plain = datePlan();
+  const plainDocument = documentOf(writeIfcx(plain, CLOCK));
+  for (const [label, extra] of [['contact', { contact: FIXTURE_CONTACT }], ['logo', { logo: fixtureLogo('image/jpeg') }]] as const) {
+    const styled = { ...plain, project: { ...plain.project, ...extra } };
+    const text = writeIfcx(styled, CLOCK);
+    const styledDocument = documentOf(text);
+    assert.equal(entryWith(styledDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.4.0', label);
+    assert.notDeepEqual(styledDocument.schemas[documentAttribute], plainDocument.schemas[documentAttribute]);
+    assert.deepEqual(ifcxSchemaProblems(styledDocument), []);
+    const back = readIfcx(encode(text));
+    assert.deepEqual([back.project.contact, back.project.logo], [styled.project.contact, styled.project.logo]);
+    assertAsStep(back, styled);
+    const mismatched = { ...styledDocument, schemas: { ...styledDocument.schemas, [documentAttribute]: plainDocument.schemas[documentAttribute] } };
+    assert.equal(readError(JSON.stringify(mismatched)).code, 'invalid');
+    entryWith(styledDocument, documentAttribute).attributes[documentAttribute].formatVersion = '1.3.0';
+    const wrongVersion = readError(JSON.stringify(styledDocument));
+    assert.equal(wrongVersion.code, 'invalid');
+    assert.equal(wrongVersion.place?.field, 'formatVersion');
+  }
+  assert.equal(entryWith(plainDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.0.0');
 });
 
 for (const fixture of FIXTURES) {

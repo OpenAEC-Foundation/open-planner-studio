@@ -93,7 +93,7 @@ const base = (over: Partial<PrintOptions>): PrintOptions => ({
       criticalPath: 'Kritiek pad', normal: 'Normaal', nearCritical: 'Bijna-kritiek', milestone: 'Mijlpaal',
       summary: 'Samenvatting', float: 'Speling', completion: 'Voortgang', relationStyle: 'Bepalend',
     },
-    tableHeaders: { wbs: 'WBS', taskName: 'Taak', start: 'Start', end: 'Eind', duration: 'Duur', completion: 'Volt.', unitsPerDay: 'Eenh./d', curve: 'Curve' },
+    tableHeaders: { wbs: 'WBS', taskName: 'Taak', start: 'Start', end: 'Eind', duration: 'Duur', completion: 'Volt.', unitsPerDay: 'Inzet', curve: 'Curve' },
   } as PrintOptions['labels'],
   curveLabels: { UNIFORM: 'Gelijk', BELL: 'Klok', FRONT_LOADED: 'Voorin' },
   ...over,
@@ -198,6 +198,14 @@ ok(variants === 32, 'alle 32 varianten vergeleken');
   const r = computeLayoutReportRows(own, { tasks, ctx }, { includeUnassigned: false, groupByType: false, locale, typeLabels });
   ok(r.resource !== null && r.multiBand, 'eigen layout op resource: de resourcebouwer, relaties uit');
   ok(!r.rows.some(x => x.kind === 'task' && x.task.id === 't3'), 'het filter van de layout geldt');
+  const sparse = [...tasks, task('free', 'Buiten fase', '2026-03-02', '2026-03-06', { parentId: undefined, wbsCode: 'X.8.2' })];
+  const depthFilter: FilterNode = { kind: 'group', op: 'AND', children: [own.filter!], maxWbsLevel: 1 };
+  const limited = (group: Layout['group']) => computeLayoutReportRows(
+    { group, filter: depthFilter }, { tasks: sparse, ctx },
+    { includeUnassigned: true, groupByType: true, locale, typeLabels },
+  ).rows.flatMap(row => row.kind === 'task' ? [row.task.id] : []);
+  eq('niveaugrens bij een naamfilter behoudt de fase van dieper gelegen treffers', limited([]), ['fase', 'free']);
+  eq('resourcebanden tellen niet mee voor het WBS-niveau', limited(own.group), ['free']);
   const jan1 = r.rows.findIndex(x => x.kind === 'group' && x.label === 'Jan #1');
   const names: string[] = [];
   for (const x of r.rows.slice(jan1 + 1)) { if (x.kind !== 'task') break; names.push(x.task.name); }

@@ -2,12 +2,13 @@ import { IndexedDbUpgradeBlockedError } from '@/utils/idb';
 import type { NotificationMessageKey, NotifyInput } from './slices/types';
 import { RECOVERY_HELP_ARTICLE_ID } from './helpArticles';
 import { RecoveryManifestError } from '@/services/recovery/recoveryManifest';
-import { RecoveryStorageUnavailableError } from '@/services/recovery/recoveryStore';
+import { RecoveryHoldError, RecoverySessionError, RecoveryStorageUnavailableError } from '@/services/recovery/recoveryStore';
 
 const notified = new Set<NotificationMessageKey>();
 
 export function notifyRecoveryError(error: unknown, notify: (notice: NotifyInput) => void): boolean {
-  if (error instanceof RecoveryStorageUnavailableError) return true;
+  if (error instanceof RecoverySessionError || error instanceof RecoveryHoldError
+    || error instanceof RecoveryStorageUnavailableError) return true;
   const messageKey = error instanceof RecoveryManifestError ? 'notifications.recoveryManifestBlocked'
     : error instanceof IndexedDbUpgradeBlockedError ? 'notifications.recoveryStorageBlocked' : null;
   if (!messageKey) return false;

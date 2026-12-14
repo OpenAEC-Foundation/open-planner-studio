@@ -29,8 +29,8 @@ function count(markup: string, pattern: RegExp): number {
 
 const columns: DataGridColumnModel[] = [
   { id: taskColumnId('task.wbsCode'), label: 'WBS', width: 80, pinned: true },
-  { id: taskColumnId('task.name'), label: 'Taaknaam', width: 220, pinned: false },
-  { id: taskColumnId('task.time.totalFloat'), label: 'Speling', width: 90, pinned: false },
+  { id: taskColumnId('task.name'), label: 'Taaknaam', width: 220, pinned: false, sort: { dir: 'desc', level: 2, levels: 2 } },
+  { id: taskColumnId('task.time.totalFloat'), label: 'Speling', width: 90, pinned: false, sort: { dir: 'asc', level: 1, levels: 2 } },
 ];
 const rows: DataGridRowModel[] = [
   { kind: 'data', rowKey: 'r-a', depth: 0 },
@@ -57,6 +57,7 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
     viewportHeight: 300,
     viewportWidth: 500,
     scrollTop: 0,
+    onSortColumn: () => undefined,
     getCell: (row, column) => ({
       text: `${row.rowKey}:${column.label}`,
       readOnly: column.id === columns[2].id,
@@ -74,6 +75,11 @@ const markup = renderToStaticMarkup(createElement(DataGridCore, {
       pinColumn: 'Links vastzetten',
       unpinColumn: 'Links losmaken',
       autoFitColumn: 'Breedte automatisch',
+      sortColumn: label => `Sorteren op ${label}`,
+      sortAscending: 'Oplopend sorteren',
+      sortDescending: 'Aflopend sorteren',
+      clearSort: 'Sortering wissen',
+      sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
     },
   }));
 
@@ -106,6 +112,15 @@ eq('Actieve foutcel is gekoppeld aan zijn fouttekst',
   markup.includes('aria-invalid="true"') && markup.includes('aria-describedby="grid-error-r-c-name"'), true);
 eq('Grid heeft exact één bescheiden live region met de actieve fout',
   count(markup, /aria-live="polite"/g) === 1 && markup.includes('Naam is ongeldig'), true);
+eq('Alleen de eerste sorteerkolom meldt aria-sort', markup.includes('aria-sort="ascending"') && !markup.includes('aria-sort="descending"'), true);
+eq('Een volgend sorteerniveau meldt geen aria-sort', count(markup, /aria-sort="none"/g), 0);
+eq('Alleen de eerste sorteerkolom draagt aria-sort', count(markup, /aria-sort=/g), 1);
+eq('Schermlezers horen niveau en richting van elke sorteerkolom',
+  [...markup.matchAll(/class="sr-only">([^<]*)</g)].map(match => match[1]).filter(text => text.startsWith('Sorteerniveau')),
+  ['Sorteerniveau 2, aflopend', 'Sorteerniveau 1, oplopend']);
+eq('Sorteerpijl toont het niveau bij meer niveaus',
+  /class="task-grid-column-sort"[^>]*>([^<]*)<span>([^<]*)<\/span><\/span>/.exec(markup)?.slice(1).join(''),
+  '\u25BC2');
 eq('Pinned kolom staat één keer per taakrij plus één keer in de header', count(markup, /data-grid-pinned="true"/g), 4);
 
 const rtlMarkup = renderToStaticMarkup(createElement(DataGridCore, {
@@ -128,6 +143,11 @@ const rtlMarkup = renderToStaticMarkup(createElement(DataGridCore, {
     pinColumn: 'تثبيت إلى اليسار',
     unpinColumn: 'إلغاء التثبيت',
     autoFitColumn: 'ملاءمة تلقائية',
+    sortColumn: label => `${label} فرز`,
+    sortAscending: 'فرز تصاعدي',
+    sortDescending: 'فرز تنازلي',
+    clearSort: 'مسح الفرز',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 eq('RTL-grid houdt de fysieke kolom- en scrollrichting links-naar-rechts',
@@ -159,6 +179,11 @@ const offscreenMarkup = renderToStaticMarkup(createElement(DataGridCore, {
     pinColumn: 'Links vastzetten',
     unpinColumn: 'Links losmaken',
     autoFitColumn: 'Breedte automatisch',
+    sortColumn: label => `Sorteren op ${label}`,
+    sortAscending: 'Oplopend sorteren',
+    sortDescending: 'Aflopend sorteren',
+    clearSort: 'Sortering wissen',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 eq('Ongemounte actieve cel geeft tijdelijk precies één tabstop aan de container',
@@ -192,6 +217,11 @@ const externallyScrolledMarkup = renderToStaticMarkup(createElement(DataGridCore
     pinColumn: 'Links vastzetten',
     unpinColumn: 'Links losmaken',
     autoFitColumn: 'Breedte automatisch',
+    sortColumn: label => `Sorteren op ${label}`,
+    sortAscending: 'Oplopend sorteren',
+    sortDescending: 'Aflopend sorteren',
+    clearSort: 'Sortering wissen',
+    sortRank: (level, dir) => `Sorteerniveau ${level}, ${dir === 'asc' ? 'oplopend' : 'aflopend'}`,
   },
 }));
 eq('Externe sprong op 200 rijen monteert zichtbare rijen rond taak 150',

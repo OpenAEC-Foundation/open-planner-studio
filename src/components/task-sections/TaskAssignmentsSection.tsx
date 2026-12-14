@@ -139,7 +139,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                 <span className="assignment-name min-w-0 truncate ps-[16px]">{t('properties.assignments.resource')}</span>
                 <span
                   className="assignment-units flex min-w-0 items-center gap-0.5 whitespace-nowrap"
-                  title={showWork && unitsProtected ? lockTitle : t('properties.assignments.unitsPerDay')}
+                  title={showWork && unitsProtected ? lockTitle : t('properties.assignments.units')}
                   data-ops-assignment-lock-units={showWork ? (unitsProtected ? 'locked' : 'free') : undefined}
                 >
                   {showWork && unitsProtected && <Icon id="status.assignment-protected" size={9} className="shrink-0" />}
@@ -231,8 +231,8 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
                       locale={i18n.language}
                       commitOnBlur
                       onAmbiguous={notifyAmbiguous}
-                      title={`${t('properties.assignments.unitsPerDay')}: ${localizeDecimalPoint(String(a.unitsPerDay), i18n.language)}`}
-                      ariaLabel={`${t('properties.assignments.unitsPerDay')} — ${res?.name ?? a.resourceId}`}
+                      title={`${t('properties.assignments.units')}: ${localizeDecimalPoint(String(a.unitsPerDay), i18n.language)}`}
+                      ariaLabel={`${t('properties.assignments.units')} — ${res?.name ?? a.resourceId}`}
                       onCommit={n => updateAssignment(a.id, { unitsPerDay: n })}
                       className={`assignment-units ${numberInputClass}`}
                     />

@@ -141,12 +141,12 @@ const saveAndRead = (s: Store) => readIFC(writeIFC(buildWriteIFCInput(s.getState
   const s = open(readIFC(OLD_IFC));
   s.getState().undo();
   const { tasks } = s.getState();
-  eq('3 undo: modus, vlag open, niet verouderd', [flags(s).modus, flags(s).open, flags(s).verouderd], [true, true, false]);
+  eq('3 undo: modus, omgezet, niet verouderd', [flags(s).modus, flags(s).open, flags(s).verouderd], [true, false, false]);
   eq('3 undo: de opgeslagen eindes', CONVERTED.map(n => byName(tasks, n).time.earlyFinish), [VR_1300, VR_1300, VR_1300]);
   for (const name of CONVERTED) eq(`3 undo: maat ${name} blijft urenmaat`, measure(byName(tasks, name)), WANT_MEASURE[name]);
   eq('3 undo: toewijzingen', s.getState().assignments.map(a => work(tasks, a)), WANT_WORK);
   const afterUndo = saveAndRead(s);
-  eq('3 opslaan na undo: zonder minutenmodel', afterUndo.timeModel, undefined);
+  eq('3 opslaan na undo: minutenmodel in de modus', [afterUndo.timeModel, afterUndo.recordedSourceFormat], ['MINUTES-1', 'ifc']);
   s.getState().redo();
   expectConverted('3 redo', s);
   eq('3 redo: vlag uit', [flags(s).modus, flags(s).open], [false, false]);
@@ -155,7 +155,9 @@ const saveAndRead = (s: Store) => readIFC(writeIFC(buildWriteIFCInput(s.getState
   expectConverted('3 undo + Bereken', s);
   eq('3 undo + Bereken rondt de vlag af', [flags(s).modus, flags(s).open], [false, false]);
   const reopened = open(afterUndo);
-  expectConverted('3 heropenen van de save na undo', reopened);
+  eq('3 heropenen van de save na undo: de opgeslagen eindes in de modus', [flags(reopened).modus, flags(reopened).open,
+    ...CONVERTED.map(n => byName(reopened.getState().tasks, n).time.earlyFinish)], [true, false, VR_1300, VR_1300, VR_1300]);
+  for (const name of CONVERTED) eq(`3 heropenen van de save na undo: maat ${name}`, measure(byName(reopened.getState().tasks, name)), WANT_MEASURE[name]);
 }
 
 {
@@ -178,7 +180,7 @@ const saveAndRead = (s: Store) => readIFC(writeIFC(buildWriteIFCInput(s.getState
   eq('5 openen met minutenmodel: B5', flags(s), { modus: false, open: false, verouderd: false, gewijzigd: true, events: 1, meldingen: 1 });
   s.getState().undo();
   eq('5 undo: modus en vlag, opgeslagen einde', [flags(s).modus, flags(s).open, byName(s.getState().tasks, 'Geerfd').time.earlyFinish],
-    [true, true, VR_1300]);
+    [true, false, VR_1300]);
 }
 
 if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }

@@ -2,7 +2,7 @@ import type { P6NonWorkPenaltyDatesState, WorkCalendar } from '@/types/calendar'
 import type { LibraryOrigin } from '@/types/library';
 import { arrayOf, CALENDAR_DATE, enumOf, objectOf, REAL, TEXT, type IfcxField, type IfcxMember, type IfcxValue } from '../fieldTable';
 import { enumOfTable, optional, passthroughField, required } from './passthroughFields';
-import type { CalendarReadTarget, CalendarWriteSource } from './calendarFields';
+import type { CalendarReadTarget, CalendarWriteSource } from './calendarTargets';
 
 type CalendarField = IfcxField<CalendarWriteSource, CalendarReadTarget>;
 

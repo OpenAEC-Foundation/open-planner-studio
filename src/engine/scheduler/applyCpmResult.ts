@@ -5,7 +5,7 @@ import type { CPMResult } from './CPMSolver';
 import { parseInstant, formatInstant } from '@/utils/dateUtils';
 import { taskDurationUnit, writeDerivedSpan, isZeroDurationMilestone } from './duration';
 import { CalendarEngine } from './CalendarEngine';
-import { descendantLeaves, summaryProgressOf, taskWorkDays, writeSummaryProgress } from './summaryProgress';
+import { descendantLeaves, summaryProgressOf, taskWeightDays, writeSummaryProgress } from './summaryProgress';
 import { finishInstant, latestFinish } from '@/utils/taskDates';
 import { minOf } from '@/utils/collections';
 
@@ -72,7 +72,7 @@ export function rollupSummaryTasks(
   const workDaysOf = (leaf: Task): number => {
     let d = workDaysCache.get(leaf.id);
     if (d === undefined) {
-      d = progressCals ? taskWorkDays(leaf, progressCals.projectCalendar, progressCals.calendars) : 0;
+      d = progressCals ? taskWeightDays(leaf, progressCals.projectCalendar, progressCals.calendars) : 0;
       workDaysCache.set(leaf.id, d);
     }
     return d;

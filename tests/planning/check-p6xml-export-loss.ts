@@ -1,3 +1,4 @@
+import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { installDOMParser } from './xmldom-shim';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { detectXerExportLoss } from '@/services/xerExportLoss';
@@ -98,7 +99,7 @@ one('projectstandaard gelijk aan de P6-standaard', { project: { ...p6Project, de
 const notes = [{ id: 'n', text: 'x', done: false }];
 const detected = (extra: Record<string, unknown>) => detectXerExportLoss('p6', {
   sourceArchive: null, importMetadata: null, project: { schedulingProfile: p6 }, tasks: [], sequences: [], assignments: [],
-  activityCodeTypes: [], customFieldDefs: [], baselines: [], activeBaselineId: null, ...extra,
+  calendar: createDefaultCalendar(), resourceCalendars: [], activityCodeTypes: [], customFieldDefs: [], baselines: [], activeBaselineId: null, ...extra,
 } as Parameters<typeof detectXerExportLoss>[1]).flatMap(w => w.categories);
 eq('definities zonder taakwaarden', lines(input(), detected({
   activityCodeTypes: [{ id: 'd' }], customFieldDefs: [{ id: 'w' }],

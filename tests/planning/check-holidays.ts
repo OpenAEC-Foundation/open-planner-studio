@@ -3,7 +3,7 @@ import {
   NL_SET, DE_SET, UK_SET, US_SET, type HolidayCountry,
 } from '@/engine/calendar/holidays';
 import { formatDate, parseDate } from '@/utils/dateUtils';
-import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
+import { materializeHolidays, type BouwvakChoice } from '@/engine/calendar/generateCalendarHolidays';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { checkVoltooid } from './checkKit';
 
@@ -277,6 +277,29 @@ if (canada) {
   eq('CA herkomst bewaart regio en jaarspanne', JSON.stringify(generation),
     JSON.stringify({ ruleSetId: 'CA', region: 'NU', generatedFromYear: 2026, generatedToYear: 2027 }));
   eq('CA herkomst werkt voor meer dan één jaar', holidays.filter(h => h.name === 'Nunavut Day').map(h => h.startDate).join(), '2026-07-09,2027-07-09');
+}
+
+{
+  const fallback = materializeHolidays({ country: 'NL', bouwvak: 'geen' }, 2026, 2026);
+  for (const invalid of ['constructor', '__proto__', 'onbekend']) {
+    try {
+      const result = materializeHolidays({ country: 'NL', bouwvak: invalid as BouwvakChoice }, 2026, 2026);
+      eq('ongeldige bouwvakregio ' + invalid + ' laat alleen de officiële feestdagen over',
+        JSON.stringify(result.holidays), JSON.stringify(fallback.holidays));
+      eq('ongeldige bouwvakregio ' + invalid + ' wordt geen generatie-instelling', result.generation?.breakChoice, undefined);
+    } catch (error) {
+      diffs.push('ongeldige bouwvakregio ' + invalid + ' breekt generatie af: ' + String(error));
+    }
+  }
+  for (const [region, label, start] of [
+    ['noord', 'Bouwvak (Noord)', '2026-07-20'],
+    ['midden', 'Bouwvak (Midden)', '2026-08-03'],
+    ['zuid', 'Bouwvak (Zuid)', '2026-07-27'],
+  ] as const) {
+    const result = materializeHolidays({ country: 'NL', bouwvak: region }, 2026, 2026);
+    eq(region + ' genereert het bouwvak', startOf(result.holidays, label), start);
+    eq(region + ' bewaart de bouwvakregio', result.generation?.breakChoice, region);
+  }
 }
 
 if (diffs.length === 0) {

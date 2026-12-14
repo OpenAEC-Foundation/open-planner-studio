@@ -2,7 +2,7 @@ import { createAppStoreContext } from '@/state/appStore';
 import { documentContentOf } from '@/state/documentSaveState';
 import { externalAnchorChanges } from '@/engine/externalRefreshPreview';
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
-import { refreshExternalAnchors, type ExternalSourceLocator } from '@/engine/externalLinks';
+import { externalSourceKey, refreshExternalAnchors, type ExternalSourceLocator } from '@/engine/externalLinks';
 import { readExternalSource, type ExternalSourceRead } from '@/state/externalSource';
 import {
   externalSourceFromOpenDocument, proposalFingerprint, openSourceDocument, unsavedOpenSources,
@@ -451,6 +451,29 @@ async function main(): Promise<void> {
     await checking;
     eq('15a op de site: de oude controle (v2) publiceert geen balk; het anker blijft',
       [anchor > '2027-03-10T16:00', bars(S).map(u => u.version), linkOf(S, a).anchorDate === anchor], [true, [], true]);
+  }
+  for (const newerEdit of [false, true]) {
+    const s = await app('path', true);
+    const { S, store, a, b } = s;
+    editSource(s);
+    const original = linkOf(S, a);
+    S().updateTask(b, { externalLinks: [{
+      ...original, id: 'later-source', sourceRef: { ...original.sourceRef, filePath: '/projecten/Tweede-bron.ifc' },
+    }] });
+    const read = gateFirstRead(S().parseExternalSource);
+    store.setState({ parseExternalSource: read.wrapped });
+    const refreshing = S().refreshAllExternalAnchors();
+    await read.hasStarted;
+    if (newerEdit) editSource(s, 1.5);
+    await S().checkExternalSources();
+    const notice = bars(S).find(update => update.openDocumentId === s.sourceDocumentId);
+    eq('Ronde 2: de automatische controle meldt het geopende document terwijl de batch wacht',
+      [notice?.key, linkOf(S, a).anchorDate], [externalSourceKey({ kind: 'path', filePath: PATH }), original.anchorDate]);
+    read.release();
+    await refreshing;
+    eq('Ronde 2: eenzelfde voorstel vervalt, een voorstel met een nieuw anker blijft',
+      [linkOf(S, a).anchorDate, bars(S).filter(update => update.openDocumentId === s.sourceDocumentId).map(u => u.version)],
+      ['2027-03-10T16:00', newerEdit ? [notice?.version] : []]);
   }
   const savedSource = async () => {
     const s = await app();

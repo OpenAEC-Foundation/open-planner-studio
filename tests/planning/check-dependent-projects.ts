@@ -272,10 +272,10 @@ await (async () => {
 {
   const read = (p: string) => readFileSync(p, 'utf8');
   const slice = read('src/state/slices/fileSlice/saveFlow.ts');
-  eq('8a fileSlice vraagt het op precies twee plekken', (slice.match(/await settleDependentAnchors\(\)/g) ?? []).length, 2);
+  eq('8a fileSlice vraagt het op precies twee plekken', (slice.match(/await settleDependentAnchors\(/g) ?? []).length, 2);
   const writeStart = slice.indexOf('const writeActiveDocument');
   const asStart = slice.indexOf('const saveActiveDocumentAs');
-  const calls = [...slice.matchAll(/await settleDependentAnchors\(\)/g)].map(m => m.index ?? -1);
+  const calls = [...slice.matchAll(/await settleDependentAnchors\(/g)].map(m => m.index ?? -1);
   eq('8b … in writeActiveDocument en saveActiveDocumentAs',
     [calls[0] > writeStart && calls[0] < asStart, calls[1] > asStart], [true, true]);
   for (const p of ['src/hooks/useAutoSave.ts', 'src/services/actualAutosave/fileAutoSave.ts', 'src/services/recovery/recoveryStore.ts',

@@ -49,8 +49,10 @@ import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { ExternalSourceRead } from '@/state/externalSource';
 import type { ExternalLink, Task } from '@/types/task';
 import { checkVoltooid } from './checkKit';
+import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 async function main(): Promise<void> {
+  const sourceHandlesDb = installFakeRecoveryIndexedDb();
   let checks = 0;
   const failures: string[] = [];
   const eq = (label: string, actual: unknown, expected: unknown) => {
@@ -703,6 +705,54 @@ async function main(): Promise<void> {
     eq('992 Bekijken van versie-loze bron blijft mogelijk', !!(versionless && await S().readExternalSourceUpdate(versionless)), true);
   }
 
+  {
+    const { store, S, a, b } = plan();
+    const siteLink = (id: string, siteFileId: string): ExternalLink => {
+      const base = link(id, undefined, '2027-03-05T16:00', '0');
+      return { ...base, sourceRef: { ...base.sourceRef, siteFileId } };
+    };
+    S().updateTask(a, { externalLinks: [siteLink('x', 's1')] });
+    S().updateTask(b, { externalLinks: [siteLink('y', 's2')] });
+    let oldBatchWaiting = () => {};
+    let releaseOldBatch = () => {};
+    const waiting = new Promise<void>(resolve => { oldBatchWaiting = resolve; });
+    const blocked = new Promise<void>(resolve => { releaseOldBatch = resolve; });
+    let firstReadOfS2 = true;
+    let version = '1';
+    let finish = '2027-03-08T16:00';
+    store.setState({
+      externalSiteSourceVersion: async () => ({ version }),
+      parseExternalSiteSource: async (id) => {
+        if (id === 's2' && !firstReadOfS2) return null;
+        if (id === 's2') {
+          firstReadOfS2 = false;
+          oldBatchWaiting();
+          await blocked;
+          return { projectId: 'other', projectName: 'Ander', siteFileId: id, tasks: [sourceTask('2027-03-09T16:00')], version: '1' };
+        }
+        return { projectId: 'installateur', projectName: 'Installateur', siteFileId: id, tasks: [sourceTask(finish)], version };
+      },
+    });
+    const older = S().refreshAllExternalAnchors();
+    await waiting;
+    version = '2';
+    finish = '2027-03-10T16:00';
+    await S().refreshAllExternalAnchors();
+    version = '3';
+    finish = '2027-03-11T16:00';
+    await S().checkExternalSources();
+    releaseOldBatch();
+    await older;
+    const anchors = [a, b].map(id => {
+      const current = S().tasks.find(task => task.id === id)!.externalLinks![0];
+      return [current.anchorDate, current.sourceVersion];
+    });
+    eq('#1474 De nieuwste lezing van s1 en de enige geslaagde lezing van s2 blijven staan',
+      anchors, [['2027-03-10T16:00', '2'], ['2027-03-09T16:00', '1']]);
+    eq('#1474 De nog nieuwere balk voor s1 blijft staan',
+      S().ui.externalSourceUpdates.map(update => [update.key, update.version]), [['site:s1', '3']]);
+  }
+
   // (12) Een bron van de site: geen pad, het site-id en de versie op de site.
   {
     const { S } = plan();
@@ -769,6 +819,367 @@ async function main(): Promise<void> {
     eq('884 ook de volgende controle laat de eerste balk weg', notices(), [[COPY, 'v2', 1]]);
     eq('884 beide bestanden precies eenmaal gelezen', fileReads, [PATH, COPY]);
     eq('884 geen van de ankers of bronversies in het plan is aangepast', sourceState(), before);
+  }
+
+  {
+    const { store, S, a, b, z } = plan();
+    const old = '2027-03-05T16:00';
+    S().updateTask(b, { externalLinks: [link('copy', COPY, old)] });
+    S().updateTask(z, { externalLinks: [link('manual', undefined, old)] });
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const source = (filePath: string, version: string, finish: string): ExternalSourceRead => ({
+      projectId: 'installateur', projectName: 'Installateur', filePath, tasks: [sourceTask(finish)], version,
+    });
+    store.setState({
+      parseExternalSource: async filePath => {
+        if (filePath === COPY) {
+          entered();
+          await blocked;
+        }
+        return source(filePath, 'v1', '2027-03-08T16:00');
+      },
+    });
+    const pending = S().refreshAllExternalAnchors();
+    await waiting;
+    S().acceptExternalSourceUpdate(source(COPY, 'v2', '2027-03-10T16:00'));
+    release();
+    await pending;
+    const anchors = [a, b, z].map(id => {
+      const current = S().tasks.find(task => task.id === id)!.externalLinks![0];
+      return [current.anchorDate, current.sourceRef.filePath];
+    });
+    eq('#1474 De tweede bron telt mee voor dubbelzinnigheid ook als haar resultaat is achterhaald',
+      anchors, [['2027-03-08T16:00', PATH], ['2027-03-10T16:00', COPY], [old, undefined]]);
+
+    let releaseSingle = () => {};
+    const singleBlocked = new Promise<void>(resolve => { releaseSingle = resolve; });
+    store.setState({
+      parseExternalSource: async filePath => {
+        await singleBlocked;
+        return source(filePath, 'v1', '2027-03-08T16:00');
+      },
+    });
+    const single = S().refreshExternalAnchorsFrom(PATH);
+    S().acceptExternalSourceUpdate(source(COPY, 'v3', '2027-03-11T16:00'));
+    releaseSingle();
+    await single;
+    const copy = S().tasks.find(task => task.id === b)!.externalLinks![0];
+    eq('#1474 Een oudere losse refresh herleidt een nieuwere koppeling niet naar een ander pad',
+      [copy.anchorDate, copy.sourceVersion, copy.sourceRef.filePath], ['2027-03-11T16:00', 'v3', COPY]);
+  }
+
+  {
+    const { store, S, a, b, z } = plan();
+    const old = '2027-03-05T16:00';
+    S().updateTask(b, { externalLinks: [link('copy', COPY, old, 'v1')] });
+    S().updateTask(z, { externalLinks: [link('pathless', undefined, old)] });
+    const reads: string[] = [];
+    store.setState({
+      parseExternalSource: async filePath => {
+        reads.push(filePath);
+        return { projectId: 'installateur', projectName: 'Installateur', filePath, version: 'v2',
+          tasks: [sourceTask(filePath === PATH ? '2027-03-08T16:00' : '2027-03-12T16:00')] };
+      },
+    });
+    await S().refreshExternalAnchorsFrom(PATH);
+    const linkOf = (taskId: string) => {
+      const current = S().tasks.find(task => task.id === taskId)!.externalLinks![0];
+      return [current.anchorDate, current.sourceRef.filePath ?? null];
+    };
+    eq('#1570 Bron verversen leest alleen het gekozen bestand', reads, [PATH]);
+    eq('#1570 Bron verversen op een kopie met hetzelfde project-id laat de koppeling naar de andere kopie staan',
+      [a, b, z].map(linkOf), [['2027-03-08T16:00', PATH], [old, COPY], ['2027-03-08T16:00', PATH]]);
+  }
+
+  {
+    const { store, S, a } = plan();
+    for (const batch of [false, true]) {
+      const old = '2027-03-05T16:00';
+      S().updateTask(a, { externalLinks: [link('path', PATH, old, 'v1'), link('pathless', undefined, old)] });
+      let entered = () => {};
+      let release = () => {};
+      const waiting = new Promise<void>(resolve => { entered = resolve; });
+      const blocked = new Promise<void>(resolve => { release = resolve; });
+      store.setState({
+        parseExternalSource: async filePath => {
+          if (filePath === PATH) {
+            entered();
+            await blocked;
+          }
+          return {
+            projectId: 'installateur', projectName: 'Installateur', filePath, version: filePath === PATH ? 'v2' : 'v3',
+            tasks: filePath === PATH ? [sourceTask('2027-03-08T16:00')] : [],
+          };
+        },
+      });
+      const older = batch ? S().refreshAllExternalAnchors() : S().refreshExternalAnchorsFrom(PATH);
+      await waiting;
+      await S().refreshExternalAnchorsFrom(COPY);
+      release();
+      await older;
+      const current = S().tasks.find(task => task.id === a)!.externalLinks!.find(candidate => candidate.id === 'pathless')!;
+      eq(`Ronde 1: latere losse bron zonder brontaak wint van eerdere ${batch ? 'batch' : 'losse'} refresh`,
+        [current.anchorDate, current.sourceMissing, current.sourceRef.filePath], [old, true, undefined]);
+    }
+  }
+
+  {
+    const { store, S, a, b } = plan();
+    const siteLink = (id: string) => {
+      const choice = link(id, undefined, '2027-03-05T16:00', '0');
+      return { ...choice, sourceRef: { ...choice.sourceRef, siteFileId: id } };
+    };
+    S().updateTask(a, { externalLinks: [siteLink('s1')] });
+    S().updateTask(b, { externalLinks: [siteLink('s2')] });
+    let version = '1';
+    let secondRead = 0;
+    let checkEntered = () => {};
+    let manualEntered = () => {};
+    let releaseCheck = () => {};
+    let releaseManual = () => {};
+    const checkWaiting = new Promise<void>(resolve => { checkEntered = resolve; });
+    const manualWaiting = new Promise<void>(resolve => { manualEntered = resolve; });
+    const checkBlocked = new Promise<void>(resolve => { releaseCheck = resolve; });
+    const manualBlocked = new Promise<void>(resolve => { releaseManual = resolve; });
+    store.setState({
+      externalSiteSourceVersion: async siteFileId => ({ version: siteFileId === 's1' ? version : '1' }),
+      parseExternalSiteSource: async siteFileId => {
+        if (siteFileId === 's2') {
+          if (++secondRead === 1) { checkEntered(); await checkBlocked; }
+          else { manualEntered(); await manualBlocked; }
+        }
+        return {
+          projectId: 'installateur', projectName: 'Installateur', siteFileId, version: siteFileId === 's1' ? version : '1',
+          tasks: [sourceTask(siteFileId === 's1' && version === '2' ? '2027-03-10T16:00' : '2027-03-08T16:00')],
+        };
+      },
+    });
+    const check = S().checkExternalSources();
+    await checkWaiting;
+    version = '2';
+    const manual = S().refreshAllExternalAnchors();
+    await manualWaiting;
+    releaseCheck();
+    await check;
+    eq('Ronde 1 opzet: de oudere controle meldt versie 1 terwijl de handmatige verversing nog wacht',
+      S().ui.externalSourceUpdates.find(update => update.key === 'site:s1')?.version, '1');
+    releaseManual();
+    await manual;
+    const current = S().tasks.find(task => task.id === a)!.externalLinks![0];
+    eq('Ronde 1: de handmatige verversing neemt versie 2 over en ruimt versie 1 op',
+      [current.sourceVersion, S().ui.externalSourceUpdates.map(update => update.key)], ['2', []]);
+
+    let anotherEntered = () => {};
+    let releaseAnother = () => {};
+    const anotherWaiting = new Promise<void>(resolve => { anotherEntered = resolve; });
+    const anotherBlocked = new Promise<void>(resolve => { releaseAnother = resolve; });
+    const read = S().parseExternalSiteSource;
+    store.setState({
+      parseExternalSiteSource: async (siteFileId, labels) => {
+        if (siteFileId === 's2') {
+          anotherEntered();
+          await anotherBlocked;
+          return read(siteFileId, labels);
+        }
+        return {
+          projectId: 'installateur', projectName: 'Installateur', siteFileId, version,
+          tasks: [sourceTask(version === '3' ? '2027-03-11T16:00' : '2027-03-12T16:00')],
+        };
+      },
+    });
+    version = '3';
+    const anotherRefresh = S().refreshAllExternalAnchors();
+    await anotherWaiting;
+    version = '4';
+    await S().checkExternalSources();
+    releaseAnother();
+    await anotherRefresh;
+    const latest = S().tasks.find(task => task.id === a)!.externalLinks![0];
+    eq('Ronde 1: een later waargenomen voorstel blijft staan als de verversing de eerdere versie publiceert',
+      [latest.sourceVersion, S().ui.externalSourceUpdates.map(update => update.version)], ['3', ['4']]);
+  }
+
+  for (const missingInLaterVersion of [false, true]) {
+    const { store, S, a, b } = plan();
+    const oldAnchor = '2027-03-05T16:00';
+    const newAnchor = '2027-03-08T16:00';
+    S().updateTask(b, { externalLinks: [link('second-source', COPY, oldAnchor, 'v1')] });
+    let version = 'v2';
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    store.setState({
+      externalSourceVersion: async path => path === PATH ? version : 'v1',
+      parseExternalSource: async filePath => {
+        if (filePath === COPY) { entered(); await blocked; }
+        return {
+          projectId: 'installateur', projectName: 'Installateur', filePath,
+          version: filePath === PATH ? version : 'v1',
+          tasks: filePath === COPY ? [sourceTask(oldAnchor)]
+            : version === 'v3' && missingInLaterVersion ? [] : [sourceTask(newAnchor)],
+        };
+      },
+    });
+    const manual = S().refreshAllExternalAnchors();
+    await waiting;
+    version = 'v3';
+    await S().checkExternalSources();
+    const noticeVersions = () => S().ui.externalSourceUpdates.map(update => [update.key, update.version, update.changedLinks]);
+    eq('Ronde 3: de controle meldt v3 terwijl Alles verversen op de tweede bron wacht', noticeVersions(), [[PATH, 'v3', 1]]);
+    S().setUI({ externalSourceReview: PATH });
+    release();
+    await manual;
+    const current = S().tasks.find(task => task.id === a)!.externalLinks![0];
+    eq('Ronde 3: Alles verversen publiceert het gelezen anker van v2',
+      [current.anchorDate, current.sourceVersion, current.sourceMissing], [newAnchor, 'v2', false]);
+    eq(missingInLaterVersion
+      ? 'Ronde 3: v3 blijft staan wanneer de brontaak ontbreekt'
+      : 'Ronde 3: v3 met hetzelfde anker wordt samen met het lege beoordelingsvenster opgeruimd',
+    [noticeVersions(), S().ui.externalSourceReview], missingInLaterVersion ? [[[PATH, 'v3', 1]], PATH] : [[], null]);
+  }
+
+  {
+    const { store, S, a } = plan();
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    store.setState({
+      externalSourceVersion: async () => 'v2',
+      parseExternalSource: async filePath => ({
+        projectId: 'installateur', projectName: 'Installateur', filePath, tasks: [sourceTask('2027-03-08T16:00')], version: 'v2',
+      }),
+    });
+    await S().checkExternalSources();
+    eq('#1474 Uitgangspunt voor Later: één voorstel', S().ui.externalSourceUpdates.map(update => update.key), [PATH]);
+    const read = S().parseExternalSource;
+    store.setState({
+      parseExternalSource: async (filePath, labels) => {
+        entered();
+        await blocked;
+        return read(filePath, labels);
+      },
+    });
+    const pending = S().refreshExternalAnchorsFrom(PATH);
+    await waiting;
+    S().dismissExternalSourceUpdate(PATH);
+    release();
+    await pending;
+    const current = S().tasks.find(task => task.id === a)!.externalLinks![0];
+    eq('#1474 Later houdt de melding weg en laat de expliciete refresh doorgaan',
+      [current.anchorDate, current.sourceVersion, S().ui.externalSourceUpdates.length], ['2027-03-08T16:00', 'v2', 0]);
+  }
+
+  {
+    const source = plan();
+    source.S().setProject({ id: 'picked-project' });
+    const text = writeIFC(buildWriteIFCInput(source.S(), 'planOnly'));
+    const { store, S, a } = plan();
+    const old = link('picked', undefined, '2027-03-05T16:00');
+    S().updateTask(a, { externalLinks: [{
+      ...old, sourceRef: { projectId: 'picked-project', taskId: source.a },
+    }] });
+    const firstDate = '2027-02-01T09:00:00.000Z';
+    const secondDate = '2027-02-02T09:00:00.000Z';
+    let entered = () => {};
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { entered = resolve; });
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const handle = (name: string, date: string, beforeRead: () => Promise<void>) =>
+      Object.defineProperty({ name, kind: 'file' }, 'getFile', {
+        value: async () => {
+          await beforeRead();
+          return new File([text], name, { lastModified: Date.parse(date) });
+        },
+      });
+    const oldHandle = handle('Oud.ifc', firstDate, async () => { entered(); await blocked; });
+    const newHandle = handle('Nieuw.ifc', secondDate, async () => {});
+    const g = globalThis as unknown as { window: Record<string, unknown> };
+    let choice = 0;
+    g.window.showOpenFilePicker = async () => [choice++ === 0 ? oldHandle : newHandle];
+    const older = S().refreshExternalAnchorsFromChosenFiles();
+    await waiting;
+    await S().refreshExternalAnchorsFromChosenFiles();
+    release();
+    await older;
+    const current = () => S().tasks.find(task => task.id === a)!.externalLinks![0];
+    const saved = sourceHandlesDb.store('handles', 'ops-external-sources').get('picked-project') as { handle: { name: string } } | undefined;
+    eq('#1474 De nieuwe browserkeuze wint voor zowel het anker als het onthouden bestand',
+      [current().sourceVersion, saved?.handle.name], [secondDate, 'Nieuw.ifc']);
+
+    let startedRefresh = () => {};
+    let releaseRefresh = () => {};
+    const refreshWaiting = new Promise<void>(resolve => { startedRefresh = resolve; });
+    const refreshBlocked = new Promise<void>(resolve => { releaseRefresh = resolve; });
+    store.setState({
+      readExternalProjectSources: async () => {
+        startedRefresh();
+        await refreshBlocked;
+        return new Map([['picked-project', await readExternalSourceFile(
+          new File([text], 'Van-schijf.ifc', { lastModified: Date.parse('2027-02-03T09:00:00.000Z') }),
+        )]]);
+      },
+    });
+    const refresh = S().refreshAllExternalAnchors();
+    await refreshWaiting;
+    g.window.showOpenFilePicker = async () => { throw new DOMException('Cancelled', 'AbortError'); };
+    eq('#1474 Een geannuleerde kiezer heeft geen resultaat', await S().refreshExternalAnchorsFromChosenFiles(), null);
+    releaseRefresh();
+    const result = await refresh;
+    eq('#1474 De geannuleerde kiezer blokkeert de lopende refresh niet',
+      [result.refreshed, current().sourceVersion], [1, '2027-02-03T09:00:00.000Z']);
+
+    let readStarted!: () => void;
+    let releaseRead!: () => void;
+    const readWaiting = new Promise<void>(resolve => { readStarted = resolve; });
+    const readBlocked = new Promise<void>(resolve => { releaseRead = resolve; });
+    const readSaved = S().readExternalProjectSources;
+    store.setState({ readExternalProjectSources: async (...args) => {
+      const sources = await readSaved(...args);
+      readStarted();
+      await readBlocked;
+      return sources;
+    } });
+    const superseded = S().refreshAllExternalAnchors();
+    await readWaiting;
+    g.window.showOpenFilePicker = async () => [newHandle];
+    await S().refreshExternalAnchorsFromChosenFiles();
+    releaseRead();
+    const supersededResult = await superseded;
+    eq('Ronde 2: de batch heeft een bron gelezen, maar publiceert na een nieuwere lezing niets',
+      [supersededResult.sources, supersededResult.unread, supersededResult.readProjectIds, current().sourceVersion],
+      [1, 0, [], secondDate]);
+
+    const firstDocument = S().activeDocumentId;
+    let anotherEntered = () => {};
+    let releaseAnother = () => {};
+    const anotherWaiting = new Promise<void>(resolve => { anotherEntered = resolve; });
+    const anotherBlocked = new Promise<void>(resolve => { releaseAnother = resolve; });
+    const preferenceOld = handle('Eerste-tab.ifc', firstDate, async () => { anotherEntered(); await anotherBlocked; });
+    const preferenceNew = handle('Tweede-tab.ifc', secondDate, async () => {});
+    g.window.showOpenFilePicker = async () => [preferenceOld];
+    const firstChoice = S().refreshExternalAnchorsFromChosenFiles();
+    await anotherWaiting;
+    const secondDocument = S().newDocument();
+    const secondTask = S().addTask({ name: 'Taak in tweede tab' });
+    S().updateTask(secondTask, { externalLinks: [{
+      ...old, sourceRef: { projectId: 'picked-project', taskId: source.a },
+    }] });
+    g.window.showOpenFilePicker = async () => [preferenceNew];
+    await S().refreshExternalAnchorsFromChosenFiles();
+    S().switchDocument(firstDocument);
+    releaseAnother();
+    await firstChoice;
+    eq('Ronde 1: de eerste browserkeuze kan haar eigen document nog verversen', current().sourceVersion, firstDate);
+    S().switchDocument(secondDocument);
+    const inSecond = S().tasks.find(task => task.id === secondTask)!.externalLinks![0];
+    const sharedHandle = (await S().externalSourceHandles()).get('picked-project');
+    eq('Ronde 1: de later gekozen bron blijft het gedeelde handvat',
+      [inSecond.sourceVersion, sharedHandle?.name], [secondDate, 'Tweede-tab.ifc']);
   }
 
   if (failures.length) {

@@ -1,5 +1,3 @@
-// Deelgevallen van knownbug 2: werkelijke minuten en speling op gesplitste werkdagen.
-// De oorspronkelijke fixture is onbekend; dit sluit de melding niet uit.
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';

@@ -56,6 +56,36 @@ for (const id of ['edit.delete', 'edit.deleteBackspace']) {
 const undoBefore = S().historyEvents.filter(event => event.state === 'applied').length;
 const idB = S().addTask({ name: 'Ruwbouw' });
 S().selectTasks([idA, idB], false);
+
+{
+  let rowReads = 0;
+  const viewRows = new Proxy(S().viewRows, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && /^\d+$/.test(key)) rowReads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const zoom = S().view.zoom;
+  eq('08c delete: leest de zichtbare selectie', isCommandEnabled(COMMANDS.delete, { ...S(), viewRows }), true);
+  rowReads = 0;
+  S().setScroll(28, 12);
+  eq('08d delete: blijft beschikbaar tijdens scrollen', isCommandEnabled(COMMANDS.delete, { ...S(), viewRows }), true);
+  S().setZoom(zoom + ZOOM_STEP);
+  eq('08e delete: blijft beschikbaar tijdens zoomen', isCommandEnabled(COMMANDS.delete, { ...S(), viewRows }), true);
+  eq('08f delete: geen rijscan bij ongewijzigde rijen', rowReads, 0);
+  S().setZoom(zoom);
+  S().setScroll(0, 0);
+}
+
+S().setFilter({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'eq', value: 'Ruwbouw' });
+eq('08g delete: nieuwe rijen verbergen een geselecteerde taak', enabled(COMMANDS.delete), false);
+const undoBeforeHiddenDelete = historyDepthsForActiveScope(S()).undoDepth;
+run(COMMANDS.delete);
+eq('08h directe delete-opdracht laat beide taken staan', S().tasks.map(task => task.id), [idA, idB]);
+eq('08i directe delete-opdracht maakt geen undo-stap', historyDepthsForActiveScope(S()).undoDepth, undoBeforeHiddenDelete);
+S().setFilter(null);
+eq('08j delete: beide taken weer zichtbaar', enabled(COMMANDS.delete), true);
+
 run(COMMANDS.delete);
 eq('09 delete: beide geselecteerde taken zijn weg', S().tasks.filter(t => t.id === idA || t.id === idB).length, 0);
 eq('10 delete: één handeling = één undo-stap (niet N)', S().historyEvents.filter(event => event.state === 'applied').length, undoBefore + 2);

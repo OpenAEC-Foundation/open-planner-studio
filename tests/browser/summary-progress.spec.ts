@@ -64,6 +64,7 @@ test('paneel: de voortgangsschuif is op een fase uitgeschakeld en weigert muis e
   await expect(slider).toBeVisible();
   await expect(slider).toBeDisabled();
   await expect(page.locator('[data-ops-summary-progress-note]')).toBeVisible();
+  await expect(page.locator('[data-ops-summary-constraint-warning]')).toContainText(/not included in the calculation|niet meegenomen in de berekening/);
 
   // Een echte klik rechts op de (uitgeschakelde) schuif, plus End: de fase blijft op 0%.
   const box = await slider.boundingBox();
@@ -76,9 +77,51 @@ test('paneel: de voortgangsschuif is op een fase uitgeschakeld en weigert muis e
   await page.evaluate((id) => window.__OPS__!.store.getState().selectTask(id), ids.a);
   await expect(slider).toBeEnabled();
   await expect(page.locator('[data-ops-summary-progress-note]')).toHaveCount(0);
+  await expect(page.locator('[data-ops-summary-constraint-warning]')).toHaveCount(0);
   await slider.focus();
   await page.keyboard.press('End');
   await expect.poll(() => completionOf(page, ids.a)).toBe(1);
+});
+
+test('taakdialoog: fasewaarschuwing vóór invoer; annuleren bewaart bestaande grenzen', async ({ page, ops: _ops }) => {
+  const ids = await seedPhase(page);
+  await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
+  await expect(page.locator('[data-task-grid-surface-id="full-task-grid"] [role="grid"]')).toBeVisible();
+
+  const dialog = page.locator('[data-ops-task-dialog]');
+  const openDialog = async () => {
+    await taskCell(page, ids.phase, 'task.name').click({ button: 'right' });
+    await page.getByRole('button', { name: /^(Edit|Bewerken)\.\.\.$/ }).click();
+    await expect(dialog).toBeVisible();
+  };
+  const cancel = async () => {
+    await dialog.locator('[data-ops-task-cancel]').click();
+    await expect(dialog).toBeHidden();
+  };
+  const warning = dialog.locator('[data-ops-summary-constraint-warning]');
+  const storedLimits = () => page.evaluate(id => {
+    const task = window.__OPS__!.store.getState().tasks.find(t => t.id === id)!;
+    return { type: task.constraint?.type ?? null, date: task.constraint?.date ?? null, deadline: task.deadline ?? null };
+  }, ids.phase);
+
+  const empty = await storedLimits();
+  expect(empty.date).toBeNull();
+  expect(empty.deadline).toBeNull();
+  await openDialog();
+  await expect(warning).toContainText(/not included in the calculation|niet meegenomen in de berekening/);
+  await cancel();
+
+  await page.evaluate((id) => window.__OPS__!.store.getState().updateTask(id, {
+    constraint: { type: 'SNET', date: '2026-09-15' }, deadline: '2026-09-18',
+  }), ids.phase);
+  const before = await storedLimits();
+  expect(before.type).toBe('SNET');
+  expect(before.date).toMatch(/^2026-09-15/);
+  expect(before.deadline).toMatch(/^2026-09-18/);
+  await openDialog();
+  await expect(warning).toContainText(/not included in the calculation|niet meegenomen in de berekening/);
+  await cancel();
+  expect(await storedLimits()).toEqual(before);
 });
 
 test('Tabel: fasevoortgang is alleen-lezen en volgt na kind-wijziging + F5', async ({ page, ops: _ops }) => {

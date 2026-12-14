@@ -312,7 +312,7 @@ console.log('-- (l) tabelkolom: begroot tempo in dezelfde opmaak als de inzet --
     const column = registry.find((c) => c.id === id)!;
     return column.format(column.read(task, ctx), task, ctx);
   };
-  eq('l1 Begrote eenheden per dag: alleen de toewijzingen met een apart begroot tempo, op twee decimalen',
+  eq('l1 Begrote inzet: alleen de toewijzingen met een apart begroot tempo, op twee decimalen',
     text('assignment.plannedUnits'), 'Foreman: 1.11; General worker: 2.22');
   eq('l2 de inzetkolom toont het resttempo in dezelfde opmaak',
     text('assignment.unitsPerDay'), 'Foreman: 34; General worker: 1; Compactor: 1.78');

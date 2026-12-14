@@ -30,8 +30,9 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { taskDepths } from '@/utils/wbs';
 import type { Task } from '@/types/task';
 import { foreignWorkMethodSource, oldOwnSource, OLD_TASK_NAME } from '../mcp/headlessCorpus';
-import { answerDigest, FORMS } from '../../headless/server/smoke-corpus.mjs';
+import { answerDigest, corpusCases, FORMS } from '../../headless/server/smoke-corpus.mjs';
 import { checkVoltooid } from './checkKit';
+import { openInStore } from './ifcAppRoute';
 
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -355,6 +356,74 @@ async function main(): Promise<void> {
     ok('7f een voorbeeldbestand meldt niets bij het openen', example.openWarnings.length === 0, JSON.stringify(example.openWarnings));
   }
 
+  {
+    const pure = readFileSync(join(root, 'tests/planning/fixtures/h7-kalender-oude-writer.ifc'));
+    for (const doc of [await openIfc(pure.toString('utf8')), await openIfcBytes(new Uint8Array(pure))]) {
+      ok('7g puur 0.1: de kalender-JSON leest letterlijk, zonder OPS_JSON_UNREADABLE of OPS_01_TEXT_AMBIGUOUS',
+        !doc.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE' || w.code === 'OPS_01_TEXT_AMBIGUOUS'), JSON.stringify(doc.openWarnings));
+    }
+    const bytes = Buffer.from(pure.toString('utf8').replace(/\nENDSEC;\s*END-ISO-10303-21;/,
+      "\n#99001=IFCAPPLICATION(#4,'1.0','Externe planner','EXTERN');\nENDSEC;\nEND-ISO-10303-21;"), 'utf8');
+    ok('7g de gemengde variant voegt een applicatie toe', !bytes.equals(pure));
+    for (const [route, foreign] of [['tekst', false], ['bytes', true]] as const) {
+      const doc = route === 'tekst' ? await openIfc(bytes.toString('utf8')) : await openIfcBytes(new Uint8Array(bytes));
+      const { store } = await openInStore(new Uint8Array(bytes), 'oud.ifc', { ifcForeignContent: foreign });
+      const app = store.getState();
+      const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcUnreadableJson');
+      const calendarIds = [...new Set([app.calendar, ...app.calendars].filter(c => c.name === 'Bouwkalender NL').map(c => c.id))];
+      const expected = [{ code: 'OPS_JSON_UNREADABLE', ids: calendarIds, detail: notice[0]?.params?.items }];
+      ok(`7g ${route}: de app meldt de onleesbare LibraryOrigin van de 0.1-kalender in een gemengd bestand`,
+        notice.length === 1 && notice[0].params?.items === 'Bouwkalender NL (LibraryOrigin)' && calendarIds.length === 1,
+        JSON.stringify([notice.map(n => n.params), calendarIds]));
+      ok(`7g ${route}: openWarnings = de app (zelfde kalender-id en dezelfde namen)`,
+        JSON.stringify(doc.openWarnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected)
+        && doc.openWarnings.some(w => w.code === 'OPS_01_TEXT_AMBIGUOUS'),
+        JSON.stringify(doc.openWarnings));
+      ok(`7g ${route}: de samenvatting van schedule() houdt de waarschuwing`,
+        JSON.stringify(doc.schedule().warnings.filter(w => w.code === 'OPS_JSON_UNREADABLE')) === JSON.stringify(expected));
+    }
+    const example = await openIfc(readFileSync(files[0], 'utf8'));
+    ok('7g een voorbeeldbestand meldt geen OPS_JSON_UNREADABLE', !example.openWarnings.some(w => w.code === 'OPS_JSON_UNREADABLE'));
+  }
+
+  {
+    const merged = readFileSync(join(root, 'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc'));
+    const planningOnly = merged.toString('latin1').split('\n').filter(line => !/^#(?:6=IFCSITE|8=IFCWALL)\(/.test(line)).join('\n');
+    const { store } = await openInStore(new Uint8Array(merged), 'samengevoegd.ifc', { ifcForeignContent: true });
+    const app = store.getState();
+    const notice = app.ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired');
+    const calendarIds = ['Construction calendar NL', 'Tweeploegen'].map(name => [app.calendar, ...app.calendars].find(c => c.name === name)?.id);
+    const expected = [{ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: calendarIds, detail: notice[0]?.params?.items }];
+    ok('7h de app meldt de herstelde werkende uitzonderingen van het samengevoegde bestand',
+      notice.length === 1 && notice[0].params?.items === 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)',
+      JSON.stringify(notice.map(n => n.params)));
+    for (const [route, doc] of [['bytes', await openIfcBytes(new Uint8Array(merged))], ['tekst', await openIfc(planningOnly)]] as const) {
+      ok(`7h ${route}: openWarnings noemt de herstelde werkende uitzonderingen zoals de app`,
+        JSON.stringify(doc.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(expected), JSON.stringify(doc.openWarnings));
+      ok(`7h ${route}: schedule() houdt de waarschuwing`,
+        JSON.stringify(doc.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(expected));
+    }
+    const resolving = await openIfc(planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
+    ok('7h kloppende ids: geen WORKING_EXCEPTIONS_REPAIRED', !resolving.openWarnings.some(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED'),
+      JSON.stringify(resolving.openWarnings));
+    const invalidListed = planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+    const dropped = await openIfc(invalidListed);
+    const droppedExpected = [{ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: [calendarIds[0]], detail: 'Inhaalzaterdag (Construction calendar NL)' }];
+    ok('7h een weggelaten id op een feestdag: WORKING_EXCEPTIONS_REPAIRED in openWarnings en schedule()',
+      JSON.stringify(dropped.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(droppedExpected)
+        && JSON.stringify(dropped.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(droppedExpected),
+      JSON.stringify(dropped.openWarnings));
+    const emptied = planningOnly.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`)
+      .replace("#284=IFCWORKTIME('Inhaalzaterdag',.PREDICTED.,$,#283,", "#284=IFCWORKTIME('Inhaalzaterdag',.PREDICTED.,$,$,");
+    ok('7h tegenproef: geen werkende uitzondering meer in de projectkalender', emptied.includes("'Inhaalzaterdag',.PREDICTED.,$,$,") && emptied.includes(`IFCTEXT('["265"]')`));
+    const emptiedDoc = await openIfc(emptied);
+    const emptiedExpected = [{ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: [calendarIds[0]], detail: '(Construction calendar NL)' }];
+    ok('7h een herstel zonder overgebleven werkende uitzondering: WORKING_EXCEPTIONS_REPAIRED met de kalender, in openWarnings en schedule()',
+      JSON.stringify(emptiedDoc.openWarnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(emptiedExpected)
+        && JSON.stringify(emptiedDoc.schedule().warnings.filter(w => w.code === 'WORKING_EXCEPTIONS_REPAIRED')) === JSON.stringify(emptiedExpected),
+      JSON.stringify(emptiedDoc.openWarnings));
+  }
+
   // T3: tekst-API zonder bytesbehoud mag vreemde psets niet stil uit de uitvoer laten verdwijnen.
   {
     const own = readFileSync(files[0], 'utf8');
@@ -406,7 +475,7 @@ async function main(): Promise<void> {
     eqText('19 een oude eigen bron met een lege owner history en alleen gedragen slots schrijft zoals main',
       await refusalOf(() => old.toIfc()), 'geschreven');
     const reopened = await openIfc(old.toIfc());
-    ok('19 de oude eigen bron heropent met alle taken en de oude taaknaam', reopened.schedule().counts.tasks === 47
+    ok('19 de oude eigen bron (puur 0.1) heropent met alle taken en de oude taaknaam letterlijk, zoals main', reopened.schedule().counts.tasks === 47
       && reopened.schedule().tasks.some(t => t.name === OLD_TASK_NAME), JSON.stringify(reopened.schedule().counts));
   }
 
@@ -434,6 +503,45 @@ async function main(): Promise<void> {
           && answerDigest(utf8(await viaBytes.toIfcBytes()), 'ifc', 200, body) === main.sha256, fromBytes);
       }
     }
+  }
+
+  {
+    type Answer = { status: number; sha256?: string; body?: string };
+    const reference = JSON.parse(readFileSync(join(root, 'headless/server/main-reference.json'), 'utf8')) as
+      { main: string; cases: Record<string, { summary?: Answer; ifc?: Answer }> };
+    const errorOf = (answer: Answer) => {
+      const error = (JSON.parse(answer.body ?? '{}') as { error?: { code?: string; details?: Record<string, unknown> } }).error;
+      return `${error?.code}:${JSON.stringify(error?.details ?? {})}`;
+    };
+    const attempt = async <T>(run: () => T | Promise<T>): Promise<{ value: T } | { error: string }> => {
+      try {
+        return { value: await run() };
+      } catch (e) {
+        if (!(e instanceof PlannerCoreError)) throw e;
+        return { error: `${e.code}:${JSON.stringify({ ...e.details })}` };
+      }
+    };
+    const sameAs = (main: Answer | undefined, got: { value: string } | { error: string }, kind: 'summary' | 'ifc', body: Buffer) =>
+      main !== undefined && (main.status === 200
+        ? 'value' in got && answerDigest(got.value, kind, 200, body) === main.sha256
+        : 'error' in got && got.error === errorOf(main));
+    let cases = 0;
+    for (const { label, body } of corpusCases()) {
+      const main = reference.cases[label];
+      ok(`21 ${label}: staat in main-reference.json`, main !== undefined);
+      if (!main) continue;
+      cases++;
+      const opened = await attempt(() => openIfc(body.toString('utf8')));
+      const doc = 'value' in opened ? opened.value : undefined;
+      const summary = 'value' in opened ? await attempt(() => JSON.stringify(opened.value.schedule())) : opened;
+      ok(`21 ${label}: de samenvatting is die van main ${reference.main.slice(0, 9)}`, sameAs(main.summary, summary, 'summary', body),
+        'error' in summary ? summary.error : summary.value.slice(0, 300));
+      const written = doc && 'value' in summary ? await attempt(async () => String(await doc.toIfc())) : summary;
+      ok(`21 ${label}: toIfc() geeft wat main ${reference.main.slice(0, 9)} geeft`, sameAs(main.ifc, written, 'ifc', body),
+        'error' in written ? written.error : 'geschreven');
+    }
+    ok('21 het hele corpus van de smoke-test is gedraaid', cases === Object.keys(reference.cases).length,
+      `${cases} van ${Object.keys(reference.cases).length}`);
   }
 
   const foreignFixture = (name: string): string => join(root, 'tests/fixtures/ifc-foreign', name);
@@ -801,7 +909,7 @@ async function main(): Promise<void> {
         pinned++;
       }
     }
-    ok('18 de bytes-route bewaart alleen bij de twee oude woongebouw-bestanden, waar de indeling een vreemd deel ziet en main het schrijven weigert, in elke vorm',
+    ok('18 de bytes-route bewaart alleen bij de twee oude woongebouw-bestanden, waar de scan een vreemd deel ziet (dus gemengd, besluit 5) en main het schrijven weigert, in elke vorm',
       kept === 2 * forms.length, String(kept));
     ok('18 de regel is gepind op het hele corpus', pinned === corpus.length * forms.length && pinned >= 130, String(pinned));
   }

@@ -135,6 +135,34 @@ test('lint: een statusdatum mét tijd staat in het Statusdatum-veld (niet leeg),
   await page.locator('.ribbon-group-label').first().click();
   await expect(popoverField).toHaveCount(0);
   await expect.poll(() => statusDate(page)).toBe('2026-07-15T17:00');
+
+  const timeField = ribbonGroup.locator('[data-ops-status-date-time-field]');
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setCalendar({ ...s.calendar, workTime: undefined });
+  });
+  await page.setViewportSize({ width: 1600, height: size.height });
+  await expect(ribbonGroup).not.toHaveAttribute('data-ribbon-collapsed', '');
+  await expect(timeField).toHaveCount(0);
+  const fittingWidth = 1600 - Math.floor(await freeSpace()) + 4;
+  await page.setViewportSize({ width: fittingWidth, height: size.height });
+  await expect(ribbonGroup).not.toHaveAttribute('data-ribbon-collapsed', '');
+  await expect.poll(() => scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+  await expect(scroller).toHaveCount(0);
+  await page.locator('[data-ops-backstage-back]').click();
+  await page.locator('.ribbon-tab').filter({ hasText: /^Planning$/ }).click();
+  await expect(ribbonGroup).not.toHaveAttribute('data-ribbon-collapsed', '');
+  await expect.poll(() => scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const eight = [{ start: 480, end: 960 }];
+    s.setCalendar({ ...s.calendar, workTime: { byWeekday: { 1: eight, 2: eight, 3: eight, 4: eight, 5: eight, 6: [], 7: [] } } });
+  });
+  await expect.poll(() => scroller.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'lint past opnieuw na Bestand en werktijd per weekdag').toBe(true);
+  await page.setViewportSize(size);
 });
 
 test('lint: Statusdatum aanklikken en verlaten zonder wijziging laat hem exact staan, zonder undo-stap', async ({ page, ops: _ops }) => {
@@ -169,4 +197,29 @@ test('lint: een andere dag typen in het Statusdatum-veld houdt het tijddeel (…
   await expect.poll(() => statusDate(page)).toBe('2026-07-08T17:00');
   expect((await state(page)).undoDepth).toBe(depth + 1);
   await expect.poll(() => segmentValues(group)).toEqual(expectedSegments(order, { day: '08', month: '07', year: '2026' }));
+
+  const openCalendar = group.locator('[data-ops-date-picker-button]');
+  await openCalendar.click();
+  const day = page.locator('[data-ops-date-picker] button[data-iso="2026-07-09"]');
+  await expect(day).toBeVisible();
+  const box = (await day.boundingBox())!;
+  const documentStatus = () => page.evaluate(() => {
+    const { project, isDirty } = window.__OPS__!.store.getState();
+    return { date: project.statusDate, isDirty };
+  });
+  await page.evaluate(() => {
+    const store = window.__OPS__!.store;
+    store.setState({ isDirty: false });
+    store.getState().setUI({ appClosing: true });
+  });
+  await expect.poll(() => page.locator('[data-ops-app-root]').evaluate(el => !!el.closest('[inert]'))).toBe(true);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await documentStatus()).toEqual({ date: '2026-07-08T17:00', isDirty: false });
+  expect((await state(page)).undoDepth).toBe(depth + 1);
+
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ appClosing: false }));
+  await expect.poll(() => page.locator('[data-ops-app-root]').evaluate(el => !!el.closest('[inert]'))).toBe(false);
+  if (!await day.isVisible()) await openCalendar.click();
+  await day.click();
+  expect(await documentStatus()).toEqual({ date: '2026-07-09T17:00', isDirty: true });
 });

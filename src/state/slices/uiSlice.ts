@@ -3,7 +3,9 @@ import type { FeedbackDraft } from '@/services/feedback/feedbackDraft';
 import type { McpServerStatus } from '@/services/mcp/contracts';
 import { loadFeatureFlags, MCP_DEFAULT_PORT, peekTheme } from '@/utils/settingsStore';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
-import { versionGuarded } from '../versionGuard';
+import { clearUnguardedDocumentMarkers, versionGuarded } from '../versionGuard';
+import { clearKnownTargetFingerprint } from '../projectPatch';
+import { clampViewZoom } from '../viewArrangement';
 import { detectSystemPrefersDark } from '@/utils/theme';
 import { DEFAULT_BAR_COLOR_SELECTION } from '@/types/barColor';
 import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
@@ -137,6 +139,7 @@ export function createDefaultUI(): UIState {
     pendingRelationAssign: null,
     showFeedbackDialog: false,
     feedbackEmail: '',
+    houseStyle: {},
     feedbackDraft: null,
     showStructureDialog: false,
     traceMode: 'off',
@@ -174,11 +177,13 @@ export function createDefaultUI(): UIState {
     showClassicViewControls: false,
     autoCalcCPM: false,
     autoFitColumns: false,
+    autoSaveByDefault: false,
     // Bouwmodus: default AAN = bouwgerichte defaults/framing.
     // App.tsx hydrateert bij opstart uit localStorage (loadConstructionMode).
     constructionMode: true,
     dateNotation: 'dmy',
     timeNotation: '24h',
+    dateMarkers: 'auto',
     // Duurinstellingen — gemengd toegestaan,
     // duurweergave automatisch, balk-opsplitsing bij selectie.
     allowMixedDayHour: true,
@@ -350,13 +355,8 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat)) s.knownTargetFingerprint = null;
-        for (const document of s.documents) {
-          const format = document.id === s.activeDocumentId ? s.fileFormat : document.payload?.fileFormat ?? 'ifc';
-          if (versionGuarded(flags, format)) continue;
-          if (document.payload) document.payload.knownTargetFingerprint = null;
-          delete document.changedOnDisk;
-        }
+        if (!versionGuarded(flags, s.fileFormat, s.knownTargetFingerprint)) clearKnownTargetFingerprint(s);
+        clearUnguardedDocumentMarkers(s, flags);
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';
       Object.assign(s.ui, updates);
@@ -366,7 +366,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
         s.ui.pendingHelpSection = null;
       }
       const max = maxGanttZoom(s.ui.enableQuarterHourZoom);
-      if (s.view.zoom > max) s.view.zoom = max;
+      clampViewZoom(s, max);
     }),
 
   // Presentation mode: ui-flag + echte Fullscreen-API. De fullscreenchange-listener
@@ -407,11 +407,12 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
           // Optionele velden (detailregels, gidslink) alleen aanraken wanneer de nieuwe melding ze
           // werkelijk meebrengt, zodat een dedupe-update ze niet wist.
           if (n.detailLines !== undefined) existing.detailLines = [...n.detailLines];
-          if (n.helpArticleId !== undefined) existing.helpArticleId = n.helpArticleId;
+          if (Object.prototype.hasOwnProperty.call(n, 'helpArticleId')) existing.helpArticleId = n.helpArticleId;
           // Rekenprofielen: de serialiseerbare vervolgactie volgt dezelfde regel.
           if (n.action !== undefined) existing.action = { ...n.action };
           if (n.secondaryAction !== undefined) existing.secondaryAction = { ...n.secondaryAction };
           if (n.sticky !== undefined) existing.sticky = n.sticky;
+          if (n.durationMs !== undefined) existing.durationMs = n.durationMs;
           if (n.refusal !== undefined) existing.refusal = n.refusal;
           existing.detailKey = n.detailKey;
           existing.detailParams = n.detailParams;

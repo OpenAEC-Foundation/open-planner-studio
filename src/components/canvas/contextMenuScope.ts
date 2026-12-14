@@ -2,19 +2,25 @@ import type { PlannedProgressDates } from '@/engine/taskMutationRules';
 import { useAppStore } from '@/state/appStore';
 import { appTaskBulkActions } from '@/state/taskBulkActions';
 import { addTaskNearSelection, insertTaskRelativeToScope } from '@/state/taskInsertActions';
-import type { Task } from '@/types/task';
+import type { Task, TaskDurationUnit } from '@/types/task';
 import { hasMilestoneBlockingAssignments, milestoneRefusal, taskMilestoneTransition, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
 import { milestoneRefusalNotices } from '@/state/structuralTransition';
-import { descendantLeaves } from '@/engine/scheduler/summaryProgress';
-import { isLeafTask } from '@/utils/taskHierarchy';
+import { leafTaskIdsOf } from '@/engine/scheduler/summaryProgress';
 import { localTodayIso } from '@/utils/dateUtils';
 import { planStoredProgressEdit } from '@/state/slices/taskSlice';
 import { progressPlacementForBatch, progressPlannedDates } from '@/state/progressPlannedDates';
 import { askActualStart, type ActualStartAnswers } from '@/state/pendingQuestion';
+import { selectionInView } from '@/state/relationActions';
 
 export function contextMenuOutlineScope(taskId: string): string[] {
   const selected = useAppStore.getState().selectedTaskIds;
   return selected.includes(taskId) ? selected : [taskId];
+}
+
+export function contextMenuRemovalScope(taskId: string): string[] | null {
+  const state = useAppStore.getState();
+  if (!state.selectedTaskIds.includes(taskId)) return [taskId];
+  return selectionInView(state) ? state.selectedTaskIds : null;
 }
 
 export const contextMenuBulk = {
@@ -58,6 +64,14 @@ export const contextMenuBulk = {
     for (const notice of milestoneRefusalNotices(refused)) useAppStore.getState().notify(notice);
   },
 
+  setManualScheduling(taskId: string, manual: boolean): void {
+    useAppStore.getState().setTasksManuallyScheduled(contextMenuOutlineScope(taskId), manual);
+  },
+
+  setDurationUnit(taskId: string, unit: TaskDurationUnit): void {
+    useAppStore.getState().setTasksDurationUnit(contextMenuOutlineScope(taskId), unit);
+  },
+
   setCalendar(taskId: string, calendarId: string | undefined): void {
     const { tasks } = useAppStore.getState();
     const ids = contextMenuOutlineScope(taskId)
@@ -69,13 +83,7 @@ export const contextMenuBulk = {
     const today = localTodayIso();
     const state = useAppStore.getState();
     const byId = new Map(state.tasks.map((t) => [t.id, t]));
-    const leafIds = new Set<string>();
-    for (const id of contextMenuOutlineScope(taskId)) {
-      const task = byId.get(id);
-      if (!task) continue;
-      if (isLeafTask(task)) leafIds.add(task.id);
-      else for (const leaf of descendantLeaves(task, byId)) leafIds.add(leaf.id);
-    }
+    const leafIds = leafTaskIdsOf(contextMenuOutlineScope(taskId), byId);
     const ids = [...leafIds];
     const edit = { field: 'completion', value: completion } as const;
     const dates = new Map<string, PlannedProgressDates | undefined>();
@@ -120,10 +128,12 @@ export const contextMenuBulk = {
   },
 
   remove(taskId: string): void {
-    appTaskBulkActions.deleteTasksBulk(contextMenuOutlineScope(taskId));
+    const scope = contextMenuRemovalScope(taskId);
+    if (scope) appTaskBulkActions.deleteTasksBulk(scope);
   },
 
   dissolve(taskId: string): void {
-    appTaskBulkActions.dissolveTasksBulk(contextMenuOutlineScope(taskId));
+    const scope = contextMenuRemovalScope(taskId);
+    if (scope) appTaskBulkActions.dissolveTasksBulk(scope);
   },
 };

@@ -59,17 +59,14 @@ console.log(path.join(path.dirname(createRequire(fontkit).resolve('unicode-prope
 " "$DIR")"
 
 # De ene definitie van de bundel: run.sh gebruikt hem hier, planning-pool.mjs krijgt hem via het plan.
+source "$ROOT/scripts/lib/esbuild-args.sh"
 ESBUILD_ARGS=(
   --alias:#binary-trie="$UNICODE_TRIE"
-  --log-level=error
-  --bundle --platform=node --format=esm --alias:@="$ROOT/src"
-  --external:react-dom/server
-  --define:import.meta.env.DEV=false
-  --define:import.meta.env.PROD=true
-  --define:import.meta.env.MODE='"production"'
-  --define:__OPS_DEV_INSTANCE__='"test"'
-  --inject:"$DIR/checkKit.ts"
 )
+ops_esbuild_base_args "$ROOT"
+ESBUILD_ARGS+=(--external:react-dom/server)
+ops_esbuild_defines test
+ESBUILD_ARGS+=(--inject:"$DIR/checkKit.ts")
 
 # ── Het plan ─────────────────────────────────────────────────────────────────────────────────
 # Tussen `node () { plan_node …` en `unset -f node` hieronder voert een checkregel niets uit: bundle_check
@@ -171,7 +168,7 @@ plan_write () {
 # Aanroepen als:  if bundle_check "$DIR/check-x.ts" "$XCHECK"; then node "$XCHECK" || STATUS=1; fi
 # De `if`-vorm is nodig: een functie die 1 teruggeeft binnen een `if`-conditie triggert `set -e` niet.
 bundle_check () {
-  local src="$1" out="$2"
+  local src="$1" out="$2" ifc_comparison=false
   if [ "$PLAN_ACTIVE" -eq 1 ]; then
     if [ -n "$PENDING_OUT" ]; then
       echo "XX  run.sh: geen node-regel na de bundle_check van $(basename "$PENDING_SRC")"
@@ -183,7 +180,8 @@ bundle_check () {
   fi
   # --log-level=error: esbuild schrijft zijn groottemelding naar STDERR (niet stdout), dus die
   # lekte mee zodra we stderr doorlieten. Dit dempt de samenvatting maar laat fouten staan.
-  if ! "$ROOT/node_modules/.bin/esbuild" "$src" "${ESBUILD_ARGS[@]}" --outfile="$out" >/dev/null; then
+  if grep -Fxq -- "${src##*/}" "$DIR/ifc-comparison-checks.txt"; then ifc_comparison=true; fi
+  if ! "$ROOT/node_modules/.bin/esbuild" "$src" "${ESBUILD_ARGS[@]}" "--define:__OPS_IFC_MERGE_COMPARISON__=$ifc_comparison" --outfile="$out" >/dev/null; then
     echo "XX  bundelen mislukt: $(basename "$src") — zie de esbuild-fout hierboven"
     STATUS=1
     return 1
@@ -574,6 +572,12 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     unset 'BUNDLES[-1]'
   fi
 
+  IFCFOREIGNHISTORIEMATRIX="$DIR/.ifc-foreign-historie-matrix.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-historie-matrix.ts" "$IFCFOREIGNHISTORIEMATRIX"; then
+    TZ=Europe/Amsterdam node "$IFCFOREIGNHISTORIEMATRIX" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
   # Knownbug 2212: een eigen bestand met een BOM tegen de opname van main (scripts/proef/maak-main-bom-eigen-bestand.mjs,
   # met TZ=Europe/Amsterdam). De opname bevat volledige hashes van de geschreven bytes: daarom een vaste tijdzone.
   IFCBOMEIGEN="$DIR/.ifc-bom-eigen-bestand.mjs"
@@ -586,6 +590,12 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGROOT="$DIR/.ifc-foreign-groot.mjs"
   if bundle_check "$DIR/check-ifc-foreign-groot.ts" "$IFCFOREIGNGROOT"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNGROOT" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  RESOURCEVOLGORDEBREED="$DIR/.resource-volgorde-breed.mjs"
+  if bundle_check "$DIR/check-resource-volgorde-breed.ts" "$RESOURCEVOLGORDEBREED"; then
+    TZ=Europe/Amsterdam node "$RESOURCEVOLGORDEBREED" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 
@@ -848,6 +858,14 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   IFCFOREIGNGRENSCHECK="$DIR/.ifc-foreign-grens.mjs"
   if bundle_check "$DIR/check-ifc-foreign-grens.ts" "$IFCFOREIGNGRENSCHECK"; then
     node "$IFCFOREIGNGRENSCHECK" || STATUS=1
+    unset 'BUNDLES[-1]'
+  fi
+
+  # #1560: het resource-bewijs vergelijkt de resources zelf, niet alleen via de writer. Bouwt zelf een esbuild-bundel met
+  # een fout in de gedeelde resource-emitter en hangt niet van de tijdzone af: één keer, buiten de tijdzonematrix.
+  IFCFOREIGNRESOURCESEMITTERCHECK="$DIR/.ifc-foreign-resources-emitter.mjs"
+  if bundle_check "$DIR/check-ifc-foreign-resources-emitter.ts" "$IFCFOREIGNRESOURCESEMITTERCHECK"; then
+    node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
     unset 'BUNDLES[-1]'
   fi
 

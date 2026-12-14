@@ -59,7 +59,7 @@ More about selecting is in [Selecting, deleting and undoing tasks](docs://howto-
 
 1. Use *Zoom +* and *Zoom -* (*Start › Zoom*), or the + and - keys. The wheel zooms too; when depends on your scroll mode (see [App settings](docs://ref-instellingen)).
 2. If you want the whole project in view, choose *View › Time Scale › Fit to project* or press Ctrl+0. *Reset* (on the *View* tab) or the 0 key sets the zoom back to the default.
-3. At the bottom right of the status bar is the zoom in pixels per day, for example *Zoom: 15px/day*.
+3. At the bottom right of the status bar is the zoom in pixels per day, for example *Zoom: 15px/day*. Next to it are three buttons: *Zoom out* (−), *Zoom in* (+) and *Fit to project*. They do the same as the buttons on the ribbon and are there on every ribbon tab. In the views without a Gantt (*Table*, *IFC* and *Report*, and with the resource panel full screen) they are off.
 
 The further you zoom out, the fewer grid lines there are. At 8 pixels per day or more there is a line for every day, with a thicker line at the week boundary. Between 2 and 8 pixels per day only the week boundary remains. Below 2 pixels per day, at year level, only the month boundaries are left. Otherwise the canvas would become an even stripe pattern in which the bars disappear. The grey weekends and days off, and the week bands that are tinted alternately, stay at every level; they carry the week structure when the lines drop out. In the timeline header the week numbers and day numbers only appear when there is room for them, and from 40 pixels per day the weekday is shown before the day number as well.
 

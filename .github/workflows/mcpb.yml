@@ -15,6 +15,7 @@ on:
       - 'src/services/mcp/discoveryContract.ts'
       - 'scripts/build-mcpb.mjs'
       - 'scripts/build-mcp-server.mjs'
+      - 'scripts/lib/esbuild-node-defines.mjs'
       - 'scripts/lib/headless-bundle.mjs'
       - 'scripts/lib/third-party-notices.mjs'
       - 'src/services/zip/**'

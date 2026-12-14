@@ -1,4 +1,4 @@
-import type { FileRef } from '@/services/fileAccess';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { compareFilePaths, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import type { IFCSaveSource } from './ifcSaveInput';
 
@@ -29,4 +29,20 @@ export async function exportHitsOwnFile(
 export function mergeLiteralCalendarIds(current: string[] | null, add: readonly string[] | null | undefined): string[] | null {
   const extra = [...new Set(add ?? [])].filter(id => !(current ?? []).includes(id));
   return extra.length === 0 ? current : [...(current ?? []), ...extra];
+}
+
+export function mergeProjectLiteralCalendarIds(
+  s: { ifcLiteralCalendarIds: string[] | null },
+  ids: readonly string[] | null | undefined,
+): void {
+  s.ifcLiteralCalendarIds = mergeLiteralCalendarIds(s.ifcLiteralCalendarIds, ids);
+}
+
+export function mergeDocumentLiteralCalendarIds(
+  s: { documents: Array<{ id: string; payload: { ifcLiteralCalendarIds: string[] | null } | null }> },
+  docId: string,
+  ids: readonly string[] | null | undefined,
+): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.ifcLiteralCalendarIds = mergeLiteralCalendarIds(entry.payload.ifcLiteralCalendarIds, ids);
 }

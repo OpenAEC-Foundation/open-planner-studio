@@ -1,29 +1,11 @@
 import { PLATFORM_BUILD } from '@/utils/buildFlags';
 import { isSuperCloudHost, superCloudStorage, type HostVersion } from './superCloudHost';
+import { SITE_CONFLICT_CODE } from './fileAccessTypes';
+import type { SiteStorage } from './fileAccessTypes';
+export { SITE_CONFLICT_CODE } from './fileAccessTypes';
+export type { SiteFileInfo, SiteStorage, SiteVersionInfo } from './fileAccessTypes';
 
 interface HostFileRef { id: string; name: string; version: HostVersion }
-
-export interface SiteFileInfo {
-  id: string;
-  name: string;
-  version?: string;
-  modified?: string;
-  size?: number;
-}
-
-export interface SiteVersionInfo {
-  version: string;
-  modified?: string;
-  author?: string;
-  label?: string;
-}
-
-export interface SiteStorage {
-  list(query?: { extensions?: string[] }): Promise<SiteFileInfo[]>;
-  open(id: string, version?: string): Promise<{ file: SiteFileInfo; data: Blob | ArrayBuffer | Uint8Array | string; readOnly?: boolean }>;
-  save(request: { id?: string; name: string; data: Blob; baseVersion?: string }): Promise<SiteFileInfo>;
-  versions(id: string): Promise<SiteVersionInfo[]>;
-}
 
 export interface SiteHostSettings {
   get(key: string): Promise<unknown>;
@@ -45,8 +27,6 @@ export interface OpenAECHost {
 }
 
 export const SITE_HOST_READY_EVENT = 'openaec-host-ready';
-
-export const SITE_CONFLICT_CODE = 'conflict';
 
 export const SITE_NOT_FOUND_CODE = 'not-found';
 

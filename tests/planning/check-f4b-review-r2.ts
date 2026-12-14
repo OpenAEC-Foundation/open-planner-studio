@@ -135,7 +135,7 @@ for (const profile of ['p6', 'msproject'] as const) {
   const f = fixture(profile, 'hours');
   const id = f.addTask('Uitharden', elapsed(1));
   f.solved(id);
-  same(`3 ${profile}: de cel toont 24 uur met de eigen maat erachter`, f.cellText(id), '24u(1d)');
+  same(`3 ${profile}: de cel toont alleen 24 uur (#1288)`, f.cellText(id), '24u');
   same(`3 ${profile}: de bewerktekst is 24`, f.editText(id), '24');
   same(`3 ${profile}: kaal "48" geplakt`, f.paste('48', id), true);
   same(`3 ${profile}: de taak krijgt 2 kalenderdagen`, f.taskOf(id).time.scheduleDuration, 2);
@@ -158,7 +158,7 @@ for (const profile of ['p6', 'msproject'] as const) {
   const f = fixture('p6');
   const id = f.addTask('Uitharden', elapsed(1.5));
   const task = f.taskOf(id);
-  same('5 formatTaskDurationText (tooltip, afdruk, paneel): 36 u', formatTaskDurationText(task, 8, { display: 'hours' }), '36h(1.5d)');
+  same('5 formatTaskDurationText (tooltip, afdruk, paneel): 36 u', formatTaskDurationText(task, 8, { display: 'hours' }), '36h');
   const ctx = { calendar: week, calendars: [] } as unknown as ReportContext;
   same('5 tabelrapport: 24 u per dag bij kalendertijd', taskHoursPerDay(ctx, task), 24);
 }

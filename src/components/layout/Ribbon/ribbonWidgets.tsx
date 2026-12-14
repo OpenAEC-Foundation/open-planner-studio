@@ -1,3 +1,5 @@
+import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
+import { changeBarColorMode } from '@/types/barColor';
 import { CriticalBarColorsEditor } from '@/components/viewControls/CriticalBarColors';
 import { Fragment, useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { Popover } from '@/components/common/Popover';
@@ -11,7 +13,7 @@ import {
 } from '@/utils/settingsStore';
 import { layoutsNotSaved } from '@/components/viewControls/layoutsNotSaved';
 import { applySetting } from '@/components/settings/applySetting';
-import { ExportFormat } from '@/state/appStore';
+import { ExportFormat, type AppState } from '@/state/appStore';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { addTaskNearSelection } from '@/state/taskInsertActions';
@@ -59,6 +61,7 @@ import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { useDisclosure } from '@/hooks/useDisclosure';
+import type { TaskDurationUnit } from '@/types/task';
 
 export function BaselinesProgressGroupContent() {
   const { t: tMenu } = useTranslation('menu');
@@ -311,14 +314,115 @@ export function relationActionAvailability(
 }
 
 export function RelationDropdown() {
+  const documentId = useAppStore(s => s.activeDocumentId);
+  return <DocumentRelationDropdown key={documentId} documentId={documentId} />;
+}
+
+type RelationRefreshResult = Awaited<ReturnType<AppState['refreshAllExternalAnchors' | 'refreshExternalAnchorsFromChosenFiles']>>;
+
+interface RelationRefreshReport {
+  result: RelationRefreshResult;
+  unreadProjectIds: string[];
+  otherUnread: number;
+}
+
+function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tMenu } = useTranslation('menu');
-  const { t: tTask } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
-  const [refreshStatus, setRefreshStatus] = useState('');
-  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
+  const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
+  const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
+  const [refreshReport, setRefreshReport] = useState<RelationRefreshReport>({ result: null, unreadProjectIds: [], otherUnread: 0 });
+  const refreshOrder = useRef({ sequence: 0, reported: 0, reportedBatch: 0, lastProjectRead: new Map<string, number>() });
+  useEffect(() => useAppStore.getState().subscribeExternalProjectRefresh((sourceDocumentId, projectId) => {
+    if (sourceDocumentId !== documentId || useAppStore.getState().activeDocumentId !== documentId) return;
+    const refresh = refreshOrder.current;
+    refresh.lastProjectRead.set(projectId, ++refresh.sequence);
+    setRefreshReport(current => current.unreadProjectIds.includes(projectId)
+      ? { ...current, unreadProjectIds: remainingUnreadSources(current.unreadProjectIds, [projectId]) }
+      : current);
+  }), [documentId]);
+  const reportRefresh = (order: number, result: RelationRefreshResult) => {
+    if (!result || useAppStore.getState().activeDocumentId !== documentId) return;
+    const refresh = refreshOrder.current;
+    const replacesReport = order >= refresh.reported;
+    const batch = 'unread' in result && order >= refresh.reportedBatch ? result : null;
+    if (!replacesReport && !batch && result.readProjectIds.length === 0) return;
+    if (replacesReport) refresh.reported = order;
+    if (batch) refresh.reportedBatch = order;
+    const completed = ++refresh.sequence;
+    for (const id of result.readProjectIds) refresh.lastProjectRead.set(id, completed);
+    const batchUnread = batch?.unreadProjectIds.filter(id => (refresh.lastProjectRead.get(id) ?? 0) < order);
+    setRefreshReport(current => ({
+      result: replacesReport ? result : current.result,
+      unreadProjectIds: batchUnread ?? remainingUnreadSources(current.unreadProjectIds, result.readProjectIds),
+      otherUnread: batch ? batch.unread - batch.unreadProjectIds.length : current.otherUnread,
+    }));
+  };
+  const refreshAll = () => {
+    void (async () => {
+      const order = ++refreshOrder.current.sequence;
+      reportRefresh(order, await refreshAllExternalAnchors(buildImportLabels(tCommon)));
+    })();
+  };
+  const refreshChosen = () => {
+    void (async () => {
+      const order = ++refreshOrder.current.sequence;
+      reportRefresh(order, await refreshFromChosenFiles(buildImportLabels(tCommon)));
+    })();
+  };
+
+  return (
+    <>
+      <Popover
+        open={open}
+        onClose={() => close()}
+        fitViewport
+        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0', boxSizing: 'border-box', overflowY: 'auto' }}
+        trigger={
+          <button
+            className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
+            onClick={() => toggle()}
+            title={tMenu('ribbon.relation')}
+            aria-label={tMenu('ribbon.relation')}
+            aria-haspopup="menu"
+            aria-expanded={open}
+          >
+            <span className="ribbon-btn-icon"><Icon id="planning.relations-menu" size={24} /></span>
+            <span className="ribbon-btn-label">{tMenu('ribbon.relation')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
+          </button>
+        }
+      >
+        <RelationMenu
+          dependencyMode={dependencyMode}
+          refreshReport={refreshReport}
+          close={close}
+          onAddExternal={setExternalTaskId}
+          onRefreshAll={refreshAll}
+          onRefreshChosen={refreshChosen}
+        />
+      </Popover>
+      {externalTaskId && (
+        <ExternalLinkDialog taskId={externalTaskId} onClose={() => setExternalTaskId(null)} />
+      )}
+    </>
+  );
+}
+
+function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onRefreshAll, onRefreshChosen }: {
+  dependencyMode: boolean;
+  refreshReport: RelationRefreshReport;
+  close: () => void;
+  onAddExternal: (taskId: string) => void;
+  onRefreshAll: () => void;
+  onRefreshChosen: () => void;
+}) {
+  const { t: tMenu } = useTranslation('menu');
+  const { t: tTask } = useTranslation('task');
+  const { t: tCommon } = useTranslation('common');
+  const selectedTaskIds = useAppStore(s => s.selectedTaskIds);
   const ganttVisible = useAppStore(s => isGanttWorkspaceVisible(s.ui));
   const taskListInView = useAppStore(s => isTaskListInView(s.ui));
   const linkSelection = useAppStore(ribbonLinkSelectionOfStoreSnapshot);
@@ -327,10 +431,16 @@ export function RelationDropdown() {
     0,
   ));
   const setUI = useAppStore(s => s.setUI);
-  const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
-  const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
-  const [unreadSources, setUnreadSources] = useState<{ projectIds: string[]; others: number }>({ projectIds: [], others: 0 });
-  const canChooseSources = unreadSources.projectIds.length > 0 && !isTauri() && !siteStorageAvailable();
+  const { result: lastResult, unreadProjectIds, otherUnread } = refreshReport;
+  const unreadCount = unreadProjectIds.length + otherUnread;
+  const unmatched = lastResult && 'unmatched' in lastResult ? lastResult.unmatched : 0;
+  const refreshStatus = lastResult && ('unread' in lastResult && lastResult.sources === 0 && lastResult.unread === 0
+    ? tTask('externalLinks.noSourcesToast')
+    : [
+        tTask('externalLinks.refreshedToast', { refreshed: lastResult.refreshed, missing: lastResult.missing }),
+        ...(unmatched > 0 ? [tTask('externalLinks.chosenUnmatched', { count: unmatched })] : []),
+      ].join(' '));
+  const canChooseSources = unreadProjectIds.length > 0 && !isTauri() && !siteStorageAvailable();
   const availability = relationActionAvailability(
     selectedTaskIds.length, externalRelationCount, taskListInView, linkSelection.inView, linkSelection.chainOrderFixed,
   );
@@ -389,7 +499,7 @@ export function RelationDropdown() {
         ? tMenu('ribbon.relationAddExternalHint')
         : tMenu('ribbon.relationSelectOne'),
       onClick: () => {
-        setExternalTaskId(selectedTaskIds[0]);
+        onAddExternal(selectedTaskIds[0]);
         close();
       },
     },
@@ -400,18 +510,7 @@ export function RelationDropdown() {
       title: availability.refreshExternal
         ? tTask('externalLinks.refreshAllHint')
         : tMenu('ribbon.relationNoExternal'),
-      onClick: () => {
-        void (async () => {
-          const result = await refreshAllExternalAnchors(buildImportLabels(tCommon));
-          setRefreshStatus(result.sources === 0 && result.unread === 0
-            ? tTask('externalLinks.noSourcesToast')
-            : [
-                tTask('externalLinks.refreshedToast', { refreshed: result.refreshed, missing: result.missing }),
-                ...(result.unread > 0 ? [tTask('externalLinks.unreadSources', { count: result.unread })] : []),
-              ].join(' '));
-          setUnreadSources({ projectIds: result.unreadProjectIds, others: result.unread - result.unreadProjectIds.length });
-        })();
-      },
+      onClick: onRefreshAll,
     },
     {
       key: 'findDependents',
@@ -426,73 +525,77 @@ export function RelationDropdown() {
   ];
 
   return (
-    <>
-      <Popover
-        open={open}
-        onClose={() => close()}
-        panelStyle={{ zIndex: 1000, minWidth: 260, padding: '4px 0' }}
-        trigger={
-          <button
-            className={`ribbon-btn${dependencyMode ? ' active' : ''}`}
-            onClick={() => toggle()}
-            title={tMenu('ribbon.relation')}
-            aria-label={tMenu('ribbon.relation')}
-            aria-haspopup="menu"
-            aria-expanded={open}
-          >
-            <span className="ribbon-btn-icon"><Icon id="planning.relations-menu" size={24} /></span>
-            <span className="ribbon-btn-label">{tMenu('ribbon.relation')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
-          </button>
-        }
-      >
-        <div role="menu" aria-label={tMenu('ribbon.relation')}>
-          {items.map(item => (
-            <button
-              key={item.key}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              aria-disabled={item.disabled || undefined}
-              title={item.title}
-              className="ribbon-relation-menu-item"
-              onClick={item.disabled ? undefined : item.onClick}
-            >
-              <span className="ribbon-relation-menu-mark" aria-hidden="true">{item.active ? (<Icon id="menu.item-checked" size={16} />) : null}</span>
-              <span>{item.label}</span>
-            </button>
-          ))}
-          {refreshStatus && <div className="ribbon-relation-menu-status" role="status">{refreshStatus}</div>}
-          {refreshStatus && canChooseSources && (
-            <button
-              type="button"
-              role="menuitem"
-              className="ribbon-relation-menu-item"
-              data-ops-external-sources-choose
-              onClick={() => {
-                void (async () => {
-                  const result = await refreshFromChosenFiles(buildImportLabels(tCommon));
-                  if (!result) return;
-                  const remaining = remainingUnreadSources(unreadSources.projectIds, result.readProjectIds);
-                  const stillUnread = remaining.length + unreadSources.others;
-                  setRefreshStatus([
-                    tTask('externalLinks.refreshedToast', { refreshed: result.refreshed, missing: result.missing }),
-                    ...(result.unmatched > 0 ? [tTask('externalLinks.chosenUnmatched', { count: result.unmatched })] : []),
-                    ...(stillUnread > 0 ? [tTask('externalLinks.unreadSources', { count: stillUnread })] : []),
-                  ].join(' '));
-                  setUnreadSources({ projectIds: remaining, others: unreadSources.others });
-                })();
-              }}
-            >
-              <span className="ribbon-relation-menu-mark" aria-hidden="true" />
-              <span>{tTask('externalLinks.chooseSourceFiles')}</span>
-            </button>
-          )}
+    <div role="menu" aria-label={tMenu('ribbon.relation')}>
+      {items.map(item => (
+        <button
+          key={item.key}
+          type="button"
+          role="menuitem"
+          disabled={item.disabled}
+          aria-disabled={item.disabled || undefined}
+          title={item.title}
+          className="ribbon-relation-menu-item"
+          onClick={item.disabled ? undefined : item.onClick}
+        >
+          <span className="ribbon-relation-menu-mark" aria-hidden="true">{item.active ? (<Icon id="menu.item-checked" size={16} />) : null}</span>
+          <span>{item.label}</span>
+        </button>
+      ))}
+      {refreshStatus && (
+        <div className="ribbon-relation-menu-status" role="status">
+          <div>{tTask('externalLinks.lastRibbonRefresh')}</div>
+          <div>{refreshStatus}</div>
+          {unreadCount > 0 && <div>{tTask('externalLinks.unreadSources', { count: unreadCount })}</div>}
         </div>
-      </Popover>
-      {externalTaskId && (
-        <ExternalLinkDialog taskId={externalTaskId} onClose={() => setExternalTaskId(null)} />
       )}
-    </>
+      {refreshStatus && canChooseSources && (
+        <button
+          type="button"
+          role="menuitem"
+          className="ribbon-relation-menu-item"
+          data-ops-external-sources-choose
+          onClick={onRefreshChosen}
+        >
+          <span className="ribbon-relation-menu-mark" aria-hidden="true" />
+          <span>{tTask('externalLinks.chooseSourceFiles')}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function DurationUnitDropdown() {
+  const { t: tMenu } = useTranslation('menu');
+  const [open, { close, toggle }] = useDisclosure();
+  const editable = useAppStore(s => s.selectedTaskIds.length > 0);
+
+  const convert = (unit: TaskDurationUnit) => {
+    const state = useAppStore.getState();
+    state.setTasksDurationUnit(state.selectedTaskIds, unit);
+    close();
+  };
+
+  return (
+    <Popover
+      open={open && editable}
+      onClose={() => close()}
+      panelStyle={{ zIndex: 1000, minWidth: 200, padding: '4px 0' }}
+      trigger={
+        <button
+          className={editable ? 'ribbon-btn small' : 'ribbon-btn small disabled'}
+          data-ops-ribbon-item="durationUnit"
+          aria-disabled={editable ? undefined : true}
+          title={tMenu(editable ? 'ribbon.durationUnitTitle' : 'ribbon.durationUnitNoSelection')}
+          onClick={editable ? () => toggle() : undefined}
+        >
+          <span className="ribbon-btn-icon"><Icon id="input.date-picker" size={16} /></span>
+          <span className="ribbon-btn-label">{tMenu('ribbon.durationUnit')}<Icon id="ui.dropdown" size={16} className="ribbon-label-caret" /></span>
+        </button>
+      }
+    >
+      <RibbonMenuItem title={tMenu('ribbon.durationUnitDaysTitle')} onClick={() => convert('days')}>{tMenu('ribbon.durationUnitDays')}</RibbonMenuItem>
+      <RibbonMenuItem title={tMenu('ribbon.durationUnitHoursTitle')} onClick={() => convert('hours')}>{tMenu('ribbon.durationUnitHours')}</RibbonMenuItem>
+    </Popover>
   );
 }
 
@@ -729,10 +832,10 @@ export function ResourceAssignDropdown() {
             <>
               {anyWorkResource && (<>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px' }}>
-                <label className="!text-small" style={{ color: 'var(--theme-text-dim)' }}>{tTask('properties.assignments.unitsPerDay')}</label>
+                <label className="!text-small" style={{ color: 'var(--theme-text-dim)' }}>{tTask('properties.assignments.units')}</label>
                 <UnitsInput
                   value={units}
-                  ariaLabel={tTask('properties.assignments.unitsPerDay')}
+                  ariaLabel={tTask('properties.assignments.units')}
                   onCommit={setUnits}
                   className="input !text-body !px-1.5 !py-1 !w-16 text-right"
                 />
@@ -780,15 +883,15 @@ export function ScreenColorsPopoverButton() {
   const [open, { close, toggle }] = useDisclosure();
 
   const updateSelection = (next: typeof selection) => setOverlays({ barColors: next });
-  const selectMode = (mode: 'critical' | 'auto' | 'category') => {
-    if (mode === 'critical' || mode === 'auto') {
-      updateSelection({ mode, colors: selection.colors });
+  const selectMode = (mode: typeof selection.mode) => {
+    if (mode !== 'category') {
+      updateSelection(changeBarColorMode(selection, { mode }));
       return;
     }
     const effectiveField = control.effective.mode === 'category'
       ? control.effective.field
       : fields[0]?.field;
-    if (effectiveField) updateSelection({ mode: 'category', field: effectiveField, colors: selection.colors });
+    if (effectiveField) updateSelection(changeBarColorMode(selection, { mode: 'category', field: effectiveField }));
   };
   const effectiveFieldValue = control.effective.mode === 'category'
     ? encodeFieldRef(control.effective.field)
@@ -820,7 +923,7 @@ export function ScreenColorsPopoverButton() {
       <div data-ops-bar-colors-menu className="ribbon-info !text-body" style={{ fontWeight: 600, padding: '2px 6px 4px', flex: 'none' }}>
         {tMenu('ribbon.screenColors')}
       </div>
-      {(['critical', 'auto', 'category'] as const).map(mode => {
+      {(['critical', 'auto', 'category', 'wbsLevel'] as const).map(mode => {
         const selected = selection.mode === mode;
         return (
           <Fragment key={mode}>
@@ -838,13 +941,18 @@ export function ScreenColorsPopoverButton() {
                 <CriticalBarColorsEditor colors={selection.colors} onChange={colors => updateSelection({ ...selection, colors })} />
               </div>
             )}
+            {selected && mode === 'wbsLevel' && (
+              <div className="ribbon-choice-block">
+                <WbsLevelColorsEditor selection={selection} onChange={updateSelection} />
+              </div>
+            )}
             {selected && mode === 'category' && fields.length > 0 && (
               <div className="ribbon-choice-detail">
                 <div className="ribbon-choice-row">
                   <RibbonInlineSelect
                     value={effectiveFieldValue}
                     options={fields.map(option => ({ value: encodeFieldRef(option.field), label: option.label }))}
-                    onChange={value => updateSelection({ mode: 'category', field: decodeFieldRef(value), colors: selection.colors })}
+                    onChange={value => updateSelection(changeBarColorMode(selection, { mode: 'category', field: decodeFieldRef(value) }))}
                     ariaLabel={tMenu('ribbon.screenColors_category')}
                   />
                 </div>
@@ -1114,7 +1222,7 @@ export function TimeScaleGroupContent() {
   const resetFitButtons = (
     <>
       <RibbonSmallButton icon={<Icon id="view.zoom-default" size={16} />} label={tMenu('ribbon.zoomReset')} title={tMenu('ribbon.zoomResetTitle')} onClick={() => setZoom(DEFAULT_ZOOM)} />
-      <RibbonSmallButton icon={<Icon id="view.fit" size={16} />} label={tMenu('ribbon.zoomFit')} title={tMenu('ribbon.zoomFitTitle')} onClick={() => requestFitToProject()} />
+      <RibbonSmallButton icon={<Icon id="view.fit" size={16} />} label={tMenu('ribbon.zoomFit')} title={tMenu('ribbon.zoomFitTitle')} onClick={() => requestFitToProject('explicit')} />
     </>
   );
   const dropdown = (

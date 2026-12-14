@@ -234,7 +234,7 @@ async function runEdits(shown: string, bytes: Uint8Array, opened: Opened, route:
       if (problems.length > 0) { fail(`invariant: ${problems[0]}`); continue; }
       const doubles = doubleMemberships(outcome.bytes).filter(k => !sourceDoubles.includes(k));
       if (doubles.length > 0) { fail(`dubbel lidmaatschap: ${doubles[0]}`); continue; }
-      if (!await route.same(await route.open(outcome.bytes), d)) { fail('andere planning na herlezen'); continue; }
+      if (!await route.same(await route.open(outcome.bytes), outcome.saved)) { fail('andere planning na herlezen'); continue; }
       t.ok++;
     } catch (e) {
       if (e instanceof EditNotAppliedError) {

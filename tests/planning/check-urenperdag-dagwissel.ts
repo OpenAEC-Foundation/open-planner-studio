@@ -178,7 +178,7 @@ const changedIds = (a: Record<string, unknown>, b: Record<string, unknown>) =>
     [[1, 2, 3, 4, 5, 6], LATE]);
   const lateTask = before.tasks.find((t) => t.id === 't-late')!;
   same('§4 urentaak van 40 u op Late ploeg: dagwaarde 4 (40 / 10 klokuren), getoond 4d',
-    [lateTask.time.scheduleDuration, formatTaskDurationDisplay(lateTask, before.calendar, 'days')], [4, '4d(40h)']);
+    [lateTask.time.scheduleDuration, formatTaskDurationDisplay(lateTask, before.calendar, 'days')], [4, '4d']);
 
   const afterCtx = openInStore(await parseOpenedFile({ name: 'dagwissel.ifc', text: writeIFC(buildWriteIFCInput(before, 'planOnly')) }));
   const after = payloadOf(afterCtx);

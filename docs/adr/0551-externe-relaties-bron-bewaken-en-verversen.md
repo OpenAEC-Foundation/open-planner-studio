@@ -19,6 +19,10 @@ overbodig uit, maar houden een fout tegen.
 - Een koppeling met een bronpad dat de actie niet gelezen heeft, houdt haar anker en pad (`readPaths` in
   `refreshFromSources`). De terugval op project-id zou haar anders het anker en het pad geven van een andere bron met
   hetzelfde project-id.
-- Voor bronnen met een bestandspad geldt: alleen als twee gelezen bronnen met verschillende paden hetzelfde project-id hebben (een IFC-kopie houdt haar
-  project-id), eist `refreshFromSources` voor die bronnen het pad (`file-path`). Daarbuiten blijft project-id
-  leidend, zodat een verplaatst bronbestand blijft werken.
+- Een koppeling met een pad herkent haar bron alleen op dat pad, ook als een gelezen bron hetzelfde project-id heeft
+  (`linkMatchesSource` in `src/engine/externalLinks.ts`, #1570). Een IFC-kopie houdt haar project-id; zonder deze
+  regel nam *Bron vernieuwen* op de ene kopie ook de koppeling naar de andere kopie over. Alleen een koppeling zonder
+  pad gaat op project-id. Lezen twee bronnen met verschillende paden hetzelfde project-id, dan eist
+  `refreshFromSources` voor die bronnen het pad (`file-path`), zodat een koppeling zonder pad niet aan een willekeurige
+  kopie hangt. Een koppeling naar een verplaatst bestand volgt het nieuwe pad dus niet vanzelf; de planner zet het
+  nieuwe pad in de koppeling.

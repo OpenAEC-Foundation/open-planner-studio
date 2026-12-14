@@ -430,10 +430,24 @@ export function sha256Hex(input: Uint8Array): string {
 }
 
 const knownDigests = new WeakMap<Uint8Array, { hex: string; byteLength: number }>();
+const pendingDigests = new WeakMap<Uint8Array, { digest: Promise<string>; byteLength: number }>();
 
-export async function precomputeSha256(input: Uint8Array): Promise<string> {
+export function knownSha256(input: Uint8Array): string | undefined {
   const known = knownDigests.get(input);
-  if (known && known.byteLength === input.byteLength) return known.hex;
+  return known && known.byteLength === input.byteLength ? known.hex : undefined;
+}
+
+export function precomputeSha256(input: Uint8Array): Promise<string> {
+  const known = knownDigests.get(input);
+  if (known && known.byteLength === input.byteLength) return Promise.resolve(known.hex);
+  const pending = pendingDigests.get(input);
+  if (pending && pending.byteLength === input.byteLength) return pending.digest;
+  const digest = computeSha256(input);
+  pendingDigests.set(input, { digest, byteLength: input.byteLength });
+  return digest;
+}
+
+async function computeSha256(input: Uint8Array): Promise<string> {
   let hex: string | undefined;
   const subtle = (globalThis as { crypto?: { subtle?: SubtleCrypto } }).crypto?.subtle;
   if (subtle) {
@@ -446,6 +460,7 @@ export async function precomputeSha256(input: Uint8Array): Promise<string> {
   }
   hex ??= sha256HexPortable(input);
   knownDigests.set(input, { hex, byteLength: input.byteLength });
+  pendingDigests.delete(input);
   return hex;
 }
 

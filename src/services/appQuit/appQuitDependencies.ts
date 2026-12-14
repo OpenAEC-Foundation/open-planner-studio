@@ -5,7 +5,7 @@ import { claimShutdown } from './shutdownPhase';
 
 export function appQuitDependencies(
   context: AppStoreContext,
-  edges: Pick<AppQuitDependencies, 'stopRecovery' | 'clearRecovery' | 'destroyWindow'>,
+  edges: Pick<AppQuitDependencies, 'stopRecovery' | 'clearRecovery' | 'prepareDestroy' | 'destroyWindow'>,
 ): AppQuitDependencies {
   const { store, runtime } = context;
   return {
