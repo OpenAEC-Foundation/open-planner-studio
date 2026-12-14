@@ -18,6 +18,7 @@ Each week you receive a list of project numbers, dates, phases and action owners
 ## Pitfalls and what the app does
 
 - A blank or duplicate key in the list or schedule cannot be matched. Choose a field with unique values. Adding tasks with WBS as the key turns off automatic numbering to preserve their codes.
+- The app treats `Memo` and `memo` as separate fields. If the heading is `MEMO` and you have both fields, choose the correct field yourself.
 - Use dates such as `2026-04-03`. For `03/04/2026`, the app skips the row until you choose day or month first under *Map columns › Date order*.
 - Blank cells never clear values. New tasks need a name and both dates. Dates stay unchanged on started or completed tasks, summary tasks, milestones, hammocks and split tasks.
 - If the schedule has changed since the comparison, compare again. Choose *Cancel* to close the window without applying the list.

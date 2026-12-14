@@ -18,6 +18,7 @@ Je krijgt elke week een lijst met projectnummers, start, einde, fase en actiehou
 ## Valkuilen en wat de app dan doet
 
 - Een lege of dubbele sleutel in de lijst of de planning levert geen koppeling op. Kies een veld met unieke waarden. Bij nieuwe taken met WBS als sleutel gaat automatische nummering uit om hun codes te behouden.
+- De app houdt `Memo` en `memo` apart. Staat er `MEMO` in de lijst en heb je beide velden, kies dan zelf het juiste veld.
 - Gebruik bijvoorbeeld `2026-04-03`. Bij `03/04/2026` slaat de app de regel over totdat je via *Kolommen koppelen › Datumvolgorde* kiest of de dag of de maand vooraan staat.
 - Lege cellen wissen niets. Voor een nieuwe taak zijn naam en beide datums nodig. Datums van gestarte of voltooide taken, verzameltaken, mijlpalen, hangmattaken en taken met onderbrekingen blijven staan.
 - Is de planning sinds de vergelijking veranderd, vergelijk dan opnieuw. Met *Annuleren* sluit je het venster zonder de lijst toe te passen.

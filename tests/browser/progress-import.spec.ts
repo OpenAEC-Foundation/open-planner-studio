@@ -696,4 +696,26 @@ test('weeklijst van CSV naar Excel met selectie, back-up, herhaling en één kee
   await expect(panel).toContainText(/No changes to apply|Geen wijzigingen om toe te passen/);
   await expect(button(/^(Save full backup|Volledige back-up opslaan)$/)).toBeDisabled();
   await button(CANCEL).click();
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const upper = s.addCustomField('Memo', 'text');
+    const lower = s.addCustomField('memo', 'text');
+    for (const [i, task] of s.tasks.slice(0, 2).entries()) {
+      s.updateTask(task.id, { customFields: { ...task.customFields, [upper]: i ? '002' : '001', [lower]: i ? '001' : '002' } });
+    }
+  });
+  const key = panel.locator('[data-weekly-key]');
+  const target = panel.locator('[data-weekly-target]');
+  await choose(['memo;Naam', '001;Nieuwe kade']);
+  await key.selectOption({ label: 'memo' });
+  await expect(target.locator('option:checked')).toHaveText('memo');
+  await compare();
+  await expect(group('text')).toContainText('Kade → Nieuwe kade');
+  await expect(group('absent')).toContainText('Brug');
+  await button(CANCEL).click();
+  await choose(['MEMO;Naam', '001;Nieuwe kade']);
+  await key.selectOption({ label: 'MEMO' });
+  await expect(target).toHaveValue('');
+  await expect(button(/^(Compare|Vergelijken)$/)).toBeDisabled();
+  await button(CANCEL).click();
 });

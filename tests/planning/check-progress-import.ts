@@ -8,7 +8,8 @@ import { suggestMapping, weeklyFields } from '@/services/weekly/mapping';
 import { appStoreContext, useAppStore } from '@/state/appStore';
 import { buildTaskEditPlanEnvironment } from '@/state/gridTransaction';
 import { planTaskCellEdits } from '@/engine/taskGrid/taskEditPlan';
-import { formatCompletionPercent } from '@/services/csv/csvWriter';
+import { readCSV } from '@/services/csv/csvReader';
+import { formatCompletionPercent, writeCSV } from '@/services/csv/csvWriter';
 import { sheetFromText } from './progressSheetFixture';
 import { finalizeProgressRows } from '@/services/progressImport/sheetValues';
 import type { ProgressOverrides, ProgressRow } from '@/services/progressImport/types';
@@ -573,6 +574,29 @@ async function weeklyLists() {
   ok('De exacte veldnaam koppelt aan de juiste kolom', apply(await sheet(['1,002'], '', 'WBS,Memo')));
   eq('Alleen Memo is bijgewerkt', S().tasks[0].customFields, { [memo]: '002' });
   eq('Zonder eenduidige veldnaam geen automatische koppeling', (await sheet(['1,003'], '', 'WBS,MEMO')).changes, []);
+  const { project, calendar, tasks, customFieldDefs } = S();
+  const csv = writeCSV(project, calendar, tasks, [], [], [], [], undefined, 'u', 'en', customFieldDefs);
+  const exported = await readWeeklySheet({ name: 'planning.csv', content: csv });
+  const { fields, added } = weeklyFields(exported.headers, customFieldDefs);
+  const roundTrip = previewWeekly(S(), exported, suggestMapping(exported.headers, fields, added), added, '');
+  eq('Eigen export met Memo en memo kan direct als weeklijst dienen', roundTrip.changes, []);
+  ok('Beide tekstvelden apart bijwerken', apply(await sheet(['1,005,006'], '', 'WBS,memo,Memo')));
+  eq('Waarden volgen de exacte kolomnaam', customFieldDefs.map(field => S().tasks[0].customFields?.[field.id]), ['006', '005']);
+  const hinted = await sheet(['2,Deur,2026-03-02,2026-03-06'], '', 'WBS,Name,Start (YYYY-MM-DD),Finish (YYYY-MM-DD)');
+  ok('De datumopmaak in de kop laat beide datums herkenbaar', apply(hinted));
+  const exact = await sheet(['2,Deur,2026-03-02,2026-03-06,2026-03-27'], '', 'WBS,Name,Start,Finish,Finish (YYYY-MM-DD)');
+  eq('De gewone einddatum gaat voor de kop met datumopmaak', exact.changes.map(c => c.kind), ['absent']);
+  S().loadState(readCSV(['WBS,Name,Start,Finish,Predecessors',
+    '1,A,2026-03-02,2026-03-06,2FS', '2,B,2026-03-02,2026-03-06,1FS', '3,C,2026-03-02,2026-03-06,'].join('\n')));
+  S().setUI({ autoCalcCPM: false });
+  S().setProject({ startDate: '2026-03-01' });
+  ok('Planning met kringverwijzing wacht op berekening', S().scheduleStale && S().sequences.length === 2);
+  const partialCycle = await sheet(['3,C,,2026-03-13']);
+  eq('Geen onbetrouwbare start aanvullen bij een rekenfout', partialCycle.changes.map(c => c.kind), ['absent', 'absent', 'blocked']);
+  ok('Beide datums van een onafhankelijke taak overnemen bij een kringverwijzing', apply(await sheet(['3,C,2026-03-09,2026-03-13'])));
+  eq('De verplaatste taak en de andere relaties blijven bewaard',
+    [S().tasks[2].time.scheduleStart.slice(0, 10), S().tasks[2].time.scheduleFinish.slice(0, 10), S().sequences.length],
+    ['2026-03-09', '2026-03-13', 2]);
 }
 
 void weeklyLists().then(() => {

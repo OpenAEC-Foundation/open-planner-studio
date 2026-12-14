@@ -20,29 +20,31 @@ const PROGRESS_COLUMN_ALIASES: Record<string, readonly string[]> = {
 
 const HEADER_INSTRUCTION_MARKERS = [' — ', ' - ', '('];
 
-function matchColumnKey(header: string, exact: boolean): string | undefined {
+export function exactColumnKey(header: string): string | undefined {
   const h = header.toLowerCase().trim();
   for (const [key, aliases] of Object.entries(PROGRESS_COLUMN_ALIASES)) {
     if (aliases.includes(h)) return key;
   }
-  if (exact) return undefined;
+  return undefined;
+}
+
+function matchColumnKey(header: string): string | undefined {
+  const exact = exactColumnKey(header);
+  if (exact) return exact;
+  const h = header.trim();
   let cut = -1;
   for (const marker of HEADER_INSTRUCTION_MARKERS) {
     const idx = h.indexOf(marker);
     if (idx >= 0 && (cut === -1 || idx < cut)) cut = idx;
   }
   if (cut <= 0) return undefined;
-  const prefix = h.slice(0, cut).trim();
-  for (const [key, aliases] of Object.entries(PROGRESS_COLUMN_ALIASES)) {
-    if (aliases.includes(prefix)) return key;
-  }
-  return undefined;
+  return exactColumnKey(h.slice(0, cut));
 }
 
-export function mapColumnIndex(headers: readonly string[], mode: 'progress' | 'exact' = 'progress'): Record<string, number> {
+export function mapColumnIndex(headers: readonly string[]): Record<string, number> {
   const map: Record<string, number> = {};
   for (let i = 0; i < headers.length; i++) {
-    const key = matchColumnKey(headers[i], mode === 'exact');
+    const key = matchColumnKey(headers[i]);
     if (key !== undefined) map[key] = i;
   }
   return map;

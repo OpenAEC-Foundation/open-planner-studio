@@ -32,7 +32,7 @@ export async function readWeeklySheet(file: { name: string; content: string; byt
   const headers = rows.shift()?.cells.map(value => value.trim()) ?? [];
   if (!rows.length || rows.length > maxRows || headers.length > XLSX_LIMITS.maxCols
     || headers.some(header => !header || header.length > maxCellChars)
-    || new Set(headers.map(h => h.toLowerCase())).size !== headers.length
+    || new Set(headers).size !== headers.length
     || rows.some(row => row.cells.length > headers.length || (extension === 'csv' && row.cells.length !== headers.length)
       || row.cells.some(cell => cell.length > maxCellChars))) {
     throw new Error('Invalid weekly list');

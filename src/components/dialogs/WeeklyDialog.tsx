@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
 import { openFileDialog } from '@/services/fileAccess';
 import { PROGRESS_IMPORT_LIMITS, type DateOrder } from '@/services/progressImport/types';
-import { textRole, weeklyFields, validMapping, type WeeklyMapping } from '@/services/weekly/mapping';
+import { suggestTarget, textRole, weeklyFields, validMapping, type WeeklyMapping } from '@/services/weekly/mapping';
 import { readWeeklySheet, type WeeklySheet } from '@/services/weekly/sheet';
 import { appStoreContext, useAppStore } from '@/state/appStore';
 import { WEEKLY_HELP_ARTICLE_ID } from '@/state/helpArticles';
@@ -184,8 +184,7 @@ export function WeeklyDialog() {
           <label>{t('weekly.key')}
             <select className={selectClass} value={mapping.key} data-weekly-key onChange={event => {
               const key = Number(event.target.value);
-              const field = fields.find(f => f.name.toLowerCase() === source.headers[key]?.toLowerCase());
-              update({ key, target: field ? textRole(field) : '' });
+              update({ key, target: suggestTarget(source.headers, key, fields) });
             }}>
               <option value={-1}>{t('weekly.choose')}</option>
               {source.headers.map((name, i) => <option key={name} value={i}>{name}</option>)}

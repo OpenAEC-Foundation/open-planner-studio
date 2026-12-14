@@ -143,9 +143,9 @@ export function previewWeekly(s: AppState, sheet: WeeklySheet, mapping: WeeklyMa
       return after;
     };
     const currentDates = original ? placement(task.id) : undefined;
-    if (original && !currentDates) { block('range'); continue; }
-    const from = resolve('start', start, currentDates?.start ?? '');
-    const to = resolve('finish', finish, currentDates?.finish ?? '');
+    if (original && !currentDates && (!start || !finish)) { block('range'); continue; }
+    const from = resolve('start', start, currentDates?.start ?? task.time.scheduleStart);
+    const to = resolve('finish', finish, currentDates?.finish ?? task.time.scheduleFinish);
     if (!dates.length) continue;
     if (hasRecordedProgress(task.time) || isSummaryTask(task) || task.isMilestone || task.isHammock || task.splitGaps?.length) {
       block('protected', dates);
