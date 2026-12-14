@@ -16,7 +16,8 @@ import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { Sequence, SequenceType, SEQUENCE_TYPES } from '@/types/sequence';
 import { Resource, ResourceAssignment, AvailabilityStep, ResourceCurve, isResourceCurve, clearCostResourceFields, normalizeAssignmentForResource, type ResourceType } from '@/types/resource';
-import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId } from '@/types/project';
+import { Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile, isIfcSchemaId, type IfcSchemaId, type ProjectContact } from '@/types/project';
+import { logoFromStored, normalizeContact } from '@/utils/houseStyle';
 import { WorkCalendar, Holiday, CalendarGeneration, WorkingException, type BoundedWorkingTime, type WorkTimeBands } from '@/types/calendar';
 import { DEFAULT_CALENDAR_ID, createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { HolidayCountry } from '@/engine/calendar/holidays';
@@ -52,7 +53,7 @@ import {
   DEFAULT_PRIORITY, IFC_TIME_ANCHOR, MEASURE_TO_FIELD, IFC_TO_RESOURCE_TYPE, COST_RESOURCE_OBJECT_TYPE,
 } from './ifcConstants';
 import {
-  OPS_JSON_PROPS, PSET, PROP, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
+  OPS_JSON_PROPS, PSET, PROP, readContractWeekValue, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, isOnePerOwnerPset, isXerArchiveChunkName,
   readRegisterPset, registerPsetOwner, xerArchiveChunkName,
   type XerArchiveChunkPrefix, readDayMeasureDurations, readExactFloat, readExactMinutes, readIfcDate,
 } from './ifcPsets';
@@ -1453,6 +1454,7 @@ function extractProject(
 
   let author = '';
   let company = '';
+  let contact: ProjectContact | undefined;
   const preferProjectOwner = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
   const ownOwner = (object: StepEntity | undefined): StepEntity | undefined => {
     const history = entityMap.get(parseRef(object?.args[1] ?? '') ?? '');
@@ -1468,7 +1470,10 @@ function extractProject(
       const person = entityMap.get(parseRef(po.args[0] || '') || '');
       if (person && person.type === 'IFCPERSON') author = ifcSlotText(person.args[1]);
       const org = entityMap.get(parseRef(po.args[1] || '') || '');
-      if (org && org.type === 'IFCORGANIZATION') company = ifcSlotText(org.args[1]);
+      if (org && org.type === 'IFCORGANIZATION') {
+        company = ifcSlotText(org.args[1]);
+        contact = organizationContact(org, entityMap);
+      }
     }
   }
   for (const set of settingsParty) {
@@ -1496,7 +1501,31 @@ function extractProject(
     modifiedAt: options.projectTimestampFallback?.modifiedAt ?? new Date().toISOString(),
     author,
     company,
+    ...(contact ? { contact } : {}),
   };
+}
+
+function stepTextList(token: string | undefined): string[] {
+  const raw = (token ?? '').trim();
+  if (!raw.startsWith('(') || !raw.endsWith(')')) return [];
+  return splitArgs(raw.slice(1, -1)).map(ifcSlotText).filter(Boolean);
+}
+
+function organizationContact(org: StepEntity, entityMap: Map<string, StepEntity>): ProjectContact | undefined {
+  const addresses = parseRefs(org.args[4] ?? '').map(ref => entityMap.get(ref));
+  const postal = addresses.find(address => address?.type === 'IFCPOSTALADDRESS');
+  const telecom = addresses.find(address => address?.type === 'IFCTELECOMADDRESS');
+  const lines = postal ? stepTextList(postal.args[4]) : [];
+  const contact: ProjectContact = {
+    ...(lines.length > 0 ? { addressLines: lines } : {}),
+    town: postal ? ifcSlotText(postal.args[6]) || undefined : undefined,
+    postalCode: postal ? ifcSlotText(postal.args[8]) || undefined : undefined,
+    country: postal ? ifcSlotText(postal.args[9]) || undefined : undefined,
+    phone: telecom ? stepTextList(telecom.args[3])[0] : undefined,
+    email: telecom ? stepTextList(telecom.args[6])[0] : undefined,
+    website: telecom ? ifcSlotText(telecom.args[7]) || undefined : undefined,
+  };
+  return normalizeContact(contact);
 }
 
 function extractCalendar(entities: StepEntity[], entityMap: Map<string, StepEntity>): WorkCalendar {
@@ -2236,6 +2265,8 @@ function extractStructure(
     }
 
     if (psetName === PSET.ProjectSettings) {
+      let logoFormat: unknown;
+      let logoData: unknown;
       for (const prop of props) {
         if (prop.type !== 'IFCPROPERTYSINGLEVALUE') continue;
         const name = stripQuotes(prop.args[0] || '');
@@ -2248,6 +2279,10 @@ function extractStructure(
           if (v === 'days' || v === 'hours') project.defaultTaskDurationUnit = v;
         } else if (name === PROP.ProjectSettings.DefaultWorkRule) {
           if (typeof v === 'string' && (WORK_RULES as readonly string[]).includes(v)) project.defaultWorkRule = v as WorkRule;
+        } else if (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate) {
+          const contract = readContractWeekValue(name, prop.args[2]);
+          if (typeof contract === 'boolean') project.showContractWeeks = contract;
+          if (typeof contract === 'string') project.contractStartDate = contract;
         } else if (name === PROP.ProjectSettings.StatusDate) {
           if (typeof v === 'string' && v) project.statusDate = readIfcDate(prop.args[2] || '', v, importStatusDate);
         } else if (name === PROP.ProjectSettings.ProgressMode) {
@@ -2274,12 +2309,18 @@ function extractStructure(
           if (typeof v === 'string' && v) project.dependentProjectsFolder = v;
         } else if (name === PROP.ProjectSettings.AnchorsFromOpenDocuments) {
           if (v === true) project.anchorsFromOpenDocuments = true;
+        } else if (name === PROP.ProjectSettings.LogoFormat) {
+          logoFormat = v;
+        } else if (name === PROP.ProjectSettings.LogoData) {
+          logoData = v;
         } else if (projectDataSets.has(pset.id) && name === PROP.ProjectSettings.ProjectName) {
           project.name = typeof v === 'string' ? v : '';
         } else if (projectDataSets.has(pset.id) && name === PROP.ProjectSettings.ProjectDescription) {
           project.description = typeof v === 'string' ? v : '';
         }
       }
+      const logo = logoFromStored(logoFormat, logoData);
+      if (logo) project.logo = logo;
       return;
     }
 

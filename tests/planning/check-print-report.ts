@@ -43,6 +43,7 @@ function record(tasks: Task[], sequences: Sequence[], calendar: WorkCalendar, op
   const st = { font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline, dash: [] as number[] };
   const measure = (t: string) => ({ width: t.length * 6 });
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -308,6 +309,23 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     'baseline-overlay aan: legenda verklaart de grijze onderbalk');
 }
 {
+  const branch = Array.from({ length: 10 }, (_, i) => mkTask(String(i), `Taak ${i}`, {
+    parentId: i ? String(i - 1) : null, childIds: i < 9 ? [String(i + 1)] : [],
+  }));
+  for (const paper of [{ paperSize: 'A4', orientation: 'portrait' }, { paperSize: 'A3', orientation: 'landscape' }] as const) {
+    const report = record(branch, [], cal, baseOptions({
+      ...paper, barColorSelection: { mode: 'wbsLevel' },
+      barColorsLegendLabels: { criticalOutline: 'Kritiek pad (rand)', wbsLevel: level => `WBS-niveau ${level}` },
+    }));
+    const labels = report.texts.filter(t => t.text.startsWith('WBS-niveau '));
+    ok(labels.length === 10 && labels.every((t, i) => t.text === `WBS-niveau ${i + 1}`
+      && t.y >= report.dims.height - report.dims.footerHeight && t.y < report.dims.height
+      && t.x + t.text.length * 6 <= report.dims.width), `${paper.paperSize}: alle tien WBS-niveaus staan in de legenda`);
+    if (paper.paperSize === 'A4') ok(new Set(labels.map(t => t.y)).size > 1, 'WBS-legenda loopt op smal papier door op de volgende regel');
+  }
+}
+
+{
   const nine = Array.from({ length: 9 }, (_, i) => mkTask(`legend-${i + 1}`, `L${i + 1}`, {
     customFields: { legend: `V${i + 1}` },
     time: mkTime({
@@ -473,6 +491,13 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     {
       const win = { from: '2026-01-10', to: '2026-01-14' };
       const fixed = baseOptions({ autoFit: false, customZoom: 60, showFloat: false });
+      const cropped = record([T_CRIT], [], cal, { ...fixed, customZoom: 10, timeWindow: { from: '2026-06-07', to: '2026-06-21' },
+        contractWeekStart: '2026-06-08', weekStartDay: 'monday', compressNonWorkdays: false });
+      const calendarWeek = cropped.texts.find(t => t.text === 'W24');
+      const firstContract = cropped.texts.find(t => t.text === 'C1');
+      ok(!!calendarWeek && !!firstContract && calendarWeek.x === firstContract.x && firstContract.y > calendarWeek.y,
+        'één zichtbare zondag neemt geen ruimte van de eerste volledige contractweek in');
+      ok(cropped.texts.some(t => t.text === 'W25') && cropped.texts.some(t => t.text === 'C2'), 'ook de volgende week blijft leesbaar');
       const rec = record(FIX_TASKS, [], cal, { ...fixed, timeWindow: win });
       const d = rec.dims;
       ok(Math.abs(d.width - (d.tableWidth + 5 * 60)) < 1e-6, `venster van 5 dagen ⇒ chart 5 × zoom breed (got ${d.width - d.tableWidth})`);
@@ -711,6 +736,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
 
   {
     const stub: Draw2D = {
+      drawImage() {},
       font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'alphabetic',
       setLineDash() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
       fill() {}, stroke() {}, roundRect() {}, fillText() {}, measureText: (t: string) => ({ width: t.length * 6 }),

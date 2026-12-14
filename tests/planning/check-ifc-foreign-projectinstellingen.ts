@@ -19,7 +19,7 @@ const { solveOptionsFor } = await import('@/engine/scheduler/solveInput');
 const { expandSummaryRelations } = await import('@/engine/scheduler/expandSummaryRelations');
 const { applyCpmResult } = await import('@/engine/scheduler/applyCpmResult');
 const { nativeRenameIndex } = await import('@/services/ifc/foreign/mergeNativeRename');
-const { prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
+const { MergeNeedsPhase2Error, prepareIfcWrite } = await import('@/services/ifc/foreign/mergeWriter');
 const { taskSaveIntent } = await import('@/services/ifc/foreign/mergeEditIntent');
 const { matchesWrittenProjectText, writeVerifiedProjectSettings } = await import('@/services/ifc/foreign/mergeProjectSettingsVerification');
 const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
@@ -48,10 +48,59 @@ function benchmark() {
   return { foreign, bytes: encode.encode(native.replace(/ENDSEC;\nEND-ISO/, foreign + 'ENDSEC;\nEND-ISO')) };
 }
 const { foreign, bytes } = benchmark();
+for (const [show, dateToken, expectedDate, beforeProjectStart, shared] of [
+  [true, "IFCDATE('2026-06-08')", '2026-06-08', true, true],
+  [true, "IFCDATETIME('2026-06-08T00:00:00')", undefined, false, true],
+  [false],
+  [true, "IFCDATETIME('2026-06-08T00:00:00')"],
+  [undefined, "IFCTEXT('0099-06-08')", '0099-06-08'],
+  [true, "IFCDATE('2026-06-08')", '2026-06-08', true],
+  [true, "IFCDATE('2026-06-\\X\\308')", '2026-06-08'],
+] as const) {
+  reseed(804);
+  const original = shared ? readFileSync('tests/fixtures/ifc-foreign/eigen-plus-model.ifc', 'utf8') : decode.decode(bytes);
+  const properties = new Map<string, string>();
+  if (show !== undefined) properties.set('#99901', `'ShowContractWeeks',$,IFCBOOLEAN(.${show ? 'T' : 'F'}.)`);
+  if (dateToken) properties.set('#99902', `'ContractStartDate',$,${dateToken}`);
+  const records = [...properties].map(([id, value]) => `${id}=IFCPROPERTYSINGLEVALUE(${value},$);`);
+  if (shared) records.push("#99903=IFCRELDEFINESBYPROPERTIES('0000000000000000099903',$,$,$,(#354),#183);");
+  const start = shared ? '#175' : /^(#\d+)=IFCPROPERTYSINGLEVALUE\('ProjectStartDate',/m.exec(original)![1];
+  const members = /^#\d+=IFCPROPERTYSET\(.*'OPS_ProjectSettings',\$,\(([^)]+)\)\);$/m;
+  const added = [...properties.keys()].join(',');
+  const input = original.replace(members, (line, ids: string) => line.replace(ids, beforeProjectStart
+    ? ids.replace(start, `${added},${start}`) : `${ids},${added}`))
+    .replace(/ENDSEC;\nEND-ISO/, records.join('\n') + '\nENDSEC;\nEND-ISO');
+  const { store } = createAppStoreContext();
+  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
+  await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes: encode.encode(input), ref: null });
+  await settledAfterOpen(store);
+  const state = store.getState();
+  assert.equal(state.project.showContractWeeks, show);
+  assert.equal(state.project.contractStartDate, expectedDate);
+  state.applyProjectInfo({ name: 'Uitvoering' }, undefined);
+  const save = () => prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), state.ifcSource!);
+  const result = await save();
+  const output = decode.decode(result.bytes);
+  const reopened = await readIfcBytes(result.bytes);
+  assert.equal(reopened.project.name, 'Uitvoering');
+  assert.equal(reopened.project.showContractWeeks, show);
+  assert.equal(reopened.project.contractStartDate, expectedDate);
+  const sourceIds = members.exec(input)![1].split(',');
+  const writtenIds = members.exec(output)![1].split(',');
+  assert.deepEqual(shared ? writtenIds.filter(id => sourceIds.includes(id)) : writtenIds, sourceIds);
+  if (!dateToken?.includes('\\')) for (const record of records) assert.ok(output.includes(record), record);
+  if (dateToken && !expectedDate) {
+    store.getState().applyProjectInfo({ contractStartDate: '2026-06-09' }, undefined);
+    await assert.rejects(save(), error => error instanceof MergeNeedsPhase2Error
+      && error.cases.some(c => c.kind === 'vreemd-lid' && c.sourceId === 99902));
+    assert.equal(decode.decode(state.ifcSource!.bytes), input);
+  }
+}
 const edits = [
   { name: "Nieuwe naam 'é'", description: 'Een andere omschrijving' },
   { author: 'Toetsplanner', company: 'Toetsbedrijf' },
   { defaultTaskDurationUnit: 'hours' },
+  { showContractWeeks: true, contractStartDate: '2026-06-08' },
   'baseline',
   'structuurcatalogus',
   'taakdetails',

@@ -55,6 +55,10 @@ localStorage.clear();
 await saveBarColorSelection(custom);
 ok(deepEqual(await loadBarColorSelection(), custom), 'eigen kleuren overleven opslag');
 
+const levels = { mode: 'wbsLevel', colors: custom.colors, levelColors: { 1: '#005522', 12: '#113399' } } as const;
+await saveBarColorSelection(levels);
+ok(deepEqual(await loadBarColorSelection(), levels), 'WBS-kleuren op losse niveaus en de eerdere kritieke kleuren overleven opslag');
+
 const partial = { mode: 'critical', colors: { normal: '#005500' } } as const;
 localStorage.clear();
 await saveBarColorSelection(partial);

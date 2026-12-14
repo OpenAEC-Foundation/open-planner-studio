@@ -4,7 +4,7 @@ Every setting of the app: what it does, its starting value, what changes and whe
 
 ## Where to find them and how they work
 
-The settings panel is in three places, and everywhere it is the same panel: the gear at the top of the window, *Settings › Project › App settings* and *File › App settings*. On the left are the groups *Appearance*, *Formats*, *Timeline*, *Workspace*, *Scheduling*, *Notices*, *Advanced* and *About*. For each setting below, the group name opens the settings at exactly that setting.
+The settings panel is in three places, and everywhere it is the same panel: the gear at the top of the window, *Settings › Project › App settings* and *File › App settings*. On the left are the groups *Appearance*, *Formats*, *Timeline*, *Workspace*, *Scheduling*, *House style*, *Notices*, *Advanced* and *About*. For each setting below, the group name opens the settings at exactly that setting.
 
 **Search.** Type part of the name, a word from the explanation or a term from MS Project or P6, such as *Task Type*, in the search bar at the top. You then see the matching settings from all groups, under a heading per group. In the window the cursor is in the search bar straight away. / or Ctrl+F puts it back there, and Escape clears the search. A setting that does nothing right now, such as *Screen division* outside the *Position* mode, is greyed out in the search results, with the reason below it.
 
@@ -63,6 +63,8 @@ A change takes effect immediately. There is no *Apply* button and no *Cancel*.
 
 **Auto-fit columns** — the column widths of the task table follow their content. Default: off. Effect: every column fits its width to the values in that column, after opening and after each confirmed edit. A long column header is then cut off. If you drag a column yourself, it keeps your width until you double-click the column edge. Where: [Workspace](settings://autoFitColumns). See [Adjusting table columns](docs://howto-tabelkolommen-aanpassen).
 
+**Turn on AutoSave by default** — enable AutoSave for projects you create or open from now on. Initially off. Open tabs keep their current setting. Find it in [Workspace](settings://autoSaveByDefault). See [Turning on AutoSave](docs://howto-automatisch-opslaan).
+
 ## Scheduling
 
 **Enable construction mode** — construction-oriented starting values for new projects. Default: on. Effect: on gives a new project the calendar *Bouwkalender NL* with the Dutch public holidays, lets you choose a builders' holiday when generating holidays, offers the phasing templates *Residential construction* and *Commercial / renovation* and gives new tasks the work category *Construction*. Off gives the calendar *Standaardkalender* without holidays, only the template *Empty* and the work category *Other*. A new task under a parent task that has a work category takes over that work category first; *Construction* or *Other* applies after that. Existing tasks and calendars do not change. Where: [Scheduling](settings://constructionMode).
@@ -74,6 +76,10 @@ A change takes effect immediately. There is no *Apply* button and no *Cancel*.
 **Allow mixed day/hour planning** — whether you choose the unit per task. Default: on. Effect: on shows the *Duration unit* drop-down next to the duration of every task. Off hides that drop-down. Where: [Scheduling](settings://mixedDayHour). See [Plan a task in hours](docs://howto-taak-in-uren-plannen).
 
 **Dissolve on a summary task** — what *Dissolve* does with a summary task. Choose from *The whole phase, with subtasks* and *Only the summary row*. Default: *The whole phase, with subtasks*. Effect: the whole phase removes the summary task with all its subtasks, like *Delete*, and links every predecessor from outside the phase to every successor outside the phase. Only the summary row removes just the summary task: its subtasks move up one level, into its place, and its own relations move to the first and last subtasks, with their type and lag. Where: [Scheduling](settings://dissolveSummaryMode). See [Selecting, deleting and undoing tasks](docs://howto-taken-selecteren-verwijderen).
+
+## House style
+
+**Default house style** — *Company*, *Address*, *Postal code*, *Town*, *Country*, *Phone*, *E-mail*, *Website* and *Logo*. Default: empty. Effect: every new project on this device gets a copy. After that the house style belongs to the project and travels with the file; a change here does not change existing projects. If the app runs embedded in a website, that website keeps the default, like your other settings. Where: [House style](settings://houseStyle). See [Setting up a house style](docs://howto-huisstijl-instellen).
 
 ## Notices
 
@@ -125,7 +131,7 @@ The app also keeps these choices on this device, but you set them at the item it
 
 **Dates beside bars** — one label per bar with the name and the dates (*name | start to finish*), in the date notation; inside the bar if it fits completely, otherwise to the right of it. Default: off. Where: *View › Bars › Dates beside bars*.
 
-**Bar colors** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic* and *By category*. Default: *Critical path*. In it, critical bars are red by default, near-critical amber and the others blue. Effect: the Gantt on screen. The report has its own bar colours; only with *As in the view* does it follow this choice. Where: *View › Bars › Bar colors*.
+**Bar colors** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic*, *By WBS level* and *By category*. Default: *Critical path*. In it, critical bars are red by default, near-critical amber and the others blue. Effect: the Gantt on screen. The report has its own bar colours; only with *As in the view* does it follow this choice. Where: *View › Bars › Bar colors*.
 
 **Histogram** — the histogram strip under the Gantt. Default: off. Where: *Resources › Histogram › Histogram*, *View › Panels › Histogram* or Ctrl+Shift+H. You set the height of the strip (default 160 pixels, between 80 and 480) by dragging its edge.
 

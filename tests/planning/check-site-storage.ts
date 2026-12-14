@@ -665,9 +665,12 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
 
   // G9 — oudere versie openen ⇒ kopie zonder doel, niet in Recent.
   const recentBefore = S().recentFiles.map((e) => e.id);
+  S().setUI({ autoSaveByDefault: true });
   setSiteOpenAsker(async () => ({ kind: 'site', id: 'p1', version: 'v1', copyName: 'Site-project (versie v1)' }));
   await S().openFile();
   eq('G9 kopie: geen site-doel en geen basis', [S().siteFileId, S().siteFileVersion], [null, null]);
+  eq('G9 kopie: ook met de voorkeur aan geen AutoSave', S().autoSaveToFile, false);
+  S().setUI({ autoSaveByDefault: false });
   eq('G9 kopie: naam met versie', S().filePath, 'Site-project (versie v1).ifc');
   eq('G9 kopie: geen opslagdoel', saveTargetRef(S(), false), null);
   eq('G9 kopie: Recent ongewijzigd', S().recentFiles.map((e) => e.id), recentBefore);
@@ -1096,7 +1099,9 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   ros.put('r1', 'Slot.ifc', [ifc]);
   setHost(ros.host);
   S().newDocument();
+  S().setUI({ autoSaveByDefault: true });
   eq('H4 alleen-lezen ⇒ openFromSite slaagt', await S().openFromSite('r1'), true);
+  eq('H4 alleen-lezen ⇒ ook met de voorkeur aan geen AutoSave', S().autoSaveToFile, false);
   eq('H4 alleen-lezen ⇒ geen doel, geen basis, eigen naam', [S().siteFileId, S().siteFileVersion, S().filePath], [null, null, 'Slot.ifc']);
   eq('H4 alleen-lezen ⇒ melding', [S().ui.notifications.at(-1)?.messageKey, S().ui.notifications.at(-1)?.params?.name], ['notifications.siteFileReadOnly', 'Slot.ifc']);
   eq('H4 alleen-lezen ⇒ in Recent', S().recentFiles[0]?.ref, { kind: 'site', id: 'r1' });

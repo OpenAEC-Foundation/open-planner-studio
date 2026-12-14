@@ -17,9 +17,10 @@ export function ConfirmDialog({ message, onConfirm, onCancel, confirmLabel, canc
   const { t } = useTranslation('common');
   const buttonsRef = useRef<HTMLDivElement>(null);
 
-  useEscapeKey((e) => { e.preventDefault(); e.stopPropagation(); onCancel(); }, true, true);
+  useEscapeKey((e) => { e.preventDefault(); e.stopPropagation(); onCancel(); }, !requireButtonFocus, true);
 
   useEffect(() => {
+    if (requireButtonFocus) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter') return;
       e.stopPropagation();
@@ -27,7 +28,7 @@ export function ConfirmDialog({ message, onConfirm, onCancel, confirmLabel, canc
       const el = document.activeElement;
       if (el instanceof HTMLButtonElement && buttonsRef.current?.contains(el)) return;
       e.preventDefault();
-      if (!requireButtonFocus) onConfirm();
+      onConfirm();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
@@ -38,6 +39,7 @@ export function ConfirmDialog({ message, onConfirm, onCancel, confirmLabel, canc
       overlayClassName="bg-black/60 z-[60]"
       stopBackdropPropagation
       onBackdropClick={onCancel}
+      onCancel={requireButtonFocus ? onCancel : undefined}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[420px] max-h-[90vh] flex flex-col overflow-hidden"
     >
         <div className="flex-1 overflow-y-auto p-4 text-small text-text-primary leading-relaxed">
