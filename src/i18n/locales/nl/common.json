@@ -866,7 +866,20 @@
     "changedOnDisk": "{{name}} is buiten dit tabblad gewijzigd. Dit tabblad toont nog de eerdere versie. Sluit dit tabblad en open het bestand opnieuw om de nieuwe versie te zien.",
     "stillSaving": "Wordt nog opgeslagen…",
     "progress": "Voortgang {{percent}}",
-    "live": "Live uit de open tabbladen"
+    "live": "Live uit de open tabbladen",
+    "createVariant": "Variant maken",
+    "useVariant": "Als hoofdplanning gebruiken",
+    "replacePlan": "Je vervangt de hele planning ‘{{main}}’ door ‘{{variant}}’. De baselines van de hoofdplanning blijven staan. Automatisch opslaan gaat uit. Sla de nieuwe hoofdplanning zelf op.",
+    "mainChanged": "De hoofdplanning is gewijzigd sinds je de variant maakte. Latere wijzigingen in de hoofdplanning gaan bij vervanging verloren. De reservekopie bevat deze wijzigingen.",
+    "backupFirst": "Maak eerst een volledige reservekopie van de huidige hoofdplanning, inclusief niet-opgeslagen wijzigingen.",
+    "makeBackup": "Reservekopie maken",
+    "backupDone": "Reservekopie opgeslagen als ‘{{file}}’.",
+    "checkDownload": "Ik heb gecontroleerd dat ‘{{file}}’ volledig is gedownload.",
+    "variantUnavailable": "De oorspronkelijke hoofdplanning is gesloten of vervangen, of de bestanden zijn niet meer compatibel. Je kunt deze variant apart opslaan.",
+    "variantStale": "De planning is gewijzigd of wordt opgeslagen. Er is niets vervangen. Probeer het opnieuw.",
+    "backupStopped": "Geen volledige reservekopie gemaakt. De hoofdplanning is niet vervangen.",
+    "variantDownload": "Controleer de download van de variant",
+    "markSaved": "Als opgeslagen markeren"
   },
   "feedback": {
     "title": "Feedback geven",
