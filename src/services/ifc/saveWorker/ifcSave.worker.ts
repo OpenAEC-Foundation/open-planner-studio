@@ -27,3 +27,5 @@ async function answer(request: IfcSaveWorkerRequest): Promise<void> {
 self.onmessage = ({ data }: MessageEvent<IfcSaveWorkerRequest>) => { void answer(data); };
 
 post({ started: true });
+
+void import('@/services/ifc/ifcx');
