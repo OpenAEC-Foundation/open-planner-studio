@@ -12,8 +12,10 @@ en noem het in je rapport of PR-tekst.
   sessie nog geen blok, neem dan het eerste blok boven het hoogste blok hieronder en zet het in deze lijst, in de PR
   met je eerste punt, onderaan de lijst. Kijk vlak voor je merget in deze lijst op `origin/main`: staat je blok daar
   al op naam van een andere sessie, neem dan het volgende vrije blok en nummer je punten om. Wie als eerste merget,
-  houdt het blok. De blokken onder 3100 zijn uitgedeeld in een register dat niet meer bestaat; ook een blok dat een
-  oudere overdracht of handoff noemt, geldt niet meer. Een sessie die zo'n blok had, claimt een nieuw blok.
+  houdt het blok. Kijk op dat moment ook of de nummers van je nieuwe punten op `origin/main` nog vrij zijn, ook als
+  het blok van je eigen sessie is; is een nummer al bezet, neem dan het volgende vrije uit je blok.
+  De blokken onder 3100 zijn uitgedeeld in een register dat niet meer bestaat; ook een blok dat een oudere
+  overdracht of handoff noemt, geldt niet meer. Een sessie die zo'n blok had, claimt een nieuw blok.
   - 3100–3149: sessie gebruikersissues op aia09-mp50 (december 2026).
 - Eén punt: **wat er misgaat** (vetgedrukt, kort), dan waar (de functie en het bestand, bij een bestand zonder
   functie de kop of de sleutel, een scherm of een stap) en hoe je het zag, en een voorstel als je er een hebt. Een
