@@ -443,6 +443,31 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
     .replace(/(=IFC(?:PROJECT|WORKPLAN)\('[^']+',)#6,/g, '$1#9000005,');
   await pickStyle('ifc', mixedOwners);
   await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Van Dijk Construction BV');
+  const separateOwners = mixed.replace('DATA;', `DATA;
+#9000010=IFCPOSTALADDRESS($,$,$,$,('17 South Road'),$,'Delft',$,$,$);
+#9000011=IFCORGANIZATION($,'Design Office',$,$,(#9000010));
+#9000012=IFCPERSONANDORGANIZATION(#326,#9000011,$);
+#9000013=IFCOWNERHISTORY(#9000012,#329,$,.NOCHANGE.,$,$,$,1768478400);`)
+    .replace(/(#13=IFCPROJECT\('[^']+',)#6,/, '$1#9000013,');
+  const preview = headerPopover.locator('[data-ops-house-style-preview]');
+  await pickStyle('ifc', separateOwners.replace(/^#(?:16|184)=.*$/gm, ''));
+  await expect.soft(preview).toContainText(/Design Office.*Delft/s);
+  const savedParty = separateOwners.replace("#2=IFCORGANIZATION($,'Van Dijk Construction BV',$,$,$);", `#2=IFCORGANIZATION($,'Kade',$,$,(#9000014));
+#9000014=IFCPOSTALADDRESS($,$,$,$,$,$,'Leiden',$,$,$);
+#9000015=IFCPROPERTYSINGLEVALUE('Author',$,IFCLABEL('Contractor'),$);
+#9000016=IFCPROPERTYSINGLEVALUE('Organization',$,IFCLABEL('Kade'),$);
+#9000017=IFCPROPERTYSINGLEVALUE('ProjectDataInSettings',$,IFCBOOLEAN(.T.),$);`)
+    .replace('#181,#182));', '#181,#182,#9000015,#9000016,#9000017));');
+  await pickStyle('ifc', savedParty);
+  await expect.soft(preview.locator('strong')).toHaveText('Kade');
+  await expect.soft(preview).toContainText('Leiden');
+  await expect.soft(preview).not.toContainText('Delft');
+  expect(await projectStyle()).toEqual(originalStyle);
+  await preview.locator('[data-ops-house-style-replace]').click();
+  expect(await projectStyle()).toEqual([styles.id, 'Rapportstudio', 'Kade', 'Leiden', false, styles.defaults]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(projectStyle).toEqual(originalStyle);
+  if (!(await headerPopover.isVisible())) await headerStep.click();
   const old = await readFile(join(process.cwd(), 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
   const withoutOwner = old.replace(/(=IFC(?:PROJECT|WORKPLAN)\('[^']+',)#6,/g, '$1$,');
   await pickStyle('ifc', withoutOwner);

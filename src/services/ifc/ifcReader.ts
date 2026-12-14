@@ -1490,29 +1490,33 @@ function extractProject(
   const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
   const owner = (options.preferProjectOwner || bytesRoute ? projectOwner(proj) ?? projectOwner(wp) : undefined)
     ?? (options.preferProjectOwner ? undefined : entities.find(e => e.type === 'IFCOWNERHISTORY'));
+  const ownerParty = (history: StepEntity | undefined) => {
+    const party = entityMap.get(parseRef(history?.args[0] ?? '') ?? '');
+    return party?.type === 'IFCPERSONANDORGANIZATION' ? party : undefined;
+  };
+  const organization = (party: StepEntity | undefined) => {
+    const org = entityMap.get(parseRef(party?.args[1] ?? '') ?? '');
+    return org?.type === 'IFCORGANIZATION' ? org : undefined;
+  };
+  const party = ownerParty(owner);
+  let org = organization(party);
   if (owner) {
-    const po = entityMap.get(parseRef(owner.args[0] || '') || '');
-    if (po && po.type === 'IFCPERSONANDORGANIZATION') {
-      const person = entityMap.get(parseRef(po.args[0] || '') || '');
-      if (person && person.type === 'IFCPERSON') author = ifcSlotText(person.args[1]);
-      const org = entityMap.get(parseRef(po.args[1] || '') || '');
-      if (org && org.type === 'IFCORGANIZATION') {
-        company = ifcSlotText(org.args[1]);
-        contact = organizationContact(org, entityMap);
-      }
-    }
+    const person = entityMap.get(parseRef(party?.args[0] ?? '') ?? '');
+    if (person?.type === 'IFCPERSON') author = ifcSlotText(person.args[1]);
+    if (org) company = ifcSlotText(org.args[1]);
   }
   if (!owner && options.preferProjectOwner) {
     const name = headerCompany(content, literal);
     if (name) {
       const identified = entities.some(e => {
         if (e.type !== 'IFCPERSONANDORGANIZATION') return false;
-        const org = entityMap.get(parseRef(e.args[1] ?? '') ?? '');
-        return org?.type === 'IFCORGANIZATION' && ifcSlotText(org.args[1]) === name;
+        const candidate = organization(e);
+        return candidate && ifcSlotText(candidate.args[1]) === name;
       });
       if (identified) company = name;
     }
   }
+  let savedCompany = false;
   for (const set of settingsParty) {
     for (const ref of parseRefs(set.args[4] || '')) {
       const prop = entityMap.get(ref);
@@ -1521,9 +1525,17 @@ function extractProject(
       if (name !== PROP.ProjectSettings.Author && name !== PROP.ProjectSettings.Organization) continue;
       const value = parseTypedValue(prop.args[2] || '');
       if (name === PROP.ProjectSettings.Author) author = typeof value === 'string' ? value : '';
-      else company = typeof value === 'string' ? value : '';
+      else {
+        company = typeof value === 'string' ? value : '';
+        savedCompany = true;
+      }
     }
   }
+  if (options.preferProjectOwner && savedCompany) {
+    const workPlanOrg = organization(ownerParty(projectOwner(wp)));
+    org = [workPlanOrg, org].find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
+  }
+  if (org) contact = organizationContact(org, entityMap);
 
   return {
     id: projectGlobalId

@@ -287,7 +287,8 @@ async function readScannedIfc(
 ): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding, ahead, projectTimestampFallback);
 
-  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
+  const houseStyleChunks = opts.preferProjectOwner ? scan.houseStyleChunks : undefined;
+  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan, houseStyleChunks));
   const reused = usableGrammar(ahead, readerText);
   if (!reused) ahead.grammar.releaseInstances();
   const grammar = reused ?? readStepGrammar(readerText);
@@ -320,7 +321,7 @@ async function readScannedIfc(
     planningRepairRecords,
   });
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
-    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, houseStyleChunks: _style, ...readerScan } = scan;
     return {
       result: { ...result, ifcSource },
       openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
