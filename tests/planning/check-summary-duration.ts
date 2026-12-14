@@ -11,6 +11,11 @@ import type { WorkCalendar } from '@/types/calendar';
 import { phaseDurationUnit } from '@/state/phaseDurationUnit';
 import { effectiveCalendarOf, effHoursPerDay, formatTaskDurationDisplay } from '@/utils/taskDuration';
 import { captureSpanDuration } from '@/engine/scheduler/recordedDates';
+import { formatTaskDurationInput } from '@/utils/taskDurationInput';
+import { createAppStoreContext } from '@/state/appStoreFactory';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { opsSolveInput } from './legacySolveOptions';
 import { checkVoltooid } from './checkKit';
 
@@ -261,15 +266,17 @@ function parentWithChild(days: number): { parent: string; child: string } {
     JSON.stringify(nodes.map(t => [t.id, t.parentId, t.childIds, t.isSummary])), shape);
 }
 
-function shownPhaseUnit() {
-  return phaseDurationUnit(S().project, S().calendar, S().datesAsRecorded ? S().recordedDates?.times : undefined);
+type StateOf = typeof S;
+
+function shownPhaseUnit(get: StateOf = S) {
+  return phaseDurationUnit(get().project, get().calendar);
 }
 
-function shownPhaseText(id: string): string {
-  const t = task(id);
+function shownPhaseText(id: string, get: StateOf = S): string {
+  const t = get().tasks.find(k => k.id === id)!;
   const ctx = {
-    phaseUnit: shownPhaseUnit(),
-    effectiveHoursPerDay: (t: Task) => effHoursPerDay(effectiveCalendarOf(t, S().calendar, S().calendars)),
+    phaseUnit: shownPhaseUnit(get),
+    effectiveHoursPerDay: (k: Task) => effHoursPerDay(effectiveCalendarOf(k, get().calendar, get().calendars)),
   } as TaskColumnContext;
   const raw = durationColumn.read(t, ctx);
   return durationColumn.format ? durationColumn.format(raw, t, ctx) : String(raw);
@@ -342,15 +349,60 @@ function recordPhase(id: string, withDuration: boolean): void {
 
 {
   const { parent } = hourCalendarPhase();
-  const own = durationCellText(parent);
   recordPhase(parent, true);
-  eq('Een fase met haar duur uit het bestand houdt haar eigen maat', shownPhaseText(parent), own);
+  eq('Een fase met haar duur uit het bestand toont die duur in de projectmaat', shownPhaseText(parent), '2.75d');
 }
 
 {
   const { parent } = hourCalendarPhase();
   recordPhase(parent, false);
   eq('Een fase met alleen datums uit het bestand toont de projectmaat', shownPhaseText(parent), '2.75d');
+}
+
+{
+  reset();
+  const { parent } = parentWithChild(2);
+  setTime(parent, { durationType: 'ELAPSEDTIME' });
+  S().runCPM();
+  eq('Fase in verstreken tijd, project in dagen: 33 klokuren tellen als 1,375 kalenderdag',
+    shownPhaseText(parent), '1.38d');
+  const phase = shownPhaseUnit()(task(parent))!;
+  eq('…en het veld Duur in Eigenschappen toont 1.375',
+    formatTaskDurationInput(task(parent), { shownUnit: phase.unit, hoursPerDay: phase.hoursPerDay }), '1.375');
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('…project in uren: 33h', shownPhaseText(parent), '33h');
+}
+
+function reopen(text: string): StateOf {
+  const opened = createAppStoreContext();
+  opened.store.getState().applyOpenedImport(readIFC(text), { filePath: null, recompute: true });
+  return opened.store.getState;
+}
+
+function withoutPhaseDuration(text: string, phaseName: string, earlyFinish: string, recordedFinish: string): string {
+  return text.split('\n').map(line => {
+    if (!line.includes(`IFCTASKTIME('${phaseName} Time'`)) return line;
+    const args = line.split(',');
+    args[4] = '$';
+    args[8] = args[8].replace(`${earlyFinish}:00`, `${recordedFinish}:00`);
+    return args.join(',');
+  }).join('\n');
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  const name = task(parent).name;
+  const first = reopen(withoutPhaseDuration(writeIFC({ ...buildWriteIFCInput(S(), 'planOnly'), recordedSourceFormat: 'ifc' }), name,
+    task(parent).time.earlyFinish!, '2026-09-03T16:00'));
+  const firstId = first().tasks.find(k => k.name === name)!.id;
+  ok('Opslaan en heropenen: het eerste bestand opent in Datums zoals opgeslagen, zonder duur van de fase',
+    first().datesAsRecorded && first().recordedDates?.times[firstId]?.spanDuration === undefined);
+  eq('…de fase toont de projectmaat', shownPhaseText(firstId, first), '2.75d');
+  const second = reopen(writeIFC(buildWriteIFCInput(first(), 'planOnly')));
+  const secondId = second().tasks.find(k => k.name === name)!.id;
+  ok('…na opslaan en heropenen draagt de vastlegging de duur van de fase',
+    second().datesAsRecorded && second().recordedDates?.times[secondId]?.spanDuration !== undefined);
+  eq('…en de fase toont nog steeds de projectmaat', shownPhaseText(secondId, second), '2.75d');
 }
 
 if (diffs.length === 0) {

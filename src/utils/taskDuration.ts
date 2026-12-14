@@ -49,9 +49,10 @@ export function taskDurationMinutes(task: Task, cal: WorkCalendar): number {
   return task.time.scheduleDuration * hpd * 60;
 }
 
-export function phaseUnitOf(basis: PhaseDurationBasis, fileDurationIds?: ReadonlySet<string>): PhaseUnitOf {
-  return task => task.childIds.length > 0 && !task.manuallyScheduled && !task.isHammock
-    && !isZeroDurationMilestone(task) && !fileDurationIds?.has(task.id) ? basis : undefined;
+export function phaseUnitOf(basis: PhaseDurationBasis): PhaseUnitOf {
+  return task => task.childIds.length > 0 && !task.manuallyScheduled && !task.isHammock && !isZeroDurationMilestone(task)
+    ? { unit: basis.unit, hoursPerDay: durationHoursPerDay(task, basis.hoursPerDay) }
+    : undefined;
 }
 
 export interface DurationTextFormat {
