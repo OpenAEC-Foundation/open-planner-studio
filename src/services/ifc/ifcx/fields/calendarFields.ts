@@ -163,7 +163,7 @@ export const CALENDAR_FIELDS: readonly CalendarField[] = [
   },
   {
     key: 'generation', optional: true,
-    value: generationValue([...GENERATION_RULE_SETS_1_0, 'CA']),
+    value: generationValue([...GENERATION_RULE_SETS_1_0, 'CA', 'MX']),
     write: s => (s.calendar.generation ? generationOut(s.calendar.generation) : undefined),
     read: (v, t) => setOptional(t.calendar, 'generation', v ? generationOut(v as CalendarGeneration) as CalendarGeneration : undefined),
   },

@@ -114,6 +114,7 @@ export function generateHolidays(
         if (!region || !def.regions.includes(region)) continue;
       }
       if (def.lustrumOnly && y % 5 !== 0) continue;
+      if (def.cycle && (((y - def.cycle.anchor) % def.cycle.every) + def.cycle.every) % def.cycle.every !== 0) continue;
       if (def.fromYear !== undefined && y < def.fromYear) continue;
       if (def.untilYear !== undefined && y > def.untilYear) continue;
       if (def.excludedYears?.includes(y)) continue;
@@ -471,9 +472,37 @@ const FI_SET: HolidaySet = {
   ],
 };
 
+export const MX_SET: HolidaySet = {
+  country: 'MX',
+  regions: [{ id: 'OBRA', name: 'Obra: LFT + días de costumbre' }],
+  defs: [
+    { id: 'mx-ano-nuevo', name: 'Año Nuevo', rule: { kind: 'fixed', month: 1, day: 1 } },
+    { id: 'mx-constitucion', name: 'Día de la Constitución', rule: { kind: 'nth-weekday', month: 2, weekday: 1, nth: 1 }, fromYear: 2006 },
+    { id: 'mx-constitucion-fija', name: 'Día de la Constitución', rule: { kind: 'fixed', month: 2, day: 5 }, untilYear: 2005 },
+    { id: 'mx-benito-juarez', name: 'Natalicio de Benito Juárez', rule: { kind: 'nth-weekday', month: 3, weekday: 1, nth: 3 }, fromYear: 2006 },
+    { id: 'mx-benito-juarez-fijo', name: 'Natalicio de Benito Juárez', rule: { kind: 'fixed', month: 3, day: 21 }, untilYear: 2005 },
+    { id: 'mx-trabajo', name: 'Día del Trabajo', rule: { kind: 'fixed', month: 5, day: 1 } },
+    { id: 'mx-jornada-electoral', name: 'Jornada electoral federal', rule: { kind: 'nth-weekday', month: 6, weekday: 7, nth: 1 },
+      cycle: { every: 3, anchor: 2024 }, fromYear: 2024 },
+    { id: 'mx-independencia', name: 'Día de la Independencia', rule: { kind: 'fixed', month: 9, day: 16 } },
+    { id: 'mx-transmision-ejecutivo', name: 'Transmisión del Poder Ejecutivo Federal', rule: { kind: 'fixed', month: 10, day: 1 },
+      cycle: { every: 6, anchor: 2024 }, fromYear: 2024 },
+    { id: 'mx-transmision-ejecutivo-dic', name: 'Transmisión del Poder Ejecutivo Federal', rule: { kind: 'fixed', month: 12, day: 1 },
+      cycle: { every: 6, anchor: 2000 }, untilYear: 2018 },
+    { id: 'mx-revolucion', name: 'Día de la Revolución', rule: { kind: 'nth-weekday', month: 11, weekday: 1, nth: 3 }, fromYear: 2006 },
+    { id: 'mx-revolucion-fija', name: 'Día de la Revolución', rule: { kind: 'fixed', month: 11, day: 20 }, untilYear: 2005 },
+    { id: 'mx-navidad', name: 'Navidad', rule: { kind: 'fixed', month: 12, day: 25 } },
+    { id: 'mx-jueves-santo', name: 'Jueves Santo', rule: { kind: 'easter', offset: -3 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-viernes-santo', name: 'Viernes Santo', rule: { kind: 'easter', offset: -2 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-santa-cruz', name: 'Día de la Santa Cruz', rule: { kind: 'fixed', month: 5, day: 3 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-muertos', name: 'Día de Muertos', rule: { kind: 'fixed', month: 11, day: 2 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-guadalupe', name: 'Día de la Virgen de Guadalupe', rule: { kind: 'fixed', month: 12, day: 12 }, regions: ['OBRA'], optional: true },
+  ],
+};
+
 export const HOLIDAY_SETS: Record<HolidayCountry, HolidaySet> = {
   NL: NL_SET, DE: DE_SET, BE: BE_SET, FR: FR_SET, UK: UK_SET, AT: AT_SET, CH: CH_SET, US: US_SET, CA: CA_SET, BO: BO_SET,
-  ES: ES_SET, IT: IT_SET, PL: PL_SET, PT: PT_SET, CZ: CZ_SET, SE: SE_SET, DK: DK_SET, NO: NO_SET, FI: FI_SET,
+  ES: ES_SET, IT: IT_SET, PL: PL_SET, PT: PT_SET, CZ: CZ_SET, SE: SE_SET, DK: DK_SET, NO: NO_SET, FI: FI_SET, MX: MX_SET,
 };
 
 export function isHolidayCountry(country: string): country is HolidayCountry {
