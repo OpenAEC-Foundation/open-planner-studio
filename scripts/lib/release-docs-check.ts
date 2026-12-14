@@ -2,7 +2,7 @@ export const REPAIR_SKILL = ".claude/skills/browsertests-repareren/SKILL.md";
 
 const repairStopParagraphs = new Set([
   [
-    "**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan",
+    "**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór de start van de maandagrelease. Lukt dat niet, ga dan",
     "door tot uiterlijk **14:00**. Controleer de tijd vóór elke rerun, delegatie, merge en dispatch. Om 14:00 stop je: volg",
     "*Stoppen om 14:00*. Het issue blijft dan open en de release wacht erop; de release zelf heeft geen eindtijd",
     "(besluit Ethan, 2026-11-09). De weekendstop (zaterdag 23:00 tot maandag 01:00) en zondag blijven gelden.",
@@ -81,7 +81,7 @@ const repairStopPassages = [
     "Start na de laatste merge de browserrun op main opnieuw en bewijs dat hij groen is. Dat is het einde van de job.",
     "Geen tag, geen release, geen andere releasestappen. Kom niet aan de gate in release.yml.",
     "Draai zo min mogelijk lokaal. De browsersuite draait in CI, niet op aia. Volg de Node-grenzen uit de skill.",
-    "Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan door tot uiterlijk 14:00 Europe/Amsterdam.",
+    "Wees klaar vóór de start van de maandagrelease. Lukt dat niet, ga dan door tot uiterlijk 14:00 Europe/Amsterdam.",
     "Stop dan. Zet bovenaan je eindrapport wat er nog rood is, voor Ethan. Open fix-PR's en het issue blijven staan.",
     "Draai zware runs in de voorgrond of wacht met een echte until-lus; beëindig je beurt niet terwijl je wacht.",
     "----------",

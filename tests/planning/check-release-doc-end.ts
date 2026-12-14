@@ -100,7 +100,7 @@ const cases: Array<[string, string, number | undefined]> = [
   withStopSectionClaim(stopHeading + 1),
   withStopSectionClaim(nextHeading),
   withReleaseSubject(
-    "**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór maandag 07:00, de start van de release. Lukt dat niet, ga dan",
+    "**Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór de start van de maandagrelease. Lukt dat niet, ga dan",
     'De maandagrelease gaat',
   ),
   withReleaseSubject(
