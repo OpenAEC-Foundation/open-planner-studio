@@ -425,18 +425,28 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   expect(wideId).not.toBe(styles.ifc);
   const app = wideId.match(/(#\d+)=IFCAPPLICATION\(/)?.[1];
   expect(app).toBeTruthy();
-  const taskOwner = wideId.replace('DATA;', `DATA;
+  const consulting = (application: string) => `
 #9000001=IFCPERSON($,'Consultant',$,$,$,$,$,$);
 #9000002=IFCORGANIZATION($,'Consulting Company',$,$,$);
 #9000003=IFCPERSONANDORGANIZATION(#9000001,#9000002,$);
-#9000004=IFCOWNERHISTORY(#9000003,${app},$,.NOCHANGE.,$,$,$,1768478400);`).replace(/(=IFCTASK\('[^']+',)#\d+,/, '$1#9000004,');
+#9000004=IFCOWNERHISTORY(#9000003,${application},$,.NOCHANGE.,$,$,$,1768478400);`;
+  const taskOwner = wideId.replace('DATA;', `DATA;${consulting(app!)}`).replace(/(=IFCTASK\('[^']+',)#\d+,/, '$1#9000004,');
   expect(taskOwner).toContain('#9000004,');
   await pickStyle('ifc', taskOwner);
   await expect.soft(headerPopover.locator('[data-ops-house-style-preview] strong')).toHaveText('Kade');
   await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Leiden');
   expect(await projectStyle()).toEqual(originalStyle);
-  await pickStyle('ifc', await readFile(join(process.cwd(), 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8'));
+  const mixed = await readFile(join(process.cwd(), 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
+  const mixedOwners = mixed.replace('DATA;', `DATA;${consulting('#5')}
+#9000005=IFCOWNERHISTORY(#3,#329,$,.NOCHANGE.,$,$,$,1768478400);`)
+    .replace(/(=IFCTASK\('[^']+',)#6,/, '$1#9000004,')
+    .replace(/(=IFC(?:PROJECT|WORKPLAN)\('[^']+',)#6,/g, '$1#9000005,');
+  await pickStyle('ifc', mixedOwners);
   await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Van Dijk Construction BV');
+  const old = await readFile(join(process.cwd(), 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
+  const withoutOwner = old.replace(/(=IFC(?:PROJECT|WORKPLAN)\('[^']+',)#6,/g, '$1$,');
+  await pickStyle('ifc', withoutOwner);
+  await expect.soft(headerPopover.locator('[data-ops-house-style-preview] strong')).toHaveText('Bouwbedrijf Van Dijk BV');
   expect(await projectStyle()).toEqual(originalStyle);
   await pickStyle('ifc', 'invalid');
   await expect(headerPopover.locator('[data-ops-house-style-import] [role="status"]')).toContainText(/geldig|valid/);

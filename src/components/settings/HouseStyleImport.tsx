@@ -19,7 +19,7 @@ async function chooseHouseStyle(): Promise<Preview | null> {
   const input = { name: file.name, text: file.content, bytes: file.bytes };
   const parsed = await format.read(input, undefined, options).catch(error => {
     if (format.id !== 'ifc' || !isBuildingModelRefusal(error)) throw error;
-    return format.read(input, undefined, { ifcBytes: true });
+    return format.read(input, undefined, { ...options, ifcBytes: true });
   });
   if (isMultiDocumentImport(parsed)) throw new Error('IFC / IFCX');
   const style = parseHouseStyle(parsed.project) ?? {};
