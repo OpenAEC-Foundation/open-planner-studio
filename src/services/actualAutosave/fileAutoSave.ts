@@ -57,6 +57,7 @@ import {
   type ActualAutoSaveWrite,
 } from './actualAutoSave';
 import { createModelAutoSaveRhythm, type ModelAutoSaveRhythm } from './modelAutoSaveRhythm';
+import { captureRecoveryState, markSaveBeforePlacement } from '@/services/recovery/recoverySaveMarks';
 
 type ModelRound = ActualAutoSaveWrite | { afterQuestion: Promise<ActualAutoSaveWrite> };
 
@@ -465,6 +466,7 @@ export function createFileAutoSaveController(deps: {
       // Wachten op een handmatige write mag nooit alsnog een inmiddels oude autosave-inhoud laten overschrijven. Kijk
       // dus OPNIEUW onder de exclusieve lock, vóór het voorbereiden.
       const current = getState().getOpenDocumentPayloads().find((d) => d.id === candidate.id)?.payload;
+      const captured = captureRecoveryState();
       if (!current) return false;
       if (sourceScanPending(getState(), candidate.id)) return 'stale';
       // Fixronde 4 van de review van #1033: een tik die achter een modelronde wachtte, toetst bij zijn beurt of zijn document
@@ -548,6 +550,7 @@ export function createFileAutoSaveController(deps: {
           if (pending) await pending;
         }
       };
+      await markSaveBeforePlacement(candidate.id, captured, candidate.ref!, bomData ?? output.bytes ?? output.content);
       let round = await place(settling);
       if (round.unsettled) {
         if (await refusedTarget()) return 'refused';

@@ -7901,18 +7901,19 @@ en noem het in je rapport of PR-tekst.
       overbodige vraag. Gevolgd in de code bij de review van #1324, ronde 1. Richting: het gekozen doel
       en de documentidentiteit vóór de vraag toetsen en de laatste controle vlak vóór plaatsing houden. — S
 
-2424. **Valt de app uit tussen de opslag van een IFCX-planning en de vernieuwde herstelset, dan kan crashherstel de oudere stand aanbieden.**
-      Op de desktop schrijft *Opslaan* eerst het planningsbestand en vraagt daarna een actuele
-      herstelronde. Stopt het hele proces daartussen en ligt er al een herstelset van versie 6, dan laadt
-      de app na herstart die oudere stand, zonder haar te vergelijken met de nieuwere planning op het
-      schrijfdoel. Het opgeslagen bestand zelf is goed. Gevolgd in de code bij de review van #1325,
-      ronde 1; de proef onderbreekt vóór de manifestwrite en niet erna. Nog te doen: bij herstel de
-      herstelde stand vergelijken met het schrijfdoel, met een proef die na de plaatsing onderbreekt. — S
-
 2425. **Een vreemd IFCX-taakpad in de vorm van een eigen tekstpad kan de eerste opslag blokkeren.**
       Met het pad `t-0061` voor de eerste taak in `uitbreidingen.ifcx` opent de planning. Bij
       opslaan leest de eigen lezer uit dat pad een andere GlobalId dan de vreemde lezer eraan gaf.
       De zelfcontrole weigert de kopie. Gezien via Openen en Opslaan met de schakelaar IFCX aan. — B
+
+2931. **In de browser kan herstel na een uitval vlak na Ctrl+S een oudere IFCX-planning aanbieden.**
+      Op de desktop legt de opslag vóór het plaatsen in het herstelmanifest vast welke bytes komen
+      (`markSaveBeforePlacement`, knownbug 2424), en herstel laat de oudere stand dan weg. In de browser gebeurt dat
+      niet: een IFCX-planning met een handle uit Recent (`ifcx.targetRecentId`) krijgt na herstel haar handle terug en
+      kan de stand van vóór de opslag tonen. Ctrl+S weigert daar wel, omdat de bekende versie van het doel niet meer
+      klopt. Een gewone planning krijgt in de browser na herstel geen handle terug. Afgeleid uit `payloadFromInput` en
+      `readRecoveryDocument` bij de fix van 2424, niet nagespeeld in een browser. Voorstel: hetzelfde merkteken in het
+      webmanifest van IndexedDB. — S
 
 2426. **Na verwijderen van de eerste van twee taken met dezelfde UUID kan de IFCX-kopie worden geweigerd.**
       Open `planningsimport/gevel.ifcx`, verwijder Metselen en sla op. Afwerken heeft een pad met
