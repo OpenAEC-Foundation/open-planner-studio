@@ -20,7 +20,7 @@ import { normalizeContact } from '@/utils/houseStyle';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
 import { taskWindow } from './dateProjection';
 import {
-  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION,
+  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION,
   ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
@@ -124,8 +124,10 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
 
   const data: IfcxEntry[] = [];
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
+  const contractWeeks = input.project.showContractWeeks !== undefined || input.project.contractStartDate !== undefined;
   const documentSource: DocumentWriteSource = {
     formatVersion: asapOption ? ASAP_PROFILE_VERSION
+      : contractWeeks ? CONTRACT_WEEK_PROFILE_VERSION
       : houseStyle ? HOUSE_STYLE_PROFILE_VERSION
       : baselineCosts ? BASELINE_COST_PROFILE_VERSION
       : hasModelReferences ? MODEL_PROFILE_VERSION
@@ -231,7 +233,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: [],
-    schemas: ownSchemas(used, { canadianGeneration, baselineCosts, houseStyle, asapOption }),
+    schemas: ownSchemas(used, { canadianGeneration, baselineCosts, houseStyle, contractWeeks, asapOption }),
     data,
   };
 }

@@ -2,7 +2,7 @@ import type { WriteIFCInput } from '../ifcWriter';
 import { ifc5ValueDescription, membersOf, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
 import { ATTRIBUTE, type IfcxAttributeName } from './profile';
 import { LINKS_VALUE, MODEL_SOURCE_VALUE } from './modelReferences';
-import { DOCUMENT_FIELDS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
+import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_KEYS_CARRIED, CALENDAR_SHARED_FIELDS, CALENDAR_VALUE_1_0 } from './fields/calendarFields';
 import { TASK_FIELDS, TASK_KEYS_CARRIED, TASK_SHARED_FIELDS, TASK_TIME_KEYS_CARRIED } from './fields/taskFields';
 import { SEQUENCE_FIELDS, SEQUENCE_KEYS_CARRIED, SEQUENCE_SHARED_FIELDS } from './fields/sequenceFields';
@@ -150,13 +150,15 @@ export interface SchemaChoice {
   readonly canadianGeneration: boolean;
   readonly baselineCosts: boolean;
   readonly houseStyle: boolean;
+  readonly contractWeeks: boolean;
   readonly asapOption: boolean;
 }
 
 function definitionFor(name: IfcxAttributeName, value: IfcxValue, choice: SchemaChoice): IfcxValue {
   if (name === ATTRIBUTE.document) {
-    const fields = choice.houseStyle ? DOCUMENT_FIELDS : DOCUMENT_FIELDS.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key));
-    return objectOf(membersOf(choice.asapOption ? fields : fields.map(withoutAsapOption)));
+    const fields = choice.contractWeeks ? DOCUMENT_FIELDS : DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS;
+    const active = choice.houseStyle ? fields : fields.filter(field => !(HOUSE_STYLE_KEYS as readonly string[]).includes(field.key));
+    return objectOf(membersOf(choice.asapOption ? active : active.map(withoutAsapOption)));
   }
   if (name === ATTRIBUTE.opsCalendar && !choice.canadianGeneration) return CALENDAR_VALUE_1_0;
   if (name === ATTRIBUTE.opsBaseline && !choice.baselineCosts) return BASELINE_VALUE_1_0;

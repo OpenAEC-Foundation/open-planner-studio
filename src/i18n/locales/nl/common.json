@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automatisch opslaan",
     "noFile": "Sla dit project eerst op om automatisch opslaan te gebruiken.",
+    "pending": "Automatisch opslaan begint na de eerste keer opslaan in een schrijfbaar bestand.",
+    "browserHint": "Automatisch opslaan staat aan. Als de browser nog geen schrijftoestemming heeft, sla dan eerst zelf op met Ctrl+S.",
     "onHint": "Automatisch opslaan staat aan: wijzigingen worden naar dit bestand geschreven.",
     "offHint": "Automatisch opslaan staat uit. Crashherstel blijft altijd actief.",
-    "siteDisabled": "Op de site slaat Opslaan (Ctrl+S) een nieuwe versie op. Automatisch opslaan staat hier uit; crashherstel blijft actief."
+    "siteDisabled": "Op de site slaat Opslaan (Ctrl+S) een nieuwe versie op. Automatisch opslaan staat hier uit; crashherstel blijft actief.",
+    "offer": "Je zet automatisch opslaan vaak aan. Wil je dat ook voor elk project dat je maakt of opent? Wijzigingen worden dan automatisch in het bestand opgeslagen.",
+    "accept": "Standaard aanzetten",
+    "decline": "Nee, bedankt"
   },
   "notifications": {
     "dismiss": "Melding sluiten",
@@ -613,6 +618,8 @@
     "weekStartSunday": "Zondag",
     "autoFitColumns": "Kolommen automatisch aanpassen",
     "autoFitColumnsHint": "Elke kolom van de taaktabel past zijn breedte aan zijn inhoud aan; een kolom die je zelf versleept, houdt jouw breedte.",
+    "autoSaveByDefault": "Automatisch opslaan standaard aanzetten",
+    "autoSaveByDefaultHint": "Schrijf wijzigingen automatisch naar het bestand bij nieuwe en opnieuw geopende projecten. Open tabbladen houden hun eigen keuze.",
     "autoCalcCPM": "Automatisch berekenen",
     "autoCalcCPMHint": "Herberekent de planning automatisch zodra deze verouderd raakt, in plaats van te wachten op F5.",
     "constructionMode": "Bouwmodus inschakelen",
@@ -724,6 +731,7 @@
       "documentChrome": "tabbladen, documenten, projecten, wisselen, tabs, pil",
       "ribbonWheel": "lint, muiswiel, tabblad, ribbon",
       "autoFitColumns": "kolom, kolombreedte, tabel, taaktabel, breedte",
+      "autoSaveByDefault": "autosave, automatisch bewaren, bestand, opslaan",
       "constructionMode": "bouw, bouwkalender, feestdagen, bouwvak, sjablonen, fasering",
       "autoCalc": "berekenen, herberekenen, F5, CPM, automatisch",
       "taskTypes": "taaktype, Task Type, Duration Type, werk, inzet, MS Project, P6",
@@ -856,7 +864,9 @@
     "closeBody": "'{{name}}' heeft wijzigingen die nog niet zijn opgeslagen.",
     "dontSave": "Niet opslaan",
     "changedOnDisk": "{{name}} is buiten dit tabblad gewijzigd. Dit tabblad toont nog de eerdere versie. Sluit dit tabblad en open het bestand opnieuw om de nieuwe versie te zien.",
-    "stillSaving": "Wordt nog opgeslagen…"
+    "stillSaving": "Wordt nog opgeslagen…",
+    "progress": "Voortgang {{percent}}",
+    "live": "Live uit de open tabbladen"
   },
   "feedback": {
     "title": "Feedback geven",
@@ -1243,7 +1253,11 @@
       "peak": "Piek",
       "capacity": "Capaciteit",
       "documents": "Documenten",
-      "selectHint": "Selecteer een resource om het histogram te zien."
+      "selectHint": "Selecteer een resource om het histogram te zien.",
+      "counted": "Meegeteld",
+      "excluded": "Niet meegeteld",
+      "conflictDay": "Dubbel geboekt op",
+      "openTask": "Taak openen in {{project}}"
     },
     "color": "Kleur",
     "notForCost": "Geldt niet voor een kostenresource: die heeft alleen een vast bedrag per toewijzing.",
@@ -1389,7 +1403,8 @@
         "between": "tussen",
         "isEmpty": "is leeg",
         "in": "is een van"
-      }
+      },
+      "throughLevel": "Tot en met niveau"
     },
     "group": {
       "title": "Groeperen",

@@ -256,7 +256,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0` of `1.6.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -306,13 +306,15 @@ de juiste soort in de planning.
 
 De schrijver kiest `1.6.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
 
-Anders kiest de schrijver `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`; #1604). Anders kiest
-hij `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
+Anders kiest de schrijver `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
+In beide versies bevat het documentschema de twee velden voor contractweken alleen als het project minstens een van die velden gebruikt.
+Zonder de P6-optie en zonder contractinstellingen kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
+Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0` en `1.6.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0` of `1.6.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -456,7 +458,7 @@ bestaat, `removedTask` het id van een taak die niet meer bestaat (de GlobalId da
 `openaec::ops::document.removedTasks`); `isMilestone` ontbreekt bij onwaar. `costCurve` (optioneel) is de bewaarde
 kostenverdeling van de taak: `{ from, points }`, met `from` een moment `YYYY-MM-DDTHH:mm` en `points` een platte
 lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het baselineschema kent `costCurve` alleen als minstens één rij er een
-heeft, en dan is de profielversie `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
+heeft, en dan is de profielversie minstens `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
 dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
 versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een
 geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
@@ -479,7 +481,8 @@ noemt, en alleen als ze er zijn. Een tekst heeft de vorm *tekst*, ook waar STEP 
 
 `openaec::ops::document`, de projectinstellingen en de herkomst (`projectSettingsFields.ts`): `progressMode` (keuze
 `RETAINED_LOGIC`, `PROGRESS_OVERRIDE`), `defaultWorkRule` (keuze uit de vier werkregels), `companyId`, `companyName`,
-`p6ProjectCode`, `dependentProjectsFolder` (tekst), `anchorsFromOpenDocuments` (ja/nee), en `recordedSourceFormat`
+`p6ProjectCode`, `dependentProjectsFolder` (tekst), `anchorsFromOpenDocuments` (ja/nee),
+`showContractWeeks` (ja/nee), `contractStartDate` (datum, weggelaten wanneer de projectstart wordt gevolgd) en `recordedSourceFormat`
 (keuze `xer`, `p6xml`, `mspdi`, `mpp`, `ifc`: het bronformaat van "datums zoals opgeslagen", dat STEP in
 `OPS_ImportProvenance` bewaart).
 
@@ -954,7 +957,7 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `version`: een andere `ifcxVersion` dan `ifcx_alpha`;
 - `newer-profile`: een hogere hoofdversie of een onbekende hogere tussenversie in `formatVersion`, een onbekend
   `openaec::ops::`-attribuut, of een onbekend veld in zo'n attribuut. Bij een eigen kop en één herkenbare
-  documentbijdrage op het werkplan wordt bijvoorbeeld `1.5.0`
+  documentbijdrage op het werkplan wordt bijvoorbeeld `1.7.0`
   al vóór de controle van imports, attribuutwaarden en schema's geweigerd. De classificatie is dan `unreadable`.
 - `foreign`: niet helemaal van Open Planner Studio (keuze T2): een kop zonder `urn:openaec:planner:`, een onbekend
   kop- of entryveld, `imports`, `children` of `inherits`, een attribuut van een ander, een onbekend veld in een

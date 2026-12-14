@@ -838,7 +838,7 @@ const NOT_IN_KERN_TASK_FIELDS = [
 ];
 const NOT_IN_KERN_PROJECT_FIELDS = [
   'progressMode', 'schedulingOptions', 'schedulingProfile', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode',
-  'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'dependentProjectsFolder', 'anchorsFromOpenDocuments', 'showContractWeeks', 'contractStartDate',
 ];
 const without = <T extends object>(object: T, keys: readonly string[]): T => {
   const copy = { ...object } as Record<string, unknown>;

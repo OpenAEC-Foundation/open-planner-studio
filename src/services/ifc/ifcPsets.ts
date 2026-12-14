@@ -2,6 +2,7 @@ import type {
   Task, ConstraintType, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType, WorkRule,
   P6CompletePctType, P6DurationType, P6ActivityType,
 } from '@/types/task';
+import { isExistingYmd } from '@/utils/dateUtils';
 import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
@@ -84,6 +85,7 @@ export const PROP = {
   Summary: propNames('IsSummary'),
   ProjectSettings: propNames(
     'InternalProjectId', 'wbsAutoNumber', 'DefaultTaskDurationUnit', 'DefaultWorkRule', 'StatusDate', 'ProgressMode',
+    'ShowContractWeeks', 'ContractStartDate',
     'ProjectStartDate', 'ProjectEndDate', 'CreatedAt', 'ModifiedAt', 'CompanyId', 'CompanyName', 'IfcSchemaConfirmed',
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
     'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings', 'LogoFormat', 'LogoData',
@@ -167,16 +169,31 @@ const IFC_DATE_FORM = /^(\d{4})-(\d{2})-(\d{2})$/;
 const IFC_DATE_TIME_FORM = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 function isCalendarDate(m: RegExpExecArray): boolean {
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+  return isExistingYmd(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+function typedDate(m: RegExpExecArray | null): boolean {
+  return !!m && Number(m[1]) >= 100 && isCalendarDate(m);
+}
+
+export function readContractWeekValue(name: string, raw = ''): boolean | string | undefined {
+  if (name === PROP.ProjectSettings.ShowContractWeeks) {
+    const value = /^IFCBOOLEAN\s*\(\s*(\.[TF]\.)\s*\)$/i.exec(raw.trim());
+    return value ? value[1].toUpperCase() === ifcBool(true) : undefined;
+  }
+  if (name !== PROP.ProjectSettings.ContractStartDate) return undefined;
+  const field = /^(IFCDATE|IFCTEXT)\s*\(\s*'([^']+)'\s*\)$/i.exec(raw.trim());
+  if (!field) return undefined;
+  const date = IFC_DATE_FORM.exec(field[2]);
+  if (!date || !isCalendarDate(date)) return undefined;
+  return field[1].toUpperCase() === (typedDate(date) ? 'IFCDATE' : 'IFCTEXT') ? field[2] : undefined;
 }
 
 export function ifcDateValue(value: string): string {
   const date = IFC_DATE_FORM.exec(value);
-  if (date && isCalendarDate(date)) return `IFCDATE(${ifcStr(value)})`;
+  if (typedDate(date)) return `IFCDATE(${ifcStr(value)})`;
   const dateTime = IFC_DATE_TIME_FORM.exec(value);
-  if (dateTime && isCalendarDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
+  if (typedDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
   return `IFCTEXT(${value ? ifcStr(value) : "''"})`;
 }
 

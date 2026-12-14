@@ -60,13 +60,15 @@ export function documentSaveCompute(
 }
 
 export function writtenFingerprint(
-  featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData,
+  document: { autoSaveToFile: boolean; knownTargetFingerprint: TargetFingerprint | null; ui: { featureFlags: FeatureFlags; autoSaveByDefault: boolean } },
+  format: DocumentFileFormat, output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
-  if (output.prepared || !versionGuarded(featureFlags, format)) return null;
+  const autoSave = document.knownTargetFingerprint?.autoSave || (document.autoSaveToFile && document.ui.autoSaveByDefault && format === 'ifc');
+  if (output.prepared || (!autoSave && !versionGuarded(document.ui.featureFlags, format))) return null;
   return () => {
     const data = written ?? output.bytes ?? output.content;
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    const byteLength = bytes.byteLength, bom = bomMark(bytes);
+    const byteLength = bytes.byteLength, bom = { ...bomMark(bytes), ...(autoSave ? { autoSave: true as const } : {}) };
     const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
     return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
       : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
