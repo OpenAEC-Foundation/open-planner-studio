@@ -3,6 +3,7 @@ import { recoverySnapshotInput, serializeRecoverySnapshot, writeRecoverySnapshot
 import { saveRecovery } from './recoveryStore';
 import type { RecoveryDeltaTracker, RecoverySourceDocument } from './recoveryDelta';
 import { confirmRecordedPending } from './recoveryPendingSource';
+import { captureRecoveryState, savesBeforeCapture } from './recoverySaveMarks';
 
 export { serializeRecoverySnapshot };
 
@@ -15,15 +16,16 @@ export async function runRecoveryTick(
   enabled: () => boolean = () => true,
   onSourceCopyFailure?: (documentId: string) => void,
 ): Promise<boolean> {
+  const captured = captureRecoveryState();
   return tracker.runExclusive(async () => {
     const retained = documents.filter(document => !document.source.ifcxReferences || document.ifcx?.references);
     const active = activeDocumentId && documents.some(doc => doc.id === activeDocumentId && doc.source.ifcxReferences && !doc.ifcx?.references)
       ? retained[0]?.id ?? null : activeDocumentId;
     try {
       if (!enabled()) return false;
-      const save = await tracker.prepareAsync(active, retained, serialize);
+      const save = await tracker.prepareAsync(active, retained, serialize, () => savesBeforeCapture(captured));
       if (!save || !enabled()) return false;
-      const written = await saveRecovery({ ...save, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
+      const written = await saveRecovery({ ...save, captured, openDocumentIds: new Set(documents.map(document => document.id)), onSourceCopyFailure });
       tracker.commit(active, retained, written);
       return true;
     } finally {

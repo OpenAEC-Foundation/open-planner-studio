@@ -6,13 +6,14 @@ import { ifcSourceMetaFields } from './recoveryIfcSource';
 import { commitSourceCopies, forgetSourceCopies } from './recoverySourceCopyRequests';
 import { snapshotIdentityFields } from './recoveryIdentity';
 import { ifcxMetaFields } from './recoveryIfcx';
+import { savedAfterFields, withSavedAfter, type RecoverySavedAfter } from './recoverySavedAfter';
 import { isTauri } from '@/utils/platform';
 import { IndexedDbUpgradeBlockedError, openDbStores } from '@/utils/idb';
 import {
   ownRecoveryNames, recoveryTmpSuffix,
   type RecoveryDocRecord, type RecoveryNames, type RecoveryManifest, type RecoveryManifestDoc,
 } from '@/services/recovery/recoveryPaths';
-import { writeBytesFileAtomic, writeTextFileAtomic } from '@/services/fileAccess/atomicWrite';
+import { writeBytesFileAtomic, writeTextFileAtomic, writeTextFileAtomicAt } from '@/services/fileAccess/atomicWrite';
 import { missingTarget } from '@/services/fileAccess/fileIdentity';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { parseForeignSourceTarget, sameForeignSourceTarget, type ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
@@ -54,11 +55,19 @@ export interface RecoverySaveInput {
   archives?: ReadonlyMap<string, RecoveryArchiveSupplier>;
   ifcSourceCopies?: ReadonlyMap<string, RecoverySourceCopy>;
   onSourceCopyFailure?: (documentId: string) => void;
+  captured?: number;
 }
 
 export interface RecoveryWritten {
   readonly retryCopies: ReadonlySet<string>;
   readonly pending: ReadonlyMap<string, string>;
+}
+
+type SaveMarks = (documentId: string, capture: number | null) => RecoverySavedAfter[];
+let saveMarks: SaveMarks | null = null;
+
+export function registerSaveMarks(marks: SaveMarks): void {
+  saveMarks = marks;
 }
 
 function writtenPending(documents: readonly { readonly id: string }[]): Map<string, string> {
@@ -135,6 +144,7 @@ export interface LoadedRecoveryDoc extends RecoveryDocContent {
 
 export interface LoadedRecovery {
   readFailures?: readonly { id: string; detail: string }[];
+  superseded?: readonly { doc: LoadedRecoveryDoc; path: string }[];
   activeDocumentId: string | null;
   docs: LoadedRecoveryDoc[];
   archives: ReadonlyMap<string, Uint8Array>;
@@ -179,6 +189,7 @@ const ownWritten = new Set<string>();
 const adoptedIfc = new Set<string>();
 const restoredIfc = new Map<string, RecoveryManifestDoc>();
 const trackedArchives = new Set<string>();
+const manifestCaptures = new Map<string, number>();
 const pendingTauriRemovals = new Set<string>();
 
 type ManifestOwnership = 'none' | 'own' | 'legacy' | 'foreign';
@@ -273,6 +284,7 @@ export function planRecoveryCleanup(input: RecoveryCleanupInput): RecoveryCleanu
         ...ifcSourceMetaFields(d),
         ...snapshotIdentityFields(d),
         ...ifcxMetaFields(d),
+        ...savedAfterFields(d),
       });
     }
   }
@@ -516,6 +528,63 @@ async function existingTauriManifest(dir: string): Promise<RecoveryManifest | nu
   return manifest;
 }
 
+export function recordSavedAfter(documentId: string): Promise<void> {
+  if (!isTauri() || !saveMarks) return Promise.resolve();
+  if (!manifestCaptures.has(documentId) && ![...restoredIfc.values()].some(document => document.id === documentId)) {
+    return Promise.resolve();
+  }
+  return serializeRecoveryWrite(async () => {
+    const { readTextFile } = await import('@tauri-apps/plugin-fs');
+    const { appDataDir } = await import('@tauri-apps/api/path');
+    const paths = await manifestPaths(await appDataDir());
+    let raw: string;
+    try { raw = await readTextFile(paths.manifest); } catch { return; }
+    const manifest = parseRecoveryManifest(raw);
+    const entry = manifest?.documents.find(document => document.id === documentId);
+    if (!manifest || !entry) return;
+    const capture = manifestCaptures.get(documentId);
+    const saved = [...capture === undefined ? savedAfterFields(entry).savedAfter ?? [] : [], ...saveMarks?.(documentId, capture ?? null) ?? []];
+    const documents = manifest.documents.map(document => document === entry ? withSavedAfter(document, saved) : document);
+    await writeTextFileAtomicAt(paths.manifest, paths.tmp, JSON.stringify({ ...manifest, documents }));
+  });
+}
+
+const manifestPathsByDir = new Map<string, Promise<{ manifest: string; tmp: string }>>();
+
+function manifestPaths(dir: string): Promise<{ manifest: string; tmp: string }> {
+  let paths = manifestPathsByDir.get(dir);
+  if (!paths) {
+    paths = import('@tauri-apps/api/path').then(async ({ join }) => ({
+      manifest: await join(dir, manifestName), tmp: await join(dir, `${manifestName}${TMP_SUFFIX}`),
+    }));
+    manifestPathsByDir.set(dir, paths);
+  }
+  return paths;
+}
+
+async function supersededBySave(docs: readonly LoadedRecoveryDoc[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const reads = new Map<string, Promise<Uint8Array | null>>();
+  const read = (path: string) => {
+    let bytes = reads.get(path);
+    if (!bytes) {
+      bytes = import('@tauri-apps/plugin-fs').then(({ readFile }) => readFile(path)).catch(() => null);
+      reads.set(path, bytes);
+    }
+    return bytes;
+  };
+  for (const doc of docs) {
+    for (const mark of doc.savedAfter ?? []) {
+      const bytes = await read(mark.path);
+      if (bytes?.byteLength === mark.byteLength && await precomputeSha256(bytes) === mark.sha256) {
+        out.set(doc.id, mark.path);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
   const { exists, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
@@ -566,7 +635,17 @@ async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
   }
   for (const d of plan.carryOver) adoptedIfc.add(d.ifc);
 
-  const documents = [...snapshotPlan.documents, ...carriedRestores, ...plan.carryOver.filter(document => !currentIds.has(document.id))];
+  const captures = new Map(snapshotPlan.documents.flatMap(document => {
+    const capture = input.skippedDocumentIds?.has(document.id) ? manifestCaptures.get(document.id) : input.captured;
+    return capture === undefined ? [] : [[document.id, capture] as const];
+  }));
+  const previousMarks = new Map((prev?.documents ?? []).map(document => [document.id, savedAfterFields(document).savedAfter ?? []]));
+  const marked = snapshotPlan.documents.map(document => {
+    const capture = captures.get(document.id);
+    return withSavedAfter(document, [...capture === undefined ? previousMarks.get(document.id) ?? [] : [],
+      ...saveMarks?.(document.id, capture ?? null) ?? []]);
+  });
+  const documents = [...marked, ...carriedRestores, ...plan.carryOver.filter(document => !currentIds.has(document.id))];
   const manifest: RecoveryManifest = {
     version: recoveryManifestVersion(documents),
     activeDocumentId: input.activeDocumentId,
@@ -575,6 +654,8 @@ async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
     heartbeatAt: Date.now(),
   };
   await writeAtomic(manifestName, JSON.stringify(manifest));
+  manifestCaptures.clear();
+  for (const [id, capture] of captures) manifestCaptures.set(id, capture);
   commitSourceCopies(archivedSources(snapshotPlan.documents));
 
   for (const sha of plan.deferredArchives) trackedArchives.add(sha);
@@ -704,6 +785,7 @@ async function loadTauri(): Promise<LoadedRecovery> {
             ...ifcSourceMetaFields(d),
             ...snapshotIdentityFields(d),
             ...ifcxMetaFields(d),
+            ...savedAfterFields(d),
           });
         } catch (err) {
           console.error('Recovery: kon documentsnapshot niet lezen:', d.id, err);
@@ -711,8 +793,15 @@ async function loadTauri(): Promise<LoadedRecovery> {
         }
       }
       if (docs.length > 0 || readFailures.length > 0) {
+        const superseded = await supersededBySave(docs);
+        const kept = docs.filter(doc => !superseded.has(doc.id));
+        const active = manifest.activeDocumentId ?? null;
         return {
-          activeDocumentId: manifest.activeDocumentId ?? null, docs, readFailures,
+          activeDocumentId: active !== null && superseded.has(active) ? kept[0]?.id ?? null : active, docs: kept, readFailures,
+          ...(superseded.size > 0 ? { superseded: docs.flatMap(doc => {
+            const path = superseded.get(doc.id);
+            return path ? [{ doc, path }] : [];
+          }) } : {}),
           archives: await readArchivesTauri(dir, manifest.documents),
         };
       }
@@ -747,6 +836,7 @@ async function clearTauri(): Promise<void> {
   const removeManifest = candidates.delete(manifestName) || manifest !== null;
   if (!candidates.has(legacyFile) && await exists(await join(dir, legacyFile))) candidates.add(legacyFile);
   if (removeManifest) await removeTauriFile(dir, manifestName);
+  manifestCaptures.clear();
   const failure = await removeTauriFiles(dir, candidates);
   if (failure) throw failure.error;
 }
@@ -762,6 +852,7 @@ async function clearOwnTauri(): Promise<void> {
     ownWrittenArchives: [...trackedArchives],
   });
   let remainingDocuments = manifest?.documents ?? [];
+  manifestCaptures.clear();
   if (plan.manifest === 'remove') {
     await removeTauriFile(dir, manifestName);
     remainingDocuments = [];
@@ -1844,6 +1935,7 @@ export function retainRestoredRecovery(
         restoredIfc.set(name, { id, ifc: name, filePath, isDirty, datesAsRecorded,
           ...(xerArchive ? { xerArchive } : {}), ...siteMetaFields(document), ...foreignSourceMetaFields(document),
           ...ifcSourceMetaFields(document), ...snapshotIdentityFields(document), ...ifcxMetaFields(document),
+          ...savedAfterFields(document),
         });
       }
     } else {

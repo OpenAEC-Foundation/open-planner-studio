@@ -52,6 +52,7 @@ import {
 } from '../../knownTargetGuard';
 import { buildWriteIFCInput, sameIFCSource, unchangedSaveFields, type IFCSaveSource, type IFCWriteInput } from '../../ifcSaveInput';
 import { flushRecoveryNow, prepareRecoveryForReplacement } from '@/services/recovery/recoveryFlush';
+import { captureRecoveryState, markSaveBeforePlacement } from '@/services/recovery/recoverySaveMarks';
 import { runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { isTauri } from '@/utils/platform';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
@@ -674,6 +675,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return false;
     }
     const state = sleeping ? before : live;
+    const captured = captureRecoveryState();
     if (refuseForeignDocumentWrite(state)) return false;
     const format = attemptFormat(state);
     let siteName: string | null = null;
@@ -821,6 +823,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               if (pending) await pending;
             }
           };
+          await markSaveBeforePlacement(documentId, captured, ref, write.prepared ? write.prepared.bytes : bomData ?? writerData(write));
           let round = await place(settling);
           if (round.unsettled) {
             if (await refusedTarget()) return false;

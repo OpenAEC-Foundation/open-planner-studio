@@ -107,6 +107,7 @@
     "recoveryHoldBlocked": "Uitstellen van herstel is mislukt. De bestaande herstelkopieën blijven staan. Sla nieuw werk zelf op en laad deze pagina opnieuw om de kopieën terug te zien.",
     "recoverySessionPaused": "Crashherstel is gepauzeerd omdat dit tabblad geen eigen herstelsessie kan vastleggen. Bestaande herstelkopieën blijven bewaard. Sla je werk zelf op. Gebruik Opslaan als voor een IFC met gebouwmodel.",
     "recoveryReadFailed": "Hersteld bestand kon niet worden gelezen",
+    "recoverySavedAfter": "{{file}} is opgeslagen na het laatste herstelpunt. Herstel biedt die oudere stand niet aan; open het bestand om verder te werken.",
     "recoveryRestoreFailed": "Herstellen mislukt",
     "hostSettingsUnavailable": "De instellingen van de site zijn niet geladen. Wat je deze sessie aan instellingen wijzigt, wordt niet bewaard.",
     "hostThemeUntilRestart": "Dit thema geldt tot je de planner opnieuw start. Daarna volgt de planner weer het thema van de SuperCloud.",

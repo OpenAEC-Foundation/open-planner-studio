@@ -119,6 +119,12 @@ via `flushRecoveryNow` tot de gepersisteerde basis van `runRecoveryTick` het noe
 slagen eerst de nieuwe bron en wist dan het veld; na mislukken alleen wissen. Herstel aanvaardt een bron met `sha256`
 of `pendingSha256` en neemt de gevonden versie. Een oudere app negeert het veld. Ctrl+S via de browserhandle roept
 het aan (stap 2, `tauri-ifc.md`); zonder vastgelegd manifest schrijft hij niet (1764).
+Knownbug 2424: Ctrl+S en Automatisch opslaan naar een eigen pad op de desktop zetten vlak vóór het plaatsen `savedAfter`
+(pad, grootte, sha256) in de manifestregel van het document (`markSaveBeforePlacement` in `recoverySaveMarks.ts`,
+`recordSavedAfter`, vier bestandsaanroepen, alleen als het manifest het document noemt). Een ronde die haar stand ná
+die opslag nam, schrijft het manifest zonder merkteken. Staan precies die bytes op het pad, dan laat `loadRecovery` het
+document weg (`superseded`) en meldt de start `notifications.recoverySavedAfter`. Keuzes en grenzen: ADR 1030; browser:
+knownbug 2931. Proef: `check-herstel-na-opslag.ts`.
 #804 fase 2, PR 11 (#1198): de herstelsnapshot is precies die van main. Vindt de tracker een document geschikt (een
 bronverwijzing: flag aan, vreemd deel, bron niet ontbrekend), dan vraagt hij de Worker om een koppeling; `writeRecoverySnapshot`
 (`recoverySnapshotInput.ts`) legt dan vast wat de writer werkelijk uitgaf, als `snapshotIdentities` = `{ sha256, rows }`:
