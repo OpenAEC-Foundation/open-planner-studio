@@ -625,6 +625,7 @@ function readXerProject(
   const inheritedRuleByTaskId = new Map<string, WorkRule>();
   let hasExplicitTaskFinish = false;
   const missingDates = emptyMissingScheduleDates();
+  const rawProjectStart = projectRow.cells.plan_start_date ?? '';
   let missingPlannedStarts = 0;
   const derivedCompleted: Task[] = [];
   for (const row of activityRows) {
@@ -636,7 +637,7 @@ function readXerProject(
     if (explicitTargetFinish !== undefined) hasExplicitTaskFinish = true;
     const anchorStart = explicitTargetStart === undefined
       ? projectStatusDate(tables, projectRow, hourMode)
-        ?? sourceInstant(projectRow.cells.plan_start_date ?? '', hourMode)
+        ?? sourceInstant(rawProjectStart, hourMode)
       : undefined;
     if (explicitTargetStart === undefined) {
       missingPlannedStarts += 1;
@@ -773,7 +774,7 @@ function readXerProject(
 
     const isStartMilestone = activityType === 'TT_Mile';
     const isFinishMilestone = activityType === 'TT_FinMile';
-    mappedActivities.push({
+    const activity: Task = {
       id: row.cells.task_id,
       name: row.cells.task_name || row.cells.task_code || 'Activity',
       description: '',
@@ -810,19 +811,16 @@ function readXerProject(
         );
         return { ...(constraint ? { constraint } : {}), ...(constraint2 ? { constraint2 } : {}) };
       })(),
-    });
-    if (!hasSourceStatus && status === 'COMPLETED') derivedCompleted.push(mappedActivities[mappedActivities.length - 1]);
+    };
+    if (explicitTargetStart && missingIncoming.has(activity.id) && isUnstartedAsap(activity)) {
+      activity.constraint = { type: 'SNET', date: explicitTargetStart };
+    }
+    mappedActivities.push(activity);
+    if (!hasSourceStatus && status === 'COMPLETED') derivedCompleted.push(activity);
   }
 
   resolveMissingScheduleDates(mappedActivities, missingDates, '', task =>
     calendarById.get(task.calendarId ?? '') ?? projectCalendar);
-
-  for (const [index, task] of mappedActivities.entries()) {
-    if (!missingIncoming.has(task.id) || !isUnstartedAsap(task)) continue;
-    const calendar = calendarById.get(task.calendarId ?? '') ?? projectCalendar;
-    const externalStart = activityRows[index].cells.external_early_start_date ?? '';
-    task.constraint = { type: 'SNET', date: sourceInstant(externalStart, calendar.workTime !== undefined) ?? task.time.scheduleStart };
-  }
 
   const opsDefaultWorkRule = opsFields.defaultWorkRuleByProject.get(projectId);
   const defaultWorkRule = opsDefaultWorkRule
@@ -864,7 +862,7 @@ function readXerProject(
   };
   const starts = mappedActivities.map(task => task.time.scheduleStart).filter(Boolean).sort();
   const finishes = mappedActivities.map(task => task.time.scheduleFinish).filter(Boolean).sort();
-  const plannedStart = sourceInstant(projectRow.cells.plan_start_date ?? '', projectHourMode);
+  const plannedStart = sourceInstant(rawProjectStart, projectHourMode);
   const projectStart = plannedStart && plannedStart < starts[0] ? plannedStart : starts[0];
   const taskDerivedProjectEnd = finishes[finishes.length - 1] ?? projectStart;
   const projectEnd = schedulingOptions.useProjectEndDateForFloat

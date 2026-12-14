@@ -31,7 +31,7 @@ Onderaan kan *Instellingen uit het bronbestand* staan: alleen-lezen reken-opties
 
 Bij *Primavera P6* kan bijvoorbeeld de montage die voor de 15e gepland stond op de 11e beginnen zodra de fundering klaar is. Dat geldt voor een nog niet gestarte taak met *Zo vroeg mogelijk*. Wil je de 15e als vroegste start voor alleen deze taak vastleggen, gebruik dan *Start niet eerder dan (SNET)*. Wil je bij alle zulke taken in dit project de geplande start aanhouden, vink dan *Geplande start uit het bestand aanhouden* aan bij de reken-opties.
 
-Als je bij een nieuwe taak zelf de startdatum wijzigt, legt de app bij deze berekening een afspraak *Start niet eerder dan* vast. Laat je de voorgestelde datum staan, dan kan de taak bij het doorrekenen opschuiven. Ontbreekt een externe voorganger in een XER-bestand, dan krijgt een nog niet gestarte taak zonder andere afspraak de vroegste externe start als ondergrens. Ontbreekt ook die datum, dan gebruikt de app de geplande start van de taak. Je kunt deze afspraak in de taakeigenschappen aanpassen of verwijderen.
+Als je bij een nieuwe taak zelf de startdatum wijzigt, legt de app bij deze berekening een afspraak *Start niet eerder dan* vast. Laat je de voorgestelde datum staan, dan kan de taak bij het doorrekenen opschuiven. Ontbreekt een externe voorganger in een XER-bestand, dan gebruikt de app de geplande start van de taak als ondergrens. Dit geldt alleen als de taak nog niet is gestart, geen andere afspraak heeft en er een geplande start in het bestand staat. Je kunt deze afspraak in de taakeigenschappen aanpassen of verwijderen.
 
 ### Waar je het profiel kiest
 
