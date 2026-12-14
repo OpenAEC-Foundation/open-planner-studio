@@ -50,7 +50,7 @@ import { applyActivationResults } from '../documentActivation';
 import { primeSupersededJson } from '../supersededJson';
 import { setSavingBeforeClose } from '../uiFields';
 import { setProjectAutoSave } from '../projectPatch';
-import type { DocumentContentRef, DocumentSaveState } from '../documentSaveState';
+import type { DocumentContentRef, DocumentSaveState, FinishSeed } from '../documentSaveState';
 import {
   mergeCalendarLibrarySettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE, type CalendarLibrarySettle,
 } from '../calendarTasks';
@@ -64,6 +64,7 @@ interface DocumentEntry {
   pendingWorkRuleSettle?: CalendarLibrarySettle;
   saveState?: DocumentSaveState;
   content?: number;
+  finishSeed?: FinishSeed;
   changedOnDisk?: true;
   sourceScan?: SourceScan;
 }
