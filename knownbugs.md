@@ -10,10 +10,10 @@ en noem het in je rapport of PR-tekst.
   hergebruikt, ook niet na een fix (andere teksten verwijzen ernaar).
 - Elke sessie krijgt een eigen blok van 50 nummers, zodat parallelle PR's niet hetzelfde nummer pakken. Heeft je
   sessie nog geen blok, neem dan het eerste blok boven het hoogste blok hieronder en zet het in deze lijst, in de PR
-  met je eerste punt. Twee PR's die hetzelfde blok claimen, botsen bij het samenvoegen van main in de lijst: de
-  PR die als eerste gemerged is, houdt het blok; de andere neemt het volgende vrije blok en nummert haar punten om
-  voordat ze merget. De blokken onder 3100 zijn uitgedeeld vóór deze lijst bestond en hun eigenaars staan nergens
-  meer; een sessie die daar een blok had, gebruikt het niet meer en claimt een nieuw blok.
+  met je eerste punt, onderaan de lijst. Kijk vlak voor je merget in deze lijst op `origin/main`: staat je blok daar
+  al op naam van een andere sessie, neem dan het volgende vrije blok en nummer je punten om. Wie als eerste merget,
+  houdt het blok. De blokken onder 3100 zijn uitgedeeld in een register dat niet meer bestaat; ook een blok dat een
+  oudere overdracht of handoff noemt, geldt niet meer. Een sessie die zo'n blok had, claimt een nieuw blok.
   - 3100–3149: sessie gebruikersissues op aia09-mp50 (december 2026).
 - Eén punt: **wat er misgaat** (vetgedrukt, kort), dan waar (de functie en het bestand, bij een bestand zonder
   functie de kop of de sleutel, een scherm of een stap) en hoe je het zag, en een voorstel als je er een hebt. Een
