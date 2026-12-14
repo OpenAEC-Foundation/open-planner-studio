@@ -10,7 +10,8 @@ import {
 } from '../../scripts/release/stappen.mjs';
 import { hervatMerges } from '../../scripts/release/mergepauze.mjs';
 import { maakContext, neemSlot } from '../../scripts/release/run.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const REPO = 'OpenAEC-Foundation/open-planner-studio';
 const SHA_TAG = 'a'.repeat(40);
@@ -484,6 +485,25 @@ test('release: herstel na een verloren GitHub-antwoord laat bestaande controles 
   slot.vereist.add('ops-release/andere-job');
   assert.throws(() => release(start()), e => e.code === 'mergepauze');
   assert.ok(slot.vereist.has('ops-release/andere-job'));
+});
+
+test('release: --vrijgeven vanuit een andere kloon meldt waar de pauzemarkering ontbreekt', () => {
+  const map = mkdtempSync(join(tmpdir(), 'ops-release-kloon-'));
+  try {
+    const env = { ...process.env, HOME: map, PATH: `${map}:${process.env.PATH}`, GIT_CONFIG_NOSYSTEM: '1' };
+    const git = (...args) => execFileSync('git', args, { cwd: map, env });
+    git('init', '-q');
+    git('remote', 'add', 'origin', `https://github.com/${REPO}.git`);
+    writeFileSync(join(map, 'gh'), '#!/bin/sh\nexit 99\n', { mode: 0o755 });
+    const script = fileURLToPath(new URL('../../scripts/release/run.mjs', import.meta.url));
+    const result = spawnSync(process.execPath, [script, '--vrijgeven'], { cwd: map, env, encoding: 'utf8' });
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.match(result.stdout, /^RELEASE-STOP mergepauze: .*geen .*markering/);
+    assert.ok(result.stdout.includes(join(map, '.git')));
+    assert.doesNotMatch(result.stdout, /opgeheven/);
+  } finally {
+    rmSync(map, { recursive: true, force: true });
+  }
 });
 
 test('release: tijdens vertalen en hervatten mag alleen de goedgekeurde release-head door', () => {

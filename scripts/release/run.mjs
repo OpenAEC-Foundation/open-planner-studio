@@ -139,7 +139,9 @@ function main(argv) {
     const ctx = maakContext({ droog, scriptRoot, root, log });
     if (argv[0] === '--vrijgeven') {
       controleerOrigin(ctx);
-      hervatMerges(ctx);
+      if (!hervatMerges(ctx)) {
+        throw new ReleaseStop('mergepauze', `geen lokale pauzemarkering in ${join(root, '.git')}. Gebruik --vrijgeven vanuit de oorspronkelijke releasekloon.`);
+      }
       uitkomst = 'eigen mergepauze opgeheven';
     } else {
       uitkomst = release(ctx);

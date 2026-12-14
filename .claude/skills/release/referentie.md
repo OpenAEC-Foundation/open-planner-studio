@@ -157,6 +157,9 @@ Bij afronding en bij een fout verwijdert het script uitsluitend zijn eigen statu
 controles. Bij een onderbreking of een netwerkfout kan die blijven staan. Controleer of de releasetaak
 nog werkt. Na afbreken gebruikt de eigenaar van de taak het [startblok](SKILL.md#starten-en-hervatten)
 met `--vrijgeven`. Dit werkt ook bij lokale wijzigingen in `release-script` en begint geen release.
+Ontbreekt de lokale pauzemarkering, dan stopt het commando met exit 2 en noemt de gecontroleerde
+Git-map. Controleer in welke kloon de release draaide en hervat het herstel daar. Deze melding zegt
+niets over de actuele bescherming op GitHub.
 Bewaar bij een fout het lokale bestand en meld de exacte statusnaam. De uitgang `.onbevestigd` betekent dat
 GitHub het toevoegen nog niet heeft bevestigd. Ook als de status nog ontbreekt kan de aanvraag onderweg
 zijn. Herhaal `--vrijgeven` zodra GitHub de status toont. Is de aanvraag aantoonbaar geweigerd, bewaar

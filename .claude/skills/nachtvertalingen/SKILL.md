@@ -152,9 +152,10 @@ Herhaal bij `missing`, `pending` of `error` om de twee minuten, maximaal drie uu
 tijd voor zijn herpoging. Ga alleen bij `success` door. Gebruik de afsluitroute bij `failure`, een opvraagfout,
 een verlopen wachttijd of een gewijzigde PR-head.
 
-Controleer bij succesvolle review de mergepauze uit stap 0 opnieuw. Laat bij een pauze of onbekende
-uitkomst de groene PR open en wacht zoals in stap 0. Behoud nu wel de markering. Controleer na het
-wachten nogmaals de PR-head, groene CI en review en vlak vóór de merge de basis:
+Controleer vóór iedere mergepoging de mergepauze uit stap 0. Laat bij een pauze of onbekende
+uitkomst de groene PR open en wacht zoals in stap 0. Behoud nu wel de markering. Controleer telkens
+opnieuw dat de PR open en klaar is met het label `zelf-mergen`, de head nog `$HEAD` is en de
+nieuwste CI en review op die head groen zijn. Controleer vlak vóór de merge de basis:
 
 ```bash
 git fetch origin &&
@@ -163,10 +164,13 @@ git fetch origin &&
 ```
 
 Is main verder, gebruik de afsluitroute met de reden "main is verder; de volgende nacht doet het opnieuw".
-Controleer na de mergepoging met `gh pr view "$NR" --json state` of de PR `MERGED` is. Is de PR nog open,
-controleer dan eerst stap 0 opnieuw. Een pauze kan tijdens de mergepoging zijn begonnen. Wacht in dat geval
-met de PR open en herhaal de controles en mergepoging zodra main vrij is. Gebruik alleen bij een andere
-mergefout de afsluitroute met de foutreden.
+Controleer na elke mergepoging met `gh pr view "$NR" --json state` of de PR `MERGED` is.
+Is de PR nog open, bewaar de fout en herhaal alle controles hierboven. Een pauze kan tijdens de
+mergepoging zijn begonnen en alweer voorbij zijn. **Probeer de merge opnieuw** als alle controles
+slagen, ook als je geen pauze hebt gezien. Wacht bij een zichtbare pauze zoals in stap 0.
+Blijft GitHub de merge weigeren, wacht dan twee minuten tussen verdere pogingen. Gebruik de
+afsluitroute met de foutreden bij een bevestigde andere blokkade of na drie uur mislukte pogingen
+op een vrije main. Tijd met een actieve of onbekende pauze telt niet mee.
 
 ### 8. Eind
 `git worktree remove "$W"` (na de merge of het sluiten), `rm -f "$M"`. Mislukte of vervallen de vorige

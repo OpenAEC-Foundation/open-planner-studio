@@ -52,7 +52,7 @@ export function laatReleaseDoor(ctx, head) {
 }
 
 export function hervatMerges(ctx) {
-  if (ctx.droog || !(ctx.fs.exists(pad(ctx)) || ctx.fs.exists(onbevestigd(ctx)))) return;
+  if (ctx.droog || !(ctx.fs.exists(pad(ctx)) || ctx.fs.exists(onbevestigd(ctx)))) return false;
   let naam;
   try {
     const lijst = controles(ctx);
@@ -63,6 +63,7 @@ export function hervatMerges(ctx) {
     }
     ctx.fs.rm(pad(ctx));
     ctx.mergepauze = null;
+    return true;
   } catch (err) {
     if (err instanceof ReleaseStop) throw err;
     throw new ReleaseStop('mergepauze', `${naam ?? 'Pauze'} mogelijk nog actief, voer --vrijgeven uit. ${err.message}`);
