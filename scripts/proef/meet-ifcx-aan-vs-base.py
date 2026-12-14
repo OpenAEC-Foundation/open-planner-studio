@@ -61,7 +61,8 @@ def measure(head, builds, cache, out, scenarios, name, size, rep, route_timeout,
     peak = [0]
     start = time.monotonic()
     with log.open("w") as output:
-        proc = subprocess.Popen(["timeout", "--kill-after=5", str(route_timeout), *command], cwd=head, stdout=output, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(["timeout", "--kill-after=5", str(route_timeout), *command], cwd=head, stdout=output, stderr=subprocess.STDOUT,
+                                env={**os.environ, "OPS_MEET_SCENARIO": name, "OPS_MEET_CPU_PROFILE_DIR": str(out.resolve())})
         stop = threading.Event()
 
         def sample():

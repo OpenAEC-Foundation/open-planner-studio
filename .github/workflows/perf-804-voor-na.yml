@@ -13,6 +13,10 @@ on:
         description: Exacte SHA van main
         type: string
         required: true
+      profile:
+        description: Fasen met een CPU-profiel van de hoofdthread (komma's), leeg is geen profiel
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -29,6 +33,7 @@ jobs:
     env:
       TZ: Europe/Amsterdam
       NODE_OPTIONS: --max-old-space-size=6144
+      OPS_MEET_CPU_PROFILE: ${{ inputs.profile }}
     steps:
       - uses: actions/checkout@v5
         with:

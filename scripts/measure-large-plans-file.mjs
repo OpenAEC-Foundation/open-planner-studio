@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 
 export function installPickers({ flags, file }) {
   localStorage.setItem('ops-featureFlags', JSON.stringify(Object.fromEntries(flags.map(id => [id, true]))));
@@ -561,11 +561,25 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
       const { taskId, at: edit, editMs, editStoreMs } = editAction ?? await rename(page, marker, timeout);
       if (editAction) marker = editAction.marker;
       let start = edit;
+      const profiled = (process.env.OPS_MEET_CPU_PROFILE ?? '').split(',').includes(phase);
+      const cdp = profiled ? await page.context().newCDPSession(page) : null;
+      if (cdp) {
+        await cdp.send('Profiler.enable');
+        await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+        await cdp.send('Profiler.start');
+      }
       if (key) {
         await page.keyboard.press(key);
         start = await page.evaluate(() => window.__nm.input.keydown);
       }
       const completion = await completedWrite(page, timeout, target, phase === 'saveAs');
+      if (cdp) {
+        const { profile } = await cdp.send('Profiler.stop');
+        const marks = await page.evaluate(() => ({ now: performance.now(), origin: performance.timeOrigin }));
+        writeFileSync(`${process.env.OPS_MEET_CPU_PROFILE_DIR ?? '.'}/${process.env.OPS_MEET_SCENARIO ?? 'x'}-${dataset.tasks}-${phase}-${Date.now()}.cpuprofile`,
+          JSON.stringify({ ...profile, opsMarks: { ...marks, edit, key: start, end: completion.end } }));
+        await cdp.detach();
+      }
       const route = completion.route;
       let end = completion.end;
       if (phase === 'fileAutoSave') {
