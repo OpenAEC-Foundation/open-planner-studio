@@ -33,7 +33,10 @@ geldig" en "beide last ongeldig data geldig").
   het bestand.
   `check-xer-reader.ts` 3g leest 08:01 en eist na het rekenen, met conventie A17 aan, start 08:00 en einde 17:00 op
   de werkdag ervoor.
-- `project.startDate` is de vroegste geplande start van de activiteiten, na de aanvulling hierboven. `project.endDate`
-  is zonder `useProjectEndDateForFloat` het laatste geplande einde, en met die optie `PROJECT.plan_end_date` of leeg
+- Voor `project.startDate` gebruikt de lezer de vroegste geplande taakstart na de aanvulling hierboven, tenzij
+  `PROJECT.plan_start_date` op de projectkalender een eerdere geldige start geeft. Zo kan een project op 5 januari
+  beginnen terwijl een taak zonder geplande start de statusdatum van 8 januari krijgt. Ook na F5 blijft die
+  projectstart behouden (`check-import-missing-schedule-dates.ts` 6c en `check-xer-project-data-date.ts`).
+- `project.endDate` is zonder `useProjectEndDateForFloat` het laatste geplande einde, en met die optie `PROJECT.plan_end_date` of leeg
   (ADR 0181; `check-xer-reader.ts` 2 en 13c). `createdAt` is de projectstart, `modifiedAt` de statusdatum en zonder
   statusdatum de projectstart.
