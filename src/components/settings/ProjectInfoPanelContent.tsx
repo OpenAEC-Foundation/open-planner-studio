@@ -9,6 +9,7 @@ import { DateTextInput } from '@/components/common/DateTextInput';
 import { localTodayIso } from '@/utils/dateUtils';
 import { PROJECT_TEMPLATES, templatePhases, buildGeneratedCalendar, type TemplateKey } from '@/utils/projectTemplates';
 import { CalendarGeneratorFields } from '@/components/dialogs/CalendarGeneratorFields';
+import { ProjectFinishAdvice } from './ProjectFinishAdvice';
 import { SchedulingProfileSection } from '@/components/settings/SchedulingProfileSection';
 import { hasValidProfileName, sameSettings, type SchedulingSettingsDraft } from '@/state/schedulingProfileDraft';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
@@ -37,11 +38,13 @@ interface MetaDraft {
   startDate: string; endDate: string; defaultTaskDurationUnit: 'days' | 'hours';
   defaultWorkRule: WorkRule;
   ifcSchema: IfcSchemaId;
+  showContractWeeks: boolean;
+  contractStartDate: string;
   anchorsFromOpenDocuments: boolean;
   contact: ProjectContact | undefined;
   logo: ProjectLogo | undefined;
 }
-const META_KEYS = ['name', 'description', 'author', 'company', 'startDate', 'endDate', 'defaultTaskDurationUnit', 'defaultWorkRule', 'ifcSchema', 'anchorsFromOpenDocuments', 'contact', 'logo'] as const satisfies readonly (keyof MetaDraft)[];
+const META_KEYS = ['name', 'description', 'author', 'company', 'startDate', 'endDate', 'showContractWeeks', 'contractStartDate', 'defaultTaskDurationUnit', 'defaultWorkRule', 'ifcSchema', 'anchorsFromOpenDocuments', 'contact', 'logo'] as const satisfies readonly (keyof MetaDraft)[];
 
 export interface ProjectInfoPanelContentHandle {
   submit: (options?: ProjectInfoSubmitOptions) => boolean;
@@ -86,7 +89,14 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const [logo, setLogo] = useState<ProjectLogo | undefined>(isNew ? appHouseStyle.logo : project.logo);
     const [houseStyleInitiallyOpen] = useState(() => !isEmptyHouseStyle({ contact, logo }));
     const [startDate, setStartDate] = useState(isNew ? localTodayIso() : project.startDate);
+    const [showContractWeeks, setShowContractWeeks] = useState(!isNew && !!project.showContractWeeks);
+    const [contractStartDate, setContractStartDate] = useState(isNew ? '' : project.contractStartDate ?? '');
+    const [contractDateValid, setContractDateValid] = useState(true);
     const [endDate, setEndDate] = useState(isNew ? '' : project.endDate);
+    const [draftRevision, setDraftRevision] = useState(0);
+    const [startReset, setStartReset] = useState(0);
+    const [validStart, setValidStart] = useState(true);
+    const [validEnd, setValidEnd] = useState(true);
     const [defaultTaskDurationUnit, setDefaultTaskDurationUnit] = useState<'days' | 'hours'>(
       isNew ? 'days' : (project.defaultTaskDurationUnit ?? 'days'),
     );
@@ -132,6 +142,12 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       setLogo(p.logo);
       setStartDate(p.startDate);
       setEndDate(p.endDate);
+      setValidStart(true);
+      setValidEnd(true);
+      setShowContractWeeks(!!p.showContractWeeks);
+      setContractStartDate(p.contractStartDate ?? '');
+      setContractDateValid(true);
+      setDraftRevision(value => value + 1);
       setDefaultTaskDurationUnit(p.defaultTaskDurationUnit ?? 'days');
       setDefaultWorkRule(p.defaultWorkRule ?? DEFAULT_WORK_RULE);
       setIfcSchema(projectIfcSchema(p));
@@ -153,25 +169,27 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const storeMeta = useMemo<MetaDraft>(() => ({
       name: project.name, description: project.description, author: project.author, company: project.company,
       startDate: project.startDate, endDate: project.endDate,
+      showContractWeeks: !!project.showContractWeeks, contractStartDate: project.contractStartDate ?? '',
       defaultTaskDurationUnit: project.defaultTaskDurationUnit ?? 'days',
       defaultWorkRule: project.defaultWorkRule ?? DEFAULT_WORK_RULE,
       ifcSchema: projectIfcSchema({ ifcSchema: project.ifcSchema }),
       anchorsFromOpenDocuments: !!project.anchorsFromOpenDocuments,
       contact: project.contact, logo: project.logo,
-    }), [project.name, project.description, project.author, project.company, project.startDate, project.endDate,
+    }), [project.name, project.description, project.author, project.company, project.startDate, project.endDate, project.showContractWeeks, project.contractStartDate,
       project.defaultTaskDurationUnit, project.defaultWorkRule, project.ifcSchema, project.anchorsFromOpenDocuments,
       project.contact, project.logo]);
     const draftMeta = useMemo<MetaDraft>(
       () => ({
-        name, description, author, company, startDate, endDate, defaultTaskDurationUnit, defaultWorkRule, ifcSchema,
+        name, description, author, company, startDate, endDate, showContractWeeks, contractStartDate, defaultTaskDurationUnit, defaultWorkRule, ifcSchema,
         anchorsFromOpenDocuments, contact, logo,
       }),
-      [name, description, author, company, startDate, endDate, defaultTaskDurationUnit, defaultWorkRule, ifcSchema,
+      [name, description, author, company, startDate, endDate, showContractWeeks, contractStartDate, defaultTaskDurationUnit, defaultWorkRule, ifcSchema,
         anchorsFromOpenDocuments, contact, logo],
     );
     const metaSetters = useMemo<Record<keyof MetaDraft, (value: never) => void>>(() => ({
       name: setName, description: setDescription, author: setAuthor, company: setCompany,
-      startDate: setStartDate, endDate: setEndDate, defaultTaskDurationUnit: setDefaultTaskDurationUnit,
+      startDate: setStartDate, endDate: setEndDate, showContractWeeks: setShowContractWeeks,
+      contractStartDate: setContractStartDate, defaultTaskDurationUnit: setDefaultTaskDurationUnit,
       defaultWorkRule: setDefaultWorkRule,
       ifcSchema: setIfcSchema, anchorsFromOpenDocuments: setAnchorsFromOpenDocuments,
       contact: setContact, logo: setLogo,
@@ -211,13 +229,15 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       metaSetters, resetDraftFromProject]);
 
 
-    const calSpan = useMemo(() => computeGenerateSpan(startDate, endDate || undefined), [startDate, endDate]);
+    const calSpan = useMemo(() => computeGenerateSpan(startDate || endDate, endDate || undefined), [startDate, endDate]);
 
-    const draftValid = hasValidProfileName(scheduling.profile);
+    const invalidContractDate = showContractWeeks && !!contractStartDate && !contractDateValid;
+    const draftValid = hasValidProfileName(scheduling.profile) && validStart && validEnd && !invalidContractDate
+      && (!isNew || !!startDate || !!endDate);
     useEffect(() => { onValidityChange?.(draftValid); }, [draftValid, onValidityChange]);
 
     const dirty = !isNew && (
-      Object.keys(projectInfoPatch(project, draftMeta)).length > 0
+      !validStart || !validEnd || invalidContractDate || Object.keys(projectInfoPatch(project, draftMeta)).length > 0
       || (calcTouched && !sameSettings({ profile: project.schedulingProfile, options: project.schedulingOptions }, scheduling))
       || pendingNewCompany
       || (companyTouched && linkedCompanyId !== (project.companyId ?? ''))
@@ -256,7 +276,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           calendar.hoursPerDay = patch.hoursPerDay;
         }
         createNewProject({
-          name, description, author, company, contact, logo, startDate, endDate,
+          name, description, author, company, contact, logo, startDate, endDate, showContractWeeks, contractStartDate,
           calendar,
           phaseNames: templatePhases(template, tMenu),
           defaultTaskDurationUnit: defaultTaskDurationUnit,
@@ -456,15 +476,60 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </details>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div key={draftRevision} className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-text-secondary font-medium">{tMenu('projectInfo.startDate')}</label>
-            <DateTextInput value={startDate} onCommit={setStartDate} className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.startDate')} />
+            <div className="flex items-center gap-1">
+              <DateTextInput key={startReset} value={startDate} onCommit={setStartDate} onDraftValidChange={setValidStart}
+                className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.startDate')} />
+              {isNew && (
+                <button type="button" className="p-1 hover:bg-surface-hover rounded-[6px] shrink-0 disabled:opacity-50" disabled={!startDate && validStart}
+                  title={tMenu('projectInfo.finish.clear')} aria-label={tMenu('projectInfo.finish.clear')}
+                  onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}
+                  onClick={() => { setStartDate(''); setStartReset(n => n + 1); }}>
+                  <Icon id="ui.close" size={14} />
+                </button>
+              )}
+            </div>
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-text-secondary font-medium">{tMenu('projectInfo.endDate')}</label>
-            <DateTextInput value={endDate} onCommit={setEndDate} className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.endDate')} />
+            <DateTextInput value={endDate} onCommit={setEndDate} onDraftValidChange={setValidEnd} className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.endDate')} />
           </div>
+        </div>
+
+        {isNew && <p className="settings-hint">{tMenu('projectInfo.finish.wizard')}</p>}
+        {endDate && validEnd && <p className="settings-hint">{tMenu('projectInfo.finish.target')}</p>}
+        {!isNew && endDate && validStart && validEnd && (
+          <ProjectFinishAdvice startDate={startDate} endDate={endDate} onChoose={setStartDate}
+            settingsChanged={!sameSettings(storeScheduling, scheduling) || defaultWorkRule !== storeMeta.defaultWorkRule} />
+        )}
+
+        <div className="flex flex-col gap-2">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" className="accent-accent" checked={showContractWeeks}
+              onChange={e => setShowContractWeeks(e.target.checked)} />
+            {tMenu('projectInfo.showContractWeeks')}
+          </label>
+          {showContractWeeks && (
+            <>
+              <div className="grid grid-cols-2 items-end gap-3">
+                <div className="flex flex-col gap-1">
+                  <label className="text-text-secondary font-medium">{tMenu('projectInfo.contractStartDate')}</label>
+                  <DateTextInput key={`${draftRevision}-${contractStartDate ? 'fixed' : 'linked'}`} className={inputCls}
+                    value={contractStartDate || startDate} disabled={!contractStartDate}
+                    onCommit={setContractStartDate} onDraftValidChange={setContractDateValid}
+                    ariaLabel={tMenu('projectInfo.contractStartDate')} required commitMode="live" />
+                </div>
+                <label className="flex items-center gap-1.5 py-1.5">
+                  <input type="checkbox" className="accent-accent" checked={!contractStartDate}
+                    onChange={e => setContractStartDate(e.target.checked ? '' : startDate.slice(0, 10) || localTodayIso())} />
+                  {tMenu('projectInfo.followProjectStart')}
+                </label>
+              </div>
+              <p className="settings-hint">{tMenu('projectInfo.contractWeeksHint')}</p>
+            </>
+          )}
         </div>
 
         <div className="flex flex-col gap-1" data-ops-default-task-measure>

@@ -69,6 +69,8 @@ export function retainActiveDocument(loaded: ImportResult, active: ActiveDocumen
     ...(active.project.ifcSchemaUnconfirmed !== undefined ? { ifcSchemaUnconfirmed: active.project.ifcSchemaUnconfirmed } : {}),
     ...(p6ProjectCode ? { p6ProjectCode } : {}),
     ...(active.project.dependentProjectsFolder ? { dependentProjectsFolder: active.project.dependentProjectsFolder } : {}),
+    ...(active.project.showContractWeeks ? { showContractWeeks: true } : {}),
+    ...(active.project.contractStartDate ? { contractStartDate: active.project.contractStartDate } : {}),
     ...(active.project.anchorsFromOpenDocuments ? { anchorsFromOpenDocuments: true } : {}),
     ...(active.project.contact ? { contact: active.project.contact } : {}),
     ...(active.project.logo ? { logo: active.project.logo } : {}),
@@ -138,6 +140,7 @@ export function loadExtensionProject(store: AppStore, result: ExtImportResult): 
     markDocumentEdited(s);
     if (sameProject) {
       s.autoSaveToFile = autoSaveToFile;
+      s.autoSaveStart = before.autoSaveStart === 'awaitingEdit' ? 'on' : before.autoSaveStart;
     } else {
       s.filePath = null;
       s.fileHandle = null;

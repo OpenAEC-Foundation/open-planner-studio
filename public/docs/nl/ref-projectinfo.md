@@ -32,7 +32,9 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 
 **Startdatum** — het begin van het project. Standaard: in *Nieuw project* vandaag. Wat het veld doet, staat hieronder bij *Wat de startdatum doet*.
 
-**Einddatum** — het geplande einde van het project. Standaard: leeg. Effect: een gegeven, geen eis: de app plant niet naar deze datum toe. Hij staat in de kop van een rapport en in exports, en bepaalt tot welk jaar de feestdagen worden gegenereerd. Alleen bij een Primavera-bestand met de instelling *Speling rekenen tot de einddatum van het project* (zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies)) rekent de speling tot deze datum.
+**Einddatum** — je streefdatum voor oplevering. Dit veld is standaard leeg. Je kunt hier een contractdatum invullen om de planning te toetsen. De app dwingt die datum niet af. Hij staat in de kop van een rapport en in exports, en bepaalt tot welk jaar de feestdagen worden gegenereerd. Alleen bij een Primavera-bestand met de instelling *Speling rekenen tot de einddatum van het project* (zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies)) rekent de speling tot deze datum.
+
+**Contractweken weergeven** staat standaard uit. Zet dit aan om onder de kalenderweken in de Gantt en de Gantt-afdruk (ook PDF) de contractweken te zien. De week van de **Contractstartdatum** is C1. De telling volgt de ingestelde eerste dag van de week en loopt door over de jaargrens. **Projectstart volgen** staat standaard aan. Als je de projectstart wijzigt, schuift C1 mee. Zet *Projectstart volgen* uit om een vaste contractstartdatum te kiezen. De taken veranderen hierdoor niet.
 
 **Standaardmaat voor nieuwe taken** — Keuze uit *Dagenmaat* en *Urenmaat*. Standaard: *Dagenmaat*. Onder het profiel *Primavera P6* of *Microsoft Project* staat hij vast op *Urenmaat*. Effect: zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen).
 
@@ -57,6 +59,17 @@ De velden van het venster *Nieuw project* en van *Projectinstellingen*: wat elk 
 **Ploeg** — Keuze uit *Dagdienst*, *2 ploegen*, *3 ploegen* en *24/7*. Standaard: *Dagdienst*. Effect: *Dagdienst* laat de standaardkalender zoals hij is, een gewone dagkalender van maandag tot en met vrijdag. De andere drie zetten werktijdblokken op de kalender van het project, zoals de knoppen met dezelfde naam in het venster *Kalenders*. Welke tijden dat zijn, staat in [Werktijden instellen](docs://howto-werktijden-instellen).
 
 **Feestdagenset** — welke vrije dagen de projectkalender krijgt. Bij *Land* kies je *Nederland* (standaard), *Duitsland*, *België*, *Frankrijk*, *Verenigd Koninkrijk*, *Oostenrijk*, *Zwitserland*, *Verenigde Staten*, *Canada*, *Bolivia*, *Spanje*, *Italië*, *Polen*, *Portugal*, *Tsjechië*, *Zweden*, *Denemarken*, *Noorwegen*, *Finland*, *Geen feestdagen* of *Aangepast…*. Heeft het land regio's, dan komt er een keuzelijst *Regio* bij. Bij Nederland kies je, als *Bouwmodus inschakelen* aan staat, ook de *Bouwvak*: *Geen* (standaard), *Noord*, *Midden* of *Zuid*. Daaronder staat een regel als *36 feestdagen, 2025–2029*, die je uitklapt voor de lijst. De jaren lopen van het jaar vóór de startdatum tot het jaar na de einddatum, of tot drie jaar na het startjaar als er geen einddatum is. *Aangepast…* geeft een kalender zonder feestdagen en opent na het aanmaken meteen het venster *Kalenders*, zodat je ze zelf invult. De projectkalender heet *Bouwkalender NL*, of *Standaardkalender* als *Bouwmodus inschakelen* uit staat; dan staat de keuze ook op *Geen feestdagen*. Hoe de generator werkt, staat in [Feestdagen genereren](docs://howto-feestdagen-genereren).
+
+## Terugrekenen vanaf de einddatum
+
+Weet je bij **Nieuw project** alleen wanneer je moet opleveren? Wis de **Startdatum**, vul de **Einddatum** in en klik op **Aanmaken**. De projectstart blijft leeg. Nieuwe taken staan voorlopig op de ingevulde einddatum zodat je ze in de tijdlijn ziet.
+
+Vul de taken, duren, kalenders en relaties in. Open daarna **Projectinstellingen** en klik op **Terugrekenen**. Zodra er een taak met duur is, rekent de app terug vanaf het einde van de werkdag op de projectkalender. Hij controleert het voorstel door het plan op een kopie vooruit te rekenen, inclusief wachttijden, taakkalenders en beperkingen. Je ziet welke taken de oplevering bepalen.
+
+- **Startdatum overnemen** vult de voorgestelde dag in het formulier in. Pas met **Toepassen** verplaats je voorlopige taakdatums en bereken je de planning. Je kunt dit in één stap ongedaan maken. Kies de start terwijl het nieuwe project open is, vóór je voortgang invoert. Na heropenen blijft een lege projectstart leeg. Je kunt dan alleen de einddatum toetsen. Nieuwe taken krijgen bij een lege projectstart weer de datum van vandaag.
+- **Bestaand plan** — vul een einddatum in en klik op **Einddatum toetsen**. Ook een plan met alleen mijlpalen kun je toetsen. Bij een conflict zie je de berekende einddatum en de taak die aandacht vraagt. De controle gebruikt de actuele invoer, ook na wijzigingen sinds F5. Ze verandert geen taken, beperkingen, werkelijke datums of rekenopties. Een verschil in werkdagen volgt de projectkalender. Bestaande nivelleringsvertragingen tellen mee. De app voert geen nieuwe resourcenivellering uit en garandeert geen beschikbaarheid.
+
+Stel dat je van maandag tot en met vrijdag werkt. Je hebt drie werkdagen nodig voor de montage van een dek en daarna twee voor het testen. Voor oplevering op vrijdag 5 maart 2027 moet je uiterlijk maandag 1 maart starten. Kan de kraan pas op dinsdag 2 maart beginnen, dan eindigt het testen op maandag 8 maart, één werkdag te laat.
 
 ## Wat de startdatum doet
 

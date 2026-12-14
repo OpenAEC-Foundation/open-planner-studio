@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { newTaskStart } from '@/state/finishAdvice';
 import { useAppStore } from '@/state/appStore';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
 import { phaseAssignmentQuestionForTaskDialog } from '@/state/slices/taskSlice';
@@ -62,13 +63,14 @@ export function TaskDialog() {
   const setUI = useAppStore(s => s.setUI);
   const setTaskWorkRule = useAppStore(s => s.setTaskWorkRule);
   const project = useAppStore(s => s.project);
+  const taskStart = useAppStore(newTaskStart);
   const constructionMode = useAppStore(s => s.ui.constructionMode);
 
 
   const editingTask = editingTaskId ? tasks.find(t => t.id === editingTaskId) : null;
 
   const newTaskUnit = defaultTaskMeasure(project);
-  const [draft, setDraft] = useState<TaskDialogDraft>(() => blankDraft(project.startDate, constructionMode, newTaskUnit));
+  const [draft, setDraft] = useState<TaskDialogDraft>(() => blankDraft(taskStart, constructionMode, newTaskUnit));
   const [saveProgressError, setSaveProgressError] = useState<'afterStatusDate' | 'actualFinishBeforeStart'>();
   const onChange = (patch: Partial<TaskDialogDraft>) => {
     setSaveProgressError(undefined);
@@ -84,7 +86,7 @@ export function TaskDialog() {
   };
 
   const [startDateEdit, setStartDateEdit] = useState<TaskDialogStartEdit>();
-  const originalStart = editingTask ? shownStart(editingTask) : project.startDate;
+  const originalStart = editingTask ? shownStart(editingTask) : taskStart;
   const startDate = startDateEdit?.date ?? originalStart;
   const initialDurationRef = useRef<TaskDialogInitialDuration | null>(null);
   const calendars = useAppStore(s => s.calendars);
@@ -138,10 +140,10 @@ export function TaskDialog() {
         unit: editingTask.time.durationUnit, scheduleDuration: editingTask.time.scheduleDuration, durationMinutes: editingTask.time.durationMinutes,
       };
     } else {
-      setDraft(blankDraft(project.startDate, constructionMode, newTaskUnit));
+      setDraft(blankDraft(taskStart, constructionMode, newTaskUnit));
     }
 
-  }, [showTaskDialog, editingTaskId, editingTask, sessionKey, project.startDate, constructionMode, newTaskUnit, historyMark, finishSession]);
+  }, [showTaskDialog, editingTaskId, editingTask, sessionKey, taskStart, constructionMode, newTaskUnit, historyMark, finishSession]);
 
   const initialFocus = useCallback(() => {
     const el = nameInputRef.current;

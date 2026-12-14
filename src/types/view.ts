@@ -17,7 +17,7 @@ export type FilterOperator =
   | 'contains' | 'startsWith' | 'between' | 'isEmpty' | 'in';
 
 export type FilterNode =
-  | { kind: 'group'; op: 'AND' | 'OR'; children: FilterNode[] }
+  | { kind: 'group'; op: 'AND' | 'OR'; children: FilterNode[]; maxWbsLevel?: number }
   | {
       kind: 'rule';
       field: FieldRef;

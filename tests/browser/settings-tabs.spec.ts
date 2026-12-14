@@ -27,7 +27,7 @@ const GROUP_SETTINGS: Record<string, string[]> = {
   appearance: ['theme', 'language', 'fontFamily', 'fontScale'],
   notation: ['dateNotation', 'timeNotation', 'dateMarkers', 'durationDisplay', 'weekStartDay'],
   timeline: ['compressNonWorkdays', 'quarterHourZoom', 'barSplitMode', 'scrollMode'],
-  workspace: ['documentChrome', 'ribbonWheel', 'autoFitColumns'],
+  workspace: ['documentChrome', 'ribbonWheel', 'autoFitColumns', 'autoSaveByDefault'],
   planning: ['constructionMode', 'autoCalc', 'taskTypes', 'mixedDayHour', 'dissolveSummaryMode'],
   houseStyle: ['houseStyle'],
   notices: ['formatNotices'],

@@ -5,7 +5,7 @@ import {
   BAR_SPLIT_MODES, DATE_MARKER_MODES, DATE_NOTATIONS, DISSOLVE_SUMMARY_MODES, DURATION_DISPLAYS, TIME_NOTATIONS, UI_FONT_FAMILIES, UI_FONT_SCALES,
 } from '@/state/slices/types';
 import {
-  saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveBarSplitMode, saveCompressNonWorkdays,
+  saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveAutoSaveByDefault, saveBarSplitMode, saveCompressNonWorkdays,
   saveConstructionMode, saveDateMarkers, saveDateNotation, saveDebugTerminalEnabled, saveDissolveSummaryMode, saveDocumentChromeStyle, saveDurationDisplay,
   saveForeignChangesQuestion, saveFormatNoticeHidden, saveHouseStyle, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
   saveTimeNotation, saveUIFontFamily, saveUIFontScale, saveZoomSettings, startTheme,
@@ -167,6 +167,11 @@ const ENTRIES: readonly SettingEntry[] = [
     kind: 'toggle', id: 'autoFitColumns', group: 'workspace', labelKey: 'settings.autoFitColumns', hintKey: 'settings.autoFitColumnsHint',
     keywordsKey: 'settings.keywords.autoFitColumns', binding: bind('autoFitColumns', saveAutoFitColumns),
     inputProps: { 'data-ops-auto-fit-columns': '' },
+  },
+  {
+    kind: 'toggle', id: 'autoSaveByDefault', group: 'workspace', labelKey: 'settings.autoSaveByDefault',
+    hintKey: 'settings.autoSaveByDefaultHint', keywordsKey: 'settings.keywords.autoSaveByDefault',
+    binding: bind('autoSaveByDefault', saveAutoSaveByDefault),
   },
 
   {

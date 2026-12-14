@@ -22,7 +22,7 @@ function canonicalJson(value: unknown): string {
 const ownNames = new Set(OWN_ATTRIBUTE_VALUES.keys());
 const schemaDefinitions = new Map<string, Record<string, unknown>>();
 function expectedSchemas(choice: SchemaChoice): Record<string, unknown> {
-  const key = `${choice.canadianGeneration}:${choice.baselineCosts}:${choice.houseStyle}`;
+  const key = JSON.stringify(choice);
   let schemas = schemaDefinitions.get(key);
   if (!schemas) schemaDefinitions.set(key, schemas = ownSchemas(ownNames, choice));
   return schemas;
@@ -41,12 +41,14 @@ export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>)
   let canadianGeneration = false;
   let baselineCosts = false;
   let houseStyle = false;
+  let contractWeeks = false;
   for (const [name, value] of attributes) {
     if (name === ATTRIBUTE.document && documentCarriesHouseStyle(value)) houseStyle = true;
+    if (name === ATTRIBUTE.document && isRecord(value) && (hasKey(value, 'showContractWeeks') || hasKey(value, 'contractStartDate'))) contractWeeks = true;
     if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;
     if (name === ATTRIBUTE.opsBaseline && baselineCarriesCosts(value)) baselineCosts = true;
   }
-  return { canadianGeneration, baselineCosts, houseStyle };
+  return { canadianGeneration, baselineCosts, houseStyle, contractWeeks };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {
