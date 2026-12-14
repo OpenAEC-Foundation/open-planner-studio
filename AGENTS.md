@@ -669,7 +669,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   task (bugs, odd behaviour, stale text or docs, wishes) gets an entry there, numbered and marked B (confirmed) or
   S (reported only); do not quietly fix it in an unrelated PR. A PR that fixes an entry removes it. Check the file
   before reporting a "new" bug.
-  Each session gets its own block of 50 knownbug numbers; allocations are listed in the Trias wiki.
+  Each session gets its own block of 50 knownbug numbers; the allocations are listed at the top of `knownbugs.md`.
 - **User-visible feature ⇒ guide** in `public/docs/{nl,en}/` plus a manifest entry (recipe
   `docs/recepten/in-app-gids.md`). You write `nl` + `en` (the sources, required), organised by Diátaxis (`kind`:
   `howto`, `uitleg`, `referentie`; the tutorials ship as an extension); the other locales come from the translation
