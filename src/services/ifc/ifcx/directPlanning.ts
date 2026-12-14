@@ -353,6 +353,8 @@ function renamed(kind: IfcObjectKind, prefix: string, ids: readonly string[], in
   return out;
 }
 
+const UNNAMED_KINDS: ReadonlySet<IfcObjectKind> = new Set(['asgn', 'bl']);
+
 type Context = { readonly project: CanonicalPlanning['project'] } | undefined;
 let lastContext: { readonly inputs: unknown; readonly context: Context } | undefined;
 
@@ -527,6 +529,6 @@ export function directPlanning(given: Given, step: StepCanonical, intended: Read
   unchanged('cal', projectCalendarId);
   for (const task of given.tasks) unchanged('task', task.id);
   planning.ifcGlobalIds = globalIds;
-  for (const [seed, globalId] of intendedGlobalIds(planning)) if (!globalIds[seed]) globalIds[seed] = globalId;
+  for (const [seed, globalId] of intendedGlobalIds(planning, UNNAMED_KINDS)) if (!globalIds[seed]) globalIds[seed] = globalId;
   return planning;
 }

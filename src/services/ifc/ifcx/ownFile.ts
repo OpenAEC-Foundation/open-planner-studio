@@ -8,7 +8,7 @@ import { attributeValueProblem } from './schemaCheck';
 import { IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import { PLANNING_NAMESPACE } from './profile';
 import type { IfcxModelReferences } from './modelReferences';
-import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument } from './projection';
+import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument, type IfcxEntry } from './projection';
 
 export type CanonicalPlanning = ImportResult & Pick<WriteIFCInput, 'minuteModelPending'>;
 
@@ -31,16 +31,23 @@ export function assertIdentity(planning: PlanningModel, globalIdOf: GlobalIdOfOb
 const isSharedAttribute = (name: string) => name.startsWith(PLANNING_NAMESPACE);
 
 function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>): IfcxWriteRefusedError | undefined {
-  const paths = new Set(document.data.map(entry => entry.path));
-  for (const entry of document.data) {
-    const attributes = Object.entries(entry.attributes);
-    for (const [name, value] of [...attributes.filter(([name]) => !isSharedAttribute(name)), ...attributes.filter(([name]) => isSharedAttribute(name))]) {
-      const problem = attributeValueProblem(entry.path, name, value, false, paths);
+  const paths = new Set<string>();
+  for (const entry of document.data) paths.add(entry.path);
+  const problemIn = (entry: IfcxEntry, shared: boolean): IfcxWriteRefusedError | undefined => {
+    const attributes: Readonly<Record<string, unknown>> = entry.attributes;
+    for (const name of Object.keys(attributes)) {
+      if (isSharedAttribute(name) !== shared) continue;
+      const problem = attributeValueProblem(entry.path, name, attributes[name], false, paths);
       if (problem) {
         const object = objectAt().get(entry.path) ?? entry.path;
         return refused([`${object}: ${name}: ${problem.detail}`], [`${name}.${problem.place.field ?? ''}`], problem.place);
       }
     }
+    return undefined;
+  };
+  for (const entry of document.data) {
+    const refusal = problemIn(entry, false) ?? problemIn(entry, true);
+    if (refusal) return refusal;
   }
   return undefined;
 }
