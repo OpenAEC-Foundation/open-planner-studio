@@ -79,7 +79,7 @@ A change takes effect immediately. There is no *Apply* button and no *Cancel*.
 
 ## House style
 
-**Default house style** — *Company*, *Address*, *Postal code*, *Town*, *Country*, *Phone*, *E-mail*, *Website* and *Logo*. Default: empty. Effect: every new project on this device gets a copy. After that the house style belongs to the project and travels with the file; a change here does not change existing projects. If the app runs embedded in a website, that website keeps the default, like your other settings. Where: [House style](settings://houseStyle). See [Setting up a house style](docs://howto-huisstijl-instellen).
+**Default house style** — *Company*, *Address*, *Postal code*, *Town*, *Country (address)*, *Phone*, *E-mail*, *Website* and *Logo*. Default: empty. Effect: every new project on this device gets a copy. After that the house style belongs to the project and travels with the file; a change here does not change existing projects. If the app runs embedded in a website, that website keeps the default, like your other settings. Where: [House style](settings://houseStyle). See [Setting up a house style](docs://howto-huisstijl-instellen).
 
 ## Notices
 

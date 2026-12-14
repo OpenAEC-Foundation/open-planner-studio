@@ -147,6 +147,8 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-rs-recalculate]').click();
   await expect(stale).toHaveCount(0);
   expect(await page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(false);
+  const lastFinish = await page.evaluate(() => window.__OPS__!.store.getState().tasks.find(t => t.name === 'Wanden metselen')!.time.scheduleFinish.slice(0, 10));
+  expect(lastFinish).toBe('2026-10-19');
 
   const calendarDays = (await page.evaluate(() => document.documentElement.lang)).startsWith('nl') ? 'Kalenderdagen' : 'Calendar days';
   const chooser = page.getByRole('dialog', { name: /^(Choose column|Kolom kiezen)$/ });
@@ -505,7 +507,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(ownPeriod).not.toBeChecked();
   await expect(ganttPeriod).toHaveCount(0);
   await ownPeriod.check();
-  await expect.poll(async () => (await saved()).period).toEqual({ preset: 'custom', from: '2026-09-07', to: '2026-10-09' });
+  await expect.poll(async () => (await saved()).period).toEqual({ preset: 'custom', from: '2026-09-07', to: lastFinish });
   const fillPeriodDay = async (which: RegExp, day: string, month: string) => {
     const parts = ganttPeriod.getByRole('group', { name: which }).getByRole('textbox');
     await parts.nth(0).fill(day);

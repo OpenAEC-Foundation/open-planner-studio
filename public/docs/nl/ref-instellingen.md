@@ -79,7 +79,7 @@ Een wijziging werkt direct. Er is geen knop *Toepassen* en geen *Annuleren*.
 
 ## Huisstijl
 
-**Standaard huisstijl** — *Bedrijf*, *Adres*, *Postcode*, *Plaats*, *Land*, *Telefoon*, *E-mail*, *Website* en *Logo*. Standaard: leeg. Effect: elk nieuw project op dit apparaat krijgt een kopie. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand; een wijziging hier verandert bestaande projecten niet. Draait de app ingebed in een website, dan bewaart die website de standaard, zoals je andere instellingen. Waar: [Huisstijl](settings://houseStyle). Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
+**Standaard huisstijl** — *Bedrijf*, *Adres*, *Postcode*, *Plaats*, *Land (adres)*, *Telefoon*, *E-mail*, *Website* en *Logo*. Standaard: leeg. Effect: elk nieuw project op dit apparaat krijgt een kopie. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand; een wijziging hier verandert bestaande projecten niet. Draait de app ingebed in een website, dan bewaart die website de standaard, zoals je andere instellingen. Waar: [Huisstijl](settings://houseStyle). Zie [Een huisstijl instellen](docs://howto-huisstijl-instellen).
 
 ## Meldingen
 

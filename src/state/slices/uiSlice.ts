@@ -206,6 +206,7 @@ export function createDefaultUI(): UIState {
     pendingSiteOpen: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
+    pendingVariantDownload: null,
     pendingPlanOnlyQuestion: null,
     pendingForeignChangesQuestion: null,
     foreignChangesQuestion: true,

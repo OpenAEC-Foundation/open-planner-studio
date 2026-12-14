@@ -34,6 +34,8 @@ Each baseline has its own colour: the active one is grey, the second cyan and th
 
 The choice belongs to the project: the app keeps it in the project file, and Ctrl+Z undoes a change. The report draws the same strip when *Show baseline overlay* is on.
 
+The *Variance report* title and its PDF name the active baseline. Adding other lines to the Gantt leaves that choice unchanged. A new task has no baseline dates. A dropped task has no current dates. Both show a dash for the variance. In the table, each variance column stays linked to the baseline named in its heading.
+
 ### Renaming a baseline
 
 Change the name in the list. The change applies immediately; you do not have to click *Save*.
