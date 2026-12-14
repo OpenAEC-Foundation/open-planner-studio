@@ -3,7 +3,7 @@ import type {
   FieldRef, FilterNode, GroupLevel, SortLevel, ViewState,
 } from '@/state/slices/types';
 import {
-  asNum, assignedResources, evaluate, resolveField, resourceNames, resourceTypeRank, resourceTypes,
+  asNum, assignedResources, evaluate, throughWbsLevel, resolveField, resourceNames, resourceTypeRank, resourceTypes,
   type FieldValue, type ViewContext,
 } from './filterEval';
 import { isLeafTask } from '@/utils/taskHierarchy';
@@ -282,10 +282,12 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
   const byId = new Map(tasks.map(t => [t.id, t]));
 
-  const selected = filter === null && !within ? null : leavesWithAncestors(
-    tasks, leaf => (filter === null || evaluate(filter, leaf, ctx)) && (!within || within(leaf)), byId);
-  const visible = { has: (id: string) => selected === null || selected.has(id) };
-  const dimmed = { get: (id: string) => filter !== null && selected?.get(id) === true };
+  const rules = filter?.kind === 'group' && !filter.children.length ? null : filter;
+  const selected = !rules && !within ? null : leavesWithAncestors(
+    tasks, leaf => (!rules || evaluate(rules, leaf, ctx)) && (!within || within(leaf)), byId);
+  const inRange = throughWbsLevel(tasks, filter);
+  const visible = { has: (id: string) => inRange(id) && (selected === null || selected.has(id)) };
+  const dimmed = { get: (id: string) => rules !== null && selected?.get(id) === true };
 
   if (group.length > 0) {
     const rows: ViewRow[] = [];

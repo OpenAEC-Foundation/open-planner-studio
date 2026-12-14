@@ -1,7 +1,7 @@
 import type { ProgressMode, Project } from '@/types/project';
 import type { RecordedSourceFormat } from '@/services/importTypes';
 import { WORK_RULES } from '@/types/workRule';
-import { BOOLEAN, enumOf, TEXT, type IfcxField, type IfcxValue } from '../fieldTable';
+import { BOOLEAN, CALENDAR_DATE, enumOf, TEXT, type IfcxField, type IfcxValue } from '../fieldTable';
 import { enumOfTable, passthroughField } from './passthroughFields';
 import type { DocumentReadTarget, DocumentWriteSource } from './documentTargets';
 
@@ -16,7 +16,13 @@ function projectField<K extends keyof Project>(key: K, value: IfcxValue): Docume
   );
 }
 
+export const CONTRACT_WEEK_FIELDS = [
+  projectField('showContractWeeks', BOOLEAN),
+  projectField('contractStartDate', CALENDAR_DATE),
+];
+
 export const PROJECT_SETTINGS_FIELDS: readonly DocumentField[] = [
+  ...CONTRACT_WEEK_FIELDS,
   projectField('progressMode', enumOfTable(PROGRESS_MODES)),
   projectField('defaultWorkRule', enumOf(WORK_RULES)),
   projectField('companyId', TEXT),
@@ -31,5 +37,5 @@ export const PROJECT_SETTINGS_FIELDS: readonly DocumentField[] = [
 ];
 
 export const PROJECT_SETTINGS_KEYS_CARRIED: readonly (keyof Project)[] = [
-  'progressMode', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode', 'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'showContractWeeks', 'contractStartDate', 'progressMode', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode', 'dependentProjectsFolder', 'anchorsFromOpenDocuments',
 ];

@@ -207,6 +207,7 @@ export function createDefaultUI(): UIState {
     pendingCsvColumns: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
+    pendingVariantDownload: null,
     pendingPlanOnlyQuestion: null,
     pendingForeignChangesQuestion: null,
     foreignChangesQuestion: true,

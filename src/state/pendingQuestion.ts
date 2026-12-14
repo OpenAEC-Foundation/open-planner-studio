@@ -2,6 +2,7 @@ import { setCsvColumnAsker, type CsvColumnQuestion, type CsvColumnsAnswer } from
 import { useAppStore } from '@/state/appStore';
 import type { ActualStartQuestionItem, ActualStartQuestionRequest } from './slices/types';
 import type { TightAnchor } from '@/engine/dependentProjects';
+import { setVariantDownloadAsker } from './planVariant';
 import { setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import {
   setIfcSchemaAsker, type IfcSchemaAnswer, type IfcSchemaQuestion,
@@ -108,6 +109,20 @@ defineQuestionKind<TightAnchor[]>('dependentAnchor', {
   hide: () => useAppStore.getState().setUI({ pendingDependentAnchorWarning: null }),
   cancel: false,
 });
+
+defineQuestionKind<string>('variantDownload', {
+  show: file => useAppStore.getState().setUI({ pendingVariantDownload: file }),
+  hide: () => useAppStore.getState().setUI({ pendingVariantDownload: null }),
+  cancel: false,
+});
+
+export function installVariantDownloadAsker(): void {
+  setVariantDownloadAsker(file => askQuestion<boolean>('variantDownload', file));
+}
+
+export function answerVariantDownload(confirmed: boolean): void {
+  answerQuestion('variantDownload', confirmed);
+}
 
 defineQuestionKind<PlanOnlyReason>('planOnly', {
   show: (payload) => useAppStore.getState().setUI({ pendingPlanOnlyQuestion: payload }),

@@ -32,7 +32,9 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **Start Date** — the start of the project. Default: in *New project* today. What the field does is below under *What the start date does*.
 
-**End Date** — the planned end of the project. Default: empty. Effect: a piece of information, not a requirement: the app does not plan towards this date. It appears in the header of a report and in exports, and determines up to which year the holidays are generated. Only for a Primavera file with the setting *Calculate float up to the project finish date* (see [Calculation options and conventions](docs://ref-rekenopties-en-conventies)) does the float calculation run up to this date.
+**End Date** — your target finish. This field is blank by default. You can enter a contractual date to check the schedule. The app does not enforce that date. It appears in the header of a report and in exports, and determines up to which year the holidays are generated. Only for a Primavera file with the setting *Calculate float up to the project finish date* (see [Calculation options and conventions](docs://ref-rekenopties-en-conventies)) does the float calculation run up to this date.
+
+**Show contract weeks** is off by default. Turn it on to see contract weeks below calendar weeks in the Gantt chart and Gantt printout, including the PDF. The week containing the **Contract start date** is C1. Week boundaries follow your first day of the week and numbering continues across years. **Follow project start** is on by default, so C1 moves when the project start changes. Turn it off to choose a fixed contract start date. Changing this date leaves the tasks in place.
 
 **Default measure for new tasks** — Choose from *Day measure* and *Hour measure*. Default: *Day measure*. With the profile *Primavera P6* or *Microsoft Project* it is fixed on *Hour measure*. Effect: see [Plan a task in hours](docs://howto-taak-in-uren-plannen).
 
@@ -57,6 +59,17 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 **Shift** — Choose from *Day shift*, *2 shifts*, *3 shifts* and *24/7*. Default: *Day shift*. Effect: *Day shift* leaves the standard calendar as it is, an ordinary day calendar from Monday to Friday. The other three put working-time blocks on the project's calendar, like the buttons with the same name in the *Calendars* window. Which times those are is in [Setting working times](docs://howto-werktijden-instellen).
 
 **Holiday set** — which days off the project calendar gets. At *Country* you choose *Netherlands* (default), *Germany*, *Belgium*, *France*, *United Kingdom*, *Austria*, *Switzerland*, *United States*, *Canada*, *Bolivia*, *Spain*, *Italy*, *Poland*, *Portugal*, *Czechia*, *Sweden*, *Denmark*, *Norway*, *Finland*, *No holidays* or *Custom…*. If the country has regions, a drop-down *Region* is added. For the Netherlands you also choose, if *Enable construction mode* is on, the *Construction holiday*: *None* (default), *North*, *Central* or *South*. Below it is a line like *36 holidays, 2025–2029*, which you expand for the list. The years run from the year before the start date to the year after the end date, or to three years after the start year if there is no end date. *Custom…* gives a calendar without holidays and opens the *Calendars* window straight after creating, so you can fill them in yourself. The project calendar is called *Bouwkalender NL*, or *Standaardkalender* if *Enable construction mode* is off; the choice is then also *No holidays*. How the generator works is in [Generating holidays and the construction holiday](docs://howto-feestdagen-genereren).
+
+## Working back from the end date
+
+If you only know when you need to deliver, clear **Start Date** in **New project**, enter the **End Date** and click **Create**. The project start stays blank. New tasks temporarily start on the end date you entered so you can see them on the timeline.
+
+Enter tasks, durations, calendars and links. Then open **Project settings** and click **Calculate backwards**. Once a task has a duration, the app works back from the end of the working day on the project calendar. It checks the proposal by scheduling a copy forwards, including lag, task calendars and constraints. You can see which tasks drive the finish.
+
+- **Use this start date** fills in the proposed day on the form. Click **Apply** to move provisional task dates and recalculate. You can undo this in one step. Choose the start while the new project is open, before recording progress. After reopening, a blank project start stays blank. You can then only check the end date. New tasks default to today again if the project start is blank.
+- **Existing schedule** — enter an end date and click **Check end date**. You can also check a schedule containing only milestones. If a constraint or link conflicts with the schedule, you see the calculated finish and the affected task. The check uses the current inputs, including changes since F5. It leaves tasks, constraints, actual dates and calculation options untouched. The project calendar determines the difference in working days. Existing levelling delays count. The app does not run resource levelling or guarantee availability.
+
+For example, on a Monday to Friday calendar, fitting a deck takes three working days followed by two days of testing. To deliver on Friday 5 March 2027, start by Monday 1 March. If the crane cannot start until Tuesday 2 March, testing finishes on Monday 8 March, one working day late.
 
 ## What the start date does
 

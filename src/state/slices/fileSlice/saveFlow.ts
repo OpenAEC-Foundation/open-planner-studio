@@ -31,12 +31,13 @@ import { capturedTargetReaders, type TargetReaders } from '@/services/fileAccess
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { changeSaving, clearChangedOnDisk, documentContentOf, ifcxSaveRevisionOf, sameDocumentContent, stampSaved, type DocumentContentRef } from '../../documentSaveState';
 import { otherDocumentAutoSaveQuestion, saveQuestionOpen } from '@/state/blockingDialogs';
-import { askIfcSchema, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
+import { askIfcSchema, ifcSchemaBlocksSilentWrite, ifcSchemaQuestionFor } from '@/services/ifc/ifcSchemaQuestion';
 import { tightAnchorsIfSaved } from '../../dependentCandidates';
 import { askDependentAnchors } from '../../dependentAnchorQuestion';
 import { applyIfcSchemaChoice } from '../../ifcSchemaChoice';
 import { browserSaveNotice } from '../../browserSaveNotice';
-import { basename, ensureExtension } from '@/utils/filePath';
+import { basename, ensureExtension, stripExtension } from '@/utils/filePath';
+import { generateId } from '@/utils/id';
 import {
   documentFileFilters, fileNameWithFormat, formatOfName, IFCX_NAME_MISMATCH_NOTICE, ifcxInputWithoutXerArchive, nameFitsFormat, nameWithFormat,
   saveAsFileFilters, type DocumentFileFormat,
@@ -62,6 +63,7 @@ import type { FileSlice } from './index';
 import type { AppState } from '../../appStore';
 import type { NotifyInput } from '../types';
 import { clearDocumentKnownTargetFingerprint, clearDocumentPayloadDirty, type TargetFingerprint } from '../../documentContract';
+import { activeVariant, askVariantDownload, rememberSavedOrigin } from '../../planVariant';
 import { unchangedDocument } from '../../documentVersion';
 import { afterSourceSettled, untilSourceSettled } from '../../documentSource';
 
@@ -70,6 +72,17 @@ export type FileSaveFlow = Pick<FileSlice,
   'saveFile' | 'saveDocumentBackup' | 'saveFileForDocument' | 'saveFileAs' | 'confirmForeignChangesWrite' | 'commitSavedDocument'
   | 'settleFingerprintAfterExport' | 'forgetKnownTargetFingerprint' | 'recordLiteralCalendarsWritten'
 >;
+
+function boundedCopyName(base: string, format: DocumentFileFormat): string {
+  const suffix = isTauri() ? '' : ` - ${generateId()}`;
+  const name = fileNameWithFormat(base + suffix, format);
+  const encoder = new TextEncoder();
+  const limit = 240;
+  if (encoder.encode(name).length <= limit) return name;
+  const ending = '…' + Array.from(name).slice(-32 - suffix.length).join('');
+  const budget = new Uint8Array(limit - encoder.encode(ending).length);
+  return name.slice(0, encoder.encodeInto(name, budget).read) + ending;
+}
 
 export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
@@ -256,6 +269,25 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     // (`saveDataDialog`, #804 stap 6: met de bytes van de worker).
     if (picked) return saveDataToPath(picked.path, write.prepared ? write.prepared.bytes : writerData(write), options);
     const filters = documentFileFilters(attemptFormat(snapshot));
+    if (!isTauri() && activeVariant(snapshot)) {
+      const format = attemptFormat(snapshot);
+      const base = stripExtension(saveTargetRef(snapshot) ? name : proposedPlanName(snapshot, format));
+      const copy = await saveNewBytesDialog(boundedCopyName(base, format), writeBytes(write), filters, options);
+      if (copy?.viaDownload && saveTargetRef(snapshot)) {
+        get().notify(downloadCopyNotice(copy.name));
+        notifyWritten(write.prepared, () => copy.name, true);
+        return null;
+      }
+      if (copy?.viaDownload) {
+        const unchanged = unchangedDocument(snapshot, snapshot.activeDocumentId);
+        if (!(await askVariantDownload(copy.name))) return null;
+        if (!unchanged(get())) {
+          get().notify(SAVE_CHANGED_NOTICE);
+          return null;
+        }
+      }
+      return copy;
+    }
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
     if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
@@ -566,6 +598,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (unchanged) clearDocumentPayloadDirty(state, documentId);
     });
     if (prepared && saveSourceForDocument(get(), documentId)?.ifcSource === prepared.source) {
+      rememberSavedOrigin(savedSource.ifcSource, prepared.source);
       runtime.ifcSaveCompute?.finishRename?.(documentId, prepared.source);
     }
     const refs = savedSource.ifcxReferences;
@@ -844,7 +877,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         : commitSavedDocument(snapshotContent(state), state, localDestination(outcome, format), write.prepared, false, fingerprint);
       if (!sameDocumentContent(get(), snapshotContent(state))) return false;
       await pushRecent(outcome.ref, outcome.name);
-      if (!isTauri() && (!handleWriteFailed || outcome.viaDownload)) {
+      if (!isTauri() && !activeVariant(state) && (!handleWriteFailed || outcome.viaDownload)) {
         const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
         if (notice) get().notify(notice);
       }
@@ -948,7 +981,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (!sameDocumentContent(get(), snapshotContent(state))) return;
       await pushRecent(outcome.ref, outcome.name);
-      noticeIfDownloaded(outcome);
+      if (!activeVariant(state)) noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {
         notifySiteSaveError(err, siteName);
@@ -979,7 +1012,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       };
       if (refuseForeignDocumentWrite(state)) return null;
       const format = state.fileFormat;
-      if (state.xerArchiveIssue || state.ifcUnreadableJson?.length || ifcSchemaQuestionFor(state.project, state.ifcSource)
+      if (state.xerArchiveIssue || state.ifcUnreadableJson?.length || ifcSchemaBlocksSilentWrite(state.project, state.ifcSource)
         || (format === 'ifcx' ? carriesXerImport(state) || hasForeignContent(state.ifcSource) : state.ifcxReferences)) {
         notifyUnperformedSave(state);
         return null;
@@ -994,7 +1027,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           return null;
         }
         const check = documentTargetCheck(state, write, false, { openDocumentsExcept: null });
-        const name = fileNameWithFormat(suggestedFileBase(state) + ' - backup', format);
+        const name = boundedCopyName(suggestedFileBase(state) + ' - backup', format);
         const saved = await saveNewBytesDialog(name, writeBytes(write), documentFileFilters(format), {
           refuseTarget: async target => stale() || await check(target) || stale(),
           refuseDownload: stale, refuseBeforePlace: stale,

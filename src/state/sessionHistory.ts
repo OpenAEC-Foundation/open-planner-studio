@@ -1,4 +1,5 @@
 import { isDraft, original } from 'immer';
+import type { FinishSeed } from './documentSaveState';
 import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import type { LayoutOverlays, ViewState } from '@/types/view';
@@ -73,6 +74,7 @@ export type SessionHistoryDelta =
       before: Snapshot;
       after: Snapshot;
       nonEdit?: true;
+      finishSeed?: FinishSeed;
     }
   | {
       kind: 'document-view';
@@ -111,6 +113,7 @@ type MaterializedHistoryTarget =
       kind: 'document-data';
       documentId: string;
       snapshot: Snapshot;
+      finishSeed?: FinishSeed | null;
       viewRows: ViewRow[];
       resourceLoadResult: ResourceLoadResult | null;
       isDirty: true;
@@ -158,6 +161,7 @@ export function materializeHistoryTarget(
       kind: 'document-data',
       documentId: delta.documentId,
       snapshot,
+      ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
       viewRows: deriveViewRows(isolated),
       resourceLoadResult: computeReliableResourceLoad(
         isolated.cpmResult,
@@ -395,7 +399,14 @@ export function recordSessionHistoryDeltas(
     sequence,
     label: label.trim() || 'Wijziging',
     state: 'applied',
-    deltas: deltas as [SessionHistoryDelta, ...SessionHistoryDelta[]],
+    deltas: deltas.map(delta => {
+      if (delta.kind !== 'document-data' || delta.before.project.startDate || !delta.after.project.startDate) return delta;
+      const entry = state.documents.find(d => d.id === delta.documentId);
+      if (!entry?.finishSeed) return delta;
+      const finishSeed = entry.finishSeed;
+      delete entry.finishSeed;
+      return { ...delta, finishSeed };
+    }) as [SessionHistoryDelta, ...SessionHistoryDelta[]],
     ...(sessionKey ? { sessionKey } : {}),
   };
   state.historyEvents = appendSessionHistoryEvent(state.historyEvents, event);
