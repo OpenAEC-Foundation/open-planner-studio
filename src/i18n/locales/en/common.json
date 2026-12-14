@@ -107,6 +107,7 @@
     "recoveryHoldBlocked": "Recovery could not be deferred. Existing recovery copies are kept. Save new work manually and reload this page to see the recovery copies again.",
     "recoverySessionPaused": "Crash recovery is paused because this tab could not establish its own recovery session. Existing recovery copies are kept. Save your work manually. Use Save As for an IFC with a building model.",
     "recoveryReadFailed": "Recovered file could not be read",
+    "recoverySavedAfter": "{{file}} was saved after the last recovery point. Recovery does not offer that older state; open the file to continue.",
     "recoveryRestoreFailed": "Restore failed",
     "hostSettingsUnavailable": "The site settings did not load. Settings you change in this session will not be saved.",
     "hostThemeUntilRestart": "This theme applies until you restart the planner. After that, the planner follows the SuperCloud theme again.",
