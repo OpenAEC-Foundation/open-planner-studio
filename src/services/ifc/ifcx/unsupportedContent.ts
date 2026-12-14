@@ -14,8 +14,9 @@ export function unsupportedContent(model: WriteIFCInput): UnsupportedContent[] {
     for (const carried of node.objectKeys) {
       const keys = new Set(carried.keys);
       for (const [label, instance] of carried.instances(model)) {
-        for (const [key, value] of Object.entries(instance)) {
-          if (keys.has(key) || !carriesValue(value)) continue;
+        const record = instance as Readonly<Record<string, unknown>>;
+        for (const key of Object.keys(record)) {
+          if (keys.has(key) || !carriesValue(record[key])) continue;
           const field = `${carried.object}.${key}`;
           const objects = found.get(field) ?? [];
           if (!objects.includes(label)) objects.push(label);
