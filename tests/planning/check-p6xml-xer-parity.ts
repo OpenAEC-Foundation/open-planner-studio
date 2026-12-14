@@ -24,6 +24,8 @@ import { readP6XML } from '@/services/p6/p6xmlReader';
 import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import { isMultiDocumentImport, type ImportResult } from '@/services/importTypes';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { OPS_DURATION_UNIT_NAME } from '@/services/xmlInterchange';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { solveInputFor } from '@/engine/scheduler/solveInput';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
@@ -260,6 +262,73 @@ for (const variant of VARIANTS) {
     doc.project = { ...doc.project, schedulingProfile: builtInProfile('p6') };
     differingTotal += compare(file, doc);
   }
+}
+
+{
+  const source = synthetic({}, 'RETAINED_LOGIC');
+  const xml = xmlText(source);
+  const withDates = (stop: string, resume: string) => xml.replace(/<Activity>([\s\S]*?)<\/Activity>/g,
+    whole => whole.includes('<Id>A</Id>')
+      ? whole.replace('</Activity>', `<SuspendDate>${stop}</SuspendDate><ResumeDate>${resume}</ResumeDate></Activity>`) : whole);
+  const readFirst = (stop: string, resume: string) => readP6XML(withDates(stop, resume)).tasks.find(t => t.wbsCode === 'A')!;
+  const valid = readFirst('2026-03-03T10:15:00', '2026-03-05T14:30:00');
+  eq('621 bronmomenten met P6-opt-in', [valid.time.stop, valid.time.resume, valid.p6SuspendResume],
+    ['2026-03-03T10:15', '2026-03-05T14:30', true]);
+  const reversed = readFirst('2026-03-05T14:30:00', '2026-03-03T10:15:00');
+  eq('621 omgekeerde datums activeren P6 niet', [reversed.time.stop, reversed.time.resume, reversed.p6SuspendResume],
+    ['2026-03-05T14:30', '2026-03-03T10:15', undefined]);
+  const reversedWithinMinute = readFirst('2026-03-03T12:00:45', '2026-03-03T12:00:10');
+  eq('621 bronvolgorde blijft bepalend bij gelijke opgeslagen minuten',
+    [reversedWithinMinute.time.stop, reversedWithinMinute.time.resume, reversedWithinMinute.p6SuspendResume],
+    ['2026-03-03T12:00', '2026-03-03T12:00', undefined]);
+  const partial = readFirst('2026-03-03', 'ongeldig');
+  eq('621 onleesbaar einde wordt niet verzonnen', [partial.time.stop, partial.time.resume, partial.p6SuspendResume],
+    ['2026-03-03', undefined, undefined]);
+
+  const placeholder = '2000-01-01T00:00:00';
+  const notStarted = withDates(placeholder, placeholder)
+    .replace(`<Title>${OPS_DURATION_UNIT_NAME}</Title>`, '<Title>External duration unit</Title>')
+    .replace(/<Activity>([\s\S]*?)<\/Activity>/g, whole => whole.includes('<Id>A</Id>')
+      ? whole.replace(/<Status>[^<]*<\/Status>/, '<Status>Not Started</Status>')
+        .replace(/<Actual(?:Start|Finish)Date>[^<]*<\/Actual(?:Start|Finish)Date>/g, '')
+        .replace('</Activity>', `<ActualStartDate>${placeholder}</ActualStartDate><ActualFinishDate>${placeholder}</ActualFinishDate></Activity>`)
+      : whole);
+  const opened = openXml(notStarted);
+  eq('621 XML met vuldatums rekent', solve(opened), undefined);
+  const ifc = writeIFC({ ...opened, resourceCalendars: opened.calendars });
+  const reopened = readIFC(ifc).tasks.find(t => t.wbsCode === 'A')!;
+  eq('621 niet-gestarte taak krijgt geen onderbreking in opgeslagen IFC',
+    [reopened.time.stop, reopened.time.resume], [undefined, undefined]);
+  eq('621 geen vuldatum geschreven in IFC', ifc.includes('2000-01-01T00:00'), false);
+}
+
+{
+  const source = synthetic({}, 'RETAINED_LOGIC');
+  source.calendar = withWorkBlocks(source.calendar);
+  const running = source.tasks.find(t => t.wbsCode === 'B')!;
+  running.p6ProjectId = 'P1';
+  running.p6SuspendResume = true;
+  running.time.stop = '2026-03-10T12:00';
+  running.time.resume = '2026-03-18T09:00';
+  source.tasks = [running];
+  source.sequences = [];
+  source.calendars = [];
+  const xml = xmlText(source).replace(/<Activity>([\s\S]*?)<\/Activity>/g, whole =>
+    whole.includes('<Id>B</Id>') ? whole.replace('</Activity>',
+      '<SuspendDate>2026-03-10T12:00:00</SuspendDate><ResumeDate>2026-03-18T09:00:00</ResumeDate></Activity>') : whole);
+  const x = openXer(xerText(source));
+  const p = openXml(xml);
+  const pTask = p.tasks.find(t => t.wbsCode === 'B')!;
+  const xTask = x.tasks.find(t => t.wbsCode === 'B')!;
+  eq('621 beide formaten lezen dezelfde onderbreking',
+    [pTask.time.stop, pTask.time.resume, pTask.p6SuspendResume],
+    [xTask.time.stop, xTask.time.resume, xTask.p6SuspendResume]);
+  eq('621 XER met onderbreking rekent', solve(x), undefined);
+  eq('621 XML met onderbreking rekent', solve(p), undefined);
+  eq('621 XER en XML geven dezelfde geplande taakuitkomst', schedule(p).get('B'), schedule(x).get('B'));
+  const noResume = openXml(xml.replace('<ResumeDate>2026-03-18T09:00:00</ResumeDate>', ''));
+  eq('621 XML zonder volledig paar rekent', solve(noResume), undefined);
+  eq('621 onderbreking beïnvloedt de taakuitkomst', schedule(p).get('B') === schedule(noResume).get('B'), false);
 }
 
 // ── P3: P6-eigen waarden in <ScheduleOptions> ↔ XER-tokens ──────────────────────────────────────
