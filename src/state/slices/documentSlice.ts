@@ -3,7 +3,7 @@ import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, 
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
-import { documentContentOf, type DocumentContentRef, type DocumentSaveState } from '../documentSaveState';
+import { documentContentOf, type DocumentContentRef, type DocumentSaveState, type FinishSeed } from '../documentSaveState';
 import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
 import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
@@ -65,6 +65,7 @@ interface DocumentEntry {
   pendingWorkRuleSettle?: CalendarLibrarySettle;
   saveState?: DocumentSaveState;
   content?: number;
+  finishSeed?: FinishSeed;
   changedOnDisk?: true;
   sourceScan?: SourceScan;
   variant?: VariantLink;

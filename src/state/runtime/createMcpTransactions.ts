@@ -1,3 +1,4 @@
+import { newTaskStart, rememberProvisionalStart } from '../finishAdvice';
 import { errorText } from '@/utils/errors';
 import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
@@ -114,7 +115,7 @@ function createMcpDraft(
   addTask(partial: Partial<Task> & { name: string }): string {
     const id = generateId('task');
     store.setState((s) => {
-      const now = s.project.startDate || localTodayIso();
+      const now = newTaskStart(s) || localTodayIso();
       const parentId = partial.parentId ?? null;
       const parentTask = parentId !== null ? s.tasks.find((t) => t.id === parentId) : undefined;
       if (parentId !== null && !parentTask) {
@@ -131,7 +132,9 @@ function createMcpDraft(
       seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, resolveCalendar(task.calendarId, s.calendars, s.calendar));
       if (partial.workRule !== undefined) s.taskTypesVisible = true;
 
-      s.tasks.push(normalizeTaskDates(task, s));
+      const normalized = normalizeTaskDates(task, s);
+      rememberProvisionalStart(s, normalized, partial.time?.scheduleStart);
+      s.tasks.push(normalized);
       if (parentId) attachToParent(s.tasks, id, parentId);
 
       if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, [id]);

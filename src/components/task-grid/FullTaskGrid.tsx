@@ -64,6 +64,7 @@ import { varianceWorkDays } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
 import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
+import { newTaskStart } from '@/state/finishAdvice';
 import { newRowNames, newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
 import { requestRelationAssign } from '@/state/relationActions';
 import {
@@ -374,9 +375,10 @@ export function TaskGridSurface({
   // De spookregel onderaan (review 2026-10-06, punt 1; zie `engine/taskGrid/ghostRow.ts`). Alleen
   // in de boomweergave: daar is "onderaan" ook de plek waar de nieuwe taak landt.
   const showGhostRow = hasGhostRow(view);
+  const initialStart = useAppStore(newTaskStart);
   const ghostTask = useMemo<Task>(
-    () => newRowTemplate({ calendar, constructionMode, project, tasks, viewRows }),
-    [calendar, constructionMode, project, tasks, viewRows],
+    () => newRowTemplate({ calendar, constructionMode, project: { ...project, startDate: initialStart }, tasks, viewRows }),
+    [calendar, constructionMode, project, initialStart, tasks, viewRows],
   );
   const gridRows = useMemo(
     () => (showGhostRow ? appendGhostRow(viewRows, ghostTask) : viewRows),

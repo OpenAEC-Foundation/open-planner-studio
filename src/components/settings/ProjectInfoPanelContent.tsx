@@ -9,6 +9,7 @@ import { DateTextInput } from '@/components/common/DateTextInput';
 import { localTodayIso } from '@/utils/dateUtils';
 import { PROJECT_TEMPLATES, templatePhases, buildGeneratedCalendar, type TemplateKey } from '@/utils/projectTemplates';
 import { CalendarGeneratorFields } from '@/components/dialogs/CalendarGeneratorFields';
+import { ProjectFinishAdvice } from './ProjectFinishAdvice';
 import { SchedulingProfileSection } from '@/components/settings/SchedulingProfileSection';
 import { hasValidProfileName, sameSettings, type SchedulingSettingsDraft } from '@/state/schedulingProfileDraft';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
@@ -91,8 +92,11 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const [showContractWeeks, setShowContractWeeks] = useState(!isNew && !!project.showContractWeeks);
     const [contractStartDate, setContractStartDate] = useState(isNew ? '' : project.contractStartDate ?? '');
     const [contractDateValid, setContractDateValid] = useState(true);
-    const [draftRevision, setDraftRevision] = useState(0);
     const [endDate, setEndDate] = useState(isNew ? '' : project.endDate);
+    const [draftRevision, setDraftRevision] = useState(0);
+    const [startReset, setStartReset] = useState(0);
+    const [validStart, setValidStart] = useState(true);
+    const [validEnd, setValidEnd] = useState(true);
     const [defaultTaskDurationUnit, setDefaultTaskDurationUnit] = useState<'days' | 'hours'>(
       isNew ? 'days' : (project.defaultTaskDurationUnit ?? 'days'),
     );
@@ -138,6 +142,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       setLogo(p.logo);
       setStartDate(p.startDate);
       setEndDate(p.endDate);
+      setValidStart(true);
+      setValidEnd(true);
       setShowContractWeeks(!!p.showContractWeeks);
       setContractStartDate(p.contractStartDate ?? '');
       setContractDateValid(true);
@@ -223,14 +229,15 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       metaSetters, resetDraftFromProject]);
 
 
-    const calSpan = useMemo(() => computeGenerateSpan(startDate, endDate || undefined), [startDate, endDate]);
+    const calSpan = useMemo(() => computeGenerateSpan(startDate || endDate, endDate || undefined), [startDate, endDate]);
 
     const invalidContractDate = showContractWeeks && !!contractStartDate && !contractDateValid;
-    const draftValid = hasValidProfileName(scheduling.profile) && !invalidContractDate;
+    const draftValid = hasValidProfileName(scheduling.profile) && validStart && validEnd && !invalidContractDate
+      && (!isNew || !!startDate || !!endDate);
     useEffect(() => { onValidityChange?.(draftValid); }, [draftValid, onValidityChange]);
 
     const dirty = !isNew && (
-      invalidContractDate || Object.keys(projectInfoPatch(project, draftMeta)).length > 0
+      !validStart || !validEnd || invalidContractDate || Object.keys(projectInfoPatch(project, draftMeta)).length > 0
       || (calcTouched && !sameSettings({ profile: project.schedulingProfile, options: project.schedulingOptions }, scheduling))
       || pendingNewCompany
       || (companyTouched && linkedCompanyId !== (project.companyId ?? ''))
@@ -469,16 +476,34 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </details>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div key={draftRevision} className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
             <label className="text-text-secondary font-medium">{tMenu('projectInfo.startDate')}</label>
-            <DateTextInput value={startDate} onCommit={setStartDate} className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.startDate')} />
+            <div className="flex items-center gap-1">
+              <DateTextInput key={startReset} value={startDate} onCommit={setStartDate} onDraftValidChange={setValidStart}
+                className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.startDate')} />
+              {isNew && (
+                <button type="button" className="p-1 hover:bg-surface-hover rounded-[6px] shrink-0 disabled:opacity-50" disabled={!startDate && validStart}
+                  title={tMenu('projectInfo.finish.clear')} aria-label={tMenu('projectInfo.finish.clear')}
+                  onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}
+                  onClick={() => { setStartDate(''); setStartReset(n => n + 1); }}>
+                  <Icon id="ui.close" size={14} />
+                </button>
+              )}
+            </div>
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-text-secondary font-medium">{tMenu('projectInfo.endDate')}</label>
-            <DateTextInput value={endDate} onCommit={setEndDate} className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.endDate')} />
+            <DateTextInput value={endDate} onCommit={setEndDate} onDraftValidChange={setValidEnd} className={inputCls} commitMode="live" ariaLabel={tMenu('projectInfo.endDate')} />
           </div>
         </div>
+
+        {isNew && <p className="settings-hint">{tMenu('projectInfo.finish.wizard')}</p>}
+        {endDate && validEnd && <p className="settings-hint">{tMenu('projectInfo.finish.target')}</p>}
+        {!isNew && endDate && validStart && validEnd && (
+          <ProjectFinishAdvice startDate={startDate} endDate={endDate} onChoose={setStartDate}
+            settingsChanged={!sameSettings(storeScheduling, scheduling) || defaultWorkRule !== storeMeta.defaultWorkRule} />
+        )}
 
         <div className="flex flex-col gap-2">
           <label className="flex items-center gap-1.5">
