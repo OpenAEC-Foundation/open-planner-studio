@@ -27,6 +27,7 @@ grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentati
 - IFCX is no longer experimental: opening and saving `.ifcx` schedules and choosing IFC or IFCX in desktop *Save As* work without the former *Open and save IFCX* setting.
 - Baseline variance is now measured in working time on the project calendar and shown in work days with one decimal, in the task table, the Variance report and its PDF, and MCP. Three hours later on the same day is +0.4 at 8 hours per day; a finish that moves from Friday 16:00 to Monday 07:00 is 0. The Variance report title and PDF name the active baseline.
 - Report figures: phase and report progress weigh tasks by their exact duration, and *Planned* in the Progress report and the progress curve counts working time within the day on every calendar. *Actual* in the progress curve uses the same measure as *Planned*.
+- A phase whose duration is calculated from its tasks now shows that duration in the project's *Default measure for new tasks* (hours under the P6 and MSP profiles), in the *Duration* and *Remaining* columns, the Properties panel, the tooltip and the print: with the day measure, 22 working hours on an 8-hour calendar show as `2.75d`. The app converts with the working time per day of the project calendar, with 24 hours per day for a phase in elapsed time, and with the phase's own calendar for a duration recorded in the file in *Dates as recorded*. Only the display changes; dates, float and the saved file stay the same. Manually scheduled phases and hammocks keep their own unit, and the WBS summary shows phases in work days.
 - Assignment units are called *Units* everywhere, including the PDF export and the *Assign* window, and the *Units* column shrinks to the width its values need before assignment columns are dropped.
 - Several export notices now stay together in one notice, so extra information no longer pushes the loss report and its *Read more* link away.
 - In the Gantt report, company, author and contact details come from the project and are edited in *Project settings*; the separate *Company name in the header* field is gone.
@@ -52,6 +53,7 @@ grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentati
 - New guide *Setting up a house style*.
 - *Working with several projects at once* explains variants, *New project and Project settings* covers working back from the end date, contract weeks and the house style, and *Making and printing a report* and *Report types* describe the new header and footer, *By WBS level* and planned cost.
 - *Adding tasks and milestones*, *Plan a task in hours*, *Turning on AutoSave*, *Dragging, panning and zooming in the Gantt*, *Using the occupancy overview* and *Updating the app* describe the new routes; the IFCX passages no longer refer to an experimental setting.
+- *Plan a task in hours*, *App settings*, *Table columns* and *New project and Project settings* explain in which measure a calculated phase shows its duration.
 
 ## v2026.50.0 — 2026-12-07
 
