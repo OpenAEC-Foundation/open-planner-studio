@@ -36,7 +36,7 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **Show contract weeks** is off by default. Turn it on to see contract weeks below calendar weeks in the Gantt chart and Gantt printout, including the PDF. The week containing the **Contract start date** is C1. Week boundaries follow your first day of the week and numbering continues across years. **Follow project start** is on by default, so C1 moves when the project start changes. Turn it off to choose a fixed contract start date. Changing this date leaves the tasks in place.
 
-**Default measure for new tasks** — Choose from *Day measure* and *Hour measure*. Default: *Day measure*. With the profile *Primavera P6* or *Microsoft Project* it is fixed on *Hour measure*. Effect: see [Plan a task in hours](docs://howto-taak-in-uren-plannen).
+**Default measure for new tasks** — Choose from *Day measure* and *Hour measure*. Default: *Day measure*. With the profile *Primavera P6* or *Microsoft Project* it is fixed on *Hour measure*. Effect: new tasks get this measure, and a calculated phase shows its duration in it; see [Plan a task in hours](docs://howto-taak-in-uren-plannen).
 
 **Calculation profile and options** — in *Project settings* the whole block, in *New project* only the drop-down *Calculation profile* with *Primavera P6*, *Microsoft Project* and *Open Planner Studio*. Default: *Open Planner Studio*. Choosing a profile also sets the default options of that profile. See [Calculation options and conventions](docs://ref-rekenopties-en-conventies).
 
