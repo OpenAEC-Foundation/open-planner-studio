@@ -1436,9 +1436,9 @@ function parseSequenceType(s: string): SequenceType {
 }
 
 function headerCompany(content: string, literal: boolean): string {
-  const old = recognizeOldOwnHeader(content);
-  if (old && old !== 'main') {
-    const [start, end] = old.fields[2];
+  const legacyHeader = recognizeOldOwnHeader(content);
+  if (legacyHeader && typeof legacyHeader === 'object') {
+    const [start, end] = legacyHeader.fields[2];
     return content.slice(start, end);
   }
   const data = indexOfDataSection(content, literal);
