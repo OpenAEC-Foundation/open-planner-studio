@@ -24,6 +24,7 @@ interface ReadFormat {
 export interface FormatReadOptions {
   ifcBytes?: boolean;
   fingerprintIfc?: boolean;
+  preferProjectOwner?: boolean;
   deferForeignScan?: boolean;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
@@ -100,7 +101,10 @@ export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '', labels);
+    if (!opts?.ifcBytes) {
+      const text = opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '';
+      return readIFCWithXerReconstruction(text, labels, { preferProjectOwner: opts?.preferProjectOwner });
+    }
     return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };

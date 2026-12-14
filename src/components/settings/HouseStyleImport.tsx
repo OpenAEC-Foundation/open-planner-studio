@@ -11,7 +11,7 @@ type Preview = { name: string; style: HouseStyle };
 type ImportStatus = 'reading' | 'noStyle' | 'unreadableStyle';
 
 async function chooseHouseStyle(): Promise<Preview | null> {
-  const options = { fingerprintIfc: true };
+  const options = { fingerprintIfc: true, preferProjectOwner: true };
   const file = await openFileDialog([{ name: 'IFC / IFCX', extensions: ['ifc', 'ifcx'] }], { binaryExtensions: binaryExtensions(options) });
   if (!file) return null;
   if (!/\.ifcx?$/i.test(file.name)) throw new Error('IFC / IFCX');

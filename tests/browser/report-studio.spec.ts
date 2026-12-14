@@ -423,7 +423,16 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   const originalStyle = await projectStyle();
   const wideId = styles.ifc.replace(/ENDSEC;\nEND-ISO/, "#2147483648=IFCPERSON($,'Grens',$,$,$,$,$,$);\nENDSEC;\nEND-ISO");
   expect(wideId).not.toBe(styles.ifc);
-  await pickStyle('ifc', wideId);
+  const app = wideId.match(/(#\d+)=IFCAPPLICATION\(/)?.[1];
+  expect(app).toBeTruthy();
+  const taskOwner = wideId.replace('DATA;', `DATA;
+#9000001=IFCPERSON($,'Consultant',$,$,$,$,$,$);
+#9000002=IFCORGANIZATION($,'Consulting Company',$,$,$);
+#9000003=IFCPERSONANDORGANIZATION(#9000001,#9000002,$);
+#9000004=IFCOWNERHISTORY(#9000003,${app},$,.NOCHANGE.,$,$,$,1768478400);`).replace(/(=IFCTASK\('[^']+',)#\d+,/, '$1#9000004,');
+  expect(taskOwner).toContain('#9000004,');
+  await pickStyle('ifc', taskOwner);
+  await expect.soft(headerPopover.locator('[data-ops-house-style-preview] strong')).toHaveText('Kade');
   await expect.soft(headerPopover.locator('[data-ops-house-style-preview]')).toContainText('Leiden');
   expect(await projectStyle()).toEqual(originalStyle);
   await pickStyle('ifc', await readFile(join(process.cwd(), 'tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8'));

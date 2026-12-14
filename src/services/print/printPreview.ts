@@ -1002,19 +1002,17 @@ export function renderReport(
     noneLabel: options.barColorNoneLabel ?? '(geen)',
   };
   const sheetWidth = Math.min(canvasWidth, options.footerLayoutWidth && options.footerLayoutWidth > 0 ? options.footerLayoutWidth : canvasWidth);
-  const rowIndexOf = new Map<string, number>();
-  const tasksById = new Map<string, Task>();
+  const dependencyRows = new Map<string, DependencyRow>();
   if (options.showDeps && sequences.length) {
-    printRows.forEach((row, i) => {
-      if (row.kind !== 'task' || !row.task) return;
-      rowIndexOf.set(row.task.id, i);
-      tasksById.set(row.task.id, row.task);
+    printRows.forEach((row, index) => {
+      if (row.kind === 'task' && row.task) dependencyRows.set(row.task.id, { task: row.task, index });
     });
   }
   const clipX = windowed ? [m.tableWidth, canvasWidth] as const : undefined;
-  const geometryFor = (seq: Sequence) => dependencyGeometry(seq, tasksById, dateToX, zoom, clipX);
+  const geometryFor = (seq: Sequence, spanDrawn?: SpanDrawn) =>
+    dependencyGeometry(seq, dependencyRows, dateToX, zoom, m, clipX, spanDrawn);
   const legendEntries = reportLegend(options, printedTasks, pal, colorContext, {
-    relations: !!options.drivingSequenceIds && options.showDeps && sequences.some(geometryFor),
+    relations: !!options.drivingSequenceIds && options.showDeps && sequences.some(seq => geometryFor(seq)),
     weekend: daysOff.some(d => !d.holiday), holiday: daysOff.some(d => d.holiday), status: !!statusLine,
   });
   const legend = legendRows(legendEntries, options, sheetWidth, m);
@@ -1398,7 +1396,7 @@ export function renderReport(
   }
 
   if (options.showDeps) {
-    drawDependencies(d2d, m, sequences, geometryFor, rowToY, options, rowIndexOf,
+    drawDependencies(d2d, m, sequences, geometryFor, options,
       win ? (lo, hi) => rowDrawn(lo) || rowDrawn(hi) || (rowToY(lo) < win.y1 + m.rowHeight && rowToY(hi) + m.rowHeight > win.y0 - m.rowHeight) : undefined,
       clipX);
   }
@@ -1879,13 +1877,19 @@ function drivingSetOf(ids: readonly string[]): ReadonlySet<string> {
   return set;
 }
 
+type DependencyRow = { task: Task; index: number };
+type SpanDrawn = (lo: number, hi: number) => boolean;
+
 function dependencyGeometry(
-  seq: Sequence, tasksById: Map<string, Task>, dateToX: (d: Date) => number, zoom: number,
-  clipX?: readonly [number, number],
+  seq: Sequence, rows: Map<string, DependencyRow>, dateToX: (d: Date) => number, zoom: number,
+  m: ReportMetrics, clipX?: readonly [number, number], spanDrawn?: SpanDrawn,
 ) {
-  const pred = tasksById.get(seq.predecessorId);
-  const succ = tasksById.get(seq.successorId);
-  if (!pred || !succ) return;
+  const from = rows.get(seq.predecessorId);
+  const to = rows.get(seq.successorId);
+  if (!from || !to) return;
+  const { task: pred, index: predIdx } = from;
+  const { task: succ, index: succIdx } = to;
+  if (spanDrawn && !spanDrawn(Math.min(predIdx, succIdx), Math.max(predIdx, succIdx))) return;
   const predStart = seq.type === 'START_START' || seq.type === 'START_FINISH';
   const succFinish = seq.type === 'FINISH_FINISH' || seq.type === 'START_FINISH';
   const predBar = taskBarSpan(pred, dateToX, zoom);
@@ -1898,19 +1902,24 @@ function dependencyGeometry(
 
   const outX = fromX + dirOut * DEP_STUB;
   const inX = (outX - toX) * dirIn >= DEP_STUB ? outX : toX + dirIn * DEP_STUB;
-  if (clipX && (Math.max(fromX, outX, inX, toX) < clipX[0] || Math.min(fromX, outX, inX, toX) > clipX[1])) return;
-  return { pred, succ, fromX, outX, inX, toX, dirIn };
+  const predY = m.totalHeaderHeight + predIdx * m.rowHeight + m.rowHeight / 2;
+  const succTop = m.totalHeaderHeight + succIdx * m.rowHeight;
+  const succY = succTop + m.rowHeight / 2;
+  const gutterY = succTop + (succIdx > predIdx ? 2 : m.rowHeight - 2);
+  const segments = clippedSegments(inX === outX
+    ? [[fromX, predY], [outX, predY], [outX, succY], [toX, succY]]
+    : [[fromX, predY], [outX, predY], [outX, gutterY], [inX, gutterY], [inX, succY], [toX, succY]], clipX);
+  if (!segments.length) return;
+  return { pred, succ, segments, toX, succY, dirIn };
 }
 
 function drawDependencies(
   d2d: Draw2D,
   m: ReportMetrics,
   sequences: Sequence[],
-  geometryFor: (seq: Sequence) => ReturnType<typeof dependencyGeometry>,
-  rowToY: (i: number) => number,
+  geometryFor: (seq: Sequence, spanDrawn?: SpanDrawn) => ReturnType<typeof dependencyGeometry>,
   options: PrintOptions,
-  rowIndexOf: Map<string, number>,
-  spanDrawn?: (lo: number, hi: number) => boolean,
+  spanDrawn?: SpanDrawn,
   clipX?: readonly [number, number],
 ) {
   d2d.lineWidth = 1.2;
@@ -1918,16 +1927,9 @@ function drawDependencies(
   const drivingSet = options.drivingSequenceIds ? drivingSetOf(options.drivingSequenceIds) : null;
 
   for (const seq of sequences) {
-    const predIdx = rowIndexOf.get(seq.predecessorId);
-    if (predIdx === undefined) continue;
-    const succIdx = rowIndexOf.get(seq.successorId);
-    if (succIdx === undefined) continue;
-    if (spanDrawn && !spanDrawn(Math.min(predIdx, succIdx), Math.max(predIdx, succIdx))) continue;
-    const geometry = geometryFor(seq);
+    const geometry = geometryFor(seq, spanDrawn);
     if (!geometry) continue;
-    const { pred, succ, fromX, outX, inX, toX, dirIn } = geometry;
-    const predY = rowToY(predIdx) + m.rowHeight / 2;
-    const succY = rowToY(succIdx) + m.rowHeight / 2;
+    const { pred, succ, segments, toX, succY, dirIn } = geometry;
 
     const isDriving = drivingSet ? drivingSet.has(seq.id) : true;
     const isCriticalLink = drivingSet !== null && isDriving
@@ -1937,17 +1939,16 @@ function drawDependencies(
     d2d.fillStyle = color;
     d2d.setLineDash(isDriving ? [] : [m.s(4), m.s(3)]);
 
-    let route: [number, number][];
-    if (inX === outX) {
-      route = [[fromX, predY], [outX, predY], [outX, succY], [toX, succY]];
-    } else {
-      const gutterInset = 2;
-      const gutterY = succIdx > predIdx
-        ? rowToY(succIdx) + gutterInset
-        : rowToY(succIdx) + m.rowHeight - gutterInset;
-      route = [[fromX, predY], [outX, predY], [outX, gutterY], [inX, gutterY], [inX, succY], [toX, succY]];
+    d2d.beginPath();
+    let penX = NaN;
+    let penY = NaN;
+    for (const [ax, ay, bx, by] of segments) {
+      if (ax !== penX || ay !== penY) d2d.moveTo(ax, ay);
+      d2d.lineTo(bx, by);
+      penX = bx;
+      penY = by;
     }
-    if (!strokeRoute(d2d, route, clipX)) continue;
+    d2d.stroke();
 
     const headX = toX + dirIn * 5;
     if (clipX && (Math.min(toX, headX) < clipX[0] || Math.max(toX, headX) > clipX[1])) continue;
@@ -1963,10 +1964,8 @@ function drawDependencies(
 }
 
 
-function strokeRoute(d2d: Draw2D, route: readonly [number, number][], clipX: readonly [number, number] | undefined): boolean {
-  d2d.beginPath();
-  let pen: [number, number] | null = null;
-  let drawn = false;
+function clippedSegments(route: readonly [number, number][], clipX?: readonly [number, number]) {
+  const segments: [number, number, number, number][] = [];
   for (let i = 1; i < route.length; i++) {
     let [ax, ay] = route[i - 1];
     let [bx, by] = route[i];
@@ -1981,11 +1980,7 @@ function strokeRoute(d2d: Draw2D, route: readonly [number, number][], clipX: rea
         if (ax < bx) { ax = l; bx = r; } else { ax = r; bx = l; }
       }
     }
-    if (!pen || !Object.is(pen[0], ax) || !Object.is(pen[1], ay)) d2d.moveTo(ax, ay);
-    d2d.lineTo(bx, by);
-    pen = [bx, by];
-    drawn = true;
+    if (ax !== bx || ay !== by) segments.push([ax, ay, bx, by]);
   }
-  if (drawn) d2d.stroke();
-  return drawn;
+  return segments;
 }

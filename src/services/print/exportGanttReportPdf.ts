@@ -58,7 +58,7 @@ export async function buildGanttReportPdf(input: GanttReportPdfInput): Promise<U
     const exportScale = computeHighResScale(first.width, first.height);
     const result = renderPrintCanvas(exportCanvas, tasks, sequences, calendar, projectName,
       { ...options, footerLayoutWidth: footerLayoutWidthFor(layout) }, exportScale);
-    return paginateCanvasToPdfBytes(exportCanvas, reportTileInput(result, tile));
+    return paginateCanvasToPdfBytes(exportCanvas, { ...reportTileInput(result, tile), fontFamily: options.fontFamily });
   };
 
   try {

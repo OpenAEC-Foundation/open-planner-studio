@@ -109,6 +109,7 @@ export interface IfcReadOptions {
   stepIdsOut?: StepIdsOut;
   unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
+  preferProjectOwner?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
   stepTextCoding?: StepTextCoding;
@@ -1455,15 +1456,16 @@ function extractProject(
   let author = '';
   let company = '';
   let contact: ProjectContact | undefined;
-  const preferProjectOwner = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
-  const ownOwner = (object: StepEntity | undefined): StepEntity | undefined => {
+  const projectOwner = (object: StepEntity | undefined): StepEntity | undefined => {
     const history = entityMap.get(parseRef(object?.args[1] ?? '') ?? '');
     if (history?.type !== 'IFCOWNERHISTORY') return undefined;
+    if (options.preferProjectOwner) return history;
     const app = entityMap.get(parseRef(history.args[1] ?? '') ?? '');
     return app?.type === 'IFCAPPLICATION' && ifcSlotText(app.args[3]) === 'OPS' ? history : undefined;
   };
-  const owner = (preferProjectOwner ? ownOwner(proj) ?? ownOwner(wp) : undefined)
-    ?? entities.find(e => e.type === 'IFCOWNERHISTORY');
+  const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
+  const owner = (options.preferProjectOwner || bytesRoute ? projectOwner(proj) ?? projectOwner(wp) : undefined)
+    ?? (options.preferProjectOwner ? undefined : entities.find(e => e.type === 'IFCOWNERHISTORY'));
   if (owner) {
     const po = entityMap.get(parseRef(owner.args[0] || '') || '');
     if (po && po.type === 'IFCPERSONANDORGANIZATION') {

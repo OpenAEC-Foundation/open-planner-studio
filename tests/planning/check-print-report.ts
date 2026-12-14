@@ -173,6 +173,13 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     ok(printed.dims.legendEntries?.some(item => item.group === 'relations') === visible,
       `eind-eindrelatie alleen in de legenda als de lijn op het blad valt (tot ${to})`);
   }
+  for (const [from, visible] of [['2026-03-02', false], ['2026-03-01', true]] as const) {
+    const printed = record(longTasks, [{ ...SEQ_HIDDEN[0], type: 'START_START' }], cal, baseOptions({
+      timeWindow: { from, to: '2026-03-08' }, drivingSequenceIds: ['s1'], compressNonWorkdays: false,
+    }));
+    ok(printed.dims.legendEntries?.some(item => item.group === 'relations') === visible,
+      `start-startrelatie die de linkerrand alleen raakt telt niet mee (vanaf ${from})`);
+  }
   const depPaths = paths.filter(p => p.pts.length >= 3);
   ok(depPaths.length === 0, `volg-weergave: geen relatiepijlen naar onzichtbare endpoints (got ${depPaths.length})`);
 }

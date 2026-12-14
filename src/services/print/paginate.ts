@@ -1,8 +1,10 @@
 import { buildImagePdf, type PdfImagePage } from '@/utils/miniPdf';
 import { computeTileLayout, pageImprint, pageLabel, pageWindows, type TileLayoutInput } from './tileLayout';
+import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 
 export interface PaginateOptions extends TileLayoutInput {
+  fontFamily?: string;
   quality?: number;
   supersample?: number;
 }
@@ -39,7 +41,7 @@ function paginateCanvasToTile(
   ctx.font = `${credit.size * pxPt}px Helvetica, Arial, sans-serif`;
   ctx.textAlign = 'left';
   ctx.fillText(credit.text, credit.x * pxPt, credit.y * pxPt);
-  ctx.font = `${Math.round(8 * pxPt)}px sans-serif`;
+  ctx.font = `${8 * pxPt}px ${opts.fontFamily ?? DEFAULT_REPORT_FONT_STACK}`;
   const label = pageLabel(layout, pageIndex, layout.pageNumber ? text => ctx.measureText(text).width / pxPt : undefined);
   ctx.textAlign = label.align;
   ctx.textBaseline = 'alphabetic';
