@@ -26,12 +26,20 @@ terugdraaien. De besluiten van de herstelopslag zelf staan in ADR 0190 tot en me
   manifestregel van het document `savedAfter` vast: pad, grootte en sha256 van de bytes die komen. Een herstelronde
   legt in het geheugen vast wanneer ze haar stand nam (`captureRecoveryState`); haar manifestschrijf neemt alleen de
   merktekens van opslagen die hun stand later namen, en een ronde die de stand ná een opslag nam, herschrijft het
-  manifest ook zonder ander verschil, zodat het merkteken verdwijnt. Bij herstel valt een document weg als het bestand op
-  zo'n pad precies die bytes heeft: de herstelde stand is dan ouder dan het bestand. Een ander bestand of een
+  manifest ook zonder ander verschil, zodat het merkteken verdwijnt. Het geheugen laat een merkteken pas los als een
+  gepubliceerd manifest het niet meer nodig heeft: na een mislukte manifestschrijf blijven alle merktekens staan, en
+  een document dat niet meer in het manifest staat, verliest ze daar (zo vraagt een gesloten document geen
+  manifestschrijf meer). Of de regel van het document al in het manifest staat, beslist `recordSavedAfter` in de
+  schrijfrij, achter een lopende herstelronde; zo krijgt ook een opslag tijdens de eerste ronde van een document haar
+  merkteken. Bij herstel valt een document weg als het bestand op
+  zo'n pad precies die bytes heeft: de herstelde stand is dan ouder dan het bestand. `loadRecovery` geeft zo'n regel
+  meteen aan deze sessie om op te ruimen, los van wat de planner met de andere regels doet (herstellen, verwerpen of
+  uitstellen), zodat hij geen latere sessie haalt. Een ander bestand of een
   leesfout laat herstel zoals het was. De vergelijking gaat op het moment van de stand, niet op de naam van de
   snapshot: een ronde die vóór de opslag begon en erna schrijft, hoort nog bij de oudere stand. Bewust niet gedekt: een
   opslag die ongedaan wordt gemaakt terwijl ze nog rekent en een uitval vlak daarna; dan valt het document weg en staat
-  de opgeslagen stand in het bestand. Opslaan als, de browser en de site leggen geen merkteken vast: de browser geeft
+  de opgeslagen stand in het bestand. Opslaan als naar het eigen pad van het document (het pad waarnaar de herstelde
+  stand terugschrijft) legt ook een merkteken vast; Opslaan als naar een ander pad niet, want dat laat het doel van de
+  herstelde stand ongemoeid. De browser en de site leggen geen merkteken vast: de browser geeft
   een gewone planning na herstel geen schrijfdoel terug (een IFCX-planning met een handle uit Recent wel: knownbug
-  2931), de site maakt bij een oudere basisversie een conflictkopie in plaats van te overschrijven, en Opslaan als laat het oude doel van de herstelde stand
-  ongemoeid.
+  2931), en de site maakt bij een oudere basisversie een conflictkopie in plaats van te overschrijven.

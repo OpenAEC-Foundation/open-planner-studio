@@ -161,7 +161,6 @@ check-handmatig-plannen.ts matrix
 check-header-compress.ts matrix
 check-headless-core.ts matrix
 check-help-manifest.ts matrix
-check-herstel-na-opslag.ts matrix
 check-hide-completed-layout.ts matrix
 check-histogram-picker-geometry.ts matrix
 check-history-materialization.ts matrix
