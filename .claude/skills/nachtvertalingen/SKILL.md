@@ -1,6 +1,6 @@
 ---
 name: nachtvertalingen
-description: Gebruik alleen wanneer de geplande nachttaak (maandag tot en met zaterdag 01:00 op aia09-mp50) deze skill start, of bij een expliciete /nachtvertalingen. Vertaalt de UI-teksten die af zijn in de 26 andere talen, in een eigen PR die de nachttaak merget na groene CI en automatische review. Nooit vanzelf na een commit, merge of release, en niet voor docs.
+description: Gebruik alleen wanneer de geplande nachttaak (maandag tot en met zaterdag 01:00 op aia09-mp50) deze skill start, of bij een expliciete /nachtvertalingen. Vertaalt de UI-teksten die af zijn in elke UI-taal behalve Nederlands en Engels, in een eigen PR die de nachttaak merget na groene CI en automatische review. Nooit vanzelf na een commit, merge of release, en niet voor docs.
 ---
 
 # Nachtvertalingen — de UI-teksten die af zijn, elke nacht
@@ -49,7 +49,7 @@ W="$REPO/.claude/worktrees/nacht-$(date +%F)"
 git -C "$REPO" worktree add --detach "$W" origin/main
 cd "$W" && npm ci
 BASE=$(git rev-parse HEAD)
-TALEN=$(npm run -s translate -- targets)
+TALEN=$(npm run -s translate -- targets) && [ -n "$TALEN" ] || { echo "geen doeltalen gevonden" >&2; exit 1; }
 NODE=$(node -p 'process.execPath')
 ```
 Nooit een vorige nachtbranch of -worktree hervatten. Bestaat `$W` al van een vervallen poging: verwijder
