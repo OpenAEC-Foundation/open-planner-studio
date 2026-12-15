@@ -337,12 +337,12 @@ async function loadExportWriter<T>(load: () => Promise<T>): Promise<T | null> {
 }
 
 function exportWriterUnavailable(): ExportResult {
-  return { ok: false, error: i18next.t('notifications.exportWriterUnavailable', { ns: 'common' }) };
+  return { ok: false, stage: 'writer', error: i18next.t('notifications.exportWriterUnavailable', { ns: 'common' }) };
 }
 
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
-  | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
+  | { ok: false; stage: 'schedule' | 'writer'; error: string; errorInfo?: ScheduleErrorInfo };
 
 export interface ExportOptions { readonly withoutBuildingModel?: boolean }
 
@@ -1250,7 +1250,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
 
       const state = get();
       const withoutModel = format === 'ifc' && options?.withoutBuildingModel === true;
@@ -1500,7 +1500,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
 
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');

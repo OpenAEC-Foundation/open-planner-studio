@@ -132,4 +132,26 @@ test('export: laadt de MS Project-schrijver niet, dan melden lint en Bestand dat
   await page.locator('button.backstage-export-card').filter({ has: page.locator('h4', { hasText: /^MS Project XML/ }) }).click();
   await expect(page.locator('.backstage-empty')).toHaveText(/exportonderdeel kon niet laden|export component could not load/);
   expect(downloads).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__OPS__!.store.setState(s => {
+    s.ui.notifications = [];
+    s.tasks[0].time.scheduleStart = '';
+    s.scheduleStale = true;
+  }));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.locator('button.ribbon-btn').filter({ has: page.locator('.ribbon-btn-label', { hasText: /^(Export|Exporteren)$/ }) }).click();
+    await page.locator('button').filter({ hasText: /^CSV$/ }).click();
+    await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+      .find(n => n.dedupeKey === 'cpm-error')?.count)).toBe(attempt + 1);
+  }
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey)))
+    .toEqual(['notifications.scheduleFailed']);
+  await page.evaluate(() => window.__OPS__!.store.setState(s => { s.ui.notifications = []; }));
+  await page.locator('button.ribbon-btn').filter({ has: page.locator('.ribbon-btn-label', { hasText: /^(Export|Exporteren)$/ }) }).click();
+  await page.locator('button').filter({ hasText: /^CSV$/ }).click();
+  await expect(page.locator('.ops-toast')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey)))
+    .toEqual(['notifications.scheduleFailed']);
+  expect(downloads).toBe(0);
 });
