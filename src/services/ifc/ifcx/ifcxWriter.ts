@@ -173,15 +173,30 @@ export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences,
   return directText(attempt.direct, given, writtenAt) ?? stepText(given, writtenAt, attempt.view);
 }
 
-const WHOLE_PRIME_TASKS = 2_000;
+const PRIME_TASKS = 2_000;
+
+function primeSample(given: WriteIFCInput & IfcxModelReferences): WriteIFCInput & IfcxModelReferences {
+  if (given.tasks.length <= PRIME_TASKS) return given;
+  const tasks = given.tasks.slice(0, PRIME_TASKS);
+  const kept = new Set(tasks.map(task => task.id));
+  return {
+    ...given,
+    tasks: tasks.map(task => ({
+      ...task,
+      parentId: task.parentId !== null && kept.has(task.parentId) ? task.parentId : null,
+      childIds: Array.isArray(task.childIds) ? task.childIds.filter(id => kept.has(id)) : task.childIds,
+    })),
+    sequences: given.sequences.filter(sequence => kept.has(sequence.predecessorId) && kept.has(sequence.successorId)),
+    assignments: given.assignments.filter(assignment => kept.has(assignment.taskId)),
+    ...(given.baselines ? { baselines: given.baselines.map(baseline => ({ ...baseline, tasks: baseline.tasks.filter(row => kept.has(row.taskId)) })) } : {}),
+  };
+}
 
 export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences): void {
   try {
-    if (given.tasks.length <= WHOLE_PRIME_TASKS) {
-      directText(directAttempt(given, checkedGiven(given)).direct, given, new Date());
-      return;
-    }
-    canonicalContext(given, stepPlanning, plainWriteLiteralCalendarIds(given));
+    const sample = primeSample(given);
+    directText(directAttempt(sample, checkedGiven(sample)).direct, sample, new Date());
+    if (sample !== given) canonicalContext(given, stepPlanning, plainWriteLiteralCalendarIds(given));
   } catch {
     return;
   }
