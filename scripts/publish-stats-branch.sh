@@ -19,8 +19,7 @@
 # Gebruik:  scripts/publish-stats-branch.sh <pad/naar/download-stats.json>
 # Env:      STATS_REMOTE (default origin), STATS_BRANCH (default stats)
 #
-# Aangeroepen door .github/workflows/download-stats.yml. Regressietest:
-# tests/dev-server/publish-stats-branch.test.mjs (tegen een tijdelijke bare repo).
+# Aangeroepen door .github/workflows/download-stats.yml.
 
 set -euo pipefail
 

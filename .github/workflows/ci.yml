@@ -221,8 +221,7 @@ jobs:
           # alleen de checks in tests/planning/zone-checks.txt ook in de andere zones: samen ~22 runnerminuten, dus
           # ~7 min per job. scripts/planning-pool.mjs verdeelt de checks op gemeten duur
           # (tests/planning/check-durations.json); samen dekken de shards alles, en de job `test` telt
-          # dat na. Meer of minder shards: alleen deze regels aanpassen. De aanhalingstekens houden de regels
-          # `shard: k/4` uniek voor de browsershards; tests/dev-server/browser-shards.test.mjs muteert die.
+          # dat na. Meer of minder shards: alleen deze regels aanpassen.
           - part: planning
             name: planning 1-3
             shard: '1/3'
@@ -299,24 +298,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # De browsersuite is de langste stap (~31 min testtijd in één job). Vier runners, elk met een
-          # eigen bewaakte Vite-server. De verdeling is op gemeten duur per spec
-          # (`--duration-shard`, scripts/browser-shards.mjs + tests/browser/spec-durations.json), niet
-          # Playwrights `--shard`: die knipt op aantal tests in bestandsvolgorde, waardoor alle lange
-          # tutorialspecs in shard 4 vielen (436/402/454/566 s in run 39275828606). De shards samen
-          # dekken altijd alle specs (tests/dev-server/browser-shards.test.mjs).
+          # Eén runner: de browsersuite is een kleine kern (de app start, taken invoeren, koppelen,
+          # slepen met ongedaan maken, opslaan, eerste start). De verdeling per gemeten duur blijft
+          # (`--duration-shard`, scripts/browser-shards.mjs), zodat een tweede shard alleen deze regels vraagt.
           - part: browser
-            name: browser 1-4
-            shard: 1/4
-          - part: browser
-            name: browser 2-4
-            shard: 2/4
-          - part: browser
-            name: browser 3-4
-            shard: 3/4
-          - part: browser
-            name: browser 4-4
-            shard: 4/4
+            name: browser
+            shard: 1/1
 
     steps:
       - uses: actions/checkout@v5
