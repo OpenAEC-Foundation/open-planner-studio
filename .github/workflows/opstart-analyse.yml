@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate:
-        description: Revisie van de kandidaat
+        description: Revisies van de kandidaten, gescheiden door spaties
         type: string
         required: true
       base:
@@ -35,39 +35,43 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: harness
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.base }}
-          path: base
-          persist-credentials: false
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.candidate }}
-          path: candidate
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Bouw beide revisies met rapport per chunk
+      - name: Bouw base en kandidaten met rapport per chunk
         env:
           VITE_OPS_BENCH_BRIDGE: '1'
         run: |
           set -eu
           mkdir -p evidence
-          for build in base candidate; do
-            (cd "$build" && npm ci --no-audit --no-fund && node ../harness/scripts/proef/opstart-bouw.mjs "../evidence/rapport-$build.json")
+          i=0
+          for rev in ${{ inputs.base }} ${{ inputs.candidate }}; do
+            name=$([ $i = 0 ] && echo base || echo "k$i")
+            git -C harness fetch -q origin "$rev" || true
+            git -C harness worktree add -q --detach "../$name" "$rev"
+            (cd "$name" && npm ci --no-audit --no-fund --loglevel error && node ../harness/scripts/proef/opstart-bouw.mjs "../evidence/rapport-$name.json")
+            echo "$name=$(git -C $name rev-parse HEAD)" >> evidence/revisies.txt
+            i=$((i+1))
           done
-          ln -s "$GITHUB_WORKSPACE/candidate/node_modules" harness/node_modules
+          cat evidence/revisies.txt
+          ln -s "$GITHUB_WORKSPACE/base/node_modules" harness/node_modules
           cd harness
           npx --no-install playwright install --with-deps --only-shell chromium
       - name: Opstart profileren
         working-directory: harness
-        run: node scripts/proef/opstart-profiel.mjs ../evidence ${{ inputs.reps }} base=../base/dist kandidaat=../candidate/dist
+        run: |
+          args=""
+          for name in $(cut -d= -f1 ../evidence/revisies.txt); do args="$args $name=../$name/dist"; done
+          node scripts/proef/opstart-profiel.mjs ../evidence ${{ inputs.reps }} $args
       - name: Bundel vergelijken
         working-directory: harness
-        run: node scripts/proef/opstart-bundel.mjs ../evidence/opstart-samenvatting.json base=../evidence/rapport-base.json kandidaat=../evidence/rapport-candidate.json
+        run: |
+          for name in $(cut -d= -f1 ../evidence/revisies.txt | tail -n +2); do
+            node scripts/proef/opstart-bundel.mjs ../evidence/opstart-samenvatting.json base=../evidence/rapport-base.json $name=../evidence/rapport-$name.json | head -120
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

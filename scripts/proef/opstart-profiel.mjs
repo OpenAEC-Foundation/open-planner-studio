@@ -108,7 +108,8 @@ const servers = [];
 for (const b of builds) { const s = await serve(b.dir); servers.push(s); b.url = `http://127.0.0.1:${s.address().port}`; }
 const results = Object.fromEntries(builds.map(b => [b.name, []]));
 for (let rep = 0; rep < reps; rep++) {
-  const order = rep % 2 ? [...builds].reverse() : builds;
+  const shift = rep % builds.length;
+  const order = [...builds.slice(shift), ...builds.slice(0, shift)];
   for (const b of order) {
     const plain = await boot(b.url, b.dir, false);
     const prof = await boot(b.url, b.dir, true);
@@ -140,13 +141,14 @@ for (const b of builds) {
   console.log(`SAMENVATTING ${b.name}: welkom mediaan ${s.welcome.toFixed(1)} ms ${JSON.stringify(s.welcomeAll)}, FCP ${s.fcp}, DCL ${s.dcl.toFixed(1)}, `
     + `JS ${s.jsFiles} bestanden ${(s.jsBytes / 1024).toFixed(0)} KiB, laatste JS binnen ${s.lastJsEnd} ms`);
 }
-if (builds.length === 2) {
-  const [a, b] = builds.map(x => summary[x.name]);
+for (const other of builds.slice(1)) {
+  const [a, b] = [summary[builds[0].name], summary[other.name]];
+  console.log(`=== ${other.name} tegen ${builds[0].name}`);
   for (const key of ['bySource', 'byFn', 'byChunk']) {
     const keys = new Set([...Object.keys(a[key]), ...Object.keys(b[key])]);
     const rows = [...keys].map(k => [k, a[key][k] ?? 0, b[key][k] ?? 0]).sort((x, y) => (y[2] - y[1]) - (x[2] - x[1]));
-    console.log(`VERSCHIL ${key} (kandidaat − base, mediaan zelftijd ms): top 40`);
-    for (const [k, x, y] of rows.slice(0, 40)) console.log(`  ${(y - x).toFixed(1).padStart(7)}  ${x.toFixed(1).padStart(7)} → ${y.toFixed(1).padStart(7)}  ${k}`);
+    console.log(`VERSCHIL ${key} (kandidaat − base, mediaan zelftijd ms): top 25`);
+    for (const [k, x, y] of rows.slice(0, 25)) console.log(`  ${(y - x).toFixed(1).padStart(7)}  ${x.toFixed(1).padStart(7)} → ${y.toFixed(1).padStart(7)}  ${k}`);
     console.log(`  … onderaan: ${rows.slice(-5).map(([k, x, y]) => `${k} ${(y - x).toFixed(1)}`).join('; ')}`);
   }
   console.log(`TOTAAL zelftijd base ${Object.values(a.byChunk).reduce((s, v) => s + v, 0).toFixed(1)} kandidaat ${Object.values(b.byChunk).reduce((s, v) => s + v, 0).toFixed(1)}`);

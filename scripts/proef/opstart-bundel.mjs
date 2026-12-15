@@ -16,9 +16,9 @@ for (const p of pairs) {
   for (const f of loaded) {
     const chunk = byFile.get(f);
     if (!chunk) { console.log(`  ? ${f} niet in rapport`); continue; }
-    bytes += chunk.size;
+    bytes += chunk.size ?? 0;
     console.log(`  ${String(Math.round(chunk.size / 1024)).padStart(6)} KiB  ${f}${chunk.isEntry ? ' (entry)' : ''}${chunk.facade ? ' ← ' + chunk.facade : ''}`);
-    for (const [id, n] of chunk.modules) modules.set(id, (modules.get(id) ?? 0) + n);
+    for (const [id, n] of chunk.modules ?? []) modules.set(id, (modules.get(id) ?? 0) + n);
   }
   const big = report.filter(r => r.type === 'chunk').sort((a, b) => b.size - a.size).slice(0, 8);
   console.log(`  totaal ${Math.round(bytes / 1024)} KiB, ${modules.size} modules; grootste chunks: ${big.map(c => `${c.fileName} ${Math.round(c.size / 1024)}K`).join(', ')}`);
