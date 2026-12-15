@@ -397,7 +397,7 @@ export function TaskGridSurface({
   const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
   const [externalRelationMenu, setExternalRelationMenu] = useState<ExternalRelationMenuState | null>(null);
   const [externalRelationDialog, setExternalRelationDialog] = useState<ExternalRelationDialogState | null>(null);
-  const ExternalLinkDialog = useLoadedComponent(externalRelationDialog !== null, loadExternalLinkDialog);
+  const ExternalLinkDialog = useLoadedComponent(externalRelationDialog !== null, loadExternalLinkDialog, () => setExternalRelationDialog(null));
   const commitEditorRef = useRef<(() => GridEditorCommitResult) | null>(null);
   const autoFitCacheRef = useRef(new Map<string, number>());
   const externalRelationMenuRef = useRef<HTMLDivElement | null>(null);

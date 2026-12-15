@@ -44,8 +44,9 @@ export function useDemoStartExample(recoveryResolved: boolean, recovery: Recover
         await useAppStore.getState().openExampleFromString(content, example.name, buildImportLabels(t));
       } catch (err) {
         console.error('[Demo-start] Voorbeeldplanning laden mislukt:', err);
+      } finally {
+        setSettled(true);
       }
-      setSettled(true);
     })();
   }, [recoveryResolved, recovery, t]);
 

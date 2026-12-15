@@ -82,7 +82,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
   const projectCalendar = useAppStore(s => s.calendar);
   const darkTheme = useResolvedUITheme() === 'dark';
   const [contourAssignmentId, setContourAssignmentId] = useState<string | null>(null);
-  const ContourDialog = useLoadedComponent(contourAssignmentId !== null, loadContourDialog);
+  const ContourDialog = useLoadedComponent(contourAssignmentId !== null, loadContourDialog, () => setContourAssignmentId(null));
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const detailsIdBase = useId();
   const costResourceIds = useMemo(() => new Set(resources.filter(isCostResource).map(r => r.id)), [resources]);

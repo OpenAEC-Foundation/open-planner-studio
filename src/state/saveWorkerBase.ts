@@ -15,6 +15,7 @@ export function giveSaveWorkerDocumentBases(
   const based = new Map<string, { readonly content: number; readonly generation: number }>();
   let scheduled = false;
   let scanned: string | null = null;
+  let pristine: string | null = null;
   const unbased = (state: AppState) => {
     const content = activeContent(state);
     const base = based.get(state.activeDocumentId);
@@ -22,7 +23,11 @@ export function giveSaveWorkerDocumentBases(
   };
   const seedActive = () => {
     const state = store.getState();
-    if (!unbased(state) || isActivePristine(state)) return;
+    if (!unbased(state)) return;
+    if (isActivePristine(state)) {
+      pristine = state.activeDocumentId;
+      return;
+    }
     if (sourceScanPending(state)) {
       scanned = state.activeDocumentId;
       return;
@@ -67,6 +72,10 @@ export function giveSaveWorkerDocumentBases(
     if (worker.bindOpeningSource && state.ifcSource?.foreign && state.ifcSource.opened && state.ifcSource !== previous.ifcSource
       && ifcForeignContentEnabled(state.ui.featureFlags)) {
       void worker.bindOpeningSource(state.activeDocumentId, state.ifcSource);
+    }
+    if (pristine !== null && (pristine !== state.activeDocumentId || !isActivePristine(state))) {
+      pristine = null;
+      if (unbased(state)) schedule();
     }
     if (state.documents === previous.documents && state.activeDocumentId === previous.activeDocumentId) return;
     if (unbased(state)) schedule();

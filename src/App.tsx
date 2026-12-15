@@ -204,8 +204,9 @@ function AppContent() {
   useSettingsBootstrap(recoveryResolved, recovery);
   const welcomePending = useAppStore(s => s.ui.welcomePending);
   const startupAnswered = recoveryResolved && recovery === null && !showWelcomeDialog && !welcomePending;
-  const WelcomeDialog = useLoadedComponent(showWelcomeDialog || welcomePending, loadWelcomeDialog);
-  const RecoveryDialog = useLoadedComponent(recovery !== null, loadRecoveryDialog);
+  const WelcomeDialog = useLoadedComponent(showWelcomeDialog || welcomePending, loadWelcomeDialog,
+    () => useAppStore.getState().setUI({ welcomePending: false, showWelcomeDialog: false }));
+  const RecoveryDialog = useLoadedComponent(recovery !== null, loadRecoveryDialog, () => recovery?.onClose());
   // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
   const demoSettled = useDemoStartExample(recoveryResolved, recovery);
   const backstagePreloaded = useRef(false);

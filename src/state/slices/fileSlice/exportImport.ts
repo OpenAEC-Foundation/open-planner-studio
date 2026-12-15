@@ -328,6 +328,18 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
+async function loadExportWriter<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch {
+    return null;
+  }
+}
+
+function exportWriterUnavailable(): ExportResult {
+  return { ok: false, error: i18next.t('notifications.exportWriterUnavailable', { ns: 'common' }) };
+}
+
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
   | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
@@ -1308,8 +1320,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         case 'mspdi':
           {
-            const { writeMSPDIWithReport } = await import('@/services/msproject/mspdiWriter');
-            const written = writeMSPDIWithReport(
+            const mspdi = await loadExportWriter(() => import('@/services/msproject/mspdiWriter'));
+            if (!mspdi) return exportWriterUnavailable();
+            const written = mspdi.writeMSPDIWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars,
               state.baselines, state.activeBaselineId, state.customTaskTypes,
@@ -1324,8 +1337,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           break;
         case 'p6':
           {
-            const { writeP6XMLWithReport } = await import('@/services/p6/p6xmlWriter');
-            const written = writeP6XMLWithReport(
+            const p6xml = await loadExportWriter(() => import('@/services/p6/p6xmlWriter'));
+            if (!p6xml) return exportWriterUnavailable();
+            const written = p6xml.writeP6XMLWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars, state.customTaskTypes,
               documentProjectCode(state.project, state.xerImportMetadata),
