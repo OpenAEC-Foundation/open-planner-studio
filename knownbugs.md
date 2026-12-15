@@ -5051,6 +5051,17 @@ en noem het in je rapport of PR-tekst.
       en anders `$` of `ifcStr`, en de STEP-route van IFCX weigert als de lezing minder taken heeft dan de invoer.
       Nagespeeld op `d05abc0d5` (#1709). — B
 
+3154. **Opslaan als IFCX van een ingelezen XER-planning gaat altijd langs de STEP-route en kost ongeveer vier keer
+      een IFC-opslag.** De directe route van #1709 weigert elke taak met P6-velden (`outsideDirectClass` geeft
+      `task:p6CompletePctType`), en de projectkalender van een XER-import leest via STEP anders terug (id `C1` wordt
+      `cal-default`, `calendarType`, `hoursPerWeek` en `hourModeSource` vallen weg). Elke opslag rekent dan de STEP-route
+      met haar zelfcontrole: schrijven, lezen, IFCX schrijven en opnieuw lezen. Gemeten in Node met een benchmark van
+      5.000 taken, via `writeXER` ingelezen (aia09-mp50 onder belasting, dus ruwe tijden): `writeIfcx` 2,1 s, `writeIFC`
+      van hetzelfde document 0,5 s. Hetzelfde geldt voor elk document buiten de klasse, zoals MSPDI direct na openen
+      (`withheldTaskTimeFields`) en een IFCX van buiten met een kalenderveld dat STEP niet draagt (`shift`). Op main vóór
+      #1709 ging elke IFCX-opslag zo. Voorstel: de klasse van de directe route uitbreiden met de P6-velden en de kalender
+      van een XER-import, met de verschilproef van `check-ifcx-directe-route.ts` als bewijs. Gemeten op #1709. — B
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
