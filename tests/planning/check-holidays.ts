@@ -64,6 +64,12 @@ function has(list: { name: string }[], name: string): boolean {
     eq('MX 2030: weer 1 oktober', dates(2030).includes('2030-10-01'), true);
     eq('MX 2025 en 2026: geen 1 oktober', dates(2025).includes('2025-10-01') || dates(2026).includes('2026-10-01'), false);
     eq('MX 2018: machtsoverdracht nog op 1 december', dates(2018).includes('2018-12-01'), true);
+    eq('MX verkiezingsdagen vóór 2024', [2000, 2003, 2006, 2009, 2012, 2015, 2018, 2021]
+      .map(year => dates(year).find(d => d.startsWith(`${year}-06`) || d.startsWith(`${year}-07`))).join(','), [
+      '2000-07-02', '2003-07-06', '2006-07-02', '2009-07-05', '2012-07-01', '2015-06-07', '2018-07-01', '2021-06-06',
+    ].join(','));
+    eq('MX 2019, 2020, 2022, 2023: geen federale verkiezingen', [2019, 2020, 2022, 2023]
+      .some(year => dates(year).some(d => d.startsWith(`${year}-06`) || d.startsWith(`${year}-07`))), false);
     eq('MX 2024: geen 1 december meer', dates(2024).includes('2024-12-01'), false);
     eq('MX 2005: vaste data vóór de hervorming van 2006', dates(2005).filter(d => d.startsWith('2005-02') || d.startsWith('2005-03') || d.startsWith('2005-11')).join(','),
       '2005-02-05,2005-03-21,2005-11-20');
