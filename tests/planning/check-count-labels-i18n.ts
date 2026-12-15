@@ -56,6 +56,8 @@ import nbMenu from '@/i18n/locales/nb/menu.json';
 import daMenu from '@/i18n/locales/da/menu.json';
 import fiMenu from '@/i18n/locales/fi/menu.json';
 import loMenu from '@/i18n/locales/lo/menu.json';
+import ptBRCommon from '@/i18n/locales/pt-BR/common.json';
+import ptBRMenu from '@/i18n/locales/pt-BR/menu.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
 import { checkVoltooid } from './checkKit';
 
@@ -75,6 +77,7 @@ const LOCALES: Record<string, { common: Bundle; menu: Bundle }> = {
   ro: { common: roCommon, menu: roMenu }, sv: { common: svCommon, menu: svMenu },
   nb: { common: nbCommon, menu: nbMenu }, da: { common: daCommon, menu: daMenu },
   fi: { common: fiCommon, menu: fiMenu }, lo: { common: loCommon, menu: loMenu },
+  'pt-BR': { common: ptBRCommon, menu: ptBRMenu },
 };
 
 const KEYS = [

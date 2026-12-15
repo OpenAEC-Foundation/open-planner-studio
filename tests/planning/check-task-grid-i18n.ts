@@ -6,7 +6,7 @@ import { checkVoltooid } from './checkKit';
 
 const LOCALES = [
   'ar', 'bg', 'cs', 'da', 'de', 'en', 'es', 'fa', 'fi', 'fr', 'hr', 'hu', 'it', 'ja', 'ko', 'lo', 'nb', 'nl', 'pl', 'pt',
-  'ro', 'ru', 'sk', 'sr', 'sv', 'tr', 'uk', 'zh',
+  'ro', 'ru', 'sk', 'sr', 'sv', 'tr', 'uk', 'zh', 'pt-BR',
 ] as const;
 
 const TASK_GRID_KEYS = [
@@ -227,6 +227,7 @@ const relationColumnWords: Record<(typeof LOCALES)[number], readonly [string, st
   nl: ['voorganger', 'opvolger'],
   pl: ['Poprzedniki', 'Następniki'],
   pt: ['Predecessoras', 'Sucessoras'],
+  'pt-BR': ['Predecessoras', 'Sucessoras'],
   tr: ['Öncüller', 'Ardıllar'],
   zh: ['前置任务', '后续任务'],
   cs: ['Předchůdci', 'Následníci'],
