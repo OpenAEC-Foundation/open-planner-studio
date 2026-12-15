@@ -10,7 +10,7 @@ komt moet dan automatisch gefixt worden zodat de release door kan gaan."
 
 `ci.yml` draait de browsersuite elke vrijdag om 22:00 Nederlandse tijd op main. Deze job zoekt die run en
 repareert alles wat rood is, zonder de eigenaar. Stel geen vragen. Het doel is een groene browserrun op main.
-De laatste browserrun vóór de [maandagrelease](../release/scheduled-job.md) is die van zaterdag 22:00; de gate leest die als laatste run.
+De laatste browserrun vóór de [maandagrelease](../release/scheduled-job.md) is de geplande run van vrijdag 22:00, of de bewijsrun van de reparatie daarna; de gate leest de laatste run.
 
 ## Grenzen
 
@@ -19,7 +19,7 @@ De laatste browserrun vóór de [maandagrelease](../release/scheduled-job.md) is
 - `gh run rerun --failed` is alleen diagnose. Wordt een test bij opnieuw draaien groen, dan is hij een haperende
   test en is hij nog niet gerepareerd. Dit gaat vóór stap 1 van *CI herstellen* in de release-referentie.
 - Geen directe push naar main, geen force-push, geen `git stash`, geen `git reset --hard`.
-- Er werkt nooit meer dan één Sol-taak tegelijk op main. Hervat bestaand werk (zie stap 1); maak geen dubbel
+- Er werkt nooit meer dan één reparatietaak tegelijk op main. Hervat bestaand werk (zie stap 1); maak geen dubbel
   issue of dubbele PR.
 
 **Tijd.** Reken altijd in Europe/Amsterdam. Wees klaar vóór de start van de maandagrelease. Lukt dat niet, ga dan
@@ -163,12 +163,12 @@ stoppen om 14:00 begint daar niet mee.
 
 ## Stand voor de release
 
-Er werkt nooit meer dan één Sol-taak tegelijk op main. Het enige signaal is een open issue met de titel
+Er werkt nooit meer dan één reparatietaak tegelijk op main. Het enige signaal is een open issue met de titel
 `Browsertests repareren` en het label `browsertests-reparatie`. Open issue: de reparatie loopt.
 
 - Issue open: de release wacht. Geen vertalingen, geen versie, geen PR en geen tag.
 - Issue dicht en laatste browserrun op main groen: de release gaat verder.
-- Geen issue, en de laatste browserrun (die van zaterdag 22:00) is rood of ontbreekt: de release doet de reparatie eerst zelf, ook met dat issue.
+- Geen issue, en de laatste browserrun op main (vanaf vrijdag 22:00) is rood of ontbreekt: de release doet de reparatie eerst zelf, ook met dat issue.
 - De release stopt niet op een tijd. Alleen een echte blokkade stopt haar (een BLOKKEERT, of een rode CI die niemand zelf
   kan herstellen): dan geen tag die week, een melding aan Ethan met de reden, en het issue blijft open.
 
@@ -176,18 +176,13 @@ De release-skill wacht vóór alles op main, in [Eerst: browsertests](../release
 De gate, de release en deze skill gebruiken één browsercontrole, `scripts/release-ci-check.mjs`. Zo oordelen ze over
 dezelfde run. Bewijs telt vanaf de laatste vrijdag 22:00 Nederlandse tijd (de gate-regel in `release-ci-check.mjs`); eerder groen vervangt de laatste browserrun niet.
 
-## Taken die nu draaien
+## Taak die nu draait
 
-Sinds besluit Ethan, 2026-11-06 (vraag 12), staan er twee geplande taken op aia09-mp50, beide maandag tot en
-met zaterdag. Ze vervangen de vrijdagtaak hieronder, die uitstaat.
+Besluit Ethan, 2026-12-15: de reparatie draait weer één keer per week, op vrijdag (taak hieronder). De avondrun en
+ochtendreparatie van maandag tot en met zaterdag (besluit 2026-11-06) staan uit. In de week van 14 december stonden
+alle drie uit en was de browserrun van zaterdag rood. Daardoor lag de maandagrelease een ochtend stil.
 
-- **Avondrun, 22:00.** Start `gh workflow run ci.yml --ref main`, volgt de run en leest de browsercontrole. Rood:
-  open het issue `Browsertests repareren` met het label `browsertests-reparatie` en repareer niet 's nachts. De laatste
-  browserrun vóór de maandagrelease is die van zaterdag 22:00.
-- **Ochtendreparatie, 08:00.** Is er een open issue, dan repareert deze taak volgens deze skill, tot uiterlijk 14:00
-  dezelfde dag. Is er geen, dan is dat één regel in het eindrapport.
-
-## Geplande taak (vrijdag, staat uit)
+## Geplande taak (vrijdag)
 
 Dit deel is configuratie-invoer en prompttekst; het maakt geen taak aan. De orkestrator maakt de taak na de merge.
 Vorm gekozen door de orkestrator, 2026-10-31.
@@ -197,17 +192,17 @@ Vorm gekozen door de orkestrator, 2026-10-31.
 - Titel: `Browsertests repareren Open Planner Studio`.
 - Schedule: `{"type":"fixed_time","timeOfDay":"23:30","weekdays":[5]}`. De scheduler rekent in de lokale tijd van
   aia, Europe/Amsterdam.
-- Agent: alleen de doorgever draait in de taak zelf. Het werk gaat naar **Sol xhigh**. De taak start elke week, ook
+- Agent: alleen de doorgever draait in de taak zelf. Het werk gaat naar **Claude Opus 5.5, effort medium** (besluit Ethan, 2026-12-15). De taak start elke week, ook
   als de run niet startte of de wekker niets ziet.
 - Begroting: de run duurde 15 tot 22 minuten (gemeten op #757). Schatting voor een fix-PR met review en PR-CI: 1 tot 2 uur.
 
 ### Letterlijke prompt
 
 ```text
-Dit is de geplande reparatie van de browsertests van Open Planner Studio (besluit van de eigenaar, 2026-10-31). Jij bent alleen de doorgever. Doe het werk NIET zelf, lees geen code en stel geen vragen; het Claude-budget van de eigenaar is laag.
+Dit is de geplande reparatie van de browsertests van Open Planner Studio (besluit van de eigenaar, 2026-10-31). Jij bent alleen de doorgever. Doe het werk NIET zelf, lees geen code en stel geen vragen.
 
 Stap 1. Roep `delegate_task` aan (t3-code MCP) met:
-- target: providerInstanceId `codex`, model `gpt-6.2-sol`, options `{"reasoningEffort":"xhigh"}`. Is dat model "at capacity", probeer dan `gpt-6-sol` met dezelfde options.
+- target: providerInstanceId `claudeAgent`, model `claude-opus-5-5`, options `{"effort":"medium"}`.
 - isolation `worktree`, mode `async`, role `implementation`, title `Browsertests repareren`, clientRequestId `ops-browsertests-repareren-<datum van vandaag JJJJ-MM-DD>`.
 - task: de tekst tussen de lijnen hieronder, letterlijk.
 
