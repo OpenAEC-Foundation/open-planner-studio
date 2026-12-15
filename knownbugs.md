@@ -17,7 +17,7 @@ en noem het in je rapport of PR-tekst.
   De blokken onder 3100 zijn uitgedeeld in een register dat niet meer bestaat; ook een blok dat een oudere
   overdracht of handoff noemt, geldt niet meer. Een sessie die zo'n blok had, claimt een nieuw blok.
   - 3100–3149: sessie gebruikersissues op aia09-mp50 (december 2026).
-  - 3150–3199: sessie opstartsnelheid (#1711) op aia09-mp50 (december 2026).
+  - 3150–3199: sessie IFCX snel opslaan (#1709) op aia09-mp50 (december 2026).
 - Eén punt: **wat er misgaat** (vetgedrukt, kort), dan waar (de functie en het bestand, bij een bestand zonder
   functie de kop of de sleutel, een scherm of een stap) en hoe je het zag, en een voorstel als je er een hebt. Een
   regelnummer is hoogstens aanvullend. Sluit af met de zekerheid:
@@ -5038,7 +5038,7 @@ en noem het in je rapport of PR-tekst.
       slaagt, en met het profiel in de vorm die de writer schrijft slaagt ook wijzigen en wissen. Geen bekende OPS-versie
       schrijft de verkorte vorm. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
 
-3150. **Herstellen bij een kleine planning (1k taken) duurt op main 16 tot 29 ms langer dan op `ed2f919c5`, bijna
+3152. **Herstellen bij een kleine planning (1k taken) duurt op main 16 tot 29 ms langer dan op `ed2f919c5`, bijna
       helemaal door opruimen van het geheugen (GC).**
       De herstelklik (`onRestore` in `src/hooks/useRecoveryRestore.ts`) is één lange taak. Een CPU-profiel van die taak
       in het opstartharnas (`OPS_MEET_CPU_PROFILE=recoveryRestore`, 5 rondes per kant) gaf op `ed2f919c5` 3 ms GC en een
@@ -5049,7 +5049,7 @@ en noem het in je rapport of PR-tekst.
       leest, merkt het waarschijnlijk minder, maar dat is niet gemeten. Bij 5k en 10k is herstellen op main sneller dan
       op `ed2f919c5`. Richting: minder afval bij het controleren van de snapshot, of die controle pas na de keuze. — B
 
-3151. **De demoplanning van de webbouw staat op main 28 tot 65 ms later in beeld dan op `ed2f919c5`.**
+3153. **De demoplanning van de webbouw staat op main 28 tot 65 ms later in beeld dan op `ed2f919c5`.**
       `useDemoStartExample` (`src/hooks/useDemoStartExample.ts`) opent na de start de showcase uit
       `public/examples/manifest.json`. Gemeten met de cel `ordinaryStart.demoMs` van het opstartharnas en met
       `opstart-analyse.yml`: main `9506b3259` +28 ms (harnas, 1k, n=5), #1711 nog +11 tot +21 ms. De schil en het
