@@ -804,7 +804,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (sleeping) return notifyUnperformedSave(state);
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
-        let targetUntouched = false;
         try {
           let stable = false;
           const guardedKnown = !ownVerified && !write.prepared && ref.kind !== 'site' ? guardedKnownTarget(start, ref) : null;
@@ -837,7 +836,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               return { saved, placed, refused: last.refused, unsettled };
             } catch (error) {
               if (pending) await pending;
-              targetUntouched = !reached;
               if (!reached && pending !== null && !stable && await refusedTarget()) return null;
               throw error;
             } finally {
@@ -863,7 +861,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }
         } catch (err) {
-          if (ref.kind === 'path' && !targetUntouched) get().forgetKnownTargetFingerprint(documentId);
+          if (ref.kind === 'path') get().forgetKnownTargetFingerprint(documentId);
           if (write.prepared || isTauri() || ref.kind !== 'handle') throw err;
           handleWriteFailed = true;
           notifyWriteError(err);
