@@ -72,10 +72,11 @@ function selfTimes(profile, dir) {
   return { bySource: Object.fromEntries(bySource), byChunk: Object.fromEntries(byChunk), byFn: Object.fromEntries(byFn) };
 }
 
-const MODE = process.env.OPSTART_MODUS === 'terug' ? 'terug' : 'welkom';
+const MODE = ['terug', 'herlaad'].includes(process.env.OPSTART_MODUS) ? process.env.OPSTART_MODUS : 'welkom';
+const RETURNING = MODE !== 'welkom';
 const START_SCRIPT = `(() => {
   const nm = window.__nm = { start: { gantt: null, shell: null, demo: null } };
-  if (${JSON.stringify(MODE)} === 'terug') localStorage.setItem('ops-welcomeSeen', 'true');
+  if (${JSON.stringify(RETURNING)}) localStorage.setItem('ops-welcomeSeen', 'true');
   const shellReady = () => {
     if (nm.start.shell != null || nm.start.gantt == null) return;
     for (const b of document.querySelectorAll('button.ribbon-btn')) {
@@ -151,6 +152,12 @@ async function boot(baseUrl, dir, profiled) {
     const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'nl-NL' });
     await context.addInitScript(START_SCRIPT);
     const page = await context.newPage();
+    const untilDemo = () => page.waitForFunction(() => window.__nm.start.demo != null || !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]'), null, { timeout: 60_000 });
+    if (MODE === 'herlaad') {
+      await page.goto(baseUrl + '/');
+      await untilDemo();
+      await page.waitForTimeout(1500);
+    }
     let cdp;
     if (profiled) {
       cdp = await context.newCDPSession(page);
@@ -158,8 +165,9 @@ async function boot(baseUrl, dir, profiled) {
       await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
       await browser.startTracing(page, { categories: TRACE_CATEGORIES });
     }
-    await page.goto(baseUrl + '/');
-    if (MODE === 'terug') {
+    if (MODE === 'herlaad') await page.reload();
+    else await page.goto(baseUrl + '/');
+    if (RETURNING) {
       await page.waitForFunction(() => window.__nm.start.demo != null || !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]'), null, { timeout: 60_000 });
       if (await page.evaluate(() => !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]'))) throw new Error('gewone start toonde een vraag');
     } else {
@@ -173,7 +181,7 @@ async function boot(baseUrl, dir, profiled) {
       return { welcome: performance.now(), dcl: nav.domContentLoadedEventEnd, load: nav.loadEventEnd, paint, res, start: window.__nm.start };
     });
     const out = { ...t };
-    if (MODE === 'terug') out.welcome = t.start.shell;
+    if (RETURNING) out.welcome = t.start.shell;
     if (profiled) {
       const buffer = await browser.stopTracing();
       const marks = { fcp: t.paint['first-contentful-paint'], shell: t.start.shell, demo: t.start.demo ?? t.welcome };
@@ -198,7 +206,7 @@ for (let rep = 0; rep < reps; rep++) {
     if (rep === 0 && prof.windows?.events) writeFileSync(join(outDir, `trace-${b.name}.json`), JSON.stringify(prof.windows.events));
     if (prof.windows) delete prof.windows.events;
     results[b.name].push({ plain, prof });
-    console.log(`ronde ${rep + 1} ${b.name}: ${MODE === 'terug' ? 'schil' : 'welkom'} ${plain.welcome.toFixed(1)} ms, FCP ${plain.paint['first-contentful-paint']}, gantt ${plain.start.gantt?.toFixed(1)}, demo ${plain.start.demo?.toFixed(1)} (met profiel ${prof.welcome?.toFixed(1)})`);
+    console.log(`ronde ${rep + 1} ${b.name}: ${RETURNING ? 'schil' : 'welkom'} ${plain.welcome.toFixed(1)} ms, FCP ${plain.paint['first-contentful-paint']}, gantt ${plain.start.gantt?.toFixed(1)}, demo ${plain.start.demo?.toFixed(1)} (met profiel ${prof.welcome?.toFixed(1)})`);
   }
 }
 for (const s of servers) s.close();
@@ -225,7 +233,7 @@ for (const b of builds) {
 writeFileSync(join(outDir, 'opstart-samenvatting.json'), JSON.stringify(summary));
 for (const b of builds) {
   const s = summary[b.name];
-  console.log(`SAMENVATTING ${MODE} ${b.name}: ${MODE === 'terug' ? 'schil' : 'welkom'} mediaan ${s.welcome.toFixed(1)} ms ${JSON.stringify(s.welcomeAll)}, FCP ${s.fcp} ${JSON.stringify(s.fcpAll)}, `
+  console.log(`SAMENVATTING ${MODE} ${b.name}: ${RETURNING ? 'schil' : 'welkom'} mediaan ${s.welcome.toFixed(1)} ms ${JSON.stringify(s.welcomeAll)}, FCP ${s.fcp} ${JSON.stringify(s.fcpAll)}, `
     + `gantt ${s.gantt?.toFixed(1)}, schil ${s.shell?.toFixed(1)}, demo ${s.demo?.toFixed(1)}, DCL ${s.dcl.toFixed(1)}, `
     + `JS ${s.jsFiles} bestanden ${(s.jsBytes / 1024).toFixed(0)} KiB, laatste JS binnen ${s.lastJsEnd} ms`);
 }
