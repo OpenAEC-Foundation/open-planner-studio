@@ -563,7 +563,6 @@ export interface OpeningScan {
 export class WorkerMirrors extends Map<string, MirroredInput> {
   readonly partial = new Map<string, PartialInput>();
   readonly openings = new Map<number, OpeningScan>();
-  readonly warming = new Set<string>();
   override delete(document: string): boolean {
     this.partial.delete(document);
     return super.delete(document);
@@ -571,7 +570,6 @@ export class WorkerMirrors extends Map<string, MirroredInput> {
   override clear(): void {
     this.partial.clear();
     this.openings.clear();
-    this.warming.clear();
     super.clear();
   }
 }

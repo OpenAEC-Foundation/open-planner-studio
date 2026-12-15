@@ -2,13 +2,13 @@ import { errorText } from '@/utils/errors';
 import type { WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { checkValue } from './fieldTable';
-import { identityProblems, type GlobalIdOfObject, type PlanningModel } from './identity';
+import { identityProblems, type PlanningModel } from './identity';
 import { HEADER_VALUE } from './ownAttributes';
 import { attributeValueProblem } from './schemaCheck';
 import { IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import { PLANNING_NAMESPACE } from './profile';
 import type { IfcxModelReferences } from './modelReferences';
-import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument, type IfcxEntry } from './projection';
+import { composeIfcxDocument, globalIdsOf, objectLabels, type IfcxDocument } from './projection';
 
 export type CanonicalPlanning = ImportResult & Pick<WriteIFCInput, 'minuteModelPending'>;
 
@@ -21,8 +21,8 @@ function refused(details: readonly string[], fields: readonly string[], place?: 
   return new IfcxWriteRefusedError('invalid', details.join('; '), [...new Set(fields)], place);
 }
 
-export function assertIdentity(planning: PlanningModel, globalIdOf: GlobalIdOfObject = globalIdsOf(planning)): void {
-  const identity = identityProblems(planning, globalIdOf);
+export function assertIdentity(planning: PlanningModel): void {
+  const identity = identityProblems(planning, globalIdsOf(planning));
   if (identity.length > 0) {
     throw new IfcxWriteRefusedError('inconsistent', identity.map(item => item.detail).join('; '), [...new Set(identity.map(item => item.field))]);
   }
@@ -31,31 +31,24 @@ export function assertIdentity(planning: PlanningModel, globalIdOf: GlobalIdOfOb
 const isSharedAttribute = (name: string) => name.startsWith(PLANNING_NAMESPACE);
 
 function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>): IfcxWriteRefusedError | undefined {
-  const paths = new Set<string>();
-  for (const entry of document.data) paths.add(entry.path);
-  const problemIn = (entry: IfcxEntry, shared: boolean): IfcxWriteRefusedError | undefined => {
-    const attributes: Readonly<Record<string, unknown>> = entry.attributes;
-    for (const name of Object.keys(attributes)) {
-      if (isSharedAttribute(name) !== shared) continue;
-      const problem = attributeValueProblem(entry.path, name, attributes[name], false, paths);
+  const paths = new Set(document.data.map(entry => entry.path));
+  for (const entry of document.data) {
+    const attributes = Object.entries(entry.attributes);
+    for (const [name, value] of [...attributes.filter(([name]) => !isSharedAttribute(name)), ...attributes.filter(([name]) => isSharedAttribute(name))]) {
+      const problem = attributeValueProblem(entry.path, name, value, false, paths);
       if (problem) {
         const object = objectAt().get(entry.path) ?? entry.path;
         return refused([`${object}: ${name}: ${problem.detail}`], [`${name}.${problem.place.field ?? ''}`], problem.place);
       }
     }
-    return undefined;
-  };
-  for (const entry of document.data) {
-    const refusal = problemIn(entry, false) ?? problemIn(entry, true);
-    if (refusal) return refusal;
   }
   return undefined;
 }
 
-export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writtenAt: Date, attributeValues: 'checked' | 'deferred' = 'checked',
-  globalIdOf: GlobalIdOfObject = globalIdsOf(planning), identity: 'check' | 'proven' = 'check'): OwnFile {
+export function ownFileFor(planning: PlanningModel & IfcxModelReferences, writtenAt: Date, attributeValues: 'checked' | 'deferred' = 'checked'): OwnFile {
   if (Number.isNaN(writtenAt.getTime())) throw refused(['Het moment van schrijven is geen geldige datum'], ['header.timestamp']);
-  if (identity === 'check') assertIdentity(planning, globalIdOf);
+  assertIdentity(planning);
+  const globalIdOf = globalIdsOf(planning);
   let document: IfcxDocument;
   try {
     document = composeIfcxDocument(planning, writtenAt, globalIdOf);

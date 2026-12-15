@@ -685,7 +685,7 @@ function stepIdsLater(
   };
 }
 
-export function mappedResourceId(
+function mappedResourceId(
   resourceGuidMap: Map<string, string>, resourceIds: ReadonlySet<string>, writtenId: string,
 ): string | undefined {
   if (resourceIds.has(writtenId)) return writtenId;
@@ -1754,7 +1754,7 @@ function extractTaskIdentityByStepId(
   return out;
 }
 
-export function isValidPersistedIfcId(value: unknown): value is string {
+function isValidPersistedIfcId(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 256) return false;
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);

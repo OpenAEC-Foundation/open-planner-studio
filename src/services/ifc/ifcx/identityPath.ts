@@ -1,7 +1,6 @@
 const GLOBAL_ID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TEXT_PATH_PREFIX = 't-';
-const HEX_DIGITS = '0123456789abcdef';
 const TEXT_PATH_FORM = /^t-(?:[0-9a-f]{4})*$/;
 
 const GLOBAL_ID_VALUE = new Int8Array(128).fill(-1);
@@ -37,7 +36,7 @@ export function compactGlobalIdToUuid(globalId: string): string {
     bits += 6;
     while (bits >= 4) {
       bits -= 4;
-      hex += HEX_DIGITS[(buffer >> bits) & 15];
+      hex += ((buffer >> bits) & 15).toString(16);
     }
     buffer &= (1 << bits) - 1;
   }

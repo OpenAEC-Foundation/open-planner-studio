@@ -5,11 +5,12 @@ import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
 import { buildWriteIFCInput } from './ifcSaveInput';
 import { sourceScanPending } from './documentSource';
+import { isActivePristine } from './activePlaceholder';
 
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
 export function giveSaveWorkerDocumentBases(
-  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'warmIfcx' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename' | 'bindOpeningSource'>, idle: Idle = whenIdle,
+  store: Pick<AppStore, 'getState' | 'subscribe'>, worker: Pick<IfcSaveWorker, 'seed' | 'forget' | 'generation' | 'onMergeRetired' | 'forgetRename' | 'bindOpeningSource'>, idle: Idle = whenIdle,
 ): () => void {
   const based = new Map<string, { readonly content: number; readonly generation: number }>();
   let scheduled = false;
@@ -21,13 +22,12 @@ export function giveSaveWorkerDocumentBases(
   };
   const seedActive = () => {
     const state = store.getState();
-    if (!unbased(state)) return;
+    if (!unbased(state) || isActivePristine(state)) return;
     if (sourceScanPending(state)) {
       scanned = state.activeDocumentId;
       return;
     }
     if (!hasForeignContent(state.ifcSource)) worker.seed(state.activeDocumentId, buildWriteIFCInput(state, 'merge'));
-    if (state.fileFormat === 'ifcx') worker.warmIfcx(state.activeDocumentId);
     based.set(state.activeDocumentId, { content: activeContent(state)!, generation: worker.generation });
   };
   const giveBase = () => {

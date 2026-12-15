@@ -806,11 +806,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
           let stable = false;
-          const guardedKnown = !ownVerified && !write.prepared && ref.kind !== 'site' ? guardedKnownTarget(start, ref) : null;
           const settling = ownVerified && ref.kind !== 'site'
-            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined)
-            : guardedKnown ? changedKnownTarget(() => start, guardedKnown, ref).then(change => { stable = change === null; }, () => undefined)
-              : null;
+            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined) : null;
           const refusedTarget = async (): Promise<boolean> => {
             if (ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return true;
             const known = write.prepared ? null : guardedKnownTarget(start, ref);
@@ -823,33 +820,23 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const place = async (pending: Promise<void> | null) => {
             const last = lastWriteCheck(state, write);
             let unsettled = false;
-            let reached = false;
-            const refuse = Object.assign(() => {
-              reached = true;
-              return (unsettled = pending !== null && !stable) || last.refuse();
-            }, pending ? { ready: pending } : {});
+            const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
             const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
                 : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
               return { saved, placed, refused: last.refused, unsettled };
-            } catch (error) {
-              if (pending) await pending;
-              if (!reached && pending !== null && !stable && await refusedTarget()) return null;
-              throw error;
             } finally {
               if (pending) await pending;
             }
           };
           await markSaveBeforePlacement(documentId, captured, ref, write.prepared ? write.prepared.bytes : bomData ?? writerData(write));
           let round = await place(settling);
-          if (round === null) return false;
           if (round.unsettled) {
             if (await refusedTarget()) return false;
             if (refuseChangedDocumentWrite(state, write)) return false;
             round = await place(null);
-            if (round === null) return false;
           }
           const { saved, placed } = round;
           if (round.refused()) return false;
