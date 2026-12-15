@@ -49,10 +49,10 @@ const repairStopPassages = [
   ],
   [
     "```text",
-    "Dit is de geplande reparatie van de browsertests van Open Planner Studio (besluit van de eigenaar, 2026-10-31). Jij bent alleen de doorgever. Doe het werk NIET zelf, lees geen code en stel geen vragen; het Claude-budget van de eigenaar is laag.",
+    "Dit is de geplande reparatie van de browsertests van Open Planner Studio (besluit van de eigenaar, 2026-10-31). Jij bent alleen de doorgever. Doe het werk NIET zelf, lees geen code en stel geen vragen.",
     "",
     "Stap 1. Roep `delegate_task` aan (t3-code MCP) met:",
-    "- target: providerInstanceId `codex`, model `gpt-6.2-sol`, options `{\"reasoningEffort\":\"xhigh\"}`. Is dat model \"at capacity\", probeer dan `gpt-6-sol` met dezelfde options.",
+    "- target: providerInstanceId `claudeAgent`, model `claude-opus-5-5`, options `{\"effort\":\"medium\"}`.",
     "- isolation `worktree`, mode `async`, role `implementation`, title `Browsertests repareren`, clientRequestId `ops-browsertests-repareren-<datum van vandaag JJJJ-MM-DD>`.",
     "- task: de tekst tussen de lijnen hieronder, letterlijk.",
     "",
