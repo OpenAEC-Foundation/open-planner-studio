@@ -31,7 +31,7 @@ bridge and automatic updates.
 ## Calendars
 
 - **Work calendars** — configurable working days, start and finish times, breaks, holidays, the construction industry's collective holiday, and inspection moments.
-- **Holiday generator** — national and regional sets for the Netherlands, Germany, Belgium, France, the United Kingdom, Austria, Switzerland, the United States (federal holidays with observed dates), Canada (per province or territory, or federal), Bolivia, Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland. Check the generated set against the project's actual working arrangements.
+- **Holiday generator** — national and regional sets for the Netherlands, Germany, Belgium, France, the United Kingdom, Austria, Switzerland, the United States (federal holidays with observed dates), Canada (per province or territory, or federal), Bolivia, Mexico (LFT art. 74, plus an optional construction set), Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland. Check the generated set against the project's actual working arrangements.
 - **Resource calendars** — per-resource availability.
 - **Days and hours** — hour planning is always available. Mix day and hour measures, including fractional days, on one time axis in minutes. Tasks can follow each other within a work day; the calendar and scheduling profile determine how the measure is counted. Convert a whole selection to days or hours in one step.
 - **Contract weeks** — optionally show contract weeks (C1, C2, …) below the calendar weeks in the Gantt chart and its print, counted from the project start or a fixed contract date.
