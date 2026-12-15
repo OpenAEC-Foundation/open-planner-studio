@@ -233,6 +233,7 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
 
 export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | IfcWarmRequest, mirrors: WorkerMirrors): void {
   if ('warm' in request) {
+    (globalThis as { __opsMark?: (label: string) => void }).__opsMark?.('warm');
     mirrors.warming.add(request.document);
     void import('@/services/ifc/ifcx').catch(() => undefined);
     primeWhenMirrored(mirrors, request.document);
@@ -241,6 +242,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
   if ('seed' in request) {
     try {
       receivePart(mirrors, request.seed, request.part);
+      (globalThis as { __opsMark?: (label: string) => void }).__opsMark?.(mirrors.partial.has(request.seed) ? 'part' : 'seeded');
     } catch {
       mirrors.delete(request.seed);
     }

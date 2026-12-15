@@ -176,6 +176,7 @@ export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences,
 const WHOLE_PRIME_TASKS = 2_000;
 
 export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences): void {
+  mark('primeStart');
   try {
     const literal = literalOf(given);
     if (!('ids' in literal)) return;
@@ -183,6 +184,8 @@ export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences): void
     else directText(given, checkedGiven(given), new Date(), literal);
   } catch {
     return;
+  } finally {
+    mark('primeEnd');
   }
 }
 

@@ -17,11 +17,13 @@ async function answer(request: IfcSaveWorkerRequest): Promise<void> {
     handleIfcMirrorRequest(request, mirrors);
     return;
   }
-  marks = [['recv', performance.timeOrigin + performance.now()]];
+  const recv = performance.timeOrigin + performance.now();
+  marks = [...marks.map(([label, at]): [string, number] => [`early:${label}:${Math.round(recv - at)}`, recv]), ['recv', recv]];
   const { response, transfer } = await handleIfcSaveRequest(request, mirrors);
   marks.push(['post', performance.timeOrigin + performance.now()]);
   try {
     post({ ...response, marks } as IfcSaveResponse, transfer);
+    marks = [];
   } catch (error) {
     if (!('error' in response)) throw error;
     post({ id: request.id, error: { ...response.error, data: {} } });
