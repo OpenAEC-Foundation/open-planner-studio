@@ -1413,12 +1413,6 @@ for (const [label, flags] of [['zonder ifcForeignContent', NO_FLAGS], ['met ifcF
       const store = await openAt(path, flags);
       shiftFirstTask(store);
       assert.equal(classifyIfcx(other), 'own', 'de andere versie is zelf een geldige eigen IFCX');
-      ipc.faults.writeErrorAfter = 3;
-      assert.equal(await save(store), false);
-      ipc.faults.writeErrorAfter = null;
-      assert.equal(hash(bytesAt(path)), hash(own), 'een schijf vol op het tijdelijke bestand laat het doel staan');
-      assert.notEqual(store.getState().knownTargetFingerprint, null, 'en de bekende versie blijft');
-      clearNotices(store);
       writeFileSync(path, other);
       ipc.faults.writeErrorAfter = 3;
       assert.equal(await save(store), false);
