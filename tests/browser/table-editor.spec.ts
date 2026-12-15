@@ -310,50 +310,44 @@ test('table surface: rowdrag Escape annuleert zonder mutatie', async ({ page, op
   ]);
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const before = await state(page);
-  const tableGrid = page.locator('[data-task-grid-surface-id="full-task-grid"] [role="grid"]');
+  const html = page.locator('html');
+  const textSelection = () => page.evaluate(() => window.getSelection()?.toString() ?? '');
   const source = await rowPoint(taskRow(page, firstId));
   const targetRow = taskRow(page, secondId);
   const secondLabel = targetRow.locator('.full-task-grid-name-label');
   const target = await rowPoint(targetRow, 'after');
+  await page.evaluate(() => {
+    const frame = document.createElement('iframe');
+    frame.id = 'row-drag-focus-elsewhere';
+    frame.srcdoc = '<input aria-label="elders">';
+    document.body.append(frame);
+  });
+  const focusElsewhere = () => page.frameLocator('#row-drag-focus-elsewhere').getByLabel('elders').focus();
 
-  await page.mouse.move(source.x, source.y);
-  await page.mouse.down();
-  await page.mouse.move(target.x, target.y, { steps: 6 });
-  await expect(targetRow).toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(secondLabel).toHaveCSS('user-select', 'none');
+  const startDrag = async () => {
+    await page.mouse.move(source.x, source.y);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 6 });
+    await expect(targetRow).toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
+    await expect(html).toHaveAttribute('data-ops-row-dragging', 'active');
+    await expect(secondLabel).toHaveCSS('-webkit-user-select', 'none');
+    await expect(secondLabel).toHaveCSS('cursor', 'grabbing');
+  };
+  const expectReleased = async () => {
+    await expect(html).not.toHaveAttribute('data-ops-row-dragging');
+    await expect(targetRow).not.toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
+    await expect(secondLabel).not.toHaveCSS('-webkit-user-select', 'none');
+  };
+
+  await startDrag();
   await page.keyboard.press('Escape');
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(tableGrid).not.toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(targetRow).not.toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(secondLabel).not.toHaveCSS('user-select', 'none');
+  await expectReleased();
   await page.mouse.up();
-  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
+  expect(await textSelection()).toBe('');
 
-  await page.mouse.move(source.x, source.y);
-  await page.mouse.down();
-  await page.mouse.move(target.x, target.y, { steps: 6 });
-  await expect(targetRow).toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(tableGrid).not.toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(targetRow).not.toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(secondLabel).not.toHaveCSS('user-select', 'none');
-  await page.mouse.up();
-
-  await page.mouse.move(source.x, source.y);
-  await page.mouse.down();
-  await page.mouse.move(target.x, target.y, { steps: 6 });
-  await expect(targetRow).toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
-  await page.evaluate(({ x, y }) => {
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, buttons: 0 }));
-  }, target);
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(tableGrid).not.toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(targetRow).not.toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(secondLabel).not.toHaveCSS('user-select', 'none');
+  await startDrag();
+  await focusElsewhere();
+  await expectReleased();
   await page.mouse.up();
 
   await page.evaluate(() => window.__OPS__!.store.getState().setSort([
@@ -368,44 +362,63 @@ test('table surface: rowdrag Escape annuleert zonder mutatie', async ({ page, op
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 6 });
-    return end;
+    await expect(html).toHaveAttribute('data-ops-row-dragging', 'blocked');
+    await expect(sortedTargetRow).not.toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
+    await expect(sortedTargetLabel).toHaveCSS('-webkit-user-select', 'none');
+    await expect(sortedTargetLabel).not.toHaveCSS('cursor', 'grabbing');
+    expect(await textSelection()).toBe('');
+  };
+  const expectBlockedReleased = async () => {
+    await expect(html).not.toHaveAttribute('data-ops-row-dragging');
+    await expect(sortedTargetLabel).not.toHaveCSS('-webkit-user-select', 'none');
   };
 
   await startBlockedDrag();
-  await expect(sortedTargetRow).not.toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(sortedTargetLabel).toHaveCSS('user-select', 'none');
-  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
   await page.keyboard.press('Escape');
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(sortedTargetLabel).not.toHaveCSS('user-select', 'none');
+  await expectBlockedReleased();
   await page.mouse.up();
 
   await startBlockedDrag();
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(sortedTargetLabel).not.toHaveCSS('user-select', 'none');
-  await page.mouse.up();
-
-  const sortedTarget = await startBlockedDrag();
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
-  await page.evaluate(({ x, y }) => {
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, buttons: 0 }));
-  }, sortedTarget);
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  await expect(sortedTargetLabel).not.toHaveCSS('user-select', 'none');
+  await focusElsewhere();
+  await expectBlockedReleased();
   await page.mouse.up();
 
   await startBlockedDrag();
-  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'true');
   await page.mouse.up();
-  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging', 'true');
-  expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
+  await expectBlockedReleased();
+  expect(await textSelection()).toBe('');
 
   const after = await state(page);
   expect(after.tasks.map(task => task.id)).toEqual(before.tasks.map(task => task.id));
   expect(after.undoDepth).toBe(before.undoDepth);
+
+  await page.evaluate(() => window.__OPS__!.store.getState().setSort([]));
+  await expect(taskRow(page, firstId)).toBeVisible();
+  const replay = (ending: 'mouseup' | 'buttonless-move' | 'blur') => page.evaluate(({ ending, fromId, toId }) => {
+    const row = (id: string) => document.querySelector<HTMLElement>(
+      `[data-task-grid-surface-id="full-task-grid"] [data-grid-data-row="true"][data-grid-row-key="${id}"]`,
+    )!;
+    const label = row(fromId).querySelector<HTMLElement>('.full-task-grid-name-label')!;
+    const box = label.getBoundingClientRect();
+    const x = box.left + 8;
+    const to = { y: row(toId).getBoundingClientRect().bottom - 2 };
+    label.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: x, clientY: box.top + box.height / 2, button: 0, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: to.y, buttons: 1 }));
+    const lockedAtPromotion = document.documentElement.dataset.opsRowDragging ?? null;
+    if (ending === 'mouseup') window.dispatchEvent(new MouseEvent('mouseup', { clientX: x, clientY: to.y, button: 0, buttons: 0 }));
+    if (ending === 'buttonless-move') window.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: to.y, buttons: 0 }));
+    if (ending === 'blur') window.dispatchEvent(new Event('blur'));
+    return { lockedAtPromotion, lockedAfter: document.documentElement.dataset.opsRowDragging ?? null };
+  }, { ending, fromId: firstId, toId: secondId });
+
+  for (const ending of ['buttonless-move', 'blur'] as const) {
+    expect(await replay(ending)).toEqual({ lockedAtPromotion: 'active', lockedAfter: null });
+    await expectReleased();
+    expect((await state(page)).tasks.map(task => task.id)).toEqual([firstId, secondId]);
+  }
+  expect(await replay('mouseup')).toEqual({ lockedAtPromotion: 'active', lockedAfter: null });
+  await expectReleased();
+  await expect.poll(() => state(page).then(snapshot => snapshot.tasks.map(task => task.id))).toEqual([secondId, firstId]);
 });
 
 test('table surface: ingebedde en volledige DOM-grid leveren dezelfde zichtbare rijuitkomst', async ({ page, ops: _ops }) => {
@@ -415,7 +428,6 @@ test('table surface: ingebedde en volledige DOM-grid leveren dezelfde zichtbare 
     { name: 'Gedeeld C', start: '2026-09-07', finish: '2026-09-18', durationDays: 10 },
   ]);
   const before = await state(page);
-  const ganttGrid = page.locator('[data-task-grid-surface-id="gantt-task-grid"] [role="grid"]');
   const secondGanttLabel = taskRow(page, secondId, 'gantt-task-grid').locator('.full-task-grid-name-label');
   const sourceLabel = taskRow(page, firstId, 'gantt-task-grid').locator('.full-task-grid-name-label');
   const sourceBounds = await sourceLabel.boundingBox();
@@ -428,12 +440,12 @@ test('table surface: ingebedde en volledige DOM-grid leveren dezelfde zichtbare 
   await page.mouse.down();
   await page.mouse.move(target.x, target.y, { steps: 12 });
   await expect(targetRow).toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(ganttGrid).toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(secondGanttLabel).toHaveCSS('user-select', 'none');
+  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'active');
+  await expect(secondGanttLabel).toHaveCSS('-webkit-user-select', 'none');
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
   await page.mouse.up();
-  await expect(ganttGrid).not.toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(secondGanttLabel).not.toHaveCSS('user-select', 'none');
+  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging');
+  await expect(secondGanttLabel).not.toHaveCSS('-webkit-user-select', 'none');
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
   await expect.poll(() => state(page).then(snapshot => snapshot.tasks.map(task => task.id)))
     .toEqual([secondId, thirdId, firstId]);
@@ -444,7 +456,6 @@ test('table surface: ingebedde en volledige DOM-grid leveren dezelfde zichtbare 
     .toEqual([firstId, secondId, thirdId]);
 
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
-  const tableGrid = page.locator('[data-task-grid-surface-id="full-task-grid"] [role="grid"]');
   const secondTableLabel = taskRow(page, secondId).locator('.full-task-grid-name-label');
   const domSourceLabel = taskRow(page, firstId).locator('.full-task-grid-name-label');
   const domSourceBounds = await domSourceLabel.boundingBox();
@@ -456,12 +467,12 @@ test('table surface: ingebedde en volledige DOM-grid leveren dezelfde zichtbare 
   await page.mouse.down();
   await page.mouse.move(domTarget.x, domTarget.y, { steps: 12 });
   await expect(domTargetRow).toHaveAttribute('data-grid-drop-zone', /before|after|nest/);
-  await expect(tableGrid).toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(secondTableLabel).toHaveCSS('user-select', 'none');
+  await expect(page.locator('html')).toHaveAttribute('data-ops-row-dragging', 'active');
+  await expect(secondTableLabel).toHaveCSS('-webkit-user-select', 'none');
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
   await page.mouse.up();
-  await expect(tableGrid).not.toHaveAttribute('data-grid-row-dragging', 'true');
-  await expect(secondTableLabel).not.toHaveCSS('user-select', 'none');
+  await expect(page.locator('html')).not.toHaveAttribute('data-ops-row-dragging');
+  await expect(secondTableLabel).not.toHaveCSS('-webkit-user-select', 'none');
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
   await expect.poll(() => state(page).then(snapshot => snapshot.tasks.map(task => task.id)))
     .toEqual([secondId, thirdId, firstId]);
