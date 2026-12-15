@@ -14,7 +14,8 @@ import { TaskGrid } from './TaskGrid';
 import type { TaskGridLabels } from './TaskGrid';
 import { TaskCellEditor } from './TaskCellEditor';
 import { RelationCellContent } from './RelationCellEditor';
-import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
+import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { ContextMenu } from '@/components/canvas/ContextMenu';
 import { contextMenuBulk, contextMenuOutlineScope, contextMenuRemovalScope } from '@/components/canvas/contextMenuScope';
 import { buildTrace } from '@/engine/taskGrid/trace';
@@ -396,6 +397,7 @@ export function TaskGridSurface({
   const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
   const [externalRelationMenu, setExternalRelationMenu] = useState<ExternalRelationMenuState | null>(null);
   const [externalRelationDialog, setExternalRelationDialog] = useState<ExternalRelationDialogState | null>(null);
+  const ExternalLinkDialog = useLoadedComponent(externalRelationDialog !== null, loadExternalLinkDialog);
   const commitEditorRef = useRef<(() => GridEditorCommitResult) | null>(null);
   const autoFitCacheRef = useRef(new Map<string, number>());
   const externalRelationMenuRef = useRef<HTMLDivElement | null>(null);
@@ -1456,7 +1458,7 @@ export function TaskGridSurface({
           </button>
         </div>
       )}
-      {externalRelationDialog?.documentId === activeDocumentId && (
+      {externalRelationDialog?.documentId === activeDocumentId && ExternalLinkDialog && (
         <ExternalLinkDialog
           taskId={externalRelationDialog.taskId}
           {...(externalRelationDialog.relationId ? { linkId: externalRelationDialog.relationId } : {})}
