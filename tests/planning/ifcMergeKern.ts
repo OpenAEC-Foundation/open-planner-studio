@@ -93,14 +93,6 @@ export function cloneDomain(d: Opened): Domain {
   return structuredClone(rest) as Domain;
 }
 
-/**
- * Een eigen bestand zoals de huidige writer het schrijft (fixronde 2 van #867). Een bestand van een oudere versie weigert
- * met `niet-gedragen` om velden die de lezer niet draagt (zoals de GlobalIds van `OPS_Resource`, knownbug 1023). Een proef
- * die over iets anders gaat, heeft een bron nodig die de leesverliestoets doorstaat. `settle` zet daarvoor in de BRON per
- * melding de waarde die de writer schrijft: alleen `niet-gedragen` op één argument, met een uitvoerwaarde zonder
- * verwijzing. Ids en het vreemde deel blijven gelijk. Kan een melding zo niet weg (een ontbrekend stuk, een andere
- * lay-out, een verwijzing), dan gooit `settle`. Zo blijft elke afwijking van de bron zichtbaar in de proef die haar nodig had.
- */
 export async function settle(bytes: Uint8Array): Promise<Uint8Array> {
   let current = bytes;
   for (let round = 0; round < 4; round++) {

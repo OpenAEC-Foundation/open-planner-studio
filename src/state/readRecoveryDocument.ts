@@ -23,11 +23,6 @@ import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from
 import { prepareLoadedPayload } from './documentActivation';
 import { recoverySourceDocument } from './recoverySourceDocument';
 
-/** Bronbytes + planningstekst: dezelfde bytes-openroute als Bestand → Openen, daarna de
- * snapshot als bewerkte stand, los van bron-I/O. De MCP-backup is een apart onderdeel 9c.
- * Knownbug 1131 stap 1: ook de versie van een onderbroken vervanging (`pendingSha256`) is een bewezen bron; het
- * document krijgt dan de gevonden versie als bron.
- */
 export async function recoveryDocumentWithSource(
   bytes: Uint8Array, snapshot: RecoveryDocInput, reference: RecoveryIfcSource, labels?: ImportLabels,
   preserveTaskGlobalIds?: ReadonlySet<string>,

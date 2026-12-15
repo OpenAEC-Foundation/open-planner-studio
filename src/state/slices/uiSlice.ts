@@ -84,8 +84,6 @@ export function createDefaultUI(): UIState {
     showSplitMode: false,
     showProjectSettings: false,
     showProjectInfoDialog: false,
-    // Standaardkolommen 60 + 240 + 60, plus 32px kolomkiezer en 8px marge (knownbug 60).
-    // Bewaarde gebruikersbreedten worden zoals altijd afzonderlijk geladen.
     leftPanelWidth: 400,
     rightPanelWidth: 280,
     rightPanelVisible: true,

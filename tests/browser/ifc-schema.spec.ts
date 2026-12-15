@@ -105,9 +105,6 @@ test('IFC-schema: kiezen en opslaan, undo houdt het schema; schrijffout vóór t
     await pick(page, /^(IFC 4\.3 ADD2 \(default\)|IFC 4\.3 ADD2 \(standaard\))$/);
     await apply(page);
     await expect.poll(() => schemaOf(page)).toBe('IFC4X3_ADD2');
-    // Het gekozen schema ook bewaren als het bestaande bestand vergrendeld is (knownbug163).
-    // Alleen de opslaggrens is een fixture: een geweigerde oude handle en een synthetische kiezer.
-    // De kopie is een echte, in IndexedDB bewaarbare OPFS-handle; Ctrl+S en de melding blijven echt.
     ops.acceptError('Save failed:');
     await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();

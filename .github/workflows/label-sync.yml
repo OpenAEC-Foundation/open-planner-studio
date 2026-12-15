@@ -20,8 +20,7 @@ name: Label sync
 # `documentation`, `question`, `duplicate`, `invalid`, `planned` en `blocked`
 # verwijderd. Van GitHub's standaardlabels staan `bug`, `enhancement`, `wontfix`,
 # `good first issue` en `help wanted` in het bestand, want die zijn in gebruik of
-# hebben betekenis buiten de repo. Wat elk label betekent voor agents staat in
-# `docs/agents/triage-labels.md`.
+# hebben betekenis buiten de repo.
 
 on:
   workflow_dispatch:

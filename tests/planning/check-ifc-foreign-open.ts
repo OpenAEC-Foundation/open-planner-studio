@@ -1,18 +1,3 @@
-// #804 fase 1a: IFC met een gebouwmodel openen achter de flag `ifcForeignContent` (ontwerp "Gebouwmodel behouden in IFC
-// en IFCX", §4.8, §4.9, §4.13 en §4.14). Headless tegen de echte store, met dezelfde open-route als Bestand → Openen
-// (`openOpenedFile`). Bewaakt:
-//   1. de flag: standaard uit, expliciet aan via de instellingen, en met de flag leest de bestandslaag IFC als bytes;
-//   2. zonder flag blijft de modelweigering (knownbug 110);
-//   3. met de flag openen `bonsai-4d`, `eigen-plus-model` en `council/fix3-twee-data` (een wand in de tweede DATA-sectie)
-//      met dezelfde planning als de lezer op het eigen deel; zonder flag weigert ook dat laatste;
-//   4. een eigen bestand zonder model: wat Opslaan schrijft is byte-gelijk met en zonder flag;
-//   5. met de flag en een vreemd deel weigeren Opslaan, Opslaan als, de IFC-export en de pool-export, met de melding;
-//   6. de bronbytes en het model zitten niet in de herstelsnapshot, de MCP-backup en de undo-snapshot; het
-//      herstelmanifest krijgt geen opslagdoel; IFC-paneel (`applyProjectEdit`), kopie en undo houden de bron;
-//   7. veilige terugval (fase 1c, §4.11): alleen bewezen eigen planning; ook de grens van
-//      knownbug 1007 (`#2147483647` mag, `#2147483648` niet) en het schema (IFC2X3 met model blijft geweigerd);
-//   8. de Worker en de terugval zonder Worker geven hetzelfde; een transportfout valt terug, een fout in de indeling niet.
-// Exit 0 = alles groen.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -183,8 +168,6 @@ async function main(): Promise<void> {
       await state.saveFile();
       eq(`${label}: schrijven of blokkeren`, writes.length, wall ? 0 : 1);
       if (wall) {
-        // Knownbug 1131 stap 2: Ctrl+S via de handle weigert niet meer vóór de merge. Deze proef registreert geen
-        // herstelronde, dus de komende versie ligt niet vast in het herstelmanifest en de app schrijft niet (1764).
         eq(`${label}: zonder herstelronde geen vervanging van het modeldoel`, store.getState().ui.notifications.map(n => n.messageKey), ['notifications.ifcForeignReplaceNotRecorded']);
         eq(`${label}: volledige bron inclusief wand intact`, data, text);
       }
@@ -342,7 +325,7 @@ async function main(): Promise<void> {
   ] as const) {
     const off = await open(false, name, bytes);
     ok(`${name} zonder flag: geweigerd`, !opened(off, name));
-    ok(`${name} zonder flag: de modelweigering (knownbug 110)`, String(off.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
+    ok(`${name} zonder flag: de modelweigering`, String(off.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
     eq(`${name} zonder flag: geen bron`, off.getState().ifcSource, null);
 
     const on = await open(true, name, bytes);
@@ -365,7 +348,7 @@ async function main(): Promise<void> {
   for (const [name, bytes] of kopVormen.filter(([name, bytes]) => !mainVindtData(name, bytes))) {
     const off = await open(false, name, bytes);
     ok(`${name} zonder flag: geweigerd`, !opened(off, name));
-    ok(`${name} zonder flag: de modelweigering (knownbug 110)`, String(off.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
+    ok(`${name} zonder flag: de modelweigering`, String(off.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
     const on = await open(true, name, bytes);
     ok(`${name} met flag: opent niet (zoals main)`, !opened(on, name));
     eq(`${name} met flag: geen bron`, on.getState().ifcSource, null);
@@ -735,7 +718,6 @@ async function main(): Promise<void> {
       const at = text.lastIndexOf('ENDSEC;');
       return `${text.slice(0, at)}#${id}=IFCPERSON($,'Grens',$,$,$,$,$,$);\n${text.slice(at)}`;
     };
-    // Grens van knownbug 1007: `#2147483647` scant, `#2147483648` niet.
     const atLimit = enc.encode(withPerson(showcase, '2147483647'));
     const r1 = await readIfcBytesDetailed(atLimit);
     ok('grens: #2147483647 gaat door de bytes-route', r1.fallback === undefined && r1.result.ifcSource !== undefined);
