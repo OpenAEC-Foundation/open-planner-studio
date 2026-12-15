@@ -206,14 +206,14 @@ function AppContent() {
   const startupAnswered = recoveryResolved && recovery === null && !showWelcomeDialog && !welcomePending;
   const WelcomeDialog = useLoadedComponent(showWelcomeDialog || welcomePending, loadWelcomeDialog);
   const RecoveryDialog = useLoadedComponent(recovery !== null, loadRecoveryDialog);
+  // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
+  const demoSettled = useDemoStartExample(recoveryResolved, recovery);
   const backstagePreloaded = useRef(false);
   useEffect(() => {
-    if (!startupAnswered || backstagePreloaded.current) return;
+    if (!startupAnswered || !demoSettled || backstagePreloaded.current) return;
     backstagePreloaded.current = true;
     void fontsSettled().then(() => whenIdle(() => void preloadBackstageSections()));
-  }, [startupAnswered]);
-  // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
-  useDemoStartExample(recoveryResolved, recovery);
+  }, [startupAnswered, demoSettled]);
 
   // Toestemmingsvraag bij extensie-installatie bedraden. MOET eager en vroeg: de
   // faalstand van `askExtensionConsent` is WEIGEREN, dus zonder deze registratie zou een installatie

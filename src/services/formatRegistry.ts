@@ -96,8 +96,10 @@ async function parseProjectXml(content: string): Promise<OpenedImport> {
   throw new UnknownScheduleXmlError();
 }
 
+export const loadIfcReader = () => import('@/services/ifc/ifcReadWithXer');
+
 export async function readIFCWithXerReconstruction(content: string, labels?: ImportLabels, options?: IfcReadWithXerOptions) {
-  const reader = await import('@/services/ifc/ifcReadWithXer');
+  const reader = await loadIfcReader();
   return reader.readIFCWithXerReconstruction(content, labels, options);
 }
 
