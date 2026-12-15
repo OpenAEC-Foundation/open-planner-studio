@@ -84,11 +84,18 @@ function preloadAppGraph(): Plugin {
         for (const chunk of chunks) if (chunk.isEntry) walk(chunk.fileName, loadedByEntry);
         const appGraph = new Set<string>();
         for (const chunk of chunks) {
-          if (/[\\/]src[\\/](App\.tsx|startup[\\/]initialSettings\.ts)$/.test(chunk.facadeModuleId ?? '')) walk(chunk.fileName, appGraph);
+          if (chunk.moduleIds.some((id) => /[\\/]src[\\/](App\.tsx|startup[\\/]initialSettings\.ts)$/.test(id))) walk(chunk.fileName, appGraph);
         }
-        return [...appGraph].filter((name) => !loadedByEntry.has(name)).map((name) => ({
+        const cssOf = (names: Set<string>) => new Set([...names].flatMap((name) => [...(byName.get(name)?.viteMetadata?.importedCss ?? [])]));
+        const entryCss = cssOf(loadedByEntry);
+        const scripts = [...appGraph].filter((name) => !loadedByEntry.has(name));
+        const styles = [...cssOf(appGraph)].filter((name) => !entryCss.has(name));
+        return [
+          ...scripts.map((name) => ({ rel: 'modulepreload', href: name })),
+          ...styles.map((name) => ({ rel: 'preload', as: 'style', href: name })),
+        ].map(({ href, ...attrs }) => ({
           tag: 'link',
-          attrs: { rel: 'modulepreload', crossorigin: true, href: base + name },
+          attrs: { ...attrs, crossorigin: true, href: base + href },
           injectTo: 'head' as const,
         }));
       },
