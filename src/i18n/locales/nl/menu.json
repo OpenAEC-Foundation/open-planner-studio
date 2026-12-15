@@ -241,7 +241,8 @@
     "addLayout": "Nieuwe layout",
     "toggleRelations": "Relatielijnen",
     "relationFindDependents": "Afhankelijke projecten zoeken…",
-    "relationFindDependentsHint": "Zoek in een map naar projecten met een externe relatie naar deze planning."
+    "relationFindDependentsHint": "Zoek in een map naar projecten met een externe relatie naar deze planning.",
+    "screenColors_wbsLevel": "Per WBS-niveau"
   },
   "ifc": {
     "title": "IFC-editor",
@@ -258,6 +259,10 @@
     "author": "Auteur",
     "startDate": "Startdatum",
     "endDate": "Einddatum",
+    "showContractWeeks": "Contractweken weergeven",
+    "contractStartDate": "Contractstartdatum",
+    "followProjectStart": "Projectstart volgen",
+    "contractWeeksHint": "De week van de contractstart is C1. De telling loopt door na de jaarwisseling, ook in de Gantt-afdruk.",
     "defaultWorkRule": "Standaardtaaktype",
     "defaultWorkRuleHint": "Taken op ‘Projectstandaard’ volgen deze keuze. Taken met een eigen taaktype behouden hun keuze.",
     "anchorsFromOpenDocuments": "Ankers uit geopende documenten halen",
@@ -302,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standaard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Het bestand bevat gegevens van een ander programma. Daarom blijft het schema uit de oorspronkelijke kop behouden."
+    },
+    "finish": {
+      "target": "De einddatum is een streefdatum. De app dwingt de oplevering niet af.",
+      "wizard": "Ken je alleen de einddatum? Wis de startdatum. Voeg na het aanmaken taken en relaties toe en bekijk de laatste start in Projectinstellingen.",
+      "empty": "Voeg eerst een taak met duur toe. Zolang de projectstart leeg is, krijgen nieuwe taken voorlopig de oorspronkelijke einddatum als start.",
+      "noWork": "Voeg een taak of mijlpaal toe om de einddatum te toetsen.",
+      "latest": "Uiterlijk starten op {{start}}",
+      "use": "Startdatum overnemen",
+      "apply": "Met Toepassen verschuiven de voorlopige taakdatums en rekent de app het plan opnieuw door.",
+      "fits": "Haalbaar. Berekend einde op {{finish}}.",
+      "late": "Te laat. Berekend einde op {{finish}}.",
+      "driver": "Bepalend voor de oplevering",
+      "basis": "Streefdatum {{target}} volgens {{calendar}}. De controle gebruikt dezelfde kalenders als F5 en bestaande vertragingen door nivellering. Beschikbaarheid van resources wordt niet opnieuw getoetst.",
+      "error": "Geen betrouwbare uitkomst. Controleer de berekening met F5, de relaties en de werktijden.",
+      "conflict": "Controleer de beperking of relatie bij {{task}}. De berekening kan daar niet aan voldoen.",
+      "changed": "Pas eerst de gewijzigde projectinstellingen toe om de einddatum te toetsen.",
+      "actual": "Dit plan bevat voortgang. De controle gebruikt de bestaande taakdatums en laat het uitgevoerde werk staan.",
+      "clear": "Startdatum wissen",
+      "back": "Terugrekenen",
+      "check": "Einddatum toetsen",
+      "calculated": "Berekend einde op {{finish}}."
     }
   },
   "newProject": {

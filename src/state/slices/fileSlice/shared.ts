@@ -1,3 +1,4 @@
+import { documentFields } from '../../documentVersion';
 import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
@@ -161,11 +162,6 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     return ref && ref.kind !== 'site' ? fingerprint : null;
   };
 
-  const saveSourceForDocument = (state: AppState, documentId: string): AppState | DocumentPayload | null => {
-    if (state.activeDocumentId === documentId) return state;
-    return state.documents.find(document => document.id === documentId)?.payload ?? null;
-  };
-
   const siteQuestionOpen = () => saveQuestionOpen(get().ui);
 
   const placeOnDesktop = async (placement: DesktopPlacement): Promise<SaveOutcome | null> => {
@@ -230,7 +226,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     downloadNotice,
     noticeIfDownloaded,
     onOwnFile,
-    saveSourceForDocument,
+    saveSourceForDocument: documentFields,
     siteQuestionOpen,
     documentFileName,
     placeOnDesktop,

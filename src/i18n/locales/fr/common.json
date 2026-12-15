@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Enregistrement automatique",
     "noFile": "Enregistrez d’abord ce projet pour utiliser l’enregistrement automatique.",
+    "pending": "L'enregistrement automatique démarre après votre premier enregistrement dans un fichier accessible en écriture.",
+    "browserHint": "L'enregistrement automatique est activé. Si le navigateur n'a pas encore l'autorisation d'écrire, enregistrez d'abord vous-même avec Ctrl+S.",
     "onHint": "L’enregistrement automatique est actif : les modifications sont écrites dans ce fichier.",
     "offHint": "L’enregistrement automatique est désactivé. La récupération reste active.",
-    "siteDisabled": "Sur le site, Enregistrer (Ctrl+S) enregistre une nouvelle version. L’enregistrement automatique est désactivé ici ; la récupération reste active."
+    "siteDisabled": "Sur le site, Enregistrer (Ctrl+S) enregistre une nouvelle version. L’enregistrement automatique est désactivé ici ; la récupération reste active.",
+    "offer": "Vous activez souvent l'enregistrement automatique. Voulez-vous l'activer aussi pour chaque projet que vous créez ou ouvrez ? Les modifications seront alors enregistrées directement dans le fichier.",
+    "accept": "Activer par défaut",
+    "decline": "Non, merci"
   },
   "notifications": {
     "dismiss": "Fermer la notification",
@@ -343,6 +348,9 @@
     "msProjectLostFixedCosts_one": "Les coûts fixes de {{count}} tâche n'ont pas été repris.",
     "msProjectLostFixedCosts_many": "Les coûts fixes de {{count}} de tâches n'ont pas été repris.",
     "msProjectLostFixedCosts_other": "Les coûts fixes de {{count}} tâches n'ont pas été repris.",
+    "msProjectLostBudgetCosts_one": "Le montant budgétaire de {{count}} affectation n'a pas été importé.",
+    "msProjectLostBudgetCosts_many": "Les montants budgétaires de {{count}} d'affectations n'ont pas été importés.",
+    "msProjectLostBudgetCosts_other": "Les montants budgétaires de {{count}} affectations n'ont pas été importés.",
     "msProjectLostResourceRates_one": "Les tarifs de {{count}} ressource n'ont pas été repris.",
     "msProjectLostResourceRates_many": "Les tarifs de {{count}} de ressources n'ont pas été repris.",
     "msProjectLostResourceRates_other": "Les tarifs de {{count}} ressources n'ont pas été repris.",
@@ -476,6 +484,26 @@
     "dependentProjectsFound": "Projets dépendants : {{projects}}. Liens vers ce projet : {{links}}.",
     "dependentProjectsNone": "Aucun projet trouvé ayant une relation externe avec ce planning.",
     "dependentProjectsFailed": "Impossible de lire le dossier des projets dépendants.",
+    "durationUnitConvertedToDays_one": "{{count}} tâche convertie en jours.",
+    "durationUnitConvertedToDays_many": "{{count}} de tâches converties en jours.",
+    "durationUnitConvertedToDays_other": "{{count}} tâches converties en jours.",
+    "durationUnitConvertedToHours_one": "{{count}} tâche convertie en heures.",
+    "durationUnitConvertedToHours_many": "{{count}} de tâches converties en heures.",
+    "durationUnitConvertedToHours_other": "{{count}} tâches converties en heures.",
+    "durationUnitNoneToDays": "Aucune tâche convertie en jours.",
+    "durationUnitNoneToHours": "Aucune tâche convertie en heures.",
+    "durationUnitSkippedDerived_one": "{{count}} jalon ou hamac ignoré : il n'a pas de durée propre.",
+    "durationUnitSkippedDerived_many": "{{count}} de jalons ou de hamacs ignorés : ils n'ont pas de durée propre.",
+    "durationUnitSkippedDerived_other": "{{count}} jalons ou hamacs ignorés : ils n'ont pas de durée propre.",
+    "durationUnitSkippedFixedWork_one": "{{count}} tâche à travail fixe reste exprimée en heures.",
+    "durationUnitSkippedFixedWork_many": "{{count}} de tâches à travail fixe restent exprimées en heures.",
+    "durationUnitSkippedFixedWork_other": "{{count}} tâches à travail fixe restent exprimées en heures.",
+    "durationUnitSkippedStale_one": "{{count}} tâche ignorée : calculez d'abord le planning (F5), car la conversion dépend de l'emplacement de la tâche.",
+    "durationUnitSkippedStale_many": "{{count}} de tâches ignorées : calculez d'abord le planning (F5), car la conversion dépend de l'emplacement des tâches.",
+    "durationUnitSkippedStale_other": "{{count}} tâches ignorées : calculez d'abord le planning (F5), car la conversion dépend de l'emplacement des tâches.",
+    "durationUnitSkippedNotExact_one": "{{count}} tâche non convertie : sa durée, ses interruptions ou son avancement ne correspondent pas exactement à l'autre unité dans son calendrier.",
+    "durationUnitSkippedNotExact_many": "{{count}} de tâches non converties : leur durée, leurs interruptions ou leur avancement ne correspondent pas exactement à l'autre unité dans leur calendrier.",
+    "durationUnitSkippedNotExact_other": "{{count}} tâches non converties : leur durée, leurs interruptions ou leur avancement ne correspondent pas exactement à l'autre unité dans leur calendrier.",
     "costTypeChangeRefused": "La bibliothèque de ressources voudrait changer le type entre coût et un autre type. La ressource a des affectations dans ce projet, donc le type reste tel quel. La ressource apparaît maintenant comme différente de la bibliothèque.",
     "reportLayoutGone": "La disposition du rapport n’existe plus. Le rapport affiche de nouveau toutes les tâches.",
     "reportFontNoBold": "{{name}} n’a pas de variante grasse. Le texte en gras du rapport utilise la police normale.",
@@ -485,6 +513,7 @@
     "ifcForeignOpenLarge": "Ce fichier fait plus de {{limit}} Mo. L'enregistrement peut échouer, car la mémoire vient à manquer. Les modifications récentes peuvent alors être perdues.",
     "ifcForeignOpenUnsafe": "Ce fichier IFC ne peut pas être classé en toute sécurité. L’ouverture a été arrêtée pour éviter une perte de données lors de l’enregistrement.",
     "ifcForeignScanAfterOpen": "Le planning était déjà ouvert et reste ouvert, avec vos modifications. L'enregistrement dans ce fichier n'est pas possible. Utilisez « Enregistrer sous » pour ne conserver que le planning dans un nouveau fichier.",
+    "ifcForeignRereadConflict": "Lors de la vérification après l'ouverture, l'application a lu une partie de ce fichier différemment de la première fois. Vos modifications concernent justement cette partie. Elles restent telles que vous les avez faites, mais l'enregistrement dans ce fichier n'est donc pas possible. Avec « Enregistrer sous », vous ne conservez que le planning dans un nouveau fichier.",
     "ifc2x3PlanningOnly": "IFC2X3 a été ouvert comme planning. Les données d’autres programmes ne seront pas incluses lors de l’enregistrement.",
     "ifcUnreadableJson_one": "{{count}} donnée OPS enregistrée dans ce fichier IFC ne peut pas être lue : {{items}}. Le planning ne l'utilise pas. Lors de l'enregistrement, elle reste inchangée dans le fichier jusqu'à ce que vous la définissiez à nouveau vous-même. Le fichier provient probablement d'Open Planner Studio 0.1, qui n'écrivait pas encore le texte en STEP standard.",
     "ifcUnreadableJson_many": "{{count}} de données OPS enregistrées dans ce fichier IFC ne peuvent pas être lues : {{items}}. Le planning ne les utilise pas. Lors de l'enregistrement, elles restent inchangées dans le fichier jusqu'à ce que vous définissiez à nouveau une telle donnée vous-même. Le fichier provient probablement d'Open Planner Studio 0.1, qui n'écrivait pas encore le texte en STEP standard.",
@@ -494,6 +523,12 @@
     "ifcTextReadings_other": "{{count}} textes de ce fichier IFC se lisent autrement que dans Open Planner Studio 0.1. Le fichier provient d'OPS 0.1 et a aussi été écrit par un autre programme, donc ces textes sont lus comme STEP standard. Vérifiez-les :",
     "ifcTextReadingLine": "{{record}}, champ {{field}} : lu comme « {{standard}} » ; OPS 0.1 lisait « {{literal}} »",
     "ifcTextReadingBoundaryLine": "{{record}}, champ {{field}} : en STEP standard, ce texte ne se termine pas à son guillemet fermant ; il est donc lu avec la limite d'OPS 0.1 comme « {{standard}} » ; OPS 0.1 lisait « {{literal}} »",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} exception dans ce fichier IFC est lue comme jour ouvré : {{items}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers ces exceptions. Une exception à laquelle le fichier attribue des horaires de travail, propres ou habituels, compte donc comme jour ouvré. Si vous enregistrez après une modification du planning, les références sont réécrites.",
+    "ifcWorkingExceptionsRepaired_many": "{{count}} d'exceptions dans ce fichier IFC sont lues comme jours ouvrés : {{items}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers ces exceptions. Une exception à laquelle le fichier attribue des horaires de travail, propres ou habituels, compte donc comme jour ouvré. Si vous enregistrez après une modification du planning, les références sont réécrites.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} exceptions dans ce fichier IFC sont lues comme jours ouvrés : {{items}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers ces exceptions. Une exception à laquelle le fichier attribue des horaires de travail, propres ou habituels, compte donc comme jour ouvré. Si vous enregistrez après une modification du planning, les références sont réécrites.",
+    "ifcWorkingExceptionsRepairedNone_one": "Dans {{count}} calendrier de ce fichier IFC, aucune exception ne se lit plus comme jour ouvré : {{calendars}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers des exceptions avec horaires de travail. Ces références ne comptent donc pas. Si vous enregistrez après une modification du planning, elles sont supprimées.",
+    "ifcWorkingExceptionsRepairedNone_many": "Dans {{count}} de calendriers de ce fichier IFC, aucune exception ne se lit plus comme jour ouvré : {{calendars}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers des exceptions avec horaires de travail. Ces références ne comptent donc pas. Si vous enregistrez après une modification du planning, elles sont supprimées.",
+    "ifcWorkingExceptionsRepairedNone_other": "Dans {{count}} calendriers de ce fichier IFC, aucune exception ne se lit plus comme jour ouvré : {{calendars}}. Un autre programme, comme IfcOpenShell, a renuméroté le fichier, après quoi les références aux exceptions de jour ouvré ne pointaient plus vers des exceptions avec horaires de travail. Ces références ne comptent donc pas. Si vous enregistrez après une modification du planning, elles sont supprimées.",
     "ifcForeignReplaceBlocked": "Non enregistré. Il s’agit du fichier que vous avez ouvert. Utilisez «Enregistrer» pour le mettre à jour, ou «Enregistrer sous» avec un nouveau nom pour une copie.",
     "ifcForeignTargetChanged": "Non enregistré. Le fichier a entre-temps été modifié par un autre programme. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier.",
     "ifcForeignTargetGone": "Non enregistré. Le fichier a été déplacé ou supprimé, ou ne peut plus être lu. Vos modifications sont toujours dans l'application. Choisissez « Enregistrer sous » pour les conserver dans un nouveau fichier.",
@@ -506,6 +541,7 @@
     "ifcSaveWorkerFailed": "Le fichier IFC n'a pas été écrit : la préparation en arrière-plan a été interrompue. Vos modifications sont toujours dans l'application. Veuillez réessayer.",
     "ifcForeignNewTargetOnly": "Ce fichier IFC ne peut être écrit que sous un nouveau nom de fichier. Choisissez un nom qui n'existe pas encore.",
     "ifcForeignTargetOpenInTab": "Non enregistré. Ce fichier est ouvert dans un autre onglet. Fermez cet onglet ou choisissez un autre nom.",
+    "ifcForeignSourceNotSecured": "Non enregistré. Un autre onglet utilise ce fichier comme source de son modèle de bâtiment, et l'application n'a pas pu conserver séparément cette source pour la récupération après un plantage. Enregistrez d'abord cet onglet sous un autre nom, ou fermez-le, puis enregistrez à nouveau.",
     "exportTargetOpenInTab": "Non exporté. Ce fichier est ouvert dans un autre onglet. Fermez cet onglet ou choisissez un autre nom.",
     "exportTargetOpenDocument": "Non exporté. Ce fichier est ouvert dans un onglet. Choisissez un autre nom ou fermez d'abord cet onglet.",
     "exportTargetOwnFile": "Non exporté. Il s'agit du fichier de ce planning. Utilisez Enregistrer pour le mettre à jour, ou exportez vers un autre nom.",
@@ -548,7 +584,9 @@
     },
     "ifcPlanningRepaired": "Conflits du planning IFC corrigés",
     "ifcRepairedTaskGlobalId": "La tâche « {{task}} » a reçu un nouveau GlobalId : {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "La tâche « {{task}} » n'appartient plus qu'à « {{parent}} »."
+    "ifcRepairedTaskParent": "La tâche « {{task}} » n'appartient plus qu'à « {{parent}} ».",
+    "ifcMissingReference": "Référence IFC manquante : {{reference}}.",
+    "externalOpenSourceUnread": "Le fichier ouvert {{file}} n'a pas pu être lu. Les ancres de cette source n'ont pas été actualisées."
   },
   "scheduleErrors": {
     "cycle": "Dépendance circulaire entre les tâches : {{path}}",
@@ -600,6 +638,9 @@
     "schedulingModeMenu": "Mode de planification",
     "manuallySchedule": "Planifier manuellement",
     "autoSchedule": "Planifier automatiquement",
+    "durationUnitMenu": "Unité de durée",
+    "durationUnitDays": "Jours",
+    "durationUnitHours": "Heures",
     "calendarMenu": "Attribuer un calendrier",
     "calendarProjectDefault": "Calendrier du projet",
     "progressMenu": "Avancement",
@@ -674,7 +715,7 @@
     "dissolveSummaryModeHint": "Ce que fait Dissolve avec une tâche récapitulative. Toute la phase : les sous-tâches partent avec elle, comme pour Supprimer. Seulement la ligne récapitulative : les sous-tâches remontent d’un niveau et restent en place.",
     "allowMixedDayHour": "Autoriser la planification mixte jour/heure",
     "defaultTaskDurationUnit": "Unité de durée par défaut des nouvelles tâches",
-    "defaultTaskDurationUnitHint": "Unité en jours : une durée se compte en jours ouvrés du calendrier. Unité en heures : une durée se compte en heures de travail. Les tâches existantes ne changent pas. Une tâche à travail fixe utilise toujours l'unité en heures.",
+    "defaultTaskDurationUnitHint": "Unité en jours : une durée se compte en jours ouvrés du calendrier. Unité en heures : une durée se compte en heures de travail. Les tâches existantes ne changent pas ; une phase calculée affiche sa durée dans cette unité. Une tâche à travail fixe utilise toujours l'unité en heures.",
     "defaultTaskDurationUnitDays": "Unité en jours",
     "defaultTaskDurationUnitHours": "Unité en heures",
     "defaultTaskDurationUnitLocked": "Le profil {{profile}} calcule une durée en heures. Les nouvelles tâches reçoivent donc l’unité en heures.",
@@ -699,6 +740,8 @@
     "weekStartSunday": "Dimanche",
     "autoFitColumns": "Ajuster automatiquement les colonnes",
     "autoFitColumnsHint": "Chaque colonne du tableau des tâches s'adapte à son contenu ; une colonne que vous faites glisser vous-même garde votre largeur.",
+    "autoSaveByDefault": "Activer l'enregistrement automatique par défaut",
+    "autoSaveByDefaultHint": "Enregistrer automatiquement les modifications dans le fichier pour les projets nouveaux et rouverts. Les onglets ouverts conservent leur propre choix.",
     "autoCalcCPM": "Calculer automatiquement",
     "autoCalcCPMHint": "Recalcule automatiquement la planification dès qu'elle devient obsolète, au lieu d'attendre F5.",
     "constructionMode": "Activer le mode construction",
@@ -766,7 +809,8 @@
       "planning": "Planning",
       "notices": "Notifications",
       "advanced": "Avancé",
-      "about": "À propos"
+      "about": "À propos",
+      "houseStyle": "Identité visuelle"
     },
     "groupsNav": "Groupes de paramètres",
     "searchPlaceholder": "Rechercher un paramètre…",
@@ -809,6 +853,7 @@
       "documentChrome": "onglets, documents, projets, basculer, pastille",
       "ribbonWheel": "ruban, molette, onglet",
       "autoFitColumns": "colonne, largeur de colonne, tableau, tableau des tâches, largeur",
+      "autoSaveByDefault": "autosave, enregistrement automatique, sauvegarde automatique, fichier, enregistrer",
       "constructionMode": "chantier, bâtiment, calendrier, jours fériés, congés du bâtiment, modèles, phasage",
       "autoCalc": "calculer, recalculer, F5, CPM, automatique",
       "taskTypes": "type de tâche, Task Type, Duration Type, travail, unités, MS Project, P6",
@@ -824,8 +869,11 @@
       "version": "version, mise à jour, mettre à jour, quoi de neuf",
       "tour": "visite, présentation, introduction, parcours guidé",
       "stats": "statistiques, téléchargements",
-      "benchmark": "benchmark, performances, vitesse"
-    }
+      "benchmark": "benchmark, performances, vitesse",
+      "houseStyle": "identité visuelle logo entreprise adresse téléphone e-mail site web contact rapport"
+    },
+    "houseStyle": "Identité visuelle par défaut",
+    "houseStyleHint": "Entreprise, coordonnées et logo avec lesquels chaque nouveau projet de cet appareil démarre. Ensuite, l'identité visuelle appartient au projet et voyage avec le fichier."
   },
   "ai": {
     "start": "Démarrer le pont",
@@ -939,7 +987,22 @@
     "closeBody": "« {{name}} » contient des modifications qui n'ont pas encore été enregistrées.",
     "dontSave": "Ne pas enregistrer",
     "changedOnDisk": "{{name}} a été modifié en dehors de cet onglet. Cet onglet affiche encore la version précédente. Fermez cet onglet et rouvrez le fichier pour voir la nouvelle version.",
-    "stillSaving": "Enregistrement…"
+    "stillSaving": "Enregistrement…",
+    "progress": "Avancement {{percent}}",
+    "live": "En direct depuis les onglets ouverts",
+    "createVariant": "Créer une variante",
+    "useVariant": "Utiliser comme planning principal",
+    "replacePlan": "Vous remplacez tout le planning « {{main}} » par « {{variant}} ». Les références du planning principal restent en place. L'enregistrement automatique sera désactivé. Enregistrez vous-même le nouveau planning principal.",
+    "mainChanged": "Le planning principal a été modifié depuis la création de la variante. Le remplacement fera perdre ces modifications ultérieures. La copie de sauvegarde les contient.",
+    "backupFirst": "Créez d'abord une copie de sauvegarde complète du planning principal actuel, y compris les modifications non enregistrées.",
+    "makeBackup": "Créer une copie de sauvegarde",
+    "backupDone": "Copie de sauvegarde enregistrée sous « {{file}} ».",
+    "checkDownload": "J'ai vérifié que « {{file}} » a été entièrement téléchargé.",
+    "variantUnavailable": "Le planning principal d'origine a été fermé ou remplacé, ou les fichiers ne sont plus compatibles. Vous pouvez enregistrer cette variante séparément.",
+    "variantStale": "Le planning a été modifié ou est en cours d'enregistrement. Rien n'a été remplacé. Réessayez.",
+    "backupStopped": "Aucune copie de sauvegarde complète n'a été créée. Le planning principal n'a pas été remplacé.",
+    "variantDownload": "Vérifier le téléchargement de la variante",
+    "markSaved": "Marquer comme enregistré"
   },
   "feedback": {
     "title": "Envoyer un commentaire",
@@ -1041,7 +1104,10 @@
       "smallerLabel": "paquet plus petit",
       "largerLabel": "paquet plus grand",
       "acknowledge": "Compris"
-    }
+    },
+    "recoveryIncomplete": "La mise à jour n'a pas été installée, car tous les projets ouverts n'ont pas pu être conservés en toute sécurité. Résolvez les problèmes ci-dessous, puis réessayez.",
+    "recoveryCalendarPrecision": "La durée de calendrier de {{minutes}} minutes ne peut pas être enregistrée exactement avec les données sources d'origine.",
+    "recoveryUnnamedProject": "Projet sans nom"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} échéance(s) dépassée(s)",
@@ -1188,7 +1254,6 @@
     "linkedCompany": "Bibliothèque de ressources",
     "noCompanyLinked": "aucune (projet autonome)",
     "addNewOption": "+ Nouvelle bibliothèque de ressources…",
-    "clientOrg": "Client/organisation",
     "companyView": "Bibliothèque",
     "projectView": "Projet",
     "companyViewHint": "Ceci modifie la bibliothèque et s'applique à tous les projets — hors annulation.",
@@ -1332,7 +1397,11 @@
       "peak": "Pic",
       "capacity": "Capacité",
       "documents": "Documents",
-      "selectHint": "Sélectionnez une ressource pour voir l'histogramme."
+      "selectHint": "Sélectionnez une ressource pour voir l'histogramme.",
+      "counted": "Pris en compte",
+      "excluded": "Non pris en compte",
+      "conflictDay": "Surallocation le",
+      "openTask": "Ouvrir la tâche dans {{project}}"
     },
     "color": "Couleur",
     "notForCost": "Ne s’applique pas à une ressource de coût : celle-ci n’a qu’un montant fixe par affectation.",
@@ -1391,6 +1460,7 @@
       "DK": "Danemark",
       "NO": "Norvège",
       "FI": "Finlande",
+      "MX": "Mexique",
       "none": "Aucun jour férié"
     },
     "preset": {
@@ -1478,7 +1548,8 @@
         "between": "entre",
         "isEmpty": "est vide",
         "in": "est l'un des"
-      }
+      },
+      "throughLevel": "Jusqu'au niveau"
     },
     "group": {
       "title": "Grouper",
@@ -2079,7 +2150,7 @@
     "fromThisPc": "Depuis cet ordinateur…",
     "saveTitle": "Enregistrer sur le site",
     "nameLabel": "Nom",
-    "saveHint": "Le projet est enregistré sur le site comme nouveau fichier IFC. Ensuite, Enregistrer (Ctrl+S) y enregistre une nouvelle version.",
+    "saveHint": "Le projet est enregistré sur le site comme nouveau fichier. Ensuite, Enregistrer (Ctrl+S) y enregistre une nouvelle version.",
     "saveToSite": "Enregistrer sur le site",
     "toThisPc": "Sur cet ordinateur…"
   },
@@ -2250,6 +2321,7 @@
     },
     "writeRefused": "Le fichier IFCX n'a pas été écrit. Ce planning contient des données que l'application ne conserve pas encore en IFCX, ou la vérification après l'écriture a relevé une différence. Conservez le planning avec Exporter → IFC.",
     "nameMismatch": "Ce nom ne correspond pas au format du planning. Choisissez un nom se terminant par .ifc pour IFC ou par .ifcx pour IFCX. Rien n'a été écrit dans ce fichier.",
+    "nameMismatchWritten": "{{file}} contient maintenant le planning au format IFC. Un nom se terminant par .ifcx s'ouvre en IFCX : donnez au fichier un nom se terminant par .ifc pour le rouvrir.",
     "saveAs": {
       "title": "Enregistrer en IFCX",
       "planOnlyBody": "Le fichier IFCX ne contient que le planning, sans le modèle de bâtiment et sans les données d'autres programmes. Le fichier IFC ouvert ne change pas. Après l'enregistrement, vous poursuivez votre travail dans le fichier IFCX.",
@@ -2287,5 +2359,28 @@
     "bodyNew_other": "{{count}} éléments IFC hors du planning font référence à quelque chose qui a été supprimé du planning. Ils seront adaptés ou supprimés dans le nouveau fichier. Le fichier que vous avez ouvert ne change pas.",
     "dontAskAgain": "Ne plus demander",
     "dontAskAgainHint": "Réactivable dans Paramètres → Notifications."
+  },
+  "houseStyle": {
+    "section": "Identité visuelle : logo et coordonnées",
+    "company": "Entreprise",
+    "companyHint": "L'organisation qui établit le planning. Apparaît dans le rapport à côté du logo et des coordonnées.",
+    "addressLines": "Adresse (une ligne par élément d'adresse)",
+    "postalCode": "Code postal",
+    "town": "Ville",
+    "country": "Pays (adresse)",
+    "phone": "Téléphone",
+    "email": "E-mail",
+    "website": "Site web",
+    "logo": "Logo",
+    "logoPick": "Choisir un logo…",
+    "logoReplace": "Autre logo…",
+    "logoRemove": "Supprimer le logo",
+    "logoHint": "PNG ou JPEG. Un SVG ou une autre image est converti en PNG. 1200 pixels au maximum par côté et 192 Ko.",
+    "logoUnreadable": "Ce fichier n'est pas une image que l'application peut lire. Choisissez un PNG, un JPEG ou un SVG.",
+    "logoTooLarge": "Ce logo reste supérieur à 192 Ko même réduit. Choisissez une image plus simple ou plus petite.",
+    "useAppDefault": "Utiliser la valeur par défaut",
+    "makeAppDefault": "Définir comme valeur par défaut",
+    "projectHint": "L'identité visuelle appartient à ce projet et voyage avec le fichier. Une modification ici n'affecte que ce projet.",
+    "wizardHint": "Rempli avec la valeur par défaut des Paramètres → Identité visuelle. Le nouveau projet reçoit sa propre copie."
   }
 }

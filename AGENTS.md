@@ -40,14 +40,16 @@ npm run verify       # THE gate; CI runs the same steps in parallel, the browser
 npm run typecheck    # tsc over src/ AND scripts/+tests/ — use this, not just build (incremental)
 npm run lint         # deliberately minimal ESLint (promises, control-regex, React hooks)
 npm run lint:fast    # same lint with a cache, for iterating; `lint` stays the gate
-npm test             # all four suites
+npm test             # all five suites
 npm run tauri:build  # installers
 npm run bump         # JJJJ.W.N: ISO week-year/week + next sequence from current version and live origin tags; sync all package versions
 # Optional explicit version: npm run bump 2026.44.1 (never lower than the current version)
 ```
 
-Single suites: `npm run test:planning`, `npm run test:library`, `npm run test:mcp`,
+Single suites: `npm run test:planning`, `npm run test:library`, `npm run test:mcp`, `npm run test:dev-server`,
 `npm run test:browser` (one-time: `npx playwright install --with-deps --only-shell chromium`).
+`npm run test:browser:x11` runs headed locally and needs `OPS_XER_CORPUS` + a desktop display; it does not
+replace the corpus-free CI gate.
 One battery: `bash tests/planning/run.sh cases-<x>.json` or `bash tests/planning/run.sh check-<x>.ts`.
 A new `check-*.ts` runs automatically (also in the timezone matrix); add your own `if bundle_check` line in
 `tests/planning/run.sh` only for an environment variable, a fixed order or no matrix (grep a neighbouring check).
@@ -70,7 +72,7 @@ the CI push run on the tagged commit and the last browser run on `main` since Fr
 decision 2026-10-31; what reaches `main` after that gets no browser test). The deploy (live.yml)
 runs no verify of its own: it starts after a green ci.yml run on `main` (`workflow_run`) and only for the commit CI
 tested (a serial verify there took 31–45 min and hit the 45-minute job limit on 2026-10-13). The
-steps, in order: `typecheck` → `lint` → `test` (all four suites) → `verify:examples` → `verify:docs` →
+steps, in order: `typecheck` → `lint` → `test` (all five suites) → `verify:examples` → `verify:docs` →
 `verify:i18n` → `verify:release-highlights-json` → `verify:store-boundaries` → `verify:conventions` →
 `verify:gantt-boundaries` → `verify:cycles` → `verify:text-roles` → `verify:icons` → `verify:core-package` →
 `verify:comments`.
@@ -145,9 +147,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
 - **Judge every suite by its exit code.** Intermediate lines such as "alles groen" only cover their own part;
   `tests/planning/` ends with `EINDOORDEEL planningssuite: GROEN/ROOD`, equal to the exit code.
   `grep '^XX'` only works there; `tests/library/` prints failure lines indented.
-- The four suites behind `npm test`: `tests/planning/` (data-driven CPM/calendar cases + `check-*.ts` contract
-  batteries + a timezone matrix, headless on Node via esbuild), `tests/library/`, `tests/mcp/` and
-  `tests/browser/` (real Chromium via Playwright).
+- The five suites behind `npm test`: `tests/planning/` (data-driven CPM/calendar cases + `check-*.ts` contract
+  batteries + a timezone matrix, headless on Node via esbuild), `tests/library/`, `tests/mcp/`,
+  `tests/dev-server/` (`node:test` + an integration script) and `tests/browser/` (real Chromium via Playwright).
 - There is no vitest/jest. `tsc --strict` (`noUnusedLocals`/`noUnusedParameters`) is the main static check.
   ESLint only enforces `@typescript-eslint/no-floating-promises`, `@typescript-eslint/no-misused-promises`,
   `no-control-regex`, `react-hooks/rules-of-hooks`, `react-hooks/exhaustive-deps` and unused `eslint-disable`
@@ -667,7 +669,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   task (bugs, odd behaviour, stale text or docs, wishes) gets an entry there, numbered and marked B (confirmed) or
   S (reported only); do not quietly fix it in an unrelated PR. A PR that fixes an entry removes it. Check the file
   before reporting a "new" bug.
-  Each session gets its own block of 50 knownbug numbers; allocations are listed in the Trias wiki.
+  Each session gets its own block of 50 knownbug numbers; the allocations are listed at the top of `knownbugs.md`.
 - **User-visible feature ⇒ guide** in `public/docs/{nl,en}/` plus a manifest entry (recipe
   `docs/recepten/in-app-gids.md`). You write `nl` + `en` (the sources, required), organised by Diátaxis (`kind`:
   `howto`, `uitleg`, `referentie`; the tutorials ship as an extension); the other locales come from the translation
@@ -678,9 +680,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   never edited by hand (`wiki` skill).
 - **Releases**: only via the `release` skill; a `v*` tag is irreversible and rolls out to all users
   (updater + Snap Store). The weekly job on aia09-mp50 runs that skill automatically,
-  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 07:00
-  (owner, 2026-11-07) and has no end time: it continues until done, and only a real blocker stops it
-  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 01:00) and Sunday still apply.
+  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 00:01 Europe/Amsterdam
+  (owner, 2026-12-12) and has no end time: it continues until done, and only a real blocker stops it
+  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 00:01 for releases) and Sunday still apply.
   When you tell a reporter in an issue comment when a fix ships, name the date of the next Monday release,
   checked against today's date (`date`). Green main CI, a green
   last browser run (since Friday 22:00) and the release gates are mandatory. Resume unfinished work for the latest tag before checking for new
@@ -694,6 +696,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
   Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
   around it (2026-11-28); the release script waits for that status before it squashes the release PR.
+  During the release, a temporary required status `ops-release/<uuid>` holds other merges to main.
+  Only the release script clears it. Leave waiting PRs alone. Recovery is in the release reference.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
   (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.

@@ -19,7 +19,6 @@
   "timelineColumns_few": "{{count}} stránky",
   "timelineColumns_many": "{{count}} stránky",
   "timelineColumns_other": "{{count}} stránek",
-  "companyPlaceholder": "Název společnosti",
   "fileSuffix": {
     "gantt": "plán",
     "resourceGantt": "diagram-zdrojů",
@@ -52,7 +51,8 @@
     "categoriesMore_one": "… a ještě {{count}} kategorie",
     "categoriesMore_few": "… a ještě {{count}} kategorie",
     "categoriesMore_many": "… a ještě {{count}} kategorie",
-    "categoriesMore_other": "… a ještě {{count}} kategorií"
+    "categoriesMore_other": "… a ještě {{count}} kategorií",
+    "wbsLevel": "Úroveň WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -80,6 +80,7 @@
   },
   "variance": {
     "title": "Sestava odchylek",
+    "withBaseline": "Sestava odchylek — {{name}}",
     "baselineStart": "Začátek směrného plánu",
     "baselineFinish": "Dokončení směrného plánu",
     "currentStart": "Aktuální začátek",
@@ -93,6 +94,10 @@
     "status_new": "Nový",
     "status_dropped": "Vypuštěno",
     "noBaseline": "Žádný aktivní směrný plán — uložte směrný plán nebo některý nastavte jako aktivní.",
+    "projectEndDelta_one": "Dokončení projektu: {{delta}} pracovní den",
+    "projectEndDelta_few": "Dokončení projektu: {{delta}} pracovní dny",
+    "projectEndDelta_many": "Dokončení projektu: {{delta}} pracovního dne",
+    "projectEndDelta_other": "Dokončení projektu: {{delta}} pracovních dnů",
     "total": "Úkoly",
     "lateCount": "Opožděno",
     "earlyCount": "Dříve"
@@ -386,7 +391,10 @@
       "elements": "Prvky WBS",
       "activitiesLabel": "Úkoly",
       "levelSubtitle": "Až do úrovně {{level}}",
-      "empty": "Žádné prvky WBS."
+      "empty": "Žádné prvky WBS.",
+      "plannedCost": "Plánované náklady",
+      "incompleteCost": "* Chybí standardní sazba nebo částka. Započítány jsou pouze známé náklady.",
+      "unavailableHours": "† Hodiny přiřazení nebylo možné vypočítat. Započítány jsou pouze známé náklady."
     },
     "progressCurve": {
       "title": "Křivka průběhu",
@@ -666,14 +674,28 @@
       "gridPages_other": "{{count}} stránek: {{cols}} vedle sebe, {{rows}} pod sebou"
     },
     "headerFooter": {
-      "company": "Název společnosti v záhlaví",
-      "companyHint": "Jen pro tuto sestavu. Údaje projektu zůstanou stejné.",
+      "company": "Společnost",
       "author": "Autor (z projektu)",
       "repeat": "Na každé stránce",
       "summaryEvery": "Záhlaví a zápatí na každé stránce",
       "summaryHeaderOnly": "Záhlaví na každé stránce, zápatí jednou",
       "summaryFooterOnly": "Zápatí na každé stránce, záhlaví jednou",
-      "summaryOnce": "Záhlaví a zápatí jednou"
+      "summaryOnce": "Záhlaví a zápatí jednou",
+      "contact": "Kontaktní údaje",
+      "logo": "Logo",
+      "logoPosition": "Umístění loga",
+      "logoPositions": {
+        "left": "Vlevo",
+        "right": "Vpravo"
+      },
+      "logoSize": "Velikost loga",
+      "logoSizes": {
+        "small": "Malé",
+        "medium": "Střední",
+        "large": "Velké"
+      },
+      "houseStyleHint": "Společnost, logo a kontaktní údaje pocházejí z projektu.",
+      "editHouseStyle": "Upravit firemní styl"
     },
     "export": {
       "button": "Exportovat PDF",

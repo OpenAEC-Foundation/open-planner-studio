@@ -39,6 +39,9 @@ interface TileLayoutInput {
   forcedBreakOffsetsPx?: readonly number[];
   timelineColumns?: number;
   marginPt?: number;
+  sheetBoundHeader?: boolean;
+  projectHeaderHeightPx?: number;
+  projectFooterHeightPx?: number;
 }
 
 interface TileXWindow {
@@ -56,8 +59,11 @@ interface TileBodyRow {
   srcH: number;
 }
 
-export function footerLayoutWidthFor(layout: Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx'>): number | undefined {
-  return layout.repeatFooterPx > 0 ? layout.footerLayoutWidthPx : undefined;
+type SheetWidthLayout = Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx' | 'cols' | 'sheetBoundHeader' | 'projectFooterTopPx' | 'repeatFooterSrcY'>;
+
+export function footerLayoutWidthFor(layout: SheetWidthLayout): number | undefined {
+  const sheetBound = layout.sheetBoundHeader || layout.projectFooterTopPx < layout.repeatFooterSrcY;
+  return layout.repeatFooterPx > 0 || (sheetBound && layout.cols > 1) ? layout.footerLayoutWidthPx : undefined;
 }
 
 interface ReportTileDims {
@@ -68,6 +74,9 @@ interface ReportTileDims {
   footerHeight: number;
   breakOffsets?: readonly number[];
   forcedBreakOffsets?: readonly number[];
+  sheetBoundHeader?: boolean;
+  projectHeaderHeight?: number;
+  sheetBoundFooter?: boolean;
 }
 
 export interface ReportTileOptions {
@@ -94,10 +103,13 @@ export function reportTileInput(dims: ReportTileDims, opts: ReportTileOptions): 
     marginPt: opts.marginPt,
     breakOffsetsPx: dims.breakOffsets,
     forcedBreakOffsetsPx: dims.forcedBreakOffsets,
+    sheetBoundHeader: dims.sheetBoundHeader,
+    projectHeaderHeightPx: dims.projectHeaderHeight,
+    projectFooterHeightPx: dims.sheetBoundFooter ? dims.footerHeight : 0,
   };
 }
 
-export function footerRelayoutWidth(layout: Pick<TileLayout, 'repeatFooterPx' | 'footerLayoutWidthPx'>, renderWidth: number): number | undefined {
+export function footerRelayoutWidth(layout: SheetWidthLayout, renderWidth: number): number | undefined {
   const width = footerLayoutWidthFor(layout);
   return width !== undefined && width < renderWidth - 0.5 ? width : undefined;
 }
@@ -120,6 +132,9 @@ export interface TileLayout {
   repeatFooterSrcY: number;
   footerWindow: TileXWindow;
   footerLayoutWidthPx: number;
+  sheetBoundHeader: boolean;
+  projectHeaderPx: number;
+  projectFooterTopPx: number;
   footerTopPt: number;
   bodyTopPt: number;
   columns: TileColumn[];
@@ -290,9 +305,46 @@ export function computeTileLayout(input: TileLayoutInput): TileLayout {
     repeatFooterSrcY,
     footerWindow: { srcX: 0, srcW: Math.min(col0Bodypx, cw), pageX: marginPt },
     footerLayoutWidthPx: col0Bodypx,
+    sheetBoundHeader: input.sheetBoundHeader === true,
+    projectHeaderPx: Math.min(Math.max(0, input.projectHeaderHeightPx ?? 0), ch),
+    projectFooterTopPx: Math.max(0, ch - Math.max(0, input.projectFooterHeightPx ?? 0)),
     bodyTopPt: marginPt + repeatHeaderPtH,
     footerTopPt: marginPt + printH - repeatFooterPtH,
     columns,
     bodyRows,
   };
+}
+
+export interface PageWindow {
+  srcX: number;
+  srcY: number;
+  srcW: number;
+  srcH: number;
+  dstX: number;
+  dstY: number;
+}
+
+export function pageWindows(layout: TileLayout, pageIndex: number): PageWindow[] {
+  const total = layout.rows * layout.cols;
+  if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= total) return [];
+  const columnIndex = pageIndex % layout.cols;
+  const row = layout.bodyRows[Math.floor(pageIndex / layout.cols)];
+  const column = layout.columns[columnIndex];
+  if (!row || !column) return [];
+  const windows: PageWindow[] = [];
+  const push = (win: TileXWindow, srcY: number, srcH: number, dstY: number) => {
+    if (win.srcW > 0 && srcH > 0) windows.push({ srcX: win.srcX, srcY, srcW: win.srcW, srcH, dstX: win.pageX, dstY });
+  };
+  const ownHeaderEnd = columnIndex > 0 && layout.sheetBoundHeader ? layout.projectHeaderPx : 0;
+  const band = (y0: number, y1: number, dstY: number) => {
+    const split = Math.min(Math.max(ownHeaderEnd, y0), y1);
+    if (split > y0) push(layout.footerWindow, y0, split - y0, dstY);
+    const foot = columnIndex > 0 ? Math.max(split, Math.min(y1, layout.projectFooterTopPx)) : y1;
+    for (const win of column.xWindows) push(win, split, foot - split, dstY + (split - y0) * layout.scale);
+    if (foot < y1) push(layout.footerWindow, foot, y1 - foot, dstY + (foot - y0) * layout.scale);
+  };
+  if (layout.repeatHeaderPx > 0) band(0, layout.repeatHeaderPx, layout.marginPt);
+  band(row.srcY, row.srcY + row.srcH, layout.bodyTopPt);
+  if (layout.repeatFooterPx > 0) push(layout.footerWindow, layout.repeatFooterSrcY, layout.repeatFooterPx, layout.footerTopPt);
+  return windows;
 }

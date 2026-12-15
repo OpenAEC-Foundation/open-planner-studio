@@ -2,7 +2,8 @@ import { errorText } from '@/utils/errors';
 import { appStoreContext, useAppStore, type AppStoreContext } from '@/state/appStore';
 import { mcpTransactions } from '@/state/mcpTransaction';
 import { createMcpTransactions, type McpTransactions } from '@/state/runtime/createMcpTransactions';
-import { loadMcpPort, loadMcpToken, saveMcpToken, saveAiMode } from '@/utils/settingsStore';
+import { loadMcpPort, saveAiMode } from '@/utils/settingsStore';
+import { ensureMcpToken, regenerateMcpToken } from './mcpToken';
 import { isTauri } from '@/utils/platform';
 import { handleMcpMessage } from './dispatcher';
 import { createAppBackupService, ensureBackup, resetBackupSession, markDuplicateBorn } from './backup';
@@ -20,27 +21,7 @@ export function initMcpRuntime(): void {
 
 initMcpRuntime();
 
-export function generateToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  let hex = '';
-  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
-  return hex;
-}
-
-export function ensureMcpToken(): string {
-  const existing = loadMcpToken();
-  if (existing) return existing;
-  const token = generateToken();
-  saveMcpToken(token);
-  return token;
-}
-
-export function regenerateMcpToken(): string {
-  const token = generateToken();
-  saveMcpToken(token);
-  return token;
-}
+export { ensureMcpToken, generateToken, regenerateMcpToken } from './mcpToken';
 
 export async function regenerateAndApplyMcpToken(isRunning: () => boolean): Promise<string> {
   const token = regenerateMcpToken();

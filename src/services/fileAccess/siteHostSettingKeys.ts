@@ -47,6 +47,7 @@ export const HOST_PERSISTED_KEYS: readonly string[] = [
   'ops-showClassicViewControls',
   'ops-autoCalcCPM',
   'ops-autoFitColumns',
+  'ops-autoSaveByDefault',
   'ops-dateNotation',
   'ops-timeNotation',
   'ops-dateMarkers',
@@ -58,6 +59,7 @@ export const HOST_PERSISTED_KEYS: readonly string[] = [
   'ops-barSplitMode',
   'ops-dissolveSummaryMode',
   'ops-compressNonWorkdays',
+  'ops-houseStyle',
   'ops-tutorialOfferAnswered',
   'ops-formatNoticeHidden',
   'ops-foreignChangesQuestion',
@@ -68,6 +70,7 @@ export const HOST_EXCLUDED_KEYS: readonly string[] = [
   'ops-mcpPort',
   'ops-mcpToken',
   'ops-downloadStats',
+  'ops-autoSaveEnableCount',
 ];
 
 export const HOST_EXCLUDED_PREFIXES: readonly string[] = [

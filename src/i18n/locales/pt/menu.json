@@ -45,6 +45,13 @@
     "autoSchedule": "Automático",
     "manualScheduleTitle": "Planeie manualmente as tarefas selecionadas: elas mantêm o seu início e fim atuais.",
     "autoScheduleTitle": "Volte a planear automaticamente as tarefas selecionadas: as relações, as restrições e o calendário definem as suas datas.",
+    "durationUnit": "Duração",
+    "durationUnitTitle": "Converter a unidade de duração das tarefas selecionadas para dias ou horas.",
+    "durationUnitDays": "Em dias",
+    "durationUnitHours": "Em horas",
+    "durationUnitDaysTitle": "Converta a duração das tarefas selecionadas para dias. As tarefas de resumo, os marcos e os hammocks ficam como estão: a sua duração resulta de outras tarefas.",
+    "durationUnitHoursTitle": "Converta a duração das tarefas selecionadas para horas. As tarefas de resumo, os marcos e os hammocks ficam como estão: a sua duração resulta de outras tarefas.",
+    "durationUnitNoSelection": "Selecione primeiro as tarefas cuja unidade de duração pretende converter.",
     "calculate": "Calcular",
     "calculateTitle": "Executar CPM (F5)",
     "zoom": "Zoom",
@@ -235,14 +242,16 @@
     "addLayout": "Novo layout",
     "toggleRelations": "Linhas de relação",
     "relationFindDependents": "Procurar projetos dependentes…",
-    "relationFindDependentsHint": "Procurar numa pasta projetos com uma relação externa a este cronograma."
+    "relationFindDependentsHint": "Procurar numa pasta projetos com uma relação externa a este cronograma.",
+    "screenColors_wbsLevel": "Por nível WBS"
   },
   "ifc": {
     "title": "Editor IFC",
     "generate": "Gerar IFC",
     "apply": "Aplicar",
     "copy": "Copiar",
-    "lines": "linhas"
+    "lines": "linhas",
+    "generateFailed": "Não foi possível gerar o código IFC."
   },
   "projectInfo": {
     "title": "Definições do projeto",
@@ -251,6 +260,10 @@
     "author": "Autor",
     "startDate": "Data de início",
     "endDate": "Data de fim",
+    "showContractWeeks": "Mostrar semanas de contrato",
+    "contractStartDate": "Data de início do contrato",
+    "followProjectStart": "Seguir o início do projeto",
+    "contractWeeksHint": "A semana que contém o início do contrato é C1. A contagem continua após a mudança de ano, também na impressão do Gráfico de Gantt.",
     "defaultWorkRule": "Tipo de tarefa padrão",
     "defaultWorkRuleHint": "As tarefas definidas como «Predefinição do projeto» seguem esta escolha. As tarefas com um tipo de tarefa próprio mantêm a sua escolha.",
     "anchorsFromOpenDocuments": "Obter as âncoras dos documentos abertos",
@@ -295,6 +308,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (padrão)",
       "optionIfc4": "IFC4",
       "foreignLocked": "O ficheiro contém dados de outra aplicação. Por isso, o esquema do cabeçalho original é mantido."
+    },
+    "finish": {
+      "target": "A data de fim do projeto é uma data-alvo. A aplicação não impõe a entrega.",
+      "wizard": "Conhece apenas a data de fim? Apague a data de início. Depois de criar o projeto, adicione tarefas e relações e verifique o início tardio em Definições do projeto.",
+      "empty": "Adicione primeiro uma tarefa com duração. Enquanto o início do projeto estiver vazio, as novas tarefas recebem provisoriamente a data de fim original como início.",
+      "noWork": "Adicione uma tarefa ou um marco para verificar a data de fim.",
+      "latest": "Início tardio em {{start}}",
+      "use": "Adotar a data de início",
+      "apply": "Com Aplicar, as datas provisórias das tarefas são deslocadas e a aplicação recalcula o planeamento.",
+      "fits": "Viável. Fim calculado em {{finish}}.",
+      "late": "Demasiado tarde. Fim calculado em {{finish}}.",
+      "driver": "Determinante para a entrega",
+      "basis": "Data-alvo {{target}} segundo {{calendar}}. A verificação usa os mesmos calendários que F5 e os atrasos de nivelamento existentes. A disponibilidade dos recursos não é verificada novamente.",
+      "error": "Sem resultado fiável. Verifique o cálculo com F5, as relações e os horários de trabalho.",
+      "conflict": "Verifique a restrição ou a relação em {{task}}. O cálculo não consegue cumpri-la.",
+      "changed": "Aplique primeiro as definições de projeto alteradas para verificar a data de fim.",
+      "actual": "Este planeamento tem progresso. A verificação usa as datas atuais das tarefas e não altera o trabalho já executado.",
+      "clear": "Apagar data de início",
+      "back": "Calcular para trás",
+      "check": "Verificar data de fim",
+      "calculated": "Fim calculado em {{finish}}."
     }
   },
   "newProject": {

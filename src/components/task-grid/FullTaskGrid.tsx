@@ -14,7 +14,8 @@ import { TaskGrid } from './TaskGrid';
 import type { TaskGridLabels } from './TaskGrid';
 import { TaskCellEditor } from './TaskCellEditor';
 import { RelationCellContent } from './RelationCellEditor';
-import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
+import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { ContextMenu } from '@/components/canvas/ContextMenu';
 import { contextMenuBulk, contextMenuOutlineScope, contextMenuRemovalScope } from '@/components/canvas/contextMenuScope';
 import { buildTrace } from '@/engine/taskGrid/trace';
@@ -64,6 +65,7 @@ import { varianceWorkDays } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { endOfListPosition, insertTaskRelativeToScope } from '@/state/taskInsertActions';
 import { COLUMNS_RIBBON_TOGGLE_SELECTOR } from './ColumnChooser';
+import { newTaskStart } from '@/state/finishAdvice';
 import { newRowNames, newRowTemplate, runGridMutationWithNewTasks } from '@/state/gridNewTasks';
 import { requestRelationAssign } from '@/state/relationActions';
 import {
@@ -75,7 +77,7 @@ import {
   isGhostTaskId,
 } from '@/engine/taskGrid/ghostRow';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
-import { useEffectiveDurationDisplay, useLagHoursPerDay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, useLagHoursPerDay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
 import { useDateMarkerLabel, useDateMarkerLegend, useDateMarkersShown } from '@/hooks/useDateMarkers';
 import { DateMarkerTag } from '@/components/common/DateMarkerTag';
@@ -331,6 +333,7 @@ export function TaskGridSurface({
   const dateMarkerLabel = useDateMarkerLabel();
   // B9: in een profiel met de dagenmaat telt Duurweergave niet; B8: daar is "d" de dagenmaat.
   const durationDisplay = useEffectiveDurationDisplay();
+  const phaseUnit = usePhaseDurationUnit();
   const lagHoursPerDay = useLagHoursPerDay();
   const countsWorkdays = useProfileCountsWorkdays();
   const uiFontScale = useAppStore(state => state.ui.uiFontScale);
@@ -374,9 +377,10 @@ export function TaskGridSurface({
   // De spookregel onderaan (review 2026-10-06, punt 1; zie `engine/taskGrid/ghostRow.ts`). Alleen
   // in de boomweergave: daar is "onderaan" ook de plek waar de nieuwe taak landt.
   const showGhostRow = hasGhostRow(view);
+  const initialStart = useAppStore(newTaskStart);
   const ghostTask = useMemo<Task>(
-    () => newRowTemplate({ calendar, constructionMode, project, tasks, viewRows }),
-    [calendar, constructionMode, project, tasks, viewRows],
+    () => newRowTemplate({ calendar, constructionMode, project: { ...project, startDate: initialStart }, tasks, viewRows }),
+    [calendar, constructionMode, project, initialStart, tasks, viewRows],
   );
   const gridRows = useMemo(
     () => (showGhostRow ? appendGhostRow(viewRows, ghostTask) : viewRows),
@@ -393,6 +397,7 @@ export function TaskGridSurface({
   const [contextMenu, setContextMenu] = useState<GridContextMenuState | null>(null);
   const [externalRelationMenu, setExternalRelationMenu] = useState<ExternalRelationMenuState | null>(null);
   const [externalRelationDialog, setExternalRelationDialog] = useState<ExternalRelationDialogState | null>(null);
+  const ExternalLinkDialog = useLoadedComponent(externalRelationDialog !== null, loadExternalLinkDialog, () => setExternalRelationDialog(null));
   const commitEditorRef = useRef<(() => GridEditorCommitResult) | null>(null);
   const autoFitCacheRef = useRef(new Map<string, number>());
   const externalRelationMenuRef = useRef<HTMLDivElement | null>(null);
@@ -474,6 +479,7 @@ export function TaskGridSurface({
     calendarOptions,
     // Duur-kolom en speling: dezelfde Duurweergave en hetzelfde decimaalteken als tooltip en afdruk.
     durationDisplay,
+    phaseUnit,
     lagHoursPerDay: lagHoursPerDay.internal,
     externalLagHoursPerDay: lagHoursPerDay.external,
     workdayDurationMeasure: countsWorkdays,
@@ -507,7 +513,7 @@ export function TaskGridSurface({
     ...(dateMarkersShown ? { dateMarkers: { legend: dateMarkerLegend } } : {}),
   }), [
     activityCodeTypes, assignments, baselines, calendar, calendarEngine, calendarOptions, calendars,
-    cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, lagHoursPerDay, countsWorkdays, project.id,
+    cpmResult, customFieldDefs, customTaskTypes, dateMarkerLegend, dateMarkersShown, datesAsRecorded, dateNotation, timeNotation, durationDisplay, phaseUnit, lagHoursPerDay, countsWorkdays, project.id,
     project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences, showTaskTypes,
     taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, showGhostRow, ghostTask,
   ]);
@@ -1452,7 +1458,7 @@ export function TaskGridSurface({
           </button>
         </div>
       )}
-      {externalRelationDialog?.documentId === activeDocumentId && (
+      {externalRelationDialog?.documentId === activeDocumentId && ExternalLinkDialog && (
         <ExternalLinkDialog
           taskId={externalRelationDialog.taskId}
           {...(externalRelationDialog.relationId ? { linkId: externalRelationDialog.relationId } : {})}

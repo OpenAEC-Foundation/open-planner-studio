@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Шрифт:",
   "timelineColumns_one": "{{count}} страница",
   "timelineColumns_other": "{{count}} страници",
-  "companyPlaceholder": "Име на компанията",
   "fileSuffix": {
     "gantt": "график",
     "resourceGantt": "ресурсна-диаграма",
@@ -48,7 +47,8 @@
     "completion": "Завършено",
     "relationStyle": "Определяща / неопределяща връзка",
     "categoriesMore_one": "… и още {{count}} категория",
-    "categoriesMore_other": "… и още {{count}} категории"
+    "categoriesMore_other": "… и още {{count}} категории",
+    "wbsLevel": "WBS ниво {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -76,6 +76,7 @@
   },
   "variance": {
     "title": "Отчет за разликите",
+    "withBaseline": "Отчет за разликите — {{name}}",
     "baselineStart": "Нач. базова линия",
     "baselineFinish": "Зав. базова линия",
     "currentStart": "Текущо начало",
@@ -89,6 +90,8 @@
     "status_new": "Нова",
     "status_dropped": "Отпаднала",
     "noBaseline": "Няма активна базова линия — запишете базова линия или задайте една като активна.",
+    "projectEndDelta_one": "Завършване на проекта: {{delta}} работен ден",
+    "projectEndDelta_other": "Завършване на проекта: {{delta}} работни дни",
     "total": "Задачи",
     "lateCount": "Закъснели",
     "earlyCount": "Изпреварили"
@@ -382,7 +385,10 @@
       "elements": "Елементи от WBS",
       "activitiesLabel": "Задачи",
       "levelSubtitle": "До ниво {{level}}",
-      "empty": "Няма елементи от WBS."
+      "empty": "Няма елементи от WBS.",
+      "plannedCost": "Планирани разходи",
+      "incompleteCost": "* Липсва стандартната цена на единица или сумата. Включени са само известните разходи.",
+      "unavailableHours": "† Часовете на назначенията не можаха да бъдат изчислени. Включени са само известните разходи."
     },
     "progressCurve": {
       "title": "Крива на напредъка",
@@ -620,14 +626,28 @@
       "gridPages_other": "{{count}} страници: {{cols}} една до друга, {{rows}} една под друга"
     },
     "headerFooter": {
-      "company": "Име на фирмата в горния колонтитул",
-      "companyHint": "Само за този отчет. Данните на проекта остават същите.",
+      "company": "Фирма",
       "author": "Автор (от проекта)",
       "repeat": "На всяка страница",
       "summaryEvery": "Горен и долен колонтитул на всяка страница",
       "summaryHeaderOnly": "Горен колонтитул на всяка страница, долен веднъж",
       "summaryFooterOnly": "Долен колонтитул на всяка страница, горен веднъж",
-      "summaryOnce": "Горен и долен колонтитул веднъж"
+      "summaryOnce": "Горен и долен колонтитул веднъж",
+      "contact": "Данни за контакт",
+      "logo": "Лого",
+      "logoPosition": "Позиция на логото",
+      "logoPositions": {
+        "left": "Ляво",
+        "right": "Дясно"
+      },
+      "logoSize": "Размер на логото",
+      "logoSizes": {
+        "small": "Малък",
+        "medium": "Среден",
+        "large": "Голям"
+      },
+      "houseStyleHint": "Фирмата, логото и данните за контакт се вземат от проекта.",
+      "editHouseStyle": "Редактирай фирмения стил"
     },
     "export": {
       "button": "Експортирай PDF",

@@ -16,7 +16,6 @@
   "repeatFooter": "在每页重复页脚",
   "reportFontFamilyLabel": "字体：",
   "timelineColumns_other": "{{count}} 页",
-  "companyPlaceholder": "公司名称",
   "fileSuffix": {
     "gantt": "计划",
     "resourceGantt": "资源图",
@@ -46,7 +45,8 @@
     "float": "浮动",
     "completion": "已完成",
     "relationStyle": "驱动 / 非驱动",
-    "categoriesMore_other": "… 还有 {{count}} 个类别"
+    "categoriesMore_other": "… 还有 {{count}} 个类别",
+    "wbsLevel": "WBS 级别 {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -74,6 +74,7 @@
   },
   "variance": {
     "title": "差异报告",
+    "withBaseline": "差异报告 — {{name}}",
     "baselineStart": "基线开始",
     "baselineFinish": "基线完成",
     "currentStart": "当前开始",
@@ -87,6 +88,7 @@
     "status_new": "新增",
     "status_dropped": "已删除",
     "noBaseline": "没有活动基线 — 请保存一个基线，或将某个基线设为活动。",
+    "projectEndDelta_other": "项目完成：{{delta}} 个工作日",
     "total": "任务",
     "lateCount": "延后",
     "earlyCount": "提前"
@@ -380,7 +382,10 @@
       "elements": "WBS 元素",
       "activitiesLabel": "活动",
       "levelSubtitle": "至第 {{level}} 层",
-      "empty": "没有 WBS 元素。"
+      "empty": "没有 WBS 元素。",
+      "plannedCost": "计划的成本",
+      "incompleteCost": "* 缺少费率或金额。仅计入已知成本。",
+      "unavailableHours": "† 无法计算分配工时。仅计入已知成本。"
     },
     "progressCurve": {
       "title": "进度曲线",
@@ -597,14 +602,28 @@
       "gridPages_other": "{{count}} 页：并排 {{cols}} 页，上下 {{rows}} 页"
     },
     "headerFooter": {
-      "company": "页眉中的公司名称",
-      "companyHint": "仅用于此报表。项目数据保持不变。",
+      "company": "公司",
       "author": "作者（来自项目）",
       "repeat": "每页都显示",
       "summaryEvery": "每页都显示页眉和页脚",
       "summaryHeaderOnly": "每页显示页眉，页脚只显示一次",
       "summaryFooterOnly": "每页显示页脚，页眉只显示一次",
-      "summaryOnce": "页眉和页脚只显示一次"
+      "summaryOnce": "页眉和页脚只显示一次",
+      "contact": "联系方式",
+      "logo": "标志",
+      "logoPosition": "标志位置",
+      "logoPositions": {
+        "left": "左侧",
+        "right": "右侧"
+      },
+      "logoSize": "标志大小",
+      "logoSizes": {
+        "small": "小",
+        "medium": "中",
+        "large": "大"
+      },
+      "houseStyleHint": "公司、标志和联系方式来自项目。",
+      "editHouseStyle": "编辑企业形象"
     },
     "export": {
       "button": "导出 PDF",

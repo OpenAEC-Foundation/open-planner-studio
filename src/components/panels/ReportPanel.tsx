@@ -147,6 +147,9 @@ export function ReportPanel() {
 
   const milestoneRows = useMilestoneRows();
   const varianceResult = useVarianceResult();
+  const varianceTitle = varianceResult.baselineName
+    ? t('variance.withBaseline', { name: varianceResult.baselineName })
+    : t('variance.title');
 
   const writePdf = useCallback(async (pdfBytes: Uint8Array, defaultName: string) => {
     try {
@@ -259,7 +262,7 @@ export function ReportPanel() {
       } else {
         tablePdfBytes = await paginateVectorToPdfBytes(
           makeTableRenderReport({
-            title: t('variance.title'),
+            title: varianceTitle,
             columns: buildVarianceColumns(t, taskDate, locale),
             rows: varianceResult.rows,
             emptyText: t('variance.noBaseline'),
@@ -275,7 +278,7 @@ export function ReportPanel() {
     }
 
     await writePdf(tablePdfBytes, `${fileBase}-${suffix}.pdf`);
-  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, tableSpec, scopeHeld,
+  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, varianceTitle, tableSpec, scopeHeld,
     reportFontFamily, reportFont]);
 
   const exportPendingRef = useRef(false);
@@ -445,8 +448,8 @@ export function ReportPanel() {
               className="bg-surface p-4"
               style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1100, ...reportFontStyle(reportFont) }}
             >
-              <h3 className="ui-card-header !text-small !leading-4 mb-3">{t('variance.title')}</h3>
-              <VarianceReport />
+              <h3 className="ui-card-header !text-small !leading-4 mb-3 [overflow-wrap:anywhere]">{varianceTitle}</h3>
+              <VarianceReport rows={varianceResult.rows} />
             </div>
           </div>
         )}

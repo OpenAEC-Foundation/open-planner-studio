@@ -100,6 +100,8 @@ nuldoelregels. Het cellenbestand (`xer-product-fidelity-cells.json`, versie 2) i
 op emmer én afwijkingsgrootte, met een eenmalige `ratchetDebt` (14 Roads-cellen, sinds X12 brok 6 op 0) die alleen mag dalen;
 recept en verboden omwegen in `scripts/README.md`; de cel-baseline per rekenprofiel draait via
 `npm run measure:profiles`.
+`npm run test:browser:x11` legt lokaal (headed, met corpus en desktopdisplay) aanvullend schermbewijs vast;
+hij vervangt de corpusloze CI-poort niet.
 Gebruikersgidsen: `public/docs/{nl,en}/howto-xer-openen.md` en `uitleg-datums-zoals-opgeslagen.md`.
 
 ### De XER-schrijver (#391)

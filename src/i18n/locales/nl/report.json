@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Lettertype:",
   "timelineColumns_one": "{{count}} pagina",
   "timelineColumns_other": "{{count}} pagina's",
-  "companyPlaceholder": "Bedrijfsnaam",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "resourcediagram",
@@ -48,7 +47,8 @@
     "completion": "Voltooid",
     "relationStyle": "Bepalend / niet-bepalend",
     "categoriesMore_one": "… en {{count}} categorie meer",
-    "categoriesMore_other": "… en nog {{count}} categorieën"
+    "categoriesMore_other": "… en nog {{count}} categorieën",
+    "wbsLevel": "WBS-niveau {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -76,6 +76,7 @@
   },
   "variance": {
     "title": "Variance-rapport",
+    "withBaseline": "Variance-rapport — {{name}}",
     "baselineStart": "Baseline start",
     "baselineFinish": "Baseline einde",
     "currentStart": "Huidige start",
@@ -384,7 +385,10 @@
       "elements": "WBS-elementen",
       "activitiesLabel": "Activiteiten",
       "levelSubtitle": "Tot en met niveau {{level}}",
-      "empty": "Geen WBS-elementen."
+      "empty": "Geen WBS-elementen.",
+      "plannedCost": "Geplande kosten",
+      "incompleteCost": "* Tarief of bedrag ontbreekt. Alleen bekende kosten zijn opgeteld.",
+      "unavailableHours": "† Toegewezen uren konden niet worden berekend. Alleen bekende kosten zijn opgeteld."
     },
     "progressCurve": {
       "title": "Voortgangscurve",
@@ -622,14 +626,28 @@
       "gridPages_other": "{{count}} pagina's: {{cols}} naast elkaar, {{rows}} onder elkaar"
     },
     "headerFooter": {
-      "company": "Bedrijfsnaam in de kop",
-      "companyHint": "Alleen voor dit rapport. De projectgegevens blijven gelijk.",
+      "company": "Bedrijf",
       "author": "Auteur (uit het project)",
       "repeat": "Op elke pagina",
       "summaryEvery": "Kop en voet op elke pagina",
       "summaryHeaderOnly": "Kop op elke pagina, voet één keer",
       "summaryFooterOnly": "Voet op elke pagina, kop één keer",
-      "summaryOnce": "Kop en voet één keer"
+      "summaryOnce": "Kop en voet één keer",
+      "contact": "Contactgegevens",
+      "logo": "Logo",
+      "logoPosition": "Plaats van het logo",
+      "logoPositions": {
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "logoSize": "Grootte van het logo",
+      "logoSizes": {
+        "small": "Klein",
+        "medium": "Middel",
+        "large": "Groot"
+      },
+      "houseStyleHint": "Bedrijf, logo en contactgegevens komen uit het project.",
+      "editHouseStyle": "Huisstijl bewerken"
     },
     "export": {
       "button": "PDF exporteren",

@@ -190,9 +190,10 @@ for (const file of files) {
 }
 
 function nothingAndOneEdit(edits: readonly Edit[], fileNumber: number): Edit[] {
-  const kinds = [...new Set(edits.map(edit => edit.kind).filter(kind => kind !== 'niets'))];
+  const applicable = edits.filter(edit => edit.kind !== 'niets' && edit.notApplicable === undefined);
+  const kinds = [...new Set(applicable.map(edit => edit.kind))];
   const kind = kinds[fileNumber % Math.max(kinds.length, 1)];
-  const chosen = edits.find(edit => edit.kind === kind);
+  const chosen = applicable.find(edit => edit.kind === kind);
   return [...edits.filter(edit => edit.kind === 'niets'), ...(chosen ? [chosen] : [])];
 }
 

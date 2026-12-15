@@ -1,3 +1,5 @@
+import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
+import { changeBarColorMode } from '@/types/barColor';
 import { CriticalBarColorsEditor } from '@/components/viewControls/CriticalBarColors';
 import { Fragment, useCallback, useMemo, useState, useRef, useEffect } from 'react';
 import { Popover } from '@/components/common/Popover';
@@ -39,6 +41,8 @@ import {
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
 import { buildImportLabels } from '@/i18n/importLabels';
+import { scheduleErrorText } from '@/i18n/scheduleErrors';
+import { scheduleFailedNotice } from '@/state/scheduleErrorNotice';
 import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
 import { LevelListEditor } from '@/components/viewControls/LevelListEditor';
@@ -55,7 +59,8 @@ import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
 import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
-import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
+import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { useDisclosure } from '@/hooks/useDisclosure';
@@ -329,6 +334,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
+  const ExternalLinkDialog = useLoadedComponent(externalTaskId !== null, loadExternalLinkDialog, () => setExternalTaskId(null));
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
@@ -402,7 +408,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
           onRefreshChosen={refreshChosen}
         />
       </Popover>
-      {externalTaskId && (
+      {externalTaskId && ExternalLinkDialog && (
         <ExternalLinkDialog taskId={externalTaskId} onClose={() => setExternalTaskId(null)} />
       )}
     </>
@@ -708,8 +714,10 @@ export function RecentFilesDropdown() {
 
 export function ExportDropdown() {
   const { t: tMenu } = useTranslation('menu');
+  const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const exportAs = useAppStore(s => s.exportAs);
+  const notify = useAppStore(s => s.notify);
 
   const formats: { label: string; format: ExportFormat; experimental: boolean }[] = EXPORT_FORMATS.map(
     (f) => ({ label: tMenu(f.shortLabelKey ?? f.labelKey), format: f.format, experimental: 'experimental' in f && f.experimental }),
@@ -735,7 +743,12 @@ export function ExportDropdown() {
           key={f.format}
           overflow="wrap"
           onClick={() => {
-            void exportAs(f.format);
+            void exportAs(f.format).then(result => {
+              if (result.ok) return;
+              const scheduleFailed = result.stage === 'schedule' ? scheduleFailedNotice(result) : null;
+              if (scheduleFailed) notify({ ...scheduleFailed, replaceOnDedupe: true });
+              else notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon), dedupeKey: 'export-failed' });
+            });
             close();
           }}
         >
@@ -881,15 +894,15 @@ export function ScreenColorsPopoverButton() {
   const [open, { close, toggle }] = useDisclosure();
 
   const updateSelection = (next: typeof selection) => setOverlays({ barColors: next });
-  const selectMode = (mode: 'critical' | 'auto' | 'category') => {
-    if (mode === 'critical' || mode === 'auto') {
-      updateSelection({ mode, colors: selection.colors });
+  const selectMode = (mode: typeof selection.mode) => {
+    if (mode !== 'category') {
+      updateSelection(changeBarColorMode(selection, { mode }));
       return;
     }
     const effectiveField = control.effective.mode === 'category'
       ? control.effective.field
       : fields[0]?.field;
-    if (effectiveField) updateSelection({ mode: 'category', field: effectiveField, colors: selection.colors });
+    if (effectiveField) updateSelection(changeBarColorMode(selection, { mode: 'category', field: effectiveField }));
   };
   const effectiveFieldValue = control.effective.mode === 'category'
     ? encodeFieldRef(control.effective.field)
@@ -921,7 +934,7 @@ export function ScreenColorsPopoverButton() {
       <div data-ops-bar-colors-menu className="ribbon-info !text-body" style={{ fontWeight: 600, padding: '2px 6px 4px', flex: 'none' }}>
         {tMenu('ribbon.screenColors')}
       </div>
-      {(['critical', 'auto', 'category'] as const).map(mode => {
+      {(['critical', 'auto', 'category', 'wbsLevel'] as const).map(mode => {
         const selected = selection.mode === mode;
         return (
           <Fragment key={mode}>
@@ -939,13 +952,18 @@ export function ScreenColorsPopoverButton() {
                 <CriticalBarColorsEditor colors={selection.colors} onChange={colors => updateSelection({ ...selection, colors })} />
               </div>
             )}
+            {selected && mode === 'wbsLevel' && (
+              <div className="ribbon-choice-block">
+                <WbsLevelColorsEditor selection={selection} onChange={updateSelection} />
+              </div>
+            )}
             {selected && mode === 'category' && fields.length > 0 && (
               <div className="ribbon-choice-detail">
                 <div className="ribbon-choice-row">
                   <RibbonInlineSelect
                     value={effectiveFieldValue}
                     options={fields.map(option => ({ value: encodeFieldRef(option.field), label: option.label }))}
-                    onChange={value => updateSelection({ mode: 'category', field: decodeFieldRef(value), colors: selection.colors })}
+                    onChange={value => updateSelection(changeBarColorMode(selection, { mode: 'category', field: decodeFieldRef(value) }))}
                     ariaLabel={tMenu('ribbon.screenColors_category')}
                   />
                 </div>

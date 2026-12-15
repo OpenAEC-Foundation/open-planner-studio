@@ -285,7 +285,7 @@ export function dayslotLoad(
   return { isos: isos.slice(0, n), units: units.slice(0, n) };
 }
 
-function assignmentDaily(
+export function assignmentDaily(
   task: Task,
   assignment: ResourceAssignment,
   engine: CalendarEngine,

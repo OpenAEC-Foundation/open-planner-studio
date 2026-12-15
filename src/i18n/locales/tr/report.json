@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Yazı tipi:",
   "timelineColumns_one": "{{count}} sayfa",
   "timelineColumns_other": "{{count}} sayfa",
-  "companyPlaceholder": "Şirket adı",
   "fileSuffix": {
     "gantt": "planlama",
     "resourceGantt": "kaynak-diyagramı",
@@ -48,7 +47,8 @@
     "completion": "Tamamlandı",
     "relationStyle": "Belirleyici / belirleyici olmayan",
     "categoriesMore_one": "… ve {{count}} kategori daha",
-    "categoriesMore_other": "… ve {{count}} kategori daha"
+    "categoriesMore_other": "… ve {{count}} kategori daha",
+    "wbsLevel": "WBS düzeyi {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -76,6 +76,7 @@
   },
   "variance": {
     "title": "Variance raporu",
+    "withBaseline": "Variance raporu — {{name}}",
     "baselineStart": "Temel plan başlangıcı",
     "baselineFinish": "Temel plan bitişi",
     "currentStart": "Mevcut başlangıç",
@@ -89,6 +90,8 @@
     "status_new": "Yeni",
     "status_dropped": "Kaldırıldı",
     "noBaseline": "Etkin temel plan yok — bir temel plan kaydedin veya birini etkin olarak ayarlayın.",
+    "projectEndDelta_one": "Proje bitişi: {{delta}} iş günü",
+    "projectEndDelta_other": "Proje bitişi: {{delta}} iş günü",
     "total": "Görevler",
     "lateCount": "Daha geç",
     "earlyCount": "Daha erken"
@@ -382,7 +385,10 @@
       "elements": "WBS öğeleri",
       "activitiesLabel": "Aktiviteler",
       "levelSubtitle": "{{level}}. seviyeye kadar",
-      "empty": "WBS öğesi yok."
+      "empty": "WBS öğesi yok.",
+      "plannedCost": "Planlanmış maliyet",
+      "incompleteCost": "* Ücret veya tutar eksik. Yalnızca bilinen maliyetler toplandı.",
+      "unavailableHours": "† Atamaların saatleri hesaplanamadı. Yalnızca bilinen maliyetler toplandı."
     },
     "progressCurve": {
       "title": "İlerleme eğrisi",
@@ -620,14 +626,28 @@
       "gridPages_other": "{{count}} sayfa: yan yana {{cols}}, alt alta {{rows}}"
     },
     "headerFooter": {
-      "company": "Şirket adı üst bilgide",
-      "companyHint": "Yalnızca bu rapor için. Proje bilgileri aynı kalır.",
+      "company": "Şirket",
       "author": "Yazar (projeden)",
       "repeat": "Her sayfada",
       "summaryEvery": "Üst ve alt bilgi her sayfada",
       "summaryHeaderOnly": "Üst bilgi her sayfada, alt bilgi bir kez",
       "summaryFooterOnly": "Alt bilgi her sayfada, üst bilgi bir kez",
-      "summaryOnce": "Üst ve alt bilgi bir kez"
+      "summaryOnce": "Üst ve alt bilgi bir kez",
+      "contact": "İletişim bilgileri",
+      "logo": "Logo",
+      "logoPosition": "Logonun konumu",
+      "logoPositions": {
+        "left": "Sol",
+        "right": "Sağ"
+      },
+      "logoSize": "Logo boyutu",
+      "logoSizes": {
+        "small": "Küçük",
+        "medium": "Orta",
+        "large": "Büyük"
+      },
+      "houseStyleHint": "Şirket, logo ve iletişim bilgileri projeden gelir.",
+      "editHouseStyle": "Kurumsal kimliği düzenleyin"
     },
     "export": {
       "button": "PDF'yi dışa aktarın",

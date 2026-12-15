@@ -10,7 +10,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 **PDF exporteren** — maakt de PDF. Effect: er komt alleen een PDF; de app stuurt niets naar een printer. Is de planning verouderd, dan rekent de app eerst door. Geeft de berekening een fout, bijvoorbeeld door een kring in de relaties, dan maakt de knop geen bestand en toont hij de fout. Waar: *Rapport*, onderaan de zijbalk of de kolom *Rapportage*.
 
-**Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Alleen het veld *Bedrijfsnaam in de kop* van de Gantt-afdruk wordt niet bewaard.
+**Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Bedrijf, logo en contactgegevens horen wel bij het project: die pas je aan in *Projectinstellingen*.
 
 **Actuele planning.** De rapporten gebruiken de laatste berekening. Is de planning gewijzigd sinds die berekening, dan staat boven de tabelrapporten *De planning is gewijzigd sinds de laatste berekening — druk op Bereken (F5) voor actuele waarden.* Is er nog nooit gerekend, dan staat er *Nog niet berekend — druk op Bereken (F5) voor datums en speling.* Staat het project in de weergave *Datums zoals opgeslagen*, dan tonen de rapporten de datums uit het bronbestand en meldt een strook dat.
 
@@ -61,7 +61,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Baseline-overlay tonen** — Standaard: uit. Effect: een dunne balk in de baseline-kleur onder de taakbalk, alleen voor taken die in de actieve baseline staan.
 
-**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch* en *Op categorie*, met bij *Op categorie* een keuzelijst *Categorieveld*. Standaard: *Kritiek pad*. Effect: alleen het rapport; je Gantt-diagram verandert niet. Bij *Zoals de weergave* volgen de balkkleuren je scherm. Bestaat het gekozen veld niet in dit project, dan staat er *Dit veld bestaat niet in dit project. Werksoort wordt tijdelijk gebruikt.*
+**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch*, *Per WBS-niveau* en *Op categorie*, met bij *Op categorie* een keuzelijst *Categorieveld*. Standaard: *Kritiek pad*. Effect: alleen het rapport; je Gantt-diagram verandert niet. Bij *Zoals de weergave* volgen de balkkleuren je scherm. Bestaat het gekozen veld niet in dit project, dan staat er *Dit veld bestaat niet in dit project. Werksoort wordt tijdelijk gebruikt.*
 
 **Afhankelijkheden** — Standaard: aan. Effect: tekent de relatielijnen tussen de balken.
 
@@ -83,13 +83,15 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 ### Kop en voet
 
-**Bedrijfsnaam in de kop** — Standaard: het bedrijf uit de projectinstellingen. Effect: alleen de kop van het rapport; wat je hier overtypt, wordt niet bewaard.
+**Bedrijf**, **Auteur (uit het project)** en **Contactgegevens** — alleen lezen, uit *Projectinstellingen*. Effect: bedrijf en auteur staan in de kop. Zijn er contactgegevens, dan staan die in twee regels rechts in de voet, in plaats van *Open Planner Studio*. *Huisstijl bewerken* opent *Projectinstellingen*.
 
-**Auteur (uit het project)** — alleen lezen.
+**Plaats van het logo** — alleen als het project een logo heeft. Keuze uit *Links* en *Rechts*. Standaard: *Rechts*. Effect: rechts staat het logo in de hoek van de kop, in plaats van *Open Planner Studio*; links staat het vóór de projectnaam.
+
+**Grootte van het logo** — alleen als het project een logo heeft. Keuze uit *Klein*, *Middel* en *Groot*. Standaard: *Middel*. Effect: de hoogte van het logo in de kop. Bij *Groot* wordt de kop hoger. Een breed logo neemt hoogstens 40% van de kopbreedte.
 
 **Kop op elke pagina herhalen** — Standaard: aan. Effect: aan zet de paginakop op elke pagina; uit alleen op de eerste.
 
-**Voet op elke pagina herhalen** — Standaard: aan. Effect: aan zet de voet (projectnaam, afdrukdatum en legenda) op elke pagina; uit alleen op de laatste.
+**Voet op elke pagina herhalen** staat standaard aan. De projectnaam, afdrukdatum en legenda staan dan op elke pagina. Zet je dit uit, dan staat de voet alleen onder de laatste rij taken. Loopt de tijdlijn over meerdere bladen naast elkaar, dan zie je bij *Per WBS-niveau* de volledige legenda op elk blad van die laatste rij.
 
 **Legenda** — Standaard: aan. Effect: de legenda in de voet.
 
@@ -220,6 +222,8 @@ De planning opgerold per WBS-element: het managementoverzicht. Opties onder *Rap
 **Activiteiten tonen** — Standaard: uit. Effect: aan toont onder elk element ook de bladtaken zelf.
 
 De kolommen zijn onder meer *WBS*, *Naam*, *Start*, *Einde*, *Baseline start*, *Baseline einde*, *Duur*, *Volt.*, *Δ einde (wd)*, *Min. TF*, *Act.* (aantal activiteiten), *Krit.*, *Bezig* en *Klaar*. Start en einde van een verzameltaak komen uit de laatste berekening. De voortgang is duurgewogen over de bladtaken. *Min. TF* en de tellingen gaan over de bladtaken eronder. Het blok *Overzicht* telt *WBS-elementen* en *Activiteiten*.
+
+**Geplande kosten** telt voor elk werkpakket de geplande uren maal het uurtarief en de bedragen van kostenresources op. Elke bladtaak telt één keer mee, ook als je alleen de fasen toont. De filterregels bepalen welke bladtaken meetellen. De laagste niveaugrens van filter en rapport bepaalt welke rijen je ziet. Een streepje betekent dat er geen bekend bedrag is. Een sterretje bij een bedrag of streepje betekent dat er een tarief of bedrag ontbreekt. Een kruisje (†) betekent dat de toegewezen uren niet berekend konden worden, bijvoorbeeld bij een handmatig geplande taak op een vrije dag. In beide gevallen zie je alleen de bekende kosten, ook in de PDF.
 
 ## Taken in de tabelrapporten
 

@@ -422,6 +422,7 @@ function gridDurationFormat(ctx: TaskColumnContext): GridDurationFormat {
   const label = (key: string, fallback: string) => ctx.labelForText?.(key) ?? fallback;
   const format: GridDurationFormat = {
     display: ctx.durationDisplay,
+    phaseUnit: ctx.phaseUnit,
     suffixes: {
       day: label('duration.suffixDay', 'd'),
       hour: label('duration.suffixHour', 'h'),

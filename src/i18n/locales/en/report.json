@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Font:",
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_other": "{{count}} pages",
-  "companyPlaceholder": "Company name",
   "fileSuffix": {
     "gantt": "schedule",
     "resourceGantt": "resource-diagram",
@@ -48,7 +47,8 @@
     "completion": "Completed",
     "relationStyle": "Driving / non-driving",
     "categoriesMore_one": "… and {{count}} more category",
-    "categoriesMore_other": "… and {{count}} more categories"
+    "categoriesMore_other": "… and {{count}} more categories",
+    "wbsLevel": "WBS level {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -76,6 +76,7 @@
   },
   "variance": {
     "title": "Variance report",
+    "withBaseline": "Variance report — {{name}}",
     "baselineStart": "Baseline start",
     "baselineFinish": "Baseline finish",
     "currentStart": "Current start",
@@ -384,7 +385,10 @@
       "elements": "WBS elements",
       "activitiesLabel": "Activities",
       "levelSubtitle": "Up to level {{level}}",
-      "empty": "No WBS elements."
+      "empty": "No WBS elements.",
+      "plannedCost": "Planned cost",
+      "incompleteCost": "* A rate or amount is missing. Only known costs are included.",
+      "unavailableHours": "† Assignment hours could not be calculated. Only known costs are included."
     },
     "progressCurve": {
       "title": "Progress curve",
@@ -622,14 +626,28 @@
       "gridPages_other": "{{count}} pages: {{cols}} across, {{rows}} down"
     },
     "headerFooter": {
-      "company": "Company name in the header",
-      "companyHint": "Only for this report. The project data stays the same.",
+      "company": "Company",
       "author": "Author (from the project)",
       "repeat": "On every page",
       "summaryEvery": "Header and footer on every page",
       "summaryHeaderOnly": "Header on every page, footer once",
       "summaryFooterOnly": "Footer on every page, header once",
-      "summaryOnce": "Header and footer once"
+      "summaryOnce": "Header and footer once",
+      "contact": "Contact details",
+      "logo": "Logo",
+      "logoPosition": "Logo position",
+      "logoPositions": {
+        "left": "Left",
+        "right": "Right"
+      },
+      "logoSize": "Logo size",
+      "logoSizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "houseStyleHint": "Company, logo and contact details come from the project.",
+      "editHouseStyle": "Edit house style"
     },
     "export": {
       "button": "Export PDF",
