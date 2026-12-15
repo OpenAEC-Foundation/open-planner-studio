@@ -1,7 +1,9 @@
 import type { XerWriteInput, XerWriteResult } from '@/services/xerWriteTypes';
 import type { BuiltInProfileId } from '@/types/project';
-import type { IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
+import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
+import { readCSV } from '@/services/csv/csvReader';
+import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
 import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
@@ -89,19 +91,11 @@ async function parseProjectXml(content: string): Promise<OpenedImport> {
     const { readP6XMLDocuments } = await import('@/services/p6/p6xmlReader');
     return readP6XMLDocuments(content);
   }
-  if (flavor === 'mspdi') {
-    const { readMSPDI } = await import('@/services/msproject/mspdiReader');
-    return readMSPDI(content);
-  }
+  if (flavor === 'mspdi') return readMSPDI(content);
   throw new UnknownScheduleXmlError();
 }
 
-export const loadIfcReader = () => import('@/services/ifc/ifcReadWithXer');
-
-export async function readIFCWithXerReconstruction(content: string, labels?: ImportLabels, options?: IfcReadWithXerOptions) {
-  const reader = await loadIfcReader();
-  return reader.readIFCWithXerReconstruction(content, labels, options);
-}
+export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
 
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
@@ -144,10 +138,7 @@ const READ_FORMATS: ReadFormat[] = [
   IFC_FORMAT,
   IFCX_FORMAT,
   { id: 'csv', extensions: ['csv'], kind: 'text', filterName: 'CSV Files',
-    read: async (i) => {
-      const { readCSV } = await import('@/services/csv/csvReader');
-      return readCSV(i.text ?? '');
-    } },
+    read: async (i) => readCSV(i.text ?? '') },
   { id: 'xml', extensions: ['xml'], kind: 'text', filterName: 'XML Files',
     read: async (i) => parseProjectXml(i.text ?? '') },
   { id: 'mpp', extensions: ['mpp'], kind: 'binary', filterName: 'MS Project Files',

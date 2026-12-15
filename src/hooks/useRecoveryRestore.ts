@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
@@ -66,7 +67,6 @@ export function useRecoveryRestore(): RecoveryRestore {
         const restored: RecoveryDocInput[] = [];
         const entries: RecoveryEntry[] = [];
         let failed = readFailures.length;
-        const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
         for (const d of loaded.docs) {
           try {
             const input = await readRecoveryDocument(d, loaded.archives,

@@ -1,9 +1,11 @@
 import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { writeCSV } from '@/services/csv/csvWriter';
-import { CsvDateImportError } from '@/services/csv/csvDateImportError';
+import { CsvDateImportError } from '@/services/csv/csvReader';
 import { flattenOrder, inferWbsAutoNumberOnOpen } from '@/utils/wbs';
+import { writeMSPDIWithReport } from '@/services/msproject/mspdiWriter';
 import { mspdiDropsHourThreshold } from '@/services/msproject/mspdiCriticalSlackLimit';
+import { writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import type { XerWriteLoss } from '@/services/xerWriteTypes';
 import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { exportProfileNotice } from '@/state/exportProfileAdvice';
@@ -1308,7 +1310,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         case 'mspdi':
           {
-            const { writeMSPDIWithReport } = await import('@/services/msproject/mspdiWriter');
             const written = writeMSPDIWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars,
@@ -1324,7 +1325,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           break;
         case 'p6':
           {
-            const { writeP6XMLWithReport } = await import('@/services/p6/p6xmlWriter');
             const written = writeP6XMLWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars, state.customTaskTypes,

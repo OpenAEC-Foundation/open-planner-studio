@@ -5,7 +5,7 @@ import {
   isForbiddenPathError, writeUserFileTauri, writeNewUserBytesTauri,
 } from '@/services/fileAccess/atomicWrite';
 import { missingTarget, type FileIdentityFs } from './fileIdentity';
-import type { OwnBomVersion, TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
+import { scanForeignTargetSource, type OwnBomVersion, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { IFC_FOREIGN_SCAN_MAX_BYTES } from '@/services/ifc/foreign/foreignScan';
 import { compareTargetChunks, TARGET_CHUNK_BYTES, type SourceTargetContent } from './sourceTargetContent';
 import { compareKnownTarget } from './knownTargetContent';
@@ -51,7 +51,6 @@ async function openPathChunksTauri(path: string): Promise<PathChunksTauri | null
 }
 
 export async function scanTargetPathTauri(path: string, ownBomVersion: OwnBomVersion | null = null): Promise<TargetForeignScan | null> {
-  const { scanForeignTargetSource } = await import('@/services/ifc/foreign/targetForeignScan');
   const chunks = await openPathChunksTauri(path);
   if (chunks === null || chunks === 'unreadable') return chunks;
   return scanForeignTargetSource(chunks, { ownBomVersion });

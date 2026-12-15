@@ -5,7 +5,6 @@ import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
 import { buildWriteIFCInput } from './ifcSaveInput';
 import { sourceScanPending } from './documentSource';
-import { isActivePristine } from './activePlaceholder';
 
 const activeContent = (state: AppState) => documentContentOf(state, state.activeDocumentId)?.content;
 
@@ -22,7 +21,7 @@ export function giveSaveWorkerDocumentBases(
   };
   const seedActive = () => {
     const state = store.getState();
-    if (!unbased(state) || isActivePristine(state)) return;
+    if (!unbased(state)) return;
     if (sourceScanPending(state)) {
       scanned = state.activeDocumentId;
       return;
