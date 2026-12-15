@@ -30,6 +30,14 @@ interface RecoveryRestore {
   autoSaveEnabled: MutableRefObject<boolean>;
 }
 
+async function loadRecoveryReader(): Promise<typeof import('@/state/readRecoveryDocument')> {
+  try {
+    return await import('@/state/readRecoveryDocument');
+  } catch {
+    return await import('@/state/readRecoveryDocument');
+  }
+}
+
 export function useRecoveryRestore(): RecoveryRestore {
   const { t } = useTranslation('common');
   const startupTRef = useRef(t);
@@ -66,7 +74,25 @@ export function useRecoveryRestore(): RecoveryRestore {
         const restored: RecoveryDocInput[] = [];
         const entries: RecoveryEntry[] = [];
         let failed = readFailures.length;
-        const { readRecoveryDocument } = await import('@/state/readRecoveryDocument');
+        let reader: typeof import('@/state/readRecoveryDocument');
+        try {
+          reader = await loadRecoveryReader();
+        } catch (err) {
+          console.error('Herstellezer niet geladen; de herstelkopieën blijven bewaard:', err);
+          useAppStore.getState().notify({
+            severity: 'error', messageKey: 'notifications.recoveryReaderUnavailable', detail: errorText(err),
+          });
+          try {
+            await holdRecoveryForLater();
+          } catch (holdErr) {
+            if (!notifyRecoveryError(holdErr, useAppStore.getState().notify)) {
+              console.error('Recovery: herstelkopieën vasthouden mislukt:', holdErr);
+            }
+          }
+          finish();
+          return;
+        }
+        const { readRecoveryDocument } = reader;
         for (const d of loaded.docs) {
           try {
             const input = await readRecoveryDocument(d, loaded.archives,
