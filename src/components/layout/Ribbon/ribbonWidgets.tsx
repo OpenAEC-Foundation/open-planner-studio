@@ -57,7 +57,8 @@ import { useRibbonDensity } from './ribbonDensity';
 import { ZOOM_STEP, DEFAULT_ZOOM } from '@/utils/ganttViewport';
 import { linkTasksInChain, requestRelationAssign, ribbonLinkSelectionOfStoreSnapshot } from '@/state/relationActions';
 import { isGanttWorkspaceVisible, isTaskListInView } from '@/state/ganttVisibility';
-import { ExternalLinkDialog } from '@/components/dialogs/ExternalLinkDialog';
+import { loadExternalLinkDialog } from '@/components/dialogs/loadExternalLinkDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { searchDependentProjectsManually } from '@/state/dependentProjectsSearch';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { useDisclosure } from '@/hooks/useDisclosure';
@@ -331,6 +332,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
+  const ExternalLinkDialog = useLoadedComponent(externalTaskId !== null, loadExternalLinkDialog);
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);
@@ -404,7 +406,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
           onRefreshChosen={refreshChosen}
         />
       </Popover>
-      {externalTaskId && (
+      {externalTaskId && ExternalLinkDialog && (
         <ExternalLinkDialog taskId={externalTaskId} onClose={() => setExternalTaskId(null)} />
       )}
     </>
