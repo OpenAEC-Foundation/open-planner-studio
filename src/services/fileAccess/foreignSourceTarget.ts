@@ -1,11 +1,13 @@
 import { normalizeExternalSourcePath } from '@/engine/taskGrid/relationFormat';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
-import { scanForeignTargetBlob, scanForeignTargetBytesAsync, type OwnBomVersion, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
+import type { OwnBomVersion, TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { compareFilePaths, type FileIdentityFs } from './fileIdentity';
 import { handleStamp, mayBePlainTarget, stillPlainTarget, type FileStamp } from './fileStamps';
 import type { IfcxClassification } from '@/services/ifc/ifcx';
 import type { FileRef } from './fileAccessTypes';
+
+const targetScanner = () => import('@/services/ifc/foreign/targetForeignScan');
 
 interface ForeignSourceTargetDeps {
   identityFs?: FileIdentityFs;
@@ -50,7 +52,7 @@ export function capturedTargetReaders(current: Uint8Array | 'unreadable' | null,
   let scan: Promise<TargetForeignScan> | undefined;
   return () => ({
     ...base(),
-    scanPath: async () => current === 'unreadable' ? 'unreadable' : (scan ??= scanForeignTargetBytesAsync(current)),
+    scanPath: async () => current === 'unreadable' ? 'unreadable' : (scan ??= targetScanner().then(scanner => scanner.scanForeignTargetBytesAsync(current))),
     readPath: async (path: string) => {
       if (current === 'unreadable') throw new Error(`Het bestaande doel ${path} is niet leesbaar.`);
       return current;
@@ -66,7 +68,7 @@ export async function targetRefusal(
     switch (target.kind) {
       case 'handle': {
         const file = await target.handle.getFile();
-        return await stillPlainTarget(target, handleStamp(file)) ? null : refusal(await scanForeignTargetBlob(file, { ownBomVersion }));
+        return await stillPlainTarget(target, handleStamp(file)) ? null : refusal(await (await targetScanner()).scanForeignTargetBlob(file, { ownBomVersion }));
       }
       case 'path':
         if (readers.stampPath && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampPath(target.path))) return null;
@@ -74,7 +76,7 @@ export async function targetRefusal(
       case 'site': {
         if (readers.stampSite && mayBePlainTarget(target) && await stillPlainTarget(target, await readers.stampSite(target.id).catch(() => null))) return null;
         const bytes = readers.readSite ? await readers.readSite(target.id) : null;
-        return bytes ? refusal(await scanForeignTargetBytesAsync(bytes)) : 'unreadable';
+        return bytes ? refusal(await (await targetScanner()).scanForeignTargetBytesAsync(bytes)) : 'unreadable';
       }
     }
   } catch {
