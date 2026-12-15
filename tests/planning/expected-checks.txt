@@ -36,6 +36,7 @@ check-duration-change-routes.ts los
 check-duration-measure.ts los
 check-duureenheid-omzetten.ts los
 check-export-guard.ts los
+check-extension-lifecycle.ts los
 check-external-lag-calendar.ts los
 check-external-lag-days.ts los
 check-external-source-load.ts los
@@ -63,10 +64,14 @@ check-ifc-document-save.ts los
 check-ifc-duurvormen.ts los
 check-ifc-element-links.ts los
 check-ifc-empty-date-slots.ts los
+check-ifc-foreign-eigen-toets.ts los
+check-ifc-foreign-eigen-uitvoer.ts los
+check-ifc-foreign-grens.ts los
 check-ifc-foreign-merge-telling.ts los
 check-ifc-foreign-open.ts los
 check-ifc-foreign-oude-eigen.ts los
 check-ifc-foreign-preserve.ts los
+check-ifc-foreign-strikt.ts los
 check-ifc-foreign-target.ts los
 check-ifc-foreign-verwijderen.ts los
 check-ifc-globalid.ts los
@@ -210,6 +215,7 @@ check-summary-mixed-finish.ts los
 check-summary-progress.ts los
 check-summary-relation-expansion.ts los
 check-summary-relation-prune.ts los
+check-svg-sanitizer.ts los
 check-tabblad-schijfversie.ts los
 check-table-shown-dates.ts los
 check-task-dialog-save.ts los
