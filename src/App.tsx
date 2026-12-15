@@ -64,6 +64,8 @@ import { RecoverySessionStatus } from '@/components/layout/RecoverySessionStatus
 import { NotificationHost } from '@/components/layout/NotificationHost';
 import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
+import { RecoveryDialog } from '@/components/dialogs/RecoveryDialog';
+import { WelcomeDialog } from '@/components/dialogs/WelcomeDialog';
 
 // Code-splitting: componenten die pas achter een `ui.show*`-vlag, een ribbontab of een
 // overlay renderen worden lazy geladen, zodat hun code niet in de eager first-load-bundel zit maar
@@ -111,8 +113,6 @@ const SettingsDelayDialog = lazy(() => import('@/components/dialogs/SettingsDela
 const PoolImportDialog = lazy(() => import('@/components/dialogs/PoolImportDialog').then(m => ({ default: m.PoolImportDialog })));
 const ProgressImportDialog = lazy(() => import('@/components/dialogs/ProgressImportDialog').then(m => ({ default: m.ProgressImportDialog })));
 const LibraryLinkDialog = lazy(() => import('@/components/dialogs/LibraryLinkDialog').then(m => ({ default: m.LibraryLinkDialog })));
-const RecoveryDialog = lazy(() => import('@/components/dialogs/RecoveryDialog').then(m => ({ default: m.RecoveryDialog })));
-const WelcomeDialog = lazy(() => import('@/components/dialogs/WelcomeDialog').then(m => ({ default: m.WelcomeDialog })));
 const TourOverlay = lazy(() => import('@/components/tour/TourOverlay').then(m => ({ default: m.TourOverlay })));
 const TutorialOfferDialog = EXTENSIONS_ENABLED
   ? lazy(() => import('@/components/dialogs/TutorialOfferDialog').then(m => ({ default: m.TutorialOfferDialog })))
@@ -521,6 +521,7 @@ function AppContent() {
         {showTourOverlay && <TourOverlay />}
       </Suspense>
 
+      {showWelcomeDialog && <WelcomeDialog />}
       <Suspense fallback={null}>
         <TaskDialog />
         {showNewOrOpenProjectDialog && <NewOrOpenProjectDialog />}
@@ -542,7 +543,6 @@ function AppContent() {
         {showStatsDialog && <StatsDialog />}
         {/* Ingebed (#818): de instellingen van de host kwamen niet op tijd; de app wacht verder. */}
         {showSettingsDelayDialog && <SettingsDelayDialog />}
-        {showWelcomeDialog && <WelcomeDialog />}
         {/* Tutorialvraag na een voltooide rondleiding (eenmalig, `state/onboarding.ts`). Vóór de
             toestemmingsdialoog gemount: die stapelt er bij "Ja" bovenop. */}
         {EXTENSIONS_ENABLED && showTutorialOffer && <TutorialOfferDialog />}
@@ -569,23 +569,23 @@ function AppContent() {
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />
-        {recovery && !(recoveryInHelp && helpOpen) && (
-          <RecoveryDialog
-            entries={recovery.entries}
-            discarding={recovery.discarding}
-            discardError={recovery.discardError}
-            onRestore={recovery.onRestore}
-            onDiscard={recovery.onDiscard}
-            onClose={recovery.onClose}
-            onHelp={() => setRecoveryInHelp(true)}
-          />
-        )}
         {/* Pas na de hele eerste-startervaring (`isOnboardingActive`): niet in het venster waarin de
             welkomst nog op komst is, niet onder de rondleiding (z 9997, zou de dialoog onklikbaar
             maken) en niet onder de tutorialvraag. */}
         {UPDATES_AVAILABLE && justUpdated && recoveryResolved && recovery === null && !showUpdateDialog && !onboardingActive
           && <JustUpdatedDialog />}
       </Suspense>
+      {recovery && !(recoveryInHelp && helpOpen) && (
+        <RecoveryDialog
+          entries={recovery.entries}
+          discarding={recovery.discarding}
+          discardError={recovery.discardError}
+          onRestore={recovery.onRestore}
+          onDiscard={recovery.onDiscard}
+          onClose={recovery.onClose}
+          onHelp={() => setRecoveryInHelp(true)}
+        />
+      )}
 
       {/* Verversingssignaal: discreet, verdwijnt na 4s (zie effect hierboven). */}
       {libraryRefreshNotice != null && libraryRefreshNotice > 0 && (
