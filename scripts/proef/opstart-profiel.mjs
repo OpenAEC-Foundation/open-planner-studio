@@ -138,6 +138,10 @@ function traceWindows(trace, dir, marks) {
       }
     }
   }
+  out.events = events.filter(e => e.pid === pid && (e.tid === tid || e.name === 'ResourceSendRequest' || e.name === 'ResourceFinish')
+    && e.ph !== 'M' && e.name !== 'ProfileChunk' && e.ts >= nav && e.ts <= at(marks.demo ?? marks.shell ?? 0) + 1000)
+    .map(e => ({ n: e.name, c: e.cat, t: Math.round((e.ts - nav) / 10) / 100, d: e.dur ? Math.round(e.dur / 10) / 100 : undefined, ph: e.ph, tid: e.tid === tid ? undefined : e.tid,
+      u: e.args?.data?.url ?? e.args?.data?.fileName ?? e.args?.fileName ?? e.args?.data?.functionName }));
   return out;
 }
 
@@ -191,6 +195,8 @@ for (let rep = 0; rep < reps; rep++) {
   for (const b of order) {
     const plain = await boot(b.url, b.dir, false);
     const prof = await boot(b.url, b.dir, true);
+    if (rep === 0 && prof.windows?.events) writeFileSync(join(outDir, `trace-${b.name}.json`), JSON.stringify(prof.windows.events));
+    if (prof.windows) delete prof.windows.events;
     results[b.name].push({ plain, prof });
     console.log(`ronde ${rep + 1} ${b.name}: ${MODE === 'terug' ? 'schil' : 'welkom'} ${plain.welcome.toFixed(1)} ms, FCP ${plain.paint['first-contentful-paint']}, gantt ${plain.start.gantt?.toFixed(1)}, demo ${plain.start.demo?.toFixed(1)} (met profiel ${prof.welcome?.toFixed(1)})`);
   }
