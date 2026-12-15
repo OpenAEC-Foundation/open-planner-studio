@@ -13,6 +13,10 @@ on:
         description: Exacte SHA van main
         type: string
         required: true
+      base:
+        description: Revisie van de basis
+        type: string
+        default: ed2f919c5020cba99cf2b0c0a349e85276fe656d
       profile:
         description: Fasen met een CPU-profiel van de hoofdthread (komma's), leeg is geen profiel
         type: string
@@ -42,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v5
         with:
-          ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
+          ref: ${{ inputs.base }}
           path: base
           persist-credentials: false
       - uses: actions/checkout@v5
