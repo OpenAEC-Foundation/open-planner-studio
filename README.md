@@ -142,7 +142,7 @@ OPS is young software. Know these before you rely on it:
 - **P6 XML export drops** baselines, deadlines, activity codes, custom fields and notes.
 - **The MCP server needs the desktop app.** In the browser the AI tab is visible but the bridge does not start.
 - **4D BIM is on the roadmap, not built.** Linking tasks to elements of an IFC building model is not implemented yet. Because the schedule is a standard IFC 4.3 file, you can already merge it with a building model and link tasks to elements in other IFC tools, such as IfcOpenShell or Bonsai. See [Choosing the IFC schema](public/docs/en/howto-ifc-schema-kiezen.md). We give no guarantees about how those tools behave.
-- **Known issues.** [`knownbugs.md`](knownbugs.md) lists open problems, for example around some constraint edge cases and the hour-based scheduling of progress.
+- **Known issues.** Open problems are tracked as [GitHub issues](https://github.com/OpenAEC-Foundation/open-planner-studio/issues).
 - **Calculation parity is measured, not guaranteed.** OPS follows P6 and MS Project conventions closely, but an exotic schedule can still calculate differently. Compare critical results before you hand off.
 
 Found something? [Open an issue](https://github.com/OpenAEC-Foundation/open-planner-studio/issues).
@@ -169,7 +169,7 @@ Requires Node 22. Rust is needed only for `npm run tauri:dev` and `npm run tauri
 
 Stack: Tauri 2, React 19 and TypeScript, Canvas 2D for the Gantt timeline, Zustand and Immer, TailwindCSS 4, Vite, react-i18next.
 
-For architecture, the test gate and conventions, read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). The roadmap is in [PLAN.md](PLAN.md). Report security problems through [SECURITY.md](SECURITY.md), not an issue.
+For architecture, the test gate and conventions, read [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems through [SECURITY.md](SECURITY.md), not an issue.
 
 Open Planner Studio is part of the [OpenAEC Foundation](https://github.com/OpenAEC-Foundation) family of apps.
 

@@ -393,7 +393,7 @@ await check('Automatisch opslaan via de eigen handle: een ander programma schree
   assert.deepEqual(errors(store), [AUTOSAVE_CHANGED]);
 });
 
-await check('twee tabbladen op hetzelfde bestand (knownbug 1957, via een anders geschreven pad: 2063): de opslag van het tweede tabblad weigert in plaats van stil te overschrijven', async () => {
+await check('twee tabbladen op hetzelfde bestand (via een anders geschreven pad: 2063): de opslag van het tweede tabblad weigert in plaats van stil te overschrijven', async () => {
   const ipc = desktop(), path = fileAt('twee-tabbladen.ifc', plainBytes()), other = `${dir}/./twee-tabbladen.ifc`;
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
@@ -980,7 +980,7 @@ await check('2203, Opslaan als over een bestand met een gebouwmodel (bevestigd i
   } finally { ipc.dispose(); }
 });
 
-await check('2203 en knownbug 2065: schreef een ander tabblad via de browserkiezer over de eigen handle, dan weigert Ctrl+S met "gewijzigd" en slaat niets over', async () => {
+await check('2203: schreef een ander tabblad via de browserkiezer over de eigen handle, dan weigert Ctrl+S met "gewijzigd" en slaat niets over', async () => {
   const own = newHandle(plainBytes()), source = newHandle(otherPlainBytes());
   const { store } = await openAt(handleRef(own), plainBytes());
   const plain = store.getState().activeDocumentId;
@@ -992,7 +992,7 @@ await check('2203 en knownbug 2065: schreef een ander tabblad via de browserkiez
   assert.notEqual(store.getState().activeDocumentId, plain);
   const picker = ownHandlePicker(own, 1);
   try {
-    assert((await store.getState().exportAs('ifc')).ok, 'de browserkiezer vergelijkt de gekozen handle niet (knownbug 1899)');
+    assert((await store.getState().exportAs('ifc')).ok, 'de browserkiezer vergelijkt de gekozen handle niet');
   } finally { picker.dispose(); }
   assert(new TextDecoder().decode(handleFiles.get(own.name)!).includes("'New-Build Villa, Wassenaar'"), 'de planning van het andere tabblad staat op de eigen handle');
   store.getState().switchDocument(plain);

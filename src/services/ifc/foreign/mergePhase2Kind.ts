@@ -30,17 +30,7 @@ export type MergePhase2Kind =
    *  (twee gelijke psets: de uitvoer heeft er één, plek 26). Zonder betrouwbare identiteit is niet te zeggen bij welke regel
    *  die waarde hoort (`lossCheck.ts`, `ambiguous`). */
   | 'niet-eenduidig'
-  /** Een P-stuk heeft een duur in een vorm die niet op de lijst staat van vormen die de lezer in dat slot exact leest
-   *  (`durationForms.ts`, na de STEP-decodering; fixronde 6). Bijvoorbeeld jaren, maanden of weken (knownbug 1028), een
-   *  decimale komma (`P1,5D`, knownbug 1029; tijdelijk, besluit van Trias van 10 november 2026), een vorm buiten ISO 8601
-   *  (`p3d`, `P1E1D`, `PT1H1H`; knownbug 1030), een speling met een tijddeel (`PT28H`), een lag in werktijd met dagen vóór
-   *  `T` (`P1DT2H`; beide knownbug 1033), een minteken in een deel (`PT-2H`, knownbug 1034), een tijddeel dat niet op een
-   *  hele minuut valt (`PT90S`, knownbug 1035), of een tijddeel in de oude lagvorm. */
   | 'duur-deels-gelezen'
-  /** Een P-stuk heeft een datum-tijd, tijd of datum die de lezer anders leest (`partialDateTime`, na de STEP-decodering):
-   *  met een tijdzone (`Z`, `+02:00`; de lezer laat die weg), seconden die niet 0 zijn, een spatie in plaats van `T`, of een
-   *  uur van één cijfer (knownbug 1031; fixronde 5, zoektocht punt 4); of een begin of einde van een feestdag of
-   *  uitzondering (`IfcWorkTime`) dat geen kale datum is (`2027-03-26T12:00:00`, `2027-3-26`; fixronde 6, zoektocht 2). */
   | 'tijd-deels-gelezen'
   /** De uitvoer heeft een pset zonder bronstuk die niet in ons eigen register staat (`ifcPsets.ts`). Alleen een eigen
    *  registerpset mag erbij komen (fixronde 5, plek 34, besluit van Trias van 10 november 2026). */

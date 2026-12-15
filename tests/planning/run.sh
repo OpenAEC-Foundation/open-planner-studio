@@ -251,8 +251,7 @@ check_batteries
 # `check-tauri-refresh-evidence.ts` stil wees was geraakt: hij bestond, typechecte mee, maar draaide
 # nergens). Automatisch meenemen dicht datzelfde gat zonder dat elke nieuwe test dit script raakt.
 # CHECK_SCRIPT_ALLOWLIST is daarmee de lijst van checks die bewust NIET meedraaien — een
-# handmatige of bewust rode check, met een regel die uitlegt waarom, plus een verwijzing naar de
-# bijbehorende docs/TODO.md-notitie.
+# handmatige of bewust rode check, met een regel die uitlegt waarom.
 CHECK_SCRIPT_ALLOWLIST=(
 )
 
@@ -968,10 +967,10 @@ if [ "$HARNESS_OK" -eq 1 ]; then
   elif [ "${#FILES[@]}" -gt 0 ]; then
     node "$OUT" "${FILES[@]}" || STATUS=1
   fi
-  # Minutenmodel (spec docs/superpowers/specs/2026-10-20-alleen-uren-design.md §6.1, fase F0): elke
+  # Minutenmodel (fase F0): elke
   # dagcase nog twee keer op de tijdas in minuten, vergeleken op dagniveau. Run 1 met de dagenmaat,
   # run 2 met de urenmaat. Alleen in de volledige run, niet in de tijdzone-matrix. Het oordeel is het
-  # vangnet `minute-model-runs.json`: een case die erbij komt of eraf gaat, is rood (zie README.md).
+  # vangnet `minute-model-runs.json`: een case die erbij komt of eraf gaat, is rood.
   if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     plan_add harness.ts#minutenmodel-1 "" "" OPS_MINUTE_MODEL_RUN=1 "$OUT" "${FILES[@]}"
     plan_add harness.ts#minutenmodel-2 "" "" OPS_MINUTE_MODEL_RUN=2 "$OUT" "${FILES[@]}"
