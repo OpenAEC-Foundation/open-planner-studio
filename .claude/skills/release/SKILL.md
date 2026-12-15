@@ -12,7 +12,8 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
 
 1. From the main checkout, run `scripts/release/start.sh --uitbrengen` in the foreground. It waits
    for CI and review itself and can take hours.
-2. Read its last line:
+2. Read the `RELEASE-` line just above `EXIT:<n>`. No such line means the launcher itself failed:
+   report its output.
    - `RELEASE-KLAAR`: done, report.
    - `RELEASE-TAAK vertalen`: translate (below) in the worktree it names, commit, start again.
    - `RELEASE-TAAK browserreparatie`: repair (below), start again.
@@ -24,16 +25,19 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
 In the worktree, for the 26 languages other than `nl` and `en`:
 
 ```bash
-npm run translate -- prepare ui <lang> --missing      # and --stale; --open --only <file> at night
+npm run translate -- prepare ui <lang> --open         # at night: --open --only <file>
 npm run translate -- packages ui <languages> --bundle 60000
 ```
+
+An `en` gap is no station's: write the English yourself with
+`npm run i18n:add -- <ns>:<key> <file> --update`, the file holding `nl` and `en`.
 
 Per bundle, with `delegate_task` on `claudeAgent` / `claude-haiku-5-5` and shared isolation: a
 translator (`scripts/translate/prompts/ui.md`), then a separate reviewer (`ui-review.md`), then a
 fix (`ui-fix.md`) only for the packages the reviewer named. Fill `{{PACKAGES}}` with the bundle's
 package paths, `{{NODE}}` with `node -p process.execPath`, `{{CHECK}}` with
 `build/translate/check.mjs` and `{{REVIEW_FILE}}` with `build/translate/<lang>/review-<first id>.json`. A finding must name a package in the
-bundle, a key in that package's `items`, and for a plural item a category from the package's
+bundle, a key in that package's `items`, and a `category` only on a plural item, taken from the package's
 `plural` map; otherwise the review is invalid and runs again. A repeated station gets
 `:<attempt>` after its `clientRequestId`, or T3 hands back the finished one. Run
 `build/translate/check.mjs` on every package yourself. Run `apply ui <lang>` only when no station
@@ -41,10 +45,12 @@ is still open. Never translate yourself or edit a locale by hand.
 
 ## Night: finished texts (Monday to Saturday, 01:00)
 
-Skip the night while main carries an `ops-release/…` status check. In a fresh worktree on
-`origin/main`, run `npm ci`, then `npm run translate -- settled --out build/translate/settled.json`
+Skip the night while main carries an `ops-release/…` status check. Touch
+`~/.local/state/ops-nachtvertalingen/actief` and remove it when the night ends, however it ends:
+Monday waits on it. In a fresh worktree on `origin/main` (note its SHA as `<base>`), on the branch
+`vertalingen/<Amsterdam date>`, run `npm ci`, then `npm run translate -- settled --out build/translate/settled.json`
 and translate only what that marks finished (`prepare ui <lang> --open --only …`). Before applying,
-`npm run translate -- night-guard <base>`: exit 1 means the night lapses, without a PR. Apply,
+`git fetch origin main`, then `npm run translate -- night-guard <base>`: exit 1 means the night lapses, without a PR. Apply,
 `npm run verify:i18n`, commit only locale files and `i18n/ui-sources/`, open a PR
 `UI-vertalingen <date>` and mark it ready. The reviewer and GitHub do the rest. Nothing finished
 and open: no PR.
@@ -52,8 +58,10 @@ and open: no PR.
 ## Friday: repair the browser run (23:30)
 
 `node scripts/release-ci-check.mjs --browser <sha of origin/main>` judges the run the release will
-judge. Green: one line, done. Red: open the issue `Browsertests repareren` with the label
-`browsertests-reparatie`; the release waits on it. Fix what is red in a PR from main with the label
+judge. Still running: wait and check again. No run: `gh workflow run ci.yml --ref main`, follow it
+and judge that. Green: close an open `browsertests-reparatie` issue with the run as proof, one
+line, done. Red: reuse the open issue with the label `browsertests-reparatie`, or open
+`Browsertests repareren` with it; the release waits on it. Fix what is red in a PR from main with the label
 `browsertests`. A test that turns green on a rerun is still broken. Never skip a test or add
 retries. After the merge, run `gh workflow run ci.yml --ref main`, and close the issue only when
 that run is green.
