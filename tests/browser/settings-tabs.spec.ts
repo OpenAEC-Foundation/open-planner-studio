@@ -73,7 +73,7 @@ async function assertGroupsAndSettings(container: Locator): Promise<void> {
       if (await container.locator('.modal-close-btn').count()) {
         for (const uiTheme of ['light', 'dark'] as const) {
           await page.evaluate(theme => window.__OPS__!.store.getState().setUI({ uiTheme: theme }), uiTheme);
-          await durationRow.screenshot({ path: `artifacts/uren-f4a/duurweergave-ops-${uiTheme}.png` });
+          await durationRow.screenshot({ path: test.info().outputPath(`duurweergave-ops-${uiTheme}.png`) });
         }
       }
       await expect(durationRow.getByText(/^(In the OPS profile, each task shows its own unit\.|In het OPS-profiel toont elke taak zijn eigen maat\.)$/)).toBeVisible();
@@ -633,9 +633,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     : line.replace(/'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'/g, "'T'").replace(/^(#\d+=IFCOWNERHISTORY\(.*,)\d+\);$/, '$1T);')).join('\n');
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
-  await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
-    { message: 'de app geeft de opslagworker vóór de eerste opslag de basis van het startdocument' })
-    .toEqual([{ messages: ['seed', 'started'], terminated: false }]);
+  await page.evaluate(() => new Promise(resolve => requestIdleCallback(resolve, { timeout: 2000 })));
+  expect(await saveWorkerLog(), 'het lege startdocument start geen opslagworker en krijgt geen basis').toEqual([]);
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
   // De eigen planning wordt na openen niet bewerkt: ook dan moet de doelcontrole schrijven toelaten.
