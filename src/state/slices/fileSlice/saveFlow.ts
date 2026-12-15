@@ -804,6 +804,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       }
       if (sleeping) return notifyUnperformedSave(state);
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
+        let targetUntouched = false;
         try {
           let stable = false;
           const guardedKnown = !ownVerified && !write.prepared && ref.kind !== 'site' ? guardedKnownTarget(start, ref) : null;
@@ -823,23 +824,34 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const place = async (pending: Promise<void> | null) => {
             const last = lastWriteCheck(state, write);
             let unsettled = false;
-            const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
+            let reached = false;
+            const refuse = Object.assign(() => {
+              reached = true;
+              return (unsettled = pending !== null && !stable) || last.refuse();
+            }, pending ? { ready: pending } : {});
             const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
                 : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
               return { saved, placed, refused: last.refused, unsettled };
+            } catch (error) {
+              if (pending) await pending;
+              targetUntouched = !reached;
+              if (!reached && pending !== null && !stable && await refusedTarget()) return null;
+              throw error;
             } finally {
               if (pending) await pending;
             }
           };
           await markSaveBeforePlacement(documentId, captured, ref, write.prepared ? write.prepared.bytes : bomData ?? writerData(write));
           let round = await place(settling);
+          if (round === null) return false;
           if (round.unsettled) {
             if (await refusedTarget()) return false;
             if (refuseChangedDocumentWrite(state, write)) return false;
             round = await place(null);
+            if (round === null) return false;
           }
           const { saved, placed } = round;
           if (round.refused()) return false;
@@ -851,7 +863,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
               ref.kind === 'site' ? undefined : localTargetName(ref));
           }
         } catch (err) {
-          if (ref.kind === 'path') get().forgetKnownTargetFingerprint(documentId);
+          if (ref.kind === 'path' && !targetUntouched) get().forgetKnownTargetFingerprint(documentId);
           if (write.prepared || isTauri() || ref.kind !== 'handle') throw err;
           handleWriteFailed = true;
           notifyWriteError(err);
