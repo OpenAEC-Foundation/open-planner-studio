@@ -511,7 +511,7 @@ for (const action of ['Opslaan', 'Opslaan als', 'Exporteren'] as const) {
     store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     const seeded: string[] = [];
     const stop = giveSaveWorkerDocumentBases(store, {
-      seed: id => { seeded.push(id); }, forget: () => {}, generation: 0, onMergeRetired: () => () => {},
+      seed: id => { seeded.push(id); }, warmIfcx: () => {}, forget: () => {}, generation: 0, onMergeRetired: () => () => {},
     }, run => { setTimeout(run, 0); });
     const handle = new Handle('volgorde.ifc', { bytes: PLAIN });
     await openIn(store, handle, { kind: 'handle', handle: handle as unknown as FileSystemFileHandle });

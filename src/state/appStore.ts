@@ -27,6 +27,7 @@ bindDefaultGridTransactionStore(useAppStore.getState, useAppStore.setState);
 giveSaveWorkerDocumentBases(useAppStore, {
   get generation() { return ifcSaveWorker.generation; },
   seed: ifcSaveWorker.seed,
+  warmIfcx: ifcSaveWorker.warmIfcx,
   forget: document => { ifcSaveWorker.forget(document); mergeSaveWorker.forget(document); },
   forgetRename: mergeSaveWorker.forgetRename,
   bindOpeningSource: mergeSaveWorker.bindOpeningSource,
