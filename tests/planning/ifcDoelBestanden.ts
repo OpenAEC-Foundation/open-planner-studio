@@ -66,9 +66,6 @@ export interface DataKopVorm {
   uitbreiding?: string;
   /** De scanner achter de flag (`stepScanner.ts`, #804) weigert deze vorm en valt terug op de gewone route. */
   scannerWeigert?: true;
-  /** Alleen vóór de eerste datasectie (een ANCHOR-sectie hoort daar, tabel 3). Sinds ronde 8 staan de vormen met een
-   *  regeleinde in `/*` of `*\/` en met `\S\'` ook tussen twee datasecties: de grammatica van het hele bestand leest
-   *  ze volgens de norm, ook waar de lus van `parseSTEP` dat nog niet doet (knownbug 1050). */
   eersteSectie?: true;
   /** Het implementatieniveau dat de vorm vraagt (§8.2.2): een ANCHOR-sectie vraagt `4;1`; een vorm met parameters
    *  krijgt ook `4;1` (editie 3). */
@@ -94,10 +91,6 @@ export const DATA_KOP_VORMEN: readonly DataKopVorm[] = [
   { id: 'param-gemengd', norm: 'witruimte, commentaar en regeleinde vóór (', kop: `DATA /*c*/\n/*d*/ ${P};` },
   { id: 'param-ruimte-binnen', norm: 'witruimte tussen de parameters en vóór ;', kop: "DATA( 'deel {n}' , ( 'IFC4X3_ADD2' ) ) ;" },
   { id: 'param-commentaar-binnen', norm: 'commentaar tussen de parameters en vóór ;', kop: "DATA(/*a*/'deel {n}'/*b*/,/*c*/('IFC4X3_ADD2')/*d*/)/*e*/;" },
-  // Review van #870, ronde 6 (Sol, BLOKKEERT): `\S\'` is één teken in de string (§6.4.3); de `'` erna sluit de naam.
-  // Ronde 7 (Terra, BLOKKEERT): ook in de kop van de tweede sectie; de lexer van `parseSTEP` leest die kop anders
-  // (knownbug 1050) en zag de wand niet. Ronde 8: de grammatica van het hele bestand ziet hem wel. `\S\` vraagt
-  // niveau 4;1 (§8.2.2; Sol, ronde 7).
   { id: 'param-string-afdrukcode', norm: "string met \\S\\' in de naam", kop: "DATA('deel {n} \\S\\'',('IFC4X3_ADD2'));",
     niveau: '4;1' },
   // Review van #870, ronde 6 (Terra, VERVOLG): commentaar en witruimte op elke plaats binnen de lijst met schema's.

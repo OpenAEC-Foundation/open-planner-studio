@@ -59,13 +59,9 @@ export function ifcFullWriteBlocked(s: Parameters<typeof ifcSaveBlocked>[0] & {
     || (hasForeignContent(s.ifcSource) && !ifcForeignContentEnabled(s.ui.featureFlags));
 }
 
-/** Was knownbug 1897 (fixronde 1 van #1071): *Opslaan als* van een document met een vreemd deel koos zijn eigen bronbestand.
- *  "Gebruik Opslaan om het bij te werken, of Opslaan als met een nieuwe naam voor een kopie." */
 export const IFC_FOREIGN_REPLACE_BLOCKED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignReplaceBlocked', dedupeKey: 'ifc-foreign-replace-blocked',
 });
-// Knownbug 1131 stap 2: Ctrl+S op het eigen bestand achter een handle. Staat daar niet meer precies de bron, of kan het
-// crashherstel de komende versie niet vastleggen, dan schrijft de app niet.
 export const IFC_FOREIGN_TARGET_CHANGED_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignTargetChanged', dedupeKey: 'ifc-foreign-target-changed',
 });
@@ -90,19 +86,10 @@ export function savePlanningSeparatelyFits(activeDocumentId: string, activeSourc
   action: { readonly documentId: string; readonly sourceSha256: string }): boolean {
   return activeDocumentId === action.documentId && activeSourceSha256 === action.sourceSha256;
 }
-/** #804 stap 5: de opslagworker stierf, antwoordde niet op tijd of onleesbaar, of de worker van een merge startte niet
- *  terwijl er in de sessie al eens een startte (`IfcSaveWorkerError`, knownbug 1936). Een mislukte opslag of export, geen weigering: er is niets geschreven en de
- *  hoofdthread rekent niet opnieuw; de volgende poging start een nieuwe worker. */
 export const IFC_SAVE_WORKER_FAILED_NOTICE: NotifyInput = {
   severity: 'error', messageKey: 'notifications.ifcSaveWorkerFailed', dedupeKey: 'ifc-save-worker-failed', replaceOnDedupe: true,
 };
 
-/** Knownbug 1768 (besluit van de eigenaar, 16 november 2026): weigert de browser de schrijftoestemming op het geopende
- *  bestand met een gebouwmodel, dan wordt Ctrl+S een download. Het document blijft gewijzigd tot het geopende bestand is
- *  bijgewerkt; dat is de bescherming. Deze melding noemt de kopie en is een gewone informatiemelding, zoals
- *  `savedViaDownload` op main: ze verdwijnt vanzelf en wijkt in de stapel voor elke nieuwe melding (review van #1002
- *  ronde 3; of ze moet blijven staan tot het kruisje is een vraag aan de eigenaar, knownbug 1843). Er is er één voor de
- *  hele app; een nieuwe kopie ververst haar en noemt dan de laatste kopie. */
 export function downloadCopyNotice(file: string): NotifyInput {
   return {
     severity: 'info', messageKey: 'notifications.ifcForeignDownloadCopy', params: { file },
@@ -128,17 +115,11 @@ export function recoverySaveTarget(p: {
 // document met een vreemd deel. Dan schreef de app alleen planning (of CSV, XML, ...) over het modelbestand. Deze
 // weigering blijft ook na fase 1c bestaan: dan bewaart Opslaan het vreemde deel wel, maar alleen in het eigen document.
 
-/** Knownbug 1131 stap 4 (en 1760): een nieuwe naam voor een bestand met een gebouwmodel (Opslaan als, Exporteren →
- *  IFC) kon niet exclusief ontstaan, meestal omdat er al een bestand met die naam staat. Eén zin voor beide routes.
- *  Sinds stap 8 vervangt Opslaan als een bestaand gewoon bestand; daar geldt de zin nog waar die vervanging niet kan
- *  (`save-as-only`: buiten de thuismap, een link, een bestandssysteem zonder exclusieve stap). */
 export const IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.ifcForeignNewTargetOnly',
   dedupeKey: 'ifc-foreign-new-target-only',
 });
 
-/** Knownbug 1131 stap 4: `place_file_exclusive` meldde `source-changed`. De stand op schijf is onbekend; de app zette
- *  niets terug en ruimde niets op. Een echte fout, geen weigering: hij blijft ook na een documentwissel staan. */
 export const IFC_FOREIGN_PLACE_UNKNOWN_NOTICE: NotifyInput = {
   severity: 'error',
   messageKey: 'notifications.ifcForeignPlaceUnknown',
@@ -170,7 +151,6 @@ export const IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE: NotifyInput = refusalNotice(
   dedupeKey: 'ifc-foreign-source-not-secured',
 });
 
-/** Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat. */
 export const EXPORT_TARGET_OPEN_IN_TAB_NOTICE: NotifyInput = refusalNotice({
   messageKey: 'notifications.exportTargetOpenInTab',
   dedupeKey: 'export-target-open-in-tab',
@@ -413,11 +393,6 @@ export interface WriteTargetDeps {
   protectExistingTargets?: boolean;
   identityFs: () => Promise<FileIdentityFs | undefined>;
   readers: () => TargetReaders;
-  /** Weiger ook een bestaand pad dat een open document als bestand heeft, ook zonder vreemd deel (`'open-document'`),
-   *  behalve het document met deze id: het document dat opslaat of waarvan de planning in de uitvoer staat. `null`: geen
-   *  uitzondering, voor uitvoer zonder de planning (bibliotheek, rapport; review van #1064). Voor de bestandskiezer van
-   *  een document (Opslaan als, #1022), de vervanging bij Opslaan als over een bestaande naam (#804 keuze 4, fixronde 1
-   *  van #1019), elke export en `planner_export_ifc` (knownbug 1907). */
   openDocumentsExcept?: string | null;
   /** #804 keuze 4 (besluit van de eigenaar, 19 november 2026): de doelwaarneming van de bestandskiezer van *Opslaan als*
    *  op de desktop (ook die van Ctrl+S bij een document zonder opslagdoel, fixronde 1 van #1071): het gekozen pad en wat
@@ -436,34 +411,6 @@ export interface WriteTargetDeps {
   classifyIfcx?: IfcxClassify;
 }
 
-/**
- * De doelcontrole van elke schrijfroute (Opslaan, Opslaan als, export, AutoSave, dev-bridge, MCP-export), vlak vóór het
- * schrijven. Weigert:
- *  1. het bronbestand van een open document met een vreemd deel (fixronde 1: handle, pad of bestandsidentiteit,
- *     site-id; na herstel of uit een MCP-backup ook dezelfde lengte en SHA-256 als die bron);
- *  2. met de flag `ifcForeignContent` aan: een bestaand doel dat zelf een gebouwmodel of C/A/V-inhoud bevat (besluit Trias,
- *     wrakko 9 november 2026; `targetRefusal`), of een STEP-doel waarin de grammatica geen datasectie vindt
- *     ('unreadable-target', review van #870). Onleesbare bestaande doelen weigeren; bewezen nieuwe doelen mogen. Met
- *     de flag uit blijft dit weg, zodat de app byte-gelijk aan main blijft.
- *  3. alleen met `deps.openDocumentsExcept` (Opslaan als, Exporteren): een bestaand pad dat een ander open document als
- *     bestand heeft, ook zonder vreemd deel en ook met de flag uit ('open-document'; #1022, knownbug 1907). Na regel 1,
- *     dus de bron van een document met een vreemd deel houdt haar eigen reden.
- * Met `deps.chosenTarget` (alleen de bestandskiezer van Opslaan als op de desktop, #804 keuze 4) vervalt van regel 2
- * voor het gekozen pad met een gelezen gewoon bestand alleen de weigering op inhoud ('building-model',
- * 'foreign-content'); 'unreadable-target' blijft.
- * Met de flag aan en `deps.openDocumentsExcept` gaat regel 3 vóór regel 1 en geldt ze ook voor de bron van een ander
- * open document (fixronde 1 van #1071): 'open-document' noemt het open tabblad; 'open-source' is dan de bron van het
- * document zelf. Met de flag uit blijft de volgorde van main (fixronde 2 van #1071).
- * Uitzondering "eigen doel" (`ownVersion`): alleen een volledige documentmerge naar het eigen bestand van het eigen
- * document, met de flag aan, zonder "bron ontbreekt" en met een kenmerk dat bij de bron hoort.
- *  - site: de eigen siteversie met de basisversie van het document; de host bewaakt die basis;
- *  - handle (knownbug 1131 stap 2): dezelfde handle als het document en zijn kenmerk (`isSameEntry`). Of op dat bestand
- *    nog de bron staat, toetst de aanroeper (`sourceTargetContent`, vóór de merge en vlak vóór `close()`);
- *  - pad (desktop, knownbug 1131 stap 5b): precies het pad van het document en van zijn kenmerk, zonder handle. Of op dat
- *    bestand nog de bron staat, toetst de vervanging zelf (`replaceOwnPathWithRecovery`, stap 2 en 5).
- * Een ander open document met hetzelfde bestand als bron blijft in beide gevallen geweigerd.
- * Meldt niets: de aanroeper kiest de melding. Geeft de reden van de weigering, of `null` als het schrijven mag.
- */
 export async function refusedWriteTarget(
   s: WriteTargetState,
   target: FileRef,

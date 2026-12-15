@@ -197,7 +197,7 @@ console.log('-- split-bar-render: 2 gaten ⇒ 3 segmenten op de juiste x-positie
   ok('connector: eerst moveTo dan lineTo', connectorLines[0]?.kind === 'move' && connectorLines[1]?.kind === 'line');
 }
 
-console.log('-- split-bar-render: knownbug 243, profiel bepaalt de splitranden van een dagtaak --');
+console.log('-- split-bar-render: profiel bepaalt de splitranden van een dagtaak --');
 {
   const long = [{ start: 420, end: 900 }];
   const cal: WorkCalendar = {

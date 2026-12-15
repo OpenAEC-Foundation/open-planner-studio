@@ -35,12 +35,6 @@ export const TASK_OBJECT_TYPES = `taak:ObjectType`;
  *  `lossCheck.ts` (op pset); `openedOwnGroups` in `mergeWriter.ts` toetst per vorm dat het openen hem niet veranderde. */
 export const SECOND_FORMS: ReadonlyMap<string, string> = new Map([[PSET.Baselines, BASELINE_HEADS], [PSET.TaskTypes, TASK_OBJECT_TYPES]]);
 
-/**
- * Een kijk op een reeks regels. `line(id)`: een eigen regel (van de writer), anders `undefined`. `typeOf(id)`: het
- * entiteittype van elk stuk, ook een vreemd (zoals een `IfcProject` van een ander programma). `aggregatedIn`: per id dat in
- * een `IfcRelAggregates` staat (eigen of vreemd), het geheel van elke aggregatie waarin het staat: `eigen <type>` als dat
- * geheel een eigen regel is, anders `vreemd <type>` (PR 12c, knownbug 1705: de kop hoort in die van het eigen werkplan).
- */
 interface OwnLinesView {
   readonly lines: Iterable<OutLine>;
   line(id: number): OutLine | undefined;
@@ -217,8 +211,6 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   const add = (g: string, t: string) => { const a = groups.get(g) ?? []; a.push(t); groups.set(g, a); };
   for (const [g, roots] of groupRoots(view)) for (const l of roots) add(g, tree(l.id, 0, `${g}|${l.type}`));
   for (const l of view.lines) {
-    // De kop met de aggregaties waarin hij staat (knownbug 1705): een kop in een andere aggregatie dan die van het eigen
-    // werkplan (die van het project, of een vreemde) leest anders dan wat de writer schrijft.
     if (view.isBaselineHead(l)) {
       const at = `${BASELINE_HEADS}|${l.args[0].trim()}`;
       place?.(l.id, at);
@@ -243,15 +235,6 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   return groups;
 }
 
-/**
- * Per groep een gesorteerde lijst boomvormen, zonder GlobalId en owner history; een object staat er alleen met zijn type.
- * Alleen eigen leden tellen mee (`refs`: een vreemd lid van een pset, template of relatie niet). `TaskGuids` telt helemaal
- * mee, ook de sleutel en de GlobalId van een weesrij (PR 12e, was knownbug 1706): de merge houdt die GlobalId
- * (`withOrphanRowGuids` in `sourceForm.ts`), dus een extra sleutel, een ontbrekende of een andere waarde leest anders dan
- * wat de writer schrijft. Een baselinekop staat er met zijn GlobalId (was knownbug 1746): de writer leidt die af uit het id van
- * zijn baseline, dus twee verwisselde koppen, of de kop van een gewiste baseline in de plaats van een blijvende, lezen ook
- * bij gelijke inhoud anders.
- */
 export function ownGroupTrees(view: OwnLinesView): Map<string, string[]> {
   return groupTrees(view, new Set());
 }
@@ -270,16 +253,6 @@ export interface RestoredOwnSlots {
   readonly slots: readonly RestoredOwnSlot[];
 }
 
-/**
- * Wijs de slots aan die (b) terugzette (`edits`, regel en argument in `view`: O1 zonder de bronwaarden; de plaats hangt niet
- * aan de waarde van het slot). Een slot krijgt zijn plaats in de boom van zijn groep als de regel op precies één plaats in een
- * boom staat, geen andere regel op die plaats staat (twee properties of twee psets met dezelfde naam, twee koppen of taken met
- * dezelfde GlobalId), het slot niet in die plaats zelf zit (de naam of de GlobalId), en de bronwaarde en de waarde van de
- * writer geen verwijzing bevatten (dan hangt er een deel van de boom aan, of verandert de hernummering de waarde). Een slot
- * van een soort die de lezer deels draagt (`partial`: lijst, JSON, samengestelde tekst) wijst hij nooit aan: de lezer leest
- * die bronwaarde mee, dus de rest van de groep kan na heropenen anders teruglezen (knownbug 1770). Eén slot zonder plaats
- * zet zijn hele groep in `skip`: dan slaat (c) haar over, zoals vóór PR A.
- */
 export function restoredOwnSlots(view: OwnLinesView, edits: readonly Pick<SlotEdit, 'id' | 'arg' | 'token' | 'partial'>[],
   chosen: readonly Pick<SlotEdit, 'id' | 'arg' | 'token'>[] = []): RestoredOwnSlots {
   if (edits.length === 0 && chosen.length === 0) return { skip: new Set(), slots: [] };
