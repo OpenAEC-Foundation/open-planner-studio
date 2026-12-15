@@ -408,7 +408,7 @@ eigen rijen in de snapshot, niet na een vreemd nummer daarachter; passen de vier
 dan weigert het bewijs vóór het herstel de kandidaat krijgt. Lukt dat niet, dan rekent dezelfde job de bewaakte merge. De gewone writer houdt per document
 één spiegel van de writerinvoer (`writerInputMirror.ts`). Wordt een document zonder gebouwmodel geopend, vervangen of
 voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustmoment de basis van dat document
-(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker; is het een IFCX-document, dan laadt de worker op dat moment ook de IFCX-kern, `warmIfcx`, zodat de eerste opslag die niet laadt; een IFC-document laadt haar niet); loopt de scan na het openen dan nog, dan
+(`src/state/saveWorkerBase.ts`, rusttijdgrens 1 s; dat start ook de worker; is het een IFCX-document, dan laadt de worker op dat moment ook de IFCX-kern, `warmIfcx`, en legt hij, zodra die basis compleet is, de leesomgeving van de directe route vast (`primeIfcxWrite`: de kleine STEP-lezing van project en kalenders, niet de hele planning), zodat de eerste opslag die niet laadt of leest; een IFC-document laadt haar niet); loopt de scan na het openen dan nog, dan
 volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
 herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
 pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht

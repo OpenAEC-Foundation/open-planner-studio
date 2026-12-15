@@ -481,7 +481,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   The worker keeps one mirror of the writer input
   per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
-  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker, and for an IFCX document loads the IFCX core in it, `warmIfcx`; an IFC document does not); if the scan after opening is still
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker, and for an IFCX document loads the IFCX core in it and, once that base is complete, primes the direct route's reading context, `warmIfcx`/`primeIfcxWrite`; an IFC document does not); if the scan after opening is still
   running then, the base follows as soon as the scan is done, without waiting for another idle moment. A base holds only for the worker
   instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing.
   Every document id that leaves the registry or gets new content (closing or

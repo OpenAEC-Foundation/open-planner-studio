@@ -146,7 +146,7 @@ onleesbaar: niet schrijven, de melding van een gebouwmodel (`ownTargetContentNot
 schrijven, ná de broncontrole en ná elke doelscan (fixronde 1 van #1194). Ctrl+S laat de lezing van `changedKnownTarget`
 lopen terwijl de schrijflaag het tijdelijke bestand of de tijdelijke stroom vult, zoals bij een zelf geschreven versie
 hieronder: de schrijflaag wacht er vlak vóór het plaatsen op (`refuseBeforePlace.ready`); was het doel veranderd of
-onleesbaar, dan plaatst ze niet, en de toets loopt daarna nog eens op zichzelf voor de melding (`round.unsettled`).
+onleesbaar, dan plaatst ze niet, en de toets loopt daarna nog eens op zichzelf voor de melding (`round.unsettled`). Bij een gewoon document achter een browserhandle loopt ook de vraag om schrijftoestemming (`handleWritePermission`) naast het rekenen: de poging start de berekening en wacht daarna pas op de toestemming; wat ze met het antwoord doet, is niet veranderd.
 **Een zelf geschreven of bij openen gecontroleerde versie** (`verifiedKnownTarget`; knownbug 2203). Zelf geschreven
 (`origin: 'written'`): eigen schrijfuitvoer die op het
 doel staat, ook als een export haar op een andere naam schreef en het doel bytegelijk is (`settleFingerprintAfterExport`

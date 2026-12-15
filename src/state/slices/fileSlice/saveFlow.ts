@@ -707,12 +707,8 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       let ownPath: Extract<FileRef, { kind: 'path' }> | null = null;
       let ownBrowserTarget: Promise<{ ref: Extract<FileRef, { kind: 'handle' }>; content: SourceTargetContent } | null> | undefined;
       let handleRefused = false;
-      if (!hasForeignContent(state.ifcSource) && ref?.kind === 'handle') {
-        try { handleRefused = !(await (existingOnly ? canWriteToRefWithoutPrompt(ref) : handleWritePermission(ref))); } catch (err) {
-          handleRefused = handleWriteFailed = true;
-          notifyWriteError(err);
-        }
-      }
+      const plainHandle = !hasForeignContent(state.ifcSource) && ref?.kind === 'handle' ? ref : null;
+      const permission = plainHandle && (async () => (existingOnly ? canWriteToRefWithoutPrompt(plainHandle) : handleWritePermission(plainHandle)))();
       if (hasForeignContent(state.ifcSource) && ref && ref.kind !== 'site') {
         if (await documentTargetCheck(state, undefined, true, { securesSources: 'start' })(ref)) return false;
         if (ref.kind === 'path') ownPath = ref;
@@ -731,6 +727,12 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       const hold = speculation ? (notice: Parameters<AppState['notify']>[0]) => { held.push(notice); } : undefined;
       const preparing = prepareDocumentWrite(state, buildWriteIFCInput(state, 'merge'), undefined, undefined, waitForOpening,
         speculation?.signal, hold).then(write => ({ write }), (error: unknown) => ({ error }));
+      if (permission) {
+        try { handleRefused = !(await permission); } catch (err) {
+          handleRefused = handleWriteFailed = true;
+          notifyWriteError(err);
+        }
+      }
       if (ownBrowserTarget && state.documents.length > 1) prepareRecoveryForReplacement(documentId);
       let placementStarted = false;
       const placing = ownBrowserTarget && ref?.kind === 'handle'
