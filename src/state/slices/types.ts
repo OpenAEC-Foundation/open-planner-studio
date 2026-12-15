@@ -291,6 +291,7 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceTargetGone'
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
+  | 'notifications.exportFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
@@ -338,6 +339,9 @@ export type NotificationMessageKey =
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
+  | 'notifications.recoveryReaderUnavailable'
+  | 'notifications.recoveryReaderUnavailableWeb'
+  | 'notifications.dialogLoadFailed'
   | 'notifications.recoverySavedAfter'
   | 'notifications.recoveryRestoreFailed'
   // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen

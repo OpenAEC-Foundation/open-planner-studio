@@ -1,11 +1,9 @@
 import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { writeCSV } from '@/services/csv/csvWriter';
-import { CsvDateImportError } from '@/services/csv/csvReader';
+import { CsvDateImportError } from '@/services/csv/csvDateImportError';
 import { flattenOrder, inferWbsAutoNumberOnOpen } from '@/utils/wbs';
-import { writeMSPDIWithReport } from '@/services/msproject/mspdiWriter';
 import { mspdiDropsHourThreshold } from '@/services/msproject/mspdiCriticalSlackLimit';
-import { writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import type { XerWriteLoss } from '@/services/xerWriteTypes';
 import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { exportProfileNotice } from '@/state/exportProfileAdvice';
@@ -330,9 +328,21 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
+async function loadExportWriter<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch {
+    return null;
+  }
+}
+
+function exportWriterUnavailable(): ExportResult {
+  return { ok: false, stage: 'writer', error: i18next.t('notifications.exportWriterUnavailable', { ns: 'common' }) };
+}
+
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
-  | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
+  | { ok: false; stage: 'schedule' | 'writer'; error: string; errorInfo?: ScheduleErrorInfo };
 
 export interface ExportOptions { readonly withoutBuildingModel?: boolean }
 
@@ -1222,7 +1232,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
 
       const state = get();
       const withoutModel = format === 'ifc' && options?.withoutBuildingModel === true;
@@ -1292,7 +1302,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         case 'mspdi':
           {
-            const written = writeMSPDIWithReport(
+            const mspdi = await loadExportWriter(() => import('@/services/msproject/mspdiWriter'));
+            if (!mspdi) return exportWriterUnavailable();
+            const written = mspdi.writeMSPDIWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars,
               state.baselines, state.activeBaselineId, state.customTaskTypes,
@@ -1307,7 +1319,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           break;
         case 'p6':
           {
-            const written = writeP6XMLWithReport(
+            const p6xml = await loadExportWriter(() => import('@/services/p6/p6xmlWriter'));
+            if (!p6xml) return exportWriterUnavailable();
+            const written = p6xml.writeP6XMLWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars, state.customTaskTypes,
               documentProjectCode(state.project, state.xerImportMetadata),
@@ -1458,7 +1472,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
 
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');
