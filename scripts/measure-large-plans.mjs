@@ -197,6 +197,23 @@ const INIT_SCRIPT = `(() => {
   // passieve wrapper om fillRect de achtergrondvulling (0,0) waarmee GanttRenderer.render() begint op
   // het primaire Gantt-canvas. Begin = die vulling; einde = de microtaak direct na de synchrone
   // tekenaanroep (dus inclusief wat dezelfde taak er nog synchroon achteraan doet).
+  // Gewone start: eerste volledige Gantt-tekening, schil (lint met Openen plus die tekening) en de eerste
+  // tekening met taken (de demoplanning van de webbouw). Alleen observeren.
+  nm.start = { gantt: null, shell: null, demo: null };
+  const shellReady = () => {
+    if (nm.start.shell != null || nm.start.gantt == null) return;
+    for (const b of document.querySelectorAll('button.ribbon-btn')) {
+      if (/^(Open|Openen)$/.test(b.textContent.trim())) { nm.start.shell = performance.now(); shellObserver.disconnect(); return; }
+    }
+  };
+  const shellObserver = new MutationObserver(shellReady);
+  shellObserver.observe(document, { childList: true, subtree: true });
+  nm.startGanttPainted = () => {
+    const now = performance.now();
+    if (nm.start.gantt == null) nm.start.gantt = now;
+    shellReady();
+    if (nm.start.demo == null && nm.start.shell != null && window.__OPS__ && window.__OPS__.store.getState().tasks.length > 0) nm.start.demo = now;
+  };
   nm.paintLog = [];
   let inPaint = false;
   const origFill = CanvasRenderingContext2D.prototype.fillRect;
@@ -210,6 +227,7 @@ const INIT_SCRIPT = `(() => {
       queueMicrotask(() => {
         if (gantt && gantt.paintCount('primary') > before) rec.e = performance.now();
         inPaint = false;
+        nm.startGanttPainted();
       });
     }
     return origFill.call(this, x, y, w, h);
@@ -403,9 +421,31 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     await page.waitForFunction(() => window.__OPS__ !== undefined, null, { timeout: 60_000 });
     await page.locator('[data-ops-welcome-dialog]').waitFor({ state: 'attached', timeout: 60_000 });
     r.bootToWelcomeMs = r1(await ev(() => performance.now()));
+    r.phases.firstStart = { ok: true, ms: r.bootToWelcomeMs,
+      fcpMs: r1(await ev(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null)),
+      note: 'eerste start: navigatiestart → welkomstvraag in de DOM' };
     await page.locator('[data-ops-welcome-dialog] button').filter({ hasText: /^(Overslaan|Skip)$/ }).click();
     await page.locator('[data-ops-welcome-dialog]').waitFor({ state: 'detached' });
     await waitQuiet(1000);
+
+    // ── 0 gewone start: terugkerende gebruiker (welkomst gezien, geen herstel) → schil bruikbaar ──
+    if (!SKIP.has('ordinaryStart')) {
+      try {
+        if (await ev(() => localStorage.getItem('ops-welcomeSeen')) !== 'true') throw new Error('welkomst niet als gezien bewaard');
+        await page.reload({ waitUntil: 'commit' });
+        await page.waitForFunction(() => window.__nm?.start?.demo != null
+          || !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]'), null, { timeout: 60_000 });
+        const s = await ev(() => ({ ...window.__nm.start, fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
+          question: !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]') }));
+        if (s.question) throw new Error('de gewone start toonde een welkomst- of herstelvraag');
+        r.phases.ordinaryStart = { ok: true, ms: r1(s.shell), fcpMs: r1(s.fcp), shellMs: r1(s.shell), ganttMs: r1(s.gantt), demoMs: r1(s.demo),
+          longestTaskMs: r1(await longest(0, s.demo)),
+          note: 'gewone start: navigatiestart → lint met Openen en de eerste Gantt-tekening (ms); demoMs: eerste tekening met taken' };
+      } catch (error) {
+        fail('ordinaryStart', error.message);
+      }
+      await waitQuiet(1000);
+    }
 
     // ── 1 openen: bestandskiezer → taken in de store én de Gantt opnieuw getekend ──
     {
