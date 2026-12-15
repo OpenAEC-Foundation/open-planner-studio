@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type Rollup } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
@@ -62,6 +62,40 @@ function ifcComparisonBoundary(): Plugin {
   };
 }
 
+function preloadAppGraph(): Plugin {
+  let base = '/';
+  return {
+    name: 'ops-preload-app-graph',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const chunks = Object.values(ctx.bundle ?? {}).filter((output): output is Rollup.OutputChunk => output.type === 'chunk');
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const walk = (name: string, into: Set<string>) => {
+          if (into.has(name)) return;
+          into.add(name);
+          for (const dependency of byName.get(name)?.imports ?? []) walk(dependency, into);
+        };
+        const loadedByEntry = new Set<string>();
+        for (const chunk of chunks) if (chunk.isEntry) walk(chunk.fileName, loadedByEntry);
+        const appGraph = new Set<string>();
+        for (const chunk of chunks) {
+          if (/[\\/]src[\\/](App\.tsx|startup[\\/]initialSettings\.ts)$/.test(chunk.facadeModuleId ?? '')) walk(chunk.fileName, appGraph);
+        }
+        return [...appGraph].filter((name) => !loadedByEntry.has(name)).map((name) => ({
+          tag: 'link',
+          attrs: { rel: 'modulepreload', crossorigin: true, href: base + name },
+          injectTo: 'head' as const,
+        }));
+      },
+    },
+  };
+}
+
 /**
  * De grens van de workerbundels (#804 stap 4), dezelfde als die van de headless kern (`scripts/lib/headless-bundle.mjs`).
  * De opslagworker laadt de storefabriek voor de heropening van de merge. Daarmee komen `zustand` (dat React importeert
@@ -98,7 +132,7 @@ const PLATFORM_MODE = 'platform';
 const PLATFORM_OUT_DIR = 'dist-platform';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ifcComparisonBoundary()],
+  plugins: [react(), ifcComparisonBoundary(), preloadAppGraph()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __OPS_IFC_MERGE_COMPARISON__: 'false',
