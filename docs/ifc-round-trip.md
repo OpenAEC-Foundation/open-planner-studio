@@ -219,7 +219,7 @@ De test doet daarnaast twee dingen die makkelijk te vergeten zijn:
 
 ## IFCX: een nieuw veld moet er ook in
 
-IFCX (#804, achter de featureflag `ifcx`) schrijft wat STEP na de laadgrens teruggeeft; het profiel staat in
+IFCX (#804) schrijft wat STEP na de laadgrens teruggeeft; het profiel staat in
 `docs/ifcx-profiel.md`. Een veld dat STEP bewaart en IFCX niet draagt, laat opslaan als IFCX weigeren: met
 `unsupported` als het veld niet in de lijst van gedragen velden staat (`*_KEYS_CARRIED` in
 `src/services/ifc/ifcx/fields/`), met `self-check` als het er wel staat maar niet terugkomt. Daarom krijgt een
@@ -907,6 +907,15 @@ en MSPDI-export schreven dan 08:00 (Roads: 07:00 werd 08:00). De motor leest van
 alleen de datum, maar van het projecteinde de tijd, als `useProjectEndDateForFloat` aan staat.
 Getoetst in `check-ifc-projectdatum-tijd.ts`, op het corpus in `check-ifc-projectdatum-corpus.ts`.
 
+**Contractweken.** In `OPS_ProjectSettings` bewaart `ShowContractWeeks` de zichtbaarheid als IFCBOOLEAN,
+ook bij een expliciete waarde `.F.`. Zonder `ContractStartDate` volgt de weektelling de projectstart.
+Een vaste start is een kalenderdatum zonder tijd. Die reist mee als IFCDATE, of als IFCTEXT voor de
+jaren 0000 tot en met 0099 volgens [ADR 0423](adr/0423-ifc-waarden-in-een-eigen-property.md).
+Bij het bewerken van een IFC met gebouwmodel behouden de bestaande projectinstellingen hun volgorde.
+Een afwijkende waarde zoals IFCDATETIME blijft ongewijzigd. Kiest de planner een vaste datum terwijl
+die afwijkende waarde dezelfde veldnaam heeft, dan stopt het opslaan vóór het schrijven. Zo blijft het
+origineel intact en krijgt de eigenschappenset geen dubbele naam.
+
 **Datums in een property.** Eén regel voor `StatusDate`, `ProjectStartDate`/`-EndDate`, `ConstraintDate`,
 `ConstraintDate2`, `Deadline` en een eigen veld van het type datum (`ifcDateValue` en `readIfcDate` in
 `ifcPsets.ts`). Tot 2026-10 schreef de writer een constraintdatum met tijd als IFCDATE, een schemafout.
@@ -1015,8 +1024,36 @@ werkende uitzondering niet tot feestdag maken. Er komt geen nieuwe sleutelversie
 betekent nog steeds niet-werktijd; een gevulde recurrence is op zichzelf geen werkdagbewijs.
 WorkingExceptionIds blijft voor oudere lezers en voor het lezen van oude, niet-vernummerde
 bestanden. Aanwezige maar corrupte V1-metadata valt niet terug op mogelijk verouderde nummers.
-Al eerder samengevoegde oude bestanden zonder V1 kunnen niet betrouwbaar worden gerepareerd
-zonder de bron: de verwijzingsinformatie is daarin al verloren. Externe wijzigingen aan naam,
+Al eerder samengevoegde oude bestanden zonder V1 (IfcOpenShell MergeProjects nummerde de entiteiten
+om en liet WorkingExceptionIds staan, knownbug 1108) lezen met één regel
+(`src/services/ifc/workingExceptionIds.ts`, gedeeld door de lezer en de verliescontrole, op de
+normalisatie van de kalenderlezer in `src/services/ifc/workTimeRead.ts`). Beide lezen de records in één vorm:
+STEP-tekst gedecodeerd met dezelfde functie (`decodeQuotedSegments`; de lezer decodeert vooraf, de verliescontrole
+via `lookupOfStepTokens`), en het type `StepLookup` laat geen opzoekfunctie toe die die keuze niet maakt. Een
+lijst (`ExceptionTimes`, `WorkingTimes`, `TimePeriods`) is een STEP-aggregaat: alleen een kale `#N` op het
+bovenste niveau is een verwijzing; tekst, een geneste lijst of een getypeerde waarde niet (`stepAggregateMembers`). De lijst klopt
+als elk nummer een uitzondering van die kalender aanwijst met werktijd: een herhalingspatroon met
+minstens één periode die de lezer gebruikt (een `IfcTimePeriod` met leesbare tijden; een verwijzing naar
+iets anders telt niet), of een dagelijks patroon zonder perioden (de gewone uren) (`hasWorkingTime`). Wijst een
+nummer buiten de kalender, of valt het op een uitzondering zonder werktijd (een feestdag, een botsing
+na hernummeren), dan is de lijst verouderd. Dan werkt elk genoemd nummer dat wel werktijd aanwijst,
+plus elke niet-genoemde uitzondering met de vorm van de oude writer zoals de kalenderlezer haar
+normaliseert (`legacyWorkingException`): een dagelijks patroon dat de lezer als gewone werkherhaling leest
+(`regularWorkRecurrence`: interval leeg of 1, geen dag-, maand-, positie- of aantalbeperking), zonder
+perioden of met alleen perioden die de lezer gebruikt, en een datumbereik zoals de lezer het leest
+(`workTimeDateRange`: alleen een begindatum is één dag). Een beperking die het rooster verandert, valt
+buiten deze regel. De rest is een feestdag (`repairedWorkingExceptionRefs`). Kloppen alle nummers, of is
+de lijst leeg, dan leest de kalender zoals op main. De lezer geeft elke herstelde kalender terug met de
+uitzonderingen die daar werken (`ifcWorkingExceptionRepairs`), ook als het herstel alleen een ongeldig
+nummer wegliet en ook als er daarna geen werkende uitzondering overblijft; openen meldt ze
+(`notifications.ifcWorkingExceptionsRepaired`, voor een kalender zonder werkende uitzondering
+`notifications.ifcWorkingExceptionsRepairedNone` met de kalendernaam; in MCP de `notice` van
+`planner_import_schedule`, in de headless kern de waarschuwing `WORKING_EXCEPTIONS_REPAIRED`). Een opslag
+met een bewerking schrijft de lijst met de huidige nummers; de verliescontrole accepteert dat alleen als
+de bronlijst volgens dezelfde regel verouderd was, en dan alleen precies de werkende uitzonderingen van
+die kalender in de volgorde van de kalender. Blijft er geen werkende uitzondering over, dan schrijft de
+writer de property niet, en accepteert de verliescontrole dat ze (en niets anders uit `OPS_Calendar`)
+wegvalt. Een ongewijzigde opslag geeft de bronbytes terug. Externe wijzigingen aan naam,
 datums of banden vereisen bijwerken van de metadata; deze fix garandeert vernummering, niet
 herkenning na willekeurige inhoudswijzigingen. De regressietest vernummert alle echte refs
 zonder strings aan te raken; dit is geen uitgevoerde IfcOpenShell MergeProjects-run.

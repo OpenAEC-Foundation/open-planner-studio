@@ -10,7 +10,7 @@ Open the *Report* tab (or press Ctrl+P). For the Gantt chart, on the left is a s
 
 **Export PDF** — makes the PDF. Effect: the result is only a PDF; the app does not send anything to a printer. If the schedule is out of date, the app calculates first. If the calculation gives an error, for example because of a loop in the relations, the button makes no file and shows the error. Where: *Report*, at the bottom of the sidebar or the *Report* column.
 
-**Remembered.** The app keeps all report options on this device, for all your projects. They do not belong to the project file. Only the *Company name in the header* field of the Gantt chart is not kept.
+**Remembered.** The app keeps all report options on this device, for all your projects. They do not belong to the project file. Company, logo and contact details do belong to the project: you change them in *Project settings*.
 
 **Current schedule.** The reports use the last calculation. If the schedule has changed since then, the table reports show at the top *The schedule changed since the last calculation — press Calculate (F5) for current values.* If nothing has ever been calculated it says *Not calculated yet — press Calculate (F5) for dates and float.* If the project is in the view *Dates as recorded*, the reports show the dates from the source file and a strip says so.
 
@@ -41,7 +41,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 - **Each resource on a new page** — Default: off. Effect: each resource starts on a new page, so you can hand out one sheet per crew or employee.
 - **Include tasks without a resource** — Default: off. Effect: the tasks without a resource come as the last band, to see what nobody has yet.
 - **Group by resource type** — Default: off. Effect: first a band per resource type (labour, crew, subcontractor, equipment, material), within it per resource.
-- **Show units/day and curve** — Default: on. Effect: the *Units/d* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units/d and Curve columns were left out: …*.
+- **Show the Units and Curve columns** — Default: on. Effect: the *Units* and *Curve* columns after the task name. If there is too little room for the timeline, the report leaves the columns out and says *The Units and Curve columns were left out: …*.
 
 ### Columns
 
@@ -61,7 +61,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Show baseline overlay** — Default: off. Effect: a thin bar in the baseline colour below the task bar, only for tasks that are in the active baseline.
 
-**Bar colours** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic* and *By category*, with a *Category field* list for *By category*. Default: *Critical path*. Effect: the report only; your Gantt chart does not change. With *As in the view* the bar colours follow your screen. If the chosen field does not exist in this project, it says *This field does not exist in this project. Work category is used temporarily.*
+**Bar colours** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic*, *By WBS level* and *By category*, with a *Category field* list for *By category*. Default: *Critical path*. Effect: the report only; your Gantt chart does not change. With *As in the view* the bar colours follow your screen. If the chosen field does not exist in this project, it says *This field does not exist in this project. Work category is used temporarily.*
 
 **Dependencies** — Default: on. Effect: draws the relation lines between the bars.
 
@@ -83,13 +83,15 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 ### Header and footer
 
-**Company name in the header** — Default: the company from the project settings. Effect: only the header of the report; what you type over it is not kept.
+**Company**, **Author (from the project)** and **Contact details** — read only, from *Project settings*. Effect: company and author appear in the header. If there are contact details, they appear in two lines on the right of the footer, instead of *Open Planner Studio*. *Edit house style* opens *Project settings*.
 
-**Author (from the project)** — read only.
+**Logo position** — only if the project has a logo. Choice of *Left* and *Right*. Default: *Right*. Effect: on the right the logo sits in the corner of the header, instead of *Open Planner Studio*; on the left it comes before the project name.
+
+**Logo size** — only if the project has a logo. Choice of *Small*, *Medium* and *Large*. Default: *Medium*. Effect: the height of the logo in the header. With *Large* the header grows taller. A wide logo takes at most 40% of the header width.
 
 **Repeat header on each page** — Default: on. Effect: on puts the page header on every page; off only on the first.
 
-**Repeat footer on each page** — Default: on. Effect: on puts the footer (project name, print date and legend) on every page; off only on the last.
+**Repeat footer on each page** is on by default. The project name, print date and legend appear on every page. Turn it off to show the footer only below the last task row. If the timeline spans several sheets side by side, *By WBS level* shows the complete legend on each sheet in that last row.
 
 **Legend** — Default: on. Effect: the legend in the footer.
 
@@ -99,7 +101,7 @@ All milestones of the project in a table. *Report options* shows only *Paper:*, 
 
 ## Variance
 
-The current schedule next to the active baseline, for leaf tasks. *Report options* shows only *Paper:*, *Orientation:* and *Font:*. The block *Summary* counts *Tasks*, *Later* and *Earlier* and shows *Project end: +3 work days* (the difference in work days between the baseline finish and the current finish). The columns are *WBS*, *Name*, *Baseline start*, *Baseline finish*, *Current start*, *Current finish*, *Δ start (wd)*, *Δ finish (wd)* and *Status*. The status follows the finish: *Later* if the finish is later than in the baseline, *Earlier* if it is earlier, otherwise *On schedule*. *New* is a task that is not in the baseline, *Dropped* a task that is in the baseline but no longer in the schedule. Without an active baseline it says *No active baseline — save a baseline or set one active.*
+The current schedule next to the active baseline, for leaf tasks. *Report options* shows only *Paper:*, *Orientation:* and *Font:*. The block *Summary* counts *Tasks*, *Later* and *Earlier* and shows for example *Project end: +0.6 work days*: the working time between the baseline finish and the current finish, in work days with one decimal. The columns are *WBS*, *Name*, *Baseline start*, *Baseline finish*, *Current start*, *Current finish*, *Δ start (wd)*, *Δ finish (wd)* and *Status*. The variances count the working minutes on the project calendar and show them as work days with one decimal: 5 working hours on an 8-hour workday is +0.6, and a finish that moves from Friday 16:00 to Monday 07:00 is 0, because no work happens in between. A baseline date without a time counts as the start of that day for a start and as the end of that day for a finish. A milestone is one moment: a start milestone counts as the start of its day for both variances, a finish milestone as the end. The status follows the finish: *Later* if the finish variance is above 0, *Earlier* if it is below 0, and *On schedule* if it rounds to 0, so less than a twentieth of a work day (under 24 minutes at 8 hours per day). *New* is a task that is not in the baseline, *Dropped* a task that is in the baseline but no longer in the schedule. Without an active baseline it says *No active baseline — save a baseline or set one active.*
 
 ## Look-ahead
 
@@ -127,7 +129,7 @@ Where the project stands on the status date. Options under *Report options*.
 
 **Near-critical ≤ (wd):** — Default: 5. As with the Look-ahead.
 
-The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline finish*, *Forecast finish*, *Δ finish (wd)*, *Planned* (with *(baseline)* or *(current schedule)*), *Actual*, and the counts *Complete*, *In progress*, *Not started*, *Overdue* and *Critical*. Planned and actual are weighted by the duration of the tasks. Planned measures a task against the active baseline if the task is in it, otherwise against the current schedule. It says *(baseline)* as soon as at least one weighted task comes from the baseline, otherwise *(current schedule)*. The sections are *Completed in the past period*, *In progress*, *Starting in the next period*, *Overdue* and *Open critical activities*; a task can be in more than one section. Every section has the same columns: *WBS*, *Name*, *Baseline finish*, *Forecast finish*, *Compl.*, *Rem.*, *TF (wd)*, *Critical* and *Status*. The status per row is *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
+The block *Summary* shows *Status date*, *Period*, *Look ahead until*, *Baseline finish*, *Forecast finish*, *Δ finish (wd)*, *Planned* (with *(baseline)* or *(current schedule)*), *Actual*, and the counts *Complete*, *In progress*, *Not started*, *Overdue* and *Critical*. Planned and actual are weighted by the duration of the tasks. Planned measures a task against the active baseline if the task is in it, otherwise against the current schedule. It counts the working time that has passed at the status date, also within a day and on every calendar: a task from 08:00 to 11:00 is at one third at status date 09:00. A task in elapsed time counts the clock, breaks included: from 12:05 to 12:25 it is at half at 12:15. If the baseline window holds no working time of the task calendar (the task got a calendar that works on other days), that task counts the clock over the window too. A status date without a time counts as the end of that day. The progress curve counts *planned* the same way. It says *(baseline)* as soon as at least one weighted task comes from the baseline, otherwise *(current schedule)*. The sections are *Completed in the past period*, *In progress*, *Starting in the next period*, *Overdue* and *Open critical activities*; a task can be in more than one section. Every section has the same columns: *WBS*, *Name*, *Baseline finish*, *Forecast finish*, *Compl.*, *Rem.*, *TF (wd)*, *Critical* and *Status*. The status per row is *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
 
 ## Progress curve
 
@@ -148,7 +150,7 @@ The *Overview* block shows *Status date*, *Baseline finish*, *Forecast finish* a
 The S-curve shows cumulative progress from 0 to 100%, weighted as *Weighting:* says. With *Cost*, the amount that is 100% is shown below the curve:
 
 - *Planned (baseline)* — dashed: progress according to the active baseline. Without a baseline there is no planned line.
-- *Actual* — solid, up to the status date. The app does not store progress per week. The line is therefore an estimate: per task, progress runs evenly from the actual start to the current completion. With *Cost*, the line is called *Actual (estimate)* and completion follows the work as the app books it on the task, like the resource table: during a break the line stays flat. A task marked complete books its work over its whole actual span, also over a recorded break, so for such a task the line can rise during that break. Each completion earns the share of cost that the task's cost distribution gives it.
+- *Actual* — solid, up to the status date. The app does not store progress per week. The line is therefore an estimate: per task, progress runs evenly from the actual start to the current completion, in the same measure as *Planned*: over the working minutes of the task calendar, and for a task in elapsed time over the clock minutes, weekends included. With *Work days*, a task that ran exactly to the baseline thus lies on the planned line, also with workdays of unequal length. With *Cost*, *Planned* follows the saved cost distribution and *Actual* the earned cost (see *Cost* above): even for a task on baseline the lines can differ along the way, and they meet at 100%. With *Cost*, the line is called *Actual (estimate)* and completion follows the work as the app books it on the task, like the resource table: during a break the line stays flat. A task marked complete books its work over its whole actual span, also over a recorded break, so for such a task the line can rise during that break. Each completion earns the share of cost that the task's cost distribution gives it.
 - *Target band: early to late dates* — the area between progress if every task runs on its early dates, and if every task runs on its late dates. If *Actual* is below the band, you are behind what is still possible without delay. If the project has credits and you weight by cost, the band is called *Target band: cost on early and on late dates*. It then shows two cost scenarios: all tasks on their early dates, and all tasks on their late dates. A schedule without delay can then fall outside it, for example when a credit falls early and the work falls late. *Actual* below the band then does not necessarily mean you are behind; a footnote below the curve says so. If the schedule has not been calculated, there is no band and a line *Early dates* is shown instead.
 - *Status date* — a vertical line.
 
@@ -209,7 +211,7 @@ Per resource the activities it is attached to: what is this crew or crane doing?
 
 **Include completed tasks** — Default: off. Effect: on also includes the assignments of completed activities.
 
-The rows are per resource, and within a resource by start. The block *Summary* counts *Resources*, *Assignments* and *Tasks without a resource*. The columns are *Resource*, *Type*, *WBS*, *Name*, *Start*, *Finish*, *Rem.*, *Units/day*, *Compl.*, *Critical* and *Status*. *Resource* and *Type* appear only on the first row of a resource. The status per row is the same as in the Progress report: *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
+The rows are per resource, and within a resource by start. The block *Summary* counts *Resources*, *Assignments* and *Tasks without a resource*. The columns are *Resource*, *Type*, *WBS*, *Name*, *Start*, *Finish*, *Rem.*, *Units*, *Compl.*, *Critical* and *Status*. *Resource* and *Type* appear only on the first row of a resource. The status per row is the same as in the Progress report: *Complete*, *In progress*, *Not started*, *Should have started* or *Should have finished*.
 
 ## WBS summary
 
@@ -220,6 +222,8 @@ The schedule rolled up per WBS element: the management overview. Options under *
 **Show activities** — Default: off. Effect: on also shows the leaf tasks themselves under each element.
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
+
+**Planned cost** adds up planned hours multiplied by hourly rates and the amounts assigned to cost resources for each work package. Each leaf task counts once, even when only summary tasks are shown. Filter rules determine which leaf tasks contribute. The lower of the filter and report level limits determines which rows you see. A dash means there is no known amount. An asterisk next to an amount or dash means a rate or amount is missing. A dagger (†) means assignment hours could not be calculated, for example when a task is manually scheduled on a non-working day. In both cases the report and PDF show only known costs.
 
 ## Tasks in the table reports
 

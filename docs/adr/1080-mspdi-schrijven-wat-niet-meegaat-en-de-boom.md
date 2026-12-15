@@ -87,9 +87,9 @@ alleen `manuallyScheduled`, zodat F5 de taak op haar datums laat staan.
 
 ## Gevolgen
 
-- Een kostenresource en haar toewijzingen gaan niet mee (issue #815). De lezer maakt van elke `<Type>` behalve 0 een
-  LABOR-resource (ADR 0257), dus een kostenresource zou na openen van de eigen export als arbeid terugkomen. De
-  exportmelding telt ze (`exportCostResourcesLostNotice`).
+- Een kostenresource en haar toewijzingen gaan niet mee (issue #815); de exportmelding telt ze
+  (`exportCostResourcesLostNotice`). De XML-lezer kan een expliciete kostenvlag lezen (ADR 0257), maar dat verandert
+  het exportcontract niet.
 - De taken gaan in boomvolgorde (`flattenOrder`) en `<OutlineLevel>` komt uit de diepte in de echte boom
   (`taskDepths`), niet uit `wbsCode`. De lezer bouwt de boom uit de niveaus in de volgorde van het bestand
   (`rebuildImportedHierarchy`), behalve als een volledige WBS voorrang krijgt (ADR 0761), en `wbsCode` is na een IFC-import de vrije tekst van

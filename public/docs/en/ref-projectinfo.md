@@ -28,21 +28,25 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **Resource library** — which resource library the project is linked to. Choose from *none (standalone project)*, your existing libraries and *+ New resource library…*. Default: in *New project* the default library, in *Project settings* the current link. Effect: see [Using the resource library](docs://howto-resourcebibliotheek-gebruiken). With *+ New resource library…* you type a name in a field below; the library is only made at *Create* or *Apply*, so cancelling leaves nothing behind. A link in *Project settings* is only changed if you touch this field yourself.
 
-**Client/organization** — free text. Default: empty. Effect: goes into the IFC file and appears as *Company:* in the header of a report.
+**Company** — the organisation that makes the schedule. Default: in *New project* the company from the default house style, otherwise empty. Effect: goes into the IFC file and appears as *Company:* in the header of a report and at the start of the first contact line in the footer.
 
 **Start Date** — the start of the project. Default: in *New project* today. What the field does is below under *What the start date does*.
 
-**End Date** — the planned end of the project. Default: empty. Effect: a piece of information, not a requirement: the app does not plan towards this date. It appears in the header of a report and in exports, and determines up to which year the holidays are generated. Only for a Primavera file with the setting *Calculate float up to the project finish date* (see [Calculation options and conventions](docs://ref-rekenopties-en-conventies)) does the float calculation run up to this date.
+**End Date** — your target finish. This field is blank by default. You can enter a contractual date to check the schedule. The app does not enforce that date. It appears in the header of a report and in exports, and determines up to which year the holidays are generated. Only for a Primavera file with the setting *Calculate float up to the project finish date* (see [Calculation options and conventions](docs://ref-rekenopties-en-conventies)) does the float calculation run up to this date.
 
-**Default measure for new tasks** — Choose from *Day measure* and *Hour measure*. Default: *Day measure*. With the profile *Primavera P6* or *Microsoft Project* it is fixed on *Hour measure*. Effect: see [Plan a task in hours](docs://howto-taak-in-uren-plannen).
+**Show contract weeks** is off by default. Turn it on to see contract weeks below calendar weeks in the Gantt chart and Gantt printout, including the PDF. The week containing the **Contract start date** is C1. Week boundaries follow your first day of the week and numbering continues across years. **Follow project start** is on by default, so C1 moves when the project start changes. Turn it off to choose a fixed contract start date. Changing this date leaves the tasks in place.
+
+**Default measure for new tasks** — Choose from *Day measure* and *Hour measure*. Default: *Day measure*. With the profile *Primavera P6* or *Microsoft Project* it is fixed on *Hour measure*. Effect: new tasks get this measure, and a calculated phase shows its duration in it; see [Plan a task in hours](docs://howto-taak-in-uren-plannen).
 
 **Calculation profile and options** — in *Project settings* the whole block, in *New project* only the drop-down *Calculation profile* with *Primavera P6*, *Microsoft Project* and *Open Planner Studio*. Default: *Open Planner Studio*. Choosing a profile also sets the default options of that profile. See [Calculation options and conventions](docs://ref-rekenopties-en-conventies).
+
+**House style: logo and contact details** — a collapsible block with *Address* (one line per address line), *Postal code*, *Town*, *Country (address)*, *Phone*, *E-mail*, *Website* and *Logo*. Default: in *New project* a copy of the default house style from [App settings](docs://ref-instellingen), otherwise empty. Effect: the logo appears in the header of the Gantt chart and the contact details in the footer. The house style belongs to the project: it goes into the IFC file and a change here only affects this project. In *Project settings* there are two buttons: *Use the app default* puts the default house style in the form, *Make this the app default* makes the house style in this form the default for new projects. See [Setting up a house style](docs://howto-huisstijl-instellen).
 
 ## Only in Project settings
 
 **Default task type** — choose *Fixed duration and units*, *Fixed duration and work*, *Fixed work* or *Fixed units*. Without a project choice, *Fixed duration and units* applies. After *Apply*, all existing and new tasks set to *Project default* follow this choice; tasks with their own task type keep their choice. The setting is saved in the IFC file and the change is one step in *Undo*. See [Choosing a task type](docs://howto-werkregel-kiezen).
 
-**File type** — with the experimental setting *Open and save IFCX* on, this field shows IFC or IFCX. To change the type, choose [File › Save As](docs://howto-bestand-openen-en-opslaan) in the desktop app. For an IFCX schedule, *IFC schema when saving* determines the schema the app uses if you save the schedule as IFC or export it to IFC.
+**File type** — for an opened document, this field shows IFC or IFCX. To change the type, choose [File › Save As](docs://howto-bestand-openen-en-opslaan) in the desktop app. For an IFCX schedule, *IFC schema when saving* determines the schema the app uses if you save the schedule as IFC or export it to IFC.
 
 **IFC schema when saving** — which IFC schema is in the header of the saved IFC file. Choice of *IFC 4.3 ADD2 (default)*, *IFC 4.3* and *IFC4*. Default: *IFC 4.3 ADD2 (default)*; for an opened schedule, the schema of the file if the app can write it. Effect: only the header of the file changes, not the content. Use it to merge the schedule with a building model in the same schema. If a plain IFC schedule’s schema has yet to be confirmed and differs from the default, the app asks which schema to use when you first save. A choice here counts as the answer. The schema is locked for a building model or data from another program. Another choice here is not a step in *Undo*: the schema belongs to the file. See [Choosing the IFC schema](docs://howto-ifc-schema-kiezen).
 
@@ -55,6 +59,17 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 **Shift** — Choose from *Day shift*, *2 shifts*, *3 shifts* and *24/7*. Default: *Day shift*. Effect: *Day shift* leaves the standard calendar as it is, an ordinary day calendar from Monday to Friday. The other three put working-time blocks on the project's calendar, like the buttons with the same name in the *Calendars* window. Which times those are is in [Setting working times](docs://howto-werktijden-instellen).
 
 **Holiday set** — which days off the project calendar gets. At *Country* you choose *Netherlands* (default), *Germany*, *Belgium*, *France*, *United Kingdom*, *Austria*, *Switzerland*, *United States*, *Canada*, *Bolivia*, *Spain*, *Italy*, *Poland*, *Portugal*, *Czechia*, *Sweden*, *Denmark*, *Norway*, *Finland*, *No holidays* or *Custom…*. If the country has regions, a drop-down *Region* is added. For the Netherlands you also choose, if *Enable construction mode* is on, the *Construction holiday*: *None* (default), *North*, *Central* or *South*. Below it is a line like *36 holidays, 2025–2029*, which you expand for the list. The years run from the year before the start date to the year after the end date, or to three years after the start year if there is no end date. *Custom…* gives a calendar without holidays and opens the *Calendars* window straight after creating, so you can fill them in yourself. The project calendar is called *Bouwkalender NL*, or *Standaardkalender* if *Enable construction mode* is off; the choice is then also *No holidays*. How the generator works is in [Generating holidays and the construction holiday](docs://howto-feestdagen-genereren).
+
+## Working back from the end date
+
+If you only know when you need to deliver, clear **Start Date** in **New project**, enter the **End Date** and click **Create**. The project start stays blank. New tasks temporarily start on the end date you entered so you can see them on the timeline.
+
+Enter tasks, durations, calendars and links. Then open **Project settings** and click **Calculate backwards**. Once a task has a duration, the app works back from the end of the working day on the project calendar. It checks the proposal by scheduling a copy forwards, including lag, task calendars and constraints. You can see which tasks drive the finish.
+
+- **Use this start date** fills in the proposed day on the form. Click **Apply** to move provisional task dates and recalculate. You can undo this in one step. Choose the start while the new project is open, before recording progress. After reopening, a blank project start stays blank. You can then only check the end date. New tasks default to today again if the project start is blank.
+- **Existing schedule** — enter an end date and click **Check end date**. You can also check a schedule containing only milestones. If a constraint or link conflicts with the schedule, you see the calculated finish and the affected task. The check uses the current inputs, including changes since F5. It leaves tasks, constraints, actual dates and calculation options untouched. The project calendar determines the difference in working days. Existing levelling delays count. The app does not run resource levelling or guarantee availability.
+
+For example, on a Monday to Friday calendar, fitting a deck takes three working days followed by two days of testing. To deliver on Friday 5 March 2027, start by Monday 1 March. If the crane cannot start until Tuesday 2 March, testing finishes on Monday 8 March, one working day late.
 
 ## What the start date does
 
@@ -72,3 +87,4 @@ The start date is the anchor of the project. Three rules:
 - [Adding tasks and milestones](docs://howto-taken-en-mijlpalen-toevoegen): starting on the first tasks.
 - [Generating holidays and the construction holiday](docs://howto-feestdagen-genereren): the holiday set in detail.
 - [Choosing the IFC schema](docs://howto-ifc-schema-kiezen): saving for a building model in IFC4.
+- [Setting up a house style](docs://howto-huisstijl-instellen): logo and contact details in the report.

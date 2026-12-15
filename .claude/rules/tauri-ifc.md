@@ -124,29 +124,25 @@ veranderen niet. Bestaande vreemde lokale doelen en de bronhash horen bij fase 2
 
 The application's persistence model is IFC 4.3 (buildingSMART). Loading a project = parsing IFC via `src/services/ifc/ifcReader`; saving = serializing the entire app state via `ifcWriter`. There is no separate JSON project format. When adding new domain data (tasks, sequences, resources, assignments, calendar), it must round-trip through the IFC layer or it will be lost on save/reload. CSV/MS Project/P6 services in `src/services/` are import/export adapters, not the source of truth. The other `src/services/` areas — `fileAccess/` (Tauri↔web bestands-I/O + handle-backed recents), `recovery/` (auto-save/restore, Tauri fs + web IndexedDB), `actualAutosave/` (opt-in, promptvrije writes to an existing project file), `benchmark/` (ingebouwde benchmark-tool via Instellingen), `print/` (printvoorbeeld), `pdf/` (vector-PDF-export via `pdf-lib`; Arabic and Persian stay vector, while CJK rasterizes only without an optional `pdf-fonts` extension), `updater/`, `feedback/` (feedbackdialoog + screenshot-annotator), `mcp/` (AI-assistent, zie `.claude/rules/mcp.md`) and `debug/appLog` (log-bus achter de DebugTerminal) — are app plumbing with no IFC impact. `library/` is de uitzondering: bibliotheekdata is app-globaal, maar herkomststempels round-trippen wél door het project-IFC (zie *Resourcebibliotheken*).
 
-**IFCX achter de flag `ifcx` (#804 fase 3, F3-4).** Met de flag leest de registry `.ifcx` als bytes (`FormatReadOptions.ifcx`,
-`readOptionsFor`; `isIfcxName`, een naam zonder punt is nooit IFCX), lui via `src/services/ifc/ifcxOpen.ts` naar de kern
+**IFCX (#804 fase 3, F3-4; voor iedereen aan sinds de flag `ifcx` weg is, december 2026).** De registry leest `.ifcx`
+altijd als bytes (`isIfcxName`, een naam zonder punt is nooit IFCX), lui via `src/services/ifc/ifcxOpen.ts` naar de kern
 (`readIfcx`). **Regel F:** het formaat is een eigenschap van het document. De lezer legt het vast (`fileFormat`) en geeft
 lengte en SHA-256 van de gelezen bytes mee (`ReadImportResult.ifcxRead`); `applyLoadedProject` maakt daarvan de bekende
 versie van het doel, ook met `ifcForeignContent` uit (`versionGuarded`, `src/state/versionGuard.ts`). De naam van het doel
-beslist niets over een bestaand document. Een poging legt formaat en flag vast bij haar begin (`outputFormat`; één stand
-per poging, zie `state.md`); met de flag
-aan zet de documentopslag dan `format: 'ifcx'` op de writer-job, die alleen de opslagworker rekent (`writeIfcx`, met de
+beslist niets over een bestaand document. Een poging legt het formaat vast bij haar begin (`fileFormat` van de
+momentopname; één stand per poging, zie `state.md`); bij IFCX zet de documentopslag dan `format: 'ifcx'` op de writer-job, die alleen de opslagworker rekent (`writeIfcx`, met de
 letterlijke kalenders van de gewone writer, `plainWriteLiteralCalendarIds`). Het eigen doel toetst de bekende versie
 (#1174); een ander bestaand doel classificeert de worker (`classifyIfcx` via `ifcxTargetRefusal`, `TargetReaders.readPath`
-leest het pad helemaal) en alleen een eigen IFCX, een leeg bestand of een nieuwe naam mag. Met de flag uit weigert een
-IFCX-document elke schrijfactie naar zijn eigen doel (`ifcxWriteBlocked`); Opslaan als schrijft STEP naar een naam op
-`.ifc`. Een STEP-schrijfactie naar het bestand van een open IFCX-document weigert (`isOpenIfcxFile`). In de browser
+leest het pad helemaal) en alleen een eigen IFCX, een leeg bestand of een nieuwe naam mag. Een STEP-schrijfactie naar het bestand van een open IFCX-document weigert (`isOpenIfcxFile`). In de browser
 schrijft een IFCX-document een nieuw doel alleen als download (`saveNewBytesDialog`, zoals een merge).
 
 **Het bestandstype kiezen bij Opslaan als (#804 F3-5, besluit eigenaar 27 november 2026).** Eén plek per keuze: het
 bestandstype (IFC of IFCX) kiest de planner alleen in het opslagvenster van Opslaan als, het IFC-schema alleen in
-Projectinstellingen. Alleen op de desktop en met de flag `ifcx` (`typeChoice` in `saveDocumentAsOnTurn`, uit de
-momentopname van de poging) biedt het venster beide filters, het type van het document voorop (`saveAsFileFilters`);
+Projectinstellingen. Alleen op de desktop (`typeChoice` in `saveDocumentAsOnTurn`) biedt het venster beide filters, het type van het document voorop (`saveAsFileFilters`);
 Ctrl+S, ook de kiezer van Ctrl+S zonder doel, de browser (de kiezer schrijft daar meteen in het gekozen bestand, en een
 IFCX-document downloadt) en de site houden het formaat van het document. Het venster vult een naam zonder een van de
 extensies van zijn filters aan met de eerste (`withOneOfExtensions` in `pickSavePathTauri`; met één filter zoals
-`ensureExtension`: `plan.ifcx` wordt met de flag uit `plan.ifcx.ifc`). Het gekozen type is het type van de naam
+`ensureExtension`). Het gekozen type is het type van de naam
 (`formatOfName`). Opslaan als rekent zoals main de uitvoer van het document vóór het venster; wijkt het gekozen type af,
 dan rekent `saveAsInFormat` na het venster opnieuw, op dezelfde momentopname, en wordt dat type deel van de ene stand
 van de poging (`SaveAsAttempt`: uitvoer, formaat, `missingSourceSaveAs`), die de doelcontrole (ook de IFCX-classificatie
@@ -416,7 +412,8 @@ voor het eerst actief, dan geeft de gemounte app de worker op het volgende rustm
 volgt de basis zodra de scan klaar is, zonder op een volgend rustmoment te wachten. Dit achtergrondwerk (de basis, de
 herstelronde, Automatisch opslaan) start de scan zelf niet en wacht er ook niet op: een document met een lopende scan doet
 pas mee in de ronde na zijn scan (`settledOpenDocuments` laat het weg), zodat een scan die op zijn eerste frame wacht
-(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint; Opslaan, Opslaan als,
+(verborgen tabblad) de andere documenten niet ophoudt. Het openen start de scan na de eerste paint, zolang een tabblad hem
+draagt (ook een kopie waarvan het origineel vóór die paint sloot); Opslaan, Opslaan als,
 Exporteren, de MCP-export (`planner_export_ifc`) en een expliciete herstelronde (`flushRecoveryNow`, via
 `untilAllSourcesSettled`) starten hem meteen. Opslaan en exporteren wachten alleen op
 de scan van het document waarop ze begonnen (`afterSourceSettled`, `settledUnchanged`) en weigeren met hun bestaande melding
@@ -560,8 +557,15 @@ zonder doel): Chromium maakt een bestaand doel bij het kiezen al leeg, dus `abor
 1899). `saveDataDialogWeb` geeft `refuseBeforePlace` wel door vóór `close()`, maar de aanroeper geeft hem in de browser
 alleen mee als een leeg bestand beter is dan de uitvoer: Opslaan als en Ctrl+S zonder doel geven er geen
 (`documentSaveDialog`); daar maakt de opslag het gevraagde bestand af, bij een intussen vervangen inhoud legt de commit
-niets vast en komt er niets in Recent. De native kiezer van Tauri geeft alleen een pad (plugin-dialog `save`), dus op de
-desktop geldt de late controle overal.
+niets vast en komt er niets in Recent. Om dezelfde reden weigert de doelcontrole zo'n handle niet om een naam van het
+andere type (`ifcx.nameMismatch`) of omdat het bestand het model van een open IFCX-planning is (knownbug 2366 en 2411):
+`saveDataDialogWeb` geeft de handle met `emptiedByPicker` (het tweede argument van `SaveTargetCheck`), Opslaan als schrijft
+de planning dan in het type van het document en meldt `ifcx.nameMismatchWritten`, een export schrijft zijn uitvoer.
+Geverifieerd in de bron van Chromium: `FileSystemAccessManagerImpl::OnCheckPathsAgainstEnterprisePolicy` maakt het gekozen
+bestand aan en kapt het af (`CreateAndTruncateLocalFile`) vóór de handle terugkomt, en de typefilters houden een getypte
+naam niet tegen (`FileSystemChooser` geeft geen standaardextensie mee en het gekozen pad ongewijzigd door; de GTK-kiezer
+negeert de standaardextensie). De native kiezer van Tauri geeft alleen een pad
+(plugin-dialog `save`), dus op de desktop geldt de late controle overal.
 De controle van een IFC-export (`exportAs('ifc')` en `exportProjectWithPool`) is één inhoudscontrole,
 `refuseChangedExport`: ze kijkt naar het geëxporteerde document, ook als dat intussen in een ander tabblad staat
 (review van #1027 ronde 2, knownbug 1903), en weigert als dat document gesloten is of een andere inhoud kreeg, als de te

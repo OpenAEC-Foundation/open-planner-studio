@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,11 +19,12 @@ import { taskElementLinks, uncheckedModelLinks } from '@/state/taskElementLinks'
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { recoverySnapshotInput, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
-import { clearRecovery, loadRecovery, RecoveryManifestError } from '@/services/recovery/recoveryStore';
+import { clearOwnRecovery, clearRecovery, holdRecoveryForLater, loadRecovery } from '@/services/recovery/recoveryStore';
+import { captureRecoveryState, markSaveBeforePlacement } from '@/services/recovery/recoverySaveMarks';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { recoveryManifestName } from '@/services/recovery/recoveryPaths';
 import { registerRecoveryFlush } from '@/services/recovery/recoveryFlush';
 import { createTickQueue } from '@/services/asyncUtil';
-import { saveFeatureFlags } from '@/utils/settingsStore';
 import { checkVoltooid } from './checkKit';
 import { settledAfterOpen } from './scanNaOpenen';
 
@@ -38,21 +39,21 @@ async function main(): Promise<void> {
   const planBytes = readFileSync(join(root, 'tests/fixtures/ifcx/eigen/planning-met-model.ifcx'));
   writeFileSync(model, modelBytes);
   writeFileSync(plan, planBytes);
-  const flags = { ifcx: true };
   const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker('auto') });
   const db = installFakeRecoveryIndexedDb({ onRead: (store, method, entries) => {
     if (store === 'recents' && method === 'getAll' && Array.isArray(entries)) {
       for (const entry of entries) if (entry.ref.kind === 'handle') Object.setPrototypeOf(entry.ref.handle, BrowserHandle.prototype);
     }
   } });
-  function app() {
+  function app(ifcForeignContent?: boolean) {
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx });
-    store.setState(s => { s.ui.featureFlags = flags; });
+    if (ifcForeignContent !== undefined) store.getState().setUI({ featureFlags: { ...store.getState().ui.featureFlags, ifcForeignContent } });
     return store;
   }
   type Store = ReturnType<typeof app>;
   const open = async (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) => {
-    await s.getState().openOpenedFile({ ref, name: basename(path), content: '', bytes: new Uint8Array(readFileSync(path)) });
+    await s.getState().openOpenedFile({ ref, name: basename(path), content: path.endsWith('.ifc') ? readFileSync(path, 'utf8') : '',
+      bytes: new Uint8Array(readFileSync(path)) });
     await settledAfterOpen(s);
   };
   const save = (s: Store) => s.getState().saveFileForDocument(s.getState().activeDocumentId);
@@ -60,7 +61,7 @@ async function main(): Promise<void> {
     compute: worker.compute, classifyIfcx: worker.classifyIfcx }).flush();
   function tick(s: Store, tracker = new RecoveryDeltaTracker(), serialize?: Parameters<typeof runRecoveryTick>[3]) {
     const state = s.getState();
-    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, false, !!state.ui.featureFlags.ifcx));
+    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, false));
     return runRecoveryTick(tracker, state.activeDocumentId, docs, serialize, () =>
       unchangedIfcxSaveTargets(docs, state, s.getState()));
   }
@@ -101,7 +102,6 @@ async function main(): Promise<void> {
   const manifestPath = join(recoveryDir, recoveryManifestName);
   const manifest = () => JSON.parse(readFileSync(manifestPath, 'utf8'));
   const ipc = installNodeFileIpc({ appDataDir: recoveryDir });
-  await saveFeatureFlags(flags);
   try {
     const fresh = app();
     await open(fresh, model);
@@ -169,14 +169,6 @@ async function main(): Promise<void> {
     assert.deepEqual(readIfcx(readFileSync(plan)).elementLinks, initial.elementLinks);
     console.log('OK handmatig opslaan tijdens herstelserialisatie, alleen de laatste opslag komt terug');
 
-    const previousManifest = readFileSync(manifestPath);
-    assert.equal(await tick(s, new RecoveryDeltaTracker(), async source => {
-      s.setState(state => { state.ui.featureFlags = {}; });
-      return writeRecoverySnapshot(recoverySnapshotInput(source));
-    }), false);
-    assert.deepEqual(readFileSync(manifestPath), previousManifest);
-    s.setState(state => { state.ui.featureFlags = flags; });
-
     s.getState().setAutoSaveToFile(true);
     edit('Automatisch bijgewerkt');
     await auto(s);
@@ -221,36 +213,235 @@ async function main(): Promise<void> {
     }
     console.log('OK Automatisch opslaan neemt de verwijzingen mee en weigert het model en een STEP-doel');
 
-    const bytes = readFileSync(manifestPath);
-    await saveFeatureFlags({});
-    await assert.rejects(loadRecovery, RecoveryManifestError);
-    await assert.rejects(clearRecovery, RecoveryManifestError);
-    assert.deepEqual(readFileSync(manifestPath), bytes);
-    await saveFeatureFlags(flags);
     await clearRecovery();
-    s.setState(st => { st.ui.featureFlags = {}; });
-    await saveFeatureFlags({});
-    await tick(s);
-    assert.equal(manifest().version, 5);
-    assert(!(await loadRecovery()).docs.some(d => d.id === s.getState().activeDocumentId));
     const ordinary = app();
-    ordinary.setState(state => { state.ui.featureFlags = {}; });
     const ordinaryTask = ordinary.getState().addTask({ name: 'Gewone planning' });
-    const ordinaryTracker = new RecoveryDeltaTracker();
-    assert.equal(await tick(ordinary, ordinaryTracker), true);
-    const plainManifest = readFileSync(manifestPath);
+    assert.equal(await tick(ordinary), true);
     assert.equal(manifest().version, 5);
-    const plainSnapshot = (await loadRecovery()).docs[0].ifc;
-    ordinary.setState(state => { state.ui.featureFlags = flags; });
-    await saveFeatureFlags(flags);
-    assert.equal(await tick(ordinary, ordinaryTracker), false);
-    assert.deepEqual(readFileSync(manifestPath), plainManifest);
-    assert.equal((await loadRecovery()).docs[0].ifc, plainSnapshot);
     assert.equal((await restore()).getState().tasks.find(t => t.id === ordinaryTask)?.name, 'Gewone planning');
-    console.log('OK flag uit weigert een versie 6 en laat haar staan, gewone herstelsets blijven versie 5');
+    console.log('OK gewone herstelsets zonder IFCX-verwijzingen blijven versie 5');
+
+    await clearRecovery();
+    const ifc = join(dir, 'gewoon.ifc');
+    const ifcBytes = readFileSync(join(root, 'examples/01-grachtenpand-amsterdam.ifc'));
+    const named = (path: string, text: string) => path.endsWith('.ifcx')
+      ? readIfcx(readFileSync(path)).tasks.some(t => t.name === text) : readFileSync(path, 'utf8').includes(text);
+    const taskName = (st: Store, id: string) => st.getState().tasks.find(t => t.id === id)?.name;
+    const restart = async () => {
+      const loaded = await loadRecovery();
+      const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false)));
+      const r = app();
+      if (inputs.length > 0) r.getState().restoreDocuments(inputs, loaded.activeDocumentId);
+      return { r, loaded };
+    };
+    let stopped = false;
+    const stopAfterPlacement = (target: string) => {
+      stopped = false;
+      const before = readFileSync(target);
+      ipc.faults.onCall = () => {
+        const now = existsSync(target) ? readFileSync(target) : null;
+        if (!stopped && (!now || now.equals(before))) return;
+        stopped = true;
+        throw new Error('Het proces is gestopt.');
+      };
+    };
+    type Intercept = (cmd: string, args: Record<string, unknown>) => Promise<{ answer: unknown } | void> | { answer: unknown } | void;
+    const intercept = (hook: Intercept | null) => {
+      bridge.invoke = hook ? async (cmd, args, ...rest) => {
+        const out = await hook(cmd, args as Record<string, unknown>);
+        return out ? out.answer : invoke(cmd, args, ...rest);
+      } : invoke;
+    };
+    const saveAs = (st: Store, path: string) => {
+      intercept(cmd => cmd === 'plugin:dialog|save' ? { answer: path } : undefined);
+      return st.getState().saveFileAs().finally(() => intercept(null));
+    };
+
+    type Case = { file: string; bytes: Buffer; flag: boolean; write: (st: Store) => Promise<unknown>; label: string };
+    const autoSave = (st: Store) => { st.getState().setAutoSaveToFile(true); return auto(st); };
+    const cases: Case[] = [
+      { file: plan, bytes: planBytes, flag: false, write: save, label: 'IFCX, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, flag: false, write: save, label: 'IFC, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, flag: true, write: save, label: 'IFC met de flag, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, flag: false, write: autoSave, label: 'IFC, Automatisch opslaan' },
+      { file: plan, bytes: planBytes, flag: false, write: autoSave, label: 'IFCX, Automatisch opslaan' },
+      { file: ifc, bytes: ifcBytes, flag: false, write: st => saveAs(st, ifc), label: 'IFC, Opslaan als over het eigen pad' },
+      { file: ifc, bytes: ifcBytes, flag: true, write: st => saveAs(st, ifc), label: 'IFC met de flag, Opslaan als over het eigen pad' },
+    ];
+    for (const c of cases) {
+      writeFileSync(c.file, c.bytes);
+      const st = app(c.flag);
+      await open(st, c.file);
+      const id = st.getState().activeDocumentId;
+      const task = st.getState().tasks[0].id;
+      const tracker = new RecoveryDeltaTracker();
+      st.getState().updateTask(task, { name: 'Stand van de herstelset' });
+      assert.equal(await tick(st, tracker), true);
+      st.getState().updateTask(task, { name: 'Laatste opslag' });
+      stopAfterPlacement(c.file);
+      await c.write(st);
+      ipc.faults.onCall = null;
+      assert(!readFileSync(c.file).equals(c.bytes), `${c.label}: de opslag plaatste het bestand`);
+      assert(named(c.file, 'Laatste opslag'), `${c.label}: het bestand heeft de laatste stand`);
+      assert.deepEqual((manifest().documents as { id: string; savedAfter?: { path: string }[] }[])
+        .find(d => d.id === id)?.savedAfter?.map(m => m.path), [c.file], `${c.label}: het manifest noemde de opslag vóór het plaatsen`);
+      const { r, loaded } = await restart();
+      assert.deepEqual(loaded.docs.map(d => d.id), [], `${c.label}: herstel biedt de oudere stand niet aan`);
+      assert.deepEqual(loaded.superseded?.map(x => [x.doc.id, x.path]), [[id, c.file]]);
+      assert.equal(taskName(r, task), undefined);
+      const next = app();
+      next.getState().addTask({ name: 'Volgende sessie' });
+      await tick(next);
+      assert.equal((manifest().documents as { id: string }[]).some(d => d.id === id), false, `${c.label}: de oude stand verdwijnt bij de volgende ronde`);
+      await clearRecovery();
+      console.log(`OK ${c.label}: onderbroken na het plaatsen, herstel biedt de oudere stand niet aan`);
+    }
+
+    writeFileSync(ifc, ifcBytes);
+    const first = app();
+    await open(first, ifc);
+    const firstId = first.getState().activeDocumentId;
+    first.getState().updateTask(first.getState().tasks[0].id, { name: 'Eerste herstelpunt' });
+    let reached!: () => void, resume!: () => void;
+    const paused = new Promise<void>(r => { reached = r; });
+    const resumed = new Promise<void>(r => { resume = r; });
+    intercept(async (cmd, args) => {
+      if (cmd === 'plugin:fs|rename' && args.newPath === manifestPath) { reached(); await resumed; }
+    });
+    const firstRound = tick(first);
+    await paused;
+    const placedDuringRound = new Uint8Array([...ifcBytes, 10]);
+    await precomputeSha256(placedDuringRound);
+    const marking = markSaveBeforePlacement(firstId, captureRecoveryState(), { kind: 'path', path: ifc }, placedDuringRound);
+    await new Promise(r => setImmediate(r));
+    resume();
+    assert.equal(await firstRound, true);
+    await marking;
+    intercept(null);
+    writeFileSync(ifc, placedDuringRound);
+    const duringFirst = await loadRecovery();
+    assert.deepEqual(duringFirst.docs.map(d => d.id), [], 'een opslag tijdens de eerste herstelronde van het document staat in het manifest');
+    assert.deepEqual(duringFirst.superseded?.map(x => x.doc.id), [firstId]);
+    await clearRecovery();
+    console.log('OK een opslag tijdens de ronde die de eerste stand van het document vastlegt, houdt haar merkteken');
+
+    writeFileSync(ifc, ifcBytes);
+    const failing = app();
+    await open(failing, ifc);
+    const failingId = failing.getState().activeDocumentId;
+    const failingTask = failing.getState().tasks[0].id;
+    const failingTracker = new RecoveryDeltaTracker();
+    failing.getState().updateTask(failingTask, { name: 'Stand A' });
+    assert.equal(await tick(failing, failingTracker), true);
+    failing.getState().updateTask(failingTask, { name: 'Opslag B' });
+    assert.equal(await save(failing), true);
+    failing.getState().updateTask(failingTask, { name: 'Ronde die mislukt' });
+    intercept((cmd, args) => {
+      if (cmd === 'plugin:fs|rename' && args.newPath === manifestPath) throw new Error('Schijf vol');
+    });
+    await assert.rejects(tick(failing, failingTracker));
+    intercept(null);
+    const savedC = new Uint8Array([...readFileSync(ifc), 10]);
+    await markSaveBeforePlacement(failingId, captureRecoveryState(), { kind: 'path', path: ifc }, savedC);
+    const afterFailure = await loadRecovery();
+    assert.deepEqual(afterFailure.docs.map(d => d.id), [], 'een mislukte herstelronde laat het merkteken van de vorige opslag staan');
+    assert.deepEqual(afterFailure.superseded?.map(x => x.doc.id), [failingId]);
+    await clearRecovery();
+    console.log('OK een mislukte manifestschrijf houdt de merktekens van eerdere opslagen');
+
+    writeFileSync(ifc, ifcBytes);
+    const closing = app();
+    await open(closing, ifc);
+    const closingTask = closing.getState().tasks[0].id;
+    const closingTracker = new RecoveryDeltaTracker();
+    closing.getState().updateTask(closingTask, { name: 'Voor het sluiten' });
+    assert.equal(await tick(closing, closingTracker), true);
+    closing.getState().updateTask(closingTask, { name: 'Opgeslagen en gesloten' });
+    assert.equal(await save(closing), true);
+    assert.equal(closing.getState().closeDocument(closing.getState().activeDocumentId), true);
+    assert.equal(await tick(closing, closingTracker), true);
+    assert.deepEqual([await tick(closing, closingTracker), await tick(closing, closingTracker)], [false, false],
+      'na het sluiten van een opgeslagen document schrijft een ronde zonder verschil het manifest niet opnieuw');
+    await clearRecovery();
+    console.log('OK het merkteken van een gesloten document vraagt geen nieuwe manifestschrijf');
+
+    writeFileSync(ifc, ifcBytes);
+    writeFileSync(plan, planBytes);
+    const two = app();
+    await open(two, ifc);
+    const savedId = two.getState().activeDocumentId;
+    const savedTask = two.getState().tasks[0].id;
+    two.getState().updateTask(savedTask, { name: 'Herstelpunt van het bewaarde bestand' });
+    await open(two, plan);
+    const heldId = two.getState().activeDocumentId;
+    two.getState().updateTask(two.getState().tasks[0].id, { name: 'Uitgestelde planning' });
+    assert.equal(await tick(two), true);
+    two.getState().switchDocument(savedId);
+    two.getState().updateTask(savedTask, { name: 'Opgeslagen vóór de uitval' });
+    assert.equal(await save(two), true);
+    const escaped = await loadRecovery();
+    assert.deepEqual(escaped.docs.map(d => d.id), [heldId]);
+    assert.deepEqual(escaped.superseded?.map(x => x.doc.id), [savedId]);
+    await holdRecoveryForLater();
+    const reopened = app();
+    await open(reopened, ifc);
+    reopened.getState().updateTask(reopened.getState().tasks[0].id, { name: 'Later opnieuw opgeslagen' });
+    assert.equal(await save(reopened), true);
+    await clearOwnRecovery();
+    const later = await loadRecovery();
+    assert.deepEqual(later.docs.map(d => d.id), [heldId], 'Escape houdt de andere planning vast; de vervangen stand komt niet terug');
+    assert.equal(later.superseded, undefined);
+    await clearRecovery();
+    console.log('OK een vervangen stand verdwijnt ook als de planner het herstel uitstelt');
+
+    writeFileSync(ifc, ifcBytes);
+    const s2 = app();
+    await open(s2, ifc);
+    const task2 = s2.getState().tasks[0].id;
+    const tracker2 = new RecoveryDeltaTracker();
+    s2.getState().updateTask(task2, { name: 'Stand van de herstelset' });
+    await tick(s2, tracker2);
+    s2.getState().updateTask(task2, { name: 'Niet geplaatst' });
+    ipc.faults.onCall = (_command, path) => {
+      if (path?.startsWith(dir) && manifest().documents[0].savedAfter) throw new Error('Het proces is gestopt.');
+    };
+    await save(s2);
+    ipc.faults.onCall = null;
+    assert.equal(named(ifc, 'Niet geplaatst'), false);
+    const unplaced = await restart();
+    assert.equal(taskName(unplaced.r, task2), 'Stand van de herstelset', 'zonder plaatsing is de herstelset nieuwer dan het bestand');
+    assert.equal(unplaced.r.getState().isDirty, true);
+    assert.equal(saveTargetRef(unplaced.r.getState())?.kind, 'path');
+    console.log('OK onderbroken vóór het plaatsen: herstel biedt de herstelset aan, met het eigen doel');
+
+    assert.equal(await save(s2), true);
+    assert(manifest().documents[0].savedAfter);
+    s2.getState().undo();
+    assert.equal(taskName(s2, task2), 'Stand van de herstelset');
+    assert.equal(await tick(s2, tracker2), true, 'een ronde na de opslag schrijft het manifest, ook zonder ander verschil');
+    assert.equal(manifest().documents[0].savedAfter, undefined);
+    const undone = await restart();
+    assert.equal(taskName(undone.r, task2), 'Stand van de herstelset', 'ongedaan maken na de opslag blijft herstelbaar');
+    console.log('OK een ronde na de opslag haalt het merkteken weg, ook na ongedaan maken');
+
+    s2.getState().updateTask(task2, { name: 'Na de opslag verder' });
+    const calls = ipc.calls.length;
+    assert.equal(await save(s2), true);
+    const during = ipc.calls.slice(calls).map(c => c.command);
+    s2.getState().updateTask(task2, { name: 'Weer gewijzigd' });
+    await tick(s2, tracker2);
+    const plain = app();
+    writeFileSync(join(dir, 'los.ifc'), ifcBytes);
+    await open(plain, join(dir, 'los.ifc'));
+    plain.getState().updateTask(plain.getState().tasks[0].id, { name: 'Zonder herstelset' });
+    const plainCalls = ipc.calls.length;
+    assert.equal(await save(plain), true);
+    const without = ipc.calls.slice(plainCalls).map(c => c.command);
+    assert.equal(during.length - without.length, 4, `vier aanroepen extra: ${during.join(', ')} tegen ${without.join(', ')}`);
+    console.log('OK een opslag met een herstelset doet vier bestandsaanroepen extra, zonder herstelset geen');
+    await clearRecovery();
   } finally { ipc.dispose(); }
 
-  await saveFeatureFlags(flags);
   class BrowserHandle {
     constructor(readonly name: string, readonly path: string) {}
     async getFile() { return new File([new Uint8Array(readFileSync(this.path))], this.name); }

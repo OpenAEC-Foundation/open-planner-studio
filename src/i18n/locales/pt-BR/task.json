@@ -8,7 +8,6 @@
     "from": "De",
     "to": "Até",
     "days": "Dias",
-    "unitsPerDay": "Esforço (unid./dia)",
     "hoursPerDayCol": "Horas/dia",
     "actual": "Real (h)",
     "hoursTotal": "Horas",
@@ -17,7 +16,8 @@
     "lastPhaseHint": "A última fase vai até o término da tarefa.",
     "noDays": "Esta tarefa não tem dias úteis.",
     "hint": "A distribuição altera somente as horas por dia desta atribuição; as datas e interrupções da tarefa permanecem como estão. Uma fase com esforço 0 permanece dentro da duração da tarefa.",
-    "release": "Liberar distribuição"
+    "release": "Liberar distribuição",
+    "unitsPerDay": "Esforço (unid./dia)"
   },
   "durationType": {
     "WORKTIME": "Tempo de trabalho",
@@ -62,7 +62,6 @@
       "assignmentId": "ID da atribuição",
       "assignmentResourceId": "ID do recurso da atribuição",
       "assignmentTaskId": "ID da tarefa da atribuição",
-      "assignmentUnits": "Unidades de atribuição por dia",
       "calendar": "Calendário",
       "childIds": "IDs das tarefas subordinadas",
       "color": "Cor",
@@ -133,10 +132,11 @@
       "workWindowFinish": "Término da janela de trabalho",
       "workWindowStart": "Início da janela de trabalho",
       "workRule": "Tipo de tarefa",
-      "assignmentPlannedUnits": "Unidades planejadas por dia",
+      "assignmentPlannedUnits": "Unidades planejadas",
       "assignmentPlannedWork": "Trabalho previsto (horas)",
       "assignmentActualWork": "Trabalho real (horas)",
-      "assignmentRemainingWork": "Trabalho restante (horas)"
+      "assignmentRemainingWork": "Trabalho restante (horas)",
+      "assignmentUnits": "Unidades de atribuição por dia"
     },
     "category": {
       "task": "Tarefa",
@@ -186,6 +186,7 @@
       "calendarNotFound": "O calendário escolhido não existe.",
       "calendarHours": "O calendário desta tarefa não tem horas de trabalho por dia.",
       "durationConversionNotExact": "Esta duração não pode ser convertida para a outra unidade neste calendário.",
+      "durationConversionNeedsCalculation": "Calcule o planejamento primeiro (F5): a conversão depende de onde a tarefa está.",
       "fixedWorkIsHours": "Uma tarefa com trabalho fixo sempre usa a medida em horas.",
       "milestoneRequired": "Este campo se aplica apenas a marcos.",
       "milestoneUnavailable": "Uma tarefa de resumo com subtarefas não pode se tornar um marco.",
@@ -211,7 +212,7 @@
       "assignmentDuplicateResource": "Este recurso já está atribuído à tarefa.",
       "assignmentDuplicateId": "Esta atribuição ocorre mais de uma vez.",
       "assignmentIdentity": "Esta atribuição pertence a outro recurso.",
-      "assignmentUnits": "Insira as unidades por dia como um número maior que 0.",
+      "assignmentUnits": "Insira as unidades como um número maior que 0.",
       "assignmentWork": "Insira o trabalho restante em horas como um número maior que 0 (nome: horas; …).",
       "assignmentCurve": "Escolha uma curva de carga conhecida.",
       "assignmentCostResource": "Um recurso de custo só tem um valor: sem unidades, curva ou trabalho.",
@@ -353,6 +354,7 @@
     "hours": "Horas",
     "invalid": "Digite um número de dias ou horas, por exemplo 2,5d ou 12h.",
     "conversionNotExact": "{{value}} não pode ser convertido para a outra unidade neste calendário. A unidade não foi alterada.",
+    "calculateFirst": "Calcule o planejamento primeiro (F5): a conversão depende de onde a tarefa está.",
     "unitInfo": "A unidade escolhida pertence a esta tarefa. Os dias contam dias úteis; as horas contam horas de trabalho no calendário. Outro calendário não altera a unidade nem a duração inserida, mas pode alterar a data de término."
   },
   "dialog": {
@@ -520,7 +522,6 @@
       "resource": "Recurso",
       "add": "Atribuir recurso",
       "remove": "Remover",
-      "unitsPerDay": "Unid./dia",
       "units": "Unidades",
       "curve": "Curva",
       "amount": "Valor",
@@ -546,7 +547,8 @@
       "workDeviatesLine": "{{name}}: {{stored}}h (unidades × duração restante: {{derived}}h)",
       "workDeviatesFollowsDuration": "O aplicativo não altera isso sozinho. Se você alterar a duração, o aplicativo substitui este trabalho por unidades × nova duração. Você recebe então um aviso; Ctrl+Z desfaz a alteração.",
       "workDeviatesKeepsWork": "O aplicativo não altera isso sozinho. Se você alterar a duração, este trabalho permanece e o aplicativo ajusta as unidades.",
-      "locked": "Protegido pelo tipo de tarefa {{rule}}"
+      "locked": "Protegido pelo tipo de tarefa {{rule}}",
+      "unitsPerDay": "Unid./dia"
     },
     "notes": {
       "title": "Notas",
@@ -705,6 +707,7 @@
     "sourceMissing": "origem não carregada — reimporte para atualizar",
     "pickTaskFirst": "Selecione uma única tarefa para adicionar uma relação externa.",
     "refreshedToast": "{{refreshed}} âncora(s) atualizada(s), {{missing}} desatualizada(s)",
+    "lastRibbonRefresh": "Última atualização pela faixa de opções",
     "noSourcesToast": "Nenhuma fonte externa atualizável (caminho do arquivo ausente).",
     "notAvailableWeb": "A leitura de arquivos de origem só é possível no aplicativo para desktop; use a alternativa manual.",
     "source": "Origem",

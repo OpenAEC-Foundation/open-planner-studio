@@ -1,11 +1,6 @@
 {
   "title": "Bericht",
   "summary": "Übersicht",
-  "tasks": "Vorgänge:",
-  "leafTasks": "Blattvorgänge:",
-  "critical": "Kritisch:",
-  "relations": "Beziehungen:",
-  "settings": "Einstellungen",
   "paper": "Papier:",
   "orientation": "Orientierung:",
   "landscape": "Querformat",
@@ -15,23 +10,13 @@
   "showDependencies": "Abhängigkeiten",
   "showWeekends": "Wochenenden",
   "showLegend": "Legende",
-  "showTaskNames": "Vorgangsnamen auf Balken",
-  "showCompletion": "Fertigstellung anzeigen",
-  "truncateTaskNames": "Vorgangsnamen kürzen",
   "taskNameColumnWidthHint": "Die Namensspalte passt sich dem längsten Vorgangsnamen an",
   "showBaselineOverlay": "Baseline-Overlay anzeigen",
-  "autoFit": "Automatisch an Papier anpassen",
-  "zoom": "Zoom:",
   "repeatHeader": "Kopfzeile auf jeder Seite wiederholen",
   "repeatFooter": "Fußzeile auf jeder Seite wiederholen",
   "reportFontFamilyLabel": "Schriftart:",
   "timelineColumns_one": "{{count}} Seite",
   "timelineColumns_other": "{{count}} Seiten",
-  "company": "Unternehmen:",
-  "companyPlaceholder": "Unternehmensname",
-  "author": "Autor:",
-  "print": "Drucken...",
-  "exportPDF": "PDF exportieren",
   "fileSuffix": {
     "gantt": "Terminplan",
     "resourceGantt": "Ressourcendiagramm",
@@ -62,11 +47,11 @@
     "completion": "Abgeschlossen",
     "relationStyle": "Maßgebend / nicht maßgebend",
     "categoriesMore_one": "… und {{count}} weitere Kategorie",
-    "categoriesMore_other": "… und {{count}} weitere Kategorien"
+    "categoriesMore_other": "… und {{count}} weitere Kategorien",
+    "wbsLevel": "PSP-Ebene {{level}}"
   },
   "tableHeaders": {
     "wbs": "PSP",
-    "unitsPerDay": "Einh./T",
     "curve": "Kurve",
     "taskName": "Vorgangsname",
     "start": "Anfang",
@@ -91,6 +76,7 @@
   },
   "variance": {
     "title": "Variance-Bericht",
+    "withBaseline": "Variance-Bericht — {{name}}",
     "baselineStart": "Baseline-Anfang",
     "baselineFinish": "Baseline-Ende",
     "currentStart": "Aktueller Anfang",
@@ -104,7 +90,8 @@
     "status_new": "Neu",
     "status_dropped": "Entfallen",
     "noBaseline": "Keine aktive Baseline — speichern Sie eine Baseline oder legen Sie eine als aktiv fest.",
-    "projectEndDelta": "Projektende: {{delta}} Arbeitstage",
+    "projectEndDelta_one": "Projektende: {{delta}} Arbeitstag",
+    "projectEndDelta_other": "Projektende: {{delta}} Arbeitstage",
     "total": "Vorgänge",
     "lateCount": "Später",
     "earlyCount": "Früher"
@@ -140,15 +127,14 @@
   "statusLine_statusDate": "Statusdatumslinie",
   "statusLine_progress": "Fortschrittslinie",
   "statusLineHint": "Legen Sie zuerst ein Statusdatum fest",
-  "followView": "Ansicht folgen (Filter, Gruppierung, Sortierung)",
   "statusDateLabel": "Statusdatum",
   "progressDateLabel": "Fortschrittsdatum",
   "resourceGantt": {
     "pageBreakPerResource": "Jede Ressource auf einer neuen Seite",
     "includeUnassigned": "Vorgänge ohne Ressource einbeziehen",
     "groupByType": "Nach Ressourcentyp gruppieren",
-    "showAssignmentColumns": "Einheiten/Tag und Kurve anzeigen",
-    "columnsDropped": "Die Spalten Einh./T und Kurve wurden weggelassen: die Tabelle ließ zu wenig Platz für die Zeitachse. Mehr Platz geben ein größeres Papier oder Querformat, eine kleinere Schriftgröße oder eine schmalere Tabelle.",
+    "showAssignmentColumns": "Spalten {{units}} und {{curve}} anzeigen",
+    "columnsDropped": "Die Spalten {{units}} und {{curve}} wurden weggelassen: die Tabelle ließ zu wenig Platz für die Zeitachse. Mehr Platz geben ein größeres Papier oder Querformat, eine kleinere Schriftgröße oder eine schmalere Tabelle.",
     "emptyPeriod": "Keine Vorgänge im eigenen Zeitraum — wählen Sie andere Daten oder schalten Sie Eigener Zeitraum aus.",
     "outsidePeriod": "Außerhalb des Zeitraums:",
     "empty": "Keine Ressourcenzuweisungen — weisen Sie zuerst Ressourcen zu Vorgängen zu.",
@@ -380,7 +366,6 @@
     "resourceAssignments": {
       "title": "Ressourcenzuweisungen",
       "resource": "Ressource",
-      "units": "Einh./Tag",
       "resources": "Ressourcen",
       "assignments": "Zuweisungen",
       "unassigned": "Vorgänge ohne Ressource",
@@ -400,7 +385,10 @@
       "elements": "PSP-Elemente",
       "activitiesLabel": "Vorgänge",
       "levelSubtitle": "Bis Ebene {{level}}",
-      "empty": "Keine PSP-Elemente."
+      "empty": "Keine PSP-Elemente.",
+      "plannedCost": "Geplante Kosten",
+      "incompleteCost": "* Tarif oder Betrag fehlt. Nur bekannte Kosten wurden addiert.",
+      "unavailableHours": "† Die Stunden der Zuweisungen konnten nicht berechnet werden. Nur bekannte Kosten wurden addiert."
     },
     "progressCurve": {
       "title": "Fortschrittskurve",
@@ -638,14 +626,28 @@
       "gridPages_other": "{{count}} Seiten: {{cols}} nebeneinander, {{rows}} untereinander"
     },
     "headerFooter": {
-      "company": "Firmenname in der Kopfzeile",
-      "companyHint": "Nur für diesen Bericht. Die Projektdaten bleiben gleich.",
+      "company": "Unternehmen",
       "author": "Autor (aus dem Projekt)",
       "repeat": "Auf jeder Seite",
       "summaryEvery": "Kopf- und Fußzeile auf jeder Seite",
       "summaryHeaderOnly": "Kopfzeile auf jeder Seite, Fußzeile einmal",
       "summaryFooterOnly": "Fußzeile auf jeder Seite, Kopfzeile einmal",
-      "summaryOnce": "Kopf- und Fußzeile einmal"
+      "summaryOnce": "Kopf- und Fußzeile einmal",
+      "contact": "Kontaktdaten",
+      "logo": "Logo",
+      "logoPosition": "Position des Logos",
+      "logoPositions": {
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "logoSize": "Größe des Logos",
+      "logoSizes": {
+        "small": "Klein",
+        "medium": "Mittel",
+        "large": "Groß"
+      },
+      "houseStyleHint": "Firma, Logo und Kontaktdaten stammen aus dem Projekt.",
+      "editHouseStyle": "Corporate Design bearbeiten"
     },
     "export": {
       "button": "PDF exportieren",

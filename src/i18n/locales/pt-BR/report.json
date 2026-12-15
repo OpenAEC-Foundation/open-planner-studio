@@ -1,11 +1,6 @@
 {
   "title": "Relatório",
   "summary": "Resumo",
-  "tasks": "Tarefas:",
-  "leafTasks": "Tarefas folha:",
-  "critical": "Críticas:",
-  "relations": "Relações:",
-  "settings": "Configurações",
   "paper": "Papel:",
   "orientation": "Orientação:",
   "landscape": "Paisagem",
@@ -15,24 +10,14 @@
   "showDependencies": "Dependências",
   "showWeekends": "Fins de semana",
   "showLegend": "Legenda",
-  "showTaskNames": "Nomes de tarefas nas barras",
-  "showCompletion": "Mostrar conclusão",
-  "truncateTaskNames": "Truncar nomes de tarefas",
   "taskNameColumnWidthHint": "A coluna de nome se ajusta ao nome de tarefa mais longo",
   "showBaselineOverlay": "Mostrar sobreposição da linha de base",
-  "autoFit": "Ajustar ao papel automaticamente",
-  "zoom": "Zoom:",
   "repeatHeader": "Repetir cabeçalho em cada página",
   "repeatFooter": "Repetir rodapé em cada página",
   "reportFontFamilyLabel": "Fonte:",
   "timelineColumns_one": "{{count}} página",
   "timelineColumns_many": "{{count}} páginas",
   "timelineColumns_other": "{{count}} páginas",
-  "company": "Empresa:",
-  "companyPlaceholder": "Nome da empresa",
-  "author": "Autor:",
-  "print": "Imprimir...",
-  "exportPDF": "Exportar PDF",
   "fileSuffix": {
     "gantt": "cronograma",
     "resourceGantt": "diagrama-de-recursos",
@@ -64,17 +49,18 @@
     "relationStyle": "Determinante / não determinante",
     "categoriesMore_one": "… e mais {{count}} categoria",
     "categoriesMore_many": "… e mais {{count}} categorias",
-    "categoriesMore_other": "… e mais {{count}} categorias"
+    "categoriesMore_other": "… e mais {{count}} categorias",
+    "wbsLevel": "Nível EAP {{level}}"
   },
   "tableHeaders": {
     "wbs": "EAP",
-    "unitsPerDay": "Unid./d",
     "curve": "Curva",
     "taskName": "Nome da tarefa",
     "start": "Início",
     "end": "Término",
     "duration": "Duração",
-    "completion": "Progresso"
+    "completion": "Progresso",
+    "unitsPerDay": "Unid./d"
   },
   "reportType": {
     "label": "Tipo de relatório",
@@ -93,6 +79,7 @@
   },
   "variance": {
     "title": "Relatório de variação",
+    "withBaseline": "Relatório de variação — {{name}}",
     "baselineStart": "Início da linha de base",
     "baselineFinish": "Término da linha de base",
     "currentStart": "Início atual",
@@ -106,7 +93,9 @@
     "status_new": "Nova",
     "status_dropped": "Excluída",
     "noBaseline": "Sem linha de base ativa — salve uma linha de base ou defina uma como ativa.",
-    "projectEndDelta": "Término do projeto: {{delta}} dias úteis",
+    "projectEndDelta_one": "Término do projeto: {{delta}} dia útil",
+    "projectEndDelta_many": "Término do projeto: {{delta}} dias úteis",
+    "projectEndDelta_other": "Término do projeto: {{delta}} dias úteis",
     "total": "Tarefas",
     "lateCount": "Mais tarde",
     "earlyCount": "Mais cedo"
@@ -142,15 +131,14 @@
   "statusLine_statusDate": "Linha da data de status",
   "statusLine_progress": "Linha de progresso",
   "statusLineHint": "Defina primeiro uma data de status",
-  "followView": "Seguir o modo de exibição (filtro, agrupamento, classificação)",
   "statusDateLabel": "Data de status",
   "progressDateLabel": "Data de progresso",
   "resourceGantt": {
     "pageBreakPerResource": "Cada recurso em uma nova página",
     "includeUnassigned": "Incluir tarefas sem recurso",
     "groupByType": "Agrupar por tipo de recurso",
-    "showAssignmentColumns": "Mostrar unidades/dia e curva",
-    "columnsDropped": "As colunas Unid./d e Curva foram omitidas: a tabela deixava pouco espaço para o eixo do tempo. Um papel maior ou a orientação paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
+    "showAssignmentColumns": "Mostrar as colunas {{units}} e {{curve}}",
+    "columnsDropped": "As colunas {{units}} e {{curve}} foram omitidas: a tabela deixava pouco espaço para o eixo do tempo. Um papel maior ou a orientação paisagem, uma fonte menor ou uma tabela mais estreita dão mais espaço.",
     "emptyPeriod": "Nenhuma tarefa no período personalizado — escolha outras datas ou desative Período personalizado.",
     "outsidePeriod": "Fora do período:",
     "empty": "Sem atribuições de recursos — atribua primeiro recursos às tarefas.",
@@ -382,11 +370,11 @@
     "resourceAssignments": {
       "title": "Atribuições de recursos",
       "resource": "Recurso",
-      "units": "Unid./dia",
       "resources": "Recursos",
       "assignments": "Atribuições",
       "unassigned": "Tarefas sem recurso",
-      "empty": "Não há atribuições."
+      "empty": "Não há atribuições.",
+      "units": "Unid./dia"
     },
     "wbsSummary": {
       "title": "Resumo da EAP",
@@ -402,7 +390,10 @@
       "elements": "Elementos da EAP",
       "activitiesLabel": "Atividades",
       "levelSubtitle": "Até o nível {{level}}",
-      "empty": "Não há elementos da EAP."
+      "empty": "Não há elementos da EAP.",
+      "plannedCost": "Custo planejado",
+      "incompleteCost": "* Taxa ou valor ausente. Somente custos conhecidos foram somados.",
+      "unavailableHours": "† Não foi possível calcular as horas de atribuição. Somente custos conhecidos foram somados."
     },
     "progressCurve": {
       "title": "Curva de progresso",
@@ -661,14 +652,29 @@
       "gridPages_other": "{{count}} páginas: {{cols}} lado a lado, {{rows}} na vertical"
     },
     "headerFooter": {
-      "company": "Nome da empresa no cabeçalho",
-      "companyHint": "Somente para este relatório. Os dados do projeto continuam os mesmos.",
+      "company": "Empresa",
       "author": "Autor (do projeto)",
       "repeat": "Em cada página",
       "summaryEvery": "Cabeçalho e rodapé em cada página",
       "summaryHeaderOnly": "Cabeçalho em cada página, rodapé uma vez",
       "summaryFooterOnly": "Rodapé em cada página, cabeçalho uma vez",
-      "summaryOnce": "Cabeçalho e rodapé uma vez"
+      "summaryOnce": "Cabeçalho e rodapé uma vez",
+      "contact": "Dados de contato",
+      "logo": "Logotipo",
+      "logoPosition": "Posição do logotipo",
+      "logoPositions": {
+        "left": "Esquerda",
+        "right": "Direita"
+      },
+      "logoSize": "Tamanho do logotipo",
+      "logoSizes": {
+        "small": "Pequeno",
+        "medium": "Médio",
+        "large": "Grande"
+      },
+      "houseStyleHint": "Empresa, logotipo e dados de contato vêm do projeto.",
+      "editHouseStyle": "Editar identidade visual",
+      "companyHint": "Somente para este relatório. Os dados do projeto continuam os mesmos."
     },
     "export": {
       "button": "Exportar PDF",
@@ -756,5 +762,21 @@
       "mm": "{{width}} × {{height}} mm",
       "in": "{{width}} × {{height}} pol"
     }
-  }
+  },
+  "tasks": "Tarefas:",
+  "leafTasks": "Tarefas folha:",
+  "critical": "Críticas:",
+  "relations": "Relações:",
+  "settings": "Configurações",
+  "showTaskNames": "Nomes de tarefas nas barras",
+  "showCompletion": "Mostrar conclusão",
+  "truncateTaskNames": "Truncar nomes de tarefas",
+  "autoFit": "Ajustar ao papel automaticamente",
+  "zoom": "Zoom:",
+  "company": "Empresa:",
+  "companyPlaceholder": "Nome da empresa",
+  "author": "Autor:",
+  "print": "Imprimir...",
+  "exportPDF": "Exportar PDF",
+  "followView": "Seguir o modo de exibição (filtro, agrupamento, classificação)"
 }

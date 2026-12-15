@@ -60,13 +60,12 @@ onder het slot de inhouds- en bronidentiteit, de momentopname en het rekenen via
 (de opslagworker, `compute` van `useAutoSave`), daarna de doelcontrole (fixronde 1 van #1027: ná het rekenen, zodat een
 gebouwmodel dat intussen op het doel verscheen niet overschreven wordt), de laatste controle in de schrijflaag en het
 vastleggen. Typt de planner tijdens de ronde, dan schrijft ze de momentopname en blijft het document gewijzigd; een
-workerfout is een mislukte ronde met `ifcSaveWorkerFailed`, zonder terugval. Een IFCX-document (flag `ifcx`, #804 F3-4:
+workerfout is een mislukte ronde met `ifcSaveWorkerFailed`, zonder terugval. Een IFCX-document (#804 F3-4:
 `fileFormat` uit de lezer, regel F) schrijft Automatisch opslaan als IFCX, alleen in de opslagworker, langs dezelfde
 ronde (`documentSaveCompute` zet `format: 'ifcx'` op de writer-job; besluit van de technisch eigenaar, 25 november 2026).
-De ronde legt formaat en flag vast waar ze de schrijfinvoer vastlegt; een wissel geldt vanaf de volgende ronde. Een
+De ronde legt het formaat vast waar ze de schrijfinvoer vastlegt. Een
 nieuwe ronde start niet zolang de vorige loopt: de controller in `actualAutoSave.ts` werkt serieel en zet bij een tik
-tijdens een ronde hooguit één vervolgronde klaar (`check-ifcx-app.ts`). Met de flag uit schrijft een IFCX-document niet
-naar zijn bestand (één melding `ifcx.flagOff` per document). Het crashherstel bewaart een STEP-momentopname met het pad en
+tijdens een ronde hooguit één vervolgronde klaar (`check-ifcx-app.ts`). Het crashherstel bewaart een STEP-momentopname met het pad en
 in het manifest het kenmerk `ifcx` met de bekende versie van het doel (`recoveryIfcx.ts`); na herstel is het weer een
 IFCX-document en bewaakt de bekende versie de eerste opslag. Een weigering van de kern (`IfcxWriteRefusedError`) is de
 melding `ifcx.writeRefused`; dezelfde geweigerde inhoud rekent Automatisch opslaan niet opnieuw, na een wijziging wel. `markAutoSaveVersionSaved(id, savedSource, prepared?)` gebruikt dezelfde
@@ -120,6 +119,12 @@ via `flushRecoveryNow` tot de gepersisteerde basis van `runRecoveryTick` het noe
 slagen eerst de nieuwe bron en wist dan het veld; na mislukken alleen wissen. Herstel aanvaardt een bron met `sha256`
 of `pendingSha256` en neemt de gevonden versie. Een oudere app negeert het veld. Ctrl+S via de browserhandle roept
 het aan (stap 2, `tauri-ifc.md`); zonder vastgelegd manifest schrijft hij niet (1764).
+Knownbug 2424: Ctrl+S, Automatisch opslaan en Opslaan als naar het eigen pad op de desktop zetten vlak vóór het plaatsen `savedAfter`
+(pad, grootte, sha256) in de manifestregel van het document (`markSaveBeforePlacement` in `recoverySaveMarks.ts`,
+`recordSavedAfter`, vier bestandsaanroepen; de hash en het merkteken alleen als het manifest het document noemt of een herstelronde loopt, anders blijft de opslag zoals ze was). Een ronde die haar stand ná
+die opslag nam, schrijft het manifest zonder merkteken. Staan precies die bytes op het pad, dan laat `loadRecovery` het
+document weg (`superseded`) en meldt de start `notifications.recoverySavedAfter`. Keuzes en grenzen: ADR 1030; browser:
+knownbug 2931. Proef: de blokken na "versie 5" in `check-ifcx-herstel.ts`.
 #804 fase 2, PR 11 (#1198): de herstelsnapshot is precies die van main. Vindt de tracker een document geschikt (een
 bronverwijzing: flag aan, vreemd deel, bron niet ontbrekend), dan vraagt hij de Worker om een koppeling; `writeRecoverySnapshot`
 (`recoverySnapshotInput.ts`) legt dan vast wat de writer werkelijk uitgaf, als `snapshotIdentities` = `{ sha256, rows }`:

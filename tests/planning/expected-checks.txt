@@ -87,6 +87,7 @@ check-drag-duration-badge.ts matrix
 check-duration-cell-text.ts matrix
 check-duration-change-routes.ts matrix
 check-duration-measure.ts matrix
+check-duureenheid-omzetten.ts matrix
 check-duurweergave-dagen.ts matrix
 check-export-guard.ts matrix
 check-export-profile-hint.ts matrix
@@ -434,6 +435,7 @@ check-relation-rules.ts matrix
 check-relation-set-plan.ts matrix
 check-relation-step.ts matrix
 check-relations-panel-parity.ts matrix
+check-release-doc-end.ts matrix
 check-remaining-duration.ts matrix
 check-render-caches.ts matrix
 check-renderer-dateless.ts matrix

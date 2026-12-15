@@ -139,6 +139,7 @@ export function createDefaultUI(): UIState {
     pendingRelationAssign: null,
     showFeedbackDialog: false,
     feedbackEmail: '',
+    houseStyle: {},
     feedbackDraft: null,
     showStructureDialog: false,
     traceMode: 'off',
@@ -176,6 +177,7 @@ export function createDefaultUI(): UIState {
     showClassicViewControls: false,
     autoCalcCPM: false,
     autoFitColumns: false,
+    autoSaveByDefault: false,
     // Bouwmodus: default AAN = bouwgerichte defaults/framing.
     // App.tsx hydrateert bij opstart uit localStorage (loadConstructionMode).
     constructionMode: true,
@@ -204,6 +206,7 @@ export function createDefaultUI(): UIState {
     pendingSiteOpen: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
+    pendingVariantDownload: null,
     pendingPlanOnlyQuestion: null,
     pendingForeignChangesQuestion: null,
     foreignChangesQuestion: true,
@@ -353,7 +356,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat)) clearKnownTargetFingerprint(s);
+        if (!versionGuarded(flags, s.fileFormat, s.knownTargetFingerprint)) clearKnownTargetFingerprint(s);
         clearUnguardedDocumentMarkers(s, flags);
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';
@@ -405,11 +408,12 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
           // Optionele velden (detailregels, gidslink) alleen aanraken wanneer de nieuwe melding ze
           // werkelijk meebrengt, zodat een dedupe-update ze niet wist.
           if (n.detailLines !== undefined) existing.detailLines = [...n.detailLines];
-          if (n.helpArticleId !== undefined) existing.helpArticleId = n.helpArticleId;
+          if (Object.prototype.hasOwnProperty.call(n, 'helpArticleId')) existing.helpArticleId = n.helpArticleId;
           // Rekenprofielen: de serialiseerbare vervolgactie volgt dezelfde regel.
           if (n.action !== undefined) existing.action = { ...n.action };
           if (n.secondaryAction !== undefined) existing.secondaryAction = { ...n.secondaryAction };
           if (n.sticky !== undefined) existing.sticky = n.sticky;
+          if (n.durationMs !== undefined) existing.durationMs = n.durationMs;
           if (n.refusal !== undefined) existing.refusal = n.refusal;
           existing.detailKey = n.detailKey;
           existing.detailParams = n.detailParams;

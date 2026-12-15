@@ -1,11 +1,6 @@
 {
   "title": "Rapport",
   "summary": "Översikt",
-  "tasks": "Uppgifter:",
-  "leafTasks": "Lövuppgifter:",
-  "critical": "Kritisk:",
-  "relations": "Samband:",
-  "settings": "Inställningar",
   "paper": "Papper:",
   "orientation": "Orientering:",
   "landscape": "Liggande",
@@ -15,23 +10,13 @@
   "showDependencies": "Samband",
   "showWeekends": "Helger",
   "showLegend": "Förklaring",
-  "showTaskNames": "Uppgiftsnamn på staplar",
-  "showCompletion": "Visa slutförandegrad",
-  "truncateTaskNames": "Korta av uppgiftsnamn",
   "taskNameColumnWidthHint": "Namnkolumnen anpassar sig efter det längsta uppgiftsnamnet",
   "showBaselineOverlay": "Visa baslinjeöverlägg",
-  "autoFit": "Anpassa till papper",
-  "zoom": "Zoom:",
   "repeatHeader": "Upprepa sidhuvud på varje sida",
   "repeatFooter": "Upprepa sidfot på varje sida",
   "reportFontFamilyLabel": "Typsnitt:",
   "timelineColumns_one": "{{count}} sida",
   "timelineColumns_other": "{{count}} sidor",
-  "company": "Företag:",
-  "companyPlaceholder": "Företagsnamn",
-  "author": "Författare:",
-  "print": "Skriva ut...",
-  "exportPDF": "Exportera PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "resursdiagram",
@@ -62,11 +47,11 @@
     "completion": "Slutförd",
     "relationStyle": "Drivande samband / övriga",
     "categoriesMore_one": "… och {{count}} kategori till",
-    "categoriesMore_other": "… och {{count}} kategorier till"
+    "categoriesMore_other": "… och {{count}} kategorier till",
+    "wbsLevel": "WBS-nivå {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurva",
     "taskName": "Uppgiftsnamn",
     "start": "Start",
@@ -91,6 +76,7 @@
   },
   "variance": {
     "title": "Avvikelserapport",
+    "withBaseline": "Avvikelserapport — {{name}}",
     "baselineStart": "Baslinje start",
     "baselineFinish": "Baslinje slut",
     "currentStart": "Aktuell start",
@@ -104,7 +90,8 @@
     "status_new": "Ny",
     "status_dropped": "Bortfallen",
     "noBaseline": "Ingen aktiv baslinje — spara en baslinje eller välj en som aktiv.",
-    "projectEndDelta": "Projektslut: {{delta}} arbetsdagar",
+    "projectEndDelta_one": "Projektslut: {{delta}} arbetsdag",
+    "projectEndDelta_other": "Projektslut: {{delta}} arbetsdagar",
     "total": "Uppgifter",
     "lateCount": "Försenade",
     "earlyCount": "Tidigare"
@@ -140,15 +127,14 @@
   "statusLine_statusDate": "Rapportdatumlinje",
   "statusLine_progress": "Framdriftslinje",
   "statusLineHint": "Ange först ett rapportdatum",
-  "followView": "Följa vyn (filter, gruppering, sortering)",
   "statusDateLabel": "Rapportdatum",
   "progressDateLabel": "Rapportdatum",
   "resourceGantt": {
     "pageBreakPerResource": "Varje resurs på en ny sida",
     "includeUnassigned": "Ta med uppgifter utan resurs",
     "groupByType": "Gruppera efter resurstyp",
-    "showAssignmentColumns": "Visa enh./d och kurva",
-    "columnsDropped": "Kolumnerna Enh./d och Kurva är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
+    "showAssignmentColumns": "Visa kolumnerna {{units}} och {{curve}}",
+    "columnsDropped": "Kolumnerna {{units}} och {{curve}} är utelämnade: tabellen lämnade för lite utrymme för tidsaxeln. Mer utrymme ger större papper eller liggande läge, en mindre teckenstorlek eller en smalare tabell.",
     "emptyPeriod": "Inga uppgifter i den egna perioden — välj andra datum eller stäng av Egen period.",
     "outsidePeriod": "Utanför perioden:",
     "empty": "Inga resurstilldelningar — tilldela resurser till uppgifter först.",
@@ -380,7 +366,6 @@
     "resourceAssignments": {
       "title": "Resurstilldelningar",
       "resource": "Resurs",
-      "units": "Enh./dag",
       "resources": "Resurser",
       "assignments": "Tilldelningar",
       "unassigned": "Uppgifter utan resurs",
@@ -400,7 +385,10 @@
       "elements": "WBS-element",
       "activitiesLabel": "Uppgifter",
       "levelSubtitle": "Upp till nivå {{level}}",
-      "empty": "Inga WBS-element."
+      "empty": "Inga WBS-element.",
+      "plannedCost": "Planerad kostnad",
+      "incompleteCost": "* Standardkostnad eller belopp saknas. Endast kända kostnader har summerats.",
+      "unavailableHours": "† Arbetstimmar för tilldelningarna kunde inte beräknas. Endast kända kostnader har summerats."
     },
     "progressCurve": {
       "title": "Framdriftskurva",
@@ -638,14 +626,28 @@
       "gridPages_other": "{{count}} sidor: {{cols}} bredvid varandra, {{rows}} under varandra"
     },
     "headerFooter": {
-      "company": "Företagsnamn i sidhuvudet",
-      "companyHint": "Bara för den här rapporten. Projektuppgifterna förblir oförändrade.",
+      "company": "Företag",
       "author": "Författare (från projektet)",
       "repeat": "På varje sida",
       "summaryEvery": "Sidhuvud och sidfot på varje sida",
       "summaryHeaderOnly": "Sidhuvud på varje sida, sidfot en gång",
       "summaryFooterOnly": "Sidfot på varje sida, sidhuvud en gång",
-      "summaryOnce": "Sidhuvud och sidfot en gång"
+      "summaryOnce": "Sidhuvud och sidfot en gång",
+      "contact": "Kontaktuppgifter",
+      "logo": "Logotyp",
+      "logoPosition": "Logotypens plats",
+      "logoPositions": {
+        "left": "Vänster",
+        "right": "Höger"
+      },
+      "logoSize": "Logotypens storlek",
+      "logoSizes": {
+        "small": "Liten",
+        "medium": "Medel",
+        "large": "Stor"
+      },
+      "houseStyleHint": "Företag, logotyp och kontaktuppgifter kommer från projektet.",
+      "editHouseStyle": "Redigera grafisk profil"
     },
     "export": {
       "button": "Exportera PDF",

@@ -19,6 +19,8 @@ De routes naar *Handmatig*:
 - Vink *Handmatig gepland* aan in het paneel *Eigenschappen* (één taak).
 - Zet in de tabel de kolom *Handmatig gepland* onder *Planning* aan. Een lege cel betekent automatisch, ook als je plakt.
 
+Start, duur en einde van een handmatige taak blijven bij elkaar. Typ of plak je een ander einde, dan past de duur zich aan. Verander je de duur of de start, dan schuift het einde mee en blijft de duur gelijk.
+
 Weer automatisch: kies *Planning › Planningswijze › Automatisch*, of *Planningswijze › Automatisch plannen* in het contextmenu, of zet het vinkje uit. Na **Bereken** volgt de taak weer zijn relaties, constraints en kalender. Zijn start blijft het vertrekpunt, zijn duur bepaalt het einde.
 
 Een selectie omzetten is één stap: *Ongedaan maken* (Ctrl+Z) zet alle taken tegelijk terug.

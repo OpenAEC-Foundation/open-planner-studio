@@ -1,11 +1,6 @@
 {
   "title": "Izvješće",
   "summary": "Sažetak",
-  "tasks": "Zadaci:",
-  "leafTasks": "Listni zadaci:",
-  "critical": "Kritični:",
-  "relations": "Ovisnosti:",
-  "settings": "Postavke",
   "paper": "Papir:",
   "orientation": "Orijentacija:",
   "landscape": "Vodoravno",
@@ -15,24 +10,14 @@
   "showDependencies": "Ovisnosti",
   "showWeekends": "Vikendi",
   "showLegend": "Legenda",
-  "showTaskNames": "Nazivi zadataka na trakama",
-  "showCompletion": "Prikaži dovršenost",
-  "truncateTaskNames": "Skrati nazive zadataka",
   "taskNameColumnWidthHint": "Stupac naziva prilagođava se najdužem nazivu zadatka",
   "showBaselineOverlay": "Prikaži preklop temeljnog plana",
-  "autoFit": "Prilagodi papiru",
-  "zoom": "Zumiranje:",
   "repeatHeader": "Ponovi zaglavlje na svakoj stranici",
   "repeatFooter": "Ponovi podnožje na svakoj stranici",
   "reportFontFamilyLabel": "Font:",
   "timelineColumns_one": "{{count}} stranica",
   "timelineColumns_few": "{{count}} stranice",
   "timelineColumns_other": "{{count}} stranica",
-  "company": "Tvrtka:",
-  "companyPlaceholder": "Naziv tvrtke",
-  "author": "Autor:",
-  "print": "Ispiši...",
-  "exportPDF": "Izvezi PDF",
   "fileSuffix": {
     "gantt": "raspored",
     "resourceGantt": "dijagram-resursa",
@@ -64,11 +49,11 @@
     "relationStyle": "Odlučujuća / neodlučujuća ovisnost",
     "categoriesMore_one": "… i još {{count}} kategorija",
     "categoriesMore_few": "… i još {{count}} kategorije",
-    "categoriesMore_other": "… i još {{count}} kategorija"
+    "categoriesMore_other": "… i još {{count}} kategorija",
+    "wbsLevel": "WBS-razina {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jed./d",
     "curve": "Krivulja",
     "taskName": "Naziv zadatka",
     "start": "Početak",
@@ -93,6 +78,7 @@
   },
   "variance": {
     "title": "Izvješće o odstupanjima",
+    "withBaseline": "Izvješće o odstupanjima — {{name}}",
     "baselineStart": "Poč. temeljnog plana",
     "baselineFinish": "Završ. temeljnog plana",
     "currentStart": "Trenutačni početak",
@@ -106,7 +92,9 @@
     "status_new": "Novo",
     "status_dropped": "Uklonjeno",
     "noBaseline": "Nema aktivnog temeljnog plana — spremite temeljni plan ili ga postavite kao aktivan.",
-    "projectEndDelta": "Završetak projekta: {{delta}} radnih dana",
+    "projectEndDelta_one": "Datum završetka projekta: {{delta}} radni dan",
+    "projectEndDelta_few": "Datum završetka projekta: {{delta}} radna dana",
+    "projectEndDelta_other": "Datum završetka projekta: {{delta}} radnih dana",
     "total": "Zadaci",
     "lateCount": "Kasni",
     "earlyCount": "Ranije"
@@ -142,15 +130,14 @@
   "statusLine_statusDate": "Linija datuma stanja",
   "statusLine_progress": "Linija napretka",
   "statusLineHint": "Najprije postavite datum stanja",
-  "followView": "Prati prikaz (filtar, grupiranje, sortiranje)",
   "statusDateLabel": "Datum stanja",
   "progressDateLabel": "Datum stanja",
   "resourceGantt": {
     "pageBreakPerResource": "Svaki resurs na novoj stranici",
     "includeUnassigned": "Uključi zadatke bez resursa",
     "groupByType": "Grupiraj po vrsti resursa",
-    "showAssignmentColumns": "Prikaži jed./d i krivulju",
-    "columnsDropped": "Stupci Jed./d i Krivulja su izostavljeni: tablica je ostavila premalo mjesta za vremensku os. Veći papir ili vodoravna orijentacija, manja veličina slova ili uža tablica daju više prostora.",
+    "showAssignmentColumns": "Prikaži stupce {{units}} i {{curve}}",
+    "columnsDropped": "Stupci {{units}} i {{curve}} su izostavljeni: tablica je ostavila premalo mjesta za vremensku os. Veći papir ili vodoravna orijentacija, manja veličina slova ili uža tablica daju više prostora.",
     "emptyPeriod": "Nema zadataka u vlastitom razdoblju — odaberite druge datume ili isključite Vlastito razdoblje.",
     "outsidePeriod": "Izvan razdoblja:",
     "empty": "Nema dodjela resursa — najprije dodijelite resurse zadacima.",
@@ -382,7 +369,6 @@
     "resourceAssignments": {
       "title": "Dodjele resursa",
       "resource": "Resurs",
-      "units": "Jed./dan",
       "resources": "Resursi",
       "assignments": "Dodjele",
       "unassigned": "Zadaci bez resursa",
@@ -402,7 +388,10 @@
       "elements": "Elementi WBS-a",
       "activitiesLabel": "Zadaci",
       "levelSubtitle": "Zaključno s razinom {{level}}",
-      "empty": "Nema elemenata WBS-a."
+      "empty": "Nema elemenata WBS-a.",
+      "plannedCost": "Planirani trošak",
+      "incompleteCost": "* Standardna tarifa ili iznos nedostaje. Zbrojeni su samo poznati troškovi.",
+      "unavailableHours": "† Sati dodjele nisu se mogli izračunati. Zbrojeni su samo poznati troškovi."
     },
     "progressCurve": {
       "title": "Krivulja napretka",
@@ -661,14 +650,28 @@
       "gridPages_other": "{{count}} stranica: {{cols}} u širinu, {{rows}} u visinu"
     },
     "headerFooter": {
-      "company": "Naziv tvrtke u zaglavlju",
-      "companyHint": "Samo za ovo izvješće. Podaci o projektu ostaju isti.",
+      "company": "Tvrtka",
       "author": "Autor (iz projekta)",
       "repeat": "Na svakoj stranici",
       "summaryEvery": "Zaglavlje i podnožje na svakoj stranici",
       "summaryHeaderOnly": "Zaglavlje na svakoj stranici, podnožje jednom",
       "summaryFooterOnly": "Podnožje na svakoj stranici, zaglavlje jednom",
-      "summaryOnce": "Zaglavlje i podnožje jednom"
+      "summaryOnce": "Zaglavlje i podnožje jednom",
+      "contact": "Kontaktni podaci",
+      "logo": "Logotip",
+      "logoPosition": "Položaj logotipa",
+      "logoPositions": {
+        "left": "Lijevo",
+        "right": "Desno"
+      },
+      "logoSize": "Veličina logotipa",
+      "logoSizes": {
+        "small": "Mali",
+        "medium": "Srednji",
+        "large": "Veliki"
+      },
+      "houseStyleHint": "Tvrtka, logotip i kontaktni podaci dolaze iz projekta.",
+      "editHouseStyle": "Uredi korporativni identitet"
     },
     "export": {
       "button": "Izvezi PDF",

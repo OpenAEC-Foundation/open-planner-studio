@@ -1,11 +1,6 @@
 {
   "title": "Rapport",
   "summary": "Résumé",
-  "tasks": "Tâches :",
-  "leafTasks": "Tâches feuilles :",
-  "critical": "Critique :",
-  "relations": "Relations :",
-  "settings": "Paramètres",
   "paper": "Papier :",
   "orientation": "Orientation :",
   "landscape": "Paysage",
@@ -15,24 +10,14 @@
   "showDependencies": "Dépendances",
   "showWeekends": "Week-ends",
   "showLegend": "Légende",
-  "showTaskNames": "Noms des tâches sur les barres",
-  "showCompletion": "Afficher l'avancement",
-  "truncateTaskNames": "Tronquer les noms de tâches",
   "taskNameColumnWidthHint": "La colonne des noms s'adapte au nom de tâche le plus long",
   "showBaselineOverlay": "Afficher la superposition de référence",
-  "autoFit": "Ajustement automatique au papier",
-  "zoom": "Zoom :",
   "repeatHeader": "Répéter l'en-tête sur chaque page",
   "repeatFooter": "Répéter le pied de page sur chaque page",
   "reportFontFamilyLabel": "Police :",
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_many": "{{count}} pages",
   "timelineColumns_other": "{{count}} pages",
-  "company": "Entreprise :",
-  "companyPlaceholder": "Nom de l'entreprise",
-  "author": "Auteur :",
-  "print": "Imprimer...",
-  "exportPDF": "Exporter en PDF",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "diagramme-ressources",
@@ -64,11 +49,11 @@
     "relationStyle": "Déterminante / non déterminante",
     "categoriesMore_one": "… et {{count}} catégorie de plus",
     "categoriesMore_many": "… et {{count}} catégories de plus",
-    "categoriesMore_other": "… et {{count}} catégories de plus"
+    "categoriesMore_other": "… et {{count}} catégories de plus",
+    "wbsLevel": "Niveau WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Unités/j",
     "curve": "Courbe",
     "taskName": "Nom de la tâche",
     "start": "Début",
@@ -93,6 +78,7 @@
   },
   "variance": {
     "title": "Rapport de Variance",
+    "withBaseline": "Rapport de variance — {{name}}",
     "baselineStart": "Début de la référence",
     "baselineFinish": "Fin de la référence",
     "currentStart": "Début actuel",
@@ -106,7 +92,9 @@
     "status_new": "Nouvelle",
     "status_dropped": "Supprimée",
     "noBaseline": "Aucune référence active — enregistrez une référence ou définissez-en une comme active.",
-    "projectEndDelta": "Fin de projet : {{delta}} jours ouvrés",
+    "projectEndDelta_one": "Fin du projet : {{delta}} jour ouvré",
+    "projectEndDelta_many": "Fin du projet : {{delta}} de jours ouvrés",
+    "projectEndDelta_other": "Fin du projet : {{delta}} jours ouvrés",
     "total": "Tâches",
     "lateCount": "Plus tard",
     "earlyCount": "Plus tôt"
@@ -142,15 +130,14 @@
   "statusLine_statusDate": "Ligne de date d’état",
   "statusLine_progress": "Ligne d’avancement",
   "statusLineHint": "Définissez d’abord une date d’état",
-  "followView": "Suivre la vue (filtre, groupe, tri)",
   "statusDateLabel": "Date d’état",
   "progressDateLabel": "Date d’avancement",
   "resourceGantt": {
     "pageBreakPerResource": "Chaque ressource sur une nouvelle page",
     "includeUnassigned": "Inclure les tâches sans ressource",
     "groupByType": "Grouper par type de ressource",
-    "showAssignmentColumns": "Afficher unités/jour et courbe",
-    "columnsDropped": "Les colonnes Unités/j et Courbe ont été omises : le tableau ne laissait pas assez de place à l'axe du temps. Un papier plus grand ou en paysage, une police plus petite ou un tableau plus étroit donne plus de place.",
+    "showAssignmentColumns": "Afficher les colonnes {{units}} et {{curve}}",
+    "columnsDropped": "Les colonnes {{units}} et {{curve}} ont été omises : le tableau ne laissait pas assez de place à l'axe du temps. Un papier plus grand ou en paysage, une police plus petite ou un tableau plus étroit donne plus de place.",
     "emptyPeriod": "Aucune tâche dans la période personnalisée — choisissez d'autres dates ou désactivez Période personnalisée.",
     "outsidePeriod": "Hors période :",
     "empty": "Aucune affectation de ressource — affectez d'abord des ressources aux tâches.",
@@ -382,7 +369,6 @@
     "resourceAssignments": {
       "title": "Affectations des ressources",
       "resource": "Ressource",
-      "units": "Unités/jour",
       "resources": "Ressources",
       "assignments": "Affectations",
       "unassigned": "Tâches sans ressource",
@@ -402,7 +388,10 @@
       "elements": "Éléments WBS",
       "activitiesLabel": "Activités",
       "levelSubtitle": "Jusqu'au niveau {{level}}",
-      "empty": "Aucun élément WBS."
+      "empty": "Aucun élément WBS.",
+      "plannedCost": "Coût planifié",
+      "incompleteCost": "* Un tarif ou un montant est manquant. Seuls les coûts connus sont additionnés.",
+      "unavailableHours": "† Les heures d'affectation n'ont pas pu être calculées. Seuls les coûts connus sont additionnés."
     },
     "progressCurve": {
       "title": "Courbe d'avancement",
@@ -661,14 +650,28 @@
       "gridPages_other": "{{count}} pages : {{cols}} côte à côte, {{rows}} l'une sous l'autre"
     },
     "headerFooter": {
-      "company": "Nom de l'entreprise dans l'en-tête",
-      "companyHint": "Uniquement pour ce rapport. Les données du projet restent identiques.",
+      "company": "Entreprise",
       "author": "Auteur (issu du projet)",
       "repeat": "Sur chaque page",
       "summaryEvery": "En-tête et pied de page sur chaque page",
       "summaryHeaderOnly": "En-tête sur chaque page, pied une seule fois",
       "summaryFooterOnly": "Pied de page sur chaque page, en-tête une seule fois",
-      "summaryOnce": "En-tête et pied de page une seule fois"
+      "summaryOnce": "En-tête et pied de page une seule fois",
+      "contact": "Coordonnées",
+      "logo": "Logo",
+      "logoPosition": "Position du logo",
+      "logoPositions": {
+        "left": "Gauche",
+        "right": "Droite"
+      },
+      "logoSize": "Taille du logo",
+      "logoSizes": {
+        "small": "Petit",
+        "medium": "Moyen",
+        "large": "Grand"
+      },
+      "houseStyleHint": "L'entreprise, le logo et les coordonnées proviennent du projet.",
+      "editHouseStyle": "Modifier la charte graphique"
     },
     "export": {
       "button": "Exporter le PDF",

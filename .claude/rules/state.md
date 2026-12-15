@@ -169,7 +169,7 @@ over elk IFC-bestand in de repo dat het bewijs alleen staat waar de doelscan `no
 en datasectie* in `tauri-ifc.md` (knownbug 2212); `utf8Bom` zegt of de bekende bytes met een BOM beginnen. Ctrl+S en
 Automatisch opslaan leggen die versie één keer per poging vast als waarde, vóór het rekenen (`ownBomVersion`); de
 doelscan vergelijkt zijn eigen bytes daarmee, en de uitvoer krijgt dan de BOM.
-**Een opslagpoging legt haar stand één keer vast, aan haar begin:** de flags `ifcForeignContent` en `ifcx`, het formaat
+**Een opslagpoging legt haar stand één keer vast, aan haar begin:** de flag `ifcForeignContent`, het formaat
 en de bekende versie (`start`, een `KnownTargetState`). Ctrl+S leidt hem af van de momentopname van `writeActiveDocument`,
 net als het formaat van de uitvoer (`attemptFormat`); Automatisch opslaan legt hem vast als veld van de kandidaat in
 `listPlain`. Elke beslissing van die poging (het formaat van de uitvoer, de BOM, de zelfgeschreven versie, de
@@ -233,7 +233,7 @@ opslagpoging (0073) en de keuzes van de exportroute (0074).
 
 **Besluiten in `taskSlice.ts`** staan in `docs/adr/`: de volgorde van taken op drie plekken (0150), verhangen eerst op
 een proefkopie (0151), de vraag bij een nieuwe samenvattingstaak (0152), een taakbewerking telt op haar uitkomst
-(0153), voortgang invullen en inlezen (0154), taken opheffen (0155) en taken toevoegen, invoegen en verwijderen (0156). Handmatig plannen aan- en uitzetten, ook voor een selectie (`setTasksManuallyScheduled`): ADR 1390.
+(0153), voortgang invullen en inlezen (0154), taken opheffen (0155) en taken toevoegen, invoegen en verwijderen (0156). Handmatig plannen aan- en uitzetten, ook voor een selectie (`setTasksManuallyScheduled`): ADR 1390. De duureenheid van een selectie omzetten (`setTasksDurationUnit`): ADR 1400.
 
 **Besluiten in `gridTransaction.ts`** staan in `docs/adr/`: voorbereiden op een kopie en één keer vastleggen (0440), de
 kolomcontext volgt het raster (0441), de volgorde van writes rond een overgang (0442), alleen-lezen cellen (0443), een

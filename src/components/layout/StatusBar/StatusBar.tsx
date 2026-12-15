@@ -11,6 +11,7 @@ import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatClock } from '@/utils/displayTime';
 import { saveStatusOf } from '@/state/documentSaveState';
 import { useStatusFold } from './useStatusFold';
+import { StatusZoomButton } from './StatusZoomControls';
 
 const FOLD_ORDER = [
   'view',
@@ -22,6 +23,7 @@ const FOLD_ORDER = [
   'end',
   'saveState',
   'stale',
+  'zoomControls',
 ] as const;
 
 export function StatusBar() {
@@ -148,7 +150,14 @@ export function StatusBar() {
       <div className="flex-1" />
       <BaselineLegend layers={baselineLayers} namesHidden={folded('baselineNames')} />
       {!folded('view') && <span style={{ color: 'var(--theme-text-muted)' }}>{scaleText}</span>}
-      {!folded('view') && <span style={{ color: 'var(--theme-text-muted)' }}>{zoomText}</span>}
+      {!folded('zoomControls') && (
+        <div className="flex items-center gap-0.5" data-ops-status-zoom-controls>
+          <StatusZoomButton control="out" />
+          {!folded('view') && <span style={{ color: 'var(--theme-text-muted)' }}>{zoomText}</span>}
+          <StatusZoomButton control="in" />
+          <StatusZoomButton control="fit" />
+        </div>
+      )}
       {saveStatus && !folded('saveState') && (
         <span
           data-ops-save-status={saveStatus.kind}

@@ -18,6 +18,7 @@ export interface SolveProjectInput {
   projectStartDate?: string;
   projectEndDate?: string;
   traceDateDrivers?: boolean;
+  provisionalTaskIds?: ReadonlySet<string>;
 }
 
 export function solveProject(input: SolveProjectInput, originalTasks?: readonly Task[]): CPMResult {
@@ -31,6 +32,7 @@ export function solveProject(input: SolveProjectInput, originalTasks?: readonly 
     projectStartDate: input.projectStartDate,
     projectEndDate: input.projectEndDate,
     traceDateDrivers: input.traceDateDrivers,
+    provisionalTaskIds: input.provisionalTaskIds,
   });
   const result = solver.solve();
   foldSyntheticSequenceIds(result);

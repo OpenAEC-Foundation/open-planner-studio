@@ -5,15 +5,19 @@
   "autosave": {
     "label": "Automatsko spremanje",
     "noFile": "Spremite ovaj projekt prvo da biste mogli koristiti automatsko spremanje.",
+    "pending": "Automatsko spremanje počinje nakon prvog spremanja u datoteku u koju je moguće pisati.",
+    "browserHint": "Automatsko spremanje je uključeno. Ako preglednik još nema dopuštenje za pisanje, najprije spremite ručno pomoću Ctrl+S.",
     "onHint": "Automatsko spremanje je uključeno: promjene se zapisuju u ovu datoteku.",
     "offHint": "Automatsko spremanje je isključeno. Oporavak od pada ostaje uvijek aktivan.",
-    "siteDisabled": "Na lokaciji Spremi (Ctrl+S) sprema novu verziju. Automatsko spremanje je ovdje isključeno; oporavak od pada ostaje aktivan."
+    "siteDisabled": "Na lokaciji Spremi (Ctrl+S) sprema novu verziju. Automatsko spremanje je ovdje isključeno; oporavak od pada ostaje aktivan.",
+    "offer": "Često uključujete automatsko spremanje. Želite li ga uključiti za svaki projekt koji izradite ili otvorite? Promjene će se tada izravno spremati u datoteku.",
+    "accept": "Uključi kao zadano",
+    "decline": "Ne, hvala"
   },
   "notifications": {
     "dismiss": "Zatvori obavijest",
     "taskEditRevertBlocked": "Promjena od MCP-klijenta ili proširenja stigla je u međuvremenu. Izmjene zadataka prije nje nisu poništene i ostaju kao obični koraci pod Poništi.",
     "openFailed": "Otvaranje datoteke nije uspjelo",
-    "fileDropRefused": "Nije otvoreno: {{names}}. Aplikacija otvara samo IFC, XML, MPP, XER i CSV.",
     "fileDropBlocked": "Nije otvoreno: {{names}}. Najprije zatvorite otvoreni prozor.",
     "csvInvalidDate": "CSV nije otvoren: nepoznat datum \"{{value}}\" u CSV retku {{row}}, stupcu \"{{column}}\". Upotrijebite gggg-mm-dd, dd-mm-gggg ili dd/mm/gggg.",
     "extGuideCallbackFailed": "Jedan korak proširenja {{name}} javio je grešku. Vodič se nastavlja.",
@@ -344,6 +348,9 @@
     "msProjectLostFixedCosts_one": "Fiksni trošak za {{count}} zadatak nije preuzet.",
     "msProjectLostFixedCosts_few": "Fiksni troškovi za {{count}} zadatka nisu preuzeti.",
     "msProjectLostFixedCosts_other": "Fiksni troškovi za {{count}} zadataka nisu preuzeti.",
+    "msProjectLostBudgetCosts_one": "Iznos proračuna za {{count}} dodjelu nije uvezen.",
+    "msProjectLostBudgetCosts_few": "Iznosi proračuna za {{count}} dodjele nisu uvezeni.",
+    "msProjectLostBudgetCosts_other": "Iznosi proračuna za {{count}} dodjela nisu uvezeni.",
     "msProjectLostResourceRates_one": "Standardna tarifa za {{count}} resurs nije preuzeta.",
     "msProjectLostResourceRates_few": "Standardne tarife za {{count}} resursa nisu preuzete.",
     "msProjectLostResourceRates_other": "Standardne tarife za {{count}} resursa nisu preuzete.",
@@ -456,9 +463,6 @@
       "summaryRelations_one": "{{count}} ovisnost sa zadatkom sažetka: P6 tu ovisnost ne poznaje",
       "summaryRelations_few": "{{count}} ovisnosti sa zadatkom sažetka: P6 te ovisnosti ne poznaje",
       "summaryRelations_other": "{{count}} ovisnosti sa zadatkom sažetka: P6 te ovisnosti ne poznaje",
-      "hammocks_one": "{{count}} hamak-zadatak postao je običan zadatak",
-      "hammocks_few": "{{count}} hamak-zadatka postali su obični zadaci",
-      "hammocks_other": "{{count}} hamak-zadataka postali su obični zadaci",
       "suspendResume_one": "{{count}} zadatak s datumom zaustavljanja ili nastavka: ti se datumi gube",
       "suspendResume_few": "{{count}} zadatka s datumima zaustavljanja ili nastavka: ti se datumi gube",
       "suspendResume_other": "{{count}} zadataka s datumima zaustavljanja ili nastavka: ti se datumi gube",
@@ -480,6 +484,26 @@
     "dependentProjectsFound": "Ovisni projekti: {{projects}}. Veze prema ovom projektu: {{links}}.",
     "dependentProjectsNone": "Nisu pronađeni projekti s vanjskom vezom prema ovom planu.",
     "dependentProjectsFailed": "Mapu s ovisnim projektima nije moguće pročitati.",
+    "durationUnitConvertedToDays_one": "{{count}} zadatak pretvoren u dane.",
+    "durationUnitConvertedToDays_few": "{{count}} zadatka pretvorena u dane.",
+    "durationUnitConvertedToDays_other": "{{count}} zadataka pretvoreno u dane.",
+    "durationUnitConvertedToHours_one": "{{count}} zadatak pretvoren u sate.",
+    "durationUnitConvertedToHours_few": "{{count}} zadatka pretvorena u sate.",
+    "durationUnitConvertedToHours_other": "{{count}} zadataka pretvoreno u sate.",
+    "durationUnitNoneToDays": "Nijedan zadatak nije pretvoren u dane.",
+    "durationUnitNoneToHours": "Nijedan zadatak nije pretvoren u sate.",
+    "durationUnitSkippedDerived_one": "{{count}} kontrolna točka ili hamak preskočen: nema vlastito trajanje.",
+    "durationUnitSkippedDerived_few": "{{count}} kontrolne točke ili hamaka preskočeno: nemaju vlastito trajanje.",
+    "durationUnitSkippedDerived_other": "{{count}} kontrolnih točaka ili hamaka preskočeno: nemaju vlastito trajanje.",
+    "durationUnitSkippedFixedWork_one": "{{count}} zadatak s fiksnim radom ostaje u satima.",
+    "durationUnitSkippedFixedWork_few": "{{count}} zadatka s fiksnim radom ostaju u satima.",
+    "durationUnitSkippedFixedWork_other": "{{count}} zadataka s fiksnim radom ostaje u satima.",
+    "durationUnitSkippedStale_one": "{{count}} zadatak preskočen: najprije izračunajte raspored (F5), jer pretvorba ovisi o tome gdje se zadatak nalazi.",
+    "durationUnitSkippedStale_few": "{{count}} zadatka preskočena: najprije izračunajte raspored (F5), jer pretvorba ovisi o tome gdje se zadaci nalaze.",
+    "durationUnitSkippedStale_other": "{{count}} zadataka preskočeno: najprije izračunajte raspored (F5), jer pretvorba ovisi o tome gdje se zadaci nalaze.",
+    "durationUnitSkippedNotExact_one": "{{count}} zadatak nije pretvoren: trajanje, prekidi ili napredak se na kalendaru ne uklapaju točno u drugu jedinicu.",
+    "durationUnitSkippedNotExact_few": "{{count}} zadatka nisu pretvorena: trajanje, prekidi ili napredak se na kalendaru ne uklapaju točno u drugu jedinicu.",
+    "durationUnitSkippedNotExact_other": "{{count}} zadataka nije pretvoreno: trajanje, prekidi ili napredak se na kalendaru ne uklapaju točno u drugu jedinicu.",
     "costTypeChangeRefused": "Biblioteka resursa želi promijeniti vrstu između troška i neke druge vrste. Resurs ima dodjele u ovom projektu, pa vrsta ostaje nepromijenjena. Resurs sada odstupa od biblioteke.",
     "reportLayoutGone": "Izgled izvješća više ne postoji. Izvješće ponovo prikazuje sve zadatke.",
     "reportFontNoBold": "{{name}} nema podebljanu varijantu. Podebljani tekst u izvješću koristi redovnu varijantu.",
@@ -489,6 +513,7 @@
     "ifcForeignOpenLarge": "Ova datoteka je veća od {{limit}} MB. Spremanje može ne uspjeti jer ponestane memorije. Tada se nedavne promjene mogu izgubiti.",
     "ifcForeignOpenUnsafe": "Ova IFC-datoteka ne može se sigurno razvrstati. Otvaranje je zaustavljeno kako bi se spriječio gubitak podataka pri spremanju.",
     "ifcForeignScanAfterOpen": "Raspored je već bio otvoren i ostaje otvoren, s vašim promjenama. Spremanje u ovu datoteku nije moguće. Upotrijebite Spremi kao da biste u novu datoteku spremili samo raspored.",
+    "ifcForeignRereadConflict": "Pri provjeri nakon otvaranja aplikacija je pročitala dio ove datoteke drugačije nego prvi put. Vaše promjene upravo se odnose na taj dio. Ostaju onakve kakve ste ih napravili, ali spremanje u ovu datoteku zato nije moguće. Za spremanje samo rasporeda u novu datoteku upotrijebite Spremi kao.",
     "ifc2x3PlanningOnly": "IFC2X3 je otvoren kao raspored. Podaci drugih programa neće biti uključeni pri spremanju.",
     "ifcUnreadableJson_one": "{{count}} spremljen OPS-podatak u ovoj IFC-datoteci nije čitljiv: {{items}}. Raspored ga ne koristi. Pri spremanju ostaje nepromijenjen u datoteci, dok ga sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
     "ifcUnreadableJson_few": "{{count}} spremljena OPS-podatka u ovoj IFC-datoteci nisu čitljiva: {{items}}. Raspored ih ne koristi. Pri spremanju ostaju nepromijenjena u datoteci, dok ih sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
@@ -498,6 +523,12 @@
     "ifcTextReadings_other": "{{count}} tekstova u ovoj IFC-datoteci čitaju se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ti tekstovi čitaju kao običan STEP. Provjerite ih:",
     "ifcTextReadingLine": "{{record}}, polje {{field}}: pročitano kao „{{standard}}“; OPS 0.1 je pročitao „{{literal}}“",
     "ifcTextReadingBoundaryLine": "{{record}}, polje {{field}}: u običnom STEP-u ovaj tekst ne završava na zatvorenom navodniku, pa se s granicom iz OPS 0.1 čita kao „{{standard}}“; OPS 0.1 je pročitao „{{literal}}“",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} izuzetak u ovoj IFC datoteci čita se kao radni dan: {{items}}. Drugi program, primjerice IfcOpenShell, ponovno je numerirao datoteku, pa reference na radne izuzetke više nisu pokazivale na te izuzetke. Izuzetak kojem datoteka određuje radne sate, vlastite ili uobičajene, zato se smatra radnim. Spremite li nakon promjene rasporeda, reference se ponovno zapisuju.",
+    "ifcWorkingExceptionsRepaired_few": "{{count}} izuzetka u ovoj IFC datoteci čitaju se kao radni dani: {{items}}. Drugi program, primjerice IfcOpenShell, ponovno je numerirao datoteku, pa reference na radne izuzetke više nisu pokazivale na te izuzetke. Izuzetak kojem datoteka određuje radne sate, vlastite ili uobičajene, zato se smatra radnim. Spremite li nakon promjene rasporeda, reference se ponovno zapisuju.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} izuzetaka u ovoj IFC datoteci čita se kao radni dan: {{items}}. Drugi program, primjerice IfcOpenShell, ponovno je numerirao datoteku, pa reference na radne izuzetke više nisu pokazivale na te izuzetke. Izuzetak kojem datoteka određuje radne sate, vlastite ili uobičajene, zato se smatra radnim. Spremite li nakon promjene rasporeda, reference se ponovno zapisuju.",
+    "ifcWorkingExceptionsRepairedNone_one": "U {{count}} kalendaru ove IFC datoteke nijedan izuzetak više ne čita se kao radni dan: {{calendars}}. Drugi program, primjerice IfcOpenShell, ponovno je numerirao datoteku, pa reference na radne izuzetke više nisu pokazivale na izuzetke s radnim satima. Te reference zato ne vrijede. Spremite li nakon promjene rasporeda, one se brišu.",
+    "ifcWorkingExceptionsRepairedNone_few": "U {{count}} kalendara ove IFC datoteke nijedan izuzetak više ne čita se kao radni dan: {{calendars}}. Drugi program, primjerice IfcOpenShell, ponovno je numerirao datoteku, pa reference na radne izuzetke više nisu pokazivale na izuzetke s radnim satima. Te reference zato ne vrijede. Spremite li nakon promjene rasporeda, one se brišu.",
+    "ifcWorkingExceptionsRepairedNone_other": "U {{count}} kalendara ove IFC datoteke nijedan izuzetak više ne čita se kao radni dan: {{calendars}}. Drugi program, primjerice IfcOpenShell, ponovno je numerirao datoteku, pa reference na radne izuzetke više nisu pokazivale na izuzetke s radnim satima. Te reference zato ne vrijede. Spremite li nakon promjene rasporeda, one se brišu.",
     "ifcForeignReplaceBlocked": "Nije spremljeno. Ovo je datoteka koju imate otvorenu. Upotrijebite „Spremi“ za ažuriranje ili „Spremi kao“ s novim nazivom za kopiju.",
     "ifcForeignTargetChanged": "Nije spremljeno. Datoteku je u međuvremenu promijenio drugi program. Vaše promjene su i dalje u aplikaciji. Odaberite „Spremi kao“ da ih spremite u novu datoteku.",
     "ifcForeignTargetGone": "Nije spremljeno. Datoteka je premještena, obrisana ili se više ne može pročitati. Vaše promjene su i dalje u aplikaciji. Odaberite „Spremi kao“ da ih spremite u novu datoteku.",
@@ -510,6 +541,7 @@
     "ifcSaveWorkerFailed": "IFC-datoteka nije zapisana: priprema u pozadini je prekinuta. Vaše promjene su i dalje u aplikaciji. Pokušajte ponovo.",
     "ifcForeignNewTargetOnly": "Ovu IFC datoteku moguće je zapisati samo pod novim nazivom. Odaberite naziv koji još ne postoji.",
     "ifcForeignTargetOpenInTab": "Nije spremljeno. Ova datoteka je otvorena u drugoj kartici. Zatvorite tu karticu ili odaberite drugi naziv.",
+    "ifcForeignSourceNotSecured": "Nije spremljeno. Druga kartica koristi ovu datoteku kao izvor svog modela zgrade, a aplikacija nije mogla zasebno sačuvati taj izvor za oporavak od pada. Najprije spremite tu karticu pod drugim nazivom ili je zatvorite, pa ponovno spremite.",
     "exportTargetOpenInTab": "Nije izvezeno. Ova datoteka je otvorena u drugoj kartici. Zatvorite tu karticu ili odaberite drugi naziv.",
     "exportTargetOpenDocument": "Nije izvezeno. Ova datoteka je otvorena u kartici. Odaberite drugi naziv ili prvo zatvorite tu karticu.",
     "exportTargetOwnFile": "Nije izvezeno. Ovo je datoteka ovog rasporeda. Upotrijebite Spremi da je ažurirate ili izvezite pod drugim nazivom.",
@@ -552,7 +584,9 @@
     },
     "ifcPlanningRepaired": "Sukobi u IFC-rasporedu ispravljeni",
     "ifcRepairedTaskGlobalId": "Zadatak „{{task}}“ dobio je novi GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Zadatak „{{task}}“ sada pripada samo zadatku „{{parent}}“."
+    "ifcRepairedTaskParent": "Zadatak „{{task}}“ sada pripada samo zadatku „{{parent}}“.",
+    "ifcMissingReference": "Nedostaje IFC referenca: {{reference}}.",
+    "externalOpenSourceUnread": "Otvorenu datoteku {{file}} nije bilo moguće pročitati. Sidra iz ovog izvora nisu osvježena."
   },
   "scheduleErrors": {
     "cycle": "Kružna ovisnost između zadataka: {{path}}",
@@ -566,8 +600,6 @@
   },
   "yes": "Da",
   "no": "Ne",
-  "days": "d",
-  "daysLong": "dani",
   "dayUnitLong_one": "dan",
   "dayUnitLong_few": "dana",
   "dayUnitLong_other": "dana",
@@ -581,9 +613,6 @@
   "delete": "Izbriši",
   "properties": "Svojstva",
   "sidebar": {
-    "properties": "Svojstva",
-    "collapse": "Sažmi",
-    "expand": "Proširi",
     "collapseRail": "Sažmi bočnu traku",
     "expandRail": "Proširi bočnu traku",
     "closeProperties": "Zatvori svojstva"
@@ -609,6 +638,9 @@
     "schedulingModeMenu": "Način planiranja",
     "manuallySchedule": "Planiraj ručno",
     "autoSchedule": "Planiraj automatski",
+    "durationUnitMenu": "Jedinica trajanja",
+    "durationUnitDays": "Dani",
+    "durationUnitHours": "Sati",
     "calendarMenu": "Dodijeli kalendar",
     "calendarProjectDefault": "Kalendar projekta",
     "progressMenu": "Napredak",
@@ -667,8 +699,6 @@
     "ifcForeignContentHint": "Otvara i IFC-datoteku s modelom zgrade ili podacima drugih programa. Možete koristiti „Spremi kao“ za spremanje u novu datoteku, spremanje na web-mjesto, preuzimanje u pregledniku i „Izvezi → IFC“, također bez modela zgrade ili uz biblioteku resursa (tada samo s rasporedom). U Chromeu i Edgeu „Spremi“ sprema i samu otvorenu datoteku. Ako drugi program promijeni ovu datoteku baš tijekom spremanja, ta promjena se može izgubiti. U aplikaciji za radnu površinu „Spremi“ sprema i otvorenu datoteku ako se nalazi u vašoj početnoj mapi. Ako je drugi program u međuvremenu promijenio datoteku, spremanje se zaustavlja ili aplikacija tu verziju čuva kao zasebnu kopiju pored datoteke; samo promjena u potpuno istom trenutku još može biti izgubljena. „Spremi kao“ preko neke druge postojeće datoteke u vašoj početnoj mapi zamjenjuje tu datoteku na isti način, i kad ona sama sadrži model zgrade ili podatke drugog programa. I raspored bez modela zgrade smije takvu datoteku zamijeniti. „Izvezi → IFC“ na isti način zamjenjuje postojeću datoteku koju odaberete u dijalogu, osim same datoteke rasporeda. Ne zamjenjuje se datoteka koju aplikacija ne može pročitati niti datoteka s drugim nazivom (veza). Neposredno prije zamjene aplikacija uspoređuje datoteku s verzijom koju je pročitala nakon vašeg izbora: ako se promijenila, spremanje se zaustavlja i datoteka ostaje kakva jest. Ako se verzija koju je aplikacija odložila ipak razlikuje, čuva je kao zasebnu kopiju pored datoteke, uz obavijest. Za oporavak modela zgrade nakon pada aplikacije potreban je pristup izvornoj datoteci ili spremljenoj kopiji u pregledniku.",
     "foreignChangesQuestion": "Pitaj prije spremanja ako se IFC-podaci izvan rasporeda brišu",
     "foreignChangesQuestionHint": "Za datoteku s modelom zgrade. Kada je ovo isključeno, aplikacija odmah sprema i poslije prikazuje broj.",
-    "ifcx": "Otvaranje i spremanje IFCX-a",
-    "ifcxHint": "Otvara i sprema IFCX-rasporede. Model drugog programa s lokalnim građevinskim elementima i bez podataka o rasporedu možete otvoriti kao osnovu za zasebnu datoteku rasporeda. Taj raspored sami spremite kao IFCX da biste sačuvali referencu na model i veze s građevinskim elementima. Oporavak od pada čuva reference na model i veze s građevinskim elementima. Kada raspored ima vlastitu datoteku IFCX u koju se može pisati, možete uključiti Automatsko spremanje. Na desktopu pri Spremi kao možete birati između IFC-a i IFCX-a. IFCX je još u razvoju. Kasnija verzija može odbiti datoteku koju danas spremite. Za očuvanje izvornog P6-arhiva (XER) ili ugrađene biblioteke resursa upotrijebite Izvoz → IFC.",
     "tourHint": "Ponovno prođite uvodni obilazak aplikacije.",
     "theme": "Tema",
     "themeHint": "Shema boja sučelja.",
@@ -685,7 +715,7 @@
     "dissolveSummaryModeHint": "Što Dissolve radi sa zadatkom sažetka. Cijela faza: podzadaci odlaze s njim, kao kod „Izbriši“. Samo redak sažetka: podzadaci se pomaknu za jednu razinu više i ostanu na mjestu.",
     "allowMixedDayHour": "Dopusti mješoviti raspored po danima i satima",
     "defaultTaskDurationUnit": "Zadana mjera za nove zadatke",
-    "defaultTaskDurationUnitHint": "Mjera u danima: trajanje se računa u radnim danima kalendara. Mjera u satima: trajanje se računa u radnim satima. Postojeći zadaci se ne mijenjaju. Zadatak tipa fiksni rad uvijek koristi mjeru u satima.",
+    "defaultTaskDurationUnitHint": "Mjera u danima: trajanje se računa u broju radnih dana kalendara. Mjera u satima: trajanje se računa u radnim satima. Postojeći zadaci se ne mijenjaju; izračunata faza prikazuje svoje trajanje u ovoj mjeri. Zadatak tipa fiksni rad uvijek koristi mjeru u satima.",
     "defaultTaskDurationUnitDays": "Mjera u danima",
     "defaultTaskDurationUnitHours": "Mjera u satima",
     "defaultTaskDurationUnitLocked": "Profil {{profile}} računa trajanje u satima. Novi zadaci zato dobivaju mjeru u satima.",
@@ -710,9 +740,10 @@
     "weekStartSunday": "Nedjelja",
     "autoFitColumns": "Automatski prilagodi širinu stupaca",
     "autoFitColumnsHint": "Svaki stupac tablice zadataka prilagođava širinu svom sadržaju; stupac koji sami povučete zadržava vašu širinu.",
+    "autoSaveByDefault": "Automatsko spremanje uključeno kao zadano",
+    "autoSaveByDefaultHint": "Promjene se automatski spremaju u datoteku za nove i ponovno otvorene projekte. Otvorene kartice zadržavaju svoju trenutačnu postavku.",
     "autoCalcCPM": "Automatsko izračunavanje",
     "autoCalcCPMHint": "Automatski ponovno izračunava raspored čim zastari, umjesto da čekate F5.",
-    "constructionModeSection": "Građevinski način rada",
     "constructionMode": "Omogući građevinski način rada",
     "constructionModeHint": "Novi projekti dobivaju građevinski kalendar s nizozemskim praznicima, kolektivni godišnji odmor u građevinarstvu i predloške faza; postojeći projekti ostaju nepromijenjeni.",
     "scrollMode": "Pomicanje i zumiranje",
@@ -778,7 +809,8 @@
       "planning": "Raspored",
       "notices": "Obavijesti",
       "advanced": "Napredno",
-      "about": "O aplikaciji"
+      "about": "O aplikaciji",
+      "houseStyle": "Korporativni stil"
     },
     "groupsNav": "Skupine postavki",
     "searchPlaceholder": "Potražite postavku…",
@@ -821,6 +853,7 @@
       "documentChrome": "kartice, dokumenti, projekti, prebacivanje, tabovi, pilula",
       "ribbonWheel": "vrpca, kotačić miša, kartica, ribbon",
       "autoFitColumns": "stupac, širina stupca, tablica, tablica zadataka, širina",
+      "autoSaveByDefault": "automatsko spremanje, automatsko čuvanje, datoteka, spremanje",
       "constructionMode": "građevina, građevinski kalendar, praznici, kolektivni godišnji odmor, predlošci, faziranje",
       "autoCalc": "izračunati, ponovno izračunati, F5, CPM, automatski",
       "taskTypes": "vrsta zadatka, Task Type, Duration Type, rad, jedinice dodjele, MS Project, P6",
@@ -836,8 +869,11 @@
       "version": "verzija, ažuriranje, ažurirati, što je novo",
       "tour": "obilazak, objašnjenje, uvod, tour",
       "stats": "statistika, preuzimanja",
-      "benchmark": "benchmark, performanse, brzina"
-    }
+      "benchmark": "benchmark, performanse, brzina",
+      "houseStyle": "korporativni stil logotip tvrtka adresa telefon e-mail web-stranica kontakt izvješće"
+    },
+    "houseStyle": "Zadani korporativni stil",
+    "houseStyleHint": "Tvrtka, kontaktni podaci i logotip s kojima svaki novi projekt na ovom uređaju počinje. Nakon toga korporativni stil pripada projektu i putuje s datotekom."
   },
   "ai": {
     "start": "Pokreni most",
@@ -899,11 +935,6 @@
     "args": "Argumenti",
     "result": "Odgovor"
   },
-  "confirm": {
-    "newProject": "Želite li stvoriti novi projekt? Nespremljene promjene bit će izgubljene.",
-    "deleteTask": "Jeste li sigurni da želite izbrisati ovaj zadatak?",
-    "unsavedChanges": "Nespremljene promjene bit će izgubljene. Želite li nastaviti?"
-  },
   "recovery": {
     "dialogTitle": "Vraćanje nespremljenog rada",
     "explanation": "Aplikacija Open Planner Studio nije se ispravno zatvorila. Sljedeći dokumenti imali su nespremljene promjene koje se mogu vratiti:",
@@ -943,7 +974,6 @@
     "overviewTitle": "Otvoreni projekti",
     "openBadge": "Otvoreno: {{count}}",
     "switchHint": "⌘1–9 za prebacivanje",
-    "openProject": "Otvori projekt",
     "newOrOpenTitle": "Pokreni projekt",
     "newProject": "Novi projekt",
     "openExistingProject": "Otvori postojeći projekt",
@@ -953,15 +983,28 @@
     "active": "Aktivno",
     "tasksWord": "zadaci",
     "criticalWord": "kritični",
-    "confirmClose": "Ovaj dokument ima nespremljene promjene. Želite li ga ipak zatvoriti?",
     "closeTitle": "Nespremljene promjene",
     "closeBody": "'{{name}}' ima promjene koje još nisu spremljene.",
     "dontSave": "Ne spremaj",
     "changedOnDisk": "Datoteka {{name}} je promijenjena izvan ove kartice. Ova kartica i dalje prikazuje raniju verziju. Zatvorite ovu karticu i ponovno otvorite datoteku da biste vidjeli novu verziju.",
-    "stillSaving": "Još se sprema…"
+    "stillSaving": "Još se sprema…",
+    "progress": "Napredak {{percent}}",
+    "live": "Uživo iz otvorenih kartica",
+    "createVariant": "Izradi varijantu",
+    "useVariant": "Upotrijebi kao glavni raspored",
+    "replacePlan": "Zamijenit ćete cijeli raspored „{{main}}“ rasporedom „{{variant}}“. Temeljni planovi glavnog rasporeda ostaju. Automatsko spremanje se isključuje. Novi glavni raspored spremite sami.",
+    "mainChanged": "Glavni raspored promijenjen je otkako ste izradili varijantu. Zamjenom ćete izgubiti te kasnije promjene. Sigurnosna kopija ih sadrži.",
+    "backupFirst": "Najprije izradite potpunu sigurnosnu kopiju trenutačnog glavnog rasporeda, uključujući nespremljene promjene.",
+    "makeBackup": "Izradi sigurnosnu kopiju",
+    "backupDone": "Sigurnosna kopija spremljena kao „{{file}}“.",
+    "checkDownload": "Potvrđujem da je „{{file}}“ potpuno preuzet.",
+    "variantUnavailable": "Izvorni glavni raspored je zatvoren ili zamijenjen, ili datoteke više nisu kompatibilne. Ovu varijantu možete spremiti zasebno.",
+    "variantStale": "Raspored je promijenjen ili se upravo sprema. Ništa nije zamijenjeno. Pokušajte ponovno.",
+    "backupStopped": "Potpuna sigurnosna kopija nije izrađena. Glavni raspored nije zamijenjen.",
+    "variantDownload": "Provjeri preuzimanje varijante",
+    "markSaved": "Označi kao spremljeno"
   },
   "feedback": {
-    "buttonTooltip": "Pošalji povratne informacije",
     "title": "Povratne informacije",
     "typeBug": "Nešto ne radi",
     "typeFeature": "Ideja",
@@ -1014,7 +1057,6 @@
     "instructionStep3": "Pritisnite Ctrl + V (Cmd + V na Macu). Snimka zaslona se učitava i pojavljuje u tekstu.",
     "instructionStep4": "Na dnu kliknite „Submit new issue“.",
     "instructionFallback": "Ne možete zalijepiti? Snimku zaslona spremili smo i na {{path}}. Povucite tu datoteku u tekstualno polje.",
-    "openButton": "Pošalji feedback",
     "openGithub": "U redu, idi na GitHub",
     "annotate": "Označi",
     "editorDone": "Gotovo",
@@ -1024,7 +1066,6 @@
     "rotateFeature": "Dodaj novu značajku"
   },
   "updates": {
-    "section": "Ažuriranja",
     "checkButton": "Provjeri ažuriranja",
     "dialogTitle": "Ažuriranje softvera",
     "currentVersion": "Trenutna verzija",
@@ -1049,11 +1090,7 @@
     "openDownloads": "Otvori stranicu za preuzimanje",
     "justUpdated": {
       "title": "Sada ste ažurirani!",
-      "smaller": "{{size}} manje od prethodne verzije",
-      "larger": "{{size}} više od prethodne verzije",
       "sameSize": "Jednake veličine kao prethodna verzija",
-      "daysSincePrevious": "Dana od prethodnog izdanja: {{count}}",
-      "currentOnly": "Sada koristite verziju {{version}}",
       "whatsNewButton": "Što je novo",
       "newVersion": "Nova verzija",
       "readGuide": "Pročitaj vodič",
@@ -1067,7 +1104,10 @@
       "smallerLabel": "manji paket",
       "largerLabel": "veći paket",
       "acknowledge": "Razumijem"
-    }
+    },
+    "recoveryIncomplete": "Ažuriranje nije instalirano jer nisu svi otvoreni projekti mogli biti sigurno sačuvani. Riješite probleme ispod i pokušajte ponovno.",
+    "recoveryCalendarPrecision": "Vrijeme kalendara od {{minutes}} minuta ne može se točno spremiti s izvornim podacima.",
+    "recoveryUnnamedProject": "Projekt bez naziva"
   },
   "statusWarnings": {
     "missedDeadlines": "Propušteni rokovi za dovršetak: {{count}}",
@@ -1093,7 +1133,6 @@
     "kind": {
       "scheduleError": "Raspored nije bilo moguće izračunati: {{message}}",
       "missedDeadline": "Rok za dovršetak {{deadline}} je propušten. Najraniji završetak: {{finish}}",
-      "violatedConstraint": "Logika nadjačava ograničenje {{constraint}} (negativna vremenska rezerva)",
       "constraintLogicConflict": "Ograničenje {{constraint}} sukobljava se s logikom rasporeda",
       "externalSuccessorViolatedSF": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): završava najkasnije {{anchor}}, ovaj zadatak počinje tek {{own}}",
       "externalSuccessorViolatedFF": "Nedovoljna rezerva za vanjskog nasljednika {{task}} ({{project}}, {{relation}}): završava najkasnije {{anchor}}, ovaj zadatak završava tek {{own}}",
@@ -1215,7 +1254,6 @@
     "linkedCompany": "Biblioteka resursa",
     "noCompanyLinked": "bez biblioteke (samostalan projekt)",
     "addNewOption": "+ Nova biblioteka resursa…",
-    "clientOrg": "Naručitelj/organizacija",
     "companyView": "Biblioteka",
     "projectView": "Projekt",
     "companyViewHint": "Ovo uređuje biblioteku i vrijedi za sve projekte. Ovo se ne može poništiti.",
@@ -1271,8 +1309,7 @@
       "confirmDeleteNo": "Odustani",
       "empty": "Još nema resursa. Dodajte jedan za početak.",
       "emptyLinkedTitle": "Ovaj projekt još ne koristi resurse iz biblioteke.",
-      "emptyLinkedHint": "Dodijelite jedan iz prikaza Biblioteka ili stvorite resurs koji pripada samo ovom projektu pomoću „+ Novi resurs”.",
-      "steps": "Koraci"
+      "emptyLinkedHint": "Dodijelite jedan iz prikaza Biblioteka ili stvorite resurs koji pripada samo ovom projektu pomoću „+ Novi resurs”."
     },
     "compact": {
       "overallocated": "Preopterećenje resursa",
@@ -1311,7 +1348,6 @@
       "remainingConflictsHint": "Ovi zadaci i dalje imaju sukobe resursa. Pogledajte pojedinosti u nastavku.",
       "intrinsicOverrun": "Resurs {{resource}}: vrhunac dnevnih jedinica dodjele je {{peak}}, kapacitet je {{capacity}} — ne može se riješiti pomicanjem.",
       "noChanges": "Nijedan zadatak ne treba pomaknuti — raspored je već bez sukoba.",
-      "notCalculated": "Kliknite Izračunaj da biste stvorili prijedlog uravnoteživanja.",
       "needsCPM": "Prvo izračunajte raspored (F5) prije uravnoteživanja.",
       "colTask": "Zadatak",
       "colOldStart": "Stari početak",
@@ -1361,7 +1397,11 @@
       "peak": "Vrh",
       "capacity": "Kapacitet",
       "documents": "Dokumenti",
-      "selectHint": "Odaberite resurs da biste vidjeli histogram."
+      "selectHint": "Odaberite resurs da biste vidjeli histogram.",
+      "counted": "Uračunato",
+      "excluded": "Nije uračunato",
+      "conflictDay": "Preopterećenje resursa na",
+      "openTask": "Otvori zadatak u {{project}}"
     },
     "color": "Boja",
     "notForCost": "Ne vrijedi za troškovni resurs: on ima samo fiksni iznos po dodjeli.",
@@ -1507,15 +1547,14 @@
         "between": "između",
         "isEmpty": "je prazno",
         "in": "je jedan od"
-      }
+      },
+      "throughLevel": "Do razine uključivo"
     },
     "group": {
       "title": "Grupiranje",
       "addLevel": "+ razina",
-      "level": "Razina {{n}}",
       "direction": "Smjer",
-      "noLevels": "Bez grupiranja — stablo WBS-a",
-      "maxLevels": "Najviše 2 razine grupiranja"
+      "noLevels": "Bez grupiranja — stablo WBS-a"
     },
     "sort": {
       "title": "Sortiranje",
@@ -1525,17 +1564,8 @@
       "noLevels": "Bez sortiranja — redoslijed stabla/bloka"
     },
     "layout": {
-      "saveTitle": "Spremi izgled kao…",
-      "manageTitle": "Upravljaj izgledima",
       "name": "Naziv",
-      "rename": "Preimenuj",
       "delete": "Izbriši",
-      "apply": "Primijeni",
-      "update": "Ažuriraj",
-      "applyConfirm": "Želite li primijeniti izgled \"{{name}}\"? Time se zamjenjuju trenutačni stupci, grupiranje, sortiranje, filtar i mjerilo.",
-      "missingRefs": "Neka polja ne postoje u ovom dokumentu i preskočit će se.",
-      "noLayouts": "Još nema spremljenih izgleda.",
-      "activeLayout": "Izgled",
       "none": "(nema)",
       "builtinResourceDiagram": "Dijagram resursa",
       "builtinHideCompleted": "Sakrij dovršene",
@@ -1569,10 +1599,6 @@
     },
     "presentation": {
       "hint": "Pritisnite Esc ili F11 za izlaz iz cijelog zaslona."
-    },
-    "splitView": {
-      "primary": "Primarni",
-      "secondary": "Sekundarni"
     },
     "dependencyModeHint": "Način ovisnosti: povucite od jedne trake do druge u Gantt-prikazu da biste stvorili ovisnost. Pritisnite Esc za zaustavljanje.",
     "dependencyModeStop": "Zaustavi",
@@ -2123,7 +2149,7 @@
     "fromThisPc": "S ovog računala…",
     "saveTitle": "Spremanje na lokaciju",
     "nameLabel": "Naziv",
-    "saveHint": "Projekt se sprema na lokaciju kao nova IFC datoteka. Nakon toga Spremi (Ctrl+S) tamo sprema novu verziju.",
+    "saveHint": "Projekt se sprema na lokaciju kao nova datoteka. Nakon toga Spremi (Ctrl+S) tamo sprema novu verziju.",
     "saveToSite": "Spremi na lokaciju",
     "toThisPc": "Na ovo računalo…"
   },
@@ -2293,8 +2319,8 @@
       "noPlanning": "Ova IFCX-datoteka ne sadrži podržane podatke o rasporedu niti lokalne građevinske elemente."
     },
     "writeRefused": "IFCX-datoteka nije zapisana. Ovaj raspored sadrži podatke koje aplikacija još ne sprema u IFCX ili je kontrola nakon pisanja pronašla razliku. Spremite raspored naredbom Izvoz → IFC.",
-    "flagOff": "Ovo je IFCX-datoteka. Uključite eksperimentalnu funkciju Otvaranje i spremanje IFCX-a da biste je spremili. Nema li raspored referencije na IFCX-model, možete je spremiti i kao IFC s Spremi kao.",
     "nameMismatch": "Ovaj naziv ne odgovara formatu rasporeda. Odaberite naziv koji završava na .ifc za IFC ili na .ifcx za IFCX. U ovu datoteku nije ništa zapisano.",
+    "nameMismatchWritten": "{{file}} sada sadrži raspored kao IFC. Naziv koji završava na .ifcx otvara se kao IFCX: preimenujte datoteku tako da završava na .ifc da biste je ponovno otvorili.",
     "saveAs": {
       "title": "Spremi kao IFCX",
       "planOnlyBody": "Datoteka IFCX sadrži samo raspored, bez modela zgrade i bez podataka drugih programa. Otvorena datoteka IFC se ne mijenja. Nakon spremanja nastavljate rad u datoteci IFCX.",
@@ -2332,5 +2358,28 @@
     "bodyNew_other": "{{count}} IFC-podataka izvan rasporeda upućuje na nešto što je uklonjeno iz rasporeda. U novoj datoteci bit će prilagođeni ili uklonjeni. Datoteka koju ste otvorili ostaje nepromijenjena.",
     "dontAskAgain": "Ne pitajte ponovo",
     "dontAskAgainHint": "Ponovno ga možete uključiti u Postavkama → Obavijesti."
+  },
+  "houseStyle": {
+    "section": "Korporativni stil: logotip i kontaktni podaci",
+    "company": "Tvrtka",
+    "companyHint": "Organizacija koja izrađuje raspored. Prikazuje se u izvješću uz logotip i kontaktne podatke.",
+    "addressLines": "Adresa (jedan redak po retku adrese)",
+    "postalCode": "Poštanski broj",
+    "town": "Mjesto",
+    "country": "Država (adresa)",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "website": "Web-stranica",
+    "logo": "Logotip",
+    "logoPick": "Odaberi logotip…",
+    "logoReplace": "Zamijeni logotip…",
+    "logoRemove": "Ukloni logotip",
+    "logoHint": "PNG ili JPEG. SVG ili druga slika pretvara se u PNG. Najviše 1200 piksela po strani i 192 KB.",
+    "logoUnreadable": "Ova datoteka nije slika koju aplikacija može čitati. Odaberite PNG, JPEG ili SVG.",
+    "logoTooLarge": "Ovaj logotip je i nakon smanjenja veći od 192 KB. Odaberite jednostavniju ili manju sliku.",
+    "useAppDefault": "Upotrijebi zadano iz aplikacije",
+    "makeAppDefault": "Postavi kao zadano za aplikaciju",
+    "projectHint": "Korporativni stil pripada ovom projektu i putuje s datotekom. Promjena ovdje utječe samo na ovaj projekt.",
+    "wizardHint": "Popunjeno zadanim iz Postavke → Korporativni stil. Novi projekt dobiva vlastitu kopiju."
   }
 }

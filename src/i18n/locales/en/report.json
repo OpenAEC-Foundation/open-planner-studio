@@ -1,11 +1,6 @@
 {
   "title": "Report",
   "summary": "Summary",
-  "tasks": "Tasks:",
-  "leafTasks": "Leaf tasks:",
-  "critical": "Critical:",
-  "relations": "Relations:",
-  "settings": "Settings",
   "paper": "Paper:",
   "orientation": "Orientation:",
   "landscape": "Landscape",
@@ -15,23 +10,13 @@
   "showDependencies": "Dependencies",
   "showWeekends": "Weekends",
   "showLegend": "Legend",
-  "showTaskNames": "Task names on bars",
-  "showCompletion": "Show completion",
-  "truncateTaskNames": "Truncate task names",
   "taskNameColumnWidthHint": "The name column adapts to the longest task name",
   "showBaselineOverlay": "Show baseline overlay",
-  "autoFit": "Auto-fit to paper",
-  "zoom": "Zoom:",
   "repeatHeader": "Repeat header on each page",
   "repeatFooter": "Repeat footer on each page",
   "reportFontFamilyLabel": "Font:",
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_other": "{{count}} pages",
-  "company": "Company:",
-  "companyPlaceholder": "Company name",
-  "author": "Author:",
-  "print": "Print...",
-  "exportPDF": "Export PDF",
   "fileSuffix": {
     "gantt": "schedule",
     "resourceGantt": "resource-diagram",
@@ -62,11 +47,11 @@
     "completion": "Completed",
     "relationStyle": "Driving / non-driving",
     "categoriesMore_one": "… and {{count}} more category",
-    "categoriesMore_other": "… and {{count}} more categories"
+    "categoriesMore_other": "… and {{count}} more categories",
+    "wbsLevel": "WBS level {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Units/d",
     "curve": "Curve",
     "taskName": "Task Name",
     "start": "Start",
@@ -91,6 +76,7 @@
   },
   "variance": {
     "title": "Variance report",
+    "withBaseline": "Variance report — {{name}}",
     "baselineStart": "Baseline start",
     "baselineFinish": "Baseline finish",
     "currentStart": "Current start",
@@ -104,7 +90,8 @@
     "status_new": "New",
     "status_dropped": "Dropped",
     "noBaseline": "No active baseline — save a baseline or set one active.",
-    "projectEndDelta": "Project end: {{delta}} work days",
+    "projectEndDelta_one": "Project end: {{delta}} work day",
+    "projectEndDelta_other": "Project end: {{delta}} work days",
     "total": "Tasks",
     "lateCount": "Later",
     "earlyCount": "Earlier"
@@ -140,15 +127,14 @@
   "statusLine_statusDate": "Status date line",
   "statusLine_progress": "Progress line",
   "statusLineHint": "Set a status date first",
-  "followView": "Follow view (filter, grouping, sort)",
   "statusDateLabel": "Status date",
   "progressDateLabel": "Progress date",
   "resourceGantt": {
     "pageBreakPerResource": "Each resource on a new page",
     "includeUnassigned": "Include tasks without a resource",
     "groupByType": "Group by resource type",
-    "showAssignmentColumns": "Show units/day and curve",
-    "columnsDropped": "The Units/d and Curve columns were left out: the table left too little room for the time axis. A larger paper size or landscape, a smaller font size or a narrower table gives more room.",
+    "showAssignmentColumns": "Show the {{units}} and {{curve}} columns",
+    "columnsDropped": "The {{units}} and {{curve}} columns were left out: the table left too little room for the time axis. A larger paper size or landscape, a smaller font size or a narrower table gives more room.",
     "emptyPeriod": "No tasks in the custom period — choose other dates or turn off Custom period.",
     "outsidePeriod": "Outside the period:",
     "empty": "No resource assignments — assign resources to tasks first.",
@@ -380,7 +366,6 @@
     "resourceAssignments": {
       "title": "Resource assignments",
       "resource": "Resource",
-      "units": "Units/day",
       "resources": "Resources",
       "assignments": "Assignments",
       "unassigned": "Tasks without a resource",
@@ -400,7 +385,10 @@
       "elements": "WBS elements",
       "activitiesLabel": "Activities",
       "levelSubtitle": "Up to level {{level}}",
-      "empty": "No WBS elements."
+      "empty": "No WBS elements.",
+      "plannedCost": "Planned cost",
+      "incompleteCost": "* A rate or amount is missing. Only known costs are included.",
+      "unavailableHours": "† Assignment hours could not be calculated. Only known costs are included."
     },
     "progressCurve": {
       "title": "Progress curve",
@@ -638,14 +626,28 @@
       "gridPages_other": "{{count}} pages: {{cols}} across, {{rows}} down"
     },
     "headerFooter": {
-      "company": "Company name in the header",
-      "companyHint": "Only for this report. The project data stays the same.",
+      "company": "Company",
       "author": "Author (from the project)",
       "repeat": "On every page",
       "summaryEvery": "Header and footer on every page",
       "summaryHeaderOnly": "Header on every page, footer once",
       "summaryFooterOnly": "Footer on every page, header once",
-      "summaryOnce": "Header and footer once"
+      "summaryOnce": "Header and footer once",
+      "contact": "Contact details",
+      "logo": "Logo",
+      "logoPosition": "Logo position",
+      "logoPositions": {
+        "left": "Left",
+        "right": "Right"
+      },
+      "logoSize": "Logo size",
+      "logoSizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "houseStyleHint": "Company, logo and contact details come from the project.",
+      "editHouseStyle": "Edit house style"
     },
     "export": {
       "button": "Export PDF",

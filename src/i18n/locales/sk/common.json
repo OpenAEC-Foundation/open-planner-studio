@@ -5,15 +5,19 @@
   "autosave": {
     "label": "Automatické ukladanie",
     "noFile": "Ak chcete použiť automatické ukladanie, najprv uložte tento projekt.",
+    "pending": "Automatické ukladanie sa spustí po prvom uložení do zapisovateľného súboru.",
+    "browserHint": "Automatické ukladanie je zapnuté. Ak prehliadač ešte nemá oprávnenie na zápis, uložte najprv sami pomocou Ctrl+S.",
     "onHint": "Automatické ukladanie je zapnuté: zmeny sa zapisujú do tohto súboru.",
     "offHint": "Automatické ukladanie je vypnuté. Zotavenie zo zlyhania zostáva vždy aktívne.",
-    "siteDisabled": "Na webe uloží Uložiť (Ctrl+S) novú verziu. Automatické ukladanie je tu vypnuté; zotavenie zo zlyhania zostáva aktívne."
+    "siteDisabled": "Na webe uloží Uložiť (Ctrl+S) novú verziu. Automatické ukladanie je tu vypnuté; zotavenie zo zlyhania zostáva aktívne.",
+    "offer": "Automatické ukladanie zapínate často. Chcete ho zapnúť aj pre každý projekt, ktorý vytvoríte alebo otvoríte? Zmeny sa potom budú ukladať priamo do súboru.",
+    "accept": "Zapnúť predvolene",
+    "decline": "Nie, ďakujem"
   },
   "notifications": {
     "dismiss": "Zavrieť oznámenie",
     "taskEditRevertBlocked": "Medzitým prišla zmena od klienta MCP alebo rozšírenia. Zmeny úloh vykonané skôr sa nevrátili späť. Zostávajú ako bežné kroky pod „Vrátiť späť“.",
     "openFailed": "Otvorenie súboru zlyhalo",
-    "fileDropRefused": "Neotvorené: {{names}}. Aplikácia otvára len IFC, XML, MPP, XER a CSV.",
     "fileDropBlocked": "Neotvorené: {{names}}. Najprv zatvorte otvorené okno.",
     "csvInvalidDate": "CSV sa neotvoril: nerozpoznateľný dátum „{{value}}“ v riadku CSV {{row}}, stĺpci „{{column}}“. Použite formát rrrr-mm-dd, dd-mm-rrrr alebo dd/mm/rrrr.",
     "extGuideCallbackFailed": "Krok rozšírenia {{name}} zlyhal. Sprievodca pokračuje.",
@@ -410,6 +414,10 @@
     "msProjectLostFixedCosts_few": "Pevné náklady pri {{count}} úlohách neboli prevzaté.",
     "msProjectLostFixedCosts_many": "Pevné náklady pri {{count}} úlohe neboli prevzaté.",
     "msProjectLostFixedCosts_other": "Pevné náklady pri {{count}} úlohách neboli prevzaté.",
+    "msProjectLostBudgetCosts_one": "Rozpočtová suma pre {{count}} priradenie nebola prevzatá.",
+    "msProjectLostBudgetCosts_few": "Rozpočtové sumy pre {{count}} priradenia neboli prevzaté.",
+    "msProjectLostBudgetCosts_many": "Rozpočtové sumy pre {{count}} priradenia neboli prevzaté.",
+    "msProjectLostBudgetCosts_other": "Rozpočtové sumy pre {{count}} priradení neboli prevzaté.",
     "msProjectLostResourceRates_one": "Štandardné sadzby pri {{count}} zdroji neboli prevzaté.",
     "msProjectLostResourceRates_few": "Štandardné sadzby pri {{count}} zdrojoch neboli prevzaté.",
     "msProjectLostResourceRates_many": "Štandardné sadzby pri {{count}} zdroji neboli prevzaté.",
@@ -556,10 +564,6 @@
       "summaryRelations_few": "{{count}} závislosti so súhrnnou úlohou: P6 tieto závislosti nepozná",
       "summaryRelations_many": "{{count}} závislosti so súhrnnou úlohou: P6 túto závislosť nepozná",
       "summaryRelations_other": "{{count}} závislostí so súhrnnou úlohou: P6 tieto závislosti nepozná",
-      "hammocks_one": "{{count}} úloha typu hamaka sa stala bežnou úlohou",
-      "hammocks_few": "{{count}} úlohy typu hamaka sa stali bežnými úlohami",
-      "hammocks_many": "{{count}} úlohy typu hamaka sa stala bežnou úlohou",
-      "hammocks_other": "{{count}} úloh typu hamaka sa stalo bežnými úlohami",
       "suspendResume_one": "{{count}} úloha s dátumom pozastavenia alebo obnovenia: tento dátum sa stratí",
       "suspendResume_few": "{{count}} úlohy s dátumom pozastavenia alebo obnovenia: tieto dátumy sa stratia",
       "suspendResume_many": "{{count}} úlohy s dátumom pozastavenia alebo obnovenia: tento dátum sa stratí",
@@ -586,6 +590,32 @@
     "dependentProjectsFound": "Závislé projekty: {{projects}}. Prepojenia na tento projekt: {{links}}.",
     "dependentProjectsNone": "Nenašli sa žiadne projekty s prepojením na tento harmonogram.",
     "dependentProjectsFailed": "Priečinok so závislými projektmi sa nepodarilo prečítať.",
+    "durationUnitConvertedToDays_one": "{{count}} úloha prevedená na dni.",
+    "durationUnitConvertedToDays_few": "{{count}} úlohy prevedené na dni.",
+    "durationUnitConvertedToDays_many": "{{count}} úlohy prevedené na dni.",
+    "durationUnitConvertedToDays_other": "{{count}} úloh prevedených na dni.",
+    "durationUnitConvertedToHours_one": "{{count}} úloha prevedená na hodiny.",
+    "durationUnitConvertedToHours_few": "{{count}} úlohy prevedené na hodiny.",
+    "durationUnitConvertedToHours_many": "{{count}} úlohy prevedené na hodiny.",
+    "durationUnitConvertedToHours_other": "{{count}} úloh prevedených na hodiny.",
+    "durationUnitNoneToDays": "Žiadna úloha nebola prevedená na dni.",
+    "durationUnitNoneToHours": "Žiadna úloha nebola prevedená na hodiny.",
+    "durationUnitSkippedDerived_one": "{{count}} medzník alebo hamak preskočený: nemá vlastné trvanie.",
+    "durationUnitSkippedDerived_few": "{{count}} medzníky alebo hamaky preskočené: nemajú vlastné trvanie.",
+    "durationUnitSkippedDerived_many": "{{count}} medzníka alebo hamaka preskočené: nemajú vlastné trvanie.",
+    "durationUnitSkippedDerived_other": "{{count}} medzníkov alebo hamakov preskočených: nemajú vlastné trvanie.",
+    "durationUnitSkippedFixedWork_one": "{{count}} úloha s pevnou prácou zostáva v hodinách.",
+    "durationUnitSkippedFixedWork_few": "{{count}} úlohy s pevnou prácou zostávajú v hodinách.",
+    "durationUnitSkippedFixedWork_many": "{{count}} úlohy s pevnou prácou zostávajú v hodinách.",
+    "durationUnitSkippedFixedWork_other": "{{count}} úloh s pevnou prácou zostáva v hodinách.",
+    "durationUnitSkippedStale_one": "{{count}} úloha preskočená: najprv prepočítajte plán (F5), lebo prevod závisí od toho, kde sa úloha nachádza.",
+    "durationUnitSkippedStale_few": "{{count}} úlohy preskočené: najprv prepočítajte plán (F5), lebo prevod závisí od toho, kde sa úlohy nachádzajú.",
+    "durationUnitSkippedStale_many": "{{count}} úlohy preskočené: najprv prepočítajte plán (F5), lebo prevod závisí od toho, kde sa úlohy nachádzajú.",
+    "durationUnitSkippedStale_other": "{{count}} úloh preskočených: najprv prepočítajte plán (F5), lebo prevod závisí od toho, kde sa úlohy nachádzajú.",
+    "durationUnitSkippedNotExact_one": "{{count}} úloha neprevedená: jej trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
+    "durationUnitSkippedNotExact_few": "{{count}} úlohy neprevedené: ich trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
+    "durationUnitSkippedNotExact_many": "{{count}} úlohy neprevedené: ich trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
+    "durationUnitSkippedNotExact_other": "{{count}} úloh neprevedených: ich trvanie, prestávky alebo postup sa na kalendári presne nezmestia do inej jednotky.",
     "costTypeChangeRefused": "Knižnica zdrojov chce zmeniť typ medzi nákladmi a iným typom. Zdroj má v tomto projekte priradenia, preto typ zostáva taký, aký je. Zdroj sa teraz zobrazuje ako odlišný od knižnice.",
     "reportLayoutGone": "Rozloženie zostavy už neexistuje. Zostava znova zobrazuje všetky úlohy.",
     "reportFontNoBold": "{{name}} nemá tučný variant. Tučný text v zostave je v bežnom písme.",
@@ -595,6 +625,7 @@
     "ifcForeignOpenLarge": "Tento súbor je väčší ako {{limit}} MB. Uloženie môže zlyhať, pretože dôjde pamäť. Nedávne zmeny sa potom môžu stratiť.",
     "ifcForeignOpenUnsafe": "Tento súbor IFC sa nedá bezpečne zaradiť. Otváranie bolo zastavené, aby sa pri ukladaní nestratili údaje.",
     "ifcForeignScanAfterOpen": "Plán bol už otvorený a zostáva otvorený aj s vašimi zmenami. Uloženie do tohto súboru nie je možné. Pomocou „Uložiť ako“ uložíte len plán do nového súboru.",
+    "ifcForeignRereadConflict": "Pri kontrole po otvorení čítala aplikácia časť tohto súboru inak než na začiatku. Vaše zmeny práve túto časť ovplyvňujú. Zostávajú tak, ako ste ich urobili, ale uloženie do tohto súboru preto nie je možné. Ak chcete uložiť len plán do nového súboru, použite „Uložiť ako“.",
     "ifc2x3PlanningOnly": "IFC2X3 bolo otvorené ako plán. Údaje z iných programov sa pri ukladaní nezahrnú.",
     "ifcUnreadableJson_one": "{{count}} uložená hodnota OPS v tomto IFC súbore sa nedá prečítať: {{items}}. Plán ju nepoužíva. Pri ukladaní zostane v súbore nezmenená, kým ju znova nenastavíte sami. Súbor pravdepodobne pochádza z programu Open Planner Studio 0.1, ktorý text ešte nezapisoval ako štandardný STEP.",
     "ifcUnreadableJson_few": "{{count}} uložené hodnoty OPS v tomto IFC súbore sa nedajú prečítať: {{items}}. Plán ich nepoužíva. Pri ukladaní zostanú v súbore nezmenené, kým ich znova nenastavíte sami. Súbor pravdepodobne pochádza z programu Open Planner Studio 0.1, ktorý text ešte nezapisoval ako štandardný STEP.",
@@ -606,6 +637,14 @@
     "ifcTextReadings_other": "{{count}} textov v tomto IFC súbore sa číta inak ako v Open Planner Studio 0.1. Súbor pochádza z OPS 0.1 a napísal ho aj iný program, takže sa tieto texty čítajú ako štandardný STEP. Skontrolujte ich:",
     "ifcTextReadingLine": "{{record}}, pole {{field}}: prečítané ako „{{standard}}“; OPS 0.1 prečítal „{{literal}}“",
     "ifcTextReadingBoundaryLine": "{{record}}, pole {{field}}: v štandardnom STEP tento text nekončí pri uzatváracej úvodzovke, takže sa číta s hranicou OPS 0.1 ako „{{standard}}“; OPS 0.1 prečítal „{{literal}}“",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} výnimka v tomto súbore IFC sa číta ako pracovný deň: {{items}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na tieto výnimky. Výnimka, pre ktorú súbor určuje pracovnú dobu, vlastnú alebo bežnú, preto platí ako pracovný deň. Ak plán po zmene uložíte, odkazy sa znova zapíšu.",
+    "ifcWorkingExceptionsRepaired_few": "{{count}} výnimky v tomto súbore IFC sa čítajú ako pracovný deň: {{items}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na tieto výnimky. Výnimky, pre ktoré súbor určuje pracovnú dobu, vlastnú alebo bežnú, preto platia ako pracovné dni. Ak plán po zmene uložíte, odkazy sa znova zapíšu.",
+    "ifcWorkingExceptionsRepaired_many": "{{count}} výnimky v tomto súbore IFC sa čítajú ako pracovný deň: {{items}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na tieto výnimky. Výnimky, pre ktoré súbor určuje pracovnú dobu, vlastnú alebo bežnú, preto platia ako pracovné dni. Ak plán po zmene uložíte, odkazy sa znova zapíšu.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} výnimiek v tomto súbore IFC sa čítajú ako pracovný deň: {{items}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na tieto výnimky. Výnimky, pre ktoré súbor určuje pracovnú dobu, vlastnú alebo bežnú, preto platia ako pracovné dni. Ak plán po zmene uložíte, odkazy sa znova zapíšu.",
+    "ifcWorkingExceptionsRepairedNone_one": "V {{count}} kalendári tohto súboru IFC už žiadna výnimka nečíta ako pracovný deň: {{calendars}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na výnimky s pracovnou dobou. Tieto odkazy preto neplatia. Ak plán po zmene uložíte, zaniknú.",
+    "ifcWorkingExceptionsRepairedNone_few": "V {{count}} kalendároch tohto súboru IFC už žiadna výnimka nečíta ako pracovný deň: {{calendars}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na výnimky s pracovnou dobou. Tieto odkazy preto neplatia. Ak plán po zmene uložíte, zaniknú.",
+    "ifcWorkingExceptionsRepairedNone_many": "V {{count}} kalendári tohto súboru IFC už žiadna výnimka nečíta ako pracovný deň: {{calendars}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na výnimky s pracovnou dobou. Tieto odkazy preto neplatia. Ak plán po zmene uložíte, zaniknú.",
+    "ifcWorkingExceptionsRepairedNone_other": "V {{count}} kalendároch tohto súboru IFC už žiadna výnimka nečíta ako pracovný deň: {{calendars}}. Iný program, napríklad IfcOpenShell, prečíslovál súbor, a odvtedy odkazy na pracovné výnimky neukazovali na výnimky s pracovnou dobou. Tieto odkazy preto neplatia. Ak plán po zmene uložíte, zaniknú.",
     "ifcForeignReplaceBlocked": "Neuložené. Toto je súbor, ktorý máte otvorený. Na jeho aktualizáciu použite „Uložiť“, alebo na kópiu „Uložiť ako“ s novým názvom.",
     "ifcForeignTargetChanged": "Neuložené. Súbor medzitým zmenil iný program. Vaše zmeny sú stále v aplikácii. Ak ich chcete uložiť do nového súboru, vyberte „Uložiť ako“.",
     "ifcForeignTargetGone": "Neuložené. Súbor bol presunutý, odstránený alebo sa už nedá prečítať. Vaše zmeny sú stále v aplikácii. Ak ich chcete uložiť do nového súboru, vyberte „Uložiť ako“.",
@@ -618,6 +657,7 @@
     "ifcSaveWorkerFailed": "Súbor IFC nebol zapísaný: príprava na pozadí bola prerušená. Vaše zmeny sú stále v aplikácii. Skúste to prosím znova.",
     "ifcForeignNewTargetOnly": "Tento súbor IFC možno zapísať len pod novým názvom súboru. Vyberte názov, ktorý ešte neexistuje.",
     "ifcForeignTargetOpenInTab": "Neuložené. Tento súbor je otvorený na inej karte. Zatvorte túto kartu alebo vyberte iný názov.",
+    "ifcForeignSourceNotSecured": "Neuložené. Iná karta používa tento súbor ako zdroj svojho modelu budovy a aplikácia nedokázala uchovať samostatnú kópiu tohto zdroja na zotavenie zo zlyhania. Najskôr uložte túto kartu pod iným názvom alebo ju zatvorte a potom uložte znova.",
     "exportTargetOpenInTab": "Nebolo exportované. Tento súbor je otvorený na inej karte. Zatvorte túto kartu alebo vyberte iný názov.",
     "exportTargetOpenDocument": "Nebolo exportované. Tento súbor je otvorený na karte. Vyberte iný názov alebo najprv zatvorte túto kartu.",
     "exportTargetOwnFile": "Neexportované. Toto je súbor tohto plánu. Ak ho chcete aktualizovať, použite Uložiť, alebo exportujte pod iným názvom.",
@@ -665,7 +705,9 @@
     },
     "ifcPlanningRepaired": "Konflikty v IFC pláne opravené",
     "ifcRepairedTaskGlobalId": "Úloha „{{task}}“ dostala nový GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Úloha „{{task}}“ teraz patrí len pod „{{parent}}“."
+    "ifcRepairedTaskParent": "Úloha „{{task}}“ teraz patrí len pod „{{parent}}“.",
+    "ifcMissingReference": "Chýba odkaz IFC: {{reference}}.",
+    "externalOpenSourceUnread": "Otvorený súbor „{{file}}“ sa nepodarilo prečítať. Jeho kotvy z tohto zdroja neboli obnovené."
   },
   "scheduleErrors": {
     "cycle": "Kruhová závislosť medzi úlohami: {{path}}",
@@ -679,8 +721,6 @@
   },
   "yes": "Áno",
   "no": "Nie",
-  "days": "d",
-  "daysLong": "dni",
   "dayUnitLong_one": "deň",
   "dayUnitLong_few": "dni",
   "dayUnitLong_many": "dňa",
@@ -695,9 +735,6 @@
   "delete": "Odstrániť",
   "properties": "Vlastnosti",
   "sidebar": {
-    "properties": "Vlastnosti",
-    "collapse": "Zbaliť",
-    "expand": "Rozbaliť",
     "collapseRail": "Zbaliť bočný panel",
     "expandRail": "Rozbaliť bočný panel",
     "closeProperties": "Zavrieť vlastnosti"
@@ -723,6 +760,9 @@
     "schedulingModeMenu": "Režim plánovania",
     "manuallySchedule": "Plánovať manuálne",
     "autoSchedule": "Plánovať automaticky",
+    "durationUnitMenu": "Jednotka trvania",
+    "durationUnitDays": "Dni",
+    "durationUnitHours": "Hodiny",
     "calendarMenu": "Priradiť kalendár",
     "calendarProjectDefault": "Projektový kalendár",
     "progressMenu": "Postup",
@@ -781,8 +821,6 @@
     "ifcForeignContentHint": "Otvorí aj súbor IFC so stavebným modelom alebo údajmi z iných programov. Môžete použiť „Uložiť ako“ do nového súboru, uložiť na web, stiahnuť v prehliadači a „Exportovať → IFC“, aj bez stavebného modelu alebo s knižnicou zdrojov vedľa (potom len s plánom). V prehliadačoch Chrome a Edge „Uložiť“ uloží aj samotný otvorený súbor. Ak iný program tento súbor zmení presne počas ukladania, táto zmena sa môže stratiť. V aplikácii pre počítač uloží „Uložiť“ otvorený súbor sám, ak sa nachádza vo vašom domovskom priečinku. Ak iný program súbor medzitým zmenil, ukladanie sa zastaví alebo aplikácia túto verziu uloží ako samostatnú kópiu vedľa súboru; stratiť sa môže už len zmena v presne tom istom okamihu. „Uložiť ako“ nad iným existujúcim súborom vo vašom domovskom priečinku ho nahradí rovnakým spôsobom, aj keď sám obsahuje stavebný model alebo údaje z iného programu. Takýto súbor môže nahradiť aj plán bez stavebného modelu. „Exportovať → IFC“ nahradí existujúci súbor, ktorý zvolíte v dialógu, rovnakým spôsobom, okrem samotného súboru plánu. Nenahradí sa súbor, ktorý aplikácia nedokáže prečítať, ani súbor s druhým názvom (pevný odkaz). Tesne pred nahradením aplikácia porovná súbor s verziou, ktorú prečítala po vašom výbere: ak sa zmenil, ukladanie sa zastaví a súbor zostane taký, aký je. Ak sa ukáže, že verzia, ktorú aplikácia odložila bokom, je predsa iná, uloží ju ako samostatnú kópiu vedľa súboru, s upozornením. Obnovenie stavebného modelu po páde vyžaduje prístup k pôvodnému súboru alebo k uloženej kópii v prehliadači.",
     "foreignChangesQuestion": "Pýtať sa pred uložením, ak sa IFC údaje mimo plánu odstránia",
     "foreignChangesQuestionHint": "Pri súbore s modelom budovy. Ak je to vypnuté, aplikácia uloží hneď a počet nahlási až potom.",
-    "ifcx": "Otvárať a ukladať IFCX",
-    "ifcxHint": "Otvára a ukladá plány IFCX. Model z iného programu s lokálnymi stavebnými prvkami a bez údajov o plánovaní môžete otvoriť ako základ pre samostatný súbor plánu. Plán uložte ručne ako IFCX, aby sa zachovali odkaz na model a väzby na stavebné prvky. Zotavenie zo zlyhania uchováva odkazy na modely a väzby na stavebné prvky. Keď má plán vlastný zapisovateľný súbor IFCX, môžete zapnúť „Automatické ukladanie“. Na počítači môžete pri „Uložiť ako“ zvoliť IFC alebo IFCX. IFCX je vo vývoji. Neskoršia verzia môže odmietnuť súbor, ktorý dnes uložíte. Zdrojový archív P6 (XER) alebo priloženú knižnicu zdrojov zachováte cez Exportovať → IFC.",
     "tourHint": "Znova prejdite úvodnú prehliadku aplikácie.",
     "theme": "Motív",
     "themeHint": "Farebná schéma používateľského rozhrania.",
@@ -799,7 +837,7 @@
     "dissolveSummaryModeHint": "Čo urobí Dissolve so súhrnnou úlohou. Celá fáza: čiastkové úlohy odídu spolu s ňou, ako pri Odstrániť. Iba riadok súhrnnej úlohy: čiastkové úlohy sa posunú o úroveň vyššie a zostanú.",
     "allowMixedDayHour": "Povoliť zmiešané plánovanie dní/hodín",
     "defaultTaskDurationUnit": "Predvolená jednotka pre nové úlohy",
-    "defaultTaskDurationUnitHint": "Dňová jednotka: trvanie sa počíta v pracovných dňoch kalendára. Hodinová jednotka: trvanie sa počíta v pracovných hodinách. Existujúce úlohy sa nemenia. Úloha s pevnou prácou má vždy hodinovú jednotku.",
+    "defaultTaskDurationUnitHint": "Dňová jednotka: trvanie sa počíta v pracovných dňoch kalendára. Hodinová jednotka: trvanie sa počíta v pracovných hodinách. Existujúce úlohy sa nemenia; vypočítaná fáza zobrazuje svoje trvanie v tejto jednotke. Úloha s pevnou prácou má vždy hodinovú jednotku.",
     "defaultTaskDurationUnitDays": "Mierka dní",
     "defaultTaskDurationUnitHours": "Mierka hodín",
     "defaultTaskDurationUnitLocked": "Profil „{{profile}}“ počíta trvanie v hodinách. Nové úlohy preto dostanú mierku hodín.",
@@ -824,9 +862,10 @@
     "weekStartSunday": "Nedeľa",
     "autoFitColumns": "Automaticky prispôsobiť stĺpce",
     "autoFitColumnsHint": "Každý stĺpec tabuľky úloh prispôsobí šírku svojmu obsahu; stĺpec, ktorý sami potiahnete, si zachová vašu šírku.",
+    "autoSaveByDefault": "Zapnúť automatické ukladanie predvolene",
+    "autoSaveByDefaultHint": "Pri nových a znovu otvorených projektoch zapisovať zmeny priamo do súboru. Otvorené karty si zachovajú svoje aktuálne nastavenie.",
     "autoCalcCPM": "Automatický prepočet",
     "autoCalcCPMHint": "Plán sa automaticky prepočíta hneď, ako zastará, namiesto čakania na F5.",
-    "constructionModeSection": "Stavebný režim",
     "constructionMode": "Zapnúť stavebný režim",
     "constructionModeHint": "Nové projekty dostanú stavebný kalendár s holandskými sviatkami, stavebnou dovolenkou a šablónami fázovania; existujúce projekty sa nezmenia.",
     "scrollMode": "Posúvanie a priblíženie",
@@ -892,7 +931,8 @@
       "planning": "Plánovanie",
       "notices": "Oznámenia",
       "advanced": "Rozšírené",
-      "about": "O aplikácii"
+      "about": "O aplikácii",
+      "houseStyle": "Firemný štýl"
     },
     "groupsNav": "Skupiny nastavení",
     "searchPlaceholder": "Hľadať nastavenie…",
@@ -935,6 +975,7 @@
       "documentChrome": "karty, dokumenty, projekty, prepínanie, tabs, pilulka",
       "ribbonWheel": "pás s nástrojmi, koliesko myši, karta, ribbon",
       "autoFitColumns": "stĺpec, šírka stĺpca, tabuľka, tabuľka úloh, šírka",
+      "autoSaveByDefault": "autosave, automatické ukladanie, automatické uloženie, súbor, uložiť",
       "constructionMode": "stavba, stavebný kalendár, sviatky, stavebná dovolenka, šablóny, fázovanie",
       "autoCalc": "prepočítať, prepočítanie, F5, CPM, automaticky",
       "taskTypes": "typ úlohy, Task Type, Duration Type, práca, jednotky priradenia, MS Project, P6",
@@ -950,8 +991,11 @@
       "version": "verzia, aktualizácia, aktualizovať, čo je nové",
       "tour": "prehliadka, vysvetlenie, úvod, tour",
       "stats": "štatistiky, sťahovania",
-      "benchmark": "benchmark, výkon, rýchlosť"
-    }
+      "benchmark": "benchmark, výkon, rýchlosť",
+      "houseStyle": "firemný štýl logo spoločnosť adresa telefón e-mail web kontakt zostava branding"
+    },
+    "houseStyle": "Predvolený firemný štýl",
+    "houseStyleHint": "Spoločnosť, kontaktné údaje a logo, s ktorými každý nový projekt na tomto zariadení začína. Potom firemný štýl patrí projektu a putuje so súborom."
   },
   "ai": {
     "start": "Spustiť most",
@@ -1013,11 +1057,6 @@
     "args": "Argumenty",
     "result": "Odpoveď"
   },
-  "confirm": {
-    "newProject": "Vytvoriť nový projekt? Neuložené zmeny sa stratia.",
-    "deleteTask": "Naozaj chcete odstrániť túto úlohu?",
-    "unsavedChanges": "Neuložené zmeny sa stratia. Pokračovať?"
-  },
   "recovery": {
     "dialogTitle": "Obnoviť neuloženú prácu",
     "explanation": "Open Planner Studio sa neukončil správne. Nasledujúce dokumenty mali neuložené zmeny, ktoré je možné obnoviť:",
@@ -1058,7 +1097,6 @@
     "overviewTitle": "Otvorené projekty",
     "openBadge": "Otvorené: {{count}}",
     "switchHint": "⌘1–9 na prepnutie",
-    "openProject": "Otvoriť projekt",
     "newOrOpenTitle": "Začať projekt",
     "newProject": "Vytvoriť nový projekt",
     "openExistingProject": "Otvoriť existujúci projekt",
@@ -1068,15 +1106,28 @@
     "active": "Aktívny",
     "tasksWord": "úlohy",
     "criticalWord": "kritické",
-    "confirmClose": "Tento dokument obsahuje neuložené zmeny. Aj tak zavrieť?",
     "closeTitle": "Neuložené zmeny",
     "closeBody": "„{{name}}“ obsahuje zmeny, ktoré ešte nie sú uložené.",
     "dontSave": "Neukladať",
     "changedOnDisk": "{{name}} sa zmenil mimo tejto karty. Táto karta stále zobrazuje predchádzajúcu verziu. Zatvorte kartu a súbor znova otvorte, aby ste videli novú verziu.",
-    "stillSaving": "Ešte sa ukladá…"
+    "stillSaving": "Ešte sa ukladá…",
+    "progress": "Postup {{percent}}",
+    "live": "Živé z otvorených kariet",
+    "createVariant": "Vytvoriť variant",
+    "useVariant": "Použiť ako hlavný plán",
+    "replacePlan": "Celý plán „{{main}}“ nahradíte plánom „{{variant}}“. Pôvodné plány hlavného plánu zostanú zachované. Automatické ukladanie sa vypne. Nový hlavný plán uložte sami.",
+    "mainChanged": "Hlavný plán sa od vytvorenia variantu zmenil. Neskoršie zmeny v hlavnom pláne sa pri nahradení stratia. Záložná kópia tieto zmeny obsahuje.",
+    "backupFirst": "Najprv vytvorte úplnú záložnú kópiu aktuálneho hlavného plánu vrátane neuložených zmien.",
+    "makeBackup": "Vytvoriť záložnú kópiu",
+    "backupDone": "Záložná kópia uložená ako „{{file}}“.",
+    "checkDownload": "Potvrdzujem, že súbor „{{file}}“ sa úplne stiahol.",
+    "variantUnavailable": "Pôvodný hlavný plán bol zatvorený alebo nahradený, prípadne súbory už nie sú kompatibilné. Tento variant môžete uložiť samostatne.",
+    "variantStale": "Plán sa zmenil alebo sa práve ukladá. Nič sa nenahradilo. Skúste to znova.",
+    "backupStopped": "Úplná záložná kópia sa nevytvorila. Hlavný plán zostal nezmenený.",
+    "variantDownload": "Skontrolovať stiahnutie variantu",
+    "markSaved": "Označiť ako uložené"
   },
   "feedback": {
-    "buttonTooltip": "Odoslať spätnú väzbu",
     "title": "Odoslať spätnú väzbu",
     "typeBug": "Niečo nefunguje",
     "typeFeature": "Nápad",
@@ -1129,7 +1180,6 @@
     "instructionStep3": "Stlačte Ctrl + V (na Macu Cmd + V). Snímka obrazovky sa nahrá a zobrazí sa v texte.",
     "instructionStep4": "Dole kliknite na „Submit new issue“.",
     "instructionFallback": "Nepodarí sa vložiť? Snímku sme uložili aj do {{path}}. Presuňte tento súbor do textového poľa.",
-    "openButton": "Poslať spätnú väzbu",
     "openGithub": "OK, prejsť na GitHub",
     "annotate": "Anotovať",
     "editorDone": "Dokončiť",
@@ -1139,7 +1189,6 @@
     "rotateFeature": "Pridať novú funkciu"
   },
   "updates": {
-    "section": "Aktualizácie",
     "checkButton": "Skontrolovať aktualizácie",
     "dialogTitle": "Aktualizácia softvéru",
     "currentVersion": "Aktuálna verzia",
@@ -1164,11 +1213,7 @@
     "openDownloads": "Otvoriť stránku na stiahnutie",
     "justUpdated": {
       "title": "Máte najnovšiu verziu!",
-      "smaller": "{{size}} menší ako predchádzajúca verzia",
-      "larger": "{{size}} väčší ako predchádzajúca verzia",
       "sameSize": "Rovnaká veľkosť ako predchádzajúca verzia",
-      "daysSincePrevious": "Dni od predchádzajúceho vydania: {{count}}",
-      "currentOnly": "Teraz používate verziu {{version}}",
       "whatsNewButton": "Zobraziť novinky",
       "newVersion": "Nová verzia",
       "readGuide": "Prečítať sprievodcu",
@@ -1182,7 +1227,10 @@
       "smallerLabel": "menší balík",
       "largerLabel": "väčší balík",
       "acknowledge": "Potvrdiť"
-    }
+    },
+    "recoveryIncomplete": "Aktualizácia nebola nainštalovaná, pretože sa nepodarilo bezpečne uchovať všetky otvorené projekty. Vyriešte problémy uvedené nižšie a skúste to znova.",
+    "recoveryCalendarPrecision": "Čas kalendára v trvaní {{minutes}} minút sa nedá presne uložiť s pôvodnými zdrojovými údajmi.",
+    "recoveryUnnamedProject": "Projekt bez názvu"
   },
   "statusWarnings": {
     "missedDeadlines": "Premeškané termíny: {{count}}",
@@ -1210,7 +1258,6 @@
     "kind": {
       "scheduleError": "Plán sa nepodarilo prepočítať: {{message}}",
       "missedDeadline": "Termín {{deadline}} bol premeškaný — skoré dokončenie {{finish}}",
-      "violatedConstraint": "Logika plánu prekračuje obmedzenie {{constraint}} (záporná časová rezerva)",
       "constraintLogicConflict": "Obmedzenie {{constraint}} je v konflikte s logikou plánovania",
       "externalSuccessorViolatedSF": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): končí najneskôr {{anchor}}, táto úloha začína až {{own}}",
       "externalSuccessorViolatedFF": "Nedostatočná rezerva pre externú nasledujúcu úlohu {{task}} ({{project}}, {{relation}}): končí najneskôr {{anchor}}, táto úloha končí až {{own}}",
@@ -1334,7 +1381,6 @@
     "linkedCompany": "Knižnica zdrojov",
     "noCompanyLinked": "žiadna knižnica (samostatný projekt)",
     "addNewOption": "+ Nová knižnica zdrojov…",
-    "clientOrg": "Objednávateľ/organizácia",
     "companyView": "Knižnica",
     "projectView": "Projekt",
     "companyViewHint": "Toto upravuje knižnicu a platí pre všetky projekty. Nedá sa vrátiť späť.",
@@ -1390,8 +1436,7 @@
       "confirmDeleteNo": "Zrušiť",
       "empty": "Zatiaľ žiadne zdroje. Pridajte aspoň jeden, aby ste mohli začať.",
       "emptyLinkedTitle": "Tento projekt zatiaľ nepoužíva žiadne zdroje z knižnice.",
-      "emptyLinkedHint": "Priraďte ho v zobrazení Knižnica, alebo cez „+ Nový zdroj“ vytvorte zdroj, ktorý patrí len tomuto projektu.",
-      "steps": "Kroky"
+      "emptyLinkedHint": "Priraďte ho v zobrazení Knižnica, alebo cez „+ Nový zdroj“ vytvorte zdroj, ktorý patrí len tomuto projektu."
     },
     "compact": {
       "overallocated": "Preťažený",
@@ -1431,7 +1476,6 @@
       "remainingConflictsHint": "Pre tieto úlohy zostávajú konflikty zdrojov. Pozrite si podrobnosti nižšie.",
       "intrinsicOverrun": "{{resource}} má v špičke {{peak}} jedn./deň, kapacita je {{capacity}} — posunutím sa to nedá vyriešiť.",
       "noChanges": "Žiadne úlohy sa nemusia posunúť — plán je už bez konfliktov.",
-      "notCalculated": "Kliknutím na Prepočítať vytvorte návrh vyvažovania.",
       "needsCPM": "Pred vyvažovaním najprv prepočítajte plán (F5).",
       "colTask": "Úloha",
       "colOldStart": "Pôvodný začiatok",
@@ -1484,7 +1528,11 @@
       "peak": "Špička",
       "capacity": "Kapacita",
       "documents": "Dokumenty",
-      "selectHint": "Vyberte zdroj, aby sa zobrazil histogram."
+      "selectHint": "Vyberte zdroj, aby sa zobrazil histogram.",
+      "counted": "Započítané",
+      "excluded": "Nezapočítané",
+      "conflictDay": "Preťaženie dňa",
+      "openTask": "Otvoriť úlohu v {{project}}"
     },
     "color": "Farba",
     "notForCost": "Netýka sa nákladového zdroja: ten má len pevnú sumu na každé priradenie.",
@@ -1630,15 +1678,14 @@
         "between": "medzi",
         "isEmpty": "je prázdne",
         "in": "je jedno z"
-      }
+      },
+      "throughLevel": "Až po úroveň"
     },
     "group": {
       "title": "Zoskupiť",
       "addLevel": "+ úroveň",
-      "level": "Úroveň {{n}}",
       "direction": "Smer",
-      "noLevels": "Bez zoskupenia — strom WBS",
-      "maxLevels": "Najviac 2 úrovne zoskupenia"
+      "noLevels": "Bez zoskupenia — strom WBS"
     },
     "sort": {
       "title": "Triediť",
@@ -1648,17 +1695,8 @@
       "noLevels": "Bez triedenia — poradie stromu/blokov"
     },
     "layout": {
-      "saveTitle": "Uložiť ako rozloženie…",
-      "manageTitle": "Spravovať rozloženia",
       "name": "Názov",
-      "rename": "Premenovať",
       "delete": "Odstrániť",
-      "apply": "Použiť",
-      "update": "Aktualizovať",
-      "applyConfirm": "Použiť rozloženie „{{name}}“? Týmto sa nahradia aktuálne stĺpce, zoskupenie, triedenie, filter a mierka.",
-      "missingRefs": "Niektoré polia v tomto dokumente neexistujú a budú preskočené.",
-      "noLayouts": "Zatiaľ žiadne uložené rozloženia.",
-      "activeLayout": "Rozloženie",
       "none": "(žiadne)",
       "builtinResourceDiagram": "Diagram zdrojov",
       "builtinHideCompleted": "Skryť dokončené",
@@ -1692,10 +1730,6 @@
     },
     "presentation": {
       "hint": "Stlačte Esc alebo F11 na ukončenie celej obrazovky."
-    },
-    "splitView": {
-      "primary": "Primárny",
-      "secondary": "Sekundárny"
     },
     "dependencyModeHint": "Režim závislostí: potiahnite v Gantt z jedného pruhu na druhý a vytvorte závislosť. Esc ukončí režim.",
     "dependencyModeStop": "Ukončiť",
@@ -2255,7 +2289,7 @@
     "fromThisPc": "Z tohto počítača…",
     "saveTitle": "Uložiť na web",
     "nameLabel": "Názov",
-    "saveHint": "Projekt sa uloží na web ako nový súbor IFC. Potom Uložiť (Ctrl+S) uloží tam novú verziu.",
+    "saveHint": "Projekt sa na webe uloží ako nový súbor. Potom Uložiť (Ctrl+S) uloží tam novú verziu.",
     "saveToSite": "Uložiť na web",
     "toThisPc": "Na tento počítač…"
   },
@@ -2435,8 +2469,8 @@
       "noPlanning": "Tento súbor IFCX neobsahuje podporované údaje plánovania ani lokálne stavebné prvky."
     },
     "writeRefused": "Súbor IFCX nebol zapísaný. Tento plán obsahuje údaje, ktoré aplikácia zatiaľ neuchováva v IFCX, alebo kontrola po zápise zistila rozdiel. Uložte plán pomocou Exportovať → IFC.",
-    "flagOff": "Toto je súbor IFCX. Ak ho chcete uložiť, zapnite experimentálnu funkciu „Otvárať a ukladať IFCX“. Ak plán nemá odkazy na model IFCX, môžete ho tiež uložiť ako IFC pomocou „Uložiť ako“.",
     "nameMismatch": "Tento názov nezodpovedá formátu plánu. Vyberte názov s príponou .ifc pre IFC alebo .ifcx pre IFCX. Do tohto súboru sa nič nezapísalo.",
+    "nameMismatchWritten": "{{file}} teraz obsahuje plán ako IFC. Názov s príponou .ifcx sa otvára ako IFCX: premenujte súbor na príponu .ifc, aby sa znova otvoril.",
     "saveAs": {
       "title": "Uložiť ako IFCX",
       "planOnlyBody": "Súbor IFCX obsahuje len plán, bez modelu budovy a bez údajov iných programov. Otvorený súbor IFC sa nezmení. Po uložení pokračujete v súbore IFCX.",
@@ -2476,5 +2510,28 @@
     "bodyNew_other": "{{count}} údajov IFC mimo plánu odkazuje na niečo, čo bolo z plánu odstránené. V novom súbore sa upravia alebo odstránia. Súbor, ktorý ste otvorili, sa nezmení.",
     "dontAskAgain": "Už sa nepýtať",
     "dontAskAgainHint": "Znovu ho zapnite v Nastavenia → Oznámenia."
+  },
+  "houseStyle": {
+    "section": "Firemný štýl: logo a kontaktné údaje",
+    "company": "Spoločnosť",
+    "companyHint": "Organizácia, ktorá plán vytvára. Zobrazuje sa v zostave vedľa loga a kontaktných údajov.",
+    "addressLines": "Adresa (jeden riadok na každý riadok adresy)",
+    "postalCode": "PSČ",
+    "town": "Mesto",
+    "country": "Krajina (adresa)",
+    "phone": "Telefón",
+    "email": "E-mail",
+    "website": "Webová stránka",
+    "logo": "Logo",
+    "logoPick": "Vybrať logo…",
+    "logoReplace": "Vymeniť logo…",
+    "logoRemove": "Odstrániť logo",
+    "logoHint": "PNG alebo JPEG. SVG alebo iný obrázok sa prevedie na PNG. Najviac 1200 pixelov na stranu a 192 KB.",
+    "logoUnreadable": "Tento súbor nie je obrázok, ktorý aplikácia dokáže prečítať. Vyberte PNG, JPEG alebo SVG.",
+    "logoTooLarge": "Toto logo má aj po zmenšení viac ako 192 KB. Vyberte jednoduchší alebo menší obrázok.",
+    "useAppDefault": "Použiť predvolené nastavenie aplikácie",
+    "makeAppDefault": "Nastaviť ako predvolené pre aplikáciu",
+    "projectHint": "Firemný štýl patrí k tomuto projektu a putuje so súborom. Zmena tu ovplyvní iba tento projekt.",
+    "wizardHint": "Predvyplnené podľa predvoleného nastavenia v Nastaveniach → Firemný štýl. Nový projekt dostane vlastnú kópiu."
   }
 }

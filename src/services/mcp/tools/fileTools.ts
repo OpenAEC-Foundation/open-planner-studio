@@ -71,8 +71,7 @@ import {
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
 import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
-import { namesFollowFormat } from '@/state/ifcxGuard';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 
 /** #804: IFC-uitvoer blijft geweigerd met ontbrekende bronbytes of de flag uit (`state/ifcForeignGuard.ts`). */
@@ -477,8 +476,7 @@ export const fileTools: McpToolDef[] = [
         return toolError(ctx, 'VALIDATION', 'Parameter \'overwrite\' must be true or false.');
       }
       const overwrite = raw.overwrite === true;
-      const asked = ctx.app.store.getState();
-      if (namesFollowFormat(asked, asked.ui.featureFlags) && isIfcxName(raw.path.trim())) {
+      if (isIfcxName(raw.path.trim())) {
         return toolError(ctx, 'VALIDATION', IFCX_EXPORT_REFUSAL);
       }
 
@@ -651,7 +649,7 @@ export const fileTools: McpToolDef[] = [
           tasks: state.tasks.length,
           /** Werkelijke uitkomst: stond er al een bestand op dit pad dat nu vervangen is? */
           overwritten: existed,
-          ...(state.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? {
+          ...(state.ifcxReferences ? {
             notice: 'The model reference and element links stay in the IFCX schedule. The IFC export omits them.',
           } : {}),
           ...(replaceNotice ? { replaceNotice } : {}),
@@ -674,7 +672,7 @@ export const fileTools: McpToolDef[] = [
   {
     name: 'planner_import_schedule',
     description:
-      'Open a schedule file (.ifc, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
       'new active tab (an empty, unchanged active tab is reused); nothing is merged. In the app, with the experimental ' +
       'setting "Open IFC with a building model" on, an IFC path that is already open in a tab (the same path text after it is resolved ' +
       'inside the home folder) switches to that tab instead and returns it with `alreadyOpen: true`; that tab keeps its own content. ' +
@@ -869,6 +867,20 @@ export const fileTools: McpToolDef[] = [
             `${readings.length === 1 ? 'it is' : 'they are'} read as standard STEP: ` +
             readings.map(r => `${r.record}, field ${r.field}: ${r.boundary ? 'standard STEP does not end this text at its closing quote, so it is read with the OPS 0.1 boundary as' : 'read as'} "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
             '. Tell the user and ask them to check these texts.');
+        }
+        const repairs = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcWorkingExceptionRepairs ?? []);
+        const repaired = repairs.flatMap(({ calendar, exceptions }) => exceptions.map(name => `${name} (${calendar})`));
+        const emptied = repairs.filter(({ exceptions }) => exceptions.length === 0).map(({ calendar }) => calendar);
+        if (repaired.length > 0) {
+          notices.push(`${repaired.length} calendar exception${repaired.length === 1 ? '' : 's'} in this IFC file read${repaired.length === 1 ? 's' : ''} as working: ` +
+            `${repaired.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
+            'no longer pointed to those exceptions; an exception that the file gives working hours, its own or the normal ones, therefore counts as working. ' +
+            'Saving after a change to the schedule writes the references again. Tell the user.');
+        }
+        if (emptied.length > 0) {
+          notices.push(`In ${emptied.length} calendar${emptied.length === 1 ? '' : 's'} in this IFC file no exception reads as a working day any more: ` +
+            `${emptied.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
+            'no longer pointed to exceptions with working hours, and they do not count. Saving after a change to the schedule drops them. Tell the user.');
         }
         if (format !== 'IFC') {
           notices.push('The document has NO save target yet: saving writes IFC, so the source file is not overwritten — the user chooses a path when saving.');

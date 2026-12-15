@@ -8,12 +8,11 @@ onder R6*), en de versieregel. Het ontwerp staat in
 `src/services/ifc/ifcx/`. De velden, de betekenis van lag en de proeven zijn eigen keuzes van deze repo (ontwerp §11,
 besluit 12).
 
-## Status: concept
+## Status: vastgelegd
 
-Het profiel is een **concept** tot de featureflag `ifcx` eraf gaat. Tot dan kan een attribuutnaam nog van schema
-veranderen; vanaf het moment dat de flag eraf gaat of een ander programma het profiel gebruikt, krijgt elke wijziging
-een nieuwe naam (ontwerp §5.3). Wat een planner met de flag aan in die tijd als IFCX opslaat, kan een latere versie
-van de app weigeren.
+De featureflag `ifcx` is eraf (december 2026): IFCX staat voor iedereen aan. Vanaf dat moment krijgt elke wijziging
+van een attribuutnaam of de betekenis ervan een nieuwe naam (ontwerp §5.3). Bestanden die een planner vóór die tijd
+met de flag aan als IFCX opsloeg, kan deze versie van de app weigeren.
 
 De IFCX-kern draagt project, werkplan, werkschema, kalenders, taken, relaties, resources,
 toewijzingen en baselines, met de velden die STEP daarvan bewaart (*De overige velden*). Wat IFCX nog niet draagt en STEP
@@ -257,7 +256,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0` of `1.3.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0` of `1.5.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -305,12 +304,15 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
+De schrijver kiest `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
+Alleen dan bevat het documentschema de twee velden voor contractweken.
+Zonder contractinstellingen kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
+Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0` en `1.5.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0` of `1.3.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0` of `1.5.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -454,7 +456,7 @@ bestaat, `removedTask` het id van een taak die niet meer bestaat (de GlobalId da
 `openaec::ops::document.removedTasks`); `isMilestone` ontbreekt bij onwaar. `costCurve` (optioneel) is de bewaarde
 kostenverdeling van de taak: `{ from, points }`, met `from` een moment `YYYY-MM-DDTHH:mm` en `points` een platte
 lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het baselineschema kent `costCurve` alleen als minstens één rij er een
-heeft, en dan is de profielversie `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
+heeft, en dan is de profielversie minstens `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
 dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
 versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een
 geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
@@ -477,9 +479,20 @@ noemt, en alleen als ze er zijn. Een tekst heeft de vorm *tekst*, ook waar STEP 
 
 `openaec::ops::document`, de projectinstellingen en de herkomst (`projectSettingsFields.ts`): `progressMode` (keuze
 `RETAINED_LOGIC`, `PROGRESS_OVERRIDE`), `defaultWorkRule` (keuze uit de vier werkregels), `companyId`, `companyName`,
-`p6ProjectCode`, `dependentProjectsFolder` (tekst), `anchorsFromOpenDocuments` (ja/nee), en `recordedSourceFormat`
+`p6ProjectCode`, `dependentProjectsFolder` (tekst), `anchorsFromOpenDocuments` (ja/nee),
+`showContractWeeks` (ja/nee), `contractStartDate` (datum, weggelaten wanneer de projectstart wordt gevolgd) en `recordedSourceFormat`
 (keuze `xer`, `p6xml`, `mspdi`, `mpp`, `ifc`: het bronformaat van "datums zoals opgeslagen", dat STEP in
 `OPS_ImportProvenance` bewaart).
+
+`openaec::ops::document`, de huisstijl (`houseStyleFields.ts`, vanaf `1.4.0`): `contact`, een object met `addressLines`
+(lijst van niet-lege teksten), `postalCode`, `town`, `country`, `phone`, `email` en `website` (niet-lege teksten, elk
+alleen als het er is; de schrijver laat lege waarden weg zoals de laadgrens), en `logo`, een object met `mime` (keuze
+`image/png`, `image/jpeg`) en `data` (de beeldbytes als base64). De lezer aanvaardt alleen een logo dat de app zelf
+kan bewaren (geldige kop, hoogstens 1200 pixels per zijde en 196.608 bytes) en leest breedte en hoogte uit de bytes.
+In een document zonder huisstijl blijft het documentschema dat van de eerdere versies, zodat die bytegelijk blijven;
+de lezer weigert een `contact` of `logo` in een oudere versie. STEP bewaart het contact als `IfcPostalAddress` en
+`IfcTelecomAddress` op de `IfcOrganization` van de eigenaar en het logo in `OPS_ProjectSettings` (`LogoFormat`,
+`LogoData`).
 
 `openaec::ops::document`, de rekenopties en het rekenprofiel (`schedulingFields.ts`): `schedulingOptions`, een object
 met de projectopties (`lagCalendar`, `criticalDefinition` met `mode`, `threshold`, `thresholdHours`, `totalFloatMode`,
@@ -542,7 +555,7 @@ De ingestelde waarde `project.ifcSchema` gaat wel mee. Een nieuw veld in `IFC_SA
 **De volledigheidspoort.** `tests/planning/check-ifcx-velden.ts` toetst elk voorbeeld in `public/examples`, de elf eigen
 bestanden van oudere releases in `tests/planning/fixtures/oude-tags/` en de maximaal gevulde fixture van
 `check-ifc-roundtrip.ts` (`tests/planning/ifcRoundtripFixture.ts`), op twee routes: rechtstreeks met de lezing van STEP,
-en geopend in de app (`openOpenedFile` met de flag `ifcx`, dus met de laadgrens, de minutenomzetting en de activering) met
+en geopend in de app (`openOpenedFile`, dus met de laadgrens, de minutenomzetting en de activering) met
 de opslaginvoer van Ctrl+S (`buildWriteIFCInput`). Elk bestand slaat volledig op als IFCX, met resources, toewijzingen
 en baselines (sinds F3-2), zonder dat de proef iets weghaalt; het opent als de eerste STEP-lezing na de laadgrens, het
 bestand is de projectie van wat de lezer teruggeeft, en een tweede opslag doet wat STEP doet. Een weigering is een fout. De vergelijking is die van de kernproef (`tests/planning/ifcxProof.ts`).
@@ -942,7 +955,7 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `version`: een andere `ifcxVersion` dan `ifcx_alpha`;
 - `newer-profile`: een hogere hoofdversie of een onbekende hogere tussenversie in `formatVersion`, een onbekend
   `openaec::ops::`-attribuut, of een onbekend veld in zo'n attribuut. Bij een eigen kop en één herkenbare
-  documentbijdrage op het werkplan wordt bijvoorbeeld `1.4.0`
+  documentbijdrage op het werkplan wordt bijvoorbeeld `1.6.0`
   al vóór de controle van imports, attribuutwaarden en schema's geweigerd. De classificatie is dan `unreadable`.
 - `foreign`: niet helemaal van Open Planner Studio (keuze T2): een kop zonder `urn:openaec:planner:`, een onbekend
   kop- of entryveld, `imports`, `children` of `inherits`, een attribuut van een ander, een onbekend veld in een
@@ -1012,20 +1025,20 @@ IFC, op dezelfde machine in dezelfde run) is de harde grens; de absolute CPU-tij
 openen dezelfde verhouding vast (hoogstens vier keer openen als IFC), zodat ook dat niet ongemerkt groeit." Sinds
 fixronde 7b (besluit van de technisch eigenaar, letterlijk): "De grens van vier op openen blijft hard. Opslaan als IFCX
 wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen." Hoogstens vier keer IFC en hoogstens 4 s bij
-10.000 taken voor opslaan is een harde voorwaarde vóór "IFCX standaard aan" (knownbug 2350).
+10.000 taken voor opslaan was een voorwaarde vóór "IFCX standaard aan"; de eigenaar besloot op 11 december 2026
+IFCX zonder die voorwaarde aan te zetten, met het snelheidswerk als eigen stap na de release.
 `check-ifcx-meting.ts` meet beide verhoudingen bij 10.000 taken, met dezelfde planning in hetzelfde proces: opslaan
 als IFCX (`writeIfcx`, met rondgang en zelfcontrole) tegenover `writeIFC`, gemeld met de uitsplitsing per stap
 (`IFCX-stap opslaan, …`: de planning van het bestand met de ene STEP-rondgang en de laadgrens, de projectie met de
 waardetoets, serialiseren, de zelfcontrole, de vergelijking), en openen
 als IFCX (`readIfcx` op de bytes) tegenover openen als IFC (de bytes decoderen en `readIFC`), met de grens. De absolute CPU-tijd staat alleen in de uitvoer; die hoort
-bij de meting op Windows en macOS vóór "IFCX standaard aan". Met `OPS_IFCX_MEASURE=1` geeft de meting ook de tabel per
+bij een meting op Windows en macOS. Met `OPS_IFCX_MEASURE=1` geeft de meting ook de tabel per
 stuk.
 
 Sinds fixronde 6 wisselt de volgorde STEP–IFCX en IFCX–STEP per ronde, draait de proef in de alleenloop van de
 planningspool (zoals de andere poorten met `OPS_RELAX_PERF=0`), en staan beide verhoudingen als eigen regel
 `IFCX-verhouding opslaan: …` en `IFCX-verhouding openen: …` in de uitvoer. De CI is de poort; een run op aia09-mp50 is
-een melding, geen bewijs (besluit van de technisch eigenaar). Het IFCX-deel sneller maken is een voorwaarde vóór "IFCX
-standaard aan" (knownbug 2350).
+een melding, geen bewijs (besluit van de technisch eigenaar).
 
 CPU-tijd in één proces (`process.cpuUsage`), mediaan van vijf, 10.000 taken, in de CI:
 
@@ -1045,7 +1058,7 @@ ongeveer twee keer openen als IFC.
 
 De noemer verschilt per runner: openen als IFC kostte in de CI 502 tot 667 ms, openen als IFCX 2.125 tot 2.232 ms. Met de
 noemer van `9894f6236` zou 2.125 ms ongeveer 4,23 zijn; één groene run zegt dus nog niets over de herhaalbaarheid op een
-andere runner (knownbug 2350). De meetregels staan in de log van het planningsdeel dat de proef draait (in run 45510345490
+andere runner. De meetregels staan in de log van het planningsdeel dat de proef draait (in run 45510345490
 was dat `verify (planning 1-5)`).
 
 **Met R5 (fixronde 7)** doet opslaan drie STEP-rondgangen: één om een lezing van de invoer te maken, één voor het eigen
@@ -1053,7 +1066,7 @@ bestand van de canonieke planning, en één in de zelfcontrole met de publieke l
 opslaan als IFCX daarmee 8,4 tot 9,0 keer opslaan als IFC en openen 3,1 tot 3,6 keer openen als IFC; in de CI (`27ea25c32`)
 opslaan 8,14 en openen 3,36. Een schrijver die een invoer die niet canoniek is canoniek maakt, heeft er minstens twee
 nodig, en twee STEP-rondgangen kosten al ruim vier keer opslaan als IFC. Daarom meldt de proef opslaan en dwingt ze het
-niet af; het snelheidswerk is een eigen stap na deze PR (knownbug 2350).
+niet af; het snelheidswerk is een eigen stap.
 
 **Met F3-3** (een melding, op aia09-mp50 met een belasting rond 3 à 4, één run per head, CPU-tijd, mediaan van vijf):
 vóór F3-3 (`cbc340f1a`) opslaan 4,78 (1.104 tegen 5.283 ms) en openen 0,80 (1.375 tegen 1.100 ms); met F3-3 opslaan 4,33

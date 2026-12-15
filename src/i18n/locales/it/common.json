@@ -5,15 +5,19 @@
   "autosave": {
     "label": "Salvataggio automatico",
     "noFile": "Salva prima questo progetto per usare il salvataggio automatico.",
+    "pending": "Il salvataggio automatico parte dopo il primo salvataggio in un file scrivibile.",
+    "browserHint": "Il salvataggio automatico è attivo. Se il browser non ha ancora il permesso di scrittura, salva prima tu con Ctrl+S.",
     "onHint": "Il salvataggio automatico è attivo: le modifiche vengono scritte in questo file.",
     "offHint": "Il salvataggio automatico è disattivato. Il recupero rimane attivo.",
-    "siteDisabled": "Sul sito, Salva (Ctrl+S) salva una nuova versione. Il salvataggio automatico è disattivato qui; il recupero dopo un crash resta attivo."
+    "siteDisabled": "Sul sito, Salva (Ctrl+S) salva una nuova versione. Il salvataggio automatico è disattivato qui; il recupero dopo un crash resta attivo.",
+    "offer": "Attivi spesso il salvataggio automatico. Vuoi attivarlo anche per ogni progetto che crei o apri? Le modifiche verranno poi salvate automaticamente nel file.",
+    "accept": "Attiva come predefinito",
+    "decline": "No, grazie"
   },
   "notifications": {
     "dismiss": "Chiudi notifica",
     "taskEditRevertBlocked": "Una modifica del client MCP o di un'estensione è intervenuta nel frattempo. Le modifiche all'attività fatte prima non sono state annullate e restano come normali passaggi sotto Annulla.",
     "openFailed": "Apertura del file non riuscita",
-    "fileDropRefused": "Non aperto: {{names}}. L’app apre solo IFC, XML, MPP, XER e CSV.",
     "fileDropBlocked": "Non aperto: {{names}}. Chiudi prima la finestra aperta.",
     "csvInvalidDate": "CSV non aperto: data non riconosciuta \"{{value}}\" nella riga CSV {{row}}, colonna \"{{column}}\". Usa aaaa-mm-gg, gg-mm-aaaa o gg/mm/aaaa.",
     "extGuideCallbackFailed": "Un passaggio dell’estensione {{name}} non è riuscito. La guida continua.",
@@ -344,6 +348,9 @@
     "msProjectLostFixedCosts_one": "Il costo fisso di {{count}} attività non è stato importato.",
     "msProjectLostFixedCosts_many": "I costi fissi di {{count}} attività non sono stati importati.",
     "msProjectLostFixedCosts_other": "I costi fissi di {{count}} attività non sono stati importati.",
+    "msProjectLostBudgetCosts_one": "L’importo del budget di {{count}} assegnazione non è stato importato.",
+    "msProjectLostBudgetCosts_many": "Gli importi del budget di {{count}} assegnazioni non sono stati importati.",
+    "msProjectLostBudgetCosts_other": "Gli importi del budget di {{count}} assegnazioni non sono stati importati.",
     "msProjectLostResourceRates_one": "Le tariffe di {{count}} risorsa non sono state importate.",
     "msProjectLostResourceRates_many": "Le tariffe di {{count}} risorse non sono state importate.",
     "msProjectLostResourceRates_other": "Le tariffe di {{count}} risorse non sono state importate.",
@@ -456,9 +463,6 @@
       "summaryRelations_one": "{{count}} relazione con un'attività di riepilogo: P6 non la supporta",
       "summaryRelations_many": "{{count}} relazioni con attività di riepilogo: P6 non le supporta",
       "summaryRelations_other": "{{count}} relazioni con attività di riepilogo: P6 non le supporta",
-      "hammocks_one": "{{count}} attività hammock è diventata un'attività normale",
-      "hammocks_many": "{{count}} attività hammock sono diventate attività normali",
-      "hammocks_other": "{{count}} attività hammock sono diventate attività normali",
       "suspendResume_one": "{{count}} attività con una data di sospensione o ripresa: queste date vanno perse",
       "suspendResume_many": "{{count}} attività con date di sospensione o ripresa: queste date vanno perse",
       "suspendResume_other": "{{count}} attività con date di sospensione o ripresa: queste date vanno perse",
@@ -480,6 +484,26 @@
     "dependentProjectsFound": "Progetti dipendenti: {{projects}}. Collegamenti a questo progetto: {{links}}.",
     "dependentProjectsNone": "Nessun progetto trovato con una relazione esterna con questa pianificazione.",
     "dependentProjectsFailed": "Impossibile leggere la cartella dei progetti dipendenti.",
+    "durationUnitConvertedToDays_one": "{{count}} attività convertita in giorni.",
+    "durationUnitConvertedToDays_many": "{{count}} attività convertite in giorni.",
+    "durationUnitConvertedToDays_other": "{{count}} attività convertite in giorni.",
+    "durationUnitConvertedToHours_one": "{{count}} attività convertita in ore.",
+    "durationUnitConvertedToHours_many": "{{count}} attività convertite in ore.",
+    "durationUnitConvertedToHours_other": "{{count}} attività convertite in ore.",
+    "durationUnitNoneToDays": "Nessuna attività convertita in giorni.",
+    "durationUnitNoneToHours": "Nessuna attività convertita in ore.",
+    "durationUnitSkippedDerived_one": "{{count}} cardine o hammock saltato: non ha una durata propria.",
+    "durationUnitSkippedDerived_many": "{{count}} cardini o hammock saltati: non hanno una durata propria.",
+    "durationUnitSkippedDerived_other": "{{count}} cardini o hammock saltati: non hanno una durata propria.",
+    "durationUnitSkippedFixedWork_one": "{{count}} attività con lavoro fisso resta in ore.",
+    "durationUnitSkippedFixedWork_many": "{{count}} attività con lavoro fisso restano in ore.",
+    "durationUnitSkippedFixedWork_other": "{{count}} attività con lavoro fisso restano in ore.",
+    "durationUnitSkippedStale_one": "{{count}} attività saltata: calcola prima la pianificazione (F5), perché la conversione dipende da dove si trova l’attività.",
+    "durationUnitSkippedStale_many": "{{count}} attività saltate: calcola prima la pianificazione (F5), perché la conversione dipende da dove si trovano le attività.",
+    "durationUnitSkippedStale_other": "{{count}} attività saltate: calcola prima la pianificazione (F5), perché la conversione dipende da dove si trovano le attività.",
+    "durationUnitSkippedNotExact_one": "{{count}} attività non convertita: la durata, le interruzioni o l’avanzamento non si esprimono esattamente nell’altra unità del suo calendario.",
+    "durationUnitSkippedNotExact_many": "{{count}} attività non convertite: le durate, le interruzioni o gli avanzamenti non si esprimono esattamente nell’altra unità dei loro calendari.",
+    "durationUnitSkippedNotExact_other": "{{count}} attività non convertite: le durate, le interruzioni o gli avanzamenti non si esprimono esattamente nell’altra unità dei loro calendari.",
     "costTypeChangeRefused": "La libreria di risorse vuole cambiare il tipo tra costo e un altro tipo. La risorsa ha assegnazioni in questo progetto, quindi il tipo resta com'è. La risorsa ora risulta diversa dalla libreria.",
     "reportLayoutGone": "Il layout del report non esiste più. Il report mostra di nuovo tutte le attività.",
     "reportFontNoBold": "{{name}} non ha una variante in grassetto. Il testo in grassetto nel report usa lo stile normale.",
@@ -489,6 +513,7 @@
     "ifcForeignOpenLarge": "Questo file è più grande di {{limit}} MB. Il salvataggio può non riuscire perché la memoria si esaurisce. Le modifiche recenti possono andare perse.",
     "ifcForeignOpenUnsafe": "Questo file IFC non può essere classificato in modo sicuro. L'apertura è stata interrotta per evitare la perdita di dati al salvataggio.",
     "ifcForeignScanAfterOpen": "La pianificazione era già aperta e resta aperta, con le tue modifiche. Salvare in questo file non è possibile. Usa Salva come per conservare solo la pianificazione in un nuovo file.",
+    "ifcForeignRereadConflict": "Durante il controllo dopo l'apertura, l'app ha letto una parte di questo file in modo diverso da prima. Le tue modifiche riguardano proprio quella parte. Restano come le hai fatte, ma per questo motivo non è possibile salvare in questo file. Usa Salva come per salvare solo la pianificazione in un nuovo file.",
     "ifc2x3PlanningOnly": "IFC2X3 è stato aperto come pianificazione. I dati di altri programmi non verranno inclusi al salvataggio.",
     "ifcUnreadableJson_one": "{{count}} valore OPS salvato in questo file IFC non è leggibile: {{items}}. La pianificazione non lo usa. Al salvataggio resta invariato nel file, finché non imposti tu stesso di nuovo quel valore. Il file proviene probabilmente da Open Planner Studio 0.1, che non scriveva ancora il testo come STEP standard.",
     "ifcUnreadableJson_many": "{{count}} valori OPS salvati in questo file IFC non sono leggibili: {{items}}. La pianificazione non li usa. Al salvataggio restano invariati nel file, finché non imposti tu stesso di nuovo tali valori. Il file proviene probabilmente da Open Planner Studio 0.1, che non scriveva ancora il testo come STEP standard.",
@@ -498,6 +523,12 @@
     "ifcTextReadings_other": "{{count}} testi in questo file IFC vengono letti diversamente che in Open Planner Studio 0.1. Il file proviene da OPS 0.1 ed è stato scritto anche da un altro programma, quindi questi testi vengono letti come STEP standard. Verificali:",
     "ifcTextReadingLine": "{{record}}, campo {{field}}: letto come “{{standard}}”; OPS 0.1 leggeva “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, campo {{field}}: in STEP standard questo testo non termina alla virgoletta di chiusura, quindi viene letto con il limite di OPS 0.1 come “{{standard}}”; OPS 0.1 leggeva “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} eccezione in questo file IFC viene letta come giorno lavorativo: {{items}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a quelle eccezioni. Un’eccezione alla quale il file assegna orari di lavoro, propri o normali, conta quindi come lavorativa. Se salvi dopo una modifica della pianificazione, i riferimenti vengono riscritti.",
+    "ifcWorkingExceptionsRepaired_many": "{{count}} eccezioni in questo file IFC vengono lette come giorni lavorativi: {{items}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a quelle eccezioni. Un’eccezione alla quale il file assegna orari di lavoro, propri o normali, conta quindi come lavorativa. Se salvi dopo una modifica della pianificazione, i riferimenti vengono riscritti.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} eccezioni in questo file IFC vengono lette come giorni lavorativi: {{items}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a quelle eccezioni. Un’eccezione alla quale il file assegna orari di lavoro, propri o normali, conta quindi come lavorativa. Se salvi dopo una modifica della pianificazione, i riferimenti vengono riscritti.",
+    "ifcWorkingExceptionsRepairedNone_one": "In {{count}} calendario di questo file IFC nessuna eccezione viene più letta come giorno lavorativo: {{calendars}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a eccezioni con orari di lavoro. Quei riferimenti quindi non valgono. Se salvi dopo una modifica della pianificazione, decadono.",
+    "ifcWorkingExceptionsRepairedNone_many": "In {{count}} calendari di questo file IFC nessuna eccezione viene più letta come giorno lavorativo: {{calendars}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a eccezioni con orari di lavoro. Quei riferimenti quindi non valgono. Se salvi dopo una modifica della pianificazione, decadono.",
+    "ifcWorkingExceptionsRepairedNone_other": "In {{count}} calendari di questo file IFC nessuna eccezione viene più letta come giorno lavorativo: {{calendars}}. Un altro programma, come IfcOpenShell, ha rinumerato il file, e dopo di ciò i riferimenti alle eccezioni lavorative non puntavano più a eccezioni con orari di lavoro. Quei riferimenti quindi non valgono. Se salvi dopo una modifica della pianificazione, decadono.",
     "ifcForeignReplaceBlocked": "Non salvato. Questo è il file che hai aperto. Usa «Salva» per aggiornarlo, oppure «Salva come» con un nuovo nome per una copia.",
     "ifcForeignTargetChanged": "Non salvato. Il file nel frattempo è stato modificato da un altro programma. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file.",
     "ifcForeignTargetGone": "Non salvato. Il file è stato spostato o eliminato, oppure non è più leggibile. Le tue modifiche sono ancora nell'app. Scegli Salva come per conservarle in un nuovo file.",
@@ -510,6 +541,7 @@
     "ifcSaveWorkerFailed": "Il file IFC non è stato scritto: la preparazione in background è stata interrotta. Le tue modifiche sono ancora nell'app. Riprova.",
     "ifcForeignNewTargetOnly": "Questo file IFC può essere scritto solo con un nuovo nome di file. Scegli un nome che non esiste ancora.",
     "ifcForeignTargetOpenInTab": "Non salvato. Questo file è aperto in un'altra scheda. Chiudi quella scheda o scegli un altro nome.",
+    "ifcForeignSourceNotSecured": "Non salvato. Un'altra scheda usa questo file come fonte del suo modello di edificio e l'app non è riuscita a conservare una copia separata di quella fonte per il recupero dopo un crash. Salva prima quella scheda con un altro nome, oppure chiudila, e poi salva di nuovo.",
     "exportTargetOpenInTab": "Non esportato. Questo file è aperto in un'altra scheda. Chiudi quella scheda o scegli un altro nome.",
     "exportTargetOpenDocument": "Non esportato. Questo file è aperto in una scheda. Scegli un altro nome oppure chiudi prima quella scheda.",
     "exportTargetOwnFile": "Non esportato. Questo è il file di questa pianificazione. Usa Salva per aggiornarlo, oppure esporta con un altro nome.",
@@ -552,7 +584,9 @@
     },
     "ifcPlanningRepaired": "Conflitti nella pianificazione IFC risolti",
     "ifcRepairedTaskGlobalId": "L'attività ‘{{task}}’ ha ricevuto un nuovo GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "L'attività ‘{{task}}’ ora appartiene solo a ‘{{parent}}’."
+    "ifcRepairedTaskParent": "L'attività ‘{{task}}’ ora appartiene solo a ‘{{parent}}’.",
+    "ifcMissingReference": "Riferimento IFC mancante: {{reference}}.",
+    "externalOpenSourceUnread": "Impossibile leggere il file aperto {{file}}. Gli ancoraggi di questa fonte non sono stati aggiornati."
   },
   "scheduleErrors": {
     "cycle": "Dipendenza circolare tra attività: {{path}}",
@@ -566,8 +600,6 @@
   },
   "yes": "Sì",
   "no": "No",
-  "days": "g",
-  "daysLong": "giorni",
   "dayUnitLong_one": "giorno",
   "dayUnitLong_many": "giorni",
   "dayUnitLong_other": "giorni",
@@ -581,9 +613,6 @@
   "delete": "Elimina",
   "properties": "Proprietà",
   "sidebar": {
-    "properties": "Proprietà",
-    "collapse": "Comprimi",
-    "expand": "Espandi",
     "collapseRail": "Comprimi la colonna laterale",
     "expandRail": "Espandi la colonna laterale",
     "closeProperties": "Chiudi proprietà"
@@ -609,6 +638,9 @@
     "schedulingModeMenu": "Modalità di pianificazione",
     "manuallySchedule": "Pianifica manualmente",
     "autoSchedule": "Pianifica automaticamente",
+    "durationUnitMenu": "Unità di durata",
+    "durationUnitDays": "Giorni",
+    "durationUnitHours": "Ore",
     "calendarMenu": "Assegna calendario",
     "calendarProjectDefault": "Calendario di progetto",
     "progressMenu": "Avanzamento",
@@ -667,8 +699,6 @@
     "ifcForeignContentHint": "Apre anche un file IFC con un modello di edificio o con dati di altri programmi. Puoi usare «Salva come» per un nuovo file, salvare sul sito, scaricare nel browser ed «Esporta» → «IFC», anche senza modello di edificio o con la libreria di risorse accanto (allora solo con la pianificazione). In Chrome ed Edge «Salva» salva anche il file aperto stesso. Se un altro programma modifica questo file esattamente durante il salvataggio, quella modifica può andare persa. Nell'app desktop «Salva» salva anche il file aperto stesso, se si trova nella tua cartella personale. Se nel frattempo un altro programma ha modificato il file, il salvataggio si ferma oppure l'app conserva quella versione come copia separata accanto al file; solo una modifica nello stesso identico istante può ancora andare persa. «Salva come» su un altro file esistente nella tua cartella personale sostituisce quel file allo stesso modo, anche se quel file contiene a sua volta un modello di edificio o dati di un altro programma. Anche una pianificazione senza modello di edificio può sostituire un file così. «Esporta» → «IFC» sostituisce allo stesso modo un file esistente che scegli nella finestra, tranne il file della pianificazione stessa. Non vengono sostituiti un file che l'app non sa leggere né un file con un secondo nome (un link). Subito prima di sostituirlo, l'app confronta il file con la versione letta dopo la tua scelta: se è cambiato, il salvataggio si ferma e il file resta com'è. Se la versione che l'app ha messo da parte risulta invece diversa, la conserva come copia separata accanto al file, con un avviso. Il ripristino del modello di edificio dopo un crash richiede l'accesso al file originale o a una copia salvata nel browser.",
     "foreignChangesQuestion": "Chiedi prima di salvare quando gli elementi IFC fuori dalla pianificazione vengono rimossi",
     "foreignChangesQuestionHint": "Per un file con un modello edilizio. Se disattivato, l'app salva subito e segnala poi il numero.",
-    "ifcx": "Apri e salva IFCX",
-    "ifcxHint": "Apre e salva pianificazioni IFCX. Puoi aprire un modello di un altro programma con elementi edilizi locali e senza dati di pianificazione, come base per un file di pianificazione separato. Salva poi tu la pianificazione come IFCX per conservare il riferimento al modello e i collegamenti agli elementi edilizi. Il recupero in caso di arresto anomalo conserva i riferimenti al modello e i collegamenti agli elementi. Quando la pianificazione ha un proprio file IFCX scrivibile, puoi usare il Salvataggio automatico. Su desktop, con Salva come puoi scegliere tra IFC e IFCX. IFCX è ancora in sviluppo. Una versione successiva potrebbe rifiutare un file che salvi oggi. Per conservare un archivio sorgente P6 (XER) o una libreria di risorse incorporata, usa Esporta → IFC.",
     "tourHint": "Rifai il tour introduttivo dell'app.",
     "theme": "Tema",
     "themeHint": "Lo schema di colori dell'interfaccia.",
@@ -685,7 +715,7 @@
     "dissolveSummaryModeHint": "Cosa fa Dissolve con un'attività di riepilogo. L'intera fase: le sottoattività vanno via con essa, come con «Elimina». Solo la riga di riepilogo: le sottoattività salgono di un livello e restano.",
     "allowMixedDayHour": "Consenti pianificazione mista giorno/ora",
     "defaultTaskDurationUnit": "Unità predefinita per le nuove attività",
-    "defaultTaskDurationUnitHint": "Unità in giorni: una durata conta in giorni lavorativi del calendario. Unità in ore: una durata conta in ore di lavoro. Le attività esistenti non cambiano. Un'attività con lavoro fisso usa sempre l'unità in ore.",
+    "defaultTaskDurationUnitHint": "Unità in giorni: una durata conta in giorni lavorativi del calendario. Unità in ore: una durata conta in ore di lavoro. Le attività esistenti non cambiano; una fase calcolata mostra la sua durata in questa unità. Un'attività con lavoro fisso usa sempre l'unità in ore.",
     "defaultTaskDurationUnitDays": "Unità in giorni",
     "defaultTaskDurationUnitHours": "Unità in ore",
     "defaultTaskDurationUnitLocked": "Il profilo {{profile}} conta la durata in ore. Le nuove attività ricevono quindi l'unità in ore.",
@@ -710,9 +740,10 @@
     "weekStartSunday": "Domenica",
     "autoFitColumns": "Adatta automaticamente le colonne",
     "autoFitColumnsHint": "Ogni colonna della tabella attività adatta la propria larghezza al suo contenuto; una colonna che trascini tu mantiene la tua larghezza.",
+    "autoSaveByDefault": "Salvataggio automatico predefinito",
+    "autoSaveByDefaultHint": "Scrivi le modifiche automaticamente nel file per i progetti nuovi e riaperti. Le schede aperte mantengono la loro impostazione attuale.",
     "autoCalcCPM": "Calcola automaticamente",
     "autoCalcCPMHint": "Ricalcola automaticamente la pianificazione non appena diventa obsoleta, invece di attendere F5.",
-    "constructionModeSection": "Modalità cantiere",
     "constructionMode": "Attiva la modalità cantiere",
     "constructionModeHint": "I nuovi progetti ricevono un calendario di cantiere con festività olandesi, ferie edili e modelli di fasi; i progetti esistenti non cambiano.",
     "scrollMode": "Scorrimento e zoom",
@@ -778,7 +809,8 @@
       "planning": "Pianificazione",
       "notices": "Avvisi",
       "advanced": "Avanzate",
-      "about": "Info sull'app"
+      "about": "Info sull'app",
+      "houseStyle": "Stile aziendale"
     },
     "groupsNav": "Gruppi di impostazioni",
     "searchPlaceholder": "Cerca un'impostazione…",
@@ -821,6 +853,7 @@
       "documentChrome": "schede, documenti, progetti, passare, tab, pillola",
       "ribbonWheel": "barra multifunzione, rotella, scheda, ribbon",
       "autoFitColumns": "colonna, larghezza colonna, tabella, tabella attività, larghezza",
+      "autoSaveByDefault": "salvataggio automatico, salva automaticamente, file, salvare",
       "constructionMode": "cantiere, calendario, festività, ferie edili, modelli, fasatura",
       "autoCalc": "calcolare, ricalcolare, F5, CPM, automatico",
       "taskTypes": "tipo di attività, Task Type, Duration Type, lavoro, unità, MS Project, P6",
@@ -836,8 +869,11 @@
       "version": "versione, aggiornamento, aggiornare, novità",
       "tour": "tour guidato, spiegazione, introduzione, tour",
       "stats": "statistiche, download",
-      "benchmark": "benchmark, prestazioni, velocità"
-    }
+      "benchmark": "benchmark, prestazioni, velocità",
+      "houseStyle": "stile aziendale logo azienda indirizzo telefono e-mail sito web contatto report branding"
+    },
+    "houseStyle": "Stile aziendale predefinito",
+    "houseStyleHint": "Azienda, dati di contatto e logo con cui ogni nuovo progetto su questo dispositivo parte. Dopo, lo stile aziendale appartiene al progetto e viaggia con il file."
   },
   "ai": {
     "start": "Avvia bridge",
@@ -899,11 +935,6 @@
     "args": "Argomenti",
     "result": "Risposta"
   },
-  "confirm": {
-    "newProject": "Creare un nuovo progetto? Le modifiche non salvate andranno perse.",
-    "deleteTask": "Sei sicuro di voler eliminare questa attività?",
-    "unsavedChanges": "Le modifiche non salvate andranno perse. Continuare?"
-  },
   "recovery": {
     "dialogTitle": "Ripristina lavoro non salvato",
     "explanation": "Open Planner Studio non si è chiuso normalmente. I seguenti documenti presentavano modifiche non salvate che possono essere ripristinate:",
@@ -943,7 +974,6 @@
     "overviewTitle": "Progetti aperti",
     "openBadge": "{{count}} aperti",
     "switchHint": "⌘1–9 per cambiare",
-    "openProject": "Apri progetto",
     "newOrOpenTitle": "Avvia un progetto",
     "newProject": "Nuovo progetto",
     "openExistingProject": "Apri progetto esistente",
@@ -953,15 +983,28 @@
     "active": "Attivo",
     "tasksWord": "attività",
     "criticalWord": "critico",
-    "confirmClose": "Questo documento contiene modifiche non salvate. Chiudere comunque?",
     "closeTitle": "Modifiche non salvate",
     "closeBody": "«{{name}}» contiene modifiche non ancora salvate.",
     "dontSave": "Non salvare",
     "changedOnDisk": "{{name}} è stato modificato al di fuori di questa scheda. Questa scheda mostra ancora la versione precedente. Chiudi questa scheda e apri di nuovo il file per vedere la nuova versione.",
-    "stillSaving": "Salvataggio ancora in corso…"
+    "stillSaving": "Salvataggio ancora in corso…",
+    "progress": "Avanzamento {{percent}}",
+    "live": "Dal vivo dalle schede aperte",
+    "createVariant": "Crea variante",
+    "useVariant": "Usa come pianificazione principale",
+    "replacePlan": "Stai per sostituire tutta la pianificazione “{{main}}” con “{{variant}}”. Le baseline della pianificazione principale restano. Il salvataggio automatico viene disattivato. Salva tu la nuova pianificazione principale.",
+    "mainChanged": "La pianificazione principale è stata modificata dopo che hai creato la variante. Le modifiche successive alla pianificazione principale andranno perse con la sostituzione. Il backup le contiene.",
+    "backupFirst": "Crea prima un backup completo dell’attuale pianificazione principale, incluse le modifiche non salvate.",
+    "makeBackup": "Crea backup",
+    "backupDone": "Backup salvato come “{{file}}”.",
+    "checkDownload": "Ho verificato che il download di “{{file}}” sia completato.",
+    "variantUnavailable": "La pianificazione principale originale è stata chiusa o sostituita, oppure i file non sono più compatibili. Puoi salvare questa variante separatamente.",
+    "variantStale": "La pianificazione è stata modificata o si sta salvando. Non è stato sostituito nulla. Riprova.",
+    "backupStopped": "Nessun backup completo creato. La pianificazione principale non è stata sostituita.",
+    "variantDownload": "Verifica il download della variante",
+    "markSaved": "Segna come salvato"
   },
   "feedback": {
-    "buttonTooltip": "Invia feedback",
     "title": "Invia feedback",
     "typeBug": "Qualcosa non funziona",
     "typeFeature": "Idea",
@@ -1014,7 +1057,6 @@
     "instructionStep3": "Premi Ctrl + V (Cmd + V su Mac) — il tuo screenshot verrà caricato e comparirà nel testo.",
     "instructionStep4": "Fai clic su \"Submit new issue\" in fondo.",
     "instructionFallback": "L'incolla non funziona? Abbiamo salvato lo screenshot anche in {{path}} — trascina quel file nell'area di testo.",
-    "openButton": "Invia feedback",
     "openGithub": "OK, vai su GitHub",
     "annotate": "Annota",
     "editorDone": "Fatto",
@@ -1024,7 +1066,6 @@
     "rotateFeature": "Proponi una nuova funzionalità"
   },
   "updates": {
-    "section": "Aggiornamenti",
     "checkButton": "Controlla aggiornamenti",
     "dialogTitle": "Aggiornamento software",
     "currentVersion": "Versione attuale",
@@ -1049,11 +1090,7 @@
     "openDownloads": "Apri pagina di download",
     "justUpdated": {
       "title": "Sei aggiornato!",
-      "smaller": "{{size}} in meno rispetto alla versione precedente",
-      "larger": "{{size}} in più rispetto alla versione precedente",
       "sameSize": "Stessa dimensione della versione precedente",
-      "daysSincePrevious": "Dalla versione precedente: {{count}} giorni",
-      "currentOnly": "Stai usando la versione {{version}}",
       "whatsNewButton": "Novità",
       "newVersion": "Nuova versione",
       "readGuide": "Leggi la guida",
@@ -1067,7 +1104,10 @@
       "smallerLabel": "pacchetto più piccolo",
       "largerLabel": "pacchetto più grande",
       "acknowledge": "Capito"
-    }
+    },
+    "recoveryIncomplete": "L'aggiornamento non è stato installato perché non tutti i progetti aperti potevano essere conservati in sicurezza. Risolvi i problemi qui sotto e riprova.",
+    "recoveryCalendarPrecision": "Il tempo di calendario di {{minutes}} minuti non può essere salvato esattamente con i dati di origine originali.",
+    "recoveryUnnamedProject": "Progetto senza nome"
   },
   "statusWarnings": {
     "missedDeadlines": "Scadenze superate: {{count}}",
@@ -1093,7 +1133,6 @@
     "kind": {
       "scheduleError": "Impossibile calcolare la pianificazione: {{message}}",
       "missedDeadline": "Scadenza {{deadline}} superata — fine anticipata {{finish}}",
-      "violatedConstraint": "Il vincolo {{constraint}} è superato dalla logica (margine negativo)",
       "constraintLogicConflict": "Il vincolo {{constraint}} è in conflitto con la logica di pianificazione",
       "externalSuccessorViolatedSF": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): termina al più tardi il {{anchor}}, questa attività inizia solo il {{own}}",
       "externalSuccessorViolatedFF": "Troppo stretto per il successore esterno {{task}} ({{project}}, {{relation}}): termina al più tardi il {{anchor}}, questa attività termina solo il {{own}}",
@@ -1215,7 +1254,6 @@
     "linkedCompany": "Libreria di risorse",
     "noCompanyLinked": "nessuna (progetto autonomo)",
     "addNewOption": "+ Nuova libreria di risorse…",
-    "clientOrg": "Committente/organizzazione",
     "companyView": "Libreria",
     "projectView": "Progetto",
     "companyViewHint": "Questo modifica la libreria e vale per tutti i progetti — fuori dall'annulla.",
@@ -1271,8 +1309,7 @@
       "confirmDeleteNo": "Annulla",
       "empty": "Ancora nessuna risorsa. Aggiungine una per iniziare.",
       "emptyLinkedTitle": "Questo progetto non utilizza ancora risorse dalla libreria.",
-      "emptyLinkedHint": "Assegnane una dalla vista Libreria, oppure usa “+ Nuova risorsa” per creare una risorsa esclusiva di questo progetto.",
-      "steps": "Fasi"
+      "emptyLinkedHint": "Assegnane una dalla vista Libreria, oppure usa “+ Nuova risorsa” per creare una risorsa esclusiva di questo progetto."
     },
     "compact": {
       "overallocated": "Sovrassegnato",
@@ -1311,7 +1348,6 @@
       "remainingConflictsHint": "Per queste attività restano conflitti di risorse. Vedi i dettagli qui sotto.",
       "intrinsicOverrun": "{{resource}} raggiunge un picco di {{peak}} unità/giorno, la capacità è {{capacity}} — non risolvibile spostando.",
       "noChanges": "Nessuna attività deve essere spostata — la pianificazione è già priva di conflitti.",
-      "notCalculated": "Fai clic su Calcola per creare una proposta di livellamento.",
       "needsCPM": "Calcola la pianificazione (F5) prima di livellare.",
       "colTask": "Attività",
       "colOldStart": "Inizio precedente",
@@ -1361,7 +1397,11 @@
       "peak": "Picco",
       "capacity": "Capacità",
       "documents": "Documenti",
-      "selectHint": "Seleziona una risorsa per vedere l'istogramma."
+      "selectHint": "Seleziona una risorsa per vedere l'istogramma.",
+      "counted": "Incluso",
+      "excluded": "Escluso",
+      "conflictDay": "Sovrassegnata il",
+      "openTask": "Apri attività in {{project}}"
     },
     "color": "Colore",
     "notForCost": "Non si applica a una risorsa di costo: ha solo un importo fisso per assegnazione.",
@@ -1507,15 +1547,14 @@
         "between": "tra",
         "isEmpty": "è vuoto",
         "in": "è uno tra"
-      }
+      },
+      "throughLevel": "Fino al livello"
     },
     "group": {
       "title": "Raggruppa",
       "addLevel": "+ livello",
-      "level": "Livello {{n}}",
       "direction": "Direzione",
-      "noLevels": "Nessun raggruppamento — albero WBS",
-      "maxLevels": "Massimo 2 livelli di raggruppamento"
+      "noLevels": "Nessun raggruppamento — albero WBS"
     },
     "sort": {
       "title": "Ordina",
@@ -1525,17 +1564,8 @@
       "noLevels": "Nessun ordinamento — ordine albero/banda"
     },
     "layout": {
-      "saveTitle": "Salva layout come…",
-      "manageTitle": "Gestisci layout",
       "name": "Nome",
-      "rename": "Rinomina",
       "delete": "Elimina",
-      "apply": "Applica",
-      "update": "Aggiorna",
-      "applyConfirm": "Applicare il layout «{{name}}»? Questo sostituisce le colonne/raggruppamento/ordinamento/filtro/scala attuali.",
-      "missingRefs": "Alcuni campi non esistono in questo documento e verranno ignorati.",
-      "noLayouts": "Ancora nessun layout salvato.",
-      "activeLayout": "Layout",
       "none": "(nessuno)",
       "builtinResourceDiagram": "Diagramma delle risorse",
       "builtinHideCompleted": "Nascondi completate",
@@ -1569,10 +1599,6 @@
     },
     "presentation": {
       "hint": "Premi Esc o F11 per uscire dalla modalità a schermo intero."
-    },
-    "splitView": {
-      "primary": "Principale",
-      "secondary": "Secondaria"
     },
     "dependencyModeHint": "Modalità collegamento: trascina da una barra all'altra nel Gantt per creare una relazione. Esc per uscire.",
     "dependencyModeStop": "Esci",
@@ -2123,7 +2149,7 @@
     "fromThisPc": "Da questo computer…",
     "saveTitle": "Salva sul sito",
     "nameLabel": "Nome",
-    "saveHint": "Il progetto viene salvato sul sito come nuovo file IFC. Dopo, Salva (Ctrl+S) vi salva una nuova versione.",
+    "saveHint": "Il progetto viene salvato sul sito come nuovo file. Dopo, Salva (Ctrl+S) salva lì una nuova versione.",
     "saveToSite": "Salva sul sito",
     "toThisPc": "Su questo computer…"
   },
@@ -2293,8 +2319,8 @@
       "noPlanning": "Questo file IFCX non contiene dati di pianificazione supportati né elementi edilizi locali."
     },
     "writeRefused": "Il file IFCX non è stato scritto. Questa pianificazione contiene dati che l'app non conserva ancora in IFCX, oppure il controllo dopo la scrittura ha trovato una differenza. Conserva la pianificazione con Esporta → IFC.",
-    "flagOff": "Questo è un file IFCX. Attiva la funzione sperimentale Apri e salva IFCX per salvarlo. Se la pianificazione non ha riferimenti a modelli IFCX, puoi salvarla anche come IFC con Salva come.",
     "nameMismatch": "Questo nome non corrisponde al formato della pianificazione. Scegli un nome che termina con .ifc per IFC o con .ifcx per IFCX. In questo file non è stato scritto nulla.",
+    "nameMismatchWritten": "{{file}} ora contiene la pianificazione come IFC. Un nome che termina in .ifcx si apre come IFCX: rinomina il file in modo che termini con .ifc per riaprirlo.",
     "saveAs": {
       "title": "Salva come IFCX",
       "planOnlyBody": "Il file IFCX contiene solo la pianificazione, senza il modello dell'edificio e senza i dati di altri programmi. Il file IFC aperto non cambia. Dopo il salvataggio continui a lavorare nel file IFCX.",
@@ -2332,5 +2358,28 @@
     "bodyNew_other": "{{count}} dati IFC esterni alla pianificazione fanno riferimento a elementi eliminati dalla pianificazione. Nel nuovo file vengono adattati o rimossi. Il file che hai aperto non cambia.",
     "dontAskAgain": "Non chiedere più",
     "dontAskAgainHint": "Di nuovo attivabile in Impostazioni → Notifiche."
+  },
+  "houseStyle": {
+    "section": "Stile aziendale: logo e dati di contatto",
+    "company": "Azienda",
+    "companyHint": "L’organizzazione che realizza la pianificazione. Compare nel report accanto al logo e ai dati di contatto.",
+    "addressLines": "Indirizzo (una riga per ogni riga dell’indirizzo)",
+    "postalCode": "CAP",
+    "town": "Città",
+    "country": "Paese (indirizzo)",
+    "phone": "Telefono",
+    "email": "E-mail",
+    "website": "Sito web",
+    "logo": "Logo",
+    "logoPick": "Scegli logo…",
+    "logoReplace": "Cambia logo…",
+    "logoRemove": "Rimuovi logo",
+    "logoHint": "PNG o JPEG. Un SVG o un’altra immagine viene convertito in PNG. Al massimo 1200 pixel per lato e 192 KB.",
+    "logoUnreadable": "Questo file non è un’immagine che l’app può leggere. Scegli un PNG, JPEG o SVG.",
+    "logoTooLarge": "Questo logo resta più grande di 192 KB anche se ridotto. Scegli un’immagine più semplice o più piccola.",
+    "useAppDefault": "Usa il predefinito dell’app",
+    "makeAppDefault": "Imposta come predefinito dell’app",
+    "projectHint": "Lo stile aziendale appartiene a questo progetto e viaggia con il file. Una modifica qui riguarda solo questo progetto.",
+    "wizardHint": "Compilato con il predefinito di Impostazioni → Stile aziendale. Il nuovo progetto riceve una copia propria."
   }
 }

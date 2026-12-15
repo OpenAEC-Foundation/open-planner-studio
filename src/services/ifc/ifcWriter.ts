@@ -1,7 +1,7 @@
 import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
-import { IfcCalendarTimePrecisionError } from './ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from './ifcErrors';
 import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
@@ -36,6 +36,7 @@ import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { projectFileBase } from '@/utils/documents';
+import { normalizeContact } from '@/utils/houseStyle';
 import {
   XER_SOURCE_ARCHIVE_CHUNK_BYTES, XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT,
   XER_SOURCE_ARCHIVE_COMPACT_STORAGE_SCHEMA_VERSION, XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT,
@@ -60,9 +61,11 @@ import {
   type ExactMinutesKey, type ExactMinutesRecord,
 } from './dayMeasureIo';
 import type { PerTaskWriteOptions } from './ifcPsets';
+import type { OrganizationAddressKind } from './foreign/organizationAddresses';
 
 export const WRITER_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCAPPLICATION', 'IFCOWNERHISTORY',
+  'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS',
   'IFCSIUNIT', 'IFCUNITASSIGNMENT', 'IFCCARTESIANPOINT', 'IFCAXIS2PLACEMENT3D', 'IFCGEOMETRICREPRESENTATIONCONTEXT',
   'IFCPROJECT', 'IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', 'IFCWORKTIME', 'IFCRECURRENCEPATTERN',
   'IFCTIMEPERIOD', 'IFCTASK', 'IFCTASKTIME', 'IFCRELSEQUENCE', 'IFCLAGTIME',
@@ -119,6 +122,31 @@ export function ifcGuid128(seed: string): string {
 
 export function ifcRequiredStr(s: string): string {
   return s ? ifcStr(s) : "''";
+}
+
+function ifcLabelList(values: readonly (string | undefined)[]): string {
+  const present = values.filter((v): v is string => !!v);
+  return present.length > 0 ? `(${present.map(ifcStr).join(',')})` : '$';
+}
+
+function ifcOptionalStr(value: string | undefined): string {
+  return value ? ifcStr(value) : '$';
+}
+
+function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']): number[] {
+  const contact = normalizeContact(raw) ?? {};
+  const kept = ctx.merge?.keptAddresses;
+  const ids: number[] = [];
+  const lines = contact.addressLines ?? [];
+  if (lines.length > 0 || contact.town || contact.postalCode || contact.country || kept?.has('postal')) {
+    ids.push(addLine(ctx, '_org_postal',
+      `IFCPOSTALADDRESS(.OFFICE.,$,$,$,${ifcLabelList(lines)},$,${ifcOptionalStr(contact.town)},$,${ifcOptionalStr(contact.postalCode)},${ifcOptionalStr(contact.country)})`));
+  }
+  if (contact.phone || contact.email || contact.website || kept?.has('telecom')) {
+    ids.push(addLine(ctx, '_org_telecom',
+      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcLabelList([contact.phone])},$,$,${ifcLabelList([contact.email])},${ifcOptionalStr(contact.website)},$)`));
+  }
+  return ids;
 }
 
 export function ifcDateTime(iso: string): string {
@@ -208,6 +236,7 @@ export interface WriterMergeIds {
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
+  readonly keptAddresses?: ReadonlySet<OrganizationAddressKind>;
 }
 
 export interface SourceTaskTime {
@@ -258,7 +287,14 @@ function objectGuid(ctx: WriteContext, kind: IfcObjectKind, id: string): string 
 }
 
 function ref(ctx: WriteContext, key: string): string {
-  return `#${ctx.idMap.get(key) || 0}`;
+  const id = ctx.idMap.get(key);
+  if (id === undefined) throw new IfcMissingReferenceError(key);
+  return `#${id}`;
+}
+
+function optionalRef(ctx: WriteContext, key: string): string | null {
+  const id = ctx.idMap.get(key);
+  return id === undefined ? null : `#${id}`;
 }
 
 function allocId(ctx: WriteContext, key: string, baselineGuid?: string): number {
@@ -526,7 +562,9 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   ].join('\n');
 
   const personId = addLine(ctx, '_person', `IFCPERSON($,${ifcRequiredStr(project.author)},$,$,$,$,$,$)`);
-  const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,$)`);
+  const addressIds = writeOrganizationAddresses(ctx, project.contact);
+  const orgAddresses = addressIds.length > 0 ? `(${addressIds.map(id => `#${id}`).join(',')})` : '$';
+  const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,${orgAddresses})`);
   const personOrgId = addLine(ctx, '_personorg', `IFCPERSONANDORGANIZATION(#${personId},#${orgId},$)`);
   let appId: number;
   if (merge?.appSourceId !== undefined) {
@@ -1332,9 +1370,22 @@ function writeStructure(
     projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
   }
+  if (project.logo) {
+    projSettingProps.push(addLine(ctx, '_ps_logoformat',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.LogoFormat)},$,IFCLABEL(${ifcStr(project.logo.mime)}),$)`));
+    projSettingProps.push(addLine(ctx, '_ps_logodata',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.LogoData)},$,IFCTEXT(${ifcStr(project.logo.data)}),$)`));
+  }
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.AnchorsFromOpenDocuments)},$,IFCBOOLEAN(.T.),$)`));
+  }
+  if (project.showContractWeeks !== undefined) {
+    projSettingProps.push(addLine(ctx, '_ps_showcontractweeks',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ShowContractWeeks)},$,IFCBOOLEAN(${project.showContractWeeks ? '.T.' : '.F.'}),$)`));
+  }
+  if (project.contractStartDate) {
+    projSettingProps.push(contractDateProp('_ps_contractstart', PROP.ProjectSettings.ContractStartDate, project.contractStartDate));
   }
   if (projSettingProps.length > 0) {
     const setId = addLine(ctx, OWNER_PSET_KEYS.ProjectSettings.pset,
@@ -1938,16 +1989,16 @@ function writeCalendarLibrary(
     if (Number.isNaN(cal.id)) continue;
 
     const resRefs = (resourcesByCalendar.get(cal.id) ?? [])
-      .map(r => ref(ctx, `res_${r.id}`))
-      .filter(r => r !== '#0');
+      .map(r => optionalRef(ctx, `res_${r.id}`))
+      .filter((r): r is string => r !== null);
     if (resRefs.length > 0) {
       addLine(ctx, `resctrl_${cal.id}`,
         `IFCRELASSIGNSTOCONTROL(${ifcStr(guidOf(ctx, 'resctrl_' + cal.id))},#${ownerHistId},$,$,(${resRefs.join(',')}),$,#${calStepId})`);
     }
 
     const taskRefs = (tasksByCalendar.get(cal.id) ?? [])
-      .map(t => ref(ctx, `task_${t.id}`))
-      .filter(r => r !== '#0');
+      .map(t => optionalRef(ctx, `task_${t.id}`))
+      .filter((r): r is string => r !== null);
     if (taskRefs.length > 0) {
       addLine(ctx, `taskctrl_${cal.id}`,
         `IFCRELASSIGNSTOCONTROL(${ifcStr(guidOf(ctx, 'taskctrl_' + cal.id))},#${ownerHistId},$,$,(${taskRefs.join(',')}),$,#${calStepId})`);
@@ -2051,8 +2102,8 @@ function writeWBSNesting(ctx: WriteContext, tasks: Task[], ownerHistId: number):
   for (const task of tasks) {
     if (!isSummaryTask(task)) continue;
     const childRefs = task.childIds
-      .map(cid => ref(ctx, `task_${cid}`))
-      .filter(r => r !== '#0')
+      .map(cid => optionalRef(ctx, `task_${cid}`))
+      .filter((r): r is string => r !== null)
       .join(',');
     if (childRefs) {
       addLine(ctx, `nest_${task.id}`, ifcTaskNestRow(guidOf(ctx, 'nest_' + task.id), ownerHistId, task.name, ref(ctx, `task_${task.id}`), childRefs));
@@ -2222,8 +2273,8 @@ function writeCrewNesting(ctx: WriteContext, resources: Resource[], ownerHistId:
   for (const crew of crews) {
     if (Number.isNaN(crew.id)) continue;
     const memberRefs = (resourcesByParent.get(crew.id) ?? [])
-      .map(r => ref(ctx, `res_${r.id}`))
-      .filter(r => r !== '#0');
+      .map(r => optionalRef(ctx, `res_${r.id}`))
+      .filter((r): r is string => r !== null);
     if (memberRefs.length === 0) continue;
     addLine(ctx, `nest_res_${crew.id}`,
       `IFCRELNESTS(${ifcStr(guidOf(ctx, 'nest_res_' + crew.id))},#${ownerHistId},${ifcStr('Ploeg ' + crew.name)},$,${ref(ctx, `res_${crew.id}`)},(${memberRefs.join(',')}))`);
@@ -2231,13 +2282,13 @@ function writeCrewNesting(ctx: WriteContext, resources: Resource[], ownerHistId:
 }
 
 function writtenAssignmentsByTask(ctx: WriteContext, assignments: ResourceAssignment[]): Map<string, ResourceAssignment[]> {
-  return groupBy(assignments.filter(a => ref(ctx, `res_${a.resourceId}`) !== '#0'), a => a.taskId);
+  return groupBy(assignments.filter(a => optionalRef(ctx, `res_${a.resourceId}`) !== null), a => a.taskId);
 }
 
 function writeAssignments(ctx: WriteContext, assignments: ResourceAssignment[], ownerHistId: number): void {
   for (const [taskId, list] of writtenAssignmentsByTask(ctx, assignments)) {
-    const taskRef = ref(ctx, `task_${taskId}`);
-    if (taskRef === '#0') continue;
+    const taskRef = optionalRef(ctx, `task_${taskId}`);
+    if (taskRef === null) continue;
     const resRefs = list.map(a => ref(ctx, `res_${a.resourceId}`));
     addLine(ctx, `assign_${taskId}`,
       `IFCRELASSIGNSTOPROCESS(${ifcStr(guidOf(ctx, 'assign_' + taskId))},#${ownerHistId},$,$,(${resRefs.join(',')}),$,${taskRef},$)`);

@@ -1,7 +1,7 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
-import { convertTaskDurationUnit } from '@/utils/taskDurationInput';
+import { proposeTaskDurationConversion } from '@/utils/taskDurationInput';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
 import {
   formatExternalLagShort,
@@ -68,7 +68,7 @@ for (const profile of ['p6', 'msproject'] as const) {
   const id = f.addTask('Veertig uur', { durationUnit: 'hours', durationMinutes: 2400, scheduleDuration: 5 });
   same(`1a ${profile}: 40 u vóór de wissel`, f.solved(id), ['2026-06-01T07:00', '2026-06-08T09:00']);
   same(`1a ${profile}: paneel en dialoog stellen 5 d voor`,
-    convertTaskDurationUnit(f.taskOf(id), 'days', week, f.measure()), { unit: 'days', scheduleDuration: 5, explicitUnit: true });
+    proposeTaskDurationConversion(f.taskOf(id), 'days', week, f.measure()), { unit: 'days', scheduleDuration: 5, explicitUnit: true });
   same(`1a ${profile}: de Tabel kiest Dagen`, f.edit(id, 'task.time.durationUnit', 'days'), true);
   same(`1a ${profile}: de store krijgt 5 d`, [f.taskOf(id).time.durationUnit, f.taskOf(id).time.scheduleDuration], ['days', 5]);
   same(`1a ${profile}: na herberekenen hetzelfde einde`, f.solved(id), ['2026-06-01T07:00', '2026-06-08T09:00']);
@@ -84,7 +84,7 @@ for (const profile of ['ops', 'p6'] as const) {
   same(`1b ${profile}: 24 u kalendertijd duurt 24 klokuren`,
     (Date.parse(before[1]!) - Date.parse(before[0]!)) / 3_600_000, 24);
   same(`1b ${profile}: paneel en dialoog stellen 1 d voor`,
-    convertTaskDurationUnit(f.taskOf(id), 'days', week, f.measure()), { unit: 'days', scheduleDuration: 1, explicitUnit: true });
+    proposeTaskDurationConversion(f.taskOf(id), 'days', week, f.measure()), { unit: 'days', scheduleDuration: 1, explicitUnit: true });
   same(`1b ${profile}: de Tabel kiest Dagen`, f.edit(id, 'task.time.durationUnit', 'days'), true);
   same(`1b ${profile}: de store krijgt 1 d`, [f.taskOf(id).time.durationUnit, f.taskOf(id).time.scheduleDuration], ['days', 1]);
   same(`1b ${profile}: na herberekenen hetzelfde einde`, f.solved(id), before);
@@ -95,7 +95,7 @@ for (const profile of ['ops', 'p6'] as const) {
   const f = fixture('ops');
   const id = f.addTask('Kort', { durationType: 'ELAPSEDTIME', durationUnit: 'hours', durationMinutes: 60, scheduleDuration: 0.125 });
   same('1b kalendertijd 1 u ⇒ geen exacte dagwaarde, geen voorstel',
-    convertTaskDurationUnit(f.taskOf(id), 'days', week, f.measure()), null);
+    proposeTaskDurationConversion(f.taskOf(id), 'days', week, f.measure()), null);
 }
 {
   const f = fixture('ops');

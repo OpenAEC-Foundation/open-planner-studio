@@ -3,9 +3,9 @@ import {
   pushGraphicsState, popGraphicsState, setGraphicsState,
   setFillingRgbColor, setStrokingRgbColor, setLineWidth, setDashPattern,
   moveTo, lineTo, closePath, appendBezierCurve, rectangle, fill, stroke,
-  beginText, endText, setFontAndSize, setTextMatrix, showText,
+  beginText, endText, setFontAndSize, setTextMatrix, showText, concatTransformationMatrix, drawObject,
 } from 'pdf-lib';
-import { resolveCornerRadii, type CornerRadii, type Draw2D, type TextAlign, type TextBaseline } from './draw2d';
+import { resolveCornerRadii, type CornerRadii, type Draw2D, type ReportImage, type TextAlign, type TextBaseline } from './draw2d';
 import { layoutPdfText } from './embedReportFont';
 import {
   shapeAndPlace, isArabicScriptCp, isNeutralCp,
@@ -26,6 +26,7 @@ export interface PdfResourcePool {
   regular: PDFFont;
   bold: PDFFont;
   registerAlpha(alpha: number): string;
+  registerImage(image: ReportImage): string;
 }
 
 interface PdfTextPlacement {
@@ -423,6 +424,14 @@ export class PdfVectorDraw2D implements Draw2D {
   measureText(text: string): { width: number } {
     const { bold, size } = parseReportFont(this.font);
     return { width: measureReportText(this.measureFonts, text, bold, size) };
+  }
+
+  drawImage(image: ReportImage, x: number, y: number, w: number, h: number): void {
+    if (!(w > 0) || !(h > 0)) return;
+    const key = this.pool.registerImage(image);
+    this.operators.push(
+      pushGraphicsState(), concatTransformationMatrix(w, 0, 0, h, x, this.flipY(y + h)), drawObject(key), popGraphicsState(),
+    );
   }
 
   private paintFill(pathOps: PDFOperator[], colorStr: string): void {

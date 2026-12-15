@@ -14,6 +14,8 @@ import { parseOpenedFile } from '@/services/formatRegistry';
 import { useAppStore } from '@/state/appStore';
 import { msProjectImportNotice } from '@/state/msProjectImportNotice';
 import { readMSPDI } from '@/services/msproject/mspdiReader';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { buildWriteIFCInput } from '@/services/documentData';
 import { writeMSPDI } from '@/services/msproject/mspdiWriter';
 import { activeImportResult, isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
 import { installDOMParser } from './xmldom-shim';
@@ -307,6 +309,96 @@ async function main(): Promise<void> {
     eq(`8 onleesbaar baselinenummer ${JSON.stringify(assignmentNumber)} wordt geen Baseline 0`,
       assignmentBaseline('2026-03-02T08:00:00', '2026-03-05T17:00:00', { assignmentNumber }).msProjectReport, undefined);
   }
+
+  for (const rule of ['FIXED_WORK', 'FIXED_RATE'] as const) {
+    for (const [label, type, flag, expected, rawAmount, amount] of [
+      ['werk', 1, '0', 'LABOR', '1250.50', undefined],
+      ['materiaal', 0, 'false', 'MATERIAL', '1250.50', undefined],
+      ['kosten', 0, '1', 'COST', '1250.50', 1250.5],
+      ['kosten met werkcode', 1, 'true', 'COST', '0', 0],
+      ['kosten zonder huidig bedrag', 0, 'true', 'COST', '', undefined],
+      ['kosten met ongeldige hexadecimale tekst', 0, '1', 'COST', '0x10', undefined],
+      ['kosten met ongeldige exponent', 0, '1', 'COST', '1e2', undefined],
+    ] as const) {
+      const currentCost = rawAmount ? `<Cost>${rawAmount}</Cost>` : '';
+      const xml = wrap(`<Tasks>${task(1, 'Bekisting')}</Tasks>
+        <Resources><Resource><UID>1</UID><ID>1</ID><Name>Bron</Name><Type>${type}</Type>
+          <IsCostResource>${flag}</IsCostResource></Resource></Resources>
+        <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID>
+          <Units>0.5</Units><Work>PT8H0M0S</Work>${currentCost}
+          <Baseline><Number>0</Number><Cost>800</Cost></Baseline>
+        </Assignment></Assignments>`);
+      await open('kostenresource.xml', xml);
+      const t = S().tasks.find(row => row.name === 'Bekisting')!;
+      const a = S().assignments.find(row => row.taskId === t.id)!;
+      const resource = S().resources.find(r => r.id === a.resourceId);
+      eq(`441 ${rule}/${label}: type en actueel bedrag na openen`, [resource?.type, a.costAmount], [expected, amount]);
+      S().setTaskWorkRule(t.id, rule);
+      S().runCPM();
+      const scheduled = () => {
+        const row = S().tasks.find(x => x.id === t.id)!;
+        return [row.time.durationMinutes, row.time.earlyFinish];
+      };
+      const before = scheduled();
+      S().setAssignmentWork(a.id, 300);
+      S().runCPM();
+      const current = () => S().assignments.find(x => x.id === a.id)!;
+      if (expected === 'COST') {
+        eq(`441 ${rule}/${label}: werkbewerking verandert planning of werk niet`,
+          [scheduled(), current().remainingWorkMinutes, current().unitsPerDay], [before, undefined, 1]);
+        S().setAssignmentCost(a.id, 800);
+        eq(`441 ${rule}/${label}: bedrag wel wijzigbaar`, current().costAmount, 800);
+        S().undo();
+        eq(`441 ${rule}/${label}: undo herstelt het ingelezen bedrag`, current().costAmount, amount);
+        if (rule === 'FIXED_WORK' && label === 'kosten') {
+          const reopened = activeImportResult(await open('kostenimport.ifc', writeIFC(buildWriteIFCInput(S(), 'planOnly'))));
+          const savedCost = reopened.resources.find(r => r.name === 'Bron');
+          const savedAssignment = reopened.assignments.find(row => row.resourceId === savedCost?.id);
+          eq('441 IFC opslaan en openen behoudt kostentype en bedrag', [savedCost?.type, savedAssignment?.costAmount], ['COST', 1250.5]);
+        }
+      } else {
+        eq(`441 ${rule}/${label}: gewone werkbewerking blijft beschikbaar`, current().remainingWorkMinutes, 300);
+        eq(`441 ${rule}/${label}: alleen werk stuurt de duur`,
+          (scheduled()[0] as number) === before[0], expected === 'MATERIAL');
+      }
+    }
+  }
+
+  const invalidDuplicate = wrap(`<Tasks>${task(1, 'Bekisting')}</Tasks>
+    <Resources>
+      <Resource><UID>1</UID><ID>1</ID><Name>Voorgaande bron</Name><Type>0</Type><IsCostResource>1</IsCostResource></Resource>
+      <Resource><UID>1</UID><ID>2</ID><Name>Timmerman</Name><Type>1</Type></Resource>
+    </Resources>
+    <Assignments><Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID>
+      <Units>0.5</Units><Work>PT8H0M0S</Work><Cost>1250.50</Cost>
+    </Assignment></Assignments>`);
+  await open('dubbele-resource.xml', invalidDuplicate);
+  const assigned = S().assignments[0]!;
+  const linkedResource = S().resources.find(r => r.id === assigned.resourceId);
+  eq('441 dubbele UID: koppeling en interpretatie verwijzen naar dezelfde werkresource',
+    [linkedResource?.name, linkedResource?.type, assigned.unitsPerDay, assigned.costAmount],
+    ['Timmerman', 'LABOR', 0.5, undefined]);
+
+  const budget = wrap(`<Tasks>
+    <Task><UID>0</UID><ID>0</ID><Name>Projectbudget</Name><OutlineLevel>0</OutlineLevel></Task>
+    ${task(1, 'Bekisting')}
+  </Tasks><Resources>
+    <Resource><UID>2</UID><ID>2</ID><Name>Budgetkosten</Name><Type>0</Type><IsCostResource>1</IsCostResource><Budget>1</Budget></Resource>
+  </Resources><Assignments>
+    <Assignment><UID>3</UID><TaskUID>0</TaskUID><ResourceUID>2</ResourceUID><Cost>0</Cost><BudgetCost>0</BudgetCost></Assignment>
+    <Assignment><UID>4</UID><TaskUID>0</TaskUID><ResourceUID>2</ResourceUID><Cost>0</Cost><BudgetCost>9600</BudgetCost></Assignment>
+  </Assignments>`);
+  const budgetResult = activeImportResult(await open('budget.xml', budget));
+  eq('441 projectbudget: niet vermengen met gewone bedragen of taken',
+    [budgetResult.tasks.length, budgetResult.assignments.length], [1, 0]);
+  eq('441 projectbudget: alleen het niet-nulbedrag komt in het openingsverslag',
+    msProjectImportNotice([budgetResult])?.detailLines?.map(line => [line.messageKey, line.params?.count]),
+    [['notifications.msProjectLostBudgetCosts', 1]]);
+  eq('441 projectbudget: op het scherm dezelfde melding',
+    S().ui.notifications.find(n => n.messageKey === 'notifications.msProjectImportLoss')?.detailLines
+      ?.filter(line => line.messageKey !== 'notifications.importDatesAsRecorded')
+      .map(line => [line.messageKey, line.params?.count]),
+    [['notifications.msProjectLostBudgetCosts', 1]]);
 
   // (5) De sleutels bestaan in nl en en (geen lege toast).
   for (const loc of ['nl', 'en']) {

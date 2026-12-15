@@ -9,13 +9,15 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import type * as Ts from 'typescript';
+import { createExtensionApi } from '@/extensions/extensionApi';
+import { readIFC } from '@/services/ifc/ifcReader';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { RecoveryDeltaTracker } from '@/services/recovery/recoveryDelta';
 import { runRecoveryTick } from '@/services/recovery/recoverySnapshot';
 import { clearOwnRecovery, clearRecovery, loadRecovery, recoveryStorageUnavailable } from '@/services/recovery/recoveryStore';
 import { createRecoverySnapshotSerializer } from '@/services/recovery/recoverySnapshotSerializer';
 import { createTickQueue } from '@/services/asyncUtil';
-import { registerRecoveryClear, registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
+import { IncompleteRecoveryFlushError, registerRecoveryClear, registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import { closeProjectFileWrites, isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import { claimShutdownWhenFree } from '@/services/appQuit/shutdownPhase';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
@@ -32,7 +34,7 @@ import { installNodeFileIpc } from './nodeFileIpc';
 
 const ts = createRequire(import.meta.url)('typescript') as typeof Ts;
 
-function loadModule<T>(path: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
+export function loadModule<T>(path: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
   const output = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -81,7 +83,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
       } };
     } },
     '@/services/asyncUtil': { createTickQueue },
-    '@/services/recovery/recoveryFlush': { registerRecoveryClear, registerRecoveryFlush },
+    '@/services/recovery/recoveryFlush': { IncompleteRecoveryFlushError, registerRecoveryClear, registerRecoveryFlush },
     // Knownbug 1131 stap 1: een lopende vervanging vraagt een ronde, ook in een schone sessie.
     '@/services/recovery/recoveryPendingSource': { hasPendingIfcSource },
     '@/services/fileAccess': {},
@@ -112,7 +114,7 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
       '@/utils/platform': { isTauri: () => true },
       '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
-      '@/services/recovery/recoveryFlush': { flushRecoveryNow },
+      '@/services/recovery/recoveryFlush': { flushRecoveryNow, IncompleteRecoveryFlushError },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
       '@/services/appQuit/shutdownPhase': { claimShutdownWhenFree },
       '@tauri-apps/api/core': { invoke: async () => 'native' },
@@ -227,6 +229,34 @@ export async function checkRecoveryUpdateFlush(failWrites: (error?: Error) => vo
     await waiting;
     assert.deepEqual(calls, ['download', 'install', 'relaunch']);
     assert.ok((await loadRecovery()).docs[0]!.ifc.includes('Vastgelegd door de opslag'), 'de herstelronde liep na de opslag');
+
+    ctx.store.getState().updateTask(taskId, { name: 'Nieuwe taaknaam vóór update' });
+    const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, ctx, { app: ctx, showNotification() {} });
+    const loadRelations = (sequences: ReturnType<typeof data.getSequences>) => data.loadProject({
+      project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
+      resources: data.getResources(), assignments: data.getAssignments(), sequences,
+    });
+    const sequences = data.getSequences();
+    loadRelations([...sequences, { id: 'gebroken-relatie', predecessorId: 'ontbreekt', successorId: taskId, type: 'FINISH_START', lagDays: 0 }]);
+    const refusedId = ctx.store.getState().activeDocumentId;
+    const refusedName = data.getProject().name;
+    const healthyId = ctx.store.getState().newDocument();
+    ctx.store.getState().addTask({ name: 'Gezonde planning tijdens update' });
+    ctx.store.getState().switchDocument(refusedId);
+    calls.length = 0;
+    statuses.length = 0;
+    await install();
+    assert.deepEqual(calls, ['download'], 'een teruggevallen herstelkopie verhindert installeren en herstarten');
+    const blockedDocuments = [{ id: refusedId, name: refusedName, kind: 'missing-reference', reference: 'task_ontbreekt' }];
+    assert.deepEqual(statuses, [{ kind: 'error', message: 'Recovery did not persist every open document.', recoveryBlockedDocuments: blockedDocuments }]);
+    const recovered = (await loadRecovery()).docs;
+    assert.ok(recovered.find(doc => doc.id === refusedId)?.ifc.includes('Vastgelegd door de opslag'));
+    assert.ok(recovered.find(doc => doc.id === healthyId)?.ifc.includes('Gezonde planning tijdens update'));
+    loadRelations(sequences);
+    await install();
+    assert.deepEqual(calls, ['download', 'download', 'install', 'relaunch']);
+    assert.ok(readIFC((await loadRecovery()).docs.find(doc => doc.id === refusedId)!.ifc).tasks.some(task => task.name === 'Nieuwe taaknaam vóór update'));
+
   } finally {
     failWrites();
     if (typeof cleanup === 'function') cleanup();
@@ -280,7 +310,7 @@ export async function checkUpdaterFinalPhase(): Promise<void> {
       '@/utils/platform': { isTauri: () => true },
       '@/utils/errors': { errorText },
       '@/services/githubRepo': { GITHUB_REPO: 'geen-netwerk' },
-      '@/services/recovery/recoveryFlush': { flushRecoveryNow },
+      '@/services/recovery/recoveryFlush': { flushRecoveryNow, IncompleteRecoveryFlushError },
       '@/services/fileAccess/writeCoordinator': { closeProjectFileWrites },
       '@/services/appQuit/shutdownPhase': { claimShutdownWhenFree },
       '@tauri-apps/api/core': { invoke: async () => 'native' },

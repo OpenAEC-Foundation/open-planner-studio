@@ -5,15 +5,19 @@
   "autosave": {
     "label": "Automatisk sparning",
     "noFile": "Spara projektet först för att använda automatisk sparning.",
+    "pending": "Spara automatiskt startar efter din första sparning i en fil som går att skriva till.",
+    "browserHint": "Spara automatiskt är på. Om webbläsaren ännu inte har skrivbehörighet, spara då först själv med Ctrl+S.",
     "onHint": "Automatisk sparning är på: ändringar skrivs till den här filen.",
     "offHint": "Automatisk sparning är av. Kraschskyddet förblir alltid aktivt.",
-    "siteDisabled": "På webbplatsen sparar Spara (Ctrl+S) en ny version. Automatisk sparning är av här; kraschskydd är fortfarande aktivt."
+    "siteDisabled": "På webbplatsen sparar Spara (Ctrl+S) en ny version. Automatisk sparning är av här; kraschskydd är fortfarande aktivt.",
+    "offer": "Du aktiverar ofta spara automatiskt. Vill du att det ska gälla för varje projekt du skapar eller öppnar? Ändringarna sparas då automatiskt i filen.",
+    "accept": "Aktivera som standard",
+    "decline": "Nej tack"
   },
   "notifications": {
     "dismiss": "Stänga meddelandet",
     "taskEditRevertBlocked": "En ändring från MCP-klienten eller ett tillägg kom emellan. Uppgiftsändringarna som gjordes före den har inte ångrats och finns kvar som vanliga steg under Ångra.",
     "openFailed": "Det gick inte att öppna filen",
-    "fileDropRefused": "Öppnades inte: {{names}}. Appen öppnar bara IFC, XML, MPP, XER och CSV.",
     "fileDropBlocked": "Öppnades inte: {{names}}. Stäng det öppna fönstret först.",
     "csvInvalidDate": "CSV:n öppnades inte: oläsbart datum ”{{value}}” på CSV-rad {{row}}, kolumn ”{{column}}”. Använd åååå-mm-dd, dd-mm-åååå eller dd/mm/åååå.",
     "extGuideCallbackFailed": "Ett steg från tillägget {{name}} gav ett fel. Guiden fortsätter.",
@@ -278,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlänkar har inte tagits över.",
     "msProjectLostFixedCosts_one": "Den fasta kostnaden för {{count}} uppgift har inte tagits över.",
     "msProjectLostFixedCosts_other": "De fasta kostnaderna för {{count}} uppgifter har inte tagits över.",
+    "msProjectLostBudgetCosts_one": "Budgetbeloppet för {{count}} tilldelning har inte importerats.",
+    "msProjectLostBudgetCosts_other": "Budgetbeloppen för {{count}} tilldelningar har inte importerats.",
     "msProjectLostResourceRates_one": "Standardkostnaden för {{count}} resurs har inte tagits över.",
     "msProjectLostResourceRates_other": "Standardkostnaderna för {{count}} resurser har inte tagits över.",
     "minuteModelConverted_one": "{{document}}: {{count}} uppgift har efter omvandlingen ett annat start- eller slutdatum; den största förskjutningen är {{days}} arbetsdagar. Ctrl+Z återställer de sparade datumen.",
@@ -356,8 +362,6 @@
       "baselines_other": "{{count}} baslinjer",
       "summaryRelations_one": "{{count}} samband med en sammanfattningsuppgift: P6 känner inte till sambandet",
       "summaryRelations_other": "{{count}} samband med sammanfattningsuppgifter: P6 känner inte till sambanden",
-      "hammocks_one": "{{count}} hängmatta har blivit en vanlig uppgift",
-      "hammocks_other": "{{count}} hängmattor har blivit vanliga uppgifter",
       "suspendResume_one": "{{count}} uppgift med ett stoppdatum eller återupptagningsdatum: datumen går förlorade",
       "suspendResume_other": "{{count}} uppgifter med stoppdatum eller återupptagningsdatum: datumen går förlorade",
       "priorities_one": "{{count}} egen prioritet går förlorad",
@@ -374,6 +378,20 @@
     "dependentProjectsFound": "Beroende projekt: {{projects}}. Kopplingar till detta projekt: {{links}}.",
     "dependentProjectsNone": "Inga projekt med ett externt samband till denna tidplan hittades.",
     "dependentProjectsFailed": "Mappen med beroende projekt kunde inte läsas.",
+    "durationUnitConvertedToDays_one": "{{count}} uppgift omvandlad till dagar.",
+    "durationUnitConvertedToDays_other": "{{count}} uppgifter omvandlade till dagar.",
+    "durationUnitConvertedToHours_one": "{{count}} uppgift omvandlad till timmar.",
+    "durationUnitConvertedToHours_other": "{{count}} uppgifter omvandlade till timmar.",
+    "durationUnitNoneToDays": "Ingen uppgift omvandlad till dagar.",
+    "durationUnitNoneToHours": "Ingen uppgift omvandlad till timmar.",
+    "durationUnitSkippedDerived_one": "{{count}} milstolpe eller hängmatta överhoppad: den har ingen egen varaktighet.",
+    "durationUnitSkippedDerived_other": "{{count}} milstolpar eller hängmattor överhoppade: de har ingen egen varaktighet.",
+    "durationUnitSkippedFixedWork_one": "{{count}} uppgift med fast arbete står kvar i timmar.",
+    "durationUnitSkippedFixedWork_other": "{{count}} uppgifter med fast arbete står kvar i timmar.",
+    "durationUnitSkippedStale_one": "{{count}} uppgift överhoppad: beräkna tidsplanen först (F5), eftersom omvandlingen beror på var uppgiften ligger.",
+    "durationUnitSkippedStale_other": "{{count}} uppgifter överhoppade: beräkna tidsplanen först (F5), eftersom omvandlingen beror på var uppgifterna ligger.",
+    "durationUnitSkippedNotExact_one": "{{count}} uppgift omvandlades inte: varaktigheten, avbrotten eller framdriften går inte exakt att omvandla i den andra enheten i kalendern.",
+    "durationUnitSkippedNotExact_other": "{{count}} uppgifter omvandlades inte: deras varaktighet, avbrott eller framdrift går inte exakt att omvandla i den andra enheten i deras kalender.",
     "costTypeChangeRefused": "Biblioteket vill byta typ mellan kostnad och en annan typ. Resursen har tilldelningar i det här projektet, så typen blir kvar som den är. Resursen visas nu som avvikande från biblioteket.",
     "reportLayoutGone": "Layouten för rapporten finns inte längre. Rapporten visar alla uppgifter igen.",
     "reportFontNoBold": "”{{name}}” har ingen fet variant. Fet text i rapporten använder det vanliga typsnittet.",
@@ -383,6 +401,7 @@
     "ifcForeignOpenLarge": "Filen är större än {{limit}} MB. Att spara kan misslyckas eftersom minnet tar slut. Nyliga ändringar kan då gå förlorade.",
     "ifcForeignOpenUnsafe": "Den här IFC-filen kan inte klassificeras säkert. Öppnandet har stoppats för att förhindra dataförlust när filen sparas.",
     "ifcForeignScanAfterOpen": "Tidsplanen var redan öppen och förblir öppen, med dina ändringar. Att spara till den här filen är inte möjligt. Med Spara som sparar du bara tidsplanen i en ny fil.",
+    "ifcForeignRereadConflict": "Vid kontrollen efter öppnandet läste appen en del av den här filen annorlunda än först. Dina ändringar berör just den delen. De finns kvar som du gjorde dem, men det går därför inte att spara till den här filen. Använd ”Spara som” för att spara bara tidsplanen i en ny fil.",
     "ifc2x3PlanningOnly": "IFC2X3 öppnades som tidsplan. Data från andra program tas inte med vid sparning.",
     "ifcUnreadableJson_one": "{{count}} sparat OPS-värde i den här IFC-filen kan inte läsas: {{items}}. Tidsplanen använder det inte. Vid sparande lämnas det oförändrat i filen tills du själv anger värdet igen. Filen kommer troligen från Open Planner Studio 0.1, som ännu inte skrev text som vanlig STEP.",
     "ifcUnreadableJson_other": "{{count}} sparade OPS-värden i den här IFC-filen kan inte läsas: {{items}}. Tidsplanen använder dem inte. Vid sparande lämnas de oförändrade i filen tills du själv anger ett sådant värde igen. Filen kommer troligen från Open Planner Studio 0.1, som ännu inte skrev text som vanlig STEP.",
@@ -390,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} texter i den här IFC-filen läses annorlunda än i Open Planner Studio 0.1. Filen kommer från OPS 0.1 och har också skrivits av ett annat program, så dessa texter läses som vanlig STEP. Kontrollera dem:",
     "ifcTextReadingLine": "{{record}}, fält {{field}}: läst som ”{{standard}}”; OPS 0.1 läste ”{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, fält {{field}}: i vanlig STEP slutar den här texten inte vid det avslutande citattecknet, så den läses med gränsen från OPS 0.1 som ”{{standard}}”; OPS 0.1 läste ”{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} undantag i den här IFC-filen läses som arbetsdag: {{items}}. Ett annat program, till exempel IfcOpenShell, har numrerat om filen, och därefter pekade referenserna till de arbetande undantagen inte längre på dessa undantag. Ett undantag som filen ger arbetstider, egna eller de vanliga, räknas därför som arbetsdag. Sparar du efter en ändring i tidsplanen skrivs referenserna om.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} undantag i den här IFC-filen läses som arbetsdagar: {{items}}. Ett annat program, till exempel IfcOpenShell, har numrerat om filen, och därefter pekade referenserna till de arbetande undantagen inte längre på dessa undantag. Ett undantag som filen ger arbetstider, egna eller de vanliga, räknas därför som arbetsdag. Sparar du efter en ändring i tidsplanen skrivs referenserna om.",
+    "ifcWorkingExceptionsRepairedNone_one": "I {{count}} kalender i den här IFC-filen läses inget undantag längre som arbetsdag: {{calendars}}. Ett annat program, till exempel IfcOpenShell, har numrerat om filen, och därefter pekade referenserna till de arbetande undantagen inte längre på undantag med arbetstider. De referenserna gäller därför inte. Sparar du efter en ändring i tidsplanen faller de bort.",
+    "ifcWorkingExceptionsRepairedNone_other": "I {{count}} kalendrar i den här IFC-filen läses inget undantag längre som arbetsdag: {{calendars}}. Ett annat program, till exempel IfcOpenShell, har numrerat om filen, och därefter pekade referenserna till de arbetande undantagen inte längre på undantag med arbetstider. De referenserna gäller därför inte. Sparar du efter en ändring i tidsplanen faller de bort.",
     "ifcForeignReplaceBlocked": "Inte sparad. Det här är filen du har öppen. Använd Spara för att uppdatera den, eller Spara som med ett nytt namn för en kopia.",
     "ifcForeignTargetChanged": "Inte sparat. Filen har under tiden ändrats av ett annat program. Dina ändringar finns fortfarande i appen. Välj Spara som för att spara dem i en ny fil.",
     "ifcForeignTargetGone": "Inte sparat. Filen har flyttats, tagits bort eller kan inte längre läsas. Dina ändringar finns fortfarande i appen. Välj Spara som för att spara dem i en ny fil.",
@@ -402,6 +425,7 @@
     "ifcSaveWorkerFailed": "IFC-filen skrevs inte: förberedelsen i bakgrunden avbröts. Dina ändringar finns kvar i appen. Försök igen.",
     "ifcForeignNewTargetOnly": "Den här IFC-filen kan bara skrivas till ett nytt filnamn. Välj ett namn som inte finns än.",
     "ifcForeignTargetOpenInTab": "Sparades inte. Filen är öppen i en annan flik. Stäng den fliken eller välj ett annat namn.",
+    "ifcForeignSourceNotSecured": "Inte sparat. En annan flik använder den här filen som källa för sin byggnadsmodell, och appen kunde inte spara den källan separat för kraschskydd. Spara den fliken först under ett annat namn, eller stäng den, och spara sedan igen.",
     "exportTargetOpenInTab": "Exporterades inte. Filen är öppen i en annan flik. Stäng den fliken eller välj ett annat namn.",
     "exportTargetOpenDocument": "Exporterades inte. Filen är öppen i en flik. Välj ett annat namn eller stäng den fliken först.",
     "exportTargetOwnFile": "Inte exporterat. Det här är filen för denna tidsplan. Använd Spara för att uppdatera den, eller exportera till ett annat namn.",
@@ -439,7 +463,9 @@
     },
     "ifcPlanningRepaired": "Konflikter i IFC-tidsplanen har åtgärdats",
     "ifcRepairedTaskGlobalId": "Uppgift ”{{task}}” fick ett nytt GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Uppgift ”{{task}}” tillhör nu bara ”{{parent}}”."
+    "ifcRepairedTaskParent": "Uppgift ”{{task}}” tillhör nu bara ”{{parent}}”.",
+    "ifcMissingReference": "IFC-referens saknas: {{reference}}.",
+    "externalOpenSourceUnread": "Den öppnade filen {{file}} kunde inte läsas. Ankarna från den här källan har inte uppdaterats."
   },
   "scheduleErrors": {
     "cycle": "Cirkulärt samband mellan uppgifter: {{path}}",
@@ -453,8 +479,6 @@
   },
   "yes": "Ja",
   "no": "Nej",
-  "days": "d",
-  "daysLong": "dagar",
   "dayUnitLong_one": "dag",
   "dayUnitLong_other": "dagar",
   "ok": "OK",
@@ -467,9 +491,6 @@
   "delete": "Ta bort",
   "properties": "Egenskaper",
   "sidebar": {
-    "properties": "Egenskaper",
-    "collapse": "Fäll ihop",
-    "expand": "Fäll ut",
     "collapseRail": "Fäll ihop sidokolumnen",
     "expandRail": "Fäll ut sidokolumnen",
     "closeProperties": "Stäng egenskaper"
@@ -495,6 +516,9 @@
     "schedulingModeMenu": "Schemaläggningssätt",
     "manuallySchedule": "Schemalägg manuellt",
     "autoSchedule": "Schemalägg automatiskt",
+    "durationUnitMenu": "Varaktighetsenhet",
+    "durationUnitDays": "Dagar",
+    "durationUnitHours": "Timmar",
     "calendarMenu": "Tilldela kalender",
     "calendarProjectDefault": "Projektkalender",
     "progressMenu": "Framdrift",
@@ -553,8 +577,6 @@
     "ifcForeignContentHint": "Öppnar även en IFC-fil med en byggnadsmodell eller data från andra program. Du kan använda Spara som till en ny fil, spara på webbplatsen, ladda ner i webbläsaren och använda Exportera → IFC, även utan byggnadsmodell eller med biblioteket bredvid (då bara med tidsplanen). I Chrome och Edge sparar Spara också den öppnade filen själv. Ändrar ett annat program just den här filen medan du sparar, kan den ändringen gå förlorad. I skrivbordsappen sparar Spara också den öppnade filen själv om den ligger i din hemmapp. Har ett annat program ändrat filen under tiden, stoppar sparandet eller så behåller appen den versionen som en separat kopia bredvid filen; bara en ändring i exakt samma ögonblick kan ändå gå förlorad. Spara som över en annan befintlig fil i din hemmapp ersätter den filen på samma sätt, även om den filen själv innehåller en byggnadsmodell eller data från ett annat program. Även en tidsplan utan byggnadsmodell får ersätta en sådan fil. Exportera → IFC ersätter på samma sätt en befintlig fil som du väljer i dialogen, utom filen för tidsplanen själv. Filer som appen inte kan läsa och filer med ett andra namn (en länk) ersätts inte. Precis före ersättningen jämför appen filen med versionen den läste efter ditt val: har den ändrats stoppar sparandet och filen lämnas som den är. Visar sig versionen som appen flyttade undan ändå vara annorlunda, sparar appen den som en separat kopia bredvid filen, med ett meddelande. Återställning av byggnadsmodellen efter en krasch kräver åtkomst till den ursprungliga filen eller en sparad kopia i webbläsaren.",
     "foreignChangesQuestion": "Fråga före sparande när IFC-data utanför tidsplanen tas bort",
     "foreignChangesQuestionHint": "För en fil med en byggnadsmodell. När den här är av sparar appen direkt och rapporterar antalet efteråt.",
-    "ifcx": "Öppna och spara IFCX",
-    "ifcxHint": "Öppnar och sparar IFCX-tidsplaner. En modell från ett annat program med lokala byggdelar och utan tidsplandata kan du öppna som grund för en separat tidsplanfil. Spara den tidsplanen själv som IFCX för att behålla modellreferensen och kopplingarna till byggdelarna. Kraschskyddet behåller modellreferenserna och byggdelskopplingarna. När tidsplanen har en egen skrivbar IFCX-fil kan du använda Automatisk sparning. På skrivbordet kan du med Spara som välja mellan IFC och IFCX. IFCX är under utveckling. En senare version kan vägra en fil som du sparar i dag. Använd Exportera → IFC för att behålla ett P6-källarkiv (XER) eller ett inbäddat resursbibliotek.",
     "tourHint": "Gå igenom appens introduktionsrundtur igen.",
     "theme": "Tema",
     "themeHint": "Gränssnittets färgschema.",
@@ -571,7 +593,7 @@
     "dissolveSummaryModeHint": "Vad Dissolve gör med en sammanfattningsuppgift. Hela fasen: underuppgifterna följer med bort, som vid ”Ta bort”. Endast sammanfattningsraden: underuppgifterna flyttas upp en nivå och står kvar.",
     "allowMixedDayHour": "Tillåt blandad dag/timplanering",
     "defaultTaskDurationUnit": "Standardenhet för nya uppgifter",
-    "defaultTaskDurationUnitHint": "Dagsenhet: en varaktighet räknas i kalenderns arbetsdagar. Timenhet: en varaktighet räknas i arbetstimmar. Befintliga uppgifter ändras inte. En uppgift med fast arbete använder alltid timenheten.",
+    "defaultTaskDurationUnitHint": "Dagsenhet: en varaktighet räknas i arbetsdagar i kalendern. Timenhet: en varaktighet räknas i arbetstimmar. Befintliga uppgifter ändras inte; en beräknad fas visar sin varaktighet i denna enhet. En uppgift med fast arbete använder alltid timenheten.",
     "defaultTaskDurationUnitDays": "Dagmått",
     "defaultTaskDurationUnitHours": "Timmått",
     "defaultTaskDurationUnitLocked": "Profilen {{profile}} räknar en varaktighet i timmar. Nya uppgifter får därför timmått.",
@@ -596,9 +618,10 @@
     "weekStartSunday": "Söndag",
     "autoFitColumns": "Anpassa kolumner automatiskt",
     "autoFitColumnsHint": "Varje kolumn i uppgiftstabellen anpassar sin bredd efter innehållet; en kolumn som du drar själv behåller din bredd.",
+    "autoSaveByDefault": "Aktivera Spara automatiskt som standard",
+    "autoSaveByDefaultHint": "Skriv ändringar direkt till filen för nya och nyss öppnade projekt. Öppna flikar behåller sin nuvarande inställning.",
     "autoCalcCPM": "Beräkna automatiskt",
     "autoCalcCPMHint": "Beräknar om tidsplanen automatiskt så snart den blir inaktuell, i stället för att vänta på F5.",
-    "constructionModeSection": "Byggläge",
     "constructionMode": "Aktivera byggläge",
     "constructionModeHint": "Nya projekt får en byggkalender med nederländska helgdagar, en byggsemester och fasmallar; befintliga projekt ändras inte.",
     "scrollMode": "Rullning och zoom",
@@ -664,7 +687,8 @@
       "planning": "Planering",
       "notices": "Meddelanden",
       "advanced": "Avancerat",
-      "about": "Om appen"
+      "about": "Om appen",
+      "houseStyle": "Grafisk profil"
     },
     "groupsNav": "Inställningsgrupper",
     "searchPlaceholder": "Sök en inställning…",
@@ -707,6 +731,7 @@
       "documentChrome": "flikar, dokument, projekt, byta, pil",
       "ribbonWheel": "menyfliksområde, musens hjul, flik",
       "autoFitColumns": "kolumn, kolumnbredd, tabell, uppgiftstabell, bredd",
+      "autoSaveByDefault": "spara automatiskt, automatisk sparning, fil, spara",
       "constructionMode": "bygg, byggkalender, helgdagar, byggsemester, mallar, fasindelning",
       "autoCalc": "beräkna, beräkna om, F5, CPM, automatiskt",
       "taskTypes": "uppgiftstyp, Task Type, Duration Type, arbete, tilldelningsenhet, MS Project, P6",
@@ -722,8 +747,11 @@
       "version": "version, uppdatering, uppdatera, vad är nytt",
       "tour": "rundtur, förklaring, introduktion, tour",
       "stats": "statistik, nedladdningar",
-      "benchmark": "benchmark, prestanda, hastighet"
-    }
+      "benchmark": "benchmark, prestanda, hastighet",
+      "houseStyle": "grafisk profil logotyp företag adress telefon e-post webbplats kontakt rapport"
+    },
+    "houseStyle": "Standard grafisk profil",
+    "houseStyleHint": "Företag, kontaktuppgifter och logotyp som varje nytt projekt på den här enheten börjar med. Därefter hör den grafiska profilen till projektet och följer med filen."
   },
   "ai": {
     "start": "Starta bryggan",
@@ -785,11 +813,6 @@
     "args": "Argument",
     "result": "Svar"
   },
-  "confirm": {
-    "newProject": "Skapa nytt projekt? Osparade ändringar går förlorade.",
-    "deleteTask": "Vill du verkligen ta bort den här uppgiften?",
-    "unsavedChanges": "Osparade ändringar går förlorade. Vill du fortsätta?"
-  },
   "recovery": {
     "dialogTitle": "Återställ osparat arbete",
     "explanation": "Open Planner Studio stängdes inte av på rätt sätt. Följande dokument hade osparade ändringar som kan återställas:",
@@ -828,7 +851,6 @@
     "overviewTitle": "Öppnade projekt",
     "openBadge": "{{count}} öppna",
     "switchHint": "⌘1–9 för att byta",
-    "openProject": "Öppna projekt",
     "newOrOpenTitle": "Starta ett projekt",
     "newProject": "Nytt projekt",
     "openExistingProject": "Öppna befintligt projekt",
@@ -838,15 +860,28 @@
     "active": "Aktiv",
     "tasksWord": "uppgifter",
     "criticalWord": "kritiska",
-    "confirmClose": "Det här dokumentet har osparade ändringar. Vill du stänga det ändå?",
     "closeTitle": "Osparade ändringar",
     "closeBody": "'{{name}}' har ändringar som ännu inte är sparade.",
     "dontSave": "Spara inte",
     "changedOnDisk": "{{name}} har ändrats utanför den här fliken. Fliken visar fortfarande den tidigare versionen. Stäng fliken och öppna filen igen för att se den nya versionen.",
-    "stillSaving": "Sparas fortfarande…"
+    "stillSaving": "Sparas fortfarande…",
+    "progress": "Framdrift {{percent}}",
+    "live": "Live från öppna flikar",
+    "createVariant": "Skapa variant",
+    "useVariant": "Använd som huvudtidsplan",
+    "replacePlan": "Du ersätter hela tidsplanen ”{{main}}” med ”{{variant}}”. Baslinjerna i huvudtidsplanen finns kvar. Spara automatiskt stängs av. Spara den nya huvudtidsplanen själv.",
+    "mainChanged": "Huvudtidsplanen har ändrats sedan du skapade varianten. Om du ersätter den går de senare ändringarna förlorade. Reservkopian innehåller dem.",
+    "backupFirst": "Gör först en fullständig reservkopia av den aktuella huvudtidsplanen, inklusive ej sparade ändringar.",
+    "makeBackup": "Skapa reservkopia",
+    "backupDone": "Reservkopian sparades som ”{{file}}”.",
+    "checkDownload": "Jag har kontrollerat att ”{{file}}” har laddats ner helt.",
+    "variantUnavailable": "Den ursprungliga huvudtidsplanen har stängts eller ersatts, eller filerna är inte längre kompatibla. Du kan spara den här varianten separat.",
+    "variantStale": "Tidsplanen har ändrats eller sparas just nu. Ingenting har ersatts. Försök igen.",
+    "backupStopped": "Ingen fullständig reservkopia skapades. Huvudtidsplanen har lämnats oförändrad.",
+    "variantDownload": "Kontrollera nedladdningen av varianten",
+    "markSaved": "Markera som sparad"
   },
   "feedback": {
-    "buttonTooltip": "Ge feedback",
     "title": "Ge feedback",
     "typeBug": "Något fungerar inte",
     "typeFeature": "Idé",
@@ -899,7 +934,6 @@
     "instructionStep3": "Tryck på Ctrl + V (Cmd + V på Mac). Din skärmbild laddas upp och visas i texten.",
     "instructionStep4": "Klicka längst ner på 'Submit new issue'.",
     "instructionFallback": "Går det inte att klistra in? Vi har skärmbilden också sparad på {{path}}. Dra den filen till textfältet.",
-    "openButton": "Ge feedback",
     "openGithub": "OK, gå till GitHub",
     "annotate": "Annotera",
     "editorDone": "Klar",
@@ -909,7 +943,6 @@
     "rotateFeature": "Lägg till en ny funktion"
   },
   "updates": {
-    "section": "Uppdateringar",
     "checkButton": "Sök efter uppdateringar",
     "dialogTitle": "Programuppdatering",
     "currentVersion": "Aktuell version",
@@ -934,11 +967,7 @@
     "openDownloads": "Öppna nedladdningssidan",
     "justUpdated": {
       "title": "Du är uppdaterad!",
-      "smaller": "{{size}} mindre än föregående version",
-      "larger": "{{size}} större än föregående version",
       "sameSize": "Lika stor som föregående version",
-      "daysSincePrevious": "Sedan föregående release: {{count}} dagar",
-      "currentOnly": "Du kör nu version {{version}}",
       "whatsNewButton": "Vad är nytt",
       "newVersion": "Ny version",
       "readGuide": "Läs guiden",
@@ -952,7 +981,10 @@
       "smallerLabel": "mindre paket",
       "largerLabel": "större paket",
       "acknowledge": "Förstått"
-    }
+    },
+    "recoveryIncomplete": "Uppdateringen har inte installerats eftersom alla öppna projekt inte kunde sparas säkert. Åtgärda problemen nedan och försök igen.",
+    "recoveryCalendarPrecision": "Kalendertiden på {{minutes}} minuter kan inte sparas exakt med de ursprungliga källdata.",
+    "recoveryUnnamedProject": "Namnlöst projekt"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} måldatum passerades",
@@ -976,7 +1008,6 @@
     "kind": {
       "scheduleError": "Tidsplanen kunde inte beräknas: {{message}}",
       "missedDeadline": "Måldatum {{deadline}} passerades. Tidigaste slut {{finish}}",
-      "violatedConstraint": "Restriktionen {{constraint}} överskrids av logiken (negativt slack)",
       "constraintLogicConflict": "Restriktionen {{constraint}} strider mot schemaläggningslogiken",
       "externalSuccessorViolatedSF": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den slutar senast {{anchor}}, den här uppgiften startar först {{own}}",
       "externalSuccessorViolatedFF": "För snävt för extern efterföljande uppgift {{task}} ({{project}}, {{relation}}): den slutar senast {{anchor}}, den här uppgiften slutar först {{own}}",
@@ -1096,7 +1127,6 @@
     "linkedCompany": "Resursbibliotek",
     "noCompanyLinked": "inget bibliotek (fristående projekt)",
     "addNewOption": "+ Nytt resursbibliotek…",
-    "clientOrg": "Beställare/organisation",
     "companyView": "Bibliotek",
     "projectView": "Projekt",
     "companyViewHint": "Detta redigerar biblioteket och gäller alla projekt — kan inte ångras.",
@@ -1152,8 +1182,7 @@
       "confirmDeleteNo": "Avbryt",
       "empty": "Inga resurser än. Lägg till en för att börja.",
       "emptyLinkedTitle": "Det här projektet använder ännu inga resurser från biblioteket.",
-      "emptyLinkedHint": "Tilldela en från bibliotekvyn, eller skapa med “+ Ny resurs” en resurs som bara hör till det här projektet.",
-      "steps": "Steg"
+      "emptyLinkedHint": "Tilldela en från bibliotekvyn, eller skapa med “+ Ny resurs” en resurs som bara hör till det här projektet."
     },
     "compact": {
       "overallocated": "Överbeläggning",
@@ -1191,7 +1220,6 @@
       "remainingConflictsHint": "Resurskonflikter kvarstår för dessa uppgifter. Läs förklaringen nedan.",
       "intrinsicOverrun": "{{resource}} kräver {{peak}} tilldelningsenheter/dag vid toppen, kapaciteten är {{capacity}} — går inte att lösa genom att flytta.",
       "noChanges": "Inga uppgifter behöver flyttas — tidsplanen är redan konfliktfri.",
-      "notCalculated": "Klicka på Beräkna för att skapa ett utjämningsförslag.",
       "needsCPM": "Beräkna tidsplanen (F5) innan du jämnar ut.",
       "colTask": "Uppgift",
       "colOldStart": "Gammal start",
@@ -1238,7 +1266,11 @@
       "peak": "Topp",
       "capacity": "Kapacitet",
       "documents": "Dokument",
-      "selectHint": "Välj en resurs för att se histogrammet."
+      "selectHint": "Välj en resurs för att se histogrammet.",
+      "counted": "Medräknad",
+      "excluded": "Inte medräknad",
+      "conflictDay": "Överbeläggning på",
+      "openTask": "Öppna uppgift i {{project}}"
     },
     "color": "Färg",
     "notForCost": "Gäller inte för en kostnadsresurs: den har bara ett fast belopp per tilldelning.",
@@ -1384,15 +1416,14 @@
         "between": "mellan",
         "isEmpty": "är tom",
         "in": "är en av"
-      }
+      },
+      "throughLevel": "Upp till nivå"
     },
     "group": {
       "title": "Gruppera",
       "addLevel": "+ nivå",
-      "level": "Nivå {{n}}",
       "direction": "Riktning",
-      "noLevels": "Ingen gruppering — WBS-träd",
-      "maxLevels": "Högst 2 grupperingsnivåer"
+      "noLevels": "Ingen gruppering — WBS-träd"
     },
     "sort": {
       "title": "Sortera",
@@ -1402,17 +1433,8 @@
       "noLevels": "Ingen sortering — trädordning/bandordning"
     },
     "layout": {
-      "saveTitle": "Spara som layout…",
-      "manageTitle": "Hantera layouter",
       "name": "Namn",
-      "rename": "Byt namn",
       "delete": "Ta bort",
-      "apply": "Tillämpa",
-      "update": "Uppdatera",
-      "applyConfirm": "Tillämpa layouten \"{{name}}\"? Detta ersätter de aktuella kolumnerna/grupperingen/sorteringen/filtret/skalan.",
-      "missingRefs": "Vissa fält finns inte i det här dokumentet och hoppas över.",
-      "noLayouts": "Inga sparade layouter ännu.",
-      "activeLayout": "Layout",
       "none": "(ingen)",
       "builtinResourceDiagram": "Resursdiagram",
       "builtinHideCompleted": "Dölj avslutade",
@@ -1446,10 +1468,6 @@
     },
     "presentation": {
       "hint": "Tryck på Esc eller F11 för att lämna helskärm."
-    },
-    "splitView": {
-      "primary": "Primär",
-      "secondary": "Sekundär"
     },
     "dependencyModeHint": "Länkläge: dra i Gantt från en balk till en annan för att skapa ett samband. Esc stoppar.",
     "dependencyModeStop": "Stoppa",
@@ -1991,7 +2009,7 @@
     "fromThisPc": "Från den här datorn…",
     "saveTitle": "Spara på webbplatsen",
     "nameLabel": "Namn",
-    "saveHint": "Projektet sparas på webbplatsen som en ny IFC-fil. Därefter sparar Spara (Ctrl+S) en ny version där.",
+    "saveHint": "Projektet sparas på webbplatsen som en ny fil. Därefter sparar Spara (Ctrl+S) en ny version där.",
     "saveToSite": "Spara på webbplatsen",
     "toThisPc": "Till den här datorn…"
   },
@@ -2151,8 +2169,8 @@
       "noPlanning": "Den här IFCX-filen innehåller inga stödda tidsplansdata eller lokala byggdelar."
     },
     "writeRefused": "IFCX-filen skrevs inte. Den här tidsplanen innehåller data som appen ännu inte sparar i IFCX, eller så hittade kontrollen efter skrivningen en skillnad. Spara tidsplanen med Exportera → IFC.",
-    "flagOff": "Det här är en IFCX-fil. Slå på den experimentella funktionen Öppna och spara IFCX för att spara den. Har tidsplanen inga IFCX-modellreferenser kan du också spara den som IFC med Spara som.",
     "nameMismatch": "Namnet passar inte till tidsplanens filformat. Välj ett namn som slutar på .ifc för IFC eller på .ifcx för IFCX. Ingenting har skrivits till den här filen.",
+    "nameMismatchWritten": "{{file}} innehåller nu tidsplanen som IFC. Ett namn som slutar på .ifcx öppnas som IFCX: ge filen ett namn som slutar på .ifc för att öppna den igen.",
     "saveAs": {
       "title": "Spara som IFCX",
       "planOnlyBody": "IFCX-filen innehåller bara tidsplanen, utan byggmodellen och utan data från andra program. Den öppnade IFC-filen ändras inte. Efter sparandet fortsätter du i IFCX-filen.",
@@ -2188,5 +2206,28 @@
     "bodyNew_other": "{{count}} IFC-poster utanför tidsplanen refererar till något som har tagits bort från tidsplanen. I den nya filen justeras eller tas de bort. Filen du öppnade ändras inte.",
     "dontAskAgain": "Fråga inte igen",
     "dontAskAgainHint": "Går att slå på igen under Inställningar → Meddelanden."
+  },
+  "houseStyle": {
+    "section": "Grafisk profil: logotyp och kontaktuppgifter",
+    "company": "Företag",
+    "companyHint": "Organisationen som gör tidsplanen. Visas i rapporten bredvid logotypen och kontaktuppgifterna.",
+    "addressLines": "Adress (en rad per adressrad)",
+    "postalCode": "Postnummer",
+    "town": "Ort",
+    "country": "Land (adress)",
+    "phone": "Telefon",
+    "email": "E-post",
+    "website": "Webbplats",
+    "logo": "Logotyp",
+    "logoPick": "Välj logotyp…",
+    "logoReplace": "Byt logotyp…",
+    "logoRemove": "Ta bort logotyp",
+    "logoHint": "PNG eller JPEG. En SVG eller annan bild omvandlas till PNG. Högst 1200 pixlar per sida och 192 KB.",
+    "logoUnreadable": "Den här filen är inte en bild som appen kan läsa. Välj en PNG, JPEG eller SVG.",
+    "logoTooLarge": "Den här logotypen är fortfarande större än 192 KB även när den förminskas. Välj en enklare eller mindre bild.",
+    "useAppDefault": "Använd appens standard",
+    "makeAppDefault": "Ställ in som appens standard",
+    "projectHint": "Den grafiska profilen hör till projektet och följer med filen. En ändring här påverkar bara det här projektet.",
+    "wizardHint": "Ifylld med standarden från Inställningar → Grafisk profil. Det nya projektet får en egen kopia."
   }
 }

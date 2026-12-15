@@ -1,11 +1,6 @@
 {
   "title": "Sestava",
   "summary": "Přehled",
-  "tasks": "Úkoly:",
-  "leafTasks": "Koncové úkoly:",
-  "critical": "Kritické:",
-  "relations": "Závislosti:",
-  "settings": "Nastavení",
   "paper": "Papír:",
   "orientation": "Orientace:",
   "landscape": "Na šířku",
@@ -15,13 +10,8 @@
   "showDependencies": "Závislosti",
   "showWeekends": "Víkendy",
   "showLegend": "Legenda",
-  "showTaskNames": "Názvy úkolů na pruzích",
-  "showCompletion": "Zobrazit procento dokončení",
-  "truncateTaskNames": "Zkrátit názvy úkolů",
   "taskNameColumnWidthHint": "Sloupec názvů se přizpůsobí nejdelšímu názvu úkolu",
   "showBaselineOverlay": "Zobrazit překryv směrného plánu",
-  "autoFit": "Automaticky přizpůsobit papíru",
-  "zoom": "Zoom:",
   "repeatHeader": "Opakovat záhlaví na každé stránce",
   "repeatFooter": "Opakovat zápatí na každé stránce",
   "reportFontFamilyLabel": "Písmo:",
@@ -29,11 +19,6 @@
   "timelineColumns_few": "{{count}} stránky",
   "timelineColumns_many": "{{count}} stránky",
   "timelineColumns_other": "{{count}} stránek",
-  "company": "Společnost:",
-  "companyPlaceholder": "Název společnosti",
-  "author": "Autor:",
-  "print": "Tisknout...",
-  "exportPDF": "Exportovat PDF",
   "fileSuffix": {
     "gantt": "plán",
     "resourceGantt": "diagram-zdrojů",
@@ -66,11 +51,11 @@
     "categoriesMore_one": "… a ještě {{count}} kategorie",
     "categoriesMore_few": "… a ještě {{count}} kategorie",
     "categoriesMore_many": "… a ještě {{count}} kategorie",
-    "categoriesMore_other": "… a ještě {{count}} kategorií"
+    "categoriesMore_other": "… a ještě {{count}} kategorií",
+    "wbsLevel": "Úroveň WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jedn./d",
     "curve": "Křivka",
     "taskName": "Název úkolu",
     "start": "Začátek",
@@ -95,6 +80,7 @@
   },
   "variance": {
     "title": "Sestava odchylek",
+    "withBaseline": "Sestava odchylek — {{name}}",
     "baselineStart": "Začátek směrného plánu",
     "baselineFinish": "Dokončení směrného plánu",
     "currentStart": "Aktuální začátek",
@@ -108,7 +94,10 @@
     "status_new": "Nový",
     "status_dropped": "Vypuštěno",
     "noBaseline": "Žádný aktivní směrný plán — uložte směrný plán nebo některý nastavte jako aktivní.",
-    "projectEndDelta": "Dokončení projektu: {{delta}} pd",
+    "projectEndDelta_one": "Dokončení projektu: {{delta}} pracovní den",
+    "projectEndDelta_few": "Dokončení projektu: {{delta}} pracovní dny",
+    "projectEndDelta_many": "Dokončení projektu: {{delta}} pracovního dne",
+    "projectEndDelta_other": "Dokončení projektu: {{delta}} pracovních dnů",
     "total": "Úkoly",
     "lateCount": "Opožděno",
     "earlyCount": "Dříve"
@@ -144,15 +133,14 @@
   "statusLine_statusDate": "Čára datumu stavu",
   "statusLine_progress": "Čára průběhu",
   "statusLineHint": "Nejprve nastavte datum stavu",
-  "followView": "Sledovat zobrazení (filtr, seskupení, řazení)",
   "statusDateLabel": "Datum stavu",
   "progressDateLabel": "Datum průběhu",
   "resourceGantt": {
     "pageBreakPerResource": "Každý zdroj na nové stránce",
     "includeUnassigned": "Zahrnout úkoly bez zdroje",
     "groupByType": "Seskupit podle typu zdroje",
-    "showAssignmentColumns": "Zobrazit jednotky/den a křivku",
-    "columnsDropped": "Sloupce Jedn./d a Křivka jsou vynechány: tabulka ponechala pro časovou osu příliš málo místa. Více místa získáte větším papírem nebo režimem na šířku, menší velikostí písma nebo užší tabulkou.",
+    "showAssignmentColumns": "Zobrazit sloupce {{units}} a {{curve}}",
+    "columnsDropped": "Sloupce {{units}} a {{curve}} jsou vynechány: tabulka ponechala pro časovou osu příliš málo místa. Více místa získáte větším papírem nebo režimem na šířku, menší velikostí písma nebo užší tabulkou.",
     "emptyPeriod": "Ve vlastním období nejsou žádné úkoly — zvolte jiná data nebo vypněte Vlastní období.",
     "outsidePeriod": "Mimo období:",
     "empty": "Žádná přiřazení zdrojů — nejprve přiřaďte zdroje k úkolům.",
@@ -384,7 +372,6 @@
     "resourceAssignments": {
       "title": "Přiřazení zdrojů",
       "resource": "Zdroj",
-      "units": "Jedn./den",
       "resources": "Zdroje",
       "assignments": "Přiřazení",
       "unassigned": "Úkoly bez zdroje",
@@ -404,7 +391,10 @@
       "elements": "Prvky WBS",
       "activitiesLabel": "Úkoly",
       "levelSubtitle": "Až do úrovně {{level}}",
-      "empty": "Žádné prvky WBS."
+      "empty": "Žádné prvky WBS.",
+      "plannedCost": "Plánované náklady",
+      "incompleteCost": "* Chybí standardní sazba nebo částka. Započítány jsou pouze známé náklady.",
+      "unavailableHours": "† Hodiny přiřazení nebylo možné vypočítat. Započítány jsou pouze známé náklady."
     },
     "progressCurve": {
       "title": "Křivka průběhu",
@@ -684,14 +674,28 @@
       "gridPages_other": "{{count}} stránek: {{cols}} vedle sebe, {{rows}} pod sebou"
     },
     "headerFooter": {
-      "company": "Název společnosti v záhlaví",
-      "companyHint": "Jen pro tuto sestavu. Údaje projektu zůstanou stejné.",
+      "company": "Společnost",
       "author": "Autor (z projektu)",
       "repeat": "Na každé stránce",
       "summaryEvery": "Záhlaví a zápatí na každé stránce",
       "summaryHeaderOnly": "Záhlaví na každé stránce, zápatí jednou",
       "summaryFooterOnly": "Zápatí na každé stránce, záhlaví jednou",
-      "summaryOnce": "Záhlaví a zápatí jednou"
+      "summaryOnce": "Záhlaví a zápatí jednou",
+      "contact": "Kontaktní údaje",
+      "logo": "Logo",
+      "logoPosition": "Umístění loga",
+      "logoPositions": {
+        "left": "Vlevo",
+        "right": "Vpravo"
+      },
+      "logoSize": "Velikost loga",
+      "logoSizes": {
+        "small": "Malé",
+        "medium": "Střední",
+        "large": "Velké"
+      },
+      "houseStyleHint": "Společnost, logo a kontaktní údaje pocházejí z projektu.",
+      "editHouseStyle": "Upravit firemní styl"
     },
     "export": {
       "button": "Exportovat PDF",

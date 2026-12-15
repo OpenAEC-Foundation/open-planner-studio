@@ -1,11 +1,6 @@
 {
   "title": "Rapport",
   "summary": "Sammendrag",
-  "tasks": "Opgaver:",
-  "leafTasks": "Bladopgaver:",
-  "critical": "Kritiske:",
-  "relations": "Afhængigheder:",
-  "settings": "Indstillinger",
   "paper": "Papir:",
   "orientation": "Orientering:",
   "landscape": "Liggende",
@@ -15,23 +10,13 @@
   "showDependencies": "Afhængigheder",
   "showWeekends": "Weekender",
   "showLegend": "Forklaring",
-  "showTaskNames": "Opgavenavne på balker",
-  "showCompletion": "Vis færdiggørelsesgrad",
-  "truncateTaskNames": "Forkort opgavenavne",
   "taskNameColumnWidthHint": "Navnekolonnen tilpasses det længste opgavenavn",
   "showBaselineOverlay": "Vis overlay for oprindelig plan",
-  "autoFit": "Tilpas automatisk til papir",
-  "zoom": "Zoom:",
   "repeatHeader": "Gentag sidehoved på hver side",
   "repeatFooter": "Gentag sidefod på hver side",
   "reportFontFamilyLabel": "Skrifttype:",
   "timelineColumns_one": "{{count}} side",
   "timelineColumns_other": "{{count}} sider",
-  "company": "Virksomhed:",
-  "companyPlaceholder": "Virksomhedsnavn",
-  "author": "Forfatter:",
-  "print": "Udskriv...",
-  "exportPDF": "Eksporter PDF",
   "fileSuffix": {
     "gantt": "tidsplan",
     "resourceGantt": "ressourcediagram",
@@ -62,11 +47,11 @@
     "completion": "Afsluttet",
     "relationStyle": "Bestemmende afhængighed / ikke-bestemmende",
     "categoriesMore_one": "… og {{count}} kategori mere",
-    "categoriesMore_other": "… og {{count}} kategorier mere"
+    "categoriesMore_other": "… og {{count}} kategorier mere",
+    "wbsLevel": "WBS-niveau {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Enh./d",
     "curve": "Kurve",
     "taskName": "Opgavenavn",
     "start": "Start",
@@ -91,6 +76,7 @@
   },
   "variance": {
     "title": "Afvigelsesrapport",
+    "withBaseline": "Afvigelsesrapport — {{name}}",
     "baselineStart": "Oprindelig startdato",
     "baselineFinish": "Oprindelig slutdato",
     "currentStart": "Aktuel start",
@@ -104,7 +90,8 @@
     "status_new": "Ny",
     "status_dropped": "Udgået",
     "noBaseline": "Ingen aktiv oprindelig plan — gem en oprindelig plan, eller vælg en som aktiv.",
-    "projectEndDelta": "Projektslutdato: {{delta}} arbejdsdage",
+    "projectEndDelta_one": "Projektslutdato: {{delta}} arbejdsdag",
+    "projectEndDelta_other": "Projektslutdato: {{delta}} arbejdsdage",
     "total": "Opgaver",
     "lateCount": "Forsinket",
     "earlyCount": "Tidligere"
@@ -140,15 +127,14 @@
   "statusLine_statusDate": "Statusdatolinje",
   "statusLine_progress": "Fremdriftslinje",
   "statusLineHint": "Angiv først en statusdato",
-  "followView": "Følg visning (filter, gruppering, sortering)",
   "statusDateLabel": "Statusdato",
   "progressDateLabel": "Fremdriftsdato",
   "resourceGantt": {
     "pageBreakPerResource": "Hver ressource på en ny side",
     "includeUnassigned": "Medtag opgaver uden ressource",
     "groupByType": "Gruppér efter ressourcetype",
-    "showAssignmentColumns": "Vis enh./dag og kurve",
-    "columnsDropped": "Kolonnerne Enh./d og Kurve er udeladt: tabellen gav for lidt plads til tidsaksen. Mere plads får du med større eller liggende papir, en mindre skriftstørrelse eller en smallere tabel.",
+    "showAssignmentColumns": "Vis kolonnerne {{units}} og {{curve}}",
+    "columnsDropped": "Kolonnerne {{units}} og {{curve}} er udeladt: tabellen gav for lidt plads til tidsaksen. Mere plads får du med større eller liggende papir, en mindre skriftstørrelse eller en smallere tabel.",
     "emptyPeriod": "Ingen opgaver i den egne periode — vælg andre datoer eller slå Egen periode fra.",
     "outsidePeriod": "Uden for perioden:",
     "empty": "Ingen ressourcetildelinger — tildel først ressourcer til opgaver.",
@@ -380,7 +366,6 @@
     "resourceAssignments": {
       "title": "Ressourcetildelinger",
       "resource": "Ressource",
-      "units": "Tild.enh./dag",
       "resources": "Ressourcer",
       "assignments": "Tildelinger",
       "unassigned": "Opgaver uden ressource",
@@ -400,7 +385,10 @@
       "elements": "WBS-elementer",
       "activitiesLabel": "Opgaver",
       "levelSubtitle": "Til og med niveau {{level}}",
-      "empty": "Ingen WBS-elementer."
+      "empty": "Ingen WBS-elementer.",
+      "plannedCost": "Planlagte omkostninger",
+      "incompleteCost": "* Standardsats eller beløb mangler. Kun kendte omkostninger er medregnet.",
+      "unavailableHours": "† Timer for tildelinger kunne ikke beregnes. Kun kendte omkostninger er medregnet."
     },
     "progressCurve": {
       "title": "Fremdriftskurve",
@@ -638,14 +626,28 @@
       "gridPages_other": "{{count}} sider: {{cols}} ved siden af hinanden, {{rows}} under hinanden"
     },
     "headerFooter": {
-      "company": "Virksomhedsnavn i sidehovedet",
-      "companyHint": "Kun for denne rapport. Projektoplysningerne forbliver de samme.",
+      "company": "Virksomhed",
       "author": "Forfatter (fra projektet)",
       "repeat": "På hver side",
       "summaryEvery": "Sidehoved og sidefod på hver side",
       "summaryHeaderOnly": "Sidehoved på hver side, sidefod én gang",
       "summaryFooterOnly": "Sidefod på hver side, sidehoved én gang",
-      "summaryOnce": "Sidehoved og sidefod én gang"
+      "summaryOnce": "Sidehoved og sidefod én gang",
+      "contact": "Kontaktoplysninger",
+      "logo": "Logo",
+      "logoPosition": "Logoplacering",
+      "logoPositions": {
+        "left": "Venstre",
+        "right": "Højre"
+      },
+      "logoSize": "Logostørrelse",
+      "logoSizes": {
+        "small": "Lille",
+        "medium": "Mellem",
+        "large": "Stor"
+      },
+      "houseStyleHint": "Virksomhed, logo og kontaktoplysninger hentes fra projektet.",
+      "editHouseStyle": "Rediger visuel identitet"
     },
     "export": {
       "button": "Eksportér PDF",

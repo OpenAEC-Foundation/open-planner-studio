@@ -18,6 +18,30 @@ een handmatige taak doet, staat in ADR 0024.
   beoordeeld tegen de modus ná de wissel. Het klembord vergelijkt de geplakte datums ook met de taak ná de wissel
   (`planTaskGridPaste`): wie handmatig aanzet en de oude geplande datums plakt, krijgt die datums en niet de
   vastgelegde berekende. Een lege cel betekent automatisch; de kolom kopieert automatisch als nee.
+- **Start, duur en einde blijven bij elkaar, zoals in MS Project.** Een ander einde (de kolommen *Einde* en *Gepland
+  einde*, typen en plakken) is een duurbewerking: de duur wordt gemeten van `scheduleStart` tot het nieuwe einde, langs
+  de werkregelbrug, en het einde blijft rauw staan zoals getypt. Een andere start, duur, duurmaat, kalender of duursoort
+  verschuift het einde naar start plus duur (`finishOfTaskDuration`, de regel van de solver), op elke route: raster,
+  paneel, store, MCP en de werkregelbrug. In het raster legt de rij eerst haar effectieve duur vast
+  (`resolveManualRow`): heeft ze een einde, dan valt een duur in dezelfde rij weg en wordt het einde, na de start,
+  kalender, eenheid en modus van de rij, gemeten vanaf de start waarmee de rij eindigt. Pas daarna lopen de
+  duurcontrole, de voortgang en de werkregel, tegen die duur: gedaan werk blijft gedaan, en een percentage in dezelfde
+  rij rekent met de nieuwe duur; geeft de rij zelf een percentage of restduur, dan wint die van het gedane werk (de
+  regel van de werkregels), en een rij die een voltooide taak zo heropent meet haar einde ook. Het einde zelf zet de
+  transactie één keer, na alles (`settleManualRow`). Een einde telt als het iets anders zegt dan de cel toonde, of als
+  het samen met een cel komt die het einde zou verschuiven: start, duur, duursoort of kalender
+  (`movesManualFinish`, gedeeld met het klembord). Een eenheid of een moduswissel verschuift het einde niet, en het
+  getoonde einde alleen bevestigen is geen bewerking. De modus van de rij leest een lege cel als automatisch, net als
+  de cel zelf (`manualModeOf`). Een wissel naar handmatig in dezelfde rij is
+  het vertrekpunt, zelf verschuift die wissel niets. Een andere duureenheid is geen duurbewerking maar dezelfde duur in
+  een andere maat (ADR 1400): begin en einde blijven staan (`applyTaskUnitConversion`). Staat de eenheid midden in een
+  rij, dan schuiven de cellen ervóór het einde vóór het omzetten, en telt een einde uit de rij na het omzetten, gemeten
+  vanaf het begin waarmee de rij eindigt. Een einde gelijk aan de start, of een einde zonder werktijd ertussen
+  (een weekend), geeft duur 0, in dagen en in uren. Kalendertijd meet exacte klokminuten (`elapsedClockDuration`). Een
+  voltooide taak houdt haar gemeten duur: haar *Gepland einde* is een gepland veld en wordt rauw geschreven, het
+  werkelijke einde blijft. Een mijlpaal en een gesplitste taak weigeren een einde, zoals bij een automatische taak.
+  Daarvóór bleef de duur bij een ander einde staan en het einde bij een andere duur of start, zodat de duurkolom iets
+  anders zei dan de balk en de taak na automatisch zetten op een ander einde uitkwam.
 - **Uitzetten haalt alleen de vlag weg.** De start blijft het anker, de duur bepaalt het einde, en na F5 tellen
   relaties, constraints, kalender en de bewaarde sturing weer.
 - **Geen handmatige samenvattingstaak of hammock.** De solver kent ze wel (een ingelezen handmatige fase houdt haar

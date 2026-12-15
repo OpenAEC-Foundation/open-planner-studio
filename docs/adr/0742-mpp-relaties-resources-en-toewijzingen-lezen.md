@@ -12,7 +12,7 @@ document; een planning met taken en kalenders maar zonder relaties of resources 
 - De resource met unique-id 0 (de plaatshouder "niet toegewezen") blijft, met een vaste naam, type `LABOR` en
   `maxUnits` 1: MS Project schrijft haar ook in zijn MSPDI-export, en zo telt de lezer evenveel resources als
   `readMSPDI`. MPXJ slaat haar over. Bij taken is unique-id 0 de projectsamenvattingstaak en valt ze weg.
-- Een kostenresource van MS Project wordt `LABOR`, zoals in `readMSPDI` (alleen materiaal is `MATERIAL`).
+- Een kostenresource uit binaire `.mpp` wordt nog `LABOR` (knownbug 441); MSPDI gebruikt de kostenvlag (ADR 0257).
 - `MAX_UNITS` en `ASSIGNMENT_UNITS` worden twee keer door 100 gedeeld: de opgeslagen waarde staat honderd keer boven de
   procentschaal van MPXJ, en de app rekent in fracties (1 is voltijds), zoals `readMSPDI`.
 - De koppeling van een resourcerecord aan zijn index leest de unique-id als 16 bits, zoals MPXJ `createResourceMap`,

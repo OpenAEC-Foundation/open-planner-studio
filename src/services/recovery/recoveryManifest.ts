@@ -1,6 +1,4 @@
 import type { RecoveryManifestDoc } from '@/services/recovery/recoveryPaths';
-import { ifcxEnabled } from '@/utils/featureFlags';
-import { loadFeatureFlags } from '@/utils/settingsStore';
 
 export const RECOVERY_MANIFEST_VERSION = 5;
 const IFCX_REFERENCES_VERSION = 6;
@@ -20,7 +18,7 @@ export function checkRecoveryManifestVersion(version: unknown): void {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
     throw new RecoveryManifestError('invalid-version');
   }
-  if (version > RECOVERY_MANIFEST_VERSION && !(version === IFCX_REFERENCES_VERSION && ifcxEnabled(loadFeatureFlags()))) {
+  if (version > IFCX_REFERENCES_VERSION) {
     throw new RecoveryManifestError('unsupported-version');
   }
 }
