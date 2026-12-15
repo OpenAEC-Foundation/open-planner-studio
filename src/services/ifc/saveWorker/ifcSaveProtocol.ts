@@ -87,8 +87,11 @@ interface IfcSaveWireError {
 
 export async function runIfcSaveJob(job: IfcSaveJob): Promise<IfcSaveResult> {
   const output = await computeIfcOutputHere(job);
+  (globalThis as { __opsMark?: (label: string) => void }).__opsMark?.('computed');
   if (!output.prepared) {
-    return { kind: 'writer', bytes: new TextEncoder().encode(output.content), literalCalendarIds: output.literalCalendarIds };
+    const bytes = new TextEncoder().encode(output.content);
+    (globalThis as { __opsMark?: (label: string) => void }).__opsMark?.('encoded');
+    return { kind: 'writer', bytes, literalCalendarIds: output.literalCalendarIds };
   }
   if (job.kind === 'merge' && output.prepared.source === job.source) {
     return { kind: 'merge-unchanged', literalCalendarIds: output.prepared.literalCalendarIds };
@@ -318,6 +321,7 @@ export async function handleIfcSaveRequest(
     let job: IfcSaveJob;
     try {
       job = jobFromWire(request.job, mirrors);
+      (globalThis as { __opsMark?: (label: string) => void }).__opsMark?.('delta');
     } catch (error) {
       if (error instanceof MirrorMismatchError) return { response: { id: request.id, mirrorMissing: true }, transfer: [] };
       throw error;

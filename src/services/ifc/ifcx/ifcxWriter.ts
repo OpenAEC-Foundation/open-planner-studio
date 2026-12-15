@@ -102,6 +102,8 @@ function literalOf(given: WriteIFCInput): Literal {
   }
 }
 
+const mark = (label: string) => (globalThis as { __opsMark?: (label: string) => void }).__opsMark?.(label);
+
 function directOrNothing(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>,
   literal: Literal = literalOf(given)): CanonicalPlanning | undefined {
   if (!('ids' in literal)) return undefined;
@@ -114,15 +116,22 @@ function directOrNothing(given: WriteIFCInput & IfcxModelReferences, intended: R
 
 function directFileText(file: CanonicalPlanning & IfcxModelReferences, writtenAt: Date): string {
   const globalIds = file.ifcGlobalIds ?? {};
-  return serializeIfcx(ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)], 'proven').document);
+  const own = ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)], 'proven').document;
+  mark('ownFile');
+  const text = serializeIfcx(own);
+  mark('serialized');
+  return text;
 }
 
 function directText(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>, writtenAt: Date,
   literal: Literal): string | undefined {
   const direct = directOrNothing(given, intended, literal);
+  mark('directPlanning');
   if (!direct) return undefined;
   try {
-    return directFileText(fileFrom(given, direct), writtenAt);
+    const file = fileFrom(given, direct);
+    mark('fileFrom');
+    return directFileText(file, writtenAt);
   } catch {
     return undefined;
   }
@@ -154,8 +163,11 @@ function stepText(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date): 
 export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): {
   content: string; literalCalendarIds: string[];
 } {
+  mark('writerStart');
   const intended = checkedGiven(given);
+  mark('checkedGiven');
   const literal = literalOf(given);
+  mark('literalOf');
   const content = directText(given, intended, writtenAt, literal) ?? stepText(given, writtenAt);
   if (!('ids' in literal)) throw literal.error;
   return { content, literalCalendarIds: literal.ids };

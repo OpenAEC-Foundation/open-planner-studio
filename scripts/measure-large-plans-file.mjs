@@ -43,8 +43,11 @@ export function installPickers({ flags, file }) {
     constructor(...args) {
       super(...args);
       step('worker:new', { label: String(args[0]).split('/').pop() });
-      this.addEventListener('message', ({ data }) => step('worker:answer', { label: data && typeof data === 'object' ? Object.keys(data).join(',') : typeof data,
-        size: data?.result?.bytes?.byteLength }));
+      this.addEventListener('message', ({ data }) => {
+        step('worker:answer', { label: data && typeof data === 'object' ? Object.keys(data).join(',') : typeof data,
+          size: data?.result?.bytes?.byteLength });
+        if (state().stepsOn && Array.isArray(data?.marks)) for (const [label, at] of data.marks) (state().steps ??= []).push({ t: at - performance.timeOrigin, kind: 'w:' + label });
+      });
     }
   };
   const original = FileSystemFileHandle.prototype.createWritable;
