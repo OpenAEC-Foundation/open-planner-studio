@@ -437,6 +437,8 @@
     "exportReplaceTargetGone": "Not exported. The file was moved or deleted, or can no longer be read. Export again.",
     "exportReplaceNotRecorded": "Not exported. The file cannot be replaced safely right now, because crash recovery cannot be updated. The file has not changed. Export to a new name.",
     "exportReplaceFailed": "Not exported. The file could not be replaced. Try exporting again, or export to a new name.",
+    "exportWriterUnavailable": "Not exported. The export component could not load. Check the connection or reload the page.",
+    "exportFailed": "Not exported",
     "exportReplaceTargetTaken": "Not exported. While exporting, another program put a new file at {{target}}. There are now three files: that new file at {{target}}, the export in {{temp}} and the previous version in {{previous}}.",
     "exportReplacePreviousStranded": "Not exported, and the previous version of the file could not be put back. It is now in {{previous}}.",
     "ifcForeignPlaceUnknown": "The app does not know whether the file was saved correctly: something changed in the folder while saving. Your changes are still in the app. Check whether the file is correct, or save again under a new name.",

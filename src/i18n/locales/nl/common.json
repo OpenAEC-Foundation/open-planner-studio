@@ -437,6 +437,8 @@
     "exportReplaceTargetGone": "Niet geëxporteerd. Het bestand is verplaatst, verwijderd of niet meer te lezen. Exporteer opnieuw.",
     "exportReplaceNotRecorded": "Niet geëxporteerd. Het bestand kan nu niet veilig worden vervangen, omdat het crashherstel niet kan worden bijgewerkt. Het bestand is niet veranderd. Exporteer naar een nieuwe naam.",
     "exportReplaceFailed": "Niet geëxporteerd. Het bestand kon niet worden vervangen. Probeer opnieuw te exporteren, of exporteer naar een nieuwe naam.",
+    "exportWriterUnavailable": "Niet geëxporteerd. Het exportonderdeel kon niet laden. Controleer de verbinding of laad de pagina opnieuw.",
+    "exportFailed": "Niet geëxporteerd",
     "exportReplaceTargetTaken": "Niet geëxporteerd. Tijdens het exporteren zette een ander programma een nieuw bestand op {{target}}. Er staan nu drie bestanden: dat nieuwe bestand op {{target}}, de export in {{temp}} en de vorige versie in {{previous}}.",
     "exportReplacePreviousStranded": "Niet geëxporteerd, en de vorige versie van het bestand kon niet terug op haar plek. Ze staat nu in {{previous}}.",
     "ifcForeignPlaceUnknown": "De app weet niet of het bestand goed is opgeslagen: tijdens het opslaan veranderde er iets in de map. Je wijzigingen staan nog in de app. Kijk of het bestand klopt, of sla opnieuw op onder een nieuwe naam.",

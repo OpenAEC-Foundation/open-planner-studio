@@ -4,7 +4,7 @@
 // De spec leest de gedownloade bytes met de ECHTE productielezer (`readXER`, puur, geen store) en
 // toetst de melding in de toast. `window.__OPS__` LEEST alleen de store; de klikken zijn echt.
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures/ops';
+import { expect, seedProject, test } from './fixtures/ops';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
 
@@ -116,4 +116,20 @@ test('XER-export: kaart Primavera P6 XER levert een leesbaar .xer en één verli
     await expect(combined.locator(`[data-ops-toast-detail="${key}"]`)).toBeVisible();
   }
   await expect(combined.locator('.ops-toast-readmore').first()).toBeVisible();
+});
+
+test('export: laadt de MS Project-schrijver niet, dan melden lint en Bestand dat er niets is geëxporteerd', async ({ page, ops }) => {
+  ops.acceptError(/Failed to load resource/);
+  await seedProject(page, [{ name: 'Metselwerk', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 }]);
+  await page.route('**/src/services/msproject/mspdiWriter.ts*', route => route.abort());
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
+  await page.locator('button.ribbon-btn').filter({ has: page.locator('.ribbon-btn-label', { hasText: /^(Export|Exporteren)$/ }) }).click();
+  await page.locator('button').filter({ hasText: /^MS Project XML/ }).click();
+  await expect(page.locator('.ops-toast').filter({ hasText: /Niet geëxporteerd|Not exported/ })).toBeVisible();
+  await page.locator('.ribbon-tab--file').first().click();
+  await page.locator('button.backstage-nav-item').filter({ hasText: /^(Export|Exporteren)$/ }).click();
+  await page.locator('button.backstage-export-card').filter({ has: page.locator('h4', { hasText: /^MS Project XML/ }) }).click();
+  await expect(page.locator('.backstage-empty')).toHaveText(/exportonderdeel kon niet laden|export component could not load/);
+  expect(downloads).toBe(0);
 });

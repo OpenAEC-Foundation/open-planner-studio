@@ -294,6 +294,7 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceTargetGone'
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
+  | 'notifications.exportFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'

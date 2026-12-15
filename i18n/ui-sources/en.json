@@ -311,6 +311,8 @@
     "notifications.exportReplaceTargetGone": "75a5b3b952dbddc8",
     "notifications.exportReplaceNotRecorded": "95907bbed3539818",
     "notifications.exportReplaceFailed": "592393851116fa78",
+    "notifications.exportWriterUnavailable": "9ffa320a8737c686",
+    "notifications.exportFailed": "8d8d7f9f999dd5e0",
     "notifications.exportReplaceTargetTaken": "9d95ef4a569b9cb4",
     "notifications.exportReplacePreviousStranded": "fa628013595d1acc",
     "notifications.ifcForeignPlaceUnknown": "b039b883d9c952a3",

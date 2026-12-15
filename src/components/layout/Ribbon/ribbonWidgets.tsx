@@ -41,6 +41,7 @@ import {
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
 import { buildImportLabels } from '@/i18n/importLabels';
+import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
 import { LevelListEditor } from '@/components/viewControls/LevelListEditor';
@@ -712,8 +713,10 @@ export function RecentFilesDropdown() {
 
 export function ExportDropdown() {
   const { t: tMenu } = useTranslation('menu');
+  const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const exportAs = useAppStore(s => s.exportAs);
+  const notify = useAppStore(s => s.notify);
 
   const formats: { label: string; format: ExportFormat; experimental: boolean }[] = EXPORT_FORMATS.map(
     (f) => ({ label: tMenu(f.shortLabelKey ?? f.labelKey), format: f.format, experimental: 'experimental' in f && f.experimental }),
@@ -739,7 +742,9 @@ export function ExportDropdown() {
           key={f.format}
           overflow="wrap"
           onClick={() => {
-            void exportAs(f.format);
+            void exportAs(f.format).then(result => {
+              if (!result.ok) notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon) });
+            });
             close();
           }}
         >
