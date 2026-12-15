@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import { hasOwn } from '@/utils/guards';
 import { readIFC } from '../ifcReader';
 import { resolveAcyclicParents } from '../acyclicParents';
-import { ifcObjectSeed, plainWriteLiteralCalendarIds, writeIFCWithChoices, type WriteIFCInput } from '../ifcWriter';
+import { ifcObjectSeed, plainWriteLiteralCalendarIds, plainWriteView, writeIFCWithChoices, type PlainWriteView, type WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { baselineStart } from '@/types/baseline';
 import { buildWriteIFCInput, documentDataFromImport } from '@/services/documentData';
@@ -25,12 +25,12 @@ function assignmentIds(model: PlanningModel): string[] {
   return stepAssignmentIds(model.assignments ?? [], id => globalIds.get(ifcObjectSeed('res', id))!);
 }
 
-function stepReading(given: WriteIFCInput & IfcxModelReferences): { reading: ImportResult; literalCalendarIds: string[] } {
+function stepReading(given: WriteIFCInput & IfcxModelReferences, view?: PlainWriteView): { reading: ImportResult; literalCalendarIds: string[] } {
   const { createdAt, modifiedAt } = given.project;
   let read: ImportResult;
   let literalCalendarIds: string[];
   try {
-    const written = writeIFCWithChoices(given);
+    const written = writeIFCWithChoices(given, undefined, view);
     literalCalendarIds = written.literalCalendarIds;
     read = readIFC(written.content, {}, { projectTimestampFallback: { createdAt, modifiedAt } });
   } catch (error) {
@@ -59,8 +59,8 @@ function stepReading(given: WriteIFCInput & IfcxModelReferences): { reading: Imp
   return { reading: { ...step, ifcGlobalIds, recordedFields }, literalCalendarIds };
 }
 
-function stepPlanningWithChoices(given: WriteIFCInput & IfcxModelReferences): { planning: CanonicalPlanning; literalCalendarIds: string[] } {
-  const { reading, literalCalendarIds } = stepReading(given);
+function stepPlanningWithChoices(given: WriteIFCInput & IfcxModelReferences, view?: PlainWriteView): { planning: CanonicalPlanning; literalCalendarIds: string[] } {
+  const { reading, literalCalendarIds } = stepReading(given, view);
   delete reading.project.ifcSchemaUnconfirmed;
   const { writeMode, minuteModelPending, ...loaded } = buildWriteIFCInput(documentDataFromImport(structuredClone(reading)), 'planOnly');
   const { milestonesAtDayEnd, ...hintsLeft } = reading;
@@ -99,28 +99,31 @@ function checkedGiven(given: WriteIFCInput & IfcxModelReferences): ReadonlyMap<s
 
 export function filePlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning & IfcxModelReferences {
   const intended = checkedGiven(given);
-  return fileFrom(given, directOrNothing(given, intended)?.planning ?? stepPlanning(given));
+  const attempt = directAttempt(given, intended);
+  return fileFrom(given, attempt.direct?.planning ?? stepPlanningWithChoices(given, attempt.view).planning);
 }
 
-function literalOf(given: WriteIFCInput): string[] | undefined {
+function viewOf(given: WriteIFCInput): PlainWriteView | undefined {
   try {
-    return plainWriteLiteralCalendarIds(given);
+    return plainWriteView(given);
   } catch {
     return undefined;
   }
 }
 
 type Direct = { readonly planning: CanonicalPlanning; readonly literalCalendarIds: string[] };
+type Attempt = { readonly direct?: Direct; readonly view?: PlainWriteView };
 
-function directOrNothing(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>): Direct | undefined {
+function directAttempt(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>): Attempt {
+  const view = viewOf(given);
+  if (!view) return {};
   try {
-    if (outsideDirectClass(given) !== undefined) return undefined;
-    const literalCalendarIds = literalOf(given);
-    if (!literalCalendarIds) return undefined;
+    const literalCalendarIds = plainWriteLiteralCalendarIds(given, view);
+    if (!canonicalContext(given, stepPlanning, literalCalendarIds) || outsideDirectClass(given) !== undefined) return { view };
     const planning = directPlanning(given, stepPlanning, intended, literalCalendarIds);
-    return planning && { planning, literalCalendarIds };
+    return planning ? { direct: { planning, literalCalendarIds }, view } : { view };
   } catch {
-    return undefined;
+    return { view };
   }
 }
 
@@ -129,9 +132,8 @@ function directFileText(file: CanonicalPlanning & IfcxModelReferences, writtenAt
   return serializeIfcx(ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)], 'proven').document);
 }
 
-function directText(given: WriteIFCInput & IfcxModelReferences, intended: ReadonlyMap<string, string>, writtenAt: Date):
+function directText(direct: Direct | undefined, given: WriteIFCInput & IfcxModelReferences, writtenAt: Date):
   { content: string; literalCalendarIds: string[] } | undefined {
-  const direct = directOrNothing(given, intended);
   if (!direct) return undefined;
   try {
     return { content: directFileText(fileFrom(given, direct.planning), writtenAt), literalCalendarIds: direct.literalCalendarIds };
@@ -159,16 +161,16 @@ function selfCheckedText(planning: CanonicalPlanning & IfcxModelReferences, writ
   return text;
 }
 
-function stepText(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date): { content: string; literalCalendarIds: string[] } {
-  const { planning, literalCalendarIds } = stepPlanningWithChoices(given);
+function stepText(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date, view?: PlainWriteView): { content: string; literalCalendarIds: string[] } {
+  const { planning, literalCalendarIds } = stepPlanningWithChoices(given, view);
   return { content: selfCheckedText(fileFrom(given, planning), writtenAt), literalCalendarIds };
 }
 
 export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): {
   content: string; literalCalendarIds: string[];
 } {
-  const intended = checkedGiven(given);
-  return directText(given, intended, writtenAt) ?? stepText(given, writtenAt);
+  const attempt = directAttempt(given, checkedGiven(given));
+  return directText(attempt.direct, given, writtenAt) ?? stepText(given, writtenAt, attempt.view);
 }
 
 const WHOLE_PRIME_TASKS = 2_000;
@@ -176,11 +178,10 @@ const WHOLE_PRIME_TASKS = 2_000;
 export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences): void {
   try {
     if (given.tasks.length <= WHOLE_PRIME_TASKS) {
-      directText(given, checkedGiven(given), new Date());
+      directText(directAttempt(given, checkedGiven(given)).direct, given, new Date());
       return;
     }
-    const literal = literalOf(given);
-    if (literal) canonicalContext(given, stepPlanning, literal);
+    canonicalContext(given, stepPlanning, plainWriteLiteralCalendarIds(given));
   } catch {
     return;
   }
@@ -192,7 +193,7 @@ export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt:
 
 export function writeIfcxRoute(route: 'direct' | 'step', given: WriteIFCInput & IfcxModelReferences, writtenAt: Date, selfCheck: boolean): string | undefined {
   const intended = checkedGiven(given);
-  const planning = route === 'step' ? stepPlanning(given) : directOrNothing(given, intended)?.planning;
+  const planning = route === 'step' ? stepPlanning(given) : directAttempt(given, intended).direct?.planning;
   if (!planning) return undefined;
   const file = fileFrom(given, planning);
   if (selfCheck) return selfCheckedText(file, writtenAt);
