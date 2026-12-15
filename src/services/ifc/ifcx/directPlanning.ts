@@ -374,7 +374,7 @@ function probeTasks(given: Given): Task[] {
   }) as unknown as Task);
 }
 
-function canonicalContext(given: Given, step: StepCanonical, literal: readonly string[]): Context {
+export function canonicalContext(given: Given, step: StepCanonical, literal: readonly string[]): Context {
   const calendars = [given.calendar, ...(given.resourceCalendars ?? [])];
   const seeds = [...(['proj', 'wp', 'ws'] as const).map(kind => ifcObjectSeed(kind, given.project.id)), ...calendars.map(calendar => ifcObjectSeed('cal', calendar.id))];
   const globalIds = Object.fromEntries(seeds.flatMap(seed => (given.ifcGlobalIds?.[seed] ? [[seed, given.ifcGlobalIds[seed]]] : [])));

@@ -14,7 +14,7 @@ import { readIfcx } from './ifcxReader';
 import { assertIdentity, ownFileFor, type CanonicalPlanning } from './ownFile';
 import { serializeIfcx } from './projection';
 import { savedModelReferences, type IfcxModelReferences } from './modelReferences';
-import { directPlanning } from './directPlanning';
+import { canonicalContext, directPlanning } from './directPlanning';
 
 export type { IfcxDocument, IfcxEntry, IfcxHeader } from './projection';
 
@@ -159,6 +159,19 @@ export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences,
   const content = directText(given, intended, writtenAt, literal) ?? stepText(given, writtenAt);
   if (!('ids' in literal)) throw literal.error;
   return { content, literalCalendarIds: literal.ids };
+}
+
+export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences, whole: boolean): void {
+  try {
+    if (whole) {
+      writeIfcxWithChoices(given);
+      return;
+    }
+    const literal = literalOf(given);
+    if ('ids' in literal) canonicalContext(given, stepPlanning, literal.ids);
+  } catch {
+    return;
+  }
 }
 
 export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): string {

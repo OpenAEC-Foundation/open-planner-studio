@@ -27,7 +27,7 @@ export function giveSaveWorkerDocumentBases(
       return;
     }
     if (!hasForeignContent(state.ifcSource)) worker.seed(state.activeDocumentId, buildWriteIFCInput(state, 'merge'));
-    if (state.fileFormat === 'ifcx') worker.warmIfcx?.();
+    if (state.fileFormat === 'ifcx') worker.warmIfcx?.(state.activeDocumentId);
     based.set(state.activeDocumentId, { content: activeContent(state)!, generation: worker.generation });
   };
   const giveBase = () => {
