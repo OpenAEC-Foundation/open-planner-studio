@@ -1,33 +1,11 @@
-// GEGENEREERD door `scripts/ifc-schema-table.py` uit de EXPRESS-schema's IFC4X3_ADD2, IFC4X3, IFC4
-// zoals IfcOpenShell 0.9.0 ze meelevert (IFC4X3_ADD2 = IFC 4.3.2.0, ISO 16739-1:2024). Niet met
-// de hand bewerken: pas `OPS_ENTITIES` in het script aan en genereer opnieuw (zie de kop van het script).
-//
-// Eén tabel per schema; de poort kiest hem op `FILE_SCHEMA` in de kop van het bestand.
-// Per entiteit de attributen in STEP-volgorde (supertypen eerst), als `Naam:code`. Codes:
-//   S tekst · R REAL · I INTEGER · N NUMBER · B BOOLEAN · L LOGICAL · X BINARY
-//   #=A|B verwijzing naar een entiteit van type A of B (de OPS-entiteiten die het attribuuttype of een
-//   subtype ervan zijn; leeg = geen enkele OPS-entiteit mag hier staan)
-//   G GlobalId (22 tekens uit het IFC-base64-alfabet, eerste teken 0-3) · DT IfcDateTime (met
-//   seconden) · DA IfcDate · TI IfcTime · DU IfcDuration (ISO 8601)
-//   E=A|B enumeratie met de toegestane literals (in de volgorde van het schema) · V=Select een select
-//   (zie `selects`)
-//   SET<min>:<code> / LIST<min>:<code> verzameling/lijst met minimaal <min> elementen (een SET
-//   zonder dubbele elementen) · R+ / I+ positief (`SELF > 0`, IfcPositive…) · * afgeleid (altijd `*`)
-//   een `?` aan het eind = OPTIONAL (mag `$` zijn).
-
 export type IfcSchemaTableId = 'IFC4X3_ADD2' | 'IFC4X3' | 'IFC4';
 
 export interface IfcSchemaTable {
-  /** Attributen per entiteit, in STEP-volgorde. */
   attributes: Record<string, readonly string[]>;
-  /** Selects: mag een verwijzing (`refs`, naar welke OPS-entiteiten: `entities`) en welke getypeerde
-   *  waarden (`IFCxxx(...)`). */
   selects: Record<string, { refs: boolean; entities: readonly string[]; types: readonly string[] }>;
-  /** Code van het onderliggende type per getypeerde waarde in een select (`IFCREAL` ⇒ `R`). */
   typedValueKind: Record<string, string>;
 }
 
-/** De tabel per schema, de standaard (IFC4X3_ADD2) eerst. */
 export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
   IFC4X3_ADD2: {
     attributes: {
@@ -39,14 +17,14 @@ export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
         'PrefixTitles:LIST1:S?',
         'SuffixTitles:LIST1:S?',
         'Roles:LIST1:#=?',
-        'Addresses:LIST1:#=?',
+        'Addresses:LIST1:#=IFCPOSTALADDRESS|IFCTELECOMADDRESS?',
       ],
       IFCORGANIZATION: [
         'Identification:S?',
         'Name:S',
         'Description:S?',
         'Roles:LIST1:#=?',
-        'Addresses:LIST1:#=?',
+        'Addresses:LIST1:#=IFCPOSTALADDRESS|IFCTELECOMADDRESS?',
       ],
       IFCPERSONANDORGANIZATION: [
         'ThePerson:#=IFCPERSON',
@@ -68,6 +46,29 @@ export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
         'LastModifyingUser:#=IFCPERSONANDORGANIZATION?',
         'LastModifyingApplication:#=IFCAPPLICATION?',
         'CreationDate:I',
+      ],
+      IFCPOSTALADDRESS: [
+        'Purpose:E=DISTRIBUTIONPOINT|HOME|OFFICE|SITE|USERDEFINED?',
+        'Description:S?',
+        'UserDefinedPurpose:S?',
+        'InternalLocation:S?',
+        'AddressLines:LIST1:S?',
+        'PostalBox:S?',
+        'Town:S?',
+        'Region:S?',
+        'PostalCode:S?',
+        'Country:S?',
+      ],
+      IFCTELECOMADDRESS: [
+        'Purpose:E=DISTRIBUTIONPOINT|HOME|OFFICE|SITE|USERDEFINED?',
+        'Description:S?',
+        'UserDefinedPurpose:S?',
+        'TelephoneNumbers:LIST1:S?',
+        'FacsimileNumbers:LIST1:S?',
+        'PagerNumber:S?',
+        'ElectronicMailAddresses:LIST1:S?',
+        'WWWHomePageURL:S?',
+        'MessagingIDs:LIST1:S?',
       ],
       IFCSIUNIT: [
         'Dimensions:*',
@@ -595,14 +596,14 @@ export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
         'PrefixTitles:LIST1:S?',
         'SuffixTitles:LIST1:S?',
         'Roles:LIST1:#=?',
-        'Addresses:LIST1:#=?',
+        'Addresses:LIST1:#=IFCPOSTALADDRESS|IFCTELECOMADDRESS?',
       ],
       IFCORGANIZATION: [
         'Identification:S?',
         'Name:S',
         'Description:S?',
         'Roles:LIST1:#=?',
-        'Addresses:LIST1:#=?',
+        'Addresses:LIST1:#=IFCPOSTALADDRESS|IFCTELECOMADDRESS?',
       ],
       IFCPERSONANDORGANIZATION: [
         'ThePerson:#=IFCPERSON',
@@ -624,6 +625,29 @@ export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
         'LastModifyingUser:#=IFCPERSONANDORGANIZATION?',
         'LastModifyingApplication:#=IFCAPPLICATION?',
         'CreationDate:I',
+      ],
+      IFCPOSTALADDRESS: [
+        'Purpose:E=DISTRIBUTIONPOINT|HOME|OFFICE|SITE|USERDEFINED?',
+        'Description:S?',
+        'UserDefinedPurpose:S?',
+        'InternalLocation:S?',
+        'AddressLines:LIST1:S?',
+        'PostalBox:S?',
+        'Town:S?',
+        'Region:S?',
+        'PostalCode:S?',
+        'Country:S?',
+      ],
+      IFCTELECOMADDRESS: [
+        'Purpose:E=DISTRIBUTIONPOINT|HOME|OFFICE|SITE|USERDEFINED?',
+        'Description:S?',
+        'UserDefinedPurpose:S?',
+        'TelephoneNumbers:LIST1:S?',
+        'FacsimileNumbers:LIST1:S?',
+        'PagerNumber:S?',
+        'ElectronicMailAddresses:LIST1:S?',
+        'WWWHomePageURL:S?',
+        'MessagingIDs:LIST1:S?',
       ],
       IFCSIUNIT: [
         'Dimensions:*',
@@ -1149,14 +1173,14 @@ export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
         'PrefixTitles:LIST1:S?',
         'SuffixTitles:LIST1:S?',
         'Roles:LIST1:#=?',
-        'Addresses:LIST1:#=?',
+        'Addresses:LIST1:#=IFCPOSTALADDRESS|IFCTELECOMADDRESS?',
       ],
       IFCORGANIZATION: [
         'Identification:S?',
         'Name:S',
         'Description:S?',
         'Roles:LIST1:#=?',
-        'Addresses:LIST1:#=?',
+        'Addresses:LIST1:#=IFCPOSTALADDRESS|IFCTELECOMADDRESS?',
       ],
       IFCPERSONANDORGANIZATION: [
         'ThePerson:#=IFCPERSON',
@@ -1178,6 +1202,29 @@ export const IFC_SCHEMA_TABLES: Record<IfcSchemaTableId, IfcSchemaTable> = {
         'LastModifyingUser:#=IFCPERSONANDORGANIZATION?',
         'LastModifyingApplication:#=IFCAPPLICATION?',
         'CreationDate:I',
+      ],
+      IFCPOSTALADDRESS: [
+        'Purpose:E=OFFICE|SITE|HOME|DISTRIBUTIONPOINT|USERDEFINED?',
+        'Description:S?',
+        'UserDefinedPurpose:S?',
+        'InternalLocation:S?',
+        'AddressLines:LIST1:S?',
+        'PostalBox:S?',
+        'Town:S?',
+        'Region:S?',
+        'PostalCode:S?',
+        'Country:S?',
+      ],
+      IFCTELECOMADDRESS: [
+        'Purpose:E=OFFICE|SITE|HOME|DISTRIBUTIONPOINT|USERDEFINED?',
+        'Description:S?',
+        'UserDefinedPurpose:S?',
+        'TelephoneNumbers:LIST1:S?',
+        'FacsimileNumbers:LIST1:S?',
+        'PagerNumber:S?',
+        'ElectronicMailAddresses:LIST1:S?',
+        'WWWHomePageURL:S?',
+        'MessagingIDs:LIST1:S?',
       ],
       IFCSIUNIT: [
         'Dimensions:*',

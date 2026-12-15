@@ -1,15 +1,24 @@
 import type { AppState } from './appStore';
+import type { FieldRef, GroupLevel, SortLevel, ViewState } from '@/types/view';
 
-/**
- * "Wissen": zet filter, groepering en sortering van het ACTIEVE document uit, zodat de weergave
- * weer in pure boommodus staat (`isTreeMode`). Gedeeld door de strook `StructureLockedNotice` en de
- * meldingsactie `clearViewArrangement` (`NotificationHost`, eigenaarsbesluit 2026-10-19 5a).
- *
- * Drie losse setters: er is geen gecombineerde actie. Elk ervan rekent de rijen zelf opnieuw uit
- * (`recomputeViewRows`).
- */
 export function clearViewArrangement(s: Pick<AppState, 'setFilter' | 'setGroup' | 'setSort'>): void {
   s.setFilter(null);
   s.setGroup([]);
   s.setSort([]);
+}
+
+export function pruneViewGroupSort(
+  s: { view: { group: GroupLevel[]; sort: SortLevel[] } },
+  drop: (field: FieldRef) => boolean,
+): void {
+  s.view.group = s.view.group.filter(g => !drop(g.field));
+  s.view.sort = s.view.sort.filter(g => !drop(g.field));
+}
+
+export function clampViewZoom(s: { view: Pick<ViewState, 'zoom'> }, max: number): void {
+  if (s.view.zoom > max) s.view.zoom = max;
+}
+
+export function applyViewPatch(s: { view: ViewState }, patch: Partial<ViewState>): void {
+  Object.assign(s.view, patch);
 }

@@ -1,25 +1,26 @@
 import { isCostResource, type Resource, type ResourceAssignment } from '@/types/resource';
 
-/**
- * De kolom "Totaal" van het resourcepaneel, per resource-id. Een werk- of materiaalresource: belaste
- * uren (van de taakkalender, `ResourceLoadResult.hours`) × tarief. Een kostenresource (#815): de som van
- * de bedragen op zijn toewijzingen. Geen tarief, geen belasting of geen bedrag ⇒ `undefined` ("—").
- */
+export function workCost(resource: Resource | undefined, hours: number | undefined): number | undefined {
+  if (!resource || isCostResource(resource) || hours === undefined || resource.costPerHour == null) return undefined;
+  return hours * resource.costPerHour;
+}
+
+export function fixedCost(resource: Resource | undefined, assignment: ResourceAssignment): number | undefined {
+  return isCostResource(resource) ? assignment.costAmount : undefined;
+}
+
 export function resourceCostTotals(
   resources: readonly Resource[],
   assignments: readonly ResourceAssignment[],
   hours: Readonly<Record<string, number>> | undefined,
 ): Record<string, number | undefined> {
-  const map: Record<string, number | undefined> = {};
-  const costSums = new Map<string, number>();
+  const resourceById = new Map(resources.map(r => [r.id, r]));
+  const fixedSums = new Map<string, number>();
   for (const a of assignments) {
-    if (a.costAmount === undefined) continue;
-    costSums.set(a.resourceId, (costSums.get(a.resourceId) ?? 0) + a.costAmount);
+    const amount = fixedCost(resourceById.get(a.resourceId), a);
+    if (amount !== undefined) fixedSums.set(a.resourceId, (fixedSums.get(a.resourceId) ?? 0) + amount);
   }
-  for (const r of resources) {
-    if (isCostResource(r)) { map[r.id] = costSums.get(r.id); continue; }
-    const h = hours?.[r.id];
-    map[r.id] = h === undefined || r.costPerHour == null ? undefined : h * r.costPerHour;
-  }
+  const map: Record<string, number | undefined> = {};
+  for (const r of resources) map[r.id] = isCostResource(r) ? fixedSums.get(r.id) : workCost(r, hours?.[r.id]);
   return map;
 }

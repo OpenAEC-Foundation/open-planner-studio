@@ -1,0 +1,129 @@
+name: Voor- en nameting IFC en IFCX
+
+on:
+  workflow_dispatch:
+    inputs:
+      taaktijden:
+        description: Meet taaktijdbewerkingen en Ctrl+S
+        type: boolean
+        default: false
+      taaktijdmeting:
+        description: Aantal taken en taaktijdbewerking
+        type: choice
+        options: ['1000 alles', '1000 f5', '1000 duration', '1000 move', '1000 add', '1000 delete', '1000 indent',
+          '1000 outdent', '1000 relation', '1000 resource', '1000 assignment', '1000 calendar',
+          '1000 project-settings', '10000 alles', '10000 all-f5', '10000 duration', '10000 move', '10000 add',
+          '10000 delete', '10000 indent', '10000 outdent', '10000 relation', '10000 resource',
+          '10000 assignment', '10000 calendar', '10000 project-settings', '30000 alles', '30000 f5',
+          '30000 duration', '30000 all-f5', '30000 move', '30000 add', '30000 delete', '30000 indent',
+          '30000 outdent', '30000 relation', '30000 resource', '30000 assignment', '30000 calendar',
+          '30000 project-settings']
+        default: '1000 alles'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-804-${{ github.ref_name }}-${{ inputs.taaktijden }}-${{ inputs.taaktijdmeting }}
+  cancel-in-progress: true
+
+jobs:
+  meten:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      TZ: Europe/Amsterdam
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Controleer de taaktijdkeuze voor het bouwen
+        if: inputs.taaktijden
+        env:
+          KEUZE: ${{ inputs.taaktijdmeting }}
+        run: |
+          read -r taken handeling <<< "$KEUZE"
+          python3 harness/scripts/proef/meet-taaktijden-804.py --keuze "$taken" "$handeling"
+      - uses: actions/checkout@v5
+        with:
+          ref: ed2f919c5020cba99cf2b0c0a349e85276fe656d
+          path: base
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.taaktijden && github.sha || 'main' }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Bouw beide revisies met hun eigen afhankelijkheden
+        env:
+          VITE_OPS_BENCH_BRIDGE: '1'
+        run: |
+          set -eu
+          for build in base candidate; do
+            (cd "$build" && npm ci && npx --no-install vite build)
+          done
+          cd harness
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+      - name: Vergelijk de genormaliseerde nivelleerfixture van beide generatoren
+        working-directory: harness
+        run: |
+          set -eu
+          old="$RUNNER_TEMP/nivelleer-oude-generator"
+          new="$RUNNER_TEMP/nivelleer-nieuwe-generator"
+          node ../base/scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$old" --sizes 1000 --repeats 1
+          node scripts/run-ts.mjs scripts/measure-large-plans-data.ts --out "$new" --sizes 1000 --repeats 1
+          for dataset in "$old" "$new"; do
+            jq -er '.datasets[0] | select(.tasks == 1000) | .contentSha256' "$dataset/datasets.json" > "$dataset/hash"
+            cat "$dataset/hash"
+          done
+          cmp "$old/hash" "$new/hash"
+      - name: Controleer volledige en afgeknotte opslag met de productlezer
+        working-directory: harness
+        run: node scripts/probe-large-plans-reopen.mjs ../candidate/dist
+      - name: Meet taaktijdbewerkingen en Ctrl+S
+        if: inputs.taaktijden
+        env:
+          KEUZE: ${{ inputs.taaktijdmeting }}
+        run: |
+          read -r taken handeling <<< "$KEUZE"
+          python3 harness/scripts/proef/meet-taaktijden-804.py harness base candidate evidence "$RUNNER_TEMP/taaktijden-804" "$taken" "$handeling"
+      - name: Meet de eerste basisroute
+        if: '!inputs.taaktijden'
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" basis
+      - uses: actions/upload-artifact@v4
+        if: '!inputs.taaktijden'
+        with:
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-basis
+          path: evidence/
+          retention-days: 30
+      - name: Meet B tot en met F in de eerste ronde van 1000 taken
+        if: '!inputs.taaktijden'
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" varianten
+      - uses: actions/upload-artifact@v4
+        if: '!inputs.taaktijden'
+        with:
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-varianten
+          path: evidence/
+          retention-days: 30
+      - name: Meet de overige routes op dezelfde runner
+        if: '!inputs.taaktijden'
+        run: python3 harness/scripts/measure-large-plans-804.py harness base candidate evidence "$RUNNER_TEMP/meting-804" overig
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meting-804-${{ github.run_id }}-${{ github.run_attempt }}-volledig
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Toon de meettabel
+        if: always() && hashFiles('evidence/tabel.md') != ''
+        run: cat evidence/tabel.md >> "$GITHUB_STEP_SUMMARY"

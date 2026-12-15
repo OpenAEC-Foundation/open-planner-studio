@@ -1,26 +1,4 @@
-// OUDE EN NIEUWE ARITEIT LEZEN HETZELFDE (issue #292). Oudere versies schreven IfcWorkPlan/IfcWorkSchedule
-// met 15 argumenten, IfcWorkCalendar met 8 en de resources met 9; de huidige writer volgt het schema (14,
-// 9 en 11). De lezer kiest de slotposities op het argumentaantal per entiteit (`ifcWorkControlSlots.ts`),
-// niet op de appversie. Deze check bewijst dat beide vormen exact hetzelfde opleveren.
-//
-// De fixture `fixtures/ifc-arity-oude-writer.ifc` is het toenmalige rijke project
-// (`fixtures/ifc-arity-rich.ts`, op basis van `showcase-verbouwing-eengezinswoning.ifc`), geschreven met
-// de writer van origin/main 1e192b31a, dus vóór deze fix: het basisvoorbeeld ingelezen en het rijke
-// project geschreven met de toenmalige `readIFC`/`writeIFC` (esbuild-bundel met `@` naar die `src/`).
-// Dat rijke project is sindsdien opgegaan in `ifcSchemaFixture.ts` (één rijke fixture); de bron van
-// deze fixture staat in de geschiedenis: `git show 35c59df7d:tests/planning/fixtures/ifc-arity-rich.ts`.
-//
-//   1. De fixture heeft echt de oude ariteit (anders bewijst de rest niets).
-//   2. Oud bestand → lezen → schrijven met de huidige writer (nieuwe ariteit) → lezen: identiek.
-//   3. Hetzelfde oude bestand, alleen mechanisch naar de nieuwe ariteit omgezet: identiek.
-//   4. Zonder OPS-pset komen projectstart en -einde uit IfcWorkPlan: gelijk in beide vormen.
-//   5. Het baselinewerkschema wordt in beide vormen herkend, ook als het vóór het gewone staat.
-//   6. Een schemaconform bestand van een ander pakket (14 argumenten) leest StartTime/FinishTime goed.
-//   7. Taken onder een baselinewerkschema van een ander pakket: alleen weg naast een gewoon schema met
-//      taken, met de hele boom eronder (review #336).
-//   8. Een oud bestand na IfcOpenShell MergeProjects (9/14 argumenten, waarden nog op de oude plek)
-//      leest zoals op main (herbeoordeling #336).
-// Draait via run.sh. Exit 0 = alles groen.
+import './domStub';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +8,9 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
+import { MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { openInStore } from './ifcAppRoute';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OLD = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer.ifc'), 'utf8');
@@ -43,7 +24,6 @@ function ok(label: string, cond: boolean): void {
 function eq(label: string, got: unknown, want: unknown): void {
   ok(`${label} (kreeg ${JSON.stringify(got)}, verwacht ${JSON.stringify(want)})`, isDeepStrictEqual(got, want));
 }
-/** Eerste paden waarop twee waarden verschillen, voor een leesbare foutmelding. */
 function firstDiffs(a: unknown, b: unknown, path = '', out: string[] = []): string[] {
   if (out.length >= 5 || isDeepStrictEqual(a, b)) return out;
   if (a && b && typeof a === 'object' && typeof b === 'object') {
@@ -55,8 +35,6 @@ function firstDiffs(a: unknown, b: unknown, path = '', out: string[] = []): stri
   }
   return out;
 }
-/** Toewijzingen krijgen bij elk inlezen een vers id (`generateId`, ook zonder deze wijziging): die
- *  laten we buiten de vergelijking. Al het andere moet letterlijk gelijk zijn. */
 const comparable = (r: ImportResult): ImportResult => ({ ...r, assignments: r.assignments.map(a => ({ ...a, id: '' })) });
 function same(label: string, got: ImportResult, want: ImportResult): void {
   const [g, w] = [comparable(got), comparable(want)];
@@ -66,7 +44,6 @@ function same(label: string, got: ImportResult, want: ImportResult): void {
 const RESOURCE_TYPES = ['IFCLABORRESOURCE', 'IFCCONSTRUCTIONEQUIPMENTRESOURCE', 'IFCCONSTRUCTIONMATERIALRESOURCE',
   'IFCSUBCONTRACTRESOURCE', 'IFCCREWRESOURCE'];
 
-/** Splits de argumenten van één regel op topniveau (quote- en haakjesbewust). */
 function splitArgs(inner: string): string[] {
   const out: string[] = [];
   let depth = 0, quoted = false, cur = '';
@@ -89,13 +66,11 @@ function lines(ifc: string): Line[] {
   }
   return out;
 }
-/** Argumentaantallen per type: { IFCWORKPLAN: [15], … } (uniek, gesorteerd). */
 function arities(ifc: string, types: string[]): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   for (const t of types) out[t] = [...new Set(lines(ifc).filter(l => l.type === t).map(l => l.args.length))].sort();
   return out;
 }
-/** Herschrijf elke regel van `type` met `fn` (die de argumentlijst krijgt). */
 function rewrite(ifc: string, pick: (type: string) => boolean, fn: (args: string[]) => string[]): string {
   return ifc.split('\n').map((l) => {
     const m = /^(#\d+)=([A-Z0-9]+)\((.*)\);$/.exec(l);
@@ -103,19 +78,15 @@ function rewrite(ifc: string, pick: (type: string) => boolean, fn: (args: string
     return `${m[1]}=${m[2]}(${fn(splitArgs(m[3])).join(',')});`;
   }).join('\n');
 }
-/** Laat de OPS-projectdatums weg: dan komen start en einde uit IfcWorkPlan (zoals bij een ander pakket). */
 const withoutProjectDates = (ifc: string) => ifc.replace("'ProjectStartDate'", "'Onbekend1'").replace("'ProjectEndDate'", "'Onbekend2'");
 
-// ── 1. De fixture is echt oud ─────────────────────────────────────────────────────────────────────
 const CONTROL = ['IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', ...RESOURCE_TYPES];
 const OLD_ARITY = { IFCWORKPLAN: [15], IFCWORKSCHEDULE: [15], IFCWORKCALENDAR: [8], ...Object.fromEntries(RESOURCE_TYPES.map(t => [t, [9]])) };
 const NEW_ARITY = { IFCWORKPLAN: [14], IFCWORKSCHEDULE: [14], IFCWORKCALENDAR: [9], ...Object.fromEntries(RESOURCE_TYPES.map(t => [t, [11]])) };
 eq('1 fixture heeft de oude ariteit', arities(OLD, CONTROL), OLD_ARITY);
 
 const rOld = readIFC(OLD);
-// Het rijke project moet het ook echt zijn, anders vergelijken we lege lijsten met elkaar.
 {
-  // De bibliotheekkalenders van de fixture, op naam (hun id's zijn bij inlezen nieuw).
   const lib = (name: 'Tweeploegen' | 'Nachtploeg' | 'Eigen rooster') => (rOld.resourceCalendars ?? []).find(c => c.name === name);
   ok('1a projectkalender: feestdagen gelezen', rOld.calendar.holidays.length > 10);
   eq('1b projectkalender: werkende uitzondering met banden', rOld.calendar.workingExceptions,
@@ -131,31 +102,15 @@ const rOld = readIFC(OLD);
     [rOld.project.startDate, rOld.project.endDate], ['2027-05-06', '']);
 }
 
-// ── 2. Lezen → schrijven (nieuwe ariteit) → lezen: identiek ────────────────────────────────────────
 const NEW = writeIFC(rOld);
 eq('2a de huidige writer schrijft de schema-ariteit', arities(NEW, CONTROL), NEW_ARITY);
-// T10: schrijven markeert het minutenmodel; alle overige gelezen velden blijven gelijk. In de app passeert
-// een gelezen bestand eerst de laadgrens (D1–D7) en pas daarna de writer; deze ronde volgt die route.
-// Vergelijk daarom de momenten; al het andere blijft letterlijk gelijk. `mapTaskDates` zet bij een
-// gewijzigde taak lege sleutels als `undefined`; die laten we weg. De ruwe route (lezeruitvoer
-// rechtstreeks schrijven) toetst 2e.
 const moments = (r: ImportResult): ImportResult => ({ ...r,
   tasks: r.tasks.map(t => JSON.parse(JSON.stringify(normalizeTaskDates(t, { calendar: r.calendar, calendars: r.resourceCalendars ?? [] })))) });
 const rNew = readIFC(writeIFC(moments(rOld)));
-// Het oude bestand heeft geen LiteralTimes; het nieuwe draagt de markering die de writer koos (T17). Die markering
-// leest terug als `ifcLiteralCalendarIds`, net als `timeModel`: een vormverschil, geen ander moment.
 eq('2b het oude bestand heeft geen LiteralTimes-markering', rOld.ifcLiteralCalendarIds, undefined);
 same('2b oud bestand en nieuw equivalent lezen dezelfde momenten op TimeModel na', moments(rNew), moments({ ...rOld, timeModel: 'MINUTES-1', ifcLiteralCalendarIds: rNew.ifcLiteralCalendarIds }));
-// 2c Een oudere versie schreef de rest van een dagtaak afgerond: "Earthworks for extension" (3 d, 40 %) staat
-// in het bestand met 2 d rest; exact afgeleid zou 1,8 d zijn. De lezer houdt de opgeslagen 2 d. Het bestand
-// zegt niet of een rest ingevoerd of afgeleid was, en een expliciete bronrest (MPP 4 d bij 33 %) ziet er net
-// zo uit als een afgeronde afleiding. De opgeslagen waarde is dan het feit: eigenaarsbesluit B3 (2026-10-20)
-// staat een verschuiving van oude bestanden toe, maar eist haar niet (fixronde 1 van PR #663).
 const earthworksRest = (r: ImportResult) => r.tasks.find(t => t.name === 'Earthworks for extension')?.time.remainingTime;
 eq('2c oud bestand: de opgeslagen rest blijft staan (2 d, niet de exacte 1,8 d)', [earthworksRest(rOld), earthworksRest(rNew)], [2, 2]);
-// 2d/2e Een dagtaak met een gebroken rest maakt haar kalender letterlijk (T21, §3.10), en een letterlijke
-// kalender schrijft elke waarde zoals hij is (§3.6). Het oude bestand draagt sinds 2c geen gebroken rest meer;
-// dezelfde fixture met 1,8 d rest (wat 40 % invullen in de app geeft, B3) houdt die route gedekt.
 const rFrac: ImportResult = { ...rOld, tasks: rOld.tasks.map(t => t.name === 'Earthworks for extension'
   ? { ...t, time: { ...t.time, remainingTime: 1.8 } } : t) };
 const rNewFrac = readIFC(writeIFC(moments(rFrac)));
@@ -163,10 +118,6 @@ same('2b gebroken rest: dezelfde momenten op TimeModel na', moments(rNewFrac), m
 eq('2c gebroken rest (B3) blijft bewaard', earthworksRest(rNewFrac), 1.8);
 eq('2d een planningseinde zonder tijd komt terug als het einde van die werkdag',
   [rFrac.tasks[1].time.scheduleFinish, rNewFrac.tasks[1].time.scheduleFinish], ['2027-05-12', '2027-05-12T16:00']);
-// 2e Knownbug 279 (review ronde 1 van #581, punt 2): de ruwe route `readIFC → writeIFC → readIFC`, zonder
-// laadgrens. Op een letterlijke kalender ging een eindveld zonder tijd als `…T07:00:00` het bestand in en
-// las terug als 07:00: "1. Preparation" eindigde op 12 mei 07:00 in plaats van 16:00. Nu krijgt de writer
-// voor zo'n eindveld het moment van de laadgrens; dezelfde momenten als 2b.
 const rRaw = readIFC(writeIFC(rFrac));
 same('2e ruwe route: dezelfde momenten als het oude bestand, op TimeModel na', moments(rRaw), moments({ ...rFrac, timeModel: 'MINUTES-1', ifcLiteralCalendarIds: rRaw.ifcLiteralCalendarIds }));
 const prep = (r: ImportResult) => r.tasks.find(t => t.name === '1. Preparation')?.time;
@@ -175,7 +126,6 @@ eq('2e ruwe route: "1. Preparation" eindigt op 12 mei 16:00, vroeg einde 19 mei 
 eq('2e ruwe route: een kale werkelijke start blijft het 07:00-anker',
   rRaw.tasks.find(t => t.name === 'Set up site')?.time.actualStart?.slice(11), '07:00');
 
-// ── 3. Mechanisch omgezet naar de nieuwe ariteit: identiek ────────────────────────────────────────
 const converted = rewrite(
   rewrite(
     rewrite(OLD, t => t === 'IFCWORKPLAN' || t === 'IFCWORKSCHEDULE', a => [...a.slice(0, 11), ...a.slice(12)]),
@@ -184,11 +134,7 @@ const converted = rewrite(
 eq('3a omzetting levert de schema-ariteit', arities(converted, CONTROL), NEW_ARITY);
 same('3b zelfde inhoud in oude en nieuwe ariteit leest identiek', readIFC(converted), rOld);
 
-// ── 4. Projectstart en -einde uit IfcWorkPlan (zonder OPS-pset) ────────────────────────────────────
 {
-  // Dit toetst de LEZER met dezelfde slotwaarden. De huidige writer berekent de planomvang
-  // uit getoonde datums (109), dus NEW heeft terecht een ander FinishTime dan de oude writer.
-  // Zet uitsluitend het werkplan van deze lezersfixture op de twee waarden uit het oude bestand.
   const oldPlan = lines(OLD).find(l => l.type === 'IFCWORKPLAN')!.args;
   const samePlan = rewrite(NEW, type => type === 'IFCWORKPLAN', a =>
     [...a.slice(0, 11), oldPlan[12], oldPlan[13], ...a.slice(13)]);
@@ -200,8 +146,6 @@ same('3b zelfde inhoud in oude en nieuwe ariteit leest identiek', readIFC(conver
   eq('4b oud: start/einde uit het WORKPLAN-slot', [fromOld.startDate, fromOld.endDate], ['2027-05-06', '2027-05-13']);
   eq('4c nieuw: zelfde start/einde', [fromNew.startDate, fromNew.endDate], [fromOld.startDate, fromOld.endDate]);
   eq('4d omgezet: zelfde start/einde', [fromConverted.startDate, fromConverted.endDate], [fromOld.startDate, fromOld.endDate]);
-  // Het echte, ongewijzigde nieuwe bestand bewaart het lege contractuele einde, maar zonder
-  // projectpset leest het zijn nieuwe getoonde planomvang (de laatste Handover op 7 juli).
   const nativeProject = readIFC(NEW).project;
   eq('4e nieuw met pset: contractuele projectinvoer blijft staan',
     [nativeProject.startDate, nativeProject.endDate], ['2027-05-06', '']);
@@ -210,14 +154,12 @@ same('3b zelfde inhoud in oude en nieuwe ariteit leest identiek', readIFC(conver
     [shownPlan.startDate, shownPlan.endDate], ['2027-05-06', '2027-07-07']);
 }
 
-// ── 5. Het baselinewerkschema wordt herkend, ook als het vóór het gewone werkschema staat ──────────
 for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const all = ifc.split('\n');
   const isBaseline = (l: string) => l.includes('=IFCWORKSCHEDULE(') && l.includes('.BASELINE.');
   const isPlanned = (l: string) => l.includes('=IFCWORKSCHEDULE(') && l.includes('.PLANNED.');
   const planned = all.find(isPlanned)!;
   const plannedGuid = /\('([^']+)'/.exec(planned)![1];
-  // Zet de baseline-regels vóór de gewone: `find` pakt dan eerst een baseline als de lezer hem niet herkent.
   const rest = all.filter(l => !isBaseline(l));
   const at = rest.indexOf(planned);
   const reordered = [...rest.slice(0, at), ...all.filter(isBaseline), ...rest.slice(at)].join('\n');
@@ -227,7 +169,6 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   eq(`5b ${label}: het werkschema-GlobalId is dat van het gewone schema`, r.ifcGlobalIds?.[`ws:${r.project.id}`], plannedGuid);
 }
 
-// ── 6. Een schemaconform bestand van een ander pakket ─────────────────────────────────────────────
 {
   const ext = [
     'ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('x.ifc','',(''),(''),'','','');",
@@ -241,11 +182,6 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   eq('6b het schema uit de kop', p.ifcSchema, 'IFC4');
 }
 
-// ── 7. Taken onder een baselinewerkschema van een ander pakket ────────────────────────────────────
-// Review #336: sinds de schemaplek op het argumentaantal ligt, herkent de lezer `.BASELINE.` ook in een
-// bestand met 14 argumenten. Dan mag hij niet meer taken weggooien dan nodig: alleen als er óók een
-// gewoon werkschema is (anders is het baselineschema de enige planning), en dan de hele boom eronder
-// (wortel én kinderen via IfcRelNests), maar nooit een taak die ook onder het gewone schema hangt.
 {
   const head = [
     'ISO-10303-21;', 'HEADER;', "FILE_DESCRIPTION((''),'2;1');", "FILE_NAME('x.ifc','',(''),(''),'','','');",
@@ -259,14 +195,12 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
     `#${id}=IFCTASK('0tsk00000000000000000${id}',$,'${name}',$,$,'${name}',$,$,$,.F.,$,$,.CONSTRUCTION.);`;
   const names = (ifc: string) => readIFC(ifc).tasks.map(t => t.name);
 
-  // Alleen een baselineschema (geen gewoon schema): de taken zijn de planning en blijven.
   for (const arity of [14, 15] as const) {
     const only = [...head, schedule(2, '0sch0000000000000000001', 'BASELINE', arity), task(10, 'A'), task(11, 'B'),
       "#20=IFCRELASSIGNSTOCONTROL('0rel0000000000000000001',$,$,$,(#10,#11),$,#2);", ...tail].join('\n');
     eq(`7a alleen een .BASELINE.-werkschema (${arity} argumenten): de taken blijven`, names(only), ['A', 'B']);
   }
 
-  // De vorm van Bonsai: per werkschema één wortel (IfcRelAssignsToControl) met kinderen (IfcRelNests).
   const bonsai = [...head,
     schedule(2, '0sch0000000000000000001', 'PLANNED', 14), schedule(3, '0sch0000000000000000002', 'BASELINE', 14),
     task(10, 'R'), task(11, 'T1'), task(12, 'T2'), task(20, 'R-bl'), task(21, 'T1-bl'), task(22, 'T2-bl'), task(23, 'T3-bl'),
@@ -274,7 +208,6 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
     "#31=IFCRELASSIGNSTOCONTROL('0rel0000000000000000002',$,$,$,(#20),$,#3);",
     "#32=IFCRELNESTS('0rel0000000000000000003',$,$,$,#10,(#11,#12));",
     "#33=IFCRELNESTS('0rel0000000000000000004',$,$,$,#20,(#21,#22));",
-    // Een kleinkind: de uitsluiting gaat de hele boom door.
     "#34=IFCRELNESTS('0rel0000000000000000005',$,$,$,#22,(#23));",
     ...tail].join('\n');
   eq('7b Bonsai-vorm: alleen de boom van het gewone werkschema, zonder losse baselinekinderen',
@@ -287,12 +220,9 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
       })), ['R', 'T1', 'T2']);
   }
 
-  // Een taak die óók onder het gewone schema hangt, is een live taak en blijft.
   const shared = bonsai.replace("(#10),$,#2);", "(#10,#21),$,#2);");
   eq('7d een taak die ook aan het gewone werkschema hangt, blijft', names(shared), ['R', 'T1', 'T2', 'T1-bl']);
 
-  // Een LEEG gewoon werkschema naast een gevuld baselineschema (herbeoordeling #336): het gewone schema
-  // heeft geen taken, dus de baselinetaken zijn de planning en blijven (zoals op main).
   for (const arity of [14, 15] as const) {
     const emptyPlanned = [...head,
       schedule(2, '0sch0000000000000000001', 'PLANNED', arity), schedule(3, '0sch0000000000000000002', 'BASELINE', arity),
@@ -303,32 +233,12 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   }
 }
 
-// ── 8. Een oud bestand na IfcOpenShell MergeProjects (herbeoordeling #336) ─────────────────────────
-// IfcOpenShell 0.9.0 (`ifcpatch`, recept MergeProjects) leest een bestand van de oude writer met het
-// schema en schrijft het schema-aantal argumenten, maar laat de waarden op hun oude plek staan:
-//   - IfcWorkCalendar: 9 argumenten, met de werkweek (een LIJST) op Identification (5);
-//   - IfcWorkPlan/IfcWorkSchedule: 14 argumenten, met de einddatum (TEKST) op PredefinedType (13).
-// Beide zijn nooit schemageldig (Identification is tekst, PredefinedType een enumeratie of `$`), dus de
-// lezer herkent er de oude indeling aan (`ifcWorkControlSlots.ts`). Zonder die herkenning las de PR hier
-// 0 feestdagen en werkuren 07–12, en zonder pset een verkeerd projecteinde.
-//
-// Fixture `fixtures/ifc-arity-oude-writer-merged.ifc`: MergeProjects (IfcOpenShell 0.9.0) van een leeg
-// IFC4-model met `ifc-arity-oude-writer.ifc` (kop op IFC4 gezet), ongewijzigd. De verwachte waarden zijn
-// wat main (vóór #292) uit dit bestand leest. Wat er al bij het samenvoegen verloren gaat, valt buiten
-// de lezer: IfcOpenShell laat het oude PredefinedType vallen (de ploeg van de kalender en het type van
-// de werkschema's), en de werkende uitzondering wordt een feestdag omdat `WorkingExceptionIds`
-// STEP-nummers bewaart die MergeProjects vernummert (knownbugs).
 {
   const combined = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer-merged.ifc'), 'utf8');
-  // Knownbug 110: de echte MergeProjects-fixture bevat een terrein en een muur. Die oorspronkelijke
-  // 4D-invoer moet nu worden geweigerd, niet stil als een planning worden geopend.
   let blocked = false;
   try { readIFC(combined); }
   catch (error) { blocked = error instanceof IfcParseError && error.reason === 'building-model'; }
   ok('8 voorpoort: oorspronkelijke 4D-fixture wordt geweigerd', blocked);
-  // Behoud ALLE onderstaande ariteits-/kalenderasserties op dezelfde historische planningsregels.
-  // Alleen de twee vastgelegde modelregels verdwijnen uit deze testvariant; geen productiebypass.
-  // Dit is geen exportrecept: resterende modelrelaties kunnen nog naar deze ids verwijzen.
   const modelLines = combined.split('\n').filter(line => /^#(?:6=IFCSITE|8=IFCWALL)\(/.test(line));
   eq('8 fixture bevat precies de twee bekende modelregels', modelLines.length, 2);
   const MERGED = combined.split('\n').filter(line => !modelLines.includes(line)).join('\n');
@@ -342,14 +252,206 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const r = readIFC(MERGED);
   const libByName = (res: ImportResult, name: string) => (res.resourceCalendars ?? []).find(c => c.name === name);
   const LIB = ['Tweeploegen', 'Nachtploeg', 'Eigen rooster'];
-  eq('8c taken', r.tasks.length, rOld.tasks.length);
-  eq('8d projectkalender: 19 feestdagen (de 18 van het origineel plus de werkende uitzondering)', r.calendar.holidays.length, 19);
+  eq('8c taken in de volgorde van het origineel', r.tasks.map(t => t.name), rOld.tasks.map(t => t.name));
+  eq('8c ouders gelijk aan het origineel', r.tasks.map(t => r.tasks.find(p => p.id === t.parentId)?.name ?? null),
+    rOld.tasks.map(t => rOld.tasks.find(p => p.id === t.parentId)?.name ?? null));
+  const reversedControl = OLD.replace(/^(#272=IFCRELASSIGNSTOCONTROL\([^(]*\()([^)]*)\)/m, (_, head: string, members: string) => `${head}${members.split(',').reverse().join(',')})`);
+  ok('8c tegenproef: de leden van #272 omgekeerd', reversedControl !== OLD);
+  eq('8c de leden van IfcRelAssignsToControl zijn een verzameling: omgekeerd leest gelijk aan het origineel',
+    readIFC(reversedControl).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  eq('8d projectkalender: de 18 feestdagen en de werkende uitzondering van het origineel',
+    [r.calendar.holidays, r.calendar.workingExceptions], [rOld.calendar.holidays, rOld.calendar.workingExceptions]);
+  const repairsOf = (res: ImportResult) => res.ifcWorkingExceptionRepairs?.map(({ calendarId, calendar, exceptions }) =>
+    ({ calendarId: calendarId === res.calendar.id ? 'project' : libByName(res, calendar)?.id === calendarId ? 'bibliotheek' : calendarId, calendar, exceptions }));
+  const PROJECT_EMPTIED = { calendarId: 'project', calendar: 'Construction calendar NL', exceptions: [] };
+  const BOTH_REPAIRED = [{ calendarId: 'project', calendar: 'Construction calendar NL', exceptions: ['Inhaalzaterdag'] },
+    { calendarId: 'bibliotheek', calendar: 'Tweeploegen', exceptions: ['Zaterdagdienst'] }];
+  eq('8d de lezer noemt de herstelde werkende uitzonderingen', repairsOf(r), BOTH_REPAIRED);
+  const swapped = MERGED.replace(/#(37|265)(?![0-9])/g, (_, n: string) => n === '37' ? '#265' : '#37');
+  for (const [label, text] of [['een verouderd id valt op een feestdag van dezelfde kalender', swapped],
+    ['en een tweede verouderd id erbij', swapped.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["37","999"]')`)]] as const) {
+    const res = readIFC(text);
+    eq(`8d ${label}: de feestdag blijft vrij, de werkende uitzondering werkt, beide kalenders hersteld`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+  }
+  const normalHours = (text: string, line: RegExp) => {
+    const out = text.replace(line, m => m.replace(/,\(#[0-9]+\)\);$/, ',$);'));
+    ok(`8d gewone uren: ${line} aangepast`, out !== text);
+    return out;
+  };
+  const oldNormal = readIFC(normalHours(OLD, /^#36=IFCRECURRENCEPATTERN\(.*\);$/m));
+  const mergedNormal = readIFC(normalHours(MERGED, /^#283=IFCRECURRENCEPATTERN\(.*\);$/m));
+  eq('8d een werkende uitzondering met de gewone uren (dagelijks patroon zonder perioden) werkt ook na hernummeren',
+    [mergedNormal.calendar.holidays, mergedNormal.calendar.workingExceptions, repairsOf(mergedNormal)],
+    [oldNormal.calendar.holidays, [{ name: 'Inhaalzaterdag', startDate: '2027-06-12', endDate: '2027-06-12' }], BOTH_REPAIRED]);
+  eq('8d het origineel met de gewone uren leest zo ook', oldNormal.calendar.workingExceptions,
+    [{ name: 'Inhaalzaterdag', startDate: '2027-06-12', endDate: '2027-06-12' }]);
+  const resolving = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
+  eq('8d tegenproef: kloppende ids lezen gelijk, zonder herstel',
+    [resolving.calendar.workingExceptions, libByName(resolving, 'Tweeploegen')?.workingExceptions, resolving.ifcWorkingExceptionRepairs],
+    [rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, undefined]);
+  const repairNotices = async (text: string, flags: { ifcForeignContent: boolean }) => (await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags))
+    .store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => [n.severity, n.sticky ?? false, n.params]);
+  const repairNotice = [['info', true, { count: 2, items: 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)' }]];
+  eq('8d openen in de app meldt het herstel eenmaal, met de vlag uit', await repairNotices(MERGED, { ifcForeignContent: false }), repairNotice);
+  eq('8d openen met gebouwmodel en de vlag aan meldt het herstel eenmaal', await repairNotices(combined, { ifcForeignContent: true }), repairNotice);
+  eq('8d tegenproef: kloppende ids geven geen melding',
+    await repairNotices(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`), { ifcForeignContent: false }), []);
+  const emptyIds = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('[]')`));
+  eq('8d tegenproef: een lege lijst laat de uitzondering met werktijden een vrije dag, zoals main',
+    [emptyIds.calendar.holidays.length, emptyIds.calendar.workingExceptions?.length ?? 0], [19, 0]);
+  const WEEKLY_283 = ['#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,(#282));', '#283=IFCRECURRENCEPATTERN(.WEEKLY.,$,(6),$,$,$,$,(#282));'] as const;
+  const fixedIds = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const weeklyListed = fixedIds.replace(...WEEKLY_283);
+  const weeklyUnlisted = MERGED.replace(...WEEKLY_283);
+  ok('8d wekelijks patroon: #283 aangepast', weeklyListed !== fixedIds && weeklyUnlisted !== MERGED);
+  const listedWeekly = readIFC(weeklyListed);
+  eq('8d een kloppend id op een wekelijks patroon met werktijd werkt, zonder herstel, zoals main',
+    [listedWeekly.calendar.holidays, listedWeekly.calendar.workingExceptions, listedWeekly.ifcWorkingExceptionRepairs],
+    [rOld.calendar.holidays, rOld.calendar.workingExceptions, undefined]);
+  eq('8d een kloppend id op een wekelijks patroon geeft geen melding', await repairNotices(weeklyListed, { ifcForeignContent: false }), []);
+  const unlistedWeekly = readIFC(weeklyUnlisted);
+  eq('8d herstelregel: een uitzondering die de oude writer niet zo schreef (wekelijks) wordt niet als werkend afgeleid',
+    [unlistedWeekly.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), unlistedWeekly.calendar.workingExceptions,
+      libByName(unlistedWeekly, 'Tweeploegen')?.workingExceptions, repairsOf(unlistedWeekly)],
+    [true, undefined, libByName(rOld, 'Tweeploegen')?.workingExceptions, [PROJECT_EMPTIED, BOTH_REPAIRED[1]]]);
+  eq('8d herstelregel: de melding noemt de werkende uitzondering en de kalender waar geen uitzondering meer werkt',
+    await repairNotices(weeklyUnlisted, { ifcForeignContent: false }), [['info', true, { count: 1, items: 'Zaterdagdienst (Tweeploegen)' }]]);
+  eq('8d herstelregel: de kalender zonder werkende uitzondering als detailregel',
+    (await openInStore(new TextEncoder().encode(weeklyUnlisted), 'samengevoegd.ifc', { ifcForeignContent: false })).store.getState().ui.notifications
+      .filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => n.detailLines),
+    [[{ messageKey: 'notifications.ifcWorkingExceptionsRepairedNone', params: { count: 1, calendars: 'Construction calendar NL' } }]]);
+  const invalidListed = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const dropped = readIFC(invalidListed);
+  eq('8d een id op een feestdag naast een kloppend id: de feestdag blijft vrij, en de kalender telt als hersteld',
+    [dropped.calendar.holidays, dropped.calendar.workingExceptions, libByName(dropped, 'Tweeploegen')?.workingExceptions, repairsOf(dropped)],
+    [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, [BOTH_REPAIRED[0]]]);
+  eq('8d een weggelaten ongeldig id wordt gemeld', await repairNotices(invalidListed, { ifcForeignContent: false }),
+    [['info', true, { count: 1, items: 'Inhaalzaterdag (Construction calendar NL)' }]]);
+  const opsHeader = MERGED.replace(/^FILE_NAME\(.*\);$/m, OLD.match(/^FILE_NAME\(.*\);$/m)![0]);
+  ok('8c tegenproef: de FILE_NAME-kop van de oude OPS-writer in het samengevoegde bestand', opsHeader !== MERGED && opsHeader.includes("'Open Planner Studio 0.1'"));
+  eq('8c een OPS-kop houdt het herstel van de volgorde niet tegen', readIFC(opsHeader).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  const firstTask = OLD.match(/^#49=IFCTASK\(.*\r?\n/m)![0];
+  const movedTask = OLD.replace(firstTask, '').replace(/^#88=IFCRELNESTS/m, `${firstTask}#88=IFCRELNESTS`);
+  ok('8c tegenproef: #49 staat na de andere taken, de nests ongewijzigd', movedTask.indexOf(firstTask) > movedTask.indexOf('#87=IFCTASK(') && movedTask.length === OLD.length);
+  eq('8c taken buiten hun STEP-volgorde met oplopende nests: de volgorde komt uit de nests',
+    readIFC(movedTask).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  const variant = (label: string, edit: (text: string) => string) => {
+    const planning = edit(MERGED), model = edit(combined);
+    ok(`8o ${label}: tegenproef, het bestand is aangepast`, planning !== MERGED && model !== combined);
+    return { planning, model };
+  };
+  const shown = (st: { calendar: ImportResult['calendar']; calendars: readonly ImportResult['calendar'][] }) =>
+    [st.calendar.holidays, st.calendar.workingExceptions ?? [], st.calendars.find(c => c.name === 'Tweeploegen')?.workingExceptions ?? []];
+  const noticesOf = (st: { ui: { notifications: readonly { messageKey: string; params?: unknown; detailLines?: unknown }[] } }) =>
+    st.ui.notifications.filter(n => n.messageKey.startsWith('notifications.ifcWorkingExceptionsRepaired')).map(n => [n.messageKey, n.params, n.detailLines ?? null]);
+  const idLists = (text: string) => {
+    const name = (id: string) => /^#\d+=IFCWORKTIME\('([^']*)'/.exec(text.split('\n').find(l => l.startsWith(`#${id}=`)) ?? '')?.[1];
+    return text.split('\n').filter(l => l.includes("'WorkingExceptionIds'"))
+      .map(l => (JSON.parse(/IFCTEXT\('([^']*)'\)/.exec(l)?.[1] ?? 'null') as string[] | null)?.map(name));
+  };
+  async function openSaveReopen(label: string, files: { planning: string; model: string }, want: { ids: readonly (readonly string[])[]; notices: unknown[]; refusal?: string }) {
+    for (const [route, text, flags] of [['vlag uit', files.planning, { ifcForeignContent: false }], ['vlag aan met gebouwmodel', files.model, { ifcForeignContent: true }]] as const) {
+      const { store, snapshot } = await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags);
+      const opened = shown(store.getState());
+      eq(`8o ${label}, ${route}: de melding bij openen`, noticesOf(store.getState()), want.notices);
+      store.getState().setProject({ description: 'Omschrijving gewijzigd na het samenvoegen' });
+      const d = snapshot(store);
+      let out: string;
+      const refusal = d.ifcSource?.foreign ? want.refusal : undefined;
+      try {
+        out = d.ifcSource?.foreign ? new TextDecoder('latin1').decode((await prepareIfcWrite(d, d.ifcSource)).bytes) : writeIFC(d);
+      } catch (error) {
+        const details = ((error as { cases?: { detail: string }[] }).cases ?? []).map(c => c.detail);
+        ok(`8o ${label}, ${route}: ${refusal === undefined ? 'Opslaan als na een gewijzigde omschrijving schrijft' : `weigert met ${refusal}`} (${details.join(' | ').slice(0, 600) || String(error)})`,
+          refusal !== undefined && error instanceof MergeNeedsPhase2Error && details[0] === refusal);
+        continue;
+      }
+      ok(`8o ${label}, ${route}: ${refusal === undefined ? 'schrijft' : `weigert met ${refusal}`}`, refusal === undefined);
+      eq(`8o ${label}, ${route}: WorkingExceptionIds na opslaan noemen de werkende uitzonderingen`, idLists(out), want.ids);
+      const again = await openInStore(new TextEncoder().encode(out), 'heropend.ifc', flags);
+      eq(`8o ${label}, ${route}: heropend zoals geopend, zonder herstelmelding`, [shown(again.store.getState()), noticesOf(again.store.getState())], [opened, []]);
+    }
+  }
+  const DAILY_283 = '#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,(#282));';
+  const INHAAL_284 = "#284=IFCWORKTIME('Inhaalzaterdag',.PREDICTED.,$,#283,'2027-06-12','2027-06-12');";
+  const BOTH_NOTICE = [['notifications.ifcWorkingExceptionsRepaired', { count: 2, items: 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)' }, null]];
+  for (const [label, edit] of [
+    ['dagelijks patroon met interval 1', (t: string) => t.replace(DAILY_283, DAILY_283.replace(',$,$,(#282)', ',1,$,(#282)'))],
+    ['uitzondering met alleen een startdatum', (t: string) => t.replace(INHAAL_284, INHAAL_284.replace(",'2027-06-12');", ',$);'))],
+  ] as const) {
+    const files = variant(label, edit);
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de werkende uitzondering werkt na hernummeren, zoals het origineel`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE });
+  }
+  for (const [label, edit] of [
+    ['dagelijks patroon met interval 2', (t: string) => t.replace(DAILY_283, DAILY_283.replace(',$,$,(#282)', ',2,$,(#282)'))],
+    ['dagelijks patroon met een aantal herhalingen', (t: string) => t.replace(DAILY_283, DAILY_283.replace(',$,(#282)', ',1,(#282)'))],
+  ] as const) {
+    const res = readIFC(variant(label, edit).planning);
+    eq(`8o ${label}: een beperking die het rooster verandert, valt buiten de herstelregel`,
+      [res.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), res.calendar.workingExceptions, repairsOf(res)],
+      [true, undefined, [PROJECT_EMPTIED, BOTH_REPAIRED[1]]]);
+  }
+  const FIXED_IDS = (t: string) => t.replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const HOLIDAY_265 = "#265=IFCWORKTIME('Construction holiday (northern region)',.PREDICTED.,$,$,'2027-07-26','2027-08-15');";
+  {
+    const label = 'een id op een feestdag met een wekelijks patroon zonder bruikbare periode';
+    const files = variant(label, t => FIXED_IDS(t).replace(`IFCTEXT('["37"]')`, `IFCTEXT('["265"]')`)
+      .replace(HOLIDAY_265, `${HOLIDAY_265.replace(",$,$,'2027-07-26'", ",$,#9001,'2027-07-26'")}\n#9001=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#276));`));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de feestdag blijft vrij, de werkende uitzondering werkt, de projectkalender hersteld`,
+      [res.calendar.holidays, res.calendar.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, [BOTH_REPAIRED[0]]]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']],
+      notices: [['notifications.ifcWorkingExceptionsRepaired', { count: 1, items: 'Inhaalzaterdag (Construction calendar NL)' }, null]],
+      refusal: 'IFCWORKTIME #265, argument 3: #9001 → $' });
+  }
+  {
+    const label = 'een herstel dat geen werkende uitzondering overlaat';
+    const files = variant(label, t => FIXED_IDS(t).replace(`IFCTEXT('["37"]')`, `IFCTEXT('["265"]')`).replace(INHAAL_284, INHAAL_284.replace(',#283,', ',$,')));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de kalender telt als hersteld, zonder uitzonderingen`,
+      [res.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), res.calendar.workingExceptions, repairsOf(res)],
+      [true, undefined, [PROJECT_EMPTIED]]);
+    await openSaveReopen(label, files, { ids: [['Zaterdagdienst']],
+      notices: [['notifications.ifcWorkingExceptionsRepairedNone', { count: 1, calendars: 'Construction calendar NL' }, null]] });
+  }
+  for (const [label, edit] of [
+    ['een begintijd met een STEP-escape', (t: string) => t.replace("#282=IFCTIMEPERIOD('07:00:00'", "#282=IFCTIMEPERIOD('\\X2\\0030\\X0\\7:00:00'")],
+    ['een eindtijd en een datum met een STEP-escape', (t: string) => t.replace("'12:00:00');", "'1\\X\\32:00:00');")
+      .replace(INHAAL_284, INHAAL_284.replace("'2027-06-12');", "'\\X2\\0032\\X0\\027-06-12');"))],
+  ] as const) {
+    const files = variant(label, edit);
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de werkende uitzondering werkt van 07:00 tot 12:00, zoals het origineel`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE });
+  }
+  for (const [form, periods] of [['een verwijzing tussen aanhalingstekens', "('#282')"], ['een geneste lijst', '((#282))']] as const) {
+    const label = `een feestdag met een dagelijks patroon met ${form} als periode`;
+    const files = variant(label, t => t.replace(HOLIDAY_265,
+      `${HOLIDAY_265.replace(",$,$,'2027-07-26'", ",$,#9002,'2027-07-26'")}\n#9002=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,${periods});`));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de feestdag blijft vrij, de werkende uitzondering werkt`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE,
+      refusal: 'IFCWORKTIME #265, argument 3: #9002 → $' });
+  }
   ok('8e projectkalender: elke feestdag van het origineel is er',
     rOld.calendar.holidays.every(h => r.calendar.holidays.some(m => isDeepStrictEqual(m, h))));
   eq('8f projectkalender: werkdagen, werkuren 07–16 en banden gelijk aan het origineel',
     [r.calendar.workDays, r.calendar.workStartHour, r.calendar.workEndHour, r.calendar.workTime],
     [rOld.calendar.workDays, 7, 16, rOld.calendar.workTime]);
-  eq('8g bibliotheek: feestdagen per kalender', LIB.map(n => libByName(r, n)?.holidays.length), [2, 1, 1]);
+  eq('8g bibliotheek: feestdagen en werkende uitzonderingen per kalender gelijk aan het origineel',
+    LIB.map(n => [libByName(r, n)?.holidays, libByName(r, n)?.workingExceptions]),
+    LIB.map(n => [libByName(rOld, n)?.holidays, libByName(rOld, n)?.workingExceptions]));
   eq('8h bibliotheek: werkdagen en banden gelijk aan het origineel',
     LIB.map(n => [libByName(r, n)?.workDays, libByName(r, n)?.workTime]),
     LIB.map(n => [libByName(rOld, n)?.workDays, libByName(rOld, n)?.workTime]));
@@ -358,24 +460,22 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const noPset = readIFC(withoutProjectDates(MERGED)).project;
   eq('8k zonder pset: start en einde uit het werkplan, gelijk aan het origineel', [noPset.startDate, noPset.endDate], ['2027-05-06', '2027-05-13']);
 
-  // Dezelfde inhoud, met de hand teruggezet naar de schema-indeling: de lezer moet precies dat lezen.
   const schemaForm = rewrite(
     rewrite(MERGED, t => t === 'IFCWORKCALENDAR', a => [...a.slice(0, 5), '$', a[5], a[6], '$']),
     t => t === 'IFCWORKPLAN' || t === 'IFCWORKSCHEDULE', a => [...a.slice(0, 11), a[12], a[13], '$']);
   same('8l samengevoegd bestand leest gelijk aan dezelfde inhoud in schema-indeling', r, readIFC(schemaForm));
 
-  // IfcOpenShell schrijft voor een IFC4X3_ADD2-model dezelfde verschoven vorm; alleen de kop verschilt.
   const add2 = readIFC(MERGED.replace("FILE_SCHEMA(('IFC4'));", "FILE_SCHEMA(('IFC4X3_ADD2'));"));
   eq('8m ADD2-kop: zelfde kalenders en taken', [add2.calendar, add2.resourceCalendars, add2.tasks.length],
     [r.calendar, r.resourceCalendars, r.tasks.length]);
 
-  // Tegenproef: een schemageldige kalender met een echte Identification (tekst) blijft in de schema-indeling.
   const withIdentification = rewrite(NEW, t => t === 'IFCWORKCALENDAR', a => [...a.slice(0, 5), "'KAL-1'", ...a.slice(6)]);
   same('8n tegenproef: tekst op Identification verandert niets', readIFC(withIdentification), readIFC(NEW));
 }
 
 if (diffs.length === 0) {
   console.log(`OK  ifc-legacy-arity: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 } else {
   console.log(`XX  ifc-legacy-arity: ${diffs.length} afwijking(en) van ${checks}`);

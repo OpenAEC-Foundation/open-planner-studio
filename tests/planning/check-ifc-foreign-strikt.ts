@@ -18,9 +18,10 @@ import { readXER } from '@/services/xer/xerReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { scanStep } from '@/services/ifc/foreign/stepScanner';
-import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
+import { scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { IfcParseError } from '@/services/ifc/ifcErrors';
+import { checkVoltooid } from './checkKit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -85,7 +86,8 @@ async function merge(label: string, bytes: Uint8Array, edit?: (d: Domain, o: Ope
     return { label, outcome: 'fout', kinds: [], details: [`${(e as Error).name}: ${(e as Error).message.slice(0, 160)}`] };
   }
   if (r.ok) {
-    const problems = mergeProblems(bytes, r.bytes);
+    const removesObjects = d.tasks.length < opened.tasks.length || d.resources.length < opened.resources.length || d.sequences.length < opened.sequences.length;
+    const problems = mergeProblems(bytes, r.bytes, removesObjects ? r.changes : []);
     if (problems.length > 0) return { label, outcome: 'fout', kinds: [], details: problems.slice(0, 3).map(p => `invariant: ${p}`), out: r.bytes };
     return { label, outcome: 'schrijft', kinds: [], details: [], out: r.bytes, shown: r.shown };
   }
@@ -93,7 +95,7 @@ async function merge(label: string, bytes: Uint8Array, edit?: (d: Domain, o: Ope
 }
 const results: Result[] = [];
 /** Een proef met de verwachte uitkomst: `schrijft`, of het geval van de weigering. */
-async function proof(plek: string, label: string, bytes: Uint8Array, want: string, edit?: (d: Domain, o: Opened) => void | Domain | Promise<void | Domain>, check?: (out: Uint8Array) => string | undefined, only?: RegExp): Promise<Result> {
+async function proof(plek: string, label: string, bytes: Uint8Array, want: string, edit?: (d: Domain, o: Opened) => void | Domain | Promise<void | Domain>, check?: (out: Uint8Array) => string | undefined | Promise<string | undefined>, only?: RegExp): Promise<Result> {
   const r = await merge(`${plek} · ${label}`, bytes, edit);
   if (only && r.outcome === 'weigert') {
     const other = r.details.filter(x => !only.test(x));
@@ -104,7 +106,7 @@ async function proof(plek: string, label: string, bytes: Uint8Array, want: strin
   const pass = want === 'schrijft' ? r.outcome === 'schrijft' : (r.outcome === 'weigert' && r.kinds.includes(want)) || (want === 'duur-deels-gelezen' && r.outcome === 'open-weigert' && r.kinds.includes('duration'));
   ok(`${r.label}: verwacht ${want}, kreeg ${got}${r.details.length ? ` — ${r.details.slice(0, 2).join(' | ')}` : ''}`, pass);
   if (pass && check && r.out) {
-    const problem = check(r.out);
+    const problem = await check(r.out);
     ok(`${r.label}: ${problem}`, problem === undefined);
   }
   return r;
@@ -198,12 +200,12 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
     try { readIFC(text(bytes)); return 'opent'; } catch (e) { return e instanceof IfcParseError ? e.reason : String(e); }
   };
   const raw = read('tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc');
-  ok(`fix3 als doel: de doelcontrole zegt ${scanTargetBytes(raw)}, verwacht model`, scanTargetBytes(raw) === 'model');
+  ok(`fix3 als doel: de doelcontrole zegt ${await scanTargetBytes(raw)}, verwacht model`, await scanTargetBytes(raw) === 'model');
   ok(`fix3: openen zonder de flag geeft ${openRefusal(raw)}, verwacht building-model`, openRefusal(raw) === 'building-model');
   for (const [label, edit] of [['zonder bewerking', undefined], ['projectnaam', (x: Domain) => { x.project.name = 'Andere naam'; }]] as const) {
-    await proof('doel', `fix3: merge ${label}, de uitvoer als doel`, fix3, 'schrijft', edit, (out) => {
+    await proof('doel', `fix3: merge ${label}, de uitvoer als doel`, fix3, 'schrijft', edit, async (out) => {
       if (!text(out).includes("=IFCWALL('0wall00000000000000000',")) return 'de wand is weg';
-      if (scanTargetBytes(out) !== 'model') return `de doelcontrole zegt ${scanTargetBytes(out)}, verwacht model`;
+      if (await scanTargetBytes(out) !== 'model') return `de doelcontrole zegt ${await scanTargetBytes(out)}, verwacht model`;
       if (openRefusal(out) !== 'building-model') return `openen zonder de flag geeft ${openRefusal(out)}, verwacht building-model`;
       return undefined;
     });
@@ -272,9 +274,61 @@ await proof('plek 1', 'fix3: projectnaam (zonder wissen)', fix3, 'schrijft', (x)
   ok(`fixronde 8: na de verstopte wand #402 is het eerste nieuwe id ${afterWall}, verwacht boven 402`, Number.isFinite(afterWall) && afterWall > 402);
   const afterString = await firstNew(variants[3][1]);
   ok(`fixronde 8: na 'zie #999999' is het eerste nieuwe id ${afterString}, verwacht boven 999999`, Number.isFinite(afterString) && afterString > 999999);
-  // Een getal net onder de grens: de nieuwe regels passen er niet meer onder. De scanner weigert een groter id (knownbug
-  // 1007), dus de merge weigert getypeerd.
-  await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'id-te-groot', rewrite);
+  await proof('dubbel id', 'een getal net onder de grens van de scanner', before('/* #2147483600 */\n'), 'schrijft', rewrite, once);
+  const belowLimit = await firstNew(before('/* #2147483600 */\n'));
+  ok(`fixronde 8: na '#2147483600' is het eerste nieuwe id ${belowLimit}, verwacht in het vrije bereik eronder`, Number.isFinite(belowLimit) && belowLimit > 402 && belowLimit < 2147483600);
+
+  const stepIds = (s: string) => [...s.matchAll(/^#(\d+)=/gm)].map(m => Number(m[1]));
+  const resource = resBy(eigenOpened, 110);
+  const rate = (resource.costPerHour ?? 0) + 7;
+  const rateEdit = (x: Domain) => storeEdit(x, state => state.updateResource(resource.id, { costPerHour: rate }));
+  const fieldEdit = (x: Domain) => storeEdit(x, state => state.addCustomField('Grensveld', 'text'));
+  const freshCount = (source: string, out: Uint8Array) => { const own = new Set(stepIds(source)); return stepIds(text(out)).filter(id => !own.has(id)).length; };
+  const plainRate = (await merge('id-grens · tarief zonder grensrijen', latin1(eigen), rateEdit)).out!;
+  const plainField = (await merge('id-grens · veld zonder grensrijen', latin1(eigen), fieldEdit)).out!;
+  const boundary = (source: string, kept: readonly string[], reopened: (o: Opened) => boolean, plain?: Uint8Array) => async (out: Uint8Array) => {
+    const written = text(out), ids = stepIds(written);
+    if (new Set(ids).size !== ids.length) return 'een #id staat er twee keer in';
+    if (ids.some(id => id > 2147483647)) return 'een #id boven 2147483647';
+    const lost = kept.find(line => !written.includes(line));
+    if (lost) return `de bewaarde regel ${lost} staat er niet byte-gelijk`;
+    const sourceNumbers = new Set([...source.matchAll(/#(\d+)/g)].map(m => Number(m[1])));
+    const sourceIds = new Set(stepIds(source));
+    const fresh = ids.filter(id => !sourceIds.has(id));
+    if (fresh.length === 0) return 'geen nieuw #id';
+    const reused = fresh.filter(id => sourceNumbers.has(id));
+    if (reused.length > 0) return `het nieuwe #${reused[0]} komt in de bron voor`;
+    if (plain && fresh.length !== freshCount(eigen, plain)) return `${fresh.length} nieuwe ids, zonder grensrijen ${freshCount(eigen, plain)}`;
+    return reopened(await openForeign(out)) ? undefined : 'de bewerking staat er na heropenen niet in';
+  };
+  const rateBack = (o: Opened) => o.resources.find(r => r.name === resource.name)?.costPerHour === rate;
+  const fieldBack = (o: Opened) => (o.customFieldDefs ?? []).some(def => def.name === 'Grensveld');
+  const BIG_ROWS = ["#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", "#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"];
+  ok('id-grens: eigen-plus-model heeft Pset_WallCommon (#397,#398) en resource #110', eigen.includes('(#397,#398));') && /^#110=IFCLABORRESOURCE\(/m.test(eigen));
+  const bigRows = withLines(eigen.replace('(#397,#398));', '(#397,#398,#2147483646));'), BIG_ROWS);
+  await proof('id-grens', 'vreemde rijen op #2147483646 en #2147483647, een tariefwijziging', latin1(bigRows), 'schrijft', rateEdit,
+    boundary(bigRows, BIG_ROWS, rateBack, plainRate));
+  const comment = before('/* #2147483600 */\n');
+  await proof('id-grens', 'commentaar met #2147483600, een tariefwijziging', comment, 'schrijft', rateEdit,
+    boundary(text(comment), ['/* #2147483600 */'], rateBack, plainRate));
+  const highResource = withLines(eigen.replace(/#110(?!\d)/g, '#2147483646').replace('(#397,#398));', '(#397,#398,#2147483647));'),
+    ["#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"]);
+  ok('id-grens: de resource staat op #2147483646', /^#2147483646=IFCLABORRESOURCE\(/m.test(highResource) && !/#110(?!\d)/.test(highResource));
+  await proof('id-grens', 'een eigen resource op #2147483646 en een vreemde rij op #2147483647, een tariefwijziging', latin1(highResource), 'schrijft',
+    async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483646).id, { costPerHour: rate })),
+    boundary(highResource, ["#2147483647=IFCPROPERTYSINGLEVALUE('Los',$,IFCLABEL('y'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
+  const splitHigh = withLines(eigen.replace(/#110(?!\d)/g, '#2147483647')
+    .replace("#145=IFCRELASSIGNSTOPROCESS('0qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#109,#2147483647),$,#63,$);", "#145=IFCRELASSIGNSTOPROCESS('0qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#109),$,#63,$);")
+    .replace('(#397,#398));', '(#397,#398,#2147483646));'),
+  ["#9000=IFCRELASSIGNSTOPROCESS('1qaSpDMFm3_b9f8mO9$CFm',#6,$,$,(#2147483647),$,#63,$);", "#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"]);
+  ok('id-grens: #145 is gesplitst en de resource staat op #2147483647', splitHigh.includes('(#109),$,#63,$);') && /^#2147483647=IFCLABORRESOURCE\(/m.test(splitHigh));
+  await proof('id-grens', 'een gesplitste toewijzingsrelatie, de resource op #2147483647 en een vreemde rij op #2147483646, een tariefwijziging', latin1(splitHigh), 'schrijft',
+    async (x, o) => storeEdit(x, state => state.updateResource(resBy(o, 2147483647).id, { costPerHour: rate })),
+    boundary(splitHigh, ["#2147483646=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);"], back => back.resources.some(r => r.costPerHour === rate)));
+  const reservedText = withLines(eigen.replace('(#397,#398));', '(#397,#398,#2147483500));'),
+    ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */']);
+  await proof('id-grens', 'een vreemde rij op #2147483500 en #2147483501 in commentaar, een nieuw veld', latin1(reservedText), 'schrijft', fieldEdit,
+    boundary(reservedText, ["#2147483500=IFCPROPERTYSINGLEVALUE('Grens',$,IFCLABEL('x'),$);", '/* #2147483501 */'], fieldBack, plainField));
 }
 
 // ── B2: een duur met dagen vóór T (knownbug 1027, opgelost met #871), en een duur met weken (knownbug 1028) ──
@@ -342,12 +396,6 @@ for (const dur of ['P2\\X2\\0044\\X0\\T12H', 'P2\\X\\44T12H', 'P2\\X4\\00000044\
     await proof('BLOKKEERT 1, plek 7', `${dur} zonder bewerking: schrijft, elk argument van de taaktijd byte-gelijk`, t55(dur), 'schrijft', undefined, sameTaskTime(t55(dur))));
 }
 await proof('BLOKKEERT 1', 'P0Y0M\\X\\33D (P0Y0M3D in STEP-codering), de taak hernoemd: schrijft', t55('P0Y0M\\X\\33D'), 'schrijft', rename55);
-// De oude letterlijke codering (een eigen bestand van versie 0.1): de lezer decodeert dan niet en leest de tekst zoals hij
-// er staat. Die tekst is geen duur van ISO 8601: ook dan weigert de merge (knownbug 1030).
-const literal = showcase.replace("#5=IFCAPPLICATION(#4,'0.2','Open Planner Studio','OPS');", "#5=IFCAPPLICATION(#4,'0.1','Open Planner Studio','OPS');");
-ok('BLOKKEERT 1: de showcase heeft de eigen applicatie in versie 0.2', literal !== showcase);
-await proof('BLOKKEERT 1', 'letterlijke codering: P2\\X2\\0044\\X0\\T12H, de taak hernoemd', t55('P2\\X2\\0044\\X0\\T12H', literal), 'duur-deels-gelezen', rename55);
-await proof('BLOKKEERT 1', 'letterlijke codering: P0Y0M3D, de taak hernoemd: schrijft', t55('P0Y0M3D', literal), 'schrijft', rename55);
 
 // ── Fixronde 5, BLOKKEERT 2: een duur met een decimale komma (knownbug 1029, besluit van Trias) ──
 // De lezer leest `P1,5D` als 5 dagen en `PT4,5H` als 300 minuten. Weigeren als deels gelezen, tot de fix in main staat.
@@ -1035,16 +1083,23 @@ await proof('B4', 'HoursPerDay 9007199254740993 (boven 2^53) blijft', latin1(set
   const before47 = (src: string, inserted: string) => { const at = src.indexOf('#47=IFCTASK'); return src.slice(0, at) + inserted + src.slice(at); };
   const hidden = "/* a *\n/ #402=IFCPROPERTYSINGLEVALUE('VerstoptX',$,IFCLABEL('x'),$); /* b */\n";
   ok('verstopt stuk: de pset van de wand heeft (#397,#398)', eigen.includes('(#397,#398));'));
-  await proof('verstopt stuk', 'een verstopt stuk vóór een eigen taak', latin1(before47(eigen, hidden)), 'verstopt-stuk', rewrite);
-  await proof('verstopt stuk', 'idem, en een V-stuk wijst ernaar', latin1(before47(eigen, hidden).replace('(#397,#398));', '(#397,#398,#402));')), 'verstopt-stuk', rewrite);
+  const keptOnce = (out: Uint8Array) => {
+    const written = text(out);
+    return (written.match(/#402\s*=/g) ?? []).length === 1 && written.includes("#402=IFCPROPERTYSINGLEVALUE('VerstoptX',$,IFCLABEL('x'),$);")
+      ? undefined : 'het stuk #402 staat er niet precies één keer in';
+  };
+  await proof('verstopt stuk', 'een stuk na *⏎/ vóór een eigen taak', latin1(before47(eigen, hidden)), 'schrijft', rewrite, keptOnce);
+  await proof('verstopt stuk', 'idem, en een V-stuk wijst ernaar', latin1(before47(eigen, hidden).replace('(#397,#398));', '(#397,#398,#402));')), 'schrijft', rewrite, keptOnce);
   await proof('verstopt stuk', 'commentaar met #12 vóór een eigen taak', latin1(before47(eigen, '/* zie #12 */\n')), 'verstopt-stuk', rewrite);
   await proof('verstopt stuk', 'gewoon commentaar vóór een eigen taak', latin1(before47(eigen, '/* gewoon commentaar */\n')), 'schrijft');
-  // `\S\'` in een string van een eigen stuk (VERMOED van review ronde 8, knownbug 1050): de lezer leest het anders dan de
-  // norm, en het bestand opent met de flag niet (de modelweigering op de tekst van de lezer). De merge krijgt het dus niet.
   const escaped = eigen.replace("'Start of refurbishment',$,", "'Start of refurbishment','a\\S\\'',");
-  ok("verstopt stuk: de bron heeft \\S\\' in de omschrijving van #47", escaped !== eigen);
-  const refused = await openForeign(latin1(escaped)).then(() => 'opent', (e: unknown) => (e instanceof IfcParseError ? e.reason : String(e)));
-  ok(`verstopt stuk: \\S\\' in een eigen string opent met de flag niet (${refused})`, refused === 'building-model');
+  ok("1050: de bron heeft \\S\\' in de omschrijving van #47", escaped !== eigen);
+  const escapedBytes = latin1(escaped);
+  const opened = await openForeign(escapedBytes);
+  ok('1050: de omschrijving decodeert tot a§ en het model blijft vreemd',
+    taskBy(opened, 47).description === 'a§' && opened.ifcSource?.foreign === true);
+  const unchanged = await proof('1050', 'gecodeerde omschrijving en model ongewijzigd opslaan', escapedBytes, 'schrijft');
+  ok('1050: ongewijzigd opslaan houdt alle bronbytes', unchanged.out !== undefined && sameBytes(unchanged.out, escapedBytes));
 }
 
 // ── Combinaties: een bewerking met een wijziging van het project, en twee bewerkingen samen ──
@@ -1119,4 +1174,5 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  ifc-foreign-strikt: alle checks groen (${checks}; ${results.length} proeven, ${combos} combinaties)`);
+checkVoltooid();
 process.exit(0);

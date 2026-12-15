@@ -1,4 +1,4 @@
-import type { FieldRef } from '@/types/view';
+import type { FieldRef } from '@/types/fieldRef';
 
 export interface CriticalBarColors {
   critical?: string;
@@ -6,18 +6,20 @@ export interface CriticalBarColors {
   normal?: string;
 }
 
-/** Eén app-globale keuze die zowel de scherm-Gantt als de rapportexport aanstuurt. */
 export type BarColorSelection =
   (
   | { mode: 'critical' }
   | { mode: 'auto' }
+  | { mode: 'wbsLevel' }
   | { mode: 'category'; field: FieldRef }
-  ) & { colors?: CriticalBarColors };
+  ) & { colors?: CriticalBarColors; levelColors?: Record<number, string> };
+
+export function changeBarColorMode(selection: BarColorSelection, next: BarColorSelection): BarColorSelection {
+  return { ...next, colors: selection.colors, levelColors: selection.levelColors };
+}
 
 export const DEFAULT_CRITICAL_BAR_COLORS: Required<CriticalBarColors> = { critical: '#dc2626', nearCritical: '#f59e0b', normal: '#2563eb' };
 
-/** Veilige categorie wanneer een projectgebonden activity code of gebruikersveld ontbreekt. */
 export const TASK_TYPE_BAR_COLOR_FIELD: FieldRef = { src: 'builtin', key: 'taskType' };
 
-/** Verse installatie en ongeldige opslag houden het vertrouwde kritiek-pad-beeld. */
 export const DEFAULT_BAR_COLOR_SELECTION: BarColorSelection = { mode: 'critical' };

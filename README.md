@@ -40,6 +40,16 @@ Every release is on the [releases page](https://github.com/OpenAEC-Foundation/op
 
 Installed apps update themselves when a new version is out (Windows, macOS, `.deb`, `.rpm` and AppImage). The Snap version updates through the Snap Store.
 
+## Self-hosting
+
+Run the browser version on your own server with one Docker image, published with every release:
+
+```bash
+docker run -d -p 8080:8080 ghcr.io/openaec-foundation/open-planner-studio:latest
+```
+
+The server only serves static files; plans, crash recovery and settings stay in each user's browser. See [docs/self-hosting.md](docs/self-hosting.md) for Compose, HTTPS, a sub-path and what is stored where.
+
 ## Why use it?
 
 - **Free and open.** LGPL-3.0. No licence fees, no account, no lock-in.
@@ -139,7 +149,7 @@ Found something? [Open an issue](https://github.com/OpenAEC-Foundation/open-plan
 
 ## Under the hood
 
-The desktop app is built with Tauri 2, so the installers are small and use the web view of the system. The Rust part is a thin native shell with four commands. The scheduling engine is written in TypeScript. It is the same code in the browser and on the desktop. The user interface is React 19, and the Gantt timeline is drawn on a Canvas 2D surface.
+The desktop app is built with Tauri 2, so the installers are small and use the web view of the system. The Rust part is a thin native shell with five commands. The scheduling engine is written in TypeScript. It is the same code in the browser and on the desktop. The user interface is React 19, and the Gantt timeline is drawn on a Canvas 2D surface.
 
 ## Contributing
 

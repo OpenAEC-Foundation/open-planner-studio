@@ -15,6 +15,7 @@ import { planRelationSet, type ParsedInternalRelationToken } from '@/engine/task
 import type { Sequence } from '@/types/sequence';
 import type { ExternalLink, Task } from '@/types/task';
 import type { TaskColumnContext } from '@/types/taskGrid';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -136,7 +137,7 @@ eq('RTL keert alleen de betekenisdragende relatiepijlen om', [
   '→ 1.4: niet meegerekend, lead afgekapt; → 1.5: lead groter dan voorgangerduur, buiten volgorde; → Fundering, fase 1: bron ontbreekt',
 ]);
 eq('interactief opgebouwde interne tokens behouden relatie- en taakidentiteit', items[0]?.parsedToken, {
-  kind: 'internal', wbsCode: '1.2', taskId: 'B', relType: 'FS', lagText: '+2d', relationId: 'seq-fs',
+  kind: 'internal', wbsCode: '1.2', taskId: 'B', relType: 'FS', lagText: '+2d', shownLagText: '+2d', relationId: 'seq-fs',
   source: { index: 0, start: 0, end: 9, text: '1.2 FS+2d' },
 });
 
@@ -328,9 +329,71 @@ const mismatchedPlan = planRelationSet({
 eq('verouderde of vervalste autocomplete-identiteit wordt geweigerd',
   mismatchedPlan.ok ? [] : mismatchedPlan.errors.map(error => error.code), ['taskIdentity']);
 
+const internalParts = (text: string) => {
+  const parsed = parseRelationCellText({ text, ownerTaskId: D.id, direction: 'predecessor' });
+  if (!parsed.ok) return parsed.errors.map(error => error.code);
+  return parsed.value.map(token => token.kind === 'internal'
+    ? [token.wbsCode, token.relType, token.lagText, token.source.text]
+    : ['external']);
+};
+for (const [text, want] of [
+  ['8FS', [['8', 'FS', '', '8FS']]],
+  ['8fs', [['8', 'FS', '', '8fs']]],
+  ['2.1FS', [['2.1', 'FS', '', '2.1FS']]],
+  ['8FS+2d', [['8', 'FS', '+2d', '8FS+2d']]],
+  ['8ss-1.5ed', [['8', 'SS', '-1.5ed', '8ss-1.5ed']]],
+  ['1.2FF+50%; 1.4SF2', [['1.2', 'FF', '+50%', '1.2FF+50%'], ['1.4', 'SF', '2', '1.4SF2']]],
+  ['8FS +2d', [['8', 'FS', '+2d', '8FS +2d']]],
+  ['8 FS', [['8', 'FS', '', '8 FS']]],
+  ['8FS FS', [['8FS', 'FS', '', '8FS FS']]],
+  ['2.FFS', [['2.F', 'FS', '', '2.FFS']]],
+  ['1SSS+2d', [['1S', 'SS', '+2d', '1SSS+2d']]],
+  ['A-FF-2SF', [['A-FF-2', 'SF', '', 'A-FF-2SF']]],
+  ['FSFS', [['FS', 'FS', '', 'FSFS']]],
+  ['FS', ['relationToken']],
+  ['8', ['relationToken']],
+  ['8F', ['relationToken']],
+] as const) {
+  eq(`relatie zonder spatie tussen WBS en type: ${text}`, internalParts(text), want);
+}
+
+const compactTasks = [
+  task('T8', '8', 'Acht'), task('T21', '2.1', 'Twee-een'), task('T2F', '2.F', 'Gevel'),
+  task('TP', 'P', 'Project'), task('TPSS1', 'PSS1', 'Subsysteem 1'),
+  task('TA1', 'A1', 'Kolom'), task('TA1SS', 'A1SS', 'Kolom SS'), task('owner', '9', 'Eigenaar'),
+];
+const compactPlan = (text: string) => {
+  const parsed = parseRelationCellText({ text, ownerTaskId: 'owner', direction: 'predecessor' });
+  if (!parsed.ok) return parsed.errors.map(error => error.code);
+  const plan = planRelationSet({
+    tasks: compactTasks, sequences: [], ownerTaskId: 'owner', direction: 'predecessor', tokens: parsed.value,
+  });
+  if (!plan.ok) return plan.errors.map(error => error.code);
+  return plan.value.sequenceAdditions.map(sequence => [sequence.predecessorId, sequence.type, sequence.lagDays]);
+};
+for (const [text, want] of [
+  ['8FS', [['T8', 'FINISH_START', 0]]],
+  ['8 FS', [['T8', 'FINISH_START', 0]]],
+  ['8FS+2d', [['T8', 'FINISH_START', 2]]],
+  ['2.1ss', [['T21', 'START_START', 0]]],
+  ['2.FFS', [['T2F', 'FINISH_START', 0]]],
+  ['PSS1', ['relationToken']],
+  ['PSS1+2d', ['relationToken']],
+  ['PSS1 FS', [['TPSS1', 'FINISH_START', 0]]],
+  ['PSS+2d', [['TP', 'START_START', 2]]],
+  ['A1SS', ['relationToken']],
+  ['A1SS+2d', ['relationToken']],
+  ['A1 SS', [['TA1', 'START_START', 0]]],
+  ['A1SSFS', [['TA1SS', 'FINISH_START', 0]]],
+  ['7FS', ['unknownWbs']],
+] as const) {
+  eq(`zonder spatie wijst naar de juiste taak of weigert: ${text}`, compactPlan(text), want);
+}
+
 if (diffs.length) {
   console.error(`XX relation-cell: ${diffs.length}/${checks} checks rood`);
   for (const diff of diffs) console.error(` - ${diff}`);
   process.exit(1);
 }
 console.log(`OK relation-cell: ${checks}/${checks} checks groen`);
+checkVoltooid();

@@ -1,8 +1,6 @@
-// Issue #73 — één geselecteerde taak mag alleen haar eigen resources en toewijzingen
-// doorgeven aan contextuele resourceweergaven. Zonder selectie moet de gewone projectscope
-// behouden blijven; anders verdwijnt de ongefilterde weergave na deselecteren.
 import { scopeTaskResources } from '@/utils/taskResourceScope';
 import type { Resource, ResourceAssignment } from '@/types/resource';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (message: string) => { console.log(`   XX ${message}`); failures++; };
@@ -48,3 +46,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('task-resource-scope: alle controles groen');
+checkVoltooid();

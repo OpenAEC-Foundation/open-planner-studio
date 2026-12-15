@@ -1,11 +1,6 @@
 {
   "title": "Rapportage",
   "summary": "Overzicht",
-  "tasks": "Taken:",
-  "leafTasks": "Bladtaken:",
-  "critical": "Kritiek:",
-  "relations": "Relaties:",
-  "settings": "Instellingen",
   "paper": "Papier:",
   "orientation": "Oriëntatie:",
   "landscape": "Liggend",
@@ -15,23 +10,13 @@
   "showDependencies": "Afhankelijkheden",
   "showWeekends": "Weekenden",
   "showLegend": "Legenda",
-  "showTaskNames": "Taaknamen op staafjes",
-  "showCompletion": "Voltooiing tonen",
-  "truncateTaskNames": "Taaknamen afkappen",
   "taskNameColumnWidthHint": "De naamkolom past zich aan de langste taaknaam aan",
   "showBaselineOverlay": "Baseline-overlay tonen",
-  "autoFit": "Auto-fit op papier",
-  "zoom": "Zoomen:",
   "repeatHeader": "Kop op elke pagina herhalen",
   "repeatFooter": "Voet op elke pagina herhalen",
   "reportFontFamilyLabel": "Lettertype:",
   "timelineColumns_one": "{{count}} pagina",
   "timelineColumns_other": "{{count}} pagina's",
-  "company": "Bedrijf:",
-  "companyPlaceholder": "Bedrijfsnaam",
-  "author": "Auteur:",
-  "print": "Afdrukken...",
-  "exportPDF": "Exporteer PDF",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "resourcediagram",
@@ -62,11 +47,11 @@
     "completion": "Voltooid",
     "relationStyle": "Bepalend / niet-bepalend",
     "categoriesMore_one": "… en {{count}} categorie meer",
-    "categoriesMore_other": "… en nog {{count}} categorieën"
+    "categoriesMore_other": "… en nog {{count}} categorieën",
+    "wbsLevel": "WBS-niveau {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Eenh./d",
     "curve": "Curve",
     "taskName": "Taaknaam",
     "start": "Start",
@@ -91,6 +76,7 @@
   },
   "variance": {
     "title": "Variance-rapport",
+    "withBaseline": "Variance-rapport — {{name}}",
     "baselineStart": "Baseline start",
     "baselineFinish": "Baseline einde",
     "currentStart": "Huidige start",
@@ -104,7 +90,8 @@
     "status_new": "Nieuw",
     "status_dropped": "Vervallen",
     "noBaseline": "Geen actieve baseline — sla een baseline op of kies er een als actief.",
-    "projectEndDelta": "Projecteinde: {{delta}} werkdagen",
+    "projectEndDelta_one": "Projecteinde: {{delta}} werkdag",
+    "projectEndDelta_other": "Projecteinde: {{delta}} werkdagen",
     "total": "Taken",
     "lateCount": "Later",
     "earlyCount": "Eerder"
@@ -140,15 +127,14 @@
   "statusLine_statusDate": "Statusdatumlijn",
   "statusLine_progress": "Voortgangslijn",
   "statusLineHint": "Stel eerst een statusdatum in",
-  "followView": "Volg weergave (filter, groepering, sortering)",
   "statusDateLabel": "Statusdatum",
   "progressDateLabel": "Voortgangsdatum",
   "resourceGantt": {
     "pageBreakPerResource": "Elke resource op een nieuwe pagina",
     "includeUnassigned": "Taken zonder resource meenemen",
     "groupByType": "Groeperen op resourcetype",
-    "showAssignmentColumns": "Eenheden/dag en curve tonen",
-    "columnsDropped": "De kolommen Eenh./d en Curve zijn weggelaten: de tabel liet te weinig ruimte voor de tijdlijn over. Meer ruimte geeft groter of liggend papier, een kleinere lettergrootte of een smallere tabel.",
+    "showAssignmentColumns": "Kolommen {{units}} en {{curve}} tonen",
+    "columnsDropped": "De kolommen {{units}} en {{curve}} zijn weggelaten: de tabel liet te weinig ruimte voor de tijdlijn over. Meer ruimte geeft groter of liggend papier, een kleinere lettergrootte of een smallere tabel.",
     "emptyPeriod": "Geen taken in de eigen periode — kies andere datums of zet Eigen periode uit.",
     "outsidePeriod": "Buiten de periode:",
     "empty": "Geen resourcetoewijzingen — wijs eerst resources toe aan taken.",
@@ -196,7 +182,16 @@
       "includeCompleted": "Voltooide taken meenemen",
       "wbsLevel": "Niveau:",
       "wbsLevelAll": "Volledige WBS",
-      "includeActivities": "Activiteiten tonen"
+      "includeActivities": "Activiteiten tonen",
+      "taskSource": "Taken:",
+      "taskSourceAll": "Alle taken",
+      "taskSourceView": "Zoals de weergave",
+      "taskSourceViewText": "Met het filter van je huidige Gantt-diagram.",
+      "taskSourceLayout": "Layout: {{name}}",
+      "taskSourceLayoutUnresolved": "Layout (nog niet gelezen)",
+      "weighting": "Weging:",
+      "weighting_workDays": "Werkdagen",
+      "weighting_cost": "Kosten"
     },
     "periodPresets": {
       "nextWeek": "Volgende week",
@@ -371,7 +366,6 @@
     "resourceAssignments": {
       "title": "Resourcetoewijzingen",
       "resource": "Resource",
-      "units": "Eenh./dag",
       "resources": "Resources",
       "assignments": "Toewijzingen",
       "unassigned": "Taken zonder resource",
@@ -391,13 +385,20 @@
       "elements": "WBS-elementen",
       "activitiesLabel": "Activiteiten",
       "levelSubtitle": "Tot en met niveau {{level}}",
-      "empty": "Geen WBS-elementen."
+      "empty": "Geen WBS-elementen.",
+      "plannedCost": "Geplande kosten",
+      "incompleteCost": "* Tarief of bedrag ontbreekt. Alleen bekende kosten zijn opgeteld.",
+      "unavailableHours": "† Toegewezen uren konden niet worden berekend. Alleen bekende kosten zijn opgeteld."
     },
     "progressCurve": {
       "title": "Voortgangscurve",
+      "costSubtitle": "Gewogen naar kosten",
       "kpiComplete": "Gereed",
       "kpiPlanned_baseline": "gepland {{value}}",
       "kpiPlanned_current": "gepland {{value}} (huidige planning)",
+      "kpiEarnedCost": "Verdiende kosten (schatting)",
+      "kpiCostDetail": "gepland {{planned}}",
+      "totalCost": "Totale kosten",
       "kpiLate": "Te laat",
       "kpiLateCritical": "waarvan kritiek: {{value}}",
       "kpiNegativeFloat": "Negatieve speling",
@@ -411,15 +412,38 @@
       "noMilestone": "geen open mijlpaal",
       "chartLabel": "S-curve van de cumulatieve voortgang",
       "seriesPlanned": "Gepland (baseline)",
+      "seriesPlannedEstimate": "Gepland (baseline, schatting)",
       "seriesActual": "Werkelijk",
+      "seriesActualEstimate": "Werkelijk (schatting)",
       "seriesEarly": "Vroegste data",
       "band": "Doelband: vroegste tot laatste data",
+      "bandCredits": "Doelband: kosten op vroegste en op laatste data",
       "actualFootnote": "De werkelijke curve is benaderd: per taak lineair van de werkelijke start tot de huidige voltooiing.",
+      "costActualFootnote": "Werkelijk is een schatting uit het ingevoerde % gereed: per taak het deel van de kosten bij die voltooiing, in de tijd verdeeld zoals het werk geboekt staat, van de werkelijke start tot de statusdatum of het werkelijke einde.",
+      "costFootnote": "100% = de huidige totale kosten ({{total}}).",
+      "costBaselineSavedFootnote": "Gepland volgt de kostenverdeling die bij het opslaan van de baseline is bewaard; latere wijzigingen in de planning veranderen die lijn niet.",
+      "costBaselineEstimateFootnote": "Gepland is een schatting: deze baseline bewaart geen kostenverdeling (een oudere of geïmporteerde baseline). Per taak zijn de huidige kosten gelijkmatig over de werktijd tussen de bewaarde start en het bewaarde einde gespreid. Sla de baseline opnieuw op voor een exacte lijn.",
+      "creditBandFootnote": "Dit project heeft creditbedragen. De doelband toont dan twee kostenscenario's: alle taken op hun vroegste data, en alle taken op hun laatste data. Een planning zonder vertraging kan daarbuiten vallen, bijvoorbeeld als een creditering vroeg valt en het werk laat. Werkelijk onder de band betekent dan niet per se vertraging.",
       "emptyChart": "Geen taken met een duur: er is geen curve te tekenen.",
+      "noCostChart": "Dit project heeft geen kosten: er is geen kostencurve te tekenen.",
+      "costNotPositiveChart": "De kosten tellen op tot nul of minder: er is geen kostencurve te tekenen.",
+      "costNearZeroChart": "De kosten tellen op tot bijna nul: te dicht bij nul om een kostencurve te tekenen.",
       "noBaselineNote": "Geen actieve baseline: er is geen geplande curve. Gepland komt uit de huidige planning.",
       "noProgressNote": "Nog geen voortgang ingevoerd: de werkelijke curve ligt op 0%.",
+      "noCostNote": "Dit project heeft geen kosten. Geef resources een uurtarief of wijs een kostenresource met een bedrag toe, of kies bij Weging: Werkdagen.",
+      "costNotPositiveNote": "De kosten van dit project tellen op tot {{total}}: negatieve tarieven (creditbedragen) heffen de positieve kosten helemaal op of zijn groter. Er is dan geen bruikbare 100% en dus geen kostencurve. Kies bij Weging: Werkdagen, of controleer de negatieve tarieven.",
+      "costNearZeroNote": "De kosten van dit project tellen op tot {{total}}: negatieve tarieven (creditbedragen) heffen de positieve kosten bijna helemaal op. Dat totaal ligt te dicht bij nul om een kostencurve te tekenen. Kies bij Weging: Werkdagen, of controleer de negatieve tarieven.",
+      "noCostKpi": "geen kosten",
+      "costNotPositiveKpi": "kosten nul of negatief",
+      "costNearZeroKpi": "kosten te dicht bij nul",
       "riskHeading": "Risicotaken: te laat of negatieve speling",
       "riskEmpty": "Geen taken te laat en geen negatieve speling."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} van {{total}} activiteiten, gefilterd zoals de weergave.",
+      "noteLayout": "{{shown}} van {{total}} activiteiten, gefilterd met de layout ‘{{name}}’.",
+      "held_loading": "De layout van dit rapport wordt nog gelezen. Het rapport en de PDF volgen zodra het filter bekend is.",
+      "held_unreadable": "De layouts konden niet worden gelezen, dus het filter van dit rapport is onbekend. Kies bij Taken: Alle taken of een andere bron, of open het rapport later opnieuw."
     }
   },
   "reportFontFamily": {
@@ -534,7 +558,7 @@
       "onBars": "Op de balken",
       "names": "Taaknamen bij de balken",
       "dates": "Datums bij de balken",
-      "datesSub": "Begindatum links, einddatum rechts van de balk",
+      "datesSub": "Eén label per balk: naam | begin tot einde, in de balk als het past, anders erachter",
       "completion": "Voortgang in de balk",
       "completionSub": "Het deel dat klaar is, donker in de balk",
       "criticalSub": "Kritieke relatielijnen in rood, en het kritieke pad in de legenda. De kleur van de balken kies je bij Balkkleuren.",
@@ -602,14 +626,28 @@
       "gridPages_other": "{{count}} pagina's: {{cols}} naast elkaar, {{rows}} onder elkaar"
     },
     "headerFooter": {
-      "company": "Bedrijfsnaam in de kop",
-      "companyHint": "Alleen voor dit rapport. De projectgegevens blijven gelijk.",
+      "company": "Bedrijf",
       "author": "Auteur (uit het project)",
       "repeat": "Op elke pagina",
       "summaryEvery": "Kop en voet op elke pagina",
       "summaryHeaderOnly": "Kop op elke pagina, voet één keer",
       "summaryFooterOnly": "Voet op elke pagina, kop één keer",
-      "summaryOnce": "Kop en voet één keer"
+      "summaryOnce": "Kop en voet één keer",
+      "contact": "Contactgegevens",
+      "logo": "Logo",
+      "logoPosition": "Plaats van het logo",
+      "logoPositions": {
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "logoSize": "Grootte van het logo",
+      "logoSizes": {
+        "small": "Klein",
+        "medium": "Middel",
+        "large": "Groot"
+      },
+      "houseStyleHint": "Bedrijf, logo en contactgegevens komen uit het project.",
+      "editHouseStyle": "Huisstijl bewerken"
     },
     "export": {
       "button": "PDF exporteren",
@@ -676,6 +714,23 @@
       "postscriptOutlines": "PostScript-contouren (.otf); die kan de PDF-export nog niet bevatten",
       "noRegular": "alleen cursief, geen gewone letter",
       "unreadable": "geen leesbaar lettertypebestand"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "VS (ANSI)",
+      "arch": "VS architectuur (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} inch"
     }
   }
 }

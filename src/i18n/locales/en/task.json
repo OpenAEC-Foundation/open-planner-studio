@@ -8,7 +8,6 @@
     "from": "From",
     "to": "To",
     "days": "Days",
-    "unitsPerDay": "Effort (units/day)",
     "hoursPerDayCol": "Hours/day",
     "actual": "Actual (h)",
     "hoursTotal": "Hours",
@@ -62,7 +61,6 @@
       "assignmentId": "Assignment ID",
       "assignmentResourceId": "Assignment resource ID",
       "assignmentTaskId": "Assignment task ID",
-      "assignmentUnits": "Assignment units per day",
       "calendar": "Calendar",
       "childIds": "Child task IDs",
       "color": "Colour",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Work window finish",
       "workWindowStart": "Work window start",
       "workRule": "Task type",
-      "assignmentPlannedUnits": "Planned units per day",
+      "assignmentPlannedUnits": "Planned units",
       "assignmentPlannedWork": "Planned work (hours)",
       "assignmentActualWork": "Actual work (hours)",
       "assignmentRemainingWork": "Remaining work (hours)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "The chosen calendar does not exist.",
       "calendarHours": "The calendar of this task has no working hours per day.",
       "durationConversionNotExact": "This duration cannot be converted to the other unit on this calendar.",
+      "durationConversionNeedsCalculation": "Calculate the schedule first (F5): the conversion depends on where the task sits.",
       "fixedWorkIsHours": "A task with fixed work always uses the hour measure.",
       "milestoneRequired": "This field only applies to milestones.",
       "milestoneUnavailable": "A summary task with subtasks cannot become a milestone.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Set a constraint type before entering a constraint date.",
       "constraintHardUnavailable": "A hard constraint requires a constraint type with a date.",
       "hammockUnavailable": "This task cannot become a hammock task.",
+      "manualSchedulingSummary": "A summary task follows its subtasks and cannot be manually scheduled. Set the tasks below it to manual instead.",
+      "manualSchedulingHammock": "A hammock task follows its relationships and cannot be manually scheduled.",
       "activityCode": "Choose a value from this activity code.",
       "activityCodeAmbiguous": "This activity code value occurs more than once. Choose it from the list.",
       "activityCodeTypeNotFound": "This activity code no longer exists.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "This resource is already assigned to the task.",
       "assignmentDuplicateId": "This assignment occurs more than once.",
       "assignmentIdentity": "This assignment belongs to a different resource.",
-      "assignmentUnits": "Enter units per day as a number greater than 0.",
+      "assignmentUnits": "Enter the units as a number greater than 0.",
       "assignmentWork": "Enter remaining work in hours as a number greater than 0 (name: hours; …).",
       "assignmentCurve": "Choose a known load curve.",
       "assignmentCostResource": "A cost resource only has an amount: no units, curve or work.",
@@ -269,6 +270,12 @@
       "pin": "Pin",
       "unpin": "Unpin",
       "autoFit": "Auto fit",
+      "sortColumn": "Sort by {{column}} (Shift+click adds a level)",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "clearSort": "Clear sort on this column",
+      "sortRankAscending": "Sort level {{level}}, ascending",
+      "sortRankDescending": "Sort level {{level}}, descending",
       "search": "Search",
       "searchResults": "Search results",
       "noResults": "No results"
@@ -341,6 +348,7 @@
     "hours": "Hours",
     "invalid": "Enter a number of days or hours, for example 2.5d or 12h.",
     "conversionNotExact": "{{value}} cannot be converted to the other unit on this calendar. The unit has not changed.",
+    "calculateFirst": "Calculate the schedule first (F5): the conversion depends on where the task sits.",
     "unitInfo": "The selected unit belongs to this task. Days count working days; hours count working hours within the calendar. A different calendar does not change the unit or entered duration, but it may change the finish date."
   },
   "dialog": {
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planned anchor date — the calculated start follows from the scheduling logic.",
     "duration": "Duration (days)",
     "constraint": "Constraint",
+    "summaryConstraintWarning": "Constraints and deadlines on a summary task are not included in the calculation. Check the phase dates and schedule manually.",
     "constraintDate": "Constraint date",
     "hardPin": "Mandatory (pin logic)",
     "hardPinTip": "Only for MSO/MFO — hard-pins the date and overrides the relationship logic (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primary and secondary may not bound the same side."
     },
     "hammock": "Hammock (derived duration)",
+    "manuallyScheduled": "Manually scheduled",
+    "manuallyScheduledHint": "Start and finish stay where they are: relationships, constraints and the calendar do not move this task. Successors still follow its dates.",
     "hammockDerivedHint": "Derived duration — the span between the start and finish driver (read-only).",
     "startDriver": "Start driver",
     "finishDriver": "Finish driver",
@@ -499,7 +510,6 @@
       "resource": "Resource",
       "add": "Assign resource",
       "remove": "Remove",
-      "unitsPerDay": "Units/day",
       "units": "Units",
       "curve": "Curve",
       "amount": "Amount",
@@ -556,7 +566,8 @@
       "linked_one": "Linked to {{count}} building element",
       "linked_other": "Linked to {{count}} building elements",
       "notFound_one": "{{count}} of them not found in this file",
-      "notFound_other": "{{count}} of them not found in this file"
+      "notFound_other": "{{count}} of them not found in this file",
+      "unchecked": "The element links are unchecked."
     }
   },
   "relations": {
@@ -681,6 +692,7 @@
     "sourceMissing": "source not loaded — re-import to refresh",
     "pickTaskFirst": "Select a single task to add an external link.",
     "refreshedToast": "{{refreshed}} anchor(s) refreshed, {{missing}} outdated",
+    "lastRibbonRefresh": "Last ribbon refresh",
     "noSourcesToast": "No refreshable external sources (file path missing).",
     "notAvailableWeb": "Reading source files is desktop-only; use the manual fallback.",
     "source": "Source",
@@ -762,5 +774,16 @@
     "successor": "Successor there",
     "predecessor": "Predecessor there",
     "anchor": "uses {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Actual start, entered as progress",
+    "actualFinish": "Actual finish, entered as progress",
+    "constraint": "Constraint on this date: {{type}}, {{date}}",
+    "legend": "A = actual date · * = constraint"
+  },
+  "barDates": {
+    "range": "{{start}} to {{finish}}",
+    "from": "from {{start}}",
+    "until": "until {{finish}}"
   }
 }

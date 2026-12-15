@@ -21,6 +21,7 @@ import type {
 } from '@/services/xer/xerResourceTypes';
 import { readFileSync } from 'node:fs';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 installDOMParser();
@@ -305,11 +306,12 @@ resetProject('Native handmatig en hammock');
   });
   for (const format of ['mspdi', 'p6', 'csv'] as const) {
     const result = await store().exportAs(format);
-    expect(`${format}: handmatige planning en hammock staan in de envelope (#554)`,
+    expect(`${format}: wat de writer niet terugleest van handmatig en hammock staat in de envelope (#554, #814)`,
       result.ok === true && result.warnings[0]?.code === 'EXPORT_DATA_NOT_EXPRESSIBLE'
       && JSON.stringify(result.warnings[0]?.categories) === JSON.stringify(
         // P6 XML schrijft een hammock als Level of Effort (#775): geen hammock-categorie.
-        forFormat(format, format === 'p6' ? ['manual-scheduling'] : ['manual-scheduling', 'hammock-tasks'])));
+        forFormat(format, format === 'p6' ? ['manual-scheduling']
+          : format === 'mspdi' ? ['hammock-tasks'] : ['manual-scheduling', 'hammock-tasks'])));
   }
   // XER schrijft een hammock als `TT_LOE` (#393, review ronde 9): geen hammock-categorie, wel handmatig.
   const xerResult = await store().exportAs('xer');
@@ -350,7 +352,7 @@ installXer(makeXerFixture());
   const s = store();
   const lossInput = {
     sourceArchive: s.xerSourceArchive, importMetadata: s.xerImportMetadata, project: s.project,
-    tasks: s.tasks, sequences: s.sequences, assignments: s.assignments,
+    tasks: s.tasks, sequences: s.sequences, assignments: s.assignments, calendar: s.calendar, resourceCalendars: s.calendars,
     activityCodeTypes: s.activityCodeTypes, customFieldDefs: s.customFieldDefs,
     baselines: s.baselines, activeBaselineId: s.activeBaselineId,
   };
@@ -705,9 +707,11 @@ expect('save-error produceert geen XER-lossmelding', saveRejected && xerLossNoti
 
 clearNotifications();
 await store().exportAs('csv');
+const xerExportNoticeId = xerLossNotifications()[0]?.id;
 await store().exportAs('csv');
-expect('herhaalde export vanuit dezelfde centrale funnel dedupet tot één melding',
-  xerLossNotifications().length === 1 && xerLossNotifications()[0]?.count === 2);
+expect('herhaalde export vanuit dezelfde centrale funnel ververst één melding zonder teller',
+  xerLossNotifications().length === 1 && xerLossNotifications()[0]?.count === 1
+  && !!xerExportNoticeId && xerLossNotifications()[0]?.id === xerExportNoticeId);
 
 const backstageSource = readFileSync('src/components/backstage/Backstage.tsx', 'utf8');
 const ribbonSource = readFileSync('src/components/layout/Ribbon/ribbonWidgets.tsx', 'utf8');
@@ -769,6 +773,110 @@ expect('X-03 projectgegevens en XER-bronverlies als detailregel',
 expect('X-04 notities blijven buiten de XER-categorieën (de writer schrijft ze)',
   !categoriesOf(xerResult).includes('notes'));
 
+resetProject('Export met meerdere verliezen');
+const combinedTask = store().addTask({ name: 'A\u0001' + 'x'.repeat(300) });
+const combinedCost = store().addResource({ name: 'Vergunning', type: 'COST', description: '', maxUnits: 1 });
+store().updateTask(combinedTask, {
+  notes: [{ id: 'combined-note', text: 'Blijft in IFC', done: false }],
+});
+store().setTaskSplits(combinedTask, [
+  { kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 },
+]);
+store().setProject({ schedulingOptions: { criticalDefinition: { mode: 'totalFloat', thresholdHours: 4 } } });
+for (const format of ['p6', 'mspdi'] as const) {
+  clearNotifications();
+  const result = await store().exportAs(format);
+  const primaryKey = format === 'p6' ? 'notifications.exportP6XmlLoss' : 'notifications.exportDataLoss';
+  const primary = store().ui.notifications.find(n => n.messageKey === primaryKey);
+  expect(`${format} 483: geslaagde export houdt verliesmelding met Lees meer zichtbaar`,
+    result.ok && !!primary?.helpArticleId);
+  const lines = primary?.detailLines ?? [];
+  for (const key of ['notifications.exportSplitsLost', 'notifications.exportInvalidXmlChars',
+    format === 'p6' ? 'notifications.exportP6Truncated' : 'notifications.exportCriticalHoursLost',
+    format === 'p6' ? 'notifications.exportXerLossItem.costResources' : 'notifications.exportCostResourcesLost']) {
+    expect(`${format} 483: ${key} blijft precies één keer in hetzelfde verslag`,
+      lines.filter(line => line.messageKey === key).length === 1);
+    expect(`${format} 483: ${key} geen concurrerende toast`,
+      !store().ui.notifications.some(n => n.messageKey === key));
+  }
+  expect(`${format} 483: de envelope bewaart de notitie-waarschuwing`, categoriesOf(result).includes('notes'));
+  expect(`${format} 483: de onderbrekingstelling blijft behouden`,
+    lines.find(line => line.messageKey === 'notifications.exportSplitsLost')?.params?.count === 1);
+  expect(`${format} 483: de kostenresourcetelling blijft behouden`,
+    lines.find(line => line.messageKey === (format === 'p6'
+      ? 'notifications.exportXerLossItem.costResources' : 'notifications.exportCostResourcesLost'))?.params?.count === 1);
+}
+store().updateTask(combinedTask, { name: 'Schoon', splitGaps: undefined });
+store().removeResource(combinedCost);
+store().setProject({ schedulingOptions: {} });
+await store().exportAs('mspdi');
+const latestLoss = dataLossNotifications()[0];
+expect('483: herhaalde export ververst detailregels en bewaart de hoofdgids',
+  latestLoss?.count === 1 && !!latestLoss.helpArticleId
+  && !latestLoss.detailLines?.some(line => line.messageKey === 'notifications.exportInvalidXmlChars'
+    || line.messageKey === 'notifications.exportCriticalHoursLost'
+    || line.messageKey === 'notifications.exportCostResourcesLost'));
+clearNotifications();
+failNextSave(new DOMException('geannuleerd', 'AbortError'));
+const combinedCancelled = await store().exportAs('p6');
+restoreDownloadSave();
+expect('483: annuleren toont geen gedeeltelijk samengesteld verslag',
+  combinedCancelled.ok && combinedCancelled.cancelled === true && store().ui.notifications.length === 0);
+
+resetProject('Exportadvies opnieuw gebruiken');
+store().addTask({ name: 'Eenvoudige taak' });
+const repeatCost = store().addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+const secondCost = store().addResource({ name: 'Extra leges', type: 'COST', description: '', maxUnits: 1 });
+clearNotifications();
+const adviceKey = 'menu:export.profileHint';
+const adviceReports = () => store().ui.notifications.filter(n =>
+  n.messageKey === adviceKey || n.detailLines?.some(line => line.messageKey === adviceKey));
+const firstExport = await store().exportAs('mspdi');
+const firstAdvice = adviceReports()[0];
+store().removeResource(secondCost);
+const secondExport = await store().exportAs('mspdi');
+expect('483 review: twee exports behouden één advies en één verslag',
+  firstExport.ok && secondExport.ok && adviceReports().length === 1
+  && adviceReports()[0]?.id === firstAdvice?.id && adviceReports()[0]?.count === 1
+  && firstAdvice?.params?.count === 2 && adviceReports()[0]?.params?.count === 1);
+store().removeResource(repeatCost);
+await store().exportAs('mspdi');
+const shortAdvice = adviceReports()[0];
+expect('483 review: na verwijderen van de kostenresource kan het advies de kop worden',
+  adviceReports().length === 1 && shortAdvice?.id === firstAdvice?.id
+  && shortAdvice?.messageKey === adviceKey && !!shortAdvice?.helpArticleId);
+expect('483 review: het vernieuwde verslag zonder details krijgt de gewone leestijd terug',
+  firstAdvice?.durationMs === 15000 && shortAdvice?.durationMs === 5000 && shortAdvice?.detailLines?.length === 0);
+const restoreCost = store().addResource({ name: 'Leges opnieuw', type: 'COST', description: '', maxUnits: 1 });
+await store().exportAs('mspdi');
+const restoredAdvice = adviceReports()[0];
+expect('483 review: nieuwe kop zonder gids erft niet de link van de oude kop',
+  !!restoreCost && adviceReports().length === 1 && restoredAdvice?.id === firstAdvice?.id
+  && restoredAdvice?.messageKey === 'notifications.exportCostResourcesLost' && !restoredAdvice?.helpArticleId
+  && !!restoredAdvice?.detailLines?.find(line => line.messageKey === adviceKey)?.helpArticleId);
+
+resetProject('Export zonder overgebleven verlies');
+const cleanTask = store().addTask({ name: 'Taak' });
+store().updateTask(cleanTask, { notes: [{ id: 'temporary', text: 'Notitie', done: false }] });
+clearNotifications();
+const withNote = await store().exportAs('csv');
+const csvLoss = dataLossNotifications()[0];
+await store().exportAs('mspdi');
+const mspdiLoss = dataLossNotifications().find(n => n.params?.format === 'MSPDI');
+const downloadBefore = store().ui.notifications.filter(n => n.messageKey === 'notifications.savedViaDownload');
+store().updateTask(cleanTask, { notes: [] });
+failNextSave(new DOMException('geannuleerd', 'AbortError'));
+const cancelledCsv = await store().exportAs('csv');
+restoreDownloadSave();
+expect('483 review: annuleren laat het vorige exportverslag staan',
+  cancelledCsv.ok && cancelledCsv.cancelled === true && dataLossNotifications().some(n => n.id === csvLoss?.id) && !!csvLoss);
+const lossFreeCsv = await store().exportAs('csv');
+expect('483 review: verliesloos opnieuw exporteren vervangt het oude CSV-verslag door alleen de downloadbevestiging',
+  withNote.ok && categoriesOf(withNote).includes('notes') && !!csvLoss && lossFreeCsv.ok && lossFreeCsv.warnings.length === 0
+  && !dataLossNotifications().some(n => n.id === csvLoss?.id)
+  && !!mspdiLoss && dataLossNotifications().some(n => n.id === mspdiLoss.id)
+  && downloadBefore.length === 1 && store().ui.notifications.filter(n => n.messageKey === 'notifications.savedViaDownload').length === 1);
+
 // Kostenresource (#815, review punt 1): MSPDI, XER en P6 XML slaan COST over, met een verliesmelding.
 // Een export die de eigen app bij openen verkeerd leest (type 2 ⇒ LABOR, geen <Cost>) mag niet.
 resetProject('Kostenresource export');
@@ -791,15 +899,16 @@ resetProject('Kostenresource export');
     expect(`K-${format}-02 de werkresource staat er wel in`, out.includes('Timmerman'));
     expect(`K-${format}-03 geen bedrag in het bestand`, !out.includes('1250.5') && !out.includes('1250,5'));
     const notes = store().ui.notifications;
-    const lines = notes.flatMap(n => (n.detailLines ?? []).map(line => ({ key: line.messageKey as string, count: line.params?.count })));
+    const lines = notes.flatMap(n => [n, ...(n.detailLines ?? [])])
+      .map(line => ({ key: line.messageKey as string, count: line.params?.count }));
     if (format === 'mspdi') {
-      const notice = notes.find(n => (n.messageKey as string) === 'notifications.exportCostResourcesLost');
-      expect('K-mspdi-04 eigen verliesmelding met het aantal kostenresources', notice?.params?.count === 1);
+      const notice = lines.find(line => line.key === 'notifications.exportCostResourcesLost');
+      expect('K-mspdi-04 verliesmelding met het aantal kostenresources', notice?.count === 1);
     } else {
       const item = lines.find(line => line.key === 'notifications.exportXerLossItem.costResources');
       expect(`K-${format}-04 detailregel costResources met aantal 1`, item?.count === 1);
       expect(`K-${format}-05 geen MSPDI-melding bij ${format}`,
-        !notes.some(n => (n.messageKey as string) === 'notifications.exportCostResourcesLost'));
+        !lines.some(line => line.key === 'notifications.exportCostResourcesLost'));
     }
   }
   // Zonder kostenresource: geen melding (geen vals verlies).
@@ -808,14 +917,16 @@ resetProject('Kostenresource export');
     clearNotifications();
     await store().exportAs(format);
     const notes = store().ui.notifications;
-    const anyCost = notes.some(n => (n.messageKey as string) === 'notifications.exportCostResourcesLost'
-      || (n.detailLines ?? []).some(line => (line.messageKey as string) === 'notifications.exportXerLossItem.costResources'));
+    const anyCost = notes.flatMap(n => [n, ...(n.detailLines ?? [])]).some(line =>
+      (line.messageKey as string) === 'notifications.exportCostResourcesLost'
+      || (line.messageKey as string) === 'notifications.exportXerLossItem.costResources');
     expect(`K-${format}-06 zonder kostenresource geen kostenverlies`, !anyCost);
   }
 }
 
 if (failures.length === 0) {
   console.log(`OK  xer-export-loss: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-export-loss: ${failures.length} afwijking(en) van ${checks}`);

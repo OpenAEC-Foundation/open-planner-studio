@@ -1,8 +1,10 @@
+import { isSummaryTask } from '@/utils/taskHierarchy';
+import { clamp } from '@/utils/collections';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
 import {
   durationCompletionDates, effectiveWorkRule, routeFixedWorkDurationToHours, settleEditedDuration, workRuleApplies,
 } from '@/engine/work/workRuleApply';
-import { validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
+import { isHardPin, validateConstraintPair, withPrimaryConstraint } from '@/engine/scheduler/constraintValidation';
 import { milestoneRefusal, taskMilestoneTransition } from '@/engine/taskMilestoneTransition';
 import { decodeDynamicTaskColumnId } from '@/engine/taskGrid/fieldIds';
 import {
@@ -30,13 +32,17 @@ import type {
   CellEditIntent,
   CellValidationError,
   GridResult,
+  TaskColumnId,
 } from '@/types/taskGrid';
-import { parseDate, parseInstant } from '@/utils/dateUtils';
+import {  parseDate, parseInstant , dayOf } from '@/utils/dateUtils';
 import {
+  conversionNeedsPlacement,
   convertTaskDurationUnit,
   elapsedClockDuration,
   type ParsedTaskDuration,
+  type TaskPlacement,
 } from '@/utils/taskDurationInput';
+import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
 import {
   clearTimephasedDurationWalks,
   clearTimephasedWindow,
@@ -55,12 +61,16 @@ import { isPinnedComplete, isZeroDurationMilestone } from '@/engine/scheduler/du
 import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { isFiniteNumber } from '@/utils/guards';
-import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { applyManualScheduling, isManuallyScheduled, MANUAL_SCHEDULING_REFUSAL_CODES, manualSchedulingRefusal } from '@/utils/manualScheduling';
 import {
   constraintBlockingStart,
   startConstraintAfterEdit,
   type StartConstraintChange,
 } from '@/engine/startEditConstraint';
+
+export const WRITABILITY_CONTROLLER_COLUMN_IDS: ReadonlySet<string> = new Set([
+  'task.isMilestone', 'task.isHammock', 'task.manuallyScheduled', 'task.constraint.type', 'task.constraint2.type',
+]);
 
 const TASK_TYPES: readonly TaskType[] = [
   'CONSTRUCTION', 'INSTALLATION', 'DEMOLITION', 'LOGISTIC', 'ATTENDANCE',
@@ -76,33 +86,29 @@ export interface TaskEditPlanEnvironment {
   projectId: string;
   wbsAutoNumber: boolean;
   statusDate?: string;
-  /** Geplande datums vóór de statusdatumvloer, voor het afleiden van werkelijke datums. */
   plannedDates?: (task: Task) => PlannedProgressDates | undefined;
-  /** De voorlopige plaatsing laat de afmelding aan de voortgangsgroep over. */
   deferDurationCompletion?: boolean;
   calendarIds: ReadonlySet<string>;
   effectiveHoursPerDay: number;
   hourMode: boolean;
-  /** De maatconventie van het effectieve rekenprofiel (`workdayDurationMeasure`): aan in OPS, uit onder
-   *  P6 en MS Project. Een eenheidswissel en een getypt einde tellen een dag zoals de motor. */
   workdayDurationMeasure: boolean;
   effectiveCalendar?: WorkCalendar;
-  /** De kalender waarin een taak met dit `calendarId` rekent (leeg ⇒ projectkalender). */
   calendarFor?: (calendarId: string | undefined) => WorkCalendar;
   customTaskTypeIds?: ReadonlySet<string>;
   activityCodeTypes: readonly ActivityCodeType[];
   customFieldDefs: readonly CustomFieldDef[];
-  /** Werkbehoud bij het herschalen van een contour, afgeleid van de effectieve werkregel
-   *  (`utils/taskDefaults.ts`'s `contourKeepsWork`). Afwezig ⇒ de MSP-afleiding in
-   *  `rescaleTaskContours`. */
   contourKeepsWork?: boolean;
-  /** `Project.defaultWorkRule`, voor de effectieve werkregel van een taak zonder eigen regel. Vast
-   *  werk is altijd urenmaat (B1a): een duur in werkdagen gaat dan naar de urenbron. */
   defaultWorkRule?: WorkRule;
-  /** Wordt de start van DEZE taak door een voorganger bepaald (`predecessorDrivenTaskIds`)? Alleen
-   *  nodig voor een getypte start (kolommen Start/Geplande start); afwezig ⇒ nee. Een getypte start
-   *  wordt dan een beperking "Start niet eerder dan" (`startConstraintAfterEdit`). */
   startDrivenByPredecessor?: boolean;
+  placementOf?: (taskId: string) => TaskPlacement | null | undefined;
+  finishAnchor?: string;
+  manualRow?: ResolvedManualRow;
+  progressFromRow?: boolean;
+}
+
+export interface ResolvedManualRow {
+  edits: CellEditIntent[];
+  measured?: CellEditIntent;
 }
 
 export interface PlannedTaskEdit {
@@ -110,20 +116,15 @@ export interface PlannedTaskEdit {
   changed: boolean;
   timephasedGuidanceLost: boolean;
   scheduleStale: boolean;
-  /** Zette of verzette een getypte start de beperking "Start niet eerder dan"? Afwezig ⇒ nee. De
-   *  transactie meldt het (`startEditNotifications`). */
   startConstraint?: StartConstraintChange;
-  /** Hield een andere constraint een getypte start tegen (`constraintBlockingStart`)? Dan is de start
-   *  niet toegepast en meldt de transactie deze constraint. */
   startBlocked?: TaskConstraint;
+  manualFinish?: string;
 }
 
-/** Bijeffecten van één celwrite die de aanroeper moet kunnen melden. */
 interface CellEditEffects {
-  /** De getypte start zette of verzette de beperking "Start niet eerder dan". */
   startConstraint: boolean;
-  /** Deze constraint hield de getypte start tegen; de start is niet toegepast. */
   startBlocked?: TaskConstraint;
+  manualFinish?: string;
 }
 
 function failure(
@@ -147,11 +148,11 @@ function cloneTaskForEdit(task: Task): Task {
   return {
     ...task,
     time: { ...task.time },
-    activityCodes: task.activityCodes ? { ...task.activityCodes } : undefined,
-    customFields: task.customFields ? { ...task.customFields } : undefined,
-    notes: task.notes ? task.notes.map(note => ({ ...note })) : undefined,
-    constraint: task.constraint ? { ...task.constraint } : undefined,
-    constraint2: task.constraint2 ? { ...task.constraint2 } : undefined,
+    ...(task.activityCodes ? { activityCodes: { ...task.activityCodes } } : {}),
+    ...(task.customFields ? { customFields: { ...task.customFields } } : {}),
+    ...(task.notes ? { notes: task.notes.map(note => ({ ...note })) } : {}),
+    ...(task.constraint ? { constraint: { ...task.constraint } } : {}),
+    ...(task.constraint2 ? { constraint2: { ...task.constraint2 } } : {}),
   };
 }
 
@@ -175,6 +176,7 @@ function expectedRoute(columnId: string): CellEditIntent['route'] | null {
   if (columnId.startsWith('task.constraint') || columnId === 'task.deadline') return 'task-constraint';
   if (columnId === 'task.isHammock') return 'task-hammock';
   if (columnId === 'task.calendarId' || columnId.startsWith('task.time.schedule')
+    || columnId === 'task.manuallyScheduled'
     || columnId === 'task.time.start' || columnId === 'task.time.finish'
     || columnId === 'task.time.durationType' || columnId === 'task.time.durationUnit') return 'task-schedule';
   if (columnId === 'task.name' || columnId === 'task.description' || columnId === 'task.wbsCode'
@@ -186,14 +188,6 @@ function expectedRoute(columnId: string): CellEditIntent['route'] | null {
   return null;
 }
 
-/** Een duurwijziging in het raster (duur-, eenheid-, mijlpaal- en Eindecel): dezelfde gevolgregels
- *  als `taskSlice.updateTask` en de MCP-draft, zie `applyDurationChangeRules` in taskDefaults.ts
- *  (de kern van `settleDurationAftermath`, workRuleApply.ts). `before` is een kopie van de tijd die
- *  de aanroeper vóór de mutatie vastlegde; gemeten met dezelfde uren-per-dag. Het raster meet met
- *  `environment.effectiveHoursPerDay` (bij een urenkalender de afgeleide bandsom); het ingevoerde
- *  einde van een urentaak herleidt `applyOneCellEdit` aan het eind (`reconcileGridInputFinish`).
- *  Een lopende taak houdt haar gedane werk (`settleEditedDuration`); een nieuwe duur
- *  korter dan dat werk is een celfout (`durationBelowDoneWork`). */
 function finishDurationEdit(
   task: Task,
   before: TaskTime,
@@ -202,8 +196,6 @@ function finishDurationEdit(
 ): GridResult<boolean, readonly CellValidationError[]> {
   const hoursPerDay = environment.effectiveHoursPerDay;
   const usableHours = Number.isFinite(hoursPerDay) && hoursPerDay > 0;
-  // B1a: vast werk is altijd urenmaat. Een duur in werkdagen ("5d", een kaal getal op een oude
-  // dagtaak, een nieuw einde) gaat eerst naar de urenbron; de nazorg hieronder rekent dan in minuten.
   routeFixedWorkDurationToHours(task, before, task.time, environment.defaultWorkRule, hoursPerDay);
   const duration = settleEditedDuration(task, before, hoursPerDay, {
     statusDate: environment.statusDate,
@@ -212,6 +204,7 @@ function finishDurationEdit(
     rescaleContours: usableHours,
     keepWork: environment.contourKeepsWork,
     deferCompletion: environment.deferDurationCompletion,
+    progressGiven: environment.progressFromRow,
   });
   if (duration.progress?.refused) {
     return failure('durationBelowDoneWork', edit);
@@ -219,29 +212,20 @@ function finishDurationEdit(
   return { ok: true, value: duration.timephasedLost };
 }
 
-/**
- * Invalidatie van nivelleergaten. De ROUTES
- * waarvan een celwrite de tijdbasis van de taak verzet — en dus een door de nivelleerder ingevoegde
- * pauzedag ongeldig maakt. Dit is de gridtegenhanger van `taskTriggerChanges(...).levelingGaps`
- * (taskDefaults.ts); het grid schrijft niet via `updateTask`, dus het heeft een eigen poort nodig.
- * Net als daar vuurt hij alleen bij een echte waardewijziging (zie `applyOneCellEdit`).
- *
- * Bewust NIET compleet gelijk aan de `scheduleStale`-lijst in `applyOneCellEdit`: `task.priority` zit
- * daar wél in (nivelleren gebruikt prioriteit als invoer) maar verzet geen enkele datum van de taak
- * zelf, dus een bestaand gat blijft daar geldig.
- */
 const LEVELING_GAP_ROUTES: ReadonlySet<CellEditIntent['route']> = new Set([
   'task-schedule', 'task-progress', 'task-milestone', 'task-constraint', 'task-hammock',
 ]);
 
-/** De solve schrijft `scheduleFinish` niet terug, dus de
- *  gridbewerking houdt het ingevoerde einde van een niet-gestarte urentaak zelf coherent — dezelfde
- *  regel als `taskSlice.updateTask`, zie `reconcileHourInputFinish` (taskDefaults.ts). `calendarFor`
- *  levert de kalender NA de bewerking (een kalenderkolom-edit verandert die); zonder valt hij terug op
- *  de effectieve kalender van vóór de bewerking. */
 function reconcileGridInputFinish(before: Task, next: Task, environment: TaskEditPlanEnvironment): void {
+  if (isManuallyScheduled(next)) return;
   const calendar = environment.calendarFor?.(next.calendarId) ?? environment.effectiveCalendar;
-  if (calendar) reconcileHourInputFinish(next, hourInputFinishBasis(before), calendar);
+  if (calendar) {
+    reconcileHourInputFinish(next, hourInputFinishBasis(before), calendar, environment.workdayDurationMeasure === true);
+  }
+}
+
+function isSchedulingModeEdit(edit: CellEditIntent): boolean {
+  return String(edit.columnId) === 'task.manuallyScheduled';
 }
 
 function clearScheduleGuidance(task: Task, clearFrozenWalks: boolean): boolean {
@@ -290,8 +274,6 @@ function applyTaskField(
     if (!optionalString(edit.value)) return failure('color', edit);
     task.color = edit.value;
   } else if (id === 'task.workRule') {
-    // Werkregel: het VELD; de driehoekstap (restwerk vastleggen onder een
-    // werkbeschermende regel) doet `gridTransaction.ts` ná het plan, met de toewijzingen erbij.
     if (edit.value === undefined || edit.value === '') delete task.workRule;
     else if (typeof edit.value === 'string' && (WORK_RULES as readonly string[]).includes(edit.value)) task.workRule = edit.value as WorkRule;
     else return failure('enum', edit);
@@ -308,8 +290,6 @@ function applyTaskField(
   return { ok: true, value: undefined };
 }
 
-/** Zet een expliciete duur (dagen of werkminuten) met alle bijeffecten van een duurwijziging —
- *  de ene weg voor de Duur-kolom en voor een nieuw Einde van een automatisch geplande taak. */
 function applyParsedDuration(
   task: Task,
   parsed: ParsedTaskDuration,
@@ -317,8 +297,6 @@ function applyParsedDuration(
   environment: TaskEditPlanEnvironment,
   timeBefore: TaskTime,
 ): GridResult<boolean, readonly CellValidationError[]> {
-  // Deze functie schrijft de drie duurvelden altijd; of dat een duurWIJZIGING is, beslist dezelfde
-  // waardevergelijking als store en MCP (`taskTriggerChanges`).
   const before: TaskTriggerFields = { ...task, time: { ...task.time } };
   if (parsed.unit === 'hours') {
     if (!isFiniteNumber(parsed.durationMinutes) || parsed.durationMinutes < 0) return failure('duration', edit);
@@ -329,7 +307,6 @@ function applyParsedDuration(
     task.time.durationMinutes = parsed.durationMinutes;
     task.time.scheduleDuration = parsed.durationMinutes / (environment.effectiveHoursPerDay * 60);
   } else {
-    // De dagenmaat mag een breuk hebben (spec "alleen uren" §3.2, B1).
     if (!isFiniteNumber(parsed.scheduleDuration) || parsed.scheduleDuration < 0) return failure('duration', edit);
     task.time.durationUnit = 'days';
     task.time.scheduleDuration = parsed.scheduleDuration;
@@ -339,18 +316,99 @@ function applyParsedDuration(
   return finishDurationEdit(task, timeBefore, environment, edit);
 }
 
-/**
- * De duur waarmee een automatisch geplande taak op `finish` eindigt, gerekend vanaf de GETOONDE
- * start: de omkering van `CPMSolver.addDuration`, dezelfde telling als de rechterrand-sleep in de
- * Gantt (`useBarDrag`). Dagtaak in de dagenmaat (`taskCountsInWorkdays`, OPS-profiel): werkdagen met
- * hun deel (`measuredWorkdaysBetween`). Dagtaak onder P6/MSP: de werkminuten gedeeld door de werktijd
- * per dag, want de motor telt daar dagen × werktijd per dag (`CPMSolver.workMinutesOf`). Een oude taak
- * met alleen datums telt inclusieve werkdagen (`workDaysBetween`, minimaal één). Urentaak: werkminuten
- * in de effectieve uurbanden van de taakkalender (`calendarForEngine`, zoals de solver). De eenheid van
- * de taak blijft wat hij was.
- */
-function durationForShownFinish(
+function manualDurationForFinish(
   task: Task,
+  finish: string,
+  calendar: WorkCalendar,
+  measure: Pick<TaskEditPlanEnvironment, 'workdayDurationMeasure'>,
+): { ok: true; value: ParsedTaskDuration } | { ok: false; code: string } {
+  const start = parseInstant(task.time.scheduleStart);
+  const end = parseInstant(finish);
+  if (!(end.getTime() >= start.getTime())) return { ok: false, code: 'finishBeforeStart' };
+  if (task.time.durationType === 'ELAPSEDTIME') {
+    const clock = elapsedClockDuration(task, Math.round((end.getTime() - start.getTime()) / 60_000));
+    return clock ? { ok: true, value: clock } : { ok: false, code: 'duration' };
+  }
+  if (end.getTime() > start.getTime()) {
+    const measured = durationForFinish(task, task.time.scheduleStart, finish, calendar, measure);
+    if (measured.ok || measured.code !== 'finishBeforeStart') return measured;
+  }
+  return task.time.durationUnit === 'hours'
+    ? { ok: true, value: { unit: 'hours', durationMinutes: 0, explicitUnit: true } }
+    : { ok: true, value: { unit: 'days', scheduleDuration: 0, explicitUnit: true } };
+}
+
+const MANUAL_FINISH_COLUMNS: ReadonlySet<string> = new Set(['task.time.finish', 'task.time.scheduleFinish']);
+
+function isManualFinishEdit(edit: CellEditIntent): boolean {
+  return MANUAL_FINISH_COLUMNS.has(String(edit.columnId));
+}
+
+function shownFinishOfColumn(task: Task, edit: CellEditIntent): string {
+  return String(edit.columnId) === 'task.time.finish' ? shownFinish(task) : task.time.scheduleFinish;
+}
+
+const MOVES_MANUAL_FINISH: ReadonlySet<string> = new Set([
+  'task.time.start', 'task.time.scheduleStart', 'task.time.scheduleDuration', 'task.time.durationType', 'task.calendarId',
+]);
+
+export function movesManualFinish(columnId: string): boolean {
+  return MOVES_MANUAL_FINISH.has(columnId);
+}
+
+export function manualModeOf(edit: CellEditIntent): boolean | null {
+  return optionalBoolean(edit.value) ? edit.value === true : null;
+}
+
+function reopensTask(edit: CellEditIntent): boolean {
+  const id = String(edit.columnId);
+  return edit.route === 'task-progress' && (
+    (id === 'task.time.completion' && isFiniteNumber(edit.value) && edit.value < 1)
+    || (id === 'task.time.actualFinish' && (edit.value === undefined || edit.value === '')));
+}
+
+export function resolveManualRow(before: Task, edits: readonly CellEditIntent[]): ResolvedManualRow {
+  const mode = edits.filter(edit => String(edit.columnId) === 'task.manuallyScheduled' && manualModeOf(edit) !== null).pop();
+  const manual = mode ? manualModeOf(mode) === true : isManuallyScheduled(before);
+  const complete = !!before.time.actualFinish || isPinnedComplete(before.time);
+  if (!manual || (complete && !edits.some(reopensTask))) return { edits: [...edits] };
+  const finishes = edits.filter(edit => isManualFinishEdit(edit) && typeof edit.value === 'string');
+  if (finishes.length === 0) return { edits: [...edits] };
+  const changing = finishes.filter(edit => edit.value !== shownFinishOfColumn(before, edit));
+  const measured = changing.length > 0 ? changing[changing.length - 1]
+    : edits.some(edit => movesManualFinish(String(edit.columnId))) ? finishes[finishes.length - 1] : undefined;
+  const rest = edits.filter(edit => !finishes.includes(edit)
+    && !(measured && (String(edit.columnId) === 'task.time.scheduleDuration' || edit.route === 'task-progress')));
+  return measured
+    ? { edits: [...rest, measured, ...edits.filter(edit => edit.route === 'task-progress')], measured }
+    : { edits: rest };
+}
+
+function applyManualFinish(
+  task: Task,
+  edit: CellEditIntent,
+  environment: TaskEditPlanEnvironment,
+  effects: CellEditEffects,
+  timeBefore: TaskTime,
+): GridResult<boolean, readonly CellValidationError[]> {
+  if (!optionalString(edit.value)) return failure('date', edit);
+  if (edit.value === undefined) return failure('required', edit);
+  const finish = edit.value;
+  if (isZeroDurationMilestone(task) || (task.splitGaps?.length ?? 0) > 0) return failure('finishFromDuration', edit);
+  if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
+  const duration = manualDurationForFinish(task, finish, environment.effectiveCalendar, environment);
+  if (!duration.ok) return failure(duration.code, edit);
+  const measured = applyParsedDuration(task, duration.value, edit, environment, timeBefore);
+  if (!measured.ok) return measured;
+  const lost = task.time.scheduleFinish !== finish && clearScheduleGuidance(task, true);
+  task.time.scheduleFinish = finish;
+  effects.manualFinish = finish;
+  return { ok: true, value: measured.value || lost };
+}
+
+function durationForFinish(
+  task: Task,
+  startIso: string,
   finish: string,
   calendar: WorkCalendar,
   measure: Pick<TaskEditPlanEnvironment, 'workdayDurationMeasure'>,
@@ -358,16 +416,11 @@ function durationForShownFinish(
   if (task.time.durationUnit === 'hours') {
     const engine = new CalendarEngine(calendarForEngine(calendar));
     if (!engine.isHourMode) return { ok: false, code: 'calendarHours' };
-    const start = parseInstant(shownStart(task));
+    const start = parseInstant(startIso);
     const end = parseInstant(finish);
     if (!(end.getTime() > start.getTime())) return { ok: false, code: 'finishBeforeStart' };
     return { ok: true, value: { unit: 'hours', durationMinutes: engine.workMinutesBetween(start, end), explicitUnit: true } };
   }
-  // Dagtaak met momenten (sinds F2 elke taak). In de dagenmaat: de werkdagen met hun deel tussen start
-  // en einde (`measuredWorkdaysBetween`, dezelfde telling als de motor, §3.14). Een einde op het
-  // blokeinde van een werkdag telt die dag dus heel; een einde om 12:00 een halve dag. Onder P6/MSP:
-  // werkminuten ÷ (werktijd per dag × 60), zodat de motor precies die werkminuten terugrekent.
-  const startIso = shownStart(task);
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (engine.isHourMode && startIso.includes('T') && finish.includes('T')) {
     const start = parseInstant(startIso);
@@ -382,22 +435,13 @@ function durationForShownFinish(
     if (!(days > 0)) return { ok: false, code: 'finishBeforeStart' };
     return { ok: true, value: { unit: 'days', scheduleDuration: Number(days.toFixed(6)), explicitUnit: true } };
   }
-  const start = parseDate(startIso.slice(0, 10));
-  const end = parseDate(finish.slice(0, 10));
+  const start = parseDate(dayOf(startIso));
+  const end = parseDate(dayOf(finish));
   if (!(end.getTime() >= start.getTime())) return { ok: false, code: 'finishBeforeStart' };
   const days = new CalendarEngine(calendar).workDaysBetween(start, end);
   return { ok: true, value: { unit: 'days', scheduleDuration: Math.max(1, days), explicitUnit: true } };
 }
 
-/**
- * Een getypte start (Tabel-kolom Start of Geplande start): het nieuwe anker, en op een taak waarvan
- * een voorganger de start bepaalt de beperking "Start niet eerder dan" (`startConstraintAfterEdit`,
- * dezelfde regel als paneel, Taak bewerken en Gantt-sleep). Zonder die beperking springt de taak na
- * herberekenen stil terug achter haar voorganger: de solver leest het anker alleen voor een taak
- * zónder voorganger.
- * Houdt een andere constraint de start tegen (`constraintBlockingStart`), dan verandert er niets —
- * ook geen dood anker — en meldt de transactie die constraint.
- */
 function applyTypedStart(
   task: Task,
   start: string,
@@ -442,36 +486,25 @@ function applyScheduleEdit(
     if (edit.value !== 'days' && edit.value !== 'hours') return failure('enum', edit);
     const target = edit.value as TaskDurationUnit;
     if (target === task.time.durationUnit) return { ok: true, value: false };
-    // B1a: geen invoer maakt een taak onder vast werk dagenmaat (spec §3.12, B8).
     if (target === 'days' && workRuleApplies(task)
       && effectiveWorkRule(task, environment.defaultWorkRule) === 'FIXED_WORK') return failure('fixedWorkIsHours', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
-    const proposal = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment);
-    if (!proposal) return failure('durationConversionNotExact', edit);
-    task.time.durationUnit = proposal.unit;
-    if (proposal.unit === 'days') {
-      task.time.scheduleDuration = proposal.scheduleDuration ?? 0;
-      task.time.durationMinutes = undefined;
-    } else {
-      if (!Number.isFinite(environment.effectiveHoursPerDay) || environment.effectiveHoursPerDay <= 0) {
-        return failure('calendarHours', edit);
-      }
-      const minutes = proposal.durationMinutes ?? 0;
-      task.time.durationMinutes = minutes;
-      task.time.scheduleDuration = minutes / (environment.effectiveHoursPerDay * 60);
+    if (target === 'hours' && !(Number.isFinite(environment.effectiveHoursPerDay) && environment.effectiveHoursPerDay > 0)) {
+      return failure('calendarHours', edit);
     }
-    const finished = finishDurationEdit(task, timeBefore, environment, edit);
-    if (!finished.ok) return finished;
-    lost = finished.value;
+    const placement = environment.placementOf?.(task.id);
+    if (placement === null && conversionNeedsPlacement(task, environment.effectiveCalendar, environment)) {
+      return failure('durationConversionNeedsCalculation', edit);
+    }
+    const conversion = convertTaskDurationUnit(task, target, environment.effectiveCalendar, environment, placement ?? undefined);
+    if (!conversion) return failure('durationConversionNotExact', edit);
+    lost = applyTaskUnitConversion(task, conversion, environment.calendarFor?.(task.calendarId) ?? environment.effectiveCalendar);
   } else if (id === 'task.time.scheduleDuration') {
     if (edit.value && typeof edit.value === 'object' && 'unit' in edit.value) {
       return applyParsedDuration(task, edit.value as ParsedTaskDuration, edit, environment, timeBefore);
     }
     if (!isFiniteNumber(edit.value) || edit.value < 0) return failure('duration', edit);
     if (task.isHammock) return failure('readOnly', edit);
-    // Kalendertijd: het getal zijn klokminuten (de Duur-kolom leest een dag dan als 24 u). Als
-    // expliciete duur, anders deelt de regel hieronder ze door de WERKtijd per dag en wordt "1d 0u"
-    // drie kalenderdagen.
     if (task.time.durationType === 'ELAPSEDTIME') {
       const clock = elapsedClockDuration(task, edit.value);
       if (!clock) return failure('duration', edit);
@@ -480,8 +513,6 @@ function applyScheduleEdit(
     const hoursPerDay = environment.effectiveHoursPerDay;
     if (!Number.isFinite(hoursPerDay) || hoursPerDay <= 0) return failure('calendarHours', edit);
     const days = edit.value / (hoursPerDay * 60);
-    // Een urenmaat-taak houdt haar minutenbron, ook op een kalender zonder eigen werkblokken: anders
-    // bleef er een urentaak zonder `durationMinutes` over ("Ongeldige urenduur").
     const writeMinutes = minuteAxis(task, environment);
     if (task.time.scheduleDuration !== days
       || (writeMinutes ? task.time.durationMinutes !== edit.value : task.time.durationMinutes !== undefined)) {
@@ -493,56 +524,55 @@ function applyScheduleEdit(
       lost = finished.value;
     }
   } else if (id === 'task.time.start') {
-    // De GETOONDE start (Tabel-kolom Start): dezelfde regel als paneel en Taak bewerken — er
-    // verandert alleen iets bij een echte wijziging (`startAnchorAfterEdit`). Ook als het anker al op
-    // die datum stond: de beperking kan dan nog ontbreken.
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
-    // Ongewijzigd teruggetypt: niets. Anders staat de start van een gestarte taak vast — de
-    // kolom is daar al alleen-lezen; dit vangt elke route die de kolomgrens niet kent.
     if (edit.value === shownStart(task)) return { ok: true, value: false };
     if (startIsActual(task)) return failure('startIsActual', edit);
     const anchor = startAnchorAfterEdit(task, edit.value);
     if (anchor !== undefined) lost = applyTypedStart(task, anchor, environment, effects);
-  } else if (id === 'task.time.finish') {
+  } else if (edit === environment.manualRow?.measured) {
+    return applyManualFinish(task, edit, environment, effects, timeBefore);
+  } else if (id === 'task.time.finish' && !isManuallyScheduled(task)) {
     if (!optionalString(edit.value)) return failure('date', edit);
     if (edit.value === undefined) return failure('required', edit);
-    // Ongewijzigd teruggetypt: niets verzetten (geen duur afronden, geen tijdfasering wissen).
-    if (edit.value === shownFinish(task)) return { ok: true, value: false };
-    // Het einde van een voltooide taak is haar werkelijke einde — ook bij een handmatig geplande taak
-    // (anders veranderde alleen het onzichtbare `scheduleFinish`).
+    const typedStart = environment.finishAnchor;
+    if (typedStart === undefined && edit.value === shownFinish(task)) return { ok: true, value: false };
     if (finishIsActual(task)) return failure('finishIsActual', edit);
-    if (edit.value.slice(0, 10) < shownStart(task).slice(0, 10)) return failure('finishBeforeStart', edit);
-    if (isManuallyScheduled(task)) {
-      // Een handmatig geplande taak eindigt op haar ingevoerde einde (`CPMSolver.forwardPass`).
-      if (task.time.scheduleFinish !== edit.value) {
-        task.time.scheduleFinish = edit.value;
-        lost = clearScheduleGuidance(task, true);
-      }
-      return { ok: true, value: lost };
-    }
-    // Automatisch gepland: het einde volgt uit start + duur, dus een nieuw einde is een nieuwe duur.
-    // Het ingevoerde einde (`scheduleFinish`) blijft bewust ongemoeid: dat is invoer, geen afgeleide
-    // van de berekende planning.
+    const start = typedStart ?? shownStart(task);
+    if (dayOf(edit.value) < dayOf(start)) return failure('finishBeforeStart', edit);
     if (isPinnedComplete(task.time)) return failure('finishIsActual', edit);
     if (isZeroDurationMilestone(task) || task.time.durationType === 'ELAPSEDTIME'
       || (task.splitGaps?.length ?? 0) > 0) return failure('finishFromDuration', edit);
     if (!environment.effectiveCalendar) return failure('calendarNotFound', edit);
-    const duration = durationForShownFinish(task, edit.value, environment.effectiveCalendar, environment);
+    const duration = durationForFinish(task, start, edit.value, environment.effectiveCalendar, environment);
     if (!duration.ok) return failure(duration.code, edit);
     return applyParsedDuration(task, duration.value, edit, environment, timeBefore);
+  } else if (id === 'task.time.finish') {
+    if (!optionalString(edit.value)) return failure('date', edit);
+    if (edit.value === undefined) return failure('required', edit);
+    if (finishIsActual(task)) return failure('finishIsActual', edit);
+    if (task.time.scheduleFinish !== edit.value) {
+      task.time.scheduleFinish = edit.value;
+      lost = clearScheduleGuidance(task, true);
+    }
   } else if (id === 'task.time.scheduleStart' || id === 'task.time.scheduleFinish') {
     if (!optionalString(edit.value)) return failure('date', edit);
     const key = id === 'task.time.scheduleStart' ? 'scheduleStart' : 'scheduleFinish';
     if (edit.value === undefined) return failure('required', edit);
     if (task.time[key] !== edit.value) {
-      // Geplande start is óók een getypte start: dezelfde regel als de kolom Start.
       if (key === 'scheduleStart') lost = applyTypedStart(task, edit.value, environment, effects);
       else {
         task.time[key] = edit.value;
         lost = clearScheduleGuidance(task, true);
       }
     }
+  } else if (id === 'task.manuallyScheduled') {
+    const manual = manualModeOf(edit);
+    if (manual === null) return failure('boolean', edit);
+    const refusal = manualSchedulingRefusal(task, manual);
+    if (refusal) return failure(MANUAL_SCHEDULING_REFUSAL_CODES[refusal], edit);
+    applyManualScheduling(task, manual);
+    return { ok: true, value: false };
   } else if (id === 'task.calendarId') {
     if (!optionalString(edit.value)) return failure('calendar', edit);
     if (edit.value !== undefined && !environment.calendarIds.has(edit.value)) {
@@ -569,9 +599,7 @@ function applyMilestoneEdit(
   if (id === 'task.isMilestone') {
     if (typeof edit.value !== 'boolean') return failure('boolean', edit);
     if (task.isMilestone !== edit.value) {
-      // Gedeelde "wordt mijlpaal"-regel: een fase wordt geen ruit. Toewijzingen toetst
-      // het raster na afloop over de hele transactie (`planTaskAssignmentSet`), daarom hier `false`.
-      if (edit.value && milestoneRefusal({ hasChildren: task.childIds.length > 0, hasAssignments: false })) {
+      if (edit.value && milestoneRefusal({ hasChildren: isSummaryTask(task), hasAssignments: false })) {
         return failure('milestoneUnavailable', edit);
       }
       const transition = taskMilestoneTransition(task, edit.value);
@@ -596,8 +624,6 @@ function applyMilestoneEdit(
   } else {
     return failure('plannerNotAvailable', edit);
   }
-  // Mijlpaal aan ⇒ duur 0: een duurwijziging, dus dezelfde gevolgregels als de duurcel. (Uitzetten
-  // verzint geen duur, zie `taskMilestoneTransition`, en raakt de tijdbasis dan niet.)
   return scheduleChanged ? finishDurationEdit(task, timeBefore, environment, edit) : { ok: true, value: false };
 }
 
@@ -614,28 +640,20 @@ function applyStatus(
     fillMissingActualStart(task, statusDate, calendar);
   } else {
     task.time.completion = 1;
-    // Zelfde regel als setTaskProgress en de completion-cel: zonder actualStart geldt de eigen
-    // geplande start, niet AS = AF (dan kromp de voltooide balk tot zijn laatste dag).
     fillMissingActualStart(task, statusDate, calendar, planned);
   }
 }
 
-/** Rekent deze taak in minuten? In uurmodus, of als de taak zelf urenmaat is: dan is `durationMinutes`
- *  haar bron, ook op een kalender zonder eigen werkblokken (bv. vast werk, B1a). */
 function minuteAxis(task: Task, environment: TaskEditPlanEnvironment): boolean {
   return environment.hourMode || task.time.durationUnit === 'hours';
 }
 
-/** Voortgang die een ingevoerde actuele (`remaining` onwaar) of resterende duur in minuten
- *  impliceert, op de as van de taak: minuten op de minutenas ({@link minuteAxis}), werkdagen anders.
- *  Zonder duur (of met een onbruikbaar totaal) telt de taak als voltooid. */
 function completionFromDuration(
   task: Task,
   minutes: number,
   remaining: boolean,
   environment: TaskEditPlanEnvironment,
 ): number {
-  // Bij kalendertijd is een dag 24 klokuren (`durationHoursPerDay`), zoals bij het lezen van de invoer.
   const hoursPerDay = durationHoursPerDay(task, environment.effectiveHoursPerDay);
   const inMinutes = minuteAxis(task, environment);
   const total = inMinutes
@@ -643,13 +661,9 @@ function completionFromDuration(
     : task.time.scheduleDuration;
   if (!(total > 0)) return 1;
   const own = (inMinutes ? minutes : minutes / (hoursPerDay * 60)) / total;
-  return Math.max(0, Math.min(1, remaining ? 1 - own : own));
+  return clamp(remaining ? 1 - own : own, 0, 1);
 }
 
-/** Een ingevoerde resterende duur (minuten, of gewist) in dagen; `remainingMinutes` alleen op de
- *  minutenas ({@link minuteAxis}): bij een urentaak is dat de bron van de rest (spec §3.5). Bij
- *  kalendertijd zijn de minuten klokminuten en de dagen kalenderdagen (24 u per dag,
- *  `durationHoursPerDay`, dezelfde factor als `parseTaskDuration` bij het lezen). */
 function writeRemaining(task: Task, minutes: number | undefined, environment: TaskEditPlanEnvironment): void {
   task.time.remainingTime = minutes === undefined ? undefined : minutes / (durationHoursPerDay(task, environment.effectiveHoursPerDay) * 60);
   task.time.remainingMinutes = minuteAxis(task, environment) && minutes !== undefined ? minutes : undefined;
@@ -722,6 +736,54 @@ function applyProgressEdit(
   return { ok: true, value: undefined };
 }
 
+function applyHammockChoice(task: Task, hammock: boolean): boolean {
+  if (hammock && (task.isMilestone || task.childIds.length > 0)) return false;
+  task.isHammock = hammock || undefined;
+  if (hammock) applyManualScheduling(task, false);
+  return true;
+}
+
+export interface WritabilityControllerEdit {
+  columnId: TaskColumnId;
+  value: unknown;
+}
+
+function withWritabilityControllerEdit(task: Task, edit: WritabilityControllerEdit): Task | null {
+  const next = cloneTaskForEdit(task);
+  const id = String(edit.columnId);
+  if (id === 'task.isMilestone') {
+    if (typeof edit.value !== 'boolean' || task.isMilestone === edit.value) return null;
+    if (edit.value && milestoneRefusal({ hasChildren: isSummaryTask(task), hasAssignments: false })) return null;
+    const { time, ...fields } = taskMilestoneTransition(task, edit.value);
+    Object.assign(next, fields);
+    if (time) next.time = time;
+    return next;
+  }
+  if (id === 'task.isHammock') return typeof edit.value === 'boolean' && applyHammockChoice(next, edit.value) ? next : null;
+  if (id === 'task.manuallyScheduled') {
+    if (!optionalBoolean(edit.value) || manualSchedulingRefusal(task, edit.value === true)) return null;
+    applyManualScheduling(next, edit.value === true);
+    return next;
+  }
+  if (id === 'task.constraint.type' || id === 'task.constraint2.type') {
+    const intent: CellEditIntent = {
+      kind: 'cell-edit', taskId: task.id, columnId: edit.columnId, route: 'task-constraint', value: edit.value,
+    };
+    return nextConstraintType(next, intent, id === 'task.constraint2.type').ok ? next : null;
+  }
+  return null;
+}
+
+export function writabilityControllerStates(task: Task, edits: readonly WritabilityControllerEdit[]): Task[] {
+  const isConstraint = (edit: WritabilityControllerEdit) => String(edit.columnId).startsWith('task.constraint');
+  const states = [task];
+  for (const edit of [...edits.filter(edit => !isConstraint(edit)), ...edits.filter(isConstraint)]) {
+    const next = withWritabilityControllerEdit(states[states.length - 1], edit);
+    if (next) states.push(next);
+  }
+  return states;
+}
+
 function nextConstraintType(
   task: Task,
   edit: CellEditIntent,
@@ -737,8 +799,6 @@ function nextConstraintType(
       ? undefined
       : { type: value, date: task.constraint2?.date ?? task.time.scheduleStart };
   } else {
-    // Gedeelde canonicalisatie met paneel en MCP (`withPrimaryConstraint`): ASAP/leeg wist beide,
-    // ALAP wist de secundaire; de paartoets volgt in `applyConstraintEdit`.
     const hard = value === 'MSO' || value === 'MFO' ? task.constraint?.hard : undefined;
     const next = value === undefined
       ? undefined
@@ -850,15 +910,10 @@ function applyProgressEdits(
   const desiredStatus = statusEdit?.value as TaskStatus | undefined;
   let desiredActualStart = actualStartEdit ? (actualStartEdit.value as string | undefined) || undefined : task.time.actualStart;
   let desiredActualFinish = actualFinishEdit ? (actualFinishEdit.value as string | undefined) || undefined : task.time.actualFinish;
-  // Een gewiste Actual Finish heropent een voltooide taak, net als bij een enkele celwrite — tenzij
-  // dezelfde rij zelf een voortgang of status opgeeft. Anders zette `applyProgressInvariants` de
-  // einddatum bij completion 1 meteen terug en deed het wissen niets.
   if (actualFinishEdit && !desiredActualFinish && desiredCompletion === undefined
     && desiredStatus === undefined && task.time.completion >= 1) {
     desiredCompletion = 0;
   }
-  // Niet meegeschreven actuals zijn geen expliciete gewenste invoer. Een completion/status-write
-  // moet ze in een brede paste precies zo kunnen canonicaliseren als bij een enkelvoudige edit.
   if (!actualFinishEdit && ((desiredCompletion !== undefined && desiredCompletion < 1)
     || desiredStatus === 'STARTED' || desiredStatus === 'NOT_STARTED')) {
     desiredActualFinish = undefined;
@@ -917,7 +972,6 @@ function applyProgressEdits(
   const planned = afterDuration ?? (completionEdit || desiredCompletion === 1
     ? datesForProgress(task, task.time.completion, environment.plannedDates)
     : undefined);
-  // Een opgegeven start blijft staan. Een afgeleide start kan hoogstens op het einde vallen.
   if ((desiredCompletion ?? 0) > 0 || desiredStatus === 'STARTED') {
     fillMissingActualStart(task, environment.statusDate, calendar, planned);
   }
@@ -966,22 +1020,10 @@ function validCustomFieldValue(def: CustomFieldDef, value: unknown): boolean {
   return isFiniteNumber(value);
 }
 
-/**
- * Plant één reeds door de descriptor geparseerde celwrite tegen een losstaande taakkopie.
- * De invoertaak blijft byte-voor-byte ongemoeid; de transactie publiceert de uitkomst pas nadat
- * alle intents in dezelfde geïsoleerde draft geldig zijn bevonden.
- */
-/** Alles wat één celwrite oplevert, BEHALVE `changed` — die vergelijking is een volledige
- * `JSON.stringify(task)` van beide kanten en dus verreweg de duurste stap hier. Losgetrokken van
- * `planTaskCellEdit` omdat `planTaskCellEdits` (meervoud) deze functie per deelwrite in een lus
- * aanroept zonder ooit naar `changed` te kijken (zie daar) — een tussentijdse `changed`-berekening
- * is daar de dominante kost bij een bulk-plak (2.000 taken × 27 kolommen). `planTaskCellEdit` blijft
- * voor externe aanroepers de volledige vorm — inclusief `changed` — leveren. */
 function applyOneCellEdit(
   task: Task,
   edit: CellEditIntent,
   environment: TaskEditPlanEnvironment,
-  /** `false` in `planTaskCellEdits`: die houdt het einde één keer voor de hele groep coherent. */
   reconcileFinish = true,
 ): GridResult<
   Omit<PlannedTaskEdit, 'changed' | 'startConstraint'> & { startConstraintTouched: boolean },
@@ -1010,21 +1052,12 @@ function applyOneCellEdit(
   else if (edit.route === 'task-constraint') result = applyConstraintEdit(next, edit);
   else if (edit.route === 'task-hammock') {
     if (typeof edit.value !== 'boolean') result = failure('boolean', edit);
-    else if (edit.value && (next.isMilestone || next.childIds.length > 0)) {
-      result = failure('hammockUnavailable', edit);
-    } else {
-      next.isHammock = edit.value || undefined;
-      result = { ok: true, value: undefined };
-    }
+    else if (!applyHammockChoice(next, edit.value)) result = failure('hammockUnavailable', edit);
+    else result = { ok: true, value: undefined };
   } else result = applyDynamicEdit(next, edit, environment);
   if (!result.ok) return result;
   if (edit.route === 'task-progress') rememberProgressBeforeRecalculation(task, next);
-  // Nivelleergaten — zie `LEVELING_GAP_ROUTES`. Ná de faalpoort: een geweigerde write laat `next`
-  // weg. De ROUTE
-  // bepaalt welke velden meetellen (ongewijzigd); WANNEER is een echte waardewijziging, met dezelfde
-  // structurele vergelijking als store en MCP (`sameValue`): een celwrite die de taak niet veranderde
-  // — dezelfde waarde teruggeschreven — laat een nivelleergat staan.
-  if (LEVELING_GAP_ROUTES.has(edit.route) && !sameValue(task, next)) clearLevelingGaps(next);
+  if (LEVELING_GAP_ROUTES.has(edit.route) && !isSchedulingModeEdit(edit) && !sameValue(task, next)) clearLevelingGaps(next);
   if (reconcileFinish) reconcileGridInputFinish(task, next, environment);
   const scheduleStale = edit.route === 'task-schedule'
     || edit.route === 'task-progress'
@@ -1037,12 +1070,11 @@ function applyOneCellEdit(
     value: {
       task: next, timephasedGuidanceLost, scheduleStale,
       startConstraintTouched: effects.startConstraint, startBlocked: effects.startBlocked,
+      ...(effects.manualFinish !== undefined ? { manualFinish: effects.manualFinish } : {}),
     },
   };
 }
 
-/** `created` of `updated`, gezien vanaf de taak VÓÓR de hele bewerking: ook als twee startkolommen in
- *  één rij de beperking eerst zetten en dan verzetten, telt voor de gebruiker alleen het netto. */
 function startConstraintChangeOf(before: Task, touched: boolean): StartConstraintChange | undefined {
   if (!touched) return undefined;
   return before.constraint?.type === 'SNET' ? 'updated' : 'created';
@@ -1053,7 +1085,11 @@ export function planTaskCellEdit(
   edit: CellEditIntent,
   environment: TaskEditPlanEnvironment,
 ): GridResult<PlannedTaskEdit, readonly CellValidationError[]> {
-  const applied = applyOneCellEdit(task, edit, environment);
+  const manualRow = environment.manualRow ?? resolveManualRow(task, [edit]);
+  if (manualRow.edits.length === 0) {
+    return { ok: true, value: { task, changed: false, timephasedGuidanceLost: false, scheduleStale: false } };
+  }
+  const applied = applyOneCellEdit(task, edit, { ...environment, manualRow });
   if (!applied.ok) return applied;
   const { startConstraintTouched, ...planned } = applied.value;
   return {
@@ -1066,25 +1102,83 @@ export function planTaskCellEdit(
   };
 }
 
-/**
- * Plant alle celwrites van één taak als één gewenste taaktoestand. Constraintparen en
- * voortgangsvelden worden pas na de volledige groep gecanonicaliseerd en gevalideerd; hun
- * tijdelijke tussenstanden zijn geen gebruikersdata en mogen de uitkomst niet bepalen.
- */
-export function planTaskCellEdits(
+function constraintEditsInOrder(edits: readonly CellEditIntent[]): CellEditIntent[] {
+  const constraintRank = (edit: CellEditIntent): number => {
+    const id = String(edit.columnId);
+    if (id === 'task.constraint.type') return 0;
+    if (id === 'task.constraint2.type') return 1;
+    if (id === 'task.constraint.date') return 2;
+    if (id === 'task.constraint2.date') return 3;
+    if (id === 'task.constraint.hard') return 4;
+    return 5;
+  };
+  return edits
+    .filter(edit => edit.route === 'task-constraint')
+    .map((edit, index) => ({ edit, index, rank: constraintRank(edit) }))
+    .sort((left, right) => left.rank - right.rank || left.index - right.index)
+    .map(item => item.edit);
+}
+
+function startsTyped(task: Task, edits: readonly CellEditIntent[]): boolean {
+  return edits.some(edit => {
+    const id = String(edit.columnId);
+    if (typeof edit.value !== 'string') return false;
+    if (id === 'task.time.start') return startAnchorAfterEdit(task, edit.value) !== undefined;
+    return id === 'task.time.scheduleStart' && edit.value !== task.time.scheduleStart;
+  });
+}
+
+function softStartFloor(task: Task, start: string): string {
+  return [task.constraint, task.constraint2].reduce((floor, constraint) =>
+    constraint?.date && !constraint.hard && (constraint.type === 'SNET' || constraint.type === 'MSO')
+      && dayOf(constraint.date) > dayOf(floor) ? constraint.date : floor, start);
+}
+
+function startTheSchedulerUses(draft: Task, startTyped: boolean): string | undefined {
+  if (isManuallyScheduled(draft)) return draft.time.scheduleStart;
+  if (startIsActual(draft)) return shownStart(draft);
+  if (isHardPin(draft.constraint)) return draft.constraint.type === 'MSO' ? draft.constraint.date : undefined;
+  return startTyped ? softStartFloor(draft, draft.time.scheduleStart) : undefined;
+}
+
+function finishAnchorOfRow(
   task: Task,
   edits: readonly CellEditIntent[],
   environment: TaskEditPlanEnvironment,
-  /** Oorspronkelijke duur als de plaatsingswrites al op een kopie zijn verwerkt. */
+  beforeDuration: TaskTime | undefined,
+): string | undefined {
+  const others = edits.filter(edit => String(edit.columnId) !== 'task.time.finish');
+  if (others.length === edits.length || others.length === 0) return undefined;
+  const draft = planTaskCellEdits(task, others, environment, beforeDuration);
+  if (!draft.ok) return undefined;
+  const startMoved = startsTyped(task, others) && draft.value.task.time.scheduleStart !== task.time.scheduleStart;
+  const start = startTheSchedulerUses(draft.value.task, startMoved);
+  return start === undefined || start === shownStart(task) ? undefined : start;
+}
+
+export function rowFinishAnchor(
+  task: Task,
+  edits: readonly CellEditIntent[],
+  environment: TaskEditPlanEnvironment,
+): string | undefined {
+  return finishAnchorOfRow(task, edits, environment, undefined);
+}
+
+export function planTaskCellEdits(
+  task: Task,
+  rowEdits: readonly CellEditIntent[],
+  environment: TaskEditPlanEnvironment,
   beforeDuration?: TaskTime,
 ): GridResult<PlannedTaskEdit, readonly CellValidationError[]> {
+  const manualRow = environment.manualRow ?? resolveManualRow(task, rowEdits);
+  const edits = environment.manualRow ? rowEdits : manualRow.edits;
   if (edits.length === 0) {
     return {
       ok: true,
       value: { task, changed: false, timephasedGuidanceLost: false, scheduleStale: false },
     };
   }
-  if (edits.length === 1 && !beforeDuration) return planTaskCellEdit(task, edits[0], environment);
+  if (edits.length === 1 && !beforeDuration) return planTaskCellEdit(task, edits[0], { ...environment, manualRow });
   for (const edit of edits) {
     if (task.id !== edit.taskId) return failure('taskMismatch', edit);
     const expected = expectedRoute(String(edit.columnId));
@@ -1099,18 +1193,19 @@ export function planTaskCellEdits(
   let startBlocked: TaskConstraint | undefined;
   const constraintEdits = edits.filter(edit => edit.route === 'task-constraint');
   const progressEdits = edits.filter(edit => edit.route === 'task-progress');
-  // Zet dezelfde rij de beperking zelf (bv. een geplakte rij met een Constraint-kolom), dan wint die
-  // expliciete keuze: een getypte start maakt er dan geen "Start niet eerder dan" van.
-  const loopEnvironment = {
+  const editEnvironment: TaskEditPlanEnvironment = {
     ...environment,
     deferDurationCompletion: environment.deferDurationCompletion || progressEdits.length > 0,
+    progressFromRow: environment.progressFromRow || progressEdits.some(edit =>
+      String(edit.columnId) === 'task.time.completion' || String(edit.columnId) === 'task.time.remainingTime'),
     startDrivenByPredecessor: environment.startDrivenByPredecessor
       && !constraintEdits.some(edit => String(edit.columnId).startsWith('task.constraint')),
   };
+  const finishAnchor = environment.finishAnchor ?? finishAnchorOfRow(task, edits, environment, beforeDuration);
+  const loopEnvironment = { ...editEnvironment, manualRow, ...(finishAnchor === undefined ? {} : { finishAnchor }) };
+  let manualFinish: string | undefined;
   for (const edit of edits) {
     if (edit.route === 'task-constraint' || edit.route === 'task-progress') continue;
-    // applyOneCellEdit, niet planTaskCellEdit: deze lus keek nooit naar `.changed` van een
-    // tussenstap, dus de dure JSON.stringify-vergelijking hierboven was hier pure verspilling.
     const planned = applyOneCellEdit(next, edit, loopEnvironment, false);
     if (!planned.ok) return planned;
     next = planned.value.task;
@@ -1118,23 +1213,11 @@ export function planTaskCellEdits(
     scheduleStale ||= planned.value.scheduleStale;
     startConstraintTouched ||= planned.value.startConstraintTouched;
     startBlocked ??= planned.value.startBlocked;
+    manualFinish = planned.value.manualFinish ?? manualFinish;
   }
   if (constraintEdits.length > 0) {
-    // Voor de nivelleergat-poort hieronder: de taak vóór deze groep (die muteert `next` in-place).
     const beforeGroup = cloneTaskForEdit(next);
-    const constraintRank = (edit: CellEditIntent): number => {
-      const id = String(edit.columnId);
-      if (id === 'task.constraint.type') return 0;
-      if (id === 'task.constraint2.type') return 1;
-      if (id === 'task.constraint.date') return 2;
-      if (id === 'task.constraint2.date') return 3;
-      if (id === 'task.constraint.hard') return 4;
-      return 5;
-    };
-    const ordered = constraintEdits
-      .map((edit, index) => ({ edit, index, rank: constraintRank(edit) }))
-      .sort((left, right) => left.rank - right.rank || left.index - right.index)
-      .map(item => item.edit);
+    const ordered = constraintEditsInOrder(constraintEdits);
     for (const edit of ordered) {
       const applied = applyConstraintEdit(next, edit, false);
       if (!applied.ok) return applied;
@@ -1143,29 +1226,18 @@ export function planTaskCellEdits(
     if (!pair.ok) {
       return failure(`constraintPair.${pair.issues[0]}`, ordered[ordered.length - 1], pair.issues);
     }
-    // Nivelleergaten — deze twee groepen omzeilen `applyOneCellEdit` (ze worden pas ná de volledige
-    // groep
-    // gecanonicaliseerd), dus de poort staat hier apart. Pas ná de validatie: een geweigerde groep
-    // laat de taak ongemoeid. En net als daar alleen bij een echte waardewijziging (`sameValue`).
     if (!sameValue(beforeGroup, next)) clearLevelingGaps(next);
     scheduleStale = true;
   }
   if (progressEdits.length > 0) {
-    // Een verzameltaak draagt geen eigen voortgang: de rollup in `applyCpmResult` leidt die af uit de
-    // bladen. Deze poort geldt voor élke route die hier langs komt (raster, plakken, voortgangsimport),
-    // net als de weigering in MCP (`mcpValidation`) en in `setTaskProgress`.
     if (task.childIds.length > 0) return failure('summaryProgress', progressEdits[0]);
     const beforeGroup = cloneTaskForEdit(next);
     const applied = applyProgressEdits(next, progressEdits, environment, beforeDuration ?? task.time);
     if (!applied.ok) return applied;
     rememberProgressBeforeRecalculation(beforeGroup, next);
-    if (!sameValue(beforeGroup, next)) clearLevelingGaps(next); // zie de constraintgroep hierboven.
+    if (!sameValue(beforeGroup, next)) clearLevelingGaps(next);
     scheduleStale = true;
   }
-  // Ingevoerd uur-einde — één keer voor de hele groep, tegen de taak van vóór de groep: zo wint een
-  // in dezelfde
-  // plak meegegeven "Gepland einde" ongeacht de kolomvolgorde, en telt voortgang (gestart ⇒ niet meer
-  // meebewegen) mee.
   reconcileGridInputFinish(task, next, environment);
   return {
     ok: true,
@@ -1176,6 +1248,7 @@ export function planTaskCellEdits(
       scheduleStale,
       startConstraint: startConstraintChangeOf(task, startConstraintTouched),
       startBlocked,
+      ...(manualFinish !== undefined ? { manualFinish } : {}),
     },
   };
 }

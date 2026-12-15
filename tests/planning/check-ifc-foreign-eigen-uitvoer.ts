@@ -48,6 +48,7 @@ import {
   save, se, summary, templateIn, withForeignMember, withLabelOnUntypedTask, withLines, withPropertyDescription, withPsetDescription,
   withTemplateDescription, type S,
 } from './ifcEigenKern';
+import { checkVoltooid } from './checkKit';
 
 const clockStart = () => clock.start();
 let caseNo = 0;
@@ -78,7 +79,7 @@ async function noNewRefusal(which: keyof typeof SOURCES) {
   const raw = SOURCES[which], tag = which;
   const saved = await savedCatalog(raw), single = await savedCatalog(raw, false);
   // 7d: de vier vaste bewerkingen op de catalogus (de tweede op de bron met één type) schrijven op de basis.
-  for (const i of [0, 1, 2, 3]) await edited(`7d ${tag}: ${fixedCatalogEdits({} as Domain)[i].label}`, i === 1 ? single : saved, d => applyEdit(fixedCatalogEdits(d)[i], d), true);
+  for (const i of [0, 1, 2, 3]) await edited(`7d ${tag}: ${fixedCatalogEdits()[i].label}`, i === 1 ? single : saved, d => applyEdit(fixedCatalogEdits()[i], d), true);
   await edited(`7d ${tag}: actieve baseline uitzetten`, saved, se(s => { s.setActiveBaseline(null); }));
   await edited(`7d ${tag}: baseline erbij en bestaande actief`, saved, se(s => { const id = s.baselines[0].id; s.saveBaseline('Nieuw 7d'); s.setActiveBaseline(id); }));
   await edited(`7d ${tag}: waarde bij bestaande codedefinitie`, saved, se(s => { s.addActivityCodeValue(s.activityCodeTypes[0].id, { code: 'EXTRA', description: 'Extra' }); }));
@@ -331,7 +332,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   const cat = await savedCatalog(eigen), single = await savedCatalog(eigen, false);
   // De twee die de basis doorlaat: een verkeerde typenaam (ObjectType) op de taak waarvan de planner het type veranderde.
   for (const [label, bytes, i] of [['nieuw type', single, 1], ['typewissel', cat, 2]] as const) {
-    const b = await base(`7d ${label}`, bytes, d => applyEdit(fixedCatalogEdits(d)[i], d));
+    const b = await base(`7d ${label}`, bytes, d => applyEdit(fixedCatalogEdits()[i], d));
     const before = b.source.opened!.tasks, after = b.input.tasks;
     const changed = after.find(t => t.customTaskTypeId && t.customTaskTypeId !== before.find(o => o.id === t.id)?.customTaskTypeId)!;
     const guid = b.input.ifcGlobalIds?.[`task:${changed.id}`];
@@ -343,7 +344,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   }
   // Templates en enumeraties (1591), op de tweede code.
   {
-    const b = await base('7d tweede code', cat, d => applyEdit(fixedCatalogEdits(d)[0], d));
+    const b = await base('7d tweede code', cat, d => applyEdit(fixedCatalogEdits()[0], d));
     const tmpl = (ls: OutLine[]) => ls.find(l => l.type === 'IFCPROPERTYSETTEMPLATE' && l.args[2] === `'${PSET.ActivityCodes}'`)!;
     const byRef = (ls: OutLine[], r: string) => ls.find(l => `#${l.id}` === r.trim())!;
     const refsOf = (ls: OutLine[]) => tmpl(ls).args[6].trim().slice(1, -1).split(',');
@@ -357,7 +358,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   }
   // TaskGuids en de baselinekop, op een andere actieve baseline.
   {
-    const b = await base('7d actieve baseline', cat, d => applyEdit(fixedCatalogEdits(d)[3], d));
+    const b = await base('7d actieve baseline', cat, d => applyEdit(fixedCatalogEdits()[3], d));
     await counterProof(b, 'TaskGuids: één GUID anders', alterJson('TaskGuids', v => { v[Object.keys(v)[0]] = '0000000000000000000000'; }), true);
     await counterProof(b, 'baselinekop: naam anders (alleen de kop)', ls => {
       const h = ls.find(l => l.type === 'IFCWORKSCHEDULE' && l.args.some(a => a.trim() === '.BASELINE.'))!; setArg(h, 2, "'Andere kopnaam'");
@@ -498,7 +499,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   }
   // 7d: de templates van de codes (tweede code).
   {
-    const b = await base('7d tweede code (onderzoek)', cat, d => applyEdit(fixedCatalogEdits(d)[0], d));
+    const b = await base('7d tweede code (onderzoek)', cat, d => applyEdit(fixedCatalogEdits()[0], d));
     const tmpl = (ls: OutLine[]) => ls.find(l => l.type === 'IFCPROPERTYSETTEMPLATE' && l.args[2] === `'${PSET.ActivityCodes}'`)!;
     const refsOf = (ls: OutLine[]) => tmpl(ls).args[6].trim().slice(1, -1).split(',');
     const byRef = (ls: OutLine[], r: string) => ls.find(l => `#${l.id}` === r.trim())!;
@@ -510,7 +511,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   }
   // 7d: TaskTypes bij een nieuw type en bij een typewissel.
   for (const [label, bytes, i] of [['nieuw type', single, 1], ['typewissel', cat, 2]] as const) {
-    const b = await base(`7d ${label} (onderzoek)`, bytes, d => applyEdit(fixedCatalogEdits(d)[i], d));
+    const b = await base(`7d ${label} (onderzoek)`, bytes, d => applyEdit(fixedCatalogEdits()[i], d));
     const before = json(b.source.bytes, 'TaskTypes'), after = json(b.bytes, 'TaskTypes');
     const changed = Object.keys(after.taskTypeIds).find(k => before.taskTypeIds[k] !== after.taskTypeIds[k])!;
     const other = Object.keys(before.taskTypeIds).find(k => k !== changed)!;
@@ -527,7 +528,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   }
   // 7d: de actieve baseline en de baselinegegevens.
   {
-    const b = await base('7d actieve baseline (onderzoek)', cat, d => applyEdit(fixedCatalogEdits(d)[3], d));
+    const b = await base('7d actieve baseline (onderzoek)', cat, d => applyEdit(fixedCatalogEdits()[3], d));
     const opened = b.source.opened!, other = b.input.baselines!.find(x => x.id !== b.input.activeBaselineId && x.id !== opened.activeBaselineId);
     await counterProof(b, 'ActiveBaselineId wijst naar de oude actieve', ls => { setArg(prop(ls, 'ActiveBaselineId'), 2, `IFCTEXT(${ifcStr(opened.activeBaselineId!)})`); });
     if (other) await counterProof(b, 'ActiveBaselineId wijst naar een andere bestaande', ls => { setArg(prop(ls, 'ActiveBaselineId'), 2, `IFCTEXT(${ifcStr(other.id)})`); });
@@ -604,7 +605,7 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
     // hele groep `taak:ObjectType`), en de verliescontrole van main ziet bij een typewissel alleen dat het slot mocht
     // veranderen. Sinds PR A toetst (c) alleen het teruggezette slot van die ene taak niet (de overslag zoals de opslag hem
     // meldt), dus een verkeerde typenaam op de taak die van type wisselde, vangt (c).
-    const b = await base('typenaam: typewissel, (b) zet een typenaam terug', withLabelOnUntypedTask(cat, 'Type 0 7d'), d => applyEdit(fixedCatalogEdits(d)[2], d), true);
+    const b = await base('typenaam: typewissel, (b) zet een typenaam terug', withLabelOnUntypedTask(cat, 'Type 0 7d'), d => applyEdit(fixedCatalogEdits()[2], d), true);
     const changed = b.input.tasks.find(t => t.customTaskTypeId && t.customTaskTypeId !== b.source.opened!.tasks.find(o => o.id === t.id)?.customTaskTypeId)!;
     const guid = b.input.ifcGlobalIds?.[`task:${changed.id}`];
     assert(guid, 'typenaam: GlobalId van de taak die van type wisselde');
@@ -695,24 +696,36 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
 {
   let removed = '';
   const b = await base('weesrij: één afleiding', await savedCatalog(SOURCES.eigen), orphanEdit(id => { removed = id; }));
-  const assumed = async (bytes: Uint8Array): Promise<unknown> =>
-    (await readIfcBytesDetailed(bytes, {}, { createWorker: () => null })).result.baselineOrphanGuids?.[removed];
-  for (const [label, edit, number] of [
-    ['een getal als waarde', (v: Record<string, unknown>) => { v[removed] = 12345; }, true],
-    ['geen sleutel', (v: Record<string, unknown>) => { delete v[removed]; }, false],
-  ] as const) {
-    const source = mutated(b.bytes, alterJson('TaskGuids', edit));
+  const read = async (bytes: Uint8Array) =>
+    (await readIfcBytesDetailed(bytes, {}, { createWorker: () => null })).result;
+  const assumed = async (bytes: Uint8Array): Promise<unknown> => {
+    const result = await read(bytes);
+    const raw = result.baselineRawOrphanTaskGuids?.[removed];
+    return raw === undefined ? result.baselineOrphanGuids?.[removed] : raw;
+  };
+  for (const [label, expected] of [['een getal als waarde', 12345], ['een boolean als waarde', false], ['expliciete null als waarde', null], ['geen sleutel', undefined]] as const) {
+    const source = mutated(b.bytes, alterJson('TaskGuids', value => {
+      if (expected !== undefined) value[removed] = expected;
+      else delete value[removed];
+    }));
     const fromReader = await assumed(source);
-    ok(`één afleiding ${label}: de lezer nam voor de weesrij een GlobalId aan`, fromReader !== undefined && (!number || fromReader === 12345), String(fromReader));
+    const raw = expected !== undefined;
+    const reading = await read(source);
+    ok(`één afleiding ${label}: de lezer nam voor de weesrij een GlobalId aan`,
+      raw ? fromReader === expected : typeof fromReader === 'string', String(fromReader));
+    ok(`één afleiding ${label}: ruwe waarden blijven buiten de identiteitskaarten`,
+      (!raw || (reading.baselineOrphanGuids?.[removed] === undefined && reading.baselineRawOrphanTaskGuids?.[removed] === expected))
+      && Object.values(reading.ifcGlobalIds ?? {}).every(value => typeof value === 'string'));
     // Het veld staat alleen in de lezing: niet in de store na openen (document, undo, herstel), en de gewone writer schrijft
     // met en zonder het veld dezelfde tekst.
     {
       const reading = (await readIfcBytesDetailed(source, {}, { createWorker: () => null })).result as WriteIFCInput;
       const withoutField = { ...reading };
-      delete (withoutField as { baselineOrphanGuids?: unknown }).baselineOrphanGuids;
+      delete withoutField.baselineOrphanGuids;
+      delete withoutField.baselineRawOrphanTaskGuids;
       ok(`één afleiding ${label}: de gewone writer negeert het veld`, writeIFCForComparison(reading) === writeIFCForComparison(withoutField));
       const { store } = await openInStore(source);
-      ok(`één afleiding ${label}: het veld staat nergens in de store na openen`, !hasKey(store.getState(), 'baselineOrphanGuids'));
+      ok(`één afleiding ${label}: het veld staat nergens in de store na openen`, !hasKey(store.getState(), 'baselineOrphanGuids') && !hasKey(store.getState(), 'baselineRawOrphanTaskGuids'));
     }
     for (const [what, change] of [['een taak en een baseline erbij', se(s => { addTask(s, 'Eén afleiding'); s.saveBaseline('Eén afleiding'); })],
       ['alleen de projectbeschrijving', se(s => { s.setProject({ description: 'Eén afleiding' }); })]] as const) {
@@ -720,14 +733,20 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
       // taak en een baseline erbij schrijft. Die geeft `TaskGuids` een nieuwe sleutel, dus daar schrijft de writer de kaart
       // zelf, en zet (b) haar niet terug: alleen daar ziet de proef een eigen afleiding van de merge (een baseline alleen
       // geeft dezelfde kaart, en dan zet (b) de bronwaarde terug). Zonder sleutel: de uitkomst wordt hier alleen gemeten.
-      const { o } = await edited(`één afleiding ${label}: ${what}`, source, change, number);
+      const { o, d, opened } = await edited(`één afleiding ${label}: ${what}`, source, change, raw);
       if (!o.ok) { console.log(`ÉÉN AFLEIDING ${label}: ${what}: ${o.kinds.join(',')}: ${o.detail.slice(0, 200)}`); continue; }
       const guids = json(o.bytes, 'TaskGuids') as Record<string, unknown>;
       ok(`één afleiding ${label}: ${what}: de naam van het veld staat niet in het bestand`, !latin1(o.bytes).includes('baselineOrphanGuids'));
       console.log(`ÉÉN AFLEIDING ${label}: ${what}: lezer ${JSON.stringify(fromReader)}, TaskGuids ${removed in guids ? JSON.stringify(guids[removed]) : '(geen sleutel)'}`);
-      if (number || removed in guids) ok(`één afleiding ${label}: ${what}: de merge schrijft wat de lezer aannam`, guids[removed] === fromReader,
+      if (raw || removed in guids) ok(`één afleiding ${label}: ${what}: de merge schrijft wat de lezer aannam`, guids[removed] === fromReader,
         `${JSON.stringify(fromReader)} → ${removed in guids ? JSON.stringify(guids[removed]) : '(geen sleutel)'}`);
       ok(`één afleiding ${label}: ${what}: de lezer van de uitvoer neemt hetzelfde aan`, (await assumed(o.bytes)) === fromReader);
+      if (expected === false && what === 'een taak en een baseline erbij') {
+        await counterProof({
+          bytes: o.bytes, input: d, source: opened.ifcSource!,
+          own: { stepIds: o.next.stepIds, writtenAt: new Date(BASE), skip: new Set(o.restored?.skip), slots: o.restored?.slots ?? [] },
+        }, 'ruwe weesrijwaarde gewijzigd', alterJson('TaskGuids', value => { value[removed] = true; }), true);
+      }
     }
   }
 }
@@ -987,3 +1006,4 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
 }
 
 finish();
+checkVoltooid();

@@ -1,29 +1,34 @@
-// Onthouden bestandshandvatten van bronbestanden in de browser (stap 1.8 van "relaties tussen projecten").
-// Een koppeling die in de browser gekozen is, heeft geen pad; ze herkent haar bron op het project-id van de
-// bron. Daarom onthoudt OPS het handvat in IndexedDB onder dat project-id, zoals de recente bestanden hun
-// handvat onthouden (`recentFiles.ts`). Later lezen kost dan hoogstens één klik voor toestemming. Alleen
-// Chromium geeft een handvat; andere browsers onthouden niets.
 import { idbGetAll, idbPut } from '@/utils/idb';
 
 const DB = 'ops-external-sources';
 const STORE = 'handles';
+const pendingWrites = new Map<string, Promise<void>>();
+const latestChoice = new Map<string, number>();
+let nextChoice = 0;
 
 interface StoredSourceHandle {
-  /** Het project-id van de bron. */
   id: string;
   handle: FileSystemFileHandle;
 }
 
-/** Onthoudt het handvat van de bron met dit project-id; een ouder handvat voor dat project vervalt. */
-export async function rememberExternalSourceHandle(projectId: string, handle: FileSystemFileHandle): Promise<void> {
-  const id = projectId.trim();
-  if (!id) return;
-  const entry: StoredSourceHandle = { id, handle };
-  await idbPut(DB, STORE, entry);
+export function beginExternalSourceHandleChoice(): number {
+  return ++nextChoice;
 }
 
-/** Het onthouden handvat per project-id. Een IDB-fout geeft een lege lijst (zie `idb.ts`). */
+export async function rememberExternalSourceHandle(projectId: string, handle: FileSystemFileHandle, choice: number): Promise<void> {
+  const id = projectId.trim();
+  if (!id || choice < (latestChoice.get(id) ?? 0)) return;
+  latestChoice.set(id, choice);
+  const entry: StoredSourceHandle = { id, handle };
+  const previous = pendingWrites.get(id) ?? Promise.resolve();
+  const write = previous.then(() => idbPut(DB, STORE, entry));
+  pendingWrites.set(id, write);
+  await write;
+  if (pendingWrites.get(id) === write) pendingWrites.delete(id);
+}
+
 export async function loadExternalSourceHandles(): Promise<Map<string, FileSystemFileHandle>> {
+  if (pendingWrites.size > 0) await Promise.all(pendingWrites.values());
   const all = await idbGetAll<StoredSourceHandle>(DB, STORE);
   return new Map(all.filter(entry => entry && typeof entry.id === 'string' && entry.handle).map(entry => [entry.id, entry.handle]));
 }

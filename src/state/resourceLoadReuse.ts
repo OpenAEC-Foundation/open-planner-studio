@@ -4,52 +4,30 @@ import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Task } from '@/types/task';
 import type { Project } from '@/types/project';
 import { sameValue } from '@/utils/sameValue';
+import { computeReliableResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import type { Snapshot } from './snapshot';
 
-/**
- * Taaksleutels die de resourcebelasting (`computeResourceLoad`) NIET leest. Een bewerking die
- * alleen deze sleutels wijzigt, laat de belasting gelijk — de gridtransactie hergebruikt dan het
- * vorige resultaat (prestatiemeting rehab-2, 2026-10-07: 0,75 s per naamwijziging).
- *
- * Bewust een lijst van NEUTRALE sleutels en geen lijst van "belastingvelden": een nieuw taakveld
- * valt zo standaard in "herberekenen". `check-grid-resource-load-reuse.ts` pint de lijst exact en
- * bewijst met een proxy dat de motor geen van deze sleutels leest.
- */
 export const RESOURCE_LOAD_NEUTRAL_TASK_KEYS: ReadonlySet<keyof Task> = new Set<keyof Task>([
   'name', 'description', 'wbsCode', 'color', 'activityCodes', 'customFields', 'notes', 'externalLinks', 'deadline', 'priority',
 ]);
 
-/** De invoer van `computeReliableResourceLoad`. */
-export interface ResourceLoadInputs {
+interface ResourceLoadInputs {
   tasks: readonly Task[];
   assignments: readonly ResourceAssignment[];
   resources: readonly Resource[];
   calendar: WorkCalendar;
   calendars: readonly WorkCalendar[];
   cpmResult: CPMResult | null;
-  /** Het profiel en de projectopties: samen de maatconventie die de belasting leest. */
-  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions'>;
+  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'statusDate'>;
 }
 
-/**
- * Geeft de belasting op `after` hetzelfde resultaat als op `before`? Waar alleen als resources,
- * toewijzingen, kalenders, CPM-resultaat, profiel en projectopties dezelfde objecten zijn, de
- * takenlijst even lang is met dezelfde id's op dezelfde plek, en elke gewijzigde taak alleen
- * neutrale sleutels wijzigt. Per sleutel eerst de referentie (Immer deelt ongewijzigde delen), dan
- * structureel via `sameValue`:
- * de celbewerking schrijft `time` ook bij een naamwijziging opnieuw weg, met dezelfde inhoud.
- * Conservatief: bij twijfel `false`, dus herberekenen.
- */
-export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
-  if (before.assignments !== after.assignments || before.resources !== after.resources
-    || before.calendar !== after.calendar || before.calendars !== after.calendars
-    || before.cpmResult !== after.cpmResult
-    || before.project.schedulingProfile !== after.project.schedulingProfile
-    || before.project.schedulingOptions !== after.project.schedulingOptions) return false;
-  if (before.tasks === after.tasks) return true;
-  if (before.tasks.length !== after.tasks.length) return false;
-  for (let i = 0; i < after.tasks.length; i++) {
-    const a = before.tasks[i];
-    const b = after.tasks[i];
+function sameTaskLoad(before: readonly Task[], after: readonly Task[]): boolean {
+  if (before === after) return true;
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < after.length; i++) {
+    const a = before[i];
+    const b = after[i];
     if (a === b) continue;
     if (a.id !== b.id) return false;
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Task>;
@@ -59,4 +37,44 @@ export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: R
     }
   }
   return true;
+}
+
+export function resourceLoadInputsUnchanged(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
+  if (before.assignments !== after.assignments || before.resources !== after.resources
+    || before.calendar !== after.calendar || before.calendars !== after.calendars
+    || before.cpmResult !== after.cpmResult
+    || before.project.schedulingProfile !== after.project.schedulingProfile
+    || before.project.schedulingOptions !== after.project.schedulingOptions
+    || before.project.statusDate !== after.project.statusDate) return false;
+  return sameTaskLoad(before.tasks, after.tasks);
+}
+
+function sameAssignmentLoad(before: readonly ResourceAssignment[], after: readonly ResourceAssignment[]): boolean {
+  if (before === after) return true;
+  if (before.length !== after.length) return false;
+  for (let i = 0; i < after.length; i++) {
+    if (before[i] === after[i]) continue;
+    const { id: _before, ...left } = before[i];
+    const { id: _after, ...right } = after[i];
+    if (!sameValue(left, right)) return false;
+  }
+  return true;
+}
+
+export function resourceLoadInputsEqual(before: ResourceLoadInputs, after: ResourceLoadInputs): boolean {
+  return sameValue(before.resources, after.resources) && sameValue(before.calendar, after.calendar)
+    && sameValue(before.calendars, after.calendars)
+    && !before.cpmResult?.error === !after.cpmResult?.error
+    && sameValue(before.cpmResult?.remainingStartByTaskId, after.cpmResult?.remainingStartByTaskId)
+    && sameValue(before.project.schedulingProfile, after.project.schedulingProfile)
+    && sameValue(before.project.schedulingOptions, after.project.schedulingOptions)
+    && before.project.statusDate === after.project.statusDate
+    && sameAssignmentLoad(before.assignments, after.assignments) && sameTaskLoad(before.tasks, after.tasks);
+}
+
+export function resourceLoadOf(
+  next: Pick<Snapshot, 'tasks' | 'assignments' | 'resources' | 'calendar' | 'calendars' | 'cpmResult' | 'project'>,
+): ResourceLoadResult | null {
+  return computeReliableResourceLoad(next.cpmResult, next.resources, next.assignments, next.tasks, next.calendar, next.calendars,
+    effectiveSchedulingOptions(next.project), next.project.statusDate);
 }

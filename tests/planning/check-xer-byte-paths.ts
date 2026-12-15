@@ -4,6 +4,7 @@ import { openFileDialogWeb, readBytesFromRefWeb } from '@/services/fileAccess/we
 import { activeImportResult } from '@/services/importTypes';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -349,3 +350,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  XER-bytepaden: ${checks} web/Tauri/recents/dev × drie encodings`);
+checkVoltooid();

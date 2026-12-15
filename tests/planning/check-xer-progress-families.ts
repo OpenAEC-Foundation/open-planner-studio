@@ -1,6 +1,7 @@
 import { isMultiDocumentImport } from '@/services/importTypes';
 import { readXER, type XerReadResult } from '@/services/xer/xerReader';
 import { XerImportError } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -90,3 +91,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK XER-X7-percentagefamilies: ${checks} checks groen`);
+checkVoltooid();

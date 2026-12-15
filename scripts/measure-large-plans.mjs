@@ -30,7 +30,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, totalmem, tmpdir, release, platform, arch } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +47,7 @@ function opt(name, fallback) {
   if (v === undefined || v.startsWith('--')) { console.error(`${name} mist een waarde`); process.exit(2); }
   return v;
 }
-const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s']);
+const KNOWN = new Set(['--sizes', '--repeats', '--out', '--dist', '--headed', '--parity', '--skip', '--step-timeout-s', '--format', '--model', '--flags', '--dataset-dir']);
 for (let i = 0; i < argv.length; i++) {
   if (!argv[i].startsWith('--')) continue;
   if (!KNOWN.has(argv[i])) { console.error(`onbekend argument: ${argv[i]}`); process.exit(2); }
@@ -58,7 +58,14 @@ const REPEATS = Number(opt('--repeats', '3'));
 const HEADED = argv.includes('--headed');
 const PARITY = argv.includes('--parity');
 const SKIP = new Set(opt('--skip', '').split(',').filter(Boolean));
+const WHEEL_PHASE_OFFSETS = 8;
 const STEP_TIMEOUT_MS = Number(opt('--step-timeout-s', '900')) * 1000;
+const fileRoute = ['--format', '--model', '--flags'].some(option => argv.includes(option));
+const format = opt('--format', 'ifc');
+const model = opt('--model', 'none');
+const flags = opt('--flags', '').split(',').filter(Boolean);
+if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(Number(model)) && Number(model) > 0))
+  || flags.some(id => !['ifcForeignContent', 'ifcx'].includes(id)) || !(Number.isFinite(STEP_TIMEOUT_MS) && STEP_TIMEOUT_MS > 0)) throw new Error('ongeldige meetinstellingen');
 if (SIZES.some(s => !Number.isInteger(s) || s < 10) || !Number.isInteger(REPEATS) || REPEATS < 1) {
   console.error('ongeldige --sizes of --repeats'); process.exit(2);
 }
@@ -114,7 +121,7 @@ const MIME = {
   '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm', '.ico': 'image/x-icon',
   '.md': 'text/markdown; charset=utf-8', '.ifc': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
 };
-function serve(dir) {
+function serve(dir, datasets, dataDir) {
   // Vaste lijst van de bestanden in de buildmap, vooraf opgebouwd: het verzoekpad kiest alleen uit
   // die lijst en komt zelf nooit in een bestandspad terecht. Onbekend pad ⇒ index.html.
   const files = new Map();
@@ -127,6 +134,9 @@ function serve(dir) {
     }
   };
   walk(resolve(dir), '');
+  for (const dataset of datasets) {
+    for (const file of [dataset.file, dataset.modelFile].filter(Boolean)) files.set('/__dataset/' + file, join(dataDir, file));
+  }
   const index = files.get('/index.html');
   const server = createServer((req, res) => {
     let key = '/';
@@ -164,7 +174,10 @@ const INIT_SCRIPT = `(() => {
         const store = origStore.call(this, name);
         const origPut = store.put;
         store.put = function (value, ...r) {
-          if (value && typeof value.ifc === 'string') rec.bytes += value.ifc.length;
+          if (value && typeof value.ifc === 'string') {
+            rec.bytes += value.ifc.length;
+            if (nm.recoveryMarker && value.kind === 'doc' && value.ifc.includes(nm.recoveryMarker)) rec.marked = true;
+          }
           return origPut.call(this, value, ...r);
         };
         return store;
@@ -182,9 +195,14 @@ const INIT_SCRIPT = `(() => {
   CanvasRenderingContext2D.prototype.fillRect = function (x, y, w, h) {
     if (x === 0 && y === 0 && !inPaint && this.canvas.dataset && this.canvas.dataset.testid === 'gantt-primary-canvas') {
       inPaint = true;
+      const gantt = window.__OPS__?.gantt;
+      const before = gantt?.paintCount('primary');
       const rec = { s: performance.now(), e: null };
       nm.paintLog.push(rec);
-      queueMicrotask(() => { rec.e = performance.now(); inPaint = false; });
+      queueMicrotask(() => {
+        if (gantt && gantt.paintCount('primary') > before) rec.e = performance.now();
+        inPaint = false;
+      });
     }
     return origFill.call(this, x, y, w, h);
   };
@@ -196,18 +214,47 @@ const INIT_SCRIPT = `(() => {
     FileSystemWritableFileStream.prototype.close = function () { return origClose.call(this).then(v => { nm.fsaCloseAt = performance.now(); return v; }); };
   }
   const S = () => window.__OPS__.store.getState();
+  const viewportKey = st => st.view.zoom + '|' + st.view.scrollX + '|' + st.view.scrollY;
+  nm.wheelWatch = false;
+  nm.wheelRec = null;
+  window.addEventListener('wheel', e => {
+    if (!nm.wheelWatch || nm.wheelRec || !window.__OPS__) return;
+    nm.wheelRec = { at: e.timeStamp, phaseMs: e.timeStamp - nm.frameRef, keyBefore: viewportKey(S()), viewportAt: null, paintIndex: null };
+  }, { capture: true, passive: true });
+  nm.measureFrame = () => new Promise(resolve => {
+    const stamps = [];
+    const tick = stamp => {
+      stamps.push(stamp);
+      if (stamps.length < 31) { requestAnimationFrame(tick); return; }
+      const gaps = stamps.slice(1).map((v, i) => v - stamps[i]).sort((a, b) => a - b);
+      nm.frameMs = gaps[Math.floor(gaps.length / 2)];
+      resolve(nm.frameMs);
+    };
+    requestAnimationFrame(tick);
+  });
+  nm.armWheel = fraction => new Promise(resolve => {
+    nm.arm('wheel', {});
+    nm.wheelRec = null;
+    nm.wheelWatch = false;
+    requestAnimationFrame(stamp => {
+      nm.frameRef = stamp;
+      setTimeout(() => { nm.wheelWatch = true; resolve(); }, fraction * nm.frameMs);
+    });
+  });
   // Store-voorwaarden: de subscription in arm() noteert het EERSTE moment dat ze waar zijn
   // (synchroon binnen de store-update, dus vóór React en vóór de tekening).
   const storeConds = {
     loaded: (s, a) => s.tasks.length === a.tasks && s.tasks !== nm.refTasks,
+    modelLoaded: (s, a) => s.ifcxReferences?.modelSource?.fileName === a.file,
     cpm: s => s.cpmResult !== nm.refCpm,
     clean: s => !s.isDirty,
-    tasksChanged: s => s.tasks !== nm.refTasks,
   };
   const paintAfter = t => nm.paintLog.find(p => p.s >= t && p.e != null) ?? null;
+  const paintAfterCpm = () => nm.paintLog.find((p, index) => index >= nm.cpmPaintIndex && p.e != null) ?? null;
   const conds = {
     // Taken in de store én daarna een complete Gantt-tekening.
     store: a => nm.storeAt != null && (!a.paint || !!paintAfter(nm.storeAt)),
+    levelApplied: () => nm.storeAt != null && nm.cpmAt != null && !!paintAfterCpm(),
     paint: a => nm.paintLog.length > a.p0 && nm.paintLog[a.p0].e != null,
     levelDone: () => {
       const d = document.querySelector('[role="dialog"]');
@@ -221,12 +268,30 @@ const INIT_SCRIPT = `(() => {
   nm.arm = (kind, a) => {
     nm.p0 = nm.paintLog.length;
     nm.storeAt = null;
+    nm.cpmAt = null;
+    nm.cpmPaintIndex = 0;
     if (nm.unsub) nm.unsub();
     nm.unsub = null;
     if (window.__OPS__) {
       nm.refCpm = S().cpmResult; nm.refTasks = S().tasks;
       if (kind) nm.unsub = window.__OPS__.store.subscribe(st => {
-        if (nm.storeAt == null && storeConds[kind](st, a)) nm.storeAt = performance.now();
+        if (kind === 'levelApply') {
+          const afterClick = nm.input.pointerdown >= nm.t0;
+          if (!afterClick) return;
+          if (nm.storeAt == null && st.tasks !== nm.refTasks && st.cpmResult === nm.refCpm) {
+            nm.storeAt = performance.now();
+          }
+          if (nm.storeAt != null && nm.cpmAt == null && st.cpmResult && st.cpmResult !== nm.refCpm) {
+            nm.cpmAt = performance.now();
+            nm.cpmPaintIndex = nm.paintLog.length;
+          }
+        } else if (kind === 'wheel') {
+          const w = nm.wheelRec;
+          if (w && w.viewportAt == null && viewportKey(st) !== w.keyBefore) {
+            w.viewportAt = performance.now();
+            w.paintIndex = nm.paintLog.length;
+          }
+        } else if (nm.storeAt == null && storeConds[kind](st, a)) nm.storeAt = performance.now();
       });
     }
     nm.t0 = performance.now();
@@ -237,11 +302,19 @@ const INIT_SCRIPT = `(() => {
   nm.until = (name, a, timeoutMs) => new Promise(resolve => {
     const start = performance.now();
     const tick = () => {
+      const w = name === 'wheelDrawn' ? nm.wheelRec : null;
+      const wheelPaint = w?.viewportAt != null
+        ? nm.paintLog.find((p, index) => index >= w.paintIndex && p.e != null) ?? null : null;
       let ok = false;
-      try { ok = conds[name](a); } catch {}
+      try { ok = name === 'wheelDrawn' ? wheelPaint !== null : conds[name](a); } catch {}
       if (ok) {
-        const p = name === 'paint' ? nm.paintLog[a.p0] : (nm.storeAt != null ? paintAfter(nm.storeAt) : null);
-        resolve({ hit: performance.now(), storeAt: nm.storeAt, paintStart: p ? p.s : null, paintEnd: p ? p.e : null });
+        const p = name === 'levelApplied' ? paintAfterCpm()
+          : name === 'paint' ? nm.paintLog[a.p0]
+          : name === 'wheelDrawn' ? wheelPaint
+          : (nm.storeAt != null ? paintAfter(nm.storeAt) : null);
+        const wheel = name === 'wheelDrawn' ? { at: nm.wheelRec.at, phaseMs: nm.wheelRec.phaseMs, viewportAt: nm.wheelRec.viewportAt } : null;
+        if (name === 'wheelDrawn') nm.wheelWatch = false;
+        resolve({ hit: performance.now(), storeAt: nm.storeAt, cpmAt: nm.cpmAt, paintStart: p ? p.s : null, paintEnd: p ? p.e : null, wheel });
         return;
       }
       if (performance.now() - start > timeoutMs) { resolve(null); return; }
@@ -264,9 +337,11 @@ function summarize(samples) {
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 
 // ── één herhaling voor één grootte ───────────────────────────────────────────────────────────────
-async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
+async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProgress) {
   const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'nl-NL', acceptDownloads: true });
   await context.addInitScript(INIT_SCRIPT);
+  const route = fileRoute ? await import('./measure-large-plans-file.mjs') : null;
+  if (route) await context.addInitScript(route.installPickers, { flags, file: dataset.file });
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   const errors = [];
@@ -276,6 +351,15 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
   page.on('dialog', d => { void d.accept(); });
 
   const r = { rep: repIndex + 1, phases: {}, notes: [], errors, ...(PARITY ? { parity: {} } : {}) };
+  if (recordProgress) {
+    r.phases = new Proxy({}, {
+      set(phases, name, value) {
+        phases[name] = value;
+        recordProgress(r);
+        return true;
+      },
+    });
+  }
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const until = (name, a = {}, timeout = STEP_TIMEOUT_MS) => ev(([n, x, t]) => window.__nm.until(n, x, t), [name, a, timeout]);
   const arm = (kind = null, a = {}) => ev(([k, x]) => window.__nm.arm(k, x), [kind, a]);
@@ -318,18 +402,42 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // ── 1 openen: bestandskiezer → taken in de store én de Gantt opnieuw getekend ──
     {
       const openButton = page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ });
-      const chooserP = page.waitForEvent('filechooser');
-      await openButton.click();
-      const chooser = await chooserP;
-      const { t0 } = await arm('loaded', { tasks: dataset.tasks });
-      await chooser.setFiles({ name: dataset.file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
-      const hit = await until('store', { paint: true });
-      if (!hit) fail('open', 'time-out');
-      else {
-        const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
-        r.phases.open = { ok: true, ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart), longestTaskMs: r1(await longest(t0, hit.paintEnd)), ...state };
-        await recordState('open');
+      async function timedOpen(file, condition) {
+        let t0;
+        const expected = { file, tasks: dataset.tasks };
+        if (route) {
+          await ev(name => { window.__nm.nextFile = name; window.__nm.pickedAt = null; }, file);
+          await arm(condition, expected);
+          await openButton.click();
+        } else {
+          const chooserP = page.waitForEvent('filechooser');
+          await openButton.click();
+          const chooser = await chooserP;
+          ({ t0 } = await arm(condition, expected));
+          await chooser.setFiles({ name: file, mimeType: 'application/octet-stream', buffer: ifcBuffer });
+        }
+        const hit = await until('store', { paint: true });
+        if (!hit) throw new Error(`Geen geladen bestand met Gantt-tekening: ${file}`);
+        if (route) t0 = await ev(() => window.__nm.pickedAt);
+        if (t0 == null || t0 > hit.storeAt) throw new Error(`Geen geldige starttijd van de bestandskeuze: ${file}`);
+        return { ms: r1(hit.paintEnd - t0), storeMs: r1(hit.storeAt - t0), paintMs: r1(hit.paintEnd - hit.paintStart),
+          longestTaskMs: r1(await longest(t0, hit.paintEnd)) };
       }
+      try {
+        if (route) await route.prepareFiles(page, dataset, flags);
+        const model = route && dataset.format === 'ifcx' && dataset.modelFile
+          ? await timedOpen(dataset.modelFile, 'modelLoaded') : null;
+        const plan = await timedOpen(dataset.file, 'loaded');
+        const opened = route ? await route.checkOpen(page, dataset) : null;
+        const state = await ev(() => { const s = window.__OPS__.store.getState(); return { scheduleStale: s.scheduleStale, datesAsRecorded: s.datesAsRecorded, hasCpm: !!s.cpmResult, isDirty: s.isDirty, documents: s.documents.length }; });
+        const timing = model ? { planMs: plan.ms, modelMs: model.ms, ms: r1(model.ms + plan.ms),
+          storeMs: r1(model.storeMs + plan.storeMs), paintMs: r1(model.paintMs + plan.paintMs),
+          longestTaskMs: Math.max(model.longestTaskMs, plan.longestTaskMs) } : plan;
+        r.phases.open = { ok: true, ...timing, ...state, ...opened };
+      } catch (error) {
+        fail('open', error.message);
+      }
+      if (r.phases.open.ok) await recordState('open');
       await waitQuiet();
     }
 
@@ -340,25 +448,36 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
       const canvas = page.getByTestId('gantt-primary-canvas');
       const box = await canvas.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const frameMs = await ev(() => window.__nm.measureFrame());
       const steps = async (n, dy, shift) => {
-        const lat = []; const render = []; let missed = 0;
+        const lat = []; const render = []; const wait = []; const phases = []; let missed = 0;
         if (shift) await page.keyboard.down('Shift');
         for (let i = 0; i < n; i++) {
-          const { p0 } = await arm();
+          await ev(fraction => window.__nm.armWheel(fraction), (i % WHEEL_PHASE_OFFSETS) / WHEEL_PHASE_OFFSETS);
           await page.mouse.wheel(0, dy);
-          const hit = await until('paint', { p0 }, 3000);
-          if (!hit) { missed++; continue; }
-          const input = await ev(() => window.__nm.input.wheel);
-          lat.push(hit.paintEnd - input);
+          const hit = await until('wheelDrawn', {}, 3000);
+          if (!hit?.wheel) { missed++; continue; }
+          lat.push(hit.paintEnd - hit.wheel.at);
           render.push(hit.paintEnd - hit.paintStart);
+          wait.push(hit.wheel.viewportAt - hit.wheel.at);
+          phases.push(((hit.wheel.phaseMs % frameMs) + frameMs) % frameMs / frameMs);
         }
         if (shift) await page.keyboard.up('Shift');
-        return { lat, render, missed };
+        return { lat, render, wait, phases, missed };
       };
+      const phaseQuarterMedians = st => [0, 1, 2, 3].map(quarter => {
+        const inQuarter = st.lat.filter((_, i) => Math.min(3, Math.floor(st.phases[i] * 4)) === quarter);
+        return inQuarter.length ? r1(pct(inQuarter, 0.5)) : null;
+      });
       const pack = st => ({
-        steps: st.lat.length, noPaint: st.missed,
+        steps: st.lat.length, noViewportDraw: st.missed, frameIntervalMs: r1(frameMs),
         frameMedianMs: r1(pct(st.lat, 0.5)), frameP95Ms: r1(pct(st.lat, 0.95)), frameMaxMs: r1(Math.max(...st.lat)),
+        wheelToViewportMedianMs: r1(pct(st.wait, 0.5)),
         renderMedianMs: r1(pct(st.render, 0.5)), renderMaxMs: r1(Math.max(...st.render)),
+        ...Object.fromEntries(phaseQuarterMedians(st).map((median, quarter) => [`frameMedianPhaseQ${quarter + 1}Ms`, median])),
+        wheelSteps: st.lat.map((ms, i) => ({
+          phase: Math.round(st.phases[i] * 100) / 100, ms: r1(ms), toViewportMs: r1(st.wait[i]), renderMs: r1(st.render[i]),
+        })),
       });
       const t0 = await ev(() => performance.now());
       const scroll = await steps(30, 300, true);
@@ -371,7 +490,10 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
       const t2 = await ev(() => performance.now());
       r.phases.scroll = { ok: scroll.lat.length > 0, ...pack(scroll), scrollYAfter: r1(yAfter), longestTaskMs: r1(await longest(t0, t1)) };
       r.phases.zoom = { ok: zoomIn.lat.length + zoomOut.lat.length > 0,
-        ...pack({ lat: [...zoomIn.lat, ...zoomOut.lat], render: [...zoomIn.render, ...zoomOut.render], missed: zoomIn.missed + zoomOut.missed }),
+        ...pack({
+          lat: [...zoomIn.lat, ...zoomOut.lat], render: [...zoomIn.render, ...zoomOut.render],
+          wait: [...zoomIn.wait, ...zoomOut.wait], phases: [...zoomIn.phases, ...zoomOut.phases], missed: zoomIn.missed + zoomOut.missed,
+        }),
         longestTaskMs: r1(await longest(t1, t2)) };
       r.viewAfterInteraction = await ev(() => { const v = window.__OPS__.store.getState().view; return { zoom: v.zoom, scrollY: v.scrollY }; });
     }
@@ -412,14 +534,33 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
         // Herkend in een rAF-lus: resolutie ±1 frame (16,7 ms).
         r.phases.levelCalculate = { ok: !info.problem, ms: r1(calc.hit - inCalc), longestTaskMs: r1(await longest(inCalc, calc.hit)), ...info };
         if (!info.problem) {
-          await arm('tasksChanged');
+          await arm('levelApply');
           await dialog.getByRole('button', { name: /^(Toepassen|Apply)$/ }).click();
           const inApply = await ev(() => window.__nm.input.pointerdown);
-          const applied = await until('store', { paint: true });
-          if (!applied) fail('levelApply', 'time-out');
-          else r.phases.levelApply = { ok: true, ms: r1(applied.paintEnd - inApply), storeMs: r1(applied.storeAt - inApply), longestTaskMs: r1(await longest(inApply, applied.paintEnd)),
-            isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
-          if (applied) await recordState('levelApply');
+          const applied = await until('levelApplied');
+          if (!applied) {
+            const bounds = await ev(() => ({ write: window.__nm.storeAt != null, cpm: window.__nm.cpmAt != null }));
+            fail('levelApply', `time-out na Toepassen (taakcommit=${bounds.write}, CPM-commit=${bounds.cpm})`);
+          } else if (!(inApply <= applied.storeAt && applied.storeAt <= applied.cpmAt
+            && applied.cpmAt <= applied.paintStart && applied.paintStart <= applied.paintEnd)) {
+            fail('levelApply', 'ongeldige volgorde van klik, store-commits en Gantt-tekening');
+          } else {
+            const state = await ev(() => {
+              const s = window.__OPS__.store.getState();
+              return { error: s.cpmResult?.error, isDirty: s.isDirty };
+            });
+            if (state.error) fail('levelApply', state.error);
+            else {
+              r.phases.levelApply = {
+                ok: true, ms: r1(applied.paintEnd - inApply), storeMs: r1(applied.storeAt - inApply),
+                recalculateMs: r1(applied.cpmAt - applied.storeAt),
+                afterCpmMs: r1(applied.paintEnd - applied.cpmAt),
+                paintMs: r1(applied.paintEnd - applied.paintStart),
+                longestTaskMs: r1(await longest(inApply, applied.paintEnd)), isDirtyAfter: state.isDirty,
+              };
+              await recordState('levelApply');
+            }
+          }
         }
       }
       // Nivelleerdialoog nog open (fout)? Sluit met Escape zodat de rest kan doorgaan.
@@ -429,26 +570,34 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // ── 6 autosave-tick: de eerste crashherstel-ronde na de laatste wijziging ──
     // Gemeten zonder productcode: de tick serialiseert synchroon (één long task) en schrijft daarna
     // in één IndexedDB-readwrite-transactie. Tick = start van die long task → einde transactie.
-    if (!SKIP.has('autosave') && r.phases.open?.ok) {
+    const recoveryTaskId = route && r.phases.open?.ok
+      ? await route.fileActions({ page, dataset, flags, phases: r.phases, timeout: STEP_TIMEOUT_MS, longest, fail, skip: SKIP }) : null;
+    if (!route && !SKIP.has('autosave') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('autosave: document was niet gewijzigd; geen tick verwacht');
       // Wacht tot er een complete ronde met IFC-inhoud ligt die NA de laatste wijziging begon
       // (throttle: hoogstens ±10 s na de vorige ronde).
-      const since = await ev(() => Math.max(window.__nm.input.pointerdown, window.__nm.input.keydown));
-      const deadline = Date.now() + 60_000;
-      while (Date.now() < deadline) {
-        const seen = await ev(s => window.__nm.idb.some(x => x.start >= s && x.end != null && x.bytes > 0), since);
-        if (seen) break;
+      const bounds = await ev(() => ({
+        since: Math.max(window.__nm.input.pointerdown, window.__nm.input.keydown),
+        deadline: performance.now() + 60_000,
+      }));
+      let tick = null;
+      while (true) {
+        const poll = await ev(({ since, deadline }) => ({
+          commit: window.__nm.idb.findLast(x => x.start >= since && x.ok === true && x.bytes > 0
+            && x.end != null && x.end <= deadline) ?? null,
+          expired: performance.now() >= deadline,
+        }), bounds);
+        tick = poll.commit;
+        if (tick || poll.expired) break;
         await new Promise(res => setTimeout(res, 250));
       }
-      // Neem de LAATSTE complete tick met IFC-inhoud (die na nivelleren), niet een eerdere.
-      let tick = await ev(() => [...window.__nm.idb].reverse().find(x => x.end != null && x.bytes > 0) ?? null);
-      if (!tick) fail('autosave', 'geen autosave-tick met IFC-inhoud gezien');
+      if (!tick) fail('autosave', 'timeout: geen geslaagde autosave-tick met IFC-inhoud na de laatste invoer');
       else {
         const ser = await ev(t => window.__nm.lt.filter(e => e.s <= t.start && e.s + e.d >= t.start - 50).sort((a, b) => b.s - a.s)[0] ?? null, tick);
         const start = ser ? ser.s : tick.start;
         r.phases.autosave = {
-          ok: !!tick.ok, ms: r1(tick.end - start), serializeTaskMs: ser ? r1(ser.d) : null, idbTransactionMs: r1(tick.end - tick.start),
+          ok: true, ms: r1(tick.end - start), serializeTaskMs: ser ? r1(ser.d) : null, idbTransactionMs: r1(tick.end - tick.start),
           ifcChars: tick.bytes, serializeDetected: !!ser,
         };
         r.allTicks = await ev(() => window.__nm.idb.map(x => ({ start: Math.round(x.start), ms: x.end == null ? null : Math.round(x.end - x.start), bytes: x.bytes })));
@@ -456,18 +605,19 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     }
 
     // ── 7 herstel: herladen (crashherstel-kopie in IndexedDB) → herstelvraag → Herstellen → Gantt ──
-    if (!SKIP.has('recovery') && r.phases.autosave?.ok) {
+    if (!SKIP.has('recovery') && (route ? r.phases.open?.ok : r.phases.autosave?.ok)) {
       await page.reload({ waitUntil: 'commit' });
       await page.waitForFunction(() => window.__nm && window.__OPS__ !== undefined, null, { timeout: 60_000 });
       const shown = await until('recoveryDialog', {}, 120_000);
       if (!shown) fail('recoveryOffer', 'geen herstelvraag na herladen');
       else {
-        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
+        r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), longestTaskMs: r1(await longest(0, shown.hit)), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
         await arm('loaded', { tasks: dataset.tasks });
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
         const done = await until('store', { paint: true });
         if (!done) fail('recoveryRestore', 'time-out');
+        else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
           isDirtyAfter: await ev(() => window.__OPS__.store.getState().isDirty) };
       }
@@ -478,7 +628,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
     // Een document uit de bestandskiezer van Playwright heeft geen schrijfbare handle; de app valt dan
     // terug op een download (dezelfde route als ifc-schema.spec.ts). Klaar = de download-klik van de
     // app (IFC-tekst geschreven en als Blob aangeboden); daarnaast: isDirty → false.
-    if (!SKIP.has('save') && r.phases.open?.ok) {
+    if (!route && !SKIP.has('save') && r.phases.open?.ok) {
       const dirty = await ev(() => window.__OPS__.store.getState().isDirty);
       if (!dirty) r.notes.push('opslaan: document was niet gewijzigd vóór Ctrl+S');
       const downloadP = page.waitForEvent('download', { timeout: STEP_TIMEOUT_MS }).catch(() => null);
@@ -496,6 +646,10 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex) {
       if (PARITY && dl) r.parity.savedIfc = sha256(normalizeWriteTime(readFileSync(await dl.path(), 'utf8')));
     }
   } catch (e) {
+    if (route) {
+      const detail = await ev(() => window.__OPS__?.store.getState().ui.notifications.slice(-6).map(n => [n.messageKey, n.detail?.slice(0, 300)])).catch(() => null);
+      if (detail?.length) r.notes.push(JSON.stringify(detail));
+    }
     r.notes.push(`afgebroken: ${e instanceof Error ? e.message.split('\n')[0] : e}`);
     log('  ! afgebroken:', e instanceof Error ? e.message.split('\n')[0] : e);
     fail('route', r.notes[r.notes.length - 1]);
@@ -512,9 +666,13 @@ log(`commit ${cond.commitShort} (${cond.branch}) · ${cond.cpuModel} · ${cond.l
 const work = mkdtempSync(join(tmpdir(), 'ops-measure-large-plans-'));
 
 log('datasets genereren + Node-metingen …');
-const dataRun = sh(process.execPath, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', work, '--sizes', SIZES.join(','), '--repeats', String(REPEATS)], { stdio: 'inherit' });
-if (dataRun.status !== 0) { console.error('datasets genereren mislukt'); process.exit(1); }
-const datasets = JSON.parse(readFileSync(join(work, 'datasets.json'), 'utf8'));
+const dataDir = resolve(opt('--dataset-dir', work));
+if (!existsSync(join(dataDir, 'datasets.json'))) {
+  const dataRun = sh(process.execPath, ['scripts/run-ts.mjs', 'scripts/measure-large-plans-data.ts', '--out', dataDir, '--sizes', SIZES.join(','), '--repeats', String(REPEATS), '--format', format, '--model', model], { stdio: 'inherit' });
+  if (dataRun.status !== 0) throw new Error('datasets genereren mislukt');
+}
+const datasets = JSON.parse(readFileSync(join(dataDir, 'datasets.json'), 'utf8'));
+if (datasets.sizes.join(',') !== SIZES.join(',') || datasets.datasets.some(ds => (ds.format ?? 'ifc') !== format || (ds.modelMB ?? 0) !== (model === 'none' ? 0 : Number(model)))) throw new Error('dataset past niet bij de meetinstellingen');
 
 let dist = opt('--dist', null);
 if (dist) dist = resolve(dist);
@@ -528,7 +686,7 @@ else {
 }
 if (!existsSync(join(dist, 'index.html'))) { console.error(`geen build in ${dist}`); process.exit(1); }
 
-const server = await serve(dist);
+const server = await serve(dist, datasets.datasets, dataDir);
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: !HEADED });
 cond.chromium = browser.version();
@@ -538,16 +696,46 @@ cond.deviceScaleFactor = 1;
 cond.locale = 'nl-NL';
 cond.build = 'vite build (productie, React productiemodus) + VITE_OPS_BENCH_BRIDGE=1';
 cond.repeats = REPEATS;
+Object.assign(cond, { format, flags, model, fileRoute });
 log(`Chromium ${cond.chromium} ${HEADED ? 'headed' : 'headless'} op ${baseUrl}`);
 
 const results = [];
+const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
+mkdirSync(dirname(outFile), { recursive: true });
+function publishResult(json) {
+  const temp = outFile + '.' + process.pid + '.tmp';
+  writeFileSync(temp, json);
+  renameSync(temp, outFile);
+}
 let failed = false;
 for (const ds of datasets.datasets) {
-  const buf = readFileSync(join(work, ds.file));
+  const buf = fileRoute ? null : readFileSync(join(dataDir, ds.file));
   const runs = [];
   for (let i = 0; i < REPEATS; i++) {
     log(`grootte ${ds.size} · herhaling ${i + 1}/${REPEATS}`);
-    const run = await oneRun(browser, baseUrl, ds, buf, i);
+    let copyPhase;
+    if (ds.modelFile) {
+      const source = join(dataDir, ds.modelFile);
+      const start = performance.now();
+      const bytes = readFileSync(source);
+      const copy = join(work, 'modelkopie');
+      writeFileSync(copy, bytes);
+      const ms = performance.now() - start;
+      copyPhase = { ms, bytes: bytes.length, ok: bytes.length === ds.modelBytes && sha256(bytes) === sha256(readFileSync(copy)) };
+    }
+    const checkpoint = fileRoute ? run => {
+      const partial = { ...run, phases: { ...run.phases, ...(copyPhase && { copy: copyPhase }) } };
+      publishResult(JSON.stringify({ conditions: cond, partial: true, results: [...results,
+        { size: ds.size, dataset: ds, runs: [...runs, partial] }] }));
+    } : null;
+    checkpoint?.({ phases: {} });
+    const run = await oneRun(browser, baseUrl, ds, buf, i, checkpoint);
+    if (copyPhase) run.phases.copy = copyPhase;
+    if (fileRoute && !SKIP.size) {
+      for (const phase of ['open', 'scroll', 'zoom', 'f5', 'levelCalculate', 'levelApply', 'save', 'fileAutoSave', 'saveAs', 'autosave', 'recoveryOffer', 'recoveryRestore']) {
+        run.phases[phase] ??= { ok: false, error: run.phases.route?.error ?? run.phases.open?.error ?? 'meetpunt niet bereikt' };
+      }
+    }
     for (const [k, v] of Object.entries(run.phases)) log(`  ${k}: ${v.ok ? `${v.ms ?? v.frameMedianMs} ms` : `MISLUKT ${v.error ?? ''}`}`);
     runs.push(run);
   }
@@ -565,9 +753,7 @@ for (const ds of datasets.datasets) {
 await browser.close();
 server.close();
 
-const outFile = resolve(opt('--out', join(ROOT, 'build', 'measure-large-plans', `${cond.date.slice(0, 10)}-${cond.commitShort}.json`)));
-mkdirSync(dirname(outFile), { recursive: true });
-writeFileSync(outFile, JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
+publishResult(JSON.stringify({ kind: 'ops-measure-large-plans', schema: 1, conditions: cond, seed: datasets.seed, results }, null, 2) + '\n');
 
 // ── Markdown-tabel ──────────────────────────────────────────────────────────────────────────────
 const fmt = s => (s && s.median != null ? `${s.median} (${s.min}–${s.max})` : '—');
@@ -576,14 +762,20 @@ const ROWS = [
   ['open', 'storeMs', 'Openen: bestand gekozen → taken in de store'],
   ['scroll', 'frameMedianMs', 'Verticaal scrollen (Shift+wiel): wiel → tekening klaar, mediaan per stap'],
   ['scroll', 'frameP95Ms', 'Verticaal scrollen: p95 per stap'],
+  ['scroll', 'wheelToViewportMedianMs', 'Verticaal scrollen: wiel → nieuwe viewport in de store, mediaan'],
   ['scroll', 'renderMedianMs', 'Verticaal scrollen: duur van één Gantt-tekening, mediaan'],
   ['zoom', 'frameMedianMs', 'Zoomen (wiel): wiel → tekening klaar, mediaan per stap'],
   ['zoom', 'frameP95Ms', 'Zoomen: p95 per stap'],
+  ['zoom', 'wheelToViewportMedianMs', 'Zoomen: wiel → nieuwe viewport in de store, mediaan'],
   ['zoom', 'renderMedianMs', 'Zoomen: duur van één Gantt-tekening, mediaan'],
   ['f5', 'ms', 'F5: toets → Gantt getekend'],
   ['f5', 'storeMs', 'F5: toets → nieuw rekenresultaat in de store'],
   ['levelCalculate', 'ms', 'Nivelleren: Berekenen → voorstel zichtbaar'],
-  ['levelApply', 'ms', 'Nivelleren: Toepassen → Gantt getekend'],
+  ['levelApply', 'ms', 'Nivelleren: Toepassen → Gantt na nieuwe CPM getekend'],
+  ['levelApply', 'storeMs', 'Nivelleren: klik → taakcommit (incl. undo)'],
+  ['levelApply', 'recalculateMs', 'Nivelleren: taakcommit → nieuw rekenresultaat in de store'],
+  ['levelApply', 'afterCpmMs', 'Nivelleren: nieuw rekenresultaat → Gantt getekend'],
+  ['levelApply', 'paintMs', 'Nivelleren: gemeten Gantt-tekening (deel van vorige regel)'],
   ['autosave', 'ms', 'Autosave-tick: serialiseren + IndexedDB-transactie'],
   ['autosave', 'serializeTaskMs', 'Autosave-tick: serialiseren (long task)'],
   ['autosave', 'idbTransactionMs', 'Autosave-tick: IndexedDB-transactie'],

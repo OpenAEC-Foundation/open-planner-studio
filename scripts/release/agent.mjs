@@ -1,7 +1,3 @@
-// De opdrachten voor de tekstagent (`claude -p`, Opus 5.5 high). De agent schrijft alleen teksten; het script
-// controleert daarna de grenzen en draait de bestaande checks. Hij commit, pusht en publiceert niets.
-
-/** De bestanden die de tekstagent mag wijzigen of aanmaken. Een map eindigt op `/`. */
 export const TEKST_PADEN = versie => [
   `docs/release-notes/v${versie}.md`,
   'docs/CHANGELOG.md',
@@ -15,7 +11,6 @@ export const TEKST_PADEN = versie => [
   '.claude/rules/',
 ];
 
-/** Wat de websiteagent mag wijzigen: het Nederlandse `#whats-new`-blok en de vier woordenboeken. */
 export const WEBSITE_TEKST_PADEN = [
   'open-planner-studio/index.html',
   'shared/translations/open-planner-studio.json',
@@ -35,11 +30,12 @@ export function tekstOpdracht({ versie, prev, base, commits, afgeschreven }) {
 Werkmap: de release-worktree (de huidige map). Vorige release: ${prev}. Basis: ${base}.
 ${opvolger}
 Bron is de volledige commitlijst sinds ${prev} (hieronder). Lees bij twijfel de commit zelf met \`git show <sha>\`. Verzin niets wat niet in de commits staat.
+Bij hervatten kan v${versie} al teksten hebben. Toets ze opnieuw aan alle wijzigingen tot en met ${base}. Werk de bestaande bestanden, sectie en het versieblok op hun plek bij. Behoud wat klopt en maak geen dubbele versie. Beschrijf wat een planner aan de wijziging merkt.
 
 Schrijf:
 1. docs/release-notes/v${versie}.md: 3 tot 6 korte bullets in het Engels, weinig opmaak, alleen de inhoud (scripts/release-notes.mjs voegt de kop en Downloads toe). Kijk naar de vorige bestanden in docs/release-notes/ voor de vorm.
 2. Bovenaan docs/CHANGELOG.md (onder de titel, boven de vorige versie) een uitgebreide Engelse sectie met precies de kop \`## v${versie} — <datum van vandaag, JJJJ-MM-DD>\` en waar passend Added / Changed / Fixed / Documentation. Geen commitdump en geen Unreleased-kop.
-3. In src/services/updater/releaseHighlights.ts alleen een nieuw versieblok \`'${versie}': { … }\` bovenaan RELEASE_HIGHLIGHT_CATALOG, in dezelfde vorm als de blokken eronder: precies vijf highlights (één primary met eventueel een \`docsId\` van een bestaand artikel, vier secondaries zonder gidslink), iconen uit HIGHLIGHT_ICONS, en copy voor alle 28 RELEASE_HIGHLIGHT_LOCALES in natuurlijke, korte taal per taal. Zet de stats-regel op \`stats: { daysSincePrevious: 0, commitsSincePrevious: 0, addedCodeLines: 0 },\`; het script vult de echte cijfers in. Verander niets aan andere blokken of aan de code.
+3. In src/services/updater/releaseHighlights.ts precies één versieblok \`'${versie}': { … }\` bovenaan RELEASE_HIGHLIGHT_CATALOG, in dezelfde vorm als de blokken eronder: precies vijf highlights (één primary met eventueel een \`docsId\` van een bestaand artikel, vier secondaries zonder gidslink), iconen uit HIGHLIGHT_ICONS, en copy voor alle 28 RELEASE_HIGHLIGHT_LOCALES in natuurlijke, korte taal per taal. Zet de stats-regel op \`stats: { daysSincePrevious: 0, commitsSincePrevious: 0, addedCodeLines: 0 },\`; het script vult de echte cijfers in. Verander niets aan andere blokken of aan de code.
 4. Documentatie: toets volgens .claude/skills/wiki/SKILL.md (Release-mandaat) elke inhoudelijke doc-claim tegen wat er echt is uitgebracht. Loopt een gids in public/docs/{nl,en}/ of een wiki-pagina in docs/wiki/ achter op de commits, pas hem aan (nl en en gelijk). Zo nodig ook AGENTS.md of .claude/rules/. Een nieuwe gids vraagt ook een manifest-entry (docs/recepten/in-app-gids.md).
 
 Je mag alleen deze bestanden wijzigen of aanmaken: ${TEKST_PADEN(versie).join(', ')}. Andere bestanden laat je ongemoeid; een wijziging daarbuiten laat de release stoppen.
@@ -78,7 +74,6 @@ Je mag alleen deze bestanden wijzigen: ${WEBSITE_TEKST_PADEN.join(', ')}. Draai 
 Antwoord aan het eind in één zin wat de nieuwe titel is.`;
 }
 
-/** Ingebouwde tools en vooraf toegestane opdrachten per agent (`--tools` en `--allowedTools`). */
 export const TEKST_TOOLS = {
   tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash'],
   toegestaan: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git diff:*)'],

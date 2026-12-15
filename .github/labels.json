@@ -137,6 +137,11 @@
       "description": "De reparatie van de browsertests loopt; zolang dit issue open is, wacht de release"
     },
     {
+      "name": "zelf-mergen",
+      "color": "5319e7",
+      "description": "De automatische reviewer keurt deze PR, maar merget hem niet; de job die hem maakte doet dat"
+    },
+    {
       "name": "good first issue",
       "color": "7057ff",
       "description": "Geschikt als eerste bijdrage aan het project"

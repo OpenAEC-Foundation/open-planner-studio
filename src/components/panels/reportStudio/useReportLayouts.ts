@@ -5,21 +5,28 @@ import { ignoreUnreadable, loadLayouts } from '@/utils/settingsStore';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
 import type { Layout } from '@/types/view';
+import type { ReportLayoutsStatus } from '@/components/panels/reports/tableReportScope';
 
 const LAYOUTS_KEY = 'ops-taskGridLayouts';
 
-/**
- * De layouts zoals op het lint: eerst de meegeleverde, dan de eigen layouts en opgeslagen filters (zelfde
- * namen en iconen). Ververst bij een wijziging in een ander venster of door de host (#818), en na het
- * sluiten van de layoutdialoog. `loaded` is pas waar als de eigen layouts gelezen zijn: tot dan geldt een
- * onbekende id niet als verwijderd. Is de opslag niet te lezen, dan blijft de vorige lijst staan: een leesfout
- * is geen lege lijst, anders viel het rapport terug op Alle taken (review Terra #893, ronde 8).
- */
-export function useReportLayouts(): { layouts: Layout[]; loaded: boolean } {
+export interface ReportLayouts {
+  layouts: Layout[];
+  loaded: boolean;
+  status: ReportLayoutsStatus;
+}
+
+export function useReportLayouts(): ReportLayouts {
   const { t } = useTranslation('common');
   const [own, setOwn] = useState<Layout[] | null>(null);
+  const [unreadable, setUnreadable] = useState(false);
   const reload = useCallback(() => {
-    void loadLayouts().then(setOwn, ignoreUnreadable);
+    void loadLayouts().then(next => {
+      setOwn(next);
+      setUnreadable(false);
+    }, (error: unknown) => {
+      setUnreadable(true);
+      ignoreUnreadable(error);
+    });
   }, []);
   useEffect(() => { reload(); }, [reload]);
   useStoredSettingRefresh(LAYOUTS_KEY, reload);
@@ -29,5 +36,9 @@ export function useReportLayouts(): { layouts: Layout[]; loaded: boolean } {
     if (wasOpen.current && !dialogOpen) reload();
     wasOpen.current = dialogOpen;
   }, [dialogOpen, reload]);
-  return useMemo(() => ({ layouts: [...builtinLayouts(t), ...(own ?? [])], loaded: own !== null }), [t, own]);
+  return useMemo<ReportLayouts>(() => ({
+    layouts: [...builtinLayouts(t), ...(own ?? [])],
+    loaded: own !== null,
+    status: own !== null ? 'loaded' : unreadable ? 'unreadable' : 'loading',
+  }), [t, own, unreadable]);
 }

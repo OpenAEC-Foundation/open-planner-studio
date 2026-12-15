@@ -5,9 +5,9 @@ import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolve
 import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
-import { installSiteDialogAskers } from '@/state/siteDialogBridge';
-import { installIfcSchemaAsker } from '@/state/ifcSchemaQuestionBridge';
-import { installPlanOnlyAsker } from '@/state/planOnlyQuestionBridge';
+import {
+  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
+} from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
 import { EXTENSIONS_ENABLED, FEEDBACK_AVAILABLE, UPDATES_AVAILABLE } from '@/utils/buildFlags';
@@ -38,7 +38,6 @@ import { useLaunchFiles } from '@/hooks/useLaunchFiles';
 import { useAutoCalcCPM } from '@/hooks/useAutoCalcCPM';
 import { useExternalSourceCheck } from '@/hooks/useExternalSourceCheck';
 import { useDependentProjectsAutoSearch } from '@/hooks/useDependentProjectsAutoSearch';
-import { installDependentAnchorAsker } from '@/state/dependentAnchorQuestionBridge';
 import { useExternalSourceWatch } from '@/hooks/useExternalSourceWatch';
 import { useExitRecordedDates } from '@/hooks/useExitRecordedDates';
 import { useAutoSave } from '@/hooks/useAutoSave';
@@ -61,6 +60,7 @@ import { isOnboardingActive } from '@/state/onboarding';
 import { RecordedDatesNotice } from '@/components/layout/RecordedDatesNotice';
 import { ExternalSourceNotice } from '@/components/layout/ExternalSourceNotice';
 import { ChangedOnDiskNotice } from '@/components/layout/ChangedOnDiskNotice';
+import { RecoverySessionStatus } from '@/components/layout/RecoverySessionStatus';
 import { NotificationHost } from '@/components/layout/NotificationHost';
 import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
@@ -92,7 +92,9 @@ const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
 const DependentAnchorWarningDialog = lazy(() => import('@/components/dialogs/DependentAnchorWarningDialog').then(m => ({ default: m.DependentAnchorWarningDialog })));
+const VariantDownloadDialog = lazy(() => import('@/components/dialogs/VariantDownloadDialog').then(m => ({ default: m.VariantDownloadDialog })));
 const PlanOnlyQuestionDialog = lazy(() => import('@/components/dialogs/PlanOnlyQuestionDialog').then(m => ({ default: m.PlanOnlyQuestionDialog })));
+const ForeignChangesQuestionDialog = lazy(() => import('@/components/dialogs/ForeignChangesQuestionDialog').then(m => ({ default: m.ForeignChangesQuestionDialog })));
 const IfcSchemaQuestionDialog = lazy(() => import('@/components/dialogs/IfcSchemaQuestionDialog').then(m => ({ default: m.IfcSchemaQuestionDialog })));
 const FeedbackDialog = lazy(() => import('@/components/dialogs/FeedbackDialog').then(m => ({ default: m.FeedbackDialog })));
 const LevelingDialog = lazy(() => import('@/components/dialogs/LevelingDialog').then(m => ({ default: m.LevelingDialog })));
@@ -131,6 +133,13 @@ function AppContent() {
   // De laatste fase van afsluiten (#804 stap 3, fixronde 2): de hele app is inert, ook een dialoog die al openstond en
   // het werkvlak. Alles blijft gemount; breekt het afsluiten af, dan staat alles er weer met zijn invoer.
   const appClosing = useAppStore(s => s.ui.appClosing);
+  useLayoutEffect(() => {
+    if (!appClosing) return;
+    const body = document.body;
+    const wasInert = body.inert;
+    body.inert = true;
+    return () => { body.inert = wasInert; };
+  }, [appClosing]);
   const showProjectInfoDialog = useAppStore(s => s.ui.showProjectInfoDialog);
   const showNewProjectDialog = useAppStore(s => s.ui.showNewProjectDialog);
   const showNewOrOpenProjectDialog = useAppStore(s => s.ui.showNewOrOpenProjectDialog);
@@ -147,6 +156,7 @@ function AppContent() {
   const showBaselineDialog = useAppStore(s => s.ui.showBaselineDialog);
   const showMoveProjectDialog = useAppStore(s => s.ui.showMoveProjectDialog);
   const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
+  const pendingVariantDownload = useAppStore(s => s.ui.pendingVariantDownload);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
@@ -209,7 +219,7 @@ function AppContent() {
   useEffect(() => { installSiteDialogAskers(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
-  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); }, []);
+  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); installVariantDownloadAsker(); }, []);
   // Een lopend sleepgebaar hoort bij zijn document (review #1004, ronde 12): een documentwissel
   // beëindigt het, synchroon binnen de wissel.
   useEffect(() => useAppStore.subscribe((state, previous) => {
@@ -353,16 +363,33 @@ function AppContent() {
   const railHasPanel = showPropertiesPanel || (showResourcePanel && resourcePanelDocked) || showWarningsPanel
     || showScheduleShiftPanel;
 
+  const fileQuestions = (
+    <>
+      {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
+      <SiteOpenDialog />
+      <SiteSaveDialog />
+      {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
+      <IfcSchemaQuestionDialog />
+      <PlanOnlyQuestionDialog />
+      {pendingVariantDownload && <VariantDownloadDialog file={pendingVariantDownload} />}
+      <ForeignChangesQuestionDialog />
+      {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
+      {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+    </>
+  );
+
   // Presentation mode: één wrapper-conditie i.p.v. losse `&& !presentationMode`-
   // guards door de hele boom — alle chrome (TitleBar/Ribbon/tabbar/brand-strip/rechterpaneel/
   // StatusBar/Backstage) valt weg; alleen de Gantt-kaart full-bleed (+ mini-map, indien aan) blijft.
   if (presentationMode) {
     return (
-      <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" inert={appClosing} data-ops-app-root>
+      <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" data-ops-app-root>
+        <RecoverySessionStatus />
         <div className="flex-1 flex overflow-hidden">
           <GanttWorkspace />
         </div>
         <PresentationHint />
+        <Suspense fallback={null}>{fileQuestions}</Suspense>
         {/* Gebruikersmeldingen — óók in de presentatiemodus: hier is verder geen
             chrome, dus een stille opslaafout mag juist niet onzichtbaar worden. */}
         <NotificationHost />
@@ -373,7 +400,7 @@ function AppContent() {
   }
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" inert={appClosing} data-ops-app-root>
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-surface text-text-primary" data-ops-app-root>
       {/* De Help-pauze heft de modaliteit van de vraag niet op. Scherm achtergrondbediening per
           shellgebied af, inclusief toekomstige knoppen; Help en de vraag staan buiten deze grenzen. */}
       <div className="contents" inert={questionPending} data-ops-background-controls="title">
@@ -384,6 +411,7 @@ function AppContent() {
       <Ribbon />
 
       <div className="contents" inert={questionPending} data-ops-background-controls="notices">
+        <RecoverySessionStatus />
         {/* Structuur-vergrendeld-melding: verschijnt wanneer in-/uitspringen geweigerd
             wordt omdat er gefilterd/gegroepeerd/gesorteerd wordt. */}
         <StructureLockedNotice />
@@ -537,20 +565,15 @@ function AppContent() {
         {/* "Taak wordt een samenvattingstaak": rendert alleen bij `ui.pendingPhaseAssignmentQuestion`; stapelt
             boven "Taak bewerken". */}
         <PhaseAssignmentDialog />
-        {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
-        <SiteOpenDialog />
-        <SiteSaveDialog />
-        {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
-        <IfcSchemaQuestionDialog />
-        <PlanOnlyQuestionDialog />
-        {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
-        {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+        {fileQuestions}
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />
         {recovery && !(recoveryInHelp && helpOpen) && (
           <RecoveryDialog
             entries={recovery.entries}
+            discarding={recovery.discarding}
+            discardError={recovery.discardError}
             onRestore={recovery.onRestore}
             onDiscard={recovery.onDiscard}
             onClose={recovery.onClose}

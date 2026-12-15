@@ -1,5 +1,6 @@
 import { buildXerMetadataCatalog, materializeXerMetadata } from '@/services/xer/xerMetadata';
 import { parseXerTables } from '@/services/xer/xerTables';
+import { checkVoltooid } from './checkKit';
 
 const projects = 120;
 const lines = ['ERMHDR\t23.12', '%T\tTASK', '%F\ttask_id\tproj_id\ttask_code'];
@@ -18,3 +19,4 @@ if (visits.some(count => count !== 1)) diffs.push(`projectindex bezocht niet exa
 if (!Object.isFrozen(catalog.taskProjectionsByProject) || !Object.values(catalog.taskProjectionsByProject).every(Object.isFrozen)) diffs.push('projectindex is niet diep bevroren');
 if (diffs.length) { console.error(`XX X8 projectindex\n${diffs.join('\n')}`); process.exitCode = 1; }
 else console.log(`OK X8 projectindex: projecten=${projects}, totaleMetadata=${projects}, bezoeken=${visits.reduce((a, b) => a + b, 0)}`);
+checkVoltooid();

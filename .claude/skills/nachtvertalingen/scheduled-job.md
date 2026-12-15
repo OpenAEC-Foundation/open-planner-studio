@@ -7,15 +7,14 @@ Besluit Ethan, 2026-11-16 (vertalingen elke nacht, alleen werk dat af is).
 - Agent: keuze van wrakko bij het instellen. De stations draaien op Haiku 5.5 (`claude-haiku-5-5`).
 - Tijdzone: **Europe/Amsterdam**. Controleer dat de scheduler deze lokale tijdzone gebruikt.
 - Schedule: `{"type":"fixed_time","timeOfDay":"01:00","weekdays":[1,2,3,4,5,6]}`.
-  Maandag 01:00 is het einde van de weekendstop; die nacht neemt het weekend vanzelf mee, want elke
-  nacht vertaalt alles wat open en af is.
+  De maandagrelease begint om 00:01. Bij een mergepauze wacht de nacht vóór de markering.
 - Geen eindtijd. Loopt een nacht door tot de volgende, dan slaat de volgende over (markering in de skill).
-  De release van maandag wacht tot de nacht van maandag klaar is (release-skill, stap vertalen).
+  Is de nacht al bezig vóór de pauze, dan wacht de release op de nacht.
 - Werkplek: repo `OpenAEC-Foundation/open-planner-studio`; elke nacht een nieuwe losgekoppelde worktree
   vanaf `origin/main`.
 - Besluit 9: alleen de lichte Node-stappen uit
   [referentie.md](../release/referentie.md#node-uitzondering-voor-de-nachttaak), in die worktree.
-- Merge zonder Sol-review, na groene CI, met `--match-head-commit` en alleen als main niet verder is.
+- De taak merget na groene CI en automatische review op de PR-head, met `--match-head-commit` en alleen als main niet verder is.
 
 ## Letterlijke prompt
 
@@ -28,7 +27,8 @@ eenmaal npm ci in de nachtworktree, geen tests, builds, volledige verify of dev-
 Geef elk Haiku-station het nachtmandaat, de nachtworktree en toestemming voor zijn eigen
 pakketcheck mee. De stations installeren niets. Behoud alle vertaalpoorten.
 Vervalt de nacht (night-guard, main verder vóór de merge, padcontrole), stop dan zonder merge.
-Merge alleen na groene CI, met --match-head-commit, als origin/main nog gelijk is aan de basis.
+Volg stap 7 voor het label zelf-mergen, groene CI en groene review op de exacte PR-head.
+Wacht bij een releasepauze met de PR open. Merge met --match-head-commit als main vrij is en nog gelijk is aan de basis.
 Rapporteer de uitkomst, de aantallen per taal, rode pakketten en het aantal Haiku-runs.
 Meld twee mislukte of vervallen nachten op rij aan wrakko.
 ```

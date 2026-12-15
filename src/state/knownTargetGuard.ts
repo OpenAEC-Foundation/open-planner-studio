@@ -1,23 +1,29 @@
 import { knownTargetContent, type FileRef } from '@/services/fileAccess';
 import type { SourceTargetContent } from '@/services/fileAccess/sourceTargetContent';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
-import type { TargetFingerprint } from './documentContract';
+import type { ifcForeignContentEnabled } from '@/utils/featureFlags';
+import { versionGuarded } from './versionGuard';
+import type { DocumentFileFormat, TargetFingerprint } from './documentContractTypes';
 import type { WriteTargetRefusal } from './ifcForeignGuard';
+import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 
 type FeatureFlags = Parameters<typeof ifcForeignContentEnabled>[0];
 type KnownTargetChange = Extract<SourceTargetContent, 'changed' | 'unreadable'>;
 export interface KnownTargetState {
   readonly featureFlags: FeatureFlags;
+  readonly format: DocumentFileFormat;
   readonly known: TargetFingerprint | null;
 }
 
 export function guardedKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {
-  return ifcForeignContentEnabled(state.featureFlags) && state.known !== null && ref.kind !== 'site' ? state.known : null;
+  return ref.kind !== 'site' && versionGuarded(state.featureFlags, state.format, state.known) ? state.known : null;
 }
 
-export function writtenKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {
+const isOpenedPlainSource = (known: TargetFingerprint, source: IfcSource | null): boolean => known.origin === 'opened'
+  && known.plainStep === true && !hasForeignContent(source);
+
+export function verifiedKnownTarget(state: KnownTargetState, ref: FileRef, source: IfcSource | null): TargetFingerprint | null {
   const known = guardedKnownTarget(state, ref);
-  return known?.origin === 'written' ? known : null;
+  return known && (known.origin === 'written' || isOpenedPlainSource(known, source)) ? known : null;
 }
 
 export function contentLeftToKnownTarget(identity: WriteTargetRefusal | null | 'check-content'): WriteTargetRefusal | null {

@@ -12,7 +12,7 @@ import type {
 } from '@/engine/taskGrid/relationPlan';
 import type { CellValidationError, GridResult, TaskColumnContext } from '@/types/taskGrid';
 import type { ExternalLink, Task } from '@/types/task';
-import { formatLagShort } from '@/utils/lagFormat';
+import { formatLagShort, type LagShownUnit } from '@/utils/lagFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 
 const INTERNAL_TYPES = ['FS', 'SS', 'FF', 'SF'] as const;
@@ -46,11 +46,6 @@ function sourceFor(index: number, start: number, end: number, text: string): Rel
   return { index, start, end, text };
 }
 
-/**
- * Knipt op nieuwe regels/semicolons. Een komma blijft data zodra een externe lossless payload in
- * de cel staat (project- en taaknamen mogen komma's bevatten); legacy komma-invoer blijft geldig
- * voor volledig interne cellen.
- */
 function tokenSlices(text: string): { start: number; end: number; text: string }[] {
   const separator = text.includes('⟦OPS-EXT/1:') ? /[;\n]/g : /[,;\n]/g;
   const result: { start: number; end: number; text: string }[] = [];
@@ -92,7 +87,8 @@ export function parseRelationCellText(input: {
       continue;
     }
 
-    const match = /^(\S+)\s+(FS|SS|FF|SF)(.*)$/i.exec(slice.text);
+    const match = /^(\S+)\s+(FS|SS|FF|SF)(.*)$/i.exec(slice.text)
+      ?? /^(\S+?)(FS|SS|FF|SF)([^FS]*)$/i.exec(slice.text);
     if (!match) {
       return failure(
         slice.text.includes('/') ? 'externalRelationRequiresDialog' : 'relationToken',
@@ -121,14 +117,11 @@ export interface RelationCellItem {
   clipboardText: string;
   otherTaskId: string;
   otherTask?: Task;
-  /** undefined = onbekend voor een interne relatie; extern wordt niet geclassificeerd. */
   driving: boolean | undefined;
   freeFloat?: number;
   stale: boolean;
   warnings: readonly string[];
   parsedToken: ParsedRelationToken;
-  /** Alleen extern: de herkomst van het anker (keuze 4). `parsedToken` gaat door het klembordformaat (v1)
-   *  en draagt haar niet; de tooltip leest haar hier. */
   provenance?: Pick<ExternalLink, 'sourceRef' | 'sourceVersion' | 'anchorReadAt'>;
 }
 
@@ -138,9 +131,11 @@ export function buildRelationCellItems(input: {
   entries: readonly TaskRelationEntry[];
   context: TaskColumnContext;
 }): readonly RelationCellItem[] {
-  // Lag in uren in de taal van de app ("+2u" nl, "+2h" en; eigenaarsbesluit 2026-10-20). De tekst wordt
-  // ook weer ingelezen (bewerken, plakken), dus alleen een afkorting die de parser kent.
   const hourSuffix = parseableHourSuffix(input.context.labelForText?.('duration.suffixHour'));
+  const display = input.context.durationDisplay ?? 'auto';
+  const shownWith = (hoursPerDay: number | undefined): LagShownUnit | undefined => (
+    display === 'auto' ? undefined : { display, hoursPerDay: hoursPerDay ?? Number.NaN }
+  );
   return input.entries.map((entry, index): RelationCellItem => {
     if (entry.kind === 'external') {
       const clipboardText = formatExternalRelationClipboard(input.ownerTaskId, entry.link, hourSuffix);
@@ -155,7 +150,9 @@ export function buildRelationCellItems(input: {
         kind: 'external',
         relationId: entry.link.id,
         direction: input.direction,
-        label: formatExternalRelationVisible(entry.link, hourSuffix),
+        label: formatExternalRelationVisible(
+          entry.link, hourSuffix, shownWith(input.context.externalLagHoursPerDay?.(input.ownerTaskId)),
+        ),
         clipboardText,
         otherTaskId: entry.otherTaskId,
         driving: false,
@@ -172,8 +169,9 @@ export function buildRelationCellItems(input: {
 
     const otherTask = input.context.tasksById.get(entry.otherTaskId);
     const relType = shortType(entry);
-    const lagText = formatLagShort(entry.sequence, hourSuffix);
-    const label = `${otherTask?.wbsCode ?? entry.otherTaskId} ${relType}${lagText}`;
+    const lagText = formatLagShort(entry.sequence, hourSuffix, shownWith(input.context.lagHoursPerDay?.(entry.sequence)));
+    const reference = `${otherTask?.wbsCode ?? entry.otherTaskId} ${relType}`;
+    const label = `${reference}${lagText}`;
     const analysis = input.context.relationIndex.analysisBySequenceId.get(entry.sequence.id);
     return {
       key: `internal:${entry.sequence.id}`,
@@ -181,7 +179,7 @@ export function buildRelationCellItems(input: {
       relationId: entry.sequence.id,
       direction: input.direction,
       label,
-      clipboardText: label,
+      clipboardText: `${reference}${formatLagShort(entry.sequence, hourSuffix)}`,
       otherTaskId: entry.otherTaskId,
       otherTask,
       driving: analysis?.driving,
@@ -194,6 +192,7 @@ export function buildRelationCellItems(input: {
         taskId: otherTask?.id,
         relType,
         lagText,
+        shownLagText: lagText,
         relationId: entry.sequence.id,
         source: sourceFor(index, 0, label.length, label),
       },
@@ -201,7 +200,6 @@ export function buildRelationCellItems(input: {
   });
 }
 
-/** Eén taakbrede projectie voor de drie read-only analysekolommen, zonder extra indexbouw. */
 export function buildTaskRelationAnalysisItems(
   task: Task,
   context: TaskColumnContext,
@@ -277,7 +275,7 @@ export function relationCellClipboardText(items: readonly RelationCellItem[]): s
   return items.map(item => item.clipboardText).join('; ');
 }
 
-export function formatParsedRelationToken(token: ParsedRelationToken): string {
+function formatParsedRelationToken(token: ParsedRelationToken): string {
   if (token.kind === 'internal') return `${token.wbsCode} ${token.relType}${token.lagText}`;
   return formatExternalRelationVisible({
     id: token.external.origin.linkId,
@@ -290,7 +288,6 @@ export function formatParsedRelationToken(token: ParsedRelationToken): string {
   });
 }
 
-/** Herbouwt alleen foutposities; taak- en relatie-idmetadata blijft bij chipbewerkingen intact. */
 export function normalizeRelationTokenSources(
   tokens: readonly ParsedRelationToken[],
 ): readonly ParsedRelationToken[] {
@@ -298,12 +295,12 @@ export function normalizeRelationTokenSources(
   return tokens.map((token, index) => {
     const text = formatParsedRelationToken(token);
     const source = sourceFor(index, offset, offset + text.length, text);
-    offset += text.length + 2; // canonieke scheiding: "; "
+    offset += text.length + 2;
     return { ...token, source };
   });
 }
 
-export interface RelationTaskOption {
+interface RelationTaskOption {
   taskId: string;
   wbsCode: string;
   name: string;
@@ -316,7 +313,6 @@ export function relationTaskOptions(
   query: string,
   limit = Infinity,
 ): RelationTaskOption[] {
-  // Standaard onbeperkt; breuken naar beneden, nul/negatief/NaN leveren geen treffers.
   const maxResults = Math.floor(limit);
   if (!(maxResults > 0)) return [];
   const needle = query.trim().toLocaleLowerCase();

@@ -5,7 +5,7 @@
 // bestanden en roept deze functies aan.
 
 /** Skills die alleen voor wie aan deze repo werkt bestaan (geen agent-skill, geen `public/`-bron). */
-export const REPO_ONLY_SKILLS: readonly string[] = ['release', 'nachtvertalingen', 'browsertests-repareren', 'wiki', 'docs-update', 'docs-audit', 'delete-comment', 'update-ui-lang', 'update-docs-lang'];
+export const REPO_ONLY_SKILLS: readonly string[] = ['release', 'nachtvertalingen', 'browsertests-repareren', 'wiki', 'update-ui-lang', 'update-docs-lang'];
 
 /**
  * De frontmatter van een SKILL.md: het blok tussen een `---`-regel op regel 1 en de volgende
@@ -22,7 +22,7 @@ export function skillFrontmatter(text: string): string | null {
 const PLAIN_SCALAR_BAD_START = /^[[\]{},#&*!|>'"%@`]|^[-?:](\s|$)/;
 
 /** Eén waarde na `sleutel: `: gequote (`'…'` of `"…"`) of gewoon; een fout als tekst. */
-function yamlScalar(raw: string): { value: string } | { error: string } {
+function yamlScalar(raw: string, quotedKey?: 'name' | 'description'): { value: string } | { error: string } {
   if (raw === '') return { value: '' };
   if (raw.startsWith("'")) {
     const m = /^'((?:[^']|'')*)'(?:[ \t]+#.*)?$/.exec(raw);
@@ -40,13 +40,16 @@ function yamlScalar(raw: string): { value: string } | { error: string } {
   if (PLAIN_SCALAR_BAD_START.test(raw)) return { error: 'een gewone waarde begint met een YAML-teken; zet hem tussen aanhalingstekens' };
   if (/:(\s|$)/.test(raw)) return { error: '": " in een gewone waarde is ongeldige YAML; gebruik een puntkomma of aanhalingstekens' };
   if (/\s#/.test(raw)) return { error: '" #" begint in YAML een commentaar en kort de waarde in; gebruik aanhalingstekens' };
+  // Geen eigen YAML-typeherkenning: null, true en getallen zijn zonder quotes geen tekst.
+  if (quotedKey) return { error: `${quotedKey} moet tekst tussen aanhalingstekens zijn` };
   return { value: raw };
 }
 
 /**
  * Lees de frontmatter als YAML: een platte lijst `sleutel: waarde`, elke waarde op één regel, gewoon of
- * gequote. Dat is de vorm die Claude Code en de skill-lezers verwachten. Er zit geen YAML-parser in de repo
- * en een nieuwe afhankelijkheid is het niet waard (#818); daarom deze strikte lezer. Wat hij niet kent
+ * gequote. Voor description eisen we quotes, zodat YAML-lezers dezelfde tekstwaarde lezen (knownbug 1003).
+ * Er zit geen YAML-parser in de repo en een nieuwe afhankelijkheid is het niet waard (#818); daarom deze
+ * strikte lezer. Wat hij niet kent
  * (vervolgregels, `|`/`>`, lijsten), meldt hij als fout in plaats van het te raden.
  */
 export function parseSkillFrontmatter(block: string): { values: Record<string, string>; errors: string[] } {
@@ -62,7 +65,7 @@ export function parseSkillFrontmatter(block: string): { values: Record<string, s
     }
     const key = m[1];
     if (Object.prototype.hasOwnProperty.call(values, key)) errors.push(`${at}: de sleutel ${key} staat er twee keer`);
-    const parsed = yamlScalar((m[2] ?? '').replace(/[ \t]+$/, ''));
+    const parsed = yamlScalar((m[2] ?? '').replace(/[ \t]+$/, ''), key === 'name' || key === 'description' ? key : undefined);
     if ('error' in parsed) errors.push(`${at} (${key}): ${parsed.error}`);
     else values[key] = parsed.value;
   });
@@ -75,11 +78,10 @@ export function checkSkillFrontmatter(text: string, dirName: string, label: stri
   if (fm === null) return [`${label}: geen frontmatter (een SKILL.md begint met een ---blok met name en description)`];
   const parsed = parseSkillFrontmatter(fm);
   const diffs: string[] = parsed.errors.map((e) => `${label}: ${e}`);
-  const field = (key: string) => parsed.values[key]?.trim();
-  const name = field('name');
-  if (name === undefined || name === '') diffs.push(`${label}: frontmatter-name ontbreekt of is leeg (verwacht "${dirName}", de mapnaam)`);
+  const name = parsed.values.name;
+  if (name === undefined || name.trim() === '') diffs.push(`${label}: frontmatter-name ontbreekt of is leeg (verwacht "${dirName}", de mapnaam)`);
   else if (name !== dirName) diffs.push(`${label}: frontmatter-name is "${name}", verwacht "${dirName}" (de mapnaam)`);
-  const description = field('description');
+  const description = parsed.values.description?.trim();
   if (description === undefined || description === '') diffs.push(`${label}: frontmatter-description ontbreekt of is leeg (daarop kiest een agent de skill)`);
   return diffs;
 }

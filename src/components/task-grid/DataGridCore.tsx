@@ -74,6 +74,7 @@ export interface DataGridCoreProps {
   onRemoveColumn?: DataGridHeaderProps['onRemoveColumn'];
   onTogglePinned?: DataGridHeaderProps['onTogglePinned'];
   onAutoFitColumn?: DataGridHeaderProps['onAutoFitColumn'];
+  onSortColumn?: DataGridHeaderProps['onSortColumn'];
   onReorderColumn?: DataGridHeaderProps['onReorderColumn'];
 }
 
@@ -255,6 +256,7 @@ export function DataGridCore({
   onRemoveColumn,
   onTogglePinned,
   onAutoFitColumn,
+  onSortColumn,
   onReorderColumn,
 }: DataGridCoreProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -591,6 +593,7 @@ export function DataGridCore({
           onRemoveColumn={onRemoveColumn}
           onTogglePinned={onTogglePinned}
           onAutoFitColumn={onAutoFitColumn}
+          onSortColumn={onSortColumn}
           onReorderColumn={onReorderColumn}
         />
         <div role="presentation" className="task-grid-body" style={{ minWidth: totalWidth }}>

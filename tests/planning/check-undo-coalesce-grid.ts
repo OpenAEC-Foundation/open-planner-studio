@@ -1,23 +1,9 @@
-// Audit 2026-09-26 — undo-coalescing over een tussenliggende rasterbewerking heen.
-//
-// De taakraster-commit (`commitPreparedGridMutation`) neemt zijn history-event op buiten de
-// store-runtime om en reset de coalesce-marker dus niet. Een tweede gekeyde mutatie ná zo'n
-// celbewerking (bv. de statusdatum opnieuw zetten, of het naamveld verder typen) schreef daarom de
-// `after` van het OUDERE event over met een toestand mét die celbewerking: één undo draaide dan beide
-// terug, en redo gaf de celbewerking terug maar verloor de tweede gekeyde waarde. Nu coalescet de
-// runtime alleen zolang het marker-event nog het laatst opgenomen event is.
-//
-// Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
 import './domStub';
 import { createAppStore } from '@/state/appStore';
 import type { CellEditIntent } from '@/types/taskGrid';
 
-const diffs: string[] = [];
-let checks = 0;
-function eq(label: string, got: unknown, want: unknown): void {
-  checks++;
-  if (JSON.stringify(got) !== JSON.stringify(want)) diffs.push(`${label}: verwacht ${JSON.stringify(want)}, kreeg ${JSON.stringify(got)}`);
-}
+import { createCheckKit } from './checkKit';
+const { eq, finish } = createCheckKit();
 const cell = (taskId: string, value: string): CellEditIntent =>
   ({ kind: 'cell-edit', taskId, columnId: 'task.name' as CellEditIntent['columnId'], route: 'task-field', value });
 
@@ -44,19 +30,10 @@ S().redo();
 S().redo();
 eq('drie keer redo herstelt alles, niets verloren', names(), ['A2', 'B-raster']);
 
-// Zonder tussenliggend event blijft coalescen gewoon werken (één undo-stap voor het hele gebaar).
 const before = S().historyEvents.length;
 S().updateTask(a, { name: 'A3' }, { coalesceKey: 'typen:A2' });
 S().updateTask(a, { name: 'A4' }, { coalesceKey: 'typen:A2' });
 eq('aaneengesloten gekeyde stappen: één event', S().historyEvents.length - before, 1);
 S().undo();
 eq('…en één undo', names(), ['A2', 'B-raster']);
-
-if (diffs.length === 0) {
-  console.log(`OK  undo-coalesce-grid: alle checks groen (${checks})`);
-  process.exit(0);
-} else {
-  console.log(`XX  undo-coalesce-grid: ${diffs.length} afwijking(en) van ${checks}`);
-  for (const d of diffs) console.log(`   - ${d}`);
-  process.exit(1);
-}
+finish('undo-coalesce-grid');

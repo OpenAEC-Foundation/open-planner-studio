@@ -1,71 +1,85 @@
-/**
- * De bediening van de opslagworker (#804 stap 4), op het patroon van `recoverySnapshotSerializer.ts`: hoogstens één
- * verzoek tegelijk (een volgend verzoek wacht zijn beurt af), een verzoeknummer, een vaste starttijd, een rekentijd die
- * met de grootte van de bron meegroeit, en `dispose` breekt een lopend verzoek af. De gemounte app bezit één client
- * (`appStore.ts`, stap 5) en geeft zijn berekenfunctie onvoorwaardelijk aan de opslagroutes: de merge én de gewone writer
- * rekenen hier (stap 6, besluit technisch beslisser 16 november 2026, zonder flag).
- *
- * De levensduur (knownbug 1936): na een gewoon verzoek (de gewone writer) blijft de worker staan voor het volgende. Na
- * elk antwoord op een merge (een uitkomst of een weigering) stopt hij, en het volgende verzoek start een nieuwe. Een
- * worker ruimt na zijn taak het afval van zijn kopie van de bron en de indexen niet op: op de desktop bij 157 MB bleef de
- * app daardoor ongeveer 2 GB hoger staan, en een tweede merge in dezelfde worker piekte hoger dan de eerste. Het stoppen
- * gebeurt pas als het antwoord op deze thread verwerkt is; de buffers van het antwoord zijn overgedragen en horen dan bij
- * deze thread, dus het stoppen raakt de uitkomst niet.
- *
- * Starten. "Gestart" betekent: de worker meldde `started` (zijn script en imports zijn geladen). Daarvóór zijn een
- * ontbrekende `Worker`, een fout in de constructor (de sandbox van de SuperCloud-werkplek, zie `backgroundLeveling.ts`),
- * een fout bij het laden of geen `started` binnen `IFC_SAVE_START_TIMEOUT_MS` een startprobleem; die grens is voor elke
- * worker dezelfde. Na `started` geldt de rekentijd (`ifcSaveTimeoutMs`). Bij een startprobleem gelden twee regels naast
- * elkaar (besluiten technisch beslisser, 16 en 21 november 2026):
- * - Een gewoon verzoek doet wat main deed: de hoofdthread rekent zelf, met `computeIfcOutputHere` (zoals
- *   `prepareIfcOutput` zonder worker), en gewone verzoeken doen dat de rest van de sessie (`unavailable`). Staat de
- *   flag de hele sessie uit, dan is dit de enige soort verzoek en is het gedrag dat van main. Eén verschil (knownbug
- *   2025): na een eerdere merge in dezelfde sessie (flag aan, ook een weigering) is die worker gestopt. Na een antwoord
- *   van een mergeworker kan het volgende gewone verzoek een verse worker starten, zolang de gewone route nog beschikbaar
- *   is (`unavailable` niet gezet); main hergebruikte de gestarte. Start die niet, dan rekent de hoofdthread de rest van
- *   de sessie voor gewone verzoeken; blijft hij stil, dan wacht dat verzoek eerst tot de starttijd (10 s) voorbij is.
- * - Een merge (een gebouwmodel, alleen met de flag aan) valt alleen zo terug zolang er in deze sessie nog nooit een
- *   worker startte. Startte er al eens een, dan is een startprobleem bij een merge een fout (`IfcSaveWorkerError`,
- *   `not-started`) en nooit een terugval, ook als een gewoon verzoek intussen terugviel: de hoofdthread kan een groot
- *   model niet aan, en het venster zou vastlopen. De volgende merge probeert opnieuw een worker.
- * Na de start is sterven, de rekentijd overschrijden of een onleesbaar antwoord een fout, voor elk verzoek; een antwoord
- * dat niet bij het verzoek past (`resultFits`) ook. De aanroeper krijgt zo'n fout als mislukte opslag; de hoofdthread
- * rekent dan nooit opnieuw, de worker stopt en de volgende opslag start een nieuwe. Een inhoudelijke fout (een weigering
- * van de merge, een fout van de writer) komt als dezelfde foutsoort aan.
- */
+import { errorText } from '@/utils/errors';
+import { createSerialQueue } from '@/services/asyncUtil';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
+import type { IFCWriteInput } from '@/state/ifcSaveInput';
+import type { IfcxClassification } from '@/services/ifc/ifcx';
+import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
+import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
+import type { ScanIfcForSave } from '@/services/ifc/foreign/foreignScan';
+import { isOpenedScan } from '@/services/ifc/foreign/foreignScanRunner';
+import { proofCanWrite, taskSaveIntent } from '@/services/ifc/foreign/mergeEditIntent';
+import { createWorkerTransport, type WorkerPort, type WorkerTransport } from '@/services/workerTransport';
 import {
-  errorFromWire, outputFromResult, resultFits, wireErrorFits, type IfcSaveRequest, type IfcSaveResponse, type IfcSaveResult,
+  classificationFits, errorFromWire, outputFromResult, resultFits, wireErrorFits,
+  type IfcSaveResponse, type IfcSaveResult, type IfcSaveWireJob, type IfcSaveWorkerRequest,
 } from './ifcSaveProtocol';
 import { IfcSaveWorkerError } from './ifcSaveWorkerError';
+import {
+  encodeInputDelta, textBytes, ValueCursor, weighValue, type InputDelta, type SliceBudget,
+} from './writerInputMirror';
 
-export type IfcSaveWorkerPort = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
+export type IfcSaveWorkerPort = WorkerPort;
 
-/** Zonder `started` binnen deze tijd startte de worker niet; voor elke worker dezelfde grens. Gekozen, niet gemeten (zie
- *  knownbug 1759 voor de scanner). Een gewoon verzoek valt dan terug (nooit fout, alleen trager); een merge na een eerdere
- *  start wordt een mislukte opslag die de planner opnieuw kan proberen. */
 export const IFC_SAVE_START_TIMEOUT_MS = 10_000;
+const IFC_SAVE_TIMEOUT_MS = 60_000;
+const IFCX_CLASSIFY_TIMEOUT_MS = 60_000;
+const MIRROR_MISSING = Symbol('mirrorMissing');
 
-/** De rekentijd: 60 s plus 1 s per begonnen MiB bron (een merge van 300 MB krijgt zo ruim zes minuten). */
 export function ifcSaveTimeoutMs(job: IfcSaveJob): number {
-  const mib = job.kind === 'merge' ? Math.ceil(job.source.bytes.byteLength / 2 ** 20) : 0;
-  return 60_000 + mib * 1_000;
+  return job.kind === 'merge' ? saveTimeoutForBytes(job.source.bytes.byteLength) : IFC_SAVE_TIMEOUT_MS;
 }
 
-/** De worker startte niet: alleen dan rekent de hoofdthread (zie de twee regels in de kop). */
+const saveTimeoutForBytes = (bytes: number) => IFC_SAVE_TIMEOUT_MS + Math.ceil(bytes / 2 ** 20) * 1_000;
+
 class IfcSaveWorkerNotStarted extends Error {}
 
+export const IFC_INPUT_SLICE: SliceBudget = { nodes: 20_000, bytes: 1_048_576 };
+const MESSAGE_NODES = 64;
+const MESSAGE_BYTES = 1_024;
+const IDLE_TIMEOUT_MS = 1_000;
+
+export type Idle = (run: () => void) => void;
+
+export const whenIdle: Idle = run => {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
+  else setTimeout(run, 0);
+};
+
+export type YieldTurn = () => Promise<void>;
+
+export const yieldTurn: YieldTurn = () => {
+  const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (scheduler && typeof scheduler.yield === 'function') return scheduler.yield();
+  return new Promise(resolve => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+};
+
 export interface IfcSaveWorkerOptions {
-  /** Injecteerbaar voor tests. Standaard een module-worker, of `null` zonder `Worker`. */
   createWorker?: () => IfcSaveWorkerPort | null;
+  reuseMergeSource?: true;
   startTimeoutMs?: number;
   timeoutMs?: (job: IfcSaveJob) => number;
+  idle?: Idle;
+  yieldTurn?: YieldTurn;
+  slice?: SliceBudget;
 }
 
 export interface IfcSaveWorker {
-  /** Voor `prepareIfcOutput(state, input, planOnly, compute)`: dezelfde uitkomst, berekend in de worker. */
   readonly compute: IfcOutputCompute;
-  /** Stopt de worker; een lopend en elk later verzoek eindigt met `IfcSaveWorkerError` (`disposed`). */
+  readonly classifyIfcx: (bytes: Uint8Array) => Promise<IfcxClassification>;
+  scanIfcForSave?: ScanIfcForSave;
+  bindOpeningSource?(document: string, source: IfcSource): Promise<boolean>;
+  forgetRename?(document: string, keep?: IfcSource): void;
+  seed(document: string, input: IFCWriteInput): void;
+  forget(document: string): void;
+  readonly generation: number;
+  onMergeRetired(listener: () => void): () => void;
   dispose(): void;
 }
 
@@ -74,131 +88,406 @@ export function defaultCreateIfcSaveWorker(): IfcSaveWorkerPort | null {
   return new Worker(new URL('./ifcSave.worker.ts', import.meta.url), { type: 'module' });
 }
 
+type AskedRequest = Extract<IfcSaveWorkerRequest, { readonly id: number }>;
+type SaveTransport = WorkerTransport<AskedRequest, IfcSaveResponse>;
+
+interface Connection {
+  readonly port: IfcSaveWorkerPort;
+  readonly transport: SaveTransport;
+}
+
+interface SentInput {
+  readonly version: number;
+  readonly input: object;
+}
+
+interface Stream {
+  readonly cursor: ValueCursor;
+  readonly base: number | null;
+  readonly version: number;
+  readonly input: object;
+  index: number;
+}
+
+interface RenameProof {
+  readonly source: IfcSource;
+  readonly index: RenameIndex;
+  readonly fromOpen?: true;
+}
+
+interface OpeningBinding {
+  readonly connection: Connection;
+  readonly document: string;
+  readonly source: IfcSource;
+  readonly ready: Promise<boolean>;
+  waiting: boolean;
+}
+
 export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWorker {
   const createWorker = opts.createWorker ?? defaultCreateIfcSaveWorker;
   const startTimeoutMs = opts.startTimeoutMs ?? IFC_SAVE_START_TIMEOUT_MS;
   const timeoutMs = opts.timeoutMs ?? ifcSaveTimeoutMs;
-  let worker: IfcSaveWorkerPort | null = null;
-  let started = false;
-  /** Startte er in deze sessie al eens een worker (`started` ontvangen)? Dan is een startprobleem bij een merge een fout. */
+  const idle = opts.idle ?? whenIdle;
+  const nextTurn = opts.yieldTurn ?? yieldTurn;
+  const slice = opts.slice ?? IFC_INPUT_SLICE;
+  const reuseMergeSource = opts.reuseMergeSource === true;
+  const messageBudget = (document: string): SliceBudget => ({
+    nodes: slice.nodes - MESSAGE_NODES, bytes: slice.bytes - MESSAGE_BYTES - textBytes(document),
+  });
+  let connection: Connection | null = null;
+  let nextId = 0;
   let startedOnce = false;
-  /** Een start mislukte: gewone verzoeken rekenen de rest van de sessie op de hoofdthread, zoals op main. Een merge alleen
-   *  als er nog nooit een worker startte (`startedOnce`). */
   let unavailable = false;
   let disposed = false;
-  let nextId = 0;
-  let tail: Promise<unknown> = Promise.resolve();
-  let abortActive: ((error: Error) => void) | null = null;
+  let mirrorVersion = 0;
+  let onceId = 0;
+  let generation = 0;
+  const sent = new Map<string, SentInput>();
+  const streams = new Map<string, Stream>();
+  const forgets = new Map<string, number>();
+  const mergeRetired = new Set<() => void>();
+  const startedTransports = new WeakSet<SaveTransport>();
+  const queue = createSerialQueue();
+  const readyRenames = new Map<string, RenameProof>();
+  const renameCandidates = new Map<string, RenameProof>();
+  let retainedOpening: { readonly bytes: Uint8Array; readonly id: number } | undefined;
+  let openingBinding: OpeningBinding | undefined;
 
-  const stopWorker = () => {
-    worker?.terminate();
-    worker = null;
-    started = false;
+  const stopTransport = (reason: Error) => {
+    const current = connection;
+    connection = null;
+    if (openingBinding?.connection === current) openingBinding = undefined;
+    generation++;
+    sent.clear();
+    streams.clear();
+    retainedOpening = undefined;
+    current?.transport.close(reason);
+  };
+  const stopIfCurrent = (t: SaveTransport, reason: Error) => {
+    if (connection?.transport !== t) return;
+    stopTransport(reason);
   };
   const disposedError = () => new IfcSaveWorkerError('disposed', 'De opslagworker is gestopt.');
+  const stoppedError = () => new IfcSaveWorkerError('transport', 'De opslagworker is gestopt.');
   const notStartedError = (message: string) => new IfcSaveWorkerError('not-started', message);
-
-  const ask = (port: IfcSaveWorkerPort, job: IfcSaveJob, stop?: AbortSignal): Promise<IfcSaveResult> => {
-    const id = ++nextId;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let onStop: (() => void) | undefined;
-    return new Promise<IfcSaveResult>((resolve, reject) => {
-      // #804 stap 8: Automatisch opslaan wijkt. Deze worker stopt (het rekenen valt niet anders af te breken); het volgende
-      // verzoek start een nieuwe. Geen fout van de worker, dus de client blijft bruikbaar.
-      onStop = () => {
-        if (worker === port) stopWorker();
-        reject(stop!.reason);
-      };
-      stop?.addEventListener('abort', onStop, { once: true });
-      const arm = () => {
-        clearTimeout(timer);
-        timer = started
-          ? setTimeout(() => reject(new IfcSaveWorkerError('timeout', `De opslagworker antwoordde niet binnen ${timeoutMs(job)} ms.`)), timeoutMs(job))
-          : setTimeout(() => reject(new IfcSaveWorkerNotStarted('De opslagworker startte niet op tijd.')), startTimeoutMs);
-      };
-      abortActive = reject;
-      port.onmessage = ({ data }: MessageEvent<IfcSaveResponse>) => {
-        if ('started' in data) {
-          if (!started) { started = true; startedOnce = true; arm(); }
-          return;
-        }
-        if (data.id !== id) return;
-        // Het juiste nummer, maar een antwoord dat niet bij dit verzoek past: transport, nooit een uitkomst.
-        if ('error' in data && wireErrorFits(data.error)) reject(errorFromWire(data.error));
-        else if ('result' in data && resultFits(job, data.result)) resolve(data.result);
-        else reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'));
-      };
-      port.onerror = (event) => {
-        event.preventDefault();
-        reject(started ? new IfcSaveWorkerError('crashed', event.message || 'De opslagworker stierf tijdens het rekenen.')
-          : new IfcSaveWorkerNotStarted(event.message || 'De opslagworker startte niet.'));
-      };
-      port.onmessageerror = () => reject(new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.'));
-      arm();
-      try {
-        // Een kopie, nooit een overdracht: de hoofdthread blijft eigenaar van de bronbytes.
-        port.postMessage({ id, job } satisfies IfcSaveRequest);
-      } catch (error) {
-        reject(new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${error instanceof Error ? error.message : String(error)}`));
-      }
-    }).finally(() => {
-      clearTimeout(timer);
-      if (onStop) stop?.removeEventListener('abort', onStop);
-      abortActive = null;
-      port.onmessage = null;
-      port.onerror = null;
-      port.onmessageerror = null;
-    });
+  const retireMerge = () => {
+    stopTransport(stoppedError());
+    for (const listener of [...mergeRetired]) listener();
+  };
+  const finishRename = (document: string, source?: IfcSource, discardOnly?: IfcSource) => {
+    const candidate = renameCandidates.get(document);
+    const expected = source ?? discardOnly;
+    if (!candidate || (expected && expected !== candidate.source)) return;
+    renameCandidates.delete(document);
+    if (source) readyRenames.set(document, candidate);
   };
 
-  const compute: IfcOutputCompute = (job, stop) => {
-    const run = tail.then(async () => {
-      if (disposed) throw disposedError();
-      // Week de ronde al terwijl ze op haar beurt in de worker wachtte, dan rekent ze niet.
-      if (stop?.aborted) throw stop.reason;
-      // Een merge na een eerdere start rekent alleen in een worker; elk ander verzoek doet bij een startprobleem wat main deed.
-      const workerOnly = job.kind === 'merge' && startedOnce;
-      if (!worker && (!unavailable || workerOnly)) {
-        try { worker = createWorker(); } catch { worker = null; }
-        started = false;
-        if (!worker) {
-          if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
-          unavailable = true;
+  const connect = (): Connection | null => {
+    let port: IfcSaveWorkerPort | null = null;
+    try { port = createWorker(); } catch { port = null; }
+    generation++;
+    sent.clear();
+    streams.clear();
+    if (!port) return null;
+    const t: SaveTransport = createWorkerTransport<AskedRequest, IfcSaveResponse>({
+      port,
+      startTimeoutMs,
+      listenWhileIdle: true,
+      nextId: () => ++nextId,
+      hooks: {
+        startTimeout: () => new IfcSaveWorkerNotStarted('De opslagworker startte niet op tijd.'),
+        requestTimeout: (limitMs) => new IfcSaveWorkerError('timeout', `De opslagworker antwoordde niet binnen ${limitMs} ms.`),
+        load: (message, started) => started
+          ? new IfcSaveWorkerError('crashed', message || 'De opslagworker stierf tijdens het rekenen.')
+          : new IfcSaveWorkerNotStarted(message || 'De opslagworker startte niet.'),
+        messageError: () => new IfcSaveWorkerError('transport', 'De opslagworker gaf een onleesbaar antwoord.'),
+        postError: (error) => new IfcSaveWorkerError('transport', `Het opslagverzoek kon niet naar de worker: ${errorText(error)}`),
+        mismatch: () => new IfcSaveWorkerError('transport', 'De opslagworker gaf een antwoord dat niet bij het verzoek past.'),
+        contentError: (data) => 'error' in data && wireErrorFits(data.error) ? errorFromWire(data.error) : null,
+      },
+      onStarted: () => {
+        startedOnce = true;
+        startedTransports.add(t);
+      },
+      onAbort: (stop) => stopIfCurrent(t, stop.reason),
+      onFail: (error) => stopIfCurrent(t, error),
+    });
+    connection = { port, transport: t };
+    return connection;
+  };
+  const ensureConnection = (workerOnly: boolean): Connection | null => {
+    if (!connection && (!unavailable || workerOnly) && !connect() && !workerOnly) unavailable = true;
+    return connection;
+  };
+  const wireJob = (job: IfcSaveJob, delta: InputDelta | null, document: string | undefined): IfcSaveWireJob => {
+    if (job.kind === 'merge') return !reuseMergeSource || document === undefined || !job.checkRename ? job : { ...job, document };
+    const { input: _input, ...rest } = job;
+    return { ...rest, delta: delta!, ...(document === undefined ? {} : { document }) };
+  };
+
+  const startStream = (document: string, delta: InputDelta, input: object): Stream => {
+    const stream: Stream = { cursor: new ValueCursor(delta.change), base: delta.base, version: delta.version, input, index: 0 };
+    streams.set(document, stream);
+    return stream;
+  };
+
+  const postPart = (port: IfcSaveWorkerPort, document: string, stream: Stream) => {
+    const ops = stream.cursor.next(messageBudget(document));
+    const done = stream.cursor.done;
+    port.postMessage({
+      seed: document, part: { base: stream.base, version: stream.version, index: stream.index++, ops, done },
+    } satisfies IfcSaveWorkerRequest);
+    if (!done) return;
+    streams.delete(document);
+    sent.set(document, { version: stream.version, input: stream.input });
+  };
+
+  const transfer = async (current: Connection, document: string, input: object, stop?: AbortSignal): Promise<InputDelta> => {
+    for (;;) {
+      let stream = streams.get(document);
+      if (!stream) {
+        const from = sent.get(document) ?? null;
+        const delta = encodeInputDelta(from, input, ++mirrorVersion);
+        if (delta.change === null || weighValue(delta.change, messageBudget(document))) {
+          sent.set(document, { version: delta.version, input });
+          return delta;
         }
+        stream = startStream(document, delta, input);
       }
-      if (!worker) return computeIfcOutputHere(job);
-      const port = worker;
       try {
-        return outputFromResult(job, await ask(port, job, stop));
+        postPart(current.port, document, stream);
+      } catch (error) {
+        streams.delete(document);
+        throw new IfcSaveWorkerError('transport', `De invoer kon niet naar de worker: ${errorText(error)}`);
+      }
+      await nextTurn();
+      if (disposed) throw disposedError();
+      if (stop?.aborted) throw stop.reason;
+      if (connection !== current) {
+        throw startedTransports.has(current.transport)
+          ? new IfcSaveWorkerError('crashed', 'De opslagworker stopte tijdens het doorgeven van de invoer.')
+          : new IfcSaveWorkerNotStarted('De opslagworker startte niet.');
+      }
+    }
+  };
+
+  const compute: IfcOutputCompute = (job, stop, document) => {
+    if (openingBinding && openingBinding.connection === connection && !stop?.aborted) stopTransport(stoppedError());
+    const queuedForgets = document === undefined ? undefined : forgets.get(document);
+    const proof = reuseMergeSource && job.kind === 'merge' && job.checkRename && document !== undefined && job.source.opened
+      ? readyRenames.get(document) : undefined;
+    return queue.run(async () => {
+      if (disposed) throw disposedError();
+      if (stop?.aborted) throw stop.reason;
+      const workerOnly = (job.kind === 'merge' && startedOnce) || (job.kind === 'writer' && job.format === 'ifcx');
+      const current = ensureConnection(workerOnly);
+      if (!current) {
+        if (workerOnly) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
+        return computeIfcOutputHere(job);
+      }
+      const t = current.transport;
+      const once = job.kind === 'writer' && document === undefined;
+      const scope = job.kind !== 'writer' ? undefined : once ? `\u0000eenmalig-${++onceId}` : document;
+      try {
+        const fits = (data: IfcSaveResponse): IfcSaveResult | typeof MIRROR_MISSING | undefined =>
+          'mirrorMissing' in data && job.kind === 'writer' ? MIRROR_MISSING
+            : 'result' in data && resultFits(job, data.result) ? data.result : undefined;
+        const ask = (delta: InputDelta | null, wireScope: string | undefined) =>
+          t.ask({ job: wireJob(job, delta, wireScope) }, fits, { limitMs: timeoutMs(job), stop });
+        const send = async () => {
+          if (job.kind === 'merge') return ask(null, document !== undefined && forgets.get(document) === queuedForgets ? document : undefined);
+          if (scope === undefined) return ask(null, undefined);
+          return ask(await transfer(current, scope, job.input, stop), scope);
+        };
+        let answer: IfcSaveResult | typeof MIRROR_MISSING | undefined;
+        if (proof && job.kind === 'merge' && document !== undefined && job.source.opened
+          && proof.source === job.source && forgets.get(document) === queuedForgets) {
+          const intent = taskSaveIntent(job.source.opened, job.input);
+          if (intent && proofCanWrite(intent, proof.index)) {
+            const identity = { document, source: proof.source, index: proof.index, fromOpen: proof.fromOpen,
+              ...(job.keepRenameCandidate ? { keepRenameCandidate: true as const } : {}) };
+            answer = await t.ask(intent.kind === 'rename'
+              ? { rename: { ...identity, edit: intent.edit } }
+              : intent.kind === 'task-time' ? { taskTimes: { ...identity, edits: intent.edits } }
+              : intent.kind === 'task-structure' ? { taskStructure: { ...identity, edit: intent.edit } }
+              : intent.kind === 'relations' ? { relations: { ...identity, edit: intent.edit } }
+              : intent.kind === 'resources' ? { resources: { ...identity, edit: intent.edit } }
+              : intent.kind === 'calendars' ? { calendars: { ...identity, edit: intent.edit } }
+              : { projectSettings: { ...identity, edit: intent.edit } },
+              data => 'renameMissing' in data ? MIRROR_MISSING : fits(data), { limitMs: timeoutMs(job), stop });
+          }
+        }
+        if (answer === undefined || answer === MIRROR_MISSING) answer = await send();
+        if (answer === MIRROR_MISSING && scope !== undefined) {
+          sent.delete(scope);
+          streams.delete(scope);
+          answer = await send();
+        }
+        if (answer === MIRROR_MISSING) throw new IfcSaveWorkerError('transport', 'De opslagworker kende de volledige invoer niet.');
+        const output = outputFromResult(job, answer);
+        if (reuseMergeSource && job.kind === 'merge' && job.keepRenameCandidate && document !== undefined
+          && forgets.get(document) === queuedForgets && 'candidate' in answer && answer.candidate && output.prepared) {
+          renameCandidates.set(document, { source: output.prepared.source, index: answer.candidate });
+        }
+        return output;
       } catch (error) {
         if (stop?.aborted) throw error;
         if (error instanceof IfcSaveWorkerNotStarted) {
-          if (worker === port) stopWorker();
+          stopIfCurrent(t, error);
           if (disposed) throw disposedError();
           if (workerOnly) throw notStartedError(error.message);
           unavailable = true;
           return computeIfcOutputHere(job);
         }
-        // Gestorven, verlopen of onleesbaar: deze worker niet meer gebruiken, en niet opnieuw rekenen.
-        if (error instanceof IfcSaveWorkerError && worker === port) stopWorker();
+        if (error instanceof IfcSaveWorkerError) stopIfCurrent(t, error);
         throw error;
       } finally {
-        // Knownbug 1936: na elk antwoord op een merge stopt de worker, ook na een weigering. Het antwoord is hier al
-        // verwerkt; een verzoek dat op zijn beurt wacht, start daarna een nieuwe worker.
-        if (job.kind === 'merge' && worker === port) stopWorker();
+        if (job.kind === 'merge' && connection?.transport === t) {
+          retireMerge();
+        }
+        if (scope !== undefined && (once || forgets.get(scope) !== queuedForgets)) {
+          sent.delete(scope);
+          streams.delete(scope);
+          if (connection === current) {
+            try { current.port.postMessage({ forget: scope } satisfies IfcSaveWorkerRequest); } catch (error) { stopIfCurrent(t, error as Error); }
+          }
+        }
       }
     });
-    tail = run.catch(() => undefined);
-    return run;
   };
 
-  return {
+  const classifyIfcx = (bytes: Uint8Array): Promise<IfcxClassification> => {
+    return queue.run(async () => {
+      if (disposed) throw disposedError();
+      const current = connection ?? connect();
+      if (!current) throw notStartedError('De opslagworker kon niet worden aangemaakt.');
+      const t = current.transport;
+      const fits = (data: IfcSaveResponse) => 'classification' in data && classificationFits(data.classification) ? data.classification : undefined;
+      try {
+        return await t.ask({ classify: bytes }, fits, { limitMs: IFCX_CLASSIFY_TIMEOUT_MS });
+      } catch (error) {
+        if (error instanceof IfcSaveWorkerNotStarted || error instanceof IfcSaveWorkerError) stopIfCurrent(t, error);
+        if (disposed) throw disposedError();
+        throw error instanceof IfcSaveWorkerNotStarted ? notStartedError(error.message) : error;
+      }
+    });
+  };
+
+  const scanIfcForSave: ScanIfcForSave = bytes => {
+    if (disposed || retainedOpening || openingBinding || queue.isBusy()) return Promise.resolve(undefined);
+    return queue.run(async () => {
+      const current = ensureConnection(false);
+      if (!current) return undefined;
+      try {
+        const result = await current.transport.ask({ scanOpen: bytes },
+          data => 'openScan' in data && /^[a-f0-9]{64}$/.test(data.sha256) && isOpenedScan(data.openScan) ? data : undefined,
+          { limitMs: saveTimeoutForBytes(bytes.byteLength) });
+        if (connection !== current) return undefined;
+        const entry = { bytes, id: result.id };
+        retainedOpening = entry;
+        return { outcome: result.openScan, sha256: result.sha256, release: () => {
+          if (retainedOpening !== entry) return;
+          retainedOpening = undefined;
+          try { current.port.postMessage({ forgetOpening: entry.id } satisfies IfcSaveWorkerRequest); }
+          catch (error) { stopIfCurrent(current.transport, error as Error); }
+        } };
+      } catch (error) {
+        stopIfCurrent(current.transport, error as Error);
+        return undefined;
+      }
+    });
+  };
+
+
+  const bindOpeningSource: NonNullable<IfcSaveWorker['bindOpeningSource']> = async (document, source) => {
+    const opening = retainedOpening;
+    const current = connection;
+    if (!current || openingBinding || queue.isBusy() || opening?.bytes !== source.bytes) return false;
+    retainedOpening = undefined;
+    const version = forgets.get(document);
+    const { bytes, ...metadata } = source;
+    const ready: Promise<boolean> = current.transport.ask({ bindOpening: { document, source: metadata, opening: opening.id } },
+      data => 'openingProof' in data ? data : undefined, { limitMs: saveTimeoutForBytes(bytes.byteLength) }).then(result => {
+      if (connection !== current || !result.openingProof || forgets.get(document) !== version || readyRenames.has(document)) return false;
+      readyRenames.set(document, { source, index: result.openingProof, fromOpen: true });
+      return true;
+    }).catch(error => {
+      stopIfCurrent(current.transport, error as Error);
+      return false;
+    }).finally(() => { if (openingBinding?.ready === ready) openingBinding = undefined; });
+    openingBinding = { connection: current, document, source, ready, waiting: false };
+    return ready;
+  };
+
+  const waitForOpening: NonNullable<IfcOutputCompute['waitForOpening']> = (document, job) => {
+    const binding = openingBinding;
+    if (!binding || binding.document !== document || job.kind !== 'merge' || !job.checkRename || binding.source !== job.source
+      || !job.source.opened || taskSaveIntent(job.source.opened, job.input)?.kind !== 'rename') return undefined;
+    binding.waiting = true;
+    return binding.ready;
+  };
+
+  const stopWaitingForOpening: NonNullable<IfcOutputCompute['stopWaitingForOpening']> = document => {
+    const binding = openingBinding;
+    if (binding?.waiting && (document === undefined || document === binding.document)) stopTransport(stoppedError());
+  };
+
+  const seed = (document: string, input: IFCWriteInput) => {
+    if (disposed || sent.has(document) || streams.has(document)) return;
+    const current = ensureConnection(false);
+    if (!current) return;
+    const stream = startStream(document, encodeInputDelta(null, input, ++mirrorVersion), input);
+    const step = () => {
+      if (disposed || connection !== current || streams.get(document) !== stream) return;
+      try {
+        postPart(current.port, document, stream);
+      } catch {
+        streams.delete(document);
+        return;
+      }
+      if (streams.get(document) === stream) idle(step);
+    };
+    step();
+  };
+
+  const forgetRename = (document: string, keep?: IfcSource) => {
+    if (openingBinding?.document === document && openingBinding.source !== keep) stopTransport(stoppedError());
+    if (readyRenames.get(document)?.source !== keep) readyRenames.delete(document);
+    if (renameCandidates.get(document)?.source !== keep) renameCandidates.delete(document);
+    forgets.set(document, (forgets.get(document) ?? 0) + 1);
+  };
+
+  const forget = (document: string) => {
+    sent.delete(document);
+    streams.delete(document);
+    forgetRename(document);
+    const current = connection;
+    if (!current) return;
+    try { current.port.postMessage({ forget: document } satisfies IfcSaveWorkerRequest); } catch (error) { stopIfCurrent(current.transport, error as Error); }
+  };
+
+  const worker: IfcSaveWorker = {
     compute,
+    classifyIfcx,
+    seed,
+    forget,
+    get generation() { return generation; },
+    onMergeRetired: (listener) => {
+      mergeRetired.add(listener);
+      return () => { mergeRetired.delete(listener); };
+    },
     dispose: () => {
       disposed = true;
-      const abort = abortActive;
-      stopWorker();
-      abort?.(disposedError());
+      readyRenames.clear();
+      renameCandidates.clear();
+      stopTransport(disposedError());
     },
   };
+  if (reuseMergeSource) {
+    Object.assign(worker, { scanIfcForSave, bindOpeningSource, forgetRename });
+    compute.finishRename = finishRename;
+    compute.waitForOpening = waitForOpening;
+    compute.stopWaitingForOpening = stopWaitingForOpening;
+  }
+  return worker;
 }

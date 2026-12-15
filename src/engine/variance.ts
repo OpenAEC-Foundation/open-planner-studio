@@ -1,39 +1,54 @@
 import type { Task } from '@/types/task';
 import { isLeafTask } from '@/utils/taskHierarchy';
-import type { Baseline, BaselineTask } from '@/types/baseline';
+import { isInstantBaselineMilestone, type Baseline, type BaselineTask, type VarianceSide } from '@/types/baseline';
 import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { parseDate } from '@/utils/dateUtils';
+import { MIN_PER_HOUR, MS_PER_DAY, MS_PER_MIN, parseDate, parseInstant } from '@/utils/dateUtils';
 import { shownStart, shownFinish } from '@/utils/taskDates';
 
-/**
- * Variance-berekening: vergelijkt de huidige (CPM-)datums met een actieve baseline.
- * Puur (geen store/React) zodat de headless testharnas en de UI dezelfde bron delen.
- */
 export type VarianceStatus = 'onSchedule' | 'late' | 'early' | 'new' | 'dropped';
 
 export interface VarianceRow {
   taskId: string;
   wbs: string;
   name: string;
-  baselineStart?: string;   // undefined bij "nieuw"
+  baselineStart?: string;
   baselineFinish?: string;
-  currentStart?: string;    // undefined bij "vervallen"
+  currentStart?: string;
   currentFinish?: string;
-  deltaStart?: number;      // werkdagen, signed (+later, −eerder)
+  deltaStart?: number;
   deltaFinish?: number;
   status: VarianceStatus;
 }
 
 export interface VarianceResult {
   rows: VarianceRow[];
-  /** Projecteinde-delta in werkdagen (signed) — undefined als baseline/huidig geen einde heeft. */
   projectEndDelta?: number;
 }
 
-/** Getekend werkdag-verschil tussen twee ISO-datums (op dagniveau): a≤b ⇒ +stappen, a>b ⇒
- *  −stappen — `CalendarEngine.signedWorkDaysBetween`, dezelfde telling als de CPM-speling. */
-export function signedWorkDaysBetween(cal: CalendarEngine, aIso: string, bIso: string): number {
-  return cal.signedWorkDaysBetween(parseDate(aIso), parseDate(bIso));
+const TENTHS = 10;
+
+function varianceInstant(cal: CalendarEngine, iso: string, side: VarianceSide): Date {
+  if (iso.includes('T')) return parseInstant(iso);
+  const day = parseDate(iso);
+  const bands = cal.effectiveBandsOn(day);
+  if (bands.length === 0) return side === 'start' ? day : new Date(day.getTime() + MS_PER_DAY);
+  const minute = side === 'start'
+    ? Math.min(...bands.map(b => b.start))
+    : Math.max(MS_PER_DAY / MS_PER_MIN, ...bands.map(b => b.end));
+  return new Date(day.getTime() + minute * MS_PER_MIN);
+}
+
+export function varianceWorkDays(cal: CalendarEngine, fromIso: string, toIso: string, side: VarianceSide): number {
+  const minutesPerDay = cal.hoursPerDay * MIN_PER_HOUR;
+  if (!(minutesPerDay > 0)) return 0;
+  const minutes = cal.workMinutesBetween(varianceInstant(cal, fromIso, side), varianceInstant(cal, toIso, side));
+  const tenths = Math.round((Math.abs(minutes) * TENTHS) / minutesPerDay);
+  return tenths === 0 ? 0 : (Math.sign(minutes) * tenths) / TENTHS;
+}
+
+export function varianceSideOf(bt: Pick<BaselineTask, 'isMilestone' | 'duration' | 'milestoneKind'>, side: VarianceSide): VarianceSide {
+  if (!isInstantBaselineMilestone(bt)) return side;
+  return bt.milestoneKind === 'FINISH' ? 'finish' : 'start';
 }
 
 function statusFromDelta(deltaFinish: number): VarianceStatus {
@@ -42,13 +57,6 @@ function statusFromDelta(deltaFinish: number): VarianceStatus {
   return 'onSchedule';
 }
 
-/**
- * Bereken de variance-rijen (leaf-taken) tegen de actieve baseline.
- * @param tasks       de huidige taken (summary + leaf); alleen leaves tellen mee.
- * @param baseline    de actieve baseline of null ⇒ lege uitkomst.
- * @param cal         kalender-engine voor werkdag-deltas.
- * @param currentEnd  het huidige projecteinde (cpmResult.projectEnd) voor de samenvatting.
- */
 export function computeVariance(
   tasks: Task[],
   baseline: Baseline | null,
@@ -75,8 +83,8 @@ export function computeVariance(
       });
       continue;
     }
-    const deltaStart = signedWorkDaysBetween(cal, bt.start, currentStart);
-    const deltaFinish = signedWorkDaysBetween(cal, bt.finish, currentFinish);
+    const deltaStart = varianceWorkDays(cal, bt.start, currentStart, varianceSideOf(bt, 'start'));
+    const deltaFinish = varianceWorkDays(cal, bt.finish, currentFinish, varianceSideOf(bt, 'finish'));
     rows.push({
       taskId: t.id, wbs: t.wbsCode, name: t.name,
       baselineStart: bt.start, baselineFinish: bt.finish,
@@ -86,7 +94,6 @@ export function computeVariance(
     });
   }
 
-  // Vervallen: in de baseline, niet meer in het huidige plan.
   for (const bt of baseline.tasks) {
     if (currentIds.has(bt.taskId)) continue;
     rows.push({
@@ -98,7 +105,7 @@ export function computeVariance(
 
   const result: VarianceResult = { rows };
   if (baseline.projectEnd && currentEnd) {
-    result.projectEndDelta = signedWorkDaysBetween(cal, baseline.projectEnd, currentEnd);
+    result.projectEndDelta = varianceWorkDays(cal, baseline.projectEnd, currentEnd, 'finish');
   }
   return result;
 }

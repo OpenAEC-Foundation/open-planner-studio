@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { readCSV } from '@/services/csv/csvReader';
 import { escapeXml, replaceInvalidXmlChars } from '@/services/xmlInterchange';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];
@@ -80,7 +81,7 @@ expect('de store houdt de taaknaam met het verboden teken',
 // Ook een vrij projectveld gaat door dezelfde uitvoer.
 store().setProject({ author: 'Auteur\u{0}X' });
 
-const invalidCharNotices = () => store().ui.notifications.filter(notification =>
+const invalidCharNotices = () => store().ui.notifications.flatMap(n => [n, ...(n.detailLines ?? [])]).filter(notification =>
   (notification.messageKey as string) === 'notifications.exportInvalidXmlChars');
 
 for (const format of ['mspdi', 'p6'] as const) {
@@ -116,3 +117,4 @@ if (failures.length > 0) {
   for (const failure of failures) console.log(`XX ${failure}`);
   process.exit(1);
 }
+checkVoltooid();

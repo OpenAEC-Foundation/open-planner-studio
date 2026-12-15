@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { stepReal, ifcTypedReal } from '@/services/ifc/ifcPsets';
-import { ALL_RECORDED_SLOT_KEYS, TASKTIME_SLOT, ifcCompletionReal } from '@/services/ifc/ifcTaskSlots';
+import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASKTIME_SLOT, ifcCompletionReal } from '@/services/ifc/ifcTaskSlots';
 import { IFC_SCHEMAS } from '@/types/project';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -135,10 +136,10 @@ for (const schema of IFC_SCHEMAS) {
   const legacy = text.replace(/(IFCTASKTIME\([^\n]*,)\$\);/g, (_match, prefix: string) => `${prefix}0.00);`);
   ok(`${schema}: oude nulnotatie daadwerkelijk ingevoegd`, legacy !== text);
   eq(`${schema}: $ en oude 0.00 geven dezelfde aanwezigheid`, readIFC(legacy).recordedFields, back.recordedFields);
-  eq(`${schema}: nul-Completion wist geen vastgelegde slots`, [...(back.recordedFields?.[tasks[0].id] ?? [])].sort(), [...ALL_RECORDED_SLOT_KEYS].sort());
+  eq(`${schema}: nul-Completion wist geen vastgelegde slots`, [...(back.recordedFields?.[tasks[0].id] ?? [])].sort(), [...ALL_RECORDED_SLOT_KEYS, ...RECORDED_SPAN_SLOT_KEYS].sort());
   const withheld = readIFC(writeIFC({ ...input, withheldTaskTimeFields: { [tasks[0].id]: ['lateStart', 'totalFloat'] } }));
   eq(`${schema}: nul-Completion verandert achtergehouden slots niet`, [...(withheld.recordedFields?.[tasks[0].id] ?? [])].sort(),
-    ALL_RECORDED_SLOT_KEYS.filter(k => k !== 'lateStart' && k !== 'totalFloat').sort());
+    [...ALL_RECORDED_SLOT_KEYS, ...RECORDED_SPAN_SLOT_KEYS].filter(k => k !== 'lateStart' && k !== 'totalFloat').sort());
 }
 
 if (failures.length) {
@@ -147,3 +148,4 @@ if (failures.length) {
   process.exit(1);
 }
 console.log(`OK  ifc-real-values: ${checks} checks groen`);
+checkVoltooid();

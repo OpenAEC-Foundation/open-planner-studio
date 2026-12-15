@@ -33,7 +33,7 @@ export interface TableRowDragCandidate {
 
 /** Actieve rijsleep (na de drempel). `dropTarget` is het actuele `moveTaskTo`-doel (null = geen
  *  geldig doel); `hoverRowIndex`/`hoverZone` voeden de indicator op de rij zelf. */
-export interface TableRowDragState {
+interface TableRowDragState {
   taskId: string;
   taskIds?: string[];
   hoverRowIndex: number | null;
@@ -41,7 +41,7 @@ export interface TableRowDragState {
   dropTarget: DropTarget | null;
 }
 
-export interface UseTableRowDragOptions {
+interface UseTableRowDragOptions {
   /** De VOLLEDIGE `viewRows` (inclusief groepsrijen) — `resolveDropTarget` indexeert hierin. */
   rows: readonly ViewRow[];
   tasksById: Map<string, Task>;

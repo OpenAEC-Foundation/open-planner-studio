@@ -25,4 +25,5 @@ driving. Driving is rekenuitvoer en wordt niet opgeslagen, ook niet in IFC.
 - C9 (`p6LateFinishOnOwnCalendar`) zet een late finish buiten de werktijd van de taak op het einde van de vorige
   werkperiode, alleen als een opvolgergrens de late finish bepaalt, ook na de late constraints. Het projecteinde en
   een strakkere constraint of deadline zijn niet gemeten en vallen erbuiten. Een grens op of binnen de werktijd
-  (ook op een blokrand) blijft staan.
+  (ook op een blokrand) blijft staan. Als een opvolger met datumgebonden werktijden de grens bepaalt, behoudt
+  een voorganger in kalendertijd die finish ook buiten zijn eigen werkblokken.

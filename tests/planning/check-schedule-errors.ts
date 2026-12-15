@@ -51,6 +51,7 @@ import type { CPMResult, ScheduleErrorCode } from '@/engine/scheduler/CPMSolver'
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -206,3 +207,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  schedule-errors: alle checks groen (${checks})`);
+checkVoltooid();

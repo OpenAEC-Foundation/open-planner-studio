@@ -12,6 +12,7 @@ import type { Task, TaskTime } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import { RESOURCE_DIAGRAM_LAYOUT_ID } from '@/engine/view/layoutPresets';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const fail = (msg: string) => { console.log(`XX ${msg}`); failures++; };
@@ -24,6 +25,7 @@ const eq = (msg: string, got: unknown, want: unknown) => {
 
 function fakeDraw2D(on: (d: Draw2D) => Partial<Draw2D>): Draw2D {
   const d: Draw2D = {
+    drawImage() {},
     font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline,
     setLineDash() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
     roundRect() {}, fillText() {},
@@ -358,3 +360,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('OK report-gantt-period: tijdvak bewaard, rijen en relaties binnen het tijdvak');
+checkVoltooid();

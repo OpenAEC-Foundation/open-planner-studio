@@ -16,6 +16,7 @@ Alleen in de eigen worktrees van de job onder `.claude/worktrees/`. Geen Node in
 De volledige lijst:
 
 - `node scripts/release/run.mjs` (ook `--droog`) vanuit `release-script`, een losse worktree op `origin/main`.
+  Voor `--vrijgeven` gebruikt de starter een tijdelijke kopie van het script uit `origin/main`.
   Het script gebruikt alleen ingebouwde modules; daar geen `npm ci`. Het draait zelf
   `node scripts/release-ci-check.mjs "$SHA"` en met `--browser`, vanuit dezelfde worktree.
 - In `release-werk` (de releasebranch, daarna los op de releasecommit), door het script:
@@ -112,12 +113,12 @@ zet fix-PR's, reruns, review-taak-ID's en BLOKKEERT/VERVOLG eronder, buiten het 
 
 ### Verlopen Snap Store-login
 
-Besluit wrakko, 2026-11-17 (na de verlopen login bij v2026.47.0). Faalt de Snap-publicatie op de bekende fout van een
+Besluit van 2026-11-17 (na de verlopen login bij v2026.47.0). Faalt de Snap-publicatie op de bekende fout van een
 verlopen Store-login, dan houdt dat de release niet tegen, voor de vorige en voor de nieuwe tag. Het script controleert dat vast (`snapLoginVerlopen`): de run is
 `failure`, de enige rode stap is `Publish to Snap Store`, en de joblog bevat
 `credentials are no longer valid for the Snap Store`. Dan geen rerun; het script zet het in het verslag en schrijft
-`RELEASE-MELDING snap-login: …` met de link, die de thread aan wrakko doorgeeft. Ethan herstelt de login; daarna
-herstart alleen wrakko de Snap-publicatie. Elke andere Snap-fout blijft een stop (`snap-mislukt`).
+`RELEASE-MELDING snap-login: …` met de link, die de thread in zijn eindrapport zet. Ethan herstelt de login en
+herstart daarna de Snap-publicatie. Elke andere Snap-fout blijft een stop (`snap-mislukt`).
 
 ## Kandidaatselectie
 
@@ -126,7 +127,10 @@ titel `Release v<versie>` tellen. Een ongetagde versie op main of een open relea
 numeriek hoger is dan `PREV` (jaar, week, volgnummer als getallen); de kalenderweek van vandaag is geen ondergrens.
 
 - **Open release-PR:** de bestaande branch, versie en voortgang; geen tweede PR, geen bump, geen dubbel blok.
-  Het script merget actuele main erin en vernieuwt cijfers en CI.
+  Het script merget actuele main erin en vernieuwt teksten, cijfers en CI. De tekstcommit vermeldt
+  `Release-text-base: v<versie> <main-SHA>` na de tekstcontroles, ook als de schrijver alles kon behouden.
+  Ontbreekt die bevestiging voor de huidige basis, dan krijgt de schrijver de volledige commitlijst opnieuw.
+  Dit geldt ook als main tijdens de PR-controles verandert.
 - **Ongetagde versie op main met een gemergde release-PR:** direct naar de poorten vóór de tag. Ontbreekt inhoud,
   dan is dat een stop (`inhoud-ontbreekt`); de thread vult haar aan via een correctie-PR voor dezelfde versie.
 - **Geen van beide:** `npm run bump`, en alleen als er commits zijn sinds `PREV`.
@@ -135,6 +139,33 @@ Stop zonder bump of tag bij: twee open release-PR's, een titel die niet bij de p
 PR-versie, een kandidaat die niet hoger is dan `PREV`, of botsende kandidaatversies. Een bestaande ongetagde
 opvolger krijgt nooit een extra bump, ook niet na een weekwissel.
 
+## Mergepauze
+
+Na de browsercontrole, het afronden van de vorige tag en het wachten op de nachtvertaling bepaalt het
+script of er een kandidaat of nieuw werk is. Zo ja, dan voegt het via de GitHub-API één tijdelijke verplichte
+status `ops-release/<uuid>` toe aan de bestaande bescherming van `main` in Open Planner Studio.
+Het haalt daarna main opnieuw op voor de definitieve basis. Een proef en een run zonder nieuw werk
+maken geen pauze. Bij ontbrekende rechten of een onbekende pauze stopt de release.
+
+Alleen de gecontroleerde release-head krijgt deze status op groen, vlak vóór de squashmerge met
+`--match-head-commit`. De verplichte `review` blijft staan. De website heeft een eigen repository.
+De pauze blijft bij `RELEASE-TAAK vertalen` bewaard in `.git/ops-release-mergepauze` van de hoofdcheckout
+op aia09-mp50. Herstart het script na het vertalen. Moet het wachten op een
+browserreparatie of een nachtvertaling, dan geeft het eerst main vrij om die PR te laten mergen.
+
+Bij afronding en bij een fout verwijdert het script uitsluitend zijn eigen status uit de verplichte
+controles. Bij een onderbreking of een netwerkfout kan die blijven staan. Controleer of de releasetaak
+nog werkt. Na afbreken gebruikt de eigenaar van de taak het [startblok](SKILL.md#starten-en-hervatten)
+met `--vrijgeven`. Dit werkt ook bij lokale wijzigingen in `release-script` en begint geen release.
+Ontbreekt de lokale pauzemarkering, dan stopt het commando met exit 2 en noemt de gecontroleerde
+Git-map. Controleer in welke kloon de release draaide en hervat het herstel daar. Deze melding zegt
+niets over de actuele bescherming op GitHub.
+Bewaar bij een fout het lokale bestand en meld de exacte statusnaam. De uitgang `.onbevestigd` betekent dat
+GitHub het toevoegen nog niet heeft bevestigd. Ook als de status nog ontbreekt kan de aanvraag onderweg
+zijn. Herhaal `--vrijgeven` zodra GitHub de status toont. Is de aanvraag aantoonbaar geweigerd, bewaar
+het bewijs en de naam bij het log en verplaats alleen dat onbevestigde bestand daarheen. Laat het bij
+twijfel staan en meld dit aan Ethan. Verwijder nooit alle controles of de bescherming van main.
+
 ## CI herstellen
 
 Besluit 8: eigenaar, gesprek 2026-10-22. Dit geldt voor rode main-CI, release-PR-CI en releaseworkflows
@@ -142,10 +173,10 @@ na de tag. Een rode browserrun volgt de skill `browsertests-repareren`. Een rode
 
 ### Geen eindtijd en voortgang
 
-De maandagjob start op maandag om 07:00 Europe/Amsterdam en heeft geen eindtijd (besluit Ethan, 2026-11-09). Hij gaat door
+De [maandagjob](scheduled-job.md) start zodra de weekendstop afloopt en heeft geen eindtijd (besluit Ethan, 2026-11-09). Hij gaat door
 tot hij af is, ook 's avonds, en vraagt geen toestemming om door te gaan. Alleen een echte blokkade stopt hem:
 een BLOKKEERT, een rode CI die je niet zelf kunt repareren, of een vaste regel. De weekendstop (zaterdag 23:00
-tot maandag 01:00) en zondag blijven gelden.
+tot maandag 00:01) en zondag blijven gelden.
 Gebruik de lokale datum/tijd met de IANA-tijdzone Europe/Amsterdam; geen vaste UTC-offset (zomer-/wintertijd).
 Wacht begrensd op runs en reviewtaken; meld een taak die vastzit als blokkade.
 Bij een blokkade: geen nieuwe mutaties; bewaar de actuele status en rapporteer de precieze oorzaak.
@@ -169,17 +200,23 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Reproduceer de oorzaak in PR-CI en maak de kleinste fix die haar repareert. Geen test uitzetten of
    overslaan, geen check verzwakken. Gerichte tests en volledige `verify` lopen in PR-CI, nooit lokaal.
    Lees vóór iedere commit `git status -sb`. Geen directe push naar main of force-push.
-   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast.
-3. Laat een tweede Sol-agent de actuele fix-PR-head reviewen zoals hieronder. Alleen BLOKKEERT
-   vraagt een nieuwe fixronde. Iedere gewijzigde head krijgt opnieuw review en PR-CI.
-   Een mislukte/onvolledige review is geen akkoord. Een rode fix-PR-check volgt dezelfde
-   eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten van fix-PR's.
-4. Review akkoord en alle PR-CI groen voor dezelfde head: merge een PR met uitsluitend cijfercorrecties met
-   `gh pr merge <nr> --squash --admin --match-head-commit <head-SHA>`.
-   Alle overige fixes: `gh pr merge <nr> --merge --admin --match-head-commit <head-SHA>`.
+   Open de fix-PR vroeg, registreer hem bij T3 en leg fout, run en releasekandidaat vast. Een PR met uitsluitend
+   cijfercorrecties krijgt bij het openen al de titel `Release v<versie>: cijfers` (zie punt 4); controleer die
+   titel ook bij een hervatte PR vóór je hem als klaar markeert.
+3. Markeer de fix-PR als klaar (geen concept). De automatische reviewer leest hem na zodra de PR-CI groen is, en
+   opnieuw na elke push. Zijn oordeel is de commitstatus `review`; zijn verslag staat als reactie op de PR.
+   Fix wat hij onder "To fix in this pull request" zet, in dezelfde PR. Na drie rondes zonder akkoord beslist Ethan.
+   Een rode fix-PR-check volgt dezelfde eenmalige rerun en herstelronde op deze fixbranch; maak daarvoor geen keten
+   van fix-PR's.
+4. Main neemt alleen een PR aan met een groene `review`; `--admin` werkt niet meer. Een gewone fix merget GitHub
+   zelf zodra `review` groen is. Een PR met uitsluitend cijfercorrecties moet squashen en vlak vóór de merge
+   tegen de actuele main kloppen. Geef hem daarom een titel die begint met `Release v<versie>: cijfers`; zo'n PR
+   merget de reviewer niet zelf. Wacht op groene PR-CI en groene `review`, haal main op en reken de cijfers opnieuw.
+   Kloppen ze, squash dan de gereviewde head: `gh pr merge <nr> --squash --match-head-commit <head-SHA>`.
+   Is main verder en kloppen ze niet meer, werk ze bij, push en wacht opnieuw op CI en review.
    De cijfercorrectie voegt zo precies één commit toe; bereken vanaf de actuele basis volgens
    [Releasecijfers](#releasecijfers). Na een inhoudelijke fix kan een aparte cijfercorrectie nodig zijn.
-   Haal main opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
+   Haal main na de merge opnieuw op en wacht op groene `ci.yml` met event `push`, branch `main` en exact de
    merge-SHA; het script controleert daarna ook de browserrun. Is main verder gegaan, controleer de nieuwste main-SHA; een oudere groene run volstaat niet.
 5. Start daarna het script opnieuw. Bij een rode release-PR merget het main in de bestaande releasebranch,
    behoudt de kandidaatversie en vernieuwt de cijfers; bij een conflict stopt het (`merge-conflict`). Ook een fout die alleen in de kandidaat
@@ -187,33 +224,12 @@ maak geen dubbele PR. Een al verbruikte rerunpoging begint na een weekwissel nie
    Wacht opnieuw op groene release-PR-CI en main-CI. Geen tweede bump.
    Een lokale releasepoort krijgt dezelfde kleinste fix en review; zonder run valt alleen de rerun weg.
 
-### Tweede Sol-review via T3
-
-Lees op aia09-mp50 **`~/.claude/agents/reviewer.md`**. Neem de volledige body vanaf
-`# Hyperkritische review` **letterlijk** op in `task`. Daarmee staan de houding, bewijslast en
-rapportvorm in de brief zelf. Alleen naar het bestand verwijzen is onvoldoende.
-De YAML-keuze voor Opus neem je niet over. Lees `orchestrator_capabilities` en kies provider
-`codex`, model `gpt-6.2-sol`, met `target.options.reasoningEffort="xhigh"`.
-Ontbreekt het bestand, model of de optie: bewaar de fix-PR en meld de exacte blokkade.
-
-Gebruik een nieuwe T3 `delegate_task` per reviewronde:
-```json
-{
-  "target": {"providerInstanceId":"codex","model":"gpt-6.2-sol","options":{"reasoningEffort":"xhigh"}},
-  "isolation": "shared",
-  "mode": "wait",
-  "timeoutMs": 60000,
-  "clientRequestId": "<fix-PR>:<head-SHA>:review-<ronde>",
-  "task": "<letterlijke volledige reviewer-body>\n<oorspronkelijke fout, run/logbewijs, PR-URL, exacte head-SHA, scope en gerichte checks>\n<alle vorige bevindingen, antwoorden/fixes en open bezwaren; leeg bij ronde 1>\nWerk alleen lezend. Geen commits, pushes, publicatie of delegatie. Behoud de voorgeschreven vijfdelige rapportvorm en bewijslabels. Deel de bevindingen binnen punt 2 in BLOKKEERT en VERVOLG in. Alleen BLOKKEERT vraagt een nieuwe fixronde; vermeld VERVOLG in het eindrapport. Geef akkoord voor deze head als er geen BLOKKEERT overblijft."
-}
-```
-Vul de brief concreet in. BLOKKEERT omvat fouten die correct herstel verhinderen of regressies
-veroorzaken; VERVOLG omvat niet-blokkerende verbeteringen. Behoud [BEVESTIGD]/[VERMOED] en onderbouwing.
-Controleer geretourneerde provider, model en opties. Bewaar elk `taskId` en het rapport voor die head.
-Een timeout laat de child doorlopen: lees `task_status(taskId)`, start geen duplicaat.
-Gebruik `childThreadId` nooit als vervolgronde. Elke nieuwe ronde krijgt een nieuwe `delegate_task`
-met de oorspronkelijke brief én eerdere bevindingen/antwoorden; een retry van dezelfde aanvraag
-houdt dezelfde `clientRequestId`. Bij een blokkade of onderbreking: leg een nog actieve taak vast en hervat die eerst.
+Het script draait `verify:translations` op elke versie van de releasebranch die het pusht, ook nadat het main heeft
+ingemerged. Is die rood, dan staat de release-PR als concept (een klare PR zet het eerst terug); is hij groen, dan
+zet het hem op klaar. Zo komt er geen onvolledige release bij de reviewer. De release-PR zelf merget het script: het wacht na de groene
+PR-CI op een groene `review` en squasht dan, zonder
+`--admin`. De reviewer laat elke PR met een titel die begint met `Release v`, of met het label `zelf-mergen`, aan
+het script of de thread die hem maakte.
 
 ### Herstel na de tag
 
@@ -232,7 +248,7 @@ punt 2 hieronder en maak een opvolgversie. Verander de gate niet om een tag door
 
 **Besluit orkestrator, 2026-10-22:** heeft de tag gewijzigde broncode of workflow nodig, dan geldt:
 
-1. Repareer de oorzaak via de fix-PR-route op main: rerun → kleinste fix-PR → tweede Sol-review →
+1. Repareer de oorzaak via de fix-PR-route op main: rerun → kleinste fix-PR → automatische review →
    groene PR-CI → merge → groene CI op de exacte main-SHA. Behoud de fix-PR bij een blokkade.
 2. Schrijf de mislukte tag af. Zet in de body van zijn gemergde release-PR een eigen, vaste regel:
    ```text
@@ -320,7 +336,9 @@ Het highlight-blok `#whats-new` en zijn woordenboeken komen **niet** vanzelf mee
 
 Website-werk telt als af zodra `whatsnew.label` in het Engelse woordenboek op website-main deze versie (of een
 nieuwere) noemt, de nieuwste `deploy.yml`-run op main (`push` of `workflow_dispatch`) `success` is op inhoud met
-die versie, en de live pagina `https://open-aec.com/open-planner-studio/` die versie toont. Anders:
+die versie, en de live pagina `https://open-aec.com/open-planner-studio/` de uitgerolde versie toont in
+zowel het unieke `#whats-new` als het unieke gegenereerde tijdlijnblok. De live controle geldt voor de
+Nederlandse pagina. De andere vier taalpagina's worden tijdens het genereren bijgewerkt. Anders:
 
 1. Wachten tot de live `release-highlights.json` de versie noemt.
 2. Websitebranch `release/open-planner-studio-<tag>` in de map `.claude/worktrees/release-website` (een kloon, geen

@@ -9,6 +9,7 @@ import { formatExternalLagShort } from '@/engine/taskGrid/relationFormat';
 import { effectiveExternalLinks } from '@/engine/scheduler/expandSummaryRelations';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import { localizeDecimalPoint } from '@/utils/reportNumber';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import { SEQUENCE_TYPE_OPTIONS } from '@/types/sequence';
 import {
   collectScheduleWarnings, summarizeScheduleWarnings, hasScheduleWarningTarget,
@@ -35,6 +36,7 @@ export function WarningsPanel() {
   const { t, i18n } = useTranslation('common');
   const { t: tTask } = useTranslation('task');
   const { t: tMenu } = useTranslation('menu');
+  const lagShown = useLagShown();
   const dd = useDisplayDate();
   const taskDate = useTaskDateText();
   const tasks = useAppStore(s => s.tasks);
@@ -103,7 +105,7 @@ export function WarningsPanel() {
         deadline: dateOfTask(warningTaskId(w), f.deadline, 'end', false),
         finish: dateOfTask(warningTaskId(w), f.finish, 'end', true),
       });
-      case 'violatedConstraint': return t('warnings.kind.violatedConstraint', { constraint: constraintLabel(f, warningTaskId(w)) });
+      case 'violatedConstraint': return t('warnings.kind.constraintLogicConflict', { constraint: constraintLabel(f, warningTaskId(w)) });
       case 'externalSuccessorViolated': {
         const relType = f.relType ?? 'FS';
         const taskId = warningTaskId(w);
@@ -111,7 +113,7 @@ export function WarningsPanel() {
         const owner = taskId ? taskById.get(taskId) : undefined;
         const link = owner ? linksOf(owner).find(l => l.id === f.externalLinkId) : undefined;
         const lag = link
-          ? localizeDecimalPoint(formatExternalLagShort(link, parseableHourSuffix(t('duration.suffixHour'))), i18n.language)
+          ? localizeDecimalPoint(formatExternalLagShort(link, parseableHourSuffix(t('duration.suffixHour')), owner ? lagShown.external(owner.id) : undefined), i18n.language)
           : '';
         // Het anker is de start (FS/SS) of het einde (FF/SF) van de externe opvolger; de eigen datum
         // is het einde (FS/FF) of de start (SS/SF) van deze taak.
@@ -156,7 +158,7 @@ export function WarningsPanel() {
         const type = seq ? (SEQUENCE_TYPE_OPTIONS.find(o => o.value === seq.type)?.label ?? seq.type) : '';
         // Weergave-only: het decimaalteken van de app-taal, net als het gezondheidsrapport.
         const lag = seq
-          ? localizeDecimalPoint(formatLagShort(seq, parseableHourSuffix(t('duration.suffixHour'))), i18n.language)
+          ? localizeDecimalPoint(formatLagShort(seq, parseableHourSuffix(t('duration.suffixHour')), lagShown.internal(seq)), i18n.language)
           : '';
         const relation = t('warnings.target.relation', {
           predecessor: taskLabel(tg.predecessorId), successor: taskLabel(tg.successorId),

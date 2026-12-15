@@ -10,6 +10,7 @@ import { parseInstant } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 const calendar: WorkCalendar = { id: 'c', name: 'c', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 7, workEndHour: 16, hoursPerDay: 8, holidays: [] };
@@ -110,6 +111,18 @@ for (const chained of [false, true]) {
       [successor.earlyStart, successor.earlyFinish, successor.lateStart, successor.lateFinish],
       ['2026-06-03T22:00', '2026-06-04T06:00', '2026-06-03T22:00', '2026-06-04T06:00']);
   }
+}
+
+for (const baseId of ['ops', 'p6', 'msproject'] as const) {
+  const opts = { ...options, schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(baseId) }) };
+  const a = task('A', 2, '2026-06-01T22:00');
+  const b = task('B', 2, '2026-06-01T22:00');
+  const result = new CPMSolver([a, b], [{ ...fs, predecessorId: 'A', successorId: 'B', lagDays: 1 }], night, [], opts).solve();
+  const r = result.tasks.get('B')!;
+  eq(`271 ${baseId}: venster`, [r.earlyStart, r.earlyFinish, r.lateStart, r.lateFinish],
+    ['2026-06-04T22:00', '2026-06-06T06:00', '2026-06-04T22:00', '2026-06-06T06:00']);
+  eq(`271 ${baseId}: totale speling`, r.totalFloat, 0);
+  if (baseId !== 'p6') eq(`271 ${baseId}: vrije speling`, r.freeFloat, 0);
 }
 
 // Ronde 2A, punt 1: de opvolgergrens di 00:00 is ook het geldige einde van maandag. De wacht voor
@@ -423,3 +436,4 @@ for (const baseId of ['ops', 'p6', 'msproject'] as const) {
 for (const error of errors) console.error(`XX ${error}`);
 console.log(`F2-review: ${checks - errors.length}/${checks} controles geslaagd`);
 process.exitCode = errors.length ? 1 : 0;
+checkVoltooid();

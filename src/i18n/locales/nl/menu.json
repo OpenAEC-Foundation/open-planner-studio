@@ -40,6 +40,18 @@
     "milestoneTitle": "Nieuwe mijlpaal",
     "relationTitle": "Afhankelijkheid toevoegen",
     "schedule": "Planning",
+    "scheduleMode": "Planningswijze",
+    "manualSchedule": "Handmatig",
+    "autoSchedule": "Automatisch",
+    "manualScheduleTitle": "De geselecteerde taken handmatig plannen: ze houden hun huidige start en einde.",
+    "autoScheduleTitle": "De geselecteerde taken weer automatisch plannen: relaties, beperkingen en de kalender bepalen hun datums.",
+    "durationUnit": "Duur",
+    "durationUnitTitle": "De duureenheid van de geselecteerde taken omzetten naar dagen of uren.",
+    "durationUnitDays": "In dagen",
+    "durationUnitHours": "In uren",
+    "durationUnitDaysTitle": "Zet de duur van de geselecteerde taken om naar dagen. Samenvattingstaken, mijlpalen en hammocks blijven staan: hun duur volgt uit andere taken.",
+    "durationUnitHoursTitle": "Zet de duur van de geselecteerde taken om naar uren. Samenvattingstaken, mijlpalen en hammocks blijven staan: hun duur volgt uit andere taken.",
+    "durationUnitNoSelection": "Selecteer eerst de taken waarvan je de duureenheid wilt omzetten.",
     "calculate": "Bereken",
     "calculateTitle": "CPM berekenen (F5)",
     "zoom": "Zoomen",
@@ -229,24 +241,28 @@
     "addLayout": "Nieuwe layout",
     "toggleRelations": "Relatielijnen",
     "relationFindDependents": "Afhankelijke projecten zoeken…",
-    "relationFindDependentsHint": "Zoek in een map naar projecten met een externe relatie naar deze planning."
+    "relationFindDependentsHint": "Zoek in een map naar projecten met een externe relatie naar deze planning.",
+    "screenColors_wbsLevel": "Per WBS-niveau"
   },
   "ifc": {
     "title": "IFC-editor",
     "generate": "Genereer IFC",
     "apply": "Toepassen",
     "copy": "Kopieer",
-    "lines": "regels"
+    "lines": "regels",
+    "generateFailed": "IFC-code genereren is mislukt."
   },
   "projectInfo": {
     "title": "Projectinstellingen",
     "name": "Projectnaam",
-    "number": "Projectnummer",
     "description": "Beschrijving",
     "author": "Auteur",
-    "company": "Bedrijf",
     "startDate": "Startdatum",
     "endDate": "Einddatum",
+    "showContractWeeks": "Contractweken weergeven",
+    "contractStartDate": "Contractstartdatum",
+    "followProjectStart": "Projectstart volgen",
+    "contractWeeksHint": "De week van de contractstart is C1. De telling loopt door na de jaarwisseling, ook in de Gantt-afdruk.",
     "defaultWorkRule": "Standaardtaaktype",
     "defaultWorkRuleHint": "Taken op ‘Projectstandaard’ volgen deze keuze. Taken met een eigen taaktype behouden hun keuze.",
     "anchorsFromOpenDocuments": "Ankers uit geopende documenten halen",
@@ -291,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standaard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Het bestand bevat gegevens van een ander programma. Daarom blijft het schema uit de oorspronkelijke kop behouden."
+    },
+    "finish": {
+      "target": "De einddatum is een streefdatum. De app dwingt de oplevering niet af.",
+      "wizard": "Ken je alleen de einddatum? Wis de startdatum. Voeg na het aanmaken taken en relaties toe en bekijk de laatste start in Projectinstellingen.",
+      "empty": "Voeg eerst een taak met duur toe. Zolang de projectstart leeg is, krijgen nieuwe taken voorlopig de oorspronkelijke einddatum als start.",
+      "noWork": "Voeg een taak of mijlpaal toe om de einddatum te toetsen.",
+      "latest": "Uiterlijk starten op {{start}}",
+      "use": "Startdatum overnemen",
+      "apply": "Met Toepassen verschuiven de voorlopige taakdatums en rekent de app het plan opnieuw door.",
+      "fits": "Haalbaar. Berekend einde op {{finish}}.",
+      "late": "Te laat. Berekend einde op {{finish}}.",
+      "driver": "Bepalend voor de oplevering",
+      "basis": "Streefdatum {{target}} volgens {{calendar}}. De controle gebruikt dezelfde kalenders als F5 en bestaande vertragingen door nivellering. Beschikbaarheid van resources wordt niet opnieuw getoetst.",
+      "error": "Geen betrouwbare uitkomst. Controleer de berekening met F5, de relaties en de werktijden.",
+      "conflict": "Controleer de beperking of relatie bij {{task}}. De berekening kan daar niet aan voldoen.",
+      "changed": "Pas eerst de gewijzigde projectinstellingen toe om de einddatum te toetsen.",
+      "actual": "Dit plan bevat voortgang. De controle gebruikt de bestaande taakdatums en laat het uitgevoerde werk staan.",
+      "clear": "Startdatum wissen",
+      "back": "Terugrekenen",
+      "check": "Einddatum toetsen",
+      "calculated": "Berekend einde op {{finish}}."
     }
   },
   "newProject": {
@@ -496,5 +533,12 @@
     "cut": "Knip",
     "fullscreen": "Schakel schermvullende weergave in/uit",
     "bringAllToFront": "Alles naar voren"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Bestandstype",
+      "fileTypeHint": "Een ander bestandstype kies je in de desktop-app met Bestand → Opslaan als.",
+      "schemaForIfcx": "IFCX heeft geen IFC-schema. Dit schema geldt als je de planning later als IFC opslaat."
+    }
   }
 }

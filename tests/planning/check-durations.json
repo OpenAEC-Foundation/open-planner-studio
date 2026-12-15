@@ -413,6 +413,7 @@
 "check-view-index.ts":2,
 "check-view-row-key.ts":1,
 "check-wbs-auto-on-open.ts":2,
+"check-wbs-heropen-nummering.ts":2,
 "check-web-save-fallback.ts":2,
 "check-week-banding.ts":2,
 "check-werkdag-einde.ts":4,

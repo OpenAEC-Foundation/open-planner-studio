@@ -17,6 +17,7 @@ import {
 } from '../../scripts/translate/night';
 import { buildUiPackages, selectUnits, type UiSources } from '../../scripts/translate/ui';
 import { hashUnit } from '../../scripts/translate/common';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const diffs: string[] = [];
@@ -54,6 +55,22 @@ const ok = (label: string, cond: boolean) => { checks++; if (!cond) diffs.push(l
   ok('ifcForeignContent: naam uit nameKey', r.keys.has('common:settings.ifcForeignContent'));
   for (const k of ['Save', 'Export', 'AutoSave']) {
     ok(`ifcForeignContent: onleesbaar doel (${k}) is uitgesloten`, r.keys.has(`common:notifications.ifcUnreadableTarget${k}`));
+  }
+}
+
+{
+  const lees = (taal: string) => JSON.parse(readFileSync(join('src/i18n/locales', taal, 'common.json'), 'utf8')) as JsonObject;
+  const termen: [string, string[]][] = [
+    ['nl', ['gebouwmodel', 'koppelingen', 'werkschema', 'baseline', 'eigenschapswaarden', 'owner history']],
+    ['en', ['building model', 'links', 'work schedules', 'baselines', 'property values', 'owner history']],
+  ];
+  for (const [taal, termenLijst] of termen) {
+    const vraag = (lees(taal).ifcExportWithoutModel ?? {}) as Record<string, unknown>;
+    for (const key of ['body', 'bodyWithPool']) {
+      const tekst = String(vraag[key]).toLowerCase();
+      ok(`1741 ${taal}.ifcExportWithoutModel.${key} noemt wat wegvalt`,
+        typeof vraag[key] === 'string' && termenLijst.every(term => tekst.includes(term)));
+    }
   }
 }
 
@@ -174,6 +191,7 @@ try {
 
 if (diffs.length === 0) {
   console.log(`OK  translate-night: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  translate-night: ${diffs.length} afwijking(en) van ${checks}`);

@@ -1,11 +1,9 @@
-// Bewijstest voor `scripts/verify-i18n-keys.mjs` (onderdeel van `npm run verify:i18n`): geen cast op
-// een vertaalsleutel. De echte repository moet groen zijn; elke castvorm op t/tX/i18n.t moet rood
-// worden met bestand en regel; `as const`, casts elders en woorden in commentaar of strings niet.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -67,6 +65,7 @@ for (const [label, source] of green) {
 
 if (diffs.length === 0) {
   console.log(`OK  i18n-keys: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  i18n-keys: ${diffs.length} afwijking(en) van ${checks}`);

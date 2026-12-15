@@ -7,6 +7,7 @@
 import { installDOMParser } from './xmldom-shim';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Project } from '@/types/project';
+import { checkVoltooid } from './checkKit';
 
 // ── Headless browser-stubs: zonder `showOpenFilePicker` pakt de web-backend de download-fallback ──────
 let captured: string | null = null;
@@ -50,7 +51,7 @@ async function exportWith(format: 'mspdi' | 'csv', definition: CriticalDefinitio
   S().runCPM();
   captured = null;
   const result = await S().exportAs(format);
-  const keys = S().ui.notifications.map(n => n.messageKey).filter(k => k === KEY);
+  const keys = S().ui.notifications.flatMap(n => [n, ...(n.detailLines ?? [])]).map(n => n.messageKey).filter(k => k === KEY);
   return { ok: result.ok, keys, xml: captured ?? '' };
 }
 
@@ -82,4 +83,5 @@ async function exportWith(format: 'mspdi' | 'csv', definition: CriticalDefinitio
 
 console.log(`check-mspdi-export-kritiek-uren-melding: ${checks} controles, ${diffs.length} fout`);
 for (const d of diffs) console.log(`XX ${d}`);
+checkVoltooid();
 process.exit(diffs.length === 0 ? 0 : 1);

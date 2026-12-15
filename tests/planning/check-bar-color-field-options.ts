@@ -2,12 +2,14 @@ import {
   barColorFieldOptions,
   effectiveBarColorControl,
 } from '@/components/viewControls/barColorFieldOptions';
-import { groupFieldList, type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { type FieldCatalogCtx } from '@/components/viewControls/fieldCatalog';
+import { groupFieldList } from '@/engine/view/fieldLists';
 import {
   encodeFieldRef,
   RibbonInlineSelect,
 } from '@/components/layout/Ribbon/ribbonPrimitives';
 import type { ChangeEvent } from 'react';
+import { checkVoltooid } from './checkKit';
 
 let failures = 0;
 const ok = (condition: boolean, label: string) => {
@@ -32,15 +34,16 @@ const ctx: FieldCatalogCtx = {
     taskType: 'Taaktype', isCritical: 'Kritiek', totalFloat: 'Speling', completion: 'Gereed',
     isMilestone: 'Mijlpaal', freeFloat: 'Vrije speling', interferingFloat: 'Storende speling',
     isNearCritical: 'Bijna kritiek', floatPath: 'Spelingpad', activeDuring: 'Actief tussen',
+    status: 'Status',
   },
   taskTypeLabels: { CONSTRUCTION: 'Constructie' },
+  taskStatusLabels: { NOT_STARTED: 'Niet gestart', STARTED: 'Bezig', COMPLETED: 'Voltooid' },
   resourceLabel: 'Resource',
   activityCodeSuffix: 'activiteitcode',
   customFieldSuffix: 'eigen veld',
 };
 
 const actual = barColorFieldOptions(ctx).map(option => encodeFieldRef(option.field));
-// Issue #173: Resourcetype is een groepeerveld maar geen kleurbron (typen hebben geen kleur).
 const resourceType = encodeFieldRef({ src: 'resourceType' });
 const expected = groupFieldList(ctx).map(encodeFieldRef).filter(value => value !== resourceType);
 ok(JSON.stringify(actual) === JSON.stringify(expected), 'Balkkleuren gebruikt dezelfde velden en volgorde als Group, zonder Resourcetype');
@@ -64,10 +67,6 @@ ok(
 );
 ok(original.field.typeId === 'verwijderd', 'de globale selectie wordt niet gemuteerd');
 
-// Regressie: een categorieveld stond eerst in een tweede, geportalde Popover. De buitenste
-// Balkkleuren-popover zag de mousedown in dat portaal als buitenklik en ontkoppelde de opties vóór
-// hun click-handler. Een echte inline select heeft geen tweede kliklaag en moet de gekozen waarde
-// direct via zijn eigen change-event doorgeven.
 const taskTypeValue = encodeFieldRef({ src: 'builtin', key: 'taskType' });
 const resourceValue = encodeFieldRef({ src: 'resource' });
 let selectedValue = '';
@@ -95,3 +94,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('bar-color-field-options: alles groen');
+checkVoltooid();

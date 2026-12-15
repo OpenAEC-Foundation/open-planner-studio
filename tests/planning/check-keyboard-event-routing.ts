@@ -1,5 +1,10 @@
 import './domStub';
-import { shouldHandleGlobalShortcutEvent, shouldYieldClipboardShortcutToTaskGrid } from '@/hooks/keyboard/useKeyboardShortcuts';
+import {
+  handleProductionBrowserShortcut,
+  shouldHandleGlobalShortcutEvent,
+  shouldYieldClipboardShortcutToTaskGrid,
+} from '@/hooks/keyboard/useKeyboardShortcuts';
+import { SCHEDULE_SHIFT_NOTICE_KEY } from '@/state/scheduleShift';
 import {
   dispatchDataGridKeyCommand,
   shouldHandleDataGridClipboardEvent,
@@ -12,6 +17,7 @@ import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { ViewRow } from '@/engine/view/visibleRows';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;
@@ -47,10 +53,6 @@ eq('Een externe verticale scrollprop trekt de echte DOM-scrollpositie mee',
 eq('De verticale synchronisatie laat een al gelijke horizontale positie ongemoeid',
   externalScrollTarget.scrollLeft, 17);
 
-// Dit is bewust hetzelfde cancelable native Event-object in beide fasen. De echte helper uit
-// DataGridCore handelt de celopdracht af; daarna simuleren we de browser-bubbelgrens naar de
-// globale listener. Een gestopte of al afgehandelde gebeurtenis mag daar nooit taakverwijdering
-// bereiken.
 for (const key of ['Delete', 'Backspace']) {
   const event = new Event('keydown', { cancelable: true }) as Event & { key: string };
   Object.defineProperty(event, 'key', { value: key });
@@ -70,10 +72,32 @@ for (const key of ['Delete', 'Backspace']) {
   eq(`${key}: hetzelfde native event is aan de gridgrens gestopt`, event.cancelBubble, true);
 }
 
-// WCAG 2.1.2, echte modules end-to-end: Tab op de allerlaatste cel en Shift+Tab op de allereerste
-// cel moeten via de volledige dispatchketen (resolveTaskGridCommand → dispatchDataGridKeyCommand)
-// `unhandled` opleveren, zodat `preventDefault`/`stopPropagation` NIET worden aangeroepen en de
-// native browserfocusverplaatsing kan doorgaan.
+{
+  const S = () => useAppStore.getState();
+  S().newProject();
+  S().setProject({ startDate: '2026-06-01' });
+  S().setUI({ autoCalcCPM: false });
+  const a = S().addTask({ name: 'A' });
+  const b = S().addTask({ name: 'B' });
+  S().updateTask(a, { time: { ...S().tasks.find(t => t.id === a)!.time, scheduleDuration: 5 } });
+  const link = S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 })!;
+  S().runCPM();
+  const shiftNotices = () => S().ui.notifications.filter(n => n.dedupeKey === SCHEDULE_SHIFT_NOTICE_KEY).map(n => n.messageKey);
+  eq('Vóór F5 is er geen verschuivingsmelding', shiftNotices(), []);
+  const finishBefore = S().tasks.find(t => t.id === b)!.time.earlyFinish;
+  S().removeSequence(link);
+  let prevented = false;
+  const f5 = {
+    key: 'F5', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: null,
+    preventDefault: () => { prevented = true; },
+  } as unknown as KeyboardEvent;
+  eq('F5 in de productiebouw is een app-sneltoets', handleProductionBrowserShortcut(f5), true);
+  eq('F5 in de productiebouw herlaadt de pagina niet', prevented, true);
+  ok('F5 rekent de verwijderde relatie door', S().tasks.find(t => t.id === b)!.time.earlyFinish !== finishBefore);
+  eq('F5 in de productiebouw meldt de verschuiving, zoals Bereken',
+    shiftNotices(), ['scheduleShift.notice']);
+}
+
 {
   const taskRows: ViewRow[] = ['ta', 'tb'].map(id => ({
     kind: 'task', rowKey: id, task: { id } as Task, depth: 0, dimmed: false,
@@ -123,12 +147,6 @@ for (const key of ['Delete', 'Backspace']) {
   eq('Shift+Tab op de eerste cel roept onCommand niet aan', firstCellHandled, false);
 }
 
-// Napunt 1 (onafhankelijke eindreview op b0107289): Escape in selectiemodus moet BEIDE doen —
-// de grid geeft zijn eigen exit-to-container-commando (focus naar de gridcontainer) én laat het
-// event doorbubbelen naar de globale `edit.deselect`-sneltoets (deselectAll, traceMode/
-// showDependencyMode uit). De eerdere fix riep onvoorwaardelijk preventDefault+stopPropagation
-// aan voor elk afgehandeld commando, waardoor de globale poort (`shouldHandleGlobalShortcutEvent`,
-// die `!event.defaultPrevented` toetst) Escape nooit meer bereikte zolang een gridcel focus had.
 {
   const taskRows: ViewRow[] = ['ta', 'tb'].map(id => ({
     kind: 'task', rowKey: id, task: { id } as Task, depth: 0, dimmed: false,
@@ -165,9 +183,6 @@ for (const key of ['Delete', 'Backspace']) {
   ok('De globale sneltoetspoort ziet Escape dus als onafgehandeld en mag doorgaan',
     shouldHandleGlobalShortcutEvent(escapeEvent as unknown as KeyboardEvent));
 
-  // Einde-tot-einde: de ECHTE `edit.deselect`-entry uit het register tegen een echte store met
-  // een echte selectie en actieve trace-/dependency-modus, zodat het volledige globale effect
-  // (niet alleen "wordt niet tegengehouden") aantoonbaar nog steeds afvuurt.
   const deselectEntry = SHORTCUTS.find(entry => entry.id === 'edit.deselect');
   if (!deselectEntry) {
     failures.push('edit.deselect ontbreekt in SHORTCUTS — kan het globale Escape-effect niet bewijzen');
@@ -191,3 +206,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK keyboard-event-routing: ${checks}/${checks}`);
+checkVoltooid();

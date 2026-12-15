@@ -20,15 +20,16 @@ import { ensureFreshSchedule } from '../freshness';
 import { createNewCalendar } from '@/engine/calendar/defaultCalendar';
 import { HOLIDAY_COUNTRIES, HOLIDAY_SETS } from '@/engine/calendar/holidays';
 import { computeMoveDelta } from '@/engine/moveProject';
-import { diffDays } from '@/utils/dateUtils';
+import { diffDays, formatDate } from '@/utils/dateUtils';
 import { hoursPerDayForBlocks, workDaysFromBands, workDaysSetPatch } from '@/services/subdayIo';
+import { reconcileBoundedIfcClocks } from '@/services/ifc/ifcClock';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import type { GeneratorCountry, HolidayGenParams } from '@/engine/calendar/generateCalendarHolidays';
-import { isHourModeCalendar, type CalendarGeneration, type Holiday, type WorkCalendar, type WorkingException, type WorkTimeBands } from '@/types/calendar';
+import { isHourModeCalendar, type BoundedWorkingTime, type CalendarGeneration, type Holiday, type WorkCalendar, type WorkingException, type WorkTimeBands } from '@/types/calendar';
 import { isResourceCurve, isValidUnits, RESOURCE_CURVES, type ResourceCurve } from '@/types/resource';
 import type { Project } from '@/types/project';
 import type { LevelingOptions, LevelingResult } from '@/engine/scheduler/ResourceLeveler';
-import { isFiniteNumber } from '@/utils/guards';
+import { isFiniteNumber, isRecord } from '@/utils/guards';
 import { hasLevelingOutput } from '@/utils/taskDefaults';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { markDocumentEdited } from '@/state/documentEdited';
@@ -64,6 +65,7 @@ interface CalendarItem {
   simpleBreakStartMinute?: number;
   simpleBreakDurationMinutes?: number;
   workingExceptions?: WorkingException[];
+  boundedWorkingTimes?: BoundedWorkingTime[];
   generation?: CalendarGeneration | null;
   holidays?: Holiday[];
   generate?: HolidayGenParams;
@@ -74,7 +76,7 @@ interface CalendarItem {
 const CAL_FIELD_KEYS: (keyof CalendarItem)[] = [
   'name', 'description', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay',
   'simpleBreakStartMinute', 'simpleBreakDurationMinutes',
-  'workTime', 'shift', 'generation', 'holidays', 'generate', 'rawHolidays', 'workingExceptions',
+  'workTime', 'shift', 'generation', 'holidays', 'generate', 'rawHolidays', 'workingExceptions', 'boundedWorkingTimes',
 ];
 
 const CAL_ITEM_KEYS: string[] = ['id', 'create', ...(CAL_FIELD_KEYS as string[]), 'holidaysMode'];
@@ -86,14 +88,21 @@ const CAL_READONLY_KEYS: string[] = [
 
 const GEN_COUNTRIES: GeneratorCountry[] = [...HOLIDAY_COUNTRIES, 'none'];
 const BOUWVAK_CHOICES = ['geen', 'noord', 'midden', 'zuid'];
-const BOLIVIA_REGIONS = HOLIDAY_SETS.BO.regions ?? [];
-const BOLIVIA_REGION_CODES = BOLIVIA_REGIONS.map(({ id, name }) => `${id} = ${name}`).join(', ');
+const REGION_HELP = {
+  BO: { name: 'Bolivia', defaultCalendar: 'nationwide holidays' },
+  CA: { name: 'Canada', defaultCalendar: 'federal holidays' },
+};
+
+function calendarRegionCodes(country: keyof typeof REGION_HELP): string {
+  return HOLIDAY_SETS[country].regions?.map(({ id, name }) => `${id} = ${name}`).join(', ') ?? '';
+}
 
 function calendarRegionReason(country: unknown, region: unknown, field: 'generate.region' | 'generation.region'): string | null {
   if (region === undefined) return null;
   if (typeof region !== 'string') return `\`${field}\` must be a string`;
-  if (country === 'BO' && !BOLIVIA_REGIONS.some(({ id }) => id === region)) {
-    return `unknown \`${field}\` '${region}' for Bolivia; use ${BOLIVIA_REGION_CODES}, or omit it for nationwide holidays`;
+  if ((country === 'BO' || country === 'CA') && !HOLIDAY_SETS[country].regions?.some(({ id }) => id === region)) {
+    const { name, defaultCalendar } = REGION_HELP[country];
+    return `unknown \`${field}\` '${region}' for ${name}; use ${calendarRegionCodes(country)}, or omit it for ${defaultCalendar}`;
   }
   return null;
 }
@@ -173,7 +182,7 @@ function workTimeReason(wt: unknown): string | null {
   return null;
 }
 
-function bandListReason(list: unknown[], label: string): string | null {
+function bandListReason(list: unknown[], label: string, requiresDisjointBands = true): string | null {
   let prevEnd = -1;
   for (const raw of list) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -199,7 +208,7 @@ function bandListReason(list: unknown[], label: string): string | null {
     if (end > 2 * MIN_PER_DAY) {
       return `\`${label}\`: \`end\` ${end} exceeds 2880 (a band may end at most 24 hours after midnight of the start day)`;
     }
-    if (start < prevEnd) {
+    if (requiresDisjointBands && start < prevEnd) {
       return `\`${label}\`: the bands overlap or are out of order (band from ${clockLabel(start)} starts before the end ${clockLabel(prevEnd)} of the previous one); give them ascending and non-overlapping`;
     }
     prevEnd = end;
@@ -223,6 +232,55 @@ function workingExceptionsReason(list: unknown): string | null {
     }
     const bad = bandListReason(raw.bands, `${field}[].bands`);
     if (bad) return bad;
+  }
+  return null;
+}
+
+const BOUNDED_WORKING_TIME_FIELDS = ['name', 'startDate', 'endDate', 'recurrence', 'weekdays', 'bands'];
+
+function validBoundedDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_DATE_ONLY.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && formatDate(date) === value;
+}
+
+function boundedWorkingTimesReason(list: unknown): string | null {
+  const field = 'boundedWorkingTimes';
+  if (!Array.isArray(list)) return `\`${field}\` must be an array`;
+  for (const [i, rule] of list.entries()) {
+    const label = `${field}[${i}]`;
+    if (!isRecord(rule)) return `\`${label}\` must be an object`;
+    const unknownKey = Object.keys(rule).find(key => !BOUNDED_WORKING_TIME_FIELDS.includes(key));
+    if (unknownKey !== undefined) return `unknown field \`${label}.${unknownKey}\``;
+    if (typeof rule.name !== 'string') return `\`${label}.name\` must be a string`;
+    const { startDate, endDate, recurrence, weekdays, bands } = rule;
+    if (startDate !== undefined && !validBoundedDate(startDate)) return `\`${label}.startDate\` must be a valid ISO date`;
+    if (endDate !== undefined && !validBoundedDate(endDate)) return `\`${label}.endDate\` must be a valid ISO date`;
+    if (startDate === undefined && endDate === undefined) return `\`${label}\` requires at least one date bound`;
+    if (startDate !== undefined && endDate !== undefined && endDate < startDate) {
+      return `\`${label}\`: endDate lies before startDate`;
+    }
+    if (recurrence === undefined) {
+      if (startDate === undefined || endDate === undefined || weekdays !== undefined || bands !== undefined) {
+        return `\`${label}\` without recurrence requires both dates and represents whole days without weekdays or bands`;
+      }
+      continue;
+    }
+    if (recurrence !== 'DAILY' && recurrence !== 'WEEKLY') return `\`${label}.recurrence\` must be DAILY or WEEKLY`;
+    if (recurrence === 'WEEKLY') {
+      if (!Array.isArray(weekdays) || weekdays.length === 0 || weekdays.some(day => !Number.isInteger(day) || day < 1 || day > 7)) {
+        return `\`${label}.weekdays\` must contain ISO weekday numbers (1–7) for a WEEKLY rule`;
+      }
+    } else if (weekdays !== undefined) {
+      return `\`${label}.weekdays\` is only allowed with WEEKLY recurrence`;
+    }
+    if (bands === undefined) continue;
+    if (!Array.isArray(bands) || bands.length === 0) return `\`${label}.bands\` must be a non-empty array; omit it for a whole day`;
+    const badBand = bandListReason(bands, `${label}.bands`, false);
+    if (badBand) return badBand;
+    if ((bands as NonNullable<BoundedWorkingTime['bands']>).some(band => band.end - band.start > MIN_PER_DAY)) {
+      return `\`${label}.bands\`: a band cannot last more than 24 hours`;
+    }
   }
   return null;
 }
@@ -304,6 +362,11 @@ function calendarItemReason(item: CalendarItem): string | null {
   }
   if (item.workingExceptions !== undefined) {
     const bad = workingExceptionsReason(item.workingExceptions);
+    if (bad) return bad;
+  }
+
+  if (item.boundedWorkingTimes !== undefined) {
+    const bad = boundedWorkingTimesReason(item.boundedWorkingTimes);
     if (bad) return bad;
   }
 
@@ -548,6 +611,13 @@ function calendarFieldPatch(item: CalendarItem, existing: CalendarBase): Partial
       ...(w.bands !== undefined ? { bands: w.bands.map((b) => ({ start: b.start, end: b.end })) } : {}),
     }));
   }
+  if (item.boundedWorkingTimes?.length) {
+    patch.boundedWorkingTimes = item.boundedWorkingTimes.map(rule => ({
+      ...rule,
+      ...(rule.weekdays ? { weekdays: [...rule.weekdays] } : {}),
+      ...(rule.bands ? { bands: rule.bands.map(band => ({ ...band })) } : {}),
+    }));
+  }
   const touchesBreak = item.simpleBreakStartMinute !== undefined || item.simpleBreakDurationMinutes !== undefined;
   const touchesDay = item.workStartHour !== undefined || item.workEndHour !== undefined;
   const hasExplicitBreak = existing.simpleBreakStartMinute !== undefined || existing.simpleBreakDurationMinutes !== undefined;
@@ -646,6 +716,13 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
         continue;
       }
 
+      const before = ctx.app.store.getState();
+      const original = before.calendars.find(calendar => calendar.id === plan.targetId) ?? before.calendar;
+      const clocks = item.boundedWorkingTimes === undefined ? undefined : reconcileBoundedIfcClocks(original, item.boundedWorkingTimes);
+      if (clocks === null) {
+        rejections.push({ id: item.id, reason: 'cannot match preserved IFC clocks to the changed dated working times unambiguously' });
+        continue;
+      }
       let promoted = false;
       if (plan.needsPromotion) {
         ctx.app.store.getState().ensureProjectCalendarInLibrary();
@@ -657,8 +734,9 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
       }
       const beforeMode = calendarMode(existing);
       const updates = calendarFieldPatch(item, existing) as Partial<WorkCalendar>;
+      if (clocks) updates.ifcTimePeriods = clocks.length ? clocks : undefined;
       let becameLiteral = false;
-      const dropKeys: ('generation' | 'workTime' | 'shift' | 'workingExceptions')[] = [];
+      const dropKeys: ('generation' | 'workTime' | 'shift' | 'workingExceptions' | 'boundedWorkingTimes')[] = [];
       let dropGeneration = false;
       if (wantsHolidays) {
         const r = resolveHolidaysForItem(
@@ -682,6 +760,7 @@ function updateCalendarCore(ctx: McpContext, items: CalendarItem[]): MutationOut
       if (item.workTime === null && existing.workTime !== undefined) dropKeys.push('workTime');
       if (item.shift === null && existing.shift !== undefined) dropKeys.push('shift');
       if (item.workingExceptions?.length === 0 && existing.workingExceptions !== undefined) dropKeys.push('workingExceptions');
+      if (item.boundedWorkingTimes?.length === 0 && existing.boundedWorkingTimes !== undefined) dropKeys.push('boundedWorkingTimes');
 
       if (dropKeys.includes('workTime')) {
         const state = ctx.app.store.getState();
@@ -798,6 +877,28 @@ const updateCalendar: BatchStepTool = {
               type: 'integer', minimum: 0, maximum: 1440,
               description: '0 = no break.',
             },
+            boundedWorkingTimes: {
+              type: 'array',
+              description: 'Additional working time within inclusive ISO date bounds. Replaces the complete list; [] clears it.',
+              items: {
+                type: 'object',
+                required: ['name'],
+                additionalProperties: false,
+                properties: {
+                  name: { type: 'string' },
+                  startDate: { type: 'string', pattern: ISO_DATE_ONLY.source },
+                  endDate: { type: 'string', pattern: ISO_DATE_ONLY.source },
+                  recurrence: { type: 'string', enum: ['DAILY', 'WEEKLY'] },
+                  weekdays: {
+                    type: 'array', minItems: 1, items: { type: 'integer', minimum: 1, maximum: 7 },
+                    description: 'Required only for WEEKLY recurrence.',
+                  },
+                  bands: WORKTIME_DAY_SCHEMA,
+                },
+                description: 'At least one bound, or both for a whole-day period without recurrence. ' +
+                  'Omit bands for full days; a band uses minutes and lasts at most 24 hours.',
+              },
+            },
             workingExceptions: {
               type: 'array',
               description:
@@ -827,7 +928,7 @@ const updateCalendar: BatchStepTool = {
                 },
                 region: {
                   type: 'string',
-                  description: `State/region/canton code; omitted = national. Bolivia: ${BOLIVIA_REGION_CODES}.`,
+                  description: `State/region/canton code; omitted = national (Canada: federal). Bolivia: ${calendarRegionCodes('BO')}. Canada: ${calendarRegionCodes('CA')}.`,
                 },
                 bouwvak: { type: 'string', enum: ['geen', 'noord', 'midden', 'zuid'], description: 'NL construction holiday; omitted = `geen` (none).' },
               },

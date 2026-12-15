@@ -1,18 +1,18 @@
-// De in-app gids "Kolommen kiezen" (toen public/docs/<taal>/ref-kolommen.md; sinds de omschakeling
-// van de documentatie `howto-tabelkolommen-aanpassen` en `ref-tabelkolommen`) beschrijft de kolombediening
-// van de twee taaktabellen. Tot deze spec beschreef hij een verdwenen venster (Zichtbaar-vinkjes,
-// Breedte-velden, een sleepgreep en een lijst "Beschikbare velden") en vaste kolommen voor de
-// takenlijst naast de Gantt. Deze spec loopt de beweringen van de herschreven gids na met echte
-// klikken, toetsen, sleepbewegingen en hover: de kolomkiezer (plus, lint, klassieke Beeld-knop), het
-// toevoegen, en in de kolomkop verplaatsen, verbreden, passend maken, vastzetten en verwijderen, elk
-// als één stap voor Ctrl+Z. De `__OPS__`-brug zet alleen de planning en de legacy-instelling, en leest
-// state. "Herstel standaard" staat in table-column-reset.spec.ts.
-//
-// De laatste test hoort bij de andere gidsen (quick-start, gids-kritiek-pad-analyse, gids-plannen-wbs,
-// gids-goed-plannen). Die stuurden naar Beeld → Kolommen… om velden "aan te vinken", een knop die er
-// standaard niet is. Nu verwijzen ze naar het plusje in de tabelkop; de test loopt die route na.
 import type { Locator, Page } from '@playwright/test';
 import { expect, seedProject, state, test } from './fixtures/ops';
+import { chooseLocale, LOCALE_CASES } from './fixtures/locale';
+
+async function labelRoom(label: Locator): Promise<{ shown: number; needed: number }> {
+  return label.evaluate(element => {
+    const probe = element.cloneNode() as HTMLElement;
+    probe.textContent = `${element.textContent!.charAt(0)}\u2026`;
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', width: 'auto', overflow: 'visible' });
+    element.parentElement!.append(probe);
+    const needed = probe.getBoundingClientRect().width;
+    probe.remove();
+    return { shown: element.getBoundingClientRect().width, needed };
+  });
+}
 
 type Surface = 'full-task-grid' | 'gantt-task-grid';
 interface Column { id: string; width: number; pinned: boolean }
@@ -89,8 +89,6 @@ test('kolomkiezer: plus, zoeken, groepen, toevoegen en Laatst gebruikt zoals de 
   await plus.click();
   await expect(chooser).toBeVisible();
 
-  // Nog niets toegevoegd: geen blok "Laatst gebruikt". Wel het zoekveld en de tien groepen, dicht,
-  // in de volgorde van de gids, elk met een aantal.
   await expect(chooser.getByRole('region', { name: RECENT })).toHaveCount(0);
   await expect(chooser.getByRole('searchbox', { name: SEARCH })).toBeVisible();
   const categoryButtons = chooser.locator('.task-grid-column-chooser-category');
@@ -102,7 +100,6 @@ test('kolomkiezer: plus, zoeken, groepen, toevoegen en Laatst gebruikt zoals de 
     await expect(button).toHaveAttribute('aria-expanded', 'false');
   }
 
-  // Een groep openklappen: een veld dat al een kolom is staat aangevinkt en is niet te kiezen.
   const calculated = categoryButtons.nth(CATEGORIES.findIndex(label => label.test('Calculated')));
   await calculated.click();
   await expect(calculated).toHaveAttribute('aria-expanded', 'true');
@@ -114,30 +111,25 @@ test('kolomkiezer: plus, zoeken, groepen, toevoegen en Laatst gebruikt zoals de 
     await expect(chooser.getByRole('menuitemcheckbox', { name })).toHaveAttribute('aria-checked', 'false');
   }
 
-  // Een veld kiezen: het komt als laatste kolom in de tabel en de kiezer sluit. Eén stap voor Ctrl+Z.
   const beforeAdd = await undoDepth(page);
   await chooser.getByRole('menuitemcheckbox', { name: /^(Free float|Vrije speling)$/ }).click();
   await expect(chooser).toHaveCount(0);
   await expect.poll(() => headerIds(page, 'full-task-grid'))
     .toEqual([...TABLE_DEFAULT_IDS, 'task.time.freeFloat']);
   expect(await undoDepth(page)).toBe(beforeAdd + 1);
-  // De takenlijst naast de Gantt heeft een eigen indeling en blijft ongemoeid.
   expect((await storeColumns(page, 'gantt-task-grid')).map(column => column.id)).toEqual(GANTT_DEFAULT_IDS);
 
-  // Opnieuw open: "Laatst gebruikt" toont het toegevoegde veld, aangevinkt.
   await plus.click();
   const recent = chooser.getByRole('region', { name: RECENT });
   await expect(recent).toBeVisible();
   await expect(recent.getByRole('menuitemcheckbox', { name: /^(Free float|Vrije speling)$/ }))
     .toHaveAttribute('aria-checked', 'true');
 
-  // Zoeken doorzoekt alle groepen.
   await chooser.getByRole('searchbox', { name: SEARCH }).fill('float');
   const results = chooser.getByRole('region', { name: SEARCH_RESULTS });
   await expect(results.getByRole('menuitemcheckbox', { name: /^(Total float|Totale speling)$/ })).toBeVisible();
   await expect(results.getByRole('menuitemcheckbox', { name: /^(Interfering float|Interfererende speling)$/ })).toBeVisible();
 
-  // Esc sluit; nog een klik op het plusje sluit ook.
   await page.keyboard.press('Escape');
   await expect(chooser).toHaveCount(0);
   await plus.click();
@@ -145,7 +137,6 @@ test('kolomkiezer: plus, zoeken, groepen, toevoegen en Laatst gebruikt zoals de 
   await plus.click();
   await expect(chooser).toHaveCount(0);
 
-  // Ctrl+Z haalt de toegevoegde kolom weg.
   await page.keyboard.press('Control+z');
   await expect.poll(() => headerIds(page, 'full-task-grid')).toEqual(TABLE_DEFAULT_IDS);
 });
@@ -158,7 +149,6 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await openTable(page);
   const surface = 'full-task-grid';
 
-  // Verplaatsen: sleep de kop Einde naar de linkerhelft van de kop Start.
   let depth = await undoDepth(page);
   await header(page, surface, 'task.time.finish').dragTo(header(page, surface, 'task.time.start'), {
     targetPosition: { x: 4, y: 10 },
@@ -169,7 +159,6 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   ]);
   expect(await undoDepth(page)).toBe(++depth);
 
-  // Breedte: sleep de rechterrand van Start 40 px naar rechts.
   const startHandle = header(page, surface, 'task.time.start').locator('.task-grid-resize-handle');
   const box = (await startHandle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -180,8 +169,6 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await expect.poll(() => widthOf(page, surface, 'task.time.start')).toBe(170);
   expect(await undoDepth(page)).toBe(++depth);
 
-  // Toetsenbord op de rand: pijl rechts +8, Shift+pijl rechts +32. (De focus zetten is opzet; de
-  // geteste handeling is de toets.)
   await startHandle.focus();
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => widthOf(page, surface, 'task.time.start')).toBe(178);
@@ -190,7 +177,6 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   depth += 2;
   expect(await undoDepth(page)).toBe(depth);
 
-  // Dubbelklik op de rand van Taaknaam: passend voor kop en langste waarde (binnen 40–480 px).
   await header(page, surface, 'task.name').locator('.task-grid-resize-handle').dblclick();
   await expect.poll(() => widthOf(page, surface, 'task.name')).not.toBe(240);
   const fitted = (await widthOf(page, surface, 'task.name'))!;
@@ -198,11 +184,11 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   expect(fitted).toBeLessThanOrEqual(480);
   expect(await undoDepth(page)).toBe(++depth);
 
-  // Rechtsklik: Vastzetten, Automatisch passend maken en Verwijderen. Vastzetten schuift de kolom
-  // naar voren.
   await header(page, surface, 'task.time.totalFloat').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: /^(Total float|Totale speling)$/ });
   await expect(menu.getByRole('menuitem')).toHaveText([
+    /^(Sort ascending|Oplopend sorteren)$/,
+    /^(Sort descending|Aflopend sorteren)$/,
     /^(Pin|Vastzetten)$/,
     /^(Auto fit|Automatisch passend maken)$/,
     /^(Remove|Verwijderen): (Total float|Totale speling)$/,
@@ -212,8 +198,6 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   expect((await storeColumns(page, surface))[0]).toMatchObject({ id: 'task.time.totalFloat', pinned: true });
   expect(await undoDepth(page)).toBe(++depth);
 
-  // Een losse kolom komt niet tussen de vastgezette: WBS op de vastgezette kop laten vallen
-  // verandert niets (en telt geen stap).
   const idsBefore = await headerIds(page, surface);
   await header(page, surface, 'task.wbsCode').dragTo(header(page, surface, 'task.time.totalFloat'), {
     targetPosition: { x: 4, y: 10 },
@@ -221,13 +205,11 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   expect(await headerIds(page, surface)).toEqual(idsBefore);
   expect(await undoDepth(page)).toBe(depth);
 
-  // Het contextmenu toont nu Losmaken.
   await header(page, surface, 'task.time.totalFloat').click({ button: 'right' });
-  await expect(menu.getByRole('menuitem').first()).toHaveText(/^(Unpin|Losmaken)$/);
+  await expect(menu.getByRole('menuitem', { name: /^(Unpin|Losmaken)$/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 
-  // Verwijderen via het minteken: het verschijnt pas als je over de kolomkop beweegt.
   const taskTypeHeader = header(page, surface, 'task.taskType');
   const minus = taskTypeHeader.locator('.task-grid-remove-column');
   await page.mouse.move(0, 0);
@@ -238,7 +220,6 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
   await expect.poll(() => headerIds(page, surface).then(ids => ids.includes('task.taskType'))).toBe(false);
   expect(await undoDepth(page)).toBe(++depth);
 
-  // Het veld blijft kiesbaar in de kolomkiezer.
   await shell(page, surface).locator('.task-grid-add-column').click();
   const chooser = page.getByRole('dialog', { name: CHOOSER });
   const nl = (await page.evaluate(() => document.documentElement.lang)).startsWith('nl');
@@ -247,14 +228,136 @@ test('kolomkop: verplaatsen, verbreden, passend maken, vastzetten en verwijderen
     .getByRole('menuitemcheckbox', { name: /^(Work category|Werksoort)$/ })).toBeEnabled();
   await page.keyboard.press('Escape');
 
-  // Elke handeling was één stap: Ctrl+Z zet ze een voor een terug, tot de standaardindeling.
   for (let step = 0; step < 7; step++) await page.keyboard.press('Control+z');
   await expect.poll(() => headerIds(page, surface)).toEqual(TABLE_DEFAULT_IDS);
   expect(await widthOf(page, surface, 'task.time.start')).toBe(130);
   expect(await widthOf(page, surface, 'task.name')).toBe(240);
   expect((await storeColumns(page, surface)).every(column => !column.pinned)).toBe(true);
-  // De planning zelf is niet aangeraakt.
   expect((await state(page)).tasks.map(task => task.name)).toEqual(['Ruwbouw', 'Afbouw']);
+
+  const shownNames = () => page.evaluate(() => window.__OPS__!.store.getState().viewRows
+    .flatMap(row => (row.kind === 'task' ? [row.task.name] : [])));
+  const nameHeader = header(page, surface, 'task.name');
+  depth = await undoDepth(page);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'none');
+  await nameHeader.locator('.task-grid-column-label').click();
+  await expect.poll(shownNames).toEqual(['Afbouw', 'Ruwbouw']);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'ascending');
+  await nameHeader.locator('.task-grid-column-label').click();
+  await expect.poll(shownNames).toEqual(['Ruwbouw', 'Afbouw']);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'descending');
+  await header(page, surface, 'task.time.start').click({ modifiers: ['Shift'] });
+  await expect(header(page, surface, 'task.time.start').locator('.task-grid-column-sort')).toHaveText(/2$/);
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort.length)).toBe(2);
+  await nameHeader.click({ button: 'right' });
+  const nameMenu = page.getByRole('menu', { name: /^(Name|Naam|Task name|Taaknaam)$/ });
+  await nameMenu.getByRole('menuitem', { name: /^(Clear sort on this column|Sortering op deze kolom wissen)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort))
+    .toEqual([{ field: { src: 'builtin', key: 'start' }, dir: 'asc' }]);
+  await header(page, surface, 'task.time.start').locator('.task-grid-column-label').click();
+  await header(page, surface, 'task.time.start').locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+  await expect(nameHeader).toHaveAttribute('aria-sort', 'none');
+
+  const durationOnlyHeader = header(page, surface, 'task.time.scheduleDuration');
+  await expect(durationOnlyHeader).not.toHaveAttribute('aria-sort', /.*/);
+  await durationOnlyHeader.locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+
+  const finishHeader = header(page, surface, 'task.time.finish');
+  await finishHeader.locator('.task-grid-column-label').click();
+  const finishArrow = finishHeader.locator('.task-grid-column-sort');
+  await finishArrow.hover();
+  const arrowBox = (await finishArrow.boundingBox())!;
+  const removeBox = (await finishHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(arrowBox.x + arrowBox.width).toBeLessThanOrEqual(removeBox.x);
+  await finishArrow.click();
+  await expect(finishHeader).toHaveAttribute('aria-sort', 'descending');
+  expect((await storeColumns(page, surface)).some(column => column.id === 'task.time.finish')).toBe(true);
+  await finishHeader.locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+
+  const floatHeader = header(page, surface, 'task.time.totalFloat');
+  expect(await widthOf(page, surface, 'task.time.totalFloat')).toBe(50);
+  const floatLabel = floatHeader.locator('.task-grid-column-label');
+  await floatLabel.hover();
+  const unsortedLabelBox = (await floatLabel.boundingBox())!;
+  const unsortedRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(unsortedLabelBox.x + unsortedLabelBox.width).toBeLessThanOrEqual(unsortedRemoveBox.x);
+  await floatLabel.click({ position: { x: unsortedLabelBox.width - 1, y: unsortedLabelBox.height / 2 } });
+  await expect(floatHeader).toHaveAttribute('aria-sort', 'ascending');
+  expect((await storeColumns(page, surface)).some(column => column.id === 'task.time.totalFloat')).toBe(true);
+  await expect(floatLabel).toBeVisible();
+  const floatLabelRoom = await labelRoom(floatLabel);
+  expect(floatLabelRoom.shown).toBeGreaterThanOrEqual(floatLabelRoom.needed);
+  await floatHeader.locator('.task-grid-column-sort').hover();
+  const floatArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
+  const floatRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(floatArrowBox.x + floatArrowBox.width).toBeLessThanOrEqual(floatRemoveBox.x);
+  await floatLabel.click();
+  await floatLabel.click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+  await nameHeader.locator('.task-grid-column-label').click();
+  await floatHeader.click({ position: { x: 6, y: 10 }, modifiers: ['Shift'] });
+  await expect(floatHeader.locator('.task-grid-column-sort')).toHaveText(/2$/);
+  await expect(floatLabel).toBeVisible();
+  const rankedLabelRoom = await labelRoom(floatLabel);
+  expect(rankedLabelRoom.shown).toBeGreaterThanOrEqual(rankedLabelRoom.needed);
+  await floatHeader.locator('.task-grid-column-sort').hover();
+  const rankedArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
+  const rankedRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(rankedArrowBox.x + rankedArrowBox.width).toBeLessThanOrEqual(rankedRemoveBox.x);
+  await nameHeader.locator('.task-grid-column-label').click();
+  await nameHeader.locator('.task-grid-column-label').click();
+  await nameHeader.locator('.task-grid-column-label').click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+
+  const nameHandle = nameHeader.locator('.task-grid-resize-handle');
+  const nameHandleBox = (await nameHandle.boundingBox())!;
+  await page.mouse.move(nameHandleBox.x + nameHandleBox.width / 2, nameHandleBox.y + nameHandleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(nameHandleBox.x - 400, nameHandleBox.y + nameHandleBox.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => widthOf(page, surface, 'task.name')).toBe(40);
+  depth++;
+  await nameHeader.click({ position: { x: 6, y: 10 } });
+  await header(page, surface, 'task.time.start').click({ modifiers: ['Shift'] });
+  const nameArrow = nameHeader.locator('.task-grid-column-sort');
+  await expect(nameArrow).toHaveText(/1$/);
+  await expect(nameHeader.locator('.task-grid-column-label')).toBeAttached();
+  await nameArrow.hover();
+  const nameRemove = nameHeader.locator('.task-grid-remove-column');
+  await expect(nameRemove).toBeVisible();
+  const narrowArrowBox = (await nameArrow.boundingBox())!;
+  const narrowRemoveBox = (await nameRemove.boundingBox())!;
+  expect(narrowArrowBox.x + narrowArrowBox.width).toBeLessThanOrEqual(narrowRemoveBox.x);
+  await nameArrow.click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort))
+    .toEqual([{ field: { src: 'builtin', key: 'name' }, dir: 'asc' }]);
+  expect((await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(true);
+  await nameArrow.hover();
+  await nameRemove.click();
+  await expect.poll(async () => (await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(false);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await storeColumns(page, surface)).some(column => column.id === 'task.name')).toBe(true);
+  await nameArrow.click();
+  await nameArrow.click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().view.sort)).toEqual([]);
+  expect(await undoDepth(page)).toBe(depth);
+
+  await chooseLocale(page, LOCALE_CASES.find(locale => locale.code === 'fa')!);
+  await header(page, surface, 'task.time.start').locator('.task-grid-column-label').click();
+  await floatHeader.click({ position: { x: 25, y: 10 }, modifiers: ['Shift'] });
+  await expect(floatHeader.locator('.task-grid-column-sort')).toHaveText(/2$/);
+  await expect(floatLabel).toBeVisible();
+  const rtlLabelRoom = await labelRoom(floatLabel);
+  expect(rtlLabelRoom.shown).toBeGreaterThanOrEqual(rtlLabelRoom.needed);
+  await floatLabel.hover();
+  const rtlLabelBox = (await floatLabel.boundingBox())!;
+  const rtlArrowBox = (await floatHeader.locator('.task-grid-column-sort').boundingBox())!;
+  const rtlRemoveBox = (await floatHeader.locator('.task-grid-remove-column').boundingBox())!;
+  expect(rtlLabelBox.x + rtlLabelBox.width).toBeLessThanOrEqual(rtlRemoveBox.x);
+  expect(rtlArrowBox.x + rtlArrowBox.width).toBeLessThanOrEqual(rtlLabelBox.x + 0.5);
 });
 
 test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de kiezer van de Tabel', async ({ page, ops: _ops }) => {
@@ -262,7 +365,6 @@ test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de
   await expect(shell(page, 'gantt-task-grid').locator('[role="grid"]')).toBeVisible();
   expect(await headerIds(page, 'gantt-task-grid')).toEqual(GANTT_DEFAULT_IDS);
 
-  // Het plusje van de takenlijst werkt alleen op de takenlijst.
   await shell(page, 'gantt-task-grid').locator('.task-grid-add-column').click();
   const chooser = page.getByRole('dialog', { name: CHOOSER });
   await chooser.getByRole('searchbox', { name: SEARCH }).fill('start');
@@ -271,14 +373,11 @@ test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de
   await expect.poll(() => headerIds(page, 'gantt-task-grid')).toEqual([...GANTT_DEFAULT_IDS, 'task.time.start']);
   expect((await storeColumns(page, 'full-task-grid')).map(column => column.id)).toEqual(TABLE_DEFAULT_IDS);
 
-  // Tabblad Tabel → Kolommen… opent de kiezer van de Tabel.
   await openTable(page);
   const columnsButton = page.getByRole('button', { name: /^(Choose the columns of the Table view|Kolommen van de Tabel-weergave kiezen)$/ });
   await columnsButton.click();
   await expect(chooser).toBeVisible();
   await expect(shell(page, 'full-task-grid').locator('.task-grid-add-column')).toHaveAttribute('aria-expanded', 'true');
-  // Een tweede klik op dezelfde lintknop sluit de kiezer weer, en een derde opent hem opnieuw
-  // (Ethan, 7 november 2026). Eerder sloot `mousedown` hem en opende de `click` hem meteen weer.
   await columnsButton.click();
   await expect(chooser).toHaveCount(0);
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.showColumnsDialog)).toBe(false);
@@ -286,7 +385,6 @@ test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de
   await expect(chooser).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(chooser).toHaveCount(0);
-  // Met Resourcedock aan blijft de Tabel staan, dus ook dan sluit een tweede klik de kiezer.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showResourcePanel: true, resourcePanelDocked: true }));
   await expect(shell(page, 'full-task-grid')).toBeVisible();
   await columnsButton.click();
@@ -295,8 +393,6 @@ test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de
   await expect(chooser).toHaveCount(0);
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showResourcePanel: false, resourcePanelDocked: false }));
 
-  // Klassieke weergaveknoppen aan (legacy-instelling, als fixture): Beeld → Weergave → Kolommen… gaat
-  // naar het tabblad Tabel en opent daar dezelfde kiezer.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showClassicViewControls: true }));
   await page.getByRole('button', { name: /^(View|Beeld)$/ }).click();
   await expect(shell(page, 'full-task-grid')).toHaveCount(0);
@@ -305,12 +401,10 @@ test('takenlijst naast de Gantt: eigen plus en eigen kolommen; het lint opent de
   await expect(shell(page, 'full-task-grid').locator('.task-grid-add-column')).toHaveAttribute('aria-expanded', 'true');
   expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.activeRibbonTab)).toBe('table');
 
-  // Een klik buiten de kiezer sluit hem.
   await header(page, 'full-task-grid', 'task.wbsCode').click();
   await expect(chooser).toHaveCount(0);
 });
 
-/** Klapt een groep van de open kolomkiezer open (als hij nog dicht is) en geeft de groepssectie terug. */
 async function openCategory(chooser: Locator, label: 'Calculated' | 'Custom'): Promise<Locator> {
   const section = chooser.locator('.task-grid-column-chooser-categories > section')
     .nth(CATEGORIES.findIndex(category => category.test(label)));
@@ -322,20 +416,16 @@ async function openCategory(chooser: Locator, label: 'Calculated' | 'Custom'): P
 
 test('andere gidsen: velden als kolom toevoegen met het plusje, onder Berekend en Aangepast', async ({ page, ops: _ops }) => {
   await seedProject(page, [{ name: 'Ruwbouw', start: '2026-09-07', finish: '2026-09-18', durationDays: 10 }]);
-  // Fixture: een activity code en een gebruikersveld, zoals het venster Codes & velden ze aanmaakt.
   await page.evaluate(() => {
     const s = window.__OPS__!.store.getState();
     s.addActivityCodeType('Discipline');
     s.addCustomField('Aannemer', 'text');
   });
 
-  // De oude route bestaat standaard niet: op Beeld staat geen groep Weergave met Kolommen….
   await page.getByRole('button', { name: /^(View|Beeld)$/ }).click();
   await expect(page.locator('.ribbon-display-grid')).toHaveCount(0);
   await expect(page.locator('.ribbon-content button', { hasText: /^(Columns…|Kolommen…)$/ })).toHaveCount(0);
 
-  // quick-start: in de takenlijst naast de Gantt komen Kritiek en Totale speling erbij via het plusje,
-  // onder Berekend, één veld per keer (de kiezer sluit na elke keuze). Elke keuze is één stap.
   const surface = 'gantt-task-grid';
   const plus = shell(page, surface).locator('.task-grid-add-column');
   const chooser = page.getByRole('dialog', { name: CHOOSER });
@@ -356,8 +446,6 @@ test('andere gidsen: velden als kolom toevoegen met het plusje, onder Berekend e
   await expect.poll(() => headerIds(page, surface)).toEqual(withFloat);
   expect(await undoDepth(page)).toBe(++depth);
 
-  // gids-kritiek-pad-analyse: de velden uit CPM Resultaat staan allemaal onder Berekend; een veld dat
-  // al een kolom is, staat aangevinkt.
   await plus.click();
   const calculated = await openCategory(chooser, 'Calculated');
   for (const [name, checked] of [
@@ -373,8 +461,6 @@ test('andere gidsen: velden als kolom toevoegen met het plusje, onder Berekend e
     await expect(calculated.getByRole('menuitemcheckbox', { name })).toHaveAttribute('aria-checked', checked);
   }
 
-  // gids-plannen-wbs: activity codes en gebruikersvelden staan onder Aangepast; één klik zet er een
-  // als kolom in de tabel.
   const custom = await openCategory(chooser, 'Custom');
   await expect(custom.getByRole('menuitemcheckbox', { name: 'Discipline', exact: true }))
     .toHaveAttribute('aria-checked', 'false');
@@ -386,7 +472,6 @@ test('andere gidsen: velden als kolom toevoegen met het plusje, onder Berekend e
   expect(ids[ids.length - 1]).toMatch(/^custom-field:/);
   expect(await undoDepth(page)).toBe(++depth);
 
-  // quick-start: op het tabblad Tabel staan Kritiek en Totale speling standaard al in de tabel.
   await openTable(page);
   expect(await headerIds(page, 'full-task-grid')).toEqual(TABLE_DEFAULT_IDS);
 });

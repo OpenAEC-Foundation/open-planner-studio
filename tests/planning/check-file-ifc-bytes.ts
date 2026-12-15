@@ -11,6 +11,7 @@ import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import { NEW_NAME_LOG_CHANNEL } from '@/services/fileAccess/atomicWrite';
 import { appLog } from '@/services/debug/appLog';
 import { saveNewSiteFileBytes, saveSiteFileVersionBytes } from '@/services/fileAccess/siteBackend';
+import { checkVoltooid } from './checkKit';
 
 // Latin-1, CRLF, ongeldige UTF-8 en een geldige UTF-8-reeks: de bytes gaan ongewijzigd door, nooit als tekst.
 const bytes = new Uint8Array([
@@ -429,6 +430,7 @@ async function main() {
   await check('Browserhandle: inhoudscontrole gelijk, en elke afwijking de juiste uitkomst', async () => {
     const content = contentFixture();
     const slices: number[] = [];
+    let wholeReads = 0;
     let failSliceAt: number | null = null;
     const handleFor = (bytes: Uint8Array | null, error?: string) => ({
       kind: 'file',
@@ -439,7 +441,7 @@ async function main() {
           slices.push(end - start);
           if (failSliceAt !== null && slices.length === failSliceAt) return { arrayBuffer: () => Promise.reject(new DOMException('gewijzigd', 'NotReadableError')) };
           return file.slice(start, end);
-        }, arrayBuffer() { throw new Error('nooit het hele bestand in één buffer'); } };
+        }, arrayBuffer() { wholeReads++; throw new Error('nooit het hele bestand in één buffer'); } };
       },
     }) as unknown as FileSystemFileHandle;
     const handleContent = (bytes: Uint8Array | null, error?: string) =>
@@ -452,14 +454,15 @@ async function main() {
     assert.equal(await handleContent(null, 'NotAllowedError'), 'unreadable');
     failSliceAt = slices.length + 2;
     assert.equal(await handleContent(content.source), 'unreadable', 'leesfout halverwege');
+    failSliceAt = null;
+    const small = content.source.subarray(0, TARGET_CHUNK_BYTES + 1);
+    slices.length = 0;
+    assert.equal(await sourceTargetContent({ kind: 'handle', handle: handleFor(small) }, small), 'same', '1 MiB plus 1 byte');
+    assert.deepEqual(slices, [TARGET_CHUNK_BYTES, 1], '1 MiB plus 1 byte in twee stukken');
+    assert.equal(wholeReads, 0, 'nooit het hele doel in één arrayBuffer()');
   });
   console.log(`IFC-bytes: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;
-  finished = true;
+  checkVoltooid();
 }
-// Een route die blijft hangen mag de proef niet stil laten eindigen: dan is ze niet afgerond, dus rood.
-let finished = false;
-process.on('exit', () => {
-  if (!finished) { console.error('XX de proef is niet afgerond (een route bleef hangen)'); process.exitCode = 1; }
-});
-main().catch(error => { console.error(error); process.exitCode = 1; });
+await main().catch(error => { console.error(error); process.exitCode = 1; });

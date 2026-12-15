@@ -1,7 +1,6 @@
-// De werkdagen-as van een rapport is een eigen rapportvoorkeur, niet een afgeleide van de
-// scherminstelling. Deze batterij bewaakt de default én de round-trip door de echte opslagroute.
 import './domStub';
 import { DEFAULT_REPORT_SETTINGS, loadReportSettings, patchReportSettings } from '@/utils/reportSettings';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -25,3 +24,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK report-working-days-setting: rapportkeuze blijft zelfstandig bewaard');
+checkVoltooid();

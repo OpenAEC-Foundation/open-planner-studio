@@ -5,16 +5,11 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { chromium } from '@playwright/test';
 import { allocateNamedPort, worktreeRoot } from './dev-port.mjs';
 import { SPEC_DIR, parseShard, shardFiles } from './browser-shards.mjs';
+import { loadPlaywright, nodeBin } from './node-bin.mjs';
 
 const INSTALL_COMMAND = 'npx playwright install --only-shell chromium';
-
-function localPlaywrightBin(root) {
-  const bin = process.platform === 'win32' ? 'playwright.cmd' : 'playwright';
-  return join(root, 'node_modules', '.bin', bin);
-}
 
 function spawnPlaywright({ executable, cwd, env, args }) {
   return new Promise((resolveCode, reject) => {
@@ -30,11 +25,6 @@ function spawnPlaywright({ executable, cwd, env, args }) {
 
 const DURATION_SHARD = '--duration-shard';
 
-/**
- * `--duration-shard=k/n` (of `--duration-shard k/n`): draai alleen de specs die `browser-shards.mjs` op
- * gemeten duur aan shard k van n toewijst, via Playwrights `--test-list` (exacte paden, geen regex).
- * Geeft de overige argumenten plus de lijst terug; zonder die vlag `null`.
- */
 export function extractDurationShard(args) {
   const rest = [];
   let value = null;
@@ -56,7 +46,6 @@ export async function runBrowserTests({
 }) {
   if (!root) throw new Error('Niet in een git-worktree — browsertests kunnen niet starten.');
 
-  // De shardlijst vóór de poort en de preflight: een fout in de vlag kost dan geen browserstart.
   const durationShard = extractDurationShard(args);
   let shardSpecs = null;
   if (durationShard) {
@@ -81,20 +70,19 @@ export async function runBrowserTests({
     const { current, total } = durationShard.shard;
     listDir = mkdtempSync(join(tmpdir(), 'ops-browser-shard-'));
     const listFile = join(listDir, `shard-${current}-of-${total}.txt`);
-    // `--test-list` rekent paden relatief aan testDir (tests/browser).
     writeFileSync(listFile, `${shardSpecs.map((f) => f.slice(SPEC_DIR.length + 1)).join('\n')}\n`);
     console.log(`browser-shard ${current}/${total} op duur: ${shardSpecs.length} specs`);
     playwrightArgs = [...durationShard.rest, '--test-list', listFile];
   }
   try {
     return await spawnTest({
-      executable: localPlaywrightBin(root),
+      executable: process.execPath,
       cwd: root,
       env: {
         OPS_BROWSER_TEST_PORT: String(port),
         OPS_DEV_INSTANCE: `${basename(root)}-browser-test`,
       },
-      args: ['test', ...playwrightArgs],
+      args: [nodeBin(root, '@playwright/test', 'playwright'), 'test', ...playwrightArgs],
     });
   } finally {
     if (listDir) rmSync(listDir, { recursive: true, force: true });
@@ -104,8 +92,10 @@ export async function runBrowserTests({
 const isCli = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCli) {
   try {
+    const root = worktreeRoot();
+    const { chromium } = await loadPlaywright(root ?? process.cwd());
     const exitCode = await runBrowserTests({
-      root: worktreeRoot(),
+      root,
       allocate: allocateNamedPort,
       preflightHeadless: (options) => chromium.launch(options),
       spawnTest: spawnPlaywright,

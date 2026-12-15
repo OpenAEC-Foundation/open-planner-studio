@@ -20,7 +20,7 @@ const SHOTS = process.env.OPS_IFC_SCHEMA_SHOTS;
 const OLD_OPS_FILE = readFileSync(join(process.cwd(), 'tests/planning/fixtures/ifc-arity-oude-writer.ifc'), 'utf8');
 const IFC4_FILE = Buffer.from(OLD_OPS_FILE.replace("FILE_SCHEMA(('IFC4X3'));", "FILE_SCHEMA(('IFC4'));"));
 
-const question = (page: Page) => page.locator('[data-ops-ifc-schema-question]');
+const question = (page: Page) => page.getByRole('dialog', { name: /^(Which IFC schema to save in|In welk IFC-schema opslaan)\?$/ });
 const state = (page: Page) => page.evaluate(() => {
   const s = window.__OPS__!.store.getState();
   return {
@@ -200,6 +200,7 @@ test('Ontbrekend gebouwmodel: Opslaan als vraagt bewust doorgaan, Annuleren heef
       for (const cancel of ['Enter', 'Escape', 'klik'] as const) {
         await page.keyboard.press('Control+Shift+s');
         await expect(dialog).toBeVisible();
+        await expect(dialog).toHaveAccessibleName(/^(Save only the schedule|Alleen de planning opslaan)\?$/);
         await expect(dialog.getByRole('button', { name: /^(Cancel|Annuleren)$/ })).toBeFocused();
         // Terwijl de vraag wacht blijven globale opslag- en documentacties stil.
         await page.keyboard.press('Control+s');
@@ -230,3 +231,153 @@ test('Ontbrekend gebouwmodel: Opslaan als vraagt bewust doorgaan, Annuleren heef
       expect(await page.evaluate(() => window.__OPS__!.store.getState().foreignSourceMark?.sourceMissing)).toBe(false);
     }
   });
+
+test('Vreemd deel: de schema-keuze in Projectinstellingen staat uit en toont de bronkop; opslaan zonder schemavraag houdt IFC4', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const model = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/model-ifc4.ifc'), 'utf8');
+  await page.evaluate(async (text) => {
+    const store = window.__OPS__!.store;
+    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    await store.getState().openOpenedFile({ name: 'model-ifc4.ifc', content: '', bytes: new TextEncoder().encode(text), ref: null });
+  }, model);
+  await expect.poll(() => state(page).then(s => s.filePath)).toBe('model-ifc4.ifc');
+  const schemaVelden = () => page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return [s.project.ifcSchema ?? null, s.project.ifcSchemaUnconfirmed ?? null, s.ifcSource?.schemaName ?? null];
+  });
+  const voor = await schemaVelden();
+  expect(voor[2]).toBe('IFC4');
+
+  await page.getByRole('button', { name: /^(File|Bestand)$/ }).first().click();
+  await page.locator('.backstage-sidebar').getByRole('button', { name: /^(Project settings|Projectinstellingen)$/ }).click();
+  const schemaVeld = page.locator('[data-ops-project-ifc-schema]');
+  await expect(schemaVeld).toBeVisible();
+  const kiezer = schemaVeld.getByRole('button', { name: /^(IFC schema when saving|IFC-schema bij opslaan)$/ });
+  await expect(kiezer).toBeDisabled();
+  await expect(kiezer).toHaveText(/^IFC4$/);
+  await expect(schemaVeld).toContainText(/(gegevens van een ander programma|data from another application)/);
+
+  await page.locator('[data-ops-project-name]').fill('Vergrendeld schema');
+  await page.locator('[data-ops-project-info-actions]').getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  await expect.poll(() => state(page).then(s => s.name)).toBe('Vergrendeld schema');
+  expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
+
+  const download = page.waitForEvent('download', { timeout: 20_000 }).catch(() => null);
+  await page.keyboard.press('Control+s');
+  const dl = await download;
+  await expect(question(page)).toHaveCount(0);
+  expect((await schemaVelden()).slice(0, 2)).toEqual(voor.slice(0, 2));
+  expect(dl, 'Ctrl+S schrijft het bestand met het vreemde deel').not.toBeNull();
+  expect(fileSchema(await readFile((await dl!.path())!, 'utf8'))).toBe('IFC4');
+});
+
+test('Herstelde planning met gebouwmodel: Ctrl+S na een bewerking weigert, Planning apart opslaan schrijft alleen de planning', async ({ page, ops: _ops }) => {
+  test.setTimeout(120_000);
+  const bonsai = readFileSync(join(process.cwd(), 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8');
+  const nest = "#90000=IFCRELNESTS('1Vd9NNHB1rB0zUxVyY8Ylm',#168,$,$,#131,(#104));";
+  const source = Buffer.from(bonsai.replace('DATA;\n', `DATA;\n${nest}\n`));
+  await page.evaluate(() => window.__OPS__!.store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false }));
+  await openFile(page, 'herstelde-planning.ifc', source);
+  const tree = () => page.evaluate(() => {
+    const tasks = window.__OPS__!.store.getState().tasks;
+    return tasks.map(task => [task.name, tasks.find(parent => parent.id === task.parentId)?.name ?? null]);
+  });
+  const opened = await tree();
+  expect(opened).toContainEqual(['Wand A bouwen', 'Ruwbouw']);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey)))
+    .toContain('notifications.ifcPlanningRepaired');
+  const sha256 = await page.evaluate(() => window.__OPS__!.store.getState().ifcSource!.sha256);
+
+  const wall = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const task = s.tasks.find(t => t.name === 'Wand B bouwen')!;
+    s.selectTask(task.id);
+    s.setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
+    return { id: task.id, duration: task.time.scheduleDuration };
+  });
+  const duration = page.locator('[data-ops-task-duration] [data-ops-duration-value]').first();
+  await expect(duration).toBeVisible();
+  await duration.fill(String(wall.duration + 1));
+  await duration.press('Enter');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration, wall.id))
+    .toBe(wall.duration + 1);
+
+  let downloads = 0;
+  const count = () => { downloads++; };
+  page.on('download', count);
+  await page.keyboard.press('Control+s');
+  const action = page.getByRole('button', { name: /^(Save planning separately|Planning apart opslaan)$/ });
+  await expect(action).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-ops-notification-action="savePlanningSeparately"]')).toHaveCount(1);
+  const refusal = await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+    .find(n => n.messageKey === 'notifications.ifcRepairedMergeRefused')?.params);
+  expect(refusal).toEqual({ records: '#106, #90000' });
+  expect(downloads).toBe(0);
+
+  await action.click();
+  const question = page.locator('[data-ops-plan-only-question="export"]');
+  await expect(question).toBeVisible();
+  await expect(question.getByRole('button', { name: /^(Cancel|Annuleren)$/ })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  expect(downloads).toBe(0);
+  await expect(action).toHaveCount(0);
+
+  await page.keyboard.press('Control+s');
+  await expect(action).toBeVisible({ timeout: 30_000 });
+  const separate = page.waitForEvent('download');
+  await action.click();
+  await question.getByRole('button', { name: /^(Export|Exporteren)$/ }).click();
+  const planning = await readFile((await (await separate).path())!, 'utf8');
+  page.off('download', count);
+  expect(planning).toContain('IFCTASK(');
+  expect(planning).not.toContain('IFCWALL(');
+  expect(await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { sha256: s.ifcSource!.sha256, dirty: s.isDirty, path: s.filePath };
+  })).toEqual({ sha256, dirty: true, path: 'herstelde-planning.ifc' });
+
+  const repairNotices = () => page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+    .filter(n => n.messageKey === 'notifications.ifcPlanningRepaired').length);
+  const noticesBefore = await repairNotices();
+  await openFile(page, 'herstelde-planning-apart.ifc', Buffer.from(planning));
+  expect(await tree()).toEqual(opened);
+  expect(await repairNotices()).toBe(noticesBefore);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ifcSource?.buildingModel ?? false)).toBe(false);
+
+  const documents = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { separate: s.activeDocumentId, repaired: s.documents.find(d => d.id !== s.activeDocumentId)!.id };
+  });
+  const activeDocument = () => page.evaluate(() => window.__OPS__!.store.getState().activeDocumentId);
+  await page.locator(`[data-testid="document-tab"][data-ops-tab="${documents.repaired}"]`).click();
+  await expect.poll(activeDocument).toBe(documents.repaired);
+  await page.evaluate(() => {
+    const native = Worker.prototype.postMessage;
+    const held: (() => void)[] = [];
+    const hold = window as unknown as { __heldWorkerPosts: (() => void)[]; __releaseWorkerPosts: () => void };
+    hold.__heldWorkerPosts = held;
+    Worker.prototype.postMessage = function (this: Worker, ...args: Parameters<Worker['postMessage']>) {
+      held.push(() => native.apply(this, args as [unknown, StructuredSerializeOptions]));
+    } as Worker['postMessage'];
+    hold.__releaseWorkerPosts = () => {
+      Worker.prototype.postMessage = native;
+      for (const post of held.splice(0)) post();
+    };
+  });
+  downloads = 0;
+  page.on('download', count);
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __heldWorkerPosts: unknown[] }).__heldWorkerPosts.length))
+    .toBeGreaterThan(0);
+  await page.locator(`[data-testid="document-tab"][data-ops-tab="${documents.separate}"]`).click();
+  await expect.poll(activeDocument).toBe(documents.separate);
+  await page.evaluate(() => (window as unknown as { __releaseWorkerPosts: () => void }).__releaseWorkerPosts());
+  await expect.poll(() => page.evaluate(() => {
+    const refused = window.__OPS__!.store.getState().ui.notifications.find(n => n.messageKey === 'notifications.ifcRepairedMergeRefused');
+    return refused?.action?.kind === 'savePlanningSeparately' ? refused.action.documentId : null;
+  }), { timeout: 30_000 }).toBe(documents.repaired);
+  await expect(page.locator('[data-ops-notification-action="savePlanningSeparately"]')).toHaveCount(0);
+  page.off('download', count);
+  expect(downloads).toBe(0);
+});

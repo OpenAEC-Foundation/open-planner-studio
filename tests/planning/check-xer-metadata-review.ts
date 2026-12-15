@@ -3,6 +3,7 @@ import { buildXerMetadataCatalog, materializeXerMetadata } from '@/services/xer/
 import { readXER } from '@/services/xer/xerReader';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { createAppStore } from '@/state/appStore';
+import { checkVoltooid } from './checkKit';
 
 const rows = [
   'ERMHDR\t23.12', '%T\tPROJECT', '%F\tproj_id\tproj_short_name\tclndr_id\tsum_base_proj_id',
@@ -63,9 +64,6 @@ eq('switch terug naar bron blijft geïsoleerd', [store.getState().activeDocument
 store.getState().switchDocument(copyId);
 eq('switch naar kopie na undo blijft geïsoleerd', [store.getState().tasks[0]?.customFields, store.getState().xerImportMetadata!.metadata!.catalog === sharedCatalog], [{ UT: 'A' }, true]);
 
-// Notitiecontract: TASK.task_notes heeft vaste voorrang, gevolgd door alle TASKNOTE-rijen in
-// bronvolgorde en daarna alle TASKMEMO-rijen in bronvolgorde. Geen van de drie lagen dedupliceert
-// inhoud of id's stil; een duplicate memo-id blijft een diagnose én een afzonderlijke notitie.
 const noteRows = [
   'ERMHDR\t23.12',
   '%T\tTASK', '%F\ttask_id\tproj_id\ttask_code\ttask_notes',
@@ -110,3 +108,4 @@ eq('notitiediagnostiek onderscheidt duplicate memo-id, ontbrekend memotype, dang
 
 if (diffs.length) { console.error(`XX X8 reviewerprobes (${checks})\n${diffs.join('\n')}`); process.exitCode = 1; }
 else console.log(`OK X8 reviewerprobes (${checks} checks)`);
+checkVoltooid();

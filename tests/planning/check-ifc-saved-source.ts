@@ -15,14 +15,16 @@ import { planRecoveryDelta, persistedRecoveryState, type RecoverySourceDocument 
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { ifcSaveBlocked } from '@/state/ifcForeignGuard';
 import { openInStore, lengthenedTask } from './ifcAppRoute';
-import { mergeProblems, openForeign, sameBytes } from './ifcMergeKern';
+import { mergeProblems, openForeign, openForeignRaw, sameBytes } from './ifcMergeKern';
 import { generatedModel } from './ifcGeneratedModel';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
 
 installDeterminism();
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (path: string) => new Uint8Array(readFileSync(join(root, path)));
 const office = read('public/examples/03-kantoorgebouw-zuidas.ifc');
+const officeSource = (await openForeignRaw(office)).ifcSource!;
 const sources = [
   ['eigen-plus-model', read('tests/fixtures/ifc-foreign/eigen-plus-model.ifc')],
   ['kantoor-plus-wand', generatedModel(root, new TextDecoder().decode(office), 0)],
@@ -75,7 +77,7 @@ for (const [name, bytes] of sources) for (const sleeping of [false, true]) {
         const current = payload(store, id);
         publications.push({ source: current.ifcSource, dirty: current.isDirty, path: current.filePath });
       });
-      const destination = { filePath: `${name}-${step}.ifc`, fileHandle: null, siteFileId: null, siteFileVersion: null };
+      const destination = { filePath: `${name}-${step}.ifc`, fileHandle: null, siteFileId: null, siteFileVersion: null, fileFormat: 'ifc' as const };
       const unchanged = store.getState().commitSavedDocument(documentContentOf(store.getState(), id)!, saved, destination, prepared);
       unsubscribe();
       assert.equal(unchanged, true);
@@ -124,7 +126,9 @@ for (const [name, bytes] of sources) for (const sleeping of [false, true]) {
 await check('alleen een nieuwe bron: niet dirty, geen herstelsnapshot, geen AutoSave', async () => {
   const { store } = await openInStore(office);
   const id = store.getState().activeDocumentId;
-  const first = payload(store), primed = await prepareIfcWrite(buildWriteIFCInput(first, 'merge'), first.ifcSource!);
+  const first = payload(store);
+  assert.equal(first.ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  const primed = await prepareIfcWrite(buildWriteIFCInput(first, 'merge'), officeSource);
   store.getState().commitSavedDocument(documentContentOf(store.getState(), id)!, first, undefined, primed);
   store.getState().setAutoSaveToFile(true);
   const before = payload(store), baseline = persistedRecoveryState(id, [recoveryDoc(store, id)]);
@@ -178,7 +182,9 @@ await check('AutoSave: een kandidaat van de oude bron schrijft niet na een opsla
     store.getState().commitSavedDocument(documentContentOf(store.getState(), id)!, saved, undefined, prepared);
   });
   store.setState(s => { s.fileHandle = own.handle; s.autoSaveToFile = true; });
-  const saved = payload(store), prepared = await prepareIfcWrite(buildWriteIFCInput(saved, 'merge'), saved.ifcSource!);
+  const saved = payload(store);
+  assert.equal(saved.ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  const prepared = await prepareIfcWrite(buildWriteIFCInput(saved, 'merge'), officeSource);
   await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
   assert(fired, 'de kandidaat wachtte werkelijk op de permissiecontrole');
   assert(payload(store).ifcSource === prepared.source, 'de nieuwe bron staat vast');
@@ -228,17 +234,18 @@ for (const foreign of [true, false]) await check(`${foreign ? 'vreemd' : 'eigen'
 await check('zonder vreemd deel: gewone Opslaan als laat de openingsbron ongewijzigd', async () => {
   const { store } = await openInStore(office);
   longer(store);
-  const old = store.getState().ifcSource!;
+  assert.equal(store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
   const win = window as unknown as Record<string, unknown>, copy = fileHandle('gewoon.ifc');
   win.showOpenFilePicker = () => { throw new Error('geen openactie'); };
   win.showSaveFilePicker = async () => copy.handle;
   try { await store.getState().saveFileAs(); }
   finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
   assert.equal(copy.writes.length, 1);
-  assert(store.getState().ifcSource === old, 'de bronidentiteit blijft gelijk');
+  assert.equal(store.getState().ifcSource, null, 'een gewone opslag maakt geen bron');
   assert.equal(store.getState().isDirty, false);
-  assert.notEqual(createHash('sha256').update(copy.writes[0]).digest('hex'), old.sha256, 'de openingsbron is na een gewone opslag verouderd');
+  assert.notEqual(createHash('sha256').update(copy.writes[0]).digest('hex'), officeSource.sha256, 'de openingsversie is na een gewone opslag verouderd');
 });
 
 console.log(`Bronvastlegging: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

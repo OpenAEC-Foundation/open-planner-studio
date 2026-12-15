@@ -3,7 +3,7 @@ import type { ExternalLink, Task } from '@/types/task';
 import { resolveEffectiveLagDays } from '@/engine/scheduler/CPMSolver';
 import { knownDrivingSequenceIds } from '@/engine/scheduler/drivingInfo';
 
-export interface InternalTaskRelationEntry {
+interface InternalTaskRelationEntry {
   kind: 'internal';
   taskId: string;
   direction: 'predecessor' | 'successor';
@@ -11,7 +11,7 @@ export interface InternalTaskRelationEntry {
   sequence: Sequence;
 }
 
-export interface ExternalTaskRelationEntry {
+interface ExternalTaskRelationEntry {
   kind: 'external';
   taskId: string;
   direction: 'predecessor' | 'successor';
@@ -21,28 +21,26 @@ export interface ExternalTaskRelationEntry {
 
 export type TaskRelationEntry = InternalTaskRelationEntry | ExternalTaskRelationEntry;
 
-export type InternalRelationWarning =
+type InternalRelationWarning =
   | 'dropped'
   | 'truncated-lead'
   | 'lead-exceeds-duration'
   | 'out-of-sequence';
-export type ExternalRelationWarning = 'source-missing';
+type ExternalRelationWarning = 'source-missing';
 
-export interface InternalRelationAnalysis {
-  /** undefined = onbekend; false = berekend en niet bepalend. */
+interface InternalRelationAnalysis {
   driving: boolean | undefined;
   freeFloat?: number;
   warnings: readonly InternalRelationWarning[];
 }
 
-export interface RelationTraceEdge {
+interface RelationTraceEdge {
   otherTaskId: string;
   sequenceId: string;
   driving: boolean | undefined;
 }
 
-/** Alleen de relationele CPM-afgeleiden die dit readmodel nodig heeft; een volledig CPMResult past. */
-export interface RelationIndexAnalysisInput {
+interface RelationIndexAnalysisInput {
   drivingSequenceIds: readonly string[];
   drivingUnknown?: true;
   error?: string;
@@ -53,7 +51,6 @@ export interface RelationIndexAnalysisInput {
 }
 
 export interface TaskRelationIndex {
-  /** Ook zonder relaties moet de analysekolom onbekend van berekend leeg onderscheiden. */
   drivingKnown: boolean;
   predecessorsByTaskId: ReadonlyMap<string, readonly TaskRelationEntry[]>;
   successorsByTaskId: ReadonlyMap<string, readonly TaskRelationEntry[]>;
@@ -71,8 +68,6 @@ function append<T>(map: Map<string, T[]>, key: string, value: T): void {
   else map.set(key, [value]);
 }
 
-/** Bouwt in één pass over sequences en één pass over task.externalLinks het enige taakgrid-readmodel
- * voor interne en externe voorgangers/opvolgers. Descriptors lezen uitsluitend deze maps. */
 export function buildTaskRelationIndex(
   tasks: readonly Task[],
   sequences: readonly Sequence[],

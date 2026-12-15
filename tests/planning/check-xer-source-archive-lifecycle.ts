@@ -1,4 +1,3 @@
-// X9 — één archive-ref door documenttabs, duplicate, undo/redo en recovery.
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { readFileSync } from 'node:fs';
 import {
@@ -22,6 +21,7 @@ import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { clearRecovery, fullRecoverySave, loadRecovery, saveRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
+import { checkVoltooid } from './checkKit';
 
 declare const process: {
   exit(code: number): never;
@@ -36,8 +36,6 @@ const expect = (label: string, condition: boolean) => {
 };
 const store = () => useAppStore.getState();
 
-// Browser-API is de enige niet-headless rand. Deze minimale IDB-dubbel bewaart echte records en
-// transacties; saveRecovery/loadRecovery/clearRecovery zelf draaien ongewijzigd door hun publieke grens.
 installFakeRecoveryIndexedDb();
 
 const bytes = new TextEncoder().encode([
@@ -158,6 +156,7 @@ expect('10 recovery deelt een hash+lengte-hit pas na inhoudelijke manifest/chunk
 
 if (failures.length === 0) {
   console.log(`OK  xer-source-archive-lifecycle: alle checks groen (${checks})`);
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-source-archive-lifecycle: ${failures.length} afwijking(en)`);

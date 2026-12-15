@@ -1,3 +1,5 @@
+import { newTaskStart, rememberProvisionalStart } from '../finishAdvice';
+import { errorText } from '@/utils/errors';
 import { changesOnlyDateNeutralFields } from '../taskDateChanges';
 import { beginRecordedDateEdit, endRecordedDateEdit, keepsRecordedDates, recordedDateRuleChange } from '../recordedDateEditGate';
 import { assertMinuteModelTaskDates, normalizeTaskDates, normalizeTaskPatch } from '../migrations/minuteModel';
@@ -52,9 +54,9 @@ import { isThenable } from '@/utils/guards';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import {
-  captureCalendarChange, captureTriangle, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleEditedDuration,
+  captureCalendarChange, captureTriangle, durationEditRefusal, planWorkEdit, commitTrianglePlan, settleDurationAndProgressEdit,
   captureProgressWork, settleProgressWork, syncAssignmentWorkToContour,
-  settleCalendarChange, settleDurationAftermath, settleDurationEdit, settleRuleChange,
+  settleCalendarChange, settleDurationAftermath, settleRuleChange,
   hourSourceOf, routeFixedWorkDurationToHours,
   type DurationEditProgress, type RecomputedRemainingWork,
 } from '@/engine/work/workRuleApply';
@@ -83,7 +85,7 @@ export type BulkTaskItem = Partial<Task> & {
   position?: number;
 };
 
-export type McpDurationProgressOutcome =
+type McpDurationProgressOutcome =
   | { refused: Extract<DurationEditProgress, { refused: true }> }
   | { progress: Extract<DurationEditProgress, { refused: false }> }
   | null;
@@ -113,7 +115,7 @@ function createMcpDraft(
   addTask(partial: Partial<Task> & { name: string }): string {
     const id = generateId('task');
     store.setState((s) => {
-      const now = s.project.startDate || localTodayIso();
+      const now = newTaskStart(s) || localTodayIso();
       const parentId = partial.parentId ?? null;
       const parentTask = parentId !== null ? s.tasks.find((t) => t.id === parentId) : undefined;
       if (parentId !== null && !parentTask) {
@@ -130,7 +132,9 @@ function createMcpDraft(
       seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, resolveCalendar(task.calendarId, s.calendars, s.calendar));
       if (partial.workRule !== undefined) s.taskTypesVisible = true;
 
-      s.tasks.push(normalizeTaskDates(task, s));
+      const normalized = normalizeTaskDates(task, s);
+      rememberProvisionalStart(s, normalized, partial.time?.scheduleStart);
+      s.tasks.push(normalized);
       if (parentId) attachToParent(s.tasks, id, parentId);
 
       if (s.project.wbsAutoNumber || !partial.wbsCode) assignInsertedWbsCodes(s, [id]);
@@ -324,7 +328,8 @@ function createMcpDraft(
       Object.assign(task, rest);
       if (time) task.time = afterRest.time;
       if (changes.timeBase) {
-        const duration = settleEditedDuration(task, timeBefore, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, progressWork, contourHpd, {
+          explicitRemaining: time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
@@ -332,9 +337,8 @@ function createMcpDraft(
         });
         if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
-        recordRecomputedWork(settleDurationEdit(task, triangle).recomputedWork);
-      }
-      settleProgressWork(task, s.assignments, progressWork);
+        recordRecomputedWork(duration.recomputedWork);
+      } else settleProgressWork(task, s.assignments, progressWork);
       if ('workRule' in updates && task.workRule !== workRule) {
         recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
         if (workRule !== undefined) s.taskTypesVisible = true;
@@ -343,7 +347,8 @@ function createMcpDraft(
       if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
       markDocumentEdited(s);
     });
@@ -401,7 +406,8 @@ function createMcpDraft(
       Object.assign(task, topRest);
       task.time = patchedTime;
       if (changes.timeBase) {
-        const duration = settleEditedDuration(task, timeBefore, contourHpd, {
+        const duration = settleDurationAndProgressEdit(task, timeBefore, s.assignments, s, triangle, null, contourHpd, {
+          explicitRemaining: topRest.time,
           statusDate: s.project.statusDate,
           calendar: resolveCalendar(task.calendarId, s.calendars, s.calendar),
           workdayDurationMeasure: effectiveSchedulingOptions(s.project).workdayDurationMeasure === true,
@@ -410,7 +416,7 @@ function createMcpDraft(
         });
         if (duration.progress && !duration.progress.refused) outcome = { progress: duration.progress };
         lost = duration.timephasedLost || lost;
-        recordRecomputedWork(settleDurationEdit(task, triangle).recomputedWork);
+        recordRecomputedWork(duration.recomputedWork);
       }
       if ('workRule' in top && task.workRule !== workRule) {
         recordedDateRuleChange(context, task, dateNeutralPatch, () => settleRuleChange(task, s.assignments, s, workRule));
@@ -420,7 +426,8 @@ function createMcpDraft(
       if (calendarChanged) lost = invalidateForTimeBaseChange(task) || lost;
       if (lost) recordTimephasedLoss(id);
       if (changes.levelingGaps || calendarChanged) clearLevelingGaps(task);
-      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar));
+      reconcileHourInputFinish(task, finishBasis, resolveCalendar(task.calendarId, s.calendars, s.calendar),
+        effectiveSchedulingOptions(s.project).workdayDurationMeasure === true);
       Object.assign(task, normalizeTaskDates(task, s));
       markDocumentEdited(s);
     });
@@ -792,7 +799,7 @@ export function createMcpTransactions(context: AppStoreContext): McpTransactions
           store.getState().recomputeResourceLoad();
         }
       } catch (error) {
-        return rollback(error instanceof Error ? error.message : String(error));
+        return rollback(errorText(error));
       }
 
       if (!dataChanged) {

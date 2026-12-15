@@ -1,49 +1,16 @@
-// De SVG-backend van het rapportpapier (issue #817). Bewaakt:
-//  1. Dezelfde tekenopdrachten: `SvgRecordingDraw2D` neemt van `renderReport` precies de opdrachten op
-//     die een opnemende Draw2D (de canvas-API, zoals de canvas- en de PDF-backend die krijgen) ziet:
-//     zelfde soort, volgorde, kleur, plek, tekst, letter en lijnstijl. Tekst schuift naar de
-//     alfabetische basislijn met de basislijnafstand van de letter (zoals de PDF-backend).
-//  2. Dezelfde bladen als de PDF: het papier gebruikt dezelfde tegelinvoer en dezelfde tweede render
-//     voor een smallere voet als `paginateVectorToPdfBytes`.
-//  3. Een blad als SVG: viewBox in punten, per venster een geneste <svg> met de bron-viewBox, alleen de
-//     opdrachten van dat blad, het paginanummer zoals de PDF; tekst ge-escapet.
-//  4. Klikbare delen: kop, kolommen, balken en voet liggen waar de render ze tekent; een klik in de
-//     tabel weet de kolom.
-//  5. Papier = PDF, ook in het afkappen: dezelfde opname naar SVG (met de meting van het papier) en naar
-//     de echte vector-PDF (`paginateVectorToPdfBytes` met de ingebedde TTF's), met kolombreedtes zoals het
-//     paneel ze meet. Per tekstitem dezelfde tekst ná het afkappen, op dezelfde plek en basislijn. Geen
-//     datum wordt in de PDF afgekapt. Voor #817 mat het papier met het canvas van de browser; dat rondt
-//     bij kleine letters af (9 november 2026: "Stakeholder management" 115 tegen 109,0 in de PDF), dus
-//     het papier kapte namen af die de PDF voluit toonde, en de PDF kapte datums af ("30-03-2027 0…").
-//     Let op: de opgenomen grenzen van het papier en de plaatsing in de PDF komen uit dezelfde meting. Of de
-//     browser de tekst ook zo breed tekent (met dezelfde letter), meet deze check niet; een Arabische naam
-//     in een systeemletter bleef hier groen terwijl hij over de kolom liep (review Sol #847). Dat bewaakt
-//     `tests/browser/report-studio.spec.ts`: de getekende tekst (`getBBox`) tegen de getekende kolomlijn.
-//  6. Alleen de rijen van de bladen in beeld: het papier tekent bij een klik alleen de rijen van de
-//     bladen die gevraagd worden (`createReportPaperRecorder`, rijvenster in `renderReport`). Elk blad uit
-//     zo'n gedeeltelijke opname is byte voor byte gelijk aan hetzelfde blad uit de volledige opname, met
-//     dezelfde bladindeling.
-//  7. Vaste schaal begint op de passende breedte: dezelfde bladindeling als "Op de breedte", ook als die
-//     breedte onder 1 px per dag ligt (vroeger klemde het tabblad op 1 en sprong A4 staand van 2 naar 6
-//     pagina's, en 5000 taken van 139 naar 695).
-//  8. De letter per teken in een tekst met Arabisch is die van de browser: Noto voor elk teken uit de
-//     `unicode-range` van Noto dat Noto heeft, de rapportletter voor de rest; in elk stuk van de tekst en in
-//     beide richtingen. De browser kiest per teken, niet per bidi-run. Gaf de shaping-kern een spatie in
-//     het Latijnse deel van "Fase 1 أعمال … en afstemming" de rapportletter, dan tekende de browser hem in
-//     Noto en liep de naam bij Carlito ruim 4 px de volgende kolom in (review Sol #847, ronde 2).
 import './domStub';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixedScaleStartDayWidth, renderReport, REPORT_MIN_DAY_WIDTH, type PrintOptions, type RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerLayoutWidthFor, footerRelayoutWidth, reportTileInput } from '@/services/print/tileLayout';
+import { computeTileLayout, footerLayoutWidthFor, footerRelayoutWidth, pageWindows, reportTileInput } from '@/services/print/tileLayout';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import {
   clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, opToSvg, REPORT_PAGE_TEXT_RULE, reportFontClass, reportFontRule,
   SvgRecordingDraw2D, type SvgOp, type SvgTextMetrics,
 } from '@/services/pdf/svgDraw2d';
 import { createReportPaperRecorder, ganttTileOptions, recordReportPaper } from '@/services/print/reportPaperModel';
-import { hitPaperRegion, pageLabel, pageWindows, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
+import { hitPaperRegion, pageLabel, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ARABIC_REPORT_UNICODE_RANGE, reportFontStack } from '@/services/pdf/reportFont';
 import { layoutRuns } from '@/services/pdf/bidiShape';
@@ -56,6 +23,8 @@ import { paginateVectorToPdfBytes } from '@/services/print/paginateVector';
 import { buildPrintRows, measureTableColumnWidths, measureTaskNameColumnWidth, nameCellFont } from '@/services/print/printPreview';
 import type { PdfVectorDraw2D } from '@/services/pdf/pdfVectorDraw2d';
 import type { Task } from '@/types/task';
+import { checkVoltooid } from './checkKit';
+import { fixtureLogo } from './houseStyleFixture';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -64,8 +33,6 @@ const fail = (msg: string) => { console.log(`   XX ${msg}`); failures++; };
 const ok = (cond: boolean, msg: string) => { if (!cond) fail(msg); };
 const near = (a: number, b: number, eps = 0.011) => Math.abs(a - b) <= eps;
 
-// De echte meting van het papier: de lettermaten uit de gevendorde TTF's, samengesteld zoals de app dat
-// doet (`loadReportTextMetrics` → `assembleReportMeasureFonts`), dezelfde als de vector-PDF.
 const ttf = (rel: string) => new Uint8Array(readFileSync(join(ROOT, rel)));
 const FONT_DIR = 'src/services/pdf/fonts';
 const INTER: ReportFontFiles = { regular: ttf(`${FONT_DIR}/Inter-Regular.ttf`), bold: ttf(`${FONT_DIR}/Inter-Bold.ttf`) };
@@ -76,17 +43,18 @@ const interFonts: ReportMeasureFonts = assembleReportMeasureFonts(fkCreate, INTE
 const carlitoFonts: ReportMeasureFonts = assembleReportMeasureFonts(fkCreate, CARLITO, { interFallback: INTER, arabic: ARABIC, baseDir: 'ltr' });
 const metrics: SvgTextMetrics = createReportTextMetrics(interFonts);
 
-// ── Opnemende Draw2D die dezelfde regels van de canvas-API volgt ───────────────────────────────
 type Expected =
   | { k: 'rect'; x: number; y: number; w: number; h: number; paint: string; lw?: number; dash: string }
   | { k: 'path'; bbox: [number, number, number, number]; paint: string; lw?: number; dash: string }
-  | { k: 'text'; text: string; x: number; y: number; font: string; fill: string; align: TextAlign; baseline: TextBaseline };
+  | { k: 'text'; text: string; x: number; y: number; font: string; fill: string; align: TextAlign; baseline: TextBaseline }
+  | { k: 'image'; x: number; y: number; w: number; h: number; data: string };
 
 function expectedOps(run: (mk: (w: number, h: number) => Draw2D) => RenderReportResult) {
   const ops: Expected[] = [];
   const st = { font: '10px sans-serif', fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline, dash: '' };
   let pts: { x: number; y: number }[] = [];
   const d2d: Draw2D = {
+    drawImage(image, x, y, w, h) { ops.push({ k: 'image', x, y, w, h, data: image.data }); },
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -150,11 +118,14 @@ function compare(label: string, expected: Expected[], rec: SvgRecordingDraw2D): 
       if (e.text !== o.text || !near(e.x, o.x) || !near(y, o.y) || anchor !== o.anchor || e.fill !== o.fill || rec.fonts[o.font] !== e.font) {
         fail(`${where}: tekst ${JSON.stringify(e)} ↔ ${JSON.stringify({ ...o, font: rec.fonts[o.font] })}`); return;
       }
+    } else if (e.k === 'image' && o.k === 'image') {
+      if (!(near(e.x, o.x) && near(e.y, o.y) && near(e.w, o.w) && near(e.h, o.h)) || !o.href.endsWith(e.data)) {
+        fail(`${where}: afbeelding ${JSON.stringify({ ...e, data: e.data.slice(0, 12) })} ↔ ${JSON.stringify({ ...o, href: o.href.slice(0, 40) })}`); return;
+      }
     }
   }
 }
 
-// ── Fixture: het echte voorbeeldproject ────────────────────────────────────────────────────────
 const project = readIFC(readFileSync(join(ROOT, 'public/examples/03-kantoorgebouw-zuidas.ifc'), 'utf8'));
 const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   showCritical: true, showFloat: true, showDeps: true, showWeekends: true, showLegend: true,
@@ -165,10 +136,10 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   statusLine: 'statusDate', statusDate: project.project.startDate,
   ...over,
 });
+const HOUSE_STYLE_CONTACT_LINES = ['Bouw BV · Bouwstraat 12 · 2611 AB Delft', '+31 15 123 45 67 · planning@voorbeeld.nl · https://voorbeeld.nl'];
 const renderWith = (options: PrintOptions) => (mk: (w: number, h: number) => Draw2D) =>
   renderReport(mk, project.tasks, project.sequences, project.calendar, project.project.name, options);
 
-// ── 1. Dezelfde tekenopdrachten ────────────────────────────────────────────────────────────────
 const variants: [string, PrintOptions][] = [
   ['standaard', baseOptions()],
   ['A4 staand, vaste schaal', baseOptions({ paperSize: 'A4', orientation: 'portrait', autoFit: false, customZoom: 30 })],
@@ -176,8 +147,11 @@ const variants: [string, PrintOptions][] = [
   ['met eigen kolom', baseOptions({ tableColumns: [
     { key: 'task.name', builtin: 'name' }, { key: 'x.kolom', header: 'Eigen <kop>', align: 'center', cells: new Map([[project.tasks[0].id, 'a & b']]) },
   ] })],
-  // Een andere rapportletter (#770): het papier neemt dezelfde fontstack op als canvas en PDF.
   ['letter Carlito', baseOptions({ fontFamily: reportFontStack('carlito') })],
+  ['logo links, groot, met contact', baseOptions({
+    logo: fixtureLogo('image/png'), logoPosition: 'left', logoSize: 'large', contactLines: HOUSE_STYLE_CONTACT_LINES,
+  })],
+  ['logo rechts, JPEG', baseOptions({ logo: fixtureLogo('image/jpeg'), logoPosition: 'right', logoSize: 'medium' })],
 ];
 for (const [label, options] of variants) {
   let svg: SvgRecordingDraw2D | undefined;
@@ -192,14 +166,155 @@ for (const [label, options] of variants) {
   compare(label, ops, svg);
 }
 
-// ── 2. Dezelfde bladen als de PDF ──────────────────────────────────────────────────────────────
+{
+  const plain = expectedOps(renderWith(baseOptions()));
+  const texts = (ops: Expected[]) => ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text').map(op => op.text);
+  ok(!plain.ops.some(op => op.k === 'image'), 'huisstijl: zonder logo tekent de kop geen afbeelding');
+  ok(texts(plain.ops).filter(text => text === 'Open Planner Studio').length === 2, 'huisstijl: zonder logo en contact staat het merk in kop en voet');
+  ok(plain.result.projectHeaderHeight === 64, `huisstijl: zonder logo blijft de kop 64 hoog (kreeg ${plain.result.projectHeaderHeight})`);
+  const logo = fixtureLogo('image/png');
+  const heights: number[] = [];
+  for (const logoSize of ['small', 'medium', 'large'] as const) {
+    const run = expectedOps(renderWith(baseOptions({ logo, logoSize, logoPosition: 'right' })));
+    heights.push(run.result.projectHeaderHeight ?? 0);
+    const images = run.ops.filter((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(images.length === 1, `huisstijl ${logoSize}: één logo in de kop (kreeg ${images.length})`);
+    const image = images[0];
+    if (image) {
+      ok(near(image.w / image.h, logo.width / logo.height), `huisstijl ${logoSize}: het logo houdt zijn verhouding`);
+      ok(image.y >= 0 && image.y + image.h <= (run.result.projectHeaderHeight ?? 0), `huisstijl ${logoSize}: het logo past in de kop`);
+      ok(near(image.x + image.w, run.result.width - 10, 1), `huisstijl ${logoSize}: rechts uitgelijnd op de kantlijn`);
+    }
+    ok(!texts(run.ops).slice(0, 4).includes('Open Planner Studio'), `huisstijl ${logoSize}: een logo rechts vervangt het merk in de kop`);
+  }
+  ok(heights[0] === 64 && heights[1] === 64 && heights[2] === 88, `huisstijl: alleen het grote logo laat de kop groeien (${heights.join(', ')})`);
+  const left = expectedOps(renderWith(baseOptions({ logo, logoSize: 'large', logoPosition: 'left', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const leftImage = left.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+  const name = left.ops.find((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.text !== 'Open Planner Studio');
+  ok(!!leftImage && !!name && name.x >= leftImage.x + leftImage.w, 'huisstijl links: de projectnaam begint rechts van het logo');
+  ok(texts(left.ops).filter(text => text === 'Open Planner Studio').length === 1, 'huisstijl links: het merk staat nog in de kop, de voet toont het contact');
+  for (const line of HOUSE_STYLE_CONTACT_LINES) ok(texts(left.ops).includes(line), `huisstijl: contactregel in de voet (${line})`);
+
+  const wide = baseOptions({ paperSize: 'A4', orientation: 'portrait', autoFit: false, customZoom: 30, logo, logoSize: 'large', logoPosition: 'right' });
+  const firstPass = expectedOps(renderWith(wide)).result;
+  const sheets = computeTileLayout(reportTileInput(firstPass, ganttTileOptions(wide, true, false)));
+  const sheetWidth = footerRelayoutWidth(sheets, firstPass.width);
+  ok(sheets.cols > 1 && sheetWidth !== undefined, `huisstijl over meer bladen: de kop krijgt de breedte van het eerste blad, ook zonder herhaalde voet (${sheets.cols} kolommen)`);
+  if (sheetWidth !== undefined) {
+    const narrowed = expectedOps(renderWith({ ...wide, footerLayoutWidth: sheetWidth }));
+    const sheetImage = narrowed.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(!!sheetImage && near(sheetImage.x + sheetImage.w, sheetWidth - 10, 1) && sheetImage.x >= 0,
+      `huisstijl over meer bladen: het logo staat rechts binnen het eerste blad (${sheetImage ? sheetImage.x + sheetImage.w : '-'} ≤ ${sheetWidth})`);
+    ok(!!sheetImage && sheetImage.w <= sheetWidth * 0.4 + 1e-6, 'huisstijl over meer bladen: het logo is hoogstens 40% van het blad breed');
+  }
+  const plainSheets = computeTileLayout(reportTileInput(expectedOps(renderWith({ ...wide, logo: undefined })).result, ganttTileOptions(wide, true, false)));
+  ok(footerLayoutWidthFor(plainSheets) === undefined, 'zonder logo en zonder herhaalde voet blijft de render op volle breedte, zoals voorheen');
+
+  const wideLogo = { ...fixtureLogo('image/png'), width: 700, height: 100 };
+  const twoSheets = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
+    logo: wideLogo, logoPosition: 'right', logoSize: 'large',
+  }), true, true, metrics);
+  const logoBox = twoSheets.recording.ops.find(op => op.k === 'image')?.b;
+  ok(twoSheets.layout.cols === 2 && !!logoBox, `huisstijl, twee tijdlijnbladen: één logo over ${twoSheets.layout.cols} bladen`);
+  if (logoBox) {
+    for (let sheet = 0; sheet < twoSheets.layout.cols; sheet++) {
+      const touching = pageWindows(twoSheets.layout, sheet).filter(w => logoBox[2] > w.srcX && logoBox[0] < w.srcX + w.srcW
+        && logoBox[3] > w.srcY && logoBox[1] < w.srcY + w.srcH);
+      const whole = touching.filter(w => logoBox[0] >= w.srcX - 1e-6 && logoBox[2] <= w.srcX + w.srcW + 1e-6
+        && logoBox[1] >= w.srcY - 1e-6 && logoBox[3] <= w.srcY + w.srcH + 1e-6);
+      ok(touching.length === 1 && whole.length === 1,
+        `huisstijl, twee tijdlijnbladen: blad ${sheet + 1} toont het hele logo één keer en geen stuk ervan (${touching.length} vensters raken het, ${whole.length} heel)`);
+    }
+  }
+
+  const leftLogo = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
+    logo: wideLogo, logoPosition: 'left', logoSize: 'large',
+    companyName: 'Bouwcombinatie Noordelijke Randstad Infrastructuur en Utiliteitsbouw B.V.',
+  }), true, true, metrics);
+  const headerPx = leftLogo.layout.projectHeaderPx;
+  const headerTexts = leftLogo.recording.ops.filter((op): op is Extract<typeof op, { k: 'text' }> => op.k === 'text' && op.b[3] <= headerPx + 1e-6);
+  const brand = headerTexts.find(op => op.text === 'Open Planner Studio');
+  const company = headerTexts.find(op => op.text.startsWith('Bouwcombinatie'));
+  ok(leftLogo.layout.cols === 2 && !!brand && !!company, `logo links, twee tijdlijnbladen: merk en bedrijfsregel in de kop over ${leftLogo.layout.cols} bladen`);
+  const shownWhole = (sheet: number, b: readonly number[]) => {
+    const spans = pageWindows(leftLogo.layout, sheet).filter(w => b[3] > w.srcY && b[1] < w.srcY + w.srcH)
+      .map(w => ({ from: w.srcX, to: w.srcX + w.srcW, page: w.dstX - w.srcX * leftLogo.layout.scale }))
+      .sort((x, y) => x.from - y.from);
+    const runs: { from: number; to: number; page: number }[] = [];
+    for (const span of spans) {
+      const last = runs[runs.length - 1];
+      if (last && Math.abs(last.to - span.from) < 1e-6 && Math.abs(last.page - span.page) < 1e-6) last.to = span.to;
+      else runs.push({ ...span });
+    }
+    return runs.some(run => b[0] >= run.from - 1e-6 && b[2] <= run.to + 1e-6);
+  };
+  for (let sheet = 0; sheet < leftLogo.layout.cols; sheet++) {
+    for (const [label, op] of [['het merk', brand], ['de bedrijfsregel', company]] as const) {
+      if (op) ok(shownWhole(sheet, op.b), `logo links, twee tijdlijnbladen: blad ${sheet + 1} toont ${label} helemaal (${op.b[0].toFixed(0)}–${op.b[2].toFixed(0)})`);
+    }
+  }
+
+  const longName = 'Nieuwbouw multifunctioneel gezondheidscentrum met parkeergarage en woningen, fase 2, aan de Rijksstraatweg te Wassenaar';
+  const footerRun = expectedOps((mk) => renderReport(mk, project.tasks, project.sequences, project.calendar, longName,
+    baseOptions({ paperSize: 'A4', orientation: 'portrait', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const footerTop = footerRun.result.height - footerRun.result.footerHeight;
+  const footerTexts = footerRun.ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.y >= footerTop);
+  const rows = new Map<number, typeof footerTexts>();
+  for (const text of footerTexts) rows.set(Math.round(text.y), [...(rows.get(Math.round(text.y)) ?? []), text]);
+  let overlaps = 0;
+  for (const row of rows.values()) {
+    const spans = row.map(text => {
+      const width = metrics.measure(text.text, text.font);
+      return { left: text.align === 'right' ? text.x - width : text.x, right: text.align === 'right' ? text.x : text.x + width };
+    })
+      .sort((a, b) => a.left - b.left);
+    for (let i = 1; i < spans.length; i++) if (spans[i].left < spans[i - 1].right - 0.5) overlaps++;
+  }
+  ok(footerTexts.length >= 4 && overlaps === 0, `huisstijl: een lange projectnaam en het contact overlappen niet in de voet (${overlaps} overlappingen in ${footerTexts.length} teksten)`);
+  ok(footerTexts.some(text => text.text.startsWith('Nieuwbouw') && text.text.endsWith('…')), 'huisstijl: de lange projectnaam in de voet wordt ingekort');
+}
+
+{
+  const branch = Array.from({ length: 4 }, (_, i) => ({
+    ...project.tasks.find(t => !t.isSummary && !t.isMilestone)!,
+    id: String(i), name: `Taak ${i}`, isSummary: i < 3,
+    parentId: i ? String(i - 1) : null, childIds: i < 3 ? [String(i + 1)] : [],
+  }));
+  branch[3].time = { ...branch[3].time, isCritical: true };
+  const longName = 'Renovation of the north annex and link corridor of the main railway station';
+  const extraRows = Array.from({ length: 60 }, (_, i) => ({ ...branch[3], id: `extra${i}`, parentId: null }));
+  for (const [width, repeat, tasks] of [[380, false, branch], [140, false, branch],
+    [140, false, [...branch, ...extraRows]], [140, true, [...branch, ...extraRows]]] as const) {
+    const { layout, recording } = recordReportPaper([...tasks], [], project.calendar, longName, baseOptions({
+      paperSize: 'A4', orientation: 'portrait', timelineColumns: 2, reportFontScale: 125,
+      tableColumns: [{ key: 'task.name', builtin: 'name' }], taskNameColumnWidth: width,
+      contactLines: HOUSE_STYLE_CONTACT_LINES, barColorSelection: { mode: 'wbsLevel' },
+      barColorsLegendLabels: { criticalOutline: 'Kritiek pad (rand)', wbsLevel: level => `WBS-niveau ${level}` },
+    }), true, repeat, metrics);
+    const labels = ['Kritiek pad (rand)', 'Speling', ...branch.map((_, i) => `WBS-niveau ${i + 1}`)];
+    const entries = recording.ops.filter(op => op.k === 'text' && labels.includes(op.text));
+    ok(layout.cols === 2 && (tasks.length === 4 || layout.rows > 1), 'WBS: twee tijdlijnbladen naast elkaar en alle rijen');
+    const total = layout.rows * layout.cols;
+    for (let sheet = 0; sheet < total; sheet++) {
+      const svg = reportPageSvg(recording, layout, sheet);
+      const hasFooter = repeat || sheet >= total - layout.cols;
+      const windows = pageWindows(layout, sheet);
+      ok(labels.every(label => svg.split(label).length === (hasFooter ? 2 : 1))
+        && (!hasFooter || entries.every(({ b }) => windows.some(w => b[0] >= w.srcX && b[2] <= w.srcX + w.srcW
+          && b[1] >= w.srcY && b[3] <= w.srcY + w.srcH))),
+      `WBS: niveaus, kritiek pad en speling volledig op de juiste bladen (breedte ${width}, herhalen ${repeat}, blad ${sheet + 1}/${total})`);
+    }
+  }
+}
+
 for (const [label, options, rh, rf] of [
   ['één kolom', baseOptions(), true, true],
   ['tijdlijn over 3', baseOptions({ timelineColumns: 3, paperSize: 'A4' }), true, true],
   ['zonder herhaling', baseOptions({ timelineColumns: 2 }), false, false],
 ] as [string, PrintOptions, boolean, boolean][]) {
   const paper = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, options, rh, rf, metrics);
-  // De weg van `paginateVectorToPdfBytes`, met de keuzes die `buildGanttReportPdf` meegeeft.
   const tile = ganttTileOptions(options, rh, rf);
   const firstPass = renderWith(options)(() => new SvgRecordingDraw2D(1, 1, metrics));
   let layout = computeTileLayout(reportTileInput(firstPass, tile));
@@ -218,7 +333,6 @@ for (const [label, options, rh, rf] of [
   }
 }
 
-// ── 3. Een blad als SVG ────────────────────────────────────────────────────────────────────────
 {
   const carlito = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name,
     baseOptions({ fontFamily: reportFontStack('carlito') }), true, true, metrics);
@@ -240,8 +354,6 @@ for (const [label, options, rh, rf] of [
   ok(label.text === `1 / ${total}` && svg0.includes(`>1 / ${total}</text>`), 'blad: paginanummer zoals de PDF');
   ok(svg0.includes('Bouw &amp; &lt;Co&gt; "BV"') && !svg0.includes('<Co>'), 'blad: tekst ge-escapet');
   ok(svg0.includes(`<rect width="${r2(layout.pageWidthPt)}" height="${r2(layout.pageHeightPt)}" fill="#ffffff"/>`), 'blad: wit papier, ook in donker thema');
-  // Het papier op het scherm zet de letterregels één keer in het document (`embedFontStyle: false`) en bewaart
-  // de vensterinhoud van kop en voet (`windowCache`); het blad blijft verder hetzelfde.
   const bare = reportPageSvg(recording, layout, 0, { pageLabelFont: '8px InterPDF, sans-serif', embedFontStyle: false });
   ok(svg0.includes('<style>') && !bare.includes('<style>') && bare === svg0.replace(/<style>[^<]*<\/style>/, ''),
     'blad: zonder eigen <style> verder gelijk');
@@ -251,7 +363,6 @@ for (const [label, options, rh, rf] of [
   ok(cached[0] === svg0 && cached[1] === svg0 && cached[2] === reportPageSvg(recording, layout, 1, { pageLabelFont: '8px InterPDF, sans-serif' }) && windowCache.size > 0,
     `blad: met bewaarde vensters dezelfde bladen (${windowCache.size} vensters bewaard)`);
 
-  // Alleen de opdrachten van het blad: blad 2 (tweede tijdlijnkolom) heeft andere balken dan blad 1.
   const body0 = windows.find(w => w.srcY > 0 && w.dstY === layout.bodyTopPt)!;
   const inBody = opsInWindow(recording, body0.srcX, body0.srcY, body0.srcX + body0.srcW, body0.srcY + body0.srcH);
   const brute = recording.ops.map((op, i) => [op, i] as const)
@@ -263,13 +374,10 @@ for (const [label, options, rh, rf] of [
   ok(svg1 !== svg0 && svg1.includes(`>2 / ${total}</text>`), 'blad 2: eigen inhoud en nummer');
   ok(!reportPageSvg(recording, layout, total, {}).includes('<svg x='), 'blad buiten bereik: geen vensters');
 
-  // RTL: links/rechts-anker draait om, midden blijft.
   const textOp: SvgOp = { k: 'text', x: 1, y: 2, text: 'a', font: 0, fill: '#000', anchor: 'start', b: [0, 0, 1, 1] };
   ok(opToSvg(textOp, 'f', true).includes('text-anchor="end"') && !opToSvg(textOp, 'f', false).includes('text-anchor'), 'rtl: start wordt end');
   ok(opToSvg({ ...textOp, anchor: 'middle' }, 'f', true).includes('text-anchor="middle"'), 'rtl: midden blijft midden');
 
-  // Samenvoegen: opeenvolgende lijnen met dezelfde stijl en dekkende rechthoeken met dezelfde kleur
-  // worden één <path>; volgorde, doorzichtige kleuren en andere stijlen blijven apart.
   const line = (d: string, stroke = '#cccccc', lw = 1): SvgOp => ({ k: 'path', d, stroke, lw, b: [0, 0, 1, 1] });
   const box = (x: number, w: number, fill = '#ff0000'): SvgOp => ({ k: 'rect', x, y: 0, w, h: 2, fill, b: [0, 0, 1, 1] });
   const merged = opsToSvg([line('M0 0L1 0'), line('M0 1L1 1'), line('M0 2L1 2', '#000000'), textOp, box(0, 1), box(1, 1)], 'f');
@@ -280,13 +388,11 @@ for (const [label, options, rh, rf] of [
   ok(opsToSvg([line('M0 0L1 0', 'rgba(0,0,0,0.5)'), line('M0 1L1 1', 'rgba(0,0,0,0.5)')], 'f').length === 2,
     'samenvoegen: doorzichtige lijnen blijven los (overlap zou donkerder worden)');
   ok(opsToSvg([line('M0 0L1 0', '#cccccc', 1), line('M0 1L1 1', '#cccccc', 2)], 'f').length === 2, 'samenvoegen: andere lijndikte blijft los');
-  // Per kleurreeks: dun en dik om en om in één kleur geeft één pad per dikte, in de volgorde van eerste voorkomen.
   const run = opsToSvg([line('M0 0L1 0', '#cccccc', 1), line('M0 1L1 1', '#cccccc', 2), line('M0 2L1 2', '#cccccc', 1), textOp,
     line('M0 3L1 3', '#cccccc', 1)], 'f');
   ok(run.length === 4 && run[0].startsWith('<path d="M0 0L1 0M0 2L1 2"') && run[1].includes('stroke-width="2"') && run[2].startsWith('<text'),
     `samenvoegen: één kleurreeks, één pad per dikte; tekst breekt de reeks (${run.length}: ${run[0]})`);
 
-  // Afknippen op het venster (`clipOpToWindow`): binnen het venster blijft elk pixel gelijk.
   {
     const clip = (op: SvgOp) => clipOpToWindow(op, 0, 0, 100, 50);
     const rect = clip({ k: 'rect', x: -100, y: 10, w: 300, h: 10, fill: '#ff0000', b: [-100, 10, 200, 20] });
@@ -303,7 +409,6 @@ for (const [label, options, rh, rf] of [
     ok(grid?.k === 'path' && grid.d === 'M50 -5L50 55', `afknippen: rasterlijn over 10.000 px ingekort tot het venster (${grid?.k === 'path' ? grid.d : grid})`);
     ok(clip({ k: 'path', d: 'M50 -100L50 0', stroke: '#cccccc', lw: 1, b: [49.5, -100, 50.5, 0], pts: [[50, -100, 50, 0]] }) === null,
       'afknippen: een lijn die alleen de bovenrand raakt, valt weg (platte uiteinden tekenen daar niets)');
-    // Gestreepte relatielijn met een hoek: begin op een hele periode van het oude begin, de hoek blijft.
     const dep = clip({ k: 'path', d: 'M-1000 10L50 10L50 1000', stroke: '#000000', lw: 1, dash: '6 4', b: [-1000.5, 9.5, 50.5, 1000], pts: [[-1000, 10, 50, 10, 50, 1000]] });
     const depD = dep?.k === 'path' ? dep.d : '';
     const startX = Number(/^M(-?[\d.]+) /.exec(depD)?.[1]);
@@ -312,7 +417,6 @@ for (const [label, options, rh, rf] of [
     ok(dep?.k === 'path' && dep.pts === undefined, 'afknippen: een afgeknipte lijn draagt geen oude punten meer');
   }
 
-  // Letterklassen: dezelfde letter geeft overal dezelfde klasse; één regel per letter plus de vaste tekstregel.
   {
     const font = 'bold 9px InterPDF, sans-serif';
     ok(reportFontClass(font) === reportFontClass(font) && reportFontClass(font) !== reportFontClass('9px InterPDF, sans-serif'),
@@ -328,7 +432,6 @@ for (const [label, options, rh, rf] of [
   const negRect = rec.ops[0];
   ok(negRect?.k === 'rect' && negRect.x === 1 && negRect.w === 1, 'samenvoegen: de opname zet een negatieve breedte recht (geen gat door de draairichting)');
 
-  // ── 4. Klikbare delen ────────────────────────────────────────────────────────────────────────
   const regions = reportPaperRegions(paper.result, layout, 0);
   const ids = regions.regions.map(r => r.id);
   ok(['header', 'columns', 'chart', 'footer'].every(id => ids.includes(id as never)), `delen: kop, kolommen, balken en voet op blad 1 (${ids.join(',')})`);
@@ -355,10 +458,8 @@ for (const [label, options, rh, rf] of [
     'blad 2: de balken beginnen na de herhaalde tabelstrook');
 }
 
-// ── 5. Papier = PDF, ook in het afkappen ─────────────────────────────────────────────────────────
 {
   interface DrawnText { text: string; font: string }
-  /** Een Draw2D die elke `fillText` noteert en verder alles aan de echte backend doorgeeft. */
   const noteTexts = <T extends object>(target: T, notes: DrawnText[]): T => new Proxy(target, {
     get(t, prop) {
       if (prop === 'fillText') {
@@ -373,8 +474,6 @@ for (const [label, options, rh, rf] of [
     set(t, prop, value) { return Reflect.set(t, prop, value, t); },
   });
 
-  // Het paneel meet de kolommen op de koppen en cellen van dít rapport, met de meting van het papier
-  // (`useStudioPrintOptions`), en geeft ze door als `columnWidths` (en bij "Volledig" de naambreedte).
   const studioOptions = (fonts: ReportMeasureFonts, tasks: Task[], over: Partial<PrintOptions>, fullNames: boolean): PrintOptions => {
     const m = createReportTextMetrics(fonts);
     const options = baseOptions(over);
@@ -389,8 +488,6 @@ for (const [label, options, rh, rf] of [
     return { ...options, columnWidths, taskNameColumnWidth };
   };
 
-  // Lastige namen: een lange naam, de pijl die Inter met GSUB tot één teken maakt, een teken dat Carlito
-  // mist (komt uit Inter), en Arabisch (door de shaping-kern).
   const carlitoMissing = [0x2300, 0x2316, 0x2192, 0x2264, 0x2713].find(cp => !carlitoFonts.regular.hasGlyphForCodePoint(cp) && interFonts.regular.hasGlyphForCodePoint(cp));
   const leaves = project.tasks.filter(t => t.childIds.length === 0);
   const renamed = new Map<string, string>([
@@ -408,6 +505,10 @@ for (const [label, options, rh, rf] of [
     ['A4 staand, tijdlijn over 2', interFonts, INTER, { paperSize: 'A4', orientation: 'portrait', timelineColumns: 2 }, false, true],
     ['vaste schaal, zonder herhaling', interFonts, INTER, { autoFit: false, customZoom: 18 }, false, false],
     ['Carlito met Inter als terugval', carlitoFonts, CARLITO, { fontFamily: reportFontStack('carlito') }, true, true],
+    ['huisstijl: logo groot, contact, tijdlijn over 2', interFonts, INTER, {
+      logo: fixtureLogo('image/jpeg'), logoPosition: 'right', logoSize: 'large', contactLines: HOUSE_STYLE_CONTACT_LINES,
+      paperSize: 'A4', timelineColumns: 2,
+    }, false, true],
   ];
   const subsetFont = async (bytes: Uint8Array) => bytes;
   for (const [label, fonts, files, over, fullNames, repeat] of variants) {
@@ -416,10 +517,8 @@ for (const [label, options, rh, rf] of [
     const paper = recordReportPaper(tasks, project.sequences, project.calendar, project.project.name, options, repeat, repeat, m);
     const svgTexts = paper.recording.ops.filter((op): op is Extract<SvgOp, { k: 'text' }> => op.k === 'text');
 
-    // De echte vector-PDF, met dezelfde keuzes als `buildGanttReportPdf`. De laatste render telt (een
-    // smallere herhaalde voet geeft een tweede render, net als op het papier).
     const passes: { notes: DrawnText[]; d2d?: PdfVectorDraw2D }[] = [];
-    await paginateVectorToPdfBytes(
+    const pdfBytes = await paginateVectorToPdfBytes(
       (make, footerLayoutWidth) => {
         const pass: { notes: DrawnText[]; d2d?: PdfVectorDraw2D } = { notes: [] };
         passes.push(pass);
@@ -461,7 +560,6 @@ for (const [label, options, rh, rf] of [
     }
     ok(textDiffs === 0, `${label}: ${textDiffs} tekst(en) anders afgekapt op papier dan in de PDF: ${textExamples.join(' · ')}`);
     ok(placeDiffs === 0, `${label}: ${placeDiffs} tekst(en) op een andere plek of basislijn: ${placeExamples.join(' · ')}`);
-    // Datums horen in de PDF nooit afgekapt te zijn: het paneel meet hun kolom op dezelfde maat.
     const cutDates = last.notes.filter(t => /^\d{2}-\d{2}-/.test(t.text) && t.text.endsWith('…'));
     ok(cutDates.length === 0, `${label}: ${cutDates.length} afgekapte datum(s) in de PDF (${cutDates.slice(0, 3).map(t => t.text).join(', ')})`);
     if (label.startsWith('standaard')) {
@@ -469,12 +567,31 @@ for (const [label, options, rh, rf] of [
       ok(svgTexts.some(t => /^\d{2}-\d{2}-\d{4}/.test(t.text)), 'standaard: er staan datums in de tabel');
     }
     if (fullNames) ok(svgTexts.some(t => t.text === renamed.get(leaves[1].id)), `${label}: met "Volledig" staat de lange naam er heel`);
+    const pdfText = Buffer.from(pdfBytes).toString('latin1');
+    const embeddedImages = (pdfText.match(/\/Subtype\s*\/Image/g) ?? []).length;
+    if (!options.logo) {
+      ok(embeddedImages === 0, `${label}: zonder logo geen afbeelding in de PDF (${embeddedImages})`);
+      continue;
+    }
+    ok(embeddedImages === 1, `${label}: het logo staat één keer in de PDF, ook over meer bladen (${embeddedImages})`);
+    const svgImages = paper.recording.ops.filter((op): op is Extract<SvgOp, { k: 'image' }> => op.k === 'image');
+    const pdfOps = last?.d2d?.operators ?? [];
+    const drawn = pdfOps.flatMap((op, i) => {
+      if (op.toString().trim() !== '/IM0 Do') return [];
+      const [w, , , h, x, y] = pdfOps[i - 1].toString().trim().split(/\s+/).slice(0, 6).map(Number);
+      return [{ x, y: paper.result.height - y - h, w, h }];
+    });
+    ok(svgImages.length === 1 && drawn.length === 1, `${label}: één logo op papier en in de PDF (${svgImages.length} ↔ ${drawn.length})`);
+    if (svgImages[0] && drawn[0]) {
+      const [a, b] = [svgImages[0], drawn[0]];
+      ok(near(a.x, b.x, 0.01) && near(a.y, b.y, 0.01) && near(a.w, b.w, 0.01) && near(a.h, b.h, 0.01),
+        `${label}: het logo staat op papier en in de PDF op dezelfde plek (${[a.x, a.y, a.w, a.h].join(',')} ↔ ${[b.x, b.y, b.w, b.h].join(',')})`);
+    }
+    for (const line of HOUSE_STYLE_CONTACT_LINES) ok(last.notes.some(t => t.text === line), `${label}: contactregel in de PDF (${line})`);
   }
 }
 
-// ── 6. Alleen de rijen van de bladen in beeld ────────────────────────────────────────────────────
 {
-  // Een groter plan: het voorbeeld zes keer, met eigen id's, ouders en relaties (±340 rijen, veel bladen).
   const copies = 6;
   const bigTasks: Task[] = [];
   const bigSequences = [];
@@ -485,7 +602,6 @@ for (const [label, options, rh, rf] of [
     }
     for (const q of project.sequences) bigSequences.push({ ...q, id: id(q.id), predecessorId: id(q.predecessorId), successorId: id(q.successorId) });
   }
-  // Een relatie van de eerste naar de laatste taak: een lange lijn door alle bladen heen.
   bigSequences.push({ ...project.sequences[0], id: 'lang', predecessorId: bigTasks[1].id, successorId: bigTasks[bigTasks.length - 1].id });
   const cases: [string, PrintOptions, boolean][] = [
     ['A3 liggend', baseOptions(), true],
@@ -518,9 +634,7 @@ for (const [label, options, rh, rf] of [
       }
     }
     ok(diffs === 0, `${label}: ${diffs} van ${total} bladen anders dan in de volledige opname. ${firstDiff.join('')}`);
-    // Een groep bladen in één keer, daarna komt elk blad uit die ene opname.
     const fresh = createReportPaperRecorder(bigTasks, bigSequences, project.calendar, project.project.name, options, repeat, repeat, metrics, [0]);
-    // Bladen naast elkaar delen hun rijen; tel dus per bladrij (rij 1 tot en met de laatste).
     const secondRow = fresh.layout.cols;
     ok(fresh.layout.rows >= 3, `${label}: de proef heeft minstens drie bladrijen (${fresh.layout.rows})`);
     const batch = fresh.recordingFor([secondRow, total - 1]);
@@ -531,7 +645,6 @@ for (const [label, options, rh, rf] of [
   }
 }
 
-// ── 7. Vaste schaal begint op de passende breedte ───────────────────────────────────────────────
 {
   const cases: [string, PrintOptions][] = [
     ['A4 staand', baseOptions({ paperSize: 'A4', orientation: 'portrait' })],
@@ -558,15 +671,12 @@ for (const [label, options, rh, rf] of [
   ok(fixedScaleStartDayWidth(0.000_1) === REPORT_MIN_DAY_WIDTH, 'vaste schaal: nooit onder de kleinste breedte per dag');
 }
 
-// ── 8. De letter per teken in een tekst met Arabisch: zoals de browser kiest ───────────────────────
 {
   const ranges = ARABIC_REPORT_UNICODE_RANGE.split(',')
     .map(r => r.trim().replace(/^U\+/i, '').split('-').map(h => parseInt(h, 16)));
   const inNotoRange = (cp: number) => ranges.some(([a, b = a]) => cp >= a && cp <= b);
   const names = [
     'Fase 1 أعمال البناء en afstemming met de gemeente over de bouwlogistiek en bereikbaarheid van de bouwplaats',
-    // Cijfers, ASCII-leestekens, een gedachtestreepje, aanhalingstekens, een harde spatie en het
-    // beletselteken: Noto mist de streepjes, aanhalingstekens en het beletselteken (dan de rapportletter).
     'Fase 2.3 – أعمال (البناء) 50% \u201Cgereed\u201D\u00A0…',
     'أعمال البناء والتشييد وإدارة الموارد ومتابعة التنفيذ',
   ];
@@ -593,3 +703,4 @@ if (failures > 0) {
   process.exit(1);
 }
 console.log('OK report-svg: SVG-papier = zelfde tekenopdrachten en bladen als de PDF; delen klikbaar');
+checkVoltooid();

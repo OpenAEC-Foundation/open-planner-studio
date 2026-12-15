@@ -1,73 +1,138 @@
-// #804, knownbug 1131 stap 1: herstel in twee stappen. Vóór de app het eigen bestand van een document met een
-// gebouwmodel vervangt, legt hij in het herstelmanifest vast welke versie er komt (`pendingSha256` bij de
-// bronverwijzing, manifest v5). Een crash tussen het schrijven van de nieuwe versie en het bijwerken van het manifest
-// laat het herstel dan zowel de oude (`sha256`) als de nieuwe versie als bron herkennen
-// (`recoveryDocumentWithSource`).
-//
-// Alleen app-runtime, geen documentdata: de waarde leeft hier tot de vervanging klaar is en gaat via
-// `recoverySourceDocument` mee in elke herstelronde. Stap 2 (Ctrl+S in de browser via de handle) en stap 5 (de
-// desktop) roepen `replaceWithRecoveryPending` aan; in stap 1 doet nog geen route dat.
 import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
+import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import { writeRecoveryMarker } from '@/services/ifc/ifcRecoveryMarker';
+import { MAX_STEP_ID } from '@/services/ifc/foreign/stepScanner';
+import { sameIFCSource, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { flushRecoveryNow } from './recoveryFlush';
+
+interface RecoveryRename {
+  readonly input: IFCSaveSource;
+  readonly candidate: PreparedIfcWrite;
+}
+
+type RecoverySerializer<T> = (signal?: AbortSignal) => Promise<T>;
+
+export interface RecoveryReplacementSnapshot {
+  readonly ifc: string;
+  readonly pendingSha256: string;
+}
 
 interface PendingSource {
   readonly sha256: string;
-  /** Staat deze waarde werkelijk in het laatst geschreven manifest? */
+  readonly recovery?: RecoveryRename;
+  beforePlacement: boolean;
   recorded: boolean;
+  onRecorded?: () => void;
 }
 
 const pending = new Map<string, PendingSource>();
+const awaitingPlan = new Map<string, Set<() => void>>();
 
-/** De versie die op het eigen doel van dit document komt, zolang de vervanging loopt. */
 export function pendingIfcSourceSha256(documentId: string): string | undefined {
-  return pending.get(documentId)?.sha256;
+  const entry = pending.get(documentId);
+  return entry?.beforePlacement ? entry.sha256 : undefined;
 }
 
-/** Een lopende vervanging vraagt een herstelronde, ook als nog geen document gewijzigd is. */
 export function hasPendingIfcSource(): boolean {
-  return pending.size > 0;
+  for (const entry of pending.values()) if (entry.beforePlacement) return true;
+  return false;
 }
 
-/**
- * Na elke herstelronde: welke waarden staan nu werkelijk in het manifest? `recorded(id)` geeft de `pendingSha256` uit
- * de gepersisteerde basis van die ronde (`RecoveryDeltaTracker.persistedIfcSource`), niet uit de invoer: een
- * overgeslagen of mislukte ronde bevestigt niets.
- */
 export function confirmRecordedPending(recorded: (documentId: string) => string | undefined): void {
-  for (const [id, entry] of pending) entry.recorded = recorded(id) === entry.sha256;
+  for (const [id, entry] of pending) {
+    if (!entry.beforePlacement) continue;
+    entry.recorded = recorded(id) === entry.sha256;
+    if (entry.recorded) entry.onRecorded?.();
+  }
 }
 
-export type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
+const decode = new TextDecoder('utf-8', { fatal: true });
 
-/**
- * Een vervanging van het eigen doel van `documentId` door de versie met `nextSha256`, in twee stappen voor het herstel:
- *
- * 1. `pendingSha256` vastleggen en wachten tot het manifest geschreven is. Lukt dat niet (opslag weigert, de
- *    herstelronde mag nog niet, het document heeft geen bronverwijzing), dan `'not-recorded'`: `replace` draait niet.
- * 2. `replace()` schrijft de nieuwe versie; `true` = die staat op het doel.
- * 3. Bij `true` eerst `commit()` (de store neemt de nieuwe versie als bron, dus de bronverwijzing in het manifest volgt),
- *    dan het veld wissen. Bij `false` of een fout alleen het veld wissen; een fout gaat door naar de aanroeper.
- *
- * Draait binnen dezelfde schrijfvolgorde als de documentopslag: de aanroeper zit al in `runProjectFileWrite` (die is
- * niet herintreedbaar, dus deze helper neemt hem niet zelf). Het manifest na het wissen schrijft de volgende ronde;
- * mislukt die, dan aanvaardt het herstel de nieuwe versie nog steeds via `pendingSha256`.
- */
+function recoveryPlanForReplacement(documentId: string, source: IFCSaveSource): RecoveryReplacementSnapshot | undefined {
+  const replacement = pending.get(documentId)?.recovery;
+  if (!replacement) return undefined;
+  const { candidate, input } = replacement;
+  const layout = candidate.recoveryPlan;
+  const mark = source.foreignSourceMark;
+  const current = source.ifcSource;
+  if (!layout || !mark || mark.sourceMissing || !current || mark.sha256 !== current.sha256 || mark.byteLength !== current.bytes.byteLength
+    || (current !== input.ifcSource && current !== candidate.source)) return undefined;
+  const literal = current === candidate.source ? candidate.literalCalendarIds : input.ifcLiteralCalendarIds ?? [];
+  const currentLiteral = source.ifcLiteralCalendarIds ?? [];
+  if (literal.length !== currentLiteral.length || literal.some((id, i) => id !== currentLiteral[i])
+    || !sameIFCSource({ ...input, foreignSourceMark: mark, ifcLiteralCalendarIds: source.ifcLiteralCalendarIds }, source)) return undefined;
+  let nextId = layout.nextId;
+  const lines: string[] = [];
+  writeRecoveryMarker((_seed, body) => {
+    const id = nextId++;
+    lines.push(`#${id}=${body};\n`);
+    return id;
+  }, seed => seed === 'recovery_foreign' ? layout.markerGuid : layout.relationGuid, layout.owner, `#${layout.project}`,
+  { sha256: mark.sha256, byteLength: mark.byteLength });
+  if (nextId - 1 > MAX_STEP_ID) return undefined;
+  return { ifc: decode.decode(candidate.bytes.subarray(0, layout.ownedEnd)) + lines.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n',
+    pendingSha256: candidate.sha256 };
+}
+
+export async function serializeWithReplacementPlan<T>(documentId: string, source: IFCSaveSource,
+  serialize: RecoverySerializer<T>): Promise<RecoveryReplacementSnapshot | T> {
+  const ready = recoveryPlanForReplacement(documentId, source);
+  if (ready !== undefined) return ready;
+  const stop = new AbortController();
+  let resolveReplacement!: (snapshot: RecoveryReplacementSnapshot) => void;
+  const replacement = new Promise<RecoveryReplacementSnapshot>(resolve => { resolveReplacement = resolve; });
+  const offer = () => {
+    const ifc = recoveryPlanForReplacement(documentId, source);
+    if (ifc === undefined) return;
+    resolveReplacement(ifc);
+    stop.abort();
+  };
+  const waiters = awaitingPlan.get(documentId) ?? new Set();
+  if (waiters.size === 0) awaitingPlan.set(documentId, waiters);
+  waiters.add(offer);
+  try {
+    return await Promise.race([replacement, serialize(stop.signal)]);
+  } finally {
+    waiters.delete(offer);
+    if (waiters.size === 0) awaitingPlan.delete(documentId);
+  }
+}
+
+type RecoveryPendingOutcome = 'replaced' | 'not-replaced' | 'not-recorded';
+
 export async function replaceWithRecoveryPending(
   documentId: string,
   nextSha256: string,
-  steps: { replace: () => Promise<boolean>; commit: () => void },
+  steps: { replace: (ready: Promise<boolean>) => Promise<boolean>; commit: () => void; stageBeforeRecovery?: true },
+  recovery?: RecoveryRename,
 ): Promise<RecoveryPendingOutcome> {
   if (!isProjectFileWriteBusy()) throw new Error('replaceWithRecoveryPending hoort binnen runProjectFileWrite.');
   if (pending.has(documentId)) throw new Error('Er loopt al een vervanging voor dit document.');
-  pending.set(documentId, { sha256: nextSha256, recorded: false });
+  const proof = recovery?.candidate.source.renameProof;
+  const entry: PendingSource = { sha256: nextSha256, recorded: false, beforePlacement: true,
+    ...(recovery?.candidate.recoveryPlan && proof && proof.checked !== 'full'
+      && recovery.candidate.sha256 === nextSha256 ? { recovery } : {}) };
+  pending.set(documentId, entry);
+  let ready: Promise<boolean> | undefined;
   try {
-    try { await flushRecoveryNow(); } catch { /* de herstelronde meldt zelf; hieronder telt alleen of het vastligt */ }
-    if (!pending.get(documentId)?.recorded) return 'not-recorded';
-    if (!(await steps.replace())) return 'not-replaced';
+    const staged = !!entry.recovery && steps.stageBeforeRecovery;
+    const receipt = staged ? new Promise<boolean>(resolve => { entry.onRecorded = () => resolve(true); }) : undefined;
+    const record = async () => {
+      if (entry.recovery) for (const offer of awaitingPlan.get(documentId) ?? []) offer();
+      const round = flushRecoveryNow().catch(() => { }).then(() => entry.recorded);
+      return receipt ? Promise.race([receipt, round]) : round;
+    };
+    ready = staged ? Promise.resolve().then(record) : record();
+    if (!staged && !await ready) return 'not-recorded';
+    const placed = await steps.replace(ready);
+    if (!await ready) return 'not-recorded';
+    if (!placed) return 'not-replaced';
     steps.commit();
     return 'replaced';
   } finally {
+    await ready;
+    entry.beforePlacement = false;
+    await flushRecoveryNow().catch(() => { });
     pending.delete(documentId);
-    await flushRecoveryNow().catch(() => { /* zie hierboven */ });
   }
 }

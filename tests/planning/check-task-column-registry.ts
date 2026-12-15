@@ -13,13 +13,14 @@ import {
 } from '@/engine/taskGrid/fieldIds';
 import { buildTaskRelationIndex } from '@/engine/taskGrid/relationIndex';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import {
   TASK_COLUMN_CATEGORY_ORDER,
   buildTaskColumnRegistry,
   canonicalGridJson,
   readOnlyValidationCode,
 } from '@/engine/taskGrid/taskColumnRegistry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -170,7 +171,7 @@ const ctx: TaskColumnContext = {
     'taskGrid.summary.externalRelations': `${values?.count} externe relaties`,
     'taskGrid.summary.baselineMissing': 'Niet aanwezig in deze baseline',
   }[key] ?? key),
-  signedWorkDaysBetween: () => 42,
+  baselineVarianceDays: () => 42,
 };
 const registry = buildTaskColumnRegistry({
   projectId: ctx.projectId,
@@ -247,18 +248,13 @@ baselineStart.copy(task, ctx);
 baselineStart.autoFitText(task, ctx);
 eq('Baseline.tasks wordt exact één keer per registrybouw geïndexeerd en nooit per cel', baselineTasksReads, 1);
 
-// Er is geen kalenderloze ma–vr-terugval meer: die negeerde feestdagen en de werkweek (en telde
-// vanaf een weekenddag één te veel). Zonder kalenderroute blijft de afwijking leeg; mét de echte
-// route telt Nieuwjaar (do 1 januari) niet als werkdag tussen baseline (wo) en huidig (do).
 eq('baselineafwijking zonder kalenderroute verzint geen ma–vr-telling',
-  baselineVariance.read(task, { ...ctx, signedWorkDaysBetween: undefined }), undefined);
+  baselineVariance.read(task, { ...ctx, baselineVarianceDays: undefined }), undefined);
 const newYearEngine = new CalendarEngine({
   id: 'cal:nieuwjaar', name: 'Nieuwjaar', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 8, workEndHour: 16, hoursPerDay: 8,
   holidays: [{ name: 'Nieuwjaar', startDate: '2026-01-01', endDate: '2026-01-01' }],
 });
-// Datumcellen valideren strikt en onafhankelijk van de JS-engine: `Date.parse` accepteerde in V8
-// ook een niet-bestaande dag (2026-02-31 rolde door naar 3 maart) en T24:00, WebKit weigerde die.
 const deadlineColumn = registry.find(column => column.id === 'task.deadline')!;
 const dateCellCases: readonly (readonly [string, boolean])[] = [
   ['2026-02-28', true], ['2024-02-29', true], ['2026-01-01T23:59', true],
@@ -269,10 +265,14 @@ const dateCellCases: readonly (readonly [string, boolean])[] = [
 for (const [text, valid] of dateCellCases) {
   eq(`datumcel ${text} is ${valid ? 'geldig' : 'ongeldig'}`, deadlineColumn.parse!(text, task, ctx).ok, valid);
 }
-eq('baselineafwijking met de echte kalenderroute slaat de feestdag over',
-  baselineVariance.read(task, {
-    ...ctx, signedWorkDaysBetween: (from, to) => signedWorkDaysBetween(newYearEngine, from, to),
-  }), 0);
+const newYearCtx: TaskColumnContext = {
+  ...ctx, baselineVarianceDays: (from, to, side) => varianceWorkDays(newYearEngine, from, to, side),
+};
+const startingOn = (day: string) => ({ ...task, time: { ...task.time, earlyStart: day, scheduleStart: day } }) as Task;
+eq('baselineafwijking met de echte kalenderroute slaat de feestdag over: begin wo 31-12 ⇒ do 1-1 (feestdag) of vr 2-1 is één werkdag later',
+  [baselineVariance.read(task, newYearCtx), baselineVariance.read(startingOn('2026-01-02'), newYearCtx)], [1, 1]);
+eq('baselineafwijking toont werkdagen zoals de duurafwijking',
+  baselineVariance.format(-0.6, task, { ...newYearCtx, numberLocale: 'nl', labelForText: key => key === 'duration.suffixDay' ? 'd' : key }), '-0,6d');
 
 const otherProjectCtx: TaskColumnContext = { ...ctx, projectId: 'ander-project' };
 const activityCode = registry.find(column => column.id === activityCodeColumnId(ctx.projectId, 'fase:1'))!;
@@ -291,7 +291,6 @@ eq('ontbrekende baselinetaak legt de lege cel uit',
   baselineStart.tooltip?.(missingBaselineValue, taskWithoutBaseline, ctx),
   'Niet aanwezig in deze baseline');
 
-// Elk token draagt de soort van de bronresource (#815, `resourceKind`): hier drie ploegen, dus werk.
 const expectedAssignmentTokens = [
   { assignmentId: 'a-1', resourceId: 'r-1', resourceKind: 'work', unitsPerDay: 1 },
   { assignmentId: 'a-2', curve: 'FRONT_LOADED', resourceId: 'r-2', resourceKind: 'work', unitsPerDay: 0.5 },
@@ -316,8 +315,6 @@ for (const id of ['assignment.resources', 'assignment.unitsPerDay', 'assignment.
 }
 
 const assignedResources = registry.find(column => column.id === 'assignment.resources')!;
-// Sinds #815 mag een kostenresource op een mijlpaal: de editor staat daar open, de validatie weigert
-// er werk en materiaal (`assignmentMilestoneWork`, check-cost-resource.ts D11–D12).
 eq('Assignmenteditor gesloten op summary, open op mijlpaal (alleen kosten)', [
   (assignedResources.readOnly as (task: Task, ctx: TaskColumnContext) => boolean)(
     { ...task, childIds: ['kind'] }, ctx,
@@ -450,8 +447,6 @@ for (const column of registry) {
       if (validated?.ok) {
         const planned = column.planWrite?.(validated.value, task, ctx);
         if (isReadOnly(column)) {
-          // De weigercode is `readOnly`, of de kolomeigen reden (bv. Gepland einde van een
-          // automatisch geplande taak: `scheduleFinishNotManual`).
           ok(`${column.id}: conditioneel read-only plant geen intent`,
             planned?.ok === false && planned.errors[0]?.code === readOnlyValidationCode(column, task, ctx));
         } else {
@@ -483,3 +478,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK task-column-registry: ${checks}/${checks} checks groen`);
+checkVoltooid();

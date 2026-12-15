@@ -8,7 +8,6 @@
     "from": "Od",
     "to": "Do",
     "days": "Dani",
-    "unitsPerDay": "Jedinice dodjele/dan",
     "hoursPerDayCol": "Sati/dan",
     "actual": "Stvarni rad (h)",
     "hoursTotal": "Sati",
@@ -62,7 +61,6 @@
       "assignmentId": "ID dodjele",
       "assignmentResourceId": "ID resursa dodjele",
       "assignmentTaskId": "ID zadatka dodjele",
-      "assignmentUnits": "Jedinice dodjele po danu",
       "calendar": "Kalendar",
       "childIds": "ID-ovi podređenih zadataka",
       "color": "Boja",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Završetak radnog prozora",
       "workWindowStart": "Početak radnog prozora",
       "workRule": "Vrsta zadatka",
-      "assignmentPlannedUnits": "Planirane jedinice dodjele po danu",
+      "assignmentPlannedUnits": "Planirane jedinice dodjele",
       "assignmentPlannedWork": "Planirani rad (sati)",
       "assignmentActualWork": "Stvarni rad (sati)",
       "assignmentRemainingWork": "Preostali posao (sati)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Odabrani kalendar ne postoji.",
       "calendarHours": "Kalendar ovog zadatka nema radnih sati po danu.",
       "durationConversionNotExact": "Ovo trajanje na ovom kalendaru ne može se točno pretvoriti u drugu jedinicu.",
+      "durationConversionNeedsCalculation": "Najprije izračunajte raspored (F5): pretvorba ovisi o tome gdje se zadatak nalazi.",
       "fixedWorkIsHours": "Zadatak fiksnog rada uvijek koristi mjeru u satima.",
       "milestoneRequired": "Ovo polje vrijedi samo za kontrolne točke.",
       "milestoneUnavailable": "Zadatak sažetka s podzadacima ne može postati kontrolna točka.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Najprije postavite vrstu ograničenja, pa unesite datum ograničenja.",
       "constraintHardUnavailable": "Čvrsto ograničenje zahtijeva vrstu ograničenja s datumom.",
       "hammockUnavailable": "Ovaj zadatak ne može postati hamak.",
+      "manualSchedulingSummary": "Zadatak sažetka slijedi svoje podzadatke i ne može se ručno planirati. Postavite zadatke ispod njega na ručno planiranje.",
+      "manualSchedulingHammock": "Hamak slijedi svoje ovisnosti i ne može se ručno planirati.",
       "activityCode": "Odaberite vrijednost iz ove šifre zadatka.",
       "activityCodeAmbiguous": "Ova vrijednost šifre zadatka pojavljuje se više puta. Odaberite je s popisa.",
       "activityCodeTypeNotFound": "Ova šifra zadatka više ne postoji.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Ovaj resurs već je dodijeljen zadatku.",
       "assignmentDuplicateId": "Ova dodjela pojavljuje se više puta.",
       "assignmentIdentity": "Ova dodjela pripada drugom resursu.",
-      "assignmentUnits": "Unesite jedinice dodjele po danu kao broj veći od 0.",
+      "assignmentUnits": "Unesite jedinice dodjele kao broj veći od 0.",
       "assignmentWork": "Unesite preostali posao u satima kao broj veći od 0 (naziv: sati; …).",
       "assignmentCurve": "Odaberite poznatu krivulju opterećenja.",
       "assignmentCostResource": "Resurs troška ima samo iznos. Jedinice dodjele, krivulja i rad nisu dostupni.",
@@ -269,6 +270,12 @@
       "pin": "Prikvači",
       "unpin": "Otkvači",
       "autoFit": "Automatski prilagodi",
+      "sortColumn": "Sortiraj po {{column}} (Shift+klik dodaje razinu)",
+      "sortAscending": "Sortiraj uzlazno",
+      "sortDescending": "Sortiraj silazno",
+      "clearSort": "Poništi sortiranje ovog stupca",
+      "sortRankAscending": "Razina sortiranja {{level}}, uzlazno",
+      "sortRankDescending": "Razina sortiranja {{level}}, silazno",
       "search": "Traži",
       "searchResults": "Rezultati pretraživanja",
       "noResults": "Nema rezultata"
@@ -345,6 +352,7 @@
     "hours": "Sati",
     "invalid": "Unesite broj dana ili sati, na primjer 2,5d ili 12h.",
     "conversionNotExact": "{{value}} na ovom kalendaru ne može se pretvoriti u drugu jedinicu. Jedinica nije promijenjena.",
+    "calculateFirst": "Najprije izračunajte raspored (F5): pretvorba ovisi o tome gdje se zadatak nalazi.",
     "unitInfo": "Odabrana jedinica pripada ovom zadatku. Dani se broje kao radni dani, a sati kao radni sati unutar kalendara. Drugi kalendar ne mijenja jedinicu ni uneseno trajanje, ali može promijeniti datum završetka."
   },
   "dialog": {
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Planirani datum sidra — izračunati početak slijedi iz logike rasporeda.",
     "duration": "Trajanje (dani)",
     "constraint": "Ograničenje",
+    "summaryConstraintWarning": "Ograničenja i rokovi za dovršetak na zadatku sažetka nisu uključeni u izračun. Provjerite datume faza i raspored ručno.",
     "constraintDate": "Datum ograničenja",
     "hardPin": "Obvezno (logika fiksiranja)",
     "hardPinTip": "Samo za MSO/MFO — čvrsto fiksira datum i nadjačava logiku ovisnosti (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "Primarno i sekundarno ograničenje ne smiju ograničavati istu stranu."
     },
     "hammock": "Hamak (izvedeno trajanje)",
+    "manuallyScheduled": "Ručno planiran",
+    "manuallyScheduledHint": "Početak i završetak ostaju na mjestu: ovisnosti, ograničenja i kalendar ne pomiču ovaj zadatak. Nasljednici se i dalje računaju od ovih datuma.",
     "hammockDerivedHint": "Izvedeno trajanje — raspon između odlučujuće ovisnosti početka i odlučujuće ovisnosti završetka (samo za čitanje).",
     "startDriver": "Odlučujuća ovisnost početka",
     "finishDriver": "Odlučujuća ovisnost završetka",
@@ -509,7 +520,6 @@
       "resource": "Resurs",
       "add": "Dodijeli resurs",
       "remove": "Ukloni",
-      "unitsPerDay": "Jed./dan",
       "units": "Jedinice dodjele",
       "curve": "Krivulja",
       "amount": "Iznos",
@@ -561,6 +571,15 @@
       "leveling": "uravnoteživanje",
       "unitDays": "radni dani",
       "unitHours": "sati"
+    },
+    "elementLinks": {
+      "linked_one": "Povezano s {{count}} građevnim elementom",
+      "linked_few": "Povezano s {{count}} građevna elementa",
+      "linked_other": "Povezano s {{count}} građevnih elemenata",
+      "notFound_one": "{{count}} od njih nije pronađen u ovoj datoteci",
+      "notFound_few": "{{count}} od njih nisu pronađena u ovoj datoteci",
+      "notFound_other": "{{count}} od njih nije pronađeno u ovoj datoteci",
+      "unchecked": "Veze s građevnim elementima nisu provjerene."
     }
   },
   "relations": {
@@ -685,6 +704,7 @@
     "sourceMissing": "izvor nije učitan — ponovno uvezite za osvježavanje",
     "pickTaskFirst": "Najprije odaberite jedan zadatak za dodavanje međuzavisnosti projekata.",
     "refreshedToast": "Osvježeno: {{refreshed}}, zastarjelo: {{missing}}",
+    "lastRibbonRefresh": "Posljednje osvježavanje putem vrpce",
     "noSourcesToast": "Nema izvora koji se mogu osvježiti (nedostaje putanja do datoteke).",
     "notAvailableWeb": "Čitanje datoteka samo je u desktop-aplikaciji; upotrijebite ručnu rezervu.",
     "source": "Izvor",
@@ -779,5 +799,16 @@
     "successor": "Nasljednik tamo",
     "predecessor": "Prethodnik tamo",
     "anchor": "računa na {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Stvarni početak, unesen kao napredak",
+    "actualFinish": "Stvarni završetak, unesen kao napredak",
+    "constraint": "Ograničenje na ovom datumu: {{type}}, {{date}}",
+    "legend": "A = stvaran datum · * = ograničenje"
+  },
+  "barDates": {
+    "range": "{{start}} do {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

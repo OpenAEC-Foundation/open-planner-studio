@@ -1,12 +1,8 @@
-// Resourcediagram (issue #113): het rapporttype en zijn twee opties zijn rapportvoorkeuren in
-// ops-reportSettings. Deze batterij bewaakt de defaults (uit/uit — een verse installatie gedraagt
-// zich als vóór het bestaan van het type), de round-trip door de echte opslagroute en de
-// tolerantie voor een ontbrekend of geprutst `resourceGantt`-blok (per veld terug op de default,
-// nooit de rest van de voorkeuren wegvagen).
 import './domStub';
 import {
   DEFAULT_REPORT_SETTINGS, DEFAULT_RESOURCE_GANTT_OPTIONS, loadReportSettings, patchReportSettings,
 } from '@/utils/reportSettings';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 const expect = (label: string, got: unknown, want: unknown) => {
@@ -44,3 +40,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log('OK report-resource-gantt-setting: rapporttype en opties blijven bewaard en tolerant geladen');
+checkVoltooid();

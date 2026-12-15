@@ -120,6 +120,7 @@ import {
 } from './xerManifestExclusions';
 import { validateProductBaselineV2 } from './xerProductBaselineV2';
 import { XER_FIDELITY_AXES } from './xerGroundTruth';
+import { checkVoltooid } from './checkKit';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const diffs: string[] = [];
@@ -678,3 +679,4 @@ if (diffs.length > 0) {
   process.exit(1);
 }
 console.log(`OK  fidelity-cellen (regel A): ${checks} checks groen — poortlogica mutatiebewezen (emmer + grootte), cel-baseline versie 2 canoniek en in de pas met de v2-tellingen, grootten = cellMinutesSha256, schuldset = gepinde digest, manifestuitsluitingen = gepinde digest`);
+checkVoltooid();

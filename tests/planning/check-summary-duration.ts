@@ -1,21 +1,3 @@
-// F2: verwachtingen volgen D1/D2/D7 op laad- en invoergrenzen (§4.2, §7.2).
-// Issue #145 — de AFGELEIDE duur van een verzameltaak, headless tegen de ECHTE store.
-//
-// Gemeld gedrag: "on adding child task the summary task duration does not update. I used
-// Calculate but no changes". Oorzaak: een verzameltaak komt nooit in de CPM-graaf (de solver
-// krijgt alleen bladtaken), dus de rollup in `applyCpmResult` zette wél `earlyStart`/`earlyFinish`
-// — waar de Gantt-balk op tekent — maar liet `scheduleDuration` staan op de waarde die de taak
-// toevallig droeg (5 dagen uit `addTask`, of het getal uit het geïmporteerde `.mpp`).
-//
-// Onzichtbaar in een naïeve repropoging: een nieuwe taak én haar nieuwe kind krijgen allebei 5
-// dagen vanaf de projectstart, dus de span is óók 5 dagen en het getal klopt bij toeval. De
-// afwijking verschijnt pas bij een kind met een andere duur of start.
-//
-// De afleiding zelf is `duration.ts`s gedeelde `writeDerivedSpan` (ook de hammock-tak van
-// `CPMSolver` gebruikt 'm). De cases hieronder bewaken juist wat de VERZAMELTAAK-kant daaraan
-// toevoegt: welke kalender, welke rijen overgeslagen worden, en welke velden met rust blijven.
-//
-// Draait via run.sh, ook in de tijdzone-matrix (de afleiding telt werkdagen).
 import './domStub';
 import { useAppStore } from '@/state/appStore';
 import { runGridMutation } from '@/state/gridTransaction';
@@ -26,7 +8,16 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { CellEditIntent, TaskColumnContext } from '@/types/taskGrid';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { phaseDurationUnit } from '@/state/phaseDurationUnit';
+import { effectiveCalendarOf, effHoursPerDay, formatRemainingDurationText, formatTaskDurationDisplay } from '@/utils/taskDuration';
+import { captureSpanDuration } from '@/engine/scheduler/recordedDates';
+import { formatTaskDurationInput } from '@/utils/taskDurationInput';
+import { createAppStoreContext } from '@/state/appStoreFactory';
+import { writeIFC } from '@/services/ifc/ifcWriter';
+import { readIFC } from '@/services/ifc/ifcReader';
+import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { opsSolveInput } from './legacySolveOptions';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -46,11 +37,14 @@ const durationColumn = buildTaskColumnRegistry({
   projectId: 'issue-145', activityCodeTypes: [], customFieldDefs: [], baselines: [],
 }).find(descriptor => String(descriptor.id) === 'task.time.scheduleDuration')!;
 
-/** De tekst die de Duur-kolom daadwerkelijk toont — de exacte leesweg van het taakgrid. */
 function durationCellText(id: string): string {
   const t = task(id);
   const raw = durationColumn.read(t, {} as TaskColumnContext);
   return durationColumn.format ? durationColumn.format(raw, t, {} as TaskColumnContext) : String(raw);
+}
+
+function markImportedManual(id: string): void {
+  useAppStore.setState(state => { state.tasks.find(t => t.id === id)!.manuallyScheduled = true; });
 }
 
 function setTime(id: string, patch: Partial<Task['time']>): void {
@@ -62,7 +56,6 @@ function reset(startDate = '2026-09-01'): void {
   S().setProject({ startDate });
 }
 
-/** Ouder met één kind van `days` werkdagen — het minimale gemelde scenario. */
 function parentWithChild(days: number): { parent: string; child: string } {
   const parent = S().addTask({ name: 'Fase' });
   const child = S().addTask({ name: 'Kind' });
@@ -71,7 +64,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
   return { parent, child };
 }
 
-// ── 1. De gemelde bug: een kind met een langere duur ─────────────────────────────────────────
 {
   reset();
   const { parent } = parentWithChild(10);
@@ -79,18 +71,15 @@ function parentWithChild(days: number): { parent: string; child: string } {
   eq('De verzameltaak toont de span van haar kind', durationCellText(parent), '10d');
 }
 
-// ── 2. Tweede kind dat later start: de span rekt, de duur moet mee ───────────────────────────
 {
   reset();
   const { parent } = parentWithChild(10);
   const second = S().addTask({ name: 'Kind2', parentId: parent });
   setTime(second, { scheduleStart: '2026-10-01' });
   S().runCPM();
-  // 2026-09-01 t/m 2026-10-07 = 27 werkdagen in de standaardkalender (ma-vr, geen feestdagen).
   eq('De verzameltaak spant beide kinderen', durationCellText(parent), '27d');
 }
 
-// ── 3. Geneste verzameltaken rollen van binnen naar buiten op ────────────────────────────────
 {
   reset();
   const outer = S().addTask({ name: 'Buiten' });
@@ -103,11 +92,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
     [durationCellText(inner), durationCellText(outer)], ['12d', '12d']);
 }
 
-// ── 4. De projectkalender wint van een eigen taakkalender ────────────────────────────────────
-// Een verzameltaak heeft geen eigen werk, dus haar taakkalender is betekenisloos (MS Project
-// biedt dat veld op een samenvattingstaak niet eens aan). Rekende de afleiding in de EIGEN
-// kalender, dan kreeg een fase met een 7-daagse kalender "14d" te zien terwijl haar enige kind
-// over exact hetzelfde datumbereik "10d" is.
 {
   reset();
   const sevenDay: WorkCalendar = { ...S().calendar, id: 'cal7', name: '7-daags', workDays: [1, 2, 3, 4, 5, 6, 7] };
@@ -119,15 +103,9 @@ function parentWithChild(days: number): { parent: string; child: string } {
     [durationCellText(parent), durationCellText(child)], ['10d', '10d']);
 }
 
-// ── 5. Uurproject: geen verdwenen werkdag ────────────────────────────────────────────────────
-// De afleiding dispatcht op de KALENDER-modus, nooit op de eenheid die de taak toevallig draagt.
-// Dat is een correctheidsvoorwaarde, geen stijlkeuze: `workMinutesBetween` telt half-open en mag
-// alleen op échte instants, `workDaysBetween` telt inclusief en hoort bij date-only datums. Een
-// eerdere versie van deze fix dispatchte op de taak-eenheid en liet daarmee stil één werkdag
-// vallen zodra een uur-ouder dag-kinderen had.
 {
   reset();
-  const band = [{ start: 480, end: 720 }, { start: 780, end: 1020 }]; // 08:00-12:00 + 13:00-17:00
+  const band = [{ start: 480, end: 720 }, { start: 780, end: 1020 }];
   useAppStore.setState(state => {
     state.calendar = {
       ...state.calendar,
@@ -146,10 +124,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
     [task(parent).time.durationMinutes, task(parent).time.durationUnit], [960, 'hours']);
 }
 
-// ── 6. ELAPSEDTIME telt klokdagen, niet werkdagen ────────────────────────────────────────────
-// Gepind tegen een BLADTAAK met dezelfde duur in plaats van tegen een met de hand geteld getal:
-// de 24/7-conventie van dit project (`duration.ts`s `signedElapsedSpan`: rauwe klokspanne, geen
-// inclusieve −1-correctie) hoort de norm te zijn, niet mijn hoofdrekenen.
 {
   reset();
   const { parent } = parentWithChild(10);
@@ -158,7 +132,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
   const derived = task(parent).time.scheduleDuration;
   const span: [string, string] = [task(parent).time.earlyStart, task(parent).time.earlyFinish];
 
-  // Dezelfde duur op een ELAPSEDTIME-BLADtaak moet exact dezelfde span opleveren.
   reset();
   const leaf = S().addTask({ name: 'Elapsed' });
   setTime(leaf, { durationType: 'ELAPSEDTIME', scheduleDuration: derived, scheduleStart: span[0] });
@@ -168,13 +141,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
   ok('ELAPSEDTIME-verzameltaak telt klokdagen, niet de 10 werkdagen van haar kind', derived !== 10);
 }
 
-// ── 7. Een mijlpaal mét kinderen houdt haar ruit ─────────────────────────────────────────────
-// `isZeroDurationMilestone` stuurt de ruit-tekening in `GanttRenderer`; een afgeleide duur zou die
-// markering stil in een balk veranderen. MS Project staat "markeer als mijlpaal" op een
-// samenvattingstaak gewoon toe, dus dit is geen onmogelijke toestand.
-// Sinds audit taakmutaties §6 maken de GEBRUIKERSroutes zo'n taak niet meer (een mijlpaal die
-// kinderen krijgt verliest zijn vlag; een fase wordt geen mijlpaal), maar een import kan hem nog
-// steeds aanleveren. Daarom hier als fixture, zoals een ingelezen bestand hem neerzet.
 {
   reset();
   const parent = S().addTask({ name: 'Fase' });
@@ -186,11 +152,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
   eq('Mijlpaal met kinderen houdt duur 0', task(parent).time.scheduleDuration, 0);
 }
 
-// ── 8. `scheduleStart`/`scheduleFinish` blijven ONAANGERAAKT ─────────────────────────────────
-// Die twee staan in `ifcTaskSlots.ts` geregistreerd als `RECORDED_INPUT_SLOT_KEYS` — "wat het
-// bestand zei" — en `captureRecordedDates` leest ze als de datumlaag van issue #63, terwijl
-// `applyRecordedTimesToTasks` ze niet herstelt. Ze hier meeschrijven laat "Datums zoals opgeslagen" op
-// verzameltaakrijen twee elkaar tegensprekende kolommen tonen. Deze case pint de afwezigheid.
 {
   reset();
   const { parent } = parentWithChild(10);
@@ -201,15 +162,11 @@ function parentWithChild(days: number): { parent: string; child: string } {
   ok('…terwijl de duur wél is bijgewerkt', task(parent).time.scheduleDuration === 10);
 }
 
-// ── 9. Een handmatig geplande verzameltaak houdt haar eigen opgeslagen duur ──────────────────
-// Z9b: een manual verzameltaak rolt NIET op — haar datums komen uit het bestand. Dan is er ook
-// niets afgeleid, dus mag de afleiding haar duur niet overschrijven (de `.mpp`-fidelitypoort meet
-// alleen start/finish en zou zo'n regressie niet zien).
 {
   reset();
   const { parent } = parentWithChild(10);
+  markImportedManual(parent);
   S().updateTask(parent, {
-    manuallyScheduled: true,
     time: { ...task(parent).time, scheduleStart: '2026-09-01', scheduleFinish: '2026-09-03', scheduleDuration: 3 },
   });
   S().runCPM();
@@ -218,9 +175,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
     [3, "2026-09-01T07:00", "2026-09-03T16:00"]);
 }
 
-// ── 10. De Duur-cel van een verzameltaak is niet bewerkbaar ──────────────────────────────────
-// Het eigenschappenpaneel wist dit al (`TaskDurationField`s `derived`-vlag zet het veld op
-// disabled); het taakgrid liep daarop achter en liet een afgeleide waarde overschrijven.
 {
   reset();
   const { parent, child } = parentWithChild(10);
@@ -239,9 +193,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
   eq('Een duurbewerking op een verzameltaak wordt geweigerd', rejected.ok, false);
 }
 
-// ── 11. `solveProject` levert dezelfde afleiding op een KLOON ────────────────────────────────
-// Het bezettingsoverzicht rekent slapende documenten efemeer door via `cloneTasksForSolve`. De
-// afleiding moet daar net zo goed landen — en het origineel onaangeraakt laten.
 {
   reset();
   const { parent } = parentWithChild(10);
@@ -255,8 +206,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
     [10, 5]);
 }
 
-// Een corrupte `childIds`-kring (R → A → R) mag de rollup niet in een eindeloze recursie sturen:
-// vóór de cyclusbewaking eindigde dit in "Maximum call stack size exceeded".
 {
   const base = S().tasks[0];
   const node = (id: string, parentId: string | null, childIds: string[]): Task => ({
@@ -281,8 +230,6 @@ function parentWithChild(days: number): { parent: string; child: string } {
   eq('De tussenlaag rolt het blad op', cyclic[1].time.earlyFinish, '2026-03-06');
 }
 
-// 168: terugkeer uit een tak blijft kinderen-vóór-ouders, ook bij gedeelde verwijzingen.
-// Een overgeslagen of handmatige fase blokkeert de rollup van haar kinderen niet.
 {
   const base = S().tasks[0];
   const node = (id: string, parentId: string | null, childIds: string[]): Task => ({
@@ -319,6 +266,183 @@ function parentWithChild(days: number): { parent: string; child: string } {
     JSON.stringify(nodes.map(t => [t.id, t.parentId, t.childIds, t.isSummary])), shape);
 }
 
+type StateOf = typeof S;
+
+function shownPhaseUnit(get: StateOf = S) {
+  return phaseDurationUnit(get().project, get().calendar, get().calendars, get().datesAsRecorded ? get().recordedDates?.times : undefined);
+}
+
+function shownPhaseText(id: string, get: StateOf = S): string {
+  const t = get().tasks.find(k => k.id === id)!;
+  const ctx = {
+    phaseUnit: shownPhaseUnit(get),
+    effectiveHoursPerDay: (k: Task) => effHoursPerDay(effectiveCalendarOf(k, get().calendar, get().calendars)),
+  } as TaskColumnContext;
+  const raw = durationColumn.read(t, ctx);
+  return durationColumn.format ? durationColumn.format(raw, t, ctx) : String(raw);
+}
+
+function hourCalendarPhase(): { parent: string; day: string; pour: string } {
+  reset();
+  const band = [{ start: 480, end: 720 }, { start: 780, end: 1020 }];
+  useAppStore.setState(state => {
+    state.calendar = {
+      ...state.calendar,
+      workTime: { byWeekday: { 1: band, 2: band, 3: band, 4: band, 5: band, 6: [], 7: [] } },
+    } as WorkCalendar;
+  });
+  const parent = S().addTask({ name: 'Fundering' });
+  const day = S().addTask({ name: 'Grondwerk', parentId: parent });
+  const pour = S().addTask({ name: 'Storten', parentId: parent });
+  setTime(day, { durationUnit: 'days', durationMinutes: undefined, scheduleDuration: 2, scheduleStart: '2026-09-01T08:00' });
+  setTime(pour, { durationUnit: 'hours', durationMinutes: 6 * 60 });
+  S().addSequence({ predecessorId: day, successorId: pour, type: 'FINISH_START', lagDays: 0 });
+  S().runCPM();
+  return { parent, day, pour };
+}
+
+{
+  const { parent, pour } = hourCalendarPhase();
+  eq('Fase op een urenkalender, project in dagen: de fase toont dagen', shownPhaseText(parent), '2.75d');
+  eq('…het uurkind houdt zijn uren', shownPhaseText(pour), '6h');
+  const stored = J(S().tasks);
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('Project in uren: dezelfde fase toont uren', shownPhaseText(parent), '22h');
+  eq('De maat wisselen verandert geen enkel taakveld', J(S().tasks), stored);
+  eq('…en zet de planning niet op herberekenen', S().scheduleStale, false);
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  markImportedManual(parent);
+  S().runCPM();
+  eq('Een handmatig geplande fase houdt haar eigen maat', shownPhaseText(parent), durationCellText(parent));
+}
+
+{
+  reset();
+  const fourHour: WorkCalendar = { ...S().calendar, id: 'cal4', name: '4 uur', hoursPerDay: 4 };
+  useAppStore.setState(state => { state.calendars = [...state.calendars, fourHour]; });
+  const { parent } = parentWithChild(2);
+  S().updateTask(parent, { calendarId: 'cal4' });
+  S().runCPM();
+  eq('Fase met een eigen kalender van 4 uur, project in dagen', shownPhaseText(parent), '2d');
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('…project in uren: de fase telt op de projectkalender, 2 × 8 uur', shownPhaseText(parent), '16h');
+  eq('…de tooltip en de afdruk tonen hetzelfde',
+    formatTaskDurationDisplay(task(parent), fourHour, 'auto', undefined, undefined, shownPhaseUnit()), '16h');
+}
+
+function recordPhase(id: string, withDuration: boolean): void {
+  const t = task(id);
+  useAppStore.setState(state => {
+    state.datesAsRecorded = true;
+    state.recordedDates = {
+      times: { [id]: {
+        start: t.time.earlyStart, finish: t.time.earlyFinish,
+        ...(withDuration ? { spanDuration: captureSpanDuration(t) } : {}),
+      } },
+      total: 1,
+    };
+  });
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  recordPhase(parent, true);
+  eq('Een fase met haar duur uit het bestand toont die duur in de projectmaat', shownPhaseText(parent), '2.75d');
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  recordPhase(parent, false);
+  eq('Een fase met alleen datums uit het bestand toont de projectmaat', shownPhaseText(parent), '2.75d');
+}
+
+{
+  reset();
+  const { parent } = parentWithChild(2);
+  setTime(parent, { durationType: 'ELAPSEDTIME' });
+  S().runCPM();
+  eq('Fase in verstreken tijd, project in dagen: 33 klokuren tellen als 1,375 kalenderdag',
+    shownPhaseText(parent), '1.38d');
+  const phase = shownPhaseUnit()(task(parent))!;
+  eq('…en het veld Duur in Eigenschappen toont 1.375',
+    formatTaskDurationInput(task(parent), { shownUnit: phase.unit, hoursPerDay: phase.hoursPerDay }), '1.375');
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  eq('…project in uren: 33h', shownPhaseText(parent), '33h');
+}
+
+function reopen(text: string): StateOf {
+  const opened = createAppStoreContext();
+  opened.store.getState().applyOpenedImport(readIFC(text), { filePath: null, recompute: true });
+  return opened.store.getState;
+}
+
+function withoutPhaseDuration(text: string, phaseName: string, earlyFinish: string, recordedFinish: string): string {
+  return text.split('\n').map(line => {
+    if (!line.includes(`IFCTASKTIME('${phaseName} Time'`)) return line;
+    const args = line.split(',');
+    args[4] = '$';
+    args[8] = args[8].replace(`${earlyFinish}:00`, `${recordedFinish}:00`);
+    return args.join(',');
+  }).join('\n');
+}
+
+{
+  const { parent } = hourCalendarPhase();
+  const name = task(parent).name;
+  const first = reopen(withoutPhaseDuration(writeIFC({ ...buildWriteIFCInput(S(), 'planOnly'), recordedSourceFormat: 'ifc' }), name,
+    task(parent).time.earlyFinish!, '2026-09-03T16:00'));
+  const firstId = first().tasks.find(k => k.name === name)!.id;
+  ok('Opslaan en heropenen: het eerste bestand opent in Datums zoals opgeslagen, zonder duur van de fase',
+    first().datesAsRecorded && first().recordedDates?.times[firstId]?.spanDuration === undefined);
+  eq('…de fase toont de projectmaat', shownPhaseText(firstId, first), '2.75d');
+  const second = reopen(writeIFC(buildWriteIFCInput(first(), 'planOnly')));
+  const secondId = second().tasks.find(k => k.name === name)!.id;
+  ok('…na opslaan en heropenen draagt de vastlegging de duur van de fase',
+    second().datesAsRecorded && second().recordedDates?.times[secondId]?.spanDuration !== undefined);
+  eq('…en de fase toont nog steeds de projectmaat', shownPhaseText(secondId, second), '2.75d');
+}
+
+function shownRemainingText(id: string, get: StateOf = S): string {
+  const t = get().tasks.find(k => k.id === id)!;
+  return formatRemainingDurationText(t, effHoursPerDay(effectiveCalendarOf(t, get().calendar, get().calendars)),
+    { phaseUnit: shownPhaseUnit(get) });
+}
+
+{
+  reset();
+  const fourHour: WorkCalendar = { ...S().calendar, id: 'cal4', name: '4 uur', hoursPerDay: 4 };
+  useAppStore.setState(state => { state.calendars = [...state.calendars, fourHour]; });
+  const { parent } = parentWithChild(2);
+  S().updateTask(parent, { calendarId: 'cal4' });
+  S().runCPM();
+  S().applyProjectInfo({ defaultTaskDurationUnit: 'hours' }, undefined);
+  const name = task(parent).name;
+  useAppStore.setState(state => {
+    const phase = state.tasks.find(k => k.id === parent)!;
+    phase.time = { ...phase.time, durationUnit: 'days', scheduleDuration: 1.5, durationMinutes: undefined,
+      remainingTime: 1.25, earlyFinish: '2026-09-02T11:00', scheduleFinish: '2026-09-02T11:00' };
+  });
+  const saved = writeIFC({ ...buildWriteIFCInput(S(), 'planOnly'), recordedSourceFormat: 'ifc' });
+  ok('Opgeslagen fase op een eigen kalender van 4 uur: het bestand bewaart PT6H en een rest van PT5H',
+    saved.includes(`IFCTASKTIME('${name} Time',`) && /PT6H0M0S/.test(saved) && /PT5H0M0S/.test(saved));
+  const opened = reopen(saved);
+  const openedId = opened().tasks.find(k => k.name === name)!.id;
+  ok('…opent in Datums zoals opgeslagen met de duur uit het bestand',
+    opened().datesAsRecorded && opened().recordedDates?.times[openedId]?.spanDuration !== undefined);
+  eq('…project in uren: Duur en Rest tonen de waarden uit het bestand',
+    [shownPhaseText(openedId, opened), shownRemainingText(openedId, opened)], ['6h', '5h']);
+  const savedAs = reopen(writeIFC(buildWriteIFCInput(opened(), 'planOnly')));
+  const savedAsId = savedAs().tasks.find(k => k.name === name)!.id;
+  eq('…na Opslaan als en heropenen nog steeds 6h en 5h',
+    [shownPhaseText(savedAsId, savedAs), shownRemainingText(savedAsId, savedAs)], ['6h', '5h']);
+  savedAs().applyProjectInfo({ defaultTaskDurationUnit: 'days' }, undefined);
+  eq('…project in dagen: dezelfde waarden op de kalender van de fase',
+    [shownPhaseText(savedAsId, savedAs), shownRemainingText(savedAsId, savedAs)], ['1.5d', '1.25d']);
+}
+
 if (diffs.length === 0) {
   console.log(`OK  verzameltaak-duur (issue #145): ${checks} controles groen`);
 } else {
@@ -326,3 +450,4 @@ if (diffs.length === 0) {
   console.log(`XX  verzameltaak-duur (issue #145): ${diffs.length}/${checks} controles rood`);
   process.exit(1);
 }
+checkVoltooid();

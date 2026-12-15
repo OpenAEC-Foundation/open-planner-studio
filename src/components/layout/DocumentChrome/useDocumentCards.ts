@@ -1,18 +1,22 @@
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { summaryProgressOf, taskWeightDays } from '@/engine/scheduler/summaryProgress';
+import { isHourModeCalendar } from '@/types/calendar';
+import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
+import { isLeafTask } from '@/utils/taskHierarchy';
 import { basename } from '@/utils/filePath';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import {
   documentTitle, documentColor, documentCode, buildStats, buildThumbnail,
-  untitledOrdinals, displayDocumentTitle,
+  untitledOrdinals, displayDocumentTitle, overviewTitles,
   type ThumbBar,
 } from '@/utils/documents';
 
 export interface DocumentCard {
   id: string;
   title: string;
-  fileName: string | null; // bestandsnaam (met extensie) of null bij niet-opgeslagen
+  fileName: string | null;
   code: string;
   color: string;
   isActive: boolean;
@@ -21,35 +25,31 @@ export interface DocumentCard {
   milestoneCount: number;
   criticalCount: number;
   endDate: string | null;
+  scheduleStale?: boolean;
+  statusDate?: string;
+  showStatusTime?: boolean;
+  completion?: number;
   thumb: ThumbBar[];
 }
 
-/**
- * Bouwt de afgeleide kaart-info voor elk geopend document. Het actieve
- * document leest uit de top-level store-velden; inactieve uit hun payload.
- * Eén bron voor de tabstrip, de projectbalk, de flyout én het overzicht.
- * Mini-Gantts zijn alleen nodig zolang het projectoverzicht open is.
- */
-export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
+export function useDocumentCards(includeOverview = false): DocumentCard[] {
   const { t } = useTranslation('common');
   const documents = useAppStore((s) => s.documents);
   const activeId = useAppStore((s) => s.activeDocumentId);
-  // Top-level (actief document) — laat de kaarten meeveranderen bij elke edit.
   const project = useAppStore((s) => s.project);
   const tasks = useAppStore((s) => s.tasks);
+  const calendar = useAppStore(s => s.calendar);
+  const calendars = useAppStore(s => s.calendars);
+  const scheduleStale = useAppStore(s => s.scheduleStale);
   const cpmResult = useAppStore((s) => s.cpmResult);
   const filePath = useAppStore((s) => s.filePath);
   const isDirty = useAppStore((s) => s.isDirty);
-  // P6 Project-ID van het actieve document (XER of P6 XML) — één bron: `documentProjectCode`.
   const activeCode = useAppStore((s) => documentProjectCode(s.project, s.xerImportMetadata));
 
   return useMemo(() => {
     const untitled = t('project.untitled');
     const fileBase = (p: string | null) => (p ? basename(p) : null);
 
-    // Rauwe titels eerst, zodat naamloze documenten onderling een volgnummer kunnen krijgen: twee
-    // lege tabbladen (bv. na dupliceren van een naamloos project) heetten anders allebei
-    // "Nieuwe planning". Zelfde afleiding als `getOpenDocuments()` in documentSlice.
     const rawTitles = documents.map((entry) => {
       const active = entry.id === activeId;
       const p = active ? project : entry.payload!.project;
@@ -58,6 +58,11 @@ export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
       return documentTitle(fp, p.name, code);
     });
     const ordinals = untitledOrdinals(rawTitles);
+
+    const titles = rawTitles.map((raw, i) => displayDocumentTitle(raw, ordinals[i], untitled));
+    const labels = includeOverview
+      ? overviewTitles(titles, documents.map(entry => entry.id === activeId ? filePath : entry.payload!.filePath))
+      : titles;
 
     return documents.map((entry, i) => {
       const active = entry.id === activeId;
@@ -68,13 +73,19 @@ export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
       const dirty = active ? isDirty : entry.payload!.isDirty;
 
       const color = documentColor(p.id);
-      const title = displayDocumentTitle(rawTitles[i], ordinals[i], untitled);
+      const title = labels[i];
       const stats = buildStats(tl, cpm, p.endDate);
+      const cal = active ? calendar : entry.payload!.calendar;
+      const cals = active ? calendars : entry.payload!.calendars;
+      const leaves = includeOverview ? tl.filter(task => isLeafTask(task) && !task.isHammock) : [];
+      const completion = leaves.length
+        ? summaryProgressOf(leaves, task => taskWeightDays(task, cal, cals)).completion
+        : undefined;
 
       return {
         id: entry.id,
         title,
-        fileName: fileBase(fp),
+        fileName: title === fp ? null : fileBase(fp),
         code: documentCode(title),
         color,
         isActive: active,
@@ -82,27 +93,27 @@ export function useDocumentCards(includeThumbnails = false): DocumentCard[] {
         taskCount: stats.taskCount,
         milestoneCount: stats.milestoneCount,
         criticalCount: stats.criticalCount,
-        endDate: stats.endDate,
-        thumb: includeThumbnails ? buildThumbnail(tl, color) : [],
+        endDate: includeOverview && stats.endDate ? momentLabel(calendarClock(cal), stats.endDate, 'end') : stats.endDate,
+        scheduleStale: active ? scheduleStale : entry.payload!.scheduleStale,
+        statusDate: p.statusDate,
+        showStatusTime: isHourModeCalendar(cal),
+        completion,
+        thumb: includeOverview ? buildThumbnail(tl, color) : [],
       };
     });
-  }, [documents, activeId, project, tasks, cpmResult, filePath, isDirty, activeCode, t, includeThumbnails]);
+  }, [documents, activeId, project, tasks, calendar, calendars, scheduleStale, cpmResult, filePath, isDirty, activeCode, t, includeOverview]);
 }
 
-/** Gedeelde acties voor alle drie de chrome-stijlen + het overzicht. */
 export function useDocumentActions() {
   const switchDocument = useAppStore((s) => s.switchDocument);
   const requestCloseDocument = useAppStore((s) => s.requestCloseDocument);
   const setUI = useAppStore((s) => s.setUI);
-  // De titelbalk-wisselaar blijft ook in Help bereikbaar; de startvraag hoort bij het huidige document.
   const startQuestionOpen = useAppStore(s => s.ui.pendingActualStartQuestion !== null);
 
   const switchTo = useCallback((id: string) => {
     if (!startQuestionOpen) switchDocument(id);
   }, [startQuestionOpen, switchDocument]);
 
-  // Dirty document → open de sluit-bevestiging (Opslaan/Niet opslaan/Annuleren);
-  // schoon document sluit meteen. Loopt er een opslag, dan eerst "Wordt nog opgeslagen…" (#804 stap 3).
   const closeWithGuard = useCallback(
     (doc: { id: string }) => {
       if (!startQuestionOpen) requestCloseDocument(doc.id);

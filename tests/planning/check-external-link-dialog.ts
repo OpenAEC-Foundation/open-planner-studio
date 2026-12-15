@@ -7,6 +7,7 @@ import {
 } from '@/components/dialogs/ExternalLinkDialog';
 import type { ExternalLink } from '@/types/task';
 import { formatExternalLagShort, parseExternalLagInput } from '@/engine/taskGrid/relationFormat';
+import { checkVoltooid } from './checkKit';
 
 const failures: string[] = [];
 let checks = 0;
@@ -48,7 +49,6 @@ eq('Onaangeraakte bestandsbron bewaart bronstatus, identiteit en canoniek anker'
   anchorDate: '2026-07-01T08:30',
   sourceRef: existing.sourceRef, sourceMissing: false,
 });
-// De nul-lag uit de solver moet ook na tonen en ongewijzigd opslaan nul blijven.
 const zeroMinutes: ExternalLink = { ...existing, lagMinutes: 0, lagDays: 9 };
 const parsedZero = parseExternalLagInput(formatExternalLagShort(zeroMinutes));
 eq('Nul minuten wordt ook in de dialoog nul lag', parsedZero, { lagDays: 0 });
@@ -99,3 +99,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK external-link-dialog: ${checks}/${checks}`);
+checkVoltooid();

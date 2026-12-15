@@ -1,6 +1,3 @@
-// De dagenmaat (§3.14): einde di 31 aug 12:00, zoals de urenreferentie (minute-model-tutorial-f3.json).
-// Tutorial 6 — Voortgang en afwijking (`tut-6-uitvoering`): baseline, statusdatum, voortgang in de tabel,
-// rekenen en de afwijking lezen.
 import { l, same, type Action, type Check, type L, type Snap, type TutorialScript } from './dsl';
 import { PHASES, T, taskIs } from './project';
 
@@ -9,12 +6,15 @@ const dialog = { dialog: true } as const;
 const baselinesGroup = { anchor: 'ribbon-group:planning:baselines' } as const;
 const notStale: Check = { state: (s: Snap) => (s.stale ? ['planning nog verouderd'] : []) };
 const status = (nl: string, en: string): Check => ({ see: statusBar, text: l(nl, en) });
+const end = (nl: string, en: string): Check => ({ see: { text: l(nl, en), within: statusBar, exact: true }, text: l(nl, en), exact: true });
 
 const ACTUAL_START = l('Werkelijke start', 'Actual start');
 const ACTUAL_FINISH = l('Werkelijk einde', 'Actual finish');
 const PROGRESS = l('Voortgang', 'Progress');
+const FINISH_VARIANCE = l('Basisplanning — Eindafwijking', 'Baseline — Finish variance');
+const START_VARIANCE = l('Basisplanning — Startafwijking', 'Baseline — Start variance');
+const variance = (task: L, column: L, days: string | L): Check => ({ see: { cell: { task, column } }, text: days, exact: true });
 
-/** Een kolom toevoegen via Tabel › Kolommen › Kolommen…: categorie openklappen en de kolom kiezen. */
 const addColumn = (category: L, column: L): Action[] => [
   { ribbon: 'table:tableColumns', label: l('Kolommen…', 'Columns…') },
   { waitFor: dialog },
@@ -23,14 +23,12 @@ const addColumn = (category: L, column: L): Action[] => [
   { waitFor: dialog, state: 'hidden' },
 ];
 
-/** Dubbelklik op een cel van de tabel, typ de waarde en Enter. */
 const enter = (task: L, column: L, value: string): Action[] => [
   { click: { cell: { task, column } }, double: true },
   { type: value },
   { press: 'Enter' },
 ];
 
-/** Klaar met deze werkelijke datums (een mijlpaal: alleen het einde). */
 const done = (task: L, start: string | null, finish: string): Action[] => [
   ...(start ? enter(task, ACTUAL_START, start) : []),
   ...enter(task, ACTUAL_FINISH, finish),
@@ -47,7 +45,7 @@ export const TUTORIAL_6: TutorialScript = {
     {
       id: 'startpunt',
       do: [],
-      expect: [notStale, status('Einde: 30-08-2027', 'End: 30-08-2027'), status('Kritiek pad: 8 taken, 46 werkdagen', 'Critical path: 8 tasks, 46 work days')],
+      expect: [notStale, end('Einde: 30-08-2027', 'End: 30-08-2027'), status('Kritiek pad: 8 taken, 46 werkdagen', 'Critical path: 8 tasks, 46 work days')],
     },
     {
       id: 'baseline',
@@ -93,7 +91,7 @@ export const TUTORIAL_6: TutorialScript = {
           ...finished(T.setout, '2027-06-10', '2027-06-10')(s, lang),
           ...taskIs(s, lang, PHASES.prep, { completion: 0 }),
         ] },
-        status('Einde: 30-08-2027', 'End: 30-08-2027'),
+        end('Einde: 30-08-2027', 'End: 30-08-2027'),
       ],
     },
     {
@@ -130,8 +128,10 @@ export const TUTORIAL_6: TutorialScript = {
       do: [{ ribbon: 'table:calc', label: l('Bereken', 'Calculate') }],
       expect: [
         notStale,
-        status('Einde: 31-08-2027', 'End: 31-08-2027'),
+        end('Einde: 31-08-2027 12:00', 'End: 31-08-2027 12:00'),
         status('Kritiek pad: 11 taken, 47 werkdagen', 'Critical path: 11 tasks, 47 work days'),
+        { see: { cell: { task: PHASES.prep, column: PROGRESS } }, text: same('100%'), exact: true },
+        { see: { cell: { task: PHASES.foundation, column: PROGRESS } }, text: l('80,6%', '80.6%'), exact: true },
         { state: (s, lang) => [
           ...taskIs(s, lang, T.handover, { earlyFinish: '2027-08-31T12:00' }),
           ...taskIs(s, lang, PHASES.prep, { completion: 1 }),
@@ -154,12 +154,16 @@ export const TUTORIAL_6: TutorialScript = {
       id: 'afwijking-tabel',
       do: [
         { tab: 'table', label: l('Tabel', 'Table') },
-        ...addColumn(l('Baseline', 'Baseline'), l('Basisplanning — Eindafwijking', 'Baseline — Finish variance')),
+        ...addColumn(l('Baseline', 'Baseline'), FINISH_VARIANCE),
+        ...addColumn(l('Baseline', 'Baseline'), START_VARIANCE),
       ],
       expect: [
-        { see: { cell: { task: T.setout, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '0' },
-        { see: { cell: { task: T.excavate, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '1' },
-        { see: { cell: { task: T.handover, column: l('Basisplanning — Eindafwijking', 'Baseline — Finish variance') } }, text: '1' },
+        ...[T.start, T.site, T.garden, T.setout].map(task => variance(task, FINISH_VARIANCE, '0d')),
+        ...[T.excavate, T.rebar].map(task => variance(task, FINISH_VARIANCE, '1d')),
+        variance(T.foundBrick, FINISH_VARIANCE, l('1,3d', '1.3d')),
+        ...[T.frames, T.painting, T.handover].map(task => variance(task, FINISH_VARIANCE, l('0,6d', '0.6d'))),
+        variance(T.excavate, START_VARIANCE, '0d'),
+        variance(T.rebar, START_VARIANCE, '1d'),
       ],
     },
   ],

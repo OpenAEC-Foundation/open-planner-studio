@@ -55,6 +55,24 @@ uit `src/engine/reports/reportingPeriod.ts`, per rapport opgeslagen in `TableRep
 UI het gedeelde `ReportingPeriodField`, en in de engine opgelost via `resolvePeriodFor(ctx, period)`
 — nooit een eigen weken-getal erbij bouwen.
 
+**Takenbron van de tabelrapporten** (issue #1471). Look-ahead, kritiek, voortgang, resourcetoewijzingen en
+WBS-samenvatting hebben per rapport een `ReportTaskSource` (`*TaskSource` in `TableReportOptions`, sleutel via
+`tableReportTaskSourceKey`; standaard `all`): *Alle taken*, *Zoals de weergave* (`view.filter`) of een layout mét filter.
+`resolveTableReportScope` (`tableReportScope.ts`, puur) kiest het filter uit de gedeelde laadstatus van
+`useReportLayouts` (`loading`/`loaded`/`unreadable`): een eigen layout die nog niet gelezen is houdt voorbeeld en
+PDF-export vast (`held`), ook na een mislukte lezing; pas na een geslaagde lezing valt een verdwenen layout terug op
+`all`, met `reportLayoutGone`. `ReportPanel` leest de layouts één keer voor keuzelijst en rapport;
+`narrowReportContext` (`reportTaskScope.ts`) smalt de `ReportContext` tot de bladtaken die het filter halen plus hun
+ouders (`leavesWithAncestors`, de schermregel) en zet `scope.projectTasks`. Met `scope`: `resolvePeriodFor` houdt de
+projectspanne, het voortgangsrapport neemt baseline- en prognose-einde uit de selectie (laatste einde via `latestFinish`,
+nooit een stringvergelijking), het kritiek-rapport telt alleen paden door een gekozen bladtaak (`selectedLeafIds`), en
+een WBS-element dat niet al zijn bladtaken heeft neemt start, einde en duur uit de getoonde bladtaken mét hammocks
+(één verzameling voor de vergelijking en de spanne), de voortgang zonder hammocks. Het rapport meldt het filter in
+`notes` (`tableReports.taskSource.*`); `scopedActivityCounts` telt met `isLeafTask` (geen lege WBS-elementen), hammocks
+alleen waar het rapport ze als rij toont (`scopeNoteCountOptions`: resourcetoewijzingen, en WBS met *Activiteiten tonen*). *Gepland (baseline)* in het voortgangsrapport staat er alleen als een meegewogen
+activiteit baselinedatums gaf. Gezondheid, curve en belasting blijven op het hele project. Bewaking: `check-reports.ts`
+(blokken 1471).
+
 **Tijdvak van de Gantt-afdruk** (issue #997). Eén `ReportingPeriod` voor elke rijenbron van de stap Taken
 (`ReportSettings.period`). Standaard `project`: de hele duur, zonder keuze. In de UI staat onder de keuze van de rijen
 één vinkje *Eigen periode* (`data-rs-option="ownPeriod"`, besluit eigenaar 2026-11-23: geen keuzelijst en geen vaste
@@ -136,6 +154,14 @@ WebKit (de desktopapp op Linux en macOS) kent canvas-`textRendering` en -`fontKe
 Latijnse tekst, dus tekent het smaller dan de meting. Het canvas kapt nog af met zijn eigen meting
 (GSUB-verschillen zoals Carlito "ti", knownbug 968); een CJK-extensie tekent alleen in de PDF (knownbug 967).
 
+**Papierformaten** (issue #1290, besluit Ethan 2026-11-30). Eén tabel: `PAPER_SIZE_SPECS` in
+`src/services/print/paperSizes.ts` (id, standaardnaam, groep ISO A/ISO B/ANSI/ARCH, maat in mm of inch); daaruit komen
+het type `PaperSize`, `PAPER_PT` (pt, op twee decimalen) en `pagePt(formaat, stand)`. Opslag, render, bladindeling en
+beide PDF-routes gebruiken dezelfde id (`A4`, `Letter`, `ANSI-C`, `ARCH-D`, …); geen tweede lijst en geen
+`toLowerCase`-cast. Een onbekende id in `ops-reportSettings` laadt als de standaard A3. De keuzelijst is
+`PaperSizeSelect` (`reports/reportFormPrimitives.tsx`, ook in de stap *Pagina*): groepskoppen via `SelectOption.group`,
+de maat als hint; alleen de groepen en Letter/Legal/Tabloid zijn vertaalbaar. Bewaking: `check-paper-sizes.ts`.
+
 **Rijvenster voor het papier** (issue #817). `renderReport` neemt een optioneel laatste argument
 `rowWindow` (`ReportRowWindowRequest`): het krijgt het renderresultaat (maten liggen vast vóór het tekenen)
 en geeft een y-bereik terug. Dan tekent de render alleen de rijen daarin (plus een rij marge, en altijd de
@@ -202,3 +228,40 @@ bron; daarom leidt `tests/planning/run.sh` die ene import (`#binary-trie`) naar 
 `0233-afdruk-tabelkolommen-op-papier.md`, `0234-afdruk-tijdas-en-schaal.md`, `0235-afdruk-relatielijnen.md`,
 `0236-afdruk-bladgrenzen-voet-en-legenda.md`, `0237-afdruk-datums-bij-balken-en-mijlpalenreeks.md` en
 `0238-afdruk-grote-planningen.md`.
+
+**Besluiten van de bladindeling** (`src/services/print/tileLayout.ts`):
+`docs/adr/0350-bladindeling-een-pure-functie-met-kant-en-klare-vensters.md`, `0351-bladindeling-schaal-en-kolommen.md`,
+`0352-bladindeling-herhaalde-kop-en-voet.md` en `0353-bladindeling-waar-een-blad-eindigt.md`.
+
+**Besluiten van de tekenlaag van de vector-PDF** (`src/services/pdf/pdfVectorDraw2d.ts`):
+`docs/adr/0380-vector-pdf-coordinaten-en-eenheden.md`, `0381-vector-pdf-paden-en-afgeronde-rechthoeken.md`,
+`0382-vector-pdf-kleur-en-doorzichtigheid.md`, `0383-vector-pdf-tekst-buiten-het-xobject-en-plaatsing.md`,
+`0384-vector-pdf-tekstwegen-en-de-dekkingspoort.md` en `0385-vector-pdf-letters-inbedden-alleen-wat-getekend-is.md`.
+
+**Besluiten van de rapportletters en het SVG-papier** (`src/services/pdf/reportFont.ts`, `customReportFont.ts`,
+`svgDraw2d.ts`): `docs/adr/0640-rapportletters-en-het-svg-papier.md`.
+
+**Besluiten van de vector-pagineerder** (`src/services/print/paginateVector.ts`):
+`docs/adr/0510-vector-pdf-glyph-ids-van-de-gemeten-bytes.md` en `0511-vector-pdf-weigering-herkend-aan-haar-naam.md`;
+het gedeelde XObject en de tekst per blad staan in ADR 0383 en 0350, de renders en de letters in ADR 0384 en 0385.
+
+**Besluiten van de rekenlaag van de rapporten** (`src/engine/reports/`):
+`docs/adr/0560-dcma-kritiek-padtest-en-ongeldige-datums.md` en `0561-tabelrapporten-gewicht-vensters-en-tellingen.md`.
+De afwijking tegen de baseline (variance, rasterkolommen, tabelrapporten, MCP) telt werkminuten en toont werkdagen met
+één decimaal: `docs/adr/1420-baselineafwijking-in-werkminuten.md`.
+
+**Getallen in rapporten** (`src/utils/reportNumber.ts`): `docs/adr/0620-getallen-in-rapporten-latijnse-cijfers-en-bidi-markering.md`.
+**Besluiten van het Rapport-tabblad** (`src/components/panels/reportStudio/`):
+`docs/adr/0650-rapporttabblad-keuzes-die-verrassen.md`.
+**Besluiten in `ReportPanel.tsx`**: de export pas na de herberekening en de sleepzone buiten de kolom
+(`docs/adr/0691-rapportpaneel-export-na-herberekening-en-sleepzone.md`).
+**Besluiten in `reports/`** (optieblok en lettertypevenster): `docs/adr/0930-rapportopties-labels-boven-het-veld-en-lettertypelijst-na-een-klik.md`.
+
+**Huisstijl in de kop en voet** (#1604): logo en contactgegevens komen uit het project (`Project.logo`/`contact`, standaard
+per apparaat in `ui.houseStyle`); `PrintOptions.logo`/`logoPosition`/`logoSize`/`contactLines`, getekend via
+`Draw2D.drawImage` (canvas, SVG-`<image>`, PDF-XObject `IM0` in de gedeelde resources). Met een logo zet de render
+`sheetBoundHeader`; over meer bladen krijgt de render dan altijd de breedte van het eerste blad (`footerLayoutWidthFor`),
+ook zonder herhaalde voet, en staan logo en kop binnen dat blad. Zonder huisstijl tekent de afdruk precies wat hij ervoor
+tekende. Een geïmporteerd logo gaat altijd door een echte decodering; een geanimeerde PNG wordt één stilstaand beeld
+(`logoImport.ts`). Besluit: `docs/adr/1410-huisstijl-per-apparaat-en-per-project.md`; pariteit in
+`check-report-svg.ts`.

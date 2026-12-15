@@ -1,13 +1,10 @@
-// Geweigerde webopslag voor crashherstel, deel "getter" (issue #582): in sommige browsers gooit al het
-// lezen van `window.indexedDB` in een opaque origin. Dat telt als weigering bij de start.
-// Eigen proces, want de sessievlag blijft de sessie lang staan; zie `check-recovery-refused.ts`.
-//
-// Draait via run.sh (esbuild-bundel). Exit 0 = alles groen — alleen de exitcode telt.
+import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
 import {
   clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   recoveryStorageUnavailable, RecoveryStorageUnavailableError,
 } from '@/services/recovery/recoveryStore';
 import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -23,6 +20,7 @@ Object.defineProperty(globalThis, 'indexedDB', {
   configurable: true,
   get() { reads++; throw new DOMException('Access is denied for this document.', 'SecurityError'); },
 });
+installTestRecoverySession();
 const infoLines: unknown[][] = [];
 const originalInfo = console.info;
 console.info = (...args: unknown[]) => { infoLines.push(args); };
@@ -49,3 +47,4 @@ if (diffs.length) {
   process.exit(1);
 }
 console.log(`OK  recovery-refused-getter: ${checks} checks — gooiende indexedDB-getter zet crashherstel stil uit`);
+checkVoltooid();

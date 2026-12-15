@@ -1,6 +1,4 @@
-// X9 reviewfix 2: toets de WERKELIJK JSON-geserialiseerde Tauri-pollerrespons, niet alleen runOp.
-// De store initialiseert de documenttaal bij import; dit is de kleinste DOM-vorm die dat headless
-// nodig heeft en bevat bewust geen Tauri- of poller-stub.
+import { checkVoltooid } from './checkKit';
 (globalThis as unknown as { document: { documentElement: { dir: string; lang: string } } }).document = {
   documentElement: { dir: 'ltr', lang: 'en' },
 };
@@ -28,6 +26,7 @@ const passed = response.id === 'x9-roundtrip'
 
 if (passed) {
   console.log('OK  dev-bridge-poller: roundTrip is volledig JSON-geserialiseerd');
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  dev-bridge-poller: roundTrip-result is geen concrete JSON-payload: ${JSON.stringify(response)}`);

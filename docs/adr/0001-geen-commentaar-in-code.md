@@ -11,8 +11,7 @@ De poort `npm run verify:comments` keurt nieuw commentaar af. Bestaand commentaa
 beoordeeld. De poort vergelijkt daarvoor met de basis: elke commentaarregel in een gewijzigd bestand moet al op de
 basiscommit staan, ergens in de gewijzigde bestanden en even vaak. Weghalen en met de code mee verhuizen mag dus,
 schrijven en herschrijven niet. De basis is lokaal de merge-base met `origin/main` (in een ondiepe checkout zet je
-`VERIFY_COMMENTS_BASE=origin/main`) en in CI de eerste ouder van de merge-commit. De skill `/delete-comment`
-beschrijft het beoordelen en opruimen per onderdeel.
+`VERIFY_COMMENTS_BASE=origin/main`) en in CI de eerste ouder van de merge-commit.
 
 De poort keurt alleen af op een PR en lokaal. Op een push naar `main` meldt hij de regels en
 blijft hij groen: een rode `main` houdt de deploy en de release tegen, en dat weegt zwaarder dan een paar regels

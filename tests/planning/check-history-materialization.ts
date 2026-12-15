@@ -9,6 +9,7 @@ import {
 import { computeResourceLoad, type ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import type { TaskColumnId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
+import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
 let checks = 0;
@@ -170,9 +171,6 @@ if (materializedGridBefore.kind === 'grid-preference' && materializedGridAfter.k
   eq('Gridvoorkeur maakt het document niet dirty', materializedGridAfter.isDirty, false);
 }
 
-// Tijdelijke compatibiliteitsroute: de bestaande stack-undo moet vanaf Task 4B dezelfde pure
-// materializer gebruiken. Een oude/hostile snapshot mag nog een stale derived key dragen; die moet
-// worden genegeerd en uit de herstelde brondata opnieuw worden berekend.
 const integrationStore = createAppStore();
 const I = () => integrationStore.getState();
 I().newProject();
@@ -217,3 +215,4 @@ if (diffs.length > 0) {
 } else {
   console.log(`OK  history-materialization: ${checks}/${checks}`);
 }
+checkVoltooid();

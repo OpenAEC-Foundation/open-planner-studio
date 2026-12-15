@@ -140,6 +140,20 @@
   user-select: none;
 }
 
+.ops-select__group {
+  padding: var(--sp-2) var(--sp-3) var(--sp-1);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--theme-text-dim);
+  user-select: none;
+}
+
+.ops-select__group:first-child {
+  padding-top: var(--sp-1);
+}
+
 .ops-select__option-label {
   min-width: 0;
   overflow: hidden;

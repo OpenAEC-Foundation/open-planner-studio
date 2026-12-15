@@ -4,8 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useTaskTypeLabels } from '@/i18n/taskTypes';
 import type { FieldCatalogCtx } from './fieldCatalog';
 
-/** Bouwt de gedeelde `FieldCatalogCtx` uit de store + i18n — hergebruikt door de
- *  filter-editor, groepeer-/sorteer-popovers. */
 export function useFieldCatalogCtx(): FieldCatalogCtx {
   const { t: tTask } = useTranslation('task');
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
@@ -20,12 +18,16 @@ export function useFieldCatalogCtx(): FieldCatalogCtx {
       start: tTask('table.start'), finish: tTask('table.finish'), taskType: tTask('table.type'),
       isCritical: tTask('table.critical'), totalFloat: tTask('table.totalFloat'),
       completion: tTask('table.completion'), isMilestone: tTask('table.milestone'),
-      // Analysevelden.
       freeFloat: tTask('table.freeFloat'), interferingFloat: tTask('table.interferingFloat'),
       isNearCritical: tTask('table.isNearCritical'), floatPath: tTask('table.floatPath'),
-      activeDuring: tTask('table.activeDuring'),
+      activeDuring: tTask('table.activeDuring'), status: tTask('taskGrid.columns.status'),
     },
     taskTypeLabels,
+    taskStatusLabels: {
+      NOT_STARTED: tTask('taskStatus.NOT_STARTED'),
+      STARTED: tTask('taskStatus.STARTED'),
+      COMPLETED: tTask('taskStatus.COMPLETED'),
+    },
     resourceLabel: tTask('column.resource'),
     resourceTypeLabel: tTask('column.resourceType'),
     activityCodeSuffix: tTask('column.activityCodeSuffix'),

@@ -40,6 +40,18 @@
     "milestoneTitle": "新建里程碑",
     "relationTitle": "添加依赖",
     "schedule": "进度",
+    "scheduleMode": "计划模式",
+    "manualSchedule": "手动",
+    "autoSchedule": "自动",
+    "manualScheduleTitle": "手动排程所选任务：它们保留当前的开始和完成日期。",
+    "autoScheduleTitle": "重新自动排程所选任务：关系、约束和日历决定它们的日期。",
+    "durationUnit": "工期",
+    "durationUnitTitle": "将所选任务的工期单位转换为天或小时。",
+    "durationUnitDays": "以天计",
+    "durationUnitHours": "以小时计",
+    "durationUnitDaysTitle": "将所选任务的工期转换为天。摘要任务、里程碑和吊床任务保持不变：它们的工期取决于其他任务。",
+    "durationUnitHoursTitle": "将所选任务的工期转换为小时。摘要任务、里程碑和吊床任务保持不变：它们的工期取决于其他任务。",
+    "durationUnitNoSelection": "请先选择要转换工期单位的任务。",
     "calculate": "计算",
     "calculateTitle": "运行 CPM (F5)",
     "zoom": "缩放",
@@ -228,24 +240,28 @@
     "addLayout": "新建布局",
     "toggleRelations": "关系线",
     "relationFindDependents": "查找依赖项目…",
-    "relationFindDependentsHint": "在文件夹中查找与此进度计划有外部关系的项目。"
+    "relationFindDependentsHint": "在文件夹中查找与此进度计划有外部关系的项目。",
+    "screenColors_wbsLevel": "按 WBS 级别"
   },
   "ifc": {
     "title": "IFC 编辑器",
     "generate": "生成 IFC",
     "apply": "应用",
     "copy": "复制",
-    "lines": "行"
+    "lines": "行",
+    "generateFailed": "生成 IFC 代码失败。"
   },
   "projectInfo": {
     "title": "项目设置",
     "name": "项目名称",
-    "number": "项目编号",
     "description": "描述",
     "author": "作者",
-    "company": "公司",
     "startDate": "开始日期",
     "endDate": "结束日期",
+    "showContractWeeks": "显示合同周",
+    "contractStartDate": "合同开始日期",
+    "followProjectStart": "跟随项目开始",
+    "contractWeeksHint": "合同开始所在的那一周为 C1。编号跨年继续，包括在甘特图打印件中。",
     "defaultWorkRule": "默认任务类型",
     "defaultWorkRuleHint": "设为‘项目默认’的任务会沿用此选项。设有自己任务类型的任务会保留其选择。",
     "anchorsFromOpenDocuments": "从已打开的文档获取锚点",
@@ -290,6 +306,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2（默认）",
       "optionIfc4": "IFC4",
       "foreignLocked": "该文件包含来自其他程序的数据，因此保留原始文件头中的架构。"
+    },
+    "finish": {
+      "target": "完成日期是一个目标日期。应用不会强制执行按期完成。",
+      "wizard": "只知道完成日期？请清空开始日期。创建项目后，添加任务和关系，并在项目设置中查看最晚开始。",
+      "empty": "请先添加一个带工期的任务。在项目开始为空时，新任务会暂时以原完成日期作为开始。",
+      "noWork": "请添加一个任务或里程碑来检查完成日期。",
+      "latest": "最晚于 {{start}} 开始",
+      "use": "使用此开始日期",
+      "apply": "点击“应用”会移动临时任务日期并重新计算计划。",
+      "fits": "可行。计算完成日期为 {{finish}}。",
+      "late": "太晚。计算完成日期为 {{finish}}。",
+      "driver": "决定完成时间的因素",
+      "basis": "目标日期 {{target}}，依据 {{calendar}}。检查使用与 F5 相同的日历以及现有的资源平衡延迟。不会重新检查资源可用性。",
+      "error": "结果不可靠。请使用 F5 检查计算、关系和工作时间。",
+      "conflict": "请检查 {{task}} 上的约束或关系。计算无法满足它。",
+      "changed": "请先应用已更改的项目设置，再检查完成日期。",
+      "actual": "此计划包含进度。检查使用当前任务日期，并保留已完成的工作。",
+      "clear": "清空开始日期",
+      "back": "反向计算",
+      "check": "检查完成日期",
+      "calculated": "计算完成日期为 {{finish}}。"
     }
   },
   "newProject": {
@@ -494,5 +531,12 @@
     "cut": "剪切",
     "fullscreen": "切换全屏",
     "bringAllToFront": "全部前置"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "文件类型",
+      "fileTypeHint": "如需使用其他文件类型，请在桌面应用中选择 文件 → 另存为。",
+      "schemaForIfcx": "IFCX 没有 IFC 模式。若你之后将计划另存为 IFC，则此模式适用。"
+    }
   }
 }

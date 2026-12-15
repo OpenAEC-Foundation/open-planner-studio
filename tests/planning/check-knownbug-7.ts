@@ -1,9 +1,9 @@
-// Diagnose knownbug 7: meet afgeleide hammockduur zonder finish-driver.
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { builtInProfile, effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import { checkVoltooid } from './checkKit';
 
 const base: WorkCalendar = { id: 'c', name: 'c', description: '', workDays: [1, 2, 3, 4, 5],
   workStartHour: 7, workEndHour: 16, hoursPerDay: 8, holidays: [] };
@@ -30,3 +30,4 @@ for (const [label, cal] of [['dag', base], ['banden', banded]] as const) {
   }
 }
 if (errors) throw new Error(`knownbug 7: ${errors} afwijkingen`);
+checkVoltooid();

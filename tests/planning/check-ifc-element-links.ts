@@ -12,9 +12,11 @@ import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { fakeScanWorker, fakeScanWorkerStats } from './fakeScanWorker';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
-import { cloneDomain, openForeign } from './ifcMergeKern';
+import { cloneDomain, openForeign, openForeignRaw } from './ifcMergeKern';
 import { lengthen, lengthenedTask, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
+import { arrayAndCollectionOperations } from './operationCount';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 installDeterminism();
@@ -154,8 +156,10 @@ await check('alleen met de flag: zonder flag ziet paneel en MCP geen koppeling',
 });
 
 await check('een planning zonder vreemd deel: een bron zonder koppelingen', async () => {
-  const { links } = await openedLinks(text('public/examples/03-kantoorgebouw-zuidas.ifc'));
-  assert.equal(links.size, 0);
+  const content = text('public/examples/03-kantoorgebouw-zuidas.ifc');
+  const { store } = await openInStore(bytesOf(content));
+  assert.equal(store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  assert.equal((await openForeignRaw(bytesOf(content))).ifcSource!.elementLinks.size, 0);
 });
 
 await check('taak-id constructor en __proto__: veilig in de kaart, na klonen zoals in de Worker, en in de selector', async () => {
@@ -195,36 +199,6 @@ function oneTaskWithElements(elements: number): Uint8Array {
   return bytesOf(lines.join('\n'));
 }
 
-type Counted = Record<string, (...args: unknown[]) => unknown>;
-function arrayAndCollectionOperations<T>(run: () => T): { result: T; operations: number } {
-  let operations = 0;
-  const restore: Array<() => void> = [];
-  const replace = (proto: object, name: string, wrap: (original: (...args: unknown[]) => unknown) => (...args: unknown[]) => unknown) => {
-    const target = proto as Counted, original = target[name];
-    target[name] = wrap(original);
-    restore.push(() => { target[name] = original; });
-  };
-  for (const name of ['some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'filter', 'map', 'flatMap', 'forEach', 'reduce']) {
-    replace(Array.prototype, name, original => function (this: unknown, callback: unknown, ...rest: unknown[]) {
-      const counted = (...args: unknown[]) => { operations++; return (callback as (...a: unknown[]) => unknown)(...args); };
-      return original.call(this, counted, ...rest);
-    });
-  }
-  for (const name of ['indexOf', 'lastIndexOf', 'includes']) {
-    replace(Array.prototype, name, original => function (this: unknown[], ...args: unknown[]) {
-      operations += this.length;
-      return original.apply(this, args);
-    });
-  }
-  for (const [proto, names] of [[Set.prototype, ['has', 'add', 'delete']], [Map.prototype, ['get', 'set', 'has', 'delete']]] as const) {
-    for (const name of names) {
-      replace(proto, name, original => function (this: unknown, ...args: unknown[]) { operations++; return original.apply(this, args); });
-    }
-  }
-  try { return { result: run(), operations }; }
-  finally { for (const undo of restore.reverse()) undo(); }
-}
-
 function linksOfOneTask(elements: number) {
   const index = scanStep(oneTaskWithElements(elements));
   const counted = arrayAndCollectionOperations(() => elementLinksByTask(scanElementLinks(index), { 'task:gevel': 1 }));
@@ -251,3 +225,4 @@ await check('één taak met veel bouwdelen en herhaalde koppelingen: volgorde en
 
 console.log(`Koppelingen taak↔bouwdeel: ${passed} geslaagd, ${failed} mislukt.`);
 if (failed) process.exitCode = 1;
+checkVoltooid();

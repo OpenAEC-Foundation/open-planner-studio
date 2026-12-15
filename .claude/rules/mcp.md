@@ -30,7 +30,17 @@ lopende bewerking (`editHold.ts`) en na een mislukte berekening met ongewijzigde
 `planner_*`-tools staan in `src/services/mcp/tools/` (taken, relaties, resources, kalender, project,
 baselines, documenten/bestanden, leestools, XER/P6-bronprovenance, en `planner_batch` als transactionele executor met
 temp-id-resolutie). Besluiten over de wijzigende tools voor resources, toewijzingen, kalenders, nivelleren en het
-project staan in `docs/adr/0100` tot en met `0107`.
+project staan in `docs/adr/0100` tot en met `0107`. Besluiten over de leestools (`tools/readTools.ts`): `docs/adr/0400`
+(compact, met id's en de notaties van de schrijfkant), `0401` (argumenten toetsen), `0402` (paginering en
+grenzen), `0403` (niet vastgelegd is onbekend), `0404` (taken tellen en filteren), `0405` (één taak lezen), `0406`
+(resources, belasting en kalenders) en `0407` (kritiek pad, baseline en vertraging). Besluiten over de schrijftools
+voor taken en relaties (`tools/taskTools.ts`): `docs/adr/0490` (de vorm vooraf, alles of niets of per item, undo en
+redo), `0491` (taken toevoegen), `0492` (taken wijzigen), `0493` (verwijderen en verplaatsen) en `0494` (relaties). Verder: `docs/adr/0660` (`planner_batch`: een draaiboek zonder scripttaal, schemapoort per stap,
+tempId's), `0661` (`planner_inspect_xer_provenance`: alles dicht tenzij toegestaan), `0662` (documenttools en
+baselinebeheer) en `0663` (relaties wijzigen, de planningsgids). Keuzes in de protocollaag zelf (annotaties,
+contract, `MCP_INSTRUCTIONS`, verzoekafhandeling, bridgestart, backups): `docs/adr/0790`. De vaste Engelse
+terugvaltitel en het bijrekenen van leestools bij pauze en alleen-lezen (`tools/runtime.ts`): `docs/adr/1120`. De
+MCP-tests van de planningstools (de opwarmstap met undo, fixtures die het verschil maken): `docs/adr/1340`.
 
 Een MCP-backup bewaart planning plus bronkenmerk, nooit gebouwmodelbytes. Bij openen krijgt dat kenmerk alleen met
 `ifcForeignContent` aan `sourceMissing` (1c PR 9d): dezelfde bestaande weigering van alle IFC-opslag als bij herstel
@@ -77,7 +87,8 @@ nieuwe hostfunctie in een tool krijgt een naad zoals `fileToolDeps`/`guideToolDe
 een bestand uit `public/` leest, zet dat bestand in `embeddedAssets()` van `scripts/build-mcp-server.mjs`. Nieuwe tool ⇒ contract in `contracts.ts`, schema erbij, registreren in
 `toolRegistry.ts`, en een case in `tests/mcp/`; zie `docs/recepten/mcp-tool.md` voor de volledige
 route. `tests/mcp/cases-toolregistry.ts` is het mechanische vangnet dat een vergeten registratie
-(of een spookregistratie zonder broncode) mechanisch afvangt.
+(of een spookregistratie zonder broncode) mechanisch afvangt. Keuzes in de MCP-tests die verrassen (opwarmen
+met Undo, het eigen stdio-transport, de vorm van de schemafout): `docs/adr/1350-mcp-tests-opwarmen-eigen-stdio-en-de-vorm-van-de-schemafout.md`.
 
 **Externe client.** `tests/mcp/cases-externe-client.ts` toetst de bridge met de officiële SDK-client over echt HTTP.
 De HTTP-schil daar is `tests/mcp/bridgeMirror.ts`, die de HTTP-transport van de headless MCP-server gebruikt
@@ -103,6 +114,7 @@ geweigerd tot een geslaagde `planner_switch_document`, `planner_new_document` of
 het anker opnieuw bindt. Nieuw/import mogen als losse herstelactie door, maar worden nooit automatisch herhaald; hernoem of verander je die tools
 of `planner_export_ifc` (of het veld `envelope.activeDocumentId`), loop dan `DOCUMENT_CHOICE_TOOL`, `DOCUMENT_RECOVERY_TOOLS`
 en `EXPORT_TOOL` in `proxy.ts` na; welke tools lezen, haalt de bundel uit `readOnlyHint` in `tools/list`.
+Waarom een wijziging met onbekende uitkomst nooit opnieuw gaat: `docs/adr/1010-claude-desktop-bundel-wijziging-met-onbekende-uitkomst.md`.
 
 **Ontdekkingsbestanden voor de MCP-plugin** (issue #570). `runtime.json` (zolang de bridge draait) en
 `open-files.json` (zolang de desktop-app draait, ook met de MCP-koppeling uit) in `<appDataDir>/mcp/`. Contract
@@ -111,6 +123,12 @@ wachtrij, atomair, `0600`), meldingen via `onBridgeStarted`/`onBridgeStopped` in
 register via `src/hooks/useMcpDiscovery.ts`, opruimen bij afsluiten in `useAppCloseGuard`. Het proces-id komt
 uit het initialisatiescript `ops-process-info` in `main.rs` (geen command). Detail: `docs/mcp-ontdekking.md`;
 test `tests/mcp/cases-discovery.ts` en de echte-app-run.
+
+**IFCX (#804 F3-4, keuze T6, regel F).** `planner_export_ifc` schrijft STEP en weigert een pad op `.ifcx`; ook met `overwrite: true` weigert
+het het bestand van een open IFCX-document, onder elke naam (`isOpenIfcxFile` in `refusedTargetIdentity`). IFCX schrijft
+MCP in fase 3 niet. `planner_import_schedule` leest een eigen `.ifcx` via dezelfde leesopties als Bestand → Openen
+(`readOptionsFor`) en meldt dan `format: 'IFCX'`; de headless MCP-server leest `.ifcx` ook, want de registry kent het
+formaat altijd.
 
 **IFC-export van de app (#804, 1c PR 11b).** `planner_export_ifc` deelt `state/prepareIfcOutput.ts` met
 de documentroute en Exporteren → IFC. Vreemde inhoud schrijft met de flag aan naar een nieuw doel via de optionele
@@ -133,4 +151,13 @@ eigen bestand van het document weigert met een eigen tekst; een versie van een a
 schrijven ontstaat en `source-changed` krijgen elk een eigen antwoord. Het antwoord bevat
 `byteLength` voor bytes en `characters` alleen voor de gewone tekstuitvoer. De export verandert bron, kenmerk,
 doel, dirty-vlag en letterlijke kalenders niet. Scope, lease, drift, readonly en schrijfslot blijven gelden.
-Headless biedt de nieuwe bytenaad niet en blijft op zijn bestaande tekstgedrag (1136, fase 2).
+Headless (fase 2 PR 10b) zet de flag in zijn eigen store en `fileToolDeps.mainRouteUnlessForeign`; `headlessIfcRead` in
+`fileTools.ts` geeft elke geopende IFC één stand: bewezen eigen (de schrijfpoort van de kern, `textWriteCheck` in
+`targetForeignScan.ts`, vindt geen model, C, A of V, en na het openen geeft de gewone writer elk slot van elk stuk met
+een slottabel terug, #1219: de tekstroute van main, één lezing), bewaarde vreemde bron (de bytes-route en de merge), of niet vast te
+stellen (openen zoals main, met het kenmerk "bron ontbreekt", zodat `ifcFullWriteBlocked` elke IFC-uitvoer vóór I/O
+weigert; eigen tekst `UNKEPT_SOURCE_REFUSAL`). In die stand maakt de headless host ook geen MCP-backup: de back-upbinding
+heeft de optionele controle `withheld` (in de app leeg), `runMutateTool` slaat `ensureBackup` dan over en zet
+`envelope.backupWithheld`. `appForeignContentRoute(ctx)` (flag aan en niet headless) beslist over de
+tooltekst, het open tabblad en de externe bronnen. Headless levert `writeNewUserBytes` (`nodeFs.ts`, `link` naar de nieuwe naam), niet `replaceUserBytes`: een
+bestaande naam blijft voor een document met een vreemd deel geweigerd (knownbug 2240).

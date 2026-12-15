@@ -36,6 +36,7 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
     // (`refusedWriteTarget` in src/state/ifcForeignGuard.ts).
     texts: [
       'common:documents.changedOnDisk',
+      'common:foreignChangesQuestion.*',
       'common:ifcExportWithoutModel.*',
       'common:ifcMissingSourceSaveAs.*',
       'common:notifications.exportPlanOnly',
@@ -62,7 +63,9 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       'common:notifications.ifcForeignReplaceBlocked',
       'common:notifications.ifcForeignReplaceFailed',
       'common:notifications.ifcForeignReplaceNotRecorded',
+      'common:notifications.ifcForeignRereadConflict',
       'common:notifications.ifcForeignSaveBlocked',
+      'common:notifications.ifcForeignScanAfterOpen',
       'common:notifications.ifcForeignSourceMissing',
       'common:notifications.ifcForeignTargetAutoSave',
       'common:notifications.ifcForeignTargetChanged',
@@ -74,6 +77,9 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       'common:notifications.ifcUnreadableTargetAutoSave',
       'common:notifications.ifcUnreadableTargetExport',
       'common:notifications.ifcUnreadableTargetSave',
+      'common:settings.foreignChangesQuestion',
+      'common:settings.foreignChangesQuestionHint',
+      'common:settings.keywords.foreignChangesQuestion',
       'menu:projectInfo.ifcSchema.foreignLocked',
       'task:properties.elementLinks.*',
     ],

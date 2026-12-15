@@ -1,22 +1,4 @@
 import './domStub';
-// ⚠ bij een baseline van een urentaak met de oude dagtelling (eigenaarsbesluit 2026-10-15).
-//
-// Sinds optie 2 ("een dag is de werktijd van de taakkalender", zie `hourTaskScheduleDuration`) is een
-// taak van 1870 u op een kalender met 8 u/dag en blokken van 10 u 187 d. Een oudere versie sloeg in de
-// baseline 233,75 d op (1870 ÷ 8). De eigenaar besloot: niet omrekenen, wel een klein ⚠ met uitleg in de
-// kolommen Baselineduur en Duurafwijking — en alleen als de baselineduur aantoonbaar bij de oude telling
-// past (`src/engine/baselineOldDay.ts`).
-//
-// Fixture: `tests/browser/fixtures/ifc/oude-baseline.ifc`, gemaakt met main 3832e5d85 (oude telling) uit
-// de XER-fixture van `check-dag-is-werktijd.ts`: kalender "Lange dagen" (8 u/dag, ma–vr 07:00–17:00),
-// urentaak A 1870 u, dagtaak D 40 u, baseline "Oud" met A = 233,75 d.
-//  §1 oude telling ⇒ ⚠ (A); een dagtaak ⇒ geen ⚠ (D).
-//  §2 nieuwe baseline (zelfde taak, nieuwe telling 187 d) ⇒ geen ⚠.
-//  §3 twee maatstaven: de huidige werkminuten (vangt ook een gestarte taak) en de baselinespan (vangt een
-//     latere duurwijziging); de span beslist als hij bij een telling past, anders de werkminuten.
-//  §4 een kalender waarvan de opgeslagen uren per dag gelijk zijn aan de blokken (of minder dan één minuut
-//     per dag afwijken) ⇒ geen ⚠.
-//  §5 het raster (echte adapter): ⚠ in Baselineduur en Duurafwijking van "Oud", nergens anders.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +10,13 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { createTaskGridAdapter } from '@/engine/taskGrid/taskGridAdapter';
 import { baselineColumnId } from '@/engine/taskGrid/fieldIds';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
-import type { BaselineTask } from '@/types/baseline';
-import type { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
+import type { Baseline, BaselineTask } from '@/types/baseline';
+import type { WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import type { Task } from '@/types/task';
+import { computeVariance } from '@/engine/variance';
+import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import type { OpenedImport } from '@/services/importTypes';
+import { checkVoltooid } from './checkKit';
 
 let checks = 0;
 const failures: string[] = [];
@@ -63,16 +49,10 @@ same('testvoorwaarde: A is een urentaak van 187 d; de oude baseline zegt 233,75 
   eff: effHoursPerDay(resolveCalendar(A.calendarId, S().calendars, S().calendar)),
 }, { unit: 'hours', sd: 187, baseline: 233.75, hpd: 8, eff: 10 });
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §1 Oude telling ⇒ ⚠; dagtaak ⇒ geen ⚠
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 const check = createBaselineOldDayCheck(S().calendar, S().calendars);
 same('§1 oude telling: A met baseline 233,75 d ⇒ ⚠', check(A, snapshotOf(A.id)), true);
 same('§1 dagtaak D ⇒ geen ⚠', check(D, snapshotOf(D.id)), false);
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §2 Nieuwe baseline ⇒ geen ⚠
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 await quiet(() => S().saveBaseline('Nieuw'));
 const newBaseline = S().baselines.find((b) => b.name === 'Nieuw')!;
 same('§2 testvoorwaarde: de nieuwe baseline zegt 187 d, met dezelfde datums als de oude',
@@ -80,20 +60,14 @@ same('§2 testvoorwaarde: de nieuwe baseline zegt 187 d, met dezelfde datums als
     snapshotOf(A.id, newBaseline).finish === snapshotOf(A.id).finish], [187, true, true]);
 same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)), false);
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §3 Twee maatstaven: de huidige werkminuten (a) en de baselinespan (b)
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 {
   const old = snapshotOf(A.id);
-  const changed = { ...A, time: { ...A.time, durationMinutes: 120000 } }; // 2000 u: duur gewijzigd na de baseline
-  // (a) De baseline past bij de huidige werkminuten in de oude telling, de span niet:
+  const changed = { ...A, time: { ...A.time, durationMinutes: 120000 } };
   same('§3a gestarte taak: span 5 werkdagen (werkelijk begin tot einde), 233,75 d = 112200 min ÷ 480 ⇒ ⚠',
     check(A, { ...old, finish: '2026-08-07T17:00' }), true);
   same('§3a onderbreking (einde een week later), duur ongewijzigd ⇒ ⚠', check(A, { ...old, finish: '2027-04-27T17:00' }), true);
   same('§3a baseline zonder einde, duur ongewijzigd ⇒ ⚠', check(A, { ...old, finish: '' }), true);
-  // (b) De duur veranderde na de baseline, maar de span past bij de oude telling:
   same('§3b duur gewijzigd (2000 u), span 187 werkdagen = 233,75 × 480 min ⇒ ⚠', check(changed, old), true);
-  // Geen van beide past ⇒ geen ⚠:
   same('§3 duur gewijzigd én onderbreking ⇒ geen ⚠', check(changed, { ...old, finish: '2027-04-27T17:00' }), false);
   same('§3 een duur die bij geen van beide telt (200 d) ⇒ geen ⚠', check(A, { ...old, duration: 200 }), false);
   same('§3 nieuwe baseline, daarna duur × 0,8 (1496 u = 187 × 480 min): de span past bij de nieuwe telling ⇒ geen ⚠',
@@ -104,17 +78,12 @@ same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)),
     check(A, { ...snapshotOf(A.id, newBaseline), finish: '2026-08-07T17:00' }), false);
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §4 Kalender zonder afwijking ⇒ geen ⚠
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 {
   const cal = resolveCalendar(A.calendarId, S().calendars, S().calendar);
   const same10 = { ...cal, hoursPerDay: 10 };
   const engine: CalendarEngine = engineForTaskCalendar(new Map(), same10);
   same('§4 opgeslagen 10 u/dag bij blokken van 10 u: de oude baseline 233,75 d ⇒ geen ⚠',
     baselineHasOldDayCount(A, snapshotOf(A.id), same10, engine), false);
-  // Een afwijking onder de tolerantie (0,3 min per dag): ook een baseline die precies bij die opgeslagen
-  // waarde past, krijgt geen ⚠ — over 187 d is dat 56 min verschil, maar het is geen andere dagtelling.
   const almost = { ...cal, hoursPerDay: 10.005 };
   same('§4 opgeslagen 10,005 u/dag bij blokken van 10 u (0,3 min per dag): baseline 112200 ÷ (10,005 × 60) d ⇒ geen ⚠',
     baselineHasOldDayCount(A, { ...snapshotOf(A.id), duration: 112200 / (10.005 * 60) }, almost,
@@ -123,9 +92,6 @@ same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)),
     baselineHasOldDayCount(A, snapshotOf(A.id), cal, engineForTaskCalendar(new Map(), cal)), true);
 }
 
-// ════════════════════════════════════════════════════════════════════════════════════════════════
-// §5 Raster: de echte adapter
-// ════════════════════════════════════════════════════════════════════════════════════════════════
 {
   const s = S();
   const adapter = createTaskGridAdapter({
@@ -151,8 +117,85 @@ same('§2 nieuwe telling ⇒ geen ⚠', check(A, snapshotOf(A.id, newBaseline)),
   same('§5 "Nieuw", taak A: geen ⚠', [warningOf(A.id, newBaseline.id, 'duration'), warningOf(A.id, newBaseline.id, 'varianceDuration')], [null, null]);
   same('§5 de celtekst blijft het getal (alleen weergave): Baselineduur 233,75d, Duurafwijking −46,75d',
     [adapter.getCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'duration'))?.text,
-      adapter.getCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'varianceDuration'))?.copyText],
+      adapter.copyCell(rowOf(A.id).rowKey, baselineColumnId(s.project.id, oldBaseline.id, 'varianceDuration'))],
     ['233,75d', '-46.75']);
+}
+
+{
+  type Band = { start: number; end: number };
+  const weekdays = (bands: Band[]): WorkTimeBands => ({ byWeekday: { 1: bands, 2: bands, 3: bands, 4: bands, 5: bands, 6: [], 7: [] } });
+  function calendar(bands: Band[], hoursPerDay: number): WorkCalendar {
+    return {
+      id: 'cal', name: 'Kalender', description: '', workDays: [1, 2, 3, 4, 5],
+      workStartHour: bands[0].start / 60, workEndHour: bands[bands.length - 1].end / 60, hoursPerDay,
+      holidays: [], workTime: weekdays(bands),
+    };
+  }
+  const EIGHT = calendar([{ start: 420, end: 720 }, { start: 780, end: 960 }], 8);
+  const TEN = calendar([{ start: 420, end: 1020 }], 10);
+
+  function task(id: string, start: string, finish: string): Task {
+    return {
+      id, wbsCode: id, name: id, childIds: [],
+      time: { earlyStart: start, earlyFinish: finish, scheduleStart: start, scheduleFinish: finish, actualStart: '', actualFinish: '' },
+    } as unknown as Task;
+  }
+  function baseline(rows: [string, string, string][], projectEnd = ''): Baseline {
+    return {
+      id: 'b', name: 'B', createdAt: '2026-08-01T00:00:00Z', projectEnd, projectDuration: 0,
+      tasks: rows.map(([taskId, start, finish]) => ({ taskId, start, finish, duration: 1, isMilestone: false })),
+    };
+  }
+  function row(cal: WorkCalendar, base: [string, string], current: [string, string]) {
+    const r = computeVariance([task('T', ...current)], baseline([['T', ...base]]), new CalendarEngine(cal)).rows[0];
+    return [r.deltaStart, r.deltaFinish, r.status];
+  }
+
+  same('§6.1 afwijking in werkminuten: projecteinde do 16:00 ⇒ vr 12:00: 5 werkuren = 0,625 d ⇒ +0,6 (niet +1)',
+    computeVariance([], baseline([], '2026-09-03T16:00'), new CalendarEngine(EIGHT), '2026-09-04T12:00').projectEndDelta, 0.6);
+  same('§6.2 afwijking in werkminuten: begin +3 u en einde +4 u op dezelfde dag ⇒ +0,4 / +0,5, later (niet 0/0 op schema)',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T08:00'], ['2026-09-01T10:00', '2026-09-01T12:00']), [0.4, 0.5, 'late']);
+  same('§6.3 afwijking in werkminuten: einde di 15:00 ⇒ wo 08:00: 2 werkuren = 0,25 d ⇒ +0,3 (niet +1)',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T15:00'], ['2026-09-01T07:00', '2026-09-02T08:00']), [0, 0.3, 'late']);
+  same('§6.4 afwijking in werkminuten: begin vr 16:00 ⇒ ma 07:00: geen werktijd ertussen ⇒ 0 (niet +1)',
+    row(EIGHT, ['2026-09-04T16:00', '2026-09-07T12:00'], ['2026-09-07T07:00', '2026-09-07T12:00']), [0, 0, 'onSchedule']);
+  same('§6.5 afwijking in werkminuten: eerder: einde 12:00 ⇒ 08:00 dezelfde dag = −4 werkuren ⇒ −0,5',
+    row(EIGHT, ['2026-09-02T07:00', '2026-09-02T12:00'], ['2026-09-02T07:00', '2026-09-02T08:00']), [0, -0.5, 'early']);
+  same('§6.6 afwijking in werkminuten: hele werkdagen blijven gehele getallen: ma 16:00 ⇒ do 16:00 = +3',
+    row(EIGHT, ['2026-08-31T07:00', '2026-08-31T16:00'], ['2026-08-31T07:00', '2026-09-03T16:00']), [0, 3, 'late']);
+  same('§6.7 afwijking in werkminuten: een weekend telt niet: vr 16:00 ⇒ ma 16:00 = +1',
+    row(EIGHT, ['2026-09-04T07:00', '2026-09-04T16:00'], ['2026-09-04T07:00', '2026-09-07T16:00']), [0, 1, 'late']);
+
+  same('§6.8 afwijking in werkminuten: baseline zonder tijd: begin = begin van de dag, einde = einde van de dag ⇒ 0 tegen 07:00 en 16:00',
+    row(EIGHT, ['2026-09-01', '2026-09-01'], ['2026-09-01T07:00', '2026-09-01T16:00']), [0, 0, 'onSchedule']);
+  same('§6.8b afwijking in werkminuten: baseline zonder tijd tegen een einde de dag erna om 12:00 ⇒ +5 werkuren = +0,6',
+    row(EIGHT, ['2026-09-01', '2026-09-01'], ['2026-09-01T07:00', '2026-09-02T12:00']), [0, 0.6, 'late']);
+  same('§6.8c afwijking in werkminuten: baseline zonder tijd tegen een begin om 13:00 dezelfde dag ⇒ +5 werkuren = +0,6',
+    row(EIGHT, ['2026-09-01', '2026-09-02'], ['2026-09-01T13:00', '2026-09-02T16:00']), [0.6, 0, 'onSchedule']);
+  same('§6.8d afwijking in werkminuten: een huidig einde zonder tijd telt ook als einde van de dag',
+    computeVariance([], baseline([], '2026-09-01T16:00'), new CalendarEngine(EIGHT), '2026-09-02').projectEndDelta, 1);
+
+  same('§6.9 afwijking in werkminuten: drempel: +23 min = 0,048 d ⇒ 0, op schema',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T10:00'], ['2026-09-01T07:00', '2026-09-01T10:23']), [0, 0, 'onSchedule']);
+  same('§6.9b afwijking in werkminuten: drempel: +24 min = 0,05 d ⇒ +0,1, later',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T10:00'], ['2026-09-01T07:00', '2026-09-01T10:24']), [0, 0.1, 'late']);
+  same('§6.9c afwijking in werkminuten: drempel: −24 min ⇒ −0,1, eerder (symmetrisch)',
+    row(EIGHT, ['2026-09-01T07:00', '2026-09-01T10:24'], ['2026-09-01T07:00', '2026-09-01T10:00']), [0, -0.1, 'early']);
+
+  same('§6.10 afwijking in werkminuten: de dag telt met de werkdag van de kalender: 5 werkuren bij 10 u/dag = +0,5',
+    row(TEN, ['2026-09-01T07:00', '2026-09-01T12:00'], ['2026-09-01T07:00', '2026-09-01T17:00']), [0, 0.5, 'late']);
+
+  const korteDinsdag: WorkCalendar = { ...calendar([{ start: 480, end: 960 }], 8),
+    workTime: { byWeekday: { 1: [{ start: 480, end: 960 }], 2: [{ start: 480, end: 720 }], 3: [{ start: 480, end: 960 }], 4: [{ start: 480, end: 960 }], 5: [{ start: 480, end: 960 }], 6: [], 7: [] } } };
+  const mijlpaalRij = (bt: Partial<BaselineTask>, current: [string, string]) => {
+    const b: Baseline = { ...baseline([]), tasks: [{ taskId: 'M', start: '', finish: '', duration: 0, isMilestone: true, ...bt }] };
+    const r = computeVariance([task('M', ...current)], b, new CalendarEngine(korteDinsdag)).rows[0];
+    return [r.deltaStart, r.deltaFinish, r.status];
+  };
+  same('§6.11 mijlpaal met duur 1,5 d (START, ma–di zonder tijd) houdt twee randen, zoals de minutenmigratie: 0 tegen ma 08:00–di 12:00',
+    mijlpaalRij({ start: '2026-09-07', finish: '2026-09-08', duration: 1.5, milestoneKind: 'START' }, ['2026-09-07T08:00', '2026-09-08T12:00']), [0, 0, 'onSchedule']);
+  same('§6.11b mijlpaal met duur 0 (FINISH, ma zonder tijd) is één moment: het einde van de dag, voor beide afwijkingen',
+    mijlpaalRij({ start: '2026-09-07', finish: '2026-09-07', milestoneKind: 'FINISH' }, ['2026-09-07T16:00', '2026-09-07T16:00']), [0, 0, 'onSchedule']);
 }
 
 if (failures.length > 0) {
@@ -161,3 +204,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  baseline-oude-dagtelling: alle ${checks} checks groen`);
+checkVoltooid();

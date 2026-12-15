@@ -1,9 +1,8 @@
-// X9 — expliciete grenzen: MCP mag P6-bronvelden niet als invoer herschrijven en moveProject
-// behoudt ze als data, zonder ze aan de solver als invoer te geven.
 import { readFileSync } from 'node:fs';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 const failures: string[] = [];
@@ -35,6 +34,7 @@ expect('6 solverfirewall blijft in de XER-chunkcheck permanent bewaakt',
   readFileSync(new URL('./check-xer-chunk-boundary.ts', import.meta.url), 'utf8').includes("'early_', 'late_', 'restart_date', 'reend_date'"));
 if (failures.length === 0) {
   console.log('OK  xer-x9-verdicts: MCP- en moveProject-grenzen expliciet');
+  checkVoltooid();
   process.exit(0);
 }
 console.log(`XX  xer-x9-verdicts: ${failures.length} afwijking(en)`);

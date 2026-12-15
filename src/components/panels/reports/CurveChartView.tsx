@@ -4,11 +4,6 @@ import {
   curveLegendItems, layoutCurveChart,
 } from '@/services/pdf/pdfCurveChart';
 
-/**
- * DOM-weergave van de curvegrafiek: dezelfde ligging (`layoutCurveChart`) als de PDF, als SVG.
- * Raster, assen en tekst volgen het thema (CSS-variabelen); de lijnkleuren komen uit de spec en zijn
- * dezelfde als in de PDF. De band krijgt doorzichtigheid, zodat hij in licht én donker leest.
- */
 const path = (pts: readonly Pt[], close = false) =>
   pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ') + (close ? ' Z' : '');
 
@@ -91,9 +86,9 @@ export function CurveChartView({ spec }: { spec: CurveChartSpec }) {
           </span>
         ))}
       </div>
-      {spec.footnote && (
-        <div className="text-small leading-4 mt-1" style={{ color: 'var(--theme-text-muted)' }}>{spec.footnote}</div>
-      )}
+      {spec.footnotes?.map((footnote, i) => (
+        <div key={i} className={`text-small leading-4${i === 0 ? ' mt-1' : ''}`} style={{ color: 'var(--theme-text-muted)' }}>{footnote}</div>
+      ))}
     </div>
   );
 }

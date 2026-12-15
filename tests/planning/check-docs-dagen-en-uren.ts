@@ -17,10 +17,11 @@
 import './domStub';
 import { createAppStoreContext } from '@/state/appStore';
 import { builtInProfile } from '@/engine/scheduler/conventions/registry';
-import { convertTaskDurationUnit, parseTaskDurationInput } from '@/utils/taskDurationInput';
+import { parseTaskDurationInput, proposeTaskDurationConversion } from '@/utils/taskDurationInput';
 import { profileCountsWorkdays } from '@/utils/taskDuration';
 import { parseLagInput } from '@/utils/lagFormat';
 import type { Sequence } from '@/types/sequence';
+import { checkVoltooid } from './checkKit';
 
 declare const process: { exit(code: number): never };
 
@@ -90,8 +91,8 @@ function freeFridayAfternoon(f: ReturnType<typeof fixture>): void {
   const d = f.day('Twee dagen', 2);
   const h = f.hour('Twaalf uur', 12);
   f.S().runCPM();
-  same('2d wordt 16u', convertTaskDurationUnit(f.taskOf(d), 'hours', f.S().calendar, f.measure()), { unit: 'hours', durationMinutes: 960, explicitUnit: true });
-  same('12u wordt 1,5d', convertTaskDurationUnit(f.taskOf(h), 'days', f.S().calendar, f.measure()), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
+  same('2d wordt 16u', proposeTaskDurationConversion(f.taskOf(d), 'hours', f.S().calendar, f.measure()), { unit: 'hours', durationMinutes: 960, explicitUnit: true });
+  same('12u wordt 1,5d', proposeTaskDurationConversion(f.taskOf(h), 'days', f.S().calendar, f.measure()), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
 }
 
 // ── Rekenvoorbeeld: de kraan ────────────────────────────────────────────────────────────────
@@ -159,7 +160,7 @@ for (const [profile, fiveDays, switched] of [
   f.S().runCPM();
   same(`${profile}: 40u eindigt ma 14 juni 10:00`, f.span(forty), ['2027-06-07T07:00', '2027-06-14T10:00']);
   same(`${profile}: 5d`, f.span(five), fiveDays);
-  same(`${profile}: 5d naar uren`, convertTaskDurationUnit(f.taskOf(five), 'hours', f.S().calendar, f.measure())?.durationMinutes, switched);
+  same(`${profile}: 5d naar uren`, proposeTaskDurationConversion(f.taskOf(five), 'hours', f.S().calendar, f.measure())?.durationMinutes, switched);
 }
 
 // ── Lag in "Relaties": Fundering storten (5 wd) klaar vr 18 juni 2027, Wanden metselen (2 wd) ─
@@ -201,3 +202,4 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(`OK  check-docs-dagen-en-uren: ${checks} controles groen`);
+checkVoltooid();

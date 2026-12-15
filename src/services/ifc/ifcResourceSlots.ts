@@ -3,7 +3,7 @@ import { ifcStr } from './ifcPsets';
 import { COST_RESOURCE_OBJECT_TYPE } from './ifcConstants';
 import { ABSENT_SLOT, OWNER_HISTORY_SOORTEN, slotIndex, type SlotPositions, type WriteSlot } from './ifcSlotSoort';
 
-export interface ResourceWriteCtx {
+interface ResourceWriteCtx {
   resource: Resource;
   ownerHistId: number;
   guidArg: string;
@@ -28,7 +28,7 @@ const RESOURCE_TABLE = [
   { key: 'predefinedType', soort: 'domein', write: (w) => (isCostResource(w) ? '.USERDEFINED.' : '.NOTDEFINED.') },
 ] as const satisfies readonly WriteSlot<ResourceWriteCtx>[];
 
-export type ResourceSlotKey = (typeof RESOURCE_TABLE)[number]['key'];
+type ResourceSlotKey = (typeof RESOURCE_TABLE)[number]['key'];
 
 export const IFC_RESOURCE_SLOTS: readonly WriteSlot<ResourceWriteCtx, ResourceSlotKey>[] = RESOURCE_TABLE;
 

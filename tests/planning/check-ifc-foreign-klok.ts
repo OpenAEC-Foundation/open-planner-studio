@@ -12,8 +12,9 @@ import { prepareIfcWrite, MergeNeedsPhase2Error } from '@/services/ifc/foreign/m
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { openInStore, lengthen, lengthenedTask, storeEdit } from './ifcAppRoute';
-import { mergeProblems } from './ifcMergeKern';
+import { mergeProblems, openForeignRaw } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
+import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const RealDate = Date, realRandom = Math.random;
@@ -129,6 +130,82 @@ try {
     });
   }
 
+  await check('drie opslagscenario\'s schrijven en heropenen echt (modifiedAt, lege planstart, baseline zonder datum)', async () => {
+    const zorg = readFileSync(join(root, 'public/examples/08-zorgcentrum-de-linde.ifc'), 'utf8');
+    const atZ = zorg.lastIndexOf('ENDSEC;');
+    const zorgWand = new TextEncoder().encode(`${zorg.slice(0, atZ)}${wall}\n${zorg.slice(atZ)}`);
+    const latin1 = new Uint8Array(readFileSync(join(root, 'tests/fixtures/ifc-foreign/latin1.ifc')));
+    const browser = globalThis as unknown as { document?: Document };
+    const previousDocument = browser.document;
+    browser.document ??= {} as Document;
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    const element = document.createElement, body = document.body;
+    const doc = document as unknown as Record<string, unknown>;
+    let downloaded: Blob | undefined;
+    let downloadTeller = 0;
+    URL.createObjectURL = blob => { downloaded = blob as Blob; downloadTeller++; return 'blob:opslag'; };
+    URL.revokeObjectURL = () => {};
+    doc.createElement = () => ({ style: {}, click() {}, remove() {} });
+    doc.body = { appendChild() {} };
+    type Store = Awaited<ReturnType<typeof openInStore>>['store'];
+    const echteOpslag = async (store: Store) => {
+      const tellerVoor = downloadTeller;
+      await store.getState().saveFileAs();
+      const blob = downloaded;
+      assert(downloadTeller > tellerVoor && blob !== undefined, 'de echte downloadroute gaf bytes');
+      return new Uint8Array(await blob.arrayBuffer());
+    };
+    const heropenEnHerschrijf = async (name: string, saved: Uint8Array) => {
+      const { store: heropend } = await openInStore(saved, `${name}-heropend.ifc`);
+      const opnieuw = await echteOpslag(heropend);
+      realWriteClock(opnieuw);
+      identical(opnieuw, saved);
+      return heropend;
+    };
+    try {
+      for (const [name, bytes] of [['zorgcentrum-plus-wand', zorgWand], ['latin1', latin1]] as const) {
+        clock();
+        let { store } = await openInStore(bytes, `${name}.ifc`);
+        const task = lengthenedTask(buildWriteIFCInput(store.getState(), 'merge'));
+        store.getState().updateTask(task.id, { time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 1 } });
+        const langereDuur = store.getState().tasks.find(t => t.id === task.id)!.time.scheduleDuration;
+        assert(langereDuur > task.time.scheduleDuration, 'de duurwijziging maakt de taak langer');
+        const metNaam = (s: Store, naam: string) => s.getState().tasks.filter(t => t.name === naam);
+        let saved = await echteOpslag(store);
+        store = await heropenEnHerschrijf(name, saved);
+        assert.equal(metNaam(store, task.name).length, 1, 'de verlengde taak staat er na het eerste heropenen precies één keer');
+        assert.equal(metNaam(store, task.name)[0].time.scheduleDuration, langereDuur, 'de langere duur overleeft opslaan en heropenen');
+        const anker = metNaam(store, task.name)[0].id;
+        store.getState().addTask({ name: 'Kloktaak na heropenen', position: { anchorId: anker, where: 'below' } },
+          { phaseAssignments: 'move', answered: true });
+        saved = await echteOpslag(store);
+        store = await heropenEnHerschrijf(name, saved);
+        assert.equal(metNaam(store, 'Kloktaak na heropenen').length, 1, 'de toegevoegde taak staat er na het tweede heropenen precies één keer');
+        assert.equal(metNaam(store, task.name)[0].time.scheduleDuration, langereDuur, 'de langere duur staat er na het tweede heropenen nog');
+        const modifiedAtVoorHernoeming = store.getState().project.modifiedAt;
+        clock('uur');
+        store.getState().setProject({ name: 'Echte projectwijziging na heropenen' });
+        const modifiedAtNaHernoeming = store.getState().project.modifiedAt;
+        assert.notEqual(modifiedAtNaHernoeming, modifiedAtVoorHernoeming, 'de hernoeming op de verschoven klok wijzigt modifiedAt');
+        store.setState(s => { s.project.startDate = ''; s.project.endDate = ''; });
+        store.getState().saveBaseline('Klokbaseline');
+        store.setState(s => { if (s.baselines?.length) s.baselines[0].createdAt = ''; });
+        clock('milliseconde');
+        saved = await echteOpslag(store);
+        clock('laatste-grens');
+        const heropend = await heropenEnHerschrijf(name, saved);
+        const changed = buildWriteIFCInput(heropend.getState(), 'merge');
+        assert.equal(changed.project.modifiedAt, modifiedAtNaHernoeming, 'heropenen onder een andere klok bewaart exact de opgeslagen modifiedAt');
+        assert.equal(changed.project.startDate, '', 'lege planstart overleeft schrijven en heropenen');
+        assert.equal(changed.baselines![0].createdAt, '', 'baseline zonder aanmaakdatum overleeft schrijven en heropenen');
+      }
+    } finally {
+      URL.createObjectURL = create; URL.revokeObjectURL = revoke;
+      doc.createElement = element; doc.body = body;
+      if (!previousDocument) delete browser.document;
+    }
+  });
+
   await check('terugval is per ontbrekend projectveld; gewoon openen houdt zijn klok', () => {
     clock();
     const original = readIFC(office).project;
@@ -208,7 +285,9 @@ try {
       assert.equal(sha(output), row.sha256);
       realWriteClock(output);
       const { store } = await openInStore(new TextEncoder().encode(output));
-      const prepared = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
+      assert.equal(store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+      const source = (await openForeignRaw(new TextEncoder().encode(output))).ifcSource!;
+      const prepared = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), source);
       realWriteClock(prepared.bytes);
       const regular = await prepareIfcOutput(store.getState(), buildWriteIFCInput(store.getState(), 'merge'));
       assert.equal(typeof regular.content, 'string'); realWriteClock(regular.content!);
@@ -259,3 +338,4 @@ try {
 } finally { globalThis.Date = RealDate; Math.random = realRandom; }
 console.log(`IFC-klok: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed) process.exitCode = 1;
+checkVoltooid();
