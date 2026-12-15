@@ -29,15 +29,13 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('fake
 }
 
 hostSettingsReady
+  .then(() => initLocale())
   .catch(() => {})
   .then(() => {
-    const localeReady = initLocale().catch(() => {}).then(() => {
-      if (PLATFORM_BUILD) installSiteAppTools();
-    });
+    if (PLATFORM_BUILD) installSiteAppTools();
     return Promise.all([
       import('./App'),
       import('./startup/initialSettings').then(({ loadSettingsBeforeFirstRender }) => loadSettingsBeforeFirstRender()),
-      localeReady,
     ]);
   })
   .then(([{ default: App }]) => {
