@@ -394,7 +394,7 @@ function packagesCmd(args: string[]): void {
   const onlyRed = flag(args, '--red');
   const bundle = option(args, '--bundle');
   if (flag(args, '--bundle') && (what !== 'ui' || onlyRed || !/^[1-9]\d*$/.test(bundle ?? ''))) {
-    fail('--bundle <tekens>: alleen voor packages ui, zonder --red, met een positief getal');
+    fail('--bundle <bytes>: alleen voor packages ui, zonder --red, met een positief getal');
   }
   const items: [string, string][] = [];
   for (const lang of langArgs.map(checkLang)) {

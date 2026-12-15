@@ -651,4 +651,27 @@ test('update_calendar: accepteert regiocodes voor Bolivia en Canada', async () =
   assertEq(store.getState().calendar.generation, regional.generation, 'de herkomst blijft bewaard');
 });
 
+test('update_calendar: Mexico landelijk en met de bouwregio OBRA', async () => {
+  reset();
+  store.getState().setProject({ startDate: '2026-01-01' });
+  const id = store.getState().project.calendarId;
+  const ctx = makeCtx();
+  registerToolModules([calendarResourceTools]);
+  const listed = JSON.parse(await handleMcpMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), ctx));
+  const tools: any[] = listed.result.tools;
+  const generator = tools.find((t) => t.name === 'planner_update_calendar')
+    .inputSchema.properties.calendars.items.properties.generate.properties;
+  assert(generator.country.enum.includes('MX'), 'de dispatcher publiceert Mexico in de landenlijst');
+  assert(generator.region.description.includes('OBRA = '), 'het schema geeft de regiocode OBRA');
+  const national = await call('planner_update_calendar', { calendars: [{ id, generate: { country: 'MX' } }] }, ctx);
+  assertEq(rejections(national).length, 0, 'Mexico zonder regio genereert de LFT-dagen');
+  assert(store.getState().calendar.holidays.some(h => h.startDate === '2026-03-16'), 'derde maandag van maart is vrij');
+  assert(!store.getState().calendar.holidays.some(h => h.startDate === '2026-12-12'), 'landelijk geen 12 december');
+  const obra = await call('planner_update_calendar', { calendars: [{ id, generate: { country: 'MX', region: 'OBRA' } }] }, ctx);
+  assertEq(rejections(obra).length, 0, 'OBRA is een geldige regiocode');
+  assert(store.getState().calendar.holidays.some(h => h.startDate === '2026-12-12'), 'OBRA voegt 12 december toe');
+  const wrong = await call('planner_update_calendar', { calendars: [{ id, generate: { country: 'MX', region: 'CDMX' } }] }, ctx);
+  assert(rejections(wrong)[0]?.reason.includes('OBRA = '), 'Mexico weigert een onbekende regio met de geldige code');
+});
+
 await run();
