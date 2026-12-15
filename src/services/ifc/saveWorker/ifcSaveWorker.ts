@@ -77,7 +77,7 @@ export interface IfcSaveWorker {
   bindOpeningSource?(document: string, source: IfcSource): Promise<boolean>;
   forgetRename?(document: string, keep?: IfcSource): void;
   seed(document: string, input: IFCWriteInput): void;
-  warmIfcx?(): void;
+  warmIfcx?(document: string): void;
   forget(document: string): void;
   readonly generation: number;
   onMergeRetired(listener: () => void): () => void;
@@ -451,13 +451,11 @@ export function createIfcSaveWorker(opts: IfcSaveWorkerOptions = {}): IfcSaveWor
     step();
   };
 
-  let warmed: Connection | null = null;
-  const warmIfcx = () => {
+  const warmIfcx = (document: string) => {
     if (disposed) return;
     const current = ensureConnection(false);
-    if (!current || warmed === current) return;
-    warmed = current;
-    try { current.port.postMessage({ warm: 'ifcx' } satisfies IfcSaveWorkerRequest); } catch { warmed = null; }
+    if (!current) return;
+    try { current.port.postMessage({ warm: 'ifcx', document } satisfies IfcSaveWorkerRequest); } catch { return; }
   };
 
   const forgetRename = (document: string, keep?: IfcSource) => {
