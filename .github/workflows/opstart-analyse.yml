@@ -2,6 +2,9 @@ name: Opstartanalyse base tegen kandidaat
 
 # Alleen op de meetbranch: bouwt base en kandidaat, vergelijkt de JS vóór de welkomstdialoog en de zelftijd per bronbestand.
 on:
+  push:
+    branches: [meet/opstart-snelheid]
+    paths: [.github/workflows/opstart-analyse.yml]
   workflow_dispatch:
     inputs:
       candidate:
@@ -22,6 +25,7 @@ permissions:
 
 jobs:
   analyse:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     env:
