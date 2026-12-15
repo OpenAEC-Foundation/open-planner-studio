@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-15T00:02:04.312Z",
-  "downloads": 7003,
+  "generatedAt": "2026-12-15T02:01:47.814Z",
+  "downloads": 7012,
   "releases": [
     {
       "tag": "v2026.50.1",
@@ -11,12 +11,12 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 21,
-          "update": 31,
+          "install": 28,
+          "update": 39,
           "both": 0,
           "byKind": {
-            "exe": 21,
-            "nsis.zip": 31
+            "exe": 28,
+            "nsis.zip": 39
           }
         },
         "macos": {
@@ -31,16 +31,16 @@
         "linux": {
           "install": 1,
           "update": 0,
-          "both": 29,
+          "both": 30,
           "byKind": {
             "snap": 1,
             "rpm": 6,
             "AppImage": 15,
-            "deb": 8
+            "deb": 9
           }
         }
       },
-      "polls": 163
+      "polls": 221
     },
     {
       "tag": "v2026.50.0",
@@ -307,11 +307,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1303,
+          "install": 1304,
           "update": 69,
           "both": 0,
           "byKind": {
-            "exe": 1303,
+            "exe": 1304,
             "nsis.zip": 69
           }
         },
@@ -1076,12 +1076,12 @@
   ],
   "totals": {
     "windows": {
-      "install": 3966,
-      "update": 2138,
+      "install": 3974,
+      "update": 2146,
       "both": 0,
       "byKind": {
-        "exe": 3966,
-        "nsis.zip": 2138
+        "exe": 3974,
+        "nsis.zip": 2146
       }
     },
     "macos": {
@@ -1096,16 +1096,16 @@
     "linux": {
       "install": 153,
       "update": 0,
-      "both": 2123,
+      "both": 2124,
       "byKind": {
         "snap": 153,
         "rpm": 293,
         "AppImage": 1137,
-        "deb": 693
+        "deb": 694
       }
     }
   },
-  "polls": 25128,
+  "polls": 25186,
   "unknown": [
     "v2026.50.1: open-planner-studio-2026.50.1.mcpb",
     "v2026.50.0: open-planner-studio-2026.50.0.mcpb",
