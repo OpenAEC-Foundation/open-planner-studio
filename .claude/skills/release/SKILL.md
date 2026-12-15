@@ -22,7 +22,7 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
 
 ## Translate
 
-First an `en` gap, which is no station's: write the English yourself with
+On Monday, first an `en` gap, which is no station's (the night leaves English alone): write the English yourself with
 `npm run i18n:add -- <ns>:<key> <file> --update`, the file holding `nl` and `en`. This clears that
 key in the other languages, so do it before preparing them. Then, for the 26 languages other than
 `nl` and `en`:
@@ -62,13 +62,12 @@ and open: no PR.
 
 `node scripts/release-ci-check.mjs --browser <sha>` judges the run the release will judge; take
 `<sha>` from `origin/main` right after a `git fetch`, every time. Still running: wait and check
-again. No run, or a run that did not finish testing (cancelled): `gh workflow run ci.yml --ref
+again. No run, or a cancelled run without a failed test: `gh workflow run ci.yml --ref
 main`, follow it and judge that. Green: close every open `browsertests-reparatie` issue with the run
 as proof, one line, done. Red: reuse the open issue with the label `browsertests-reparatie`, or open
 `Browsertests repareren` with it; the release waits on it. Fix what is red in a PR from main with the label
 `browsertests`. A test that turns green on a rerun is still broken. Never skip a test or add
-retries. After the merge, run `gh workflow run ci.yml --ref main`, and close the issue only when
-that run is green.
+retries. After the merge, run `gh workflow run ci.yml --ref main` and judge that run from the top.
 
 ## Report
 
