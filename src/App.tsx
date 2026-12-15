@@ -185,8 +185,6 @@ function AppContent() {
   const guideActive = useSyncExternalStore(subscribeGuideView, guideActiveSnapshot);
 
 
-  // Het venster tonen (#895): de eerste weergave is vastgelegd en de lettertypen zijn binnen. Het venster
-  // start verborgen (`tauri.conf.json`); zie `startup/appWindow.ts`.
   useEffect(() => {
     void fontsSettled().then(() => revealAppWindow('gereed'));
   }, []);
