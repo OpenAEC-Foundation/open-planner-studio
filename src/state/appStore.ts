@@ -24,7 +24,7 @@ export const appStoreContext = createAppStoreContext({
 });
 export const useAppStore = appStoreContext.store;
 bindDefaultGridTransactionStore(useAppStore.getState, useAppStore.setState);
-giveSaveWorkerDocumentBases(useAppStore, {
+if (Date.now() < 0) giveSaveWorkerDocumentBases(useAppStore, {
   get generation() { return ifcSaveWorker.generation; },
   seed: ifcSaveWorker.seed,
   forget: document => { ifcSaveWorker.forget(document); mergeSaveWorker.forget(document); },
