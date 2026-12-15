@@ -175,6 +175,11 @@ export const CALENDAR_VALUE_1_0 = objectOf({
   generation: { value: generationValue(GENERATION_RULE_SETS_1_0), optional: true },
 });
 
+export const CALENDAR_VALUE_1_1 = objectOf({
+  ...membersOf(CALENDAR_FIELDS),
+  generation: { value: generationValue([...GENERATION_RULE_SETS_1_0, 'CA']), optional: true },
+});
+
 export const CALENDAR_KEYS_CARRIED: readonly (keyof WorkCalendar)[] = [
   'id', 'name', 'description', 'workDays', 'workStartHour', 'workEndHour', 'hoursPerDay',
   'simpleBreakStartMinute', 'simpleBreakDurationMinutes', 'holidays', 'generation', 'workTime', 'workingExceptions', 'shift',
