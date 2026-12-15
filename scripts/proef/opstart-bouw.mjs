@@ -1,6 +1,6 @@
 // Meetbranch: bouwt de revisie in de huidige map met de eigen vite.config.ts en schrijft per chunk de modules.
 // Gebruik (in de checkout): node <dit bestand> <uit.json>
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -27,3 +27,4 @@ const plugin = {
 await build({ configFile: resolve(cwd, 'vite.config.ts'), logLevel: 'warn', build: { sourcemap: 'hidden' }, plugins: [plugin] });
 writeFileSync(out, JSON.stringify(report));
 console.log(`rapport: ${report.length} bestanden → ${out}`);
+console.log((readFileSync(resolve(cwd, 'dist/index.html'), 'utf8').match(/<link[^>]*>|<script[^>]*>/g) ?? []).map(tag => `HTML ${tag}`).join('\n'));
