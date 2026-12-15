@@ -45,6 +45,13 @@
     "autoSchedule": "Automatisk",
     "manualScheduleTitle": "Planera de markerade uppgifterna manuellt: de behåller sin nuvarande start och slut.",
     "autoScheduleTitle": "Planera de markerade uppgifterna automatiskt igen: samband, restriktioner och kalendern avgör deras datum.",
+    "durationUnit": "Varaktighet",
+    "durationUnitTitle": "Omvandla varaktighetsenheten för de markerade uppgifterna till dagar eller timmar.",
+    "durationUnitDays": "I dagar",
+    "durationUnitHours": "I timmar",
+    "durationUnitDaysTitle": "Omvandla varaktigheten för de markerade uppgifterna till dagar. Sammanfattningsuppgifter, milstolpar och hängmattor lämnas oförändrade: deras varaktighet följer av andra uppgifter.",
+    "durationUnitHoursTitle": "Omvandla varaktigheten för de markerade uppgifterna till timmar. Sammanfattningsuppgifter, milstolpar och hängmattor lämnas oförändrade: deras varaktighet följer av andra uppgifter.",
+    "durationUnitNoSelection": "Markera först de uppgifter vars varaktighetsenhet du vill omvandla.",
     "calculate": "Beräkna",
     "calculateTitle": "Beräkna CPM (F5)",
     "zoom": "Zoom",
@@ -234,14 +241,16 @@
     "addLayout": "Ny layout",
     "toggleRelations": "Sambandslinjer",
     "relationFindDependents": "Sök beroende projekt…",
-    "relationFindDependentsHint": "Sök i en mapp efter projekt med ett externt samband till denna tidplan."
+    "relationFindDependentsHint": "Sök i en mapp efter projekt med ett externt samband till denna tidplan.",
+    "screenColors_wbsLevel": "Per WBS-nivå"
   },
   "ifc": {
     "title": "IFC-redigerare",
     "generate": "Generera IFC",
     "apply": "Tillämpa",
     "copy": "Kopiera",
-    "lines": "rader"
+    "lines": "rader",
+    "generateFailed": "Det gick inte att generera IFC-kod."
   },
   "projectInfo": {
     "title": "Projektinställningar",
@@ -250,6 +259,10 @@
     "author": "Författare",
     "startDate": "Startdatum",
     "endDate": "Slutdatum",
+    "showContractWeeks": "Visa kontraktsveckor",
+    "contractStartDate": "Kontraktsstartdatum",
+    "followProjectStart": "Följ projektstart",
+    "contractWeeksHint": "Veckan med kontraktsstarten är C1. Numreringen fortsätter över årsskiftet, även i Gantt-utskrift.",
     "defaultWorkRule": "Standarduppgiftstyp",
     "defaultWorkRuleHint": "Uppgifter som står på ”Projektstandard” följer detta val. Uppgifter med en egen uppgiftstyp behåller sitt val.",
     "anchorsFromOpenDocuments": "Hämta ankare från öppna dokument",
@@ -294,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Filen innehåller data från ett annat program. Därför behålls schemat från dess ursprungliga rubrik."
+    },
+    "finish": {
+      "target": "Slutdatumet är ett mål. Appen tvingar inte fram leveransen.",
+      "wizard": "Känner du bara till slutdatumet? Rensa startdatumet. Lägg till uppgifter och samband efter att projektet har skapats och kontrollera senaste start i Projektinställningar.",
+      "empty": "Lägg först till en uppgift med varaktighet. Så länge projektstarten är tom får nya uppgifter tillfälligt det ursprungliga slutdatumet som start.",
+      "noWork": "Lägg till en uppgift eller milstolpe för att kontrollera slutdatumet.",
+      "latest": "Senaste start {{start}}",
+      "use": "Använd startdatumet",
+      "apply": "Med Tillämpa flyttar appen de preliminära uppgiftsdatumen och beräknar om tidsplanen.",
+      "fits": "Möjligt. Beräknat slut {{finish}}.",
+      "late": "För sent. Beräknat slut {{finish}}.",
+      "driver": "Avgörande för leveransen",
+      "basis": "Målsatt datum {{target}} enligt {{calendar}}. Kontrollen använder samma kalendrar som F5 och förskjutningen pga utjämning som redan finns. Resursernas tillgänglighet kontrolleras inte på nytt.",
+      "error": "Inget tillförlitligt resultat. Kontrollera beräkningen med F5, samband och arbetstider.",
+      "conflict": "Kontrollera restriktionen eller sambandet vid {{task}}. Beräkningen kan inte uppfylla det.",
+      "changed": "Tillämpa först de ändrade projektinställningarna för att kontrollera slutdatumet.",
+      "actual": "Den här tidsplanen innehåller framdrift. Kontrollen använder de nuvarande uppgiftsdatumen och behåller det utförda arbetet som det är.",
+      "clear": "Rensa startdatum",
+      "back": "Beräkna baklänges",
+      "check": "Kontrollera slutdatum",
+      "calculated": "Beräknat slut {{finish}}."
     }
   },
   "newProject": {

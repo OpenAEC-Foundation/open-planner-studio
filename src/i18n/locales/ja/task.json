@@ -131,7 +131,7 @@
       "workWindowFinish": "作業枠の終了",
       "workWindowStart": "作業枠の開始",
       "workRule": "タスク種類",
-      "assignmentPlannedUnits": "1日あたりの計画された単位数",
+      "assignmentPlannedUnits": "計画された単位数",
       "assignmentPlannedWork": "計画作業（時間）",
       "assignmentActualWork": "実績作業（時間）",
       "assignmentRemainingWork": "残作業（時間）"
@@ -184,6 +184,7 @@
       "calendarNotFound": "選択したカレンダーは存在しません。",
       "calendarHours": "このタスクのカレンダーには1日あたりの稼働時間がありません。",
       "durationConversionNotExact": "この期間は、このカレンダーでは別の単位に換算できません。",
+      "durationConversionNeedsCalculation": "まずスケジュールを計算してください (F5): 変換はタスクの位置によって異なります。",
       "fixedWorkIsHours": "固定作業のタスクは、常に時間単位を使います。",
       "milestoneRequired": "この項目はマイルストーンにのみ適用されます。",
       "milestoneUnavailable": "サブタスクを持つサマリータスクはマイルストーンにできません。",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "このリソースはすでにタスクに割り当てられています。",
       "assignmentDuplicateId": "この割り当てが複数回出現しています。",
       "assignmentIdentity": "この割り当ては別のリソースのものです。",
-      "assignmentUnits": "1日あたりの単位を 0 より大きい数値で入力してください。",
+      "assignmentUnits": "単位数を 0 より大きい数値で入力してください。",
       "assignmentWork": "残作業を 0 より大きい数値（時間）で入力してください（名前: 時間; …）。",
       "assignmentCurve": "既知の負荷カーブを選んでください。",
       "assignmentCostResource": "コストリソースには金額のみを設定できます。単位数、カーブ、作業は設定できません。",
@@ -343,6 +344,7 @@
     "hours": "時間",
     "invalid": "日数または時間数を入力してください。例：2.5d や 12h",
     "conversionNotExact": "{{value}} はこのカレンダーでは別の単位に換算できません。単位は変更されていません。",
+    "calculateFirst": "まずスケジュールを計算してください (F5): 変換はタスクの位置によって異なります。",
     "unitInfo": "選択した単位はこのタスクに属します。日は稼働日を数え、時間はカレンダー内の作業時間を数えます。別のカレンダーにしても単位や入力した期間は変わりませんが、終了日は変わる場合があります。"
   },
   "dialog": {
@@ -678,6 +680,7 @@
     "sourceMissing": "ソースが読み込まれていません — 更新するには再インポートしてください",
     "pickTaskFirst": "外部関係を追加するには、タスクを1つだけ選択してください。",
     "refreshedToast": "{{refreshed}} 件のアンカーを更新、{{missing}} 件が古い状態",
+    "lastRibbonRefresh": "リボンからの最終更新",
     "noSourcesToast": "更新可能な外部ソースがありません（ファイルパスがありません）。",
     "notAvailableWeb": "ソースファイルの読み込みはデスクトップアプリでのみ可能です。手動フォールバックを使用してください。",
     "source": "ソース",

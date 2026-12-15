@@ -131,7 +131,7 @@
       "workWindowFinish": "工作窗口结束",
       "workWindowStart": "工作窗口开始",
       "workRule": "任务类型",
-      "assignmentPlannedUnits": "每日计划单位",
+      "assignmentPlannedUnits": "计划的单位",
       "assignmentPlannedWork": "计划工时（小时）",
       "assignmentActualWork": "实际工时（小时）",
       "assignmentRemainingWork": "剩余工时（小时）"
@@ -184,6 +184,7 @@
       "calendarNotFound": "所选日历不存在。",
       "calendarHours": "此任务的日历没有每日工作小时数。",
       "durationConversionNotExact": "此工期在此日历中无法换算为另一单位。",
+      "durationConversionNeedsCalculation": "请先计算计划（F5）：转换取决于任务所在位置。",
       "fixedWorkIsHours": "固定工时的任务始终以小时计。",
       "milestoneRequired": "此字段仅适用于里程碑。",
       "milestoneUnavailable": "带子任务的摘要任务无法变为里程碑。",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "此资源已分配给该任务。",
       "assignmentDuplicateId": "此分配出现多次。",
       "assignmentIdentity": "此分配属于另一个资源。",
-      "assignmentUnits": "请以大于 0 的数字输入每日单位。",
+      "assignmentUnits": "请以大于 0 的数字输入单位。",
       "assignmentWork": "请以大于 0 的数字输入剩余工时（小时）（名称: 小时; …）。",
       "assignmentCurve": "请选择已知的负荷曲线。",
       "assignmentCostResource": "成本资源只有金额：没有单位、曲线或工时。",
@@ -343,6 +344,7 @@
     "hours": "小时",
     "invalid": "请输入天数或小时数，例如 2.5d 或 12h。",
     "conversionNotExact": "{{value}} 在此日历中无法换算为另一单位。单位未更改。",
+    "calculateFirst": "请先计算计划（F5）：转换取决于任务所在位置。",
     "unitInfo": "所选单位属于此任务。天数计算工作日；小时数计算日历内的工作小时。更换日历不会改变单位或输入的工期，但可能改变完成日期。"
   },
   "dialog": {
@@ -678,6 +680,7 @@
     "sourceMissing": "源未加载 — 重新导入以刷新",
     "pickTaskFirst": "请选择单个任务以添加外部关系。",
     "refreshedToast": "已刷新 {{refreshed}} 个锚点，{{missing}} 个已过期",
+    "lastRibbonRefresh": "上次通过功能区刷新",
     "noSourcesToast": "没有可刷新的外部源（缺少文件路径）。",
     "notAvailableWeb": "读取源文件仅在桌面应用中可用；请使用手动备用方式。",
     "source": "源",

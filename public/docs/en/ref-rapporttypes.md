@@ -10,7 +10,7 @@ Open the *Report* tab (or press Ctrl+P). For the Gantt chart, on the left is a s
 
 **Export PDF** — makes the PDF. Effect: the result is only a PDF; the app does not send anything to a printer. If the schedule is out of date, the app calculates first. If the calculation gives an error, for example because of a loop in the relations, the button makes no file and shows the error. Where: *Report*, at the bottom of the sidebar or the *Report* column.
 
-**Remembered.** The app keeps all report options on this device, for all your projects. They do not belong to the project file. Only the *Company name in the header* field of the Gantt chart is not kept.
+**Remembered.** The app keeps all report options on this device, for all your projects. They do not belong to the project file. Company, logo and contact details do belong to the project: you change them in *Project settings*.
 
 **Current schedule.** The reports use the last calculation. If the schedule has changed since then, the table reports show at the top *The schedule changed since the last calculation — press Calculate (F5) for current values.* If nothing has ever been calculated it says *Not calculated yet — press Calculate (F5) for dates and float.* If the project is in the view *Dates as recorded*, the reports show the dates from the source file and a strip says so.
 
@@ -61,7 +61,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Show baseline overlay** — Default: off. Effect: a thin bar in the baseline colour below the task bar, only for tasks that are in the active baseline.
 
-**Bar colours** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic* and *By category*, with a *Category field* list for *By category*. Default: *Critical path*. Effect: the report only; your Gantt chart does not change. With *As in the view* the bar colours follow your screen. If the chosen field does not exist in this project, it says *This field does not exist in this project. Work category is used temporarily.*
+**Bar colours** — what the colour of a bar depends on. Choose from *Critical path*, *Per task — automatic*, *By WBS level* and *By category*, with a *Category field* list for *By category*. Default: *Critical path*. Effect: the report only; your Gantt chart does not change. With *As in the view* the bar colours follow your screen. If the chosen field does not exist in this project, it says *This field does not exist in this project. Work category is used temporarily.*
 
 **Dependencies** — Default: on. Effect: draws the relation lines between the bars.
 
@@ -83,13 +83,15 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 ### Header and footer
 
-**Company name in the header** — Default: the company from the project settings. Effect: only the header of the report; what you type over it is not kept.
+**Company**, **Author (from the project)** and **Contact details** — read only, from *Project settings*. Effect: company and author appear in the header. If there are contact details, they appear in two lines on the right of the footer, instead of *Open Planner Studio*. *Edit house style* opens *Project settings*.
 
-**Author (from the project)** — read only.
+**Logo position** — only if the project has a logo. Choice of *Left* and *Right*. Default: *Right*. Effect: on the right the logo sits in the corner of the header, instead of *Open Planner Studio*; on the left it comes before the project name.
+
+**Logo size** — only if the project has a logo. Choice of *Small*, *Medium* and *Large*. Default: *Medium*. Effect: the height of the logo in the header. With *Large* the header grows taller. A wide logo takes at most 40% of the header width.
 
 **Repeat header on each page** — Default: on. Effect: on puts the page header on every page; off only on the first.
 
-**Repeat footer on each page** — Default: on. Effect: on puts the footer (project name, print date and legend) on every page; off only on the last.
+**Repeat footer on each page** is on by default. The project name, print date and legend appear on every page. Turn it off to show the footer only below the last task row. If the timeline spans several sheets side by side, *By WBS level* shows the complete legend on each sheet in that last row.
 
 **Legend** — Default: on. Effect: the legend in the footer.
 
@@ -220,6 +222,8 @@ The schedule rolled up per WBS element: the management overview. Options under *
 **Show activities** — Default: off. Effect: on also shows the leaf tasks themselves under each element.
 
 The columns include *WBS*, *Name*, *Start*, *Finish*, *Baseline start*, *Baseline finish*, *Duration*, *Compl.*, *Δ finish (wd)*, *Min. TF*, *Act.* (number of activities), *Crit.*, *Active* and *Done*. Start and finish of a summary task come from the last calculation. Progress is duration-weighted over the leaf tasks. *Min. TF* and the counts concern the leaf tasks below. The block *Summary* counts *WBS elements* and *Activities*.
+
+**Planned cost** adds up planned hours multiplied by hourly rates and the amounts assigned to cost resources for each work package. Each leaf task counts once, even when only summary tasks are shown. Filter rules determine which leaf tasks contribute. The lower of the filter and report level limits determines which rows you see. A dash means there is no known amount. An asterisk next to an amount or dash means a rate or amount is missing. A dagger (†) means assignment hours could not be calculated, for example when a task is manually scheduled on a non-working day. In both cases the report and PDF show only known costs.
 
 ## Tasks in the table reports
 

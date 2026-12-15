@@ -46,6 +46,7 @@ import { createDefaultTaskTime } from '@/utils/taskDefaults';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { finishDurationProgress } from '@/engine/work/workRuleApply';
+import { newTaskStart } from '@/state/finishAdvice';
 import { localTodayIso } from '@/utils/dateUtils';
 import { ancestorIds } from '@/utils/wbs';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
@@ -135,7 +136,7 @@ function addTasksCore(ctx: McpContext, items: ParsedAddItem[]): MutationOutcome 
   for (const item of items) {
     if (item.patch.customTaskType) ctx.transactions.draft.ensureCustomTaskType(item.patch.customTaskType);
   }
-  const anchor = st.project.startDate || localTodayIso();
+  const anchor = newTaskStart(st) || localTodayIso();
   const bulk: BulkTaskItem[] = items.map((it) => {
     const top = it.patch.top;
     const tp = it.patch.time;

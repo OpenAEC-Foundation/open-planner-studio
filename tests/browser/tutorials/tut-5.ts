@@ -132,7 +132,7 @@ export const TUTORIAL_5: TutorialScript = {
     {
       id: 'tweede-stukadoor',
       do: [
-        { click: { role: 'textbox', name: l('Inzet — Stukadoor', 'Units — Plasterer'), within: props }, double: true },
+        { click: { assignmentUnits: R.plasterer, within: props }, double: true },
         { type: '2' },
         { press: 'Enter' },
       ],

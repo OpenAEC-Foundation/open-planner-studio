@@ -24,13 +24,15 @@ export async function writeViaTemp(fs: AtomicWriteFs, target: string, tmp: strin
 }
 
 export async function writeTextFileAtomic(dir: string, name: string, text: string, tmpSuffix = '.tmp'): Promise<void> {
-  const fs = await import('@tauri-apps/plugin-fs');
   const { join } = await import('@tauri-apps/api/path');
+  await writeTextFileAtomicAt(await join(dir, name), await join(dir, `${name}${tmpSuffix}`), text);
+}
+
+export async function writeTextFileAtomicAt(target: string, tmp: string, text: string): Promise<void> {
+  const fs = await import('@tauri-apps/plugin-fs');
   await writeViaTemp(
     { writeTextFile: (p, t) => fs.writeTextFile(p, t), rename: (a, b) => fs.rename(a, b), remove: p => fs.remove(p) },
-    await join(dir, name),
-    await join(dir, `${name}${tmpSuffix}`),
-    text,
+    target, tmp, text,
   );
 }
 

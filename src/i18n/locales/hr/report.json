@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} stranica",
   "timelineColumns_few": "{{count}} stranice",
   "timelineColumns_other": "{{count}} stranica",
-  "companyPlaceholder": "Naziv tvrtke",
   "fileSuffix": {
     "gantt": "raspored",
     "resourceGantt": "dijagram-resursa",
@@ -50,7 +49,8 @@
     "relationStyle": "Odlučujuća / neodlučujuća ovisnost",
     "categoriesMore_one": "… i još {{count}} kategorija",
     "categoriesMore_few": "… i još {{count}} kategorije",
-    "categoriesMore_other": "… i još {{count}} kategorija"
+    "categoriesMore_other": "… i još {{count}} kategorija",
+    "wbsLevel": "WBS-razina {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -78,6 +78,7 @@
   },
   "variance": {
     "title": "Izvješće o odstupanjima",
+    "withBaseline": "Izvješće o odstupanjima — {{name}}",
     "baselineStart": "Poč. temeljnog plana",
     "baselineFinish": "Završ. temeljnog plana",
     "currentStart": "Trenutačni početak",
@@ -91,6 +92,9 @@
     "status_new": "Novo",
     "status_dropped": "Uklonjeno",
     "noBaseline": "Nema aktivnog temeljnog plana — spremite temeljni plan ili ga postavite kao aktivan.",
+    "projectEndDelta_one": "Datum završetka projekta: {{delta}} radni dan",
+    "projectEndDelta_few": "Datum završetka projekta: {{delta}} radna dana",
+    "projectEndDelta_other": "Datum završetka projekta: {{delta}} radnih dana",
     "total": "Zadaci",
     "lateCount": "Kasni",
     "earlyCount": "Ranije"
@@ -384,7 +388,10 @@
       "elements": "Elementi WBS-a",
       "activitiesLabel": "Zadaci",
       "levelSubtitle": "Zaključno s razinom {{level}}",
-      "empty": "Nema elemenata WBS-a."
+      "empty": "Nema elemenata WBS-a.",
+      "plannedCost": "Planirani trošak",
+      "incompleteCost": "* Standardna tarifa ili iznos nedostaje. Zbrojeni su samo poznati troškovi.",
+      "unavailableHours": "† Sati dodjele nisu se mogli izračunati. Zbrojeni su samo poznati troškovi."
     },
     "progressCurve": {
       "title": "Krivulja napretka",
@@ -643,14 +650,28 @@
       "gridPages_other": "{{count}} stranica: {{cols}} u širinu, {{rows}} u visinu"
     },
     "headerFooter": {
-      "company": "Naziv tvrtke u zaglavlju",
-      "companyHint": "Samo za ovo izvješće. Podaci o projektu ostaju isti.",
+      "company": "Tvrtka",
       "author": "Autor (iz projekta)",
       "repeat": "Na svakoj stranici",
       "summaryEvery": "Zaglavlje i podnožje na svakoj stranici",
       "summaryHeaderOnly": "Zaglavlje na svakoj stranici, podnožje jednom",
       "summaryFooterOnly": "Podnožje na svakoj stranici, zaglavlje jednom",
-      "summaryOnce": "Zaglavlje i podnožje jednom"
+      "summaryOnce": "Zaglavlje i podnožje jednom",
+      "contact": "Kontaktni podaci",
+      "logo": "Logotip",
+      "logoPosition": "Položaj logotipa",
+      "logoPositions": {
+        "left": "Lijevo",
+        "right": "Desno"
+      },
+      "logoSize": "Veličina logotipa",
+      "logoSizes": {
+        "small": "Mali",
+        "medium": "Srednji",
+        "large": "Veliki"
+      },
+      "houseStyleHint": "Tvrtka, logotip i kontaktni podaci dolaze iz projekta.",
+      "editHouseStyle": "Uredi korporativni identitet"
     },
     "export": {
       "button": "Izvezi PDF",

@@ -65,6 +65,7 @@ export interface CPMOptions {
   projectStartDate?: string;
   projectEndDate?: string;
   traceDateDrivers?: boolean;
+  provisionalTaskIds?: ReadonlySet<string>;
 }
 
 export function withEffectiveProjectEndAnchor(options: CPMOptions): CPMOptions {
@@ -843,14 +844,15 @@ export class CPMSolver {
     return date;
   }
 
+  private appliesLevelingDelay(task: Task, hasPredecessors: boolean): boolean {
+    return !!task.levelingDelay || (hasPredecessors && !!task.levelingDelayMinutes);
+  }
+
   private leveledEarlyStart(eng: CalendarEngine, task: Task, start: Date, hasPredecessors: boolean): Date {
-    if (task.levelingDelay) {
-      const shifted = this.shiftByLevelingDelay(eng, task, start, 1);
-      return isElapsedTask(task) ? shifted : this.snapSuccessorEarlyStart(eng, shifted, task);
-    }
-    if (!hasPredecessors || !task.levelingDelayMinutes) return start;
+    if (!this.appliesLevelingDelay(task, hasPredecessors)) return start;
     const shifted = this.shiftByLevelingDelay(eng, task, start, 1);
     if (isElapsedTask(task)) return shifted;
+    if (task.levelingDelay) return this.snapSuccessorEarlyStart(eng, shifted, task);
     return this.levelingDelayMinutesUseElapsedTime(task)
       ? this.snapOnOrAfter(eng, shifted)
       : this.snapSuccessorEarlyStart(eng, shifted, task);
@@ -1008,11 +1010,16 @@ export class CPMSolver {
     const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
     const milestone = isZeroDurationMilestone(predTask);
-    if (boundedSuccessor && seq.type !== 'FINISH_FINISH') {
+    const checkHandoff = this.options.provisionalTaskIds && !boundedSuccessor && predCal !== succCal && this.seqConstraint.has(seq.id)
+      && seq.type === 'FINISH_START' && seq.lagUnit !== 'ELAPSEDTIME' && !lagCal.hasBoundedWorkingTimes();
+    if (checkHandoff || (boundedSuccessor && seq.type !== 'FINISH_FINISH')) {
       const finishSide = seq.type === 'START_FINISH';
       const successorBound = finishSide ? successor.lf : successor.ls;
-      const milestoneBound = milestone ? this.probeCalendarWalk(solveBound) : null;
-      const finishLimit = milestoneBound && milestoneBound < latestFinish ? milestoneBound : latestFinish;
+      const bound = milestone || checkHandoff ? this.probeCalendarWalk(solveBound) : null;
+      const finishLimit = bound && bound < latestFinish ? bound : latestFinish;
+      if (checkHandoff && bound && forwardConstraint(
+        this.relDeps, { es: earlyStart, ef: finishLimit }, predTask, seq, succTask, predCal, succCal, finishMilestone,
+      ) <= successorBound) return bound;
       const deadline = seq.lagUnit === 'ELAPSEDTIME'
         ? new Date(successorBound.getTime() - elapsedMilliseconds(this.resolveElapsedMinutes(seq, predTask)))
         : finishLimit;
@@ -1292,6 +1299,19 @@ export class CPMSolver {
       completedOutOfSequenceEs: this.completedOutOfSequenceEs,
       completedPhysicalPoints: this.completedPhysicalPoints,
     });
+    if (this.options.provisionalTaskIds) {
+      let first: Date | undefined;
+      for (const id of this.options.provisionalTaskIds) {
+        const task = this.tasks.get(id);
+        const late = lateDates.get(id);
+        if (!task || !late) continue;
+        const delayed = this.appliesLevelingDelay(task, !!this.predecessors.get(id)?.length);
+        const anchor = delayed ? this.shiftByLevelingDelay(this.calendarFor(task), task, late.ls, -1) : late.ls;
+        if (!first || anchor < first) first = anchor;
+      }
+      if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
+      if (first) result.latestProjectStart = formatDate(first);
+    }
     if (this.cappedTaskIds.length > 0) result.cappedTaskIds = [...new Set(this.cappedTaskIds)];
     if (externalSuccessorViolations.length > 0) result.externalSuccessorViolations = externalSuccessorViolations;
     if (this.externalLagCalendarFallbackIds.size > 0) {
@@ -2691,7 +2711,7 @@ export class CPMSolver {
       const configuredProjectEnd = parseInstant(dayEndInstant(blocksClock(this.projectCal), this.options.projectEndDate ?? '') ?? this.options.projectEndDate ?? '');
       if (!isNaN(configuredProjectEnd.getTime())) {
         projectEndOpensDay = false;
-        projectEnd = this.snapOnOrBefore(this.projectEngine, configuredProjectEnd);
+        projectEnd = this.options.provisionalTaskIds ? configuredProjectEnd : this.snapOnOrBefore(this.projectEngine, configuredProjectEnd);
         if (this.backwardFloatTrace) this.backwardFloatTrace.projectEndSource = 'useProjectEndDateForFloat';
       }
     }

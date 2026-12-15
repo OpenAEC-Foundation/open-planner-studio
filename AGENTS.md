@@ -669,7 +669,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   task (bugs, odd behaviour, stale text or docs, wishes) gets an entry there, numbered and marked B (confirmed) or
   S (reported only); do not quietly fix it in an unrelated PR. A PR that fixes an entry removes it. Check the file
   before reporting a "new" bug.
-  Each session gets its own block of 50 knownbug numbers; allocations are listed in the Trias wiki.
+  Each session gets its own block of 50 knownbug numbers; the allocations are listed at the top of `knownbugs.md`.
 - **User-visible feature ⇒ guide** in `public/docs/{nl,en}/` plus a manifest entry (recipe
   `docs/recepten/in-app-gids.md`). You write `nl` + `en` (the sources, required), organised by Diátaxis (`kind`:
   `howto`, `uitleg`, `referentie`; the tutorials ship as an extension); the other locales come from the translation
@@ -680,9 +680,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   never edited by hand (`wiki` skill).
 - **Releases**: only via the `release` skill; a `v*` tag is irreversible and rolls out to all users
   (updater + Snap Store). The weekly job on aia09-mp50 runs that skill automatically,
-  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 07:00
-  (owner, 2026-11-07) and has no end time: it continues until done, and only a real blocker stops it
-  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 01:00) and Sunday still apply.
+  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 00:01 Europe/Amsterdam
+  (owner, 2026-12-12) and has no end time: it continues until done, and only a real blocker stops it
+  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 00:01 for releases) and Sunday still apply.
   When you tell a reporter in an issue comment when a fix ships, name the date of the next Monday release,
   checked against today's date (`date`). Green main CI, a green
   last browser run (since Friday 22:00) and the release gates are mandatory. Resume unfinished work for the latest tag before checking for new
@@ -696,6 +696,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
   Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
   around it (2026-11-28); the release script waits for that status before it squashes the release PR.
+  During the release, a temporary required status `ops-release/<uuid>` holds other merges to main.
+  Only the release script clears it. Leave waiting PRs alone. Recovery is in the release reference.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
   (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.

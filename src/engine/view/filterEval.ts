@@ -1,3 +1,4 @@
+import { taskDepths } from '@/utils/wbs';
 import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
@@ -178,6 +179,23 @@ function evaluateActiveDuring(task: Task, value?: string | number | boolean | st
   if (typeof value !== 'string' || typeof value2 !== 'string') return false;
   if (!shownStart(task) || !shownFinish(task)) return false;
   return shownSpanOverlapsDays(task, value, value2);
+}
+
+export function filterLevel(filter: FilterNode | null): number | undefined {
+  const level = filter?.kind === 'group' ? filter.maxWbsLevel : undefined;
+  return level && Number.isSafeInteger(level) && level > 0 ? level : undefined;
+}
+
+export function throughWbsLevel(tasks: readonly Task[], filter: FilterNode | null) {
+  const limit = filterLevel(filter);
+  if (!limit) return () => true;
+  const levels = taskDepths(tasks);
+  return (id: string) => (levels.get(id) ?? 1) <= limit;
+}
+
+export function matchesLeaf(tasks: readonly Task[], filter: FilterNode, ctx: ViewContext) {
+  const inRange = throughWbsLevel(tasks, filter);
+  return (leaf: Task) => inRange(leaf.id) && evaluate(filter, leaf, ctx);
 }
 
 export function evaluate(node: FilterNode, task: Task, ctx: ViewContext): boolean {

@@ -7,10 +7,9 @@ Besluit Ethan, 2026-11-16 (vertalingen elke nacht, alleen werk dat af is).
 - Agent: keuze van wrakko bij het instellen. De stations draaien op Haiku 5.5 (`claude-haiku-5-5`).
 - Tijdzone: **Europe/Amsterdam**. Controleer dat de scheduler deze lokale tijdzone gebruikt.
 - Schedule: `{"type":"fixed_time","timeOfDay":"01:00","weekdays":[1,2,3,4,5,6]}`.
-  Maandag 01:00 is het einde van de weekendstop; die nacht neemt het weekend vanzelf mee, want elke
-  nacht vertaalt alles wat open en af is.
+  De maandagrelease begint om 00:01. Bij een mergepauze wacht de nacht vóór de markering.
 - Geen eindtijd. Loopt een nacht door tot de volgende, dan slaat de volgende over (markering in de skill).
-  De release van maandag wacht tot de nacht van maandag klaar is (release-skill, stap vertalen).
+  Is de nacht al bezig vóór de pauze, dan wacht de release op de nacht.
 - Werkplek: repo `OpenAEC-Foundation/open-planner-studio`; elke nacht een nieuwe losgekoppelde worktree
   vanaf `origin/main`.
 - Besluit 9: alleen de lichte Node-stappen uit
@@ -29,7 +28,7 @@ Geef elk Haiku-station het nachtmandaat, de nachtworktree en toestemming voor zi
 pakketcheck mee. De stations installeren niets. Behoud alle vertaalpoorten.
 Vervalt de nacht (night-guard, main verder vóór de merge, padcontrole), stop dan zonder merge.
 Volg stap 7 voor het label zelf-mergen, groene CI en groene review op de exacte PR-head.
-Merge met --match-head-commit, als origin/main nog gelijk is aan de basis.
+Wacht bij een releasepauze met de PR open. Merge met --match-head-commit als main vrij is en nog gelijk is aan de basis.
 Rapporteer de uitkomst, de aantallen per taal, rode pakketten en het aantal Haiku-runs.
 Meld twee mislukte of vervallen nachten op rij aan wrakko.
 ```

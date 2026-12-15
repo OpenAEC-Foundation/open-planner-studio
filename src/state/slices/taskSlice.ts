@@ -16,6 +16,7 @@ import {
 } from '@/utils/taskDefaults';
 import { sameValue } from '@/utils/sameValue';
 import { generateId } from '@/utils/id';
+import { newTaskStart, rememberProvisionalStart } from '../finishAdvice';
 import { parseDate, localTodayIso } from '@/utils/dateUtils';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -672,7 +673,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
 
 
-      const now = s.project.startDate || localTodayIso();
+      const now = newTaskStart(s) || localTodayIso();
       const effectiveNewTaskCalendar = resolveCalendar(partial.calendarId, s.calendars, s.calendar);
       const initialTime = mergeTaskTime(createDefaultTaskTime(
         now,
@@ -688,6 +689,7 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       const madeHours = settleNewTaskMeasure(task, s.project, partial.time?.durationUnit !== undefined, effHoursPerDay(effectiveNewTaskCalendar));
       seedNewHourTaskFinish(task, madeHours ? undefined : partial.time, effectiveNewTaskCalendar);
       Object.assign(task, normalizeTaskDates(task, s));
+      rememberProvisionalStart(s, task, partial.time?.scheduleStart);
       if (partial.workRule !== undefined) setTaskTypesVisible(s, true);
 
       if (anchorTask) {
@@ -1185,13 +1187,13 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
       }
 
 
-      const startDate = s.project.startDate || localTodayIso();
+      const startDate = newTaskStart(s) || localTodayIso();
 
       for (const tt of template.tasks) {
         const id = idMap.get(tt.id)!;
         const parent = tt.parentId ? idMap.get(tt.parentId)! : parentId;
         if (tt.parentId === null) newRootId = id;
-        s.tasks.push(normalizeTaskDates({
+        const task = normalizeTaskDates({
           id,
           name: tt.name,
           description: tt.description,
@@ -1204,7 +1206,9 @@ export const createTaskSlice: AppSliceFactory<TaskSlice> = (runtime) => (set, ge
           childIds: template.tasks.filter(c => c.parentId === tt.id).map(c => idMap.get(c.id)!),
           time: createDefaultTaskTime(startDate, tt.isMilestone ? 0 : tt.durationDays, 'days'),
           resourceIds: [],
-        }, s));
+        }, s);
+        rememberProvisionalStart(s, task);
+        s.tasks.push(task);
       }
       if (parentId && newRootId) {
         const parent = s.tasks.find(t => t.id === parentId);

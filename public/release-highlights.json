@@ -1,8 +1,999 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-07T21:23:37.367Z",
+  "generated": "2026-12-14T15:25:10.888Z",
   "releases": [
+    {
+      "version": "2026.50.1",
+      "tag": "v2026.50.1",
+      "stats": {
+        "daysSincePrevious": 7,
+        "commitsSincePrevious": 416,
+        "addedCodeLines": 18216
+      },
+      "highlights": {
+        "nl": {
+          "primary": {
+            "category": "VARIANTEN",
+            "title": "Probeer een variant van je planning",
+            "description": "Werk in een losse kopie en maak die na een volledige reservekopie de hoofdplanning.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANNING",
+              "title": "Terugrekenen vanaf de einddatum",
+              "description": "De app stelt een startdatum voor en toetst je planning aan de opleverdatum.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPPORTEN",
+              "title": "Je huisstijl op rapporten",
+              "description": "Stel je logo en contactgegevens één keer in; nieuwe projecten tonen ze in het Gantt-rapport.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Contractweken en WBS-niveaus",
+              "description": "Toon contractweken onder de kalenderweken en kleur balken per WBS-niveau.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABEL",
+              "title": "Rijen plakken uit Excel",
+              "description": "Plak rijen op de regel Nieuwe taak en maak in één keer taken aan.",
+              "icon": "import"
+            }
+          ]
+        },
+        "en": {
+          "primary": {
+            "category": "VARIANTS",
+            "title": "Try a schedule variant",
+            "description": "Work in an independent copy and make it the main schedule after a full backup.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "SCHEDULING",
+              "title": "Work back from the end date",
+              "description": "The app proposes a start date and checks your schedule against the delivery date.",
+              "icon": "relations"
+            },
+            {
+              "category": "REPORTS",
+              "title": "Your house style on reports",
+              "description": "Set your logo and contact details once; new projects show them in the Gantt report.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Contract weeks and WBS levels",
+              "description": "Show contract weeks below the calendar weeks and colour bars by WBS level.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABLE",
+              "title": "Paste rows from Excel",
+              "description": "Paste rows on the New task row to create tasks in one go.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fr": {
+          "primary": {
+            "category": "VARIANTES",
+            "title": "Essayez une variante du planning",
+            "description": "Travaillez dans une copie indépendante, puis faites-en le planning principal après une sauvegarde complète.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANIFICATION",
+              "title": "Planifiez à rebours depuis la date de fin",
+              "description": "L’application propose une date de début et vérifie votre planning par rapport à la livraison.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPPORTS",
+              "title": "Votre charte graphique dans les rapports",
+              "description": "Définissez une fois logo et coordonnées ; les nouveaux projets les affichent dans le rapport Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Semaines contractuelles et niveaux WBS",
+              "description": "Affichez les semaines contractuelles sous les semaines civiles et colorez les barres par niveau WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABLEAU",
+              "title": "Collez des lignes depuis Excel",
+              "description": "Collez des lignes sur la ligne Nouvelle tâche pour créer des tâches d’un coup.",
+              "icon": "import"
+            }
+          ]
+        },
+        "de": {
+          "primary": {
+            "category": "VARIANTEN",
+            "title": "Eine Planvariante ausprobieren",
+            "description": "Arbeiten Sie in einer eigenständigen Kopie und machen Sie sie nach einer vollständigen Sicherung zum Hauptplan.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANUNG",
+              "title": "Vom Endtermin rückwärts rechnen",
+              "description": "Die App schlägt einen Starttermin vor und prüft Ihren Plan gegen den Liefertermin.",
+              "icon": "relations"
+            },
+            {
+              "category": "BERICHTE",
+              "title": "Ihr Corporate Design in Berichten",
+              "description": "Logo und Kontaktdaten einmal festlegen; neue Projekte zeigen sie im Gantt-Bericht.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Vertragswochen und PSP-Ebenen",
+              "description": "Vertragswochen unter den Kalenderwochen anzeigen und Balken nach PSP-Ebene färben.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELLE",
+              "title": "Zeilen aus Excel einfügen",
+              "description": "Zeilen in der Zeile Neuer Vorgang einfügen und so Vorgänge auf einmal anlegen.",
+              "icon": "import"
+            }
+          ]
+        },
+        "es": {
+          "primary": {
+            "category": "VARIANTES",
+            "title": "Pruebe una variante del plan",
+            "description": "Trabaje en una copia independiente y conviértala en el plan principal tras una copia de seguridad completa.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANIFICACIÓN",
+              "title": "Calcule hacia atrás desde la fecha de fin",
+              "description": "La aplicación propone una fecha de inicio y comprueba su plan frente a la entrega.",
+              "icon": "relations"
+            },
+            {
+              "category": "INFORMES",
+              "title": "Su identidad corporativa en los informes",
+              "description": "Defina una vez el logotipo y los datos de contacto; los proyectos nuevos los muestran en el informe Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Semanas de contrato y niveles de WBS",
+              "description": "Muestre semanas de contrato bajo las semanas del calendario y coloree las barras por nivel de WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABLA",
+              "title": "Pegue filas desde Excel",
+              "description": "Pegue filas en la fila Nueva tarea para crear tareas de una vez.",
+              "icon": "import"
+            }
+          ]
+        },
+        "zh": {
+          "primary": {
+            "category": "方案",
+            "title": "尝试计划变体",
+            "description": "在独立副本中工作，完整备份后再将其设为主计划。",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "计划",
+              "title": "从结束日期倒排",
+              "description": "应用会建议开始日期，并按交付日期检查你的计划。",
+              "icon": "relations"
+            },
+            {
+              "category": "报表",
+              "title": "报表使用你的企业形象",
+              "description": "只需设置一次徽标和联系方式，新项目会在甘特图报表中显示。",
+              "icon": "examples"
+            },
+            {
+              "category": "甘特图",
+              "title": "合同周和 WBS 层级",
+              "description": "在日历周下方显示合同周，并按 WBS 层级为横道着色。",
+              "icon": "tasks"
+            },
+            {
+              "category": "表格",
+              "title": "从 Excel 粘贴行",
+              "description": "在“新任务”行粘贴多行，一次创建多个任务。",
+              "icon": "import"
+            }
+          ]
+        },
+        "it": {
+          "primary": {
+            "category": "VARIANTI",
+            "title": "Provare una variante del piano",
+            "description": "Lavorare in una copia indipendente e renderla il piano principale dopo un backup completo.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PIANIFICAZIONE",
+              "title": "Calcolare a ritroso dalla data di fine",
+              "description": "L’app propone una data di inizio e verifica il piano rispetto alla consegna.",
+              "icon": "relations"
+            },
+            {
+              "category": "REPORT",
+              "title": "La propria identità visiva nei report",
+              "description": "Logo e contatti impostati una volta sola; i nuovi progetti li mostrano nel report Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Settimane contrattuali e livelli WBS",
+              "description": "Settimane contrattuali sotto quelle di calendario e barre colorate per livello WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELLA",
+              "title": "Incollare righe da Excel",
+              "description": "Incollare righe sulla riga Nuova attività per creare attività in un colpo solo.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pt": {
+          "primary": {
+            "category": "VARIANTES",
+            "title": "Experimente uma variante do plano",
+            "description": "Trabalhe numa cópia independente e torne-a o plano principal após uma cópia de segurança completa.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANEAMENTO",
+              "title": "Calcule para trás a partir da data de fim",
+              "description": "A aplicação propõe uma data de início e verifica o plano face à entrega.",
+              "icon": "relations"
+            },
+            {
+              "category": "RELATÓRIOS",
+              "title": "A sua imagem nos relatórios",
+              "description": "Defina uma vez o logótipo e os contactos; os novos projetos mostram-nos no relatório Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Semanas contratuais e níveis WBS",
+              "description": "Mostre semanas contratuais sob as semanas do calendário e cores de barra por nível WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELA",
+              "title": "Cole linhas do Excel",
+              "description": "Cole linhas na linha Nova tarefa para criar tarefas de uma vez.",
+              "icon": "import"
+            }
+          ]
+        },
+        "pl": {
+          "primary": {
+            "category": "WARIANTY",
+            "title": "Wypróbuj wariant harmonogramu",
+            "description": "Pracuj w niezależnej kopii i po pełnej kopii zapasowej ustaw ją jako harmonogram główny.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANOWANIE",
+              "title": "Licz wstecz od daty końca",
+              "description": "Aplikacja proponuje datę startu i sprawdza harmonogram względem terminu oddania.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPORTY",
+              "title": "Twoja identyfikacja wizualna w raportach",
+              "description": "Ustaw logo i dane kontaktowe raz; nowe projekty pokazują je w raporcie Gantta.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Tygodnie umowne i poziomy WBS",
+              "description": "Pokaż tygodnie umowne pod tygodniami kalendarzowymi i koloruj paski według poziomu WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELA",
+              "title": "Wklej wiersze z Excela",
+              "description": "Wklej wiersze w wierszu Nowe zadanie, aby utworzyć zadania za jednym razem.",
+              "icon": "import"
+            }
+          ]
+        },
+        "tr": {
+          "primary": {
+            "category": "VARYANTLAR",
+            "title": "Bir plan varyantı deneyin",
+            "description": "Bağımsız bir kopyada çalışın, tam yedekten sonra onu ana plan yapın.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANLAMA",
+              "title": "Bitiş tarihinden geriye hesaplayın",
+              "description": "Uygulama bir başlangıç tarihi önerir ve planınızı teslim tarihine göre kontrol eder.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPORLAR",
+              "title": "Raporlarda kurumsal kimliğiniz",
+              "description": "Logo ve iletişim bilgilerini bir kez ayarlayın; yeni projeler bunları Gantt raporunda gösterir.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Sözleşme haftaları ve WBS düzeyleri",
+              "description": "Takvim haftalarının altında sözleşme haftalarını gösterin, çubukları WBS düzeyine göre renklendirin.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABLO",
+              "title": "Excel'den satır yapıştırın",
+              "description": "Yeni görev satırına satırlar yapıştırarak görevleri tek seferde oluşturun.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ar": {
+          "primary": {
+            "category": "البدائل",
+            "title": "جرّب بديلًا للجدول",
+            "description": "اعمل في نسخة مستقلة، ثم اجعلها الجدول الرئيسي بعد نسخة احتياطية كاملة.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "الجدولة",
+              "title": "احسب عكسيًا من تاريخ النهاية",
+              "description": "يقترح التطبيق تاريخ بدء ويتحقق من جدولك مقابل موعد التسليم.",
+              "icon": "relations"
+            },
+            {
+              "category": "التقارير",
+              "title": "هويتك المؤسسية في التقارير",
+              "description": "اضبط الشعار وبيانات الاتصال مرة واحدة، وستعرضها المشاريع الجديدة في تقرير جانت.",
+              "icon": "examples"
+            },
+            {
+              "category": "جانت",
+              "title": "أسابيع العقد ومستويات WBS",
+              "description": "اعرض أسابيع العقد تحت أسابيع التقويم ولوّن الأشرطة حسب مستوى WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "الجدول",
+              "title": "الصق صفوفًا من Excel",
+              "description": "الصق صفوفًا في سطر «مهمة جديدة» لإنشاء المهام دفعة واحدة.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ja": {
+          "primary": {
+            "category": "バリアント",
+            "title": "スケジュールのバリアントを試す",
+            "description": "独立したコピーで作業し、完全なバックアップの後にメインのスケジュールにできます。",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "スケジュール",
+              "title": "終了日から逆算",
+              "description": "開始日を提案し、引き渡し日に対してスケジュールを確認します。",
+              "icon": "relations"
+            },
+            {
+              "category": "レポート",
+              "title": "レポートに自社のスタイルを",
+              "description": "ロゴと連絡先を一度設定すれば、新しいプロジェクトのガントレポートに表示されます。",
+              "icon": "examples"
+            },
+            {
+              "category": "ガント",
+              "title": "契約週と WBS レベル",
+              "description": "暦週の下に契約週を表示し、WBS レベルごとにバーを色分けします。",
+              "icon": "tasks"
+            },
+            {
+              "category": "テーブル",
+              "title": "Excel から行を貼り付け",
+              "description": "「新しいタスク」行に行を貼り付けて、タスクを一度に作成します。",
+              "icon": "import"
+            }
+          ]
+        },
+        "ko": {
+          "primary": {
+            "category": "변형",
+            "title": "일정 변형 시도",
+            "description": "독립된 복사본에서 작업하고, 전체 백업 후 기본 일정으로 바꿉니다.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "일정",
+              "title": "종료일부터 역산",
+              "description": "앱이 시작일을 제안하고 납기에 맞춰 일정을 확인합니다.",
+              "icon": "relations"
+            },
+            {
+              "category": "보고서",
+              "title": "보고서에 회사 스타일 적용",
+              "description": "로고와 연락처를 한 번 설정하면 새 프로젝트의 간트 보고서에 표시됩니다.",
+              "icon": "examples"
+            },
+            {
+              "category": "간트",
+              "title": "계약 주차와 WBS 수준",
+              "description": "달력 주 아래에 계약 주차를 표시하고 WBS 수준별로 막대에 색을 입힙니다.",
+              "icon": "tasks"
+            },
+            {
+              "category": "표",
+              "title": "Excel에서 행 붙여넣기",
+              "description": "새 작업 행에 여러 행을 붙여넣어 작업을 한 번에 만듭니다.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fa": {
+          "primary": {
+            "category": "گونه‌ها",
+            "title": "یک گونهٔ دیگر از برنامه را بیازمایید",
+            "description": "در یک نسخهٔ مستقل کار کنید و پس از پشتیبان کامل، آن را برنامهٔ اصلی کنید.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "زمان‌بندی",
+              "title": "محاسبهٔ معکوس از تاریخ پایان",
+              "description": "برنامه تاریخ شروعی پیشنهاد می‌کند و زمان‌بندی شما را با موعد تحویل می‌سنجد.",
+              "icon": "relations"
+            },
+            {
+              "category": "گزارش‌ها",
+              "title": "هویت سازمانی شما در گزارش‌ها",
+              "description": "لوگو و اطلاعات تماس را یک بار تنظیم کنید؛ پروژه‌های تازه آن‌ها را در گزارش گانت نشان می‌دهند.",
+              "icon": "examples"
+            },
+            {
+              "category": "گانت",
+              "title": "هفته‌های قرارداد و سطوح WBS",
+              "description": "هفته‌های قرارداد را زیر هفته‌های تقویم نشان دهید و میله‌ها را بر پایهٔ سطح WBS رنگ کنید.",
+              "icon": "tasks"
+            },
+            {
+              "category": "جدول",
+              "title": "چسباندن ردیف‌ها از Excel",
+              "description": "ردیف‌ها را در سطر «وظیفهٔ جدید» بچسبانید تا وظایف یک‌جا ساخته شوند.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ru": {
+          "primary": {
+            "category": "ВАРИАНТЫ",
+            "title": "Попробуйте вариант графика",
+            "description": "Работайте в независимой копии и сделайте её основным графиком после полной резервной копии.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "ПЛАНИРОВАНИЕ",
+              "title": "Обратный расчёт от даты окончания",
+              "description": "Приложение предлагает дату начала и проверяет график относительно срока сдачи.",
+              "icon": "relations"
+            },
+            {
+              "category": "ОТЧЁТЫ",
+              "title": "Фирменный стиль в отчётах",
+              "description": "Задайте логотип и контакты один раз — новые проекты покажут их в отчёте Ганта.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Недели контракта и уровни WBS",
+              "description": "Показывайте недели контракта под календарными неделями и окрашивайте полосы по уровню WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ТАБЛИЦА",
+              "title": "Вставка строк из Excel",
+              "description": "Вставьте строки в строку «Новая задача», чтобы создать задачи за один раз.",
+              "icon": "import"
+            }
+          ]
+        },
+        "uk": {
+          "primary": {
+            "category": "ВАРІАНТИ",
+            "title": "Спробуйте варіант графіка",
+            "description": "Працюйте в незалежній копії й зробіть її основним графіком після повної резервної копії.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "ПЛАНУВАННЯ",
+              "title": "Зворотний розрахунок від дати завершення",
+              "description": "Застосунок пропонує дату початку й перевіряє графік щодо терміну здачі.",
+              "icon": "relations"
+            },
+            {
+              "category": "ЗВІТИ",
+              "title": "Фірмовий стиль у звітах",
+              "description": "Задайте логотип і контакти один раз — нові проєкти покажуть їх у звіті Ганта.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Тижні контракту та рівні WBS",
+              "description": "Показуйте тижні контракту під календарними тижнями й фарбуйте смуги за рівнем WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ТАБЛИЦЯ",
+              "title": "Вставлення рядків з Excel",
+              "description": "Вставте рядки в рядок «Нова задача», щоб створити задачі за один раз.",
+              "icon": "import"
+            }
+          ]
+        },
+        "cs": {
+          "primary": {
+            "category": "VARIANTY",
+            "title": "Vyzkoušejte variantu harmonogramu",
+            "description": "Pracujte v nezávislé kopii a po úplné záloze z ní udělejte hlavní harmonogram.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLÁNOVÁNÍ",
+              "title": "Zpětný výpočet od data konce",
+              "description": "Aplikace navrhne datum zahájení a ověří harmonogram vůči termínu předání.",
+              "icon": "relations"
+            },
+            {
+              "category": "SESTAVY",
+              "title": "Vaše firemní identita v sestavách",
+              "description": "Logo a kontakty nastavíte jednou; nové projekty je ukážou v sestavě Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Smluvní týdny a úrovně WBS",
+              "description": "Zobrazte smluvní týdny pod kalendářními a obarvěte pruhy podle úrovně WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABULKA",
+              "title": "Vložení řádků z Excelu",
+              "description": "Vložte řádky do řádku Nový úkol a vytvořte úkoly najednou.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sk": {
+          "primary": {
+            "category": "VARIANTY",
+            "title": "Vyskúšajte variant harmonogramu",
+            "description": "Pracujte v nezávislej kópii a po úplnej zálohe z nej urobte hlavný harmonogram.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLÁNOVANIE",
+              "title": "Spätný výpočet od dátumu konca",
+              "description": "Aplikácia navrhne dátum začiatku a overí harmonogram voči termínu odovzdania.",
+              "icon": "relations"
+            },
+            {
+              "category": "ZOSTAVY",
+              "title": "Vaša firemná identita v zostavách",
+              "description": "Logo a kontakty nastavíte raz; nové projekty ich ukážu v zostave Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Zmluvné týždne a úrovne WBS",
+              "description": "Zobrazte zmluvné týždne pod kalendárnymi a zafarbite pruhy podľa úrovne WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABUĽKA",
+              "title": "Vloženie riadkov z Excelu",
+              "description": "Vložte riadky do riadka Nová úloha a vytvorte úlohy naraz.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sr": {
+          "primary": {
+            "category": "ВАРИЈАНТЕ",
+            "title": "Испробајте варијанту плана",
+            "description": "Радите у независној копији и после пуне резервне копије учините је главним планом.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "ПЛАНИРАЊЕ",
+              "title": "Обрнути прорачун од датума завршетка",
+              "description": "Апликација предлаже датум почетка и проверава план у односу на рок предаје.",
+              "icon": "relations"
+            },
+            {
+              "category": "ИЗВЕШТАЈИ",
+              "title": "Ваш визуелни идентитет у извештајима",
+              "description": "Лого и контакте подесите једном; нови пројекти их приказују у Гант извештају.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Уговорне недеље и нивои WBS",
+              "description": "Прикажите уговорне недеље испод календарских и обојите траке по нивоу WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ТАБЕЛА",
+              "title": "Налепите редове из Excel-а",
+              "description": "Налепите редове у ред „Нови задатак“ и направите задатке одједном.",
+              "icon": "import"
+            }
+          ]
+        },
+        "hr": {
+          "primary": {
+            "category": "VARIJANTE",
+            "title": "Isprobajte varijantu plana",
+            "description": "Radite u neovisnoj kopiji i nakon potpune sigurnosne kopije učinite je glavnim planom.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANIRANJE",
+              "title": "Obrnuti izračun od datuma završetka",
+              "description": "Aplikacija predlaže datum početka i provjerava plan prema roku predaje.",
+              "icon": "relations"
+            },
+            {
+              "category": "IZVJEŠTAJI",
+              "title": "Vaš vizualni identitet u izvještajima",
+              "description": "Logotip i kontakte postavite jednom; novi projekti ih prikazuju u Gantt izvještaju.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Ugovorni tjedni i razine WBS-a",
+              "description": "Prikažite ugovorne tjedne ispod kalendarskih i obojite trake po razini WBS-a.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABLICA",
+              "title": "Zalijepite retke iz Excela",
+              "description": "Zalijepite retke u redak Novi zadatak i stvorite zadatke odjednom.",
+              "icon": "import"
+            }
+          ]
+        },
+        "bg": {
+          "primary": {
+            "category": "ВАРИАНТИ",
+            "title": "Изпробвайте вариант на графика",
+            "description": "Работете в независимо копие и след пълно резервно копие го направете основен график.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "ПЛАНИРАНЕ",
+              "title": "Обратно изчисление от крайната дата",
+              "description": "Приложението предлага начална дата и проверява графика спрямо срока за предаване.",
+              "icon": "relations"
+            },
+            {
+              "category": "ОТЧЕТИ",
+              "title": "Вашият фирмен стил в отчетите",
+              "description": "Задайте лого и контакти веднъж; новите проекти ги показват в отчета на Гант.",
+              "icon": "examples"
+            },
+            {
+              "category": "ГАНТ",
+              "title": "Договорни седмици и нива на WBS",
+              "description": "Показвайте договорни седмици под календарните и оцветявайте лентите по ниво на WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ТАБЛИЦА",
+              "title": "Поставяне на редове от Excel",
+              "description": "Поставете редове в реда „Нова задача“ и създайте задачи наведнъж.",
+              "icon": "import"
+            }
+          ]
+        },
+        "hu": {
+          "primary": {
+            "category": "VÁLTOZATOK",
+            "title": "Próbáljon ki egy ütemterv-változatot",
+            "description": "Dolgozzon egy önálló másolatban, és teljes biztonsági mentés után tegye fő ütemtervvé.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "ÜTEMEZÉS",
+              "title": "Visszafelé számolás a befejezéstől",
+              "description": "Az alkalmazás kezdési dátumot javasol, és az átadási határidőhöz méri az ütemtervet.",
+              "icon": "relations"
+            },
+            {
+              "category": "JELENTÉSEK",
+              "title": "Arculata a jelentésekben",
+              "description": "Állítsa be egyszer a logót és az elérhetőségeket; az új projektek a Gantt-jelentésben mutatják.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Szerződéses hetek és WBS-szintek",
+              "description": "Szerződéses hetek a naptári hetek alatt, és WBS-szint szerint színezett sávok.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TÁBLÁZAT",
+              "title": "Sorok beillesztése Excelből",
+              "description": "Illesszen be sorokat az Új feladat sorba, és hozzon létre feladatokat egyszerre.",
+              "icon": "import"
+            }
+          ]
+        },
+        "ro": {
+          "primary": {
+            "category": "VARIANTE",
+            "title": "Încercați o variantă a planului",
+            "description": "Lucrați într-o copie independentă și faceți-o planul principal după o copie de rezervă completă.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANIFICARE",
+              "title": "Calcul invers de la data de final",
+              "description": "Aplicația propune o dată de început și verifică planul față de termenul de predare.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPOARTE",
+              "title": "Identitatea firmei în rapoarte",
+              "description": "Setați o dată sigla și datele de contact; proiectele noi le afișează în raportul Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Săptămâni contractuale și niveluri WBS",
+              "description": "Afișați săptămânile contractuale sub cele calendaristice și colorați barele după nivelul WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABEL",
+              "title": "Lipiți rânduri din Excel",
+              "description": "Lipiți rânduri pe rândul Sarcină nouă pentru a crea sarcini dintr-odată.",
+              "icon": "import"
+            }
+          ]
+        },
+        "sv": {
+          "primary": {
+            "category": "VARIANTER",
+            "title": "Prova en planvariant",
+            "description": "Arbeta i en fristående kopia och gör den till huvudplan efter en fullständig säkerhetskopia.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANERING",
+              "title": "Räkna bakåt från slutdatum",
+              "description": "Appen föreslår ett startdatum och kontrollerar planen mot leveransdatumet.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPPORTER",
+              "title": "Din grafiska profil i rapporter",
+              "description": "Ange logotyp och kontaktuppgifter en gång; nya projekt visar dem i Gantt-rapporten.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Kontraktsveckor och WBS-nivåer",
+              "description": "Visa kontraktsveckor under kalenderveckorna och färga staplar efter WBS-nivå.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELL",
+              "title": "Klistra in rader från Excel",
+              "description": "Klistra in rader på raden Ny aktivitet och skapa aktiviteter på en gång.",
+              "icon": "import"
+            }
+          ]
+        },
+        "nb": {
+          "primary": {
+            "category": "VARIANTER",
+            "title": "Prøv en planvariant",
+            "description": "Arbeid i en frittstående kopi og gjør den til hovedplan etter en fullstendig sikkerhetskopi.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANLEGGING",
+              "title": "Regn bakover fra sluttdatoen",
+              "description": "Appen foreslår en startdato og kontrollerer planen mot leveringsdatoen.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPPORTER",
+              "title": "Din profil i rapportene",
+              "description": "Angi logo og kontaktinformasjon én gang; nye prosjekter viser dem i Gantt-rapporten.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Kontraktsuker og WBS-nivåer",
+              "description": "Vis kontraktsuker under kalenderukene og farg stolper etter WBS-nivå.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABELL",
+              "title": "Lim inn rader fra Excel",
+              "description": "Lim inn rader på raden Ny oppgave og opprett oppgaver på én gang.",
+              "icon": "import"
+            }
+          ]
+        },
+        "da": {
+          "primary": {
+            "category": "VARIANTER",
+            "title": "Prøv en planvariant",
+            "description": "Arbejd i en selvstændig kopi, og gør den til hovedplan efter en fuld sikkerhedskopi.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "PLANLÆGNING",
+              "title": "Regn baglæns fra slutdatoen",
+              "description": "Appen foreslår en startdato og kontrollerer planen mod afleveringsdatoen.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPPORTER",
+              "title": "Din visuelle identitet i rapporter",
+              "description": "Angiv logo og kontaktoplysninger én gang; nye projekter viser dem i Gantt-rapporten.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Kontraktuger og WBS-niveauer",
+              "description": "Vis kontraktuger under kalenderugerne, og farv bjælker efter WBS-niveau.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TABEL",
+              "title": "Indsæt rækker fra Excel",
+              "description": "Indsæt rækker på rækken Ny opgave, og opret opgaver på én gang.",
+              "icon": "import"
+            }
+          ]
+        },
+        "fi": {
+          "primary": {
+            "category": "VAIHTOEHDOT",
+            "title": "Kokeile aikatauluvaihtoehtoa",
+            "description": "Työskentele erillisessä kopiossa ja tee siitä pääaikataulu täydellisen varmuuskopion jälkeen.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "AIKATAULUTUS",
+              "title": "Laske taaksepäin päättymispäivästä",
+              "description": "Sovellus ehdottaa aloituspäivää ja tarkistaa aikataulun luovutuspäivää vasten.",
+              "icon": "relations"
+            },
+            {
+              "category": "RAPORTIT",
+              "title": "Oma ilme raporteissa",
+              "description": "Aseta logo ja yhteystiedot kerran; uudet projektit näyttävät ne Gantt-raportissa.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "Sopimusviikot ja WBS-tasot",
+              "description": "Näytä sopimusviikot kalenteriviikkojen alla ja väritä palkit WBS-tason mukaan.",
+              "icon": "tasks"
+            },
+            {
+              "category": "TAULUKKO",
+              "title": "Liitä rivejä Excelistä",
+              "description": "Liitä rivejä Uusi tehtävä -riville ja luo tehtävät kerralla.",
+              "icon": "import"
+            }
+          ]
+        },
+        "lo": {
+          "primary": {
+            "category": "ທາງເລືອກ",
+            "title": "ລອງແຜນທາງເລືອກ",
+            "description": "ເຮັດວຽກໃນສຳເນົາແຍກຕ່າງຫາກ ແລະ ຕັ້ງເປັນແຜນຫຼັກຫຼັງຈາກສຳຮອງຂໍ້ມູນຄົບຖ້ວນ.",
+            "icon": "tasks",
+            "docsId": "howto-meerdere-projecten"
+          },
+          "secondary": [
+            {
+              "category": "ການວາງແຜນ",
+              "title": "ຄິດໄລ່ຍ້ອນຫຼັງຈາກວັນສິ້ນສຸດ",
+              "description": "ແອັບສະເໜີວັນເລີ່ມຕົ້ນ ແລະ ກວດແຜນຂອງທ່ານທຽບກັບວັນສົ່ງມອບ.",
+              "icon": "relations"
+            },
+            {
+              "category": "ລາຍງານ",
+              "title": "ເອກະລັກຂອງບໍລິສັດໃນລາຍງານ",
+              "description": "ຕັ້ງໂລໂກ້ ແລະ ຂໍ້ມູນຕິດຕໍ່ຄັ້ງດຽວ; ໂຄງການໃໝ່ຈະສະແດງໃນລາຍງານ Gantt.",
+              "icon": "examples"
+            },
+            {
+              "category": "GANTT",
+              "title": "ອາທິດຕາມສັນຍາ ແລະ ລະດັບ WBS",
+              "description": "ສະແດງອາທິດຕາມສັນຍາໃຕ້ອາທິດປະຕິທິນ ແລະ ໃສ່ສີແຖບຕາມລະດັບ WBS.",
+              "icon": "tasks"
+            },
+            {
+              "category": "ຕາຕະລາງ",
+              "title": "ວາງແຖວຈາກ Excel",
+              "description": "ວາງແຖວໃສ່ແຖວ ວຽກໃໝ່ ເພື່ອສ້າງວຽກໃນຄັ້ງດຽວ.",
+              "icon": "import"
+            }
+          ]
+        }
+      }
+    },
     {
       "version": "2026.50.0",
       "tag": "v2026.50.0",

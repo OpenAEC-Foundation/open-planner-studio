@@ -28,6 +28,8 @@ The exported file does contain your schedule: tasks, relations, calendars, resou
 
 **Saving a repaired schedule.** If the file had two tasks with the same GlobalId or a task under two parents when it was opened, the app repairs that only in the schedule you see. If the original file does not prove where your change lands in the model, the app does not write the IFC file and offers *Save planning separately*: after the question *Export without building model?* the complete schedule goes to a file of its own and the IFC file with the building model stays unchanged.
 
+**Working while the app still checks the file.** The app shows the schedule as soon as it has read it and finishes checking the file in the background. You can start working right away: edits, *Undo* and F5 from that time stay, also in a copy of the tab, and *Save* to the file remains possible. If the check reads part of the file differently than at first and your change touches exactly that part, your change stays, but saving to this file is not possible; a message says so. Use *Save As* to keep only the schedule in a new file.
+
 **An MCP client is connected.** If you switch the setting while an MCP client is connected, have it refresh its tool list or reconnect; otherwise it may still use the old description of the export.
 
 **Links from another program.** If another program linked a task to building elements, the *Properties* panel shows how many (see [Task dialog and properties panel](docs://ref-taak-eigenschappen)).

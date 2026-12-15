@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand';
 import type { AppState } from '../appStore';
 import type { SettingId } from '@/utils/settingIds';
+import type { HouseStyle } from '@/utils/houseStyle';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 
 /**
@@ -342,6 +343,7 @@ export type NotificationMessageKey =
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
+  | 'notifications.recoverySavedAfter'
   | 'notifications.recoveryRestoreFailed'
   // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen
   // faalde) zet het bewaren deze sessie uit.
@@ -899,6 +901,7 @@ export interface UIState {
   /** persisted (`ops-feedbackEmail`) — het optionele e-mailadres uit de feedbackdialoog, onthouden na
    *  een geslaagde melding. Geen paneelinstelling: het hoort bij het formulier zelf. */
   feedbackEmail: string;
+  houseStyle: HouseStyle;
   /** Session — het bewaarde feedbackconcept (soort, tekst, e-mail, screenshot + annotaties). Blijft
    *  staan na Esc/Annuleren/sluiten; leeg na een geslaagde verzending of *Leegmaken*. Bewust niet in
    *  het document en niet in localStorage. */
@@ -977,6 +980,7 @@ export interface UIState {
   showClassicViewControls: boolean;          // persisted — LEGACY: losse Kolommen/Filter/Groeperen/Sorteren-knoppen op Beeld, default uit
   layoutDialogTargetId: string | null;       // session — de layout die bewerkt wordt; null = nieuwe layout
   autoCalcCPM: boolean;                      // persisted — runCPM automatisch bij scheduleStale i.p.v. handmatig (F5)
+  autoSaveByDefault: boolean;
   autoFitColumns: boolean;                   // persisted — taakrasterkolommen passen zich zelf aan de inhoud aan (behalve met de hand versleepte)
   constructionMode: boolean;                 // persisted — bouwmodus (AAN=bouwgericht, default); UIT=bouw-agnostisch
 
@@ -1048,6 +1052,7 @@ export interface UIState {
   /** session — de openstaande vraag "alleen de planning" met haar reden (`services/ifc/planOnlyQuestion.ts`), of `null`.
    *  Het antwoord gaat via `state/planOnlyQuestionBridge.ts`. Een wachtende modale vraag: bevriest sneltoetsen. */
   pendingPlanOnlyQuestion: PlanOnlyReason | null;
+  pendingVariantDownload: string | null;
   pendingForeignChangesQuestion: ForeignChangesQuestion | null;
   foreignChangesQuestion: boolean;
   /** session — de uitleg na het openen van een ander formaat dan IFC (`FormatNoticeDialog`), of

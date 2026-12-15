@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automatyczny zapis",
     "noFile": "Najpierw zapisz ten projekt, aby użyć automatycznego zapisu.",
+    "pending": "Automatyczne zapisywanie zacznie działać po pierwszym zapisaniu w pliku, do którego można pisać.",
+    "browserHint": "Automatyczne zapisywanie jest włączone. Jeśli przeglądarka nie ma jeszcze zgody na zapis, najpierw zapisz ręcznie: naciśnij Ctrl+S.",
     "onHint": "Automatyczny zapis jest włączony: zmiany są zapisywane w tym pliku.",
     "offHint": "Automatyczny zapis jest wyłączony. Odzyskiwanie po awarii pozostaje aktywne.",
-    "siteDisabled": "W witrynie polecenie Zapisz (Ctrl+S) zapisuje nową wersję. Automatyczny zapis jest tu wyłączony; odzyskiwanie po awarii pozostaje aktywne."
+    "siteDisabled": "W witrynie polecenie Zapisz (Ctrl+S) zapisuje nową wersję. Automatyczny zapis jest tu wyłączony; odzyskiwanie po awarii pozostaje aktywne.",
+    "offer": "Często włączasz automatyczne zapisywanie. Czy chcesz je włączyć dla każdego projektu, który tworzysz lub otwierasz? Zmiany będą wtedy zapisywane bezpośrednio w pliku.",
+    "accept": "Włącz domyślnie",
+    "decline": "Nie, dziękuję"
   },
   "notifications": {
     "dismiss": "Zamknij powiadomienie",
@@ -409,6 +414,10 @@
     "msProjectLostFixedCosts_few": "Koszty stałe w {{count}} zadaniach nie zostały zaimportowane.",
     "msProjectLostFixedCosts_many": "Koszty stałe w {{count}} zadaniach nie zostały zaimportowane.",
     "msProjectLostFixedCosts_other": "Koszt stały w {{count}} zadaniu nie został zaimportowany.",
+    "msProjectLostBudgetCosts_one": "Kwota budżetu dla {{count}} przydziału nie została zaimportowana.",
+    "msProjectLostBudgetCosts_few": "Kwoty budżetu dla {{count}} przydziałów nie zostały zaimportowane.",
+    "msProjectLostBudgetCosts_many": "Kwoty budżetu dla {{count}} przydziałów nie zostały zaimportowane.",
+    "msProjectLostBudgetCosts_other": "Kwoty budżetu dla {{count}} przydziałów nie zostały zaimportowane.",
     "msProjectLostResourceRates_one": "Stawka w {{count}} zasobie nie została zaimportowana.",
     "msProjectLostResourceRates_few": "Stawki w {{count}} zasobach nie zostały zaimportowane.",
     "msProjectLostResourceRates_many": "Stawki w {{count}} zasobach nie zostały zaimportowane.",
@@ -581,6 +590,32 @@
     "dependentProjectsFound": "Projekty zależne: {{projects}}. Powiązania z tym projektem: {{links}}.",
     "dependentProjectsNone": "Nie znaleziono projektów z relacją zewnętrzną do tego harmonogramu.",
     "dependentProjectsFailed": "Nie można odczytać folderu z projektami zależnymi.",
+    "durationUnitConvertedToDays_one": "{{count}} zadanie zamieniono na dni.",
+    "durationUnitConvertedToDays_few": "{{count}} zadania zamieniono na dni.",
+    "durationUnitConvertedToDays_many": "{{count}} zadań zamieniono na dni.",
+    "durationUnitConvertedToDays_other": "{{count}} zadań zamieniono na dni.",
+    "durationUnitConvertedToHours_one": "{{count}} zadanie zamieniono na godziny.",
+    "durationUnitConvertedToHours_few": "{{count}} zadania zamieniono na godziny.",
+    "durationUnitConvertedToHours_many": "{{count}} zadań zamieniono na godziny.",
+    "durationUnitConvertedToHours_other": "{{count}} zadań zamieniono na godziny.",
+    "durationUnitNoneToDays": "Żadnego zadania nie zamieniono na dni.",
+    "durationUnitNoneToHours": "Żadnego zadania nie zamieniono na godziny.",
+    "durationUnitSkippedDerived_one": "Pominięto {{count}} kamień milowy lub hamak: nie ma on własnego czasu trwania.",
+    "durationUnitSkippedDerived_few": "Pominięto {{count}} kamienie milowe lub hamaki: nie mają one własnego czasu trwania.",
+    "durationUnitSkippedDerived_many": "Pominięto {{count}} kamieni milowych lub hamaków: nie mają one własnego czasu trwania.",
+    "durationUnitSkippedDerived_other": "Pominięto {{count}} kamieni milowych lub hamaków: nie mają one własnego czasu trwania.",
+    "durationUnitSkippedFixedWork_one": "{{count}} zadanie ze stałą pracą pozostaje w godzinach.",
+    "durationUnitSkippedFixedWork_few": "{{count}} zadania ze stałą pracą pozostają w godzinach.",
+    "durationUnitSkippedFixedWork_many": "{{count}} zadań ze stałą pracą pozostaje w godzinach.",
+    "durationUnitSkippedFixedWork_other": "{{count}} zadań ze stałą pracą pozostaje w godzinach.",
+    "durationUnitSkippedStale_one": "Pominięto {{count}} zadanie: najpierw oblicz harmonogram (F5), bo zamiana zależy od tego, gdzie zadanie się znajduje.",
+    "durationUnitSkippedStale_few": "Pominięto {{count}} zadania: najpierw oblicz harmonogram (F5), bo zamiana zależy od tego, gdzie zadania się znajdują.",
+    "durationUnitSkippedStale_many": "Pominięto {{count}} zadań: najpierw oblicz harmonogram (F5), bo zamiana zależy od tego, gdzie zadania się znajdują.",
+    "durationUnitSkippedStale_other": "Pominięto {{count}} zadań: najpierw oblicz harmonogram (F5), bo zamiana zależy od tego, gdzie zadania się znajdują.",
+    "durationUnitSkippedNotExact_one": "{{count}} zadanie nie zostało zamienione: jego czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w jego kalendarzu.",
+    "durationUnitSkippedNotExact_few": "{{count}} zadania nie zostały zamienione: ich czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w ich kalendarzu.",
+    "durationUnitSkippedNotExact_many": "{{count}} zadań nie zostało zamienionych: ich czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w ich kalendarzu.",
+    "durationUnitSkippedNotExact_other": "{{count}} zadań nie zostało zamienionych: ich czas trwania, przerwy lub postęp nie pasują dokładnie do innej jednostki w ich kalendarzu.",
     "costTypeChangeRefused": "Biblioteka zasobów chce zmienić typ między kosztem a innym typem. Zasób ma przydziały w tym projekcie, więc typ pozostaje bez zmian. Zasób jest teraz oznaczony jako odbiegający od biblioteki zasobów.",
     "reportLayoutGone": "Układ raportu już nie istnieje. Raport znów pokazuje wszystkie zadania.",
     "reportFontNoBold": "{{name}} nie ma pogrubionej wersji. Pogrubiony tekst w raporcie używa zwykłej czcionki.",
@@ -590,6 +625,7 @@
     "ifcForeignOpenLarge": "Ten plik jest większy niż {{limit}} MB. Zapis może się nie udać, bo zabraknie pamięci. Ostatnie zmiany mogą wtedy zostać utracone.",
     "ifcForeignOpenUnsafe": "Nie można bezpiecznie sklasyfikować tego pliku IFC. Otwieranie zostało zatrzymane, aby zapobiec utracie danych przy zapisie.",
     "ifcForeignScanAfterOpen": "Harmonogram był już otwarty i pozostaje otwarty z twoimi zmianami. Zapis do tego pliku nie jest możliwy. Użyj opcji „Zapisz jako”, aby zachować tylko harmonogram w nowym pliku.",
+    "ifcForeignRereadConflict": "Podczas sprawdzania po otwarciu aplikacja odczytała część tego pliku inaczej niż wcześniej. Twoje zmiany dotyczą właśnie tej części. Pozostają takie, jakie wprowadziłeś, ale zapisanie do tego pliku nie jest przez to możliwe. Użyj opcji „Zapisz jako”, aby zachować tylko harmonogram w nowym pliku.",
     "ifc2x3PlanningOnly": "IFC2X3 został otwarty jako harmonogram. Dane z innych programów nie zostaną uwzględnione przy zapisie.",
     "ifcUnreadableJson_one": "{{count}} zapisana wartość OPS w tym pliku IFC nie może zostać odczytana: {{items}}. Harmonogram z niej nie korzysta. Przy zapisie pozostaje ona w pliku bez zmian, dopóki jej ponownie nie ustawisz. Plik prawdopodobnie pochodzi z Open Planner Studio 0.1, który jeszcze nie zapisywał tekstu jako zwykłego STEP.",
     "ifcUnreadableJson_few": "{{count}} zapisane wartości OPS w tym pliku IFC nie mogą zostać odczytane: {{items}}. Harmonogram z nich nie korzysta. Przy zapisie pozostają one w pliku bez zmian, dopóki ich ponownie nie ustawisz. Plik prawdopodobnie pochodzi z Open Planner Studio 0.1, który jeszcze nie zapisywał tekstu jako zwykłego STEP.",
@@ -601,6 +637,14 @@
     "ifcTextReadings_other": "{{count}} tekstu w tym pliku IFC odczytuje się inaczej niż w Open Planner Studio 0.1. Plik pochodzi z OPS 0.1 i został też zapisany przez inny program, więc ten tekst odczytano jako zwykły STEP. Sprawdź go:",
     "ifcTextReadingLine": "{{record}}, pole {{field}}: odczytano jako „{{standard}}”; OPS 0.1 odczytał „{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, pole {{field}}: w zwykłym STEP ten tekst nie kończy się przy zamykającym cudzysłowie, więc odczytano go z granicą OPS 0.1 jako „{{standard}}”; OPS 0.1 odczytał „{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} wyjątek w tym pliku IFC jest odczytywany jako dzień roboczy: {{items}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do wyjątków roboczych przestały wskazywać na te wyjątki. Wyjątek, któremu plik nadaje godziny pracy, własne lub zwykłe, dlatego liczy się jako dzień roboczy. Jeśli zapiszesz plik po zmianie w harmonogramie, odwołania zostaną zapisane ponownie.",
+    "ifcWorkingExceptionsRepaired_few": "{{count}} wyjątki w tym pliku IFC są odczytywane jako dni robocze: {{items}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do wyjątków roboczych przestały wskazywać na te wyjątki. Wyjątki, którym plik nadaje godziny pracy, własne lub zwykłe, dlatego liczą się jako dni robocze. Jeśli zapiszesz plik po zmianie w harmonogramie, odwołania zostaną zapisane ponownie.",
+    "ifcWorkingExceptionsRepaired_many": "{{count}} wyjątków w tym pliku IFC jest odczytywanych jako dni robocze: {{items}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do wyjątków roboczych przestały wskazywać na te wyjątki. Wyjątki, którym plik nadaje godziny pracy, własne lub zwykłe, dlatego liczą się jako dni robocze. Jeśli zapiszesz plik po zmianie w harmonogramie, odwołania zostaną zapisane ponownie.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} wyjątków w tym pliku IFC jest odczytywanych jako dni robocze: {{items}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do wyjątków roboczych przestały wskazywać na te wyjątki. Wyjątki, którym plik nadaje godziny pracy, własne lub zwykłe, dlatego liczą się jako dni robocze. Jeśli zapiszesz plik po zmianie w harmonogramie, odwołania zostaną zapisane ponownie.",
+    "ifcWorkingExceptionsRepairedNone_one": "W {{count}} kalendarzu tego pliku IFC żaden wyjątek nie jest już odczytywany jako dzień roboczy: {{calendars}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do roboczych wyjątków przestały wskazywać na wyjątki z godzinami pracy. Te odwołania dlatego nie obowiązują. Jeśli zapiszesz plik po zmianie w harmonogramie, wygasną.",
+    "ifcWorkingExceptionsRepairedNone_few": "W {{count}} kalendarzach tego pliku IFC żaden wyjątek nie jest już odczytywany jako dzień roboczy: {{calendars}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do roboczych wyjątków przestały wskazywać na wyjątki z godzinami pracy. Te odwołania dlatego nie obowiązują. Jeśli zapiszesz plik po zmianie w harmonogramie, wygasną.",
+    "ifcWorkingExceptionsRepairedNone_many": "W {{count}} kalendarzach tego pliku IFC żaden wyjątek nie jest już odczytywany jako dzień roboczy: {{calendars}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do roboczych wyjątków przestały wskazywać na wyjątki z godzinami pracy. Te odwołania dlatego nie obowiązują. Jeśli zapiszesz plik po zmianie w harmonogramie, wygasną.",
+    "ifcWorkingExceptionsRepairedNone_other": "W {{count}} kalendarzach tego pliku IFC żaden wyjątek nie jest już odczytywany jako dzień roboczy: {{calendars}}. Inny program, na przykład IfcOpenShell, ponumerował plik na nowo, przez co odwołania do roboczych wyjątków przestały wskazywać na wyjątki z godzinami pracy. Te odwołania dlatego nie obowiązują. Jeśli zapiszesz plik po zmianie w harmonogramie, wygasną.",
     "ifcForeignReplaceBlocked": "Nie zapisano. To jest plik, który masz otwarty. Użyj „Zapisz”, aby go zaktualizować, albo „Zapisz jako” z nową nazwą, aby zapisać kopię.",
     "ifcForeignTargetChanged": "Nie zapisano. Plik został tymczasem zmieniony przez inny program. Twoje zmiany są nadal w aplikacji. Wybierz Zapisz jako, aby zachować je w nowym pliku.",
     "ifcForeignTargetGone": "Nie zapisano. Plik został przeniesiony lub usunięty albo nie można go już odczytać. Twoje zmiany są nadal w aplikacji. Wybierz Zapisz jako, aby zachować je w nowym pliku.",
@@ -613,6 +657,7 @@
     "ifcSaveWorkerFailed": "Plik IFC nie został zapisany: przygotowanie w tle zostało przerwane. Twoje zmiany są nadal w aplikacji. Spróbuj ponownie.",
     "ifcForeignNewTargetOnly": "Ten plik IFC można zapisać tylko pod nową nazwą pliku. Wybierz nazwę, która jeszcze nie istnieje.",
     "ifcForeignTargetOpenInTab": "Nie zapisano. Ten plik jest otwarty w innej karcie. Zamknij tę kartę lub wybierz inną nazwę.",
+    "ifcForeignSourceNotSecured": "Nie zapisano. Inna karta używa tego pliku jako źródła swojego modelu budynku, a aplikacja nie mogła zachować tego źródła osobno na potrzeby odzyskiwania po awarii. Najpierw zapisz tę kartę pod inną nazwą albo ją zamknij, a potem zapisz ponownie.",
     "exportTargetOpenInTab": "Nie wyeksportowano. Ten plik jest otwarty w innej karcie. Zamknij tę kartę lub wybierz inną nazwę.",
     "exportTargetOpenDocument": "Nie wyeksportowano. Ten plik jest otwarty w karcie. Wybierz inną nazwę lub najpierw zamknij tę kartę.",
     "exportTargetOwnFile": "Nie wyeksportowano. To jest plik tego harmonogramu. Użyj opcji Zapisz, aby go zaktualizować, albo wyeksportuj pod inną nazwą.",
@@ -660,7 +705,9 @@
     },
     "ifcPlanningRepaired": "Naprawiono konflikty w harmonogramie IFC",
     "ifcRepairedTaskGlobalId": "Zadanie „{{task}}” otrzymało nowy GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Zadanie „{{task}}” należy teraz tylko do „{{parent}}”."
+    "ifcRepairedTaskParent": "Zadanie „{{task}}” należy teraz tylko do „{{parent}}”.",
+    "ifcMissingReference": "Brak odwołania IFC: {{reference}}.",
+    "externalOpenSourceUnread": "Nie udało się odczytać otwartego pliku {{file}}. Kotwice z tego źródła nie zostały odświeżone."
   },
   "scheduleErrors": {
     "cycle": "Zależność cykliczna między zadaniami: {{path}}",
@@ -713,6 +760,9 @@
     "schedulingModeMenu": "Tryb planowania",
     "manuallySchedule": "Planuj ręcznie",
     "autoSchedule": "Planuj automatycznie",
+    "durationUnitMenu": "Jednostka czasu trwania",
+    "durationUnitDays": "Dni",
+    "durationUnitHours": "Godziny",
     "calendarMenu": "Przypisz kalendarz",
     "calendarProjectDefault": "Kalendarz projektu",
     "progressMenu": "Postęp",
@@ -787,7 +837,7 @@
     "dissolveSummaryModeHint": "Co Dissolve robi z zadaniem sumarycznym. Cała faza: podzadania znikają razem z nim, tak jak przy „Usuń”. Tylko wiersz sumaryczny: podzadania przesuwają się o jeden poziom w górę i zostają.",
     "allowMixedDayHour": "Zezwól na mieszane planowanie dniowo-godzinowe",
     "defaultTaskDurationUnit": "Domyślna jednostka nowych zadań",
-    "defaultTaskDurationUnitHint": "Jednostka dniowa: czas trwania liczy się w dniach roboczych kalendarza. Jednostka godzinowa: czas trwania liczy się w godzinach pracy. Istniejące zadania nie zmieniają się. Zadanie ze stałą pracą zawsze używa jednostki godzinowej.",
+    "defaultTaskDurationUnitHint": "Jednostka dniowa: czas trwania liczy się w dniach roboczych kalendarza. Jednostka godzinowa: czas trwania liczy się w godzinach pracy. Istniejące zadania nie zmieniają się; obliczona faza pokazuje swój czas trwania w tej jednostce. Zadanie ze stałą pracą zawsze używa jednostki godzinowej.",
     "defaultTaskDurationUnitDays": "Miara w dniach",
     "defaultTaskDurationUnitHours": "Miara w godzinach",
     "defaultTaskDurationUnitLocked": "Profil {{profile}} liczy czas trwania w godzinach. Nowe zadania dostają dlatego miarę w godzinach.",
@@ -812,6 +862,8 @@
     "weekStartSunday": "Niedziela",
     "autoFitColumns": "Automatycznie dopasowuj kolumny",
     "autoFitColumnsHint": "Każda kolumna tabeli zadań dopasowuje szerokość do swojej zawartości; kolumna, którą sam przeciągniesz, zachowuje Twoją szerokość.",
+    "autoSaveByDefault": "Włącz domyślnie automatyczne zapisywanie",
+    "autoSaveByDefaultHint": "Zapisuj zmiany bezpośrednio w pliku dla nowych i ponownie otwartych projektów. Otwarte karty zachowują swoje bieżące ustawienie.",
     "autoCalcCPM": "Oblicz automatycznie",
     "autoCalcCPMHint": "Automatycznie przelicza harmonogram, gdy tylko stanie się nieaktualny, zamiast czekać na F5.",
     "constructionMode": "Włącz tryb budowlany",
@@ -879,7 +931,8 @@
       "planning": "Harmonogram",
       "notices": "Powiadomienia",
       "advanced": "Zaawansowane",
-      "about": "O aplikacji"
+      "about": "O aplikacji",
+      "houseStyle": "Styl firmowy"
     },
     "groupsNav": "Grupy ustawień",
     "searchPlaceholder": "Szukaj ustawienia…",
@@ -922,6 +975,7 @@
       "documentChrome": "karty, dokumenty, projekty, przełączanie, tabs, pigułka",
       "ribbonWheel": "wstążka, kółko myszy, karta, ribbon",
       "autoFitColumns": "kolumna, szerokość kolumny, tabela, tabela zadań, szerokość",
+      "autoSaveByDefault": "autosave, automatyczne zapisywanie, plik, zapisywanie",
       "constructionMode": "budowa, kalendarz budowlany, święta, urlop budowlany, szablony, fazowanie",
       "autoCalc": "oblicz, przelicz, F5, CPM, automatycznie",
       "taskTypes": "typ zadania, Task Type, Duration Type, praca, jednostki, MS Project, P6",
@@ -937,8 +991,11 @@
       "version": "wersja, aktualizacja, aktualizować, co nowego",
       "tour": "przewodnik, wprowadzenie, objaśnienia, tour",
       "stats": "statystyki, pobierania",
-      "benchmark": "benchmark, wydajność, szybkość"
-    }
+      "benchmark": "benchmark, wydajność, szybkość",
+      "houseStyle": "styl firmowy logo firma adres telefon e-mail strona internetowa kontakt raport"
+    },
+    "houseStyle": "Domyślny styl firmowy",
+    "houseStyleHint": "Firma, dane kontaktowe i logo, z którymi każdy nowy projekt na tym urządzeniu zaczyna. Potem styl firmowy należy do projektu i wędruje razem z plikiem."
   },
   "ai": {
     "start": "Uruchom mostek",
@@ -1053,7 +1110,22 @@
     "closeBody": "„{{name}}” ma zmiany, które nie zostały jeszcze zapisane.",
     "dontSave": "Nie zapisuj",
     "changedOnDisk": "Plik {{name}} został zmieniony poza tą kartą. Ta karta nadal pokazuje wcześniejszą wersję. Zamknij ją i otwórz plik ponownie, aby zobaczyć nową wersję.",
-    "stillSaving": "Wciąż się zapisuje…"
+    "stillSaving": "Wciąż się zapisuje…",
+    "progress": "Postęp {{percent}}",
+    "live": "Na żywo z otwartych kart",
+    "createVariant": "Utwórz wariant",
+    "useVariant": "Użyj jako główny harmonogram",
+    "replacePlan": "Zastępujesz cały harmonogram „{{main}}” wariantem „{{variant}}”. Plany bazowe głównego harmonogramu pozostają. Automatyczne zapisywanie zostanie wyłączone. Zapisz nowy główny harmonogram samodzielnie.",
+    "mainChanged": "Główny harmonogram został zmieniony od chwili utworzenia wariantu. Zastąpienie go spowoduje utratę tych późniejszych zmian. Kopia zapasowa je zawiera.",
+    "backupFirst": "Najpierw utwórz pełną kopię zapasową bieżącego głównego harmonogramu, także z niezapisanymi zmianami.",
+    "makeBackup": "Utwórz kopię zapasową",
+    "backupDone": "Kopia zapasowa zapisana w pliku „{{file}}”.",
+    "checkDownload": "Potwierdzam, że pobieranie pliku „{{file}}” zostało w całości zakończone.",
+    "variantUnavailable": "Oryginalny główny harmonogram został zamknięty lub zastąpiony albo pliki nie są już zgodne. Możesz zapisać ten wariant osobno.",
+    "variantStale": "Harmonogram został zmieniony lub właśnie jest zapisywany. Nic nie zostało zastąpione. Spróbuj ponownie.",
+    "backupStopped": "Nie utworzono pełnej kopii zapasowej. Główny harmonogram nie został zastąpiony.",
+    "variantDownload": "Sprawdź pobranie wariantu",
+    "markSaved": "Oznacz jako zapisany"
   },
   "feedback": {
     "title": "Wyślij opinię",
@@ -1155,7 +1227,10 @@
       "smallerLabel": "mniejszy pakiet",
       "largerLabel": "większy pakiet",
       "acknowledge": "Rozumiem"
-    }
+    },
+    "recoveryIncomplete": "Aktualizacja nie została zainstalowana, ponieważ nie udało się bezpiecznie zachować wszystkich otwartych projektów. Rozwiąż poniższe problemy i spróbuj ponownie.",
+    "recoveryCalendarPrecision": "Czas kalendarza wynoszący {{minutes}} minut nie może zostać dokładnie zapisany z oryginalnymi danymi źródłowymi.",
+    "recoveryUnnamedProject": "Projekt bez nazwy"
   },
   "statusWarnings": {
     "missedDeadlines": "Przekroczone terminy: {{count}}",
@@ -1306,7 +1381,6 @@
     "linkedCompany": "Biblioteka zasobów",
     "noCompanyLinked": "brak (projekt niezależny)",
     "addNewOption": "+ Nowa biblioteka zasobów…",
-    "clientOrg": "Zleceniodawca/organizacja",
     "companyView": "Biblioteka",
     "projectView": "Projekt",
     "companyViewHint": "To edytuje bibliotekę i dotyczy wszystkich projektów — poza cofaniem.",
@@ -1454,7 +1528,11 @@
       "peak": "Szczyt",
       "capacity": "Zdolność",
       "documents": "Dokumenty",
-      "selectHint": "Wybierz zasób, aby zobaczyć histogram."
+      "selectHint": "Wybierz zasób, aby zobaczyć histogram.",
+      "counted": "Wliczone",
+      "excluded": "Nie wliczone",
+      "conflictDay": "Przeciążenie w dniu",
+      "openTask": "Otwórz zadanie w {{project}}"
     },
     "color": "Kolor",
     "notForCost": "Nie dotyczy zasobu kosztowego: ma tylko stałą kwotę na przydział.",
@@ -1600,7 +1678,8 @@
         "between": "pomiędzy",
         "isEmpty": "jest puste",
         "in": "jest jednym z"
-      }
+      },
+      "throughLevel": "Do poziomu włącznie"
     },
     "group": {
       "title": "Grupuj",
@@ -2210,7 +2289,7 @@
     "fromThisPc": "Z tego komputera…",
     "saveTitle": "Zapisz w witrynie",
     "nameLabel": "Nazwa",
-    "saveHint": "Projekt zostanie zapisany w witrynie jako nowy plik IFC. Potem polecenie Zapisz (Ctrl+S) zapisuje tam nową wersję.",
+    "saveHint": "Projekt zostanie zapisany w witrynie jako nowy plik. Potem polecenie Zapisz (Ctrl+S) zapisuje tam nową wersję.",
     "saveToSite": "Zapisz w witrynie",
     "toThisPc": "Na tym komputerze…"
   },
@@ -2391,6 +2470,7 @@
     },
     "writeRefused": "Plik IFCX nie został zapisany. Ten harmonogram zawiera dane, których aplikacja jeszcze nie zapisuje w IFCX, albo kontrola po zapisie wykryła różnicę. Zachowaj harmonogram przez Eksportuj → IFC.",
     "nameMismatch": "Ta nazwa nie pasuje do formatu harmonogramu. Wybierz nazwę kończącą się na .ifc dla IFC albo na .ifcx dla IFCX. Do tego pliku nic nie zapisano.",
+    "nameMismatchWritten": "{{file}} zawiera teraz harmonogram jako IFC. Nazwa kończąca się na .ifcx otwiera się jako IFCX: zmień nazwę pliku tak, by kończyła się na .ifc, aby go znów otworzyć.",
     "saveAs": {
       "title": "Zapisz jako IFCX",
       "planOnlyBody": "Plik IFCX zawiera tylko harmonogram, bez modelu budynku i bez danych z innych programów. Otwarty plik IFC się nie zmienia. Po zapisie pracujesz dalej w pliku IFCX.",
@@ -2430,5 +2510,28 @@
     "bodyNew_other": "{{count}} elementu IFC poza harmonogramem odnosi się do czegoś, co zostało usunięte z harmonogramu. W nowym pliku zostanie on dostosowany lub usunięty. Plik, który otworzyłeś, się nie zmienia.",
     "dontAskAgain": "Więcej nie pytaj",
     "dontAskAgainHint": "Można to ponownie włączyć w Ustawieniach → Powiadomienia."
+  },
+  "houseStyle": {
+    "section": "Styl firmowy: logo i dane kontaktowe",
+    "company": "Firma",
+    "companyHint": "Organizacja, która tworzy harmonogram. Pojawia się w raporcie obok logo i danych kontaktowych.",
+    "addressLines": "Adres (jeden wiersz na każdy wiersz adresu)",
+    "postalCode": "Kod pocztowy",
+    "town": "Miejscowość",
+    "country": "Kraj (adres)",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "website": "Strona internetowa",
+    "logo": "Logo",
+    "logoPick": "Wybierz logo…",
+    "logoReplace": "Zmień logo…",
+    "logoRemove": "Usuń logo",
+    "logoHint": "PNG lub JPEG. SVG lub inny obraz zostanie zamieniony na PNG. Najwyżej 1200 pikseli na bok i 192 KB.",
+    "logoUnreadable": "Ten plik nie jest obrazem, który aplikacja potrafi odczytać. Wybierz PNG, JPEG lub SVG.",
+    "logoTooLarge": "To logo po zmniejszeniu nadal waży więcej niż 192 KB. Wybierz prostszy lub mniejszy obraz.",
+    "useAppDefault": "Użyj domyślnego ustawienia aplikacji",
+    "makeAppDefault": "Ustaw jako domyślne w aplikacji",
+    "projectHint": "Styl firmowy należy do tego projektu i wędruje razem z plikiem. Zmiana tutaj dotyczy tylko tego projektu.",
+    "wizardHint": "Wypełnione domyślnymi danymi z Ustawienia → Styl firmowy. Nowy projekt dostanie własną kopię."
   }
 }

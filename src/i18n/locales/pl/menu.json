@@ -45,6 +45,13 @@
     "autoSchedule": "Automatycznie",
     "manualScheduleTitle": "Zaplanuj wybrane zadania ręcznie: zachowają ich bieżący początek i zakończenie.",
     "autoScheduleTitle": "Zaplanuj wybrane zadania ponownie automatycznie: relacje, ograniczenia i kalendarz określą ich daty.",
+    "durationUnit": "Czas trwania",
+    "durationUnitTitle": "Zmień jednostkę czasu trwania zaznaczonych zadań na dni lub godziny.",
+    "durationUnitDays": "W dniach",
+    "durationUnitHours": "W godzinach",
+    "durationUnitDaysTitle": "Zmień czas trwania zaznaczonych zadań na dni. Zadania sumaryczne, kamienie milowe i hamaki pozostają bez zmian: ich czas trwania wynika z innych zadań.",
+    "durationUnitHoursTitle": "Zmień czas trwania zaznaczonych zadań na godziny. Zadania sumaryczne, kamienie milowe i hamaki pozostają bez zmian: ich czas trwania wynika z innych zadań.",
+    "durationUnitNoSelection": "Najpierw zaznacz zadania, których jednostkę czasu trwania chcesz zmienić.",
     "calculate": "Oblicz",
     "calculateTitle": "Uruchom CPM (F5)",
     "zoom": "Zoom",
@@ -236,14 +243,16 @@
     "addLayout": "Nowy układ",
     "toggleRelations": "Linie relacji",
     "relationFindDependents": "Znajdź projekty zależne…",
-    "relationFindDependentsHint": "Przeszukaj folder w poszukiwaniu projektów z relacją zewnętrzną do tego harmonogramu."
+    "relationFindDependentsHint": "Przeszukaj folder w poszukiwaniu projektów z relacją zewnętrzną do tego harmonogramu.",
+    "screenColors_wbsLevel": "Według poziomu WBS"
   },
   "ifc": {
     "title": "Edytor IFC",
     "generate": "Generuj IFC",
     "apply": "Zastosuj",
     "copy": "Kopiuj",
-    "lines": "linie"
+    "lines": "linie",
+    "generateFailed": "Nie udało się wygenerować treści IFC."
   },
   "projectInfo": {
     "title": "Ustawienia projektu",
@@ -252,6 +261,10 @@
     "author": "Autor",
     "startDate": "Data rozpoczęcia",
     "endDate": "Data zakończenia",
+    "showContractWeeks": "Pokaż tygodnie kontraktowe",
+    "contractStartDate": "Data startu kontraktu",
+    "followProjectStart": "Według początku projektu",
+    "contractWeeksHint": "Tydzień zawierający datę startu kontraktu to C1. Numeracja trwa dalej po zmianie roku, także w wydruku: Wykres Gantta.",
     "defaultWorkRule": "Domyślny typ zadania",
     "defaultWorkRuleHint": "Zadania ustawione na „Domyślna dla projektu” korzystają z tego wyboru. Zadania z własnym typem zadania zachowują swój wybór.",
     "anchorsFromOpenDocuments": "Pobieraj kotwice z otwartych dokumentów",
@@ -296,6 +309,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (domyślny)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Plik zawiera dane z innej aplikacji, dlatego schemat z jego oryginalnego nagłówka zostaje zachowany."
+    },
+    "finish": {
+      "target": "Data zakończenia jest datą docelową. Aplikacja nie wymusza jej dotrzymania.",
+      "wizard": "Znasz tylko datę zakończenia? Wyczyść datę startu. Po utworzeniu projektu dodaj zadania i relacje, a najpóźniejsze rozpoczęcie sprawdź w „Ustawienia projektu“.",
+      "empty": "Najpierw dodaj zadanie z czasem trwania. Dopóki początek projektu jest pusty, nowe zadania tymczasowo zaczynają się w pierwotnej dacie zakończenia.",
+      "noWork": "Dodaj zadanie lub kamień milowy, aby sprawdzić datę zakończenia.",
+      "latest": "Najpóźniejsze rozpoczęcie: {{start}}",
+      "use": "Użyj tej daty startu",
+      "apply": "Po kliknięciu „Zastosuj“ przesuwane są tymczasowe daty zadań, a aplikacja ponownie przelicza harmonogram.",
+      "fits": "Wykonalne. Obliczone zakończenie: {{finish}}.",
+      "late": "Za późno. Obliczone zakończenie: {{finish}}.",
+      "driver": "Co wyznacza zakończenie",
+      "basis": "Data docelowa {{target}} według {{calendar}}. Kontrola używa tych samych kalendarzy co F5 i istniejących opóźnień bilansowania. Dostępność zasobów nie jest ponownie sprawdzana.",
+      "error": "Brak wiarygodnego wyniku. Sprawdź obliczenie klawiszem F5, relacje i godziny pracy.",
+      "conflict": "Sprawdź ograniczenie lub relację przy {{task}}. Obliczenie nie może tego spełnić.",
+      "changed": "Najpierw zastosuj zmienione ustawienia projektu, aby sprawdzić datę zakończenia.",
+      "actual": "Ten harmonogram zawiera postęp. Kontrola używa istniejących dat zadań i zostawia wykonaną pracę bez zmian.",
+      "clear": "Wyczyść datę startu",
+      "back": "Oblicz wstecz",
+      "check": "Sprawdź datę zakończenia",
+      "calculated": "Obliczone zakończenie: {{finish}}."
     }
   },
   "newProject": {

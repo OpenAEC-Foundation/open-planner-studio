@@ -131,7 +131,7 @@
       "workWindowFinish": "Työikkunan loppu",
       "workWindowStart": "Työikkunan alku",
       "workRule": "Tehtävätyyppi",
-      "assignmentPlannedUnits": "Suunn. kuormitusaste/pv",
+      "assignmentPlannedUnits": "Suunniteltu kuormitusaste",
       "assignmentPlannedWork": "Suunniteltu työ (tuntia)",
       "assignmentActualWork": "Toteutunut työmäärä (tuntia)",
       "assignmentRemainingWork": "Jäljellä oleva työ (tuntia)"
@@ -184,6 +184,7 @@
       "calendarNotFound": "Valittua kalenteria ei ole olemassa.",
       "calendarHours": "Tämän tehtävän kalenterissa ei ole työtunteja päivässä.",
       "durationConversionNotExact": "Tätä kestoa ei voi muuntaa toiseen yksikköön tämän kalenterin mukaan.",
+      "durationConversionNeedsCalculation": "Laske aikataulu ensin (F5): muunnos riippuu siitä, missä tehtävä sijaitsee.",
       "fixedWorkIsHours": "Tehtävällä, jolla on kiinteä työmäärä, on aina tuntimitta.",
       "milestoneRequired": "Tämä kenttä koskee vain välitavoitteita.",
       "milestoneUnavailable": "Yhteenvetotehtävä, jolla on alitehtäviä, ei voi olla välitavoite.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Tämä resurssi on jo kohdistettu tehtävälle.",
       "assignmentDuplicateId": "Tämä resurssikohdistus esiintyy useammin kuin kerran.",
       "assignmentIdentity": "Tämä resurssikohdistus kuuluu toiselle resurssille.",
-      "assignmentUnits": "Syötä kuormitusaste päivässä lukuna, joka on suurempi kuin 0.",
+      "assignmentUnits": "Syötä kuormitusaste lukuna, joka on suurempi kuin 0.",
       "assignmentWork": "Syötä jäljellä oleva työ tunteina lukuna, joka on suurempi kuin 0 (nimi: tunnit; …).",
       "assignmentCurve": "Valitse tunnettu kuormituskäyrä.",
       "assignmentCostResource": "Kustannusresurssilla on vain summa: ei kuormitusastetta, käyrää tai työtä.",
@@ -347,6 +348,7 @@
     "hours": "Tunnit",
     "invalid": "Syötä päivien tai tuntien määrä, esimerkiksi 2,5d tai 12h.",
     "conversionNotExact": "{{value}} ei voi muuntaa toiseen yksikköön tämän kalenterin mukaan. Yksikköä ei muutettu.",
+    "calculateFirst": "Laske aikataulu ensin (F5): muunnos riippuu siitä, missä tehtävä sijaitsee.",
     "unitInfo": "Valittu yksikkö kuuluu tähän tehtävään. Päivät lasketaan työpäivinä; tunnit lasketaan työtunteina kalenterin sisällä. Toinen kalenteri ei muuta yksikköä eikä syötettyä kestoa, mutta se voi muuttaa loppupäivää."
   },
   "dialog": {
@@ -690,6 +692,7 @@
     "sourceMissing": "lähdettä ei ladattu – tuo uudelleen päivittääksesi",
     "pickTaskFirst": "Valitse ensin yksi tehtävä, jotta ulkoinen riippuvuus voidaan lisätä.",
     "refreshedToast": "Päivitettyjä ankkureita: {{refreshed}}, vanhentuneita: {{missing}}",
+    "lastRibbonRefresh": "Viimeisin valintanauhan päivitys",
     "noSourcesToast": "Ei päivitettäviä ulkoisia lähteitä (tiedostopolku puuttuu).",
     "notAvailableWeb": "Lähdetiedostojen lukeminen onnistuu vain työpöytäsovelluksessa. Käytä manuaalista vararatkaisua.",
     "source": "Lähde",

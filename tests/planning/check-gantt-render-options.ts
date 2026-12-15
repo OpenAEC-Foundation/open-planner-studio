@@ -358,6 +358,7 @@ const baseInput: GanttRenderOptionsInput = {
   showBarDates: true,
   barDateWords: { range: (a, b) => `${a} tot ${b}`, from: a => `vanaf ${a}`, until: b => `tot ${b}` },
   rtl: true,
+  wbsLevels: undefined,
   barColorSelection: { mode: 'category', field: { src: 'activityCode', typeId: 'discipline' } },
   activityCodeTypes: [{
     id: 'discipline', name: 'Discipline',
@@ -378,6 +379,7 @@ const baseInput: GanttRenderOptionsInput = {
   localizedMonths: ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'],
   localizedWeekdays: ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'],
   weekStartDay: 'sunday',
+  contractWeekStart: '2027-03-03',
   timeNotation: '12h',
   dateNotation: 'mdy',
   enableQuarterHourZoom: true,
@@ -455,6 +457,7 @@ const passthrough: [string, unknown, unknown][] = [
   ['localizedMonths', optsOk.localizedMonths, baseInput.localizedMonths],
   ['localizedWeekdays', optsOk.localizedWeekdays, baseInput.localizedWeekdays],
   ['weekStartDay', optsOk.weekStartDay, baseInput.weekStartDay],
+  ['contractWeekStart', optsOk.contractWeekStart, baseInput.contractWeekStart],
   ['timeNotation', optsOk.timeNotation, baseInput.timeNotation],
   ['dateNotation', optsOk.dateNotation, baseInput.dateNotation],
   ['enableQuarterHourZoom', optsOk.enableQuarterHourZoom, baseInput.enableQuarterHourZoom],

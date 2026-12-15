@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 import type { DurationDisplay } from '@/types/view';
 import type { Sequence } from '@/types/sequence';
-import type { Task } from '@/types/task';
+import type { PhaseUnitOf, Task } from '@/types/task';
 import { effectiveCalendarOf, effectiveDurationDisplay, effHoursPerDay, profileCountsWorkdays } from '@/utils/taskDuration';
+import { phaseDurationUnit } from '@/state/phaseDurationUnit';
 import { externalLagHoursPerDay, lagCalendarHoursPerDay, type LagShownUnit } from '@/utils/lagFormat';
 
 export function useProfileCountsWorkdays(): boolean {
@@ -14,6 +15,14 @@ export function useEffectiveDurationDisplay(): DurationDisplay {
   const countsWorkdays = useProfileCountsWorkdays();
   const display = useAppStore(s => s.ui.durationDisplay);
   return effectiveDurationDisplay(display, countsWorkdays);
+}
+
+export function usePhaseDurationUnit(): PhaseUnitOf {
+  const project = useAppStore(s => s.project);
+  const calendar = useAppStore(s => s.calendar);
+  const calendars = useAppStore(s => s.calendars);
+  const recordedTimes = useAppStore(s => (s.datesAsRecorded ? s.recordedDates?.times : undefined));
+  return useMemo(() => phaseDurationUnit(project, calendar, calendars, recordedTimes), [project, calendar, calendars, recordedTimes]);
 }
 
 export function useTaskHoursPerDay(task: Task): number {
