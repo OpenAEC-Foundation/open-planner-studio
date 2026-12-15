@@ -48,7 +48,6 @@ export const termEntries = (tb: LangTermbase): [string, TermEntry][] =>
 
 export const EXISTING_TARGETS = ['fr', 'de', 'es', 'zh', 'it', 'pt', 'pl', 'tr', 'ar', 'ja', 'ko', 'lo', 'fa'] as const;
 
-/** Every UI locale the pipeline translates into: all of `LOCALES` except the two source languages. */
 export const UI_TARGETS: readonly string[] = LOCALES.filter(lang => lang !== 'nl' && lang !== 'en');
 
 export const UI_BASELINE = [
