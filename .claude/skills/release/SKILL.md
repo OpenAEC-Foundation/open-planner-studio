@@ -22,15 +22,15 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
 
 ## Translate
 
-In the worktree, for the 26 languages other than `nl` and `en`:
+First an `en` gap, which is no station's: write the English yourself with
+`npm run i18n:add -- <ns>:<key> <file> --update`, the file holding `nl` and `en`. This clears that
+key in the other languages, so do it before preparing them. Then, for the 26 languages other than
+`nl` and `en`:
 
 ```bash
 npm run translate -- prepare ui <lang> --open         # at night: --open --only <file>
 npm run translate -- packages ui <languages> --bundle 60000
 ```
-
-An `en` gap is no station's: write the English yourself with
-`npm run i18n:add -- <ns>:<key> <file> --update`, the file holding `nl` and `en`.
 
 Per bundle, with `delegate_task` on `claudeAgent` / `claude-haiku-5-5` and shared isolation: a
 translator (`scripts/translate/prompts/ui.md`), then a separate reviewer (`ui-review.md`), then a
@@ -45,22 +45,26 @@ is still open. Never translate yourself or edit a locale by hand.
 
 ## Night: finished texts (Monday to Saturday, 01:00)
 
-Skip the night while main carries an `ops-release/…` status check. Touch
-`~/.local/state/ops-nachtvertalingen/actief` and remove it when the night ends, however it ends:
-Monday waits on it. In a fresh worktree on `origin/main` (note its SHA as `<base>`), on the branch
+Skip the night while main carries an `ops-release/…` status check, or while
+`~/.local/state/ops-nachtvertalingen/actief` is younger than 24 hours: another night is running,
+leave its marker alone. Otherwise touch it and remove it when the night ends, however it ends:
+Monday waits on it. `git fetch origin main`, then in a fresh worktree on `origin/main` (note its SHA
+as `<base>`), on the branch
 `vertalingen/<Amsterdam date>`, run `npm ci`, then `npm run translate -- settled --out build/translate/settled.json`
 and translate only what that marks finished (`prepare ui <lang> --open --only …`). Before applying,
 `git fetch origin main`, then `npm run translate -- night-guard <base>`: exit 1 means the night lapses, without a PR. Apply,
 `npm run verify:i18n`, commit only locale files and `i18n/ui-sources/`, open a PR
-`UI-vertalingen <date>` and mark it ready. The reviewer and GitHub do the rest. Nothing finished
+`UI-vertalingen <date>` and mark it ready. Follow it to the merge, answering the reviewer; if CI or
+review keeps it from merging, close it, because Monday waits on every open PR from that branch. Nothing finished
 and open: no PR.
 
 ## Friday: repair the browser run (23:30)
 
-`node scripts/release-ci-check.mjs --browser <sha of origin/main>` judges the run the release will
-judge. Still running: wait and check again. No run: `gh workflow run ci.yml --ref main`, follow it
-and judge that. Green: close an open `browsertests-reparatie` issue with the run as proof, one
-line, done. Red: reuse the open issue with the label `browsertests-reparatie`, or open
+`node scripts/release-ci-check.mjs --browser <sha>` judges the run the release will judge; take
+`<sha>` from `origin/main` right after a `git fetch`, every time. Still running: wait and check
+again. No run, or a run that did not finish testing (cancelled): `gh workflow run ci.yml --ref
+main`, follow it and judge that. Green: close every open `browsertests-reparatie` issue with the run
+as proof, one line, done. Red: reuse the open issue with the label `browsertests-reparatie`, or open
 `Browsertests repareren` with it; the release waits on it. Fix what is red in a PR from main with the label
 `browsertests`. A test that turns green on a rerun is still broken. Never skip a test or add
 retries. After the merge, run `gh workflow run ci.yml --ref main`, and close the issue only when
