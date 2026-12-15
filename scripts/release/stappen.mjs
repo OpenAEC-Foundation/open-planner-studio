@@ -248,16 +248,17 @@ function controleerAssets(ctx, { tag, versie }) {
   const nieuwste = !stabiel.some(r => vergelijk(r.tag_name, tag) > 0);
   const norm = (naam, v) => naam.split(v).join('<versie>');
   const ontbrekend = rel => {
+    if (!rel) return ['de release zelf'];
     if (!vorige) return [];
     const nu = new Set(rel.assets.map(a => norm(a.name, versie)));
     return vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n));
   };
-  let release = leesRelease(ctx, tag);
+  let release = null;
   const compleet = wachtOfNull(ctx, `alle assets van ${tag}`, () => {
     release = leesRelease(ctx, tag);
     return ontbrekend(release).length ? undefined : release;
   }, { intervalMs: MINUUT, maxMs: 30 * MINUUT });
-  if (!compleet) fout(`assets ontbreken na 30 minuten tegenover ${vorige.tag_name}: ${ontbrekend(release).join(', ')}`);
+  if (!compleet) fout(`assets ontbreken na 30 minuten tegenover ${vorige?.tag_name ?? 'niets'}: ${ontbrekend(release).join(', ')}`);
   release = compleet;
   if (!release.assets.some(a => a.name === `open-planner-studio-${versie}.mcpb`)) fout('de .mcpb-bundel ontbreekt');
   if (!/### Downloads/.test(release.body ?? '')) fout('de releasebody mist het Downloads-blok');
