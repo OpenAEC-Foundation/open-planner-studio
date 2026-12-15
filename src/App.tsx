@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setNoneLabelValue, setResourceTypeLabelsValue } from '@/utils/noneLabel';
 import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolvedUITheme';
@@ -51,6 +51,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAppStore } from '@/state/appStore';
 import { UI_FONT_STACKS } from '@/utils/uiFont';
 import { fontsSettled, revealAppWindow } from '@/startup/appWindow';
+import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { Backstage, preloadBackstageSections } from '@/components/backstage/Backstage';
 import { StructureLockedNotice } from '@/components/layout/StructureLockedNotice';
 import { DependencyModeNotice } from '@/components/layout/DependencyModeNotice';
@@ -185,12 +186,9 @@ function AppContent() {
 
 
   // Het venster tonen (#895): de eerste weergave is vastgelegd en de lettertypen zijn binnen. Het venster
-  // start verborgen (`tauri.conf.json`); zie `startup/appWindow.ts`. Daarna de zware secties van Bestand
-  // vooraf laden.
+  // start verborgen (`tauri.conf.json`); zie `startup/appWindow.ts`.
   useEffect(() => {
-    void fontsSettled()
-      .then(() => revealAppWindow('gereed'))
-      .then(() => preloadBackstageSections());
+    void fontsSettled().then(() => revealAppWindow('gereed'));
   }, []);
 
   // Recovery-restore bij opstarten (Tauri én web): detectie + RecoveryDialog-callbacks; levert ook
@@ -205,6 +203,14 @@ function AppContent() {
   // Settings-bootstrap: hydrateert ~20 instellingen + extensies bij mount, en toont de
   // welkomstdialoog zodra de recovery-flow is afgehandeld.
   useSettingsBootstrap(recoveryResolved, recovery);
+  const welcomePending = useAppStore(s => s.ui.welcomePending);
+  const startupAnswered = recoveryResolved && recovery === null && !showWelcomeDialog && !welcomePending;
+  const backstagePreloaded = useRef(false);
+  useEffect(() => {
+    if (!startupAnswered || backstagePreloaded.current) return;
+    backstagePreloaded.current = true;
+    void fontsSettled().then(() => whenIdle(() => void preloadBackstageSections()));
+  }, [startupAnswered]);
   // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
   useDemoStartExample(recoveryResolved, recovery);
 
