@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { loadMcpPort, saveMcpPort } from '@/utils/settingsStore';
-import { ensureMcpToken, regenerateAndApplyMcpToken } from '@/services/mcp/server';
+import { ensureMcpToken } from '@/services/mcp/mcpToken';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
-import { AiConnectionDetailsDialog } from '@/components/dialogs/AiConnectionDetailsDialog';
+import type { AiConnectionDetailsDialog } from '@/components/dialogs/AiConnectionDetailsDialog';
 import { RibbonButton, RibbonCollapsedTrigger, RibbonCollapsible, RibbonCompactTrigger, RibbonPopoverContent } from '@/components/layout/Ribbon/ribbonPrimitives';
 import { Popover } from '@/components/common/Popover';
 import { useRibbonDensity } from '@/components/layout/Ribbon/ribbonDensity';
@@ -44,11 +44,20 @@ export function AiConnectionGroup() {
   const [showToken, setShowToken] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [Details, setDetails] = useState<typeof AiConnectionDetailsDialog | null>(null);
   const { copiedKey: copied, copy } = useCopyFeedback(1500);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const portLocked = serverState === 'live';
+
+  useEffect(() => {
+    let cancelled = false;
+    void import('@/components/dialogs/AiConnectionDetailsDialog').then(({ AiConnectionDetailsDialog: loaded }) => {
+      if (!cancelled) setDetails(() => loaded);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!import.meta.env.DEV || isTauri()) return;
@@ -67,7 +76,8 @@ export function AiConnectionGroup() {
 
   const onRegenerate = () => {
     setConfirming(false);
-    void regenerateAndApplyMcpToken(() => useAppStore.getState().ui.aiServerStatus.state === 'live').then((fresh) => {
+    void import('@/services/mcp/server').then(({ regenerateAndApplyMcpToken }) =>
+      regenerateAndApplyMcpToken(() => useAppStore.getState().ui.aiServerStatus.state === 'live')).then((fresh) => {
       setToken(fresh);
       setShowToken(true);
     });
@@ -130,8 +140,8 @@ export function AiConnectionGroup() {
 
   const dialogs = (
     <>
-      {showDetails && (
-        <AiConnectionDetailsDialog port={port} token={token} onClose={() => setShowDetails(false)} />
+      {showDetails && Details && (
+        <Details port={port} token={token} onClose={() => setShowDetails(false)} />
       )}
 
       {confirming && (
