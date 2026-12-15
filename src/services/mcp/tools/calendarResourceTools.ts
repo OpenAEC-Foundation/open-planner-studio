@@ -91,6 +91,7 @@ const BOUWVAK_CHOICES = ['geen', 'noord', 'midden', 'zuid'];
 const REGION_HELP = {
   BO: { name: 'Bolivia', defaultCalendar: 'nationwide holidays' },
   CA: { name: 'Canada', defaultCalendar: 'federal holidays' },
+  MX: { name: 'Mexico', defaultCalendar: 'the mandatory rest days of the Federal Labour Law (LFT art. 74)' },
 };
 
 function calendarRegionCodes(country: keyof typeof REGION_HELP): string {
@@ -100,7 +101,7 @@ function calendarRegionCodes(country: keyof typeof REGION_HELP): string {
 function calendarRegionReason(country: unknown, region: unknown, field: 'generate.region' | 'generation.region'): string | null {
   if (region === undefined) return null;
   if (typeof region !== 'string') return `\`${field}\` must be a string`;
-  if ((country === 'BO' || country === 'CA') && !HOLIDAY_SETS[country].regions?.some(({ id }) => id === region)) {
+  if ((country === 'BO' || country === 'CA' || country === 'MX') && !HOLIDAY_SETS[country].regions?.some(({ id }) => id === region)) {
     const { name, defaultCalendar } = REGION_HELP[country];
     return `unknown \`${field}\` '${region}' for ${name}; use ${calendarRegionCodes(country)}, or omit it for ${defaultCalendar}`;
   }
@@ -928,7 +929,7 @@ const updateCalendar: BatchStepTool = {
                 },
                 region: {
                   type: 'string',
-                  description: `State/region/canton code; omitted = national (Canada: federal). Bolivia: ${calendarRegionCodes('BO')}. Canada: ${calendarRegionCodes('CA')}.`,
+                  description: `State/region/canton code; omitted = national (Canada: federal). Bolivia: ${calendarRegionCodes('BO')}. Canada: ${calendarRegionCodes('CA')}. Mexico: ${calendarRegionCodes('MX')} (adds customary construction days off).`,
                 },
                 bouwvak: { type: 'string', enum: ['geen', 'noord', 'midden', 'zuid'], description: 'NL construction holiday; omitted = `geen` (none).' },
               },

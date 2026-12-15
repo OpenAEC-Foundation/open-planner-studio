@@ -6,6 +6,6 @@ export interface Holiday {
 
 export const HOLIDAY_COUNTRIES = [
   'NL', 'DE', 'BE', 'FR', 'UK', 'AT', 'CH', 'US', 'CA', 'BO',
-  'ES', 'IT', 'PL', 'PT', 'CZ', 'SE', 'DK', 'NO', 'FI',
+  'ES', 'IT', 'PL', 'PT', 'CZ', 'SE', 'DK', 'NO', 'FI', 'MX',
 ] as const;
 export type HolidayCountry = typeof HOLIDAY_COUNTRIES[number];

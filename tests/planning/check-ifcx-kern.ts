@@ -2276,6 +2276,37 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
 });
 
+test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kalender Mexicaanse generatieherkomst heeft', () => {
+  const onDisk = readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8');
+  const original = readIfcx(encode(onDisk));
+  const calendarAttribute = 'openaec::ops::calendar';
+  const documentAttribute = 'openaec::ops::document';
+  const ruleSetsOf = (document: ReturnType<typeof documentOf>) =>
+    JSON.stringify(document.schemas[calendarAttribute]).match(/"(?:NL|CA|MX)"/g)?.join(',') ?? '';
+  const generatedFor = (country: 'CA' | 'MX', region: string) =>
+    ({ ...original.calendar, ...materializeHolidays({ country, region, bouwvak: 'geen' }, 2027, 2027) });
+  const mexico = { ...datePlan(), calendar: generatedFor('MX', 'OBRA') };
+  const text = writeIfcx(mexico, CLOCK);
+  const mexicoDocument = documentOf(text);
+  assert.equal(entryWith(mexicoDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
+  assert.equal(ruleSetsOf(mexicoDocument), '"NL","CA","MX"');
+  assertAsStep(readIfcx(encode(text)), mexico);
+  assert.deepEqual(ifcxSchemaProblems(mexicoDocument), []);
+
+  const canadaDocument = documentOf(writeIfcx({ ...datePlan(), calendar: generatedFor('CA', 'QC') }, CLOCK));
+  assert.equal(entryWith(canadaDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
+  assert.equal(ruleSetsOf(canadaDocument), '"NL","CA"');
+  const mismatched = { ...mexicoDocument, schemas: { ...mexicoDocument.schemas, [calendarAttribute]: canadaDocument.schemas[calendarAttribute] } };
+  assert.deepEqual(readError(JSON.stringify(mismatched)).place, { attribute: calendarAttribute, field: 'schemas' });
+  entryWith(mexicoDocument, documentAttribute).attributes[documentAttribute].formatVersion = '1.5.0';
+  assert.equal(readError(JSON.stringify(mexicoDocument)).place?.field, 'formatVersion');
+
+  const resourceOnly = { ...datePlan(), resourceCalendars: [{ ...mexico.calendar, id: 'cal-mx' }] };
+  const resourceText = writeIfcx(resourceOnly, CLOCK);
+  assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
+  assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
+});
+
 test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent het documentschema ze', () => {
   const documentAttribute = 'openaec::ops::document';
   const plain = datePlan();
