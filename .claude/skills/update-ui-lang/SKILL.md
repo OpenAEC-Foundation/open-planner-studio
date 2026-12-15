@@ -51,7 +51,6 @@ de stations. Zet de sleutel opnieuw met nl + en (dat zet de hash; zie `docs/rece
 ### 2. Pakketten maken — eerst `--missing`
 ```bash
 for l in <talen met "ontbreekt">; do npm run translate -- prepare ui $l --missing; done
-npm run translate -- packages ui <dezelfde talen>     # JSON [[taal, pakket-id], …]
 ```
 `prepare ui` zet bestaande `ui-*`-pakketten van die taal opzij in `archive/`. Maak dus geen nieuwe
 pakketten voor een taal voordat je de vorige ronde hebt toegepast.
@@ -61,18 +60,22 @@ Gebruik dezelfde prompts, pakketbestanden en poort als `scripts/translate/workfl
 Kies de route die de uitvoerder ondersteunt; de skill geeft toestemming voor deze Haiku-stations.
 `stations.js` draait niet los met Node: `args`, `pipeline` en `agent` komen uit de Workflow-runtime.
 
-**Claude met Workflow-tool:**
+**Claude met Workflow-tool buiten T3** gebruikt de vlakke lijst `[taal, pakket-id]` uit
+`npm run translate -- packages ui <dezelfde talen>`.
 - `scriptPath`: `<worktree>/scripts/translate/workflows/stations.js`
-- `args`: `{ "kind": "ui", "repo": "<worktree>", "node": "<absoluut nodepad>", "items": <JSON uit stap 2> }`
+- `args`: `{ "kind": "ui", "repo": "<worktree>", "node": "<absoluut nodepad>", "items": <vlakke lijst> }`
 
-**Sol/Codex in T3:** volg [t3-stations.md](t3-stations.md). Start per pakket met `delegate_task`
-achtereenvolgens de vertaler, nalezer en zo nodig hersteller, met provider `claudeAgent` en model
-`claude-haiku-5-5`. Gebruik gedeelde isolatie: de pakketten staan buiten Git onder `build/translate/`.
+**In T3** (elke uitvoerder, ook Claude met een Workflow-tool) gebruikt bij iedere release standaard [bundels per taal](t3-stations.md#bundels)
+voor zowel `--missing` als `--stale`. Start met `delegate_task` per bundel één vertaler, een aparte
+nalezer en zo nodig een hersteller. Gebruik provider `claudeAgent`, model `claude-haiku-5-5`
+en gedeelde isolatie voor de pakketten onder `build/translate/`.
+Bij los vertaalwerk buiten de release en bij termherstel (`--avoid`) werk je per pakket.
 Geen Workflow-tool simuleren en `stations.js` niet via Node starten.
 
 Per pakket: vertalen (met eigen poort) → nalezen → herstellen als de nalezer problemen vond.
 Pakketten mogen naast elkaar lopen; stations voor hetzelfde pakket nooit tegelijk.
-Bij meer dan ongeveer 60 pakketten: meld vooraf het aantal agents, zonder akkoordvraag.
+Meld bij meer dan ongeveer 60 pakketten vooraf het aantal agents op basis van de gekozen indeling.
+Ga direct door zonder akkoordvraag.
 
 Vergelijk `git status --short` vóór en na de stations: alleen nieuwe uitvoer onder
 `build/translate/` is toegestaan (gitignored). Bestaande releasewijzigingen blijven staan.
