@@ -257,6 +257,18 @@
   opacity: 0.56;
 }
 
+/* Rijsleep (`useTableRowDrag`): het hele gebaar geen tekstselectie; de grijphand alleen bij een
+   echte sleep, niet bij een geweigerde poging in een gesorteerde of gegroepeerde weergave. */
+[data-ops-row-dragging],
+[data-ops-row-dragging] * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+[data-ops-row-dragging="active"] .task-grid-data-row {
+  cursor: grabbing;
+}
+
 .task-grid-data-row[data-grid-row-selected="true"]::before,
 .task-grid-data-row[data-grid-drop-zone]::before {
   content: "";
