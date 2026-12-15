@@ -1,5 +1,74 @@
 import { statSync, writeFileSync } from 'node:fs';
 
+let tracing = null;
+
+export async function startTrace(page) {
+  if (!process.env.OPS_MEET_TRACE || tracing) return;
+  const cdp = await page.context().browser().newBrowserCDPSession();
+  await cdp.send('Tracing.start', { traceConfig: { includedCategories: ['toplevel', 'blink.user_timing', '__metadata'], recordMode: 'recordContinuously' },
+    transferMode: 'ReturnAsStream' });
+  tracing = cdp;
+}
+
+export async function markTrace(page, name) {
+  if (!tracing) return null;
+  return await page.evaluate(n => { const m = performance.mark(n); return m.startTime; }, name).catch(() => null);
+}
+
+async function stopTrace() {
+  const cdp = tracing;
+  tracing = null;
+  const done = new Promise(res => cdp.once('Tracing.tracingComplete', res));
+  await cdp.send('Tracing.end');
+  const { stream } = await done;
+  let text = '';
+  for (;;) {
+    const chunk = await cdp.send('IO.read', { handle: stream, size: 1 << 22 });
+    text += chunk.base64Encoded ? Buffer.from(chunk.data, 'base64').toString() : chunk.data;
+    if (chunk.eof) break;
+  }
+  await cdp.send('IO.close', { handle: stream });
+  await cdp.detach();
+  const parsed = JSON.parse(text);
+  return Array.isArray(parsed) ? parsed : parsed.traceEvents;
+}
+
+export async function finishTrace(page, anchorName) {
+  if (!tracing) return null;
+  const anchorAt = await markTrace(page, anchorName);
+  const events = await stopTrace();
+  const names = new Map();
+  for (const e of events) if (e.ph === 'M' && e.name === 'thread_name') names.set(`${e.pid}:${e.tid}`, e.args?.name);
+  const marks = events.filter(e => e.cat?.includes('blink.user_timing') && typeof e.name === 'string' && e.name.startsWith('ops:'))
+    .map(e => ({ name: e.name, ts: e.ts, th: `${e.pid}:${e.tid}` })).sort((a, b) => a.ts - b.ts);
+  const tasks = events.filter(e => e.ph === 'X' && e.cat === 'toplevel' && e.dur >= 1000)
+    .map(e => ({ th: `${e.pid}:${e.tid}`, ts: e.ts, dur: e.dur, worker: /Worker/.test(names.get(`${e.pid}:${e.tid}`) ?? '') }));
+  return { marks, tasks, anchor: marks.findLast(m => m.name === anchorName), anchorAt };
+}
+
+export function traceWindow(trace, startTs, endTs, mainTh, before = 3000) {
+  if (!trace) return null;
+  const rel = ts => Math.round((ts - startTs) / 100) / 10;
+  const from = startTs - before * 1000;
+  return {
+    mainBusyMs: Math.round(trace.tasks.filter(t => t.th === mainTh)
+      .reduce((sum, t) => sum + Math.max(0, Math.min(t.ts + t.dur, endTs) - Math.max(t.ts, startTs)), 0) / 1000),
+    windowMs: rel(endTs),
+    posts: trace.marks.filter(m => m.ts >= from && m.ts <= endTs && m.name !== 'ops:phase').map(m => ({ name: m.name.slice(4), t: rel(m.ts), th: m.th })),
+    workerTasks: trace.tasks.filter(t => t.worker && t.dur >= 3000 && t.ts + t.dur >= from && t.ts <= endTs)
+      .map(t => ({ th: t.th, s: rel(t.ts), d: Math.round(t.dur / 100) / 10 })),
+  };
+}
+
+export function phaseWindows(trace, phases) {
+  if (!trace) return;
+  for (const [name, phase] of Object.entries(phases)) {
+    const start = trace.marks.find(m => m.name === `ops:phase:${name}:start`);
+    const end = trace.marks.find(m => m.name === `ops:phase:${name}:end`);
+    if (phase && start && end) phase.trace = traceWindow(trace, start.ts, end.ts, start.th);
+  }
+}
+
 export function installPickers({ flags, file }) {
   localStorage.setItem('ops-featureFlags', JSON.stringify(Object.fromEntries(flags.map(id => [id, true]))));
   window.__nm ??= {};
@@ -42,6 +111,7 @@ export function installPickers({ flags, file }) {
   window.Worker = class extends NativeWorker {
     constructor(...args) {
       super(...args);
+      performance.mark('ops:worker:new');
       step('worker:new', { label: String(args[0]).split('/').pop() });
       this.addEventListener('message', ({ data }) => step('worker:answer', { label: data && typeof data === 'object' ? Object.keys(data).join(',') : typeof data,
         size: data?.result?.bytes?.byteLength }));
@@ -61,6 +131,7 @@ export function installPickers({ flags, file }) {
   };
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (message, ...args) {
+    if (message && typeof message === 'object' && !message.seed) performance.mark('ops:post:' + Object.keys(message).join(','));
     step('worker:post', { label: message && typeof message === 'object' ? Object.keys(message).join(',') + (message.job ? ':' + message.job.kind + ':' + (message.job.format ?? 'ifc') : '') : typeof message });
     if (state().recoveryMarker && message?.snapshot?.input?.tasks?.some(t => t.name === state().recoveryMarker)) state().snapshotStart = performance.now();
     if (message?.bindOpening || message?.taskTimes || message?.taskStructure || message?.relations || message?.resources
@@ -530,6 +601,7 @@ async function completedWrite(page, timeout, fileName, allowDownload) {
 }
 
 export async function fileActions({ page, dataset, flags, phases, timeout, longest, fail, skip }) {
+  await startTrace(page);
   const toggle = page.locator('[data-ops-autosave]');
   const setAutoSave = async enabled => {
     if (await toggle.getAttribute('aria-checked') !== String(enabled)) await toggle.click();
@@ -551,6 +623,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         Object.assign(window.__nm, { lastWrite: null, downloadAt: null, permissionTimes: [], autoTarget: phase === 'fileAutoSave' ? target : null,
           steps: [], stepsOn: true });
       }, { phase, target });
+      const markStart = await markTrace(page, `ops:phase:${phase}:start`);
       const timeEdit = phase === 'save' && dataset.taskTimeScenario ? await editTaskTime(page, dataset, timeout) : null;
       const structureEdit = phase === 'save' && dataset.taskStructureScenario ? await editTaskStructure(page, dataset, timeout) : null;
       const relationEdit = phase === 'save' && dataset.relationScenario ? await editRelation(page, dataset, timeout) : null;
@@ -573,6 +646,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         start = await page.evaluate(() => window.__nm.input.keydown);
       }
       const completion = await completedWrite(page, timeout, target, phase === 'saveAs');
+      await markTrace(page, `ops:phase:${phase}:end`);
       if (cdp) {
         const { profile } = await cdp.send('Profiler.stop');
         const marks = await page.evaluate(() => ({ now: performance.now(), origin: performance.timeOrigin }));
@@ -662,7 +736,7 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
         measuredTimeEdit = proof;
       }
       phases[phase] = { ok: true, route, bytes: statSync(path).size, reopened, ms: end - start, editToFileMs: end - edit, editMs, editStoreMs,
-        ...measuredTimeEdit, steps,
+        ...measuredTimeEdit, steps, ...(markStart != null ? { clock: { mark: markStart, edit, start, end } } : {}),
         longestTaskMs: await longest(start, end), editLongestTaskMs: await longest(edit, end) };
     } finally { page.off('download', downloaded); }
   };
@@ -683,10 +757,12 @@ export async function fileActions({ page, dataset, flags, phases, timeout, longe
   if (!skip.has('recovery') || !skip.has('autosave')) await attempt('autosave', async () => {
     await setAutoSave(false);
     await page.evaluate(() => { window.__nm.recoveryMarker = 'Meting-Herstel'; });
+    await markTrace(page, 'ops:phase:autosave:start');
     const { taskId, at: edit } = await rename(page, 'Meting-Herstel', timeout);
     recoveryTaskId = taskId;
     const handle = await page.waitForFunction(() => window.__nm.idb.find(x => x.marked && x.ok), null, { timeout });
     const tx = await handle.jsonValue();
+    await markTrace(page, 'ops:phase:autosave:end');
     const start = await page.evaluate(() => window.__nm.snapshotStart);
     if (start == null || start < edit || tx.end < start) throw new Error('Geen begin van de bijbehorende herstelserialisatie gezien');
     phases.autosave = { ok: true, ms: tx.end - start, editToCommitMs: tx.end - edit, idbTransactionMs: tx.end - tx.start,

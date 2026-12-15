@@ -614,12 +614,20 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
 
     // ── 7 herstel: herladen (crashherstel-kopie in IndexedDB) → herstelvraag → Herstellen → Gantt ──
     if (!SKIP.has('recovery') && (route ? r.phases.open?.ok : r.phases.autosave?.ok)) {
+      if (route) await route.markTrace(page, 'ops:reload');
       await page.reload({ waitUntil: 'commit' });
       await page.waitForFunction(() => window.__nm && window.__OPS__ !== undefined, null, { timeout: 60_000 });
       const shown = await until('recoveryDialog', {}, 120_000);
       if (!shown) fail('recoveryOffer', 'geen herstelvraag na herladen');
       else {
         r.phases.recoveryOffer = { ok: true, ms: r1(shown.hit), domMs: r1(await ev(() => window.__nm.recoveryDomAt)), bootToWelcomeMs: r.bootToWelcomeMs, longestTaskMs: r1(await longest(0, shown.hit)), note: 'navigatiestart → herstelvraag zichtbaar (app-start + snapshot lezen en parsen)' };
+        const trace = route ? await route.finishTrace(page, 'ops:anchor') : null;
+        if (trace?.anchor) {
+          const nav = trace.anchor.ts - trace.anchorAt * 1000;
+          r.phases.recoveryOffer.trace = route.traceWindow(trace, nav, nav + shown.hit * 1000, trace.anchor.th);
+          r.phases.recoveryOffer.trace.reload = trace.marks.findLast(m => m.name === 'ops:reload') ? Math.round((trace.marks.findLast(m => m.name === 'ops:reload').ts - nav) / 100) / 10 : null;
+          route.phaseWindows(trace, r.phases);
+        }
         await arm('loaded', { tasks: dataset.tasks });
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
