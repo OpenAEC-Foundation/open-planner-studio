@@ -189,8 +189,8 @@ function AppContent() {
   // vooraf laden.
   useEffect(() => {
     void fontsSettled()
-      .then(() => revealAppWindow('gereed'))
-      .then(() => preloadBackstageSections());
+      .then(() => revealAppWindow('gereed'));
+    void preloadBackstageSections;
   }, []);
 
   // Recovery-restore bij opstarten (Tauri én web): detectie + RecoveryDialog-callbacks; levert ook
