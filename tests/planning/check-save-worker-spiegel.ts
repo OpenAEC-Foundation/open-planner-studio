@@ -605,7 +605,7 @@ await check('een gesloten document: de client en de worker vergeten zijn basis',
   based.dispose();
 });
 
-await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet aan het lege startdocument, niet opnieuw bij terugschakelen, en vergeet bij sluiten', async () => {
+await check('de app geeft de basis bij openen en bij een nieuw tabblad, aan het startdocument pas na de eerste taak, niet opnieuw bij terugschakelen, en vergeet bij sluiten', async () => {
   const calls: string[] = [];
   const seen = (): string[] => [...calls];
   const queue: (() => void)[] = [];
@@ -622,6 +622,12 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet aan
   assert.equal(queue.length, 1, 'bij de start één rustmoment');
   flush();
   assert.deepEqual(seen(), [], 'het lege startdocument krijgt geen basis');
+  const start = A().activeDocumentId;
+  A().addTask({ name: 'eerste taak in het startdocument' });
+  assert.equal(queue.length, 1, 'de eerste taak in het startdocument plant een rustmoment');
+  flush();
+  assert.deepEqual(seen(), [`seed:${start}:1`], 'het startdocument krijgt zijn basis na de eerste taak');
+  calls.length = 0;
   A().openAsDocument(generateBenchmarkProject(120), { name: 'p.ifc', ref: null });
   const p = A().activeDocumentId;
   A().updateTask(leafIn(A, 1), { name: 'nog voor het rustmoment' });
