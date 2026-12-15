@@ -19,6 +19,10 @@ on:
         description: Rondes
         type: string
         default: '9'
+      modus:
+        description: welkom (eerste start) of terug (welkomst gezien, geen herstel)
+        type: string
+        default: welkom
 
 permissions:
   contents: read
@@ -62,6 +66,8 @@ jobs:
           npx --no-install playwright install --with-deps --only-shell chromium
       - name: Opstart profileren
         working-directory: harness
+        env:
+          OPSTART_MODUS: ${{ inputs.modus }}
         run: |
           args=""
           for name in $(cut -d= -f1 ../evidence/revisies.txt); do args="$args $name=../$name/dist"; done
