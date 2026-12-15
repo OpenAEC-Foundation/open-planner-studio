@@ -42,7 +42,7 @@ export async function finishTrace(page, anchorName) {
   const marks = events.filter(e => e.cat?.includes('blink.user_timing') && typeof e.name === 'string' && e.name.startsWith('ops:'))
     .map(e => ({ name: e.name, ts: e.ts, th: `${e.pid}:${e.tid}` })).sort((a, b) => a.ts - b.ts);
   const tasks = events.filter(e => e.ph === 'X' && e.cat === 'toplevel' && e.dur >= 1000)
-    .map(e => ({ th: `${e.pid}:${e.tid}`, ts: e.ts, dur: e.dur, worker: /Worker/.test(names.get(`${e.pid}:${e.tid}`) ?? '') }));
+    .map(e => ({ th: `${e.pid}:${e.tid}`, ts: e.ts, dur: e.dur, worker: names.get(`${e.pid}:${e.tid}`) === 'DedicatedWorker thread' }));
   return { marks, tasks, anchor: marks.findLast(m => m.name === anchorName), anchorAt };
 }
 
@@ -64,7 +64,8 @@ export function phaseWindows(trace, phases) {
   if (!trace) return;
   for (const [name, phase] of Object.entries(phases)) {
     const start = trace.marks.find(m => m.name === `ops:phase:${name}:start`);
-    const end = trace.marks.find(m => m.name === `ops:phase:${name}:end`);
+    const end = trace.marks.find(m => m.name === (name === 'open' ? 'ops:phase:save:start' : `ops:phase:${name}:end`))
+      ?? trace.marks.find(m => m.name === `ops:phase:${name}:end`);
     if (phase && start && end) phase.trace = traceWindow(trace, start.ts, end.ts, start.th);
   }
 }

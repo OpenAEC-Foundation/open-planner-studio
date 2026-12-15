@@ -433,6 +433,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       }
       try {
         if (route) await route.prepareFiles(page, dataset, flags);
+        if (route) { await route.startTrace(page); await route.markTrace(page, 'ops:phase:open:start'); }
         const model = route && dataset.format === 'ifcx' && dataset.modelFile
           ? await timedOpen(dataset.modelFile, 'modelLoaded') : null;
         const plan = await timedOpen(dataset.file, 'loaded');
