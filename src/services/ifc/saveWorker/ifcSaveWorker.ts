@@ -77,7 +77,7 @@ export interface IfcSaveWorker {
   bindOpeningSource?(document: string, source: IfcSource): Promise<boolean>;
   forgetRename?(document: string, keep?: IfcSource): void;
   seed(document: string, input: IFCWriteInput): void;
-  warmIfcx?(document: string): void;
+  warmIfcx(document: string): void;
   forget(document: string): void;
   readonly generation: number;
   onMergeRetired(listener: () => void): () => void;
