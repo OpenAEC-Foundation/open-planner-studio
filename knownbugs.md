@@ -5051,6 +5051,24 @@ en noem het in je rapport of PR-tekst.
       en anders `$` of `ifcStr`, en de STEP-route van IFCX weigert als de lezing minder taken heeft dan de invoer.
       Nagespeeld op `d05abc0d5` (#1709). — B
 
+3152. **Herstellen bij een kleine planning (1k taken) duurt op main 16 tot 29 ms langer dan op `ed2f919c5`, bijna
+      helemaal door opruimen van het geheugen (GC).**
+      De herstelklik (`onRestore` in `src/hooks/useRecoveryRestore.ts`) is één lange taak. Een CPU-profiel van die taak
+      in het opstartharnas (`OPS_MEET_CPU_PROFILE=recoveryRestore`, 5 rondes per kant) gaf op `ed2f919c5` 3 ms GC en een
+      heap van 33 MB vlak voor de klik. Op main `9506b3259` en op #1711 was dat 8 tot 21 ms GC en een heap van 60 tot
+      63 MB, die na de klik terugvalt naar 37 tot 49 MB. Ongeveer 25 MB afval van het inlezen vóór de herstelvraag
+      (waarschijnlijk de tweede schrijfslag van `rewritesSnapshot` in `src/state/readRecoveryDocument.ts`, niet
+      apart gemeten) wordt dus pas in de hersteltaak opgeruimd. Het harnas klikt direct; een gebruiker die even
+      leest, merkt het waarschijnlijk minder, maar dat is niet gemeten. Bij 5k en 10k is herstellen op main sneller dan
+      op `ed2f919c5`. Richting: minder afval bij het controleren van de snapshot, of die controle pas na de keuze. — B
+
+3153. **De demoplanning van de webbouw staat op main 28 tot 65 ms later in beeld dan op `ed2f919c5`.**
+      `useDemoStartExample` (`src/hooks/useDemoStartExample.ts`) opent na de start de showcase uit
+      `public/examples/manifest.json`. Gemeten met de cel `ordinaryStart.demoMs` van het opstartharnas en met
+      `opstart-analyse.yml`: main `9506b3259` +28 ms (harnas, 1k, n=5), #1711 nog +11 tot +21 ms. De schil en het
+      eerste beeld liggen op #1711 binnen 10 ms van `ed2f919c5`; de rest zit tussen het binnenkomen van het
+      IFC-bestand en de getekende Gantt (lezen, document openen, tekenen), niet verder uitgesplitst. — B
+
 3154. **Opslaan als IFCX van een ingelezen XER-planning gaat altijd langs de STEP-route en kost ongeveer vier keer
       een IFC-opslag.** De directe route van #1709 weigert elke taak met P6-velden (`outsideDirectClass` geeft
       `task:p6CompletePctType`), en de projectkalender van een XER-import leest via STEP anders terug (id `C1` wordt
