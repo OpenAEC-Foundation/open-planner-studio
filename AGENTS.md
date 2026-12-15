@@ -9,6 +9,8 @@
   Unfinished work that users can see stays behind a feature flag.
 - A release goes only through the `release` skill. A tag you push
   yourself rolls out to all users and cannot be undone.
+- Never add to an `AGENTS.md`, a skill or a rule, and never create a new
+  document, without Ethan's explicit permission. Show him the exact text first.
 
 ## Pull requests
 
