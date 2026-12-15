@@ -5,7 +5,7 @@ You get ONE package: `{{PACKAGE}}` (`"kind": "docs"`, language `lang`) and its E
 (CPM, Gantt, resources, baselines), or a run of its `##` sections.
 
 ## Rules
-- Read only these two files. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only these two files. Do not open, search or list any other file.
 - Write only `{{PACKAGE_DIR}}/{{ID}}.out.md`: all of `.src.md`, translated. Nothing before or after it.
 - Markdown structure exactly as the source: the same headings (`#`, `##`, `###`) in the same order,
   the same paragraphs, the same list items (`-`, `1.`), blank lines in the same places. Do not merge,

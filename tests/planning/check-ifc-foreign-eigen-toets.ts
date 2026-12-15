@@ -1,44 +1,3 @@
-// #804 fase 1c, PR 12b: de andere toets voor de eigen projectgroepen in de verliescontrole (onderzoek van 14 november
-// 2026, vraag 7, stap 2). Een verschil in O1 in een eigen groep op projectniveau hoeft geen bewerking te verklaren als de
-// groep in de bron gedragen is (a) en het openen hem niet veranderde (a′); controle (c) en de controle na openen toetsen
-// de echte uitvoer (`openedOwnGroups` in `mergeWriter.ts`, `ownGroups` in `lossCheck.ts`).
-//
-// Elk geval loopt door de echte open-route (bytes, flag aan) en `prepareIfcWrite`, met de teller van `generateId` op een
-// vaste stand per geval (`idsAt`), zodat dezelfde check op de basiscode per geval dezelfde invoer krijgt. Elke uitkomst
-// staat als `UITKOMST`-regel in het log (lengte en sha256): zo is de vergelijking oud tegen nieuw per geval te maken (zie de
-// PR). De check zelf legt de uitkomst van de nieuwe toets vast, en toetst bij elke geschreven uitvoer dat het bestand heel
-// is: het vreemde deel byte voor byte, het heropende domein gelijk aan wat de planner zag (of zoals een gewone opslag
-// zonder vreemd deel), en een los veldverschil alleen zoals een gewone opslag het ook heeft.
-//
-// 1. Wat de nieuwe toets laat schrijven: de knownbugs 1582, 1585, 1586 (laatste gebruik van één type), 1587, 1589, 1110 en
-//    de grens van 7d; de gevallen van 7c en 7d op drie bronnen; de reeksen; de sessieketen.
-// 2. Wat blijft weigeren: 1588 en een onbekend definitieveld (de groep is niet gedragen; een typedefinitie hernoemen
-//    schrijft sinds PR 12d, blok 6), de backup met herstelkenmerk (a′, knownbug 1703), en alles buiten de eigen groepen (de r7sol-bestanden, de
-//    volgorde in `IfcRelNests`).
-// 3. Een vreemd lid in een eigen pset: het blijft staan, ook als het laatste eigen lid wegvalt (stap 5 deel 1, was knownbug 1707).
-// 4. De klok: de reeksen en de sessieketen ook met een lopende klok.
-// 5. PR 12c, de baselinekop (E1): een kop in de aggregatie van het werkplan beweegt mee met zijn baseline (1581, 1700, de
-//    baselinestappen van de reeksen en de sessieketen); de rest van die aggregatie blijft exact en in volgorde, ook in de
-//    verliescontrole zelf op een nagebootste fout van de writer (`lossProbe`); en wat moet blijven weigeren. Daarin ook de
-//    proef van knownbug 1708: (a′) op de bronvorm schrijft op `ifc-arity-oude-writer.ifc` waar de ruwe vorm zou weigeren.
-// 6. PR 12d, de typenaam op de taak (E2): hernoemt de planner een eigen taaktype, dan beweegt `ObjectType` (slot 4) van elke
-//    taak met dat type mee (1586), op drie bronnen, samen met andere bewerkingen, in een keten en in een sessie met een vaste
-//    en een lopende klok; wat moet blijven weigeren; en de verliescontrole zelf op een nagebootste fout van de writer.
-//    Het hernoemen van een projecttype is hier domeininvoer; in de app loopt het sinds #804 keuze 7 via `renameProjectTaskType`.
-// 7. PR 12e, de weesrij (knownbug 1702): de rij van een gewiste taak in een baseline houdt haar taak-id en GlobalId over
-//    opslaan en heropenen, en `OPS_Baselines` blijft daarna gedragen; daardoor schrijft de keten op het oude bestand nu ook
-//    de stappen na "taak wissen". Op de oude showcase houdt de weesrij haar GlobalId (haar taak-id wordt één keer de interne
-//    id uit de bron, knownbug 1770), en blijft `OPS_Baselines` niet gedragen, zoals op het onbewerkte bestand.
-// 8. Stap 5 deel 1 (was knownbug 1707): na "het laatste eigen lid weg" heropenen, zonder bewerking (dezelfde bytes) en met de
-//    handeling andersom (het vreemde lid weer in de eigen pset); het vreemde lid niet achteraan in de ledenlijst (weigert,
-//    zoals op de basis); een vreemde `Creators`-verwijzing in een kop.
-// 9. Stap 5, PR A: (c) per slot. Een omschrijving van een ander programma op een eigen pset (die zet (b) terug), dan de
-//    gewone handeling: schrijft en is heel, (c) toetst precies dat ene slot apart (op regel en bronwaarde) en de rest van de
-//    groep gewoon, en in de verliescontrole valt die groep helemaal buiten de toets: een oude verklaring draagt het verschil,
-//    zoals op de basis. Daarna de slotgevallen: twee slots in één groep, een slot in een andere groep, een kop, een typenaam,
-//    een omschrijving op `ModifiedAt`, wat terugvalt op de hele groep (wat niet eenduidig aan te wijzen is, en een bronwaarde
-//    van een soort die de lezer deels draagt: een vreemde `Creators`, een lijst), en de twee handelingen van de review van
-//    #1095 (punt 2) die met een omschrijving op `OPS_StructureMeta` weigeren, zoals op de basis.
 import assert from 'node:assert/strict';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { parseOutLine, type OutLine } from '@/services/ifc/foreign/lossCheck';
@@ -60,8 +19,6 @@ import { checkVoltooid } from './checkKit';
 async function main(): Promise<void> {
   type Expect = 'schrijft' | 'weigert';
   type Edit = (d: Domain) => Promise<Domain> | Domain;
-  /** Eén stap van een keten of sessie: een plannerhandeling in de store, of een bewerking van het domein (zoals een eigen
-   *  taaktype van het project hernoemen, knownbug 1586; de store kan dat sinds #804 keuze 7 ook, via `renameProjectTaskType`). */
   type Step = ((s: S) => void) | { readonly domain: Edit };
   const runStep = (f: Step, d: Domain): Promise<Domain> => typeof f === 'function' ? se(f)(d) : Promise.resolve(f.domain(d));
 
@@ -202,7 +159,6 @@ async function main(): Promise<void> {
     return bytesOf(text);
   })();
 
-  // ── 1 en 2. De knownbugs en hun grenzen ──
   await one('1582 type weghalen bij de laatste getypeerde taak', seq, se(s => {
     const t = s.tasks.find((t: any) => t.customTaskTypeId === 'type-7c'); s.updateTask(t.id, { taskType: 'CONSTRUCTION', customTaskTypeId: undefined });
   }), 'schrijft');
@@ -235,8 +191,6 @@ async function main(): Promise<void> {
   await one('grens: onbekend definitieveld, typegroei', unknownField, d => applyEdit(fixedCatalogEdits()[1], d), 'weigert');
   await one('grens: onbekend definitieveld, taak met dat type wissen', unknownField, se(s => { s.deleteTask(s.tasks.find((t: any) => t.customTaskTypeId === 'type-7d-a').id); }), 'weigert');
   await one('grens: onbekende baselinesleutel, een andere baseline wissen', unknownKey, se(s => { s.deleteBaseline(s.baselines[1].id); }), 'schrijft');
-  // (a′): bij het openen van een backup met een vreemd deel verdwijnt het herstelkenmerk (knownbug 1703); de toets weigert
-  // daar zoals main.
   const backup = withWall(read('tests/planning/fixtures/backup-met-kenmerk.ifc'));
   await one('backup met kenmerk + wand: projectbeschrijving (a′)', backup, beschrijving, 'weigert');
   await one('backup met kenmerk + wand: taak hernoemen (a′)', backup, d => applyEdit(ordinaryEdits(d).find(e => e.kind === 'hernoemen')!, d), 'weigert');
@@ -391,11 +345,6 @@ async function main(): Promise<void> {
   }
 
   // ── 1 en 4. De reeksen en de sessieketen, met een vaste en een lopende klok ──
-  /**
-   * De keten over opslaan en heropenen (ook in blok 7, op de oude showcase). Tot PR 12e was `OPS_Baselines` op het oude
-   * bestand na stap 2 niet meer gedragen: de GlobalId van de baselinerij van de gewiste taak veranderde bij herlezen (knownbug
-   * 1702), en dan weigerden de stappen 3 tot en met 5. De merge houdt die GlobalId nu (`withOrphanRowGuids`); blok 7 meet het.
-   */
   const CHAIN: [string, Step, Expect][] = [
     ['1 type, code en baseline maken', s => {
       s.ensureProjectTaskType({ id: 'type-k', name: 'Type keten' });
@@ -507,10 +456,6 @@ async function main(): Promise<void> {
     await kept('vreemd lid in OPS_Baselines: projectbeschrijving', bl, PSET.Baselines, beschrijving, 'schrijft');
     await kept('vreemd lid in OPS_Baselines: baseline erbij', bl, PSET.Baselines, se(s => s.saveBaseline('Met vreemd lid')), 'schrijft');
     await kept('vreemd lid in OPS_StructureMeta: tweede code', meta, PSET.StructureMeta, se(s => { const c = s.addActivityCodeType('Code met vreemd lid'); s.addActivityCodeValue(c, { code: 'V', description: 'V' }); }), 'schrijft');
-    // Het laatste eigen lid valt weg (was knownbug 1707, stap 5 deel 1): een vreemd lid maakt een groep niet meer ongedragen;
-    // (a) is alleen nog "geen stuk had (b) nodig". De writer schrijft de pset niet meer, en de merge zet een pset met alleen
-    // het vreemde lid neer, met de GlobalIds van de bron (`extraPsets` in `mergeWriter.ts`, zoals bij een notitie per taak).
-    // De vervolgstap op de uitvoer (heropenen en de handeling andersom) staat in blok 8.
     const lastOwnGone = async (label: string, bytes: Uint8Array, pset: string, edit: Edit, reverse: Edit) => {
       const o = await kept(label, bytes, pset, edit, 'schrijft');
       if (!o.ok) return;
@@ -612,8 +557,6 @@ async function main(): Promise<void> {
     const omschrijving = replaced(cat, [{ ...head, args: head.args.map((a, k) => k === 3 ? "'Omschrijving van een ander programma'" : a) }]);
     await one('kop: omschrijving van een ander programma op een kop, projectbeschrijving', omschrijving, beschrijving, 'schrijft');
     await one('kop: omschrijving van een ander programma op een kop, de andere baseline wissen', omschrijving, wisEen, 'weigert');
-    // Een vreemd lid in `OPS_Baselines` maakt de groep niet meer ongedragen (stap 5 deel 1, was knownbug 1707): de kop beweegt
-    // mee, en het vreemde lid blijft in de pset.
     const vreemdePset = withForeignMember(cat, PSET.Baselines);
     await one('kop: vreemd lid in OPS_Baselines, projectbeschrijving', vreemdePset, beschrijving, 'schrijft');
     const een = await one('kop: vreemd lid in OPS_Baselines, één baseline wissen', vreemdePset, wisEen, 'schrijft');
@@ -834,23 +777,6 @@ async function main(): Promise<void> {
     ok('verliesproef typenaam: tegenhanger met de bron als O0 (niets hersteld): de typenaam beweegt mee', !carried.includes(chunk));
   }
 
-  // ── 7. PR 12e: de weesrij houdt haar identiteit (knownbug 1702) ──
-  // Wist de planner een taak die in een baseline staat, dan blijft haar rij in de baseline (een weesrij). De lezer zet in
-  // `ifcGlobalIds` alleen de GlobalIds van taken die er zijn; tot PR 12e schreef de writer daarom na heropenen een nieuwe hash
-  // in `TaskGuids` voor die rij, en was `OPS_Baselines` in het bestand daarna niet meer gedragen. De merge geeft de writer nu
-  // de GlobalId die de lezer zelf voor de rij aannam (`withOrphanRowGuids` met `ImportResult.baselineOrphanGuids`).
-  // 7a. De weesrij zelf: taak wissen → opslaan → heropenen → opslaan zonder bewerking (de bytes van de eerste), met een
-  //     kleine bewerking, met een baseline erbij en die baseline weer wissen (dat vraagt een gedragen `OPS_Baselines`) →
-  //     heropenen. Per weesrij (baseline en plaats) de taak-id en de GlobalId zoals de lezer hem aanneemt:
-  //     gelijk in alle lezingen, en de GlobalId gelijk aan die in het domein. Op drie bronnen, met een gewone taak en met een
-  //     samenvattingstaak (de rijen van de kinderen). Op de oude showcase (OPS v2026.7.12, baseline-JSON zonder `TaskGuids`
-  //     en met de interne ids van toen) zet (b) het JSON in de vorm van de bron terug (#1104): daar krijgt de weesrij bij de
-  //     eerste lezing de interne id uit de bron terug, met dezelfde GlobalId (knownbug 1770); de canon ziet dat bewust niet.
-  // 7b. De keten op het oude bestand: na elke geschreven stap houdt elke weesrij haar taak-id en GlobalId in de volgende
-  //     uitvoer, en is `OPS_Baselines` in de volgende opslag gedragen. Gemeten met de handeling die alleen schrijft als hij
-  //     gedragen is (één baseline wissen: de kop beweegt dan mee, E1). Op de oude showcase is `OPS_Baselines` dat nooit, ook
-  //     niet zonder weesrij: zijn JSON blijft in de vorm van de bron (een baseline vastleggen of wissen weigert daar al op het
-  //     onbewerkte bestand, ook op de basis). Daar meet 7b alleen de weesrij na taak wissen, en dat het zo blijft.
   const showcase = withWall(read('tests/planning/fixtures/oude-tags/v2026.7.12-data-showcase-verbouwing-eengezinswoning.ifc'));
   /** Per weesrij (`baseline#plaats`): de taak-id en de GlobalId die de lezer van `bytes` ervoor aannam (zijn eigen lezing,
    *  `baselineOrphanGuids`); `guids`: eerst de GlobalIds van het domein (een domein dat nog niet geschreven is). */
@@ -948,7 +874,6 @@ async function main(): Promise<void> {
       && (legacy || (l4 !== undefined && l5 !== undefined && rowsText(l4) === rowsText(l1) && rowsText(l5) === rowsText(l1))),
       `${rowsText(l1)} | ${rowsText(l2)} | ${rowsText(l3)} | ${l4 ? rowsText(l4) : '-'} | ${l5 ? rowsText(l5) : '-'}`);
     ok(`${label}: de GlobalId van het domein blijft`, sameGuids(shown, l1), `${rowsText(shown)} | ${rowsText(l1)}`);
-    // De taak-id van het domein: gelijk, behalve op de oude showcase (knownbug 1770).
     ok(`${label}: de taak-id van het domein ${legacy ? 'wordt bij de eerste lezing de interne id uit de bron (1770)' : 'blijft'}`,
       sameIds(shown, l1) === !legacy, `${rowsText(shown)} | ${rowsText(l1)}`);
   }
@@ -987,8 +912,6 @@ async function main(): Promise<void> {
     await settleMeasured();
   }
 
-  // ── 8. Stap 5 deel 1 (was knownbug 1707): de vervolgstap na "het laatste eigen lid weg", het vreemde lid in het midden van de
-  // ledenlijst, en een vreemde verwijzing in een kop ──
   /** Het vreemde lid staat in een pset `pset` met minstens één eigen lid, en er is maar één pset met die naam. */
   const inOwnPset = (text: string, pset: string) => {
     const ps = linesOf(text).filter(l => l.type === 'IFCPROPERTYSET' && l.args[2] === `'${pset}'`);
@@ -1058,16 +981,6 @@ async function main(): Promise<void> {
     await one('kop: vreemde Creators op een kop, de andere baseline wissen', creators, wisEen, 'weigert');
   }
 
-  // ── 9. Stap 5, PR A: (c) per slot (knownbugs 1953 en 1747) ──
-  // Zette (b) een slot terug, dan toetst (c) dat slot apart en de rest van zijn groep gewoon. Het slot staat op zijn plaats in de
-  // boom van (c): de groep, de weg via typen en namen vanaf de wortel, en het argument, zonder id's (`restoredOwnSlots` in
-  // `ownGroups.ts`); daar eist (c) de regel waarop (b) de bronwaarde zette, met precies die bronwaarde. Is die plaats niet
-  // eenduidig, dan slaat (c) de groep helemaal over, zoals op de basis. De toets (a) blijft per groep: de groep met het slot valt
-  // in de verliescontrole helemaal buiten de toets. Per geval: het schrijft en is heel, de omschrijving blijft staan, (c) slaat
-  // geen groep over en toetst precies de verwachte slots apart (`restored`, zoals de opslag het meldt), heropenen en zonder
-  // bewerking opnieuw opslaan geeft dezelfde bytes, en de verliescontrole zelf (`lossProbe`, met O0 in de vorm van de writer,
-  // zodat (b) het slot terugzet zoals bij opslaan) laat de echte O1 door, met een oude verklaring (lijst A) in de groep met het
-  // slot, zoals op de basis. De tegenproeven op de echte uitvoer staan in `check-ifc-foreign-eigen-uitvoer.ts`, blok 10.
   const restoredText = (r: RestoredOwnSlots | undefined) => r
     ? `overslaan: ${[...r.skip].join(', ') || 'niets'}; apart: ${r.slots.map(s => s.place).join(' + ') || 'niets'}` : 'niet gemeld';
   const sameSet = (a: ReadonlySet<string> | undefined, b: readonly string[]) => !!a && a.size === b.length && b.every(x => a.has(x));
@@ -1131,10 +1044,6 @@ async function main(): Promise<void> {
     // `OPS_StructureMeta`; die groep draagt de toets (de tegenproef dat (c) haar helemaal toetst, staat in eigen-uitvoer).
     await perSlot('per slot: omschrijving op OPS_TaskTypes, tweede code', single, withPsetDescription(single, PSET.TaskTypes), SEVEN[0][3],
       [psetDescriptionPlace(PSET.TaskTypes)], [], [PSET.StructureMeta]);
-    // Een slot op een tweede vorm: de typenaam op een taak zonder type, en een omschrijving op een kop. (c) toetst dan dat ene
-    // slot van die ene taak of kop apart (was knownbug 1747: de hele vorm niet). De vorm zelf beweegt niet mee (blok 5 en 6,
-    // hierboven): dat blijft per vorm. Een vreemde `Creators` op een kop is een lijst, een soort die de lezer deels draagt: daar
-    // slaat (c) de koppen over, zoals op de basis, en het slot blijft staan.
     const guidOf = (b: Uint8Array, pick: (l: OutLine) => boolean) => linesOfBytes(b).find(pick)!.args[0].trim();
     {
       const labelled = withLabelOnUntypedTask(cat, 'Type 0 7d');

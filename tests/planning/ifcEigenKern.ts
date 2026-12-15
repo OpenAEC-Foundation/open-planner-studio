@@ -152,8 +152,6 @@ function withSlot(bytes: Uint8Array, what: string, pick: (l: OutLine, all: reado
 }
 /** Is dit een pset met deze naam? */
 const psetNamed = (l: OutLine, pset: string) => l.type === 'IFCPROPERTYSET' && l.args[2].trim() === `'${pset}'`;
-/** Een omschrijving van een ander programma op de pset (`IfcPropertySet`, argument 3): de lezer leest haar niet, dus de
- *  herleestoets (b) zet haar terug (#804 stap 5, PR A; knownbug 1953). */
 export const withPsetDescription = (bytes: Uint8Array, pset: string, token = DESCRIPTION) =>
   withSlot(bytes, `omschrijving op ${pset}`, l => psetNamed(l, pset), 3, token);
 /** Een omschrijving van een ander programma op property `prop` van de pset (`IfcPropertySingleValue`, argument 1). */

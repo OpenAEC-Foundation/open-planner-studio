@@ -288,7 +288,7 @@ async function mcp() {
   }
 
   if (errors.length) { for (const e of errors) console.log(`XX ${e}`); process.exitCode = 1; }
-  console.log(`projectstandaard vast werk (knownbug 251): ${checks - errors.length}/${checks} groen`);
+  console.log(`projectstandaard vast werk: ${checks - errors.length}/${checks} groen`);
   checkVoltooid();
 }
 await mcp().catch(error => { console.error(error); process.exitCode = 1; });

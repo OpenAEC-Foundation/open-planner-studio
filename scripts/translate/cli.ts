@@ -846,12 +846,10 @@ function strictStatus(langs: string[]): void {
   const docsBehind = langs.map(lang => ({ lang, n: new Set(docsGaps(lang).map(g => g.where.split('#')[0])).size }))
     .filter(d => d.n > 0);
   if (docsBehind.length) {
-    console.log(`..  docs (blokkeert niet): ${docsBehind.map(d => `${d.lang} ${d.n}`).join(', ')} artikel(en) achter`
-      + ' — bijwerken met de skill update-docs-lang');
+    console.log(`..  docs (blokkeert niet): ${docsBehind.map(d => `${d.lang} ${d.n}`).join(', ')} artikel(en) achter`);
   }
   if (total) {
     console.log(`XX  verify:translations: ${total} UI-vertaling(en) niet bij in ${red.length} taal/talen (${red.join(', ')}).`);
-    console.log('    Draai de skill update-ui-lang (de release-skill doet dat in stap "Vertalingen bijwerken met de straat").');
     process.exit(1);
   }
   console.log(`OK  verify:translations: UI in ${langs.length} talen compleet en actueel`);

@@ -132,7 +132,7 @@ OPS is jonge software. Ken deze punten voordat je erop vertrouwt:
 - **De P6 XML-export laat** baselines, deadlines, activiteitcodes, eigen velden en notities weg.
 - **De MCP-server vraagt de desktop-app.** In de browser is het AI-tabblad zichtbaar, maar de bridge start niet.
 - **4D BIM staat op de roadmap, is niet gebouwd.** Taken koppelen aan elementen van een IFC-gebouwmodel kan nog niet. Omdat de planning een standaard IFC 4.3-bestand is, kun je hem nu al samenvoegen met een gebouwmodel en taken aan elementen koppelen in andere IFC-tools, zoals IfcOpenShell of Bonsai. Zie [Het IFC-schema kiezen](public/docs/nl/howto-ifc-schema-kiezen.md). Over de werking van die tools geven we geen garanties.
-- **Bekende problemen.** [`knownbugs.md`](knownbugs.md) noemt openstaande problemen, bijvoorbeeld rond enkele constraint-randgevallen en urenplanning van voortgang.
+- **Bekende problemen.** Openstaande problemen staan als [GitHub-issues](https://github.com/OpenAEC-Foundation/open-planner-studio/issues).
 - **Rekenpariteit is gemeten, niet gegarandeerd.** OPS volgt de conventies van P6 en MS Project dicht, maar een bijzondere planning kan toch anders rekenen. Vergelijk kritieke uitkomsten voordat je iets overdraagt.
 
 Iets gevonden? [Maak een issue aan](https://github.com/OpenAEC-Foundation/open-planner-studio/issues).
@@ -159,7 +159,7 @@ Vereist Node 22. Rust is alleen nodig voor `npm run tauri:dev` en `npm run tauri
 
 Stack: Tauri 2, React 19 en TypeScript, Canvas 2D voor de Gantt-tijdlijn, Zustand en Immer, TailwindCSS 4, Vite, react-i18next.
 
-Voor architectuur, de testpoort en conventies: lees [CONTRIBUTING.md](CONTRIBUTING.md) en [AGENTS.md](AGENTS.md). De roadmap staat in [PLAN.md](PLAN.md). Meld beveiligingsproblemen via [SECURITY.md](SECURITY.md), niet via een issue.
+Voor architectuur, de testpoort en conventies: lees [CONTRIBUTING.md](CONTRIBUTING.md). Meld beveiligingsproblemen via [SECURITY.md](SECURITY.md), niet via een issue.
 
 Open Planner Studio hoort bij de familie apps van de [OpenAEC Foundation](https://github.com/OpenAEC-Foundation).
 

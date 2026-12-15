@@ -1,13 +1,13 @@
 //! `place_file_exclusive`: één bestand exclusief onder een nieuwe naam plaatsen, in dezelfde map.
 //!
-//! Waarom een eigen commando (#804, knownbug 1131; ontwerp §4.10 en het besluit in §11): `rename` van
+//! Waarom een eigen commando (#804): `rename` van
 //! plugin-fs is `std::fs::rename` en vervangt een bestaand doel altijd. Wie een bestand van een ander
 //! programma veilig wil vervangen, moet een stap hebben die faalt als er op de nieuwe naam al iets staat.
 //! Dit commando doet precies die ene stap, met de systeemaanroep die het doel nooit vervangt:
 //! Linux `renameat2` met `RENAME_NOREPLACE`, macOS `renameatx_np` met `RENAME_EXCL`, Windows
 //! `SetFileInformationByHandle(FileRenameInfo)` zonder vervangen.
 //!
-//! Het is bewust geen algemene bestands-API (AGENTS.md, *Rust is thin*): niet kopiëren, niet verwijderen,
+//! Het is bewust geen algemene bestands-API: niet kopiëren, niet verwijderen,
 //! niet lezen, geen map maken. Het weigert alles behalve een verplaatsing binnen één map waarvan precies
 //! één van beide namen een eigen hulpbestand is (`save-<id>.ops-save.tmp` of `<naam>.ops-vorige-<id>`),
 //! en alleen wat plugin-fs `rename` voor deze webview ook toelaat.
@@ -29,9 +29,9 @@
 //! bron intussen geen naam meer heeft: dan stopt het als na een wissel, met `source-changed` (er is niets
 //! verplaatst; de aanroeper ruimt niet op naam op). Een lezing die mislukt, is een fout (`io`), nooit
 //! "één". De regel geldt voor elke bron, ook het eigen tijdelijke bestand: daardoor bestaat ook de
-//! uitzondering van knownbug 1798 (een harde link van de bron op het doel) niet meer.
+//! uitzondering (een harde link van de bron op het doel) niet meer.
 //!
-//! Buiten de grens (benoemd, knownbug 1799): op Unix kan een partij met hernoemrechten in die map tussen
+//! Buiten de grens (benoemd): op Unix kan een partij met hernoemrechten in die map tussen
 //! controle en stap een ander object onder de hulpnaam zetten. Het commando meldt `source-changed` als
 //! het dat achteraf ziet, en kan het missen bij een wissel-terug. Op Windows speelt dit niet.
 //!
@@ -39,7 +39,7 @@
 //! zonder een omweg in twee stappen die alleen Linux heeft. Wie tussen controle en stap een object onder
 //! de hulpnaam kan zetten, heeft via plugin-fs al dezelfde rechten in de thuismap. Geen `linkat`.
 //!
-//! Ook buiten de grens (benoemd, knownbug 1823; besluit van de technisch beslisser, 18 november 2026):
+//! Ook buiten de grens (benoemd; besluit van de technisch beslisser, 18 november 2026):
 //! de weigering van een harde link geldt waar het bestandssysteem het aantal namen eerlijk meldt. SSHFS
 //! en andere FUSE- of netwerkmounts die harde links verbergen, vallen erbuiten, zonder detectie (SSHFS
 //! 3.7.7 meldt ook voor een harde link op de server één naam en kan exclusief hernoemen).
@@ -99,7 +99,7 @@ pub enum PlaceError {
     /// hulpnaam staat, is niet de bron.
     SourceChanged,
     /// Een andere fout van het systeem, met zijn tekst. Er is niets verplaatst, behalve op een
-    /// netwerkschijf die de fout pas meldt nadat de hernoeming gebeurde (knownbug 1795).
+    /// netwerkschijf die de fout pas meldt nadat de hernoeming gebeurde.
     Io { message: String },
 }
 
@@ -753,12 +753,12 @@ pub(crate) fn place(
 
     // 8. De exclusieve stap. Een fout blijft een fout, ook als op het doel hetzelfde inode staat (een
     // harde link): dan is er niets verplaatst. Een netwerkschijf kan de fout pas geven nadat de
-    // hernoeming gebeurde; dat vangt het commando niet (knownbug 1795).
+    // hernoeming gebeurde; dat vangt het commando niet.
     ops.rename_exclusive(&dir, &source, from_name, to_name)
         .map_err(step_error)?;
 
     // 9. Staat op het doel de gecontroleerde bron, in de open map én waar de aanroeper kijkt? Zo niet,
-    // dan geen tweede stap: die zou op naam werken en kan een ander bestand raken (knownbug 1799).
+    // dan geen tweede stap: die zou op naam werken en kan een ander bestand raken.
     let in_dir = sys::id_in_dir(&dir, to_name).ok() == Some(source_id);
     let at_caller = sys::id_of_path(Path::new(to)).ok() == Some(source_id);
     if !(in_dir && at_caller) {
@@ -1571,7 +1571,7 @@ mod tests {
         let uitkomst = place(&from, &to, &dir.scope(), &ops);
         if gewisseld.get() {
             // Unix hernoemt op naam: de stap verplaatste de map die nu onder de hulpnaam stond. Het
-            // commando ziet dat en zet niets terug (knownbug 1799).
+            // commando ziet dat en zet niets terug.
             assert_eq!(uitkomst, Err(PlaceError::SourceChanged));
             assert!(dir.file(DOEL).is_dir());
             assert_eq!(
@@ -1641,7 +1641,7 @@ mod tests {
         );
     }
 
-    // Knownbug 1795: een fout die komt nádat de hernoeming gebeurde (netwerkschijf). Een fout van de stap
+    // Een fout die komt nádat de hernoeming gebeurde (netwerkschijf). Een fout van de stap
     // blijft een fout; het commando vangt dit geval niet (de bron staat dan toch op het doel).
     #[test]
     fn place_file_fout_na_uitgevoerde_hernoeming() {
@@ -1667,7 +1667,7 @@ mod tests {
     // Review #972 ronde 2, blokkade 2: een harde link van de bron op het doel. Sinds het besluit van 18
     // november 2026 heeft de bron dan twee namen en weigert het commando vóór de stap, op elk platform:
     // `hard-linked`, beide namen blijven, er is niets vastgelegd of verplaatst. Daarvóór gaf Unix hier
-    // `target-exists` en Windows `placed` (knownbug 1798, run 43947435718).
+    // `target-exists` en Windows `placed` (run 43947435718).
     #[test]
     fn place_file_harde_link_op_het_doel() {
         let dir = TempDir::new("hardelink");
@@ -1874,7 +1874,7 @@ mod tests {
         })
     }
 
-    /// Het verbod op de webviewgegevens in de globale scope van fs (knownbug 1796), relatief aan
+    /// Het verbod op de webviewgegevens in de globale scope van fs, relatief aan
     /// `$APPLOCALDATA`, in twee delen. Linux: de mappen en bestanden van WebKitGTK (de gegevensmap van de
     /// webview is daar `$APPLOCALDATA` zelf, `tauri-2.12.3/src/manager/webview.rs:559-568` en
     /// `wry-0.57.0/src/webkitgtk/web_context.rs:32-47`); Windows: de map van WebView2.
@@ -2058,7 +2058,7 @@ mod tests {
     // dit commando, met de echte capability. Wat plugin-fs weigert, weigert dit commando ook, en er
     // verandert niets op schijf. Eerst een controle dat beide ingangen via de IPC werken.
     //
-    // Sinds tauri-plugin-fs 2.7.0 (knownbug 1797) toetst plugin-fs de toestemming op het echte pad, ook
+    // Sinds tauri-plugin-fs 2.7.0 toetst plugin-fs de toestemming op het echte pad, ook
     // via een link in een bovenliggende map van een doel dat nog niet bestaat, en een verbod ook op het pad
     // zoals gegeven. Daarom de twee gevallen met een link. Het vroegere geval `$HOME/.alias/doel.ifc`
     // (`.alias` een link naar de toegestane map) neemt plugin-fs nu aan: het echte pad ligt in `$HOME/**`.
@@ -2199,7 +2199,7 @@ mod tests {
         runtime.allow_file(&buiten).unwrap();
         assert!(scope.allows(&buiten));
 
-        // Het verbod op de webviewgegevens (knownbug 1796) staat in de globale scope van fs, precies de
+        // Het verbod op de webviewgegevens staat in de globale scope van fs, precies de
         // lijst van dit platform, elk patroon één keer en niets ruimers. Het komt van twee kanten:
         // `fs:default` (tauri-plugin-fs 2.7.1) levert `map/**` en op Linux de twee bestanden; de
         // capabilities `webviewgegevens-linux.json` en `-windows.json` zetten alleen de map zelf. Staat
@@ -2290,7 +2290,7 @@ mod tests {
         assert!(mkdir.allows(&backup), "mkdir van een bestaande ai-backups mag");
     }
 
-    // De struikeldraad van #975 omgekeerd (knownbug 1797): `fs:default` van tauri-plugin-fs 2.7.1 verbiedt
+    // De struikeldraad van #975 omgekeerd: `fs:default` van tauri-plugin-fs 2.7.1 verbiedt
     // nu zelf wat eronder ligt (`map/x`, en op Linux de twee bestanden), ook zonder het eigen verbod van
     // de app. De map zelf dekt het niet: daarvoor blijft de capability van de app nodig
     // (`place_file_webviewgegevens_verboden`, `place_file_ipc_webviewmappen_dicht`). De scope is die van
@@ -2325,7 +2325,7 @@ mod tests {
         }
     }
 
-    // Knownbug 1796, proef 1: het verbod geldt voor `rename` (dus dit commando) en voor de lees- en
+    // proef 1: Het verbod geldt voor `rename` (dus dit commando) en voor de lees- en
     // schrijfcommando's van plugin-fs die de capability toestaat.
     #[test]
     fn place_file_webviewgegevens_verboden() {
@@ -2398,7 +2398,7 @@ mod tests {
         ECHTE_APPDATAMAP.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    // Knownbug 1796, proef 1 en 2 voor het commando zelf: een echt bestand in een echte map onder het
+    // proef 1 en 2 voor het commando zelf: Een echt bestand in een echte map onder het
     // verbod. De capability (Linux `$APPDATA/**`, dezelfde map; Windows `$HOME/**`) en de runtime-scope
     // staan het pad toe, en toch weigert `place_file_exclusive` het: het verbod wint.
     #[test]
@@ -2452,7 +2452,7 @@ mod tests {
         }
     }
 
-    // Knownbug 1796, proef 2: een toestemming heft het verbod niet op, niet in de capability en niet in
+    // proef 2: Een toestemming heft het verbod niet op, niet in de capability en niet in
     // de runtime-scope (bestandsdialoog, `persisted-scope`), ook niet voor een lees- of schrijfcommando.
     #[test]
     fn place_file_toestemming_heft_webviewverbod_niet_op() {
@@ -2565,7 +2565,7 @@ mod tests {
         ),
     ];
 
-    // Knownbug 1796, proef 3: het herstel, het MCP-register en de dev-brug (en de andere eigen bestanden
+    // proef 3: Het herstel, het MCP-register en de dev-brug (en de andere eigen bestanden
     // in `appDataDir`) blijven toegestaan, op elk platform; op Linux is dat dezelfde map als
     // `$APPLOCALDATA`. En geen eigen naam valt onder een verbodspatroon van Linux of Windows.
     #[test]
@@ -2867,7 +2867,7 @@ mod tests {
         assert!(!scope.allows(&ander));
     }
 
-    // Was knownbug 1777: met `plugins.fs.requireLiteralLeadingDot: false` weigert plugin-fs een puntbestand
+    // Met `plugins.fs.requireLiteralLeadingDot: false` weigert plugin-fs een puntbestand
     // onder een wildcardverbod in de runtime-scope (`*` matcht dan ook `.punt`). Het commando toetst dat
     // verbod met dezelfde puntregel, niet met de standaard van de runtime-scope (op Unix: aan). De
     // toestemming komt hier van de capability, het verbod alleen van de runtime-scope.

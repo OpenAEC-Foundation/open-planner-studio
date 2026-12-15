@@ -1,20 +1,3 @@
-// MPP-wandeling per toewijzing (laag 4, >1 toewijzing) met de inzet erbij — knownbug 187, corpusvrij.
-//
-// De regel (`mppReader.ts`'s `deriveTimephasedWindowsForTasks`, `workTriangle.ts`'s
-// `assignmentRemainingMinutes`): elke toewijzing die de duur STUURT wandelt haar werktijd, werk ÷ inzet
-// (regel 2 van de werkdriehoek; MS Project "Duration = Work / Units"), afgerond op 0,1 min; materiaal
-// en MS Project-kostenresources sturen de duur niet en wandelen niet mee. De vier fixtures spiegelen de
-// corpusgevallen uit het onderzoek naar 187 (publiek MPXJ-/OzBuild-materiaal, crawlmap):
-//   A. `timephased-cost-rollup.mpp` "Task 8": twee werkresources op 12,5% met elk 300 min werk, met de
-//      drijvendekommafout uit het bestand (inzet 1249,9998779296875, werk 299999,96875). MSP: einde na
-//      2400 werkminuten (vr 17:00). Zonder inzet: ma 14:00; zonder afronding: vr 16:59.
-//   B. OzBuild Workshop 17/18 "Create Technical Specification": een werkresource (inzet 1, 2400 min) en
-//      een KOSTENresource (inzet 0,0006, werk 30 min). MSP rekt niet op: einde vr 17:00. Werk ÷ inzet
-//      voor de kostenresource zou 50 000 min geven.
-//   C. Materiaal (knownbug 426): een materiaaltoewijzing waarvan werk ÷ inzet langer is dan de
-//      werkresource mag het einde niet bepalen.
-//   D. Een werkresource zonder bruikbare inzet (0): de hele taak valt terug op laag 5, geen gok.
-// Daarna rekent `solveProject` de walks door (zelfde invoervorm als `readMPP` ze op de taak zet).
 import { CfbFile } from '@/services/mpp/cfb';
 import { Props } from '@/services/mpp/mppContainer';
 import { AssignmentFieldId, createAssignmentFieldMap } from '@/services/mpp/fieldMap14';

@@ -158,6 +158,7 @@ check-grid-transaction.ts los
 check-guide-placement.ts los
 check-handmatig-plannen-tekening.ts los
 check-handmatig-plannen.ts los
+check-hangmat-zonder-einddriver.ts los
 check-header-compress.ts los
 check-headless-core.ts los
 check-help-manifest.ts los
@@ -288,10 +289,6 @@ check-just-updated.ts los
 check-kalender-ms-randen.ts los
 check-kalender-ms-wandeling.ts los
 check-keyboard-event-routing.ts los
-check-knownbug-114.ts los
-check-knownbug-2.ts los
-check-knownbug-4.ts los
-check-knownbug-7.ts los
 check-lag-format.ts los
 check-lange-keten.ts los
 check-launch-files.ts los
@@ -311,6 +308,7 @@ check-leveling-input.ts los
 check-leveling-status-floor.ts los
 check-load-profile.ts los
 check-local-time-parsing.ts los
+check-mfo-voor-projectstart.ts los
 check-mijlpaal-afmelden.ts los
 check-milestone-drag.ts los
 check-milestone-duration-render.ts los
@@ -435,7 +433,6 @@ check-relation-rules.ts los
 check-relation-set-plan.ts los
 check-relation-step.ts los
 check-relations-panel-parity.ts los
-check-release-doc-end.ts los
 check-remaining-duration.ts los
 check-render-caches.ts los
 check-renderer-dateless.ts los
@@ -571,11 +568,13 @@ check-uren-f5b-adapters.ts los
 check-uren-zonder-spatie.ts los
 check-urenperdag-dagwissel.ts los
 check-urenperdag-heropenen.ts los
+check-urentaak-werkbanden-fs.ts los
 check-user-file-write.ts los
 check-value-based-triggers.ts los
 check-vandaag-lokaal.ts matrix
 check-view-index.ts los
 check-view-row-key.ts los
+check-voortgang-100-opvolger.ts los
 check-wbs-auto-on-open.ts los
 check-wbs-heropen-nummering.ts los
 check-web-save-fallback.ts los
