@@ -20,8 +20,8 @@ pakket → Haiku-stations → poort → `apply`. De nachtelijke PR volgt na CI d
 Node alleen volgens besluit 9, de lijst *Node-uitzondering voor de nachttaak* in
 [referentie.md](../release/referentie.md#node-uitzondering-voor-de-nachttaak).
 
-`TALEN` (de 26 doeltalen; nooit `nl` of `en`):
-`fr de es zh it pt pl tr ar ja ko fa ru uk cs sk sr hr bg hu ro sv nb da fi lo`
+`TALEN`: alle UI-talen behalve de bronnen `nl` en `en`. `npm run -s translate -- targets` leidt ze af uit
+`LOCALES` (`src/i18n/locales.ts`); schrijf ze nooit uit, dan valt een nieuwe taal nooit weg.
 
 ## Stappen
 
@@ -44,12 +44,12 @@ Haal hem aan het eind altijd weg, ook bij vervallen of mislukken.
 ### 1. Werkplek
 ```bash
 REPO=/home/aia09/projects/open-planner-studio
-TALEN="fr de es zh it pt pl tr ar ja ko fa ru uk cs sk sr hr bg hu ro sv nb da fi lo"
 git -C "$REPO" fetch origin
 W="$REPO/.claude/worktrees/nacht-$(date +%F)"
 git -C "$REPO" worktree add --detach "$W" origin/main
 cd "$W" && npm ci
 BASE=$(git rev-parse HEAD)
+TALEN=$(npm run -s translate -- targets)
 NODE=$(node -p 'process.execPath')
 ```
 Nooit een vorige nachtbranch of -worktree hervatten. Bestaat `$W` al van een vervallen poging: verwijder

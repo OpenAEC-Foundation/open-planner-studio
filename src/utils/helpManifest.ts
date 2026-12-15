@@ -5,7 +5,8 @@ type HelpKind = 'tutorial' | 'howto' | 'uitleg' | 'referentie';
 export const HELP_KINDS: readonly HelpKind[] = ['tutorial', 'howto', 'uitleg', 'referentie'];
 export const MANIFEST_HELP_KINDS: readonly HelpKind[] = ['howto', 'uitleg', 'referentie'];
 
-export const HELP_DOC_LANGS: readonly Locale[] = LOCALES.filter(l => l !== 'pt-BR');
+/** A regional UI variant such as `pt-BR` has no Help of its own; it reads its base language's (`resolveHelpDocLang`). */
+export const HELP_DOC_LANGS: readonly Locale[] = LOCALES.filter(l => !l.includes('-'));
 export type HelpDocLang = Locale;
 
 export const HELP_SOURCE_LANGS = ['nl', 'en'] as const;

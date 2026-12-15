@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { LOCALES, NAMESPACES, type JsonObject } from '../i18n-tools';
-import { EXISTING_TARGETS, TBX_FILES, escapeRe, toJson, type Concept, type LangTermbase } from './common';
+import { EXISTING_TARGETS, TBX_FILES, UI_TARGETS, escapeRe, toJson, type Concept, type LangTermbase } from './common';
 import { chunk, collectCandidates } from './candidates';
 import { applyUiBatch, packageMismatch } from './apply';
 import { applyFindings } from './findings';
@@ -899,6 +899,7 @@ switch (cmd) {
   case 'night-guard': nightGuardCmd(rest); break;
   case 'check-docs': checkDocsCmd(rest); break;
   case 'status': status(rest); break;
+  case 'targets': console.log(UI_TARGETS.join(' ')); break;
   case 'rename-doc': renameDoc(rest); break;
   case 'remove-doc': removeDoc(rest); break;
   case 'docs-budget': docsBudget(rest); break;
@@ -906,7 +907,7 @@ switch (cmd) {
   default:
     console.log('gebruik: npm run translate -- <validate-termbase | concepts-candidates | concepts-merge | terms-lookup <taal> | '
       + 'apply-terms <taal> | prepare ui <taal> [--missing|--stale|--open|--all|--avoid [--stale]|--keys <bestand>] [--only <bestand>] | bundle-check | '
-      + 'apply ui <taal> | apply-findings <taal> <bestand> | packages ui|docs <taal…> [--red|--bundle N] | settled --out <bestand> | night-guard <BASE> | check-docs <taal> [id…] | status [taal] [--strict] | '
+      + 'apply ui <taal> | apply-findings <taal> <bestand> | packages ui|docs <taal…> [--red|--bundle N] | settled --out <bestand> | night-guard <BASE> | check-docs <taal> [id…] | status [taal] [--strict] | targets | '
       + 'prepare docs <taal> [--missing|--stale|--ids a,b] [--max-words N] | apply docs <taal> | rename-doc <oud> <nieuw> | '
       + 'remove-doc <id> | docs-budget <taal…> | docs-literal>');
     process.exit(cmd ? 1 : 0);

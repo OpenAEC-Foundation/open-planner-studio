@@ -68,7 +68,7 @@ de maandagjob, beperkt tot de vertaling, uitsluitend in zijn eigen nachtworktree
 - Eenmaal per run `npm ci` in de nachtworktree, en `node -p 'process.execPath'` voor het Node-pad.
 - `npm run translate -- settled --out <bestand>`, `npm run translate -- night-guard <BASE>`,
   `npm run translate -- prepare ui <taal> --open --only <bestand>`, `npm run translate -- apply ui <taal>`,
-  `npm run translate -- packages ui <talen> [--red|--bundle <bytes>]` en `npm run translate -- status [taal]`.
+  `npm run translate -- packages ui <talen> [--red|--bundle <bytes>]`, `npm run translate -- status [taal]` en `npm run -s translate -- targets`.
 - `node build/translate/check.mjs <pakket>` bij de ouder én zijn Haiku-stations, in dezelfde worktree.
 - `npm run verify:i18n`.
 

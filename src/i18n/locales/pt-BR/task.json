@@ -162,7 +162,7 @@
       "finishIsActual": "Esta tarefa está concluída; seu término é o término real. Altere-o pelo progresso.",
       "invalid": "O valor inserido não é válido.",
       "relationToken": "Use, por exemplo, 1.2 FS+2d.",
-      "externalRelationRequiresDialog": "Adicione uma tarefa externa em Relação → Adicionar relação externa…",
+      "externalRelationRequiresDialog": "Adicione uma tarefa externa em Vínculo → Adicionar relação externa…",
       "invalidLag": "A latência não é válida. Use, por exemplo, 2d, -1d ou 4h.",
       "ambiguousWbs": "Esta EAP ocorre mais de uma vez. Escolha a tarefa na lista de sugestões.",
       "unknownWbs": "Não existe nenhuma tarefa com esta EAP.",

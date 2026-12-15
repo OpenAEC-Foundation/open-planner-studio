@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { pluralCategories, type Json, type JsonObject } from '../i18n-tools';
+import { LOCALES, pluralCategories, type Json, type JsonObject } from '../i18n-tools';
 
 export { pluralCategories };
 
@@ -47,6 +47,9 @@ export const termEntries = (tb: LangTermbase): [string, TermEntry][] =>
   Object.entries(tb).filter(([k]) => k !== '_style') as [string, TermEntry][];
 
 export const EXISTING_TARGETS = ['fr', 'de', 'es', 'zh', 'it', 'pt', 'pl', 'tr', 'ar', 'ja', 'ko', 'lo', 'fa'] as const;
+
+/** Every UI locale the pipeline translates into: all of `LOCALES` except the two source languages. */
+export const UI_TARGETS: readonly string[] = LOCALES.filter(lang => lang !== 'nl' && lang !== 'en');
 
 export const UI_BASELINE = [
   ...EXISTING_TARGETS, 'ru', 'uk', 'cs', 'sk', 'sr', 'hr', 'bg', 'hu', 'ro', 'sv', 'nb', 'da', 'fi', 'pt-BR',

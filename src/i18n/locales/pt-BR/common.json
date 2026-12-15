@@ -247,7 +247,7 @@
     "phaseRefusedNoAssignableChild": "“{{phase}}” não pode se tornar uma tarefa de resumo: suas atribuições não têm para onde ir, porque nenhuma das novas subtarefas pode receber atribuições (é um marco ou uma tarefa de resumo). Nada foi alterado.",
     "phaseRefusedDuplicateResource": "“{{phase}}” não pode se tornar uma tarefa de resumo: a atribuição de {{resource}} não pode passar para a nova subtarefa “{{child}}”, porque ela já tem {{resource}}. Nada foi alterado.",
     "phaseQuestionOutdated": "As tarefas ou atribuições foram alteradas enquanto a pergunta estava aberta. Nada foi alterado; tente novamente.",
-    "schedulingProfileApplied": "Este projeto é calculado como {{profile}}. Altere em Arquivo → Informações do projeto → Perfil de cálculo e opções.",
+    "schedulingProfileApplied": "Este projeto é calculado como {{profile}}. Altere em Arquivo → Configurações do projeto → Perfil de cálculo e opções.",
     "schedulingTemplateSaved": "Modelo “{{name}}” salvo.",
     "schedulingTemplateLimit": "Modelo não salvo: já existem {{max}} modelos. Exclua um modelo primeiro.",
     "schedulingTemplateStorageFailed": "Modelo não salvo: o armazenamento do aplicativo está cheio ou indisponível.",
@@ -1484,6 +1484,7 @@
       "DK": "Dinamarca",
       "NO": "Noruega",
       "FI": "Finlândia",
+      "MX": "México",
       "none": "Sem feriados"
     },
     "preset": {
@@ -1789,7 +1790,7 @@
     "warnPast": "A nova data de início está no passado.",
     "noTasks": "Este projeto ainda não tem tarefas; apenas as datas do projeto serão deslocadas.",
     "invalidDate": "Escolha uma data válida.",
-    "invalidCurrentStart": "O projeto não tem uma data de início válida; defina-a primeiro em Informações do projeto.",
+    "invalidCurrentStart": "O projeto não tem uma data de início válida; defina-a primeiro em Configurações do projeto.",
     "apply": "Mover",
     "calcError": "Não foi possível calcular o cronograma: {{error}}"
   },
