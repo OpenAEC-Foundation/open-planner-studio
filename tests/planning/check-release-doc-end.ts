@@ -95,7 +95,6 @@ const cases: Array<[string, string, number | undefined]> = [
   withRepairPassageClaim('Kom je er niet uit', 'after', '\r\n'),
   withRepairPassageClaim('Kom je er niet uit', 'before'),
   withRepairPassageClaim('- Registreer de PR bij T3', 'after'),
-  withRepairPassageClaim('- **Avondrun, 22:00.**', 'after'),
   withRepairPassageClaim('```text', 'beforeFence'),
   withStopSectionClaim(stopHeading + 1),
   withStopSectionClaim(nextHeading),

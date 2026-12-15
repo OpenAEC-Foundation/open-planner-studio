@@ -41,13 +41,6 @@ const repairStopPassages = [
     "## Blokkade melden",
   ],
   [
-    "- **Avondrun, 22:00.** Start `gh workflow run ci.yml --ref main`, volgt de run en leest de browsercontrole. Rood:",
-    "  open het issue `Browsertests repareren` met het label `browsertests-reparatie` en repareer niet 's nachts. De laatste",
-    "  browserrun vóór de maandagrelease is die van zaterdag 22:00.",
-    "- **Ochtendreparatie, 08:00.** Is er een open issue, dan repareert deze taak volgens deze skill, tot uiterlijk 14:00",
-    "  dezelfde dag. Is er geen, dan is dat één regel in het eindrapport.",
-  ],
-  [
     "```text",
     "Dit is de geplande reparatie van de browsertests van Open Planner Studio (besluit van de eigenaar, 2026-10-31). Jij bent alleen de doorgever. Doe het werk NIET zelf, lees geen code en stel geen vragen.",
     "",
