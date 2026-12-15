@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeIfcx } from '@/services/ifc/ifcx';
+import { readIfcx, writeIfcx, writeIfcxWithChoices } from '@/services/ifc/ifcx';
 import { writeIfcxRoute } from '@/services/ifc/ifcx/ifcxWriter';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
@@ -11,6 +11,8 @@ import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
 import { CLOCK } from './ifcxProof';
 import { WORK_RULES } from '@/types/workRule';
+import { RESOURCE_CURVES, RESOURCE_TYPES } from '@/types/resource';
+import { hasOwn } from '@/utils/guards';
 import { outsideDirectClass } from '@/services/ifc/ifcx/directPlanning';
 import { installDOMParser } from './xmldom-shim';
 import { CSV_FIXTURE, MSPDI_FIXTURE, P6XML_FIXTURE } from '../fixtures/recordedTimesFormats';
@@ -20,8 +22,8 @@ globalThis.Date = new Proxy(Date, {
   construct: (real, args) => Reflect.construct(real, args.length > 0 ? args : [CLOCK.getTime()]),
   get: (real, key) => (key === 'now' ? () => CLOCK.getTime() : Reflect.get(real, key)),
 });
-const SAMPLES = 600;
-let seed = 804;
+const SAMPLES = Number(process.env.OPS_DIRECT_SAMPLES ?? 900);
+let seed = Number(process.env.OPS_DIRECT_SEED ?? 804);
 const rnd = () => {
   seed = (seed + 0x6D2B79F5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -52,8 +54,9 @@ const DATES = ['2027-03-04T07:00', '2027-03-04T16:00', '2027-03-04T12:30', '2027
 const NUMBERS = [0, 1, 2, 0.5, 0.3, 1 / 3, 2.333333, -1, -0.5, 10, 480, 1e-7, 100, 0.1 + 0.2, 9999, 7.25, 1.5, NaN];
 const STRINGS = ['', 'x', 'Taak é ✓', ' spatie ', 'a\nb', "quote'\"\\"];
 
-function candidates(current: unknown, key: string): unknown[] {
-  if (ENUMS[key]) return [...ENUMS[key], undefined, ''];
+function candidates(current: unknown, key: string, label: string): unknown[] {
+  const named = ENUMS[`${label}.${key}`] ?? ENUMS[key];
+  if (named) return [...named, undefined, ''];
   if (/date|start|finish|stop|resume|deadline|createdAt|modifiedAt|from$/i.test(key) && (typeof current === 'string' || current === undefined)) return [...DATES, undefined];
   if (typeof current === 'number') return [...NUMBERS, undefined];
   if (typeof current === 'boolean') return [true, false, undefined];
@@ -64,7 +67,7 @@ function candidates(current: unknown, key: string): unknown[] {
 
 function mutateObject(target: Record<string, unknown>, keys: readonly string[], label: string): string {
   const key = pick(keys);
-  const value = pick(candidates(target[key], key));
+  const value = pick(candidates(target[key], key, label));
   if (value === undefined) delete target[key]; else target[key] = value;
   return `${label}.${key}=${JSON.stringify(value)}`;
 }
@@ -76,7 +79,94 @@ const ENUMS: Record<string, readonly unknown[]> = {
   workRule: [...WORK_RULES, 'FIXED_X'], defaultWorkRule: [...WORK_RULES, 'FIXED_X'], mspTaskType: ['FIXED_UNITS', 'FIXED_DURATION', 'FIXED_WORK', 'fixed'],
   p6DurationType: ['DT_FixedDrtn', 'DT_FixedDUR2', 'DT_FixedRate', 'DT_FixedQty', 'DT_X'],
   p6ActivityType: ['TT_Task', 'TT_Rsrc', 'TT_LOE', 'TT_Mile', 'TT_FinMile', 'TT_WBS', 'TT_X'],
+  'asg.curve': [...RESOURCE_CURVES, 'UNIFORM', 'uniform'], 'res.type': [...RESOURCE_TYPES, 'X'],
+  'seq.type': ['FINISH_START', 'START_START', 'FINISH_FINISH', 'START_FINISH', 'X'], 'seq.lagUnit': ['ELAPSEDTIME', 'WORKTIME', 'X'],
+  'time.durationType': ['WORKTIME', 'ELAPSEDTIME', 'X'], 'time.durationUnit': ['days', 'hours', 'X'],
+  'task.taskType': ['CONSTRUCTION', 'NOTDEFINED', 'USERDEFINED', 'X'], 'task.status': ['NOT_STARTED', 'STARTED', 'COMPLETED', 'X'],
+  'task.milestoneKind': ['START', 'FINISH', 'X'], 'project.defaultTaskDurationUnit': ['days', 'hours', 'X'],
+  'res.color': ['#FF0000', '#ff0000', '#AbCdEf', 'red', '#FFF', '#12345G'], 'blrow.costCurve': [[0, 0.5, 1], [], [1, 0.5], [0, NaN], 'x'],
+  'blrow.sourceTaskId': ['', 'A100', ' A 1 '], 'blrow.sourceTaskCode': ['', 'A100', 'ü'], 'bl.sourceProjectId': ['', 'P1', ' '],
 };
+const ODD_IDS = ['nieuw', '__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf', '', ' ', 'a:b', 'task:1', 'ü ✓', '1', '0',
+  'res-ifc-0Ab', 'seq-ifc-0Ab', 'rescal-ifc-0Ab', 'cal-default', 'x'.repeat(300), 'x'.repeat(256), 'x'.repeat(257), 'a\u0001b', 'tab\tid', 'del\u007f'];
+const oddId = () => (rnd() < 0.5 ? `${pick(ODD_IDS)}${Math.floor(rnd() * 3) || ''}` : pick(ODD_IDS));
+
+const SEED_KINDS: Record<string, string> = { task: 'task', res: 'res', seq: 'seq', cal: 'cal', asgn: 'asgn', bl: 'bl' };
+function moveSeed(given: Given, kind: string, from: string, to: string): void {
+  if (!given.ifcGlobalIds) return;
+  const ids = { ...given.ifcGlobalIds };
+  const guid = ids[`${kind}:${from}`];
+  delete ids[`${kind}:${from}`];
+  if (guid !== undefined && rnd() < 0.6) ids[`${kind}:${to}`] = guid;
+  given.ifcGlobalIds = ids;
+}
+const swap = (value: unknown, from: string, to: string) => (value === from ? to : value);
+function renameObject(given: Given, kind: string, from: string, to: string): void {
+  const tasks = given.tasks as Given[];
+  if (kind === 'task') {
+    for (const task of tasks) {
+      if (task.id === from) task.id = to;
+      task.parentId = swap(task.parentId, from, to);
+      task.childIds = task.childIds.map((id: string) => swap(id, from, to));
+    }
+    for (const sequence of given.sequences as Given[]) {
+      sequence.predecessorId = swap(sequence.predecessorId, from, to);
+      sequence.successorId = swap(sequence.successorId, from, to);
+    }
+    for (const assignment of (given.assignments ?? []) as Given[]) assignment.taskId = swap(assignment.taskId, from, to);
+    if (rnd() < 0.7) for (const baseline of (given.baselines ?? []) as Given[]) for (const row of baseline.tasks) row.taskId = swap(row.taskId, from, to);
+    if (given.recordedFields && hasOwn(given.recordedFields, from)) {
+      const fields = given.recordedFields[from];
+      given.recordedFields = Object.fromEntries(Object.entries(given.recordedFields).filter(([id]) => id !== from));
+      if (rnd() < 0.7) Object.defineProperty(given.recordedFields, to, { value: fields, enumerable: true, writable: true, configurable: true });
+    }
+  }
+  if (kind === 'res') {
+    for (const resource of (given.resources ?? []) as Given[]) {
+      if (resource.id === from) resource.id = to;
+      resource.parentId = swap(resource.parentId, from, to);
+    }
+    for (const assignment of (given.assignments ?? []) as Given[]) assignment.resourceId = swap(assignment.resourceId, from, to);
+    for (const entry of given.project.schedulingOptions?.leveling?.resources ?? []) entry.resourceId = swap(entry.resourceId, from, to);
+    for (const task of tasks) task.resourceIds = task.resourceIds.map((id: string) => swap(id, from, to));
+    if (rnd() < 0.5) {
+      const options = given.project.schedulingOptions ?? {};
+      const leveling = options.leveling ?? {};
+      given.project.schedulingOptions = { ...options, leveling: { ...leveling, resources: [...(leveling.resources ?? []), { resourceId: to, maxUnitsPerHour: pick([1, 2, 0.5]) }] } };
+    }
+  }
+  if (kind === 'seq') for (const sequence of given.sequences as Given[]) if (sequence.id === from) sequence.id = to;
+  if (kind === 'cal') {
+    for (const calendar of (given.resourceCalendars ?? []) as Given[]) if (calendar.id === from) calendar.id = to;
+    for (const task of tasks) task.calendarId = swap(task.calendarId, from, to);
+    for (const resource of (given.resources ?? []) as Given[]) resource.calendarId = swap(resource.calendarId, from, to);
+    if (given.ifcLiteralCalendarIds) given.ifcLiteralCalendarIds = given.ifcLiteralCalendarIds.map((id: string) => swap(id, from, to));
+  }
+  if (kind === 'asgn') for (const assignment of (given.assignments ?? []) as Given[]) if (assignment.id === from) assignment.id = to;
+  if (kind === 'bl') {
+    for (const baseline of (given.baselines ?? []) as Given[]) if (baseline.id === from) baseline.id = to;
+    given.activeBaselineId = swap(given.activeBaselineId, from, to);
+    if (given.comparedBaselineIds) given.comparedBaselineIds = given.comparedBaselineIds.map((id: string) => swap(id, from, to));
+  }
+  moveSeed(given, SEED_KINDS[kind], from, to);
+}
+
+function idsOf(given: Given, kind: string): string[] {
+  if (kind === 'task') return (given.tasks as Given[]).map(task => task.id);
+  if (kind === 'res') return ((given.resources ?? []) as Given[]).map(resource => resource.id);
+  if (kind === 'seq') return (given.sequences as Given[]).map(sequence => sequence.id);
+  if (kind === 'cal') return ((given.resourceCalendars ?? []) as Given[]).map(calendar => calendar.id).filter(id => id !== given.calendar.id);
+  if (kind === 'asgn') return ((given.assignments ?? []) as Given[]).map(assignment => assignment.id);
+  return ((given.baselines ?? []) as Given[]).map(baseline => baseline.id);
+}
+
+function canonicalGlobalIds(given: Given): Record<string, string> | undefined {
+  try {
+    return readIfcx(new TextEncoder().encode(writeIfcx(structuredClone(given) as never, CLOCK))).ifcGlobalIds ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 const TIME_KEYS = ['durationType', 'completion', 'durationUnit', 'scheduleDuration', 'durationMinutes', 'scheduleStart', 'scheduleFinish', 'earlyStart',
   'earlyFinish', 'lateStart', 'lateFinish', 'freeFloat', 'totalFloat', 'totalFloatMinutes', 'freeFloatMinutes', 'isCritical', 'actualStart',
   'actualFinish', 'actualDuration', 'remainingTime', 'remainingMinutes', 'floatPath', 'isNearCritical', 'interferingFloat'];
@@ -92,7 +182,79 @@ function mutate(given: Given): string {
   const tasks = given.tasks as Given[];
   const kind = pick(['task', 'time', 'time', 'time', 'seq', 'seq-add', 'seq-del', 'res', 'asg', 'asg-move', 'asg-add', 'cal', 'project', 'task-del-leaf', 'parent',
     'baseline', 'constraint', 'note', 'code', 'holiday', 'task-cal', 'res-cal', 'gid-del', 'lit', 'add-task', 'milestone', 'sched',
-    'hours', 'hours', 'progress', 'progress', 'extlink', 'avail', 'avail', 'res-cost']);
+    'hours', 'hours', 'progress', 'progress', 'extlink', 'avail', 'avail', 'res-cost', 'rename', 'rename', 'rename', 'rename', 'leveling', 'leveling',
+    'lib-cal', 'lib-cal', 'gid-steal', 'gid-steal', 'orphan', 'orphan', 'recorded', 'meta']);
+  if (kind === 'recorded' && tasks.length) {
+    const task = pick(tasks);
+    const fields = pick([undefined, [], ['scheduleStart'], ['scheduleStart', 'scheduleFinish', 'earlyStart'], ['x'], ['scheduleDuration', 'remainingTime']]);
+    const record = { ...(given.recordedFields ?? {}) };
+    if (fields === undefined) delete record[task.id]; else Object.defineProperty(record, task.id, { value: fields, enumerable: true, writable: true, configurable: true });
+    if (rnd() < 0.2) record[pick(['spook', 'constructor'])] = ['scheduleStart'];
+    given.recordedFields = pick([record, record, undefined]);
+    return `recorded ${JSON.stringify(fields)}`;
+  }
+  if (kind === 'meta') {
+    const key = pick(['importPristine', 'recordedTimesOrigin', 'timeModel']);
+    given[key] = pick<unknown>(key === 'importPristine' ? [true, false, undefined] : key === 'timeModel' ? ['MINUTES-1', 'MINUTES-0', undefined, 'X'] : ['ifc-own', 'ifc', 'xer', undefined]);
+    return `meta ${key}=${given[key]}`;
+  }
+  if (kind === 'rename') {
+    const object = pick(['task', 'res', 'res', 'seq', 'cal', 'asgn', 'bl']);
+    const ids = idsOf(given, object);
+    if (!ids.length) return 'none';
+    const from = pick(ids), to = oddId();
+    renameObject(given, object, from, to);
+    return `rename ${object} ${JSON.stringify(from).slice(0, 30)}→${JSON.stringify(to).slice(0, 30)}`;
+  }
+  if (kind === 'leveling') {
+    const resources = idsOf(given, 'res');
+    const entry = () => ({ resourceId: pick([...resources, ...resources, 'nope', ...resources.map(id => `res-ifc-${id}`)]), ...(rnd() < 0.5 ? { maxUnitsPerHour: pick([1, 2, 0.25]) } : {}) });
+    given.project.schedulingOptions = { ...(given.project.schedulingOptions ?? {}), leveling: {
+      ...(rnd() < 0.5 ? { levelAllResources: pick([true, false]) } : {}), ...(rnd() < 0.3 ? { preserveScheduledDates: pick([true, false]) } : {}),
+      ...(rnd() < 0.3 ? { priority: [{ field: pick(['priority', 'totalFloat', 'x']), direction: pick(['ASC', 'DESC']) }] } : {}),
+      resources: Array.from({ length: Math.floor(rnd() * 4) }, entry),
+    } };
+    return `leveling ${JSON.stringify(given.project.schedulingOptions.leveling.resources).slice(0, 60)}`;
+  }
+  if (kind === 'lib-cal') {
+    const library = (given.resourceCalendars ??= []) as Given[];
+    const source = pick([given.calendar, ...library]);
+    const made = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => {
+      const copy = { ...structuredClone(source), id: rnd() < 0.5 ? oddId() : `lib-${Math.floor(rnd() * 1e6)}` };
+      if (rnd() < 0.4) copy.name = pick(STRINGS);
+      library.push(copy);
+      return copy.id as string;
+    });
+    for (const task of tasks) if (rnd() < 0.2) task.calendarId = pick(made);
+    for (const resource of (given.resources ?? []) as Given[]) if (rnd() < 0.2) resource.calendarId = pick(made);
+    const all = [given.calendar.id, ...library.map(calendar => calendar.id)];
+    given.ifcLiteralCalendarIds = all.filter(() => rnd() < 0.6).sort(() => rnd() - 0.5);
+    return `lib-cal ${made.length} lit=${JSON.stringify(given.ifcLiteralCalendarIds).slice(0, 40)}`;
+  }
+  if (kind === 'gid-steal') {
+    const canonical = canonicalGlobalIds(given);
+    if (!canonical) return 'none';
+    const stolen = pick(Object.entries(canonical).filter(([seed]) => /^(asgn|bl|seq|res|cal|task|proj|wp|ws):/.test(seed)));
+    if (!stolen) return 'none';
+    const victim = pick(['task', 'task', 'res', 'seq', 'bl', 'cal', 'proj', 'ghost', 'ghost']);
+    if (victim === 'ghost') {
+      given.ifcGlobalIds = { ...(given.ifcGlobalIds ?? {}), [`${pick(['task', 'res', 'seq', 'cal', 'asgn', 'bl'])}:spook-${Math.floor(rnd() * 1e6)}`]: stolen[1] };
+      return `gid-steal ${stolen[0].split(':')[0]}→spook`;
+    }
+    const id = victim === 'proj' ? given.project.id : pick(idsOf(given, victim));
+    if (id === undefined) return 'none';
+    given.ifcGlobalIds = { ...(given.ifcGlobalIds ?? {}), [`${victim}:${id}`]: stolen[1] };
+    return `gid-steal ${stolen[0].split(':')[0]}→${victim}`;
+  }
+  if (kind === 'orphan' && tasks.length) {
+    const template = pick(tasks);
+    const row = { taskId: pick([oddId(), oddId(), 'verwijderd']), start: template.time.scheduleStart, finish: template.time.scheduleFinish,
+      duration: template.time.scheduleDuration, isMilestone: template.isMilestone };
+    const baselines = (given.baselines ??= []) as Given[];
+    if (!baselines.length || rnd() < 0.3) baselines.push({ id: rnd() < 0.5 ? oddId() : `bl-o${Math.floor(rnd() * 1e6)}`, name: 'O', createdAt: '2027-01-01T00:00:00.000Z', tasks: [row] });
+    else pick(baselines).tasks.push(row);
+    return `orphan ${JSON.stringify(row.taskId).slice(0, 30)}`;
+  }
   if (kind === 'hours' && tasks.length) {
     const task = pick(tasks);
     const minutes = pick([0, 30, 90, 480, 0.5, 123.25, 2400]);
@@ -133,12 +295,14 @@ function mutate(given: Given): string {
     }
     if (!baselines.length) return 'none';
     const baseline = pick(baselines);
-    if (op === 'row' && baseline.tasks.length) return mutateObject(pick(baseline.tasks as Given[]), ['start', 'finish', 'duration', 'isMilestone', 'milestoneKind', 'taskId'], 'blrow');
+    if (op === 'row' && baseline.tasks.length) {
+      return mutateObject(pick(baseline.tasks as Given[]), ['start', 'finish', 'duration', 'isMilestone', 'milestoneKind', 'taskId', 'costCurve', 'sourceTaskId', 'sourceTaskCode'], 'blrow');
+    }
     if (op === 'row-del' && baseline.tasks.length) { baseline.tasks.splice(Math.floor(rnd() * baseline.tasks.length), 1); return 'bl-row-del'; }
     if (op === 'del') { given.baselines = baselines.filter(b => b !== baseline); return 'bl-del'; }
     if (op === 'active') { given.activeBaselineId = pick([baseline.id, undefined, null, 'nope']); return `bl-active=${given.activeBaselineId}`; }
     if (op === 'compared') { given.comparedBaselineIds = pick([[baseline.id], [], undefined, ['nope'], [baseline.id, baseline.id]]); return `bl-compared`; }
-    if (op === 'name') return mutateObject(baseline, ['name', 'createdAt', 'projectEnd', 'projectDuration'], 'bl');
+    if (op === 'name') return mutateObject(baseline, ['name', 'createdAt', 'projectEnd', 'projectDuration', 'sourceProjectId'], 'bl');
     return 'none';
   }
   if (kind === 'constraint' && tasks.length) {
@@ -162,7 +326,7 @@ function mutate(given: Given): string {
       return `codes=${JSON.stringify(task.activityCodes)}`;
     }
     const def = defs.length ? pick(defs) : undefined;
-    task.customFields = pick([undefined, {}, def ? { [def.id]: pick([1, 'x', true, 2.5, '']) } : { x: 1 }]);
+    task.customFields = pick([undefined, {}, def ? { [def.id]: pick([1, 'x', true, 2.5, '', -0, 1e21, 0.1 + 0.2, ' spatie ', 'a\nb', false, 0, 2 ** 53 + 2]) } : { x: 1 }]);
     return `fields=${JSON.stringify(task.customFields)}`;
   }
   if (kind === 'holiday') {
@@ -330,6 +494,12 @@ for (const [path, bytes] of imported) {
   importedPlans.push([`${path} na F5`, input()]);
 }
 
+function firstDifference(step: string, direct: string): string {
+  let at = 0;
+  while (at < step.length && step[at] === direct[at]) at++;
+  const from = Math.max(0, at - 60);
+  return `STEP …${JSON.stringify(step.slice(from, at + 80))}… direct …${JSON.stringify(direct.slice(from, at + 80))}…`;
+}
 const same = (a: Outcome | undefined, b: Outcome | undefined) => a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b);
 
 function routeProblem(given: Given): { problem?: string; direct: boolean; stepRefused?: string } {
@@ -344,7 +514,7 @@ function routeProblem(given: Given): { problem?: string; direct: boolean; stepRe
   const problems: string[] = [];
   if (!same(written, direct)) problems.push(`writeIfcx geeft ${shown(written)} in plaats van de tekst van de directe route`);
   const stepText = run('step', false);
-  if (!same(stepText, direct)) problems.push(`de STEP-route zonder zelfcontrole geeft ${stepText && 'text' in stepText ? 'een andere tekst' : shown(stepText)}`);
+  if (!same(stepText, direct)) problems.push(`de STEP-route zonder zelfcontrole geeft ${stepText && 'text' in stepText ? `een andere tekst (${firstDifference(stepText.text, direct.text)})` : shown(stepText)}`);
   const checked = run('direct', true);
   if (!same(checked, direct)) problems.push(`readIfcx van de uitvoer geeft een andere planning dan de directe route schreef: ${shown(checked)}`);
   if (stepRefused !== undefined && stepRefused !== 'self-check') problems.push(`de STEP-route weigert met ${stepRefused}`);
@@ -403,6 +573,101 @@ test('elke ingelezen planning uit de fixtures (IFCX van buiten, MSPDI, P6 XML, X
   assert.deepEqual(fallbacks, FALLBACKS);
 });
 
+const zuidas = () => structuredClone(bases.find(([label]) => label === '03-kantoorgebouw-zuidas.ifc')![1]);
+const reopened = (given: Given) => readIfcx(new TextEncoder().encode(writeIfcx(structuredClone(given) as never, CLOCK)));
+const noRouteProblem = (given: Given) => assert.equal(routeProblem(given).problem, undefined);
+
+test('review #1709 ronde 1, punt 2: een taak met de GlobalId die een toewijzing pas in de canonieke planning krijgt, weigert zoals de STEP-route', () => {
+  const given = zuidas();
+  const canonical = reopened(given).ifcGlobalIds!;
+  const [, assignmentGuid] = Object.entries(canonical).find(([seed]) => seed.startsWith('asgn:'))!;
+  given.ifcGlobalIds = { ...given.ifcGlobalIds, [`task:${given.tasks[0].id}`]: assignmentGuid };
+  assert.deepEqual(outcome(() => writeIfcx(structuredClone(given) as never, CLOCK)), { refused: 'inconsistent' });
+  noRouteProblem(given);
+});
+
+test('review #1709 ronde 1, punt 3: nivelleren volgt het nieuwe id van een resource die de app maakte', () => {
+  const given = zuidas();
+  const first = given.resources[0].id as string;
+  given.resources[0].id = 'new-crane';
+  for (const assignment of given.assignments as Given[]) if (assignment.resourceId === first) assignment.resourceId = 'new-crane';
+  for (const task of given.tasks as Given[]) task.resourceIds = task.resourceIds.map((id: string) => (id === first ? 'new-crane' : id));
+  const ids = { ...given.ifcGlobalIds };
+  delete ids[`res:${first}`];
+  given.ifcGlobalIds = ids;
+  given.project.schedulingOptions = { ...given.project.schedulingOptions, leveling: { resources: [{ resourceId: 'new-crane', maxUnitsPerHour: 2 }] } };
+  const read = reopened(given);
+  assert.deepEqual(read.project.schedulingOptions?.leveling?.resources, [{ resourceId: read.resources[0].id, maxUnitsPerHour: 2 }]);
+  assert.notEqual(read.resources[0].id, 'new-crane');
+  noRouteProblem(given);
+});
+
+test('review #1709 ronde 1, punt 4: een weesrij met het taak-id __proto__ houdt haar GlobalId', () => {
+  const given = zuidas();
+  const task = given.tasks[0];
+  given.baselines = [{ id: 'bl-wees', name: 'Wees', createdAt: '2027-01-01T00:00:00.000Z', projectEnd: task.time.scheduleFinish, projectDuration: task.time.scheduleDuration,
+    tasks: [{ taskId: '__proto__', start: task.time.scheduleStart, finish: task.time.scheduleFinish, duration: task.time.scheduleDuration, isMilestone: task.isMilestone }] }];
+  const orphans = reopened(given).baselineOrphanGuids ?? {};
+  assert.ok(hasOwn(orphans, '__proto__'), 'de weesrij heeft een eigen GlobalId');
+  assert.equal(typeof orphans['__proto__'], 'string');
+  noRouteProblem(given);
+});
+
+test('review #1709 ronde 1, punt 5: letterlijke kalenders staan in de volgorde van de canonieke kalenders; de aanroeper krijgt de lijst van de writer', () => {
+  const given = zuidas();
+  const library = (given.resourceCalendars ?? []).filter((calendar: Given) => calendar.id !== given.calendar.id);
+  given.resourceCalendars = [...library, { ...structuredClone(given.calendar), id: 'kal-a', name: 'A' }, { ...structuredClone(given.calendar), id: 'kal-b', name: 'B' }];
+  given.tasks[0].calendarId = 'kal-b';
+  given.ifcLiteralCalendarIds = [given.calendar.id, 'kal-a', 'kal-b'];
+  const written = writeIfcxWithChoices(structuredClone(given) as never, CLOCK);
+  assert.deepEqual(written.literalCalendarIds, [given.calendar.id, 'kal-a', 'kal-b']);
+  const read = readIfcx(new TextEncoder().encode(written.content));
+  const [a, b] = ['A', 'B'].map(name => read.resourceCalendars!.find(calendar => calendar.name === name)!.id);
+  assert.equal(read.tasks[0].calendarId, b);
+  assert.deepEqual(read.ifcLiteralCalendarIds, [read.calendar.id, b, a]);
+  noRouteProblem(given);
+});
+
+test('review #1709 ronde 1, punt 6: een uitdrukkelijke gelijkmatige verdeling schrijft de STEP-route niet, de directe route ook niet', () => {
+  const given = zuidas();
+  given.assignments[0].curve = 'UNIFORM';
+  const text = writeIfcx(structuredClone(given) as never, CLOCK);
+  assert.equal(readIfcx(new TextEncoder().encode(text)).assignments[0].curve, undefined);
+  delete given.assignments[0].curve;
+  assert.equal(text, writeIfcx(structuredClone(given) as never, CLOCK));
+});
+
+test('review #1709 ronde 1, punt 8: de boomtoets leest de kinderlijst van een verzameltaak met 3000 kinderen een vast aantal keer per kind', () => {
+  const given = zuidas();
+  const leaf = (given.tasks as Given[]).find(task => !task.childIds.length && !task.parentId && !task.isMilestone)
+    ?? (given.tasks as Given[]).find(task => !task.childIds.length && !task.isMilestone)!;
+  const summary = (given.tasks as Given[]).find(task => task.childIds.length > 0)!;
+  const children = Array.from({ length: 3000 }, (_, index) => ({ ...structuredClone(leaf), id: `kind-${index}`, parentId: 'wijd' }));
+  let reads = 0;
+  const childIds = new Proxy(children.map(child => child.id), { get: (target, key, receiver) => { reads++; return Reflect.get(target, key, receiver); } });
+  given.tasks = [...children, { ...structuredClone(summary), id: 'wijd', parentId: null, childIds }];
+  given.sequences = []; given.assignments = []; given.baselines = [];
+  outsideDirectClass(given as never);
+  assert.ok(reads < 20 * children.length, `${reads} lezingen van de kinderlijst bij ${children.length} kinderen`);
+});
+
+test('een taak-id dat de STEP-lezer niet als id bewaart (langer dan 256 tekens, of met een stuurteken) krijgt bij het openen hetzelfde id als via de STEP-route', () => {
+  for (const id of ['x'.repeat(257), 'a\u0001b']) {
+    const given = zuidas();
+    renameObject(given, 'task', given.tasks[0].id, id);
+    assert.notEqual(reopened(given).tasks.find(task => task.name === given.tasks[0].name)?.id, id);
+    noRouteProblem(given);
+  }
+});
+
+test('vastgelegde velden zonder de duur: de duur staat altijd in IFCX, dus beide routes geven de planning die de lezer teruggeeft en de STEP-route weigert niet meer', () => {
+  const given = zuidas();
+  given.recordedFields = { ...given.recordedFields, [given.tasks[0].id]: ['scheduleStart', 'scheduleFinish'] };
+  assert.equal('text' in (outcome(() => writeIfcxRoute('step', structuredClone(given) as never, CLOCK, true)) ?? {}), true);
+  assert.ok(reopened(given).recordedFields?.[given.tasks[0].id]?.includes('scheduleDuration'));
+  noRouteProblem(given);
+});
+
 test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de directe route geeft de tekst van de STEP-route en leest terug als haar planning, en elke andere planning krijgt precies de uitkomst van de STEP-route met haar zelfcontrole`, () => {
   const wrong: string[] = [];
   const counts = { direct: 0, refused: 0, stepSelfCheckOnly: 0 };
@@ -414,10 +679,11 @@ test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de dir
     if (direct) counts.direct++;
     if (stepRefused !== undefined) counts.refused++;
     if (direct && stepRefused === 'self-check') counts.stepSelfCheckOnly++;
-    if (problem && wrong.length < 10) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
+    if (problem && wrong.length < Number(process.env.OPS_DIRECT_SHOW ?? 10)) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
   }
   console.log(`   ${counts.direct} van ${SAMPLES} via de directe route, ${counts.refused} geweigerd door de STEP-route, `
     + `waarvan ${counts.stepSelfCheckOnly} alleen door een verschil van de STEP-lezing in een afgeleid veld`);
+  if (process.env.OPS_DIRECT_SHOW) for (const line of wrong) console.log(`   !! ${line}`);
   assert.deepEqual(wrong, []);
   assert.ok(counts.direct >= SAMPLES / 4, `de directe route schreef maar ${counts.direct} van ${SAMPLES} planningen`);
   assert.ok(counts.refused > 0, 'de fuzz raakt ook weigeringen');
