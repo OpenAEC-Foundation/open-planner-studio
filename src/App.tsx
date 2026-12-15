@@ -65,8 +65,7 @@ import { RecoverySessionStatus } from '@/components/layout/RecoverySessionStatus
 import { NotificationHost } from '@/components/layout/NotificationHost';
 import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
-import { RecoveryDialog } from '@/components/dialogs/RecoveryDialog';
-import { WelcomeDialog } from '@/components/dialogs/WelcomeDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 
 // Code-splitting: componenten die pas achter een `ui.show*`-vlag, een ribbontab of een
 // overlay renderen worden lazy geladen, zodat hun code niet in de eager first-load-bundel zit maar
@@ -75,6 +74,8 @@ import { WelcomeDialog } from '@/components/dialogs/WelcomeDialog';
 // exports ⇒ .then(m => ({ default: m.X })).
 // Elke lazy-render zit in een <Suspense fallback={null}> — een dialoog/overlay die 1 frame later
 // verschijnt is prima.
+const loadWelcomeDialog = () => import('@/components/dialogs/WelcomeDialog').then(m => m.WelcomeDialog);
+const loadRecoveryDialog = () => import('@/components/dialogs/RecoveryDialog').then(m => m.RecoveryDialog);
 const IFCPanel = lazy(() => import('@/components/panels/IFCPanel').then(m => ({ default: m.IFCPanel })));
 const ReportWorkspace = lazy(() => import('@/components/panels/ReportWorkspace').then(m => ({ default: m.ReportWorkspace })));
 const TaskDialog = lazy(() => import('@/components/dialogs/TaskDialog').then(m => ({ default: m.TaskDialog })));
@@ -203,14 +204,16 @@ function AppContent() {
   useSettingsBootstrap(recoveryResolved, recovery);
   const welcomePending = useAppStore(s => s.ui.welcomePending);
   const startupAnswered = recoveryResolved && recovery === null && !showWelcomeDialog && !welcomePending;
+  const WelcomeDialog = useLoadedComponent(showWelcomeDialog || welcomePending, loadWelcomeDialog);
+  const RecoveryDialog = useLoadedComponent(recovery !== null, loadRecoveryDialog);
+  // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
+  const demoSettled = useDemoStartExample(recoveryResolved, recovery);
   const backstagePreloaded = useRef(false);
   useEffect(() => {
-    if (!startupAnswered || backstagePreloaded.current) return;
+    if (!startupAnswered || !demoSettled || backstagePreloaded.current) return;
     backstagePreloaded.current = true;
     void fontsSettled().then(() => whenIdle(() => void preloadBackstageSections()));
-  }, [startupAnswered]);
-  // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
-  useDemoStartExample(recoveryResolved, recovery);
+  }, [startupAnswered, demoSettled]);
 
   // Toestemmingsvraag bij extensie-installatie bedraden. MOET eager en vroeg: de
   // faalstand van `askExtensionConsent` is WEIGEREN, dus zonder deze registratie zou een installatie
@@ -525,7 +528,7 @@ function AppContent() {
         {showTourOverlay && <TourOverlay />}
       </Suspense>
 
-      {showWelcomeDialog && <WelcomeDialog />}
+      {showWelcomeDialog && WelcomeDialog && <WelcomeDialog />}
       <Suspense fallback={null}>
         <TaskDialog />
         {showNewOrOpenProjectDialog && <NewOrOpenProjectDialog />}
@@ -579,7 +582,7 @@ function AppContent() {
         {UPDATES_AVAILABLE && justUpdated && recoveryResolved && recovery === null && !showUpdateDialog && !onboardingActive
           && <JustUpdatedDialog />}
       </Suspense>
-      {recovery && !(recoveryInHelp && helpOpen) && (
+      {recovery && RecoveryDialog && !(recoveryInHelp && helpOpen) && (
         <RecoveryDialog
           entries={recovery.entries}
           discarding={recovery.discarding}
