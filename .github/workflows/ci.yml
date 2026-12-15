@@ -219,27 +219,21 @@ jobs:
         include:
           - part: static
             name: static
-          # De planningssuite in vijf jobs, elk met het volle aantal kernen: 21 min in één job op een
-          # trage runner, ~6 min in drie (PR #763), vijf sinds besluit Ethan 2026-11-02 ("in meer stukken").
-          # scripts/planning-pool.mjs verdeelt de checks op gemeten duur
+          # De planningssuite in drie jobs, elk met het volle aantal kernen. Elke check draait één keer in UTC,
+          # alleen de checks in tests/planning/zone-checks.txt ook in de andere zones: samen ~22 runnerminuten, dus
+          # ~7 min per job. scripts/planning-pool.mjs verdeelt de checks op gemeten duur
           # (tests/planning/check-durations.json); samen dekken de shards alles, en de job `test` telt
           # dat na. Meer of minder shards: alleen deze regels aanpassen. De aanhalingstekens houden de regels
           # `shard: k/4` uniek voor de browsershards; tests/dev-server/browser-shards.test.mjs muteert die.
           - part: planning
-            name: planning 1-5
-            shard: '1/5'
+            name: planning 1-3
+            shard: '1/3'
           - part: planning
-            name: planning 2-5
-            shard: '2/5'
+            name: planning 2-3
+            shard: '2/3'
           - part: planning
-            name: planning 3-5
-            shard: '3/5'
-          - part: planning
-            name: planning 4-5
-            shard: '4/5'
-          - part: planning
-            name: planning 5-5
-            shard: '5/5'
+            name: planning 3-3
+            shard: '3/3'
           - part: suites
             name: suites
 
@@ -352,6 +346,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # De volledige telling van check-ifc-foreign-merge-telling.ts: elk corpusbestand met elke bewerking, ruim 4.000
+  # keer openen, bewerken, opslaan en heropenen (~19 min). Op een PR draait dezelfde check met elk bestand zonder
+  # bewerking en één bewerking per bestand, in de planningssuite. Hier, in de vrijdagrun, alles; de release leest of
+  # die run groen is.
+  merge-telling:
+    name: verify (merge-telling volledig)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 45
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Restore node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node22-${{ hashFiles('package.json', 'package-lock.json') }}
+
+      - name: Install frontend dependencies (npm ci)
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Every corpus file with every edit
+        run: OPS_TELLING_VOLLEDIG=1 bash tests/planning/run.sh check-ifc-foreign-merge-telling.ts
+
   # Houdt de bestaande checknaam `test` (waar een verplichte-check-instelling op kan staan) en is
   # alleen groen als elk deel dat in deze run hoort groen is. Elk deel moet precies de verwachte
   # uitkomst hebben: een afgebroken deel is rood, en een deel dat onverwacht overslaat ook. Alleen
@@ -362,7 +388,7 @@ jobs:
   test:
     name: ${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && 'label zonder controles' || 'test' }}
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-    needs: [verify, browser, changes, build-ubuntu, build-windows, build-macos]
+    needs: [verify, browser, merge-telling, changes, build-ubuntu, build-windows, build-macos]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -372,6 +398,8 @@ jobs:
           VERIFY_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
           BROWSER_RESULT: ${{ needs.browser.result }}
           BROWSER_EXPECTED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'browsertests')) && 'success' || 'skipped' }}
+          MERGE_TELLING_RESULT: ${{ needs.merge-telling.result }}
+          MERGE_TELLING_EXPECTED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'success' || 'skipped' }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           UBUNTU_RESULT: ${{ needs.build-ubuntu.result }}
           BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
@@ -381,9 +409,11 @@ jobs:
         run: |
           echo "verify: $VERIFY_RESULT (verwacht: $VERIFY_EXPECTED)"
           echo "browser: $BROWSER_RESULT (verwacht: $BROWSER_EXPECTED)"
+          echo "merge-telling: $MERGE_TELLING_RESULT (verwacht: $MERGE_TELLING_EXPECTED)"
           echo "changes: $CHANGES_RESULT, build ubuntu: $UBUNTU_RESULT (verwacht: $BUILD_EXPECTED)"
           echo "build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $RUST_EXPECTED)"
           test "$VERIFY_RESULT" = "$VERIFY_EXPECTED" && test "$BROWSER_RESULT" = "$BROWSER_EXPECTED" \
+            && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" \
             && test "$CHANGES_RESULT" = "$BUILD_EXPECTED" && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" \
             && test "$WINDOWS_RESULT" = "$RUST_EXPECTED" && test "$MACOS_RESULT" = "$RUST_EXPECTED"
 
