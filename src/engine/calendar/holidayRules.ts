@@ -17,6 +17,7 @@ export interface HolidayDef {
   regions?: string[];
   optional?: boolean;
   lustrumOnly?: boolean;
+  cycle?: { every: number; anchor: number };
   fromYear?: number;
   untilYear?: number;
   excludedYears?: readonly number[];

@@ -32,7 +32,7 @@ De volledige lijst:
   `node scripts/build-i18n-pages.js` en `node scripts/build-release-notes-static.js`.
 - In `release-werk`, door de thread bij de taak `vertalen` ([update-ui-lang](../update-ui-lang/SKILL.md)):
   `node -p 'process.execPath'`; `npm run translate -- prepare ui <taal> --missing`, `--stale` of `--avoid`;
-  `npm run translate -- apply ui <taal>`, `npm run translate -- packages ui <talen> [--red]`,
+  `npm run translate -- apply ui <taal>`, `npm run translate -- packages ui <talen> [--red|--bundle 60000]`,
   `npm run translate -- status [taal] [--strict]`, `npm run translate -- terms-lookup <taal>` en
   `npm run translate -- apply-terms <taal>`; `node build/translate/check.mjs <pakket>` bij de ouder én zijn
   Haiku-stations; `npm run i18n:add -- ...`, `npm run i18n:fmt`, `npm run i18n:resolve`, `npm run verify:i18n`
@@ -53,8 +53,9 @@ Ook de lichte stappen uit [update-ui-lang](../update-ui-lang/SKILL.md) vallen bi
 inclusief pakketselectie, pakketchecks, i18n-onderhoud en termbaseherstel.
 Gebruik `release-werk` en zijn eenmaal geïnstalleerde dependencies. Sla de losse
 werkplekinrichting van `update-ui-lang` over; geen extra worktree, installatie of `node_modules`-link.
-Geef elk T3-Haiku-station expliciet het maandagmandaat, de worktree `release-werk` en toestemming voor
-zijn eigen `build/translate/check.mjs`-pakketcheck uit deze lijst mee. Dit geldt voor vertalen,
+Bundel UI-pakketten per taal volgens [Bundels](../update-ui-lang/t3-stations.md#bundels)
+(besluit Ethan, 2026-12-14). Geef elk T3-Haiku-station expliciet het maandagmandaat, de worktree
+`release-werk` en toestemming om `build/translate/check.mjs` voor elk eigen pakket te draaien. Dit geldt voor vertalen,
 nalezen en herstellen, uitsluitend binnen deze maandagjob. De stations installeren niets.
 Behoud de bestaande pakketpoorten en wacht op alle vereiste stations vóór `apply ui`.
 
@@ -67,7 +68,7 @@ de maandagjob, beperkt tot de vertaling, uitsluitend in zijn eigen nachtworktree
 - Eenmaal per run `npm ci` in de nachtworktree, en `node -p 'process.execPath'` voor het Node-pad.
 - `npm run translate -- settled --out <bestand>`, `npm run translate -- night-guard <BASE>`,
   `npm run translate -- prepare ui <taal> --open --only <bestand>`, `npm run translate -- apply ui <taal>`,
-  `npm run translate -- packages ui <talen> [--red|--bundle <tekens>]` en `npm run translate -- status [taal]`.
+  `npm run translate -- packages ui <talen> [--red|--bundle <bytes>]` en `npm run translate -- status [taal]`.
 - `node build/translate/check.mjs <pakket>` bij de ouder én zijn Haiku-stations, in dezelfde worktree.
 - `npm run verify:i18n`.
 

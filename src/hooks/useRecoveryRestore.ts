@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
@@ -14,6 +13,7 @@ import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { remnantNotices } from '@/state/ownFileReplace';
 import { settlePendingReplaces } from '@/services/fileAccess/replaceRecords';
 import { errorText } from '@/utils/errors';
+import { isTauri } from '@/utils/platform';
 import { basename } from '@/utils/filePath';
 
 export interface RecoveryState {
@@ -29,6 +29,14 @@ interface RecoveryRestore {
   recovery: RecoveryState | null;
   recoveryResolved: boolean;
   autoSaveEnabled: MutableRefObject<boolean>;
+}
+
+async function loadRecoveryReader(): Promise<typeof import('@/state/readRecoveryDocument')> {
+  try {
+    return await import('@/state/readRecoveryDocument');
+  } catch {
+    return await import('@/state/readRecoveryDocument');
+  }
 }
 
 export function useRecoveryRestore(): RecoveryRestore {
@@ -67,6 +75,25 @@ export function useRecoveryRestore(): RecoveryRestore {
         const restored: RecoveryDocInput[] = [];
         const entries: RecoveryEntry[] = [];
         let failed = readFailures.length;
+        let reader: typeof import('@/state/readRecoveryDocument');
+        try {
+          reader = await loadRecoveryReader();
+        } catch (err) {
+          console.error('Herstellezer niet geladen; de herstelkopieën blijven bewaard:', err);
+          useAppStore.getState().notify({
+            severity: 'error', messageKey: isTauri() ? 'notifications.recoveryReaderUnavailable' : 'notifications.recoveryReaderUnavailableWeb', detail: errorText(err),
+          });
+          try {
+            await holdRecoveryForLater();
+          } catch (holdErr) {
+            if (!notifyRecoveryError(holdErr, useAppStore.getState().notify)) {
+              console.error('Recovery: herstelkopieën vasthouden mislukt:', holdErr);
+            }
+          }
+          finish();
+          return;
+        }
+        const { readRecoveryDocument } = reader;
         for (const d of loaded.docs) {
           try {
             const input = await readRecoveryDocument(d, loaded.archives,

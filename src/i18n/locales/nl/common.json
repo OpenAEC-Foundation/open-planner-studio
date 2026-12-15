@@ -109,6 +109,9 @@
     "recoveryReadFailed": "Hersteld bestand kon niet worden gelezen",
     "recoverySavedAfter": "{{file}} is opgeslagen na het laatste herstelpunt. Herstel biedt die oudere stand niet aan; open het bestand om verder te werken.",
     "recoveryRestoreFailed": "Herstellen mislukt",
+    "recoveryReaderUnavailable": "Herstel kon niet starten; de vorige kopieën blijven bewaard voor de volgende start",
+    "recoveryReaderUnavailableWeb": "Herstel kon niet starten. De vorige kopieën blijven bewaard: laad dit tabblad opnieuw om ze terug te zien. Een nieuw tabblad vindt ze niet.",
+    "dialogLoadFailed": "Dit venster kon niet laden. Controleer de verbinding of laad de pagina opnieuw.",
     "hostSettingsUnavailable": "De instellingen van de site zijn niet geladen. Wat je deze sessie aan instellingen wijzigt, wordt niet bewaard.",
     "hostThemeUntilRestart": "Dit thema geldt tot je de planner opnieuw start. Daarna volgt de planner weer het thema van de SuperCloud.",
     "settingsLoadedLate": "Je instellingen zijn geladen en toegepast.",
@@ -435,6 +438,8 @@
     "exportReplaceTargetGone": "Niet geëxporteerd. Het bestand is verplaatst, verwijderd of niet meer te lezen. Exporteer opnieuw.",
     "exportReplaceNotRecorded": "Niet geëxporteerd. Het bestand kan nu niet veilig worden vervangen, omdat het crashherstel niet kan worden bijgewerkt. Het bestand is niet veranderd. Exporteer naar een nieuwe naam.",
     "exportReplaceFailed": "Niet geëxporteerd. Het bestand kon niet worden vervangen. Probeer opnieuw te exporteren, of exporteer naar een nieuwe naam.",
+    "exportWriterUnavailable": "Niet geëxporteerd. Het exportonderdeel kon niet laden. Controleer de verbinding of laad de pagina opnieuw.",
+    "exportFailed": "Niet geëxporteerd",
     "exportReplaceTargetTaken": "Niet geëxporteerd. Tijdens het exporteren zette een ander programma een nieuw bestand op {{target}}. Er staan nu drie bestanden: dat nieuwe bestand op {{target}}, de export in {{temp}} en de vorige versie in {{previous}}.",
     "exportReplacePreviousStranded": "Niet geëxporteerd, en de vorige versie van het bestand kon niet terug op haar plek. Ze staat nu in {{previous}}.",
     "ifcForeignPlaceUnknown": "De app weet niet of het bestand goed is opgeslagen: tijdens het opslaan veranderde er iets in de map. Je wijzigingen staan nog in de app. Kijk of het bestand klopt, of sla opnieuw op onder een nieuwe naam.",
@@ -1330,6 +1335,7 @@
       "DK": "Denemarken",
       "NO": "Noorwegen",
       "FI": "Finland",
+      "MX": "Mexico",
       "none": "Geen feestdagen"
     },
     "preset": {
