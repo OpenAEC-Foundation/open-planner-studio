@@ -145,7 +145,7 @@ async function main(): Promise<void> {
       ['doc-csv', { filePath: null }],
     ]);
     eq('A1 hetzelfde pad, dezelfde versie: wisselen zonder melding', choose(docs, path('/plan/a.ifc')), { id: 'doc-pad', changedOnDisk: false, provenSame: true });
-    eq('A2 een link (een andere padtekst) telt niet (knownbug 2063)', decide(docs, path('/plan/link-a.ifc')), null);
+    eq('A2 een link (een andere padtekst) telt niet', decide(docs, path('/plan/link-a.ifc')), null);
     eq('A4 POSIX is hoofdlettergevoelig', decide(docs, path('/plan/A.ifc')), null);
     eq('A5 geen normalisatie: een anders geschreven pad telt niet (ook op Windows)',
       [decide(docs, path('/plan/./a.ifc')), decide(docs, path('/plan/x/../a.ifc')), decide(docs, path('c:\\Werk\\.\\Plan.ifc'))], [null, null, null]);

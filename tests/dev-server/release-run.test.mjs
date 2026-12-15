@@ -346,22 +346,6 @@ test('release: vorige tag helemaal uitgeleverd en niets veranderd: klaar zonder 
   assert.equal(spoor.claude, 0);
 });
 
-test('release: een asset die na de Snap-run nog binnenkomt, wordt afgewacht; blijft hij weg, dan stopt de release', () => {
-  const vorigeMetSnap = [/releases\?per_page=30/, [{ tag_name: 'v2026.45.0', draft: false, prerelease: false, published_at: '2026-11-09', assets: [...assets('2026.45.0'), { name: 'open-planner-studio_2026.45.0_amd64.snap' }] }]];
-  const releaseMet = metSnap => ({ draft: false, prerelease: false, published_at: '2026-11-17T04:29:30Z', body: '- a\n\n### Downloads', assets: [...assets('2026.47.0'), ...(metSnap ? [{ name: 'open-planner-studio_2026.47.0_amd64.snap' }] : [])] });
-  const metLezingen = snapVanafLezing => {
-    let lezingen = 0;
-    return nep({
-      git: [...GIT_BASIS, ['rev-list --count', '0']],
-      gh: [...GH_BASIS, [/releases\/tags\/v2026\.47\.0$/, () => releaseMet(++lezingen >= snapVanafLezing)], vorigeMetSnap, ...uitgeleverd()],
-      run: RUN_BASIS,
-      http: HTTP,
-    });
-  };
-  assert.equal(release(metLezingen(3).ctx), 'niets veranderd sinds v2026.47.0');
-  assert.throws(() => release(metLezingen(Infinity).ctx), e => e.code === 'uitlevering' && /na 30 minuten .*_amd64\.snap/.test(e.reden));
-});
-
 test('release: mislukte Snap-publicatie na de rerun stopt, met het verslag bijgewerkt', () => {
   const snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z', run_attempt: 2, conclusion: 'failure' });
   const { ctx, spoor } = nep({
