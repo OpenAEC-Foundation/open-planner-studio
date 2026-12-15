@@ -1961,8 +1961,8 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
   assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
   assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
-  assert.match(writer, /return directText\(given, intended, writtenAt\) \?\? stepText\(given, writtenAt\);/);
-  assert.match(writer, /const \{ planning, literalCalendarIds \} = stepPlanningWithChoices\(given\);\n\s+return \{ content: selfCheckedText\(fileFrom\(given, planning\), writtenAt\), literalCalendarIds \};/);
+  assert.match(writer, /return directText\(attempt\.direct, given, writtenAt\) \?\? stepText\(given, writtenAt, attempt\.view\);/);
+  assert.match(writer, /const \{ planning, literalCalendarIds \} = stepPlanningWithChoices\(given, view\);\n\s+return \{ content: selfCheckedText\(fileFrom\(given, planning\), writtenAt\), literalCalendarIds \};/);
   assert.match(writer, /function selfCheckedText\([^)]*\): string \{\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
   assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
   assert.match(writer, /selfCheckDifferences\(planning, reread\)/);
