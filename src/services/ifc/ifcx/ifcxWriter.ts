@@ -161,14 +161,14 @@ export function writeIfcxWithChoices(given: WriteIFCInput & IfcxModelReferences,
   return { content, literalCalendarIds: literal.ids };
 }
 
-export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences, whole: boolean): void {
+const WHOLE_PRIME_TASKS = 2_000;
+
+export function primeIfcxWrite(given: WriteIFCInput & IfcxModelReferences): void {
   try {
-    if (whole) {
-      writeIfcxWithChoices(given);
-      return;
-    }
     const literal = literalOf(given);
-    if ('ids' in literal) canonicalContext(given, stepPlanning, literal.ids);
+    if (!('ids' in literal)) return;
+    if (given.tasks.length > WHOLE_PRIME_TASKS) canonicalContext(given, stepPlanning, literal.ids);
+    else directText(given, checkedGiven(given), new Date(), literal);
   } catch {
     return;
   }

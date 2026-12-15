@@ -148,7 +148,7 @@ function primeWhenMirrored(mirrors: WorkerMirrors, document: string): void {
   if (!mirror || !mirrors.warming.has(document) || mirrors.partial.has(document)) return;
   mirrors.warming.delete(document);
   const input = mirror.input as IFCWriteInput;
-  void import('@/services/ifc/ifcx').then(({ primeIfcxWrite }) => primeIfcxWrite(input, false)).catch(() => undefined);
+  void import('@/services/ifc/ifcx').then(({ primeIfcxWrite }) => primeIfcxWrite(input)).catch(() => undefined);
 }
 
 function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
