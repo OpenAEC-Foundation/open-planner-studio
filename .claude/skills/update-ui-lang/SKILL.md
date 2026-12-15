@@ -60,12 +60,12 @@ Gebruik dezelfde prompts, pakketbestanden en poort als `scripts/translate/workfl
 Kies de route die de uitvoerder ondersteunt; de skill geeft toestemming voor deze Haiku-stations.
 `stations.js` draait niet los met Node: `args`, `pipeline` en `agent` komen uit de Workflow-runtime.
 
-**Claude met Workflow-tool** gebruikt de vlakke lijst `[taal, pakket-id]` uit
+**Claude met Workflow-tool buiten T3** gebruikt de vlakke lijst `[taal, pakket-id]` uit
 `npm run translate -- packages ui <dezelfde talen>`.
 - `scriptPath`: `<worktree>/scripts/translate/workflows/stations.js`
 - `args`: `{ "kind": "ui", "repo": "<worktree>", "node": "<absoluut nodepad>", "items": <vlakke lijst> }`
 
-**Sol/Codex in T3** gebruikt bij iedere release standaard [bundels per taal](t3-stations.md#bundels)
+**In T3** (elke uitvoerder, ook Claude met een Workflow-tool) gebruikt bij iedere release standaard [bundels per taal](t3-stations.md#bundels)
 voor zowel `--missing` als `--stale`. Start met `delegate_task` per bundel één vertaler, een aparte
 nalezer en zo nodig een hersteller. Gebruik provider `claudeAgent`, model `claude-haiku-5-5`
 en gedeelde isolatie voor de pakketten onder `build/translate/`.

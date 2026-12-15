@@ -1,6 +1,6 @@
 # De bestaande Haiku-stations vanuit T3
 
-Gebruik dit als de uitvoerder geen Workflow-tool heeft, zoals Sol/Codex. De pakket- en
+Gebruik dit voor elke uitvoerder in T3, ook Claude met een Workflow-tool. De pakket- en
 uitvoerformaten, prompts en `build/translate/check.mjs` blijven die van `stations.js`.
 Dit document start geen vertaling bij onderhoud aan de skill.
 
@@ -87,8 +87,10 @@ Volg de stations hierboven met deze aanpassingen.
   (`<repo>/build/translate/<lang>/<id>.json`). `{{PACKAGE}}` en `{{ID}}` vallen weg; `{{PACKAGE_DIR}}`,
   `{{NODE}}` en `{{CHECK}}` blijven.
 - `{{REVIEW_FILE}}` = `<repo>/build/translate/<lang>/review-<eerste id>.json`, één lijst voor de hele
-  bundel. Elk item moet een `package` uit deze bundel noemen. Een onbekend of ontbrekend
-  pakket-ID maakt de nalezing ongeldig.
+  bundel. Elk item moet een `package` uit deze bundel noemen, en zijn `key` (en bij een meervoud
+  zijn `category`) moet als item in dat pakket staan. Een onbekend of ontbrekend pakket-ID, of een
+  sleutel die niet in het genoemde pakket staat, maakt de nalezing ongeldig: het station blijft open
+  en de nalezing gaat opnieuw. Zo krijgt de hersteller nooit een bevinding over een ander pakket.
 - `clientRequestId` = `<ronde>:<lang>:<eerste id>:<station>`.
 - Herstellen: alleen als de lijst niet leeg is, met `{{PACKAGES}}` = de pakketten die in de lijst
   voorkomen. Een pakket zonder bevindingen hoeft niet opnieuw.
