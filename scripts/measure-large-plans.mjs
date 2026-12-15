@@ -670,9 +670,22 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
           route.phaseWindows(trace, r.phases);
         }
         await arm('loaded', { tasks: dataset.tasks });
+        const restoreCdp = (process.env.OPS_MEET_CPU_PROFILE ?? '').split(',').includes('recoveryRestore') ? await page.context().newCDPSession(page) : null;
+        if (restoreCdp) {
+          await restoreCdp.send('Profiler.enable');
+          await restoreCdp.send('Profiler.setSamplingInterval', { interval: 100 });
+          await restoreCdp.send('Profiler.start');
+        }
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
         const done = await until('store', { paint: true });
+        if (restoreCdp) {
+          const { profile } = await restoreCdp.send('Profiler.stop');
+          const marks = await ev(() => ({ now: performance.now(), origin: performance.timeOrigin }));
+          writeFileSync(`${process.env.OPS_MEET_CPU_PROFILE_DIR ?? '.'}/${process.env.OPS_MEET_SCENARIO ?? 'x'}-${dataset.tasks}-recoveryRestore-${Date.now()}.cpuprofile`,
+            JSON.stringify({ ...profile, opsMarks: { ...marks, start: inRestore, end: done?.paintEnd ?? null } }));
+          await restoreCdp.detach();
+        }
         if (!done) fail('recoveryRestore', 'time-out');
         else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
