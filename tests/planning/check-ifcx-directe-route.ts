@@ -679,12 +679,13 @@ test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de dir
     if (direct) counts.direct++;
     if (stepRefused !== undefined) counts.refused++;
     if (direct && stepRefused === 'self-check') counts.stepSelfCheckOnly++;
-    if (problem && wrong.length < Number(process.env.OPS_DIRECT_SHOW ?? 10)) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
+    if (problem) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
   }
   console.log(`   ${counts.direct} van ${SAMPLES} via de directe route, ${counts.refused} geweigerd door de STEP-route, `
     + `waarvan ${counts.stepSelfCheckOnly} alleen door een verschil van de STEP-lezing in een afgeleid veld`);
-  if (process.env.OPS_DIRECT_SHOW) for (const line of wrong) console.log(`   !! ${line}`);
-  assert.deepEqual(wrong, []);
+  const show = Number(process.env.OPS_DIRECT_SHOW ?? 10);
+  for (const line of wrong.slice(0, show)) console.log(`   !! ${line}`);
+  assert.equal(wrong.length, 0, `${wrong.length} van ${SAMPLES} planningen wijken af${wrong.length > show ? `, de eerste ${show} staan hierboven` : ''}`);
   assert.ok(counts.direct >= SAMPLES / 4, `de directe route schreef maar ${counts.direct} van ${SAMPLES} planningen`);
   assert.ok(counts.refused > 0, 'de fuzz raakt ook weigeringen');
 });
