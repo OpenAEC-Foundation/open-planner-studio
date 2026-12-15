@@ -633,9 +633,8 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
     : line.replace(/'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}'/g, "'T'").replace(/^(#\d+=IFCOWNERHISTORY\(.*,)\d+\);$/, '$1T);')).join('\n');
 
   // De stand vóór de eerste opslag met een gebouwmodel; vanaf hier telt de proef door.
-  await expect.poll(async () => (await saveWorkerLog()).map(worker => ({ messages: worker.messages, terminated: worker.terminated })),
-    { message: 'de app geeft de opslagworker vóór de eerste opslag de basis van het startdocument' })
-    .toEqual([{ messages: ['seed', 'started'], terminated: false }]);
+  await page.evaluate(() => new Promise(resolve => requestIdleCallback(resolve, { timeout: 2000 })));
+  expect(await saveWorkerLog(), 'het lege startdocument start geen opslagworker en krijgt geen basis').toEqual([]);
 
   // De brug zet alleen een geopende bestandsfixture. Ctrl+S is de echte gebruikershandeling.
   // De eigen planning wordt na openen niet bewerkt: ook dan moet de doelcontrole schrijven toelaten.
