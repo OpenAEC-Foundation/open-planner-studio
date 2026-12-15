@@ -87,11 +87,14 @@ Volg de stations hierboven met deze aanpassingen.
   (`<repo>/build/translate/<lang>/<id>.json`). `{{PACKAGE}}` en `{{ID}}` vallen weg; `{{PACKAGE_DIR}}`,
   `{{NODE}}` en `{{CHECK}}` blijven.
 - `{{REVIEW_FILE}}` = `<repo>/build/translate/<lang>/review-<eerste id>.json`, één lijst voor de hele
-  bundel. Elk item moet een `package` uit deze bundel noemen, en zijn `key` (en bij een meervoud
-  zijn `category`) moet als item in dat pakket staan. Een onbekend of ontbrekend pakket-ID, of een
-  sleutel die niet in het genoemde pakket staat, maakt de nalezing ongeldig: het station blijft open
-  en de nalezing gaat opnieuw. Zo krijgt de hersteller nooit een bevinding over een ander pakket.
-- `clientRequestId` = `<ronde>:<lang>:<eerste id>:<station>`.
+  bundel. Elk item moet een `package` uit deze bundel noemen, en zijn `key` moet in de `items` van dat
+  pakket staan. Is dat item een meervoud, dan moet `category` een sleutel uit de `plural`-map van het
+  pakket zijn (de vormen van de doeltaal, niet die van de bron); bij een enkelvoudig item mag `category`
+  niet voorkomen. Klopt een van deze niet, dan is de nalezing ongeldig: het station blijft open en de
+  nalezing gaat opnieuw. Zo krijgt de hersteller nooit een bevinding over een ander pakket.
+- `clientRequestId` = `<ronde>:<lang>:<eerste id>:<station>`; een herhaalde nalezing of herstelronde
+  krijgt er `:<poging>` achter (`…:nalezen:2`). Met dezelfde ID geeft `delegate_task` de afgeronde taak
+  terug in plaats van een nieuwe te starten.
 - Herstellen: alleen als de lijst niet leeg is, met `{{PACKAGES}}` = de pakketten die in de lijst
   voorkomen. Een pakket zonder bevindingen hoeft niet opnieuw.
 - Draai als ouder `check.mjs` op elk pakket van de bundel apart. Ontbreekt een uitvoerbestand of
