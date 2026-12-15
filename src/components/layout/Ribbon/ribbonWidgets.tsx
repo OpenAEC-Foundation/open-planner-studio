@@ -332,7 +332,7 @@ function DocumentRelationDropdown({ documentId }: { documentId: string }) {
   const { t: tCommon } = useTranslation('common');
   const [open, { close, toggle }] = useDisclosure();
   const [externalTaskId, setExternalTaskId] = useState<string | null>(null);
-  const ExternalLinkDialog = useLoadedComponent(externalTaskId !== null, loadExternalLinkDialog);
+  const ExternalLinkDialog = useLoadedComponent(externalTaskId !== null, loadExternalLinkDialog, () => setExternalTaskId(null));
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const refreshAllExternalAnchors = useAppStore(s => s.refreshAllExternalAnchors);
   const refreshFromChosenFiles = useAppStore(s => s.refreshExternalAnchorsFromChosenFiles);

@@ -160,7 +160,7 @@ export function ResourcePanel() {
   const inOccupancyView = linked && resourcesView === 'occupancy' && !!pool;
 
   const [calDialog, setCalDialog] = useState<{ id?: string; poolCompanyId?: string; linkResourceId?: string } | null>(null);
-  const ResourceCalendarDialog = useLoadedComponent(calDialog !== null, loadResourceCalendarDialog);
+  const ResourceCalendarDialog = useLoadedComponent(calDialog !== null, loadResourceCalendarDialog, () => setCalDialog(null));
   const [expandedSteps, setExpandedSteps] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmPoolDelete, setConfirmPoolDelete] = useState<string | null>(null);

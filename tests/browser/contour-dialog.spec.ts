@@ -150,3 +150,17 @@ test('fasen-editor: een taak die midden op de dag begint, telt die dag naar rato
   await expect.poll(() => contourMinutes(page, taskId)).toEqual([240, 480, 480, 240]);
   await expect.poll(() => loadOf(page, resourceId)).toEqual([0.5, 1, 1, 0.5]);
 });
+
+test('fasen-editor: laadt het venster niet, dan blijft de planning staan met een melding', async ({ page, ops }) => {
+  ops.acceptError(/Failed to load resource/);
+  const { taskId } = await seedAssignedTask(page);
+  await page.route('**/src/components/dialogs/ContourDialog.tsx*', route => route.abort());
+  const row = page.locator('[data-ops-assignment-row]').first();
+  await row.locator('[data-ops-assignment-expand]').click();
+  await row.locator('[data-ops-assignment-contour]').click();
+  await expect(page.locator('.ops-toast', { hasText: /Dit venster kon niet laden|This window could not load/ })).toBeVisible();
+  await expect(page.locator('#ops-fatal-error')).toHaveCount(0);
+  await expect(page.locator('[data-ops-contour-dialog]')).toHaveCount(0);
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(id => window.__OPS__!.store.getState().tasks.some(t => t.id === id), taskId)).toBe(true);
+});
