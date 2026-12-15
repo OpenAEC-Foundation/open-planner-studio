@@ -73,26 +73,3 @@ test('table surface: TableEditor navigeert, commit en Ctrl+Z via echte toetsen',
   expect(restored.redoDepth).toBe(before.redoDepth + 1);
   await checkPublishedSelection(page, info);
 });
-
-/**
- * Houdt browserframes vast tot de teruggegeven `release`: het volgende frame komt dan aantoonbaar ná
- * de toetsen daartussen, zoals op een belaste runner. De toetsen zelf blijven echte browser-events.
- */
-
-// Rode fase (CI, PR #200): de pijltoets plande de focus van de nieuwe actieve cel voor het volgende
-// frame; kwam dat frame pas ná de Enter, dan pakte die cel de focus terug van het invoerveld dat de
-// editor net had gefocust. De editor stond open, maar getypte tekst kwam er niet in.
-
-/** Klik de naamcel, open de editor met Enter en geef het (gefocuste) invoerveld terug. */
-
-// Rode fase (r.88-race, H3): na een Enter-commit of een Escape-annuleren verdween het invoerveld
-// meteen, maar verhuisde de grid de DOM-focus pas in het volgende animatieframe. Een Escape daartussen
-// landde op <body>: 'exit-to-container' draaide niet en het late frame focuste alsnog de cel. De
-// frames blijven vastgehouden tot na de Escape, zoals op een belaste machine; de toetsen zijn echt.
-// Rode fase (H3, zelfde venster): een pijltoets of Enter vlak na de commit landde ook op <body> en
-// ging verloren; daarna focuste het late frame de volgende cel alsof er niets was ingetoetst.
-// Rode fase (H3, selectiemodus): na een pijltoets stond de focus van de nieuwe cel nog open voor het
-// volgende frame. Een Escape daartussen zette de focus wel op de gridcontainer, maar het late frame
-// pakte hem terug voor de cel.
-// Rode fase vóór de refactor: de nieuwe DOM-rij bestond zichtbaar, maar de listener hield de oude
-// rows/tasksById vast en kon er geen droptarget voor tekenen. De drag zelf gebruikt echte muisevents.
