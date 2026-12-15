@@ -7,7 +7,7 @@ const LOCAL_DATE_METHODS = [
   'setFullYear', 'setMonth', 'setDate', 'setHours', 'setMinutes', 'setYear',
   'toString', 'toDateString', 'toTimeString', 'toLocaleString', 'toLocaleDateString', 'toLocaleTimeString',
 ];
-const ZONED_ISO = /^[+-]?\d{4,6}(-\d{2}(-\d{2})?)?$|\d{2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|GMT|UTC|[+-]\d{2}:?\d{2})$/i;
+const ZONED_ISO = /^[+-]?\d{4,6}(-\d{2}(-\d{2})?)?$|\d{2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|(GMT|UTC)\s*([+-]\d{2}(:?\d{2})?)?|[+-]\d{2}(:?\d{2})?)$/i;
 
 const READ_SITES_KEPT = 40;
 const currentMoments = new WeakSet();
