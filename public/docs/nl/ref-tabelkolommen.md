@@ -16,6 +16,21 @@ Standaard toont de tabel naast de Gantt *WBS*, *Taaknaam* en *Duur*. De tabel op
 - **Ja/Nee** — een ja/nee-waarde staat als *Ja* of *Nee*; een lege waarde als een streepje (—).
 - **Bewerken** — typ of kies een waarde. Een ongeldige waarde wordt geweigerd met een reden onder de cel, bijvoorbeeld *Voer een geldige duur in, zoals 5d of 8u.* of *Voer een percentage tussen 0 en 100 in.* Plakken van een blok cellen werkt cel voor cel; alleen-lezen cellen worden overgeslagen en de app meldt hoeveel.
 
+## Datumtekens
+
+Met [Datumtekens](settings://dateMarkers) aan staat achter een datum in *Start* en *Einde* een klein grijs teken, zoals in Primavera P6:
+
+- `A` — een werkelijke datum, ingevoerd als voortgang. Achter *Start* bij een gestarte taak, achter *Einde* bij een voltooide taak.
+- `*` — de datum heeft een constraint. *Start niet eerder dan*, *Start niet later dan* en *Moet starten op* zetten het teken achter *Start*; *Eindig niet eerder dan*, *Eindig niet later dan* en *Moet eindigen op* achter *Einde*. Dat geldt ook voor de tweede constraint. *Zo vroeg mogelijk* en *Zo laat mogelijk* hebben geen datum en geen teken. Een mijlpaal zonder duur heeft één moment: een constraint op de andere kant tekent ook de datum die zelf geen constraint heeft, dus met alleen *Moet eindigen op* staat het teken achter beide datums.
+
+Een werkelijke datum wint: een gestarte taak met *Moet starten op* toont `A` achter *Start*. Een samenvattingstaak, een hammock en een handmatig geplande taak krijgen geen constraintteken, want hun datums volgen niet uit de constraint.
+
+Wijs je het teken aan, dan zegt een tooltip wat het betekent, bijvoorbeeld *Werkelijke start, ingevoerd als voortgang* of *Constraint op deze datum: Start niet eerder dan (SNET), 12-03-2027*. De tooltip van de kolomkop geeft de legenda: `A = werkelijke datum · * = constraint`. Dezelfde tekens staan in de kolommen *Start* en *Einde* (en *Prognose-einde*) van de tabelrapporten, op het scherm en in de PDF, met de legenda als voetnoot onder het rapport.
+
+Het teken hoort niet bij de datum zelf: kopiëren (ook een selectie in een tabelrapport), de export naar CSV of Excel, de celeditor en de AI-assistent zien alleen de datum. *Kolommen automatisch aanpassen* rekent het teken mee in de breedte van de kolom. De Gantt verandert niet.
+
+Standaard staat de instelling op *Automatisch*: aan bij een project met het rekenprofiel *Primavera P6* (een geïmporteerd P6-bestand krijgt dat profiel), anders uit. Kies *Altijd aan* of *Uit* om dat vast te zetten.
+
 ## Taak
 
 - **Taaknaam** — de naam van de taak. Bewerkbaar; verplicht. Een samenvattingstaak staat vet, met een lichte achtergrondtint op de naamcel; een mijlpaal staat vet in de mijlpaalkleur (dezelfde kleurfamilie als de mijlpaal in de Gantt). Een gewone taak blijft ongewijzigd. Dat is alleen opmaak: selecteren, slepen en bewerken werken hetzelfde.
@@ -35,10 +50,11 @@ Standaard toont de tabel naast de Gantt *WBS*, *Taaknaam* en *Duur*. De tabel op
 - **Onderbrekingen** — het aantal onderbrekingen, als `Onderbrekingen: 2`, of een streepje. Alleen-lezen; bewerken doe je in het paneel *Eigenschappen*.
 - **Taaktype** — het taaktype van de taak; leeg is de projectstandaard. Bewerkbaar met een keuzelijst, maar leeg en alleen-lezen bij een mijlpaal, samenvattingstaak of hammock. Alleen zichtbaar in de kiezer als de taaktypes zichtbaar zijn (*Taaktypes gebruiken*, of het bestand draagt taaktypes).
 - **Hammock (afgeleide duur)** — of de taak een hammock is. Bewerkbaar, behalve bij een mijlpaal of samenvattingstaak.
+- **Handmatig gepland** — of de taak handmatig gepland is. Bewerkbaar: aan houdt de taak op haar huidige start en einde. Alleen-lezen bij een samenvattingstaak of hammock, met de reden. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
 - **Kalender** — de naam van de kalender van de taak. Zonder eigen kalender staat er *Projectkalender*, gevolgd door de naam. Open de cel en kies een kalender op naam; kies *Projectkalender* om weer de projectkalender te volgen. De opgeslagen waarde en kopiëren/plakken blijven het kalender-id gebruiken, zodat gelijke namen niet worden verwisseld. Een onbekend id blijft zichtbaar als terugval en kan door een geldige keuze worden vervangen.
 - **Duurtype** — *Werktijd* (de duur telt in werkdagen of werkuren van de kalender) of *Verstreken tijd* (de duur telt in doorlopende kloktijd, zonder kalender). Bewerkbaar.
 - **Duureenheid** — *Dagen* of *Uren*. Bewerkbaar behalve bij een samenvattingstaak, hammock of mijlpaal; wisselen kan alleen als de omrekening exact klopt.
-- **Duur** — de duur van de taak, in de eenheid van de taak of volgens *Duurweergave* (*App-instellingen*, groep *Notatie*). Bewerkbaar: typ `5d`, `12u` of `1u 30m`; ook een getal in de eenheid van de taak. Alleen-lezen bij een samenvattingstaak, hammock en mijlpaal met duur 0.
+- **Duur** — de duur van de taak, in de eenheid van de taak of volgens *Duurweergave* (*App-instellingen*, groep *Notatie*). Bewerkbaar: typ `5d`, `12u` of `1u 30m`; ook een getal in de eenheid van de taak. Alleen-lezen bij een samenvattingstaak, hammock en mijlpaal met duur 0. Een berekende samenvattingstaak toont haar duur in de *Standaardmaat voor nieuwe taken* van het project (zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen)).
 - **Start** — de getoonde start, dezelfde datum als de Gantt-balk. Bij een gestarte taak is dat de werkelijke start. Bewerkbaar. Een taak met voorganger die je een nieuwe start geeft, krijgt de constraint *Start niet eerder dan (SNET)* op die datum. Alleen-lezen bij een samenvattingstaak of hammock, tenzij handmatig gepland, en bij een gestarte taak (*Deze taak is gestart; de start is de werkelijke start. Wijzig die via de voortgang.*).
 - **Einde** — het getoonde einde. Bij een voltooide taak is dat het werkelijke einde. Bewerkbaar: een nieuw einde wordt een nieuwe duur. De app weigert het bij een mijlpaal, een taak in verstreken tijd en een taak met onderbrekingen, en een einde vóór de start (*Het einde ligt vóór de start.*). Alleen-lezen bij een samenvattingstaak of hammock, tenzij handmatig gepland, en bij een voltooide taak (*Deze taak is gereed; het einde is het werkelijke einde. Wijzig dat via de voortgang.*).
 - **Geplande start** — het planningsanker waar de berekening van uitgaat (niet noodzakelijk de getoonde start). Bewerkbaar; hetzelfde effect als typen in *Start*.
@@ -64,8 +80,8 @@ Standaard toont de tabel naast de Gantt *WBS*, *Taaknaam* en *Duur*. De tabel op
 ## Resources
 
 - **Toegewezen resources** — de namen van de toegewezen resources, gescheiden door komma's. Bewerkbaar: een naam erbij wijst de resource toe met 1 eenheid per dag, een naam weghalen haalt de toewijzing weg. Alleen-lezen bij een mijlpaal of samenvattingstaak.
-- **Toewijzingseenheden per dag** — de eenheden per resource, als `Naam: 1; Naam: 0,5`, op hooguit twee decimalen. De opgeslagen waarde blijft exact. Bewerkbaar bij een taak met toewijzingen.
-- **Begrote eenheden per dag** — het begrote tempo per resource, als `Naam: 1,11`, op hooguit twee decimalen, net als *Toewijzingseenheden per dag*. Alleen bij een toewijzing uit Primavera P6 met een ander resterend tempo; *Toewijzingseenheden per dag* toont dan het resterende tempo. Alleen-lezen.
+- **Inzet** — de inzet per resource, als `Naam: 1; Naam: 0,5`, op hooguit twee decimalen. De opgeslagen waarde blijft exact. Bewerkbaar bij een taak met toewijzingen.
+- **Begrote inzet** — het begrote tempo per resource, als `Naam: 1,11`, op hooguit twee decimalen, net als *Inzet*. Alleen bij een toewijzing uit Primavera P6 met een ander resterend tempo; *Inzet* toont dan het resterende tempo. Alleen-lezen.
 - **Toewijzingscurve** — de curve per resource, als `Naam: Uniform`. Bewerkbaar bij een taak met toewijzingen.
 - **Start werkvenster** en **Einde werkvenster** — het werkvenster per resource, uit een geïmporteerd bestand, als `Naam: datum`. Alleen-lezen.
 - **Begroot werk (uren)** en **Verricht werk (uren)** — het begrote en verrichte werk per resource in uren, als `Naam: 617,14`, met hoogstens twee decimalen, uit een geïmporteerd bestand. Alleen-lezen.
@@ -106,7 +122,7 @@ Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).
 Per baseline van het project komen er kolommen bij, met de naam van de baseline voor de kolomnaam (`<baseline> — Geplande start`). Ze zijn alleen-lezen. Een taak die niet in de baseline staat, toont een streepje met de tooltip *Niet aanwezig in deze baseline*.
 
 - **Geplande start**, **Gepland einde** en **Duur** — de start, het einde en de duur zoals de baseline ze vastlegde.
-- **Startafwijking** en **Eindafwijking** — het aantal werkdagen tussen de baseline en de getoonde start of het getoonde einde, in de kalender van het project; positief als de taak later staat.
+- **Startafwijking** en **Eindafwijking** — de werktijd tussen de baseline en de getoonde start of het getoonde einde, in werkdagen met één decimaal, in de kalender van het project; positief als de taak later staat. Ze tellen werkminuten, geen datums: drie uur later op dezelfde dag is bij 8 uur per dag +0,4. Een baselinedatum zonder tijd telt als het begin van de dag (start) of het einde van de dag (einde).
 - **Duurafwijking** — de huidige duur min de duur in de baseline, in werkdagen. Voortgang verandert de geplande duur niet: een taak die 2 werkdagen gepland stond en er 3 duurde, heeft een eindafwijking van +1 en een duurafwijking van 0.
 
 ## Aangepast
@@ -126,7 +142,6 @@ Alle kolommen in deze categorie zijn alleen-lezen. Ze tonen gegevens die de app 
 - **Toewijzings-id**, **Taak-id van toewijzing** en **Resource-id van toewijzing** — de id's van de toewijzingen, taken en resources van deze taak.
 - **Duur (minuten)** en **Resterend (minuten)** — de duur en restduur in minuten; alleen gevuld bij een taak in uren.
 - **Nivelleervertraging (minuten)** en **Nivelleervertraging in verstreken tijd** — de nivelleervertraging uit MS Project in minuten, en of die in kloktijd telt.
-- **Handmatig gepland** — of de taak handmatig gepland is.
 - **MS Project-taaktype (import)** en **Inspanningsgestuurd** — het taaktype en de effort-driven-vlag zoals MS Project ze had.
 - **Primavera P6-herkomst** — de bronvelden uit een Primavera-bestand, als `sleutel: waarde`.
 - **Expliciete verzameltaak** — of de taak een expliciete samenvatting zonder subtaken is (uit een Primavera-bestand).

@@ -2,7 +2,7 @@ import type { MeasuredDuration } from '@/utils/taskDuration';
 import type { Resource } from '@/types/resource';
 import {
   type ReportContext, type ProgressState, activityTasks, overlapsWindow, progressState,
-  remainingDays, remainingMeasure, resolvePeriodFor, scheduleSlip, taskFinish, taskStart,
+  remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, scheduleSlip, taskFinish, taskStart,
 } from './reportCommon';
 import type { ReportingPeriod } from './reportingPeriod';
 
@@ -18,6 +18,7 @@ export interface ResourceAssignmentRow {
   finish: string;
   remainingDays: number;
   remaining: MeasuredDuration;
+  hoursPerDay: number;
   unitsPerDay: number;
   costAmount?: number;
   completion: number;
@@ -67,6 +68,7 @@ export function computeResourceAssignments(ctx: ReportContext, opts: ResourceAss
       finish: taskFinish(t),
       remainingDays: remainingDays(ctx, t),
       remaining: remainingMeasure(t),
+      hoursPerDay: taskHoursPerDay(ctx, t),
       unitsPerDay: a.unitsPerDay,
       ...(r.type === 'COST' && a.costAmount !== undefined ? { costAmount: a.costAmount } : {}),
       completion: t.time.completion,

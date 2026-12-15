@@ -28,5 +28,9 @@ en een batchstap gebruiken haar om te beslissen of er iets veranderde (ADR 0240)
   als het de modus *Datums zoals opgeslagen* verlaat (regel `state`, *Datums zoals opgeslagen*). Een tweede geval is
   de minutenomzetting van een ouder document: verschuift de berekening daarbij datums en loopt ze niet binnen een
   bewerking (`withinEvent`), dan legt `runCPM` die omzetting als eigen stap vast (`recordMinuteModelTransition`), en
-  Ongedaan maken zet de datums terug. Een gewone berekening daarbuiten vervangt `cpmResult` en `scheduleStale` zonder
+  Ongedaan maken zet de datums terug. De stand vóór die stap is die van een heropend bestand dat in de modus werd
+  opgeslagen: de modus met de herkomst die heropenen kiest (`recordedDatesSource`; `ifc` voor oude IFC-datums, `xer` bij
+  een XER-bronarchief), de omzetting afgerond. Tot december 2026 hield hij de vlag
+  "omzetting open" en geen bronformaat; dan schreef Ctrl+S een oud bestand dat bij heropenen opnieuw werd omgezet, en
+  weigerde de merge het (knownbugs 2905, 2913 en 2914). Een gewone berekening daarbuiten vervangt `cpmResult` en `scheduleStale` zonder
   undo-stap.

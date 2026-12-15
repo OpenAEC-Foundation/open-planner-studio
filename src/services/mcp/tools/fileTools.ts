@@ -37,8 +37,10 @@ import { ScopeEscapeError } from '../fileScopeError';
 import { FileTextDecodingError } from '../fileTextError';
 import { isTauri } from '@/utils/platform';
 import { prepareIfcOutput, IfcWriteBlockedError } from '@/state/prepareIfcOutput';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
+import { settledUnchanged } from '@/state/documentSource';
+import { documentContentOf } from '@/state/documentSaveState';
 import { detectXmlFlavor, parseOpenedFile, readFormatForFile, readFormatInput, readOptionsFor, type FormatInput, type FormatReadOptions } from '@/services/formatRegistry';
 import { IFC_FOREIGN_OPEN_WARN_MIB, opensLargeForeignSource } from '@/services/ifc/foreignOpenSize';
 import { buildExportIFCInput, sameIFCSource } from '@/state/ifcSaveInput';
@@ -68,9 +70,8 @@ import {
   exportTargetPermission, ifcFullWriteBlocked, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
-import { openTabFor, readsOwnIfcx, readVersionOf, switchToOpenDocument } from '@/state/openDocumentFor';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
-import { namesFollowFormat } from '@/state/ifcxGuard';
+import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 
 /** #804: IFC-uitvoer blijft geweigerd met ontbrekende bronbytes of de flag uit (`state/ifcForeignGuard.ts`). */
@@ -136,17 +137,19 @@ function writeTargetError(ctx: McpContext, path: string, reason: WriteTargetRefu
     case null: return null;
     case 'open-source': return toolError(ctx, 'VALIDATION', ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags)
       ? OWN_FILE_TARGET_REFUSAL(path) : FOREIGN_SOURCE_TARGET_REFUSAL(path));
-    case 'open-document': return toolError(ctx, 'VALIDATION', OPEN_DOCUMENT_TARGET_REFUSAL(path));
+    case 'open-document': case 'source-not-secured': return toolError(ctx, 'VALIDATION', OPEN_DOCUMENT_TARGET_REFUSAL(path));
     case 'foreign-content': return toolError(ctx, 'VALIDATION', `'${path}' already contains data from other programs. Export to another path.`);
     case 'building-model': return toolError(ctx, 'VALIDATION', BUILDING_MODEL_TARGET_REFUSAL(path));
     case 'unreadable-target': return toolError(ctx, 'VALIDATION', UNREADABLE_TARGET_REFUSAL(path));
   }
 }
 
+const DOCUMENT_CHANGED_DURING_EXPORT = 'The document changed during the export. Nothing was written. Retry the export.';
+
 function replaceError(ctx: McpContext, path: string, result: OwnPathReplaceResult, stopped: McpToolResult | null): McpToolResult | null {
   switch (result.code) {
     case 'replaced': return null;
-    case 'stopped': return stopped ?? toolError(ctx, 'VALIDATION', 'The document changed during the export. Nothing was written. Retry the export.');
+    case 'stopped': return stopped ?? toolError(ctx, 'VALIDATION', DOCUMENT_CHANGED_DURING_EXPORT);
     case 'planning-changed': return toolError(ctx, 'VALIDATION', `The document changed during the export. '${path}' was not replaced; ` +
       'the file is as it was. Retry the export.');
     case 'replace-withdrawn': return toolError(ctx, 'VALIDATION', FOREIGN_CONTENT_REFUSAL);
@@ -273,7 +276,7 @@ interface HeadlessIfcRead {
 
 async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): Promise<HeadlessIfcRead> {
   const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
-  const check = textWriteCheck(text);
+  const check = await textWriteCheck(text);
   if (typeof check !== 'function') {
     const kept = await keptForeignContent({ name, bytes });
     if (kept) return { parsed: kept, unkept: () => null };
@@ -460,6 +463,10 @@ export const fileTools: McpToolDef[] = [
       // Volle guard incl. drift: we schrijven de inhoud van het ACTIEVE document weg.
       const blocked = guardNonTransactional(ctx);
       if (blocked) return blocked;
+      const asking = ctx.app.store.getState();
+      if (!(await settledUnchanged(ctx.app.store.getState, documentContentOf(asking, asking.activeDocumentId)!))) {
+        return postAwaitGuards(ctx) ?? guardNonTransactional(ctx) ?? toolError(ctx, 'VALIDATION', DOCUMENT_CHANGED_DURING_EXPORT);
+      }
       if (ifcFullWriteBlocked(ctx.app.store.getState())) return toolError(ctx, 'VALIDATION', foreignContentRefusal(ctx));
       const raw = (args ?? {}) as { path?: unknown; overwrite?: unknown };
       if (typeof raw.path !== 'string' || raw.path.trim() === '') {
@@ -469,8 +476,7 @@ export const fileTools: McpToolDef[] = [
         return toolError(ctx, 'VALIDATION', 'Parameter \'overwrite\' must be true or false.');
       }
       const overwrite = raw.overwrite === true;
-      const asked = ctx.app.store.getState();
-      if (namesFollowFormat(asked, asked.ui.featureFlags) && isIfcxName(raw.path.trim())) {
+      if (isIfcxName(raw.path.trim())) {
         return toolError(ctx, 'VALIDATION', IFCX_EXPORT_REFUSAL);
       }
 
@@ -643,7 +649,7 @@ export const fileTools: McpToolDef[] = [
           tasks: state.tasks.length,
           /** Werkelijke uitkomst: stond er al een bestand op dit pad dat nu vervangen is? */
           overwritten: existed,
-          ...(state.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? {
+          ...(state.ifcxReferences ? {
             notice: 'The model reference and element links stay in the IFCX schedule. The IFC export omits them.',
           } : {}),
           ...(replaceNotice ? { replaceNotice } : {}),
@@ -666,7 +672,7 @@ export const fileTools: McpToolDef[] = [
   {
     name: 'planner_import_schedule',
     description:
-      'Open a schedule file (.ifc, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
       'new active tab (an empty, unchanged active tab is reused); nothing is merged. In the app, with the experimental ' +
       'setting "Open IFC with a building model" on, an IFC path that is already open in a tab (the same path text after it is resolved ' +
       'inside the home folder) switches to that tab instead and returns it with `alreadyOpen: true`; that tab keeps its own content. ' +
@@ -766,10 +772,12 @@ export const fileTools: McpToolDef[] = [
       // (`format`, voor de respons en de notices).
       // Lezen en parsen kunnen seconden duren: controleer pauze/alleen-lezen/dialoog opnieuw vlak
       // vóór het openen, anders opent de AI alsnog een document nadat de gebruiker hem stopte.
+      const ref: FileRef = { kind: 'path', path };
+      const oneTab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget;
+      if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
-      const ref: FileRef = { kind: 'path', path };
-      const tab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget
+      const tab = oneTab
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
       const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });
@@ -843,6 +851,36 @@ export const fileTools: McpToolDef[] = [
             `${documents.length === 1 ? '' : 's'} as ${documents.length} document` +
             `${documents.length === 1 ? '' : 's'}. Saving writes IFC.`,
           );
+        }
+        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcUnreadableJson ?? []).map(entry => entry.label);
+        if (unreadableJson.length > 0) {
+          const one = unreadableJson.length === 1;
+          notices.push(`${unreadableJson.length} stored OPS value${one ? '' : 's'} in this IFC file could not be read: ` +
+            `${unreadableJson.join('; ')}. The schedule does not use ${one ? 'it' : 'them'}; saving keeps ${one ? 'it' : 'them'} unchanged ` +
+            'in the file until the value is set again. The file probably comes from Open Planner Studio 0.1, which did not yet write ' +
+            'text as standard STEP. Tell the user.');
+        }
+        const readings = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcTextReadings ?? []);
+        if (readings.length > 0) {
+          notices.push(`${readings.length} text${readings.length === 1 ? '' : 's'} in this IFC file read${readings.length === 1 ? 's' : ''} differently ` +
+            'than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so ' +
+            `${readings.length === 1 ? 'it is' : 'they are'} read as standard STEP: ` +
+            readings.map(r => `${r.record}, field ${r.field}: ${r.boundary ? 'standard STEP does not end this text at its closing quote, so it is read with the OPS 0.1 boundary as' : 'read as'} "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
+            '. Tell the user and ask them to check these texts.');
+        }
+        const repairs = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcWorkingExceptionRepairs ?? []);
+        const repaired = repairs.flatMap(({ calendar, exceptions }) => exceptions.map(name => `${name} (${calendar})`));
+        const emptied = repairs.filter(({ exceptions }) => exceptions.length === 0).map(({ calendar }) => calendar);
+        if (repaired.length > 0) {
+          notices.push(`${repaired.length} calendar exception${repaired.length === 1 ? '' : 's'} in this IFC file read${repaired.length === 1 ? 's' : ''} as working: ` +
+            `${repaired.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
+            'no longer pointed to those exceptions; an exception that the file gives working hours, its own or the normal ones, therefore counts as working. ' +
+            'Saving after a change to the schedule writes the references again. Tell the user.');
+        }
+        if (emptied.length > 0) {
+          notices.push(`In ${emptied.length} calendar${emptied.length === 1 ? '' : 's'} in this IFC file no exception reads as a working day any more: ` +
+            `${emptied.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
+            'no longer pointed to exceptions with working hours, and they do not count. Saving after a change to the schedule drops them. Tell the user.');
         }
         if (format !== 'IFC') {
           notices.push('The document has NO save target yet: saving writes IFC, so the source file is not overwritten — the user chooses a path when saving.');

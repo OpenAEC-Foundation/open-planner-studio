@@ -14,7 +14,10 @@ export interface ScheduleWarning {
     | 'RELATION_IGNORED'
     | 'HAMMOCK_WITHOUT_FINISH_DRIVER'
     | 'XER_ARCHIVE_DROPPED'
-    | 'MINUTE_MODEL_CONVERTED';
+    | 'OPS_JSON_UNREADABLE'
+    | 'OPS_01_TEXT_AMBIGUOUS'
+    | 'MINUTE_MODEL_CONVERTED'
+    | 'WORKING_EXCEPTIONS_REPAIRED';
   ids: string[];
   detail?: string;
   maxShiftWorkdays?: number;

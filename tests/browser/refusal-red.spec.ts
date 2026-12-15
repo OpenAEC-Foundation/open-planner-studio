@@ -199,4 +199,21 @@ test('plakken over een alleen-lezen cel en de relatiekolom: de taak staat bij "N
   await expect(refusal).toContainText('Not applied for: Afwerking gewijzigd.');
   expect(await page.evaluate(id => window.__OPS__!.store.getState().assignments
     .find(assignment => assignment.taskId === id)?.remainingWorkMinutes ?? null, c)).toBe(before);
+
+  await page.evaluate(id => {
+    const s = window.__OPS__!.store.getState();
+    const link = s.sequences.find(sequence => sequence.successorId === id)!;
+    s.updateSequence(link.id, { lagDays: 0, lagMinutes: 7.5 });
+    const columns = s.taskGridSurfaces['full-task-grid'].columns.filter(col => col.id === 'task.name');
+    s.commitTaskGridColumns('full-task-grid', 'Relatiekolom voor exacte lag', [
+      ...columns, { id: 'relation.predecessors' as (typeof columns)[number]['id'], width: 240, pinned: false },
+    ]);
+  }, b);
+  await cell(b, 'relation.predecessors').click();
+  await page.keyboard.press('Control+C');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^1 FS\+0[.,]13[uh]$/);
+  await cell(c, 'relation.predecessors').click();
+  await page.keyboard.press('Control+V');
+  await expect.poll(() => page.evaluate(id => window.__OPS__!.store.getState().sequences
+    .filter(sequence => sequence.successorId === id).map(sequence => sequence.lagMinutes), c)).toEqual([7.5]);
 });

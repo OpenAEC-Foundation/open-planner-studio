@@ -6,7 +6,6 @@ import type {
 } from './types';
 import type { ExtImportResult, ExtFontProvider } from './extTypes';
 import type { AppStoreContext } from '@/state/appStore';
-import type { ImportLabels } from '@/services/importTypes';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
 import { isSelfOrDescendant } from '@/state/taskTree';
 import { registerCjkFontProvider } from '@/services/pdf/fontRegistry';
@@ -39,17 +38,9 @@ import {
   fromExtFontProvider,
 } from './extMappers';
 
+import type { ExtensionHostBinding } from './extensionHostBinding';
+export type { ExtensionHostBinding } from './extensionHostBinding';
 export { emitExtensionEvent };
-
-export interface ExtensionHostBinding {
-  app: AppStoreContext;
-  showNotification(
-    extensionId: string,
-    message: string,
-    type: 'info' | 'warning' | 'error',
-  ): void;
-  importLabels?(): ImportLabels;
-}
 
 function revokeApi(api: Record<string, unknown>, extensionId: string): void {
   for (const [groupName, group] of Object.entries(api)) {

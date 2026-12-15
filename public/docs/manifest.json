@@ -114,6 +114,14 @@
       "kind": "howto"
     },
     {
+      "id": "howto-handmatig-plannen",
+      "title": {
+        "nl": "Een taak handmatig plannen",
+        "en": "Manually scheduling a task"
+      },
+      "kind": "howto"
+    },
+    {
       "id": "howto-kalender-maken-en-toewijzen",
       "title": {
         "nl": "Een kalender maken en toewijzen",
@@ -254,6 +262,14 @@
       "title": {
         "nl": "Een rapport maken en afdrukken",
         "en": "Making and printing a report"
+      },
+      "kind": "howto"
+    },
+    {
+      "id": "howto-huisstijl-instellen",
+      "title": {
+        "nl": "Een huisstijl instellen",
+        "en": "Setting up a house style"
       },
       "kind": "howto"
     },

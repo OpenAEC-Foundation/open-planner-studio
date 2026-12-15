@@ -1,5 +1,10 @@
 import './domStub';
-import { shouldHandleGlobalShortcutEvent, shouldYieldClipboardShortcutToTaskGrid } from '@/hooks/keyboard/useKeyboardShortcuts';
+import {
+  handleProductionBrowserShortcut,
+  shouldHandleGlobalShortcutEvent,
+  shouldYieldClipboardShortcutToTaskGrid,
+} from '@/hooks/keyboard/useKeyboardShortcuts';
+import { SCHEDULE_SHIFT_NOTICE_KEY } from '@/state/scheduleShift';
 import {
   dispatchDataGridKeyCommand,
   shouldHandleDataGridClipboardEvent,
@@ -65,6 +70,32 @@ for (const key of ['Delete', 'Backspace']) {
   eq(`${key}: nul globale taakverwijderingen`, globalDeleteCount, 0);
   eq(`${key}: hetzelfde native event is geannuleerd`, event.defaultPrevented, true);
   eq(`${key}: hetzelfde native event is aan de gridgrens gestopt`, event.cancelBubble, true);
+}
+
+{
+  const S = () => useAppStore.getState();
+  S().newProject();
+  S().setProject({ startDate: '2026-06-01' });
+  S().setUI({ autoCalcCPM: false });
+  const a = S().addTask({ name: 'A' });
+  const b = S().addTask({ name: 'B' });
+  S().updateTask(a, { time: { ...S().tasks.find(t => t.id === a)!.time, scheduleDuration: 5 } });
+  const link = S().addSequence({ predecessorId: a, successorId: b, type: 'FINISH_START', lagDays: 0 })!;
+  S().runCPM();
+  const shiftNotices = () => S().ui.notifications.filter(n => n.dedupeKey === SCHEDULE_SHIFT_NOTICE_KEY).map(n => n.messageKey);
+  eq('Vóór F5 is er geen verschuivingsmelding', shiftNotices(), []);
+  const finishBefore = S().tasks.find(t => t.id === b)!.time.earlyFinish;
+  S().removeSequence(link);
+  let prevented = false;
+  const f5 = {
+    key: 'F5', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, target: null,
+    preventDefault: () => { prevented = true; },
+  } as unknown as KeyboardEvent;
+  eq('F5 in de productiebouw is een app-sneltoets', handleProductionBrowserShortcut(f5), true);
+  eq('F5 in de productiebouw herlaadt de pagina niet', prevented, true);
+  ok('F5 rekent de verwijderde relatie door', S().tasks.find(t => t.id === b)!.time.earlyFinish !== finishBefore);
+  eq('F5 in de productiebouw meldt de verschuiving, zoals Bereken',
+    shiftNotices(), ['scheduleShift.notice']);
 }
 
 {

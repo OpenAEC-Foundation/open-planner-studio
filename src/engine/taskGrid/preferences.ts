@@ -14,6 +14,7 @@ import {
   taskColumnId,
 } from '@/engine/taskGrid/fieldIds';
 import { isFiniteNumber } from '@/utils/guards';
+import type { TaskViewRow, ViewRow } from '@/engine/view/visibleRows';
 
 export const TASK_GRID_COLUMN_MIN_WIDTH = 40;
 export const TASK_GRID_COLUMN_MAX_WIDTH = 2000;
@@ -272,6 +273,30 @@ interface TaskGridAutoFitRow {
   valueVersion: string | number;
   text: string;
   leadingWidth?: number;
+  trailingWidth?: number;
+}
+
+interface TaskGridAutoFitRowsInput<Marker> {
+  rows: readonly ViewRow[];
+  cell: (rowKey: string) => { text: string; value: unknown; marker?: Marker } | null;
+  leadingWidth: (row: TaskViewRow) => number;
+  markerWidth: (marker: Marker) => number;
+  valueVersion: (value: unknown, text: string) => string;
+}
+
+export function taskGridAutoFitRows<Marker>(input: TaskGridAutoFitRowsInput<Marker>): TaskGridAutoFitRow[] {
+  return input.rows.flatMap(row => {
+    if (row.kind !== 'task' && row.kind !== 'milestones') return [];
+    const cell = input.cell(row.rowKey);
+    const text = cell?.text ?? '';
+    return [{
+      rowKey: row.rowKey,
+      text,
+      leadingWidth: row.kind === 'task' ? input.leadingWidth(row) : 0,
+      trailingWidth: cell?.marker !== undefined ? input.markerWidth(cell.marker) : 0,
+      valueVersion: input.valueVersion(cell?.value, text),
+    }];
+  });
 }
 
 interface ComputeTaskGridAutoFitWidthInput {
@@ -320,7 +345,7 @@ export async function computeTaskGridAutoFitWidth(
         width = input.measureText(row.text);
         input.cache.set(key, width);
       }
-      widest = Math.max(widest, width + Math.max(0, row.leadingWidth ?? 0));
+      widest = Math.max(widest, width + Math.max(0, row.leadingWidth ?? 0) + Math.max(0, row.trailingWidth ?? 0));
     }
     if (end < input.rows.length) await yieldToMain();
   }
@@ -394,7 +419,7 @@ export function visibleTaskGridColumns(
   return surface.columns.filter(column => availableIds.has(column.id));
 }
 
-function fieldRefToTaskColumnId(
+export function fieldRefToTaskColumnId(
   field: FieldRef,
   projectId: string,
 ): TaskColumnId | null {

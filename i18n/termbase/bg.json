@@ -145,18 +145,6 @@
     "source": "model",
     "status": "model"
   },
-  "assignment-units": {
-    "term": "единици за назначение на ден",
-    "forms": [
-      "единици за назначение на ден",
-      "единиците за назначение на ден"
-    ],
-    "avoid": [
-      "единици/ден"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "базова линия",
     "forms": [

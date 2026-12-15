@@ -38,11 +38,11 @@ const assignments: ResourceAssignment[] = [
   { id: 'a-2', taskId: task.id, resourceId: 'r-2', unitsPerDay: 0.5, remainingWorkMinutes: 14400 },
 ];
 
-function adapterFor(numberLocale: string | undefined) {
+function adapterFor(numberLocale: string | undefined, shown: Task = task) {
   return createTaskGridAdapter({
     surfaceId: 'full-task-grid', projectId: 'p-1',
-    rows: [{ kind: 'task', rowKey: 'occ-1', task, depth: 0, dimmed: false }],
-    tasks: [task], sequences: [], baselines: [], activityCodeTypes: [], customFieldDefs: [],
+    rows: [{ kind: 'task', rowKey: 'occ-1', task: shown, depth: 0, dimmed: false }],
+    tasks: [shown], sequences: [], baselines: [], activityCodeTypes: [], customFieldDefs: [],
     resources: [
       { id: 'r-1', name: 'Draughtman', type: 'LABOR', description: '', maxUnits: 2 },
       { id: 'r-2', name: 'Ploeg, Noord', type: 'LABOR', description: '', maxUnits: 2 },
@@ -70,15 +70,15 @@ eq('en resterend werk', cellText('en', 'assignment.remainingWork'), 'Draughtman:
 eq('nl begrote inzet', cellText('nl', 'assignment.plannedUnits'), 'Draughtman: 2,5');
 eq('zonder taal: neutrale punt-notatie', cellText(undefined, 'assignment.unitsPerDay'), 'Draughtman: 1.71; Ploeg, Noord: 0.5');
 eq('bewerktekst inzet blijft exact (tekstroute rondt niet stil af)',
-  adapterFor('nl').getCell('occ-1', col('assignment.unitsPerDay'))?.editText, `Draughtman: ${UNITS}; Ploeg, Noord: 0.5`);
+  adapterFor('nl').editCellText('occ-1', col('assignment.unitsPerDay')), `Draughtman: ${UNITS}; Ploeg, Noord: 0.5`);
 
-const copyNl = adapterFor('nl').getCell('occ-1', col('assignment.unitsPerDay'))!.copyText;
+const copyNl = adapterFor('nl').copyCell('occ-1', col('assignment.unitsPerDay'))!;
 const marker = '⁣ops-assignment:';
 const [visible, encoded] = copyNl.split(marker);
 eq('kopie nl: zichtbare tekst met komma', visible, 'Draughtman: 1,71; Ploeg, Noord: 0,5');
 eq('kopie nl: tokens dragen de exacte inzet',
   (JSON.parse(decodeURIComponent(encoded)) as TaskAssignmentToken[]).map(token => token.unitsPerDay), [UNITS, 0.5]);
-const copyWork = adapterFor('nl').getCell('occ-1', col('assignment.remainingWork'))!.copyText;
+const copyWork = adapterFor('nl').copyCell('occ-1', col('assignment.remainingWork'))!;
 eq('kopie werk nl: tokens dragen de exacte minuten',
   (JSON.parse(decodeURIComponent(copyWork.split(marker)[1])) as TaskAssignmentToken[]).map(token => token.remainingWorkMinutes),
   [37028.57, 14400]);
@@ -109,9 +109,20 @@ eq('nl werk: de getoonde tekst onveranderd ⇒ exacte minuten blijven',
   [37028.57, 14400]);
 eq('nl inzet "1,2,3" is geen getal', plannedTokens('nl', 'assignment.unitsPerDay', 'Draughtman: 1,2,3'), ['assignmentUnits']);
 
+const fundering = { ...task, time: { ...task.time, completion: 6.75 / 8.375 } } as Task;
+const completion = (locale: string | undefined) => adapterFor(locale, fundering);
+eq('nl % gereed: komma', completion('nl').getCell('occ-1', col('task.time.completion'))?.text, '80,6%');
+eq('en % gereed: punt', completion('en').getCell('occ-1', col('task.time.completion'))?.text, '80.6%');
+eq('zonder taal % gereed: neutrale punt', completion(undefined).getCell('occ-1', col('task.time.completion'))?.text, '80.6%');
+eq('kopie nl % gereed: komma', completion('nl').copyCell('occ-1', col('task.time.completion')), '80,6%');
+eq('bewerktekst nl % gereed: komma', completion('nl').editCellText('occ-1', col('task.time.completion')), '80,6%');
+const completionPaste = completion('nl').planEdit('occ-1', col('task.time.completion'), '80,6%');
+eq('nl "80,6%" plakken ⇒ 0,806',
+  completionPaste.ok ? Math.round((completionPaste.value[0] as unknown as { value: number }).value * 1e6) / 1e6 : completionPaste.errors.map(e => e.code), 0.806);
+
 const unitsMarkup = renderToStaticMarkup(createElement(TaskCellEditor, {
   adapter: adapterFor('nl'), cell: { rowKey: 'occ-1', columnId: col('assignment.unitsPerDay') },
-  label: 'Eenh./dag', messageForError: key => key, onCancel: () => undefined, onFocusCell: () => undefined,
+  label: 'Inzet', messageForError: key => key, onCancel: () => undefined, onFocusCell: () => undefined,
 }));
 eq('cel-editor inzet nl toont "1,71" en "0,5" in tekstvelden',
   [...unitsMarkup.matchAll(/data-assignment-number="units"[^>]*value="([^"]*)"/g)].map(m => m[1]), ['1,71', '0,5']);

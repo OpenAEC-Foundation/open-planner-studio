@@ -24,6 +24,16 @@ export function attachToParent(
   parent.childIds.splice(at, 0, id);
 }
 
+export function appendChildLinks(s: { tasks: Task[] }, parentId: string, childIds: readonly string[]): void {
+  const parent = s.tasks.find(task => task.id === parentId);
+  if (!parent) return;
+  for (const childId of childIds) parent.childIds.push(childId);
+}
+
+export function appendSequences(s: { sequences: Sequence[] }, items: readonly Sequence[]): void {
+  for (const item of items) s.sequences.push(item);
+}
+
 export function isSelfOrDescendant(tasks: Task[], candidateId: string, ancestorId: string): boolean {
   const bezocht = new Set<string>();
   let cur: Task | undefined = tasks.find(t => t.id === candidateId);

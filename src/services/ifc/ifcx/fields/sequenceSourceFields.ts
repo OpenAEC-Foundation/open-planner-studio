@@ -1,7 +1,7 @@
 import type { Sequence } from '@/types/sequence';
 import { BOOLEAN, type IfcxField } from '../fieldTable';
 import { passthroughField } from './passthroughFields';
-import type { SequenceReadTarget, SequenceWriteSource } from './sequenceFields';
+import type { SequenceReadTarget, SequenceWriteSource } from './sequenceTargets';
 
 export const SEQUENCE_SOURCE_FIELDS: readonly IfcxField<SequenceWriteSource, SequenceReadTarget>[] = [
   passthroughField<SequenceWriteSource, SequenceReadTarget, boolean>(

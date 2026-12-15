@@ -2,7 +2,7 @@ import type { MeasuredDuration } from '@/utils/taskDuration';
 import type { Task } from '@/types/task';
 import {
   type ReportContext, assignedResourceNamesIndex, isNearCritical, activityTasks, overlapsWindow,
-  progressState, remainingDays, remainingMeasure, resolvePeriodFor, scheduleSlip, taskFinish, taskStart,
+  progressState, remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, scheduleSlip, taskFinish, taskStart,
 } from './reportCommon';
 import type { ReportingPeriod } from './reportingPeriod';
 
@@ -16,6 +16,7 @@ export interface LookAheadRow {
   finish: string;
   remainingDays: number;
   remaining: MeasuredDuration;
+  hoursPerDay: number;
   completion: number;
   totalFloat: number;
   isCritical: boolean;
@@ -66,6 +67,7 @@ export function computeLookAhead(ctx: ReportContext, opts: LookAheadOptions): Lo
       finish: taskFinish(t),
       remainingDays: remainingDays(ctx, t),
       remaining: remainingMeasure(t),
+      hoursPerDay: taskHoursPerDay(ctx, t),
       completion: t.time.completion,
       totalFloat: t.time.totalFloat,
       isCritical: t.time.isCritical,

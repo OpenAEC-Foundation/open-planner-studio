@@ -96,6 +96,63 @@ test('tabel: Start/Einde tonen de datums van de Gantt-balk, Einde bewerken verze
   expect(after.start).toBe(target.start);
   expect(after.anchorFinish).toBe(target.anchorFinish);
   await expect(finishCell).toHaveText(dmy(newFinish));
+
+  const [startedId, fixedId] = drifted.filter(task => task.id !== target.id).slice(0, 2).map(task => task.id);
+  const fixedStart = await page.evaluate(({ startedId, fixedId }) => {
+    const s = window.__OPS__!.store.getState();
+    const started = s.tasks.find(task => task.id === startedId)!;
+    s.updateTask(startedId, { time: { ...started.time, actualStart: started.time.earlyStart || started.time.scheduleStart, completion: 0.5 } });
+    const fixed = s.tasks.find(task => task.id === fixedId)!;
+    const day = (fixed.time.earlyStart || fixed.time.scheduleStart).slice(0, 10);
+    s.updateTask(fixedId, { constraint: { type: 'SNET', date: day } });
+    return day;
+  }, { startedId, fixedId });
+  const markers = surface(page).locator('[data-date-marker]');
+  await expect(markers).toHaveCount(0);
+
+  await page.evaluate(async () => {
+    const path = '/src/components/settings/openSettingsAt.ts';
+    const { openSettingsAt } = await import(/* @vite-ignore */ path);
+    openSettingsAt('dateMarkers');
+  });
+  const markerRow = page.locator('[data-ops-setting="dateMarkers"]');
+  await expect(markerRow).toBeVisible();
+  const choose = async (name: RegExp) => {
+    await markerRow.getByRole('button', { name: /^(Date markers|Datumtekens)/ }).click();
+    await page.getByRole('option', { name }).click();
+  };
+  await choose(/^(Always on|Altijd aan)$/);
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.dateMarkers)).toBe('on');
+  await page.keyboard.press('Escape');
+
+  const startedStart = taskCell(page, startedId, 'task.time.start');
+  const startedMarker = startedStart.locator('[data-date-marker="actual"]');
+  await expect(startedMarker).toHaveAttribute('data-date-marker-glyph', 'A');
+  await expect(startedMarker).toHaveAttribute('title', /^(Actual start, entered as progress|Werkelijke start, ingevoerd als voortgang)$/);
+  await expect(startedStart.locator('.task-grid-cell-content')).not.toContainText('A');
+  const fixedMarker = taskCell(page, fixedId, 'task.time.start').locator('[data-date-marker="constraint"]');
+  await expect(fixedMarker).toHaveAttribute('data-date-marker-glyph', '*');
+  await expect(fixedMarker).toHaveAttribute('title', new RegExp(`\\(SNET\\), ${dmy(fixedStart)}`));
+  await expect(taskCell(page, fixedId, 'task.time.finish').locator('[data-date-marker]')).toHaveCount(0);
+  await expect(surface(page).locator('[role="columnheader"][data-grid-column-id="task.time.start"]'))
+    .toHaveAttribute('title', /^(A = actual date · \* = constraint\nSort by .+ \(Shift\+click adds a level\)|A = werkelijke datum · \* = constraint\nSorteren op .+ \(Shift\+klik voegt een niveau toe\))$/);
+
+  await page.evaluate(async () => {
+    const path = '/src/components/settings/openSettingsAt.ts';
+    const { openSettingsAt } = await import(/* @vite-ignore */ path);
+    openSettingsAt('dateMarkers');
+  });
+  await choose(/^(Off|Uit)$/);
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.dateMarkers)).toBe('off');
+  await expect(markers).toHaveCount(0);
+  await choose(/^(Automatic|Automatisch)$/);
+  await expect(markers).toHaveCount(0);
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({
+    schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} },
+  }));
+  await expect(startedMarker).toHaveAttribute('data-date-marker-glyph', 'A');
+  await expect(fixedMarker).toHaveAttribute('data-date-marker-glyph', '*');
+  await page.keyboard.press('Escape');
 });
 
 test('tabel: Gepland einde van een automatisch geplande taak weigert met een reden', async ({ page, ops: _ops }) => {

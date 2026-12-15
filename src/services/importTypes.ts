@@ -8,7 +8,7 @@ import type { CustomTaskType } from '@/types/taskType';
 import type { Baseline, ComparedBaselineIds } from '@/types/baseline';
 import type { CompanyPool } from '@/types/library';
 import type { RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
-import type { RecordedDatesState, RecordedTime } from '@/engine/scheduler/recordedDates';
+import type { RecordedSourceFormat, RecordedTime } from '@/engine/scheduler/recordedDates';
 import type { XerResourceCatalog } from './xer/xerResources';
 import type { XerResourceIssue, XerTaskResourceSource } from './xer/xerResourceTypes';
 import type { XerMetadataCatalog } from './xer/xerMetadataTypes';
@@ -16,7 +16,49 @@ import type { XerSourceArchive } from './xerSourceArchive';
 import type { ForeignSourceRecord } from './ifc/foreign/foreignSourceMark';
 import type { IfcSource } from './ifc/foreign/ifcSource';
 
+export type IfcSourceSettlement =
+  | { readonly kind: 'ready'; readonly source: IfcSource | null }
+  | { readonly kind: 'refused'; readonly error: unknown }
+  | { readonly kind: 'reread'; readonly result: ImportResult; readonly error: unknown };
+
+export interface PendingIfcSource {
+  readonly bytes: Uint8Array;
+  settle(): Promise<IfcSourceSettlement>;
+  release(): void;
+}
+
 type XerSourceEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
+
+export interface CarriedOpsJson {
+  readonly owners: readonly string[];
+  readonly pset: string;
+  readonly name: string;
+  readonly args: readonly string[];
+  readonly followedBy: readonly string[];
+  readonly companionKeys?: readonly string[];
+  readonly regenerated?: readonly (string | null)[];
+  readonly superseded?: true;
+}
+
+export interface UnreadableOpsJson {
+  readonly label: string;
+  readonly ids: readonly string[];
+  readonly values: readonly CarriedOpsJson[];
+}
+
+export interface IfcTextReading {
+  readonly record: string;
+  readonly field: number;
+  readonly standard: string;
+  readonly literal: string;
+  readonly boundary?: true;
+}
+
+export interface IfcWorkingExceptionRepair {
+  readonly calendarId: string;
+  readonly calendar: string;
+  readonly exceptions: readonly string[];
+}
 
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
@@ -215,14 +257,16 @@ export interface ImportLabels {
   unassignedResource?: string;
   /** Uitleg bij tijdelijk geweigerde IFC-bouwmodellen (knownbug 110). */
   ifcBuildingModelUnsupported?: string;
+  ifcAmbiguousTextBoundaries?: string;
 }
 
 /** Zie `ImportResult.recordedTimesOrigin`. */
 export type RecordedTimesOrigin = 'xer' | 'xer-archive' | 'p6xml' | 'mspdi' | 'mpp' | 'csv' | 'ifc' | 'ifc-own';
 /** Zie `ImportResult.recordedSourceFormat` en `RecordedDatesState.sourceFormat`. */
-export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
+export type { RecordedSourceFormat };
 
 export interface ImportResult {
+  ifcPlanningRepairs?: readonly import('@/services/ifc/planningRepairs').IfcPlanningRepair[];
   /** Markering van de opgeslagen rekenuitvoer; stuurt alleen de schemaovergang. */
   timeModel?: string;
   /** Tijdelijke leeshint D7, geen kalender- of taakdata in de store. */
@@ -346,8 +390,12 @@ export interface ImportResult {
   /** Alleen de IFC-bytes-route (#804 fase 1a, flag `ifcForeignContent`): de bron met indeling (§4.8). Afwezig op de
    *  route zonder flag, bij een ander formaat en als de bytes-route terugvalt op de huidige route (afwijking 7). */
   ifcSource?: IfcSource;
+  pendingIfcSource?: PendingIfcSource;
   /** IFC2X3 zonder model via de bytes-route: §4.11 staat alleen planning toe, met verliesmelding bij openen. */
   ifcLegacySchemaLoss?: true;
+  ifcUnreadableJson?: readonly UnreadableOpsJson[];
+  ifcTextReadings?: readonly IfcTextReading[];
+  ifcWorkingExceptionRepairs?: readonly IfcWorkingExceptionRepair[];
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset
    *  `OPS_RecoveryForeignSource`, de vingerafdruk van een bron met een vreemd deel (in een backup met het doel). Alleen
    *  crashherstel en de MCP-backup schrijven hem; een gewone opslag of export niet. Nooit schrijfinvoer. */
@@ -465,6 +513,7 @@ export interface MsProjectImportReport {
   hyperlinks: number;
   /** Taken met vaste kosten ≠ 0. */
   fixedCosts: number;
+  budgetCosts?: number;
   /** Resources met een tarief dat niet is overgenomen. MSPDI: overwerktarief, kosten per gebruik,
    *  tarieftabel B–E of een tariefwijziging in tabel A (het standaardtarief komt mee); `.mpp`: elk
    *  tarief ≠ 0 (de lezer leest geen tarieven). */
@@ -475,6 +524,7 @@ export interface MsProjectImportReport {
   externalTasks: number;
   /** Alleen MSPDI: handmatig geplande taken, ingelezen als automatisch gepland. */
   manualTasks: number;
+  manualScheduleTexts: number;
   /** Alleen MSPDI: taken met een nivelleringsvertraging, die niet is overgenomen. */
   levelingDelays: number;
   /** Alleen MSPDI: inactieve taken, ingelezen als actieve taak. */
@@ -485,7 +535,7 @@ export interface MsProjectImportReport {
 export function emptyMsProjectImportReport(format: MsProjectImportReport['format']): MsProjectImportReport {
   return {
     format, baselines: 0, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 0, notes: 0, hyperlinks: 0, fixedCosts: 0, resourceRates: 0,
-    subprojects: 0, externalTasks: 0, manualTasks: 0, levelingDelays: 0, inactiveTasks: 0,
+    subprojects: 0, externalTasks: 0, manualTasks: 0, manualScheduleTexts: 0, levelingDelays: 0, inactiveTasks: 0,
   };
 }
 

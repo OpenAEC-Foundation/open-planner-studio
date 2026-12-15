@@ -872,6 +872,29 @@ async function main(): Promise<void> {
   }
 
   {
+    const { store, S, a, b, z } = plan();
+    const old = '2027-03-05T16:00';
+    S().updateTask(b, { externalLinks: [link('copy', COPY, old, 'v1')] });
+    S().updateTask(z, { externalLinks: [link('pathless', undefined, old)] });
+    const reads: string[] = [];
+    store.setState({
+      parseExternalSource: async filePath => {
+        reads.push(filePath);
+        return { projectId: 'installateur', projectName: 'Installateur', filePath, version: 'v2',
+          tasks: [sourceTask(filePath === PATH ? '2027-03-08T16:00' : '2027-03-12T16:00')] };
+      },
+    });
+    await S().refreshExternalAnchorsFrom(PATH);
+    const linkOf = (taskId: string) => {
+      const current = S().tasks.find(task => task.id === taskId)!.externalLinks![0];
+      return [current.anchorDate, current.sourceRef.filePath ?? null];
+    };
+    eq('#1570 Bron verversen leest alleen het gekozen bestand', reads, [PATH]);
+    eq('#1570 Bron verversen op een kopie met hetzelfde project-id laat de koppeling naar de andere kopie staan',
+      [a, b, z].map(linkOf), [['2027-03-08T16:00', PATH], [old, COPY], ['2027-03-08T16:00', PATH]]);
+  }
+
+  {
     const { store, S, a } = plan();
     for (const batch of [false, true]) {
       const old = '2027-03-05T16:00';

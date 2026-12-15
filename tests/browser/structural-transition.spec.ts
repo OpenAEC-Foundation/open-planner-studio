@@ -81,6 +81,109 @@ test('mijlpaalvinkje op een taak met toewijzing wordt geweigerd met melding', as
   expect(await assignmentSnapshot(page)).toEqual(beforeBulk);
 });
 
+test('handmatig plannen en duureenheid: rechtsklik op een selectie met fase, lint en paneel, één stap ongedaan (#814, #1565)', async ({ page, ops: _ops }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const { A, B, phase, child } = await page.evaluate(() => {
+    const s = () => window.__OPS__!.store.getState();
+    s().setProject({ name: 'Kozijnen', startDate: '2026-09-07' });
+    s().setViewStartDate('2026-09-04');
+    const A = s().addTask({ name: 'Ruwbouw' });
+    const B = s().addTask({ name: 'Kozijnen leveren' });
+    const phase = s().addTask({ name: 'Afbouw' });
+    const child = s().addTask({ name: 'Schilderen' });
+    s().indentTasks([child]);
+    s().addSequence({ predecessorId: A, successorId: B, type: 'FINISH_START', lagDays: 0 });
+    s().runCPM();
+    s().setUI({ showPropertiesPanel: true, rightPanelCollapsed: false });
+    return { A, B, phase, child };
+  });
+  const taskOf = (id: string) => page.evaluate(taskId => {
+    const t = window.__OPS__!.store.getState().tasks.find(x => x.id === taskId)!;
+    return { manual: t.manuallyScheduled === true, start: t.time.earlyStart ?? t.time.scheduleStart };
+  }, id);
+  const startB = (await taskOf(B)).start;
+
+  await selectRow(page, B);
+  await nameCell(page, phase).click({ modifiers: ['Control'] });
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().selectedTaskIds.length)).toBe(2);
+  await nameCell(page, B).click({ button: 'right' });
+  await page.getByText('Scheduling mode', { exact: true }).click();
+  await page.getByText('Manually schedule', { exact: true }).click();
+  await expect(page.locator('.ops-toast', { hasText: /'Afbouw' is a summary task and cannot be manually scheduled/ })).toBeVisible();
+  expect(await taskOf(B)).toEqual({ manual: true, start: startB });
+  expect((await taskOf(phase)).manual).toBe(false);
+  await page.locator('.ops-toast [data-ops-toast-close]').click();
+
+  await page.evaluate(id => window.__OPS__!.store.getState().updateTask(id, {
+    time: { ...window.__OPS__!.store.getState().tasks.find(t => t.id === id)!.time, scheduleDuration: 8 },
+  }), A);
+  await page.keyboard.press('F5');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().scheduleStale)).toBe(false);
+  expect((await taskOf(B)).start).toBe(startB);
+
+  await selectRow(page, B);
+  await page.locator('[data-ops-ribbon-tab="planning"]').click();
+  const manualButton = page.locator('[data-ops-ribbon-item="manualSchedule"]');
+  const autoButton = page.locator('[data-ops-ribbon-item="autoSchedule"]');
+  await expect(manualButton).toHaveClass(/\bactive\b/);
+  await autoButton.click();
+  await expect.poll(() => taskOf(B).then(t => t.manual)).toBe(false);
+  await expect(autoButton).toHaveClass(/\bactive\b/);
+  await page.keyboard.press('F5');
+  await expect.poll(() => taskOf(B).then(t => t.start! > startB!)).toBe(true);
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => taskOf(B).then(t => t.manual)).toBe(true);
+
+  const checkbox = page.locator('[data-ops-manual-scheduling-toggle]');
+  await expect(checkbox).toBeChecked();
+  await expect(page.locator('[data-ops-manual-scheduling-note]')).toContainText('Start and finish stay where they are');
+  await selectRow(page, phase);
+  await expect(checkbox).toBeDisabled();
+  await expect(page.locator('[data-ops-manual-scheduling-note]')).toContainText('A summary task follows its subtasks');
+
+  const unitOf = (id: string) => page.evaluate(taskId => {
+    const t = window.__OPS__!.store.getState().tasks.find(x => x.id === taskId)!;
+    return { unit: t.time.durationUnit, days: t.time.scheduleDuration, minutes: t.time.durationMinutes ?? null };
+  }, id);
+  expect(await unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
+  const phaseBefore = await unitOf(phase);
+  const childBefore = await unitOf(child);
+  expect(childBefore.unit).toBe('days');
+  await page.evaluate(id => window.__OPS__!.store.getState().toggleCollapse(id), phase);
+  await expect(nameCell(page, child)).toHaveCount(0);
+  await nameCell(page, A).click({ modifiers: ['Control'] });
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().selectedTaskIds.length)).toBe(2);
+  await nameCell(page, A).click({ button: 'right' });
+  const menu = page.locator('[data-ops-context-menu]');
+  await menu.getByText('Duration unit', { exact: true }).click();
+  await menu.getByText('Hours', { exact: true }).click();
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'hours', days: 8, minutes: 3840 });
+  expect(await unitOf(child)).toEqual({ unit: 'hours', days: childBefore.days, minutes: childBefore.days * 480 });
+  expect(await unitOf(phase)).toEqual(phaseBefore);
+  const unitToast = page.locator('.ops-toast', { hasText: '2 tasks converted to hours.' });
+  await expect(unitToast).toBeVisible();
+  await expect(unitToast).not.toContainText('skipped');
+  await unitToast.locator('[data-ops-toast-close]').click();
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
+  expect(await unitOf(child)).toEqual(childBefore);
+
+  const durationButton = page.locator('[data-ops-ribbon-item="durationUnit"]');
+  await selectRow(page, A);
+  await durationButton.click();
+  await page.getByRole('button', { name: 'In hours', exact: true }).click();
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'hours', days: 8, minutes: 3840 });
+  await durationButton.click();
+  await page.getByRole('button', { name: 'In days', exact: true }).click();
+  await expect.poll(() => unitOf(A)).toEqual({ unit: 'days', days: 8, minutes: null });
+
+  await page.evaluate(() => window.__OPS__!.store.getState().deselectAll());
+  await expect(durationButton).toHaveAttribute('aria-disabled', 'true');
+  await expect(durationButton).toHaveAttribute('title', 'First select the tasks whose duration unit you want to convert.');
+});
+
 const dialog = (page: Page) => page.locator('[data-ops-phase-dialog]');
 const moveButton = (page: Page) => dialog(page).locator('[data-ops-phase-move]');
 const removeButton = (page: Page) => dialog(page).locator('[data-ops-phase-remove]');

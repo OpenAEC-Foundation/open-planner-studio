@@ -162,8 +162,50 @@ anders niet (`IfcRelSequence` is D, stap 1):
 | `IfcRelAssignsToProcess` | relating = taak in D, related ⊆ resources in D |
 | `IfcRelAggregates` | relating = werkplan in D, related ⊆ schema's in D |
 | `IfcRelDeclares` | relating = het `IfcProject`, related ⊆ templates uit het register |
-| `IfcRelDefinesByProperties` | related ⊆ D ∪ {het `IfcProject`}, pset uit het register |
+| `IfcRelDefinesByProperties` | precies één related, van de soort waar de writer die pset op zet (hieronder), pset uit het register |
 
+- **Soort eigenaar per pset** (blokkerende PR F, 7 december 2026). De writer zet elke registerpset met een eigen
+  relatie op precies één object van één soort (`PSET_OWNER_KIND` in `ifcPsets.ts`): het project (`OPS_Project`,
+  `OPS_ProjectSettings`, `OPS_StructureMeta`, `OPS_TaskTypes`, `OPS_Library`, het XER-archief, `OPS_RecoveryForeignSource`),
+  het live-schema (`OPS_Baselines`, `OPS_SchedulingOptions`, `OPS_SchedulingProfile`, `OPS_ImportProvenance`,
+  `OPS_Sequences`), een kalender, een resource of een taak. Alleen zo'n relatie is R. Een registerpset aan een object van
+  een andere soort, of een relatie met meer dan één related, is geen R: de pset is dan een vreemd stuk dat byte-gelijk
+  meegaat, en een extra relatie naar een eigen pset wordt A. Vroeger was elke registerpset aan elk D-object of het project
+  R; de writer schreef zo'n pset daarna op zijn eigen object, en de merge weigerde (`niet-gedragen`, `niet-eenduidig`).
+- **Eén keuze per eigenaar en naam** (fixronde 1 van #1641, 7 december 2026). Lezer, indeling, vastzetten, id-plan,
+  writer en uitvoercontrole gebruiken dezelfde keuze van pset én relatie:
+  - *Welke pset.* Voor het project en het live-schema kiest `readRegisterPset` per naam de eerste pset in
+    bestandsvolgorde die aan het eerste `IfcProject` of het eerste live-schema hangt, via elke vorm die de lezer kent:
+    een kale verwijzing of een `IfcPropertySetDefinitionSet`, ook in een relatie met meer objecten. De lezer leest op
+    de bytes-route precies die pset (ook `OPS_ProjectSettings`, `OPS_Library` en `OPS_Sequences`; bij `OPS_Sequences`
+    dus ook als meer bronnen dezelfde property hebben). Een tweede pset met dezelfde naam is vreemd.
+  - *Welke relatie.* Per pset is de eigen relatie de eerste `IfcRelDefinesByProperties` in bestandsvolgorde met een kale
+    verwijzing (`#n`) als laatste argument en precies één related: de gekozen eigenaar (project, live-schema) of een
+    D-object van de soort uit `PSET_OWNER_KIND` (kalender, resource, taak). Elke andere relatie naar die pset (een
+    tweede, een gewikkelde, een met meer objecten) is vreemd en gaat byte-gelijk mee. De kale verwijzing komt uit de
+    STEP-tokens: commentaar telt als witruimte (fixronde 2 van #1641). De indeling en de merge kiezen die relatie met
+    één functie (`ownedRelation` in `classify.ts`).
+  - *Vast.* Wijst een ander stuk dan de eigen relatie de pset aan, dan is hij **vast**, voor elke soort eigenaar: P, de
+    Ext-wandeling stopt erbij, de merge houdt zijn `#id` en GlobalId (`pinnedPsets`, `WriterMergeIds.pinnedPsetGuids`)
+    en de writer schrijft zijn eigen inhoud op die plek (`registerPsetKeys` geeft per naam en eigenaar de sleutels).
+    Vreemde leden gaan mee op de vaste pset zelf; het aantal eigenaren telt alleen als de merge een vervangende pset
+    via de eigenaren zoekt. Een gemengde relatie naar een vaste pset vergelijkt de eigen pset van het andere object met
+    wat de vaste pset in de uitvoer draagt (de eigen properties van de gekozen eigenaar), niet met de vreemde leden.
+  - *Geen eigen relatie meer.* Heeft de vaste pset geen eigen relatie, dan laat de merge de relatie van de writer
+    vallen, want de bewaarde relatie koppelt hem al. Houdt een bewaarde gedeelde relatie na het wissen van een lid
+    alleen de eigenaar over, dan is zij de eigen relatie: merge en uitvoercontrole (c) beslissen dat met dezelfde
+    functie (`adoptedRelations`). Houden er meer zo'n relaties alleen de eigenaar over, dan is alleen de eerste in
+    bestandsvolgorde de eigen relatie (`ownedRelation`, dezelfde keuze als de indeling); de andere blijven vreemd. (c)
+    vergelijkt van de overgenomen relatie de koppeling met de herschrijving en haar naam en omschrijving met de bron.
+    Een nieuwe registerpset krijgt nooit de GlobalId van een vreemde registerpset in de bron
+    (`WriterMergeIds.reservedGlobalIds`): een losgelaten set houdt de GlobalId die de writer hem eerder gaf.
+  - *Niet meer geschreven.* Schrijft de writer een vaste pset niet meer (de laatste baseline gewist), dan verliest elke
+    vreemde relatie die hem direct aan zijn eigenaar hangt die eigenaar; een relatie die dan niets meer koppelt, vervalt
+    (zo leest de lezer de gewiste gegevens niet terug). Houdt hij daarna, en na de regels voor gewiste objecten, nog een
+    vreemde aanwijzing, dan gaat hij met zijn bronbytes mee voor die aanwijzing; anders gaat hij met de wissing weg.
+    `releasedPinnedSets` laat de uitvoercontrole een meegenomen set herkennen; de controle van de wijzigingslijst kent
+    de eigenaar van een losgelaten set (`pinnedPsetOwner`, dezelfde functie als het id-plan).
+  - Met de flag uit leest de lezer elke pset met de naam, zoals main.
 - **Register**: een gesloten lijst van de psets en templates die de writer echt schrijft en de lezer echt leest. De code
   haalt hem uit `ifcPsets.ts`; hij wordt niet overgetikt (een handlijst in de voorproef van ronde 5 had markers die geen
   pset zijn en miste `OPS_P6Progress`, `ifcPsets.ts:77, 707`). Een voorvoegsel `OPS_` alleen geeft geen schrijfrecht: een

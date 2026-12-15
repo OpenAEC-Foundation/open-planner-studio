@@ -4,11 +4,13 @@ import { readIFC } from '@/services/ifc/ifcReader';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { capturePayload } from '@/state/documentContract';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
-import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { createExtensionApi } from '@/extensions/extensionApi';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
+import { errorText } from '@/utils/errors';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
-import { recoverySnapshotInput, serializeRecoveryInput, serializeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
+import { recoverySnapshotInput, serializeRecoveryInput, serializeRecoverySnapshot, writeRecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { createRecoverySnapshotSerializer, type RecoveryWorker } from '@/services/recovery/recoverySnapshotSerializer';
 import type { RecoveryWorkerRequest, RecoveryWorkerResponse } from '@/services/recovery/recoverySnapshot.worker';
 import { RecoveryDeltaTracker, type RecoverySourceDocument } from '@/services/recovery/recoveryDelta';
@@ -17,7 +19,7 @@ import { clearRecovery, loadRecovery } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { createTickQueue } from '@/services/asyncUtil';
 import { registerRecoveryFlush, flushRecoveryNow } from '@/services/recovery/recoveryFlush';
-import { checkRecoveryUpdateFlush, checkUpdaterFinalPhase } from './recoveryUpdateChecks';
+import { checkRecoveryUpdateFlush, checkUpdaterFinalPhase, loadModule } from './recoveryUpdateChecks';
 import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {
@@ -48,6 +50,19 @@ async function main(): Promise<void> {
   const parity = (source: IFCSaveSource, actual: string | { ifc: string }) => assert.equal(normalize(typeof actual === 'string' ? actual : actual.ifc), normalize(
     writeIFC({ ...buildWriteIFCInput(source, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference' }),
   ));
+
+  for (const latest of [old, newer]) {
+    const tracker = new RecoveryDeltaTracker(), inputs: IFCSaveSource[] = [];
+    const serialize = async (source: IFCSaveSource) => {
+      inputs.push(source);
+      return serializeRecoverySnapshot(source);
+    };
+    tracker.prefetchOrdinary('vervanging', [doc(old)], serialize);
+    const recovery = await tracker.prepareAsync('a', [doc(latest)], serialize);
+    assert.ok(recovery?.upserts[0]);
+    parity(latest, recovery.upserts[0].ifc);
+    assert.equal(inputs.length, latest === old ? 1 : 2, 'Hergebruik alleen een ongewijzigde momentopname.');
+  }
 
   class Transport implements RecoveryWorker {
     onmessage: Worker['onmessage'] = null;
@@ -94,6 +109,28 @@ async function main(): Promise<void> {
   assert.equal(starts, 1, 'dezelfde worker wordt hergebruikt');
   client.dispose();
   assert.equal(transport.terminated, true);
+
+  const restarted: Transport[] = [];
+  const cancellable = createRecoverySnapshotSerializer(() => {
+    const transport = new Transport();
+    restarted.push(transport);
+    return transport;
+  });
+  const stop = new AbortController();
+  const cancelled = cancellable.serialize(old, false, stop.signal);
+  await turn();
+  assert.equal(restarted[0].requests.length, 1);
+  const reason = new Error('Bewijs van de geplaatste kandidaat beschikbaar');
+  const rejection = assert.rejects(cancelled, error => error === reason);
+  stop.abort(reason);
+  await rejection;
+  assert.equal(restarted[0].terminated, true);
+  const restartedWrite = cancellable.serialize(newer);
+  await turn();
+  assert.equal(restarted.length, 2);
+  restarted[1].reply(0);
+  parity(newer, await restartedWrite);
+  cancellable.dispose();
 
   for (const factory of [() => null, () => { throw new Error('CSP'); }, () => ({
     ...new Transport(), postMessage: () => { throw new Error('DataCloneError'); }, terminate: () => undefined,
@@ -335,6 +372,45 @@ async function main(): Promise<void> {
     transport.reply(1);
     parity(old, await next);
     client.dispose();
+  }
+  {
+    await clearRecovery();
+    const tracker = new RecoveryDeltaTracker();
+    const { data } = createExtensionApi('ifc-verwijzingen', [], undefined, ctx, { app: ctx, showNotification() {} });
+    const workerGlobal = {
+      onmessage: null as ((event: { data: RecoveryWorkerRequest }) => void) | null,
+      postMessage: (data: RecoveryWorkerResponse) => transport.emit(structuredClone(data)),
+    };
+    const transport = new class extends Transport {
+      override postMessage(request: RecoveryWorkerRequest) {
+        super.postMessage(request);
+        queueMicrotask(() => workerGlobal.onmessage!({ data: structuredClone(request) }));
+      }
+    }();
+    loadModule('src/services/recovery/recoverySnapshot.worker.ts', {
+      '@/utils/errors': { errorText },
+      '@/services/ifc/ifcErrors': { IfcCalendarTimePrecisionError, IfcMissingReferenceError },
+      './recoverySnapshotInput': { writeRecoverySnapshot },
+    }, { self: workerGlobal });
+    const client = createRecoverySnapshotSerializer(() => transport);
+    await runRecoveryTick(tracker, 'a', [doc(old), { ...doc(old), id: 'b' }], client.serialize);
+    const before = await loadRecovery();
+    data.loadProject({
+      project: data.getProject(), calendar: data.getCalendar(), tasks: data.getTasks(),
+      resources: data.getResources(), assignments: data.getAssignments(),
+      sequences: [{ id: 'extensie-relatie', predecessorId: 'ontbreekt', successorId: taskId, type: 'FINISH_START', lagDays: 0 }],
+    });
+    const invalid = capturePayload(s());
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      await runRecoveryTick(tracker, 'b', [doc(invalid), { ...doc(newer), id: 'b' }], client.serialize);
+      assert.equal(transport.terminated, false, 'de worker bleef bruikbaar na de weigering');
+      assert.equal(transport.requests.length, 4, 'beide documenten gingen in beide rondes door de worker');
+    } finally { console.warn = warn; client.dispose(); }
+    const after = await loadRecovery();
+    assert.equal(after.docs.find(d => d.id === 'a')?.ifc, before.docs.find(d => d.id === 'a')?.ifc);
+    assert.equal(readIFC(after.docs.find(d => d.id === 'b')!.ifc).tasks[0]!.name, 'Versie nieuw');
   }
   await checkUpdaterFinalPhase();
   console.log('OK  recovery-worker: pariteit, archiefgrens, volgorde, cache, fallback, afzonderlijke kalenderweigering en stopraces groen');

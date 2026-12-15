@@ -93,7 +93,7 @@ async function main(): Promise<void> {
     check(same(reads, ['/home/a/weg.ifc']), `alleen het IFC-pad is gelezen (${reads.join(', ')})`);
     const errors = S().ui.notifications.filter((n) => n.severity === 'error');
     check(errors.some((n) => (n.detail ?? '').includes('os error 2')), `het ontbrekende bestand is gemeld, met de reden (${JSON.stringify(errors.map((n) => n.detail))})`);
-    check(errors.some((n) => n.messageKey === 'notifications.fileDropRefused' && n.params?.names === 'tekening.pdf'),
+    check(errors.some((n) => n.messageKey === 'ifcx.fileDropRefused' && n.params?.names === 'tekening.pdf'),
       'het onbekende formaat is gemeld met de gewone weigering');
   }
 

@@ -40,6 +40,18 @@
     "milestoneTitle": "Jalon nou",
     "relationTitle": "Adăugare dependență",
     "schedule": "Planificare",
+    "scheduleMode": "Mod de planificare",
+    "manualSchedule": "Manual",
+    "autoSchedule": "Automat",
+    "manualScheduleTitle": "Planificați manual activitățile selectate: își păstrează începutul și sfârșitul curente.",
+    "autoScheduleTitle": "Planificați din nou automat activitățile selectate: dependențele, restricțiile și calendarul le stabilesc datele.",
+    "durationUnit": "Durată",
+    "durationUnitTitle": "Convertiți unitatea de durată a activităților selectate în zile sau ore.",
+    "durationUnitDays": "În zile",
+    "durationUnitHours": "În ore",
+    "durationUnitDaysTitle": "Convertiți durata activităților selectate în zile. Activitățile rezumat, jaloanele și hamacurile rămân neschimbate: durata lor rezultă din alte activități.",
+    "durationUnitHoursTitle": "Convertiți durata activităților selectate în ore. Activitățile rezumat, jaloanele și hamacurile rămân neschimbate: durata lor rezultă din alte activități.",
+    "durationUnitNoSelection": "Selectați mai întâi activitățile a căror unitate de durată doriți să o convertiți.",
     "calculate": "Calculare",
     "calculateTitle": "Calculare CPM (F5)",
     "zoom": "Zoom",
@@ -230,24 +242,28 @@
     "addLayout": "Creare aspect",
     "toggleRelations": "Linii de dependență",
     "relationFindDependents": "Căutare proiecte dependente…",
-    "relationFindDependentsHint": "Căutare într-un folder a proiectelor cu o legătură externă către această planificare."
+    "relationFindDependentsHint": "Căutare într-un folder a proiectelor cu o legătură externă către această planificare.",
+    "screenColors_wbsLevel": "Pe nivel WBS"
   },
   "ifc": {
     "title": "Editor IFC",
     "generate": "Generare IFC",
     "apply": "Aplicare",
     "copy": "Copiere",
-    "lines": "linii"
+    "lines": "linii",
+    "generateFailed": "Generarea codului IFC a eșuat."
   },
   "projectInfo": {
     "title": "Setări proiect",
     "name": "Numele proiectului",
-    "number": "Numărul proiectului",
     "description": "Descriere",
     "author": "Autor",
-    "company": "Companie",
     "startDate": "Data de început",
     "endDate": "Data de sfârșit",
+    "showContractWeeks": "Afișare săptămâni de contract",
+    "contractStartDate": "Data de început a contractului",
+    "followProjectStart": "Urmărire început proiect",
+    "contractWeeksHint": "Săptămâna care conține începutul contractului este C1. Numărarea continuă după schimbarea anului, și în imprimarea „Diagramă Gantt”.",
     "defaultWorkRule": "Tip de activitate implicit",
     "defaultWorkRuleHint": "Activitățile cu valoarea implicită „Standard de proiect” urmează această alegere. Activitățile cu un tip de activitate propriu își păstrează alegerea.",
     "anchorsFromOpenDocuments": "Preia ancorele din documentele deschise",
@@ -292,6 +308,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (implicit)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Fișierul conține date de la un alt program. De aceea schema din antetul original este păstrată."
+    },
+    "finish": {
+      "target": "Data de sfârșit este o dată țintă. Aplicația nu o impune.",
+      "wizard": "Cunoașteți doar data de sfârșit? Ștergeți data de început. După creare, adăugați activități și dependențe și verificați începutul târziu în Setările proiectului.",
+      "empty": "Adăugați mai întâi o activitate cu durată. Cât timp începutul proiectului este gol, activitățile noi primesc provizoriu data de sfârșit inițială ca dată de început.",
+      "noWork": "Adăugați o activitate sau un jalon pentru a verifica data de sfârșit.",
+      "latest": "Început târziu la {{start}}",
+      "use": "Utilizare a acestei date de început",
+      "apply": "Prin „Aplicare”, datele provizorii ale activităților se mută, iar aplicația recalculează planificarea.",
+      "fits": "Realizabil. Sfârșit calculat la {{finish}}.",
+      "late": "Prea târziu. Sfârșit calculat la {{finish}}.",
+      "driver": "Ce determină sfârșitul",
+      "basis": "Dată țintă {{target}} conform calendarului {{calendar}}. Verificarea folosește aceleași calendare ca F5 și întârzieri existente prin redistribuire. Disponibilitatea resurselor nu se verifică din nou.",
+      "error": "Rezultat nesigur. Verificați calculul cu F5, dependențele și orele de lucru.",
+      "conflict": "Verificați restricția sau dependența de la {{task}}. Calculul nu poate să o respecte.",
+      "changed": "Aplicați mai întâi setările proiectului modificate pentru a verifica data de sfârșit.",
+      "actual": "Această planificare conține progres. Verificarea folosește datele curente ale activităților și păstrează lucrările deja efectuate.",
+      "clear": "Ștergere dată de început",
+      "back": "Calculare inversă",
+      "check": "Verificare dată de sfârșit",
+      "calculated": "Sfârșit calculat la {{finish}}."
     }
   },
   "newProject": {
@@ -498,5 +535,12 @@
     "cut": "Decupare",
     "fullscreen": "Comutare ecran complet",
     "bringAllToFront": "Aducere tot în față"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tip de fișier",
+      "fileTypeHint": "Pentru un alt tip de fișier, alegeți în aplicația desktop „Salvare ca”.",
+      "schemaForIfcx": "IFCX nu are o schemă IFC. Această schemă se aplică dacă salvați planificarea mai târziu ca IFC."
+    }
   }
 }

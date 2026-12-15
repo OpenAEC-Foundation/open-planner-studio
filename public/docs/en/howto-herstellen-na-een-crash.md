@@ -23,6 +23,8 @@ The question mark at the top right of the window opens this article without maki
 
 **On the desktop a recovered project keeps its file, in the browser it does not.** On the desktop *Save* writes to the original file, with the recovered state. In the browser a recovered project is no longer linked to its file: *Save* asks where the file should go. The *AutoSave* switch is also grey then until you have saved the project once.
 
+**A recovered copy of a project with a building model asks where it should go.** If you duplicated a project with a building model and then saved the original while the copy was open, the app keeps the copy's building model separately. When the copy comes back after a crash with that kept model, on the desktop it is not linked to a file: *Save* asks where the file should go. That way the copy does not overwrite the updated original.
+
 **A project in the view *Dates as recorded* stays in that view.** See [Dates as recorded](docs://uitleg-datums-zoals-opgeslagen).
 
 **On the desktop the window does not appear after every start.** The recovery copies are in the app's data folder, as IFC files with a name that starts with *recovery*. If you close the app in the normal way, it clears its own copies. So the window appears after an unexpected end, after a restart for an app update, or if you postponed the recovery at a previous start.

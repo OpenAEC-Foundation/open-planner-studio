@@ -1,10 +1,15 @@
-import { resourceHasLoad, type Resource, type ResourceAssignment } from '@/types/resource';
+import { contourSiblings, costResourceIds, resourceHasLoad, type Resource, type ResourceAssignment } from '@/types/resource';
 import { exceedsCapacity } from '@/engine/scheduler/capacityTolerance';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CompanyPool } from '@/types/library';
-import { computeResourceLoad, maxUnitsOn, type LoadOptions } from '@/engine/scheduler/ResourceLoad';
+import {
+  assignmentDaily, computeResourceLoad, contourLookup, loadProgressOf, maxUnitsOn, taskLoadPlacement, type LoadOptions,
+} from '@/engine/scheduler/ResourceLoad';
+import { createTaskEngineCache } from '@/engine/scheduler/taskEngineCache';
+import { groupBy } from '@/utils/collections';
+import { isLeafTask } from '@/utils/taskHierarchy';
 import { solveProject, cloneTasksForSolve } from '@/engine/scheduler/solveProject';
 import { solveOptionsFor, type ProjectSolveOptions, type SolveProjectFields } from '@/engine/scheduler/solveInput';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
@@ -36,6 +41,8 @@ export interface OccupancyDocInput {
   calendar: WorkCalendar;
   calendars: WorkCalendar[];
   loadOptions: LoadOptions;
+  statusDate?: string;
+  remainingStartByTaskId?: Readonly<Record<string, string>>;
   solveInput?: OccupancySolveInput;
   skipEphemeralSolve?: boolean;
 }
@@ -60,6 +67,33 @@ export function solveClone(
   return { tasks, result };
 }
 
+function noTasks(): Task[] {
+  return [];
+}
+
+interface AssignmentSpan {
+  assignment: ResourceAssignment;
+  first: string;
+  last: string;
+}
+
+function conflictTasks(doc: OccupancyDocInput, solved: Task[] | null, spans: AssignmentSpan[], day: string): Task[] {
+  const selected = groupBy(spans.filter(s => s.first <= day && day <= s.last), s => s.assignment.taskId);
+  const contourOf = contourLookup(contourSiblings(doc.assignments, costResourceIds(doc.resources)));
+  const { forTask } = createTaskEngineCache(doc.calendars, doc.calendar);
+  const progress = loadProgressOf(doc, solved ? null : doc);
+  return (solved ?? doc.tasks).filter(task => {
+    const assignments = selected.get(task.id);
+    if (!assignments || !isLeafTask(task) || task.isMilestone) return false;
+    const engine = forTask(task);
+    const placement = taskLoadPlacement(task, engine, doc.loadOptions);
+    return assignments.some(({ assignment: a }) => {
+      const { isos, units } = assignmentDaily(task, a, engine, contourOf(task, a), placement, progress);
+      return isos.some((iso, i) => iso === day && units[i] > 0);
+    });
+  });
+}
+
 interface OccupancyDocBooking {
   docId: string;
   title: string;
@@ -70,6 +104,7 @@ interface OccupancyDocBooking {
   lastDay: string | null;
   peak: number;
   dailyLoad: Record<string, number>;
+  tasksOn: (day: string) => Task[];
 }
 
 export interface OccupancyRow {
@@ -92,7 +127,8 @@ export function computeLibraryOccupancy(
   interface DocBucket {
     doc: OccupancyDocInput;
     counted: boolean;
-    ephemeralComputed: boolean;
+    solvedTasks: Task[] | null;
+    spans: AssignmentSpan[];
     daily: Map<string, number>;
   }
   const perItem = new Map<string, { byDoc: Map<string, DocBucket>; total: Map<string, number> }>();
@@ -130,26 +166,34 @@ export function computeLibraryOccupancy(
         if (!doc.assignments.some(a => a.resourceId === resource.id)) continue;
         const bucket = bucketFor(resource.libraryOrigin!.libraryItemId);
         if (!bucket.byDoc.has(doc.docId)) {
-          bucket.byDoc.set(doc.docId, { doc, counted: false, ephemeralComputed: false, daily: new Map() });
+          bucket.byDoc.set(doc.docId, { doc, counted: false, solvedTasks: null, spans: [], daily: new Map() });
         }
       }
       continue;
     }
 
-    const loadTasks = solvedTasks ?? doc.tasks;
-    const loadResult = computeResourceLoad(doc.resources, doc.assignments, loadTasks, doc.calendar, doc.calendars, doc.loadOptions);
+    const itemIds = new Map(stampedResources.map(r => [r.id, r.libraryOrigin!.libraryItemId]));
+    const spansByItem = new Map<string, AssignmentSpan[]>();
+    const loadResult = computeResourceLoad(doc.resources, doc.assignments, solvedTasks ?? doc.tasks, doc.calendar, doc.calendars,
+      doc.loadOptions, (assignment, { isos }) => {
+        const itemId = itemIds.get(assignment.resourceId);
+        if (!itemId || !isos.length) return;
+        const spans = spansByItem.get(itemId) ?? [];
+        spans.push({ assignment, first: isos[0], last: isos[isos.length - 1] });
+        spansByItem.set(itemId, spans);
+      }, loadProgressOf(doc, solvedTasks ? null : doc));
 
     for (const resource of stampedResources) {
       const daily = loadResult.load[resource.id];
       if (!daily) continue;
       const itemId = resource.libraryOrigin!.libraryItemId;
 
+      const bucket = bucketFor(itemId);
+      let docBucket = bucket.byDoc.get(doc.docId);
       for (const [iso, units] of Object.entries(daily)) {
         if (units <= 0) continue;
-        const bucket = bucketFor(itemId);
-        let docBucket = bucket.byDoc.get(doc.docId);
         if (!docBucket) {
-          docBucket = { doc, counted: true, ephemeralComputed: solvedTasks !== null, daily: new Map() };
+          docBucket = { doc, counted: true, solvedTasks, spans: spansByItem.get(itemId) ?? [], daily: new Map() };
           bucket.byDoc.set(doc.docId, docBucket);
         }
         docBucket.daily.set(iso, (docBucket.daily.get(iso) ?? 0) + units);
@@ -164,10 +208,22 @@ export function computeLibraryOccupancy(
   for (const poolItem of pool.resources) {
     if (!resourceHasLoad(poolItem)) continue;
     const bucket = perItem.get(poolItem.id);
-    if (!bucket) continue;
+    if (!bucket?.byDoc.size) continue;
+
+    let totalPeak = 0;
+    let peakDay: string | null = null;
+    const conflictDays: string[] = [];
+    for (const iso of [...bucket.total.keys()].sort()) {
+      const sum = bucket.total.get(iso)!;
+      if (sum > totalPeak) {
+        totalPeak = sum;
+        peakDay = iso;
+      }
+      if (exceedsCapacity(sum, maxUnitsOn(poolItem, iso))) conflictDays.push(iso);
+    }
 
     const docBookings: OccupancyDocBooking[] = [];
-    for (const { doc, counted, ephemeralComputed, daily } of bucket.byDoc.values()) {
+    for (const { doc, counted, solvedTasks, spans, daily } of bucket.byDoc.values()) {
       let firstDay: string | null = null;
       let lastDay: string | null = null;
       let peak = 0;
@@ -184,24 +240,15 @@ export function computeLibraryOccupancy(
         title: doc.title,
         scheduleStale: doc.scheduleStale,
         counted,
-        ephemeralComputed,
+        ephemeralComputed: solvedTasks !== null,
         firstDay,
         lastDay,
         peak,
         dailyLoad,
+        tasksOn: counted && conflictDays.length
+          ? day => dailyLoad[day] > 0 && conflictDays.includes(day) ? conflictTasks(doc, solvedTasks, spans, day) : []
+          : noTasks,
       });
-    }
-
-    let totalPeak = 0;
-    let peakDay: string | null = null;
-    const conflictDays: string[] = [];
-    for (const iso of [...bucket.total.keys()].sort()) {
-      const sum = bucket.total.get(iso)!;
-      if (sum > totalPeak) {
-        totalPeak = sum;
-        peakDay = iso;
-      }
-      if (exceedsCapacity(sum, maxUnitsOn(poolItem, iso))) conflictDays.push(iso);
     }
 
     rows.push({

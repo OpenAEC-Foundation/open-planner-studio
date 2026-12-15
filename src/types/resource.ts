@@ -26,6 +26,10 @@ export function costResourceIds(resources: readonly Pick<Resource, 'id' | 'type'
   return ids;
 }
 
+export function resourceIdsInOrder(assignments: readonly Pick<ResourceAssignment, 'resourceId'>[]): string[] {
+  return [...new Set(assignments.map(a => a.resourceId))];
+}
+
 export function contourSiblings<A extends Pick<ResourceAssignment, 'resourceId'>>(
   assignments: readonly A[],
   costIds: ReadonlySet<string>,

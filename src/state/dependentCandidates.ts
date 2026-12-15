@@ -2,7 +2,7 @@ import type { DependentCandidate, DependentLink } from '@/engine/dependentProjec
 import { findDependentLinks, tightDependentAnchors, type TightAnchor } from '@/engine/dependentProjects';
 import { externalSourceFromImport } from './externalSource';
 import { parseOpenedFile } from '@/services/formatRegistry';
-import { activeImportResult, type ImportLabels } from '@/services/importTypes';
+import { activeImportResult, type ImportLabels, type ImportResult } from '@/services/importTypes';
 import { ensureUniqueImportIds } from '@/services/importNormalize';
 import { payloadFromImport, type DocumentPayload } from './documentContract';
 import type { DependentProjectsResult } from './slices/types';
@@ -12,7 +12,7 @@ import { buildWriteIFCInput, type IFCSaveSource } from './ifcSaveInput';
 
 export async function candidateFromIfcText(
   name: string, text: string, labels?: ImportLabels,
-): Promise<DependentCandidate | null> {
+): Promise<(DependentCandidate & { ifcPlanningRepairs?: ImportResult['ifcPlanningRepairs'] }) | null> {
   try {
     const { result } = ensureUniqueImportIds(activeImportResult(await parseOpenedFile({ name, text }, labels)));
     const payload = payloadFromImport(result, name);
@@ -22,6 +22,7 @@ export async function candidateFromIfcText(
       fileName: basename(name),
       opened: false,
       tasks: payload.tasks,
+      ...(result.ifcPlanningRepairs && { ifcPlanningRepairs: result.ifcPlanningRepairs }),
     };
   } catch {
     return null;

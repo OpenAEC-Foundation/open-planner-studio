@@ -3,6 +3,7 @@ import { useAppStore } from '@/state/appStore';
 import { formatExternalLagShort } from '@/engine/taskGrid/relationFormat';
 import { parseableHourSuffix } from '@/utils/durationFormat';
 import { localizeDecimalPoint } from '@/utils/reportNumber';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 
 function anchorText(anchor: string): string {
   return anchor.replace('T', ' ');
@@ -15,6 +16,7 @@ export function TaskDependentsSection({ taskId }: { taskId: string }) {
     const result = s.ui.dependentProjects.find(r => r.documentId === s.activeDocumentId);
     return result && result.projectId === s.project.id ? result.links : undefined;
   });
+  const lagShown = useLagShown();
   const own = links?.filter(l => l.ownTaskId === taskId) ?? [];
   if (own.length === 0) return null;
   const hourSuffix = parseableHourSuffix(tCommon('duration.suffixHour'));
@@ -24,7 +26,7 @@ export function TaskDependentsSection({ taskId }: { taskId: string }) {
       <span className="ui-card-header !text-small !leading-4">{t('dependents.title')}</span>
       <ul className="flex flex-col gap-1" data-ops-dependents>
         {own.map(link => {
-          const lag = localizeDecimalPoint(formatExternalLagShort(link, hourSuffix), i18n.language);
+          const lag = localizeDecimalPoint(formatExternalLagShort(link, hourSuffix, lagShown.external(taskId)), i18n.language);
           const role = link.direction === 'predecessor' ? 'successor' : 'predecessor';
           return (
             <li

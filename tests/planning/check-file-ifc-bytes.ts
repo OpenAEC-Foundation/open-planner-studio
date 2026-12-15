@@ -430,6 +430,7 @@ async function main() {
   await check('Browserhandle: inhoudscontrole gelijk, en elke afwijking de juiste uitkomst', async () => {
     const content = contentFixture();
     const slices: number[] = [];
+    let wholeReads = 0;
     let failSliceAt: number | null = null;
     const handleFor = (bytes: Uint8Array | null, error?: string) => ({
       kind: 'file',
@@ -440,7 +441,7 @@ async function main() {
           slices.push(end - start);
           if (failSliceAt !== null && slices.length === failSliceAt) return { arrayBuffer: () => Promise.reject(new DOMException('gewijzigd', 'NotReadableError')) };
           return file.slice(start, end);
-        }, arrayBuffer() { throw new Error('nooit het hele bestand in één buffer'); } };
+        }, arrayBuffer() { wholeReads++; throw new Error('nooit het hele bestand in één buffer'); } };
       },
     }) as unknown as FileSystemFileHandle;
     const handleContent = (bytes: Uint8Array | null, error?: string) =>
@@ -453,6 +454,12 @@ async function main() {
     assert.equal(await handleContent(null, 'NotAllowedError'), 'unreadable');
     failSliceAt = slices.length + 2;
     assert.equal(await handleContent(content.source), 'unreadable', 'leesfout halverwege');
+    failSliceAt = null;
+    const small = content.source.subarray(0, TARGET_CHUNK_BYTES + 1);
+    slices.length = 0;
+    assert.equal(await sourceTargetContent({ kind: 'handle', handle: handleFor(small) }, small), 'same', '1 MiB plus 1 byte');
+    assert.deepEqual(slices, [TARGET_CHUNK_BYTES, 1], '1 MiB plus 1 byte in twee stukken');
+    assert.equal(wholeReads, 0, 'nooit het hele doel in één arrayBuffer()');
   });
   console.log(`IFC-bytes: ${passed} geslaagd, ${failed} mislukt.`);
   if (failed) process.exitCode = 1;

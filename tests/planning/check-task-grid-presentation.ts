@@ -67,7 +67,7 @@ ok('Auto-fit van de naamkolom rekent met taskNameFixedWidth',
 ok('Het subtaak-plusje staat op elk taakoppervlak (Gantt-takenlijst én Tabel), zonder schakelaar',
   !/showSummaryAdd/.test(fullGrid) && !/showSummaryAdd/.test(read('src/components/task-grid/GanttTaskGrid.tsx')));
 ok('Auto-fit van de naamkolom telt inspringing en plus mee',
-  /leadingWidth:\s*columnId === 'task\.name'/.test(fullGrid)
+  /leadingWidth:\s*(?:row\s*=>\s*\(?)?columnId === 'task\.name'/.test(fullGrid)
     && /row\.leadingWidth/.test(read('src/engine/taskGrid/preferences.ts')));
 ok('Editorinhoud vult de resterende kolombreedte, ook genest in de naamrij',
   /\.task-grid-cell-content:has\(\.task-grid-editor-host\)\s*\{[^}]*flex:\s*1 1 auto/.test(styles)

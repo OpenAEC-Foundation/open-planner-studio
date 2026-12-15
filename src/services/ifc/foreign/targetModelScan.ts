@@ -7,6 +7,7 @@ import { StepFileGrammar } from '../stepFileGrammar';
 import { MODEL_TYPE_FNV_OFFSET, MODEL_TYPE_FNV_PRIME, isModelTypeHash } from '../stepModelTypes';
 
 export type TargetModelScan = 'model' | 'no-model' | 'not-ifc' | 'unreadable';
+export type TargetStreamScan = TargetModelScan | 'irregular';
 
 export interface TargetSource {
   next(): Promise<Uint8Array | null>;
@@ -14,7 +15,7 @@ export interface TargetSource {
   close?(): Promise<void> | void;
 }
 
-export type TargetScanStep = { readonly result: TargetModelScan } | { readonly seek: number } | null;
+export type TargetScanStep = { readonly result: TargetStreamScan } | { readonly seek: number } | null;
 
 const QUOTE = 0x27;
 const SLASH = 0x2f;
@@ -60,7 +61,7 @@ const enum Loop { Code, Str, StrQuote, Entity }
 const enum Ent { Id0, Id, SpaceId, Eq, Type, SpaceType, Args, ArgStr, ArgStrQuote, ArgSlash, ArgComment, ArgCommentStar, End }
 
 export class TargetModelScanner {
-  private result: TargetModelScan | null = null;
+  private result: TargetStreamScan | null = null;
   private chunks: Uint8Array[] = [];
   private bases: number[] = [];
   private first = 0;
@@ -85,9 +86,6 @@ export class TargetModelScanner {
   private phase = Phase.Find;
   private readonly grammar = new StepFileGrammar(true);
   private readonly finder = new StepDataSectionFinder(true);
-  private readonly literalFinder = new StepDataSectionFinder(true, true);
-  private literalEnd = -1;
-  private literalStrings = false;
   private mainEnd = -1;
   private prefix = new Uint8Array(256);
   private prefixLength = 0;
@@ -95,6 +93,7 @@ export class TargetModelScanner {
   private ops: boolean | null = null;
   private modelPending = false;
   private unreadablePending = false;
+  private irregularPending = false;
   private strip = Strip.Code;
   private stringState = StepStringState.Text;
   private slashAt = 0;
@@ -110,7 +109,7 @@ export class TargetModelScanner {
   private typeLength = 0;
   private typeHash = MODEL_TYPE_FNV_OFFSET;
 
-  get done(): TargetModelScan | null { return this.result; }
+  get done(): TargetStreamScan | null { return this.result; }
 
   push(chunk: Uint8Array): TargetScanStep {
     if (this.result !== null) return { result: this.result };
@@ -228,15 +227,13 @@ export class TargetModelScanner {
       this.headByte(b);
       if (this.result !== null) return false;
     }
-    if (this.literalFinder.step(b, abs) && this.literalEnd < 0) this.literalEnd = abs + 1;
     const hit = this.finder.step(b, abs);
     if (hit && this.mainEnd < 0) this.mainEnd = abs + 1;
     return hit;
   }
 
   private get lineEnd(): number {
-    const finder = this.grammar.failed || this.grammar.literalStrings ? this.literalFinder : this.finder;
-    return finder.anchored < 0 ? -1 : finder.anchored + DATA_SEMI_LENGTH;
+    return this.finder.anchored < 0 ? -1 : this.finder.anchored + DATA_SEMI_LENGTH;
   }
 
   private headOnly(chunk: Uint8Array, start: number, base: number): void {
@@ -320,6 +317,7 @@ export class TargetModelScanner {
     if (!this.headOk) this.result = 'not-ifc';
     else if (this.modelPending) this.result = 'model';
     else if (this.unreadablePending) this.result = 'unreadable';
+    else if (this.irregularPending) this.result = 'irregular';
   }
 
   private finishHead(): void {
@@ -366,25 +364,20 @@ export class TargetModelScanner {
 
   private brokenFile(atEof: boolean, next: number): boolean {
     if (this.ops === null && atEof) this.recognizeOwnHead(true);
-    if (this.ops === false) { this.unreadable(); this.pos = next; return true; }
     if (this.ops === null) return false;
-    return this.followMain(atEof, false);
+    if (this.ops) this.irregular();
+    else this.unreadable();
+    this.pos = next;
+    return true;
   }
 
-  private followMain(atEof: boolean, valid: boolean): boolean {
-    this.literalStrings = this.grammar.failed || this.grammar.literalStrings;
-    const dataEnd = this.ownDataEnd >= 0 ? this.ownDataEnd : this.literalStrings ? this.literalEnd : this.mainEnd;
-    const end = dataEnd >= 0 ? dataEnd : atEof ? this.lineEnd : -1;
-    if (end < 0) {
-      if (!atEof) return false;
-      if (valid) this.result = 'no-model';
-      else this.unreadable();
-      return true;
-    }
+  private followMain(): void {
+    const dataEnd = this.ownDataEnd >= 0 ? this.ownDataEnd : this.mainEnd;
+    const end = dataEnd >= 0 ? dataEnd : this.lineEnd;
+    if (end < 0) { this.result = 'no-model'; return; }
     this.startData();
     this.moveTo(end);
     this.jumped = false;
-    return true;
   }
 
   private recognizeOwnHead(atEof: boolean): void {
@@ -398,6 +391,12 @@ export class TargetModelScanner {
   private unreadable(): void {
     if (this.headOk === true) { this.result = 'unreadable'; return; }
     this.unreadablePending = true;
+    this.phase = Phase.Wait;
+  }
+
+  private irregular(): void {
+    if (this.headOk === true) { this.result = 'irregular'; return; }
+    this.irregularPending = true;
     this.phase = Phase.Wait;
   }
 
@@ -415,10 +414,11 @@ export class TargetModelScanner {
     }
     if (this.modelPending) { this.result = 'model'; return false; }
     if (this.unreadablePending) { this.result = 'unreadable'; return false; }
+    if (this.irregularPending) { this.result = 'irregular'; return false; }
     if (this.phase === Phase.Find) {
       if (!this.grammar.failed && this.grammar.end(this.pos) === 'valid' && this.grammar.dataSections <= 1) {
         if (this.grammar.dataSections === 0) { this.result = 'unreadable'; return false; }
-        this.followMain(true, true);
+        this.followMain();
         return this.result === null;
       }
       this.brokenFile(true, this.pos);
@@ -512,7 +512,7 @@ export class TargetModelScanner {
         this.dataByte(b, abs);
         return;
       case Strip.Str:
-        this.stringState = stepString(this.stringState, b, this.literalStrings);
+        this.stringState = stepString(this.stringState, b);
         if (this.stringState !== StepStringState.End) return;
         this.strip = Strip.Code;
         this.unit(QUOTE, abs);
@@ -713,7 +713,7 @@ export function targetScanPush(): (chunk: Uint8Array | null) => TargetScanStep {
 export async function driveTargetScan(
   source: Pick<TargetSource, 'next' | 'seek'>,
   push: (chunk: Uint8Array | null) => TargetScanStep | Promise<TargetScanStep>,
-): Promise<TargetModelScan> {
+): Promise<TargetStreamScan> {
   for (;;) {
     const step = await push(await source.next());
     if (step === null) continue;
@@ -722,25 +722,7 @@ export async function driveTargetScan(
   }
 }
 
-export async function scanTargetSource(source: TargetSource): Promise<TargetModelScan> {
-  try {
-    return await driveTargetScan(source, targetScanPush());
-  } finally {
-    await source.close?.();
-  }
-}
-
-export function scanTargetBlob(blob: Blob): Promise<TargetModelScan> {
-  let reader = blob.stream().getReader();
-  const cancel = async () => { try { await reader.cancel(); } catch { } };
-  return scanTargetSource({
-    next: async () => { const r = await reader.read(); return r.done ? null : r.value; },
-    seek: async (offset) => { await cancel(); reader = blob.slice(offset).stream().getReader(); },
-    close: cancel,
-  });
-}
-
-export function scanTargetBytes(bytes: Uint8Array): TargetModelScan {
+export function streamScanBytes(bytes: Uint8Array): TargetStreamScan {
   const scanner = new TargetModelScanner();
   let step = scanner.push(bytes);
   for (;;) {

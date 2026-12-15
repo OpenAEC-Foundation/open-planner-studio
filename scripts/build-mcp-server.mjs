@@ -4,6 +4,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSy
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
+import { assertNoIfcComparison } from './lib/ifc-comparison-bundle.mjs';
 import { forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
 import { thirdPartyNotices } from './lib/third-party-notices.mjs';
 
@@ -54,6 +55,7 @@ const result = await esbuild.build({
   alias: { '@': join(root, 'src') },
   plugins: [headlessStubPlugin(root, MCP_SERVER_PACKAGE_NAME), assetsPlugin],
   metafile: true,
+  minifySyntax: true,
   legalComments: 'eof',
   logLevel: 'warning',
   banner: {
@@ -71,6 +73,7 @@ if (leaks.length > 0) {
   console.error(`XX de MCP-serverbundel bevat ${leaks.length} verboden input(s):\n  ${leaks.join('\n  ')}`);
   process.exit(1);
 }
+assertNoIfcComparison(readFileSync(join(outDir, 'server.mjs'), 'utf8'), 'de MCP-serverbundel');
 const toolModules = readdirSync(join(root, 'src/services/mcp/tools')).filter((f) => f.endsWith('.ts'));
 const missingTools = toolModules.filter((f) => !inputs.some((p) => p.endsWith(`src/services/mcp/tools/${f}`)));
 if (missingTools.length > 0) {

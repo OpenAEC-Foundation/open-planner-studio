@@ -12,7 +12,7 @@ import { prepareIfcWrite, MergeNeedsPhase2Error } from '@/services/ifc/foreign/m
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { openInStore, lengthen, lengthenedTask, storeEdit } from './ifcAppRoute';
-import { mergeProblems } from './ifcMergeKern';
+import { mergeProblems, openForeignRaw } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
 
@@ -285,7 +285,9 @@ try {
       assert.equal(sha(output), row.sha256);
       realWriteClock(output);
       const { store } = await openInStore(new TextEncoder().encode(output));
-      const prepared = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
+      assert.equal(store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+      const source = (await openForeignRaw(new TextEncoder().encode(output))).ifcSource!;
+      const prepared = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), source);
       realWriteClock(prepared.bytes);
       const regular = await prepareIfcOutput(store.getState(), buildWriteIFCInput(store.getState(), 'merge'));
       assert.equal(typeof regular.content, 'string'); realWriteClock(regular.content!);

@@ -1,3 +1,4 @@
+import { restoreFinishSeed } from '../documentSaveState';
 import { restoreSnapshot } from '../snapshot';
 import {
   isSessionHistoryEventApplicable,
@@ -14,7 +15,10 @@ import { persistedTaskGridPreferences } from './taskGridSlice';
 import type { AppState } from '../appStore';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 import type { AppSlice, AppSliceFactory } from './types';
-import { overlaysToUi } from '../layoutView';
+import { overlaysToUi, setTaskGridSurface } from '../layoutView';
+import { applyDerivedResults, setViewRows } from '../viewRows';
+import { applyViewPatch } from '../viewArrangement';
+import { applyUiPatch } from '../uiFields';
 import { persistOverlays } from '../overlaySettings';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import { notifyForeignLinksDropped } from '../foreignLinksNotice';
@@ -93,17 +97,17 @@ function applyHistoryEvent(
     for (const target of targets) {
       if (target.kind === 'document-data') {
         restoreSnapshot(state, target.snapshot, { clearImportPristine: target.clearImportPristine });
-        state.viewRows = target.viewRows;
-        state.resourceLoadResult = target.resourceLoadResult;
+        if (target.finishSeed !== undefined) restoreFinishSeed(state, target.documentId, target.finishSeed);
+        applyDerivedResults(state, target, { copyViewRows: false });
       } else if (target.kind === 'document-view') {
-        Object.assign(state.view, target.view);
-        if (target.overlays) Object.assign(state.ui, overlaysToUi(target.overlays));
-        state.viewRows = target.viewRows;
+        applyViewPatch(state, target.view);
+        if (target.overlays) applyUiPatch(state, overlaysToUi(target.overlays));
+        setViewRows(state, target.viewRows, false);
       } else {
-        state.taskGridSurfaces[target.surface] = {
+        setTaskGridSurface(state, target.surface, {
           columns: target.preferences.columns.map(column => ({ ...column })),
           scrollX: target.preferences.scrollX,
-        };
+        });
       }
     }
     stored.state = direction === 'undo' ? 'undone' : 'applied';
@@ -200,10 +204,11 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
     for (const session of runs) {
       const first = session[0].deltas[0] as DocumentDataHistoryDelta;
       const last = session[session.length - 1].deltas[0] as DocumentDataHistoryDelta;
+      const finishSeed = session.map(event => (event.deltas[0] as DocumentDataHistoryDelta).finishSeed).find(Boolean);
       replaced.set(session[0].id, withoutSessionKey({
         ...session[0],
         label: session.length > 1 ? label : session[0].label,
-        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after }],
+        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, ...(finishSeed ? { finishSeed } : {}) }],
       }));
       for (const event of session.slice(1)) dropped.add(event.id);
     }

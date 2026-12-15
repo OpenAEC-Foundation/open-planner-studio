@@ -1,3 +1,4 @@
+import './domStub';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,8 @@ import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { normalizeTaskDates } from '@/state/migrations/minuteModel';
 import type { ImportResult } from '@/services/importTypes';
 import { checkVoltooid } from './checkKit';
+import { MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
+import { openInStore } from './ifcAppRoute';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const OLD = readFileSync(join(HERE, 'fixtures', 'ifc-arity-oude-writer.ifc'), 'utf8');
@@ -249,14 +252,206 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   const r = readIFC(MERGED);
   const libByName = (res: ImportResult, name: string) => (res.resourceCalendars ?? []).find(c => c.name === name);
   const LIB = ['Tweeploegen', 'Nachtploeg', 'Eigen rooster'];
-  eq('8c taken', r.tasks.length, rOld.tasks.length);
-  eq('8d projectkalender: 19 feestdagen (de 18 van het origineel plus de werkende uitzondering)', r.calendar.holidays.length, 19);
+  eq('8c taken in de volgorde van het origineel', r.tasks.map(t => t.name), rOld.tasks.map(t => t.name));
+  eq('8c ouders gelijk aan het origineel', r.tasks.map(t => r.tasks.find(p => p.id === t.parentId)?.name ?? null),
+    rOld.tasks.map(t => rOld.tasks.find(p => p.id === t.parentId)?.name ?? null));
+  const reversedControl = OLD.replace(/^(#272=IFCRELASSIGNSTOCONTROL\([^(]*\()([^)]*)\)/m, (_, head: string, members: string) => `${head}${members.split(',').reverse().join(',')})`);
+  ok('8c tegenproef: de leden van #272 omgekeerd', reversedControl !== OLD);
+  eq('8c de leden van IfcRelAssignsToControl zijn een verzameling: omgekeerd leest gelijk aan het origineel',
+    readIFC(reversedControl).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  eq('8d projectkalender: de 18 feestdagen en de werkende uitzondering van het origineel',
+    [r.calendar.holidays, r.calendar.workingExceptions], [rOld.calendar.holidays, rOld.calendar.workingExceptions]);
+  const repairsOf = (res: ImportResult) => res.ifcWorkingExceptionRepairs?.map(({ calendarId, calendar, exceptions }) =>
+    ({ calendarId: calendarId === res.calendar.id ? 'project' : libByName(res, calendar)?.id === calendarId ? 'bibliotheek' : calendarId, calendar, exceptions }));
+  const PROJECT_EMPTIED = { calendarId: 'project', calendar: 'Construction calendar NL', exceptions: [] };
+  const BOTH_REPAIRED = [{ calendarId: 'project', calendar: 'Construction calendar NL', exceptions: ['Inhaalzaterdag'] },
+    { calendarId: 'bibliotheek', calendar: 'Tweeploegen', exceptions: ['Zaterdagdienst'] }];
+  eq('8d de lezer noemt de herstelde werkende uitzonderingen', repairsOf(r), BOTH_REPAIRED);
+  const swapped = MERGED.replace(/#(37|265)(?![0-9])/g, (_, n: string) => n === '37' ? '#265' : '#37');
+  for (const [label, text] of [['een verouderd id valt op een feestdag van dezelfde kalender', swapped],
+    ['en een tweede verouderd id erbij', swapped.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["37","999"]')`)]] as const) {
+    const res = readIFC(text);
+    eq(`8d ${label}: de feestdag blijft vrij, de werkende uitzondering werkt, beide kalenders hersteld`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+  }
+  const normalHours = (text: string, line: RegExp) => {
+    const out = text.replace(line, m => m.replace(/,\(#[0-9]+\)\);$/, ',$);'));
+    ok(`8d gewone uren: ${line} aangepast`, out !== text);
+    return out;
+  };
+  const oldNormal = readIFC(normalHours(OLD, /^#36=IFCRECURRENCEPATTERN\(.*\);$/m));
+  const mergedNormal = readIFC(normalHours(MERGED, /^#283=IFCRECURRENCEPATTERN\(.*\);$/m));
+  eq('8d een werkende uitzondering met de gewone uren (dagelijks patroon zonder perioden) werkt ook na hernummeren',
+    [mergedNormal.calendar.holidays, mergedNormal.calendar.workingExceptions, repairsOf(mergedNormal)],
+    [oldNormal.calendar.holidays, [{ name: 'Inhaalzaterdag', startDate: '2027-06-12', endDate: '2027-06-12' }], BOTH_REPAIRED]);
+  eq('8d het origineel met de gewone uren leest zo ook', oldNormal.calendar.workingExceptions,
+    [{ name: 'Inhaalzaterdag', startDate: '2027-06-12', endDate: '2027-06-12' }]);
+  const resolving = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`));
+  eq('8d tegenproef: kloppende ids lezen gelijk, zonder herstel',
+    [resolving.calendar.workingExceptions, libByName(resolving, 'Tweeploegen')?.workingExceptions, resolving.ifcWorkingExceptionRepairs],
+    [rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, undefined]);
+  const repairNotices = async (text: string, flags: { ifcForeignContent: boolean }) => (await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags))
+    .store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => [n.severity, n.sticky ?? false, n.params]);
+  const repairNotice = [['info', true, { count: 2, items: 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)' }]];
+  eq('8d openen in de app meldt het herstel eenmaal, met de vlag uit', await repairNotices(MERGED, { ifcForeignContent: false }), repairNotice);
+  eq('8d openen met gebouwmodel en de vlag aan meldt het herstel eenmaal', await repairNotices(combined, { ifcForeignContent: true }), repairNotice);
+  eq('8d tegenproef: kloppende ids geven geen melding',
+    await repairNotices(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`), { ifcForeignContent: false }), []);
+  const emptyIds = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('[]')`));
+  eq('8d tegenproef: een lege lijst laat de uitzondering met werktijden een vrije dag, zoals main',
+    [emptyIds.calendar.holidays.length, emptyIds.calendar.workingExceptions?.length ?? 0], [19, 0]);
+  const WEEKLY_283 = ['#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,(#282));', '#283=IFCRECURRENCEPATTERN(.WEEKLY.,$,(6),$,$,$,$,(#282));'] as const;
+  const fixedIds = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const weeklyListed = fixedIds.replace(...WEEKLY_283);
+  const weeklyUnlisted = MERGED.replace(...WEEKLY_283);
+  ok('8d wekelijks patroon: #283 aangepast', weeklyListed !== fixedIds && weeklyUnlisted !== MERGED);
+  const listedWeekly = readIFC(weeklyListed);
+  eq('8d een kloppend id op een wekelijks patroon met werktijd werkt, zonder herstel, zoals main',
+    [listedWeekly.calendar.holidays, listedWeekly.calendar.workingExceptions, listedWeekly.ifcWorkingExceptionRepairs],
+    [rOld.calendar.holidays, rOld.calendar.workingExceptions, undefined]);
+  eq('8d een kloppend id op een wekelijks patroon geeft geen melding', await repairNotices(weeklyListed, { ifcForeignContent: false }), []);
+  const unlistedWeekly = readIFC(weeklyUnlisted);
+  eq('8d herstelregel: een uitzondering die de oude writer niet zo schreef (wekelijks) wordt niet als werkend afgeleid',
+    [unlistedWeekly.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), unlistedWeekly.calendar.workingExceptions,
+      libByName(unlistedWeekly, 'Tweeploegen')?.workingExceptions, repairsOf(unlistedWeekly)],
+    [true, undefined, libByName(rOld, 'Tweeploegen')?.workingExceptions, [PROJECT_EMPTIED, BOTH_REPAIRED[1]]]);
+  eq('8d herstelregel: de melding noemt de werkende uitzondering en de kalender waar geen uitzondering meer werkt',
+    await repairNotices(weeklyUnlisted, { ifcForeignContent: false }), [['info', true, { count: 1, items: 'Zaterdagdienst (Tweeploegen)' }]]);
+  eq('8d herstelregel: de kalender zonder werkende uitzondering als detailregel',
+    (await openInStore(new TextEncoder().encode(weeklyUnlisted), 'samengevoegd.ifc', { ifcForeignContent: false })).store.getState().ui.notifications
+      .filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => n.detailLines),
+    [[{ messageKey: 'notifications.ifcWorkingExceptionsRepairedNone', params: { count: 1, calendars: 'Construction calendar NL' } }]]);
+  const invalidListed = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const dropped = readIFC(invalidListed);
+  eq('8d een id op een feestdag naast een kloppend id: de feestdag blijft vrij, en de kalender telt als hersteld',
+    [dropped.calendar.holidays, dropped.calendar.workingExceptions, libByName(dropped, 'Tweeploegen')?.workingExceptions, repairsOf(dropped)],
+    [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, [BOTH_REPAIRED[0]]]);
+  eq('8d een weggelaten ongeldig id wordt gemeld', await repairNotices(invalidListed, { ifcForeignContent: false }),
+    [['info', true, { count: 1, items: 'Inhaalzaterdag (Construction calendar NL)' }]]);
+  const opsHeader = MERGED.replace(/^FILE_NAME\(.*\);$/m, OLD.match(/^FILE_NAME\(.*\);$/m)![0]);
+  ok('8c tegenproef: de FILE_NAME-kop van de oude OPS-writer in het samengevoegde bestand', opsHeader !== MERGED && opsHeader.includes("'Open Planner Studio 0.1'"));
+  eq('8c een OPS-kop houdt het herstel van de volgorde niet tegen', readIFC(opsHeader).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  const firstTask = OLD.match(/^#49=IFCTASK\(.*\r?\n/m)![0];
+  const movedTask = OLD.replace(firstTask, '').replace(/^#88=IFCRELNESTS/m, `${firstTask}#88=IFCRELNESTS`);
+  ok('8c tegenproef: #49 staat na de andere taken, de nests ongewijzigd', movedTask.indexOf(firstTask) > movedTask.indexOf('#87=IFCTASK(') && movedTask.length === OLD.length);
+  eq('8c taken buiten hun STEP-volgorde met oplopende nests: de volgorde komt uit de nests',
+    readIFC(movedTask).tasks.map(t => [t.name, t.wbsCode]), rOld.tasks.map(t => [t.name, t.wbsCode]));
+  const variant = (label: string, edit: (text: string) => string) => {
+    const planning = edit(MERGED), model = edit(combined);
+    ok(`8o ${label}: tegenproef, het bestand is aangepast`, planning !== MERGED && model !== combined);
+    return { planning, model };
+  };
+  const shown = (st: { calendar: ImportResult['calendar']; calendars: readonly ImportResult['calendar'][] }) =>
+    [st.calendar.holidays, st.calendar.workingExceptions ?? [], st.calendars.find(c => c.name === 'Tweeploegen')?.workingExceptions ?? []];
+  const noticesOf = (st: { ui: { notifications: readonly { messageKey: string; params?: unknown; detailLines?: unknown }[] } }) =>
+    st.ui.notifications.filter(n => n.messageKey.startsWith('notifications.ifcWorkingExceptionsRepaired')).map(n => [n.messageKey, n.params, n.detailLines ?? null]);
+  const idLists = (text: string) => {
+    const name = (id: string) => /^#\d+=IFCWORKTIME\('([^']*)'/.exec(text.split('\n').find(l => l.startsWith(`#${id}=`)) ?? '')?.[1];
+    return text.split('\n').filter(l => l.includes("'WorkingExceptionIds'"))
+      .map(l => (JSON.parse(/IFCTEXT\('([^']*)'\)/.exec(l)?.[1] ?? 'null') as string[] | null)?.map(name));
+  };
+  async function openSaveReopen(label: string, files: { planning: string; model: string }, want: { ids: readonly (readonly string[])[]; notices: unknown[]; refusal?: string }) {
+    for (const [route, text, flags] of [['vlag uit', files.planning, { ifcForeignContent: false }], ['vlag aan met gebouwmodel', files.model, { ifcForeignContent: true }]] as const) {
+      const { store, snapshot } = await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags);
+      const opened = shown(store.getState());
+      eq(`8o ${label}, ${route}: de melding bij openen`, noticesOf(store.getState()), want.notices);
+      store.getState().setProject({ description: 'Omschrijving gewijzigd na het samenvoegen' });
+      const d = snapshot(store);
+      let out: string;
+      const refusal = d.ifcSource?.foreign ? want.refusal : undefined;
+      try {
+        out = d.ifcSource?.foreign ? new TextDecoder('latin1').decode((await prepareIfcWrite(d, d.ifcSource)).bytes) : writeIFC(d);
+      } catch (error) {
+        const details = ((error as { cases?: { detail: string }[] }).cases ?? []).map(c => c.detail);
+        ok(`8o ${label}, ${route}: ${refusal === undefined ? 'Opslaan als na een gewijzigde omschrijving schrijft' : `weigert met ${refusal}`} (${details.join(' | ').slice(0, 600) || String(error)})`,
+          refusal !== undefined && error instanceof MergeNeedsPhase2Error && details[0] === refusal);
+        continue;
+      }
+      ok(`8o ${label}, ${route}: ${refusal === undefined ? 'schrijft' : `weigert met ${refusal}`}`, refusal === undefined);
+      eq(`8o ${label}, ${route}: WorkingExceptionIds na opslaan noemen de werkende uitzonderingen`, idLists(out), want.ids);
+      const again = await openInStore(new TextEncoder().encode(out), 'heropend.ifc', flags);
+      eq(`8o ${label}, ${route}: heropend zoals geopend, zonder herstelmelding`, [shown(again.store.getState()), noticesOf(again.store.getState())], [opened, []]);
+    }
+  }
+  const DAILY_283 = '#283=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,(#282));';
+  const INHAAL_284 = "#284=IFCWORKTIME('Inhaalzaterdag',.PREDICTED.,$,#283,'2027-06-12','2027-06-12');";
+  const BOTH_NOTICE = [['notifications.ifcWorkingExceptionsRepaired', { count: 2, items: 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)' }, null]];
+  for (const [label, edit] of [
+    ['dagelijks patroon met interval 1', (t: string) => t.replace(DAILY_283, DAILY_283.replace(',$,$,(#282)', ',1,$,(#282)'))],
+    ['uitzondering met alleen een startdatum', (t: string) => t.replace(INHAAL_284, INHAAL_284.replace(",'2027-06-12');", ',$);'))],
+  ] as const) {
+    const files = variant(label, edit);
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de werkende uitzondering werkt na hernummeren, zoals het origineel`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE });
+  }
+  for (const [label, edit] of [
+    ['dagelijks patroon met interval 2', (t: string) => t.replace(DAILY_283, DAILY_283.replace(',$,$,(#282)', ',2,$,(#282)'))],
+    ['dagelijks patroon met een aantal herhalingen', (t: string) => t.replace(DAILY_283, DAILY_283.replace(',$,(#282)', ',1,(#282)'))],
+  ] as const) {
+    const res = readIFC(variant(label, edit).planning);
+    eq(`8o ${label}: een beperking die het rooster verandert, valt buiten de herstelregel`,
+      [res.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), res.calendar.workingExceptions, repairsOf(res)],
+      [true, undefined, [PROJECT_EMPTIED, BOTH_REPAIRED[1]]]);
+  }
+  const FIXED_IDS = (t: string) => t.replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
+  const HOLIDAY_265 = "#265=IFCWORKTIME('Construction holiday (northern region)',.PREDICTED.,$,$,'2027-07-26','2027-08-15');";
+  {
+    const label = 'een id op een feestdag met een wekelijks patroon zonder bruikbare periode';
+    const files = variant(label, t => FIXED_IDS(t).replace(`IFCTEXT('["37"]')`, `IFCTEXT('["265"]')`)
+      .replace(HOLIDAY_265, `${HOLIDAY_265.replace(",$,$,'2027-07-26'", ",$,#9001,'2027-07-26'")}\n#9001=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#276));`));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de feestdag blijft vrij, de werkende uitzondering werkt, de projectkalender hersteld`,
+      [res.calendar.holidays, res.calendar.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, [BOTH_REPAIRED[0]]]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']],
+      notices: [['notifications.ifcWorkingExceptionsRepaired', { count: 1, items: 'Inhaalzaterdag (Construction calendar NL)' }, null]],
+      refusal: 'IFCWORKTIME #265, argument 3: #9001 → $' });
+  }
+  {
+    const label = 'een herstel dat geen werkende uitzondering overlaat';
+    const files = variant(label, t => FIXED_IDS(t).replace(`IFCTEXT('["37"]')`, `IFCTEXT('["265"]')`).replace(INHAAL_284, INHAAL_284.replace(',#283,', ',$,')));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de kalender telt als hersteld, zonder uitzonderingen`,
+      [res.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), res.calendar.workingExceptions, repairsOf(res)],
+      [true, undefined, [PROJECT_EMPTIED]]);
+    await openSaveReopen(label, files, { ids: [['Zaterdagdienst']],
+      notices: [['notifications.ifcWorkingExceptionsRepairedNone', { count: 1, calendars: 'Construction calendar NL' }, null]] });
+  }
+  for (const [label, edit] of [
+    ['een begintijd met een STEP-escape', (t: string) => t.replace("#282=IFCTIMEPERIOD('07:00:00'", "#282=IFCTIMEPERIOD('\\X2\\0030\\X0\\7:00:00'")],
+    ['een eindtijd en een datum met een STEP-escape', (t: string) => t.replace("'12:00:00');", "'1\\X\\32:00:00');")
+      .replace(INHAAL_284, INHAAL_284.replace("'2027-06-12');", "'\\X2\\0032\\X0\\027-06-12');"))],
+  ] as const) {
+    const files = variant(label, edit);
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de werkende uitzondering werkt van 07:00 tot 12:00, zoals het origineel`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE });
+  }
+  for (const [form, periods] of [['een verwijzing tussen aanhalingstekens', "('#282')"], ['een geneste lijst', '((#282))']] as const) {
+    const label = `een feestdag met een dagelijks patroon met ${form} als periode`;
+    const files = variant(label, t => t.replace(HOLIDAY_265,
+      `${HOLIDAY_265.replace(",$,$,'2027-07-26'", ",$,#9002,'2027-07-26'")}\n#9002=IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,${periods});`));
+    const res = readIFC(files.planning);
+    eq(`8o ${label}: de feestdag blijft vrij, de werkende uitzondering werkt`,
+      [res.calendar.holidays, res.calendar.workingExceptions, libByName(res, 'Tweeploegen')?.workingExceptions, repairsOf(res)],
+      [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, BOTH_REPAIRED]);
+    await openSaveReopen(label, files, { ids: [['Inhaalzaterdag'], ['Zaterdagdienst']], notices: BOTH_NOTICE,
+      refusal: 'IFCWORKTIME #265, argument 3: #9002 → $' });
+  }
   ok('8e projectkalender: elke feestdag van het origineel is er',
     rOld.calendar.holidays.every(h => r.calendar.holidays.some(m => isDeepStrictEqual(m, h))));
   eq('8f projectkalender: werkdagen, werkuren 07–16 en banden gelijk aan het origineel',
     [r.calendar.workDays, r.calendar.workStartHour, r.calendar.workEndHour, r.calendar.workTime],
     [rOld.calendar.workDays, 7, 16, rOld.calendar.workTime]);
-  eq('8g bibliotheek: feestdagen per kalender', LIB.map(n => libByName(r, n)?.holidays.length), [2, 1, 1]);
+  eq('8g bibliotheek: feestdagen en werkende uitzonderingen per kalender gelijk aan het origineel',
+    LIB.map(n => [libByName(r, n)?.holidays, libByName(r, n)?.workingExceptions]),
+    LIB.map(n => [libByName(rOld, n)?.holidays, libByName(rOld, n)?.workingExceptions]));
   eq('8h bibliotheek: werkdagen en banden gelijk aan het origineel',
     LIB.map(n => [libByName(r, n)?.workDays, libByName(r, n)?.workTime]),
     LIB.map(n => [libByName(rOld, n)?.workDays, libByName(rOld, n)?.workTime]));

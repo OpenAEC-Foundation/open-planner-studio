@@ -24,7 +24,7 @@ All tools an MCP client can call through the bridge, by group, with what they do
 ## Read: baselines and variance
 
 - `planner_list_baselines` (read) — the saved baselines and which one is active.
-- `planner_compare_baseline` (read) — the current plan against the active baseline: only the tasks that differ and the difference in project end, in working days on the current project calendar. Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
+- `planner_compare_baseline` (read) — the current plan against the active baseline: only the tasks that differ and the difference in project end, in working days with one decimal (working time on the current project calendar). Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
 - `planner_analyze_delay` (read) — delay analysis against the active baseline: the difference in delivery and the critical tasks that have moved. Optionally per page (`limit`, `offset`). Without an active baseline it refuses.
 
 ## Tasks and structure

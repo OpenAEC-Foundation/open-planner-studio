@@ -67,7 +67,10 @@ export function TaskTimeFields({ task, onChange }: {
           />
         </Field>
         <Field label={t('duration.label')}>
-          <TaskDurationField task={task} calendar={cal} onChange={onChange} />
+          <TaskDurationField
+            task={task} calendar={cal} onChange={onChange}
+            onConvertUnit={target => useAppStore.getState().setTasksDurationUnit([task.id], target)}
+          />
         </Field>
       </div>
     </>

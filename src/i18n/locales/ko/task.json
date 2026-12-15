@@ -8,7 +8,6 @@
     "from": "시작",
     "to": "종료",
     "days": "일수",
-    "unitsPerDay": "투입량 (단위/일)",
     "hoursPerDayCol": "시간/일",
     "actual": "실제 (h)",
     "hoursTotal": "시간",
@@ -62,7 +61,6 @@
       "assignmentId": "배정 ID",
       "assignmentResourceId": "배정 리소스 ID",
       "assignmentTaskId": "배정 작업 ID",
-      "assignmentUnits": "일일 배정 단위",
       "calendar": "달력",
       "childIds": "하위 작업 ID",
       "color": "색상",
@@ -133,7 +131,7 @@
       "workWindowFinish": "작업 창 종료",
       "workWindowStart": "작업 창 시작",
       "workRule": "작업 유형",
-      "assignmentPlannedUnits": "일별 계획 단위",
+      "assignmentPlannedUnits": "계획 단위",
       "assignmentPlannedWork": "계획 작업(시간)",
       "assignmentActualWork": "실제 작업(시간)",
       "assignmentRemainingWork": "잔여 작업(시간)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "선택한 달력이 없습니다.",
       "calendarHours": "이 작업의 달력에 하루 근무 시간이 없습니다.",
       "durationConversionNotExact": "이 기간은 이 달력에서 다른 단위로 정확히 변환할 수 없습니다.",
+      "durationConversionNeedsCalculation": "먼저 일정을 계산하세요(F5): 변환 결과는 작업이 놓인 위치에 따라 달라집니다.",
       "fixedWorkIsHours": "고정 작업량인 작업은 항상 시간 단위를 사용합니다.",
       "milestoneRequired": "이 필드는 마일스톤에만 적용됩니다.",
       "milestoneUnavailable": "하위 작업이 있는 요약 작업은 마일스톤이 될 수 없습니다.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "제약 날짜를 입력하기 전에 제약 유형을 설정하세요.",
       "constraintHardUnavailable": "강제 제약에는 날짜가 있는 제약 유형이 필요합니다.",
       "hammockUnavailable": "이 작업은 해먹 작업이 될 수 없습니다.",
+      "manualSchedulingSummary": "요약 작업은 하위 작업을 따르므로 수동 일정으로 설정할 수 없습니다. 아래의 작업을 수동으로 설정하세요.",
+      "manualSchedulingHammock": "해먹 작업은 관계를 따르므로 수동 일정으로 설정할 수 없습니다.",
       "activityCode": "이 활동 코드에서 값을 선택하세요.",
       "activityCodeAmbiguous": "이 활동 코드 값이 여러 번 나타납니다. 목록에서 선택하세요.",
       "activityCodeTypeNotFound": "이 활동 코드는 더 이상 존재하지 않습니다.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "이 리소스는 이미 작업에 배정되어 있습니다.",
       "assignmentDuplicateId": "이 배정이 여러 번 나타납니다.",
       "assignmentIdentity": "이 배정은 다른 리소스에 속합니다.",
-      "assignmentUnits": "하루 단위를 0보다 큰 숫자로 입력하세요.",
+      "assignmentUnits": "단위를 0보다 큰 숫자로 입력하세요.",
       "assignmentWork": "남은 작업량을 0보다 큰 숫자(시간)로 입력하세요(이름: 시간; …).",
       "assignmentCurve": "알려진 부하 곡선을 선택하세요.",
       "assignmentCostResource": "비용 리소스에는 금액만 있습니다: 단위, 곡선 또는 작업량은 없습니다.",
@@ -269,6 +270,12 @@
       "pin": "고정",
       "unpin": "고정 해제",
       "autoFit": "자동 맞춤",
+      "sortColumn": "{{column}} 기준으로 정렬 (Shift+클릭 시 수준 추가)",
+      "sortAscending": "오름차순 정렬",
+      "sortDescending": "내림차순 정렬",
+      "clearSort": "이 열의 정렬 해제",
+      "sortRankAscending": "정렬 수준 {{level}}, 오름차순",
+      "sortRankDescending": "정렬 수준 {{level}}, 내림차순",
       "search": "검색",
       "searchResults": "검색 결과",
       "noResults": "결과 없음"
@@ -337,6 +344,7 @@
     "hours": "시간",
     "invalid": "일수 또는 시간 수를 입력하세요. 예: 2.5d 또는 12h",
     "conversionNotExact": "{{value}}은(는) 이 달력에서 다른 단위로 환산되지 않습니다. 단위는 바뀌지 않았습니다.",
+    "calculateFirst": "먼저 일정을 계산하세요(F5): 변환 결과는 작업이 놓인 위치에 따라 달라집니다.",
     "unitInfo": "선택한 단위는 이 작업에 속합니다. 일은 근무일을 세고, 시간은 달력 안의 근무 시간을 셉니다. 다른 달력은 단위나 입력한 기간을 바꾸지 않지만 완료 날짜는 바꿀 수 있습니다."
   },
   "dialog": {
@@ -409,6 +417,7 @@
     "scheduleStartHint": "계획된 앵커 날짜 — 계산된 시작일은 일정 로직에 따라 결정됩니다.",
     "duration": "기간 (일)",
     "constraint": "제약 조건",
+    "summaryConstraintWarning": "요약 작업의 제약 조건과 기한은 계산에 포함되지 않습니다. 단계 날짜를 확인하고 일정을 직접 점검하세요.",
     "constraintDate": "제약 날짜",
     "hardPin": "필수(고정 로직)",
     "hardPinTip": "MSO/MFO 전용 — 날짜를 강제로 고정하고 관계 로직을 재정의합니다(P6 Mandatory).",
@@ -424,6 +433,8 @@
       "secondary-same-side": "1차와 2차 제약 조건은 같은 쪽을 제한할 수 없습니다."
     },
     "hammock": "Hammock(파생 기간)",
+    "manuallyScheduled": "수동 일정",
+    "manuallyScheduledHint": "시작과 완료는 그대로 유지됩니다. 관계, 제약 조건, 달력은 이 작업을 이동하지 않습니다. 후속 작업은 여전히 이 날짜를 따릅니다.",
     "hammockDerivedHint": "파생 기간 — 시작 드라이버와 완료 드라이버 사이의 간격(읽기 전용).",
     "startDriver": "시작 드라이버",
     "finishDriver": "완료 드라이버",
@@ -489,7 +500,6 @@
       "resource": "리소스",
       "add": "자원 할당",
       "remove": "제거",
-      "unitsPerDay": "단위/일",
       "units": "단위",
       "curve": "곡선",
       "amount": "금액",
@@ -541,6 +551,11 @@
       "leveling": "평준화",
       "unitDays": "작업일",
       "unitHours": "시간"
+    },
+    "elementLinks": {
+      "linked_other": "{{count}}개 건축 요소에 연결됨",
+      "notFound_other": "이 중 {{count}}개는 이 파일에서 찾을 수 없습니다",
+      "unchecked": "건축 요소 연결은 확인되지 않았습니다."
     }
   },
   "relations": {
@@ -665,6 +680,7 @@
     "sourceMissing": "소스가 로드되지 않음 — 새로 고치려면 다시 가져오세요",
     "pickTaskFirst": "외부 관계를 추가하려면 작업 하나를 선택하세요.",
     "refreshedToast": "앵커 {{refreshed}}개 새로 고침, {{missing}}개 오래됨",
+    "lastRibbonRefresh": "마지막 리본 새로고침",
     "noSourcesToast": "새로 고칠 수 있는 외부 소스가 없습니다(파일 경로 없음).",
     "notAvailableWeb": "소스 파일 읽기는 데스크톱 앱에서만 가능합니다. 수동 대체 방법을 사용하세요.",
     "source": "소스",
@@ -733,5 +749,16 @@
     "successor": "상대 쪽 후속 작업",
     "predecessor": "상대 쪽 선행 작업",
     "anchor": "{{date}} 사용"
+  },
+  "dateMarkers": {
+    "actualStart": "실제 시작, 진행률로 입력됨",
+    "actualFinish": "실제 완료, 진행률로 입력됨",
+    "constraint": "이 날짜의 제약 조건: {{type}}, {{date}}",
+    "legend": "A = 실제 날짜 · * = 제약 조건"
+  },
+  "barDates": {
+    "range": "{{start}} ~ {{finish}}",
+    "from": "{{start}}부터",
+    "until": "{{finish}}까지"
   }
 }

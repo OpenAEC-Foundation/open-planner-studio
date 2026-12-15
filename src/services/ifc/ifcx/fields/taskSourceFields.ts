@@ -2,7 +2,7 @@ import type { MspTaskType, P6ActivityType, P6CompletePctType, P6DurationType, Ta
 import { BOOLEAN, TEXT, type IfcxField } from '../fieldTable';
 import { enumOfTable } from './passthroughFields';
 import { taskField } from './taskScheduleFields';
-import type { TaskReadTarget, TaskWriteSource } from './taskFields';
+import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
 
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;
 

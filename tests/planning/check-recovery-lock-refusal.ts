@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, recoveryStorageUnavailable,
-  recoveryPauseReason, RecoverySessionError, saveRecovery, subscribeToRecoveryPause,
+  recoveryPauseReason, RecoverySessionError, retainRestoredRecovery, saveRecovery, subscribeToRecoveryPause,
 } from '@/services/recovery/recoveryStore';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 import { checkVoltooid } from './checkKit';
@@ -145,6 +145,14 @@ if (reloadPointers) {
   eq('nieuwe ronde biedt alleen eigen en bewezen uitgestelde kopieën aan',
     (await loadRecovery()).docs.map(doc => doc.id), ['A', oldId, heldId]);
   eq('opruimen op leeftijd bewaart de oude gedeelde generatie en haar archief', legacyRecords(), beforeLegacy);
+  const restored = (await loadRecovery()).docs;
+  await retainRestoredRecovery(restored);
+  await saveRecovery(fullRecoverySave('A', restored));
+  eq('een geslaagde vervanging beëindigt alleen de bewezen uitgestelde sessies',
+    JSON.parse(session.get(heldKey) ?? '[]'), ['default']);
+  eq('een geslaagde vervanging bewaart de gedeelde records en hun archief', legacyRecords(), beforeLegacy);
+  eq('na vervanging opent de eigen generatie alle herstelde documenten', (await loadRecovery()).docs.map(doc => doc.id),
+    ['A', oldId, heldId]);
   await clearRecovery();
   eq('verwerpen verwijdert alleen de aangeboden generaties', (await loadRecovery()).docs, []);
   eq('verwerpen bewaart de gedeelde records en hun archief', legacyRecords(), beforeLegacy);

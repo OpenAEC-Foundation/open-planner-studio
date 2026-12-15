@@ -10,6 +10,7 @@ import {
 import type { AppState } from '../appStore';
 import { markDateMutation } from '../scheduleStale';
 import { markDocumentEdited } from '@/state/documentEdited';
+import { markSupersededJson } from '../supersededJson';
 import { emitExtensionEvent, type HostEventName } from '@/services/extensionEvents';
 import type { RecomputedRemainingWork } from '@/engine/work/workRuleApply';
 import { createPendingTextEdits, type PendingTextEdits } from '../pendingTextEdits';
@@ -24,8 +25,10 @@ export interface McpTransactionLease {
 
 export interface StoreRuntimeOptions {
   emitHostEvents?: boolean;
+  hostEvent?: (event: HostEventName, data?: unknown) => void;
   pendingTextEdits?: PendingTextEdits;
   ifcSaveCompute?: IfcOutputCompute;
+  scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
   ifcxClassify?: IfcxClassify;
 }
 
@@ -78,6 +81,7 @@ export interface StoreRuntime {
   resetUndoCoalescing(): void;
   finishPendingTextEdits(): void;
   readonly ifcSaveCompute: IfcOutputCompute | undefined;
+  readonly scanIfcForSave: StoreRuntimeOptions['scanIfcForSave'];
   readonly ifcxClassify: IfcxClassify | undefined;
   openHistorySession(): string;
   endHistorySession(key: string): void;
@@ -210,6 +214,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       if (pending) pending.edited = true;
       markDocumentEdited(state);
       if (opts?.stale) markDateMutation(state);
+      markSupersededJson(state);
       runtime.finishUndoable(state);
     },
 
@@ -270,6 +275,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       pendingTextEdits.finish();
     },
     ifcSaveCompute: opts?.ifcSaveCompute,
+    scanIfcForSave: opts?.scanIfcForSave,
     ifcxClassify: opts?.ifcxClassify,
     resetUndoCoalescing() {
       coalesce = null;
@@ -355,7 +361,7 @@ export function createStoreRuntime(opts?: StoreRuntimeOptions): StoreRuntime {
       return mutationSeq;
     },
 
-    emitHostEvent: opts?.emitHostEvents === false ? () => {} : emitExtensionEvent,
+    emitHostEvent: opts?.hostEvent ?? (opts?.emitHostEvents === false ? () => {} : emitExtensionEvent),
   };
 
   return runtime;

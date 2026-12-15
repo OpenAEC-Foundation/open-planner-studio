@@ -127,14 +127,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "јединице доделе дневно",
-    "forms": [
-      "јединице доделе дневно"
-    ],
-    "source": "model",
-    "status": "model"
-  },
   "baseline": {
     "term": "основна линија",
     "forms": [

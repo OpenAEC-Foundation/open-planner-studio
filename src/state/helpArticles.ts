@@ -10,6 +10,8 @@ export const BASELINES_PROGRESS_HELP_ARTICLE_ID = 'howto-voortgang-bijwerken';
 
 export const STRUCTURE_HELP_ARTICLE_ID = 'howto-structuur-aanpassen';
 
+export const MANUAL_SCHEDULING_HELP_ARTICLE_ID = 'howto-handmatig-plannen';
+
 export const MPP_TIMEPHASED_HELP_ARTICLE_ID = 'howto-mpp-openen';
 
 export const MS_PROJECT_IMPORT_HELP_ARTICLE_ID = 'howto-mpp-openen';
@@ -79,3 +81,5 @@ export const FORMAT_NOTICE_P6XML_HELP_ARTICLE_ID = 'ref-import-exportformaten#pr
 export const XER_EXPORT_HELP_ARTICLE_ID = 'ref-import-exportformaten';
 
 export const FORMAT_NOTICE_CSV_HELP_ARTICLE_ID = 'ref-import-exportformaten#csv';
+
+export const HOUR_TASKS_HELP_ARTICLE_ID = 'howto-taak-in-uren-plannen';

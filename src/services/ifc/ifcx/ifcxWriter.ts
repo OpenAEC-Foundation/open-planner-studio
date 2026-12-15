@@ -1,5 +1,6 @@
 import { errorText } from '@/utils/errors';
 import { readIFC } from '../ifcReader';
+import { resolveAcyclicParents } from '../acyclicParents';
 import { ifcObjectSeed, writeIFC, type WriteIFCInput } from '../ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { baselineStart } from '@/types/baseline';
@@ -54,6 +55,9 @@ function stepReading(given: WriteIFCInput & IfcxModelReferences): ImportResult {
 
 export function filePlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning & IfcxModelReferences {
   assertIdentity(given);
+  if (!resolveAcyclicParents(new Map(given.tasks.map(task => [task.id, task])))) {
+    throw new IfcxWriteRefusedError('inconsistent', 'De IFCX-taakboom bevat een cyclus', ['parent']);
+  }
   const reading = stepReading(given);
   delete reading.project.ifcSchemaUnconfirmed;
   const { writeMode, minuteModelPending, ...loaded } = buildWriteIFCInput(documentDataFromImport(structuredClone(reading)), 'planOnly');
@@ -82,6 +86,9 @@ export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt:
     reread = readIfcx(new TextEncoder().encode(text));
   } catch (error) {
     throw new IfcxWriteRefusedError('self-check', `De eigen lezer opent de IFCX-uitvoer niet: ${errorText(error)}`);
+  }
+  if (reread.ifcPlanningRepairs?.length) {
+    throw new IfcxWriteRefusedError('self-check', 'De eigen lezer moest de taakidentiteiten of ouders in de IFCX-uitvoer herstellen');
   }
   const differences = selfCheckDifferences(planning, reread);
   if (differences.length > 0) {

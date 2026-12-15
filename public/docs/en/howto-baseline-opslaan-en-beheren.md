@@ -34,6 +34,8 @@ Each baseline has its own colour: the active one is grey, the second cyan and th
 
 The choice belongs to the project: the app keeps it in the project file, and Ctrl+Z undoes a change. The report draws the same strip when *Show baseline overlay* is on.
 
+The *Variance report* title and its PDF name the active baseline. Adding other lines to the Gantt leaves that choice unchanged. A new task has no baseline dates. A dropped task has no current dates. Both show a dash for the variance. In the table, each variance column stays linked to the baseline named in its heading.
+
 ### Renaming a baseline
 
 Change the name in the list. The change applies immediately; you do not have to click *Save*.
@@ -44,7 +46,7 @@ Click the small wastebasket next to the baseline in the list. If you delete the 
 
 ### Variances in the task table
 
-Every baseline has six columns in the task table. Click the **+** at the right of the task list header (*Add column*) and open the category *Baseline*. Per baseline there are *Scheduled start*, *Scheduled finish*, *Duration*, *Start variance*, *Finish variance* and *Duration variance*, with the name of the baseline in front, for example *Baseline — Finish variance*. The variances are in work days: a plus is later, a minus is earlier. A task that is not in the baseline shows a dash (—) in those columns.
+Every baseline has six columns in the task table. Click the **+** at the right of the task list header (*Add column*) and open the category *Baseline*. Per baseline there are *Scheduled start*, *Scheduled finish*, *Duration*, *Start variance*, *Finish variance* and *Duration variance*, with the name of the baseline in front, for example *Baseline — Finish variance*. *Start variance* and *Finish variance* are in work days with one decimal, counted in working time on the project calendar; *Duration variance* is the current duration minus the baseline duration. A plus is later or longer, a minus is earlier or shorter. A task that is not in the baseline shows a dash (—) in those columns.
 
 ## Pitfalls and what the app does
 

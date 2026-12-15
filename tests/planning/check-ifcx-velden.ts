@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { writeIFC, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { writeIfcx } from '@/services/ifc/ifcx';
-import { LOAD_BOUNDARY_MODEL_KEYS, NODES, PATH_MODEL_KEYS, STEP_WRITER_INPUT_NOT_CARRIED, type ModelKey } from '@/services/ifc/ifcx/nodes';
+import { LOAD_BOUNDARY_MODEL_KEYS, NODES, OPEN_NOTICE_MODEL_KEYS, PATH_MODEL_KEYS, STEP_WRITER_INPUT_NOT_CARRIED, type ModelKey } from '@/services/ifc/ifcx/nodes';
 import { IFCX_PLACE_OF_SAVE_KEY } from '@/services/ifc/ifcx/saveKeyPlaces';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { freshPayload } from '@/state/documentContract';
@@ -17,7 +17,7 @@ import { fixture } from './ifcRoundtripFixture';
 import { checkVoltooid } from './checkKit';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const IFCX_ON: FeatureFlagValues = { ifcx: true };
+const NO_FLAGS: FeatureFlagValues = {};
 
 let passed = 0, failed = 0;
 async function test(name: string, action: () => void | Promise<void>): Promise<void> {
@@ -27,7 +27,7 @@ async function test(name: string, action: () => void | Promise<void>): Promise<v
 
 type Store = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInput = (store: Store): WriteIFCInput => structuredClone(buildWriteIFCInput(store.getState(), 'merge'));
-const openedInApp = async (bytes: Uint8Array, name: string): Promise<Store> => (await openInStore(bytes, name, IFCX_ON)).store;
+const openedInApp = async (bytes: Uint8Array, name: string): Promise<Store> => (await openInStore(bytes, name, NO_FLAGS)).store;
 
 interface Planning { readonly name: string; readonly file: string; readonly bytes: Uint8Array }
 const filesIn = (folder: string): Planning[] => readdirSync(join(root, folder)).filter(name => name.endsWith('.ifc')).sort()
@@ -107,7 +107,7 @@ for (const planning of EDITED) {
   });
 }
 
-const CARRIED = new Set<ModelKey>([...NODES.flatMap(node => node.modelKeys), ...PATH_MODEL_KEYS, ...LOAD_BOUNDARY_MODEL_KEYS]);
+const CARRIED = new Set<ModelKey>([...NODES.flatMap(node => node.modelKeys), ...PATH_MODEL_KEYS, ...LOAD_BOUNDARY_MODEL_KEYS, ...OPEN_NOTICE_MODEL_KEYS]);
 
 await test('elk veld van IFC_SAVE_KEYS heeft een plek in IFCX of een benoemde uitzondering', () => {
   assert.equal(IFCX_PLACE_OF_SAVE_KEY.project.stepOnlyProjectField, 'ifcSchemaUnconfirmed');
@@ -122,7 +122,7 @@ await test('elk veld van IFC_SAVE_KEYS heeft een plek in IFCX of een benoemde ui
       }
     } else if ('attributes' in place) {
       assert.deepEqual(place.attributes, ['openaec::ops::modelSource', 'openaec::links']);
-    } else if (place.exception === 'xer-archive') {
+    } else if (place.exception === 'xer-archive' || place.exception === 'step-only') {
       for (const key of place.modelKeys) if (!STEP_WRITER_INPUT_NOT_CARRIED.includes(key)) wrong.push(`${saveKey}: ${key} weigert de writer niet`);
     }
   }

@@ -6,8 +6,17 @@ en noem het in je rapport of PR-tekst.
 
 **Zo voeg je iets toe**
 
-- Onderaan in de passende sectie, met het volgende vrije nummer. Nummers worden nooit hergebruikt, ook niet
-  na een fix (andere teksten verwijzen ernaar).
+- Onderaan in de passende sectie, met het volgende vrije nummer uit het blok van je sessie. Nummers worden nooit
+  hergebruikt, ook niet na een fix (andere teksten verwijzen ernaar).
+- Elke sessie krijgt een eigen blok van 50 nummers, zodat parallelle PR's niet hetzelfde nummer pakken. Heeft je
+  sessie nog geen blok, neem dan het eerste blok boven het hoogste blok hieronder en zet het in deze lijst, in de PR
+  met je eerste punt, onderaan de lijst. Kijk vlak voor je merget in deze lijst op `origin/main`: staat je blok daar
+  al op naam van een andere sessie, neem dan het volgende vrije blok en nummer je punten om. Wie als eerste merget,
+  houdt het blok. Kijk op dat moment ook of de nummers van je nieuwe punten op `origin/main` nog vrij zijn, ook als
+  het blok van je eigen sessie is; is een nummer al bezet, neem dan het volgende vrije uit je blok.
+  De blokken onder 3100 zijn uitgedeeld in een register dat niet meer bestaat; ook een blok dat een oudere
+  overdracht of handoff noemt, geldt niet meer. Een sessie die zo'n blok had, claimt een nieuw blok.
+  - 3100–3149: sessie gebruikersissues op aia09-mp50 (december 2026).
 - Eén punt: **wat er misgaat** (vetgedrukt, kort), dan waar (de functie en het bestand, bij een bestand zonder
   functie de kop of de sleutel, een scherm of een stap) en hoe je het zag, en een voorstel als je er een hebt. Een
   regelnummer is hoogstens aanvullend. Sluit af met de zekerheid:
@@ -158,17 +167,14 @@ en noem het in je rapport of PR-tekst.
      de kern een half bijgewerkte toestand te laten staan. Gevonden bij de fix van aanval a03 en in review r1
      van #662 (GPT-6.1-Sol). — B
 
-367. **Duur en voortgang samen opslaan boekt de voortgang niet in de werkvelden.**
-     `src/engine/work/workRuleApply.ts:1096` (`settleProgressWork` slaat een andere totale duur over) en
-     `src/state/taskDialogSave.ts:253`. Voorbeeld: 4 d, 50 %, één arbeidsresource op inzet 1, verlengd naar
-     6 d (960 min verricht, 1920 rest); daarna in één opslag 8 d en 75 %. Main en #662 houden 960 verricht +
-     960 rest = 1920; verwacht is 2880 verricht + 960 rest = 3840. Op `fbd4a3f9d` was de totale belasting
-     wel 3840 (afgeleid, zonder werkpaar), dus de fout bestaat sinds #600. Bij 8 d en 100 % zit dezelfde
-     fout (verwacht 3840 verricht); #662 laat dat geval bewust op het gedrag van main (960 + 1920). Fout op
-     de dialoog en de interne MCP-draft (`updateTaskFields`/`patchTaskFields`); `planner_update_tasks` en
-     `planner_batch` verwerken duur en voortgang na elkaar en geven wel de juiste uitkomst. Voorstel: eerst
-     de duur verwerken met behoud van het verrichte werk, dan de expliciete voortgang boeken zoals
-     `settleProgressWork`. Gevonden bij de fix van aanval a03 en in review r1 van #662 (GPT-6.1-Sol). — B
+367. **VERVOLG: gecombineerde duur- en voortgangsinvoer valt niet altijd onder dezelfde werkregel.**
+     Het geval uit #662 zonder vastgelegde urenverdeling (vaste duur en inzet, 6 d naar 8 d en tegelijk
+     75 % of 100 %) boekt eerst de langere duur en daarna de expliciete voortgang, in één opslag.
+     Gecontroleerd in de dialoog en beide interne MCP-wijzigingsroutes: bij 75 % 2880 min verricht /
+     960 rest, bij 100 % 3840 / 0. Bij een vastgelegde urenverdeling, verkorten en andere werkregels
+     blijft het bestaande gedrag behouden; bepaal eerst hoe het verrichte werk en de verdeling moeten
+     worden bijgewerkt. De regressie voor voltooien door verkorten naar precies het al verrichte werk
+     blijft gelden. — S (overige gevallen)
 
 345. **Het late SS-venster met een 24-uurslagkalender belooft een start die de opvolger alsnog vertraagt.**
      `src/engine/scheduler/relationMath.ts:875`. Kalender ma–vr 08:00–16:00; A 2 d vanaf ma 1 juni 08:00;
@@ -281,9 +287,10 @@ en noem het in je rapport of PR-tekst.
      (2026-10-29). Review van #722 (Sol, ronde 1): nagespeeld met een eigen bytefixture met één COST-toewijzing en
      een afwijkende resourcekalender; op de kop en op main `3c2c1ec12` een walk met de volle taakduur op die
      kalender (`mppReader.ts:1517` filtert die tak niet op duursturing). — B
-441. **Een kostenresource uit `.mpp` of MSPDI wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
-     `ResourceType` kent geen COST, dus `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`) en de MSPDI-lezer
-     maken er LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
+441. **Een kostenresource uit `.mpp` wordt LABOR en stuurt daarna in de werkregelbrug de duur.**
+     OPS kent nu COST. MS Project XML (MSPDI) herkent de kostenvlag bij openen en behoudt een geldig niet-negatief
+     bedrag op de toewijzing. De binaire `.mpp`-lezer `readResourcesUnsafe` (`src/services/mpp/mppEntities.ts`)
+     maakt er nog LABOR van. De `.mpp`-wandeling sluit ze sinds de fix van 187 uit (`ReadResourcesResult.costResourceIds`),
      maar die lijst gaat niet het document in. `drivesDuration` in `src/engine/work/workRuleApply.ts` telt daarna elke
      niet-MATERIAL resource als duursturend: een inzet- of werkbewerking op zo'n toewijzing (in OzBuild inzet 0,0006)
      kan onder Vaste eenheden of Vast werk de taakduur veranderen, wat MS Project niet doet. Niet nagespeeld in de app.
@@ -365,13 +372,11 @@ en noem het in je rapport of PR-tekst.
      browserroute (`tests/browser/external-source-update.spec.ts`) en de store-regels; een Tauri-build is op aia nu
      niet toegestaan (zie punt 883). Controle: in de desktop-app een koppeling maken via *Bronbestand kiezen…* met
      een bestand buiten de recente bestanden, en zien dat de koppeling een pad krijgt en de balk werkt. — S
-971. **VERVOLG: een koppeling met pad is in de browser niet te vernieuwen, en een koppeling zonder pad mist *Bron vernieuwen*.**
+971. **VERVOLG: een koppeling met een desktop-pad is in de browser niet te vernieuwen.**
      Een koppeling die op de desktop gemaakt is, heeft een pad; de browser kan dat pad niet lezen en telt haar bij
      *Alle externe relaties vernieuwen* als niet gelezen. *Bronbestanden kiezen…* raakt alleen koppelingen zonder
      pad (een koppeling met pad wijst naar een bepaald bestand), dus die koppeling vernieuwt de planner alleen op de
-     desktop. Omgekeerd toont het rechtsklikmenu van de relatiecel *Bron vernieuwen* alleen bij een koppeling met pad
-     (`src/components/task-grid/FullTaskGrid.tsx`), dus een koppeling zonder pad vernieuwt de planner alleen via
-     *Alle externe relaties vernieuwen*. — B
+     desktop. — B
 980. **VERVOLG: een bron op de site zonder leesrecht krijgt geen blijvende status *Geen toegang tot de bron*.**
      Stap 1.9 (§6.3 in `docs/relaties-tussen-projecten.md`). Lukt `open(id)` niet (`not-found`, geen recht,
      netwerk), dan houdt de koppeling haar anker en telt *Alle externe relaties vernieuwen* de bron als niet
@@ -384,15 +389,14 @@ en noem het in je rapport of PR-tekst.
      (C1), een bericht van de host bij een nieuwe versie (C2, nu vraagt de app `versions(id)` bij openen en bij
      terugkeer naar het venster), wie van mij afhangt (C3), een melding aan de andere planner (C4) en doorklikken
      (C5) wachten op de SuperCloud (deel 2 en 3 van §9). — S
-982. **VERVOLG: stap 1.9 is niet getest met de echte werkplek of de SuperCloud-vorm van de host.**
-     De browsertest (`tests/browser/external-source-update.spec.ts`, blok *bron op de site*) gebruikt de nep-site
-     in de `storage`-vorm. Niet getest: de SuperCloud-vorm (`fakeSiteShape=supercloud`, versies als getal via
-     `superCloudHost.ts`), een `open` met `readOnly: true` of zonder versie, en hoe de werkplekbrug `list` en
-     `versions` invult (VERMOED in §3.3). Controle: dezelfde route met `?fakeSite=1&fakeSiteShape=supercloud`, en
-     één keer in de werkplek met twee projecten in één map. — S
+982. **VERVOLG: siteverversing is nog niet getest op de echte werkplek of met een versie-loos leesantwoord.**
+     `tests/browser/external-source-update.spec.ts` doorloopt de route in de nep-hostvormen storage en SuperCloud,
+     inclusief een numerieke versie en een alleen-lezen bron in de SuperCloud-proef. Nog te meten: `list` en
+     `versions` via de echte werkplekbrug met twee projecten in één map, en de browserroute als `open` geen versie
+     geeft. — B (nep-host), S (werkplek en versie-loze route)
 983. **VERVOLG: een koppeling op de site mist *Bron vernieuwen* in het rechtsklikmenu.**
-     Net als een koppeling zonder pad (punt 971) toont `src/components/task-grid/FullTaskGrid.tsx` *Bron
-     vernieuwen* alleen bij een koppeling met pad. Een koppeling op de site vernieuwt de planner via de balk of via
+     Het rechtsklikmenu ondersteunt desktopbestanden en in de gewone browser koppelingen zonder pad, maar
+     geen sitebronnen. Een koppeling op de site vernieuwt de planner via de balk of via
      *Alle externe relaties vernieuwen*. Voorstel: één actie per bronplek (`ExternalSourceLocator`) in de store, en
      het menu-item voor elke plek die de app kan lezen. — B
 984. **VERVOLG: een koppeling op de site is in de desktop-app en via MCP niet te vernieuwen.**
@@ -438,16 +442,6 @@ en noem het in je rapport of PR-tekst.
      cloud krijgt de andere planner ook geen bericht (keuze 3: alleen met de SuperCloud, deel 3). Voorstel: de
      gevonden bestanden opnieuw lezen vlak vóór de waarschuwing (wijzigingstijd vergelijken), of de map bewaken
      zoals stap 1.6. — S
-991. **VERVOLG: de gedeeltelijke herkeuze van bronbestanden heeft geen test van de gebruikersroute.** De planning-check
-     test alleen `remainingUnreadSources`; het browserscenario kiest de enige bron zonder pad opnieuw. Niet getoetst:
-     twee bronnen zonder pad, alleen A kiezen ⇒ B blijft geteld en *Bronbestanden kiezen…* blijft; daarna B kiezen
-     ⇒ de knop verdwijnt (review #858, ronde 2). Voorstel: het bestaande browserblok in
-     `tests/browser/external-source-update.spec.ts` zo uitbreiden. — B
-993. **VERVOLG: na een mislukte keuze van bestand B in de browser blijft bestand A gekozen.** In
-     `ExternalLinkDialog.tsx` (`chooseFile`, bij `chosen.kind === 'failed'`) zet OPS alleen de foutmelding; `picked`
-     blijft A. Na het kiezen kan de planner met Enter A bewaren, bij toevoegen en bij bewerken (review #859, ronde 2;
-     ook al zo in #858). A.ifc blijft zichtbaar als keuze, dus de planner ziet wat hij bewaart. Voorstel: bij een
-     leesfout van B de oude keuze wissen; bij annuleren de oude keuze houden. — B
 994. **VERVOLG: dode site-tak in `sourceVersionAt`.** `sourceVersionAt` (`fileSlice.ts`, rond regel 714) heeft een
      tak voor een bron op de site, maar de enige aanroeper handelt die bron al apart af (review #859, ronde 2).
      Voorstel: de tak schrappen; de helper voor pad en project blijft. — B
@@ -841,6 +835,22 @@ en noem het in je rapport of PR-tekst.
      dagpad. De
      solver telt het gat wel als breuk (`splitTotalSpanDays` in `duration.ts`). Gezien in de code en het weggehaalde
      commentaar, niet nagespeeld. — S
+2902. **Een gereedgemelde taak boekt haar belasting door haar onderbreking heen.** `taskWorkPlacement`
+    (`workPlacement.ts`) plaatst een taak met werkelijk einde (`isPinnedComplete`) over haar werkelijke spanne zonder
+    `splitGaps` (`keepsGaps`); histogram, uren en kosten in de resourcetabel boeken haar werk dan ook op de dagen van de
+    pauze. De huidige lijn van de voortgangscurve naar kosten (#1295) volgt die belasting. Nagespeeld in
+    `check-progress-curve-cost.ts` (blok *invariant*): een urentaak van 16 u met een pauze van een dag boekt na
+    gereedmelden en F5 24 u, en haar kosten stijgen van 160 naar 240; een bewaarde baseline houdt haar 160. Voorstel:
+    de onderbrekingen ook in de belasting houden zolang ze binnen de werkelijke spanne passen. — B
+2903. **Een onderbreking bewerken verschuift een bewerkte contour per dagslot.** Voeg je een onderbreking toe aan een
+    taak met een aangepaste urenverdeling (contour), verplaats je die of hef je haar op, dan bouwt de splitsbewerker
+    (`applyTaskSplits` in `src/state/splitMutations.ts`, via `contourDaySlots`/`buildEditedContourPeriods` in
+    `contourEdit.ts`) de contour opnieuw op in hele dagslots; `splitDayPattern` rondt de pauze daarbij af op hele dagen.
+    Valt de pauze niet precies op hele werkdagen, dan verschuift werk binnen en tussen dagen, in de resourcetabel en
+    in de huidige lijn van de voortgangscurve naar kosten (#1295); een bewaarde baseline verschuift sinds reviewronde 6
+    niet meer mee. Gezien bij een urentaak van 16 u met 12 en 4 u en een pauze van 4 u na 5 u werk. Voorstel: de
+    contour exact over de werkas verhuizen (`rebaseContourOnGaps`), uitgewerkt op de tak `wip/contour-rebase-splits`,
+    in een eigen PR (ADR 0561). — B
 
 ## Tabel, invoer en bediening
 
@@ -1766,6 +1776,11 @@ en noem het in je rapport of PR-tekst.
      horizontale positie door, ook als die gelijk bleef, en de opslagactie schrijft dan de getoonde standaardvoorkeuren
      over de afgewezen ruwe waarde. Gezien in de review van #1361 (Sol), in Node nagespeeld vanaf de store-aanroep, niet
      in de browser. — B
+2813. **De kolommen *Werkelijke duur* en *Nivelleringsvertraging* tonen een kaal getal, zonder eenheid.** In
+     `taskColumnRegistry.ts` hebben `task.time.actualDuration` en `task.levelingDelay` `valueKind: 'duration'` maar geen
+     eigen `format`, dus `readonlyColumn`/`editableColumn` vallen terug op `formatScalar`: een waarde van 2,5 dag staat
+     als `2.5`, zonder `d`, zonder het decimaalteken van de taal en zonder de instelling *Duurweergave*. Gezien bij de
+     audit voor #1288, alleen in de code gelezen. Voorstel: dezelfde duurformatter als de kolom *Duur*. — S
 
 ## Kalenders
 
@@ -1976,6 +1991,17 @@ en noem het in je rapport of PR-tekst.
 2801. **In de gegenereerde voorbeelden kan een constraint-, deadline-, status- of actuele datum op een feestdag vallen.**
       `offset` in `scripts/gen-core.ts` telt werkdag-offsets met `addBusinessDays` (`src/utils/dateUtils.ts`), dat alleen
       weekenden overslaat en de feestdagen van de voorbeeldkalender niet kent. Gezien in de code. — B
+
+2815. **De P6 XML- en XER-export schrijven geen datumgebonden werktijden (`boundedWorkingTimes`).** `p6xmlWriter.ts` en
+      `xerWriter.ts` lezen het veld niet en melden het verlies ook niet; de MS Project XML-export doet dat sinds #1590
+      wel. Gezien in de code. — S
+
+2924. **Een extra kalender staat na openen van IFC in dictionary-modus van V8.** Na het openen van
+      `public/examples/showcase-appartementencomplex.ifc` geeft `%HasFastProperties` onwaar voor `calendars[0]` in de store,
+      met de flag `ifcForeignContent` uit en aan gelijk; `calendar` en de taken hebben snelle eigenschappen. Vermoedelijke
+      oorzaak: `buildCalendarFromEntity` in `src/services/ifc/ifcReader.ts` doet `delete calendar.generation` op een object
+      waar `generation` niet de laatste eigenschap is. Gezien bij de profielen voor #1666 (Node, `--allow-natives-syntax`);
+      wat het de kalenderberekening kost, is niet gemeten. — S
 
 ## Bibliotheek, bezetting, extensies, AI
 
@@ -2884,15 +2910,6 @@ en noem het in je rapport of PR-tekst.
      hetzelfde scenario ook een verzameltaak met alleen SNET of ALAP, met waarschuwing én teruggelezen verlies.
      Gevonden in review ronde 3 van #727 (GPT-6.1-Sol), met een mutatie nagespeeld. — B
 
-483. **Na een export kunnen de exportmeldingen de verliesmelding verdringen.** `exportAs` in
-     `src/state/slices/fileSlice.ts` zet de verliesmelding (algemeen of XER) eerst en daarna de meldingen voor
-     onderbrekingen, ingekorte P6-namen en vervangen XML-tekens; de UI toont er hoogstens drie
-     (`uiSlice.ts`). Een P6-export met een notitie, een onderbreking zonder urenverdeling en een te lange naam
-     die op een emoji wordt ingekort, geeft vier meldingen: de verliesmelding met *Lees meer* verdwijnt. De
-     informatie blijft in `warnings`. Voorstel: bundel de exportmeldingen als detailregels in één melding.
-     Gevonden in review ronde 4 van #727 (GPT-6.1-Sol), nagespeeld. Sinds #728 kan ook de melding over een
-     kritiek-drempel in uren erbij komen (eigen project met urendrempel, notitie, onderbreking en vervangen
-     teken: de algemene verliesmelding valt weg; review r6 van #728, nagespeeld). — B
 463. **Het P6 Project-ID van een XER-export kan botsen.** Zonder eigen projectcode maakt de XER-schrijver het
      Project-ID uit de projectnaam (`src/services/xer/xerWriter.ts`, `projectCode`), afgekapt op 40 tekens
      (`P6_ID_MAX_LENGTH`). Twee projecten met dezelfde naam, of met namen die pas na teken 40 verschillen,
@@ -3117,12 +3134,6 @@ en noem het in je rapport of PR-tekst.
      Richting: een werkgrens in beide; in de doelcontrole met de uitkomst 'model' (niet schrijven). Gevonden in #864
      (fixronde 4). — S
 
-1020. **De writer schrijft stil `#0` bij een sleutel die hij niet kent.** `ref()` (`src/services/ifc/ifcWriter.ts:323`)
-     geeft `#${idMap.get(key) || 0}`. Ontbreekt de sleutel, dan staat er een verwijzing naar `#0` in de uitvoer, zonder
-     fout of melding. Gezien bij het lezen van de code (eigen zoektocht van fase 1b); geen geval bekend waarin het nu
-     gebeurt. De merge-writer weigert zo'n verwijzing (`src/services/ifc/foreign/mergeWriter.ts`, stap 9); de gewone
-     writer niet. Richting: een fout in `ref()` als de sleutel ontbreekt. Uit #867 (fase 1b). — S
-
 1021. **VERVOLG: de merge-writer scant de bron bij elke merge opnieuw.** `writeIfcMerge`
      (`src/services/ifc/foreign/mergeWriter.ts:245`) doet `scanStep` en `classify` op `ifcSource.bytes`, want `ifcSource`
      bewaart alleen typed arrays en geen index. CI-meting run 42748742900 (`ubuntu-24.04`, Node 22), eigen planning plus
@@ -3216,13 +3227,10 @@ en noem het in je rapport of PR-tekst.
      met 9 argumenten uit die knownbug zijn opgelost in #867, fixronde 7). Richting: een lege lijst lezen als "geen
      notities" en de pset dan als bronstuk laten staan, of de lege lijst schrijven. Uit #867 (fase 1b, fixronde 7). — B
 
-1108. **Twee fixtures die geen gewone uitvoer van OPS zijn, blijven bewust geweigerd.** Onderzoek in #898:
+1108. **Een fixture die geen gewone uitvoer van OPS is, blijft bewust geweigerd.** Onderzoek in #898:
      - `h7-kalender-oude-writer.ifc` is echte uitvoer van OPS `531940ac` (de naastliggende JSON noemt de
        writercommit). Opgelost: `sourceBandCalendarIds` gebruikt nu `workCalendarSlots`, ook bij de oude indeling
        met de werkweek in slot 5. Zonder bewerking en na hernoemen schrijft hij; heropenen via de app geeft dezelfde planning.
-     - `ifc-arity-oude-writer-merged.ifc` is door IfcOpenShell MergeProjects 0.9.0 herschreven, geen uitvoer van OPS.
-       `check-ifc-legacy-arity.ts` documenteert dat de oude PredefinedType en de verwijzingen in WorkingExceptionIds
-       daar al veranderden. De werktijd heeft geen eenduidige tegenhanger; de merge blijft getypeerd weigeren.
      - `xer-archief-herschreven.ifc` is een met opzet beschadigde fixture (`check-xer-archive-fallback.ts`, kop en
        scenario D): `ByteChunkCount = 1` zonder chunk; manifest en selector staan er nog. De kop noemt OPS. De writers
        van OPS, oud en nieuw, schrijven de telling uit dezelfde verzameling als de chunks, en de gewone route bouwt die
@@ -3230,8 +3238,8 @@ en noem het in je rapport of PR-tekst.
        van #898). Welk programma of welke handeling zo'n bestand in het echt maakt, is niet vastgesteld. De lezer meldt
        de ontbrekende chunk en laat het archief weg; de merge weigert het verlies van het bronmanifest. De lezer blijft
        ongewijzigd.
-     De laatste twee staan met deze redenen in `OWN_MAY_REFUSE`; ze zijn geen voorbeelden van een OPS-versie die zijn
-     eigen uitvoer niet kan opslaan. De weigering blijft veilig; geen toestemming om hun brongegevens weg te schrijven. — B
+     Dit bestand is geen voorbeeld van een OPS-versie die zijn eigen uitvoer niet kan opslaan. De weigering blijft
+     veilig; geen toestemming om zijn brongegevens weg te schrijven. — B
 
 1113. **VERVOLG: een gewone opslag rondt een duur of rest met 17 cijfers af naar 6 decimalen.** Gemeten in #898, zonder
      model, op code waarvan de gewone writer en de open-route gelijk zijn aan main `d456e6e7b`: open
@@ -3622,7 +3630,10 @@ en noem het in je rapport of PR-tekst.
      `review-916-sol/lange-auteur-wand-tweede-sectie-bron.ifc`, SHA-256
      `b824f45f24cd49caa2fb427036062d8da680c35f08434ae16357a303b9e8e482`; de open-proef reconstrueert exact die bytes
      en bewaakt beide flagstanden. Geen uitbreiding van de kopherkenning of wijziging van de tekstlezer. Hoort bij
-     1054/1061; de oorspronkelijke VERVOLG kwam uit de review van #916 (Sol, ronde 3). — B
+     1054/1061; de oorspronkelijke VERVOLG kwam uit de review van #916 (Sol, ronde 3). Sinds ronde 2 van de review
+     van #1451 weigert een herkende oude kop (hoogstens 64 KiB) met zo'n wand ook met de flag uit, als gebouwmodel,
+     zoals main hetzelfde bestand met de wand in de eerste sectie weigert; alleen de niet herkende kop van dit
+     bestand opent nog als op main. — B
 
 1042. **VERVOLG: een mijlpaal met `P2DT0H` krijgt een duur, met `P2D` niet.** `src/services/ifc/ifcReader.ts:1620`
      (`applyTaskTimeRecords`, #871) zet de duur met de dagen erbij opnieuw, nadat de lezer hem voor een mijlpaal op nul
@@ -4306,21 +4317,6 @@ en noem het in je rapport of PR-tekst.
      `tests/browser/baseline-old-day.spec.ts` oefent de Enter-stap bij de baselinedialoog geen bevestigingshandler uit,
      want die dialoog heeft alleen `onCancel` (`BaselineDialog.tsx`); de klik en Escape toetsen wel iets. Opruimwerk,
      geen fout in gedrag. Gevonden door de review van #987 (Sol, ronde 3). — B (review)
-1961. **Een werkvenster kan na opslaan en openen bij een andere toewijzing van dezelfde resource terugkomen.** De
-     writer sleutelt `OPS_Timephased` op `<resource-GlobalId>#<index>`, met de index over alle toewijzingen van de taak,
-     en slaat een toewijzing zonder venster, curvewaarden, werk of bedrag over (`ifcWriter.ts:2238`). De lezer sorteert
-     de records per resource, gooit de index weg en geeft het eerste aanwezige record aan de eerste toewijzing van die
-     resource (`ifcReader.ts:2617` en `:2685`). Proef: een taak met twee toewijzingen aan dezelfde resource, alleen de
-     tweede (inzet 0,5) met venster 2026-03-04 tot 2026-03-05. Het bestand draagt alleen `…#1`; na `readIFC` heeft de
-     eerste toewijzing (inzet 1) het venster en de tweede geen. De rondgangtest zet het venster op de eerste toewijzing
-     (toewijzing `a1` in `check-ifc-roundtrip.ts`) en raakt dit niet. Richting: bij het lezen de index uit de sleutel bewaren en per
-     toewijzing aan de positie in de taak koppelen, zoals de writer hem telt. Gevonden door de review van #1085 (Sol).
-     — B (proef met `writeIFC`/`readIFC`)
-1962. **Werktijden met een datum in `WorkingTimes` leest OPS nog niet.** `buildCalendarFromEntity` (`ifcReader.ts:2267`)
-     laat een `IfcWorkTime` met StartDate of FinishDate buiten de week; alleen als alle werktijden een datum hebben, neemt
-     de lezer het eerste patroon met een datum als gewone week. Een zomer- en winterweek of een losse werkzaterdag uit een
-     ander programma gaat zo verloren of geldt elke week. Staat ook als "(nog)" in `docs/ifc-round-trip.md`. Gezien in de
-     code. — B
 1963. **Corrupte JSON in een OPS-pset valt bij het lezen stil weg, zonder melding.** De lege `catch` in
      `readTaskTypeDefinitions`, `extractSequenceMeta`, `extractStructure` (structuurdefinities en bibliotheekpool),
      `extractResourceMeta`, `extractCalendarLibraryOrigin`, `extractBaselines`, `extractSchedulingProfile` en
@@ -4507,22 +4503,15 @@ en noem het in je rapport of PR-tekst.
      het bestaande hostcontract (`baseVersion`) de toestemming laten dragen, en bij het openen onthouden dat die versie
      een BOM had. Voorwaarde voor standaard aan. — B
 
-2203. **VERVOLG (#804, de bewaking van Ctrl+S en Automatisch opslaan): de eerste opslag na openen leest het eigen bestand
-     nog drie keer, een opslag zonder bekende versie twee keer.** Sinds PR #1194 vervalt de doelscan als op het eigen pad of
-     de eigen handle de versie staat die het tabblad zelf schreef (`origin: 'written'`, `writtenKnownTarget` in
+2203. **VERVOLG (#804, de bewaking van Ctrl+S en Automatisch opslaan): een opslag zonder bekende versie leest het eigen
+     bestand nog twee keer.** Een zelf geschreven versie (`origin: 'written'`) en sinds vlaggen-aan-snel ook de eerste
+     opslag na openen (`origin: 'opened'`, een bron zonder vreemd deel waarvoor openen bewees wat de doelscan eist,
+     `ifcSource.singleValidStep`) slaan de doelscan over (`verifiedKnownTarget` in
      `src/state/knownTargetGuard.ts`): dan blijven de broncontrole en één lezing met de vergelijking, als laatste stap
-     vóór het schrijven. De eerste opslag na openen (`origin: 'opened'`) en een tabblad dat zijn versie niet kent (`null`:
-     na crashherstel, een mislukte schrijfactie, laden in hetzelfde tabblad) houden bewust de volgorde van main: de
-     doelscan als stroom (modelscan en indeling) en, alleen met een bekende versie, daarna de toets: drie lezingen na
-     openen, twee zonder bekende versie. "Eén lezing" bij een zelf geschreven versie geldt voor de vergelijking van het
-     eigen doel; een bronkenmerk zonder browserhandle (uit herstel) kan in de broncontrole zelf nog een lezing vragen.
-     De scanner van openen neemt meer aan dan de doelscan (twee datasecties, proef 2203 C in `check-bewaakte-opslag.ts`),
-     en de toets moet de laatste lezing blijven (review
-     Sol, ronde 1 van #1194). Ook een zelf geschreven versie die niet meer op het doel staat, krijgt die route van main.
-     Gemeten in Node 24 op aia09-mp50: zie de PR voor de getallen per opslag. In de app (Tauri-IPC, WebKit, `getFile()`,
-     een netwerkschijf, de Worker) niet gemeten. Richting: de scan bij openen in de achtergrond op `ifcSource.bytes`
-     laten draaien en de uitkomst bij de vingerafdruk bewaren, met een laatste toets vóór het schrijven. — B (gemeten in
-     Node, meetlogs `doelscan-logs/` van #1194)
+     vóór het schrijven. Een tabblad dat zijn versie niet kent (`null`: na crashherstel, een mislukte schrijfactie, laden
+     in hetzelfde tabblad) en een bron zonder dat oordeel houden de volgorde van main: de doelscan als stroom (modelscan en
+     indeling), twee lezingen. Richting: de bron uit herstel bij het herladen hetzelfde bewijs laten meekrijgen. — B
+     (gemeten in Node, meetlogs `doelscan-logs/` van #1194)
 
 2206. **VERVOLG (#804, de bewaking van Ctrl+S en Automatisch opslaan in de browser): een aanraking tijdens het lezen van
      de eigen handle kan een onterechte weigering geven.** `knownTargetContentOfHandle` in
@@ -4620,17 +4609,6 @@ en noem het in je rapport of PR-tekst.
      `uitvoer-controle` (dubbele naam): de writer nummert eigen sleutels op hun plek in de lijst. Zonder die weigering
      schreef de merge twee properties met dezelfde naam (review 1 van #1181). Een ongebruikte sleutel slaat zo'n naam wel
      over. Gemeten in `check-ifc-foreign-ongebruikte-sleutels.ts` (blokken "grens" en "review 1, vangnet"). — B
-
-2257. **Een bestaand IFC met twee identiteiten of twee ouders komt via Openen met het conflict in de store.** Gemeld in
-     de review van #1183 ronde 4 (GPT-6.2-Sol), als route in de app, met een synthetisch beschadigd eigen IFC. Twee
-     gevallen. (1) Twee verschillende `IFCTASK`-records met dezelfde GlobalId: Openen houdt beide taken, want de interne
-     id's zijn al uniek en `ensureUniqueImportIds` (`src/services/importNormalize.ts`) kijkt niet naar `ifcGlobalIds`.
-     Opslaan als IFC geeft de tweede taak stil een andere GlobalId; `writeIfcx` weigert met `inconsistent` en noemt
-     beide taken en de GlobalId. (2) Eén kind in de kinderlijsten van twee `IFCRELNESTS`: Openen houdt beide lijsten en
-     zet de laatst gelezen ouder in `parentId` (`extractNesting` in `src/services/ifc/ifcReader.ts`). Opslaan als IFC
-     bewaart beide lijsten; `writeIfcx` weigert met `inconsistent` en noemt het kind en beide ouders. Geen gewone
-     schermbewerking maakt deze toestand. Niet opgelost in #1183 (besluit van Trias bij fixronde 4). Voorstel: bij
-     Openen het conflict melden en laten rechtzetten, voor STEP en IFCX gelijk. — B
 
 2223. **IFCX: de vastgepinde schema's van IFC5-development en hun eigen voorbeeld Hello Wall spreken elkaar tegen.**
      Open Planner Studio schrijft in de kop `ifcxVersion: "ifcx_alpha"` en `dataVersion: "1.0.0"`, en kale UUID's als
@@ -4917,12 +4895,6 @@ en noem het in je rapport of PR-tekst.
       voor. Proef uit de review van #1240: een uitzondering die op 12 januari 2000 eindigt, eindigde na heropenen op 8
       januari 2000; met de grens van 3660 datums hoort daar de begindatum 1 januari 1990 bij. — B
 
-2344. **Een lege WBS-rij uit P6 XML komt bij de volgende P6 XML-export terug als activiteit.**
-      `readP6XmlProject` (`src/services/p6/p6xmlReader.ts`) maakt van elke `<WBS>` een taak zonder `isSummary`, en een
-      `<WBS>` zonder kinderen houdt lege `childIds`. `writeP6XMLWithReport` schrijft een taak waarvoor `isLeafTask` waar
-      is als `<Activity>`, dus zo'n rij gaat bij de volgende export als activiteit en verliest haar WBS-identiteit. De
-      XER-lezer zet `isSummary` wel (`xerReader.ts`). Gelezen in de code. Issue #1242. — B
-
 2345. **Twee werkende uitzonderingen op één datum: in P6 XML wint de laatste, ook zonder eigen blokken.**
       `holidayOrExceptionsNode` (`src/services/p6/p6xmlWriter.ts`) zet per datum één element in een kaart; een latere
       werkende uitzondering zonder eigen blokken overschrijft daar een eerdere met blokken, met haar terugvalblokken: die
@@ -5032,6 +5004,39 @@ en noem het in je rapport of PR-tekst.
       document met een vreemd deel; een gewone planning gaat ook bij de kaart *IFC* zonder opties via `saveDataDialog`.
       Gereproduceerd door de review van #1428, rondes 1 en 2. Richting: dezelfde doelbescherming als Opslaan als. — B
 
+2813. **De merge weigert een planning van een ander pakket waarin een taak aan een OPS 0.1-history hangt, zodra een andere taak
+      wijzigt.** `prepareIfcWrite` (`foreign/mergeWriter.ts`) gooit `merge-needs-phase2` `niet-gedragen` op die taak
+      (`recordedFields`): de writer schrijft haar als eigen OPS-taak met alle rekenvelden, terwijl (b) in `planRestores`
+      (`lossCheck.ts`) de lege `IfcTaskTime`-slots van de bron terugzet. Gezien met de opzet van review 13 van #1451 (Bonsai,
+      #108 op een OPS 0.1-history, #104 hernoemd), ook zonder backslash-tekst en met een OPS-kop; zonder die history slaagt het.
+      Geen echte OPS-versie schreef zo'n bestand. Het blijft een getypeerde weigering, geen verlies. — B
+
+2917. **Een nieuw eigen veld met de naam van een vreemd lid in een `OPS_CustomFields`-pset van een taak weigert de merge.**
+      Zet in de showcase `showcase-appartementencomplex.ifc` een vreemde `IFCPROPERTYSINGLEVALUE('VendorVeld',…)` in de
+      pset `OPS_CustomFields` van een taak (#1588), open met de flag `ifcForeignContent` aan, maak een eigen veld
+      `VendorVeld` en sla op: `prepareIfcWrite` weigert met `uitvoer-controle: wijzigingslijst: #9002 vervalt, maar geen
+      verwijderd stuk laat het vervallen`. Bij een vreemd lid in het template (`IFCPROPERTYSETTEMPLATE`) laat dezelfde
+      bewerking het lid wel vervallen (`check-ifc-foreign-preserve.ts`, "de planner maakt een veld met de naam van een
+      vreemd lid"). Op main (`c19a6f8bd`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen (fixronde 1 van
+      #1641). — B
+
+2920. **Een vreemd `IfcProject` vóór het eigen project met een `OPS_ProjectSettings` eraan: de planner leest die pset en
+      Opslaan weigert met `meer-projecten`.**
+      Zet in `public/examples/03-kantoorgebouw-zuidas.ifc` (zonder `CreatedAt`/`ModifiedAt` in de eigen pset) vóór `#13` een
+      `IFCPROJECT('0Ander0project00000000',$,'Unrelated title',…)` met een `OPS_ProjectSettings` (`CreatedAt` 2001) via een
+      `IFCRELDEFINESBYPROPERTIES` aan dat project, open met de flag `ifcForeignContent` aan, hernoem het project en sla op:
+      lezer en classificatie nemen het eerste `IfcProject` als eigenaar, het document toont `CreatedAt` 2001 uit het vreemde
+      project, en `prepareIfcWrite` weigert met `merge-needs-phase2: meer-projecten (1)`. Zonder de pset aan het vreemde
+      project slaagt dezelfde stap. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
+
+2921. **Een eigen `OPS_SchedulingProfile` met verkorte JSON in een bestand met vreemde inhoud: het profiel wijzigen of
+      wissen weigert de merge.**
+      Hang in `public/examples/03-kantoorgebouw-zuidas.ifc` met een losse vreemde pset een eigen `OPS_SchedulingProfile` met
+      `'{"baseId":"p6","id":"p6"}'` (owner history `#6`) aan werkplan `#47`, open met de flag `ifcForeignContent` aan, zet een
+      ander rekenprofiel of wis het en sla op: `prepareIfcWrite` weigert met `merge-needs-phase2: niet-gedragen`. Hernoemen
+      slaagt, en met het profiel in de vorm die de writer schrijft slaagt ook wijzigen en wissen. Geen bekende OPS-versie
+      schrijft de verkorte vorm. Op main (`6572625`) en op #1641 gelijk, gemeten met dezelfde proef op beide bomen. — B
+
 ## Rondleiding, Help en extensie-gidsen
 
 493. **Cursief binnen vet toont losse sterretjes in de Help.** In "Een MCP-client koppelen" (en) staat
@@ -5050,12 +5055,6 @@ en noem het in je rapport of PR-tekst.
      (`src/hooks/useSettingsBootstrap.ts:84-85`). Richting: noem beide waarden,
      of schrijf dat de vlag niet waar is. Alleen commentaar; het gedrag klopt.
      Vastgesteld bij de onafhankelijke broncontrole van PR #698. — B
-
-1712. **De tutorial over resources noemt mogelijk nog de oude plek van *Taaktypes gebruiken*.**
-      Sinds #942 staat die instelling in de groep *Planning* (Engels: *Scheduling*) van de
-      app-instellingen. De stapscript-test (`tests/browser/tutorials/tut-5.ts`, stap `werkregel`) is
-      bijgewerkt, maar de tekst van tutorial 5 staat in de tutorials-extensie, buiten deze repo, en is
-      niet nagelopen. Richting: de tekst daar controleren op "tabblad Planning" / "Planning tab". — S
 
 1880. **VERVOLG (#992): de Spaanse Help noemt de nieuwe keuze Bolivia nog niet.** Het aanwezige Spaanse
       artikel `public/docs/es/howto-feestdagen-genereren.md` toont de oude landenlijst. De Help kiest dit
@@ -5277,7 +5276,9 @@ en noem het in je rapport of PR-tekst.
      `tests/planning/fixtures/projectnaam-in-settings/` met een externe pset aan het project: de tekstlezer neemt de
      projectnaam uit `IfcProject`, de bytes-route uit `OPS_ProjectSettings`; (3) dezelfde woning met de naam gelijk en
      een andere `ProjectDescription` in `OPS_ProjectSettings`; (4) het voorbeeld met een tweede `OPS_ProjectSettings` aan
-     een vreemde pset: de tekstlezer leest haar `CreatedAt`, de bytes-lezer niet. De HTTP-API gebruikt alleen de
+     een vreemde pset: de tekstlezer leest haar `CreatedAt`, de bytes-lezer niet; (5) een registerpset van het project of het
+     live-schema aan een ander object, of een tweede met dezelfde naam (blokkerende PR F): de bytes-lezer leest alleen de
+     pset die `readRegisterPset` kiest, de tekstlezer elke pset met die naam. De HTTP-API gebruikt alleen de
      tekstroute, dus daar speelt dit niet; een latere terugval naar de bytes-route in de API moet er wel rekening mee
      houden. Richting: de lezing van de bytes-route en de tekstlezer voor bestanden met vreemde inhoud gelijktrekken.
      Review van #1184 ronde 4, 5 en 6 (GPT-6.2-Sol, xhigh). — B
@@ -5659,6 +5660,13 @@ en noem het in je rapport of PR-tekst.
      het weggehaalde commentaar bij die functie. — S
 
 ## Tests
+
+2908. **`check-tabblad-schijfversie.ts` kan in één tijdzone rood worden op de tik na Ctrl+S.**
+     Het geval "vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na
+     Ctrl+S leest de volgende Ctrl+S het doel niet" telde in CI één doellezing (`1 !== 0`), alleen in
+     `TZ Pacific/Midway`; de andere vier zones en de run zonder zone waren groen. Run 47679520417, job
+     146177062590 (#1561 op 9f7cdc205, die dit pad niet raakt); de herhaalde job in dezelfde run was groen.
+     Vermoedelijk haalt een trage runner de tik-grens niet. Oorzaak niet vastgesteld. — S
 
 720. **Ook een wijziging aan een ander scenario in `table-editor.spec.ts` start de taakselectiemeting.**
      De workflow filtert op het hele testbestand en meet vervolgens één toetsenroute. Vervolg: beperk
@@ -6373,6 +6381,13 @@ en noem het in je rapport of PR-tekst.
      alleen de projectnaam gewijzigd; het id bleef gelijk en beide bibliotheekvelden vielen weg. Verwant aan 127 (de
      IFC-tab). Voorstel: de binding bij hetzelfde project-id behouden, zoals de andere bronvelden. — B
 
+2813. **Geen test raakt de relatietoets van `selectionMismatch`.**
+     In `selectionMismatch` (`src/services/ifc/foreign/ifcBytesRoute.ts`) mag elke relatie die de lezer las alleen
+     een relatie uit de keuze van de scanner zijn; anders valt het openen terug (`'relaties'`). Een mutatie die die
+     toets weghaalt, blijft groen in `check-ifc-lees-voor-scan`, `check-ifc-foreign-open` en `check-ifc-globalid`
+     (mutatieproef bij #1540, addendum 9; de vorige vorm van de toets niet apart geprobeerd). Voorstel: een bestand
+     waarin de lezer een `IfcRelSequence` leest die de scanner niet kiest, in `check-ifc-lees-voor-scan`. — B
+
 ## Wensen en open taken (geen bug)
 
 45. **Extensie-API**: extensies kunnen geen relatie of kalender gericht wijzigen.
@@ -6826,12 +6841,6 @@ en noem het in je rapport of PR-tekst.
      app zelf gecontroleerd en in orde. Voorstel: vergelijk in dezelfde route `fill` en `stroke` van de balken op het
      papier, en voeg die twee routes toe. — B
 
-1354. **VERVOLG: de exportknop heeft op de twee rapportschermen een andere naam.** Bij de Gantt-afdruk heet hij
-     "PDF exporteren" (`report.json` › `studio.export.button`), bij de andere rapporttypen "Exporteer PDF"
-     (`report.json` › `exportPDF`, `src/components/panels/ReportPanel.tsx`). In het Engels zijn ze gelijk
-     ("Export PDF"). Gezien bij het weghalen van de flag `reportRedesign` (#817).
-     Voorstel: één tekst voor beide knoppen. — S
-
 1356. **VERVOLG: browserdekking van het Resourcediagram en van bedrijfsnaam en legenda in de PDF is weg.** Met
      `tests/browser/resource-gantt-report.spec.ts` (#893) verdwenen de controles op wat *Taken zonder resource
      meenemen* en *Groeperen op resourcetype* met de rijen doen, en op de melding bij weggevallen toewijzingskolommen
@@ -6937,14 +6946,6 @@ en noem het in je rapport of PR-tekst.
      float en haar opvolgers (`progress-update` §5); zo vond hij de FNLT wel (run 3 en 4). Voorstel: `deadline` en
      `constraint` in de rij van het overzicht of van het kritieke pad. Besluit orkestrator: dit nummer, in #836; het
      is een gedragswijziging in een tool, geen tekst. — B
-
-1004. **VERVOLG: bij `te_groot` op de voortgangsskill wijst de uitweg niet naar die skill.** Is `part: "progress-update"`
-     te groot voor de SuperCloud-limiet, dan adviseert de melding in `src/services/mcp/siteAppTools.ts:125` hetzelfde
-     part opnieuw, en de enige download-URL is die van de opbouwgids. `part: "guide"` past wel, maar bevat geen
-     voortgangsregels. De test (`tests/mcp/cases-site-app-tools.ts:295`) controleert bij een te grote voortgangsskill
-     alleen de opbouwroute. Nagespeeld met een voortgangsskill van 40.000 tekens. Met de huidige bestanden (±2.800
-     tekens) gebeurt dit niet. Voorstel: noem ook de publieke URL van `skills/progress-update/SKILL.md` en test de
-     uitweg vanuit dat part. Uit de eindreview van #836 (GPT-6.1-Sol, xhigh, BEVESTIGD, VERVOLG). — B
 
 953. **VERVOLG: een externe opvolger kan de naam achter een balk bedekken.** `drawTaskBars` tekent de externe
      ghost-balken (`drawExternalGhosts`) ná de balk en zijn naam (`src/engine/renderer/GanttRenderer.ts`, de lus in
@@ -7053,13 +7054,6 @@ en noem het in je rapport of PR-tekst.
       Enter vasthouden werkt wel, door toetsherhaling. De tekst is door Ethan goedgekeurd en blijft staan; een andere
       tekst (bijv. "klik 5 seconden snel achter elkaar") ligt bij wrakko. Uit de review van #879, Opus, BEVESTIGD. — B
 
-
-1450. **VERVOLG: sorteren op een activiteitscode volgt de waardevolgorde niet, groeperen wel.** Sorteren gebruikt de
-      gewone veldresolver (`src/engine/view/filterEval.ts`, geeft het waarde-id terug) en vergelijkt dus op id;
-      alleen de groepsbanden gebruiken de plek van de waarde in het type (`src/engine/view/visibleRows.ts`). Na het
-      herordenen van de waarden in Codes & velden (#885) blijft oplopend sorteren dus op id staan. Gedrag bestond al
-      op main. Een eventuele reparatie hoort in de bestaande sorteersleutel, zonder nieuwe cache. Uit de review van
-      #889, Sol, BEVESTIGD. — B
 
 1451. **VERVOLG: browsertests dekken de keuzelijst in het eigenschappenpaneel en in de tabel niet.** De planningscheck
       `check-code-value-volgorde.ts` toetst de veldcatalogus en de kolomdefinitie; het browserblok in
@@ -7184,12 +7178,12 @@ en noem het in je rapport of PR-tekst.
      heeft. — B
 
 
-1721. **VERVOLG (#949, controle 7g in `verify:docs`): ze verwart verboden woorden met verboden releasegedrag.**
-     `scripts/verify-docs.ts` keurt elke `14:00` of `deadline` buiten de reparatieskill af, en stelt de hele
-     reparatieskill ervan vrij. Gedraaid in het geheugen: `De release heeft geen deadline.` wordt afgekeurd; een
-     toelichting in de releaseskill dat de reparatie om 14:00 stopt wordt afgekeurd; `Om 14:00 stopt ook de release`
-     in de reparatieskill wordt geaccepteerd. Richting: de controle en de uitzondering beperken tot de bedoelde
-     afspraken, niet tot een heel bestand. Gevonden door de review van #949 (Sol, ronde 2). — B
+1721. **VERVOLG (#949, controle 7g in `verify:docs`): een juiste beschrijving van de maandagrelease kan worden afgekeurd.**
+     `De release draait door zonder deadline.` is inhoudelijk juist, maar `scripts/lib/release-docs-check.ts`
+     keurt die zin af. De letterlijke uitzondering accepteert bijvoorbeeld `De release heeft geen deadline.`
+     Reproduceer door de eerste zin in een gecontroleerd releasedocument te zetten en `npm run verify:docs`
+     te draaien. Richting: deze juiste bewoording accepteren zonder een vaste release-eindtijd toe te staan.
+     Gevonden door de review van #949 (Sol, ronde 2); reproductie bijgewerkt in #1065. — B
 
 1722. **VERVOLG (#949, `ci.yml`): de cron op vrijdag 22:00 is overbodig naast de avondrun.** `.github/workflows/ci.yml`
      heeft `cron: '0 22 * * 5'` (`timezone: Europe/Amsterdam`); sinds 2026-11-06 start de geplande Trias-taak elke
@@ -7661,23 +7655,6 @@ en noem het in je rapport of PR-tekst.
      `objectType` in `openaec::planning::activity` komt; dan schrijft `projection.ts` de naam uit de werksoort van de taak.
      Gezien bij het bouwen van F3-3 (`src/services/ifc/ifcx/fields/`). — S
 
-2350. **Voorwaarde vóór "IFCX standaard aan": opslaan als IFCX hoogstens vier keer IFC en hoogstens 4 s bij 10.000 taken.**
-     Besluit van de technisch eigenaar (#1183, ronde 7b), letterlijk: "De grens van vier op openen blijft hard. Opslaan
-     als IFCX wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen. "Opslaan als IFCX hoogstens vier keer
-     IFC en hoogstens 4 s bij 10.000 taken, zonder dat de app blokkeert" wordt een harde voorwaarde in knownbug 2350
-     voor standaard aan, met het snelheidswerk als eigen stap na vrijdag, met eigen meting. Weg 4 niet: de
-     zelfcontrole blijft in de opslag zolang F3-2 en F3-3 niet af zijn. Automatisch opslaan volgt dezelfde gemelde
-     verhouding; geen stapeling blijft hard." `tests/planning/check-ifcx-meting.ts` toetst openen als IFCX hard
-     (hoogstens vier keer openen als IFC, mediaan van vijf, volgorde om en om, in de alleenloop van de planningspool) en
-     meldt opslaan als IFCX met de regel `IFCX-verhouding opslaan: …` en de uitsplitsing per stap (`IFCX-stap opslaan,
-     …`). De meting van nu: in de CI 8,14 (715 tegen 5.822 ms, `27ea25c32`), op aia09-mp50 8,4 tot 9,0. De opbouw: met R5
-     doet opslaan drie STEP-rondgangen (een lezing van de invoer, het eigen bestand van de canonieke planning, en de
-     zelfcontrole met de publieke lezer); één rondgang kost al ongeveer twee keer opslaan als IFC. Richting voor de
-     eigen stap: de schrijver schrijft eerst het eigen bestand van zijn ruwe invoer en maakt pas canoniek als de
-     publieke lezer het weigert (twee rondgangen in het gewone geval), en de rondgang zelf sneller. De marge op openen
-     verschilt per runner: openen als IFC kostte in de CI 502 tot 698 ms; met de noemer van `9894f6236` was de groene
-     3,18 van `23814bad4` ongeveer 4,23. De meetregels staan in het planningsdeel dat de proef draait. — B
-
 2351. **IFCX in de app (F3-4): de lezer geeft de planning na de laadgrens terug, en past de laadgrens zelf niet meer
      toe.** Sinds #1183 ronde 8 (R6) gaan alleen de schrijver en zijn ene STEP-rondgang door de laadgrens
      (`payloadFromImport`, `buildWriteIFCInput`). `readIfcx` geeft de planning terug zoals ze in het bestand staat; bij
@@ -7746,12 +7723,6 @@ en noem het in je rapport of PR-tekst.
      opslagworker helemaal (`ifcxTargetRefusal`). Het venster blijft reageren; de opslag wacht, bij 10.000 taken in de orde
      van seconden (niet gemeten in de app). Het eigen doel met een bekende versie toetst alleen de versie. — B (code), duur S
 
-2366. **In de browser leegt de opslaankiezer een gekozen bestaand bestand vóór elke controle, ook bij een naam die niet
-     bij het formaat past.** Een IFC-document dat met de flag `ifcx` aan in de kiezer een naam op `.ifcx` kiest (via "alle
-     bestanden"), krijgt de melding `ifcx.nameMismatch` en de app schrijft niets; het gekozen bestand heeft de browser dan
-     al leeg gemaakt of aangemaakt. Dat is de grens van main bij elk bestaand doel in die kiezer (knownbug 1899). Een
-     IFCX-document gebruikt de kiezer niet: een nieuw doel krijgt het als download met de naam op het formaat. — B (code)
-
 2372. **Opslaan als over een bestaand eigen IFCX classificeert op desktop dezelfde doelbytes twee keer.** Met beide
      flags aan toetst `placeOnDesktop` het gekozen doel na de kiezer en nog eens na het herstelrecord
      (`src/state/ownFileReplace.ts`). `capturedTargetReaders` deelt de STEP-scan van die vastgelegde bytes, maar de
@@ -7805,9 +7776,10 @@ en noem het in je rapport of PR-tekst.
       archief. — B
 
 2389. **Het bestandstype (IFC of IFCX) kies je alleen in het opslagvenster van de desktop-app.** Alleen
-      `saveDocumentAsOnTurn` op de desktop met de flag `ifcx` biedt twee filters (`typeChoice`, `saveAsFileFilters` in
+      `saveDocumentAsOnTurn` op de desktop biedt twee filters (`typeChoice`, `saveAsFileFilters` in
       `src/state/slices/fileSlice.ts`). Waar het niet kan: (a) de browser: Chromium maakt het gekozen bestand in de
-      opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899, 2366), en een IFCX-document schrijft
+      opslaankiezer al aan of leeg voordat de app iets controleert (knownbug 1899; bij een naam van het andere type schrijft
+      de app daar de planning in het type van het document), en een IFCX-document schrijft
       een nieuw doel daar alleen als download (F3-4); de kiezer biedt dus alleen het type van het document, en omzetten
       kan in de browser niet; (b) een site-host: het opslagvenster van de site heeft geen type; (c) Ctrl+S zonder doel
       (een nieuw document) biedt alleen het type van het document, want Ctrl+S houdt het formaat.
@@ -7833,12 +7805,12 @@ en noem het in je rapport of PR-tekst.
       want een bevestiging geldt één keer (`spendPlanOnlyConfirmation`); (d) de merge van een groot gebouwmodel rekent
       vóór het venster voor niets als de planner IFCX kiest. Na omzetting van een IFC2X3-bron naar IFCX gebruikt een
       latere opslag als IFC het schema uit Projectinstellingen, standaard IFC4X3_ADD2. IFC2X3 is geen schrijfbare keuze.
-      Richting: met de flag `ifcx` het type vóór het rekenen
+      Richting: het type vóór het rekenen
       kennen (bijvoorbeeld de vragen en de merge na het venster), wat de volgorde van main voor hetzelfde type verandert;
       een keuze van de eigenaar. Gevonden bij F3-5. — B (code; (a) tot en met (c) niet in een proef nagespeeld)
 
-2394. **IFCX in de browser: Opslaan als verbreekt de koppeling met het geopende bestand.** Met de experimentele
-      instelling voor IFCX aan opent Chrome of Edge een eigen `.ifcx`-bestand met een schrijfbare verwijzing, en
+2394. **IFCX in de browser: Opslaan als verbreekt de koppeling met het geopende bestand.** Chrome of Edge
+      opent een eigen `.ifcx`-bestand met een schrijfbare verwijzing, en
       Ctrl+S werkt dat bestand bij. Kiest de planner daarna *Opslaan als*, dan downloadt de app een kopie (in
       `fileSlice.ts` gaat een IFCX-document buiten de desktop-app via `saveNewBytesDialog`), en volgens de bouwer van
       de gids vervalt daarmee de schrijfbare koppeling: elke volgende Ctrl+S is weer een download. De uitleg bij die
@@ -7847,8 +7819,7 @@ en noem het in je rapport of PR-tekst.
       opslagdoel. Hoort bij 2389 (de typekeuze en de browser). De keuze van de route is gelezen in de code; het
       vervallen van de koppeling en de melding zijn gemeld en niet nagespeeld in een browser. Gevonden bij de
       herstelronde van de gids voor IFCX (#804, F3-7); de gids beschrijft het gedrag zoals het is. Richting: in de
-      browser het opslagvenster ook voor IFCX gebruiken, of de koppeling met het origineel houden na een download.
-      Vóór de flag `ifcx` standaard aan gaat. — S
+      browser het opslagvenster ook voor IFCX gebruiken, of de koppeling met het origineel houden na een download. — S
 2395. **XER-export: een ingevulde einddatum van het project gaat niet mee en staat niet in de verliesmelding.** Vult
       de planner bij *Projectinstellingen* een einddatum in die na de laatste taak ligt, terwijl *Speling rekenen tot
       de einddatum van het project* uit staat, dan laat de XER-schrijver die datum weg
@@ -7861,18 +7832,17 @@ en noem het in je rapport of PR-tekst.
 
 2396. **Een IFCX-bouwdeel waarvan de klasse alleen via lokale erfenis geldt, ontbreekt in de bronindex.**
       `readIfcxModelSource` leest bijdragen op hun letterlijk opgegeven pad. Het volgt geen `inherits` of
-      `children` om een klasse op een ander pad te bepalen. Vóór de IFCX-flag standaard aan gaat, de samengestelde
-      kindpaden en erfenis over meerdere lagen toetsen, ook bij een cyclus. — S (ontwerpstap fase 4, §6)
+      `children` om een klasse op een ander pad te bepalen. Nog te doen: de samengestelde kindpaden en erfenis
+      over meerdere lagen toetsen, ook bij een cyclus. — S (ontwerpstap fase 4, §6)
 
 2397. **De leestijd en het piekgeheugen voor een groot extern IFCX-model zijn onbekend.** De proef van
-      `readIfcxModelSource` gebruikt kleine bestanden. Meet vóór het standaard aanzetten van IFCX in CI
-      hoeveel tijd en geheugen het hashen, decoderen en indexeren van echte modellen met geometrie kost.
-      De meting onder 2350 gaat over het opslaan van een planning. — S (ontwerpstap fase 4, §4 en §6)
+      `readIfcxModelSource` gebruikt kleine bestanden. Nog te meten in CI: hoeveel tijd en geheugen het
+      hashen, decoderen en indexeren van echte modellen met geometrie kost. — S (ontwerpstap fase 4, §4 en §6)
 
 2404. **Een kring van ouders in een vreemde IFCX-planning kan taken zonder zichtbare wortel opleveren.**
       De import van `openaec::planning::activity.parent` controleert of elke ouder een taak is.
-      Twee taken die elkaar als ouder noemen voldoen daaraan. Vóór de IFCX-flag standaard aan gaat
-      de kring door de laadroute toetsen en bepalen hoe de planner die taken terugvindt. — S
+      Twee taken die elkaar als ouder noemen voldoen daaraan. Nog te doen: de kring door de laadroute
+      toetsen en bepalen hoe de planner die taken terugvindt. — S
 
 2405. **Een ongeldige veldwaarde op een tweede werkplan kan de import van het eerste werkplan weigeren.**
       De IFCX-lezer toetst de bekende velden voordat hij het werkplan kiest. Tel een overgeslagen werkplan
@@ -7887,22 +7857,15 @@ en noem het in je rapport of PR-tekst.
       `leftBehind`, zodat de planner ze vóór de eerste eigen opslag terugziet. — S
 
 2409. **Een ongebruikelijke alias van een IFCX-model kan buiten de bestandsvergelijking vallen.**
-      De app herkent het bronpad en de bestandsidentiteit die het platform teruggeeft. Controleer vóór
-      het standaard aanzetten ook aliassen op volumes zonder betrouwbare bestandsidentiteit en een
-      externe vervanging tussen de laatste controle en het plaatsen. — S (ontwerpstap fase 4, §6)
+      De app herkent het bronpad en de bestandsidentiteit die het platform teruggeeft. Nog niet
+      gecontroleerd: aliassen op volumes zonder betrouwbare bestandsidentiteit en een externe vervanging
+      tussen de laatste controle en het plaatsen. — S (ontwerpstap fase 4, §6)
 
 2410. **Bij opnieuw kiezen van een open IFCX-planning toont het tabblad de vorige modelcontrole.**
       De app controleert het buurmodel opnieuw. Als dezelfde versie van de planning al open is, activeert
       ze het bestaande tabblad en vervalt de nieuwe controle. Een inmiddels gewijzigd model wordt pas
       zichtbaar na sluiten en heropenen. Leg bij stuk 5 vast hoe de modelcontrole op het open tabblad
       wordt ververst met behoud van de onopgeslagen planning. Gevolgd in de code bij de review. — S
-
-2411. **Chromium kan een IFCX-model leegmaken als het als doel voor een ander document wordt gekozen.**
-      Kiest de planner bij *Opslaan als* via *Alle bestanden* een bestaand IFCX-model, dan kapt de
-      browser het bestand af voordat de app de handle krijgt en het doel kan weigeren. Dezelfde grens
-      als bij 1899 en 2366 geldt ook voor een model van een ander. Gevolgd in de code, niet gemeten in
-      de browser. Vóór de flag `ifcx` standaard aan gaat: een kiezer die het bestand intact laat, of
-      een bevestiging vóór de kiezer. — S
 
 2415. **Een hoofdtaak met een lege vroege eindtijd kan na openen tot het einde van haar kinderen lopen.**
       In een variant van `precieze-taken.ifcx` heeft Pakket 0 een vroege start van 07:00, een geplande start
@@ -7925,9 +7888,8 @@ en noem het in je rapport of PR-tekst.
       een STEP-kopie van de planning. Die kopie bevat de modelverwijzing en de bouwdeelkoppelingen niet, en de
       app meldt dat niet (de backupknop zegt *Backup gemaakt*). De IFCX-planning zelf en het model blijven
       ongewijzigd. *Exporteren → IFC*, met en zonder bibliotheekbestand, meldt het verlies; de tool
-      `planner_export_ifc` meldt het in haar antwoord zolang de flag `ifcx` aan staat. Zet de planner de
-      flag uit terwijl zo'n planning nog open is, dan ontbreken de koppelingen in de STEP-export en
-      ontbreekt ook die melding. Nog na te gaan: *Toepassen* in het IFC-paneel op zo'n planning. Vóór de flag `ifcx` standaard aan gaat: de backup van zo'n planning als IFCX schrijven en één
+      `planner_export_ifc` meldt het in haar antwoord. Nog na te gaan: *Toepassen* in het IFC-paneel op zo'n
+      planning. Richting: de backup van zo'n planning als IFCX schrijven en één
       plek kiezen waar elke STEP-kopie van zo'n document langs moet (`buildWriteIFCInput`). Neem daarbij het
       heropenen mee: een IFCX-backup staat in de backupmap en niet naast het model, dus de zoekactie naar het
       buurmodel vindt het model daar niet. Gevolgd in de code bij de review van #1320, ronde 3 en 4. — S
@@ -7939,19 +7901,19 @@ en noem het in je rapport of PR-tekst.
       overbodige vraag. Gevolgd in de code bij de review van #1324, ronde 1. Richting: het gekozen doel
       en de documentidentiteit vóór de vraag toetsen en de laatste controle vlak vóór plaatsing houden. — S
 
-2424. **Valt de app uit tussen de opslag van een IFCX-planning en de vernieuwde herstelset, dan kan crashherstel de oudere stand aanbieden.**
-      Op de desktop schrijft *Opslaan* eerst het planningsbestand en vraagt daarna een actuele
-      herstelronde. Stopt het hele proces daartussen en ligt er al een herstelset van versie 6, dan laadt
-      de app na herstart die oudere stand, zonder haar te vergelijken met de nieuwere planning op het
-      schrijfdoel. Het opgeslagen bestand zelf is goed. Gevolgd in de code bij de review van #1325,
-      ronde 1; de proef onderbreekt vóór de manifestwrite en niet erna. Vóór de flag `ifcx` standaard
-      aan gaat: bij herstel de herstelde stand vergelijken met het schrijfdoel, met een proef die na de
-      plaatsing onderbreekt. — S
-
 2425. **Een vreemd IFCX-taakpad in de vorm van een eigen tekstpad kan de eerste opslag blokkeren.**
       Met het pad `t-0061` voor de eerste taak in `uitbreidingen.ifcx` opent de planning. Bij
       opslaan leest de eigen lezer uit dat pad een andere GlobalId dan de vreemde lezer eraan gaf.
       De zelfcontrole weigert de kopie. Gezien via Openen en Opslaan met de schakelaar IFCX aan. — B
+
+2931. **In de browser kan herstel na een uitval vlak na Ctrl+S een oudere IFCX-planning aanbieden.**
+      Op de desktop legt de opslag vóór het plaatsen in het herstelmanifest vast welke bytes komen
+      (`markSaveBeforePlacement`, knownbug 2424), en herstel laat de oudere stand dan weg. In de browser gebeurt dat
+      niet: een IFCX-planning met een handle uit Recent (`ifcx.targetRecentId`) krijgt na herstel haar handle terug en
+      kan de stand van vóór de opslag tonen. Ctrl+S weigert daar wel, omdat de bekende versie van het doel niet meer
+      klopt. Een gewone planning krijgt in de browser na herstel geen handle terug. Afgeleid uit `payloadFromInput` en
+      `readRecoveryDocument` bij de fix van 2424, niet nagespeeld in een browser. Voorstel: hetzelfde merkteken in het
+      webmanifest van IndexedDB. — S
 
 2426. **Na verwijderen van de eerste van twee taken met dezelfde UUID kan de IFCX-kopie worden geweigerd.**
       Open `planningsimport/gevel.ifcx`, verwijder Metselen en sla op. Afwerken heeft een pad met
@@ -7972,13 +7934,6 @@ en noem het in je rapport of PR-tekst.
       `src/services/fileAccess/ownFileReplace.ts` niet mee. Vóór de flag `ifcForeignContent` standaard aan gaat
       moet ook Automatisch opslaan de inhoud na het opzijzetten opnieuw toetsen. — B
 
-2431. **Zet de planner de flag `ifcx` uit terwijl een ronde van Automatisch opslaan wacht, dan kan die ronde nog één keer IFCX schrijven.**
-      Een al gekozen ronde gebruikt de flag van het moment waarop ze begon. Wacht ze nog op schrijfrecht
-      of op haar beurt, en is de planning ongewijzigd met hetzelfde schrijfdoel, dan schrijft ze de
-      IFCX-planning nog één keer met de verwijzingen. Gevolgd in de code bij de review van #1325, ronde 3.
-      Vóór de flag `ifcx` standaard aan gaat: de actuele flag ook vlak vóór de plaatsing toetsen, met een
-      wachtende ronde als proef. — S
-
 2432. **Vervangt een extensie het document terwijl de automatische IFC-vraag openstaat, dan blijft de oude vraag staan.**
       Een extensie kan via `api.data.loadProject` de inhoud van het actieve tabblad vervangen terwijl
       Automatisch opslaan op een antwoord wacht. De vraag blijft zichtbaar voor het oude bestand, en een
@@ -7996,10 +7951,79 @@ en noem het in je rapport of PR-tekst.
 
 2448. **Na het wissen in een eigen bestand met model blijft de dubbele `IfcApplication` OPS staan als de bewaarde OPS-applicatie in de bron de letterlijke tekstmarker `'0.1'` heeft.**
       In een bestand van een oude versie (zoals `tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc`) staat de
-      bewaarde OPS-applicatie met `Version '0.1'`. Die marker is geen releaseversie maar de tekstcodering van de schrijver:
-      `'0.1'` leest de lezer als letterlijke tekst, `'0.2'` als STEP-escaped tekst (`ifcPsets.ts`, `stepScanner.ts`,
-      `ifcReader.ts`). Hergebruik van dat record zou de nieuwe owner history op letterlijke tekst zetten terwijl de writer
-      escaped schrijft, dus de merge schrijft eigen `'0.2'`-records en het bestand houdt twee `ApplicationIdentifier 'OPS'`
+      bewaarde OPS-applicatie met `Version '0.1'`. Die marker was de tekstcodering van de schrijver; sinds fixronde 14 van
+      #1451 leest elke lezer alle tekst als gewone STEP, maar de merge hergebruikt alleen een applicatie met
+      `OPS_APP_VERSION` (`mergeWriter.ts`, het zoeken naar een dubbele applicatie). Een oudere app leest een `'0.1'`-record
+      nog letterlijk; daarom schrijft de merge eigen `'0.2'`-records en houdt het bestand twee `ApplicationIdentifier 'OPS'`
       (IfcOpenShell meldt daarop UR1/UR2). Bevestigd in de proef `check-ifc-foreign-verwijderen.ts`: een taak hernoemd naar
       `Café` slaat als escape goed op en leest goed terug, en de uitvoer telt twee OPS-records. Richting: de oude letterlijke
       tekst en haar marker samen migreren naar `'0.2'`. — B
+2904. **Na een bewerking verdwijnt STEP-commentaar dat in een planningsstuk van een bestand met model staat.**
+      `tests/fixtures/ifc-foreign/crlf-commentaar.ifc` heeft vijftien commentaren; na het wijzigen van de
+      projectbeschrijving of het hernoemen van een taak staan er nog zeven in de uitvoer. Het commentaar vóór een taak
+      hoort bij het stuk van die taak, en de merge vervangt planningsstukken (klasse P) helemaal door de writer-uitvoer
+      (`mergeIdPlan` in `mergeWriter.ts`). Op main (`8ad76dcf1`) en op #1513 is de uitkomst gelijk (15 → 7), gemeten met
+      dezelfde proef op beide bomen. Richting: commentaar buiten de tokens van een P-stuk meenemen naar de nieuwe regel. — B
+
+2906. **Een eigen toewijzingsrelatie met een ongeldig GlobalId weigert elke opslag op de merge-route (`niet-gedragen`).**
+      Een `IFCRELASSIGNSTOPROCESS` met OPS als programma in de eigenaarsgeschiedenis en een GlobalId van 23 tekens
+      (`'0Rv1620TrailingTilers01'`) krijgt bij opslaan van de writer een nieuw GlobalId. `ownAuxGuid` in `lossCheck.ts`
+      laat die wissel alleen door als beide tokens geldige GUID's van 22 tekens zijn, dus de verliescontrole weigert, ook
+      na een wijziging van een andere taak. Gezien met een proef op main `9c2361ca9` en op #1622; OPS schrijft zelf geen
+      ongeldig GlobalId, het komt alleen uit een met de hand bewerkt bestand. Richting: een eigen hulpstuk met een
+      ongeldig GlobalId telt als stuk zonder vast id, of het bestand weigert al bij openen met een duidelijke reden. — B
+
+2907. **Toewijzingsrelaties van een ander programma met dezelfde resource twee keer bij een taak: na een gewijzigde lijst weigert de merge met `niet-eenduidig`.**
+      Bron: `eigen-plus-model.ifc` met op het dak #146 (Carpenters) en #9004 (Tilers) met de eigenaarsgeschiedenis van
+      CorpusModel, en de bewaarde gemengde #9001 (Carpenters met Wand B). Ongewijzigd schrijft de merge (#1622); verandert
+      er iets aan de toewijzingen van het dak, dan weigert `foreignRelations` in `mergeWriter.ts` met "staat bij IFCTASK #65
+      in meer dan één toewijzing, en welke de planner wijzigde, is niet vast te stellen". `assignmentOrigin` telt per paar
+      taak–resource en kent de binding per id uit de planning bij openen niet, die `departures.ts` wel gebruikt. Gezien met
+      de vaste fuzz van `check-resource-volgorde.ts` (seed 804) met deze bron erbij: 6 van de 12 reeksen. Richting: de
+      vreemde relaties hun leden laten nemen op identiteit (`source.opened`), zoals het vertrek per voorkomen. — B
+
+2912. **`mijlpalenreeks.spec.ts:20` hapert op Shift-klik na F2 en Esc.** Stap 115 verwacht na Esc en een Shift-klik op
+      `Fundering` de selectie `Fundering` + `Keuring wapening`, maar krijgt soms alleen `Fundering`: het Shift-beginpunt
+      ging verloren (zelfde route als 1875). Op `1b795fc2e` rood in browserrun 47736732205 (twee pogingen) en groen in
+      47744196129 op dezelfde commit; groen op `b792ed7bb` (47730866265, 47741694979) en op main (vrijdagrun 47425438230).
+      De code onder de test is in die commits gelijk: een nieuw project zonder gedragen JSON, waar de markering meteen
+      stopt. Gezien in de zesde pas van ronde 3 van #1451. — S
+
+2915. **Een kopie die tijdens de vervanging van haar bronbestand ontstaat, krijgt haar bron niet apart bewaard.** De
+      opslag van het origineel (Ctrl+S, Opslaan als, Automatisch opslaan) toetst de documenten die het bestand alleen als
+      bron noemen voor het laatst na de eerste herstelronde (`stopBeforeWrite` met `securesSources`, browser vlak vóór
+      `close()`). Dupliceert de planner het origineel daarna, terwijl de desktop het bestand nog plaatst, dan noemt het
+      herstel de nieuwe kopie zonder bewaarde bron; een crash vóór de volgende herstelronde laat die kopie zonder bron
+      terugkomen (`sourceMissing`, Opslaan als zonder model). De laatste synchrone toets (`refuseBeforePlace`) kan geen
+      herstelronde laten lopen. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
+2916. **Op de desktop krijgt een herstelde kopie het bestand van het origineel als opslagdoel.** `readRecoveryDocument`
+      herstelt een document met een gebouwmodel via `foreignSource.filePath` en `recoveryDocumentWithSource` zet dat pad
+      als `filePath`. Het manifest onderscheidt niet of dat pad het eigen opslagdoel was of alleen de bron (de browser
+      heeft daarvoor `handleIsSaveTarget`). Een kopie (`duplicateDocument`, geen eigen doel) die na een crash herstelt
+      terwijl het bestand nog de bron is, schrijft met Ctrl+S dus naar het bestand van het origineel (via de vervanging
+      van het eigen pad, die de bron eerst vergelijkt); staat het origineel ook open, dan weigert de doelcontrole met het
+      open tabblad. Gezien bij het bouwen van PR E (#804), code gelezen. — S
+
+2919. **Alle velden en codes wissen en daarna ongedaan maken, dan opslaan: de merge weigert als een veldnaam alleen letterlijk leest.**
+      Een gemengd 0.1-bestand met de veldnaam `C:\\map` in `OPS_StructureMeta` (de sjablonen standaard gecodeerd, vlag
+      `ifcForeignContent` aan): elk veld en elke code wissen, alles ongedaan maken en opslaan geeft `niet-gedragen` op de
+      sjabloonset `OPS_CustomFields` (`HasPropertyTemplates`, argument 6) en op de pset `OPS_CustomFields` (`HasProperties`):
+      zes nieuwe sjablonen en properties naast één bewaarde (`(#287,…,#292)` → `(#9233,…,#9238,#287)`). Zonder wissen schrijft hetzelfde bestand. Gelijk
+      op main (`37bd09d26`) en op #1635 `02d2233ea`, gemeten met een proef in `tests/planning` op beide bomen (fixture zoals
+      `ONDEELBAAR` in `check-ifc-tekstcodering.ts`, zonder het onbekende lid). Richting: bij ongedaan maken de identiteit
+      van de veldsjablonen terugzetten zoals bij de structuur zelf. — B
+2923. **Een werkende uitzondering met een wekelijks herhalingspatroon weigert de bewaakte opslag.** Een oud eigen bestand
+      met `WorkingExceptionIds` waarvan een werkende uitzondering een wekelijks patroon met perioden heeft (in
+      `ifc-arity-oude-writer.ifc` zet `#36` op `.WEEKLY.` met `(6)`), opent met die uitzondering als werkend, zoals main.
+      Opslaan met de vlag aan na een projectbeschrijving weigert dan op main en op #1640 met `niet-gedragen`: de uitvoer
+      draagt `WorkingExceptionKeysV1`, en de lezer neemt via die sleutels alleen een uitzondering met een dagelijks patroon
+      als werkend (`buildCalendarFromEntity`), dus herlezen maakt er een feestdag van. De oude writer schreef zo'n patroon
+      niet. Gezien bij fixronde 2 van #1640 (finding 3), nagespeeld op main `a8d79f176`; de oorzaak uit de code gelezen. — B
+2930. **Een feestdag met een herhalingspatroon weigert de bewaakte opslag.** Een feestdag (een `IfcWorkTime` in de
+      uitzonderingen die niet als werkend leest) met een herhalingspatroon dat de planning niet draagt, zoals in
+      `check-ifc-legacy-arity.ts` 8o `#265` met `.WEEKLY.` en een periodelijst naar een `IfcWorkTime`: opslaan met de vlag
+      aan na een projectbeschrijving weigert met `niet-gedragen` op `IFCWORKTIME #265, argument 3: #9001 → $`. De writer
+      schrijft een feestdag zonder patroon, en de merge zet het patroon van de bron niet terug omdat het geen tegenhanger in
+      de uitvoer heeft. Met de vlag uit schrijft de gewone opslag de feestdag zonder patroon. Gezien bij fixronde 3 van
+      #1640 (finding 2); een gebouwd bestand. — B

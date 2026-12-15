@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { AppStoreContext } from '@/state/appStore';
 import { registerHelpArticles, type RegisteredHelpArticleInput } from '@/utils/helpArticleRegistry';
 import type { ExtensionApi, ExtGuide, ExtHelpArticle } from './types';
-import type { ExtensionHostBinding } from './extensionApi';
+import type { ExtensionHostBinding } from './extensionHostBinding';
 import { validateGuide } from './guideModel';
 import { startGuideSession, stopGuideSession } from './guideRuntime';
 

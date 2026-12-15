@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,8 @@ import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { fakeScanWorker } from './fakeScanWorker';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen } from './scanNaOpenen';
+import { placedOn, sameBytes, type FileStamp, type StampOut } from '@/services/fileAccess/fileStamps';
 
 installDeterminism();
 await loadStore();
@@ -74,9 +76,33 @@ const sameSizeOtherContent = (data: Uint8Array): Uint8Array => {
   return bytes;
 };
 
+const writeLater = (path: string, data: Uint8Array) => {
+  const before = statSync(path).mtimeMs;
+  writeFileSync(path, data);
+  utimesSync(path, new Date(), new Date(before + 1000));
+};
 const handleFiles = new Map<string, Uint8Array>();
 const handleReads = new Map<string, number>();
+const writtenAt = new WeakMap<Uint8Array, number>();
+let handleClock = 0;
+let stampClock: (() => number) | null = null;
+const lastModifiedOf = (data: Uint8Array): number => {
+  let at = writtenAt.get(data);
+  if (at === undefined) writtenAt.set(data, at = ++handleClock);
+  return at;
+};
+const readsAtWrite = new Map<string, number>();
+const readsUpToWrite = (name: string) => readsAtWrite.get(name) ?? handleReads.get(name) ?? 0;
+const settled = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 5)); };
+const countRead = (name: string) => { handleReads.set(name, (handleReads.get(name) ?? 0) + 1); };
+class CountedFile extends File {
+  override arrayBuffer() { countRead(this.name); return super.arrayBuffer(); }
+  override text() { countRead(this.name); return super.text(); }
+  override stream() { countRead(this.name); return super.stream(); }
+  override slice(start?: number, end?: number, type?: string) { if (!start) countRead(this.name); return super.slice(start, end, type); }
+}
 let onSameEntry: (() => void) | null = null;
+let closeHeld: { reached: () => void; release: Promise<void>; fails: boolean; parts?: unknown[] } | null = null;
 class FakeHandle {
   readonly kind = 'file';
   constructor(readonly name: string) {}
@@ -89,17 +115,31 @@ class FakeHandle {
   async queryPermission() { return 'granted'; }
   async requestPermission() { return 'granted'; }
   async getFile() {
-    handleReads.set(this.name, (handleReads.get(this.name) ?? 0) + 1);
     const data = handleFiles.get(this.name);
     if (!data) throw new DOMException('weg', 'NotFoundError');
-    return new File([new Uint8Array(data).buffer], this.name);
+    return new CountedFile([new Uint8Array(data).buffer], this.name, { lastModified: lastModifiedOf(data) });
   }
   async createWritable() {
-    const name = this.name, parts: Uint8Array[] = [];
+    const name = this.name, parts: Uint8Array[] = [], given: unknown[] = [];
     return {
-      write: async (part: Uint8Array | string) => { parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part)); },
+      write: async (part: Uint8Array | string) => {
+        given.push(part);
+        parts.push(typeof part === 'string' ? new TextEncoder().encode(part) : new Uint8Array(part));
+      },
       abort: async () => {},
-      close: async () => { handleFiles.set(name, new Uint8Array(Buffer.concat(parts))); },
+      close: async () => {
+        const held = closeHeld;
+        if (held) {
+          held.parts = given;
+          held.reached();
+          await held.release;
+          if (held.fails) throw new DOMException('schijf vol', 'QuotaExceededError');
+        }
+        readsAtWrite.set(name, handleReads.get(name) ?? 0);
+        const data = new Uint8Array(Buffer.concat(parts));
+        if (stampClock) writtenAt.set(data, stampClock());
+        handleFiles.set(name, data);
+      },
     };
   }
 }
@@ -140,6 +180,7 @@ async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutput
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
   await context.store.getState().openOpenedFile(flag
     ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
+  await settledAfterOpen(context.store);
   return context;
 }
 const fileAt = (name: string, data: Uint8Array) => {
@@ -174,7 +215,7 @@ await check('Ctrl+S op het eigen pad: even groot maar een andere inhoud; de app 
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     edit(store);
     const foreign = sameSizeOtherContent(plainBytes());
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(errors(store), [CHANGED]);
     assert.deepEqual(onDisk(path), print(foreign));
@@ -320,7 +361,7 @@ await check('Automatisch opslaan naar het eigen pad: een ander programma schreef
     const controller = autoSave(store);
     edit(store);
     const foreign = sameSizeOtherContent(plainBytes());
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     await controller.flush();
     assert.equal(store.getState().isDirty, true);
     assert.deepEqual(onDisk(path), print(foreign));
@@ -358,6 +399,7 @@ await check('twee tabbladen op hetzelfde bestand (knownbug 1957, via een anders 
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     const first = store.getState().activeDocumentId;
     await store.getState().openOpenedFile({ name: basename(other), content: '', bytes: plainBytes(), ref: { kind: 'path', path: other } });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, first, 'een tweede tabblad, zoals main');
     edit(store);
     assert.equal(await ctrlS(store), true);
@@ -404,7 +446,7 @@ await check('de uitwegen blijven zoals main: Opslaan als over het gewijzigde eig
     assert(holds(path, saved));
     edit(store);
     const foreign = sameSizeChange(readFileSync(path));
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await ctrlS(store), false, 'na een externe wijziging van dezelfde grootte weigert Ctrl+S weer');
     assert.deepEqual(onDisk(path), print(foreign));
     assert.deepEqual(errors(store), [CHANGED]);
@@ -471,7 +513,7 @@ await check('volgorde 2, Automatisch opslaan schrijft en de export wacht in de s
     assert(holds(path, saved));
     edit(store);
     const foreign = sameSizeChange(readFileSync(path));
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(onDisk(path), print(foreign));
     assert.deepEqual(errors(store), [CHANGED]);
@@ -489,7 +531,7 @@ async function stoppedAutoSave(name: string, failRead = false) {
     const controller = autoSave(store);
     edit(store);
     const foreign = sameSizeOtherContent(plainBytes());
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     if (failRead) ipc.once(/^plugin:fs\|read_file$/, () => { throw new Error('leesfout voor de proef'); });
     await controller.flush();
     assert.equal(store.getState().isDirty, true, 'gestopt: niets geschreven');
@@ -577,7 +619,7 @@ await check('stop van de bewaking × een eigen export over het eigen pad: de sto
     assert.equal(await roundWritesLaterWork(stopped), true);
     assert.deepEqual(known(store), onDisk(path));
     const foreign = sameSizeChange(readFileSync(path));
-    writeFileSync(path, foreign);
+    writeLater(path, foreign);
     assert.equal(await roundWritesLaterWork(stopped), false, 'opnieuw gestopt');
     assert.deepEqual(onDisk(path), print(foreign));
     assert.equal(notices(store, AUTOSAVE_CHANGED), 1, 'één melding per document per sessie');
@@ -729,7 +771,7 @@ const wallOfSameSize = (data: Uint8Array): Uint8Array => {
   return changed;
 };
 
-await check('2203 A: staat op het eigen pad of de eigen handle de versie die het tabblad zelf schreef, dan lezen Ctrl+S en de ronde het doel één keer', async () => {
+await check('2203 A: staat op het eigen pad of de eigen handle de versie die het tabblad zelf schreef, dan leest Ctrl+S en de ronde het pad één keer (een stempel van het eigen schrijven telt pas een tik later) en de handle met een oude wijzigtijd niet: de bevestigde stempel volstaat', async () => {
   const ipc = desktop(), path = fileAt('eigen-versie.ifc', plainBytes());
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
@@ -752,24 +794,27 @@ await check('2203 A: staat op het eigen pad of de eigen handle de versie die het
   edit(store);
   assert.equal(await ctrlS(store), true);
   for (const route of ['Ctrl+S', 'Automatisch opslaan'] as const) {
+    await settled();
+    readsAtWrite.delete(handle.name);
     const reads = handleReads.get(handle.name) ?? 0;
     const saved = edit(store);
     if (route === 'Ctrl+S') assert.equal(await ctrlS(store), true);
     else await autoSave(store).flush();
-    assert.equal((handleReads.get(handle.name) ?? 0) - reads, 1, `${route}: één getFile op de eigen handle`);
+    assert.equal(readsUpToWrite(handle.name) - reads, 0, `${route}: geen lezing van de eigen handle vóór het schrijven`);
     assert(new TextDecoder().decode(handleFiles.get(handle.name)!).includes(`'${saved}'`), route);
   }
   assert.deepEqual(errors(store), []);
 });
 
-await check('2203 B: de eerste Ctrl+S na openen loopt zoals main: eerst de doelscan als stroom, dan de toets van de bekende versie, en schrijft', async () => {
+await check('2203 B: de eerste Ctrl+S na openen vergelijkt het doel met de bron die openen controleerde: één lezing, geen doelscan, en schrijft', async () => {
   const ipc = desktop(), path = fileAt('geopend.ifc', plainBytes());
   try {
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     assert.equal(origin(store), 'opened');
+    assert.equal(store.getState().knownTargetFingerprint?.plainStep, true, 'openen bewees één geldige datasectie zonder model');
     const read = ipc.bytesRead(), saved = edit(store);
     assert.equal(await ctrlS(store), true);
-    assert.equal(ipc.bytesRead() - read, 3 * plainBytes().byteLength, 'de modelscan, de indeling en de toets, zoals main');
+    assert.equal(ipc.bytesRead() - read, plainBytes().byteLength, 'alleen de toets');
     assert(holds(path, saved));
     assert.equal(origin(store), 'written');
     assert.deepEqual(errors(store), []);
@@ -777,9 +822,10 @@ await check('2203 B: de eerste Ctrl+S na openen loopt zoals main: eerst de doels
   const handle = newHandle(plainBytes());
   const { store } = await openAt(handleRef(handle), plainBytes());
   const reads = handleReads.get(handle.name) ?? 0;
+  readsAtWrite.delete(handle.name);
   edit(store);
   assert.equal(await ctrlS(store), true);
-  assert.equal((handleReads.get(handle.name) ?? 0) - reads, 2, 'de doelscan en de toets, zoals main');
+  assert.equal(readsUpToWrite(handle.name) - reads, 1, 'alleen de toets vóór het schrijven');
 });
 
 await check('2203 A en B: of er gescand wordt, hangt alleen aan de herkomst en de laatste toets (een toestand die de app zelf niet maakt: een gebouwmodel met een passende vingerafdruk)', async () => {
@@ -801,7 +847,8 @@ await check('2203 A en B: of er gescand wordt, hangt alleen aan de herkomst en d
           handleFiles.set(handle.name, model);
           onTarget = () => handleFiles.get(handle.name)!;
           const start = handleReads.get(handle.name) ?? 0;
-          reads = () => (handleReads.get(handle.name) ?? 0) - start;
+          readsAtWrite.delete(handle.name);
+          reads = () => readsUpToWrite(handle.name) - start;
         }
         store.setState(s => { s.knownTargetFingerprint = { ...print(model), origin: from }; });
         const fresh = newErrors(store);
@@ -843,7 +890,7 @@ await check('2203 D: is de zelf geschreven versie vervangen door een even groot 
     assert.equal(await ctrlS(store), true);
     assert.equal(origin(store), 'written');
     const wall = wallOfSameSize(new Uint8Array(readFileSync(path)));
-    writeFileSync(path, wall);
+    writeLater(path, wall);
     edit(store);
     assert.equal(await ctrlS(store), false);
     assert.deepEqual(errors(store), [FOREIGN_TARGET]);
@@ -859,6 +906,7 @@ await check('2203 D: is de zelf geschreven versie vervangen door een even groot 
   edit(store);
   assert.equal(await ctrlS(store), true);
   assert.equal(origin(store), 'written');
+  await settled();
   const wall = wallOfSameSize(handleFiles.get(handle.name)!);
   handleFiles.set(handle.name, wall);
   for (const action of ['Ctrl+S', 'Automatisch opslaan'] as const) {
@@ -902,6 +950,7 @@ await check('2203 G: ook op een zelf geschreven versie weigert Ctrl+S de bron va
     const plain = store.getState().activeDocumentId;
     edit(store);
     await store.getState().openOpenedFile({ name: basename(path), content: '', bytes: modelBytes(), ref: { kind: 'path', path } });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, plain, 'het model staat in een eigen tabblad');
     store.getState().switchDocument(plain);
     store.setState(s => { s.filePath = path; s.knownTargetFingerprint = { ...onDisk(path), origin: 'written' }; });
@@ -939,6 +988,7 @@ await check('2203 en knownbug 2065: schreef een ander tabblad via de browserkiez
   assert.equal(await ctrlS(store), true);
   assert.equal(origin(store), 'written');
   await store.getState().openOpenedFile({ name: source.name, content: '', bytes: otherPlainBytes(), ref: handleRef(source) });
+  await settledAfterOpen(store);
   assert.notEqual(store.getState().activeDocumentId, plain);
   const picker = ownHandlePicker(own, 1);
   try {
@@ -980,7 +1030,7 @@ const label = (text: string) => text.replace(/[ +]/g, '-');
 
 for (const kind of ['pad', 'handle'] as const) {
   for (const action of ACTIONS) {
-    await check(`fixronde 1 (Sol): een gebouwmodel dat tijdens de indeling van de eerste opslag na openen op het doel verschijnt, blijft staan, zoals op main (${kind}, ${action})`, async () => {
+    await check(`fixronde 1 (Sol): zonder oordeel van openen scant de eerste opslag zoals main, en een gebouwmodel dat tijdens de indeling op het doel verschijnt, blijft staan (${kind}, ${action})`, async () => {
       const ipc = kind === 'pad' ? desktop() : null, model = modelBytes();
       let hook: ReturnType<typeof duringClassification> | null = null;
       try {
@@ -997,6 +1047,7 @@ for (const kind of ['pad', 'handle'] as const) {
           place = () => { handleFiles.set(handle.name, model); };
         }
         assert.equal(origin(store), 'opened');
+        store.setState(s => { const { plainStep: _proof, ...rest } = s.knownTargetFingerprint!; s.knownTargetFingerprint = rest; });
         edit(store);
         hook = duringClassification(place);
         assert.equal(await save(store, action), false);
@@ -1015,6 +1066,7 @@ for (const action of ACTIONS) {
     const { store } = await openAt(handleRef(own), plainBytes());
     const plain = store.getState().activeDocumentId;
     await store.getState().openOpenedFile({ name: source.name, content: '', bytes: modelBytes(), ref: handleRef(source) });
+    await settledAfterOpen(store);
     assert.notEqual(store.getState().activeDocumentId, plain, 'het model staat in een eigen tabblad');
     store.getState().switchDocument(plain);
     edit(store);
@@ -1169,6 +1221,139 @@ await check('2212 met de flag uit: Ctrl+S en Automatisch opslaan op een BOM-best
     assert.equal(ipc.bytesRead(), read, 'met de flag uit las de app geen byte van het doel');
     assert.deepEqual(errors(store), []);
   } finally { ipc.dispose(); }
+});
+
+await check('na het schrijven: een fijne stempel binnen het eigen schrijven bindt zonder teruglezen; daarbuiten en bij hele seconden vergelijkt de app het doel met de geschreven bytes', async () => {
+  const written = plainBytes(), now = Date.now();
+  const fine = (at: number) => (at % 1000 === 0 ? at - 1 : at);
+  const whole = Math.floor((now - 10_000) / 1000) * 1000;
+  const confirm = async (disk: Uint8Array, at: number, between?: { from: number; to: number }) => {
+    let reads = 0;
+    const stamp: FileStamp = { size: disk.byteLength, key: `proef:${disk.byteLength}:${at}`, at, settled: at % 1000 !== 0 || at <= Date.now() - 2000 };
+    const out: StampOut = {};
+    placedOn(out, { stamp: async () => stamp, holds: async expected => { reads++; return sameBytes(disk, expected); }, ...(between ? { writtenBetween: between } : {}) }, written);
+    return { bound: (await out.later) !== null, reads };
+  };
+  const window = { from: now - 20, to: now + 20 };
+  assert.deepEqual(await confirm(written, fine(now - 3), window), { bound: true, reads: 0 }, 'fijn, binnen het eigen schrijven');
+  assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 3), window), { bound: true, reads: 0 }, 'fijn en binnen het venster: de stempelregel beslist zonder inhoud');
+  assert.deepEqual(await confirm(written, fine(now - 40), window), { bound: true, reads: 1 }, 'fijn, maar vóór het eigen schrijven');
+  assert.deepEqual(await confirm(sameSizeChange(written), fine(now - 40), window), { bound: false, reads: 1 }, 'vóór het eigen schrijven en een andere inhoud');
+  assert.deepEqual(await confirm(written, whole, window), { bound: true, reads: 1 }, 'hele seconde, dezelfde bytes');
+  assert.deepEqual(await confirm(sameSizeChange(written), whole, window), { bound: false, reads: 1 }, 'hele seconde, andere bytes van dezelfde grootte');
+  assert.deepEqual(await confirm(sameSizeChange(written), whole, { from: whole - 20, to: whole + 20 }), { bound: false, reads: 1 }, 'hele seconde binnen het eigen schrijven: de bytecontrole blijft');
+  assert.deepEqual(await confirm(written.subarray(1), fine(now - 3), window), { bound: false, reads: 0 }, 'fijn, maar een andere grootte');
+  assert.deepEqual(await confirm(written, fine(now - 3)), { bound: true, reads: 1 }, 'zonder venster (pad): de bytecontrole blijft');
+});
+
+await check('Ctrl+S met tekstuitvoer: de app zet de tekst één keer om en schrijft, hasht en bewaart precies die bytes', async () => {
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  edit(store);
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle), encode = TextEncoder.prototype.encode;
+  const encoded: Uint8Array[] = [], hashed: unknown[] = [];
+  TextEncoder.prototype.encode = function (this: TextEncoder, input?: string) {
+    const out = encode.call(this, input);
+    if (out.byteLength > 50_000) encoded.push(out);
+    return out;
+  };
+  Object.defineProperty(subtle, 'digest', { configurable: true, value: (...args: Parameters<SubtleCrypto['digest']>) => { hashed.push(args[1]); return digest(...args); } });
+  try {
+    assert.equal(await ctrlS(store), true);
+    await settled();
+  } finally {
+    TextEncoder.prototype.encode = encode;
+    Reflect.deleteProperty(subtle, 'digest');
+  }
+  assert.equal(encoded.length, 1, `één omzetting van de geschreven tekst, niet ${encoded.length}`);
+  assert.ok(hashed.includes(encoded[0]), 'de hash rekent op de omgezette bytes zelf');
+  assert.deepEqual(onHandle(handle), print(encoded[0]), 'op schijf staan die bytes');
+  assert.deepEqual(known(store), print(encoded[0]), 'de bekende versie is die van die bytes');
+});
+
+await check('Ctrl+S via de eigen handle met de flag aan: een fijne stempel van het eigen schrijven leest het doel niet terug, een hele seconde leest het één keer', async () => {
+  const readsAfterSave = async (clock: () => number, expected: number) => {
+    const handle = newHandle(plainBytes());
+    const { store } = await openAt(handleRef(handle), plainBytes());
+    edit(store);
+    const frozen = Date.now;
+    let tick = frozen() + 3;
+    Date.now = () => (++tick % 1000 === 0 ? ++tick : tick);
+    stampClock = clock;
+    try {
+      assert.equal(await ctrlS(store), true);
+      await settled();
+    } finally {
+      stampClock = null;
+      Date.now = frozen;
+    }
+    assert.deepEqual(known(store), onHandle(handle), 'de bekende versie is wat er staat');
+    const after = () => (handleReads.get(handle.name) ?? 0) - readsUpToWrite(handle.name);
+    for (let i = 0; i < 60 && after() < expected; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    await settled();
+    return after();
+  };
+  assert.equal(await readsAfterSave(() => Date.now(), 0), 0, 'fijne stempel binnen het eigen schrijven');
+  assert.equal(await readsAfterSave(() => Math.floor(Date.now() / 1000) * 1000 - 3000, 1), 1, 'hele seconde: de bytecontrole blijft');
+});
+
+await check('hash na het schrijven: de app hasht precies de buffer die hij schreef, pas als het schrijven geslaagd is, en kent de nieuwe versie pas daarna; mislukt het schrijven, dan hasht hij niet en blijft de oude versie', async () => {
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: unknown[] = [];
+  let hashesDone = 0;
+  Object.defineProperty(subtle, 'digest', {
+    configurable: true,
+    value: (...args: Parameters<SubtleCrypto['digest']>) => {
+      hashed.push(args[1]);
+      return digest(...args).then(out => { hashesDone++; return out; });
+    },
+  });
+  const hold = (fails: boolean) => {
+    let reached!: () => void, release!: () => void;
+    const atClose = new Promise<void>(resolve => { reached = resolve; });
+    closeHeld = { reached, release: new Promise<void>(resolve => { release = resolve; }), fails };
+    return { atClose, release: () => release(), parts: () => closeHeld?.parts ?? [] };
+  };
+  try {
+    for (const route of ['Ctrl+S', 'Automatisch opslaan'] as const) {
+      for (const fails of [false, true]) {
+        const handle = newHandle(plainBytes());
+        const { store } = await openAt(handleRef(handle), plainBytes());
+        const before = known(store);
+        assert.deepEqual(before, print(plainBytes()), `${route}: het tabblad kent de geopende versie`);
+        edit(store);
+        hashed.length = 0;
+        const gate = hold(fails);
+        const controller = route === 'Automatisch opslaan' ? autoSave(store) : null;
+        const saving = controller ? controller.flush() : ctrlS(store).catch(() => false);
+        await gate.atClose;
+        const parts = gate.parts();
+        assert.equal(parts.length, 1, `${route}: één keer geschreven`);
+        await settled();
+        assert.ok(!hashed.includes(parts[0]), `${route}: zolang het schrijven loopt, hasht de app de buffer nog niet`);
+        assert.deepEqual(known(store), before, `${route}: het schrijven loopt nog: nog geen nieuwe versie`);
+        const done = hashesDone;
+        gate.release();
+        await saving;
+        await settled();
+        closeHeld = null;
+        if (fails) {
+          assert.deepEqual(onHandle(handle), print(plainBytes()), `${route}: niets geschreven`);
+          if (controller) assert.ok(!hashed.includes(parts[0]), `${route}: mislukt schrijven: geen hash`);
+          assert.deepEqual(known(store), before, `${route}: mislukt schrijven: de oude versie blijft`);
+          assert.equal(store.getState().isDirty, true, `${route}: het werk blijft ongeschreven`);
+        } else {
+          assert.ok(hashed.includes(parts[0]), `${route}: de hash rekent op de buffer die geschreven is`);
+          assert.ok(hashesDone > done, `${route}: de hash liep na het schrijven`);
+          assert.deepEqual(known(store), print(parts[0] as Uint8Array), `${route}: de bekende versie is die van de geschreven bytes`);
+          assert.deepEqual(onHandle(handle), known(store), `${route}: en dat staat er`);
+        }
+      }
+    }
+  } finally {
+    closeHeld = null;
+    Reflect.deleteProperty(subtle, 'digest');
+  }
 });
 
 rmSync(dir, { recursive: true, force: true });

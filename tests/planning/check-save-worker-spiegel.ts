@@ -26,6 +26,7 @@ const { hasForeignContent } = await import('@/services/ifc/foreign/ifcSource');
 const { unrecordedExportFields } = await import('@/state/recordedDatesSelectors');
 const { generateBenchmarkProject } = await import('@/services/benchmark/generateProject');
 const { giveSaveWorkerDocumentBases } = await import('@/state/saveWorkerBase');
+const { sourceScanPending } = await import('@/state/documentSource');
 
 let passed = 0, failed = 0;
 async function check(name: string, action: () => void | Promise<void>) {
@@ -207,6 +208,7 @@ store.getState().openAsDocument(generateBenchmarkProject(200), { name: 'plan-200
 const S = () => store.getState();
 const lastRequests = (count: number) => workers.flatMap(w => w.requests).slice(-count);
 const lastDelta = () => deltaOf(lastRequests(1)[0]);
+const lastRequestOf = (worker: InProcessWorker) => worker.requests[worker.requests.length - 1];
 const leaf = (index: number) => S().tasks.filter(t => !S().tasks.some(child => child.parentId === t.id))[index]!.id;
 
 async function sameAsFullWrite(
@@ -647,6 +649,66 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, niet opn
   stop();
 });
 
+await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis zodra de scan klaar is, zonder tweede rustmoment', async () => {
+  const maker = createAppStoreContext().store;
+  maker.getState().openAsDocument(generateBenchmarkProject(120), { name: 'bron.ifc', ref: null });
+  const written = await computeIfcOutputHere({ kind: 'writer', input: buildWriteIFCInput(maker.getState(), 'merge') });
+  const bytes = new TextEncoder().encode(written.content!);
+  const seeds: { document: string; pending: boolean }[] = [];
+  const queue: (() => void)[] = [];
+  const app = createAppStoreContext().store;
+  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
+  const A = () => app.getState();
+  const stop = giveSaveWorkerDocumentBases(app, {
+    seed: document => { seeds.push({ document, pending: sourceScanPending(A(), document) }); },
+    forget: () => {},
+    forgetRename: () => {},
+    generation: 0,
+    onMergeRetired: () => () => {},
+  }, run => { queue.push(run); });
+  while (queue.length) queue.shift()!();
+  seeds.length = 0;
+  await A().openOpenedFile({ name: 'gescand.ifc', content: '', bytes, ref: null });
+  const doc = A().activeDocumentId;
+  assert.equal(sourceScanPending(A()), true, 'na openen loopt de scan nog');
+  const first = queue.splice(0);
+  assert.equal(first.length, 1, 'openen vraagt één rustmoment');
+  first[0]!();
+  assert.deepEqual(seeds, [], 'tijdens de scan nog geen basis');
+  await A().ifcSourceOf(doc);
+  await settle();
+  assert.equal(sourceScanPending(A()), false, 'de scan is klaar');
+  assert.deepEqual(seeds, [{ document: doc, pending: false }], 'de basis volgt op de scan, binnen het eerste rustmoment');
+  queue.splice(0).forEach(run => run());
+  assert.equal(seeds.length, 1, 'een later rustmoment geeft geen tweede basis');
+  stop();
+});
+
+await check('een gewone documentupdate zonder vlagwijziging raadpleegt de modelvlag niet', () => {
+  const app = createAppStoreContext().store;
+  let flagReads = 0;
+  const featureFlags = new Proxy({}, {
+    getOwnPropertyDescriptor: (target, key) => {
+      if (key === 'ifcForeignContent') flagReads++;
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  const before = { ...app.getState(), ui: { ...app.getState().ui, featureFlags } };
+  const after = { ...before, isDirty: true };
+  const stop = giveSaveWorkerDocumentBases({
+    getState: () => after,
+    subscribe: listener => { listener(after, before); return () => {}; },
+  }, {
+    seed: () => {},
+    forget: () => {},
+    forgetRename: () => assert.fail('Een gewone update vergeet geen modelbewijs.'),
+    generation: 0,
+    onMergeRetired: () => () => {},
+  }, () => {});
+  stop();
+  assert.equal(flagReads, 0);
+});
+
 await check('een opslag vóór de basis, dan een ander tabblad, dan het opgeslagen tabblad sluiten: de spiegel verdwijnt aan beide kanten', async () => {
   const appWorkers: InProcessWorker[] = [];
   const idleQueue: (() => void)[] = [];
@@ -889,6 +951,44 @@ await check('een eigen veld met een id van meer dan 1 MiB: de sleutel gaat in st
     assert.ok(reread.customFieldDefs?.some(def => def.id === fieldId), `${label}: de definitie is terug`);
     assert.equal(reread.tasks.find(task => task.id === holder)?.customFields?.[fieldId], 'waarde', `${label}: de waarde is terug`);
     kc.dispose();
+  }
+});
+
+await check('een logo van bijna de grens en contactgegevens: koud en na de basis dezelfde bytes, elk bericht binnen de grens, een contactwijziging stuurt het logo niet opnieuw, en heropenen geeft beide terug', async () => {
+  const { TINY_PNG, FIXTURE_CONTACT } = await import('./houseStyleFixture');
+  const { base64ToBytes, bytesToBase64, logoFromStored, PROJECT_LOGO_MAX_BYTES } = await import('@/utils/houseStyle');
+  const { readIFC } = await import('@/services/ifc/ifcReader');
+  const head = base64ToBytes(TINY_PNG)!;
+  const bytes = new Uint8Array(PROJECT_LOGO_MAX_BYTES - 16);
+  bytes.set(head);
+  for (let i = head.length; i < bytes.length; i++) bytes[i] = (i * 2_654_435_761) >>> 24;
+  const logo = logoFromStored('image/png', bytesToBase64(bytes));
+  assert.ok(logo, 'fixture: een geldig logo net onder de grens');
+  const logoStore = createAppStoreContext().store;
+  logoStore.getState().openAsDocument(generateBenchmarkProject(200), { name: 'huisstijl.ifc', ref: null });
+  const L = () => logoStore.getState();
+  logoStore.setState(s => { s.project.logo = logo; s.project.contact = FIXTURE_CONTACT; });
+  for (const seeded of [false, true]) {
+    const label = seeded ? 'na de basis' : 'koud';
+    const logoWorkers: InProcessWorker[] = [];
+    const lc = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); logoWorkers.push(w); return w; } });
+    if (seeded) {
+      lc.seed(L().activeDocumentId, buildWriteIFCInput(L(), 'merge'));
+      await waitFor(() => logoWorkers[0]!.mirrors.has(L().activeDocumentId), `${label}: de basis is af`);
+    }
+    logoStore.setState(s => { s.project.contact = { ...FIXTURE_CONTACT, town: `Delft ${label}` }; });
+    const text = await sameAsFullWrite(`logo, ${label}`, 'merge', {}, {}, L, lc);
+    const messages = [...logoWorkers[0]!.mirrorRequests, ...logoWorkers[0]!.requests];
+    const largest = Math.max(...messages.map(bytesOf));
+    assert.ok(largest <= IFC_INPUT_SLICE.bytes, `${label}: het grootste bericht ${largest} bytes`);
+    if (seeded) {
+      const sent = bytesOf(lastRequestOf(logoWorkers[0]!));
+      assert.ok(sent < 20_000, `${label}: de contactwijziging stuurt ${sent} bytes, niet het logo`);
+    }
+    const reread = readIFC(text);
+    assert.equal(reread.project.logo?.data, logo.data, `${label}: het logo is terug`);
+    assert.equal(reread.project.contact?.town, `Delft ${label}`, `${label}: het contact is terug`);
+    lc.dispose();
   }
 });
 

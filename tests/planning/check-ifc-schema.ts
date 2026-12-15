@@ -3,12 +3,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { writeIFC, writeIFCForComparison } from '@/services/ifc/ifcWriter';
+import { CALENDAR_SLOT } from '@/services/ifc/ifcWorkControlSlots';
 import { RESOURCE_TYPE_TO_IFC } from '@/services/ifc/ifcConstants';
 import { DEFAULT_IFC_SCHEMA, IFC_SCHEMAS, type IfcSchemaId } from '@/types/project';
 import type { ImportResult } from '@/services/importTypes';
 import { TASK_TYPES } from '@/types/task';
 import { IFC_SCHEMA_TABLES } from './ifcSchemaTable';
-import { checkIfcSchema, newSeen, type Seen } from './ifcSchemaCheck';
+import { checkIfcSchema, newSeen, parseStep, type Seen } from './ifcSchemaCheck';
 import {
   buildEdgeCalendarProject, buildEmptySchemaProject, buildRichSchemaProject, buildXerSchemaProject,
   RICH_NEGATIVE_TOTAL_FLOAT,
@@ -53,8 +54,19 @@ written.push(['schema-leeg-project.ifc', emptyIfc]);
 const edgeIfc = writeIFC(buildEdgeCalendarProject(rich));
 checkFile('kalenderrandgevallen', edgeIfc, seen);
 written.push(['schema-kalenderrandgevallen.ifc', edgeIfc]);
-assert(/IFCRECURRENCEPATTERN\(\.WEEKLY\.,\$,\$,/.test(edgeIfc) && /IFCRECURRENCEPATTERN\([^\n]*,\$\);/.test(edgeIfc),
-  'kalenderrandgevallen: testvoorwaarde — een patroon zonder weekdagen en een patroon zonder tijdvakken');
+const edgeEntities = parseStep(edgeIfc);
+const noWorkDaysCalendar = edgeEntities.find(({ type, args }) => {
+  const name = args[CALENDAR_SLOT.name];
+  return type === 'IFCWORKCALENDAR' && name?.k === 'str' && name.raw === "'Geen werkdagen'";
+});
+assert(noWorkDaysCalendar?.args[CALENDAR_SLOT.workingTimes]?.k === 'null',
+  'kalenderrandgevallen: de kalender zonder werkdagen heeft geen WorkingTimes');
+assert(edgeEntities.some(({ type, args }) => type === 'IFCRECURRENCEPATTERN'
+  && args[0]?.k === 'enum' && args[0].v === 'WEEKLY' && args[7]?.k === 'null'),
+  'kalenderrandgevallen: het weekpatroon van de uurkalender heeft geen tijdvakken');
+for (const [schema, ifc] of richBySchema) {
+  assert(/IFCORGANIZATION\([^\n]*,\(#\d+,#\d+\)\);/.test(ifc), `rijk project (${schema}): testvoorwaarde — de organisatie draagt twee adressen`);
+}
 const xerIfc = writeIFC(buildXerSchemaProject());
 checkFile('XER-import met bronarchief', xerIfc, seen);
 written.push(['schema-xer-bronarchief.ifc', xerIfc]);
@@ -68,7 +80,9 @@ for (const [schema, ifc] of richBySchema) {
 const RICH_COMPARISON_SHA256 = 'a9759ca30903110fa8c03a671851a4490b9595acd5516d523ba1f4a41f513155';
 const RICH_COMPARISON_BASE = 'main e7ffb5f8c';
 {
-  const comparison = writeIFCForComparison(inSchema(rich, DEFAULT_IFC_SCHEMA));
+  const { contact: _contact, logo: _logo, ...projectWithoutHouseStyle } = rich.project;
+  assert(_contact !== undefined && _logo !== undefined, 'bytevergelijking: testvoorwaarde — het rijke project draagt een huisstijl');
+  const comparison = writeIFCForComparison(inSchema({ ...rich, project: projectWithoutHouseStyle }, DEFAULT_IFC_SCHEMA));
   assert(/IFCCONSTRUCTIONMATERIALRESOURCE\('[^']{22}',#\d+,'Leges',[^\n]*,'COST',[^\n]*\.USERDEFINED\.\);/.test(comparison),
     'bytevergelijking: testvoorwaarde — een kostenresource met de COST-markering');
   assert(rich.baselines?.some(b => b.tasks.length === 0) === true, 'bytevergelijking: testvoorwaarde — een baseline zonder taken');

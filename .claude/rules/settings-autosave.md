@@ -39,6 +39,14 @@ Zie ADR 0193 voor het gedrag op gewone HTTP, bij herladen en bij het uitstellen.
 
 De zware IFC-serialisatie loopt op één herbruikbare Web Worker (`recoverySnapshotSerializer.ts`), met dezelfde writer als terugval zonder Worker. Alleen writer-invoer en archiefverwijzing gaan over die grens, nooit filehandles of archiefbytes. Een herstelronde houdt delta, immutable documentbron, serialisatie en manifestcommit in één volgorde. De stoppoort wordt na workerwerk opnieuw getoetst vóór `saveRecovery`, zodat een late workerrespons geen gewiste snapshots terugzet. `flushRecoveryNow` wacht de volledige lopende ronde en een aangevraagde vervolgversie af; unmount beëindigt de worker.
 
+Bij een lopende bestandsvervanging mag herstel de bytes van een bewezen kandidaat (hernoeming, taaktijden, taakstructuur, relaties of resources) gebruiken als het document,
+de vastgelegde bronversie en alle snapshotvelden (ook de letterlijke kalenders) overeenkomen. Herstel voegt de eigen
+bronmarkering toe. Levert de kandidaat de snapshot terwijl herstel serialiseert, dan krijgt die serialisatie een
+stopsignaal. De serializer beëindigt de actieve worker en maakt bij de volgende opdracht een nieuwe. De snapshot uit de kandidaat draagt
+diens `pendingSha256`, zodat het manifest de lopende vervanging kent. Voor een browservervanging met meer dan één tabblad
+serialiseert `prefetchOrdinary` de gewone andere tabbladen alvast; de volgende ronde gebruikt die snapshot alleen als de
+bron nog dezelfde is, en vergeet hem bij sluiten.
+
 Besluiten van de herstelopslag (`recoveryStore.ts`): `docs/adr/0190-herstel-desktop-opruimen-binnen-eigen-boekhouding.md`,
 `0191-herstel-volgorde-en-commitpunt.md`, `0192-herstel-desktop-lezen-en-terugval.md`,
 `0193-herstel-web-sessie-per-tabblad.md`, `0194-herstel-web-archiefstore-en-verlopen-generaties.md` en
@@ -52,13 +60,12 @@ onder het slot de inhouds- en bronidentiteit, de momentopname en het rekenen via
 (de opslagworker, `compute` van `useAutoSave`), daarna de doelcontrole (fixronde 1 van #1027: ná het rekenen, zodat een
 gebouwmodel dat intussen op het doel verscheen niet overschreven wordt), de laatste controle in de schrijflaag en het
 vastleggen. Typt de planner tijdens de ronde, dan schrijft ze de momentopname en blijft het document gewijzigd; een
-workerfout is een mislukte ronde met `ifcSaveWorkerFailed`, zonder terugval. Een IFCX-document (flag `ifcx`, #804 F3-4:
+workerfout is een mislukte ronde met `ifcSaveWorkerFailed`, zonder terugval. Een IFCX-document (#804 F3-4:
 `fileFormat` uit de lezer, regel F) schrijft Automatisch opslaan als IFCX, alleen in de opslagworker, langs dezelfde
 ronde (`documentSaveCompute` zet `format: 'ifcx'` op de writer-job; besluit van de technisch eigenaar, 25 november 2026).
-De ronde legt formaat en flag vast waar ze de schrijfinvoer vastlegt; een wissel geldt vanaf de volgende ronde. Een
+De ronde legt het formaat vast waar ze de schrijfinvoer vastlegt. Een
 nieuwe ronde start niet zolang de vorige loopt: de controller in `actualAutoSave.ts` werkt serieel en zet bij een tik
-tijdens een ronde hooguit één vervolgronde klaar (`check-ifcx-app.ts`). Met de flag uit schrijft een IFCX-document niet
-naar zijn bestand (één melding `ifcx.flagOff` per document). Het crashherstel bewaart een STEP-momentopname met het pad en
+tijdens een ronde hooguit één vervolgronde klaar (`check-ifcx-app.ts`). Het crashherstel bewaart een STEP-momentopname met het pad en
 in het manifest het kenmerk `ifcx` met de bekende versie van het doel (`recoveryIfcx.ts`); na herstel is het weer een
 IFCX-document en bewaakt de bekende versie de eerste opslag. Een weigering van de kern (`IfcxWriteRefusedError`) is de
 melding `ifcx.writeRefused`; dezelfde geweigerde inhoud rekent Automatisch opslaan niet opnieuw, na een wijziging wel. `markAutoSaveVersionSaved(id, savedSource, prepared?)` gebruikt dezelfde
@@ -79,16 +86,26 @@ het staan; een oudere app ook. Bij de start en vóór het lezen van een lokaal p
 `readRecoveryDocument` leest pad/handle, controleert grootte en sha256, opent via de gewone bytes-route en legt daarna
 de snapshotplanning erop. Alleen geverifieerd herstel krijgt het lokale of site-doel terug; de manifestdoelen blijven leeg
 voor een vreemd document, zodat oudere lezers geen modelpad als schrijfdoel terugkrijgen. PR 9b bewaart voor site en browser zonder handle bronbytes als Uint8Array in de aparte IndexedDB-database
-`ops-ifc-sources.<recoveryBase>` v1 (`sources` per sha256, `references` per sessie/document/sha256 met de sitebasis).
-Alleen de flag aan plus een benodigde kopie maakt die database aan; desktop en handle krijgen geen kopie.
-Eerst committen bytes en verwijzing, dan het ongewijzigde v5-manifest in `ops-recovery` v3, dan opruimen.
-Een kopiefout laat de planning doorgaan zonder bronverwijzing in het manifest, één poging en melding per document
-per sessie; een al falende herstelopslag houdt haar bestaande foutroute. De deltacache bewaart geen bronbytes.
-De sitebasis komt na gecontroleerd teruglezen uit de kopieverwijzing; een download vervangt de bron niet.
+`ops-ifc-sources.<recoveryBase>` v1 (`sources` per sha256, `references` per sessie/document/sha256).
+Alleen de flag aan plus een benodigde kopie maakt die database aan; desktop en handle krijgen geen kopie, behalve de bron van een ander tabblad hieronder.
+Een siteverwijzing krijgt bovendien een sleutelafleiding uit het site-id en de basisversie. Het v5-manifest in
+`ops-recovery` v3 legt deze sleutelafleiding optioneel vast bij de IFC-bron. Zolang die commit uitblijft, blijft de
+eerder gepubliceerde siteverwijzing bruikbaar, ook bij identieke IFC-bytes. Oude manifesten lezen de bestaande sleutel
+zonder siteafleiding. Eerst committen bytes en verwijzing, dan het herstelmanifest, dan opruimen.
+Een document dat een ander tabblad als bron gebruikt waarvan de opslag dat bestand gaat vervangen, krijgt ook een kopie
+(`requestSourceCopy`, PR E, zie `tauri-ifc.md`); op de desktop als content-adressed blob naast de XER-archieven, met
+`archived: true` op de `ifcSource` van het manifest, opgeruimd zoals een XER-archief.
+Een kopiefout laat een nieuwe planning doorgaan zonder bronverwijzing, één poging en melding per document per sessie.
+Een PR E-kopie van een document dat zijn bron nog via handle of pad bereikt, is `optional`: mislukt ze, dan blijven
+bronhandle en kenmerk staan, zonder melding van de kopiefout, en probeert de volgende ronde het opnieuw (`retryCopies`
+van `RecoveryWritten`, ook voor een mislukt desktoparchief); de opslag die de kopie vroeg, weigert dan.
+Voor een herstelde bron blijft de eerdere kopie vindbaar tot de vervanger slaagt. De deltacache bewaart geen bronbytes.
+De sitebasis komt uit de kopieverwijzing nadat haar id en versie tegen de vastgelegde sleutel zijn getoetst; oudere
+verwijzingen volgen de bestaande controle op site-id. Een download vervangt de bron niet.
 Een handleleesfout probeert een bestaande kopie, zonder voor handles een kopie te maken. Opruimen verwijdert alleen
 verwijzingen van de eigen/vastgehouden generaties die geen manifest meer noemt; andere sessies en onbekende
 herstelsets blijven staan. Zonder verwijzing of manifest mag de blob weg. Document sluiten en herstelset wissen
-gebruiken dezelfde opruiming; desktop heeft geen kopieën, web houdt bij tabsluiten zijn herstelset.
+gebruiken dezelfde opruiming; de desktop heeft alleen de blobs van PR E, web houdt bij tabsluiten zijn herstelset.
 Geen bron of andere hash: bron ontbreekt en IFC-opslag geblokkeerd. Alleen handmatig Opslaan als mag met de flag aan
 na een bevestiging met Annuleren als beginfocus planning zonder model schrijven. Na succes blijft hetzelfde kenmerk
 uitsluitend voor doelbescherming staan met `sourceMissing: false`; die expliciete waarde reist mee in `foreignSource`
@@ -102,6 +119,12 @@ via `flushRecoveryNow` tot de gepersisteerde basis van `runRecoveryTick` het noe
 slagen eerst de nieuwe bron en wist dan het veld; na mislukken alleen wissen. Herstel aanvaardt een bron met `sha256`
 of `pendingSha256` en neemt de gevonden versie. Een oudere app negeert het veld. Ctrl+S via de browserhandle roept
 het aan (stap 2, `tauri-ifc.md`); zonder vastgelegd manifest schrijft hij niet (1764).
+Knownbug 2424: Ctrl+S, Automatisch opslaan en Opslaan als naar het eigen pad op de desktop zetten vlak vóór het plaatsen `savedAfter`
+(pad, grootte, sha256) in de manifestregel van het document (`markSaveBeforePlacement` in `recoverySaveMarks.ts`,
+`recordSavedAfter`, vier bestandsaanroepen; de hash en het merkteken alleen als het manifest het document noemt of een herstelronde loopt, anders blijft de opslag zoals ze was). Een ronde die haar stand ná
+die opslag nam, schrijft het manifest zonder merkteken. Staan precies die bytes op het pad, dan laat `loadRecovery` het
+document weg (`superseded`) en meldt de start `notifications.recoverySavedAfter`. Keuzes en grenzen: ADR 1030; browser:
+knownbug 2931. Proef: de blokken na "versie 5" in `check-ifcx-herstel.ts`.
 #804 fase 2, PR 11 (#1198): de herstelsnapshot is precies die van main. Vindt de tracker een document geschikt (een
 bronverwijzing: flag aan, vreemd deel, bron niet ontbrekend), dan vraagt hij de Worker om een koppeling; `writeRecoverySnapshot`
 (`recoverySnapshotInput.ts`) legt dan vast wat de writer werkelijk uitgaf, als `snapshotIdentities` = `{ sha256, rows }`:

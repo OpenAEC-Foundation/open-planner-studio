@@ -125,12 +125,25 @@ Workflows outside `verify` (depth: `ci-release` and `mcp` rules): `headless-api.
 `mcpb.yml` (builds the Claude Desktop bundle and checks its manifest with the pinned official `mcpb validate`),
 `windows-sign-check.yml` / `macos-sign-check.yml` (prove signing on a PR, without a tag), `appimage-im-check.yml`
 (builds only the AppImage and checks it ships the IBus/Fcitx input-method modules, issue #764; `release.yml` runs the
-same `scripts/check-appimage-im-modules.sh` before publishing), `mcp-real-app.yml` (MCP
+same `scripts/check-appimage-im-modules.sh` before publishing), `web-image.yml` (the self-hosted web app image,
+`deploy/web/`: on a PR that touches it, `package.json`, the lockfile, `vite.config.ts` or `index.html` it builds the
+image for `/` and `/planner/` and runs `deploy/web/smoke.mjs --browser`; after every release, `workflow_run` on
+*Build and Release*, it builds the release tag and pushes `ghcr.io/openaec-foundation/open-planner-studio:<version>`
+and `latest` for amd64 + arm64, apart from the release gate; docs `docs/self-hosting.md`), `mcp-real-app.yml` (MCP
 bridge tests against the real Rust bridge), `rust-tests.yml` (`cargo test place_file` on Ubuntu 22.04, macOS and
 Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand). Docs: `docs/release-verificatie.md`, `docs/mcp-verificatie.md`.
 
 ## Testing pitfalls
 
+- **A test has to earn its place before you write it** (owner decision 2026-12-05). Write a test only when
+  it catches a fault a planner would notice: a wrong date, a field lost after saving and reopening, an action
+  that does nothing. For repository tooling (the dev server, the scripts) the user is the developer who runs
+  it. Test through the outside of the app: a user route in the browser, a file that is read,
+  saved and reopened, an MCP tool call, or a scheduling case with its expected outcome. Do not write a test
+  for one internal function, and do not write a new test that reads source text instead of running the code.
+  A new planning check extends an existing `check-*.ts` or `cases-*.json` first; a new file only when no
+  existing one has the same subject. Reason: on 2026-12-05 the tests held 314k lines against 200k lines of
+  app code, and `tests/planning/` alone held 650 check files.
 - **Judge every suite by its exit code.** Intermediate lines such as "alles groen" only cover their own part;
   `tests/planning/` ends with `EINDOORDEEL planningssuite: GROEN/ROOD`, equal to the exit code.
   `grep '^XX'` only works there; `tests/library/` prints failure lines indented.
@@ -291,7 +304,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   model part V).
   Otherwise `readIFC` reads only the first data section: the first `DATA;` up to the first `ENDSEC;`. It takes those
   entities from the same grammar pass, in one pass over the file; an instance with a comment, control character or
-  print directive is read on its own as before. A failed grammar, a reached recording limit, literal OPS 0.1 strings,
+  print directive is read on its own as before. A failed grammar, a reached recording limit,
   a URI in the data or a `DATA;` that is not a grammar section head sends reading to the old loop. The recording
   limit accounts for the decoded source before collecting records. Guard: `check-ifc-grammar-entities.ts`
   (entities equal to the old loop over the corpus and a fuzz). The save-target
@@ -300,8 +313,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   recognition below; their DATA sections are still scanned strictly.
   Behind the feature flag `ifcForeignContent` (#804 phase 1a; off by default) every IFC open
   route reads bytes through `src/services/ifc/foreign/ifcBytesRoute.ts` (scanner and classification in a Worker, the
-  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps the source in
-  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup). A document with a foreign
+  reader follows `selectPlanning`; a scanner refusal stops document activation) and keeps a source with a foreign part in
+  `ifcSource` (document contract, `snapshot: 'none'`: outside undo, recovery and MCP backup); an ordinary IFC keeps no
+  source, only the `plainStep` proof on its known-target fingerprint. A document with a foreign
   part can use a prepared merge in document Save As to a new desktop name, browser download and site versions
   with a mandatory base version (1c PR 11a). IFC export and app-MCP export use the same preparation
   for complete files to new targets (PR 11b), without changing the document source, target or literal calendars.
@@ -319,18 +333,22 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   Other inputs retain main's data-section rule (knownbug 1061); broken headers
   outside that exact template are unreadable as targets. Original bytes/positions and strict DATA scanning remain.
   Other foreign-content write routes stay blocked.
-- **IFC 4.3 is the native format**; there is no JSON project format, except IFCX behind the feature flag `ifcx` (#804
+- **IFC 4.3 is the native format**; there is no JSON project format, except IFCX (#804
   phase 3, below). New domain data must round-trip through
   `ifcWriter`/`ifcReader`, or it is gone after saving. CSV/MSPDI/P6/`.mpp`/`.xer` are adapters. The file schema is
-  per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Route:
+  per project (`Project.ifcSchema`, default `IFC4X3_ADD2`); never write silently in another one. Text is read with
+  one rule per file (owner decision 5, 2026-12-05; `stepTextCoding`): a file only OPS 0.1 wrote reads literally,
+  as main did (with the flag on, a foreign part found by the scan makes it mixed); OPS 0.2 and other programs read as standard STEP; a mixed file reads as standard STEP and reports
+  every text whose two readings differ (`ifcTextReadings`, core warning `OPS_01_TEXT_AMBIGUOUS`). A file that is not
+  read literally takes its string boundaries from the literal lexing only when that alone is well-formed (a recognized
+  old OPS header counts as well-formed); when no reading gives complete record boundaries, opening refuses
+  (`onduidelijke-tekstgrenzen`) instead of showing part of the schedule. Route:
   `docs/ifc-round-trip.md`; depth in the `tauri-ifc` rule.
-- **IFCX behind the flag `ifcx` (#804 phase 3, F3-4).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
+- **IFCX (#804 phase 3, F3-4; on for everyone since the flag `ifcx` was removed, December 2026).** The core `src/services/ifc/ifcx/` (`writeIfcx`, `readIfcx`,
   `classifyIfcx`, profile in `docs/ifcx-profiel.md`) imports nothing from `src/state/` and reaches no store, slice,
   component or hook (`verify:store-boundaries`); the load boundary it shares with the app (`documentDataFromImport`,
-  `buildWriteIFCInput`) lives in `src/services/documentData.ts`. Only with the flag the registry knows the format `ifcx`
-  (`FormatReadOptions.ifcx`). The app's open routes (dialog, Recent, site, drop, launch files, MCP import and
-  external links, dev link) take their options from `readOptionsFor(flags)`; the launch route passes only its `ifcx`
-  part on, and the dev bridge (`window.__OPS__`) builds `{ ifcx: true }` itself, both only with the flag on. One name
+  `buildWriteIFCInput`) lives in `src/services/documentData.ts`. The registry always knows the format `ifcx`, also in
+  the headless MCP server. One name
   rule, `isIfcxName` (a name without a dot is never IFCX), serves the registry and the write routes. **Rule F: the
   format is a property of the document.** The reader that opened the file records it (`fileFormat` in
   `DOCUMENT_FIELDS`, default `ifc`), and for IFCX also the read version (length and SHA-256 of the read bytes) as
@@ -338,20 +356,24 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   `recoveryIfcx.ts`). The #1174 version guard always applies to an IFCX document, also with `ifcForeignContent` off;
   for a document read as STEP it stays as on main (`versionGuarded` in `src/state/versionGuard.ts`, the one place).
   The name of a target never decides the format of an existing document: a document read as STEP writes STEP, also
-  when it is called `.ifcx`. A write attempt fixes the document format and the flags at its start (`outputFormat` in
-  `src/state/ifcxGuard.ts`, from the state it captures); a flag switch counts from the next attempt. An IFCX document
-  writes IFCX to its own target with the flag on and refuses with it off (`ifcxWriteBlocked`, one notice); Save As
-  then writes STEP to a name on `.ifc`. A new target gets a name in the written format (`nameWithFormat`); in the
+  when it is called `.ifcx`. A write attempt fixes the document format at its start (`fileFormat` of the state it
+  captures). An IFCX document writes IFCX to its own target; Save As on the desktop offers both file types. A new target gets a name in the written format (`nameWithFormat`); in the
   browser an IFCX document writes a new target only as a download, like a merge (the save picker has already emptied
   an existing file). A STEP write (export, `planner_export_ifc` with `overwrite: true`, dev bridge) to the file of an
-  open IFCX document refuses (`isOpenIfcxFile`), and `planner_export_ifc` refuses a `.ifcx` path while names follow the
-  format. An IFCX writer job runs only in the save worker (no main-thread fallback; without a worker the existing save
+  open IFCX document refuses (`isOpenIfcxFile`), and `planner_export_ifc` refuses a `.ifcx` path. An IFCX writer job runs only in the save worker (no main-thread fallback; without a worker the existing save
   error); an existing target that is not the own known version is classified by the worker (`classifyIfcx`), and only
   an own IFCX, an empty file or a new name may be replaced. A refusal of the core (`IfcxWriteRefusedError`, also across
   the worker) is one notice; Auto-save does not compute the same refused content again. Proof: `check-ifcx-app.ts`.
 - **Document contract.** New project data belongs in `DOCUMENT_FIELDS` (`src/state/documentContract.ts`),
   otherwise it does not survive a document switch, undo, crash recovery or save. A `DocumentPayload` field
   missing from that list is a compile error.
+- **IFC source after open.** With `ifcForeignContent`, Open (file, site) shows an IFC that the reader could read
+  before the foreign scan as soon as the reader is done; the scan finishes in the background. Until then the document
+  entry carries `sourceScan` (`src/state/documentSource.ts`: not in `DOCUMENT_FIELDS`, not in undo, never in recovery)
+  and `ifcSource` is still null. Every write route (Save, Save As, export, file AutoSave, the recovery round, MCP
+  export and backup) waits through `untilSourceSettled`/`settledOpenDocuments` (the store action `ifcSourceOf`) before
+  it reads the document; never treat a null `ifcSource` as "no foreign content" while `sourceScanPending`. A scan that
+  fails after open gives the refused-open notice and marks the source missing (`foreignSourceMark.sourceMissing`).
 - **One Zustand+Immer store built from slices** (`src/state/appStore.ts`; the factory `createAppStoreContext`
   lives in `src/state/appStoreFactory.ts`, `appStore.ts` adds the one mounted singleton); slices are typed against the full
   `AppState`. Core runtime factories and store-bound MCP tools never import `useAppStore`/`appStoreContext`.
@@ -452,14 +474,17 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   the changed dot and reset, and `openSettingsAt(id)` / a Help `settings://<id>` link opens it.
   A remembered view choice via a ribbon button or dragging does not belong there.
 - **Save worker (#804 steps 4 to 6).** `src/services/ifc/saveWorker/` computes what `prepareIfcOutput` computes (the
-  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses it; after every answer to a
-  merge (a result or a refusal) it stops and the next request starts a fresh one (knownbug 1936: a worker keeps the
-  garbage of its source copy and indexes, about 2 GB on the desktop at 157 MB). The worker keeps one mirror of the
-  writer input per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
+  plain writer, or the merge with a foreign part) in a Web Worker. The plain writer reuses its worker. A checked merge uses
+  a separate worker that retires after its reply to release transient source data (knownbug 1936, about 2 GB on the desktop at 157 MB).
+  The client owns a verified rename index for the exact committed source of each document. Ctrl+S, Save As and AutoSave
+  promote the candidate whose bytes the document commits. A cancelled write releases its candidate, and a copy stages none.
+  The worker keeps one mirror of the writer input
+  per document (`writerInputMirror.ts`). When a document without a building model is opened, replaced or
   becomes active for the first time, the mounted app gives the worker that document's base at the next idle moment
-  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker). A base holds only for the worker
-  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing,
-  and after the worker was replaced (a model save stops it) the tab gets a new base at the next idle moment. Every document id that leaves the registry or gets new content (closing or
+  (`src/state/saveWorkerBase.ts`, idle timeout 1 s; this also starts the worker); if the scan after opening is still
+  running then, the base follows as soon as the scan is done, without waiting for another idle moment. A base holds only for the worker
+  instance that received it (`generation`): switching back to a tab whose base that worker still holds posts nothing.
+  Every document id that leaves the registry or gets new content (closing or
   replacing a tab) is forgotten on both sides, whatever posted its mirror. **One transfer path** carries the writer
   input for the base and for every plain writer request: a cursor (`ValueCursor`) walks the input once and emits each
   bounded part exactly once, at most 20,000 nodes and 1,048,576 bytes per message (`IFC_INPUT_SLICE`), counted as the
@@ -494,17 +519,18 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   output buffers come back transferred, content errors arrive as the same error class, transport failures as
   `IfcSaveWorkerError` (`ifcSaveWorkerError.ts`). A worker that sends no `started` within the fixed start limit (10 s,
   the same for every worker) did not start. A plain request then computes on the main thread, as on main, and plain
-  requests stay there for the rest of the session; with the flag off for the whole session this is the only kind of
-  request and the behaviour is main's. One difference (knownbug 2025): after an earlier merge in the same session (flag
-  on, a refusal too) that worker is gone, so after an answer of a merge worker the next plain request can start a fresh
-  one, as long as the plain route is still available, where main reused the started one; if it does not start, plain requests compute on the main thread for the rest of the session, after waiting up to the
-  10 s start limit when it stays silent. A merge falls
-  back only while no worker has started yet in this session; after that its start failure is an error (`not-started`),
+  requests stay there for the rest of the session. A checked merge uses its own client, so an answer or refusal
+  from the merge worker leaves the plain writer's worker and input mirror available. A merge falls
+  back only while its client has never started a worker; after that its start failure is an error (`not-started`),
   never the main thread. A crash, timeout or unreadable answer after the start is an error, never a retry on the main
   thread; so is an answer that does not fit the request (`resultFits`). The save routes treat that error as a failed save
   before any I/O (one notice, `ifcSaveWorkerFailed`). The worker loads `appStoreFactory.ts`, never `appStore.ts`; worker
   bundles get the headless-core boundary (`vite.config.ts`: `zustand` without React, `STUBBED` modules as throwing
-  stubs). Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
+  stubs). Only a document open can retain one authenticated scan in the merge worker. The open attempt releases its receipt
+  on exit unless the activation subscription claims it for the exact document source. During a replacement, recovery can reuse
+  a proven rename candidate for the same document, source version and snapshot input. If that candidate supplies the snapshot
+  during serialization, recovery aborts the competing serializer and resets its worker for the next job.
+  Tests: `check-save-worker.ts` (bytes, errors, lifetime), `check-ifc-document-save.ts` (the routes with an
   injected worker), `save-worker-production.spec.ts` (the production config, its modules incl. dynamic chunks) and
   `settings-tabs.spec.ts` (the app gives the worker a base before the first save and computes in it on a real Ctrl+S,
   for a model and a plain file), plus `check-save-worker-spiegel.ts` (the difference protocol: byte-identical to a full
@@ -515,7 +541,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   link targets, cold and after the base) with no message over 1 MiB, an own field with an id over 1 MiB, the work on a
   10,000-task plan, two tabs saved in turn, a worker replaced by a model save (also while the planning tab is already
   active again), Export → IFC via the mirror, closing a tab, an export queued while its tab closes, and a tab saved
-  before its seed and then closed); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
+  before its seed and then closed, a base that follows the scan after opening); `settings-tabs.spec.ts` records each outgoing slice and job with its base.
 - **Save status in the status bar** (#804 step 5, every document): "Saving…" from the request (Ctrl+S, Save As, *Save*
   in the close question) through the end of the whole save, then "Saved 14:32", and "Unsaved" once the document changes
   again. It lives on the document registry (`DocumentEntry.saveState`, `src/state/documentSaveState.ts`), not in
@@ -548,6 +574,10 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   best-effort source copies in a separate `ops-ifc-sources.<recoveryBase>` IndexedDB database (created only when needed
   with the flag on): one byte blob per sha256 plus small per-session/document references and site base versions.
   Copies commit before the manifest; cleanup follows it and keeps referenced bytes, other sessions and unknown sets.
+  A save that replaces a file another open document uses only as its source (a duplicate) first gets that document a
+  source copy (desktop: a content-addressed blob next to the XER archives, `archived` on its manifest `ifcSource`) and
+  writes only once the manifest names it; otherwise it refuses with `ifcForeignSourceNotSecured` (`securesSources` in
+  `ifcForeignGuard.ts`).
   Copy failures keep planning recovery working without a dangling source reference, with one notice and no retries for that document in the session.
   The existing recovery database stays v3 and its stores/records remain unchanged. Unknown/invalid manifests also block later writes,
   clearing and session rotation for that recovery set; unknown foreign web generations and shared archive blobs
@@ -639,7 +669,7 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   task (bugs, odd behaviour, stale text or docs, wishes) gets an entry there, numbered and marked B (confirmed) or
   S (reported only); do not quietly fix it in an unrelated PR. A PR that fixes an entry removes it. Check the file
   before reporting a "new" bug.
-  Each session gets its own block of 50 knownbug numbers; allocations are listed in the Trias wiki.
+  Each session gets its own block of 50 knownbug numbers; the allocations are listed at the top of `knownbugs.md`.
 - **User-visible feature ⇒ guide** in `public/docs/{nl,en}/` plus a manifest entry (recipe
   `docs/recepten/in-app-gids.md`). You write `nl` + `en` (the sources, required), organised by Diátaxis (`kind`:
   `howto`, `uitleg`, `referentie`; the tutorials ship as an extension); the other locales come from the translation
@@ -650,9 +680,9 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   never edited by hand (`wiki` skill).
 - **Releases**: only via the `release` skill; a `v*` tag is irreversible and rolls out to all users
   (updater + Snap Store). The weekly job on aia09-mp50 runs that skill automatically,
-  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 07:00
-  (owner, 2026-11-07) and has no end time: it continues until done, and only a real blocker stops it
-  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 01:00) and Sunday still apply.
+  without human approval before the tag (owner, conversation 2026-10-22). It runs on Monday at 00:01 Europe/Amsterdam
+  (owner, 2026-12-12) and has no end time: it continues until done, and only a real blocker stops it
+  (owner, 2026-11-09); the weekend stop (Saturday 23:00 to Monday 00:01 for releases) and Sunday still apply.
   When you tell a reporter in an issue comment when a fix ships, name the date of the next Monday release,
   checked against today's date (`date`). Green main CI, a green
   last browser run (since Friday 22:00) and the release gates are mandatory. Resume unfinished work for the latest tag before checking for new
@@ -666,6 +696,8 @@ Windows for `place_file_exclusive`; runs when `src-tauri/` changes, or by hand).
   owner's separate request. The job repairs a red CI itself (owner decision 8; route in the `ci-release` rule).
   Main accepts a PR only with a green `review` status from the automatic reviewer, and `--admin` does not get
   around it (2026-11-28); the release script waits for that status before it squashes the release PR.
+  During the release, a temporary required status `ops-release/<uuid>` holds other merges to main.
+  Only the release script clears it. Leave waiting PRs alone. Recovery is in the release reference.
   The schedule lives in `.claude/skills/release/scheduled-job.md`. The fixed steps run in `scripts/release/run.mjs`
   (owner, 2026-11-16): the release thread starts it, puts every `RELEASE-STOP <code>` in its final report for Ethan and
   never tags itself; release texts come from one `claude -p` text agent inside the script.
@@ -744,7 +776,7 @@ Design docs: start at `docs/superpowers/README.md` — read them as *why*, not a
 | CPM solver / calendar engine | `src/engine/scheduler/`, `src/engine/calendar/` |
 | Canvas renderer | `src/engine/renderer/` |
 | IFC read/write | `src/services/ifc/ifcReader`, `ifcWriter` |
-| IFCX (flag `ifcx`) | core `src/services/ifc/ifcx/`, load boundary `src/services/documentData.ts`, reader `src/services/ifc/ifcxOpen.ts`, document format `fileFormat` + `src/state/ifcxGuard.ts`, version guard `src/state/versionGuard.ts` |
+| IFCX | core `src/services/ifc/ifcx/`, load boundary `src/services/documentData.ts`, reader `src/services/ifc/ifcxOpen.ts`, document format `fileFormat` + `src/state/ifcxGuard.ts`, version guard `src/state/versionGuard.ts` |
 | File I/O (Tauri↔web↔site) | `src/services/fileAccess/` (+ `recentFiles.ts`; site contract `siteHost.ts`) |
 | Auto-save / recovery | `src/hooks/useAutoSave.ts`, `src/services/recovery/recoveryStore.ts` |
 | Rust commands (thin) | `src-tauri/src/commands/mod.rs` (`install_kind`), `src-tauri/src/commands/place_file.rs` (`place_file_exclusive`), `src-tauri/src/mcp_bridge.rs` (`mcp_bridge_start`/`mcp_bridge_stop`) |

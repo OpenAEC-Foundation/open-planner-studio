@@ -6,6 +6,119 @@ version has its own section (no gaps); the newest is at the top. It is deliberat
 running archive of every individual commit: within a version there is a curated description,
 grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentation`).
 
+## v2026.50.1 — 2026-12-14
+
+### Added
+
+- Schedule variants. Click **+** next to the tabs and choose *Create variant*: the copy opens in its own tab with no save location and AutoSave off. To adopt it, choose *Use as main schedule* from the variant's tab. The app first asks for a full backup of the current main schedule, including unsaved edits (a new file on the desktop, a confirmed download in the browser), warns if the main schedule changed since the variant was made, and only then replaces it. The main schedule keeps its baselines and save location, and Ctrl+Z undoes the replacement in one step. In the browser each variant or backup download gets its own code in the file name, and the tab only counts as saved once you confirm that download.
+- Working back from an end date. In *New project* you can leave the start date blank and enter only the end date. *Calculate backwards* in *Project settings* then proposes a start from the end of the working day on the project calendar, checked by scheduling a copy forwards with lag, task calendars and constraints, and shows which tasks drive the finish. *Use this start date* puts that date in the start-date field; *Apply* then sets it and moves the provisional task dates in one undoable step. For an existing schedule, *Check end date* compares the calculated finish with the end date, in working days, and names the task that conflicts. Nothing in the schedule changes, and no resource levelling runs.
+- House style. A default house style in the app settings (new *House style* group): company, address, phone, e-mail, website and a logo. Every new project gets a copy, which then belongs to the project and is saved in the IFC file; the address and contact details are written as the ordinary IFC address of the organisation. The Gantt report shows the logo in the header (position *Left* or *Right*, size *Small*, *Medium* or *Large*) and the contact details in the footer. *Project settings* has *Use the app default* and *Make this the app default*. A logo is limited to 1200 pixels per side and 192 KB and is scaled down when needed.
+- Contract weeks. With *Show contract weeks* in *Project settings*, the Gantt chart and the Gantt print (including the PDF) show contract weeks C1, C2, … below the calendar weeks. C1 is the week of the contract start, which follows the project start by default or can be a fixed date. The choice is saved in IFC and IFCX.
+- WBS levels. *Bar colors* has a new choice, *By WBS level*, with a colour per level of the task tree, on screen and in the report. Layouts and filters have *Up to level* to show only the first levels of the tree. The WBS summary report adds *Planned cost* per work package, from planned hours times hourly rates plus cost-resource amounts, marking missing rates or amounts.
+- Paste rows to create tasks. Ctrl+V on the grey *New task* row turns each copied row, for example from Excel, into a new task, filling the table columns from left to right as they appear on screen. A read-only column such as a calculated one keeps its place: its cell from the spreadsheet is skipped, so leave an empty cell there to keep the next values in line. Rows beyond the last existing task become new tasks too. Pasting is one *Undo* step, and if a cell in an editable column cannot be read the app pastes nothing and says why.
+- Convert the duration unit of a selection. Right-click a selection and choose *Duration unit › Days* or *Hours*, or use *Planning › Scheduling mode › Duration*. A selected phase brings its subtasks; tasks in progress keep their progress and breaks; hammocks and zero-duration milestones are skipped, and a notification counts what was converted.
+- *Turn on AutoSave by default* under *Workspace* in the app settings, for projects you create or open from then on. The third time you turn on AutoSave yourself, the app offers this once. With it on, local IFC files keep the version check: reopening the same local file takes you to its existing tab, and AutoSave stops if the file changed elsewhere.
+- Zoom buttons in the status bar: *Zoom out*, *Zoom in* and *Fit to project*, on every ribbon tab and disabled in views without a Gantt.
+- The *Open projects* overview shows the status date and progress of each open project, including unsaved edits, and distinguishes projects with the same name by file path or tab number. In the occupancy overview you choose a double-booked day to see which tasks in each project use the resource, and click a task to open it in its own project. Occupancy follows edits in your tabs before you save.
+- Self-hosting: every release now also publishes the web app as a Docker image, `ghcr.io/openaec-foundation/open-planner-studio`, for linux/amd64 and linux/arm64.
+
+### Changed
+
+- IFCX is no longer experimental: opening and saving `.ifcx` schedules and choosing IFC or IFCX in desktop *Save As* work without the former *Open and save IFCX* setting.
+- Baseline variance is now measured in working time on the project calendar and shown in work days with one decimal, in the task table, the Variance report and its PDF, and MCP. Three hours later on the same day is +0.4 at 8 hours per day; a finish that moves from Friday 16:00 to Monday 07:00 is 0. The Variance report title and PDF name the active baseline.
+- Report figures: phase and report progress weigh tasks by their exact duration, and *Planned* in the Progress report and the progress curve counts working time within the day on every calendar. *Actual* in the progress curve uses the same measure as *Planned*.
+- With *Duration display* set to *Automatic* (App settings › Formats), a phase whose duration is calculated from its tasks now shows that duration in the project's *Default measure for new tasks* (hours under the P6 and MSP profiles); in profiles where *Duration display* can be changed, an explicit choice still sets the unit, and profiles that count in workdays, such as OPS, always use the project measure. This applies in the *Duration* and *Remaining* columns, the Properties panel, the tooltip and the print: with the day measure, 22 working hours on an 8-hour calendar show as `2.75d`. The app converts with the working time per day of the project calendar, with 24 hours per day for a phase in elapsed time, and with the phase's own calendar for a duration recorded in the file in *Dates as recorded*. Only the display changes; dates, float and the saved file stay the same. Manually scheduled phases and hammocks keep their own unit, and the WBS summary shows phases in work days.
+- Assignment units are called *Units* everywhere, including the PDF export and the *Assign* window, and the *Units* column shrinks to the width its values need before assignment columns are dropped.
+- Several export notices now stay together in one notice, so extra information no longer pushes the loss report and its *Read more* link away.
+- In the Gantt report, company, author and contact details come from the project and are edited in *Project settings*; the separate *Company name in the header* field is gone.
+
+### Fixed
+
+- Manual tasks keep start, duration and finish together: typing or pasting a finish adjusts the duration, and changing the duration or the start moves the finish.
+- A finish pasted in the same row as a start is measured from that pasted start.
+- The date picker stays open when you click its month arrows.
+- The *Progress* percentage in the table uses the decimal separator of your language, when shown, copied and edited.
+- Extending a task and raising its progress in one edit now books the progress on the longer duration for a task with fixed duration and units, a labour resource and no recorded hour distribution.
+- MS Project XML: cost resources and their assignment amounts are kept on import, and project budget amounts that are not imported are listed in the import report.
+- IFC files from an older Open Planner Studio that IfcOpenShell renumbered open with their working exceptions and task order intact, with a message about the repaired exceptions, and can be saved again.
+- After undoing *Conversion to minutes* on an older file, saving writes a file that reopens in the same state.
+- A broken internal reference in a schedule now stops saving with *Missing IFC reference* instead of writing an invalid file. An update is no longer installed if the crash-recovery copy of every open project cannot be made; the update window lists the projects and the reason.
+- The *IFC* tab keeps unapplied edits per project tab and reports when it cannot generate the IFC text.
+- External relations in the browser: *Refresh source* works for a single remembered source file, and a source file that cannot be read no longer leaves an outdated file selected.
+- In the browser, *Save As* or *Export → IFC* to a name ending in `.ifcx` no longer leaves an empty file: the browser has already emptied the chosen file, so the app writes the schedule there as IFC and says so.
+- Experimental *Open IFC with a building model*: work done while the app still checks a file with a building model is kept when the check reads the file again, including edits, *Undo*, *Redo* and F5; only an edit to a part the check read differently blocks saving to that file, with a new message. Saving an original while a copy of it is open in another tab now keeps the copy's building model separately instead of refusing. Several more files with a building model now save.
+
+### Documentation
+
+- New guide *Setting up a house style*.
+- *Working with several projects at once* explains variants, *New project and Project settings* covers working back from the end date, contract weeks and the house style, and *Making and printing a report* and *Report types* describe the new header and footer, *By WBS level* and planned cost.
+- *Adding tasks and milestones*, *Plan a task in hours*, *Turning on AutoSave*, *Dragging, panning and zooming in the Gantt*, *Using the occupancy overview* and *Updating the app* describe the new routes; the IFCX passages no longer refer to an experimental setting.
+- *Plan a task in hours*, *App settings*, *Table columns* and *New project and Project settings* explain in which measure a calculated phase shows its duration.
+
+## v2026.50.0 — 2026-12-07
+
+### Added
+
+- Manual scheduling per task or selection. Set it from *Planning › Scheduling mode*, the right-click menu, the *Manually scheduled* tick in the Properties panel or the table column of the same name. A manually scheduled task keeps the start and finish it has; relations, constraints and the calendar no longer move it, while its successors still calculate from its dates. The Gantt marks it with brackets. Summary tasks and hammocks cannot be manual, and the reason is shown. MS Project XML reads and writes manually scheduled tasks.
+- Sorting by column header: click a header to sort ascending or descending (▲/▼), Shift+click to add a further sort level. The WBS tree stays together within its phase. Duration does not sort from its header.
+- A built-in *Hide completed* layout, and a *Status* field for layout filters.
+- A *Date markers* setting under Formats: `A` after an actual date and `*` after a date with a constraint, in the Start and Finish columns and in the table reports (screen and PDF, with a legend). *Automatic*, the default, turns them on for projects with the Primavera P6 profile.
+- The Progress curve report can weight progress by work days or by cost. With cost weighting, labour cost follows the booked hours over time, cost resources are spread over the task's work, credits count with their sign, and a baseline now stores its cost distribution, so the planned cost amounts and their timing stay fixed; the percentage scale uses the current project cost. Older baselines get an estimated planned line, marked as such.
+- More paper sizes for every report: ISO B (B4, B3), US ANSI (Letter, Legal, Tabloid, ANSI C–E) and US architectural (Arch A–E), each listed with its dimensions.
+- The Gantt print has a *Custom period* checkbox with *From* and *To* for every choice of tasks; the period of the Resource diagram layout moved there. Only tasks that touch the period are printed, and the time axis runs exactly over it.
+- Five table reports (Look-ahead, Critical & near-critical, Progress report, Resource assignments, WBS summary) have a *Tasks:* drop-down: all tasks, as the current view, or the filter of a layout. The report header states how many activities match the chosen view or layout filter and are eligible for that report, before row filters such as the reporting period apply.
+- The Milestone overview and Variance reports now show *Paper:*, *Orientation:* and *Font:* under *Report options*.
+- The holiday generator adds Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland, and Canada per province or territory plus a federal set with observed weekday dates.
+- The task windows warn that a constraint or deadline on a summary task (phase) is not included in the calculation. A Start–Finish relation is checked against the actual start.
+
+### Changed
+
+- *Dates beside bars* now draws one label per bar, *name | start to finish*, inside the bar when it fits and otherwise to the right of it; nothing goes to the left of the bar. The PDF print follows the same rule.
+- The duration display *Always days* or *Always hours* now applies everywhere, including lag and split fields and the lag in the Schedule health report.
+- Pressing F5 in the installed app reports schedule shifts in the same way as the Calculate button.
+- The first Gantt draw after opening a file is as fast again as before the building-model work, and scrolling and zooming are faster. Opening and saving large IFC files is faster.
+- The ribbon's Delete and Dissolve buttons are disabled when the task list is not in view.
+- Row lines of the task table run through into the Gantt.
+- IFC working-time periods with a start and end date are honoured in the calculation.
+- After an XER export, the notice lists only the losses the app recognises.
+- Open Planner Studio no longer publishes new versions to the AUR. Existing pacman installations keep skipping the in-app updater.
+
+### Fixed
+
+- MS Project XML: task type and duration are read from the task itself and not from nested elements; date-based calendar rules are kept as exceptions and an exact 24-hour shift is preserved; a calendar without a work week, and work that starts at midday or differs per day, import correctly.
+- P6 XML: an empty WBS stays a WBS on import, and when the project has task or resource colours or resource descriptions, the P6 XML export notice says they were not exported. The right-click menu no longer deletes hidden tasks.
+- Copying a relation keeps its exact lag, and pasting remaining work gives the expected result.
+- Work done on a task that runs ahead of schedule is booked on the days up to the status date.
+- Levelling counts delay from the status date, and reports overallocation caused by a fixed load that moves along.
+- A milestone with a duration prints as a bar, as on screen.
+- Refreshing one external source no longer touches a link to a copy of that file at another path.
+- WBS autonumbering keeps its effective setting after saving and reopening, also after a deletion.
+- On opening, an IFC file with duplicate task GlobalIds or a task with two parents is repaired, with a notice that lists each change. The file itself stays as it is.
+- Crash recovery is more robust: browser recovery and deferred recovery copies are protected, recovered work stays durable until a replacement is committed, desktop recovery survives a failed folder scan, and a recovered browser document keeps its empty save target.
+- A pending save survives a switch to another tab, the status date is protected while the app closes, and a field still being edited is finished before a tab closes.
+- Recent files are reordered and migrated in one step; question dialogs have an accessible name; regenerating a calendar keeps imported holidays with an unsupported construction-break region.
+- Browser Save As no longer reports a failure after a successful write.
+- On Windows, *Open backup folder* opens the AI backup folder in the file manager.
+- Resource library: linking without an existing project item no longer marks the document as unsaved, and a notice about lost minutes no longer appears after a successful retry.
+
+### Experimental IFC building-model support
+
+These changes apply only with the experimental settings *Open IFC with a building model* or *Open and save IFCX* turned on; both are off by default.
+
+- Files with a building model open up to 300 MB, with a lasting warning above 150 MB that saving may run out of memory.
+- Properties shows how many building elements another program linked to the task, and `planner_get_task` returns those links.
+- Export → IFC can write over an existing file, opening a file that is already open switches to its tab, and saving asks first when links to the building model would lapse. Deleting a task or resource that carries data from another program shows a notice, and Ctrl+Z after saving brings that data back.
+- When a repaired schedule cannot be written back into the building model, *Save planning separately* exports the complete schedule to a new file.
+- Saving a file with a building model is faster.
+- New setting *Open and save IFCX*: open and save the schedule as `.ifcx`, choose IFC or IFCX in desktop Save As, and open a schedule, or start a new one, next to a building model from another program's IFCX file. The file format belongs to the document, and model references and element links stay in the IFCX schedule.
+
+### Documentation
+
+- New guides: *Manually scheduling a task* and a guide to working with IFC files that contain a building model.
+- Updated guides for the holiday generator, layouts, table columns and sorting, reports and printing, the reporting period, report types, settings (date markers, duration display, IFCX), calendars, the ribbon, context menus, import and export formats, notifications, project info, task properties, crash recovery and the AI tools.
+- Tutorial 5 now follows the task types.
+- All 28 interface languages are updated through the translation pipeline. Guide translations beyond Dutch and English remain separate work.
+
 ## v2026.48.0 — 2026-11-23
 
 ### Added

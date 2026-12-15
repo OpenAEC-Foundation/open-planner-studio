@@ -39,6 +39,8 @@ De items staan in deze volgorde. Een lijn tussen groepen is een scheidingslijn i
 
 **Mijlpaal aan/uit** — zet de taak om naar een mijlpaal, of terug. De nieuwe stand volgt uit de taak waarop je klikte en geldt voor het hele bereik: is die een taak, dan worden alle taken van het bereik mijlpaal. Een samenvattingstaak en een taak met toewijzingen worden geen mijlpaal; de rest van het bereik wel, en je krijgt een melding per reden.
 
+**Planningswijze ▸** — een submenu met *Handmatig plannen* en *Automatisch plannen*, voor het hele bereik. De huidige stand van de taak waarop je klikte heeft een vinkje. Een handmatig geplande taak houdt haar huidige start en einde; een samenvattingstaak en een hammock worden niet handmatig, de rest van het bereik wel, en je krijgt een melding per reden. Eén *Ongedaan*-stap. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
+
 **Kalender toewijzen ▸** — een submenu met *Projectkalender* (de taak krijgt dan geen eigen kalender) en daaronder de beschikbare kalenders. De huidige keuze heeft een vinkje. Een taak die al op die kalender staat, telt niet mee en maakt geen extra *Ongedaan*-stap. Zie [Een kalender maken en toewijzen](docs://howto-kalender-maken-en-toewijzen).
 
 **Voortgang ▸** — een submenu met 0%, 25%, 50%, 75% en 100%. De huidige waarde heeft een vinkje. Een samenvattingstaak heeft geen eigen voortgang: staat er een in het bereik, dan krijgen haar bladtaken het percentage. Zonder statusdatum zet de app die op vandaag, met een melding. Een taak die volgens de planning pas na de statusdatum begint en nog geen werkelijke start heeft, leidt eerst tot een vraag naar de werkelijke start; annuleer je die, dan verandert er niets. Zie [Voortgang bijwerken](docs://howto-voortgang-bijwerken).

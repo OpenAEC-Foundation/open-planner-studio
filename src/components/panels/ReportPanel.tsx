@@ -147,6 +147,9 @@ export function ReportPanel() {
 
   const milestoneRows = useMilestoneRows();
   const varianceResult = useVarianceResult();
+  const varianceTitle = varianceResult.baselineName
+    ? t('variance.withBaseline', { name: varianceResult.baselineName })
+    : t('variance.title');
 
   const writePdf = useCallback(async (pdfBytes: Uint8Array, defaultName: string) => {
     try {
@@ -259,7 +262,7 @@ export function ReportPanel() {
       } else {
         tablePdfBytes = await paginateVectorToPdfBytes(
           makeTableRenderReport({
-            title: t('variance.title'),
+            title: varianceTitle,
             columns: buildVarianceColumns(t, taskDate, locale),
             rows: varianceResult.rows,
             emptyText: t('variance.noBaseline'),
@@ -275,7 +278,7 @@ export function ReportPanel() {
     }
 
     await writePdf(tablePdfBytes, `${fileBase}-${suffix}.pdf`);
-  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, tableSpec, scopeHeld,
+  }, [reportType, fileBase, paperSize, orientation, writePdf, t, taskDate, locale, milestoneRows, varianceResult, varianceTitle, tableSpec, scopeHeld,
     reportFontFamily, reportFont]);
 
   const exportPendingRef = useRef(false);
@@ -371,7 +374,7 @@ export function ReportPanel() {
                 {varianceResult.projectEndDelta !== undefined && (
                   <>
                     <span className="text-text-secondary col-span-2 mt-1" style={{ color: varianceResult.projectEndDelta > 0 ? '#DC2626' : 'var(--theme-text-dim)' }}>
-                      {t('variance.projectEndDelta', { delta: varianceResult.projectEndDelta > 0 ? `+${varianceResult.projectEndDelta}` : `${varianceResult.projectEndDelta}` })}
+                      {t('variance.projectEndDelta', { count: Math.abs(varianceResult.projectEndDelta), delta: fmtDelta(varianceResult.projectEndDelta, locale) })}
                     </span>
                   </>
                 )}
@@ -404,7 +407,7 @@ export function ReportPanel() {
             className="px-4 py-2 bg-accent text-accent-on rounded-lg hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-small leading-4 font-medium"
             style={{ boxShadow: 'var(--shadow-glow)' }}
           >
-            {t('exportPDF', { defaultValue: 'Exporteer PDF' })}
+            {t('studio.export.button')}
           </button>
           {exportError && (
             <div className="text-small leading-4" style={{ color: 'var(--error)' }} role="alert">
@@ -445,8 +448,8 @@ export function ReportPanel() {
               className="bg-surface p-4"
               style={{ borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-card)', maxWidth: 1100, ...reportFontStyle(reportFont) }}
             >
-              <h3 className="ui-card-header !text-small !leading-4 mb-3">{t('variance.title')}</h3>
-              <VarianceReport />
+              <h3 className="ui-card-header !text-small !leading-4 mb-3 [overflow-wrap:anywhere]">{varianceTitle}</h3>
+              <VarianceReport rows={varianceResult.rows} />
             </div>
           </div>
         )}

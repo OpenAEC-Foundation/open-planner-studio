@@ -20,3 +20,16 @@ export function promoteProjectCalendarToLibrary(s: CalendarCacheState): void {
   if (s.calendars.some((c) => c.id === s.project.calendarId)) return;
   s.calendars = [...s.calendars, { ...s.calendar, name: s.calendar.name || 'Projectkalender' }];
 }
+
+export function setProjectCalendarId(s: CalendarCacheState, id: string): void {
+  s.project.calendarId = id;
+}
+
+export function promoteCalendarToProject(s: CalendarCacheState, calendar: WorkCalendar): void {
+  s.project.calendarId = calendar.id;
+  s.calendar = calendar;
+}
+
+export function resetProjectCalendarCache(s: CalendarCacheState): void {
+  s.calendar = s.calendars.find((c) => c.id === s.project.calendarId) ?? { ...s.calendar };
+}

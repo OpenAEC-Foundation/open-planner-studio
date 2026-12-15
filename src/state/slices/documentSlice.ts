@@ -1,11 +1,16 @@
-import { SCHEDULE_SHIFT_NOTICE_KEY } from '../scheduleShift';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
-import type { AppSliceFactory } from './types';
+import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
+import { documentContentOf, type DocumentContentRef, type DocumentSaveState, type FinishSeed } from '../documentSaveState';
+import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
+import { snapshotOfPayload } from '../snapshot';
+import { copyTitle, openProjectNames } from '../copyTitle';
+import type { StoreRuntime } from '../runtime/storeRuntime';
+import type { AppSlice, AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
+import { dropSourceCopyRequest, inheritSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import {
   capturePayload,
   hydratePayload,
@@ -34,7 +39,7 @@ import {
 } from '../sessionHistory';
 import {
   applyRecordedDatesOnLoad,
-  applyRestoredRecordedMode,
+  conversionRecordedDates,
   materializeLibraryBoundary,
   prepareLoadedPayload,
   type DocumentActivationMaterialization,
@@ -43,8 +48,11 @@ import type { IFCSaveSource } from '../ifcSaveInput';
 import { withXerArchiveIssueNotice } from '../xerArchiveIssueNotice';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
-import { clearRefusals } from '../refusalNotice';
-import type { DocumentContentRef, DocumentSaveState } from '../documentSaveState';
+import { resetDocumentScopedUI } from '../documentScopedUi';
+import { applyActivationResults } from '../documentActivation';
+import { primeSupersededJson } from '../supersededJson';
+import { setSavingBeforeClose } from '../uiFields';
+import { setProjectAutoSave } from '../projectPatch';
 import {
   mergeCalendarLibrarySettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE, type CalendarLibrarySettle,
 } from '../calendarTasks';
@@ -57,29 +65,16 @@ interface DocumentEntry {
   pendingWorkRuleSettle?: CalendarLibrarySettle;
   saveState?: DocumentSaveState;
   content?: number;
+  finishSeed?: FinishSeed;
   changedOnDisk?: true;
-}
-
-function resetDocumentScopedUI(s: AppState): void {
-  s.ui.showTaskDialog = false;
-  s.ui.editingTaskId = null;
-  s.ui.selectionAnchor = null;
-  s.ui.pendingRelationAssign = null;
-  s.ui.showLibraryLinkDialog = false;
-  s.ui.libraryRefreshNotice = null;
-  s.ui.showProgressImportDialog = false;
-  s.ui.pendingPhaseAssignmentQuestion = null;
-  clearRefusals(s.ui);
-  s.scheduleShift = null;
-  s.ui.notifications = s.ui.notifications.filter(n => n.dedupeKey !== SCHEDULE_SHIFT_NOTICE_KEY);
+  sourceScan?: SourceScan;
+  variant?: VariantLink;
 }
 
 function publishActivation(s: AppState, activation: DocumentActivationMaterialization): void {
   hydratePayload(s, activation.payload);
-  s.viewRows = [...activation.viewRows];
-  s.resourceLoadResult = activation.resourceLoadResult;
-  s.ui.showLibraryLinkDialog = activation.signals.showLibraryLinkDialog;
-  s.ui.libraryRefreshNotice = activation.signals.libraryRefreshNotice;
+  applyActivationResults(s, activation);
+  primeSupersededJson(s);
 }
 
 function announceWorkRuleSettle(
@@ -104,7 +99,8 @@ export interface DocumentSlice {
   documents: DocumentEntry[];
   activeDocumentId: string;
   newDocument: () => string;
-  duplicateDocument: (name?: string) => string;
+  duplicateDocument: (name?: string, asVariant?: boolean) => string;
+  prepareVariantPromotion: () => VariantPromotion | null;
   switchDocument: (id: string) => void;
   closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => boolean;
   waitForSavesBeforeClose: () => Promise<void> | null;
@@ -112,6 +108,7 @@ export interface DocumentSlice {
   closeDocumentAfterSaves: (id: string, options?: { onlyIfClean?: boolean }) => Promise<boolean>;
   getOpenDocuments: () => DocumentInfo[];
   getOpenDocumentPayloads: () => { id: string; payload: DocumentPayload }[];
+  settledOpenDocuments: () => { state: AppState; docs: { id: string; payload: DocumentPayload }[] };
   restoreDocuments: (docs: RecoveryDocInput[], activeId: string | null) => { skippedIds: string[] };
   recalculateStaleSleepingDocuments: () => number;
   setAutoSaveToFile: (enabled: boolean) => void;
@@ -151,6 +148,13 @@ function cloneXerImportMetadata(
     ...(resources ? { resources: cloneXerResourceMetadata(resources) } : {}),
     ...(metadata ? { metadata } : {}),
   };
+}
+
+function restoredPayload(candidate: RecoveryDocInput): { raw: DocumentPayload; prepared: DocumentPayload } {
+  const raw = payloadFromInput(candidate);
+  const prepared = prepareLoadedPayload(raw, { recompute: true });
+  applyRecordedDatesOnLoad(raw.tasks, prepared, candidate, candidate.datesAsRecorded);
+  return { raw, prepared };
 }
 
 function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryDocInput[] {
@@ -210,28 +214,6 @@ function shareRecoveredXerArchives(docs: readonly RecoveryDocInput[]): RecoveryD
   });
 }
 
-const VARIANT_RE = /^(.*) \(variant (\d+)\)$/;
-function variantBaseName(name: string): string {
-  const m = VARIANT_RE.exec(name);
-  return m ? m[1] : name;
-}
-
-function nextVariantName(sourceName: string, openNames: string[]): string {
-  const base = variantBaseName(sourceName);
-  const used = new Set<number>();
-  for (const nm of openNames) {
-    const m = VARIANT_RE.exec(nm);
-    if (m && m[1] === base) used.add(parseInt(m[2], 10));
-  }
-  let n = 2;
-  while (used.has(n)) n++;
-  return `${base} (variant ${n})`;
-}
-
-function openProjectNames(s: AppState): string[] {
-  return s.documents.map((d) => (d.id === s.activeDocumentId ? s.project.name : d.payload!.project.name));
-}
-
 function saveWaitWithNotice(setShown: (shown: boolean) => void): () => Promise<void> | null {
   let waiters = 0;
   return () => {
@@ -247,6 +229,42 @@ function initialDocumentRegistry(): Pick<DocumentSlice, 'documents' | 'activeDoc
   return { documents: [{ id, payload: null }], activeDocumentId: id };
 }
 
+function activateOpenDocument(
+  runtime: StoreRuntime, set: Parameters<AppSlice<DocumentSlice>>[0], get: () => AppState, id: string, promotion?: DocumentPayload,
+): void {
+  const state = get();
+  runtime.resetUndoCoalescing();
+  const target = state.documents.find((d) => d.id === id);
+  if (!target || !target.payload) return;
+  runtime.ifcSaveCompute?.stopWaitingForOpening?.(state.activeDocumentId);
+  const outgoing = capturePayload(state);
+  const before = target.payload;
+  const incoming = promotion ?? before;
+  const activation = materializeLibraryBoundary({
+    payload: incoming, companies: state.companies, pools: state.pools, mode: 'silent-switch',
+  });
+  set((s) => {
+    const cur = s.documents.find((d) => d.id === s.activeDocumentId);
+    if (cur) cur.payload = castDraft(outgoing);
+    const inc = s.documents.find((d) => d.id === id);
+    if (inc) {
+      inc.payload = null;
+      delete inc.pendingWorkRuleSettle;
+    }
+    s.activeDocumentId = id;
+    resetDocumentScopedUI(s);
+    if (activation.invalidateRedoScope) invalidateDocumentRedo(s, id);
+    publishActivation(s, activation);
+    if (promotion) runtime.recordDocumentDataHistory(s, snapshotOfPayload(before), id, 'Variant overnemen');
+  });
+  announceWorkRuleSettle(get().notify, id, target, activation);
+  runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
+    tasks: incoming.tasks.length,
+    sequences: incoming.sequences.length,
+    resources: incoming.resources.length,
+  });
+}
+
 export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
   ...initialDocumentRegistry(),
 
@@ -256,7 +274,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const outgoing = capturePayload(state);
     const newId = generateId('doc');
     const activation = materializeLibraryBoundary({
-      payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+      payload: freshPayload(state.ui.autoSaveByDefault), companies: state.companies, pools: state.pools, mode: 'silent-switch',
     });
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);
@@ -270,14 +288,16 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return newId;
   },
 
-  duplicateDocument: (name) => {
+  duplicateDocument: (name, asVariant = false) => {
     runtime.finishPendingTextEdits();
     runtime.resetUndoCoalescing();
     const source = get();
     const src = capturePayload(source);
-    const copyName = name ?? (src.project.name ? nextVariantName(src.project.name, openProjectNames(source)) : '');
+    const copyName = name ?? copyTitle(src.project.name, openProjectNames(source));
     const newId = generateId('doc');
+    if (source.activeDocumentId) inheritSourceCopy(source.activeDocumentId, newId);
 
+    const autoSaveToFile = !asVariant && source.ui.autoSaveByDefault;
     const copy: DocumentPayload = {
       project: { ...deepClone(src.project), name: copyName },
       calendar: deepClone(src.calendar),
@@ -308,7 +328,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       siteFileVersion: null,
       knownTargetFingerprint: null,
       fileFormat: src.fileFormat,
-      autoSaveToFile: false,
+      autoSaveToFile,
+      autoSaveStart: autoSaveToFile ? 'on' : 'off',
       isDirty: true,
       xerImportMetadata: src.xerImportMetadata
         ? cloneXerImportMetadata(src.xerImportMetadata, src.xerSourceArchive)
@@ -323,15 +344,26 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       xerArchiveIssue: src.xerArchiveIssue,
       ifcGlobalIds: src.ifcGlobalIds,
       ifcLiteralCalendarIds: src.ifcLiteralCalendarIds,
+      ifcUnreadableJson: src.ifcUnreadableJson,
     };
     const activation = materializeLibraryBoundary({
       payload: copy, companies: source.companies, pools: source.pools, mode: 'silent-switch',
     });
+    const variant = asVariant ? {
+      main: documentContentOf(source, source.activeDocumentId)!, generatedName: copyName,
+      original: { ...snapshotOfPayload(src), cpmResult: null }, modelOrigin: modelOrigin(src.ifcSource),
+    } : undefined;
+    const pendingScan = sourceScanOf(source, source.activeDocumentId);
+    if (pendingScan) {
+      rememberCopy(source, pendingScan, source.activeDocumentId, newId, { filePath: null, siteFileId: null, fileHandle: null },
+        name === undefined ? copyName : null);
+    }
 
     set((s) => {
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);
       if (cur) cur.payload = castDraft(src);
-      s.documents.push({ id: newId, payload: null });
+      const scan = sourceScanOf(s, s.activeDocumentId);
+      s.documents.push(castDraft({ id: newId, payload: null, ...(variant ? { variant } : {}), ...(scan ? { sourceScan: scan } : {}) }));
       s.activeDocumentId = newId;
       resetDocumentScopedUI(s);
       publishActivation(s, activation);
@@ -346,37 +378,15 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return newId;
   },
 
+  prepareVariantPromotion: () => {
+    runtime.finishPendingTextEdits();
+    return preparePromotion(get, (id, payload) => activateOpenDocument(runtime, set, get, id, payload), runtime.ifcSaveCompute);
+  },
+
   switchDocument: (id) => {
     if (id === get().activeDocumentId) return;
     runtime.finishPendingTextEdits();
-    const state = get();
-    runtime.resetUndoCoalescing();
-    const target = state.documents.find((d) => d.id === id);
-    if (!target || !target.payload) return;
-    const outgoing = capturePayload(state);
-    const incoming = target.payload;
-    const activation = materializeLibraryBoundary({
-      payload: incoming, companies: state.companies, pools: state.pools, mode: 'silent-switch',
-    });
-    set((s) => {
-      const cur = s.documents.find((d) => d.id === s.activeDocumentId);
-      if (cur) cur.payload = castDraft(outgoing);
-      const inc = s.documents.find((d) => d.id === id);
-      if (inc) {
-        inc.payload = null;
-        delete inc.pendingWorkRuleSettle;
-      }
-      s.activeDocumentId = id;
-      resetDocumentScopedUI(s);
-      if (activation.invalidateRedoScope) invalidateDocumentRedo(s, id);
-      publishActivation(s, activation);
-    });
-    announceWorkRuleSettle(get().notify, id, target, activation);
-    runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
-      tasks: incoming.tasks.length,
-      sequences: incoming.sequences.length,
-      resources: incoming.resources.length,
-    });
+    activateOpenDocument(runtime, set, get, id);
   },
 
   closeDocument: (id, options) => {
@@ -384,11 +394,12 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const state = get();
     if (!state.documents.some((d) => d.id === id)) return false;
     if (options?.onlyIfClean && state.getOpenDocuments().some((doc) => doc.id === id && doc.isDirty)) return false;
+    dropSourceCopyRequest(id);
 
     if (state.documents.length === 1) {
       const newId = generateId('doc');
       const activation = materializeLibraryBoundary({
-        payload: freshPayload(), companies: state.companies, pools: state.pools, mode: 'silent-switch',
+        payload: freshPayload(state.ui.autoSaveByDefault), companies: state.companies, pools: state.pools, mode: 'silent-switch',
       });
       set((s) => {
         removeSessionHistoryForDocumentFromState(s, id);
@@ -437,7 +448,13 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return true;
   },
 
-  waitForSavesBeforeClose: saveWaitWithNotice((shown) => set((s) => { s.ui.savingBeforeClose = shown; })),
+  waitForSavesBeforeClose: (() => {
+    const wait = saveWaitWithNotice((shown) => set((s) => { setSavingBeforeClose(s, shown); }));
+    return () => {
+      runtime.ifcSaveCompute?.stopWaitingForOpening?.();
+      return wait();
+    };
+  })(),
 
   requestCloseDocument: (id) => {
     const saving = get().waitForSavesBeforeClose();
@@ -480,8 +497,13 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     }));
   },
 
+  settledOpenDocuments: () => {
+    const state = get();
+    return { state, docs: state.getOpenDocumentPayloads().filter(({ id }) => !sourceScanOf(state, id)) };
+  },
+
   setAutoSaveToFile: (enabled) => {
-    set((s) => { s.autoSaveToFile = enabled; });
+    set((s) => { setProjectAutoSave(s, enabled); });
   },
 
   markAutoSaveVersionSaved: (document, source, prepared, written = null, writtenName) => {
@@ -505,14 +527,12 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     let conversion: MinuteModelTransition | null = null;
     for (const candidate of tryOrder) {
       try {
-        const rawPayload = payloadFromInput(candidate);
-        const p = prepareLoadedPayload(rawPayload, { recompute: true });
-        applyRecordedDatesOnLoad(rawPayload.tasks, p, candidate, candidate.datesAsRecorded);
+        const { raw: rawPayload, prepared: p } = restoredPayload(candidate);
         const a = materializeLibraryBoundary({
           payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
         });
         conversion = minuteModelTransition(rawPayload, a.payload,
-          () => captureRecordedDates(rawPayload.tasks, candidate.recordedFields, candidate.recordedTimes));
+          () => conversionRecordedDates(rawPayload.tasks, candidate));
         a.payload = conversion.after;
         active = candidate;
         prepared = conversion.after;
@@ -529,9 +549,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       if (active && d.id === active.id) continue;
       if (skippedIds.includes(d.id)) continue;
       try {
-        const sleeping = payloadFromInput(d);
-        if (d.datesAsRecorded) applyRestoredRecordedMode(sleeping, d);
-        sleepingById.set(d.id, sleeping);
+        sleepingById.set(d.id, d.datesAsRecorded ? restoredPayload(d).prepared : payloadFromInput(d));
       } catch (err) {
         console.error('Recovery: hersteld document kon niet worden voorbereid — overgeslagen:', d.id, err);
         skippedIds.push(d.id);

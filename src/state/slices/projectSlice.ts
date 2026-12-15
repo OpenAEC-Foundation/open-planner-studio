@@ -1,4 +1,6 @@
-import type { IfcSchemaId, Project, ProgressMode, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
+import { rememberProvisionalStart } from '../finishAdvice';
+import type { IfcSchemaId, Project, ProgressMode, ProjectContact, ProjectLogo, ProjectSchedulingOptions, SchedulingProfile } from '@/types/project';
+import { normalizeContact, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { WorkCalendar } from '@/types/calendar';
 import type { Task } from '@/types/task';
@@ -16,8 +18,12 @@ import { CPMSolver, type CPMResult } from '@/engine/scheduler/CPMSolver';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { applyProjectPatch } from '../projectPatch';
+import { sourceScanPending } from '../documentSource';
+import { replaceBaselines, replaceCalendarAt, replaceResources, replaceTasks } from '../collectionFields';
+import { clearLibraryBoundarySignals } from '../documentActivation';
 import { applyIfcSchemaChoice, splitIfcSchemaPatch } from '../ifcSchemaChoice';
 import { markDocumentUnsaved } from '../documentEdited';
+import { isActivePristine } from '../activePlaceholder';
 import {
   computeMoveDelta, computeMoveImpact, computeHolidayGaps, shiftIso, shiftTask,
   shiftProjectDates, shiftResource, shiftBaseline,
@@ -51,8 +57,12 @@ interface NewProjectOptions {
   description?: string;
   author?: string;
   company?: string;
+  contact?: ProjectContact;
+  logo?: ProjectLogo;
   startDate: string;
   endDate?: string;
+  showContractWeeks?: boolean;
+  contractStartDate?: string;
   calendar: WorkCalendar;
   phaseNames: string[];
   defaultTaskDurationUnit?: 'days' | 'hours';
@@ -91,6 +101,7 @@ export interface ProjectSlice {
   knownTargetFingerprint: TargetFingerprint | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
+  autoSaveStart: import('../documentContract').DocumentPayload['autoSaveStart'];
   xerImportMetadata: XerImportMetadata | null;
   xerSourceArchive: XerSourceArchive | null;
   xerSourceProjectId: string | null;
@@ -102,6 +113,7 @@ export interface ProjectSlice {
   xerArchiveIssue: XerArchiveIssue | null;
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
+  ifcUnreadableJson: import('../documentContract').DocumentPayload['ifcUnreadableJson'];
   setProject: (project: Partial<Project>) => void;
   setIfcSchema: (schema: IfcSchemaId) => boolean;
   setWbsAutoNumber: (on: boolean) => void;
@@ -136,6 +148,11 @@ function projectChanges(current: Project, updates: Partial<Project>): boolean {
     .some((k) => k !== 'modifiedAt' && !sameValue(current[k], updates[k]));
 }
 
+function enteredProjectData(project: Project, appHouseStyle: HouseStyle): boolean {
+  return project.name !== '' || project.description !== '' || project.author !== ''
+    || !!project.showContractWeeks || !!project.contractStartDate
+    || !sameHouseStyle({ company: project.company, contact: project.contact, logo: project.logo }, appHouseStyle);
+}
 
 export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (set, get) => ({
   project: createDefaultProject(),
@@ -148,6 +165,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   knownTargetFingerprint: null,
   fileFormat: 'ifc',
   autoSaveToFile: false,
+  autoSaveStart: 'off',
   xerImportMetadata: null,
   xerSourceArchive: null,
   xerSourceProjectId: null,
@@ -159,11 +177,12 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   xerArchiveIssue: null,
   ifcGlobalIds: null,
   ifcLiteralCalendarIds: null,
+  ifcUnreadableJson: null,
 
   setIfcSchema: (schema) => {
     let changed = false;
     set((s) => {
-      changed = applyIfcSchemaChoice(s.project, schema, s.ifcSource);
+      changed = !sourceScanPending(s) && applyIfcSchemaChoice(s.project, schema, s.ifcSource);
       if (changed) markDocumentUnsaved(s);
     });
     return changed;
@@ -209,7 +228,7 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       const idx = s.calendars.findIndex((c) => c.id === calendar.id);
       if (sameValue(s.calendar, calendar) && (idx < 0 || sameValue(s.calendars[idx], calendar))) return false;
       s.calendar = calendar;
-      if (idx >= 0) s.calendars[idx] = calendar;
+      if (idx >= 0) replaceCalendarAt(s, idx, calendar);
     }, { stale: true }),
 
   setProjectCalendar: (id) => {
@@ -261,14 +280,14 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
       s.project = shiftProjectDates(s.project, delta);
       s.project.startDate = newStartDate;
       s.project.modifiedAt = new Date().toISOString();
-      s.tasks = s.tasks.map((t) => shiftTask(t, delta));
-      s.resources = s.resources.map((r) => shiftResource(r, delta));
-      if (opts?.shiftBaselines) s.baselines = s.baselines.map((b) => shiftBaseline(b, delta));
+      replaceTasks(s, s.tasks.map((t) => shiftTask(t, delta)));
+      replaceResources(s, s.resources.map((r) => shiftResource(r, delta)));
+      if (opts?.shiftBaselines) replaceBaselines(s, s.baselines.map((b) => shiftBaseline(b, delta)));
       out = { moved: true, deltaDays: delta, taskCount: s.tasks.length };
     }, { stale: true });
     if (out.moved) {
       get().runCPM({ withinEvent: true });
-      get().requestFitToProject();
+      get().requestFitToProject('automatic');
     }
     return out;
   },
@@ -349,9 +368,8 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
       replaceDocumentContent(s, s.activeDocumentId);
-      hydratePayload(s, freshPayload());
-      s.ui.showLibraryLinkDialog = false;
-      s.ui.libraryRefreshNotice = null;
+      hydratePayload(s, freshPayload(s.ui.autoSaveByDefault));
+      clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
     });
@@ -359,34 +377,37 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
   },
 
   createNewProject: (opts) => {
-    const st = get();
-    const pristine =
-      st.tasks.length === 0 && st.sequences.length === 0 && st.resources.length === 0 &&
-      st.filePath === null && !st.isDirty;
-    if (!pristine) get().newDocument();
+    if (!isActivePristine(get())) get().newDocument();
 
     set((s) => {
       removeSessionHistoryForDocumentFromState(s, s.activeDocumentId);
-      replaceDocumentContent(s, s.activeDocumentId);
+      const finishSeed = !opts.startDate && opts.endDate ? opts.endDate : undefined;
+      replaceDocumentContent(s, s.activeDocumentId, finishSeed);
       const proj = createDefaultProject();
       proj.name = opts.name.trim() || proj.name;
       proj.description = opts.description ?? '';
       proj.author = opts.author ?? '';
       proj.company = opts.company ?? '';
-      proj.startDate = opts.startDate || proj.startDate;
+      const contact = normalizeContact(opts.contact);
+      if (contact) proj.contact = contact;
+      if (opts.logo) proj.logo = opts.logo;
+      proj.startDate = finishSeed ? '' : opts.startDate || proj.startDate;
+      const initialDate = finishSeed ?? proj.startDate;
       proj.endDate = opts.endDate ?? '';
+      if (opts.showContractWeeks) proj.showContractWeeks = true;
+      if (opts.contractStartDate) proj.contractStartDate = opts.contractStartDate;
       proj.calendarId = opts.calendar.id;
       proj.defaultTaskDurationUnit = opts.defaultTaskDurationUnit ?? 'days';
       const profile = normalizeProfile(opts.schedulingProfile);
       proj.schedulingProfile = profile ? copyProfile(profile) : undefined;
       proj.schedulingOptions = normalizeOptions(opts.schedulingOptions);
 
-      const payload = freshPayload();
+      const payload = freshPayload(s.ui.autoSaveByDefault);
       payload.project = proj;
       payload.calendar = opts.calendar;
       const phaseHoursPerDay = effHoursPerDay(opts.calendar);
       payload.tasks = opts.phaseNames.map((name, i): Task => {
-        const time = createDefaultTaskTime(proj.startDate, 5, newTaskTimeUnit(proj), opts.calendar);
+        const time = createDefaultTaskTime(initialDate, 5, newTaskTimeUnit(proj), opts.calendar);
         deriveScheduleDurationFromMinutes(time, phaseHoursPerDay);
         const task: Task = {
           id: generateId('task'),
@@ -406,11 +427,11 @@ export const createProjectSlice: AppSliceFactory<ProjectSlice> = (runtime) => (s
         return task;
       });
       payload.tasks = payload.tasks.map(task => normalizeTaskDates(task, { calendar: opts.calendar, calendars: [opts.calendar] }));
-      payload.isDirty = opts.phaseNames.length > 0;
-      payload.view.viewStartDate = proj.startDate;
+      payload.isDirty = !!proj.endDate || opts.phaseNames.length > 0 || enteredProjectData(proj, s.ui.houseStyle);
+      payload.view.viewStartDate = initialDate;
       hydratePayload(s, payload);
-      s.ui.showLibraryLinkDialog = false;
-      s.ui.libraryRefreshNotice = null;
+      if (finishSeed) for (const task of s.tasks) rememberProvisionalStart(s, task);
+      clearLibraryBoundarySignals(s);
       clearTimephasedLossNoticeForDoc(s.activeDocumentId);
       clearTaskTypesNoticeForDoc(s.activeDocumentId);
     });

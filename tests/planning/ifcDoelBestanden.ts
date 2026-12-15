@@ -128,8 +128,8 @@ export const DATA_KOP_VORMEN: readonly DataKopVorm[] = [
   { id: 'afdrukcode-voor-puntkomma', norm: 'afdrukcode \\N\\ vóór ;', kop: 'DATA\\N\\;', scannerWeigert: true },
   // Review ronde 5 (Sol en Terra): stuurtekens vallen weg vóór de regels voor commentaar en strings (§5.2, §5.6). Ronde
   // 8: ook tussen twee datasecties (de grammatica van het hele bestand).
-  { id: 'regeleinde-in-commentaaropening', norm: 'regeleinde tussen / en *, met DATA; en een apostrof in het commentaar', kop: `DATA${P};`, overgang: "ENDSEC;/\n* DATA; ' */", scannerWeigert: true },
-  { id: 'regeleinde-in-commentaarsluiting', norm: 'regeleinde tussen * en / van het commentaar', kop: `DATA${P};`, overgang: 'ENDSEC; /* a *\n/ ', scannerWeigert: true },
+  { id: 'regeleinde-in-commentaaropening', norm: 'regeleinde tussen / en *, met DATA; en een apostrof in het commentaar', kop: `DATA${P};`, overgang: "ENDSEC;/\n* DATA; ' */" },
+  { id: 'regeleinde-in-commentaarsluiting', norm: 'regeleinde tussen * en / van het commentaar', kop: `DATA${P};`, overgang: 'ENDSEC; /* a *\n/ ' },
   { id: 'del-in-data', norm: 'U+007F midden in DATA', kop: `DA\x7fTA${P};`, scannerWeigert: true },
   { id: 'regeleinde-in-aanhalingsteken', norm: "regeleinde tussen de apostroffen van '' in FILE_NAME", naam: "Van '\n't Hof.ifc", kop: `DATA${P};`, overgang: 'ENDSEC;' },
   // Review ronde 5 (Sol): een ANCHOR-sectie vóór de eerste datasectie, met een string als waarde (tabel 3).

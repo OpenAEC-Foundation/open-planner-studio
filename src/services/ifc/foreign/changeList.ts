@@ -49,6 +49,7 @@ export interface ForeignRuleOutcome {
   readonly gone: ReadonlySet<number>;
   readonly dropped: ReadonlySet<number>;
   readonly trimmed: ReadonlyMap<number, ReadonlySet<number>>;
+  readonly trimmedAt?: ReadonlyMap<number, ReadonlyMap<number, ReadonlySet<number>>>;
   readonly droppedUnusedKeys: readonly DroppedUnusedKey[];
 }
 

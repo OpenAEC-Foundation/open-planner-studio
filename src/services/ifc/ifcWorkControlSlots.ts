@@ -124,6 +124,10 @@ export function workControlSlots(args: readonly string[]): WorkControlSlots {
   return WORK_CONTROL_SLOT;
 }
 
+export function lostPredefinedType(args: readonly string[]): boolean {
+  return workControlSlots(args).predefinedType === ABSENT_SLOT;
+}
+
 export function isBaselineWorkControl(args: readonly string[]): boolean {
   return (args[workControlSlots(args).predefinedType] || '').includes('BASELINE');
 }

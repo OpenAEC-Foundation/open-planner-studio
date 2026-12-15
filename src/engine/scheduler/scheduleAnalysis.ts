@@ -2,12 +2,13 @@ import type { Task, TaskConstraint } from '@/types/task';
 import type { SchedulingOptions } from '@/types/project';
 import type { Sequence } from '@/types/sequence';
 import type { CalendarEngine } from './CalendarEngine';
-import type { CpmBackwardFloatTrace, CpmFreeFloatSource, CPMResult, CPMTaskResult } from './CPMSolver';
+import type { CpmBackwardFloatTrace, CpmFreeFloatSource, CPMResult, CPMTaskResult } from './cpmResultTypes';
 import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
 import { isElapsedTask, isZeroDurationMilestone } from './duration';
 import { deadlineBound } from './deadlineBound';
+import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { explainP6CompletedDataDateWindowResolved } from '@/engine/scheduler/p6CompletedTargetWindow';
 import {
@@ -277,7 +278,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
     {
       for (const cc of [task.constraint, task.constraint2]) {
         if (!cc) continue;
-        if (cc.hard && (cc.type === 'MSO' || cc.type === 'MFO')) continue;
+        if (isHardPin(cc)) continue;
         const cd = constraintInstant(cc, cal);
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);

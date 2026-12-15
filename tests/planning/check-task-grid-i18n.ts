@@ -60,7 +60,7 @@ const TASK_GRID_KEYS = [
   'taskGrid.history.autoFitColumn',
   'taskGrid.history.resetColumns',
   'taskGrid.summary.baselineMissing',
-  'properties.assignments.unitsPerDay',
+  'properties.assignments.units',
   'properties.assignments.curve',
   'properties.assignments.remove',
   'relations.jumpTask',
@@ -343,7 +343,7 @@ ok('Dynamische baselinekolommen gebruiken gelokaliseerde veldnamen',
     && registry.includes('taskGrid.summary.baselineVarianceDuration')
     && !registry.includes('`${baseline.name} — ${fieldName}`'));
 ok('Cel-editor gebruikt bestaande assignment- en curvelabels plus adapterbooleans',
-  cellEditor.includes("properties.assignments.unitsPerDay")
+  cellEditor.includes("properties.assignments.units")
     && cellEditor.includes("properties.assignments.curve")
     && cellEditor.includes("properties.assignments.remove")
     && cellEditor.includes('CURVE_KEY[curve]')

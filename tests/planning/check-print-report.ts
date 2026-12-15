@@ -1,5 +1,5 @@
 import {
-  renderReport, measurePrintReport, PrintOptions, buildPrintRows, measureTaskNameColumnWidth, measureCurveColumnWidth,
+  renderReport, measurePrintReport, PrintOptions, buildPrintRows, measureTaskNameColumnWidth, measureCurveColumnWidth, measureUnitsValueWidth,
   measureTableColumnWidths, AUTO_COLUMN_MIN_WIDTH,
   NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MIN, NAME_COLUMN_AUTO_MAX,
 } from '@/services/print/printPreview';
@@ -7,6 +7,7 @@ import { computeTileLayout, footerLayoutWidthFor } from '@/services/print/tileLa
 import { PAPER_PT } from '@/services/print/paperSizes';
 import { fitColumnsToHeaders, makeSectionedRenderReport, makeTableRenderReport } from '@/services/pdf/pdfTable';
 import { drawCurveChart, layoutCurveChart } from '@/services/pdf/pdfCurveChart';
+import { wrapText } from '@/engine/renderer/textFit';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import type { ViewRow } from '@/engine/view/visibleRows';
 import type { Task, TaskTime } from '@/types/task';
@@ -42,6 +43,7 @@ function record(tasks: Task[], sequences: Sequence[], calendar: WorkCalendar, op
   const st = { font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline, dash: [] as number[] };
   const measure = (t: string) => ({ width: t.length * 6 });
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -307,6 +309,23 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     'baseline-overlay aan: legenda verklaart de grijze onderbalk');
 }
 {
+  const branch = Array.from({ length: 10 }, (_, i) => mkTask(String(i), `Taak ${i}`, {
+    parentId: i ? String(i - 1) : null, childIds: i < 9 ? [String(i + 1)] : [],
+  }));
+  for (const paper of [{ paperSize: 'A4', orientation: 'portrait' }, { paperSize: 'A3', orientation: 'landscape' }] as const) {
+    const report = record(branch, [], cal, baseOptions({
+      ...paper, barColorSelection: { mode: 'wbsLevel' },
+      barColorsLegendLabels: { criticalOutline: 'Kritiek pad (rand)', wbsLevel: level => `WBS-niveau ${level}` },
+    }));
+    const labels = report.texts.filter(t => t.text.startsWith('WBS-niveau '));
+    ok(labels.length === 10 && labels.every((t, i) => t.text === `WBS-niveau ${i + 1}`
+      && t.y >= report.dims.height - report.dims.footerHeight && t.y < report.dims.height
+      && t.x + t.text.length * 6 <= report.dims.width), `${paper.paperSize}: alle tien WBS-niveaus staan in de legenda`);
+    if (paper.paperSize === 'A4') ok(new Set(labels.map(t => t.y)).size > 1, 'WBS-legenda loopt op smal papier door op de volgende regel');
+  }
+}
+
+{
   const nine = Array.from({ length: 9 }, (_, i) => mkTask(`legend-${i + 1}`, `L${i + 1}`, {
     customFields: { legend: `V${i + 1}` },
     time: mkTime({
@@ -472,6 +491,13 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     {
       const win = { from: '2026-01-10', to: '2026-01-14' };
       const fixed = baseOptions({ autoFit: false, customZoom: 60, showFloat: false });
+      const cropped = record([T_CRIT], [], cal, { ...fixed, customZoom: 10, timeWindow: { from: '2026-06-07', to: '2026-06-21' },
+        contractWeekStart: '2026-06-08', weekStartDay: 'monday', compressNonWorkdays: false });
+      const calendarWeek = cropped.texts.find(t => t.text === 'W24');
+      const firstContract = cropped.texts.find(t => t.text === 'C1');
+      ok(!!calendarWeek && !!firstContract && calendarWeek.x === firstContract.x && firstContract.y > calendarWeek.y,
+        'één zichtbare zondag neemt geen ruimte van de eerste volledige contractweek in');
+      ok(cropped.texts.some(t => t.text === 'W25') && cropped.texts.some(t => t.text === 'C2'), 'ook de volgende week blijft leesbaar');
       const rec = record(FIX_TASKS, [], cal, { ...fixed, timeWindow: win });
       const d = rec.dims;
       ok(Math.abs(d.width - (d.tableWidth + 5 * 60)) < 1e-6, `venster van 5 dagen ⇒ chart 5 × zoom breed (got ${d.width - d.tableWidth})`);
@@ -488,7 +514,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       ok(JSON.stringify(record(FIX_TASKS, [], cal, fixed)) === JSON.stringify(record(FIX_TASKS, [], cal, { ...fixed, timeWindow: undefined })),
         'zonder venster byte-identiek');
 
-      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10' }) });
+      const ms = mkTask('t-ms', 'Mijlpaal', { isMilestone: true, time: mkTime({ earlyStart: '2026-01-10', earlyFinish: '2026-01-10', scheduleStart: '2026-01-10', scheduleFinish: '2026-01-10', scheduleDuration: 0 }) });
       const low = record([ms, T_CRIT], [], cal, { ...fixed, customZoom: 4, timeWindow: win });
       const ld = low.dims;
       const inBodyPt = (y: number) => y >= ld.headerHeight && y < ld.height - ld.footerHeight;
@@ -530,8 +556,8 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       ok(curveTexts.length === 2 && curveTexts.some(t => t.startsWith('Vooraan be')) && curveTexts.includes('—'),
         `vertaalde curve (desnoods afgekort), streepje bij verschillende curves (got ${JSON.stringify(curveTexts)})`);
       const heads = withCols.texts.filter(t => t.y <= withCols.dims.headerHeight).map(t => t.text);
-      ok(heads.includes('Eenh./d') && heads.includes('Curve'), 'kolomkoppen aanwezig (Nederlandse terugval zonder label)');
-      ok(!plainA.texts.some(t => t.text === 'Eenh./d' || t.text === 'Vooraan belast'), 'zonder optie geen kolommen');
+      ok(heads.includes('Inzet') && heads.includes('Curve'), 'kolomkoppen aanwezig (Nederlandse terugval zonder label)');
+      ok(!plainA.texts.some(t => t.text === 'Inzet' || t.text === 'Vooraan belast'), 'zonder optie geen kolommen');
       ok(JSON.stringify(record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, rowAssignments }))) === JSON.stringify(plainA),
         'rowAssignments zonder assignmentColumns ⇒ byte-identiek');
 
@@ -540,20 +566,43 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       const wide = record([T_NORM, T_CRIT], [], cal, wideOpts);
       const wideNoCols = record([T_NORM, T_CRIT], [], cal, { ...wideOpts, assignmentColumns: false, rowAssignments: undefined });
       ok(wide.dims.assignmentColumnsDropped === true, 'brede naamkolom ⇒ toewijzingskolommen weggelaten en gemeld');
-      ok(wide.dims.tableWidth === wideNoCols.dims.tableWidth && !wide.texts.some(t => t.text === 'Eenh./d'),
+      ok(wide.dims.tableWidth === wideNoCols.dims.tableWidth && !wide.texts.some(t => t.text === 'Inzet'),
         'weggelaten ⇒ dezelfde tabel als zonder de optie, geen kolomkop');
       ok(withCols.dims.assignmentColumnsDropped === undefined, 'gewone naamkolom ⇒ kolommen blijven, geen melding');
       const wider = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, ...a4, taskNameColumnWidth: 800 }));
-      ok(wider.dims.assignmentColumnsDropped === true && !wider.texts.some(t => t.text === 'Eenh./d'),
+      ok(wider.dims.assignmentColumnsDropped === true && !wider.texts.some(t => t.text === 'Inzet'),
         'tabel ook zonder de kolommen te breed ⇒ kolommen tóch weggelaten (monotoon)');
       const portrait = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, paperSize: 'A4', orientation: 'portrait' }));
-      ok(portrait.dims.assignmentColumnsDropped === undefined && portrait.texts.some(t => t.text === 'Eenh./d'),
+      ok(portrait.dims.assignmentColumnsDropped === undefined && portrait.texts.some(t => t.text === 'Inzet'),
         'A4 staand met standaardinstellingen ⇒ kolommen blijven');
       const dead = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 350 }));
       ok(dead.dims.assignmentColumnsDropped === true && dead.dims.tableWidth === 600,
         `A4 staand met naamkolom 350 ⇒ kolommen weggelaten, tabel 600 px (got ${dead.dims.tableWidth})`);
       const bigFont = record([T_NORM, T_CRIT], [], cal, baseOptions({ rows: aBands, assignmentColumns: true, rowAssignments, paperSize: 'A4', orientation: 'portrait', reportFontScale: 125 }));
       ok(bigFont.dims.assignmentColumnsDropped === true, 'grote lettergrootte op A4 staand ⇒ kolommen weggelaten');
+
+      const bgUnits = 'Единици за назначение';
+      const bgLabels = { ...baseOptions().labels!, tableHeaders: { ...baseOptions().labels!.tableHeaders, unitsPerDay: bgUnits } };
+      const bgOpts = (over: Partial<PrintOptions>) => baseOptions({
+        rows: aBands, assignmentColumns: true, rowAssignments, labels: bgLabels, tableColumns: [],
+        curveColumnWidth: 58, columnWidths: { units: 117 },
+        unitsValueWidth: measureUnitsValueWidth(buildPrintRows([T_NORM, T_CRIT], aBands, rowAssignments), {}, text => text.length * 6), ...over,
+      });
+      const bgA4 = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 400 }));
+      const bgA4Units = bgA4.dims.tableWidth - 400 - 58;
+      ok(bgA4.dims.assignmentColumnsDropped === undefined && bgA4.texts.some(t => t.text === '1.5'),
+        `A4 staand, naamkolom 400, gemeten Inzet-kop 117 ⇒ de kolommen blijven (got dropped=${bgA4.dims.assignmentColumnsDropped}, tabel ${bgA4.dims.tableWidth})`);
+      ok(bgA4Units === 111, `de Inzet-kolom geeft precies de ontbrekende ruimte af (got ${bgA4Units})`);
+      const bg110 = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 400, reportFontScale: 110 }));
+      const bg110Units = bg110.dims.tableWidth / 1.1 - 400 - 58;
+      ok(bg110.dims.assignmentColumnsDropped === undefined && bg110.texts.some(t => t.text === '1.5') && bg110.texts.some(t => t.text === '2'),
+        `110 %, A4 staand, naamkolom 400 ⇒ de kop wordt afgekapt en de waarden blijven (got dropped=${bg110.dims.assignmentColumnsDropped}, Inzet ${bg110Units})`);
+      ok(bg110Units >= 30 && bg110Units < 90, `bij 110 % zakt de Inzet-kolom onder de oude 90 px, tot de breedte van haar waarden (got ${bg110Units})`);
+      const bgA3 = record([T_NORM, T_CRIT], [], cal, bgOpts({ columnWidths: { units: 189 } }));
+      ok(bgA3.dims.tableWidth === 130 + 189 + 58 && bgA3.texts.some(t => t.text === bgUnits),
+        `A3 liggend met ruimte ⇒ de gemeten kop past voluit, ook boven de oude grens (got tabel ${bgA3.dims.tableWidth})`);
+      const bgNarrow = record([T_NORM, T_CRIT], [], cal, bgOpts({ paperSize: 'A4', orientation: 'portrait', taskNameColumnWidth: 500 }));
+      ok(bgNarrow.dims.assignmentColumnsDropped === true, 'ook de breedte van de waarden past niet meer ⇒ kolommen weggelaten');
 
       const weekend = record([T_CRIT], [], cal, baseOptions({ compressNonWorkdays: true, autoFit: false, customZoom: 20, timeWindow: { from: '2026-01-10', to: '2026-01-11' } }));
       const headTexts = weekend.texts.filter(t => t.y <= weekend.dims.headerHeight).map(t => t.text);
@@ -687,6 +736,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
 
   {
     const stub: Draw2D = {
+      drawImage() {},
       font: '', fillStyle: '', strokeStyle: '', lineWidth: 1, textAlign: 'left', textBaseline: 'alphabetic',
       setLineDash() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
       fill() {}, stroke() {}, roundRect() {}, fillText() {}, measureText: (t: string) => ({ width: t.length * 6 }),
@@ -719,6 +769,21 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     const wideRows = [{ n: 'x' }];
     const noMeasure = makeTableRenderReport({ title: 'T', columns: narrowCols, rows: wideRows })(() => stub);
     const measured = makeTableRenderReport({ title: 'T', columns: narrowCols, rows: wideRows }, meterPdf)(() => stub);
+    const longTitle = 'Variance report — ' + 'AB9KSLFWXZ'.repeat(500) + ' Phase B';
+    let measuredChars = 0;
+    const measureTitle = (text: string) => {
+      measuredChars += text.length;
+      return meterPdf(text);
+    };
+    const titleDraws: { text: string; y: number }[] = [];
+    const wrapped = makeTableRenderReport({ title: longTitle, columns: narrowCols, rows: wideRows }, measureTitle)(() => ({
+      ...stub, fillText(text, _x, y) { titleDraws.push({ text, y }); },
+    }));
+    const heading = titleDraws.slice(0, titleDraws.findIndex(t => t.text === narrowCols[0].header));
+    ok(heading.map(t => t.text).join('').replace(/\s/g, '') === longTitle.replace(/\s/g, '')
+      && heading.every((t, i) => meterPdf(t.text) <= wrapped.width && (!i || t.y > heading[i - 1].y))
+      && wrapped.height > measured.height, 'de lange baselinenaam staat volledig boven de tabel binnen de paginabreedte');
+    ok(measuredChars < longTitle.length * 40, 'de opmaak meet een lange baselinenaam in begrensde stukken');
     ok(noMeasure.width === 370 && measured.width === 395,
       `tabelrapport: zonder meting de spec-breedte, met meting 25 px breder (got ${noMeasure.width}/${measured.width})`);
     const sectioned = makeSectionedRenderReport({
@@ -733,7 +798,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       title: 'T', summary: [], sections: [{ columns, rows: rows.slice(0, 3) }],
       kpis: [{ label: 'Gereed', value: '40%', detail: 'gepland 50%' }, { label: 'Te laat', value: '2' }],
       chart: { spec: {
-        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnote: 'benaderd',
+        from: '2026-08-31', to: '2026-09-30', ariaLabel: 'S', footnotes: ['benaderd', '100% = de totale kosten (160)'],
         series: [{ key: 'actual', label: 'Werkelijk', color: '#D97706', points: curvePts.slice(0, 2) }],
         band: { key: 'band', label: 'Doelband', color: '#10B981', upper: curvePts, lower: curvePts },
         marker: { day: '2026-09-15', label: 'Statusdatum', color: '#DC2626' },
@@ -742,7 +807,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     })(() => recStub);
     ok(withChart.width >= 760, `voortgangscurve: rapport minstens grafiekbreed (got ${withChart.width})`);
     ok((withChart.breakOffsets?.[0] ?? 0) > 36 + 66 + 280, `voortgangscurve: eerste breekpositie ligt onder de grafiek (got ${withChart.breakOffsets?.[0]})`);
-    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', 'sep 2026', '100%']) {
+    for (const want of ['40%', 'gepland 50%', 'Statusdatum', 'Werkelijk', 'Doelband', 'benaderd', '100% = de totale kosten (160)', 'sep 2026', '100%']) {
       ok(lines.includes(want), `voortgangscurve: PDF tekent "${want}"`);
     }
     const strokes: string[] = [];
@@ -756,6 +821,28 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
     ok(flat.band?.edges.length === 2 && flat.band.edges[0].length === curvePts.length, 'voortgangscurve: band heeft twee randen');
     drawCurveChart(strokeStub, flat, 0, 0, 'Inter');
     ok(strokes.filter(c => c === '#10B981').length === 2, `voortgangscurve: PDF tekent beide bandranden bij nul speling (got ${strokes.join(',')})`);
+    const caveat = 'Dit project heeft creditbedragen. De doelband toont dan twee kostenscenario\'s: alle taken op hun vroegste data, en alle taken op hun laatste data. Een planning zonder vertraging kan daarbuiten vallen, bijvoorbeeld als een creditering vroeg valt en het werk laat. Werkelijk onder de band betekent dan niet per se vertraging.';
+    const longNote = `${caveat} ${caveat}`;
+    const drawn = (lineList: readonly string[]) => lineList.join(' ').replace(/\s+/g, ' ');
+    for (const [label, notes, footnotes] of [['notitie', [longNote], ['kort']], ['voetnoot', [], ['kort', caveat]]] as const) {
+      const wrapLines: string[] = [];
+      const wrapStub: Draw2D = { ...stub, fillText: (t: string) => { wrapLines.push(t); } };
+      const single = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [], chart: { spec: { ...flatSpec, footnotes: ['kort'] } },
+      }, meterPdf)(() => stub);
+      const wrapped = makeSectionedRenderReport({
+        title: 'T', summary: [], sections: [], notes: [...notes], chart: { spec: { ...flatSpec, footnotes: [...footnotes] } },
+      }, meterPdf)(() => wrapStub);
+      const text = notes.length > 0 ? longNote : caveat;
+      ok(drawn(wrapLines).includes(text), `lange ${label}: PDF tekent de hele tekst (got ${JSON.stringify(wrapLines.filter(l => l.length > 20))})`);
+      ok(!wrapLines.some(l => l.endsWith('…')), `lange ${label}: geen regel afgekapt`);
+      ok(wrapLines.every(l => meterPdf(l) <= wrapped.width), `lange ${label}: elke regel past in de breedte ${wrapped.width}`);
+      ok(wrapped.height > single.height + 2 * 18, `lange ${label}: het rapport groeit met de extra regels (${single.height} → ${wrapped.height})`);
+    }
+    const unspaced = '项目'.repeat(150);
+    const unspacedLines = wrapText({ measureText: (t: string) => ({ width: meterPdf(t) }) }, unspaced, 200);
+    ok(unspacedLines.join('') === unspaced && unspacedLines.length > 1 && unspacedLines.every(l => meterPdf(l) <= 200),
+      `tekst zonder spaties breekt per teken (got ${unspacedLines.length} regels)`);
     const noChart = makeSectionedRenderReport({ title: 'T', summary: [], sections: [], chart: { emptyText: 'geen curve' } })(() => recStub);
     ok(lines.includes('geen curve') && noChart.height < 120, 'voortgangscurve: zonder curve alleen de lege-staattekst');
   }
@@ -856,7 +943,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(w.duration === 33, `kolommeting Duur: kop 'Duur' (24) wint van cel '5d' (12) ⇒ 33 (got ${w.duration})`);
   ok(w.start === 69 && w.end === 69, `kolommeting datums: cel '05-01-2026' (60) ⇒ 69 (got ${w.start}/${w.end})`);
   ok(w.complete === 39, `kolommeting Volt.: kop 'Volt.' (30) wint van cel '60%' (18) ⇒ 39 (got ${w.complete})`);
-  ok(w.units === undefined, 'kolommeting: zonder toewijzingskolommen wordt Eenh./d niet gemeten');
+  ok(w.units === undefined, 'kolommeting: zonder toewijzingskolommen wordt Inzet niet gemeten');
   ok(measureTableColumnWidths(rows, { showCompletion: false, tableHeaders: headers }, meter).complete === undefined,
     'kolommeting: zonder de Volt.-kolom wordt die niet gemeten');
 

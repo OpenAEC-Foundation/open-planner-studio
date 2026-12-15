@@ -1,4 +1,4 @@
-import type { FileRef } from '@/services/fileAccess';
+import type { FileRef } from '@/services/fileAccess/fileRef';
 import type { ForeignSourceFingerprint } from '@/services/ifc/foreign/foreignSourceMark';
 import { parseForeignSourceFingerprint } from '@/services/ifc/foreign/foreignSourceMark';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
@@ -9,6 +9,8 @@ export interface RecoveryIfcSource extends ForeignSourceFingerprint {
   readonly handleIsSaveTarget?: true;
   readonly sourceHandle?: FileSystemFileHandle;
   readonly pendingSha256?: string;
+  readonly copyBinding?: string;
+  readonly archived?: true;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -36,11 +38,15 @@ export function ifcSourceMetaFields(record: object | null | undefined): { ifcSou
   const sourceHandle = value.sourceHandle as FileSystemFileHandle | undefined;
   const pendingSha256 = typeof value.pendingSha256 === 'string' && SHA256_HEX.test(value.pendingSha256)
     ? value.pendingSha256 : undefined;
+  const copyBinding = typeof value.copyBinding === 'string' && SHA256_HEX.test(value.copyBinding)
+    ? value.copyBinding : undefined;
   return { ifcSource: { ...fingerprint, foreign: true, ...(handle?.kind === 'file' ? {
     handle, ...(value.handleIsSaveTarget === true ? { handleIsSaveTarget: true } : {}),
   } : {}),
     ...(sourceHandle?.kind === 'file' ? { sourceHandle } : {}),
     ...(pendingSha256 ? { pendingSha256 } : {}),
+    ...(copyBinding ? { copyBinding } : {}),
+    ...(value.archived === true ? { archived: true } : {}),
   } };
 }
 
@@ -50,5 +56,7 @@ export function sameRecoveryIfcSource(a: { ifcSource?: RecoveryIfcSource }, b: {
     && a.ifcSource?.handle === b.ifcSource?.handle
     && a.ifcSource?.handleIsSaveTarget === b.ifcSource?.handleIsSaveTarget
     && a.ifcSource?.sourceHandle === b.ifcSource?.sourceHandle
-    && a.ifcSource?.pendingSha256 === b.ifcSource?.pendingSha256;
+    && a.ifcSource?.pendingSha256 === b.ifcSource?.pendingSha256
+    && a.ifcSource?.copyBinding === b.ifcSource?.copyBinding
+    && a.ifcSource?.archived === b.ifcSource?.archived;
 }

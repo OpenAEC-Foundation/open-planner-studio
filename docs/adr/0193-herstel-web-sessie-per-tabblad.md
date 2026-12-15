@@ -40,6 +40,19 @@ lock bezet, dan claimt de pagina eerst een willekeurige nieuwe id en legt die da
   Kan de app dat niet bevestigen, dan blijft de oude generatie in de lijst en wacht herstel op een herlaad,
   net als bij een geweigerde lock op de verse id.
   Een geslaagde `clearWeb` wist de eigen en de vastgehouden generaties.
+- Bij gedeeltelijk herstellen blijven de eerdere generaties uitgesteld. Levert het openen van een
+  bronkopie alleen de planning op, dan mag de volgende schrijfronde de bijgewerkte planning vastleggen.
+  Het browsermanifest koppelt die momentopname via `ifcSourceGeneration` aan de bestaande bronverwijzing
+  van hetzelfde document. De bronhash, de binding en de siteherkomst blijven daarbij samen bewaard.
+  Bij een geweigerde schrijftransactie voor de bronverwijzing bewaart een geslaagde hersteltransactie de nieuwste
+  planning. Alleen een kopie met dezelfde bevestigde bronhash mag daarbij het model leveren. Het sitedoel blijft
+  alleen gebonden als ook het sitebestand en de basisversie overeenkomen. Is de bron gewijzigd, dan biedt herstel
+  de vorige planning met model als aparte kopie aan totdat de nieuwe bronverwijzing is opgeslagen.
+  Een schrijfronde die het nog geopende document overslaat, neemt zijn vastgelegde planning en modelkopie mee.
+  Een geslaagde bronvervanging, het sluiten van het document of expliciet verwerpen maakt de oude verwijzing
+  vrij. Het opruimen toetst daarvoor ook de verwijzingen die andere manifesten nog gebruiken.
+  Zolang een tabblad een uitgestelde generatie claimt, verloopt die generatie ook bij schrijfrondes van
+  andere tabbladen niet door ouderdom.
 - `loadWeb` leest de eigen generatie eerst en daarna de vastgehouden generaties van nieuw naar oud. Zo wint de
   nieuwste aanwezige versie per document, terwijl unieke oudere documenten in het aanbod blijven. Het eerste
   `activeDocumentId` dat beschikbaar is, bepaalt welk document bij herstel actief wordt.

@@ -1,9 +1,9 @@
-import { classOf, classify, type Classification } from './classify';
+import { classOf, classify, pinnedPsetOwner, type Classification } from './classify';
 import { isRootLine, refsOutsideText, replaceRefsOutsideText } from './lossCheck';
 import { departuresOf, type PlanningChange } from './departures';
 import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
-import { isKnownRootType, type StepIndex } from './stepScanner';
+import { isKnownRootType, stepCommentStar, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
@@ -74,24 +74,24 @@ function goneFromOutput(source: StepIndex, sourceClasses: Classification, index:
 
 interface Checks {
   readonly leaving: (relation: number) => ReadonlySet<number>;
+  readonly leavingAt: (relation: number) => ReadonlyMap<number, ReadonlySet<number>> | undefined;
   readonly newNames: ReadonlySet<string>;
 }
 
 function checksFor(source: StepIndex, sourceClasses: Classification, planning: PlanningChange | undefined): Checks {
-  const departure = departuresOf(source, sourceClasses.selection.inD, planning);
-  const cache = new Map<number, ReadonlySet<number>>();
-  const leaving = (relation: number) => {
-    let set = cache.get(relation);
-    if (!set) {
-      const d = departure(relation);
-      cache.set(relation, set = 'leave' in d ? d.leave : new Set());
-    }
-    return set;
+  const departure = departuresOf(source, sourceClasses, planning);
+  const cache = new Map<number, ReturnType<typeof departure>>();
+  const of = (relation: number) => {
+    let d = cache.get(relation);
+    if (!d) cache.set(relation, d = departure(relation));
+    return d;
   };
-  if (!planning) return { leaving, newNames: new Set() };
+  const leaving = (relation: number): ReadonlySet<number> => { const d = of(relation); return 'leave' in d ? d.leave : new Set(); };
+  const leavingAt = (relation: number) => { const d = of(relation); return 'leave' in d ? d.leaveAt : undefined; };
+  if (!planning) return { leaving, leavingAt, newNames: new Set() };
   const names = (d: WriteIFCInput) => new Set([...(d.customFieldDefs ?? []).map(f => f.name), ...(d.activityCodeTypes ?? []).map(t => t.name)]);
   const before = names(planning.before);
-  return { leaving, newNames: new Set([...names(planning.after)].filter(name => !before.has(name))) };
+  return { leaving, leavingAt, newNames: new Set([...names(planning.after)].filter(name => !before.has(name))) };
 }
 
 function replacements(index: StepIndex, classes: Classification, name: string): Map<string, number> {
@@ -130,8 +130,24 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
   restored: ReadonlyMap<number, Uint8Array>, checks: Checks): string[] {
   const problems: string[] = [];
   const removed = new Set(gone);
+  const releasedOwner = new Map<number, number>();
+  for (const s of sourceClasses.pinnedPsets) {
+    const o = index.chunkOf(source.id(s));
+    if (o >= 0 && classes.classes[o] === 1) continue;
+    const owner = pinnedPsetOwner(source, c => sourceClasses.classes[c] === 1, s, sourceClasses.selection.project,
+      sourceClasses.selection.liveSchedules[0] ?? -1);
+    if (owner < 0) continue;
+    releasedOwner.set(Number(source.id(s)), Number(source.id(owner)));
+    if (o < 0) removed.add(Number(source.id(s)));
+  }
+  const ownerLeaving = (chunk: number): number[] => {
+    if (source.type(chunk) !== 'IFCRELDEFINESBYPROPERTIES') return [];
+    const sets = source.refsAt(chunk, 5).map(x => Number(source.id(x)));
+    const owner = releasedOwner.get(sets[0]);
+    return owner !== undefined && sets.every(x => x === sets[0]) ? [owner] : [];
+  };
   const valueOf = (ix: StepIndex, b: Uint8Array, chunk: number) =>
-    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk), ix.entityLiteralQuotes(chunk));
+    chunk < 0 ? undefined : entityValue(b, ix.entityStart(chunk), ix.end(chunk));
   const pending = [...listed].filter(([, change]) => change.kind === 'vervallen')
     .map(([chunk, change]) => ({ id: change.id, value: valueOf(source, sourceBytes, chunk) }));
   const watchers = new Map<number, { readonly id: number; readonly list?: { left: number } }[]>();
@@ -148,15 +164,21 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       for (const ref of members) watch(ref, { id: piece.id, list });
     }
   }
+  const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
+  const byReleased = (set: number, id: number): boolean => {
+    const value = pending.find(piece => piece.id === id)?.value;
+    const owner = releasedOwner.get(set);
+    return value !== undefined && placeTriggers(value).lists.every(list => list.every(ref => ref === owner || removed.has(ref)));
+  };
   const justified = new Set<number>(), queue = [...removed];
   for (let i = 0; i < queue.length; i++) {
     for (const { id, list } of watchers.get(queue[i]!) ?? []) {
+      if (!list && releasedOwner.has(queue[i]!) && !byReleased(queue[i]!, id)) continue;
       if ((list && --list.left > 0) || justified.has(id)) continue;
       justified.add(id);
       if (!removed.has(id)) { removed.add(id); queue.push(id); }
     }
   }
-  const chunkOfId = new Map([...listed].map(([chunk, change]) => [change.id, chunk]));
   for (const piece of pending) {
     if (justified.has(piece.id)) continue;
     const leaving = checks.leaving(chunkOfId.get(piece.id)!);
@@ -172,8 +194,8 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
       problems.push(`wijzigingslijst: gewijzigd stuk #${change.id} is niet te lezen`);
       continue;
     }
-    const lost = new Set([...removed, ...checks.leaving(chunk)]);
-    const want = serializeStepValue(withoutRemovedMembers(before, lost));
+    const lost = new Set([...removed, ...checks.leaving(chunk), ...ownerLeaving(chunk)]);
+    const want = serializeStepValue(withoutRemovedMembers(before, lost, checks.leavingAt(chunk)));
     if (losesItsPlace(before, lost)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar vervalt volgens §4.7`);
     else if (want === serializeStepValue(before)) problems.push(`wijzigingslijst: #${change.id} staat als gewijzigd op de lijst, maar verliest geen lid`);
     else if (!restored.has(chunk) && want !== serializeStepValue(after)) {
@@ -189,7 +211,7 @@ function changeListProblems(source: StepIndex, sourceClasses: Classification, so
     }
   }
   for (const chunk of [...candidates].sort((a, b) => a - b)) {
-    const missing = [...checks.leaving(chunk)].filter(id => !removed.has(id));
+    const missing = [...checks.leaving(chunk), ...checks.leavingAt(chunk)?.keys() ?? []].filter(id => !removed.has(id));
     if (missing.length > 0) problems.push(`#${source.id(chunk)} staat niet op de wijzigingslijst, maar ${missing.map(id => `#${id}`).join(', ')} hoort er volgens de planning uit`);
   }
   return problems;
@@ -219,18 +241,19 @@ function countEntity(index: StepIndex, i: number, dangling?: Map<string, number>
   const args = index.argTokens(i);
   if (!args) return undefined;
   if (dangling) {
-    const literalQuotes = index.entityLiteralQuotes(i);
-    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg], literalQuotes)) {
+    for (let arg = 0; arg < args.length; arg++) for (const id of refsOutsideText(args[arg])) {
       if (index.chunkOf(String(id)) < 0) add(dangling, `${index.id(i)}|${arg}|${id}`);
     }
   }
   return args.length >= 5 && isRootLine({ args }) ? args[0].trim() : undefined;
 }
 
-function canonicalEntity(index: StepIndex, bytes: Uint8Array, chunk: number): string | undefined {
-  const literalQuotes = index.entityLiteralQuotes(chunk);
-  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk), literalQuotes);
-  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#', literalQuotes);
+type ReferenceTargetIndex = Pick<StepIndex, 'id' | 'type' | 'chunkOf' | 'globalId' |
+  'entityStart' | 'end' | 'outStart' | 'outEnd' | 'outTarget'>;
+
+function canonicalEntity(index: ReferenceTargetIndex, bytes: Uint8Array, chunk: number): string | undefined {
+  const value = entityValue(bytes, index.entityStart(chunk), index.end(chunk));
+  return value && replaceRefsOutsideText(serializeStepValue(value), () => '#');
 }
 
 function rootWithGuid(index: StepIndex, chunk: number, guid: string, classes: ArrayLike<number>): boolean {
@@ -294,11 +317,11 @@ function chunksByTaskId(chunks: readonly number[], identity: (chunk: number) => 
   return found;
 }
 
-function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
-  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
+function referenceTargetRows(source: StepIndex, sourceBytes: Uint8Array, index: ReferenceTargetIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, rewritten: ArrayLike<number> | undefined,
+  matchRoot: (row: number, before: number, after: number) => boolean | undefined) {
   const matched = new Map<number, number>(), matchedCanonical = new Set<number>();
-  const guidTargets = new Map<string, GuidTargetGroup>();
-  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten[chunk] === 1;
+  const needsCheck = (chunk: number) => classes[chunk] === 1 || rewritten?.[chunk] === 1;
   const sameTarget = (row: number, before: number, after: number): boolean => {
     if (matched.get(before) === after) return true;
     const pending: [number, number][] = [[before, after]];
@@ -316,16 +339,12 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
         continue;
       }
       matched.set(s, t);
-      const guid = source.decodedGlobalId(s);
-      if (guid && rootWithGuid(source, s, guid, classes)) {
-        if (guid !== index.decodedGlobalId(t)) return false;
-        const key = guidTargetKey(source.type(s), guid);
-        const group = guidTargets.get(key), target = { row, before: s, after: t };
-        if (group) group.pairs.push(target);
-        else guidTargets.set(key, { guid, pairs: [target] });
+      const matchedRoot = matchRoot(row, s, t);
+      if (matchedRoot !== undefined) {
+        if (!matchedRoot) return false;
         continue;
       }
-      if (rewritten[s] === 1) {
+      if (rewritten?.[s] === 1) {
         if (source.id(s) !== index.id(t)) return false;
         continue;
       }
@@ -341,7 +360,7 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
   const problem = (row: number, target: number) =>
     `vreemd stuk #${source.id(row)} verwijst via #${source.id(target)} niet meer naar hetzelfde ${source.type(target)}-object`;
   const checkRow = (before: number, after: number): string | undefined => {
-    if (rewritten[before] === 1) {
+    if (rewritten?.[before] === 1) {
       for (let k = index.outStart(after); k < index.outEnd(after); k++) {
         const target = index.outTarget(k);
         const original = target < 0 ? -1 : source.chunkOf(index.id(target));
@@ -355,6 +374,31 @@ function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index:
       }
     }
   };
+  return { checkRow, problem };
+}
+
+export function referenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: ReferenceTargetIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, rewritten?: ArrayLike<number>) {
+  return referenceTargetRows(source, sourceBytes, index, bytes, classes, rewritten, (_row, before, after) => {
+    const guid = rewritten?.[before] === 1 ? countEntity(source, before)?.slice(1, -1)
+      : isKnownRootType(source.type(before)) ? source.globalId(before) : '';
+    return guid ? guid === index.globalId(after) : undefined;
+  }).checkRow;
+}
+
+function guardedReferenceTargetCheck(source: StepIndex, sourceBytes: Uint8Array, index: StepIndex, bytes: Uint8Array,
+  classes: ArrayLike<number>, outputClasses: ArrayLike<number>, rewritten: ArrayLike<number>) {
+  const guidTargets = new Map<string, GuidTargetGroup>();
+  const { checkRow, problem } = referenceTargetRows(source, sourceBytes, index, bytes, classes, rewritten, (row, s, t) => {
+    const guid = source.decodedGlobalId(s);
+    if (!guid || !rootWithGuid(source, s, guid, classes)) return undefined;
+    if (guid !== index.decodedGlobalId(t)) return false;
+    const key = guidTargetKey(source.type(s), guid);
+    const group = guidTargets.get(key), target = { row, before: s, after: t };
+    if (group) group.pairs.push(target);
+    else guidTargets.set(key, { guid, pairs: [target] });
+    return true;
+  });
   const checkSharedGuids = (planning: PlanningChange | undefined): string | undefined => {
     if (guidTargets.size === 0) return undefined;
     const wanted = new Set(Array.from(guidTargets.values(), group => group.guid));
@@ -405,10 +449,10 @@ export function structuralCounts(index: StepIndex): StructuralCounts {
   return { dangling, guids, members: memberCounts(index) };
 }
 
-const SLASH = 0x2f, STAR = 0x2a, QUOTE = 0x27;
+const SLASH = 0x2f, QUOTE = 0x27;
 
 function nextCommentOpen(bytes: Uint8Array, from: number): number {
-  for (let p = bytes.indexOf(SLASH, from); p >= 0; p = bytes.indexOf(SLASH, p + 1)) if (bytes[p + 1] === STAR) return p;
+  for (let p = bytes.indexOf(SLASH, from); p >= 0; p = bytes.indexOf(SLASH, p + 1)) if (stepCommentStar(bytes, p) >= 0) return p;
   return -1;
 }
 
@@ -489,6 +533,51 @@ export function differenceCounts(source: StepIndex, sourceClasses: Classificatio
   };
 }
 
+const HISTORY_CHAIN_TYPES = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION',
+  'IFCACTORROLE', 'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS']);
+
+export function keptRecordedHistory(source: StepIndex, sourceClasses: Classification, index: StepIndex,
+  classification: Classification): Set<number> {
+  const carried = (i: number): boolean => {
+    if (!index.isEntity(i) || classification.classes[i] === 1 || !HISTORY_CHAIN_TYPES.has(index.type(i))) return false;
+    const s = source.chunkOf(index.id(i));
+    if (s < 0 || sourceClasses.classes[s] !== 1 || source.type(s) !== index.type(i)) return false;
+    const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
+    return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
+  };
+  const kept = new Set<number>();
+  const stack: number[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (index.isEntity(i) && index.type(i) === 'IFCOWNERHISTORY' && index.inStart(i) === index.inEnd(i) && carried(i)) stack.push(i);
+  }
+  while (stack.length > 0) {
+    const i = stack.pop()!;
+    if (kept.has(i)) continue;
+    kept.add(i);
+    for (let k = index.outStart(i); k < index.outEnd(i); k++) if (carried(index.outTarget(k))) stack.push(index.outTarget(k));
+  }
+  return kept;
+}
+
+export function releasedPinnedSets(source: StepIndex, sourceClasses: Classification, index: StepIndex,
+  classification: Classification): Set<number> {
+  const same = (s: number, i: number) => {
+    if (source.type(s) !== index.type(i)) return false;
+    const before = source.argTokens(s) ?? [], after = index.argTokens(i) ?? [];
+    return before.length === after.length && before.every((token, k) => token.trim() === after[k].trim());
+  };
+  const released = new Set<number>();
+  for (const s of sourceClasses.pinnedPsets) {
+    const i = index.chunkOf(source.id(s));
+    if (i < 0 || classification.classes[i] === 1 || !same(s, i)) continue;
+    const members = source.refsAt(s, 4).filter(m => sourceClasses.classes[m] === 1).map(m => [m, index.chunkOf(source.id(m))] as const);
+    if (members.some(([m, o]) => o < 0 || classification.classes[o] === 1 || !same(m, o))) continue;
+    released.add(i);
+    for (const [, o] of members) released.add(o);
+  }
+  return released;
+}
+
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
@@ -502,8 +591,11 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
+  const keptHistory = keptRecordedHistory(source, sourceClasses, index, classification);
+  for (const i of releasedPinnedSets(source, sourceClasses, index, classification)) keptHistory.add(i);
   let actualCount = 0;
   for (let i = 0; i < index.count; i++) {
+    if (keptHistory.has(i)) continue;
     const entity = index.isEntity(i), original = entity ? source.chunkOf(index.id(i)) : -1;
     if (!entity || (original >= 0 && sourceClasses.classes[original] !== 1)) actualAll[actualCount++] = i;
     else if (added.has(index.id(i))) {
@@ -535,7 +627,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const counting = problems.length === 0 && !options.full ? 'verschil' : 'volledig';
   if (problems.length === 0 && sourceBytes !== bytes) {
-    const targets = referenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten);
+    const targets = guardedReferenceTargetCheck(source, sourceBytes, index, bytes, sourceClasses.classes, classification.classes, rewritten);
     const hasForeignEdits = listed.size > 0 || restored.size > 0;
     for (let j = 0; j < preserved.length; j++) {
       const chunk = preserved[j], kind = classOf(sourceClasses, chunk);

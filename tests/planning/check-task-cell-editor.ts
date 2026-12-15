@@ -179,7 +179,7 @@ ok('Activity-codekolom opent de keuzelijst, geen tekstveld met suggestielijst',
     ['—', 'Design Freeze', 'RFQ Issued', 'Quote Received — Offerte binnen']);
   ok('Codekolom: geen optie toont een interne id',
     (descriptor?.editorOptions ?? []).every(option => !String(option.label).includes('acv-')));
-  eq('Codekolom: de editor start op de gekozen waarde', codeAdapter.getCell('occ-1', codeCell.columnId)?.editText, 'acv-rfq');
+  eq('Codekolom: de editor start op de gekozen waarde', codeAdapter.editCellText('occ-1', codeCell.columnId), 'acv-rfq');
   const codeMarkup = renderToStaticMarkup(createElement(TaskCellEditor, {
     adapter: codeAdapter, cell: codeCell, label: 'PCM', messageForError,
     onCancel: () => undefined, onFocusCell: () => undefined,
@@ -323,7 +323,7 @@ const relationMarkup = renderToStaticMarkup(createElement(TaskCellEditor, {
 ok('Relatiecel routeert naar de eigen portal-tokeneditor zonder de relationele waarde te verliezen',
   relationMarkup.includes('task-grid-relation-editor-anchor')
     && relationAdapter.descriptorsById.get(relationCell.columnId)?.editorKind === 'relations'
-    && relationAdapter.getCell(relationCell.rowKey, relationCell.columnId)?.editText === '1.2 FS+2d');
+    && relationAdapter.editCellText(relationCell.rowKey, relationCell.columnId) === '1.2 FS+2d');
 const rawRelationMarkup = renderToStaticMarkup(createElement(TaskCellEditor, {
   adapter: relationAdapter,
   cell: relationCell,

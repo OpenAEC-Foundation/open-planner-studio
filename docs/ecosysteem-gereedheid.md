@@ -16,6 +16,7 @@ kwam, zit pas vanaf de volgende release in de installers.
 | Linux-pakketten | ja | x86_64: `.deb`, `.rpm`, AppImage; Snap (amd64) | GitHub Releases + Snap Store `stable` | [releaseverificatie](release-verificatie.md) |
 | In-app updater | ja | Windows, macOS, AppImage, `.deb` (Snap update via snapd) | `latest.json` op GitHub Releases, minisign | [releaseverificatie](release-verificatie.md) |
 | Browserversie | ja | browser; zonder File System Access (Firefox, Safari) wordt opslaan een download | `open-planner-studio.open-aec.com`, elke push naar `main` | `live.yml` |
+| Zelf gehoste webapp (Docker) | ja, vanaf de eerste release na #1638 | statische bestanden achter nginx zonder rootrechten, linux/amd64 + linux/arm64 | `ghcr.io/openaec-foundation/open-planner-studio:<versie>` en `latest`, bij elke release | [zelf hosten](self-hosting.md), `web-image.yml` |
 | Platformbouw (OpenAEC-app op Frappe) | ja | browser, onder een sub-pad | bouwartefact `dist-platform/` | [platformbouw](platformbouw.md) |
 | Headless kern (library) | ja, niet gepubliceerd | Node.js ≥ 22, ESM, geen native code | npm-pakket `@openaec/open-planner-core` als bouwartefact (`npm run build:core`) | [headless kern](headless-kern.md) |
 | Headless HTTP-API | ja | Node.js 22 in een Linux-container (CI bouwt linux/amd64; arm64 kan) | Dockerfile in de repo; geen gepubliceerde image | [headless API](headless-api.md) |

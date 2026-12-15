@@ -1,4 +1,4 @@
-import { stepStringEnd } from '../stepLexical';
+import { skipStepComment, stepStringEnd } from '../stepLexical';
 
 export type StepValue =
   | { readonly kind: 'atom'; readonly text: string }
@@ -8,18 +8,17 @@ export type StepValue =
 
 const QUOTE = "'";
 
-function compact(text: string, literalQuotes: boolean): string | undefined {
+function compact(text: string): string | undefined {
   let out = '';
   for (let i = 0; i < text.length;) {
     const c = text[i];
     if (c === QUOTE) {
-      const close = stepStringEnd(text, i, literalQuotes);
+      const close = stepStringEnd(text, i);
       if (close < 0) return undefined;
       out += text.slice(i, close + 1);
       i = close + 1;
-    } else if (c === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      i = end < 0 ? text.length : end + 2;
+    } else if (c === '/' && skipStepComment(text, i) >= 0) {
+      i = skipStepComment(text, i);
     } else {
       if (!/\s/.test(c)) out += c;
       i++;
@@ -30,12 +29,12 @@ function compact(text: string, literalQuotes: boolean): string | undefined {
 
 type Parsed = readonly [StepValue, number] | undefined;
 
-function parseItems(text: string, at: number, separated: boolean, literalQuotes: boolean): readonly [StepValue[], number] | undefined {
+function parseItems(text: string, at: number, separated: boolean): readonly [StepValue[], number] | undefined {
   const items: StepValue[] = [];
   let i = at + 1;
   if (text[i] === ')') return [items, i + 1];
   for (;;) {
-    const item = parseItem(text, i, literalQuotes);
+    const item = parseItem(text, i);
     if (!item || item[1] <= i) return undefined;
     items.push(item[0]);
     i = item[1];
@@ -46,20 +45,20 @@ function parseItems(text: string, at: number, separated: boolean, literalQuotes:
   }
 }
 
-function parseItem(text: string, at: number, literalQuotes: boolean): Parsed {
+function parseItem(text: string, at: number): Parsed {
   if (text[at] === '(') {
-    const list = parseItems(text, at, true, literalQuotes);
+    const list = parseItems(text, at, true);
     return list && [{ kind: 'list', items: list[0] }, list[1]];
   }
   const keyword = /^[A-Z_][A-Z0-9_]*/.exec(text.slice(at, at + 200))?.[0];
   if (keyword && text[at + keyword.length] === '(') {
-    const items = parseItems(text, at + keyword.length, true, literalQuotes);
+    const items = parseItems(text, at + keyword.length, true);
     return items && [{ kind: 'typed', name: keyword, items: items[0] }, items[1]];
   }
   let i = at;
   while (i < text.length && text[i] !== ',' && text[i] !== ')') {
     if (text[i] === QUOTE) {
-      const close = stepStringEnd(text, i, literalQuotes);
+      const close = stepStringEnd(text, i);
       if (close < 0) return undefined;
       i = close;
     }
@@ -68,15 +67,15 @@ function parseItem(text: string, at: number, literalQuotes: boolean): Parsed {
   return i > at ? [{ kind: 'atom', text: text.slice(at, i) }, i] : undefined;
 }
 
-export function entityValue(bytes: Uint8Array, entityStart: number, end: number, literalQuotes: boolean): StepValue | undefined {
-  const text = compact(new TextDecoder('utf-8').decode(bytes.subarray(entityStart, end)), literalQuotes);
+export function entityValue(bytes: Uint8Array, entityStart: number, end: number): StepValue | undefined {
+  const text = compact(new TextDecoder('utf-8').decode(bytes.subarray(entityStart, end)));
   if (text === undefined) return undefined;
   const body = text.slice(text.indexOf('=') + 1, text.lastIndexOf(';'));
   if (body.startsWith('(')) {
-    const items = parseItems(body, 0, false, literalQuotes);
+    const items = parseItems(body, 0, false);
     return items && items[1] === body.length ? { kind: 'complex', items: items[0] } : undefined;
   }
-  const value = parseItem(body, 0, literalQuotes);
+  const value = parseItem(body, 0);
   return value && value[1] === body.length ? value[0] : undefined;
 }
 
@@ -122,8 +121,15 @@ export function losesItsPlace(value: StepValue, removed: ReadonlySet<number>): b
   return value.items.some(item => losesItsPlace(item, removed));
 }
 
-export function withoutRemovedMembers(value: StepValue, removed: ReadonlySet<number>): StepValue {
+export function withoutRemovedMembers(value: StepValue, removed: ReadonlySet<number>, removedAt?: ReadonlyMap<number, ReadonlySet<number>>): StepValue {
   if (value.kind === 'atom') return value;
-  const kept = value.kind === 'list' ? value.items.filter(item => { const id = memberRef(item); return id === undefined || !removed.has(id); }) : value.items;
-  return { ...value, items: kept.map(item => withoutRemovedMembers(item, removed)) };
+  const seen = new Map<number, number>();
+  const kept = value.kind === 'list' ? value.items.filter((item) => {
+    const id = memberRef(item);
+    if (id === undefined) return true;
+    const rank = seen.get(id) ?? 0;
+    seen.set(id, rank + 1);
+    return !removed.has(id) && !(removedAt?.get(id)?.has(rank) ?? false);
+  }) : value.items;
+  return { ...value, items: kept.map(item => withoutRemovedMembers(item, removed, removedAt)) };
 }

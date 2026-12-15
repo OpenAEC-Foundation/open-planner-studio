@@ -1,3 +1,4 @@
+import { parseBarColorSelection } from './parseBarColorSelection';
 import type {
   WeekStartDay,
   UITheme,
@@ -18,11 +19,13 @@ import type {
 import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import type { FormatNoticeKind } from '@/services/formatNoticeKinds';
 import type { LayoutOverlays } from '@/types/view';
+import type { DateMarkerMode } from '@/types/display';
 import { parseFeatureFlagValues, type FeatureFlagValues } from '@/utils/featureFlags';
 import { sameValue } from '@/utils/sameValue';
 import { migrateSavedFilters } from '@/engine/view/layoutPresets';
 import { AI_MODE_AVAILABLE } from '@/utils/buildFlags';
 import { isTauri } from '@/utils/platform';
+import type { HouseStyle } from '@/utils/houseStyle';
 import { siteHostTheme } from '@/services/fileAccess/siteHostPreferences';
 import {
   noteSiteHostSettingChanged, siteHostSettingWriteHeld, type SettingWriteOrigin,
@@ -345,16 +348,7 @@ function isLayoutOverlays(value: unknown): value is LayoutOverlays {
   const o = value as Record<string, unknown>;
   const flags = ['baseline', 'progressLine', 'statusDateLine', 'resourceAccent', 'floatBand'] as const;
   if (!flags.every(flag => typeof o[flag] === 'boolean')) return false;
-  const colors = o.barColors as Record<string, unknown> | null | undefined;
-  if (!colors || typeof colors !== 'object') return false;
-  if (colors.colors !== undefined) {
-    if (!colors.colors || typeof colors.colors !== 'object' || Array.isArray(colors.colors)) return false;
-    const custom = colors.colors as Record<string, unknown>;
-    if (!['critical', 'nearCritical', 'normal'].every(key => custom[key] === undefined || (typeof custom[key] === 'string' && /^#[0-9a-f]{6}$/i.test(custom[key] as string)))) return false;
-  }
-  if (colors.mode === 'critical' || colors.mode === 'auto') return true;
-  const field = colors.field as Record<string, unknown> | null | undefined;
-  return colors.mode === 'category' && !!field && typeof field === 'object' && typeof field.src === 'string';
+  return !!parseBarColorSelection(o.barColors);
 }
 
 function baseLayout(v: unknown): Record<string, unknown> | null {
@@ -472,6 +466,7 @@ function isFilterNode(value: unknown): value is FilterNode {
   if (!value || typeof value !== 'object') return false;
   const node = value as Record<string, unknown>;
   if (node.kind === 'group') {
+    if (node.maxWbsLevel !== undefined && (typeof node.maxWbsLevel !== 'number' || !Number.isSafeInteger(node.maxWbsLevel) || node.maxWbsLevel < 1)) return false;
     return (node.op === 'AND' || node.op === 'OR') && Array.isArray(node.children) && node.children.every(isFilterNode);
   }
   if (node.kind !== 'rule' || !FILTER_OPERATORS.has(node.operator as string)) return false;
@@ -509,6 +504,17 @@ export async function saveAutoCalcCPM(value: boolean): Promise<void> {
   await setSetting('autoCalcCPM', value);
 }
 
+export function saveAutoSaveByDefault(value: boolean): Promise<void> {
+  return setSetting('autoSaveByDefault', value);
+}
+
+export function shouldOfferAutoSaveDefault(): boolean {
+  const count = Number(readLocal('ops-autoSaveEnableCount'));
+  if (!Number.isInteger(count) || count < 0 || count >= 3) return false;
+  writeLocal('ops-autoSaveEnableCount', String(count + 1));
+  return count === 2;
+}
+
 export async function saveAutoFitColumns(value: boolean): Promise<void> {
   await setSetting('autoFitColumns', value);
 }
@@ -531,6 +537,10 @@ export async function saveDateNotation(value: DateNotation): Promise<void> {
 
 export async function saveTimeNotation(value: TimeNotation): Promise<void> {
   await setSetting('timeNotation', value);
+}
+
+export async function saveDateMarkers(value: DateMarkerMode): Promise<void> {
+  await setSetting('dateMarkers', value);
 }
 
 export async function saveUIFontFamily(value: UIFontFamily): Promise<void> {
@@ -620,6 +630,10 @@ export async function saveTutorialOfferAnswered(value: boolean): Promise<void> {
 
 export async function saveFeedbackEmail(value: string): Promise<void> {
   await setSetting('feedbackEmail', value);
+}
+
+export async function saveHouseStyle(value: HouseStyle): Promise<void> {
+  await setSetting('houseStyle', value);
 }
 
 export async function loadLastVersion(): Promise<string | undefined> {

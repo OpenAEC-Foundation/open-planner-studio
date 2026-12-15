@@ -5,6 +5,7 @@ import { effHoursPerDay, effectiveCalendarOf, taskDurationMinutes } from '@/util
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { latestFinish } from '@/utils/taskDates';
+import { elapsedMinutesOf, isElapsedTask } from './duration';
 
 export type ProgressState = 'notStarted' | 'inProgress' | 'complete';
 
@@ -18,7 +19,16 @@ export function taskWorkDays(t: Task, projectCalendar: WorkCalendar, calendars: 
   const cal = effectiveCalendarOf(t, projectCalendar, calendars as WorkCalendar[]);
   const minPerDay = effHoursPerDay(cal) * 60;
   if (minPerDay <= 0) return t.time.scheduleDuration;
-  return Math.round((taskDurationMinutes(t, cal) / minPerDay) * 10) / 10;
+  return taskDurationMinutes(t, cal) / minPerDay;
+}
+
+const ELAPSED_CLOCK = { isHourMode: true, hoursPerDay: 24 } as const;
+
+export function taskWeightDays(t: Task, projectCalendar: WorkCalendar, calendars: readonly WorkCalendar[]): number {
+  if (!isElapsedTask(t)) return taskWorkDays(t, projectCalendar, calendars);
+  const minPerDay = effHoursPerDay(effectiveCalendarOf(t, projectCalendar, calendars as WorkCalendar[])) * 60;
+  if (minPerDay <= 0) return t.time.scheduleDuration;
+  return elapsedMinutesOf(t, ELAPSED_CLOCK) / minPerDay;
 }
 
 export function descendantLeaves(
@@ -47,6 +57,17 @@ export function descendantLeaves(
   }
   cache?.set(root.id, out);
   return out;
+}
+
+export function leafTaskIdsOf(ids: Iterable<string>, byId: ReadonlyMap<string, Task>): Set<string> {
+  const leafIds = new Set<string>();
+  for (const id of ids) {
+    const task = byId.get(id);
+    if (!task) continue;
+    if (isLeafTask(task)) leafIds.add(task.id);
+    else for (const leaf of descendantLeaves(task, byId)) leafIds.add(leaf.id);
+  }
+  return leafIds;
 }
 
 export interface SummaryProgress {
@@ -81,7 +102,7 @@ export function summaryProgressOf(leaves: readonly Task[], workDaysOf: (t: Task)
   const raw = status === 'COMPLETED'
     ? 1
     : weight > 0 ? done / weight : leaves.length > 0 ? complete / leaves.length : 0;
-  const out: SummaryProgress = { completion: Math.round(raw * 1000) / 1000, status };
+  const out: SummaryProgress = { completion: raw, status };
   if (actualStart !== undefined) out.actualStart = actualStart;
   if (status === 'COMPLETED' && actualFinish !== undefined) out.actualFinish = actualFinish;
   return out;

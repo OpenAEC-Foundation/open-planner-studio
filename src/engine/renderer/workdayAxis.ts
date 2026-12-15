@@ -43,11 +43,8 @@ export function buildWorkdayAxis(options: WorkdayAxisOptions): GanttAxis {
   const { calendar, origin, chartOriginX, zoom, scrollX } = options;
   const initialPadding = options.initialPaddingDays ?? DEFAULT_INITIAL_PADDING_DAYS;
 
-  if (!calendar.hasWorkingDays()) {
-    throw new Error(
-      'buildWorkdayAxis: kalender heeft geen enkele werkdag (hasWorkingDays()===false) — ' +
-        'de werkdagen-as kan niet gebouwd worden. Val terug op buildCalendarAxis().',
-    );
+  if (!calendar.hasRecurringWorkInBothDirections()) {
+    throw new Error('buildWorkdayAxis vereist terugkerend werk zonder datumgrens in beide richtingen.');
   }
 
   let windowStart = 0;
@@ -165,15 +162,15 @@ interface ResolveGanttAxisOptions {
 }
 
 export function isCompressedEffective(calendar: CalendarEngine, compressNonWorkdays: boolean): boolean {
-  return compressNonWorkdays && calendar.hasWorkingDays();
+  return compressNonWorkdays && calendar.hasRecurringWorkInBothDirections();
 }
 
 export function resolveGanttAxis(options: ResolveGanttAxisOptions): GanttAxis {
   const { calendar, compressNonWorkdays, origin, chartOriginX, zoom, scrollX } = options;
-  if (compressNonWorkdays) {
-    if (calendar.hasWorkingDays()) {
-      return buildWorkdayAxis({ calendar, origin, chartOriginX, zoom, scrollX });
-    }
+  if (isCompressedEffective(calendar, compressNonWorkdays)) {
+    return buildWorkdayAxis({ calendar, origin, chartOriginX, zoom, scrollX });
+  }
+  if (compressNonWorkdays && !calendar.hasWorkingDays()) {
     console.warn(
       'compressNonWorkdays: de kalender heeft geen enkele werkdag — val terug op de kalender-as ' +
         '(issue #21 punt 5, randgeval §9.4).',

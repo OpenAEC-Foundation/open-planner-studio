@@ -383,7 +383,7 @@ export async function maakHost(root: string, vlaggen: boolean): Promise<Headless
     assets: {},
     discoveryDirs: [],
   });
-  host.app.store.setState((s) => { s.ui.featureFlags = { ifcForeignContent: vlaggen, ifcx: vlaggen }; });
+  host.app.store.setState((s) => { s.ui.featureFlags = { ifcForeignContent: vlaggen }; });
   return host;
 }
 
@@ -1955,7 +1955,6 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         const job: IfcSaveJob = {
           kind: 'writer',
           input: refs ? { ...invoer, ...refs } : invoer,
-          hashBytes: true,
           format: 'ifcx',
         };
         fase = 'ifcx-serialiseren';
@@ -1972,7 +1971,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           fase = 'ifcx-lezen';
           const bytes = new Uint8Array(readFileSync(ifcxPad));
           fase = 'ifcx-parsen';
-          const parsed = await parseOpenedFile({ name: 'uit.ifcx', bytes }, undefined, { ifcx: true });
+          const parsed = await parseOpenedFile({ name: 'uit.ifcx', bytes });
           fase = 'ifcx-heropenen-host';
           const hostC = await maakHost(rondeMap, opts.vlaggen);
           fase = 'ifcx-heropenen';

@@ -45,6 +45,8 @@ Wil je dit venster later nog een keer zien, dan kies je *Instellingen › Projec
 
 **Het bijwerken mislukt.** Het venster toont *Er ging iets mis bij het bijwerken* met de technische reden eronder, en de knop *Opnieuw proberen*.
 
+**Niet elk open project kan worden bewaard.** Lukt de herstelsnapshot van een van je open projecten niet, dan installeert de app de update niet. Het venster meldt dan *De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.*, met per project een regel en de reden, bijvoorbeeld *IFC-verwijzing ontbreekt: …*. Je projecten blijven open zoals ze waren. Los het probleem op in het genoemde project, of sluit dat project, en klik op *Opnieuw proberen*.
+
 **Je hebt de app als .deb-pakket geïnstalleerd en de installatie lukt niet.** Het venster legt uit: *Werk handmatig bij door dit commando in een terminal uit te voeren, of download het nieuwste pakket.* Onder *Installatiecommando* staat het commando, met de knop *Commando kopiëren* (daarna staat er *Gekopieerd*). Met *Open downloadpagina* ga je naar de downloadpagina van de nieuwste versie.
 
 **Je hebt de app via de Snap Store.** De app werkt zichzelf dan niet bij en controleert bij het opstarten ook niet. De Snap Store doet dat. In het venster staat *Deze versie wordt automatisch via de Snap Store bijgewerkt — je hoeft niets te doen.*

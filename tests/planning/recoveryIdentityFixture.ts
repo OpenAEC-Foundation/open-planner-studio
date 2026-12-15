@@ -15,6 +15,7 @@ import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import type { RecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
@@ -52,6 +53,7 @@ export async function openAt(data: Uint8Array, path: string | null): Promise<Sto
   if (path) writeFileSync(path, data);
   const store = await freshStore();
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref: path ? { kind: 'path', path } : null });
+  await settledAfterOpen(store);
   return store;
 }
 
@@ -182,8 +184,10 @@ export async function sharedGlobalIdSource(dir: string) {
   const calendars = entities(built, 'IFCWORKCALENDAR'), calendarA = calendars.find(c => c.name === "'Ploeg A'")!, calendarB = calendars.find(c => c.name === "'Ploeg B'")!;
   const [sequenceA, sequenceB] = entities(built, 'IFCRELSEQUENCE').filter(e => occurrences(e.guid) === 1);
   const [taskA, taskB] = entities(built, 'IFCTASK').filter(e => occurrences(e.guid) === 1);
-  const pairs = [[scaffolders, crane], [calendarA, calendarB], [sequenceA, sequenceB], [taskA, taskB]] as const;
-  for (const [first, second] of pairs) assert(first && second && occurrences(first.guid) === 1, 'de bouwbron heeft van elke soort een paar');
+  const pairs = [[scaffolders, crane], [calendarA, calendarB], [sequenceA, sequenceB]] as const;
+  for (const [first, second] of [...pairs, [taskA, taskB] as const]) {
+    assert(first && second && occurrences(first.guid) === 1, 'de bouwbron heeft van elke soort een paar');
+  }
   assert(occurrences(crane.guid) > 1, 'de tweede resource heeft een verwijzing (de toewijzing)');
   const H = ifcGuid128(`res:res-ifc-${scaffolders.guid}`);
   const index = scanForeignStep(built);
@@ -209,7 +213,9 @@ export async function sharedGlobalIdSource(dir: string) {
       end,
     ].join('\n')), c => c.charCodeAt(0));
   };
-  const source = withForeignSet([...pairs.map(([first, second]) => [second.guid, first.guid] as const), [third.guid, H]]);
+  const sharedNonTaskIds = [...pairs.map(([first, second]) => [second.guid, first.guid] as const), [third.guid, H] as const];
+  const source = withForeignSet([...sharedNonTaskIds, [taskA.guid, calendarA.guid], [taskB.guid, sequenceA.guid]]);
+  const legacySource = withForeignSet([...sharedNonTaskIds, [taskB.guid, taskA.guid]]);
   assert.equal(resourceLine(source, THIRD)!.guid, H, 'de derde resource draagt H = ifcGuid128("res:res-ifc-" + G)');
-  return { model, source, scaffolders, crane, third, calendarA, calendarB, H, withForeignSet };
+  return { model, source, legacySource, legacyTaskGuid: taskA.guid, scaffolders, crane, third, calendarA, calendarB, H, withForeignSet };
 }

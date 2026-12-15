@@ -65,5 +65,17 @@ for (const size of [1_000, 5_000, 10_000]) {
   strictEqual(second.recordedSourceFormat, 'mpp');
   checks += 2;
 }
+{
+  const WIDE = 200_000;
+  const source = writeIFC(createIfcNestingFixture(20, 'breed'));
+  const live = /^#(\d+)=IFCWORKSCHEDULE\((?:(?!\.BASELINE\.).)*\);$/m.exec(source);
+  const task = /^#(\d+)=IFCTASK\(/m.exec(source);
+  strictEqual(source.includes('.BASELINE.') && !!live && !!task, true);
+  const at = source.lastIndexOf('ENDSEC;');
+  const wide = `${source.slice(0, at)}#999999=IFCRELASSIGNSTOCONTROL('0Wide000000000000000001',$,$,$,(${Array.from({ length: WIDE }, () => `#${task![1]}`).join(',')}),$,#${live![1]});\n${source.slice(at)}`;
+  let error = '';
+  try { readIFC(wide); } catch (e) { error = `${(e as Error).name}: ${(e as Error).message}`; }
+  same(error, '', `een relatie met ${WIDE} leden naar het live-schema naast een baseline`);
+}
 console.log(`${checks} IFC-nestingcontroles geslaagd (exit 0)`);
 checkVoltooid();

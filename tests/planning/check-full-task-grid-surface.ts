@@ -61,7 +61,7 @@ if (fs.existsSync(fullGridPath)) {
       && /Home/.test(fullGrid)
       && /externalRelationMenu\?\.trigger/.test(fullGrid));
   ok('Auto-fit meet de werkelijk gelokaliseerde celtekst en bindt de cache aan document en font',
-    /adapter\.getCell\(row\.rowKey,\s*columnId\)/.test(fullGrid)
+    /adapter\.getCell\((?:row\.)?rowKey,\s*columnId\)/.test(fullGrid)
       && /taskGridAutoFitValueVersion/.test(fullGrid)
       && /activeDocumentId/.test(fullGrid));
   ok('De Gantt-plus gebruikt een lokale kolomkiezer en activeert niet onbedoeld de Tabel-tab',

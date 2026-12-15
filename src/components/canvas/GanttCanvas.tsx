@@ -1,3 +1,5 @@
+import { contractWeekStart } from '@/utils/contractWeeks';
+import { taskDepths } from '@/utils/wbs';
 import {
   useCallback,
   useEffect,
@@ -12,6 +14,7 @@ import { useAppStore } from '@/state/appStore';
 import { useResolvedUITheme } from '@/hooks/useResolvedUITheme';
 import { useDisplayDate } from '@/hooks/displayDate';
 import { useTranslation } from 'react-i18next';
+import type { BarDateWords } from '@/engine/renderer/barDateLabel';
 import {
   histogramPlotInsets,
   type HistogramPickerItem,
@@ -21,7 +24,7 @@ import {
 import { saveBranchAsWbsTemplate } from '@/utils/wbsTemplates';
 import { resolveUIFontStack } from '@/utils/uiFont';
 import { scopeTaskResources } from '@/utils/taskResourceScope';
-import { computeResourceLoad } from '@/engine/scheduler/ResourceLoad';
+import { computeResourceLoad, loadProgressOf } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { MiniMap } from './MiniMap';
@@ -29,12 +32,12 @@ import { parseDate, parseInstant } from '@/utils/dateUtils';
 import { finishInstant } from '@/utils/taskDates';
 import { splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
 import { effectiveCalendarByTask } from '@/services/subdayIo';
-import { durationSuffixesFrom } from '@/utils/taskDuration';
+import { durationSuffixesFrom, shownSplitAmount, type SplitLabelAmount } from '@/utils/taskDuration';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { isTreeMode } from '@/engine/view/visibleRows';
 import { ContextMenu } from './ContextMenu';
-import { contextMenuOutlineScope, contextMenuBulk } from './contextMenuScope';
+import { contextMenuOutlineScope, contextMenuBulk, contextMenuRemovalScope } from './contextMenuScope';
 import { addTaskAtEnd } from '@/state/taskInsertActions';
 import { buildNewTask, createDefaultTaskTime, deriveScheduleDurationFromMinutes, seedNewHourTaskFinish } from '@/utils/taskDefaults';
 import { newTaskTimeUnit, settleNewTaskMeasure } from '@/state/newTaskMeasure';
@@ -154,6 +157,7 @@ export function GanttCanvas({
   const fontScale = uiFontScale / 100;
   const rowHeight = Math.round(ROW_HEIGHT * fontScale);
   const headerHeight = Math.round(HEADER_HEIGHT * fontScale);
+  const contractStart = useAppStore(s => contractWeekStart(s.project));
   const weekStartDay = useAppStore(s => s.ui.weekStartDay);
   const enableQuarterHourZoom = useAppStore(s => s.ui.enableQuarterHourZoom);
   const scrollMode = useAppStore(s => s.ui.scrollMode);
@@ -188,6 +192,7 @@ export function GanttCanvas({
   const showFloatBand = useAppStore(s => s.ui.showFloatBand);
   const showBarDates = useAppStore(s => s.ui.showBarDates);
   const barColorSelection = useAppStore(s => s.ui.barColorSelection);
+  const wbsLevels = useMemo(() => barColorSelection.mode === 'wbsLevel' ? taskDepths(tasks) : undefined, [barColorSelection.mode, tasks]);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
   const customTaskTypes = useAppStore(s => s.customTaskTypes);
@@ -213,8 +218,10 @@ export function GanttCanvas({
       calendar,
       calendars,
       effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions }),
+      undefined,
+      loadProgressOf({ statusDate }, cpmResult),
     );
-  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions]);
+  }, [resourceLoadResult, scopedTaskResources, tasks, calendar, calendars, schedulingProfile, projectSchedulingOptions, statusDate, cpmResult]);
 
   const effectiveHistogramResourceId = scopedTaskResources.resources.some(
     resource => resource.id === histogramResourceId,
@@ -517,6 +524,13 @@ export function GanttCanvas({
     } : undefined
   ), [showHistogram, histogramSeries, histogramPicker, effectiveHistogramResourceId, effectiveView, histogramPickerWidth, histogramPickerSide, histogramPickerScrollY, scopedResourceLoadResult, scopedTaskResources.resources.length, tCommon, i18n.language, histogramAxis, canvasFontFamily, fontScale]);
 
+  const barDateWords = useMemo<BarDateWords>(() => ({
+    range: (start, finish) => tTask('barDates.range', { start, finish }),
+    from: start => tTask('barDates.from', { start }),
+    until: finish => tTask('barDates.until', { finish }),
+  }), [tTask]);
+  const textRtl = i18n.dir(i18n.language) === 'rtl';
+
   const primaryRenderInput = useMemo<GanttRenderOptionsSourceInput>(() => ({
     rows: viewRows,
     sequences,
@@ -530,7 +544,9 @@ export function GanttCanvas({
     showResourceAccent,
     showFloatBand,
     showBarDates,
-    barColorSelection,
+    barDateWords,
+    rtl: textRtl,
+    barColorSelection, wbsLevels,
     activityCodeTypes,
     customFieldDefs,
     taskTypeLabels,
@@ -547,6 +563,7 @@ export function GanttCanvas({
     localizedMonths,
     localizedWeekdays,
     weekStartDay,
+    contractWeekStart: contractStart,
     timeNotation,
     dateNotation,
     enableQuarterHourZoom,
@@ -565,7 +582,7 @@ export function GanttCanvas({
     axis: sharedAxis,
     fontFamily: canvasFontFamily,
     fontScale,
-  }), [viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, durationDisplay, workdayDurationMeasure, durationSuffixes, tTask, durationDrag, uiTheme, compressNonWorkdays, sharedAxis, canvasFontFamily, fontScale]);
+  }), [viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, contractStart, wbsLevels, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, durationDisplay, workdayDurationMeasure, durationSuffixes, tTask, durationDrag, uiTheme, compressNonWorkdays, sharedAxis, canvasFontFamily, fontScale]);
 
   const secondaryRenderInput = useMemo<GanttRenderOptionsSourceInput | undefined>(() => (
     splitView ? {
@@ -585,7 +602,9 @@ export function GanttCanvas({
       showResourceAccent,
       showFloatBand,
       showBarDates,
-      barColorSelection,
+      barDateWords,
+      rtl: textRtl,
+      barColorSelection, wbsLevels,
       activityCodeTypes,
       customFieldDefs,
       taskTypeLabels,
@@ -602,6 +621,7 @@ export function GanttCanvas({
       localizedMonths,
       localizedWeekdays,
       weekStartDay,
+      contractWeekStart: contractStart,
       timeNotation,
       dateNotation,
       enableQuarterHourZoom,
@@ -621,7 +641,7 @@ export function GanttCanvas({
       fontFamily: canvasFontFamily,
       fontScale,
     } : undefined
-  ), [splitView, viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, workdayDurationMeasure, tTask, uiTheme, compressNonWorkdays, canvasFontFamily, fontScale]);
+  ), [splitView, viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, contractStart, wbsLevels, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, workdayDurationMeasure, tTask, uiTheme, compressNonWorkdays, canvasFontFamily, fontScale]);
 
   useGanttRendererHost({
     containers: {
@@ -674,6 +694,16 @@ export function GanttCanvas({
   const boxSelectState = pointer.overlays.boxSelect;
   const splitOverlay = pointer.overlays.split;
   const splitDragLabel = pointer.overlays.barSplitDrag;
+  const splitLabelText = (kind: 'gap' | 'piece', amount: SplitLabelAmount) => {
+    const shown = shownSplitAmount(amount, durationDisplay);
+    return tTask(
+      kind === 'gap'
+        ? (shown.hours ? 'split.gapHours' : 'split.gapDays')
+        : (shown.hours ? 'split.pieceHours' : 'split.pieceDays'),
+      { count: shown.count },
+    );
+  };
+  const hasSplitAmount = (amount: SplitLabelAmount) => ('workdays' in amount ? amount.workdays : amount.workMinutes) > 0;
 
   const histogramPortal = histogramHost
     ? createPortal(showHistogram ? (
@@ -845,8 +875,8 @@ export function GanttCanvas({
               zIndex: 3,
             }}
           >
-            {splitOverlay.gapUnits > 0
-              ? tTask(splitOverlay.hourMode ? 'split.gapHours' : 'split.gapDays', { count: splitOverlay.gapUnits })
+            {hasSplitAmount(splitOverlay.gap)
+              ? splitLabelText('gap', splitOverlay.gap)
               : displayDateFormat.dateTime(splitOverlay.atIso)}
           </div>
         )}
@@ -863,11 +893,9 @@ export function GanttCanvas({
               zIndex: 3,
             }}
           >
-            {splitDragLabel.kind === 'gap'
-              ? (splitDragLabel.units > 0
-                ? tTask(splitDragLabel.hourMode ? 'split.gapHours' : 'split.gapDays', { count: splitDragLabel.units })
-                : tTask('split.merged'))
-              : tTask(splitDragLabel.hourMode ? 'split.pieceHours' : 'split.pieceDays', { count: splitDragLabel.units })}
+            {splitDragLabel.kind === 'gap' && !hasSplitAmount(splitDragLabel.amount)
+              ? tTask('split.merged')
+              : splitLabelText(splitDragLabel.kind === 'gap' ? 'gap' : 'piece', splitDragLabel.amount)}
           </div>
         )}
 
@@ -1004,6 +1032,7 @@ export function GanttCanvas({
           onDissolve={() => {
             if (contextMenu.task) contextMenuBulk.dissolve(contextMenu.task.id);
           }}
+          removalBlocked={!!contextMenu.task && contextMenuRemovalScope(contextMenu.task.id) === null}
           onAddTask={() => {
             addAtClickedDate(false);
           }}
@@ -1017,6 +1046,12 @@ export function GanttCanvas({
           onOutdent={() => { if (contextMenu.task) contextMenuBulk.outdent(contextMenu.task.id); }}
           onToggleMilestone={() => {
             if (contextMenu.task) contextMenuBulk.toggleMilestone(contextMenu.task);
+          }}
+          onSetManualScheduling={(manual) => {
+            if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
+          }}
+          onSetDurationUnit={(unit) => {
+            if (contextMenu.task) contextMenuBulk.setDurationUnit(contextMenu.task.id, unit);
           }}
           onSetCalendar={(calendarId) => {
             if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);

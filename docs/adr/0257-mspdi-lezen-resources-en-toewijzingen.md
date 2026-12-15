@@ -2,8 +2,10 @@
 
 MSPDI zegt van een werkresource niet of het arbeid, materieel, een ploeg of een onderaannemer is. `readMSPDI` maakt
 van `<Type>` 0 MATERIAL en van elke andere waarde LABOR: een geaccepteerd verlies, want zonder een andere aanwijzing
-is er niets om uit te kiezen. Een kostenresource wordt zo ook LABOR, omdat `ResourceType` geen kostensoort kent
-(knownbug 441). De `.mpp`-lezer doet hetzelfde (`readResourcesUnsafe`).
+is er niets om uit te kiezen. Met `IsCostResource` leest MSPDI de resource als `COST`, zonder inzet of werkcurve.
+Een geldig, niet-negatief decimaal bedrag in `Assignment/Cost` wordt het vaste bedrag van de toewijzing.
+Een projectbudget (`BudgetCost`) is geen vast toewijzingsbedrag en komt in het openingsverslag als niet overgenomen.
+De binaire `.mpp`-lezer doet deze omzetting naar `COST` nog niet (`readResourcesUnsafe`, knownbug 441).
 
 ## Gevolgen
 

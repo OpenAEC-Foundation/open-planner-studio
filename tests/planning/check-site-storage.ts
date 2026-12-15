@@ -148,13 +148,13 @@ const { planRecoveryDelta, persistedRecoveryState } = await import('@/services/r
 const { recoveryNames } = await import('@/services/recovery/recoveryPaths');
 const { setSiteOpenAsker, setSiteSaveAsker, resetSiteAskers } = await import('@/services/fileAccess/siteDialogs');
 const { useAppStore } = await import('@/state/appStore');
-const { isActivePristine, siteSaveDefaultName, siteVersionCopyName } = await import('@/state/slices/fileSlice');
+const { isActivePristine, siteVersionCopyName } = await import('@/state/slices/fileSlice');
 const { changedOnDiskShown } = await import('@/state/openDocumentFor');
 const { writeIFC } = await import('@/services/ifc/ifcWriter');
 const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
 const { readIFC } = await import('@/services/ifc/ifcReader');
 const { recoveryInputFromParsed } = await import('@/state/documentContract');
-type FileRef = import('@/services/fileAccess').FileRef;
+type FileRef = import('@/services/fileAccess/fileAccessTypes').FileRef;
 type SiteStorage = import('@/services/fileAccess/siteHost').SiteStorage;
 type SiteFileInfo = import('@/services/fileAccess/siteHost').SiteFileInfo;
 
@@ -665,9 +665,12 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
 
   // G9 — oudere versie openen ⇒ kopie zonder doel, niet in Recent.
   const recentBefore = S().recentFiles.map((e) => e.id);
+  S().setUI({ autoSaveByDefault: true });
   setSiteOpenAsker(async () => ({ kind: 'site', id: 'p1', version: 'v1', copyName: 'Site-project (versie v1)' }));
   await S().openFile();
   eq('G9 kopie: geen site-doel en geen basis', [S().siteFileId, S().siteFileVersion], [null, null]);
+  eq('G9 kopie: ook met de voorkeur aan geen AutoSave', S().autoSaveToFile, false);
+  S().setUI({ autoSaveByDefault: false });
   eq('G9 kopie: naam met versie', S().filePath, 'Site-project (versie v1).ifc');
   eq('G9 kopie: geen opslagdoel', saveTargetRef(S(), false), null);
   eq('G9 kopie: Recent ongewijzigd', S().recentFiles.map((e) => e.id), recentBefore);
@@ -723,7 +726,6 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   eq('G13 not-found ⇒ entry uit Recent', !!recentP1(), false);
 
   // G14 — namen.
-  eq('G14 standaardnaam eindigt op .ifc', siteSaveDefaultName({ filePath: 'plan', project: S().project, xerImportMetadata: null }), 'plan.ifc');
   eq('G14 kopienaam behoudt de extensie', siteVersionCopyName('bron.xer', '3', 'bron (versie 3)'), 'bron (versie 3).xer');
   eq('G14 kopienaam zonder label', siteVersionCopyName('a.ifc', '2'), 'a (2).ifc');
 
@@ -913,7 +915,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
         calls.push({ fn: 'save', args: [{ isBytes: ArrayBuffer.isView(bytes), ...options }] });
         const text = new TextDecoder().decode(bytes);
         if (options.id === undefined) {
-          if (!/\.ifc$/i.test(options.name ?? '')) throw { code: 'soort_niet_toegestaan', message: 'Alleen .ifc mag hier.' };
+          if (!/\.ifc$/i.test(options.name ?? '') || /\.pdf\./i.test(options.name ?? '')) throw { code: 'soort_niet_toegestaan', message: 'Alleen .ifc mag hier.' };
           const f: FlatFile = { id: 100 + ++seq, name: options.name!, versions: [{ version: 1, data: text }] };
           files.set(String(f.id), f);
           return ref(f);
@@ -1077,6 +1079,7 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   S().addTask({ name: 'PDF-poging' });
   setSiteSaveAsker(async () => ({ kind: 'site', name: 'Variant.pdf' }));
   await S().saveFileAs();
+  eq('H4 Opslaan als geeft de naam de extensie van het document', st.saves().at(-1), { isBytes: true, name: 'Variant.pdf.ifc' });
   const kindNote = S().ui.notifications.at(-1);
   eq('H4 soort_niet_toegestaan ⇒ saveFailed met de tekst', [kindNote?.messageKey, kindNote?.detail], ['notifications.saveFailed', 'Alleen .ifc mag hier.']);
   eq('H4 soort_niet_toegestaan ⇒ blijft gewijzigd', S().isDirty, true);
@@ -1096,7 +1099,9 @@ const sameOriginParent = (extra: AnyRecord = {}): AnyRecord => ({ addEventListen
   ros.put('r1', 'Slot.ifc', [ifc]);
   setHost(ros.host);
   S().newDocument();
+  S().setUI({ autoSaveByDefault: true });
   eq('H4 alleen-lezen ⇒ openFromSite slaagt', await S().openFromSite('r1'), true);
+  eq('H4 alleen-lezen ⇒ ook met de voorkeur aan geen AutoSave', S().autoSaveToFile, false);
   eq('H4 alleen-lezen ⇒ geen doel, geen basis, eigen naam', [S().siteFileId, S().siteFileVersion, S().filePath], [null, null, 'Slot.ifc']);
   eq('H4 alleen-lezen ⇒ melding', [S().ui.notifications.at(-1)?.messageKey, S().ui.notifications.at(-1)?.params?.name], ['notifications.siteFileReadOnly', 'Slot.ifc']);
   eq('H4 alleen-lezen ⇒ in Recent', S().recentFiles[0]?.ref, { kind: 'site', id: 'r1' });

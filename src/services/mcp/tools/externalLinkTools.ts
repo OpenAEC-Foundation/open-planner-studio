@@ -76,6 +76,11 @@ export const externalLinkTools: McpToolDef[] = [
           }, undefined, { ...readOptionsFor(ctx.app.store.getState().ui.featureFlags), ifcBytes: appForeignContentRoute(ctx) });
           const source = { ...read, ...(version ? { version } : {}), readAt: new Date().toISOString() };
           observe(source);
+          if (read.ifcPlanningRepairs) {
+            const { ifcPlanningRepairNotice } = await import('@/state/ifcPlanningRepairNotice');
+            const repair = ifcPlanningRepairNotice(read.ifcPlanningRepairs);
+            if (repair) ctx.app.store.getState().notify(repair);
+          }
           sources.push(source);
           report.push({ path: filePath, status: 'read', projectName: source.projectName });
         } catch (e) {

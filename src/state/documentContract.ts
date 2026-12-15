@@ -11,9 +11,12 @@ import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import type { RecordedDatesState } from '@/engine/scheduler/recordedDates';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
 import { normalizeComparedBaselines, noComparedBaselines, type Baseline, type ComparedBaselineIds } from '@/types/baseline';
+import type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
+export type { TargetFingerprint, DocumentFileFormat } from './documentContractTypes';
 export { isFreshImportOrigin } from '@/services/documentData';
 import type { ImportResult, ReadImportResult } from '@/services/importTypes';
-import type { XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
+import type { UnreadableOpsJson, XerArchiveIssue, XerImportMetadata } from '@/services/importTypes';
 import type { XerSourceArchive } from '@/services/xerSourceArchive';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
 import type { ForeignSourceMark, ForeignSourceTarget } from '@/services/ifc/foreign/foreignSourceMark';
@@ -24,7 +27,9 @@ import { createDefaultProject } from './defaults';
 import { projectForIfcx } from './ifcSchemaChoice';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { createDefaultView } from './defaults';
-import { syncProjectCalendar, promoteProjectCalendarToLibrary } from './syncProjectCalendar';
+import { syncProjectCalendar, promoteProjectCalendarToLibrary, refreshProjectCalendarCache } from './syncProjectCalendar';
+import { stripLibraryOrigins } from '@/services/library/libraryOps';
+import { castDraft } from 'immer';
 import { normalizeTaskDurationUnits } from '@/utils/taskDefaults';
 
 export interface DocumentPayload {
@@ -58,6 +63,7 @@ export interface DocumentPayload {
   knownTargetFingerprint: TargetFingerprint | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
+  autoSaveStart: 'off' | 'on' | 'awaitingEdit';
   isDirty: boolean;
   xerImportMetadata: XerImportMetadata | null;
   xerSourceArchive: XerSourceArchive | null;
@@ -70,22 +76,14 @@ export interface DocumentPayload {
   xerArchiveIssue: XerArchiveIssue | null;
   ifcGlobalIds: Readonly<Record<string, string>> | null;
   ifcLiteralCalendarIds: string[] | null;
+  ifcUnreadableJson: readonly UnreadableOpsJson[] | null;
 }
-
-export interface TargetFingerprint {
-  readonly sha256: string;
-  readonly byteLength: number;
-  readonly origin: 'opened' | 'written';
-  readonly utf8Bom?: true;
-}
-
-export type DocumentFileFormat = 'ifc' | 'ifcx';
 
 export interface RecoveryIfcxMark {
   readonly known: TargetFingerprint | null;
   readonly references?: string;
   readonly format?: 'ifc';
-  readonly modelLocation?: Exclude<import('@/services/fileAccess').FileRef, { kind: 'handle' }>;
+  readonly modelLocation?: Exclude<FileRef, { kind: 'handle' }>;
   readonly targetRecentId?: string;
 }
 
@@ -195,6 +193,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'knownTargetFingerprint', get: (s) => s.knownTargetFingerprint, set: (s, v) => { s.knownTargetFingerprint = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.knownTargetFingerprint ?? null }),
   field({ key: 'fileFormat', get: (s) => s.fileFormat, set: (s, v) => { s.fileFormat = v; }, fresh: (): DocumentFileFormat => 'ifc', snapshot: 'none', fromPayload: (p) => p.fileFormat ?? 'ifc' }),
   field({ key: 'autoSaveToFile', get: (s) => s.autoSaveToFile, set: (s, v) => { s.autoSaveToFile = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.autoSaveToFile ?? false }),
+  field({ key: 'autoSaveStart', get: (s) => s.autoSaveStart, set: (s, v) => { s.autoSaveStart = v; }, fresh: () => 'off' as const, snapshot: 'none', fromPayload: (p) => p.autoSaveStart ?? 'off' }),
   field({ key: 'isDirty', get: (s) => s.isDirty, set: (s, v) => { s.isDirty = v; }, fresh: () => false, snapshot: 'none' }),
   field({ key: 'xerImportMetadata', get: (s) => s.xerImportMetadata, set: (s, v) => { s.xerImportMetadata = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerImportMetadata ?? null }),
   field({ key: 'xerSourceArchive', get: (s) => s.xerSourceArchive, set: (s, v) => { s.xerSourceArchive = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerSourceArchive ?? null }),
@@ -207,6 +206,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'xerArchiveIssue', get: (s) => s.xerArchiveIssue, set: (s, v) => { s.xerArchiveIssue = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerArchiveIssue ?? null }),
   field({ key: 'ifcGlobalIds', get: (s) => s.ifcGlobalIds, set: (s, v) => { s.ifcGlobalIds = v; }, fresh: () => null, snapshot: 'data', fromPayload: (p) => p.ifcGlobalIds ?? null }),
   field({ key: 'ifcLiteralCalendarIds', get: (s) => s.ifcLiteralCalendarIds, set: (s, v) => { s.ifcLiteralCalendarIds = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.ifcLiteralCalendarIds ?? null }),
+  field({ key: 'ifcUnreadableJson', get: (s) => s.ifcUnreadableJson, set: (s, v) => { s.ifcUnreadableJson = v; }, fresh: () => null, snapshot: 'data', fromPayload: (p) => p.ifcUnreadableJson ?? null }),
 ];
 
 type CoveredKey = typeof DOCUMENT_FIELDS[number]['key'];
@@ -269,6 +269,59 @@ export function capturePayload(s: AppState): DocumentPayload {
   return out as unknown as DocumentPayload;
 }
 
+type DocumentsState = Pick<AppState, 'documents'>;
+
+export function replaceDocumentPayload(s: DocumentsState, docId: string, payload: DocumentPayload): boolean {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry || entry.payload === null) return false;
+  entry.payload = castDraft(payload);
+  return true;
+}
+
+export function mergeDocumentPayload(s: DocumentsState, docId: string, patch: Partial<DocumentPayload>): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (!entry || entry.payload === null) return;
+  entry.payload = { ...entry.payload, ...patch };
+}
+
+export function assignDocumentRecordedDates(s: DocumentsState, docId: string, recorded: RecordedDatesState | null): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.recordedDates = castDraft(recorded);
+}
+
+export function clearDocumentKnownTargetFingerprint(s: DocumentsState, docId: string): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.knownTargetFingerprint = null;
+}
+
+export function clearDocumentPayloadDirty(s: DocumentsState, docId: string): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.isDirty = false;
+}
+
+export function replaceDocumentResources(s: DocumentsState, docId: string, resources: Resource[]): void {
+  const entry = s.documents.find(d => d.id === docId);
+  if (entry?.payload) entry.payload.resources = resources;
+}
+
+export function renameBoundCompanyInDocuments(s: DocumentsState, companyId: string, companyName: string): void {
+  for (const d of s.documents) {
+    if (d.payload?.project.companyId !== companyId) continue;
+    d.payload.project = { ...d.payload.project, companyName };
+  }
+}
+
+export function clearBoundCompanyInDocuments(s: DocumentsState, companyId: string): void {
+  for (const d of s.documents) {
+    if (!d.payload) continue;
+    const payload = d.payload;
+    if (payload.project.companyId !== companyId) continue;
+    payload.project = { ...payload.project, companyId: undefined, companyName: undefined };
+    stripLibraryOrigins(payload, companyId);
+    refreshProjectCalendarCache(payload);
+  }
+}
+
 export function hydratePayload(s: AppState, p: DocumentPayload): void {
   const raw = p as unknown as Record<string, unknown>;
   s.stageLegacyTaskGridColumns(p.project.id,
@@ -281,9 +334,11 @@ export function hydratePayload(s: AppState, p: DocumentPayload): void {
   if (import.meta.env?.DEV) assertMinuteModelTaskDates(s.tasks);
 }
 
-export function freshPayload(): DocumentPayload {
+export function freshPayload(autoSaveToFile = false): DocumentPayload {
   const out: Record<string, unknown> = {};
   for (const f of DOCUMENT_FIELDS) out[f.key] = f.fresh();
+  out.autoSaveToFile = autoSaveToFile;
+  if (autoSaveToFile) out.autoSaveStart = 'on';
   return out as unknown as DocumentPayload;
 }
 
@@ -308,5 +363,5 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
 
 
 export function payloadFromImport(parsed: ImportResult, filePath: string | null): DocumentPayload {
-  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: false };
+  return { ...freshPayload(), ...documentDataFromImport(parsed), filePath, isDirty: !!parsed.ifcPlanningRepairs?.length };
 }

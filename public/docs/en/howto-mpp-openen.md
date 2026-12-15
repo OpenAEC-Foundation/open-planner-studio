@@ -25,10 +25,11 @@ If the file contains tasks with splits, leveling or a resource-driven schedule, 
 - with MS Project XML: an assignment whose baseline has other dates than its task. The app keeps only the baseline of the task; if they are the same, nothing is lost and the app reports nothing. A different time on the same day also counts as a difference;
 - custom fields with values, such as custom fields, values from a lookup table and outline codes (the app does not count yes/no fields in an `.mpp`);
 - notes (also a note with only a picture) on resources and assignments, and from an `.mpp` also on tasks (from MS Project XML the note of a task comes along as its description);
+- with MS Project XML: omitted budget amounts on assignments, such as the budget on the project summary task. These are not imported as ordinary costs;
 - hyperlinks;
 - the fixed costs of tasks;
 - the rates of resources: from an `.mpp` no rate at all, from MS Project XML only the standard rate;
-- only with MS Project XML: manually scheduled tasks (the app schedules them automatically), inactive tasks (they are included in the calculation) and the leveling delay.
+- only with MS Project XML: manually scheduled tasks that have started, lack a valid pair of manual dates, have manual dates that differ from their start and finish or from their early start and finish (`EarlyStart`, `EarlyFinish`, when present), or have recorded work that begins on an earlier calendar day than the task or that keeps no time when measured from the task start in its calendar (the app schedules them automatically), text typed as the start, finish or duration of a manually scheduled task (the app uses the dates from the file), inactive tasks (they are included in the calculation) and the leveling delay.
 
 The critical threshold from MS Project is imported as a project setting, for both `.mpp` and XML. It remains in effect after recalculation and saving as IFC.
 

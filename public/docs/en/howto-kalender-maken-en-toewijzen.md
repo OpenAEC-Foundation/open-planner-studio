@@ -51,7 +51,7 @@ Only the tasks without a calendar of their own move along.
 
 ## Pitfalls and what the app does then
 
-**No work days.** If you switch off all weekdays, the app cannot calculate. When calculating it reports *The calendar has no working days set*.
+**No work days.** If all weekdays are off and the calendar has no date-bounded working time from IFC, the calculation reports *The calendar has no working days set*. An imported calendar with only date-bounded working time can schedule work within those periods.
 
 **Invalid input.** A break outside the working day, a start time after the end time or a holiday with an incorrect date gets a red message at the field, and *Apply* is disabled until you fix it. For an invalid break or holiday there is also a warning sign next to the calendar in the list (*This calendar contains invalid input*).
 

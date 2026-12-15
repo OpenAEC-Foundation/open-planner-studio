@@ -234,8 +234,8 @@ const pinnedOf = (text: string): Pinned =>
 
 await check('knownbug 2371 vastgelegd: Wand A bouwen wissen, Ctrl+S, Wand B bouwen wissen, Ctrl+S weigert met precies de fout van de bron zonder detached; zonder tussentijdse opslag schrijft het', async () => {
   const pinned: Pinned = {
-    lines: 29, first: 'niet-eenduidig: IFCRELASSIGNSTOCONTROL #248, argument 1 na de bewerking: #232 → #101',
-    sha256: 'ec188c754240d53653f621cc160432ea46f077f9bd95eef01e1cc080597391dc',
+    lines: 29, first: 'niet-eenduidig: IFCRELASSIGNSTOCONTROL #249, argument 1 na de bewerking: #233 → #101',
+    sha256: 'd2767eaa9464e044162a6d9e0a90371aaf5f4c0f7fe1ed0a05b915847d89ca84',
   };
   for (const base of [false, true]) {
     const doc = await route.open(B4D);

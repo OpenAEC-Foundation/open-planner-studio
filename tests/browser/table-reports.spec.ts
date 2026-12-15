@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { PDFDocument } from 'pdf-lib';
+import { resolve } from 'node:path';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib';
 import type { Locator, Page } from '@playwright/test';
 import { expect, seedProject, test } from './fixtures/ops';
 import { chooseLocale, LOCALE_CASES } from './fixtures/locale';
@@ -13,12 +15,43 @@ async function typeDate(page: Page, field: Locator, iso: string): Promise<void> 
   await page.keyboard.press('Tab');
 }
 
+const CREDIT_BAND_FOOTNOTE = Object.fromEntries((['nl', 'en'] as const).map(code => [code, (JSON.parse(
+  readFileSync(resolve(process.cwd(), `src/i18n/locales/${code}/report.json`), 'utf8'),
+) as { tableReports: { progressCurve: { creditBandFootnote: string } } }).tableReports.progressCurve.creditBandFootnote])) as Record<'nl' | 'en', string>;
+
+function pdfText(pdf: PDFDocument): string {
+  const streamText = (obj: unknown) => (obj instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(obj).decode()).toString('latin1') : '');
+  let text = '';
+  for (const page of pdf.getPages()) {
+    const decoders = new Map<string, (hex: string) => string>();
+    for (const [key, ref] of page.node.Resources()?.lookupMaybe(PDFName.of('Font'), PDFDict)?.entries() ?? []) {
+      const map = new Map<string, string>();
+      const dict = pdf.context.lookup(ref, PDFDict);
+      for (const m of streamText(pdf.context.lookup(dict.get(PDFName.of('ToUnicode')))).matchAll(/<([0-9A-Fa-f]{4})> <([0-9A-Fa-f]*)>/g)) {
+        map.set(m[1].toUpperCase(), String.fromCharCode(...(m[2].match(/.{4}/g) ?? []).map(h => parseInt(h, 16))));
+      }
+      decoders.set(key.asString(), hex => (hex.toUpperCase().match(/.{4}/g) ?? []).map(gid => map.get(gid) ?? '').join(''));
+    }
+    const contents = page.node.Contents();
+    const parts = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : [];
+    let decode: ((hex: string) => string) | undefined;
+    for (const part of parts) {
+      for (const m of streamText(part instanceof PDFRef ? pdf.context.lookup(part) : part).matchAll(/(\/\S+) -?[\d.]+ Tf|<([0-9A-Fa-f]*)> Tj|(ET)/g)) {
+        if (m[1]) decode = decoders.get(m[1]);
+        else if (m[2] !== undefined) text += decode?.(m[2]) ?? '';
+        else text += '\n';
+      }
+    }
+  }
+  return text;
+}
+
 async function shownDate(field: Locator): Promise<string> {
   const [d, m, y] = await field.getByRole('textbox').evaluateAll(els => els.map(el => (el as HTMLInputElement).value));
   return `${y}-${m}-${d}`;
 }
 
-test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-export gebruikt eigen suffix', async ({ page, ops: _ops }) => {
+test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-export gebruikt eigen suffix', async ({ page, context, ops: _ops }) => {
   await seedProject(page, [
     { name: 'Fundering', start: '2026-09-07', finish: '2026-09-18', durationDays: 10 },
     { name: 'Casco', start: '2026-09-21', finish: '2026-10-16', durationDays: 20 },
@@ -67,6 +100,41 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
   await expect(rows.nth(0)).toContainText('Fundering');
   await expect(rows.nth(1)).toContainText('Casco');
   await expect(report.locator('[data-ops-report-summary] > div').first()).toHaveText(/^(Activities|Activiteiten)2$/);
+
+  const funderingTime = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const fundering = s.tasks.find(t => t.name === 'Fundering')!;
+    s.updateTask(fundering.id, { time: { ...fundering.time, actualStart: fundering.time.scheduleStart, completion: 0.4 } });
+    s.setUI({ dateMarkers: 'on' });
+    return fundering.time;
+  });
+  const startCell = rows.nth(0).locator('td').filter({ has: page.locator('[data-date-marker="actual"]') });
+  await expect(startCell).toHaveCount(1);
+  const marker = startCell.locator('[data-date-marker="actual"]');
+  await expect(marker).toBeVisible();
+  expect(await marker.evaluate(el => getComputedStyle(el, '::before').content)).toBe('"A"');
+  await expect(marker).toHaveAttribute('title', /^(Actual start, entered as progress|Werkelijke start, ingevoerd als voortgang)$/);
+  await expect(marker).toHaveAccessibleName(/^(Actual start, entered as progress|Werkelijke start, ingevoerd als voortgang)$/);
+  await expect(report.locator('[data-ops-report-footnote]')).toHaveText(/^(A = actual date · \* = constraint|A = werkelijke datum · \* = constraint)$/);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  const box = (await rows.nth(0).boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press('ControlOrMeta+c');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('07-09-2026');
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clipboard).toContain('Fundering');
+  expect(clipboard).not.toMatch(/07-09-2026\s*A/);
+  await page.evaluate(time => {
+    const s = window.__OPS__!.store.getState();
+    const fundering = s.tasks.find(t => t.name === 'Fundering')!;
+    s.updateTask(fundering.id, { time });
+    s.setUI({ dateMarkers: 'auto' });
+  }, funderingTime);
+  await expect(report.locator('[data-date-marker]')).toHaveCount(0);
 
   const periodField = page.locator('[data-ops-report-period="lookAheadPeriod"]');
   await periodField.getByLabel(/^(Reporting period:|Rapportageperiode:)$/).click();
@@ -161,6 +229,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
     { option: /^(Milestone overview|Mijlpalen-overzicht)$/, nl: 'mijlpalen', en: 'milestones', table: false },
     { option: /^Variance$/, nl: 'afwijkingen', en: 'variance', table: false },
   ];
+  let costWeightingChecked = false;
   for (const locale of [LOCALE_CASES[2], LOCALE_CASES[3]]) {
     await chooseLocale(page, locale);
     for (const reportExport of exports) {
@@ -170,6 +239,56 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
       if (reportExport.chart) {
         await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);
         await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
+        if (!costWeightingChecked) {
+          costWeightingChecked = true;
+          await page.locator('#report-opt-progressCurveWeighting').click();
+          await page.getByRole('option', { name: /^(Cost|Kosten)$/ }).click();
+          await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toHaveCount(0);
+          await expect(report).toContainText(/(there is no cost curve to draw|er is geen kostencurve te tekenen)/);
+          await expect(report).not.toContainText(/(the actual curve is at 0%|de werkelijke curve ligt op 0%)/);
+          await expect(report).not.toContainText(/(there is no planned curve|er is geen geplande curve)/);
+          await page.evaluate(() => {
+            const s = window.__OPS__!.store.getState();
+            const rate = s.addResource({ name: 'Uurloon', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 40 });
+            for (const t of s.tasks) if (t.childIds.length === 0 && !t.isMilestone) s.assignResource(t.id, rate, 1);
+            const fee = s.addResource({ name: 'Leges', type: 'COST', description: '', maxUnits: 1 });
+            const leaf = s.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
+            s.assignResource(leaf.id, fee, 1, undefined, 0.49);
+          });
+          await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(5);
+          await expect(page.locator('[data-ops-report-chart] svg[role="img"]')).toBeVisible();
+          await expect(report).toContainText(/(Weighted by cost|Gewogen naar kosten)/);
+          await expect(report).toContainText(/(the actual curve is at 0%|de werkelijke curve ligt op 0%)/);
+          await expect(report).toContainText(/(there is no planned curve|er is geen geplande curve)/);
+          await expect(report).toContainText(/(the current total cost|de huidige totale kosten) \(\d[^)]*[.,]49\)/);
+          await expect(report).toContainText(/(Actual \(estimate\)|Werkelijk \(schatting\))/);
+          await expect(report).toContainText(/(spread over time as the work is booked|in de tijd verdeeld zoals het werk geboekt staat)/);
+          await expect(report).not.toContainText(/(linear from the actual start|lineair van de werkelijke start)/);
+          const costDownload = page.waitForEvent('download');
+          await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
+          const costPdfPath = await (await costDownload).path();
+          expect(costPdfPath).not.toBeNull();
+          const costPdfText = pdfText(await PDFDocument.load(await readFile(costPdfPath!)));
+          expect(costPdfText).toMatch(/(Weighted by cost|Gewogen naar kosten)/);
+          expect(costPdfText).toMatch(/100% = (the current total cost|de huidige totale kosten) \(\d[^)\n…]*[.,]49\)/);
+          expect(costPdfText).toMatch(/(Actual \(estimate\)|Werkelijk \(schatting\))/);
+          await page.evaluate(() => {
+            const s = window.__OPS__!.store.getState();
+            const credit = s.addResource({ name: 'Korting', type: 'LABOR', description: '', maxUnits: 1, costPerHour: -1 });
+            s.assignResource(s.tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!.id, credit, 1);
+          });
+          const caveat = CREDIT_BAND_FOOTNOTE[locale.code as 'nl' | 'en'];
+          await expect(report).toContainText(caveat);
+          const creditDownload = page.waitForEvent('download');
+          await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
+          const creditPdfPath = await (await creditDownload).path();
+          expect(creditPdfPath).not.toBeNull();
+          const creditPdfText = pdfText(await PDFDocument.load(await readFile(creditPdfPath!))).replace(/\s+/g, ' ');
+          expect(creditPdfText).toContain(caveat);
+          await page.locator('#report-opt-progressCurveWeighting').click();
+          await page.getByRole('option', { name: /^(Work days|Werkdagen)$/ }).click();
+          await expect(page.locator('[data-ops-report-kpi]')).toHaveCount(4);
+        }
       }
       if (reportExport.table === false) {
         const opts = page.locator('[data-ops-report-options]');
@@ -179,7 +298,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
         await expect(opts.locator('#report-opt-font')).toBeVisible();
       }
       const nextDownload = page.waitForEvent('download');
-      await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+      await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
       const download = await nextDownload;
       expect(download.suggestedFilename()).toBe(`Tabelrapporten-${reportExport[locale.code]}.pdf`);
       if (reportExport.table === false) {
@@ -202,7 +321,7 @@ test('table reports: rapporttype kiezen rendert tabel, optie ververst live, PDF-
   ] as const) {
     await chooseLocale(page, locale);
     const nextDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: /^(Export PDF|Exporteer PDF)$/ }).click();
+    await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
     expect((await nextDownload).suggestedFilename()).toBe(filename);
   }
 });
@@ -248,4 +367,108 @@ test('table reports: resourcebelasting groepeert per resource en aggregeert per 
   await page.getByRole('option', { name: /^(Next week|Volgende week)$/ }).click();
   await expect(rows).toHaveCount(1);
   await expect(report).toContainText(/(Period|Periode): /);
+});
+
+test('WBS: eigen niveaus in een layout, afdruk en geplande kosten per werkpakket', async ({ page, ops: _ops }) => {
+  test.setTimeout(90_000);
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setUI({ uiTheme: 'light' });
+    s.setProject({ name: 'WBS', startDate: '2026-09-07', wbsAutoNumber: false });
+    s.setViewStartDate('2026-09-07');
+    const root = s.addTask({ name: 'Project', wbsCode: 'Z.90.extra' });
+    const pkg = s.addTask({ name: 'Dak', parentId: root, wbsCode: '7' });
+    const work = s.addTask({ name: 'Montage', parentId: pkg, wbsCode: 'A' });
+    const fee = s.addTask({ name: 'Leges', parentId: root, wbsCode: 'Q.3.8.9', manuallyScheduled: true });
+    const date = '2026-09-10';
+    const task = window.__OPS__!.store.getState().tasks.find(t => t.id === fee)!;
+    s.updateTask(fee, { time: { ...task.time, scheduleStart: date + 'T08:00', scheduleFinish: date + 'T17:00',
+      scheduleDuration: 1, durationUnit: 'hours', durationMinutes: 480, remainingMinutes: 480 } });
+    s.setCalendar({ ...s.calendar, holidays: [{ name: 'Vrij', startDate: date, endDate: date }] });
+    const priced = s.addResource({ name: 'Adviseur', type: 'LABOR', description: '', maxUnits: 1, costPerHour: 40 });
+    s.assignResource(fee, priced, 1);
+    const fixed = s.addResource({ name: 'Bedrag', type: 'COST', description: '', maxUnits: 1 });
+    const missing = s.addResource({ name: 'Ploeg', type: 'CREW', description: '', maxUnits: 1 });
+    s.assignResource(work, fixed, 1, undefined, 230);
+    s.assignResource(work, missing, 1);
+    s.assignResource(fee, fixed, 1, undefined, 125);
+    s.runCPM();
+  });
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.wbsCode))).toEqual(['Z.90.extra', '7', 'A', 'Q.3.8.9']);
+  const names = () => page.evaluate(() => window.__OPS__!.store.getState().viewRows.flatMap(r => r.kind === 'task' ? [r.task.name] : []));
+  await page.locator('[data-ops-ribbon-tab="beeld"]').click();
+  await page.locator('[data-ops-bar-colors-toggle]').click();
+  await page.getByRole('button', { name: /^(By WBS level|Per WBS-niveau)$/ }).click();
+  for (const [i, color] of ['#990011', '#005522', '#113399'].entries()) {
+    await page.locator('input[type=color][aria-label^="WBS"]').nth(i).fill(color);
+  }
+  await page.keyboard.press('Escape');
+  const screenColors = () => page.getByTestId('gantt-primary-canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+    const colors = new Set<number>();
+    for (let i = 0; i < data.length; i += 4) colors.add((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]);
+    return [0x990011, 0x005522, 0x113399].map(color => colors.has(color));
+  });
+  await expect.poll(screenColors).toEqual([true, true, true]);
+  await page.getByRole('button', { name: /^(New layout|Nieuwe layout)$/ }).click();
+  await page.locator('[data-ops-layout-name]').fill('Hoofdlijnen');
+  await page.getByRole('combobox', { name: /^(Up to level|Tot en met niveau)$/ }).selectOption('2');
+  await page.locator('[data-ops-layout-save]').click();
+  await expect(page.locator('[data-ops-layout-dialog]')).toHaveCount(0);
+  await page.locator('[data-ops-bar-colors-toggle]').click();
+  await page.locator('[data-ops-bar-color-mode="critical"]').click();
+  await page.keyboard.press('Escape');
+  await expect.poll(screenColors).toEqual([false, false, false]);
+  const own = page.locator('[data-ops-layout-button]').filter({ hasText: 'Hoofdlijnen' }).locator('button');
+  await own.click();
+  await expect.poll(names).toEqual(['Project', 'Dak', 'Leges']);
+  await own.click();
+  await expect.poll(names).toEqual(['Project', 'Dak', 'Montage', 'Leges']);
+  await own.click();
+  await expect.poll(screenColors).toEqual([true, true, false]);
+  await page.locator('[data-ops-ribbon-tab="report"]').click();
+  const tasksStep = page.locator('[data-rs-step-head="tasks"]');
+  if (await tasksStep.getAttribute('aria-expanded') !== 'true') await tasksStep.click();
+  await page.locator('[data-rs-step-body="tasks"] [data-rs-value="view"]').click();
+  const paper = page.locator('[data-report-page-svg="0"]');
+  await expect(paper).toContainText(/WBS[- ](?:level|niveau) 2/);
+  await expect(paper).not.toContainText('Montage');
+  for (const color of ['#990011', '#005522']) await expect.poll(() => paper.locator(`[fill="${color}"]`).count()).toBeGreaterThan(1);
+  await expect(paper.locator('[fill="#113399"]')).toHaveCount(0);
+  const ganttDownload = page.waitForEvent('download');
+  await page.locator('[data-rs-export]').click();
+  const ganttText = pdfText(await PDFDocument.load(await readFile(await (await ganttDownload).path())));
+  expect(ganttText).toMatch(/WBS[- ](?:level|niveau) 2/);
+  expect(ganttText).not.toMatch(/Montage|WBS[- ](?:level|niveau) 3/);
+  const ownPeriod = page.locator('[data-rs-option="ownPeriod"]');
+  await ownPeriod.check();
+  const period = page.locator('[data-ops-report-period="ganttPeriod"]');
+  await typeDate(page, period.getByRole('group', { name: /^(To|Tot)$/ }), '2026-09-25');
+  await typeDate(page, period.getByRole('group', { name: /^(From|Van)$/ }), '2026-09-21');
+  await expect(page.locator('[data-rs-period-outside]')).toHaveText(/2/);
+  await page.locator('[data-rs-layout]').filter({ hasText: 'Hoofdlijnen' }).click();
+  await expect(page.locator('[data-rs-period-outside]')).toHaveText(/2/);
+  await ownPeriod.uncheck();
+  await page.getByLabel(/^(Report type|Rapporttype)$/).first().click();
+  await page.getByRole('option', { name: /^(WBS summary|WBS-samenvatting)$/ }).click();
+  await page.locator('#report-opt-taskSource').click();
+  await page.getByRole('option', { name: /^(As the view|Zoals de weergave)/ }).click();
+  const report = page.locator('[data-ops-table-report]');
+  await page.getByLabel(/^(Level:|Niveau:)$/).first().click();
+  await page.getByRole('option', { name: /^(Full WBS|Volledige WBS)$/ }).click();
+  await page.locator('[data-ops-report-option="wbsSummaryIncludeActivities"]').check();
+  await expect(report.locator('tbody tr').filter({ hasText: 'Leges' })).toContainText('125†');
+  await expect(report).toContainText(/Assignment hours|Toegewezen uren/);
+  await expect(report).not.toContainText('Montage');
+  await expect(report.locator('tbody tr').filter({ hasText: 'Project' })).toContainText('355*†');
+  await expect(report.locator('tbody tr').filter({ hasText: 'Dak' })).toContainText('230*');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /^(Export PDF|PDF exporteren)$/ }).click();
+  const text = pdfText(await PDFDocument.load(await readFile(await (await download).path())));
+  expect(text).toMatch(/Planned cost|Geplande kosten/);
+  expect(text).toContain('355*†');
+  expect(text).toContain('125†');
+  expect(text).toMatch(/Assignment hours|Toegewezen uren/);
+  expect(text).toContain('230*');
+  expect(text).toMatch(/rate or amount|Tarief of bedrag/);
 });

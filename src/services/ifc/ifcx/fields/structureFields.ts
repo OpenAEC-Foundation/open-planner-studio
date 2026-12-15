@@ -2,14 +2,9 @@ import type { ActivityCodeType, CustomFieldDef, CustomFieldType, CustomFieldValu
 import type { CustomTaskType, Task } from '@/types/task';
 import { arrayOf, BOOLEAN, objectOf, REAL, TEXT, type IfcxField, type IfcxMember, type IfcxValue } from '../fieldTable';
 import { copyAs, enumOfTable, optional, passthroughField, required } from './passthroughFields';
-import type { DocumentReadTarget, DocumentWriteSource } from './documentFields';
-import type { TaskReadTarget, TaskWriteSource } from './taskFields';
-
-export interface PlanningStructure {
-  activityCodeTypes: ActivityCodeType[];
-  customFieldDefs: CustomFieldDef[];
-  customTaskTypes: CustomTaskType[];
-}
+import type { DocumentReadTarget, DocumentWriteSource, PlanningStructure } from './documentTargets';
+import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
+export type { PlanningStructure } from './documentTargets';
 
 type DocumentField = IfcxField<DocumentWriteSource, DocumentReadTarget>;
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;

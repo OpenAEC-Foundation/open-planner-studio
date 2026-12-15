@@ -285,3 +285,75 @@ test('meerdere baselines: resource-accent en baselines samen, licht en donker (a
   }
   await context.close();
 });
+
+test('actieve baseline blijft herkenbaar na zoom, filter, tabel en afwijkingsrapport', async ({ page, ops: _ops }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const scene = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setProject({ name: 'Brug', startDate: '2026-03-02' });
+    s.setUI({ showBaselineOverlay: true });
+    const work = s.addTask({ name: 'Fundering' });
+    const milestone = s.addTask({ name: 'Keuring', isMilestone: true });
+    const deleted = s.addTask({ name: 'Vervallen' });
+    s.addTask({ name: 'Verborgen' });
+    s.runCPM();
+    const contract = s.saveBaseline('Contract');
+    s.deleteTask(deleted);
+    const added = s.addTask({ name: 'Extra werk' });
+    const task = window.__OPS__!.store.getState().tasks.find(t => t.id === work)!;
+    s.updateTask(work, { time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 2 } });
+    s.runCPM();
+    const revised = s.saveBaseline('Herzien');
+    s.setActiveBaseline(contract);
+    s.setFilter({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'neq', value: 'Verborgen' });
+    s.setViewStartDate('2026-03-02');
+    s.setZoom(20);
+    s.setScroll(0, 0);
+    const current = window.__OPS__!.store.getState();
+    const columns = current.taskGridSurfaces['full-task-grid'].columns;
+    const prefix = 'baseline:' + encodeURIComponent(current.project.id) + ':' + encodeURIComponent(contract) + ':';
+    const fields = ['start', 'finish', 'duration', 'varianceStart', 'varianceFinish', 'varianceDuration'];
+    s.setTaskGridColumns('full-task-grid', [
+      ...columns.filter(c => c.id === 'task.name'),
+      ...fields.map(field => ({ id: prefix + field, width: 135, pinned: false } as (typeof columns)[number])),
+    ]);
+    return { work, added, milestone, deleted, contract, revised, prefix };
+  });
+  const view = () => page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { active: s.activeBaselineId, overlays: s.comparedBaselineIds, zoom: s.view.zoom, filter: s.view.filter };
+  });
+  await page.locator('[data-ops-ribbon-tab="beeld"]').click();
+  await page.locator('[data-ops-baseline-menu-toggle]').click();
+  await page.locator(`[data-ops-baseline-menu-item="${scene.revised}"]`).click();
+  await page.locator('[data-ops-baseline-menu-toggle]').click();
+  await page.locator('.ribbon-content').getByRole('button', { name: /^Zoom in/ }).click();
+  const chosen = await view();
+  expect(chosen.zoom).toBeGreaterThan(20);
+  expect(chosen.active).toBe(scene.contract);
+  expect(chosen.overlays).toEqual([scene.revised, null]);
+  expect(chosen.filter).not.toBeNull();
+  const legend = page.locator('[data-ops-baseline-legend]');
+  await expect(legend).toHaveText(/Contract.*Herzien/);
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  const table = page.locator('[data-task-grid-surface-id="full-task-grid"]');
+  const cells = (id: string) => table.locator(`[data-grid-row-key="${id}"][data-grid-column-id^="${scene.prefix}"]`);
+  await expect(cells(scene.added)).toHaveText(['—', '—', '—', '—', '—', '—']);
+  await expect(cells(scene.work).last()).toHaveText(/2/);
+  await expect(cells(scene.milestone).last()).toHaveText(/0/);
+  await expect(cells(scene.deleted)).toHaveCount(0);
+  await expect(table.getByText('Verborgen')).toHaveCount(0);
+  await page.locator('[data-ops-ribbon-tab="report"]').click();
+  await page.getByLabel('Report type', { exact: true }).first().click();
+  await page.getByRole('option', { name: 'Variance', exact: true }).click();
+  const report = page.locator('[data-tour-anchor="report-panel"]');
+  await expect(report.getByRole('heading', { name: /Variance report.*Contract/ })).toBeVisible();
+  const row = (text: string) => report.locator('tbody tr').filter({ hasText: text }).locator('td');
+  await expect(row('Fundering').nth(7)).toHaveText('+2');
+  await expect(row('Keuring').nth(7)).toHaveText('0');
+  await expect(row('Extra werk')).toHaveText([/.*/, 'Extra werk', '—', '—', /\d/, /\d/, '—', '—', 'New']);
+  await expect(row('Dropped')).toHaveText(['', '', /\d/, /\d/, '—', '—', '—', '—', 'Dropped']);
+  await page.locator('[data-ops-ribbon-tab="start"]').click();
+  await expect(legend).toHaveText(/Contract.*Herzien/);
+  expect(await view()).toEqual(chosen);
+});
