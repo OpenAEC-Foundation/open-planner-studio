@@ -82,7 +82,19 @@ jobs:
         if: matrix.group == 'regel' && matrix.size == 10000
         working-directory: candidate
         run: bash tests/planning/run.sh check-ifcx-meting.ts 2>&1 | grep -E 'IFCX-|\| [0-9]+ \||CPU-tijd|uitsplitsing|OK |XX' || true
+      - name: Terugval in Node, opslaan als IFCX tegen de kale STEP-route (groep terugval)
+        if: matrix.group == 'terugval'
+        run: |
+          set -eu
+          for round in 1 2; do
+            for build in base candidate; do
+              cp harness/scripts/proef/meet-ifcx-terugval.ts "$build/tests/planning/meet-ifcx-terugval.ts"
+              (cd "$build" && OPS_MEET_SIZES=${{ matrix.size }} OPS_MEET_REPS=${{ matrix.reps }} OPS_MEET_LABEL="$build-$round" \
+                node scripts/run-ts.mjs tests/planning/meet-ifcx-terugval.ts)
+            done
+          done
       - name: Meet
+        if: matrix.group != 'terugval'
         run: python3 harness/scripts/proef/meet-ifcx-aan-vs-base.py harness base candidate evidence "$RUNNER_TEMP/cache" ${{ matrix.group }} ${{ matrix.size }} ${{ matrix.reps }}
       - uses: actions/upload-artifact@v4
         if: always()
