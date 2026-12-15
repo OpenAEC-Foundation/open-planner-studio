@@ -675,6 +675,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
           await restoreCdp.send('Profiler.enable');
           await restoreCdp.send('Profiler.setSamplingInterval', { interval: 100 });
           await restoreCdp.send('Profiler.start');
+          await restoreCdp.send('Runtime.enable');
+          restoreCdp.heapBefore = await restoreCdp.send('Runtime.getHeapUsage');
         }
         await page.locator('[data-ops-recovery-dialog] button').filter({ hasText: /^(Herstellen|Restore)$/ }).click();
         const inRestore = await ev(() => window.__nm.input.pointerdown);
@@ -683,7 +685,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
           const { profile } = await restoreCdp.send('Profiler.stop');
           const marks = await ev(() => ({ now: performance.now(), origin: performance.timeOrigin }));
           writeFileSync(`${process.env.OPS_MEET_CPU_PROFILE_DIR ?? '.'}/${process.env.OPS_MEET_SCENARIO ?? 'x'}-${dataset.tasks}-recoveryRestore-${Date.now()}.cpuprofile`,
-            JSON.stringify({ ...profile, opsMarks: { ...marks, start: inRestore, end: done?.paintEnd ?? null } }));
+            JSON.stringify({ ...profile, opsMarks: { ...marks, start: inRestore, end: done?.paintEnd ?? null, heapBefore: restoreCdp.heapBefore, heapAfter: await restoreCdp.send('Runtime.getHeapUsage') } }));
           await restoreCdp.detach();
         }
         if (!done) fail('recoveryRestore', 'time-out');
