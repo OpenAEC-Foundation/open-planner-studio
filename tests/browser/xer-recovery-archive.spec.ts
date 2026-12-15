@@ -434,7 +434,7 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
   await page.goto('/');
   await waitForOps(page);
   const recoveryDialog = page.locator('[data-ops-recovery-dialog]');
-  await expect(page.locator('.ops-toast', { hasText: /Herstel kon niet starten|Recovery could not start/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.ops-toast', { hasText: /laad dit tabblad opnieuw om ze terug te zien|reload this tab to see them again/ })).toBeVisible({ timeout: 15_000 });
   await expect(recoveryDialog).toHaveCount(0);
   const afterFailure = 'Werk na een mislukte herstellezer';
   await page.evaluate((name) => { window.__OPS__!.store.getState().addTask({ name }); }, afterFailure);

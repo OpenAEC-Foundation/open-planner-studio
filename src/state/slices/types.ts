@@ -345,6 +345,7 @@ export type NotificationMessageKey =
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
   | 'notifications.recoveryReaderUnavailable'
+  | 'notifications.recoveryReaderUnavailableWeb'
   | 'notifications.dialogLoadFailed'
   | 'notifications.recoverySavedAfter'
   | 'notifications.recoveryRestoreFailed'

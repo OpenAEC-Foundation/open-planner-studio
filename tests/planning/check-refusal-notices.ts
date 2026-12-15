@@ -214,6 +214,7 @@ const NOT_A_REFUSAL: Record<string, string> = {
   exportReplacePreviousStranded: 'storing bij Exporteren → IFC: de vorige versie staat niet meer op het doel (#804); het pad moet blijven staan',
   recoveryReadFailed: 'storing bij herstel', recoveryDocumentsSkipped: 'storing bij herstel',
   recoveryReaderUnavailable: 'storing bij herstel (de herstellezer laadde niet); de kopieën blijven bewaard',
+  recoveryReaderUnavailableWeb: 'storing bij herstel (de herstellezer laadde niet); de kopieën blijven bewaard voor dit tabblad',
   dialogLoadFailed: 'storing (een venster laadde niet, bijvoorbeeld na een deploy of bij een haperend netwerk), echte fout',
   exportWriterUnavailable: 'storing (de exportschrijver laadde niet), echte fout',
   scheduleFailed: 'storing (planning onberekenbaar)', ifcParseFailed: 'storing (bestand onleesbaar)',

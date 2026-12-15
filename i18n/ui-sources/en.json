@@ -91,6 +91,7 @@
     "notifications.recoverySavedAfter": "bf177bf173927779",
     "notifications.recoveryRestoreFailed": "e955d8d5e451d23d",
     "notifications.recoveryReaderUnavailable": "44dd1425aa611219",
+    "notifications.recoveryReaderUnavailableWeb": "aa6badf85060a0bd",
     "notifications.dialogLoadFailed": "483d20085ccd3472",
     "notifications.hostSettingsUnavailable": "efdca862087d36fa",
     "notifications.hostThemeUntilRestart": "faa7bcf98db811da",

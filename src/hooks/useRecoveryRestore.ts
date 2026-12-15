@@ -13,6 +13,7 @@ import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { remnantNotices } from '@/state/ownFileReplace';
 import { settlePendingReplaces } from '@/services/fileAccess/replaceRecords';
 import { errorText } from '@/utils/errors';
+import { isTauri } from '@/utils/platform';
 import { basename } from '@/utils/filePath';
 
 export interface RecoveryState {
@@ -80,7 +81,7 @@ export function useRecoveryRestore(): RecoveryRestore {
         } catch (err) {
           console.error('Herstellezer niet geladen; de herstelkopieën blijven bewaard:', err);
           useAppStore.getState().notify({
-            severity: 'error', messageKey: 'notifications.recoveryReaderUnavailable', detail: errorText(err),
+            severity: 'error', messageKey: isTauri() ? 'notifications.recoveryReaderUnavailable' : 'notifications.recoveryReaderUnavailableWeb', detail: errorText(err),
           });
           try {
             await holdRecoveryForLater();
