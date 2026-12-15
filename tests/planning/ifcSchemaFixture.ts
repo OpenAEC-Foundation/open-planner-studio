@@ -8,6 +8,7 @@ import type { WorkCalendar } from '@/types/calendar';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Sequence } from '@/types/sequence';
 import type { CustomFieldDef } from '@/types/structure';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 
 export const RICH_NEGATIVE_TOTAL_FLOAT = -2;
 
@@ -225,7 +226,10 @@ export function buildRichSchemaProject(root: string): ImportResult {
   const firstAssignment = base.assignments[0];
   return {
     ...base,
-    project: { ...base.project, statusDate: '2026-07-25T13:30', progressMode: 'PROGRESS_OVERRIDE' },
+    project: {
+      ...base.project, statusDate: '2026-07-25T13:30', progressMode: 'PROGRESS_OVERRIDE',
+      contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png'),
+    },
     tasks,
     sequences: [...base.sequences, ...extraSeqs],
     resources,

@@ -16,7 +16,6 @@
   "repeatFooter": "각 페이지에 바닥글 반복",
   "reportFontFamilyLabel": "글꼴:",
   "timelineColumns_other": "{{count}}페이지",
-  "companyPlaceholder": "회사 이름",
   "fileSuffix": {
     "gantt": "일정",
     "resourceGantt": "리소스-다이어그램",
@@ -46,7 +45,8 @@
     "float": "여유",
     "completion": "완료",
     "relationStyle": "주도 / 비주도",
-    "categoriesMore_other": "… 외 {{count}}개 범주"
+    "categoriesMore_other": "… 외 {{count}}개 범주",
+    "wbsLevel": "WBS 수준 {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -74,6 +74,7 @@
   },
   "variance": {
     "title": "차이 보고서",
+    "withBaseline": "차이 보고서 — {{name}}",
     "baselineStart": "기준선 시작",
     "baselineFinish": "기준선 종료",
     "currentStart": "현재 시작",
@@ -87,6 +88,7 @@
     "status_new": "신규",
     "status_dropped": "삭제됨",
     "noBaseline": "활성 기준선이 없습니다 — 기준선을 저장하거나 하나를 활성으로 설정하세요.",
+    "projectEndDelta_other": "프로젝트 종료일: {{delta}} 근무일",
     "total": "작업",
     "lateCount": "지연",
     "earlyCount": "조기"
@@ -380,7 +382,10 @@
       "elements": "WBS 요소",
       "activitiesLabel": "활동",
       "levelSubtitle": "{{level}} 수준까지",
-      "empty": "WBS 요소가 없습니다."
+      "empty": "WBS 요소가 없습니다.",
+      "plannedCost": "계획 비용",
+      "incompleteCost": "* 단가 또는 금액이 없습니다. 알려진 비용만 합산했습니다.",
+      "unavailableHours": "† 할당 시간을 계산할 수 없습니다. 알려진 비용만 합산했습니다."
     },
     "progressCurve": {
       "title": "진행률 곡선",
@@ -597,14 +602,28 @@
       "gridPages_other": "{{count}}페이지: 가로 {{cols}}, 세로 {{rows}}"
     },
     "headerFooter": {
-      "company": "머리글의 회사 이름",
-      "companyHint": "이 보고서에만 적용됩니다. 프로젝트 정보는 그대로 유지됩니다.",
+      "company": "회사",
       "author": "작성자(프로젝트에서)",
       "repeat": "모든 페이지에",
       "summaryEvery": "머리글과 바닥글을 모든 페이지에",
       "summaryHeaderOnly": "머리글은 모든 페이지에, 바닥글은 한 번",
       "summaryFooterOnly": "바닥글은 모든 페이지에, 머리글은 한 번",
-      "summaryOnce": "머리글과 바닥글을 한 번"
+      "summaryOnce": "머리글과 바닥글을 한 번",
+      "contact": "연락처 정보",
+      "logo": "로고",
+      "logoPosition": "로고 위치",
+      "logoPositions": {
+        "left": "왼쪽",
+        "right": "오른쪽"
+      },
+      "logoSize": "로고 크기",
+      "logoSizes": {
+        "small": "작게",
+        "medium": "보통",
+        "large": "크게"
+      },
+      "houseStyleHint": "회사, 로고 및 연락처 정보는 프로젝트에서 가져옵니다.",
+      "editHouseStyle": "브랜드 스타일 편집"
     },
     "export": {
       "button": "PDF 내보내기",

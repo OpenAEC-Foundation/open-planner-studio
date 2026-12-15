@@ -19,21 +19,21 @@ The overview only counts resources that come from the resource library, in proje
 ### 2. Open the overview
 
 1. Go to one of the projects and choose *Resources › Manage › Resources*.
-2. At the top right, choose *Occupancy*. The overview belongs to the library of the project you are in. You cannot change anything in this panel: it is a read-only window.
+2. At the top right, choose *Occupancy*. The overview belongs to the library of the project you are in. Above the table you can see which open projects are included and which are excluded. Occupancy follows changes in your tabs, even before you save. Two cranes with the same name count together only if they refer to the same library item.
 
 ### 3. Read the table
 
 Every resource from the library that is booked in at least one open project gets a row. Resources without a booking are not listed. The rows with the most double-booked days are at the top, then alphabetical.
 
-- *Documents* says in how many projects the resource is booked, for example *2 documents*.
+- *Documents* shows how many open projects count towards the load on this resource, for example *2 documents*.
 - *Period* runs from the first to the last day with load, written as yyyy-mm-dd, for example *2027-06-07 – 2027-06-14*.
 - *Peak / Capacity* sets the highest daily load of all projects together against the capacity of the resource in the library, for example *4.0 / 3.0*. If there is at least one double-booked day, it is shown in red.
 - A red marker after the row, for example *3 days double-booked*, counts the days on which the sum is greater than the capacity. If you hold the mouse over it, you see the dates.
 
 ### 4. Look per project
 
-1. Click the small arrow before the name of a resource. The row opens up.
-2. At the top are the double-booked dates, the first five and then *… and 3 more* if there are more. Below that is, per project, the name with the period and the peak of that single project, for example *Houses North 2027-06-07 – 2027-06-11 Peak: 2.0*.
+1. Click the arrow beside the resource name or the red marker. The row expands to show the period and peak load for each project.
+2. For a double booking, choose a date under *Double-booked on*. The list shows which tasks in each project use the resource that day. Click a task to open it in its own project. Adjust the schedule or allocation there. Other projects stay unchanged.
 3. Click the row itself to see a histogram at the bottom. Each project has its own color and the bars are stacked. The dashed line is the capacity of the library. If it changes over time, you see steps. Days that are double-booked get a red band behind the bars. Click the row once more to close the histogram again. Without a chosen row it says *Select a resource to see the histogram.*
 
 ### 5. Resolve it

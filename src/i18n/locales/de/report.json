@@ -17,7 +17,6 @@
   "reportFontFamilyLabel": "Schriftart:",
   "timelineColumns_one": "{{count}} Seite",
   "timelineColumns_other": "{{count}} Seiten",
-  "companyPlaceholder": "Unternehmensname",
   "fileSuffix": {
     "gantt": "Terminplan",
     "resourceGantt": "Ressourcendiagramm",
@@ -48,7 +47,8 @@
     "completion": "Abgeschlossen",
     "relationStyle": "Maßgebend / nicht maßgebend",
     "categoriesMore_one": "… und {{count}} weitere Kategorie",
-    "categoriesMore_other": "… und {{count}} weitere Kategorien"
+    "categoriesMore_other": "… und {{count}} weitere Kategorien",
+    "wbsLevel": "PSP-Ebene {{level}}"
   },
   "tableHeaders": {
     "wbs": "PSP",
@@ -76,6 +76,7 @@
   },
   "variance": {
     "title": "Variance-Bericht",
+    "withBaseline": "Variance-Bericht — {{name}}",
     "baselineStart": "Baseline-Anfang",
     "baselineFinish": "Baseline-Ende",
     "currentStart": "Aktueller Anfang",
@@ -89,6 +90,8 @@
     "status_new": "Neu",
     "status_dropped": "Entfallen",
     "noBaseline": "Keine aktive Baseline — speichern Sie eine Baseline oder legen Sie eine als aktiv fest.",
+    "projectEndDelta_one": "Projektende: {{delta}} Arbeitstag",
+    "projectEndDelta_other": "Projektende: {{delta}} Arbeitstage",
     "total": "Vorgänge",
     "lateCount": "Später",
     "earlyCount": "Früher"
@@ -382,7 +385,10 @@
       "elements": "PSP-Elemente",
       "activitiesLabel": "Vorgänge",
       "levelSubtitle": "Bis Ebene {{level}}",
-      "empty": "Keine PSP-Elemente."
+      "empty": "Keine PSP-Elemente.",
+      "plannedCost": "Geplante Kosten",
+      "incompleteCost": "* Tarif oder Betrag fehlt. Nur bekannte Kosten wurden addiert.",
+      "unavailableHours": "† Die Stunden der Zuweisungen konnten nicht berechnet werden. Nur bekannte Kosten wurden addiert."
     },
     "progressCurve": {
       "title": "Fortschrittskurve",
@@ -620,14 +626,28 @@
       "gridPages_other": "{{count}} Seiten: {{cols}} nebeneinander, {{rows}} untereinander"
     },
     "headerFooter": {
-      "company": "Firmenname in der Kopfzeile",
-      "companyHint": "Nur für diesen Bericht. Die Projektdaten bleiben gleich.",
+      "company": "Unternehmen",
       "author": "Autor (aus dem Projekt)",
       "repeat": "Auf jeder Seite",
       "summaryEvery": "Kopf- und Fußzeile auf jeder Seite",
       "summaryHeaderOnly": "Kopfzeile auf jeder Seite, Fußzeile einmal",
       "summaryFooterOnly": "Fußzeile auf jeder Seite, Kopfzeile einmal",
-      "summaryOnce": "Kopf- und Fußzeile einmal"
+      "summaryOnce": "Kopf- und Fußzeile einmal",
+      "contact": "Kontaktdaten",
+      "logo": "Logo",
+      "logoPosition": "Position des Logos",
+      "logoPositions": {
+        "left": "Links",
+        "right": "Rechts"
+      },
+      "logoSize": "Größe des Logos",
+      "logoSizes": {
+        "small": "Klein",
+        "medium": "Mittel",
+        "large": "Groß"
+      },
+      "houseStyleHint": "Firma, Logo und Kontaktdaten stammen aus dem Projekt.",
+      "editHouseStyle": "Corporate Design bearbeiten"
     },
     "export": {
       "button": "PDF exportieren",

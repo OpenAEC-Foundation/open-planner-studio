@@ -16,7 +16,6 @@
   "repeatFooter": "ສະແດງທ້າຍໜ້າຊ້ຳທຸກໜ້າ",
   "reportFontFamilyLabel": "ຟອນ:",
   "timelineColumns_other": "{{count}} ໜ້າ",
-  "companyPlaceholder": "ຊື່ບໍລິສັດ",
   "fileSuffix": {
     "gantt": "ແຜນງານ",
     "resourceGantt": "ແຜນວາດຊັບພະຍາກອນ",
@@ -46,7 +45,8 @@
     "float": "ເວລາຜ່ອນຜັນ",
     "completion": "ສຳເລັດແລ້ວ",
     "relationStyle": "ມີຜົນກະທົບຫຼັກ / ບໍ່ມີຜົນກະທົບຫຼັກ",
-    "categoriesMore_other": "… ແລະ ອີກ {{count}} ໝວດໝູ່"
+    "categoriesMore_other": "… ແລະ ອີກ {{count}} ໝວດໝູ່",
+    "wbsLevel": "ລະດັບ WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -74,6 +74,7 @@
   },
   "variance": {
     "title": "ບົດລາຍງານຄວາມແຕກຕ່າງ",
+    "withBaseline": "ບົດລາຍງານຄວາມແຕກຕ່າງ — {{name}}",
     "baselineStart": "ເລີ່ມຕາມແຜນພື້ນຖານ",
     "baselineFinish": "ສິ້ນສຸດຕາມແຜນພື້ນຖານ",
     "currentStart": "ເລີ່ມປັດຈຸບັນ",
@@ -87,6 +88,7 @@
     "status_new": "ໃໝ່",
     "status_dropped": "ຍົກເລີກ",
     "noBaseline": "ບໍ່ມີແຜນພື້ນຖານທີ່ເປີດໃຊ້ — ກະລຸນາບັນທຶກ ຫຼື ກຳນົດແຜນພື້ນຖານ.",
+    "projectEndDelta_other": "ວັນສິ້ນສຸດໂຄງການ: {{delta}} ມື້ເຮັດວຽກ",
     "total": "ວຽກທັງໝົດ",
     "lateCount": "ຊ້າກວ່າກຳນົດ",
     "earlyCount": "ໄວກວ່າກຳນົດ"
@@ -380,7 +382,10 @@
       "elements": "ອົງປະກອບ WBS",
       "activitiesLabel": "ກິດຈະກຳ",
       "levelSubtitle": "ຮອດລະດັບ {{level}}",
-      "empty": "ບໍ່ມີອົງປະກອບ WBS."
+      "empty": "ບໍ່ມີອົງປະກອບ WBS.",
+      "plannedCost": "ຕົ້ນທຶນຕາມແຜນ",
+      "incompleteCost": "* ອັດຕາຄ່າໃຊ້ຈ່າຍ ຫຼື ຈຳນວນເງິນຂາດຫາຍໄປ. ມີພຽງຕົ້ນທຶນທີ່ຮູ້ຈັກເທົ່ານັ້ນທີ່ຖືກລວມເຂົ້າ.",
+      "unavailableHours": "† ບໍ່ສາມາດຄິດໄລ່ຊົ່ວໂມງຂອງການມອບໝາຍໄດ້. ມີພຽງຕົ້ນທຶນທີ່ຮູ້ຈັກເທົ່ານັ້ນທີ່ຖືກລວມເຂົ້າ."
     },
     "progressCurve": {
       "title": "ເສັ້ນໂຄ້ງຄວາມຄືບໜ້າ",
@@ -597,14 +602,28 @@
       "gridPages_other": "{{count}} ໜ້າ: {{cols}} ຂ້າງກັນ, {{rows}} ຢູ່ລຸ່ມກັນ"
     },
     "headerFooter": {
-      "company": "ຊື່ບໍລິສັດໃນຫົວ",
-      "companyHint": "ເຉພາະລາຍງານນີ້ເທົ່ານັ້ນ. ຂໍ້ມູນໂຄງການຍັງຄືເກົ່າ.",
+      "company": "ບໍລິສັດ",
       "author": "ຜູ້ຂຽນ (ຈາກໂຄງການ)",
       "repeat": "ທຸກໜ້າ",
       "summaryEvery": "ຫົວ ແລະ ທ້າຍໃນທຸກໜ້າ",
       "summaryHeaderOnly": "ຫົວໃນທຸກໜ້າ, ທ້າຍຄັ້ງດຽວ",
       "summaryFooterOnly": "ທ້າຍໃນທຸກໜ້າ, ຫົວຄັ້ງດຽວ",
-      "summaryOnce": "ຫົວ ແລະ ທ້າຍຄັ້ງດຽວ"
+      "summaryOnce": "ຫົວ ແລະ ທ້າຍຄັ້ງດຽວ",
+      "contact": "ຂໍ້ມູນຕິດຕໍ່",
+      "logo": "ໂລໂກ້",
+      "logoPosition": "ຕຳແໜ່ງໂລໂກ້",
+      "logoPositions": {
+        "left": "ຊ້າຍ",
+        "right": "ຂວາ"
+      },
+      "logoSize": "ຂະໜາດໂລໂກ້",
+      "logoSizes": {
+        "small": "ນ້ອຍ",
+        "medium": "ກາງ",
+        "large": "ໃຫຍ່"
+      },
+      "houseStyleHint": "ບໍລິສັດ, ໂລໂກ້ ແລະ ຂໍ້ມູນຕິດຕໍ່ ມາຈາກໂຄງການ.",
+      "editHouseStyle": "ແກ້ໄຂຮູບແບບບໍລິສັດ"
     },
     "export": {
       "button": "ສົ່ງອອກ PDF",

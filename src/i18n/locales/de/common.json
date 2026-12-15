@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automatisch speichern",
     "noFile": "Speichern Sie dieses Projekt zuerst, um AutoSave zu verwenden.",
+    "pending": "AutoSave beginnt, nachdem Sie zum ersten Mal in einer beschreibbaren Datei gespeichert haben.",
+    "browserHint": "AutoSave ist eingeschaltet. Wenn der Browser noch keine Schreibberechtigung hat, speichern Sie einmal selbst mit Strg+S.",
     "onHint": "AutoSave ist aktiv: Änderungen werden in diese Datei geschrieben.",
     "offHint": "AutoSave ist aus. Die Wiederherstellung bleibt aktiv.",
-    "siteDisabled": "Auf der Website speichert Speichern (Strg+S) eine neue Version. AutoSave ist hier aus; die Wiederherstellung bleibt aktiv."
+    "siteDisabled": "Auf der Website speichert Speichern (Strg+S) eine neue Version. AutoSave ist hier aus; die Wiederherstellung bleibt aktiv.",
+    "offer": "Sie schalten AutoSave oft ein. Möchten Sie es für jedes Projekt aktivieren, das Sie erstellen oder öffnen? Änderungen werden dann direkt in der Datei gespeichert.",
+    "accept": "Standardmäßig aktivieren",
+    "decline": "Nein, danke"
   },
   "notifications": {
     "dismiss": "Benachrichtigung schließen",
@@ -277,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} Hyperlinks wurden nicht übernommen.",
     "msProjectLostFixedCosts_one": "Die Fixkosten von {{count}} Vorgang wurden nicht übernommen.",
     "msProjectLostFixedCosts_other": "Die Fixkosten von {{count}} Vorgängen wurden nicht übernommen.",
+    "msProjectLostBudgetCosts_one": "Der Budgetbetrag von {{count}} Zuweisung wurde nicht übernommen.",
+    "msProjectLostBudgetCosts_other": "Die Budgetbeträge von {{count}} Zuweisungen wurden nicht übernommen.",
     "msProjectLostResourceRates_one": "Die Tarife von {{count}} Ressource wurden nicht übernommen.",
     "msProjectLostResourceRates_other": "Die Tarife von {{count}} Ressourcen wurden nicht übernommen.",
     "minuteModelConverted_one": "{{document}}: {{count}} Vorgang hat nach der Umwandlung einen anderen Anfang oder ein anderes Ende; die größte Verschiebung beträgt {{days}} Arbeitstage. Strg+Z setzt die gespeicherten Daten zurück.",
@@ -371,6 +378,20 @@
     "dependentProjectsFound": "Abhängige Projekte: {{projects}}. Verknüpfungen zu diesem Projekt: {{links}}.",
     "dependentProjectsNone": "Keine Projekte mit einer externen Beziehung zu diesem Terminplan gefunden.",
     "dependentProjectsFailed": "Der Ordner mit abhängigen Projekten konnte nicht gelesen werden.",
+    "durationUnitConvertedToDays_one": "{{count}} Vorgang in Tage umgerechnet.",
+    "durationUnitConvertedToDays_other": "{{count}} Vorgänge in Tage umgerechnet.",
+    "durationUnitConvertedToHours_one": "{{count}} Vorgang in Stunden umgerechnet.",
+    "durationUnitConvertedToHours_other": "{{count}} Vorgänge in Stunden umgerechnet.",
+    "durationUnitNoneToDays": "Kein Vorgang in Tage umgerechnet.",
+    "durationUnitNoneToHours": "Kein Vorgang in Stunden umgerechnet.",
+    "durationUnitSkippedDerived_one": "{{count}} Meilenstein oder Hammock übersprungen: Er hat keine eigene Dauer.",
+    "durationUnitSkippedDerived_other": "{{count}} Meilensteine oder Hammocks übersprungen: Sie haben keine eigene Dauer.",
+    "durationUnitSkippedFixedWork_one": "{{count}} Vorgang mit fester Arbeit bleibt in Stunden.",
+    "durationUnitSkippedFixedWork_other": "{{count}} Vorgänge mit fester Arbeit bleiben in Stunden.",
+    "durationUnitSkippedStale_one": "{{count}} Vorgang übersprungen: Berechnen Sie den Terminplan zuerst (F5), denn die Umrechnung hängt davon ab, wo der Vorgang liegt.",
+    "durationUnitSkippedStale_other": "{{count}} Vorgänge übersprungen: Berechnen Sie den Terminplan zuerst (F5), denn die Umrechnung hängt davon ab, wo die Vorgänge liegen.",
+    "durationUnitSkippedNotExact_one": "{{count}} Vorgang nicht umgerechnet: Dauer, Unterbrechungen oder Fortschritt passen im Kalender nicht genau in die andere Einheit.",
+    "durationUnitSkippedNotExact_other": "{{count}} Vorgänge nicht umgerechnet: Dauer, Unterbrechungen oder Fortschritt passen im Kalender nicht genau in die andere Einheit.",
     "costTypeChangeRefused": "Die Ressourcenbibliothek möchte den Typ zwischen Kosten und einem anderen Typ wechseln. Die Ressource hat Zuweisungen in diesem Projekt, daher bleibt der Typ unverändert. Die Ressource wird nun als von der Bibliothek abweichend angezeigt.",
     "reportLayoutGone": "Das Layout des Berichts existiert nicht mehr. Der Bericht zeigt wieder alle Vorgänge.",
     "reportFontNoBold": "{{name}} hat keine fette Variante. Fetter Text im Bericht wird in der normalen Schrift dargestellt.",
@@ -380,6 +401,7 @@
     "ifcForeignOpenLarge": "Diese Datei ist größer als {{limit}} MB. Das Speichern kann fehlschlagen, weil der Arbeitsspeicher voll läuft. Dabei können kürzlich gemachte Änderungen verloren gehen.",
     "ifcForeignOpenUnsafe": "Diese IFC-Datei kann nicht sicher eingeordnet werden. Das Öffnen wurde angehalten, um Datenverlust beim Speichern zu verhindern.",
     "ifcForeignScanAfterOpen": "Der Terminplan war bereits geöffnet und bleibt mit Ihren Änderungen geöffnet. Speichern in diese Datei ist nicht möglich. Mit Speichern unter speichern Sie nur den Terminplan in einer neuen Datei.",
+    "ifcForeignRereadConflict": "Bei der Prüfung nach dem Öffnen las die App einen Teil dieser Datei anders als zuerst. Ihre Änderungen betreffen genau diesen Teil. Sie bleiben so erhalten, wie Sie sie vorgenommen haben, aber Speichern in diese Datei ist deshalb nicht möglich. Mit Speichern unter bewahren Sie nur den Terminplan in einer neuen Datei auf.",
     "ifc2x3PlanningOnly": "IFC2X3 wurde als Terminplan geöffnet. Daten anderer Programme werden beim Speichern nicht übernommen.",
     "ifcUnreadableJson_one": "{{count}} gespeicherter OPS-Wert in dieser IFC-Datei kann nicht gelesen werden: {{items}}. Der Terminplan verwendet ihn nicht. Beim Speichern bleibt er unverändert in der Datei, bis Sie diesen Wert selbst erneut setzen. Die Datei stammt wahrscheinlich aus Open Planner Studio 0.1, das Text noch nicht als normales STEP geschrieben hat.",
     "ifcUnreadableJson_other": "{{count}} gespeicherte OPS-Werte in dieser IFC-Datei können nicht gelesen werden: {{items}}. Der Terminplan verwendet sie nicht. Beim Speichern bleiben sie unverändert in der Datei, bis Sie solche Werte selbst erneut setzen. Die Datei stammt wahrscheinlich aus Open Planner Studio 0.1, das Text noch nicht als normales STEP geschrieben hat.",
@@ -387,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} Texte in dieser IFC-Datei werden anders gelesen als in Open Planner Studio 0.1. Die Datei stammt aus OPS 0.1 und wurde auch von einem anderen Programm geschrieben, daher werden diese Texte als normales STEP gelesen. Prüfen Sie sie:",
     "ifcTextReadingLine": "{{record}}, Feld {{field}}: gelesen als „{{standard}}“; OPS 0.1 las „{{literal}}“",
     "ifcTextReadingBoundaryLine": "{{record}}, Feld {{field}}: in normalem STEP endet dieser Text nicht beim schließenden Anführungszeichen, daher wird er mit der Grenze von OPS 0.1 als „{{standard}}“ gelesen; OPS 0.1 las „{{literal}}“",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} Ausnahme in dieser IFC-Datei wird als Arbeitstag gelesen: {{items}}. Ein anderes Programm, etwa IfcOpenShell, hat die Datei neu nummeriert; danach zeigten die Verweise auf die Arbeitsausnahmen nicht mehr auf diese Ausnahmen. Eine Ausnahme, der die Datei Arbeitszeiten gibt, eigene oder die normalen, gilt deshalb als Arbeitstag. Speichern Sie nach einer Änderung am Terminplan, dann werden die Verweise neu geschrieben.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} Ausnahmen in dieser IFC-Datei werden als Arbeitstag gelesen: {{items}}. Ein anderes Programm, etwa IfcOpenShell, hat die Datei neu nummeriert; danach zeigten die Verweise auf die Arbeitsausnahmen nicht mehr auf diese Ausnahmen. Ausnahmen, denen die Datei Arbeitszeiten gibt, eigene oder die normalen, gelten deshalb als Arbeitstag. Speichern Sie nach einer Änderung am Terminplan, dann werden die Verweise neu geschrieben.",
+    "ifcWorkingExceptionsRepairedNone_one": "In {{count}} Kalender dieser IFC-Datei wird keine Ausnahme mehr als Arbeitstag gelesen: {{calendars}}. Ein anderes Programm, etwa IfcOpenShell, hat die Datei neu nummeriert; danach zeigten die Verweise auf die Arbeitsausnahmen nicht mehr auf Ausnahmen mit Arbeitszeiten. Diese Verweise gelten deshalb nicht. Speichern Sie nach einer Änderung am Terminplan, dann verfallen sie.",
+    "ifcWorkingExceptionsRepairedNone_other": "In {{count}} Kalendern dieser IFC-Datei wird keine Ausnahme mehr als Arbeitstag gelesen: {{calendars}}. Ein anderes Programm, etwa IfcOpenShell, hat die Datei neu nummeriert; danach zeigten die Verweise auf die Arbeitsausnahmen nicht mehr auf Ausnahmen mit Arbeitszeiten. Diese Verweise gelten deshalb nicht. Speichern Sie nach einer Änderung am Terminplan, dann verfallen sie.",
     "ifcForeignReplaceBlocked": "Nicht gespeichert. Dies ist die Datei, die Sie geöffnet haben. Verwenden Sie Speichern, um sie zu aktualisieren, oder „Speichern unter“ mit einem neuen Namen für eine Kopie.",
     "ifcForeignTargetChanged": "Nicht gespeichert. Die Datei wurde inzwischen von einem anderen Programm geändert. Ihre Änderungen sind weiterhin in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu sichern.",
     "ifcForeignTargetGone": "Nicht gespeichert. Die Datei wurde verschoben, gelöscht oder kann nicht mehr gelesen werden. Ihre Änderungen sind weiterhin in der App. Wählen Sie „Speichern unter“, um sie in einer neuen Datei zu sichern.",
@@ -399,6 +425,7 @@
     "ifcSaveWorkerFailed": "Die IFC-Datei wurde nicht geschrieben: Die Vorbereitung im Hintergrund wurde unterbrochen. Ihre Änderungen sind noch in der App. Versuchen Sie es erneut.",
     "ifcForeignNewTargetOnly": "Diese IFC-Datei kann nur unter einem neuen Dateinamen geschrieben werden. Wählen Sie einen Namen, den es noch nicht gibt.",
     "ifcForeignTargetOpenInTab": "Nicht gespeichert. Diese Datei ist in einem anderen Tab geöffnet. Schließen Sie diesen Tab oder wählen Sie einen anderen Namen.",
+    "ifcForeignSourceNotSecured": "Nicht gespeichert. Ein anderer Tab verwendet diese Datei als Quelle seines Gebäudemodells, und die App konnte von dieser Quelle keine separate Kopie für die Wiederherstellung nach einem Absturz sichern. Speichern Sie diesen Tab zuerst unter einem anderen Namen oder schließen Sie ihn, und speichern Sie dann erneut.",
     "exportTargetOpenInTab": "Nicht exportiert. Diese Datei ist in einem anderen Tab geöffnet. Schließen Sie diesen Tab oder wählen Sie einen anderen Namen.",
     "exportTargetOpenDocument": "Nicht exportiert. Diese Datei ist in einem Tab geöffnet. Wählen Sie einen anderen Namen oder schließen Sie zuerst diesen Tab.",
     "exportTargetOwnFile": "Nicht exportiert. Dies ist die Datei dieses Terminplans. Verwenden Sie Speichern, um sie zu aktualisieren, oder exportieren Sie unter einem anderen Namen.",
@@ -436,7 +463,9 @@
     },
     "ifcPlanningRepaired": "Konflikte im IFC-Terminplan behoben",
     "ifcRepairedTaskGlobalId": "Vorgang „{{task}}“ erhielt eine neue GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Vorgang „{{task}}“ gehört jetzt nur noch zu „{{parent}}“."
+    "ifcRepairedTaskParent": "Vorgang „{{task}}“ gehört jetzt nur noch zu „{{parent}}“.",
+    "ifcMissingReference": "IFC-Verweis fehlt: {{reference}}.",
+    "externalOpenSourceUnread": "Die geöffnete Datei {{file}} konnte nicht gelesen werden. Ihre Anker aus dieser Quelle wurden nicht aktualisiert."
   },
   "scheduleErrors": {
     "cycle": "Zirkelbezug zwischen Vorgängen: {{path}}",
@@ -487,6 +516,9 @@
     "schedulingModeMenu": "Planungsart",
     "manuallySchedule": "Manuell planen",
     "autoSchedule": "Automatisch planen",
+    "durationUnitMenu": "Dauereinheit",
+    "durationUnitDays": "Tage",
+    "durationUnitHours": "Stunden",
     "calendarMenu": "Kalender zuweisen",
     "calendarProjectDefault": "Projektkalender",
     "progressMenu": "Fortschritt",
@@ -561,7 +593,7 @@
     "dissolveSummaryModeHint": "Was Dissolve mit einem Sammelvorgang macht. Die ganze Phase: Die Teilvorgänge werden mitentfernt, wie bei Löschen. Nur die Kopfzeile: Die Teilvorgänge rücken eine Ebene nach oben und bleiben erhalten.",
     "allowMixedDayHour": "Gemischte Tages-/Stundenplanung zulassen",
     "defaultTaskDurationUnit": "Standardmaß für neue Vorgänge",
-    "defaultTaskDurationUnitHint": "Tagesmaß: Eine Dauer zählt in Arbeitstagen des Kalenders. Stundenmaß: Eine Dauer zählt in Arbeitsstunden. Bestehende Vorgänge ändern sich nicht. Ein Vorgang mit fester Arbeit hat immer das Stundenmaß.",
+    "defaultTaskDurationUnitHint": "Tagesmaß: Eine Dauer zählt in Arbeitstagen des Kalenders. Stundenmaß: Eine Dauer zählt in Arbeitsstunden. Bestehende Vorgänge ändern sich nicht; eine berechnete Phase zeigt ihre Dauer in diesem Maß. Ein Vorgang mit fester Arbeit hat immer das Stundenmaß.",
     "defaultTaskDurationUnitDays": "Tagesmaß",
     "defaultTaskDurationUnitHours": "Stundenmaß",
     "defaultTaskDurationUnitLocked": "Das Profil {{profile}} rechnet eine Dauer in Stunden. Neue Vorgänge erhalten daher das Stundenmaß.",
@@ -586,6 +618,8 @@
     "weekStartSunday": "Sonntag",
     "autoFitColumns": "Spalten automatisch anpassen",
     "autoFitColumnsHint": "Jede Spalte der Vorgangstabelle passt ihre Breite an ihren Inhalt an; eine Spalte, die Sie selbst ziehen, behält Ihre Breite.",
+    "autoSaveByDefault": "AutoSave standardmäßig aktivieren",
+    "autoSaveByDefaultHint": "Änderungen direkt in der Datei speichern, bei neuen und erneut geöffneten Projekten. Offene Tabs behalten ihre aktuelle Einstellung.",
     "autoCalcCPM": "Automatisch berechnen",
     "autoCalcCPMHint": "Berechnet den Terminplan automatisch neu, sobald er veraltet ist, statt auf F5 zu warten.",
     "constructionMode": "Baumodus aktivieren",
@@ -653,7 +687,8 @@
       "planning": "Planung",
       "notices": "Meldungen",
       "advanced": "Erweitert",
-      "about": "Über die App"
+      "about": "Über die App",
+      "houseStyle": "Corporate Design"
     },
     "groupsNav": "Einstellungsgruppen",
     "searchPlaceholder": "Einstellung suchen…",
@@ -696,6 +731,7 @@
       "documentChrome": "Registerkarten, Dokumente, Projekte, wechseln, Tabs, Pille",
       "ribbonWheel": "Menüband, Mausrad, Registerkarte",
       "autoFitColumns": "Spalte, Spaltenbreite, Tabelle, Vorgangstabelle, Breite",
+      "autoSaveByDefault": "autosave, automatisch speichern, Datei, Speichern",
       "constructionMode": "Bau, Baukalender, Feiertage, Bauferien, Vorlagen, Phasen",
       "autoCalc": "berechnen, neu berechnen, F5, CPM, automatisch",
       "taskTypes": "Vorgangsart, Task Type, Duration Type, Arbeit, Einheiten, MS Project, P6",
@@ -711,8 +747,11 @@
       "version": "Version, Update, aktualisieren, Was ist neu",
       "tour": "Rundgang, Einführung, Onboarding, Tour",
       "stats": "Statistik, Downloads",
-      "benchmark": "Benchmark, Leistung, Geschwindigkeit"
-    }
+      "benchmark": "Benchmark, Leistung, Geschwindigkeit",
+      "houseStyle": "Corporate Design Logo Firma Adresse Telefon E-Mail Website Kontakt Bericht"
+    },
+    "houseStyle": "Standard-Corporate Design",
+    "houseStyleHint": "Firma, Kontaktdaten und Logo, mit denen jedes neue Projekt auf diesem Gerät beginnt. Danach gehört das Corporate Design zum Projekt und bleibt mit der Datei erhalten."
   },
   "ai": {
     "start": "Bridge starten",
@@ -825,7 +864,22 @@
     "closeBody": "„{{name}}“ enthält Änderungen, die noch nicht gespeichert wurden.",
     "dontSave": "Nicht speichern",
     "changedOnDisk": "{{name}} wurde außerhalb dieses Tabs geändert. Dieser Tab zeigt noch die frühere Version. Schließen Sie diesen Tab und öffnen Sie die Datei erneut, um die neue Version zu sehen.",
-    "stillSaving": "Wird gespeichert…"
+    "stillSaving": "Wird gespeichert…",
+    "progress": "Fortschritt {{percent}}",
+    "live": "Live aus den offenen Tabs",
+    "createVariant": "Variante erstellen",
+    "useVariant": "Als Hauptterminplan verwenden",
+    "replacePlan": "Sie ersetzen den gesamten Terminplan „{{main}}“ durch „{{variant}}“. Die Baselines des Hauptterminplans bleiben erhalten. AutoSave wird ausgeschaltet. Speichern Sie den neuen Hauptterminplan selbst.",
+    "mainChanged": "Der Hauptterminplan wurde geändert, seit Sie die Variante erstellt haben. Beim Ersetzen gehen diese späteren Änderungen verloren. Die Sicherungskopie enthält sie.",
+    "backupFirst": "Erstellen Sie zuerst eine vollständige Sicherungskopie des aktuellen Hauptterminplans, einschließlich nicht gespeicherter Änderungen.",
+    "makeBackup": "Sicherung erstellen",
+    "backupDone": "Sicherungskopie als „{{file}}“ gespeichert.",
+    "checkDownload": "Ich habe geprüft, dass „{{file}}“ vollständig heruntergeladen wurde.",
+    "variantUnavailable": "Der ursprüngliche Hauptterminplan wurde geschlossen oder ersetzt, oder die Dateien sind nicht mehr kompatibel. Sie können diese Variante separat speichern.",
+    "variantStale": "Der Terminplan wurde geändert oder wird gerade gespeichert. Nichts wurde ersetzt. Versuchen Sie es erneut.",
+    "backupStopped": "Keine vollständige Sicherungskopie erstellt. Der Hauptterminplan wurde nicht ersetzt.",
+    "variantDownload": "Download der Variante prüfen",
+    "markSaved": "Als gespeichert markieren"
   },
   "feedback": {
     "title": "Feedback geben",
@@ -927,7 +981,10 @@
       "smallerLabel": "kleineres Paket",
       "largerLabel": "größeres Paket",
       "acknowledge": "Verstanden"
-    }
+    },
+    "recoveryIncomplete": "Das Update wurde nicht installiert, weil nicht alle offenen Projekte sicher gesichert werden konnten. Beheben Sie die Probleme unten und versuchen Sie es erneut.",
+    "recoveryCalendarPrecision": "Die Kalenderzeit von {{minutes}} Minuten kann mit den ursprünglichen Quelldaten nicht exakt gespeichert werden.",
+    "recoveryUnnamedProject": "Unbenanntes Projekt"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} Stichtag(e) überschritten",
@@ -1070,7 +1127,6 @@
     "linkedCompany": "Ressourcenbibliothek",
     "noCompanyLinked": "keine (eigenständiges Projekt)",
     "addNewOption": "+ Neue Ressourcenbibliothek…",
-    "clientOrg": "Auftraggeber/Organisation",
     "companyView": "Bibliothek",
     "projectView": "Projekt",
     "companyViewHint": "Dies bearbeitet die Bibliothek und gilt für alle Projekte — außerhalb von Rückgängig.",
@@ -1210,7 +1266,11 @@
       "peak": "Spitze",
       "capacity": "Kapazität",
       "documents": "Dokumente",
-      "selectHint": "Wählen Sie eine Ressource aus, um das Histogramm zu sehen."
+      "selectHint": "Wählen Sie eine Ressource aus, um das Histogramm zu sehen.",
+      "counted": "Mitgezählt",
+      "excluded": "Nicht mitgezählt",
+      "conflictDay": "Überlastet am",
+      "openTask": "Vorgang in {{project}} öffnen"
     },
     "color": "Farbe",
     "notForCost": "Gilt nicht für eine Kostenressource: Diese hat nur einen festen Betrag pro Zuweisung.",
@@ -1356,7 +1416,8 @@
         "between": "zwischen",
         "isEmpty": "ist leer",
         "in": "ist eines von"
-      }
+      },
+      "throughLevel": "Bis einschließlich Ebene"
     },
     "group": {
       "title": "Gruppieren",
@@ -1948,7 +2009,7 @@
     "fromThisPc": "Von diesem Computer…",
     "saveTitle": "Auf der Website speichern",
     "nameLabel": "Name",
-    "saveHint": "Das Projekt wird als neue IFC-Datei auf der Website gespeichert. Danach speichert Speichern (Strg+S) dort eine neue Version.",
+    "saveHint": "Das Projekt wird als neue Datei auf der Website gespeichert. Danach legt Speichern (Strg+S) dort eine neue Version ab.",
     "saveToSite": "Auf der Website speichern",
     "toThisPc": "Auf diesem Computer…"
   },
@@ -2109,6 +2170,7 @@
     },
     "writeRefused": "Die IFCX-Datei wurde nicht geschrieben. Dieser Terminplan enthält Daten, die die App noch nicht in IFCX speichert, oder die Prüfung nach dem Schreiben hat einen Unterschied gefunden. Speichern Sie den Terminplan mit Exportieren → IFC.",
     "nameMismatch": "Dieser Name passt nicht zum Dateiformat des Terminplans. Wählen Sie einen Namen mit der Endung .ifc für IFC oder .ifcx für IFCX. In diese Datei wurde nichts geschrieben.",
+    "nameMismatchWritten": "{{file}} enthält jetzt den Terminplan als IFC. Ein Name, der auf .ifcx endet, öffnet als IFCX: Benennen Sie die Datei so um, dass sie auf .ifc endet, um sie wieder zu öffnen.",
     "saveAs": {
       "title": "Als IFCX speichern",
       "planOnlyBody": "Die IFCX-Datei enthält nur den Terminplan, ohne das Gebäudemodell und ohne Daten anderer Programme. Die geöffnete IFC-Datei bleibt unverändert. Nach dem Speichern arbeiten Sie in der IFCX-Datei weiter.",
@@ -2144,5 +2206,28 @@
     "bodyNew_other": "{{count}} IFC-Angaben außerhalb des Terminplans verweisen auf etwas, das aus dem Terminplan gelöscht wurde. In der neuen Datei werden sie angepasst oder entfernt. Die Datei, die Sie geöffnet haben, bleibt unverändert.",
     "dontAskAgain": "Nicht mehr fragen",
     "dontAskAgainHint": "Einschaltbar unter Einstellungen → Meldungen."
+  },
+  "houseStyle": {
+    "section": "Corporate Design: Logo und Kontaktdaten",
+    "company": "Firma",
+    "companyHint": "Die Organisation, die den Terminplan erstellt. Wird im Bericht neben dem Logo und den Kontaktdaten angezeigt.",
+    "addressLines": "Adresse (eine Zeile pro Adresszeile)",
+    "postalCode": "Postleitzahl",
+    "town": "Ort",
+    "country": "Land (Adresse)",
+    "phone": "Telefon",
+    "email": "E-Mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Logo auswählen…",
+    "logoReplace": "Anderes Logo…",
+    "logoRemove": "Logo entfernen",
+    "logoHint": "PNG oder JPEG. Eine SVG oder ein anderes Bild wird in PNG umgewandelt. Höchstens 1200 Pixel pro Seite und 192 KB.",
+    "logoUnreadable": "Diese Datei ist kein Bild, das die App lesen kann. Wählen Sie ein PNG, JPEG oder SVG.",
+    "logoTooLarge": "Dieses Logo bleibt auch verkleinert größer als 192 KB. Wählen Sie ein einfacheres oder kleineres Bild.",
+    "useAppDefault": "Standard der App verwenden",
+    "makeAppDefault": "Als Standard der App festlegen",
+    "projectHint": "Das Corporate Design gehört zu diesem Projekt und wird mit der Datei gespeichert. Eine Änderung hier betrifft nur dieses Projekt.",
+    "wizardHint": "Ausgefüllt mit dem Standard aus Einstellungen → Corporate Design. Das neue Projekt erhält eine eigene Kopie."
   }
 }

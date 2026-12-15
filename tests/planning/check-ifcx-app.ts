@@ -230,7 +230,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   const profileDoc = JSON.parse(text(own));
   const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.['openaec::ops::document']);
   const profilePath = join(dir, 'nieuwer-profiel.ifcx');
-  for (const future of ['1.4.0', '2.0.0']) {
+  for (const future of ['1.6.0', '2.0.0']) {
     documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
     assert.deepEqual(errors(await openAt(profilePath, NO_FLAGS)), ['ifcx.open.newer']);
@@ -838,7 +838,7 @@ const NOT_IN_KERN_TASK_FIELDS = [
 ];
 const NOT_IN_KERN_PROJECT_FIELDS = [
   'progressMode', 'schedulingOptions', 'schedulingProfile', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode',
-  'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'dependentProjectsFolder', 'anchorsFromOpenDocuments', 'showContractWeeks', 'contractStartDate',
 ];
 const without = <T extends object>(object: T, keys: readonly string[]): T => {
   const copy = { ...object } as Record<string, unknown>;

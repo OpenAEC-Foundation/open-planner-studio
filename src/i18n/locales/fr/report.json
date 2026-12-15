@@ -18,7 +18,6 @@
   "timelineColumns_one": "{{count}} page",
   "timelineColumns_many": "{{count}} pages",
   "timelineColumns_other": "{{count}} pages",
-  "companyPlaceholder": "Nom de l'entreprise",
   "fileSuffix": {
     "gantt": "planning",
     "resourceGantt": "diagramme-ressources",
@@ -50,7 +49,8 @@
     "relationStyle": "Déterminante / non déterminante",
     "categoriesMore_one": "… et {{count}} catégorie de plus",
     "categoriesMore_many": "… et {{count}} catégories de plus",
-    "categoriesMore_other": "… et {{count}} catégories de plus"
+    "categoriesMore_other": "… et {{count}} catégories de plus",
+    "wbsLevel": "Niveau WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -78,6 +78,7 @@
   },
   "variance": {
     "title": "Rapport de Variance",
+    "withBaseline": "Rapport de variance — {{name}}",
     "baselineStart": "Début de la référence",
     "baselineFinish": "Fin de la référence",
     "currentStart": "Début actuel",
@@ -91,6 +92,9 @@
     "status_new": "Nouvelle",
     "status_dropped": "Supprimée",
     "noBaseline": "Aucune référence active — enregistrez une référence ou définissez-en une comme active.",
+    "projectEndDelta_one": "Fin du projet : {{delta}} jour ouvré",
+    "projectEndDelta_many": "Fin du projet : {{delta}} de jours ouvrés",
+    "projectEndDelta_other": "Fin du projet : {{delta}} jours ouvrés",
     "total": "Tâches",
     "lateCount": "Plus tard",
     "earlyCount": "Plus tôt"
@@ -384,7 +388,10 @@
       "elements": "Éléments WBS",
       "activitiesLabel": "Activités",
       "levelSubtitle": "Jusqu'au niveau {{level}}",
-      "empty": "Aucun élément WBS."
+      "empty": "Aucun élément WBS.",
+      "plannedCost": "Coût planifié",
+      "incompleteCost": "* Un tarif ou un montant est manquant. Seuls les coûts connus sont additionnés.",
+      "unavailableHours": "† Les heures d'affectation n'ont pas pu être calculées. Seuls les coûts connus sont additionnés."
     },
     "progressCurve": {
       "title": "Courbe d'avancement",
@@ -643,14 +650,28 @@
       "gridPages_other": "{{count}} pages : {{cols}} côte à côte, {{rows}} l'une sous l'autre"
     },
     "headerFooter": {
-      "company": "Nom de l'entreprise dans l'en-tête",
-      "companyHint": "Uniquement pour ce rapport. Les données du projet restent identiques.",
+      "company": "Entreprise",
       "author": "Auteur (issu du projet)",
       "repeat": "Sur chaque page",
       "summaryEvery": "En-tête et pied de page sur chaque page",
       "summaryHeaderOnly": "En-tête sur chaque page, pied une seule fois",
       "summaryFooterOnly": "Pied de page sur chaque page, en-tête une seule fois",
-      "summaryOnce": "En-tête et pied de page une seule fois"
+      "summaryOnce": "En-tête et pied de page une seule fois",
+      "contact": "Coordonnées",
+      "logo": "Logo",
+      "logoPosition": "Position du logo",
+      "logoPositions": {
+        "left": "Gauche",
+        "right": "Droite"
+      },
+      "logoSize": "Taille du logo",
+      "logoSizes": {
+        "small": "Petit",
+        "medium": "Moyen",
+        "large": "Grand"
+      },
+      "houseStyleHint": "L'entreprise, le logo et les coordonnées proviennent du projet.",
+      "editHouseStyle": "Modifier la charte graphique"
     },
     "export": {
       "button": "Exporter le PDF",

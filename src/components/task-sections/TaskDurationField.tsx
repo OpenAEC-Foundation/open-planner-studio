@@ -17,7 +17,7 @@ import {
 import { durationSuffixesFrom, effHoursPerDay, formatTaskDurationText } from '@/utils/taskDuration';
 import { durationUnitChange, hasDerivedDuration, isFixedWorkTask } from '@/utils/durationUnitChange';
 import { localizeDecimalPoint } from '@/utils/reportNumber';
-import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useDisclosure } from '@/hooks/useDisclosure';
 import { useAnchoredPopover } from '@/hooks/useAnchoredPopover';
 import type { WorkCalendar } from '@/types/calendar';
@@ -36,9 +36,12 @@ export function TaskDurationField({ task, calendar, onChange, onConvertUnit }: {
   const countsWorkdays = useProfileCountsWorkdays();
   const display = useEffectiveDurationDisplay();
   const hoursPerDay = effHoursPerDay(calendar);
+  const phaseUnit = usePhaseDurationUnit();
   const inputContext = taskDurationInputContext(task, { countsWorkdays, hoursPerDay, display });
+  const phase = phaseUnit(task);
+  const phaseShownUnit = display === 'auto' ? phase?.unit : undefined;
   const seed = localizeDecimalPoint(formatTaskDurationInput(task, {
-    shownUnit: inputContext.shownUnit, hoursPerDay: inputContext.hoursPerDay,
+    shownUnit: phaseShownUnit ?? inputContext.shownUnit, hoursPerDay: phase?.hoursPerDay ?? inputContext.hoursPerDay,
   }), i18n.language);
   const fixedWork = isFixedWorkTask(task, defaultWorkRule);
   const [value, setValue] = useState(seed);
@@ -99,7 +102,7 @@ export function TaskDurationField({ task, calendar, onChange, onConvertUnit }: {
     }
     if (change.kind === 'notExact') {
       setMessage(null);
-      setNotExact(formatTaskDurationText(task, hoursPerDay, { display, suffixes: durationSuffixesFrom(tCommon), locale: i18n.language }));
+      setNotExact(formatTaskDurationText(task, hoursPerDay, { display, phaseUnit, suffixes: durationSuffixesFrom(tCommon), locale: i18n.language }));
       return;
     }
     if (change.kind !== 'change') return;
@@ -158,7 +161,7 @@ export function TaskDurationField({ task, calendar, onChange, onConvertUnit }: {
                 aria-label={t('duration.unit')}
                 className="ops-select__trigger--duration"
                 fitWidestOption
-                value={task.time.durationUnit}
+                value={phaseShownUnit ?? task.time.durationUnit}
                 onChange={(next) => requestUnit(next as TaskDurationUnit)}
                 disabled={derived}
                 options={[

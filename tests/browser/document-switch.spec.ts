@@ -175,6 +175,18 @@ test('Gantt documenttabs herstellen beide paneviews en DOM-scrollbars', async ({
   await expect.poll(() => state(page).then(s => s.activeDocumentId)).toBe(bId);
   expect(await readCards()).toEqual(editedCards);
   await page.keyboard.press('Escape');
+
+  await page.evaluate((id) => {
+    const state = window.__OPS__!.store.getState();
+    state.setProject({ name: 'Phase' });
+    state.switchDocument(id);
+    state.setProject({ name: 'Phase' });
+    state.newDocument();
+    state.setProject({ name: '#2 · Phase' });
+  }, aId);
+  await page.locator('.ops-tabstrip-menu').click();
+  await overview.getByText('#2 · Phase', { exact: true }).click();
+  await expect.poll(() => state(page).then(s => s.activeDocumentId)).toBe(bId);
 });
 
 test('IFC toepassen behoudt documentbinding en sluitwaarschuwing, met één undo-stap', async ({ page, ops: _ops }) => {

@@ -165,11 +165,13 @@ const sp = shiftProjectDates(
   {
     id: 'p', name: 'P', description: '', startDate: '2026-06-01', endDate: '2026-12-31',
     calendarId: 'cal-default', createdAt: '2026-01-01T00:00:00.000Z',
+    contractStartDate: '2026-06-01', showContractWeeks: true,
     modifiedAt: '2026-05-01T00:00:00.000Z', author: '', company: '', statusDate: '2026-06-03T12:00',
   },
   7,
 );
 eq('59 project.startDate schuift', sp.startDate, '2026-06-08');
+eq('de vastgezette contractstart blijft staan', sp.contractStartDate, '2026-06-01');
 eq('60 project.endDate schuift', sp.endDate, '2027-01-07');
 eq('61 project.statusDate schuift, datetime-vorm behouden (R5)', sp.statusDate, '2026-06-10T12:00');
 eq('62 project.createdAt schuift NIET (bestandshistorie)', sp.createdAt, '2026-01-01T00:00:00.000Z');

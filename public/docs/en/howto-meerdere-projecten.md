@@ -20,11 +20,27 @@ The project appears in its own tab and is active straight away. *New* and *Open*
 
 - Click the tab of the project.
 - Press Ctrl+1 to Ctrl+9 (⌘ instead of Ctrl on macOS) for the project at that place in the row, counted from left to right.
-- Click the menu icon to the left of the tabs (*All projects*). The *Open projects* overview shows a card per project with its name, the file name (if the project has a file), a thumbnail of the schedule, the number of tasks, the number of critical tasks and the end date. Click a card to go there. Esc closes the overview.
+- Click the menu icon to the left of the tabs (*All projects*). In *Open projects*, click a card to continue working in that project. Esc closes the overview.
+
+Each card shows the project name, file name if available, schedule thumbnail, task and critical task counts, and end date. If project names match, this overview and *Occupancy* show the file path when available. If the names still match, the tab number distinguishes them. If you see *Out of date*, open that project and press F5 to recalculate the schedule.
+
+The status date and progress come straight from the tab, including unsaved edits. Longer tasks carry more weight, as they do for a summary task. Summary tasks and hammocks are excluded from the calculation. A dash means you have not set a status date or there are no tasks to measure progress against.
 
 Each tab has a coloured dot that belongs to the project. A tab with a small dot behind it has unsaved changes.
 
 If the tabs do not all fit in the width, two arrows appear between the tabs and the plus (*Scroll tabs towards the start* and *Scroll tabs towards the end*). Each click moves the tabs by two. An arrow is grey when you are already at the start or the end. You can also scroll with the mouse wheel over the tabs. The tab you choose always moves into view by itself.
+
+### Trying a variant
+
+1. Open the main schedule, click the **+** next to the tabs and choose *Create variant*. The copy opens in its own tab with no save location and AutoSave off.
+2. Edit the copy. To compare dates, save a [baseline](docs://howto-baseline-opslaan-en-beheren) before making the copy. When you save a variant locally in the browser, each download has its own code at the end of the file name. Check that the download with the code shown has finished, tick the box and choose *Mark as saved*. If you cancel, the tab stays open with your unsaved changes. To edit the file directly, open it with *Open* in a browser that supports local file access.
+3. To adopt the variant, open its tab, click **+** and choose *Use as main schedule*. Check both names. A warning appears if you have changed the main schedule since creating the variant. Replacing it discards those later changes.
+4. Click *Create backup*. In the desktop app, choose a new file name. In the browser, check that the backup with the code shown has finished downloading and tick the box to confirm. The backup contains the entire current main schedule, including unsaved edits.
+5. Confirm with *Use as main schedule*. This replaces the whole schedule. The main schedule keeps its baselines and save location. Check the result and save it yourself. AutoSave is off.
+
+Press Ctrl+Z to undo the replacement in one step. You can also use *Open* to open the backup in a separate tab. A baseline holds comparison data only and cannot restore a complete file.
+
+The link only works while both tabs are open in the same session. Once you close or reopen a tab, you can still use a separately saved variant as its own file. Replacement stops if the original has been replaced or a full backup is unavailable.
 
 ### Closing a project
 

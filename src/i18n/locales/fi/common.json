@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automaattitallennus",
     "noFile": "Tallenna projekti ensin, jotta automaattitallennus toimii.",
+    "pending": "Automaattitallennus alkaa, kun ensimmäinen tallennus on tehty kirjoitettavaan tiedostoon.",
+    "browserHint": "Automaattitallennus on päällä. Jos selaimella ei vielä ole kirjoitusoikeutta, tallenna ensin Ctrl+S-näppäimillä.",
     "onHint": "Automaattitallennus on päällä: muutokset kirjoitetaan tähän tiedostoon.",
     "offHint": "Automaattitallennus on pois päältä. Kaatumispalautus on aina käytössä.",
-    "siteDisabled": "Sivustolla Tallenna (Ctrl+S) tallentaa uuden version. Automaattinen tallennus on täällä pois käytöstä; kaatumisen jälkeinen palautus on edelleen käytössä."
+    "siteDisabled": "Sivustolla Tallenna (Ctrl+S) tallentaa uuden version. Automaattinen tallennus on täällä pois käytöstä; kaatumisen jälkeinen palautus on edelleen käytössä.",
+    "offer": "Automaattitallennus otetaan usein käyttöön. Otetaanko se käyttöön jokaiselle luotavalle tai avattavalle projektille? Muutokset tallennetaan silloin suoraan tiedostoon.",
+    "accept": "Ota oletuksena käyttöön",
+    "decline": "Ei kiitos"
   },
   "notifications": {
     "dismiss": "Sulje ilmoitus",
@@ -277,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinkkiä ei tuotu.",
     "msProjectLostFixedCosts_one": "Kiinteitä kustannuksia ei tuotu {{count}} tehtävältä.",
     "msProjectLostFixedCosts_other": "Kiinteitä kustannuksia ei tuotu {{count}} tehtävältä.",
+    "msProjectLostBudgetCosts_one": "Yhden resurssikohdistuksen budjettisummaa ei tuotu.",
+    "msProjectLostBudgetCosts_other": "{{count}} resurssikohdistuksen budjettisummaa ei tuotu.",
     "msProjectLostResourceRates_one": "Normaalihintoja ei tuotu {{count}} resurssilta.",
     "msProjectLostResourceRates_other": "Normaalihintoja ei tuotu {{count}} resurssilta.",
     "minuteModelConverted_one": "{{document}}: {{count}} tehtävällä on muunnoksen jälkeen eri alku tai loppu. Suurin siirtymä on {{days}} työpäivää. Ctrl+Z palauttaa tallennetut päivämäärät.",
@@ -371,6 +378,20 @@
     "dependentProjectsFound": "Riippuvaiset projektit: {{projects}}. Linkit tähän projektiin: {{links}}.",
     "dependentProjectsNone": "Projekteja, joilla on ulkoinen riippuvuus tähän aikatauluun, ei löytynyt.",
     "dependentProjectsFailed": "Riippuvaisten projektien kansiota ei voitu lukea.",
+    "durationUnitConvertedToDays_one": "Yksi tehtävä muunnettu päiviksi.",
+    "durationUnitConvertedToDays_other": "{{count}} tehtävää muunnettu päiviksi.",
+    "durationUnitConvertedToHours_one": "Yksi tehtävä muunnettu tunneiksi.",
+    "durationUnitConvertedToHours_other": "{{count}} tehtävää muunnettu tunneiksi.",
+    "durationUnitNoneToDays": "Yhtään tehtävää ei muunnettu päiviksi.",
+    "durationUnitNoneToHours": "Yhtään tehtävää ei muunnettu tunneiksi.",
+    "durationUnitSkippedDerived_one": "{{count}} välitavoite tai riippumatto ohitettu: sillä ei ole omaa kestoa.",
+    "durationUnitSkippedDerived_other": "{{count}} välitavoitetta tai riippumattoa ohitettu: niillä ei ole omaa kestoa.",
+    "durationUnitSkippedFixedWork_one": "{{count}} tehtävä, jossa on kiinteä työmäärä, pysyy tunneissa.",
+    "durationUnitSkippedFixedWork_other": "{{count}} tehtävää, joissa on kiinteä työmäärä, pysyy tunneissa.",
+    "durationUnitSkippedStale_one": "{{count}} tehtävä ohitettu: laske aikataulu ensin (F5), koska muunnos riippuu tehtävän paikasta.",
+    "durationUnitSkippedStale_other": "{{count}} tehtävää ohitettu: laske aikataulu ensin (F5), koska muunnos riippuu tehtävien paikoista.",
+    "durationUnitSkippedNotExact_one": "{{count}} tehtävä ei muunnettu: sen kesto, tauot tai edistyminen eivät mahdu kalenterissa tarkalleen toiseen yksikköön.",
+    "durationUnitSkippedNotExact_other": "{{count}} tehtävää ei muunnettu: niiden kesto, tauot tai edistyminen eivät mahdu kalenterissa tarkalleen toiseen yksikköön.",
     "costTypeChangeRefused": "Resurssikirjasto haluaa vaihtaa tyypin kustannuksen ja muun tyypin välillä. Resurssilla on tässä projektissa resurssikohdistuksia, joten tyyppi pysyy ennallaan. Resurssi näkyy nyt kirjastosta poikkeavana.",
     "reportLayoutGone": "Raportin asettelua ei ole enää olemassa. Raportti näyttää taas kaikki tehtävät.",
     "reportFontNoBold": "{{name}} ei ole lihavoitua tyyliä. Lihavoitu teksti raportissa käyttää tavallista tyyliä.",
@@ -380,6 +401,7 @@
     "ifcForeignOpenLarge": "Tämä tiedosto on suurempi kuin {{limit}} Mt. Tallennus voi epäonnistua, koska muisti loppuu. Tuoreet muutokset voivat silloin kadota.",
     "ifcForeignOpenUnsafe": "Tätä IFC-tiedostoa ei voida luokitella turvallisesti. Avaaminen pysäytettiin, jotta tiedot eivät katoa tallennettaessa.",
     "ifcForeignScanAfterOpen": "Aikataulu oli jo avoinna ja pysyy avoinna muutoksinesi. Tallentaminen tähän tiedostoon ei ole mahdollista. Komennolla Tallenna nimellä tallennat vain aikataulun uuteen tiedostoon.",
+    "ifcForeignRereadConflict": "Tiedoston tarkistuksessa avaamisen jälkeen sovellus luki osan tästä tiedostosta eri tavalla kuin alussa. Muutoksesi koskevat juuri tätä osaa. Ne säilyvät sellaisina kuin ne tehtiin, mutta tallentaminen tähän tiedostoon ei siksi ole mahdollista. «Tallenna nimellä» -toiminnolla tallennat vain aikataulun uuteen tiedostoon.",
     "ifc2x3PlanningOnly": "IFC2X3 avattiin aikatauluna. Muiden ohjelmien tietoja ei sisällytetä tallennettaessa.",
     "ifcUnreadableJson_one": "{{count}} tallennettu OPS-arvo tässä IFC-tiedostossa ei ole luettavissa: {{items}}. Aikataulu ei käytä sitä. Tallennettaessa arvo säilyy tiedostossa muuttumattomana, kunnes asetat sen itse uudelleen. Tiedosto on todennäköisesti peräisin ohjelmasta Open Planner Studio 0.1, joka ei vielä kirjoittanut tekstiä tavallisena STEP-muotona.",
     "ifcUnreadableJson_other": "{{count}} tallennettua OPS-arvoa tässä IFC-tiedostossa ei ole luettavissa: {{items}}. Aikataulu ei käytä niitä. Tallennettaessa ne säilyvät tiedostossa muuttumattomina, kunnes asetat tällaisen arvon itse uudelleen. Tiedosto on todennäköisesti peräisin ohjelmasta Open Planner Studio 0.1, joka ei vielä kirjoittanut tekstiä tavallisena STEP-muotona.",
@@ -387,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} tekstiä tässä IFC-tiedostossa luetaan eri tavalla kuin ohjelmassa Open Planner Studio 0.1. Tiedosto on peräisin OPS 0.1:stä, ja sen on kirjoittanut myös toinen ohjelma, joten nämä tekstit luetaan tavallisena STEP-muotona. Tarkista ne:",
     "ifcTextReadingLine": "{{record}}, kenttä {{field}}: luettu muodossa ”{{standard}}”; OPS 0.1 luki ”{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, kenttä {{field}}: tavallisessa STEP-muodossa tämä teksti ei pääty lopettavaan lainausmerkkiinsä, joten se luetaan OPS 0.1:n rajalla muodossa ”{{standard}}”; OPS 0.1 luki ”{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} poikkeus tässä IFC-tiedostossa luetaan työpäiväksi: {{items}}. Toinen ohjelma, kuten IfcOpenShell, on numeroinut tiedoston uudelleen, minkä jälkeen työpäiviksi luettujen poikkeusten viittaukset eivät enää osoittaneet niihin. Poikkeus, jolle tiedosto antaa työaikoja, omia tai tavallisia, lasketaan siksi työpäiväksi. Kun aikataulun muutoksen jälkeen tallennetaan, viittaukset kirjoitetaan uudelleen.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} poikkeusta tässä IFC-tiedostossa luetaan työpäiviksi: {{items}}. Toinen ohjelma, kuten IfcOpenShell, on numeroinut tiedoston uudelleen, minkä jälkeen työpäiviksi luettujen poikkeusten viittaukset eivät enää osoittaneet niihin. Poikkeukset, joille tiedosto antaa työaikoja, omia tai tavallisia, lasketaan siksi työpäiviksi. Kun aikataulun muutoksen jälkeen tallennetaan, viittaukset kirjoitetaan uudelleen.",
+    "ifcWorkingExceptionsRepairedNone_one": "Yhdessä kalenterissa tässä IFC-tiedostossa mikään poikkeus ei enää lue työpäiväksi: {{calendars}}. Toinen ohjelma, kuten IfcOpenShell, on numeroinut tiedoston uudelleen, minkä jälkeen viittaukset työpäiviksi luettuihin poikkeuksiin eivät enää osoittaneet poikkeuksiin, joilla on työaikoja. Nämä viittaukset eivät siksi päde. Kun aikataulun muutoksen jälkeen tallennetaan, ne poistuvat.",
+    "ifcWorkingExceptionsRepairedNone_other": "{{count}} kalenterissa tässä IFC-tiedostossa mikään poikkeus ei enää lue työpäiväksi: {{calendars}}. Toinen ohjelma, kuten IfcOpenShell, on numeroinut tiedoston uudelleen, minkä jälkeen viittaukset työpäiviksi luettuihin poikkeuksiin eivät enää osoittaneet poikkeuksiin, joilla on työaikoja. Nämä viittaukset eivät siksi päde. Kun aikataulun muutoksen jälkeen tallennetaan, ne poistuvat.",
     "ifcForeignReplaceBlocked": "Ei tallennettu. Tämä on tiedosto, joka on avattu tässä sovelluksessa. Päivitä se komennolla Tallenna, tai tallenna kopio komennolla ”Tallenna nimellä” uudella nimellä.",
     "ifcForeignTargetChanged": "Ei tallennettu. Toinen ohjelma on sillä välin muuttanut tiedostoa. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, jos ne halutaan säilyttää uudessa tiedostossa.",
     "ifcForeignTargetGone": "Ei tallennettu. Tiedosto on siirretty tai poistettu, tai sitä ei voi enää lukea. Muutokset ovat yhä sovelluksessa. Valitse Tallenna nimellä, jos ne halutaan säilyttää uudessa tiedostossa.",
@@ -399,6 +425,7 @@
     "ifcSaveWorkerFailed": "IFC-tiedostoa ei kirjoitettu: taustalla tapahtuva valmistelu keskeytyi. Muutoksesi ovat yhä sovelluksessa. Yritä uudelleen.",
     "ifcForeignNewTargetOnly": "Tämän IFC-tiedoston voi kirjoittaa vain uuteen tiedostonimeen. Valitse nimi, jota ei ole vielä olemassa.",
     "ifcForeignTargetOpenInTab": "Ei tallennettu. Tämä tiedosto on auki toisessa välilehdessä. Sulje se välilehti tai valitse toinen nimi.",
+    "ifcForeignSourceNotSecured": "Ei tallennettu. Toinen välilehti käyttää tätä tiedostoa rakennusmallinsa lähteenä, eikä sovellus pystynyt tallentamaan tämän lähteen erillistä kopiota kaatumisen palautusta varten. Tallenna se välilehti ensin toisella nimellä tai sulje se, ja tallenna sitten uudelleen.",
     "exportTargetOpenInTab": "Ei viety. Tämä tiedosto on auki toisessa välilehdessä. Sulje se välilehti tai valitse toinen nimi.",
     "exportTargetOpenDocument": "Ei viety. Tämä tiedosto on auki välilehdessä. Valitse toinen nimi tai sulje ensin se välilehti.",
     "exportTargetOwnFile": "Ei viety. Tämä on tämän aikataulun tiedosto. Päivitä se komennolla Tallenna tai vie se toiseen nimeen.",
@@ -436,7 +463,9 @@
     },
     "ifcPlanningRepaired": "Konfliktit IFC-aikataulussa korjattu",
     "ifcRepairedTaskGlobalId": "Tehtävä ”{{task}}” sai uuden GlobalId:n: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Tehtävä ”{{task}}” kuuluu nyt vain kohteeseen ”{{parent}}”."
+    "ifcRepairedTaskParent": "Tehtävä ”{{task}}” kuuluu nyt vain kohteeseen ”{{parent}}”.",
+    "ifcMissingReference": "IFC-viite puuttuu: {{reference}}.",
+    "externalOpenSourceUnread": "Avattua tiedostoa {{file}} ei voitu lukea. Tämän lähteen ankkureita ei ole päivitetty."
   },
   "scheduleErrors": {
     "cycle": "Kehäriippuvuus tehtävien välillä: {{path}}",
@@ -487,6 +516,9 @@
     "schedulingModeMenu": "Ajoitustapa",
     "manuallySchedule": "Ajoita manuaalisesti",
     "autoSchedule": "Ajoita automaattisesti",
+    "durationUnitMenu": "Kestoyksikkö",
+    "durationUnitDays": "Päivät",
+    "durationUnitHours": "Tunnit",
     "calendarMenu": "Määritä kalenteri",
     "calendarProjectDefault": "Projektikalenteri",
     "progressMenu": "Edistyminen",
@@ -561,7 +593,7 @@
     "dissolveSummaryModeHint": "Mitä Dissolve tekee yhteenvetotehtävälle. Koko vaihe: alitehtävät poistuvat mukana, kuten Poista-komennolla. Vain otsikkorivi: alitehtävät siirtyvät yhden tason ylemmäs ja jäävät paikoilleen.",
     "allowMixedDayHour": "Salli sekoitettu päivä/tuntisuunnittelu",
     "defaultTaskDurationUnit": "Oletusmitta uusille tehtäville",
-    "defaultTaskDurationUnitHint": "Päivämitta: kesto lasketaan kalenterin työpäivien mukaan. Tuntimitta: kesto lasketaan työtunteina. Olemassa olevat tehtävät eivät muutu. Tehtävässä, jolla on kiinteä työmäärä, käytetään aina tuntimittaa.",
+    "defaultTaskDurationUnitHint": "Päivämitta: kesto lasketaan kalenterin työpäivien mukaan. Tuntimitta: kesto lasketaan työtunteina. Olemassa olevat tehtävät eivät muutu. Laskettu vaihe näyttää kestonsa tässä mitassa. Tehtävässä, jolla on kiinteä työmäärä, käytetään aina tuntimittaa.",
     "defaultTaskDurationUnitDays": "Päiväyksikkö",
     "defaultTaskDurationUnitHours": "Tuntiyksikkö",
     "defaultTaskDurationUnitLocked": "Profiili {{profile}} laskee keston tunteina. Uudet tehtävät saavat siksi tuntiyksikön.",
@@ -586,6 +618,8 @@
     "weekStartSunday": "Sunnuntai",
     "autoFitColumns": "Sovita sarakkeet automaattisesti",
     "autoFitColumnsHint": "Jokainen tehtävätaulukon sarake sovittaa leveytensä sisältöönsä; sarake, jonka vedät itse, säilyttää leveytensä.",
+    "autoSaveByDefault": "Ota automaattitallennus oletuksena käyttöön",
+    "autoSaveByDefaultHint": "Muutokset kirjoitetaan automaattisesti tiedostoon uusille ja uudelleen avatuille projekteille. Avoimet välilehdet säilyttävät nykyisen asetuksensa.",
     "autoCalcCPM": "Laske automaattisesti",
     "autoCalcCPMHint": "Laske aikataulu uudelleen automaattisesti heti, kun se vanhenee. Ei tarvitse odottaa F5-näppäintä.",
     "constructionMode": "Ota rakennustila käyttöön",
@@ -653,7 +687,8 @@
       "planning": "Aikataulu",
       "notices": "Ilmoitukset",
       "advanced": "Lisäasetukset",
-      "about": "Tietoja"
+      "about": "Tietoja",
+      "houseStyle": "Yritysilme"
     },
     "groupsNav": "Asetusryhmät",
     "searchPlaceholder": "Etsi asetusta…",
@@ -696,6 +731,7 @@
       "documentChrome": "välilehdet, asiakirjat, projektit, vaihtaminen, tabs, pilleri",
       "ribbonWheel": "valintanauha, hiiren rulla, välilehti, ribbon",
       "autoFitColumns": "sarake, sarakkeen leveys, taulukko, tehtävätaulukko, leveys",
+      "autoSaveByDefault": "automaattitallennus, automaattinen tallennus, tiedosto, tallennus",
       "constructionMode": "rakennus, rakennuskalenteri, vapaapäivät, rakennusalan kesäloma, mallit, vaiheistus",
       "autoCalc": "laske, laske uudelleen, aikataulu, F5, CPM, automaattinen",
       "taskTypes": "tehtävätyyppi, Task Type, Duration Type, kesto, työ, kuormitusaste, MS Project, P6",
@@ -711,8 +747,11 @@
       "version": "versio, päivitys, päivittäminen, mitä uutta",
       "tour": "kierros, opastus, esittely, tour",
       "stats": "tilastot, lataukset",
-      "benchmark": "benchmark, suorituskyky, nopeus"
-    }
+      "benchmark": "benchmark, suorituskyky, nopeus",
+      "houseStyle": "yritysilme logo yritys osoite puhelin sähköposti verkkosivusto yhteystiedot raportti"
+    },
+    "houseStyle": "Oletusyritysilme",
+    "houseStyleHint": "Yritys, yhteystiedot ja logo, jotka jokainen uusi projekti tällä laitteella saa alkuun. Sen jälkeen yritysilme kuuluu projektiin ja kulkee tiedoston mukana."
   },
   "ai": {
     "start": "Käynnistä silta",
@@ -825,7 +864,22 @@
     "closeBody": "'{{name}}' sisältää muutoksia, joita ei ole vielä tallennettu.",
     "dontSave": "Älä tallenna",
     "changedOnDisk": "{{name}} on muutettu tämän välilehden ulkopuolella. Tämä välilehti näyttää yhä aiemman version. Sulje tämä välilehti ja avaa tiedosto uudelleen nähdäksesi uuden version.",
-    "stillSaving": "Tallennetaan vielä…"
+    "stillSaving": "Tallennetaan vielä…",
+    "progress": "Edistyminen {{percent}}",
+    "live": "Suoraan avoimista välilehdistä",
+    "createVariant": "Luo muunnelma",
+    "useVariant": "Käytä pääaikatauluna",
+    "replacePlan": "Koko aikataulu ”{{main}}” korvataan kohteella ”{{variant}}”. Pääaikataulun perustasot säilyvät. Automaattitallennus kytketään pois. Tallenna uusi pääaikataulu itse.",
+    "mainChanged": "Pääaikataulua on muutettu muunnelman luomisen jälkeen. Myöhemmät muutokset pääaikataulussa menetetään korvattaessa. Varmuuskopio sisältää ne.",
+    "backupFirst": "Tee ensin koko varmuuskopio nykyisestä pääaikataulusta, myös tallentamattomat muutokset mukaan lukien.",
+    "makeBackup": "Luo varmuuskopio",
+    "backupDone": "Varmuuskopio tallennettu tiedostoon ”{{file}}”.",
+    "checkDownload": "Tarkistettu, että ”{{file}}” latautui kokonaan.",
+    "variantUnavailable": "Alkuperäinen pääaikataulu on suljettu tai korvattu, tai tiedostot eivät enää ole yhteensopivia. Tämä muunnelma voidaan tallentaa erikseen.",
+    "variantStale": "Aikataulua on muutettu tai sitä tallennetaan. Mitään ei korvattu. Yritä uudelleen.",
+    "backupStopped": "Täyttä varmuuskopiota ei tehty. Pääaikataulua ei korvattu.",
+    "variantDownload": "Tarkista muunnelman lataus",
+    "markSaved": "Merkitse tallennetuksi"
   },
   "feedback": {
     "title": "Anna palautetta",
@@ -927,7 +981,10 @@
       "smallerLabel": "pienempi paketti",
       "largerLabel": "suurempi paketti",
       "acknowledge": "Selvä"
-    }
+    },
+    "recoveryIncomplete": "Päivitystä ei asennettu, koska kaikkia avoimia projekteja ei voitu säilyttää turvallisesti. Korjaa alla olevat ongelmat ja yritä uudelleen.",
+    "recoveryCalendarPrecision": "Kalenteriaikaa, {{minutes}} minuuttia, ei voi tallentaa tarkasti alkuperäisillä lähdetiedoilla.",
+    "recoveryUnnamedProject": "Nimetön projekti"
   },
   "statusWarnings": {
     "missedDeadlines": "Ylitetyt tavoitepäivät: {{count}}",
@@ -1070,7 +1127,6 @@
     "linkedCompany": "Kirjasto",
     "noCompanyLinked": "ei kirjastoa (erillinen projekti)",
     "addNewOption": "+ Uusi kirjasto…",
-    "clientOrg": "Tilaaja/organisaatio",
     "companyView": "Kirjasto",
     "projectView": "Projekti",
     "companyViewHint": "Tämä muokkaa kirjastoa ja koskee kaikkia projekteja. Tätä ei voi kumota.",
@@ -1210,7 +1266,11 @@
       "peak": "Huippu",
       "capacity": "Kapasiteetti",
       "documents": "Dokumentit",
-      "selectHint": "Valitse resurssi, jotta histogrammi näkyy."
+      "selectHint": "Valitse resurssi, jotta histogrammi näkyy.",
+      "counted": "Mukana",
+      "excluded": "Ei mukana",
+      "conflictDay": "Ylikuormitus päivänä",
+      "openTask": "Avaa tehtävä kohteessa {{project}}"
     },
     "color": "Väri",
     "notForCost": "Ei koske kustannusresurssia: sillä on vain kiinteä summa per resurssikohdistus.",
@@ -1356,7 +1416,8 @@
         "between": "välillä",
         "isEmpty": "on tyhjä",
         "in": "on jokin näistä"
-      }
+      },
+      "throughLevel": "Enintään taso"
     },
     "group": {
       "title": "Ryhmittely",
@@ -1948,7 +2009,7 @@
     "fromThisPc": "Tästä tietokoneesta…",
     "saveTitle": "Tallenna sivustolle",
     "nameLabel": "Nimi",
-    "saveHint": "Projekti tallentuu sivustolle uutena IFC-tiedostona. Sen jälkeen Tallenna (Ctrl+S) tallentaa sinne uuden version.",
+    "saveHint": "Projekti tallennetaan sivustolle uutena tiedostona. Sen jälkeen Tallenna (Ctrl+S) tallentaa sinne uuden version.",
     "saveToSite": "Tallenna sivustolle",
     "toThisPc": "Tähän tietokoneeseen…"
   },
@@ -2109,6 +2170,7 @@
     },
     "writeRefused": "IFCX-tiedostoa ei kirjoitettu. Tämä aikataulu sisältää tietoja, joita sovellus ei vielä tallenna IFCX-muodossa, tai kirjoittamisen jälkeinen tarkistus löysi eron. Tallenna aikataulu komennolla Vie → IFC.",
     "nameMismatch": "Tämä nimi ei vastaa aikataulun tiedostomuotoa. Valitse nimi, joka päättyy .ifc-tunnisteeseen IFC-muodossa tai .ifcx-tunnisteeseen IFCX-muodossa. Tähän tiedostoon ei kirjoitettu mitään.",
+    "nameMismatchWritten": "{{file}} sisältää nyt aikataulun IFC-muodossa. Nimi, joka päättyy .ifcx-päätteeseen, avautuu IFCX-muodossa: nimeä tiedosto uudelleen niin, että se päättyy .ifc-päätteeseen, jotta se avautuu taas.",
     "saveAs": {
       "title": "Tallenna IFCX-muodossa",
       "planOnlyBody": "IFCX-tiedosto sisältää vain aikataulun, ilman rakennusmallia ja ilman muiden ohjelmien tietoja. Avattu IFC-tiedosto ei muutu. Tallennuksen jälkeen jatketaan IFCX-tiedostossa.",
@@ -2144,5 +2206,28 @@
     "bodyNew_other": "{{count}} IFC-tietoa aikataulun ulkopuolella viittaa kohteeseen, joka on poistettu aikataulusta. Uudessa tiedostossa ne muokataan tai poistetaan. Avattu tiedosto ei muutu.",
     "dontAskAgain": "Älä kysy uudelleen",
     "dontAskAgainHint": "Ota tämä takaisin käyttöön kohdassa Asetukset → Ilmoitukset."
+  },
+  "houseStyle": {
+    "section": "Yritysilme: logo ja yhteystiedot",
+    "company": "Yritys",
+    "companyHint": "Organisaatio, joka tekee aikataulun. Näkyy raportissa logon ja yhteystietojen vieressä.",
+    "addressLines": "Osoite (yksi rivi per osoiterivi)",
+    "postalCode": "Postinumero",
+    "town": "Paikkakunta",
+    "country": "Maa (osoite)",
+    "phone": "Puhelin",
+    "email": "Sähköposti",
+    "website": "Verkkosivusto",
+    "logo": "Logo",
+    "logoPick": "Valitse logo…",
+    "logoReplace": "Vaihda logo…",
+    "logoRemove": "Poista logo",
+    "logoHint": "PNG tai JPEG. SVG tai muu kuva muunnetaan PNG-muotoon. Enintään 1200 pikseliä kummallakin sivulla ja 192 KB.",
+    "logoUnreadable": "Tämä tiedosto ei ole kuva, jonka sovellus osaa lukea. Valitse PNG, JPEG tai SVG.",
+    "logoTooLarge": "Tämä logo on suurempi kuin 192 KB, vaikka se pienennetään. Valitse yksinkertaisempi tai pienempi kuva.",
+    "useAppDefault": "Käytä sovelluksen oletusta",
+    "makeAppDefault": "Aseta sovelluksen oletukseksi",
+    "projectHint": "Yritysilme kuuluu tähän projektiin ja kulkee tiedoston mukana. Muutos tässä koskee vain tätä projektia.",
+    "wizardHint": "Täytetty asetuksista → Yritysilme-kohdan oletuksella. Uusi projekti saa oman kopionsa."
   }
 }

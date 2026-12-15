@@ -137,6 +137,7 @@ export function createDefaultUI(): UIState {
     pendingRelationAssign: null,
     showFeedbackDialog: false,
     feedbackEmail: '',
+    houseStyle: {},
     feedbackDraft: null,
     showStructureDialog: false,
     traceMode: 'off',
@@ -174,6 +175,7 @@ export function createDefaultUI(): UIState {
     showClassicViewControls: false,
     autoCalcCPM: false,
     autoFitColumns: false,
+    autoSaveByDefault: false,
     // Bouwmodus: default AAN = bouwgerichte defaults/framing.
     // App.tsx hydrateert bij opstart uit localStorage (loadConstructionMode).
     constructionMode: true,
@@ -202,6 +204,7 @@ export function createDefaultUI(): UIState {
     pendingSiteOpen: null,
     pendingSiteSave: null,
     pendingIfcSchemaQuestion: null,
+    pendingVariantDownload: null,
     pendingPlanOnlyQuestion: null,
     pendingForeignChangesQuestion: null,
     foreignChangesQuestion: true,
@@ -351,7 +354,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       }
       if (updates.featureFlags && ifcForeignContentEnabled(s.ui.featureFlags) && !ifcForeignContentEnabled(updates.featureFlags)) {
         const flags = updates.featureFlags;
-        if (!versionGuarded(flags, s.fileFormat)) clearKnownTargetFingerprint(s);
+        if (!versionGuarded(flags, s.fileFormat, s.knownTargetFingerprint)) clearKnownTargetFingerprint(s);
         clearUnguardedDocumentMarkers(s, flags);
       }
       const helpWasOpen = s.ui.activeRibbonTab === 'file' && s.ui.backstageSection === 'help';

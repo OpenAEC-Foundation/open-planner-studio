@@ -5,9 +5,14 @@
   "autosave": {
     "label": "AutoSave",
     "noFile": "Save this project first to use AutoSave.",
+    "pending": "AutoSave starts after your first save to a writable file.",
+    "browserHint": "AutoSave is on. If the browser needs permission to write, save once with Ctrl+S.",
     "onHint": "AutoSave is on: changes are written to this file.",
     "offHint": "AutoSave is off. Crash recovery remains active.",
-    "siteDisabled": "On the site, Save (Ctrl+S) stores a new version. AutoSave is off here; crash recovery remains active."
+    "siteDisabled": "On the site, Save (Ctrl+S) stores a new version. AutoSave is off here; crash recovery remains active.",
+    "offer": "You often turn on AutoSave. Would you like it on for every project you create or open? Changes will be saved directly to the file.",
+    "accept": "Turn on by default",
+    "decline": "No thanks"
   },
   "notifications": {
     "dismiss": "Close notification",
@@ -102,6 +107,7 @@
     "recoveryHoldBlocked": "Recovery could not be deferred. Existing recovery copies are kept. Save new work manually and reload this page to see the recovery copies again.",
     "recoverySessionPaused": "Crash recovery is paused because this tab could not establish its own recovery session. Existing recovery copies are kept. Save your work manually. Use Save As for an IFC with a building model.",
     "recoveryReadFailed": "Recovered file could not be read",
+    "recoverySavedAfter": "{{file}} was saved after the last recovery point. Recovery does not offer that older state; open the file to continue.",
     "recoveryRestoreFailed": "Restore failed",
     "hostSettingsUnavailable": "The site settings did not load. Settings you change in this session will not be saved.",
     "hostThemeUntilRestart": "This theme applies until you restart the planner. After that, the planner follows the SuperCloud theme again.",
@@ -588,7 +594,7 @@
     "dissolveSummaryModeHint": "What Dissolve does with a summary task. The whole phase: the subtasks go with it, as with Delete. Only the summary row: the subtasks move up one level and stay.",
     "allowMixedDayHour": "Allow mixed day/hour planning",
     "defaultTaskDurationUnit": "Default measure for new tasks",
-    "defaultTaskDurationUnitHint": "Day measure: a duration counts in working days of the calendar. Hour measure: a duration counts in working hours. Existing tasks do not change. A task with fixed work always uses the hour measure.",
+    "defaultTaskDurationUnitHint": "Day measure: a duration counts in working days of the calendar. Hour measure: a duration counts in working hours. Existing tasks do not change; a calculated phase shows its duration in this measure. A task with fixed work always uses the hour measure.",
     "defaultTaskDurationUnitDays": "Day measure",
     "defaultTaskDurationUnitHours": "Hour measure",
     "defaultTaskDurationUnitLocked": "The {{profile}} profile counts a duration in hours. New tasks therefore get the hour measure.",
@@ -613,6 +619,8 @@
     "weekStartSunday": "Sunday",
     "autoFitColumns": "Fit columns automatically",
     "autoFitColumnsHint": "Each task grid column fits its width to its content; a column you drag yourself keeps your width.",
+    "autoSaveByDefault": "Turn on AutoSave by default",
+    "autoSaveByDefaultHint": "Save changes directly to the file for new and newly opened projects. Open tabs keep their current setting.",
     "autoCalcCPM": "Calculate automatically",
     "autoCalcCPMHint": "Automatically recalculates the schedule as soon as it becomes out of date, instead of waiting for F5.",
     "constructionMode": "Enable construction mode",
@@ -680,7 +688,8 @@
       "planning": "Scheduling",
       "notices": "Notices",
       "advanced": "Advanced",
-      "about": "About"
+      "about": "About",
+      "houseStyle": "House style"
     },
     "groupsNav": "Settings groups",
     "searchPlaceholder": "Search settings…",
@@ -723,6 +732,7 @@
       "documentChrome": "tabs, documents, projects, switch, pill",
       "ribbonWheel": "ribbon, mouse wheel, tab",
       "autoFitColumns": "column, column width, table, task grid, width",
+      "autoSaveByDefault": "autosave, automatic saving, file",
       "constructionMode": "construction, calendar, public holidays, builders' holiday, templates, phasing",
       "autoCalc": "calculate, recalculate, schedule, F5, CPM, automatic",
       "taskTypes": "task type, Task Type, Duration Type, work, units, MS Project, P6",
@@ -738,8 +748,11 @@
       "version": "version, update, what's new",
       "tour": "tour, introduction, onboarding",
       "stats": "statistics, downloads",
-      "benchmark": "benchmark, performance, speed"
-    }
+      "benchmark": "benchmark, performance, speed",
+      "houseStyle": "house style logo company address phone e-mail website contact report branding"
+    },
+    "houseStyle": "Default house style",
+    "houseStyleHint": "Company, contact details and logo that every new project on this device starts with. After that the house style belongs to the project and travels with the file."
   },
   "ai": {
     "start": "Start bridge",
@@ -852,7 +865,22 @@
     "closeBody": "'{{name}}' has changes that haven't been saved yet.",
     "dontSave": "Don't save",
     "changedOnDisk": "{{name}} was changed outside this tab. This tab still shows the earlier version. Close this tab and open the file again to see the new version.",
-    "stillSaving": "Still saving…"
+    "stillSaving": "Still saving…",
+    "progress": "Progress {{percent}}",
+    "live": "Live from open tabs",
+    "createVariant": "Create variant",
+    "useVariant": "Use as main schedule",
+    "replacePlan": "You will replace the entire schedule “{{main}}” with “{{variant}}”. The main schedule keeps its baselines. AutoSave will be turned off. Save the new main schedule yourself.",
+    "mainChanged": "The main schedule has changed since you created the variant. Replacing it will discard those later changes. The backup will include them.",
+    "backupFirst": "First make a full backup of the current main schedule, including unsaved edits.",
+    "makeBackup": "Create backup",
+    "backupDone": "Backup saved as “{{file}}”.",
+    "checkDownload": "I checked that “{{file}}” finished downloading.",
+    "variantUnavailable": "The original main schedule was closed or replaced, or the files are no longer compatible. You can save this variant separately.",
+    "variantStale": "The schedule changed or is being saved. Nothing was replaced. Try again.",
+    "backupStopped": "No full backup was made. The main schedule was left unchanged.",
+    "variantDownload": "Check the variant download",
+    "markSaved": "Mark as saved"
   },
   "feedback": {
     "title": "Send feedback",
@@ -1100,7 +1128,6 @@
     "linkedCompany": "Resource library",
     "noCompanyLinked": "none (standalone project)",
     "addNewOption": "+ New resource library…",
-    "clientOrg": "Client/organization",
     "companyView": "Library",
     "projectView": "Project",
     "companyViewHint": "This edits the library and applies to all projects — outside undo.",
@@ -1240,7 +1267,11 @@
       "peak": "Peak",
       "capacity": "Capacity",
       "documents": "Documents",
-      "selectHint": "Select a resource to see the histogram."
+      "selectHint": "Select a resource to see the histogram.",
+      "counted": "Included",
+      "excluded": "Excluded",
+      "conflictDay": "Double-booked on",
+      "openTask": "Open task in {{project}}"
     },
     "color": "Color",
     "notForCost": "Does not apply to a cost resource: it only has a fixed amount per assignment.",
@@ -1386,7 +1417,8 @@
         "between": "between",
         "isEmpty": "is empty",
         "in": "is one of"
-      }
+      },
+      "throughLevel": "Up to level"
     },
     "group": {
       "title": "Group",
@@ -2175,5 +2207,28 @@
     "bodyNew_other": "{{count}} IFC items outside the schedule refer to something that was deleted from the schedule. They will be adjusted or removed in the new file. The file you opened does not change.",
     "dontAskAgain": "Don't ask again",
     "dontAskAgainHint": "You can turn this back on in Settings → Notices."
+  },
+  "houseStyle": {
+    "section": "House style: logo and contact details",
+    "company": "Company",
+    "companyHint": "The organisation that makes the schedule. Shown in the report next to the logo and contact details.",
+    "addressLines": "Address (one line per address line)",
+    "postalCode": "Postal code",
+    "town": "Town",
+    "country": "Country (address)",
+    "phone": "Phone",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Choose logo…",
+    "logoReplace": "Replace logo…",
+    "logoRemove": "Remove logo",
+    "logoHint": "PNG or JPEG. An SVG or other image is converted to PNG. At most 1200 pixels per side and 192 KB.",
+    "logoUnreadable": "This file is not an image the app can read. Choose a PNG, JPEG or SVG.",
+    "logoTooLarge": "This logo stays larger than 192 KB even when scaled down. Choose a simpler or smaller image.",
+    "useAppDefault": "Use the app default",
+    "makeAppDefault": "Make this the app default",
+    "projectHint": "The house style belongs to this project and travels with the file. A change here only affects this project.",
+    "wizardHint": "Filled in from the default in Settings → House style. The new project gets its own copy."
   }
 }
