@@ -89,7 +89,7 @@ jobs:
           for round in 1 2; do
             for build in base candidate; do
               cp harness/scripts/proef/meet-ifcx-terugval.ts "$build/tests/planning/meet-ifcx-terugval.ts"
-              (cd "$build" && OPS_MEET_SIZES=${{ matrix.size }} OPS_MEET_REPS=${{ matrix.reps }} OPS_MEET_LABEL="$build-$round" \
+              (cd "$build" && OPS_MEET_SIZES=${{ matrix.size }} OPS_MEET_REPS=${{ matrix.reps }} OPS_MEET_LABEL="$build-$round" OPS_MEET_CALLS=${{ matrix.calls || '' }} \
                 node scripts/run-ts.mjs tests/planning/meet-ifcx-terugval.ts)
             done
           done

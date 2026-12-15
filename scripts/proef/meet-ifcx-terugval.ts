@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import { Session } from 'node:inspector/promises';
 import { writeIfcx } from '@/services/ifc/ifcx';
 import { writeIfcxRoute } from '@/services/ifc/ifcx/ifcxWriter';
 import { outsideDirectClass } from '@/services/ifc/ifcx/directPlanning';
@@ -15,6 +16,25 @@ const CLOCK = new Date('2026-01-05T00:00:01Z');
 const sizes = (process.env.OPS_MEET_SIZES ?? '1000,5000,10000').split(',').map(Number);
 const reps = Number(process.env.OPS_MEET_REPS ?? 9);
 const label = process.env.OPS_MEET_LABEL ?? 'revisie';
+const countCalls = process.env.OPS_MEET_CALLS === '1';
+const session = new Session();
+if (countCalls) {
+  session.connect();
+  await session.post('Profiler.enable');
+  await session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+}
+async function calls(run: () => unknown): Promise<{ total: number; view: number }> {
+  await session.post('Profiler.takePreciseCoverage');
+  run();
+  const { result } = await session.post('Profiler.takePreciseCoverage');
+  let total = 0, view = 0;
+  for (const script of result) for (const fn of script.functions) {
+    const count = fn.ranges[0]?.count ?? 0;
+    total += count;
+    if (/^minuteModelWriteView\d*$/.test(fn.functionName)) view += count;
+  }
+  return { total, view };
+}
 
 type Given = Parameters<typeof writeIfcx>[0];
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -42,6 +62,13 @@ for (const size of sizes) {
     cases.push(['xer-import', { ...ifcxInputWithoutXerArchive({ ...buildWriteIFCInput(s, 'planOnly'), ...refs } as never), ...refs } as Given]);
   }
   for (const [name, given] of cases) {
+    if (countCalls) {
+      writeIfcx(given, CLOCK);
+      const saved = await calls(() => writeIfcx(given, CLOCK));
+      const stepped = await calls(() => writeIfcxRoute('step', given, CLOCK, true));
+      console.log('AANROEPEN ' + JSON.stringify({ label, size, case: name, save: saved, step: stepped, extra: saved.total - stepped.total }));
+      continue;
+    }
     const save: number[] = [], step: number[] = [];
     let cold = 0;
     for (let rep = -1; rep < reps; rep++) {
