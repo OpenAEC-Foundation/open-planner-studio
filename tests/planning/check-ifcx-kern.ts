@@ -1941,7 +1941,7 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   const sources = new Map(readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.ts'))
     .map(name => [name, readFileSync(join(dir, name), 'utf8')] as const));
   const calls = (call: string) => [...sources].flatMap(([name, text]) => [...text.matchAll(new RegExp(`(?<!function )\\b${call}\\(`, 'g'))].map(() => name));
-  for (const call of ['writeIFC', 'readIFC', 'documentDataFromImport', 'buildWriteIFCInput', 'stepPlanning', 'directPlanning', 'selfCheckedText']) assert.deepEqual([...new Set(calls(call))], ['ifcxWriter.ts'], call);
+  for (const call of ['writeIFCWithChoices', 'readIFC', 'documentDataFromImport', 'buildWriteIFCInput', 'stepPlanning', 'directPlanning', 'selfCheckedText']) assert.deepEqual([...new Set(calls(call))], ['ifcxWriter.ts'], call);
   assert.deepEqual(calls('composeIfcxDocument'), ['ownFile.ts']);
   assert.deepEqual([...new Set(calls('ownFileFor'))].sort(), ['ifcxReader.ts', 'ifcxWriter.ts']);
   const importsOf = (file: string) => [...sources.get(file)!.matchAll(/from '(\.[^']+)'/g)].map(match => join(dirname(file), `${match[1]}.ts`));
@@ -1955,14 +1955,14 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
   }
   assert.ok(reached.has('ownFile.ts') && reached.has('projection.ts') && !reached.has('ifcxWriter.ts') && !reached.has('directPlanning.ts'), [...reached].join(', '));
   for (const file of reached) {
-    assert.doesNotMatch(sources.get(file)!, /\bwriteIFC\(|\breadIFC\(|payloadFromImport|documentDataFromImport|buildWriteIFCInput|from '\.\.\/ifcReader'|from '@\/state\//, file);
+    assert.doesNotMatch(sources.get(file)!, /\bwriteIFC(WithChoices)?\(|\breadIFC\(|payloadFromImport|documentDataFromImport|buildWriteIFCInput|from '\.\.\/ifcReader'|from '@\/state\//, file);
   }
   const reader = sources.get('ifcxReader.ts')!, writer = sources.get('ifcxWriter.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
   assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
   assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
-  assert.match(writer, /const content = directText\(given, intended, writtenAt, literal\) \?\? stepText\(given, writtenAt\);/);
-  assert.match(writer, /return selfCheckedText\(fileFrom\(given, stepPlanning\(given\)\), writtenAt\);/);
+  assert.match(writer, /return directText\(given, intended, writtenAt\) \?\? stepText\(given, writtenAt\);/);
+  assert.match(writer, /const \{ planning, literalCalendarIds \} = stepPlanningWithChoices\(given\);\n\s+return \{ content: selfCheckedText\(fileFrom\(given, planning\), writtenAt\), literalCalendarIds \};/);
   assert.match(writer, /function selfCheckedText\([^)]*\): string \{\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
   assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
   assert.match(writer, /selfCheckDifferences\(planning, reread\)/);

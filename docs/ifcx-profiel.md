@@ -635,8 +635,10 @@ en de directe route (`directPlanning.ts`) niet, ook niet via een andere module v
    en de veldnamen.
 4. De projectie: `ownFileFor` in `ownFile.ts` (R0, `composeIfcxDocument` en de waardetoets met dezelfde functie als de
    lezer), dan `serializeIfcx`. Op de directe route slaat `ownFileFor` R0 over (`identity: 'proven'`): stap 1 toetste
-   R0 al op de invoer met dezelfde GlobalIds, en de directe planning hernoemt alleen id's volgens die GlobalIds. De
-   waardetoets loopt op beide routes.
+   R0 al op de invoer, de directe planning hernoemt id's alleen volgens de GlobalIds van de invoer, en `directPlanning`
+   eist zelf dat elke GlobalId van de canonieke planning, ook die van de afgeleide toewijzingen en baselines, maar één
+   keer voorkomt; anders gaat de invoer langs de STEP-route, die dan met `inconsistent` weigert. De waardetoets loopt
+   op beide routes.
 5. Alleen op de STEP-route de zelfcontrole: `readIfcx` op de eigen bytes geeft precies de planning van stap 2 terug
    (zie *Zelfcontrole*).
 
@@ -670,24 +672,35 @@ eigen velden moeten ongewijzigd terugkomen; de projectgegevens neemt ze over uit
 een tijd de vorm die STEP teruggeeft), behalve `wbsAutoNumber`: dat leidt de laadgrens af uit de taken
 (`projectForWbsRoundTrip`), en de directe route doet dat met dezelfde functie op haar eigen taken. Ze onthoudt die
 uitkomst voor de laatste waarden, zodat een volgende opslag met dezelfde projectgegevens en kalenders haar niet opnieuw
-rekent.
-De letterlijke kalenders (`plainWriteLiteralCalendarIds`) rekent een opslag één keer: `writeIfcxWithChoices` geeft ze
-met de tekst terug aan de opslagroute, en de directe route gebruikt dezelfde lijst.
+rekent. Omdat die lezing geen resources heeft, zet de route de resource-id's van het nivelleren
+(`schedulingOptions.leveling.resources`) zelf om, met dezelfde regel als de STEP-lezer (`mappedResourceId`); geen
+andere projectinstelling verwijst naar een taak, resource of kalender die de route hernoemt.
+De letterlijke kalenders rekent een opslag één keer: probeert ze de directe route, dan rekent `plainWriteLiteralCalendarIds`
+ze; valt ze terug op de STEP-route, dan neemt ze de lijst van de STEP-writer (`writeIFCWithChoices`). `writeIfcxWithChoices`
+geeft die lijst, in de volgorde van de writer, met de tekst terug aan de opslagroute. In het bestand staan ze in de
+volgorde van de canonieke kalenders (de projectkalender, dan de bibliotheek met de gebruikte voorop), zoals de STEP-lezing
+ze teruggeeft.
+Een GlobalId die de invoer aan een object geeft, reserveert de STEP-writer, ook als dat object niet meer bestaat; een
+object zonder eigen GlobalId waarvan de afgeleide GlobalId zo gereserveerd is, krijgt van de writer een andere. Zo'n
+invoer gaat langs de STEP-route.
 
 De klasse is wat STEP ongewijzigd teruggeeft: elk veld dat de route kent, met een waarde die STEP precies zo bewaart
 (datums als moment `JJJJ-MM-DDTuu:mm`, de voortgang zoals `normalizeImportedProgress` haar laat staan, een urentaak met
 de uurmaat uit de minuten, een lag in de vorm die STEP schrijft, de werkregel en de P6- en MSP-velden van een taak met
 een waarde die de lezer kent, en zo verder; de regels staan in `outsideDirectClass`). Twee dingen vult of laat de
-route vallen zoals de STEP-lezing: de rest in dagen van een urentaak met alleen restminuten (`hourRemainingDays`) en
-een lag van 0 minuten naast 0 dagen. Buiten de klasse vallen ook een dagtaak onder vast werk (de laadgrens zet die in
+route vallen zoals de STEP-lezing: de rest in dagen van een urentaak met alleen restminuten (`hourRemainingDays`), een
+lag van 0 minuten naast 0 dagen en een uitdrukkelijk gelijkmatige verdeling (`curve: 'UNIFORM'`) van een toewijzing.
+De vastgelegde velden (`recordedFields`) rekenen beide routes zoals de IFCX-lezer (`recordedFieldsOf`): de duur staat
+altijd in het bestand, ook als de invoer haar niet noemt. Buiten de klasse vallen een taak-id dat de STEP-lezer niet als
+id bewaart (leeg, langer dan 256 tekens of met een stuurteken, `isValidPersistedIfcId`), een dagtaak onder vast werk (de laadgrens zet die in
 de urenmaat, `settleFixedWorkMeasure`) en een kostenresource met velden die de lezer wist (`clearCostResourceFields`).
 Een invoer met een onbekend veld, een waarde die STEP rechtzet of laat vallen, of iets wat de route niet kent, gaat
 langs de STEP-route met haar zelfcontrole, zoals voorheen. Weigert stap 3 of 4 op de directe planning, dan ook.
 
 Het bewijs staat in de CI, niet in de opslag (`check-ifcx-directe-route.ts`), over de voorbeelden, de eigen
 IFCX-fixtures, die planningen met codes, eigen velden en twee baselines, de benchmark van 300 taken na F5, de
-ingelezen planningen uit de fixtures (IFCX van buiten, MSPDI, P6 XML, XER en CSV, na openen en na F5), en 600
-mutaties met een vaste seed (één tot drie per planning, uit 30 soorten), op een vaste klok (de STEP-lezer vult een
+ingelezen planningen uit de fixtures (IFCX van buiten, MSPDI, P6 XML, XER en CSV, na openen en na F5), en 900
+mutaties met een vaste seed (één tot drie per planning, uit 37 soorten), op een vaste klok (de STEP-lezer vult een
 ontbrekende projectdatum met de klok, dus buiten de klasse hangt de uitkomst van beide routes van het moment af):
 
 1. Wat de directe route schrijft, is byte voor byte wat de STEP-route vóór haar zelfcontrole schrijft.
