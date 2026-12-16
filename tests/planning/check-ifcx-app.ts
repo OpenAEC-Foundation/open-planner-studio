@@ -864,11 +864,13 @@ for (const example of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgeb
   await check(`IFCX en STEP uit dezelfde planning (${example}): dezelfde planning vlak vóór de activering en na doorrekenen; de laadgrens verandert niets aan readIfcx`, async () => {
     const kern = kernPlanning(readIFC(readFileSync(join(root, 'public/examples', example), 'utf8')));
     const stepText = writeIFC(kern);
-    const ifcxBytes = new TextEncoder().encode(writeIfcx(kern, new Date('2026-11-24T08:00:00.000Z')));
     const options = readOptionsFor(NO_FLAGS);
     const fromStep = await parseOpenedFile({ name: 'plan.ifc', text: stepText }, undefined, options);
+    assert(!isMultiDocumentImport(fromStep));
+    const opened = buildWriteIFCInput(payloadFromImport(structuredClone(fromStep), null), 'planOnly');
+    const ifcxBytes = new TextEncoder().encode(writeIfcx(opened, new Date('2026-11-24T08:00:00.000Z')));
     const fromIfcx = await parseOpenedFile({ name: 'plan.ifcx', bytes: ifcxBytes }, undefined, options);
-    assert(!isMultiDocumentImport(fromStep) && !isMultiDocumentImport(fromIfcx));
+    assert(!isMultiDocumentImport(fromIfcx));
     sameFields(planningOf(buildWriteIFCInput(payloadFromImport(fromIfcx, null), 'planOnly')),
       planningOf(buildWriteIFCInput(payloadFromImport(fromStep, null), 'planOnly')), 'vlak vóór de activering');
     const read = readIfcx(ifcxBytes);
@@ -1541,7 +1543,7 @@ await check('zonder classificatie in de worker weigert een IFCX-document een onb
   } finally { ipc.dispose(); }
 });
 
-await check('het P6-bronarchief van een XER-import: STEP weigert het compacte archief, de kern weigert het schrijven met één melding over de planning; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
+await check('het P6-bronarchief van een XER-import: IFCX draagt het niet, de kern weigert het schrijven met één melding die het archief noemt; Automatisch opslaan rekent dezelfde inhoud niet opnieuw', async () => {
   const ipc = desktop();
   try {
     const path = join(dir, 'resource.ifcx'); writeFileSync(path, own);
@@ -1556,7 +1558,7 @@ await check('het P6-bronarchief van een XER-import: STEP weigert het compacte ar
     clearNotices(store);
     assert.equal(await save(store), false);
     assert.deepEqual(errors(store), ['ifcx.writeRefused']);
-    assert.equal(store.getState().ui.notifications[0].detail, 'planning');
+    assert.equal(store.getState().ui.notifications[0].detail, 'xer, xerSourceArchive, xerSourceProjectId');
     assert.equal(hash(bytesAt(path)), hash(own));
     assert.equal(store.getState().isDirty, true);
     store.setState(s => { s.autoSaveToFile = true; }); clearNotices(store);

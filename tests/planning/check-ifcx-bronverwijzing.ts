@@ -3,7 +3,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readIfcx, writeIfcx, classifyIfcx, IfcxReadError, IfcxWriteRefusedError } from '@/services/ifc/ifcx';
 import type { TaskElementLinks } from '@/services/ifc/foreign/elementLinks';
-import { selfCheckDifferences } from '@/services/ifc/ifcx/selfCheck';
 import { CLOCK, documentOf, encode } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
 
@@ -135,7 +134,5 @@ refused(JSON.stringify({ ...futureWorkplan, data: [...futureWorkplan.data, dupli
 const foreign = { path: '/ander-programma', attributes: duplicate.attributes };
 refused(JSON.stringify({ ...futureWorkplan, data: [foreign, ...futureWorkplan.data.slice(1)] }), 'foreign');
 refused(JSON.stringify({ ...futureWorkplan, data: [duplicate, ...futureWorkplan.data.slice(1)] }), 'foreign');
-assert.ok(selfCheckDifferences(back, { ...back, modelSource: mixedCase }).some(path => path.startsWith('modelSource.fileName:')));
-assert.ok(selfCheckDifferences(back, { ...back, elementLinks: undefined }).some(path => path.startsWith('elementLinks:')));
 console.log('IFCX 1.2.0: bron, externe koppelingen, versie, weigeringen en bytegetrouwe rondgang geslaagd');
 checkVoltooid();

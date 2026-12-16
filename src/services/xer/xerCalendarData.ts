@@ -90,6 +90,14 @@ export interface XerCalendar extends WorkCalendar {
   hourModeSource?: 'SHARED' | 'XER_CLOCK';
 }
 
+const XER_ONLY_CALENDAR_KEYS = [
+  'calendarType', 'rawCalendarType', 'hoursPerWeek', 'hoursPerMonth', 'hoursPerYear', 'baseCalendarId', 'hourModeSource',
+] as const satisfies readonly Exclude<keyof XerCalendar, keyof WorkCalendar>[];
+
+export function withoutXerCalendarFields(calendar: WorkCalendar): void {
+  for (const key of XER_ONLY_CALENDAR_KEYS) delete (calendar as Partial<XerCalendar>)[key];
+}
+
 export interface XerCalendarReadResult {
   calendars: XerCalendar[];
   byId: Map<string, XerCalendar>;

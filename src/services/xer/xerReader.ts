@@ -48,7 +48,7 @@ import {
   dayMeasureMinutesPerDay, lagFromRecord, lagRecordHolds, lagRecordKey, lagWorkMinutesPerDay, parseFieldRecords,
   parseLagRecords, readMeasure, type LagRecord,
 } from '@/services/xmlDayMeasure';
-import { readXerCalendars } from './xerCalendarData';
+import { readXerCalendars, withoutXerCalendarFields } from './xerCalendarData';
 import { readXerOpsFields, XER_DURATION_FIELDS, type XerOpsFields } from './xerOpsMarkers';
 import { sourceInstant } from './xerInstant';
 import { readXerRecordedTimes } from './xerRecordedTimes';
@@ -1031,6 +1031,7 @@ function readXerProject(
     }
   }
 
+  for (const calendar of calendarList) withoutXerCalendarFields(calendar);
   return {
     project: {
       id: projectId,
