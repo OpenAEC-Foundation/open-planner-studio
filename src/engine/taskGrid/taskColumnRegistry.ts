@@ -7,7 +7,7 @@ import type { Baseline, BaselineTask } from '@/types/baseline';
 import { RESOURCE_CURVES, isCostResource, resourceDrivesDuration, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import type { ConstraintType, MilestoneKind, Task, TaskStatus, TaskType } from '@/types/task';
-import type { CustomTaskType } from '@/types/taskType';
+import { customTaskTypeOptions, customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
 import type {
   CellValidationError,
   CellEditRoute,
@@ -879,13 +879,21 @@ function parseTokens(text: string): string[] {
 
 function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[] {
   const customTaskTypes = input.customTaskTypes ?? [];
+  const categoryOptions = [...enumOptions('taskType', TASK_TYPES), ...customTaskTypeOptions(customTaskTypes)];
+  const categoryValues = categoryOptions.map(option => option.value);
   const customTaskTypeIds = customTaskTypes.map(type => type.id);
   const columns: TaskColumnDescriptor[] = [
     readonlyColumn({ id: 'task.id', labelKey: 'taskGrid.columns.taskId', category: 'technical', valueKind: 'text', read: task => task.id }),
     editableColumn({ id: 'task.name', labelKey: 'taskGrid.columns.name', category: 'task', valueKind: 'text', editorKind: 'text', defaultWidth: 220, read: task => task.name, parse: parseText, validate: value => typeof value === 'string' && value.trim() ? success(value) : failure('required', value) }),
     editableColumn({ id: 'task.description', labelKey: 'taskGrid.columns.description', category: 'task', valueKind: 'text', editorKind: 'text', defaultWidth: 280, read: task => task.description, parse: parseText, validate: value => typeof value === 'string' ? success(value) : failure('text', value) }),
     editableColumn({ id: 'task.wbsCode', labelKey: 'taskGrid.columns.wbs', category: 'task', valueKind: 'text', editorKind: 'text', read: task => task.wbsCode, readOnly: (_task, ctx) => ctx.wbsAutoNumber === true, parse: parseText, validate: value => typeof value === 'string' && value.trim() ? success(value) : failure('required', value) }),
-    editableColumn({ id: 'task.taskType', labelKey: 'taskGrid.columns.taskType', category: 'task', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('taskType', TASK_TYPES), read: task => task.taskType, parse: enumParser(TASK_TYPES), validate: enumValidator(TASK_TYPES) }),
+    editableColumn({
+      id: 'task.taskType', labelKey: 'taskGrid.columns.taskType', category: 'task',
+      valueKind: 'enum', editorKind: 'enum', editorOptions: categoryOptions,
+      read: task => task.taskType === 'USERDEFINED' && task.customTaskTypeId && customTaskTypeIds.includes(task.customTaskTypeId)
+        ? customTaskTypeValue(task.customTaskTypeId) : task.taskType,
+      parse: enumParser(categoryValues), validate: enumValidator(categoryValues),
+    }),
     editableColumn({
       id: 'task.customTaskTypeId', labelKey: 'taskGrid.columns.customTaskType', category: 'task',
       valueKind: 'enum', editorKind: 'enum',

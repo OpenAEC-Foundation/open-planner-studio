@@ -8,11 +8,12 @@ export function useFieldCatalogCtx(): FieldCatalogCtx {
   const { t: tTask } = useTranslation('task');
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
+  const customTaskTypes = useAppStore(s => s.customTaskTypes);
   const resources = useAppStore(s => s.resources);
   const { labels: taskTypeLabels } = useTaskTypeLabels();
 
   return useMemo<FieldCatalogCtx>(() => ({
-    activityCodeTypes, customFieldDefs, resources,
+    activityCodeTypes, customFieldDefs, customTaskTypes, resources,
     builtinLabels: {
       wbsCode: tTask('table.wbs'), name: tTask('table.name'), duration: tTask('table.duration'),
       start: tTask('table.start'), finish: tTask('table.finish'), taskType: tTask('table.type'),
@@ -32,5 +33,5 @@ export function useFieldCatalogCtx(): FieldCatalogCtx {
     resourceTypeLabel: tTask('column.resourceType'),
     activityCodeSuffix: tTask('column.activityCodeSuffix'),
     customFieldSuffix: tTask('column.customFieldSuffix'),
-  }), [activityCodeTypes, customFieldDefs, resources, taskTypeLabels, tTask]);
+  }), [activityCodeTypes, customFieldDefs, customTaskTypes, resources, taskTypeLabels, tTask]);
 }

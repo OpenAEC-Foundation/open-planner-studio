@@ -254,11 +254,17 @@ function applyTaskField(
     if (typeof edit.value !== 'string' || !edit.value.trim()) return failure('required', edit);
     task.wbsCode = edit.value;
   } else if (id === 'task.taskType') {
-    if (typeof edit.value !== 'string' || !TASK_TYPES.includes(edit.value as TaskType)) {
-      return failure('enum', edit);
+    if (typeof edit.value !== 'string') return failure('enum', edit);
+    if (edit.value.startsWith('custom:')) {
+      const categoryId = edit.value.slice('custom:'.length);
+      if (!environment.customTaskTypeIds?.has(categoryId)) return failure('enum', edit);
+      task.taskType = 'USERDEFINED';
+      task.customTaskTypeId = categoryId;
+    } else {
+      if (!TASK_TYPES.includes(edit.value as TaskType)) return failure('enum', edit);
+      task.taskType = edit.value as TaskType;
+      task.customTaskTypeId = undefined;
     }
-    task.taskType = edit.value as TaskType;
-    if (task.taskType !== 'USERDEFINED') task.customTaskTypeId = undefined;
   } else if (id === 'task.customTaskTypeId') {
     if (!optionalString(edit.value)) return failure('enum', edit);
     if (edit.value !== undefined && !environment.customTaskTypeIds?.has(edit.value)) {

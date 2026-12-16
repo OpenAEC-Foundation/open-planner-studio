@@ -1,3 +1,4 @@
+import { customTaskTypeOptions, type CustomTaskType } from '@/types/taskType';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource } from '@/types/resource';
 import type { TaskStatus } from '@/types/task';
@@ -10,6 +11,7 @@ export interface FieldCatalogCtx {
   customFieldDefs: CustomFieldDef[];
   resources: Resource[];
   builtinLabels: Record<BuiltinFieldKey, string>;
+  customTaskTypes?: readonly CustomTaskType[];
   taskTypeLabels: Record<string, string>;
   taskStatusLabels: Record<TaskStatus, string>;
   resourceLabel: string;
@@ -155,7 +157,10 @@ export function selectOptions(
     return type.values.map(v => ({ value: v.id, label: v.description ? `${v.code} — ${v.description}` : v.code }));
   }
   if (field.src === 'builtin' && field.key === 'taskType') {
-    return Object.entries(ctx.taskTypeLabels).map(([value, label]) => ({ value, label }));
+    return [
+      ...Object.entries(ctx.taskTypeLabels).map(([value, label]) => ({ value, label })),
+      ...customTaskTypeOptions(ctx.customTaskTypes ?? []),
+    ];
   }
   if (field.src === 'builtin' && field.key === 'status') {
     return Object.entries(ctx.taskStatusLabels).map(([value, label]) => ({ value, label }));

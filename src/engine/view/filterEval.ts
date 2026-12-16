@@ -1,3 +1,4 @@
+import { customTaskTypeValue } from '@/types/taskType';
 import { taskDepths } from '@/utils/wbs';
 import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
@@ -207,6 +208,13 @@ export function evaluate(node: FilterNode, task: Task, ctx: ViewContext): boolea
   }
   if (node.field.src === 'builtin' && node.field.key === 'activeDuring') {
     return evaluateActiveDuring(task, node.value, node.value2);
+  }
+  if (node.field.src === 'builtin' && node.field.key === 'taskType' && task.taskType === 'USERDEFINED' && task.customTaskTypeId) {
+    const category = customTaskTypeValue(task.customTaskTypeId);
+    if (node.operator === 'in' && Array.isArray(node.value) && node.value.includes(category)) return true;
+    if (typeof node.value === 'string' && node.value.startsWith('custom:')) {
+      return applyOperator(node.operator, category, node.value, node.value2);
+    }
   }
   const v = resolveField(node.field, task, ctx);
   if (node.field.src === 'builtin' && (node.field.key === 'start' || node.field.key === 'finish')
