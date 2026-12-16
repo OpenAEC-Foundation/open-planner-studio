@@ -107,7 +107,7 @@ export const PATH_MODEL_KEYS: readonly ModelKey[] = ['ifcGlobalIds'];
 
 export const LOAD_BOUNDARY_MODEL_KEYS: readonly ModelKey[] = ['milestonesAtDayEnd'];
 
-export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings', 'ifcWorkingExceptionRepairs'];
+export const OPEN_NOTICE_MODEL_KEYS: readonly ModelKey[] = ['ifcTextReadings', 'ifcWorkingExceptionRepairs', 'ifcPlanningRepairs'];
 
 const MODEL_KEYS = {
   project: true, calendar: true, tasks: true, sequences: true, resources: true, assignments: true, resourceCalendars: true,

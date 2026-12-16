@@ -9,11 +9,10 @@ import { ifcGuid, ifcGuid128, ifcObjectSeed, writeIFCForComparison, type WriteIF
 import { planProgressEntry } from '@/engine/progressEntry';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
 import {
-  classifyIfcx, readIfcx, writeIfcx, IfcxReadError, IfcxWriteRefusedError, type IfcxImportResult, type IfcxReadErrorCode,
+  classifyIfcx, readIfcx, writeIfcx, writeIfcxWithChoices, IfcxReadError, IfcxWriteRefusedError, type IfcxImportResult, type IfcxReadErrorCode,
   type IfcxWriteRefusedCode,
 } from '@/services/ifc/ifcx';
 import { ifcxSchemaProblems } from '@/services/ifc/ifcx/schemaCheck';
-import { selfCheckDifferences } from '@/services/ifc/ifcx/selfCheck';
 import { readIfcxText } from '@/services/ifc/ifcx/ifcxReader';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { serializeIfcx, type IfcxDocument } from '@/services/ifc/ifcx/projection';
@@ -38,16 +37,12 @@ import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import type { Baseline, BaselineTask } from '@/types/baseline';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
-import { freshPayload, payloadFromImport, type DocumentPayload } from '@/state/documentContract';
-import { prepareLoadedPayload } from '@/state/documentActivation';
-import { minuteModelTransition } from '@/state/minuteModelTransition';
-import { recordedGridBinding, unrecordedExportGate } from '@/state/recordedDatesSelectors';
-import { captureRecordedDates } from '@/engine/scheduler/recordedDates';
+import { freshPayload, type DocumentPayload } from '@/state/documentContract';
 import { ALL_RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '@/services/ifc/ifcTaskSlots';
 import { fixture as roundtripFixture } from './ifcRoundtripFixture';
 import {
-  ASSIGNMENT_ID_NOT_COMPARED, attempt, CLOCK, documentOf, encode, modelDifferences, stepToIfcxDifferences, openedAsStep, projectionOf, publicRouteProblems,
-  saveInputViaApp, stepRoundtrip, timestampOf,
+  attempt, CLOCK, documentDifferences, documentOf, encode, modelDifferences, openedAsStep, projectionOf, publicRouteProblems,
+  roundTrip, saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
 import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
@@ -105,8 +100,8 @@ function domainOf(model: ImportResult): Record<string, unknown> {
 
 
 
-function assertAsStep(back: ImportResult, input: WriteIFCInput): void {
-  assert.deepEqual(stepToIfcxDifferences(openedAsStep(input), back), []);
+function assertAsDocument(back: ImportResult, input: WriteIFCInput): void {
+  assert.deepEqual(documentDifferences(input, back as never, writeIfcxWithChoices(structuredClone(input), CLOCK).literalCalendarIds), []);
 }
 
 
@@ -141,7 +136,7 @@ const fullExamples = new Map(examples.map(name => [name, readIFC(readFileSync(jo
 test('er zijn acht voorbeelden', () => assert.equal(examples.length, 8));
 
 for (const [name, full] of fullExamples) {
-  test(`${name}: de kern komt terug zoals de STEP-rondgang haar geeft (R1)`, () => {
+  test(`${name}: de kern komt terug als de planning van het document (R1)`, () => {
     const kern = kernOf(full);
     const text = writeIfcx(kern, CLOCK);
     assert.deepEqual(publicRouteProblems(name, kern, text), []);
@@ -232,7 +227,7 @@ test('de datumgevallen van §10 hebben de vaste projectie en komen terug zoals i
   assert.deepEqual(span(2), ['2027-06-02', '2027-06-05'], 'handmatige taak');
   assert.deepEqual(span(3), ['2027-06-04', '2027-06-05'], 'eindmijlpaal');
   const back = readIfcx(encode(text));
-  assertAsStep(back, plan);
+  assertAsDocument(back, plan);
   assert.equal(back.tasks[2].manuallyScheduled, true);
   const workplan = entryWith(document, 'openaec::planning::workplan').attributes;
   assert.equal(workplan['openaec::planning::workplan'].start, '2027-06-01');
@@ -353,7 +348,7 @@ test('een GlobalId zonder 128-bitsvorm krijgt een tekstpad en geen apart veld', 
   const back = readIfcx(encode(text));
   assert.equal(back.ifcGlobalIds!['task:handmatig'], odd);
   assert.equal(back.ifcGlobalIds![`seq:${back.sequences[0].id}`], 'geen-guid');
-  assertAsStep(back, input);
+  assertAsDocument(back, input);
 });
 
 test('ronde 5, blokkade 3: een oude tekst-GlobalId en de compacte GlobalId van haar oude UUID v5 slaan allebei op', () => {
@@ -363,7 +358,7 @@ test('ronde 5, blokkade 3: een oude tekst-GlobalId en de compacte GlobalId van h
   const plan = saveInputViaApp(datePlan());
   const input = { ...plan, ifcGlobalIds: { ...plan.ifcGlobalIds, 'task:binnen-een-dag': legacy, 'task:einde-middernacht': compact } };
   const back = readIfcx(encode(writeIfcx(input, CLOCK)));
-  assertAsStep(back, input);
+  assertAsDocument(back, input);
   assert.equal(back.ifcGlobalIds!['task:binnen-een-dag'], legacy);
   assert.equal(back.ifcGlobalIds!['task:einde-middernacht'], compact);
 });
@@ -399,7 +394,7 @@ const NOT_CARRIED_YET = [
   'libraryPool', 'sourceScheduleNotes', 'recordedTimes', 'baselineRawOrphanTaskGuids',
   'suggestedProfileId', 'xer', 'xerOrigin', 'xerSourceArchive', 'ifcSource', 'pendingIfcSource', 'ifcLegacySchemaLoss', 'ifcUnreadableJson', 'recoveryForeignSource',
   'xerSourceProjectId', 'xerArchiveIssue', 'xerMissingPlannedStarts', 'p6xmlReport', 'msProjectReport', 'withheldTaskTimeFields',
-  'xerSourceArchiveStorage', 'ifcPlanningRepairs',
+  'xerSourceArchiveStorage',
 ];
 
 function stepAssignmentIds(step: ImportResult): string[] {
@@ -411,17 +406,16 @@ function stepAssignmentIds(step: ImportResult): string[] {
   });
 }
 
-test('aanvulling op R6: alles behalve het toewijzings-id is de STEP-lezing, het id volgt uit taak, resource-GlobalId en plaats, en twee opslagen van dezelfde planning zijn byte-gelijk', () => {
+test('aanvulling op R6: een maximaal gevulde planning komt terug als die van het document, het toewijzings-id volgt uit taak, resource-GlobalId en plaats, en twee opslagen van dezelfde planning zijn byte-gelijk', () => {
   const plans: [string, WriteIFCInput][] = [
     ['maximalPlan', maximalPlan()], ['de maximaal gevulde fixture van check-ifc-roundtrip', structuredClone(roundtripFixture)], ...fullExamples,
   ];
   for (const [name, input] of plans) {
     const text = writeIfcx(input, CLOCK);
     const back = readIfcx(encode(text));
-    const step = openedAsStep(input);
-    assert.ok(step.assignments.length > 0, `${name} heeft toewijzingen`);
-    assert.deepEqual(stepToIfcxDifferences(step, back), [], `${name}: ${ASSIGNMENT_ID_NOT_COMPARED}, de rest is gelijk`);
-    assert.deepEqual(back.assignments.map(assignment => assignment.id), stepAssignmentIds(step), `${name}: het id van elke toewijzing`);
+    assert.ok(back.assignments.length > 0, `${name} heeft toewijzingen`);
+    assertAsDocument(back, input);
+    assert.deepEqual(back.assignments.map(assignment => assignment.id), stepAssignmentIds(back), `${name}: het id van elke toewijzing`);
     assert.equal(writeIfcx(input, CLOCK), text, `${name}: twee opslagen zijn byte-gelijk`);
   }
 });
@@ -439,7 +433,7 @@ test('R1 volledig: elk veld dat de STEP-lezer naast het model teruggeeft, is ing
     assert.ok(carried.has(key as never), `${key} hoort bij een node`);
   }
   assert.deepEqual(LOAD_BOUNDARY_MODEL_KEYS, ['milestonesAtDayEnd'], 'de laadgrens verbruikt de hint; de planning van het bestand heeft haar niet');
-  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings', 'ifcWorkingExceptionRepairs'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
+  assert.deepEqual(OPEN_NOTICE_MODEL_KEYS, ['ifcTextReadings', 'ifcWorkingExceptionRepairs', 'ifcPlanningRepairs'], 'de lezingen zijn een melding bij openen: de writer schrijft ze niet en weigert er niet om');
   for (const input of [d7Plan(), maximalPlan()]) assert.ok(!('milestonesAtDayEnd' in readIfcx(encode(writeIfcx(input, CLOCK)))));
 });
 
@@ -519,7 +513,7 @@ for (const [name, input] of [...[...fullExamples].map(([file, full]) => [file, k
     assert.ok((viaApp.resourceCalendars ?? []).some(calendar => calendar.id === viaApp.project.calendarId), 'de bibliotheek draagt de projectkalender');
     const text = writeIfcx(viaApp, CLOCK);
     const back = readIfcx(encode(text));
-    assertAsStep(back, viaApp);
+    assertAsDocument(back, viaApp);
     const step = stepRoundtrip(viaApp);
     assert.equal(documentOf(text).data.filter(entry => 'openaec::planning::calendar' in entry.attributes).length,
       new Set([step.calendar.id, ...(step.resourceCalendars ?? []).map(calendar => calendar.id)]).size);
@@ -568,13 +562,13 @@ test('dubbele interne id\'s worden bij lezen en bij schrijven geweigerd', () => 
   assert.equal(writeRefusal({ ...plan, tasks: [...plan.tasks, { ...plan.tasks[0] }] }).code, 'inconsistent');
 });
 
-test('de boom komt zoals in STEP uit de kinderlijsten: een kind dat niet bestaat valt weg, de ouder volgt uit de lijst', () => {
+test('de boom komt uit de kinderlijsten: een kind dat niet bestaat valt weg, de ouder volgt uit de lijst', () => {
   const plan = datePlan();
   for (const input of [
     { ...plan, tasks: plan.tasks.map((task, index) => index === 0 ? { ...task, isSummary: true, childIds: ['bestaat-niet'] } : task) },
     { ...plan, tasks: plan.tasks.map(task => task.id === 'binnen-een-dag' ? { ...task, childIds: ['handmatig'] } : task) },
     { ...plan, tasks: plan.tasks.map((task, index) => index === 1 ? { ...task, parentId: 'weg' } : task) },
-  ]) assertAsStep(readIfcx(encode(writeIfcx(input, CLOCK))), input);
+  ]) assertAsDocument(readIfcx(encode(writeIfcx(input, CLOCK))), input);
 });
 
 test('een relatie naar een taak die niet bestaat wordt geweigerd (regel C)', () => {
@@ -604,10 +598,10 @@ test('onmogelijke dagen en kloktijden worden geweigerd', () => {
   const plan = datePlan();
   const odd = writeRefusal({ ...plan, tasks: plan.tasks.map((task, index) => index === 0 ? { ...task, time: { ...task.time, lateStart: '2027-06-01T99:99' } } : task) });
   assert.equal(odd.code, 'invalid');
-  assert.match(odd.message, /Opslaan als IFC weigert deze planning/);
+  assert.match(odd.message, /taak binnen-een-dag .*2027-06-01T99:99/);
   const zoned = { ...plan, tasks: plan.tasks.map((task, index) => index === 0 ? { ...task, time: { ...task.time, lateStart: '2027-06-01T07:00+02:00' } } : task) };
   const zonedOutcome = attempt(() => writeIfcx(zoned, CLOCK));
-  if (zonedOutcome.ok) assertAsStep(readIfcx(encode(zonedOutcome.value)), zoned);
+  if (zonedOutcome.ok) assertAsDocument(readIfcx(encode(zonedOutcome.value)), zoned);
   else assert.ok(zonedOutcome.error instanceof IfcxWriteRefusedError && zonedOutcome.error.code === 'invalid', String(zonedOutcome.error));
 });
 
@@ -625,7 +619,7 @@ test('projectmomenten, tekst, lege tijden, nul en kalenderblokken gaan precies h
     tasks: plan.tasks.map((task, index) => index === 0 ? { ...task, time: { ...task.time, lateStart: '', actualStart: '', remainingMinutes: 0 } } : task),
     sequences: plan.sequences.map((sequence, index) => index === 0 ? { ...sequence, lagMinutes: 0 } : sequence),
   };
-  assertAsStep(readIfcx(encode(writeIfcx(input, CLOCK))), input);
+  assertAsDocument(readIfcx(encode(writeIfcx(input, CLOCK))), input);
 });
 
 test('de writer weigert vóór het schrijven een tijd die de lezer niet aanvaardt', () => {
@@ -641,28 +635,16 @@ test('2220 dicht voor eigen bestanden: een dubbele sleutel opent niet, want R4 v
   assert.ok(outcome instanceof IfcxReadError && outcome.code === 'invalid' && typeof outcome.place.offset === 'number', String(outcome));
 });
 
-test('een veld dat STEP niet bewaart, bewaart IFCX ook niet: geen fout (besluit 3 van Trias)', () => {
+test('een veld buiten het model bewaart IFCX niet: geen fout (besluit 3 van Trias)', () => {
   const plan = datePlan();
   for (const input of [
     { ...plan, toekomstigVeld: 1 } as WriteIFCInput,
     { ...plan, calendar: { ...plan.calendar, holidays: plan.calendar.holidays.map((holiday, index) => index === 0 ? { ...holiday, bron: 'cao' } : holiday) } },
   ]) {
     const back = readIfcx(encode(writeIfcx(input, CLOCK)));
-    assertAsStep(back, input);
+    assertAsDocument(back, plan);
     assert.ok(!('toekomstigVeld' in back) && !('bron' in back.calendar.holidays[0]));
   }
-});
-
-test('de zelfcontrole ziet een waarde die bij het teruglezen stil verandert', () => {
-  const plan = datePlan();
-  const text = writeIfcx(plan, CLOCK);
-  const step = openedAsStep(plan);
-  const reread = readIfcx(encode(text));
-  assert.deepEqual(selfCheckDifferences(step, reread), []);
-  const shifted = { ...reread, tasks: reread.tasks.map((task, index) => index === 1 ? { ...task, priority: task.priority + 1 } : task) };
-  assert.deepEqual(selfCheckDifferences(step, shifted).map(difference => difference.slice(0, difference.indexOf(': '))), ['tasks[1].priority']);
-  const reordered = { ...reread, sequences: [...reread.sequences].reverse() };
-  assert.ok(selfCheckDifferences(step, reordered).length > 0, 'de volgorde telt mee');
 });
 
 const FILLED_IS_REFUSED: Readonly<Record<string, () => WriteIFCInput>> = {
@@ -671,14 +653,15 @@ const FILLED_IS_REFUSED: Readonly<Record<string, () => WriteIFCInput>> = {
   'de bibliotheek van het bedrijf': () => ({ ...datePlan(), libraryPool: companyPool() }),
 };
 
-test('wat STEP met inhoud bewaart en IFCX niet draagt, weigert de writer met unsupported; wat STEP laat vallen, laat IFCX ook vallen', () => {
+test('wat IFCX niet draagt, weigert de writer met unsupported; een verwijzing naar een baseline die er niet is, betekent niets en valt weg', () => {
   const wrong: string[] = [], outcomes: string[] = [];
+  const plain = domainOf(readIfcx(encode(writeIfcx(datePlan(), CLOCK))));
   for (const [name, make] of Object.entries(FILLED_IS_REFUSED)) {
     const input = make();
     const outcome = attempt(() => writeIfcx(input, CLOCK));
     if (outcome.ok) {
-      if (!isDeepStrictEqual(domainOf(readIfcx(encode(outcome.value))), domainOf(stepRoundtrip(input)))) wrong.push(`${name}: anders dan STEP`);
-      outcomes.push(`${name}: STEP laat het vallen`);
+      if (!isDeepStrictEqual(domainOf(readIfcx(encode(outcome.value))), plain)) wrong.push(`${name}: anders dan zonder`);
+      outcomes.push(`${name}: valt weg`);
     } else if (outcome.error instanceof IfcxWriteRefusedError && outcome.error.code === 'unsupported') {
       outcomes.push(`${name}: unsupported (${outcome.error.fields.join(', ')})`);
     } else wrong.push(`${name}: ${String(outcome.error)}`);
@@ -688,16 +671,15 @@ test('wat STEP met inhoud bewaart en IFCX niet draagt, weigert de writer met uns
   console.log(`   ${outcomes.join('; ')}`);
 });
 
-test('een leeg onbekend veld laat STEP vallen en IFCX ook; een werktijd zonder dagen weigeren beide (ronde 1, blokkade 1)', () => {
+test('een leeg onbekend veld valt weg; een werktijd zonder dagen weigert de writer (ronde 1, blokkade 1)', () => {
   const plan = datePlan();
   for (const empty of [null, [], {}]) {
     for (const input of [
       { ...plan, toekomstigVeld: empty } as unknown as WriteIFCInput,
       { ...plan, calendar: { ...plan.calendar, holidays: plan.calendar.holidays.map((holiday, index) => index === 0 ? { ...holiday, bron: empty } : holiday) } } as unknown as WriteIFCInput,
-    ]) assertAsStep(readIfcx(encode(writeIfcx(input, CLOCK))), input);
+    ]) assertAsDocument(readIfcx(encode(writeIfcx(input, CLOCK))), input);
   }
   const workTime = { ...plan, calendar: { ...plan.calendar, workTime: {} } } as unknown as WriteIFCInput;
-  assert.ok(!attempt(() => stepRoundtrip(workTime)).ok, 'STEP weigert');
   assert.equal(writeRefusal(workTime).code, 'invalid');
 });
 
@@ -706,7 +688,7 @@ test('een gestarte taak die in de app vóór haar werkelijke start eindigt, schr
   const late = { ...plan, tasks: plan.tasks.map((task, index) => index === 0
     ? { ...task, time: { ...task.time, actualStart: '2027-06-03T07:00', completion: 0.5 } } : task) };
   const back = readIfcx(encode(writeIfcx(late, CLOCK)));
-  assertAsStep(back, late);
+  assertAsDocument(back, late);
   assert.equal(back.tasks[0].time.actualStart, '2027-06-03T07:00');
 });
 
@@ -740,7 +722,7 @@ function sequenceFixture(change: (sequence: Record<string, unknown>) => void): U
   return encode(JSON.stringify(document));
 }
 
-test('twee lagvormen of een oneindige lag openen niet; een oneindige lag schrijft zoals STEP haar teruggeeft (ronde 2, blokkade 4)', () => {
+test('twee lagvormen of een oneindige lag openen niet; een oneindige lag telt als geen lag (ronde 2, blokkade 4)', () => {
   for (const change of [
     (sequence: Record<string, unknown>) => { Object.assign(sequence, { timeLag: 'P2D', timeLagRatio: 0.5 }); },
     (sequence: Record<string, unknown>) => { delete sequence.timeLag; sequence.timeLagRatio = 1e308; },
@@ -754,7 +736,7 @@ test('twee lagvormen of een oneindige lag openen niet; een oneindige lag schrijf
   assert.equal(infinite.code, 'invalid', infinite.message);
   const plan = datePlan();
   const infiniteLag = { ...plan, sequences: plan.sequences.map((sequence, index) => index === 0 ? { ...sequence, lagDays: Infinity } : sequence) };
-  assertAsStep(readIfcx(encode(writeIfcx(infiniteLag, CLOCK))), infiniteLag);
+  assertAsDocument(readIfcx(encode(writeIfcx(infiniteLag, CLOCK))), infiniteLag);
 });
 
 test('ongeldige projectdatums, voortgang en kop worden bij schrijven en bij lezen geweigerd (blokkade 5)', () => {
@@ -765,16 +747,15 @@ test('ongeldige projectdatums, voortgang en kop worden bij schrijven en bij leze
   ];
   for (const [input, field] of cases) {
     const outcome = attempt(() => writeIfcx(input, CLOCK));
-    const step = attempt(() => stepRoundtrip(input));
     if (outcome.ok) {
-      assert.ok(step.ok, `${field}: STEP weigert, IFCX niet`);
-      assertAsStep(readIfcx(encode(outcome.value)), input);
+      assertAsDocument(readIfcx(encode(outcome.value)), input);
     } else {
       assert.ok(outcome.error instanceof IfcxWriteRefusedError && outcome.error.code === 'invalid', `${field}: ${String(outcome.error)}`);
     }
   }
   const overFull = { ...plan, tasks: plan.tasks.map((task, index) => index === 0 ? { ...task, time: { ...task.time, completion: 1.5 } } : task) };
-  assert.equal(readIfcx(encode(writeIfcx(overFull, CLOCK))).tasks[0].time.completion, 1, 'de writer klemt de voortgang zoals de STEP-lezer');
+  const overFullRefusal = writeRefusal(overFull);
+  assert.equal(overFullRefusal.code, 'invalid', overFullRefusal.message);
   try {
     writeIfcx(plan, new Date('gisteren'));
     assert.fail('verwacht een weigering');
@@ -799,7 +780,7 @@ test('een kaal einde telt tot het eind van die dag, zoals finishInstant (vervolg
   const activity = documentOf(text).data.find(entry => entry.attributes['openaec::planning::activity']?.name === 'Taak kaal-einde')!
     .attributes['openaec::planning::activity'];
   assert.deepEqual([activity.start, activity.endExclusive], ['2027-06-01', '2027-06-03']);
-  assertAsStep(readIfcx(encode(text)), input);
+  assertAsDocument(readIfcx(encode(text)), input);
 });
 
 const INFINITE = '__oneindig__';
@@ -963,7 +944,7 @@ function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
       sourceMissing: false, sourceVersion: '3', anchorReadAt: '2027-05-20T10:00:00.000Z',
     }],
     mspTaskType: 'FIXED_DURATION', effortDriven: true, p6DurationType: 'DT_FixedDrtn', p6ActivityType: 'TT_Task', p6ProjectId: 'P1',
-    p6TaskId: 'A100', p6ExplicitTargetWindow: true, p6CompletePctType: 'CP_Drtn', p6ExpectedFinish: moment(9, '16:00'), p6SuspendResume: false,
+    p6TaskId: 'A100', p6ExplicitTargetWindow: true, p6CompletePctType: 'CP_Drtn', p6ExpectedFinish: moment(9, '16:00'), p6SuspendResume: true,
   };
   const leaf: Partial<Task> = {
     constraint: { type: 'SNET', date: moment(1, '07:00'), hard: true }, constraint2: { type: 'FNLT', date: moment(1, '16:00') },
@@ -1036,7 +1017,9 @@ function variantPlan(): WriteIFCInput {
   const day = [{ start: 420, end: 960 }];
   return {
     ...plan,
-    project: { ...plan.project, startDate: '2027-06-01T07:00', author: '', calendarId: 'elders', ifcSchemaUnconfirmed: 'IFC2X3' },
+    project: { ...plan.project, startDate: '2027-06-01T07:00', author: '', ifcSchemaUnconfirmed: 'IFC2X3' },
+    recordedFields: { [plan.tasks[0].id]: [] },
+    tasks: plan.tasks.map(task => (task.id === 'binnen-een-dag' ? { ...task, time: { ...task.time, durationUnit: 'days', remainingTime: 0.5 } } : task)),
     calendar: {
       ...plan.calendar, shift: 'THIRD', workDays: [1, 2, 3, 4, 5, 6, 7],
       workingExceptions: [{ name: 'Zaterdag', startDate: '2027-06-05', endDate: '2027-06-05', bands: [{ start: 480, end: 600 }] }],
@@ -1061,8 +1044,8 @@ test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweig
   documents.push(documentOf(linkedFixture()));
   const missing: string[] = [], wrongReader: string[] = [], wrongWriter: string[] = [];
   const outcomes = {
-    'de writer weigert om dit veld': 0, 'de writer weigert in hetzelfde attribuut, waar de STEP-rondgang de waarde neerzette': 0,
-    'opslaan als IFC weigert de planning': 0,
+    'de writer weigert om dit veld': 0, 'de writer weigert om hetzelfde veld in de kop': 0, 'de writer weigert in hetzelfde attribuut': 0,
+    'de writer weigert de planning': 0,
     'de ongetoetste lezer maakt er geen planning van': 0, 'de planning draagt de waarde niet': 0,
   };
   const withoutPlace = (field: string) => field.replace(/\[\d+\]/g, '[]');
@@ -1093,11 +1076,14 @@ test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweig
         } catch (refusal) {
           if (!(refusal instanceof IfcxWriteRefusedError) || refusal.code !== 'invalid') wrongWriter.push(`${shown}: ${String(refusal)}`);
           else if (refusal.fields.some(field => under(field, where))) outcomes['de writer weigert om dit veld']++;
+          else if (label === 'openaec::ops::document' && refusal.fields.some(field => under(`openaec::ops::document.${field.slice('header.'.length)}`, where))) {
+            outcomes['de writer weigert om hetzelfde veld in de kop']++;
+          }
           else if (refusal.fields.some(field => field.startsWith(`${label}.`))) {
-            outcomes['de writer weigert in hetzelfde attribuut, waar de STEP-rondgang de waarde neerzette']++;
+            outcomes['de writer weigert in hetzelfde attribuut']++;
             console.log(`     ${shown}: geweigerd op ${refusal.fields.join(', ')}`);
           }
-          else if (refusal.fields.length === 1 && refusal.fields[0] === 'planning') outcomes['opslaan als IFC weigert de planning']++;
+          else if (refusal.fields.length === 1 && refusal.fields[0] === 'planning') outcomes['de writer weigert de planning']++;
           else wrongWriter.push(`${shown}: ${String(refusal)} (${refusal.fields.join(', ')})`);
           continue;
         }
@@ -1327,12 +1313,11 @@ test('F3-2, ronde 1, blokkade 1 en 2: wat STEP van een tarief, een inzet, een cu
   assert.deepEqual(removed.baselines?.[0].tasks.map(row => row.taskId), ['binnen-een-dag', 'weg']);
 });
 
-test('R1: voor de voorbeelden en de gevallen uit eerdere rondes geeft IFCX heen en terug wat de STEP-rondgang geeft, of beide weigeren', () => {
+test('R1: voor de voorbeelden en de gevallen uit eerdere rondes geeft IFCX heen en terug de planning van het document, of de writer weigert zoals afgesproken', () => {
   const wrong: string[] = [];
   for (const entry of STEP_CASES) {
     const input = entry.input();
     const before = structuredClone(input);
-    const step = attempt(() => stepRoundtrip(input));
     const own = attempt(() => readIfcx(encode(writeIfcx(input, CLOCK))));
     try { assert.deepEqual(input, before); } catch { wrong.push(`${entry.name}: writeIfcx veranderde de invoer`); }
     if (entry.refusedBy) {
@@ -1340,14 +1325,12 @@ test('R1: voor de voorbeelden en de gevallen uit eerdere rondes geeft IFCX heen 
       if (code !== entry.refusedBy.code) wrong.push(`${entry.name}: verwacht ${entry.refusedBy.code} (regel ${entry.refusedBy.rule}), kreeg ${code}`);
       continue;
     }
-    if (!step.ok) {
-      if (own.ok || !(own.error instanceof IfcxWriteRefusedError) || own.error.code !== 'invalid') {
-        wrong.push(`${entry.name}: STEP weigert (${String(step.error)}), IFCX ${own.ok ? 'niet' : String(own.error)}`);
-      }
+    if (!own.ok) {
+      if (!(own.error instanceof IfcxWriteRefusedError) || own.error.code !== 'invalid') wrong.push(`${entry.name}: ${String(own.error).slice(0, 300)}`);
       continue;
     }
-    if (!own.ok) { wrong.push(`${entry.name}: ${String(own.error).slice(0, 300)}`); continue; }
-    for (const difference of stepToIfcxDifferences(openedAsStep(input), own.value, 3)) wrong.push(`${entry.name}: ${difference}`);
+    const literal = writeIfcxWithChoices(structuredClone(input), CLOCK).literalCalendarIds;
+    for (const difference of documentDifferences(input, own.value as never, literal)) wrong.push(`${entry.name}: ${difference}`);
   }
   assert.deepEqual(wrong, []);
 });
@@ -1355,7 +1338,7 @@ test('R1: voor de voorbeelden en de gevallen uit eerdere rondes geeft IFCX heen 
 test('ronde 3, de groene mutatie: een werkblok van 960 tot 420 zonder bibliotheek, rechtstreeks op readIfcx(...).calendar', () => {
   const plan = datePlan();
   const input: WriteIFCInput = { ...plan, resourceCalendars: [], calendar: { ...plan.calendar, workTime: weekBands([{ start: 960, end: 420 }]) } };
-  assert.deepEqual(plain(readIfcx(encode(writeIfcx(input, CLOCK))).calendar), plain(stepRoundtrip(input).calendar));
+  assert.deepEqual(plain(readIfcx(encode(writeIfcx(input, CLOCK))).calendar), plain(input.calendar));
 });
 
 function readOutcome(bytes: Uint8Array): IfcxReadError | ReturnType<typeof readIfcx> {
@@ -1425,7 +1408,7 @@ test('ronde 4, blokkade 1: werkplan en werkschema met een oude GlobalId slaan op
   const input: ImportResult = { ...plan, ifcGlobalIds: { [`wp:${plan.project.id}`]: 'oud-werkplan', [`ws:${plan.project.id}`]: 'oud-schema' } };
   const text = writeIfcx(input, CLOCK);
   const back = readIfcx(encode(text));
-  assertAsStep(back, input);
+  assertAsDocument(back, input);
   assert.equal(back.ifcGlobalIds![`wp:${back.project.id}`], 'oud-werkplan');
   assert.equal(back.ifcGlobalIds![`ws:${back.project.id}`], 'oud-schema');
   const document = documentOf(text);
@@ -1452,7 +1435,7 @@ test('ronde 4, blokkade 2: de projectkalender heeft één verwijzing; een tweede
   assert.ok(error.place.path !== undefined && error.place.field !== undefined, error.message);
 });
 
-test('ronde 4, blokkade 3: een gedeeld venster naast een werkelijk einde opent niet; dezelfde planning via de writer opent zoals in STEP', () => {
+test('ronde 4, blokkade 3: een gedeeld venster naast een werkelijk einde opent niet; dezelfde planning via de writer opent zoals in het document', () => {
   for (const endExclusive of ['2027-06-02', '2027-06-04']) {
     const error = readError(changedFixture((_document, [first]) => {
       Object.assign(first.attributes['openaec::planning::activity'], { endExclusive, completion: 0.5 });
@@ -1463,9 +1446,9 @@ test('ronde 4, blokkade 3: een gedeeld venster naast een werkelijk einde opent n
   }
   const input = withTime(appPlan(), 'binnen-een-dag', { actualStart: '2027-06-01T07:00', actualFinish: '2027-06-07T16:00', completion: 0.5 });
   const back = readIfcx(encode(writeIfcx(input, CLOCK)));
-  assertAsStep(back, input);
+  assertAsDocument(back, input);
   const task = back.tasks.find(item => item.id === 'binnen-een-dag')!;
-  assert.equal(task.time.completion, 1);
+  assert.equal(task.time.completion, 0.5);
   assert.equal(task.time.actualFinish, '2027-06-07T16:00');
 });
 
@@ -1483,7 +1466,7 @@ test('ronde 4, blokkade 4: een gedeeld percentage naast een precieze lag in dage
   const plan = appPlan();
   const input = { ...plan, sequences: plan.sequences.map((sequence, index) => index === 0 ? { ...sequence, lagDays: 8, lagPercent: 25 } : sequence) };
   const back = readIfcx(encode(writeIfcx(input, CLOCK)));
-  assertAsStep(back, input);
+  assertAsDocument(back, input);
   assert.equal(back.sequences[0].lagPercent, 25);
   assert.equal(back.sequences[0].lagDays, 0);
 });
@@ -1500,39 +1483,37 @@ test('ronde 5, blokkade 2: acht dagen naast 25 % lag kan de precieze kant niet m
   assert.deepEqual(error.place, { path: entry.path, attribute: 'openaec::ops::sequence', field: 'lagDays' });
 });
 
-test('ronde 4, blokkade 5: lege vroege en late datums en de uurmaat komen terug zoals STEP ze bij openen invult', () => {
+test('ronde 4, blokkade 5: lege vroege en late datums en de uurmaat komen terug zoals het document ze heeft', () => {
   const empty = withTime(appPlan(), 'binnen-een-dag', { earlyStart: '', earlyFinish: '', lateStart: '', lateFinish: '' });
   const back = readIfcx(encode(writeIfcx(empty, CLOCK)));
-  assertAsStep(back, empty);
+  assertAsDocument(back, empty);
   const task = back.tasks.find(item => item.id === 'binnen-een-dag')!;
-  assert.ok(task.time.earlyStart !== '' && task.time.lateFinish !== '', 'STEP vult ze in');
+  assert.deepEqual([task.time.earlyStart, task.time.lateFinish], ['', ''], 'leeg blijft leeg');
   const hours = withTime(appPlan(), 'binnen-een-dag', { durationMinutes: 480, scheduleDuration: 480 / 540, remainingMinutes: 360, remainingTime: 360 / 540 });
-  assertAsStep(readIfcx(encode(writeIfcx(hours, CLOCK))), hours);
+  assertAsDocument(readIfcx(encode(writeIfcx(hours, CLOCK))), hours);
 });
 
-test('ronde 4, blokkade 6: onbekende leden van werkblokken laat STEP vallen en IFCX ook (besluit 3 van Trias)', () => {
+test('ronde 4, blokkade 6: onbekende leden van werkblokken laat IFCX vallen (besluit 3 van Trias)', () => {
   const plan = datePlan();
   const week = weekBands([{ start: 420, end: 960 }]);
   const workTime = { nieuw: true, byWeekday: { ...week.byWeekday, 1: [{ start: 420, end: 960, nieuweInformatie: 'waarde' }] } };
   const extra = { ...structuredClone(plan.calendar), id: 'bibliotheek', name: 'Bibliotheek', workTime };
   const input = { ...plan, calendar: { ...plan.calendar, workTime }, resourceCalendars: [extra] } as unknown as WriteIFCInput;
+  const known = { ...plan, calendar: { ...plan.calendar, workTime: week }, resourceCalendars: [{ ...extra, workTime: week }] } as unknown as WriteIFCInput;
   const back = readIfcx(encode(writeIfcx(input, CLOCK)));
-  assertAsStep(back, input);
+  assertAsDocument(back, known);
   assert.ok(!JSON.stringify(back).includes('nieuweInformatie'));
 });
 
-test('ronde 5, blokkade 1 en R6: de lezer geeft de planning na de laadgrens zoals STEP, voor de D7-mijlpaal, een letterlijke kalender en een oude planning', () => {
+test('ronde 5, blokkade 1 en R6: de lezer geeft de planning na de laadgrens, voor de D7-mijlpaal, een letterlijke kalender en een oude planning', () => {
   const cases: readonly [string, WriteIFCInput, (planning: IfcxImportResult) => unknown, unknown][] = [
     ['de D7-mijlpaal', d7Plan(), planning => [planning.tasks[0].time.earlyStart, planning.tasks[0].time.earlyFinish], ['2026-06-01T16:00', '2026-06-01T16:00']],
     ['de letterlijke kalender', literalPlan(), planning => planning.ifcLiteralCalendarIds, ['cal-default']],
-    ['de oude planning', pendingPlan(), planning => [planning.minuteModelPending, planning.tasks[0].time.scheduleStart], [true, '2026-06-01T07:00']],
+    ['de oude planning', pendingPlan(), planning => [planning.minuteModelPending, planning.tasks[0].time.scheduleStart], [true, '2026-06-01']],
   ];
   for (const [name, input, pick, expected] of cases) {
-    const step = openedAsStep(input);
     const own = readIfcx(encode(writeIfcx(input, CLOCK)));
-    assert.deepEqual(plain(pick(step)), expected, `${name}: STEP`);
-    assert.deepEqual(plain(pick(own)), expected, `${name}: IFCX`);
-    assert.deepEqual(stepToIfcxDifferences(step, own), [], `${name}: de hele planning`);
+    assert.deepEqual(plain(pick(own)), expected, name);
   }
   const d7 = documentOf(writeIfcx(d7Plan(), CLOCK));
   assert.ok(!('atDayEnd' in entryWith(d7, 'openaec::ops::task').attributes['openaec::ops::task']), 'de mijlpaal staat op haar moment; de hint gaat niet mee');
@@ -1548,7 +1529,7 @@ test('R0: twee bibliotheekrijen met het id van de projectkalender weigert de wri
   assert.equal(refusal.code, 'inconsistent');
   assert.deepEqual(refusal.fields, ['calendar.id']);
   assert.match(refusal.message, new RegExp(`Twee kalenders in de bibliotheek hebben het id ${row.id}`));
-  assertAsStep(readIfcx(encode(writeIfcx(plan, CLOCK))), plan);
+  assertAsDocument(readIfcx(encode(writeIfcx(plan, CLOCK))), plan);
 });
 
 type Document = ReturnType<typeof documentOf>;
@@ -1559,7 +1540,7 @@ function r4Plans(): WriteIFCInput[] {
 }
 
 
-test('R6, deel 1, deel 2 en de tweede opslag voor de bestanden: readIfcx(writeIfcx(x)) is de eerste STEP-lezing na de laadgrens, het bestand is de projectie van wat de lezer teruggeeft, en een tweede opslag doet wat STEP doet', () => {
+test('R6, deel 1, deel 2 en de tweede opslag voor de bestanden: readIfcx(writeIfcx(x)) is de planning van het document, het bestand is de projectie van wat de lezer teruggeeft, en een tweede opslag geeft hetzelfde bestand', () => {
   const wrong: string[] = [];
   const inputs: [string, WriteIFCInput][] = [
     ...[...fullExamples].flatMap(([name, full]) => [[name, kernOf(full)], [`${name} via de app`, saveInputViaApp(kernOf(full))]] as [string, WriteIFCInput][]),
@@ -1570,7 +1551,7 @@ test('R6, deel 1, deel 2 en de tweede opslag voor de bestanden: readIfcx(writeIf
   for (const [name, input] of inputs) {
     const text = attempt(() => writeIfcx(input, CLOCK));
     if (!text.ok) {
-      if (text.error instanceof IfcxWriteRefusedError && text.error.code === 'self-check') wrong.push(`${name}: de schrijver weigert zijn eigen uitvoer: ${text.error.message.slice(0, 200)}`);
+      if (!(text.error instanceof IfcxWriteRefusedError)) wrong.push(`${name}: ${String(text.error).slice(0, 200)}`);
       continue;
     }
     written++;
@@ -1578,7 +1559,7 @@ test('R6, deel 1, deel 2 en de tweede opslag voor de bestanden: readIfcx(writeIf
   }
   assert.deepEqual(wrong, []);
   assert.ok(written >= 30, `${written} bestanden`);
-  console.log(`   ${written} geschreven bestanden; elk geeft de eerste STEP-lezing na de laadgrens, is byte voor byte de projectie van wat de lezer teruggeeft, en de tweede opslag geeft de tweede STEP-lezing na de laadgrens`);
+  console.log(`   ${written} geschreven bestanden; elk geeft de planning van het document, is byte voor byte de projectie van wat de lezer teruggeeft, en de tweede opslag geeft hetzelfde bestand`);
 });
 
 function kindsPlan(pending: boolean): WriteIFCInput {
@@ -1611,10 +1592,7 @@ const BREAK_FORMS: readonly (readonly [string, number | undefined, number | unde
   ['een begin met een fractie', 720.25, 30], ['een duur met een fractie', 720, 30.5], ['alleen een begin', 600, undefined], ['alleen een duur', undefined, 30],
 ];
 
-test('2352: IFCX volgt STEP bij een pauze in elke vorm: de eerste opslag geeft de eerste STEP-lezing, de tweede opslag de tweede, ook waar STEP de pauze dan verliest', () => {
-  const breakOf = (model: ImportResult) => [model.calendar, ...(model.resourceCalendars ?? [])]
-    .filter(calendar => calendar.simpleBreakStartMinute !== undefined || calendar.simpleBreakDurationMinutes !== undefined)
-    .map(calendar => `${calendar.id} ${calendar.simpleBreakStartMinute ?? '-'}/${calendar.simpleBreakDurationMinutes ?? '-'}`);
+test('2352: een pauze in elke vorm komt heen en terug zoals in het document, ook na een tweede opslag', () => {
   const onCalendar = (calendar: WriteIFCInput['calendar'], start: number | undefined, duration: number | undefined) => {
     const { simpleBreakStartMinute, simpleBreakDurationMinutes, ...rest } = calendar;
     return { ...rest, ...(start !== undefined ? { simpleBreakStartMinute: start } : {}), ...(duration !== undefined ? { simpleBreakDurationMinutes: duration } : {}) };
@@ -1630,14 +1608,13 @@ test('2352: IFCX volgt STEP bij een pauze in elke vorm: de eerste opslag geeft d
       return { ...plan, calendar, resourceCalendars: (plan.resourceCalendars ?? []).map(other => (other.id === calendar.id ? calendar : other)) };
     }],
   ];
-  const wrong: string[] = [], lost: string[] = [], refused: string[] = [];
+  const wrong: string[] = [], refused: string[] = [];
   let written = 0;
   for (const [where, planWith] of plans) {
     for (const pending of [false, true]) {
       for (const [form, start, duration] of BREAK_FORMS) {
         const name = `${where}, ${pending ? 'vóór het minutenmodel' : 'minutenmodel'}, ${form}`;
         const input = { ...planWith(start, duration), minuteModelPending: pending };
-        const step = attempt(() => stepRoundtrip(input));
         const text = attempt(() => writeIfcx(input, CLOCK));
         if (!text.ok) {
           const { error } = text;
@@ -1646,26 +1623,14 @@ test('2352: IFCX volgt STEP bij een pauze in elke vorm: de eerste opslag geeft d
           } else wrong.push(`${name}: ${String(error).slice(0, 200)}`);
           continue;
         }
-        if (!step.ok) { wrong.push(`${name}: STEP weigert, IFCX schrijft`); continue; }
         written++;
         wrong.push(...publicRouteProblems(name, input, text.value));
-        const first = openedAsStep(input), second = openedAsStep(first);
-        assert.deepEqual(breakOf(readIfcx(encode(text.value))), breakOf(first), `${name}: de eerste opslag`);
-        assert.deepEqual(breakOf(readIfcx(encode(writeIfcx(readIfcx(encode(text.value)), CLOCK)))), breakOf(second), `${name}: de tweede opslag`);
-        const calendarsOf = (model: ImportResult) => plain([model.calendar, ...(model.resourceCalendars ?? [])]);
-        if (!isDeepStrictEqual(calendarsOf(first), calendarsOf(second))) {
-          lost.push(`${name}: ${breakOf(first).join(', ') || 'geen pauze'} → ${breakOf(second).join(', ') || 'geen pauze'}`);
-        }
       }
     }
   }
   for (const line of wrong.slice(0, 30)) console.error(`   ${line}`);
   assert.deepEqual(wrong, []);
-  const lostForm = (form: string) => lost.some(line => line.includes(`, ${form}: `));
-  assert.ok(lostForm('vóór de werktijd') && lostForm('precies op het begin van de werktijd'), 'STEP verandert deze vormen bij een tweede opslag; IFCX volgt');
-  assert.ok(!lostForm('binnen de werktijd') && !lostForm('tot het einde van de werktijd') && !lostForm('alleen een begin') && !lostForm('alleen een duur'));
-  console.log(`   ${written} geschreven; STEP en IFCX veranderen bij een tweede opslag (${lost.length}):`);
-  for (const line of lost) console.log(`     ${line}`);
+  console.log(`   ${written} geschreven`);
   console.log(`   de vormtoets weigert (${refused.length}): ${refused.join('; ') || 'niets'}`);
 });
 
@@ -1682,10 +1647,8 @@ function startedDayTask(pending: boolean, hoursPerDay: number): WriteIFCInput {
   };
 }
 
-test('ronde 8, het geval van Sol: een gestarte dagtaak zonder vastgelegde restduur slaat op als de eerste STEP-lezing, op beide publieke ingangen, vóór en ná het minutenmodel, met 8, 8½, 9 en 9½ nominale uren', () => {
+test('ronde 8, het geval van Sol: een gestarte dagtaak zonder vastgelegde restduur komt heen en terug zoals in het document, vóór en ná het minutenmodel, met 8, 8½, 9 en 9½ nominale uren', () => {
   const wrong: string[] = [];
-  const shown = (model: ImportResult) => `rest ${model.tasks[0].time.remainingTime}, letterlijk ${JSON.stringify(model.ifcLiteralCalendarIds ?? [])}, ${model.calendar.hoursPerDay} uur${model.calendar.workTime ? ', met werktijd' : ''}`;
-  const seconds = new Map<string, IfcxImportResult>();
   for (const pending of [false, true]) {
     for (const hours of NOMINAL_HOURS) {
       const name = `${pending ? 'vóór' : 'ná'} het minutenmodel, ${hours} nominale uren`;
@@ -1694,15 +1657,8 @@ test('ronde 8, het geval van Sol: een gestarte dagtaak zonder vastgelegde restdu
       const text = attempt(() => writeIfcx(input, CLOCK));
       if (!text.ok) { wrong.push(`${name}: writeIfcx weigert: ${String(text.error).slice(0, 240)}`); continue; }
       const back = readIfcx(encode(text.value));
-      const first = openedAsStep(input);
-      assert.equal(first.tasks[0].time.remainingTime, 0.75, `${name}: de eerste STEP-lezing leidt de restduur af`);
-      assert.equal(first.ifcLiteralCalendarIds, undefined, `${name}: de eerste STEP-lezing kiest geen letterlijke kalender`);
-      assert.deepEqual(stepToIfcxDifferences(first, back), [], `${name}: readIfcx(writeIfcx(x)) is de eerste STEP-lezing na de laadgrens`);
       assert.equal(back.calendar.hoursPerDay, hours, name);
       wrong.push(...publicRouteProblems(name, input, text.value));
-      const second = openedAsStep(first);
-      seconds.set(name, second);
-      console.log(`     ${name}: eerste opslag ${shown(back)}; tweede opslag ${shown(readIfcx(encode(writeIfcx(back, CLOCK))))}`);
     }
   }
   const plan = saveInputViaApp(datePlan());
@@ -1711,11 +1667,6 @@ test('ronde 8, het geval van Sol: een gestarte dagtaak zonder vastgelegde restdu
   wrong.push(...publicRouteProblems('de datumplanning op een kalender met 9½ nominale uren', nineAndHalf, writeIfcx(nineAndHalf, CLOCK)));
   for (const line of wrong.slice(0, 30)) console.error(`   ${line}`);
   assert.deepEqual(wrong, []);
-  const sol = seconds.get('ná het minutenmodel, 8.5 nominale uren')!;
-  assert.deepEqual(sol.ifcLiteralCalendarIds, ['cal-default'], 'de tweede opslag kiest de letterlijke kalender, zoals STEP op main');
-  const nine = seconds.get('ná het minutenmodel, 9.5 nominale uren')!;
-  assert.equal(nine.calendar.hoursPerDay, 9, 'de tweede opslag maakt van 9½ nominale uren 9, zoals STEP op main');
-  assert.ok(nine.calendar.workTime, 'en geeft de kalender een werktijd');
 });
 
 test('vervolg ronde 8: een UTF-8-BOM op offset 0 opent niet, want de eigen schrijver schrijft haar niet', () => {
@@ -1733,23 +1684,6 @@ test('vervolg ronde 8: een UTF-8-BOM op offset 0 opent niet, want de eigen schri
 
 const COMPUTED_SLOTS: readonly WithheldTaskTimeField[] = ['earlyStart', 'earlyFinish', 'lateStart', 'lateFinish', 'totalFloat', 'freeFloat', 'isCritical'];
 
-function openedInTheApp(parsed: ImportResult): Record<string, unknown> {
-  const loaded = payloadFromImport(structuredClone(parsed), null);
-  const computed = prepareLoadedPayload(loaded, { recompute: true });
-  const transition = minuteModelTransition(loaded, computed, captureRecordedDates(loaded.tasks, parsed.recordedFields, parsed.recordedTimes));
-  const { before } = transition;
-  const grid = recordedGridBinding(before.recordedDates ?? null, before.datesAsRecorded === true);
-  const exported = unrecordedExportGate(before.recordedDates ?? null, before.datesAsRecorded === true);
-  const withheld = buildWriteIFCInput(before, 'planOnly').withheldTaskTimeFields;
-  return plain({
-    recordedFields: parsed.recordedFields, shifted: transition.shifted,
-    afterUndo: before.tasks.map(task => ({
-      id: task.id, recorded: before.recordedDates?.times[task.id], grid: grid.recordedUnrecordedAxes?.(task) ?? [],
-      export: exported?.(task) ?? [], withheld: withheld?.[task.id] ?? [],
-    })),
-  }) as Record<string, unknown>;
-}
-
 function sundayPlan(): WriteIFCInput {
   const plan = kindsPlan(true);
   const sunday = (value: string) => (value ? `2027-06-06${value.slice(10)}` : value);
@@ -1758,22 +1692,15 @@ function sundayPlan(): WriteIFCInput {
     earlyFinish: sunday(task.time.earlyFinish), lateStart: sunday(task.time.lateStart), lateFinish: sunday(task.time.lateFinish) } })) };
 }
 
-test('recorded: dezelfde planning uit STEP en uit IFCX geopend geeft dezelfde ingevulde velden, en na Ongedaan maken van de minutenomzetting dezelfde tabel, exportselectie en achtergehouden velden', () => {
+test('recorded: elke taaksoort zonder elk vastgelegd tijdslot, vóór en ná het minutenmodel, komt terug met dezelfde ingevulde velden als het document', () => {
   const wrong: string[] = [];
   const compared = new Map<string, number>();
   let cases = 0;
   const compare = (name: string, input: WriteIFCInput, keys: readonly string[]) => {
-    const step = attempt(() => stepRoundtrip(input));
-    const ifcx = attempt(() => readIfcx(encode(writeIfcx(input, CLOCK))));
-    if (!step.ok || !ifcx.ok) {
-      if (step.ok !== ifcx.ok) wrong.push(`${name}: STEP ${step.ok ? 'opent' : 'weigert'}, IFCX ${ifcx.ok ? 'opent' : String(ifcx.error).slice(0, 160)}`);
-      return;
-    }
-    const expected = openedInTheApp(step.value), actual = openedInTheApp(ifcx.value);
-    if (!isDeepStrictEqual(actual, expected)) {
-      wrong.push(`${name}: ${selfCheckDifferences(expected as unknown as ImportResult, actual as unknown as ImportResult, 3).join('; ')}`);
-      return;
-    }
+    const text = attempt(() => writeIfcx(input, CLOCK));
+    if (!text.ok) { wrong.push(`${name}: ${String(text.error).slice(0, 160)}`); return; }
+    const problems = publicRouteProblems(name, input, text.value);
+    if (problems.length > 0) { wrong.push(...problems); return; }
     cases++;
     for (const key of keys) compared.set(key, (compared.get(key) ?? 0) + 1);
   };
@@ -1798,10 +1725,10 @@ test('recorded: dezelfde planning uit STEP en uit IFCX geopend geeft dezelfde in
   for (const line of wrong.slice(0, 30)) console.error(`   ${line}`);
   assert.deepEqual(wrong, []);
   assert.deepEqual(needed.filter(key => !compared.get(key)), [], 'elke taaksoort en elk tijdslot heeft een vergeleken geval');
-  console.log(`   ${cases} gevallen, elk uit STEP en uit IFCX geopend en vergeleken`);
+  console.log(`   ${cases} gevallen, elk heen en terug vergeleken met het document`);
 });
 
-test('R6, deel 1, deel 2 en de tweede opslag voor de datumvormen: ook als x niet canoniek is, opent readIfcx(writeIfcx(x)) als de eerste STEP-lezing na de laadgrens', () => {
+test('R6, deel 1, deel 2 en de tweede opslag voor de datumvormen: ook als x niet canoniek is, opent readIfcx(writeIfcx(x)) als de planning van het document', () => {
   const fields = TASK_TIME_FIELDS.filter(field => field.value === LOCAL_MOMENT_OR_EMPTY).map(field => field.key as keyof Task['time']);
   const accepted = new Map<string, number>();
   const wrong: string[] = [];
@@ -1810,7 +1737,7 @@ test('R6, deel 1, deel 2 en de tweede opslag voor de datumvormen: ook als x niet
     cases++;
     const text = attempt(() => writeIfcx(input, CLOCK));
     if (!text.ok) {
-      if (text.error instanceof IfcxWriteRefusedError && text.error.code === 'self-check') wrong.push(`${name}: de schrijver weigert zijn eigen uitvoer: ${text.error.message.slice(0, 200)}`);
+      if (!(text.error instanceof IfcxWriteRefusedError)) wrong.push(`${name}: ${String(text.error).slice(0, 200)}`);
       return;
     }
     written++;
@@ -1839,10 +1766,10 @@ test('R6, deel 1, deel 2 en de tweede opslag voor de datumvormen: ook als x niet
   for (const line of wrong.slice(0, 30)) console.error(`   ${line}`);
   assert.deepEqual(wrong, []);
   assert.deepEqual(needed.filter(key => !accepted.get(key)), [], 'elke taaksoort, elk tijdveld en elke vorm heeft een geschreven en geopend geval');
-  console.log(`   ${cases} gevallen, ${written} geschreven; elk geeft de eerste STEP-lezing na de laadgrens, is de projectie van wat de lezer teruggeeft, en de tweede opslag geeft de tweede STEP-lezing na de laadgrens`);
+  console.log(`   ${cases} gevallen, ${written} geschreven; elk geeft de planning van het document, is de projectie van wat de lezer teruggeeft, en de tweede opslag geeft hetzelfde bestand`);
 });
 
-test('ronde 6 en punt 8 onder R6: in een andere schrijfwijze opent geen van de gevallen; als precieze projectie opent elk, precies zoals het in het bestand staat, en een tweede opslag doet wat STEP doet', () => {
+test('ronde 6 en punt 8 onder R6: in een andere schrijfwijze opent geen van de gevallen; als precieze projectie opent elk, precies zoals het in het bestand staat, en een tweede opslag geeft hetzelfde bestand', () => {
   const plan = readIfcx(encode(writeIfcx(datePlan(), CLOCK)));
   const withTime = (change: (time: Task['time']) => Partial<Task['time']>, status?: Task['status']) => ({ ...plan, tasks: plan.tasks.map((task, index) => (index === 0
     ? { ...task, ...(status ? { status } : {}), time: { ...task.time, ...change(task.time) } } : task)) });
@@ -1864,7 +1791,7 @@ test('ronde 6 en punt 8 onder R6: in een andere schrijfwijze opent geen van de g
     assert.ok(back.ok, `${name}: ${back.ok ? '' : String(back.error)}`);
     assert.deepEqual(modelDifferences(odd, back.value), [], `${name}: de lezer geeft de planning zoals ze in het bestand staat`);
     assert.equal(projectionOf(back.value, CLOCK), exact, `${name}: deel 2`);
-    assert.deepEqual(stepToIfcxDifferences(openedAsStep(back.value), readIfcx(encode(writeIfcx(back.value, CLOCK)))), [], `${name}: de tweede opslag is wat STEP ervan maakt`);
+    assert.equal(writeIfcx(back.value, CLOCK), exact, `${name}: de tweede opslag`);
   }
   const minutes = documentOf(writeIfcx(datePlan(), CLOCK));
   const minutesEntry = entryWith(minutes, 'openaec::ops::task');
@@ -1881,7 +1808,7 @@ test('ronde 6 en punt 8 onder R6: in een andere schrijfwijze opent geen van de g
   const emptyGlobalIds = { ...empty, ifcGlobalIds: { 'proj:proj-datums': '', 'wp:proj-datums': '', 'task:handmatig': '', 'seq:r1': '' } };
   const withDerived = readIfcx(encode(writeIfcx(emptyGlobalIds, CLOCK)));
   assert.ok(Object.values(withDerived.ifcGlobalIds ?? {}).every(globalId => globalId !== ''), 'een lege GlobalId schrijft de schrijver als de afgeleide');
-  assertAsStep(withDerived, emptyGlobalIds);
+  assertAsDocument(withDerived, emptyGlobalIds);
 });
 
 test('een schrijfweigering om een waarde buiten haar domein noemt het object (vervolg ronde 6)', () => {
@@ -1936,12 +1863,14 @@ test('het gat vóór R4: R4 vergelijkt de bytes, dus een afgerond getal, een dub
   assert.equal(readOutcome(encode(later)) instanceof IfcxReadError, false, 'alleen een andere tijdstempel opent');
 });
 
-test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de schrijver; de lezer bereikt ze en de directe route niet, ook niet via een andere kernmodule; de STEP-route toetst zich met de publieke lezer', () => {
+test('R6: geen IFCX-module roept de STEP-schrijver of -lezer aan; de lezer bereikt de schrijver niet', () => {
   const dir = join(root, 'src/services/ifc/ifcx');
   const sources = new Map(readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.ts'))
     .map(name => [name, readFileSync(join(dir, name), 'utf8')] as const));
   const calls = (call: string) => [...sources].flatMap(([name, text]) => [...text.matchAll(new RegExp(`(?<!function )\\b${call}\\(`, 'g'))].map(() => name));
-  for (const call of ['writeIFCWithChoices', 'readIFC', 'documentDataFromImport', 'buildWriteIFCInput', 'stepPlanning', 'directPlanning', 'selfCheckedText']) assert.deepEqual([...new Set(calls(call))], ['ifcxWriter.ts'], call);
+  for (const [name, text] of sources) {
+    assert.doesNotMatch(text, /\bwriteIFC(WithChoices)?\(|\breadIFC\(|payloadFromImport|documentDataFromImport|buildWriteIFCInput|from '\.\.\/ifcReader'|from '@\/state\//, name);
+  }
   assert.deepEqual(calls('composeIfcxDocument'), ['ownFile.ts']);
   assert.deepEqual([...new Set(calls('ownFileFor'))].sort(), ['ifcxReader.ts', 'ifcxWriter.ts']);
   const importsOf = (file: string) => [...sources.get(file)!.matchAll(/from '(\.[^']+)'/g)].map(match => join(dirname(file), `${match[1]}.ts`));
@@ -1953,20 +1882,11 @@ test('R6: precies één plek roept de STEP-rondgang en de laadgrens aan, in de s
     reached.add(file);
     queue.push(...importsOf(file));
   }
-  assert.ok(reached.has('ownFile.ts') && reached.has('projection.ts') && !reached.has('ifcxWriter.ts') && !reached.has('directPlanning.ts'), [...reached].join(', '));
-  for (const file of reached) {
-    assert.doesNotMatch(sources.get(file)!, /\bwriteIFC(WithChoices)?\(|\breadIFC\(|payloadFromImport|documentDataFromImport|buildWriteIFCInput|from '\.\.\/ifcReader'|from '@\/state\//, file);
-  }
-  const reader = sources.get('ifcxReader.ts')!, writer = sources.get('ifcxWriter.ts')!;
+  assert.ok(reached.has('ownFile.ts') && reached.has('projection.ts') && !reached.has('ifcxWriter.ts') && !reached.has('filePlanning.ts'), [...reached].join(', '));
+  const reader = sources.get('ifcxReader.ts')!;
   assert.match(reader, /writerRefusal\(\(\) => ownFileFor\(read, new Date\(0\), 'deferred'\)\)/);
   assert.deepEqual(calls('assertOwnProjection'), ['ifcxReader.ts']);
   assert.match(reader, /if \(checked\) assertOwnProjection\(\s*text, document, read, legacyDocument, documentFields\.ifcSchemaUnconfirmed,/);
-  assert.match(writer, /return directText\(attempt\.direct, given, writtenAt\) \?\? stepText\(given, writtenAt, attempt\.view\);/);
-  assert.match(writer, /const \{ planning, literalCalendarIds \} = stepPlanningWithChoices\(given, view\);\n\s+return \{ content: selfCheckedText\(fileFrom\(given, planning\), writtenAt\), literalCalendarIds \};/);
-  assert.match(writer, /function selfCheckedText\([^)]*\): string \{\n\s+const text = serializeIfcx\(ownFileFor\(planning, writtenAt\)\.document\);/);
-  assert.match(writer, /reread = readIfcx\(new TextEncoder\(\)\.encode\(text\)\)/);
-  assert.match(writer, /selfCheckDifferences\(planning, reread\)/);
-  assert.doesNotMatch(writer, /readIfcxText/);
 });
 
 interface R4Place { readonly attribute: string; readonly steps: readonly string[]; readonly spec: IfcxValue; readonly optional: boolean }
@@ -2183,7 +2103,7 @@ const FIELD_TABLES: readonly [string, IfcxField<never, never>[]][] = [
   ['openaec::ops::task.time', TASK_TIME_FIELDS as unknown as IfcxField<never, never>[]],
 ];
 
-test('elk precies veld draagt iets: zonder dat veld weigert writeIfcx, in de zelfcontrole of de waardetoets (besluit 3, ronde 4 blokkade 6)', () => {
+test('elk precies veld draagt iets: zonder dat veld weigert writeIfcx, of de proef heen en terug ziet het verschil (besluit 3, ronde 4 blokkade 6)', () => {
   const plans = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans()];
   const written = plans.map(plan => documentOf(writeIfcx(plan, CLOCK)));
   const wrong: string[] = [];
@@ -2201,11 +2121,9 @@ test('elk precies veld draagt iets: zonder dat veld weigert writeIfcx, in de zel
       if (at < 0) { wrong.push(`${label}.${field.key}: geen proefplanning draagt het veld`); continue; }
       table.splice(index, 1);
       try {
-        const outcome = attempt(() => writeIfcx(plans[at], CLOCK));
+        const outcome = roundTrip(plans[at]);
         count++;
-        if (outcome.ok || !(outcome.error instanceof IfcxWriteRefusedError) || !['self-check', 'invalid'].includes(outcome.error.code)) {
-          wrong.push(`${label}.${field.key}: ${outcome.ok ? 'geschreven' : String(outcome.error).slice(0, 200)}`);
-        }
+        if ('problems' in outcome && outcome.problems.length === 0) wrong.push(`${label}.${field.key}: geschreven en gelijk teruggelezen`);
       } finally {
         table.splice(index, 0, field);
       }
@@ -2234,7 +2152,7 @@ test('contractweken blijven gekoppeld of vast na opnieuw openen, ook bij een ver
     assert.equal(back.project.showContractWeeks, settings.showContractWeeks);
     assert.equal(back.project.contractStartDate, settings.contractStartDate);
     assert.deepEqual([back.project.contact, back.project.logo], [settings.contact, settings.logo]);
-    assertAsStep(back, input);
+    assertAsDocument(back, input);
     const doc = documentOf(text);
     const metadata = entryWith(doc, 'openaec::ops::document').attributes['openaec::ops::document'];
     assert.equal(metadata.formatVersion, '1.5.0');
@@ -2256,7 +2174,7 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   assert.equal(entryWith(oldDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.0.0');
   assert.equal(entryWith(canadaDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
   assert.notDeepEqual(canadaDocument.schemas[calendarAttribute], oldDocument.schemas[calendarAttribute]);
-  assertAsStep(readIfcx(encode(text)), planning);
+  assertAsDocument(readIfcx(encode(text)), planning);
   assert.deepEqual(ifcxSchemaProblems(canadaDocument), []);
   for (const [document, schema] of [[canadaDocument, oldDocument], [oldDocument, canadaDocument]] as const) {
     const mismatched = { ...document, schemas: { ...document.schemas, [calendarAttribute]: schema.schemas[calendarAttribute] } };
@@ -2273,7 +2191,7 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   const resourceOnly = { ...datePlan(), resourceCalendars: [{ ...planning.calendar, id: 'cal-qc' }] };
   const resourceText = writeIfcx(resourceOnly, CLOCK);
   assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
-  assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
+  assertAsDocument(readIfcx(encode(resourceText)), resourceOnly);
 });
 
 test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kalender Mexicaanse generatieherkomst heeft', () => {
@@ -2290,7 +2208,7 @@ test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kale
   const mexicoDocument = documentOf(text);
   assert.equal(entryWith(mexicoDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
   assert.equal(ruleSetsOf(mexicoDocument), '"NL","CA","MX"');
-  assertAsStep(readIfcx(encode(text)), mexico);
+  assertAsDocument(readIfcx(encode(text)), mexico);
   assert.deepEqual(ifcxSchemaProblems(mexicoDocument), []);
 
   const canadaDocument = documentOf(writeIfcx({ ...datePlan(), calendar: generatedFor('CA', 'QC') }, CLOCK));
@@ -2304,7 +2222,7 @@ test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kale
   const resourceOnly = { ...datePlan(), resourceCalendars: [{ ...mexico.calendar, id: 'cal-mx' }] };
   const resourceText = writeIfcx(resourceOnly, CLOCK);
   assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
-  assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
+  assertAsDocument(readIfcx(encode(resourceText)), resourceOnly);
 });
 
 test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent het documentschema ze', () => {
@@ -2320,7 +2238,7 @@ test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent
     assert.deepEqual(ifcxSchemaProblems(styledDocument), []);
     const back = readIfcx(encode(text));
     assert.deepEqual([back.project.contact, back.project.logo], [styled.project.contact, styled.project.logo]);
-    assertAsStep(back, styled);
+    assertAsDocument(back, styled);
     const mismatched = { ...styledDocument, schemas: { ...styledDocument.schemas, [documentAttribute]: plainDocument.schemas[documentAttribute] } };
     assert.equal(readError(JSON.stringify(mismatched)).code, 'invalid');
     entryWith(styledDocument, documentAttribute).attributes[documentAttribute].formatVersion = '1.3.0';

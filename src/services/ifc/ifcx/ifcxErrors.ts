@@ -20,7 +20,7 @@ export class IfcxReadError extends Error {
   }
 }
 
-export type IfcxWriteRefusedCode = 'unsupported' | 'inconsistent' | 'invalid' | 'self-check';
+export type IfcxWriteRefusedCode = 'unsupported' | 'inconsistent' | 'invalid';
 
 export class IfcxWriteRefusedError extends Error {
   readonly code: IfcxWriteRefusedCode;

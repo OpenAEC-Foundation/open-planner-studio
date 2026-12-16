@@ -17,6 +17,7 @@ import { ASSIGNMENT_FIELDS, ASSIGNMENT_SHARED_FIELDS } from './fields/assignment
 import { BASELINE_FIELDS, BASELINE_SHARED_FIELDS } from './fields/baselineFields';
 import { ownSchemas } from './nodes';
 import { normalizeContact } from '@/utils/houseStyle';
+import { hasOwn } from '@/utils/guards';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
 import { taskWindow } from './dateProjection';
 import {
@@ -167,7 +168,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const source: TaskWriteSource = {
       task, path: taskPaths[index], span: taskWindow(task),
       derivesDays: hourDurationIsDerived(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)),
-      unrecorded: unrecordedOf(task, input.recordedFields?.[task.id]),
+      unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
       ...(parentPath !== undefined ? { parentPath } : {}),
       ...(calendarPath !== undefined ? { calendarPath } : {}),
       ...(place !== undefined ? { place } : {}),
