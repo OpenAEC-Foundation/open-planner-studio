@@ -18,8 +18,10 @@ Gebruik de officiële release via https://api.github.com/repos/OpenAEC-Foundatio
 
 Herlaad de koppeling en roep via deze client planner_get_planning_guide aan. Wijzig geen planning. Meld een mislukte aanroep als fout. Controleer bij succes data.connectionMode.
 - app betekent dat de desktopapp antwoordt. Noem de titel van het actieve document uit envelope.documentTitle.
-- headless betekent dat alleen de zelfstandige planner antwoordt. Noem de werkmap als je die kent. Vertel me dat ik voor het open plan in de desktopapp MCP › Bridge starten moet kiezen. Controleer daarna opnieuw.
+- headless betekent dat alleen de zelfstandige planner antwoordt. Noem de werkmap als je die kent.
 - Ontbreekt dit veld, meld dan dat toegang tot het open plan nog niet is bevestigd. Leid die toegang nooit af uit alleen een geslaagde aanroep of een documentnaam.
+
+Bij headless of een ontbrekend veld wil ik de verbinding met de desktopapp controleren. Vraag me om MCP › Bridge starten te kiezen als de bridge nog niet draait. Roep daarna de gids nog één keer aan. Bevestig toegang tot het open plan alleen als data.connectionMode gelijk is aan app.
 
 Vraag mij alleen om een noodzakelijke handeling die je zelf niet kunt uitvoeren, zoals toestemming of een herstart. Ondersteunt de client alleen HTTP, gebruik dan MCP › Verbinden › Zelf instellen of via HTTP verbinden › MCP (Streamable HTTP) en laat me de authenticatie rechtstreeks in de client instellen.
 ```

@@ -18,8 +18,10 @@ Use the official release via https://api.github.com/repos/OpenAEC-Foundation/ope
 
 Reload the connection and call planner_get_planning_guide through this client. Do not change any schedule. Report a failed call as an error. On success check data.connectionMode.
 - app means the desktop app answered. Report the active document title from envelope.documentTitle.
-- headless means only the standalone planner answered. Name the working folder if known. Tell me to choose MCP › Start bridge in the desktop app to access the open schedule. Check again afterwards.
+- headless means only the standalone planner answered. Name the working folder if known.
 - If the field is missing, report that access to the open schedule is unconfirmed. Never infer access from a successful call or a document title alone.
+
+If the mode is headless or the field is missing, ask me to choose MCP › Start bridge in the desktop app if the bridge is stopped. Then call the guide once more. Confirm access to the open schedule only if data.connectionMode is app.
 
 Ask me only for a necessary step you cannot perform yourself, such as approval or a restart. For HTTP-only clients use MCP › Connect › Set up manually or connect via HTTP › MCP (Streamable HTTP) and have me set up authentication directly in the client.
 ```

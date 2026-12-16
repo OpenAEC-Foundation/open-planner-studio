@@ -63,7 +63,9 @@ env = { OPS_MCP_ROOT = ${toml(root)} }`,
     }
     case 'claudeCode': {
       const windows = navigator.platform.startsWith('Win');
-      const quote = (path: string) => `'${path.replace(/'/g, windows ? "''" : "'\\''")}'`;
+      const quote = (path: string) => windows
+        ? `'${path.replace(/['\u2018-\u201b]/g, '$&$&')}'`
+        : `'${path.replace(/'/g, "'\\''")}'`;
       return {
         target: windows ? 'Claude Code CLI · PowerShell' : 'Claude Code CLI · Bash',
         config: `claude mcp add ${SERVER_KEY} --scope user -e ${quote('OPS_MCP_ROOT=' + root)} -- ${quote(command)} ${quote(script)}`,
