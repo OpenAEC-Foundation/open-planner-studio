@@ -7,7 +7,7 @@ const FIXTURE_HEADER = [
   'task_id', 'proj_id', 'clndr_id', 'task_code', 'task_name', 'task_type', 'duration_type',
   'status_code', 'target_drtn_hr_cnt', 'remain_drtn_hr_cnt', 'target_start_date', 'target_end_date',
   'early_start_date', 'early_end_date', 'late_start_date', 'late_end_date',
-  'total_float_hr_cnt', 'free_float_hr_cnt',
+  'total_float_hr_cnt', 'free_float_hr_cnt', 'cstr_type', 'cstr_date',
 ].join('\t');
 
 const XER_FIXTURE = [
@@ -20,8 +20,8 @@ const XER_FIXTURE = [
   '%R\tP1\tLaag3Browser\tC1\t2026-01-01\t2026-01-01',
   '%T\tTASK',
   `%F\t${FIXTURE_HEADER}`,
-  '%R\tT1\tP1\tC1\tA1\tDeviates\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-02\t2026-01-09\t2026-01-05\t2026-01-12\t2026-01-10\t2026-01-17\t40\t8',
-  '%R\tT3\tP1\tC1\tA3\tEarlyOnly\tTT_Task\tDT_FixedDUR\tTK_NotStart\t16\t16\t2026-03-01\t2026-03-03\t2026-03-01\t2026-03-03\t\t\t\t',
+  '%R\tT1\tP1\tC1\tA1\tDeviates\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-02\t2026-01-09\t2026-01-05\t2026-01-12\t2026-01-10\t2026-01-17\t40\t8\t\t',
+  '%R\tT3\tP1\tC1\tA3\tEarlyOnly\tTT_Task\tDT_FixedDUR\tTK_NotStart\t16\t16\t2026-03-01\t2026-03-03\t2026-03-01\t2026-03-03\t\t\t\t\tCS_MSOA\t2026-03-02',
   '%T\tTASKPRED',
   '%F\ttask_pred_id\ttask_id\tpred_task_id\tproj_id\tpred_proj_id\tpred_type\tlag_hr_cnt',
   '%R\tR1\tT3\tT1\tP1\tP1\tPR_FS\t0',

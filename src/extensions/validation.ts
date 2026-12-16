@@ -361,6 +361,7 @@ export function parseStoredExtension(
       id: id.value,
       manifest: manifest.value,
       mainCode: input.mainCode,
+      ...(typeof input.installationId === 'string' ? { installationId: input.installationId } : {}),
       enabled: input.enabled,
       ...(assets !== undefined ? { assets } : {}),
       legacyWarnings: [...manifest.warnings],

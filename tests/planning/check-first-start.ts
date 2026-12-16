@@ -118,6 +118,8 @@ async function main(): Promise<void> {
     statusAfterEnable?: ExtensionStatus;
     tutorialId?: string | null;
     listens?: boolean;
+    installedVersion?: string;
+    updateResult?: InstallOutcome;
   }
 
   function mock(o: MockOpts) {
@@ -134,6 +136,13 @@ async function main(): Promise<void> {
       install: async () => {
         log.push('install');
         const result = o.installResult ?? 'installed';
+        if (result === 'installed') status = o.statusAfterInstall ?? 'enabled';
+        return result;
+      },
+      installedVersion: () => (status === null ? null : o.installedVersion ?? '1.0.0'),
+      update: async () => {
+        log.push('update');
+        const result = o.updateResult ?? 'installed';
         if (result === 'installed') status = o.statusAfterInstall ?? 'enabled';
         return result;
       },
@@ -201,8 +210,32 @@ async function main(): Promise<void> {
   }
   {
     const m = mock({ status: 'error', entries: [ENTRY] });
-    eq('D11 foutstand → opnieuw uit de catalogus', await startFirstTutorial(m.deps), { kind: 'started' });
-    eq('D11 volgorde', m.log, ['fetch', 'install', 'settle', 'emit']);
+    eq('D11 foutstand, catalogus heeft dezelfde versie → geen herinstallatie, opnieuw activeren', await startFirstTutorial(m.deps), { kind: 'started' });
+    eq('D11 volgorde', m.log, ['fetch', 'enable', 'settle', 'emit']);
+  }
+  {
+    const m = mock({ status: 'error', entries: [ENTRY], installedVersion: '1.3.0' });
+    eq('D11a foutstand met een nieuwere geïnstalleerde versie → geen terugzetten naar de catalogus', await startFirstTutorial(m.deps), { kind: 'started' });
+    eq('D11a volgorde', m.log, ['fetch', 'enable', 'settle', 'emit']);
+  }
+  {
+    const m = mock({ status: 'error', entries: [{ ...ENTRY, version: '1.0.1' }] });
+    eq('D11b foutstand en een nieuwere catalogusversie → bijwerken via de updateroute', await startFirstTutorial(m.deps), { kind: 'started' });
+    eq('D11b volgorde', m.log, ['fetch', 'update', 'settle', 'emit']);
+  }
+  {
+    const m = mock({ status: 'error', entries: [{ ...ENTRY, version: '1.0.1', minAppVersion: '9999.1.0' }] });
+    eq('D11c nieuwere catalogusversie die een nieuwere app vraagt → niet bijwerken', await startFirstTutorial(m.deps), { kind: 'started' });
+    eq('D11c volgorde', m.log, ['fetch', 'enable', 'settle', 'emit']);
+  }
+  {
+    const m = mock({ status: 'error', entries: [{ ...ENTRY, version: '1.0.1' }], updateResult: 'declined' });
+    eq('D11d nieuwe permissies geweigerd → declined', await startFirstTutorial(m.deps), { kind: 'declined' });
+  }
+  {
+    const m = mock({ status: 'error', entries: [], catalogError: 'Failed to fetch', statusAfterEnable: 'error' });
+    eq('D11e foutstand en offline → opnieuw activeren, blijft fout → not-active', await startFirstTutorial(m.deps), { kind: 'unavailable', reason: 'not-active' });
+    eq('D11e geen installatie', m.log, ['fetch', 'enable', 'settle']);
   }
   {
     const m = mock({ status: 'enabled', listens: false });
@@ -269,6 +302,8 @@ async function main(): Promise<void> {
         await enableExtension(id, storage);
         return 'installed';
       },
+      installedVersion: x => useAppStore.getState().installedExtensions[x]?.manifest.version ?? null,
+      update: async () => 'failed',
       firstTutorialId: x => tutorialsInOrder(getRegisteredHelpArticles().filter(a => a.source === x))[0]?.id ?? null,
       emit: emitExtensionEvent,
       guideRunningFor: x => getGuideView()?.extensionId === x,
