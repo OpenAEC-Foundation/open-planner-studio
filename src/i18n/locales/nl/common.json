@@ -471,6 +471,7 @@
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
     "ifcMissingReference": "IFC-verwijzing ontbreekt: {{reference}}.",
+    "ifcStructureConflict": "Deze wijziging zou onleesbare gegevens in {{property}} overschrijven. Maak de wijziging aan de eigen velden of activiteitscodes ongedaan en sla opnieuw op.",
     "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd.",
     "importedTextFields": "Als tekstveld overgenomen — {{names}}",
     "mspdiTextLimit": "In MS Project XML passen {{limit}} eigen tekstvelden. Deze velden zijn weggelaten — {{names}}"

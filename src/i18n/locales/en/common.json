@@ -471,6 +471,7 @@
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
     "ifcMissingReference": "Missing IFC reference: {{reference}}.",
+    "ifcStructureConflict": "This change would overwrite unreadable data in {{property}}. Undo the change to custom fields or activity codes and save again.",
     "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed.",
     "importedTextFields": "Imported as text fields — {{names}}",
     "mspdiTextLimit": "MS Project XML has room for {{limit}} custom text fields. These fields were omitted — {{names}}"

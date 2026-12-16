@@ -1,5 +1,4 @@
 import { documentFields } from '../../documentVersion';
-import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import {
   fileIdentityFs, pickSaveTarget, saveNewBytesToRef, saveTargetRef, writeTargetReaders,
   type FileData, type FileFilter, type FileRef, type PickedSaveTarget, type RefuseBeforePlace, type SaveOutcome, type SaveTargetCheck,
@@ -23,7 +22,7 @@ import type { PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import {
   EXPORT_TARGET_OPEN_DOCUMENT_NOTICE, EXPORT_TARGET_OPEN_IN_TAB_NOTICE, EXPORT_TARGET_OWN_FILE_NOTICE,
   IFC_FOREIGN_MERGE_REFUSED_NOTICE, repairedMergeRefusedNotice, IFC_FOREIGN_TARGET_EXPORT_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE, IFC_UNREADABLE_TARGET_EXPORT_NOTICE,
-  exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, refusedWriteTarget,
+  exportTargetPermission, ifcFullWriteBlocked, ifcWriteBlockedNotice, ifcWriteErrorDetail, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
 import { unchangedSaveFields, type IFCWriteInput } from '../../ifcSaveInput';
@@ -96,15 +95,13 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
         : prepareIfcOutput(state, input, planOnly, worker));
     }
     catch (error) {
+      const detail = ifcWriteErrorDetail(error);
       if (error instanceof IfcWriteBlockedError) notify(ifcWriteBlockedNotice(state));
       else if (error instanceof MergeNeedsPhase2Error) {
         const source = state.ifcSource, records = source?.planningRepairRecords;
         notify(source && records?.length ? repairedMergeRefusedNotice(records, state.activeDocumentId, source.sha256) : IFC_FOREIGN_MERGE_REFUSED_NOTICE);
       }
-      else if (error instanceof IfcMissingReferenceError) notify({
-        severity: 'error', messageKey: 'notifications.saveFailed',
-        detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey },
-      });
+      else if (detail) notify({ severity: 'error', messageKey: 'notifications.saveFailed', ...detail });
       else if (error instanceof IfcxWriteRefusedError) notify(ifcxWriteRefusedNotice(error));
       else if (error instanceof IfcSaveWorkerError) {
         console.error('De opslagworker faalde:', error);

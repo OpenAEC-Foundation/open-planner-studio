@@ -21,6 +21,17 @@ import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { hasCommittedSourceCopy, requestSourceCopy, type SourceReference } from '@/services/recovery/recoverySourceCopyRequests';
 import { flushRecoveryNow } from '@/services/recovery/recoveryFlush';
 import type { NotifyInput } from './slices/types';
+import { IfcCarriedJsonConflictError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
+
+export function ifcWriteErrorDetail(error: unknown): Pick<NotifyInput, 'detailKey' | 'detailParams'> | undefined {
+  if (error instanceof IfcMissingReferenceError) {
+    return { detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey } };
+  }
+  if (error instanceof IfcCarriedJsonConflictError) {
+    return { detailKey: 'notifications.ifcStructureConflict', detailParams: { property: `${error.pset}.${error.property}` } };
+  }
+  return undefined;
+}
 
 /** De melding bij een geweigerde opslag: een weigering (eigenaarsbesluit 2026-10-17: rood, blijft staan tot het
  *  kruisje). Een herhaling telt op in dezelfde melding. */

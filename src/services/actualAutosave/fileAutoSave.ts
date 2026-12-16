@@ -19,7 +19,6 @@ import {
   type IfcOutputCompute,
 } from '@/state/prepareIfcOutput';
 import { isIfcxName } from '@/utils/filePath';
-import { IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { ifcxWriteRefusedNotice } from '@/state/ifcxGuard';
@@ -36,7 +35,7 @@ import { fingerprintPlaced, type StampOut } from '@/services/fileAccess/fileStam
 import { tightAnchorsIfSaved } from '@/state/dependentCandidates';
 import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, stillWrittenKnownTarget, verifiedKnownTarget, type KnownTargetState } from '@/state/knownTargetGuard';
 import {
-  ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
+  ifcFullWriteBlocked, ifcWriteBlockedNotice, ifcWriteErrorDetail, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured,
   IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
@@ -581,9 +580,7 @@ export function createFileAutoSaveController(deps: {
         severity: 'error',
         messageKey: error instanceof AutoSaveTargetUnavailableError
           ? 'notifications.autoSaveNotWritable' : 'notifications.autoSaveFailed',
-        ...(error instanceof IfcMissingReferenceError
-          ? { detailKey: 'notifications.ifcMissingReference', detailParams: { reference: error.referenceKey } }
-          : { detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message }),
+        ...(ifcWriteErrorDetail(error) ?? { detail: error instanceof AutoSaveTargetUnavailableError ? undefined : (error as Error).message }),
         dedupeKey: 'actual-autosave',
       });
     },

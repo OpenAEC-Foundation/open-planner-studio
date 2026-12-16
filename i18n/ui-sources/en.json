@@ -338,6 +338,7 @@
     "notifications.ifcRepairedTaskGlobalId": "3b314d3f6eda146f",
     "notifications.ifcRepairedTaskParent": "13f468ba0c08b489",
     "notifications.ifcMissingReference": "02a00bd27df99db1",
+    "notifications.ifcStructureConflict": "8cb12811f0c533f3",
     "notifications.externalOpenSourceUnread": "f7e15445c3bb548e",
     "notifications.importedTextFields": "77a19c5a38f94166",
     "notifications.mspdiTextLimit": "1c52539d76c54b93",
