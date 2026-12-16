@@ -49,21 +49,23 @@ export async function findIfcxModel(
       .map(handle => ({ kind: 'handle', handle }));
   }
   let firstCandidate: FileRef | undefined;
+  let opened: ProtectedPath['opened'];
   for (const ref of candidates) {
     if (plan?.kind === 'handle' && ref.kind === 'handle' &&
         (plan.handle === ref.handle || await sameEntry(plan.handle, ref.handle))) continue;
     firstCandidate ??= ref;
     try {
+      if (ref.kind === 'path') opened = identityFs?.stat(ref.path).catch(() => undefined);
       const bytes = ref.kind === 'handle' ? new Uint8Array(await (await ref.handle.getFile()).arrayBuffer()) : await readPath(ref.path);
       if (!bytes) continue;
       const { readIfcxModelSource } = await import('./ifcx/modelSource');
       const model = await readIfcxModelSource(bytes, references.elementLinks);
       if (model.sha256 !== source.sha256) continue;
-      bindIfcxModel(references, ref, model.elements, ref.kind === 'path' ? identityFs?.stat(ref.path) : undefined);
+      bindIfcxModel(references, ref, model.elements, opened);
       return;
     } catch {
       continue;
     }
   }
-  if (firstCandidate) bindIfcxModel(references, firstCandidate);
+  if (firstCandidate) bindIfcxModel(references, firstCandidate, undefined, opened);
 }

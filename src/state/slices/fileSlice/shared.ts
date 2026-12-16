@@ -7,8 +7,8 @@ import {
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent, removeRecentRef, sameRef } from '@/services/fileAccess/recentFiles';
-import { bindIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { addRecent, removeRecentRef } from '@/services/fileAccess/recentFiles';
+import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
@@ -147,17 +147,13 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
 
   const pickerEmptied = async (ref: FileRef) => {
     if (ref.kind !== 'handle' || !isIfcxName(ref.handle.name)) return;
-    const name = ref.handle.name;
-    for (const { id, payload } of get().getOpenDocumentPayloads()) {
-      const refs = payload.ifcxReferences;
-      const model = ifcxModelSession(refs);
-      if (!refs || !model?.ref || !await sameRef(model.ref, ref) || ifcxModelSession(refs) !== model) continue;
-      bindIfcxModel(refs, null);
-      get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: name },
-        sticky: true, dedupeKey: `ifcx-model-${id}`, replaceOnDedupe: true });
+    await forgetReplacedModel(get, ref.handle.name, ref.handle);
+    try {
+      const list = await removeRecentRef(ref, get().recentFiles);
+      set(s => { s.recentFiles = list; });
+    } finally {
+      announceModelWrite(ref.handle.name);
     }
-    const list = await removeRecentRef(ref, get().recentFiles);
-    set(s => { s.recentFiles = list; });
   };
 
   const afterPickerWrite = (outcome: SaveOutcome | null, format: string) => {
