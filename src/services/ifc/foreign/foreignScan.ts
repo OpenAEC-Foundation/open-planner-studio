@@ -110,8 +110,16 @@ function houseStyleChunks(index: StepIndex, cls: Classification): number[] {
     if (cls.classes[ref] === 4) chunks.add(ref);
     return ref;
   };
-  for (const object of [cls.selection.project, cls.selection.workPlan]) {
-    const history = follow(object, 1, 'IFCOWNERHISTORY');
+  const owners = [cls.selection.project, cls.selection.workPlan]
+    .map(object => follow(object, 1, 'IFCOWNERHISTORY')).filter(history => history >= 0);
+  if (!owners.length) {
+    for (let party = 0; party < index.count; party++) {
+      if (!index.isEntity(party) || index.type(party) !== 'IFCPERSONANDORGANIZATION') continue;
+      const org = follow(party, 1, 'IFCORGANIZATION');
+      if (org >= 0 && cls.classes[party] === 4) chunks.add(party);
+    }
+  }
+  for (const history of owners) {
     const party = follow(history, 0, 'IFCPERSONANDORGANIZATION');
     const org = follow(party, 1, 'IFCORGANIZATION');
     if (org < 0) continue;
