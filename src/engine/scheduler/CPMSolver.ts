@@ -1839,7 +1839,7 @@ export class CPMSolver {
       if (drivers && earlyFinish !== earlyFinishRaw && sfFinishFloorPredecessorId) {
         driver = { kind: 'relation', predecessorIds: [sfFinishFloorPredecessorId] };
       }
-      const tf = this.timephasedFinish(task, hardFinishPin, sfFinishFloor, timephasedFinishFloorIsDegenerateResnap);
+      const tf = this.timephasedFinish(task, earlyStart, hardFinishPin, sfFinishFloor, timephasedFinishFloorIsDegenerateResnap);
       if (tf) {
         earlyFinish = tf;
         driver = DRIVER.other;
@@ -2050,7 +2050,7 @@ export class CPMSolver {
   }
 
   private timephasedFinish(
-    task: Task, hardFinishPin: Date | null, sfFinishFloor: Date | null,
+    task: Task, earlyStart: Date, hardFinishPin: Date | null, sfFinishFloor: Date | null,
     finishFloorIsDegenerateResnap = false,
   ): Date | null {
     if (hardFinishPin) return null;
@@ -2065,7 +2065,10 @@ export class CPMSolver {
           const resEng = this.engineForCal(resCal);
           if (!resEng.isHourMode) continue;
           const walkMinutes = walk.workMinutes ?? durMin;
-          const { date: candidate, capped } = this.addMinutesChecked(resEng, parseInstant(walk.anchor), walkMinutes);
+          const followsTaskStart = walk.workMinutes === undefined && !task.timephasedStartAnchor
+            && walk.anchor === task.time.scheduleStart;
+          const walkStart = followsTaskStart ? earlyStart : parseInstant(walk.anchor);
+          const { date: candidate, capped } = this.addMinutesChecked(resEng, walkStart, walkMinutes);
           if (capped) {
             this.recordCappedTask(task, resEng);
             return null;
