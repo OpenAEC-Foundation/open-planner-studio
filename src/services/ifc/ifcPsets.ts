@@ -2,7 +2,7 @@ import type {
   Task, ConstraintType, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType, WorkRule,
   P6CompletePctType, P6DurationType, P6ActivityType,
 } from '@/types/task';
-import { isExistingYmd, isStrictIsoDateTime } from '@/utils/dateUtils';
+import { isExistingYmd, isStrictIsoDateTime, parseInstant } from '@/utils/dateUtils';
 import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
@@ -278,7 +278,9 @@ const IFC_DATE_FORM = /^(\d{4})-(\d{2})-(\d{2})$/;
 const IFC_DATE_TIME_FORM = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export function isTimephasedDate(value: unknown): value is string {
-  return typeof value === 'string' && isStrictIsoDateTime(value, { maxFractionDigits: 9, offsetColonOptional: true });
+  return typeof value === 'string'
+    && isStrictIsoDateTime(value, { maxFractionDigits: Infinity, offsetColonOptional: true, allowEndOfDay: true })
+    && Number.isFinite(parseInstant(value).getTime());
 }
 
 function isCalendarDate(m: RegExpExecArray): boolean {

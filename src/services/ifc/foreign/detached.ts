@@ -8,6 +8,8 @@ import type { OutLine } from './outLine';
 import { OWNED_BY_TABLE, type SourcePieceSlots } from './sourceSlots';
 import { sourceEntity, sourceSlotArgs } from './sourceSlotWrite';
 import { skipBlank, splitStepArgs } from './stepScanner';
+import { stepText } from '../stepLexical';
+import { isEmptyOwnValue } from './emptyOwnValues';
 
 import type { PieceTarget, DetachedPiece, DetachedObject, DetachedRelation, Detached } from './detachedTypes';
 export type { DetachedObject, Detached } from './detachedTypes';
@@ -182,7 +184,8 @@ export function adoptedReturn(component: AdoptedComponent, writer: AdoptedWriter
     const set = pieces.get(refOf(line.args[5])), setLine = set && pieceLine(set.bytes);
     if (!set || !setLine || setLine.type !== 'IFCPROPERTYSET' || (piece.at ?? key) !== key) return undefined;
     const name = setLine.args[2].trim();
-    const values = refList(setLine.args[4]).flatMap(m => { const p = pieces.get(m); return p ? [valueOf(p.bytes)] : []; }).sort().join('|');
+    const properties = refList(setLine.args[4]).flatMap(m => pieces.get(m) ?? []);
+    const values = properties.map(p => valueOf(p.bytes)).sort().join('|');
     const owners = refList(line.args[4]).map(ref => { const seed = piece.objects.get(ref); return seed === undefined ? undefined : writer.idOf(seed); });
     if (owners.some(o => o === undefined)) return undefined;
     for (const owner of owners as number[]) {
@@ -190,6 +193,10 @@ export function adoptedReturn(component: AdoptedComponent, writer: AdoptedWriter
         const pset = written(refOf(rel.args[5]));
         return pset && pset.type === 'IFCPROPERTYSET' && pset.args[2].trim() === name ? [{ rel, pset }] : [];
       });
+      if (found.length === 0 && properties.every(property => {
+        const prop = pieceLine(property.bytes);
+        return prop?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(stepText(name), stepText(prop.args[0]), prop.args);
+      })) continue;
       if (found.length !== 1) return undefined;
       const { rel, pset } = found[0], own = refList(pset.args[4]).flatMap(m => { const l = written(m); return l ? [l] : []; });
       if (refList(rel.args[4]).some(o => !owners.includes(o)) || own.map(l => `${l.type}(${l.args.join(',')})`).sort().join('|') !== values) return undefined;
@@ -209,6 +216,7 @@ interface WriterView {
   readonly lines: readonly OwnLine[];
   readonly idOf: (seed: string) => number | undefined;
   readonly scheduleSeed: string;
+  readonly returnedSet: (set: number, owner: number) => void;
   readonly tasks: readonly { readonly id: string; readonly parentId: string | null }[];
 }
 
@@ -216,7 +224,7 @@ export function withoutRestoredMembers(pieces: readonly RestorablePiece[], write
   const taken = new Map<string, number[]>(), banned = new Map<string, Set<number>>(), scheduled = new Set<string>();
   for (const piece of pieces) {
     const line = pieceLine(piece.bytes);
-    const roles = line && relArgs(line.type);
+    const roles = line && (line.type === DEFINES ? relationRoles(DEFINES) : relArgs(line.type));
     if (!line || !roles) continue;
     const relating = piece.targets.get(refOf(line.args[roles.relating]));
     const members = refList(line.args[roles.related]).flatMap(ref => {
@@ -224,6 +232,12 @@ export function withoutRestoredMembers(pieces: readonly RestorablePiece[], write
       return t && 'seed' in t ? [t.seed] : [];
     });
     if (!relating || members.length === 0) continue;
+    if (line.type === DEFINES && 'source' in relating) {
+      for (const seed of members) {
+        const owner = writer.idOf(seed);
+        if (owner !== undefined) writer.returnedSet(relating.source, owner);
+      }
+    }
     if ('seed' in relating) {
       const out = writer.idOf(relating.seed);
       if (out === undefined) continue;

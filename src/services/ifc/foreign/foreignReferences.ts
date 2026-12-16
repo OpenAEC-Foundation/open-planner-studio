@@ -28,7 +28,8 @@ interface Frame {
   refs: number[];
 }
 
-function entityReferences(bytes: Uint8Array, entityStart: number, end: number): EntityReferences {
+function entityReferences(bytes: Uint8Array, entityStart: number, end: number,
+  onArgument?: (at: number, frame: Frame) => void): EntityReferences {
   const single: number[] = [], lists: ListElement[][] = [], stack: Frame[] = [];
   const top = () => stack[stack.length - 1];
   const token = (from: number, to: number, ref = -1) => {
@@ -52,6 +53,7 @@ function entityReferences(bytes: Uint8Array, entityStart: number, end: number): 
     return isSpace(c) || c === COMMA || c === OPEN || c === CLOSE || c === QUOTE || c === HASH || stepCommentStar(bytes, k) >= 0;
   };
   let i = entityStart + 1;
+  let arg = 0;
   while (i < end && isDigit(bytes[i])) i++;
   i = skipBlank(bytes, i) + 1;
   let afterKeyword = false;
@@ -78,6 +80,7 @@ function entityReferences(bytes: Uint8Array, entityStart: number, end: number): 
       i++;
     } else if (c === COMMA) {
       const frame = top();
+      if (onArgument && stack.length === 1) onArgument(arg++, frame);
       if (frame) closeElement(frame);
       afterKeyword = false;
       i++;
@@ -136,6 +139,20 @@ export function pieceReferences(pieces: readonly { readonly id: number; readonly
 export function pieceRefs(bytes: Uint8Array): number[] {
   const { single, lists } = entityReferences(bytes, skipBlank(bytes, 0), bytes.length);
   return [...single, ...lists.flatMap(elements => elements.filter(e => e.ref >= 0).map(e => e.ref))];
+}
+
+export function withOwnerHistory(bytes: Uint8Array, owner: number): Uint8Array | undefined {
+  let result: Uint8Array | undefined;
+  entityReferences(bytes, skipBlank(bytes, 0), bytes.length, (at, { start, end, tokens, refs }) => {
+    if (at !== 1 || tokens !== 1 || refs[0] === owner) return;
+    if (refs.length === 0 && (bytes[start] !== 36 || end !== start + 1)) return;
+    const ref = new TextEncoder().encode(`#${owner}`);
+    result = new Uint8Array(bytes.length + ref.length - (end - start));
+    result.set(bytes.subarray(0, start));
+    result.set(ref, start);
+    result.set(bytes.subarray(end), start + ref.length);
+  });
+  return result;
 }
 
 export function renumberedPiece(bytes: Uint8Array, id: number, refOf: (ref: number) => number): Uint8Array {
