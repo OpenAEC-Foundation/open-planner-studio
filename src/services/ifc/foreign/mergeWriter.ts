@@ -96,7 +96,7 @@ import {
   type OwnLine,
 } from './ownLine';
 import { applyForeignRule, emptyForeignReferences, goneStepIds, NOTHING_GONE, type ForeignChange, type ForeignReferences, type ForeignRuleOutcome } from './changeList';
-import { foreignChangeList, foreignReferences, withoutReferences } from './foreignReferences';
+import { foreignChangeList, foreignReferences, withOwnerHistory, withoutReferences } from './foreignReferences';
 import {
   SECOND_FORMS, indexView, linesView, ownGroupMembers, ownGroupTrees, restoredOwnGroupDifference, restoredOwnSlots, type RestoredOwnSlots,
 } from './ownGroups';
@@ -134,7 +134,7 @@ function dropReleased(lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLi
 }
 
 function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lines: OwnLine[], byId: Map<number, OwnLine>, owner: number | undefined,
-  sourceOf: ReadonlyMap<number, number>, emit: ReadonlySet<number>): void {
+  sourceOf: ReadonlyMap<number, number>, emit: ReadonlySet<number>, adoptedOwner?: number): void {
   const carried = new Set(ids.carriedHistories ?? []);
   if (carried.size === 0) return;
   const duplicate = ids.appDuplicate;
@@ -159,7 +159,7 @@ function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lin
     args[1] = `#${index.id(index.refAt(s, 1))}`;
     setArgs(line, args);
   }
-  dropReleased(lines, byId, [owner], ids.reserved);
+  if (owner !== adoptedOwner) dropReleased(lines, byId, [owner], ids.reserved);
 }
 
 function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: ReadonlyMap<number, OwnLine>, owner: number,
@@ -202,7 +202,7 @@ function shareChainRecords(index: StepIndex, lines: readonly OwnLine[], byId: Re
 }
 
 function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[], sourceOf: ReadonlyMap<number, number>,
-  isP: (c: number) => boolean): Set<number> {
+  isP: (c: number) => boolean, restored?: ReadonlySet<number>): Set<number> {
   const carried = new Set(ids.carriedHistories ?? []);
   const chain = new Set(ids.historyChain ?? []);
   const kept = new Set<number>();
@@ -212,6 +212,7 @@ function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[]
     if (s !== undefined && carried.has(index.refAt(s, 1))) kept.add(index.refAt(s, 1));
   }
   for (const history of carried) {
+    if (restored?.has(Number(index.id(history)))) kept.add(history);
     for (let k = index.inStart(history); k < index.inEnd(history); k++) if (!isP(index.inSource(k))) kept.add(history);
   }
   const emit = new Set<number>();
@@ -1105,10 +1106,13 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           if (members.length > 0) {
             if (own) {
               const args = [...own.pset.args];
-              args[4] = formatRefs([...refList(args[4]), ...members]);
+              args[4] = formatRefs([...new Set([...refList(args[4]), ...members])]);
               setArgs(own.pset, args);
             } else {
-              extraPsets.set(`${sid(owner)}|${name}`, { owner: sid(owner), pset, rel: -1, members });
+              const key = `${sid(owner)}|${name}`;
+              const pending = extraPsets.get(key);
+              if (pending) pending.members = [...new Set([...pending.members, ...members])];
+              else extraPsets.set(key, { owner: sid(owner), pset, rel: -1, members });
             }
           }
           continue;
@@ -1311,17 +1315,20 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   for (const a of pending) caseAt(...a);
   const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes);
   const adopted = adoptedRelations(index, cls, ruleOut, ids.pinnedPsets, built.idMap, built.byId, built.carriedPinned, built.releasedPinned, built.extraPsets);
+  const planHistory = cls.selection.workPlan < 0 ? -1 : index.refAt(cls.selection.workPlan, 1);
+  const adoptedOwner = ids.carriedHistories?.includes(planHistory) && hasOwnOrigin(index, cls.selection.workPlan)
+    ? sid(planHistory) : built.owner;
   for (const id of adopted) {
     const set = index.refAt(index.chunkOf(String(id)), 5), line = set >= 0 ? built.byId.get(sid(set)) : undefined;
-    if (!line || !built.carriedPinned.has(sid(set)) || built.owner === undefined || !hasOwnOrigin(index, set)) continue;
-    setArgs(line, [line.args[0], `#${built.owner}`, ...line.args.slice(2)]);
+    if (!line || !built.carriedPinned.has(sid(set)) || adoptedOwner === undefined || !hasOwnOrigin(index, set)) continue;
+    setArgs(line, [line.args[0], `#${adoptedOwner}`, ...line.args.slice(2)]);
   }
-  const changes = withAdoptedHistory(index, source.bytes, foreignChangeList(ruleOut, index, source.bytes), adopted, built.owner, isP);
+  const changes = withAdoptedHistory(index, source.bytes, foreignChangeList(ruleOut, index, source.bytes), adopted, adoptedOwner, isP);
   const pieceEdits = editedPieces(index, changes);
   const domain = form.input;
   const { lines, byId, keptHeads, owner, taskIds, objects } = built;
   const writerIds = writerStepIds(input, built.idMap);
-  const sourceView = sourceViewOf(source, index, cls, rule.dropped);
+  const sourceView = sourceViewOf(source, index, cls, rule.dropped, new Set(ids.carriedHistories?.map(sid)));
   const deadopted = new Set<number>();
   const returning = restorablePieces(source.detached, seed => writerIds[seed], sourceView, component => {
     const drop = adoptedReturn(component, { lines, byId, idOf: seed => writerIds[seed] });
@@ -1398,9 +1405,10 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   };
   if (ids.carriedHistories !== undefined) {
     const sources = pairedSources(lossInput);
-    const emit1 = emittedChain(index, ids, lines, sources.o1, isP);
+    const restored = new Set(returning.flatMap(piece => [...piece.targets.values()].flatMap(t => 'source' in t ? [t.source] : [])));
+    const emit1 = emittedChain(index, ids, lines, sources.o1, isP, restored);
     const emit0 = emittedChain(index, ids, built0.lines, sources.o0, isP);
-    carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, emit1);
+    carryHistory(index, source.bytes, ids, lines, byId, owner, sources.o1, emit1, adopted.size ? adoptedOwner : undefined);
     carryHistory(index, source.bytes, ids, built0.lines, built0.byId, built0.owner, sources.o0, emit0);
     const all = new Set([...emit0, ...emit1]);
     lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop),
@@ -1546,7 +1554,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     observe?.(own);
     const actual = await checkedBytes(assembled, input, source, index, cls, source.opened ?? pristine, probe, own, written);
     const writerLines = new Set(outLines.map(line => line.id));
-    const keptHistory = new Set([...keptRecordedHistory(index, cls, actual.index, actual.classification),
+    const keptHistory = new Set([...keptRecordedHistory(index, cls, actual.index, actual.classification, written),
       ...releasedPinnedSets(index, cls, actual.index, actual.classification)].map(c => Number(actual.index.id(c))));
     const adoptedWith = new Set([...adopted, ...[...adoptedPieces(index, cls, actual.index, actual.classification, adopted)]
       .map(c => Number(actual.index.id(c)))]);
@@ -1597,10 +1605,10 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   }
 }
 
-function sourceViewOf(source: IfcSource, index: StepIndex, cls: Classification, dropped: ReadonlySet<number>): SourceView {
+function sourceViewOf(source: IfcSource, index: StepIndex, cls: Classification, dropped: ReadonlySet<number>, histories: ReadonlySet<number>): SourceView {
   const foreignChunk = (id: number) => { const c = index.chunkOf(String(id)); return c >= 0 && cls.classes[c] !== 1 ? c : -1; };
   return {
-    kept: id => foreignChunk(id) >= 0 && !dropped.has(id),
+    kept: id => (foreignChunk(id) >= 0 || histories.has(id)) && !dropped.has(id),
     own: id => { const c = index.chunkOf(String(id)); return c >= 0 && cls.classes[c] === 1; },
     ownBytes: id => { const c = index.chunkOf(String(id)); return c >= 0 && cls.classes[c] === 1 ? source.bytes.subarray(index.start(c), index.end(c)) : undefined; },
     refs: id => {
@@ -1741,22 +1749,6 @@ function adoptedRelations(index: StepIndex, cls: Classification, outcome: Foreig
   }
   return adopted;
 }
-
-function withOwnerHistory(bytes: Uint8Array, owner: number): Uint8Array | undefined {
-  const text = latin1(bytes);
-  const open = text.indexOf('(', text.indexOf('='));
-  const guidEnd = text.indexOf("'", text.indexOf("'", open) + 1);
-  const from = text.indexOf(',', guidEnd), to = text.indexOf(',', from + 1);
-  if (open < 0 || guidEnd < 0 || from < 0 || to < 0 || !/^\s*(?:#\d+|\$)\s*$/.test(text.slice(from + 1, to))) return undefined;
-  const swapped = `${text.slice(0, from + 1)}#${owner}${text.slice(to)}`;
-  return swapped === text ? undefined : Uint8Array.from(swapped, c => c.charCodeAt(0));
-}
-
-const latin1 = (bytes: Uint8Array): string => {
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return s;
-};
 
 function withAdoptedHistory(index: StepIndex, bytes: Uint8Array, changes: ForeignChange[], adopted: ReadonlySet<number>, owner: number | undefined,
   isP: (chunk: number) => boolean): ForeignChange[] {

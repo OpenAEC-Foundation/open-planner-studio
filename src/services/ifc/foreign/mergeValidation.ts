@@ -258,7 +258,7 @@ function bindings(index: StepIndex, memberId: string, returned: ReadonlyMap<stri
     const parent = index.inSource(k), type = index.type(parent), name = index.name(parent);
     if (returned.has(index.id(parent))) continue;
     if (type === 'IFCPROPERTYSET' && index.inArg(k) === 4) {
-      for (const owner of psetOwners(index, parent)) add(result, JSON.stringify([index.id(owner), name]));
+      for (const owner of new Set(psetOwners(index, parent))) add(result, JSON.stringify([index.id(owner), name]));
     } else if (type === 'IFCPROPERTYSETTEMPLATE' && index.inArg(k) === 6) {
       add(result, JSON.stringify(['template', name]));
     }
@@ -469,6 +469,15 @@ function memberCounts(index: StepIndex): Map<string, number> {
     const type = index.type(i);
     if (type === 'IFCRELAGGREGATES' || type === 'IFCRELNESTS' || type === 'IFCRELDECLARES') {
       for (const member of index.refsAt(i, 5)) add(members, `${type}|${index.id(member)}`);
+    } else if (type === 'IFCPROPERTYSET') {
+      const seen = new Set<number>();
+      for (const member of index.refsAt(i, 4)) {
+        if (seen.has(member)) {
+          const key = `${type}|${index.id(i)}|${index.id(member)}`;
+          members.set(key, (members.get(key) ?? 1) + 1);
+        }
+        seen.add(member);
+      }
     }
   }
   return members;
@@ -572,7 +581,7 @@ const HISTORY_CHAIN_TYPES = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATIO
   'IFCACTORROLE', 'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS']);
 
 export function keptRecordedHistory(source: StepIndex, sourceClasses: Classification, index: StepIndex,
-  classification: Classification): Set<number> {
+  classification: Classification, changes: readonly ForeignChange[] = []): Set<number> {
   const carried = (i: number): boolean => {
     if (!index.isEntity(i) || classification.classes[i] === 1 || !HISTORY_CHAIN_TYPES.has(index.type(i))) return false;
     const s = source.chunkOf(index.id(i));
@@ -582,8 +591,13 @@ export function keptRecordedHistory(source: StepIndex, sourceClasses: Classifica
   };
   const kept = new Set<number>();
   const stack: number[] = [];
+  const restored = new Set(changes.flatMap(c => c.kind === 'teruggezet' ? [c.id] : []));
   for (let i = 0; i < index.count; i++) {
-    if (index.isEntity(i) && index.type(i) === 'IFCOWNERHISTORY' && index.inStart(i) === index.inEnd(i) && carried(i)) stack.push(i);
+    if (!index.isEntity(i) || index.type(i) !== 'IFCOWNERHISTORY' || !carried(i)) continue;
+    if (index.inStart(i) === index.inEnd(i)) stack.push(i);
+    for (let k = index.inStart(i); k < index.inEnd(i); k++) {
+      if (index.inArg(k) === 1 && restored.has(Number(index.id(index.inSource(k))))) { stack.push(i); break; }
+    }
   }
   while (stack.length > 0) {
     const i = stack.pop()!;
@@ -646,7 +660,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
   }
   const preserved = preservedAll.subarray(0, preservedCount);
   const actualAll = new Int32Array(index.count), seen = new Set<string>();
-  const keptHistory = keptRecordedHistory(source, sourceClasses, index, classification);
+  const keptHistory = keptRecordedHistory(source, sourceClasses, index, classification, options.changes);
   for (const i of releasedPinnedSets(source, sourceClasses, index, classification)) keptHistory.add(i);
   let actualCount = 0;
   for (let i = 0; i < index.count; i++) {
@@ -717,7 +731,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       const parent = source.inSource(k), owner = releases.owner.get(Number(source.id(parent)));
       if (owner === undefined || source.inArg(k) !== 4 || gone.has(owner)) continue;
       const key = JSON.stringify([String(owner), source.name(parent)]);
-      const left = (expected.get(key) ?? 0) - psetOwners(source, parent).filter(o => Number(source.id(o)) === owner).length;
+      const left = (expected.get(key) ?? 0) - 1;
       expected.set(key, Math.max(1, left));
     }
     if (expected.size !== shown.size || [...expected].some(([key, count]) => shown.get(key) !== count)) {
