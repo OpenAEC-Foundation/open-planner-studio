@@ -23,7 +23,7 @@ import { hasOwn } from '@/utils/guards';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
 import { taskWindow } from './dateProjection';
 import {
-  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
+  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
   ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
@@ -82,12 +82,26 @@ export function hourDurationIsDerived(task: Task, calendar: WorkCalendar): boole
   return task.time.durationUnit === 'hours' && task.time.durationMinutes !== undefined && effHoursPerDay(calendar) > 0;
 }
 
-export function derivesDays(task: Task, calendar: WorkCalendar): boolean {
+function derivesDays(task: Task, calendar: WorkCalendar): boolean {
   return hourDurationIsDerived(task, calendar) && task.time.scheduleDuration === hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
 }
 
-export function derivesRemaining(task: Task): boolean {
+function derivesRemaining(task: Task): boolean {
   return remainingIsDerived(task.time) && task.time.remainingTime === hourRemainingDays(task.time, task.time.remainingMinutes!);
+}
+
+interface HourTimes {
+  readonly derivesDays: boolean;
+  readonly derivesRemaining: boolean;
+  readonly explicit: boolean;
+}
+
+function hourTimesOf(task: Task, calendar: WorkCalendar): HourTimes {
+  const days = derivesDays(task, calendar);
+  const remaining = derivesRemaining(task);
+  const explicitDays = !days && hourDurationIsDerived(task, calendar) && task.time.scheduleDuration !== undefined;
+  const explicitRemaining = !remaining && remainingIsDerived(task.time) && task.time.remainingTime !== undefined;
+  return { derivesDays: days, derivesRemaining: remaining, explicit: explicitDays || explicitRemaining };
 }
 
 function pathsById<T extends { readonly id: string }>(items: readonly T[], pathOf: (item: T) => string): Map<string, string> {
@@ -138,8 +152,11 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const data: IfcxEntry[] = [];
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
   const contractWeeks = input.project.showContractWeeks !== undefined || input.project.contractStartDate !== undefined;
+  const hourTimes = input.tasks.map(task => hourTimesOf(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)));
+  const explicitHourTimes = hourTimes.some(times => times.explicit);
   const documentSource: DocumentWriteSource = {
-    formatVersion: ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
+    formatVersion: explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
+      : ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
       : asapOption ? ASAP_PROFILE_VERSION
       : mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
       : contractWeeks ? CONTRACT_WEEK_PROFILE_VERSION
@@ -181,8 +198,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const place = places.get(task.id);
     const source: TaskWriteSource = {
       task, path: taskPaths[index], span: taskWindow(task),
-      derivesDays: derivesDays(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)),
-      derivesRemaining: derivesRemaining(task),
+      derivesDays: hourTimes[index].derivesDays,
+      derivesRemaining: hourTimes[index].derivesRemaining,
       unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
       ...(parentPath !== undefined ? { parentPath } : {}),
       ...(calendarPath !== undefined ? { calendarPath } : {}),

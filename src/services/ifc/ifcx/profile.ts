@@ -9,7 +9,8 @@ export const CONTRACT_WEEK_PROFILE_VERSION = '1.5.0';
 export const MEXICAN_CALENDAR_PROFILE_VERSION = '1.6.0';
 export const ASAP_PROFILE_VERSION = '1.7.0';
 export const IFC_TIME_PERIOD_PROFILE_VERSION = '1.8.0';
-export const LATEST_PROFILE_VERSION = IFC_TIME_PERIOD_PROFILE_VERSION;
+export const EXPLICIT_HOUR_TIME_PROFILE_VERSION = '1.9.0';
+export const LATEST_PROFILE_VERSION = EXPLICIT_HOUR_TIME_PROFILE_VERSION;
 
 export function profileAtLeast(version: string | undefined, minimum: string): boolean {
   if (version === undefined) return false;
