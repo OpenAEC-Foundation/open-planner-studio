@@ -761,7 +761,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
 
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
-    const formPlan = sourceFormPlan(splitEditedSets(index, ids, departures), pristine, input, index, source.stepIds);
+    const formPlan = sourceFormPlan(splitEditedSets(index, plan, ids.pinnedPsets, departures), pristine, input, index, source.stepIds);
     const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
     const newIds = () => freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
@@ -2345,12 +2345,11 @@ function sameProps(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string
   return true;
 }
 
-function splitEditedSets(index: StepIndex, ids: MergeIdPlan, departures: Departures): WriterMergeIds {
-  const { plan } = ids;
+function splitEditedSets(index: StepIndex, plan: WriterMergeIds, pinned: MergeIdPlan['pinnedPsets'], departures: Departures): WriterMergeIds {
   let keep: Map<string, number> | undefined;
   let guids: Map<string, string> | undefined;
   let reserved: Set<string> | undefined;
-  for (const [id, pin] of ids.pinnedPsets) {
+  for (const [id, pin] of pinned) {
     if (!pin.ownRel) continue;
     const set = index.chunkOf(String(id));
     for (let k = index.inStart(set); k < index.inEnd(set); k++) {
