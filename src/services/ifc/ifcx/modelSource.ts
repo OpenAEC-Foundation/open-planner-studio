@@ -28,11 +28,6 @@ interface Contribution {
   children?: Map<string, string | null>;
 }
 
-interface Composed {
-  values: Record<string, unknown>;
-  children: Map<string, string>;
-}
-
 function localContributions(data: readonly unknown[], paths: Set<string>) {
   const local = new Map<string, Contribution>();
   for (const entry of data) {
@@ -75,67 +70,88 @@ function localContributions(data: readonly unknown[], paths: Set<string>) {
   return local;
 }
 
+function resolve<T>(
+  path: string, compute: (key: string) => Generator<string, T, T>, resolved: Map<string, T>, pending = new Set<string>(),
+): T {
+  function frame(key: string) {
+    if (pending.has(key)) throw new IfcxReadError('invalid', 'Kring in de lokale IFCX-verwijzingen', { path: key });
+    pending.add(key);
+    const step = compute(key);
+    return { key, step, result: step.next() };
+  }
+  if (resolved.has(path)) return resolved.get(path)!;
+  const stack = [frame(path)];
+  for (;;) {
+    const current = stack[stack.length - 1];
+    if (current.result.done) {
+      resolved.set(current.key, current.result.value);
+      pending.delete(current.key);
+      stack.pop();
+      if (!stack.length) return current.result.value;
+    } else {
+      const key = current.result.value;
+      if (resolved.has(key)) current.result = current.step.next(resolved.get(key)!);
+      else stack.push(frame(key));
+    }
+  }
+}
+
+function childLookup(local: ReadonlyMap<string, Contribution>) {
+  const names = new Set<string>(), prefixes = new Set<string>();
+  for (const [path, node] of local) {
+    for (const key of node.children?.keys() ?? []) names.add(key);
+    let at = path;
+    while (!prefixes.has(at)) {
+      prefixes.add(at);
+      const slash = at.lastIndexOf('/');
+      if (slash < 1) break;
+      at = at.slice(0, slash);
+    }
+  }
+  const pending = new Set<string>();
+  function* lookup(path: string): Generator<string, string | null, string | null> {
+    const slash = path.lastIndexOf('/');
+    if (slash < 1) return null;
+    const name = path.slice(slash + 1);
+    if (!names.has(name)) return null;
+    const parent = path.slice(0, slash);
+    const node = local.get(parent);
+    const direct = node?.children?.get(name);
+    if (direct !== undefined) return direct;
+    const sources = [...node?.inherits?.values() ?? []].reverse();
+    for (let i = 0; i <= sources.length; i++) {
+      const base = i < sources.length ? sources[i] : pending.has(parent) ? null : yield parent;
+      if (!base || base === parent) continue;
+      const child = base + '/' + name;
+      const inherited = yield child;
+      if (inherited) return prefixes.has(child) ? child : inherited;
+    }
+    return null;
+  }
+
+  return (path: string) => path.includes('/') ? resolve(path, lookup, new Map(), pending) : null;
+}
+
 function modelElements(data: readonly unknown[], links?: TaskElementLinks): ReadonlyMap<string, ModelElement> {
   const paths = new Set<string>();
   const local = localContributions(data, paths);
   for (const targets of links?.values() ?? []) for (const { target } of targets) paths.add(target);
 
-  const resolved = new Map<string, Composed>();
-  const resolving = new Set<string>();
-  function* compose(path: string): Generator<string, Composed, Composed> {
+  const childOf = childLookup(local);
+  type Values = Contribution['values'];
+  const resolved = new Map<string, Values>();
+  function* compose(path: string): Generator<string, Values, Values> {
     const node = local.get(path);
-    const values: Record<string, unknown> = {};
-    const children = new Map<string, string>();
-    const bases: string[] = [];
-    const slash = path.lastIndexOf('/');
-    if (slash > 0) {
-      const parent = yield path.slice(0, slash);
-      const child = parent.children.get(path.slice(slash + 1));
-      if (child && child !== path) bases.push(child);
-    }
-    for (const ref of node?.inherits?.values() ?? []) bases.push(ref);
-    for (const base of bases) {
-      const inherited = yield base;
-      Object.assign(values, inherited.values);
-      for (const name of inherited.children.keys()) children.set(name, base + '/' + name);
-    }
-    for (const [name, ref] of node?.children ?? []) {
-      if (ref === null) children.delete(name);
-      else children.set(name, ref);
-    }
-    if (node) Object.assign(values, node.values);
-    return { values, children };
-  }
-
-  function resolve(path: string): Composed {
-    const stack: ReturnType<typeof frame>[] = [];
-    function frame(path: string) {
-      if (resolving.has(path)) throw new IfcxReadError('invalid', 'Kring in de lokale IFCX-verwijzingen', { path });
-      resolving.add(path);
-      const step = compose(path);
-      return { path, step, result: step.next() };
-    }
-    const cached = resolved.get(path);
-    if (cached) return cached;
-    stack.push(frame(path));
-    for (;;) {
-      const current = stack[stack.length - 1];
-      if (current.result.done) {
-        resolved.set(current.path, current.result.value);
-        resolving.delete(current.path);
-        stack.pop();
-        if (!stack.length) return current.result.value;
-      } else {
-        const dependency = resolved.get(current.result.value);
-        if (dependency) current.result = current.step.next(dependency);
-        else stack.push(frame(current.result.value));
-      }
-    }
+    const values: Values = {};
+    const child = childOf(path);
+    if (child && child !== path) Object.assign(values, yield child);
+    for (const ref of node?.inherits?.values() ?? []) Object.assign(values, yield ref);
+    return Object.assign(values, node?.values);
   }
 
   const elements = new Map<string, ModelElement>();
   for (const path of paths) {
-    const { values } = resolve(path);
+    const values = resolve(path, compose, resolved);
     const classification = values[CLASS];
     const code = isRecord(classification) ? classification.code : undefined;
     if (typeof code !== 'string' || !IFC_BUILDING_MODEL_TYPES.has(code.toUpperCase())) continue;
