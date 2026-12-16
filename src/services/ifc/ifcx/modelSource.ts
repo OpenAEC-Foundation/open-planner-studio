@@ -133,7 +133,9 @@ function childLookup(local: ReadonlyMap<string, Contribution>, targets: Readonly
 
   return (path: string) => {
     if (!path.includes('/')) return null;
-    if (resolved.size > prefixes.size + targets.size) resolved.clear();
+    if (resolved.size > prefixes.size + 2 * targets.size) {
+      for (const key of resolved.keys()) if (!targets.has(key)) resolved.delete(key);
+    }
     return resolve(path, lookup, resolved, pending);
   };
 }

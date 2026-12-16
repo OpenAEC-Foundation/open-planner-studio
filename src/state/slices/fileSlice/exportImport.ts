@@ -1,4 +1,4 @@
-import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { bindIfcxModel, findIfcxModel, finishModelRead, ifcxModelSession, modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { selectCsvColumns } from '../../csvColumnQuestion';
 import { MSPDI_TEXT_LIMIT } from '@/services/msproject/mspdiTextFields';
@@ -1040,6 +1040,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       let taskTypesUnlockedDocs = 0;
       let freshShownTotal = 0;
       for (const result of results) {
+        finishModelRead(result.ifcxReferences);
         if (opensModel || !isActivePristine(get())) get().newDocument();
         openedDocumentIds.push(get().activeDocumentId);
         const conversion = get().applyLoadedProject(result, { ...opts, deferTaskTypesNotice: true });
@@ -1210,6 +1211,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         const oneTab = oneTabPerFile(get().ui.featureFlags, parsed);
         if (oneTab && opened.ref) await hashedForTabs(get, opened.ref, lookup, parsed, !!options?.existingDocument);
+        if (!isMultiDocumentImport(parsed) && parsed.ifcxReferences && modelReadOutdated(parsed.ifcxReferences)) {
+          await recheckModelRead(parsed.ifcxReferences);
+        }
         const autoSaveRead = !oneTab ? autoSaveVersion(get(), opened) : undefined;
         // In dezelfde synchrone stap: staat dit bestand nu al in een tabblad, dan dat tabblad (een startbestand, #1091).
         const read = autoSaveRead ? { kind: 'bytes' as const, fingerprint: autoSaveRead }

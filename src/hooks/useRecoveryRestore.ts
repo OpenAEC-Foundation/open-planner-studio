@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
+import { modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
@@ -129,6 +130,9 @@ export function useRecoveryRestore(): RecoveryRestore {
             void (async () => {
               let restoredAny = false;
               try {
+                for (const { ifcxReferences } of restored) {
+                  if (ifcxReferences && modelReadOutdated(ifcxReferences)) await recheckModelRead(ifcxReferences);
+                }
                 const skipped = restored.length > 0
                   ? useAppStore.getState().restoreDocuments(restored, loaded.activeDocumentId).skippedIds
                   : [];

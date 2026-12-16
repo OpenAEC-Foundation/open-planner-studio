@@ -9,7 +9,7 @@ import { hasChangedOnDisk } from './documentSaveState';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { versionGuarded } from './versionGuard';
 import { bomMark } from './prepareIfcOutput';
-import { bindIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { bindIfcxModel, currentModelHash, ifcxModelSession, modelReadOutdated, recordIfcxModelWrite } from '@/services/ifc/ifcxModelSession';
 
 type Tabs = Pick<AppState, 'getOpenDocumentPayloads'>;
 type TabFile = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'siteFileVersion' | 'knownTargetFingerprint'>;
@@ -188,6 +188,7 @@ export function switchToOpenDocument(s: AppState, tab: OpenTab, parsed?: OpenedI
   const current = s.getOpenDocumentPayloads().find(doc => doc.id === tab.id)?.payload.ifcxReferences;
   if (current?.modelSource?.sha256 !== source.sha256 || current.modelSource.fileName !== source.fileName) return;
   const before = ifcxModelSession(current);
+  if (modelReadOutdated(parsed.ifcxReferences)) return;
   const checked = ifcxModelSession(parsed.ifcxReferences);
   const ref = checked?.ref ?? before?.ref ?? null;
   const samePath = ref?.kind === 'path' && before?.ref?.kind === 'path' && ref.path === before.ref.path;
@@ -206,7 +207,9 @@ export function changedOnDiskShown(s: Pick<AppState, 'ui' | 'documents' | 'activ
 
 let modelWrites: BroadcastChannel | undefined;
 
-export async function forgetReplacedModel(get: () => AppState, name: string, picked?: FileSystemFileHandle): Promise<void> {
+export async function forgetReplacedModel(get: () => AppState, name: string, picked?: FileSystemFileHandle): Promise<boolean> {
+  recordIfcxModelWrite();
+  let retry = false;
   for (const { id, payload } of get().getOpenDocumentPayloads()) {
     const refs = payload.ifcxReferences;
     const model = ifcxModelSession(refs);
@@ -216,9 +219,9 @@ export async function forgetReplacedModel(get: () => AppState, name: string, pic
       if (handle !== picked && !await sameEntry(handle, picked)) continue;
     } else {
       if (handle.name !== name || !model.elements) continue;
-      const digest = await handle.getFile().then(file => file.arrayBuffer())
-        .then(bytes => precomputeSha256(new Uint8Array(bytes))).catch(() => undefined);
-      if (digest && digest === refs.modelSource?.sha256) continue;
+      const digest = await currentModelHash(handle);
+      if (!digest) { retry = true; continue; }
+      if (digest === refs.modelSource?.sha256) continue;
     }
     if (ifcxModelSession(refs) !== model) continue;
     if (!get().getOpenDocumentPayloads().some(doc => doc.id === id && doc.payload.ifcxReferences === refs)) continue;
@@ -226,18 +229,29 @@ export async function forgetReplacedModel(get: () => AppState, name: string, pic
     get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: name },
       sticky: true, dedupeKey: `ifcx-model-${id}`, replaceOnDedupe: true });
   }
+  return retry;
 }
 
 export function watchModelWrites(get: () => AppState): (() => void) | undefined {
   if (!('showSaveFilePicker' in window) || !window.BroadcastChannel) return;
   const channel = new BroadcastChannel('ops-ifcx-model-writes');
   modelWrites = channel;
+  const pending = new Set<string>();
+  const check = async (name: string) => {
+    pending.delete(name);
+    if (await forgetReplacedModel(get, name)) pending.add(name);
+  };
+  const retry = () => {
+    for (const name of pending) void check(name);
+  };
+  window.addEventListener?.('focus', retry);
   channel.onmessage = ({ data }) => {
     if (typeof data !== 'string') return;
-    void forgetReplacedModel(get, data);
+    void check(data);
     void get().hydrateRecentFiles().catch(error => console.error('Recente bestanden laden mislukt:', error));
   };
   return () => {
+    window.removeEventListener?.('focus', retry);
     channel.close();
     if (modelWrites === channel) modelWrites = undefined;
   };

@@ -47,7 +47,7 @@ import {
 } from '../documentActivation';
 import type { IFCSaveSource } from '../ifcSaveInput';
 import { withXerArchiveIssueNotice } from '../xerArchiveIssueNotice';
-import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { finishModelRead, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { scheduleFailedNotice } from '../scheduleErrorNotice';
 import { resetDocumentScopedUI } from '../documentScopedUi';
 import { applyActivationResults } from '../documentActivation';
@@ -524,6 +524,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (docs.length === 0) return { skippedIds: [] };
     runtime.finishPendingTextEdits();
     const sharedDocs = shareRecoveredXerArchives(docs);
+    for (const doc of sharedDocs) finishModelRead(doc.ifcxReferences);
     const state = get();
     const skippedIds: string[] = [];
 
