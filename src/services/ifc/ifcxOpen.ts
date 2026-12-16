@@ -16,6 +16,7 @@ import { readIfcxModelSource } from './ifcx/modelSource';
 import { OWN_HEADER_ID_PREFIX } from './ifcx/profile';
 import { checkValue } from './ifcx/fieldTable';
 import { MODEL_SOURCE_VALUE } from './ifcx/modelReferences';
+import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { utf8BomLength } from './foreign/stepScanner';
 
 function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string, string> {
@@ -38,6 +39,13 @@ export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportL
       ...(modelSource && !read.ifcPlanningRepairs && { ownIfcxPlanBytes: Uint8Array.from(bytes) }),
       ifcxRead: { sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength } };
   } catch (error) {
+    if (error instanceof IfcxReadError && error.code === 'not-ifcx') {
+      let at = utf8BomLength(bytes);
+      while (bytes[at] === 32 || bytes[at] === 9 || bytes[at] === 10 || bytes[at] === 13) at++;
+      if (startsWithStepHeader(new TextDecoder().decode(bytes.subarray(at, at + STEP_HEADER.length)), 0)) {
+        throw new IfcxReadError('step', 'IFC/STEP-bestand met een IFCX-naam');
+      }
+    }
     if (!(error instanceof IfcxReadError) || !(error.code === 'foreign' || (error.code === 'invalid' && utf8BomLength(bytes)))) throw error;
     const model = await readIfcxModelSource(bytes);
     if (model.header.id?.startsWith(OWN_HEADER_ID_PREFIX)) throw error;

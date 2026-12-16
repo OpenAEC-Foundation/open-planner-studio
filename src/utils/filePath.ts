@@ -13,7 +13,9 @@ export function withOneOfExtensions(path: string, extensions: readonly string[])
 }
 
 export function extensionOf(name: string): string {
-  return name.split('.').pop()?.toLowerCase() ?? '';
+  const base = basename(name);
+  const dot = base.lastIndexOf('.');
+  return dot < 0 ? '' : base.slice(dot + 1).toLowerCase();
 }
 
 export function stripExtension(path: string): string {

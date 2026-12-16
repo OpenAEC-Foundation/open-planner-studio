@@ -38,7 +38,7 @@ import { changedKnownTarget, contentLeftToKnownTarget, guardedKnownTarget, still
 import {
   ifcFullWriteBlocked, ifcWriteBlockedNotice, IFC_FOREIGN_TARGET_AUTOSAVE_NOTICE, IFC_SAVE_WORKER_FAILED_NOTICE,
   IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured,
-  IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
+  IFC_UNREADABLE_TARGET_AUTOSAVE_NOTICE, ifcSaveBlocked, protectIfcxModels, refusedTargetIdentity, refusedWriteTarget, type WriteTargetDeps,
 } from '@/state/ifcForeignGuard';
 import { hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { sourceScanPending } from '@/state/documentSource';
@@ -540,7 +540,7 @@ export function createFileAutoSaveController(deps: {
         let unsettled = false;
         const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || contentReplaced(), pending ? { ready: pending } : {});
         try {
-          const written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, refuse, placed);
+          const written = await saveToRefWithoutPrompt(candidate.ref!, bomData ?? output.bytes ?? output.content, protectIfcxModels(getState, refuse), placed);
           return { written, placed, unsettled };
         } catch (error) {
           if (candidate.ref?.kind === 'path') getState().forgetKnownTargetFingerprint(candidate.id);

@@ -16,7 +16,7 @@ import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE,
   IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
-  downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, refusedTargetIdentity, refusedWriteTarget,
+  downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, protectIfcxModels, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -255,7 +255,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs, format: picked?.format,
       }),
       refuseDownload: () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs),
-      refuseBeforePlace: isTauri() ? () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs) : null,
+      refuseBeforePlace: isTauri() ? protectIfcxModels(get, () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) : null,
     };
     // De merge: alleen een nieuwe naam. De gewone writer overschrijft een bestaand bestand zoals altijd, atomair
     // (`saveDataDialog`, #804 stap 6: met de bytes van de worker).
@@ -813,7 +813,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
-                : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
+                : await saveToRef(ref, bomData ?? writerData(write), protectIfcxModels(get, refuse), ref.kind === 'handle', placed);
               return { saved, placed, refused: last.refused, unsettled };
             } catch (error) {
               if (pending) await pending;

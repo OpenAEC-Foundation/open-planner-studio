@@ -67,7 +67,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import {
-  exportTargetPermission, ifcFullWriteBlocked, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
+  exportTargetPermission, ifcFullWriteBlocked, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
 import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
@@ -183,7 +183,7 @@ export interface McpFileFs extends FileIdentityFs {
   /** Wortel van de toegestane scope (`$HOME`). */
   homeDir(): Promise<string>;
   exists(path: string): Promise<boolean>;
-  writeTextFile(path: string, content: string): Promise<void>;
+  writeTextFile(path: string, content: string, refuseBeforePlace?: RefuseBeforePlace): Promise<void>;
   writeNewUserBytes?(path: string, bytes: Uint8Array): Promise<void>;
   readTextFile(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
@@ -241,10 +241,10 @@ export async function realFs(): Promise<McpFileFs> {
       if (dir) await mkdir(dir, { recursive: true });
       await writeNewUserBytesTauri(p, bytes);
     },
-    writeTextFile: async (p, content) => {
+    writeTextFile: async (p, content, refuseBeforePlace) => {
       const dir = dirnameOf(p).replace(/\\/g, '/');
       if (dir) await mkdir(dir, { recursive: true }); // no-op wanneer de map al bestaat
-      await writeUserTextFileTauri(p, content); // `overwrite: true` mag een bestaand IFC nooit afkappen
+      await writeUserTextFileTauri(p, content, refuseBeforePlace);
     },
   };
 }
@@ -605,7 +605,7 @@ export const fileTools: McpToolDef[] = [
             if (failure) return failure;
             if (result.code === 'replaced') replaceNotice = replacedNotice(path, result);
           } else if (output.prepared) await fs.writeNewUserBytes!(path, output.prepared.bytes);
-          else await fs.writeTextFile(path, output.content);
+          else await fs.writeTextFile(path, output.content, protectIfcxModels(ctx.app.store.getState));
         } catch (e) {
           if (e instanceof ByteWriteError && e.reason === 'create-new') return toolError(ctx, 'VALIDATION',
             `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${fs.replaceUserBytes
@@ -662,9 +662,9 @@ export const fileTools: McpToolDef[] = [
     name: 'planner_import_schedule',
     description:
       'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
-      'new active tab (an empty, unchanged active tab is reused); nothing is merged. In the app, with the experimental ' +
-      'setting "Open IFC with a building model" on, an IFC path that is already open in a tab (the same path text after it is resolved ' +
-      'inside the home folder) switches to that tab instead and returns it with `alreadyOpen: true`; that tab keeps its own content. ' +
+      'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +
+      'by this app, or for IFC in the app with "Open IFC with a building model" enabled, opening the same resolved path ' +
+      'inside the home folder switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
       'If the file differs from the version that tab last read or saved, the response also has `changedOnDisk: true` and the app ' +
       'shows the user a strip that says to close the tab and open the file again to see the new version. If the app does not ' +
       'know which version that tab has, the ' +
@@ -768,7 +768,7 @@ export const fileTools: McpToolDef[] = [
       if (lateBlocked) return lateBlocked;
       const tab = oneTab
         ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
-      if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
+      if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab, fileToolDeps.mainRouteUnlessForeign ? undefined : parsed);
       const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });

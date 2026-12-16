@@ -37,7 +37,11 @@ export interface SaveDialogOpts {
 
 export type SaveTargetCheck = (target: FileRef, emptiedByPicker?: boolean) => Promise<boolean>;
 
-export type RefuseBeforePlace = (() => boolean) & { readonly ready?: Promise<unknown> };
+export type RefuseBeforePlace = (() => boolean) & {
+  readonly ready?: Promise<unknown>;
+  readonly protectedPaths?: () => readonly string[];
+  readonly onProtectedTarget?: () => void;
+};
 
 export type FileData = string | Uint8Array;
 

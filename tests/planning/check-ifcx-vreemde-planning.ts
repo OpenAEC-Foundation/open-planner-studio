@@ -111,7 +111,7 @@ assert.equal(facade.baselineStarts.get(baseline.id), '2027-03-01');
 assert.equal(facade.paths.baseline.get(baseline.id), '/nulmeting');
 assert.deepEqual([...facade.elementLinks], [[wall.id, [{ direction: 'output', target: '/bouw/Muur-01', found: false }]]]);
 assert.deepEqual(facade.leftBehind, {
-  attributes: [], fields: [], workplans: ['/ander'], linkRelations: [{ relation: 'inspects', count: 1 }],
+  attributes: [], fields: [], workplans: ['/ander'], schedules: [], linkRelations: [{ relation: 'inspects', count: 1 }],
 });
 
 const extended = read('uitbreidingen');

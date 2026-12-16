@@ -9,6 +9,7 @@ import { hasChangedOnDisk } from './documentSaveState';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { versionGuarded } from './versionGuard';
 import { bomMark } from './prepareIfcOutput';
+import { bindIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 
 type Tabs = Pick<AppState, 'getOpenDocumentPayloads'>;
 type TabFile = Pick<DocumentPayload, 'filePath' | 'fileHandle' | 'siteFileId' | 'siteFileVersion' | 'knownTargetFingerprint'>;
@@ -177,10 +178,22 @@ export function launchTabFor(s: ScanningTabs, id: string, read: ReadVersion | nu
   return { id, changedOnDisk: same === false, provenSame: same === true };
 }
 
-export function switchToOpenDocument(s: Pick<AppState, 'switchDocument' | 'markChangedOnDisk' | 'forgetChangedOnDisk'>, tab: OpenTab): void {
+export function switchToOpenDocument(s: AppState, tab: OpenTab, parsed?: OpenedImport): void {
   s.switchDocument(tab.id);
   if (tab.changedOnDisk) s.markChangedOnDisk(tab.id);
   else if (tab.provenSame) s.forgetChangedOnDisk(tab.id);
+  if (!tab.provenSame || !parsed || isMultiDocumentImport(parsed) || !parsed.ifcxRead) return;
+  const source = parsed.ifcxReferences?.modelSource;
+  if (!source) return;
+  const current = s.getOpenDocumentPayloads().find(doc => doc.id === tab.id)?.payload.ifcxReferences;
+  if (current?.modelSource?.sha256 !== source.sha256 || current.modelSource.fileName !== source.fileName) return;
+  const before = ifcxModelSession(current);
+  const checked = ifcxModelSession(parsed.ifcxReferences);
+  bindIfcxModel(current, checked?.ref ?? before?.ref ?? null, checked?.elements);
+  if (!!before?.elements !== !!checked?.elements) {
+    s.notify({ severity: 'info', messageKey: checked?.elements ? 'ifcx.model.checked' : 'ifcx.model.unchecked',
+      params: { file: source.fileName }, sticky: !checked?.elements, dedupeKey: `ifcx-model-${tab.id}`, replaceOnDedupe: true });
+  }
 }
 
 export function changedOnDiskShown(s: Pick<AppState, 'ui' | 'documents' | 'activeDocumentId' | 'fileFormat' | 'knownTargetFingerprint'>): boolean {

@@ -12,8 +12,8 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { FileRef, PickedSaveTarget } from '@/services/fileAccess/fileAccessTypes';
+import { mayWriteThroughTo, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import type { FileRef, PickedSaveTarget, RefuseBeforePlace } from '@/services/fileAccess/fileAccessTypes';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';
@@ -434,6 +434,16 @@ function modelRefs(s: WriteTargetState): FileRef[] {
   return s.getOpenDocumentPayloads().flatMap(({ payload }) => ifcxModelSession(payload.ifcxReferences)?.ref ?? []);
 }
 
+export function protectIfcxModels(
+  get: () => WriteTargetState, refuse?: RefuseBeforePlace | null, onProtectedTarget?: () => void,
+): RefuseBeforePlace {
+  return Object.assign(() => refuse?.() ?? false, {
+    ready: refuse?.ready,
+    onProtectedTarget,
+    protectedPaths: () => modelRefs(get()).flatMap(ref => ref.kind === 'path' ? [ref.path] : []),
+  });
+}
+
 export function isIfcxModelPath(s: WriteTargetState, path: string): boolean {
   return modelRefs(s).some(ref => ref.kind === 'path' && samePath(ref.path, path));
 }
@@ -451,8 +461,9 @@ async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityF
   if (!paths.length) return false;
   if (paths.some(path => samePath(path, target.path))) return true;
   const fs = await identityFs();
-  for (const path of paths) if (await sameLocalFile(target.path, path, { identityFs: fs })) return true;
-  return false;
+  if (!fs) return true;
+  try { return await mayWriteThroughTo(fs, await fs.stat(target.path), paths); }
+  catch (error) { return !missingTarget(error); }
 }
 type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
 

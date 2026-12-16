@@ -609,7 +609,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     for (const d of sharedDocs) {
       const source = d.ifcxReferences?.modelSource;
       if (source && !skippedIds.includes(d.id) && !ifcxModelSession(d.ifcxReferences)?.elements) {
-        get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: source.fileName }, sticky: true });
+        get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: source.fileName },
+          sticky: true, dedupeKey: `ifcx-model-${d.id}` });
       }
     }
     runtime.emitHostEvent(HOST_EVENTS.scheduleCalculated, {

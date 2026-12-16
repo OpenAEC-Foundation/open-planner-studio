@@ -110,6 +110,7 @@ export function readSequence(node: SourceNode, ids: PlanningIdentities) {
   if (shared.sequenceType !== undefined) sequence.type = shared.sequenceType as typeof sequence.type;
   if (shared.lagDurationType !== undefined) sequence.lagUnit = shared.lagDurationType as typeof sequence.lagUnit;
   const lag = sharedLagOf(sequence);
+  if (shared.timeLag === lag.timeLag && shared.timeLagRatio === lag.timeLagRatio) return sequence;
   if (typeof shared.timeLagRatio === 'number' && shared.timeLagRatio !== lag.timeLagRatio) {
     sequence.lagPercent = shared.timeLagRatio * 100;
     sequence.lagDays = 0;
@@ -122,6 +123,10 @@ export function readSequence(node: SourceNode, ids: PlanningIdentities) {
     delete sequence.lagPercent;
     if (duration.timeMinutes !== null) sequence.lagMinutes = duration.timeMinutes;
     else delete sequence.lagMinutes;
+  } else if (shared.timeLag === undefined && shared.timeLagRatio === undefined) {
+    sequence.lagDays = 0;
+    delete sequence.lagMinutes;
+    delete sequence.lagPercent;
   }
   return sequence;
 }

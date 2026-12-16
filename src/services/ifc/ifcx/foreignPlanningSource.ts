@@ -11,6 +11,7 @@ export interface ForeignPlanningLoss {
   attributes: { attribute: string; count: number }[];
   fields: { attribute: string; field: string; count: number }[];
   workplans: string[];
+  schedules: string[];
   linkRelations: { relation: string; count: number }[];
 }
 
@@ -136,7 +137,7 @@ export function readPlanningSource(input: string | Uint8Array) {
   const leftBehind: ForeignPlanningLoss = {
     attributes: [...unknownAttributes].map(([attribute, count]) => ({ attribute, count })),
     fields: [...unknownFields].flatMap(([attribute, counts]) => [...counts].map(([field, count]) => ({ attribute, field, count }))),
-    workplans: [], linkRelations: [...otherLinks].map(([relation, count]) => ({ relation, count })),
+    workplans: [], schedules: [], linkRelations: [...otherLinks].map(([relation, count]) => ({ relation, count })),
   };
   const planningContent = hasKnown ? 'known' : unknownAttributes.size ? 'unknown-only' : 'none';
   return { header, nodes, leftBehind, planningContent, pathRepairs: repaired?.repairs } as const;

@@ -3,6 +3,7 @@ export interface FileIdentityInfo {
   isFile: boolean;
   dev: number | null;
   ino: number | null;
+  size?: number;
   mtime?: Date | null;
 }
 
@@ -16,6 +17,27 @@ function usableIdentity(info: FileIdentityInfo): boolean {
   return info.isFile && info.dev !== null && info.ino !== null
     && Number.isSafeInteger(info.dev) && info.dev >= 0
     && Number.isSafeInteger(info.ino) && info.ino > 0;
+}
+
+export async function mayWriteThroughTo(
+  fs: FileIdentityFs, target: FileIdentityInfo, protectedPaths: readonly string[],
+): Promise<boolean> {
+  for (const path of protectedPaths) {
+    let source: FileIdentityInfo;
+    try { source = await fs.stat(path); } catch (error) {
+      if (missingTarget(error)) continue;
+      return true;
+    }
+    if (!source.isFile) continue;
+    if (usableIdentity(target) && usableIdentity(source)) {
+      if (target.dev === source.dev && target.ino === source.ino) return true;
+      continue;
+    }
+    if (source.size !== undefined && target.size !== undefined && target.size !== source.size) continue;
+    if (source.mtime && target.mtime && target.mtime.getTime() !== source.mtime.getTime()) continue;
+    return true;
+  }
+  return false;
 }
 
 export function missingTarget(error: unknown): boolean {

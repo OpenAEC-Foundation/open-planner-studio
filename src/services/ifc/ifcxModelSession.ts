@@ -54,7 +54,7 @@ export async function findIfcxModel(
       const bytes = ref.kind === 'handle' ? new Uint8Array(await (await ref.handle.getFile()).arrayBuffer()) : await readPath(ref.path);
       if (!bytes) continue;
       const { readIfcxModelSource } = await import('./ifcx/modelSource');
-      const model = await readIfcxModelSource(bytes);
+      const model = await readIfcxModelSource(bytes, references.elementLinks);
       if (model.sha256 !== source.sha256) continue;
       bindIfcxModel(references, ref, model.elements);
       return;

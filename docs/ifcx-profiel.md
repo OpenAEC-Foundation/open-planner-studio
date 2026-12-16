@@ -333,16 +333,24 @@ lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
+Bij het lezen van een bouwmodel bekijkt de app de klasse en de naam op de opgegeven paden en op de
+doelpaden van de bouwdeelkoppelingen. Hiervoor combineert ze bijdragen binnen hetzelfde bestand, inclusief
+lokale verwijzingen via `inherits` en `children`. Een latere lokale waarde gaat voor. Een kind met als waarde
+`null` vervalt. Een kring van lokale verwijzingen geeft een leesfout. De app haalt geen `imports` op.
+
 De app opent een lokaal bouwmodel zonder planning als leesbron en schrijft de planning in een eigen IFCX-bestand
 (`openIfcx` in `src/services/ifc/ifcxOpen.ts`). Bij heropenen zijn bronidentiteit en hashcontrole twee aparte
 stappen (`findIfcxModel` in `src/services/ifc/ifcxModelSession.ts`): het buurpad naast het planningsbestand of een
 bekende handle op naam wordt als sessiereferentie bewaard, ook zonder treffer; pas als de SHA-256 van de
 modelbytes gelijk is aan `modelSource.sha256` bindt de app het model met zijn elementen en zijn de
-bouwdeelpaden gecontroleerd. Bij een ontbrekend of gewijzigd model blijven de oorspronkelijke bronverwijzing en
+bouwdeelpaden gecontroleerd. Kiest de gebruiker dezelfde versie van een al geopende planning opnieuw, dan
+werkt de app deze controle bij zonder de bewerkingen in het tabblad te vervangen. Bij een ontbrekend of gewijzigd model blijven de oorspronkelijke bronverwijzing en
 doelpaden bewaard en zijn de koppelingen ongecontroleerd (`bindIfcxModel` zonder elementen). De schrijfdoelcontrole
 van de app (`refusedWriteTarget` in `src/state/ifcForeignGuard.ts`) werkt los van de hash. De identiteitscontrole
 weigert altijd een doel dat het gebonden IFCX-model van een open document is (`'open-source'` in
-`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit). De STEP-bron van een open document met een
+`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit). Zonder betrouwbare
+bestandsidentiteit weigert de desktop-app ook een mogelijke alias als bestandsgrootte en wijzigingstijd geen
+uitsluitsel geven. Bij schrijven via een link controleert ze het geopende bestand vóór het inkorten. De STEP-bron van een open document met een
 vreemd deel (`foreignSourceMark`) weigert ze ook, behalve het eigen bestand of de eigen siteversie van dat document
 (`ownVersion`, flag aan); een gewoon STEP-planningsbestand valt daar niet onder. Het bestand van een ander open
 tabblad weigert ze apart als `'open-document'`. De inhoudscontrole van een ander bestaand doel loopt niet altijd: bij
@@ -608,6 +616,10 @@ naast `lag` bestaat niet; zo'n veld weigert de lezer als onbekend (`newer-profil
   ingevoerd. Bij `ELAPSEDTIME` zijn het kalenderdagen van 24 uur.
 
 Is het getal niet als ISO-duur te schrijven (een getal in e-notatie), dan ontbreekt `timeLag`.
+
+Bij import uit een ander programma geldt een verwijderde gedeelde vertraging als nul, ook als het OPS-veld
+nog een oude waarde bevat. Kan de schrijver de precieze waarde niet in `timeLag` of `timeLagRatio` weergeven,
+dan ontbreekt de gedeelde waarde ook in de oorspronkelijke projectie en blijft de precieze waarde behouden.
 
 ## Datums
 

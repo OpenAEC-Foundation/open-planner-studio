@@ -2177,6 +2177,7 @@
       "unsupportedVersion": "Dit IFCX-bestand heeft een IFCX-versie die deze app niet ondersteunt, dus het opent niet.",
       "invalid": "Het IFCX-bestand bevat ongeldige gegevens en kan niet worden geopend.",
       "notIfcx": "Dit bestand is geen IFCX-bestand.",
+      "step": "Dit is een IFC-bestand met de extensie .ifcx. Wijzig de extensie in .ifc en open het bestand opnieuw.",
       "noPlanning": "Dit IFCX-bestand bevat geen ondersteunde planningsgegevens of lokale bouwdelen."
     },
     "writeRefused": "Het IFCX-bestand is niet geschreven. Deze planning bevat gegevens die de app nog niet in IFCX bewaart, of de controle na het schrijven vond een verschil. Bewaar de planning met Exporteren → IFC.",
@@ -2197,6 +2198,7 @@
     "model": {
       "opened": "Nieuwe planning bij {{file}}. Het model blijft ongewijzigd.",
       "unchecked": "Het model {{file}} ontbreekt of is gewijzigd. De bouwdeelkoppelingen zijn ongecontroleerd.",
+      "checked": "Het model {{file}} is weer beschikbaar. De bouwdeelkoppelingen zijn opnieuw gecontroleerd.",
       "saveAsIfc": "Sla deze planning als IFCX op om de modelverwijzingen te bewaren.",
       "ifcExportLoss": "De modelverwijzing en de bouwdeelkoppelingen staan alleen in de IFCX-planning. De IFC-export bevat ze niet."
     },
@@ -2205,6 +2207,7 @@
       "origin": "Herkomst volgens de bestandskop: {{origin}}.",
       "leftBehind": "Alleen in {{file}}: {{items}}.",
       "workplans": "Overige werkplannen in het bronbestand ({{total}}): {{paths}}.",
+      "schedules": "Overige werkschema’s in het bronbestand ({{total}}) op de paden {{paths}}.",
       "manual": "Taken die door een gewijzigde datum nu handmatig zijn gepland: {{total}}.",
       "noTasks": "Geen ondersteunde planningsgegevens gevonden."
     }

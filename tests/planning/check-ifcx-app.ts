@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, existsSync, symlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync, linkSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -285,6 +285,14 @@ await check('modelbron openen en een eigen planning ernaast opslaan en heropenen
     ipc.choose(alias);
     await reopened.getState().exportAs('csv');
     assert.deepEqual(bytesAt(path), model);
+    const hardlink = join(dir, 'gevel-hardlink.csv');
+    linkSync(path, hardlink);
+    ipc.faults.noIdentity = true;
+    try {
+      ipc.choose(hardlink);
+      await reopened.getState().exportAs('csv');
+      assert.deepEqual(bytesAt(path), model);
+    } finally { ipc.faults.noIdentity = false; }
     ipc.choose(path);
     await reopened.getState().exportAs('csv');
     assert.deepEqual(bytesAt(path), model);
@@ -570,6 +578,17 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       ]);
       const notices = store.getState().ui.notifications.filter(n => n.messageKey === 'ifcx.model.unchecked');
       assert.deepEqual(notices.map(n => n.params?.file), status === 'gelijk' ? [] : ['model.ifcx']);
+      if (status === 'gelijk') {
+        const tab = store.getState().activeDocumentId;
+        store.getState().updateTask(id, { name: 'Nog niet opgeslagen' });
+        for (const changed of [true, false]) {
+          writeFileSync(path, changed ? text(model) + ' ' : model);
+          await openInto(store, plan);
+          assert.equal(store.getState().activeDocumentId, tab);
+          assert.equal(store.getState().tasks.find(t => t.id === id)?.name, 'Nog niet opgeslagen');
+          assert.equal(links()?.[0].found, !changed);
+        }
+      }
       store.getState().deleteTask(id);
       store.getState().undo();
       assert.equal(links()?.length, 2);
@@ -1890,7 +1909,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
 await check('een STEP-bestand met de naam .ifcx opent niet als IFCX-document', async () => {
   const path = join(dir, 'step-met-ifcx-naam.ifcx'); writeFileSync(path, ownStep);
   const store = await openAt(path, NO_FLAGS);
-  assert.deepEqual(errors(store), ['ifcx.open.notIfcx']);
+  assert.deepEqual(errors(store), ['ifcx.open.step']);
   assert.notEqual(store.getState().filePath, path);
   assert.equal(hash(bytesAt(path)), hash(ownStep));
 });

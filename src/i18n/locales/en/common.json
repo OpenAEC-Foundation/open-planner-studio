@@ -2177,6 +2177,7 @@
       "unsupportedVersion": "This IFCX file has an IFCX version this app does not support, so it does not open.",
       "invalid": "The IFCX file contains invalid data and cannot be opened.",
       "notIfcx": "This file is not an IFCX file.",
+      "step": "This is an IFC file with the .ifcx extension. Rename it to end in .ifc and open it again.",
       "noPlanning": "This IFCX file contains no supported scheduling data or local building elements."
     },
     "writeRefused": "The IFCX file was not written. This schedule contains data that the app does not yet keep in IFCX, or the check after writing found a difference. Keep the schedule with Export → IFC.",
@@ -2197,6 +2198,7 @@
     "model": {
       "opened": "New schedule for {{file}}. The model stays unchanged.",
       "unchecked": "The model {{file}} is missing or has changed. The element links are unchecked.",
+      "checked": "The model {{file}} is available again. Its element links have been checked again.",
       "saveAsIfc": "Save this schedule as IFCX to keep its model references.",
       "ifcExportLoss": "The model reference and element links stay in the IFCX schedule. The IFC export omits them."
     },
@@ -2205,6 +2207,7 @@
       "origin": "Source listed in the file header: {{origin}}.",
       "leftBehind": "Only in {{file}}: {{items}}.",
       "workplans": "Other work plans in the source file ({{total}}): {{paths}}.",
+      "schedules": "Other work schedules in the source file ({{total}}) at paths {{paths}}.",
       "manual": "Tasks switched to manual scheduling because a date changed: {{total}}.",
       "noTasks": "No supported scheduling data found."
     }

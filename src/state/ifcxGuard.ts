@@ -64,6 +64,8 @@ export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportRe
   if (items.length) detailLines.push({ messageKey: 'ifcx.import.leftBehind', params: { file, items: items.join(', ') } });
   if (leftBehind.workplans.length) detailLines.push({ messageKey: 'ifcx.import.workplans',
     params: { total: leftBehind.workplans.length, paths: leftBehind.workplans.join(', ') } });
+  if (leftBehind.schedules.length) detailLines.push({ messageKey: 'ifcx.import.schedules',
+    params: { total: leftBehind.schedules.length, paths: leftBehind.schedules.join(', ') } });
   if (convertedToManual) detailLines.push({ messageKey: 'ifcx.import.manual', params: { total: convertedToManual } });
   return { severity: 'info', messageKey: planningContent === 'known' ? 'ifcx.import.opened' : 'ifcx.model.opened',
     params: { file }, detailLines, sticky: true };
