@@ -264,7 +264,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0` of `1.8.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` of `1.9.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -312,8 +312,13 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.8.0` als een project- of resourcekalender minstens één periode in `ifcTimePeriods` draagt (de
-letterlijke tijden van een IFC-kalender, zie *Kalender*). Een lege lijst schrijft hij niet.
+De schrijver kiest `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
+lezer uit de minuten afleidt (zie `time` bij *Taak*). Zo'n bestand weigert een oudere lezer als nieuwer profiel
+(`newer-profile`), in plaats van het als ongeldig af te wijzen; de lezers tot en met `1.8.0` leidden die waarden altijd
+af. Een uurtaak waarvan de waarden gelijk zijn aan de afleiding, houdt de eerdere versie en dezelfde bytes.
+Anders kiest hij `1.8.0` als een project- of resourcekalender `ifcTimePeriods` draagt (de letterlijke tijden van een
+IFC-kalender, zie *Kalender*). Een lege lijst schrijft hij niet; elke andere waarde toetst hij en weigert hij met
+`invalid` als het geen lijst van perioden is.
 Anders kiest hij `1.7.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
 Anders kiest hij `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
 Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
@@ -322,9 +327,9 @@ Anders kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`con
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0` en `1.8.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` en `1.9.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0` of `1.8.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` of `1.9.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -401,10 +406,11 @@ min `unrecorded` (zie *Wat de STEP-lezer naast het model teruggeeft*).
 
 `time` draagt de precieze tijden: `durationUnit` (keuze `days`, `hours`), `scheduleDuration` (werkdagen; bij een uurtaak
 met minuten op een kalender met werktijd ontbreekt het als het gelijk is aan wat de lezer uit de minuten afleidt,
-`hourTaskScheduleDuration`; wijkt het af, dan staat het er en leidt de lezer niets af), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
+`hourTaskScheduleDuration`; wijkt het af, dan staat het er, leidt de lezer niets af en is het profiel minstens `1.9.0`;
+`-0` telt als `0`, zoals JSON het schrijft), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
 `lateStart`, `lateFinish`, `actualStart`, `actualFinish`, de spelingen `freeFloat` en `totalFloat` (werkdagen) met
 `freeFloatMinutes` en `totalFloatMinutes`, `isCritical`, `actualDuration`, `remainingTime` (werkdagen; ontbreekt bij een uurtaak met
-`remainingMinutes` als het gelijk is aan `hourRemainingDays`, op dezelfde manier) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
+`remainingMinutes` als het gelijk is aan `hourRemainingDays`, op dezelfde manier en met dezelfde versieregel) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
 `scheduleFinish`, de vroege en late momenten, `freeFloat`, `totalFloat` en `isCritical`; `scheduleDuration` ook, behalve
 bij de afgeleide uurtaak (R4 weigert het daar).
 
@@ -1022,7 +1028,9 @@ staan in de proef met naam; opent een andere bron niet, dan faalt de proef.
 "De planning van het document" vergelijkt de proef zelf (`documentDifferences` in `ifcxProof.ts`), met eigen code en
 niet met een functie van de kern: objecten op hun GlobalId (want de schrijver hernoemt id's), verwijzingen via die
 GlobalIds, leeg en afwezig als hetzelfde, en de punten van *Wat de schrijver gelijkzet* volgens de regels van de app
-zelf. Elk ander veld telt mee, op elk niveau.
+zelf. Elk ander veld telt mee, op elk niveau. De duur en restduur van een uurtaak vergelijkt ze los van de regel
+waarmee de schrijver ze weglaat: een ontbrekende waarde vult ze met de afleiding van de app (`hourTaskScheduleDuration`,
+`hourRemainingDays`), `-0` als `0`, en daarna telt het getal zelf.
 
 Een proef in `check-ifcx-kern.ts` haalt elk precies veld één voor één uit de veldtabel en eist dat `writeIfcx` dan
 weigert of dat deze vergelijking het verschil ziet.
