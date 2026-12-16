@@ -92,7 +92,7 @@ function assignments(o: Opened): Assignments {
       const v = type.values.findIndex(value => value.id === valueId);
       return valueId === undefined ? [] : [`${t}:${v}`];
     }),
-    fields: s.customFieldDefs.flatMap((def, d) => (task.customFields?.[def.id] === undefined ? [] : [`${d}`])),
+    fields: s.customFieldDefs.flatMap((def, d) => (task.customFields?.[def.id] === undefined ? [] : [`${d}:${task.customFields[def.id]}`])),
   }));
 }
 
@@ -150,7 +150,7 @@ for (let tries = 0; stats.samples < SAMPLES; tries++) {
   const tasks = BRON.tasks.map(task => {
     if (task.childIds.length > 0 || random() < 0.3) return { ...task, activityCodes: undefined, customFields: undefined };
     const activityCodes = Object.fromEntries(activityCodeTypes.filter(() => random() < 0.7).map(type => [type.id, pick(type.values).id]));
-    const customFields = Object.fromEntries(customFieldDefs.filter(() => random() < 0.7).map(def => [def.id, 'waarde']));
+    const customFields = Object.fromEntries(customFieldDefs.filter(() => random() < 0.7).map(def => [def.id, `waarde-${def.id}`]));
     return { ...task, activityCodes, customFields };
   });
   let content: string;
@@ -175,13 +175,24 @@ for (let tries = 0; stats.samples < SAMPLES; tries++) {
       assert.deepEqual(s.customFieldDefs.map(def => def.name), customFieldDefs.map(def => decodeStepText(def.name)), 'de velden in de standaardlezing');
       const want = tasks.map(task => ({
         codes: activityCodeTypes.flatMap((type, t) => (task.activityCodes?.[type.id] === undefined ? [] : [`${t}:${type.values.findIndex(v => v.id === task.activityCodes![type.id])}`])),
-        fields: customFieldDefs.flatMap((def, d) => (task.customFields?.[def.id] === undefined ? [] : [`${d}`])),
+        fields: customFieldDefs.flatMap((def, d) => (task.customFields?.[def.id] === undefined ? [] : [`${d}:${task.customFields[def.id]}`])),
       }));
       const byGuid = new Map(s.tasks.map((task, i) => [task.id, assignments(opened)[i]]));
       const got = tasks.map(task => byGuid.get(task.id));
       assert.deepEqual(got, want, 'elke toewijzing gelezen');
       stats.assignments += want.reduce((n, task) => n + task.codes.length + task.fields.length, 0);
       opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+      if (stats.samples === 1) {
+        const i = tasks.findIndex(task => !task.childIds.length);
+        for (const value of ['Ruwbouw', 'Afwerking']) {
+          const field = s.addCustomField('Fase', 'text');
+          const type = s.addActivityCodeType('Fase');
+          s.setTaskCustomField(tasks[i].id, field, value);
+          s.setTaskActivityCode(tasks[i].id, type, s.addActivityCodeValue(type, { code: value }));
+          want[i].fields.push(`${opened.store.getState().customFieldDefs.length - 1}:${value}`);
+          want[i].codes.push(`${opened.store.getState().activityCodeTypes.length - 1}:0`);
+        }
+      }
       const saved = await saveAs(opened);
       for (const flag of FLAGS) {
         const back = await open(saved, flag);
