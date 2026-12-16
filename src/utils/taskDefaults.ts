@@ -283,7 +283,8 @@ interface TaskTriggerChanges {
   levelingGaps: boolean;
 }
 
-export type TaskTriggerFields = Pick<Task, 'time' | (typeof LEVELING_GAP_TASK_TRIGGERS)[number]>;
+type TimephasedSteering = Pick<Task, 'timephasedStartAnchor' | 'timephasedFinishFloor' | 'timephasedDurationWalks'>;
+export type TaskTriggerFields = TimephasedSteering & Pick<Task, 'time' | (typeof LEVELING_GAP_TASK_TRIGGERS)[number]>;
 
 function timeTriggersChanged(before: TaskTime, after: TaskTime, keys: ReadonlySet<keyof TaskTime>): boolean {
   for (const key of keys) {
@@ -295,8 +296,16 @@ function timeTriggersChanged(before: TaskTime, after: TaskTime, keys: ReadonlySe
   return false;
 }
 
+export function replacesTimephasedStart(before: TaskTriggerFields, constraint: Task['constraint']): boolean {
+  return constraint?.type === 'SNET' && constraint.date === before.time.scheduleStart
+    && (before.constraint?.type !== 'SNET' || before.constraint.date !== constraint.date)
+    && !before.time.actualStart && before.time.completion === 0
+    && before.time.earlyStart !== constraint.date && taskHasActiveTimephasedSteering(before);
+}
+
 export function taskTriggerChanges(before: TaskTriggerFields, after: TaskTriggerFields): TaskTriggerChanges {
-  const timeBase = timeTriggersChanged(before.time, after.time, TIMEPHASED_WINDOW_TIME_TRIGGERS);
+  const timeBase = timeTriggersChanged(before.time, after.time, TIMEPHASED_WINDOW_TIME_TRIGGERS)
+    || replacesTimephasedStart(before, after.constraint);
   const calendar = !sameValue(before.calendarId, after.calendarId);
   const levelingGaps = timeBase
     || LEVELING_GAP_TASK_TRIGGERS.some((k) => !sameValue(before[k], after[k]))
@@ -389,7 +398,7 @@ export function invalidateForAssignmentChange(task: Task): boolean {
   return clearedWindow || clearedWalks;
 }
 
-export function taskHasActiveTimephasedSteering(task: Task): boolean {
+export function taskHasActiveTimephasedSteering(task: TimephasedSteering): boolean {
   return task.timephasedFinishFloor !== undefined
     || task.timephasedStartAnchor !== undefined
     || (task.timephasedDurationWalks?.length ?? 0) > 0;
