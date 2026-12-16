@@ -131,15 +131,15 @@ async function main(): Promise<void> {
       eq('9 er zijn precies drie gateConsent-plekken (definitie + zip-pad + js-pad)', gates, 3);
       eq('9c en de poort bouwt de vraag via buildConsentRequest', /askExtensionConsent\(buildConsentRequest\(/.test(src.service), true);
       eq('9a het zip-pad gaat langs de poort',
-        /if \(!await gateConsent\(manifest, manifest\.id, opts\)\) return 'declined';/.test(src.service), true);
+        /if \(!await gateConsent\(manifest, manifest\.id, opts, previous\?\.manifest \?\? null\)\) return 'declined';/.test(src.service), true);
       eq('9b het js-pad ook', /if \(!await gateConsent\(manifest, manifest\.id, \{ source: 'js'/.test(src.service), true);
 
       const zip = src.service.slice(src.service.indexOf('export async function installFromZipBlob'));
       const gateIdx = zip.indexOf('gateConsent');
       const parseIdx = zip.indexOf('parseZipEntries');
       const identityIdx = zip.indexOf('manifest.id !== expected.id');
-      const saveIdx = zip.indexOf('saveExtensionToDb');
-      const disableIdx = zip.indexOf('disableExtension');
+      const saveIdx = zip.indexOf('replaceStoredExtension');
+      const disableIdx = zip.indexOf('replaceStoredExtension');
       eq('10 de ZIP-parser staat vóór consent', parseIdx > -1 && parseIdx < gateIdx, true);
       eq('10b de verwachte catalogusidentiteit wordt vóór consent gecontroleerd',
         identityIdx > -1 && identityIdx < gateIdx, true);

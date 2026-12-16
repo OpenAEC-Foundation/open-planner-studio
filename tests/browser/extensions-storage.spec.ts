@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { writeZip } from '@/services/zip/zipWriter';
 import { expect, test, waitForOps } from './fixtures/ops';
 import { chooseLocale, LOCALE_CASES } from './fixtures/locale';
 
@@ -77,6 +79,44 @@ test('extension storage: reparatie vervangt quarantaine zonder het geldige recor
     }));
   });
   expect(persisted).toEqual({ recordExists: true, validation: true });
+
+  const text = (value: string) => new TextEncoder().encode(value);
+  const updateZip = Buffer.from(await writeZip([
+    { name: 'manifest.json', data: text(JSON.stringify({
+      id: 'repair-demo', name: 'Gerepareerde extensie', version: '1.1.0', apiVersion: '1.0', minAppVersion: '0.0.0',
+      author: 'Browserfixture', description: '', category: 'Utility', main: 'main.js', permissions: ['events'],
+    })) },
+    { name: 'main.js', data: text(`module.exports = { onLoad(api) {
+      window.__opsUpdateLoaded = api.settings.get('keuze', 'geen');
+    } };`) },
+  ], { deflate: null }));
+  const zipUrl = 'https://raw.githubusercontent.com/fixture/repair-demo-1.1.0.zip';
+  await page.route('https://raw.githubusercontent.com/**', route => {
+    if (route.request().url() === zipUrl) return route.fulfill({ status: 200, body: updateZip });
+    return route.fulfill({ status: 200, json: { version: '1', lastUpdated: '2026-12-07', extensions: [{
+      id: 'repair-demo', name: 'Gerepareerde extensie', version: '1.1.0', author: 'Browserfixture', description: '',
+      category: 'Utility', tags: [], minAppVersion: '0.0.0', repository: 'https://example.invalid/repair-demo',
+      downloadUrl: zipUrl, sha256: createHash('sha256').update(updateZip).digest('hex'),
+    }] } });
+  });
+  await page.evaluate(() => localStorage.setItem('ops-ext:repair-demo:keuze', JSON.stringify('blauw')));
+
+  await page.getByRole('button', { name: /^(Browse|Bladeren)$/ }).click();
+  await expect(page.getByTestId('extension-update-count')).toHaveText('1');
+  await expect(page.locator('.ext-card', { hasText: /(Installed|Geïnstalleerd): v1\.0\.0/ })).toHaveCount(1);
+  await page.getByTestId('extension-update').click();
+  await expect(page.locator('[data-ops-ext-consent-replaces]')).toContainText('1.0.0');
+  await expect(page.locator('[data-ops-ext-consent-added]')).toContainText('events');
+  await page.locator('[data-ops-ext-consent-confirm]').click();
+
+  await expect.poll(() => page.evaluate(() => {
+    const ext = window.__OPS__!.store.getState().installedExtensions['repair-demo'];
+    return [ext?.manifest.version, ext?.status, (window as unknown as { __opsUpdateLoaded?: string }).__opsUpdateLoaded];
+  })).toEqual(['1.1.0', 'enabled', 'blauw']);
+  await expect(page.getByTestId('extension-update')).toHaveCount(0);
+  await expect(page.getByTestId('extension-update-count')).toHaveCount(0);
+  await page.getByRole('button', { name: /^(Installed|Geïnstalleerd)$/ }).click();
+  await expect(page.getByTestId('extension-ready-card')).toContainText('v1.1.0');
 });
 
 test('extension storage: scant vier echte IndexedDB-records zonder code uit te voeren', async ({ page, ops }) => {

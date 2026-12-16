@@ -100,6 +100,7 @@ check-ext-notify.ts los
 check-ext-parent.ts los
 check-ext-resourceids.ts los
 check-extension-lifecycle.ts los
+check-extension-update.ts los
 check-extension-validation.ts los
 check-external-lag-calendar.ts los
 check-external-lag-days.ts los

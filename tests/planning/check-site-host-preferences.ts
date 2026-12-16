@@ -219,7 +219,7 @@ async function main(): Promise<void> {
       'src/utils/settingsStore.ts|writeLocal', 'src/utils/settingsStore.ts|removeLocal',
       'src/utils/settingsStore.ts|setSetting', 'src/utils/settingsStore.ts|syncSettingToLocalStorage',
       'src/services/fileAccess/siteHostSettings.ts|apply',
-      'src/extensions/extensionApi.ts|set', 'src/extensions/extensionService.ts|removeExtension',
+      'src/extensions/extensionApi.ts|set', 'src/extensions/extensionService.ts|removePackage',
     ]);
     const allowed = (key: string) => !key.startsWith('ops-')
       || isHostPersistedKey(key) || HOST_EXCLUDED_KEYS.includes(key) || HOST_EXCLUDED_PREFIXES.some(p => key.startsWith(p));
