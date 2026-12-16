@@ -185,7 +185,25 @@ export function ownedRelation(index: StepIndex, pset: number, relatedOf: (rel: n
     const related = relatedOf(rel);
     if (related.length === 1 && isOwner(related[0])) chosen = rel;
   }
-  return chosen;
+  return chosen >= 0 && sharesTaskProperty(index, pset, relatedOf(chosen)[0], relatedOf) ? -1 : chosen;
+}
+
+export function sharesTaskProperty(index: StepIndex, pset: number, owner: number,
+  relatedOf: (rel: number) => readonly number[]): boolean {
+  if (owner < 0 || index.type(owner) !== 'IFCTASK') return false;
+  const name = index.name(pset) ?? '';
+  const props = index.refsAt(pset, 4).filter(p => p >= 0 && index.inEnd(p) - index.inStart(p) > 1
+    && index.type(p) === 'IFCPROPERTYSINGLEVALUE' && FIXED_PROPERTIES.get(name)?.has(index.name(p) ?? ''));
+  if (!props.length) return false;
+  for (let k = index.inStart(owner); k < index.inEnd(owner); k++) {
+    const r = index.inSource(k);
+    if (index.inArg(k) !== 4 || index.type(r) !== 'IFCRELDEFINESBYPROPERTIES' || !index.lastArgIsPlainRef(r)) continue;
+    const peer = index.refAt(r, 5);
+    if (peer < 0 || peer === pset || index.type(peer) !== 'IFCPROPERTYSET' || index.name(peer) !== name) continue;
+    const owners = relatedOf(r);
+    if (owners.length === 1 && owners[0] === owner && index.refsAt(peer, 4).some(p => props.includes(p))) return true;
+  }
+  return false;
 }
 
 export function pinnedPsetOwner(index: StepIndex, isP: (i: number) => boolean, pset: number, project: number, liveSchedule: number): number {

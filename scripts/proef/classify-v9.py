@@ -232,6 +232,16 @@ def prop_read(ps, pr):
     if psn == 'OPS_CustomFields': return n in cf_names
     return n in KNOWN
 # --- Stap 2: R ---
+task_props = defaultdict(set)
+for p, rels in pset_rels.items():
+    if ty.get(p) != 'IFCPROPERTYSET' or OWNER_KIND.get(name(p)) != 'task': continue
+    for r in rels:
+        objs = rl(r, 4)
+        if len(objs) != 1 or not re.fullmatch(r'\s*#\d+\s*', args[r][5]): continue
+        for prop in rl(p, 4):
+            if ty.get(prop) == 'IFCPROPERTYSINGLEVALUE' and pname(prop) in KNOWN:
+                task_props[(objs[0], name(p), prop)].add(p)
+shared_task_props = {(o, p) for (o, _, _), sets in task_props.items() if len(sets) > 1 for p in sets}
 def ok(i):
     T = ty[i]
     if T == 'IFCRELNESTS': return r1(i, 4) in D and all(x in D for x in rl(i, 5))
@@ -244,6 +254,7 @@ def ok(i):
         if p is None or ty.get(p) != 'IFCPROPERTYSET' or p in owned_rel or not re.fullmatch(r'\s*#\d+\s*', args[i][5]): return False
         if name(p) not in OWNER_KIND or len(objs) != 1: return False
         k, o = OWNER_KIND[name(p)], objs[0]
+        if (o, p) in shared_task_props: return False
         if k in owner_of: own = o == owner_of[k] and chosen.get(name(p)) == p
         else: own = o in D and (ty[o] == 'IFCTASK' if k == 'task' else ty[o] in RES if k == 'resource' else ty[o] == 'IFCWORKCALENDAR')
         if own: owned_rel[p] = i

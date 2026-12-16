@@ -9,10 +9,11 @@ import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
 
-export function psetOwners(index: StepIndex, pset: number): number[] {
+export function psetOwners(index: StepIndex, pset: number, returned?: ReadonlyMap<string, Uint8Array>): number[] {
   const owners: number[] = [];
   for (let k = index.inStart(pset); k < index.inEnd(pset); k++) {
     const rel = index.inSource(k);
+    if (returned?.has(index.id(rel))) continue;
     if (rel >= 0 && index.type(rel) === 'IFCRELDEFINESBYPROPERTIES' && index.inArg(k) === 5) {
       owners.push(...index.refsAt(rel, 4));
     }
@@ -258,7 +259,7 @@ function bindings(index: StepIndex, memberId: string, returned: ReadonlyMap<stri
     const parent = index.inSource(k), type = index.type(parent), name = index.name(parent);
     if (returned.has(index.id(parent))) continue;
     if (type === 'IFCPROPERTYSET' && index.inArg(k) === 4) {
-      for (const owner of new Set(psetOwners(index, parent))) add(result, JSON.stringify([index.id(owner), name]));
+      for (const owner of new Set(psetOwners(index, parent, returned))) add(result, JSON.stringify([index.id(owner), name]));
     } else if (type === 'IFCPROPERTYSETTEMPLATE' && index.inArg(k) === 6) {
       add(result, JSON.stringify(['template', name]));
     }
@@ -399,6 +400,9 @@ function referenceTargetRows(source: StepIndex, sourceBytes: Uint8Array, index: 
       for (let k = index.outStart(after); k < index.outEnd(after); k++) {
         const target = index.outTarget(k);
         const original = target < 0 ? -1 : source.chunkOf(index.id(target));
+        if (target >= 0 && k === index.outStart(after) && index.type(target) === 'IFCOWNERHISTORY'
+          && (source.type(before) === 'IFCPROPERTYSET' || source.type(before) === 'IFCRELDEFINESBYPROPERTIES')
+          && original !== source.refAt(before, 1)) continue;
         if (original >= 0 && needsCheck(original) && !sameTarget(before, original, target)) return problem(before, original);
       }
     } else {
@@ -470,8 +474,11 @@ function memberCounts(index: StepIndex): Map<string, number> {
     if (type === 'IFCRELAGGREGATES' || type === 'IFCRELNESTS' || type === 'IFCRELDECLARES') {
       for (const member of index.refsAt(i, 5)) add(members, `${type}|${index.id(member)}`);
     } else if (type === 'IFCPROPERTYSET') {
+      const refs = index.refsAt(i, 4);
+      if (refs.length < 2) continue;
       const seen = new Set<number>();
-      for (const member of index.refsAt(i, 4)) {
+      for (const member of refs) {
+        if (member < 0) continue;
         if (seen.has(member)) {
           const key = `${type}|${index.id(i)}|${index.id(member)}`;
           members.set(key, (members.get(key) ?? 1) + 1);
@@ -728,11 +735,21 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     const id = source.id(member), expected = bindings(source, id, added), shown = bindings(index, id, added);
     for (const key of [...expected.keys()]) if (gone.has(Number(JSON.parse(key)[0]))) expected.delete(key);
     for (let k = source.inStart(member); k < source.inEnd(member); k++) {
-      const parent = source.inSource(k), owner = releases.owner.get(Number(source.id(parent)));
-      if (owner === undefined || source.inArg(k) !== 4 || gone.has(owner)) continue;
-      const key = JSON.stringify([String(owner), source.name(parent)]);
-      const left = (expected.get(key) ?? 0) - 1;
-      expected.set(key, Math.max(1, left));
+      const parent = source.inSource(k);
+      if (source.inArg(k) !== 4 || source.type(parent) !== 'IFCPROPERTYSET') continue;
+      const leaving = new Set<number>();
+      const released = releases.owner.get(Number(source.id(parent)));
+      if (released !== undefined) leaving.add(released);
+      for (let j = source.inStart(parent); j < source.inEnd(parent); j++) {
+        const rel = source.inSource(j);
+        if (source.inArg(j) !== 5 || !listed.has(rel)) continue;
+        for (const owner of checks.leaving(rel)) leaving.add(owner);
+      }
+      for (const owner of leaving) {
+        if (gone.has(owner) || boundInOutput(index, source.id(parent), String(owner))) continue;
+        const key = JSON.stringify([String(owner), source.name(parent)]);
+        expected.set(key, Math.max(1, (expected.get(key) ?? 0) - 1));
+      }
     }
     if (expected.size !== shown.size || [...expected].some(([key, count]) => shown.get(key) !== count)) {
       problems.push(`vreemd lid #${id} hangt niet meer aan hetzelfde object en dezelfde psetnaam`);

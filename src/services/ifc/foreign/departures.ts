@@ -1,7 +1,7 @@
 import { relationRoles } from '../ifcSlotTables';
 import { PER_TASK_PSET_BY_NAME } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
-import { hasOwnOrigin, type Classification } from './classify';
+import { hasOwnOrigin, sharesTaskProperty, type Classification } from './classify';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import type { StepIndex } from './stepScanner';
 
@@ -502,7 +502,7 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
       const descriptor = PER_TASK_PSET_BY_NAME.get(index.name(set) ?? '');
       if (!descriptor) return NOTHING;
       const members = index.refsAt(relation, 4);
-      if (members.length < 2) return NOTHING;
+      if (!members.length || (members.length === 1 && !sharesTaskProperty(index, set, members[0], rel => index.refsAt(rel, 4)))) return NOTHING;
       return leave(members.filter(member => {
         const obj = objectOf(member);
         if (obj?.kind !== 'task') return false;

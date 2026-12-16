@@ -216,6 +216,7 @@ interface WriterView {
   readonly lines: readonly OwnLine[];
   readonly idOf: (seed: string) => number | undefined;
   readonly scheduleSeed: string;
+  readonly returnedSet: (set: number, owner: number) => void;
   readonly tasks: readonly { readonly id: string; readonly parentId: string | null }[];
 }
 
@@ -223,7 +224,7 @@ export function withoutRestoredMembers(pieces: readonly RestorablePiece[], write
   const taken = new Map<string, number[]>(), banned = new Map<string, Set<number>>(), scheduled = new Set<string>();
   for (const piece of pieces) {
     const line = pieceLine(piece.bytes);
-    const roles = line && relArgs(line.type);
+    const roles = line && (line.type === DEFINES ? relationRoles(DEFINES) : relArgs(line.type));
     if (!line || !roles) continue;
     const relating = piece.targets.get(refOf(line.args[roles.relating]));
     const members = refList(line.args[roles.related]).flatMap(ref => {
@@ -231,6 +232,12 @@ export function withoutRestoredMembers(pieces: readonly RestorablePiece[], write
       return t && 'seed' in t ? [t.seed] : [];
     });
     if (!relating || members.length === 0) continue;
+    if (line.type === DEFINES && 'source' in relating) {
+      for (const seed of members) {
+        const owner = writer.idOf(seed);
+        if (owner !== undefined) writer.returnedSet(relating.source, owner);
+      }
+    }
     if ('seed' in relating) {
       const out = writer.idOf(relating.seed);
       if (out === undefined) continue;
