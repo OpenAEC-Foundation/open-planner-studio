@@ -42,6 +42,8 @@ The fields of the *New project* window and of *Project settings*: what each fiel
 
 **House style: logo and contact details** — a collapsible block with *Address* (one line per address line), *Postal code*, *Town*, *Country (address)*, *Phone*, *E-mail*, *Website* and *Logo*. Default: in *New project* a copy of the default house style from [App settings](docs://ref-instellingen), otherwise empty. Effect: the logo appears in the header of the Gantt chart and the contact details in the footer. The house style belongs to the project: it goes into the IFC file and a change here only affects this project. In *Project settings* there are two buttons: *Use the app default* puts the default house style in the form, *Make this the app default* makes the house style in this form the default for new projects. See [Setting up a house style](docs://howto-huisstijl-instellen).
 
+**Copy house style…** reads the company, logo and contact details from another IFC or IFCX project. Check the preview and choose *Replace house style*. Choose *Apply* to keep the change in your project or *Cancel* to keep the old style.
+
 ## Only in Project settings
 
 **Default task type** — choose *Fixed duration and units*, *Fixed duration and work*, *Fixed work* or *Fixed units*. Without a project choice, *Fixed duration and units* applies. After *Apply*, all existing and new tasks set to *Project default* follow this choice; tasks with their own task type keep their choice. The setting is saved in the IFC file and the change is one step in *Undo*. See [Choosing a task type](docs://howto-werkregel-kiezen).

@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_REPORT_SETTINGS, latestReportSettings, patchReportSettings, type ReportSettings, type ReportSettingsPatch,
 } from '@/utils/reportSettings';
+import { useAppStore, type AppState } from '@/state/appStore';
+import { hasCustomZones } from '@/utils/reportZones';
 import { useReportSettings } from '@/hooks/useReportSettings';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { markReportInput } from './studioPerf';
@@ -26,6 +28,7 @@ interface PendingReset {
   label: string;
   text?: string;
   previous: Partial<ReportSettings>;
+  projectZones?: ReportSettings['zones'];
   restoreExtra?: () => void;
   mergeKey?: string;
 }
@@ -34,14 +37,45 @@ export function fieldsAreDefault(settings: ReportSettings, keys: readonly Studio
   return keys.every(key => {
     const a = settings[key];
     const b = DEFAULT_REPORT_SETTINGS[key];
+    if (key === 'zones' && hasCustomZones(settings.zones)) return false;
     if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
     if (a && b && typeof a === 'object' && typeof b === 'object') return JSON.stringify(a) === JSON.stringify(b);
     return a === b;
   });
 }
 
+function documentZones(state: AppState) {
+  return state.documents.find(d => d.id === state.activeDocumentId)?.reportZones;
+}
+
+function beforeChange(keys: readonly StudioSettingKey[], pending?: PendingReset) {
+  const shared = latestReportSettings();
+  const previous = { ...pending?.previous };
+  let projectZones = pending?.projectZones;
+  for (const key of keys) {
+    if (key in previous) continue;
+    (previous as Record<string, unknown>)[key] = shared[key];
+    if (key === 'zones') projectZones = documentZones(useAppStore.getState());
+  }
+  return { previous, projectZones };
+}
+
+function applyStudioSettings(patch: ReportSettingsPatch) {
+  if (!patch.zones) return patchReportSettings(patch);
+  const state = useAppStore.getState();
+  const { zones, ...others } = patch;
+  if (documentZones(state) || hasCustomZones(zones)) {
+    state.setReportZones(zones);
+    if (Object.keys(others).length) patchReportSettings(others);
+    return;
+  }
+  patchReportSettings(patch);
+}
+
 export function useStudioSettings(): StudioSettingsApi {
-  const settings = useReportSettings();
+  const global = useReportSettings();
+  const zones = useAppStore(documentZones);
+  const settings = useMemo(() => zones ? { ...global, zones } : global, [global, zones]);
   const [lastReset, setLastReset] = useState<PendingReset | null>(null);
   useStoredSettingRefresh('ops-reportSettings', () => setLastReset(null));
 
@@ -54,47 +88,42 @@ export function useStudioSettings(): StudioSettingsApi {
     markReportInput(input);
     const pending = lastResetRef.current;
     if (pending && Object.keys(next).some(key => key in pending.previous)) setLastReset(null);
-    patchReportSettings(next);
+    applyStudioSettings(next);
   }, []);
 
   const remember = useCallback((next: Partial<ReportSettings>) => {
     if (Object.entries(next).every(([key, value]) => settingsRef.current[key as StudioSettingKey] === value)) return;
-    patchReportSettings(next);
+    applyStudioSettings(next);
   }, []);
 
   const resetFields = useCallback((scope: string, keys: readonly StudioSettingKey[], label: string, restoreExtra?: () => void) => {
     markReportInput('reset');
-    const latest = latestReportSettings();
-    const previous: Partial<ReportSettings> = {};
+    const before = beforeChange(keys);
     const defaults: Partial<ReportSettings> = {};
     for (const key of keys) {
-      (previous as Record<string, unknown>)[key] = latest[key];
       const value = DEFAULT_REPORT_SETTINGS[key];
       (defaults as Record<string, unknown>)[key] = Array.isArray(value) ? [...value]
         : value && typeof value === 'object' ? structuredClone(value) : value;
     }
-    patchReportSettings(defaults);
-    setLastReset({ scope, label, previous, restoreExtra });
+    applyStudioSettings(defaults);
+    setLastReset({ scope, label, ...before, restoreExtra });
   }, []);
 
   const applyWithUndo = useCallback((
     scope: string, nextValues: Partial<ReportSettings>, text: (keys: readonly StudioSettingKey[]) => string, mergeKey: string,
   ) => {
     markReportInput('apply');
-    const latest = latestReportSettings();
     const pending = lastResetRef.current;
-    const previous: Partial<ReportSettings> = pending?.mergeKey === mergeKey ? { ...pending.previous } : {};
-    for (const key of Object.keys(nextValues) as StudioSettingKey[]) {
-      if (!(key in previous)) (previous as Record<string, unknown>)[key] = latest[key];
-    }
-    patchReportSettings(nextValues);
-    setLastReset({ scope, label: scope, text: text(Object.keys(previous) as StudioSettingKey[]), previous, mergeKey });
+    const before = beforeChange(Object.keys(nextValues) as StudioSettingKey[], pending?.mergeKey === mergeKey ? pending : undefined);
+    applyStudioSettings(nextValues);
+    setLastReset({ scope, label: scope, text: text(Object.keys(before.previous) as StudioSettingKey[]), ...before, mergeKey });
   }, []);
 
   const undoReset = useCallback(() => {
     const current = lastResetRef.current;
     if (!current) return;
     markReportInput('undo');
+    if ('zones' in current.previous) useAppStore.getState().setReportZones(current.projectZones);
     patchReportSettings(current.previous);
     current.restoreExtra?.();
     setLastReset(null);

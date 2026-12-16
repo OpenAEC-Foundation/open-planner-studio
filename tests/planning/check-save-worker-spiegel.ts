@@ -615,6 +615,7 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, aan het 
   const A = () => app.getState();
   const stop = giveSaveWorkerDocumentBases(app, {
     seed: (document, input) => { calls.push(`seed:${document}:${input.tasks.length}`); },
+    warmIfcx: () => {},
     forget: document => { calls.push(`forget:${document}`); },
     generation: 0,
     onMergeRetired: () => () => {},
@@ -666,6 +667,7 @@ await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis z
   const A = () => app.getState();
   const stop = giveSaveWorkerDocumentBases(app, {
     seed: document => { seeds.push({ document, pending: sourceScanPending(A(), document) }); },
+    warmIfcx: () => {},
     forget: () => {},
     forgetRename: () => {},
     generation: 0,
@@ -705,6 +707,7 @@ await check('een gewone documentupdate zonder vlagwijziging raadpleegt de modelv
     subscribe: listener => { listener(after, before); return () => {}; },
   }, {
     seed: () => {},
+    warmIfcx: () => {},
     forget: () => {},
     forgetRename: () => assert.fail('Een gewone update vergeet geen modelbewijs.'),
     generation: 0,

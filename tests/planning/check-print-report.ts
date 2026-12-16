@@ -138,6 +138,18 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
 });
 
 {
+  const { texts } = record(FIX_TASKS, [], cal, baseOptions({ timeWindow: { from: '2025-12-31', to: '2026-01-31' } }));
+  ok(texts.some(t => t.text === 'Januari 2026'), 'de laatste dag van december verdringt het opschrift van de volle maand januari niet');
+}
+{
+  const { texts, dims } = record(FIX_TASKS, [], cal, baseOptions({
+    autoFit: true, reportFontScale: 100, timeWindow: { from: '2026-03-02', to: '2026-03-08' },
+  }));
+  const week = texts.find(t => t.text === 'W10');
+  const day = texts.find(t => t.text === '2' && t.x > dims.tableWidth && t.y < dims.headerHeight);
+  ok(!!week && !!day && day.y - week.y >= 13, 'het dagnummer aan het begin van de week blijft vrij van het weeknummer');
+}
+{
   const { texts } = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ rows: viewRows }));
   ok(!texts.some(t => t.text.includes('Gefilterde taak')), 'volg-weergave: gefilterde taak komt nergens voor');
   ok(texts.some(t => t.text === 'Metselaar (1)'), 'volg-weergave: groepsband-label met count aanwezig');
@@ -147,7 +159,27 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   ok(texts.some(t => t.text.includes('Gefilterde taak')), 'boom-modus: alle taken zichtbaar (oud gedrag)');
 }
 {
-  const { paths } = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ rows: viewRows, showDeps: true }));
+  const { paths, dims } = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ rows: viewRows, showDeps: true, drivingSequenceIds: ['s1'] }));
+  ok(!dims.legendEntries?.some(item => item.group === 'relations'), 'geen relatie in de legenda als de opvolger buiten de afdruk valt');
+  const all = record(FIX_TASKS, SEQ_HIDDEN, cal, baseOptions({ drivingSequenceIds: ['s1'] }));
+  ok(!!all.dims.legendEntries?.some(item => item.group === 'relations'), 'relatie in de legenda als beide taken worden afgedrukt');
+  const longTasks = [T_NORM, T_HIDDEN].map(task => ({ ...task, time: mkTime({
+    earlyStart: '2026-03-02', earlyFinish: '2026-03-27', scheduleStart: '2026-03-02', scheduleFinish: '2026-03-27',
+  }) }));
+  for (const [to, visible] of [['2026-03-08', false], ['2026-03-31', true]] as const) {
+    const printed = record(longTasks, [{ ...SEQ_HIDDEN[0], type: 'FINISH_FINISH' }], cal, baseOptions({
+      timeWindow: { from: '2026-03-02', to }, drivingSequenceIds: ['s1'],
+    }));
+    ok(printed.dims.legendEntries?.some(item => item.group === 'relations') === visible,
+      `eind-eindrelatie alleen in de legenda als de lijn op het blad valt (tot ${to})`);
+  }
+  for (const [from, visible] of [['2026-03-02', false], ['2026-03-01', true]] as const) {
+    const printed = record(longTasks, [{ ...SEQ_HIDDEN[0], type: 'START_START' }], cal, baseOptions({
+      timeWindow: { from, to: '2026-03-08' }, drivingSequenceIds: ['s1'], compressNonWorkdays: false,
+    }));
+    ok(printed.dims.legendEntries?.some(item => item.group === 'relations') === visible,
+      `start-startrelatie die de linkerrand alleen raakt telt niet mee (vanaf ${from})`);
+  }
   const depPaths = paths.filter(p => p.pts.length >= 3);
   ok(depPaths.length === 0, `volg-weergave: geen relatiepijlen naar onzichtbare endpoints (got ${depPaths.length})`);
 }
@@ -278,6 +310,24 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
 }
 
 {
+  const options = baseOptions({
+    statusLine: 'statusDate', statusDate: '2026-01-07', barColorSelection: { mode: 'category', field: { src: 'resource' } },
+    resources: [R1, R2], assignments: FIX_ASG,
+  });
+  const weekdays = { ...cal, workDays: [1, 2, 3, 4, 5] };
+  const all = record(FIX_TASKS, [], weekdays, options);
+  const chosen = record(FIX_TASKS, [], weekdays, { ...options, legendGroups: ['status', 'weekend'] });
+  const noDays = record(FIX_TASKS, [], weekdays, { ...options, compressNonWorkdays: true, statusLine: 'none' });
+  const labels = (r: typeof all) => r.texts.filter(t => t.y > r.dims.height - r.dims.footerHeight).map(t => t.text);
+  ok(labels(all).includes('Metselaar') && labels(all).includes('Weekend') && labels(all).includes('Statuslijn'),
+    'automatische legenda verklaart resourcekleuren, weekenden en de zichtbare statuslijn');
+  ok(!labels(chosen).includes('Metselaar') && labels(chosen).includes('Weekend') && labels(chosen).includes('Statuslijn'),
+    'de eigen selectie verbergt alleen de resourcekleuren in de legenda');
+  const bars = (r: typeof all) => r.roundRects.filter(b => b.h > 10).map(b => b.color);
+  ok(bars(chosen).includes('#222222') && JSON.stringify(bars(chosen)) === JSON.stringify(bars(all)), 'de resourcebalken houden hun kleur');
+  ok(!labels(noDays).includes('Weekend') && !labels(noDays).includes('Statuslijn'), 'zonder weekendstroken en statuslijn ook geen bijbehorende legenda');
+}
+{
   const near = mkTask('t-near', 'Bijna-kritieke taak', { time: mkTime({ isNearCritical: true }) });
   const crit = record([...FIX_TASKS, near], [], cal, baseOptions({ barColorSelection: { mode: 'critical' } }));
   ok(!crit.texts.some(t => t.text === 'Metselaar' || t.text === 'Loodgieter'), 'critical-legenda: géén resourcenamen');
@@ -288,6 +338,12 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   }));
   ok(res.texts.some(t => t.text === 'Metselaar') && res.texts.some(t => t.text === 'Loodgieter'), 'resource-legenda: resourcenamen aanwezig');
   ok(res.roundRects.some(r => r.color === '#111111' && r.h < 14), 'resource-legenda: swatch in resourcekleur');
+  const longResource = record(FIX_TASKS, [], cal, baseOptions({
+    barColorSelection: { mode: 'category', field: { src: 'resource' } },
+    resources: [{ ...R1, name: 'Bedrijf '.repeat(60) }, R2], assignments: FIX_ASG,
+    footerLayoutWidth: 430,
+  }));
+  ok(longResource.texts.some(t => t.text === 'Loodgieter'), 'een lange bedrijfsnaam in de legenda laat de andere resourcenamen leesbaar');
 }
 {
   const overlay = new Map([
@@ -335,13 +391,18 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       scheduleFinish: `2026-01-${String(6 + i).padStart(2, '0')}`,
     }),
   }));
-  const legend = record(nine, [], cal, baseOptions({
+  const options = baseOptions({
     barColorSelection: { mode: 'category', field: { src: 'customField', defId: 'legend' } },
     customFieldDefs: [{ id: 'legend', name: 'Legenda', type: 'text' }],
-  }));
+  });
+  const legend = record(nine, [], cal, options);
   for (let i = 1; i <= 8; i++) ok(legend.texts.some(t => t.text === `V${i}`), `categorielegenda bevat zichtbare waarde V${i}`);
   ok(!legend.texts.some(t => t.text === 'V9'), 'categorielegenda kapt af na acht waarden');
   ok(legend.texts.some(t => t.text === '… en 1 meer'), 'categorielegenda meldt één extra waarde');
+  const phases = nine.slice(0, 7).map((task, i) => ({ ...task, customFields: { legend: `Bouwstroom ${i + 1}` } }));
+  const narrow = record(phases, [], cal, { ...options, paperSize: 'A4', orientation: 'portrait' });
+  ok(phases.every(task => narrow.texts.some(t => t.text === task.customFields.legend)),
+    'op staand A4 blijven de nummers aan het eind van alle zeven bouwstromen leesbaar');
 }
 
 {
@@ -679,12 +740,12 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
       `voetvenster = één paginabreedte vanaf x=0 (got srcW·scale=${twoCols.footerWindow.srcW * twoCols.scale}, printW=${twoCols.printW})`);
     ok(twoCols.footerLayoutWidthPx < dims.width && twoCols.footerLayoutWidthPx === twoCols.footerWindow.srcW,
       'de voet-layoutbreedte is die paginabreedte, kleiner dan het canvas');
-    const narrow = record(many, [], cal, baseOptions({ footerLayoutWidth: twoCols.footerLayoutWidthPx }));
+    const narrow = record(many, [], cal, baseOptions({ footerLayoutWidth: twoCols.footerLayoutWidthPx, contactLines: ['mail@example.org'] }));
     const footerTexts = narrow.texts.filter(t => t.y > narrow.dims.height - narrow.dims.footerHeight);
-    ok(footerTexts.some(t => t.text === 'Open Planner Studio') && footerTexts.every(t => t.x <= twoCols.footerLayoutWidthPx + 1e-6),
-      `met footerLayoutWidth staat alle voettekst (merk incl.) binnen één paginabreedte (max x ${Math.max(...footerTexts.map(t => t.x)).toFixed(1)} ≤ ${twoCols.footerLayoutWidthPx.toFixed(1)})`);
-    const wide = record(many, [], cal, baseOptions());
-    ok(wide.texts.some(t => t.text === 'Open Planner Studio' && t.x > twoCols.footerLayoutWidthPx), 'zonder footerLayoutWidth staat het merk rechts op het canvas (controle dat de meting iets meet)');
+    ok(footerTexts.some(t => t.text === 'mail@example.org') && footerTexts.every(t => t.x <= twoCols.footerLayoutWidthPx + 1e-6),
+      `met footerLayoutWidth staat alle voettekst (inclusief contact) binnen één paginabreedte (max x ${Math.max(...footerTexts.map(t => t.x)).toFixed(1)} ≤ ${twoCols.footerLayoutWidthPx.toFixed(1)})`);
+    const wide = record(many, [], cal, baseOptions({ contactLines: ['mail@example.org'] }));
+    ok(wide.texts.some(t => t.text === 'mail@example.org' && t.x > twoCols.footerLayoutWidthPx), 'zonder footerLayoutWidth staat het contact rechts op het canvas (controle dat de meting iets meet)');
     ok(Math.abs(narrow.dims.width - wide.dims.width) < 1e-9 && Math.abs(narrow.dims.height - wide.dims.height) < 1e-9, 'de voetbreedte verandert de canvasmaten niet');
     const few = Array.from({ length: 5 }, (_, i) => ({ ...T_NORM, id: `s${i}`, name: `Taak ${i}`, wbsCode: String(i + 1) }));
     const small = measurePrintReport(few, [], cal, 'Eén pagina', baseOptions());

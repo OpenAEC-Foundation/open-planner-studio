@@ -1414,6 +1414,12 @@ for (const [label, flags] of [['zonder ifcForeignContent', NO_FLAGS], ['met ifcF
       shiftFirstTask(store);
       assert.equal(classifyIfcx(other), 'own', 'de andere versie is zelf een geldige eigen IFCX');
       writeFileSync(path, other);
+      ipc.faults.writeErrorAfter = 3;
+      assert.equal(await save(store), false);
+      ipc.faults.writeErrorAfter = null;
+      assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged'], 'een andere versie wint van een schijf vol op het tijdelijke bestand');
+      assert.equal(hash(bytesAt(path)), hash(other));
+      clearNotices(store);
       assert.equal(await save(store), false);
       assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged']);
       assert.equal(hash(bytesAt(path)), hash(other));

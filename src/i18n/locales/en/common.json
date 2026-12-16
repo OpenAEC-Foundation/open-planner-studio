@@ -2237,6 +2237,16 @@
     "useAppDefault": "Use the app default",
     "makeAppDefault": "Make this the app default",
     "projectHint": "The house style belongs to this project and travels with the file. A change here only affects this project.",
-    "wizardHint": "Filled in from the default in Settings → House style. The new project gets its own copy."
+    "wizardHint": "Filled in from the default in Settings → House style. The new project gets its own copy.",
+    "copyFrom": "Copy house style…",
+    "copyFromHint": "Choose an IFC or IFCX file to preview its house style.",
+    "replace": "Replace house style",
+    "replaceHint": "This replaces the company, logo and contact details for this project.",
+    "reading": "Reading house style…",
+    "noStyle": "This project has no house style.",
+    "unreadableStyle": "Could not read the house style. Choose a valid IFC or IFCX project.",
+    "noLogo": "No logo",
+    "noContact": "No contact details",
+    "sameStyle": "This project already uses this house style."
   }
 }
