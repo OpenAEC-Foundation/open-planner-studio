@@ -1,3 +1,4 @@
+import type { TaskType } from '@/types/task';
 import type { ResourceType } from '@/types/resource';
 
 let noneLabel = '(geen)';
@@ -18,4 +19,19 @@ export function setResourceTypeLabelsValue(labels: Partial<Record<ResourceType, 
 
 export function getResourceTypeLabelsValue(): Partial<Record<ResourceType, string>> {
   return resourceTypeLabels;
+}
+
+interface TaskTypeSort {
+  taskTypeLabels: Record<TaskType, string>;
+  taskTypeCollator: Intl.Collator;
+}
+
+let taskTypeSort: TaskTypeSort | undefined;
+
+export function setTaskTypeSort(value: TaskTypeSort): void {
+  taskTypeSort = value;
+}
+
+export function getTaskTypeSort(): TaskTypeSort | undefined {
+  return taskTypeSort;
 }

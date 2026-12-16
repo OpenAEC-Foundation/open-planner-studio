@@ -1,5 +1,4 @@
 import { errorText } from '@/utils/errors';
-import { resolveAcyclicParents } from '../acyclicParents';
 import { ifcObjectSeed, plainWriteLiteralCalendarIds, survivingUnreadableJson, type WriteIFCInput } from '../ifcWriter';
 import { baselineStart } from '@/types/baseline';
 import { intendedGlobalIds } from './identity';
@@ -41,9 +40,6 @@ function fileFrom(given: Given, planning: CanonicalPlanning): CanonicalPlanning 
 function checkedGiven(given: Given): ReadonlyMap<string, string> {
   const intended = intendedGlobalIds(given);
   assertIdentity(given, (kind, id) => intended.get(ifcObjectSeed(kind, id))!);
-  if (!resolveAcyclicParents(new Map(given.tasks.map(task => [task.id, task])))) {
-    throw new IfcxWriteRefusedError('inconsistent', 'De IFCX-taakboom bevat een cyclus', ['parent']);
-  }
   return intended;
 }
 

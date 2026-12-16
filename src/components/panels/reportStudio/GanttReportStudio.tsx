@@ -27,7 +27,8 @@ import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { RTL_LOCALES, type Locale } from '@/i18n/config';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
-import { missingFilterFields } from '@/components/viewControls/fieldCatalog';
+import { useTaskTypeSort } from '@/i18n/taskTypes';
+import { missingFilterCategories, missingFilterFields } from '@/components/viewControls/fieldCatalog';
 import { barColorFieldOptions, effectiveBarColorControl } from '@/components/viewControls/barColorFieldOptions';
 import { decodeFieldRef, encodeFieldRef } from '@/components/viewControls/fieldRefCodec';
 import type { TaskColumnCategory } from '@/types/taskGrid';
@@ -148,6 +149,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const resources = useAppStore(s => s.resources);
   const assignments = useAppStore(s => s.assignments);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
+  const customTaskTypes = useAppStore(s => s.customTaskTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
   const projectCode = useAppStore(s => documentProjectCode(s.project, s.xerImportMetadata));
   const projectName = nameWithProjectCode(project.name, projectCode) || tCommon('project.untitled');
@@ -237,10 +239,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const choosePeriod = useCallback(
     (next: ReportingPeriod) => patch(periodChoicePatch(next), 'period'), [patch]);
   const noneLabel = tTask('structure.none');
+  const taskTypeSort = useTaskTypeSort();
   const resourceTypeLabels = useResourceTypeLabels();
   const locale = i18n.language;
-  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, resources, assignments, noneLabel, resourceTypeLabels }),
-    [activityCodeTypes, customFieldDefs, resources, assignments, noneLabel, resourceTypeLabels]);
+  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, noneLabel, resourceTypeLabels, ...taskTypeSort }),
+    [activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, noneLabel, resourceTypeLabels, taskTypeSort]);
   const layoutRows = useMemo(() => (chosenLayout ? computeLayoutReportRows(chosenLayout, { tasks, ctx: layoutCtx }, {
     includeUnassigned: resourceOptions.includeUnassigned, groupByType: resourceOptions.groupByType,
     window: periodWindow, locale, typeLabels: resourceTypeLabels,
@@ -274,7 +277,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
       passes = periodFilter(chosenLayout.filter ?? null, layoutCtx, !!chosenLayout.group?.length);
     } else if (source.kind === 'view') {
       const { opts, ctx } = viewRowInputs({
-        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, resources, assignments,
+        tasks, view, ui: { collapsedTaskIds }, activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments,
       });
       rows = computeViewRows(tasks, { ...opts, within }, ctx);
       passes = periodFilter(opts.filter, ctx, opts.group.length > 0);
@@ -283,7 +286,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
     }
     return { rowSource: { ...base, rows, window: periodWindow }, outsidePeriod: leavesOutsidePeriod(tasks, periodWindow, passes) };
   }, [layoutRows, resourceOptions, periodWindow, source.kind, selectedIds, viewRows, viewGroup, tasks, view, collapsedTaskIds,
-    activityCodeTypes, customFieldDefs, resources, assignments, chosenLayout, layoutCtx]);
+    activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, chosenLayout, layoutCtx]);
   const multiBand = rowSource.multiBand;
   const resourceResult = rowSource.resource?.result ?? null;
   const fileName = `${fileBase}-${t(resourceResult ? 'fileSuffix.resourceGantt' : 'fileSuffix.gantt')}.pdf`;
@@ -644,6 +647,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
 
   const fieldCtx = useFieldCatalogCtx();
   const barColorFields = barColorFieldOptions(fieldCtx);
+  const layoutMissingCategories = missingFilterCategories(chosenLayout?.filter, fieldCtx);
   const layoutMissingFields = useMemo(
     () => (chosenLayout ? missingFilterFields(chosenLayout.filter, fieldCtx) : []),
     [chosenLayout, fieldCtx],
@@ -676,6 +680,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
                 })),
               ]}
             />
+            {layoutMissingCategories.length > 0 && (
+              <StudioNotice dataKey="layout-missing-category">
+                {t('studio.tasks.layoutMissingCategory', { ids: layoutMissingCategories.join(', ') })}
+              </StudioNotice>
+            )}
             {layoutMissingFields.length > 0 && (
               <StudioNotice dataKey="layout-missing-field">
                 {t('studio.tasks.layoutMissingField', { count: layoutMissingFields.length })}

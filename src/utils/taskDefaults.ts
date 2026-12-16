@@ -381,6 +381,16 @@ export function invalidateForTimeBaseChange(task: Task): boolean {
   return clearedWindow || clearedWalks;
 }
 
+export function applyTimephasedStartEdit(task: Task): boolean {
+  if (!taskHasActiveTimephasedSteering(task)) return false;
+  const lost = invalidateForTimeBaseChange(task);
+  const walks = task.timephasedDurationWalks;
+  const anchor = task.time.scheduleStart;
+  if (!walks?.some(walk => walk.anchor !== anchor)) return lost;
+  task.timephasedDurationWalks = walks.map(walk => ({ ...walk, anchor }));
+  return true;
+}
+
 export function invalidateForAssignmentChange(task: Task): boolean {
   if (task.time.progressBeforeRecalculation) task.time.progressBeforeRecalculation = undefined;
   const clearedWindow = clearTimephasedWindow(task);

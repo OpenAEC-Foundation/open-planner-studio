@@ -14,10 +14,20 @@ const LIBRARY_ORIGIN = objectOf({
   companyId: required(TEXT), libraryItemId: required(TEXT), poolVersion: required(REAL), syncedHash: optional(TEXT),
 } satisfies Record<keyof LibraryOrigin, IfcxMember>);
 
-function calendarField<K extends keyof WorkCalendar>(key: K, value: IfcxValue): CalendarField {
+const IFC_TIME_PERIOD = objectOf({
+  start: required(REAL), end: required(REAL), startText: required(TEXT), endText: required(TEXT), binding: required(TEXT),
+  layout: optional(TEXT), scalarStart: optional(REAL), scalarEnd: optional(REAL),
+} satisfies Record<keyof NonNullable<WorkCalendar['ifcTimePeriods']>[number], IfcxMember>);
+
+function calendarField<K extends keyof WorkCalendar>(key: K, value: IfcxValue,
+  write: (calendar: WorkCalendar) => WorkCalendar[K] = calendar => calendar[key]): CalendarField {
   return passthroughField<CalendarWriteSource, CalendarReadTarget, WorkCalendar[K]>(
-    key, value, source => source.calendar[key], (target, stored) => { target.calendar[key] = stored; },
+    key, value, source => write(source.calendar), (target, stored) => { target.calendar[key] = stored; },
   );
+}
+
+export function carriesIfcTimePeriods(calendar: Pick<WorkCalendar, 'ifcTimePeriods'>): boolean {
+  return Array.isArray(calendar.ifcTimePeriods) && calendar.ifcTimePeriods.length > 0;
 }
 
 export const CALENDAR_SOURCE_FIELDS: readonly CalendarField[] = [
@@ -25,6 +35,7 @@ export const CALENDAR_SOURCE_FIELDS: readonly CalendarField[] = [
   calendarField('p6NonWorkPenaltyDates', arrayOf(CALENDAR_DATE)),
   calendarField('p6NonWorkPenaltyDatesState', enumOfTable(PENALTY_DATE_STATES)),
   calendarField('libraryOrigin', LIBRARY_ORIGIN),
+  calendarField('ifcTimePeriods', arrayOf(IFC_TIME_PERIOD), calendar => (carriesIfcTimePeriods(calendar) ? calendar.ifcTimePeriods : undefined)),
 ];
 
 export const CALENDAR_SOURCE_KEYS_CARRIED = CALENDAR_SOURCE_FIELDS.map(field => field.key as keyof WorkCalendar);

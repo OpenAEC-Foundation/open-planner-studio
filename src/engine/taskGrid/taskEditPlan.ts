@@ -1,3 +1,4 @@
+import { OTHER_CATEGORY } from '@/types/taskType';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { clamp } from '@/utils/collections';
 import { WORK_RULES, type WorkRule } from '@/types/workRule';
@@ -46,6 +47,7 @@ import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
 import {
   clearTimephasedDurationWalks,
   clearTimephasedWindow,
+  applyTimephasedStartEdit,
   clearLevelingGaps,
   taskTriggerChanges,
   timephasedDurationWalksHaveFrozenWork,
@@ -253,11 +255,20 @@ function applyTaskField(
     if (typeof edit.value !== 'string' || !edit.value.trim()) return failure('required', edit);
     task.wbsCode = edit.value;
   } else if (id === 'task.taskType') {
-    if (typeof edit.value !== 'string' || !TASK_TYPES.includes(edit.value as TaskType)) {
-      return failure('enum', edit);
+    if (typeof edit.value !== 'string') return failure('enum', edit);
+    if (edit.value.startsWith('custom:')) {
+      const categoryId = edit.value.slice('custom:'.length);
+      if (!environment.customTaskTypeIds?.has(categoryId)) return failure('enum', edit);
+      task.taskType = 'USERDEFINED';
+      task.customTaskTypeId = categoryId;
+    } else if (edit.value === OTHER_CATEGORY) {
+      task.taskType = 'USERDEFINED';
+      task.customTaskTypeId = undefined;
+    } else {
+      if (!TASK_TYPES.includes(edit.value as TaskType)) return failure('enum', edit);
+      task.taskType = edit.value as TaskType;
+      if (task.taskType !== 'USERDEFINED') task.customTaskTypeId = undefined;
     }
-    task.taskType = edit.value as TaskType;
-    if (task.taskType !== 'USERDEFINED') task.customTaskTypeId = undefined;
   } else if (id === 'task.customTaskTypeId') {
     if (!optionalString(edit.value)) return failure('enum', edit);
     if (edit.value !== undefined && !environment.customTaskTypeIds?.has(edit.value)) {
@@ -454,12 +465,9 @@ function applyTypedStart(
     effects.startBlocked = blocking;
     return false;
   }
-  let lost = false;
-  if (task.time.scheduleStart !== start) {
-    task.time.scheduleStart = start;
-    lost = clearScheduleGuidance(task, true);
-  }
   const snet = startConstraintAfterEdit(task, start, driven);
+  task.time.scheduleStart = start;
+  const lost = applyTimephasedStartEdit(task);
   if (snet) {
     task.constraint = snet.constraint;
     effects.startConstraint = true;

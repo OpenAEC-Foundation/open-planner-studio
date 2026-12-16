@@ -252,6 +252,7 @@ const SCHED_OPTS = {
   criticalDefinition: { mode: 'longestPath', threshold: -1, thresholdHours: -8 },
   totalFloatMode: 'finish',
   makeOpenEndedCritical: true,
+  keepPlannedStartForAsap: true,
   useExpectedFinishDates: false,
   p6CompletedLateFromRemainingWindow: true,
   useProjectEndDateForFloat: true,

@@ -444,8 +444,10 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     const { task } = target;
     task.childIds = childrenInPlace(childrenOf.get(task.id) ?? [], child => child.place).map(child => child.task.id);
     const calendar = resolveCalendar(task.calendarId, resourceCalendars, projectCalendar);
-    if (hourDurationIsDerived(task, calendar)) task.time.scheduleDuration = hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
-    if (remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
+    if (!target.timeInFile?.has('scheduleDuration') && hourDurationIsDerived(task, calendar)) {
+      task.time.scheduleDuration = hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
+    }
+    if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
   }
 
   const sequenceTargets: SequenceReadTarget[] = of('sequence').map(node => {

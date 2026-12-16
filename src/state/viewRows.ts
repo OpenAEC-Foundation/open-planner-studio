@@ -5,7 +5,7 @@ import {
   type ViewRowOpts,
 } from '@/engine/view/visibleRows';
 import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
-import { getNoneLabelValue, getResourceTypeLabelsValue } from '@/utils/noneLabel';
+import { getNoneLabelValue, getResourceTypeLabelsValue, getTaskTypeSort } from '@/utils/noneLabel';
 
 interface ViewRowsState {
   tasks: Parameters<typeof computeViewRows>[0];
@@ -17,6 +17,7 @@ interface ViewRowsState {
   };
   ui: { collapsedTaskIds: readonly string[] };
   activityCodeTypes: ViewContext['activityCodeTypes'];
+  customTaskTypes?: ViewContext['customTaskTypes'];
   customFieldDefs: ViewContext['customFieldDefs'];
   resources: ViewContext['resources'];
   assignments: ViewContext['assignments'];
@@ -33,11 +34,13 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
     },
     ctx: {
       activityCodeTypes: state.activityCodeTypes,
+      customTaskTypes: state.customTaskTypes,
       customFieldDefs: state.customFieldDefs,
       resources: state.resources,
       assignments: state.assignments,
       noneLabel: getNoneLabelValue(),
       resourceTypeLabels: getResourceTypeLabelsValue(),
+      ...getTaskTypeSort(),
     },
   };
 }

@@ -264,7 +264,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0` of `1.8.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -312,16 +312,19 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
+De schrijver kiest `1.8.0` als een project- of resourcekalender minstens één periode in `ifcTimePeriods` draagt (de
+letterlijke tijden van een IFC-kalender, zie *Kalender*). Een lege lijst schrijft hij niet.
+Anders kiest hij `1.7.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
+Anders kiest hij `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
 Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
 Alleen met zo'n instelling bevat het documentschema de twee velden voor contractweken.
-Zonder contractinstellingen kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
+Anders kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`, `1.4.0`, `1.5.0` en `1.6.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0` en `1.8.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0` of `1.8.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -368,8 +371,10 @@ van `{ name, startDate, endDate, bands }`), `generation` (`{ ruleSetId, region, 
 generatedToYear }`, waarmee de feestdagen zijn gemaakt. De twee jaren liggen tussen 1000 en 9999).
 Het oorspronkelijke kalenderschema legt de waarden voor `ruleSetId` vast. Zodra een project- of
 resourcekalender `CA` als generatieherkomst draagt, krijgt het kalenderschema `CA` als extra waarde. Draagt er een
-`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0`.
-Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst af. De lezer toetst
+`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0` of hoger. Alleen als een kalender
+minstens één periode in `ifcTimePeriods` draagt, noemt het kalenderschema dat veld, in profiel `1.8.0`; een bestand zonder blijft byte voor byte
+wat het was.
+Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst en `ifcTimePeriods` af. De lezer toetst
 het schema aan de herkomst en vergelijkt de profielversie met de herberekende projectie.
 
 `openaec::planning::calendar` (projectie): `name`, `description`, `predefinedType` (`FIRSTSHIFT`, `SECONDSHIFT`,
@@ -395,11 +400,11 @@ leidt het af uit de toewijzingen met dezelfde functie als de STEP-lezer (`recons
 min `unrecorded` (zie *Wat de STEP-lezer naast het model teruggeeft*).
 
 `time` draagt de precieze tijden: `durationUnit` (keuze `days`, `hours`), `scheduleDuration` (werkdagen; bij een uurtaak
-met minuten op een kalender met werktijd ontbreekt het, want STEP leidt het dan uit de minuten af en de lezer doet
-dat ook), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
+met minuten op een kalender met werktijd ontbreekt het als het gelijk is aan wat de lezer uit de minuten afleidt,
+`hourTaskScheduleDuration`; wijkt het af, dan staat het er en leidt de lezer niets af), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
 `lateStart`, `lateFinish`, `actualStart`, `actualFinish`, de spelingen `freeFloat` en `totalFloat` (werkdagen) met
 `freeFloatMinutes` en `totalFloatMinutes`, `isCritical`, `actualDuration`, `remainingTime` (werkdagen; ontbreekt bij een uurtaak met
-`remainingMinutes`, om dezelfde reden) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
+`remainingMinutes` als het gelijk is aan `hourRemainingDays`, op dezelfde manier) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
 `scheduleFinish`, de vroege en late momenten, `freeFloat`, `totalFloat` en `isCritical`; `scheduleDuration` ook, behalve
 bij de afgeleide uurtaak (R4 weigert het daar).
 
@@ -468,7 +473,8 @@ lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het b
 heeft, en dan is de profielversie minstens `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
 dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
 versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een
-geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
+geldig moment). De schrijver toetst een verdeling aan dezelfde regel (`isBaselineCostCurve`, in het waardeschema van
+`costCurve`) en weigert er een die de lezer niet zou lezen met `invalid`. Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
 
 `openaec::planning::baseline` (projectie): `name`, `start` (de datum van de vroegste start van de rijen) en `finish` (de
 datum van `projectEnd`), zoals STEP het baselineschema schrijft. Staat in een bestand met bronverwijzing een
@@ -543,8 +549,12 @@ filePath, siteFileId }`).
 `p6ProjectId`, `p6TaskId`, `p6ExpectedFinish` (tekst), `p6ExplicitTargetWindow` en `p6SuspendResume` (ja/nee).
 
 `openaec::ops::calendar` (`calendarSourceFields.ts`): `p6Source` (keuze `XER`), `p6NonWorkPenaltyDates` (lijst van
-dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALUES`, `REJECTED`) en `libraryOrigin`
-(`{ companyId, libraryItemId, poolVersion, syncedHash }`).
+dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALUES`, `REJECTED`), `libraryOrigin`
+(`{ companyId, libraryItemId, poolVersion, syncedHash }`) en `ifcTimePeriods` (lijst van `{ start, end, startText,
+endText, binding, layout, scalarStart, scalarEnd }`, de laatste drie mogen ontbreken). `ifcTimePeriods` is de letterlijke
+tekst van een `IfcTimePeriod` die de IFC-lezer niet als gewone klok leest: seconden, een fractie, een tijdzone of de
+decimale uren en minuten die OPS tot en met v2026.8 schreef (`'9.123456:00:00'`, `'07:30.5:00'`). De planning staat in
+de werktijd; dit veld laat een latere IFC-opslag de tijd van de bron houden zoals hij er stond.
 
 `openaec::ops::sequence` (`sequenceSourceFields.ts`): `p6StartAtPredecessorFinishBoundary` (ja/nee).
 
@@ -654,22 +664,23 @@ Waar het document een vorm heeft die voor de planning niets betekent, of die de 
 schrijver de vorm die de lezer teruggeeft. De planning blijft dezelfde:
 
 - **Afgeleide waarden.** De status volgt uit de voortgang en de werkelijke datums (`derivedTaskStatus`), zoals de lezer
-  haar afleidt. De duur in dagen van een urentaak volgt uit de minuten (`hourTaskScheduleDuration`) en de rest in dagen
-  uit de restminuten (`hourRemainingDays`). `interferingFloat`, `isNearCritical` en `floatPath` zijn uitkomsten van het
+  haar afleidt. Ontbreekt de duur of de rest in dagen van een urentaak, dan vult de schrijver ze uit de minuten
+  (`hourTaskScheduleDuration`, `hourRemainingDays`); een waarde die het document heeft, houdt hij. `interferingFloat`, `isNearCritical` en `floatPath` zijn uitkomsten van het
   doorrekenen en `progressBeforeRecalculation` het geheugen tot de volgende F5; die schrijft de schrijver niet.
-- **Een verwijzing zonder doel.** De kalender van een taak of resource die niet bestaat, betekent de projectkalender
-  (`resolveCalendar`) en valt weg; een ploeg die niet bestaat valt weg; een actieve baseline of een vergelijkingsplaats
+- **Een verwijzing zonder doel.** De kalender van een taak of resource die niet bestaat of leeg is, betekent de
+  projectkalender (`resolveCalendar`) en valt weg; een ploeg die niet bestaat valt weg; een actieve baseline of een vergelijkingsplaats
   met een baseline die niet bestaat, wordt geen baseline.
 - **De boom komt uit de kinderlijsten**, zoals bij STEP: een kind dat niet bestaat valt uit de lijst, een dubbel kind
   telt één keer, en de ouder van een taak is de taak die haar in de lijst noemt. Een taak onder twee ouders weigert R0.
-- **De lag** zoals de planner haar rekent (`resolveEffectiveLagDays`): een percentage gaat voor, daarna dagen; minuten
-  tellen alleen bij 0 dagen. Een lag die geen eindig getal is, telt als 0.
+- **De lag** zoals het profiel haar draagt (`withCarriedLag`): een percentage gaat voor, daarna minuten, daarna dagen,
+  de volgorde waarin de planner haar rekent (`resolveLagMinutes`). Een XER-lag met dagen en minuten houdt zo de minuten
+  op de kalender van de voorganger. Een lag die geen eindig getal is, telt als 0.
 - **De standaardwaarden** schrijft de schrijver niet: prioriteit 500, `durationType` `WORKTIME`, voortgang 0, een inzet
   van 1 per dag, de verdeling `UNIFORM`, `lagMinutes` 0, en `maxUnits` 1 van een resource. De lezer vult ze weer in.
 - **Wat het model niet kent.** Onbekende leden van een feestdag, een werkblok of een werktijd en een onbekende sleutel
   op het hoogste niveau laat de schrijver vallen (besluit 3 van Trias); het verouderde `availability` van een resource
   ook. Een onbekend lid in een veld dat de schrijver als geheel doorgeeft (`schedulingOptions`, de structuurlijsten),
-  weigert hij met `unsupported`: daar zou een nieuw veld anders stil verdwijnen.
+  weigert hij met `unsupported`, met `true` en `false` als waarde: daar zou een nieuw veld anders stil verdwijnen.
 
 `project.calendarId` moet de projectkalender zijn; anders weigert de writer met `inconsistent`. Een XER-import houdt
 de P6-velden van een kalender niet meer in het document (`withoutXerCalendarFields` in de XER-lezer): die horen bij het
@@ -913,8 +924,8 @@ domeinvelden kiest wat hij in één slot schrijft:
 | Feit | Domeinvelden | STEP-slot | Precies veld |
 |---|---|---|---|
 | lag | `lagDays`, `lagMinutes`, `lagPercent` | `IfcLagTime.LagValue` (verhouding, of duur in minuten of dagen) | `lag` `{ amount, unit }` |
-| duur van een uurtaak | `durationMinutes`, `scheduleDuration` | `ScheduleDuration` in minuten | `time.durationMinutes`; `scheduleDuration` leidt de lezer af zoals STEP (`hourTaskScheduleDuration`) |
-| restduur van een uurtaak | `remainingMinutes`, `remainingTime` | `RemainingTime` in minuten | `time.remainingMinutes`; `remainingTime` leidt de lezer af zoals STEP (`hourRemainingDays`) |
+| duur van een uurtaak | `durationMinutes`, `scheduleDuration` | `ScheduleDuration` in minuten | `time.durationMinutes`; `scheduleDuration` alleen als het afwijkt van `hourTaskScheduleDuration` |
+| restduur van een uurtaak | `remainingMinutes`, `remainingTime` | `RemainingTime` in minuten | `time.remainingMinutes`; `remainingTime` alleen als het afwijkt van `hourRemainingDays` |
 
 De spelingen (`totalFloat` met `totalFloatMinutes`, `freeFloat` met `freeFloatMinutes`) staan er niet in: STEP bewaart
 daar beide waarden (het slot in minuten en een eigen record met de dagen), dus het zijn twee feiten.
@@ -929,12 +940,12 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 
 - `inconsistent`: R0, met de namen (zie *Paden en identiteit*);
   `inconsistent` ook als `project.calendarId` niet de projectkalender is, als een hernoemd id al bij een ander object
-  hoort, of als een baselinerij naar een verwijderde taak de GlobalId van een bestaande taak heeft;
+  hoort, als een baselinerij naar een verwijderde taak de GlobalId van een bestaande taak heeft, of als de taakboom
+  die hij uit de kinderlijsten afleidt een cyclus heeft (`parent`), met dezelfde toets als de lezer;
 - `invalid`: een waarde in de projectie valt buiten haar domein (attribuut en veld in `fields`, het precieze veld
   eerst), een taak zonder duur (`openaec::ops::task.time.scheduleDuration`), een planning waarvan de letterlijke
   kalenders niet te bepalen zijn (`planning`), of een ongeldig moment van schrijven (`header.timestamp`);
-- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, het P6-bronarchief, de
-  periodes van een IFC-kalender (`calendar.ifcTimePeriods`), elk veld van project, kalender, taak, relatie, resource,
+- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, het P6-bronarchief, elk veld van project, kalender, taak, relatie, resource,
   toewijzing, baseline of baselinerij dat geen veldgroep draagt (`unsupportedContent.ts`), en een onbekend lid in een
   veld dat als geheel wordt doorgegeven, met de veldnamen in `fields`.
 
@@ -1001,10 +1012,12 @@ schrijven alleen codes en plaatsen in het eigen programma en de eigen bestanden,
 `check-ifcx-heen-en-terug.ts` bewijst de eigenschap van *De route* in de CI, niet tijdens het opslaan. Ze loopt over
 de voorbeelden (ook met codes, eigen velden en baselines), de eigen IFCX-fixtures, de ingelezen planningen uit de
 fixtures (IFCX van buiten, IFC, MSPDI, P6 XML, XER en CSV, na openen en na F5, zoals de app ze opslaat), de oude
-OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste seed (één tot drie per planning, uit 37
+OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste seed (één tot drie per planning, uit 38
 soorten), op een vaste klok. Voor elke planning: de schrijver schrijft of weigert met een `IfcxWriteRefusedError`; wat
-hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; en een tweede opslag geeft
-dezelfde bytes. Van de fixtures weigeren alleen de drie oude IFC-bestanden met kalenderperiodes, met `unsupported`.
+hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; doorgerekend zoals Openen
+dat doet (`prepareLoadedPayload` met `recompute: true`) plant ze elke taak op dezelfde vroege en late momenten als het
+document; en een tweede opslag geeft dezelfde bytes. Geen fixture wordt geweigerd. De bronnen die de app niet opent,
+staan in de proef met naam; opent een andere bron niet, dan faalt de proef.
 
 "De planning van het document" vergelijkt de proef zelf (`documentDifferences` in `ifcxProof.ts`), met eigen code en
 niet met een functie van de kern: objecten op hun GlobalId (want de schrijver hernoemt id's), verwijzingen via die

@@ -46,6 +46,7 @@ console.log('── A. de tabel');
     'ARCH-B': [864, 1296],
     'ARCH-C': [1296, 1728],
     'ARCH-D': [1728, 2592],
+    'ARCH-E1': [2160, 3024],
     'ARCH-E': [2592, 3456],
   };
   const ids = Object.keys(expectedPt);

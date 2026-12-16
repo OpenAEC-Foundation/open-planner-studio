@@ -11,12 +11,17 @@ export type IfcxValue =
   | { readonly dataType: 'Enum'; readonly options: readonly string[] }
   | { readonly dataType: 'Reference'; readonly accepts?: (path: string) => boolean }
   | { readonly dataType: 'Array'; readonly item: IfcxValue }
-  | { readonly dataType: 'Object'; readonly members: Readonly<Record<string, IfcxMember>> };
+  | { readonly dataType: 'Object'; readonly members: Readonly<Record<string, IfcxMember>>; readonly whole?: IfcxWholeRule };
 
 interface IfcxForm {
   readonly name: string;
   readonly pattern: RegExp;
   readonly accepts?: (value: string) => boolean;
+}
+
+interface IfcxWholeRule {
+  readonly name: string;
+  readonly accepts: (value: Readonly<Record<string, unknown>>) => boolean;
 }
 
 export interface IfcxMember {
@@ -82,8 +87,8 @@ export function arrayOf(item: IfcxValue): IfcxValue {
   return { dataType: 'Array', item };
 }
 
-export function objectOf(members: Readonly<Record<string, IfcxMember>>): IfcxValue {
-  return { dataType: 'Object', members };
+export function objectOf(members: Readonly<Record<string, IfcxMember>>, whole?: IfcxWholeRule): IfcxValue {
+  return { dataType: 'Object', members, ...(whole ? { whole } : {}) };
 }
 
 export function membersOf(fields: readonly (IfcxMember & { readonly key: string })[]): Record<string, IfcxMember> {
@@ -233,7 +238,7 @@ function compiled(spec: IfcxValue): Validator {
           const problem = within(member.check(value[member.key], paths), member.key);
           if (problem) return problem;
         }
-        return undefined;
+        return spec.whole && !spec.whole.accepts(value) ? invalidValue(`verwacht ${spec.whole.name}, gevonden ${found(value)}`) : undefined;
       };
     }
   }
