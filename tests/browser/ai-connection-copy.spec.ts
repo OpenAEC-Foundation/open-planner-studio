@@ -69,11 +69,18 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   await expect(client).toBeHidden();
   await dialog.locator('summary').click();
   const template = dialog.locator('details pre');
-  const server = { command: 'node', args: ['<MCP_DIR>/server/index.mjs'], env: { OPS_MCP_ROOT: '<WORK_DIR>' } };
+  const command = '/home/example/Node 22/bin/node';
+  const bundle = '/home/example/MCP server';
+  const root = '/home/example/Planning "as built"';
+  await dialog.getByPlaceholder('<NODE>').fill(command);
+  await dialog.getByPlaceholder('<MCP_DIR>').fill(bundle);
+  await dialog.getByPlaceholder('<WORK_DIR>').fill(root);
+  const server = { command, args: [`${bundle}/server/index.mjs`], env: { OPS_MCP_ROOT: root } };
   for (const id of ['stdio', 'cursor', 'windsurf', 'copilot', 'codex', 'claudeCode']) {
     await client.selectOption(id);
     const config = await template.innerText();
-    if (id === 'codex') expect(config).toContain('[mcp_servers.open-planner-studio]');
+    expect(config).toContain(command);
+    if (id === 'codex') expect(config).toContain(`env = { OPS_MCP_ROOT = ${JSON.stringify(root)} }`);
     else if (id === 'claudeCode') expect(config).toContain('claude mcp add open-planner-studio');
     else if (id === 'stdio') expect(JSON.parse(config)).toEqual(server);
     else if (id === 'copilot') expect(JSON.parse(config).servers['open-planner-studio']).toEqual({ type: 'stdio', ...server });

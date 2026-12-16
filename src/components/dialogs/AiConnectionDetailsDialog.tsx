@@ -31,10 +31,13 @@ const CLIENTS = {
 
 type Client = keyof typeof CLIENTS;
 
-function localSetup(client: Client, profile: string) {
-  const script = '<MCP_DIR>/server/index.mjs';
-  const root = '<WORK_DIR>';
-  const server = { command: 'node', args: [script], env: { OPS_MCP_ROOT: root } };
+const emptyPaths = { node: '', bundle: '', root: '' };
+
+function localSetup(client: Client, profile: string, paths: typeof emptyPaths) {
+  const command = paths.node || '<NODE>';
+  const script = `${(paths.bundle || '<MCP_DIR>').replace(/\/$/, '')}/server/index.mjs`;
+  const root = paths.root || '<WORK_DIR>';
+  const server = { command, args: [script], env: { OPS_MCP_ROOT: root } };
   const json = (config: object) => JSON.stringify(config, null, 2);
   switch (client) {
     case 'cursor':
@@ -48,19 +51,24 @@ function localSetup(client: Client, profile: string) {
         target: profile,
         config: json({ servers: { [SERVER_KEY]: { type: 'stdio', ...server } } }),
       };
-    case 'codex':
+    case 'codex': {
+      const toml = (path: string) => JSON.stringify(path).split('\x7f').join('\\u007f');
       return {
         target: '~/.codex/config.toml',
         config: `[mcp_servers.${SERVER_KEY}]
-command = "node"
-args = ["${script}"]
-env = { OPS_MCP_ROOT = "${root}" }`,
+command = ${toml(command)}
+args = [${toml(script)}]
+env = { OPS_MCP_ROOT = ${toml(root)} }`,
       };
-    case 'claudeCode':
+    }
+    case 'claudeCode': {
+      const windows = navigator.platform.startsWith('Win');
+      const quote = (path: string) => `'${path.replace(/'/g, windows ? "''" : "'\\''")}'`;
       return {
-        target: 'Claude Code CLI',
-        config: `claude mcp add ${SERVER_KEY} --scope user -e OPS_MCP_ROOT="${root}" -- node "${script}"`,
+        target: windows ? 'Claude Code CLI · PowerShell' : 'Claude Code CLI · Bash',
+        config: `claude mcp add ${SERVER_KEY} --scope user -e ${quote('OPS_MCP_ROOT=' + root)} -- ${quote(command)} ${quote(script)}`,
       };
+    }
     case 'stdio':
       return { target: SERVER_KEY, config: json(server) };
     case 'claudeDesktop':
@@ -88,6 +96,7 @@ function buildSnippet(endpoint: string, token: string): string {
 export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnectionDetailsDialogProps) {
   const { t, i18n } = useTranslation('common');
   const [client, setClient] = useState<Client>('stdio');
+  const [paths, setPaths] = useState(emptyPaths);
   const [showToken, setShowToken] = useState(false);
   const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
 
@@ -98,9 +107,19 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
       .catch(err => { console.error('[Verbindingsgegevens] setup-prompt uit Help laden mislukt:', err); });
     return () => { cancelled = true; };
   }, [i18n.language]);
-  const { copiedKey: copied, copy } = useCopyFeedback(1500);
+  const { copiedKey: copied, copy, resetCopied } = useCopyFeedback(1500);
 
-  const local = localSetup(client, t('ai.mcpProfile'));
+  const local = localSetup(client, t('ai.mcpProfile'), paths);
+  const pathInput = (key: keyof typeof paths, label: string, placeholder: string) => (
+    <label className="flex flex-col gap-1">
+      {label}
+      <input className="input" dir="ltr" spellCheck={false} placeholder={placeholder} value={paths[key]}
+        onChange={event => {
+          setPaths({ ...paths, [key]: event.target.value });
+          resetCopied();
+        }} />
+    </label>
+  );
   const endpoint = `http://localhost:${port}/mcp`;
   const authReal = `Authorization: Bearer ${token}`;
   const authShown = `Authorization: Bearer ${showToken ? token : MASK}`;
@@ -185,12 +204,17 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
             {local && section(
               local.target,
               t('ai.mcpLocalHint'),
-              <div className="flex items-start gap-2">
-                <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
-                  {local.config}
-                </pre>
-                {copyButton(local.config, client)}
-              </div>,
+              <>
+                {pathInput('node', t('ai.mcpNode'), '<NODE>')}
+                {pathInput('bundle', t('ai.mcpBundle'), '<MCP_DIR>')}
+                {pathInput('root', t('ai.mcpRoot'), '<WORK_DIR>')}
+                <div className="flex items-start gap-2">
+                  <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
+                    {local.config}
+                  </pre>
+                  {copyButton(local.config, client)}
+                </div>
+              </>,
             )}
             {client === 'claudeDesktop' && <p className="!text-body text-text-secondary">{t('ai.mcpExtensionHint')}</p>}
             {client === 'http' && <>

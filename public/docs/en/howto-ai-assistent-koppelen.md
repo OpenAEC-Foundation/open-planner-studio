@@ -16,7 +16,10 @@ Use the official release via https://api.github.com/repos/OpenAEC-Foundation/ope
 2. Extract open-planner-studio-mcp-<version>.zip into a separate permanent folder. If the server ZIP is missing, extract the .mcpb file as a ZIP.
 3. Add open-planner-studio through this client’s MCP settings. Use the absolute path to node as the command, the absolute path to server/index.mjs as the only argument and the new working folder as OPS_MCP_ROOT. Use t3_mcp_server_update in T3 Code, codex mcp add in Codex CLI and the native setup method in other clients.
 
-Reload the connection and call planner_get_planning_guide through this client. Do not change any schedule. Only report success if the call succeeds and name the working folder if you created one. An active bridge provides access to the open schedule. Without a bridge the server works independently.
+Reload the connection and call planner_get_planning_guide through this client. Do not change any schedule. Report a failed call as an error. On success check data.connectionMode.
+- app means the desktop app answered. Report the active document title from envelope.documentTitle.
+- headless means only the standalone planner answered. Name the working folder if known. Tell me to choose MCP › Start bridge in the desktop app to access the open schedule. Check again afterwards.
+- If the field is missing, report that access to the open schedule is unconfirmed. Never infer access from a successful call or a document title alone.
 
 Ask me only for a necessary step you cannot perform yourself, such as approval or a restart. For HTTP-only clients use MCP › Connect › Set up manually or connect via HTTP › MCP (Streamable HTTP) and have me set up authentication directly in the client.
 ```
@@ -32,7 +35,7 @@ Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https:
 - **Claude Code** can use the command in *Connect*. **Claude Desktop** has its own installer, see step 3.
 - **Other clients** that launch local programs use the same settings. Choose *MCP (stdio)* and enter the command, argument and environment variable in your client’s format.
 
-Replace `<MCP_DIR>` and `<WORK_DIR>` with absolute paths. Use forward slashes even on Windows, for example `C:/Planning`. Add only the new server. Reload the client and ask which `planner_` tools it sees. To work exclusively with files, see *Without the app*.
+In the dialog, enter absolute paths to the Node executable (for example `C:/Program Files/nodejs/node.exe`), the extracted folder and your working folder. Run `node -p "process.execPath"` in your terminal to locate Node. Paste paths into the fields without surrounding quotes, then copy the generated example. Add only the new server. Reload the client and ask which `planner_` tools it sees. To work exclusively with files, see *Without the app*.
 
 ## When you need this
 

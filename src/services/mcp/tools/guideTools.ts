@@ -56,6 +56,7 @@ interface MissingAsset {
 }
 
 interface PlanningGuidePayload {
+  connectionMode: McpContext['connectionMode'];
   languageNote?: string;
   guide?: string;
   skills?: { name: AgentSkillName; text: string }[];
@@ -140,7 +141,7 @@ export const guideTools: McpToolDef[] = [
             `Download instead: ${missing.map((m) => m.url).join(', ')}.`,
         );
       }
-      const data: PlanningGuidePayload = { ...texts };
+      const data: PlanningGuidePayload = { connectionMode: ctx.connectionMode, ...texts };
       if (GUIDE_PARTS[part].install) data.install = SKILL_INSTALL_HINT;
       if (a.language !== undefined && a.language !== 'en') {
         data.languageNote = 'English only; `language` is ignored.';

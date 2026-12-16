@@ -67,7 +67,7 @@ const run = (over = {}) => ({
   event: 'push', created_at: '2026-11-17T04:00:00Z', updated_at: '2026-11-17T04:29:30Z', html_url: 'https://github.com/x/actions/runs/1', ...over,
 });
 
-const assets = versie => ['Open.Planner.Studio_<v>_amd64.deb', 'Open.Planner.Studio_<v>_x64-setup.exe', 'latest.json', 'open-planner-studio-<v>.mcpb', 'open-planner-studio-mcp-<v>.zip']
+const assets = versie => ['Open.Planner.Studio_<v>_amd64.deb', 'Open.Planner.Studio_<v>_x64-setup.exe', 'latest.json', 'open-planner-studio-<v>.mcpb']
   .map(n => ({ name: n.replace('<v>', versie) }));
 
 function uitgeleverd({ snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' }), snapStap = 'success' } = {}) {
@@ -101,6 +101,7 @@ const GIT_BASIS = [
   ['rev-parse origin/main', SHA_MAIN],
   ['ls-remote --tags', `${SHA_TAG}\trefs/tags/v2026.47.0\n${'c'.repeat(40)}\trefs/tags/v2026.45.0\n`],
   ['show origin/main:package.json', '{"version":"2026.47.0"}'],
+  [`show ${SHA_TAG}:.github/workflows/release.yml`, 'ASSET="open-planner-studio-${VERSION#v}.mcpb"'],
   ['merge-base --is-ancestor', true],
 ];
 
@@ -399,7 +400,7 @@ test('lever: vlak na de tagpush wacht het script op de release-run en start geen
     [/workflows\/release\.yml\/runs/, () => ({ workflow_runs: rondes++ < 2 ? [] : [run({ id: 10 })] })],
     ...uitgeleverd().filter(([p]) => !String(p).includes('release\\.yml')),
   ];
-  const { ctx, spoor } = nep({ gh, http: HTTP });
+  const { ctx, spoor } = nep({ gh, git: GIT_BASIS, http: HTTP });
   const regels = [];
   lever(ctx, { tag: 'v2026.47.0', sha: SHA_TAG }, regels);
   assert.deepEqual(spoor.acts, []);

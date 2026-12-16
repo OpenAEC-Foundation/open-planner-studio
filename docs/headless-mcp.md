@@ -482,7 +482,7 @@ pas dan `http.ts` mee aan.
 
 `npm run build:mcpb` levert twee releasebestanden met dezelfde programma's. Claude Desktop
 installeert de `.mcpb`. Voor een andere lokale MCP-client pak je `open-planner-studio-mcp-<version>.zip`
-uit. Gebruik voor stdio de opdracht `node`, één argument met het volledige pad naar `server/index.mjs`
+uit. Gebruik voor stdio het volledige pad naar `node` als opdracht, één argument met het volledige pad naar `server/index.mjs`
 en de omgevingsvariabele `OPS_MCP_ROOT` met het volledige pad naar je werkmap.
 
 Met een actieve bridge werk je via de app. Zonder bridge start de bundel `server/headless.mjs`

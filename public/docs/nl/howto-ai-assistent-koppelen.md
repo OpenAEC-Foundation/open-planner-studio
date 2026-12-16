@@ -16,7 +16,10 @@ Gebruik de officiële release via https://api.github.com/repos/OpenAEC-Foundatio
 2. Pak open-planner-studio-mcp-<version>.zip uit in een aparte blijvende map. Ontbreekt de server-ZIP, pak dan het .mcpb-bestand uit als ZIP.
 3. Voeg open-planner-studio toe via de MCP-instellingen van deze client. Gebruik het absolute pad naar node als opdracht, het absolute pad naar server/index.mjs als enige argument en de nieuwe werkmap als OPS_MCP_ROOT. Gebruik in T3 Code t3_mcp_server_update, in Codex CLI codex mcp add en in andere clients hun eigen installatiemethode.
 
-Herlaad de koppeling en roep via deze client planner_get_planning_guide aan. Wijzig geen planning. Meld alleen bij een geslaagde aanroep dat de test is gelukt en noem de werkmap als je er een hebt gemaakt. Een actieve bridge geeft toegang tot het open plan. Zonder bridge werkt de server zelfstandig.
+Herlaad de koppeling en roep via deze client planner_get_planning_guide aan. Wijzig geen planning. Meld een mislukte aanroep als fout. Controleer bij succes data.connectionMode.
+- app betekent dat de desktopapp antwoordt. Noem de titel van het actieve document uit envelope.documentTitle.
+- headless betekent dat alleen de zelfstandige planner antwoordt. Noem de werkmap als je die kent. Vertel me dat ik voor het open plan in de desktopapp MCP › Bridge starten moet kiezen. Controleer daarna opnieuw.
+- Ontbreekt dit veld, meld dan dat toegang tot het open plan nog niet is bevestigd. Leid die toegang nooit af uit alleen een geslaagde aanroep of een documentnaam.
 
 Vraag mij alleen om een noodzakelijke handeling die je zelf niet kunt uitvoeren, zoals toestemming of een herstart. Ondersteunt de client alleen HTTP, gebruik dan MCP › Verbinden › Zelf instellen of via HTTP verbinden › MCP (Streamable HTTP) en laat me de authenticatie rechtstreeks in de client instellen.
 ```
@@ -32,7 +35,7 @@ Pak `open-planner-studio-mcp-<version>.zip` van de nieuwste release (`https://gi
 - **Claude Code** kan de opdracht uit *Verbinden* gebruiken. **Claude Desktop** heeft een eigen installatiebestand, zie stap 3.
 - **Andere clients** die lokale programma's starten gebruiken dezelfde gegevens. Kies *MCP (stdio)* en neem de opdracht, het argument en de omgevingsvariabele over in het formaat van je client.
 
-Vervang `<MCP_DIR>` en `<WORK_DIR>` door volledige paden. Gebruik ook op Windows schuine strepen, bijvoorbeeld `C:/Planning`. Voeg alleen de nieuwe server toe. Herlaad je client en vraag welke `planner_`-tools hij ziet. Wil je uitsluitend met bestanden werken, ga dan naar *Zonder de app*.
+Vul in het venster het volledige pad naar het Node-programma in (bijvoorbeeld `C:/Program Files/nodejs/node.exe`), de uitgepakte map en de werkmap. Met `node -p "process.execPath"` vind je het Node-programma in je terminal. Plak de paden zonder extra aanhalingstekens in de velden. Kopieer daarna het gegenereerde voorbeeld. Voeg alleen de nieuwe server toe. Herlaad je client en vraag welke `planner_`-tools hij ziet. Wil je uitsluitend met bestanden werken, ga dan naar *Zonder de app*.
 
 ## Wanneer je dit nodig hebt
 

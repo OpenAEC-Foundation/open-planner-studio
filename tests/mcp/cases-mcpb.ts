@@ -242,7 +242,7 @@ test('manifest.json: de velden waar de bundel op leunt', () => {
 });
 
 test('instellingen: werkmap, een letterlijke manifestvariabele en de dev-slug', () => {
-  assertEq(readBundleConfig({ OPS_MCP_ROOT: ' /p ' }), { root: '/p', devInstance: null, notes: [] }, 'gewone werkmap');
+  assertEq(readBundleConfig({ OPS_MCP_ROOT: '/p ' }), { root: '/p ', devInstance: null, notes: [] }, 'gewone werkmap');
   assertEq(readBundleConfig({ OPS_MCP_ROOT: '${user_config.workdir}' }).root, null, 'niet ingevuld');
   assertEq(readBundleConfig({ OPS_MCP_DEV_INSTANCE: 'wt-a' }).devInstance, 'wt-a', 'dev-slug');
   const bad = readBundleConfig({ OPS_MCP_DEV_INSTANCE: '../x' });

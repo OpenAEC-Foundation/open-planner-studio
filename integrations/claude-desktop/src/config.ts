@@ -6,8 +6,8 @@ export interface BundleConfig {
 
 export function readBundleConfig(env: Record<string, string | undefined>): BundleConfig {
   const notes: string[] = [];
-  let root: string | null = (env.OPS_MCP_ROOT ?? '').trim();
-  if (root === '' || root.startsWith('${')) root = null;
+  const folder = env.OPS_MCP_ROOT;
+  const root = !folder || folder === '${user_config.workdir}' ? null : folder;
   let devInstance: string | null = (env.OPS_MCP_DEV_INSTANCE ?? '').trim();
   if (devInstance === '' || devInstance.startsWith('${')) devInstance = null;
   else if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(devInstance)) {

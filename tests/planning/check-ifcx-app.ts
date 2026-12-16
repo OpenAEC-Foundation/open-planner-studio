@@ -165,6 +165,7 @@ const shown = (tasks: readonly Task[]) => JSON.stringify(tasks.map(t => [t.id,
   t.time.scheduleStart, t.time.scheduleFinish, t.time.earlyStart, t.time.earlyFinish, t.time.lateStart, t.time.lateFinish,
   t.time.scheduleDuration, t.time.totalFloat]));
 const mcpContext = (app: App) => ({
+  connectionMode: 'app' as const,
   app, transactions: createMcpTransactions(app), expectedDocId: app.store.getState().activeDocumentId, tempIdMap: new Map(),
   paused: false, readOnly: false, ensureBackup: async () => null, markDuplicateBorn: () => {},
 });
