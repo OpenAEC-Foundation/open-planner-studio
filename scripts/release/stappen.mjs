@@ -261,6 +261,7 @@ function controleerAssets(ctx, { tag, versie }) {
   if (!compleet) fout(`assets ontbreken na 30 minuten tegenover ${vorige?.tag_name ?? 'niets'}: ${ontbrekend(release).join(', ')}`);
   release = compleet;
   if (!release.assets.some(a => a.name === `open-planner-studio-${versie}.mcpb`)) fout('de .mcpb-bundel ontbreekt');
+  if (!release.assets.some(a => a.name === `open-planner-studio-mcp-${versie}.zip`)) fout('de MCP-server ontbreekt');
   if (!/### Downloads/.test(release.body ?? '')) fout('de releasebody mist het Downloads-blok');
   const latest = JSON.parse(ctx.gh(['release', 'download', tag, '--repo', ctx.repo, '-p', 'latest.json', '-O', '-']));
   if (latest.version !== versie && latest.version !== tag) fout(`latest.json noemt versie ${latest.version}`);

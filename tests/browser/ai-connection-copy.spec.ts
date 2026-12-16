@@ -64,6 +64,25 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   const dialog = page.locator('[data-ops-ai-connection-dialog]');
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
+  const client = dialog.getByRole('combobox');
+  const template = dialog.locator('pre').last();
+  const server = { command: 'node', args: ['<MCP_DIR>/server/index.mjs'], env: { OPS_MCP_ROOT: '<WORK_DIR>' } };
+  for (const id of ['stdio', 'cursor', 'windsurf', 'copilot', 'codex', 'claudeCode']) {
+    await client.selectOption(id);
+    const config = await template.innerText();
+    if (id === 'codex') expect(config).toContain('[mcp_servers.open-planner-studio]');
+    else if (id === 'claudeCode') expect(config).toContain('claude mcp add open-planner-studio');
+    else if (id === 'stdio') expect(JSON.parse(config)).toEqual(server);
+    else if (id === 'copilot') expect(JSON.parse(config).servers['open-planner-studio']).toEqual({ type: 'stdio', ...server });
+    else expect(JSON.parse(config).mcpServers['open-planner-studio']).toEqual(server);
+    const setup = dialog.locator('[data-ops-ai-setup-prompt]');
+    await expect(setup).toContainText('open-planner-studio-mcp-');
+    await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
+    if (id !== 'stdio') expect(await setup.locator('pre').textContent()).toContain(config);
+  }
+  await client.selectOption('claudeDesktop');
+  await expect(dialog.locator('pre')).toContainText('.mcpb');
+  await client.selectOption('http');
   await expect(dialog).toContainText(MASK);
 
   await copyInSection(dialog, /^(Endpoint)$/).click();
@@ -112,8 +131,6 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
     if (compact) await page.keyboard.press('Escape');
   }
 
-  // De setup-prompt (extensie voor Claude, zonder token) staat bovenaan het venster, met dezelfde knop
-  // en tekst als in Help: één bron, het promptblok van het artikel. Uit elkaar gelopen ⇒ deze stap faalt.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ ribbonCompact: false }));
   await page.getByRole('button', { name: /^(Connect|Verbinden)$/ }).click();
   await expect(dialog).toBeVisible();

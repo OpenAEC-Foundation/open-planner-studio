@@ -2,51 +2,42 @@
 
 Goal: let an MCP client read along and work on your schedule, with insight into what it does and with limits that you set yourself.
 
-## Quick: let Claude do it
+## Let your assistant connect
 
-Do you work with Claude Desktop or Claude Code? Then Claude can install the connection itself:
-
-1. Click *Copy prompt* below.
-2. Paste the prompt into a new chat with Claude and send it.
-
-Claude then installs the extension for Open Planner Studio and explains what it does along the way. If you must do something yourself, such as click *Install* in Claude Desktop, Claude tells you exactly which click. You do not need a token for it.
+Choose *MCP › Connect* and select your program for a tailored example. Or click *Copy prompt* here and paste it into a new chat with your assistant. Run the assistant locally on the computer with your schedules. A cloud agent cannot reach the local bridge directly.
 
 ```prompt
-Install the Open Planner Studio extension for me, so that you can read and change my construction schedules in Open Planner Studio. Do as much as you can yourself. Before each step, say in one plain sentence what you are going to do and why. If you need me, ask one thing at a time and wait for my answer. If I must do something myself, tell me exactly which one click or action, and where.
+Connect Open Planner Studio to my MCP client on this computer. Use the client specified with this prompt. If in doubt, ask which program I use. Guide me one step at a time for anything you cannot do yourself.
 
-What you need to know:
-- The extension is one file, open-planner-studio-<version>.mcpb, on the newest release: https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest. The direct link is in https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest (the file whose name ends in .mcpb). The file is a ZIP file.
-- The extension works with the Open Planner Studio desktop app and without the app. When the app is open and its MCP bridge runs, you work in the plan that is open in the app. When the app is closed, you work on schedule files in a working folder that I choose.
-- The installation needs no token and no password. Do not ask me for one, and do not read or show one.
+Ask which schedule folder you may use. Preserve existing settings and ask before replacing a connection. Do not request, read or show tokens or passwords.
 
-If you run in Claude Desktop:
-1. If you can download a file and open it on my computer, do that with the .mcpb file. If you cannot, give me the direct download link and tell me to double-click the file when the download is complete.
-2. Claude Desktop then shows the extension Open Planner Studio. Tell me to click Install. Then tell me to choose, at Working folder, the folder with my schedule files.
-3. Tell me to start a new chat and to ask you there which Open Planner Studio tools you see.
+Use only the official release at https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest (assets via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest).
+- In Claude Desktop, open the .mcpb file. Guide me through Install and Working folder.
+- For any local MCP client with stdio, check for Node.js 22 or later. Extract open-planner-studio-mcp-<version>.zip into a dedicated permanent folder. If an older release lacks the ZIP, extract the .mcpb file as a ZIP.
+- Add open-planner-studio to the local user configuration in my client’s format. Use the example provided if present. Start node with one argument <MCP_DIR>/server/index.mjs and set OPS_MCP_ROOT to <WORK_DIR>. Substitute absolute paths to the extracted folder and my chosen schedule folder.
+- If the client only supports HTTP, guide me through MCP › Connect › MCP (Streamable HTTP). Have me enter authentication directly in the client outside this chat.
 
-If you run in Claude Code:
-1. Check that Node.js 22 or newer is installed. If it is not, tell me how to install it, and stop.
-2. Ask me which folder holds my schedule files. That is the working folder.
-3. Download the .mcpb file and unpack it into a new folder of its own in my user folder. Read manifest.json there: server.mcp_config tells how the server starts. Replace ${__dirname} with the unpacked folder and ${user_config.workdir} with the working folder.
-4. Run claude mcp list. If a server with the name open-planner-studio is there already, ask me whether you may replace it. Do not show its settings, because they can contain a token.
-5. Add the server for my user account, for example: claude mcp add open-planner-studio --scope user -e OPS_MCP_ROOT=<working folder> -- node <unpacked folder>/server/index.mjs
-6. Tell me to start a new Claude Code session, and that /mcp there shows whether open-planner-studio is connected.
-
-If you run somewhere else, such as claude.ai in the browser, tell me that this needs Claude Desktop or Claude Code. If you do not know where you run, ask me.
-
-When the installation is done, explain in a few sentences:
-- how I let you work in the open app: in Open Planner Studio, choose Settings › Project › App settings, group Advanced, and turn on Allow MCP connection. Then click Start bridge on the tab MCP.
-- that without the app a change is in the file only after you save it, and that you do not overwrite an existing file while the app is open.
-If a step fails, tell me in one sentence what went wrong and what I can do. Do not guess.
+Have me restart the client if needed. Check for planner_ tools and read planner_get_planning_guide. Do not change any schedule yet. Explain that an active bridge uses the open plan and that without a bridge the local server works in the chosen folder and only saves on request.
 ```
 
-Do you prefer to do it yourself, or do you use another MCP client? Then follow the steps below.
+## Set up a local server manually
+
+Extract `open-planner-studio-mcp-<version>.zip` from the latest release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`). Keep both files together in the `server` folder. Use Node.js 22 or later. The server finds the active bridge automatically. Without a bridge it works on files in your working folder, even if the app is still open.
+
+- **Cursor** uses `mcpServers` in `~/.cursor/mcp.json`.
+- **Windsurf** uses `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open the MCP settings in your client if the location differs.
+- **Codex** uses `[mcp_servers.open-planner-studio]` in the active `config.toml`, normally `~/.codex/config.toml`.
+- **GitHub Copilot in VS Code** uses `servers` and `type` set to `stdio` in your user profile’s `mcp.json`.
+- **Claude Code** can use the command in *Connect*. **Claude Desktop** has its own installer, see step 3.
+- **Other clients** that launch local programs use the same settings. Choose *MCP (stdio)* and enter the command, argument and environment variable in your client’s format.
+
+Replace `<MCP_DIR>` and `<WORK_DIR>` with absolute paths. Use forward slashes even on Windows, for example `C:/Planning`. Add only the new server. Reload the client and ask which `planner_` tools it sees. To work exclusively with files, see *Without the app*.
 
 ## When you need this
 
 You want an MCP client to read, analyze or change your schedule. For example to have it draft a first WBS, correct tasks or explain the critical path. That works through the **Model Context Protocol** (MCP): a standard that lets an AI program, the **MCP client**, use tools of another program. For this, Open Planner Studio runs a small server on your own computer, the **bridge**. It offers a set of tools, all with a name that starts with `planner_`: reading and changing tasks, relations, resources, calendars, baselines, documents and files. Which ones there are and what they refuse is in [MCP tools](docs://ref-ai-tools). The MCP client works in the project you have open, not in a copy: a task it adds shows up in the Gantt straight away. It uses the same calculation and the same *Undo* history as you.
 
-The bridge only works in the desktop app. If you allow the MCP connection in the browser, you do see the *MCP* tab, but the button *Start bridge* is grey with the text *The bridge only works in the desktop app.* The rest of this article is about the desktop app. In the browser, *Back up now* and *Open backup folder* are grey too.
+The bridge only works in the desktop app. If you allow the MCP connection in the browser, you do see the *MCP* tab, but the button *Start bridge* is grey with the text *The bridge only works in the desktop app.* For a local server without the bridge, follow the steps above. In the browser, *Back up now* and *Open backup folder* are grey too.
 
 ## Steps
 
@@ -68,15 +59,11 @@ The bridge only listens on your own computer, on one port. By default that is 38
 ### 3. Connect the MCP client
 
 1. Click *Connect* under *Connection*. The window *Connection details* opens.
-2. Choose what your client needs, see below.
-3. The token is hidden. With the eye icon you show it. The copy buttons always copy the real value, even if the screen hides the token.
-4. Have the MCP client request the list of tools. That check is also in the connection prompt: it should see the tools with the prefix `planner_`; the expected number is in the connection prompt.
+2. Choose your client or *MCP (stdio)* for the local server. *Copy prompt* gives you the setup prompt above with the selected settings.
+3. Choose *MCP (Streamable HTTP)* for a direct connection to the active bridge. This works only while the bridge is running.
 
-The window offers four ways to connect:
+**Important.** The eye shows or hides the token. The copy buttons for *Authentication*, *Configuration snippet* and *Connection prompt* copy the real token. Keep it out of hosted chats, shared files and version control.
 
-- *Let Claude do it*: the same prompt as at the top of this article, with the button *Copy prompt*. This is for Claude Desktop and Claude Code. You do not need a token for it.
-- *Configuration snippet*: a piece of configuration that you paste into the MCP settings of your client.
-- *Connection prompt*: a text that you paste into your MCP client, after which it connects itself.
 - *Endpoint* and *Authentication*: the separate details. The endpoint is `http://localhost:3877/mcp` with transport *streamable HTTP*. Every request needs a header `Authorization: Bearer` followed by your token. Your client must also support MCP sessions: when it connects, the bridge gives a session code in the header `Mcp-Session-Id`, and it refuses every later request without that code. Claude Code and `mcp-remote` do this by themselves.
 
 **Connect again after an update of the app.** If your MCP client was already connected to an older version of the app, it does not send a session code yet, and the bridge refuses every request. So connect again after the update: start a new session in Claude Code, and quit Claude Desktop completely and start it again.
@@ -149,9 +136,9 @@ An MCP client only plans well if it knows the planning rules. This is what you d
 
 1. **Do nothing for the core rules.** They come along when connecting: the bridge sends them in the `instructions` field of the MCP handshake. Whether your client puts them in its system prompt depends on the client.
 2. **Have the guide read.** The connection prompt from the window *Connection details* asks the MCP client to read the guide with the tool `planner_get_planning_guide`. If you do not use the prompt, ask yourself: *Read the planning guide with planner_get_planning_guide first, before you change anything.* You can read the guide yourself at `https://open-planner-studio.open-aec.com/agent/planning-guide.md`.
-3. **Optional: install the skills.** This only works with an MCP client that supports skills. Put the `SKILL.md` of *goed-plannen* and *progress-update* in `.claude/skills/goed-plannen/SKILL.md` and `.claude/skills/progress-update/SKILL.md` in the project folder the MCP client works in, or under `~/.claude/skills/` for every project.
+3. **Optional skills.** Call `planner_get_planning_guide` with `part` set to `skill`. Save each file as `<name>/SKILL.md` in your client’s skills directory. Clients without skill support can read the texts directly.
 
-You get the files in two ways. Ask the MCP client to call the tool `planner_get_planning_guide` with `part` set to `skill`: the response contains both texts and, for each skill, the places where it belongs. Or download them from `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` and `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. If *goed-plannen* is still there from an older version of the app, replace it: that old text is in Dutch and points to the Help article instead of the guide for MCP clients.
+You can also download the files from `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` and `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. If *goed-plannen* is still there from an older version of the app, replace it: that old text is in Dutch and points to the Help article instead of the guide for MCP clients.
 
 Whether the MCP client really read the guide you can see in the *Activity panel*: there is then a call of `planner_get_planning_guide`. The final answer it gives should contain a list of assumptions: estimated durations, the chosen breakdown, relations it created itself and every constraint it set. If that list is missing, ask for it. After a progress update following *progress-update*, the answer should name the status date, the new finish date and the variance against the baseline.
 
@@ -177,22 +164,9 @@ Whether the MCP client really read the guide you can see in the *Activity panel*
 
 ## Without the app
 
-There is also an MCP server that works without the desktop app: the **headless MCP server**. It offers the same `planner_*` tools, but it works on a schedule file on disk instead of on your open project. So you do not see the changes in the Gantt chart, and *Undo* in the app does not apply to them. Use it when you do not want the app open, or on a computer without a screen.
+Without an active bridge, both the local server and the Claude Desktop extension start the planner in the chosen working folder. To always work on disk, even while the bridge runs, start `node "<MCP_DIR>/server/headless.mjs" --transport stdio --root "<WORK_DIR>"` directly from the same ZIP.
 
-The extension for Claude Desktop starts this server by itself when the app is closed (see step 3). The steps below are for another MCP client, such as Claude Code.
-
-The release does not include a ready-made server download. You build it from the source code with `npm run build:mcp-server`; for that you need Node.js 22 or newer. The result is one file, `server.mjs`.
-
-1. Choose a working folder with your schedule files. The server reads and writes only in that folder.
-2. Connect your MCP client. For Claude Code, the command is below these steps.
-3. Ask the MCP client to open a schedule, for example `~/plan.ifc`. In this server, `~` means the working folder.
-4. Ask the MCP client to save the result. There is no automatic saving: the MCP client writes the file with `planner_export_ifc`. What it does not save is lost when the server stops.
-
-For step 2 in Claude Code, give this command in a terminal, with your own paths:
-
-```
-claude mcp add open-planner -- node /path/to/server.mjs --root /path/to/working-folder
-```
+Ask your assistant to open a schedule such as `~/plan.ifc`. Here `~` means the working folder. Changes do not appear in the Gantt chart and cannot be undone in the app. Ask your assistant to save the result with `planner_export_ifc` before the server stops.
 
 Before the first change per document, the server makes an MCP backup, like the app. An MCP client that chooses a path outside the working folder, also through a shortcut (symbolic link), gets a refusal. While the app is open, the server does not overwrite an existing file.
 

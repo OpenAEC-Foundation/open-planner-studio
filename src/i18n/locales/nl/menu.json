@@ -433,7 +433,7 @@
     "helpTutorialsInstall": "Tutorials installeren",
     "helpDraft": "concept",
     "helpCopyPrompt": "Prompt kopiëren",
-    "helpPromptCopied": "Gekopieerd. Plak de prompt nu in Claude.",
+    "helpPromptCopied": "Gekopieerd. Plak de prompt in je AI-assistent.",
     "helpPromptCopyFailed": "Kopiëren lukte niet. Selecteer de tekst hieronder en kopieer hem zelf."
   },
   "export": {

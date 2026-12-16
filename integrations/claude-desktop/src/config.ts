@@ -1,6 +1,3 @@
-export const CLAUDE_DESKTOP_SETTINGS_HINT =
-  'the settings of the Open Planner Studio extension in Claude Desktop (Settings › Extensions)';
-
 export interface BundleConfig {
   root: string | null;
   devInstance: string | null;

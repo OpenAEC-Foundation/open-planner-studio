@@ -67,7 +67,7 @@ const run = (over = {}) => ({
   event: 'push', created_at: '2026-11-17T04:00:00Z', updated_at: '2026-11-17T04:29:30Z', html_url: 'https://github.com/x/actions/runs/1', ...over,
 });
 
-const assets = versie => ['Open.Planner.Studio_<v>_amd64.deb', 'Open.Planner.Studio_<v>_x64-setup.exe', 'latest.json', 'open-planner-studio-<v>.mcpb']
+const assets = versie => ['Open.Planner.Studio_<v>_amd64.deb', 'Open.Planner.Studio_<v>_x64-setup.exe', 'latest.json', 'open-planner-studio-<v>.mcpb', 'open-planner-studio-mcp-<v>.zip']
   .map(n => ({ name: n.replace('<v>', versie) }));
 
 function uitgeleverd({ snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' }), snapStap = 'success' } = {}) {

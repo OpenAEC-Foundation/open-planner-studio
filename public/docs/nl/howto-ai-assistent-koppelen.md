@@ -2,51 +2,42 @@
 
 Doel: een MCP-client laten meelezen en meewerken aan je planning, met zicht op wat hij doet en met grenzen die je zelf bepaalt.
 
-## Snel: laat Claude het regelen
+## Je assistent laten verbinden
 
-Werk je met Claude Desktop of Claude Code? Dan kan Claude de koppeling zelf installeren:
-
-1. Klik hieronder op *Prompt kopiëren*.
-2. Plak de prompt in een nieuw gesprek met Claude en verstuur hem.
-
-Claude installeert dan de extensie voor Open Planner Studio en legt onderweg uit wat hij doet. Moet jij zelf iets doen, zoals op *Install* klikken in Claude Desktop, dan zegt Claude precies welke klik. Een token heb je er niet voor nodig.
+Kies *MCP › Verbinden* en selecteer je programma voor een passend voorbeeld. Of klik hier op *Prompt kopiëren* en plak de tekst in een nieuw gesprek met je assistent. Laat je assistent lokaal draaien op de computer met je planningen. Een agent in de cloud kan je lokale bridge niet rechtstreeks bereiken.
 
 ```prompt
-Installeer voor mij de extensie van Open Planner Studio, zodat jij mijn bouwplanningen in Open Planner Studio kunt lezen en wijzigen. Doe zoveel mogelijk zelf. Zeg vóór elke stap in één gewone zin wat je gaat doen en waarom. Heb je mij nodig, vraag dan één ding tegelijk en wacht op mijn antwoord. Moet ik zelf iets doen, zeg dan precies welke ene klik of handeling, en waar.
+Koppel Open Planner Studio aan mijn MCP-client op deze computer. Gebruik de gekozen client als die bij deze prompt staat. Vraag bij twijfel welk programma ik gebruik. Geef me één stap tegelijk als je iets niet zelf kunt doen.
 
-Wat je moet weten:
-- De extensie is één bestand, open-planner-studio-<versie>.mcpb, bij de nieuwste release: https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest. De directe link staat in https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest (het bestand waarvan de naam eindigt op .mcpb). Het bestand is een ZIP-bestand.
-- De extensie werkt met de desktop-app van Open Planner Studio en zonder de app. Staat de app open en draait de MCP-bridge, dan werk je in het plan dat open is in de app. Staat de app dicht, dan werk je op planningsbestanden in een werkmap die ik kies.
-- De installatie heeft geen token en geen wachtwoord nodig. Vraag mij er niet om, en lees of toon er geen.
+Vraag welke map met planningen je mag gebruiken. Behoud mijn bestaande instellingen en vraag toestemming voordat je een bestaande koppeling vervangt. Vraag, lees of toon geen tokens of wachtwoorden.
 
-Draai je in Claude Desktop:
-1. Kun je een bestand downloaden en openen op mijn computer, doe dat dan met het .mcpb-bestand. Kan dat niet, geef mij dan de directe downloadlink en zeg dat ik op het bestand dubbelklik als de download klaar is.
-2. Claude Desktop toont dan de extensie Open Planner Studio. Zeg dat ik op Install klik. Zeg daarna dat ik bij Working folder de map met mijn planningsbestanden kies.
-3. Zeg dat ik een nieuw gesprek begin en je daar vraag welke tools van Open Planner Studio je ziet.
+Gebruik alleen de officiële release op https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest (bestanden via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest).
+- In Claude Desktop open je het .mcpb-bestand. Help me bij Install en Working folder.
+- Voor elke lokale MCP-client met stdio controleer je of Node.js 22 of nieuwer beschikbaar is. Pak open-planner-studio-mcp-<version>.zip uit in een eigen, blijvende map. Ontbreekt de ZIP bij een oudere release, pak dan het .mcpb-bestand uit als ZIP.
+- Voeg open-planner-studio toe aan de lokale gebruikersconfiguratie in het formaat van mijn client. Gebruik het meegegeven voorbeeld als dat er is. Start node met één argument <MCP_DIR>/server/index.mjs en stel OPS_MCP_ROOT in op <WORK_DIR>. Vervang beide aanduidingen door absolute paden naar de uitgepakte map en de gekozen planningsmap.
+- Kan de client alleen via HTTP verbinden, leid me dan door MCP › Verbinden › MCP (Streamable HTTP). Laat me de authenticatie rechtstreeks in de client instellen, buiten het gesprek.
 
-Draai je in Claude Code:
-1. Controleer of Node.js 22 of nieuwer geïnstalleerd is. Is dat niet zo, zeg dan hoe ik het installeer, en stop.
-2. Vraag mij in welke map mijn planningsbestanden staan. Dat is de werkmap.
-3. Download het .mcpb-bestand en pak het uit in een nieuwe, eigen map in mijn gebruikersmap. Lees daar manifest.json: server.mcp_config zegt hoe de server start. Vervang ${__dirname} door de uitgepakte map en ${user_config.workdir} door de werkmap.
-4. Voer claude mcp list uit. Staat er al een server met de naam open-planner-studio, vraag dan of je hem mag vervangen. Toon zijn instellingen niet, want daar kan een token in staan.
-5. Voeg de server toe voor mijn gebruikersaccount, bijvoorbeeld: claude mcp add open-planner-studio --scope user -e OPS_MCP_ROOT=<werkmap> -- node <uitgepakte map>/server/index.mjs
-6. Zeg dat ik een nieuwe sessie van Claude Code start, en dat /mcp daar laat zien of open-planner-studio verbonden is.
-
-Draai je ergens anders, zoals claude.ai in de browser, zeg dan dat dit Claude Desktop of Claude Code nodig heeft. Weet je niet waar je draait, vraag het mij.
-
-Is de installatie klaar, leg dan in een paar zinnen uit:
-- hoe ik je in de open app laat werken: kies in Open Planner Studio Instellingen › Project › App-instellingen, groep Geavanceerd, en zet MCP-koppeling toestaan aan. Klik daarna op het tabblad MCP op Bridge starten.
-- dat zonder de app een wijziging pas in het bestand staat als je het opslaat, en dat je geen bestaand bestand overschrijft zolang de app open staat.
-Mislukt een stap, zeg dan in één zin wat er misging en wat ik kan doen. Gok niet.
+Laat me zo nodig de client herstarten. Controleer of de planner_-tools beschikbaar zijn en lees planner_get_planning_guide. Wijzig nog geen planning. Leg uit dat de actieve bridge het open plan gebruikt en dat de lokale server zonder bridge in de werkmap werkt en alleen op verzoek opslaat.
 ```
 
-Doe je het liever zelf, of gebruik je een andere MCP-client? Volg dan de stappen hieronder.
+## Zelf een lokale server instellen
+
+Pak `open-planner-studio-mcp-<version>.zip` van de nieuwste release (`https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest`) uit. Laat beide bestanden in de map `server` bij elkaar staan. Gebruik Node.js 22 of nieuwer. De server vindt de actieve bridge zelf. Zonder bridge werkt hij met bestanden in je werkmap, ook als je de app nog open hebt.
+
+- **Cursor** gebruikt `mcpServers` in `~/.cursor/mcp.json`.
+- **Windsurf** gebruikt `mcpServers` in `~/.codeium/windsurf/mcp_config.json`. Open de MCP-instellingen van je client als de locatie afwijkt.
+- **Codex** gebruikt `[mcp_servers.open-planner-studio]` in het actieve `config.toml`, standaard `~/.codex/config.toml`.
+- **GitHub Copilot in VS Code** gebruikt `servers` en `type` gelijk aan `stdio` in het bestand `mcp.json` van je gebruikersprofiel.
+- **Claude Code** kan de opdracht uit *Verbinden* gebruiken. **Claude Desktop** heeft een eigen installatiebestand, zie stap 3.
+- **Andere clients** die lokale programma's starten gebruiken dezelfde gegevens. Kies *MCP (stdio)* en neem de opdracht, het argument en de omgevingsvariabele over in het formaat van je client.
+
+Vervang `<MCP_DIR>` en `<WORK_DIR>` door volledige paden. Gebruik ook op Windows schuine strepen, bijvoorbeeld `C:/Planning`. Voeg alleen de nieuwe server toe. Herlaad je client en vraag welke `planner_`-tools hij ziet. Wil je uitsluitend met bestanden werken, ga dan naar *Zonder de app*.
 
 ## Wanneer je dit nodig hebt
 
 Je wilt dat een MCP-client je planning leest, analyseert of aanpast. Bijvoorbeeld een eerste opzet van een WBS laten maken, taken corrigeren of het kritieke pad laten uitleggen. Dat werkt via het **Model Context Protocol** (MCP): een standaard waarmee een AI-programma, de **MCP-client**, gereedschappen van een ander programma kan gebruiken. Open Planner Studio draait daarvoor een kleine server op je eigen computer, de **bridge**. Die biedt een reeks gereedschappen (tools) aan, allemaal met een naam die begint met `planner_`: taken lezen en wijzigen, relaties, resources, kalenders, baselines, documenten en bestanden. Welke dat zijn en wat ze weigeren, staat in [MCP-tools](docs://ref-ai-tools). De MCP-client werkt in het project dat je open hebt, niet in een kopie: een taak die hij toevoegt, zie je meteen in de Gantt. Hij gebruikt dezelfde berekening en dezelfde *Ongedaan*-geschiedenis als jij.
 
-De bridge werkt alleen in de desktop-app. Sta je de MCP-koppeling in de browser toe, dan zie je het tabblad *MCP* wel, maar de knop *Bridge starten* is grijs met de tekst *De bridge werkt alleen in de desktop-app.* De rest van dit artikel gaat over de desktop-app. In de browser zijn ook *Nu backup maken* en *Backup-map openen* grijs.
+De bridge werkt alleen in de desktop-app. Sta je de MCP-koppeling in de browser toe, dan zie je het tabblad *MCP* wel, maar de knop *Bridge starten* is grijs met de tekst *De bridge werkt alleen in de desktop-app.* Voor een lokale server zonder bridge kun je bovenstaande stappen gebruiken. In de browser zijn ook *Nu backup maken* en *Backup-map openen* grijs.
 
 ## Stappen
 
@@ -68,15 +59,11 @@ De bridge luistert alleen op je eigen computer, op één poort. Standaard is dat
 ### 3. De MCP-client koppelen
 
 1. Klik bij *Verbinding* op *Verbinden*. Het venster *Verbindingsgegevens* opent.
-2. Kies wat je client nodig heeft, zie hieronder.
-3. Het token staat verborgen. Met het oog-pictogram toon je het. De kopieerknoppen kopiëren altijd de echte waarde, ook als het scherm het token verbergt.
-4. Laat de MCP-client de lijst met tools opvragen. Die controle staat ook in de koppelprompt: hij hoort de tools met het voorvoegsel `planner_` te zien; het verwachte aantal staat in de koppelprompt.
+2. Kies je client of *MCP (stdio)* voor de lokale server. Met *Prompt kopiëren* krijg je de installatieprompt hierboven, aangevuld met de gekozen instellingen.
+3. Kies *MCP (Streamable HTTP)* voor een rechtstreekse verbinding met de actieve bridge. Deze werkt alleen zolang de bridge draait.
 
-Het venster biedt vier manieren om te koppelen:
+**Let op.** Het oog toont of verbergt het token. De kopieerknoppen bij *Authenticatie*, *Configuratiefragment* en *Koppelprompt* kopiëren het echte token. Houd het buiten chatdiensten, gedeelde bestanden en versiebeheer.
 
-- *Laat Claude het regelen*: dezelfde prompt als bovenaan dit artikel, met de knop *Prompt kopiëren*. Dit is voor Claude Desktop en Claude Code. Je hebt er geen token voor nodig.
-- *Configuratiefragment*: een stukje configuratie dat je in de MCP-instellingen van je client plakt.
-- *Koppelprompt*: een tekst die je in je MCP-client plakt, waarna die zichzelf koppelt.
 - *Endpoint* en *Authenticatie*: de losse gegevens. Het endpoint is `http://localhost:3877/mcp` met transport *streamable HTTP*. Bij elke aanvraag hoort een header `Authorization: Bearer` gevolgd door je token. Je client moet ook MCP-sessies ondersteunen: de bridge geeft bij het verbinden een sessiecode in de header `Mcp-Session-Id`, en weigert elke latere aanvraag zonder die code. Claude Code en `mcp-remote` doen dat vanzelf.
 
 **Na een update van de app opnieuw verbinden.** Was je MCP-client al verbonden met een oudere versie van de app, dan stuurt hij nog geen sessiecode mee en weigert de bridge elke aanvraag. Verbind daarom opnieuw na de update: start in Claude Code een nieuwe sessie, en sluit Claude Desktop helemaal af en start het opnieuw.
@@ -149,9 +136,9 @@ Een MCP-client plant pas goed als hij de planningsregels kent. Dit doe je zelf:
 
 1. **Niets doen voor de kernregels.** Ze komen vanzelf mee bij het verbinden: de bridge stuurt ze in het veld `instructions` van de MCP-handdruk. Of je client ze in de systeemprompt zet, hangt van de client af.
 2. **De gids laten lezen.** De koppelprompt uit het venster *Verbindingsgegevens* vraagt de MCP-client de gids te lezen met de tool `planner_get_planning_guide`. Gebruik je de prompt niet, vraag het dan zelf: *Lees eerst de planningsgids met planner_get_planning_guide, voordat je iets wijzigt.* Je kunt de gids zelf lezen op `https://open-planner-studio.open-aec.com/agent/planning-guide.md`.
-3. **Optioneel: de skills installeren.** Dit werkt alleen met een MCP-client die skills ondersteunt. Zet `SKILL.md` van *goed-plannen* en *progress-update* in `.claude/skills/goed-plannen/SKILL.md` en `.claude/skills/progress-update/SKILL.md` in de projectmap waarin de MCP-client werkt, of onder `~/.claude/skills/` voor elk project.
+3. **Optionele skills.** Vraag `planner_get_planning_guide` met `part` op `skill`. Sla elk bestand op als `<name>/SKILL.md` in de skillmap van je eigen client. Ondersteunt die geen skills, dan kan hij de teksten rechtstreeks lezen.
 
-De bestanden haal je op twee manieren op. Vraag de MCP-client de tool `planner_get_planning_guide` aan te roepen met `part` op `skill`: het antwoord bevat beide teksten en per skill de plekken waar hij hoort. Of download ze van `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` en `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. Staat *goed-plannen* er nog van een oudere versie van de app, vervang hem dan: die oude tekst is Nederlands en verwijst naar het Help-artikel in plaats van naar de gids voor MCP-clients.
+Je kunt de twee bestanden ook downloaden van `https://open-planner-studio.open-aec.com/skills/goed-plannen/SKILL.md` en `https://open-planner-studio.open-aec.com/skills/progress-update/SKILL.md`. Staat *goed-plannen* er nog van een oudere versie van de app, vervang hem dan: die oude tekst is Nederlands en verwijst naar het Help-artikel in plaats van naar de gids voor MCP-clients.
 
 Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*: er staat dan een aanroep van `planner_get_planning_guide`. Het antwoord dat hij op het laatst geeft, hoort een lijst aannames te bevatten: geschatte duren, gekozen opdeling, relaties die hij zelf legde en elke constraint die hij zette. Mist die lijst, vraag erom. Na een voortgangsupdate volgens *progress-update* hoort het antwoord de statusdatum, de nieuwe einddatum en de afwijking ten opzichte van de baseline te noemen.
 
@@ -177,22 +164,9 @@ Of de MCP-client de gids echt heeft gelezen, zie je in het *Activiteitenpaneel*:
 
 ## Zonder de app
 
-Er is ook een MCP-server die zonder de desktop-app werkt: de **headless MCP-server**. Hij biedt dezelfde `planner_*`-tools, maar werkt op een planningsbestand op schijf in plaats van op je open project. Je ziet de wijzigingen dus niet in de Gantt, en *Ongedaan* in de app werkt er niet op. Gebruik hem als je de app niet open wilt hebben, of op een computer zonder scherm.
+Zonder actieve bridge starten de lokale server en de Claude Desktop-extensie de planner in de gekozen werkmap. Wil je altijd op schijf werken, ook wanneer de bridge draait? Start dan rechtstreeks `node "<MCP_DIR>/server/headless.mjs" --transport stdio --root "<WORK_DIR>"` uit dezelfde zip.
 
-De extensie voor Claude Desktop start deze server zelf als de app dicht is (zie stap 3). De stappen hieronder zijn voor een andere MCP-client, zoals Claude Code.
-
-De release bevat geen kant-en-klare download van de server. Je bouwt hem uit de broncode met `npm run build:mcp-server`; daarvoor heb je Node.js 22 of nieuwer nodig. Het resultaat is één bestand, `server.mjs`.
-
-1. Kies een werkmap met je planningsbestanden. De server leest en schrijft alleen in die map.
-2. Koppel je MCP-client. Voor Claude Code staat de opdracht onder deze stappen.
-3. Vraag de MCP-client een planning te openen, bijvoorbeeld `~/plan.ifc`. In deze server betekent `~` de werkmap.
-4. Vraag de MCP-client om het resultaat op te slaan. Er is geen automatisch opslaan: de MCP-client schrijft het bestand met `planner_export_ifc`. Wat hij niet opslaat, is weg als de server stopt.
-
-Voor stap 2 in Claude Code geef je in een terminal deze opdracht, met je eigen paden:
-
-```
-claude mcp add open-planner -- node /pad/naar/server.mjs --root /pad/naar/werkmap
-```
+Vraag je assistent bijvoorbeeld `~/plan.ifc` te openen. Hier staat `~` voor de werkmap. Je ziet wijzigingen niet in de Gantt en kunt ze niet ongedaan maken in de app. Vraag om het resultaat op te slaan met `planner_export_ifc` voordat de server stopt.
 
 Vóór de eerste wijziging per document maakt de server een MCP-backup, net als de app. Een MCP-client die een pad buiten de werkmap kiest, ook via een snelkoppeling (symbolische link), krijgt een weigering. Zolang de app open staat, overschrijft de server geen bestaand bestand.
 

@@ -36,8 +36,8 @@ type GuidePart = keyof typeof GUIDE_PARTS;
 const DEFAULT_GUIDE_PART: GuidePart = 'guide';
 
 export const SKILL_INSTALL_HINT =
-  `Install ${GUIDE_PUBLIC_BASE}/skills/<name>/SKILL.md to .claude/skills/<name>/SKILL.md (project or ~/); ` +
-  `names: ${AGENT_SKILLS.map((s) => s.name).join(', ')}.`;
+  `If your client supports Agent Skills, install ${GUIDE_PUBLIC_BASE}/skills/<name>/SKILL.md as <name>/SKILL.md in its skills directory. Otherwise read the returned text directly. ` +
+  `Skills: ${AGENT_SKILLS.map((s) => s.name).join(', ')}.`;
 
 export function readingText(markdown: string): string {
   let text = markdown.replace(/\r\n/g, '\n');
