@@ -21,7 +21,7 @@ import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './
 import { taskWindow } from './dateProjection';
 import {
   ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
-  MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
+  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
 export interface IfcxHeader {
@@ -118,6 +118,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const baselines = input.baselines ?? [];
   const baselineCosts = baselines.some(baseline => baseline.tasks.some(row => row.costCurve !== undefined));
   const houseStyle = normalizeContact(project.contact) !== undefined || project.logo !== undefined;
+  const asapOption = project.schedulingOptions?.keepPlannedStartForAsap !== undefined;
   const baselinePathById = pathsById(baselines, baseline => pathOf('bl', baseline.id));
   const [comparedFirst, comparedSecond] = input.comparedBaselineIds ?? [null, null];
   const baselinePath = (id: string | null | undefined) => (id ? baselinePathById.get(id) : undefined);
@@ -126,7 +127,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
   const contractWeeks = input.project.showContractWeeks !== undefined || input.project.contractStartDate !== undefined;
   const documentSource: DocumentWriteSource = {
-    formatVersion: mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
+    formatVersion: asapOption ? ASAP_PROFILE_VERSION
+      : mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
       : contractWeeks ? CONTRACT_WEEK_PROFILE_VERSION
       : houseStyle ? HOUSE_STYLE_PROFILE_VERSION
       : baselineCosts ? BASELINE_COST_PROFILE_VERSION
@@ -233,7 +235,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: [],
-    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks }),
+    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks, asapOption }),
     data,
   };
 }

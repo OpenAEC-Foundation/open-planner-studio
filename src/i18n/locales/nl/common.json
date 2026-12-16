@@ -1790,7 +1790,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Geplande start als extra ondergrens",
-      "help": "De geplande start telt als ondergrens zodra start én einde meer dan een kalenderdag later liggen dan het netwerk toelaat. Bij een eindmijlpaal met gepland einde vóór geplande start volstaat een latere geplande start. Niet voor een lopende taak als ‘Geplande start is geen vloer voor een lopende taak’ aan staat, of voor een niet-gestarte ALAP-taak die vanuit haar opvolgers wordt geplaatst. Vereist geen XER-herkomst."
+      "help": "Bij nog niet gestarte taken met ‘Zo vroeg mogelijk’ bepaalt de optie ‘Geplande start uit het bestand aanhouden’ of deze datum meetelt. Bij andere taken telt de geplande start mee als zowel start als einde meer dan één kalenderdag later liggen dan de berekende datums. Voor eindmijlpalen met omgekeerde datums volstaat een latere start. Er gelden aparte regels voor lopende taken en ‘Zo laat mogelijk’."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Eindmijlpaal als grensvenster",
@@ -1964,7 +1964,9 @@
       "days_one": "{{count}} werkdag",
       "days_other": "{{count}} werkdagen",
       "tfAuto": "Automatisch"
-    }
+    },
+    "keepPlannedStart": "Geplande start uit het bestand aanhouden",
+    "keepPlannedStartHint": "Standaard kunnen nog niet gestarte taken met ‘Zo vroeg mogelijk’ eerder beginnen. Vink dit aan om hun geplande start als vroegste datum te gebruiken."
   },
   "dialogHelp": {
     "button": "Help bij dit onderdeel",

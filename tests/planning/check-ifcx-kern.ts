@@ -47,7 +47,7 @@ import { ALL_RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '@/services/i
 import { fixture as roundtripFixture } from './ifcRoundtripFixture';
 import {
   ASSIGNMENT_ID_NOT_COMPARED, attempt, CLOCK, documentOf, encode, modelDifferences, stepToIfcxDifferences, openedAsStep, projectionOf, publicRouteProblems,
-  saveInputViaApp, stepRoundtrip, timestampOf,
+  NEXT_MAJOR_PROFILE, saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
 import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
@@ -459,7 +459,7 @@ const REFUSALS: readonly { name: string; code: IfcxReadErrorCode; change: (docum
     entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].parent = entryWith(d, 'openaec::planning::sequence').path;
   } },
   { name: 'een andere ifcxVersion', code: 'version', change: d => { d.header.ifcxVersion = 'ifcx_beta'; } },
-  { name: 'een hogere profielversie', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion = '2.0.0'; } },
+  { name: 'een hogere profielversie', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion = NEXT_MAJOR_PROFILE; } },
   { name: 'twee bijdragen op één pad', code: 'foreign', change: d => { d.data.push(structuredClone(entryWith(d, 'openaec::planning::activity'))); } },
   { name: 'een pad dat geen identiteitspad is', code: 'foreign', change: d => { entryWith(d, 'openaec::planning::sequence').path = '/planning/work-0'; } },
   { name: 'een tekstpad van een compacte GlobalId', code: 'foreign', change: d => {
@@ -945,6 +945,7 @@ function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
     schedulingOptions: {
       lagCalendar: 'predecessor', criticalDefinition: { mode: 'totalFloat', threshold: 1, thresholdHours: 4 }, totalFloatMode: 'smallest',
       makeOpenEndedCritical: true, useExpectedFinishDates: true, useProjectEndDateForFloat: true, nearCriticalThreshold: 2,
+      keepPlannedStartForAsap: true,
       floatPaths: { enabled: true, method: 'FREE_FLOAT', maxPaths: 3 }, p6CompletedLateFromRemainingWindow: true, startToStartLagFrom: 'actualStart',
       leveling: {
         preserveScheduledDates: true, levelAllResources: false, priority: [{ field: 'priority', direction: 'DESC' }],
@@ -2329,6 +2330,36 @@ test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent
     assert.equal(wrongVersion.place?.field, 'formatVersion');
   }
   assert.equal(entryWith(plainDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.0.0');
+});
+
+test('een bewaarde vroegste start in het P6-profiel overleeft het openen als IFCX en STEP', () => {
+  const key = 'openaec::ops::document';
+  const plain = datePlan();
+  for (const enabled of [false, true]) {
+    const project: Project = {
+      ...plain.project, schedulingProfile: { id: 'p6', baseId: 'p6', name: '', overrides: {} },
+      ...(enabled && { showContractWeeks: true, contractStartDate: '2026-01-07', contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png') }),
+      schedulingOptions: { lagCalendar: 'predecessor', keepPlannedStartForAsap: enabled },
+    };
+    const calendar = enabled
+      ? { ...plain.calendar, ...materializeHolidays({ country: 'MX', region: 'OBRA', bouwvak: 'geen' }, 2027, 2027) }
+      : plain.calendar;
+    const input = { ...plain, project, calendar };
+    const text = writeIfcx(input, CLOCK);
+    const document = documentOf(text);
+    const fields = entryWith(document, key).attributes[key];
+    assert.equal(fields.formatVersion, '1.7.0');
+    assert.deepEqual(ifcxSchemaProblems(document), []);
+    const back = readIfcx(encode(text));
+    assert.equal(back.project.schedulingOptions?.keepPlannedStartForAsap, enabled);
+    assert.equal(back.project.contractStartDate, project.contractStartDate);
+    assert.equal(back.project.showContractWeeks, project.showContractWeeks);
+    assert.deepEqual(back.project.logo, project.logo);
+    assert.deepEqual(back.project.contact, project.contact);
+    assertAsStep(back, input);
+    fields.formatVersion = '1.6.0';
+    assert.equal(readError(JSON.stringify(document)).place?.field, 'formatVersion');
+  }
 });
 
 for (const fixture of FIXTURES) {

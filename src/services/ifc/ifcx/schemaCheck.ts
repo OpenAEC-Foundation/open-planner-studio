@@ -43,14 +43,17 @@ export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>)
   let baselineCosts = false;
   let houseStyle = false;
   let contractWeeks = false;
+  let asapOption = false;
   for (const [name, value] of attributes) {
     if (name === ATTRIBUTE.document && documentCarriesHouseStyle(value)) houseStyle = true;
+    if (name === ATTRIBUTE.document && isRecord(value) && isRecord(value.schedulingOptions)
+      && hasKey(value.schedulingOptions, 'keepPlannedStartForAsap')) asapOption = true;
     if (name === ATTRIBUTE.document && isRecord(value) && (hasKey(value, 'showContractWeeks') || hasKey(value, 'contractStartDate'))) contractWeeks = true;
     if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'CA')) canadianGeneration = true;
     if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'MX')) mexicanGeneration = true;
     if (name === ATTRIBUTE.opsBaseline && baselineCarriesCosts(value)) baselineCosts = true;
   }
-  return { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks };
+  return { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks, asapOption };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {

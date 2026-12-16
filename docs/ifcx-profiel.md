@@ -252,7 +252,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` of `1.7.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -300,16 +300,17 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
+De schrijver kiest `1.7.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
+Anders kiest hij `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
 Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
 Alleen met zo'n instelling bevat het documentschema de twee velden voor contractweken.
-Zonder contractinstellingen kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
+Anders kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`, `1.4.0`, `1.5.0` en `1.6.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` en `1.7.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` of `1.7.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -356,7 +357,7 @@ van `{ name, startDate, endDate, bands }`), `generation` (`{ ruleSetId, region, 
 generatedToYear }`, waarmee de feestdagen zijn gemaakt. De twee jaren liggen tussen 1000 en 9999).
 Het oorspronkelijke kalenderschema legt de waarden voor `ruleSetId` vast. Zodra een project- of
 resourcekalender `CA` als generatieherkomst draagt, krijgt het kalenderschema `CA` als extra waarde. Draagt er een
-`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0`.
+`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0` of `1.7.0`.
 Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst af. De lezer toetst
 het schema aan de herkomst en vergelijkt de profielversie met de herberekende projectie.
 
