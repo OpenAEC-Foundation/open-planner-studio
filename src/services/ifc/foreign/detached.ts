@@ -9,6 +9,7 @@ import { OWNED_BY_TABLE, type SourcePieceSlots } from './sourceSlots';
 import { sourceEntity, sourceSlotArgs } from './sourceSlotWrite';
 import { skipBlank, splitStepArgs } from './stepScanner';
 import { stepText } from '../stepLexical';
+import { PSET_OWNER_KIND_BY_NAME } from '../ifcPsets';
 import { isEmptyOwnValue } from './emptyOwnValues';
 
 import type { PieceTarget, DetachedPiece, DetachedObject, DetachedRelation, Detached } from './detachedTypes';
@@ -45,6 +46,25 @@ function returningAdopted(detached: Detached, idOf: (seed: string) => number | u
   for (const [key, piece] of detached.pieces) {
     const at = piece.at ?? key;
     if (source.own(at)) adopted.set(key, at);
+  }
+  for (const [key, at] of adopted) {
+    if (source.type(at) !== 'IFCPROPERTYSET') continue;
+    const set = pieceLine(detached.pieces.get(key)!.bytes);
+    if (set?.type !== 'IFCPROPERTYSET') continue;
+    const live = pieceLine(source.ownBytes(at)!);
+    if (!live || live.args[0].trim() !== set.args[0].trim()) continue;
+    for (const member of refList(set.args[4])) {
+      const piece = detached.pieces.get(member);
+      if (!piece || adopted.has(member)) continue;
+      const before = pieceLine(piece.bytes);
+      if (before?.type !== 'IFCPROPERTYSINGLEVALUE') continue;
+      const found = refList(live.args[4]).filter(id => {
+        const bytes = source.ownBytes(id), now = bytes && pieceLine(bytes);
+        return now?.type === before.type && now.args[0].trim() === before.args[0].trim();
+      });
+      if (found.length === 1) adopted.set(member, found[0]);
+      else if (!found.length && !source.type(piece.at ?? member)) adopted.set(member, piece.at ?? member);
+    }
   }
   for (const [key, at] of adopted) {
     if (restoring.has(key)) continue;
@@ -118,7 +138,7 @@ export function restorablePieces(detached: Detached | undefined, idOf: (seed: st
     const bytes = lost.size === 0 ? piece.bytes : withoutReferences(piece.bytes, 0, skipBlank(piece.bytes, 0), piece.bytes.length, lost);
     const kept = new Map<number, PieceTarget>();
     for (const [ref, t] of targets) if (t && !lost.has(ref)) kept.set(ref, t);
-    if (restoring.has(key) || carried.has(key)) return { key, bytes, targets: kept, complete: lost.size === 0, at: piece.at ?? key, adopted: true };
+    if (restoring.has(key) || carried.has(key)) return { key, bytes, targets: kept, complete: lost.size === 0, at: adopted.get(key) ?? piece.at ?? key, adopted: true };
     const at = piece.at ?? (source.chunkBytes(key) ? key : undefined);
     return { key, bytes, targets: kept, complete: lost.size === 0, at: at !== undefined && source.chunkBytes(at) ? at : undefined, adopted: false };
   });
@@ -129,12 +149,38 @@ interface RestoredOutput {
   readonly appended: readonly Uint8Array[];
   readonly entries: readonly RestoredForeignPiece[];
   readonly placed: ReadonlyMap<number, number>;
+  readonly partialPsets: ReadonlySet<number>;
+}
+
+export function partialPropertySets(pieces: readonly RestorablePiece[], accept: (component: AdoptedComponent) => boolean): Set<number> {
+  const result = new Set<number>();
+  const byKey = new Map(pieces.map(p => [p.key, p]));
+  for (const piece of pieces) {
+    if (piece.complete) continue;
+    const rel = pieceLine(piece.bytes);
+    if (rel?.type !== DEFINES || refList(rel.args[4]).length !== 1) continue;
+    const owner = piece.targets.get(refList(rel.args[4])[0]);
+    if (!owner || !('seed' in owner) || !owner.seed.startsWith('task:')) continue;
+    const set = byKey.get(refOf(rel.args[5]));
+    const value = set && pieceLine(set.bytes);
+    if (!set || value?.type !== 'IFCPROPERTYSET' || PSET_OWNER_KIND_BY_NAME.get(stepText(value.args[2])) !== 'task') continue;
+    const group = [piece, set];
+    for (const member of refList(value.args[4])) {
+      const prop = byKey.get(member);
+      if (prop && pieceLine(prop.bytes)?.type === 'IFCPROPERTYSINGLEVALUE') group.push(prop);
+    }
+    const objects = new Map([[refList(rel.args[4])[0], owner.seed]]);
+    if (accept(group.map(p => [p.key, { bytes: p.bytes, objects: p === piece ? objects : new Map() }]))) {
+      for (const p of group) result.add(p.key);
+    }
+  }
+  return result;
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, k) => byte === b[k]);
 
 export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: (seed: string) => number | undefined,
-  nextId: () => number, source: SourceView, taken: (id: number) => boolean): RestoredOutput {
+  nextId: () => number, source: SourceView, taken: (id: number) => boolean, partial: ReadonlySet<number>): RestoredOutput {
   const placed = new Map<number, number>();
   for (const piece of pieces) placed.set(piece.key, piece.at !== undefined && !(piece.adopted && taken(piece.at)) ? piece.at : nextId());
   const inPlace = new Map<number, Uint8Array>(), appended: Uint8Array[] = [], entries: RestoredForeignPiece[] = [];
@@ -156,7 +202,7 @@ export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: 
       entries.push({ kind: 'teruggezet', id, newBytes: entity });
     }
   }
-  return { inPlace, appended, entries, placed };
+  return { inPlace, appended, entries, placed, partialPsets: new Set([...partial].map(key => placed.get(key)!)) };
 }
 
 function pieceLine(bytes: Uint8Array): { type: string; args: string[] } | undefined {
@@ -176,15 +222,20 @@ export function adoptedReturn(component: AdoptedComponent, writer: AdoptedWriter
   const valueOf = (bytes: Uint8Array) => { const l = pieceLine(bytes); return l ? `${l.type}(${l.args.join(',')})` : ''; };
   const written = (id: number) => { const l = writer.byId.get(id); return l && !l.drop ? l : undefined; };
   const members = new Set<number>();
-  for (const [key, piece] of component) {
+  for (const [, piece] of component) {
     const line = pieceLine(piece.bytes);
     if (!line) return undefined;
     if (line.type === 'IFCPROPERTYSET') for (const m of refList(line.args[4])) members.add(m);
     if (line.type !== DEFINES) continue;
     const set = pieces.get(refOf(line.args[5])), setLine = set && pieceLine(set.bytes);
-    if (!set || !setLine || setLine.type !== 'IFCPROPERTYSET' || (piece.at ?? key) !== key) return undefined;
+    if (!set || !setLine || setLine.type !== 'IFCPROPERTYSET') return undefined;
     const name = setLine.args[2].trim();
-    const properties = refList(setLine.args[4]).flatMap(m => pieces.get(m) ?? []);
+    const membersInSet = refList(setLine.args[4]);
+    const properties = membersInSet.flatMap(m => pieces.get(m) ?? []);
+    const empty = properties.every(property => {
+      const prop = pieceLine(property.bytes);
+      return prop?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(stepText(name), stepText(prop.args[0]), prop.args);
+    });
     const values = properties.map(p => valueOf(p.bytes)).sort().join('|');
     const owners = refList(line.args[4]).map(ref => { const seed = piece.objects.get(ref); return seed === undefined ? undefined : writer.idOf(seed); });
     if (owners.some(o => o === undefined)) return undefined;
@@ -193,13 +244,12 @@ export function adoptedReturn(component: AdoptedComponent, writer: AdoptedWriter
         const pset = written(refOf(rel.args[5]));
         return pset && pset.type === 'IFCPROPERTYSET' && pset.args[2].trim() === name ? [{ rel, pset }] : [];
       });
-      if (found.length === 0 && properties.every(property => {
-        const prop = pieceLine(property.bytes);
-        return prop?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(stepText(name), stepText(prop.args[0]), prop.args);
-      })) continue;
+      if (found.length === 0 && empty) continue;
       if (found.length !== 1) return undefined;
       const { rel, pset } = found[0], own = refList(pset.args[4]).flatMap(m => { const l = written(m); return l ? [l] : []; });
-      if (refList(rel.args[4]).some(o => !owners.includes(o)) || own.map(l => `${l.type}(${l.args.join(',')})`).sort().join('|') !== values) return undefined;
+      if (refList(rel.args[4]).some(o => !owners.includes(o))) return undefined;
+      if (refList(pset.args[4]).some(m => !written(m) && !membersInSet.includes(m))) return undefined;
+      if (!(empty && own.length === 0) && own.map(l => `${l.type}(${l.args.join(',')})`).sort().join('|') !== values) return undefined;
       drop.add(rel.id);
       drop.add(pset.id);
       for (const l of own) drop.add(l.id);
@@ -369,6 +419,8 @@ export interface CarriedRelation extends DetachedRelation {
 
 interface DetachedAfterWrite {
   readonly previous: Detached | undefined;
+  readonly adoptedSets?: ReadonlyMap<number, Uint8Array>;
+  readonly partialPsets?: ReadonlySet<number>;
   readonly restorable: readonly RestorablePiece[];
   readonly placed: ReadonlyMap<number, number>;
   readonly changes: readonly ForeignChange[];
@@ -383,8 +435,8 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   const pieces = new Map<number, DetachedPiece>();
   const restorable = new Map(input.restorable.map(piece => [piece.key, piece]));
   for (const [key, piece] of input.previous?.pieces ?? []) {
-    const at = input.placed.get(key);
-    if (restorable.get(key)?.complete && at !== undefined) continue;
+    const at = input.placed.get(key) ?? piece.at;
+    if (restorable.get(key)?.complete && at !== undefined && !input.partialPsets?.has(at)) continue;
     pieces.set(key, {
       bytes: piece.bytes, objects: piece.objects,
       ...(at !== undefined ? { at } : {}),
@@ -407,6 +459,9 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
       bytes: change.oldBytes, objects,
       ...(change.kind === 'gewijzigd' ? { at: change.id } : {}),
     });
+  }
+  for (const [id, bytes] of input.adoptedSets ?? []) {
+    if (!known.has(id) && !pieces.has(id)) pieces.set(id, { bytes, objects: new Map(), at: id });
   }
   const objects = new Map<string, DetachedObject>();
   for (const [seed, object] of input.previous?.objects ?? []) if (!input.present(seed)) objects.set(seed, object);

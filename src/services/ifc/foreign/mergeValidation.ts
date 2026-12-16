@@ -661,7 +661,8 @@ export function releasedPinnedSets(source: StepIndex, sourceClasses: Classificat
 }
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
-  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange } = {}): { index: StepIndex; classification: Classification; problems: string[];
+  bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange;
+    partialPsets?: ReadonlySet<number> } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
@@ -682,7 +683,8 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     if (!entity || (original >= 0 && sourceClasses.classes[original] !== 1)) actualAll[actualCount++] = i;
     else if (added.has(index.id(i))) {
       const want = added.get(index.id(i))!;
-      if (classification.classes[i] === 1 || !equalBytes(want, bytes, index.entityStart(i), index.end(i))) {
+      if ((classification.classes[i] === 1 && !options.partialPsets?.has(Number(index.id(i))))
+        || !equalBytes(want, bytes, index.entityStart(i), index.end(i))) {
         problems.push(`teruggezet stuk #${index.id(i)}: in de uitvoer niet met de bytes van de wijzigingslijst`);
       }
       seen.add(index.id(i));

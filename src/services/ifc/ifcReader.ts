@@ -1266,6 +1266,11 @@ function projectSettingsSets(entities: StepEntity[], entityMap: Map<string, Step
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
 
+export function hasProjectParty(props: ReadonlyMap<string, string>): boolean {
+  return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
+    && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
+}
+
 function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, StepEntity>, options: IfcReadOptions): ProjectSettingsChoice {
   const sets = projectSettingsSets(entities, entityMap);
   const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
@@ -1277,11 +1282,7 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
     const prop = entityMap.get(ref);
     return prop?.type === 'IFCPROPERTYSINGLEVALUE' ? [[stripQuotes(prop.args[0] || ''), prop.args[2] || ''] as const] : [];
   }));
-  const party = sets.filter(set => {
-    const props = values(set);
-    return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
-      && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
-  });
+  const party = sets.filter(set => hasProjectParty(values(set)));
   const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription];
   const data = party.filter(set => block.every(name => values(set).has(name)));
   return { party, data: new Set(data.map(set => set.id)) };
