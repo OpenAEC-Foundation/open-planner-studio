@@ -46,7 +46,7 @@ import { applyTaskUnitConversion } from '@/utils/durationUnitChange';
 import {
   clearTimephasedDurationWalks,
   clearTimephasedWindow,
-  replacesTimephasedStart,
+  applyTimephasedStartEdit,
   clearLevelingGaps,
   taskTriggerChanges,
   timephasedDurationWalksHaveFrozenWork,
@@ -456,11 +456,8 @@ function applyTypedStart(
     return false;
   }
   const snet = startConstraintAfterEdit(task, start, driven);
-  let lost = false;
-  if (task.time.scheduleStart !== start || replacesTimephasedStart(task, snet?.constraint)) {
-    task.time.scheduleStart = start;
-    lost = clearScheduleGuidance(task, true);
-  }
+  task.time.scheduleStart = start;
+  const lost = applyTimephasedStartEdit(task);
   if (snet) {
     task.constraint = snet.constraint;
     effects.startConstraint = true;

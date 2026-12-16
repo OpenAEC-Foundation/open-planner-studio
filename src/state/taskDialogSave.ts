@@ -17,7 +17,7 @@ import {
 import { progressPlannedDatesAfterEdit } from '@/state/progressPlannedDates';
 import { durationBelowDoneWorkNotice, statusDateSetTodayNotice } from '@/state/progressEntryNotice';
 import { durationEditRefusal } from '@/engine/work/workRuleApply';
-import { taskCalendarHoursPerDay } from '@/utils/taskDefaults';
+import { applyTimephasedStartEdit, taskCalendarHoursPerDay } from '@/utils/taskDefaults';
 import { getPersonalTaskTypes } from '@/services/taskTypes/personalTaskTypes';
 import type { Task } from '@/types/task';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -103,7 +103,10 @@ export function planTaskDialogProgress(
   const start = live ? planTaskDialogStart(state, live, draft, startDate) : undefined;
   const time = live ? savedTime(live, draft, initialDuration) : { ...draft.time };
   const task = { ...draft, constraint: live ? start?.constraint : draft.constraint, time };
-  if (start?.anchor !== undefined) time.scheduleStart = start.anchor;
+  if (start?.anchor !== undefined) {
+    time.scheduleStart = start.anchor;
+    applyTimephasedStartEdit(task);
+  }
   if (edit.field === 'completion') {
     if (edit.value > 0 && draft.inferredActualStart) time.actualStart = undefined;
   }
@@ -269,7 +272,7 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
         rememberProgressBeforeRecalculation(editingTask, merged);
         patch.status = merged.status;
       }
-      S().updateTask(editingTask.id, patch);
+      S().updateTask(editingTask.id, patch, { startEdited: start.anchor !== undefined });
       if (draft.parentId !== editingTask.parentId) S().moveTask(editingTask.id, draft.parentId, undefined, phaseOpts);
       return;
     }

@@ -283,8 +283,7 @@ interface TaskTriggerChanges {
   levelingGaps: boolean;
 }
 
-type TimephasedSteering = Pick<Task, 'timephasedStartAnchor' | 'timephasedFinishFloor' | 'timephasedDurationWalks'>;
-export type TaskTriggerFields = TimephasedSteering & Pick<Task, 'time' | (typeof LEVELING_GAP_TASK_TRIGGERS)[number]>;
+export type TaskTriggerFields = Pick<Task, 'time' | (typeof LEVELING_GAP_TASK_TRIGGERS)[number]>;
 
 function timeTriggersChanged(before: TaskTime, after: TaskTime, keys: ReadonlySet<keyof TaskTime>): boolean {
   for (const key of keys) {
@@ -296,16 +295,8 @@ function timeTriggersChanged(before: TaskTime, after: TaskTime, keys: ReadonlySe
   return false;
 }
 
-export function replacesTimephasedStart(before: TaskTriggerFields, constraint: Task['constraint']): boolean {
-  return constraint?.type === 'SNET' && constraint.date === before.time.scheduleStart
-    && (before.constraint?.type !== 'SNET' || before.constraint.date !== constraint.date)
-    && !before.time.actualStart && before.time.completion === 0
-    && before.time.earlyStart !== constraint.date && taskHasActiveTimephasedSteering(before);
-}
-
 export function taskTriggerChanges(before: TaskTriggerFields, after: TaskTriggerFields): TaskTriggerChanges {
-  const timeBase = timeTriggersChanged(before.time, after.time, TIMEPHASED_WINDOW_TIME_TRIGGERS)
-    || replacesTimephasedStart(before, after.constraint);
+  const timeBase = timeTriggersChanged(before.time, after.time, TIMEPHASED_WINDOW_TIME_TRIGGERS);
   const calendar = !sameValue(before.calendarId, after.calendarId);
   const levelingGaps = timeBase
     || LEVELING_GAP_TASK_TRIGGERS.some((k) => !sameValue(before[k], after[k]))
@@ -390,6 +381,16 @@ export function invalidateForTimeBaseChange(task: Task): boolean {
   return clearedWindow || clearedWalks;
 }
 
+export function applyTimephasedStartEdit(task: Task): boolean {
+  if (!taskHasActiveTimephasedSteering(task)) return false;
+  const lost = invalidateForTimeBaseChange(task);
+  const walks = task.timephasedDurationWalks;
+  const anchor = task.time.scheduleStart;
+  if (!walks?.some(walk => walk.anchor !== anchor)) return lost;
+  task.timephasedDurationWalks = walks.map(walk => ({ ...walk, anchor }));
+  return true;
+}
+
 export function invalidateForAssignmentChange(task: Task): boolean {
   if (task.time.progressBeforeRecalculation) task.time.progressBeforeRecalculation = undefined;
   const clearedWindow = clearTimephasedWindow(task);
@@ -398,7 +399,7 @@ export function invalidateForAssignmentChange(task: Task): boolean {
   return clearedWindow || clearedWalks;
 }
 
-export function taskHasActiveTimephasedSteering(task: TimephasedSteering): boolean {
+export function taskHasActiveTimephasedSteering(task: Task): boolean {
   return task.timephasedFinishFloor !== undefined
     || task.timephasedStartAnchor !== undefined
     || (task.timephasedDurationWalks?.length ?? 0) > 0;
