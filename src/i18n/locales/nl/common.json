@@ -2237,7 +2237,17 @@
     "useAppDefault": "Standaard van de app gebruiken",
     "makeAppDefault": "Als standaard van de app instellen",
     "projectHint": "De huisstijl hoort bij dit project en reist mee in het bestand. Een wijziging hier verandert alleen dit project.",
-    "wizardHint": "Ingevuld met de standaard uit Instellingen → Huisstijl. Het nieuwe project krijgt een eigen kopie."
+    "wizardHint": "Ingevuld met de standaard uit Instellingen → Huisstijl. Het nieuwe project krijgt een eigen kopie.",
+    "copyFrom": "Huisstijl overnemen…",
+    "copyFromHint": "Kies een IFC- of IFCX-bestand om de huisstijl te bekijken.",
+    "replace": "Huisstijl vervangen",
+    "replaceHint": "Dit vervangt het bedrijf, logo en de contactgegevens van dit project.",
+    "reading": "Huisstijl lezen…",
+    "noStyle": "Dit project bevat geen huisstijl.",
+    "unreadableStyle": "De huisstijl kon niet worden gelezen. Kies een geldig IFC- of IFCX-project.",
+    "noLogo": "Geen logo",
+    "noContact": "Geen contactgegevens",
+    "sameStyle": "Dit project gebruikt deze huisstijl al."
   },
   "csvColumns": {
     "title": "CSV openen",

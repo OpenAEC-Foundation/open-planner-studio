@@ -22,6 +22,7 @@ interface ReadFormat {
 export interface FormatReadOptions {
   ifcBytes?: boolean;
   fingerprintIfc?: boolean;
+  preferProjectOwner?: boolean;
   deferForeignScan?: boolean;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
@@ -106,17 +107,21 @@ export async function readIFCWithXerReconstruction(content: string, labels?: Imp
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '', labels);
+    if (!opts?.ifcBytes) {
+      const text = opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '';
+      return readIFCWithXerReconstruction(text, labels, { preferProjectOwner: opts?.preferProjectOwner });
+    }
     return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
 
 async function readIfcViaBytesRoute(
   bytes: Uint8Array, labels?: ImportLabels,
-  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan'> = {},
+  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan' | 'preferProjectOwner'> = {},
 ): Promise<ImportResult> {
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   return readIfcBytes(bytes, labels, {
+    preferProjectOwner: options.preferProjectOwner,
     ...(options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {}),
     ...(options.scanIfcForSave ? { scanIfcForSave: options.scanIfcForSave } : {}),
     ...(options.deferForeignScan ? { deferScan: true } : {}),
@@ -126,7 +131,7 @@ async function readIfcViaBytesRoute(
 export function readIfcFromText(
   text: string, labels?: ImportLabels, opts?: FormatReadOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'>,
 ): Promise<ImportResult> {
-  const xer = opts?.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
+  const xer = { resolveXerArchiveReference: opts?.resolveXerArchiveReference, preferProjectOwner: opts?.preferProjectOwner };
   if (!opts?.ifcBytes) return readIFCWithXerReconstruction(text, labels, xer);
   return readIfcViaBytesRoute(new TextEncoder().encode(text), labels, xer);
 }
