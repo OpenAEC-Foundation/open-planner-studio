@@ -3,6 +3,7 @@ import { checkValue, hasKey } from './fieldTable';
 import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas, type SchemaChoice } from './nodes';
 import { baselineCarriesCosts } from './fields/baselineFields';
 import { documentCarriesHouseStyle } from './fields/houseStyleFields';
+import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
 import type { IfcxErrorPlace, IfcxReadErrorCode } from './ifcxErrors';
 import { ATTRIBUTE, OPS_NAMESPACE } from './profile';
 import { LEGACY_DOCUMENT_SCHEMA, LEGACY_DOCUMENT_VALUE } from './legacyDocument';
@@ -40,6 +41,7 @@ function hasGeneration(value: unknown, ruleSetId: string): boolean {
 export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>): SchemaChoice {
   let canadianGeneration = false;
   let mexicanGeneration = false;
+  let ifcTimePeriods = false;
   let baselineCosts = false;
   let houseStyle = false;
   let contractWeeks = false;
@@ -51,9 +53,10 @@ export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>)
     if (name === ATTRIBUTE.document && isRecord(value) && (hasKey(value, 'showContractWeeks') || hasKey(value, 'contractStartDate'))) contractWeeks = true;
     if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'CA')) canadianGeneration = true;
     if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'MX')) mexicanGeneration = true;
+    if (name === ATTRIBUTE.opsCalendar && isRecord(value) && carriesIfcTimePeriods(value)) ifcTimePeriods = true;
     if (name === ATTRIBUTE.opsBaseline && baselineCarriesCosts(value)) baselineCosts = true;
   }
-  return { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks, asapOption };
+  return { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {

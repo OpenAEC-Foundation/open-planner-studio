@@ -2,8 +2,8 @@
 
 Dit document beschrijft hoe Open Planner Studio een planning in IFCX schrijft en leest: de kop, de paden, de
 attributen met hun velden, de vorm en betekenis van elk veld, de projectie naar de gedeelde attributen, de betekenis
-van lag, de regels R0, R1, R3, R4, R5 en R6 (R2 ging op in R4), de route waarlangs schrijver en lezer lopen (*De route
-onder R6*), en de versieregel. De code staat in
+van lag, de regels R0, R1, R3, R4, R5 en R6 (R2 ging op in R4), de route waarlangs schrijver en lezer lopen (*De route*),
+en de versieregel. De code staat in
 `src/services/ifc/ifcx/`. De velden, de betekenis van lag en de proeven zijn eigen keuzes van deze repo.
 
 ## Status: vastgelegd
@@ -13,8 +13,8 @@ van een attribuutnaam of de betekenis ervan een nieuwe naam (ontwerp §5.3). Bes
 met de flag aan als IFCX opsloeg, kan deze versie van de app weigeren.
 
 De IFCX-kern draagt project, werkplan, werkschema, kalenders, taken, relaties, resources,
-toewijzingen en baselines, met de velden die STEP daarvan bewaart (*De overige velden*). Wat IFCX nog niet draagt en STEP
-wel bewaart, weigert de writer (zie *Wat de writer weigert*).
+toewijzingen en baselines, met de velden van *De overige velden*. Wat IFCX nog niet draagt, weigert de writer (zie
+*Wat de writer weigert*).
 
 Sinds profiel `1.2.0` kan het eigen planningsbestand ook verwijzen naar een los IFCX-model en naar bouwdelen
 in dat model. De bronverwijzing staat op het werkplan en elke bouwdeelkoppeling op de bijbehorende taak.
@@ -46,12 +46,12 @@ gelden sinds fixronde 4 drie regels (besluit van Trias, 24 november: "akkoord me
 
 - **R0 (identiteit):** "de writer toetst eerst de invoer op dubbele id's, dubbele GlobalIds, relaties zonder doel en
   een taak onder twee ouders, en weigert met `inconsistent` en de namen erbij." Code: `assertIdentity` in
-  `ownFile.ts` (met `identityProblems` uit `identity.ts`), op de invoer van de aanroeper vóór de STEP-rondgang, en in
-  de projectie, dus ook in de lezer (zie *De route onder R6*).
+  `ownFile.ts` (met `identityProblems` uit `identity.ts`), op de invoer van de aanroeper, en in
+  de projectie, dus ook in de lezer (zie *De route*).
 - **R1 (schrijven):** "de planning die IFCX opslaat is letterlijk wat STEP zou teruggeven. De writer neemt een kopie
   van zijn invoer, haalt die door de STEP-writer en de STEP-lezer van de app (dezelfde code en dezelfde opties als
   Ctrl+S en heropenen, in het schema van het project), en schrijft die uitkomst. De zelfcontrole blijft: teruglezen en
-  rechtstreeks vergelijken met die uitkomst." Hoe de schrijver dat doet, staat op één plek: *De route onder R6*.
+  rechtstreeks vergelijken met die uitkomst." Sinds december 2026 vervangen door *Eén route* hieronder.
 - **R2 (lezen, sinds fixronde 6 opgegaan in R4):** "de gedeelde gegevens in het bestand zijn precies de projectie van de precieze. De lezer leest de
   precieze kant, rekent met de projectie van de writer uit wat er gedeeld had moeten staan, en vergelijkt dat met het
   bestand. Elk verschil is `invalid`." Code: `assertProjection` in `ifcxReader.ts`, met `composeIfcxDocument` uit
@@ -118,9 +118,21 @@ opslag zelf nog dingen. Besluit van de technisch eigenaar (25 november), letterl
 - Bij omzetten tussen IFC en IFCX (F3-5) blijft de schemakeuze behouden. De open vraag over een STEP-kop hoort
   alleen bij het STEP-bestand. Zie *Werkplan* voor het lezen van oudere IFCX-bestanden met die markering.
 
-R4 en de tweede richting van R5 gelden daarmee voor de projectie, niet meer voor de hele schrijver. Voor de hele
-schrijver kunnen ze niet gelden zolang IFCX gelijk moet zijn aan STEP: IFCX doet bij een tweede opslag precies wat STEP
-bij een tweede opslag doet. Zie *De route onder R6* en *Wat een tweede opslag verandert*.
+R4 en de tweede richting van R5 golden daarmee voor de projectie, niet voor de hele schrijver, zolang IFCX gelijk moest
+zijn aan STEP.
+
+**Eén route (december 2026).** Opslaan als IFCX had twee routes: de directe route voor wat STEP ongewijzigd teruggeeft,
+en voor de rest de STEP-rondgang met een zelfcontrole tijdens het opslaan. Besluit (december 2026): opslaan als IFCX
+heeft één route, de canonieke planning rechtstreeks uit het document, zonder terugval op STEP. STEP is niet de maat.
+Wat het document heeft en het profiel kan dragen, houdt IFCX; wat het profiel niet kan dragen, weigert de writer. Nooit
+stil iets laten vallen, en nooit iets schrijven wat de lezer als een andere planning teruggeeft. Sindsdien:
+
+- De maat is het document zelf: `readIfcx(writeIfcx(x))` is de planning van x, op de punten na die *Wat de schrijver
+  gelijkzet* noemt. De STEP-writer en de STEP-lezer komen in de IFCX-kern niet meer voor.
+- R1 en de STEP-kant van R6 vervallen. R0, R3, R4 en R5 blijven; R5 en R4 gelden nu voor de hele schrijver: een tweede
+  opslag van de gelezen planning geeft byte voor byte hetzelfde bestand.
+- De zelfcontrole tijdens het opslaan vervalt (en daarmee de weigering `self-check`). Het bewijs staat in de CI: *De
+  proef heen en terug*.
 
 ## Het bestand
 
@@ -227,7 +239,7 @@ heeft geen gebouwmodel; opslaan bewaart daar het herstel. De STEP-lezer kiest bi
 naam of beschrijving, of een nest waarnaar een ander record verwijst, op elke leesroute met dezelfde keuze.
 
 De boom zelf (een kind dat niet bestaat, een ouder die het kind niet in zijn lijst heeft) valt niet onder R0: de
-STEP-rondgang maakt de boom uit de kinderlijsten, zoals STEP hem bewaart.
+schrijver maakt de boom uit de kinderlijsten (*Wat de schrijver gelijkzet*).
 
 ## Attributen
 
@@ -252,7 +264,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` of `1.7.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` of `1.9.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -300,7 +312,14 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.7.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
+De schrijver kiest `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
+lezer uit de minuten afleidt (zie `time` bij *Taak*). Zo'n bestand weigert een oudere lezer als nieuwer profiel
+(`newer-profile`), in plaats van het als ongeldig af te wijzen; de lezers tot en met `1.8.0` leidden die waarden altijd
+af. Een uurtaak waarvan de waarden gelijk zijn aan de afleiding, houdt de eerdere versie en dezelfde bytes.
+Anders kiest hij `1.8.0` als een project- of resourcekalender `ifcTimePeriods` draagt (de letterlijke tijden van een
+IFC-kalender, zie *Kalender*). Een lege lijst schrijft hij niet; elke andere waarde toetst hij en weigert hij met
+`invalid` als het geen lijst van perioden is.
+Anders kiest hij `1.7.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
 Anders kiest hij `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
 Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
 Alleen met zo'n instelling bevat het documentschema de twee velden voor contractweken.
@@ -308,10 +327,10 @@ Anders kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`con
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` en `1.7.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` en `1.9.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` of `1.7.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
-`dataVersion: "1.0.0"` en `imports` blijft leeg. De zelfcontrole vergelijkt de bronverwijzing en de koppelingen
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` of `1.9.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+`dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
 De app opent een lokaal bouwmodel zonder planning als leesbron en schrijft de planning in een eigen IFCX-bestand
@@ -357,15 +376,17 @@ van `{ name, startDate, endDate, bands }`), `generation` (`{ ruleSetId, region, 
 generatedToYear }`, waarmee de feestdagen zijn gemaakt. De twee jaren liggen tussen 1000 en 9999).
 Het oorspronkelijke kalenderschema legt de waarden voor `ruleSetId` vast. Zodra een project- of
 resourcekalender `CA` als generatieherkomst draagt, krijgt het kalenderschema `CA` als extra waarde. Draagt er een
-`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0` of `1.7.0`.
-Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst af. De lezer toetst
+`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0` of hoger. Alleen als een kalender
+minstens één periode in `ifcTimePeriods` draagt, noemt het kalenderschema dat veld, in profiel `1.8.0`; een bestand zonder blijft byte voor byte
+wat het was.
+Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst en `ifcTimePeriods` af. De lezer toetst
 het schema aan de herkomst en vergelijkt de profielversie met de herberekende projectie.
 
 `openaec::planning::calendar` (projectie): `name`, `description`, `predefinedType` (`FIRSTSHIFT`, `SECONDSHIFT`,
 `THIRDSHIFT`, `USERDEFINED`, `IfcWorkCalendarTypeEnum`), `exceptionTimes` (de vrije dagen).
 
 De app houdt de projectkalender twee keer bij: als `calendar` en als entry met hetzelfde id in de kalenderbibliotheek
-(`syncProjectCalendar`). De STEP-rondgang geeft de bibliotheek terug zonder die entry, en zo schrijft IFCX haar ook;
+(`syncProjectCalendar`). IFCX schrijft de bibliotheek zonder die entry, zoals STEP;
 de app zet de entry bij openen terug (`promoteProjectCalendarToLibrary`). R0 toetst eerst de ids binnen de
 bibliotheek (twee rijen met hetzelfde id weigert de writer met `inconsistent`, `calendar.id` en het id), en behandelt
 daarna de cache en de ene bibliotheekrij met hetzelfde id als één kalender.
@@ -384,11 +405,12 @@ leidt het af uit de toewijzingen met dezelfde functie als de STEP-lezer (`recons
 min `unrecorded` (zie *Wat de STEP-lezer naast het model teruggeeft*).
 
 `time` draagt de precieze tijden: `durationUnit` (keuze `days`, `hours`), `scheduleDuration` (werkdagen; bij een uurtaak
-met minuten op een kalender met werktijd ontbreekt het, want STEP leidt het dan uit de minuten af en de lezer doet
-dat ook), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
+met minuten op een kalender met werktijd ontbreekt het als het gelijk is aan wat de lezer uit de minuten afleidt,
+`hourTaskScheduleDuration`; wijkt het af, dan staat het er, leidt de lezer niets af en is het profiel minstens `1.9.0`;
+`-0` telt als `0`, zoals JSON het schrijft), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
 `lateStart`, `lateFinish`, `actualStart`, `actualFinish`, de spelingen `freeFloat` en `totalFloat` (werkdagen) met
 `freeFloatMinutes` en `totalFloatMinutes`, `isCritical`, `actualDuration`, `remainingTime` (werkdagen; ontbreekt bij een uurtaak met
-`remainingMinutes`, om dezelfde reden) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
+`remainingMinutes` als het gelijk is aan `hourRemainingDays`, op dezelfde manier en met dezelfde versieregel) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
 `scheduleFinish`, de vroege en late momenten, `freeFloat`, `totalFloat` en `isCritical`; `scheduleDuration` ook, behalve
 bij de afgeleide uurtaak (R4 weigert het daar).
 
@@ -412,8 +434,8 @@ bij de afgeleide uurtaak (R4 weigert het daar).
 `availabilitySteps` (lijst van `{ from, maxUnits }`, `from` tekst), `unitOfMeasure`, `parent` (pad: de ploeg), `color`
 (tekst), `libraryOrigin` (`{ companyId, libraryItemId, poolVersion, syncedHash }`, `syncedHash` mag ontbreken). Elk getal
 is een eindig getal zonder eigen grens: een negatief uurtarief, een capaciteit van 0,5 en een tarief van een kostenresource
-staan er zoals STEP ze bewaart. Een kostenresource heeft na de STEP-rondgang geen tarief, kalender, stappen, eenheid of
-ploeg en capaciteit 1 (`clearCostResourceFields`); zo staat ze er ook.
+staan er zoals het document ze heeft. Een kostenresource staat er ook zoals het document haar heeft, met tarief en
+kalender als ze die heeft (de STEP-lezer maakt die leeg, `clearCostResourceFields`).
 
 `openaec::planning::resource` (projectie): `name`, `description`, `resourceClass` (de IFC-klasse die STEP schrijft:
 `IfcLaborResource`, `IfcConstructionEquipmentResource`, `IfcConstructionMaterialResource`, `IfcSubContractResource`,
@@ -427,9 +449,8 @@ resourcehiërarchie, de capaciteit die andere planners kunnen lezen), is een keu
 `openaec::ops::assignment`: `id`, `task` en `resource` (paden, verplicht), `unitsPerDay` (getal; ontbreekt bij 1),
 `plannedUnitsPerDay`, `curve` (keuze uit de acht curves), `curveValues` (lijst van getallen), `workWindowStart` en
 `workWindowFinish` (tekst), `plannedWorkMinutes`, `actualWorkMinutes`, `remainingWorkMinutes` en `costAmount` (getallen).
-Elk veld staat er alleen als de STEP-lezing het teruggeeft; een negatieve inzet en een curve met een waarde boven 100
-staan er zoals STEP ze bewaart. Een exacte curve die niet aan het contourcontract voldoet (`normalizeCurveValues`: 21
-punten), laat STEP vallen, en IFCX dus ook.
+Elk veld staat er zoals het document het heeft: een negatieve inzet, een curve met een waarde boven 100 en een
+`curveValues` die niet aan het contourcontract voldoet (`normalizeCurveValues`: 21 punten; die laat STEP vallen) ook.
 
 `openaec::planning::assignment` (projectie): `relatingProcess` (pad van de taak), `relatedResource` (pad van de resource),
 `scheduleUsage` (`unitsPerDay`), `scheduleContour` (`curve`).
@@ -438,12 +459,13 @@ punten), laat STEP vallen, en IFCX dus ook.
 `IfcRelAssignsToProcess` en herkent een toewijzing in de metadata van de taak aan `<GlobalId van de resource>#<plaats>`
 (`assignmentKeyName` in `assignmentKeys.ts`; de plaats telt alle toewijzingen van de taak die STEP schrijft, in hun
 volgorde). De STEP-lezer geeft haar een willekeurig nieuw id (`generateId('asgn')`); dat is de enige waarde die de lezing
-niet uit het bestand haalt. De schrijver geeft haar na de STEP-rondgang het id
+niet uit het bestand haalt. IFCX geeft haar het id
 `asgn-<id van de taak>/<GlobalId van de resource>#<plaats>`, met dezelfde naam en dezelfde telling als STEP
-(`withStepAssignmentIds` in `ifcxWriter.ts`), zodat twee opslagen van dezelfde planning byte-gelijk zijn. Het pad volgt
+(`stepAssignmentIds` in `assignmentKeys.ts`, toegepast in `filePlanning.ts`), zodat twee opslagen van dezelfde planning
+byte-gelijk zijn. Het pad volgt
 uit dat id. Verandert de resource of de volgorde van de toewijzingen van een taak, dan verandert het id, zoals in STEP de
-naam in de metadata. De proeven houden dit id uitdrukkelijk buiten de vergelijking met de STEP-lezing
-(`withoutAssignmentIds` in `tests/planning/ifcxProof.ts`) en toetsen het apart.
+naam in de metadata. De proef heen en terug houdt dit id buiten de vergelijking met het document
+(`documentDifferences` in `tests/planning/ifcxProof.ts`); de kernproef toetst het apart.
 
 ### Baseline
 
@@ -457,7 +479,8 @@ lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het b
 heeft, en dan is de profielversie minstens `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
 dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
 versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een
-geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
+geldig moment). De schrijver toetst een verdeling aan dezelfde regel (`isBaselineCostCurve`, in het waardeschema van
+`costCurve`) en weigert er een die de lezer niet zou lezen met `invalid`. Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
 
 `openaec::planning::baseline` (projectie): `name`, `start` (de datum van de vroegste start van de rijen) en `finish` (de
 datum van `projectEnd`), zoals STEP het baselineschema schrijft. Staat in een bestand met bronverwijzing een
@@ -532,15 +555,19 @@ filePath, siteFileId }`).
 `p6ProjectId`, `p6TaskId`, `p6ExpectedFinish` (tekst), `p6ExplicitTargetWindow` en `p6SuspendResume` (ja/nee).
 
 `openaec::ops::calendar` (`calendarSourceFields.ts`): `p6Source` (keuze `XER`), `p6NonWorkPenaltyDates` (lijst van
-dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALUES`, `REJECTED`) en `libraryOrigin`
-(`{ companyId, libraryItemId, poolVersion, syncedHash }`).
+dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALUES`, `REJECTED`), `libraryOrigin`
+(`{ companyId, libraryItemId, poolVersion, syncedHash }`) en `ifcTimePeriods` (lijst van `{ start, end, startText,
+endText, binding, layout, scalarStart, scalarEnd }`, de laatste drie mogen ontbreken). `ifcTimePeriods` is de letterlijke
+tekst van een `IfcTimePeriod` die de IFC-lezer niet als gewone klok leest: seconden, een fractie, een tijdzone of de
+decimale uren en minuten die OPS tot en met v2026.8 schreef (`'9.123456:00:00'`, `'07:30.5:00'`). De planning staat in
+de werktijd; dit veld laat een latere IFC-opslag de tijd van de bron houden zoals hij er stond.
 
 `openaec::ops::sequence` (`sequenceSourceFields.ts`): `p6StartAtPredecessorFinishBoundary` (ja/nee).
 
-Wat STEP laat vallen, laat IFCX ook vallen, omdat de planning van het bestand de STEP-lezing is: een werksoort die
-geen taak gebruikt, een code of eigen veld zonder definitie, `time.progressBeforeRecalculation`. Een lid dat STEP in
-een JSON-pset doorgeeft maar dat het profiel niet noemt (een notitie of koppeling met een extra lid), draagt IFCX niet;
-de zelfcontrole weigert dan met het veld.
+Wat STEP laat vallen, houdt IFCX sinds *Eén route*: een werksoort die geen taak gebruikt en een code of eigen veld
+zonder definitie staan er zoals het document ze heeft. `time.progressBeforeRecalculation` schrijft de schrijver niet
+(*Wat de schrijver gelijkzet*). Een lid dat het profiel niet noemt (een notitie of koppeling met een extra lid), draagt
+IFCX niet; de writer weigert dan met `unsupported` en het veld.
 
 **De typepoort.** `IFCX_PLACE_OF_SAVE_KEY` in `saveKeyPlaces.ts` geeft elk veld van `IFC_SAVE_KEYS` een plek: de
 sleutels van de schrijverinvoer die het in IFCX draagt (`calendars` als `resourceCalendars`, `recordedDates` en
@@ -561,7 +588,7 @@ Daarnaast een gewone bewerking in de app, op `v2026.9.0-urentaak-10-villa-wassen
 `showcase-rijwoningen-de-akkers.ifc`: een code en een eigen veld toevoegen en op een taak invullen, en vast werk als
 werkregel kiezen. Uit dezelfde opslaginvoer schrijft de proef STEP en IFCX, opent beide in de app, slaat elk opnieuw op
 vanuit de geopende toestand en opent weer; beide keren geven de twee bestanden in de app dezelfde opslaginvoer, met de
-bewerking erin. Daar staat de GlobalId die de IFCX-schrijver aanvult (*De route onder R6*, stap 2; bij een baseline) aan
+bewerking erin. Daar staat de GlobalId die de IFCX-schrijver aanvult (*De route*, stap 3; bij een baseline) aan
 de kant van STEP er ook in (`withFilledGlobalIds` in `ifcxProof.ts`), en het toewijzings-id buiten de vergelijking.
 `stepToIfcxDifferences` haalt alleen de open schemavraag uit de verwachte STEP-planning. Een vraag in de gelezen
 IFCX-planning, verlies van het gekozen schema en elk ander veldverschil laten de proef falen.
@@ -603,144 +630,72 @@ van hun entries. De writer geeft alleen een `place` aan de kinderen buiten een l
 onder de ouder in dezelfde volgorde staat (`childOrder.ts`). Een `place` die de writer zo niet zou schrijven (twee
 kinderen op dezelfde plaats, een plaats buiten de lijst, een plaats op een taak zonder ouder) opent niet (R2).
 
-## De route onder R6
+## De route
 
-Er is één STEP-rondgang, en die zit in de schrijver. De lezer doet geen rondgang en gaat niet door de laadgrens. Een
-proef eist dat (`R6: precies één plek …` in `check-ifcx-kern.ts`): `writeIFC`, `readIFC`, `payloadFromImport` en
-`buildWriteIFCInput` komen in `src/services/ifc/ifcx/` alleen in `ifcxWriter.ts` voor, en de lezer bereikt die module
-en de directe route (`directPlanning.ts`) niet, ook niet via een andere module van de kern.
+Er is één route, en die gaat niet door STEP. Een proef eist dat (`R6: geen IFCX-module …` in `check-ifcx-kern.ts`):
+`writeIFC`, `readIFC`, `payloadFromImport`, `documentDataFromImport` en `buildWriteIFCInput` komen in
+`src/services/ifc/ifcx/` niet voor, en de lezer bereikt de schrijver (`ifcxWriter.ts`, `filePlanning.ts`) niet.
 
 **Schrijven** (`writeIfcx` in `ifcxWriter.ts`):
 
 1. R0 op de invoer van de aanroeper (`assertIdentity`: `inconsistent`, met de namen), en een taakboom zonder kring.
-2. De planning van het bestand. Valt de invoer in de klasse van de directe route, dan maakt `directPlanning` de
-   canonieke planning rechtstreeks uit de invoer, zonder STEP-rondgang over de hele planning (zie *De directe route*);
-   stap 3 en 4 volgen, en stap 5 niet. Anders, of als stap 3 of 4 op de directe planning weigert, de STEP-route
-   (`stepPlanning`), en daarna stap 3 tot en met 5 op haar planning. De STEP-route begint met de ene STEP-rondgang op de
-   invoer: `writeIFC`, daarna `readIFC`,
-   met de aanmaak- en wijzigingsdatum van de invoer als terugval (`projectTimestampFallback`, dezelfde optie als de
-   verliescontrole van de app; zonder die optie zou de STEP-lezer voor een lege datum het moment van lezen invullen).
-   Weigert of breekt STEP af, dan weigert IFCX met `invalid`, `planning` en de reden van STEP. Een GlobalId die STEP
-   leeg teruggeeft, krijgt de afgeleide GlobalId die de volgende STEP-opslag ook zou schrijven (een lege GlobalId telt
-   overal als afwezig, ook in R0). De ingevulde tijdvelden zijn wat de STEP-lezing bewaart, min de slots die de invoer
-   zelf als afwezig noemt. Daarna de laadgrens van de app (`payloadFromImport`, dan `buildWriteIFCInput`): de planning
-   houdt de feiten van de lezing die de app bij openen gebruikt (de ingevulde velden, `timeModel`, de herkomst), neemt
-   de gegevens na de laadgrens (de taken, de kalenders en `minuteModelPending` als die aan staat), en laat de hint
-   `milestonesAtDayEnd` vallen: na de laadgrens zijn alle datums momenten, en daarop heeft de hint geen invloed meer.
-   De open schemavraag uit de STEP-lezing vervalt. De toewijzingen krijgen hun afgeleide id (de aanvulling op R6,
-   zie *Toewijzing*). Dit is de canonieke planning van R5.
-3. `unsupportedContent` op die planning: wat STEP bewaart en IFCX nog niet draagt, weigert de writer met `unsupported`
-   en de veldnamen.
-4. De projectie: `ownFileFor` in `ownFile.ts` (R0, `composeIfcxDocument` en de waardetoets met dezelfde functie als de
-   lezer), dan `serializeIfcx`. Op de directe route slaat `ownFileFor` R0 over (`identity: 'proven'`): stap 1 toetste
-   R0 al op de invoer, de directe planning hernoemt id's alleen volgens de GlobalIds van de invoer, en `directPlanning`
-   eist zelf dat elke GlobalId van de canonieke planning, ook die van de afgeleide toewijzingen en baselines, maar één
-   keer voorkomt; anders gaat de invoer langs de STEP-route, die dan met `inconsistent` weigert. De waardetoets loopt
-   op beide routes.
-5. Alleen op de STEP-route de zelfcontrole: `readIfcx` op de eigen bytes geeft precies de planning van stap 2 terug
-   (zie *Zelfcontrole*).
+2. De letterlijke kalenders (`plainWriteLiteralCalendarIds`, dezelfde regel als de IFC-writer); breekt die af, dan
+   weigert de writer met `invalid` en `planning`.
+3. De planning van het bestand (`filePlanning.ts`), rechtstreeks uit de invoer: de nieuwe id's van relaties,
+   bibliotheekkalenders en resources (`seq-ifc-<GlobalId>`, `rescal-ifc-<GlobalId>`, `res-ifc-<GlobalId>`, ook in de
+   verwijzingen van taken, resources, contouren, duurwandelingen en het nivelleren), de bibliotheekkalenders met de
+   gebruikte voorop, de toewijzingen per taak met hun afgeleide id (*Toewijzing*), de ingevulde tijdvelden
+   (`recordedFieldsOf`, met de achtergehouden velden van *datums zoals opgeslagen* als afwezig), de wezen van een
+   baseline en de GlobalIds. Wat de schrijver daarbij gelijkzet, staat in *Wat de schrijver gelijkzet*. Dit is de
+   canonieke planning van R5.
+4. `unsupportedContent` op die planning en op de sleutels van de invoer die geen node draagt: wat IFCX nog niet draagt,
+   weigert de writer met `unsupported` en de veldnamen. Alleen `withheldTaskTimeFields` gaat op in de ingevulde velden.
+5. De projectie: `ownFileFor` in `ownFile.ts` (`composeIfcxDocument` en de waardetoets met dezelfde functie als de
+   lezer), dan `serializeIfcx`. `ownFileFor` slaat R0 over (`identity: 'proven'`): stap 1 toetste R0 al, de planning
+   hernoemt id's alleen volgens de GlobalIds van de invoer, en `filePlanning` eist zelf dat elke GlobalId van de
+   canonieke planning, ook die van de afgeleide toewijzingen en baselines, maar één keer voorkomt.
 
 **Lezen** (`readIfcx` in `ifcxReader.ts`): de vormtoets, de omgekeerde projectie en R4 (zie *R4*). De lezer geeft de
 planning terug zoals ze in het bestand staat.
 
-**De eigenschap, in twee delen**, voor elke planning x in de proeven:
+**De eigenschap**, voor elke planning x in de proeven:
 
-1. `readIfcx(writeIfcx(x))` is diep gelijk aan de eerste STEP-lezing van x na de laadgrens, met het afgeleide
-   toewijzings-id en zonder de open schemavraag van STEP. De proef maakt die
-   verwachting zelf, met de functies van de app (`writeIFC`, `readIFC`, `payloadFromImport`, `buildWriteIFCInput`) en
-   niet met een functie van de kern; zo ziet ze het als de kern en STEP uiteenlopen.
+1. `readIfcx(writeIfcx(x))` is de planning van x (*De proef heen en terug* zegt wat gelijk betekent).
 2. Het bestand is byte voor byte de projectie van wat de lezer teruggeeft, met `header.timestamp` uit het bestand.
+3. `writeIfcx(readIfcx(writeIfcx(x)))` geeft dezelfde bytes.
 
-Een tweede opslag (`writeIfcx(readIfcx(b))`) gaat weer door de ene rondgang en geeft wat STEP bij een tweede opslag
-geeft: `readIfcx(writeIfcx(readIfcx(writeIfcx(x))))` is diep gelijk aan de tweede STEP-lezing na de laadgrens, door de
-proef zelf gemaakt. Waar STEP dan iets verandert, verandert IFCX hetzelfde (*Wat een tweede opslag verandert*). Diep
-gelijk is gelijk op elk niveau, met de volgorde van lijsten; een ontbrekend veld en `undefined` zijn hetzelfde, en `-0`
-en `0` ook.
+## Wat de schrijver gelijkzet
 
-## De directe route
+Waar het document een vorm heeft die voor de planning niets betekent, of die de app zelf afleidt, schrijft de
+schrijver de vorm die de lezer teruggeeft. De planning blijft dezelfde:
 
-Opslaan als IFCX kostte met de STEP-rondgang en de zelfcontrole ruim zes keer opslaan als IFC. De directe route
-(`directPlanning.ts`) maakt voor de meeste planningen dezelfde canonieke planning zonder die rondgang. Ze bouwt de
-planning op zoals de STEP-lezing haar zou teruggeven: de nieuwe id's van relaties, bibliotheekkalenders en resources
-(`seq-ifc-<GlobalId>`, `rescal-ifc-<GlobalId>`, `res-ifc-<GlobalId>`), de bibliotheekkalenders met de gebruikte voorop,
-de toewijzingen per taak met hun afgeleide id, de ingevulde tijdvelden, de wezen van een baseline en de GlobalIds. Wat
-STEP met de projectgegevens, de kalenders, de codes en de eigen velden doet, leest ze niet na in eigen regels: ze haalt
-alleen die (met één proeftaak per kalender) door dezelfde STEP-rondgang als de STEP-route. De kalenders, de codes en de
-eigen velden moeten ongewijzigd terugkomen; de projectgegevens neemt ze over uit die lezing (zo krijgt een startdatum met
-een tijd de vorm die STEP teruggeeft), behalve `wbsAutoNumber`: dat leidt de laadgrens af uit de taken
-(`projectForWbsRoundTrip`), en de directe route doet dat met dezelfde functie op haar eigen taken. Ze onthoudt die
-uitkomst voor de laatste waarden, zodat een volgende opslag met dezelfde projectgegevens en kalenders haar niet opnieuw
-rekent. Omdat die lezing geen resources heeft, zet de route de resource-id's van het nivelleren
-(`schedulingOptions.leveling.resources`) zelf om, met dezelfde regel als de STEP-lezer (`mappedResourceId`); geen
-andere projectinstelling verwijst naar een taak, resource of kalender die de route hernoemt.
-De letterlijke kalenders rekent een opslag één keer: probeert ze de directe route, dan rekent `plainWriteLiteralCalendarIds`
-ze; valt ze terug op de STEP-route, dan neemt ze de lijst van de STEP-writer (`writeIFCWithChoices`). `writeIfcxWithChoices`
-geeft die lijst, in de volgorde van de writer, met de tekst terug aan de opslagroute. In het bestand staan ze in de
-volgorde van de canonieke kalenders (de projectkalender, dan de bibliotheek met de gebruikte voorop), zoals de STEP-lezing
-ze teruggeeft.
-Een GlobalId die de invoer aan een object geeft, reserveert de STEP-writer, ook als dat object niet meer bestaat; een
-object zonder eigen GlobalId waarvan de afgeleide GlobalId zo gereserveerd is, krijgt van de writer een andere. Zo'n
-invoer gaat langs de STEP-route.
+- **Afgeleide waarden.** De status volgt uit de voortgang en de werkelijke datums (`derivedTaskStatus`), zoals de lezer
+  haar afleidt. Ontbreekt de duur of de rest in dagen van een urentaak, dan vult de schrijver ze uit de minuten
+  (`hourTaskScheduleDuration`, `hourRemainingDays`); een waarde die het document heeft, houdt hij. `interferingFloat`, `isNearCritical` en `floatPath` zijn uitkomsten van het
+  doorrekenen en `progressBeforeRecalculation` het geheugen tot de volgende F5; die schrijft de schrijver niet.
+- **Een verwijzing zonder doel.** De kalender van een taak of resource die niet bestaat of leeg is, betekent de
+  projectkalender (`resolveCalendar`) en valt weg; een ploeg die niet bestaat valt weg; een actieve baseline of een vergelijkingsplaats
+  met een baseline die niet bestaat, wordt geen baseline.
+- **De boom komt uit de kinderlijsten**, zoals bij STEP: een kind dat niet bestaat valt uit de lijst, een dubbel kind
+  telt één keer, en de ouder van een taak is de taak die haar in de lijst noemt. Een taak onder twee ouders weigert R0.
+- **De lag** zoals het profiel haar draagt (`withCarriedLag`): een percentage gaat voor, daarna minuten, daarna dagen,
+  de volgorde waarin de planner haar rekent (`resolveLagMinutes`). Een XER-lag met dagen en minuten houdt zo de minuten
+  op de kalender van de voorganger. Een lag die geen eindig getal is, telt als 0.
+- **De standaardwaarden** schrijft de schrijver niet: prioriteit 500, `durationType` `WORKTIME`, voortgang 0, een inzet
+  van 1 per dag, de verdeling `UNIFORM`, `lagMinutes` 0, en `maxUnits` 1 van een resource. De lezer vult ze weer in.
+- **Wat het model niet kent.** Onbekende leden van een feestdag, een werkblok of een werktijd en een onbekende sleutel
+  op het hoogste niveau laat de schrijver vallen (besluit 3 van Trias); het verouderde `availability` van een resource
+  ook. Een onbekend lid in een veld dat de schrijver als geheel doorgeeft (`schedulingOptions`, de structuurlijsten),
+  weigert hij met `unsupported`, met `true` en `false` als waarde: daar zou een nieuw veld anders stil verdwijnen.
 
-De klasse is wat STEP ongewijzigd teruggeeft: elk veld dat de route kent, met een waarde die STEP precies zo bewaart
-(datums als moment `JJJJ-MM-DDTuu:mm`, de voortgang zoals `normalizeImportedProgress` haar laat staan, een urentaak met
-de uurmaat uit de minuten, een lag in de vorm die STEP schrijft, de werkregel en de P6- en MSP-velden van een taak met
-een waarde die de lezer kent, en zo verder; de regels staan in `outsideDirectClass`). Twee dingen vult of laat de
-route vallen zoals de STEP-lezing: de rest in dagen van een urentaak met alleen restminuten (`hourRemainingDays`), een
-lag van 0 minuten naast 0 dagen en een uitdrukkelijk gelijkmatige verdeling (`curve: 'UNIFORM'`) van een toewijzing.
-De vastgelegde velden (`recordedFields`) rekenen beide routes zoals de IFCX-lezer (`recordedFieldsOf`): de duur staat
-altijd in het bestand, ook als de invoer haar niet noemt. Buiten de klasse vallen een taak-id dat de STEP-lezer niet als
-id bewaart (leeg, langer dan 256 tekens of met een stuurteken, `isValidPersistedIfcId`), een dagtaak onder vast werk (de laadgrens zet die in
-de urenmaat, `settleFixedWorkMeasure`) en een kostenresource met velden die de lezer wist (`clearCostResourceFields`).
-Een invoer met een onbekend veld, een waarde die STEP rechtzet of laat vallen, of iets wat de route niet kent, gaat
-langs de STEP-route met haar zelfcontrole, zoals voorheen. Weigert stap 3 of 4 op de directe planning, dan ook.
-
-Het bewijs staat in de CI, niet in de opslag (`check-ifcx-directe-route.ts`), over de voorbeelden, de eigen
-IFCX-fixtures, die planningen met codes, eigen velden en twee baselines, de benchmark van 300 taken na F5, de
-ingelezen planningen uit de fixtures (IFCX van buiten, MSPDI, P6 XML, XER en CSV, na openen en na F5), en 900
-mutaties met een vaste seed (één tot drie per planning, uit 37 soorten), op een vaste klok (de STEP-lezer vult een
-ontbrekende projectdatum met de klok, dus buiten de klasse hangt de uitkomst van beide routes van het moment af):
-
-1. Wat de directe route schrijft, is byte voor byte wat de STEP-route vóór haar zelfcontrole schrijft.
-2. `readIfcx` van die bytes geeft precies de planning terug die de directe route schreef (dezelfde vergelijking als de
-   zelfcontrole).
-3. Elke andere invoer krijgt van `writeIfcx` precies de uitkomst van de STEP-route met haar zelfcontrole: dezelfde
-   bytes, of dezelfde weigering (`invalid`, `inconsistent`, `unsupported` of `self-check`).
-
-Van de ingelezen planningen ligt in de proef vast welke langs de STEP-route gaan, met de reden: een MSPDI- of P6
-XML-import na openen in *datums zoals opgeslagen* (`withheldTaskTimeFields`, `recordedSourceFormat`), een P6 XML-plan
-met een speling die STEP afrondt (`task.float`), en een XER-import en `planningsimport/gevel.ifcx`, waarvan STEP de
-projectkalender anders teruggeeft (een eigen id en P6-velden van de kalender, een feestdag zonder einde, een ploeg).
-Een XER-import gaat na het eerste opslaan en heropenen de directe route; een planning in *datums zoals opgeslagen* na F5.
-
-Eén verschil met de STEP-route volgt uit 2: waar de STEP-lezing een afgeleid veld dat het bestand niet draagt een fractie
-anders uitrekent dan de invoer (de rest van een urentaak, `0.03125` tegen `0.031249999999999997`), weigerde de
-STEP-route met `self-check`; de directe route schrijft dezelfde bytes, en die lezen terug als de invoer.
-
-## R1: schrijven is de STEP-rondgang
-
-De maat: de planning die IFCX opslaat, is wat STEP zou teruggeven, na de laadgrens van de app. De uitvoering staat in
-*De route onder R6*.
-
-Het document van de aanroeper verandert niet; een proef vergelijkt het na de aanroep diep met een kopie van ervoor.
-Wat STEP niet bewaart, bewaart IFCX dus niet: onbekende velden en onbekende leden van werkblokken, een enkele pauze
-naast werkblokken, werkblokken op een dag die geen werkdag is, `interferingFloat`, `isNearCritical` en `floatPath`
-(die schrijft STEP bewust niet meer), de kalender van een taak die niet bestaat, en `project.calendarId` als het niet
-de projectkalender is. Wat STEP bij heropenen invult of rechtzet, staat er precies zo in: lege vroege en late datums,
-de uurmaat uit de minuten, de voortgang en status uit de werkelijke datums, een dag die niet bestaat (30 februari wordt
-2 maart), een oneindige lag (wordt 0), en de nieuwe id's van relaties, bibliotheekkalenders en resources
-(`seq-ifc-<GlobalId>`, `rescal-ifc-<GlobalId>`, `res-ifc-<GlobalId>`). Wat STEP van resources, toewijzingen en baselines
-laat vallen, laat IFCX ook vallen: een toewijzing aan een resource die niet bestaat (R0 weigert die al op de invoer), een
-ploeg of kalender van een resource die niet bestaat, een vergelijkingsplaats met een baseline die niet bestaat, en de
-velden die een kostenresource of kostentoewijzing niet draagt (`normalizeAssignmentForResource`). Een actieve baseline
-die niet bestaat, wordt zoals in STEP de laatste baseline.
+`project.calendarId` moet de projectkalender zijn; anders weigert de writer met `inconsistent`. Een XER-import houdt
+de P6-velden van een kalender niet meer in het document (`withoutXerCalendarFields` in de XER-lezer): die horen bij het
+bronarchief.
 
 ## R5: één canonieke planning
 
-De canonieke planning is de planning zoals de app haar heeft na het openen van de STEP-versie: de planning van stap 2
-van *De route onder R6*. De schrijver schrijft haar projectie, en de lezer geeft haar terug. Sinds fixronde 8 geldt R5
-voor de projectie: de lezer geeft de planning terug waarvan het bestand de projectie is. `writeIfcx(readIfcx(b))` geeft
-de bytes van b alleen waar STEP bij een tweede opslag niets verandert.
+De canonieke planning is de planning zoals de app haar heeft: de planning van stap 3 van *De route*. De schrijver
+schrijft haar projectie, en de lezer geeft haar terug. `writeIfcx(readIfcx(b))` geeft de bytes van b.
 
 **Waarom via de laadgrens.** De STEP-rondgang op haar eigen uitkomst is niet altijd een vast punt: de D7-mijlpaal
 verliest `AtDayEnd` en een oude planning krijgt een `TimeModel`, omdat de STEP-writer de planning na de laadgrens
@@ -758,26 +713,10 @@ Of en wanneer de IFCX-openroute doorrekent, is voor F3-4.
 
 ## Wat een tweede opslag verandert
 
-IFCX volgt STEP, ook bij de tweede opslag (punt 3 van fixronde 8). Waar STEP op main bij een tweede opslag na openen
-iets verandert, verandert IFCX hetzelfde. Dat zijn fouten van main; de proef legt het gedrag van main
-vast, op een bibliotheekkalender en op de projectkalender, vóór en na de omzetting naar het minutenmodel:
-
-- **Een eenvoudige pauze die niet helemaal binnen de werktijd ligt.** Bij een werkdag van 07:00 tot 16:00: een pauze
-  vóór de werktijd (vanaf 00:01, 30 minuten), over het begin heen (vanaf 06:40, 30 minuten), over het einde heen (vanaf
-  15:40, 60 minuten) of na de werktijd (vanaf 16:40, 30 minuten). De eerste opslag houdt de pauze, de tweede laat haar
-  vallen. Een pauze met een begin of een duur met een fractie (720,25 of 30,5 minuten): de eerste opslag houdt alleen
-  het andere deel, de tweede laat de pauze vallen.
-- **Een pauze precies op het begin van de werktijd** (vanaf 07:00, 30 minuten). Na de omzetting naar het minutenmodel
-  houdt de tweede opslag de pauze, maar verandert ze de werktijden van de kalender. Vóór de omzetting verandert de tweede
-  opslag niets: de laadnormalisatie van een oude planning zet de kalender bij de eerste opslag al recht.
-- **Een pauze helemaal binnen de werktijd**, ook tot het einde ervan, en een pauze met alleen een begin of alleen een
-  duur: die blijft bij elke opslag zoals ze is.
-- **Een gestarte dagtaak zonder vastgelegde restduur** (het geval van ronde 8): de eerste STEP-lezing leidt de restduur
-  af uit duur en voortgang (0,75 dag bij 25 %) en kiest geen letterlijke kalender. Bij de tweede opslag ziet de
-  STEP-writer de gebroken dag en schrijft hij de projectkalender letterlijk (`literalCalendars`). Zo bij 8, 8½, 9 en 9½
-  nominale uren, vóór en na de omzetting.
-- **Een kalender met 9½ nominale uren op een werkdag van 07:00 tot 16:00**, in een planning na de omzetting: de tweede
-  opslag maakt er 9 uur van en geeft de kalender werktijden. Vóór de omzetting blijft het 9½ uur.
+Niets: een tweede opslag van de gelezen planning geeft byte voor byte hetzelfde bestand. Tot december 2026 volgde IFCX
+STEP ook bij een tweede opslag (punt 3 van fixronde 8), met de fouten van main uit 2352: een pauze buiten de werktijd
+die bij de tweede opslag verdween, een gestarte dagtaak die een letterlijke kalender kreeg, een kalender met 9½
+nominale uren die 9 uur werd. IFCX houdt die nu zoals het document ze heeft; in STEP blijven het fouten van main.
 
 ## R4: het bestand is de projectie van de gelezen planning
 
@@ -936,7 +875,7 @@ sleutel is óf van een node (`modelKeys` in de registratie), óf van het pad (`i
 laadgrens (`LOAD_BOUNDARY_MODEL_KEYS`: `milestonesAtDayEnd`, sinds fixronde 8), óf nog niet gedragen
 (`STEP_WRITER_INPUT_NOT_CARRIED`, dat de writer met `unsupported` weigert zodra het iets draagt). Een proef eist dat elk
 veld dat de STEP-lezer voor de voorbeelden en de proefplanningen teruggeeft, in die indeling staat. Er is geen lijst
-van uitzonderingen meer: de zelfcontrole vergelijkt elk veld.
+van uitzonderingen meer: de proef heen en terug vergelijkt elk veld.
 
 De velden die tot fixronde 4 buiten de vergelijking bleven:
 
@@ -953,8 +892,9 @@ De velden die tot fixronde 4 buiten de vergelijking bleven:
 | `recordedTimes`, `xerOrigin`, `xerArchiveIssue` | nog niet gedragen, weigert de writer | volgen uit het XER-archief; zonder die inhoud geeft STEP ze niet terug |
 | `baselineOrphanGuids` | `openaec::ops::document.removedTasks` (sinds F3-2) | de GlobalId van een taak die niet meer bestaat en waar een baselinerij naar wijst; STEP geeft haar terug uit `TaskGuids` |
 | `xerMissingPlannedStarts`, `p6xmlReport`, `msProjectReport`, `sourceScheduleNotes`, `suggestedProfileId`, `ifcLegacySchemaLoss` | nog niet gedragen, weigert de writer | meldingen van andere lezers over hun bronbestand; de STEP-lezer geeft ze voor een eigen bestand niet terug, dus ze zijn er nooit |
-| `ifcUnreadableJson` | nog niet gedragen, weigert de writer | OPS-JSON in een STEP-bestand die de normdecodering onleesbaar maakte (een gemengd 0.1-bestand), met haar oorspronkelijke STEP-record; de planning gebruikt haar niet, de STEP-writer neemt het record byte-gelijk mee (documentveld, `step-only` in `saveKeyPlaces.ts`), en IFCX kan een STEP-record niet dragen |
+| `ifcUnreadableJson` | nog niet gedragen, weigert de writer zolang een waarde nog gedragen wordt (`survivingUnreadableJson`, dezelfde regel als de IFC-writer) | OPS-JSON in een STEP-bestand die de normdecodering onleesbaar maakte (een gemengd 0.1-bestand), met haar oorspronkelijke STEP-record; de planning gebruikt haar niet, de STEP-writer neemt het record byte-gelijk mee (documentveld, `step-only` in `saveKeyPlaces.ts`), en IFCX kan een STEP-record niet dragen |
 | `ifcTextReadings` | openingsmelding (`OPEN_NOTICE_MODEL_KEYS`): niet geschreven, de writer weigert er niet om | een openingsmelding: de teksten van een gemengd OPS 0.1-bestand die volgens de norm anders lezen dan OPS 0.1 ze las (eigenaarsbesluit 5); het hoort niet bij het document. Een IFCX-bestand codeert tekst als JSON en kent geen 0.1-lezing |
+| `ifcPlanningRepairs` | openingsmelding (`OPEN_NOTICE_MODEL_KEYS`): niet geschreven, de writer weigert er niet om | wat de lezer bij openen herstelde; de app meldt het en zet het document op gewijzigd, de herstelde planning is de planning |
 
 **`recordedFields` en R4.** De maat is de toestand van de app direct na openen, met de geschiedenis erbij (besluit
 van de technisch eigenaar, fixronde 7, letterlijk: "De maat is de toestand van de app direct na openen, met de
@@ -973,8 +913,8 @@ gepland einde leest STEP als de dag van het lezen.
 
 Sinds fixronde 7 draagt IFCX de afwezigheid uitdrukkelijk: `openaec::ops::task.unrecorded` noemt de slots met een
 waarde die het bestand niet als ingevuld noemt, in de volgorde van `ALL_RECORDED_SLOT_KEYS`, en ontbreekt als er geen
-zijn. De ingevulde velden van de schrijver zijn wat de STEP-lezing van zijn invoer bewaart, en een slot dat de invoer
-zelf als afwezig noemt (een lezing met `recordedFields`), blijft afwezig. Zo schrijft ook een tweede opslag de
+zijn. De ingevulde velden van de schrijver zijn de slots met een waarde, min wat de invoer zelf als afwezig noemt (een
+lezing met `recordedFields`) en wat de opslaginvoer in *datums zoals opgeslagen* achterhoudt (`withheldTaskTimeFields`). Zo schrijft ook een tweede opslag de
 afwezigheid opnieuw. De opslagroute van de app (`buildWriteIFCInput`
 op de toestand na openen) draagt haar niet, net als bij STEP; dat is een punt voor F3-4.
 
@@ -990,8 +930,8 @@ domeinvelden kiest wat hij in één slot schrijft:
 | Feit | Domeinvelden | STEP-slot | Precies veld |
 |---|---|---|---|
 | lag | `lagDays`, `lagMinutes`, `lagPercent` | `IfcLagTime.LagValue` (verhouding, of duur in minuten of dagen) | `lag` `{ amount, unit }` |
-| duur van een uurtaak | `durationMinutes`, `scheduleDuration` | `ScheduleDuration` in minuten | `time.durationMinutes`; `scheduleDuration` leidt de lezer af zoals STEP (`hourTaskScheduleDuration`) |
-| restduur van een uurtaak | `remainingMinutes`, `remainingTime` | `RemainingTime` in minuten | `time.remainingMinutes`; `remainingTime` leidt de lezer af zoals STEP (`hourRemainingDays`) |
+| duur van een uurtaak | `durationMinutes`, `scheduleDuration` | `ScheduleDuration` in minuten | `time.durationMinutes`; `scheduleDuration` alleen als het afwijkt van `hourTaskScheduleDuration` |
+| restduur van een uurtaak | `remainingMinutes`, `remainingTime` | `RemainingTime` in minuten | `time.remainingMinutes`; `remainingTime` alleen als het afwijkt van `hourRemainingDays` |
 
 De spelingen (`totalFloat` met `totalFloatMinutes`, `freeFloat` met `freeFloatMinutes`) staan er niet in: STEP bewaart
 daar beide waarden (het slot in minuten en een eigen record met de dagen), dus het zijn twee feiten.
@@ -1005,14 +945,15 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 `writeIfcx` schrijft niets en gooit een `IfcxWriteRefusedError`:
 
 - `inconsistent`: R0, met de namen (zie *Paden en identiteit*);
-- `invalid`: STEP weigert of breekt af (`planning`, met de reden van STEP), of een waarde in de projectie valt buiten
-  haar domein (attribuut en veld in `fields`, het precieze veld eerst); ook een ongeldig moment van schrijven
-  (`header.timestamp`);
-- `unsupported`: de planning van het bestand heeft iets wat dit profiel nog niet draagt: de bibliotheek, het
-  P6-bronarchief, en elk veld van project, kalender, taak, relatie, resource, toewijzing, baseline of baselinerij dat geen
-  veldgroep draagt (`unsupportedContent.ts`), met de veldnamen in `fields`;
-- `self-check`: alleen op de STEP-route: de eigen uitvoer leest niet terug, of geeft een andere planning dan de planning
-  van het bestand (`fields` noemt de paden van de eerste verschillen).
+  `inconsistent` ook als `project.calendarId` niet de projectkalender is, als een hernoemd id al bij een ander object
+  hoort, als een baselinerij naar een verwijderde taak de GlobalId van een bestaande taak heeft, of als de taakboom
+  die hij uit de kinderlijsten afleidt een cyclus heeft (`parent`), met dezelfde toets als de lezer;
+- `invalid`: een waarde in de projectie valt buiten haar domein (attribuut en veld in `fields`, het precieze veld
+  eerst), een taak zonder duur (`openaec::ops::task.time.scheduleDuration`), een planning waarvan de letterlijke
+  kalenders niet te bepalen zijn (`planning`), of een ongeldig moment van schrijven (`header.timestamp`);
+- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, het P6-bronarchief, elk veld van project, kalender, taak, relatie, resource,
+  toewijzing, baseline of baselinerij dat geen veldgroep draagt (`unsupportedContent.ts`), en een onbekend lid in een
+  veld dat als geheel wordt doorgegeven, met de veldnamen in `fields`.
 
 ## Wat de lezer weigert
 
@@ -1072,18 +1013,27 @@ ifcx-explorer is privé. De job van controle 3 draait daarom niet op een PR uit 
 repository in de log, in een artefact of in een cache: de repository wordt stil opgehaald, de bouw en de controles
 schrijven alleen codes en plaatsen in het eigen programma en de eigen bestanden, en de job bewaart geen cache.
 
-## Zelfcontrole
+## De proef heen en terug
 
-Na het schrijven langs de STEP-route leest `writeIfcx` zijn eigen uitvoer terug met de publieke lezer (`readIfcx`, met
-R4), en legt wat die teruggeeft rechtstreeks naast de planning die hij projecteerde, die van stap 2 van *De route onder
-R6* (`selfCheck.ts`). De directe route heeft geen zelfcontrole in de opslag: dezelfde vergelijking draait in de CI over
-haar hele klasse (zie *De directe route*). Weigert de lezer, of is er een verschil, dan
-weigert de schrijver met `self-check`. De vergelijking is algemeen: elk veld telt mee, op elk niveau, met de volgorde
-van lijsten; alleen een ontbrekend veld en `undefined` zijn hetzelfde, en `-0` en `0`. Er zijn geen uitzonderingen.
+`check-ifcx-heen-en-terug.ts` bewijst de eigenschap van *De route* in de CI, niet tijdens het opslaan. Ze loopt over
+de voorbeelden (ook met codes, eigen velden en baselines), de eigen IFCX-fixtures, de ingelezen planningen uit de
+fixtures (IFCX van buiten, IFC, MSPDI, P6 XML, XER en CSV, na openen en na F5, zoals de app ze opslaat), de oude
+OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste seed (één tot drie per planning, uit 38
+soorten), op een vaste klok. Voor elke planning: de schrijver schrijft of weigert met een `IfcxWriteRefusedError`; wat
+hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; doorgerekend zoals Openen
+dat doet (`prepareLoadedPayload` met `recompute: true`) plant ze elke taak op dezelfde vroege en late momenten als het
+document; en een tweede opslag geeft dezelfde bytes. Geen fixture wordt geweigerd. De bronnen die de app niet opent,
+staan in de proef met naam; opent een andere bron niet, dan faalt de proef.
 
-Een proef haalt elk precies veld één voor één uit de veldtabel en eist dat `writeIfcx` dan weigert: in de
-zelfcontrole, of in de waardetoets als het veld verplicht is. Zo faalt de zelfcontrole op een veld dat STEP bewaart en
-IFCX niet draagt (besluit 3 van Trias: wat STEP zelf ook laat vallen, is geen fout).
+"De planning van het document" vergelijkt de proef zelf (`documentDifferences` in `ifcxProof.ts`), met eigen code en
+niet met een functie van de kern: objecten op hun GlobalId (want de schrijver hernoemt id's), verwijzingen via die
+GlobalIds, leeg en afwezig als hetzelfde, en de punten van *Wat de schrijver gelijkzet* volgens de regels van de app
+zelf. Elk ander veld telt mee, op elk niveau. De duur en restduur van een uurtaak vergelijkt ze los van de regel
+waarmee de schrijver ze weglaat: een ontbrekende waarde vult ze met de afleiding van de app (`hourTaskScheduleDuration`,
+`hourRemainingDays`), `-0` als `0`, en daarna telt het getal zelf.
+
+Een proef in `check-ifcx-kern.ts` haalt elk precies veld één voor één uit de veldtabel en eist dat `writeIfcx` dan
+weigert of dat deze vergelijking het verschil ziet.
 
 ## Metingen
 
@@ -1095,9 +1045,8 @@ wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen." Hoogstens vi
 10.000 taken voor opslaan was een voorwaarde vóór "IFCX standaard aan"; de eigenaar besloot op 11 december 2026
 IFCX zonder die voorwaarde aan te zetten, met het snelheidswerk als eigen stap na de release.
 `check-ifcx-meting.ts` meet beide verhoudingen bij 10.000 taken, met dezelfde planning in hetzelfde proces: opslaan
-als IFCX (`writeIfcx`, sinds de directe route zonder rondgang en zelfcontrole) tegenover `writeIFC`, gemeld met de
-uitsplitsing per stap (`IFCX-stap opslaan, …`: de planning van het bestand langs de directe route, de projectie met de
-waardetoets, serialiseren, en ter vergelijking het teruglezen en de vergelijking die alleen de STEP-route nog doet), en openen
+als IFCX (`writeIfcx`) tegenover `writeIFC`, gemeld met de uitsplitsing per stap (`IFCX-stap opslaan, …`: de planning
+van het bestand, de projectie met de waardetoets, serialiseren), en openen
 als IFCX (`readIfcx` op de bytes) tegenover openen als IFC (de bytes decoderen en `readIFC`), met de grens. De absolute CPU-tijd staat alleen in de uitvoer; die hoort
 bij een meting op Windows en macOS. Met `OPS_IFCX_MEASURE=1` geeft de meting ook de tabel per
 stuk.
@@ -1170,8 +1119,8 @@ hij draagt (`modelKeys`) en de domeinvelden per object (`objectKeys`). Daaruit v
   (`withOtherFields` in `check-ifcx-kern.ts`). Een nieuwe sleutel in `IFC_SAVE_KEYS` krijgt een plek in
   `IFCX_PLACE_OF_SAVE_KEY` (*De typepoort*).
 
-Geen eigen normalisatie, geen tabel van dubbele voorstellingen en geen uitzondering in de zelfcontrole: de precieze
-kant draagt wat STEP teruggeeft, en wat bij openen hoort, doet de laadgrens. Een nieuw attribuut hoeft aan de leeskant
+Geen tabel van dubbele voorstellingen en geen uitzondering in de proef heen en terug: de precieze kant draagt wat het
+document heeft, met alleen wat *Wat de schrijver gelijkzet* noemt. Een nieuw attribuut hoeft aan de leeskant
 geen eigen toets: de projectie is de toets (R4). De eigenschapsproef van R4 loopt over elk geregistreerd veld en
 faalt bij een veld of vorm zonder uitgevoerde mutatie, en bij een vorm zonder geldige proefwaarde (`FORM_SAMPLES`).
 

@@ -1,22 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { Session } from 'node:inspector/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readIfcx, writeIfcx, writeIfcxWithChoices } from '@/services/ifc/ifcx';
-import { writeIfcxRoute } from '@/services/ifc/ifcx/ifcxWriter';
-import { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
+import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { checkVoltooid } from './checkKit';
 import { openInStore } from './ifcAppRoute';
-import { CLOCK } from './ifcxProof';
+import { CLOCK, roundTrip } from './ifcxProof';
 import { WORK_RULES } from '@/types/workRule';
 import { RESOURCE_CURVES, RESOURCE_TYPES } from '@/types/resource';
 import { hasOwn } from '@/utils/guards';
-import { outsideDirectClass } from '@/services/ifc/ifcx/directPlanning';
 import { installDOMParser } from './xmldom-shim';
-import { CSV_FIXTURE, MSPDI_FIXTURE, P6XML_FIXTURE } from '../fixtures/recordedTimesFormats';
+import * as FORMATS from '../fixtures/recordedTimesFormats';
+import * as LEGACY from '../fixtures/legacyOpsExports';
+
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 globalThis.Date = new Proxy(Date, {
@@ -33,21 +31,10 @@ const rnd = () => {
 };
 const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 
-type Outcome = { text: string } | { refused: string } | { error: string };
-function outcome(route: () => string | undefined): Outcome | undefined {
-  try {
-    const text = route();
-    return text === undefined ? undefined : { text };
-  } catch (error) {
-    return error instanceof IfcxWriteRefusedError ? { refused: error.code } : { error: error instanceof Error ? error.message : String(error) };
-  }
-}
-const shown = (result: Outcome | undefined) => (result === undefined ? 'buiten de directe route' : 'text' in result ? 'tekst' : JSON.stringify(result));
-
 let passed = 0, failed = 0;
 function test(name: string, action: () => void): void {
   try { action(); passed++; console.log(`OK ${name}`); }
-  catch (error) { failed++; console.error(`XX ${name}: ${String(error instanceof Error ? error.stack ?? error.message : error).slice(0, 2000)}`); }
+  catch (error) { failed++; console.error(`XX ${name}: ${String(error instanceof Error ? error.stack ?? error.message : error).slice(0, 3000)}`); }
 }
 
 const DATES = ['2027-03-04T07:00', '2027-03-04T16:00', '2027-03-04T12:30', '2027-03-04', '2027-03-04T07:00:00', '2027-03-05T00:00', '', '2027-02-30T07:00',
@@ -184,7 +171,7 @@ function mutate(given: Given): string {
   const kind = pick(['task', 'time', 'time', 'time', 'seq', 'seq-add', 'seq-del', 'res', 'asg', 'asg-move', 'asg-add', 'cal', 'project', 'task-del-leaf', 'parent',
     'baseline', 'constraint', 'note', 'code', 'holiday', 'task-cal', 'res-cal', 'gid-del', 'lit', 'add-task', 'milestone', 'sched',
     'hours', 'hours', 'progress', 'progress', 'extlink', 'avail', 'avail', 'res-cost', 'rename', 'rename', 'rename', 'rename', 'leveling', 'leveling',
-    'lib-cal', 'lib-cal', 'gid-steal', 'gid-steal', 'orphan', 'orphan', 'recorded', 'meta']);
+    'lib-cal', 'lib-cal', 'gid-steal', 'gid-steal', 'orphan', 'orphan', 'recorded', 'meta', 'xer-lag', 'xer-lag']);
   if (kind === 'recorded' && tasks.length) {
     const task = pick(tasks);
     const fields = pick([undefined, [], ['scheduleStart'], ['scheduleStart', 'scheduleFinish', 'earlyStart'], ['x'], ['scheduleDuration', 'remainingTime']]);
@@ -377,6 +364,22 @@ function mutate(given: Given): string {
   if (kind === 'task' && tasks.length) return mutateObject(pick(tasks), TASK_KEYS, 'task');
   if (kind === 'time' && tasks.length) return mutateObject(pick(tasks).time, TIME_KEYS, 'time');
   if (kind === 'seq' && given.sequences.length) return mutateObject(pick(given.sequences), SEQ_KEYS, 'seq');
+  if (kind === 'xer-lag' && given.sequences.length) {
+    const sequence = pick(given.sequences as Given[]);
+    const minutes = pick([30, 120, 240, -60, 0]);
+    Object.assign(sequence, { lagMinutes: minutes, lagDays: pick([minutes / 480, minutes / 240, 0.5]) });
+    delete sequence.lagPercent;
+    const predecessor = tasks.find(task => task.id === sequence.predecessorId);
+    if (predecessor && rnd() < 0.5) {
+      const halfDay = { ...structuredClone(given.calendar), id: 'halve-dag', name: 'Halve dag', hoursPerDay: 4, workEndHour: given.calendar.workStartHour + 4 };
+      if (halfDay.workTime) halfDay.workTime = { byWeekday: Object.fromEntries(Object.entries(halfDay.workTime.byWeekday as Record<string, { start: number }[]>)
+        .map(([day, bands]) => [day, bands.slice(0, 1).map(({ start }) => ({ start, end: start + 240 }))])) };
+      const library = (given.resourceCalendars ??= []) as Given[];
+      if (!library.some(calendar => calendar.id === halfDay.id)) library.push(halfDay);
+      predecessor.calendarId = halfDay.id;
+    }
+    return `xer-lag ${sequence.lagDays}d/${minutes}min${predecessor?.calendarId === 'halve-dag' ? ' halve dag' : ''}`;
+  }
   if (kind === 'seq-add' && tasks.length > 1) {
     const a = pick(tasks), b = pick(tasks);
     given.sequences.push({ id: `nieuw-${Math.floor(rnd() * 1e6)}`, predecessorId: a.id, successorId: b.id, type: pick(['FINISH_START', 'START_START', 'FINISH_FINISH']), lagDays: pick([0, 1, 0.5]) });
@@ -428,7 +431,7 @@ const { ifcxInputWithoutXerArchive } = await import('@/state/ifcxGuard');
 type OpenedStore = Awaited<ReturnType<typeof openInStore>>['store'];
 const saveInputOf = (store: OpenedStore): Given => {
   const state = store.getState();
-  return { ...buildWriteIFCInput(state, 'planOnly'), ...(state.ifcxReferences ?? {}) };
+  return { ...ifcxInputWithoutXerArchive(buildWriteIFCInput(state, 'planOnly')), ...(state.ifcxReferences ?? {}) };
 };
 
 function withCodesFieldsAndBaselines(store: OpenedStore): void {
@@ -454,278 +457,90 @@ function withCodesFieldsAndBaselines(store: OpenedStore): void {
   store.getState().runCPM();
 }
 
-const files = [
-  ...readdirSync(join(root, 'public/examples')).filter(name => name.endsWith('.ifc')).map(name => join(root, 'public/examples', name)),
-  ...readdirSync(join(root, 'tests/fixtures/ifcx/eigen')).filter(name => name.endsWith('.ifcx')).map(name => join(root, 'tests/fixtures/ifcx/eigen', name)),
-];
-const bases: [string, Given][] = [];
-for (const file of files) {
-  const name = file.split('/').pop()!;
-  const { store } = await openInStore(new Uint8Array(readFileSync(file)), name, {});
-  store.getState().runCPM();
-  bases.push([name, saveInputOf(store)]);
-  withCodesFieldsAndBaselines(store);
-  bases.push([`${name} met codes, velden en baselines`, saveInputOf(store)]);
-}
-{
-  const generated = generateBenchmarkProject(300, { seed: 0x5eed });
-  const { store } = await openInStore(new TextEncoder().encode(writeIFC(generated)), 'benchmark.ifc', {});
-  store.getState().runCPM();
-  bases.push(['benchmark met 300 taken na F5', saveInputOf(store)]);
-}
-
 installDOMParser();
-const listed = (dir: string, extension: string) => readdirSync(join(root, dir)).filter(name => name.endsWith(extension)).map(name => `${dir}/${name}`);
-const imported: [string, Uint8Array][] = [
-  ...['extern', 'planningsimport', 'vreemd'].flatMap(dir => listed(`tests/fixtures/ifcx/${dir}`, '.ifcx')),
-  ...listed('tests/browser/fixtures/msproject', '.xml'), 'tests/browser/fixtures/statusdatum-1700.xml',
-  'tests/planning/fixtures/p6xml-genest-meerdere-projecten.xml', ...listed('tests/browser/fixtures/xer', '.xer'),
-].map(path => [path, new Uint8Array(readFileSync(join(root, path)))] as [string, Uint8Array]);
-imported.push(['P6XML_FIXTURE.xml', new TextEncoder().encode(P6XML_FIXTURE)], ['MSPDI_FIXTURE.xml', new TextEncoder().encode(MSPDI_FIXTURE)],
-  ['CSV_FIXTURE.csv', new TextEncoder().encode(String(CSV_FIXTURE))]);
-const importedPlans: [string, Given][] = [];
-const unopened: string[] = [];
-for (const [path, bytes] of imported) {
-  let opened;
-  try { opened = await openInStore(bytes, path.split('/').pop()!, {}); } catch { unopened.push(path); continue; }
-  const { store } = opened;
-  const input = () => ({ ...ifcxInputWithoutXerArchive(saveInputOf(store) as never), ...(store.getState().ifcxReferences ?? {}) }) as Given;
-  importedPlans.push([`${path} na openen`, input()]);
-  store.getState().runCPM();
-  importedPlans.push([`${path} na F5`, input()]);
+const listed = (dir: string, extension: RegExp) => readdirSync(join(root, dir)).filter(name => extension.test(name)).map(name => `${dir}/${name}`);
+const FIXTURE_FILES = [
+  ...listed('public/examples', /\.ifc$/), ...listed('examples', /\.ifc$/),
+  ...['eigen', 'extern', 'planningsimport', 'vreemd'].flatMap(dir => listed(`tests/fixtures/ifcx/${dir}`, /\.ifcx$/)),
+  ...listed('tests/browser/fixtures/msproject', /\.xml$/), 'tests/browser/fixtures/statusdatum-1700.xml', ...listed('tests/browser/fixtures/xer', /\.xer$/),
+  ...listed('tests/browser/fixtures/ifc', /\.ifc$/), ...listed('tests/browser/fixtures/ifc/externe-bron', /\.ifc$/),
+  ...listed('tests/planning/fixtures', /\.(xml|ifc)$/), ...listed('tests/planning/fixtures/oude-tags', /\.ifc$/),
+  ...listed('tests/planning/fixtures/minute-model-examples-f0', /\.ifc$/),
+];
+const sources: [string, Uint8Array][] = FIXTURE_FILES.map(path => [path, new Uint8Array(readFileSync(join(root, path)))]);
+for (const [name, text] of Object.entries({ ...FORMATS, ...LEGACY })) {
+  if (typeof text !== 'string' && !Array.isArray(text)) continue;
+  sources.push([`${name}.${name.startsWith('CSV') ? 'csv' : 'xml'}`, new TextEncoder().encode(Array.isArray(text) ? text.join('\n') : text)]);
 }
 
-function firstDifference(step: string, direct: string): string {
-  let at = 0;
-  while (at < step.length && step[at] === direct[at]) at++;
-  const from = Math.max(0, at - 60);
-  return `STEP …${JSON.stringify(step.slice(from, at + 80))}… direct …${JSON.stringify(direct.slice(from, at + 80))}…`;
-}
-const same = (a: Outcome | undefined, b: Outcome | undefined) => a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b);
-
-function routeProblem(given: Given): { problem?: string; direct: boolean; stepRefused?: string } {
-  const run = (route: 'direct' | 'step', selfCheck: boolean) => outcome(() => writeIfcxRoute(route, structuredClone(given) as never, CLOCK, selfCheck));
-  const written = outcome(() => writeIfcx(structuredClone(given) as never, CLOCK));
-  const step = run('step', true);
-  const stepRefused = step !== undefined && 'refused' in step ? step.refused : undefined;
-  const direct = run('direct', false);
-  if (direct === undefined || !('text' in direct)) {
-    return same(written, step) ? { direct: false, stepRefused } : { problem: `buiten de directe route geeft writeIfcx ${shown(written)}, de STEP-route ${shown(step)}`, direct: false, stepRefused };
-  }
-  const problems: string[] = [];
-  if (!same(written, direct)) problems.push(`writeIfcx geeft ${shown(written)} in plaats van de tekst van de directe route`);
-  const stepText = run('step', false);
-  if (!same(stepText, direct)) problems.push(`de STEP-route zonder zelfcontrole geeft ${stepText && 'text' in stepText ? `een andere tekst (${firstDifference(stepText.text, direct.text)})` : shown(stepText)}`);
-  const checked = run('direct', true);
-  if (!same(checked, direct)) problems.push(`readIfcx van de uitvoer geeft een andere planning dan de directe route schreef: ${shown(checked)}`);
-  if (stepRefused !== undefined && stepRefused !== 'self-check') problems.push(`de STEP-route weigert met ${stepRefused}`);
-  return { problem: problems.length ? problems.join('; ') : undefined, direct: true, stepRefused };
-}
-
-test('elke planning uit de voorbeelden, de IFCX-fixtures en de benchmark gaat de directe route, geeft byte voor byte de tekst van de STEP-route en leest terug als de planning die ze schreef', () => {
-  const wrong: string[] = [];
-  for (const [label, base] of bases) {
-    const { problem, direct } = routeProblem(base);
-    if (!direct) wrong.push(`${label}: niet via de directe route`);
-    if (problem) wrong.push(`${label}: ${problem}`);
-  }
-  assert.deepEqual(wrong, []);
-  assert.ok(bases.some(([, base]) => (base.tasks as Given[]).some(task => task.time.durationUnit === 'hours')), 'er is een urentaak');
-  assert.ok(bases.some(([, base]) => (base.resources as Given[] | undefined)?.some(resource => resource.availabilitySteps?.length)), 'er is een beschikbaarheidsstap');
-});
-
-const CONTEXT = 'samenhang met de STEP-lezing';
-const FALLBACKS: Record<string, string> = {
-  'tests/browser/fixtures/msproject/budget.xml na openen': 'withheldTaskTimeFields',
-  'tests/browser/fixtures/msproject/schoon.xml na openen': 'withheldTaskTimeFields',
-  'tests/browser/fixtures/msproject/verslag.xml na openen': 'withheldTaskTimeFields',
-  'MSPDI_FIXTURE.xml na openen': 'withheldTaskTimeFields',
-  'P6XML_FIXTURE.xml na openen': 'withheldTaskTimeFields',
-  'tests/browser/fixtures/statusdatum-1700.xml na openen': 'recordedSourceFormat',
-  'tests/planning/fixtures/p6xml-genest-meerdere-projecten.xml na openen': 'task.float',
-  'tests/planning/fixtures/p6xml-genest-meerdere-projecten.xml na F5': 'task.float',
-  'tests/browser/fixtures/xer/onbekend-taaktype.xer na openen': CONTEXT,
-  'tests/browser/fixtures/xer/onbekend-taaktype.xer na F5': CONTEXT,
-  'tests/browser/fixtures/xer/zonder-bijzonderheden.xer na openen': CONTEXT,
-  'tests/browser/fixtures/xer/zonder-bijzonderheden.xer na F5': CONTEXT,
-  'tests/browser/fixtures/xer/zonder-geplande-start.xer na openen': CONTEXT,
-  'tests/browser/fixtures/xer/zonder-geplande-start.xer na F5': CONTEXT,
-  'tests/fixtures/ifcx/planningsimport/gevel.ifcx na openen': CONTEXT,
-  'tests/fixtures/ifcx/planningsimport/gevel.ifcx na F5': CONTEXT,
-};
-const UNOPENED: string[] = [
+const UNOPENED: readonly string[] = [
   'tests/fixtures/ifcx/extern/zonder-bouwdelen.ifcx',
   'tests/fixtures/ifcx/planningsimport/ongeldig-veld.ifcx',
   'tests/fixtures/ifcx/planningsimport/oud-attribuut.ifcx',
   'tests/fixtures/ifcx/vreemd/werkpakketten.ifcx',
+  'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc',
+  'CSV_FIXTURE_UNREADABLE_DATES.csv',
 ];
 
-test('elke ingelezen planning uit de fixtures (IFCX van buiten, MSPDI, P6 XML, XER en CSV) gaat de directe route, behalve de vastgelegde uitzonderingen, en elke uitkomst is die van de STEP-route', () => {
-  const wrong: string[] = [];
-  const fallbacks: Record<string, string> = {};
-  for (const [label, given] of importedPlans) {
-    const { problem, direct } = routeProblem(given);
-    if (problem) wrong.push(`${label}: ${problem}`);
-    if (direct) bases.push([label, given]);
-    else fallbacks[label] = outsideDirectClass(given as never) ?? CONTEXT;
+const plans: [string, Given][] = [];
+const unopened: string[] = [];
+for (const [path, bytes] of sources) {
+  let opened;
+  try { opened = await openInStore(bytes, path.split('/').pop()!, {}); } catch { unopened.push(path); continue; }
+  const { store } = opened;
+  plans.push([`${path} na openen`, saveInputOf(store)]);
+  store.getState().runCPM();
+  plans.push([`${path} na F5`, saveInputOf(store)]);
+  if (path.startsWith('public/examples/')) {
+    withCodesFieldsAndBaselines(store);
+    plans.push([`${path} met codes, velden en baselines`, saveInputOf(store)]);
   }
-  assert.deepEqual(wrong, []);
+}
+{
+  const { store } = await openInStore(new TextEncoder().encode(writeIFC(generateBenchmarkProject(300, { seed: 0x5eed }))), 'benchmark.ifc', {});
+  store.getState().runCPM();
+  plans.push(['benchmark met 300 taken na F5', saveInputOf(store)]);
+}
+
+test('elke planning uit de voorbeelden en de fixtures (IFC, IFCX, MSPDI, P6 XML, XER en CSV), na openen en na F5, slaat op als IFCX en leest terug als de planning van het document', () => {
   assert.deepEqual(unopened, UNOPENED);
-  assert.deepEqual(fallbacks, FALLBACKS);
-});
-
-const zuidas = () => structuredClone(bases.find(([label]) => label === '03-kantoorgebouw-zuidas.ifc')![1]);
-const reopened = (given: Given) => readIfcx(new TextEncoder().encode(writeIfcx(structuredClone(given) as never, CLOCK)));
-const noRouteProblem = (given: Given) => assert.equal(routeProblem(given).problem, undefined);
-
-test('review #1709 ronde 1, punt 2: een taak met de GlobalId die een toewijzing pas in de canonieke planning krijgt, weigert zoals de STEP-route', () => {
-  const given = zuidas();
-  const canonical = reopened(given).ifcGlobalIds!;
-  const [, assignmentGuid] = Object.entries(canonical).find(([seed]) => seed.startsWith('asgn:'))!;
-  given.ifcGlobalIds = { ...given.ifcGlobalIds, [`task:${given.tasks[0].id}`]: assignmentGuid };
-  assert.deepEqual(outcome(() => writeIfcx(structuredClone(given) as never, CLOCK)), { refused: 'inconsistent' });
-  noRouteProblem(given);
-});
-
-test('review #1709 ronde 1, punt 3: nivelleren volgt het nieuwe id van een resource die de app maakte', () => {
-  const given = zuidas();
-  const first = given.resources[0].id as string;
-  given.resources[0].id = 'new-crane';
-  for (const assignment of given.assignments as Given[]) if (assignment.resourceId === first) assignment.resourceId = 'new-crane';
-  for (const task of given.tasks as Given[]) task.resourceIds = task.resourceIds.map((id: string) => (id === first ? 'new-crane' : id));
-  const ids = { ...given.ifcGlobalIds };
-  delete ids[`res:${first}`];
-  given.ifcGlobalIds = ids;
-  given.project.schedulingOptions = { ...given.project.schedulingOptions, leveling: { resources: [{ resourceId: 'new-crane', maxUnitsPerHour: 2 }] } };
-  const read = reopened(given);
-  assert.deepEqual(read.project.schedulingOptions?.leveling?.resources, [{ resourceId: read.resources[0].id, maxUnitsPerHour: 2 }]);
-  assert.notEqual(read.resources[0].id, 'new-crane');
-  noRouteProblem(given);
-});
-
-test('review #1709 ronde 1, punt 4: een weesrij met het taak-id __proto__ houdt haar GlobalId', () => {
-  const given = zuidas();
-  const task = given.tasks[0];
-  given.baselines = [{ id: 'bl-wees', name: 'Wees', createdAt: '2027-01-01T00:00:00.000Z', projectEnd: task.time.scheduleFinish, projectDuration: task.time.scheduleDuration,
-    tasks: [{ taskId: '__proto__', start: task.time.scheduleStart, finish: task.time.scheduleFinish, duration: task.time.scheduleDuration, isMilestone: task.isMilestone }] }];
-  const orphans = reopened(given).baselineOrphanGuids ?? {};
-  assert.ok(hasOwn(orphans, '__proto__'), 'de weesrij heeft een eigen GlobalId');
-  assert.equal(typeof orphans['__proto__'], 'string');
-  noRouteProblem(given);
-});
-
-test('review #1709 ronde 1, punt 5: letterlijke kalenders staan in de volgorde van de canonieke kalenders; de aanroeper krijgt de lijst van de writer', () => {
-  const given = zuidas();
-  const library = (given.resourceCalendars ?? []).filter((calendar: Given) => calendar.id !== given.calendar.id);
-  given.resourceCalendars = [...library, { ...structuredClone(given.calendar), id: 'kal-a', name: 'A' }, { ...structuredClone(given.calendar), id: 'kal-b', name: 'B' }];
-  given.tasks[0].calendarId = 'kal-b';
-  given.ifcLiteralCalendarIds = [given.calendar.id, 'kal-a', 'kal-b'];
-  const written = writeIfcxWithChoices(structuredClone(given) as never, CLOCK);
-  assert.deepEqual(written.literalCalendarIds, [given.calendar.id, 'kal-a', 'kal-b']);
-  const read = readIfcx(new TextEncoder().encode(written.content));
-  const [a, b] = ['A', 'B'].map(name => read.resourceCalendars!.find(calendar => calendar.name === name)!.id);
-  assert.equal(read.tasks[0].calendarId, b);
-  assert.deepEqual(read.ifcLiteralCalendarIds, [read.calendar.id, b, a]);
-  noRouteProblem(given);
-});
-
-test('review #1709 ronde 1, punt 6: een uitdrukkelijke gelijkmatige verdeling schrijft de STEP-route niet, de directe route ook niet', () => {
-  const given = zuidas();
-  given.assignments[0].curve = 'UNIFORM';
-  const text = writeIfcx(structuredClone(given) as never, CLOCK);
-  assert.equal(readIfcx(new TextEncoder().encode(text)).assignments[0].curve, undefined);
-  delete given.assignments[0].curve;
-  assert.equal(text, writeIfcx(structuredClone(given) as never, CLOCK));
-});
-
-test('review #1709 ronde 1, punt 8: de boomtoets leest de kinderlijst van een verzameltaak met 3000 kinderen een vast aantal keer per kind', () => {
-  const given = zuidas();
-  const leaf = (given.tasks as Given[]).find(task => !task.childIds.length && !task.parentId && !task.isMilestone)
-    ?? (given.tasks as Given[]).find(task => !task.childIds.length && !task.isMilestone)!;
-  const summary = (given.tasks as Given[]).find(task => task.childIds.length > 0)!;
-  const children = Array.from({ length: 3000 }, (_, index) => ({ ...structuredClone(leaf), id: `kind-${index}`, parentId: 'wijd' }));
-  let reads = 0;
-  const childIds = new Proxy(children.map(child => child.id), { get: (target, key, receiver) => { reads++; return Reflect.get(target, key, receiver); } });
-  given.tasks = [...children, { ...structuredClone(summary), id: 'wijd', parentId: null, childIds }];
-  given.sequences = []; given.assignments = []; given.baselines = [];
-  outsideDirectClass(given as never);
-  assert.ok(reads < 20 * children.length, `${reads} lezingen van de kinderlijst bij ${children.length} kinderen`);
-});
-
-test('een taak-id dat de STEP-lezer niet als id bewaart (langer dan 256 tekens, of met een stuurteken) krijgt bij het openen hetzelfde id als via de STEP-route', () => {
-  for (const id of ['x'.repeat(257), 'a\u0001b']) {
-    const given = zuidas();
-    renameObject(given, 'task', given.tasks[0].id, id);
-    assert.notEqual(reopened(given).tasks.find(task => task.name === given.tasks[0].name)?.id, id);
-    noRouteProblem(given);
-  }
-});
-
-test('vastgelegde velden zonder de duur: de duur staat altijd in IFCX, dus beide routes geven de planning die de lezer teruggeeft en de STEP-route weigert niet meer', () => {
-  const given = zuidas();
-  given.recordedFields = { ...given.recordedFields, [given.tasks[0].id]: ['scheduleStart', 'scheduleFinish'] };
-  assert.equal('text' in (outcome(() => writeIfcxRoute('step', structuredClone(given) as never, CLOCK, true)) ?? {}), true);
-  assert.ok(reopened(given).recordedFields?.[given.tasks[0].id]?.includes('scheduleDuration'));
-  noRouteProblem(given);
-});
-
-const coverage = new Session();
-coverage.connect();
-await coverage.post('Profiler.enable');
-await coverage.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
-async function writeViews(run: () => unknown): Promise<number> {
-  await coverage.post('Profiler.takePreciseCoverage');
-  run();
-  const { result } = await coverage.post('Profiler.takePreciseCoverage');
-  return result.flatMap(script => script.functions).filter(fn => /^minuteModelWriteView\d*$/.test(fn.functionName))
-    .reduce((total, fn) => total + (fn.ranges[0]?.count ?? 0), 0);
-}
-const afterProbe: [string, Given][] = [
-  ['een lege lijst werkuitzonderingen', { ...zuidas(), calendar: { ...zuidas().calendar, workingExceptions: [] } }],
-  ['een kalender met een ploeg', { ...zuidas(), calendar: { ...zuidas().calendar, shift: 'FIRST' } }],
-];
-const viewCounts: [string, number, number][] = [];
-for (const [label, given] of afterProbe) {
-  writeIfcx(structuredClone(given) as never, CLOCK);
-  viewCounts.push([label, await writeViews(() => writeIfcx(structuredClone(given) as never, CLOCK)),
-    await writeViews(() => writeIfcxRoute('step', structuredClone(given) as never, CLOCK, true))]);
-}
-await coverage.post('Profiler.stopPreciseCoverage');
-coverage.disconnect();
-
-test('review #1709 ronde 2, punt 3: een opslag die na de toets van de samenhang terugvalt, rekent de schrijfweergave even vaak als de STEP-route alleen', () => {
-  for (const [label, given] of afterProbe) {
-    assert.equal(outsideDirectClass(given as never), undefined, label);
-    assert.equal(routeProblem(given).direct, false, label);
-  }
-  for (const [label, attempt, step] of viewCounts) {
-    assert.ok(step > 0, `${label}: de STEP-route rekent de schrijfweergave`);
-    assert.equal(attempt, step, `${label}: ${attempt} keer bij opslaan, ${step} keer in de STEP-route`);
-  }
-});
-
-test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de directe route geeft de tekst van de STEP-route en leest terug als haar planning, en elke andere planning krijgt precies de uitkomst van de STEP-route met haar zelfcontrole`, () => {
   const wrong: string[] = [];
-  const counts = { direct: 0, refused: 0, stepSelfCheckOnly: 0 };
+  const refused: Record<string, string> = {};
+  for (const [label, given] of plans) {
+    const result = roundTrip(given);
+    if ('refused' in result) refused[label] = result.refused;
+    else for (const problem of result.problems) wrong.push(`${label}: ${problem}`);
+  }
+  for (const line of wrong) console.log(`   !! ${line}`);
+  for (const [label, why] of Object.entries(refused)) console.log(`   -- ${label}: ${why}`);
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(refused, {});
+  console.log(`   ${plans.length} planningen`);
+});
+
+test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): elke planning slaat op en leest terug als die van het document, of de writer weigert`, () => {
+  const wrong: string[] = [];
+  const refusals = new Map<string, number>();
+  let written = 0;
   for (let sample = 0; sample < SAMPLES; sample++) {
-    const [label, base] = pick(bases);
+    const [label, base] = pick(plans);
     const given = structuredClone(base);
     const steps = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => mutate(given));
-    const { problem, direct, stepRefused } = routeProblem(given);
-    if (direct) counts.direct++;
-    if (stepRefused !== undefined) counts.refused++;
-    if (direct && stepRefused === 'self-check') counts.stepSelfCheckOnly++;
-    if (problem) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
+    const result = roundTrip(given);
+    if ('refused' in result) refusals.set(result.refused, (refusals.get(result.refused) ?? 0) + 1);
+    else {
+      written++;
+      for (const problem of result.problems) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
+    }
   }
-  console.log(`   ${counts.direct} van ${SAMPLES} via de directe route, ${counts.refused} geweigerd door de STEP-route, `
-    + `waarvan ${counts.stepSelfCheckOnly} alleen door een verschil van de STEP-lezing in een afgeleid veld`);
+  console.log(`   ${written} van ${SAMPLES} geschreven; geweigerd: ${[...refusals].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${why} ×${n}`).join(', ')}`);
   const show = Number(process.env.OPS_DIRECT_SHOW ?? 10);
   for (const line of wrong.slice(0, show)) console.log(`   !! ${line}`);
-  assert.equal(wrong.length, 0, `${wrong.length} van ${SAMPLES} planningen wijken af${wrong.length > show ? `, de eerste ${show} staan hierboven` : ''}`);
-  assert.ok(counts.direct >= SAMPLES / 4, `de directe route schreef maar ${counts.direct} van ${SAMPLES} planningen`);
-  assert.ok(counts.refused > 0, 'de fuzz raakt ook weigeringen');
+  assert.equal(wrong.length, 0, `${wrong.length} van ${SAMPLES} planningen wijken af`);
+  assert.ok(written >= SAMPLES / 2, `maar ${written} van ${SAMPLES} planningen geschreven`);
+  assert.ok(refusals.size > 0, 'de fuzz raakt ook weigeringen');
 });
 
-console.log(`\nIFCX, de directe route: ${passed} proeven geslaagd, ${failed} fouten`);
+console.log(`\nIFCX heen en terug: ${passed} proeven geslaagd, ${failed} fouten`);
 if (failed > 0) process.exit(1);
 checkVoltooid();

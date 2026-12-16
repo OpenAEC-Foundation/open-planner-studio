@@ -8,8 +8,7 @@ import { writeIFC, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { serializeIfcx } from '@/services/ifc/ifcx/projection';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
-import { filePlanning, writeIfcxRoute } from '@/services/ifc/ifcx/ifcxWriter';
-import { selfCheckDifferences } from '@/services/ifc/ifcx/selfCheck';
+import { filePlanning } from '@/services/ifc/ifcx/ifcxWriter';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
@@ -93,11 +92,10 @@ function test(name: string, action: () => void): void {
 function pieces(size: number): void {
   const input = plan(size);
   const names = [
-    'STEP-writer (opslaan als IFC)', 'planning van het bestand (directe route)', 'projectie en waardetoets',
-    'serialiseren', 'teruglezen met de publieke lezer (alleen nog in de STEP-route)', 'vergelijking van de zelfcontrole (alleen nog in de STEP-route)', 'writeIfcx in één stuk',
-    'openen als IFC (bytes, STEP-lezer)', 'readIfcx (openen als IFCX)',
+    'STEP-writer (opslaan als IFC)', 'planning van het bestand', 'projectie en waardetoets',
+    'serialiseren', 'writeIfcx in één stuk', 'openen als IFC (bytes, STEP-lezer)', 'readIfcx (openen als IFCX)',
   ];
-  const relativeTo = [0, 0, 0, 0, 0, 0, 0, 7, 7];
+  const relativeTo = [0, 0, 0, 0, 0, 5, 5];
   const wall: number[][] = names.map(() => []), cpu: number[][] = names.map(() => []);
   const before = loadNow();
   for (let round = 0; round < ROUNDS; round++) {
@@ -105,15 +103,13 @@ function pieces(size: number): void {
     const canonical = timed(() => filePlanning(input));
     const own = timed(() => ownFileFor(canonical.value, CLOCK));
     const ifcxText = timed(() => serializeIfcx(own.value.document));
-    const reread = timed(() => readIfcx(encode(ifcxText.value)));
-    const compare = timed(() => selfCheckDifferences(canonical.value, reread.value));
-    assert.deepEqual(compare.value, []);
+    assert.equal(ifcxText.value, writeIfcx(input, CLOCK));
     const whole = timed(() => writeIfcx(input, CLOCK));
     const stepBytes = encode(stepText.value);
     const ifcxBytes = encode(whole.value);
     const openStep = timed(() => openAsIfc(stepBytes));
     const open = timed(() => readIfcx(ifcxBytes));
-    [stepText, canonical, own, ifcxText, reread, compare, whole, openStep, open].forEach((part, index) => { wall[index].push(part.wall); cpu[index].push(part.cpu); });
+    [stepText, canonical, own, ifcxText, whole, openStep, open].forEach((part, index) => { wall[index].push(part.wall); cpu[index].push(part.cpu); });
   }
   console.log(`   ${size} taken, mediaan van ${ROUNDS}, belasting ${before} → ${loadNow()}`);
   names.forEach((name, index) => {
@@ -164,17 +160,13 @@ function ratioTest(name: string, label: keyof typeof GATES, prepare: () => { ste
 }
 
 function saveSteps(input: WriteIFCInput, stepMedian: number): void {
-  const names = ['planning van het bestand (directe route)', 'projectie en waardetoets', 'serialiseren',
-    'teruglezen met de publieke lezer (alleen nog in de STEP-route)', 'vergelijking van de zelfcontrole (alleen nog in de STEP-route)'];
+  const names = ['planning van het bestand', 'projectie en waardetoets', 'serialiseren'];
   const cpu: number[][] = names.map(() => []);
   for (let round = 0; round < ROUNDS; round++) {
     const canonical = timed(() => filePlanning(input));
     const own = timed(() => ownFileFor(canonical.value, CLOCK));
     const text = timed(() => serializeIfcx(own.value.document));
-    const reread = timed(() => readIfcx(encode(text.value)));
-    const compare = timed(() => selfCheckDifferences(canonical.value, reread.value));
-    assert.deepEqual(compare.value, []);
-    [canonical, own, text, reread, compare].forEach((part, index) => cpu[index].push(part.cpu));
+    [canonical, own, text].forEach((part, index) => cpu[index].push(part.cpu));
   }
   console.log(`   uitsplitsing van opslaan als IFCX, CPU-tijd in ms, mediaan van ${ROUNDS}, en de verhouding tot opslaan als IFC (${stepMedian.toFixed(0)} ms):`);
   names.forEach((name, index) => console.log(`   IFCX-stap opslaan, ${name}: ${median(cpu[index]).toFixed(0)} ms, ${(median(cpu[index]) / stepMedian).toFixed(2)}`));
@@ -183,7 +175,6 @@ function saveSteps(input: WriteIFCInput, stepMedian: number): void {
 const saveInput = plan(SIZE);
 ratioTest(`opslaan als IFCX bij ${SIZE} taken wordt gemeten en gemeld met de uitsplitsing per stap, niet afgedwongen (streefwaarde hoogstens ${MAX_RATIO} keer IFC)`, 'opslaan', () => {
   assert.equal(readIFC(writeIFC(saveInput)).tasks.length, SIZE);
-  assert.equal(writeIfcxRoute('direct', saveInput, CLOCK, false), writeIfcx(saveInput, CLOCK), 'de meetplanning gaat de directe route');
   return { step: () => writeIFC(saveInput), ifcx: () => writeIfcx(saveInput, CLOCK) };
 }, 'opslaan als IFC', 'opslaan als IFCX', stepMedian => saveSteps(saveInput, stepMedian));
 

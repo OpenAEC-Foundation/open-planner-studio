@@ -15,6 +15,7 @@ export type { TaskReadTarget, TaskWriteSource } from './taskTargets';
 interface TimeWriteSource {
   readonly time: TaskTime;
   readonly derivesDays: boolean;
+  readonly derivesRemaining: boolean;
 }
 
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;
@@ -56,7 +57,7 @@ export const TASK_TIME_FIELDS: readonly TimeField[] = [
   timeField('actualStart', LOCAL_MOMENT_OR_EMPTY, true),
   timeField('actualFinish', LOCAL_MOMENT_OR_EMPTY, true),
   timeField('actualDuration', REAL, true),
-  timeField('remainingTime', REAL, true, s => (remainingIsDerived(s.time) ? undefined : s.time.remainingTime)),
+  timeField('remainingTime', REAL, true, s => (s.derivesRemaining ? undefined : s.time.remainingTime)),
   timeField('remainingMinutes', REAL, true),
 ];
 
@@ -174,8 +175,9 @@ export const TASK_FIELDS: readonly TaskField[] = [
   },
   {
     key: 'time', value: objectOf(membersOf(TASK_TIME_FIELDS)),
-    write: s => writeFields(TASK_TIME_FIELDS, { time: s.task.time, derivesDays: s.derivesDays }),
+    write: s => writeFields(TASK_TIME_FIELDS, { time: s.task.time, derivesDays: s.derivesDays, derivesRemaining: s.derivesRemaining }),
     read: (v, t) => {
+      t.timeInFile = new Set(Object.keys(v as Record<string, unknown>));
       readFields(TASK_TIME_FIELDS, v as Record<string, unknown>, t.task.time);
       t.task.status = derivedTaskStatus(t.task.time);
     },
