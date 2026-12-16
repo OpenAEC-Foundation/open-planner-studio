@@ -199,8 +199,8 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
             <label className="flex flex-col gap-1">
               <span className="text-small leading-4 font-semibold text-text-primary">{t('ai.mcpClient')}</span>
               <Select
+                role="combobox"
                 aria-label={t('ai.mcpClient')}
-                describeValue
                 value={client}
                 options={CLIENT_OPTIONS}
                 onChange={value => {

@@ -28,6 +28,7 @@ interface SelectProps {
   valueLabel?: string;
   disabled?: boolean;
   id?: string;
+  role?: 'combobox';
   'aria-label'?: string;
   className?: string;
   autoOpen?: boolean;
@@ -41,6 +42,7 @@ interface SelectProps {
 }
 
 interface MenuRect {
+  container: Element;
   left: number;
   right: number;
   rtl: boolean;
@@ -80,6 +82,7 @@ export function Select({
   valueLabel,
   disabled = false,
   id,
+  role,
   className,
   'aria-label': ariaLabel,
   autoOpen = false,
@@ -92,6 +95,7 @@ export function Select({
   hintAsDescription = false,
 }: SelectProps) {
   const reactId = useId();
+  const combobox = role === 'combobox';
   const listboxId = `${id ?? reactId}-listbox`;
 
   const [open, setOpen] = useState(autoOpen);
@@ -133,6 +137,7 @@ export function Select({
     const openUp = spaceBelow < Math.min(MENU_MAX_HEIGHT, 160) && spaceAbove > spaceBelow;
     const maxHeight = Math.min(MENU_MAX_HEIGHT, openUp ? spaceAbove : spaceBelow);
     setRect({
+      container: (combobox && el.closest('[role="dialog"]')) || document.body,
       left: r.left,
       right: r.right,
       rtl: getComputedStyle(el).direction === 'rtl',
@@ -141,7 +146,7 @@ export function Select({
       maxHeight: Math.max(maxHeight, 80),
       openUp,
     });
-  }, []);
+  }, [combobox]);
 
   const onScrollOrResize = useCallback((e: Event) => {
     if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
@@ -154,6 +159,15 @@ export function Select({
   }, [open, computeRect]);
 
   useWindowResizeScroll(onScrollOrResize, open);
+
+  useEffect(() => {
+    if (!combobox || !open || !triggerRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setOpen(false);
+    });
+    observer.observe(triggerRef.current);
+    return () => observer.disconnect();
+  }, [combobox, open]);
 
   useLayoutEffect(() => {
     if (!open || !rect || !menuRef.current) return;
@@ -192,6 +206,7 @@ export function Select({
   }, []);
 
   useEffect(() => {
+    typeahead.current.buffer = '';
     if (open) {
       setHighlight(selectedIndexRef.current);
       setScrollTop(0);
@@ -288,20 +303,22 @@ export function Select({
       const match = options.findIndex(
         o => !o.disabled && o.label.toLowerCase().startsWith(ta.buffer),
       );
-      if (match >= 0) setHighlight(match);
+      if (match < 0) return;
+      if (open) setHighlight(match);
+      else selectAt(match);
     },
-    [options],
+    [open, options, selectAt],
   );
 
   useEffect(() => {
     if (!open || !initialTypeahead) return;
-    typeahead.current.buffer = '';
     runTypeahead(initialTypeahead);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onTriggerKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
+    const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing;
     if (!open) {
       if (
         e.key === 'ArrowDown' ||
@@ -311,6 +328,10 @@ export function Select({
       ) {
         e.preventDefault();
         setOpen(true);
+      } else if (combobox && printable) {
+        e.preventDefault();
+        e.stopPropagation();
+        runTypeahead(e.key);
       }
       return;
     }
@@ -356,9 +377,7 @@ export function Select({
         setOpen(false);
         break;
       default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          runTypeahead(e.key);
-        }
+        if (printable) runTypeahead(e.key);
     }
   };
 
@@ -424,6 +443,7 @@ export function Select({
       </div>
     );
   };
+  const activeId = open && highlight >= 0 ? `${listboxId}-opt-${highlight}` : undefined;
   const menu =
     open && rect && typeof document !== 'undefined'
       ? createPortal(
@@ -431,9 +451,8 @@ export function Select({
             ref={menuRef}
             id={listboxId}
             role="listbox"
-            aria-activedescendant={
-              highlight >= 0 ? `${listboxId}-opt-${highlight}` : undefined
-            }
+            aria-label={combobox ? ariaLabel : undefined}
+            aria-activedescendant={combobox ? undefined : activeId}
             className="ops-select__menu"
             onScroll={virtual ? e => setScrollTop(e.currentTarget.scrollTop) : undefined}
             style={{
@@ -468,7 +487,7 @@ export function Select({
               ? <span key={`desc-${opt.value}`} id={descriptionId(i)} hidden>{opt.description}</span>
               : null)}
           </div>,
-          document.body,
+          rect.container,
         )
       : null;
 
@@ -478,6 +497,8 @@ export function Select({
         ref={triggerRef}
         type="button"
         id={id}
+        role={role}
+        aria-activedescendant={combobox ? activeId : undefined}
         className={'ops-select__trigger' + (className ? ` ${className}` : '')}
         disabled={disabled}
         data-value={value}
@@ -493,13 +514,18 @@ export function Select({
             open && highlight >= 0 && options[highlight]?.description ? descriptionId(highlight) : undefined,
           ].filter(Boolean).join(' ') || undefined
         }
-        onClick={() => !disabled && setOpen(o => !o)}
+        onClick={e => {
+          if (disabled) return;
+          if (combobox) e.currentTarget.focus({ preventScroll: true });
+          setOpen(o => !o);
+        }}
         onKeyDown={onTriggerKeyDown}
         onBlur={e => {
           const next = e.relatedTarget as Node | null;
           if (next && (menuRef.current?.contains(next) || triggerRef.current?.contains(next))) {
             return;
           }
+          typeahead.current.buffer = '';
           setOpen(false);
         }}
       >

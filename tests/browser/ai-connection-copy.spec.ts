@@ -64,10 +64,11 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   const dialog = page.locator('[data-ops-ai-connection-dialog]');
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
-  const client = dialog.getByRole('button', { name: /^MCP[ -]client$/ });
+  const client = dialog.getByRole('combobox', { name: /^MCP[ -]client$/ });
   const chooseClient = async (name: string) => {
     await client.click();
-    await page.getByRole('option', { name, exact: true }).click();
+    await dialog.getByRole('option', { name, exact: true }).click();
+    await expect(client).toHaveText(name);
   };
   await expect(dialog.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ })).toBeVisible();
   await expect(client).toBeHidden();
