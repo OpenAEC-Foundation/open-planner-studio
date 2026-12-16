@@ -21,7 +21,12 @@ export function distinguishTaskCategories(options: { value: string; label: strin
     if (labels.has(label)) repeated.add(label);
     labels.add(label);
   }
-  return options.map(option => option.value.startsWith('custom:') && repeated.has(option.label)
-    ? { ...option, label: `${option.label} (${option.value.slice('custom:'.length)})` }
-    : option);
+  return options.map(option => {
+    if (!option.value.startsWith('custom:') || !repeated.has(option.label)) return option;
+    const base = `${option.label} (${option.value.slice('custom:'.length)})`;
+    let label = base;
+    for (let index = 2; labels.has(label); index++) label = `${base} · ${index}`;
+    labels.add(label);
+    return { ...option, label };
+  });
 }

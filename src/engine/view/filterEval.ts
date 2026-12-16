@@ -9,6 +9,7 @@ import type { FieldRef, FilterNode, FilterOperator } from '@/types/view';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
 
 export interface ViewContext {
+  taskTypeLabels?: Partial<Record<Task['taskType'], string>>;
   customTaskTypes?: readonly CustomTaskType[];
   activityCodeTypes: ActivityCodeType[];
   customFieldDefs: CustomFieldDef[];

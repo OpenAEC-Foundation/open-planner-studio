@@ -121,8 +121,10 @@ function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldVa
 }
 
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
-  if (field.src === 'builtin' && field.key === 'taskType' && task.taskType === 'USERDEFINED') {
-    return ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId)?.name ?? task.taskType;
+  if (field.src === 'builtin' && field.key === 'taskType') {
+    const named = task.taskType === 'USERDEFINED' && task.customTaskTypeId
+      ? ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId) : undefined;
+    return named?.name ?? ctx.taskTypeLabels?.[task.taskType] ?? task.taskType;
   }
   if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {

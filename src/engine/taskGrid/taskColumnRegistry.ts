@@ -883,6 +883,8 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
   const categoryValues = [...categoryOptions.map(option => option.value), OTHER_CATEGORY];
   const parseBuiltin = enumParser(TASK_TYPES);
   const customTaskTypeIds = customTaskTypes.map(type => type.id);
+  const categoryValue = (task: Task) => task.taskType === 'USERDEFINED' && task.customTaskTypeId && customTaskTypeIds.includes(task.customTaskTypeId)
+    ? customTaskTypeValue(task.customTaskTypeId) : task.taskType;
   const validateCustomId = enumValidator(customTaskTypeIds, true);
   const columns: TaskColumnDescriptor[] = [
     readonlyColumn({ id: 'task.id', labelKey: 'taskGrid.columns.taskId', category: 'technical', valueKind: 'text', read: task => task.id }),
@@ -892,8 +894,8 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
     editableColumn({
       id: 'task.taskType', labelKey: 'taskGrid.columns.taskType', category: 'task',
       valueKind: 'enum', editorKind: 'enum', editorOptions: categoryOptions,
-      read: task => task.taskType === 'USERDEFINED' && task.customTaskTypeId && customTaskTypeIds.includes(task.customTaskTypeId)
-        ? customTaskTypeValue(task.customTaskTypeId) : task.taskType,
+      read: categoryValue, editText: categoryValue,
+      copy: task => task.taskType === 'USERDEFINED' && !task.customTaskTypeId ? OTHER_CATEGORY : categoryValue(task),
       parse: (text, task, ctx) => categoryValues.includes(text.trim())
         ? success(text.trim()) : parseBuiltin(text, task, ctx),
       validate: enumValidator(categoryValues),

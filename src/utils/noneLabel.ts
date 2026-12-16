@@ -1,3 +1,4 @@
+import type { TaskType } from '@/types/task';
 import type { ResourceType } from '@/types/resource';
 
 let noneLabel = '(geen)';
@@ -18,4 +19,14 @@ export function setResourceTypeLabelsValue(labels: Partial<Record<ResourceType, 
 
 export function getResourceTypeLabelsValue(): Partial<Record<ResourceType, string>> {
   return resourceTypeLabels;
+}
+
+let taskTypeLabels: Partial<Record<TaskType, string>> = {};
+
+export function setTaskTypeLabelsValue(labels: Record<TaskType, string>): void {
+  taskTypeLabels = labels;
+}
+
+export function getTaskTypeLabelsValue(): Partial<Record<TaskType, string>> {
+  return taskTypeLabels;
 }

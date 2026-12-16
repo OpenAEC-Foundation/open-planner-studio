@@ -60,15 +60,24 @@ function missingCategories(value: unknown, ctx: FieldCatalogCtx): string[] {
   return categoryOperands(value).filter(id => id.startsWith('custom:') && !known.has(id));
 }
 
+export function missingFilterCategories(filter: FilterNode | null | undefined, ctx: FieldCatalogCtx): string[] {
+  const ids = new Set<string>();
+  const visit = (node: FilterNode) => {
+    if (node.kind === 'group') { node.children.forEach(visit); return; }
+    if (node.field.src !== 'builtin' || node.field.key !== 'taskType') return;
+    for (const value of missingCategories(node.value, ctx)) ids.add(value.slice('custom:'.length));
+  };
+  if (filter) visit(filter);
+  return [...ids];
+}
+
 export function missingFilterFields(filter: FilterNode | null | undefined, ctx: FieldCatalogCtx): FieldRef[] {
   const known = [...filterFieldList(ctx), ...sortFieldList(ctx)];
   const missing: FieldRef[] = [];
   const visit = (node: FilterNode) => {
     if (node.kind === 'group') { node.children.forEach(visit); return; }
     if (missing.some(field => fieldsEqual(field, node.field))) return;
-    const missingCategory = node.field.src === 'builtin' && node.field.key === 'taskType'
-      && missingCategories(node.value, ctx).length > 0;
-    if (!missingCategory && known.some(field => fieldsEqual(field, node.field))) return;
+    if (known.some(field => fieldsEqual(field, node.field))) return;
     missing.push(node.field);
   };
   if (filter) visit(filter);
