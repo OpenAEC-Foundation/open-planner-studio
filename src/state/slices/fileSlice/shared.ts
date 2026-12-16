@@ -7,7 +7,7 @@ import {
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent, removeRecent, sameRef } from '@/services/fileAccess/recentFiles';
+import { addRecent, removeRecentRef, sameRef } from '@/services/fileAccess/recentFiles';
 import { bindIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
@@ -129,6 +129,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   ): SaveTargetCheck => {
     const readers = permission ? capturedTargetReaders(permission.chosenTarget.current, writeTargetReaders) : writeTargetReaders;
     return async (target, emptiedByPicker = false) => {
+      if (emptiedByPicker) await pickerEmptied(target);
       const reason = await refusedWriteTarget(get(), target,
         { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission, ...(emptiedByPicker ? { emptiedByPicker } : {}) });
       if (!reason) return false;
@@ -144,9 +145,9 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   const replacedIfcx = (ref: FileRef | null, name: string, writtenFormat: string) =>
     ref?.kind === 'handle' && writtenFormat !== 'ifcx' && isIfcxName(name);
 
-  const afterPickerWrite = async (outcome: SaveOutcome | null, format: string) => {
-    if (!outcome?.ref || !replacedIfcx(outcome.ref, outcome.name, format)) return;
-    const { ref, name } = outcome;
+  const pickerEmptied = async (ref: FileRef) => {
+    if (ref.kind !== 'handle' || !isIfcxName(ref.handle.name)) return;
+    const name = ref.handle.name;
     for (const { id, payload } of get().getOpenDocumentPayloads()) {
       const refs = payload.ifcxReferences;
       const model = ifcxModelSession(refs);
@@ -155,13 +156,13 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
       get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: name },
         sticky: true, dedupeKey: `ifcx-model-${id}`, replaceOnDedupe: true });
     }
-    for (const recent of get().recentFiles) {
-      if (!await sameRef(recent.ref, ref)) continue;
-      await removeRecent(recent.id);
-      set(s => { s.recentFiles = s.recentFiles.filter(row => row.id !== recent.id); });
-    }
-    if (format === 'ifc') {
-      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: name }, sticky: true });
+    const list = await removeRecentRef(ref, get().recentFiles);
+    set(s => { s.recentFiles = list; });
+  };
+
+  const afterPickerWrite = (outcome: SaveOutcome | null, format: string) => {
+    if (format === 'ifc' && outcome?.ref && replacedIfcx(outcome.ref, outcome.name, format)) {
+      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
     }
   };
 
@@ -249,6 +250,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     foreignTargetCheck,
     pushRecent,
     afterPickerWrite,
+    pickerEmptied,
     downloadNotice,
     noticeIfDownloaded,
     onOwnFile,

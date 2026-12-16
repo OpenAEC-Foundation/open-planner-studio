@@ -89,7 +89,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
     refuseForeignDocumentWrite, writerData, ifcxCopies, SAVE_CHANGED_NOTICE, snapshotContent,
-    pushRecent, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
+    pushRecent, pickerEmptied, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
     placePicked, writeBytes,
   } = shared;
   
@@ -200,6 +200,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean | 'start';
     } = {},
   ): SaveTargetCheck => async (target, emptiedByPicker = false) => {
+    if (emptiedByPicker) await pickerEmptied(target);
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
     const ownLocal = ownTarget && target.kind !== 'site' && hasForeignContent(snapshot.ifcSource);
     if (ownLocal && movedOwnTarget(snapshot, target)) return true;
@@ -291,7 +292,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return copy;
     }
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
-    await afterPickerWrite(outcome, attemptFormat(snapshot));
+    afterPickerWrite(outcome, attemptFormat(snapshot));
     return outcome;
   };
 

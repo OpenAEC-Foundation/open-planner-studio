@@ -452,7 +452,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   // startbestand dat intussen gelezen werd, leest de app dan opnieuw (`projectFileWriteTurns`, review ronde 5 van #1116).
   const saveLibraryFile = (documentId: string, name: string, content: string) => runProjectFileWrite(async () => {
     const outcome = await saveFileDialog(name, content, IFC_FILE_FILTERS, { refuseTarget: foreignTargetCheck(null), refuseBeforePlace: protectExport() });
-    await afterPickerWrite(outcome, 'ifc');
+    afterPickerWrite(outcome, 'ifc');
     const settling = outcome ? settleAfterExport(documentId, outcome, content) : undefined;
     if (settling) await settling;
     return outcome;
@@ -1408,7 +1408,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             ?? refusalNotice({ messageKey: 'notifications.saveFailed', dedupeKey: 'ifc-export-write-failed' }));
           return null;
         }
-        await afterPickerWrite(written, ext);
+        afterPickerWrite(written, ext);
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
         const plainRef = written?.ref && written.ref.kind !== 'site' ? written.ref : null;
         if (plainRef) void plainPlan?.later?.then(stamp => plainTargetAt(plainRef, stamp));
@@ -1512,7 +1512,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (refuseExportBeforePicker(state)) return null;
         const written = await saveDataDialog(`${base}.ifc`, projectData, IFC_FILE_FILTERS,
           { refuseTarget, refuseDownload: () => refuseExportBeforePicker(state), refuseBeforePlace });
-        await afterPickerWrite(written, 'ifc');
+        afterPickerWrite(written, 'ifc');
         if (written) await recordOwnFileExport(state, written, planOnly ? [] : project.literalCalendarIds, projectData);
         if (written && exportContentReplaced(state)) return null;
         return written;

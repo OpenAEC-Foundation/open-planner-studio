@@ -103,10 +103,14 @@ function visibleRecents(rows: RecentEntry[]): RecentEntry[] {
 
 /** Voeg een bestand toe (MRU, dedupe op ref-identiteit, cap op MAX). Geeft de nieuwe lijst terug. */
 export function addRecent(ref: FileRef, name: string, preserveHandleId = false): Promise<RecentEntry[]> {
-  return inRecentOrder(() => prependRecent(ref, name, preserveHandleId));
+  return inRecentOrder(() => changeRecent(ref, name, preserveHandleId));
 }
 
-async function prependRecent(ref: FileRef, name: string, preserveHandleId: boolean): Promise<RecentEntry[]> {
+export function removeRecentRef(ref: FileRef, fallback: RecentEntry[]): Promise<RecentEntry[]> {
+  return inRecentOrder(() => changeRecent(ref, null, false, fallback));
+}
+
+async function changeRecent(ref: FileRef, name: string | null, preserveHandleId: boolean, fallback?: RecentEntry[]): Promise<RecentEntry[]> {
   let existing = await readRecents();
   for (;;) {
     const next = await withRecent(existing, ref, name, preserveHandleId);
@@ -119,19 +123,19 @@ async function prependRecent(ref: FileRef, name: string, preserveHandleId: boole
           return current;
         }
         const keptIds = new Set(next.map(row => row.id));
-        store.put(entry);
+        if (name !== null) store.put(entry);
         for (const row of current) if (!keptIds.has(row.id)) store.delete(row.id);
         return null;
       });
     } catch {
-      return visibleRecents(next);
+      return visibleRecents(fallback ? await withRecent(fallback, ref, null, false) : next);
     }
     if (conflict === null) return visibleRecents(next);
     existing = conflict;
   }
 }
 
-async function withRecent(rows: RecentEntry[], ref: FileRef, name: string, preserveHandleId: boolean): Promise<RecentEntry[]> {
+async function withRecent(rows: RecentEntry[], ref: FileRef, name: string | null, preserveHandleId: boolean): Promise<RecentEntry[]> {
   const existing = [...rows].sort(recentFirst);
   const kept: RecentEntry[] = [];
   let existingId: string | undefined;
@@ -139,6 +143,7 @@ async function withRecent(rows: RecentEntry[], ref: FileRef, name: string, prese
     if (!(await sameRef(e.ref, ref))) kept.push(e);
     else if (preserveHandleId && ref.kind === 'handle') existingId ??= e.id;
   }
+  if (name === null) return kept;
   const addedAt = Math.max(Date.now(), (existing[0]?.addedAt ?? 0) + 1);
   const entry: RecentEntry = { id: existingId ?? generateId('recent'), name, ref, addedAt };
   return [entry, ...kept].slice(0, MAX);
