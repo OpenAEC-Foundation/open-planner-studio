@@ -8,6 +8,7 @@ import type { Sequence } from '@/types/sequence';
 import type { Task, TaskTime } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
+import { resolveAcyclicParents } from '../acyclicParents';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { derivedTaskStatus, remainingIsDerived } from './fields/taskFields';
@@ -99,6 +100,7 @@ export function filePlanning(given: Given, intended: ReadonlyMap<string, string>
   }
   const knownCalendars = new Set([projectCalendarId, ...(given.resourceCalendars ?? []).map(calendar => calendar.id)]);
   const tasksGiven = settledTree(given.tasks, knownCalendars);
+  if (!resolveAcyclicParents(new Map(tasksGiven.map(task => [task.id, task])))) throw inconsistent('De IFCX-taakboom bevat een cyclus', 'parent');
   const resourcesGiven = settledResources(given.resources ?? [], knownCalendars);
   const referenced = new Set<string>();
   for (const resource of resourcesGiven) if (resource.calendarId !== undefined) referenced.add(resource.calendarId);
