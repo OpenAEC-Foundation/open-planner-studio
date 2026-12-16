@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { Session } from 'node:inspector/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readIfcx, writeIfcx, writeIfcxWithChoices } from '@/services/ifc/ifcx';
@@ -668,6 +669,41 @@ test('vastgelegde velden zonder de duur: de duur staat altijd in IFCX, dus beide
   noRouteProblem(given);
 });
 
+const coverage = new Session();
+coverage.connect();
+await coverage.post('Profiler.enable');
+await coverage.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+async function writeViews(run: () => unknown): Promise<number> {
+  await coverage.post('Profiler.takePreciseCoverage');
+  run();
+  const { result } = await coverage.post('Profiler.takePreciseCoverage');
+  return result.flatMap(script => script.functions).filter(fn => /^minuteModelWriteView\d*$/.test(fn.functionName))
+    .reduce((total, fn) => total + (fn.ranges[0]?.count ?? 0), 0);
+}
+const afterProbe: [string, Given][] = [
+  ['een lege lijst werkuitzonderingen', { ...zuidas(), calendar: { ...zuidas().calendar, workingExceptions: [] } }],
+  ['een kalender met een ploeg', { ...zuidas(), calendar: { ...zuidas().calendar, shift: 'FIRST' } }],
+];
+const viewCounts: [string, number, number][] = [];
+for (const [label, given] of afterProbe) {
+  writeIfcx(structuredClone(given) as never, CLOCK);
+  viewCounts.push([label, await writeViews(() => writeIfcx(structuredClone(given) as never, CLOCK)),
+    await writeViews(() => writeIfcxRoute('step', structuredClone(given) as never, CLOCK, true))]);
+}
+await coverage.post('Profiler.stopPreciseCoverage');
+coverage.disconnect();
+
+test('review #1709 ronde 2, punt 3: een opslag die na de toets van de samenhang terugvalt, rekent de schrijfweergave even vaak als de STEP-route alleen', () => {
+  for (const [label, given] of afterProbe) {
+    assert.equal(outsideDirectClass(given as never), undefined, label);
+    assert.equal(routeProblem(given).direct, false, label);
+  }
+  for (const [label, attempt, step] of viewCounts) {
+    assert.ok(step > 0, `${label}: de STEP-route rekent de schrijfweergave`);
+    assert.equal(attempt, step, `${label}: ${attempt} keer bij opslaan, ${step} keer in de STEP-route`);
+  }
+});
+
 test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de directe route geeft de tekst van de STEP-route en leest terug als haar planning, en elke andere planning krijgt precies de uitkomst van de STEP-route met haar zelfcontrole`, () => {
   const wrong: string[] = [];
   const counts = { direct: 0, refused: 0, stepSelfCheckOnly: 0 };
@@ -679,12 +715,13 @@ test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): de dir
     if (direct) counts.direct++;
     if (stepRefused !== undefined) counts.refused++;
     if (direct && stepRefused === 'self-check') counts.stepSelfCheckOnly++;
-    if (problem && wrong.length < Number(process.env.OPS_DIRECT_SHOW ?? 10)) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
+    if (problem) wrong.push(`${label}, ${steps.join(' ; ')}: ${problem}`);
   }
   console.log(`   ${counts.direct} van ${SAMPLES} via de directe route, ${counts.refused} geweigerd door de STEP-route, `
     + `waarvan ${counts.stepSelfCheckOnly} alleen door een verschil van de STEP-lezing in een afgeleid veld`);
-  if (process.env.OPS_DIRECT_SHOW) for (const line of wrong) console.log(`   !! ${line}`);
-  assert.deepEqual(wrong, []);
+  const show = Number(process.env.OPS_DIRECT_SHOW ?? 10);
+  for (const line of wrong.slice(0, show)) console.log(`   !! ${line}`);
+  assert.equal(wrong.length, 0, `${wrong.length} van ${SAMPLES} planningen wijken af${wrong.length > show ? `, de eerste ${show} staan hierboven` : ''}`);
   assert.ok(counts.direct >= SAMPLES / 4, `de directe route schreef maar ${counts.direct} van ${SAMPLES} planningen`);
   assert.ok(counts.refused > 0, 'de fuzz raakt ook weigeringen');
 });

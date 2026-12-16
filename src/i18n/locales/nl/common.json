@@ -110,6 +110,7 @@
     "recoverySavedAfter": "{{file}} is opgeslagen na het laatste herstelpunt. Herstel biedt die oudere stand niet aan; open het bestand om verder te werken.",
     "recoveryRestoreFailed": "Herstellen mislukt",
     "recoveryReaderUnavailable": "Herstel kon niet starten; de vorige kopieën blijven bewaard voor de volgende start",
+    "recoveryReaderUnavailableWeb": "Herstel kon niet starten. De vorige kopieën blijven bewaard: laad dit tabblad opnieuw om ze terug te zien. Een nieuw tabblad vindt ze niet.",
     "dialogLoadFailed": "Dit venster kon niet laden. Controleer de verbinding of laad de pagina opnieuw.",
     "hostSettingsUnavailable": "De instellingen van de site zijn niet geladen. Wat je deze sessie aan instellingen wijzigt, wordt niet bewaard.",
     "hostThemeUntilRestart": "Dit thema geldt tot je de planner opnieuw start. Daarna volgt de planner weer het thema van de SuperCloud.",
@@ -1334,6 +1335,7 @@
       "DK": "Denemarken",
       "NO": "Noorwegen",
       "FI": "Finland",
+      "MX": "Mexico",
       "none": "Geen feestdagen"
     },
     "preset": {

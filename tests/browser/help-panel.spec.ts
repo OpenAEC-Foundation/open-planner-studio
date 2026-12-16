@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures/ops';
 import type { Page } from '@playwright/test';
-import { LOCALES } from '../../src/i18n/locales';
+import { HELP_DOC_LANGS } from '../../src/utils/helpManifest';
 
 async function changeUiLocale(page: Page, option: string, expectedLocale: string): Promise<void> {
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ showSettingsDialog: true }));
@@ -29,7 +29,7 @@ test('Help volgt de UI-taal automatisch, behoudt een expliciete override en valt
   await expect(fallback).toHaveCount(0);
   await expect(docsLanguage).toHaveValue('__auto__');
   await expect(docsLanguage.locator('option').evaluateAll(options => options.map(option => option.getAttribute('value'))))
-    .resolves.toEqual(['__auto__', ...LOCALES]);
+    .resolves.toEqual(['__auto__', ...HELP_DOC_LANGS]);
 
   await changeUiLocale(page, 'NL — Nederlands', 'nl');
   await expect(heading).toHaveText('Relaties leggen');

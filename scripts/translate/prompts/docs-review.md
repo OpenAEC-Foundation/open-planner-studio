@@ -7,7 +7,7 @@ pitfalls for this language `{{PACKAGE_DIR}}/pitfalls.md` (made by `prepare docs`
 
 ## Rules
 - Read only these four files. Do not open, search or list any other file. Do not edit any
-  translation. Do not edit `knownbugs.md`.
+  translation.
 - First run `{{NODE}} {{CHECK}} {{PACKAGE}}` and keep its `WW` lines.
 - Then go through the whole `.out.md` in this order. Finish each step for the whole package before
   the next step.

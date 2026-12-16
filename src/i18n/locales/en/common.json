@@ -110,6 +110,7 @@
     "recoverySavedAfter": "{{file}} was saved after the last recovery point. Recovery does not offer that older state; open the file to continue.",
     "recoveryRestoreFailed": "Restore failed",
     "recoveryReaderUnavailable": "Recovery could not start; the previous copies are kept for the next start",
+    "recoveryReaderUnavailableWeb": "Recovery could not start. The previous copies are kept: reload this tab to see them again. A new tab will not find them.",
     "dialogLoadFailed": "This window could not load. Check the connection or reload the page.",
     "hostSettingsUnavailable": "The site settings did not load. Settings you change in this session will not be saved.",
     "hostThemeUntilRestart": "This theme applies until you restart the planner. After that, the planner follows the SuperCloud theme again.",
@@ -1334,6 +1335,7 @@
       "DK": "Denmark",
       "NO": "Norway",
       "FI": "Finland",
+      "MX": "Mexico",
       "none": "No holidays"
     },
     "preset": {

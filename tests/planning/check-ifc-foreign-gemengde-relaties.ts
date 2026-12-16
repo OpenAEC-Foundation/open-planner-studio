@@ -281,7 +281,7 @@ async function main(): Promise<void> {
   }
 
   {
-    const at = 'bonsai-4d.ifc: een toewijzing gewist, opslaan, Ctrl+Z, opslaan, heropenen (knownbug 2355)';
+    const at = 'bonsai-4d.ifc: een toewijzing gewist, opslaan, Ctrl+Z, opslaan, heropenen';
     const src = SOURCES['bonsai-4d.ifc'];
     const store = await opened(src);
     store.getState().unassignResource(store.getState().assignments[0].id);
@@ -328,22 +328,22 @@ async function main(): Promise<void> {
   {
     const store = await opened(SOURCES['gedeelde pset (b)']);
     store.getState().setCalendar({ ...store.getState().calendar, hoursPerDay: 7 });
-    const outcome = await savedStep('knownbug 2385, gedeelde pset (b): andere uren per dag op de gedeelde kalender', store);
-    eq('knownbug 2385: weigert zoals main', outcome.all, ['gemengde-relatie #52: IFCRELDEFINESBYPROPERTIES #52: de pset OPS_Calendar van IFCWORKCALENDAR #46 veranderde (of de writer deelt haar)']);
+    const outcome = await savedStep('gedeelde pset (b): andere uren per dag op de gedeelde kalender', store);
+    eq('weigert zoals main', outcome.all, ['gemengde-relatie #52: IFCRELDEFINESBYPROPERTIES #52: de pset OPS_Calendar van IFCWORKCALENDAR #46 veranderde (of de writer deelt haar)']);
   }
 
   {
     const store = await opened(SOURCES['bonsai-4d.ifc']);
     ownCalendar(store.getState(), 'Wand A bouwen');
-    const outcome = await savedStep('knownbug 2378, bonsai-4d.ifc: Wand A bouwen een eigen kalender en doorrekenen', store);
-    eq('knownbug 2378: de weigering heeft nog dezelfde redenen', outcome.all, ['bronvorm-leest-anders #undefined: 2 veld(en) in de vorm van de bron lezen na openen anders: '
+    const outcome = await savedStep('bonsai-4d.ifc: Wand A bouwen een eigen kalender en doorrekenen', store);
+    eq('de weigering heeft nog dezelfde redenen', outcome.all, ['bronvorm-leest-anders #undefined: 2 veld(en) in de vorm van de bron lezen na openen anders: '
       + 'taak task-ifc-22icVZXFsEZ1Ius5rjnii6, time.earlyFinish: "2026-02-06T17:00" na herlezen in plaats van "2026-02-02T09:00"; '
       + 'taak task-ifc-22icVZXFsEZ1Ius5rjnii6, time.lateFinish: "2026-02-06T17:00" na herlezen in plaats van "2026-02-02T09:00"']);
   }
 
   {
     const store = await opened(SOURCES['bonsai-4d.ifc']);
-    const at = 'knownbug 2379, bonsai-4d.ifc';
+    const at = 'bonsai-4d.ifc';
     store.getState().deleteTask(task(store.getState(), 'Wand B bouwen').id);
     const first = await savedStep(`${at}: Wand B bouwen gewist, opslaan`, store);
     eq(`${at}: de eerste opslag schrijft`, [first.written, first.changes], [true, ['gewijzigd #116', 'gewijzigd #122', 'vervallen #178']]);
@@ -578,7 +578,7 @@ async function main(): Promise<void> {
       for (const kind of outcome.kinds) kinds.set(kind.split(' ')[0], (kinds.get(kind.split(' ')[0]) ?? 0) + 1);
       const key = `reeks ${seed.toString(16)}, stap ${step + 1}`;
       refusedSteps.push(key);
-      eq(`${at}: alleen een weigering met de redenen van vandaag (knownbug 2378, 2379 of 2356 b)`, outcome.all, TODAY[key] ?? []);
+      eq(`${at}: alleen een weigering met de redenen van vandaag (2379 of 2356 b)`, outcome.all, TODAY[key] ?? []);
       sequenceLog.push(`${at}: geweigerd ${JSON.stringify(outcome.all)}`);
       store.getState().undo();
       undoable--;

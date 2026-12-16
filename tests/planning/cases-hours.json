@@ -1,5 +1,5 @@
 {
-  "_readme": "Fase 2.8b golf 3 — handberekende UUR-batterij (ontwerpdoc §8/§9). Elke verwachting is met de hand stap-voor-stap uitgerekend tegen de referentiekalenders (zie BRIEF.md 'Minuut-tabel per referentiekalender'). Anker = ma 6 juli 2026. Conventie: band=[start,end); FS-opvolger=nextWorkInstant(exclusieve pred-finish)+lag; addWorkMinutes telt vanaf de startinstant; LAG_CALENDAR='predecessor'. Uur-taken ⇒ datetime-verwachtingen 'YYYY-MM-DDTHH:mm'; dag-taken ⇒ date-only. tf/ff in eigen-kalender-werkdagen (fractioneel in uur-modus, §5.5).",
+  "_readme": "Fase 2.8b golf 3 — handberekende UUR-batterij (ontwerpdoc §8/§9). Elke verwachting is met de hand stap-voor-stap uitgerekend tegen de referentiekalenders. Anker = ma 6 juli 2026. Conventie: band=[start,end); FS-opvolger=nextWorkInstant(exclusieve pred-finish)+lag; addWorkMinutes telt vanaf de startinstant; LAG_CALENDAR='predecessor'. Uur-taken ⇒ datetime-verwachtingen 'YYYY-MM-DDTHH:mm'; dag-taken ⇒ date-only. tf/ff in eigen-kalender-werkdagen (fractioneel in uur-modus, §5.5).",
   "cases": [
     {
       "id": "s1-h8-fs-chain",

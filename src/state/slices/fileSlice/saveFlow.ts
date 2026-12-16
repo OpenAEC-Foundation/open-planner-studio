@@ -246,14 +246,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
     return true;
   };
 
-  /** De bestandskiezer van een document: Opslaan als, en Ctrl+S zonder bruikbaar doel (die is Opslaan als, fixronde 1
-   *  van #1071). De doelcontrole direct na de
-   *  kiezer weigert, voor elk document, ook een bestaand pad dat een ander open document als bestand heeft (#1022): op de
-   *  desktop wijzigt de kiezer het bestand niet, dus dan is er niets geschreven. Een handle uit de opslaankiezer van de
-   *  browser vergelijkt ze niet: die kiezer heeft een bestaand doel al leeggemaakt, en weigeren liet het andere tabblad
-   *  dan een leeg bestand na (knownbug 1899, 1893). Hierlangs gaan de browser en, met de flag uit, de gewone planning op
-   *  de desktop (zoals main). De merge op de desktop en met de flag elke planning op de desktop gaan via
-   *  `saveAsOnDesktop`, de enige route met de toestemming van #804 keuze 4. */
   const documentSaveDialog = async (
     snapshot: AppState, write: IfcOutput, name: string, missingSourceSaveAs = false,
     picked?: { readonly path: string; readonly format: DocumentFileFormat },
@@ -263,7 +255,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs, format: picked?.format,
       }),
       refuseDownload: () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs),
-      // Niet op de handle uit de opslaankiezer van de browser: die is al leeg, een weigering liet 0 bytes (knownbug 1899).
       refuseBeforePlace: isTauri() ? () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs) : null,
     };
     // De merge: alleen een nieuwe naam. De gewone writer overschrijft een bestaand bestand zoals altijd, atomair
@@ -437,24 +428,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       ? markSaveBeforePlacement(documentId, captured, own, write.prepared ? write.prepared.bytes : writerData(write)) : Promise.resolve();
   };
 
-  /**
-   * #804 keuze 4 (knownbug 1131 stap 8; was knownbug 1891): *Opslaan als* op de desktop van een document met een vreemd
-   * deel (de merge), en met de flag ook van een gewone planning; ook de bestandskiezer van Ctrl+S bij een document zonder
-   * opslagdoel (fixronde 1 van #1071). Eén doelwaarneming bepaalt wat er gebeurt (fixronde 2 van #1071): het pad en wat er
-   * direct na de terugkeer van de kiezer stond (`pickSaveTarget`), voor elk document en elke inhoud van het doel.
-   * - Een gewoon bestand dat de kiezer las: de planner bevestigde het vervangen van die versie, ook een gebouwmodel of
-   *   gegevens van een ander programma (besluit van de eigenaar, 19 november 2026). Dezelfde vervanging als Ctrl+S
-   *   (`replaceExistingPath`), met die bytes als verwachte versie: een andere inhoud op het doel stopt de opslag, en een
-   *   versie die een ander programma intussen schreef, blijft als kopie bewaard.
-   * - Niets, een link of een map: de exclusieve aanmaak van een nieuwe naam, die een bestaande naam weigert
-   *   (`target-exists`, ook knownbug 1890).
-   * - Onleesbaar: de doelcontrole weigert (besluit van de technisch beslisser, 20 november 2026).
-   * De doelcontrole direct na de kiezer en die na de eerste herstelronde zijn dezelfde (`check`, met de waarneming als
-   * `chosenTarget`) en delen één scan van de vastgelegde bytes. `null`: niets geschreven (geannuleerd, geweigerd of
-   * mislukt, met de melding). Anders is het document vastgelegd (pad, bron); `committed` is de uitkomst van
-   * `commitSavedDocument` (schoon). Een fout van de exclusieve aanmaak gooit, zoals bij elke andere route
-   * (`newTargetWriteNotice`).
-   */
   const saveAsOnDesktop = async (
     documentId: string, state: AppState, write: IfcOutput | null, name: string, missingSourceSaveAs = false, typeChoice = false,
     captured: number | null = null,
@@ -806,8 +779,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (ref && !handleRefused && !(write.prepared && ref.kind === 'handle')) {
         try {
           let stable = false;
+          const guardedKnown = !ownVerified && !write.prepared && ref.kind !== 'site' ? guardedKnownTarget(start, ref) : null;
           const settling = ownVerified && ref.kind !== 'site'
-            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined) : null;
+            ? stillWrittenKnownTarget(ownVerified, ref).then(same => { stable = same; }, () => undefined)
+            : guardedKnown ? changedKnownTarget(() => start, guardedKnown, ref).then(change => { stable = change === null; }, () => undefined)
+              : null;
           const refusedTarget = async (): Promise<boolean> => {
             if (ownVerified && await documentTargetCheck(state, write, true, { ownKnown: ownVersion })(ref)) return true;
             const known = write.prepared ? null : guardedKnownTarget(start, ref);
@@ -820,23 +796,33 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           const place = async (pending: Promise<void> | null) => {
             const last = lastWriteCheck(state, write);
             let unsettled = false;
-            const refuse = Object.assign(() => (unsettled = pending !== null && !stable) || last.refuse(), pending ? { ready: pending } : {});
+            let reached = false;
+            const refuse = Object.assign(() => {
+              reached = true;
+              return (unsettled = pending !== null && !stable) || last.refuse();
+            }, pending ? { ready: pending } : {});
             const placed: StampOut | null = fingerprintLater ? { from: Date.now() } : null;
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
                 : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
               return { saved, placed, refused: last.refused, unsettled };
+            } catch (error) {
+              if (pending) await pending;
+              if (!reached && pending !== null && !stable && await refusedTarget()) return null;
+              throw error;
             } finally {
               if (pending) await pending;
             }
           };
           await markSaveBeforePlacement(documentId, captured, ref, write.prepared ? write.prepared.bytes : bomData ?? writerData(write));
           let round = await place(settling);
+          if (round === null) return false;
           if (round.unsettled) {
             if (await refusedTarget()) return false;
             if (refuseChangedDocumentWrite(state, write)) return false;
             round = await place(null);
+            if (round === null) return false;
           }
           const { saved, placed } = round;
           if (round.refused()) return false;
@@ -968,7 +954,6 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       // Met de flag ook een gewone planning: de toestemming van de kiezer hoort bij het gekozen doel en zijn gelezen
       // versie (fixronde 1 van #1071, A). Met de flag uit de route van main hieronder.
       if (isTauri() && (state.ifcxReferences || write.prepared || ifcForeignContentEnabled(state.ui.featureFlags))) {
-        // Zie hieronder: een vervangen inhoud krijgt geen Recent (knownbug 1899).
         await saveDesktop(write);
         return;
       }

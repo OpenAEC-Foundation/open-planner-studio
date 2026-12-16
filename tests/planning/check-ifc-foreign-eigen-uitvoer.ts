@@ -1,33 +1,3 @@
-// #804 fase 1c, PR 12a: controle (c) op de echte uitvoer. De eigen groepen op projectniveau lezen terug tot wat de writer
-// ervan maakt (`ownGroups.ts`, `ownOutputProblem` in `mergeWriter.ts`). De controle kan alleen extra weigeren.
-//
-// 1. Geen nieuwe weigering: de gevallen van 7c en 7d, de reeksen, de sessieketen en een vreemd lid in een eigen pset
-//    lopen door de echte open-route (bytes, flag aan) en `prepareIfcWrite`; geen enkel geval weigert met `eigen-uitvoer`.
-//    Elke uitkomst staat als `UITKOMST`-regel in het log (lengte en sha256), zodat een run op de basis ernaast kan.
-// 2. Tegenproeven: een fout in de echte uitvoer van een geslaagde opslag, door de volledige uitvoercontrole
-//    (`checkMergeOutput`): zonder (c), zoals de basis, en met (c).
-// 3. Niets veranderd: de bronbytes komen terug, zonder (c).
-// 4. De klok: de gevallen van 1 ook met een lopende klok (elke "nu" een seconde later).
-// 5. PR 12c: fouten rond de baselinekop in de echte uitvoer van "één baseline wissen"; per tegenproef welke controle hem
-//    vangt, en dat de boomvorm van (c) zelf hem ziet (ook knownbug 1705: de aggregatie waarin een kop staat).
-// 6. PR 12d: fouten rond de typenaam op de taak in de echte uitvoer (een hernoemd type, een taak die haar type verloor);
-//    per tegenproef wat de verliescontrole (met de toets) en wat de uitvoercontrole zonder en met (c) ervan zegt.
-// 7. PR 12e: de identiteit van de weesrij in `TaskGuids` (knownbug 1706) en van de baselinekop (knownbug 1746); de vier
-//    tegenproeven van de reviews van #960 en #962.
-// 8. Fixronde 1 van PR 12e: de merge neemt de GlobalId van een weesrij uit de lezing van de bron, ook als `TaskGuids` daar een
-//    getal heeft of de sleutel mist.
-// 9. Stap 5 deel 1 (was knownbug 1707): een eigen groep met een vreemd lid. Fouten in het lidmaatschap van de pset met alleen het
-//    vreemde lid vangt controle 1; een fout in de eigen leden van zo'n groep vangt (c). Een andere GlobalId op die pset vangt
-//    geen controle (knownbug 1952).
-// 10. Stap 5, PR A: (c) per slot. Op de echte uitvoer van de gevallen van blok 9 in `check-ifc-foreign-eigen-toets.ts`, met wat
-//    de opslag aan (c) gaf: een fout in het nieuwe stuk, of in een ander slot van dezelfde groep, vangt (c); de verliescontrole
-//    vangt hem ook, want die groep valt daar helemaal buiten de toets (zoals op de basis), en een fout van de writer zelf (een
-//    O1 zonder het nieuwe codetemplate of de nieuwe `TaskGuids`-sleutel) weigert de nacontrole. Het teruggezette slot zelf,
-//    achteraf anders of leeg, vangt (c) op regel en bronwaarde; zo ook twee verwisselde templates met dezelfde naam (de review
-//    van #1095, punt 1, 4 en 5). Een vreemde `Creators` (een lijst) laat de koppen terugvallen: (c) slaat ze over en de
-//    verliescontrole draagt het, zoals op de basis.
-// Elk geval krijgt een eigen vaste stand van de teller van `generateId` (`idsAt`), zodat een run op de basis per geval
-// dezelfde invoer heeft.
 import assert from 'node:assert/strict';
 import { writeIFCForComparison, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
@@ -198,9 +168,6 @@ async function foreignMember() {
     const same = await save(cloneDomain(opened), opened.ifcSource!);
     ok('vreemd lid in het codetemplate: niets bewerkt geeft de bronbytes terug', same.ok && sameBytes(same.bytes, tmpl));
   }
-  // Het laatste eigen lid valt weg, alleen het vreemde lid blijft (review van #953, ronde 2): een pset met uitsluitend
-  // vreemde leden is geen groep van (c). Sinds stap 5 deel 1 (was knownbug 1707) schrijft dit: de merge zet een pset met alleen
-  // het vreemde lid neer. Wat het lidmaatschap bewaakt, staat in blok 9.
   {
     const { o } = await edited('vreemd lid in OPS_Baselines: alle baselines weg', bl, se(s => { for (const b of [...s.baselines]) s.deleteBaseline(b.id); }), true);
     if (o.ok) ok('vreemd lid in OPS_Baselines: alle baselines weg: het vreemde lid blijft staan', foreignMemberKept(latin1(o.bytes), PSET.Baselines));
@@ -406,11 +373,6 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
         setArg(agg(ls), 5, `(${members(agg(ls)).map(id => id === `#${h1.id}` ? `#${goneId}` : id).join(',')})`);
       }), h1.id)), [gone.replace(/\r$/, '')]))],
     ];
-    // (c) zelf: de boomvorm van de koppen in de uitvoer. De lezer leest de koppen niet (de baselines staan in het JSON), dus
-    // de herschreven kant is voor elke tegenproef dezelfde als voor de goede uitvoer; ziet de boomvorm van de uitvoer een
-    // verschil, dan weigert (c), ook als de volledige uitvoercontrole hem niet eerder had gevangen. Zo ook knownbug 1705: de
-    // boomvorm noemt de aggregatie van elke kop.
-    // Eigen regels zoals in `ownOutputProblem`: een stuk dat in de bron P is, of nieuw.
     const sourceIndex = scanForeignStep(b.source.bytes), sourceCls = classify(sourceIndex);
     const headTrees = (bytes: Uint8Array) => {
       const index = scanForeignStep(bytes);
@@ -488,7 +450,6 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
       ['oude koppeling gewijzigd', v => { map(v)[oldKey] = 'verkeerde-waarde'; }],
       ['nieuwe koppeling weg', v => { delete map(v)[newKey]; }],
     ];
-    // Tot PR 12e liet (c) een extra sleutel zonder taak in `TaskGuids` door (de weesregel van de canon, knownbug 1706).
     if (kind === 'TaskGuids') await counterProof(b, '7c TaskGuids: onverwachte nieuwe sleutel zonder taak (1706)', alterJson(kind, v => { map(v)['onverwacht'] = map(v)[newKey]; }), true);
     else variants.push(['onverwachte nieuwe sleutel', v => { map(v)['onverwacht'] = map(v)[newKey]; }]);
     if (kind === 'TaskTypes') variants.push(['oude koppeling weg', v => { delete map(v)[oldKey]; }],
@@ -560,11 +521,6 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
   for (const g of [PSET.TaskNotes, PSET.Assignments, PSET.Resource, PSET.Calendar, PSET.WorkRule]) ok(`indeling: ${g} (per object) is geen groep`, !groups.has(g));
 }
 
-// ── 6. PR 12d: de typenaam op de taak (E2) ──
-// Sinds PR 12d mag in de verliescontrole de typenaam (`ObjectType`) van een taak meebewegen als de planner haar type hernoemt
-// (knownbug 1586). Welke naam er staat, toetst (c): per taak (op GlobalId) de typenaam en het PredefinedType. Per
-// tegenproef: wat de verliescontrole met de toets ervan zegt (`lossProbe`), en de uitvoercontrole zonder en met (c). Staan
-// hier als laatste: op de basis schrijft "type A hernoemen" niet.
 {
   const cat = await savedCatalog(SOURCES.eigen);
   const isTask = (l: OutLine) => l.type === 'IFCTASK';
@@ -601,10 +557,6 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
     }, true);
   }
   {
-    // Was het gat van knownbug 1747: zette (b) ergens een typenaam terug, dan toetste (c) de typenamen van geen enkele taak (de
-    // hele groep `taak:ObjectType`), en de verliescontrole van main ziet bij een typewissel alleen dat het slot mocht
-    // veranderen. Sinds PR A toetst (c) alleen het teruggezette slot van die ene taak niet (de overslag zoals de opslag hem
-    // meldt), dus een verkeerde typenaam op de taak die van type wisselde, vangt (c).
     const b = await base('typenaam: typewissel, (b) zet een typenaam terug', withLabelOnUntypedTask(cat, 'Type 0 7d'), d => applyEdit(fixedCatalogEdits()[2], d), true);
     const changed = b.input.tasks.find(t => t.customTaskTypeId && t.customTaskTypeId !== b.source.opened!.tasks.find(o => o.id === t.id)?.customTaskTypeId)!;
     const guid = b.input.ifcGlobalIds?.[`task:${changed.id}`];
@@ -613,8 +565,8 @@ async function counterProof(b: Awaited<ReturnType<typeof base>>, label: string, 
     const p = await lossProbe(b.source.bytes, b.input, b.bytes, true);
     const found = p.run(linesIn(m).map(l => parseOutLine(l.replace(/\r$/, ''))).filter((l): l is OutLine => !!l));
     const withoutC = await verdict(m, b.input, b.source), withC = await verdict(m, b.input, b.source, b.own);
-    console.log(`TEGENPROEF typenaam: (b) zet een typenaam terug, verkeerde naam na typewissel: verliescontrole ${found.length ? 'weigert' : 'laat door'}; zonder (c) ${withoutC}; met (c) ${withC} (was knownbug 1747)`);
-    ok('tegenproef typenaam: (b) zet een typenaam terug, verkeerde naam na typewissel: (c) vangt hem (was knownbug 1747)', withoutC === 'laat door' && withC === 'eigen-uitvoer', `${found.length} / ${withoutC} / ${withC}`);
+    console.log(`TEGENPROEF typenaam: (b) zet een typenaam terug, verkeerde naam na typewissel: verliescontrole ${found.length ? 'weigert' : 'laat door'}; zonder (c) ${withoutC}; met (c) ${withC}`);
+    ok('tegenproef typenaam: (b) zet een typenaam terug, verkeerde naam na typewissel: (c) vangt hem', withoutC === 'laat door' && withC === 'eigen-uitvoer', `${found.length} / ${withoutC} / ${withC}`);
   }
   console.log(`BEWIJS alleen (c) vangt, met de typenaam: ${caughtOnlyByC.length}`);
 }
@@ -626,11 +578,6 @@ const orphanEdit = (keep: (id: string) => void) => se(s => {
   keep(t.id); s.deleteTask(t.id);
 });
 
-// ── 7. PR 12e: (c) toetst de identiteit van de weesrij en van de baselinekop (knownbugs 1706 en 1746) ──
-// De tegenproeven van de reviews van #960 en #962, op de echte uitvoer van een gewone opslag, als nagebootste fout van de
-// writer. Tot PR 12e liet (c) ze alle vier door: een sleutel van `TaskGuids` zonder levende taak telde niet mee (de weesregel),
-// en van een baselinekop telde de GlobalId niet. Nu krijgt een weesrij in de herlezing de GlobalId van het domein
-// (`ownOutputProblem`), telt `TaskGuids` helemaal mee, en staat de kop met zijn GlobalId in de boomvorm (`ownGroupTrees`).
 {
   const cat = await savedCatalog(SOURCES.eigen);
   // 1706: een ongetypeerde taak uit de baselines wissen (de proef van de review van #960).
@@ -751,11 +698,6 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
   }
 }
 
-// ── 9. Stap 5 deel 1 (was knownbug 1707): een eigen groep met een vreemd lid, op de echte uitvoer ──
-// Valt het laatste eigen lid weg, dan zet de merge een pset met alleen het vreemde lid neer, met de GlobalIds van de bron.
-// (c) toetst die pset niet (uitsluitend vreemde leden is geen groep); controle 1 (`validateMergeOutput`: vreemd deel en
-// lidmaatschap) moet een fout erin vangen. Per tegenproef: zonder (c) en met (c). En een groep met een vreemd lid valt nu
-// onder de toets: een fout van de writer in de eigen leden moet (c) vangen.
 {
   const b = await base('vreemd lid in OPS_Baselines: baseline erbij', withForeignMember(SOURCES.eigen, PSET.Baselines), se(s => s.saveBaseline('Met vreemd lid, tegenproef')));
   await counterProof(b, 'vreemd lid in OPS_Baselines: TaskGuids één GUID anders', alterJson('TaskGuids', v => { v[Object.keys(v)[0]] = '0000000000000000000000'; }), true);
@@ -797,23 +739,12 @@ function hasKey(x: unknown, key: string, seen = new Set<object>()): boolean {
     for (const [what, m] of proofs) {
       const withoutC = await verdict(m, b.input, b.source), withC = await verdict(m, b.input, b.source, b.own);
       console.log(`TEGENPROEF vreemd lid in ${label}: ${what}: zonder (c) ${withoutC}; met (c) ${withC} (${lastDetail})`);
-      // Een andere GlobalId op die pset of zijn relatie toetst geen controle (knownbug 1952): controle 1 kijkt naar object en
-      // psetnaam, (c) niet naar een pset met alleen vreemde leden. De echte uitvoer houdt de GlobalIds van de bron
-      // (`onlyForeignMember` in `check-ifc-foreign-eigen-toets.ts`); dit legt de grens vast.
-      if (what.includes('GlobalId')) ok(`tegenproef vreemd lid in ${label}: ${what}: laat door (bekend, knownbug 1952)`, withC === 'laat door', `${withC}: ${lastDetail}`);
+      if (what.includes('GlobalId')) ok(`tegenproef vreemd lid in ${label}: ${what}: laat door (bekend)`, withC === 'laat door', `${withC}: ${lastDetail}`);
       else ok(`tegenproef vreemd lid in ${label}: ${what}: geweigerd door controle 1`, withC === 'uitvoer-controle' && /vreemd lid #95000/.test(lastDetail), `${withC}: ${lastDetail}`);
     }
   }
 }
 
-// ── 10. Stap 5, PR A: (c) per slot op de echte uitvoer (knownbugs 1953 en 1747) ──
-// De gevallen van blok 9 in `check-ifc-foreign-eigen-toets.ts`: een slot van een ander programma dat (b) terugzet, dan de
-// gewone handeling. Per tegenproef op de echte uitvoer: wat de verliescontrole zelf zegt (`lossProbe` met de toets, en O0 in
-// de vorm van de writer, zodat (b) het slot terugzet zoals bij opslaan), en de uitvoercontrole zonder en met (c), met de
-// slots zoals de opslag ze aan (c) gaf. `alleen (c)`: de verliescontrole en de uitvoercontrole zonder (c) laten hem door en
-// (c) vangt hem (een groep zonder slot van (b), die de toets draagt). In een groep met zo'n slot vangt de verliescontrole een
-// fout in de rest van de groep ook (`ook (c)`). Het teruggezette slot zelf toetst (c) apart: daar schrijft de writer niet uit
-// het domein, dus eist (c) op die regel precies de bronwaarde (vóór PR A sloeg (c) daarvoor de hele groep over).
 {
   const eigen = SOURCES.eigen;
   const single = await savedCatalog(eigen, false), cat = await savedCatalog(eigen);

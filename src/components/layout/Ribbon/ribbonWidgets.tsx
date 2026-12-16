@@ -42,6 +42,7 @@ import {
 } from '@/components/viewControls/barColorFieldOptions';
 import { buildImportLabels } from '@/i18n/importLabels';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
+import { scheduleFailedNotice } from '@/state/scheduleErrorNotice';
 import { builtinLayouts } from '@/components/viewControls/builtinLayouts';
 import { layoutIcon } from '@/components/viewControls/layoutIcons';
 import { LevelListEditor } from '@/components/viewControls/LevelListEditor';
@@ -743,7 +744,10 @@ export function ExportDropdown() {
           overflow="wrap"
           onClick={() => {
             void exportAs(f.format).then(result => {
-              if (!result.ok) notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon) });
+              if (result.ok) return;
+              const scheduleFailed = result.stage === 'schedule' ? scheduleFailedNotice(result) : null;
+              if (scheduleFailed) notify({ ...scheduleFailed, replaceOnDedupe: true });
+              else notify({ severity: 'error', messageKey: 'notifications.exportFailed', detail: scheduleErrorText(result, tCommon), dedupeKey: 'export-failed' });
             });
             close();
           }}
