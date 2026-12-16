@@ -305,6 +305,7 @@ export function enableExtension(
   storage: ExtensionStorage = indexedDbExtensionStorage,
   onLoadTimeoutMs: number = EXTENSION_ONLOAD_TIMEOUT_MS,
 ): Promise<void> {
+  pendingDisables.delete(id);
   return activateExtension(id, storage, onLoadTimeoutMs, 'enable');
 }
 
@@ -465,10 +466,12 @@ export async function readStoredExtension(
 
 export interface ReplaceOptions {
   automatic?: boolean;
+  manualUpdateRequested?: boolean;
   previous: ReadyStoredExtension | null;
   keepPreviousOnLoadFailure: boolean;
 }
 
+const pendingDisables = new Map<string, Promise<void>>();
 const pendingChanges = new Map<string, Promise<void>>();
 
 const statusWrites = new Map<string, Promise<void>>();
@@ -534,7 +537,7 @@ export async function replaceStoredExtension(
       ...(updating && !enabled ? { fallback: fallbackPackage(previous) ?? storableExtension(previous, false) } : {}),
     };
     const wasActive = activePlugins.has(id);
-    if (opts.automatic) {
+    if (opts.automatic && !opts.manualUpdateRequested) {
       if (getGuideView()?.extensionId === id) return false;
       await duringGuideUnload(id, () => unloadActivePlugin(id));
     } else {
@@ -568,7 +571,13 @@ export function disableExtension(
   id: string,
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<void> {
-  return withExtensionChange(id, () => disableDuringChange(id, storage));
+  const pending = pendingDisables.get(id);
+  if (pending) return pending;
+  const disabling = withExtensionChange(id, () => disableDuringChange(id, storage)).finally(() => {
+    if (pendingDisables.get(id) === disabling) pendingDisables.delete(id);
+  });
+  pendingDisables.set(id, disabling);
+  return disabling;
 }
 
 export async function disableDuringChange(

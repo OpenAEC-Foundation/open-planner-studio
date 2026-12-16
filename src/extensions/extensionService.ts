@@ -90,7 +90,8 @@ export interface InstallOptions {
   verification?: ConsentVerification;
   assumeConsent?: boolean;
   update?: boolean;
-  automatic?: boolean;
+  readonly automatic?: boolean;
+  manualUpdateRequested?: boolean;
   officialCatalog?: boolean;
 }
 
@@ -192,7 +193,7 @@ export async function installFromCatalog(
   const pending = catalogInstallsInFlight.get(entry.id);
   if (pending) {
     if (pending.options.automatic && intent === 'update' && pending.version === entry.version && pending.sha256 === entry.sha256) {
-      pending.options.automatic = false;
+      pending.options.manualUpdateRequested = true;
       return pending.result;
     }
     return 'failed';
@@ -400,7 +401,7 @@ export async function installFromZipBlob(
     if (opts.automatic) {
       if (!opts.officialCatalog || opts.verification !== 'checksum' || !previous) return 'failed';
       if (!await isCatalogInstallation(previous, sha256Hex)) return 'failed';
-      if (opts.automatic && (useAppStore.getState().ui.pendingExtensionConsent || getGuideView()?.extensionId === manifest.id)) return 'declined';
+      if (!opts.manualUpdateRequested && (useAppStore.getState().ui.pendingExtensionConsent || getGuideView()?.extensionId === manifest.id)) return 'declined';
     }
     if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
@@ -411,7 +412,12 @@ export async function installFromZipBlob(
       mainCode,
       enabled: true,
       ...(hasAssets ? { assets } : {}),
-    }, { previous, keepPreviousOnLoadFailure: opts.update === true, get automatic() { return opts.automatic; } }, storage);
+    }, {
+      previous,
+      keepPreviousOnLoadFailure: opts.update === true,
+      automatic: opts.automatic,
+      get manualUpdateRequested() { return opts.manualUpdateRequested; },
+    }, storage);
 
     return replaced ? 'installed' : 'failed';
   } catch (err) {
