@@ -167,13 +167,25 @@ export function createBackupService(deps: BackupDeps): BackupService {
 
   async function prune(fs: BackupFs, dir: string, keepYearly: boolean, now: number): Promise<boolean> {
     const entries = await fs.readDir(dir);
-    const doomed = backupsToRemove(entries.filter(e => !e.isDirectory).map(e => e.name), now, keepYearly, writtenThisSession);
-    let remaining = entries.length;
-    for (const name of doomed) {
-      const path = await fs.join(dir, name);
+    const files = entries.filter(e => !e.isDirectory).map(e => e.name);
+    const expired = (names: string[]) => backupsToRemove(names, now, keepYearly, writtenThisSession);
+    if (!expired(files).length) return entries.length > 0;
+    const intact = async (name: string) => {
       const tag = name.match(TS_SUFFIX)?.[6];
-      if (tag && (!fs.readFile || await ifcxTag(await fs.readFile(path)) !== tag)) continue;
-      await fs.remove(path);
+      if (!tag) return true;
+      if (!fs.readFile) return false;
+      try {
+        return await ifcxTag(await fs.readFile(await fs.join(dir, name))) === tag;
+      } catch {
+        return false;
+      }
+    };
+    const backups: string[] = [];
+    for (const name of files) if (await intact(name)) backups.push(name);
+    let remaining = entries.length;
+    for (const name of expired(backups)) {
+      if (!await intact(name)) continue;
+      await fs.remove(await fs.join(dir, name));
       remaining--;
     }
     return remaining > 0;

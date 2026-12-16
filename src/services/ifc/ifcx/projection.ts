@@ -117,7 +117,8 @@ function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalI
   const sourceIds = new Map<string, string>();
   const byId = new Map<string, string>();
   if (sources) {
-    const reserved = new Set(Object.values(input.ifcGlobalIds ?? {}).filter(id => !hasOwn(sources, id)).map(pathOfGlobalId));
+    const projectId = globalIdOf('proj', input.project.id);
+    const reserved = new Set(Object.values(input.ifcGlobalIds ?? {}).filter(id => id !== projectId && !hasOwn(sources, id)).map(pathOfGlobalId));
     const entries = Object.entries(sources).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
     for (const [guid, path] of entries) {
       if (reserved.has(path) || sourceIds.has(path)) continue;

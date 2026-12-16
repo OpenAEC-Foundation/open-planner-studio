@@ -1,4 +1,4 @@
-import { promises as fsp } from 'node:fs';
+import { constants, promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { writeViaTemp } from '@/services/fileAccess/atomicWrite';
@@ -29,7 +29,13 @@ export function createNodeBackupFs(dataDir: string): BackupFs {
       {
         writeTextFile: (file, text) => fsp.writeFile(file, text, { encoding: 'utf8', flag: 'wx' }),
         rename: async (from, to) => {
-          await fsp.link(from, to);
+          try {
+            await fsp.link(from, to);
+          } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code !== 'EOPNOTSUPP' && code !== 'ENOTSUP' && code !== 'EPERM' && code !== 'ENOSYS' && code !== 'EXDEV') throw error;
+            await fsp.copyFile(from, to, constants.COPYFILE_EXCL);
+          }
           await fsp.unlink(from);
         },
         remove: (file) => fsp.unlink(file),
