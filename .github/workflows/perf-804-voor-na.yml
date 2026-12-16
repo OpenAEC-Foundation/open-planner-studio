@@ -25,6 +25,10 @@ on:
         description: Fasen met een heap-samplingprofiel (recoveryOffer, recoveryRestore), leeg is geen profiel
         type: string
         default: ''
+      gc:
+        description: GC-trace van herstelvraag tot hersteld (1 = aan)
+        type: string
+        default: ''
       sourcemap:
         description: Bouw met verborgen sourcemaps en bewaar ze (1 = aan)
         type: string
@@ -51,6 +55,7 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=6144
       OPS_MEET_CPU_PROFILE: ${{ inputs.profile }}
       OPS_MEET_HEAP_PROFILE: ${{ inputs.heap }}
+      OPS_MEET_GC_TRACE: ${{ inputs.gc }}
       OPS_MEET_TRACE: ${{ inputs.trace }}
     steps:
       - uses: actions/checkout@v5

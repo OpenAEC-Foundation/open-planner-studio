@@ -684,6 +684,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         writeFileSync(heapFile(phase), JSON.stringify({ ...profile, opsUsage: usage }));
       };
       if (heapCdp && heapPhases.includes('recoveryOffer')) await heapSample(true);
+      const gcCdp = process.env.OPS_MEET_GC_TRACE ? await page.context().browser().newBrowserCDPSession() : null;
+      if (gcCdp) await gcCdp.send('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'v8', 'disabled-by-default-v8.gc', 'blink.user_timing', '__metadata'], recordMode: 'recordContinuously' }, transferMode: 'ReturnAsStream' });
       await page.reload({ waitUntil: 'commit' });
       await page.waitForFunction(() => window.__nm && window.__OPS__ !== undefined, null, { timeout: 60_000 });
       const shown = await until('recoveryDialog', {}, 120_000);
@@ -699,6 +701,14 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         }
         await arm('loaded', { tasks: dataset.tasks });
         if (heapCdp && heapPhases.includes('recoveryOffer')) await heapStop('recoveryOffer');
+        if (heapCdp && heapPhases.includes('liveBeforeClick')) {
+          const before = await heapCdp.send('Runtime.getHeapUsage');
+          await heapCdp.send('HeapProfiler.collectGarbage');
+          const after = await heapCdp.send('Runtime.getHeapUsage');
+          log(`  LEVEND voor klik: ${(before.usedSize / 2 ** 20).toFixed(1)} MB gebruikt, ${(after.usedSize / 2 ** 20).toFixed(1)} MB na GC`);
+          writeFileSync(heapFile('liveBeforeClick').replace('.heapprofile', '.json'), JSON.stringify({ before, after }));
+        }
+        if (gcCdp) await ev(() => performance.mark('ops:click'));
         if (heapCdp && heapPhases.includes('recoveryRestore')) await heapSample(false);
         const restoreCdp = (process.env.OPS_MEET_CPU_PROFILE ?? '').split(',').includes('recoveryRestore') ? await page.context().newCDPSession(page) : null;
         if (restoreCdp) {
@@ -720,6 +730,28 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         }
         if (heapCdp && heapPhases.includes('recoveryRestore')) await heapStop('recoveryRestore');
         if (heapCdp) await heapCdp.detach();
+        if (gcCdp) {
+          await ev(() => performance.mark('ops:restored'));
+          const doneTrace = new Promise(res => gcCdp.once('Tracing.tracingComplete', res));
+          await gcCdp.send('Tracing.end');
+          const { stream } = await doneTrace;
+          let text = '';
+          for (;;) {
+            const chunk = await gcCdp.send('IO.read', { handle: stream, size: 1 << 22 });
+            text += chunk.base64Encoded ? Buffer.from(chunk.data, 'base64').toString() : chunk.data;
+            if (chunk.eof) break;
+          }
+          await gcCdp.detach();
+          const parsed = JSON.parse(text);
+          const events = Array.isArray(parsed) ? parsed : parsed.traceEvents;
+          const click = events.find(e => e.name === 'ops:click');
+          const th = click ? `${click.pid}:${click.tid}` : null;
+          const gc = events.filter(e => `${e.pid}:${e.tid}` === th && e.ph === 'X' && /GC|Scavenge|MarkCompact|Sweep/i.test(e.name) && (e.dur ?? 0) >= 100)
+            .map(e => ({ name: e.name, cat: e.cat, t: Math.round((e.ts - click.ts) / 100) / 10, ms: Math.round(e.dur / 100) / 10,
+              before: e.args?.usedHeapSizeBefore, after: e.args?.usedHeapSizeAfter, type: e.args?.type ?? e.args?.data?.type }));
+          writeFileSync(heapFile('gc').replace('.heapprofile', '.json'), JSON.stringify(gc));
+          log(`  GC t.o.v. klik: ${JSON.stringify(gc.filter(g => /^(MajorGC|MinorGC|V8.GCFinalizeMC|V8.GCScavenger|V8.GCIncrementalMarkingStart|V8.GCMinorMS)$/.test(g.name)))}`);
+        }
         if (!done) fail('recoveryRestore', 'time-out');
         else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
