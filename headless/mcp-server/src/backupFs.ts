@@ -1,8 +1,9 @@
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { writeViaTemp } from '@/services/fileAccess/atomicWrite';
 import os from 'node:os';
 import type { BackupFs } from '@/services/mcp/backupService';
-import { writeViaTemp } from '@/services/fileAccess/atomicWrite';
 
 export function defaultDataDir(
   env: NodeJS.ProcessEnv = process.env,
@@ -27,13 +28,17 @@ export function createNodeBackupFs(dataDir: string): BackupFs {
     writeTextFile: (p, content) => writeViaTemp(
       {
         writeTextFile: (file, text) => fsp.writeFile(file, text, { encoding: 'utf8', flag: 'wx' }),
-        rename: (from, to) => fsp.rename(from, to),
+        rename: async (from, to) => {
+          await fsp.link(from, to);
+          await fsp.unlink(from);
+        },
         remove: (file) => fsp.unlink(file),
       },
       p,
-      `${p}.${process.pid}.tmp`,
+      path.join(path.dirname(p), `.ops-${randomUUID()}.tmp`),
       content,
     ),
+    readFile: p => fsp.readFile(p),
     readDir: async (dir) => (await fsp.readdir(dir, { withFileTypes: true }))
       .map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory() })),
     remove: async (p) => {

@@ -131,7 +131,7 @@ export const STEP_WRITER_INPUT_NOT_CARRIED: readonly ModelKey[] = ALL_MODEL_KEYS
 export const OWN_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = new Map([
   ...NODES.flatMap(node => node.attributes.map(attribute => [attribute.name, objectOf(membersOf(attribute.fields))] as const)),
   [ATTRIBUTE.modelSource, MODEL_SOURCE_VALUE],
-  [ATTRIBUTE.sourceIdentity, objectOf({ globalId: { value: NON_EMPTY_TEXT } })],
+  [ATTRIBUTE.sourceIdentity, objectOf({ globalId: { value: NON_EMPTY_TEXT }, sourcePath: { value: NON_EMPTY_TEXT, optional: true } })],
   [ATTRIBUTE.links, LINKS_VALUE],
 ]);
 

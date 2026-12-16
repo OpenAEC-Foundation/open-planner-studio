@@ -512,6 +512,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   reconstructResourceIds(tasks, assignments);
   const usedGlobalIds = new Set([header.projectGlobalId]);
   const globalIdAt = new Map<string, string>();
+  const sourcePaths = new Map<string, string>();
   for (const { path, attributes } of nodes) {
     const identity = attributes.get(ATTRIBUTE.sourceIdentity);
     if (identity && (!modelSource || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
@@ -522,6 +523,8 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
       : globalIdOfPath(path)!);
     usedGlobalIds.add(guid);
     globalIdAt.set(path, guid);
+    const sourcePath = identity?.sourcePath ?? path;
+    if (sourcePath !== pathOfGlobalId(guid)) sourcePaths.set(guid, sourcePath);
   }
   const ifcGlobalIds: Record<string, string> = {
     [ifcObjectSeed('proj', project.id)]: header.projectGlobalId,
@@ -534,7 +537,6 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   for (const target of resourceTargets) ifcGlobalIds[ifcObjectSeed('res', target.resource.id)] = globalIdAt.get(target.path)!;
   for (const target of assignmentTargets) ifcGlobalIds[ifcObjectSeed('asgn', target.assignment.id)] = globalIdAt.get(target.path)!;
   for (const target of baselineTargets) ifcGlobalIds[ifcObjectSeed('bl', target.baseline.id)] = globalIdAt.get(target.path)!;
-  const sourcePaths = Object.fromEntries([...globalIdAt].filter(([path, guid]) => path !== pathOfGlobalId(guid)).map(([path, guid]) => [guid, path]));
 
   const recordedFields: NonNullable<ImportResult['recordedFields']> = Object.create(null);
   for (const target of taskTargets) recordedFields[target.task.id] = recordedFieldsOf(target.task, target.unrecorded);
@@ -543,7 +545,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
     ...(modelSource !== undefined ? { modelSource } : {}),
-    ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
+    ...(sourcePaths.size ? { sourcePaths: Object.fromEntries(sourcePaths) } : {}),
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
     ...(elementLinks.size ? { elementLinks } : {}),
     ...(documentTarget.timeModel !== undefined ? { timeModel: documentTarget.timeModel } : {}),

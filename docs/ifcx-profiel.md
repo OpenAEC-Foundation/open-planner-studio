@@ -318,8 +318,11 @@ geven. Zo kunnen twee taakpaden met en zonder beginslash naar dezelfde UUID leid
 taak moet de tweede haar eigen GlobalId houden. Ook een extern pad zoals `t-0061` kan op een gecodeerde tekst lijken.
 
 Alleen in die gevallen schrijft de app op het betrokken pad het extra attribuut `openaec::ops::sourceIdentity`
-met als enige veld `globalId` (verplichte, niet-lege tekst). De lezer telt deze waarde mee bij het toekennen van
-de volgende GlobalIds. De gewone regels voor unieke GlobalIds en de controle op de eigen schrijfvorm blijven gelden.
+met het verplichte veld `globalId` (niet-lege tekst). Een bronpad kan bij meerdere objecten horen, bijvoorbeeld
+een kalender en een taak. De eigen planning gebruikt voor elk object een apart pad. Waar dat afwijkt van het
+bronpad, bewaart `sourceIdentity` ook `sourcePath` (niet-lege tekst). Verwijzingen binnen de planning gebruiken
+de aparte paden. De importeur van bestanden van andere programma’s reserveert de opgegeven GlobalIds voordat
+hij de overige afleidt. De gewone regels voor unieke GlobalIds en de controle op de eigen schrijfvorm blijven gelden.
 De schrijver kiest dan `1.10.0`. Oudere lezers melden `newer-profile`.
 
 Anders kiest de schrijver `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de

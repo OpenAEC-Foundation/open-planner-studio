@@ -34,6 +34,7 @@ function makeFakeFs(opts?: { failWrite?: boolean }) {
       if (opts?.failWrite) throw new Error('schijf vol (fake)');
       files.set(p, c);
     },
+    readFile: async p => new TextEncoder().encode(files.get(p)!),
     readDir: async (dir: string) => {
       const prefix = dir + SEP;
       const entries = new Map<string, boolean>();
@@ -204,11 +205,14 @@ test('de backups van de lopende sessie blijven altijd staan, ook boven de weekgr
 test('een opgeslagen document deelt zijn backupmap over sessies heen; eerdere sessies worden uitgedund', async () => {
   const { fs, files } = makeFakeFs();
   const filePath = '/home/jan/projecten/Kantoor Zuidas.ifc';
+  const model = `/appdata/ai-backups/${backupBucket('doc', filePath)}/Model-2026-01-05T00-00-00-000Z.ifcx`;
+  files.set(model, 'Gebouw');
   for (let session = 0; session < 25; session++) {
     const docId = `doc-sessie-${session}`;
     const deps: BackupDeps = {
       getFs: async () => fs,
-      getDoc: () => ({ ifc: `IFC:${session}`, projectName: 'Kantoor', filePath }),
+      getDoc: () => session % 2 === 0 ? { ifcx: `IFCX:${session}`, projectName: 'Kantoor', filePath }
+        : { ifc: `IFC:${session}`, projectName: 'Kantoor', filePath },
       autoBackupEnabled: async () => true,
       now: (() => { let t = NOW - (25 - session) * 3600_000; return () => t++; })(),
       activeDocId: () => docId,
@@ -217,9 +221,10 @@ test('een opgeslagen document deelt zijn backupmap over sessies heen; eerdere se
   }
   const dirs = new Set([...files.keys()].map((p) => p.split('/').slice(0, -1).join('/')));
   assertEq(dirs.size, 1, `één map voor het bestand, kreeg ${[...dirs].join(', ')}`);
-  assertEq(files.size, 20, 'binnen een week blijven er over de sessies heen 20 over');
-  assert([...files.values()].includes('IFC:24'), 'de nieuwste sessie staat er nog');
-  assert(![...files.values()].includes('IFC:0'), 'de oudste sessie is weg');
+  assertEq(files.get(model), 'Gebouw', 'een los IFCX-model met een datum in de naam blijft staan');
+  assertEq(files.size, 21, 'binnen een week blijven naast het model 20 backups over');
+  assert([...files.values()].includes('IFCX:24'), 'de nieuwste sessie staat er nog');
+  assert(![...files.values()].includes('IFCX:0'), 'de oudste sessie is weg');
   const dir = [...dirs][0];
   assert(dir.includes('file-Kantoor Zuidas-'), `leesbare mapnaam, kreeg ${dir}`);
   assert(backupBucket('a', '/x/Plan.ifc') !== backupBucket('a', '/y/Plan.ifc'), 'gelijke naam, andere map ⇒ andere emmer');

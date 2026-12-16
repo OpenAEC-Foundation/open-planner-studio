@@ -404,8 +404,10 @@ wijzigende tool uit de registry op elk bestand in stand 3 en controleert dat er 
 nieuw bestand staat dat met `ISO-10303-21` begint.
 
 **MCP-backups.** Vóór de eerste wijziging per document schrijft de server een backup in IFC of IFCX naar
-`<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app. De
-agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
+`<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app.
+Een IFCX-backup heeft na de tijdstempel de uitgang `.ops-<hash>.ifcx`. De hash bestaat uit de eerste 32
+hexadecimale tekens van de SHA-256 van de backup. Bij het opruimen blijven IFCX-bestanden zonder dat kenmerk
+en bestanden waarvan de inhoud inmiddels afwijkt staan. De agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
 *Gegevens van een ander programma*).
 
 ## Tool-inventaris

@@ -53,8 +53,8 @@ const fixturesDir = join(root, 'tests/fixtures/ifcx/eigen');
 const linkedFixture = () => readFileSync(join(fixturesDir, 'planning-met-model.ifcx'), 'utf8');
 function linkedWithSourcePath(): string {
   const plan = readIfcx(encode(linkedFixture()));
-  const guid = plan.ifcGlobalIds![ifcObjectSeed('task', plan.tasks[0].id)];
-  return writeIfcx({ ...plan, sourcePaths: { [guid]: 't-0061' } }, CLOCK);
+  const sourcePaths = Object.fromEntries(plan.tasks.slice(0, 2).map(task => [plan.ifcGlobalIds![ifcObjectSeed('task', task.id)], 't-0061']));
+  return writeIfcx({ ...plan, sourcePaths }, CLOCK);
 }
 
 let passed = 0, failed = 0;

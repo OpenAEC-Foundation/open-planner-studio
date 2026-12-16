@@ -29,6 +29,20 @@ export class PlanningIdentities {
   readonly globalIds: Record<string, string> = {};
   private readonly ids = byKind();
   private readonly usedGlobalIds = new Set<string>();
+  private readonly explicit = new Map<string, { globalId: string; sourcePath?: string }>();
+
+  constructor(nodes: readonly SourceNode[]) {
+    for (const { path, attributes } of nodes) {
+      const identity = attributes.get(ATTRIBUTE.sourceIdentity);
+      if (!identity) continue;
+      const globalId = identity.globalId as string;
+      if (this.usedGlobalIds.has(globalId)) {
+        invalidField({ path, attribute: ATTRIBUTE.sourceIdentity, field: 'globalId' }, 'Deze GlobalId is al in gebruik');
+      }
+      this.explicit.set(path, { globalId, sourcePath: identity.sourcePath as string | undefined });
+      this.usedGlobalIds.add(globalId);
+    }
+  }
 
   add(kind: NodeKind, path: string, preferred?: string): string {
     const previous = this.ids[kind].get(path);
@@ -37,11 +51,13 @@ export class PlanningIdentities {
     const base = preferred ?? uuid;
     let id = base;
     for (let duplicate = 2; this.paths[kind].has(id); duplicate++) id = `${base}-dup-${duplicate}`;
-    const guid = availablePathGlobalId(path, kind, this.usedGlobalIds, uuidToCompactGlobalId(uuid));
+    const explicit = this.explicit.get(path);
+    this.explicit.delete(path);
+    const guid = explicit?.globalId ?? availablePathGlobalId(path, kind, this.usedGlobalIds, uuidToCompactGlobalId(uuid));
     this.usedGlobalIds.add(guid);
     this.globalIds[ifcObjectSeed(objectKinds[kind], id)] = guid;
     this.ids[kind].set(path, id);
-    this.paths[kind].set(id, path);
+    this.paths[kind].set(id, explicit?.sourcePath ?? path);
     return id;
   }
 

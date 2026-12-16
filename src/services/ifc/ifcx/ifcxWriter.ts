@@ -3,6 +3,7 @@ import { hasOwn } from '@/utils/guards';
 import { ifcObjectSeed, plainWriteLiteralCalendarIds, survivingUnreadableJson, type WriteIFCInput } from '../ifcWriter';
 import { baselineStart } from '@/types/baseline';
 import { intendedGlobalIds } from './identity';
+import { ATTRIBUTE } from './profile';
 import { unsupportedContent } from './unsupportedContent';
 import { STEP_WRITER_INPUT_NOT_CARRIED } from './nodes';
 import { IfcxWriteRefusedError } from './ifcxErrors';
@@ -33,6 +34,9 @@ function fileFrom(given: Given, planning: CanonicalPlanning): CanonicalPlanning 
     hasOwn(sourcePaths, guid) ? [[guid, sourcePaths[guid]] as const] : []) : [];
   if (paths.length && !given.modelSource) {
     throw new IfcxWriteRefusedError('inconsistent', 'Bronpaden vereisen een bronverwijzing', ['sourcePaths']);
+  }
+  if (paths.some(([, path]) => typeof path !== 'string' || path.length === 0)) {
+    throw new IfcxWriteRefusedError('invalid', 'Een bronpad moet niet-lege tekst zijn', [`${ATTRIBUTE.sourceIdentity}.sourcePath`]);
   }
   const baselineStarts = Object.fromEntries((planning.baselines ?? []).flatMap(baseline => {
     const start = given.baselineStarts?.[baseline.id];

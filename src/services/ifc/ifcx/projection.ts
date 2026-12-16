@@ -40,7 +40,7 @@ type PlanningAttribute = Exclude<IfcxAttributeName, typeof ATTRIBUTE.links | typ
 export type IfcxAttributes = Partial<Record<PlanningAttribute, Record<string, unknown>>> & {
   [ATTRIBUTE.links]?: readonly IfcxSchedulesLink[];
   [ATTRIBUTE.modelSource]?: IfcxModelSource;
-  [ATTRIBUTE.sourceIdentity]?: { readonly globalId: string };
+  [ATTRIBUTE.sourceIdentity]?: { readonly globalId: string; readonly sourcePath?: string };
 };
 
 export interface IfcxEntry {
@@ -112,15 +112,36 @@ function pathsById<T extends { readonly id: string }>(items: readonly T[], pathO
   return out;
 }
 
-function pathsOf(input: IfcxModelReferences, globalIdOf: GlobalIdOfObject): GlobalIdOfObject {
-  return (kind, id) => {
+function pathsOf(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalIdOfObject) {
+  const sources = input.sourcePaths;
+  const sourceIds = new Map<string, string>();
+  const byId = new Map<string, string>();
+  if (sources) {
+    const reserved = new Set(Object.values(input.ifcGlobalIds ?? {}).filter(id => !hasOwn(sources, id)).map(pathOfGlobalId));
+    const entries = Object.entries(sources).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    for (const [guid, path] of entries) {
+      if (reserved.has(path) || sourceIds.has(path)) continue;
+      byId.set(guid, path);
+      sourceIds.set(path, guid);
+    }
+    for (const [guid] of entries) {
+      if (byId.has(guid)) continue;
+      const base = pathOfGlobalId(guid);
+      let path = base;
+      for (let n = 2; reserved.has(path) || sourceIds.has(path); n++) path = `${base}-${n}`;
+      byId.set(guid, path);
+      sourceIds.set(path, guid);
+    }
+  }
+  const pathOf: GlobalIdOfObject = (kind, id) => {
     const guid = globalIdOf(kind, id);
-    return input.sourcePaths && hasOwn(input.sourcePaths, guid) ? input.sourcePaths[guid] : pathOfGlobalId(guid);
+    return byId.get(guid) ?? pathOfGlobalId(guid);
   };
+  return { pathOf, sourceIds };
 }
 
 export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, writtenAt: Date, globalIdOf: GlobalIdOfObject): IfcxDocument {
-  const pathOf = pathsOf(input, globalIdOf);
+  const { pathOf, sourceIds } = pathsOf(input, globalIdOf);
   const { project, modelSource, elementLinks } = input;
   const projectPath = pathOf('proj', project.id);
   const workplanPath = pathOf('wp', project.id);
@@ -184,14 +205,14 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     [ATTRIBUTE.document, writeFields(DOCUMENT_FIELDS, documentSource)],
   ]);
   if (modelSource) workplanAttributes[ATTRIBUTE.modelSource] = { fileName: modelSource.fileName, sha256: modelSource.sha256 };
-  const sourceIds = modelSource && input.sourcePaths
-    ? new Map(Object.entries(input.sourcePaths).map(([guid, path]) => [path, guid])) : undefined;
   const usedIds = new Set([globalIdOf('proj', project.id)]);
   function add(kind: NodeKind, path: string, attributes: IfcxAttributes): void {
-    if (sourceIds) {
+    if (modelSource && input.sourcePaths) {
       const globalId = sourceIds.get(path) ?? globalIdOfPath(path)!;
-      if (availablePathGlobalId(path, kind, usedIds) !== globalId) {
-        attributes[ATTRIBUTE.sourceIdentity] = { globalId };
+      const sourcePath = hasOwn(input.sourcePaths, globalId) ? input.sourcePaths[globalId] : undefined;
+      const moved = sourcePath !== undefined && path !== sourcePath;
+      if (moved || availablePathGlobalId(path, kind, usedIds) !== globalId) {
+        attributes[ATTRIBUTE.sourceIdentity] = moved ? { globalId, sourcePath } : { globalId };
         workplanAttributes[ATTRIBUTE.document]!.formatVersion = SOURCE_IDENTITY_PROFILE_VERSION;
       }
       usedIds.add(globalId);
@@ -288,7 +309,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
 }
 
 export function objectLabels(input: PlanningModel & IfcxModelReferences, globalIdOf: GlobalIdOfObject): Map<string, string> {
-  const pathOf = pathsOf(input, globalIdOf);
+  const { pathOf } = pathsOf(input, globalIdOf);
   const labels = new Map<string, string>([
     [pathOf('wp', input.project.id), 'het werkplan'],
     [pathOf('ws', input.project.id), 'het werkschema'],

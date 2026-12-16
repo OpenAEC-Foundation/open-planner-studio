@@ -1,10 +1,10 @@
 import type { EnsureBackupFn, McpToolDef } from './contracts';
 import type { AppStoreContext } from '@/state/appStoreFactory';
-import type { DocumentFileFormat } from '@/state/documentContractTypes';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { foreignSourceBackupRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { DEFAULT_PROJECT_FILE_BASE } from '@/utils/documents';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { untilSourceSettled } from '@/state/documentSource';
 
 export const BACKUP_ROOT = 'ai-backups';
@@ -23,6 +23,7 @@ export interface BackupFs {
   join(...parts: string[]): Promise<string>;
   mkdir(dir: string): Promise<void>;
   writeTextFile(path: string, content: string): Promise<void>;
+  readFile?(path: string): Promise<Uint8Array>;
   readDir(dir: string): Promise<{ name: string; isDirectory?: boolean }[]>;
   remove(path: string): Promise<void>;
 }
@@ -53,7 +54,7 @@ export function sanitizeProjectName(name: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/g, '')
-    .slice(0, 80);
+    .slice(0, 80).replace(/[\uD800-\uDBFF]$/, '');
   return cleaned.length > 0 ? cleaned : DEFAULT_PROJECT_FILE_BASE;
 }
 
@@ -61,8 +62,14 @@ function stamp(ts: number): string {
   return new Date(ts).toISOString().replace(/[:.]/g, '-');
 }
 
-export function backupFileName(projectName: string, ts: number, format: DocumentFileFormat = 'ifc'): string {
-  return `${sanitizeProjectName(projectName)}-${stamp(ts)}.${format}`;
+const encoder = new TextEncoder();
+const ifcxTag = async (bytes: Uint8Array) => (await precomputeSha256(bytes)).slice(0, 32);
+
+export function backupFileName(projectName: string, ts: number, tag?: string): string {
+  const name = sanitizeProjectName(projectName);
+  const suffix = `-${stamp(ts)}${tag ? '.ops-' + tag + '.ifcx' : '.ifc'}`;
+  const { read } = encoder.encodeInto(name, new Uint8Array(255 - suffix.length));
+  return name.slice(0, read) + suffix;
 }
 
 export function backupBucket(docId: string, filePath: string | null | undefined): string {
@@ -76,7 +83,7 @@ export function backupBucket(docId: string, filePath: string | null | undefined)
   return `file-${sanitizeProjectName(base).slice(0, 40)}-${hash.toString(16).padStart(8, '0')}`;
 }
 
-const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z\.ifcx?$/;
+const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(?:\.ifc|\.ops-([0-9a-f]{32})\.ifcx)$/;
 export function backupTimeOf(fileName: string): number | null {
   const m = fileName.match(TS_SUFFIX);
   if (!m) return null;
@@ -129,6 +136,7 @@ export function createBackupService(deps: BackupDeps): BackupService {
   const duplicateBorn = new Set<string>();
   const writtenThisSession = new Set<string>();
   let sweptOtherBuckets = false;
+  let lastStamp = 0;
 
   async function writeSnapshot(docId: string): Promise<string> {
     const doc = await deps.getDoc(docId);
@@ -138,8 +146,10 @@ export function createBackupService(deps: BackupDeps): BackupService {
     const bucket = backupBucket(docId, doc.filePath);
     const docDir = await fs.join(base, BACKUP_ROOT, bucket);
     await fs.mkdir(docDir);
+    const tag = 'ifcx' in doc ? await ifcxTag(encoder.encode(doc.ifcx)) : undefined;
     const now = deps.now();
-    const name = backupFileName(doc.projectName, now, 'ifcx' in doc ? 'ifcx' : 'ifc');
+    lastStamp = Math.max(lastStamp + 1, now);
+    const name = backupFileName(doc.projectName, lastStamp, tag);
     const path = await fs.join(docDir, name);
     await fs.writeTextFile(path, 'ifcx' in doc ? doc.ifcx : doc.ifc);
     writtenThisSession.add(name);
@@ -157,9 +167,16 @@ export function createBackupService(deps: BackupDeps): BackupService {
 
   async function prune(fs: BackupFs, dir: string, keepYearly: boolean, now: number): Promise<boolean> {
     const entries = await fs.readDir(dir);
-    const doomed = backupsToRemove(entries.map((e) => e.name), now, keepYearly, writtenThisSession);
-    for (const name of doomed) await fs.remove(await fs.join(dir, name));
-    return entries.length > doomed.length;
+    const doomed = backupsToRemove(entries.filter(e => !e.isDirectory).map(e => e.name), now, keepYearly, writtenThisSession);
+    let remaining = entries.length;
+    for (const name of doomed) {
+      const path = await fs.join(dir, name);
+      const tag = name.match(TS_SUFFIX)?.[6];
+      if (tag && (!fs.readFile || await ifcxTag(await fs.readFile(path)) !== tag)) continue;
+      await fs.remove(path);
+      remaining--;
+    }
+    return remaining > 0;
   }
 
   async function sweepOtherBuckets(fs: BackupFs, root: string, current: string, now: number): Promise<void> {
@@ -203,13 +220,14 @@ export function createBackupService(deps: BackupDeps): BackupService {
 }
 
 async function realFs(): Promise<BackupFs> {
-  const { writeTextFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { writeTextFile, readFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
   return {
     appDataDir: () => appDataDir(),
     join: (...parts: string[]) => join(...parts),
     mkdir: async (dir: string) => { await mkdir(dir, { recursive: true }); },
-    writeTextFile: (p: string, c: string) => writeTextFile(p, c),
+    writeTextFile: (p, c) => writeTextFile(p, c, { createNew: true }),
+    readFile: p => readFile(p),
     readDir: async (dir: string) => (await readDir(dir)).map((e) => ({ name: e.name, isDirectory: e.isDirectory })),
     remove: (p: string) => remove(p),
   };
