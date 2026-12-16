@@ -182,7 +182,7 @@ test('build:mcpb bouwt de bundel (exit 0)', () => {
   assertEq(r.status, 0, `build-mcpb exitcode\n${r.stdout}\n${r.stderr}`);
 });
 
-test('de .mcpb is een geldige ZIP met precies de verwachte bestanden', async () => {
+test('de MCP-zip en .mcpb bevatten dezelfde server en licenties', async () => {
   const bytes = readFileSync(join(outDir, `open-planner-studio-${appPkg.version}.mcpb`));
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
   const list = await parseZipEntries(buffer);
@@ -190,6 +190,13 @@ test('de .mcpb is een geldige ZIP met precies de verwachte bestanden', async () 
   assertEq([...entries.keys()].sort(),
     ['LICENSE', 'LICENSE.GPL', 'THIRD-PARTY-NOTICES.md', 'icon.png', 'manifest.json', 'server/headless.mjs', 'server/index.mjs'],
     'inhoud van de bundel');
+  const zip = readFileSync(join(outDir, `open-planner-studio-mcp-${appPkg.version}.zip`));
+  const standalone = await parseZipEntries(zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer);
+  const shared = list.filter(e => e.name !== 'manifest.json' && e.name !== 'icon.png');
+  assertEq(standalone.map(e => e.name).sort(), shared.map(e => e.name).sort(), 'inhoud van de MCP-zip');
+  for (const { name, data } of standalone) {
+    assert(Buffer.from(data).equals(entries.get(name)!), `zelfde bestand in beide bundels: ${name}`);
+  }
   const server = entries.get('server/index.mjs') as Uint8Array;
   assert(server.length < 1024 * 1024, `server/index.mjs is ${server.length} bytes; verwacht onder 1 MB`);
   const headless = new TextDecoder().decode(entries.get('server/headless.mjs'));
@@ -235,7 +242,7 @@ test('manifest.json: de velden waar de bundel op leunt', () => {
 });
 
 test('instellingen: werkmap, een letterlijke manifestvariabele en de dev-slug', () => {
-  assertEq(readBundleConfig({ OPS_MCP_ROOT: ' /p ' }), { root: '/p', devInstance: null, notes: [] }, 'gewone werkmap');
+  assertEq(readBundleConfig({ OPS_MCP_ROOT: '/p ' }), { root: '/p ', devInstance: null, notes: [] }, 'gewone werkmap');
   assertEq(readBundleConfig({ OPS_MCP_ROOT: '${user_config.workdir}' }).root, null, 'niet ingevuld');
   assertEq(readBundleConfig({ OPS_MCP_DEV_INSTANCE: 'wt-a' }).devInstance, 'wt-a', 'dev-slug');
   const bad = readBundleConfig({ OPS_MCP_DEV_INSTANCE: '../x' });

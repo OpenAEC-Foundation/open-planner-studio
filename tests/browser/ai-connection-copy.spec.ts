@@ -64,6 +64,32 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   const dialog = page.locator('[data-ops-ai-connection-dialog]');
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
+  const client = dialog.getByRole('combobox');
+  await expect(dialog.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ })).toBeVisible();
+  await expect(client).toBeHidden();
+  await dialog.locator('summary').click();
+  const template = dialog.locator('details pre');
+  const command = '/home/example/Node 22/bin/node';
+  const bundle = '/home/example/MCP server';
+  const root = '/home/example/Planning "as built"';
+  await dialog.getByPlaceholder('<NODE>').fill(command);
+  await dialog.getByPlaceholder('<MCP_DIR>').fill(bundle);
+  await dialog.getByPlaceholder('<WORK_DIR>').fill(root);
+  const server = { command, args: [`${bundle}/server/index.mjs`], env: { OPS_MCP_ROOT: root } };
+  for (const id of ['stdio', 'cursor', 'windsurf', 'copilot', 'codex', 'claudeCode']) {
+    await client.selectOption(id);
+    const config = await template.innerText();
+    expect(config).toContain(command);
+    if (id === 'codex') expect(config).toContain(`env = { OPS_MCP_ROOT = ${JSON.stringify(root)} }`);
+    else if (id === 'claudeCode') expect(config).toContain('claude mcp add open-planner-studio');
+    else if (id === 'stdio') expect(JSON.parse(config)).toEqual(server);
+    else if (id === 'copilot') expect(JSON.parse(config).servers['open-planner-studio']).toEqual({ type: 'stdio', ...server });
+    else expect(JSON.parse(config).mcpServers['open-planner-studio']).toEqual(server);
+    await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
+  }
+  await client.selectOption('claudeDesktop');
+  await expect(dialog.locator('details')).toContainText('.mcpb');
+  await client.selectOption('http');
   await expect(dialog).toContainText(MASK);
 
   await copyInSection(dialog, /^(Endpoint)$/).click();
@@ -112,14 +138,13 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
     if (compact) await page.keyboard.press('Escape');
   }
 
-  // De setup-prompt (extensie voor Claude, zonder token) staat bovenaan het venster, met dezelfde knop
-  // en tekst als in Help: één bron, het promptblok van het artikel. Uit elkaar gelopen ⇒ deze stap faalt.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ ribbonCompact: false }));
   await page.getByRole('button', { name: /^(Connect|Verbinden)$/ }).click();
   await expect(dialog).toBeVisible();
   const setup = dialog.locator('[data-ops-ai-setup-prompt]');
   const setupText = await setup.locator('[data-help-prompt] pre').textContent();
-  expect(setupText).toContain('Open Planner Studio');
+  expect(setupText).toContain('open-planner-studio-mcp-');
+  expect(setupText).toContain('planner_get_planning_guide');
   expect(setupText).not.toContain(SYNTHETIC_TOKEN);
   await setup.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ }).click();
   await expect(setup.getByRole('status')).toHaveText(/^(Copied|Gekopieerd)\./);

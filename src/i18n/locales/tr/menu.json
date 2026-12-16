@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "Eğitimleri yükle",
     "helpDraft": "taslak",
     "helpCopyPrompt": "İstemi kopyalayın",
-    "helpPromptCopied": "Kopyalandı. Şimdi istemi Claude'a yapıştırın.",
     "helpPromptCopyFailed": "Kopyalanamadı. Aşağıdaki metni seçin ve kendiniz kopyalayın."
   },
   "export": {

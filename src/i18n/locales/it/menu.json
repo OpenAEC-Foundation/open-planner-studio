@@ -435,7 +435,6 @@
     "helpTutorialsInstall": "Installa i tutorial",
     "helpDraft": "bozza",
     "helpCopyPrompt": "Copia prompt",
-    "helpPromptCopied": "Copiato. Incolla ora il prompt in Claude.",
     "helpPromptCopyFailed": "Copiare non è riuscito. Seleziona il testo qui sotto e copialo tu stesso."
   },
   "export": {

@@ -1,6 +1,6 @@
 # Headless MCP-server
 
-De headless MCP-server geeft een MCP-client (Claude Code, Claude Desktop, een agent op een server)
+De headless MCP-server geeft een MCP-client
 dezelfde `planner_*`-tools als de MCP-koppeling in de desktop-app. Hij draait op Node, zonder app,
 zonder browser en zonder Tauri. De client plant dan direct in een IFC-bestand op schijf.
 
@@ -20,7 +20,7 @@ zonder repo, zonder `node_modules` en zonder paden naar de repo. Naast het besta
 De teksten die een tool tijdens het draaien leest (de agentgids en de skills `goed-plannen` en
 `progress-update` voor `planner_get_planning_guide`), zitten in de bundel.
 
-Node 22 of nieuwer. Er wordt niets gepubliceerd (geen npm, geen release-asset).
+Node 22 of nieuwer. Voor de kant-en-klare download, zie de MCP-bundels hieronder.
 
 ## Opties
 
@@ -478,10 +478,16 @@ modules hierboven. `verify:cycles` kijkt ook naar de servercode.
 nu `http.ts`. Er is dus één Node-kopie van het HTTP-contract van de bridge. Wijzigt `mcp_bridge.rs`,
 pas dan `http.ts` mee aan.
 
-## Claude Desktop-bundel
+## MCP-bundels
 
-De bundel voor Claude Desktop (`integrations/claude-desktop/`, issue #730) start deze server zelf, op de
-werkmap uit het installatievenster, als de desktop-app niet draait.
+`npm run build:mcpb` levert twee releasebestanden met dezelfde programma's. Claude Desktop
+installeert de `.mcpb`. Voor een andere lokale MCP-client pak je `open-planner-studio-mcp-<version>.zip`
+uit. Gebruik voor stdio het volledige pad naar `node` als opdracht, één argument met het volledige pad naar `server/index.mjs`
+en de omgevingsvariabele `OPS_MCP_ROOT` met het volledige pad naar je werkmap.
+
+Met een actieve bridge werk je via de app. Zonder bridge start de bundel `server/headless.mjs`
+in je werkmap. Voor uitsluitend bestandswerk kun je dat bestand ook rechtstreeks starten met
+de opties van `server.mjs` hierboven.
 
 ## Tests
 

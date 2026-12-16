@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "Oktatóanyagok telepítése",
     "helpDraft": "vázlat",
     "helpCopyPrompt": "Prompt másolása",
-    "helpPromptCopied": "Másolva. Illessze most be a promptot a Claude-ba.",
     "helpPromptCopyFailed": "Nem sikerült a másolás. Jelölje ki lent a szöveget, és másolja ki maga."
   },
   "export": {

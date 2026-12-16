@@ -437,7 +437,6 @@
     "helpTutorialsInstall": "Zainstaluj samouczki",
     "helpDraft": "szkic",
     "helpCopyPrompt": "Skopiuj prompt",
-    "helpPromptCopied": "Skopiowano. Wklej teraz prompt do Claude.",
     "helpPromptCopyFailed": "Nie udało się skopiować. Zaznacz poniższy tekst i skopiuj go samodzielnie."
   },
   "export": {

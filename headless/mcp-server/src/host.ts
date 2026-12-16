@@ -106,7 +106,7 @@ export async function createHeadlessHost(opts: HostOptions): Promise<HeadlessHos
     withheld: () => (ifcFullWriteBlocked(app.store.getState()) ? BACKUP_WITHHELD : null),
   };
 
-  const buildContext = (): McpContext => createMcpContext(app, createMcpTransactions(app), backup);
+  const buildContext = (): McpContext => createMcpContext(app, createMcpTransactions(app), backup, 'headless');
   const handleMessage: McpMessageHandler = async (body, ctx) =>
     withHeadlessInstructions(body, await handleMcpMessage(body, ctx), root);
 

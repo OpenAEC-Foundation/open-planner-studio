@@ -13,14 +13,13 @@ import {
 import {
   getRegisteredHelpArticles, subscribeRegisteredHelpArticles, type RegisteredHelpArticle,
 } from '@/utils/helpArticleRegistry';
-import { fetchTextAsset } from '@/utils/textAsset';
 import { applyDemoLibraryToShowcaseProject } from '@/state/demoLibraryShowcase';
 import { buildImportLabels } from '@/i18n/importLabels';
 import './HelpPanel.css';
 import { readLocal, removeLocal, writeLocal } from '@/utils/settingsStore';
 import { useStoredSettingRefresh } from '@/hooks/useStoredSettingRefresh';
 import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
-import { HELP_DOCS_LANG_KEY } from '@/utils/helpArticlePrompt';
+import { fetchHelpArticle, HELP_DOCS_LANG_KEY } from '@/utils/helpArticlePrompt';
 import { isSettingId } from '@/utils/settingIds';
 import { openSettingsAt } from '@/components/settings/openSettingsAt';
 
@@ -156,7 +155,7 @@ export function HelpPanel() {
     void Promise.all(
       manifestArticles.map(a => {
         const fetchLang = (l: HelpDocLang) =>
-          fetchTextAsset(`${import.meta.env.BASE_URL}docs/${l}/${a.id}.md`).then(text => ({ text, lang: l }));
+          fetchHelpArticle(import.meta.env.BASE_URL, a.id, l);
         const want = articleLang(a.id, lang, docIndex).lang;
         return fetchLang(want)
           .catch(() => (want === 'en' ? Promise.reject(new Error('geen EN-fallback')) : fetchLang('en')))
