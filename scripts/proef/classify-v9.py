@@ -203,12 +203,15 @@ for i in ents:
                 sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
             if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_CustomFields':
-        cf_names |= {pname(x) for x in refs[i] if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE'}
-    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_ActivityCodes':
-        for x in refs[i]:
-            if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE':
-                en = r1(x, 7); ac_types[pname(x)] = set(strs(args[en][1])) if en in ents else set()
+    if ty[i] != 'IFCPROPERTYSETTEMPLATE': continue
+    for x in rl(i, 6):
+        if ty.get(x) != 'IFCSIMPLEPROPERTYTEMPLATE' or len(args[x]) < 5: continue
+        kind = args[x][4].strip().upper()
+        if name(i) == 'OPS_CustomFields' and kind == '.P_SINGLEVALUE.':
+            cf_names.add(pname(x))
+        elif name(i) == 'OPS_ActivityCodes' and kind == '.P_ENUMERATEDVALUE.':
+            en = r1(x, 7)
+            ac_types[pname(x)] = set(strs(args[en][1])) if ty.get(en) == 'IFCPROPERTYENUMERATION' and len(args[en]) > 1 else set()
 if sm_ac or sm_cf:  # de lezer valt terug op de templates als beide lijsten leeg zijn (ifcReader.ts:2219)
     ac_types, cf_names = (sm_ac or {}), (sm_cf or set())
 # pset -> objecten (via elke IfcRelDefinesByProperties) en toewijzingsparen (taak, resource-GlobalId) -> aantal

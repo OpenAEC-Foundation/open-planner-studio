@@ -624,13 +624,19 @@ function sameTokens(source: StepIndex, s: number, index: StepIndex, i: number, o
 export function adoptedPieces(source: StepIndex, sourceClasses: Classification, index: StepIndex, classification: Classification,
   adopted: ReadonlySet<number>): Set<number> {
   const kept = new Set<number>();
+  const pinned = new Set(sourceClasses.pinnedPsets);
   const stack = [...adopted].map(id => index.chunkOf(String(id))).filter(c => c >= 0);
   while (stack.length > 0) {
     const i = stack.pop()!;
     for (let k = index.outStart(i); k < index.outEnd(i); k++) {
-      const t = index.outTarget(k);
+      let t = index.outTarget(k);
       if (t < 0 || kept.has(t) || classification.classes[t] !== 1) continue;
-      const s = source.chunkOf(index.id(t));
+      let s = source.chunkOf(index.id(t));
+      if (pinned.has(s) && index.type(i) === 'IFCRELDEFINESBYPROPERTIES' && index.refAt(i, 5) === t && sameTokens(source, s, index, t)) {
+        t = index.refAt(t, 1);
+        if (t < 0 || kept.has(t) || index.type(t) !== 'IFCOWNERHISTORY' || classification.classes[t] !== 1) continue;
+        s = source.chunkOf(index.id(t));
+      }
       if (s < 0 || sourceClasses.classes[s] === 1 || !sameTokens(source, s, index, t, adoptedHistory(index, classification, t))) continue;
       kept.add(t);
       stack.push(t);
