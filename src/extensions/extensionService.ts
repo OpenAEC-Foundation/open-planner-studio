@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { ExtensionManifest, CatalogEntry } from './types';
 import { manifestFromJavaScript, parseCatalog, parseExtensionManifest } from './validation';
 import {
-  disableExtension,
+  disableDuringChange,
   getActivePlugins,
   cancelPendingEnable,
   indexedDbExtensionStorage,
@@ -178,7 +178,7 @@ export async function updateInstalledExtensions(storage: ExtensionStorage = inde
 }
 
 const catalogInstallsInFlight = new Map<string, {
-  automatic: boolean;
+  options: InstallOptions;
   version: string;
   sha256?: string;
   result: Promise<InstallOutcome>;
@@ -191,13 +191,20 @@ export async function installFromCatalog(
 ): Promise<InstallOutcome> {
   const pending = catalogInstallsInFlight.get(entry.id);
   if (pending) {
-    if (pending.automatic && intent === 'update' && pending.version === entry.version && pending.sha256 === entry.sha256) {
+    if (pending.options.automatic && intent === 'update' && pending.version === entry.version && pending.sha256 === entry.sha256) {
+      pending.options.automatic = false;
       return pending.result;
     }
     return 'failed';
   }
-  const result = downloadAndInstall(entry, intent, storage);
-  catalogInstallsInFlight.set(entry.id, { automatic: intent === 'automatic', version: entry.version, sha256: entry.sha256, result });
+  const options: InstallOptions = {
+    source: 'catalog',
+    update: intent !== 'install',
+    automatic: intent === 'automatic',
+    officialCatalog: officialEntry(entry),
+  };
+  const result = downloadAndInstall(entry, options, storage);
+  catalogInstallsInFlight.set(entry.id, { options, version: entry.version, sha256: entry.sha256, result });
   try {
     return await result;
   } finally {
@@ -207,7 +214,7 @@ export async function installFromCatalog(
 
 async function downloadAndInstall(
   entry: CatalogEntry,
-  intent: 'install' | 'update' | 'automatic',
+  options: InstallOptions,
   storage: ExtensionStorage,
 ): Promise<InstallOutcome> {
   try {
@@ -223,16 +230,11 @@ async function downloadAndInstall(
         `Catalogusentry "${entry.id}" heeft geen sha256; de download is niet geverifieerd.`);
     }
 
+    options.verification = oordeel.unverified ? 'unverified' : 'checksum';
     return await installFromZipBlob(
       new Blob([bytes as unknown as BlobPart]),
       { id: entry.id, version: entry.version },
-      {
-        source: 'catalog',
-        verification: oordeel.unverified ? 'unverified' : 'checksum',
-        update: intent !== 'install',
-        automatic: intent === 'automatic',
-        officialCatalog: officialEntry(entry),
-      },
+      options,
       storage,
     );
   } catch (err) {
@@ -398,7 +400,7 @@ export async function installFromZipBlob(
     if (opts.automatic) {
       if (!opts.officialCatalog || opts.verification !== 'checksum' || !previous) return 'failed';
       if (!await isCatalogInstallation(previous, sha256Hex)) return 'failed';
-      if (useAppStore.getState().ui.pendingExtensionConsent || getGuideView()?.extensionId === manifest.id) return 'declined';
+      if (opts.automatic && (useAppStore.getState().ui.pendingExtensionConsent || getGuideView()?.extensionId === manifest.id)) return 'declined';
     }
     if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
@@ -409,7 +411,7 @@ export async function installFromZipBlob(
       mainCode,
       enabled: true,
       ...(hasAssets ? { assets } : {}),
-    }, { previous, keepPreviousOnLoadFailure: opts.update === true, automatic: opts.automatic }, storage);
+    }, { previous, keepPreviousOnLoadFailure: opts.update === true, get automatic() { return opts.automatic; } }, storage);
 
     return replaced ? 'installed' : 'failed';
   } catch (err) {
@@ -444,7 +446,7 @@ export async function removeExtension(
 
 async function removePackage(id: string, storage: ExtensionStorage): Promise<void> {
   if (getActivePlugins().has(id)) {
-    await disableExtension(id, storage);
+    await disableDuringChange(id, storage);
   }
   cancelPendingEnable(id);
 

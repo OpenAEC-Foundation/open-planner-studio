@@ -1,4 +1,4 @@
-import { getGuideView } from './guideRuntime';
+import { duringGuideUnload, getGuideView } from './guideRuntime';
 import { errorText } from '@/utils/errors';
 import type {
   ExtensionManifest,
@@ -497,14 +497,14 @@ function registerPackage(ext: Pick<StoredExtension, 'id' | 'manifest'>): void {
   });
 }
 
-async function restoreAfterFailedUpdate(previous: ReadyStoredExtension, storage: ExtensionStorage): Promise<void> {
+async function restoreAfterFailedUpdate(previous: ReadyStoredExtension, storage: ExtensionStorage, wasEnabled = true): Promise<void> {
   const current = await readStoredExtension(previous.id, storage);
   if (!current) {
     useAppStore.getState().unregisterExtension(previous.id);
     return;
   }
   registerPackage(current);
-  if (current.enabled || (matchesPackage(current, previous) && current.enabled === previous.enabled)) {
+  if (current.enabled || (wasEnabled && matchesPackage(current, previous) && current.enabled === previous.enabled)) {
     await activateExtension(current.id, storage);
   }
 }
@@ -533,8 +533,13 @@ export async function replaceStoredExtension(
       enabled: updating ? enabled : next.enabled,
       ...(updating && !enabled ? { fallback: fallbackPackage(previous) ?? storableExtension(previous, false) } : {}),
     };
-    if (opts.automatic && getGuideView()?.extensionId === id) return false;
-    await unloadActivePlugin(id);
+    const wasActive = activePlugins.has(id);
+    if (opts.automatic) {
+      if (getGuideView()?.extensionId === id) return false;
+      await duringGuideUnload(id, () => unloadActivePlugin(id));
+    } else {
+      await unloadActivePlugin(id);
+    }
 
     if (updating && replacement.enabled) {
       registerPackage(replacement);
@@ -550,7 +555,7 @@ export async function replaceStoredExtension(
     try {
       await storage.save(replacement, previous ?? undefined);
     } catch (err) {
-      if (previous && enabled) await restoreAfterFailedUpdate(previous, storage);
+      if (previous && (enabled || wasActive)) await restoreAfterFailedUpdate(previous, storage, enabled);
       throw err;
     }
     registerPackage(replacement);
@@ -559,7 +564,14 @@ export async function replaceStoredExtension(
   });
 }
 
-export async function disableExtension(
+export function disableExtension(
+  id: string,
+  storage: ExtensionStorage = indexedDbExtensionStorage,
+): Promise<void> {
+  return withExtensionChange(id, () => disableDuringChange(id, storage));
+}
+
+export async function disableDuringChange(
   id: string,
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<void> {
