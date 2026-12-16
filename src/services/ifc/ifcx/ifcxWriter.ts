@@ -1,7 +1,9 @@
 import { errorText } from '@/utils/errors';
+import { hasOwn } from '@/utils/guards';
 import { ifcObjectSeed, plainWriteLiteralCalendarIds, survivingUnreadableJson, type WriteIFCInput } from '../ifcWriter';
 import { baselineStart } from '@/types/baseline';
 import { intendedGlobalIds } from './identity';
+import { ATTRIBUTE } from './profile';
 import { unsupportedContent } from './unsupportedContent';
 import { STEP_WRITER_INPUT_NOT_CARRIED } from './nodes';
 import { IfcxWriteRefusedError } from './ifcxErrors';
@@ -27,13 +29,20 @@ function assertCarried(given: Given, planning: CanonicalPlanning): void {
 }
 
 function fileFrom(given: Given, planning: CanonicalPlanning): CanonicalPlanning & IfcxModelReferences {
-  const paths = Object.fromEntries(Object.values(planning.ifcGlobalIds ?? {}).flatMap(guid =>
-    given.sourcePaths?.[guid] === undefined ? [] : [[guid, given.sourcePaths[guid]]]));
+  const { sourcePaths } = given;
+  const paths = sourcePaths ? Object.values(planning.ifcGlobalIds ?? {}).flatMap(guid =>
+    hasOwn(sourcePaths, guid) ? [[guid, sourcePaths[guid]] as const] : []) : [];
+  if (paths.length && !given.modelSource) {
+    throw new IfcxWriteRefusedError('inconsistent', 'Bronpaden vereisen een bronverwijzing', ['sourcePaths']);
+  }
+  if (paths.some(([, path]) => typeof path !== 'string' || path.length === 0)) {
+    throw new IfcxWriteRefusedError('invalid', 'Een bronpad moet niet-lege tekst zijn', [`${ATTRIBUTE.sourceIdentity}.sourcePath`]);
+  }
   const baselineStarts = Object.fromEntries((planning.baselines ?? []).flatMap(baseline => {
     const start = given.baselineStarts?.[baseline.id];
     return start && !baselineStart(baseline) ? [[baseline.id, start]] : [];
   }));
-  return { ...planning, ...savedModelReferences(given, given.tasks), ...(Object.keys(paths).length ? { sourcePaths: paths } : {}),
+  return { ...planning, ...savedModelReferences(given, given.tasks), ...(paths.length ? { sourcePaths: Object.fromEntries(paths) } : {}),
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}) };
 }
 

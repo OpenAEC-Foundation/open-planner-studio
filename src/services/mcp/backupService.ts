@@ -4,6 +4,7 @@ import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { foreignSourceBackupRecord } from '@/services/ifc/foreign/foreignSourceMark';
 import { DEFAULT_PROJECT_FILE_BASE } from '@/utils/documents';
+import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { untilSourceSettled } from '@/state/documentSource';
 
 export const BACKUP_ROOT = 'ai-backups';
@@ -22,15 +23,15 @@ export interface BackupFs {
   join(...parts: string[]): Promise<string>;
   mkdir(dir: string): Promise<void>;
   writeTextFile(path: string, content: string): Promise<void>;
+  readFile?(path: string): Promise<Uint8Array>;
   readDir(dir: string): Promise<{ name: string; isDirectory?: boolean }[]>;
   remove(path: string): Promise<void>;
 }
 
-export interface BackupDoc {
-  ifc: string;
+export type BackupDoc = ({ ifc: string } | { ifcx: string }) & {
   projectName: string;
   filePath?: string | null;
-}
+};
 
 export interface BackupDeps {
   getFs: () => Promise<BackupFs>;
@@ -53,7 +54,7 @@ export function sanitizeProjectName(name: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/g, '')
-    .slice(0, 80);
+    .slice(0, 80).replace(/[\uD800-\uDBFF]$/, '');
   return cleaned.length > 0 ? cleaned : DEFAULT_PROJECT_FILE_BASE;
 }
 
@@ -61,8 +62,14 @@ function stamp(ts: number): string {
   return new Date(ts).toISOString().replace(/[:.]/g, '-');
 }
 
-export function backupFileName(projectName: string, ts: number): string {
-  return `${sanitizeProjectName(projectName)}-${stamp(ts)}.ifc`;
+const encoder = new TextEncoder();
+const contentTag = async (bytes: Uint8Array) => (await precomputeSha256(bytes)).slice(0, 32);
+
+export function backupFileName(projectName: string, ts: number, snapshot?: { tag: string; format: 'ifc' | 'ifcx' }): string {
+  const name = sanitizeProjectName(projectName);
+  const suffix = `-${stamp(ts)}${snapshot ? `.ops-${snapshot.tag}.${snapshot.format}` : '.ifc'}`;
+  const { read } = encoder.encodeInto(name, new Uint8Array(255 - suffix.length));
+  return name.slice(0, read) + suffix;
 }
 
 export function backupBucket(docId: string, filePath: string | null | undefined): string {
@@ -76,7 +83,7 @@ export function backupBucket(docId: string, filePath: string | null | undefined)
   return `file-${sanitizeProjectName(base).slice(0, 40)}-${hash.toString(16).padStart(8, '0')}`;
 }
 
-const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z\.ifc$/;
+const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z(?:\.ifc|\.ops-([0-9a-f]{32})\.ifcx?)$/;
 export function backupTimeOf(fileName: string): number | null {
   const m = fileName.match(TS_SUFFIX);
   if (!m) return null;
@@ -85,6 +92,15 @@ export function backupTimeOf(fileName: string): number | null {
 }
 
 const DAY_MS = 86_400_000;
+
+function retentionPeriod(t: number, now: number, keepYearly: boolean): string {
+  const age = now - t;
+  if (age < BACKUP_RETENTION.recentDays * DAY_MS) return 'recent';
+  if (age < BACKUP_RETENTION.weeklyUntilDays * DAY_MS) return `w${Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS))}`;
+  const d = new Date(t);
+  if (age < BACKUP_RETENTION.monthlyUntilDays * DAY_MS) return `m${d.getUTCFullYear()}-${d.getUTCMonth()}`;
+  return keepYearly ? `y${d.getUTCFullYear()}` : 'expired';
+}
 
 export function backupsToRemove(
   names: readonly string[],
@@ -96,26 +112,14 @@ export function backupsToRemove(
     .map((name) => ({ name, t: backupTimeOf(name) }))
     .filter((e): e is { name: string; t: number } => e.t !== null)
     .sort((a, b) => b.t - a.t || (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
-  const R = BACKUP_RETENTION;
-  const seen = new Set<string>();
+  const kept = new Map<string, number>();
   const remove: string[] = [];
-  let recent = 0;
   for (const { name, t } of ours) {
-    const age = now - t;
-    let keep: boolean;
-    if (age < R.recentDays * DAY_MS) {
-      keep = protectedNames.has(name) || recent < R.recentMax;
-      if (keep) recent++;
-    } else {
-      const d = new Date(t);
-      const key = age < R.weeklyUntilDays * DAY_MS ? `w${Math.floor((t + 3 * DAY_MS) / (7 * DAY_MS))}`
-        : age < R.monthlyUntilDays * DAY_MS ? `m${d.getUTCFullYear()}-${d.getUTCMonth()}`
-        : keepYearly ? `y${d.getUTCFullYear()}`
-        : null;
-      keep = protectedNames.has(name) || (key !== null && !seen.has(key));
-      if (key !== null) seen.add(key);
-    }
-    if (!keep) remove.push(name);
+    const period = retentionPeriod(t, now, keepYearly);
+    const limit = period === 'recent' ? BACKUP_RETENTION.recentMax : period === 'expired' ? 0 : 1;
+    const count = kept.get(period) ?? 0;
+    if (count < limit || protectedNames.has(name)) kept.set(period, count + 1);
+    else remove.push(name);
   }
   return remove;
 }
@@ -129,6 +133,7 @@ export function createBackupService(deps: BackupDeps): BackupService {
   const duplicateBorn = new Set<string>();
   const writtenThisSession = new Set<string>();
   let sweptOtherBuckets = false;
+  let lastStamp = 0;
 
   async function writeSnapshot(docId: string): Promise<string> {
     const doc = await deps.getDoc(docId);
@@ -138,10 +143,13 @@ export function createBackupService(deps: BackupDeps): BackupService {
     const bucket = backupBucket(docId, doc.filePath);
     const docDir = await fs.join(base, BACKUP_ROOT, bucket);
     await fs.mkdir(docDir);
+    const content = 'ifcx' in doc ? doc.ifcx : doc.ifc;
+    const tag = await contentTag(encoder.encode(content));
     const now = deps.now();
-    const name = backupFileName(doc.projectName, now);
+    lastStamp = Math.max(lastStamp + 1, now);
+    const name = backupFileName(doc.projectName, lastStamp, { tag, format: 'ifcx' in doc ? 'ifcx' : 'ifc' });
     const path = await fs.join(docDir, name);
-    await fs.writeTextFile(path, doc.ifc);
+    await fs.writeTextFile(path, content);
     writtenThisSession.add(name);
     try {
       await prune(fs, docDir, bucketKeepsYearly(bucket), now);
@@ -157,9 +165,32 @@ export function createBackupService(deps: BackupDeps): BackupService {
 
   async function prune(fs: BackupFs, dir: string, keepYearly: boolean, now: number): Promise<boolean> {
     const entries = await fs.readDir(dir);
-    const doomed = backupsToRemove(entries.map((e) => e.name), now, keepYearly, writtenThisSession);
-    for (const name of doomed) await fs.remove(await fs.join(dir, name));
-    return entries.length > doomed.length;
+    const files = entries.filter(e => !e.isDirectory).map(e => e.name);
+    const expired = (names: string[]) => backupsToRemove(names, now, keepYearly, writtenThisSession);
+    const periods = new Set(expired(files).map(name => retentionPeriod(backupTimeOf(name)!, now, keepYearly)));
+    if (!periods.size) return entries.length > 0;
+    const intact = async (name: string) => {
+      const tag = name.match(TS_SUFFIX)?.[6];
+      if (!tag) return true;
+      if (!fs.readFile) return false;
+      try {
+        return await contentTag(await fs.readFile(await fs.join(dir, name))) === tag;
+      } catch {
+        return false;
+      }
+    };
+    const backups: string[] = [];
+    for (const name of files) {
+      const t = backupTimeOf(name);
+      if (t !== null && periods.has(retentionPeriod(t, now, keepYearly)) && await intact(name)) backups.push(name);
+    }
+    let remaining = entries.length;
+    for (const name of expired(backups)) {
+      if (!await intact(name)) continue;
+      await fs.remove(await fs.join(dir, name));
+      remaining--;
+    }
+    return remaining > 0;
   }
 
   async function sweepOtherBuckets(fs: BackupFs, root: string, current: string, now: number): Promise<void> {
@@ -203,13 +234,14 @@ export function createBackupService(deps: BackupDeps): BackupService {
 }
 
 async function realFs(): Promise<BackupFs> {
-  const { writeTextFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
+  const { writeTextFile, readFile, readDir, remove, mkdir } = await import('@tauri-apps/plugin-fs');
   const { appDataDir, join } = await import('@tauri-apps/api/path');
   return {
     appDataDir: () => appDataDir(),
     join: (...parts: string[]) => join(...parts),
     mkdir: async (dir: string) => { await mkdir(dir, { recursive: true }); },
-    writeTextFile: (p: string, c: string) => writeTextFile(p, c),
+    writeTextFile: (p, c) => writeTextFile(p, c, { createNew: true }),
+    readFile: p => readFile(p),
     readDir: async (dir: string) => (await readDir(dir)).map((e) => ({ name: e.name, isDirectory: e.isDirectory })),
     remove: (p: string) => remove(p),
   };
@@ -223,12 +255,15 @@ function realDeps(app: AppStoreContext): BackupDeps {
       const state = app.store.getState();
       const found = state.getOpenDocumentPayloads().find((d) => d.id === docId);
       if (!found) return null;
-      const recoveryForeignSource = foreignSourceBackupRecord(found.payload.foreignSourceMark);
-      return {
-        ifc: writeIFC({ ...buildWriteIFCInput(found.payload, 'planOnly'), ...(recoveryForeignSource ? { recoveryForeignSource } : {}) }),
-        projectName: found.payload.project.name,
-        filePath: found.payload.filePath,
-      };
+      const { payload } = found;
+      const input = buildWriteIFCInput(payload, 'planOnly');
+      const destination = { projectName: payload.project.name, filePath: payload.filePath };
+      if (payload.fileFormat === 'ifcx' || payload.ifcxReferences) {
+        const { writeIfcx } = await import('@/services/ifc/ifcx');
+        return { ...destination, ifcx: writeIfcx({ ...input, ...payload.ifcxReferences }) };
+      }
+      const recoveryForeignSource = foreignSourceBackupRecord(payload.foreignSourceMark);
+      return { ...destination, ifc: writeIFC({ ...input, ...(recoveryForeignSource ? { recoveryForeignSource } : {}) }) };
     },
     autoBackupEnabled: () => import('@/utils/settingsStore').then((m) => m.loadAiAutoBackup()),
     now: () => Date.now(),

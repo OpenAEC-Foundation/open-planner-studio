@@ -1,5 +1,5 @@
 import type { WriteIFCInput } from '../ifcWriter';
-import { ifc5ValueDescription, membersOf, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
+import { ifc5ValueDescription, membersOf, NON_EMPTY_TEXT, objectOf, type IfcxMember, type IfcxValue } from './fieldTable';
 import { ATTRIBUTE, type IfcxAttributeName } from './profile';
 import { LINKS_VALUE, MODEL_SOURCE_VALUE } from './modelReferences';
 import { DOCUMENT_FIELDS, DOCUMENT_FIELDS_WITHOUT_CONTRACT_WEEKS, PROJECT_KEYS_CARRIED, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS } from './fields/documentFields';
@@ -131,6 +131,7 @@ export const STEP_WRITER_INPUT_NOT_CARRIED: readonly ModelKey[] = ALL_MODEL_KEYS
 export const OWN_ATTRIBUTE_VALUES: ReadonlyMap<IfcxAttributeName, IfcxValue> = new Map([
   ...NODES.flatMap(node => node.attributes.map(attribute => [attribute.name, objectOf(membersOf(attribute.fields))] as const)),
   [ATTRIBUTE.modelSource, MODEL_SOURCE_VALUE],
+  [ATTRIBUTE.sourceIdentity, objectOf({ globalId: { value: NON_EMPTY_TEXT }, sourcePath: { value: NON_EMPTY_TEXT, optional: true } })],
   [ATTRIBUTE.links, LINKS_VALUE],
 ]);
 
@@ -139,7 +140,7 @@ export const NODE_SHAPES = NODES.flatMap(node => {
   const extra = node.kind === 'workplan' ? ATTRIBUTE.modelSource : node.kind === 'task' ? ATTRIBUTE.links : undefined;
   const shapes = [{ kind: node.kind, attributes: new Set(names) }];
   if (extra) shapes.push({ kind: node.kind, attributes: new Set([...names, extra]) });
-  return shapes;
+  return [...shapes, ...shapes.map(shape => ({ kind: node.kind, attributes: new Set([...shape.attributes, ATTRIBUTE.sourceIdentity]) }))];
 });
 
 export function isOwnAttributeName(name: string): name is IfcxAttributeName {

@@ -393,7 +393,7 @@ Node 22 ontbreken (nagelopen: `TextDecoder`, `crypto.subtle` en `structuredClone
 | weg | waar | stand 3 |
 |---|---|---|
 | `planner_export_ifc` | `prepareIfcOutput` en `writeTextFile`/`writeNewUserBytes` in `fileTools.ts` | dicht: `ifcFullWriteBlocked` als eerste controle, vóór de bestandslaag |
-| MCP-backup vóór een wijziging | `ensureBackup` in `runMutateTool` (`runtime.ts`), `writeIFC` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
+| MCP-backup vóór een wijziging | `ensureBackup` in `runMutateTool` (`runtime.ts`), `writeIFC` of `writeIfcx` in `backupService.ts`, `backupFs.ts` | dicht: `withheld` op de back-upbinding (`host.ts`), met dezelfde poort |
 | opslaan, Opslaan als, automatisch opslaan, de export met bibliotheek | `fileSlice.ts`, `fileAutoSave.ts` | onbereikbaar: geen tool roept ze aan, en ze schrijven via Tauri of de browser |
 | tekst om koppelingen terug te lezen | `dependentCandidates.ts`, `openSourceDocument.ts` | geen bestand: alleen tekst in het geheugen, en alleen vanuit `fileSlice.ts` |
 | bibliotheekbestand | `writePoolIFC` in `libraryIfc.ts` | onbereikbaar: alleen de knop in de app; de bibliotheek zelf is JSON en in Node een no-op |
@@ -403,9 +403,12 @@ en een nieuw document blijven in het geheugen. `tests/mcp/cases-headless-server.
 wijzigende tool uit de registry op elk bestand in stand 3 en controleert dat er daarna in de werkmap en de gegevensmap geen
 nieuw bestand staat dat met `ISO-10303-21` begint.
 
-**MCP-backups.** Vóór de eerste wijziging per document schrijft de server een IFC-backup naar
-`<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app. De
-agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
+**MCP-backups.** Vóór de eerste wijziging per document schrijft de server een backup in IFC of IFCX naar
+`<data-dir>/ai-backups/<document>/`, met hetzelfde uitdunbeleid (`BACKUP_RETENTION`) als de app.
+Nieuwe backups hebben na de tijdstempel de uitgang `.ops-<hash>.ifc` of `.ops-<hash>.ifcx`. De hash bestaat uit
+de eerste 32 hexadecimale tekens van de SHA-256 van de backup. Een onderbroken of gewijzigde kopie telt bij
+het opruimen niet mee en blijft staan. Oudere IFC-backups met alleen een tijdstempel tellen nog mee.
+Losse IFCX-bestanden zonder hash blijven ongemoeid. De agent kiest die map niet. Een document in stand 3 krijgt geen back-up; het antwoord zegt dat in `backupWithheld` (zie
 *Gegevens van een ander programma*).
 
 ## Tool-inventaris

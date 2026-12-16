@@ -41,6 +41,7 @@ import { taskElementLinks, uncheckedModelLinks } from '@/state/taskElementLinks'
 import { createSnapshot, documentDataChanged } from '@/state/snapshot';
 import { setSiteSaveAsker, resetSiteAskers } from '@/services/fileAccess/siteDialogs';
 import { fileToolDeps, realFs } from '@/services/mcp/tools/fileTools';
+import { backupTimeOf, createAppBackupService } from '@/services/mcp/backupService';
 import { resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { fixture as maximalFixture } from './ifcRoundtripFixture';
@@ -479,6 +480,13 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     assert.deepEqual(changed.map(e => e.path), data.map(e => e.path));
     assert.deepEqual(changed.find(e => e.path === '/' + wall.id)?.attributes[ATTRIBUTE.links],
       [{ relation: 'schedules', target: '/bouw/Muur-01' }]);
+    const remaining = store.getState().tasks.find(task => task.name === 'Afwerken')!;
+    const key = `task:${remaining.id}`;
+    reopened.getState().deleteTask(wall.id);
+    assert.equal(await save(reopened), true);
+    const afterDelete = (await openAt(plan, NO_FLAGS)).getState();
+    assert.equal(afterDelete.ifcGlobalIds![key], store.getState().ifcGlobalIds![key]);
+    assert.equal(afterDelete.ifcxReferences?.sourcePaths?.[afterDelete.ifcGlobalIds![key]], wall.id);
     assert.deepEqual(bytesAt(path), bytes);
   } finally { ipc.dispose(); }
 });
@@ -653,18 +661,23 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
   try {
     const folder = mkdtempSync(join(dir, 'opslaan-als-ifc-'));
     const plan = join(folder, 'planning-met-model.ifcx'), model = join(folder, 'model.ifcx');
-    writeFileSync(plan, withModel);
+    const linked = readIfcx(withModel);
+    const guid = linked.ifcGlobalIds![`task:${linked.tasks[0].id}`];
+    const sourced = new TextEncoder().encode(writeIfcx({ ...linked, sourcePaths: { [guid]: '/planning/Wall-finishes' } }));
+    writeFileSync(plan, sourced);
     writeFileSync(model, linkedModel);
     const alias = join(folder, 'modelalias.ifc');
     symlinkSync(model, alias);
     const planAlias = join(folder, 'planningalias.ifc');
     symlinkSync(plan, planAlias);
     for (const schema of ['IFC4X3_ADD2', 'IFC4'] as const) {
-      const store = await openAt(plan, schema === 'IFC4' ? FOREIGN_ON : NO_FLAGS);
+      const app = await openApp(plan, schema === 'IFC4' ? FOREIGN_ON : NO_FLAGS);
+      const { store } = app;
       const target = join(folder, `planning-${schema}.ifc`);
       const id = store.getState().tasks[0].id;
       const refs = store.getState().ifcxReferences;
       assert(refs?.modelSource && refs.elementLinks?.get(id)?.length);
+      assert.equal(refs.sourcePaths?.[guid], '/planning/Wall-finishes');
       if (schema === 'IFC4') store.getState().applyProjectInfo({ ifcSchema: schema }, undefined);
       assert.equal(store.getState().project.ifcSchema, schema);
       store.getState().updateTask(id, { name: 'Gecontroleerde planning' });
@@ -677,7 +690,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       assert.deepEqual(reasons, ['ifcxModelSaveAsIfc'], 'één omzetvraag vóór het schrijven');
       assert.deepEqual(store.getState().getOpenDocumentPayloads(), before);
       assert.deepEqual(errors(store), []);
-      assert.deepEqual(bytesAt(plan), withModel);
+      assert.deepEqual(bytesAt(plan), sourced);
       assert.deepEqual(bytesAt(model), linkedModel);
 
       yes = true;
@@ -690,7 +703,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       ipc.choose(planAlias);
       await store.getState().saveFileAs();
       assert.deepEqual(errors(store), ['notifications.ifcForeignTargetOpenInTab']);
-      assert.deepEqual(bytesAt(plan), withModel);
+      assert.deepEqual(bytesAt(plan), sourced);
       clearNotices(store);
       reasons.length = 0;
       if (schema === 'IFC4') writeFileSync(target, ownStep);
@@ -715,11 +728,20 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       store.getState().undo();
       store.getState().undo();
       assert.deepEqual(store.getState().ifcxReferences, refs);
+      assert.equal(store.getState().fileFormat, 'ifc');
+      const service = createAppBackupService(app, { autoBackupEnabled: async () => true });
+      for (const backup of [await service.makeManualBackup(), await service.ensureBackup(store.getState().activeDocumentId, 'mutate')]) {
+        assert(backup && backup.endsWith('.ifcx') && backupTimeOf(basename(backup)) !== null);
+        const copy = readIfcx(bytesAt(backup));
+        assert.deepEqual(copy.modelSource, refs.modelSource);
+        assert.deepEqual(copy.elementLinks, refs.elementLinks);
+        assert.deepEqual(copy.sourcePaths, refs.sourcePaths);
+      }
       assert.equal(store.getState().filePath, target);
       assert.equal(await save(store), false);
       assert.deepEqual(errors(store), ['ifcx.model.saveAsIfc']);
       assert.deepEqual(bytesAt(target), edited);
-      assert.deepEqual(bytesAt(plan), withModel);
+      assert.deepEqual(bytesAt(plan), sourced);
       assert.deepEqual(bytesAt(model), linkedModel);
       const restored = join(folder, `met-koppelingen-${schema}.ifcx`);
       ipc.choose(restored);

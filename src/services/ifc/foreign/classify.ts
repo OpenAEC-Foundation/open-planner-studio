@@ -28,7 +28,7 @@ import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { decodeQuotedSegments } from '../stepLexical';
 import { isBaselineWorkControl, lostPredefinedType, workControlSlots } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
-import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
+import { ifcDateTimeValue, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
 
 export type ChunkClass = 'P' | 'C' | 'A' | 'V';
@@ -324,7 +324,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
     if (!baseline[s] || !aggregated[s] || hasTasksUnder(s)) return false;
     const wc = index.workControl(s)!;
     return baselineItems.some(b => b.name === wc.name
-      && (!b.createdAt || wc.creationDate === ifcDateTime(b.createdAt).replace(/^'|'$/g, '')));
+      && (!b.createdAt || wc.creationDate === ifcDateTimeValue(b.createdAt)));
   });
   const liveSchedules = schedules.filter(s => live[s]);
 
