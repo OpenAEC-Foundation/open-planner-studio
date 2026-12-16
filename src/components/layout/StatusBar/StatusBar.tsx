@@ -86,7 +86,7 @@ export function StatusBar() {
       style={{ color: 'var(--theme-warning-text)' }}
       data-ops-status-warning={key}
     >
-      <Icon id={warningIcon(key)} size={16} />{label}
+      <Icon id={warningIcon(key)} size={16} className="text-inherit" />{label}
     </button>
   );
 
