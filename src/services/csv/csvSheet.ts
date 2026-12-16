@@ -6,6 +6,10 @@ export const CSV_PLAN_COLUMNS = [
   'Critical', 'Total Float', 'Description',
 ] as const;
 
+export function hasCsvPlanColumns(headers: readonly string[]) {
+  return CSV_PLAN_COLUMNS.every((name, i) => headers[i] === name);
+}
+
 function detectDelimiter(content: string): string {
   let quoted = false;
   let semicolons = 0;

@@ -1,4 +1,4 @@
-import { csvSheet, CSV_PLAN_COLUMNS, parseCSVLine } from './csvSheet';
+import { csvSheet, CSV_PLAN_COLUMNS, hasCsvPlanColumns, parseCSVLine } from './csvSheet';
 import { textColumnNames } from '@/services/textColumns';
 import { Task, TaskType, TASK_TYPES } from '@/types/task';
 import { Sequence, SequenceType, seqTypeFromAbbrev } from '@/types/sequence';
@@ -139,7 +139,7 @@ function mapColumnIndex(headers: string[]): Record<string, number> {
 
 export function readCSV(content: string): ImportResult {
   const { headers, lines, delimiter } = csvSheet(content);
-  const own = CSV_PLAN_COLUMNS.every((name, i) => headers[i] === name);
+  const own = hasCsvPlanColumns(headers);
   const colMap = mapColumnIndex(own ? headers.slice(0, CSV_PLAN_COLUMNS.length) : headers);
   const used = new Set(Object.values(colMap));
   const column = textColumnNames();

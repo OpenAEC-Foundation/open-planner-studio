@@ -184,7 +184,7 @@ export function WeeklyDialog() {
           <label>{t('weekly.key')}
             <select className={selectClass} value={mapping.key} data-weekly-key onChange={event => {
               const key = Number(event.target.value);
-              update({ key, target: suggestTarget(source.headers, key, fields) });
+              update({ key, target: suggestTarget(source.headers, key, source.fields, source.added) });
             }}>
               <option value={-1}>{t('weekly.choose')}</option>
               {source.headers.map((name, i) => <option key={name} value={i}>{name}</option>)}

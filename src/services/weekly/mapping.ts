@@ -1,3 +1,4 @@
+import { CSV_PLAN_COLUMNS, hasCsvPlanColumns } from '@/services/csv/csvSheet';
 import { exactColumnKey } from '@/services/progressImport/sheetColumns';
 import type { CustomFieldDef } from '@/types/structure';
 import { generateId } from '@/utils/id';
@@ -42,25 +43,36 @@ function matchingText(headers: string[], index: number, fields: CustomFieldDef[]
   return matches.length === 1 ? textRole(matches[0]) : '';
 }
 
-export function suggestTarget(headers: string[], key: number, fields: CustomFieldDef[]) {
+function weeklyRoles(headers: string[]) {
+  const own = hasCsvPlanColumns(headers);
+  return headers.map((header, i) => {
+    if (/^(projectnummer|project number|projectnr\.?|project id)$/i.test(header)) return 'projectNumber';
+    if (own && i >= CSV_PLAN_COLUMNS.length) return undefined;
+    return exactColumnKey(header);
+  });
+}
+
+export function suggestTarget(headers: string[], key: number, fields: CustomFieldDef[], added: CustomFieldDef[]) {
   if (key < 0) return '';
-  if (key === uniqueIndex(headers.map(exactColumnKey), 'wbs')) return 'wbs';
-  return matchingText(headers, key, fields);
+  if (key === uniqueIndex(weeklyRoles(headers), 'wbs')) return 'wbs';
+  const name = headers[key].toLowerCase();
+  const existing = fields.some(field => field.name.toLowerCase() === name);
+  return matchingText(headers, key, existing ? fields : added);
 }
 
 const DATE_HINT = /\s*\((?:yyyy-mm-dd|jjjj-mm-dd|(?:dd[-/.]mm|mm[-/.]dd)[-/.](?:yyyy|jjjj|yy|jj))\)$/i;
 
 export function suggestMapping(headers: string[], fields: CustomFieldDef[], added: CustomFieldDef[]): WeeklyMapping {
-  const exact = headers.map(header => /^(projectnummer|project number|projectnr\.?|project id)$/i.test(header)
-    ? 'projectNumber' : exactColumnKey(header));
-  const hinted = headers.map(header => exactColumnKey(header.replace(DATE_HINT, '')));
+  const own = hasCsvPlanColumns(headers);
+  const exact = weeklyRoles(headers);
+  const columns = headers.map((_, i) => own && i < CSV_PLAN_COLUMNS.length ? '' : matchingText(headers, i, fields));
+  const hinted = own ? exact : headers.map((header, i) => columns[i] ? undefined : exactColumnKey(header.replace(DATE_HINT, '')));
   const key = uniqueIndex(exact, exact.includes('projectNumber') ? 'projectNumber' : 'wbs');
-  const columns = headers.map((_, i) => matchingText(headers, i, fields));
   for (const role of ['name', 'start', 'finish']) {
     const index = uniqueIndex(role === 'name' || exact.includes(role) ? exact : hinted, role);
     if (index >= 0) columns[index] = role;
   }
-  return { key, target: suggestTarget(headers, key, [...fields, ...added]), columns };
+  return { key, target: suggestTarget(headers, key, fields, added), columns };
 }
 
 export function validMapping(mapping: WeeklyMapping, fields: CustomFieldDef[]): boolean {
