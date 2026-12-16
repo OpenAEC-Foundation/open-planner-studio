@@ -21,6 +21,14 @@ on:
         description: Chromium-trace van hoofdthread en workers per fase (1 = aan)
         type: string
         default: ''
+      heap:
+        description: Fasen met een heap-samplingprofiel (recoveryOffer, recoveryRestore), leeg is geen profiel
+        type: string
+        default: ''
+      sourcemap:
+        description: Bouw met verborgen sourcemaps en bewaar ze (1 = aan)
+        type: string
+        default: ''
       profile:
         description: Fasen met een CPU-profiel van de hoofdthread (komma's), leeg is geen profiel
         type: string
@@ -42,6 +50,7 @@ jobs:
       TZ: Europe/Amsterdam
       NODE_OPTIONS: --max-old-space-size=6144
       OPS_MEET_CPU_PROFILE: ${{ inputs.profile }}
+      OPS_MEET_HEAP_PROFILE: ${{ inputs.heap }}
       OPS_MEET_TRACE: ${{ inputs.trace }}
     steps:
       - uses: actions/checkout@v5
@@ -72,11 +81,12 @@ jobs:
           git -C harness diff --stat "${{ inputs.candidate }}" HEAD -- src public index.html vite.config.ts package.json package-lock.json
           test -z "$(git -C harness diff --name-only "${{ inputs.candidate }}" HEAD -- src public index.html vite.config.ts package.json package-lock.json)"
           for build in base candidate; do
-            (cd "$build" && npm ci --no-audit --no-fund && npx --no-install vite build --logLevel warn)
+            (cd "$build" && npm ci --no-audit --no-fund && npx --no-install vite build --logLevel warn ${{ inputs.sourcemap == '1' && '--sourcemap hidden' || '' }})
           done
           ln -s "$GITHUB_WORKSPACE/candidate/node_modules" harness/node_modules
           cd harness
           npx --no-install playwright install --with-deps --only-shell chromium
+          if [ "${{ inputs.sourcemap }}" = 1 ]; then for build in base candidate; do mkdir -p "$GITHUB_WORKSPACE/evidence/maps-$build" && (cd "$GITHUB_WORKSPACE/$build/dist" && find . -name '*.map' -exec cp --parents {} "$GITHUB_WORKSPACE/evidence/maps-$build" \;); done; fi
           lscpu | grep -E 'Model name|^CPU\(s\)'; free -g
       - name: Uitsplitsing opslaan als IFCX in Node (check-ifcx-meting)
         if: matrix.group == 'regel' && matrix.size == 10000

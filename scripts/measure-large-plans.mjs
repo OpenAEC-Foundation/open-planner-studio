@@ -432,11 +432,24 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     if (!SKIP.has('ordinaryStart')) {
       try {
         if (await ev(() => localStorage.getItem('ops-welcomeSeen')) !== 'true') throw new Error('welkomst niet als gezien bewaard');
+        const startCdp = (process.env.OPS_MEET_CPU_PROFILE ?? '').split(',').includes('ordinaryStart') ? await page.context().newCDPSession(page) : null;
+        if (startCdp) {
+          await startCdp.send('Profiler.enable');
+          await startCdp.send('Profiler.setSamplingInterval', { interval: 100 });
+          await startCdp.send('Profiler.start');
+        }
         await page.reload({ waitUntil: 'commit' });
         await page.waitForFunction(() => window.__nm?.start?.demo != null
           || !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]'), null, { timeout: 60_000 });
         const s = await ev(() => ({ ...window.__nm.start, fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null,
           question: !!document.querySelector('[data-ops-welcome-dialog], [data-ops-recovery-dialog]') }));
+        if (startCdp) {
+          const { profile } = await startCdp.send('Profiler.stop');
+          const marks = await ev(() => ({ now: performance.now(), origin: performance.timeOrigin, start: window.__nm.start }));
+          writeFileSync(`${process.env.OPS_MEET_CPU_PROFILE_DIR ?? '.'}/${process.env.OPS_MEET_SCENARIO ?? 'x'}-${dataset.tasks}-ordinaryStart-${Date.now()}.cpuprofile`,
+            JSON.stringify({ ...profile, opsMarks: marks }));
+          await startCdp.detach();
+        }
         if (s.question) throw new Error('de gewone start toonde een welkomst- of herstelvraag');
         r.phases.ordinaryStart = { ok: true, ms: r1(s.shell), fcpMs: r1(s.fcp), shellMs: r1(s.shell), ganttMs: r1(s.gantt), demoMs: r1(s.demo),
           longestTaskMs: r1(await longest(0, s.demo)),
@@ -656,6 +669,21 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
     // ── 7 herstel: herladen (crashherstel-kopie in IndexedDB) → herstelvraag → Herstellen → Gantt ──
     if (!SKIP.has('recovery') && (route ? r.phases.open?.ok : r.phases.autosave?.ok)) {
       if (route) await route.markTrace(page, 'ops:reload');
+      const heapPhases = (process.env.OPS_MEET_HEAP_PROFILE ?? '').split(',');
+      const heapFile = phase => `${process.env.OPS_MEET_CPU_PROFILE_DIR ?? '.'}/${process.env.OPS_MEET_SCENARIO ?? 'x'}-${dataset.tasks}-${phase}-${Date.now()}.heapprofile`;
+      const heapCdp = heapPhases.includes('recoveryOffer') || heapPhases.includes('recoveryRestore') ? await page.context().newCDPSession(page) : null;
+      const heapSample = async gc => {
+        await heapCdp.send('HeapProfiler.enable');
+        if (gc) await heapCdp.send('HeapProfiler.collectGarbage');
+        await heapCdp.send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+      };
+      const heapStop = async phase => {
+        const { profile } = await heapCdp.send('HeapProfiler.stopSampling');
+        await heapCdp.send('Runtime.enable');
+        const usage = await heapCdp.send('Runtime.getHeapUsage');
+        writeFileSync(heapFile(phase), JSON.stringify({ ...profile, opsUsage: usage }));
+      };
+      if (heapCdp && heapPhases.includes('recoveryOffer')) await heapSample(true);
       await page.reload({ waitUntil: 'commit' });
       await page.waitForFunction(() => window.__nm && window.__OPS__ !== undefined, null, { timeout: 60_000 });
       const shown = await until('recoveryDialog', {}, 120_000);
@@ -670,6 +698,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
           route.phaseWindows(trace, r.phases);
         }
         await arm('loaded', { tasks: dataset.tasks });
+        if (heapCdp && heapPhases.includes('recoveryOffer')) await heapStop('recoveryOffer');
+        if (heapCdp && heapPhases.includes('recoveryRestore')) await heapSample(false);
         const restoreCdp = (process.env.OPS_MEET_CPU_PROFILE ?? '').split(',').includes('recoveryRestore') ? await page.context().newCDPSession(page) : null;
         if (restoreCdp) {
           await restoreCdp.send('Profiler.enable');
@@ -688,6 +718,8 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
             JSON.stringify({ ...profile, opsMarks: { ...marks, start: inRestore, end: done?.paintEnd ?? null, heapBefore: restoreCdp.heapBefore, heapAfter: await restoreCdp.send('Runtime.getHeapUsage') } }));
           await restoreCdp.detach();
         }
+        if (heapCdp && heapPhases.includes('recoveryRestore')) await heapStop('recoveryRestore');
+        if (heapCdp) await heapCdp.detach();
         if (!done) fail('recoveryRestore', 'time-out');
         else if (route && !await ev(id => window.__OPS__.store.getState().tasks.find(t => t.id === id)?.name === 'Meting-Herstel', recoveryTaskId)) fail('recoveryRestore', 'laatste bewerking ontbreekt in het herstelde document');
         else r.phases.recoveryRestore = { ok: true, ms: r1(done.paintEnd - inRestore), storeMs: r1(done.storeAt - inRestore), longestTaskMs: r1(await longest(inRestore, done.paintEnd)),
