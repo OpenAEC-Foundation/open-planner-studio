@@ -3271,15 +3271,17 @@ function buildCalendarFromEntity(
   const repaired: string[] = [];
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
-  for (const ref of exceptionRefs) {
+  const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
+  const matches = new Map<string, { count: number; hasId: boolean }>();
+  const rows = exceptionRefs.flatMap(ref => {
     const wt = entityMap.get(ref);
-    if (!wt || wt.type !== 'IFCWORKTIME') continue;
+    if (!wt || wt.type !== 'IFCWORKTIME') return [];
     const range = workTimeDateRange(wt);
     const refuseException = () => {
       throw new IfcParseError('working-time', `Cannot read IFC exception time #${wt.id} in a date-bounded calendar exactly`);
     };
     if (calendar.boundedWorkingTimes && (!range || !optDate(wt.args[4]) || !optDate(wt.args[5]))) refuseException();
-    if (!range) continue;
+    if (!range) return [];
     const bands: { start: number; end: number }[] = [];
     const sourceClocks: [string, string][] = [];
     const excRecRef = parseRef(wt.args[3] || '');
@@ -3294,14 +3296,26 @@ function buildCalendarFromEntity(
         return period;
       });
     }
-    const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
-    const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
-    const isWorking = stableKeys !== undefined
-      ? recurrence?.type === 'IFCRECURRENCEPATTERN'
-        && (recurrence.args[0] === '.DAILY.' || (bands.length > 0 && regularWorkRecurrence(recurrence)?.recurrence === WEEKLY_WORK_RECURRENCE))
-        && (stableKeys.has(calendarExceptionKey(identity))
-          || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
-      : workingIds?.has(ref);
+    const listed = workingIds?.has(ref) === true;
+    const daily = recurrence?.args[0] === '.DAILY.';
+    let match;
+    if (stableKeys && recurrence?.type === 'IFCRECURRENCEPATTERN'
+      && (daily || (bands.length > 0 && regularWorkRecurrence(recurrence)?.recurrence === WEEKLY_WORK_RECURRENCE))) {
+      const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
+      const normalized = calendarExceptionKey(identity);
+      const key = stableKeys.has(normalized) ? normalized : calendarExceptionKeyFromClocks(identity, sourceClocks);
+      if (stableKeys.has(key)) {
+        match = matches.get(key) ?? { count: 0, hasId: false };
+        match.count++;
+        match.hasId ||= listed;
+        matches.set(key, match);
+      }
+    }
+    return [{ wt, range, bands, excRecRef, recurrence, refuseException, listed, daily, match }];
+  });
+  for (const { wt, range, bands, excRecRef, recurrence, refuseException, listed, daily, match } of rows) {
+    const isWorking = stableKeys === undefined ? listed
+      : match && (match.count === 1 || (match.hasId ? listed : daily));
     if (!isWorking) {
       if (calendar.boundedWorkingTimes && excRecRef
         && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
