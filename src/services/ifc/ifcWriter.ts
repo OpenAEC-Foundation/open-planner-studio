@@ -351,10 +351,10 @@ export function writeIFCForComparison(input: WriteIFCInput): string {
   return writeIfcParts(input, undefined, new Date('1970-01-01T00:00:00.000Z')).text;
 }
 
-export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
+export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date, view?: PlainWriteView): {
   content: string; literalCalendarIds: string[]; issuedGlobalIds: ReadonlyMap<string, string>;
 } {
-  const { text, literalCalendarIds, issuedGlobalIds } = writeIfcParts(input, undefined, writtenAt);
+  const { text, literalCalendarIds, issuedGlobalIds } = writeIfcParts(input, undefined, writtenAt, undefined, undefined, view);
   return { content: text, literalCalendarIds, issuedGlobalIds };
 }
 
@@ -477,11 +477,16 @@ function writtenLiteralCalendarIds(calendar: WorkCalendar, resourceCalendars: re
   return [...new Set([calendar, ...resourceCalendars].map(cal => cal.id))].filter(id => literal.has(id));
 }
 
-export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
+export type PlainWriteView = ReturnType<typeof minuteModelWriteView>;
+
+export function plainWriteView(input: WriteIFCInput): PlainWriteView {
   const { tasks, calendar, resourceCalendars = [], baselines = [], ifcLiteralCalendarIds } = input;
-  const writeView = minuteModelWriteView({ tasks, calendar, resourceCalendars, baselines },
+  return minuteModelWriteView({ tasks, calendar, resourceCalendars, baselines },
     ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {});
-  return writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
+}
+
+export function plainWriteLiteralCalendarIds(input: WriteIFCInput, view: PlainWriteView = plainWriteView(input)): string[] {
+  return writtenLiteralCalendarIds(input.calendar, input.resourceCalendars ?? [], view.literalCalendarIds);
 }
 
 interface IfcWriteRows {
@@ -497,10 +502,10 @@ type IfcProjectedRows = IfcWriteRows & { header: string; allocationHigh: number;
 function writeIfcParts(input: WriteIFCInput, merge: WriterMergeIds | undefined, comparisonDate: Date, taskProperties: IfcProofTaskProperties,
   emitted: Map<string, number | number[]>):
   IfcProjectedRows;
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date):
-  IfcWriteRows & { text: string };
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties, emitted?: Map<string, number | number[]>):
-  IfcProjectedRows | (IfcWriteRows & { text: string }) {
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: undefined, emitted?: undefined,
+  plainView?: PlainWriteView): IfcWriteRows & { text: string };
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties, emitted?: Map<string, number | number[]>,
+  plainView?: PlainWriteView): IfcProjectedRows | (IfcWriteRows & { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
     activityCodeTypes = [],
@@ -525,7 +530,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   } = input;
   const keptSpans = merge?.reuseTaskRows?.spans;
   const tasksToNormalize = keptSpans ? sourceTasks.filter(task => !keptSpans.has(task.id)) : sourceTasks;
-  const writeView = minuteModelWriteView({ tasks: tasksToNormalize, calendar, resourceCalendars, baselines: sourceBaselines }, {
+  const writeView = plainView ?? minuteModelWriteView({ tasks: tasksToNormalize, calendar, resourceCalendars, baselines: sourceBaselines }, {
     ...(ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {}),
     ...(merge?.sourceTaskTimes ? {
       sourceDurationTaskIds: new Set([...merge.sourceTaskTimes].filter(([, t]) => t.exactDays.has('ScheduleDuration')).map(([id]) => id)),

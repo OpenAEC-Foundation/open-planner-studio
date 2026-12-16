@@ -65,9 +65,10 @@ export const IDENTITY_KINDS: readonly IdentityKind[] = [
 
 export type GlobalIdOfObject = (kind: IfcObjectKind, id: string) => string;
 
-export function intendedGlobalIds(model: PlanningModel): Map<string, string> {
+export function intendedGlobalIds(model: PlanningModel, kinds?: ReadonlySet<IfcObjectKind>): Map<string, string> {
   const out = new Map<string, string>();
   for (const spec of IDENTITY_KINDS) {
+    if (kinds && !kinds.has(spec.kind)) continue;
     for (const object of spec.objects(model)) {
       const seed = ifcObjectSeed(spec.kind, object.id);
       if (!out.has(seed)) out.set(seed, model.ifcGlobalIds?.[seed] || defaultGlobalId(spec.kind, object.id, model.project.id));

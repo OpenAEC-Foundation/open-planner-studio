@@ -46,8 +46,9 @@ export interface InputPart {
 }
 export type IfcSeedRequest = { readonly seed: string; readonly part: InputPart };
 export type IfcForgetRequest = { readonly forget: string };
+export type IfcWarmRequest = { readonly warm: 'ifcx'; readonly document: string };
 export type IfcSaveWorkerRequest = IfcSaveRequest | IfcxClassifyRequest | RenameSaveRequest | TaskTimesSaveRequest | TaskStructureSaveRequest | RelationsSaveRequest | ResourcesSaveRequest | CalendarsSaveRequest | ProjectSettingsSaveRequest | ScanOpenRequest | BindOpeningRequest
-  | IfcSeedRequest | IfcForgetRequest | ForgetOpening;
+  | IfcSeedRequest | IfcForgetRequest | ForgetOpening | IfcWarmRequest;
 
 export { WorkerMirrors } from './writerInputMirror';
 
@@ -139,6 +140,20 @@ function receivePart(mirrors: WorkerMirrors, document: string, part: InputPart):
     return;
   }
   mirrorDelta(mirrors, document, { base: partial.base, version: partial.version, change: partial.builder.result() as ValueChange | null });
+  primeWhenMirrored(mirrors, document);
+}
+
+function primeWhenMirrored(mirrors: WorkerMirrors, document: string): void {
+  const mirror = mirrors.get(document);
+  if (!mirror || !mirrors.warming.has(document) || mirrors.partial.has(document)) return;
+  mirrors.warming.delete(document);
+  const input = mirror.input as IFCWriteInput;
+  void import('@/services/ifc/ifcx').then(({ primeIfcxWrite }) => {
+    primeIfcxWrite(input);
+    setTimeout(() => {
+      if (mirrors.get(document)?.input === input) primeIfcxWrite(input);
+    }, 0);
+  }).catch(() => undefined);
 }
 
 function jobFromWire(wire: IfcSaveWireJob, mirrors: WorkerMirrors): IfcSaveJob {
@@ -213,7 +228,13 @@ async function writeOwnedEdit(source: IfcSource, index: RenameIndex, intent: Exc
   }
 }
 
-export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening, mirrors: WorkerMirrors): void {
+export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetRequest | ForgetOpening | IfcWarmRequest, mirrors: WorkerMirrors): void {
+  if ('warm' in request) {
+    mirrors.warming.add(request.document);
+    void import('@/services/ifc/ifcx').catch(() => undefined);
+    primeWhenMirrored(mirrors, request.document);
+    return;
+  }
   if ('seed' in request) {
     try {
       receivePart(mirrors, request.seed, request.part);
@@ -224,6 +245,7 @@ export function handleIfcMirrorRequest(request: IfcSeedRequest | IfcForgetReques
   }
   if ('forget' in request) {
     mirrors.delete(request.forget);
+    mirrors.warming.delete(request.forget);
     return;
   }
   mirrors.openings.delete(request.forgetOpening);
