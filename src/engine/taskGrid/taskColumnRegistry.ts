@@ -895,7 +895,10 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
       id: 'task.taskType', labelKey: 'taskGrid.columns.taskType', category: 'task',
       valueKind: 'enum', editorKind: 'enum', editorOptions: categoryOptions,
       read: categoryValue, editText: categoryValue,
-      copy: task => task.taskType === 'USERDEFINED' && !task.customTaskTypeId ? OTHER_CATEGORY : categoryValue(task),
+      copy: task => {
+        const value = categoryValue(task);
+        return value === 'USERDEFINED' ? OTHER_CATEGORY : value;
+      },
       parse: (text, task, ctx) => categoryValues.includes(text.trim())
         ? success(text.trim()) : parseBuiltin(text, task, ctx),
       validate: enumValidator(categoryValues),

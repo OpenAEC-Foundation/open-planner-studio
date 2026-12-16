@@ -15,7 +15,7 @@ const TASK_TYPE_KEYS: TaskType[] = [
 ];
 
 export function useTaskTypeLabels() {
-  const { t } = useTranslation('task');
+  const { t, i18n } = useTranslation('task');
 
   const labels = useMemo(() => Object.fromEntries(
     TASK_TYPE_KEYS.map(key => [key, t(`taskType.${key}`)]),
@@ -25,5 +25,13 @@ export function useTaskTypeLabels() {
     .filter(k => k !== 'USERDEFINED')
     .map(value => ({ value, label: labels[value] }));
 
-  return { labels, options };
+  return { labels, options, locale: i18n.language };
+}
+
+export function useTaskTypeSort() {
+  const { labels: taskTypeLabels, locale } = useTaskTypeLabels();
+  return useMemo(() => ({
+    taskTypeLabels,
+    taskTypeCollator: new Intl.Collator(locale, { numeric: true }),
+  }), [taskTypeLabels, locale]);
 }

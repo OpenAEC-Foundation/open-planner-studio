@@ -105,7 +105,10 @@ function isWbsField(field: FieldRef): boolean {
   return field.src === 'builtin' && field.key === 'wbsCode';
 }
 
-function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue): number {
+function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: ViewContext): number {
+  if (field.src === 'builtin' && field.key === 'taskType' && ctx.taskTypeCollator && typeof a === 'string' && typeof b === 'string') {
+    return ctx.taskTypeCollator.compare(a, b);
+  }
   if (isWbsField(field) && typeof a === 'string' && typeof b === 'string' && a !== '' && b !== '') {
     return compareWbsCodes(a, b);
   }
@@ -140,7 +143,7 @@ export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): T
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
       for (const lvl of sort) {
-        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
+        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx), ctx);
         if (c !== 0) return lvl.dir === 'asc' ? c : -c;
       }
       return ia - ib;

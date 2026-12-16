@@ -27,7 +27,7 @@ import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { RTL_LOCALES, type Locale } from '@/i18n/config';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
-import { useTaskTypeLabels } from '@/i18n/taskTypes';
+import { useTaskTypeSort } from '@/i18n/taskTypes';
 import { missingFilterCategories, missingFilterFields } from '@/components/viewControls/fieldCatalog';
 import { barColorFieldOptions, effectiveBarColorControl } from '@/components/viewControls/barColorFieldOptions';
 import { decodeFieldRef, encodeFieldRef } from '@/components/viewControls/fieldRefCodec';
@@ -239,11 +239,11 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const choosePeriod = useCallback(
     (next: ReportingPeriod) => patch(periodChoicePatch(next), 'period'), [patch]);
   const noneLabel = tTask('structure.none');
-  const { labels: taskTypeLabels } = useTaskTypeLabels();
+  const taskTypeSort = useTaskTypeSort();
   const resourceTypeLabels = useResourceTypeLabels();
   const locale = i18n.language;
-  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, noneLabel, resourceTypeLabels, taskTypeLabels }),
-    [activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, noneLabel, resourceTypeLabels, taskTypeLabels]);
+  const layoutCtx = useMemo(() => ({ activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, noneLabel, resourceTypeLabels, ...taskTypeSort }),
+    [activityCodeTypes, customFieldDefs, customTaskTypes, resources, assignments, noneLabel, resourceTypeLabels, taskTypeSort]);
   const layoutRows = useMemo(() => (chosenLayout ? computeLayoutReportRows(chosenLayout, { tasks, ctx: layoutCtx }, {
     includeUnassigned: resourceOptions.includeUnassigned, groupByType: resourceOptions.groupByType,
     window: periodWindow, locale, typeLabels: resourceTypeLabels,

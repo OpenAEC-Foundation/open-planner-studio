@@ -21,12 +21,17 @@ export function getResourceTypeLabelsValue(): Partial<Record<ResourceType, strin
   return resourceTypeLabels;
 }
 
-let taskTypeLabels: Partial<Record<TaskType, string>> = {};
-
-export function setTaskTypeLabelsValue(labels: Record<TaskType, string>): void {
-  taskTypeLabels = labels;
+interface TaskTypeSort {
+  taskTypeLabels: Record<TaskType, string>;
+  taskTypeCollator: Intl.Collator;
 }
 
-export function getTaskTypeLabelsValue(): Partial<Record<TaskType, string>> {
-  return taskTypeLabels;
+let taskTypeSort: TaskTypeSort | undefined;
+
+export function setTaskTypeSort(value: TaskTypeSort): void {
+  taskTypeSort = value;
+}
+
+export function getTaskTypeSort(): TaskTypeSort | undefined {
+  return taskTypeSort;
 }
