@@ -983,7 +983,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const ownApp = ownerLine ? refOf(ownerLine.args[1]) : -1;
   const saveField = (s: number, o: number, type: string, k2: number): boolean => {
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
-    if (type === 'IFCOWNERHISTORY') return o === ownerOut;
+    if (type === 'IFCOWNERHISTORY') return o === ownerOut
+      && (cls.selection.workPlan < 0 || s === index.refAt(cls.selection.workPlan, 1));
     if (type === 'IFCAPPLICATION') return o === ownApp;
     return fixed.has(sid(s)) && !isOwnBaselineHead(index, s);
   };

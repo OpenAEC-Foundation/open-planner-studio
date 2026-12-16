@@ -487,13 +487,14 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   if (appSourceId !== undefined) reserved.add(appSourceId);
   const historyChain: number[] = [];
   const workPlan = cls.selection.workPlan;
+  const planHistory = workPlan < 0 ? -1 : index.refAt(workPlan, 1);
   const ownContext = (h: number): boolean => {
     if (cls.classes[h] !== 2) return false;
     const owning = index.refAt(h, 1);
     return owning >= 0 && index.application(owning)?.identifier === 'OPS';
   };
   const recordedHistory = (h: number): boolean => h >= 0 && index.isEntity(h) && index.type(h) === 'IFCOWNERHISTORY' && (isP(h) || ownContext(h))
-    && recordsChange(index.argTokens(h) ?? []);
+    && (h !== planHistory || recordsChange(index.argTokens(h) ?? []));
   const carried = new Set<number>();
   if (workPlan >= 0) {
     for (let i = 0; i < n; i++) {

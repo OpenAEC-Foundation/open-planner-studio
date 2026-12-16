@@ -1368,6 +1368,12 @@ await expectRefusal('toevoeging: een eigen pset met de owner history van Revit k
   const src = replaceIn(replaceIn(r4, '$,.NOCHANGE.,$,$,$,1787775670);', '$,.NOCHANGE.,$,$,$,1700000000);'), "IFCAPPLICATION(#4,'0.1',", "IFCAPPLICATION(#4,'0.0.9',");
   const r = await roundTrip('schrijfvelden: CreationDate van de eigen owner history en de versie van de app', enc.encode(src), rewrite);
   if (r) ok('schrijfvelden: de uitvoer heeft de tijd van opslaan en de versie van nu', !text(r.out).includes(',1700000000);') && !text(r.out).includes("'0.0.9'"));
+  const taskHistory = '#9000=IFCOWNERHISTORY(#3,#5,$,.NOCHANGE.,$,$,$,1793000000);';
+  const withHistory = withLines(eigen.replace(/^(#47=IFCTASK\('[^']+',)#6,/m, '$1#9000,'), [taskHistory]);
+  const task = await roundTrip('schrijfvelden: eigen aanmaakdatum van een taak naast die van het werkplan', enc.encode(withHistory),
+    d => { d.project.description = 'Alleen de omschrijving gewijzigd'; });
+  if (task) ok('de taak houdt haar eigen aanmaakdatum',
+    /^#47=IFCTASK\('[^']+',#9000,/m.test(text(task.out)) && text(task.out).includes(taskHistory));
   const ws = await roundTrip('schrijfvelden: CreationDate van het live-schema', enc.encode(eigen.replace(/^(#43=IFCWORKSCHEDULE\((?:[^,]*,){6})'[^']*'/m, "$1'2020-01-01T00:00:00'")), rewrite);
   if (ws) ok('schrijfvelden: het live-schema krijgt de tijd van opslaan', /^#43=IFCWORKSCHEDULE\((?:[^,]*,){6}'(?!2020-01-01T00:00:00')[^']*'/m.test(text(ws.out)));
   // 1145: deze gemaakte afwijking tussen de standaarddatum en de baselinegegevens leverde op main
