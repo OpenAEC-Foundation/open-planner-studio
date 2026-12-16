@@ -210,14 +210,7 @@ async function atFixedNow<T>(iso: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-async function atFixedClock<T>(run: () => Promise<T>): Promise<T> {
-  const RealDate = Date, fixed = RealDate.UTC(2026, 11, 1, 12);
-  globalThis.Date = class extends RealDate {
-    constructor(...args: unknown[]) { if (args.length === 0) super(fixed); else super(...(args as [number])); }
-    static now(): number { return fixed; }
-  } as DateConstructor;
-  try { return await run(); } finally { globalThis.Date = RealDate; }
-}
+const atFixedClock = <T>(run: () => Promise<T>) => atFixedNow('2026-12-01T12:00:00.000Z', run);
 async function savedWithRecovery(store: Store): Promise<string[]> {
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
