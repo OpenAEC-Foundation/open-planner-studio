@@ -45,6 +45,13 @@
     "autoSchedule": "Automático",
     "manualScheduleTitle": "Planificar manualmente las tareas seleccionadas: conservan su inicio y fin actuales.",
     "autoScheduleTitle": "Volver a planificar automáticamente las tareas seleccionadas: las relaciones, las restricciones y el calendario determinan sus fechas.",
+    "durationUnit": "Duración",
+    "durationUnitTitle": "Convertir la unidad de duración de las tareas seleccionadas a días u horas.",
+    "durationUnitDays": "En días",
+    "durationUnitHours": "En horas",
+    "durationUnitDaysTitle": "Convierta la duración de las tareas seleccionadas a días. Las tareas de resumen, los hitos y las hamacas no cambian: su duración depende de otras tareas.",
+    "durationUnitHoursTitle": "Convierta la duración de las tareas seleccionadas a horas. Las tareas de resumen, los hitos y las hamacas no cambian: su duración depende de otras tareas.",
+    "durationUnitNoSelection": "Seleccione primero las tareas cuya unidad de duración desea convertir.",
     "calculate": "Calcular",
     "calculateTitle": "Ejecutar CPM (F5)",
     "zoom": "Zoom",
@@ -235,14 +242,16 @@
     "addLayout": "Nuevo diseño",
     "toggleRelations": "Líneas de relación",
     "relationFindDependents": "Buscar proyectos dependientes…",
-    "relationFindDependentsHint": "Buscar en una carpeta proyectos con una relación externa con esta programación."
+    "relationFindDependentsHint": "Buscar en una carpeta proyectos con una relación externa con esta programación.",
+    "screenColors_wbsLevel": "Por nivel de WBS"
   },
   "ifc": {
     "title": "Editor IFC",
     "generate": "Generar IFC",
     "apply": "Aplicar",
     "copy": "Copiar",
-    "lines": "líneas"
+    "lines": "líneas",
+    "generateFailed": "No se pudo generar el código IFC."
   },
   "projectInfo": {
     "title": "Ajustes del proyecto",
@@ -251,6 +260,10 @@
     "author": "Autor",
     "startDate": "Fecha de inicio",
     "endDate": "Fecha de fin",
+    "showContractWeeks": "Mostrar semanas de contrato",
+    "contractStartDate": "Fecha de inicio del contrato",
+    "followProjectStart": "Seguir el inicio del proyecto",
+    "contractWeeksHint": "La semana de la fecha de inicio del contrato es C1. La numeración continúa tras el cambio de año, también en la impresión del Diagrama de Gantt.",
     "defaultWorkRule": "Tipo de tarea predeterminado",
     "defaultWorkRuleHint": "Las tareas configuradas en «Predeterminado del proyecto» siguen esta opción. Las tareas con un tipo de tarea propio mantienen su elección.",
     "anchorsFromOpenDocuments": "Tomar los anclajes de los documentos abiertos",
@@ -295,6 +308,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (predeterminado)",
       "optionIfc4": "IFC4",
       "foreignLocked": "El archivo contiene datos de otra aplicación. Por eso se conserva el esquema de su encabezado original."
+    },
+    "finish": {
+      "target": "La fecha de fin es una fecha objetivo. La aplicación no exige que se cumpla.",
+      "wizard": "¿Solo conoce la fecha de fin? Borre la fecha de inicio. Tras crear el proyecto, añada tareas y relaciones y compruebe el inicio tardío en Configuración del proyecto.",
+      "empty": "Añada primero una tarea con duración. Mientras el inicio del proyecto esté vacío, las nuevas tareas empezarán provisionalmente en la fecha de fin original.",
+      "noWork": "Añada una tarea o un hito para comprobar la fecha de fin.",
+      "latest": "Iniciar a más tardar el {{start}}",
+      "use": "Usar esta fecha de inicio",
+      "apply": "Con «Aplicar» se desplazan las fechas provisionales de las tareas y se recalcula la planificación.",
+      "fits": "Viable. Fin calculado el {{finish}}.",
+      "late": "Demasiado tarde. Fin calculado el {{finish}}.",
+      "driver": "Lo que determina el fin",
+      "basis": "Fecha objetivo {{target}} según {{calendar}}. La comprobación usa los mismos calendarios que F5 y los retrasos de nivelación existentes. No vuelve a comprobar la disponibilidad de los recursos.",
+      "error": "Sin resultado fiable. Compruebe el cálculo con F5, las relaciones y los horarios de trabajo.",
+      "conflict": "Compruebe la restricción o la relación en {{task}}. El cálculo no puede cumplirla.",
+      "changed": "Aplique primero los ajustes de proyecto modificados para comprobar la fecha de fin.",
+      "actual": "Esta planificación contiene avance. La comprobación usa las fechas de las tareas tal como están y mantiene las fechas reales.",
+      "clear": "Borrar fecha de inicio",
+      "back": "Calcular hacia atrás",
+      "check": "Comprobar fecha de fin",
+      "calculated": "Fin calculado el {{finish}}."
     }
   },
   "newProject": {

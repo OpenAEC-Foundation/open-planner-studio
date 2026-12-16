@@ -77,6 +77,7 @@
   },
   "variance": {
     "title": "Variance-rapport",
+    "withBaseline": "Variance-rapport — {{name}}",
     "baselineStart": "Baseline start",
     "baselineFinish": "Baseline einde",
     "currentStart": "Huidige start",

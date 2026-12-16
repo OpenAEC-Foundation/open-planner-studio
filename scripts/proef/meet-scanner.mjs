@@ -19,7 +19,7 @@ const sizes = (opts.mb ?? '50').split(',').map(Number);
 const browsers = opts.browser ? opts.browser.split(',') : [];
 if (sizes.some(s => !(s > 0))) throw new Error('--mb verwacht getallen, bijvoorbeeld --mb=50,150,300');
 if (sizes.some(s => s > 50) && process.env.CI !== 'true') {
-  console.error('Boven 50 MB alleen in CI (AGENTS.md: server load). Gebruik de handmatige job in ifc-foreign.yml.');
+  console.error('Boven 50 MB alleen in CI. Gebruik de handmatige job in ifc-foreign.yml.');
   process.exit(2);
 }
 

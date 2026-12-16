@@ -2,7 +2,7 @@ import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
 import {
   buildPrintRows, createTableColumnMeasureCache, curveCellFont, measureCurveColumnWidth, measureTableColumnWidths, measureUnitsValueWidth,
@@ -56,6 +56,7 @@ export function useStudioPrintOptions(
   const screenBarColors = useAppStore(s => s.ui.barColorSelection);
   const barColorSelection = reportBarColors(settings, screenBarColors);
   const durationDisplay = useEffectiveDurationDisplay();
+  const phaseUnit = usePhaseDurationUnit();
   const workdayDurationMeasure = useProfileCountsWorkdays();
   const durationSuffixes = useMemo(() => durationSuffixesFrom(tCommon), [tCommon]);
   const fieldCtx = useFieldCatalogCtx();
@@ -128,7 +129,7 @@ export function useStudioPrintOptions(
     () => createTableColumnMeasureCache(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
-      durationDisplay, durationSuffixes, calendar, calendars, fontStack],
+      durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, fontStack],
   );
 
   const columnWidths = useMemo<TableColumnWidths | undefined>(() => {
@@ -137,14 +138,14 @@ export function useStudioPrintOptions(
       printRows,
       {
         showCompletion: settings.showCompletion, assignmentColumns, dateNotation, timeNotation, numberLocale: locale, tableHeaders,
-        labels: { daySuffix }, durationDisplay, durationSuffixes, calendar, calendars, tableColumns,
+        labels: { daySuffix }, durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns,
         fontFamily: fontStack,
       },
       (text, font) => metrics.measure(text, font),
       measureCache,
     );
   }, [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
-    durationDisplay, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
+    durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
 
   const unitsValueWidth = useMemo(() => {
     if (!metrics || !assignmentColumns) return undefined;
@@ -244,6 +245,7 @@ export function useStudioPrintOptions(
       tableColumns,
       numberLocale: locale,
       durationDisplay,
+      phaseUnit,
       durationSuffixes,
       calendars,
       workdayDurationMeasure,
@@ -260,6 +262,6 @@ export function useStudioPrintOptions(
     project.company, project.logo, settings.zones, settings.legendGroups, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
     project.endDate, contractStart, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
-    baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, durationSuffixes, calendars,
+    baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, phaseUnit, durationSuffixes, calendars,
     workdayDurationMeasure, fontStack, rowFields, resource, curveLabels, curveColumnWidth, tasks.length, rowSource.window, reportRows]);
 }

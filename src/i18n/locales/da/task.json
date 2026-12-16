@@ -131,7 +131,7 @@
       "workWindowFinish": "Slutdato for arbejdsvindue",
       "workWindowStart": "Startdato for arbejdsvindue",
       "workRule": "Opgavetype",
-      "assignmentPlannedUnits": "Planlagte tildelingsenheder pr. dag",
+      "assignmentPlannedUnits": "Planlagte tildelingsenheder",
       "assignmentPlannedWork": "Planlagt arbejde (timer)",
       "assignmentActualWork": "Faktisk arbejde (timer)",
       "assignmentRemainingWork": "Resterende arbejde (timer)"
@@ -184,6 +184,7 @@
       "calendarNotFound": "Den valgte kalender findes ikke.",
       "calendarHours": "Kalenderen for denne opgave har ingen arbejdstimer pr. dag.",
       "durationConversionNotExact": "Denne varighed kan ikke omregnes til den anden enhed på denne kalender.",
+      "durationConversionNeedsCalculation": "Beregn tidsplanen først (F5): omregningen afhænger af, hvor opgaven ligger.",
       "fixedWorkIsHours": "En opgave med fast arbejde bruger altid timer som måleenhed.",
       "milestoneRequired": "Dette felt gælder kun for milepæle.",
       "milestoneUnavailable": "En hovedopgave med underopgaver kan ikke blive en milepæl.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Denne ressource er allerede tildelt opgaven.",
       "assignmentDuplicateId": "Denne tildeling forekommer flere gange.",
       "assignmentIdentity": "Denne tildeling hører til en anden ressource.",
-      "assignmentUnits": "Indtast tildelingsenheder pr. dag som et tal større end 0.",
+      "assignmentUnits": "Indtast tildelingsenhederne som et tal større end 0.",
       "assignmentWork": "Indtast resterende arbejde i timer som et tal større end 0 (navn: timer; …).",
       "assignmentCurve": "Vælg en kendt belastningskurve.",
       "assignmentCostResource": "En omkostningsressource har kun et beløb: ingen tildelingsenheder, kurve eller arbejde.",
@@ -347,6 +348,7 @@
     "hours": "Timer",
     "invalid": "Indtast et antal dage eller timer, for eksempel 2,5d eller 12t.",
     "conversionNotExact": "{{value}} kan ikke omregnes til den anden enhed på denne kalender. Enheden er ikke ændret.",
+    "calculateFirst": "Beregn tidsplanen først (F5): omregningen afhænger af, hvor opgaven ligger.",
     "unitInfo": "Den valgte enhed hører til denne opgave. Dage tæller arbejdsdage; timer tæller arbejdstimer inden for kalenderen. En anden kalender ændrer ikke enheden eller den indtastede varighed, men den kan ændre slutdatoen."
   },
   "dialog": {
@@ -690,6 +692,7 @@
     "sourceMissing": "kilde ikke indlæst — importer igen for at opdatere",
     "pickTaskFirst": "Vælg først én opgave for at tilføje en ekstern afhængighed.",
     "refreshedToast": "Ankre opdateret: {{refreshed}}, forældet: {{missing}}",
+    "lastRibbonRefresh": "Sidste opdatering via båndet",
     "noSourcesToast": "Ingen eksterne kilder kan opdateres (filsti mangler).",
     "notAvailableWeb": "Kildefiler kan kun læses i desktop-appen; brug den manuelle reserve.",
     "source": "Kilde",

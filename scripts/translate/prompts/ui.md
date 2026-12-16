@@ -7,7 +7,7 @@ context), the Dutch source `nl` and the English reading `en`. With `"plural": tr
 per plural category.
 
 ## Rules
-- Read only the listed packages. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only the listed packages. Do not open, search or list any other file.
 - For each package `<dir>/<id>.json`, write only `<dir>/<id>.out.json`: `{ "<key>": "<text>" }`, and
   for a plural item `{ "<key>": { "<category>": "<text>", ... } }`. Exactly the keys of that package, no
   others. Never put a key of one package in the output of another.

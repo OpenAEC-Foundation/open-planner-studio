@@ -131,7 +131,7 @@
       "workWindowFinish": "Fin de fenêtre de travail",
       "workWindowStart": "Début de fenêtre de travail",
       "workRule": "Type de tâche",
-      "assignmentPlannedUnits": "Unités planifiées par jour",
+      "assignmentPlannedUnits": "Unités planifiées",
       "assignmentPlannedWork": "Travail prévu (heures)",
       "assignmentActualWork": "Travail réel (heures)",
       "assignmentRemainingWork": "Travail restant (heures)"
@@ -184,6 +184,7 @@
       "calendarNotFound": "Le calendrier choisi n'existe pas.",
       "calendarHours": "Le calendrier de cette tâche n'a pas d'heures de travail par jour.",
       "durationConversionNotExact": "Cette durée ne peut pas être convertie dans l’autre unité sur ce calendrier.",
+      "durationConversionNeedsCalculation": "Calculez d'abord le planning (F5) : la conversion dépend de l'endroit où se situe la tâche.",
       "fixedWorkIsHours": "Une tâche à travail fixe est toujours exprimée en heures.",
       "milestoneRequired": "Ce champ ne s'applique qu'aux jalons.",
       "milestoneUnavailable": "Une tâche récapitulative avec des sous-tâches ne peut pas devenir un jalon.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Cette ressource est déjà affectée à la tâche.",
       "assignmentDuplicateId": "Cette affectation apparaît plusieurs fois.",
       "assignmentIdentity": "Cette affectation appartient à une autre ressource.",
-      "assignmentUnits": "Saisissez les unités d’affectation par jour sous forme de nombre supérieur à 0.",
+      "assignmentUnits": "Saisissez les unités sous forme de nombre supérieur à 0.",
       "assignmentWork": "Saisissez le travail restant en heures sous forme de nombre supérieur à 0 (nom : heures ; …).",
       "assignmentCurve": "Choisissez une courbe de charge connue.",
       "assignmentCostResource": "Une ressource de coût n'a qu'un montant : pas d'unités, de courbe ni de travail.",
@@ -351,6 +352,7 @@
     "hours": "Heures",
     "invalid": "Saisissez un nombre de jours ou d’heures, par exemple 2,5d ou 12h.",
     "conversionNotExact": "{{value}} ne peut pas être converti dans l’autre unité sur ce calendrier. L’unité n’a pas changé.",
+    "calculateFirst": "Calculez d'abord le planning (F5) : la conversion dépend de l'endroit où se situe la tâche.",
     "unitInfo": "L'unité choisie appartient à cette tâche. Les jours comptent les jours ouvrés ; les heures comptent les heures de travail du calendrier. Un autre calendrier ne change ni l'unité ni la durée saisie, mais peut changer la date de fin."
   },
   "dialog": {

@@ -4,8 +4,12 @@ import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, 
 import { castDraft } from 'immer';
 import type { AppState } from '../appStore';
 import { rememberCopy, sourceScanOf, type SourceScan } from '../documentSource';
+import { documentContentOf, type DocumentContentRef, type DocumentSaveState, type FinishSeed } from '../documentSaveState';
+import { modelOrigin, preparePromotion, type VariantLink, type VariantPromotion } from '../planVariant';
+import { snapshotOfPayload } from '../snapshot';
 import { copyTitle, openProjectNames } from '../copyTitle';
-import type { AppSliceFactory } from './types';
+import type { StoreRuntime } from '../runtime/storeRuntime';
+import type { AppSlice, AppSliceFactory } from './types';
 import { generateId } from '@/utils/id';
 import { dropSourceCopyRequest, inheritSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import {
@@ -50,7 +54,6 @@ import { applyActivationResults } from '../documentActivation';
 import { primeSupersededJson } from '../supersededJson';
 import { setSavingBeforeClose } from '../uiFields';
 import { setProjectAutoSave } from '../projectPatch';
-import type { DocumentContentRef, DocumentSaveState, FinishSeed } from '../documentSaveState';
 import {
   mergeCalendarLibrarySettle, notifyCalendarLibrarySettle, NO_CALENDAR_LIBRARY_SETTLE, type CalendarLibrarySettle,
 } from '../calendarTasks';
@@ -67,6 +70,7 @@ interface DocumentEntry {
   finishSeed?: FinishSeed;
   changedOnDisk?: true;
   sourceScan?: SourceScan;
+  variant?: VariantLink;
 }
 
 function publishActivation(s: AppState, activation: DocumentActivationMaterialization): void {
@@ -98,7 +102,8 @@ export interface DocumentSlice {
   activeDocumentId: string;
   setReportZones: (zones: ReportZones | undefined) => void;
   newDocument: () => string;
-  duplicateDocument: (name?: string) => string;
+  duplicateDocument: (name?: string, asVariant?: boolean) => string;
+  prepareVariantPromotion: () => VariantPromotion | null;
   switchDocument: (id: string) => void;
   closeDocument: (id: string, options?: { onlyIfClean?: boolean }) => boolean;
   waitForSavesBeforeClose: () => Promise<void> | null;
@@ -227,6 +232,42 @@ function initialDocumentRegistry(): Pick<DocumentSlice, 'documents' | 'activeDoc
   return { documents: [{ id, payload: null }], activeDocumentId: id };
 }
 
+function activateOpenDocument(
+  runtime: StoreRuntime, set: Parameters<AppSlice<DocumentSlice>>[0], get: () => AppState, id: string, promotion?: DocumentPayload,
+): void {
+  const state = get();
+  runtime.resetUndoCoalescing();
+  const target = state.documents.find((d) => d.id === id);
+  if (!target || !target.payload) return;
+  runtime.ifcSaveCompute?.stopWaitingForOpening?.(state.activeDocumentId);
+  const outgoing = capturePayload(state);
+  const before = target.payload;
+  const incoming = promotion ?? before;
+  const activation = materializeLibraryBoundary({
+    payload: incoming, companies: state.companies, pools: state.pools, mode: 'silent-switch',
+  });
+  set((s) => {
+    const cur = s.documents.find((d) => d.id === s.activeDocumentId);
+    if (cur) cur.payload = castDraft(outgoing);
+    const inc = s.documents.find((d) => d.id === id);
+    if (inc) {
+      inc.payload = null;
+      delete inc.pendingWorkRuleSettle;
+    }
+    s.activeDocumentId = id;
+    resetDocumentScopedUI(s);
+    if (activation.invalidateRedoScope) invalidateDocumentRedo(s, id);
+    publishActivation(s, activation);
+    if (promotion) runtime.recordDocumentDataHistory(s, snapshotOfPayload(before), id, 'Variant overnemen');
+  });
+  announceWorkRuleSettle(get().notify, id, target, activation);
+  runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
+    tasks: incoming.tasks.length,
+    sequences: incoming.sequences.length,
+    resources: incoming.resources.length,
+  });
+}
+
 export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => (set, get) => ({
   ...initialDocumentRegistry(),
 
@@ -257,7 +298,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return newId;
   },
 
-  duplicateDocument: (name) => {
+  duplicateDocument: (name, asVariant = false) => {
     runtime.finishPendingTextEdits();
     runtime.resetUndoCoalescing();
     const source = get();
@@ -266,6 +307,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const newId = generateId('doc');
     if (source.activeDocumentId) inheritSourceCopy(source.activeDocumentId, newId);
 
+    const autoSaveToFile = !asVariant && source.ui.autoSaveByDefault;
     const copy: DocumentPayload = {
       project: { ...deepClone(src.project), name: copyName },
       calendar: deepClone(src.calendar),
@@ -296,8 +338,8 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       siteFileVersion: null,
       knownTargetFingerprint: null,
       fileFormat: src.fileFormat,
-      autoSaveToFile: source.ui.autoSaveByDefault,
-      autoSaveStart: source.ui.autoSaveByDefault ? 'on' : 'off',
+      autoSaveToFile,
+      autoSaveStart: autoSaveToFile ? 'on' : 'off',
       isDirty: true,
       xerImportMetadata: src.xerImportMetadata
         ? cloneXerImportMetadata(src.xerImportMetadata, src.xerSourceArchive)
@@ -317,6 +359,10 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const activation = materializeLibraryBoundary({
       payload: copy, companies: source.companies, pools: source.pools, mode: 'silent-switch',
     });
+    const variant = asVariant ? {
+      main: documentContentOf(source, source.activeDocumentId)!, generatedName: copyName,
+      original: { ...snapshotOfPayload(src), cpmResult: null }, modelOrigin: modelOrigin(src.ifcSource),
+    } : undefined;
     const pendingScan = sourceScanOf(source, source.activeDocumentId);
     if (pendingScan) {
       rememberCopy(source, pendingScan, source.activeDocumentId, newId, { filePath: null, siteFileId: null, fileHandle: null },
@@ -327,7 +373,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       const cur = s.documents.find((d) => d.id === s.activeDocumentId);
       if (cur) cur.payload = castDraft(src);
       const scan = sourceScanOf(s, s.activeDocumentId);
-      s.documents.push(castDraft({ id: newId, payload: null, ...(scan ? { sourceScan: scan } : {}) }));
+      s.documents.push(castDraft({ id: newId, payload: null, ...(variant ? { variant } : {}), ...(scan ? { sourceScan: scan } : {}) }));
       s.activeDocumentId = newId;
       resetDocumentScopedUI(s);
       publishActivation(s, activation);
@@ -342,38 +388,15 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     return newId;
   },
 
+  prepareVariantPromotion: () => {
+    runtime.finishPendingTextEdits();
+    return preparePromotion(get, (id, payload) => activateOpenDocument(runtime, set, get, id, payload), runtime.ifcSaveCompute);
+  },
+
   switchDocument: (id) => {
     if (id === get().activeDocumentId) return;
     runtime.finishPendingTextEdits();
-    const state = get();
-    runtime.resetUndoCoalescing();
-    const target = state.documents.find((d) => d.id === id);
-    if (!target || !target.payload) return;
-    runtime.ifcSaveCompute?.stopWaitingForOpening?.(state.activeDocumentId);
-    const outgoing = capturePayload(state);
-    const incoming = target.payload;
-    const activation = materializeLibraryBoundary({
-      payload: incoming, companies: state.companies, pools: state.pools, mode: 'silent-switch',
-    });
-    set((s) => {
-      const cur = s.documents.find((d) => d.id === s.activeDocumentId);
-      if (cur) cur.payload = castDraft(outgoing);
-      const inc = s.documents.find((d) => d.id === id);
-      if (inc) {
-        inc.payload = null;
-        delete inc.pendingWorkRuleSettle;
-      }
-      s.activeDocumentId = id;
-      resetDocumentScopedUI(s);
-      if (activation.invalidateRedoScope) invalidateDocumentRedo(s, id);
-      publishActivation(s, activation);
-    });
-    announceWorkRuleSettle(get().notify, id, target, activation);
-    runtime.emitHostEvent(HOST_EVENTS.projectLoaded, {
-      tasks: incoming.tasks.length,
-      sequences: incoming.sequences.length,
-      resources: incoming.resources.length,
-    });
+    activateOpenDocument(runtime, set, get, id);
   },
 
   closeDocument: (id, options) => {

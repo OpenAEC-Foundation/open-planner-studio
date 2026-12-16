@@ -131,7 +131,7 @@
       "workWindowFinish": "Koniec okna pracy",
       "workWindowStart": "Początek okna pracy",
       "workRule": "Typ zadania",
-      "assignmentPlannedUnits": "Planowane jednostki dziennie",
+      "assignmentPlannedUnits": "Planowane jednostki",
       "assignmentPlannedWork": "Praca planowana (godziny)",
       "assignmentActualWork": "Praca rzeczywista (godziny)",
       "assignmentRemainingWork": "Praca pozostała (godziny)"
@@ -184,6 +184,7 @@
       "calendarNotFound": "Wybrany kalendarz nie istnieje.",
       "calendarHours": "Kalendarz tego zadania nie ma godzin pracy na dzień.",
       "durationConversionNotExact": "Ten czas trwania nie da się dokładnie przeliczyć na drugą jednostkę w tym kalendarzu.",
+      "durationConversionNeedsCalculation": "Najpierw oblicz harmonogram (F5): przeliczenie zależy od tego, gdzie znajduje się zadanie.",
       "fixedWorkIsHours": "Zadanie ze stałą pracą zawsze używa miary w godzinach.",
       "milestoneRequired": "To pole dotyczy tylko kamieni milowych.",
       "milestoneUnavailable": "Zadanie sumaryczne z podzadaniami nie może stać się kamieniem milowym.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Ten zasób jest już przypisany do zadania.",
       "assignmentDuplicateId": "To przypisanie występuje więcej niż raz.",
       "assignmentIdentity": "To przypisanie należy do innego zasobu.",
-      "assignmentUnits": "Wprowadź jednostki na dzień jako liczbę większą od 0.",
+      "assignmentUnits": "Wprowadź jednostki jako liczbę większą od 0.",
       "assignmentWork": "Wpisz pozostałą pracę w godzinach jako liczbę większą od 0 (nazwa: godziny; …).",
       "assignmentCurve": "Wybierz znaną krzywą obciążenia.",
       "assignmentCostResource": "Zasób kosztowy ma tylko kwotę: bez jednostek, krzywej ani pracy.",
@@ -355,6 +356,7 @@
     "hours": "Godziny",
     "invalid": "Wprowadź liczbę dni lub godzin, na przykład 2,5d albo 12h.",
     "conversionNotExact": "{{value}} nie da się przeliczyć na drugą jednostkę w tym kalendarzu. Jednostka się nie zmieniła.",
+    "calculateFirst": "Najpierw oblicz harmonogram (F5): przeliczenie zależy od tego, gdzie znajduje się zadanie.",
     "unitInfo": "Wybrana jednostka należy do tego zadania. Dni liczą dni robocze, a godziny liczą godziny pracy w kalendarzu. Inny kalendarz nie zmienia jednostki ani wpisanego czasu, ale może zmienić datę zakończenia."
   },
   "dialog": {
@@ -714,6 +716,7 @@
     "sourceMissing": "źródło niewczytane — zaimportuj ponownie, aby odświeżyć",
     "pickTaskFirst": "Zaznacz jedno zadanie, aby dodać łącze zewnętrzne.",
     "refreshedToast": "Odświeżono kotwic: {{refreshed}}, nieaktualnych: {{missing}}",
+    "lastRibbonRefresh": "Ostatnie odświeżenie przez wstążkę",
     "noSourcesToast": "Brak źródeł zewnętrznych do odświeżenia (brak ścieżki pliku).",
     "notAvailableWeb": "Odczyt plików źródłowych jest możliwy tylko w aplikacji desktopowej; użyj ręcznego rozwiązania zastępczego.",
     "source": "Źródło",

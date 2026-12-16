@@ -115,12 +115,12 @@ console.log('\nHet MS Project-orakel meet alleen start en einde (twee assen). He
 if (!FULL) console.log('De volledige corpusloze suite is niet gedraaid (alleen met --full; hij draait al in `npm run verify`).');
 if (rows.some((row) => row.status.includes('VERBETERD (grootte)'))) {
   console.log('VERBETERD (grootte) is rood tot de cellen herpind zijn: OPS_XER_CELLS_WRITE=1 '
-    + '(v2 en de gate-pins tellen emmers en veranderen niet), daarna de vangrails tot groen — recept in scripts/README.md.');
+    + '(v2 en de gate-pins tellen emmers en veranderen niet), daarna de vangrails tot groen.');
 } else if (rows.some((row) => row.status.includes('VERBETERD'))) {
   console.log('VERBETERD is rood tot er herpind is, in deze volgorde en in één commit: '
     + '(1) OPS_XER_V2_WRITE=1, (2) OPS_XER_CELLS_WRITE=1, (3) OPS_XER_GATE_PINS=write op '
     + 'check-xer-corpusless-fidelity-gate.ts plus de HERPIN-toelichting in EXPECTED, (4) de vangrails '
-    + 'draaien tot groen, en daarna measure:profiles opnieuw — recept in scripts/README.md.');
+    + 'draaien tot groen, en daarna measure:profiles opnieuw.');
 }
 const scope = only ? ' (GERICHTE RUN — niet alle vangrails gedraaid)' : '';
 console.log(red ? `UITSLAG${scope}: ROOD — minstens één onderdeel rood` : `UITSLAG${scope}: regel A gehouden onder elk gemeten profiel`);

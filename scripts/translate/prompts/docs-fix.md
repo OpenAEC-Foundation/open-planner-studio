@@ -5,7 +5,7 @@ You get ONE package: `{{PACKAGE}}` (`"kind": "docs"`), its English source
 findings `{{REVIEW_FILE}}` (only the entries with `"package": "{{ID}}"` apply).
 
 ## Rules
-- Read only these four files. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only these four files. Do not open, search or list any other file.
 - Edit only `{{PACKAGE_DIR}}/{{ID}}.out.md`, and in it only the text named by `quote` in the findings.
 - `quote` is a whole sentence and `proposal` the whole corrected sentence. Replace each `quote` with
   its `proposal`, unless that breaks a rule of the package (structure,

@@ -171,7 +171,7 @@ async function main(): Promise<void> {
   sameIdentities(recoveredGone, firstGone, 'de eerste houder weg: de tweede houdt toch haar identiteit');
   const goneKinds = await mergeKinds(firstGone);
   assert.equal(await mergeKinds(recoveredGone), goneKinds, 'na herstel weigert de merge zoals in de sessie');
-  assert.equal(goneKinds, 'niet-gedragen', 'main weigert hier de opslag (knownbug 2236)');
+  assert.equal(goneKinds, 'niet-gedragen', 'main weigert hier de opslag');
   console.log('PROEF 3 GROEN: eerste houder verwijderd, crash, herstel: de tweede houdt id, GlobalId en bron-#id.');
   await clearRecovery();
 

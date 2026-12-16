@@ -88,8 +88,26 @@ function probeRowInRoot(root: HTMLElement | null, clientY: number): Element | nu
   return null;
 }
 
+function clearNonEmptySelection(): void {
+  const selection = document.getSelection();
+  if (selection && !selection.isCollapsed) selection.removeAllRanges();
+}
+
+function lockRowDragSelection(kind: 'active' | 'blocked'): () => void {
+  const root = document.documentElement;
+  root.dataset.opsRowDragging = kind;
+  const preventSelectStart = (event: Event) => {
+    event.preventDefault();
+  };
+  window.addEventListener('selectstart', preventSelectStart, true);
+  document.getSelection()?.removeAllRanges();
+  return () => {
+    delete root.dataset.opsRowDragging;
+    window.removeEventListener('selectstart', preventSelectStart, true);
+  };
+}
+
 export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, moveTasksTo, enabled, onBlocked, justDraggedRef, probeRootRef }: UseTableRowDragOptions) {
-  const [candidate, setCandidate] = useState<TableRowDragCandidate | null>(null);
   const [dragState, setDragState] = useState<TableRowDragState | null>(null);
   const optionsRef = useLatestRef({
     rows,
@@ -102,13 +120,7 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
     justDraggedRef,
     probeRootRef,
   });
-  const candidateRef = useLatestRef(candidate);
-  const dragStateRef = useLatestRef(dragState);
-  const candidateActive = candidate !== null;
-  const dragActive = dragState !== null;
-  // Buiten de effecten gehouden (zie `armJustDraggedClear`) zodat de opruimer óók bij UNMOUNT
-  // bereikbaar is en niet meelift op de cleanup van de sleep-effect (die loopt al bij elke
-  // dragState-wijziging, dus óók direct ná de drop — dan mogen de listeners juist blijven staan).
+  const endGestureRef = useRef<(() => void) | null>(null);
   const justDraggedClearRef = useRef<(() => void) | null>(null);
 
   /** Meet de rij onder de cursor via het DOM en vertaalt hem naar rijindex + zone + droptarget.
@@ -144,46 +156,6 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
     return { rowIndex, zone, target };
   }, [optionsRef]);
 
-  // Kandidaatfase: pas bij |dy| >= drempel ÉN een overwegend verticale beweging promoveren tot een
-  // echte sleep. De canvas-kant mag zuiver op |dy| gaan (mousedown begint daar in de rijgutter, niet
-  // op selecteerbare tekst); hier begint mousedown middenin een celwaarde, dus zonder de
-  // asintentie-check van `shouldPromoteToRowDrag` promoveert een horizontale tekstselectie met wat
-  // verticale muisruis onterecht tot een rijsleep.
-  useEffect(() => {
-    if (!candidateActive) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const currentCandidate = candidateRef.current;
-      if (!currentCandidate) return;
-      const dy = e.clientY - currentCandidate.startClientY;
-      const dx = e.clientX - currentCandidate.startClientX;
-      if (!shouldPromoteToRowDrag(dx, dy, ROW_DRAG_THRESHOLD)) return;
-      setCandidate(null);
-      // Vangnet bij het promoveren tot een echte sleep: is er tóch al een tekstselectie over de
-      // rijen ontstaan (de `user-select: none` op de rijen komt pas na de render van de
-      // kandidaatfase), wis die dan — anders sleep je met een half blauwgeverfde tabel.
-      document.getSelection()?.removeAllRanges();
-      const currentOptions = optionsRef.current;
-      if (!currentOptions.enabled) {
-        // Buiten pure boommodus is de structuur op slot: uitleggen en verder niets doen.
-        currentOptions.onBlocked?.();
-        return;
-      }
-      const hover = computeHover(e.clientX, e.clientY, currentCandidate.taskId);
-      setDragState({
-        taskId: currentCandidate.taskId,
-        ...(currentCandidate.taskIds ? { taskIds: currentCandidate.taskIds } : {}),
-        hoverRowIndex: hover?.rowIndex ?? null,
-        hoverZone: hover?.zone ?? null,
-        dropTarget: hover?.target ?? null,
-      });
-    };
-
-    const handleMouseUp = () => setCandidate(null);
-
-    return listenWindowDrag({ onMove: handleMouseMove, onUp: handleMouseUp, onDocumentSwitch: handleMouseUp });
-  }, [candidateActive, candidateRef, optionsRef, computeHover]);
-
   // Opruimen van de "net-gesleept"-vlag, met een EXTRA vangnet dat een canvas niet nodig zou
   // hebben: een canvas is één blijvend element, dus daar volgt na de mouseup altijd een click.
   // In de DOM-tabel niet — begon de sleep op rij A en eindigt hij op rij B, dan herrendert de drop
@@ -194,6 +166,8 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
   // De click-listener blijft in de BUBBLE-fase, zodat de rij-onClick de vlag nog ziet en de
   // sleep-afsluitende klik wél onderdrukt wordt.
   const armJustDraggedClear = useCallback((): void => {
+    optionsRef.current.justDraggedRef.current = true;
+    justDraggedClearRef.current?.();
     const clear = () => {
       optionsRef.current.justDraggedRef.current = false;
       window.removeEventListener('click', clear);
@@ -205,10 +179,8 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
     window.addEventListener('mousedown', clear);
   }, [optionsRef]);
 
-  // Deze twee listeners ruimen zichzelf op bij de eerstvolgende muisactie, maar bij een unmount
-  // vlak ná een drop komt die actie nooit — daarom hier expliciet. Bewust een APART effect met een
-  // lege dependency-array: het mag alléén bij unmount lopen, niet bij elke dragState-wijziging.
   useEffect(() => () => {
+    endGestureRef.current?.();
     const clear = justDraggedClearRef.current;
     if (!clear) return;
     window.removeEventListener('click', clear);
@@ -216,58 +188,116 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
     justDraggedClearRef.current = null;
   }, []);
 
-  // Gepromoveerde fase: doelrij+zone continu herberekenen (GEEN mutatie) zodat de indicator het
-  // actuele doel toont. mouseup is de enige plek waar `moveTaskTo` wordt aangeroepen.
-  useEffect(() => {
-    if (!dragActive) return;
+  // Kandidaatfase: pas bij |dy| >= drempel ÉN een overwegend verticale beweging promoveren tot een
+  // echte sleep. De canvas-kant mag zuiver op |dy| gaan (mousedown begint daar in de rijgutter, niet
+  // op selecteerbare tekst); hier begint mousedown middenin een celwaarde, dus zonder de
+  // asintentie-check van `shouldPromoteToRowDrag` promoveert een horizontale tekstselectie met wat
+  // verticale muisruis onterecht tot een rijsleep.
+  const startRowDrag = useCallback((next: TableRowDragCandidate) => {
+    endGestureRef.current?.();
 
+    type Active = { taskId: string; taskIds?: string[]; dropTarget: DropTarget | null };
+    let phase: 'candidate' | 'active' | 'blocked' = 'candidate';
+    let active: Active | null = null;
+    let releaseLock: (() => void) | null = null;
     // Eén hoverberekening per animatieframe, met de LAATSTE muispositie: per mousemove (60–120 Hz)
     // mat hij het DOM, zocht de siblings in alle rijen en zette hij state, waardoor het hele raster
     // bij elke muisbeweging opnieuw renderde. Een ongewijzigde hover zet geen nieuwe state.
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
-    const hoverFor = (point: { x: number; y: number }, taskId: string) => computeHover(point.x, point.y, taskId);
+
+    const applyHover = (point: { x: number; y: number }) => {
+      if (!active) return;
+      const hover = computeHover(point.x, point.y, active.taskId);
+      active.dropTarget = hover?.target ?? null;
+      const nextHover = {
+        hoverRowIndex: hover?.rowIndex ?? null,
+        hoverZone: hover?.zone ?? null,
+        dropTarget: active.dropTarget,
+      };
+      setDragState(prev => {
+        if (!prev) return null;
+        const same = prev.hoverRowIndex === nextHover.hoverRowIndex && prev.hoverZone === nextHover.hoverZone
+          && (prev.dropTarget === nextHover.dropTarget || (prev.dropTarget !== null && nextHover.dropTarget !== null
+            && prev.dropTarget.parentId === nextHover.dropTarget.parentId
+            && prev.dropTarget.childIndex === nextHover.dropTarget.childIndex));
+        return same ? prev : { ...prev, ...nextHover };
+      });
+    };
     const applyPending = () => {
       frame = 0;
       const point = pending;
       pending = null;
-      const current = dragStateRef.current;
-      if (!point || !current) return;
-      const hover = hoverFor(point, current.taskId);
-      const next = {
+      if (point) applyHover(point);
+    };
+
+    let stopListening: () => void = () => {};
+    let ended = false;
+    const end = () => {
+      if (ended) return;
+      ended = true;
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      pending = null;
+      stopListening();
+      releaseLock?.();
+      releaseLock = null;
+      if (endGestureRef.current === end) endGestureRef.current = null;
+      if (phase === 'active') setDragState(null);
+    };
+
+    const promote = (e: MouseEvent) => {
+      const options = optionsRef.current;
+      if (!options.enabled) {
+        phase = 'blocked';
+        releaseLock = lockRowDragSelection('blocked');
+        options.onBlocked?.();
+        return;
+      }
+      phase = 'active';
+      releaseLock = lockRowDragSelection('active');
+      active = { taskId: next.taskId, ...(next.taskIds ? { taskIds: next.taskIds } : {}), dropTarget: null };
+      const hover = computeHover(e.clientX, e.clientY, next.taskId);
+      active.dropTarget = hover?.target ?? null;
+      setDragState({
+        taskId: next.taskId,
+        ...(next.taskIds ? { taskIds: next.taskIds } : {}),
         hoverRowIndex: hover?.rowIndex ?? null,
         hoverZone: hover?.zone ?? null,
-        dropTarget: hover?.target ?? null,
-      };
-      setDragState(prev => {
-        if (!prev) return null;
-        const same = prev.hoverRowIndex === next.hoverRowIndex && prev.hoverZone === next.hoverZone
-          && (prev.dropTarget === next.dropTarget || (prev.dropTarget !== null && next.dropTarget !== null
-            && prev.dropTarget.parentId === next.dropTarget.parentId
-            && prev.dropTarget.childIndex === next.dropTarget.childIndex));
-        return same ? prev : { ...prev, ...next };
+        dropTarget: active.dropTarget,
       });
     };
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!dragStateRef.current) return;
+      if ((e.buttons & 1) === 0) {
+        end();
+        return;
+      }
+      if (phase === 'candidate') {
+        const dx = e.clientX - next.startClientX;
+        const dy = e.clientY - next.startClientY;
+        if (shouldPromoteToRowDrag(dx, dy, ROW_DRAG_THRESHOLD)) promote(e);
+        return;
+      }
+      clearNonEmptySelection();
+      if (phase !== 'active') return;
       pending = { x: e.clientX, y: e.clientY };
       if (!frame) frame = requestAnimationFrame(applyPending);
     };
 
-    const handleMouseUp = () => {
-      const current = dragStateRef.current;
-      const options = optionsRef.current;
+    const handleMouseUp = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      const current = active;
+      if (phase !== 'active' || !current) {
+        end();
+        return;
+      }
       // Staat er nog een beweging in de wachtrij, dan telt die: het doel van de laatste
       // muispositie, precies wat de onvertraagde versie op dit moment had.
-      let dropTarget = current?.dropTarget ?? null;
-      if (current && pending) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        dropTarget = hoverFor(pending, current.taskId)?.target ?? null;
-        pending = null;
-      }
-      if (current && dropTarget) {
+      const dropTarget = pending ? computeHover(pending.x, pending.y, current.taskId)?.target ?? null : current.dropTarget;
+      end();
+      const options = optionsRef.current;
+      if (dropTarget) {
         // Onderdeel van een meervoudige selectie ⇒ de hele groep mee; anders alleen deze rij.
         // `moveTasksTo` doet de groep in één undo-stap.
         const groepssleep = options.selectedTaskIds.length > 1
@@ -277,43 +307,29 @@ export function useTableRowDrag({ rows, tasksById, moveTaskTo, selectedTaskIds, 
         else options.moveTaskTo(current.taskId, dropTarget);
       }
       // Geen geldig doel ⇒ stille no-op; de store-actie guardt cykels zelf ook nog eens.
-      options.justDraggedRef.current = true;
       armJustDraggedClear();
-      setDragState(null);
     };
 
-    // Stoppen ZONDER mutatie: bij Escape, en bij een documentwissel (review #1004, ronde 12), want de
-    // verplaatsing hoort bij het document waarin de sleep begon.
-    const stop = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      pending = null;
-      setDragState(null);
-    };
-
-    // Escape: capture-fase + stopImmediatePropagation, net als bij het canvas: anders kan een globale
-    // Escape-sneltoets er eerst tussen komen. De muis is nog ingedrukt; de click van het loslaten
-    // mag niets selecteren.
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || phase === 'candidate') return;
       e.stopImmediatePropagation();
-      optionsRef.current.justDraggedRef.current = true;
-      armJustDraggedClear();
-      stop();
+      if (phase === 'active') armJustDraggedClear();
+      end();
     };
 
-    const stopListening = listenWindowDrag({
-      onMove: handleMouseMove, onUp: handleMouseUp, onKeyDown: handleKeyDown, keyCapture: true, onDocumentSwitch: stop,
+    stopListening = listenWindowDrag({
+      onMove: handleMouseMove,
+      onUp: handleMouseUp,
+      onKeyDown: handleKeyDown,
+      keyCapture: true,
+      onBlur: end,
+      onDocumentSwitch: end,
     });
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      stopListening();
-    };
-  }, [dragActive, dragStateRef, optionsRef, computeHover, armJustDraggedClear]);
+    endGestureRef.current = end;
+  }, [optionsRef, computeHover, armJustDraggedClear]);
 
   return {
-    startRowDrag: setCandidate,
+    startRowDrag,
     dragState,
-    active: !!candidate || !!dragState,
   };
 }

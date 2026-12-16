@@ -5,9 +5,14 @@
   "autosave": {
     "label": "Automatikus mentés",
     "noFile": "Mentse előbb ezt a projektet. Az automatikus mentés csak mentett projektnél használható.",
+    "pending": "Az automatikus mentés az első mentés után indul egy írható fájlba.",
+    "browserHint": "Az automatikus mentés be van kapcsolva. Ha a böngészőnek még nincs írási engedélye, mentse egyszer kézzel a Ctrl+S billentyűkombinációval.",
     "onHint": "Az automatikus mentés be van kapcsolva: a módosítások ebbe a fájlba kerülnek.",
     "offHint": "Az automatikus mentés ki van kapcsolva. A visszaállás összeomlás után továbbra is aktív.",
-    "siteDisabled": "A webhelyen a Mentés (Ctrl+S) új verziót ment. Az automatikus mentés itt ki van kapcsolva; a visszaállás összeomlás után aktív marad."
+    "siteDisabled": "A webhelyen a Mentés (Ctrl+S) új verziót ment. Az automatikus mentés itt ki van kapcsolva; a visszaállás összeomlás után aktív marad.",
+    "offer": "Gyakran kapcsolja be az automatikus mentést. Szeretné, hogy ez minden létrehozott vagy megnyitott projektnél így legyen? A változások ilyenkor közvetlenül a fájlba mentődnek.",
+    "accept": "Alapértelmezetten bekapcsolás",
+    "decline": "Nem, köszönöm"
   },
   "notifications": {
     "dismiss": "Bezárás",
@@ -277,6 +282,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hiperhivatkozás nem lett átvéve.",
     "msProjectLostFixedCosts_one": "Egy tevékenység fix költsége nem lett átvéve.",
     "msProjectLostFixedCosts_other": "{{count}} tevékenység fix költségei nem lettek átvéve.",
+    "msProjectLostBudgetCosts_one": "{{count}} hozzárendelés költségvetési összege nem lett átvéve.",
+    "msProjectLostBudgetCosts_other": "{{count}} hozzárendelés költségvetési összegei nem lettek átvéve.",
     "msProjectLostResourceRates_one": "Egy erőforrás alapdíja nem lett átvéve.",
     "msProjectLostResourceRates_other": "{{count}} erőforrás alapdíjai nem lettek átvéve.",
     "minuteModelConverted_one": "{{document}}: {{count}} tevékenység kezdete vagy befejezése eltér az átalakítás után; a legnagyobb eltolódás {{days}} munkanap. A Ctrl+Z visszaállítja a mentett dátumokat.",
@@ -371,6 +378,20 @@
     "dependentProjectsFound": "Függő projektek: {{projects}}. Kapcsolatok ehhez a projekthez: {{links}}.",
     "dependentProjectsNone": "Nem található olyan projekt, amely külső kapcsolattal kötődik ehhez az ütemtervhez.",
     "dependentProjectsFailed": "A függő projekteket tartalmazó mappa nem olvasható.",
+    "durationUnitConvertedToDays_one": "{{count}} tevékenység átalakítva napokra.",
+    "durationUnitConvertedToDays_other": "{{count}} tevékenység átalakítva napokra.",
+    "durationUnitConvertedToHours_one": "{{count}} tevékenység átalakítva órákra.",
+    "durationUnitConvertedToHours_other": "{{count}} tevékenység átalakítva órákra.",
+    "durationUnitNoneToDays": "Egyetlen tevékenység sem lett átalakítva napokra.",
+    "durationUnitNoneToHours": "Egyetlen tevékenység sem lett átalakítva órákra.",
+    "durationUnitSkippedDerived_one": "{{count}} mérföldkő vagy hangmat kihagyva: ennek nincs saját időtartama.",
+    "durationUnitSkippedDerived_other": "{{count}} mérföldkő vagy hangmat kihagyva: ezeknek nincs saját időtartamuk.",
+    "durationUnitSkippedFixedWork_one": "{{count}} tevékenység rögzített munkával továbbra is órákban marad.",
+    "durationUnitSkippedFixedWork_other": "{{count}} tevékenység rögzített munkával továbbra is órákban marad.",
+    "durationUnitSkippedStale_one": "{{count}} tevékenység kihagyva: futtassa előbb az ütemezés-számítást (F5), mert az átalakítás attól függ, hol áll a tevékenység.",
+    "durationUnitSkippedStale_other": "{{count}} tevékenység kihagyva: futtassa előbb az ütemezés-számítást (F5), mert az átalakítás attól függ, hol állnak a tevékenységek.",
+    "durationUnitSkippedNotExact_one": "{{count}} tevékenység nincs átalakítva: az időtartama, szünetei vagy előrehaladása a naptárán nem illeszkedik pontosan a másik mértékegységbe.",
+    "durationUnitSkippedNotExact_other": "{{count}} tevékenység nincs átalakítva: az időtartamuk, szüneteik vagy előrehaladásuk a naptárukon nem illeszkedik pontosan a másik mértékegységbe.",
     "costTypeChangeRefused": "Az erőforrástár át akarja váltani a típust költség és egy másik típus között. Az erőforrásnak vannak hozzárendelései ebben a projektben, ezért a típus marad, ahogy van. Az erőforrás most az erőforrástártól eltérőként jelenik meg.",
     "reportLayoutGone": "A jelentés elrendezése már nem létezik. A jelentés ismét az összes tevékenységet mutatja.",
     "reportFontNoBold": "„{{name}}” nem rendelkezik félkövér változattal. A jelentésben a félkövér szöveg normál betűvel jelenik meg.",
@@ -380,6 +401,7 @@
     "ifcForeignOpenLarge": "Ez a fájl nagyobb, mint {{limit}} MB. A mentés sikertelen lehet, mert kifogy a memória. Ilyenkor a legutóbbi módosítások elveszhetnek.",
     "ifcForeignOpenUnsafe": "Ez az IFC-fájl nem sorolható be biztonságosan. A megnyitás le lett állítva, hogy megelőzze az adatvesztést mentéskor.",
     "ifcForeignScanAfterOpen": "Az ütemezés már meg volt nyitva, és nyitva marad a módosításaival együtt. Ebbe a fájlba nem lehet menteni. A Mentés másként paranccsal csak az ütemezést mentheti új fájlba.",
+    "ifcForeignRereadConflict": "A megnyitás utáni ellenőrzéskor az alkalmazás a fájl egy részét másként olvasta be, mint először. Az Ön módosításai éppen erre a részre vonatkoznak. Ezek megmaradnak úgy, ahogy létrehozta őket, de ebbe a fájlba ezért nem lehet menteni. A „Mentés másként” paranccsal csak az ütemezést mentheti új fájlba.",
     "ifc2x3PlanningOnly": "Az IFC2X3 ütemezésként lett megnyitva. Más program adatai nem kerülnek bele mentéskor.",
     "ifcUnreadableJson_one": "{{count}} mentett OPS-érték ebben az IFC-fájlban nem olvasható: {{items}}. Az ütemezés nem használja. Mentéskor változatlanul marad a fájlban, amíg Ön magát nem állítja be újra az értéket. A fájl valószínűleg az Open Planner Studio 0.1 verzióból származik, amely a szöveget még nem szabványos STEP-ként írta.",
     "ifcUnreadableJson_other": "{{count}} mentett OPS-érték ebben az IFC-fájlban nem olvasható: {{items}}. Az ütemezés nem használja őket. Mentéskor változatlanul maradnak a fájlban, amíg Ön ilyen értéket maga újra be nem állít. A fájl valószínűleg az Open Planner Studio 0.1 verzióból származik, amely a szöveget még nem szabványos STEP-ként írta.",
@@ -387,6 +409,10 @@
     "ifcTextReadings_other": "{{count}} szöveg ebben az IFC-fájlban másként olvasódik, mint az Open Planner Studio 0.1 verzióban. A fájl az OPS 0.1 verzióból származik, és egy másik program is írta, ezért ezek a szövegek szabványos STEP-ként olvasódnak. Ellenőrizze őket:",
     "ifcTextReadingLine": "{{record}}, mező {{field}}: szabványos STEP-ként olvasva: „{{standard}}”; az OPS 0.1 ezt olvasta: „{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, mező {{field}}: szabványos STEP-ben ez a szöveg nem a záró idézőjelnél ér véget, ezért az OPS 0.1 határával olvasva: „{{standard}}”; az OPS 0.1 ezt olvasta: „{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} kivétel ebben az IFC-fájlban munkanapként olvasódik: {{items}}. Egy másik program, például az IfcOpenShell, újraszámozta a fájlt, ezért a munkanapként kezelt kivételekre mutató hivatkozások már nem a kivételekre mutattak. Ezért a munkaórákat megadó kivétel – a saját vagy a szokásos – munkanapnak számít. Ha az ütemezés módosítása után menti, a hivatkozások újra íródnak.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} kivétel ebben az IFC-fájlban munkanapként olvasódik: {{items}}. Egy másik program, például az IfcOpenShell, újraszámozta a fájlt, ezért a munkanapként kezelt kivételekre mutató hivatkozások már nem a kivételekre mutattak. Ezért a munkaórákat megadó kivételek – a saját vagy a szokásos – munkanapnak számítanak. Ha az ütemezés módosítása után menti, a hivatkozások újra íródnak.",
+    "ifcWorkingExceptionsRepairedNone_one": "{{count}} naptárban ebben az IFC-fájlban már egyetlen kivétel sem olvasódik munkanapként: {{calendars}}. Egy másik program, például az IfcOpenShell, újraszámozta a fájlt, ezért a munkanapként kezelt kivételekre mutató hivatkozások már nem munkaórákat tartalmazó kivételekre mutattak. Ezek a hivatkozások ezért nem érvényesek. Ha az ütemezés módosítása után menti, megszűnnek.",
+    "ifcWorkingExceptionsRepairedNone_other": "{{count}} naptárban ebben az IFC-fájlban már egyetlen kivétel sem olvasódik munkanapként: {{calendars}}. Egy másik program, például az IfcOpenShell, újraszámozta a fájlt, ezért a munkanapként kezelt kivételekre mutató hivatkozások már nem munkaórákat tartalmazó kivételekre mutattak. Ezek a hivatkozások ezért nem érvényesek. Ha az ütemezés módosítása után menti, megszűnnek.",
     "ifcForeignReplaceBlocked": "Nem lett mentve. Ez a megnyitott fájl. A frissítéshez használja a „Mentés” parancsot, másolathoz pedig a „Mentés másként” parancsot új névvel.",
     "ifcForeignTargetChanged": "Nincs mentve. A fájlt közben egy másik program módosította. A módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy új fájlban megőrizze őket.",
     "ifcForeignTargetGone": "Nincs mentve. A fájlt áthelyezték vagy törölték, vagy már nem olvasható. A módosításai még az alkalmazásban vannak. Válassza a „Mentés másként” lehetőséget, hogy új fájlban megőrizze őket.",
@@ -399,6 +425,7 @@
     "ifcSaveWorkerFailed": "Az IFC-fájl nem lett kiírva: a háttérben történő előkészítés megszakadt. A módosításai továbbra is az alkalmazásban vannak. Kérjük, próbálja újra.",
     "ifcForeignNewTargetOnly": "Ez az IFC-fájl csak új fájlnévre írható. Válasszon olyan nevet, amely még nem létezik.",
     "ifcForeignTargetOpenInTab": "Nem mentve. Ez a fájl egy másik lapon van megnyitva. Zárja be azt a lapot, vagy válasszon másik nevet.",
+    "ifcForeignSourceNotSecured": "Nem mentve. Egy másik lap ezt a fájlt használja épületmodellje forrásaként, és az alkalmazás nem tudta külön megőrizni ezt a forrást a visszaállás összeomlás után. Mentse el azt a lapot előbb más néven, vagy zárja be, majd mentsen újra.",
     "exportTargetOpenInTab": "Nem exportálva. Ez a fájl egy másik lapon van megnyitva. Zárja be azt a lapot, vagy válasszon másik nevet.",
     "exportTargetOpenDocument": "Nem exportálva. Ez a fájl egy lapon meg van nyitva. Válasszon másik nevet, vagy zárja be előbb azt a lapot.",
     "exportTargetOwnFile": "Nem exportálva. Ez ennek az ütemezésnek a fájlja. Használja a Mentés parancsot a frissítéshez, vagy exportáljon másik néven.",
@@ -436,7 +463,9 @@
     },
     "ifcPlanningRepaired": "Ütközések javítva az IFC-ütemezésben",
     "ifcRepairedTaskGlobalId": "A(z) „{{task}}” tevékenység új GlobalId-t kapott: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "A(z) „{{task}}” tevékenység mostantól csak a(z) „{{parent}}” alatt áll."
+    "ifcRepairedTaskParent": "A(z) „{{task}}” tevékenység mostantól csak a(z) „{{parent}}” alatt áll.",
+    "ifcMissingReference": "Hiányzó IFC-hivatkozás: {{reference}}.",
+    "externalOpenSourceUnread": "A megnyitott fájl („{{file}}”) nem olvasható be. Ennek a forrásnak a horgonyait nem frissítettük."
   },
   "scheduleErrors": {
     "cycle": "Körkörös kapcsolat a tevékenységek között: {{path}}",
@@ -487,6 +516,9 @@
     "schedulingModeMenu": "Ütemezési mód",
     "manuallySchedule": "Kézi ütemezés",
     "autoSchedule": "Automatikus ütemezés",
+    "durationUnitMenu": "Időtartam mértékegysége",
+    "durationUnitDays": "Napok",
+    "durationUnitHours": "Órák",
     "calendarMenu": "Naptár hozzárendelése",
     "calendarProjectDefault": "Projektnaptár",
     "progressMenu": "Előrehaladás",
@@ -561,7 +593,7 @@
     "dissolveSummaryModeHint": "Azt, amit a Dissolve tesz egy összefoglaló tevékenységgel. Teljes fázis: az altevékenységek együtt törlődnek, ahogy a Törlés esetén. Csak a fejlécsor: az altevékenységek egy szinttel feljebb lépnek, és megmaradnak.",
     "allowMixedDayHour": "Vegyes nap/óraalapú tervezés engedélyezése",
     "defaultTaskDurationUnit": "Alapértelmezett egység új tevékenységekhez",
-    "defaultTaskDurationUnitHint": "Napi mértékegység: az időtartam a naptár munkanapjaiban számít. Órás mértékegység: az időtartam munkaórában számít. A meglévő tevékenységek nem változnak. A rögzített munkát tartalmazó tevékenység mindig az órás mértékegységet használja.",
+    "defaultTaskDurationUnitHint": "Napi mértékegység: az időtartam a naptár munkanapjaiban számít. Órás mértékegység: az időtartam munkaórában számít. A meglévő tevékenységek nem változnak; egy kiszámított fázis időtartama ebben a mértékegységben jelenik meg. A rögzített munkát tartalmazó tevékenység mindig az órás mértékegységet használja.",
     "defaultTaskDurationUnitDays": "Napi mértékegység",
     "defaultTaskDurationUnitHours": "Órás mértékegység",
     "defaultTaskDurationUnitLocked": "A(z) „{{profile}}” profil az időtartamot órában számolja. Az új tevékenységek ezért az órás mértékegységet kapják.",
@@ -586,6 +618,8 @@
     "weekStartSunday": "Vasárnap",
     "autoFitColumns": "Oszlopok automatikus igazítása",
     "autoFitColumnsHint": "A tevékenységtáblázat minden oszlopa a tartalmához igazítja a szélességét; a kézzel áthúzott oszlop megtartja az Ön által megadott szélességet.",
+    "autoSaveByDefault": "Automatikus mentés alapértelmezett bekapcsolása",
+    "autoSaveByDefaultHint": "Az új és újra megnyitott projektek változásait közvetlenül a fájlba menti. A nyitott lapok megtartják a jelenlegi beállításukat.",
     "autoCalcCPM": "Automatikus ütemezés-számítás",
     "autoCalcCPMHint": "Automatikusan újraszámítja az ütemezést, amint az elavulttá válik, ahelyett, hogy az F5 billentyűre várna.",
     "constructionMode": "Építési mód bekapcsolása",
@@ -653,7 +687,8 @@
       "planning": "Ütemezés",
       "notices": "Értesítések",
       "advanced": "Speciális",
-      "about": "Névjegy"
+      "about": "Névjegy",
+      "houseStyle": "Arculat"
     },
     "groupsNav": "Beállításcsoportok",
     "searchPlaceholder": "Beállítás keresése…",
@@ -696,6 +731,7 @@
       "documentChrome": "lapok, dokumentumok, projektek, váltás, tabs, nyíl",
       "ribbonWheel": "menüszalag, egérgörgő, lap",
       "autoFitColumns": "oszlop, oszlopszélesség, táblázat, tevékenységtáblázat, szélesség",
+      "autoSaveByDefault": "autosave, automatikus mentés, fájl, mentés",
       "constructionMode": "építés, építési naptár, ünnepnapok, építőipari szabadság, sablonok, fázisolás",
       "autoCalc": "ütemezés-számítás, újraszámítás, F5, CPM, automatikus",
       "taskTypes": "tevékenységtípus, Task Type, Duration Type, munka, hozzárendelt mennyiség, MS Project, P6",
@@ -711,8 +747,11 @@
       "version": "verzió, frissítés, újdonságok, version, update",
       "tour": "bemutató, bevezetés, tour, introduction, onboarding",
       "stats": "statisztikák, letöltések",
-      "benchmark": "benchmark, teljesítmény, sebesség"
-    }
+      "benchmark": "benchmark, teljesítmény, sebesség",
+      "houseStyle": "arculat logó cég cím telefon e-mail weboldal kapcsolat jelentés"
+    },
+    "houseStyle": "Alapértelmezett arculat",
+    "houseStyleHint": "Cég, elérhetőségek és logó, amellyel minden új projekt ezen az eszközön indul. Ezután az arculat a projekthez tartozik, és a fájllal együtt utazik."
   },
   "ai": {
     "start": "Híd indítása",
@@ -825,7 +864,22 @@
     "closeBody": "„{{name}}” módosításai még nincsenek mentve.",
     "dontSave": "Mentés nélkül",
     "changedOnDisk": "A(z) {{name}} fájlt ezen a lapon kívül módosították. Ez a lap még a korábbi verziót mutatja. Zárja be ezt a lapot, és nyissa meg újra a fájlt az új verzió megtekintéséhez.",
-    "stillSaving": "Mentés folyamatban…"
+    "stillSaving": "Mentés folyamatban…",
+    "progress": "Előrehaladás {{percent}}",
+    "live": "Élő a nyitott lapokból",
+    "createVariant": "Variáns létrehozása",
+    "useVariant": "Használat főütemezésként",
+    "replacePlan": "A(z) „{{main}}” teljes ütemezést lecseréli a(z) „{{variant}}” ütemezésre. A főütemezés alaptervei megmaradnak. Az automatikus mentés kikapcsol. Mentse az új főütemezést saját kezűleg.",
+    "mainChanged": "A főütemezés megváltozott, mióta létrehozta a variánst. A cserével a későbbi változások elvesznek. A biztonsági másolat ezeket a változásokat is tartalmazza.",
+    "backupFirst": "Először készítsen teljes biztonsági másolatot a jelenlegi főütemezésről, a nem mentett változásokat is beleértve.",
+    "makeBackup": "Biztonsági másolat készítése",
+    "backupDone": "Biztonsági másolat mentve: „{{file}}”.",
+    "checkDownload": "Ellenőriztem, hogy a(z) „{{file}}” letöltése teljesen befejeződött.",
+    "variantUnavailable": "Az eredeti főütemezés le lett zárva vagy le lett cserélve, vagy a fájlok már nem kompatibilisek. Ezt a variánst külön is elmentheti.",
+    "variantStale": "Az ütemezés megváltozott, vagy éppen mentés alatt áll. Semmi nem lett lecserélve. Próbálja újra.",
+    "backupStopped": "Nem készült teljes biztonsági másolat. A főütemezés nem lett lecserélve.",
+    "variantDownload": "Variáns letöltésének ellenőrzése",
+    "markSaved": "Mentettként jelölés"
   },
   "feedback": {
     "title": "Visszajelzés küldése",
@@ -927,7 +981,10 @@
       "smallerLabel": "kisebb csomag",
       "largerLabel": "nagyobb csomag",
       "acknowledge": "Értettem"
-    }
+    },
+    "recoveryIncomplete": "A frissítés nincs telepítve, mert nem minden megnyitott projektet lehetett biztonságosan megőrizni. Oldja meg az alábbi problémákat, és próbálja meg újra.",
+    "recoveryCalendarPrecision": "A(z) {{minutes}} perc naptári ideje nem menthető pontosan az eredeti forrásadatokkal.",
+    "recoveryUnnamedProject": "Névtelen projekt"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} határidő lekésve",
@@ -1209,7 +1266,11 @@
       "peak": "Csúcs",
       "capacity": "Kapacitás",
       "documents": "Dokumentumok",
-      "selectHint": "Válasszon ki egy erőforrást a hisztogram megtekintéséhez."
+      "selectHint": "Válasszon ki egy erőforrást a hisztogram megtekintéséhez.",
+      "counted": "Beszámítva",
+      "excluded": "Nincs beszámítva",
+      "conflictDay": "Túlterhelés ekkor:",
+      "openTask": "Tevékenység megnyitása a(z) {{project}} projektben"
     },
     "color": "Szín",
     "notForCost": "Nem vonatkozik a költségerőforrásra: annak csak hozzárendelésenként egy rögzített összege van.",
@@ -1268,6 +1329,7 @@
       "DK": "Dánia",
       "NO": "Norvégia",
       "FI": "Finnország",
+      "MX": "Mexikó",
       "none": "Nincs ünnepnap"
     },
     "preset": {
@@ -1355,7 +1417,8 @@
         "between": "között",
         "isEmpty": "üres",
         "in": "az alábbiak egyike"
-      }
+      },
+      "throughLevel": "Szintig"
     },
     "group": {
       "title": "Csoportosítás",
@@ -1947,7 +2010,7 @@
     "fromThisPc": "Erről a számítógépről…",
     "saveTitle": "Mentés a webhelyre",
     "nameLabel": "Név",
-    "saveHint": "A projekt új IFC-fájlként kerül a webhelyre. Ezután a Mentés (Ctrl+S) ott új verziót ment.",
+    "saveHint": "A projekt új fájlként kerül a webhelyre. Ezután a Mentés (Ctrl+S) ott új verziót ment.",
     "saveToSite": "Mentés a webhelyre",
     "toThisPc": "Erre a számítógépre…"
   },
@@ -2108,6 +2171,7 @@
     },
     "writeRefused": "Az IFCX-fájl nem lett megírva. Ez az ütemezés olyan adatokat tartalmaz, amelyeket az alkalmazás még nem őriz IFCX-ben, vagy az írás utáni ellenőrzés eltérést talált. Mentse az ütemezést az Exportálás → IFC paranccsal.",
     "nameMismatch": "Ez a név nem illik az ütemezés fájlformátumához. Válasszon .ifc végződésű nevet az IFC-hez, vagy .ifcx végződésűt az IFCX-hez. Ebbe a fájlba nem íródott semmi.",
+    "nameMismatchWritten": "{{file}} most az ütemezést IFC-ként tartalmazza. Az .ifcx-re végződő név IFCX-ként nyílik meg: nevezze át a fájlt .ifc-re végződő névre, hogy újra meg lehessen nyitni.",
     "saveAs": {
       "title": "Mentés IFCX-ként",
       "planOnlyBody": "Az IFCX-fájl csak az ütemezést tartalmazza, az épületmodellt és más programok adatait nem. A megnyitott IFC-fájl nem változik. A mentés után az IFCX-fájlban dolgozik tovább.",
@@ -2143,5 +2207,28 @@
     "bodyNew_other": "{{count}} IFC-adat az ütemezésen kívül olyan elemekre hivatkozik, amelyeket törölték az ütemezésből. Az új fájlban ezek módosulnak vagy törlődnek. A megnyitott fájl nem változik.",
     "dontAskAgain": "Ne kérdezze újra",
     "dontAskAgainHint": "A Beállítások → Értesítések részben kapcsolhatja vissza."
+  },
+  "houseStyle": {
+    "section": "Arculat: logó és elérhetőség",
+    "company": "Cég",
+    "companyHint": "A szervezet, amely az ütemezést készíti. A jelentésben a logó és az elérhetőségek mellett jelenik meg.",
+    "addressLines": "Cím (soronként egy címsor)",
+    "postalCode": "Irányítószám",
+    "town": "Település",
+    "country": "Ország (cím)",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "website": "Weboldal",
+    "logo": "Logó",
+    "logoPick": "Logó kiválasztása…",
+    "logoReplace": "Logó cseréje…",
+    "logoRemove": "Logó eltávolítása",
+    "logoHint": "PNG vagy JPEG. Az SVG vagy más kép PNG-vé alakul. Legfeljebb 1200 pixel oldalanként és 192 KB.",
+    "logoUnreadable": "Ez a fájl nem olyan kép, amelyet az alkalmazás be tud olvasni. Válasszon PNG-, JPEG- vagy SVG-képet.",
+    "logoTooLarge": "Ez a logó kicsinyítve is nagyobb 192 KB-nál. Válasszon egyszerűbb vagy kisebb képet.",
+    "useAppDefault": "Az alkalmazás alapértelmezésének használata",
+    "makeAppDefault": "Beállítás az alkalmazás alapértelmezéseként",
+    "projectHint": "Az arculat ehhez a projekthez tartozik, és a fájllal együtt utazik. Itt végzett változtatás csak ezt a projektet érinti.",
+    "wizardHint": "A Beállítások → Arculat részben megadott alapértelmezéssel lett kitöltve. Az új projekt saját példányt kap."
   }
 }

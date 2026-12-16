@@ -5,7 +5,7 @@ each its translation `<id>.out.json`. Language: the packages' `lang`.
 
 ## Rules
 - Read only these package files and their `.out.json`. Do not open, search or list any other file.
-  Do not edit any translation. Do not edit `knownbugs.md`.
+  Do not edit any translation.
 - First run `{{NODE}} {{CHECK}} <package>` for each package and read its `WW` warnings.
 - Compare every item: `nl` (decides the meaning) and `en` against the translation, with `terms`,
   `tokens`, `plural` and `style` from the package.
