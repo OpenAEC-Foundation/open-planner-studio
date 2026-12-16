@@ -118,8 +118,6 @@ def ts_block(start):
     return PSETS_TS[at:PSETS_TS.index('\n}', at)]
 PSET_NAME = dict(re.findall(r"^  (\w+): '(OPS_\w+)',$", ts_block('export const PSET = {'), re.M))
 OWNER_KIND = {PSET_NAME[k]: v for k, v in re.findall(r"^  (\w+): '(project|schedule|calendar|resource|task)',$", ts_block('export const PSET_OWNER_KIND'), re.M)}
-KNOWN = set()
-for c in code.values(): KNOWN |= set(re.findall(r"'([A-Za-z][A-Za-z0-9_]*)'", c))
 # v8: psets met sleutels uit de data. Een property is alleen eigen als de lezer haar gebruikt (ontwerp v8 §4.2):
 # OPS_Assignments: elke sleutel in GlobalId-vorm, <GlobalId>#n of kaal (oude writer), is eigen;
 # OPS_ActivityCodes/OPS_CustomFields: namen uit de JSON in OPS_StructureMeta, met terugval op het eigen template.
@@ -305,12 +303,14 @@ def prop_read(ps, pr):
         # v9: elke sleutel in GlobalId-vorm (kaal of met #n) is eigen (ontwerp v9 §4.2)
         return bool(re.fullmatch(r'[0-9A-Za-z_$]{22}(#\d+)?', n))
     if psn == 'OPS_ActivityCodes':
+        if ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n.endswith(' #id'): return n[:-4] in ac_types
         v = strs(args[pr][2]) if len(args[pr]) > 2 else []
-        return n in ac_types and bool(v) and v[0] in ac_types[n]
-    if psn == 'OPS_CustomFields': return n in cf_names
-    if ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in OWN_VALUE_KINDS.get(psn, {}):
-        return own_value(psn, n, args[pr][2] if len(args[pr]) > 2 else '')
-    return n in KNOWN
+        return ty[pr] == 'IFCPROPERTYENUMERATEDVALUE' and n in ac_types and bool(v) and v[0] in ac_types[n]
+    if psn == 'OPS_CustomFields': return ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in cf_names
+    if psn == 'OPS_XerSourceArchive' and re.fullmatch(r'(ByteChunk|DiagnosticsChunk)[0-9]{6}', n):
+        return ty[pr] == 'IFCPROPERTYSINGLEVALUE'
+    return (ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in OWN_VALUE_KINDS.get(psn, {})
+            and own_value(psn, n, args[pr][2] if len(args[pr]) > 2 else ''))
 # --- Stap 2: R ---
 task_props = defaultdict(set)
 for p, rels in pset_rels.items():
@@ -319,7 +319,7 @@ for p, rels in pset_rels.items():
         objs = rl(r, 4)
         if len(objs) != 1 or not re.fullmatch(r'\s*#\d+\s*', args[r][5]): continue
         for prop in rl(p, 4):
-            if ty.get(prop) == 'IFCPROPERTYSINGLEVALUE' and pname(prop) in KNOWN:
+            if ty.get(prop) == 'IFCPROPERTYSINGLEVALUE' and pname(prop) in OWN_VALUE_KINDS.get(name(p), {}):
                 task_props[(objs[0], name(p), prop)].add(p)
 shared_task_props = {(o, p) for (o, _, _), sets in task_props.items() if len(sets) > 1 for p in sets}
 def ok(i):

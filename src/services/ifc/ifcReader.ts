@@ -2934,7 +2934,7 @@ function extractCalendarExceptionMetadata(
   entityMap: Map<string, StepEntity>,
 ): {
   workingExceptionIds?: Set<string>;
-  workingExceptionKeys?: Set<string>;
+  workingExceptionKeys?: Map<string, number>;
   p6Source?: 'XER';
   p6NonWorkPenaltyDates?: string[];
   p6NonWorkPenaltyDatesState?: import('@/types/calendar').P6NonWorkPenaltyDatesState;
@@ -2942,7 +2942,7 @@ function extractCalendarExceptionMetadata(
   for (const props of opsCalendarPsetProps(calStepId, entities, entityMap)) {
     const result: {
       workingExceptionIds?: Set<string>;
-      workingExceptionKeys?: Set<string>;
+      workingExceptionKeys?: Map<string, number>;
       p6Source?: 'XER';
       p6NonWorkPenaltyDates?: string[];
       p6NonWorkPenaltyDatesState?: import('@/types/calendar').P6NonWorkPenaltyDatesState;
@@ -2955,7 +2955,7 @@ function extractCalendarExceptionMetadata(
       const name = stripQuotes(prop.args[0] || '');
       if (name !== PROP.Calendar.WorkingExceptionIds && name !== PROP.Calendar.WorkingExceptionKeysV1 && name !== PROP.Calendar.P6Source
         && name !== PROP.Calendar.P6NonWorkPenaltyDates && name !== PROP.Calendar.P6NonWorkPenaltyDatesState) continue;
-      if (name === PROP.Calendar.WorkingExceptionKeysV1) result.workingExceptionKeys = new Set();
+      if (name === PROP.Calendar.WorkingExceptionKeysV1) result.workingExceptionKeys = new Map();
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) continue;
       if (name === PROP.Calendar.P6NonWorkPenaltyDatesState) {
@@ -2970,7 +2970,9 @@ function extractCalendarExceptionMetadata(
         const parsed = JSON.parse(value);
         if (name === PROP.Calendar.WorkingExceptionKeysV1
           && Array.isArray(parsed) && parsed.every(x => typeof x === 'string')) {
-          result.workingExceptionKeys = new Set(parsed);
+          const counts = new Map<string, number>();
+          for (const key of parsed) counts.set(key, (counts.get(key) ?? 0) + 1);
+          result.workingExceptionKeys = counts;
         } else if (name === PROP.Calendar.WorkingExceptionIds
           && Array.isArray(parsed) && parsed.every(x => typeof x === 'string')) {
           result.workingExceptionIds = new Set(parsed);
@@ -3276,7 +3278,7 @@ function buildCalendarFromEntity(
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
   const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
-  const matches = new Map<string, { count: number; hasId: boolean }>();
+  const matches = new Map<string, { expected: number; count: number; listed: number; unlistedDaily: number }>();
   const rows = exceptionRefs.flatMap(ref => {
     const wt = entityMap.get(ref);
     if (!wt || wt.type !== 'IFCWORKTIME') return [];
@@ -3308,18 +3310,25 @@ function buildCalendarFromEntity(
       const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
       const normalized = calendarExceptionKey(identity);
       const key = stableKeys.has(normalized) ? normalized : calendarExceptionKeyFromClocks(identity, sourceClocks);
-      if (stableKeys.has(key)) {
-        match = matches.get(key) ?? { count: 0, hasId: false };
+      const expected = stableKeys.get(key);
+      if (expected) {
+        match = matches.get(key) ?? { expected, count: 0, listed: 0, unlistedDaily: 0 };
         match.count++;
-        match.hasId ||= listed;
+        if (listed) match.listed++;
+        else if (daily) match.unlistedDaily++;
         matches.set(key, match);
       }
     }
     return [{ wt, range, bands, excRecRef, recurrence, refuseException, listed, daily, match }];
   });
   for (const { wt, range, bands, excRecRef, recurrence, refuseException, listed, daily, match } of rows) {
-    const isWorking = stableKeys === undefined ? listed
-      : match && (match.count === 1 || (match.hasId ? listed : daily));
+    let isWorking = stableKeys === undefined ? listed : false;
+    if (match) {
+      if (match.count <= match.expected) isWorking = true;
+      else if (match.listed >= match.expected) isWorking = listed;
+      else if (match.listed + match.unlistedDaily === match.expected) isWorking = listed || daily;
+      else throw new IfcParseError('working-time', `Cannot identify the working exceptions matching IFC work time #${wt.id} unambiguously`);
+    }
     if (!isWorking) {
       if (calendar.boundedWorkingTimes && excRecRef
         && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
