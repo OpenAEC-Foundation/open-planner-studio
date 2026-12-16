@@ -19,25 +19,26 @@ function usableIdentity(info: FileIdentityInfo): boolean {
     && Number.isSafeInteger(info.ino) && info.ino > 0;
 }
 
-export async function mayWriteThroughTo(
+export async function compareWithProtectedPaths(
   fs: FileIdentityFs, target: FileIdentityInfo, protectedPaths: readonly string[],
-): Promise<boolean> {
+): Promise<FileIdentityComparison> {
+  let result: FileIdentityComparison = 'different';
   for (const path of protectedPaths) {
     let source: FileIdentityInfo;
     try { source = await fs.stat(path); } catch (error) {
-      if (missingTarget(error)) continue;
-      return true;
+      if (!missingTarget(error)) result = 'unknown';
+      continue;
     }
     if (!source.isFile) continue;
     if (usableIdentity(target) && usableIdentity(source)) {
-      if (target.dev === source.dev && target.ino === source.ino) return true;
+      if (target.dev === source.dev && target.ino === source.ino) return 'same';
       continue;
     }
     if (source.size !== undefined && target.size !== undefined && target.size !== source.size) continue;
     if (source.mtime && target.mtime && target.mtime.getTime() !== source.mtime.getTime()) continue;
-    return true;
+    result = 'unknown';
   }
-  return false;
+  return result;
 }
 
 export function missingTarget(error: unknown): boolean {

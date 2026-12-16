@@ -12,7 +12,7 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { mayWriteThroughTo, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import { compareWithProtectedPaths, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
 import type { FileRef, PickedSaveTarget, RefuseBeforePlace } from '@/services/fileAccess/fileAccessTypes';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
@@ -448,7 +448,9 @@ export function isIfcxModelPath(s: WriteTargetState, path: string): boolean {
   return modelRefs(s).some(ref => ref.kind === 'path' && samePath(ref.path, path));
 }
 
-async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityFs: WriteTargetDeps['identityFs']): Promise<boolean> {
+async function isIfcxModelTarget(
+  s: WriteTargetState, target: FileRef, { identityFs, writesIfcx }: Pick<WriteTargetDeps, 'identityFs' | 'writesIfcx'>,
+): Promise<boolean> {
   const refs = modelRefs(s);
   if (target.kind === 'site') return refs.some(ref => ref.kind === 'site' && ref.id === target.id);
   if (target.kind === 'handle') {
@@ -461,9 +463,11 @@ async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityF
   if (!paths.length) return false;
   if (paths.some(path => samePath(path, target.path))) return true;
   const fs = await identityFs();
-  if (!fs) return true;
-  try { return await mayWriteThroughTo(fs, await fs.stat(target.path), paths); }
-  catch (error) { return !missingTarget(error); }
+  if (!fs) return !writesIfcx;
+  try {
+    const match = await compareWithProtectedPaths(fs, await fs.stat(target.path), paths);
+    return match === 'same' || (match === 'unknown' && !writesIfcx);
+  } catch (error) { return !missingTarget(error) && !writesIfcx; }
 }
 type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
 
@@ -500,7 +504,7 @@ async function identityRefusal(
   s: WriteTargetState, sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef, deps: IdentityDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null | 'check-content'> {
-  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
+  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps)) return 'open-source';
   if (!deps.writesIfcx && target.kind !== 'handle' && await isOpenIfcxFile(s, target, deps.identityFs)) return 'open-document';
   const own = ownVersion && s.getOpenDocumentPayloads().find(d => d.id === ownVersion.documentId)?.payload;
   const ownSource = !!own && own.ifcSource === ownVersion.source && hasForeignContent(own.ifcSource)

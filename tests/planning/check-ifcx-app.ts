@@ -556,7 +556,7 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       const plan = status === 'eigen naam' ? path : join(folder, 'planning-met-model.ifcx');
       if (status === 'gelijk' || status === 'geen leesrecht') writeFileSync(path, model);
       if (status === 'geen leesrecht') ipc.faults.onCall = (command, candidate) => {
-        if (command === 'plugin:fs|read_file' && candidate === path) throw new Error('Geen leesrecht');
+        if (candidate === path && (command === 'plugin:fs|read_file' || command === 'plugin:fs|stat')) throw new Error('Geen leesrecht');
       };
       if (status === 'gewijzigd') {
         const changed = JSON.parse(text(model));
@@ -1716,22 +1716,39 @@ await check('browser: de opslaankiezer heeft het gekozen bestand al leeggemaakt;
     const notice = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.nameMismatchWritten');
     assert.equal(notice?.severity, 'info');
     assert.deepEqual(notice?.params, { file: 'gevel.ifcx' });
-    const modelEntry = {};
-    const modelHandle = pickedFile('model.ifcx', modelEntry);
-    await store.getState().openOpenedFile({ name: 'model.ifcx', content: '', bytes: facade, ref: { kind: 'handle', handle: modelHandle } });
-    await settledAfterOpen(store);
-    assert.equal(store.getState().ifcxReferences?.modelSource?.sha256, hash(facade));
-    assert.equal(await store.getState().foreignTargetCheck(null)({ kind: 'handle', handle: modelHandle }), true,
-      'een handle die de kiezer niet leegmaakte, blijft geweigerd als model van een open IFCX-planning');
-    store.getState().switchDocument(stepTab);
-    for (const format of ['csv', 'ifc'] as const) {
+    for (const format of ['csv', 'ifc', 'saveAs'] as const) {
+      const modelEntry = {};
+      const modelHandle = pickedFile('model.ifcx', modelEntry);
+      await store.getState().openOpenedFile({ name: 'model.ifcx', content: '', bytes: facade, ref: { kind: 'handle', handle: modelHandle } });
+      await settledAfterOpen(store);
+      assert.equal(store.getState().ifcxReferences?.modelSource?.sha256, hash(facade));
+      assert.equal(await store.getState().foreignTargetCheck(null)({ kind: 'handle', handle: modelHandle }), true,
+        'een handle die de kiezer niet leegmaakte, blijft geweigerd als model van een open IFCX-planning');
+      const modelTab = store.getState().activeDocumentId;
+      assert(!uncheckedModelLinks(store.getState()));
+      store.getState().switchDocument(stepTab);
+      store.setState(s => { s.recentFiles = [
+        { id: 'model', ref: { kind: 'handle', handle: modelHandle }, name: 'model.ifcx', addedAt: 2 },
+        { id: 'ander', ref: { kind: 'handle', handle: pickedFile('model.ifcx') }, name: 'model.ifcx', addedAt: 1 },
+      ]; });
       picked = pickedFile('model.ifcx', modelEntry);
       clearNotices(store);
-      await store.getState().exportAs(format);
+      if (format === 'saveAs') await store.getState().saveFileAs();
+      else await store.getState().exportAs(format);
       assert.deepEqual(errors(store), [], `${format}: geen weigering na de kiezer`);
       const content = written.get(picked);
       assert(content && content.length > 0, `${format}: het gekozen model kreeg de export, niet 0 bytes`);
-      if (format === 'ifc') {
+      assert.deepEqual(store.getState().recentFiles.map(f => f.id), ['ander']);
+      store.getState().switchDocument(modelTab);
+      assert(uncheckedModelLinks(store.getState()));
+      assert.equal(store.getState().ifcxReferences?.modelSource?.sha256, hash(facade));
+      store.getState().switchDocument(stepTab);
+      if (format === 'saveAs') {
+        store.getState().updateTask(store.getState().tasks[0].id, { name: 'Afwerken gewijzigd' });
+        assert.equal(await save(store), true);
+        assert(written.get(picked)?.includes('Afwerken gewijzigd'));
+      }
+      if (format !== 'csv') {
         assert(isStep(new TextEncoder().encode(content)));
         const exported = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.nameMismatchWritten');
         assert.deepEqual(exported?.params, { file: 'model.ifcx' }, 'ifc: de export meldt dat de naam op .ifc moet');

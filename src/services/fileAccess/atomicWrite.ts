@@ -2,7 +2,7 @@ import { generateId } from '@/utils/id';
 import { dirnameOf } from '@/utils/filePath';
 import { appLog } from '@/services/debug/appLog';
 import { ByteWriteError } from './byteWrite';
-import { mayWriteThroughTo } from './fileIdentity';
+import { compareWithProtectedPaths } from './fileIdentity';
 import { placeFileExclusive, type PlaceFileOutcome } from './placeFileExclusive';
 import type { FileData, RefuseBeforePlace } from './fileAccessTypes';
 import { pathStamp, placedOn, type FileStamp, type PathReadCheck, type StampOut } from './fileStamps';
@@ -188,7 +188,7 @@ export async function writeUserFileTauri(
     if (!sources?.length) return files.write(p, content);
     const file = await fs.open(p, { write: true, create: true, truncate: false });
     try {
-      if (await mayWriteThroughTo(fs, await file.stat(), sources)) {
+      if (await compareWithProtectedPaths(fs, await file.stat(), sources) !== 'different') {
         if (!refuseBeforePlace?.onProtectedTarget) throw new ByteWriteError('source-changed');
         refuseBeforePlace.onProtectedTarget();
         return false;

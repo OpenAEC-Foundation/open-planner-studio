@@ -89,7 +89,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
     refuseForeignDocumentWrite, writerData, ifcxCopies, SAVE_CHANGED_NOTICE, snapshotContent,
-    pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
+    pushRecent, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
     placePicked, writeBytes,
   } = shared;
   
@@ -291,9 +291,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return copy;
     }
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
-    if (outcome?.ref?.kind === 'handle' && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
-      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
-    }
+    await afterPickerWrite(outcome, attemptFormat(snapshot));
     return outcome;
   };
 
@@ -881,7 +879,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         ? commitSavedDocument(snapshotContent(state), state)
         : commitSavedDocument(snapshotContent(state), state, localDestination(outcome, format), write.prepared, false, fingerprint);
       if (!sameDocumentContent(get(), snapshotContent(state))) return false;
-      await pushRecent(outcome.ref, outcome.name);
+      await pushRecent(outcome.ref, outcome.name, format);
       if (!isTauri() && !activeVariant(state) && (!handleWriteFailed || outcome.viaDownload)) {
         if (format === 'ifcx') noticeIfDownloaded(outcome);
         else {
@@ -989,7 +987,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           attempt.missingSourceSaveAs, fingerprint);
       }
       if (!sameDocumentContent(get(), snapshotContent(state))) return;
-      await pushRecent(outcome.ref, outcome.name);
+      await pushRecent(outcome.ref, outcome.name, attempt.format);
       if (!activeVariant(state)) noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {

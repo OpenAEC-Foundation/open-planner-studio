@@ -7,7 +7,8 @@ import {
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent } from '@/services/fileAccess/recentFiles';
+import { addRecent, removeRecent, sameRef } from '@/services/fileAccess/recentFiles';
+import { bindIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
@@ -140,8 +141,32 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     };
   };
 
-  const pushRecent = async (ref: FileRef | null, name: string) => {
-    if (!ref) return;
+  const replacedIfcx = (ref: FileRef | null, name: string, writtenFormat: string) =>
+    ref?.kind === 'handle' && writtenFormat !== 'ifcx' && isIfcxName(name);
+
+  const afterPickerWrite = async (outcome: SaveOutcome | null, format: string) => {
+    if (!outcome?.ref || !replacedIfcx(outcome.ref, outcome.name, format)) return;
+    const { ref, name } = outcome;
+    for (const { id, payload } of get().getOpenDocumentPayloads()) {
+      const refs = payload.ifcxReferences;
+      const model = ifcxModelSession(refs);
+      if (!refs || !model?.ref || !await sameRef(model.ref, ref) || ifcxModelSession(refs) !== model) continue;
+      bindIfcxModel(refs, null);
+      get().notify({ severity: 'info', messageKey: 'ifcx.model.unchecked', params: { file: name },
+        sticky: true, dedupeKey: `ifcx-model-${id}`, replaceOnDedupe: true });
+    }
+    for (const recent of get().recentFiles) {
+      if (!await sameRef(recent.ref, ref)) continue;
+      await removeRecent(recent.id);
+      set(s => { s.recentFiles = s.recentFiles.filter(row => row.id !== recent.id); });
+    }
+    if (format === 'ifc') {
+      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: name }, sticky: true });
+    }
+  };
+
+  const pushRecent = async (ref: FileRef | null, name: string, writtenFormat?: string) => {
+    if (!ref || (writtenFormat && replacedIfcx(ref, name, writtenFormat))) return;
     const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences);
     set((s) => { s.recentFiles = list; });
   };
@@ -223,6 +248,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     snapshotContent,
     foreignTargetCheck,
     pushRecent,
+    afterPickerWrite,
     downloadNotice,
     noticeIfDownloaded,
     onOwnFile,

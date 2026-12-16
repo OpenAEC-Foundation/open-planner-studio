@@ -88,7 +88,7 @@ import { exportFileSuffix } from '@/i18n/exportFileSuffix';
 import { invalidateDocumentRedo, reconcileOpeningHistory, removeSessionHistoryForDocumentFromState, reserveHistorySequence } from '../../sessionHistory';
 import { rereadRebase } from '../../openingReread';
 import { scheduleFailedNotice } from '../../scheduleErrorNotice';
-import { IFC_FILE_FILTERS, ifcxImportNotice, isIfcxName } from '../../ifcxGuard';
+import { IFC_FILE_FILTERS, ifcxImportNotice } from '../../ifcxGuard';
 import { loadRecents, removeRecent, type RecentEntry } from '@/services/fileAccess/recentFiles';
 import { HOST_EVENTS, type HostEventName } from '@/services/extensionEvents';
 import { largeForeignSourceNotice, withLargeForeignOpenNotice } from '@/state/largeForeignOpenNotice';
@@ -405,7 +405,7 @@ export type FileExportImport = Pick<FileSlice,
 export function createFileExportImport(shared: FileSliceShared, subscribe: (listener: () => void) => () => void): FileExportImport {
   const {
     runtime, set, get, formatReadOptions, refuseForeignDocumentWrite, writerData, prepareAppIfcWrite, ifcxCopies, snapshotContent,
-    foreignTargetCheck, pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
+    foreignTargetCheck, pushRecent, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, placeOnDesktop,
   } = shared;
 
 
@@ -452,6 +452,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   // startbestand dat intussen gelezen werd, leest de app dan opnieuw (`projectFileWriteTurns`, review ronde 5 van #1116).
   const saveLibraryFile = (documentId: string, name: string, content: string) => runProjectFileWrite(async () => {
     const outcome = await saveFileDialog(name, content, IFC_FILE_FILTERS, { refuseTarget: foreignTargetCheck(null), refuseBeforePlace: protectExport() });
+    await afterPickerWrite(outcome, 'ifc');
     const settling = outcome ? settleAfterExport(documentId, outcome, content) : undefined;
     if (settling) await settling;
     return outcome;
@@ -494,11 +495,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
   const refuseExportBeforePicker = (snapshot: AppState): boolean => {
     if (get().activeDocumentId === snapshot.activeDocumentId) return refuseChangedExport(snapshot);
     get().notify(IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE);
-    return true;
-  };
-  const ifcWrittenUnderIfcxName = (outcome: SaveOutcome): boolean => {
-    if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name)) return false;
-    get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
     return true;
   };
   const exportTargetChecks = (snapshot: AppState) => {
@@ -1412,6 +1408,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             ?? refusalNotice({ messageKey: 'notifications.saveFailed', dedupeKey: 'ifc-export-write-failed' }));
           return null;
         }
+        await afterPickerWrite(written, ext);
         if (written) await recordOwnFileExport(state, written, preparedExport || planOnly ? [] : exportedLiteral, payload);
         const plainRef = written?.ref && written.ref.kind !== 'site' ? written.ref : null;
         if (plainRef) void plainPlan?.later?.then(stamp => plainTargetAt(plainRef, stamp));
@@ -1421,8 +1418,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       };
       const outcome = await runProjectFileWrite(writeAndRecord, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
-      const ifcUnderIfcxName = ext === 'ifc' && ifcWrittenUnderIfcxName(outcome);
-      if (exportGoesToRecents(format) && !ifcUnderIfcxName) await pushRecent(outcome.ref, outcome.name);
+      if (exportGoesToRecents(format)) await pushRecent(outcome.ref, outcome.name, ext);
       const buildingModel = format !== 'ifc' && ifcForeignContentEnabled(state.ui.featureFlags) && hasBuildingModel(state.ifcSource);
       const notices: (NotifyInput | null)[] = [];
       let completeReport = false;
@@ -1516,12 +1512,13 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (refuseExportBeforePicker(state)) return null;
         const written = await saveDataDialog(`${base}.ifc`, projectData, IFC_FILE_FILTERS,
           { refuseTarget, refuseDownload: () => refuseExportBeforePicker(state), refuseBeforePlace });
+        await afterPickerWrite(written, 'ifc');
         if (written) await recordOwnFileExport(state, written, planOnly ? [] : project.literalCalendarIds, projectData);
         if (written && exportContentReplaced(state)) return null;
         return written;
       }, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
-      if (!ifcWrittenUnderIfcxName(outcome)) await pushRecent(outcome.ref, outcome.name);
+      await pushRecent(outcome.ref, outcome.name, 'ifc');
       noticeIfDownloaded(outcome);
       const referencesLost = exportModelReferencesLostNotice('ifc', state);
       if (referencesLost) get().notify(referencesLost);
