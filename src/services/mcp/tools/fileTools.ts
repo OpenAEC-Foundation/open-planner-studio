@@ -322,9 +322,10 @@ type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string };
  */
 export function checkScope(home: string, input: string): ScopeCheck {
   const windows = windowsDrive.test(home);
-  const expanded = input === '~' || input.startsWith('~/') || input.startsWith('~\\')
-    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${input.slice(2)}`
-    : input;
+  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
+  const expanded = path === '~' || path.startsWith('~/')
+    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
+    : path;
   if (networkPath.test(expanded) || networkPath.test(home)) {
     return {
       ok: false,
