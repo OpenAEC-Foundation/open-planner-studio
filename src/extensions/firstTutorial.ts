@@ -54,7 +54,7 @@ export async function startFirstTutorial(
     await deps.fetchCatalog();
     const { entries, error } = deps.catalog();
     const entry = entries.find(e => e.id === extensionId);
-    const installedVersion = status === null ? null : deps.installedVersion(extensionId);
+    const installedVersion = deps.installedVersion(extensionId);
 
     if (installedVersion !== null && (!entry || catalogUpdateFor(installedVersion, entry).kind !== 'available')) {
       await deps.enable(extensionId);

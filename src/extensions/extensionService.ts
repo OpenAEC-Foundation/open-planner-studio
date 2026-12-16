@@ -8,6 +8,7 @@ import {
   indexedDbExtensionStorage,
   readStoredExtension,
   replaceStoredExtension,
+  withExtensionChange,
   type ExtensionStorage,
 } from './extensionLoader';
 import { addedPermissions, appMeetsMinVersion, compareVersions } from './extensionVersions';
@@ -37,7 +38,14 @@ function networkErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
-export async function fetchCatalog(): Promise<void> {
+let catalogRequest: Promise<void> | undefined;
+
+export function fetchCatalog(): Promise<void> {
+  catalogRequest ??= loadCatalog().finally(() => { catalogRequest = undefined; });
+  return catalogRequest;
+}
+
+async function loadCatalog(): Promise<void> {
   const store = useAppStore.getState();
   const now = Date.now();
 
@@ -258,13 +266,13 @@ export async function installFromJsFile(): Promise<InstallOutcome> {
           return;
         }
 
-        await replaceStoredExtension(
+        const replaced = await replaceStoredExtension(
           { id: manifest.id, manifest, mainCode, enabled: true },
           { previous, keepPreviousOnLoadFailure: false },
         );
 
         input.remove();
-        resolve('installed');
+        resolve(replaced ? 'installed' : 'failed');
       } catch (err) {
         console.error('[Extensies] Installeren vanuit JS mislukt:', err);
         input.remove();
@@ -331,6 +339,7 @@ export async function installFromZipBlob(
 
     const previous = await readStoredExtension(manifest.id, storage);
     if (opts.update) assertUpdatable(manifest, previous);
+    else if (opts.source === 'catalog' && previous) return 'failed';
 
     if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
@@ -338,7 +347,7 @@ export async function installFromZipBlob(
       id: manifest.id,
       manifest,
       mainCode,
-      enabled: opts.update && previous ? previous.enabled : true,
+      enabled: true,
       ...(hasAssets ? { assets } : {}),
     }, { previous, keepPreviousOnLoadFailure: opts.update === true }, storage);
 
@@ -370,6 +379,10 @@ export async function removeExtension(
   id: string,
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<void> {
+  return withExtensionChange(id, () => removePackage(id, storage));
+}
+
+async function removePackage(id: string, storage: ExtensionStorage): Promise<void> {
   if (getActivePlugins().has(id)) {
     await disableExtension(id, storage);
   }
