@@ -491,7 +491,7 @@ async function serializeChange<T>(queue: Map<string, Promise<void>>, id: string,
   }
 }
 
-function registerPackage(ext: StoredExtension): void {
+function registerPackage(ext: Pick<StoredExtension, 'id' | 'manifest'>): void {
   useAppStore.getState().registerReadyExtension({
     kind: 'ready', id: ext.id, manifest: ext.manifest, status: 'disabled',
   });
