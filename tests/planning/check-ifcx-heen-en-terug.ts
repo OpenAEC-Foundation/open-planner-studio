@@ -473,6 +473,15 @@ for (const [name, text] of Object.entries({ ...FORMATS, ...LEGACY })) {
   sources.push([`${name}.${name.startsWith('CSV') ? 'csv' : 'xml'}`, new TextEncoder().encode(Array.isArray(text) ? text.join('\n') : text)]);
 }
 
+const UNOPENED: readonly string[] = [
+  'tests/fixtures/ifcx/extern/zonder-bouwdelen.ifcx',
+  'tests/fixtures/ifcx/planningsimport/ongeldig-veld.ifcx',
+  'tests/fixtures/ifcx/planningsimport/oud-attribuut.ifcx',
+  'tests/fixtures/ifcx/vreemd/werkpakketten.ifcx',
+  'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc',
+  'CSV_FIXTURE_UNREADABLE_DATES.csv',
+];
+
 const plans: [string, Given][] = [];
 const unopened: string[] = [];
 for (const [path, bytes] of sources) {
@@ -494,6 +503,7 @@ for (const [path, bytes] of sources) {
 }
 
 test('elke planning uit de voorbeelden en de fixtures (IFC, IFCX, MSPDI, P6 XML, XER en CSV), na openen en na F5, slaat op als IFCX en leest terug als de planning van het document', () => {
+  assert.deepEqual(unopened, UNOPENED);
   const wrong: string[] = [];
   const refused: Record<string, string> = {};
   for (const [label, given] of plans) {
@@ -505,7 +515,7 @@ test('elke planning uit de voorbeelden en de fixtures (IFC, IFCX, MSPDI, P6 XML,
   for (const [label, why] of Object.entries(refused)) console.log(`   -- ${label}: ${why}`);
   assert.deepEqual(wrong, []);
   assert.deepEqual(refused, {});
-  console.log(`   ${plans.length} planningen; niet te openen: ${unopened.join(', ')}`);
+  console.log(`   ${plans.length} planningen`);
 });
 
 test(`opslaan als IFCX bij ${SAMPLES} gemuteerde planningen (vaste seed): elke planning slaat op en leest terug als die van het document, of de writer weigert`, () => {
