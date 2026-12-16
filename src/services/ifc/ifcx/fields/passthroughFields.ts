@@ -1,5 +1,6 @@
 import { carriesValue, enumOf, hasKey, type IfcxField, type IfcxMember, type IfcxValue } from '../fieldTable';
 import { IfcxWriteRefusedError } from '../ifcxErrors';
+import { isRecord } from '@/utils/guards';
 
 export function enumOfTable<T extends string>(table: Readonly<Record<T, true>>): IfcxValue {
   return enumOf(Object.keys(table));
@@ -13,7 +14,13 @@ export function optional(value: IfcxValue): IfcxMember {
   return { value, optional: true };
 }
 
+function fitsContainer(spec: IfcxValue, value: unknown): boolean {
+  if (spec.dataType === 'Array') return Array.isArray(value);
+  return spec.dataType !== 'Object' || isRecord(value);
+}
+
 export function copyAs(spec: IfcxValue, value: unknown, written?: string): unknown {
+  if (written !== undefined && !fitsContainer(spec, value)) return value;
   if (spec.dataType === 'Array') return (value as readonly unknown[]).map(item => copyAs(spec.item, item, written));
   if (spec.dataType !== 'Object') return value;
   const source = value as Readonly<Record<string, unknown>>;

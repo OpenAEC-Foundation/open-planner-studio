@@ -48,7 +48,8 @@ import {
   dayMeasureMinutesPerDay, lagFromRecord, lagRecordHolds, lagRecordKey, lagWorkMinutesPerDay, parseFieldRecords,
   parseLagRecords, readMeasure, type LagRecord,
 } from '@/services/xmlDayMeasure';
-import { readXerCalendars, withoutXerCalendarFields } from './xerCalendarData';
+import { readXerCalendars } from './xerCalendarData';
+import { withoutXerCalendarFields } from '@/services/xerCalendarFields';
 import { readXerOpsFields, XER_DURATION_FIELDS, type XerOpsFields } from './xerOpsMarkers';
 import { sourceInstant } from './xerInstant';
 import { isUnstartedAsap } from '@/engine/scheduler/asap';

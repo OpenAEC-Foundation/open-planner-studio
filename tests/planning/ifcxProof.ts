@@ -11,10 +11,12 @@ import { projectForWbsRoundTrip } from '@/utils/wbs';
 import { hasOwn, isRecord } from '@/utils/guards';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { LATEST_PROFILE_VERSION } from '@/services/ifc/ifcx/profile';
-import { derivesDays, derivesRemaining, serializeIfcx } from '@/services/ifc/ifcx/projection';
+import { serializeIfcx } from '@/services/ifc/ifcx/projection';
+import { hourTaskScheduleDuration } from '@/utils/taskDuration';
+import { hourRemainingDays } from '@/engine/taskMutationRules';
+import type { TaskTime } from '@/types/task';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import type { ImportResult } from '@/services/importTypes';
-import type { Task } from '@/types/task';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { payloadFromImport } from '@/state/documentContract';
@@ -235,8 +237,11 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
       const { resourceIds: _derived, status: _status, calendarId, parentId: _parent, childIds, ...rest } = withDefaults(task);
       const time = withDefaults(task.time);
       for (const key of RECALCULATION_CACHE_KEYS) delete time[key];
-      if (time.scheduleDuration === undefined || derivesDays(task as Task, resolveCalendar(task.calendarId, library, model.calendar))) delete time.scheduleDuration;
-      if (time.remainingTime === undefined || derivesRemaining(task as Task)) delete time.remainingTime;
+      if (time.durationUnit === 'hours' && time.durationMinutes !== undefined) {
+        time.scheduleDuration ??= hourTaskScheduleDuration(time.durationMinutes, resolveCalendar(task.calendarId, library, model.calendar));
+      }
+      if (time.durationUnit === 'hours' && time.remainingMinutes !== undefined) time.remainingTime ??= hourRemainingDays(time as TaskTime, time.remainingMinutes);
+      for (const key of ['scheduleDuration', 'remainingTime']) if (Object.is(time[key], -0)) time[key] = 0;
       const named = recorded && hasOwn(recorded, task.id) ? recorded[task.id] : undefined;
       const held = withheld && hasOwn(withheld, task.id) ? withheld[task.id] : [];
       if (rest.timephasedContours) {
