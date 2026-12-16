@@ -96,7 +96,7 @@ function resolve<T>(
   }
 }
 
-function childLookup(local: ReadonlyMap<string, Contribution>) {
+function childLookup(local: ReadonlyMap<string, Contribution>, targets: ReadonlySet<string>) {
   const names = new Set<string>(), prefixes = new Set<string>();
   for (const [path, node] of local) {
     for (const key of node.children?.keys() ?? []) names.add(key);
@@ -109,6 +109,7 @@ function childLookup(local: ReadonlyMap<string, Contribution>) {
     }
   }
   const pending = new Set<string>();
+  const resolved = new Map<string, string | null>();
   function* lookup(path: string): Generator<string, string | null, string | null> {
     const slash = path.lastIndexOf('/');
     if (slash < 1) return null;
@@ -124,12 +125,17 @@ function childLookup(local: ReadonlyMap<string, Contribution>) {
       if (!base || base === parent) continue;
       const child = base + '/' + name;
       const inherited = yield child;
+      if (inherited === path) throw new IfcxReadError('invalid', 'Kring in de lokale IFCX-verwijzingen', { path });
       if (inherited) return prefixes.has(child) ? child : inherited;
     }
     return null;
   }
 
-  return (path: string) => path.includes('/') ? resolve(path, lookup, new Map(), pending) : null;
+  return (path: string) => {
+    if (!path.includes('/')) return null;
+    if (resolved.size > prefixes.size + targets.size) resolved.clear();
+    return resolve(path, lookup, resolved, pending);
+  };
 }
 
 function modelElements(data: readonly unknown[], links?: TaskElementLinks): ReadonlyMap<string, ModelElement> {
@@ -137,7 +143,7 @@ function modelElements(data: readonly unknown[], links?: TaskElementLinks): Read
   const local = localContributions(data, paths);
   for (const targets of links?.values() ?? []) for (const { target } of targets) paths.add(target);
 
-  const childOf = childLookup(local);
+  const childOf = childLookup(local, paths);
   type Values = Contribution['values'];
   const resolved = new Map<string, Values>();
   function* compose(path: string): Generator<string, Values, Values> {
