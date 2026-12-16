@@ -2923,6 +2923,11 @@ function legacyScalarFromEffectiveBands(
 const declaredScalarCalendars = new WeakSet<WorkCalendar>();
 const literalTimeCalendars = new WeakSet<WorkCalendar>();
 const repairedWorkingExceptions = new WeakMap<WorkCalendar, readonly string[]>();
+const keyedExceptionRows = new WeakMap<WorkCalendar, { calendar: string; working: string[]; holidays: string[] }>();
+
+export function exceptionRowsOf(calendar: WorkCalendar) {
+  return keyedExceptionRows.get(calendar);
+}
 
 function extractCalendarExceptionMetadata(
   calStepId: string,
@@ -3274,7 +3279,8 @@ function buildCalendarFromEntity(
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
   const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
-  const matches = new Map<string, { expected: number; count: number; listed: number; unlistedDaily: number }>();
+  const resolved = stableKeys?.size ? { calendar: cal.id, working: [] as string[], holidays: [] as string[] } : undefined;
+  const matches = new Map<string, { expected: number; count: number; listed: number }>();
   const rows = exceptionRefs.flatMap(ref => {
     const wt = entityMap.get(ref);
     if (!wt || wt.type !== 'IFCWORKTIME') return [];
@@ -3308,24 +3314,23 @@ function buildCalendarFromEntity(
       const key = stableKeys.has(normalized) ? normalized : calendarExceptionKeyFromClocks(identity, sourceClocks);
       const expected = stableKeys.get(key);
       if (expected) {
-        match = matches.get(key) ?? { expected, count: 0, listed: 0, unlistedDaily: 0 };
+        match = matches.get(key) ?? { expected, count: 0, listed: 0 };
         match.count++;
         if (listed) match.listed++;
-        else if (daily) match.unlistedDaily++;
         matches.set(key, match);
       }
     }
-    return [{ wt, range, bands, excRecRef, recurrence, refuseException, listed, daily, match }];
+    return [{ wt, range, bands, excRecRef, recurrence, refuseException, listed, match }];
   });
-  for (const { wt, range, bands, excRecRef, recurrence, refuseException, listed, daily, match } of rows) {
+  for (const { wt, range, bands, excRecRef, recurrence, refuseException, listed, match } of rows) {
     let isWorking = stableKeys === undefined ? listed : false;
     if (match) {
       if (match.count <= match.expected) isWorking = true;
-      else if (match.listed >= match.expected) isWorking = listed;
-      else if (match.listed + match.unlistedDaily === match.expected) isWorking = listed || daily;
+      else if (match.listed === match.expected) isWorking = listed;
       else throw new IfcParseError('working-time', `Cannot identify the working exceptions matching IFC work time #${wt.id} unambiguously`);
     }
     if (!isWorking) {
+      resolved?.holidays.push(wt.id);
       if (calendar.boundedWorkingTimes && excRecRef
         && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
           || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === UNIT_RECURRENCE_INTERVAL_TOKEN)))) refuseException();
@@ -3337,6 +3342,7 @@ function buildCalendarFromEntity(
       refuseException();
     }
     const name = ifcSlotText(wt.args[0]) || 'Werkende uitzondering';
+    resolved?.working.push(wt.id);
     if (staleIds) repaired.push(name);
     workingExceptions.push({
       name,
@@ -3345,6 +3351,7 @@ function buildCalendarFromEntity(
     });
   }
   calendar.holidays = holidays;
+  if (resolved && resolved.working.length > 0) keyedExceptionRows.set(calendar, resolved);
   if (workingExceptions.length > 0) calendar.workingExceptions = workingExceptions;
   if (staleIds) repairedWorkingExceptions.set(calendar, repaired);
   if (calendarExceptionMetadata.p6Source === 'XER') {

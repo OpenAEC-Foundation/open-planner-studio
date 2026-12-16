@@ -10,7 +10,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
-import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
+import { exceptionRowsOf, type IfcStepReadResult, type TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
 import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
@@ -440,6 +440,7 @@ function describe(index: StepIndex, d: LossDiff, after: boolean): string {
 
 /** De paren van de P-stukken van de bron met de regels van een uitvoer. */
 interface Pairing {
+  readonly exceptions: ReadonlyMap<number, { working: readonly string[]; order: readonly number[] }>;
   readonly out: ReadonlyMap<number, OutLine>;
   /** Bronstuk, uitvoer-id: in de volgorde waarin ze gevonden zijn. */
   readonly pairs: readonly (readonly [number, number])[];
@@ -455,6 +456,29 @@ interface Pairing {
   readonly ambiguous: Uint8Array;
   /** P-stuk → de regel die het deelt met een ander P-stuk (fixronde 4, plek 26). */
   readonly shared: ReadonlyMap<number, number>;
+}
+
+function unchangedExceptions(input: LossCheckInput): Pairing['exceptions'] {
+  const { index, pristine, domain } = input;
+  const result = new Map<number, { working: string[]; order: number[] }>();
+  const calendars = new Map([domain.calendar, ...(domain.resourceCalendars ?? [])].map(c => [c.id, c]));
+  for (const cal of [pristine.calendar, ...(pristine.resourceCalendars ?? [])]) {
+    const rows = exceptionRowsOf(cal);
+    if (!rows) continue;
+    const c = index.chunkOf(rows.calendar);
+    if (c < 0) continue;
+    const current = calendars.get(input.bySource.get(Number(rows.calendar))?.id ?? cal.id);
+    if (!current || JSON.stringify([current.holidays, current.workingExceptions]) !== JSON.stringify([cal.holidays, cal.workingExceptions])) continue;
+    const order = [...rows.holidays, ...rows.working].map(id => index.chunkOf(id));
+    if (new Set(order).size !== order.length || order.some(t => t < 0 || input.cls.classes[t] !== 1)) continue;
+    const args = index.argTokens(c) ?? [];
+    const refs = args[workCalendarSlots(args).exceptionTimes]?.trim();
+    if (!refs?.startsWith('(') || !refs.endsWith(')')) continue;
+    const members = splitStepArgs(refs.slice(1, -1)).map(token => refOf(token.trim()));
+    const expected = new Set(order.map(t => Number(index.id(t))));
+    if (members.length === order.length && members.every(id => expected.delete(id))) result.set(c, { working: rows.working, order });
+  }
+  return result;
 }
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
@@ -478,6 +502,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   const out = new Map<number, OutLine>();
   for (const line of lines) out.set(line.id, line);
   const outDecode = stepText;
+  const exceptions = unchangedExceptions(input);
 
   // ── Paren ──
   const matched = new Uint8Array(n);
@@ -705,6 +730,11 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         const k2 = map ? map[k] : -1;
         // Zonder bekende lay-out: alleen per type paren (de vergelijking meldt de lay-out).
         const outIds = k2 >= 0 ? refList(line.args[k2]) : map ? [] : line.args.flatMap(t => refList(t));
+        const order = line.type === 'IFCWORKCALENDAR' && k2 === 7 ? exceptions.get(s)?.order : undefined;
+        if (order && order.length === outIds.length && outIds.every(id => out.get(id)?.type === 'IFCWORKTIME')) {
+          order.forEach((time, j) => pair(time, outIds[j]));
+          continue;
+        }
         const assignments = line.type === 'IFCPROPERTYSET' && k2 === 4 && index.name(s) === PSET.Assignments;
         const keyOf = assignments && (!exactAssignments(s) || hasBareAssignmentKey(index, s)) ? assignmentKey : undefined;
         pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7);
@@ -740,7 +770,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
-  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
+  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions };
 }
 
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
@@ -1113,7 +1143,10 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
     const lookup = indexLookup(index);
-    const exceptions = calendarExceptionsOf(index, s, lookup);
+    const calendar = calendarOfExceptionIds(index, s);
+    const resolved = p.exceptions.get(calendar)?.working;
+    if (resolved) return xs.length === resolved.length && resolved.length === ys.length && resolved.every((id, i) => allowed(index.chunkOf(id)).includes(ys[i]));
+    const exceptions = calendarExceptionsOf(index, calendar, lookup);
     if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
     return workingExceptionIdListMatches(xs.map(String), ys, exceptions, lookup, id => allowed(index.chunkOf(id)));
   };
@@ -1123,7 +1156,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
     const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
-    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
+    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)), p)) : all;
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     if (unordered) {
@@ -1204,7 +1237,9 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
+      const order = type === 'IFCWORKCALENDAR' && k2 === 7 ? p.exceptions.get(s)?.order : undefined;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : order ? same(s, `(${order.map(t => '#' + index.id(t)).join(',')})`, bt, false)
         : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
@@ -1268,7 +1303,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u)) continue;
+    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u, p)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
@@ -2869,23 +2904,25 @@ function indexLookup(index: StepIndex): StepLookup {
   });
 }
 
-function emptiedWorkingExceptionIds(index: StepIndex, prop: number): boolean {
+function emptiedWorkingExceptionIds(index: StepIndex, prop: number, p: Pairing): boolean {
   if (prop < 0 || index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.Calendar.WorkingExceptionIds) return false;
   const ids = textIdList(index.argTokens(prop)?.[2] ?? '', stepText);
   const lookup = indexLookup(index);
-  const exceptions = calendarExceptionsOf(index, prop, lookup);
+  const calendar = calendarOfExceptionIds(index, prop);
+  if (p.exceptions.has(calendar)) return false;
+  const exceptions = calendarExceptionsOf(index, calendar, lookup);
   return !!ids && !!exceptions && workingExceptionIdListMatches(ids.map(String), [], exceptions, lookup, () => []);
 }
 
-function emptiedCalendarMember(index: StepIndex, chunk: number): boolean {
-  if (emptiedWorkingExceptionIds(index, chunk)) return true;
+function emptiedCalendarMember(index: StepIndex, chunk: number, p: Pairing): boolean {
+  if (emptiedWorkingExceptionIds(index, chunk, p)) return true;
   const set = index.type(chunk) === 'IFCRELDEFINESBYPROPERTIES' ? index.refAt(chunk, 5) : chunk;
   if (set < 0 || index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== PSET.Calendar) return false;
   const members = index.refsAt(set, 4);
-  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c));
+  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c, p));
 }
 
-function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): string[] | undefined {
+function calendarOfExceptionIds(index: StepIndex, s: number): number {
   const calendars = new Set<number>();
   for (let k = index.inStart(s); k < index.inEnd(s); k++) {
     const pset = index.inSource(k);
@@ -2896,8 +2933,10 @@ function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): 
       for (const owner of index.refsAt(rel, 4)) calendars.add(owner);
     }
   }
-  if (calendars.size !== 1) return undefined;
-  const calendar = [...calendars][0];
+  return calendars.size === 1 ? [...calendars][0] : -1;
+}
+
+function calendarExceptionsOf(index: StepIndex, calendar: number, lookup: StepLookup): string[] | undefined {
   const record = calendar < 0 || index.type(calendar) !== 'IFCWORKCALENDAR' ? undefined : lookup(index.id(calendar));
   return record && calendarExceptionRefs(record);
 }

@@ -150,7 +150,7 @@ function carryHistory(index: StepIndex, bytes: Uint8Array, ids: MergeIdPlan, lin
     byId.set(line.id, line);
   }
   if (owner === undefined) return;
-  shareChainRecords(index, lines, byId, owner, (ids.historyChain ?? []).filter(c => emit.has(c)));
+  shareChainRecords(index, lines, byId, owner, [...(ids.sharedChain ?? [])].filter(c => emit.has(c)));
   for (const line of lines) {
     if (line.drop || !isRootLine(line) || refOf(line.args[1]) !== owner) continue;
     const s = sourceOf.get(line.id);
