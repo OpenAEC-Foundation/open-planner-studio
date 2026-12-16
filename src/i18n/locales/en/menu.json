@@ -504,7 +504,7 @@
     "minAppVersionRequired": "Requires Open Planner Studio ≥ {{minVersion}} (current version: {{appVersion}})",
     "missingPermission": "Extension \"{{extensionId}}\" is missing permission: {{permission}}",
     "import": "Import",
-    "importSubtitle": "Import project data through installed extensions.",
+    "importSubtitle": "Update the open schedule from a file or import data using an extension.",
     "importEmpty": "No import extensions installed. Add one via Extensions."
   },
   "wizard": {

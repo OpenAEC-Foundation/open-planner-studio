@@ -1,3 +1,4 @@
+import { readIFC } from '@/services/ifc/ifcReader';
 import type { Page } from '@playwright/test';
 import { expect, seedProject, state, test } from './fixtures/ops';
 import { parseProgressXlsx } from '@/services/progressImport/parseProgressXlsx';
@@ -561,4 +562,160 @@ test('na de export gewijzigd: de app-waarde blijft en een botsing vraagt een keu
   expect((await taskTime(page, idA)).completion).toBeCloseTo(0.5, 5);
   expect((await taskTime(page, idB)).completion).toBeCloseTo(0.3, 5);
   expect((await taskTime(page, idC)).completion).toBeCloseTo(0.6, 5);
+});
+
+test('weeklijst van CSV naar Excel met selectie, back-up, herhaling en één keer ongedaan maken', async ({ page, ops: _ops }) => {
+  const panel = page.locator('[data-ops-weekly]');
+  const group = (kind: string) => panel.locator(`[data-weekly-group="${kind}"]`);
+  const button = (name: RegExp) => panel.getByRole('button', { name });
+  const compare = () => button(/^(Compare|Vergelijken)$/).click();
+  const choose = async (rows: string[], excel = false) => {
+    await page.evaluate(() => {
+      delete (window as unknown as { showOpenFilePicker?: unknown }).showOpenFilePicker;
+      window.__OPS__!.store.getState().setUI({ activeRibbonTab: 'file', backstageSection: 'import' });
+    });
+    await page.locator('[data-ops-weekly-card]').click();
+    const chooser = page.waitForEvent('filechooser');
+    await button(CHOOSE_FILE).click();
+    const text = rows.join('\r\n');
+    await (await chooser).setFiles(excel
+      ? { name: 'week.xlsx', mimeType: XLSX_MIME, buffer: Buffer.from(await xlsxFromText(text)) }
+      : { name: 'week.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+  };
+  const names = new Set<string>();
+  const backup = async () => {
+    const download = page.waitForEvent('download');
+    await button(/^(Save full backup|Volledige back-up opslaan)$/).click();
+    const copy = await download;
+    const name = copy.suggestedFilename();
+    expect(names.has(name)).toBe(false);
+    names.add(name);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(240);
+    const file = readIFC((await downloadBytes(copy)).toString());
+    await expect(button(APPLY)).toBeDisabled();
+    const receipt = panel.getByRole('checkbox', { name });
+    await expect(receipt).not.toBeChecked();
+    await receipt.check();
+    await expect(button(APPLY)).toBeEnabled();
+    return file;
+  };
+  const first = [
+    'Code;Naam;Start;Einddatum;Fase',
+    '0012;Brug;2026-03-02;2026-03-06;Ontwerp',
+    '0034;Kade;2026-03-09;2026-03-13;Uitvoering',
+    '0056;Weg;2026-03-16;2026-03-20;Ontwerp',
+  ];
+  const mapFirst = async () => {
+    await choose(first);
+    await panel.locator('[data-weekly-key]').selectOption({ label: 'Code' });
+    await panel.getByLabel('Fase', { exact: true }).selectOption({ index: 4 });
+    await compare();
+    await expect(group('added')).toContainText('0012');
+  };
+  await mapFirst();
+  await button(CANCEL).click();
+  expect(await storeTasks(page)).toHaveLength(0);
+  await mapFirst();
+  expect((await backup()).tasks).toHaveLength(0);
+  await button(APPLY).click();
+  const initial = await storeTasks(page);
+  expect(initial.map(task => task.name)).toEqual(['Brug', 'Kade', 'Weg']);
+  expect(initial[0].time.scheduleDuration).toBe(5);
+  expect(Object.values(initial[0].customFields!)).toEqual(['0012', 'Ontwerp']);
+
+  const second = [
+    'Fase;Naam;Code;Start;Einddatum',
+    'Bouw;Weg;0056;2026-03-16;2026-03-20',
+    'Bouw;Brug;0012;2026-03-16;2026-03-20',
+    'Bouw;Loods;0078;2026-03-23;2026-03-27',
+    'Fout;Dubbel A;0090;2026-03-23;2026-03-27',
+    'Fout;Dubbel B;0090;2026-03-23;2026-03-27',
+    'Fout;Zonder code;;2026-03-23;2026-03-27',
+    'Fout;Onduidelijk;0091;03/04/2026;2026-04-20',
+  ];
+  const openSecond = async () => {
+    await choose(second, true);
+    await expect(panel.locator('[data-weekly-key]')).toHaveValue('2');
+    await compare();
+    await expect(group('dates')).toContainText('+2 wk');
+    await expect(group('absent')).toContainText('Kade');
+    await expect(group('text')).toContainText('Ontwerp → Bouw');
+    await expect(group('added')).toContainText('Loods');
+    await expect(group('blocked')).toContainText('Dubbel A');
+    await expect(group('blocked')).toContainText('Dubbel B');
+    await expect(group('blocked')).toContainText('Zonder code');
+    await expect(group('blocked')).toContainText('Onduidelijk');
+  };
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Rénovation '.repeat(30) }));
+  await openSecond();
+  await backup();
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const id = s.addTask({ name: 'Lokale taak' });
+    s.addSequence({ predecessorId: s.tasks[0].id, successorId: id, type: 'FINISH_START', lagDays: 0 });
+  });
+  await expect(button(APPLY)).toBeDisabled();
+  await expect(panel.getByRole('alert')).toContainText(/changed|gewijzigd/);
+  await button(CANCEL).click();
+  await page.evaluate(() => window.__OPS__!.store.getState().setProject({ name: 'Weeklijst' }));
+  await openSecond();
+  const before = await storeTasks(page);
+  await group('text').getByRole('checkbox').first().uncheck();
+  const old = await backup();
+  expect(old.tasks.map(task => task.name)).toEqual(before.map(task => task.name));
+  expect(old.sequences).toHaveLength(1);
+  await button(APPLY).click();
+  const applied = await storeTasks(page);
+  expect(applied.map(task => task.name)).toEqual(['Brug', 'Kade', 'Weg', 'Lokale taak', 'Loods']);
+  expect(applied[0].time.earlyStart).toMatch(/^2026-03-16/);
+  expect(applied[0].customFields).toEqual(initial[0].customFields);
+  expect(applied[2].customFields).toEqual(initial[2].customFields);
+  expect((await state(page)).sequences).toHaveLength(1);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => storeTasks(page)).toEqual(before);
+  await openSecond();
+  await backup();
+  await button(APPLY).click();
+  const saved = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  const output = await saved;
+  const buffer = await downloadBytes(output);
+  const original = (await state(page)).activeDocumentId;
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await chooser).setFiles({ name: output.suggestedFilename(), mimeType: 'application/octet-stream', buffer });
+  await expect.poll(async () => (await state(page)).activeDocumentId).not.toBe(original);
+  const reopened = await storeTasks(page);
+  expect(reopened).toHaveLength(5);
+  expect(reopened[0].time.scheduleStart).toMatch(/^2026-03-16/);
+  expect(Object.values(reopened[0].customFields!)).toEqual(expect.arrayContaining(['0012', 'Bouw']));
+  expect(Object.values(reopened[2].customFields!)).toContain('Bouw');
+  expect((await state(page)).sequences).toHaveLength(1);
+  await choose(second, true);
+  await compare();
+  await expect(panel).toContainText(/No changes to apply|Geen wijzigingen om toe te passen/);
+  await expect(button(/^(Save full backup|Volledige back-up opslaan)$/)).toBeDisabled();
+  await button(CANCEL).click();
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const upper = s.addCustomField('Memo', 'text');
+    const lower = s.addCustomField('memo', 'text');
+    for (const [i, task] of s.tasks.slice(0, 2).entries()) {
+      s.updateTask(task.id, { customFields: { ...task.customFields, [upper]: i ? '002' : '001', [lower]: i ? '001' : '002' } });
+    }
+  });
+  const key = panel.locator('[data-weekly-key]');
+  const target = panel.locator('[data-weekly-target]');
+  await choose(['memo;Naam', '001;Nieuwe kade']);
+  await key.selectOption({ label: 'memo' });
+  await expect(target.locator('option:checked')).toHaveText('memo');
+  await compare();
+  await expect(group('text')).toContainText('Kade → Nieuwe kade');
+  await expect(group('absent')).toContainText('Brug');
+  await button(CANCEL).click();
+  await choose(['MEMO;Naam', '001;Nieuwe kade']);
+  await key.selectOption({ label: 'MEMO' });
+  await expect(target).toHaveValue('');
+  await expect(button(/^(Compare|Vergelijken)$/)).toBeDisabled();
+  await button(CANCEL).click();
 });

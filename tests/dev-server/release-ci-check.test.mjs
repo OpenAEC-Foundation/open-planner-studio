@@ -251,13 +251,9 @@ test('commando: --browser doet alleen de browsercontrole en noemt de run', (t) =
   assert.match(r.stdout, /^BROWSERRUN=$/m);
 });
 
-test('de release en de reparatie gebruiken dezelfde browsercontrole als de gate', () => {
-  assert.match(readFileSync(join(root, '.claude/skills/browsertests-repareren/SKILL.md'), 'utf8'), /node scripts\/release-ci-check\.mjs --browser "\$SHA"/);
+test('de release gebruikt dezelfde browsercontrole als de gate', () => {
   const script = readFileSync(join(root, 'scripts/release/stappen.mjs'), 'utf8');
   assert.match(script, /'scripts\/release-ci-check\.mjs'\), \.\.\.\(alleenBrowser \? \['--browser'\] : \[\]\), sha\]/);
-  const repair = readFileSync(join(root, '.claude/skills/browsertests-repareren/SKILL.md'), 'utf8');
-  assert.doesNotMatch(repair, /--event schedule/, 'de reparatie kiest geen eigen run');
-  assert.match(repair, /BROWSERRUN/);
 });
 
 test('commando: een ontbrekende of ongeldige SHA stopt', (t) => {

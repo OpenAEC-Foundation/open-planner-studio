@@ -11,6 +11,7 @@ import {
 } from '@/services/pdf/svgDraw2d';
 import { createReportPaperRecorder, ganttTileOptions, recordReportPaper } from '@/services/print/reportPaperModel';
 import { hitPaperRegion, pageLabel, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
+import { DEFAULT_REPORT_ZONES } from '@/utils/reportZones';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ARABIC_REPORT_UNICODE_RANGE, reportFontStack } from '@/services/pdf/reportFont';
 import { layoutRuns } from '@/services/pdf/bidiShape';
@@ -170,7 +171,7 @@ for (const [label, options] of variants) {
   const plain = expectedOps(renderWith(baseOptions()));
   const texts = (ops: Expected[]) => ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text').map(op => op.text);
   ok(!plain.ops.some(op => op.k === 'image'), 'huisstijl: zonder logo tekent de kop geen afbeelding');
-  ok(texts(plain.ops).filter(text => text === 'Open Planner Studio').length === 2, 'huisstijl: zonder logo en contact staat het merk in kop en voet');
+  ok(!texts(plain.ops).includes('Open Planner Studio'), 'huisstijl: de Engelse vermelding in de marge is de enige merknaam');
   ok(plain.result.projectHeaderHeight === 64, `huisstijl: zonder logo blijft de kop 64 hoog (kreeg ${plain.result.projectHeaderHeight})`);
   const logo = fixtureLogo('image/png');
   const heights: number[] = [];
@@ -192,7 +193,7 @@ for (const [label, options] of variants) {
   const leftImage = left.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
   const name = left.ops.find((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.text !== 'Open Planner Studio');
   ok(!!leftImage && !!name && name.x >= leftImage.x + leftImage.w, 'huisstijl links: de projectnaam begint rechts van het logo');
-  ok(texts(left.ops).filter(text => text === 'Open Planner Studio').length === 1, 'huisstijl links: het merk staat nog in de kop, de voet toont het contact');
+  ok(!texts(left.ops).includes('Open Planner Studio'), 'huisstijl links: logo en contact krijgen geen dubbele merknaam');
   for (const line of HOUSE_STYLE_CONTACT_LINES) ok(texts(left.ops).includes(line), `huisstijl: contactregel in de voet (${line})`);
 
   const wide = baseOptions({ paperSize: 'A4', orientation: 'portrait', autoFit: false, customZoom: 30, logo, logoSize: 'large', logoPosition: 'right' });
@@ -208,7 +209,7 @@ for (const [label, options] of variants) {
     ok(!!sheetImage && sheetImage.w <= sheetWidth * 0.4 + 1e-6, 'huisstijl over meer bladen: het logo is hoogstens 40% van het blad breed');
   }
   const plainSheets = computeTileLayout(reportTileInput(expectedOps(renderWith({ ...wide, logo: undefined })).result, ganttTileOptions(wide, true, false)));
-  ok(footerLayoutWidthFor(plainSheets) === undefined, 'zonder logo en zonder herhaalde voet blijft de render op volle breedte, zoals voorheen');
+  ok(footerLayoutWidthFor(plainSheets) === sheetWidth, 'ook zonder logo passen de kop en de eenmalige voet op één blad');
 
   const wideLogo = { ...fixtureLogo('image/png'), width: 700, height: 100 };
   const twoSheets = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
@@ -228,6 +229,79 @@ for (const [label, options] of variants) {
     }
   }
 
+  for (const repeatFooter of [true, false]) {
+    const paper = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Project links', baseOptions({
+      paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, logo: wideLogo, logoSize: 'large',
+      projectAuthor: 'Planner rechts', reportTitle: 'Type midden', showLegend: false,
+      zones: {
+        header: { visible: true, left: 'projectName', center: 'reportType', right: 'author', cuts: [30, 70] },
+        footer: { visible: true, left: 'logo', center: 'pageNumber', right: 'empty', cuts: [40, 65] },
+      },
+    }), true, repeatFooter, metrics);
+    const { layout, recording } = paper;
+    const total = layout.rows * layout.cols;
+    for (let i = 0; i < total; i++) {
+      const svg = reportPageSvg(recording, layout, i);
+      const hasFooter = repeatFooter || i >= total - layout.cols;
+      for (const label of ['Project links', 'Type midden', 'Planner rechts', `${i + 1} / ${total}`]) {
+        ok(svg.split('>' + label + '</text>').length === 2, `blad ${i + 1} heeft precies één ${label}`);
+      }
+      ok((svg.match(/<image /g) ?? []).length === (hasFooter ? 1 : 0), `één heel logo op elk blad met voet (herhalen ${repeatFooter}, blad ${i + 1})`);
+      const number = pageLabel(layout, i);
+      ok(hasFooter ? number.align === 'center' && number.y < layout.pageHeightPt - layout.marginPt : number.align === 'right',
+        `blad ${i + 1}: nummer in het gekozen vak of in de marge als de voet ontbreekt`);
+    }
+  }
+  const numbered = (cuts: [number, number]) => recordReportPaper([project.tasks.find(t => !t.childIds.length)!], [], project.calendar, 'Project', baseOptions({
+    paperSize: 'A4', orientation: 'landscape', autoFit: false, customZoom: 2, taskNameColumnWidth: 40,
+    tableColumns: [{ key: 'task.name', builtin: 'name' }], timeWindow: { from: '2026-03-02', to: '2026-03-03' },
+    projectAuthor: 'I', showLegend: false,
+    zones: {
+      header: { visible: false, left: 'empty', center: 'empty', right: 'empty', cuts: [33, 66] },
+      footer: { visible: true, left: 'pageNumber', center: 'author', right: 'empty', cuts },
+    },
+  }), true, true, metrics);
+  const fitting = numbered([56, 80]);
+  const fitted = pageLabel(fitting.layout, 0);
+  ok(fitted.align === 'left' && fitted.y < fitting.layout.pageHeightPt - fitting.layout.marginPt
+    && reportPageSvg(fitting.recording, fitting.layout, 0).includes('>1 / 1</text>'), 'het smalle nummer 1 / 1 past in het gekozen linkervak');
+  const narrow = numbered([12, 24]);
+  const narrowNumber = pageLabel(narrow.layout, 0);
+  ok(narrowNumber.align === 'right' && narrowNumber.y > narrow.layout.pageHeightPt - narrow.layout.marginPt
+    && reportPageSvg(narrow.recording, narrow.layout, 0).includes('>1 / 1</text>'), 'paginanummer in de marge als het eigen vak te smal is');
+  const annotated = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Project', baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, logo: wideLogo, showLegend: true,
+    zones: {
+      header: {
+        visible: true, left: 'logo', center: { kind: 'text', text: 'Ter controle\nA & B' },
+        right: { kind: 'image', image: fixtureLogo('image/jpeg'), size: 'large' }, cuts: [30, 70],
+      },
+      footer: {
+        visible: true, left: { kind: 'image', image: fixtureLogo('image/png'), size: 'small' },
+        center: 'pageNumber', right: { kind: 'text', text: 'Revisie C\n<concept>' }, cuts: [35, 65],
+      },
+    },
+  }), true, true, metrics);
+  const annotatedSheets = annotated.layout.cols * annotated.layout.rows;
+  for (let i = 0; i < annotatedSheets; i++) {
+    const svg = reportPageSvg(annotated.recording, annotated.layout, i);
+    ok((svg.match(/<image /g) ?? []).length === 3 && svg.includes('data:image/jpeg'),
+      `eigen afbeeldingen en projectlogo passen op blad ${i + 1}`);
+    for (const text of ['Ter controle', 'A &amp; B', 'Revisie C', '&lt;concept&gt;', `${i + 1} / ${annotatedSheets}`]) {
+      ok(svg.split('>' + text + '</text>').length === 2, `eigen regels en bladnummer op blad ${i + 1} staan elk één keer op papier (${text})`);
+    }
+  }
+
+  const hidden = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Zonder kop', baseOptions({
+    logo, showLegend: false, zones: {
+      header: { ...DEFAULT_REPORT_ZONES.header, visible: false },
+      footer: { ...DEFAULT_REPORT_ZONES.footer, visible: false },
+    },
+  }), true, true, metrics);
+  const hiddenPage = reportPageSvg(hidden.recording, hidden.layout, 0);
+  ok(!hiddenPage.includes('Zonder kop') && !hiddenPage.includes('<image ') && hiddenPage.includes('Made with Open Planner Studio')
+    && hidden.result.headerHeight === 44 && hidden.result.footerHeight === 0, 'zonder kop en voet blijven tijdas en vermelding staan');
+
   const leftLogo = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
     paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
     logo: wideLogo, logoPosition: 'left', logoSize: 'large',
@@ -235,9 +309,9 @@ for (const [label, options] of variants) {
   }), true, true, metrics);
   const headerPx = leftLogo.layout.projectHeaderPx;
   const headerTexts = leftLogo.recording.ops.filter((op): op is Extract<typeof op, { k: 'text' }> => op.k === 'text' && op.b[3] <= headerPx + 1e-6);
-  const brand = headerTexts.find(op => op.text === 'Open Planner Studio');
+  const logoLeft = leftLogo.recording.ops.find(op => op.k === 'image');
   const company = headerTexts.find(op => op.text.startsWith('Bouwcombinatie'));
-  ok(leftLogo.layout.cols === 2 && !!brand && !!company, `logo links, twee tijdlijnbladen: merk en bedrijfsregel in de kop over ${leftLogo.layout.cols} bladen`);
+  ok(leftLogo.layout.cols === 2 && !!logoLeft && !!company, `logo links, twee tijdlijnbladen: logo en bedrijfsregel in de kop over ${leftLogo.layout.cols} bladen`);
   const shownWhole = (sheet: number, b: readonly number[]) => {
     const spans = pageWindows(leftLogo.layout, sheet).filter(w => b[3] > w.srcY && b[1] < w.srcY + w.srcH)
       .map(w => ({ from: w.srcX, to: w.srcX + w.srcW, page: w.dstX - w.srcX * leftLogo.layout.scale }))
@@ -251,7 +325,7 @@ for (const [label, options] of variants) {
     return runs.some(run => b[0] >= run.from - 1e-6 && b[2] <= run.to + 1e-6);
   };
   for (let sheet = 0; sheet < leftLogo.layout.cols; sheet++) {
-    for (const [label, op] of [['het merk', brand], ['de bedrijfsregel', company]] as const) {
+    for (const [label, op] of [['het logo', logoLeft], ['de bedrijfsregel', company]] as const) {
       if (op) ok(shownWhole(sheet, op.b), `logo links, twee tijdlijnbladen: blad ${sheet + 1} toont ${label} helemaal (${op.b[0].toFixed(0)}–${op.b[2].toFixed(0)})`);
     }
   }
@@ -351,6 +425,11 @@ for (const [label, options, rh, rf] of [
   ok(nested === windows.length, `blad: één geneste svg per venster (${nested} ↔ ${windows.length})`);
   ok(windows.length === 3, `blad: kop, body en voet als venster (kreeg ${windows.length})`);
   const label = pageLabel(layout, 0);
+  for (const page of [0, total - 1]) {
+    const sheet = reportPageSvg(recording, layout, page, { rtl: true });
+    ok(sheet.split('Made with Open Planner Studio by OpenAEC Foundation').length === 2,
+      `blad ${page + 1}: één Engelse vermelding, ook bij een rechts-naar-linksrapport`);
+  }
   ok(label.text === `1 / ${total}` && svg0.includes(`>1 / ${total}</text>`), 'blad: paginanummer zoals de PDF');
   ok(svg0.includes('Bouw &amp; &lt;Co&gt; "BV"') && !svg0.includes('<Co>'), 'blad: tekst ge-escapet');
   ok(svg0.includes(`<rect width="${r2(layout.pageWidthPt)}" height="${r2(layout.pageHeightPt)}" fill="#ffffff"/>`), 'blad: wit papier, ook in donker thema');

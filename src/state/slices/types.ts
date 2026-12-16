@@ -240,6 +240,8 @@ export type NotificationMessageKey =
   | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
+  | 'notifications.importedTextFields'
+  | 'notifications.mspdiTextLimit'
   | 'notifications.extGuideCallbackFailed'
   | 'notifications.extHelpProjectOpenFailed'
   // Een extensie-importer (Backstage → Importeren) gooide een fout. Parameter `name` (de naam van de
@@ -271,7 +273,6 @@ export type NotificationMessageKey =
   | 'notifications.foreignChangesDownloaded'
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
-  // Knownbug 1131 stap 2: Ctrl+S op het eigen bestand achter een handle.
   | 'notifications.ifcForeignTargetChanged'
   | 'notifications.ifcForeignTargetGone'
   | 'notifications.ifcForeignReplaceNotRecorded'
@@ -279,12 +280,10 @@ export type NotificationMessageKey =
   | 'notifications.exportPlanOnly'
   | 'notifications.ifcForeignReplaceFailed'
   | 'notifications.ifcForeignMergeRefused'
-  // Knownbug 1131 stap 4: de nieuwe naam bestond al, of de plaatsing liet een onbekende stand op schijf achter.
   | 'notifications.ifcForeignNewTargetOnly'
   // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
   | 'notifications.ifcForeignTargetOpenInTab'
   | 'notifications.ifcForeignSourceNotSecured'
-  // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
   | 'notifications.exportTargetOpenInTab'
   // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.
   | 'notifications.exportTargetOpenDocument'
@@ -294,11 +293,10 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceTargetGone'
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
+  | 'notifications.exportFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
-  // Knownbug 1131 stap 5: het eigen bestand vervangen op de desktop (`state/ownFileReplace.ts`) en de restbestanden na
-  // een crash. Parameters: paden (`file`, `copy`, `target`, `temp`, `previous`, `path`).
   | 'notifications.ifcForeignReplaceOtherVersion'
   | 'notifications.ifcForeignReplaceUnsavedCopy'
   | 'notifications.ifcForeignReplaceTargetTaken'
@@ -343,6 +341,9 @@ export type NotificationMessageKey =
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
+  | 'notifications.recoveryReaderUnavailable'
+  | 'notifications.recoveryReaderUnavailableWeb'
+  | 'notifications.dialogLoadFailed'
   | 'notifications.recoverySavedAfter'
   | 'notifications.recoveryRestoreFailed'
   // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen
@@ -1042,6 +1043,7 @@ export interface UIState {
    *  VRAAG; het antwoord gaat via de resolver in `state/siteDialogBridge.ts` (zoals bij
    *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingSiteOpen: SiteOpenRequest | null;
+  pendingCsvColumns: import('../csvColumnQuestion').CsvColumnQuestion | null;
   /** session — de openstaande vraag "Opslaan op de site", of `null`. Zelfde opzet als
    *  `pendingSiteOpen`. */
   pendingSiteSave: SiteSaveRequest | null;
@@ -1079,6 +1081,7 @@ export interface UIState {
    *  `hasBlockingDialogOpen`/`BLOCKING_UI_FLAGS` zodat een documentwissel onmogelijk is zolang hij open
    *  staat, en in `resetDocumentScopedUI` als vangnet dat in de praktijk nooit mag afgaan. */
   showProgressImportDialog: boolean;
+  showWeeklyDialog: boolean;
   /** session — aantal items dat de meest recente stille verversing heeft bijgewerkt, of `null`
    *  zonder openstaand signaal (het verversingssignaal in de UI). */
   libraryRefreshNotice: number | null;

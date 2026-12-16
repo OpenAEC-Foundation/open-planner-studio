@@ -103,10 +103,12 @@ async function main(): Promise<void> {
   eq('1a vier taken ingelezen (ook subproject, externe en inactieve taak)', result.tasks.map(t => t.name),
     ['Fundering', 'Deelproject installaties', 'Oplevering (extern)', 'Reserve']);
   eq('1b verslag', result.msProjectReport, {
-    format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 3, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
+    format: 'mspdi', baselines: 2, baselineWorkCost: 0, assignmentBaselineDates: 0, customFields: 1, notes: 2, hyperlinks: 2, fixedCosts: 1, resourceRates: 2,
     subprojects: 1, externalTasks: 1, manualTasks: 1, manualScheduleTexts: 0, levelingDelays: 1, inactiveTasks: 1,
   });
   // Wat de lezer wél overneemt, telt niet: de taakaantekening, baseline 0 en het standaardtarief.
+  eq('Tekstvelden zonder alias blijven beschikbaar', S().customFieldDefs.map(def => [def.name, S().tasks[0].customFields?.[def.id]]),
+    [['Text1', 'Kavel 3'], ['Text2', 'Noord']]);
   eq('1c taakaantekening overgenomen', result.tasks[0]?.description, 'Taakaantekening komt mee');
   eq('1d baseline 0 overgenomen', result.baselines?.length, 1);
   eq('1e standaardtarief overgenomen', result.resources.map(r => r.costPerHour), [undefined, 50, 120]);
@@ -124,7 +126,7 @@ async function main(): Promise<void> {
     ['notifications.msProjectLostManualTasks', 1],
     ['notifications.msProjectLostLevelingDelays', 1],
     ['notifications.msProjectLostExtraBaselines', 2],
-    ['notifications.msProjectLostCustomFields', 3],
+    ['notifications.msProjectLostCustomFields', 1],
     ['notifications.msProjectLostNotes', 2],
     ['notifications.msProjectLostHyperlinks', 2],
     ['notifications.msProjectLostFixedCosts', 1],
@@ -152,6 +154,40 @@ async function main(): Promise<void> {
   const reread = readMSPDI(written);
   eq('4b eigen taaktype teruggelezen', reread.tasks[0]?.customTaskTypeId, 'ctt-1');
   eq('4c geen verslag bij een eigen bestand', reread.msProjectReport, undefined);
+
+  const declared = readMSPDI(written.replace('<ExtendedAttributes>', '<ExtendedAttributes>'
+    + '<ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName></ExtendedAttribute>'));
+  eq('Een gewone Text1-declaratie laat de eigen werksoort intact',
+    [declared.tasks[0]?.customTaskTypeId, declared.customFieldDefs?.length ?? 0], ['ctt-1', 0]);
+
+  const aliased = readMSPDI(written.replace('<ExtendedAttributes>', '<ExtendedAttributes>'
+    + '<ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Memo</Alias></ExtendedAttribute>')
+    .replace('</Tasks>', task(57, 'Andere taak', '<ExtendedAttribute><FieldID>188743731</FieldID><Value>001</Value></ExtendedAttribute>') + '</Tasks>'));
+  const memo = aliased.customFieldDefs?.find(def => def.name === 'Memo');
+  eq('Text1 met alias bevat per taak een werksoort of gewone tekst',
+    [aliased.tasks[0].customTaskTypeId, aliased.tasks[0].customFields, memo && aliased.tasks.at(-1)?.customFields?.[memo.id]],
+    ['ctt-1', undefined, '001']);
+
+  const texts = readMSPDI(wrap(`<ExtendedAttributes>
+    <ExtendedAttribute><FieldID>188743731</FieldID><FieldName>Text1</FieldName><Alias>Projectnummer</Alias></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743737</FieldID><FieldName>Text3</FieldName><Alias>Wie &amp; wat</Alias></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188744016</FieldID><FieldName>Text30</FieldName><Alias>Uitvoerder</Alias></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743740</FieldID><FieldName>Text4</FieldName><Alias>projectnummer</Alias></ExtendedAttribute>
+  </ExtendedAttributes><Tasks>${task(1, 'Montage', `<ExtendedAttribute><FieldID>188743731</FieldID><Value>0012</Value></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743737</FieldID><Value>  Ploeg &amp; kraan  </Value></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188744016</FieldID><Value>days</Value></ExtendedAttribute>
+    <ExtendedAttribute><FieldID>188743740</FieldID><Value>001&amp;&#13;\n002</Value></ExtendedAttribute>`)}</Tasks>`));
+  const fields = (doc: ReturnType<typeof readMSPDI>) => (doc.customFieldDefs ?? []).map(def => [def.name, doc.tasks[0]?.customFields?.[def.id]]);
+  const expected = [['Projectnummer', '0012'], ['Wie & wat', '  Ploeg & kraan  '], ['Uitvoerder', 'days'], ['projectnummer', '001&\r\n002']];
+  eq('Tekst uit Text1, Text3 en Text30 gebruikt de namen uit het bestand', fields(texts), expected);
+  eq('Een gewone tekst in Text30 verandert de eenheid niet', texts.tasks[0].time.durationUnit, readMSPDI(wrap(`<Tasks>${task(1, 'Montage')}</Tasks>`)).tasks[0].time.durationUnit);
+  eq('Een ingelezen tekstveld telt niet als verlies', texts.msProjectReport, undefined);
+  texts.tasks[0].customTaskTypeId = 'ctt-1';
+  texts.tasks[0].taskType = 'USERDEFINED';
+  const restored = readMSPDI(writeMSPDI(texts.project, texts.calendar, texts.tasks, [], [], [], [], [], null, customTaskTypes, texts.customFieldDefs).replace(/\r\n?/g, '\n'));
+  eq('Werksoort en tekstvelden kunnen samen terug naar MS Project', fields(restored), expected);
+  eq('Ook de werksoort blijft behouden', restored.tasks[0]?.customTaskTypeId, 'ctt-1');
+  eq('Ook na heropenen geen onterechte melding over eigen velden', restored.msProjectReport, undefined);
 
   // (6) Regressies uit de review van #392.
   const only = (inner: string) => readMSPDI(wrap(`<Tasks>${task(1, 'Fundering', inner)}</Tasks>`)).msProjectReport;
@@ -259,8 +295,6 @@ async function main(): Promise<void> {
       .map(key => json.notifications[key]?.includes('Baseline 0')), [false, false]);
   }
 
-  // (7) Knownbug 156: ook één tariefrecord in tabel A kan verlies bevatten. Per resource één
-  //     telling, ongeacht het aantal verloren velden; het standaardtarief blijft gewoon ingelezen.
   const rate = (fields: string, table = '<RateTable>0</RateTable>') =>
     `<Rate>${table}<StandardRate>50</StandardRate>${fields}</Rate>`;
   const rateCases: { label: string; rates: string; resourceFields?: string; lost: number }[] = [
@@ -285,8 +319,6 @@ async function main(): Promise<void> {
       lost ? [['notifications.msProjectLostResourceRates', lost]] : undefined);
   }
 
-  // (8) Knownbug 160: Number en TaskUID worden numeriek gelezen, zoals in de reader. Een gelijke
-  //     toewijzingsbaseline geeft geen verlies; een afwijkende blijft ook met voorloopnullen gemeld.
   const numericCases = [
     { label: 'baselinenummer van de taak', taskNumber: '00' },
     { label: 'baselinenummer van de toewijzing', assignmentNumber: '00' },

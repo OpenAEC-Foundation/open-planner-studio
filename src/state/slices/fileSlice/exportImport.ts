@@ -1,11 +1,11 @@
 import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
+import { selectCsvColumns } from '../../csvColumnQuestion';
+import { MSPDI_TEXT_LIMIT } from '@/services/msproject/mspdiTextFields';
 import { writeCSV } from '@/services/csv/csvWriter';
-import { CsvDateImportError } from '@/services/csv/csvReader';
+import { CsvDateImportError } from '@/services/csv/csvDateImportError';
 import { flattenOrder, inferWbsAutoNumberOnOpen } from '@/utils/wbs';
-import { writeMSPDIWithReport } from '@/services/msproject/mspdiWriter';
 import { mspdiDropsHourThreshold } from '@/services/msproject/mspdiCriticalSlackLimit';
-import { writeP6XMLWithReport } from '@/services/p6/p6xmlWriter';
 import type { XerWriteLoss } from '@/services/xerWriteTypes';
 import { exportXerLossNotice } from '@/state/xerExportNotice';
 import { exportProfileNotice } from '@/state/exportProfileAdvice';
@@ -330,9 +330,21 @@ export function exportCriticalHoursLostNotice(
   return { severity: 'info', messageKey: 'notifications.exportCriticalHoursLost' };
 }
 
+async function loadExportWriter<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch {
+    return null;
+  }
+}
+
+function exportWriterUnavailable(): ExportResult {
+  return { ok: false, stage: 'writer', error: i18next.t('notifications.exportWriterUnavailable', { ns: 'common' }) };
+}
+
 export type ExportResult =
   | { ok: true; warnings: readonly XerExportLossWarning[]; cancelled?: true }
-  | { ok: false; error: string; errorInfo?: ScheduleErrorInfo };
+  | { ok: false; stage: 'schedule' | 'writer'; error: string; errorInfo?: ScheduleErrorInfo };
 
 export interface ExportOptions { readonly withoutBuildingModel?: boolean }
 
@@ -373,9 +385,6 @@ export interface AppliedOpenedImport {
 export interface OpenOpenedFileOptions {
   /** Wacht vóór het activeren zolang dit waar geeft (slepen: een open dialoog, de formaatuitleg van het vorige bestand). */
   waitWhile?: () => boolean;
-  /** Het open tabblad met dit bestand, of `null`. Gevraagd in dezelfde synchrone stap als het activeren, na het wachten:
-   *  geeft het een tabblad, dan wisselt de app daarheen in plaats van het bestand nog eens te openen (een startbestand,
-   *  #1091; voor Openen, Recent en slepen blijft dat knownbug 1957). */
   existingDocument?: () => string | null;
   /** Is wat gelezen is intussen mogelijk verouderd? In dezelfde synchrone stap, na `existingDocument`: `true` ⇒ niets
    *  activeren; de aanroeper leest opnieuw (een startbestand, #1091). */
@@ -460,14 +469,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
   const exportContentReplaced = (state: AppState): boolean => !sameDocumentContent(get(), snapshotContent(state));
 
-  /** Review #872 ronde 5 (Terra): een IFC-export maakt zijn tekst vóór hij op de schrijflock wacht. Veranderde het
-   *  document intussen (een opslag in de wachtrij legde de letterlijke kalenders vast, of de planner wijzigde iets), dan
-   *  zou de export oude inhoud over een nieuwere opslag schrijven. Daarom weigert deze controle, met een melding, na de
-   *  bestandskiezer (`refuseTarget`) en vlak vóór de plaatsing op de desktop (knownbug 1896). Ze kijkt naar het
-   *  geëxporteerde document, ook als dat intussen in een ander tabblad staat: een tabbladwissel is geen wijziging van de
-   *  planning (review van #1027 ronde 2, knownbug 1903). Weigeren: het document is gesloten of kreeg een andere inhoud
-   *  (`sameDocumentContent`), de te schrijven inhoud of (met een vreemd deel, `hasForeignContent`) het bronobject is niet
-   *  meer dat van de momentopname, of de app weigert nu de volledige IFC van dat document. `true` = weigeren (zoals `SaveTargetCheck`). */
   const refuseChangedExport = (snapshot: AppState): boolean => {
     const now = get();
     const exported = exportedDocument(snapshot);
@@ -492,13 +493,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     get().notify(IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE);
     return true;
   };
-  /** De twee controles van één IFC-export na de bestandskiezer. `refuseTarget`: het gekozen doel en `refuseChangedExport`.
-   *  `refuseBeforePlace`, de late controle: op de desktop altijd, vlak vóór de plaatsing. In de browser, op de handle uit
-   *  de opslaankiezer, heeft de kiezer een bestaand doel al leeggemaakt (knownbug 1899) en laat een weigering daar 0 bytes
-   *  staan. Daarom wordt ze daar gekozen bij de geslaagde doelcontrole: stond het geëxporteerde document daar niet
-   *  vooraan (waar main nog weigerde, knownbug 1903), dan loopt ze vlak vóór `close()`, welk tabblad dan ook vooraan
-   *  staat (keuze (b) van de technisch beslisser, fixronde 3 van #1097). Stond het er wel vooraan, dan niet: de browser
-   *  doet wat main deed, ook bij een wissel daarna (knownbug 1958). */
   const ifcWrittenUnderIfcxName = (outcome: SaveOutcome): boolean => {
     if (outcome.ref?.kind !== 'handle' || !isIfcxName(outcome.name)) return false;
     get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
@@ -561,13 +555,20 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     };
   };
 
+  const columnWait = (waitWhile?: () => boolean) => ({
+    blocked: () => get().ui.pendingCsvColumns != null || !!waitWhile?.(),
+    pollMs: OPEN_WAIT_POLL_MS,
+  });
+
   const openSiteChoice = async (choice: Extract<SiteOpenChoice, { kind: 'site' }>, labels?: ImportLabels) => {
     const readOptions = formatReadOptions();
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
     const releaseScan = openingScan(readOptions);
     try {
-      const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+      const document = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
         { ...readOptions, deferForeignScan: true });
+      const parsed = await selectCsvColumns(opened.name, document, columnWait());
+      if (!parsed) return;
       const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
       const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
         ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
@@ -1126,7 +1127,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         ? { filePath: null, fileHandle: null, siteFileId: null }
         : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
 
-      return get().applyOpenedImport(parsed, {
+      const applied = get().applyOpenedImport(parsed, {
         autoSaveRead: source.autoSaveRead,
         filePath: target.filePath,
         fileHandle: target.fileHandle,
@@ -1138,6 +1139,12 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
       });
+      if (!isMultiDocumentImport(parsed) && parsed.suggestedProfileId === 'ops'
+        && /\.(?:csv|xml)$/i.test(source.name) && parsed.customFieldDefs?.length) {
+        get().notify({ severity: 'info', messageKey: 'notifications.importedTextFields',
+          params: { names: parsed.customFieldDefs.map(field => field.name).join(', ') } });
+      }
+      return applied;
     },
 
     openFile: async (labels) => {
@@ -1180,8 +1187,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       try {
         lookup?.startAutoSaveLookup?.(get());
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
-        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+        const document = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
           { ...readOptions, fingerprintIfc: options?.fingerprintIfc, deferForeignScan: true });
+        const parsed = await selectCsvColumns(opened.name, document, columnWait(options?.waitWhile));
+        if (!parsed) return;
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
@@ -1240,7 +1249,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (format === 'ifc' && refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
 
       const state = get();
       const withoutModel = format === 'ifc' && options?.withoutBuildingModel === true;
@@ -1302,7 +1311,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             state.project, state.calendar, state.tasks,
             state.sequences, state.resources, state.assignments, state.customTaskTypes,
             unrecordedExportGate(state.recordedDates, state.datesAsRecorded),
-            parseableHourSuffix(hourSuffix),
+            parseableHourSuffix(hourSuffix), undefined, state.customFieldDefs,
           );
           ext = 'csv';
           filters = [{ name: 'CSV Files', extensions: ['csv'] }];
@@ -1310,10 +1319,12 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         }
         case 'mspdi':
           {
-            const written = writeMSPDIWithReport(
+            const mspdi = await loadExportWriter(() => import('@/services/msproject/mspdiWriter'));
+            if (!mspdi) return exportWriterUnavailable();
+            const written = mspdi.writeMSPDIWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars,
-              state.baselines, state.activeBaselineId, state.customTaskTypes,
+              state.baselines, state.activeBaselineId, state.customTaskTypes, state.customFieldDefs,
             );
             payload = written.xml;
             invalidXmlChars = written.invalidXmlChars;
@@ -1325,7 +1336,9 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
           break;
         case 'p6':
           {
-            const written = writeP6XMLWithReport(
+            const p6xml = await loadExportWriter(() => import('@/services/p6/p6xmlWriter'));
+            if (!p6xml) return exportWriterUnavailable();
+            const written = p6xml.writeP6XMLWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars, state.customTaskTypes,
               documentProjectCode(state.project, state.xerImportMetadata),
@@ -1373,10 +1386,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       }
 
       const defaultName = nameOverride ?? `${suggestedFileBase(state)}.${ext}`;
-      // Het voortgangsblad opent waar mogelijk meteen in de downloadmap.
-      // Fixronde 1 (BLOKKEERT 2): elk formaat weigert het bronbestand van een document met een vreemd deel. Een
-      // IFC-export wacht op de schrijflock (hieronder): na de kiezer ook kijken of het document nog gelijk is, en
-      // (knownbug 1896) vlak vóór de plaatsing (`exportTargetChecks`).
       const refuseDownload = ext === 'ifc' ? () => refuseExportBeforePicker(state) : null;
       const plainPlan: StampOut | null = ext === 'ifc' && !preparedExport && !hasForeignContent(state.ifcSource)
         && ifcForeignContentEnabled(state.ui.featureFlags) ? {} : null;
@@ -1407,12 +1416,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (written && ext === 'ifc' && exportContentReplaced(state)) return null;
         return written;
       };
-      // Review #872 ronde 4 (Terra): een IFC-export kan het eigen bestand schrijven. Schrijven en vastleggen staan dan
-      // onder dezelfde lock als Opslaan als; anders schreef AutoSave er tussendoor de ankertekst en markeerde hij het
-      // document als opgeslagen (knownbug 1026). Elk ander formaat loopt door dezelfde rij (review ronde 6 van #1116):
-      // CSV, MSPDI, P6 en XER opent de app ook, en een startbestand dat tijdens de export gelezen wordt, herkent een
-      // nieuwere versie alleen aan een beurt in die rij; afsluiten en de updater wachten ook alleen op die rij.
-      // In de laatste fase van afsluiten of van de updater (fixronde 1) schrijft een export niets, net als na annuleren.
       const outcome = await runProjectFileWrite(writeAndRecord, () => null);
       if (!outcome) return { ok: true, warnings: [], cancelled: true };
       const ifcUnderIfcxName = ext === 'ifc' && ifcWrittenUnderIfcxName(outcome);
@@ -1421,6 +1424,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const notices: (NotifyInput | null)[] = [];
       let completeReport = false;
       try {
+        if (format === 'mspdi') {
+          const omitted = state.customFieldDefs.filter(def => def.type === 'text').slice(MSPDI_TEXT_LIMIT);
+          if (omitted.length) notices.push({ severity: 'info', sticky: true, messageKey: 'notifications.mspdiTextLimit',
+            params: { limit: MSPDI_TEXT_LIMIT, names: omitted.map(def => def.name).join(', ') } });
+        }
         const lossFormat = format === 'mspdi' ? 'MSPDI' : format.toUpperCase();
         const categories = warnings.flatMap(warning => warning.categories);
         const lossNotice = xerLoss ? exportXerLossNotice(xerLoss, categories)
@@ -1486,7 +1494,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (refuseForeignDocumentWrite()) return { ok: true, warnings: [], cancelled: true };
       if (get().scheduleStale) get().runCPM();
       const cpmFailure = get().cpmResult;
-      if (cpmFailure?.error) return { ok: false, error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
+      if (cpmFailure?.error) return { ok: false, stage: 'schedule', error: cpmFailure.error, errorInfo: cpmFailure.errorInfo };
 
       const state = get();
       const planOnly = await askPlanOnlyExport(state, 'exportWithPool');

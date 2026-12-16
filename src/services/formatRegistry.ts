@@ -1,9 +1,7 @@
 import type { XerWriteInput, XerWriteResult } from '@/services/xerWriteTypes';
 import type { BuiltInProfileId } from '@/types/project';
-import { readIFCWithXerReconstruction, type IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
+import type { IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { readCSV } from '@/services/csv/csvReader';
-import { readMSPDI } from '@/services/msproject/mspdiReader';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
 import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
@@ -24,6 +22,7 @@ interface ReadFormat {
 export interface FormatReadOptions {
   ifcBytes?: boolean;
   fingerprintIfc?: boolean;
+  preferProjectOwner?: boolean;
   deferForeignScan?: boolean;
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
@@ -91,26 +90,38 @@ async function parseProjectXml(content: string): Promise<OpenedImport> {
     const { readP6XMLDocuments } = await import('@/services/p6/p6xmlReader');
     return readP6XMLDocuments(content);
   }
-  if (flavor === 'mspdi') return readMSPDI(content);
+  if (flavor === 'mspdi') {
+    const { readMSPDI } = await import('@/services/msproject/mspdiReader');
+    return readMSPDI(content);
+  }
   throw new UnknownScheduleXmlError();
 }
 
-export { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
+export const loadIfcReader = () => import('@/services/ifc/ifcReadWithXer');
+
+export async function readIFCWithXerReconstruction(content: string, labels?: ImportLabels, options?: IfcReadWithXerOptions) {
+  const reader = await loadIfcReader();
+  return reader.readIFCWithXerReconstruction(content, labels, options);
+}
 
 const IFC_FORMAT: ReadFormat = {
   id: 'ifc', extensions: ['ifc'], kind: 'text', filterName: 'IFC Files', canBeSaveTarget: true,
   read: async (i, labels, opts) => {
-    if (!opts?.ifcBytes) return readIFCWithXerReconstruction(opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '', labels);
+    if (!opts?.ifcBytes) {
+      const text = opts?.fingerprintIfc && i.bytes ? new TextDecoder().decode(i.bytes) : i.text ?? '';
+      return readIFCWithXerReconstruction(text, labels, { preferProjectOwner: opts?.preferProjectOwner });
+    }
     return i.bytes ? readIfcViaBytesRoute(i.bytes, labels, opts) : readIfcFromText(i.text ?? '', labels, opts);
   },
 };
 
 async function readIfcViaBytesRoute(
   bytes: Uint8Array, labels?: ImportLabels,
-  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan'> = {},
+  options: Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'> & Pick<FormatReadOptions, 'scanIfcForSave' | 'deferForeignScan' | 'preferProjectOwner'> = {},
 ): Promise<ImportResult> {
   const { readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   return readIfcBytes(bytes, labels, {
+    preferProjectOwner: options.preferProjectOwner,
     ...(options.resolveXerArchiveReference ? { resolveXerArchiveReference: options.resolveXerArchiveReference } : {}),
     ...(options.scanIfcForSave ? { scanIfcForSave: options.scanIfcForSave } : {}),
     ...(options.deferForeignScan ? { deferScan: true } : {}),
@@ -120,7 +131,7 @@ async function readIfcViaBytesRoute(
 export function readIfcFromText(
   text: string, labels?: ImportLabels, opts?: FormatReadOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference'>,
 ): Promise<ImportResult> {
-  const xer = opts?.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
+  const xer = { resolveXerArchiveReference: opts?.resolveXerArchiveReference, preferProjectOwner: opts?.preferProjectOwner };
   if (!opts?.ifcBytes) return readIFCWithXerReconstruction(text, labels, xer);
   return readIfcViaBytesRoute(new TextEncoder().encode(text), labels, xer);
 }
@@ -138,7 +149,10 @@ const READ_FORMATS: ReadFormat[] = [
   IFC_FORMAT,
   IFCX_FORMAT,
   { id: 'csv', extensions: ['csv'], kind: 'text', filterName: 'CSV Files',
-    read: async (i) => readCSV(i.text ?? '') },
+    read: async (i) => {
+      const { readCSV } = await import('@/services/csv/csvReader');
+      return readCSV(i.text ?? '');
+    } },
   { id: 'xml', extensions: ['xml'], kind: 'text', filterName: 'XML Files',
     read: async (i) => parseProjectXml(i.text ?? '') },
   { id: 'mpp', extensions: ['mpp'], kind: 'binary', filterName: 'MS Project Files',

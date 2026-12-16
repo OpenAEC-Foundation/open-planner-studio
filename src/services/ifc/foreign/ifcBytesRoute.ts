@@ -1,20 +1,3 @@
-/**
- * De IFC-bytes-route (#804 fase 1a, ontwerp "Gebouwmodel behouden" §4.9): openen van een IFC-bestand met of zonder
- * gebouwmodel, achter de flag `ifcForeignContent`. `formatRegistry` laadt deze module pas met de flag (lui), zodat
- * scanner en indeling zonder flag niet in de hoofdbundel komen en niets veranderen.
- *
- * Stappen:
- *  1. Scanner en indeling op de bytes, in een Worker (`foreignScanRunner.ts`).
- *  2. De lezer krijgt de tekst van de stukken P, C en A, met kop, `DATA;` en staart (§4.9 punt 4). Het model (V) zit er
- *     niet in, op het enige `IfcProject` na: dat leest de lezer altijd als context (§4.2, Gevolgen). De lezer volgt de keuze van `selectPlanning` voor de taken (§4.2 stap 1) en de codering per stuk (§4.9
- *     punt 5). De lezer houdt de modelweigering op die tekst: een modeltype buiten V weigert openen (knownbug 1151).
- *  3. De lezer legt de kaart domein-id → `#id` vast; een controle eist dat taken, resources, kalenders, werkplan en
- *     werkschema precies de keuze van `selectPlanning` zijn.
- *  4. Het `ImportResult` krijgt `ifcSource` (§4.8).
- *
- * Een terugval zonder bron is alleen veilig als de volledige indeling geen vreemd deel vindt. Bij een onzekere
- * indeling weigert openen. IFC2X3 zonder model houdt de expliciete uitzondering uit §4.11, met verliesmelding.
- */
 import type { ImportLabels, ImportResult, IfcSourceSettlement, PendingIfcSource } from '@/services/importTypes';
 import type { Project } from '@/types/project';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
@@ -75,7 +58,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds' | 'preferProjectOwner'> & {
   scanIfcForSave?: ScanIfcForSave;
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
@@ -97,7 +80,7 @@ async function currentRoute(
   const text = ahead?.text ?? new TextDecoder('utf-8').decode(bytes);
   const textCoding = coding ?? stepTextCoding(text);
   const result = await readIFCWithXerReconstruction(text, labels, {
-    ...xerOptions(opts), ...grammarFor(ahead, text), projectTimestampFallback, stepTextCoding: textCoding,
+    ...stepReadOptions(opts), ...grammarFor(ahead, text), projectTimestampFallback, stepTextCoding: textCoding,
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
@@ -162,7 +145,7 @@ export async function readBeforeScan(
   const scanFactsOut: { value?: () => ReaderScanFacts } = {};
   try {
     const { ifcPlanningRepairRecords: planningRepairRecords, ...result } = await readIFCWithXerReconstruction(ahead.text, labels, {
-      ...xerOptions(opts), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut, stepTextCoding: textCoding,
+      ...stepReadOptions(opts), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut, stepTextCoding: textCoding,
       planningRepairRecords: true, ...planningRepairChoices(() => ahead.bytes),
     });
     const derive = scanFactsOut.value;
@@ -201,13 +184,9 @@ function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult): boolean {
   return sameIds(early.facts().planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks));
 }
 
-/** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
-function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
-  if (opts.preserveTaskGlobalIds || opts.repairPlanning === false) {
-    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds,
-      repairPlanning: opts.repairPlanning };
-  }
-  return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
+function stepReadOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
+  const { resolveXerArchiveReference, preserveTaskGlobalIds, repairPlanning, preferProjectOwner } = opts;
+  return { resolveXerArchiveReference, preserveTaskGlobalIds, repairPlanning, preferProjectOwner };
 }
 
 export const SCAN_WORKER_START_WAIT_MS = 100;
@@ -291,7 +270,8 @@ async function readScannedIfc(
 ): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding, ahead, projectTimestampFallback);
 
-  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
+  const houseStyleChunks = opts.preferProjectOwner ? scan.houseStyleChunks : undefined;
+  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan, houseStyleChunks));
   const reused = usableGrammar(ahead, readerText);
   if (!reused) ahead.grammar.releaseInstances();
   const grammar = reused ?? readStepGrammar(readerText);
@@ -306,13 +286,10 @@ async function readScannedIfc(
   const fits = early !== undefined && readFitsScan(early, scan);
   const stepIdsOut: StepIdsOut = {};
   const unusedAssignmentKeysOut = foreignObjectCount === 0 ? undefined : fits ? early.unusedAssignmentKeysOut : new Map<string, string[]>();
-  // Knownbug 1151: de modelweigering draait ook hier, op de tekst van de lezer (zonder V). Ziet de grammatica daar een
-  // modeltype dat de scanner niet als V telde (bijv. een wand na `*⏎/`, voor de scanner commentaar), dan weigert
-  // openen zoals zonder flag. Anders zou opslaan in een later fase dat stuk herschrijven en de wand wissen.
   const { ifcPlanningRepairRecords: planningRepairRecords, ...result }: IfcStepReadResult = fits
     ? { ...early.result, ifcPlanningRepairRecords: early.planningRepairRecords }
     : await readIFCWithXerReconstruction(readerText, labels, {
-      ...xerOptions(opts), ...readerOptions(scan), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
+      ...stepReadOptions(opts), ...readerOptions(scan), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
       planningRepairRecords: foreignObjectCount > 0, ...planningRepairChoices(() => bytes),
     });
   const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);
@@ -324,7 +301,7 @@ async function readScannedIfc(
     planningRepairRecords,
   });
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
-    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, houseStyleChunks: _style, ...readerScan } = scan;
     return {
       result: { ...result, ifcSource },
       openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },

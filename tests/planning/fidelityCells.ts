@@ -28,12 +28,6 @@
 // de cel vast, en elke echte groei (≥ 0,001) is alsnog `groter`. `missing` en de
 // hele as `drivingPath` hebben geen grootte (`null`): daar bestaat geen afstand.
 //
-// Versie 1 (alleen de emmer) wordt in de poort GEWEIGERD met een verwijzing naar het recept; alleen
-// `OPS_XER_CELLS_WRITE=1` mét `OPS_XER_CELLS_V1_UPGRADE=1` leest hem nog (als emmer-ratchet, zonder
-// grootte) om hem als versie 2 te herschrijven. Die vlag bestaat uitsluitend voor de allereerste
-// overgang v1→v2 en mag na het landen van claude/x12-grootte-ratchet niet meer gebruikt worden: bij een
-// merge met een v1-cellenbestand neem je altijd de v2-kant (scripts/README.md).
-//
 // Assen: de zes X12-assen (es/ef/ls/lf/tf/ff) plus `drivingPath` als zevende poort-as
 // (eigenaarsbesluit 2026-09-22: "driving path wordt de zevende poort-as"). `drivingPath` valt in
 // deze cel-ratchet onder precies dezelfde regels (a)–(c), maar telt niet mee in het zesassige
@@ -94,11 +88,11 @@ import { XER_FIDELITY_AXES } from './xerGroundTruth';
 export const CELL_BASELINE_VERSION = 2;
 /** Melding bij een versie-1-bestand (emmer zonder grootte). */
 export const CELL_V1_PROBLEM = 'versie 1 (alleen emmers, geen grootte) wordt niet meer gelezen — herschrijf hem als versie 2 met '
-  + 'OPS_XER_CELLS_WRITE=1 OPS_XER_CELLS_V1_UPGRADE=1 mét corpus, alleen voor de eerste overgang (scripts/README.md, herpinrecept); nooit met de hand';
+  + 'OPS_XER_CELLS_WRITE=1 OPS_XER_CELLS_V1_UPGRADE=1 mét corpus, alleen voor de eerste overgang; nooit met de hand';
 export const CELL_BASELINE_FILE = 'xer-product-fidelity-cells.json';
 /** Melding bij een versie-2-bestand zonder `ratchetDebt`-sectie (van vóór de schuldregel). */
 export const CELL_PRE_DEBT_PROBLEM = 'versie 2 zonder ratchetDebt-sectie (van vóór 2026-09-23) wordt geweigerd — er is geen route meer '
-  + 'die schuld aanmaakt; neem bij een merge de kant mét ratchetDebt-sectie (scripts/README.md); nooit met de hand';
+  + 'die schuld aanmaakt; neem bij een merge de kant mét ratchetDebt-sectie; nooit met de hand';
 /** Bovengrens vóór `JSON.parse`; de echte baseline (versie 2) is ±1,39 MB. */
 export const CELL_BASELINE_MAX_CHARS = 16 * 1024 * 1024;
 
@@ -911,7 +905,7 @@ export function cellMinutesProblems(baseline: CellBaseline, v2CellMinutesSha256:
   return got === v2CellMinutesSha256 ? [] : [
     `${CELL_BASELINE_FILE}: minuten-digest ${got.slice(0, 12)} ≠ cellMinutesSha256 in v2 ${v2CellMinutesSha256.slice(0, 12)} — `
       + 'grootten met de hand bewerkt of maar één van beide bestanden herpind; zet ze terug uit versiebeheer of herpin via '
-      + 'OPS_XER_CELLS_WRITE (scripts/README.md)',
+      + 'OPS_XER_CELLS_WRITE',
   ];
 }
 

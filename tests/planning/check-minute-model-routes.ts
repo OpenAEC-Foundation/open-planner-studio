@@ -62,6 +62,7 @@ const expected: Record<string, string[]> = {
   'src/state/slices/projectSlice.ts': ['bewerking', 'bewerking'],
   'src/state/slices/scheduleSlice.ts': ['solveProject', 'bereken', 'bereken', 'bewerking', 'bewerking'],
   'src/state/slices/schedulingProfileSlice.ts': ['bewerking'],
+  'src/state/weeklyUpdate.ts': ['bewerking'],
   'src/utils/qaScenes.ts': ['bereken', 'bereken'],
 };
 const failures: string[] = [];

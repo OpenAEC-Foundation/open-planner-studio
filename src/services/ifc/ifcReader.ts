@@ -36,7 +36,7 @@ import {
 } from './stepTextCoding';
 import { IFC_BUILDING_MODEL_TYPES } from './ifcBuildingModelTypes';
 import { indexOfStepDataSection, startsWithStepHeader, STEP_HEADER } from './stepDataSection';
-import { withoutOldOwnHeaderFields } from './oldOwnHeader';
+import { recognizeOldOwnHeader, withoutOldOwnHeaderFields } from './oldOwnHeader';
 import { jsonMembers, parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from './stepJsonMembers';
 import { pushAll } from '@/utils/pushAll';
@@ -109,6 +109,7 @@ export interface IfcReadOptions {
   stepIdsOut?: StepIdsOut;
   unusedAssignmentKeysOut?: Map<string, string[]>;
   projectDataInSettings?: boolean;
+  preferProjectOwner?: boolean;
   taskTimeReadingsOut?: Map<string, TaskTimeReading>;
   stepGrammarForContent?: StepFileGrammar;
   stepTextCoding?: StepTextCoding;
@@ -257,7 +258,7 @@ export function readIFC(
   const taskIdentityByStepId = extractTaskIdentityByStepId(entities, entityMap);
 
   const settings = projectSettingsChoice(entities, entityMap, options);
-  const project = extractProject(entities, entityMap, labels, options, settings.party);
+  const project = extractProject(entities, entityMap, labels, options, settings.party, content, literal);
   const fileSchemaName = readFileSchemaName(content, literal);
   if (isIfcSchemaId(fileSchemaName)) project.ifcSchema = fileSchemaName;
   const archiveRead = readXerArchiveOrIssue(entities, entityMap, options);
@@ -1434,12 +1435,36 @@ function parseSequenceType(s: string): SequenceType {
   return SEQUENCE_TYPES.includes(clean as SequenceType) ? clean as SequenceType : 'FINISH_START';
 }
 
+function headerCompany(content: string, literal: boolean): string {
+  const legacyHeader = recognizeOldOwnHeader(content);
+  if (legacyHeader && typeof legacyHeader === 'object') {
+    const [start, end] = legacyHeader.fields[2];
+    return content.slice(start, end);
+  }
+  const data = indexOfDataSection(content, literal);
+  if (data < 0) return '';
+  const header = stripStepComments(content.slice(0, data));
+  const name = indexOfCode(header, 'FILE_NAME', 0, literal);
+  if (name < 0) return '';
+  const start = stepTriviaEnd(header, name + 'FILE_NAME'.length);
+  const end = indexOfCode(header, ';', start, literal);
+  if (header[start] !== '(' || end < 0) return '';
+  const record = header.slice(start, end).trimEnd();
+  if (!record.endsWith(')')) return '';
+  const token = splitArgs(record.slice(1, -1), literal)[3];
+  if (!token) return '';
+  const companies = stepTextList(literal ? token : decodeQuotedSegments(token));
+  return companies.length === 1 ? companies[0] : '';
+}
+
 function extractProject(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   labels: ImportLabels,
   options: IfcReadOptions,
   settingsParty: readonly StepEntity[],
+  content: string,
+  literal: boolean,
 ): Project {
   const proj = entities.find(e => e.type === 'IFCPROJECT');
   const wp = entities.find(e => e.type === 'IFCWORKPLAN');
@@ -1455,27 +1480,43 @@ function extractProject(
   let author = '';
   let company = '';
   let contact: ProjectContact | undefined;
-  const preferProjectOwner = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
-  const ownOwner = (object: StepEntity | undefined): StepEntity | undefined => {
+  const projectOwner = (object: StepEntity | undefined): StepEntity | undefined => {
     const history = entityMap.get(parseRef(object?.args[1] ?? '') ?? '');
     if (history?.type !== 'IFCOWNERHISTORY') return undefined;
+    if (options.preferProjectOwner) return history;
     const app = entityMap.get(parseRef(history.args[1] ?? '') ?? '');
     return app?.type === 'IFCAPPLICATION' && ifcSlotText(app.args[3]) === 'OPS' ? history : undefined;
   };
-  const owner = (preferProjectOwner ? ownOwner(proj) ?? ownOwner(wp) : undefined)
-    ?? entities.find(e => e.type === 'IFCOWNERHISTORY');
+  const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
+  const owner = (options.preferProjectOwner || bytesRoute ? projectOwner(proj) ?? projectOwner(wp) : undefined)
+    ?? (options.preferProjectOwner ? undefined : entities.find(e => e.type === 'IFCOWNERHISTORY'));
+  const ownerParty = (history: StepEntity | undefined) => {
+    const party = entityMap.get(parseRef(history?.args[0] ?? '') ?? '');
+    return party?.type === 'IFCPERSONANDORGANIZATION' ? party : undefined;
+  };
+  const organization = (party: StepEntity | undefined) => {
+    const org = entityMap.get(parseRef(party?.args[1] ?? '') ?? '');
+    return org?.type === 'IFCORGANIZATION' ? org : undefined;
+  };
+  const party = ownerParty(owner);
+  let org = organization(party);
   if (owner) {
-    const po = entityMap.get(parseRef(owner.args[0] || '') || '');
-    if (po && po.type === 'IFCPERSONANDORGANIZATION') {
-      const person = entityMap.get(parseRef(po.args[0] || '') || '');
-      if (person && person.type === 'IFCPERSON') author = ifcSlotText(person.args[1]);
-      const org = entityMap.get(parseRef(po.args[1] || '') || '');
-      if (org && org.type === 'IFCORGANIZATION') {
-        company = ifcSlotText(org.args[1]);
-        contact = organizationContact(org, entityMap);
-      }
+    const person = entityMap.get(parseRef(party?.args[0] ?? '') ?? '');
+    if (person?.type === 'IFCPERSON') author = ifcSlotText(person.args[1]);
+    if (org) company = ifcSlotText(org.args[1]);
+  }
+  if (!owner && options.preferProjectOwner) {
+    const name = headerCompany(content, literal);
+    if (name) {
+      const identified = entities.some(e => {
+        if (e.type !== 'IFCPERSONANDORGANIZATION') return false;
+        const candidate = organization(e);
+        return candidate && ifcSlotText(candidate.args[1]) === name;
+      });
+      if (identified) company = name;
     }
   }
+  let savedCompany = false;
   for (const set of settingsParty) {
     for (const ref of parseRefs(set.args[4] || '')) {
       const prop = entityMap.get(ref);
@@ -1484,9 +1525,17 @@ function extractProject(
       if (name !== PROP.ProjectSettings.Author && name !== PROP.ProjectSettings.Organization) continue;
       const value = parseTypedValue(prop.args[2] || '');
       if (name === PROP.ProjectSettings.Author) author = typeof value === 'string' ? value : '';
-      else company = typeof value === 'string' ? value : '';
+      else {
+        company = typeof value === 'string' ? value : '';
+        savedCompany = true;
+      }
     }
   }
+  if (options.preferProjectOwner && savedCompany) {
+    const workPlanOrg = organization(ownerParty(projectOwner(wp)));
+    org = [workPlanOrg, org].find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
+  }
+  if (org) contact = organizationContact(org, entityMap);
 
   return {
     id: projectGlobalId

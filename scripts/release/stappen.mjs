@@ -209,7 +209,7 @@ export function lever(ctx, { tag, sha }, regels) {
     ctx.meld('snap-login', tekst);
   }
 
-  regels.push(controleerAssets(ctx, { tag, versie, release }));
+  regels.push(controleerAssets(ctx, { tag, versie }));
   regels.push(wiki(ctx, { tag, sha, versie }));
 }
 
@@ -241,17 +241,25 @@ export function snapLoginVerlopen(ctx, run) {
   return rood.length === 1 && rood[0].stap === 'Publish to Snap Store' && jobLog(ctx, rood[0].job.id).includes(SNAP_LOGIN_VERLOPEN);
 }
 
-function controleerAssets(ctx, { tag, versie, release }) {
+function controleerAssets(ctx, { tag, versie }) {
   const fout = reden => { throw new ReleaseStop('uitlevering', `${tag}: ${reden}`); };
   const stabiel = api(ctx, `repos/${ctx.repo}/releases?per_page=30`).filter(r => gepubliceerd(r) && STABIELE_TAG.test(r.tag_name));
   const vorige = stabiel.filter(r => vergelijk(r.tag_name, tag) < 0).sort((a, b) => vergelijk(b.tag_name, a.tag_name))[0];
   const nieuwste = !stabiel.some(r => vergelijk(r.tag_name, tag) > 0);
-  if (vorige) {
-    const norm = (naam, v) => naam.split(v).join('<versie>');
-    const nu = new Set(release.assets.map(a => norm(a.name, versie)));
-    const mist = vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n));
-    if (mist.length) fout(`assets ontbreken tegenover ${vorige.tag_name}: ${mist.join(', ')}`);
-  }
+  const norm = (naam, v) => naam.split(v).join('<versie>');
+  const ontbrekend = rel => {
+    if (!rel) return ['de release zelf'];
+    if (!vorige) return [];
+    const nu = new Set(rel.assets.map(a => norm(a.name, versie)));
+    return vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n));
+  };
+  let release = null;
+  const compleet = wachtOfNull(ctx, `alle assets van ${tag}`, () => {
+    release = leesRelease(ctx, tag);
+    return ontbrekend(release).length ? undefined : release;
+  }, { intervalMs: MINUUT, maxMs: 30 * MINUUT });
+  if (!compleet) fout(`assets ontbreken na 30 minuten tegenover ${vorige?.tag_name ?? 'niets'}: ${ontbrekend(release).join(', ')}`);
+  release = compleet;
   if (!release.assets.some(a => a.name === `open-planner-studio-${versie}.mcpb`)) fout('de .mcpb-bundel ontbreekt');
   if (!/### Downloads/.test(release.body ?? '')) fout('de releasebody mist het Downloads-blok');
   const latest = JSON.parse(ctx.gh(['release', 'download', tag, '--repo', ctx.repo, '-p', 'latest.json', '-O', '-']));
@@ -740,7 +748,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
     const vertaald = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad }).status === 0;
     const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaald });
     if (!vertaald) {
-      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
+      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); vertaal daar, commit en start het script opnieuw`);
     }
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });

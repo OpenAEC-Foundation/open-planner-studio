@@ -10,6 +10,7 @@ interface Tracker {
   created: number;
   alive: number;
   peakAlive: number;
+  numbers?: string[];
 }
 
 function makeFakeCtx(): CanvasRenderingContext2D {
@@ -50,7 +51,13 @@ class FakeCanvas {
     }
   }
   getContext(kind: string): CanvasRenderingContext2D | null {
-    return kind === '2d' ? makeFakeCtx() : null;
+    if (kind !== '2d') return null;
+    const ctx = makeFakeCtx();
+    ctx.measureText = () => ({ width: 2 * (ctx.font.includes('InterPDF') ? 13.89 : 18) }) as TextMetrics;
+    ctx.fillText = text => {
+      if (text === '1 / 1') this.tracker.numbers?.push(ctx.textAlign);
+    };
+    return ctx;
   }
   toDataURL(): string {
     return `data:image/jpeg;base64,${FAKE_JPEG_B64}`;
@@ -101,6 +108,23 @@ const expectedTotalPages = layout.rows * layout.cols;
   const countMatch = /\/Count (\d+)/.exec(asLatin1);
   ok(countMatch !== null && Number(countMatch[1]) === expectedTotalPages,
     `de opgebouwde PDF bevat evenveel pagina's als het rooster (got ${countMatch?.[1] ?? 'geen /Count'}, verwacht ${expectedTotalPages})`);
+}
+
+{
+  const tracker: Tracker = { created: 0, alive: 0, peakAlive: 0, numbers: [] };
+  const original = globalThis.document;
+  try {
+    Object.assign(globalThis, { document: { createElement: () => new FakeCanvas(tracker) } });
+    for (const fontFamily of ['InterPDF', 'OpsReportCarlito']) {
+      const narrow = { ...opts, logicalWidth: 100, logicalHeight: 100, frozenColumnWidthPx: 0, fontFamily };
+      const pageNumber = { x: 10, y: 80, align: 'left' as const, digitWidths: [], separatorWidth: 0,
+        room: 15.13 / computeTileLayout(narrow).scale };
+      paginateCanvasToPdfBytes({ width: 200 } as HTMLCanvasElement, { ...narrow, pageNumber });
+    }
+  } finally {
+    globalThis.document = original;
+  }
+  ok(tracker.numbers?.join() === 'left,right', `paginanummer past alleen met de smalle rapportletter in het linkervak (${tracker.numbers})`);
 }
 
 {

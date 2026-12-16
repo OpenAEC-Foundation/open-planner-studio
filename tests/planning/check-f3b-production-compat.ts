@@ -182,8 +182,8 @@ levelFixture('vraag per kandidaat: ma 07:00 geweigerd', [
     workTime: makeBands([1, 2, 3, 4, 5], [{ start: 420, end: 720 }, { start: 780, end: 960 }]) };
   const t = task('t', '2026-06-03T11:00', '2026-06-08T11:00', 3);
   const want = { '2026-06-03': 0.5, '2026-06-04': 1, '2026-06-05': 1, '2026-06-08': 0.5 };
-  eq('knownbugs 143: belasting', computeResourceLoad([resource], [assignment('t')], [t], lunch, [], OPS).load.r, want);
-  eq('knownbugs 143: histogramrapport', reportLoad([t], [assignment('t')], lunch), want);
+  eq('belasting', computeResourceLoad([resource], [assignment('t')], [t], lunch, [], OPS).load.r, want);
+  eq('histogramrapport', reportLoad([t], [assignment('t')], lunch), want);
 }
 
 const context = createAppStoreContext();

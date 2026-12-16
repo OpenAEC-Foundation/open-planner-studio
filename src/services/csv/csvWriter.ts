@@ -1,3 +1,5 @@
+import type { CustomFieldDef } from '@/types/structure';
+import { CSV_PLAN_COLUMNS } from './csvSheet';
 import { Task } from '@/types/task';
 import type { UnrecordedExportField } from '@/state/recordedDatesSelectors';
 import { Sequence, SEQUENCE_TYPE_ABBREV } from '@/types/sequence';
@@ -33,6 +35,7 @@ export function writeCSV(
   unrecordedExportFieldsOf?: (task: Task) => readonly UnrecordedExportField[],
   lagHourSuffix: 'u' | 'h' = 'u',
   locale?: string,
+  customFieldDefs: readonly CustomFieldDef[] = [],
 ): string {
   const decimal = new Intl.NumberFormat(locale, { numberingSystem: 'latn' })
     .formatToParts(1.1).find(part => part.type === 'decimal')!.value;
@@ -69,13 +72,8 @@ export function writeCSV(
     predMap.get(seq.successorId)!.push(predStr);
   }
 
-  const headers = [
-    'OPS Task ID',
-    'WBS', 'Outline Level', 'Name', 'Duration (days)', 'Start', 'Finish',
-    'Predecessors', 'Task Type', 'OPS Custom Task Type ID', 'Status', 'Completion (%)',
-    'Actual Start', 'Actual Finish',
-    'Critical', 'Total Float', 'Description',
-  ];
+  const textFields = customFieldDefs.filter(field => field.type === 'text');
+  const headers = [...CSV_PLAN_COLUMNS, ...textFields.map(def => def.name)];
 
   const rows: string[] = [];
   rows.push(headers.map(h => escapeCSV(h)).join(delimiter));
@@ -104,6 +102,7 @@ export function writeCSV(
       unrecorded?.includes('isCritical') ? '' : (task.time.isCritical ? 'Yes' : 'No'),
       unrecorded?.includes('totalFloat') ? '' : numberCell(task.time.totalFloat),
       escapeCSV(task.description),
+      ...textFields.map(field => escapeCSV(String(task.customFields?.[field.id] ?? ''))),
     ];
     rows.push(row.join(delimiter));
   }
