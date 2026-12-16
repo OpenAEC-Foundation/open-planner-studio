@@ -42,12 +42,15 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
  */
 import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
-import { OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerKind } from '../ifcPsets';
+import {
+  customFieldWrittenNames, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
+  type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind,
+} from '../ifcPsets';
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
+import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -380,6 +383,62 @@ function sameArgsExceptRefs(a: readonly string[], b: readonly string[]): boolean
   return true;
 }
 
+const taskOfChunk = (index: StepIndex, bySource: ReadonlyMap<number, { kind: string; id: string }>) => (chunk: number): string | undefined => {
+  const d = bySource.get(Number(index.id(chunk)));
+  return d?.kind === 'task' ? d.id : undefined;
+};
+
+interface SourceSetMember extends KeptSetMember {
+  readonly set: number;
+  readonly member: number;
+  readonly owner?: number;
+}
+
+interface SourceStructureMembers extends KeptStructureMembers {
+  readonly members: ReadonlyMap<string, readonly SourceSetMember[]>;
+}
+
+function keptStructureMembers(index: StepIndex, cls: Pick<Classification, 'classes' | 'selection'>,
+  taskOf: (chunk: number) => string | undefined): SourceStructureMembers {
+  const { classes } = cls;
+  const found: { setName: string; set: number; member: number; template: boolean; ownSet: boolean; task?: string; owner?: number }[] = [];
+  for (let i = 0; i < index.count; i++) {
+    if (!index.isEntity(i)) continue;
+    const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
+    if (!template && index.type(i) !== 'IFCPROPERTYSET') continue;
+    const members = index.refsAt(i, template ? 6 : 4);
+    if (members.every(m => m < 0 || classes[m] === 1)) continue;
+    const setName = index.name(i) ?? '';
+    if (!OWN_TEMPLATE_NAMES.includes(setName)) continue;
+    const ownSet = classes[i] === 1;
+    const owners = !template && ownSet ? psetOwners(index, i) : [];
+    const task = owners.length === 1 ? taskOf(owners[0]) : undefined;
+    const owner = owners.length === 1 && classes[owners[0]] === 1 ? { owner: Number(index.id(owners[0])) } : {};
+    for (const m of members) {
+      if (m < 0 || classes[m] === 1) continue;
+      found.push({ setName, set: i, member: m, template, ownSet, ...(task !== undefined ? { task } : {}), ...owner });
+    }
+  }
+  if (found.length === 0) return { members: new Map(), sourceFieldIds: new Set() };
+  const { fieldDefs, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
+  const fields = new Set(recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs));
+  const sourceFieldIds = new Set(fieldDefs.flatMap(def => (typeof def.id === 'string' ? [def.id] : [])));
+  const members = new Map<string, SourceSetMember[]>();
+  for (const { setName, set, member, ...rest } of found) {
+    let list = members.get(setName);
+    if (!list) members.set(setName, list = []);
+    const name = index.name(member) ?? '';
+    list.push({ ...rest, name, type: index.type(member), replaceable: !fields.has(name), set: Number(index.id(set)), member: Number(index.id(member)) });
+  }
+  return { members, sourceFieldIds };
+}
+
+function survivingStructureMembers(kept: SourceStructureMembers, rule: ForeignRuleOutcome): KeptStructureMembers {
+  if (kept.members.size === 0 || (rule.gone.size === 0 && rule.dropped.size === 0)) return kept;
+  const survives = (m: SourceSetMember) => !rule.dropped.has(m.set) && !rule.dropped.has(m.member) && (m.owner === undefined || !rule.gone.has(m.owner));
+  return { ...kept, members: new Map([...kept.members].map(([setName, members]) => [setName, members.filter(survives)])) };
+}
+
 /** Het id-plan uit de bron en haar `stepIds` (domeinsleutel → bron-#id). */
 export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Array; readonly selection: Pick<Classification['selection'], 'inD' | 'workPlan' | 'liveSchedules'> },
   stepIds: Readonly<Record<string, number>>, projectCalendarId: string,
@@ -704,11 +763,13 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   }
   const ids = mergeIdPlan(index, cls, source.stepIds, input.calendar.id, source.bytes, gap);
   const { keep, bySource, reserved, baselineHeads, projects } = ids;
+  const sourceStructureMembers = keptStructureMembers(index, cls, taskOfChunk(index, bySource));
   const plan: WriterMergeIds = {
     ...ids.plan,
     unusedAssignmentKeys: unusedKeysForWriter(source, index),
     foreignAssignmentKeyNames: foreignAssignmentKeyNamesForWriter(source, index),
     keptAddresses: keptOrganizationAddresses(index, isP),
+    keptStructureMembers: sourceStructureMembers,
   };
   if (projects.length > 1) caseAt('meer-projecten', projects[1], `${projects.length} keer IfcProject`);
   const gone = goneStepIds(source.stepIds, input);
@@ -771,7 +832,9 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
 
     // ── 3. De writer ──
     // Wat de planner niet wijzigde, in de vorm van de bron (fixronde 7, `SourceTaskTime`).
-    const formPlan = sourceFormPlan(splitEditedSets(index, plan, ids.pinnedPsets, departures), pristine, input, index, source.stepIds);
+    const keptMembers = survivingStructureMembers(sourceStructureMembers, rule);
+    const current = keptMembers === plan.keptStructureMembers ? plan : { ...plan, keptStructureMembers: keptMembers };
+    const formPlan = sourceFormPlan(splitEditedSets(index, current, ids.pinnedPsets, departures), pristine, input, index, source.stepIds);
     const written = writeIfcMergeLines(withOrphanRowGuids(input, rowGuid), formPlan, writtenAt);
     const lines = written.lines.map(parseLine);
     const newIds = () => freshIds(freshRange(gap, plan.firstId), lines.map(line => line.id), reserved);
@@ -1097,7 +1160,9 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       for (const line of ordered) lines.push(line);
     }
 
-    const outFields = new Set((input.customFieldDefs ?? []).map(d => d.name));
+    const fieldDefs = input.customFieldDefs ?? [];
+    const fieldNames = customFieldWrittenNames(fieldDefs, input.tasks, keptMembers) ?? fieldDefs.map(def => def.name);
+    const outFields = new Set(fieldNames);
     const outCodes = new Map((input.activityCodeTypes ?? []).map(t => [t.name, new Set(t.values.map(v => v.code))]));
     const outStructure = { fields: outFields, codes: outCodes };
     const foreignMember = new Set(cls.foreignMembers);
@@ -1215,6 +1280,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           caseAt('vreemd-lid', m, `${label(m)} hoort bij ${label(parent)} met ${owners.length} eigenaren`);
           continue;
         }
+        if (owners && isP(owners[0]) && rule.gone.has(sid(owners[0]))) continue;
         if (readAsOwn(m, name, ptype === 'IFCPROPERTYSETTEMPLATE')) {
           readAsOwnMembers.add(sid(m));
           continue;
@@ -1323,6 +1389,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
       sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, carriedEmpty, carriedPinned, releasedPinned, extraPsets,
+      writtenFieldNames: new Map(fieldDefs.map((def, i) => [def.id, fieldNames[i]])),
       returnedSet: (id: number, owner: number) => {
         const set = index.chunkOf(String(id));
         if (set < 0 || index.type(set) !== 'IFCPROPERTYSET') return;
@@ -1450,6 +1517,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     owner0: built0.owner, owner1: owner, objects1: objects, literalCalendarIds: newlyLiteral, sourceDayLagIds: built.sourceDayLagIds,
     assignmentOrigin: built.origin, ownGone: departures.ownGone,
     ...(returning.some(p => p.adopted) ? { returned: new Set(returning.flatMap(p => (p.adopted && p.at !== undefined ? [index.chunkOf(String(p.at))] : []))) } : {}),
+    writtenFieldNames: { o0: built0.writtenFieldNames, o1: built.writtenFieldNames },
     // Fixronde 1 van #886: "de planner wijzigde dit" tegenover wat de app na het openen liet zien, met de invoer van de
     // planner (niet `domain`, waarin de bronvorm al staat).
     ...(source.opened ? { plannerChanged } : {}),
@@ -2049,7 +2117,8 @@ function ownOutputProblem(bytes: Uint8Array, out: StepIndex, outCls: Classificat
   const ids = mergeIdPlan(out, outCls, own.stepIds, parsed.calendar.id, bytes);
   const domainGuids = withOrphanRowGuids(input, own.sourceRowGuid).ifcGlobalIds ?? {};
   const reread = withOrphanRowGuids(parsed, id => domainGuids[ifcObjectSeed('task', id)]);
-  const formPlan = sourceFormPlan(ids.plan, parsed, parsed, out, own.stepIds);
+  const formPlan = sourceFormPlan({ ...ids.plan, keptStructureMembers: keptStructureMembers(out, outCls, taskOfChunk(out, ids.bySource)) },
+    parsed, parsed, out, own.stepIds);
   const rewrite = writeIfcMergeLines(reread, { ...formPlan, rawOrphanTaskGuids: own.rawOrphanTaskGuids }, own.writtenAt);
   const carried = carriedPinnedRels(rewrite.idMap, ids.pinnedPsets);
   const rewritten = rewrite.lines.map(text => parseOutLine(text)).filter((l): l is OutLine => l !== undefined && !carried.has(l.id));

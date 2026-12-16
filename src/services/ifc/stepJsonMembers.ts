@@ -237,6 +237,7 @@ export function stepJsonMembers(body: string, keys?: ReadonlySet<string>): StepJ
 export interface StructureEvidence {
   readonly activityCodeTypes: readonly { readonly name: string; readonly codes: readonly string[] }[];
   readonly customFieldDefs: readonly string[];
+  readonly writtenFieldNames?: Readonly<Record<string, string>>;
 }
 
 export interface StepJsonReading {
@@ -260,9 +261,14 @@ const textOf = (value: unknown, key: string): unknown => isObject(value) ? value
 
 const unordered = (items: readonly unknown[]): string => JSON.stringify(items.map(item => JSON.stringify(item)).sort());
 
-function structureShape(key: string, value: unknown): string | undefined {
+function writtenFieldName(def: unknown, written: Readonly<Record<string, string>> | undefined): unknown {
+  const id = textOf(def, 'id');
+  return written && typeof id === 'string' && Object.prototype.hasOwnProperty.call(written, id) ? written[id] : textOf(def, 'name');
+}
+
+function structureShape(key: string, value: unknown, written?: Readonly<Record<string, string>>): string | undefined {
   if (!Array.isArray(value)) return undefined;
-  if (key === 'customFieldDefs') return unordered(value.map(def => textOf(def, 'name')));
+  if (key === 'customFieldDefs') return unordered(value.map(def => writtenFieldName(def, written)));
   if (key !== 'activityCodeTypes') return undefined;
   return unordered(value.map(type => {
     const values = textOf(type, 'values');
@@ -279,8 +285,8 @@ function evidenceShape(key: string, evidence: StructureEvidence): string | undef
 function fitted(key: string, primary: unknown, alternative: unknown, evidence: () => StructureEvidence): unknown {
   const shape = structureShape(key, alternative);
   if (shape === undefined || shape === structureShape(key, primary)) return primary;
-  const expected = evidenceShape(key, evidence());
-  return shape === expected ? alternative : primary;
+  const known = evidence();
+  return structureShape(key, alternative, known.writtenFieldNames) === evidenceShape(key, known) ? alternative : primary;
 }
 
 function literalMember(raw: string): unknown {
