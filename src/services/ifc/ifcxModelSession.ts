@@ -1,5 +1,5 @@
 import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
-import type { FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import type { FileIdentityFs, ProtectedPath } from '@/services/fileAccess/fileIdentity';
 import { sameEntry, sameLocalFile } from '@/services/fileAccess/foreignSourceTarget';
 import type { IfcxModelReferences } from './ifcx/modelReferences';
 import type { ModelSource } from './ifcx/modelSource';
@@ -10,6 +10,7 @@ export type ModelElements = ModelSource['elements'];
 
 interface ModelSession {
   ref: FileRef | null;
+  opened?: ProtectedPath['opened'];
   elements?: ModelElements;
   checkedLinks?: TaskElementLinks;
 }
@@ -20,10 +21,12 @@ export function ifcxModelSession(references?: IfcxModelReferences | null): Model
   return references ? sessions.get(references) : undefined;
 }
 
-export function bindIfcxModel(references: IfcxModelReferences, ref: FileRef | null, elements?: ModelElements): void {
+export function bindIfcxModel(
+  references: IfcxModelReferences, ref: FileRef | null, elements?: ModelElements, opened?: ProtectedPath['opened'],
+): void {
   const checkedLinks = elements && references.elementLinks && new Map([...references.elementLinks].map(([id, links]) =>
     [id, links.map(link => ({ ...link, found: elements.has(link.target) }))]));
-  sessions.set(references, { ref, elements, checkedLinks });
+  sessions.set(references, { ref, elements, checkedLinks, opened: opened?.catch(() => undefined) });
 }
 
 export async function findIfcxModel(
@@ -56,7 +59,7 @@ export async function findIfcxModel(
       const { readIfcxModelSource } = await import('./ifcx/modelSource');
       const model = await readIfcxModelSource(bytes, references.elementLinks);
       if (model.sha256 !== source.sha256) continue;
-      bindIfcxModel(references, ref, model.elements);
+      bindIfcxModel(references, ref, model.elements, ref.kind === 'path' ? identityFs?.stat(ref.path) : undefined);
       return;
     } catch {
       continue;

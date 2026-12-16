@@ -11,6 +11,11 @@ export interface FileIdentityFs {
   stat(path: string): Promise<FileIdentityInfo>;
 }
 
+export interface ProtectedPath {
+  readonly path: string;
+  readonly opened?: Promise<FileIdentityInfo | undefined>;
+}
+
 type FileIdentityComparison = 'same' | 'different' | 'unknown';
 
 function usableIdentity(info: FileIdentityInfo): boolean {
@@ -20,14 +25,18 @@ function usableIdentity(info: FileIdentityInfo): boolean {
 }
 
 export async function compareWithProtectedPaths(
-  fs: FileIdentityFs, target: FileIdentityInfo, protectedPaths: readonly string[],
+  fs: FileIdentityFs, target: FileIdentityInfo, protectedPaths: readonly ProtectedPath[],
 ): Promise<FileIdentityComparison> {
   let result: FileIdentityComparison = 'different';
-  for (const path of protectedPaths) {
+  for (const { path, opened } of protectedPaths) {
     let source: FileIdentityInfo;
     try { source = await fs.stat(path); } catch (error) {
-      if (!missingTarget(error)) result = 'unknown';
-      continue;
+      const previous = await opened;
+      if (!previous || !usableIdentity(previous) || !usableIdentity(target)) {
+        if (!missingTarget(error)) result = 'unknown';
+        continue;
+      }
+      source = previous;
     }
     if (!source.isFile) continue;
     if (usableIdentity(target) && usableIdentity(source)) {

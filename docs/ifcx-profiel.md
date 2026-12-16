@@ -348,7 +348,8 @@ werkt de app deze controle bij zonder de bewerkingen in het tabblad te vervangen
 doelpaden bewaard en zijn de koppelingen ongecontroleerd (`bindIfcxModel` zonder elementen). De schrijfdoelcontrole
 van de app (`refusedWriteTarget` in `src/state/ifcForeignGuard.ts`) werkt los van de hash. De identiteitscontrole
 weigert altijd een doel dat het gebonden IFCX-model van een open document is (`'open-source'` in
-`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit). Zonder betrouwbare
+`refusedTargetIdentity`, op pad, handle, site-id of bestandsidentiteit). Kan de desktop-app de map van het
+model later niet meer lezen, dan gebruikt ze de bestandsidentiteit van bij het openen. Zonder betrouwbare
 bestandsidentiteit weigert de desktop-app ook een mogelijke alias als bestandsgrootte en wijzigingstijd geen
 uitsluitsel geven. Bij schrijven via een link controleert ze het geopende bestand vóór het inkorten. De STEP-bron van een open document met een
 vreemd deel (`foreignSourceMark`) weigert ze ook, behalve het eigen bestand of de eigen siteversie van dat document

@@ -1121,7 +1121,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
 
     openAsDocument: (parsed, source) => {
       const model = !isMultiDocumentImport(parsed) && parsed.ifcxModel;
-      if (model && parsed.ifcxReferences) bindIfcxModel(parsed.ifcxReferences, source.ref, model);
+      if (model && parsed.ifcxReferences) {
+        const ref = source.ref;
+        const opened = ref?.kind === 'path' ? fileIdentityFs().then(fs => fs?.stat(ref.path)) : undefined;
+        bindIfcxModel(parsed.ifcxReferences, ref, model, opened);
+      }
       const target = model || source.saveTarget === false
         ? { filePath: null, fileHandle: null, siteFileId: null }
         : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);

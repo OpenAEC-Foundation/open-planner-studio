@@ -430,8 +430,11 @@ export async function refusedWriteTarget(
 export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target'
   | 'source-not-secured';
 
-function modelRefs(s: WriteTargetState): FileRef[] {
-  return s.getOpenDocumentPayloads().flatMap(({ payload }) => ifcxModelSession(payload.ifcxReferences)?.ref ?? []);
+function modelRefs(s: WriteTargetState) {
+  return s.getOpenDocumentPayloads().map(({ payload }) => {
+    const model = ifcxModelSession(payload.ifcxReferences);
+    return model?.ref?.kind === 'path' ? { ...model.ref, opened: model.opened } : model?.ref;
+  }).filter(ref => ref != null);
 }
 
 export function protectIfcxModels(
@@ -440,7 +443,7 @@ export function protectIfcxModels(
   return Object.assign(() => refuse?.() ?? false, {
     ready: refuse?.ready,
     onProtectedTarget,
-    protectedPaths: () => modelRefs(get()).flatMap(ref => ref.kind === 'path' ? [ref.path] : []),
+    protectedPaths: () => modelRefs(get()).filter(ref => ref.kind === 'path'),
   });
 }
 
@@ -459,9 +462,9 @@ async function isIfcxModelTarget(
     }
     return false;
   }
-  const paths = refs.flatMap(ref => ref.kind === 'path' ? [ref.path] : []);
+  const paths = refs.filter(ref => ref.kind === 'path');
   if (!paths.length) return false;
-  if (paths.some(path => samePath(path, target.path))) return true;
+  if (paths.some(ref => samePath(ref.path, target.path))) return true;
   const fs = await identityFs();
   if (!fs) return !writesIfcx;
   try {

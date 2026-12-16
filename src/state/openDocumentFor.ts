@@ -189,7 +189,9 @@ export function switchToOpenDocument(s: AppState, tab: OpenTab, parsed?: OpenedI
   if (current?.modelSource?.sha256 !== source.sha256 || current.modelSource.fileName !== source.fileName) return;
   const before = ifcxModelSession(current);
   const checked = ifcxModelSession(parsed.ifcxReferences);
-  bindIfcxModel(current, checked?.ref ?? before?.ref ?? null, checked?.elements);
+  const ref = checked?.ref ?? before?.ref ?? null;
+  const samePath = ref?.kind === 'path' && before?.ref?.kind === 'path' && ref.path === before.ref.path;
+  bindIfcxModel(current, ref, checked?.elements, checked?.opened ?? (samePath ? before?.opened : undefined));
   if (!!before?.elements !== !!checked?.elements) {
     s.notify({ severity: 'info', messageKey: checked?.elements ? 'ifcx.model.checked' : 'ifcx.model.unchecked',
       params: { file: source.fileName }, sticky: !checked?.elements, dedupeKey: `ifcx-model-${tab.id}`, replaceOnDedupe: true });
