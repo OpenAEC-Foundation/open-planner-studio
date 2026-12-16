@@ -131,7 +131,7 @@ interface CreateTaskGridAdapterDomainInput {
   textDirection?: 'ltr' | 'rtl';
   effectiveHoursPerDay?: (task: Task) => number;
   effectiveCalendar?: TaskColumnContext['effectiveCalendar'];
-  signedWorkDaysBetween?: (fromIso: string, toIso: string) => number;
+  baselineVarianceDays?: TaskColumnContext['baselineVarianceDays'];
   baselineOldDay?: TaskColumnContext['baselineOldDay'];
   recordedMark?: (task: Task) => RecordedTaskMark;
   recordedUnrecordedAxes?: (task: Task) => readonly RecordedTaskAxis[];
@@ -139,6 +139,7 @@ interface CreateTaskGridAdapterDomainInput {
   timeNotation?: TimeNotation;
   calendarOptions?: readonly { value: string; label: string }[];
   durationDisplay?: DurationDisplay;
+  phaseUnit?: TaskColumnContext['phaseUnit'];
   lagHoursPerDay?: TaskColumnContext['lagHoursPerDay'];
   externalLagHoursPerDay?: TaskColumnContext['externalLagHoursPerDay'];
   workdayDurationMeasure?: boolean;
@@ -299,9 +300,10 @@ export function createTaskGridAdapterDomain(
     wbsAutoNumber: input.wbsAutoNumber,
     effectiveHoursPerDay: input.effectiveHoursPerDay,
     effectiveCalendar: input.effectiveCalendar,
-    signedWorkDaysBetween: input.signedWorkDaysBetween,
+    baselineVarianceDays: input.baselineVarianceDays,
     baselineOldDay: input.baselineOldDay,
     durationDisplay: input.durationDisplay,
+    phaseUnit: input.phaseUnit,
     lagHoursPerDay: input.lagHoursPerDay,
     externalLagHoursPerDay: input.externalLagHoursPerDay,
     workdayDurationMeasure: input.workdayDurationMeasure,

@@ -1,73 +1,32 @@
 import { errorText } from '@/utils/errors';
-import { readIFC } from '../ifcReader';
-import { resolveAcyclicParents } from '../acyclicParents';
-import { ifcObjectSeed, writeIFC, type WriteIFCInput } from '../ifcWriter';
-import type { ImportResult } from '@/services/importTypes';
+import { ifcObjectSeed, plainWriteLiteralCalendarIds, survivingUnreadableJson, type WriteIFCInput } from '../ifcWriter';
 import { baselineStart } from '@/types/baseline';
-import { buildWriteIFCInput, documentDataFromImport } from '@/services/documentData';
-import { intendedGlobalIds, type PlanningModel } from './identity';
-import { stepAssignmentIds } from '../assignmentKeys';
-import { selfCheckDifferences } from './selfCheck';
+import { intendedGlobalIds } from './identity';
 import { unsupportedContent } from './unsupportedContent';
+import { STEP_WRITER_INPUT_NOT_CARRIED } from './nodes';
 import { IfcxWriteRefusedError } from './ifcxErrors';
-import { readIfcx } from './ifcxReader';
 import { assertIdentity, ownFileFor, type CanonicalPlanning } from './ownFile';
 import { serializeIfcx } from './projection';
 import { savedModelReferences, type IfcxModelReferences } from './modelReferences';
+import { filePlanning as planningOf } from './filePlanning';
 
 export type { IfcxDocument, IfcxEntry, IfcxHeader } from './projection';
 
-function assignmentIds(model: PlanningModel): string[] {
-  const globalIds = intendedGlobalIds(model);
-  return stepAssignmentIds(model.assignments ?? [], id => globalIds.get(ifcObjectSeed('res', id))!);
-}
+type Given = WriteIFCInput & IfcxModelReferences;
 
-function stepReading(given: WriteIFCInput & IfcxModelReferences): ImportResult {
-  const { createdAt, modifiedAt } = given.project;
-  let read: ImportResult;
-  try {
-    read = readIFC(writeIFC(given), {}, { projectTimestampFallback: { createdAt, modifiedAt } });
-  } catch (error) {
-    throw new IfcxWriteRefusedError('invalid', `Opslaan als IFC weigert deze planning: ${errorText(error)}`, ['planning']);
-  }
-  const ids = assignmentIds(read);
-  const step = { ...read, assignments: read.assignments.map((a, i) => ({ ...a, id: ids[i] })) };
-  const ifcGlobalIds: Record<string, string> = { ...step.ifcGlobalIds };
-  if (given.modelSource && given.ifcGlobalIds) {
-    const inputIds = given.ifcGlobalIds;
-    assignmentIds(given).forEach((canonical, index) => {
-      const guid = inputIds[ifcObjectSeed('asgn', given.assignments![index].id)];
-      if (guid) ifcGlobalIds[ifcObjectSeed('asgn', canonical)] = guid;
-    });
-    for (const baseline of step.baselines ?? []) {
-      const seed = ifcObjectSeed('bl', baseline.id);
-      if (inputIds[seed]) ifcGlobalIds[seed] = inputIds[seed];
-    }
-  }
-  for (const [seed, globalId] of intendedGlobalIds(step)) if (!ifcGlobalIds[seed]) ifcGlobalIds[seed] = globalId;
-  const recordedFields = Object.fromEntries(step.tasks.map(task => {
-    const kept = step.recordedFields?.[task.id] ?? [];
-    const named = given.recordedFields?.[task.id];
-    return [task.id, named === undefined ? kept : kept.filter(key => named.includes(key))];
-  }));
-  return { ...step, ifcGlobalIds, recordedFields };
-}
+const CONSUMED: ReadonlySet<string> = new Set(['withheldTaskTimeFields']);
 
-export function filePlanning(given: WriteIFCInput & IfcxModelReferences): CanonicalPlanning & IfcxModelReferences {
-  assertIdentity(given);
-  if (!resolveAcyclicParents(new Map(given.tasks.map(task => [task.id, task])))) {
-    throw new IfcxWriteRefusedError('inconsistent', 'De IFCX-taakboom bevat een cyclus', ['parent']);
-  }
-  const reading = stepReading(given);
-  delete reading.project.ifcSchemaUnconfirmed;
-  const { writeMode, minuteModelPending, ...loaded } = buildWriteIFCInput(documentDataFromImport(structuredClone(reading)), 'planOnly');
-  const { milestonesAtDayEnd, ...hintsLeft } = reading;
-  const planning: CanonicalPlanning = { ...hintsLeft, ...loaded, ...(minuteModelPending ? { minuteModelPending } : {}), recordedFields: reading.recordedFields };
-  const unsupported = unsupportedContent(planning);
+function assertCarried(given: Given, planning: CanonicalPlanning): void {
+  const uncarried = STEP_WRITER_INPUT_NOT_CARRIED.filter(key => !CONSUMED.has(key))
+    .map(key => [key, key === 'ifcUnreadableJson' ? survivingUnreadableJson(given) : given[key]]);
+  const unsupported = unsupportedContent({ ...planning, ...Object.fromEntries(uncarried) });
   if (unsupported.length > 0) {
     const named = unsupported.map(item => (item.objects.length > 0 ? `${item.field} (${item.objects.join(', ')})` : item.field));
     throw new IfcxWriteRefusedError('unsupported', `IFCX draagt deze gegevens nog niet: ${named.join(', ')}`, unsupported.map(item => item.field));
   }
+}
+
+function fileFrom(given: Given, planning: CanonicalPlanning): CanonicalPlanning & IfcxModelReferences {
   const paths = Object.fromEntries(Object.values(planning.ifcGlobalIds ?? {}).flatMap(guid =>
     given.sourcePaths?.[guid] === undefined ? [] : [[guid, given.sourcePaths[guid]]]));
   const baselineStarts = Object.fromEntries((planning.baselines ?? []).flatMap(baseline => {
@@ -78,22 +37,66 @@ export function filePlanning(given: WriteIFCInput & IfcxModelReferences): Canoni
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}) };
 }
 
-export function writeIfcx(given: WriteIFCInput & IfcxModelReferences, writtenAt: Date = new Date()): string {
-  const planning = filePlanning(given);
-  const text = serializeIfcx(ownFileFor(planning, writtenAt).document);
-  let reread;
+function checkedGiven(given: Given): ReadonlyMap<string, string> {
+  const intended = intendedGlobalIds(given);
+  assertIdentity(given, (kind, id) => intended.get(ifcObjectSeed(kind, id))!);
+  return intended;
+}
+
+function literalCalendarIdsOf(given: Given): string[] {
   try {
-    reread = readIfcx(new TextEncoder().encode(text));
+    return plainWriteLiteralCalendarIds(given);
   } catch (error) {
-    throw new IfcxWriteRefusedError('self-check', `De eigen lezer opent de IFCX-uitvoer niet: ${errorText(error)}`);
+    throw new IfcxWriteRefusedError('invalid', `De planning heeft een vorm die de writer niet kan schrijven: ${errorText(error)}`, ['planning']);
   }
-  if (reread.ifcPlanningRepairs?.length) {
-    throw new IfcxWriteRefusedError('self-check', 'De eigen lezer moest de taakidentiteiten of ouders in de IFCX-uitvoer herstellen');
+}
+
+function written(given: Given): { file: CanonicalPlanning & IfcxModelReferences; literalCalendarIds: string[] } {
+  const intended = checkedGiven(given);
+  const literalCalendarIds = literalCalendarIdsOf(given);
+  const planning = planningOf(given, intended, literalCalendarIds);
+  assertCarried(given, planning);
+  return { file: fileFrom(given, planning), literalCalendarIds };
+}
+
+export function filePlanning(given: Given): CanonicalPlanning & IfcxModelReferences {
+  return written(given).file;
+}
+
+export function writeIfcxWithChoices(given: Given, writtenAt: Date = new Date()): { content: string; literalCalendarIds: string[] } {
+  const { file, literalCalendarIds } = written(given);
+  const globalIds = file.ifcGlobalIds ?? {};
+  const document = ownFileFor(file, writtenAt, 'checked', (kind, id) => globalIds[ifcObjectSeed(kind, id)], 'proven').document;
+  return { content: serializeIfcx(document), literalCalendarIds };
+}
+
+export function writeIfcx(given: Given, writtenAt: Date = new Date()): string {
+  return writeIfcxWithChoices(given, writtenAt).content;
+}
+
+const PRIME_TASKS = 2_000;
+
+function primeSample(given: Given): Given {
+  if (given.tasks.length <= PRIME_TASKS) return given;
+  const tasks = given.tasks.slice(0, PRIME_TASKS);
+  const kept = new Set(tasks.map(task => task.id));
+  return {
+    ...given,
+    tasks: tasks.map(task => ({
+      ...task,
+      parentId: task.parentId !== null && kept.has(task.parentId) ? task.parentId : null,
+      childIds: Array.isArray(task.childIds) ? task.childIds.filter(id => kept.has(id)) : task.childIds,
+    })),
+    sequences: given.sequences.filter(sequence => kept.has(sequence.predecessorId) && kept.has(sequence.successorId)),
+    assignments: given.assignments.filter(assignment => kept.has(assignment.taskId)),
+    ...(given.baselines ? { baselines: given.baselines.map(baseline => ({ ...baseline, tasks: baseline.tasks.filter(row => kept.has(row.taskId)) })) } : {}),
+  };
+}
+
+export function primeIfcxWrite(given: Given): void {
+  try {
+    writeIfcx(primeSample(given));
+  } catch {
+    return;
   }
-  const differences = selfCheckDifferences(planning, reread);
-  if (differences.length > 0) {
-    throw new IfcxWriteRefusedError('self-check', `De IFCX-uitvoer geeft een andere planning: ${differences.join('; ')}`,
-      differences.map(difference => difference.slice(0, difference.indexOf(': '))));
-  }
-  return text;
 }

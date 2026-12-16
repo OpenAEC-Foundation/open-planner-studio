@@ -8,7 +8,6 @@
     "from": "从",
     "to": "至",
     "days": "天数",
-    "unitsPerDay": "投入（单位/天）",
     "hoursPerDayCol": "小时/天",
     "actual": "实际（小时）",
     "hoursTotal": "小时",
@@ -62,7 +61,6 @@
       "assignmentId": "分配 ID",
       "assignmentResourceId": "分配资源 ID",
       "assignmentTaskId": "分配任务 ID",
-      "assignmentUnits": "每日分配单位",
       "calendar": "日历",
       "childIds": "子任务 ID",
       "color": "颜色",
@@ -133,7 +131,7 @@
       "workWindowFinish": "工作窗口结束",
       "workWindowStart": "工作窗口开始",
       "workRule": "任务类型",
-      "assignmentPlannedUnits": "每日计划单位",
+      "assignmentPlannedUnits": "计划的单位",
       "assignmentPlannedWork": "计划工时（小时）",
       "assignmentActualWork": "实际工时（小时）",
       "assignmentRemainingWork": "剩余工时（小时）"
@@ -186,6 +184,7 @@
       "calendarNotFound": "所选日历不存在。",
       "calendarHours": "此任务的日历没有每日工作小时数。",
       "durationConversionNotExact": "此工期在此日历中无法换算为另一单位。",
+      "durationConversionNeedsCalculation": "请先计算计划（F5）：转换取决于任务所在位置。",
       "fixedWorkIsHours": "固定工时的任务始终以小时计。",
       "milestoneRequired": "此字段仅适用于里程碑。",
       "milestoneUnavailable": "带子任务的摘要任务无法变为里程碑。",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "请先设置约束类型，再输入约束日期。",
       "constraintHardUnavailable": "硬约束需要带日期的约束类型。",
       "hammockUnavailable": "此任务不能成为吊床任务。",
+      "manualSchedulingSummary": "摘要任务会跟随其子任务，不能手动计划。请将其下方的任务设为手动。",
+      "manualSchedulingHammock": "吊床任务会跟随其关系，不能手动计划。",
       "activityCode": "请从此活动代码中选择一个值。",
       "activityCodeAmbiguous": "此活动代码值出现多次。请从列表中选择。",
       "activityCodeTypeNotFound": "此活动代码已不存在。",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "此资源已分配给该任务。",
       "assignmentDuplicateId": "此分配出现多次。",
       "assignmentIdentity": "此分配属于另一个资源。",
-      "assignmentUnits": "请以大于 0 的数字输入每日单位。",
+      "assignmentUnits": "请以大于 0 的数字输入单位。",
       "assignmentWork": "请以大于 0 的数字输入剩余工时（小时）（名称: 小时; …）。",
       "assignmentCurve": "请选择已知的负荷曲线。",
       "assignmentCostResource": "成本资源只有金额：没有单位、曲线或工时。",
@@ -269,6 +270,12 @@
       "pin": "固定",
       "unpin": "取消固定",
       "autoFit": "自动调整",
+      "sortColumn": "按 {{column}} 排序（Shift+点击可添加一个级别）",
+      "sortAscending": "升序排序",
+      "sortDescending": "降序排序",
+      "clearSort": "清除此列的排序",
+      "sortRankAscending": "排序级别 {{level}}，升序",
+      "sortRankDescending": "排序级别 {{level}}，降序",
       "search": "搜索",
       "searchResults": "搜索结果",
       "noResults": "无结果"
@@ -337,6 +344,7 @@
     "hours": "小时",
     "invalid": "请输入天数或小时数，例如 2.5d 或 12h。",
     "conversionNotExact": "{{value}} 在此日历中无法换算为另一单位。单位未更改。",
+    "calculateFirst": "请先计算计划（F5）：转换取决于任务所在位置。",
     "unitInfo": "所选单位属于此任务。天数计算工作日；小时数计算日历内的工作小时。更换日历不会改变单位或输入的工期，但可能改变完成日期。"
   },
   "dialog": {
@@ -409,6 +417,7 @@
     "scheduleStartHint": "计划锚定日期 — 计算得出的开始日期由排程逻辑决定。",
     "duration": "工期（天）",
     "constraint": "限制",
+    "summaryConstraintWarning": "摘要任务上的约束和截止日期不计入计算。请手动检查阶段日期和计划。",
     "constraintDate": "限制日期",
     "hardPin": "强制（钉住逻辑）",
     "hardPinTip": "仅适用于 MSO/MFO — 强制固定日期并覆盖关系逻辑（P6 Mandatory）。",
@@ -424,6 +433,8 @@
       "secondary-same-side": "主要限制和次要约束不能约束同一侧。"
     },
     "hammock": "Hammock（派生工期）",
+    "manuallyScheduled": "手动计划",
+    "manuallyScheduledHint": "开始和完成日期保持不变：关系、约束和日历不会移动此任务。后续任务仍会按其日期计算。",
     "hammockDerivedHint": "派生工期 — 开始驱动和结束驱动之间的跨度（只读）。",
     "startDriver": "开始驱动",
     "finishDriver": "结束驱动",
@@ -489,7 +500,6 @@
       "resource": "资源",
       "add": "分配资源",
       "remove": "移除",
-      "unitsPerDay": "单位/天",
       "units": "单位",
       "curve": "曲线",
       "amount": "金额",
@@ -541,6 +551,11 @@
       "leveling": "资源平衡",
       "unitDays": "工作日",
       "unitHours": "小时"
+    },
+    "elementLinks": {
+      "linked_other": "已链接到 {{count}} 个建筑构件",
+      "notFound_other": "其中 {{count}} 个在此文件中未找到",
+      "unchecked": "构件链接未经检查。"
     }
   },
   "relations": {
@@ -665,6 +680,7 @@
     "sourceMissing": "源未加载 — 重新导入以刷新",
     "pickTaskFirst": "请选择单个任务以添加外部关系。",
     "refreshedToast": "已刷新 {{refreshed}} 个锚点，{{missing}} 个已过期",
+    "lastRibbonRefresh": "上次通过功能区刷新",
     "noSourcesToast": "没有可刷新的外部源（缺少文件路径）。",
     "notAvailableWeb": "读取源文件仅在桌面应用中可用；请使用手动备用方式。",
     "source": "源",
@@ -733,5 +749,16 @@
     "successor": "对方的后续任务",
     "predecessor": "对方的前置任务",
     "anchor": "使用 {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "实际开始日期，以进度形式输入",
+    "actualFinish": "实际完成日期，以进度形式输入",
+    "constraint": "此日期上的约束：{{type}}，{{date}}",
+    "legend": "A = 实际日期 · * = 约束"
+  },
+  "barDates": {
+    "range": "{{start}} 至 {{finish}}",
+    "from": "自 {{start}}",
+    "until": "至 {{finish}}"
   }
 }

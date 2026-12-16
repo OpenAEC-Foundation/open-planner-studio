@@ -69,5 +69,5 @@ export async function writeVerifiedRelations(source: IfcSource, cached: RenameIn
   for (const row of projection.rows) rows.push(row);
   for (let part = projection.end; part < cached.taskStructure.foreignAt; part++) rows.push(part);
   return placeVerifiedOwnedRows(source, cached, index, after, { ...projection, rows,
-    taskProperties: cached.taskProperties, taskSpans: cached.taskSpans }, 'relations', false);
+    taskProperties: cached.taskProperties, taskSpans: cached.taskSpans }, 'relations', false, writtenAt);
 }

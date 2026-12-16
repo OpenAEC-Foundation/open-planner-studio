@@ -8,7 +8,6 @@
     "from": "Alkaen",
     "to": "Asti",
     "days": "Päivät",
-    "unitsPerDay": "Kuormitusaste (yks./pv)",
     "hoursPerDayCol": "Tuntia/pv",
     "actual": "Toteutunut (h)",
     "hoursTotal": "Tunnit",
@@ -62,7 +61,6 @@
       "assignmentId": "Resurssikohdistuksen tunnus",
       "assignmentResourceId": "Resurssikohdistuksen resurssitunnus",
       "assignmentTaskId": "Resurssikohdistuksen tehtävätunnus",
-      "assignmentUnits": "Kuormitusaste päivässä",
       "calendar": "Kalenteri",
       "childIds": "Alatehtävien tunnukset",
       "color": "Väri",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Työikkunan loppu",
       "workWindowStart": "Työikkunan alku",
       "workRule": "Tehtävätyyppi",
-      "assignmentPlannedUnits": "Suunn. kuormitusaste/pv",
+      "assignmentPlannedUnits": "Suunniteltu kuormitusaste",
       "assignmentPlannedWork": "Suunniteltu työ (tuntia)",
       "assignmentActualWork": "Toteutunut työmäärä (tuntia)",
       "assignmentRemainingWork": "Jäljellä oleva työ (tuntia)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Valittua kalenteria ei ole olemassa.",
       "calendarHours": "Tämän tehtävän kalenterissa ei ole työtunteja päivässä.",
       "durationConversionNotExact": "Tätä kestoa ei voi muuntaa toiseen yksikköön tämän kalenterin mukaan.",
+      "durationConversionNeedsCalculation": "Laske aikataulu ensin (F5): muunnos riippuu siitä, missä tehtävä sijaitsee.",
       "fixedWorkIsHours": "Tehtävällä, jolla on kiinteä työmäärä, on aina tuntimitta.",
       "milestoneRequired": "Tämä kenttä koskee vain välitavoitteita.",
       "milestoneUnavailable": "Yhteenvetotehtävä, jolla on alitehtäviä, ei voi olla välitavoite.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Valitse ensin rajoitetyyppi ennen rajoitteen päivämäärän syöttämistä.",
       "constraintHardUnavailable": "Kova rajoite vaatii rajoitetyypin, jossa on päivämäärä.",
       "hammockUnavailable": "Tämä tehtävä ei voi olla riippumattotehtävä.",
+      "manualSchedulingSummary": "Yhteenvetotehtävä seuraa alitehtäviään eikä sitä voi ajoittaa manuaalisesti. Aseta alla olevat tehtävät manuaalisesti ajoitetuiksi.",
+      "manualSchedulingHammock": "Riippumatto seuraa riippuvuuksiaan eikä sitä voi ajoittaa manuaalisesti.",
       "activityCode": "Valitse arvo tästä tehtäväkoodista.",
       "activityCodeAmbiguous": "Tämä tehtäväkoodin arvo esiintyy useammin kuin kerran. Valitse se listasta.",
       "activityCodeTypeNotFound": "Tämä tehtäväkoodi ei ole enää olemassa.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Tämä resurssi on jo kohdistettu tehtävälle.",
       "assignmentDuplicateId": "Tämä resurssikohdistus esiintyy useammin kuin kerran.",
       "assignmentIdentity": "Tämä resurssikohdistus kuuluu toiselle resurssille.",
-      "assignmentUnits": "Syötä kuormitusaste päivässä lukuna, joka on suurempi kuin 0.",
+      "assignmentUnits": "Syötä kuormitusaste lukuna, joka on suurempi kuin 0.",
       "assignmentWork": "Syötä jäljellä oleva työ tunteina lukuna, joka on suurempi kuin 0 (nimi: tunnit; …).",
       "assignmentCurve": "Valitse tunnettu kuormituskäyrä.",
       "assignmentCostResource": "Kustannusresurssilla on vain summa: ei kuormitusastetta, käyrää tai työtä.",
@@ -269,6 +270,12 @@
       "pin": "Kiinnitä",
       "unpin": "Irrota",
       "autoFit": "Sovita automaattisesti",
+      "sortColumn": "Lajittele {{column}} mukaan (Shift+napsautus lisää tason)",
+      "sortAscending": "Lajittele nousevasti",
+      "sortDescending": "Lajittele laskevasti",
+      "clearSort": "Poista lajittelu tästä sarakkeesta",
+      "sortRankAscending": "Lajittelutaso {{level}}, nouseva",
+      "sortRankDescending": "Lajittelutaso {{level}}, laskeva",
       "search": "Hae",
       "searchResults": "Hakutulokset",
       "noResults": "Ei tuloksia"
@@ -341,6 +348,7 @@
     "hours": "Tunnit",
     "invalid": "Syötä päivien tai tuntien määrä, esimerkiksi 2,5d tai 12h.",
     "conversionNotExact": "{{value}} ei voi muuntaa toiseen yksikköön tämän kalenterin mukaan. Yksikköä ei muutettu.",
+    "calculateFirst": "Laske aikataulu ensin (F5): muunnos riippuu siitä, missä tehtävä sijaitsee.",
     "unitInfo": "Valittu yksikkö kuuluu tähän tehtävään. Päivät lasketaan työpäivinä; tunnit lasketaan työtunteina kalenterin sisällä. Toinen kalenteri ei muuta yksikköä eikä syötettyä kestoa, mutta se voi muuttaa loppupäivää."
   },
   "dialog": {
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Suunniteltu ankkuripäivä — laskettu alkamispäivä seuraa aikataulun logiikkaa.",
     "duration": "Kesto (päivinä)",
     "constraint": "Rajoite",
+    "summaryConstraintWarning": "Yhteenvetotehtävän rajoitteita ja tavoitepäiviä ei oteta huomioon laskennassa. Tarkista vaiheen päivämäärät ja aikataulu manuaalisesti.",
     "constraintDate": "Rajoitteen päivämäärä",
     "hardPin": "Pakollinen (kiinnityslogiikka)",
     "hardPinTip": "Vain MSO/MFO — kiinnittää päivän kiinteästi ja ohittaa riippuvuuslogiikan (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Ensisijainen ja toissijainen rajoite eivät saa rajata samaa puolta."
     },
     "hammock": "Riippumatto (johdettu kesto)",
+    "manuallyScheduled": "Manuaalisesti ajoitettu",
+    "manuallyScheduledHint": "Alku ja loppu pysyvät paikallaan: riippuvuudet, rajoitteet ja kalenteri eivät siirrä tätä tehtävää. Seuraajat laskevat silti näistä päivämääristä.",
     "hammockDerivedHint": "Johdettu kesto — väli alkua ohjaavan ja loppua ohjaavan riippuvuuden välillä (vain luku).",
     "startDriver": "Alkua ohjaava riippuvuus",
     "finishDriver": "Loppua ohjaava riippuvuus",
@@ -499,7 +510,6 @@
       "resource": "Resurssi",
       "add": "Kohdista resurssi",
       "remove": "Poista",
-      "unitsPerDay": "Kuorm./päivä",
       "units": "Kuormitusaste",
       "curve": "Käyrä",
       "amount": "Summa",
@@ -551,6 +561,13 @@
       "leveling": "tasaaminen",
       "unitDays": "työpäivää",
       "unitHours": "tuntia"
+    },
+    "elementLinks": {
+      "linked_one": "Linkitetty {{count}} rakennusosaan",
+      "linked_other": "Linkitetty {{count}} rakennusosaan",
+      "notFound_one": "{{count}} niistä ei löytynyt tästä tiedostosta",
+      "notFound_other": "{{count}} niistä ei löytynyt tästä tiedostosta",
+      "unchecked": "Rakennusosien linkkejä ei ole tarkistettu."
     }
   },
   "relations": {
@@ -675,6 +692,7 @@
     "sourceMissing": "lähdettä ei ladattu – tuo uudelleen päivittääksesi",
     "pickTaskFirst": "Valitse ensin yksi tehtävä, jotta ulkoinen riippuvuus voidaan lisätä.",
     "refreshedToast": "Päivitettyjä ankkureita: {{refreshed}}, vanhentuneita: {{missing}}",
+    "lastRibbonRefresh": "Viimeisin valintanauhan päivitys",
     "noSourcesToast": "Ei päivitettäviä ulkoisia lähteitä (tiedostopolku puuttuu).",
     "notAvailableWeb": "Lähdetiedostojen lukeminen onnistuu vain työpöytäsovelluksessa. Käytä manuaalista vararatkaisua.",
     "source": "Lähde",
@@ -756,5 +774,16 @@
     "successor": "Seuraaja siellä",
     "predecessor": "Edeltäjä siellä",
     "anchor": "käyttää päivämäärää {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Toteutunut alkamispäivä, syötetty edistymisenä",
+    "actualFinish": "Toteutunut valmistumispäivä, syötetty edistymisenä",
+    "constraint": "Rajoite tällä päivämäärällä: {{type}}, {{date}}",
+    "legend": "A = todellinen päivämäärä · * = rajoite"
+  },
+  "barDates": {
+    "range": "{{start}} – {{finish}}",
+    "from": "alkaen {{start}}",
+    "until": "{{finish}} asti"
   }
 }

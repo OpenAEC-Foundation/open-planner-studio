@@ -62,7 +62,7 @@ if (violations.length > 0) {
   console.log(`XX  verify-i18n-keys: ${violations.length} vertaalsleutel(s) met een cast — de typecheck controleert die niet:`);
   for (const v of violations) console.log(`   - ${v}`);
   console.log("    Geef de bron het sleuteltype (ParseKeys<'common'> uit i18next, of `as const satisfies …`)");
-  console.log('    en haal de cast weg; zie docs/recepten/i18n-sleutel.md. `as const` mag wel.');
+  console.log('    en haal de cast weg. `as const` mag wel.');
   process.exit(1);
 }
 console.log(`OK  verify-i18n-keys: ${calls} aanroepen van t(…)/tX(…), geen cast op een sleutel`);

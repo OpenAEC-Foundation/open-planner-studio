@@ -1,7 +1,7 @@
-import { plainWriteLiteralCalendarIds, writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
+import { writeIFCWithChoices, type WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { hasForeignContent, type IfcSource, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { spendPlanOnlyConfirmation, type PlanOnlyConfirmation, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
+import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
 import type { DocumentFileFormat } from './documentContractTypes';
 import { versionGuarded } from './versionGuard';
@@ -32,8 +32,8 @@ export function computeForDocument(compute: IfcOutputCompute | undefined, docume
 }
 
 async function writeIfcxOutput(input: WriteIFCInput): Promise<IfcOutput> {
-  const { writeIfcx } = await import('@/services/ifc/ifcx');
-  return { content: writeIfcx(input), literalCalendarIds: plainWriteLiteralCalendarIds(input) };
+  const { writeIfcxWithChoices } = await import('@/services/ifc/ifcx');
+  return writeIfcxWithChoices(input);
 }
 
 export async function computeIfcOutputHere(job: IfcSaveJob): Promise<IfcOutput> {
@@ -60,13 +60,15 @@ export function documentSaveCompute(
 }
 
 export function writtenFingerprint(
-  featureFlags: FeatureFlags, format: DocumentFileFormat, output: IfcOutput, written?: FileData,
+  document: { autoSaveToFile: boolean; knownTargetFingerprint: TargetFingerprint | null; ui: { featureFlags: FeatureFlags; autoSaveByDefault: boolean } },
+  format: DocumentFileFormat, output: IfcOutput, written?: FileData,
 ): WrittenFingerprint {
-  if (output.prepared || !versionGuarded(featureFlags, format)) return null;
+  const autoSave = document.knownTargetFingerprint?.autoSave || (document.autoSaveToFile && document.ui.autoSaveByDefault && format === 'ifc');
+  if (output.prepared || (!autoSave && !versionGuarded(document.ui.featureFlags, format))) return null;
   return () => {
     const data = written ?? output.bytes ?? output.content;
     const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-    const byteLength = bytes.byteLength, bom = bomMark(bytes);
+    const byteLength = bytes.byteLength, bom = { ...bomMark(bytes), ...(autoSave ? { autoSave: true as const } : {}) };
     const known = written === undefined || written === output.bytes ? output.sha256 : undefined;
     return known !== undefined ? { sha256: known, byteLength, origin: 'written', ...bom }
       : precomputeSha256(bytes).then((sha256): TargetFingerprint => ({ sha256, byteLength, origin: 'written', ...bom }));
@@ -113,7 +115,7 @@ export function encodedOnce(output: IfcOutput): IfcOutput {
 export function planOnlyQuestionApplies(
   state: Parameters<typeof ifcFullWriteBlocked>[0] & Pick<IFCSaveSource, 'ifcxReferences'>, reason: PlanOnlyReason,
 ): boolean {
-  if (reason === 'ifcxModelSaveAsIfc') return ifcxEnabled(state.ui.featureFlags) && !!state.ifcxReferences && !ifcSaveBlocked(state);
+  if (reason === 'ifcxModelSaveAsIfc') return !!state.ifcxReferences && !ifcSaveBlocked(state);
   if (reason === 'ifcxXerArchive' || !ifcForeignContentEnabled(state.ui.featureFlags)) return false;
   const missing = state.foreignSourceMark?.sourceMissing === true;
   if (reason === 'ifcxSaveAs') return missing || hasForeignContent(state.ifcSource);

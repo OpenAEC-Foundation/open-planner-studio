@@ -1,6 +1,6 @@
 import './domStub';
 import { DEFAULT_REPORT_SETTINGS, latestReportSettings, legacyPeriodPatch, loadReportSettings, patchReportSettings, periodChoicePatch } from '@/utils/reportSettings';
-import { computeLayoutReportRows, leavesOutsidePeriod, taskInPeriod, taskTreeRows, treeRowsInPeriod } from '@/engine/reports';
+import { computeLayoutReportRows, leavesOutsidePeriod, selectedReportRows, taskInPeriod, taskTreeRows, treeRowsInPeriod } from '@/engine/reports';
 import { computeViewRows, type ViewContext, type ViewRowOpts } from '@/engine/view/visibleRows';
 import { evaluate } from '@/engine/view/filterEval';
 import type { Resource, ResourceAssignment } from '@/types/resource';
@@ -25,6 +25,7 @@ const eq = (msg: string, got: unknown, want: unknown) => {
 
 function fakeDraw2D(on: (d: Draw2D) => Partial<Draw2D>): Draw2D {
   const d: Draw2D = {
+    drawImage() {},
     font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline,
     setLineDash() {}, fillRect() {}, strokeRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {},
     roundRect() {}, fillText() {},
@@ -111,6 +112,28 @@ const wees = task('w', 'Wees', '2026-03-20', '2026-03-20', { parentId: 'weg' });
 const leeg = task('x', 'Zonder datums', '', '', { parentId: undefined, time: {} as TaskTime });
 const tasks = [fase, a, b, c, m, wees, leeg];
 const period = { from: '2026-03-20', to: '2026-04-15' };
+{
+  const many = Array.from({ length: 10_000 }, (_, i) => task('extra-' + i, 'Buiten selectie ' + i, '2036-07-07', '2036-07-10'));
+  const project = task('project', 'Brug', '2026-03-02', '2036-07-10', { parentId: undefined, childIds: ['fase'] });
+  const large = [project, { ...fase, parentId: project.id, childIds: [...fase.childIds, ...many.map(row => row.id)] }, a, b, c, m, ...many];
+  const selected = selectedReportRows(large, [m.id, b.id, a.id, c.id, b.id, 'weg']);
+  const labels: string[] = [];
+  const report = renderReport(() => fakeDraw2D(() => ({
+    fillText(text) { labels.push(text); },
+  })), large, [], calendar, 'Selectie', { ...RENDER_BASE, rows: selected.rows, showTaskNames: true });
+  eq('10.000 extra taken: één licht fasepad, uitsluitend de vier gekozen taken in boomvolgorde',
+    labels.filter(label => ['Brug › Fase 1', a.name, b.name, c.name, m.name].includes(label)).slice(-5),
+    ['Brug › Fase 1', a.name, b.name, c.name, m.name]);
+  eq('geen herhaalde fase bij taaknamen boven balken', labels.filter(label => label === 'Brug › Fase 1').length, 1);
+  ok(!labels.some(label => /Buiten selectie|2036/.test(label)), 'ook de tijdas blijft bij de gekozen taken');
+  eq('geen pagina-einde tussen fase en eerste taak', report.breakOffsets?.length, 4);
+  eq('een gekozen fase drukt haar 10.004 kinderen niet vanzelf af',
+    buildPrintRows(large, selectedReportRows(large, [fase.id]).rows).map(row => row.task?.id ?? row.label), ['Brug', fase.id]);
+  const limited = selectedReportRows(large, [a.id, b.id, m.id], period);
+  eq('alleen de geselecteerde taken tellen mee voor de eigen periode',
+    [limited.outsidePeriod, buildPrintRows(large, limited.rows).map(row => row.task?.id ?? row.label)], [2, ['Brug › Fase 1', b.id]]);
+  eq('bij een lege selectie blijven er ook geen losse fasepaden staan', selectedReportRows(large, []).rows, []);
+}
 const shape = (rows: readonly ViewRow[]) => rows.map(r => (r.kind === 'group' ? `G${r.depth}:${r.label}(${r.count})`
   : r.kind === 'milestones' ? `M${r.depth}:${r.tasks.map(t => t.id).join('+')}` : `${r.depth}:${r.task.id}`));
 

@@ -1,5 +1,5 @@
 ---
-name: progress-update
+name: "progress-update"
 description: "Record Open Planner Studio progress via planner_* (status date, actual dates, % complete); for building use goed-plannen."
 ---
 

@@ -2,25 +2,29 @@ import { ifcObjectSeed } from '../ifcWriter';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { effHoursPerDay } from '@/utils/taskDuration';
+import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
+import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { writeFields } from './fieldTable';
 import { pathOfGlobalId } from './identityPath';
 import { intendedGlobalIds, type GlobalIdOfObject, type PlanningModel } from './identity';
 import { placesNeededForOrder } from './childOrder';
 import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_SHARED_FIELDS } from './fields/calendarFields';
-import { TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
+import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
+import { remainingIsDerived, TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
 import { unrecordedOf } from './recordedFields';
 import { SEQUENCE_FIELDS, SEQUENCE_SHARED_FIELDS, sharedLagOf } from './fields/sequenceFields';
 import { RESOURCE_FIELDS, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
 import { ASSIGNMENT_FIELDS, ASSIGNMENT_SHARED_FIELDS } from './fields/assignmentFields';
 import { BASELINE_FIELDS, BASELINE_SHARED_FIELDS } from './fields/baselineFields';
 import { ownSchemas } from './nodes';
+import { normalizeContact } from '@/utils/houseStyle';
+import { hasOwn } from '@/utils/guards';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
 import { taskWindow } from './dateProjection';
 import {
-  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, IFCX_DATA_VERSION, IFCX_VERSION,
-  MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
+  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, EXPLICIT_HOUR_TIME_PROFILE_VERSION, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
+  ASAP_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
 export interface IfcxHeader {
@@ -78,6 +82,28 @@ export function hourDurationIsDerived(task: Task, calendar: WorkCalendar): boole
   return task.time.durationUnit === 'hours' && task.time.durationMinutes !== undefined && effHoursPerDay(calendar) > 0;
 }
 
+function derivesDays(task: Task, calendar: WorkCalendar): boolean {
+  return hourDurationIsDerived(task, calendar) && task.time.scheduleDuration === hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
+}
+
+function derivesRemaining(task: Task): boolean {
+  return remainingIsDerived(task.time) && task.time.remainingTime === hourRemainingDays(task.time, task.time.remainingMinutes!);
+}
+
+interface HourTimes {
+  readonly derivesDays: boolean;
+  readonly derivesRemaining: boolean;
+  readonly explicit: boolean;
+}
+
+function hourTimesOf(task: Task, calendar: WorkCalendar): HourTimes {
+  const days = derivesDays(task, calendar);
+  const remaining = derivesRemaining(task);
+  const explicitDays = !days && hourDurationIsDerived(task, calendar) && task.time.scheduleDuration !== undefined;
+  const explicitRemaining = !remaining && remainingIsDerived(task.time) && task.time.remainingTime !== undefined;
+  return { derivesDays: days, derivesRemaining: remaining, explicit: explicitDays || explicitRemaining };
+}
+
 function pathsById<T extends { readonly id: string }>(items: readonly T[], pathOf: (item: T) => string): Map<string, string> {
   const out = new Map<string, string>();
   for (const item of items) if (!out.has(item.id)) out.set(item.id, pathOf(item));
@@ -104,6 +130,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     ...resourceCalendars.map(calendar => ({ calendar, isProjectCalendar: false, path: pathOf('cal', calendar.id) })),
   ];
   const canadianGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'CA');
+  const mexicanGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'MX');
+  const ifcTimePeriods = calendars.some(({ calendar }) => carriesIfcTimePeriods(calendar));
   const calendarPathById = new Map<string, string>();
   for (const node of calendars) if (!calendarPathById.has(node.calendar.id)) calendarPathById.set(node.calendar.id, node.path);
 
@@ -115,14 +143,25 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const resourcePathById = pathsById(resources, resource => pathOf('res', resource.id));
   const baselines = input.baselines ?? [];
   const baselineCosts = baselines.some(baseline => baseline.tasks.some(row => row.costCurve !== undefined));
+  const houseStyle = normalizeContact(project.contact) !== undefined || project.logo !== undefined;
+  const asapOption = project.schedulingOptions?.keepPlannedStartForAsap !== undefined;
   const baselinePathById = pathsById(baselines, baseline => pathOf('bl', baseline.id));
   const [comparedFirst, comparedSecond] = input.comparedBaselineIds ?? [null, null];
   const baselinePath = (id: string | null | undefined) => (id ? baselinePathById.get(id) : undefined);
 
   const data: IfcxEntry[] = [];
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
+  const contractWeeks = input.project.showContractWeeks !== undefined || input.project.contractStartDate !== undefined;
+  const hourTimes = input.tasks.map(task => hourTimesOf(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)));
+  const explicitHourTimes = hourTimes.some(times => times.explicit);
   const documentSource: DocumentWriteSource = {
-    formatVersion: baselineCosts ? BASELINE_COST_PROFILE_VERSION
+    formatVersion: explicitHourTimes ? EXPLICIT_HOUR_TIME_PROFILE_VERSION
+      : ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
+      : asapOption ? ASAP_PROFILE_VERSION
+      : mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
+      : contractWeeks ? CONTRACT_WEEK_PROFILE_VERSION
+      : houseStyle ? HOUSE_STYLE_PROFILE_VERSION
+      : baselineCosts ? BASELINE_COST_PROFILE_VERSION
       : hasModelReferences ? MODEL_PROFILE_VERSION
       : canadianGeneration ? CANADIAN_CALENDAR_PROFILE_VERSION : OPS_PROFILE_VERSION,
     project, projectPath, workplanPath, projectCalendarPath: calendars[0].path,
@@ -159,8 +198,9 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const place = places.get(task.id);
     const source: TaskWriteSource = {
       task, path: taskPaths[index], span: taskWindow(task),
-      derivesDays: hourDurationIsDerived(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)),
-      unrecorded: unrecordedOf(task, input.recordedFields?.[task.id]),
+      derivesDays: hourTimes[index].derivesDays,
+      derivesRemaining: hourTimes[index].derivesRemaining,
+      unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
       ...(parentPath !== undefined ? { parentPath } : {}),
       ...(calendarPath !== undefined ? { calendarPath } : {}),
       ...(place !== undefined ? { place } : {}),
@@ -226,7 +266,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: [],
-    schemas: ownSchemas(used, { canadianGeneration, baselineCosts }),
+    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption }),
     data,
   };
 }

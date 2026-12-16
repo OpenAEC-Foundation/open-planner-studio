@@ -8,7 +8,6 @@
     "from": "Od",
     "to": "Do",
     "days": "Dni",
-    "unitsPerDay": "Nakład (jedn./dzień)",
     "hoursPerDayCol": "Godz./dzień",
     "actual": "Wykonane (h)",
     "hoursTotal": "Godziny",
@@ -62,7 +61,6 @@
       "assignmentId": "Identyfikator przydziału",
       "assignmentResourceId": "Identyfikator zasobu przydziału",
       "assignmentTaskId": "Identyfikator zadania przydziału",
-      "assignmentUnits": "Jednostki przydziału dziennie",
       "calendar": "Kalendarz",
       "childIds": "Identyfikatory zadań podrzędnych",
       "color": "Kolor",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Koniec okna pracy",
       "workWindowStart": "Początek okna pracy",
       "workRule": "Typ zadania",
-      "assignmentPlannedUnits": "Planowane jednostki dziennie",
+      "assignmentPlannedUnits": "Planowane jednostki",
       "assignmentPlannedWork": "Praca planowana (godziny)",
       "assignmentActualWork": "Praca rzeczywista (godziny)",
       "assignmentRemainingWork": "Praca pozostała (godziny)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Wybrany kalendarz nie istnieje.",
       "calendarHours": "Kalendarz tego zadania nie ma godzin pracy na dzień.",
       "durationConversionNotExact": "Ten czas trwania nie da się dokładnie przeliczyć na drugą jednostkę w tym kalendarzu.",
+      "durationConversionNeedsCalculation": "Najpierw oblicz harmonogram (F5): przeliczenie zależy od tego, gdzie znajduje się zadanie.",
       "fixedWorkIsHours": "Zadanie ze stałą pracą zawsze używa miary w godzinach.",
       "milestoneRequired": "To pole dotyczy tylko kamieni milowych.",
       "milestoneUnavailable": "Zadanie sumaryczne z podzadaniami nie może stać się kamieniem milowym.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Ustaw typ ograniczenia, zanim wprowadzisz datę ograniczenia.",
       "constraintHardUnavailable": "Twarde ograniczenie wymaga typu ograniczenia z datą.",
       "hammockUnavailable": "To zadanie nie może stać się zadaniem hamakowym.",
+      "manualSchedulingSummary": "Zadanie sumaryczne podąża za swoimi podzadaniami i nie może być planowane ręcznie. Ustaw podległe zadania jako planowane ręcznie.",
+      "manualSchedulingHammock": "Hamak podąża za swoimi relacjami i nie może być planowany ręcznie.",
       "activityCode": "Wybierz wartość z tego kodu czynności.",
       "activityCodeAmbiguous": "Ta wartość kodu czynności występuje więcej niż raz. Wybierz ją z listy.",
       "activityCodeTypeNotFound": "Ten kod czynności już nie istnieje.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Ten zasób jest już przypisany do zadania.",
       "assignmentDuplicateId": "To przypisanie występuje więcej niż raz.",
       "assignmentIdentity": "To przypisanie należy do innego zasobu.",
-      "assignmentUnits": "Wprowadź jednostki na dzień jako liczbę większą od 0.",
+      "assignmentUnits": "Wprowadź jednostki jako liczbę większą od 0.",
       "assignmentWork": "Wpisz pozostałą pracę w godzinach jako liczbę większą od 0 (nazwa: godziny; …).",
       "assignmentCurve": "Wybierz znaną krzywą obciążenia.",
       "assignmentCostResource": "Zasób kosztowy ma tylko kwotę: bez jednostek, krzywej ani pracy.",
@@ -269,6 +270,12 @@
       "pin": "Przypnij",
       "unpin": "Odepnij",
       "autoFit": "Dopasuj automatycznie",
+      "sortColumn": "Sortuj według {{column}} (Shift+kliknięcie dodaje poziom)",
+      "sortAscending": "Sortuj rosnąco",
+      "sortDescending": "Sortuj malejąco",
+      "clearSort": "Wyczyść sortowanie tej kolumny",
+      "sortRankAscending": "Poziom sortowania {{level}}, rosnąco",
+      "sortRankDescending": "Poziom sortowania {{level}}, malejąco",
       "search": "Szukaj",
       "searchResults": "Wyniki wyszukiwania",
       "noResults": "Brak wyników"
@@ -349,6 +356,7 @@
     "hours": "Godziny",
     "invalid": "Wprowadź liczbę dni lub godzin, na przykład 2,5d albo 12h.",
     "conversionNotExact": "{{value}} nie da się przeliczyć na drugą jednostkę w tym kalendarzu. Jednostka się nie zmieniła.",
+    "calculateFirst": "Najpierw oblicz harmonogram (F5): przeliczenie zależy od tego, gdzie znajduje się zadanie.",
     "unitInfo": "Wybrana jednostka należy do tego zadania. Dni liczą dni robocze, a godziny liczą godziny pracy w kalendarzu. Inny kalendarz nie zmienia jednostki ani wpisanego czasu, ale może zmienić datę zakończenia."
   },
   "dialog": {
@@ -421,6 +429,7 @@
     "scheduleStartHint": "Zaplanowana data zakotwiczenia — obliczony początek wynika z logiki harmonogramowania.",
     "duration": "Czas trwania (dni)",
     "constraint": "Ograniczenie",
+    "summaryConstraintWarning": "Ograniczenia i terminy ostateczne zadania sumarycznego nie są uwzględniane w obliczeniach. Sprawdź daty fazy i zaplanuj ręcznie.",
     "constraintDate": "Data ograniczenia",
     "hardPin": "Obowiązkowe (twarde przypięcie)",
     "hardPinTip": "Tylko dla MSO/MFO — sztywno przypina datę i nadpisuje logikę relacji (P6 Mandatory).",
@@ -436,6 +445,8 @@
       "secondary-same-side": "Ograniczenie podstawowe i drugorzędne nie mogą ograniczać tej samej strony."
     },
     "hammock": "Hamak (czas trwania pochodny)",
+    "manuallyScheduled": "Planowane ręcznie",
+    "manuallyScheduledHint": "Początek i zakończenie pozostają bez zmian: relacje, ograniczenia i kalendarz nie przesuwają tego zadania. Następniki nadal liczą od tych dat.",
     "hammockDerivedHint": "Czas trwania pochodny — odstęp między driverem początku i końca (tylko do odczytu).",
     "startDriver": "Driver początku",
     "finishDriver": "Driver końca",
@@ -519,7 +530,6 @@
       "resource": "Zasób",
       "add": "Przydziel zasób",
       "remove": "Usuń",
-      "unitsPerDay": "Jedn./dzień",
       "units": "Jednostki",
       "curve": "Krzywa",
       "amount": "Kwota",
@@ -571,6 +581,17 @@
       "leveling": "bilansowanie",
       "unitDays": "dni robocze",
       "unitHours": "godziny"
+    },
+    "elementLinks": {
+      "linked_one": "Powiązano z {{count}} elementem budowlanym",
+      "linked_few": "Powiązano z {{count}} elementami budowlanymi",
+      "linked_many": "Powiązano z {{count}} elementami budowlanymi",
+      "linked_other": "Powiązano z {{count}} elementu budowlanego",
+      "notFound_one": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_few": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_many": "{{count}} z nich nie znaleziono w tym pliku",
+      "notFound_other": "{{count}} z nich nie znaleziono w tym pliku",
+      "unchecked": "Powiązania z elementami budowlanymi nie zostały sprawdzone."
     }
   },
   "relations": {
@@ -695,6 +716,7 @@
     "sourceMissing": "źródło niewczytane — zaimportuj ponownie, aby odświeżyć",
     "pickTaskFirst": "Zaznacz jedno zadanie, aby dodać łącze zewnętrzne.",
     "refreshedToast": "Odświeżono kotwic: {{refreshed}}, nieaktualnych: {{missing}}",
+    "lastRibbonRefresh": "Ostatnie odświeżenie przez wstążkę",
     "noSourcesToast": "Brak źródeł zewnętrznych do odświeżenia (brak ścieżki pliku).",
     "notAvailableWeb": "Odczyt plików źródłowych jest możliwy tylko w aplikacji desktopowej; użyj ręcznego rozwiązania zastępczego.",
     "source": "Źródło",
@@ -802,5 +824,16 @@
     "successor": "Następnik tam",
     "predecessor": "Poprzednik tam",
     "anchor": "używa {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Rzeczywiste rozpoczęcie, wprowadzone jako postęp",
+    "actualFinish": "Rzeczywiste zakończenie, wprowadzone jako postęp",
+    "constraint": "Ograniczenie na tej dacie: {{type}}, {{date}}",
+    "legend": "A = rzeczywista data · * = ograniczenie"
+  },
+  "barDates": {
+    "range": "{{start}} do {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

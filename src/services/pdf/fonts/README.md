@@ -15,8 +15,7 @@ UI-font-pakket (CSS/woff2 voor de schermweergave — geen bron voor deze TTF's, 
 
 **Waarvoor**: PDF-embedding via `pdf-lib` + `fontkit` 3 (`fontkit.ts`, `fontLoader.ts`; tot #1050 `@pdf-lib/fontkit`), zodat de
 Gantt-/mijlpalen-/variance-export vectorgrafisch en met selecteerbare tekst kan renderen in
-plaats van als ingebedde raster-afbeelding. Zie `docs/superpowers/specs/2026-07-22-vector-pdf-export-design.md`
-voor het volledige ontwerp en `docs/CHANGELOG.md` voor het gebruikersgerichte resultaat.
+plaats van als ingebedde raster-afbeelding. Zie `docs/CHANGELOG.md` voor het gebruikersgerichte resultaat.
 
 **Licentie**: Inter is vrijgegeven onder de SIL Open Font License, versie 1.1. De volledige
 licentietekst — inclusief de verplichte copyright-regel van The Inter Project Authors — staat

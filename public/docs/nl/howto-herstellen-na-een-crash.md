@@ -23,6 +23,8 @@ Het vraagteken rechtsboven in het venster opent dit artikel zonder dat je iets k
 
 **Op de desktop houdt een hersteld project zijn bestand, in de browser niet.** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand, met de herstelde stand. In de browser is een hersteld project niet meer aan zijn bestand gekoppeld: *Opslaan* vraagt waar het bestand moet komen. Ook de schakelaar *Automatisch opslaan* is dan grijs tot je het project één keer hebt opgeslagen.
 
+**Een herstelde kopie van een project met een gebouwmodel vraagt waar ze moet komen.** Heb je een project met een gebouwmodel gedupliceerd en daarna het origineel opgeslagen terwijl de kopie openstond, dan bewaart de app het gebouwmodel van de kopie apart. Herstelt de kopie na een crash met dat bewaarde model, dan is ze op de desktop niet aan een bestand gekoppeld: *Opslaan* vraagt waar het bestand moet komen. Zo overschrijft de kopie het bijgewerkte origineel niet.
+
 **Een project in de weergave *Datums zoals opgeslagen* blijft in die weergave.** Zie [Datums zoals opgeslagen](docs://uitleg-datums-zoals-opgeslagen).
 
 **Op de desktop verschijnt het venster niet na elke start.** De herstelkopieën staan in de datamap van de app, als IFC-bestanden met een naam die met *recovery* begint. Sluit je de app op de gewone manier af, dan ruimt ze haar eigen kopieën op. Het venster verschijnt dus na een onverwacht einde, na een herstart voor een app-update, of als je het herstel bij een vorige start had uitgesteld.

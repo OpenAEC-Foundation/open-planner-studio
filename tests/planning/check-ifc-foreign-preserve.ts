@@ -51,6 +51,9 @@ import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { decodeStepText } from '@/services/ifc/stepText';
 import { projectInfoPatch } from '@/state/projectInfoPatch';
 import { checkVoltooid } from './checkKit';
+import { TINY_PNG } from './houseStyleFixture';
+import { logoFromStored } from '@/utils/houseStyle';
+import type { Project } from '@/types/project';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reseed = installDeterminism();
@@ -168,8 +171,6 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
 /** Eigen bestanden die ook met (b) weigeren (`niet-gedragen`), met het geval. Elk ander eigen bestand haalt zonder
  *  wijziging de hele ronde (`roundTrip`). */
 const OWN_REFUSED: Readonly<Record<string, RegExp>> = {
-  // Een lege notitielijst (`'[]'`): de writer schrijft dan geen `OPS_TaskNotes` (knownbug 1101; OPS schreef die nooit).
-  // Een stuk zonder tegenhanger is geen slot; (b) zet het niet terug.
   'council/r7sol-vreemd-lid-bij-notitie.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
   'council/r7sol-vreemd-lid-bij-toewijzing.ifc': /^IFCPROPERTYSINGLEVALUE #9110 \(Notes\): ontbreekt in de uitvoer/,
 };
@@ -357,9 +358,6 @@ const secondSchedule = enc.encode(withLines(baseText, SECOND_SCHEDULE));
 // met één IfcProject. Met de proeven van Sol (een massa-eenheid erbij) en Terra (millimeter in plaats van meter), en die
 // van wrakko: een model van een ander programma onder dat project, zoals Bonsai het schrijft.
 const OLD_OWN = 'tests/planning/fixtures/oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc';
-// v2026.7.2 schreef resources met 9 argumenten, en de writer schrijft er 11. Van fixronde 2 tot en met 6 weigerde het
-// bestand daarom zonder wijziging (`niet-gedragen`, knownbug 1024). Sinds fixronde 7 (BLOKKEERT 2) kent `alignment` die oude
-// lay-out: de eerste acht argumenten staan op hun plek, PredefinedType op 10. Nu de hele ronde, ook de tweede.
 await roundTrip('v2026.7.2 zoals opgeslagen', read(OLD_OWN));
 // Voor de proeven hieronder: de resources in de lay-out van nu (LongDescription, Usage, BaseCosts en BaseQuantity leeg),
 // daarna `settle`.
@@ -582,14 +580,18 @@ await expectDeletion('taak wissen met een wand eraan', enc.encode(r4), (d) => {
   await expectRefusal('een vreemd stuk wijst naar een eigen relatie', src, 'verwijzing-naar-p');
   await expectRefusal('een vreemd stuk wijst naar een eigen relatie: de GlobalId (besluit 1)', src, 'niet-gedragen', undefined, /^IFCRELNESTS #58, argument 0: /);
 }
-// Een vreemde relatie naar een eigen pset: de pset wordt C en blijft byte-gelijk staan, maar de writer schrijft er een
-// eigen pset naast met een nieuwe GlobalId. Besluit 1 staat dat alleen toe bij een P-stuk waar niets van buiten naar
-// wijst, dus de merge weigert (tot fixronde 2 schreef deze proef, omdat `settle` de GlobalId gelijk maakte aan die van de
-// writer in de proefopstelling). Sinds fixronde 4 is die pset geen kopie van #65 meer (een kopie alleen in de keten van de
-// owner history, plek 28): de eigen relatie #66 wijst in de uitvoer naar een andere pset.
-await expectRefusal('een vreemde relatie naar een eigen pset (de pset wordt C)',
-  enc.encode(withLines(baseText, ["#907=IFCRELDEFINESBYPROPERTIES('0verwijzingNaarPset000',#903,$,$,(#904),#65);"])),
-  'niet-gedragen', undefined, /^IFCRELDEFINESBYPROPERTIES #66, argument 5: #65 → #\d+$/);
+{
+  const rel = "#907=IFCRELDEFINESBYPROPERTIES('0verwijzingNaarPset000',#903,$,$,(#904),#65);";
+  const src = enc.encode(withLines(baseText, [rel]));
+  const pset = text(src).split('\n').find(l => l.startsWith('#65='))!;
+  const r = await roundTrip('een vreemde relatie naar een eigen pset', src, (d) => { d.project.name = 'Andere projectnaam'; });
+  if (r) {
+    const out = text(r.out).split('\n');
+    eq('een vreemde relatie naar een eigen pset: de vreemde relatie staat er precies één keer', out.filter(l => l === rel).length, 1);
+    eq('een vreemde relatie naar een eigen pset: de pset houdt #65 en haar GlobalId', out.filter(l => l.startsWith(pset.slice(0, pset.indexOf(',')))).length, 1);
+    eq('een vreemde relatie naar een eigen pset: heropend met de nieuwe naam', r.reread.project.name, 'Andere projectnaam');
+  }
+}
 await expectRelease('een taak uit het tweede schema verplaatsen', secondSchedule, (d) => {
   const first = d.tasks.find(t => t.name === 'Externe bronactiviteit')!;
   const second = d.tasks.find(t => t.name === 'Taak van het tweede schema')!;
@@ -650,9 +652,25 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
   const src = enc.encode(withLines(replaceLine(replaceLine(showcaseApp, '#1588=',
     "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"), '#1589=',
   "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);"), ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);"]));
-  await expectRefusal('een vreemd lid in een pset met twee eigenaren, en een veld met zijn naam', src, 'vreemd-lid', (d) => {
+  await expectRefusal('een vreemd lid in een pset met twee eigenaren, en een veld met zijn naam', src, 'gemengde-relatie', (d) => {
     d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1c', name: 'VendorVeld' }];
-  }, /met 2 eigenaren/);
+  }, /^IFCRELDEFINESBYPROPERTIES #1589: de pset OPS_CustomFields van IFCTASK #58 veranderde/);
+  const twoRels = enc.encode(withLines(replaceLine(showcaseApp, '#1588=',
+    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"),
+  ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);", "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"]));
+  await expectRelease('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de projectnaam wijzigen', twoRels, (d) => {
+    d.project.name = 'Andere projectnaam';
+  }, [], (out) => {
+    ok('tweede relatie: de pset houdt haar vreemde lid', /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',[^\n]*#9002\)\);/.test(text(out)));
+    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes("\n#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"));
+  });
+  await expectRefusal('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de waarde van de eerste taak wijzigen', twoRels, 'gemengde-relatie', (d) => {
+    const task = d.tasks.find(t => t.name === 'Obtain building permit')!;
+    task.customFields = Object.fromEntries(Object.keys(task.customFields ?? {}).map(k => [k, 'nieuw']));
+  }, /#9004: de pset OPS_CustomFields van IFCTASK #60 veranderde/);
+  await expectRefusal('een vreemd lid in een pset met twee eigen relaties, en een veld met zijn naam', twoRels, 'uitvoer-controle', (d) => {
+    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
+  }, /#9002 vervalt, maar geen verwijderd stuk laat het vervallen/);
 }
 {
   // De laatste notitie van de taak met een vreemd lid in OPS_TaskNotes wissen: de writer schrijft die pset dan niet, en
@@ -802,7 +820,13 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     const { store, snapshot } = await openInStore(bytes, `${file}.ifc`);
     const source = store.getState().ifcSource;
     if (!source?.foreign) { ok(`${file}: bron met vreemd deel`, false); break; }
-    const wanted = { author: `Auteur ronde ${round}`, company: `Bedrijf ronde ${round}` };
+    const wanted = {
+      author: `Auteur ronde ${round}`, company: `Bedrijf ronde ${round}`,
+      contact: round === 1
+        ? { addressLines: ['Straat 1', 'Gebouw B'], postalCode: '2611 AB', town: 'Delft', country: 'NL', phone: '+31 15 123', email: 'plan@example.nl' }
+        : { addressLines: ['Weg 2'], town: 'Gouda', website: 'https://example.nl' },
+      logo: round === 1 ? logoFromStored('image/png', TINY_PNG) : undefined,
+    };
     const patch = projectInfoPatch(store.getState().project, { ...store.getState().project, ...wanted });
     ok(`${file}, ronde ${round}: Projectgegevens past de wijziging toe`, store.getState().applyProjectInfo(patch, undefined).changed);
     eq(`${file}, ronde ${round}: Projectgegevens wijzigt beide velden`,
@@ -817,6 +841,8 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
     const reopened = await openForeign(bytes, `${file}.ifc`);
     eq(`${file}, ronde ${round}: auteur en bedrijf na heropenen`,
       [reopened.project.author, reopened.project.company], [wanted.author, wanted.company]);
+    eq(`${file}, ronde ${round}: contactgegevens en logo na heropenen`,
+      [reopened.project.contact, reopened.project.logo?.data], [wanted.contact, wanted.logo?.data]);
     eq(`${file}, ronde ${round}: alle vreemde stukken blijven gelijk`, mergeProblems(original, bytes), []);
     const after = scanStep(bytes);
     const byId = new Map(Array.from({ length: after.count }, (_, i) => [after.id(i), i]));
@@ -826,6 +852,42 @@ for (const file of ['fix1-leeg-live', 'fix1-leeg-live-bl', 'r4-k2', 'r4-k3', 'r5
         && sameBytes(original.subarray(index.start(i), index.end(i)), bytes.subarray(after.start(j), after.end(j))));
     }
     console.log(`BEWIJS auteur-bedrijf ${file} ronde ${round}: heropend, auteur=${reopened.project.author}, bedrijf=${reopened.project.company}, C-keten=${shared.length}`);
+  }
+}
+
+{
+  const file = 'r4-k2';
+  const editContact = async (bytes: Uint8Array, contact: Project['contact']) => {
+    const { store, snapshot } = await openInStore(bytes, `${file}.ifc`);
+    const source = store.getState().ifcSource;
+    const patch = projectInfoPatch(store.getState().project, { ...store.getState().project, contact });
+    ok(`${file}: contact ${contact?.town} toegepast`, !!source?.foreign && store.getState().applyProjectInfo(patch, undefined).changed);
+    return source ? tryMerge(snapshot(store), source) : undefined;
+  };
+  const first = await editContact(read(`tests/fixtures/ifc-foreign/council/${file}.ifc`), { addressLines: ['Straat 1'], town: 'Delft', postalCode: '2611 AB' });
+  if (!first?.ok) ok(`${file}: contact Delft schrijft`, false);
+  else {
+    const boxed = text(first.bytes).replace(/(=IFCPOSTALADDRESS\(\.OFFICE\.,\$,\$,\$,\([^)]*\)),\$,('Delft'),\$,/, "$1,'Postbus 12',$2,'Zuid-Holland',");
+    ok(`${file}: postbus en regio staan in de bron`, boxed.includes("'Postbus 12','Delft','Zuid-Holland'"));
+    const kept = await editContact(enc.encode(boxed), { addressLines: ['Straat 1'], town: 'Gouda', postalCode: '2611 AB' });
+    if (!kept?.ok) ok(`${file}: alleen de plaats wijzigen schrijft (${kept?.ok === false ? kept.kinds.join(', ') : 'geen bron'})`, false);
+    else {
+      ok(`${file}: postbus en regio blijven staan als alleen de plaats verandert`, text(kept.bytes).includes("'Postbus 12','Gouda','Zuid-Holland'"));
+      eq(`${file}: de nieuwe plaats na heropenen`, (await openForeign(kept.bytes, `${file}.ifc`)).project.contact?.town, 'Gouda');
+    }
+  }
+  const townOnly = await editContact(read(`tests/fixtures/ifc-foreign/council/${file}.ifc`), { town: 'Delft' });
+  if (!townOnly?.ok) ok(`${file}: alleen de plaats Delft schrijft`, false);
+  else {
+    const boxed = text(townOnly.bytes).replace(/(=IFCPOSTALADDRESS\(\.OFFICE\.,\$,\$,\$,\$),\$,('Delft'),\$,/, "$1,'Postbus 12',$2,'Zuid-Holland',");
+    ok(`${file}: postbus en regio staan naast alleen een plaats`, boxed.includes("'Postbus 12','Delft','Zuid-Holland'"));
+    const cleared = await editContact(enc.encode(boxed), undefined);
+    if (!cleared?.ok) ok(`${file}: de plaats wissen schrijft (${cleared?.ok === false ? cleared.kinds.join(', ') : 'geen bron'})`, false);
+    else {
+      ok(`${file}: postbus en regio blijven staan als de plaats gewist is`,
+        /=IFCPOSTALADDRESS\(\.OFFICE\.,\$,\$,\$,\$,'Postbus 12',\$,'Zuid-Holland',\$,\$\);/.test(text(cleared.bytes)));
+      eq(`${file}: geen plaats na heropenen`, (await openForeign(cleared.bytes, `${file}.ifc`)).project.contact?.town, undefined);
+    }
   }
 }
 
@@ -995,9 +1057,6 @@ const COUNTER: readonly { label: string; bytes: Uint8Array; detail: RegExp; only
     bytes: enc.encode(replaceIn(eigen, TASK_51, TASK_51.replace("'2.1',$,$,$,", "'2.1',$,'ON HOLD',$,"))) },
   { label: 'B1 (Terra): IfcTaskTime.DurationType', keep: /IFCTASKTIME\('Set up site Time',\.PREDICTED\.,\$,\.NOTDEFINED\.,/, detail: /^IFCTASKTIME #50, argument 3: \.NOTDEFINED\. → \.WORKTIME\./, only: /^IFCTASKTIME #50\b/,
     bytes: enc.encode(replaceIn(eigen, TIME_50, TIME_50.replace('.WORKTIME.', '.NOTDEFINED.'))) },
-  // Een duur met dagen vóór T: sinds #871 leest de lezer de dagen mee (knownbug 1027 opgelost; in fixronde 4 en 5 weigerde
-  // de merge haar als `duur-deels-gelezen`). Maar een duur met een tijddeel maakt de kalender van dit bestand een
-  // uurkalender, en `OPS_Calendar` wordt dan anders: `niet-gedragen`, zoals bij `PT12H` (fixronde 5b).
   { label: 'B1 (Terra): IfcTaskTime.ScheduleDuration P2DT12H', detail: /^IFCPROPERTYSET #40 \(OPS_Calendar\), argument 4: \(#39\) → /,
     only: /^IFC(TASKTIME #50|PROPERTYSET #40|PROPERTYSINGLEVALUE #39)\b/,
     bytes: enc.encode(replaceIn(eigen, TIME_50, TIME_50.replace("'P0Y0M2D'", "'P2DT12H'"))) },
@@ -1048,9 +1107,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   if (r) ok("bewerking: Status: taak #51 krijgt 'STARTED'", lineOf(r.out, '51').includes("'2.1',$,'STARTED',"));
 }
 {
-  // Kalendertijd: na openen via de app heeft de taak tijdstippen die op kalendertijd niet op een daggrens vallen; de writer
-  // schrijft de kalender dan letterlijk, met elke datum erop in de vorm van de writer (#886, besluit van Trias over de vroegere
-  // knownbug 1102). De merge schrijft, en herlezen geeft de planning die de planner zag (`roundTrip`).
   const r = await roundTrip('bewerking: DurationType', enc.encode(eigen), (d) => { taskNamed(d, 'Set up site').time.durationType = 'ELAPSEDTIME'; });
   if (r) ok('bewerking: DurationType: kalendertijd in de uitvoer', /IFCTASKTIME\('Set up site Time',\.PREDICTED\.,\$,\.ELAPSEDTIME\.,/.test(text(r.out)));
 }
@@ -1424,10 +1480,6 @@ if (setupEigen) {
     ['IFCTASKTIME #46, argument 1 na de bewerking: .PREDICTED. → .MEASURED.']);
   // Fixronde 4, plek 4: O1 toetst ook zonder bewerking (een veld dat `changedScopes` niet ziet).
   eq('O1: ook zonder bewerking', run(withArg(task51, 3, "'Weg'"), () => {}), [`IFCTASK #51, argument 3 na de bewerking: $ → 'Weg'`]);
-  // Plek 1 en 2 (fixronde 4 en 5). Tot #872 toetste `check-ifc-foreign-strikt.ts` dit met knownbug 1026 als bron van het
-  // verlies; die is opgelost, dus de proef bouwt het verlies hier zelf: een andere eindtijd van taak #51 (07:00 in plaats van
-  // de bron). De projectnaam verklaart die niet (plek 1), en een deel van `time` waar de writer geen slot uit schrijft ook
-  // niet (plek 2, `TASKTIME_SLOT_FIELDS`). De tegenproef: wijzigt de planner de eindtijd zelf, dan is er geen melding.
   const finish51 = withArg(time51, 6, "'2099-01-01T07:00:00'");
   const finishFound = /^IFCTASKTIME #50, argument 6 na de bewerking: '\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d' → '2099-01-01T07:00:00'$/;
   const time51Task = (d: Domain) => d.tasks.find(t => t.name === task51.args[2].slice(1, -1))!;
@@ -1512,12 +1564,6 @@ if (setupEigen) {
   ok(`plek 34: een nieuwe registerpset heeft geen melding "nieuwe pset" (${ownPset.slice(0, 1).join('')})`, !ownPset.some(f => /nieuwe pset/.test(f)));
 }
 {
-  // Knownbug 1026, opgelost met #872 (4a8f76d9f). Gevonden met O1 en de telling: de writer koos per kalender ankerdatums of
-  // `LiteralTimes` op grond van alle taken. Wiste de planner de enige taak die `LiteralTimes` nodig had ('1. Preparation'),
-  // dan schreef hij de eindtijden van de andere taken als 07:00 in plaats van 16:00, en de werkweek anders. Die taken
-  // veranderden niet, dus de merge weigerde (`niet-gedragen`). Sinds #872 blijft een kalender die bij het openen letterlijk
-  // was ook letterlijk (`ifcLiteralCalendarIds`). Regressietest: het wissen schrijft, `LiteralTimes` blijft staan, en de
-  // taaktijden van de 51 taken die blijven en de werkweek zijn byte-gelijk aan de bron, op de `#id`'s na.
   const bytes = await settle(read('tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'));
   const opened = await openForeign(bytes);
   const edit = plannerEdits(opened, 40).find(e => e.label === 'task-mvp6ekzlhuk71306 wissen');
@@ -1883,6 +1929,53 @@ await opgelosteWeigering('1586 taaktypedefinitie hernoemen (alleen domeininvoer)
   await blijvendeWeigering('1588 ongebruikte brondefinitie bij alleen projectbeschrijving', unusedBytes, d => storeEdit(d, s => {
     s.setProject({ description: 'Alleen de projectbeschrijving is gewijzigd' });
   }));
+}
+
+{
+  const rename = (d: Domain) => { d.project.name = 'Eigen projectnaam'; };
+  const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
+  const council = text(read('tests/fixtures/ifc-foreign/council/r8sol-zonder-lege-notitie-pset.ifc'));
+  const ownRel = "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);";
+  const sharedRel = "#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13,#52),#559);";
+  const shapes: [string, string, readonly string[]][] = [
+    ['OPS_ProjectSettings aan een taak', council, [
+      "#90001=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCLABEL('Taaknaam'),$);",
+      "#90002=IFCPROPERTYSET('0Taak0naam0000000000000',#6,'OPS_ProjectSettings',$,(#90001));",
+      "#90003=IFCRELDEFINESBYPROPERTIES('0Taak0rel00000000000000',#6,$,$,(#52),#90002);"]],
+    ['eigen OPS_ProjectSettings ook aan een taak', council, ["#90003=IFCRELDEFINESBYPROPERTIES('0Ook0taak0rel00000000000',#6,$,$,(#52),#559);"]],
+    ['eigen OPS_Project ook aan een taak', council, ["#90003=IFCRELDEFINESBYPROPERTIES('0Ook0taak0rel00000000000',#6,$,$,(#52),#15);"]],
+    ['nieuwe relatie project en taak naar OPS_ProjectSettings', council, [
+      "#90001=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCLABEL('Gedeeld'),$);",
+      "#90002=IFCPROPERTYSET('0Gedeeld0instel000000000',#6,'OPS_ProjectSettings',$,(#90001));",
+      "#90003=IFCRELDEFINESBYPROPERTIES('0Gedeeld0rel000000000000',#6,$,$,(#13,#52),#90002);"]],
+    ['eigen relatie project en taak', council.replace(ownRel, sharedRel), [sharedRel]],
+    ['tweede OPS_Project aan het project', council, [
+      "#90001=IFCPROPERTYSINGLEVALUE('TimeModel',$,IFCLABEL('MINUTES-1'),$);",
+      "#90002=IFCPROPERTYSET('0Tweede0project000000000',#6,'OPS_Project',$,(#90001));",
+      "#90003=IFCRELDEFINESBYPROPERTIES('0Tweede0rel0000000000000',#6,$,$,(#13),#90002);"]],
+    ['tweede OPS_ProjectSettings aan het project', council, [
+      "#90001=IFCPROPERTYSINGLEVALUE('ProjectName',$,IFCLABEL('Tweede naam'),$);",
+      "#90002=IFCPROPERTYSET('0Tweede0instel0000000000',#6,'OPS_ProjectSettings',$,(#90001));",
+      "#90003=IFCRELDEFINESBYPROPERTIES('0Tweede0rel0000000000000',#6,$,$,(#13),#90002);"]],
+    ['OPS_Baselines aan een taak', eigen, [
+      "#90001=IFCPROPERTYSINGLEVALUE('ActiveBaselineId',$,IFCTEXT('vreemd'),$);",
+      "#90002=IFCPROPERTYSET('0Taak0baselines000000000',#6,'OPS_Baselines',$,(#90001));",
+      "#90003=IFCRELDEFINESBYPROPERTIES('0Taak0baselinesrel000000',#6,$,$,(#47),#90002);"]],
+    ['eigen OPS_Baselines ook aan een taak', eigen, ["#90003=IFCRELDEFINESBYPROPERTIES('0Ook0taak0baselines00000',#6,$,$,(#47),#322);"]],
+    ['tweede OPS_Baselines aan het schema', eigen, [
+      "#90001=IFCPROPERTYSINGLEVALUE('ActiveBaselineId',$,IFCTEXT('vreemd'),$);",
+      "#90002=IFCPROPERTYSET('0Tweede0baselines0000000',#6,'OPS_Baselines',$,(#90001));",
+      "#90003=IFCRELDEFINESBYPROPERTIES('0Tweede0baselinesrel0000',#6,$,$,(#43),#90002);"]],
+  ];
+  for (const [label, base, kept] of shapes) {
+    const src = enc.encode(kept[0] === sharedRel ? base : atEnd(base, kept));
+    const r = await roundTrip(`anders gerelateerde registerpset: ${label}`, src, rename);
+    if (!r) continue;
+    const out = text(r.out).split('\n');
+    eq(`anders gerelateerde registerpset: ${label}: elke regel van een ander precies één keer`, kept.filter(l => out.filter(x => x === l).length !== 1), []);
+    eq(`anders gerelateerde registerpset: ${label}: heropend met de nieuwe naam`, r.reread.project.name, 'Eigen projectnaam');
+    eq(`anders gerelateerde registerpset: ${label}: de baselines van de lezer`, [r.reread.activeBaselineId, r.reread.baselines?.length], [r.opened.activeBaselineId, r.opened.baselines?.length]);
+  }
 }
 
 if (diffs.length > 0) {

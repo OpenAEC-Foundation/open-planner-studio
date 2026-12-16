@@ -57,6 +57,15 @@ function equalRange(source: Uint8Array, start: number, end: number, candidate: U
   return true;
 }
 
+export function orderedRewrites(length: number, rewrites: readonly StepByteRewrite[]): boolean {
+  let from = 0;
+  for (const { start, end } of rewrites) {
+    if (start < from || end <= start || end > length) return false;
+    from = end;
+  }
+  return true;
+}
+
 export function preservesTaskNameRanges(source: Uint8Array, candidate: Uint8Array, rewrites: readonly StepByteRewrite[]): boolean {
   let from = 0, to = 0;
   for (const { start, end, bytes } of rewrites) {

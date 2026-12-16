@@ -1071,20 +1071,20 @@ for (const size of [1000, 5000]) {
   ]);
   const after = iso.getState();
   assert(JSON.stringify({ resources: after.resources, calendars: after.calendars }) === itemsBefore,
-    'knownbug 1991: link zonder projectitem wijzigt geen enkel projectitem');
-  assert(after.isDirty === false, 'knownbug 1991: link zonder projectitem zet isDirty niet op true');
-  assert(after.importPristine === true, 'knownbug 1991: link zonder projectitem wist importPristine niet');
+    'link zonder projectitem wijzigt geen enkel projectitem');
+  assert(after.isDirty === false, 'link zonder projectitem zet isDirty niet op true');
+  assert(after.importPristine === true, 'link zonder projectitem wist importPristine niet');
   assert(after.historyEvents.filter(e => e.state === 'applied').length === eventsBefore,
-    'knownbug 1991: link zonder projectitem pusht geen undo-event');
+    'link zonder projectitem pusht geen undo-event');
 
   iso.getState().linkRecognizedItems([{ kind: 'resource', projectId: 'project-r-0', poolId: 'pool-r-0' }]);
   const linked = iso.getState();
   assert(linked.resources.find(r => r.id === 'project-r-0')?.libraryOrigin?.libraryItemId === 'pool-r-0',
-    'knownbug 1991 (controle): geldige link stempelt het projectitem alsnog');
+    'geldige link stempelt het projectitem alsnog');
   assert(linked.isDirty === true && linked.importPristine === false,
-    'knownbug 1991 (controle): geldige link zet isDirty en wist importPristine, zoals nu');
+    'geldige link zet isDirty en wist importPristine, zoals nu');
   assert(linked.historyEvents.filter(e => e.state === 'applied').length === eventsBefore + 1,
-    'knownbug 1991 (controle): geldige link pusht precies één undo-event');
+    'geldige link pusht precies één undo-event');
 }
 
 {

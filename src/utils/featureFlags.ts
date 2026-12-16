@@ -63,6 +63,7 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       'common:notifications.ifcForeignReplaceBlocked',
       'common:notifications.ifcForeignReplaceFailed',
       'common:notifications.ifcForeignReplaceNotRecorded',
+      'common:notifications.ifcForeignRereadConflict',
       'common:notifications.ifcForeignSaveBlocked',
       'common:notifications.ifcForeignScanAfterOpen',
       'common:notifications.ifcForeignSourceMissing',
@@ -83,13 +84,6 @@ export const FEATURE_FLAGS: FeatureFlag[] = [
       'task:properties.elementLinks.*',
     ],
   },
-  {
-    id: 'ifcx',
-    nameKey: 'settings.ifcx',
-    descriptionKey: 'settings.ifcxHint',
-    writesNewIfcData: true,
-    texts: ['common:ifcx.*', 'menu:ifcx.*'],
-  },
 ];
 
 export type FeatureFlagValues = Record<string, boolean>;
@@ -109,8 +103,4 @@ export function parseFeatureFlagValues(raw: unknown): FeatureFlagValues | undefi
 /** Staat de flag `ifcForeignContent` aan (#804)? Eén plek voor de open-routes; zie `FormatReadOptions.ifcBytes`. */
 export function ifcForeignContentEnabled(values: Readonly<FeatureFlagValues>): boolean {
   return isFeatureEnabled(values, 'ifcForeignContent');
-}
-
-export function ifcxEnabled(values: Readonly<FeatureFlagValues>): boolean {
-  return isFeatureEnabled(values, 'ifcx');
 }

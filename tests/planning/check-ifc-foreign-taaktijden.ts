@@ -270,7 +270,7 @@ try {
       const deadline = setTimeout(() => resolve(oracleSnapshot), 2_000);
       stop?.addEventListener('abort', () => { clearTimeout(deadline); resolve(oracleSnapshot); }, { once: true });
     });
-  }).then(() => tracker.persistedIfcSource(document)?.pendingSha256);
+  }).then(() => tracker.recordedPendingSha256(document));
   await serializerStarted;
   serialized = 0;
   let placements = 0;

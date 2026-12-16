@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '@/state/appStore';
-import { startMcpServer } from '@/services/mcp/server';
 
 export function useAiAutostart(): void {
   const aiMode = useAppStore(s => s.ui.aiMode);
@@ -11,6 +10,6 @@ export function useAiAutostart(): void {
     if (started.current) return;
     if (!aiMode || !aiAutostart) return;
     started.current = true;
-    void startMcpServer();
+    void import('@/services/mcp/server').then(({ startMcpServer }) => startMcpServer());
   }, [aiMode, aiAutostart]);
 }

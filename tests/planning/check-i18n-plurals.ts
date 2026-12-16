@@ -28,13 +28,14 @@ import nb_ from '@/i18n/locales/nb/common.json';
 import da_ from '@/i18n/locales/da/common.json';
 import fi_ from '@/i18n/locales/fi/common.json';
 import lo_ from '@/i18n/locales/lo/common.json';
+import ptBR_ from '@/i18n/locales/pt-BR/common.json';
 import { LOCALES as UI_LOCALES } from '@/i18n/locales';
 import { checkVoltooid } from './checkKit';
 
 const LOCALES: Record<string, Record<string, unknown>> = {
   nl, en, fr, de, es, zh, it, pt, pl, tr, ar, ja, ko, fa,
   ru: ru_, uk: uk_, cs: cs_, sk: sk_, sr: sr_, hr: hr_, bg: bg_,
-  hu: hu_, ro: ro_, sv: sv_, nb: nb_, da: da_, fi: fi_, lo: lo_,
+  hu: hu_, ro: ro_, sv: sv_, nb: nb_, da: da_, fi: fi_, lo: lo_, 'pt-BR': ptBR_,
 };
 
 const PLURAL_KEYS = [

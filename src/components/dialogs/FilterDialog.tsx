@@ -9,6 +9,7 @@ import {
 } from '@/components/viewControls/fieldCatalog';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
 import { decodeFieldRef, encodeFieldRef } from '@/components/viewControls/fieldRefCodec';
+import { WbsLevelFilter } from '@/components/viewControls/WbsLevels';
 import { DateTextInput } from '@/components/common/DateTextInput';
 import { generateId } from '@/utils/id';
 import { ignoreUnreadable, loadLayouts, updateLayouts } from '@/utils/settingsStore';
@@ -24,6 +25,10 @@ type RuleNode = Extract<FilterNode, { kind: 'rule' }>;
 const defaultRule = (): RuleNode => ({ kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'contains', value: '' });
 export const defaultGroup = (): GroupNode => ({ kind: 'group', op: 'AND', children: [] });
 
+export function activeFilter(root: GroupNode): GroupNode | null {
+  return root.children.length || root.maxWbsLevel ? root : null;
+}
+
 function RuleValueEditor({
   rule, ctx, onChange,
 }: {
@@ -37,7 +42,7 @@ function RuleValueEditor({
   if (rule.operator === 'isEmpty') return null;
 
   if (rule.operator === 'in') {
-    const options = selectOptions(rule.field, ctx);
+    const options = selectOptions(rule.field, ctx, rule.value);
     const selected = Array.isArray(rule.value) ? rule.value : [];
     return (
       <div className="flex flex-col gap-0.5 max-h-28 overflow-y-auto border border-border rounded-[6px] p-1.5" style={{ minWidth: 140 }}>
@@ -77,7 +82,7 @@ function RuleValueEditor({
   }
 
   if (kind === 'select') {
-    const options = selectOptions(rule.field, ctx);
+    const options = selectOptions(rule.field, ctx, rule.value);
     return (
       <select
         value={typeof rule.value === 'string' ? rule.value : ''}
@@ -220,7 +225,8 @@ export function GroupEditor({
         )}
       </div>
 
-      {node.children.length === 0 && (
+      {depth === 0 && <WbsLevelFilter value={node.maxWbsLevel} onChange={maxWbsLevel => onChange(g => ({ ...g, maxWbsLevel }))} />}
+      {node.children.length === 0 && !node.maxWbsLevel && (
         <span className="text-text-secondary !text-body">{t('view.filter.noRules')}</span>
       )}
 
@@ -303,7 +309,7 @@ export function FilterDialog() {
   const fields = useMemo(() => filterFieldList(ctx), [ctx]);
 
   const apply = () => {
-    setFilter(root.children.length === 0 ? null : root);
+    setFilter(activeFilter(root));
     close();
   };
 
@@ -327,7 +333,7 @@ export function FilterDialog() {
   };
 
   const saveCurrentFilter = () => {
-    if (root.children.length === 0) return;
+    if (!activeFilter(root)) return;
     const saved: Layout = {
       id: generateId('filter'),
       name: savedFilterName.trim() || t('view.layout.name'),
@@ -383,7 +389,7 @@ export function FilterDialog() {
               aria-label={t('view.layout.name')}
               className="input !text-small !leading-4 !px-2 !py-1 flex-1 min-w-[120px]"
             />
-            <button onClick={saveCurrentFilter} disabled={root.children.length === 0} className="btn btn--sm btn--secondary">
+            <button onClick={saveCurrentFilter} disabled={!activeFilter(root)} className="btn btn--sm btn--secondary">
               {t('save')}
             </button>
           </div>

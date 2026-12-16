@@ -1,23 +1,4 @@
 import { readbackDifference } from './ifcReadbackEquality';
-// #804 fase 1b, fixronde 7 van #867: eigen bestanden van oudere OPS-versies, met een model erbij.
-//
-// Besluit van Trias: schreef OPS een waarde zelf, dan mag de merge daarom niet weigeren zolang de planner het veld niet
-// wijzigde. Volgorde: leest de lezer de vorm exact, dan staat hij op de lijst; zo niet, dan blijft de bronwaarde letterlijk
-// staan (bronslot); alleen als de planner het veld zelf wijzigde, mag de merge weigeren.
-//
-// Per punt van de review (ronde 6): zonder bewerking, met een andere bewerking, en met het veld zelf gewijzigd. Na elke merge
-// die schrijft: heropenen via de route van de app geeft de planning die de planner zag, zoals de app haar na openen toont
-// (`shownAfterOpen`: de tijden van elke taak, de lag van elke relatie, de resources en de toewijzingen). De bronnen komen
-// uit `tests/planning/fixtures/oude-tags/` (gemaakt met de lezer en writer van die tag, `scripts/proef/maak-oude-uitvoer.mjs`)
-// en `h7-tijden-oude-writer.ifc`, met een wand van Revit erbij.
-//  - BLOKKEERT 1: een halve dag (`P0Y0M0.5D`, OPS tot `cbde9d4e7`);
-//  - BLOKKEERT 2: resources met 9 argumenten (OPS tot `4f5008614`, was knownbug 1024);
-//  - BLOKKEERT 3: een werktijd als uurbreuk (`'7.5:00:00'`, OPS tot `32b6222de`);
-//  - BLOKKEERT 4: dagen met 17 cijfers en met een exponent (OPS tot `b738a5096`), per slot;
-//  - bevinding 6: een urentaak van vóór `LiteralTimes` (v2026.7.7, v2026.9.0 en v2026.43.0);
-//  - na de merge met main: de bestanden van v2026.7.12 (de baselinekop houdt het GlobalId van de bron; knownbug 1103 en
-//    1104).
-// Of elk eigen bestand zonder bewerking schrijft, telt `check-ifc-foreign-merge-telling.ts` (per bestand).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -330,9 +311,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   const kept = both(has(`IFCTASKTIME('${name} Time',.PREDICTED.,$,.WORKTIME.,'P0Y0M0.5D'`), hasNot('LiteralTimes', 'DayMeasureDurations'));
   await proof('BLOKKEERT 1', 'halve dag, zonder bewerking', half, 'schrijft', undefined, kept);
   await proof('BLOKKEERT 1', 'halve dag, een andere taak hernoemd', half, 'schrijft', renameOther(name), kept);
-  // De planner wijzigt de duur zelf: dan geldt de writer. 2 dagen past in hele dagen; 1,5 dag gaat als `PT…` met een
-  // record en maakt de kalender letterlijk. Dan gaan alle datums op die kalender in de vorm van de writer, zoals bij een
-  // gewone opslag (#886, besluit van Trias over de vroegere knownbug 1102).
   await proof('BLOKKEERT 1', 'halve dag, de duur zelf op 2 dagen', half, 'schrijft', (d) => { taskNamed(d, name).time.scheduleDuration = 2; },
     has(`IFCTASKTIME('${name} Time',.PREDICTED.,$,.WORKTIME.,'P0Y0M2D'`));
   await proof('BLOKKEERT 1', 'halve dag, de duur zelf op 1,5 dag (kalender letterlijk)', half, 'schrijft', (d) => { taskNamed(d, name).time.scheduleDuration = 1.5; },
@@ -344,8 +322,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   await proof('BLOKKEERT 1', 'v2026.43.0-halve-dag, een taak hernoemd', own, 'schrijft', (d) => { leaves(d)[0].name = 'Hernoemd'; }, has("'P0Y0M0.5D'"));
 }
 
-// ── BLOKKEERT 2: resources met 9 argumenten (was knownbug 1024) ──
-// OPS tot `4f5008614` (v2026.9.0 en ouder) schreef `(GlobalId,OwnerHistory,Name,Description,$,$,$,$,.USERDEFINED.)`.
 {
   const RES9 = /^#\d+=IFC(?:LABOR|CONSTRUCTIONEQUIPMENT|CONSTRUCTIONMATERIAL|SUBCONTRACT|CREW)RESOURCE\((?:'[^']*'|[^,'])*(?:,(?:'[^']*'|[^,'])*){8}\);$/m;
   const v9 = walled(`${OLD}/v2026.9.0-10-villa-wassenaar.ifc`);
@@ -495,9 +471,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   const head = has("=IFCWORKSCHEDULE('fZpd3PzHHVE7QnlVVp6Jo9',");
   await proof('v2026.7.12', 'data, zonder bewerking (de baselinekop houdt zijn GlobalId)', src, 'schrijft', undefined, head);
   await proof('v2026.7.12', 'data, een taak hernoemd', src, 'schrijft', (d) => { leaves(d)[1].name = 'Hernoemd'; }, head);
-  // Knownbug 1104 (opgelost in de vervolg-PR van #867): een taak uit de baseline wissen. De bron-JSON heeft het interne id,
-  // zonder `TaskGuids`; de regel van de gewiste taak houdt met (b) dat id, en wijst net als in de vorm van de writer naar geen
-  // taak (`orphanRowsWithoutId`). De bron-JSON blijft staan.
   await proof('v2026.7.12', 'data, een taak uit de baseline gewist (#886)', src, 'schrijft', (d, o) => applyEdit(plannerEdits(o, 1).find(e => e.kind === 'taak-wissen')!, d), head);
   // 1103: de gedeelde kopherkenning laat nu ook deze bron met wand door; kop/model blijven bytegelijk.
   const ohara = readText(`${OLD}/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc`);
@@ -506,12 +479,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
     walled(`${OLD}/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc`), 'schrijft');
 }
 
-// ── Een werkende uitzondering in een kalender (`WorkingExceptionIds`) ──
-// De oude eigenschap `WorkingExceptionIds` noemt de werkende uitzonderingen van een kalender bij het `#id` van hun
-// `IFCWORKTIME`; OPS v2026.8.1 tot en met v2026.43.x lezen alleen die (daarna gaat `WorkingExceptionKeysV1` voor, knownbug
-// 112). De merge geeft elk eigen stuk een nieuw id. De lijst moet dan naar de nieuwe ids wijzen, en een bewerking die de
-// nummering van de writer verschuift (een relatie of taak erbij, een taak gewist) is geen wijziging van de kalender
-// (#886). Het bestand van de oude writer, en hetzelfde bestand zoals de writer van nu het schrijft.
 {
   const exceptionIds = (out: string) => {
     const ids = /'WorkingExceptionIds',\$,IFCTEXT\('\[([^\]]*)\]'\)/.exec(out)?.[1];
@@ -533,15 +500,6 @@ const taskNamed = (d: Domain, name: string) => d.tasks.find(t => t.name === name
   }
 }
 
-// ── Was knownbug 1102: een kalender die bij deze opslag letterlijk wordt (#886, besluit van Trias, 10 november 2026) ──
-// Dan schrijft de merge elke datum en werktijd op die kalender in de vorm van de writer, zoals een gewone opslag op main
-// (`minuteModelPending`). De toets van Trias: een oud eigen bestand met model geeft na een duurwijziging, F5 en opslaan via
-// de merge dezelfde planning als hetzelfde bestand zonder model na dezelfde bewerking en een gewone opslag op main.
-// Fixronde 1 (besluit van Trias, 11 november 2026): die gewone opslag is die van main zelf. De route staat in
-// `ifcAppRoute.ts` (`plainSaveAfterF5`); `scripts/proef/maak-main-toets-trias.mjs` draaide haar met de code van main en
-// schreef de sha256 van de uitvoer naar `fixtures/main-toets-trias.json`. Hier draait dezelfde route met de code van de
-// branch: dezelfde bytes als main, en pas dan de vergelijking. Herlezen gaat beide keren via de app; `canon` vergelijkt de
-// hele planning (taken met hun tijden, relaties met lag, resources, toewijzingen, kalenders).
 {
   const fixture = JSON.parse(readFileSync(join(ROOT, 'tests/planning/fixtures/main-toets-trias.json'), 'utf8')) as { basis: string; bestanden: TriasEntry[] };
   ok('toets van Trias: de fixture van main noemt de tien bestanden', JSON.stringify(fixture.bestanden.map(b => b.pad)) === JSON.stringify(TRIAS_FILES));

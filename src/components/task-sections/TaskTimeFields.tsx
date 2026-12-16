@@ -5,7 +5,7 @@ import { effectiveCalendarOf } from '@/utils/taskDuration';
 import { shownStart, startAnchorAfterEdit, startIsActual } from '@/utils/taskDates';
 import {
   constraintBlockingStart,
-  predecessorDrivenTaskIds,
+  calculatedStartIds,
   startConstraintAfterEdit,
 } from '@/engine/startEditConstraint';
 import { notifyStartEdit } from '@/state/startConstraintNotice';
@@ -51,7 +51,7 @@ export function TaskTimeFields({ task, onChange }: {
               const anchor = startAnchorAfterEdit(task, v);
               if (anchor === undefined) return;
               const state = useAppStore.getState();
-              const driven = predecessorDrivenTaskIds(state.tasks, state.sequences).has(task.id);
+              const driven = calculatedStartIds(state.tasks, state.sequences, state.project).has(task.id);
               const blocking = constraintBlockingStart(task, driven);
               if (blocking) {
                 notifyStartEdit(state.notify, [{ kind: 'blocked', name: task.name, constraint: blocking, taskId: task.id }], state.ui.dateNotation, state.ui.timeNotation);
@@ -67,7 +67,10 @@ export function TaskTimeFields({ task, onChange }: {
           />
         </Field>
         <Field label={t('duration.label')}>
-          <TaskDurationField task={task} calendar={cal} onChange={onChange} />
+          <TaskDurationField
+            task={task} calendar={cal} onChange={onChange}
+            onConvertUnit={target => useAppStore.getState().setTasksDurationUnit([task.id], target)}
+          />
         </Field>
       </div>
     </>

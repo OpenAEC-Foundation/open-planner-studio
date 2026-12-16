@@ -11,12 +11,17 @@ export type IfcxValue =
   | { readonly dataType: 'Enum'; readonly options: readonly string[] }
   | { readonly dataType: 'Reference'; readonly accepts?: (path: string) => boolean }
   | { readonly dataType: 'Array'; readonly item: IfcxValue }
-  | { readonly dataType: 'Object'; readonly members: Readonly<Record<string, IfcxMember>> };
+  | { readonly dataType: 'Object'; readonly members: Readonly<Record<string, IfcxMember>>; readonly whole?: IfcxWholeRule };
 
 interface IfcxForm {
   readonly name: string;
   readonly pattern: RegExp;
   readonly accepts?: (value: string) => boolean;
+}
+
+interface IfcxWholeRule {
+  readonly name: string;
+  readonly accepts: (value: Readonly<Record<string, unknown>>) => boolean;
 }
 
 export interface IfcxMember {
@@ -82,8 +87,8 @@ export function arrayOf(item: IfcxValue): IfcxValue {
   return { dataType: 'Array', item };
 }
 
-export function objectOf(members: Readonly<Record<string, IfcxMember>>): IfcxValue {
-  return { dataType: 'Object', members };
+export function objectOf(members: Readonly<Record<string, IfcxMember>>, whole?: IfcxWholeRule): IfcxValue {
+  return { dataType: 'Object', members, ...(whole ? { whole } : {}) };
 }
 
 export function membersOf(fields: readonly (IfcxMember & { readonly key: string })[]): Record<string, IfcxMember> {
@@ -148,57 +153,105 @@ function within(problem: Problem | undefined, step: string): Problem | undefined
   return problem;
 }
 
-function problemOf(spec: IfcxValue, value: unknown, paths?: ReadonlySet<string>): Problem | undefined {
+const FORM_VERDICT_LIMIT = 4096;
+const formVerdicts = new Map<IfcxForm, Map<string, boolean>>();
+
+function formAccepts(form: IfcxForm, value: string): boolean {
+  if (!form.accepts) return form.pattern.test(value);
+  let verdicts = formVerdicts.get(form);
+  if (!verdicts) formVerdicts.set(form, verdicts = new Map());
+  let verdict = verdicts.get(value);
+  if (verdict === undefined) {
+    verdict = form.pattern.test(value) && form.accepts(value);
+    if (verdicts.size >= FORM_VERDICT_LIMIT) verdicts.clear();
+    verdicts.set(value, verdict);
+  }
+  return verdict;
+}
+
+type Validator = (value: unknown, paths: ReadonlySet<string> | undefined) => Problem | undefined;
+
+const validators = new WeakMap<IfcxValue, Validator>();
+
+function formValidator(form: IfcxForm): (value: string) => boolean {
+  if (form === FREE_TEXT_FORM) return () => true;
+  if (form === NON_EMPTY_TEXT_FORM) return value => value.length > 0;
+  return value => formAccepts(form, value);
+}
+
+function bounded(spec: { readonly min?: number; readonly max?: number }, value: number): Problem | undefined {
+  if (spec.min !== undefined && value < spec.min) return invalidValue(`kleiner dan ${spec.min}`);
+  if (spec.max !== undefined && value > spec.max) return invalidValue(`groter dan ${spec.max}`);
+  return undefined;
+}
+
+function compiled(spec: IfcxValue): Validator {
   const found = JSON.stringify;
   switch (spec.dataType) {
     case 'String':
-    case 'DateTime':
-      if (typeof value !== 'string') return invalidValue(`verwacht tekst, gevonden ${found(value)}`);
-      if (!spec.form.pattern.test(value) || spec.form.accepts?.(value) === false) return invalidValue(`verwacht de vorm ${spec.form.name}, gevonden ${found(value)}`);
-      return;
+    case 'DateTime': {
+      const accepts = formValidator(spec.form);
+      return value => {
+        if (typeof value !== 'string') return invalidValue(`verwacht tekst, gevonden ${found(value)}`);
+        return accepts(value) ? undefined : invalidValue(`verwacht de vorm ${spec.form.name}, gevonden ${found(value)}`);
+      };
+    }
     case 'Reference':
-      return typeof value === 'string' && (spec.accepts ? spec.accepts(value) : isIdentityPath(value) || paths?.has(value))
-        ? undefined : invalidValue(`verwacht een pad, gevonden ${found(value)}`);
+      return (value, paths) => (typeof value === 'string' && (spec.accepts ? spec.accepts(value) : paths?.has(value) || isIdentityPath(value))
+        ? undefined : invalidValue(`verwacht een pad, gevonden ${found(value)}`));
     case 'Boolean':
-      return typeof value === 'boolean' ? undefined : invalidValue(`verwacht waar of onwaar, gevonden ${found(value)}`);
+      return value => (typeof value === 'boolean' ? undefined : invalidValue(`verwacht waar of onwaar, gevonden ${found(value)}`));
     case 'Real':
-      if (typeof value !== 'number' || !Number.isFinite(value)) return invalidValue(`verwacht een eindig getal, gevonden ${found(value)}`);
-      if (spec.min !== undefined && value < spec.min) return invalidValue(`kleiner dan ${spec.min}`);
-      if (spec.max !== undefined && value > spec.max) return invalidValue(`groter dan ${spec.max}`);
-      return;
+      return value => (typeof value !== 'number' || !Number.isFinite(value)
+        ? invalidValue(`verwacht een eindig getal, gevonden ${found(value)}`) : bounded(spec, value));
     case 'Integer':
-      if (typeof value !== 'number' || !Number.isSafeInteger(value)) return invalidValue(`verwacht een geheel getal, gevonden ${found(value)}`);
-      if (spec.min !== undefined && value < spec.min) return invalidValue(`kleiner dan ${spec.min}`);
-      if (spec.max !== undefined && value > spec.max) return invalidValue(`groter dan ${spec.max}`);
-      return;
-    case 'Enum':
-      return typeof value === 'string' && spec.options.includes(value) ? undefined
-        : invalidValue(`verwacht een van ${spec.options.join(', ')}, gevonden ${found(value)}`);
+      return value => (typeof value !== 'number' || !Number.isSafeInteger(value)
+        ? invalidValue(`verwacht een geheel getal, gevonden ${found(value)}`) : bounded(spec, value));
+    case 'Enum': {
+      const options = new Set(spec.options);
+      return value => (typeof value === 'string' && options.has(value) ? undefined
+        : invalidValue(`verwacht een van ${spec.options.join(', ')}, gevonden ${found(value)}`));
+    }
     case 'Array': {
-      if (!Array.isArray(value)) return invalidValue(`verwacht een lijst, gevonden ${found(value)}`);
-      for (let i = 0; i < value.length; i++) {
-        const problem = within(problemOf(spec.item, value[i], paths), `[${i}]`);
-        if (problem) return problem;
-      }
-      return;
+      const item = validatorOf(spec.item);
+      return (value, paths) => {
+        if (!Array.isArray(value)) return invalidValue(`verwacht een lijst, gevonden ${found(value)}`);
+        for (let i = 0; i < value.length; i++) {
+          const problem = within(item(value[i], paths), `[${i}]`);
+          if (problem) return problem;
+        }
+        return undefined;
+      };
     }
     case 'Object': {
-      if (!isRecord(value)) return invalidValue(`verwacht een object, gevonden ${found(value)}`);
-      for (const key in value) {
-        if (!hasKey(spec.members, key)) return { kind: 'unknown-field', path: [key], detail: 'onbekend veld' };
-      }
-      for (const key in spec.members) {
-        const member = spec.members[key];
-        if (!hasKey(value, key)) {
-          if (member.optional) continue;
-          return { kind: 'invalid', path: [key], detail: 'ontbreekt' };
+      const members = Object.keys(spec.members).map(key => ({ key, optional: spec.members[key].optional, check: validatorOf(spec.members[key].value) }));
+      return (value, paths) => {
+        if (!isRecord(value)) return invalidValue(`verwacht een object, gevonden ${found(value)}`);
+        for (const key in value) {
+          if (!hasKey(spec.members, key)) return { kind: 'unknown-field', path: [key], detail: 'onbekend veld' };
         }
-        const problem = within(problemOf(member.value, value[key], paths), key);
-        if (problem) return problem;
-      }
-      return;
+        for (const member of members) {
+          if (!hasKey(value, member.key)) {
+            if (member.optional) continue;
+            return { kind: 'invalid', path: [member.key], detail: 'ontbreekt' };
+          }
+          const problem = within(member.check(value[member.key], paths), member.key);
+          if (problem) return problem;
+        }
+        return spec.whole && !spec.whole.accepts(value) ? invalidValue(`verwacht ${spec.whole.name}, gevonden ${found(value)}`) : undefined;
+      };
     }
   }
+}
+
+function validatorOf(spec: IfcxValue): Validator {
+  let validator = validators.get(spec);
+  if (!validator) validators.set(spec, validator = compiled(spec));
+  return validator;
+}
+
+function problemOf(spec: IfcxValue, value: unknown, paths?: ReadonlySet<string>): Problem | undefined {
+  return validatorOf(spec)(value, paths);
 }
 
 export function checkValue(spec: IfcxValue, value: unknown, paths?: ReadonlySet<string>): IfcxValueProblem | undefined {

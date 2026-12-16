@@ -2,6 +2,7 @@ import type { WriteIFCInput } from '../ifcWriter';
 import type { RenameIndex } from './mergeTaskNameVerification';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
+import type { Project } from '@/types/project';
 import { SEQUENCE_TYPES, type Sequence } from '@/types/sequence';
 import { isValidUnits, RESOURCE_TYPES, type Resource, type ResourceAssignment } from '@/types/resource';
 
@@ -77,12 +78,22 @@ export interface CalendarEdit {
   readonly assignments?: CollectionEdit<ResourceAssignment>;
 }
 
+const projectMetadataKeys = ['baselines', 'activeBaselineId', 'comparedBaselineIds', 'activityCodeTypes', 'customFieldDefs', 'customTaskTypes'] as const;
+type ProjectMetadata = Pick<WriteIFCInput, (typeof projectMetadataKeys)[number]>;
+
+export interface ProjectSettingsEdit {
+  readonly project?: Project;
+  readonly metadata: ProjectMetadata;
+  readonly tasks: readonly { readonly position: number; readonly task: Task }[];
+}
+
 export type TaskSaveIntent = { readonly kind: 'rename'; readonly edit: TaskRename }
   | { readonly kind: 'task-time'; readonly edits: readonly TaskTimeEdit[] }
   | { readonly kind: 'task-structure'; readonly edit: TaskStructureEdit }
   | { readonly kind: 'relations'; readonly edit: RelationEdit }
   | { readonly kind: 'resources'; readonly edit: ResourceEdit }
-  | { readonly kind: 'calendars'; readonly edit: CalendarEdit };
+  | { readonly kind: 'calendars'; readonly edit: CalendarEdit }
+  | { readonly kind: 'project-settings'; readonly edit: ProjectSettingsEdit };
 
 export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boolean {
   switch (intent.kind) {
@@ -92,6 +103,7 @@ export function proofCanWrite(intent: TaskSaveIntent, proof: RenameIndex): boole
     case 'relations': return !!(proof.taskStructure && proof.recoveryPlan);
     case 'resources': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
     case 'calendars': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
+    case 'project-settings': return !!(proof.taskStructure && proof.taskProperties && proof.recoveryPlan);
   }
 }
 
@@ -107,6 +119,55 @@ const projectCalendarField = new Set(['calendarId']);
 const resourceCalendarField = new Set(['calendarId']);
 const taskCalendarFields = new Set(['calendarId', 'time', 'splitGaps', 'timephasedStartAnchor', 'timephasedFinishFloor', 'timephasedDurationWalks']);
 const assignmentCalendarFields = new Set(['unitsPerDay', 'workMinutes', 'timephased', 'curve']);
+const planProjectFields = new Set(['project', 'tasks', 'writeMode', ...projectMetadataKeys]);
+const taskMetadataFields = new Set([
+  'description', 'priority', 'mandatory', 'color', 'notes', 'activityCodes', 'customFields', 'taskType', 'customTaskTypeId',
+  'constraint', 'constraint2', 'deadline', 'workRule', 'manuallyScheduled', 'effortDriven',
+]);
+
+function retainedProjectIdentity(before: Project, after: Project): boolean {
+  return before.id === after.id && before.calendarId === after.calendarId && before.ifcSchema === after.ifcSchema
+    && before.ifcSchemaUnconfirmed === after.ifcSchemaUnconfirmed;
+}
+
+function projectSettingsIntent(before: WriteIFCInput, after: WriteIFCInput): TaskSaveIntent | undefined {
+  if (before.tasks.length !== after.tasks.length || !sameFields(before, after, planProjectFields)
+    || !retainedProjectIdentity(before.project, after.project)
+    || (before.project.statusDate !== after.project.statusDate && after.tasks.some(task => task.time.actualStart || task.time.actualFinish))) return undefined;
+  const project = sameWriteValue(before.project, after.project) ? undefined : after.project;
+  const metadata: ProjectMetadata = {};
+  let changedMetadata = false;
+  for (const key of projectMetadataKeys) if (!sameWriteValue(before[key], after[key])) {
+    Object.assign(metadata, { [key]: after[key] });
+    changedMetadata = true;
+  }
+  const tasks: ProjectSettingsEdit['tasks'][number][] = [];
+  if (before.tasks !== after.tasks) for (let position = 0; position < after.tasks.length; position++) {
+    const old = before.tasks[position], task = after.tasks[position];
+    if (sameWriteValue(old, task)) continue;
+    if (!sameFields(old, task, taskMetadataFields)) return undefined;
+    tasks.push({ position, task });
+  }
+  return project || changedMetadata || tasks.length ? { kind: 'project-settings', edit: { project, metadata, tasks } } : undefined;
+}
+
+export function applyProjectSettings(before: WriteIFCInput, edit: ProjectSettingsEdit): WriteIFCInput | undefined {
+  const project = edit.project ?? before.project;
+  if (!retainedProjectIdentity(before.project, project)) return undefined;
+  const metadata: ProjectMetadata = {};
+  for (const key of projectMetadataKeys) if (Object.prototype.hasOwnProperty.call(edit.metadata, key)) {
+    Object.assign(metadata, { [key]: edit.metadata[key] });
+  }
+  const tasks = edit.tasks.length ? before.tasks.slice() : before.tasks;
+  const edited = new Set<number>();
+  for (const { position, task } of edit.tasks) {
+    if (!Number.isInteger(position) || !before.tasks[position] || edited.has(position)
+      || !sameFields(before.tasks[position], task, taskMetadataFields)) return undefined;
+    edited.add(position);
+    tasks[position] = task;
+  }
+  return { ...before, ...metadata, project, tasks };
+}
 
 function keptInPlace(order: readonly number[]): Set<number> {
   const tails: number[] = [], links = new Int32Array(order.length).fill(-1);
@@ -400,7 +461,8 @@ export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): Tas
       ?? (before.calendar !== after.calendar || before.resourceCalendars !== after.resourceCalendars
         || before.resources !== after.resources ? calendarIntent(before, after) : undefined)
       ?? (before.resources !== after.resources || before.assignments !== after.assignments ? resourceIntent(before, after) : undefined)
-      ?? taskStructureIntent(before, after);
+      ?? taskStructureIntent(before, after)
+      ?? projectSettingsIntent(before, after);
   }
   const touched: TaskTimeEdit[] = [];
   for (let position = 0; position < after.tasks.length; position++) {
@@ -409,7 +471,8 @@ export function taskSaveIntent(before: WriteIFCInput, after: WriteIFCInput): Tas
     if (!sameFields(old, next, taskTimeFields)) {
       const rename = touched.length === 0 ? taskRenameIntent(before, after) : undefined;
       return rename ? { kind: 'rename', edit: rename }
-        : (old.calendarId !== next.calendarId ? calendarIntent(before, after) : undefined) ?? taskStructureIntent(before, after);
+        : (old.calendarId !== next.calendarId ? calendarIntent(before, after) : undefined)
+          ?? taskStructureIntent(before, after) ?? projectSettingsIntent(before, after);
     }
     if (!sameWriteValue(old.time, next.time) || old.status !== next.status) {
       touched.push({ position, id: next.id, time: next.time, status: next.status });

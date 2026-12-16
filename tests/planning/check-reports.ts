@@ -21,6 +21,7 @@ import { DEFAULT_TABLE_REPORT_OPTIONS, parseReportingPeriod, parseTableReportOpt
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment, ResourceCurve } from '@/types/resource';
 import { solveOptionsFor } from '@/engine/scheduler/solveInput';
+import { solveProject } from '@/engine/scheduler/solveProject';
 import { checkVoltooid } from './checkKit';
 
 const S = () => useAppStore.getState();
@@ -457,7 +458,7 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const f = r.rows[0];
   eq('wbs: 4 bladtaken onder de fase', f.counts.total, 4);
   eq('wbs: 1 voltooid, 1 bezig', [f.counts.complete, f.counts.inProgress], [1, 1]);
-  near('wbs: duurgewogen voortgang van de fase', f.completion, 9 / 23, 0.006);
+  near('wbs: duurgewogen voortgang van de fase, exact', f.completion, 9 / 23, 1e-12);
   ok('wbs: baseline-datums opgerold', !!f.baselineStart && !!f.baselineFinish);
   ok('wbs: einde later dan de baseline (C werd 3 dagen langer)', (f.finishVarianceDays ?? 0) > 0, `Δ=${f.finishVarianceDays}`);
   eq('wbs: min TF = laagste kind-TF', f.minTotalFloat, Math.min(...[A, B, C, E].map(id => byId(id).time.totalFloat)));
@@ -560,6 +561,74 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
     mk('M3', 'Steiger', 'M', [], '2026-09-07', '2026-09-07'),
     mk('E0', 'Leeg WBS-element', null, [], '2026-09-07', '2026-09-07', { isSummary: true }),
   ];
+  const nested = [
+    mk('pkg', 'Fase', null, ['sub', 'fee'], '2026-09-07', '2026-09-08', { wbsCode: 'Z.90.extra' }),
+    mk('sub', 'Dak', 'pkg', ['work', 'unknown'], '2026-09-07', '2026-09-08', { wbsCode: '' }),
+    mk('work', 'Dakwerk', 'sub', [], '2026-09-07', '2026-09-07', { wbsCode: 'A' }),
+    mk('unknown', 'Montage', 'sub', [], '2026-09-08', '2026-09-08'),
+    mk('fee', 'Vergunning', 'pkg', [], '2026-09-07', '2026-09-07', { isMilestone: true }),
+  ];
+  const costs = withSolve({
+    ...ctx, tasks: nested, resources: [
+      { ...ctx.resources[0], id: 'rate', costPerHour: 40 },
+      { ...ctx.resources[0], id: 'credit', costPerHour: -2.5 },
+      { ...ctx.resources[0], id: 'missing' },
+      { ...ctx.resources[0], id: 'fixed', type: 'COST' },
+    ],
+    assignments: [
+      { id: 'a', taskId: 'work', resourceId: 'rate', unitsPerDay: 1 },
+      { id: 'b', taskId: 'work', resourceId: 'credit', unitsPerDay: 1 },
+      { id: 'c', taskId: 'unknown', resourceId: 'missing', unitsPerDay: 1 },
+      { id: 'd', taskId: 'fee', resourceId: 'fixed', unitsPerDay: 1, costAmount: 55 },
+      { id: 'e', taskId: 'sub', resourceId: 'fixed', unitsPerDay: 1, costAmount: 999 },
+    ],
+  });
+  const planned = (context: ReportContext, maxLevel = 0) => computeWbsSummary(context, { maxLevel, includeActivities: true })
+    .rows.map(r => [r.level, r.plannedCost, r.missingPrice]);
+  eq('WBS: uurloon, korting, ontbrekend tarief en vaste kosten op een mijlpaal',
+    planned(costs), [[1, 355, true], [2, 300, true], [3, 300, false], [3, undefined, true], [2, 55, false]]);
+  eq('WBS: bij alleen de hoofdfase tellen diepe taken één keer mee', planned(costs, 1), [[1, 355, true]]);
+  const priced = narrowReportContext(costs, { kind: 'rule', field: { src: 'builtin', key: 'name' }, operator: 'eq', value: 'Dakwerk' },
+    { resources: [], assignments: [], customFieldDefs: [], activityCodeTypes: [], noneLabel: '' });
+  eq('WBS: gefilterde kosten en waarschuwing alleen uit de selectie', planned(priced, 1), [[1, 300, false]]);
+  const zero = mk('zero', 'Controle', 'parent', [], '2026-09-07', '2026-09-07');
+  zero.time.scheduleDuration = 0;
+  const noHours = {
+    ...costs, tasks: [mk('parent', 'Fase', null, ['zero'], '2026-09-07', '2026-09-07'), zero],
+    assignments: [{ id: 'crew', taskId: 'zero', resourceId: 'rate', unitsPerDay: 1 }],
+  };
+  eq('WBS: een activiteit van nul dagen met tarief kost nul', planned(noHours), [[1, 0, false], [2, 0, false]]);
+  eq('WBS: bij nul uren blijft het ontbrekende tarief zichtbaar naast een vast bedrag', planned({
+    ...noHours, assignments: [
+      { ...noHours.assignments[0], resourceId: 'missing' },
+      { id: 'fee', taskId: 'zero', resourceId: 'fixed', unitsPerDay: 1, costAmount: 23 },
+    ],
+  }), [[1, 23, true], [2, 23, true]]);
+  const manualCost = (holiday: boolean) => {
+    const day = '2026-09-07';
+    const shift = [{ start: 480, end: 960 }];
+    const calendar = {
+      ...ctx.calendar, workStartHour: 8, workEndHour: 16, hoursPerDay: 8,
+      workTime: { byWeekday: { 1: shift, 2: shift, 3: shift, 4: shift, 5: shift, 6: [], 7: [] } },
+      holidays: holiday ? [{ name: 'Vrij', startDate: day, endDate: day }] : [],
+    };
+    const manual = mk('manual', 'Werk', 'pkg', [], day + 'T08:00', day + 'T16:00', { manuallyScheduled: true });
+    manual.time = { ...manual.time, durationUnit: 'hours', durationMinutes: 480, remainingMinutes: 480 };
+    const plan = {
+      tasks: [mk('pkg', 'Fase', null, ['manual'], day, day), manual],
+      sequences: [], calendar, calendars: [calendar],
+    };
+    const cpmResult = solveProject({ ...costs.solveOptions, ...plan, dataDate: undefined });
+    const [row] = computeWbsSummary({
+      ...costs, ...plan, cpmResult, statusDate: undefined, assignments: [
+        { id: 'crew', taskId: 'manual', resourceId: 'rate', unitsPerDay: 1 },
+        { id: 'fee', taskId: 'manual', resourceId: 'fixed', unitsPerDay: 1, costAmount: 23 },
+      ],
+    }, { maxLevel: 1, includeActivities: false }).rows;
+    return [row.plannedCost, row.missingPrice, row.unavailableHours];
+  };
+  eq('WBS: geplande dag met tarief en vaste kosten', manualCost(false), [343, false, false]);
+  eq('WBS: op een vrije dag ontbreken uren, het tarief is bekend', manualCost(true), [23, false, true]);
   const y = tasks.find(t => t.id === 'Y')!;
   y.time = { ...y.time, isCritical: true, totalFloat: 0 };
   const synth: ReportContext = {
@@ -940,8 +1009,16 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   near('curve statusdatum zonder tijd: de dag telt als gewerkt, zoals De Akkers', heleDag.plannedPct, 66.7, 0.05);
   const eindeDag = computeProgressCurve(urenCtx('2026-06-01T08:00', '2026-06-03T16:00', 3, '2026-06-02T16:00'));
   near('curve statusmoment: einde werktijd = statusdatum zonder tijd', eindeDag.plannedPct, heleDag.plannedPct, 0.05);
-  const dagKalender = computeProgressCurve(urenCtx('2026-06-01', '2026-06-03', 3, '2026-06-02T12:00', { ...urenCal, workTime: undefined }));
-  near('curve statusmoment: dagkalender negeert de tijd, zoals de motor', dagKalender.plannedPct, 66.7, 0.05);
+  const scalair = { ...urenCal, workTime: undefined };
+  const dagKalender = urenCtx('2026-06-01', '2026-06-03', 3, '2026-06-02T12:00', scalair);
+  near('curve statusmoment: scalaire kalender telt de tijd, zoals de motor plaatst', computeProgressCurve(dagKalender).plannedPct, 50, 0.05);
+  near('voortgang statusmoment: scalaire kalender telt de tijd', computeProgressReport(dagKalender, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct, 50, 0.05);
+  const drieUur = { ...urenCtx('2026-06-01T08:00', '2026-06-01T11:00', 0.375, '2026-06-01T09:00', scalair), baseline: null };
+  near('curve scalaire kalender: taak 08–11, status 09:00 = een derde', computeProgressCurve(drieUur).plannedPct, 33.3, 0.05);
+  near('voortgang scalaire kalender: taak 08–11, status 09:00 = een derde', computeProgressReport(drieUur, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct, 33.3, 0.05);
+  near('voortgang scalaire kalender: gelijk aan een kalender met dezelfde werkblokken',
+    computeProgressReport(drieUur, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct,
+    computeProgressReport({ ...drieUur, calendar: urenCal, calendars: [urenCal] }, { period: { preset: 'last2Weeks' }, nearCriticalDays: 5 }).summary.plannedPct, 0.05);
 
   const stijgt = (c: CurvePoint[] | undefined) => !!c?.length && c.every((p, i) => i === 0 || c[i - 1].pct <= p.pct);
   const halveDagen = computeProgressCurve(urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, '2026-06-02T08:00'));
@@ -969,11 +1046,36 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const groot = { ...urenTaak('2026-06-01T08:00', '2026-06-04T16:00', 4, 0.125), id: `${klein.id}-groot` };
   const gewogen = { ...urenCtx('2026-06-01T08:00', '2026-06-01T16:00', 1, '2026-06-01T12:00'), tasks: [klein, groot], baseline: null };
   near('voortgang statusmoment: gewicht blijft de duur (1 en 4 werkdagen)', computeProgressReport(gewogen, periode).summary.plannedPct, 20, 0.05);
+  const lunchdag = [{ start: 480, end: 720 }, { start: 780, end: 1020 }];
+  const lunchCal = { ...urenCal, workTime: { byWeekday: { 1: lunchdag, 2: lunchdag, 3: lunchdag, 4: lunchdag, 5: lunchdag, 6: [], 7: [] } } };
+  const verstreken = urenTaak('2026-06-01T12:05', '2026-06-01T12:25', 20 / 480, 0);
+  const overLunch = { ...urenCtx('2026-06-01T12:05', '2026-06-01T12:25', 20 / 480, '2026-06-01T12:15', lunchCal),
+    tasks: [{ ...verstreken, time: { ...verstreken.time, durationType: 'ELAPSEDTIME' as const, durationMinutes: 20 } }], baseline: null };
+  near('voortgang verstreken tijd 12:05–12:25 over de lunch, status 12:15: klokminuten, 50 %', computeProgressReport(overLunch, periode).summary.plannedPct, 50, 0.05);
+  near('curve verstreken tijd 12:05–12:25 over de lunch, status 12:15: klokminuten, 50 %', computeProgressCurve(overLunch).plannedPct, 50, 0.05);
+  const korteDinsdag = { ...urenCal, workTime: { byWeekday: { ...urenCal.workTime.byWeekday, 2: [{ start: 480, end: 720 }] } } };
+  const ongelijk = { ...urenCtx('2026-06-01T08:00', '2026-06-02T12:00', 1.5, '2026-06-01T16:00', korteDinsdag) };
+  near('voortgang ma 8 u + di 4 u, taak van 12 u, status ma 16:00: 480 van 720 werkminuten', computeProgressReport(ongelijk, periode).summary.plannedPct, 66.7, 0.05);
+  near('curve ma 8 u + di 4 u, taak van 12 u, status ma 16:00: 480 van 720 werkminuten', computeProgressCurve(ongelijk).plannedPct, 66.7, 0.05);
+  const volgensBaseline = urenTaak('2026-06-01T08:00', '2026-06-02T12:00', 1.5, 1);
+  const voltooidOngelijk = computeProgressCurve({ ...urenCtx('2026-06-01T08:00', '2026-06-02T12:00', 1.5, '2026-06-03', korteDinsdag),
+    tasks: [{ ...volgensBaseline, time: { ...volgensBaseline.time, actualFinish: '2026-06-02T12:00' } }] });
+  near('curve werkelijk ma 8 u + di 4 u, taak van 12 u voltooid ma 08:00–di 12:00: maandag 480 van 720 werkminuten', pointAt(voltooidOngelijk.actualCurve, '2026-06-01'), 66.7, 0.05);
+  near('curve werkelijk en gepland in dezelfde maat: een taak volgens de baseline ligt op de geplande lijn', pointAt(voltooidOngelijk.actualCurve, '2026-06-01'), pointAt(voltooidOngelijk.plannedCurve, '2026-06-01') ?? NaN, 1e-9);
+  const woTotVr = { ...urenCal, workTime: { byWeekday: { 1: [], 2: [], 3: werkdag, 4: werkdag, 5: werkdag, 6: [], 7: [] } } };
+  const zonderWerk = urenCtx('2026-06-01T08:00', '2026-06-02T16:00', 2, '2026-06-01', woTotVr);
+  near('voortgang baselinevenster ma–di zonder werk op de taakkalender, status ma: kloktijd, 16 van 32 uur', computeProgressReport(zonderWerk, periode).summary.plannedPct, 50, 0.05);
+  near('curve baselinevenster ma–di zonder werk op de taakkalender, status ma: kloktijd, 16 van 32 uur', computeProgressCurve(zonderWerk).plannedPct, 50, 0.05);
 
-  for (const [status, verwacht] of [['2026-06-01', 25], ['2026-06-02', 75]] as const) {
-    const deeldagen = { ...urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, status), baseline: null };
-    near(`curve deeldagen zonder statustijd ${status}`, computeProgressCurve(deeldagen).plannedPct, verwacht, 0.05);
-    near(`voortgang deeldagen zonder statustijd ${status}`, computeProgressReport(deeldagen, periode).summary.plannedPct, verwacht, 0.05);
+  for (const [naam, kalender] of [['uren', urenCal], ['scalair', scalair]] as const) {
+    for (const [status, verwacht] of [['2026-06-01', 25], ['2026-06-02', 75]] as const) {
+      const deeldagen = { ...urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, status, kalender), baseline: null };
+      near(`curve deeldagen zonder statustijd ${naam} ${status}`, computeProgressCurve(deeldagen).plannedPct, verwacht, 0.05);
+      near(`voortgang deeldagen zonder statustijd ${naam} ${status}`, computeProgressReport(deeldagen, periode).summary.plannedPct, verwacht, 0.05);
+    }
+    const baselineMetTijd = urenCtx('2026-06-01T12:00', '2026-06-03T12:00', 2, '2026-06-01', kalender);
+    near(`voortgang baselinestart 12:00, status zonder tijd ${naam}`, computeProgressReport(baselineMetTijd, periode).summary.plannedPct, 25, 0.05);
+    near(`curve baselinestart 12:00, status zonder tijd ${naam}`, computeProgressCurve(baselineMetTijd).plannedPct, 25, 0.05);
   }
 
   const dagCal = { ...urenCal, id: 'dag', workTime: undefined };
@@ -989,15 +1091,17 @@ eq('scenario: B rest = 6 wd (10 × 60%)', remainingDays(ctx, byId(B)), 6);
   const gepland = (c: ReportContext) => computeProgressReport(c, periode).summary.plannedPct;
   const verlengd = () => metBaseline('2026-06-01T08:00', '2026-06-12T16:00', 10, '2026-06-01T08:00', '2026-06-05T16:00', 'dag');
   const uurTaak = () => { const d = metBaseline('2026-06-01T12:00', '2026-06-03T12:00', 2, '2026-06-01T12:00', '2026-06-05T12:00', 'uren'); return { ...d, task: { ...d.task, id: `${d.task.id}-uur` }, base: { ...d.base, taskId: `${d.task.id}-uur` } }; };
-  near('voortgang dagkalender: baseline 5 wd, duur 10 wd, status di = 2 van 10', gepland(gemengd(dagCal, '2026-06-02', verlengd())), 20, 0.05);
-  near('voortgang gemengd: dagtaak op een uur-project houdt de huidige duur', gepland(gemengd(uurCal, '2026-06-02', verlengd())), 20, 0.05);
+  near('voortgang scalaire kalender: baseline 5 wd, duur 10 wd, status di = 2 van 5 baselinedagen', gepland(gemengd(dagCal, '2026-06-02', verlengd())), 40, 0.05);
+  near('voortgang gemengd: taak op een scalaire kalender in een uur-project meet in het baselinevenster', gepland(gemengd(uurCal, '2026-06-02', verlengd())), 40, 0.05);
+  ok('voortgang scalaire kalender: di 12:00 staat niet hoger dan het einde van di',
+    gepland(gemengd(dagCal, '2026-06-02T12:00', verlengd())) <= gepland(gemengd(dagCal, '2026-06-02', verlengd())));
   near('voortgang statusmoment: dagtaak meet op het moment in het baselinevenster', gepland(gemengd(uurCal, '2026-06-02T12:00', verlengd())), 30, 0.05);
   for (const [status, verwacht] of [['2026-06-01', 12.5], ['2026-06-02', 37.5]] as const) {
     const c = gemengd(dagCal, status, uurTaak());
     near(`voortgang uur-taak met afwijkende baseline ${status}`, gepland(c), verwacht, 0.05);
     near(`curve uur-taak met afwijkende baseline ${status}`, computeProgressCurve(c).plannedPct, verwacht, 0.05);
   }
-  near('voortgang gemengd: elke taak op haar eigen kalender', gepland(gemengd(dagCal, '2026-06-02', verlengd(), uurTaak())), 22.9, 0.05);
+  near('voortgang gemengd: elke taak op haar eigen kalender', gepland(gemengd(dagCal, '2026-06-02', verlengd(), uurTaak())), 39.6, 0.05);
 }
 
 for (const unit of ['days', 'hours'] as const) {

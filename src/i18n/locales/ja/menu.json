@@ -40,6 +40,18 @@
     "milestoneTitle": "新しいマイルストーン",
     "relationTitle": "依存関係を追加",
     "schedule": "スケジュール",
+    "scheduleMode": "スケジュール方式",
+    "manualSchedule": "手動",
+    "autoSchedule": "自動",
+    "manualScheduleTitle": "選択したタスクを手動スケジュールに設定します。現在の開始日と終了日を維持します。",
+    "autoScheduleTitle": "選択したタスクを自動スケジュールに戻します。関係、制約、カレンダーで日付が決まります。",
+    "durationUnit": "期間",
+    "durationUnitTitle": "選択したタスクの期間単位を日または時間に変換します。",
+    "durationUnitDays": "日単位",
+    "durationUnitHours": "時間単位",
+    "durationUnitDaysTitle": "選択したタスクの期間を日に変換します。サマリータスク、マイルストーン、ハンモックはそのままになります。その期間は他のタスクから決まるためです。",
+    "durationUnitHoursTitle": "選択したタスクの期間を時間に変換します。サマリータスク、マイルストーン、ハンモックはそのままになります。その期間は他のタスクから決まるためです。",
+    "durationUnitNoSelection": "まず、期間単位を変換したいタスクを選択してください。",
     "calculate": "計算",
     "calculateTitle": "CPM を実行 (F5)",
     "zoom": "ズーム",
@@ -228,24 +240,28 @@
     "addLayout": "新規レイアウト",
     "toggleRelations": "関係線",
     "relationFindDependents": "依存プロジェクトを検索…",
-    "relationFindDependentsHint": "このスケジュールへの外部関係を持つプロジェクトをフォルダー内で検索します。"
+    "relationFindDependentsHint": "このスケジュールへの外部関係を持つプロジェクトをフォルダー内で検索します。",
+    "screenColors_wbsLevel": "WBSレベルごと"
   },
   "ifc": {
     "title": "IFC エディタ",
     "generate": "IFC を生成",
     "apply": "適用",
     "copy": "コピー",
-    "lines": "行"
+    "lines": "行",
+    "generateFailed": "IFC の生成に失敗しました。"
   },
   "projectInfo": {
     "title": "プロジェクト設定",
     "name": "プロジェクト名",
-    "number": "プロジェクト番号",
     "description": "説明",
     "author": "作成者",
-    "company": "会社",
     "startDate": "開始日",
     "endDate": "終了日",
+    "showContractWeeks": "契約週を表示",
+    "contractStartDate": "契約開始日",
+    "followProjectStart": "プロジェクト開始日に従う",
+    "contractWeeksHint": "契約開始日を含む週はC1です。週の番号は年をまたいで続き、ガントチャートの印刷にも反映されます。",
     "defaultWorkRule": "既定のタスク種類",
     "defaultWorkRuleHint": "「プロジェクトの既定」に設定されたタスクは、この選択に従います。個別のタスク種類を持つタスクは、その選択を維持します。",
     "anchorsFromOpenDocuments": "開いているドキュメントからアンカーを取得",
@@ -290,6 +306,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (既定)",
       "optionIfc4": "IFC4",
       "foreignLocked": "このファイルには別のアプリケーションのデータが含まれています。そのため、元のヘッダーにあるスキーマが保持されます。"
+    },
+    "finish": {
+      "target": "終了日は目標日です。アプリが完了を強制することはありません。",
+      "wizard": "終了日だけがわかっている場合は、開始日を消去してください。プロジェクトを作成したあと、タスクと関係を追加し、プロジェクト設定で最遅開始を確認してください。",
+      "empty": "まず期間のあるタスクを追加してください。プロジェクト開始日が空のあいだ、新しいタスクには一時的に元の終了日が開始日として設定されます。",
+      "noWork": "終了日を確認するには、タスクまたはマイルストーンを追加してください。",
+      "latest": "{{start}}までに開始",
+      "use": "この開始日を採用",
+      "apply": "適用すると、仮のタスク日付が移動し、アプリがスケジュールを再計算します。",
+      "fits": "実現可能です。計算上の終了日は {{finish}} です。",
+      "late": "遅れています。計算上の終了日は {{finish}} です。",
+      "driver": "終了日を決めている要因",
+      "basis": "目標日 {{target}}（{{calendar}}基準）。チェックでは F5 と同じカレンダー、および既存の山崩し遅延を使用します。リソースの空き状況は再確認しません。",
+      "error": "信頼できる結果が得られません。F5 で計算結果、関係、稼働時間を確認してください。",
+      "conflict": "{{task}} の制約または関係を確認してください。計算ではこれを満たすことができません。",
+      "changed": "終了日を確認する前に、変更したプロジェクト設定を適用してください。",
+      "actual": "このスケジュールには進捗が含まれています。チェックでは現在のタスク日付を使用し、実績はそのまま残します。",
+      "clear": "開始日を消去",
+      "back": "逆算する",
+      "check": "終了日を確認",
+      "calculated": "計算上の終了日は {{finish}} です。"
     }
   },
   "newProject": {
@@ -494,5 +531,12 @@
     "cut": "カット",
     "fullscreen": "フルスクリーン表示の切り替え",
     "bringAllToFront": "すべてを前面に表示"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "ファイル形式",
+      "fileTypeHint": "別のファイル形式を選ぶには、デスクトップアプリで ファイル → 名前を付けて保存 を選んでください。",
+      "schemaForIfcx": "IFCXにはIFCスキーマがありません。スケジュールを後でIFCとして保存する場合、このスキーマが適用されます。"
+    }
   }
 }

@@ -5,16 +5,11 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { chromium } from '@playwright/test';
 import { allocateNamedPort, worktreeRoot } from './dev-port.mjs';
 import { SPEC_DIR, parseShard, shardFiles } from './browser-shards.mjs';
+import { loadPlaywright, nodeBin } from './node-bin.mjs';
 
 const INSTALL_COMMAND = 'npx playwright install --only-shell chromium';
-
-function localPlaywrightBin(root) {
-  const bin = process.platform === 'win32' ? 'playwright.cmd' : 'playwright';
-  return join(root, 'node_modules', '.bin', bin);
-}
 
 function spawnPlaywright({ executable, cwd, env, args }) {
   return new Promise((resolveCode, reject) => {
@@ -81,13 +76,13 @@ export async function runBrowserTests({
   }
   try {
     return await spawnTest({
-      executable: localPlaywrightBin(root),
+      executable: process.execPath,
       cwd: root,
       env: {
         OPS_BROWSER_TEST_PORT: String(port),
         OPS_DEV_INSTANCE: `${basename(root)}-browser-test`,
       },
-      args: ['test', ...playwrightArgs],
+      args: [nodeBin(root, '@playwright/test', 'playwright'), 'test', ...playwrightArgs],
     });
   } finally {
     if (listDir) rmSync(listDir, { recursive: true, force: true });
@@ -97,8 +92,10 @@ export async function runBrowserTests({
 const isCli = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isCli) {
   try {
+    const root = worktreeRoot();
+    const { chromium } = await loadPlaywright(root ?? process.cwd());
     const exitCode = await runBrowserTests({
-      root: worktreeRoot(),
+      root,
       allocate: allocateNamedPort,
       preflightHeadless: (options) => chromium.launch(options),
       spawnTest: spawnPlaywright,

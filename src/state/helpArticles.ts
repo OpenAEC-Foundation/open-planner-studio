@@ -68,6 +68,7 @@ export const LIBRARY_IMPORT_HELP_ARTICLE_ID = 'howto-bibliotheken-beheren';
 
 export const ACTUAL_START_HELP_ARTICLE_ID = 'howto-voortgang-bijwerken';
 
+export const WEEKLY_HELP_ARTICLE_ID = 'howto-weeklijst';
 export const PROGRESS_IMPORT_HELP_ARTICLE_ID = 'howto-voortgang-importeren';
 
 export const RECOVERY_HELP_ARTICLE_ID = 'howto-herstellen-na-een-crash';
@@ -81,3 +82,5 @@ export const FORMAT_NOTICE_P6XML_HELP_ARTICLE_ID = 'ref-import-exportformaten#pr
 export const XER_EXPORT_HELP_ARTICLE_ID = 'ref-import-exportformaten';
 
 export const FORMAT_NOTICE_CSV_HELP_ARTICLE_ID = 'ref-import-exportformaten#csv';
+
+export const HOUR_TASKS_HELP_ARTICLE_ID = 'howto-taak-in-uren-plannen';

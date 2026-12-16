@@ -54,7 +54,7 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 - **Kalender** — de naam van de kalender van de taak. Zonder eigen kalender staat er *Projectkalender*, gevolgd door de naam. Open de cel en kies een kalender op naam; kies *Projectkalender* om weer de projectkalender te volgen. De opgeslagen waarde en kopiëren/plakken blijven het kalender-id gebruiken, zodat gelijke namen niet worden verwisseld. Een onbekend id blijft zichtbaar als terugval en kan door een geldige keuze worden vervangen.
 - **Duurtype** — *Werktijd* (de duur telt in werkdagen of werkuren van de kalender) of *Verstreken tijd* (de duur telt in doorlopende kloktijd, zonder kalender). Bewerkbaar.
 - **Duureenheid** — *Dagen* of *Uren*. Bewerkbaar behalve bij een samenvattingstaak, hammock of mijlpaal; wisselen kan alleen als de omrekening exact klopt.
-- **Duur** — de duur van de taak, in de eenheid van de taak of volgens *Duurweergave* (*App-instellingen*, groep *Notatie*). Bewerkbaar: typ `5d`, `12u` of `1u 30m`; ook een getal in de eenheid van de taak. Alleen-lezen bij een samenvattingstaak, hammock en mijlpaal met duur 0.
+- **Duur** — de duur van de taak, in de eenheid van de taak of volgens *Duurweergave* (*App-instellingen*, groep *Notatie*). Bewerkbaar: typ `5d`, `12u` of `1u 30m`; ook een getal in de eenheid van de taak. Alleen-lezen bij een samenvattingstaak, hammock en mijlpaal met duur 0. Een berekende samenvattingstaak toont haar duur in de *Standaardmaat voor nieuwe taken* van het project (zie [Een taak in uren plannen](docs://howto-taak-in-uren-plannen)).
 - **Start** — de getoonde start, dezelfde datum als de Gantt-balk. Bij een gestarte taak is dat de werkelijke start. Bewerkbaar. Een taak met voorganger die je een nieuwe start geeft, krijgt de constraint *Start niet eerder dan (SNET)* op die datum. Alleen-lezen bij een samenvattingstaak of hammock, tenzij handmatig gepland, en bij een gestarte taak (*Deze taak is gestart; de start is de werkelijke start. Wijzig die via de voortgang.*).
 - **Einde** — het getoonde einde. Bij een voltooide taak is dat het werkelijke einde. Bewerkbaar: een nieuw einde wordt een nieuwe duur. De app weigert het bij een mijlpaal, een taak in verstreken tijd en een taak met onderbrekingen, en een einde vóór de start (*Het einde ligt vóór de start.*). Alleen-lezen bij een samenvattingstaak of hammock, tenzij handmatig gepland, en bij een voltooide taak (*Deze taak is gereed; het einde is het werkelijke einde. Wijzig dat via de voortgang.*).
 - **Geplande start** — het planningsanker waar de berekening van uitgaat (niet noodzakelijk de getoonde start). Bewerkbaar; hetzelfde effect als typen in *Start*.
@@ -80,8 +80,8 @@ Standaard staat de instelling op *Automatisch*: aan bij een project met het reke
 ## Resources
 
 - **Toegewezen resources** — de namen van de toegewezen resources, gescheiden door komma's. Bewerkbaar: een naam erbij wijst de resource toe met 1 eenheid per dag, een naam weghalen haalt de toewijzing weg. Alleen-lezen bij een mijlpaal of samenvattingstaak.
-- **Toewijzingseenheden per dag** — de eenheden per resource, als `Naam: 1; Naam: 0,5`, op hooguit twee decimalen. De opgeslagen waarde blijft exact. Bewerkbaar bij een taak met toewijzingen.
-- **Begrote eenheden per dag** — het begrote tempo per resource, als `Naam: 1,11`, op hooguit twee decimalen, net als *Toewijzingseenheden per dag*. Alleen bij een toewijzing uit Primavera P6 met een ander resterend tempo; *Toewijzingseenheden per dag* toont dan het resterende tempo. Alleen-lezen.
+- **Inzet** — de inzet per resource, als `Naam: 1; Naam: 0,5`, op hooguit twee decimalen. De opgeslagen waarde blijft exact. Bewerkbaar bij een taak met toewijzingen.
+- **Begrote inzet** — het begrote tempo per resource, als `Naam: 1,11`, op hooguit twee decimalen, net als *Inzet*. Alleen bij een toewijzing uit Primavera P6 met een ander resterend tempo; *Inzet* toont dan het resterende tempo. Alleen-lezen.
 - **Toewijzingscurve** — de curve per resource, als `Naam: Uniform`. Bewerkbaar bij een taak met toewijzingen.
 - **Start werkvenster** en **Einde werkvenster** — het werkvenster per resource, uit een geïmporteerd bestand, als `Naam: datum`. Alleen-lezen.
 - **Begroot werk (uren)** en **Verricht werk (uren)** — het begrote en verrichte werk per resource in uren, als `Naam: 617,14`, met hoogstens twee decimalen, uit een geïmporteerd bestand. Alleen-lezen.
@@ -122,7 +122,7 @@ Zie [Rekenopties en conventies](docs://ref-rekenopties-en-conventies).
 Per baseline van het project komen er kolommen bij, met de naam van de baseline voor de kolomnaam (`<baseline> — Geplande start`). Ze zijn alleen-lezen. Een taak die niet in de baseline staat, toont een streepje met de tooltip *Niet aanwezig in deze baseline*.
 
 - **Geplande start**, **Gepland einde** en **Duur** — de start, het einde en de duur zoals de baseline ze vastlegde.
-- **Startafwijking** en **Eindafwijking** — het aantal werkdagen tussen de baseline en de getoonde start of het getoonde einde, in de kalender van het project; positief als de taak later staat.
+- **Startafwijking** en **Eindafwijking** — de werktijd tussen de baseline en de getoonde start of het getoonde einde, in werkdagen met één decimaal, in de kalender van het project; positief als de taak later staat. Ze tellen werkminuten, geen datums: drie uur later op dezelfde dag is bij 8 uur per dag +0,4. Een baselinedatum zonder tijd telt als het begin van de dag (start) of het einde van de dag (einde).
 - **Duurafwijking** — de huidige duur min de duur in de baseline, in werkdagen. Voortgang verandert de geplande duur niet: een taak die 2 werkdagen gepland stond en er 3 duurde, heeft een eindafwijking van +1 en een duurafwijking van 0.
 
 ## Aangepast

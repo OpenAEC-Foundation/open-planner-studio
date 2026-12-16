@@ -99,6 +99,7 @@ const PROJECT_VERDICTS = {
   createdAt: 'keep',
   modifiedAt: 'keep',
   author: 'n/a', company: 'n/a', wbsAutoNumber: 'n/a',
+  showContractWeeks: 'n/a', contractStartDate: 'keep',
   statusDate: 'shift',
   progressMode: 'n/a', schedulingOptions: 'n/a', schedulingProfile: 'n/a',
   defaultTaskDurationUnit: 'n/a',
@@ -109,6 +110,8 @@ const PROJECT_VERDICTS = {
   p6ProjectCode: 'n/a',
   dependentProjectsFolder: 'n/a',
   anchorsFromOpenDocuments: 'n/a',
+  contact: 'n/a',
+  logo: 'n/a',
 } satisfies Record<keyof Project, MoveVerdict>;
 
 const RESOURCE_VERDICTS = {

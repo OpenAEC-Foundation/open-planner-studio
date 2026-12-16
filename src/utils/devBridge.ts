@@ -3,8 +3,7 @@ import { appLog } from '@/services/debug/appLog';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { ifcSaveBlocked, refusedWriteTarget, type WriteTargetDeps } from '@/state/ifcForeignGuard';
-import { isIfcxName, namesFollowFormat } from '@/state/ifcxGuard';
-import { ifcxEnabled } from '@/utils/featureFlags';
+import { isIfcxName } from '@/state/ifcxGuard';
 import { fileIdentityFs, writeTargetReaders } from '@/services/fileAccess';
 import {
   parseOpenedFile,
@@ -70,7 +69,7 @@ export async function saveToPathWithIO(
 ) {
   const s = useAppStore.getState();
   if (ifcSaveBlocked(s)) throw new Error('saveToPath: het document heeft een vreemd deel (gebouwmodel); opslaan is nog niet mogelijk.');
-  if (namesFollowFormat(s, s.ui.featureFlags) && isIfcxName(path)) throw new Error('saveToPath: deze route schrijft IFC; kies een pad op .ifc.');
+  if (isIfcxName(path)) throw new Error('saveToPath: deze route schrijft IFC; kies een pad op .ifc.');
   if (await refusedWriteTarget(s, { kind: 'path', path }, targetDeps)) {
     throw new Error('saveToPath: dit bestand bevat een gebouwmodel of gegevens van een ander programma; kies een ander pad.');
   }
@@ -85,9 +84,8 @@ async function saveToPath(path: string) {
 }
 
 export async function openFromPathWithIO(path: string, io: FormatIO) {
-  const readOptions = ifcxEnabled(useAppStore.getState().ui.featureFlags) ? { ifcx: true } : undefined;
-  const input = await readFormatInput(path, io, readOptions);
-  const parsed = await parseOpenedFile(input, undefined, readOptions);
+  const input = await readFormatInput(path, io);
+  const parsed = await parseOpenedFile(input);
   const ref = { kind: 'path', path } as const;
   if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences) {
     await findIfcxModel(parsed.ifcxReferences, ref, [], candidate => io.readFile(candidate), await fileIdentityFs());

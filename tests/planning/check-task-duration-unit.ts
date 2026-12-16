@@ -12,7 +12,6 @@ import { saveAllowMixedDayHour } from '@/utils/settingsStore';
 import {
   formatTaskDurationInput,
   parseTaskDurationInput,
-  convertTaskDurationUnit,
   proposeTaskDurationConversion,
 } from '@/utils/taskDurationInput';
 import { hasConcreteWorkBlocks } from '@/services/subdayIo';
@@ -211,9 +210,9 @@ deepEq('2d op H8 krijgt exact 16h als voorstel', proposeTaskDurationConversion(d
 deepEq('0h wordt exact 0d en niet stil een werkdag', proposeTaskDurationConversion(task('hours', 0), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 0, explicitUnit: true });
 deepEq('12h wordt exact 1,5d (breuk, geen afronding)', proposeTaskDurationConversion(hour12, 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
 deepEq('16h wordt exact naar 2d voorgesteld', proposeTaskDurationConversion(task('hours', 16), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
-deepEq('eenheidswissel 16h → dagen geeft meteen 2d', convertTaskDurationUnit(task('hours', 16), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
-deepEq('eenheidswissel 2d → uren geeft meteen 16h', convertTaskDurationUnit(day2, 'hours', h8, OPS_MEASURE), { unit: 'hours', durationMinutes: 960, explicitUnit: true });
-deepEq('eenheidswissel 12h → dagen op H8 geeft exact 1,5d', convertTaskDurationUnit(hour12, 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
+deepEq('eenheidswissel 16h → dagen geeft meteen 2d', proposeTaskDurationConversion(task('hours', 16), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
+deepEq('eenheidswissel 2d → uren geeft meteen 16h', proposeTaskDurationConversion(day2, 'hours', h8, OPS_MEASURE), { unit: 'hours', durationMinutes: 960, explicitUnit: true });
+deepEq('eenheidswissel 12h → dagen op H8 geeft exact 1,5d', proposeTaskDurationConversion(hour12, 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
 
 const context = createAppStoreContext();
 const store = context.store;

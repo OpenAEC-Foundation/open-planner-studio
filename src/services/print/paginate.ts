@@ -1,21 +1,10 @@
 import { buildImagePdf, type PdfImagePage } from '@/utils/miniPdf';
-import { computeTileLayout, type PaginateMode } from './tileLayout';
-import type { Orientation, PaperSize } from './paperSizes';
+import { computeTileLayout, pageImprint, pageLabel, pageWindows, type TileLayoutInput } from './tileLayout';
+import { DEFAULT_REPORT_FONT_STACK } from '@/services/pdf/reportFont';
 import { dataUrlToBytes } from '@/utils/dataUrl';
 
-export interface PaginateOptions {
-  paperSize: PaperSize;
-  orientation: Orientation;
-  mode: PaginateMode;
-  logicalWidth: number;
-  logicalHeight: number;
-  frozenColumnWidthPx?: number;
-  repeatHeaderHeightPx?: number;
-  repeatFooterHeightPx?: number;
-  timelineColumns?: number;
-  marginPt?: number;
-  breakOffsetsPx?: readonly number[];
-  forcedBreakOffsetsPx?: readonly number[];
+export interface PaginateOptions extends TileLayoutInput {
+  fontFamily?: string;
   quality?: number;
   supersample?: number;
 }
@@ -29,11 +18,6 @@ function paginateCanvasToTile(
   const totalPages = layout.rows * layout.cols;
   if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= totalPages) return undefined;
 
-  const rowIndex = Math.floor(pageIndex / layout.cols);
-  const columnIndex = pageIndex % layout.cols;
-  const row = layout.bodyRows[rowIndex];
-  const column = layout.columns[columnIndex];
-  if (!row || !column) return undefined;
 
   const srcScale = opts.logicalWidth > 0 ? canvas.width / opts.logicalWidth : 1;
   const pxPt = opts.supersample ?? SUPERSAMPLE;
@@ -47,27 +31,21 @@ function paginateCanvasToTile(
 
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, pageCanvasW, pageCanvasH);
-  for (const win of column.xWindows) {
-    const destXpx = win.pageX * pxPt;
-    const destWpx = win.srcW * layout.scale * pxPt;
-    if (layout.repeatHeaderPx > 0) {
-      drawTile(ctx, canvas, srcScale, win.srcX, 0, win.srcW, layout.repeatHeaderPx,
-        destXpx, layout.marginPt * pxPt, destWpx, layout.repeatHeaderPx * layout.scale * pxPt);
-    }
-    drawTile(ctx, canvas, srcScale, win.srcX, row.srcY, win.srcW, row.srcH,
-      destXpx, layout.bodyTopPt * pxPt, destWpx, row.srcH * layout.scale * pxPt);
+  for (const win of pageWindows(layout, pageIndex)) {
+    drawTile(ctx, canvas, srcScale, win.srcX, win.srcY, win.srcW, win.srcH,
+      win.dstX * pxPt, win.dstY * pxPt, win.srcW * layout.scale * pxPt, win.srcH * layout.scale * pxPt);
   }
-  if (layout.repeatFooterPx > 0) {
-    const fw = layout.footerWindow;
-    drawTile(ctx, canvas, srcScale, fw.srcX, layout.repeatFooterSrcY, fw.srcW, layout.repeatFooterPx,
-      fw.pageX * pxPt, layout.footerTopPt * pxPt, fw.srcW * layout.scale * pxPt, layout.repeatFooterPtH * pxPt);
-  }
-  ctx.fillStyle = '#999999';
-  ctx.font = `${Math.round(8 * pxPt)}px sans-serif`;
-  ctx.textAlign = 'right';
+  const credit = pageImprint(layout);
+  ctx.direction = 'ltr';
+  ctx.fillStyle = '#777777';
+  ctx.font = `${credit.size * pxPt}px Helvetica, Arial, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(credit.text, credit.x * pxPt, credit.y * pxPt);
+  ctx.font = `${8 * pxPt}px ${opts.fontFamily ?? DEFAULT_REPORT_FONT_STACK}`;
+  const label = pageLabel(layout, pageIndex, layout.pageNumber ? text => ctx.measureText(text).width / pxPt : undefined);
+  ctx.textAlign = label.align;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`${pageIndex + 1} / ${totalPages}`, (layout.pageWidthPt - layout.marginPt) * pxPt,
-    (layout.pageHeightPt - layout.marginPt * 0.5) * pxPt);
+  ctx.fillText(label.text, label.x * pxPt, label.y * pxPt);
   return pageCanvas;
 }
 

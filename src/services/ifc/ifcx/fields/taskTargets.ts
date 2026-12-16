@@ -10,6 +10,7 @@ export interface TaskWriteSource {
   readonly place?: number;
   readonly span: SharedSpan;
   readonly derivesDays: boolean;
+  readonly derivesRemaining: boolean;
   readonly unrecorded: readonly RecordedFieldKey[];
 }
 
@@ -20,4 +21,5 @@ export interface TaskReadTarget {
   calendarPath?: string;
   place?: number;
   unrecorded: readonly RecordedFieldKey[];
+  timeInFile?: ReadonlySet<string>;
 }

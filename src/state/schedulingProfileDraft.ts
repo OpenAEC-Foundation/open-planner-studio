@@ -162,7 +162,7 @@ export function withDefaultOptions(
 
 const EDITABLE_OPTION_KEYS = [
   'criticalDefinition', 'totalFloatMode', 'makeOpenEndedCritical', 'nearCriticalThreshold', 'floatPaths',
-  'lagCalendar', 'startToStartLagFrom',
+  'lagCalendar', 'startToStartLagFrom', 'keepPlannedStartForAsap',
 ] as const satisfies readonly Exclude<keyof ProjectSchedulingOptions, SourceOnlyOptionKey>[];
 type EditableOptionKey = typeof EDITABLE_OPTION_KEYS[number];
 
@@ -170,6 +170,7 @@ export interface EffectiveOptions {
   criticalDefinition: { mode: 'longestPath' } | { mode: 'totalFloat'; value: number; unit: 'hours' | 'days' };
   totalFloatMode: TotalFloatModeUi;
   makeOpenEndedCritical: boolean;
+  keepPlannedStartForAsap: boolean;
   nearCriticalThreshold: number | null;
   floatPaths: { method: 'FREE_FLOAT' | 'TOTAL_FLOAT'; maxPaths: number } | null;
   lagCalendar: NonNullable<ProjectSchedulingOptions['lagCalendar']>;
@@ -185,6 +186,7 @@ export function effectiveOptions(options: ProjectSchedulingOptions | undefined):
         : { mode: 'totalFloat', value: crit?.threshold ?? 0, unit: 'days' },
     totalFloatMode: totalFloatModeToUi(o.totalFloatMode),
     makeOpenEndedCritical: !!o.makeOpenEndedCritical,
+    keepPlannedStartForAsap: !!o.keepPlannedStartForAsap,
     nearCriticalThreshold: o.nearCriticalThreshold ?? null,
     floatPaths: fp?.enabled ? { method: fp.method ?? 'FREE_FLOAT', maxPaths: fp.maxPaths ?? 10 } : null,
     lagCalendar: o.lagCalendar ?? 'predecessor',
@@ -211,6 +213,7 @@ export function optionDeviations(
   const standard = effectiveOptions(defaultOptionsFor((profile ?? builtInProfile('ops')).baseId));
   const out: OptionDeviation[] = [];
   for (const key of EDITABLE_OPTION_KEYS) {
+    if (key === 'keepPlannedStartForAsap' && !resolveConventions(profile).p6UseTaskPlannedStartFloor) continue;
     if (!sameEffective(key, current[key], standard[key])) {
       out.push({ key, current: current[key], standard: standard[key] } as OptionDeviation);
     }

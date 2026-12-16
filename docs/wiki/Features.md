@@ -17,6 +17,7 @@ bridge and automatic updates.
   *no effect*.
 - **External project links** — use anchor dates from another project file, an optionally enabled open document, or a project on the hosting site. Review changed anchors before accepting a new source version, inspect their origin and find projects that depend on your schedule. See [External relations to another project](docs://howto-externe-relaties).
 - **Dependency editing** — link selected tasks in the order of the list with Ctrl+F2, assign predecessors or successors from the right-click menu, add several together, and see predecessors and successors as separate lists. Step through the dependency chain and return to previously visited tasks. Dissolve reconnects neighbouring tasks when removing an activity; summary handling is configurable. See [Adding relations](docs://howto-relaties-leggen).
+- **Manual scheduling** — mark a task or a selection as manually scheduled from Planning › Scheduling mode, the right-click menu, the Properties panel or a table column. The task keeps its dates while successors still calculate from them; brackets mark it in the Gantt, and MS Project XML reads and writes the setting. See [Manually scheduling a task](docs://howto-handmatig-plannen).
 - **Constraints** — start/finish constraints (such as Start No Earlier Than) for permits, deliveries and fixed dates.
 - **Milestones** — start, finish and mandatory inspection milestones. A series of milestones directly below each other collapses into one row; milestones on the same day share one diamond.
 - **Baselines & progress** — capture baselines and track progress against them. Compare the active baseline and two earlier baselines together in the Gantt and in print.
@@ -25,13 +26,15 @@ bridge and automatic updates.
   profiles as templates); the file's own calculation options stay per project.
 - **Dates as recorded** — when the app's own calculation differs from what a P6 or Microsoft Project file
   recorded, you can show the recorded dates instead and compare.
+- **Working back from an end date** — start a new project from its delivery date only, let the app propose a start date by calculating backwards, or check an existing schedule against its end date and see which task drives the finish. See [New project and Project settings](docs://ref-projectinfo).
 
 ## Calendars
 
 - **Work calendars** — configurable working days, start and finish times, breaks, holidays, the construction industry's collective holiday, and inspection moments.
-- **Holiday generator** — national and regional sets, including United States federal holidays with observed dates and Bolivia. Check the generated set against the project's actual working arrangements.
+- **Holiday generator** — national and regional sets for the Netherlands, Germany, Belgium, France, the United Kingdom, Austria, Switzerland, the United States (federal holidays with observed dates), Canada (per province or territory, or federal), Bolivia, Mexico (LFT art. 74, plus an optional construction set), Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland. Check the generated set against the project's actual working arrangements.
 - **Resource calendars** — per-resource availability.
-- **Days and hours** — hour planning is always available. Mix day and hour measures, including fractional days, on one time axis in minutes. Tasks can follow each other within a work day; the calendar and scheduling profile determine how the measure is counted.
+- **Days and hours** — hour planning is always available. Mix day and hour measures, including fractional days, on one time axis in minutes. Tasks can follow each other within a work day; the calendar and scheduling profile determine how the measure is counted. Convert a whole selection to days or hours in one step.
+- **Contract weeks** — optionally show contract weeks (C1, C2, …) below the calendar weeks in the Gantt chart and its print, counted from the project start or a fixed contract date.
 
 ## Resources
 
@@ -51,7 +54,7 @@ bridge and automatic updates.
   leveling priority per task and leveling within slack only.
 - **Occupancy overview** — for multiple open projects drawing from the same library, a
   cross-document view of where each resource is booked and where the combined booking exceeds
-  company capacity. See [Using the occupancy overview](docs://howto-bezettingsoverzicht-gebruiken) in the manual.
+  company capacity. Pick a double-booked day to see the tasks involved and open one in its own project. See [Using the occupancy overview](docs://howto-bezettingsoverzicht-gebruiken) in the manual.
 
 ## Views & editing
 
@@ -64,12 +67,17 @@ bridge and automatic updates.
   Tab/Shift+Tab navigate cells, while Alt+Left and Alt+Right outdent and indent tasks.
 - **Date picker** — date fields and date cells open the app's own calendar with week numbers and keyboard control; typing a date keeps working. See [Entering a date](docs://howto-datum-invoeren).
 - **Work-category colours** — colour bars by work category; each custom category gets its own free colour in the Gantt, print and legend.
-- **Table columns** — automatic content-based sizing, remembered manual widths and a Calendar days column alongside working durations.
+- **WBS levels** — colour bars by level of the task tree, and limit a layout or filter to the first levels.
+- **Paste from a spreadsheet** — paste rows from Excel or another list on the *New task* row to create tasks in one step. See [Adding tasks and milestones](docs://howto-taken-en-mijlpalen-toevoegen).
+- **Table columns** — automatic content-based sizing, remembered manual widths and a Calendar days column alongside working durations. Click a column header to sort, Shift+click to add a sort level; the WBS tree stays intact within each phase. See [Adjusting table columns](docs://howto-tabelkolommen-aanpassen).
+- **Layouts** — saved views with filter, grouping and sorting, including the built-in *Hide completed* layout. See [Creating and using a layout](docs://howto-layouts-gebruiken).
+- **Date markers** — optionally mark actual dates with `A` and constraint dates with `*` in the Start and Finish columns and the table reports; *Automatic* turns them on under the Primavera P6 profile.
 - **Context menus** — right-click tasks for quick actions.
 - **Office-style ribbon** — tabs for Start, Planning, Resources, View, Settings, Table, IFC,
   Report and (once enabled) MCP, plus a Backstage file menu. Relation actions are available from the
   task groups instead of a separate Relations tab.
-- **Multi-document** — work on several projects at once and switch between them.
+- **Multi-document** — work on several projects at once and switch between them; the project overview shows each project's progress at its status date.
+- **Schedule variants** — try changes in an independent copy, then use it as the main schedule after a full backup of the original. See [Working with several projects at once](docs://howto-meerdere-projecten).
 - **Progress sheets** — exchange progress as Excel, compare the returned sheet with its export snapshot and the current plan, and resolve conflicting changes before applying them.
 
 ## IFC & interoperability
@@ -81,7 +89,9 @@ bridge and automatic updates.
   Save As and export to new destinations, with source-aware recovery. The feature is disabled by
   default. With it on, Save writes over the document's own file, Save As on the desktop can replace a
   confirmed existing file, AutoSave runs on its own rhythm, and files with a building model open up
-  to 150 MB.
+  to 300 MB, with a warning above 150 MB that saving may run out of memory.
+- **IFCX** — open and save the schedule as an `.ifcx` file, choose IFC or IFCX in desktop Save As,
+  and open a schedule or a new plan next to a building model from another program's IFCX file.
 - **Import/export** — CSV, Microsoft Project XML and Primavera P6 XML adapters, experimental
   Primavera P6 XER export, and read-only opening of native Microsoft Project `.mpp` files. P6 XML
   and XER export show explicit loss notices; save the editable project as IFC. An imported original
@@ -110,8 +120,11 @@ bridge and automatic updates.
 
 ## Reporting
 
-- **Progress curve** — planned, early, late and approximate actual S-curves with progress indicators and risk tasks. The actual curve is reconstructed from current progress, not a stored daily history.
-- **Report workspace** — five steps follow the Gantt paper: tasks and grouping, columns, bars and timeline, page, and header and footer. Use all tasks, the current view or a layout, apply layout columns and bar options explicitly, and open the right step from the paper. A Resource diagram layout shows resource bands.
+- **Progress curve** — planned, early, late and approximate actual S-curves with progress indicators and risk tasks, weighted by work days or by cost. The actual curve is reconstructed from current progress, not a stored daily history.
+- **Report workspace** — five steps follow the Gantt paper: tasks and grouping, columns, bars and timeline, page, and header and footer. Use all tasks, the current view or a layout, apply layout columns and bar options explicitly, and open the right step from the paper. A custom period limits the Gantt print to a date range. A Resource diagram layout shows resource bands.
+- **Table reports** — Look-ahead, Critical, Progress report, Resource assignments and WBS summary can show all tasks, the tasks of the current view or those of a layout. The WBS summary shows planned cost per work package; baseline variances are in work days with one decimal, counted in working time.
+- **House style** — a logo and contact details set once as the app default, copied into each new project and its IFC file, and shown in the Gantt report header and footer. See [Setting up a house style](docs://howto-huisstijl-instellen).
+- **Paper sizes** — ISO A and B, US (ANSI, such as Letter and Tabloid) and US architectural formats.
 - **Live print preview** — choose columns, dates beside bars, repeating headers and page scale. Settings are remembered between sessions and shared across open windows. The preview draws the sheets in view; PDF export recalculates stale schedules first.
 - **Report fonts** — five bundled families include monospace Liberation Mono. Supported TrueType fonts from this device or a file can be embedded in the PDF, subject to embedding permissions. See [Making and printing a report](docs://howto-rapport-maken-en-afdrukken).
 - **Vector PDF export** — stays crisp at any zoom level and keeps text selectable and searchable, for
@@ -120,15 +133,16 @@ bridge and automatic updates.
 
 ## Platform & experience
 
-- **Desktop & browser** — Windows, macOS and Linux desktop builds (Tauri 2) plus a full-featured browser version.
+- **Desktop & browser** — Windows, macOS and Linux desktop builds (Tauri 2) plus a full-featured browser version, which you can also host yourself from a Docker image. See [Installation](Installation).
 - **Site hosting** — integrated file versions and preferences, live host language and theme changes, and planning tools for the hosting site’s assistant.
 - **macOS integration** — native window controls and translated menus share the app's document and pending-input guards. See [macOS window and menu bar](docs://ref-macos).
-- **Searchable settings** — one settings panel with search, eight groups, preview pictures and a reset button for every changed setting. See [Settings](docs://ref-instellingen).
+- **Searchable settings** — one settings panel with search, nine groups, preview pictures and a reset button for every changed setting. See [Settings](docs://ref-instellingen).
 - **Background saving** — the IFC file is computed in the background and the status bar shows *Saving…*, *Saved* with the time, or *Unsaved*; closing waits for a running save.
 - **System-aware appearance** — optionally follow the operating system or browser light/dark colour scheme, including live changes while the app remains open; High Contrast stays an explicit choice.
 - **Auto-save & crash recovery** — recovery snapshots are written about every ten seconds and can
   restore open work after an unexpected close. For an existing saved IFC file, you can separately
-  opt in to writing changed work back to that same file on the same interval.
+  opt in to writing changed work back to that same file on the same interval, per project or by
+  default for every project you create or open.
 - **Automatic updates** — the desktop app updates itself where the install type supports it, and
   shows a one-off "you've just been updated" summary the first time you reopen it afterwards.
 - **28 languages** — Nederlands, English, Français, Deutsch, Español, 中文, Italiano, Português, Polski, Türkçe, العربية, 日本語, 한국어, فارسی, Русский, Українська, Čeština, Slovenčina, Српски, Hrvatski, Български, Magyar, Română, Svenska, Norsk bokmål, Dansk, Suomi and ລາວ, including right-to-left layout for Arabic and Persian. The in-app manual is available in all 28 languages, with its own language picker independent of the interface language; an article that is not yet translated shows the English text with a short notice.

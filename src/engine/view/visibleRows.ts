@@ -3,7 +3,7 @@ import type {
   FieldRef, FilterNode, GroupLevel, SortLevel, ViewState,
 } from '@/state/slices/types';
 import {
-  asNum, assignedResources, evaluate, resolveField, resourceNames, resourceTypeRank, resourceTypes,
+  asNum, assignedResources, evaluate, throughWbsLevel, resolveField, resourceNames, resourceTypeRank, resourceTypes,
   type FieldValue, type ViewContext,
 } from './filterEval';
 import { isLeafTask } from '@/utils/taskHierarchy';
@@ -105,7 +105,10 @@ function isWbsField(field: FieldRef): boolean {
   return field.src === 'builtin' && field.key === 'wbsCode';
 }
 
-function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue): number {
+function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: ViewContext): number {
+  if (field.src === 'builtin' && field.key === 'taskType' && ctx.taskTypeCollator && typeof a === 'string' && typeof b === 'string') {
+    return ctx.taskTypeCollator.compare(a, b);
+  }
   if (isWbsField(field) && typeof a === 'string' && typeof b === 'string' && a !== '' && b !== '') {
     return compareWbsCodes(a, b);
   }
@@ -121,6 +124,11 @@ function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldVa
 }
 
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+  if (field.src === 'builtin' && field.key === 'taskType') {
+    const named = task.taskType === 'USERDEFINED' && task.customTaskTypeId
+      ? ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId) : undefined;
+    return named?.name ?? ctx.taskTypeLabels?.[task.taskType] ?? task.taskType;
+  }
   if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
@@ -135,7 +143,7 @@ export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): T
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
       for (const lvl of sort) {
-        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
+        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx), ctx);
         if (c !== 0) return lvl.dir === 'asc' ? c : -c;
       }
       return ia - ib;
@@ -282,10 +290,12 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
   const byId = new Map(tasks.map(t => [t.id, t]));
 
-  const selected = filter === null && !within ? null : leavesWithAncestors(
-    tasks, leaf => (filter === null || evaluate(filter, leaf, ctx)) && (!within || within(leaf)), byId);
-  const visible = { has: (id: string) => selected === null || selected.has(id) };
-  const dimmed = { get: (id: string) => filter !== null && selected?.get(id) === true };
+  const rules = filter?.kind === 'group' && !filter.children.length ? null : filter;
+  const selected = !rules && !within ? null : leavesWithAncestors(
+    tasks, leaf => (!rules || evaluate(rules, leaf, ctx)) && (!within || within(leaf)), byId);
+  const inRange = throughWbsLevel(tasks, filter);
+  const visible = { has: (id: string) => inRange(id) && (selected === null || selected.has(id)) };
+  const dimmed = { get: (id: string) => rules !== null && selected?.get(id) === true };
 
   if (group.length > 0) {
     const rows: ViewRow[] = [];

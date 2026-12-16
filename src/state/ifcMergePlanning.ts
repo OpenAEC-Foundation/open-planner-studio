@@ -1,6 +1,6 @@
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
-import { RECORDED_SLOT_KEYS, type RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
+import { RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, type RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
 import { createScratchDocumentContext } from './runtime/scratchDocument';
 import { buildWriteIFCInput } from './ifcSaveInput';
 import { MINUTE_MODEL_TIME_MODEL } from './migrations/minuteModel';
@@ -24,7 +24,7 @@ function recordedFieldsWritten(input: WriteIFCInput): Record<string, RecordedFie
   const out: Record<string, RecordedFieldKey[]> = {};
   for (const task of input.tasks) {
     const withheld = input.withheldTaskTimeFields?.[task.id] ?? [];
-    out[task.id] = RECORDED_SLOT_KEYS.filter(key => !withheld.includes(key));
+    out[task.id] = [...RECORDED_SLOT_KEYS.filter(key => !withheld.includes(key)), ...RECORDED_SPAN_SLOT_KEYS];
   }
   return out;
 }

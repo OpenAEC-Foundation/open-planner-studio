@@ -8,7 +8,6 @@
     "from": "Tól",
     "to": "Ig",
     "days": "Napok",
-    "unitsPerDay": "Hozzárendelt mennyiség (egys./nap)",
     "hoursPerDayCol": "Óra/nap",
     "actual": "Tényleges (ó)",
     "hoursTotal": "Órák",
@@ -62,7 +61,6 @@
       "assignmentId": "Hozzárendelés-azonosító",
       "assignmentResourceId": "Hozzárendelés erőforrás-azonosító",
       "assignmentTaskId": "Hozzárendelés tevékenység-azonosító",
-      "assignmentUnits": "Napi hozzárendelt mennyiség",
       "calendar": "Naptár",
       "childIds": "Alárendelt tevékenység-azonosítók",
       "color": "Szín",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Munkaablak befejezése",
       "workWindowStart": "Munkaablak kezdése",
       "workRule": "Tevékenységtípus",
-      "assignmentPlannedUnits": "Tervezett hozzárendelt mennyiség/nap",
+      "assignmentPlannedUnits": "Tervezett hozzárendelt mennyiség",
       "assignmentPlannedWork": "Tervezett munka (óra)",
       "assignmentActualWork": "Tényleges munka (óra)",
       "assignmentRemainingWork": "Hátralévő munka (óra)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "A kiválasztott naptár nem létezik.",
       "calendarHours": "A tevékenység naptárában nincs napi munkaóra.",
       "durationConversionNotExact": "Ez az időtartam ebben a naptárban nem alakítható át pontosan a másik egységre.",
+      "durationConversionNeedsCalculation": "Végezze el előbb az ütemezés-számítást (F5): az átalakítás attól függ, hogy a tevékenység hol helyezkedik el.",
       "fixedWorkIsHours": "A rögzített munkát tartalmazó tevékenység mindig órában mérendő.",
       "milestoneRequired": "Ez a mező csak mérföldkövekre vonatkozik.",
       "milestoneUnavailable": "Egy összefoglaló tevékenység altevékenységekkel nem lehet mérföldkő.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Állítson be előbb korlátozástípust, mielőtt korlátozási dátumot ad meg.",
       "constraintHardUnavailable": "Egy kötelező korlátozáshoz dátumos korlátozástípus szükséges.",
       "hammockUnavailable": "Ez a tevékenység nem lehet hangmat.",
+      "manualSchedulingSummary": "Az összefoglaló tevékenység az altevékenységeit követi, és nem ütemezhető kézzel. Állítsa be az alatta lévő tevékenységeket kézzel ütemezettre.",
+      "manualSchedulingHammock": "A hangmat a kapcsolatait követi, és nem ütemezhető kézzel.",
       "activityCode": "Válasszon értéket ebből a tevékenységkódból.",
       "activityCodeAmbiguous": "Ez a tevékenységkód-érték többször szerepel. Válassza ki a listából.",
       "activityCodeTypeNotFound": "Ez a tevékenységkód már nem létezik.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Ez az erőforrás már hozzá van rendelve a tevékenységhez.",
       "assignmentDuplicateId": "Ez a hozzárendelés többször szerepel.",
       "assignmentIdentity": "Ez a hozzárendelés egy másik erőforráshoz tartozik.",
-      "assignmentUnits": "Adja meg a napi hozzárendelt mennyiséget 0-nál nagyobb számként.",
+      "assignmentUnits": "Adja meg a hozzárendelt mennyiséget 0-nál nagyobb számként.",
       "assignmentWork": "Adja meg a hátralévő munkát órában, 0-nál nagyobb számként (név: órák; …).",
       "assignmentCurve": "Válasszon egy ismert terhelésgörbét.",
       "assignmentCostResource": "Egy költségerőforrásnak csak összege van: nincs hozzárendelt mennyiség, görbe vagy munka.",
@@ -269,6 +270,12 @@
       "pin": "Rögzítés",
       "unpin": "Rögzítés feloldása",
       "autoFit": "Automatikus illesztés",
+      "sortColumn": "Rendezés ez szerint: {{column}} (a Shift+kattintás szintet ad hozzá)",
+      "sortAscending": "Növekvő rendezés",
+      "sortDescending": "Csökkenő rendezés",
+      "clearSort": "Rendezés törlése ebben az oszlopban",
+      "sortRankAscending": "Rendezési szint {{level}}, növekvő",
+      "sortRankDescending": "Rendezési szint {{level}}, csökkenő",
       "search": "Keresés",
       "searchResults": "Keresési eredmények",
       "noResults": "Nincs találat"
@@ -341,6 +348,7 @@
     "hours": "Órák",
     "invalid": "Adjon meg napok vagy órák számát, például 2,5d vagy 12h.",
     "conversionNotExact": "{{value}} ebben a naptárban nem alakítható át a másik egységre. Az egység nem változott.",
+    "calculateFirst": "Végezze el előbb az ütemezés-számítást (F5): az átalakítás attól függ, hogy a tevékenység hol helyezkedik el.",
     "unitInfo": "A kiválasztott mértékegység ehhez a tevékenységhez tartozik. A napok munkanapokat, az órák a naptáron belüli munkaórákat jelentenek. Egy másik naptár nem változtatja meg a mértékegységet vagy a megadott időtartamot, de megváltoztathatja a befejezési dátumot."
   },
   "dialog": {
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Tervezett horgonydátum — a számított kezdés az ütemezési logikából adódik.",
     "duration": "Időtartam (napok)",
     "constraint": "Korlátozás",
+    "summaryConstraintWarning": "Az összefoglaló tevékenység korlátozásait és határidőit a számítás nem veszi figyelembe. Ellenőrizze kézzel a szakasz dátumait és az ütemezést.",
     "constraintDate": "Korlátozás dátuma",
     "hardPin": "Kötelező (pin-logika)",
     "hardPinTip": "Csak MSO/MFO esetén: a dátum kemény rögzítése, ami felülírja a kapcsolatok logikáját (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Az elsődleges és a másodlagos korlátozás nem határolhatja ugyanazt az oldalt."
     },
     "hammock": "Hangmat (származtatott időtartam)",
+    "manuallyScheduled": "Kézzel ütemezett",
+    "manuallyScheduledHint": "A kezdés és a befejezés helyben marad: a kapcsolatok, a korlátozások és a naptár nem mozdítja el ezt a tevékenységet. Az utódok viszont ehhez a dátumhoz igazodnak.",
     "hammockDerivedHint": "Származtatott időtartam: a kezdést és a befejezést meghatározó kapcsolatok közötti terjedelem (csak olvasható).",
     "startDriver": "Kezdést meghatározó kapcsolat",
     "finishDriver": "Befejezést meghatározó kapcsolat",
@@ -499,7 +510,6 @@
       "resource": "Erőforrás",
       "add": "Erőforrás hozzárendelése",
       "remove": "Eltávolítás",
-      "unitsPerDay": "Hozzárendelt mennyiség/nap",
       "units": "Hozzárendelt mennyiség",
       "curve": "Görbe",
       "amount": "Összeg",
@@ -551,6 +561,13 @@
       "leveling": "kiegyenlítés",
       "unitDays": "munkanap",
       "unitHours": "óra"
+    },
+    "elementLinks": {
+      "linked_one": "{{count}} építőelemhez kapcsolva",
+      "linked_other": "{{count}} építőelemhez kapcsolva",
+      "notFound_one": "ebből {{count}} nem található ebben a fájlban",
+      "notFound_other": "ebből {{count}} nem található ebben a fájlban",
+      "unchecked": "Az építőelem-kapcsolatok ellenőrizetlenek."
     }
   },
   "relations": {
@@ -675,6 +692,7 @@
     "sourceMissing": "forrás nincs betöltve — importálja újra a frissítéshez",
     "pickTaskFirst": "Jelöljön ki először egy tevékenységet a projektközi kapcsolat hozzáadásához.",
     "refreshedToast": "{{refreshed}} horgony frissítve, {{missing}} elavult",
+    "lastRibbonRefresh": "Utolsó frissítés a menüszalagról",
     "noSourcesToast": "Nincs frissíthető külső forrás (a fájlelérési út hiányzik).",
     "notAvailableWeb": "A forrásfájlok olvasása csak az asztali alkalmazásban érhető el. Használja a kézi tartalékmegoldást.",
     "source": "Forrás",
@@ -756,5 +774,16 @@
     "successor": "Ottani utód",
     "predecessor": "Ottani előd",
     "anchor": "ezzel számol: {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Tényleges kezdés, előrehaladásként megadva",
+    "actualFinish": "Tényleges befejezés, előrehaladásként megadva",
+    "constraint": "Korlátozás ezen a dátumon: {{type}}, {{date}}",
+    "legend": "A = tényleges dátum · * = korlátozás"
+  },
+  "barDates": {
+    "range": "{{start}} – {{finish}}",
+    "from": "{{start}}-tól",
+    "until": "{{finish}}-ig"
   }
 }

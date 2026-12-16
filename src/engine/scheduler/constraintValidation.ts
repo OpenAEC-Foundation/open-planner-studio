@@ -30,6 +30,12 @@ export function constraintSide(type: ConstraintType): BoundSide {
   }
 }
 
+export function isHardPin(
+  constraint: TaskConstraint | undefined,
+): constraint is TaskConstraint & { hard: true; type: 'MSO' | 'MFO' } {
+  return constraint?.hard === true && (constraint.type === 'MSO' || constraint.type === 'MFO');
+}
+
 export function withPrimaryConstraint(
   next: TaskConstraint | undefined,
   secondary: TaskConstraint | undefined,

@@ -31,6 +31,7 @@ import { optionKeysOnly, legacyOptionsToProfile } from '@/services/ifc/schedulin
 const BOOLEAN_KEYS = [
   'makeOpenEndedCritical', 'useExpectedFinishDates', 'preserveActualDatesInBackwardPass',
   'clampNegativeFreeFloat', 'p6ZeroDurationUsesPlannedBoundary', 'p6UseTaskPlannedStartFloor',
+  'keepPlannedStartForAsap',
   'p6FinishMilestoneBoundaryWindow', 'p6PreserveActualInstants', 'p6UseRemainingStartForProgress',
   'p6PreserveZeroDurationConstraintInstants', 'useProjectEndDateForFloat', 'resumeFromActualElapsed',
   'unstartedIgnoresStatusDate', 'p6CompletedLateFromRemainingWindow',

@@ -1717,11 +1717,15 @@ async function main(): Promise<void> {
     const eigenaar = "#52=IFCRELDEFINESBYPROPERTIES('bXh12hy$qvOdOP_VbbYntl',#6,$,$,(#46),#51);";
     assert.ok(tekst.includes(eigenaar));
     const tweeEigenaars = oraakel2(b, latin1Bytes(vervangEens(tekst, eigenaar, eigenaar.replace('(#46)', '(#46,#57)'))));
-    assert.ok(!tweeEigenaars.ok && tweeEigenaars.losgemaakt === 0 && tweeEigenaars.aangehecht === 1 && tweeEigenaars.ontbrekend + tweeEigenaars.gewijzigd === 0,
+    assert.ok(!tweeEigenaars.ok && tweeEigenaars.losgemaakt === 0 && tweeEigenaars.aangehecht === 4 && tweeEigenaars.ontbrekend + tweeEigenaars.gewijzigd === 0,
       `een eigenaar erbij (taak #57), property en setlidmaatschap intact: ${tweeEigenaars.voorbeelden.join(' | ')}`);
     assert.ok(tweeEigenaars.signatuur.some(r => r === "aangehecht IFCRELDEFINESBYPROPERTIES 'bXh12hy$qvOdOP_VbbYntl' naar@4:G|IFCTASK|urgPb5NfMvjfZ9SFNfwJQl bron=0 uitvoer=1"), tweeEigenaars.signatuur.join(' | '));
+    assert.deepEqual(tweeEigenaars.signatuur.filter(r => r.startsWith('aangehecht ') && !r.includes('naar@4:G|IFCTASK|')).map(r => r.split(' ')[1]), ['IFCPERSON', 'IFCPERSON', 'IFCPERSON'],
+      'de relatie met twee eigenaren is in de uitvoer vreemd, dus is de persoon van haar owner history nu ook via haar en haar pset gebonden');
     const andereEigenaar = oraakel2(b, latin1Bytes(vervangEens(tekst, eigenaar, eigenaar.replace('(#46)', '(#57)'))));
-    assert.ok(!andereEigenaar.ok && andereEigenaar.losgemaakt === 1 && andereEigenaar.aangehecht === 1, `de eigenaar vervangen door taak #57: ${andereEigenaar.voorbeelden.join(' | ')}`);
+    assert.ok(!andereEigenaar.ok && andereEigenaar.losgemaakt === 1 && andereEigenaar.aangehecht === 4, `de eigenaar vervangen door taak #57: ${andereEigenaar.voorbeelden.join(' | ')}`);
+    assert.deepEqual(andereEigenaar.signatuur.filter(r => r.startsWith('aangehecht ') && !r.includes('naar@4:G|IFCTASK|')).map(r => r.split(' ')[1]), ['IFCPERSON', 'IFCPERSON', 'IFCPERSON'],
+      'een kalenderpset aan een taak is in de uitvoer vreemd, dus is de persoon van haar owner history nu ook via haar en haar pset gebonden');
     assert.ok(andereEigenaar.signatuur.some(r => r === "losgemaakt IFCRELDEFINESBYPROPERTIES 'bXh12hy$qvOdOP_VbbYntl' naar@4:G|IFCWORKCALENDAR|_HlbW$VPl1Yxnv_nBDbFBd bron=1 uitvoer=0"), andereEigenaar.signatuur.join(' | '));
     const andereSet = oraakel2(b, latin1Bytes(vervangEens(tekst, "#51=IFCPROPERTYSET('qL5XmPUFgdlJ6X9$WtAtOZ'", "#51=IFCPROPERTYSET('0anderePsetGlobalId000'")));
     assert.equal(andereSet.losgemaakt, 3, 'een set met een andere GlobalId is niet dezelfde set');

@@ -31,6 +31,7 @@ function recorder(): { d2d: Draw2D; fonts: string[] } {
   const fonts: string[] = [];
   const st = { font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline };
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -216,7 +217,7 @@ const CYRILLIC_TITLE = 'Фундамент — график';
 
 console.log('── C. elke letter uit het vaste setje');
 
-const OWN_SCRIPT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'it', 'pt', 'pl', 'tr', 'ru', 'uk', 'cs', 'sk', 'sr', 'hr', 'bg', 'hu', 'ro', 'sv', 'nb', 'da', 'fi'];
+const OWN_SCRIPT_LOCALES = ['nl', 'en', 'fr', 'de', 'es', 'it', 'pt', 'pt-BR', 'pl', 'tr', 'ru', 'uk', 'cs', 'sk', 'sr', 'hr', 'bg', 'hu', 'ro', 'sv', 'nb', 'da', 'fi'];
 const appLetters = (() => {
   const letters = new Map<number, string>();
   const walk = (v: unknown, loc: string) => {

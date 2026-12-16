@@ -125,15 +125,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "Zuordnungseinheiten pro Tag",
-    "forms": [
-      "Zuordnungseinheiten pro Tag",
-      "Zuordnungseinheit pro Tag"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "Baseline",
     "forms": [

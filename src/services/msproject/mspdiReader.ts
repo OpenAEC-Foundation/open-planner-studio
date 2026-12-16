@@ -1,8 +1,9 @@
+import { readTaskTextFields } from './mspdiTextFields';
 // Bron: MPXJ, © Jon Iles e.a., `MSPDIReader.readRecurringData` geport; `MSPDIReader` en `ConstraintFactory` als referentie voor codetabellen (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { Task, TaskConstraint, ConstraintType, type MilestoneKind } from '@/types/task';
 import { Sequence, SequenceType } from '@/types/sequence';
-import { Resource, ResourceAssignment } from '@/types/resource';
+import { isCostResource, isValidCostAmount, type Resource, type ResourceAssignment } from '@/types/resource';
 import { availabilityFromPeriods, type MspdiAvailabilityPeriod } from '@/services/msproject/mspdiAvailability';
 import { Project } from '@/types/project';
 import type { WorkCalendar } from '@/types/calendar';
@@ -211,13 +212,13 @@ function timephasedWorkItems(asgnEl: Element): AbsoluteWorkItem[] {
   return items;
 }
 
-function assignmentsByTaskUid(assignmentsRoot: Element | undefined): Map<number, Element[]> {
+function workAssignmentsByTaskUid(assignmentsRoot: Element | undefined, resourceByUid: ReadonlyMap<number, Resource>): Map<number, Element[]> {
   const byTask = new Map<number, Element[]>();
   if (!assignmentsRoot) return byTask;
   const asgnElements = assignmentsRoot.getElementsByTagName('Assignment');
   for (let i = 0; i < asgnElements.length; i++) {
     const asgnEl = asgnElements[i];
-    if (asgnEl.parentElement !== assignmentsRoot) continue;
+    if (asgnEl.parentElement !== assignmentsRoot || isCostResource(resourceByUid.get(getElementInt(asgnEl, 'ResourceUID', -1)))) continue;
     const taskUid = getElementInt(asgnEl, 'TaskUID', -1);
     const list = byTask.get(taskUid);
     if (list) list.push(asgnEl);
@@ -320,6 +321,16 @@ export function readMSPDI(content: string): ImportResult {
   const dayMeasureLagsEnabled = hasOpsFieldDefinition(root, OPS_DAY_MEASURE_LAGS_FIELD_ID, OPS_DAY_MEASURE_LAGS_NAME);
   const workdayIsWorkTime = dayMeasureDurationsEnabled;
   const literalCalendarsEnabled = hasOpsFieldDefinition(root, OPS_LITERAL_CALENDARS_FIELD_ID, OPS_LITERAL_CALENDARS_NAME);
+  const lagCalendarEnabled = hasOpsFieldDefinition(root, OPS_LAG_CALENDAR_FIELD_ID, OPS_LAG_CALENDAR_NAME);
+  const text = readTaskTextFields(root, new Set([
+    durationUnitMarkerFieldId,
+    opsMilestoneKindMarkerEnabled && OPS_MILESTONE_KIND_FIELD_ID,
+    dayMeasureDurationsEnabled && OPS_DAY_MEASURE_DURATIONS_FIELD_ID,
+    exactMinutesEnabled && OPS_EXACT_MINUTES_FIELD_ID,
+    dayMeasureLagsEnabled && OPS_DAY_MEASURE_LAGS_FIELD_ID,
+    literalCalendarsEnabled && OPS_LITERAL_CALENDARS_FIELD_ID,
+    lagCalendarEnabled && OPS_LAG_CALENDAR_FIELD_ID,
+  ].filter((field): field is string => typeof field === 'string')));
   const timeRule = xmlTimeRule(durationUnitMarkerFieldId !== null || isLegacyOpsMspdi(root), literalCalendarsEnabled);
 
   const project = parseProject(root, timeRule);
@@ -332,8 +343,7 @@ export function readMSPDI(content: string): ImportResult {
       && getElementInt(te, 'OutlineLevel', 1) === 0) summaryTask = te;
   }
   const lagCalendarOption = summaryTask
-    ? parseLagCalendarOption(opsTaskFieldText(summaryTask, OPS_LAG_CALENDAR_FIELD_ID,
-      hasOpsFieldDefinition(root, OPS_LAG_CALENDAR_FIELD_ID, OPS_LAG_CALENDAR_NAME)))
+    ? parseLagCalendarOption(opsTaskFieldText(summaryTask, OPS_LAG_CALENDAR_FIELD_ID, lagCalendarEnabled))
     : undefined;
   if (lagCalendarOption) project.schedulingOptions = { ...project.schedulingOptions, lagCalendar: lagCalendarOption };
   const literalCalendarUids = summaryTask
@@ -347,7 +357,7 @@ export function readMSPDI(content: string): ImportResult {
 
   const resourcesRoot = root.getElementsByTagName('Resources')[0];
   const resources: Resource[] = [];
-  const resUidToId = new Map<number, string>();
+  const resourceByUid = new Map<number, Resource>();
   if (resourcesRoot) {
     const resElements = resourcesRoot.getElementsByTagName('Resource');
     for (let i = 0; i < resElements.length; i++) {
@@ -356,9 +366,14 @@ export function readMSPDI(content: string): ImportResult {
       const uid = getElementInt(resEl, 'UID', -1);
       if (uid < 0) continue;
       const id = generateId('res');
-      resUidToId.set(uid, id);
 
       const name = getElementText(resEl, 'Name') || 'Resource';
+      if (isXmlTrue(directChildText(resEl, 'IsCostResource'))) {
+        const resource: Resource = { id, name, type: 'COST', description: '', maxUnits: 1 };
+        resources.push(resource);
+        resourceByUid.set(uid, resource);
+        continue;
+      }
       const type = getElementInt(resEl, 'Type', 1);
       const maxUnits = getElementFloat(resEl, 'MaxUnits', 1);
       const materialLabel = getElementText(resEl, 'MaterialLabel');
@@ -379,11 +394,12 @@ export function readMSPDI(content: string): ImportResult {
       const rate = parseFloat(standardRate);
       if (Number.isFinite(rate) && standardRate) resource.costPerHour = rate;
       resources.push(resource);
+      resourceByUid.set(uid, resource);
     }
   }
 
   const assignmentsRoot = root.getElementsByTagName('Assignments')[0];
-  const taskAssignmentEls = assignmentsByTaskUid(assignmentsRoot);
+  const taskAssignmentEls = workAssignmentsByTaskUid(assignmentsRoot, resourceByUid);
   const manualEngineCache = new Map<string, CalendarEngine>();
   const manualEngine = (calendarId: string | undefined): CalendarEngine => {
     return cachedCalendarEngine(manualEngineCache, calendarId ?? '', () => new CalendarEngine(calendarForEngine(resolveCalendar(calendarId, resourceCalendars, calendar))));
@@ -590,6 +606,7 @@ export function readMSPDI(content: string): ImportResult {
       name,
       description,
       wbsCode: wbs,
+      ...text.read(te, customTaskType ? OPS_CUSTOM_TASK_TYPE_FIELD_ID : undefined),
       taskType: customTaskType ? 'USERDEFINED' : 'CONSTRUCTION',
       ...(customTaskType ? { customTaskTypeId: customTaskType.id } : {}),
       status: 'NOT_STARTED',
@@ -707,8 +724,18 @@ export function readMSPDI(content: string): ImportResult {
       const resourceUid = getElementInt(asgnEl, 'ResourceUID', -1);
       if (taskUid < 0 || resourceUid < 0) continue;
       const taskId = uidToId.get(taskUid);
-      const resourceId = resUidToId.get(resourceUid);
-      if (!taskId || !resourceId) continue;
+      const resource = resourceByUid.get(resourceUid);
+      if (!taskId || !resource) continue;
+      const resourceId = resource.id;
+      if (isCostResource(resource)) {
+        const rawCost = directChildText(asgnEl, 'Cost');
+        const costAmount = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(rawCost) ? Number(rawCost) : undefined;
+        assignments.push({
+          id: generateId('asgn'), taskId, resourceId, unitsPerDay: 1,
+          ...(isValidCostAmount(costAmount) ? { costAmount } : {}),
+        });
+        continue;
+      }
 
       const unitsText = getElementText(asgnEl, 'Units');
       const units = parseFloat(unitsText);
@@ -772,8 +799,9 @@ export function readMSPDI(content: string): ImportResult {
   normalizeImportedProgress(tasks, project.statusDate, runningAtFullIds);
   deriveImportedWorkRules(tasks);
 
-  const msProjectReport = scanMspdiImportLoss(root, (fieldId, value) =>
-    (durationUnitMarkerFieldId !== null && fieldId === durationUnitMarkerFieldId)
+  const msProjectReport = scanMspdiImportLoss(root, (fieldId, value, attr) =>
+    text.consumed.has(attr)
+    || (durationUnitMarkerFieldId !== null && fieldId === durationUnitMarkerFieldId)
     || (opsMilestoneKindMarkerEnabled && fieldId === OPS_MILESTONE_KIND_FIELD_ID)
     || (dayMeasureDurationsEnabled && fieldId === OPS_DAY_MEASURE_DURATIONS_FIELD_ID)
     || (exactMinutesEnabled && fieldId === OPS_EXACT_MINUTES_FIELD_ID)
@@ -791,6 +819,7 @@ export function readMSPDI(content: string): ImportResult {
     assignments,
     resourceCalendars,
     ...(hasMsProjectImportLoss(msProjectReport) ? { msProjectReport } : {}),
+    ...(text.definitions().length ? { customFieldDefs: text.definitions() } : {}),
     customTaskTypes: withTaskTypeColors([...customTaskTypes.values()]),
     baselines,
     activeBaselineId,

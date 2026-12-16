@@ -145,19 +145,6 @@
     ]
   },
   {
-    "id": "assignment-units",
-    "kind": "term",
-    "nl": "toewijzingseenheden per dag",
-    "en": [
-      "assignment units per day"
-    ],
-    "definition": "The share of a resource's time assigned to a task per day, for example 100 percent.",
-    "seeAlso": [
-      "assignment",
-      "effort-driven"
-    ]
-  },
-  {
     "id": "baseline",
     "kind": "term",
     "nl": "baseline",
@@ -566,7 +553,7 @@
     ],
     "definition": "A task setting where changing the resource units changes the duration, while the total work stays the same.",
     "seeAlso": [
-      "assignment-units",
+      "units",
       "duration"
     ]
   },

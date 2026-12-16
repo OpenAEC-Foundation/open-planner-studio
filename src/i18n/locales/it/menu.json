@@ -40,6 +40,18 @@
     "milestoneTitle": "Nuovo cardine",
     "relationTitle": "Aggiungi dipendenza",
     "schedule": "Pianificazione",
+    "scheduleMode": "Modalità di pianificazione",
+    "manualSchedule": "Manuale",
+    "autoSchedule": "Auto",
+    "manualScheduleTitle": "Pianifica manualmente le attività selezionate: mantengono il loro inizio e la loro fine attuali.",
+    "autoScheduleTitle": "Pianifica di nuovo automaticamente le attività selezionate: relazioni, vincoli e calendario determinano le loro date.",
+    "durationUnit": "Durata",
+    "durationUnitTitle": "Converti l'unità di durata delle attività selezionate in giorni o ore.",
+    "durationUnitDays": "In giorni",
+    "durationUnitHours": "In ore",
+    "durationUnitDaysTitle": "Converti la durata delle attività selezionate in giorni. Le attività di riepilogo, i cardini e le hammock restano invariate: la loro durata segue da altre attività.",
+    "durationUnitHoursTitle": "Converti la durata delle attività selezionate in ore. Le attività di riepilogo, i cardini e le hammock restano invariate: la loro durata segue da altre attività.",
+    "durationUnitNoSelection": "Seleziona prima le attività di cui vuoi convertire l'unità di durata.",
     "calculate": "Calcola",
     "calculateTitle": "Esegui CPM (F5)",
     "zoom": "Zoom",
@@ -230,24 +242,28 @@
     "addLayout": "Nuovo layout",
     "toggleRelations": "Linee di relazione",
     "relationFindDependents": "Cerca progetti dipendenti…",
-    "relationFindDependentsHint": "Cerca in una cartella i progetti con una relazione esterna con questa pianificazione."
+    "relationFindDependentsHint": "Cerca in una cartella i progetti con una relazione esterna con questa pianificazione.",
+    "screenColors_wbsLevel": "Per livello WBS"
   },
   "ifc": {
     "title": "Editor IFC",
     "generate": "Genera IFC",
     "apply": "Applica",
     "copy": "Copia",
-    "lines": "righe"
+    "lines": "righe",
+    "generateFailed": "Impossibile generare il codice IFC."
   },
   "projectInfo": {
     "title": "Impostazioni progetto",
     "name": "Nome del progetto",
-    "number": "Numero del progetto",
     "description": "Descrizione",
     "author": "Autore",
-    "company": "Azienda",
     "startDate": "Data di inizio",
     "endDate": "Data di fine",
+    "showContractWeeks": "Mostra settimane contrattuali",
+    "contractStartDate": "Data di inizio contratto",
+    "followProjectStart": "Segui inizio del progetto",
+    "contractWeeksHint": "La settimana che contiene l'inizio del contratto è C1. La numerazione prosegue oltre il cambio d'anno, anche nel Diagramma di Gantt stampato.",
     "defaultWorkRule": "Tipo di attività predefinito",
     "defaultWorkRuleHint": "Le attività impostate su ‘Predefinito del progetto’ seguono questa scelta. Le attività con un proprio tipo di attività mantengono la loro scelta.",
     "anchorsFromOpenDocuments": "Prendi gli ancoraggi dai documenti aperti",
@@ -292,6 +308,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (predefinito)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Il file contiene dati di un'altra applicazione, quindi lo schema dell'intestazione originale viene mantenuto."
+    },
+    "finish": {
+      "target": "La data di fine è un obiettivo. L'app non impone la consegna.",
+      "wizard": "Conosci solo la data di fine? Cancella la data di inizio. Dopo aver creato il progetto, aggiungi attività e relazioni e controlla l'inizio posticipato in Impostazioni progetto.",
+      "empty": "Aggiungi prima un'attività con durata. Finché l'inizio del progetto è vuoto, le nuove attività iniziano provvisoriamente alla data di fine originale.",
+      "noWork": "Aggiungi un'attività o un cardine per verificare la data di fine.",
+      "latest": "Inizio posticipato: {{start}}",
+      "use": "Usa questa data di inizio",
+      "apply": "Con Applica le date provvisorie delle attività si spostano e l'app ricalcola la pianificazione.",
+      "fits": "Fattibile. Fine calcolata il {{finish}}.",
+      "late": "In ritardo. Fine calcolata il {{finish}}.",
+      "driver": "Determinante per la fine",
+      "basis": "Obiettivo {{target}} secondo {{calendar}}. Il controllo usa gli stessi calendari di F5 e i ritardi di livellamento esistenti. La disponibilità delle risorse non viene ricontrollata.",
+      "error": "Nessun risultato affidabile. Controlla il calcolo con F5, le relazioni e gli orari di lavoro.",
+      "conflict": "Controlla il vincolo o la relazione su {{task}}. Il calcolo non può soddisfarlo.",
+      "changed": "Applica prima le impostazioni di progetto modificate per verificare la data di fine.",
+      "actual": "Questa pianificazione contiene avanzamento. Il controllo usa le date esistenti delle attività e lascia intatto il lavoro già eseguito.",
+      "clear": "Cancella data di inizio",
+      "back": "Calcola a ritroso",
+      "check": "Verifica data di fine",
+      "calculated": "Fine calcolata il {{finish}}."
     }
   },
   "newProject": {
@@ -498,5 +535,12 @@
     "cut": "Taglia",
     "fullscreen": "Schermo intero",
     "bringAllToFront": "Porta tutto in primo piano"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Tipo di file",
+      "fileTypeHint": "Per usare un altro tipo di file, scegli File → Salva come nell'app desktop.",
+      "schemaForIfcx": "IFCX non ha uno schema IFC. Questo schema vale quando in seguito salvi la pianificazione come IFC."
+    }
   }
 }

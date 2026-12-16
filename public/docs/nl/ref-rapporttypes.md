@@ -4,13 +4,13 @@ Elk rapport op het tabblad *Rapport*, met de opties die erbij horen: wat ze doen
 
 ## Zo werkt het rapportvenster
 
-Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links een zijbalk met de keuzelijst *Rapporttype*, vijf stappen en onderaan de knop *PDF exporteren*; rechts staat het papier. Bij de andere rapporten staat links de kolom *Rapportage* met de keuzelijst *Rapporttype*, het blok *Overzicht* met tellingen, het blok *Rapportopties* en onderaan de knop *Exporteer PDF*; rechts staat het rapport. Wat je op het scherm ziet, komt in de PDF.
+Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links een zijbalk met de keuzelijst *Rapporttype*, vijf stappen en onderaan de knop *PDF exporteren*; rechts staat het papier. Bij de andere rapporten staat links de kolom *Rapportage* met de keuzelijst *Rapporttype*, het blok *Overzicht* met tellingen, het blok *Rapportopties* en onderaan de knop *PDF exporteren*; rechts staat het rapport. Wat je op het scherm ziet, komt in de PDF.
 
 **Rapporttype** — welk rapport je ziet. Keuze uit elf rapporten. Standaard: *Gantt-afdruk*. Waar: *Rapport*, bovenaan de zijbalk of de kolom *Rapportage*.
 
-**PDF exporteren** en **Exporteer PDF** — maken de PDF. Effect: er komt alleen een PDF; de app stuurt niets naar een printer. Is de planning verouderd, dan rekent de app eerst door. Geeft de berekening een fout, bijvoorbeeld door een kring in de relaties, dan maakt de knop geen bestand en toont hij de fout. Waar: *Rapport*, onderaan de zijbalk of de kolom *Rapportage*.
+**PDF exporteren** — maakt de PDF. Effect: er komt alleen een PDF; de app stuurt niets naar een printer. Is de planning verouderd, dan rekent de app eerst door. Geeft de berekening een fout, bijvoorbeeld door een kring in de relaties, dan maakt de knop geen bestand en toont hij de fout. Waar: *Rapport*, onderaan de zijbalk of de kolom *Rapportage*.
 
-**Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Alleen het veld *Bedrijfsnaam in de kop* van de Gantt-afdruk wordt niet bewaard.
+**Onthouden.** Alle rapportopties bewaart de app op dit apparaat, voor al je projecten. Ze horen niet bij het projectbestand. Bedrijf, logo en contactgegevens horen wel bij het project: die pas je aan in *Projectinstellingen*.
 
 **Actuele planning.** De rapporten gebruiken de laatste berekening. Is de planning gewijzigd sinds die berekening, dan staat boven de tabelrapporten *De planning is gewijzigd sinds de laatste berekening — druk op Bereken (F5) voor actuele waarden.* Is er nog nooit gerekend, dan staat er *Nog niet berekend — druk op Bereken (F5) voor datums en speling.* Staat het project in de weergave *Datums zoals opgeslagen*, dan tonen de rapporten de datums uit het bronbestand en meldt een strook dat.
 
@@ -20,7 +20,7 @@ Open het tabblad *Rapport* (of druk op Ctrl+P). Bij de Gantt-afdruk staat links 
 
 ## Papier en oriëntatie
 
-**Papier:** — het papierformaat van de PDF. Keuze uit vier groepen, elk formaat met zijn maat erbij: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), VS (ANSI) (Letter 8,5 × 11 inch, Legal 8,5 × 14 inch, Tabloid (ANSI B) 11 × 17 inch, ANSI C 17 × 22 inch, ANSI D 22 × 34 inch, ANSI E 34 × 44 inch) en VS architectuur (ARCH) (Arch A 9 × 12 inch, Arch B 12 × 18 inch, Arch C 18 × 24 inch, Arch D 24 × 36 inch, Arch E 36 × 48 inch). Standaard: A3. Een formaat dat deze versie niet kent (bijvoorbeeld uit een nieuwere versie) wordt A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten). Het Mijlpalen-overzicht en de Variance tonen geen keuzes.
+**Papier:** — het papierformaat van de PDF. Keuze uit vier groepen, elk formaat met zijn maat erbij: ISO A (A4, A3, A2, A1), ISO B (B4 250 × 353 mm, B3 353 × 500 mm), VS (ANSI) (Letter 8,5 × 11 inch, Legal 8,5 × 14 inch, Tabloid (ANSI B) 11 × 17 inch, ANSI C 17 × 22 inch, ANSI D 22 × 34 inch, ANSI E 34 × 44 inch) en VS architectuur (ARCH) (Arch A 9 × 12 inch, Arch B 12 × 18 inch, Arch C 18 × 24 inch, Arch D 24 × 36 inch, Arch E1 30 × 42 inch, Arch E 36 × 48 inch). Standaard: A3. Een formaat dat deze versie niet kent (bijvoorbeeld uit een nieuwere versie) wordt A3. Effect: de pagina's worden voor dat formaat opgelegd. Er is één keuze voor alle rapporten: wat je bij het ene rapport kiest, geldt ook voor de andere. Op A4 staand wordt een brede tabel klein, want de tabel wordt op de paginabreedte geschaald. Waar: de stap *Pagina* (Gantt-afdruk) of *Rapportopties* (de tabelrapporten).
 
 **Oriëntatie:** (bij de Gantt-afdruk *Richting*) — liggend of staand. Keuze uit *Liggend* en *Staand*. Standaard: *Liggend*. Effect: zoals *Papier:*. Waar: dezelfde plek als *Papier:*.
 
@@ -41,7 +41,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 - **Elke resource op een nieuwe pagina** — Standaard: uit. Effect: elke resource begint op een nieuwe pagina, zodat je een blad per ploeg of medewerker kunt uitdelen.
 - **Taken zonder resource meenemen** — Standaard: uit. Effect: de taken zonder resource komen als laatste band, om te zien wat nog niemand heeft.
 - **Groeperen op resourcetype** — Standaard: uit. Effect: eerst een band per resourcetype (arbeid, ploeg, onderaannemer, materieel, materiaal), daarbinnen per resource.
-- **Eenheden/dag en curve tonen** — Standaard: aan. Effect: de kolommen *Eenh./d* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Eenh./d en Curve zijn weggelaten: …*.
+- **Kolommen Inzet en Curve tonen** — Standaard: aan. Effect: de kolommen *Inzet* en *Curve* achter de taaknaam. Is er te weinig ruimte voor de tijdlijn, dan laat het rapport de kolommen weg en meldt *De kolommen Inzet en Curve zijn weggelaten: …*.
 
 ### Kolommen
 
@@ -61,7 +61,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Baseline-overlay tonen** — Standaard: uit. Effect: een dunne balk in de baseline-kleur onder de taakbalk, alleen voor taken die in de actieve baseline staan.
 
-**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch* en *Op categorie*, met bij *Op categorie* een keuzelijst *Categorieveld*. Standaard: *Kritiek pad*. Effect: alleen het rapport; je Gantt-diagram verandert niet. Bij *Zoals de weergave* volgen de balkkleuren je scherm. Bestaat het gekozen veld niet in dit project, dan staat er *Dit veld bestaat niet in dit project. Werksoort wordt tijdelijk gebruikt.*
+**Balkkleuren** — waar de kleur van een balk van afhangt. Keuze uit *Kritiek pad*, *Per taak — automatisch*, *Per WBS-niveau* en *Op categorie*, met bij *Op categorie* een keuzelijst *Categorieveld*. Standaard: *Kritiek pad*. Effect: alleen het rapport; je Gantt-diagram verandert niet. Bij *Zoals de weergave* volgen de balkkleuren je scherm. Bestaat het gekozen veld niet in dit project, dan staat er *Dit veld bestaat niet in dit project. Werksoort wordt tijdelijk gebruikt.*
 
 **Afhankelijkheden** — Standaard: aan. Effect: tekent de relatielijnen tussen de balken.
 
@@ -83,23 +83,23 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 ### Kop en voet
 
-**Bedrijfsnaam in de kop** — Standaard: het bedrijf uit de projectinstellingen. Effect: alleen de kop van het rapport; wat je hier overtypt, wordt niet bewaard.
+**Kop** en **Voet** hebben ieder drie vakken. Links in de kop staan standaard de projectgegevens, rechts het logo. Links in de voet staan de projectnaam en afdrukdatum, rechts de contactgegevens. De middelste vakken zijn leeg. Kies *Leeg* om een vak vrij te maken. Het logo en het paginanummer hebben elk één plek. Kies je een andere plek, dan wisselen de vakken van inhoud.
 
-**Auteur (uit het project)** — alleen lezen.
+**Plaats en breedte** bepaalt welk vak je bewerkt en hoeveel ruimte het krijgt. Een vak houdt minstens 12% van de breedte. Tekst die te lang is, wordt ingekort. De indeling geldt voor de Gantt-afdrukken op dit apparaat. Bedrijf, auteur, logo en contact komen uit het geopende project.
 
-**Kop op elke pagina herhalen** — Standaard: aan. Effect: aan zet de paginakop op elke pagina; uit alleen op de eerste.
+**Grootte van het logo** heeft drie standen, *Klein*, *Middel* (standaard) en *Groot*. Het logo past binnen het gekozen vak. Bij *Groot* neemt de kop of voet meer hoogte in.
 
-**Voet op elke pagina herhalen** — Standaard: aan. Effect: aan zet de voet (projectnaam, afdrukdatum en legenda) op elke pagina; uit alleen op de laatste.
+**Kop tonen**, **Voetvelden tonen** en **Legenda tonen** staan standaard aan. Met *Op elk blad* herhaal je de kop of de voet. De legenda volgt de herhaling van de voet. Zet je herhalen uit, dan staat de kop op de eerste rij bladen en de voet op de laatste. Het paginanummer staat in de ondermarge als er op dat blad geen vak voor is.
 
-**Legenda** — Standaard: aan. Effect: de legenda in de voet.
+**Legenda** volgt standaard de afdruk. *Zelf kiezen* onthoudt per onderdeel of de uitleg op het blad mag staan. Weekenden, vrije dagen en de statuslijn komen alleen in de legenda als ze ook zichtbaar zijn. Bij balkkleuren per categorie staan de eerste acht categorieën in de legenda en het aantal overige categorieën erbij.
 
 ## Mijlpalen-overzicht
 
-Alle mijlpalen van het project in een tabel. Geen eigen opties. Het blok *Overzicht* telt *Mijlpalen*, *Verplicht* en *Te laat*. De kolommen zijn *WBS*, *Naam*, *Soort* (*Automatisch*, *Start* of *Eind*), *Datum*, *Constraint/deadline*, *Speling*, *Verplicht* en *Status*. De status is *Te laat* als de constraint is geschonden, de deadline gemist is of de totale speling negatief is; anders *Kritiek* als de mijlpaal kritiek is volgens de kritiek-definitie van het project; anders *Op schema*. Zonder mijlpalen staat er *Geen mijlpalen in dit project.* De PDF gebruikt het papier en de oriëntatie die je het laatst bij een ander rapport koos.
+Alle mijlpalen van het project in een tabel. *Rapportopties* toont alleen *Papier:*, *Oriëntatie:* en *Lettertype:*. Het blok *Overzicht* telt *Mijlpalen*, *Verplicht* en *Te laat*. De kolommen zijn *WBS*, *Naam*, *Soort* (*Automatisch*, *Start* of *Eind*), *Datum*, *Constraint/deadline*, *Speling*, *Verplicht* en *Status*. De status is *Te laat* als de constraint is geschonden, de deadline gemist is of de totale speling negatief is; anders *Kritiek* als de mijlpaal kritiek is volgens de kritiek-definitie van het project; anders *Op schema*. Zonder mijlpalen staat er *Geen mijlpalen in dit project.*
 
 ## Variance
 
-De huidige planning naast de actieve baseline, voor leaf-taken. Geen eigen opties. Het blok *Overzicht* telt *Taken*, *Later* en *Eerder* en toont *Projecteinde: +3 werkdagen* (het verschil in werkdagen tussen het baseline-einde en het huidige einde). De kolommen zijn *WBS*, *Naam*, *Baseline start*, *Baseline einde*, *Huidige start*, *Huidig einde*, *Δ start (wd)*, *Δ einde (wd)* en *Status*. De status volgt het einde: *Later* als het einde later ligt dan in de baseline, *Eerder* als het eerder ligt, anders *Op schema*. *Nieuw* is een taak die niet in de baseline staat, *Vervallen* een taak die in de baseline staat maar niet meer in de planning. Zonder actieve baseline staat er *Geen actieve baseline — sla een baseline op of kies er een als actief.* De PDF gebruikt het papier en de oriëntatie die je het laatst bij een ander rapport koos.
+De huidige planning naast de actieve baseline, voor leaf-taken. *Rapportopties* toont alleen *Papier:*, *Oriëntatie:* en *Lettertype:*. Het blok *Overzicht* telt *Taken*, *Later* en *Eerder* en toont bijvoorbeeld *Projecteinde: +0,6 werkdagen*: de werktijd tussen het baseline-einde en het huidige einde, in werkdagen met één decimaal. De kolommen zijn *WBS*, *Naam*, *Baseline start*, *Baseline einde*, *Huidige start*, *Huidig einde*, *Δ start (wd)*, *Δ einde (wd)* en *Status*. De afwijkingen tellen de werkminuten op de projectkalender en tonen die als werkdagen met één decimaal: 5 werkuren bij een werkdag van 8 uur is +0,6, en een einde dat van vrijdag 16:00 naar maandag 07:00 schuift is 0, want daartussen wordt niet gewerkt. Een baselinedatum zonder tijd telt als het begin van die dag voor een start en als het einde van die dag voor een einde. Een mijlpaal is één moment: een beginmijlpaal telt voor beide afwijkingen als het begin van haar dag, een eindmijlpaal als het einde. De status volgt het einde: *Later* als de eindafwijking groter is dan 0, *Eerder* als ze kleiner is, en *Op schema* als ze afgerond 0 is, dus minder dan een twintigste werkdag (bij 8 uur per dag minder dan 24 minuten). *Nieuw* is een taak die niet in de baseline staat, *Vervallen* een taak die in de baseline staat maar niet meer in de planning. Zonder actieve baseline staat er *Geen actieve baseline — sla een baseline op of kies er een als actief.*
 
 ## Look-ahead
 
@@ -127,7 +127,7 @@ Waar het project staat op de statusdatum. Opties onder *Rapportopties*.
 
 **Near-critical ≤ (wd):** — Standaard: 5. Zoals bij de Look-ahead.
 
-Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baseline-einde*, *Prognose-einde*, *Δ einde (wd)*, *Gepland* (met *(baseline)* of *(huidige planning)*), *Werkelijk*, de tellingen *Voltooid*, *In uitvoering*, *Niet gestart*, *Achterstallig* en *Kritiek*. Gepland en werkelijk zijn gewogen naar de duur van de taken. Gepland meet een taak tegen de actieve baseline als de taak daarin staat, anders tegen de huidige planning. Er staat *(baseline)* zodra minstens één meegewogen taak uit de baseline komt, anders *(huidige planning)*. De secties zijn *Voltooid in de afgelopen periode*, *In uitvoering*, *Start in de komende periode*, *Achterstallig* en *Kritieke open activiteiten*; een taak kan in meer dan één sectie staan. Elke sectie heeft dezelfde kolommen: *WBS*, *Naam*, *Baseline-einde*, *Prognose-einde*, *Volt.*, *Rest*, *TF (wd)*, *Kritiek* en *Status*. De status per rij is *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
+Het blok *Overzicht* toont *Statusdatum*, *Periode*, *Vooruitblik t/m*, *Baseline-einde*, *Prognose-einde*, *Δ einde (wd)*, *Gepland* (met *(baseline)* of *(huidige planning)*), *Werkelijk*, de tellingen *Voltooid*, *In uitvoering*, *Niet gestart*, *Achterstallig* en *Kritiek*. Gepland en werkelijk zijn gewogen naar de duur van de taken. Gepland meet een taak tegen de actieve baseline als de taak daarin staat, anders tegen de huidige planning. Het telt de werktijd die op de statusdatum verstreken is, ook binnen een dag en op elke kalender: een taak van 08:00 tot 11:00 staat bij statusdatum 09:00 op een derde. Een taak in verstreken tijd telt de klok, ook in de pauzes: van 12:05 tot 12:25 staat ze om 12:15 op de helft. Valt er in het baselinevenster geen werktijd van de taakkalender (de taak kreeg een kalender die op andere dagen werkt), dan telt ook die taak de klok over het venster. Een statusdatum zonder tijd telt als het einde van die dag. De voortgangscurve telt *gepland* op dezelfde manier. Er staat *(baseline)* zodra minstens één meegewogen taak uit de baseline komt, anders *(huidige planning)*. De secties zijn *Voltooid in de afgelopen periode*, *In uitvoering*, *Start in de komende periode*, *Achterstallig* en *Kritieke open activiteiten*; een taak kan in meer dan één sectie staan. Elke sectie heeft dezelfde kolommen: *WBS*, *Naam*, *Baseline-einde*, *Prognose-einde*, *Volt.*, *Rest*, *TF (wd)*, *Kritiek* en *Status*. De status per rij is *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
 
 ## Voortgangscurve
 
@@ -148,7 +148,7 @@ Het blok *Overzicht* toont *Statusdatum*, *Baseline-einde*, *Prognose-einde* en 
 De S-curve toont de cumulatieve voortgang van 0 tot 100 %, gewogen zoals *Weging:* zegt. Bij *Kosten* staat onder de curve welk bedrag 100 % is:
 
 - *Gepland (baseline)* — gestippeld: de voortgang volgens de actieve baseline. Zonder baseline is er geen geplande lijn.
-- *Werkelijk* — doorgetrokken, tot de statusdatum. De app bewaart geen voortgang per week. De lijn is daarom een benadering: per taak loopt de voortgang gelijkmatig van de werkelijke start tot de huidige voltooiing. Bij *Kosten* heet de lijn *Werkelijk (schatting)* en volgt de voltooiing het werk zoals de app het op de taak boekt, net als de resourcetabel: tijdens een onderbreking blijft de lijn vlak. Een taak die gereed is gemeld, boekt haar werk over haar hele werkelijke spanne, ook over een vastgelegde onderbreking; bij zo'n taak kan de lijn tijdens die onderbreking dus stijgen. Elke voltooiing verdient het deel van de kosten dat de kostenverdeling van de taak daarbij geeft.
+- *Werkelijk* — doorgetrokken, tot de statusdatum. De app bewaart geen voortgang per week. De lijn is daarom een benadering: per taak loopt de voortgang gelijkmatig van de werkelijke start tot de huidige voltooiing, in dezelfde maat als *Gepland*: over de werkminuten van de taakkalender, en bij een taak in verstreken tijd over de klokminuten, ook in het weekend. Bij *Werkdagen* ligt een taak die precies volgens de baseline liep zo op de geplande lijn, ook met werkdagen van ongelijke lengte. Bij *Kosten* volgt *Gepland* de bewaarde kostenverdeling en *Werkelijk* de verdiende kosten (zie *Kosten* hierboven): ook bij een taak volgens de baseline kunnen de lijnen onderweg verschillen, en ze komen samen op 100 %. Bij *Kosten* heet de lijn *Werkelijk (schatting)* en volgt de voltooiing het werk zoals de app het op de taak boekt, net als de resourcetabel: tijdens een onderbreking blijft de lijn vlak. Een taak die gereed is gemeld, boekt haar werk over haar hele werkelijke spanne, ook over een vastgelegde onderbreking; bij zo'n taak kan de lijn tijdens die onderbreking dus stijgen. Elke voltooiing verdient het deel van de kosten dat de kostenverdeling van de taak daarbij geeft.
 - *Doelband: vroegste tot laatste data* — het gebied tussen de voortgang als elke taak op haar vroegste data loopt, en als elke taak op haar laatste data loopt. Ligt *Werkelijk* onder de band, dan loop je achter op wat nog zonder vertraging kan. Heeft het project creditbedragen en weeg je naar kosten, dan heet de band *Doelband: kosten op vroegste en op laatste data*. Hij toont dan twee kostenscenario's: alle taken op hun vroegste data, en alle taken op hun laatste data. Een planning zonder vertraging kan daar dan buiten vallen, bijvoorbeeld als een creditering vroeg valt en het werk laat. *Werkelijk* onder de band betekent dan niet per se dat je achterloopt; een voetnoot onder de curve zegt dat. Is de planning nog niet berekend, dan is er geen band en staat er een lijn *Vroegste data*.
 - *Statusdatum* — een verticale lijn.
 
@@ -209,7 +209,7 @@ Per resource de activiteiten waaraan hij hangt: wat doet deze ploeg of kraan? Op
 
 **Voltooide taken meenemen** — Standaard: uit. Effect: aan neemt ook de toewijzingen van voltooide activiteiten mee.
 
-De rijen staan per resource, en binnen een resource op start. Het blok *Overzicht* telt *Resources*, *Toewijzingen* en *Taken zonder resource*. De kolommen zijn *Resource*, *Type*, *WBS*, *Naam*, *Start*, *Einde*, *Rest*, *Eenh./dag*, *Volt.*, *Kritiek* en *Status*. *Resource* en *Type* staan alleen op de eerste rij van een resource. De status per rij is dezelfde als bij het Voortgangsrapport: *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
+De rijen staan per resource, en binnen een resource op start. Het blok *Overzicht* telt *Resources*, *Toewijzingen* en *Taken zonder resource*. De kolommen zijn *Resource*, *Type*, *WBS*, *Naam*, *Start*, *Einde*, *Rest*, *Inzet*, *Volt.*, *Kritiek* en *Status*. *Resource* en *Type* staan alleen op de eerste rij van een resource. De status per rij is dezelfde als bij het Voortgangsrapport: *Voltooid*, *In uitvoering*, *Niet gestart*, *Had moeten starten* of *Had moeten eindigen*.
 
 ## WBS-samenvatting
 
@@ -220,6 +220,8 @@ De planning opgerold per WBS-element: het managementoverzicht. Opties onder *Rap
 **Activiteiten tonen** — Standaard: uit. Effect: aan toont onder elk element ook de bladtaken zelf.
 
 De kolommen zijn onder meer *WBS*, *Naam*, *Start*, *Einde*, *Baseline start*, *Baseline einde*, *Duur*, *Volt.*, *Δ einde (wd)*, *Min. TF*, *Act.* (aantal activiteiten), *Krit.*, *Bezig* en *Klaar*. Start en einde van een verzameltaak komen uit de laatste berekening. De voortgang is duurgewogen over de bladtaken. *Min. TF* en de tellingen gaan over de bladtaken eronder. Het blok *Overzicht* telt *WBS-elementen* en *Activiteiten*.
+
+**Geplande kosten** telt voor elk werkpakket de geplande uren maal het uurtarief en de bedragen van kostenresources op. Elke bladtaak telt één keer mee, ook als je alleen de fasen toont. De filterregels bepalen welke bladtaken meetellen. De laagste niveaugrens van filter en rapport bepaalt welke rijen je ziet. Een streepje betekent dat er geen bekend bedrag is. Een sterretje bij een bedrag of streepje betekent dat er een tarief of bedrag ontbreekt. Een kruisje (†) betekent dat de toegewezen uren niet berekend konden worden, bijvoorbeeld bij een handmatig geplande taak op een vrije dag. In beide gevallen zie je alleen de bekende kosten, ook in de PDF.
 
 ## Taken in de tabelrapporten
 

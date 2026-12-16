@@ -93,6 +93,7 @@ export async function replaceOwnHandleWithRecovery(input: {
   source: Uint8Array;
   mayStage?: () => Promise<boolean>;
   stopBeforeWrite: () => boolean;
+  sourcesSecured?: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
   commit: () => void;
 }): Promise<OwnHandleReplaceResult> {
@@ -108,6 +109,7 @@ export async function replaceOwnHandleWithRecovery(input: {
       if (input.stopBeforeWrite()) return false;
       return replaceHandleWithBytes(input.ref, input.prepared.bytes, async () => {
         if (!await ready) return false;
+        if (input.sourcesSecured && !await input.sourcesSecured()) return false;
         const content = await sourceTargetContent(input.ref, input.source);
         if (content !== 'same') changed = content;
         return content === 'same';

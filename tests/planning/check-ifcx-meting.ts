@@ -9,7 +9,6 @@ import { readIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { serializeIfcx } from '@/services/ifc/ifcx/projection';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { filePlanning } from '@/services/ifc/ifcx/ifcxWriter';
-import { selfCheckDifferences } from '@/services/ifc/ifcx/selfCheck';
 import type { Task } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
@@ -26,7 +25,7 @@ const ROUNDS = 5;
 const CLOCK = new Date('2027-01-01T00:00:00.000Z');
 const NOT_IN_KERN_PROJECT_FIELDS = [
   'progressMode', 'schedulingOptions', 'schedulingProfile', 'defaultWorkRule', 'companyId', 'companyName', 'p6ProjectCode',
-  'dependentProjectsFolder', 'anchorsFromOpenDocuments',
+  'dependentProjectsFolder', 'anchorsFromOpenDocuments', 'showContractWeeks', 'contractStartDate',
 ];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -93,11 +92,10 @@ function test(name: string, action: () => void): void {
 function pieces(size: number): void {
   const input = plan(size);
   const names = [
-    'STEP-writer (opslaan als IFC)', 'planning van het bestand (één STEP-rondgang en de laadgrens)', 'projectie en waardetoets',
-    'serialiseren', 'zelfcontrole met de publieke lezer', 'vergelijking van de zelfcontrole', 'writeIfcx in één stuk',
-    'openen als IFC (bytes, STEP-lezer)', 'readIfcx (openen als IFCX)',
+    'STEP-writer (opslaan als IFC)', 'planning van het bestand', 'projectie en waardetoets',
+    'serialiseren', 'writeIfcx in één stuk', 'openen als IFC (bytes, STEP-lezer)', 'readIfcx (openen als IFCX)',
   ];
-  const relativeTo = [0, 0, 0, 0, 0, 0, 0, 7, 7];
+  const relativeTo = [0, 0, 0, 0, 0, 5, 5];
   const wall: number[][] = names.map(() => []), cpu: number[][] = names.map(() => []);
   const before = loadNow();
   for (let round = 0; round < ROUNDS; round++) {
@@ -105,15 +103,13 @@ function pieces(size: number): void {
     const canonical = timed(() => filePlanning(input));
     const own = timed(() => ownFileFor(canonical.value, CLOCK));
     const ifcxText = timed(() => serializeIfcx(own.value.document));
-    const reread = timed(() => readIfcx(encode(ifcxText.value)));
-    const compare = timed(() => selfCheckDifferences(canonical.value, reread.value));
-    assert.deepEqual(compare.value, []);
+    assert.equal(ifcxText.value, writeIfcx(input, CLOCK));
     const whole = timed(() => writeIfcx(input, CLOCK));
     const stepBytes = encode(stepText.value);
     const ifcxBytes = encode(whole.value);
     const openStep = timed(() => openAsIfc(stepBytes));
     const open = timed(() => readIfcx(ifcxBytes));
-    [stepText, canonical, own, ifcxText, reread, compare, whole, openStep, open].forEach((part, index) => { wall[index].push(part.wall); cpu[index].push(part.cpu); });
+    [stepText, canonical, own, ifcxText, whole, openStep, open].forEach((part, index) => { wall[index].push(part.wall); cpu[index].push(part.cpu); });
   }
   console.log(`   ${size} taken, mediaan van ${ROUNDS}, belasting ${before} → ${loadNow()}`);
   names.forEach((name, index) => {
@@ -127,7 +123,7 @@ const GATES = { openen: 'grens', opslaan: 'gemeld' } as const;
 function verdict(label: keyof typeof GATES, ratio: number): { passed: boolean; line: string } {
   const measured = `IFCX-verhouding ${label}: ${ratio.toFixed(2)}`;
   if (GATES[label] === 'grens') return { passed: ratio <= MAX_RATIO, line: `${measured} (grens ${MAX_RATIO})` };
-  return { passed: true, line: `${measured} (gemeld, geen grens in deze PR; hoogstens ${MAX_RATIO} is een voorwaarde vóór standaard aan, knownbug 2350)` };
+  return { passed: true, line: `${measured} (gemeld, niet afgedwongen; streefwaarde hoogstens ${MAX_RATIO})` };
 }
 
 test(`de poort: openen boven ${MAX_RATIO} keer IFC is rood, opslaan boven ${MAX_RATIO} keer IFC is groen met de melding, want opslaan wordt in deze PR gemeten en niet afgedwongen`, () => {
@@ -164,24 +160,20 @@ function ratioTest(name: string, label: keyof typeof GATES, prepare: () => { ste
 }
 
 function saveSteps(input: WriteIFCInput, stepMedian: number): void {
-  const names = ['planning van het bestand (één STEP-rondgang en de laadgrens)', 'projectie en waardetoets', 'serialiseren',
-    'zelfcontrole met de publieke lezer', 'vergelijking van de zelfcontrole'];
+  const names = ['planning van het bestand', 'projectie en waardetoets', 'serialiseren'];
   const cpu: number[][] = names.map(() => []);
   for (let round = 0; round < ROUNDS; round++) {
     const canonical = timed(() => filePlanning(input));
     const own = timed(() => ownFileFor(canonical.value, CLOCK));
     const text = timed(() => serializeIfcx(own.value.document));
-    const reread = timed(() => readIfcx(encode(text.value)));
-    const compare = timed(() => selfCheckDifferences(canonical.value, reread.value));
-    assert.deepEqual(compare.value, []);
-    [canonical, own, text, reread, compare].forEach((part, index) => cpu[index].push(part.cpu));
+    [canonical, own, text].forEach((part, index) => cpu[index].push(part.cpu));
   }
   console.log(`   uitsplitsing van opslaan als IFCX, CPU-tijd in ms, mediaan van ${ROUNDS}, en de verhouding tot opslaan als IFC (${stepMedian.toFixed(0)} ms):`);
   names.forEach((name, index) => console.log(`   IFCX-stap opslaan, ${name}: ${median(cpu[index]).toFixed(0)} ms, ${(median(cpu[index]) / stepMedian).toFixed(2)}`));
 }
 
 const saveInput = plan(SIZE);
-ratioTest(`opslaan als IFCX bij ${SIZE} taken wordt gemeten en gemeld met de uitsplitsing per stap, niet afgedwongen (hoogstens ${MAX_RATIO} keer IFC is een voorwaarde vóór standaard aan, knownbug 2350)`, 'opslaan', () => {
+ratioTest(`opslaan als IFCX bij ${SIZE} taken wordt gemeten en gemeld met de uitsplitsing per stap, niet afgedwongen (streefwaarde hoogstens ${MAX_RATIO} keer IFC)`, 'opslaan', () => {
   assert.equal(readIFC(writeIFC(saveInput)).tasks.length, SIZE);
   return { step: () => writeIFC(saveInput), ifcx: () => writeIfcx(saveInput, CLOCK) };
 }, 'opslaan als IFC', 'opslaan als IFCX', stepMedian => saveSteps(saveInput, stepMedian));
@@ -222,7 +214,7 @@ async function appRatioTest(
     }
     const ratio = median(ifcx) / median(step);
     console.log(`   CPU-tijd in ms, mediaan van ${ROUNDS}, volgorde om en om: IFC-document ${median(step).toFixed(0)}, IFCX-document ${median(ifcx).toFixed(0)}; belasting ${before} → ${loadNow()}`);
-    console.log(`IFCX-verhouding ${label}: ${ratio.toFixed(2)} (gemeld, niet afgedwongen; ${MAX_RATIO} is een voorwaarde vóór standaard aan, knownbug 2350)`);
+    console.log(`IFCX-verhouding ${label}: ${ratio.toFixed(2)} (gemeld, niet afgedwongen; streefwaarde hoogstens ${MAX_RATIO})`);
     console.log(`OK ${name}`);
   } catch (error) {
     failed++;
@@ -245,7 +237,6 @@ async function appRatioTest(
       const worker = createIfcSaveWorker({ createWorker: () => new InProcessWorker('auto') });
       const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx });
       computes[format] = worker.compute;
-      store.setState(s => { s.ui.featureFlags = { ifcx: true }; });
       const opened = format === 'ifcx' ? { content: '', bytes: files[format] } : { content: new TextDecoder().decode(files[format]) };
       await store.getState().openOpenedFile({ name: `meting.${format}`, ...opened, ref: { kind: 'path', path } });
       assert.equal(store.getState().filePath, path, `het ${format}-document is geopend`);

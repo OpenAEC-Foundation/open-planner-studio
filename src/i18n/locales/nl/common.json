@@ -5,15 +5,19 @@
   "autosave": {
     "label": "Automatisch opslaan",
     "noFile": "Sla dit project eerst op om automatisch opslaan te gebruiken.",
+    "pending": "Automatisch opslaan begint na de eerste keer opslaan in een schrijfbaar bestand.",
+    "browserHint": "Automatisch opslaan staat aan. Als de browser nog geen schrijftoestemming heeft, sla dan eerst zelf op met Ctrl+S.",
     "onHint": "Automatisch opslaan staat aan: wijzigingen worden naar dit bestand geschreven.",
     "offHint": "Automatisch opslaan staat uit. Crashherstel blijft altijd actief.",
-    "siteDisabled": "Op de site slaat Opslaan (Ctrl+S) een nieuwe versie op. Automatisch opslaan staat hier uit; crashherstel blijft actief."
+    "siteDisabled": "Op de site slaat Opslaan (Ctrl+S) een nieuwe versie op. Automatisch opslaan staat hier uit; crashherstel blijft actief.",
+    "offer": "Je zet automatisch opslaan vaak aan. Wil je dat ook voor elk project dat je maakt of opent? Wijzigingen worden dan automatisch in het bestand opgeslagen.",
+    "accept": "Standaard aanzetten",
+    "decline": "Nee, bedankt"
   },
   "notifications": {
     "dismiss": "Melding sluiten",
     "taskEditRevertBlocked": "Een wijziging van de MCP-client of een extensie kwam tussendoor. De taakwijzigingen van daarvóór zijn niet teruggedraaid en staan als gewone stappen onder Ongedaan maken.",
     "openFailed": "Bestand openen mislukt",
-    "fileDropRefused": "Niet geopend: {{names}}. De app opent alleen IFC, XML, MPP, XER en CSV.",
     "fileDropBlocked": "Niet geopend: {{names}}. Sluit eerst het venster dat openstaat.",
     "csvInvalidDate": "CSV niet geopend: onleesbare datum \"{{value}}\" op CSV-rij {{row}}, kolom \"{{column}}\". Gebruik jjjj-mm-dd, dd-mm-jjjj of dd/mm/jjjj.",
     "extGuideCallbackFailed": "Een stap van de extensie {{name}} gaf een fout. De begeleiding gaat door.",
@@ -103,7 +107,11 @@
     "recoveryHoldBlocked": "Uitstellen van herstel is mislukt. De bestaande herstelkopieën blijven staan. Sla nieuw werk zelf op en laad deze pagina opnieuw om de kopieën terug te zien.",
     "recoverySessionPaused": "Crashherstel is gepauzeerd omdat dit tabblad geen eigen herstelsessie kan vastleggen. Bestaande herstelkopieën blijven bewaard. Sla je werk zelf op. Gebruik Opslaan als voor een IFC met gebouwmodel.",
     "recoveryReadFailed": "Hersteld bestand kon niet worden gelezen",
+    "recoverySavedAfter": "{{file}} is opgeslagen na het laatste herstelpunt. Herstel biedt die oudere stand niet aan; open het bestand om verder te werken.",
     "recoveryRestoreFailed": "Herstellen mislukt",
+    "recoveryReaderUnavailable": "Herstel kon niet starten; de vorige kopieën blijven bewaard voor de volgende start",
+    "recoveryReaderUnavailableWeb": "Herstel kon niet starten. De vorige kopieën blijven bewaard: laad dit tabblad opnieuw om ze terug te zien. Een nieuw tabblad vindt ze niet.",
+    "dialogLoadFailed": "Dit venster kon niet laden. Controleer de verbinding of laad de pagina opnieuw.",
     "hostSettingsUnavailable": "De instellingen van de site zijn niet geladen. Wat je deze sessie aan instellingen wijzigt, wordt niet bewaard.",
     "hostThemeUntilRestart": "Dit thema geldt tot je de planner opnieuw start. Daarna volgt de planner weer het thema van de SuperCloud.",
     "settingsLoadedLate": "Je instellingen zijn geladen en toegepast.",
@@ -278,6 +286,8 @@
     "msProjectLostHyperlinks_other": "{{count}} hyperlinks zijn niet overgenomen.",
     "msProjectLostFixedCosts_one": "De vaste kosten van {{count}} taak zijn niet overgenomen.",
     "msProjectLostFixedCosts_other": "De vaste kosten van {{count}} taken zijn niet overgenomen.",
+    "msProjectLostBudgetCosts_one": "Het budgetbedrag van {{count}} toewijzing is niet overgenomen.",
+    "msProjectLostBudgetCosts_other": "De budgetbedragen van {{count}} toewijzingen zijn niet overgenomen.",
     "msProjectLostResourceRates_one": "De tarieven van {{count}} resource zijn niet overgenomen.",
     "msProjectLostResourceRates_other": "De tarieven van {{count}} resources zijn niet overgenomen.",
     "minuteModelConverted_one": "{{document}}: {{count}} taak heeft na de omzetting een ander begin of einde; de grootste verschuiving is {{days}} werkdagen. Ctrl+Z zet de opgeslagen datums terug.",
@@ -356,8 +366,6 @@
       "baselines_other": "{{count}} baselines",
       "summaryRelations_one": "{{count}} relatie met een samenvattingstaak: P6 kent die relatie niet",
       "summaryRelations_other": "{{count}} relaties met een samenvattingstaak: P6 kent die relaties niet",
-      "hammocks_one": "{{count}} hammock-taak is een gewone taak geworden",
-      "hammocks_other": "{{count}} hammock-taken zijn gewone taken geworden",
       "suspendResume_one": "{{count}} taak met een stop- of hervatdatum: die datums vallen weg",
       "suspendResume_other": "{{count}} taken met een stop- of hervatdatum: die datums vallen weg",
       "priorities_one": "{{count}} eigen prioriteit valt weg",
@@ -374,6 +382,20 @@
     "dependentProjectsFound": "Afhankelijke projecten: {{projects}}. Koppelingen naar dit project: {{links}}.",
     "dependentProjectsNone": "Geen projecten gevonden met een externe relatie naar deze planning.",
     "dependentProjectsFailed": "De map met afhankelijke projecten kon niet worden gelezen.",
+    "durationUnitConvertedToDays_one": "{{count}} taak omgezet naar dagen.",
+    "durationUnitConvertedToDays_other": "{{count}} taken omgezet naar dagen.",
+    "durationUnitConvertedToHours_one": "{{count}} taak omgezet naar uren.",
+    "durationUnitConvertedToHours_other": "{{count}} taken omgezet naar uren.",
+    "durationUnitNoneToDays": "Geen taak omgezet naar dagen.",
+    "durationUnitNoneToHours": "Geen taak omgezet naar uren.",
+    "durationUnitSkippedDerived_one": "{{count}} mijlpaal of hammock overgeslagen: die heeft geen eigen duur.",
+    "durationUnitSkippedDerived_other": "{{count}} mijlpalen of hammocks overgeslagen: die hebben geen eigen duur.",
+    "durationUnitSkippedFixedWork_one": "{{count}} taak met vast werk blijft in uren.",
+    "durationUnitSkippedFixedWork_other": "{{count}} taken met vast werk blijven in uren.",
+    "durationUnitSkippedStale_one": "{{count}} taak overgeslagen: bereken de planning eerst (F5), want de omzetting hangt af van waar de taak staat.",
+    "durationUnitSkippedStale_other": "{{count}} taken overgeslagen: bereken de planning eerst (F5), want de omzetting hangt af van waar de taken staan.",
+    "durationUnitSkippedNotExact_one": "{{count}} taak niet omgezet: de duur, onderbrekingen of voortgang passen op de kalender niet precies in de andere eenheid.",
+    "durationUnitSkippedNotExact_other": "{{count}} taken niet omgezet: de duur, onderbrekingen of voortgang passen op de kalender niet precies in de andere eenheid.",
     "costTypeChangeRefused": "De resourcebibliotheek wil het type wisselen tussen kosten en een ander type. De resource heeft toewijzingen in dit project, dus het type blijft zoals het is. De resource staat nu als afwijkend van de bibliotheek.",
     "reportLayoutGone": "De layout van het rapport bestaat niet meer. Het rapport toont weer alle taken.",
     "reportFontNoBold": "{{name}} heeft geen vette variant. Vette tekst in het rapport staat in de gewone letter.",
@@ -383,6 +405,7 @@
     "ifcForeignOpenLarge": "Dit bestand is groter dan {{limit}} MB. Opslaan kan mislukken doordat het geheugen opraakt. Recente wijzigingen kunnen dan verloren gaan.",
     "ifcForeignOpenUnsafe": "Dit IFC-bestand kan niet veilig worden ingedeeld. Openen is gestopt om gegevensverlies bij opslaan te voorkomen.",
     "ifcForeignScanAfterOpen": "De planning was al geopend en blijft open, met je wijzigingen. Opslaan naar dit bestand kan niet. Met Opslaan als bewaar je alleen de planning in een nieuw bestand.",
+    "ifcForeignRereadConflict": "Bij de controle na het openen las de app een deel van dit bestand anders dan eerst. Je wijzigingen raken juist dat deel. Ze blijven staan zoals je ze maakte, maar opslaan naar dit bestand kan daardoor niet. Met Opslaan als bewaar je alleen de planning in een nieuw bestand.",
     "ifc2x3PlanningOnly": "IFC2X3 is geopend als planning. Gegevens van andere programma’s worden niet meegenomen bij opslaan.",
     "ifcUnreadableJson_one": "{{count}} opgeslagen OPS-gegeven in dit IFC-bestand is niet te lezen: {{items}}. De planning gebruikt het niet. Bij opslaan blijft het ongewijzigd in het bestand, tot u dat gegeven zelf opnieuw instelt. Het bestand komt waarschijnlijk uit Open Planner Studio 0.1, dat tekst nog niet als gewone STEP schreef.",
     "ifcUnreadableJson_other": "{{count}} opgeslagen OPS-gegevens in dit IFC-bestand zijn niet te lezen: {{items}}. De planning gebruikt ze niet. Bij opslaan blijven ze ongewijzigd in het bestand, tot u zo'n gegeven zelf opnieuw instelt. Het bestand komt waarschijnlijk uit Open Planner Studio 0.1, dat tekst nog niet als gewone STEP schreef.",
@@ -390,6 +413,10 @@
     "ifcTextReadings_other": "{{count}} teksten in dit IFC-bestand lezen anders dan in Open Planner Studio 0.1. Het bestand komt uit OPS 0.1 en is ook door een ander programma geschreven, dus deze teksten lezen als gewone STEP. Controleer ze:",
     "ifcTextReadingLine": "{{record}}, veld {{field}}: gelezen als “{{standard}}”; OPS 0.1 las “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}, veld {{field}}: in gewone STEP eindigt deze tekst niet bij het sluitende aanhalingsteken, dus leest ze met de grens van OPS 0.1 als “{{standard}}”; OPS 0.1 las “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_one": "{{count}} uitzondering in dit IFC-bestand leest als werkende dag: {{items}}. Een ander programma, zoals IfcOpenShell, heeft het bestand opnieuw genummerd, en daarna wezen de verwijzingen naar de werkende uitzonderingen niet meer naar die uitzonderingen. Een uitzondering waaraan het bestand werktijden geeft, eigen of de gewone, geldt daarom als werkend. Sla je op na een wijziging in de planning, dan worden de verwijzingen opnieuw geschreven.",
+    "ifcWorkingExceptionsRepaired_other": "{{count}} uitzonderingen in dit IFC-bestand lezen als werkende dag: {{items}}. Een ander programma, zoals IfcOpenShell, heeft het bestand opnieuw genummerd, en daarna wezen de verwijzingen naar de werkende uitzonderingen niet meer naar die uitzonderingen. Een uitzondering waaraan het bestand werktijden geeft, eigen of de gewone, geldt daarom als werkend. Sla je op na een wijziging in de planning, dan worden de verwijzingen opnieuw geschreven.",
+    "ifcWorkingExceptionsRepairedNone_one": "In {{count}} kalender van dit IFC-bestand leest geen uitzondering meer als werkende dag: {{calendars}}. Een ander programma, zoals IfcOpenShell, heeft het bestand opnieuw genummerd, en daarna wezen de verwijzingen naar de werkende uitzonderingen niet meer naar uitzonderingen met werktijden. Die verwijzingen gelden daarom niet. Sla je op na een wijziging in de planning, dan vervallen ze.",
+    "ifcWorkingExceptionsRepairedNone_other": "In {{count}} kalenders van dit IFC-bestand leest geen uitzondering meer als werkende dag: {{calendars}}. Een ander programma, zoals IfcOpenShell, heeft het bestand opnieuw genummerd, en daarna wezen de verwijzingen naar de werkende uitzonderingen niet meer naar uitzonderingen met werktijden. Die verwijzingen gelden daarom niet. Sla je op na een wijziging in de planning, dan vervallen ze.",
     "ifcForeignReplaceBlocked": "Niet opgeslagen. Dit is het bestand dat je open hebt. Gebruik Opslaan om het bij te werken, of Opslaan als met een nieuwe naam voor een kopie.",
     "ifcForeignTargetChanged": "Niet opgeslagen. Het bestand is intussen door een ander programma gewijzigd. Je wijzigingen staan nog in de app. Kies Opslaan als om ze in een nieuw bestand te bewaren.",
     "ifcForeignTargetGone": "Niet opgeslagen. Het bestand is verplaatst, verwijderd of niet meer te lezen. Je wijzigingen staan nog in de app. Kies Opslaan als om ze in een nieuw bestand te bewaren.",
@@ -402,6 +429,7 @@
     "ifcSaveWorkerFailed": "Het IFC-bestand is niet geschreven: het voorbereiden in de achtergrond is onderbroken. Je wijzigingen staan nog in de app. Probeer het opnieuw.",
     "ifcForeignNewTargetOnly": "Dit IFC-bestand kan alleen naar een nieuwe bestandsnaam worden geschreven. Kies een naam die nog niet bestaat.",
     "ifcForeignTargetOpenInTab": "Niet opgeslagen. Dit bestand staat open in een ander tabblad. Sluit dat tabblad of kies een andere naam.",
+    "ifcForeignSourceNotSecured": "Niet opgeslagen. Een ander tabblad gebruikt dit bestand als bron van zijn gebouwmodel, en de app kon die bron niet apart bewaren voor crashherstel. Sla dat tabblad eerst op onder een andere naam, of sluit het, en sla dan opnieuw op.",
     "exportTargetOpenInTab": "Niet geëxporteerd. Dit bestand staat open in een ander tabblad. Sluit dat tabblad of kies een andere naam.",
     "exportTargetOpenDocument": "Niet geëxporteerd. Dit bestand staat open in een tabblad. Kies een andere naam, of sluit eerst dat tabblad.",
     "exportTargetOwnFile": "Niet geëxporteerd. Dit is het bestand van deze planning. Gebruik Opslaan om het bij te werken, of exporteer naar een andere naam.",
@@ -410,6 +438,8 @@
     "exportReplaceTargetGone": "Niet geëxporteerd. Het bestand is verplaatst, verwijderd of niet meer te lezen. Exporteer opnieuw.",
     "exportReplaceNotRecorded": "Niet geëxporteerd. Het bestand kan nu niet veilig worden vervangen, omdat het crashherstel niet kan worden bijgewerkt. Het bestand is niet veranderd. Exporteer naar een nieuwe naam.",
     "exportReplaceFailed": "Niet geëxporteerd. Het bestand kon niet worden vervangen. Probeer opnieuw te exporteren, of exporteer naar een nieuwe naam.",
+    "exportWriterUnavailable": "Niet geëxporteerd. Het exportonderdeel kon niet laden. Controleer de verbinding of laad de pagina opnieuw.",
+    "exportFailed": "Niet geëxporteerd",
     "exportReplaceTargetTaken": "Niet geëxporteerd. Tijdens het exporteren zette een ander programma een nieuw bestand op {{target}}. Er staan nu drie bestanden: dat nieuwe bestand op {{target}}, de export in {{temp}} en de vorige versie in {{previous}}.",
     "exportReplacePreviousStranded": "Niet geëxporteerd, en de vorige versie van het bestand kon niet terug op haar plek. Ze staat nu in {{previous}}.",
     "ifcForeignPlaceUnknown": "De app weet niet of het bestand goed is opgeslagen: tijdens het opslaan veranderde er iets in de map. Je wijzigingen staan nog in de app. Kijk of het bestand klopt, of sla opnieuw op onder een nieuwe naam.",
@@ -439,7 +469,11 @@
     },
     "ifcPlanningRepaired": "Conflicten in de IFC-planning hersteld",
     "ifcRepairedTaskGlobalId": "Taak ‘{{task}}’ kreeg een nieuwe GlobalId: {{from}} → {{to}}.",
-    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’."
+    "ifcRepairedTaskParent": "Taak ‘{{task}}’ staat alleen nog onder ‘{{parent}}’.",
+    "ifcMissingReference": "IFC-verwijzing ontbreekt: {{reference}}.",
+    "externalOpenSourceUnread": "Het geopende bestand {{file}} kon niet worden gelezen. De ankers uit deze bron zijn niet vernieuwd.",
+    "importedTextFields": "Als tekstveld overgenomen — {{names}}",
+    "mspdiTextLimit": "In MS Project XML passen {{limit}} eigen tekstvelden. Deze velden zijn weggelaten — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Kringverwijzing tussen taken: {{path}}",
@@ -453,8 +487,6 @@
   },
   "yes": "Ja",
   "no": "Nee",
-  "days": "d",
-  "daysLong": "dagen",
   "dayUnitLong_one": "dag",
   "dayUnitLong_other": "dagen",
   "ok": "OK",
@@ -467,9 +499,6 @@
   "delete": "Verwijderen",
   "properties": "Eigenschappen",
   "sidebar": {
-    "properties": "Eigenschappen",
-    "collapse": "Inklappen",
-    "expand": "Uitklappen",
     "collapseRail": "Zijkolom inklappen",
     "expandRail": "Zijkolom uitklappen",
     "closeProperties": "Eigenschappen sluiten"
@@ -495,6 +524,9 @@
     "schedulingModeMenu": "Planningswijze",
     "manuallySchedule": "Handmatig plannen",
     "autoSchedule": "Automatisch plannen",
+    "durationUnitMenu": "Duureenheid",
+    "durationUnitDays": "Dagen",
+    "durationUnitHours": "Uren",
     "calendarMenu": "Kalender toewijzen",
     "calendarProjectDefault": "Projectkalender",
     "progressMenu": "Voortgang",
@@ -553,8 +585,6 @@
     "ifcForeignContentHint": "Opent ook een IFC-bestand met een gebouwmodel of gegevens van andere programma's. Je kunt Opslaan als naar een nieuw bestand, opslaan op de site, downloaden in de browser en Exporteren → IFC gebruiken, ook zonder gebouwmodel of met de resourcebibliotheek ernaast (dan met alleen de planning). In Chrome en Edge slaat Opslaan ook het geopende bestand zelf op. Wijzigt een ander programma dit bestand precies tijdens het opslaan, dan kan die wijziging verloren gaan. In de desktop-app slaat Opslaan het geopende bestand zelf op als het in je thuismap staat. Wijzigde een ander programma het bestand intussen, dan stopt het opslaan of bewaart de app die versie als aparte kopie naast het bestand; alleen een wijziging op precies hetzelfde ogenblik kan nog verloren gaan. Opslaan als over een ander bestaand bestand in je thuismap vervangt dat bestand op dezelfde manier, ook als het zelf een gebouwmodel of gegevens van een ander programma bevat. Ook een planning zonder gebouwmodel mag zo'n bestand vervangen. Exporteren → IFC vervangt op dezelfde manier een bestaand bestand dat je in het venster kiest, behalve het bestand van de planning zelf. Niet vervangen worden een bestand dat de app niet kan lezen en een bestand met een tweede naam (een link). Vlak voor het vervangen vergelijkt de app het bestand met de versie die ze na je keuze las: is het veranderd, dan stopt het opslaan en blijft het bestand zoals het is. Blijkt de versie die de app opzijzette toch anders, dan bewaart ze die als aparte kopie naast het bestand, met een melding. Herstel van het gebouwmodel na een crash vraagt toegang tot het oorspronkelijke bestand of een bewaarde kopie in de browser.",
     "foreignChangesQuestion": "Vragen vóór opslaan als IFC-gegevens buiten de planning vervallen",
     "foreignChangesQuestionHint": "Bij een bestand met een gebouwmodel. Staat dit uit, dan slaat de app meteen op en meldt het aantal daarna.",
-    "ifcx": "IFCX openen en opslaan",
-    "ifcxHint": "Opent en bewaart IFCX-planningen. Een model van een ander programma met lokale bouwdelen en zonder planningsgegevens kun je openen als basis voor een apart planningsbestand. Sla die planning zelf op als IFCX om de modelverwijzing en de bouwdeelkoppelingen te bewaren. Crashherstel bewaart de modelverwijzingen en bouwdeelkoppelingen. Zodra de planning een eigen schrijfbaar IFCX-bestand heeft, kun je Automatisch opslaan gebruiken. Op de desktop kun je bij Opslaan als kiezen tussen IFC en IFCX. IFCX is nog in ontwikkeling. Een latere versie kan een bestand weigeren. Een P6-bronarchief (XER) of een meegeleverde resourcebibliotheek bewaar je met Exporteren → IFC.",
     "tourHint": "Loop de introductie-rondleiding van de app nog eens door.",
     "theme": "Thema",
     "themeHint": "Het kleurenschema van de interface.",
@@ -571,7 +601,7 @@
     "dissolveSummaryModeHint": "Wat Dissolve doet met een samenvattingstaak. De hele fase: de subtaken gaan mee weg, zoals bij Verwijderen. Alleen de kopregel: de subtaken schuiven een niveau omhoog en blijven staan.",
     "allowMixedDayHour": "Gemengde dag/uur-planning toestaan",
     "defaultTaskDurationUnit": "Standaardmaat voor nieuwe taken",
-    "defaultTaskDurationUnitHint": "Dagenmaat: een duur telt in werkdagen van de kalender. Urenmaat: een duur telt in werkuren. Bestaande taken veranderen niet. Een taak met vast werk heeft altijd de urenmaat.",
+    "defaultTaskDurationUnitHint": "Dagenmaat: een duur telt in werkdagen van de kalender. Urenmaat: een duur telt in werkuren. Bestaande taken veranderen niet; een berekende fase toont haar duur in deze maat. Een taak met vast werk heeft altijd de urenmaat.",
     "defaultTaskDurationUnitDays": "Dagenmaat",
     "defaultTaskDurationUnitHours": "Urenmaat",
     "defaultTaskDurationUnitLocked": "Het profiel {{profile}} rekent een duur in uren. Nieuwe taken krijgen daarom de urenmaat.",
@@ -596,9 +626,10 @@
     "weekStartSunday": "Zondag",
     "autoFitColumns": "Kolommen automatisch aanpassen",
     "autoFitColumnsHint": "Elke kolom van de taaktabel past zijn breedte aan zijn inhoud aan; een kolom die je zelf versleept, houdt jouw breedte.",
+    "autoSaveByDefault": "Automatisch opslaan standaard aanzetten",
+    "autoSaveByDefaultHint": "Schrijf wijzigingen automatisch naar het bestand bij nieuwe en opnieuw geopende projecten. Open tabbladen houden hun eigen keuze.",
     "autoCalcCPM": "Automatisch berekenen",
     "autoCalcCPMHint": "Herberekent de planning automatisch zodra deze verouderd raakt, in plaats van te wachten op F5.",
-    "constructionModeSection": "Bouwmodus",
     "constructionMode": "Bouwmodus inschakelen",
     "constructionModeHint": "Nieuwe projecten krijgen een bouwkalender met Nederlandse feestdagen, een bouwvak en fasesjablonen; bestaande projecten veranderen niet.",
     "scrollMode": "Scrollen en zoomen",
@@ -664,7 +695,8 @@
       "planning": "Planning",
       "notices": "Meldingen",
       "advanced": "Geavanceerd",
-      "about": "Over de app"
+      "about": "Over de app",
+      "houseStyle": "Huisstijl"
     },
     "groupsNav": "Groepen van instellingen",
     "searchPlaceholder": "Zoek een instelling…",
@@ -707,6 +739,7 @@
       "documentChrome": "tabbladen, documenten, projecten, wisselen, tabs, pil",
       "ribbonWheel": "lint, muiswiel, tabblad, ribbon",
       "autoFitColumns": "kolom, kolombreedte, tabel, taaktabel, breedte",
+      "autoSaveByDefault": "autosave, automatisch bewaren, bestand, opslaan",
       "constructionMode": "bouw, bouwkalender, feestdagen, bouwvak, sjablonen, fasering",
       "autoCalc": "berekenen, herberekenen, F5, CPM, automatisch",
       "taskTypes": "taaktype, Task Type, Duration Type, werk, inzet, MS Project, P6",
@@ -722,8 +755,11 @@
       "version": "versie, update, bijwerken, wat is er nieuw",
       "tour": "rondleiding, uitleg, introductie, tour",
       "stats": "statistieken, downloads",
-      "benchmark": "benchmark, prestaties, snelheid"
-    }
+      "benchmark": "benchmark, prestaties, snelheid",
+      "houseStyle": "huisstijl logo bedrijf adres telefoon e-mail website contact rapport"
+    },
+    "houseStyle": "Standaard huisstijl",
+    "houseStyleHint": "Bedrijf, contactgegevens en logo die elk nieuw project op dit apparaat meekrijgt. Daarna hoort de huisstijl bij het project en reist hij mee in het bestand."
   },
   "ai": {
     "start": "Bridge starten",
@@ -785,11 +821,6 @@
     "args": "Argumenten",
     "result": "Antwoord"
   },
-  "confirm": {
-    "newProject": "Nieuw project aanmaken? Niet-opgeslagen wijzigingen gaan verloren.",
-    "deleteTask": "Weet u zeker dat u deze taak wilt verwijderen?",
-    "unsavedChanges": "Niet-opgeslagen wijzigingen gaan verloren. Doorgaan?"
-  },
   "recovery": {
     "dialogTitle": "Niet-opgeslagen werk herstellen",
     "explanation": "Open Planner Studio is niet normaal afgesloten. De volgende documenten hadden niet-opgeslagen wijzigingen die hersteld kunnen worden:",
@@ -828,7 +859,6 @@
     "overviewTitle": "Open projecten",
     "openBadge": "{{count}} open",
     "switchHint": "⌘1–9 om te wisselen",
-    "openProject": "Project openen",
     "newOrOpenTitle": "Project starten",
     "newProject": "Nieuw project",
     "openExistingProject": "Bestaand project openen",
@@ -838,15 +868,28 @@
     "active": "Actief",
     "tasksWord": "taken",
     "criticalWord": "kritiek",
-    "confirmClose": "Dit document heeft niet-opgeslagen wijzigingen. Toch sluiten?",
     "closeTitle": "Niet-opgeslagen wijzigingen",
     "closeBody": "'{{name}}' heeft wijzigingen die nog niet zijn opgeslagen.",
     "dontSave": "Niet opslaan",
     "changedOnDisk": "{{name}} is buiten dit tabblad gewijzigd. Dit tabblad toont nog de eerdere versie. Sluit dit tabblad en open het bestand opnieuw om de nieuwe versie te zien.",
-    "stillSaving": "Wordt nog opgeslagen…"
+    "stillSaving": "Wordt nog opgeslagen…",
+    "progress": "Voortgang {{percent}}",
+    "live": "Live uit de open tabbladen",
+    "createVariant": "Variant maken",
+    "useVariant": "Als hoofdplanning gebruiken",
+    "replacePlan": "Je vervangt de hele planning ‘{{main}}’ door ‘{{variant}}’. De baselines van de hoofdplanning blijven staan. Automatisch opslaan gaat uit. Sla de nieuwe hoofdplanning zelf op.",
+    "mainChanged": "De hoofdplanning is gewijzigd sinds je de variant maakte. Latere wijzigingen in de hoofdplanning gaan bij vervanging verloren. De reservekopie bevat deze wijzigingen.",
+    "backupFirst": "Maak eerst een volledige reservekopie van de huidige hoofdplanning, inclusief niet-opgeslagen wijzigingen.",
+    "makeBackup": "Reservekopie maken",
+    "backupDone": "Reservekopie opgeslagen als ‘{{file}}’.",
+    "checkDownload": "Ik heb gecontroleerd dat ‘{{file}}’ volledig is gedownload.",
+    "variantUnavailable": "De oorspronkelijke hoofdplanning is gesloten of vervangen, of de bestanden zijn niet meer compatibel. Je kunt deze variant apart opslaan.",
+    "variantStale": "De planning is gewijzigd of wordt opgeslagen. Er is niets vervangen. Probeer het opnieuw.",
+    "backupStopped": "Geen volledige reservekopie gemaakt. De hoofdplanning is niet vervangen.",
+    "variantDownload": "Controleer de download van de variant",
+    "markSaved": "Als opgeslagen markeren"
   },
   "feedback": {
-    "buttonTooltip": "Feedback geven",
     "title": "Feedback geven",
     "typeBug": "Iets werkt niet",
     "typeFeature": "Idee",
@@ -899,7 +942,6 @@
     "instructionStep3": "Druk op Ctrl + V (Cmd + V op Mac) — je screenshot wordt geüpload en verschijnt in de tekst.",
     "instructionStep4": "Klik onderaan op 'Submit new issue'.",
     "instructionFallback": "Lukt plakken niet? We hebben de screenshot ook opgeslagen op {{path}} — sleep dat bestand in het tekstvak.",
-    "openButton": "Geef feedback",
     "openGithub": "OK, ga naar GitHub",
     "annotate": "Annoteren",
     "editorDone": "Klaar",
@@ -909,7 +951,6 @@
     "rotateFeature": "Voeg een nieuwe feature toe"
   },
   "updates": {
-    "section": "Updates",
     "checkButton": "Controleren op updates",
     "dialogTitle": "Software-update",
     "currentVersion": "Huidige versie",
@@ -934,11 +975,7 @@
     "openDownloads": "Open downloadpagina",
     "justUpdated": {
       "title": "Je bent bijgewerkt!",
-      "smaller": "{{size}} kleiner dan de vorige versie",
-      "larger": "{{size}} groter dan de vorige versie",
       "sameSize": "Even groot als de vorige versie",
-      "daysSincePrevious": "Sinds de vorige release: {{count}} dagen",
-      "currentOnly": "Je draait nu versie {{version}}",
       "whatsNewButton": "Wat is er nieuw",
       "newVersion": "Nieuwe versie",
       "readGuide": "Lees de gids",
@@ -952,7 +989,10 @@
       "smallerLabel": "kleiner pakket",
       "largerLabel": "groter pakket",
       "acknowledge": "Begrepen"
-    }
+    },
+    "recoveryIncomplete": "De update is niet geïnstalleerd omdat niet alle open projecten veilig konden worden bewaard. Los de problemen hieronder op en probeer opnieuw.",
+    "recoveryCalendarPrecision": "De kalendertijd van {{minutes}} minuten kan niet exact worden opgeslagen met de oorspronkelijke brongegevens.",
+    "recoveryUnnamedProject": "Naamloos project"
   },
   "statusWarnings": {
     "missedDeadlines": "{{count}} deadline(s) overschreden",
@@ -976,7 +1016,6 @@
     "kind": {
       "scheduleError": "Planning kon niet worden berekend: {{message}}",
       "missedDeadline": "Deadline {{deadline}} overschreden — vroegste einde {{finish}}",
-      "violatedConstraint": "Constraint {{constraint}} wordt door de logica overschreden (negatieve speling)",
       "constraintLogicConflict": "Constraint {{constraint}} botst met de planningslogica",
       "externalSuccessorViolatedSF": "Te krap voor externe opvolger {{task}} ({{project}}, {{relation}}): die is uiterlijk klaar op {{anchor}}, deze taak begint pas op {{own}}",
       "externalSuccessorViolatedFF": "Te krap voor externe opvolger {{task}} ({{project}}, {{relation}}): die is uiterlijk klaar op {{anchor}}, deze taak is pas klaar op {{own}}",
@@ -1096,7 +1135,6 @@
     "linkedCompany": "Resourcebibliotheek",
     "noCompanyLinked": "geen bibliotheek (los project)",
     "addNewOption": "+ Nieuwe resourcebibliotheek…",
-    "clientOrg": "Opdrachtgever/organisatie",
     "companyView": "Bibliotheek",
     "projectView": "Project",
     "companyViewHint": "Dit bewerkt de bibliotheek en geldt voor alle projecten — valt buiten ongedaan maken.",
@@ -1152,8 +1190,7 @@
       "confirmDeleteNo": "Annuleren",
       "empty": "Nog geen resources. Voeg er een toe om te beginnen.",
       "emptyLinkedTitle": "Dit project gebruikt nog geen resources uit de bibliotheek.",
-      "emptyLinkedHint": "Wijs er een toe vanuit de Bibliotheekweergave, of maak met “+ Nieuwe resource” een resource die alleen bij dit project hoort.",
-      "steps": "Stappen"
+      "emptyLinkedHint": "Wijs er een toe vanuit de Bibliotheekweergave, of maak met “+ Nieuwe resource” een resource die alleen bij dit project hoort."
     },
     "compact": {
       "overallocated": "Overbelast",
@@ -1191,7 +1228,6 @@
       "remainingConflictsHint": "Voor deze taken blijven resourceconflicten bestaan. Bekijk de toelichting hieronder.",
       "intrinsicOverrun": "{{resource}} vraagt op de piek {{peak}} eenh./dag, capaciteit is {{capacity}} — niet oplosbaar door schuiven.",
       "noChanges": "Geen taken hoeven te verschuiven — de planning is al conflictvrij.",
-      "notCalculated": "Klik op Berekenen om een nivelleervoorstel te maken.",
       "needsCPM": "Bereken eerst de planning (F5) voordat je nivelleert.",
       "colTask": "Taak",
       "colOldStart": "Oude start",
@@ -1238,7 +1274,11 @@
       "peak": "Piek",
       "capacity": "Capaciteit",
       "documents": "Documenten",
-      "selectHint": "Selecteer een resource om het histogram te zien."
+      "selectHint": "Selecteer een resource om het histogram te zien.",
+      "counted": "Meegeteld",
+      "excluded": "Niet meegeteld",
+      "conflictDay": "Dubbel geboekt op",
+      "openTask": "Taak openen in {{project}}"
     },
     "color": "Kleur",
     "notForCost": "Geldt niet voor een kostenresource: die heeft alleen een vast bedrag per toewijzing.",
@@ -1297,6 +1337,7 @@
       "DK": "Denemarken",
       "NO": "Noorwegen",
       "FI": "Finland",
+      "MX": "Mexico",
       "none": "Geen feestdagen"
     },
     "preset": {
@@ -1384,15 +1425,14 @@
         "between": "tussen",
         "isEmpty": "is leeg",
         "in": "is een van"
-      }
+      },
+      "throughLevel": "Tot en met niveau"
     },
     "group": {
       "title": "Groeperen",
       "addLevel": "+ niveau",
-      "level": "Niveau {{n}}",
       "direction": "Richting",
-      "noLevels": "Geen groepering — WBS-boom",
-      "maxLevels": "Maximaal 2 groepeerniveaus"
+      "noLevels": "Geen groepering — WBS-boom"
     },
     "sort": {
       "title": "Sorteren",
@@ -1402,17 +1442,8 @@
       "noLevels": "Geen sortering — boom-/bandvolgorde"
     },
     "layout": {
-      "saveTitle": "Opslaan als layout…",
-      "manageTitle": "Layouts beheren",
       "name": "Naam",
-      "rename": "Hernoemen",
       "delete": "Verwijderen",
-      "apply": "Toepassen",
-      "update": "Bijwerken",
-      "applyConfirm": "Layout \"{{name}}\" toepassen? Dit vervangt de huidige kolommen/groepering/sortering/filter/schaal.",
-      "missingRefs": "Sommige velden bestaan niet in dit document en worden overgeslagen.",
-      "noLayouts": "Nog geen opgeslagen layouts.",
-      "activeLayout": "Layout",
       "none": "(geen)",
       "builtinResourceDiagram": "Resourcediagram",
       "builtinHideCompleted": "Voltooide verbergen",
@@ -1446,10 +1477,6 @@
     },
     "presentation": {
       "hint": "Druk op Esc of F11 om volledig scherm te verlaten."
-    },
-    "splitView": {
-      "primary": "Primair",
-      "secondary": "Secundair"
     },
     "dependencyModeHint": "Relatiemodus: sleep in de Gantt van de ene balk naar de andere om een relatie te leggen. Esc stopt.",
     "dependencyModeStop": "Stoppen",
@@ -1765,7 +1792,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Geplande start als extra ondergrens",
-      "help": "De geplande start telt als ondergrens zodra start én einde meer dan een kalenderdag later liggen dan het netwerk toelaat. Bij een eindmijlpaal met gepland einde vóór geplande start volstaat een latere geplande start. Niet voor een lopende taak als ‘Geplande start is geen vloer voor een lopende taak’ aan staat, of voor een niet-gestarte ALAP-taak die vanuit haar opvolgers wordt geplaatst. Vereist geen XER-herkomst."
+      "help": "Bij nog niet gestarte taken met ‘Zo vroeg mogelijk’ bepaalt de optie ‘Geplande start uit het bestand aanhouden’ of deze datum meetelt. Bij andere taken telt de geplande start mee als zowel start als einde meer dan één kalenderdag later liggen dan de berekende datums. Voor eindmijlpalen met omgekeerde datums volstaat een latere start. Er gelden aparte regels voor lopende taken en ‘Zo laat mogelijk’."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Eindmijlpaal als grensvenster",
@@ -1939,7 +1966,9 @@
       "days_one": "{{count}} werkdag",
       "days_other": "{{count}} werkdagen",
       "tfAuto": "Automatisch"
-    }
+    },
+    "keepPlannedStart": "Geplande start uit het bestand aanhouden",
+    "keepPlannedStartHint": "Standaard kunnen nog niet gestarte taken met ‘Zo vroeg mogelijk’ eerder beginnen. Vink dit aan om hun geplande start als vroegste datum te gebruiken."
   },
   "dialogHelp": {
     "button": "Help bij dit onderdeel",
@@ -1993,7 +2022,7 @@
     "fromThisPc": "Van deze pc…",
     "saveTitle": "Opslaan op de site",
     "nameLabel": "Naam",
-    "saveHint": "Het project komt als nieuw IFC-bestand op de site. Daarna slaat Opslaan (Ctrl+S) daar een nieuwe versie op.",
+    "saveHint": "Het project komt als nieuw bestand op de site. Daarna slaat Opslaan (Ctrl+S) daar een nieuwe versie op.",
     "saveToSite": "Op de site opslaan",
     "toThisPc": "Op deze pc…"
   },
@@ -2019,7 +2048,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "De app nam taken met structuur over, plus relaties, constraints, kalenders, resources, toewijzingen, voortgang, de statusdatum en baseline 0.",
-        "limited": "Aantekeningen, activiteitcodes en eigen velden komen niet mee. Het project rekent met het profiel Open Planner Studio, niet als Microsoft Project.",
+        "limited": "De app leest eigen tekstvelden. Andere eigen velden, activiteitcodes en aantekeningen komen niet mee. Het project rekent met het profiel Open Planner Studio.",
         "save": "Opslaan schrijft een nieuw IFC-bestand: je XML-bestand verandert niet. Terugschrijven kan met Exporteren › MS Project XML."
       },
       "p6xml": {
@@ -2030,7 +2059,7 @@
       },
       "csv": {
         "name": "CSV-bestand",
-        "kept": "De app las per regel één taak: naam, WBS-code, duur, datums, voorgangers en voortgang.",
+        "kept": "De app las per regel één taak met naam, WBS-code, duur, datums, voorgangers, voortgang en de gekozen tekstvelden.",
         "limited": "Een CSV bevat geen resources, kalenders, constraints, deadlines of baselines. Het project heet CSV Import.",
         "save": "Opslaan schrijft een nieuw IFC-bestand: je CSV verandert niet. Terugschrijven kan met Exporteren › CSV (puntkomma-gescheiden)."
       }
@@ -2153,8 +2182,8 @@
       "noPlanning": "Dit IFCX-bestand bevat geen ondersteunde planningsgegevens of lokale bouwdelen."
     },
     "writeRefused": "Het IFCX-bestand is niet geschreven. Deze planning bevat gegevens die de app nog niet in IFCX bewaart, of de controle na het schrijven vond een verschil. Bewaar de planning met Exporteren → IFC.",
-    "flagOff": "Dit is een IFCX-bestand. Zet de experimentele functie IFCX openen en opslaan aan om het op te slaan. Heeft de planning geen IFCX-modelverwijzingen, dan kun je haar met Opslaan als ook als IFC opslaan.",
     "nameMismatch": "Deze naam past niet bij het formaat van de planning. Kies een naam op .ifc voor IFC of op .ifcx voor IFCX. In dit bestand is niets geschreven.",
+    "nameMismatchWritten": "{{file}} bevat nu de planning als IFC. Een naam op .ifcx opent als IFCX: geef het bestand een naam op .ifc om het weer te openen.",
     "saveAs": {
       "title": "Opslaan als IFCX",
       "planOnlyBody": "Het IFCX-bestand bevat alleen de planning, zonder het gebouwmodel en zonder de gegevens van andere programma's. Het geopende IFC-bestand verandert niet. Daarna werk je verder in het IFCX-bestand.",
@@ -2190,5 +2219,88 @@
     "bodyNew_other": "{{count}} IFC-gegevens buiten de planning verwijzen naar iets wat uit de planning is verwijderd. In het nieuwe bestand worden ze aangepast of verwijderd. Het bestand dat je opende, verandert niet.",
     "dontAskAgain": "Niet meer vragen",
     "dontAskAgainHint": "Weer aan te zetten in Instellingen → Meldingen."
+  },
+  "houseStyle": {
+    "section": "Huisstijl: logo en contactgegevens",
+    "company": "Bedrijf",
+    "companyHint": "De organisatie die de planning maakt. Staat in het rapport naast het logo en de contactgegevens.",
+    "addressLines": "Adres (een regel per adresregel)",
+    "postalCode": "Postcode",
+    "town": "Plaats",
+    "country": "Land (adres)",
+    "phone": "Telefoon",
+    "email": "E-mail",
+    "website": "Website",
+    "logo": "Logo",
+    "logoPick": "Logo kiezen…",
+    "logoReplace": "Ander logo…",
+    "logoRemove": "Logo verwijderen",
+    "logoHint": "PNG of JPEG. Een SVG of ander beeld wordt omgezet naar PNG. Hoogstens 1200 pixels per zijde en 192 KB.",
+    "logoUnreadable": "Dit bestand is geen afbeelding die de app kan lezen. Kies een PNG, JPEG of SVG.",
+    "logoTooLarge": "Dit logo blijft ook verkleind groter dan 192 KB. Kies een eenvoudiger of kleiner beeld.",
+    "useAppDefault": "Standaard van de app gebruiken",
+    "makeAppDefault": "Als standaard van de app instellen",
+    "projectHint": "De huisstijl hoort bij dit project en reist mee in het bestand. Een wijziging hier verandert alleen dit project.",
+    "wizardHint": "Ingevuld met de standaard uit Instellingen → Huisstijl. Het nieuwe project krijgt een eigen kopie.",
+    "copyFrom": "Huisstijl overnemen…",
+    "copyFromHint": "Kies een IFC- of IFCX-bestand om de huisstijl te bekijken.",
+    "replace": "Huisstijl vervangen",
+    "replaceHint": "Dit vervangt het bedrijf, logo en de contactgegevens van dit project.",
+    "reading": "Huisstijl lezen…",
+    "noStyle": "Dit project bevat geen huisstijl.",
+    "unreadableStyle": "De huisstijl kon niet worden gelezen. Kies een geldig IFC- of IFCX-project.",
+    "noLogo": "Geen logo",
+    "noContact": "Geen contactgegevens",
+    "sameStyle": "Dit project gebruikt deze huisstijl al."
+  },
+  "csvColumns": {
+    "title": "CSV openen",
+    "hint": "Welke extra kolommen wil je bewaren als tekstveld?",
+    "column": "Kolom",
+    "sample": "Voorbeeld uit het bestand",
+    "all": "Alle tekstkolommen selecteren",
+    "open": "Openen",
+    "selection": "{{selected}} van {{total}} geselecteerd"
+  },
+  "weekly": {
+    "title": "Planning bijwerken uit een weeklijst",
+    "intro": "Vergelijk een CSV of Excel-bestand (.xlsx) met dit project. Kies zelf welke taken, datums en teksten je overneemt.",
+    "key": "Sleutel in de lijst",
+    "target": "Koppelen aan",
+    "choose": "Kies een kolom",
+    "hint": "Kies een unieke, vaste sleutel, zoals Projectnummer. Lege cellen wissen niets. Voor een nieuwe taak zijn naam, start en einde nodig.",
+    "field": "Nieuw tekstveld “{{name}}”",
+    "skip": "Overslaan",
+    "mapping": "Kolommen koppelen",
+    "conflict": "Gebruik elk doelveld maar één keer.",
+    "compare": "Vergelijken",
+    "order": "Datumvolgorde",
+    "strict": "Alleen eenduidige datums",
+    "dmy": "Dag, maand, jaar",
+    "mdy": "Maand, dag, jaar",
+    "unreadable": "Controleer of dit een leesbare CSV of .xlsx is met unieke kolomkoppen en gegevens eronder. De limiet is 16 MB en 50.000 rijen.",
+    "added": "Nieuwe taken",
+    "absent": "Ontbreken deze week · blijven staan",
+    "dates": "Verschoven datums",
+    "text": "Gewijzigde tekst",
+    "blocked": "Overgeslagen",
+    "missing": "Sleutel ontbreekt",
+    "duplicate": "Dubbele sleutel in lijst of project",
+    "invalid": "Ongeldige of dubbelzinnige datum. Kies zo nodig de datumvolgorde.",
+    "incomplete": "Naam, start of einde ontbreekt",
+    "protected": "De datums blijven staan vanwege voortgang of het soort taak.",
+    "range": "Controleer de volgorde, werktijd en duur.",
+    "weeks": "{{shift}} wk",
+    "noChanges": "Geen wijzigingen om toe te passen.",
+    "manual": "Nieuwe en verschoven taken worden handmatig gepland. De app herberekent de planning. Gekoppelde taken en werkuren kunnen daardoor veranderen. Relaties blijven staan.",
+    "wbsManual": "Bij nieuwe taken gaat automatische WBS-nummering uit om de sleutels te behouden.",
+    "selected": "Geselecteerd {{selected}} van {{total}}",
+    "backup": "Volledige back-up opslaan",
+    "failed": "Geen back-up opgeslagen. De planning is niet bijgewerkt.",
+    "received": "Ik heb gecontroleerd dat ik “{{name}}” heb ontvangen.",
+    "saved": "Back-up opgeslagen als “{{name}}”.",
+    "stale": "De planning is gewijzigd. Vergelijk opnieuw voordat je wijzigingen toepast.",
+    "more": "Volgende 100 tonen",
+    "longKey": "WBS-code langer dan {{limit}} tekens"
   }
 }

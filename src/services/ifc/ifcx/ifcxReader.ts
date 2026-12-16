@@ -148,7 +148,10 @@ function assertValues(nodes: readonly IfcxNode[], legacyDocument: boolean): void
 function assertSchemas(schemas: unknown, nodes: readonly IfcxNode[], legacyDocument: boolean): void {
   const used = new Set<string>(nodes.flatMap(node => [...node.attributes.keys()]));
   const choice = schemaChoiceOf(nodes.flatMap(node => [...node.attributes]));
-  const [problem] = schemaDefinitionProblems(schemas, used, choice, legacyDocument);
+  const documentPath = nodes.find(node => node.attributes.has(ATTRIBUTE.document))?.path;
+  const problem = schemaDefinitionProblems(schemas, used, choice, legacyDocument)
+    .flatMap(found => (found.place.attribute !== ATTRIBUTE.document || found.place.path !== undefined ? [found]
+      : documentPath === undefined ? [] : [{ ...found, place: { ...found.place, path: documentPath } }]))[0];
   if (problem) throw thrown(problem);
 }
 
@@ -441,8 +444,10 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     const { task } = target;
     task.childIds = childrenInPlace(childrenOf.get(task.id) ?? [], child => child.place).map(child => child.task.id);
     const calendar = resolveCalendar(task.calendarId, resourceCalendars, projectCalendar);
-    if (hourDurationIsDerived(task, calendar)) task.time.scheduleDuration = hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
-    if (remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
+    if (!target.timeInFile?.has('scheduleDuration') && hourDurationIsDerived(task, calendar)) {
+      task.time.scheduleDuration = hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
+    }
+    if (!target.timeInFile?.has('remainingTime') && remainingIsDerived(task.time)) task.time.remainingTime = hourRemainingDays(task.time, task.time.remainingMinutes!);
   }
 
   const sequenceTargets: SequenceReadTarget[] = of('sequence').map(node => {
@@ -522,7 +527,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   for (const target of baselineTargets) ifcGlobalIds[ifcObjectSeed('bl', target.baseline.id)] = globalIdAt.get(target.path)!;
   const sourcePaths = Object.fromEntries([...globalIdAt].filter(([path, guid]) => path !== pathOfGlobalId(guid)).map(([path, guid]) => [guid, path]));
 
-  const recordedFields: ImportResult['recordedFields'] = {};
+  const recordedFields: NonNullable<ImportResult['recordedFields']> = Object.create(null);
   for (const target of taskTargets) recordedFields[target.task.id] = recordedFieldsOf(target.task, target.unrecorded);
 
   const read: IfcxImportResult = {

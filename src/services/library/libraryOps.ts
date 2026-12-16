@@ -5,6 +5,7 @@ import type { Company, CompanyPool, LibraryOrigin } from '@/types/library';
 import { DEFAULT_COMPANY_ID } from '@/types/library';
 import { DEMO_COMPANY_ID } from './demoLibrary';
 import { firstBlockScalarVariant, withRepairedFirstBlockScalar } from '@/services/subdayIo';
+import { withoutXerCalendarFields } from '@/services/xerCalendarFields';
 import { ifcCalendarBandLayout, invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from '@/services/ifc/ifcClock';
 
 export const RESERVED_COMPANY_IDS: ReadonlySet<string> = new Set([DEFAULT_COMPANY_ID, DEMO_COMPANY_ID]);
@@ -59,7 +60,7 @@ export function normalizePoolShape(cid: string, raw: Partial<CompanyPool> | null
       ? { seedVersion: p.seedVersion }
       : {}),
     calendars: Array.isArray(p.calendars)
-      ? p.calendars.map((c) => (c && typeof c === 'object' ? withRepairedFirstBlockScalar(c) : c))
+      ? p.calendars.map((c) => (c && typeof c === 'object' ? storedLibraryCalendar(c) : c))
       : [],
     resources: Array.isArray(p.resources) ? p.resources : [],
   };
@@ -113,7 +114,13 @@ export interface CalendarCopyResult {
 
 function poolCalendarById(pool: CompanyPool, id: string | undefined): WorkCalendar | undefined {
   const cal = id ? pool.calendars.find((c) => c.id === id) : undefined;
-  return cal ? withRepairedFirstBlockScalar(cal) : undefined;
+  return cal ? storedLibraryCalendar(cal) : undefined;
+}
+
+function storedLibraryCalendar(stored: WorkCalendar): WorkCalendar {
+  const calendar = { ...stored };
+  withoutXerCalendarFields(calendar);
+  return withRepairedFirstBlockScalar(calendar);
 }
 
 export function copyCalendarToProject(

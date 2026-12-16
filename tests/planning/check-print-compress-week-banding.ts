@@ -21,6 +21,7 @@ function renderCompressedReport() {
     textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline,
   };
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return state.font; }, set font(value) { state.font = value; },
     get fillStyle() { return state.fillStyle; }, set fillStyle(value) { state.fillStyle = value; },
     get strokeStyle() { return state.strokeStyle; }, set strokeStyle(value) { state.strokeStyle = value; },

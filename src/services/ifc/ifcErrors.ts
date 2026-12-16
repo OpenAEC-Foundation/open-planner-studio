@@ -39,3 +39,10 @@ export class IfcCalendarTimePrecisionError extends Error {
     this.name = 'IfcCalendarTimePrecisionError';
   }
 }
+
+export class IfcMissingReferenceError extends Error {
+  constructor(readonly referenceKey: string) {
+    super(`Missing IFC reference: ${referenceKey}`);
+    this.name = 'IfcMissingReferenceError';
+  }
+}

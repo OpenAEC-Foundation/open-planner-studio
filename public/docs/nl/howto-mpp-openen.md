@@ -23,8 +23,9 @@ Bevat het bestand taken met onderbrekingen, nivellering of een resource-gedreven
 - externe taken uit een ander project: de app leest ze als gewone taak;
 - baselines: uit een `.mpp` neemt de app geen baseline over, uit MS Project XML alleen Baseline 0 van taken, en daarvan alleen de datums en de duur (bij een taak in uren ook het tijdstip; werk en kosten niet, en ook geen baselines van resources en toewijzingen);
 - bij MS Project XML: een toewijzing waarvan de baseline andere datums heeft dan haar taak. De app bewaart alleen de baseline van de taak; is die gelijk, dan gaat er niets verloren en meldt de app niets. Ook een afwijkend tijdstip op dezelfde dag telt als afwijking;
-- eigen velden met waarden, zoals aangepaste velden, waarden uit een opzoektabel en overzichtscodes (ja/nee-velden in een `.mpp` telt de app niet);
+- eigen velden met waarden, zoals aangepaste velden, waarden uit een opzoektabel en overzichtscodes (gewone taaktekstvelden uit XML komen wel mee, ja/nee-velden in een `.mpp` telt de app niet);
 - aantekeningen (ook een aantekening met alleen een afbeelding) bij resources en toewijzingen, en uit een `.mpp` ook bij taken (uit MS Project XML komt de aantekening van een taak mee als beschrijving);
+- bij MS Project XML: niet-overgenomen budgetbedragen op toewijzingen, zoals het budget op de projectsamenvatting. Deze worden niet als gewone kosten geïmporteerd;
 - hyperlinks;
 - de vaste kosten van taken;
 - de tarieven van resources: uit een `.mpp` geen enkel tarief, uit MS Project XML alleen het standaardtarief;

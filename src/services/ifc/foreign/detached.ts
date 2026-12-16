@@ -75,10 +75,9 @@ interface RestoredOutput {
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, k) => byte === b[k]);
 
 export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: (seed: string) => number | undefined,
-  firstNewId: number, source: SourceView): RestoredOutput {
+  nextId: () => number, source: SourceView): RestoredOutput {
   const placed = new Map<number, number>();
-  let next = firstNewId;
-  for (const piece of pieces) placed.set(piece.key, piece.at ?? next++);
+  for (const piece of pieces) placed.set(piece.key, piece.at ?? nextId());
   const inPlace = new Map<number, Uint8Array>(), appended: Uint8Array[] = [], entries: RestoredForeignPiece[] = [];
   for (const piece of pieces) {
     const id = placed.get(piece.key)!;

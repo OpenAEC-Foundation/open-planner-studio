@@ -1,10 +1,15 @@
 import { matchProgressRows } from '@/services/progressImport/matchRows';
 import { buildProgressImportPlan, type ProgressPlanDeps } from '@/services/progressImport/buildPlan';
+import { shownFinish, shownStart } from '@/utils/taskDates';
 import { createDefaultTaskTime } from '@/utils/taskDefaults';
-import { useAppStore } from '@/state/appStore';
+import { applyWeekly, previewWeekly } from '@/state/weeklyUpdate';
+import { readWeeklySheet } from '@/services/weekly/sheet';
+import { suggestMapping, weeklyFields } from '@/services/weekly/mapping';
+import { appStoreContext, useAppStore } from '@/state/appStore';
 import { buildTaskEditPlanEnvironment } from '@/state/gridTransaction';
 import { planTaskCellEdits } from '@/engine/taskGrid/taskEditPlan';
-import { formatCompletionPercent } from '@/services/csv/csvWriter';
+import { readCSV } from '@/services/csv/csvReader';
+import { formatCompletionPercent, writeCSV } from '@/services/csv/csvWriter';
 import { sheetFromText } from './progressSheetFixture';
 import { finalizeProgressRows } from '@/services/progressImport/sheetValues';
 import type { ProgressOverrides, ProgressRow } from '@/services/progressImport/types';
@@ -490,11 +495,120 @@ const stubDeps: ProgressPlanDeps = { planEdits: stubPlanEdits };
   eq('6g zonder today (headless) ⇒ toegepast zoals voorheen', headless.rows[0]?.outcome, 'apply');
 }
 
-if (diffs.length > 0) {
-  console.error(`FAIL progress-import: ${diffs.length}/${checks} afwijkingen`);
-  for (const diff of diffs) console.error(`XX ${diff}`);
-  process.exitCode = 1;
-} else {
-  console.log(`OK  progress-import: ${checks}/${checks}`);
+async function weeklyLists() {
+  const S = useAppStore.getState;
+  S().newProject();
+  const sheet = async (rows: string[], order: 'mdy' | 'dmy' | '' = '', header = 'WBS,Name,Start,Finish') => {
+    const content = [header, ...rows].join('\n');
+    const source = await readWeeklySheet({ name: 'week.csv', content });
+    const { fields, added } = weeklyFields(source.headers, S().customFieldDefs);
+    return previewWeekly(S(), source, suggestMapping(source.headers, fields, added), added, order);
+  };
+  const apply = (plan: Awaited<ReturnType<typeof sheet>>, changes = plan.changes) =>
+    applyWeekly(appStoreContext, plan, new Set(changes), 'Weeklijst');
+  const first = [
+    '005,Grondwerk,2026-03-02,2026-03-06',
+    '009,"Brug, noord",2026-03-09,2026-03-09',
+    '013,Kade,03/04/2026,2026-04-10',
+  ];
+  const plan = await sheet(first);
+  eq('WBS, eendaags werk en dubbelzinnige datum', plan.changes.map(c => c.kind), ['added', 'added', 'blocked']);
+  ok('De eerste weeklijst is toegepast', apply(plan));
+  eq('WBS-codes en duur van nieuwe taken', S().tasks.map(t => [t.wbsCode, t.name, t.time.scheduleDuration]),
+    [['005', 'Grondwerk', 5], ['009', 'Brug, noord', 1]]);
+  eq('Opnieuw vergelijken voegt niets toe', (await sheet(first)).changes.map(c => c.kind), ['blocked']);
+  S().undo();
+  eq('De eerste lijst ongedaan maken herstelt het lege project', S().tasks.length, 0);
+  ok('Dag voor maand toepassen', apply(await sheet(first, 'dmy')));
+  eq('3 april en geen 4 maart', S().tasks[2]?.time.scheduleStart.slice(0, 10), '2026-04-03');
+  const id = S().tasks[0].id;
+  S().applyProgressImport([makeRow(2, { taskId: id, completion: pct(1), actualStart: dateVal('2026-03-02'),
+    actualFinish: dateVal('2026-03-06') })]);
+  const duplicate = S().addTask({ name: 'Andere brug', wbsCode: '009' });
+  const shifted = await sheet(['005,Grondwerk,2026-03-16,2026-03-20', '009,Brug,2026-03-16,2026-03-20',
+    '013,Kademuur,,', '014,Geen datums,,']);
+  eq('Geen datumwijziging voor gereed werk, geen koppeling aan dubbele WBS en geen nulduur',
+    shifted.changes.map(c => c.kind === 'blocked' ? c.reason : c.kind), ['protected', 'duplicate', 'text', 'incomplete']);
+  ok('Alleen de geldige tekstwijziging', apply(shifted));
+  eq('Werkelijke datums en voltooiing blijven staan', [S().tasks[0].time.actualFinish?.slice(0, 10), S().tasks[0].time.completion],
+    ['2026-03-06', 1]);
+  eq('Beide bruggen behouden hun naam', [S().tasks[1].name, S().tasks.find(t => t.id === duplicate)?.name], ['Brug, noord', 'Andere brug']);
+  eq('Lege datums wissen niets', [S().tasks[2]?.name, S().tasks[2]?.time.scheduleStart.slice(0, 10)], ['Kademuur', '2026-04-03']);
+  const local = S().addTask({ name: 'Wand', wbsCode: '022', time: createDefaultTaskTime('2026-03-02', 3) });
+  S().runCPM();
+  const wall = () => S().tasks.find(t => t.id === local)!;
+  const before = [shownStart(wall()), shownFinish(wall())];
+  const partial = ['022,Vleugelwand,,2026-03-27'];
+  const choices = await sheet(partial);
+  ok('Alleen de naam kiezen', apply(choices, choices.changes.filter(c => c.kind === 'text')));
+  eq('Naam bijwerken houdt de berekende planning', [wall().name, !!wall().manuallyScheduled, shownStart(wall()), shownFinish(wall())],
+    ['Vleugelwand', false, ...before]);
+  ok('Einddatum alsnog kiezen', apply(await sheet(partial)));
+  eq('Alleen het einde wijzigt en de werkelijke datums van afgerond werk blijven bewaard',
+    [shownStart(wall()), shownFinish(wall()).slice(0, 10), S().tasks[0].time.actualStart?.slice(0, 10), S().tasks[0].time.actualFinish?.slice(0, 10)],
+    [before[0], '2026-03-27', '2026-03-02', '2026-03-06']);
+  S().newProject();
+  S().setUI({ autoCalcCPM: false });
+  S().setProject({ startDate: '2026-03-02', wbsAutoNumber: false });
+  const pending = S().addTask({ name: 'Dak', wbsCode: '031', time: createDefaultTaskTime('2026-03-02', 5) });
+  S().runCPM();
+  S().updateTask(pending, { time: { ...S().tasks[0].time, scheduleStart: '2026-03-09' } });
+  const finishOnly = await sheet(['031,Dak,,2026-03-20']);
+  eq('Vergelijken laat de nog niet doorgerekende planning ongemoeid',
+    [S().scheduleStale, shownStart(S().tasks[0]).slice(0, 10)], [true, '2026-03-02']);
+  ok('Alleen de einddatum overnemen na lokaal gewijzigde start', apply(finishOnly));
+  eq('Een lege start behoudt de verplaatste start', shownStart(S().tasks[0]).slice(0, 10), '2026-03-09');
+  S().newProject();
+  const timed = ['1,Wand,2026-03-02T08:00:33,2026-03-02T12:00:44'];
+  ok('De lijst met seconden wordt toegepast', apply(await sheet(timed)));
+  eq('Seconden geven bij opnieuw vergelijken geen verschil', (await sheet(timed)).changes.map(c => c.kind), []);
+  S().newProject();
+  const baseline = await sheet(['1,Wand,2026-03-02,2026-03-06,2026-03-27'], '', 'WBS,Name,Start,Finish,Finish (Baseline)');
+  ok('Geplande en referentiedatum naast elkaar', apply(baseline));
+  eq('Alleen de geplande einddatum wordt voorgesteld', S().tasks[0]?.time.scheduleFinish.slice(0, 10), '2026-03-06');
+  const spaced = await sheet(['1,Wand,2026-03-02,2026-03-13'], '', '  \r\nWBS,Name,Start,Finish');
+  ok('Kommalijst met lege beginregel kan de planning bijwerken', apply(spaced));
+  eq('Einddatum na de lege regel', S().tasks[0]?.time.scheduleFinish.slice(0, 10), '2026-03-13');
+  const memo = S().addCustomField('Memo', 'text');
+  S().addCustomField('memo', 'text');
+  ok('De exacte veldnaam koppelt aan de juiste kolom', apply(await sheet(['1,002'], '', 'WBS,Memo')));
+  eq('Alleen Memo is bijgewerkt', S().tasks[0].customFields, { [memo]: '002' });
+  eq('Zonder eenduidige veldnaam geen automatische koppeling', (await sheet(['1,003'], '', 'WBS,MEMO')).changes, []);
+  const { project, calendar, tasks, customFieldDefs } = S();
+  const csv = writeCSV(project, calendar, tasks, [], [], [], [], undefined, 'u', 'en', customFieldDefs);
+  const exported = await readWeeklySheet({ name: 'planning.csv', content: csv });
+  const { fields, added } = weeklyFields(exported.headers, customFieldDefs);
+  const roundTrip = previewWeekly(S(), exported, suggestMapping(exported.headers, fields, added), added, '');
+  eq('Eigen export met Memo en memo kan direct als weeklijst dienen', roundTrip.changes, []);
+  ok('Beide tekstvelden apart bijwerken', apply(await sheet(['1,005,006'], '', 'WBS,memo,Memo')));
+  eq('Waarden volgen de exacte kolomnaam', customFieldDefs.map(field => S().tasks[0].customFields?.[field.id]), ['006', '005']);
+  const hinted = await sheet(['2,Deur,2026-03-02,2026-03-06'], '', 'WBS,Name,Start (YYYY-MM-DD),Finish (YYYY-MM-DD)');
+  ok('De datumopmaak in de kop laat beide datums herkenbaar', apply(hinted));
+  const exact = await sheet(['2,Deur,2026-03-02,2026-03-06,2026-03-27'], '', 'WBS,Name,Start,Finish,Finish (YYYY-MM-DD)');
+  eq('De gewone einddatum gaat voor de kop met datumopmaak', exact.changes.map(c => c.kind), ['absent']);
+  S().loadState(readCSV(['WBS,Name,Start,Finish,Predecessors',
+    '1,A,2026-03-02,2026-03-06,2FS', '2,B,2026-03-02,2026-03-06,1FS', '3,C,2026-03-02,2026-03-06,'].join('\n')));
+  S().setUI({ autoCalcCPM: false });
+  S().setProject({ startDate: '2026-03-01' });
+  ok('Planning met kringverwijzing wacht op berekening', S().scheduleStale && S().sequences.length === 2);
+  const partialCycle = await sheet(['3,C,,2026-03-13']);
+  eq('Geen onbetrouwbare start aanvullen bij een rekenfout', partialCycle.changes.map(c => c.kind), ['absent', 'absent', 'blocked']);
+  ok('Beide datums van een onafhankelijke taak overnemen bij een kringverwijzing', apply(await sheet(['3,C,2026-03-09,2026-03-13'])));
+  eq('De verplaatste taak en de andere relaties blijven bewaard',
+    [S().tasks[2].time.scheduleStart.slice(0, 10), S().tasks[2].time.scheduleFinish.slice(0, 10), S().sequences.length],
+    ['2026-03-09', '2026-03-13', 2]);
 }
-checkVoltooid();
+
+void weeklyLists().then(() => {
+  if (diffs.length > 0) {
+    console.error(`FAIL progress-import: ${diffs.length}/${checks} afwijkingen`);
+    for (const diff of diffs) console.error(`XX ${diff}`);
+    process.exitCode = 1;
+  } else {
+    console.log(`OK  progress-import: ${checks}/${checks}`);
+  }
+  checkVoltooid();
+}, error => {
+  console.error(error);
+  process.exitCode = 1;
+});

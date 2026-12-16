@@ -8,7 +8,6 @@
     "from": "開始",
     "to": "終了",
     "days": "日数",
-    "unitsPerDay": "投入量 (単位/日)",
     "hoursPerDayCol": "時間/日",
     "actual": "実績 (h)",
     "hoursTotal": "時間",
@@ -62,7 +61,6 @@
       "assignmentId": "割り当て ID",
       "assignmentResourceId": "割り当てリソース ID",
       "assignmentTaskId": "割り当てタスク ID",
-      "assignmentUnits": "1日あたりの割り当て単位",
       "calendar": "カレンダー",
       "childIds": "子タスク ID",
       "color": "色",
@@ -133,7 +131,7 @@
       "workWindowFinish": "作業枠の終了",
       "workWindowStart": "作業枠の開始",
       "workRule": "タスク種類",
-      "assignmentPlannedUnits": "1日あたりの計画された単位数",
+      "assignmentPlannedUnits": "計画された単位数",
       "assignmentPlannedWork": "計画作業（時間）",
       "assignmentActualWork": "実績作業（時間）",
       "assignmentRemainingWork": "残作業（時間）"
@@ -186,6 +184,7 @@
       "calendarNotFound": "選択したカレンダーは存在しません。",
       "calendarHours": "このタスクのカレンダーには1日あたりの稼働時間がありません。",
       "durationConversionNotExact": "この期間は、このカレンダーでは別の単位に換算できません。",
+      "durationConversionNeedsCalculation": "まずスケジュールを計算してください (F5): 変換はタスクの位置によって異なります。",
       "fixedWorkIsHours": "固定作業のタスクは、常に時間単位を使います。",
       "milestoneRequired": "この項目はマイルストーンにのみ適用されます。",
       "milestoneUnavailable": "サブタスクを持つサマリータスクはマイルストーンにできません。",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "制約日を入力する前に制約の種類を設定してください。",
       "constraintHardUnavailable": "ハード制約には日付付きの制約の種類が必要です。",
       "hammockUnavailable": "このタスクはハンモックタスクにできません。",
+      "manualSchedulingSummary": "サマリータスクはその下のサブタスクに合わせて日付が決まるため、手動スケジュールにできません。その下のタスクを手動に設定してください。",
+      "manualSchedulingHammock": "ハンモックはその関係に従うため、手動スケジュールにできません。",
       "activityCode": "このアクティビティコードから値を選んでください。",
       "activityCodeAmbiguous": "このアクティビティコードの値は複数あります。一覧から選んでください。",
       "activityCodeTypeNotFound": "このアクティビティコードはもう存在しません。",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "このリソースはすでにタスクに割り当てられています。",
       "assignmentDuplicateId": "この割り当てが複数回出現しています。",
       "assignmentIdentity": "この割り当ては別のリソースのものです。",
-      "assignmentUnits": "1日あたりの単位を 0 より大きい数値で入力してください。",
+      "assignmentUnits": "単位数を 0 より大きい数値で入力してください。",
       "assignmentWork": "残作業を 0 より大きい数値（時間）で入力してください（名前: 時間; …）。",
       "assignmentCurve": "既知の負荷カーブを選んでください。",
       "assignmentCostResource": "コストリソースには金額のみを設定できます。単位数、カーブ、作業は設定できません。",
@@ -269,6 +270,12 @@
       "pin": "固定",
       "unpin": "固定を解除",
       "autoFit": "自動調整",
+      "sortColumn": "{{column}} で並べ替え（Shift+クリックでレベルを追加）",
+      "sortAscending": "昇順に並べ替え",
+      "sortDescending": "降順に並べ替え",
+      "clearSort": "この列の並べ替えを解除",
+      "sortRankAscending": "並べ替えレベル {{level}}、昇順",
+      "sortRankDescending": "並べ替えレベル {{level}}、降順",
       "search": "検索",
       "searchResults": "検索結果",
       "noResults": "結果なし"
@@ -337,6 +344,7 @@
     "hours": "時間",
     "invalid": "日数または時間数を入力してください。例：2.5d や 12h",
     "conversionNotExact": "{{value}} はこのカレンダーでは別の単位に換算できません。単位は変更されていません。",
+    "calculateFirst": "まずスケジュールを計算してください (F5): 変換はタスクの位置によって異なります。",
     "unitInfo": "選択した単位はこのタスクに属します。日は稼働日を数え、時間はカレンダー内の作業時間を数えます。別のカレンダーにしても単位や入力した期間は変わりませんが、終了日は変わる場合があります。"
   },
   "dialog": {
@@ -409,6 +417,7 @@
     "scheduleStartHint": "計画アンカー日 — 計算された開始日はスケジュールロジックに基づきます。",
     "duration": "期間（日）",
     "constraint": "制約",
+    "summaryConstraintWarning": "フェーズの制約と期限は計算に含まれません。フェーズの日付とスケジュールを手動で確認してください。",
     "constraintDate": "制約日",
     "hardPin": "必須（ピン留めロジック）",
     "hardPinTip": "MSO/MFO専用 — 日付を強制的に固定し、関係のロジックを上書きします（P6 Mandatory）。",
@@ -424,6 +433,8 @@
       "secondary-same-side": "主制約と副制約は同じ側を境界にできません。"
     },
     "hammock": "Hammock（派生期間）",
+    "manuallyScheduled": "手動スケジュール",
+    "manuallyScheduledHint": "開始日と終了日は変わりません。関係、制約、カレンダーはこのタスクを移動しません。後続タスクは、これらの日付を基準に計算されます。",
     "hammockDerivedHint": "派生期間 — 開始ドライバーと終了ドライバーの間隔（読み取り専用）。",
     "startDriver": "開始ドライバー",
     "finishDriver": "終了ドライバー",
@@ -489,7 +500,6 @@
       "resource": "リソース",
       "add": "リソースを割り当てる",
       "remove": "削除",
-      "unitsPerDay": "単位/日",
       "units": "単位数",
       "curve": "曲線",
       "amount": "金額",
@@ -541,6 +551,11 @@
       "leveling": "山崩し",
       "unitDays": "稼働日",
       "unitHours": "時間"
+    },
+    "elementLinks": {
+      "linked_other": "{{count}} 件の建築部材にリンクされています",
+      "notFound_other": "そのうち {{count}} 件がこのファイルに見つかりません",
+      "unchecked": "建築部材のリンクは未確認です。"
     }
   },
   "relations": {
@@ -665,6 +680,7 @@
     "sourceMissing": "ソースが読み込まれていません — 更新するには再インポートしてください",
     "pickTaskFirst": "外部関係を追加するには、タスクを1つだけ選択してください。",
     "refreshedToast": "{{refreshed}} 件のアンカーを更新、{{missing}} 件が古い状態",
+    "lastRibbonRefresh": "リボンからの最終更新",
     "noSourcesToast": "更新可能な外部ソースがありません（ファイルパスがありません）。",
     "notAvailableWeb": "ソースファイルの読み込みはデスクトップアプリでのみ可能です。手動フォールバックを使用してください。",
     "source": "ソース",
@@ -733,5 +749,16 @@
     "successor": "相手側の後続タスク",
     "predecessor": "相手側の先行タスク",
     "anchor": "{{date}} を使用"
+  },
+  "dateMarkers": {
+    "actualStart": "実績開始日（進捗として入力）",
+    "actualFinish": "実績終了日（進捗として入力）",
+    "constraint": "この日付の制約: {{type}}、{{date}}",
+    "legend": "A = 実績日 · * = 制約"
+  },
+  "barDates": {
+    "range": "{{start}} ～ {{finish}}",
+    "from": "{{start}} から",
+    "until": "{{finish}} まで"
   }
 }

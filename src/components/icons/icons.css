@@ -1,7 +1,6 @@
 /* B2-iconen uit de OpenAEC Style Repo (huisstijl 0.4), gerenderd door `Icon.tsx`.
    Volgt `.oa-icon` uit `web/openaec-components.css` van de Style Repo: hoofdkleur `currentColor`,
-   accent via `--icon-accent`. Tot de thema's op de `--oa-*`-tokens staan (fase B van
-   docs/superpowers/specs/2026-10-23-openaec-style-repo-harmonisatie.md) komt het accent uit `--theme-accent`. */
+   accent via `--icon-accent`. Tot de thema's op de `--oa-*`-tokens staan komt het accent uit `--theme-accent`. */
 
 .oa-icon {
   flex: none;

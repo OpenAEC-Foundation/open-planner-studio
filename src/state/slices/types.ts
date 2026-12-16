@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand';
 import type { AppState } from '../appStore';
 import type { SettingId } from '@/utils/settingIds';
+import type { HouseStyle } from '@/utils/houseStyle';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 
 /**
@@ -223,12 +224,12 @@ export type NotificationMessageKey =
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
   | 'ifcx.writeRefused'
-  | 'ifcx.flagOff'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
   | 'ifcx.model.saveAsIfc'
   | 'ifcx.model.ifcExportLoss'
   | 'ifcx.nameMismatch'
+  | 'ifcx.nameMismatchWritten'
   // Rapport-tabblad (#861): de gekozen layout is verwijderd; het rapport valt terug op alle taken.
   | 'notifications.reportLayoutGone'
   // Eigen rapportlettertype (#770): zonder vette variant (vet in de gewone letter), of de kopie is weg (terug op Inter).
@@ -236,10 +237,11 @@ export type NotificationMessageKey =
   | 'notifications.reportFontMissing'
   | 'notifications.layoutsNotSaved'
   // Slepen en neerzetten (#771): een formaat dat de app niet opent, of een dialoog die openstaat.
-  | 'notifications.fileDropRefused'
   | 'ifcx.fileDropRefused'
   | 'notifications.fileDropBlocked'
   | 'notifications.csvInvalidDate'
+  | 'notifications.importedTextFields'
+  | 'notifications.mspdiTextLimit'
   | 'notifications.extGuideCallbackFailed'
   | 'notifications.extHelpProjectOpenFailed'
   // Een extensie-importer (Backstage → Importeren) gooide een fout. Parameter `name` (de naam van de
@@ -255,9 +257,12 @@ export type NotificationMessageKey =
   | 'notifications.ifcForeignOpenUnsafe'
   | 'notifications.ifcForeignOpenLarge'
   | 'notifications.ifcForeignScanAfterOpen'
+  | 'notifications.ifcForeignRereadConflict'
   | 'notifications.ifc2x3PlanningOnly'
   | 'notifications.ifcUnreadableJson'
   | 'notifications.ifcTextReadings'
+  | 'notifications.ifcWorkingExceptionsRepaired'
+  | 'notifications.ifcWorkingExceptionsRepairedNone'
   | 'notifications.ifcTextReadingLine'
   | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'
@@ -268,7 +273,6 @@ export type NotificationMessageKey =
   | 'notifications.foreignChangesDownloaded'
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
-  // Knownbug 1131 stap 2: Ctrl+S op het eigen bestand achter een handle.
   | 'notifications.ifcForeignTargetChanged'
   | 'notifications.ifcForeignTargetGone'
   | 'notifications.ifcForeignReplaceNotRecorded'
@@ -276,11 +280,10 @@ export type NotificationMessageKey =
   | 'notifications.exportPlanOnly'
   | 'notifications.ifcForeignReplaceFailed'
   | 'notifications.ifcForeignMergeRefused'
-  // Knownbug 1131 stap 4: de nieuwe naam bestond al, of de plaatsing liet een onbekende stand op schijf achter.
   | 'notifications.ifcForeignNewTargetOnly'
   // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
   | 'notifications.ifcForeignTargetOpenInTab'
-  // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
+  | 'notifications.ifcForeignSourceNotSecured'
   | 'notifications.exportTargetOpenInTab'
   // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.
   | 'notifications.exportTargetOpenDocument'
@@ -290,11 +293,10 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceTargetGone'
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
+  | 'notifications.exportFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
-  // Knownbug 1131 stap 5: het eigen bestand vervangen op de desktop (`state/ownFileReplace.ts`) en de restbestanden na
-  // een crash. Parameters: paden (`file`, `copy`, `target`, `temp`, `previous`, `path`).
   | 'notifications.ifcForeignReplaceOtherVersion'
   | 'notifications.ifcForeignReplaceUnsavedCopy'
   | 'notifications.ifcForeignReplaceTargetTaken'
@@ -339,6 +341,10 @@ export type NotificationMessageKey =
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
+  | 'notifications.recoveryReaderUnavailable'
+  | 'notifications.recoveryReaderUnavailableWeb'
+  | 'notifications.dialogLoadFailed'
+  | 'notifications.recoverySavedAfter'
   | 'notifications.recoveryRestoreFailed'
   // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen
   // faalde) zet het bewaren deze sessie uit.
@@ -356,6 +362,7 @@ export type NotificationMessageKey =
   // Stap 1.7 (keuze 5): een bron staat ook als document open, met niet-opgeslagen wijzigingen, en het vinkje
   // *Ankers uit geopende documenten halen* staat uit. Het anker komt uit het opgeslagen bestand. Parameter `file`.
   | 'notifications.externalOpenSourceUnsaved'
+  | 'notifications.externalOpenSourceUnread'
   | 'notifications.scheduleFailed'
   | 'notifications.ifcParseFailed'
   | 'notifications.ifcAssignmentWindowsConflict'
@@ -459,6 +466,7 @@ export type NotificationMessageKey =
   | 'notifications.msProjectLostNotes'
   | 'notifications.msProjectLostHyperlinks'
   | 'notifications.msProjectLostFixedCosts'
+  | 'notifications.msProjectLostBudgetCosts'
   | 'notifications.msProjectLostResourceRates'
   | 'notifications.msProjectLostSubprojects'
   | 'notifications.msProjectLostExternalTasks'
@@ -587,7 +595,15 @@ export type NotificationMessageKey =
   // *Afhankelijke projecten zoeken…* (stap 1.11): het resultaat na een zoekactie met de hand.
   | 'notifications.dependentProjectsFound'
   | 'notifications.dependentProjectsNone'
-  | 'notifications.dependentProjectsFailed';
+  | 'notifications.dependentProjectsFailed'
+  | 'notifications.durationUnitConvertedToDays'
+  | 'notifications.durationUnitConvertedToHours'
+  | 'notifications.durationUnitNoneToDays'
+  | 'notifications.durationUnitNoneToHours'
+  | 'notifications.durationUnitSkippedDerived'
+  | 'notifications.durationUnitSkippedFixedWork'
+  | 'notifications.durationUnitSkippedStale'
+  | 'notifications.durationUnitSkippedNotExact';
 
 /** Het actielabel van een melding is een i18n-sleutel in `common`. `view.filter.clear` ("Wissen")
  *  is hetzelfde label als op de strook `StructureLockedNotice`. */
@@ -654,7 +670,7 @@ export interface AppNotification {
   /** Vertaalbare detailregel (namespace `common`) met `detailParams`; heeft voorrang op `detail`.
    *  Voor solverfouten, die als code + parameters komen (`src/i18n/scheduleErrors.ts`) zodat ze in
    *  de UI-taal verschijnen en bij een taalwissel meevertalen. */
-  detailKey?: ScheduleErrorKey;
+  detailKey?: ScheduleErrorKey | 'notifications.ifcMissingReference';
   detailParams?: Record<string, string | number>;
   /** Samenvouw-sleutel: een tweede melding met dezelfde sleutel wordt één regel met een teller. */
   dedupeKey?: string;
@@ -886,6 +902,7 @@ export interface UIState {
   /** persisted (`ops-feedbackEmail`) — het optionele e-mailadres uit de feedbackdialoog, onthouden na
    *  een geslaagde melding. Geen paneelinstelling: het hoort bij het formulier zelf. */
   feedbackEmail: string;
+  houseStyle: HouseStyle;
   /** Session — het bewaarde feedbackconcept (soort, tekst, e-mail, screenshot + annotaties). Blijft
    *  staan na Esc/Annuleren/sluiten; leeg na een geslaagde verzending of *Leegmaken*. Bewust niet in
    *  het document en niet in localStorage. */
@@ -964,6 +981,7 @@ export interface UIState {
   showClassicViewControls: boolean;          // persisted — LEGACY: losse Kolommen/Filter/Groeperen/Sorteren-knoppen op Beeld, default uit
   layoutDialogTargetId: string | null;       // session — de layout die bewerkt wordt; null = nieuwe layout
   autoCalcCPM: boolean;                      // persisted — runCPM automatisch bij scheduleStale i.p.v. handmatig (F5)
+  autoSaveByDefault: boolean;
   autoFitColumns: boolean;                   // persisted — taakrasterkolommen passen zich zelf aan de inhoud aan (behalve met de hand versleepte)
   constructionMode: boolean;                 // persisted — bouwmodus (AAN=bouwgericht, default); UIT=bouw-agnostisch
 
@@ -1025,6 +1043,7 @@ export interface UIState {
    *  VRAAG; het antwoord gaat via de resolver in `state/siteDialogBridge.ts` (zoals bij
    *  `pendingExtensionConsent`). Modaal: telt mee in `hasBlockingDialogOpen`. */
   pendingSiteOpen: SiteOpenRequest | null;
+  pendingCsvColumns: import('../csvColumnQuestion').CsvColumnQuestion | null;
   /** session — de openstaande vraag "Opslaan op de site", of `null`. Zelfde opzet als
    *  `pendingSiteOpen`. */
   pendingSiteSave: SiteSaveRequest | null;
@@ -1035,6 +1054,7 @@ export interface UIState {
   /** session — de openstaande vraag "alleen de planning" met haar reden (`services/ifc/planOnlyQuestion.ts`), of `null`.
    *  Het antwoord gaat via `state/planOnlyQuestionBridge.ts`. Een wachtende modale vraag: bevriest sneltoetsen. */
   pendingPlanOnlyQuestion: PlanOnlyReason | null;
+  pendingVariantDownload: string | null;
   pendingForeignChangesQuestion: ForeignChangesQuestion | null;
   foreignChangesQuestion: boolean;
   /** session — de uitleg na het openen van een ander formaat dan IFC (`FormatNoticeDialog`), of
@@ -1061,6 +1081,7 @@ export interface UIState {
    *  `hasBlockingDialogOpen`/`BLOCKING_UI_FLAGS` zodat een documentwissel onmogelijk is zolang hij open
    *  staat, en in `resetDocumentScopedUI` als vangnet dat in de praktijk nooit mag afgaan. */
   showProgressImportDialog: boolean;
+  showWeeklyDialog: boolean;
   /** session — aantal items dat de meest recente stille verversing heeft bijgewerkt, of `null`
    *  zonder openstaand signaal (het verversingssignaal in de UI). */
   libraryRefreshNotice: number | null;

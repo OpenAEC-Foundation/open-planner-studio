@@ -12,7 +12,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
   return (
     ui.showTaskDialog || ui.showProjectSettings || ui.showProjectInfoDialog ||
     ui.showSettingsDialog || ui.showCalendarDialog || ui.showUpdateDialog ||
-    ui.showNewProjectDialog || ui.showFeedbackDialog || ui.showStructureDialog ||
+    ui.showNewProjectDialog || ui.showNewOrOpenProjectDialog || ui.showFeedbackDialog || ui.showStructureDialog ||
     ui.showLevelingDialog || ui.showBaselineDialog || ui.showColumnsDialog ||
     ui.showFilterDialog || ui.showLayoutsDialog || ui.showProjectOverview ||
     ui.presentationMode || ui.showTourOverlay || ui.showWelcomeDialog || ui.showTutorialOffer || ui.showStatsDialog ||
@@ -25,13 +25,13 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
     ui.pendingPhaseAssignmentQuestion !== null ||
     // Openen van/opslaan op de site wacht op een keuze; de opslaanroute houdt intussen de
     // schrijfvergrendeling vast.
-    ui.pendingSiteOpen !== null || ui.pendingSiteSave !== null ||
+    ui.pendingCsvColumns != null || ui.pendingSiteOpen !== null || ui.pendingSiteSave !== null ||
     // De schemavraag bij opslaan wacht op een keuze; de opslaanroute houdt intussen de
     // schrijfvergrendeling vast.
     ui.pendingIfcSchemaQuestion !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingForeignChangesQuestion !== null ||
     // De vraag over te krappe ankers van afhankelijke projecten (stap 1.11) wacht op een keuze; de
     // opslaanroute houdt intussen de schrijfvergrendeling vast.
-    ui.pendingDependentAnchorWarning !== null ||
+    ui.pendingDependentAnchorWarning !== null || ui.pendingVariantDownload !== null ||
     // De sluitvraag ("wijzigingen opslaan?") is modaal, maar gebruikt geen `Dialog` en staat dus
     // niet op de dialoogstapel. Zonder deze vlag verwijderde Delete een taak terwijl de vraag
     // openstond, en zette *Opslaan* die verwijdering daarna in het bestand.
@@ -43,7 +43,7 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
     // Handmatig koppelwerk in de voortgangsimportdialoog hangt aan taak-id's van
     // ÉÉN document en leeft alleen in de dialoog — een documentwissel moet onmogelijk zijn zolang
     // hij openstaat, niet: dat werk over de wissel heen bewaren.
-    ui.showProgressImportDialog
+    ui.showProgressImportDialog || ui.showWeeklyDialog
   );
 }
 
@@ -51,8 +51,8 @@ export function isBlockingDialogOpen(ui: UIState): boolean {
  *  projecten). Zolang die openstaat start Ctrl+S geen nieuwe opslag, en staat "Wordt nog opgeslagen…" er niet overheen:
  *  het wachten hangt dan aan het antwoord van de planner (#804 stap 3). */
 export function saveQuestionOpen(ui: UIState, savingDocumentId?: string): boolean {
-  return ui.pendingSiteSave !== null || ui.pendingSiteOpen !== null || ui.pendingIfcSchemaQuestion !== null
-    || ui.pendingDependentAnchorWarning !== null || ui.pendingPlanOnlyQuestion !== null
+  return ui.pendingSiteSave !== null || ui.pendingCsvColumns != null || ui.pendingSiteOpen !== null || ui.pendingIfcSchemaQuestion !== null
+    || ui.pendingDependentAnchorWarning !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingVariantDownload !== null
     || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId));
 }
 

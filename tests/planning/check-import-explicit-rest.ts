@@ -292,8 +292,9 @@ function xer(dateOnly: boolean): ImportResult {
   eq('B1a/B5: na openen 4 d rest', rest(app.getState()), 4);
   app.getState().undo();
   const saved = writeIFC(buildWriteIFCInput(app.getState(), 'planOnly'));
-  eq('B1a/B5 → Ctrl+Z: voorwaarde (omzetting open, bestand zonder markering)',
-    [app.getState().minuteModelPending, readIFC(saved).timeModel], [true, undefined]);
+  eq('B1a/B5 → Ctrl+Z: voorwaarde (omgezet, in de modus, bestand met markering en bronformaat)',
+    [app.getState().minuteModelPending, app.getState().datesAsRecorded, readIFC(saved).timeModel, readIFC(saved).recordedSourceFormat],
+    [false, true, 'MINUTES-1', 'ifc']);
   eq('B1a/B5 → Ctrl+Z → opslaan → heropenen houdt 4 d (niet 4,02 d)', rest(readIFC(saved)), 4);
 }
 

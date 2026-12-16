@@ -8,7 +8,6 @@
     "from": "De",
     "to": "Até",
     "days": "Dias",
-    "unitsPerDay": "Esforço (unid./dia)",
     "hoursPerDayCol": "Horas/dia",
     "actual": "Real (h)",
     "hoursTotal": "Horas",
@@ -62,7 +61,6 @@
       "assignmentId": "ID da atribuição",
       "assignmentResourceId": "ID do recurso da atribuição",
       "assignmentTaskId": "ID da tarefa da atribuição",
-      "assignmentUnits": "Unidades de atribuição por dia",
       "calendar": "Calendário",
       "childIds": "IDs das tarefas subordinadas",
       "color": "Cor",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Fim da janela de trabalho",
       "workWindowStart": "Início da janela de trabalho",
       "workRule": "Tipo de tarefa",
-      "assignmentPlannedUnits": "Unidades planeadas por dia",
+      "assignmentPlannedUnits": "Unidades planeadas",
       "assignmentPlannedWork": "Trabalho previsto (horas)",
       "assignmentActualWork": "Trabalho real (horas)",
       "assignmentRemainingWork": "Trabalho restante (horas)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "O calendário escolhido não existe.",
       "calendarHours": "O calendário desta tarefa não tem horas de trabalho por dia.",
       "durationConversionNotExact": "Esta duração não pode ser convertida para a outra unidade neste calendário.",
+      "durationConversionNeedsCalculation": "Calcule primeiro o planeamento (F5): a conversão depende de onde a tarefa se encontra.",
       "fixedWorkIsHours": "Uma tarefa com trabalho fixo usa sempre a medida em horas.",
       "milestoneRequired": "Este campo aplica-se apenas a marcos.",
       "milestoneUnavailable": "Uma tarefa de resumo com subtarefas não pode tornar-se um marco.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Defina um tipo de restrição antes de introduzir uma data de restrição.",
       "constraintHardUnavailable": "Uma restrição rígida exige um tipo de restrição com data.",
       "hammockUnavailable": "Esta tarefa não pode tornar-se uma tarefa hammock.",
+      "manualSchedulingSummary": "Uma tarefa de resumo segue as suas subtarefas e não pode ser agendada manualmente. Defina as tarefas abaixo dela como agendadas manualmente.",
+      "manualSchedulingHammock": "Uma hammock segue as suas relações e não pode ser agendada manualmente.",
       "activityCode": "Escolha um valor deste código de atividade.",
       "activityCodeAmbiguous": "Este valor do código de atividade ocorre mais do que uma vez. Escolha-o na lista.",
       "activityCodeTypeNotFound": "Este código de atividade já não existe.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Este recurso já está atribuído à tarefa.",
       "assignmentDuplicateId": "Esta atribuição ocorre mais do que uma vez.",
       "assignmentIdentity": "Esta atribuição pertence a outro recurso.",
-      "assignmentUnits": "Introduza as unidades por dia como um número maior do que 0.",
+      "assignmentUnits": "Introduza as unidades como um número maior do que 0.",
       "assignmentWork": "Introduza o trabalho restante em horas como um número maior que 0 (nome: horas; …).",
       "assignmentCurve": "Escolha uma curva de carga conhecida.",
       "assignmentCostResource": "Um recurso de custo só tem um montante: sem unidades, curva ou trabalho.",
@@ -269,6 +270,12 @@
       "pin": "Fixar",
       "unpin": "Desafixar",
       "autoFit": "Ajustar automaticamente",
+      "sortColumn": "Ordenar por {{column}} (Shift+clique adiciona um nível)",
+      "sortAscending": "Ordenar ascendente",
+      "sortDescending": "Ordenar descendente",
+      "clearSort": "Limpar ordenação nesta coluna",
+      "sortRankAscending": "Nível de ordenação {{level}}, ascendente",
+      "sortRankDescending": "Nível de ordenação {{level}}, descendente",
       "search": "Pesquisar",
       "searchResults": "Resultados da pesquisa",
       "noResults": "Sem resultados"
@@ -345,6 +352,7 @@
     "hours": "Horas",
     "invalid": "Introduza um número de dias ou horas, por exemplo 2,5d ou 12h.",
     "conversionNotExact": "{{value}} não pode ser convertido para a outra unidade neste calendário. A unidade não foi alterada.",
+    "calculateFirst": "Calcule primeiro o planeamento (F5): a conversão depende de onde a tarefa se encontra.",
     "unitInfo": "A unidade escolhida pertence a esta tarefa. Os dias contam dias úteis; as horas contam horas de trabalho no calendário. Outro calendário não altera a unidade nem a duração introduzida, mas pode alterar a data de fim."
   },
   "dialog": {
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Data de âncora planeada — o início calculado resulta da lógica de planeamento.",
     "duration": "Duração (dias)",
     "constraint": "Restrição",
+    "summaryConstraintWarning": "Restrições e prazos numa fase não são incluídos no cálculo. Verifique manualmente as datas da fase e o planeamento.",
     "constraintDate": "Data da restrição",
     "hardPin": "Obrigatório (fixação de data)",
     "hardPinTip": "Apenas para MSO/MFO — fixa a data de forma rígida e substitui a lógica das relações (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "As restrições primária e secundária não podem limitar o mesmo lado."
     },
     "hammock": "Hammock (duração derivada)",
+    "manuallyScheduled": "Agendada manualmente",
+    "manuallyScheduledHint": "Início e fim mantêm-se: relações, restrições e o calendário não deslocam esta tarefa. As sucessoras continuam a contar a partir destas datas.",
     "hammockDerivedHint": "Duração derivada — o intervalo entre o driver de início e de fim (só leitura).",
     "startDriver": "Driver de início",
     "finishDriver": "Driver de fim",
@@ -509,7 +520,6 @@
       "resource": "Recurso",
       "add": "Atribuir recurso",
       "remove": "Remover",
-      "unitsPerDay": "Unid./dia",
       "units": "Unidades",
       "curve": "Curva",
       "amount": "Montante",
@@ -561,6 +571,15 @@
       "leveling": "nivelamento",
       "unitDays": "dias úteis",
       "unitHours": "horas"
+    },
+    "elementLinks": {
+      "linked_one": "Vinculada a {{count}} elemento de construção",
+      "linked_many": "Vinculada a {{count}} elementos de construção",
+      "linked_other": "Vinculada a {{count}} elementos de construção",
+      "notFound_one": "{{count}} deles não encontrado neste ficheiro",
+      "notFound_many": "{{count}} deles não encontrados neste ficheiro",
+      "notFound_other": "{{count}} deles não encontrados neste ficheiro",
+      "unchecked": "As ligações aos elementos de construção não foram verificadas."
     }
   },
   "relations": {
@@ -685,6 +704,7 @@
     "sourceMissing": "origem não carregada — reimporte para atualizar",
     "pickTaskFirst": "Selecione uma única tarefa para adicionar uma relação externa.",
     "refreshedToast": "{{refreshed}} âncora(s) atualizada(s), {{missing}} obsoleta(s)",
+    "lastRibbonRefresh": "Última atualização através do friso",
     "noSourcesToast": "Sem fontes externas atualizáveis (caminho do ficheiro em falta).",
     "notAvailableWeb": "Ler ficheiros de origem só é possível na aplicação de ambiente de trabalho; use a alternativa manual.",
     "source": "Origem",
@@ -779,5 +799,16 @@
     "successor": "Sucessora lá",
     "predecessor": "Predecessora lá",
     "anchor": "usa {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Início real, introduzido como progresso",
+    "actualFinish": "Fim real, introduzido como progresso",
+    "constraint": "Restrição nesta data: {{type}}, {{date}}",
+    "legend": "A = data real · * = restrição"
+  },
+  "barDates": {
+    "range": "{{start}} a {{finish}}",
+    "from": "a partir de {{start}}",
+    "until": "até {{finish}}"
   }
 }

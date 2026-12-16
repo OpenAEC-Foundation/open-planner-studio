@@ -42,7 +42,8 @@ eq('invoer blijft intact', JSON.stringify(raw), rawJson);
 eq('omzetting afgerond', result.after.minuteModelPending, false);
 eq('vóór-toestand is opgeslagen modus', result.before.datesAsRecorded, true);
 eq('vóór-toestand is niet verouderd', result.before.scheduleStale, false);
-eq('vóór-toestand houdt de vlag', result.before.minuteModelPending, true);
+eq('vóór-toestand is omgezet, zoals heropenen in de modus', result.before.minuteModelPending, false);
+eq('vóór-toestand draagt het bronformaat van de modus', result.before.recordedDates?.sourceFormat, 'ifc');
 eq('melding en strook tellen dezelfde taken', result.before.recordedDates?.shiftedTaskIds, result.shifted);
 eq('verschuiving maakt gewijzigd', result.after.isDirty, true);
 eq('zonder vlag geen overgang', minuteModelTransition({ ...raw, minuteModelPending: false }, computed).shifted, []);
@@ -75,12 +76,14 @@ eq('nieuwe save markeert minutenmodel', readIFC(writeIFC(buildWriteIFCInput(stor
 store.getState().undo();
 eq('undo geeft geladen B terug', bStart(), '2026-03-16T07:00');
 eq('undo staat in modus', store.getState().datesAsRecorded, true);
-eq('undo houdt vlag', store.getState().minuteModelPending, true);
+eq('undo is omgezet', store.getState().minuteModelPending, false);
 eq('undo is niet verouderd', store.getState().scheduleStale, false);
-eq('save na undo zonder markering', readIFC(writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'))).timeModel, undefined);
-eq('save na undo zonder bronformaat', readIFC(writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'))).recordedSourceFormat, undefined);
+eq('save na undo markeert minutenmodel', readIFC(writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'))).timeModel, 'MINUTES-1');
+eq('save na undo schrijft de modus', readIFC(writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'))).recordedSourceFormat, 'ifc');
 {
-  const recoveredIfc = writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'));
+  const undone = store.getState();
+  const recoveredIfc = writeIFC(buildWriteIFCInput({ ...undone, minuteModelPending: true,
+    recordedDates: { ...undone.recordedDates!, sourceFormat: undefined } }, 'planOnly'));
   for (const active of [true, false]) {
     const app = createAppStoreContext().store;
     const restored = { ...readIFC(recoveredIfc), id: 'b5-herstel', filePath: null, isDirty: true, datesAsRecorded: true };
@@ -104,8 +107,8 @@ eq('save na undo zonder bronformaat', readIFC(writeIFC(buildWriteIFCInput(store.
     app.getState().runCPM();
     eq(`340 ${label}: expliciet Bereken rondt af`, [app.getState().datesAsRecorded, app.getState().minuteModelPending], [false, false]);
     app.getState().undo();
-    eq(`340 ${label}: undo geeft modus en open omzetting terug`,
-      [app.getState().datesAsRecorded, app.getState().minuteModelPending], [true, true]);
+    eq(`340 ${label}: undo geeft de modus terug, omgezet`,
+      [app.getState().datesAsRecorded, app.getState().minuteModelPending], [true, false]);
     const off = createAppStoreContext().store;
     off.getState().restoreDocuments([{ ...restored, datesAsRecorded: false }, other], active ? restored.id : other.id);
     const withoutMode = active ? capturePayload(off.getState()) : off.getState().documents.find(d => d.id === restored.id)!.payload!;
@@ -125,7 +128,7 @@ store.getState().undo();
 eq('F5 undo geeft opgeslagen modus', bStart(), '2026-03-16T07:00');
 const saved = writeIFC(buildWriteIFCInput(store.getState(), 'planOnly'));
 store.getState().applyLoadedProject(readIFC(saved), { recompute: true });
-eq('heropenen na undo rondt opnieuw af', bStart(), '2026-03-09T07:00');
+eq('heropenen na undo toont de opgeslagen datums', [bStart(), store.getState().datesAsRecorded, store.getState().minuteModelPending], ['2026-03-16T07:00', true, false]);
 
 {
   const app = createAppStoreContext().store;
@@ -162,7 +165,7 @@ for (const id of ['ops', 'p6', 'msproject'] as const) {
   app.getState().runCPM();
   eq('activeren en berekenen rondt vlag af', app.getState().minuteModelPending, false);
   app.getState().undo();
-  eq('undo na activeren houdt modus en vlag', [app.getState().datesAsRecorded, app.getState().minuteModelPending], [true, true]);
+  eq('undo na activeren geeft de modus, omgezet', [app.getState().datesAsRecorded, app.getState().minuteModelPending], [true, false]);
 }
 
 {
@@ -175,7 +178,7 @@ for (const id of ['ops', 'p6', 'msproject'] as const) {
   app.getState().undo();
   const afterUndo = app.getState().tasks.find(t => t.id === b.id)!;
   eq('eerste undo houdt de bewerking in de opgeslagen modus', [afterUndo.name, afterUndo.time.earlyStart,
-    app.getState().datesAsRecorded, app.getState().minuteModelPending], ['B bewerkt vóór Bereken', '2026-03-16T07:00', true, true]);
+    app.getState().datesAsRecorded, app.getState().minuteModelPending], ['B bewerkt vóór Bereken', '2026-03-16T07:00', true, false]);
   app.getState().undo();
   eq('tweede undo geeft de toestand vóór de bewerking', app.getState().tasks.find(t => t.id === b.id)!.name, 'B');
 }

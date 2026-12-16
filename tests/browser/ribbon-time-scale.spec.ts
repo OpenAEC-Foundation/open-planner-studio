@@ -3,10 +3,11 @@ import { expect, test } from './fixtures/ops';
 test('tijdschaal: reset en passend op project staan naast de zoomknoppen', async ({ page, ops: _ops }) => {
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ activeRibbonTab: 'beeld' }));
 
-  const zoomIn = page.getByRole('button', { name: /^(Zoom in|Inzoomen)/ });
-  const zoomOut = page.getByRole('button', { name: /^(Zoom out|Uitzoomen)/ });
-  const reset = page.getByRole('button', { name: /Default zoom|Standaard zoom/ });
-  const fit = page.getByRole('button', { name: /Fit to project|Passend maken op project/ });
+  const ribbon = page.locator('.ribbon-content');
+  const zoomIn = ribbon.getByRole('button', { name: /^(Zoom in|Inzoomen)/ });
+  const zoomOut = ribbon.getByRole('button', { name: /^(Zoom out|Uitzoomen)/ });
+  const reset = ribbon.getByRole('button', { name: /Default zoom|Standaard zoom/ });
+  const fit = ribbon.getByRole('button', { name: /Fit to project|Passend maken op project/ });
   const group = fit.locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " ribbon-group ")][1]');
 
   await expect(group).toBeVisible();

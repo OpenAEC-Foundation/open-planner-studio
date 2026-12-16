@@ -2,11 +2,12 @@ import { WORK_RULES } from '@/types/workRule';
 import { remainingMinutesOf, workRuleApplies } from '@/engine/work/workRuleApply';
 import { assignmentWorkDeviation, workDeviationEffectKey } from '@/engine/work/assignmentWorkDeviation';
 import { matchContoursToAssignments } from '@/engine/contour/contourEngine';
+import { varianceSideOf } from '@/engine/variance';
 import type { Baseline, BaselineTask } from '@/types/baseline';
 import { RESOURCE_CURVES, isCostResource, resourceDrivesDuration, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import type { ConstraintType, MilestoneKind, Task, TaskStatus, TaskType } from '@/types/task';
-import type { CustomTaskType } from '@/types/taskType';
+import { OTHER_CATEGORY, customTaskTypeOptions, customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
 import type {
   CellValidationError,
   CellEditRoute,
@@ -421,6 +422,7 @@ function gridDurationFormat(ctx: TaskColumnContext): GridDurationFormat {
   const label = (key: string, fallback: string) => ctx.labelForText?.(key) ?? fallback;
   const format: GridDurationFormat = {
     display: ctx.durationDisplay,
+    phaseUnit: ctx.phaseUnit,
     suffixes: {
       day: label('duration.suffixDay', 'd'),
       hour: label('duration.suffixHour', 'h'),
@@ -760,6 +762,10 @@ function workHoursText(minutes: number | undefined, locale: string | undefined):
   return formatReportNumber(minutes / 60, locale);
 }
 
+function completionText(completion: number, locale: string | undefined): string {
+  return `${formatReportNumber(Math.round(completion * 10000) / 100, locale)}%`;
+}
+
 function unitsText(unitsPerDay: number, locale: string | undefined): string {
   return formatReportNumber(unitsPerDay, locale);
 }
@@ -873,13 +879,30 @@ function parseTokens(text: string): string[] {
 
 function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[] {
   const customTaskTypes = input.customTaskTypes ?? [];
+  const categoryOptions = [...enumOptions('taskType', TASK_TYPES), ...customTaskTypeOptions(customTaskTypes)];
+  const categoryValues = [...categoryOptions.map(option => option.value), OTHER_CATEGORY];
+  const parseBuiltin = enumParser(TASK_TYPES);
   const customTaskTypeIds = customTaskTypes.map(type => type.id);
+  const categoryValue = (task: Task) => task.taskType === 'USERDEFINED' && task.customTaskTypeId && customTaskTypeIds.includes(task.customTaskTypeId)
+    ? customTaskTypeValue(task.customTaskTypeId) : task.taskType;
+  const validateCustomId = enumValidator(customTaskTypeIds, true);
   const columns: TaskColumnDescriptor[] = [
     readonlyColumn({ id: 'task.id', labelKey: 'taskGrid.columns.taskId', category: 'technical', valueKind: 'text', read: task => task.id }),
     editableColumn({ id: 'task.name', labelKey: 'taskGrid.columns.name', category: 'task', valueKind: 'text', editorKind: 'text', defaultWidth: 220, read: task => task.name, parse: parseText, validate: value => typeof value === 'string' && value.trim() ? success(value) : failure('required', value) }),
     editableColumn({ id: 'task.description', labelKey: 'taskGrid.columns.description', category: 'task', valueKind: 'text', editorKind: 'text', defaultWidth: 280, read: task => task.description, parse: parseText, validate: value => typeof value === 'string' ? success(value) : failure('text', value) }),
     editableColumn({ id: 'task.wbsCode', labelKey: 'taskGrid.columns.wbs', category: 'task', valueKind: 'text', editorKind: 'text', read: task => task.wbsCode, readOnly: (_task, ctx) => ctx.wbsAutoNumber === true, parse: parseText, validate: value => typeof value === 'string' && value.trim() ? success(value) : failure('required', value) }),
-    editableColumn({ id: 'task.taskType', labelKey: 'taskGrid.columns.taskType', category: 'task', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('taskType', TASK_TYPES), read: task => task.taskType, parse: enumParser(TASK_TYPES), validate: enumValidator(TASK_TYPES) }),
+    editableColumn({
+      id: 'task.taskType', labelKey: 'taskGrid.columns.taskType', category: 'task',
+      valueKind: 'enum', editorKind: 'enum', editorOptions: categoryOptions,
+      read: categoryValue, editText: categoryValue,
+      copy: task => {
+        const value = categoryValue(task);
+        return value === 'USERDEFINED' ? OTHER_CATEGORY : value;
+      },
+      parse: (text, task, ctx) => categoryValues.includes(text.trim())
+        ? success(text.trim()) : parseBuiltin(text, task, ctx),
+      validate: enumValidator(categoryValues),
+    }),
     editableColumn({
       id: 'task.customTaskTypeId', labelKey: 'taskGrid.columns.customTaskType', category: 'task',
       valueKind: 'enum', editorKind: 'enum',
@@ -888,8 +911,8 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
         ...customTaskTypes.map(type => ({ value: type.id, label: type.name })),
       ],
       read: task => task.customTaskTypeId,
-      parse: enumParser(customTaskTypeIds, true),
-      validate: enumValidator(customTaskTypeIds, true),
+      parse: (text, task, ctx) => validateCustomId(text.trim() || undefined, task, ctx),
+      validate: validateCustomId,
     }),
     editableColumn({ id: 'task.status', labelKey: 'taskGrid.columns.status', category: 'progress', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('taskStatus', TASK_STATUSES), route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.status, parse: enumParser(TASK_STATUSES), validate: enumValidator(TASK_STATUSES) }),
     editableColumn({ id: 'task.isMilestone', labelKey: 'taskGrid.columns.milestone', category: 'planning', valueKind: 'boolean', editorKind: 'boolean', route: 'task-milestone', read: task => task.isMilestone, parse: parseBoolean, validate: validateBoolean }),
@@ -1019,7 +1042,7 @@ function fixedTimeColumns(): TaskColumnDescriptor[] {
     editableColumn({ id: 'task.time.actualDuration', labelKey: 'taskGrid.columns.actualDuration', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.actualDuration, parse: parseTaskDuration, validate: validateOptionalDuration }),
     editableColumn({ id: 'task.time.remainingTime', labelKey: 'taskGrid.columns.remainingTime', category: 'progress', valueKind: 'duration', editorKind: 'duration', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.remainingTime, format: (_value, task, ctx) => formatRemainingDurationText(task, effectiveHoursPerDay(task, ctx), gridDurationFormat(ctx)), parse: parseTaskDuration, validate: validateOptionalDuration }),
     readonlyColumn({ id: 'task.time.remainingMinutes', labelKey: 'taskGrid.columns.remainingMinutes', category: 'technical', valueKind: 'number', read: task => task.time.remainingMinutes }),
-    editableColumn({ id: 'task.time.completion', labelKey: 'taskGrid.columns.completion', category: 'progress', valueKind: 'number', editorKind: 'percentage', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.completion, format: value => typeof value === 'number' ? `${Math.round(value * 10000) / 100}%` : '—', copy: task => `${Math.round(task.time.completion * 10000) / 100}%`, parse: parsePercentage, validate: validatePercentage }),
+    editableColumn({ id: 'task.time.completion', labelKey: 'taskGrid.columns.completion', category: 'progress', valueKind: 'number', editorKind: 'percentage', route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.time.completion, format: (value, _task, ctx) => typeof value === 'number' ? completionText(value, ctx.numberLocale) : '—', copy: (task, ctx) => completionText(task.time.completion, ctx.numberLocale), parse: parsePercentage, validate: validatePercentage }),
   ];
 }
 
@@ -1127,7 +1150,7 @@ function fixedAssignmentColumns(): TaskColumnDescriptor[] {
       }]),
     }),
     editableColumn({
-      id: 'assignment.unitsPerDay', labelKey: 'taskGrid.columns.assignmentUnits', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
+      id: 'assignment.unitsPerDay', labelKey: 'properties.assignments.units', category: 'resources', valueKind: 'tokens', editorKind: 'custom', defaultWidth: 200,
       read: assignmentTokens,
       readOnly: (task, ctx) => task.isMilestone || task.childIds.length > 0 || workAssignments(task, ctx).length === 0,
       format: (value, _task, ctx) => Array.isArray(value) && value.length ? value.map(raw => {
@@ -1322,10 +1345,10 @@ function baselineValue(
   if (field === 'isMilestone') return baselineTask.isMilestone;
   if (field === 'milestoneKind') return baselineTask.milestoneKind;
   if (field === 'varianceDuration') return task.time.scheduleDuration - baselineTask.duration;
-  const dateField = field === 'varianceStart' ? 'start' : 'finish';
-  const from = dateField === 'start' ? baselineTask.start : baselineTask.finish;
-  const to = dateField === 'start' ? shownStart(task) : shownFinish(task);
-  return ctx.signedWorkDaysBetween?.(from, to);
+  const side = field === 'varianceStart' ? 'start' : 'finish';
+  const from = side === 'start' ? baselineTask.start : baselineTask.finish;
+  const to = side === 'start' ? shownStart(task) : shownFinish(task);
+  return ctx.baselineVarianceDays?.(from, to, varianceSideOf(baselineTask, side));
 }
 
 function baselineColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[] {
@@ -1364,8 +1387,9 @@ function baselineColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[]
           return snapshot ? baselineValue(fieldName, snapshot, task, ctx) : BASELINE_MISSING;
         },
         format: (value, _task, ctx) => value === BASELINE_MISSING ? '—'
-          : fieldName === 'duration' || fieldName === 'varianceDuration' ? workDaysCellText(value, ctx)
-            : formatScalar(value),
+          : fieldName === 'start' || fieldName === 'finish' || fieldName === 'isMilestone' || fieldName === 'milestoneKind'
+            ? formatScalar(value)
+            : workDaysCellText(value, ctx),
         tooltip: (value, _task, ctx) => value === BASELINE_MISSING
           ? ctx.labelForText?.('taskGrid.summary.baselineMissing') ?? null
           : null,

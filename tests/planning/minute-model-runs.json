@@ -1,5 +1,5 @@
 {
-  "toelichting": "Vangnet van de minutenmodel-runs (spec 2026-10-20-alleen-uren-design.md §6.1): per run en per batterij de dagcases die na de redencodes niet gelijk zijn op dagniveau (ROOD, BEWUST_ROOD, NIET_OMZETBAAR). Bijwerken: zie tests/planning/README.md.",
+  "toelichting": "Vangnet van de minutenmodel-runs (spec 2026-10-20-alleen-uren-design.md §6.1): per run en per batterij de dagcases die na de redencodes niet gelijk zijn op dagniveau (ROOD, BEWUST_ROOD, NIET_OMZETBAAR).",
   "run1": {
     "advanced-cpm": [],
     "baselines": [],

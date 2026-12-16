@@ -7,7 +7,7 @@ import { MS_PER_DAY, parseInstant } from '@/utils/dateUtils';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import type { ElementLink } from '../foreign/elementLinkTypes';
-import { ALL_RECORDED_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
+import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, type RecordedFieldKey } from '../ifcTaskSlots';
 import { emptyTask, derivedTaskStatus, remainingIsDerived, TASK_FIELDS, type TaskReadTarget } from './fields/taskFields';
 import { childrenInPlace } from './childOrder';
 import { taskWindow } from './dateProjection';
@@ -92,7 +92,7 @@ function readWindow(row: ReturnType<typeof readTask>, calendar: WorkCalendar) {
     time.scheduleDuration = hourTaskScheduleDuration(time.durationMinutes!, calendar);
   }
   if (remainingIsDerived(time)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes!);
-  return { recorded: ALL_RECORDED_SLOT_KEYS.filter(key => recorded.has(key)), convert };
+  return { recorded: [...ALL_RECORDED_SLOT_KEYS.filter(key => recorded.has(key)), ...RECORDED_SPAN_SLOT_KEYS], convert };
 }
 
 export function readTasks(nodes: SourceNode[], ids: PlanningIdentities, projectCalendar: WorkCalendar, calendars: WorkCalendar[]) {

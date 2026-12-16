@@ -1,6 +1,8 @@
 import { readLocal, tryReadLocal, writeLocal } from '@/utils/settingsStore';
 import { snapToChoice } from '@/utils/numberChoice';
 import { parseBoolean, parseClampedInt, parseClampedNumber, parseEnum } from '@/utils/settingParsers';
+import { REPORT_LOGO_SIZES, type ReportLogoSize } from '@/utils/houseStyle';
+import { DEFAULT_REPORT_ZONES, parseLegendGroups, parseReportZones, type LegendGroup, type ReportZones } from '@/utils/reportZones';
 import { parseBarColorSelection } from '@/utils/barColorSettings';
 import { DEFAULT_BAR_COLOR_SELECTION, type BarColorSelection } from '@/types/barColor';
 import { NAME_COLUMN_WIDTH_DEFAULT, NAME_COLUMN_WIDTH_MAX, NAME_COLUMN_WIDTH_MIN, REPORT_FONT_SCALES, REPORT_MAX_ZOOM, REPORT_MIN_DAY_WIDTH } from '@/services/print/printPreview';
@@ -145,12 +147,16 @@ export interface ReportSettings {
   orientation: ReportOrientation;
   repeatHeader: boolean;
   repeatFooter: boolean;
+  zones: ReportZones;
+  legendGroups: LegendGroup[] | null;
+  logoSize: ReportLogoSize;
   timelineColumns: number;
   reportFontScale: number;
   reportFontFamily: ReportFontChoice;
   customReportFont: CustomReportFontRef | null;
   statusLine: 'none' | 'statusDate' | 'progress';
   followView: boolean;
+  selectedOnly?: boolean;
   layoutId: string;
   period: ReportingPeriod;
   legacyResourcePeriod?: ReportingPeriod;
@@ -183,6 +189,9 @@ export const DEFAULT_REPORT_SETTINGS: ReportSettings = {
   orientation: 'landscape',
   repeatHeader: true,
   repeatFooter: true,
+  zones: DEFAULT_REPORT_ZONES,
+  legendGroups: null,
+  logoSize: 'medium',
   timelineColumns: 1,
   reportFontScale: 100,
   reportFontFamily: DEFAULT_REPORT_FONT_ID,
@@ -392,12 +401,16 @@ function parseReportSettings(raw: unknown): ReportSettings {
     orientation: parseEnum(ORIENTATIONS, s.orientation) ?? d.orientation,
     repeatHeader: parseBoolean(s.repeatHeader) ?? d.repeatHeader,
     repeatFooter: parseBoolean(s.repeatFooter) ?? d.repeatFooter,
+    zones: parseReportZones(s.zones, s.logoPosition),
+    legendGroups: Array.isArray(s.legendGroups) ? parseLegendGroups(s.legendGroups) : null,
+    logoSize: parseEnum(REPORT_LOGO_SIZES, s.logoSize) ?? d.logoSize,
     timelineColumns: parseClampedInt(s.timelineColumns, TIMELINE_COLUMNS_MIN, TIMELINE_COLUMNS_MAX) ?? d.timelineColumns,
     reportFontScale: snapToChoice(FONT_SCALES, s.reportFontScale) ?? d.reportFontScale,
     reportFontFamily: parseReportFontChoice(s.reportFontFamily, parseCustomReportFont(s.customReportFont)),
     customReportFont: parseCustomReportFont(s.customReportFont),
     statusLine: parseEnum(STATUS_LINES, s.statusLine) ?? d.statusLine,
     followView: parseBoolean(s.followView) ?? d.followView,
+    selectedOnly: s.selectedOnly === true || undefined,
     layoutId: parseReportLayoutId(s.layoutId) ?? d.layoutId,
     ...parseGanttPeriod(s),
     tableReports: parseTableReportOptions(s.tableReports),

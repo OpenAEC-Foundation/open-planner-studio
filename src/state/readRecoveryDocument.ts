@@ -6,7 +6,8 @@ import { findIfcxModel } from '@/services/ifc/ifcxModelSession';
 import { checkValue } from '@/services/ifc/ifcx/fieldTable';
 import { MODEL_SOURCE_VALUE } from '@/services/ifc/ifcx/modelReferences';
 import type { ImportLabels } from '@/services/importTypes';
-import type { LoadedRecoveryDoc } from '@/services/recovery/recoveryStore';
+import { readRecoverySourceArchive, type LoadedRecoveryDoc } from '@/services/recovery/recoveryStore';
+import { requestSourceCopy } from '@/services/recovery/recoverySourceCopyRequests';
 import type { RecoveryIfcSource } from '@/services/recovery/recoveryIfcSource';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import {
@@ -22,11 +23,6 @@ import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from
 import { prepareLoadedPayload } from './documentActivation';
 import { recoverySourceDocument } from './recoverySourceDocument';
 
-/** Bronbytes + planningstekst: dezelfde bytes-openroute als Bestand → Openen, daarna de
- * snapshot als bewerkte stand, los van bron-I/O. De MCP-backup is een apart onderdeel 9c.
- * Knownbug 1131 stap 1: ook de versie van een onderbroken vervanging (`pendingSha256`) is een bewezen bron; het
- * document krijgt dan de gevonden versie als bron.
- */
 export async function recoveryDocumentWithSource(
   bytes: Uint8Array, snapshot: RecoveryDocInput, reference: RecoveryIfcSource, labels?: ImportLabels,
   preserveTaskGlobalIds?: ReadonlySet<string>,
@@ -157,7 +153,14 @@ export async function readRecoveryDocument(
       }
       catch { /* Geen leesrecht of andere bron: probeer de bewaarde kopie, als die bestaat. */ }
     }
-    if (isTauri() || !document.sourceCopyDocumentKey) return snapshot;
+    if (isTauri()) {
+      const archived = reference.archived ? await readRecoverySourceArchive(reference.sha256) : null;
+      if (!archived) return snapshot;
+      const restored = await recoveryDocumentWithSource(archived, snapshot, reference, labels, preserveTaskGlobalIds);
+      requestSourceCopy({ documentId: document.id, sha256: restored.ifcSource?.sha256 ?? reference.sha256 });
+      return { ...restored, filePath: null };
+    }
+    if (!document.sourceCopyDocumentKey) return snapshot;
     const copy = await readRecoverySourceCopy(document.sourceCopyDocumentKey, reference.sha256,
       document.ifcSource?.copyBinding);
     if (!copy) return snapshot;

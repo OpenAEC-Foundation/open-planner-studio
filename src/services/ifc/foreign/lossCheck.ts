@@ -1,93 +1,5 @@
 import type { OutLine } from './outLine';
 export type { OutLine } from './outLine';
-/**
- * De verliesbewaking van de merge-writer: de leesverliestoets (#804 fase 1b; fixronde 2 tot en met 4 van #867).
- *
- * Regel: de verliesbewaking vergelijkt met de bron, nooit met de eigen uitvoer. Elk veld dat de bron had (ook in een
- * P-stuk, een hulpentiteit, een pset, een JSON-tekst of een constant slot) en dat de uitvoer niet terug heeft, laat de
- * merge weigeren met `merge-needs-phase2`, tenzij de planner juist dat veld veranderde. Een vrijstelling bewijst geen
- * behoud: er is geen lijst met velden die vooraf veilig heten. Bij twijfel weigert de merge (fixronde 4).
- *
- * Werkwijze. De merge schrijft twee keer met hetzelfde id-plan en dezelfde stappen (`mergeWriter.ts`): O0 voor het domein
- * zoals de lezer het uit de bron las, zonder bewerking (`pristineDomain`, via dezelfde ingang als openen), en O1 voor het
- * bewerkte domein.
- *  1. O0: elk P-stuk van de bron moet in O0 veld voor veld gelijk zijn. Elk argument; elke lijst met al haar leden, in
- *     dezelfde volgorde; elke verwijzing (naar een stuk dat niet P is: hetzelfde `#id`; naar een P-stuk: zijn
- *     tegenhanger); elke propertywaarde, ook een enumeratie of een lijst; elke JSON-tekst, teken voor teken. Ook een waarde
- *     in een slot van O0 waar de bron niets had, telt. Een P-stuk zonder tegenhanger in O0 telt ook, en twee P-stukken met
- *     één tegenhanger (`gedeeld`). Een heel stuk dat alleen O0 heeft (een pset die de writer toevoegt), ziet de toets niet.
- *  2. (b), het slotdeel van `sourceSlots` (fixronde 3, besluit 2 van Trias): een slot dat in O0 anders is dan in de bron,
- *     draagt de lezer niet. Kan (b) het terugzetten (`planRestores`), dan krijgt O0 de bronwaarde, en moet O0 daarna
- *     gelijk zijn aan de bron ("een kale schrijfronde is gelijk aan de bron, op de benoemde soorten na"). Wat dan nog
- *     verschilt: `niet-gedragen`, of `niet-eenduidig` als het stuk niet eenduidig paarde. In O1 krijgt hetzelfde slot de
- *     bronwaarde terug zolang de planner het veld niet wijzigde: "het veld" is het slot zoals de writer het uit het
- *     domein schrijft; is het in O1 gelijk aan O0 (verwijzingen als bronstuk), dan wijzigde de bewerking het niet.
- *     (b) zet niet terug: een heel stuk (ontbreekt, ander type, onbekende lay-out), een argument zonder slot in de
- *     uitvoer, structuur (`structural`: GlobalId en owner history van een `IfcRoot`, de leden van een relatie, de
- *     properties van een pset), tekst uit een stuk met de oude letterlijke codering die niet in beide coderingen gelijk
- *     leest, een slot van een kopie die ook bij een ander bronstuk hoort, een stuk dat niet eenduidig paarde, een
- *     verwijzing naar een P-stuk zonder (eenduidige) tegenhanger, en een slot waar de writer een verwijzing zet die niet
- *     van de bron komt.
- *  3. O1 (fixronde 4): is O0 gelijk, dan mag een P-stuk in O1 (met (b) erin) alleen anders zijn (of ontbreken) als de
- *     planner het veld veranderde dat de writer daar schrijft (`explainO1`). Er is geen algemene vrijstelling en niets per
- *     object: per stuk de weg waarlangs het bij een domeinobject hoort (`sourceScopes`: het object zelf, een slot, een
- *     relatie, een pset), en per slot of property het veld (`TASK_SLOT_FIELDS`, `CAL_PROP_FIELDS`, de per-taak-psets via
- *     hun eigen `write`, `PROJECT_SETTINGS_FIELDS`, …). Elke weg moet het verklaren. De leden van een relatie toetst
- *     `explainMembers` per lid. O1 toetst altijd, ook als `changedScopes` niets ziet. Een stuk van een object dat
- *     verdween, valt buiten de toets.
- *
- * Paren. Elk P-stuk van de bron krijgt een tegenhanger in de uitvoer:
- *  - een vast id (`stepIds`, de baselinekoppen) met de regel met hetzelfde id;
- *  - via de eigenaar: een gepaard stuk wijst in slot k naar een P-stuk, de regel van de writer wijst in hetzelfde slot naar
- *    de tegenhanger (per type; in een pset en een template op propertynaam; een eenheid op haar UnitType; een werktijd
- *    eerst op naam met begin- en einddatum, dan op naam; een blok werktijd op inhoud; daarna op positie);
- *  - een relatie zonder vast id via haar type en haar gepaarde relating; een `IfcRelDefinesByProperties` via de naam van
- *    haar pset en haar gepaarde eigenaren.
- * Hebben meer bronstukken of meer regels dezelfde sleutel, of paart een stuk alleen op positie terwijl het een naam heeft
- * die het aanwijst (een uitzondering in een kalender, een eenheid, een template), dan is het paar niet eenduidig
- * (`ambiguous`). De properties van `OPS_Assignments` paren op hun volle naam (`GUID#N`) in O0 en zolang de toewijzingen
- * van de taak niet veranderden, anders op de resource. Een kopie van een stuk dat niet P is (de normalisatie `id`)
- * bestaat alleen in de keten van de owner history (`COPY_TYPES`). Het paren zegt niets over gelijkheid: daarna vergelijkt
- * de toets elk paar volledig.
- *
- * Wat zonder melding mag, en alleen dit (elk met een eigen test in `check-ifc-foreign-preserve.ts`, deel 5f, 5h en 5i, en
- * `check-ifc-foreign-strikt.ts`):
- *  Normalisaties: de waarde blijft gelijk, en een ander programma dat het bestand leest, krijgt dezelfde waarde.
- *   - `getal` (`sameNumber`): een getal in een andere notatie (`8`, `8.`, `8.0`, `8.E0`), exact vergeleken (`decimalKey`:
- *     teken, cijfers, exponent; geen JavaScript-`Number`). Het type komt uit het schema of de getypeerde waarde.
- *   - `tekst` (`index.tokenText`, `decodeStepText`): een tekst in een andere STEP-codering (`\X2\00E9\X0\` of een
- *     letterlijk teken). Na decoderen dezelfde tekst. Een tekst met een reeks die de lezer letterlijk laat staan (geen
- *     geldige codering), alleen byte-gelijk (`stepTextIsValid`).
- *   - `id`: het `#id` van een P-stuk zonder vast id, en de kopie die de writer schrijft van een stuk dat niet P is in de
- *     keten van de owner history (een eigen owner history naast een gedeelde owner history van de bron). Een STEP-id is
- *     geen waarde; de verwijzing gaat naar de tegenhanger of de kopie, en die is zelf veld voor veld gelijk.
- *   - `duur` (`sameDuration`): een ISO 8601-duur met nul-onderdelen erbij of eraf (`PT12H` en `PT12H0M0S`), alleen in een
- *     duurslot of een `IFCDURATION`. Elk onderdeel is exact gelijk, dus de duur is gelijk; `P1D` en `PT24H` zijn niet
- *     gelijk. Een duur in een vorm die niet op de lijst staat van vormen die de lezer exact leest (`durationForms.ts`),
- *     weigert de merge vooraf (fixronde 6).
- *  GlobalId van een eigen hulpstuk (besluit 1, `ownAuxGuid`): de writer geeft een P-stuk zonder vast id elke keer een
- *  nieuwe GlobalId (knownbug 1023). Dat mag alleen als het stuk P is, eigen herkomst heeft (§4.5), en geen stuk dat niet
- *  P is ernaar wijst; de toets gaat dat zelf na in de inkomende verwijzingen van de index. Een stuk met een vast id (een
- *  taak, een resource) houdt zijn GlobalId; een kopie van een stuk dat niet P is ook.
- *  Lay-out (smal, besluit 3; `alignment`; geen normalisatie, want een ander programma merkt het): de argumenten van een
- *  oudere OPS-versie op hun plek in het schema: werkplan en werkschema met 15 argumenten (of 14 met de einddatum op
- *  PredefinedType), kalender met 8 (of 9 met de werkweek op Identification), taak met 12 (`ifcWorkControlSlots.ts`),
- *  resource met 9 (OPS tot `4f5008614`, fixronde 7: zonder BaseCosts en BaseQuantity). Elke waarde die de lezer las, blijft gelijk en staat daarna op haar plek in het schema. De gewone writer doet hetzelfde
- *  (#292). Een argument dat in de nieuwe lay-out geen slot heeft, mag alleen wegvallen als het `$` was (argument 11 van
- *  het oude werkplan, de `$` te veel vóór StartTime); had het een waarde (ook `''`), dan weigert de merge, want er is
- *  geen plek voor in het schema. Een slot dat alleen de uitvoer heeft, moet leeg zijn, of (b) zet er `$` terug.
- *  Toevoeging (smal, besluit 3; `sameMembers`): een pset met eigen herkomst mag properties bijkrijgen die de bron niet
- *  had: nieuwe gegevens uit het domein, zoals de vier projectvelden in `OPS_ProjectSettings` (§4.4). Elke property van de
- *  bron blijft, in dezelfde volgorde, en is zelf veld voor veld gelijk; een nieuwe property heeft een naam die de bron in
- *  die pset niet had.
- *  Schrijfvelden (smal, besluit 3; `saveField`): geen normalisatie (de waarde verandert), maar het opslaan zelf. De writer
- *  zet ze bij elk opslaan, ook zonder vreemd deel; ze beschrijven het moment en het programma van het opslaan, niet de
- *  planning (`SAVE_FIELDS`):
- *   - `IfcOwnerHistory.CreationDate`, alleen van de eigen owner history van de writer (`_owner`): het moment van opslaan;
- *   - `IfcApplication.Version`, alleen van de applicatie van die owner history: de versie van de app die opslaat;
- *   - `CreationDate` van het eigen werkplan en het eigen live-werkschema (een vast id): het moment van opslaan (een
- *     baselinekop draagt haar eigen datum en valt hier niet onder).
- */
 import { isStrictIsoDateTime, parseInstant } from '@/utils/dateUtils';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
@@ -100,29 +12,36 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
-import { WORK_CALENDAR_ARITY, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
+import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
+import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
 import { knownLayout, relationRoles, schemaArgsOf, slotTableNamed, slotTableOf, type IfcSlotTable } from '../ifcSlotTables';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { stepTextIsValid } from '../stepText';
+import { parsedJson } from '../jsonMembers';
 import { stepBody, stepStringEnd, stepText, unquoteStepToken } from '../stepLexical';
-import { hasOwnOrigin, REGISTER_PSET_NAMES, type Classification } from './classify';
+import { hasOwnOrigin, isOwnBaselineHead, REGISTER_PSET_NAMES, type Classification } from './classify';
 import { durationForm, type DurationSlot } from './durationForms';
 import { parseIfcDuration } from '../isoDuration';
 import { taskMinutesPerDay } from '../dayMeasureIo';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { firstById } from '@/utils/firstById';
+import { normalizeContact } from '@/utils/houseStyle';
+import { ADDRESS_SLOT_FIELDS, ADDRESS_TYPES, CONTACT_FIELDS, type AddressType } from './organizationAddresses';
 import { foreignScanFrom, readerBytes, readerOptions, type ForeignScanResult } from './foreignScan';
 import type { IfcSource } from './ifcSource';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
 import { splitStepArgs, type StepIndex } from './stepScanner';
+import { freshIds, freshRange, type StepIdRange } from './freshStepIds';
 import type { MergePhase2Kind } from './mergePhase2Kind';
 import { mappedChunks, type SourceSlots } from './sourceSlots';
 import { keepsTarget, writerAlwaysWrites } from './sourceSlotWrite';
 import type { AssignmentOrigin } from './assignmentOrigin';
 import { foreignSourceTextCoding } from '../stepTextCoding';
 import { planningRepairChoices } from './planningRepairChoices';
+import { calendarExceptionRefs, workingExceptionIdListMatches } from '../workingExceptionIds';
+import { lookupOfStepTokens, type StepLookup } from '../workTimeRead';
 
 export function stepIdsInWriterText(line: OutLine): number[] | undefined {
   if (line.type !== 'IFCPROPERTYSINGLEVALUE' || !ID_LIST_PROPS.has(stepText(line.args[0]))) return undefined;
@@ -236,8 +155,6 @@ export interface LossCheckInput {
   readonly objects1?: ReadonlyMap<number, string>;
   /** Meetstand: elk verschil in O1 dat een bewerking verklaart, met de regel (`explainO1`). */
   readonly explainedO1?: (diff: LossDiff, why: string) => void;
-  /** De kalenders die bij deze opslag letterlijk worden: letterlijk in O1 en niet in O0 (was knownbug 1102,
-   *  `literalWriterForm`). */
   readonly literalCalendarIds?: ReadonlySet<string>;
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
@@ -357,9 +274,9 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
   output?: { lines: readonly OutLine[]; pairing: Pairing };
 } {
   const { index } = input;
-  const say = (d: LossDiff, after: boolean) => report({
+  const say = (d: LossDiff, after: boolean, why?: string) => report({
     kind: d.whole === 'nieuw' ? 'nieuwe-pset' : d.ambiguous ? 'niet-eenduidig' : 'niet-gedragen', chunk: d.chunk,
-    detail: describe(index, d, after), diff: d,
+    detail: why === undefined ? describe(index, d, after) : `${describe(index, d, after)}: ${why}`, diff: d,
   });
   const edits: SlotEdit[] = [];
   let output: { lines: readonly OutLine[]; pairing: Pairing } | undefined;
@@ -394,12 +311,15 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     && !uncarried.has(f.pset) && !restores.some(r => f.restored(index, r)));
   // De kale schrijfronde met (b): moet gelijk zijn aan de bron, op de benoemde soorten na.
   let first = rawDifferences;
+  let firstPairing = p0;
   if (restores.length > 0) {
     const o0b = applyEdits(input.o0, restores.map(r => ({
       id: p0.pairedOut.get(r.chunk)![0], arg: r.outArg, token: mapToken(input, r.token, p0)!, chunk: r.chunk,
     })));
-    first = compareOutput(input, pairOutput(input, o0b), input.owner0);
+    firstPairing = pairOutput(input, o0b);
+    first = compareOutput(input, firstPairing, input.owner0);
   }
+  first = first.filter(d => !ownStructureRewritten(input, firstPairing, d));
   for (const d of first) { input.collect?.(d); say(d, false); }
   if (first.length === 0) {
     const changed = changedScopes(input.domain, input.pristine, input.opened);
@@ -433,11 +353,6 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       }
       const now = line1.args[r.outArg].trim();
       const after = { chunk: r.chunk, arg: r.arg, source: r.token, out: now, outArg: r.outArg };
-      // Na de bewerking is de koppeling van het stuk (of van een stuk waar de bronwaarde naar wijst) niet eenduidig:
-      // dan is niet te zeggen bij welke regel de bronwaarde hoort (BLOKKEERT 5).
-      // Was knownbug 1102 (#886, besluit van Trias): wordt de kalender van dit slot bij deze opslag letterlijk, dan geldt de vorm
-      // van de writer, ook als het stuk niet eenduidig paart (een werkweek met één periode wordt blokken). De herleestoets
-      // (`sourceFormProblems`) gaat na dat herlezen geeft wat de planner zag; de toets van O1 hieronder verklaart het verschil.
       if (inLiteralWriterForm(ctx1, after)) continue;
       if (p1.ambiguous[r.chunk] || refsOutsideText(r.token).some(id => p1.ambiguous[index.chunkOf(String(id))] === 1)) {
         // Behalve een kale sleutel die alleen de vorm van de writer kreeg: die hoeft niet terug (fixronde 7).
@@ -449,8 +364,6 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
       // (dezelfde tabellen per veld als de uitleg van O1), dan vervalt de bronwaarde en geldt de waarde van de writer, ook
       // als die gelijk bleef. Bij een soort die de lezer deels draagt, gaat dan een deel verloren: weigeren.
       if (explainO1(ctx1, after) !== undefined) {
-        // Een datum die de planner zelf wijzigde en die de lezer volledig droeg, verliest niets (#886: F5 na een
-        // duurwijziging, was knownbug 1102).
         if ((PARTIAL_KINDS.has(r.kind) && !plannerReplacedDate(ctx1, r))
           || (r.kind === 'duur' && !ctx1.carried(r.chunk, r.outArg))) say(after, true);
         continue;
@@ -473,7 +386,10 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
+      const dropped = droppedStructureMember(ctx, d);
+      if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
+      if (ownStructureRewritten(input, p1b, d)) { input.explainedO1?.(d, 'eigen structuurrecord van de planner'); continue; }
       const why = lost.has(d.chunk) ? undefined : explainO1(ctx, d);
       if (why === undefined) say(d, true); else input.explainedO1?.(d, why);
     }
@@ -541,7 +457,8 @@ interface Pairing {
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
  *  normalisatie `id`; een eigen owner history naast een gedeelde van de bron). */
-const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+
+const COPY_TYPES: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
 /**
  * Paar de P-stukken van de bron met `lines`. `exactAssignments(pset)`: mogen de properties van deze `OPS_Assignments` op
@@ -843,7 +760,7 @@ export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap
  * er gaan geen bronregels letterlijk terug. De werkelijke uitvoercontrole beslist daarna.
  */
 export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readonly OutLine[],
-  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0))): readonly OutLine[] {
+  paired = pairEditedOutput(input, lines, pairOutput(input, input.o0)), gap?: StepIdRange): readonly OutLine[] {
   const { index, cls, fixed } = input;
   const ids = new Map<number, number>();
   const guids = new Map<number, string>();
@@ -860,10 +777,10 @@ export function preserveAuxiliaryIdentities(input: LossCheckInput, lines: readon
   }
   // Alleen nieuwe/ongepaarde regels krijgen een nieuw nummer. Geen daarvan raakt een bron-id;
   // ook niet wanneer de kale writer dat nummer toevallig al voor een ander stuk gebruikte.
-  let next = 0;
-  for (let s = 0; s < index.count; s++) if (index.isEntity(s)) next = Math.max(next, Number(index.id(s)));
-  for (const line of lines) next = Math.max(next, line.id);
-  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : ++next);
+  let highest = 0;
+  for (let s = 0; s < index.count; s++) if (index.isEntity(s)) highest = Math.max(highest, Number(index.id(s)));
+  const nextId = freshIds(freshRange(gap, highest + 1), lines.map(line => line.id));
+  for (const line of lines) if (!ids.has(line.id)) ids.set(line.id, fixed.has(line.id) || carriedIds.has(line.id) ? line.id : nextId());
   const remap = (id: number) => ids.get(id) ?? id;
   let changed = false;
   const kept = lines.map(line => {
@@ -1068,7 +985,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
     if (type === 'IFCOWNERHISTORY') return o === ownerOut;
     if (type === 'IFCAPPLICATION') return o === ownApp;
-    return fixed.has(sid(s)) && !isBaselineHead(index, s);
+    return fixed.has(sid(s)) && !isOwnBaselineHead(index, s);
   };
   /** GlobalId van een eigen hulpstuk (besluit 1): het stuk is P, heeft geen vast id, heeft eigen herkomst, en geen stuk dat
    *  niet P is, wijst ernaar (de inkomende verwijzingen uit de index). De toets gaat dat zelf na. */
@@ -1132,25 +1049,41 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const xs = textIdList(a, q => stepText(q));
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
-    return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
+    const lookup = indexLookup(index);
+    const exceptions = calendarExceptionsOf(index, s, lookup);
+    if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
+    return workingExceptionIdListMatches(xs.map(String), ys, exceptions, lookup, id => allowed(index.chunkOf(id)));
   };
 
   /** Toevoeging (smal): de properties van een pset (`HasProperties`). Elke property van de bron moet erin staan, in
    *  dezelfde volgorde. Alleen een pset met eigen herkomst mag er properties bij krijgen (nieuwe gegevens uit het domein),
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
-  const sameMembers = (s: number, a: string, b: string): boolean => {
-    const xs = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+  const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
+    const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
+    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
-    let j = 0;
-    for (const x of xs) {
-      while (j < ys.length && !same(s, x, ys[j], false)) j++;
-      if (j === ys.length) return false;
-      hit.add(j);
-      j++;
+    if (unordered) {
+      const at = new Map<number, number>();
+      ys.forEach((y, k) => { if (!at.has(refOf(y))) at.set(refOf(y), k); });
+      for (const x of xs) {
+        const ref = x.trim();
+        const k = ref.startsWith('#') ? allowed(index.chunkOf(ref.slice(1))).map(o => at.get(o)).find(c => c !== undefined && !hit.has(c)) : undefined;
+        if (k === undefined) return false;
+        hit.add(k);
+      }
+    } else {
+      let j = 0;
+      for (const x of xs) {
+        while (j < ys.length && !same(s, x, ys[j], false)) j++;
+        if (j === ys.length) return false;
+        hit.add(j);
+        j++;
+      }
     }
-    if (xs.length === 0) return a === b;
+    if (all.length === 0) return a === b;
     if (ys.length === xs.length) return true;
+    if (unordered) return false;
     if (!hasOwnOrigin(index, s)) return false;
     const names = new Set(xs.map(x => index.name(index.chunkOf(x.trim().slice(1))) ?? ''));
     return ys.every((y, k) => {
@@ -1209,6 +1142,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
         : isMovedLagSlot(type, k, k2) && k2 === LAG_TIME_SLOT.lagValue ? sameOldLagValue(at, bt)
@@ -1217,8 +1151,9 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
     // Een slot dat alleen de nieuwe lay-out heeft, moet leeg zijn (of (b) zet er `$` terug).
     // (Properties die een eigen pset erbij krijgt: zie `sameMembers`.)
+    const refilled = ANY_SOURCE_ARITY.has(type) && type !== 'IFCWORKCALENDAR' && lostPredefinedType(a) ? WORK_CONTROL_SLOT.predefinedType : -1;
     for (let j = 0; j < b.length; j++) {
-      if (!covered.has(j) && b[j].trim() !== '$') push({ chunk: s, arg: j, source: '', out: b[j].trim(), slotless: 'uitvoer', outArg: j });
+      if (!covered.has(j) && j !== refilled && b[j].trim() !== '$') push({ chunk: s, arg: j, source: '', out: b[j].trim(), slotless: 'uitvoer', outArg: j });
     }
   }
 
@@ -1269,7 +1204,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u]) continue;
+    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
@@ -1582,6 +1517,8 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
   const pa = domain.project as unknown as Record<string, unknown>;
   const pb = pristine.project as unknown as Record<string, unknown>;
   for (const k of new Set([...Object.keys(pa), ...Object.keys(pb)])) if (json(pa[k]) !== json(pb[k])) keys.add(`project.${k}`);
+  const contactA = normalizeContact(domain.project.contact), contactB = normalizeContact(pristine.project.contact);
+  for (const k of CONTACT_FIELDS) if (json(contactA?.[k]) !== json(contactB?.[k])) keys.add(`project.contact.${k}`);
   // `baselineOrphanGuids` is geen planning maar wat de lezer voor een weesrij aannam (PR 12e); de baselines zelf tellen hier wel.
   const skip = new Set(['tasks', 'sequences', 'resources', 'assignments', 'calendar', 'resourceCalendars', 'project', 'ifcSource', 'writeMode',
     'baselineOrphanGuids', 'baselineRawOrphanTaskGuids']);
@@ -1596,7 +1533,7 @@ export function changedScopes(originalDomain: WriteIFCInput, originalPristine: I
 function objectKey(input: LossCheckInput, c: number): string | undefined {
   const o = input.bySource.get(Number(input.index.id(c)));
   if (o && OBJECT_KINDS.has(o.kind)) return `${o.kind}:${o.id}`;
-  if (!o && input.fixed.has(Number(input.index.id(c))) && isBaselineHead(input.index, c)) return 'baselines';
+  if (!o && input.fixed.has(Number(input.index.id(c))) && isOwnBaselineHead(input.index, c)) return 'baselines';
   return undefined;
 }
 
@@ -1678,6 +1615,8 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.wbsAutoNumber]: ['wbsAutoNumber'],
   [PROP.ProjectSettings.DefaultTaskDurationUnit]: ['defaultTaskDurationUnit'],
   [PROP.ProjectSettings.DefaultWorkRule]: ['defaultWorkRule'],
+  [PROP.ProjectSettings.ShowContractWeeks]: ['showContractWeeks'],
+  [PROP.ProjectSettings.ContractStartDate]: ['contractStartDate'],
   [PROP.ProjectSettings.StatusDate]: ['statusDate'],
   [PROP.ProjectSettings.ProgressMode]: ['progressMode'],
   [PROP.ProjectSettings.ProjectStartDate]: ['startDate'],
@@ -1695,6 +1634,8 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.Author]: ['author'],
   [PROP.ProjectSettings.Organization]: ['company'],
   [PROP.ProjectSettings.ProjectDataInSettings]: ['author', 'company'],
+  [PROP.ProjectSettings.LogoFormat]: ['logo'],
+  [PROP.ProjectSettings.LogoData]: ['logo'],
 };
 
 /**
@@ -1799,10 +1740,6 @@ export function slotFieldChanged(type: string, arg: number, object: string, chan
     .some(field => (field.startsWith('@') ? changed.has(field.slice(1)) : changed.has(`${object}#${field}`)));
 }
 
-/** `OPS_Calendar` (`writeCalendarGenerationMeta`): property → velden. `LiteralTimes` staat er niet in: een kalender die
- *  bij het openen letterlijk was, blijft letterlijk (#872, `ifcLiteralCalendarIds`; knownbug 1026 is daarmee opgelost);
- *  voor een andere kalender kiest de writer het op grond van alle taken (`minuteModelWriteView`). Geen bewerking van de
- *  kalender verklaart dus een andere waarde. */
 const CAL_PROP_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.Calendar.RuleSetId]: ['generation'], [PROP.Calendar.Region]: ['generation'], [PROP.Calendar.BreakChoice]: ['generation'],
   [PROP.Calendar.GeneratedFromYear]: ['generation'], [PROP.Calendar.GeneratedToYear]: ['generation'],
@@ -1877,7 +1814,7 @@ function o1Context(input: LossCheckInput, p: Pairing, changed: ChangedScopes, ca
 }
 
 /** De keten van de owner history: auteur en bedrijf (`explainField`), voor elk object. */
-const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION']);
+const OWNER_CHAIN: ReadonlySet<string> = new Set(['IFCOWNERHISTORY', 'IFCPERSONANDORGANIZATION', 'IFCPERSON', 'IFCORGANIZATION', 'IFCAPPLICATION', ...ADDRESS_TYPES]);
 
 type ProjectExplainer = (ctx: O1Context, d: LossDiff, way: string) => string | false | undefined;
 
@@ -1972,7 +1909,7 @@ function explainImportProvenance(ctx: O1Context, d: LossDiff): string | undefine
   const relArgs = index.argTokens(rel) ?? [];
   const owners = index.refsAt(rel, 4);
   if (relArgs.length !== 6 || relArgs[2].trim() !== '$' || relArgs[3].trim() !== '$' || owners.length !== 1
-    || owners[0] < 0 || index.type(owners[0]) !== 'IFCWORKSCHEDULE' || isBaselineHead(index, owners[0])
+    || owners[0] < 0 || index.type(owners[0]) !== 'IFCWORKSCHEDULE' || isOwnBaselineHead(index, owners[0])
     || !input.fixed.has(Number(index.id(owners[0])))) return undefined;
   if (d.whole === 'ontbreekt') {
     if (d.chunk === flag || (members.length === 1 && (d.chunk === set || d.chunk === rel))) return 'importPristine vervalt';
@@ -2247,18 +2184,6 @@ function explainScope(ctx: O1Context, d: LossDiff, type: string, arg: number, sc
 const writerFormSlot = (type: string, arg: number) =>
   DATETIME_SLOTS[type]?.slots.includes(arg) === true || (type === 'IFCRECURRENCEPATTERN' && arg === 7);
 
-/**
- * Was knownbug 1102 (#886, besluit van Trias, 10 november 2026). Wordt de kalender van `scope` (`scopeCalendar`) bij
- * deze opslag letterlijk (`literalCalendarIds`), dan schrijft de writer elke datum en werktijd op die kalender als tijdstip, ook waar de planner
- * niets wijzigde; dat doet een gewone opslag op main ook (`minuteModelPending`). Zo'n datum is een vorm van OPS zelf, die
- * de lezer volledig draagt. Verklaard alleen als: het stuk P is (alleen P-stukken hebben een scope, `sourceScopes`); het
- * slot een datum of tijd is (`writerFormSlot`); en de lezing van deze bron de waarde van dat slot volledig draagt
- * (`carried`: de writer op de lezing geeft dezelfde waarde als de bron). Fixronde 1 van #886: een geldige schrijfwijze
- * bewijst dat niet; `'07:30:00'` in de enige periode van een scalaire kalender leest de lezer als 07:00. Zo'n slot houdt
- * de bronwaarde via (b), of de merge weigert.
- * De herleestoets (`sourceFormProblems`) vergelijkt met het domein waarin de lezer een waarde al kan zijn kwijtgeraakt;
- * de bewaking rekent er hier niet op.
- */
 function literalWriterForm(ctx: O1Context, d: LossDiff, type: string, arg: number, scope: string): string | undefined {
   const { input } = ctx;
   const calendarId = scopeCalendar(ctx, scope, type);
@@ -2542,7 +2467,7 @@ function headsFollowBaselines(ctx: O1Context, d: LossDiff): boolean {
   const members = index.refsAt(s, 5);
   if (!line || members.some(c => c < 0)) return false;
   const isBaselineLine = (l: OutLine | undefined) => l?.type === 'IFCWORKSCHEDULE' && l.args[workControlSlots(l.args).predefinedType]?.trim() === '.BASELINE.';
-  const dropped = new Set(members.filter(c => input.fixed.has(Number(index.id(c))) && isBaselineHead(index, c) && !p.out.has(Number(index.id(c)))));
+  const dropped = new Set(members.filter(c => input.fixed.has(Number(index.id(c))) && isOwnBaselineHead(index, c) && !p.out.has(Number(index.id(c)))));
   if (dropped.size > removedBaselineCount(ctx)) return false;
   const kept = members.filter(c => !dropped.has(c));
   const out: number[] = [];
@@ -2595,9 +2520,13 @@ const SECOND_FORMS: readonly {
   readonly restored: (index: StepIndex, r: SlotRestore) => boolean;
   readonly follows: (ctx: O1Context, d: LossDiff) => boolean;
 }[] = [
-  { pset: PSET.Baselines, restored: (index, r) => isBaselineHead(index, r.chunk), follows: headsFollowBaselines },
+  { pset: PSET.Baselines, restored: (index, r) => isOwnBaselineHead(index, r.chunk) && !blankHeadStart(index, r), follows: headsFollowBaselines },
   { pset: PSET.TaskTypes, restored: (index, r) => index.type(r.chunk) === 'IFCTASK' && (r.outArg === 4 || r.outArg === 12), follows: typeNameFollowsDefinition },
 ];
+
+function blankHeadStart(index: StepIndex, r: SlotRestore): boolean {
+  return r.token.trim() === '$' && r.arg === workControlSlots(index.argTokens(r.chunk) ?? []).startTime;
+}
 
 /** Hoeveel baselines de planner wiste, tegenover de toestand bij openen. */
 function removedBaselineCount(ctx: O1Context): number {
@@ -2679,17 +2608,24 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
     return f ? `projectveld ${f} (${name})` : undefined;
   }
   if (type === 'IFCPROPERTYSET' && name === PSET.ProjectSettings && arg === 4) return explainSettingsMembers(ctx, d);
+  if ((ADDRESS_TYPES as readonly string[]).includes(type)) {
+    const slotField = ADDRESS_SLOT_FIELDS[type as AddressType][arg];
+    return field('contact') && (d.whole || (slotField !== undefined && field(`contact.${slotField}`))) ? 'contactgegevens' : undefined;
+  }
   if (d.whole) return undefined;
   // De velden en codes van het project: het JSON in `OPS_StructureMeta`, en de waarden van een code (`IfcPropertyEnumeration`
   // met de naam van die code).
   if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && psetNameOf(index, s) === PSET.StructureMeta
-    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))) return 'velden en codes';
+    && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs'))
+    && keepsUnchangedStructureMembers(changed.keys, d.source, d.out)) return 'velden en codes';
   if (type === 'IFCPROPERTYSET' && arg === 4 && name === PSET.StructureMeta
     && (changed.keys.has('activityCodeTypes') || changed.keys.has('customFieldDefs')) && keepsEveryMember(ctx, s)) return 'velden en codes naast een onleesbare structuur';
   if (type === 'IFCPROPERTYENUMERATION' && arg === 1 && changedCodeNames(input).has(stepText(index.argTokens(s)?.[0]))) {
     return 'de waarden van een code';
   }
-  const live = input.fixed.has(Number(index.id(s))) && !isBaselineHead(index, s);
+  if (type === 'IFCPROPERTYSINGLEVALUE' && arg === 2 && name === PROP.Project.TimeModel && psetNameOf(index, s) === PSET.Project
+    && !input.domain.minuteModelPending) return 'minutenmodel';
+  const live = input.fixed.has(Number(index.id(s))) && !isOwnBaselineHead(index, s);
   if ((type === 'IFCPROJECT' || (type === 'IFCWORKPLAN' && live)) && arg === 2 && field('name')) return 'projectnaam';
   if ((type === 'IFCPROJECT' || (type === 'IFCWORKPLAN' && live)) && arg === 3 && field('description')) return 'projectomschrijving';
   // StartTime en FinishTime van het eigen werkplan en live-schema: de vroegste start en het laatste einde van de taken
@@ -2699,7 +2635,86 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4 && field('contact')) return 'contactgegevens';
   return undefined;
+}
+
+function ownStructureRecord(input: LossCheckInput, chunk: number): boolean {
+  const { index } = input;
+  if (index.type(chunk) !== 'IFCPROPERTYSINGLEVALUE' || psetNameOf(index, chunk) !== PSET.StructureMeta) return false;
+  const name = index.name(chunk);
+  if (name !== PROP.StructureMeta.structure && name !== PROP.StructureMeta.structureUpdate) return false;
+  const text = index.propertyText(chunk);
+  const parsed = text === undefined ? undefined : parsedJson(text);
+  if (!parsed?.ok || parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
+    || Object.keys(parsed.value).some(key => !STRUCTURE_KEYS.has(key))) return false;
+  const tokens = index.argTokens(chunk)?.map(token => token.trim()).join(',');
+  return !(input.pristine.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
+    && value.name === name && value.args.map(arg => arg.trim()).join(',') === tokens));
+}
+
+function ownStructureRewritten(input: LossCheckInput, p: Pairing, d: LossDiff): boolean {
+  const { index } = input;
+  if (d.whole === 'ontbreekt') return ownStructureRecord(input, d.chunk);
+  if (d.whole || d.arg !== 4 || index.type(d.chunk) !== 'IFCPROPERTYSET' || index.name(d.chunk) !== PSET.StructureMeta) return false;
+  const line = p.out.get(p.pairedOut.get(d.chunk)?.[0] ?? -1);
+  if (!line) return false;
+  const source = index.refsAt(d.chunk, 4);
+  if (source.some(c => c < 0)) return false;
+  const own = -1;
+  const runs = (members: readonly number[]) => members.filter((c, k) => c !== own || members[k - 1] !== own);
+  const kept: number[] = [];
+  for (const id of refList(line.args[4])) {
+    const c = sourceChunkOf(input, id, p);
+    if (c === undefined) {
+      const out = p.out.get(id);
+      const name = out ? unquoteStepToken(out.args[0]) : undefined;
+      if (out?.type !== 'IFCPROPERTYSINGLEVALUE' || (name !== PROP.StructureMeta.structure && name !== PROP.StructureMeta.structureUpdate)) return false;
+      kept.push(own);
+    } else kept.push(ownStructureRecord(input, c) ? own : c);
+  }
+  const before = runs(source.map(c => ownStructureRecord(input, c) ? own : c).filter(c => c !== own || kept.includes(own)));
+  const after = runs(kept);
+  if (!before.includes(own) && after[after.length - 1] === own) after.pop();
+  return before.length === after.length && before.every((c, k) => c === after[k]);
+}
+
+function droppedStructureMember(ctx: O1Context, d: LossDiff): string | undefined {
+  const { index, pristine } = ctx.input;
+  if (d.whole !== undefined ? d.whole !== 'ontbreekt' : d.arg !== 2) return undefined;
+  if (index.type(d.chunk) !== 'IFCPROPERTYSINGLEVALUE' || index.name(d.chunk) !== PROP.StructureMeta.structure
+    || psetNameOf(index, d.chunk) !== PSET.StructureMeta) return undefined;
+  const sourceBody = structureBody(index.argTokens(d.chunk)?.[2] ?? '');
+  if (sourceBody === undefined) return undefined;
+  const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  if (!before) {
+    return stepJsonReading(sourceBody, STRUCTURE_KEYS).unknownMembers
+      ? 'de structuur laat zich niet in leden splitsen en kan een onbekend lid hebben dat zo verloren gaat' : undefined;
+  }
+  const outBody = d.whole === undefined ? structureBody(d.out) : undefined;
+  const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
+  const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
+  const carried = (member: StepJsonMember) => !STRUCTURE_KEYS.has(member.key)
+    || (!ctx.changed.keys.has(member.key) && (!member.readable || readsLiterally(member, planning[member.key])));
+  const lost = before.find(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
+  return lost ? `het gedragen lid ${JSON.stringify(lost.key)} van de structuur valt weg of verandert` : undefined;
+}
+
+const structureBody = (token: string) => /^IFC\w+\s*\(\s*'([\s\S]*)'\s*\)$/i.exec(token.trim())?.[1];
+
+function keepsUnchangedStructureMembers(changed: ReadonlySet<string>, source: string, out: string): boolean {
+  const sourceBody = structureBody(source), outBody = structureBody(out);
+  if (sourceBody === undefined || outBody === undefined) return false;
+  const before = stepJsonMembers(sourceBody, STRUCTURE_KEYS) ?? stepJsonMembers(sourceBody);
+  const after = stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody);
+  if (!after) return sourceBody === outBody;
+  if (!before) {
+    const reading = stepJsonReading(sourceBody, STRUCTURE_KEYS);
+    return [...reading.unseen].every(key => changed.has(key)) && Object.entries(reading.values).every(([key, value]) => changed.has(key)
+      || after.some(kept => kept.key === key && memberReadings(kept).includes(JSON.stringify(value))));
+  }
+  return before.every(member => changed.has(member.key) || after.some(kept => kept.key === member.key
+    && (kept.raw === member.raw || memberReadings(kept).some(reading => memberReadings(member).includes(reading)))));
 }
 
 function keepsEveryMember(ctx: O1Context, pset: number): boolean {
@@ -2763,6 +2778,46 @@ function psetOwners(input: LossCheckInput, s: number): string[] {
   return keys;
 }
 
+function indexLookup(index: StepIndex): StepLookup {
+  return lookupOfStepTokens(id => {
+    const c = index.chunkOf(id);
+    return c >= 0 && index.isEntity(c) ? { type: index.type(c), args: index.argTokens(c) ?? [] } : undefined;
+  });
+}
+
+function emptiedWorkingExceptionIds(index: StepIndex, prop: number): boolean {
+  if (prop < 0 || index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.Calendar.WorkingExceptionIds) return false;
+  const ids = textIdList(index.argTokens(prop)?.[2] ?? '', stepText);
+  const lookup = indexLookup(index);
+  const exceptions = calendarExceptionsOf(index, prop, lookup);
+  return !!ids && !!exceptions && workingExceptionIdListMatches(ids.map(String), [], exceptions, lookup, () => []);
+}
+
+function emptiedCalendarMember(index: StepIndex, chunk: number): boolean {
+  if (emptiedWorkingExceptionIds(index, chunk)) return true;
+  const set = index.type(chunk) === 'IFCRELDEFINESBYPROPERTIES' ? index.refAt(chunk, 5) : chunk;
+  if (set < 0 || index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== PSET.Calendar) return false;
+  const members = index.refsAt(set, 4);
+  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c));
+}
+
+function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): string[] | undefined {
+  const calendars = new Set<number>();
+  for (let k = index.inStart(s); k < index.inEnd(s); k++) {
+    const pset = index.inSource(k);
+    if (pset < 0 || index.type(pset) !== 'IFCPROPERTYSET' || index.inArg(k) !== 4) continue;
+    for (let j = index.inStart(pset); j < index.inEnd(pset); j++) {
+      const rel = index.inSource(j);
+      if (rel < 0 || index.type(rel) !== 'IFCRELDEFINESBYPROPERTIES' || index.inArg(j) !== 5) continue;
+      for (const owner of index.refsAt(rel, 4)) calendars.add(owner);
+    }
+  }
+  if (calendars.size !== 1) return undefined;
+  const calendar = [...calendars][0];
+  const record = calendar < 0 || index.type(calendar) !== 'IFCWORKCALENDAR' ? undefined : lookup(index.id(calendar));
+  return record && calendarExceptionRefs(record);
+}
+
 /** De naam van de pset die property `s` als lid heeft (de eerste), of ''. */
 function psetNameOf(index: StepIndex, s: number): string {
   for (let k = index.inStart(s); k < index.inEnd(s); k++) {
@@ -2772,12 +2827,6 @@ function psetNameOf(index: StepIndex, s: number): string {
   return '';
 }
 
-/** Is dit stuk de kop van een baseline (`IfcWorkSchedule` met `.BASELINE.`)? Die draagt haar eigen CreationDate. */
-function isBaselineHead(index: StepIndex, s: number): boolean {
-  if (index.type(s) !== 'IFCWORKSCHEDULE') return false;
-  const a = index.argTokens(s) ?? [];
-  return a[workControlSlots(a).predefinedType]?.trim() === '.BASELINE.';
-}
 
 /**
  * Een decimaal getal als exacte waarde (fixronde 4, BLOKKEERT 4): het teken, de cijfers zonder voorloop- en sluitnullen,

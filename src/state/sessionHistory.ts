@@ -1,4 +1,5 @@
 import { isDraft, original } from 'immer';
+import type { FinishSeed } from './documentSaveState';
 import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
 import type { LayoutOverlays, ViewState } from '@/types/view';
@@ -73,6 +74,7 @@ export type SessionHistoryDelta =
       before: Snapshot;
       after: Snapshot;
       nonEdit?: true;
+      finishSeed?: FinishSeed;
     }
   | {
       kind: 'document-view';
@@ -111,6 +113,7 @@ type MaterializedHistoryTarget =
       kind: 'document-data';
       documentId: string;
       snapshot: Snapshot;
+      finishSeed?: FinishSeed | null;
       viewRows: ViewRow[];
       resourceLoadResult: ResourceLoadResult | null;
       isDirty: true;
@@ -158,6 +161,7 @@ export function materializeHistoryTarget(
       kind: 'document-data',
       documentId: delta.documentId,
       snapshot,
+      ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
       viewRows: deriveViewRows(isolated),
       resourceLoadResult: computeReliableResourceLoad(
         isolated.cpmResult,
@@ -395,7 +399,14 @@ export function recordSessionHistoryDeltas(
     sequence,
     label: label.trim() || 'Wijziging',
     state: 'applied',
-    deltas: deltas as [SessionHistoryDelta, ...SessionHistoryDelta[]],
+    deltas: deltas.map(delta => {
+      if (delta.kind !== 'document-data' || delta.before.project.startDate || !delta.after.project.startDate) return delta;
+      const entry = state.documents.find(d => d.id === delta.documentId);
+      if (!entry?.finishSeed) return delta;
+      const finishSeed = entry.finishSeed;
+      delete entry.finishSeed;
+      return { ...delta, finishSeed };
+    }) as [SessionHistoryDelta, ...SessionHistoryDelta[]],
     ...(sessionKey ? { sessionKey } : {}),
   };
   state.historyEvents = appendSessionHistoryEvent(state.historyEvents, event);
@@ -480,22 +491,36 @@ export function removeSessionHistoryForDocument(
     delta.kind !== 'grid-preference' && delta.documentId === documentId));
 }
 
-export function replaceDocumentDataHistory(
+export interface OpeningPosition {
+  readonly eventId: string | null;
+  readonly sequence: number;
+}
+
+export function reserveHistorySequence(state: Pick<AppState, 'nextHistorySequence'>): number {
+  return state.nextHistorySequence++;
+}
+
+export function reconcileOpeningHistory(
   state: AppState,
   documentId: string,
-  fresh: readonly { readonly label: string; readonly deltas: readonly SessionHistoryDelta[] }[],
+  opening: OpeningPosition | null,
+  fresh: { readonly label: string; readonly deltas: readonly SessionHistoryDelta[] } | null,
+  rebase: (snapshot: Snapshot) => Snapshot,
 ): void {
-  const isData = (event: SessionHistoryEvent) => event.deltas.some(delta => delta.kind === 'document-data' && delta.documentId === documentId);
-  const old = state.historyEvents.filter(isData);
-  if (old.length === fresh.length) {
-    state.historyEvents = state.historyEvents.map((event) => {
-      const at = old.indexOf(event);
-      return at < 0 ? event : { ...event, label: fresh[at].label, deltas: fresh[at].deltas as SessionHistoryEvent['deltas'] };
-    });
-    return;
+  const base: readonly SessionHistoryEvent[] = isDraft(state.historyEvents) ? original(state.historyEvents)! : state.historyEvents;
+  const old = opening?.eventId == null ? undefined : base.find(event => event.id === opening.eventId);
+  const events = rewriteDocumentHistorySnapshots(base.filter(event => event !== old), documentId, rebase);
+  const placed: SessionHistoryEvent | null = !opening || !fresh || fresh.deltas.length === 0 ? null
+    : old ? { ...old, label: fresh.label, deltas: fresh.deltas as SessionHistoryEvent['deltas'] }
+      : opening.eventId === null ? {
+        id: `history-${opening.sequence}`, sequence: opening.sequence, label: fresh.label, state: 'applied',
+        deltas: fresh.deltas as SessionHistoryEvent['deltas'],
+      } : null;
+  if (placed) {
+    const at = events.findIndex(event => event.sequence > placed.sequence);
+    events.splice(at < 0 ? events.length : at, 0, placed);
   }
-  state.historyEvents = state.historyEvents.filter(event => !isData(event));
-  for (const event of fresh) recordSessionHistoryDeltas(state, event.label, event.deltas);
+  state.historyEvents = pruneSessionHistory(events);
 }
 
 export function removeSessionHistoryForDocumentFromState(

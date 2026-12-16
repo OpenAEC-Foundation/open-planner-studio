@@ -30,7 +30,7 @@ import { checkVoltooid } from './checkKit';
 installDeterminism();
 const encode = (text: string) => new TextEncoder().encode(text);
 const clock = new Date('2026-11-30T12:00:00Z');
-const both = { ifcForeignContent: true, ifcx: true };
+const both = { ifcForeignContent: true };
 const datumgevallen = Uint8Array.from(readFileSync('tests/fixtures/ifcx/eigen/datumgevallen.ifcx'));
 const input = readIfcx(datumgevallen);
 const [a, b, child, other] = input.tasks;
@@ -93,7 +93,7 @@ async function check(name: string, run: () => Promise<void>) {
 }
 
 for (const [name, bytes, flags] of [
-  ['hersteld-off.ifc', encode(stepWithBoth), { ifcx: true }],
+  ['hersteld-off.ifc', encode(stepWithBoth), {}],
   ['hersteld-on.ifc', encode(stepWithBoth), both],
   ['hersteld.ifcx', encode(serializeIfcx(changedIfcx)), both],
   ['hersteld-extern.ifcx', encode(serializeIfcx(foreignIfcx)), both],
@@ -307,7 +307,7 @@ await check('zonder flags opent een gedeelde GlobalId ook met een #id boven de g
   const shared = cleanStep.replace(`IFCTASK('${secondGuid}'`, `IFCTASK('${firstGuid}'`)
     .replace(new RegExp(`#${taskStepId(b.id)}(?!\\d)`, 'g'), `#${high}`);
   assert.equal(readIFC(shared).tasks.length, 4);
-  const { store } = await openInStore(encode(shared), 'hoog-id.ifc', { ifcx: true });
+  const { store } = await openInStore(encode(shared), 'hoog-id.ifc', {});
   assert.deepEqual(store.getState().tasks.map(task => task.name).sort(), input.tasks.map(task => task.name).sort());
   assert.equal(notices(store).length, 1);
   const rows = stateOf(store);
@@ -643,15 +643,16 @@ for (const escaped of [false, true]) {
   });
 }
 
-for (const [owners, label, full] of [['#30', 'alleen een wand', true], ['#104,#30', 'ook een taak', false]] as const) {
+for (const [owners, label] of [['#30', 'alleen een wand'], ['#104,#30', 'ook een taak']] as const) {
   await check(`taaktypemetadata van ${label} bij een gedeelde GlobalId`, async () => {
     const source = encode(atStart(duplicate, wallTaskTypes(owners)));
     const { store } = await openInStore(source, 'wand-taaktypen.ifc', both);
     const unchanged = await prepareIfcWrite(buildWriteIFCInput(store.getState(), 'merge'), store.getState().ifcSource!);
     assert.deepEqual(unchanged.bytes, source);
     editTask(store, 'Stucwerk');
-    if (full) await assertFullSave(store, label);
-    else await assertPlanningApart(store, label, '#104, #108');
+    const { bytes } = await assertFullSave(store, label);
+    const pset = wallTaskTypes(owners).split('\n');
+    assert.deepEqual(pset.map(line => new TextDecoder().decode(bytes).split('\n').filter(out => out === line).length), [1, 1, 1]);
   });
 }
 

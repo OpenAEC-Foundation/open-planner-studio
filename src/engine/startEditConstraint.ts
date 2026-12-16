@@ -1,8 +1,12 @@
 import type { Sequence } from '@/types/sequence';
 import type { Task, TaskConstraint } from '@/types/task';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
+import { invalidateForTimeBaseChange, taskHasActiveTimephasedSteering } from '@/utils/taskDefaults';
 import { computedStart } from '@/utils/taskDates';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { asapFromNetwork, isUnstartedAsap } from './scheduler/asap';
+import { effectiveSchedulingOptions } from './scheduler/conventions/registry';
+import type { EffectiveSchedulingOptions, Project } from '@/types/project';
 
 export function predecessorDrivenTaskIds(
   tasks: readonly Task[],
@@ -11,6 +15,28 @@ export function predecessorDrivenTaskIds(
   const driven = new Set<string>();
   for (const sequence of expandSummaryRelations(tasks, sequences).sequences) {
     driven.add(sequence.successorId);
+  }
+  return driven;
+}
+
+export function rootStartIsCalculated(task: Task, options: EffectiveSchedulingOptions): boolean {
+  if (!options.p6UseTaskPlannedStartFloor) return false;
+  if (task.constraint?.type === 'SNET') return true;
+  if (!asapFromNetwork(options)) return false;
+  if (!taskHasActiveTimephasedSteering(task)) return isUnstartedAsap(task);
+  const edited = { ...task, time: { ...task.time } };
+  invalidateForTimeBaseChange(edited);
+  return isUnstartedAsap(edited);
+}
+
+export function calculatedStartIds(
+  tasks: readonly Task[], sequences: readonly Sequence[],
+  project: Pick<Project, 'schedulingProfile' | 'schedulingOptions'>,
+): Set<string> {
+  const driven = predecessorDrivenTaskIds(tasks, sequences);
+  const options = effectiveSchedulingOptions(project);
+  if (options.p6UseTaskPlannedStartFloor) {
+    for (const task of tasks) if (rootStartIsCalculated(task, options)) driven.add(task.id);
   }
   return driven;
 }
