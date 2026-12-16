@@ -27,7 +27,13 @@ function iconColourErrors(page: Page): Promise<string[]> {
     probe.style.color = 'var(--theme-accent)';
     document.body.append(probe);
     const accent = getComputedStyle(probe).color;
+    probe.style.color = 'var(--theme-critical-text)';
+    const red = getComputedStyle(probe).color;
+    probe.style.color = 'var(--theme-text)';
+    const ink = getComputedStyle(probe).color;
     probe.remove();
+    const critical = new Set(['edit.delete', 'activity.clear', 'capture.clear-annotations', 'planning.interruption-remove', 'status.resource-overallocated', 'status.error']);
+    const neutral = new Set(['input.confirm-draft', 'list.item-remove', 'planning.driving', 'status.success', 'status.bridge-live', 'status.info', 'status.warning', 'status.library-item-deviated', 'status.library-item-missing']);
     const colour = (path: SVGPathElement) => {
       const cs = getComputedStyle(path);
       return cs.stroke !== 'none' ? cs.stroke : cs.fill;
@@ -40,7 +46,15 @@ function iconColourErrors(page: Page): Promise<string[]> {
       const meant = paths.filter(path => /icon-accent/.test(`${path.getAttribute('stroke')} ${path.getAttribute('fill')}`));
       const orange = paths.filter(path => colour(path) === accent);
       const place = `${svg.dataset.icon} in ${String(svg.parentElement?.className ?? '').slice(0, 50)}`;
-      if (orange.length === paths.length) errors.push(`${place}: helemaal oranje`);
+      const id = svg.dataset.icon!;
+      const filled = svg.closest('.ops-toast, .btn--secondary:hover:not(:disabled)');
+      if (filled) {
+        const foreground = getComputedStyle(filled).color;
+        if (paths.some(path => colour(path) !== foreground)) errors.push(`${place}: wijkt af van de tekstkleur`);
+      } else if (!svg.closest(mono) && (critical.has(id) || neutral.has(id))) {
+        const wrong = paths.some(path => colour(path) !== (critical.has(id) ? red : meant.includes(path) ? accent : ink));
+        if (wrong) errors.push(`${place}: onverwachte kleuren ${paths.map(colour).join(', ')}`);
+      } else if (orange.length === paths.length) errors.push(`${place}: helemaal oranje`);
       else if (meant.length && !orange.length && !svg.closest(mono)) errors.push(`${place}: oranje deel niet oranje`);
     }
     return errors;
@@ -134,6 +148,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(() => window.__OPS__!.store.getState().openHelpArticle('howto-ai-assistent-koppelen'));
     await expect(page.locator('[data-help-prompt] svg[data-icon]').first()).toBeVisible();
     expect.soft(await iconColourErrors(page), 'Help met een promptblok').toEqual([]);
+
+    await page.evaluate(() => window.__OPS__!.store.getState().notify({ severity: 'error', messageKey: 'notifications.saveFailed' }));
+    await expect(page.locator('.ops-toast.toast-error [data-icon="status.error"]').first()).toBeVisible();
+    expect(await iconColourErrors(page), 'foutmelding').toEqual([]);
   });
 }
 
