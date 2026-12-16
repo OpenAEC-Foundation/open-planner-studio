@@ -27,6 +27,7 @@ export const PAPER_SIZE_SPECS = [
   { id: 'ARCH-B', name: 'Arch B', group: 'arch', unit: 'in', width: 12, height: 18 },
   { id: 'ARCH-C', name: 'Arch C', group: 'arch', unit: 'in', width: 18, height: 24 },
   { id: 'ARCH-D', name: 'Arch D', group: 'arch', unit: 'in', width: 24, height: 36 },
+  { id: 'ARCH-E1', name: 'Arch E1', group: 'arch', unit: 'in', width: 30, height: 42 },
   { id: 'ARCH-E', name: 'Arch E', group: 'arch', unit: 'in', width: 36, height: 48 },
 ] as const satisfies readonly PaperSizeSpec[];
 
