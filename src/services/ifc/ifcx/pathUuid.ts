@@ -59,10 +59,9 @@ export function uuidOfSourcePath(path: string): string {
   return isUuidPath(bare) ? bare : nameBasedUuid(path);
 }
 
-export function uniquePathGlobalId(path: string, kind: string, used: Set<string>, original = uuidToCompactGlobalId(uuidOfSourcePath(path))): string {
+export function availablePathGlobalId(path: string, kind: string, used: ReadonlySet<string>, original = ownPathGlobalId(path)): string {
   let guid = original;
   for (let n = 2; used.has(guid); n++) guid = uuidToCompactGlobalId(uuidOfSourcePath(`${path}#${kind}-dup-${n}`));
-  used.add(guid);
   return guid;
 }
 

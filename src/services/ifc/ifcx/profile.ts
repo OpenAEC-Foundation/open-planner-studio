@@ -10,7 +10,8 @@ export const MEXICAN_CALENDAR_PROFILE_VERSION = '1.6.0';
 export const ASAP_PROFILE_VERSION = '1.7.0';
 export const IFC_TIME_PERIOD_PROFILE_VERSION = '1.8.0';
 export const EXPLICIT_HOUR_TIME_PROFILE_VERSION = '1.9.0';
-export const LATEST_PROFILE_VERSION = EXPLICIT_HOUR_TIME_PROFILE_VERSION;
+export const SOURCE_IDENTITY_PROFILE_VERSION = '1.10.0';
+export const LATEST_PROFILE_VERSION = SOURCE_IDENTITY_PROFILE_VERSION;
 
 export function profileAtLeast(version: string | undefined, minimum: string): boolean {
   if (version === undefined) return false;
@@ -35,6 +36,7 @@ export const ATTRIBUTE = {
   baseline: 'openaec::planning::baseline',
   document: 'openaec::ops::document',
   modelSource: 'openaec::ops::modelSource',
+  sourceIdentity: 'openaec::ops::sourceIdentity',
   links: 'openaec::links',
   opsCalendar: 'openaec::ops::calendar',
   opsTask: 'openaec::ops::task',

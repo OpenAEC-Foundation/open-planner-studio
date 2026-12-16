@@ -51,6 +51,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const examplesDir = join(root, 'public/examples');
 const fixturesDir = join(root, 'tests/fixtures/ifcx/eigen');
 const linkedFixture = () => readFileSync(join(fixturesDir, 'planning-met-model.ifcx'), 'utf8');
+function linkedWithSourcePath(): string {
+  const plan = readIfcx(encode(linkedFixture()));
+  const guid = plan.ifcGlobalIds![ifcObjectSeed('task', plan.tasks[0].id)];
+  return writeIfcx({ ...plan, sourcePaths: { [guid]: 't-0061' } }, CLOCK);
+}
 
 let passed = 0, failed = 0;
 function test(name: string, action: () => void): void {
@@ -1043,7 +1048,7 @@ function fieldPathOf(spec: IfcxValue, steps: readonly string[]): string {
 
 test('elk veld in de veldtabel wordt met elk tegenvoorbeeld van zijn vorm geweigerd, door de lezer en de writer (regel A, B)', () => {
   const documents = [maximalPlan(), variantPlan(), datePlan(), ...loadPlans(), ...[...fullExamples.values()].map(kernOf)].map(input => documentOf(writeIfcx(input, CLOCK)));
-  documents.push(documentOf(linkedFixture()));
+  documents.push(documentOf(linkedWithSourcePath()));
   const missing: string[] = [], wrongReader: string[] = [], wrongWriter: string[] = [];
   const outcomes = {
     'de writer weigert om dit veld': 0, 'de writer weigert om hetzelfde veld in de kop': 0, 'de writer weigert in hetzelfde attribuut': 0,
@@ -2049,7 +2054,7 @@ test('R6, deel 2 voor de mutaties: elk bestand dat readIfcx aanvaardt, is byte v
   for (const places of placesByAttribute.values()) for (const place of places) executed.set(placeKey(place), { refused: 0, accepted: 0 });
   const wrong: string[] = [];
   const tally = { geweigerd: 0, 'aanvaard en precies de projectie': 0 };
-  for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), linkedFixture()]) {
+  for (const text of [...r4Plans().map(plan => writeIfcx(plan, CLOCK)), linkedWithSourcePath()]) {
     const base = documentOf(text);
     const seen = new Map<string, number>();
     base.data.forEach((entry, index) => {

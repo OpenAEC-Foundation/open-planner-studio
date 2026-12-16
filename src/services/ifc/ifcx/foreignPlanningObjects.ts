@@ -10,7 +10,7 @@ import { SEQUENCE_FIELDS, emptySequence, sharedLagOf, type SequenceReadTarget } 
 import { ASSIGNMENT_FIELDS, emptyAssignment, type AssignmentReadTarget } from './fields/assignmentFields';
 import { invalidField, type SourceNode } from './foreignPlanningSource';
 import { uuidToCompactGlobalId } from './identityPath';
-import { uniquePathGlobalId, uuidOfSourcePath } from './pathUuid';
+import { availablePathGlobalId, uuidOfSourcePath } from './pathUuid';
 import { ATTRIBUTE } from './profile';
 import type { WorkCalendar } from '@/types/calendar';
 import type { NodeKind } from './nodes';
@@ -37,7 +37,9 @@ export class PlanningIdentities {
     const base = preferred ?? uuid;
     let id = base;
     for (let duplicate = 2; this.paths[kind].has(id); duplicate++) id = `${base}-dup-${duplicate}`;
-    this.globalIds[ifcObjectSeed(objectKinds[kind], id)] = uniquePathGlobalId(path, kind, this.usedGlobalIds, uuidToCompactGlobalId(uuid));
+    const guid = availablePathGlobalId(path, kind, this.usedGlobalIds, uuidToCompactGlobalId(uuid));
+    this.usedGlobalIds.add(guid);
+    this.globalIds[ifcObjectSeed(objectKinds[kind], id)] = guid;
     this.ids[kind].set(path, id);
     this.paths[kind].set(id, path);
     return id;

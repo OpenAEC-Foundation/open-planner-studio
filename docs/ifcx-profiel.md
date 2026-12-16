@@ -192,7 +192,7 @@ Het pad van een nieuw object volgt uit zijn GlobalId, met één functie heen en 
   een intern id afleidt. De lezer staat afgeweken paden alleen toe vanaf profiel `1.2.0` met een
   `openaec::ops::modelSource` in het bestand (`sourcePathsAllowed` in `ifcxReader.ts`); de schrijver neemt ze
   over uit `ifcxReferences.sourcePaths` (`pathsOf` in `projection.ts`, bewaard per GlobalId in `fileFrom` in
-  `ifcxWriter.ts`) en de lezer leest ze terug als `sourcePaths` (`uniquePathGlobalId` in `ifcxReader.ts`). De
+  `ifcxWriter.ts`) en de lezer leest ze terug als `sourcePaths` (`availablePathGlobalId` in `ifcxReader.ts`). De
   strikte toets op de eigen schrijfvorm geldt ook voor dit bestand.
 
 **Waarom dat één-op-één is.** Binnen de eerste vorm is de afbeelding een omzetting van dezelfde 128 bits, heen en
@@ -264,7 +264,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` of `1.9.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0` of `1.10.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -312,7 +312,17 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
+Bij een planning met `modelSource` blijft het exacte bronpad van ieder planningsobject behouden. Normaal volgt de
+GlobalId uit het pad en de al toegekende GlobalIds in bestandsvolgorde. Soms zou die afleiding een andere GlobalId
+geven. Zo kunnen twee taakpaden met en zonder beginslash naar dezelfde UUID leiden. Na het verwijderen van de eerste
+taak moet de tweede haar eigen GlobalId houden. Ook een extern pad zoals `t-0061` kan op een gecodeerde tekst lijken.
+
+Alleen in die gevallen schrijft de app op het betrokken pad het extra attribuut `openaec::ops::sourceIdentity`
+met als enige veld `globalId` (verplichte, niet-lege tekst). De lezer telt deze waarde mee bij het toekennen van
+de volgende GlobalIds. De gewone regels voor unieke GlobalIds en de controle op de eigen schrijfvorm blijven gelden.
+De schrijver kiest dan `1.10.0`. Oudere lezers melden `newer-profile`.
+
+Anders kiest de schrijver `1.9.0` als een uurtaak een `scheduleDuration` of `remainingTime` draagt die afwijkt van wat de
 lezer uit de minuten afleidt (zie `time` bij *Taak*). Zo'n bestand weigert een oudere lezer als nieuwer profiel
 (`newer-profile`), in plaats van het als ongeldig af te wijzen; de lezers tot en met `1.8.0` leidden die waarden altijd
 af. Een uurtaak waarvan de waarden gelijk zijn aan de afleiding, houdt de eerdere versie en dezelfde bytes.
@@ -327,9 +337,9 @@ Anders kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`con
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` en `1.9.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0` en `1.10.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0` of `1.9.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0`, `1.7.0`, `1.8.0`, `1.9.0` of `1.10.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
