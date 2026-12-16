@@ -2,7 +2,7 @@ import type {
   Task, ConstraintType, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType, WorkRule,
   P6CompletePctType, P6DurationType, P6ActivityType,
 } from '@/types/task';
-import { isExistingYmd } from '@/utils/dateUtils';
+import { isExistingYmd, isStrictIsoDateTime } from '@/utils/dateUtils';
 import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
@@ -167,6 +167,10 @@ export function ifcJson(value: unknown): string {
 
 const IFC_DATE_FORM = /^(\d{4})-(\d{2})-(\d{2})$/;
 const IFC_DATE_TIME_FORM = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+export function isTimephasedDate(value: unknown): value is string {
+  return typeof value === 'string' && isStrictIsoDateTime(value, { maxFractionDigits: 9, offsetColonOptional: true });
+}
 
 function isCalendarDate(m: RegExpExecArray): boolean {
   return isExistingYmd(Number(m[1]), Number(m[2]), Number(m[3]));
@@ -553,8 +557,9 @@ export const PER_TASK_PSETS: PerTaskPset[] = [
     },
     apply(task, props) {
       for (const { name, value } of props) {
-        if (name === PROP.Window.FinishFloor && typeof value === 'string' && value) task.timephasedFinishFloor = value;
-        else if (name === PROP.Window.StartAnchor && typeof value === 'string' && value) task.timephasedStartAnchor = value;
+        if (!isTimephasedDate(value)) continue;
+        if (name === PROP.Window.FinishFloor) task.timephasedFinishFloor = value;
+        else if (name === PROP.Window.StartAnchor) task.timephasedStartAnchor = value;
       }
     },
   },

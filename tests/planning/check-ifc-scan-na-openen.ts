@@ -176,6 +176,11 @@ async function openIn(store: Store, handle: Handle, ref: FileRef): Promise<void>
 }
 
 const notices = (store: Store) => store.getState().ui.notifications.map(n => n.messageKey);
+const lineDifferences = (a: string, b: string) => {
+  const x = a.split('\n'), y = b.split('\n'), out: string[] = [];
+  for (let k = 0; k < Math.max(x.length, y.length); k++) if (x[k] !== y[k]) out.push(`regel ${k + 1}: ${x[k] ?? '(geen)'} tegen ${y[k] ?? '(geen)'}`);
+  return out.length === 0 ? 'bytes gelijk' : `${out.length} regels verschillen: ${out.slice(0, 5).join(' | ')}`;
+};
 
 function filteredReadOf(store: Store, change: (result: ImportResult) => ImportResult): void {
   for (const document of store.getState().documents) {
@@ -205,6 +210,14 @@ async function atFixedNow<T>(iso: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
+async function atFixedClock<T>(run: () => Promise<T>): Promise<T> {
+  const RealDate = Date, fixed = RealDate.UTC(2026, 11, 1, 12);
+  globalThis.Date = class extends RealDate {
+    constructor(...args: unknown[]) { if (args.length === 0) super(fixed); else super(...(args as [number])); }
+    static now(): number { return fixed; }
+  } as DateConstructor;
+  try { return await run(); } finally { globalThis.Date = RealDate; }
+}
 async function savedWithRecovery(store: Store): Promise<string[]> {
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
@@ -915,7 +928,7 @@ END-ISO-10303-21;
     const copyId = store.getState().duplicateDocument();
     const copyOfCopyId = store.getState().duplicateDocument();
     store.getState().switchDocument(copyId);
-    edit(store);
+    await atFixedClock(async () => edit(store));
     if (!settledFirst) {
       await releaseScans(() => untilAllSourcesSettled(store.getState));
     }
@@ -926,19 +939,19 @@ END-ISO-10303-21;
     const missing = [state.foreignSourceMark, original?.foreignSourceMark, copyOfCopy?.foreignSourceMark].map(mark => mark?.sourceMissing === true).join(' ');
     const names = [state.project.name, original?.project.name, copyOfCopy?.project.name].join(' | ');
     const shown = notices(store).length;
-    const copyWritten = await downloadsOf(() => store.getState().saveFileAs());
+    const copyWritten = await atFixedClock(() => downloadsOf(() => store.getState().saveFileAs()));
     const copySaved = notices(store).slice(shown);
     store.getState().switchDocument(originalId);
-    store.getState().setProject({ name: 'Bewerkt in het origineel' });
-    const originalSaved = await savedWithRecovery(store);
+    await atFixedClock(async () => store.getState().setProject({ name: 'Bewerkt in het origineel' }));
+    const originalSaved = await atFixedClock(() => savedWithRecovery(store));
     return {
       onCopy: state.activeDocumentId === copyId, sources, missing, names, all: notices(store),
       copy: `${copyWritten.length} downloads: ${copySaved.join(', ')}`, original: `${handle.writes} keer: ${originalSaved.join(', ')}`,
       written: `${copyWritten.join('')}|${text(handle.box.bytes)}`,
     };
   };
-  const sameAsAfterScan = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>) =>
-    duringScan.onCopy && duringScan.sources === 'true true true' && duringScan.missing === 'false false false' && duringScan.names === afterScan.names
+  const sameAsAfterScan = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>, copy: string) =>
+    duringScan.copy === copy && duringScan.onCopy && duringScan.sources === 'true true true' && duringScan.missing === 'false false false' && duringScan.names === afterScan.names
       && !duringScan.all.some(key => key === 'notifications.ifcForeignOpenUnsafe' || key === 'notifications.ifcForeignRereadConflict')
       && duringScan.copy === afterScan.copy && duringScan.original === afterScan.original && duringScan.written === afterScan.written;
   const differences = (duringScan: Awaited<ReturnType<typeof duplicated>>, afterScan: Awaited<ReturnType<typeof duplicated>>) =>
@@ -946,7 +959,7 @@ END-ISO-10303-21;
   const duringScan = await duplicated(false);
   const afterScan = await duplicated(true);
   check('een kopie en een kopie daarvan tijdens een scan die herleest: alle tabbladen houden hun bron, en Opslaan als in de kopie en Opslaan in het origineel doen hetzelfde als bij een kopie na de scan',
-    sameAsAfterScan(duringScan, afterScan), differences(duringScan, afterScan));
+    sameAsAfterScan(duringScan, afterScan, '1 downloads: notifications.savedViaDownload'), differences(duringScan, afterScan));
 
   const twoProjects = new TextEncoder().encode(text(PLAIN).replace('DATA;\n', `DATA;
 #90030=IFCPROJECT('0Ander0project00000000',$,'Unrelated title',$,$,$,$,$,$);
@@ -955,7 +968,7 @@ END-ISO-10303-21;
   const titledDuring = await duplicated(false, twoProjects, 'ander-project-kopie', taskInCopy);
   const titledAfter = await duplicated(true, twoProjects, 'ander-project-kopie', taskInCopy);
   check('een los IfcProject vóór het eigen project, een kopie en een kopie daarvan zonder eigen naam tijdens de scan: de kopieën heten zoals bij een kopie na de scan, en alle tabbladen houden hun bron',
-    titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter),
+    titledDuring.names.includes('(variant 2)') && !titledDuring.names.includes('Unrelated title') && sameAsAfterScan(titledDuring, titledAfter, '0 downloads: notifications.ifcForeignMergeRefused'),
     differences(titledDuring, titledAfter));
 
   const twoCopies = async (settledFirst: boolean) => {
@@ -1005,15 +1018,15 @@ END-ISO-10303-21;
     check(`oud bestand, ${steps.join(' en ')} vóór de scan: daarna werken ongedaan maken en opnieuw nog op dezelfde datums`,
       (undone ? stepped === converted : stepped !== converted && stepped.includes('2027-03-12')) && stakeholder(store) === before,
       `stap ${stepped}; terug ${stakeholder(store)}`);
-    const saved = await savedWithRecovery(store);
+    const saved = await atFixedClock(() => savedWithRecovery(store));
     const { store: control, handle: controlHandle } = await opened(legacy, `oud-${steps.join('-')}-na-de-scan.ifc`);
     await releaseScans(() => untilAllSourcesSettled(control.getState));
     for (const step of steps) control.getState()[step]();
-    const controlSaved = await savedWithRecovery(control);
+    const controlSaved = await atFixedClock(() => savedWithRecovery(control));
     check(`oud bestand, ${steps.join(' en ')} vóór de scan: Opslaan doet daarna hetzelfde als na dezelfde stappen na de scan, zonder ontbrekende bron`,
       handle.writes === controlHandle.writes && JSON.stringify(saved) === JSON.stringify(controlSaved) && (undone || handle.writes === 1)
         && !saved.includes('notifications.ifcForeignSourceMissing') && text(handle.box.bytes) === text(controlHandle.box.bytes),
-      `${handle.writes} keer, ${saved.join(', ')}; na de scan ${controlHandle.writes} keer, ${controlSaved.join(', ')}`);
+      `${handle.writes} keer, ${saved.join(', ')}; na de scan ${controlHandle.writes} keer, ${controlSaved.join(', ')}; ${lineDifferences(text(handle.box.bytes), text(controlHandle.box.bytes))}`);
   }
 
   {
