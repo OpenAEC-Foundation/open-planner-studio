@@ -14,6 +14,7 @@ import { LATEST_PROFILE_VERSION } from '@/services/ifc/ifcx/profile';
 import { derivesDays, derivesRemaining, serializeIfcx } from '@/services/ifc/ifcx/projection';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import type { ImportResult } from '@/services/importTypes';
+import type { Task } from '@/types/task';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { payloadFromImport } from '@/state/documentContract';
@@ -234,8 +235,8 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
       const { resourceIds: _derived, status: _status, calendarId, parentId: _parent, childIds, ...rest } = withDefaults(task);
       const time = withDefaults(task.time);
       for (const key of RECALCULATION_CACHE_KEYS) delete time[key];
-      if (time.scheduleDuration === undefined || derivesDays(task, resolveCalendar(task.calendarId, library, model.calendar))) delete time.scheduleDuration;
-      if (time.remainingTime === undefined || derivesRemaining(task)) delete time.remainingTime;
+      if (time.scheduleDuration === undefined || derivesDays(task as Task, resolveCalendar(task.calendarId, library, model.calendar))) delete time.scheduleDuration;
+      if (time.remainingTime === undefined || derivesRemaining(task as Task)) delete time.remainingTime;
       const named = recorded && hasOwn(recorded, task.id) ? recorded[task.id] : undefined;
       const held = withheld && hasOwn(withheld, task.id) ? withheld[task.id] : [];
       if (rest.timephasedContours) {
