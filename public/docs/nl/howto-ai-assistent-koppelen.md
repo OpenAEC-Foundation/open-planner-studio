@@ -4,20 +4,21 @@ Doel: een MCP-client laten meelezen en meewerken aan je planning, met zicht op w
 
 ## Je assistent laten verbinden
 
-Kies *MCP › Verbinden* en selecteer je programma voor een passend voorbeeld. Of klik hier op *Prompt kopiëren* en plak de tekst in een nieuw gesprek met je assistent. Laat je assistent lokaal draaien op de computer met je planningen. Een agent in de cloud kan je lokale bridge niet rechtstreeks bereiken.
+Kies *MCP › Verbinden › Prompt kopiëren* of kopieer de prompt hieronder. Plak hem in een nieuw gesprek met je lokale assistent. Die stelt de koppeling in en test hem. Je programma kan nog om toestemming of een herstart vragen. Een agent in de cloud kan je lokale bridge niet rechtstreeks bereiken.
 
 ```prompt
-Koppel Open Planner Studio aan mijn MCP-client op deze computer. Gebruik de gekozen client als die bij deze prompt staat. Vraag bij twijfel welk programma ik gebruik. Geef me één stap tegelijk als je iets niet zelf kunt doen.
+Koppel Open Planner Studio aan het programma waarin ik dit gesprek voer. Voer de installatie en test zelf uit. Bepaal de lokale MCP-client aan de hand van de omgeving. Behoud mijn instellingen en hergebruik een bestaande koppeling. Vraag, lees of toon geen tokens of wachtwoorden.
 
-Vraag welke map met planningen je mag gebruiken. Behoud mijn bestaande instellingen en vraag toestemming voordat je een bestaande koppeling vervangt. Vraag, lees of toon geen tokens of wachtwoorden.
+Maak bij een nieuwe lokale koppeling zelf een lege werkmap voor planningen onder mijn gebruikersmap. Kies een vrije naam. Gebruik geen bestaande projectmap.
 
-Gebruik alleen de officiële release op https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest (bestanden via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest).
-- In Claude Desktop open je het .mcpb-bestand. Help me bij Install en Working folder.
-- Voor elke lokale MCP-client met stdio controleer je of Node.js 22 of nieuwer beschikbaar is. Pak open-planner-studio-mcp-<version>.zip uit in een eigen, blijvende map. Ontbreekt de ZIP bij een oudere release, pak dan het .mcpb-bestand uit als ZIP.
-- Voeg open-planner-studio toe aan de lokale gebruikersconfiguratie in het formaat van mijn client. Gebruik het meegegeven voorbeeld als dat er is. Start node met één argument <MCP_DIR>/server/index.mjs en stel OPS_MCP_ROOT in op <WORK_DIR>. Vervang beide aanduidingen door absolute paden naar de uitgepakte map en de gekozen planningsmap.
-- Kan de client alleen via HTTP verbinden, leid me dan door MCP › Verbinden › MCP (Streamable HTTP). Laat me de authenticatie rechtstreeks in de client instellen, buiten het gesprek.
+Gebruik de officiële release via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest en controleer de SHA-256 als die beschikbaar is. Gebruik in Claude Desktop het .mcpb-bestand met de nieuwe map als Working folder. Voor andere lokale clients met stdio volg je deze stappen.
+1. Gebruik Node.js 22 of nieuwer. Ontbreekt het, installeer dan zo mogelijk een officiële versie voor deze gebruiker zonder andere installaties te vervangen.
+2. Pak open-planner-studio-mcp-<version>.zip uit in een aparte blijvende map. Ontbreekt de server-ZIP, pak dan het .mcpb-bestand uit als ZIP.
+3. Voeg open-planner-studio toe via de MCP-instellingen van deze client. Gebruik het absolute pad naar node als opdracht, het absolute pad naar server/index.mjs als enige argument en de nieuwe werkmap als OPS_MCP_ROOT. Gebruik in T3 Code t3_mcp_server_update, in Codex CLI codex mcp add en in andere clients hun eigen installatiemethode.
 
-Laat me zo nodig de client herstarten. Controleer of de planner_-tools beschikbaar zijn en lees planner_get_planning_guide. Wijzig nog geen planning. Leg uit dat de actieve bridge het open plan gebruikt en dat de lokale server zonder bridge in de werkmap werkt en alleen op verzoek opslaat.
+Herlaad de koppeling en roep via deze client planner_get_planning_guide aan. Wijzig geen planning. Meld alleen bij een geslaagde aanroep dat de test is gelukt en noem de werkmap als je er een hebt gemaakt. Een actieve bridge geeft toegang tot het open plan. Zonder bridge werkt de server zelfstandig.
+
+Vraag mij alleen om een noodzakelijke handeling die je zelf niet kunt uitvoeren, zoals toestemming of een herstart. Ondersteunt de client alleen HTTP, gebruik dan MCP › Verbinden › Zelf instellen of via HTTP verbinden › MCP (Streamable HTTP) en laat me de authenticatie rechtstreeks in de client instellen.
 ```
 
 ## Zelf een lokale server instellen
@@ -59,7 +60,7 @@ De bridge luistert alleen op je eigen computer, op één poort. Standaard is dat
 ### 3. De MCP-client koppelen
 
 1. Klik bij *Verbinding* op *Verbinden*. Het venster *Verbindingsgegevens* opent.
-2. Kies je client of *MCP (stdio)* voor de lokale server. Met *Prompt kopiëren* krijg je de installatieprompt hierboven, aangevuld met de gekozen instellingen.
+2. Klik op *Prompt kopiëren* en plak de tekst in je lokale assistent. Voor een voorbeeld per client open je *Zelf instellen of via HTTP verbinden*.
 3. Kies *MCP (Streamable HTTP)* voor een rechtstreekse verbinding met de actieve bridge. Deze werkt alleen zolang de bridge draait.
 
 **Let op.** Het oog toont of verbergt het token. De kopieerknoppen bij *Authenticatie*, *Configuratiefragment* en *Koppelprompt* kopiëren het echte token. Houd het buiten chatdiensten, gedeelde bestanden en versiebeheer.

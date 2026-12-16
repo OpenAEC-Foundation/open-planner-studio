@@ -4,20 +4,21 @@ Goal: let an MCP client read along and work on your schedule, with insight into 
 
 ## Let your assistant connect
 
-Choose *MCP › Connect* and select your program for a tailored example. Or click *Copy prompt* here and paste it into a new chat with your assistant. Run the assistant locally on the computer with your schedules. A cloud agent cannot reach the local bridge directly.
+Choose *MCP › Connect › Copy prompt* or copy the prompt below. Paste it into a new chat with your local assistant. It sets up and tests the connection. Your program may ask for approval or a restart. A cloud agent cannot reach the local bridge directly.
 
 ```prompt
-Connect Open Planner Studio to my MCP client on this computer. Use the client specified with this prompt. If in doubt, ask which program I use. Guide me one step at a time for anything you cannot do yourself.
+Connect Open Planner Studio to the program hosting this chat. Perform the setup and test yourself. Identify the local MCP client from the environment. Preserve my settings and reuse an existing connection. Do not request, read or show tokens or passwords.
 
-Ask which schedule folder you may use. Preserve existing settings and ask before replacing a connection. Do not request, read or show tokens or passwords.
+For a new local connection create an empty working folder for schedules under my home directory. Pick an unused name yourself. Do not use an existing project folder.
 
-Use only the official release at https://github.com/OpenAEC-Foundation/open-planner-studio/releases/latest (assets via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest).
-- In Claude Desktop, open the .mcpb file. Guide me through Install and Working folder.
-- For any local MCP client with stdio, check for Node.js 22 or later. Extract open-planner-studio-mcp-<version>.zip into a dedicated permanent folder. If an older release lacks the ZIP, extract the .mcpb file as a ZIP.
-- Add open-planner-studio to the local user configuration in my client’s format. Use the example provided if present. Start node with one argument <MCP_DIR>/server/index.mjs and set OPS_MCP_ROOT to <WORK_DIR>. Substitute absolute paths to the extracted folder and my chosen schedule folder.
-- If the client only supports HTTP, guide me through MCP › Connect › MCP (Streamable HTTP). Have me enter authentication directly in the client outside this chat.
+Use the official release via https://api.github.com/repos/OpenAEC-Foundation/open-planner-studio/releases/latest and verify the SHA-256 if available. In Claude Desktop use the .mcpb file with the new folder as Working folder. For other local stdio clients follow these steps.
+1. Use Node.js 22 or later. If missing, install an official copy for this user where permitted, preserving any other installations.
+2. Extract open-planner-studio-mcp-<version>.zip into a separate permanent folder. If the server ZIP is missing, extract the .mcpb file as a ZIP.
+3. Add open-planner-studio through this client’s MCP settings. Use the absolute path to node as the command, the absolute path to server/index.mjs as the only argument and the new working folder as OPS_MCP_ROOT. Use t3_mcp_server_update in T3 Code, codex mcp add in Codex CLI and the native setup method in other clients.
 
-Have me restart the client if needed. Check for planner_ tools and read planner_get_planning_guide. Do not change any schedule yet. Explain that an active bridge uses the open plan and that without a bridge the local server works in the chosen folder and only saves on request.
+Reload the connection and call planner_get_planning_guide through this client. Do not change any schedule. Only report success if the call succeeds and name the working folder if you created one. An active bridge provides access to the open schedule. Without a bridge the server works independently.
+
+Ask me only for a necessary step you cannot perform yourself, such as approval or a restart. For HTTP-only clients use MCP › Connect › Set up manually or connect via HTTP › MCP (Streamable HTTP) and have me set up authentication directly in the client.
 ```
 
 ## Set up a local server manually
@@ -59,7 +60,7 @@ The bridge only listens on your own computer, on one port. By default that is 38
 ### 3. Connect the MCP client
 
 1. Click *Connect* under *Connection*. The window *Connection details* opens.
-2. Choose your client or *MCP (stdio)* for the local server. *Copy prompt* gives you the setup prompt above with the selected settings.
+2. Click *Copy prompt* and paste the text into your local assistant. To see an example for your client, expand *Set up manually or connect via HTTP*.
 3. Choose *MCP (Streamable HTTP)* for a direct connection to the active bridge. This works only while the bridge is running.
 
 **Important.** The eye shows or hides the token. The copy buttons for *Authentication*, *Configuration snippet* and *Connection prompt* copy the real token. Keep it out of hosted chats, shared files and version control.

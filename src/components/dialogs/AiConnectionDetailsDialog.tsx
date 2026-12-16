@@ -101,9 +101,6 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
   const { copiedKey: copied, copy } = useCopyFeedback(1500);
 
   const local = localSetup(client, t('ai.mcpProfile'));
-  const prompt = client === 'stdio' || !setupPrompt ? setupPrompt
-    : [`MCP · ${CLIENTS[client]}`, setupPrompt, local?.target, local?.config].filter(Boolean).join('\n\n');
-
   const endpoint = `http://localhost:${port}/mcp`;
   const authReal = `Authorization: Bearer ${token}`;
   const authShown = `Authorization: Bearer ${showToken ? token : MASK}`;
@@ -160,7 +157,6 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
 
   return (
     <Dialog
-      onBackdropClick={onClose}
       onCancel={onClose}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[560px] max-h-[88vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-ai-connection-dialog': true }}
@@ -168,79 +164,84 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
       <DialogHeader title={t('ai.connectionDetailsTitle')} onClose={onClose} help={{ articleId: AI_CONNECTION_HELP_ARTICLE_ID }} />
 
       <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-small leading-4 font-semibold text-text-primary">{t('ai.mcpClient')}</span>
-          <select className="input" value={client} onChange={event => {
-            setClient(event.target.value as Client);
-            setShowToken(false);
-          }}>
-            {Object.entries(CLIENTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>
-        {client !== 'http' && prompt && (
+        {setupPrompt && (
           <div className="flex flex-col gap-1" data-ops-ai-setup-prompt="">
             <span className="!text-body text-text-secondary">{t('ai.mcpInstallHint')}</span>
-            <PromptBlock key={client} text={prompt} />
+            <PromptBlock text={setupPrompt} />
           </div>
         )}
-        {local && section(
-          local.target,
-          t('ai.mcpLocalHint'),
-          <div className="flex items-start gap-2">
-            <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
-              {local.config}
-            </pre>
-            {copyButton(local.config, client)}
-          </div>,
-        )}
-        {client === 'claudeDesktop' && <p className="!text-body text-text-secondary">{t('ai.mcpExtensionHint')}</p>}
-        {client === 'http' && <>
-          {section(
-            t('ai.endpoint'),
-            t('ai.endpointHint'),
-            <div className="flex items-center gap-2">
-              {codeLine(endpoint)}
-              {copyButton(endpoint, 'endpoint')}
-            </div>,
-          )}
+        <details onToggle={event => { if (!event.currentTarget.open) setShowToken(false); }}>
+          <summary className="cursor-pointer text-small font-semibold text-text-primary">{t('ai.mcpManual')}</summary>
+          <div className="pt-3 flex flex-col gap-4">
+            <label className="flex flex-col gap-1">
+              <span className="text-small leading-4 font-semibold text-text-primary">{t('ai.mcpClient')}</span>
+              <select className="input" value={client} onChange={event => {
+                setClient(event.target.value as Client);
+                setShowToken(false);
+              }}>
+                {Object.entries(CLIENTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            {local && section(
+              local.target,
+              t('ai.mcpLocalHint'),
+              <div className="flex items-start gap-2">
+                <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
+                  {local.config}
+                </pre>
+                {copyButton(local.config, client)}
+              </div>,
+            )}
+            {client === 'claudeDesktop' && <p className="!text-body text-text-secondary">{t('ai.mcpExtensionHint')}</p>}
+            {client === 'http' && <>
+              {section(
+                t('ai.endpoint'),
+                t('ai.endpointHint'),
+                <div className="flex items-center gap-2">
+                  {codeLine(endpoint)}
+                  {copyButton(endpoint, 'endpoint')}
+                </div>,
+              )}
 
-          {section(
-            t('ai.auth'),
-            t('ai.authHint'),
-            <div className="flex items-center gap-2">
-              {codeLine(authShown)}
-              {toggleButton}
-              {copyButton(authReal, 'auth')}
-            </div>,
-          )}
+              {section(
+                t('ai.auth'),
+                t('ai.authHint'),
+                <div className="flex items-center gap-2">
+                  {codeLine(authShown)}
+                  {toggleButton}
+                  {copyButton(authReal, 'auth')}
+                </div>,
+              )}
 
-          {section(
-            t('ai.configSnippet'),
-            t('ai.configSnippetHint'),
-            <div className="flex items-start gap-2">
-              <pre className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
-                {snippetShown}
-              </pre>
-              {copyButton(snippetReal, 'snippet')}
-            </div>,
-          )}
+              {section(
+                t('ai.configSnippet'),
+                t('ai.configSnippetHint'),
+                <div className="flex items-start gap-2">
+                  <pre className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
+                    {snippetShown}
+                  </pre>
+                  {copyButton(snippetReal, 'snippet')}
+                </div>,
+              )}
 
-          {section(
-            t('ai.connectPrompt'),
-            t('ai.connectPromptHint'),
-            <div className="flex items-start gap-2">
-              <p className="flex-1 min-w-0 px-2 py-1 !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] select-all">
-                {promptShown}
-              </p>
-              {copyButton(promptReal, 'prompt')}
-            </div>,
-          )}
+              {section(
+                t('ai.connectPrompt'),
+                t('ai.connectPromptHint'),
+                <div className="flex items-start gap-2">
+                  <p className="flex-1 min-w-0 px-2 py-1 !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] select-all">
+                    {promptShown}
+                  </p>
+                  {copyButton(promptReal, 'prompt')}
+                </div>,
+              )}
 
-          <div className="flex items-start gap-2 !text-body text-text-secondary">
-            <Icon id="status.warning" size={14} className="shrink-0 mt-px" style={{ color: 'var(--theme-warning-text)' }} />
-            <span>{t('ai.tokenWarning')}</span>
+              <div className="flex items-start gap-2 !text-body text-text-secondary">
+                <Icon id="status.warning" size={14} className="shrink-0 mt-px" style={{ color: 'var(--theme-warning-text)' }} />
+                <span>{t('ai.tokenWarning')}</span>
+              </div>
+            </>}
           </div>
-        </>}
+        </details>
       </div>
 
       <div className="flex justify-end px-4 py-3 border-t border-border">

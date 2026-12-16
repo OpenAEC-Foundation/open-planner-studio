@@ -65,7 +65,10 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
   const client = dialog.getByRole('combobox');
-  const template = dialog.locator('pre').last();
+  await expect(dialog.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ })).toBeVisible();
+  await expect(client).toBeHidden();
+  await dialog.locator('summary').click();
+  const template = dialog.locator('details pre');
   const server = { command: 'node', args: ['<MCP_DIR>/server/index.mjs'], env: { OPS_MCP_ROOT: '<WORK_DIR>' } };
   for (const id of ['stdio', 'cursor', 'windsurf', 'copilot', 'codex', 'claudeCode']) {
     await client.selectOption(id);
@@ -75,13 +78,10 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
     else if (id === 'stdio') expect(JSON.parse(config)).toEqual(server);
     else if (id === 'copilot') expect(JSON.parse(config).servers['open-planner-studio']).toEqual({ type: 'stdio', ...server });
     else expect(JSON.parse(config).mcpServers['open-planner-studio']).toEqual(server);
-    const setup = dialog.locator('[data-ops-ai-setup-prompt]');
-    await expect(setup).toContainText('open-planner-studio-mcp-');
     await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
-    if (id !== 'stdio') expect(await setup.locator('pre').textContent()).toContain(config);
   }
   await client.selectOption('claudeDesktop');
-  await expect(dialog.locator('pre')).toContainText('.mcpb');
+  await expect(dialog.locator('details')).toContainText('.mcpb');
   await client.selectOption('http');
   await expect(dialog).toContainText(MASK);
 
@@ -136,7 +136,8 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   await expect(dialog).toBeVisible();
   const setup = dialog.locator('[data-ops-ai-setup-prompt]');
   const setupText = await setup.locator('[data-help-prompt] pre').textContent();
-  expect(setupText).toContain('Open Planner Studio');
+  expect(setupText).toContain('open-planner-studio-mcp-');
+  expect(setupText).toContain('planner_get_planning_guide');
   expect(setupText).not.toContain(SYNTHETIC_TOKEN);
   await setup.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ }).click();
   await expect(setup.getByRole('status')).toHaveText(/^(Copied|Gekopieerd)\./);
