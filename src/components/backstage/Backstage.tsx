@@ -5,7 +5,7 @@ import { useAppStore, ExportFormat } from '@/state/appStore';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { BackstageSection } from '@/state/slices/types';
-import { ProjectInfoPanelContent, type ProjectInfoPanelContentHandle } from '@/components/settings/ProjectInfoPanelContent';
+import type { ProjectInfoPanelContentHandle } from '@/components/settings/ProjectInfoPanelContent';
 import { useDocumentActions } from '@/components/layout/DocumentChrome/useDocumentCards';
 import { ExtensionIcon } from '@/components/common/ExtensionIcon';
 import type { ExtensionImporter } from '@/state/slices/extensionSlice';
@@ -31,15 +31,17 @@ const loadSettingsPanel = () => import('@/components/settings/SettingsPanelConte
 const loadExtensionManager = EXTENSIONS_ENABLED ? () => import('@/components/backstage/ExtensionManagerPanel') : null;
 const loadHelpPanel = () => import('@/components/backstage/HelpPanel');
 const loadLibrarySection = () => import('./LibrarySection');
+const loadProjectInfoPanel = () => import('@/components/settings/ProjectInfoPanelContent');
 const SettingsPanelContent = lazy(() => loadSettingsPanel().then(m => ({ default: m.SettingsPanelContent })));
 const ExtensionManagerPanel = loadExtensionManager
   ? lazy(() => loadExtensionManager().then(m => ({ default: m.ExtensionManagerPanel })))
   : () => null;
 const HelpPanel = lazy(() => loadHelpPanel().then(m => ({ default: m.HelpPanel })));
 const LibrarySection = lazy(() => loadLibrarySection().then(m => ({ default: m.LibrarySection })));
+const ProjectInfoPanelContent = lazy(() => loadProjectInfoPanel().then(m => ({ default: m.ProjectInfoPanelContent })));
 
 export function preloadBackstageSections(): Promise<void> {
-  return Promise.all([loadSettingsPanel(), loadExtensionManager?.(), loadHelpPanel(), loadLibrarySection()])
+  return Promise.all([loadSettingsPanel(), loadExtensionManager?.(), loadHelpPanel(), loadLibrarySection(), loadProjectInfoPanel()])
     .then(() => undefined, () => undefined);
 }
 
@@ -511,7 +513,9 @@ function ProjectInfoSection({ panelRef, onApply, dirty, onDirtyChange, canSubmit
       <p className="backstage-subtitle">{tMenu('backstage.projectInfoSubtitle')}</p>
 
       <div className="backstage-form">
-        <ProjectInfoPanelContent ref={panelRef} mode="edit" onDone={onApply} onValidityChange={onValidityChange} onDirtyChange={onDirtyChange} />
+        <SectionLoading>
+          <ProjectInfoPanelContent ref={panelRef} mode="edit" onDone={onApply} onValidityChange={onValidityChange} onDirtyChange={onDirtyChange} />
+        </SectionLoading>
 
         <div
           className={`backstage-actions backstage-actions--stack${dirty ? ' is-dirty' : ''}`}

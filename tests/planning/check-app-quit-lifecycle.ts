@@ -448,7 +448,6 @@ await check('na een geweigerde destroy werkt het hervatte crashherstel weer', as
   assert.ok(docs.find((d) => d.id === two)!.ifc.includes('Bewerking na het geweigerde sluiten'));
 });
 
-// #804, knownbug 1131 stap 5b: Ctrl+S en *Opslaan* in de sluitvraag op het eigen bestand met een gebouwmodel.
 const modelFile = new Uint8Array(readFileSync('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'));
 const recordFiles = () => readdirSync(appDataDir).filter((name) => /\.replace\.[0-9a-z]+\.json$/.test(name));
 const errorKeys = () => state().ui.notifications.filter((n) => n.severity === 'error').map((n) => n.messageKey);

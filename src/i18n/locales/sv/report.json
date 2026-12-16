@@ -47,7 +47,8 @@
     "completion": "Slutförd",
     "relationStyle": "Drivande samband / övriga",
     "categoriesMore_one": "… och {{count}} kategori till",
-    "categoriesMore_other": "… och {{count}} kategorier till"
+    "categoriesMore_other": "… och {{count}} kategorier till",
+    "wbsLevel": "WBS-nivå {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -75,6 +76,7 @@
   },
   "variance": {
     "title": "Avvikelserapport",
+    "withBaseline": "Avvikelserapport — {{name}}",
     "baselineStart": "Baslinje start",
     "baselineFinish": "Baslinje slut",
     "currentStart": "Aktuell start",
@@ -88,6 +90,8 @@
     "status_new": "Ny",
     "status_dropped": "Bortfallen",
     "noBaseline": "Ingen aktiv baslinje — spara en baslinje eller välj en som aktiv.",
+    "projectEndDelta_one": "Projektslut: {{delta}} arbetsdag",
+    "projectEndDelta_other": "Projektslut: {{delta}} arbetsdagar",
     "total": "Uppgifter",
     "lateCount": "Försenade",
     "earlyCount": "Tidigare"
@@ -381,7 +385,10 @@
       "elements": "WBS-element",
       "activitiesLabel": "Uppgifter",
       "levelSubtitle": "Upp till nivå {{level}}",
-      "empty": "Inga WBS-element."
+      "empty": "Inga WBS-element.",
+      "plannedCost": "Planerad kostnad",
+      "incompleteCost": "* Standardkostnad eller belopp saknas. Endast kända kostnader har summerats.",
+      "unavailableHours": "† Arbetstimmar för tilldelningarna kunde inte beräknas. Endast kända kostnader har summerats."
     },
     "progressCurve": {
       "title": "Framdriftskurva",
@@ -619,13 +626,28 @@
       "gridPages_other": "{{count}} sidor: {{cols}} bredvid varandra, {{rows}} under varandra"
     },
     "headerFooter": {
-      "company": "Företagsnamn i sidhuvudet",
+      "company": "Företag",
       "author": "Författare (från projektet)",
       "repeat": "På varje sida",
       "summaryEvery": "Sidhuvud och sidfot på varje sida",
       "summaryHeaderOnly": "Sidhuvud på varje sida, sidfot en gång",
       "summaryFooterOnly": "Sidfot på varje sida, sidhuvud en gång",
-      "summaryOnce": "Sidhuvud och sidfot en gång"
+      "summaryOnce": "Sidhuvud och sidfot en gång",
+      "contact": "Kontaktuppgifter",
+      "logo": "Logotyp",
+      "logoPosition": "Logotypens plats",
+      "logoPositions": {
+        "left": "Vänster",
+        "right": "Höger"
+      },
+      "logoSize": "Logotypens storlek",
+      "logoSizes": {
+        "small": "Liten",
+        "medium": "Medel",
+        "large": "Stor"
+      },
+      "houseStyleHint": "Företag, logotyp och kontaktuppgifter kommer från projektet.",
+      "editHouseStyle": "Redigera grafisk profil"
     },
     "export": {
       "button": "Exportera PDF",

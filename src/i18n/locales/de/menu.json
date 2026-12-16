@@ -45,6 +45,13 @@
     "autoSchedule": "Automatisch",
     "manualScheduleTitle": "Die ausgewählten Vorgänge manuell planen: Sie behalten ihren aktuellen Anfang und ihr aktuelles Ende.",
     "autoScheduleTitle": "Die ausgewählten Vorgänge wieder automatisch planen: Beziehungen, Einschränkungen und der Kalender bestimmen ihre Termine.",
+    "durationUnit": "Dauer",
+    "durationUnitTitle": "Die Dauereinheit der ausgewählten Vorgänge auf Tage oder Stunden umstellen.",
+    "durationUnitDays": "In Tagen",
+    "durationUnitHours": "In Stunden",
+    "durationUnitDaysTitle": "Die Dauer der ausgewählten Vorgänge in Tage umrechnen. Sammelvorgänge, Meilensteine und Hammocks bleiben unverändert: Ihre Dauer ergibt sich aus anderen Vorgängen.",
+    "durationUnitHoursTitle": "Die Dauer der ausgewählten Vorgänge in Stunden umrechnen. Sammelvorgänge, Meilensteine und Hammocks bleiben unverändert: Ihre Dauer ergibt sich aus anderen Vorgängen.",
+    "durationUnitNoSelection": "Wählen Sie zuerst die Vorgänge aus, deren Dauereinheit Sie umstellen möchten.",
     "calculate": "Berechnen",
     "calculateTitle": "CPM ausführen (F5)",
     "zoom": "Zoom",
@@ -234,14 +241,16 @@
     "addLayout": "Neues Layout",
     "toggleRelations": "Beziehungslinien",
     "relationFindDependents": "Abhängige Projekte suchen…",
-    "relationFindDependentsHint": "Einen Ordner nach Projekten mit einer externen Beziehung zu diesem Terminplan durchsuchen."
+    "relationFindDependentsHint": "Einen Ordner nach Projekten mit einer externen Beziehung zu diesem Terminplan durchsuchen.",
+    "screenColors_wbsLevel": "Nach PSP-Ebene"
   },
   "ifc": {
     "title": "IFC-Editor",
     "generate": "IFC generieren",
     "apply": "Anwenden",
     "copy": "Kopieren",
-    "lines": "Zeilen"
+    "lines": "Zeilen",
+    "generateFailed": "IFC-Code konnte nicht erzeugt werden."
   },
   "projectInfo": {
     "title": "Projekteinstellungen",
@@ -250,6 +259,10 @@
     "author": "Autor",
     "startDate": "Startdatum",
     "endDate": "Enddatum",
+    "showContractWeeks": "Vertragswochen anzeigen",
+    "contractStartDate": "Vertragsstartdatum",
+    "followProjectStart": "Dem Projektstart folgen",
+    "contractWeeksHint": "Die Woche mit dem Vertragsbeginn ist C1. Die Zählung läuft über den Jahreswechsel weiter, auch im Ausdruck als Gantt-Diagramm.",
     "defaultWorkRule": "Standard-Vorgangsart",
     "defaultWorkRuleHint": "Vorgänge mit ‚Projektstandard‘ übernehmen diese Auswahl. Vorgänge mit einer eigenen Vorgangsart behalten ihre Auswahl.",
     "anchorsFromOpenDocuments": "Anker aus geöffneten Dokumenten übernehmen",
@@ -294,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (Standard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Die Datei enthält Daten einer anderen Anwendung. Daher bleibt das Schema aus dem ursprünglichen Dateikopf erhalten."
+    },
+    "finish": {
+      "target": "Das Projektende ist ein Zieltermin. Die App erzwingt die Fertigstellung nicht.",
+      "wizard": "Kennen Sie nur das Projektende? Löschen Sie den Projektstart. Fügen Sie nach dem Anlegen Vorgänge hinzu und verknüpfen Sie sie. Prüfen Sie danach den spätesten Anfang in den Projekteinstellungen.",
+      "empty": "Fügen Sie zuerst einen Vorgang mit Dauer hinzu. Solange der Projektstart leer ist, beginnen neue Vorgänge vorläufig am ursprünglichen Ende.",
+      "noWork": "Fügen Sie einen Vorgang oder Meilenstein hinzu, um das Ende zu prüfen.",
+      "latest": "Spätester Anfang: {{start}}",
+      "use": "Startdatum übernehmen",
+      "apply": "Mit „Anwenden“ werden die vorläufigen Vorgangsdaten verschoben und der Terminplan neu berechnet.",
+      "fits": "Machbar. Berechnetes Ende am {{finish}}.",
+      "late": "Zu spät. Berechnetes Ende am {{finish}}.",
+      "driver": "Bestimmend für das Ende",
+      "basis": "Zieltermin {{target}} laut {{calendar}}. Die Prüfung verwendet dieselben Kalender wie F5 und vorhandene Abgleichsverzögerungen. Die Verfügbarkeit der Ressourcen wird nicht erneut geprüft.",
+      "error": "Kein verlässliches Ergebnis. Prüfen Sie die Berechnung mit F5, die Beziehungen und die Arbeitszeiten.",
+      "conflict": "Prüfen Sie die Einschränkung oder Beziehung bei {{task}}. Die Berechnung kann sie dort nicht erfüllen.",
+      "changed": "Wenden Sie zuerst die geänderten Projekteinstellungen an, um das Ende zu prüfen.",
+      "actual": "Dieser Terminplan enthält Fortschritt. Die Prüfung verwendet die vorhandenen Vorgangsdaten und lässt die Ist-Werte unverändert.",
+      "clear": "Startdatum löschen",
+      "back": "Rückwärts berechnen",
+      "check": "Enddatum prüfen",
+      "calculated": "Berechnetes Ende am {{finish}}."
     }
   },
   "newProject": {

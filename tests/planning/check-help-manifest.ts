@@ -23,6 +23,7 @@ import {
   type RegisteredHelpArticleInput,
 } from '@/utils/helpArticleRegistry';
 import { promptBlocksOf, renderMiniMarkdown } from '@/utils/miniMarkdown';
+import { LOCALES } from '@/i18n/locales';
 import { PromptBlock } from '@/components/common/PromptBlock';
 import { HELP_DOCS_LANG_KEY, loadHelpArticlePrompt } from '@/utils/helpArticlePrompt';
 import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
@@ -91,7 +92,9 @@ async function main(): Promise<void> {
   eq('29b bewaarde keuze de telt', resolveHelpDocLang('fr', 'de'), { lang: 'de', override: 'de', fallback: false });
   eq('29c onbekende UI-taal: en mét melding', resolveHelpDocLang('xx', null), { lang: 'en', override: null, fallback: true });
   eq('29d onzin als bewaarde keuze valt terug op Auto', resolveHelpDocLang('fr', 'klingon'), { lang: 'fr', override: null, fallback: false });
-  eq('29e alle 28 UI-talen zijn docstaal', HELP_DOC_LANGS.length, 28);
+  eq('29e elke UI-taal zonder regio is docstaal', [...HELP_DOC_LANGS], LOCALES.filter(l => !l.includes('-')));
+  ok('29e2 pt-BR is een UI-taal maar geen docstaal', LOCALES.includes('pt-BR') && !isHelpDocLang('pt-BR'));
+  eq('29e3 pt-BR-UI leest de Help in pt, zonder melding', resolveHelpDocLang('pt-BR', null), { lang: 'pt', override: null, fallback: false });
   ok('29f ar en sr zijn docstaal', isHelpDocLang('ar') && isHelpDocLang('sr') && !isHelpDocLang('xx'));
   const deIndex = { 'howto-start': { title: 'Erste Schritte' } };
   eq('29g artikel in de index: in die taal', articleLang('howto-start', 'de', deIndex), { lang: 'de', fallback: false });

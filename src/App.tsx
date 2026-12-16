@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { setNoneLabelValue, setResourceTypeLabelsValue } from '@/utils/noneLabel';
 import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolvedUITheme';
@@ -51,6 +51,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAppStore } from '@/state/appStore';
 import { UI_FONT_STACKS } from '@/utils/uiFont';
 import { fontsSettled, revealAppWindow } from '@/startup/appWindow';
+import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { Backstage, preloadBackstageSections } from '@/components/backstage/Backstage';
 import { StructureLockedNotice } from '@/components/layout/StructureLockedNotice';
 import { DependencyModeNotice } from '@/components/layout/DependencyModeNotice';
@@ -64,6 +65,7 @@ import { RecoverySessionStatus } from '@/components/layout/RecoverySessionStatus
 import { NotificationHost } from '@/components/layout/NotificationHost';
 import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 
 // Code-splitting: componenten die pas achter een `ui.show*`-vlag, een ribbontab of een
 // overlay renderen worden lazy geladen, zodat hun code niet in de eager first-load-bundel zit maar
@@ -72,6 +74,8 @@ import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/Documen
 // exports ⇒ .then(m => ({ default: m.X })).
 // Elke lazy-render zit in een <Suspense fallback={null}> — een dialoog/overlay die 1 frame later
 // verschijnt is prima.
+const loadWelcomeDialog = () => import('@/components/dialogs/WelcomeDialog').then(m => m.WelcomeDialog);
+const loadRecoveryDialog = () => import('@/components/dialogs/RecoveryDialog').then(m => m.RecoveryDialog);
 const IFCPanel = lazy(() => import('@/components/panels/IFCPanel').then(m => ({ default: m.IFCPanel })));
 const ReportWorkspace = lazy(() => import('@/components/panels/ReportWorkspace').then(m => ({ default: m.ReportWorkspace })));
 const TaskDialog = lazy(() => import('@/components/dialogs/TaskDialog').then(m => ({ default: m.TaskDialog })));
@@ -113,8 +117,6 @@ const PoolImportDialog = lazy(() => import('@/components/dialogs/PoolImportDialo
 const WeeklyDialog = lazy(() => import('@/components/dialogs/WeeklyDialog').then(m => ({ default: m.WeeklyDialog })));
 const ProgressImportDialog = lazy(() => import('@/components/dialogs/ProgressImportDialog').then(m => ({ default: m.ProgressImportDialog })));
 const LibraryLinkDialog = lazy(() => import('@/components/dialogs/LibraryLinkDialog').then(m => ({ default: m.LibraryLinkDialog })));
-const RecoveryDialog = lazy(() => import('@/components/dialogs/RecoveryDialog').then(m => ({ default: m.RecoveryDialog })));
-const WelcomeDialog = lazy(() => import('@/components/dialogs/WelcomeDialog').then(m => ({ default: m.WelcomeDialog })));
 const TourOverlay = lazy(() => import('@/components/tour/TourOverlay').then(m => ({ default: m.TourOverlay })));
 const TutorialOfferDialog = EXTENSIONS_ENABLED
   ? lazy(() => import('@/components/dialogs/TutorialOfferDialog').then(m => ({ default: m.TutorialOfferDialog })))
@@ -188,13 +190,8 @@ function AppContent() {
   const guideActive = useSyncExternalStore(subscribeGuideView, guideActiveSnapshot);
 
 
-  // Het venster tonen (#895): de eerste weergave is vastgelegd en de lettertypen zijn binnen. Het venster
-  // start verborgen (`tauri.conf.json`); zie `startup/appWindow.ts`. Daarna de zware secties van Bestand
-  // vooraf laden.
   useEffect(() => {
-    void fontsSettled()
-      .then(() => revealAppWindow('gereed'))
-      .then(() => preloadBackstageSections());
+    void fontsSettled().then(() => revealAppWindow('gereed'));
   }, []);
 
   // Recovery-restore bij opstarten (Tauri én web): detectie + RecoveryDialog-callbacks; levert ook
@@ -209,8 +206,19 @@ function AppContent() {
   // Settings-bootstrap: hydrateert ~20 instellingen + extensies bij mount, en toont de
   // welkomstdialoog zodra de recovery-flow is afgehandeld.
   useSettingsBootstrap(recoveryResolved, recovery);
+  const welcomePending = useAppStore(s => s.ui.welcomePending);
+  const startupAnswered = recoveryResolved && recovery === null && !showWelcomeDialog && !welcomePending;
+  const WelcomeDialog = useLoadedComponent(showWelcomeDialog || welcomePending, loadWelcomeDialog,
+    () => useAppStore.getState().setUI({ welcomePending: false, showWelcomeDialog: false }));
+  const RecoveryDialog = useLoadedComponent(recovery !== null, loadRecoveryDialog, () => recovery?.onClose());
   // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
-  useDemoStartExample(recoveryResolved, recovery);
+  const demoSettled = useDemoStartExample(recoveryResolved, recovery);
+  const backstagePreloaded = useRef(false);
+  useEffect(() => {
+    if (!startupAnswered || !demoSettled || backstagePreloaded.current) return;
+    backstagePreloaded.current = true;
+    void fontsSettled().then(() => whenIdle(() => void preloadBackstageSections()));
+  }, [startupAnswered, demoSettled]);
 
   // Toestemmingsvraag bij extensie-installatie bedraden. MOET eager en vroeg: de
   // faalstand van `askExtensionConsent` is WEIGEREN, dus zonder deze registratie zou een installatie
@@ -238,9 +246,6 @@ function AppContent() {
   // Desktop: een bestand dat bij het starten is meegegeven, of door een tweede start (issue #1091). Ook pas
   // na de herstelkeuze; tot dan houdt Rust de paden vast.
   useLaunchFiles(recoveryResolved, recovery);
-  // Dev-link `?open=<pad>` (alleen de browser op de dev-server, docs/dev-link.md): opent na de
-  // herstelkeuze een bestand uit de repo, bijv. `examples/…`, via de gewone openroute. Niet in Tauri-dev. Valt
-  // met de dynamische import uit elke productiebouw, net als de haken in main.tsx.
   useEffect(() => {
     if (import.meta.env.DEV && !isTauri() && recoveryResolved && recovery === null) {
       void import('@/utils/devOpenLink').then(({ openDevLinkOnce }) => openDevLinkOnce());
@@ -350,8 +355,6 @@ function AppContent() {
   // wacht op de asynchrone instellingen-hydratatie en start hoogstens één keer per app-sessie).
   useAiAutostart();
 
-  // Register van open bestanden voor de MCP-plugin (`<appDataDir>/mcp/open-files.json`, Tauri-only,
-  // ook met de MCP-koppeling uit; zie docs/mcp-ontdekking.md).
   useMcpDiscovery();
 
   // Determine if we should show the gantt canvas or a full-panel view.
@@ -526,6 +529,7 @@ function AppContent() {
         {showTourOverlay && <TourOverlay />}
       </Suspense>
 
+      {showWelcomeDialog && WelcomeDialog && <WelcomeDialog />}
       <Suspense fallback={null}>
         <TaskDialog />
         {showNewOrOpenProjectDialog && <NewOrOpenProjectDialog />}
@@ -547,7 +551,6 @@ function AppContent() {
         {showStatsDialog && <StatsDialog />}
         {/* Ingebed (#818): de instellingen van de host kwamen niet op tijd; de app wacht verder. */}
         {showSettingsDelayDialog && <SettingsDelayDialog />}
-        {showWelcomeDialog && <WelcomeDialog />}
         {/* Tutorialvraag na een voltooide rondleiding (eenmalig, `state/onboarding.ts`). Vóór de
             toestemmingsdialoog gemount: die stapelt er bij "Ja" bovenop. */}
         {EXTENSIONS_ENABLED && showTutorialOffer && <TutorialOfferDialog />}
@@ -575,23 +578,23 @@ function AppContent() {
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />
-        {recovery && !(recoveryInHelp && helpOpen) && (
-          <RecoveryDialog
-            entries={recovery.entries}
-            discarding={recovery.discarding}
-            discardError={recovery.discardError}
-            onRestore={recovery.onRestore}
-            onDiscard={recovery.onDiscard}
-            onClose={recovery.onClose}
-            onHelp={() => setRecoveryInHelp(true)}
-          />
-        )}
         {/* Pas na de hele eerste-startervaring (`isOnboardingActive`): niet in het venster waarin de
             welkomst nog op komst is, niet onder de rondleiding (z 9997, zou de dialoog onklikbaar
             maken) en niet onder de tutorialvraag. */}
         {UPDATES_AVAILABLE && justUpdated && recoveryResolved && recovery === null && !showUpdateDialog && !onboardingActive
           && <JustUpdatedDialog />}
       </Suspense>
+      {recovery && RecoveryDialog && !(recoveryInHelp && helpOpen) && (
+        <RecoveryDialog
+          entries={recovery.entries}
+          discarding={recovery.discarding}
+          discardError={recovery.discardError}
+          onRestore={recovery.onRestore}
+          onDiscard={recovery.onDiscard}
+          onClose={recovery.onClose}
+          onHelp={() => setRecoveryInHelp(true)}
+        />
+      )}
 
       {/* Verversingssignaal: discreet, verdwijnt na 4s (zie effect hierboven). */}
       {libraryRefreshNotice != null && libraryRefreshNotice > 0 && (

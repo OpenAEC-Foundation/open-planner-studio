@@ -101,8 +101,6 @@ test('histogram picker wisselt echte resourceserie en hover op de plot toont bij
   await page.mouse.move(bounds!.x - 20, bounds!.y - 20);
   await expect(tooltip).toHaveCount(0);
 
-  // Knownbug 51: een urentaak begint later op dezelfde kalenderdag. De tooltip vergelijkt
-  // dagkolommen, niet de volledige ISO-tijd; zowel alle resources als één resource telt haar mee.
   await page.evaluate(id => {
     const s = window.__OPS__!.store.getState();
     const task = s.tasks.find(t => t.id === id)!;

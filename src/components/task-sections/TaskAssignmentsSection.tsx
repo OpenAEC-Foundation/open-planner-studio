@@ -10,7 +10,7 @@ import { Icon } from '@/components/icons';
 import { RESOURCE_CURVES, CURVE_KEY } from './shared';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { assignmentCurveState, contouredAssignmentIds } from '@/engine/contour/curveState';
-import { ContourDialog } from '@/components/dialogs/ContourDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { matchContoursToAssignments } from '@/engine/contour/contourEngine';
 import { effectiveWorkRule, workRuleApplies } from '@/engine/work/workRuleApply';
 import { shownRemainingWorkMinutes, shownWorkHours } from '@/engine/work/shownWork';
@@ -22,6 +22,8 @@ import type { Task } from '@/types/task';
 import { createMoveCandidateLookup } from './moveCandidates';
 import { ensureThemeVisible, resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import { useResolvedUITheme } from '@/hooks/useResolvedUITheme';
+
+const loadContourDialog = () => import('@/components/dialogs/ContourDialog').then(m => m.ContourDialog);
 
 const CONTOURED = '__contoured';
 const IMPORTED_CURVE = '__importedCurve';
@@ -80,6 +82,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
   const projectCalendar = useAppStore(s => s.calendar);
   const darkTheme = useResolvedUITheme() === 'dark';
   const [contourAssignmentId, setContourAssignmentId] = useState<string | null>(null);
+  const ContourDialog = useLoadedComponent(contourAssignmentId !== null, loadContourDialog, () => setContourAssignmentId(null));
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const detailsIdBase = useId();
   const costResourceIds = useMemo(() => new Set(resources.filter(isCostResource).map(r => r.id)), [resources]);
@@ -354,7 +357,7 @@ export function TaskAssignmentsSection({ taskId }: { taskId: string }) {
           )}
         </>
       )}
-      {contourAssignmentId && (
+      {contourAssignmentId && ContourDialog && (
         <ContourDialog assignmentId={contourAssignmentId} onClose={() => setContourAssignmentId(null)} />
       )}
     </>

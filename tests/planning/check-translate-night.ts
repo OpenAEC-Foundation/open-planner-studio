@@ -1,11 +1,3 @@
-/**
- * Vertaalstraat — de nachtvertaling (scripts/translate/night.ts, plan docs/superpowers/plans/2026-11-17-nachtvertalingen.md).
- *
- * Bewaakt: welke nl-eenheden "af" zijn (48 uur ongewijzigd op first-parent main, ook heen en terug telt als
- * veranderd; niet van een feature flag), dat de echte FEATURE_FLAGS.texts naar bestaande nl wijzen, dat
- * night-guard elke tussenliggende commit op een beschermd pad ziet (ook A → B → A), `prepare ui --open`
- * met `--only` als doorsnede, en het bundelen van pakketten. Git draait op een tijdelijke repo.
- */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

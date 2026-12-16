@@ -51,7 +51,8 @@
     "categoriesMore_one": "… и еще {{count}} категория",
     "categoriesMore_few": "… и еще {{count}} категории",
     "categoriesMore_many": "… и еще {{count}} категорий",
-    "categoriesMore_other": "… и еще {{count}} категории"
+    "categoriesMore_other": "… и еще {{count}} категории",
+    "wbsLevel": "Уровень СДР {{level}}"
   },
   "tableHeaders": {
     "wbs": "СДР",
@@ -79,6 +80,7 @@
   },
   "variance": {
     "title": "Отчет об отклонениях",
+    "withBaseline": "Отчет об отклонениях — {{name}}",
     "baselineStart": "Начало базового плана",
     "baselineFinish": "Окончание базового плана",
     "currentStart": "Текущее начало",
@@ -92,6 +94,10 @@
     "status_new": "Новая",
     "status_dropped": "Удалена",
     "noBaseline": "Нет активного базового плана — сохраните базовый план или сделайте один из них активным.",
+    "projectEndDelta_one": "Окончание проекта: {{delta}} рабочий день",
+    "projectEndDelta_few": "Окончание проекта: {{delta}} рабочих дня",
+    "projectEndDelta_many": "Окончание проекта: {{delta}} рабочих дней",
+    "projectEndDelta_other": "Окончание проекта: {{delta}} рабочего дня",
     "total": "Задачи",
     "lateCount": "Позже",
     "earlyCount": "Раньше"
@@ -385,7 +391,10 @@
       "elements": "Элементы СДР",
       "activitiesLabel": "Задачи",
       "levelSubtitle": "До уровня {{level}} включительно",
-      "empty": "Элементов СДР нет."
+      "empty": "Элементов СДР нет.",
+      "plannedCost": "Плановые затраты",
+      "incompleteCost": "* Не указана стандартная ставка или сумма. Учтены только известные затраты.",
+      "unavailableHours": "† Часы назначений не удалось рассчитать. Учтены только известные затраты."
     },
     "progressCurve": {
       "title": "Кривая хода выполнения",
@@ -665,13 +674,28 @@
       "gridPages_other": "{{count}} страницы: {{cols}} рядом, {{rows}} друг под другом"
     },
     "headerFooter": {
-      "company": "Название компании в верхнем колонтитуле",
+      "company": "Компания",
       "author": "Автор (из проекта)",
       "repeat": "На каждой странице",
       "summaryEvery": "Верхний и нижний колонтитулы на каждой странице",
       "summaryHeaderOnly": "Верхний колонтитул на каждой странице, нижний один раз",
       "summaryFooterOnly": "Нижний колонтитул на каждой странице, верхний один раз",
-      "summaryOnce": "Верхний и нижний колонтитулы один раз"
+      "summaryOnce": "Верхний и нижний колонтитулы один раз",
+      "contact": "Контактные данные",
+      "logo": "Логотип",
+      "logoPosition": "Положение логотипа",
+      "logoPositions": {
+        "left": "Слева",
+        "right": "Справа"
+      },
+      "logoSize": "Размер логотипа",
+      "logoSizes": {
+        "small": "Маленький",
+        "medium": "Средний",
+        "large": "Большой"
+      },
+      "houseStyleHint": "Компания, логотип и контактные данные берутся из проекта.",
+      "editHouseStyle": "Изменить фирменный стиль"
     },
     "export": {
       "button": "Экспортировать PDF",

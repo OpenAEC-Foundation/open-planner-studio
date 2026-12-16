@@ -174,7 +174,7 @@ const dayTask = (start: string, finish: string, days: number, gaps?: TaskSplitGa
   same('stukken van de probe (dagslots)', taskSplitSegments(probe, eightToFour, true)?.map(s => [F(s.start), F(s.end)]), [
     ['2026-06-01T08:00', '2026-06-01T10:00'], ['2026-06-01T11:00', '2026-06-01T13:00'], ['2026-06-01T14:00', '2026-06-02T10:00'],
   ]);
-  same('paneel Onderbrekingen: van–tot na elke pauze, B4 (knownbug 244)', splitPieceRanges(probe, eightToFour, true), [
+  same('paneel Onderbrekingen: van–tot na elke pauze, B4', splitPieceRanges(probe, eightToFour, true), [
     { from: '2026-06-01T11:00', to: '2026-06-01T13:00' }, { from: '2026-06-01T14:00', to: '2026-06-02T10:00' },
   ]);
   const friday = dayTask('2026-06-04T07:00', '2026-06-09T16:00', 3, [{ afterMinutes: 480, gapMinutes: 480, source: 'user' }]);

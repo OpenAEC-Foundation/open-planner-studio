@@ -51,7 +51,8 @@
     "categoriesMore_one": "… a ešte {{count}} kategória",
     "categoriesMore_few": "… a ešte {{count}} kategórie",
     "categoriesMore_many": "… a ešte {{count}} kategórie",
-    "categoriesMore_other": "… a ešte {{count}} kategórií"
+    "categoriesMore_other": "… a ešte {{count}} kategórií",
+    "wbsLevel": "Úroveň WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -79,6 +80,7 @@
   },
   "variance": {
     "title": "Zostava odchýlok",
+    "withBaseline": "Zostava odchýlok — {{name}}",
     "baselineStart": "Pôvodný plán: začiatok",
     "baselineFinish": "Pôvodný plán: dokončenie",
     "currentStart": "Skutočný začiatok",
@@ -92,6 +94,10 @@
     "status_new": "Nová",
     "status_dropped": "Vypustená",
     "noBaseline": "Žiadny aktívny pôvodný plán — uložte pôvodný plán alebo nastavte jeden ako aktívny.",
+    "projectEndDelta_one": "Dokončenie projektu: {{delta}} pracovný deň",
+    "projectEndDelta_few": "Dokončenie projektu: {{delta}} pracovné dni",
+    "projectEndDelta_many": "Dokončenie projektu: {{delta}} pracovného dňa",
+    "projectEndDelta_other": "Dokončenie projektu: {{delta}} pracovných dní",
     "total": "Úlohy",
     "lateCount": "Neskoro",
     "earlyCount": "Skôr"
@@ -385,7 +391,10 @@
       "elements": "Prvky WBS",
       "activitiesLabel": "Úlohy",
       "levelSubtitle": "Až po úroveň {{level}}",
-      "empty": "Žiadne prvky WBS."
+      "empty": "Žiadne prvky WBS.",
+      "plannedCost": "Plánované náklady",
+      "incompleteCost": "* Chýba štandardná sadzba alebo suma. Zahrnuté sú iba známe náklady.",
+      "unavailableHours": "† Hodiny priradenia sa nedali vypočítať. Zahrnuté sú iba známe náklady."
     },
     "progressCurve": {
       "title": "Krivka postupu",
@@ -665,13 +674,28 @@
       "gridPages_other": "{{count}} strán: {{cols}} vedľa seba, {{rows}} pod sebou"
     },
     "headerFooter": {
-      "company": "Názov firmy v hlavičke",
+      "company": "Firma",
       "author": "Autor (z projektu)",
       "repeat": "Na každej strane",
       "summaryEvery": "Hlavička a päta na každej strane",
       "summaryHeaderOnly": "Hlavička na každej strane, päta raz",
       "summaryFooterOnly": "Päta na každej strane, hlavička raz",
-      "summaryOnce": "Hlavička a päta raz"
+      "summaryOnce": "Hlavička a päta raz",
+      "contact": "Kontaktné údaje",
+      "logo": "Logo",
+      "logoPosition": "Poloha loga",
+      "logoPositions": {
+        "left": "Vľavo",
+        "right": "Vpravo"
+      },
+      "logoSize": "Veľkosť loga",
+      "logoSizes": {
+        "small": "Malé",
+        "medium": "Stredné",
+        "large": "Veľké"
+      },
+      "houseStyleHint": "Spoločnosť, logo a kontaktné údaje sa prevezmú z projektu.",
+      "editHouseStyle": "Upraviť firemný štýl"
     },
     "export": {
       "button": "Exportovať PDF",

@@ -2693,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "open-planner-studio"
-version = "2026.50.0"
+version = "2026.50.1"
 dependencies = [
  "glob",
  "gtk",

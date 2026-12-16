@@ -1,21 +1,3 @@
-// De twee fysieke kalenderwandelingen rekenen in hele milliseconden (review #591 r7; was knownbug 385 en 388).
-//
-// `CalendarEngine.addWorkMinutes` en `subtractWorkMinutes` rekenden met kommagetalminuten. Bij een bandgrens
-// bleef dan soms een rest van ~10⁻¹³ min of een deel van een ms over, en de terugwandeling koos het vorige
-// werkeinde. Sinds F5b komen zulke breuken gewoon binnen (XER 8,72 u = 523,2 min, `.mpp`-tienden), en
-// veranderden speling, kritiek pad en ALAP.
-//
-// Wat deze check vastlegt:
-//  (a) de spiegel `subtractWorkMinutes(addWorkMinutes(t, m), m) === t` vanaf ma 08:00, op de milliseconde, voor
-//      tienden 0,1–5000 min, uren met twee decimalen 0,01–83 u, hele minuten 1–5000 en drie breuken die geen
-//      heel aantal ms zijn; op een kalender ma–vr 08:00–16:00 en op een kalender met pauze (08–12, 13–17);
-//  (b) de reproductie uit review r7 via de echte openroute (XER → store → Bereken): A 8 u op 24/7 FS B op
-//      ma–vr 08:00–16:00, B 8,72 u of 8,57 u (controle 10,64 u). A krijgt LS di 00:00, LF di 08:00, 960 min
-//      speling en is niet kritisch; B LS blijft di 08:00. Onder P6, OPS en MS Project;
-//  (c) dezelfde invoer met A op ALAP: A staat di 00:00–08:00, met speling 0 (niet negatief), onder elk profiel;
-//  (d) een `.mpp` met B = 512,2 min (een tiende): B LS is gelijk aan B ES (B is kritisch, zonder speling).
-//
-// Draait via run.sh (esbuild-bundel, ook in de tijdzone-matrix). Alleen de exitcode telt.
 import './domStub';
 import { installDOMParser } from './xmldom-shim';
 import { addElapsedMinutes, subtractElapsedMinutes } from '@/engine/scheduler/duration';
@@ -234,7 +216,6 @@ for (const tenths of [5120, 5122]) {
     [b?.time.durationMinutes, b?.time.lateStart, b?.time.totalFloatMinutes], [tenths / 10, b?.time.earlyStart, 0]);
 }
 
-// (e) Knownbug 389: klokduur en kloklag gebruiken dezelfde hele-ms-spiegel, ook rond middernacht.
 for (const anchor of ['2026-06-01T00:00:00Z', '2026-06-01T08:00:00Z']) {
   const start = new Date(anchor);
   for (const minutes of [1920 / 7, 1600.00002, 2407.40742, 240.00048, 512.2, 0.5 / 60_000, -0.5 / 60_000, -240.00048, 0]) {

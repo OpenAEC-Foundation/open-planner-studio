@@ -47,7 +47,8 @@
     "completion": "Valmis",
     "relationStyle": "Ohjaava riippuvuus / ei-ohjaava",
     "categoriesMore_one": "… ja {{count}} luokka lisää",
-    "categoriesMore_other": "… ja {{count}} luokkaa lisää"
+    "categoriesMore_other": "… ja {{count}} luokkaa lisää",
+    "wbsLevel": "WBS-taso {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -75,6 +76,7 @@
   },
   "variance": {
     "title": "Eroraportti",
+    "withBaseline": "Eroraportti — {{name}}",
     "baselineStart": "Perustason alku",
     "baselineFinish": "Perustason loppu",
     "currentStart": "Nykyinen alku",
@@ -88,6 +90,8 @@
     "status_new": "Uusi",
     "status_dropped": "Poistunut",
     "noBaseline": "Ei aktiivista perustasoa — tallenna perustaso tai aseta yksi aktiiviseksi.",
+    "projectEndDelta_one": "Projektin päättymispäivä: {{delta}} työpäivä",
+    "projectEndDelta_other": "Projektin päättymispäivä: {{delta}} työpäivää",
     "total": "Tehtävät",
     "lateCount": "Myöhässä",
     "earlyCount": "Etuajassa"
@@ -381,7 +385,10 @@
       "elements": "WBS-elementit",
       "activitiesLabel": "Tehtävät",
       "levelSubtitle": "Enintään taso {{level}}",
-      "empty": "Ei WBS-elementtejä."
+      "empty": "Ei WBS-elementtejä.",
+      "plannedCost": "Suunniteltu kustannus",
+      "incompleteCost": "* Normaalihinta tai summa puuttuu. Mukana ovat vain tunnetut kustannukset.",
+      "unavailableHours": "† Resurssikohdistusten tunteja ei voitu laskea. Mukana ovat vain tunnetut kustannukset."
     },
     "progressCurve": {
       "title": "Edistymiskäyrä",
@@ -619,13 +626,28 @@
       "gridPages_other": "{{count}} sivua: {{cols}} vierekkäin, {{rows}} allekkain"
     },
     "headerFooter": {
-      "company": "Yrityksen nimi ylätunnisteessa",
+      "company": "Yritys",
       "author": "Tekijä (projektista)",
       "repeat": "Joka sivulla",
       "summaryEvery": "Ylätunniste ja alatunniste joka sivulla",
       "summaryHeaderOnly": "Ylätunniste joka sivulla, alatunniste kerran",
       "summaryFooterOnly": "Alatunniste joka sivulla, ylätunniste kerran",
-      "summaryOnce": "Ylätunniste ja alatunniste kerran"
+      "summaryOnce": "Ylätunniste ja alatunniste kerran",
+      "contact": "Yhteystiedot",
+      "logo": "Logo",
+      "logoPosition": "Logon sijainti",
+      "logoPositions": {
+        "left": "Vasemmalla",
+        "right": "Oikealla"
+      },
+      "logoSize": "Logon koko",
+      "logoSizes": {
+        "small": "Pieni",
+        "medium": "Keskikoko",
+        "large": "Suuri"
+      },
+      "houseStyleHint": "Yritys, logo ja yhteystiedot tulevat projektista.",
+      "editHouseStyle": "Muokkaa yritysilmettä"
     },
     "export": {
       "button": "Vie PDF",
