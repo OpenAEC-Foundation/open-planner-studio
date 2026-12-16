@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { setNoneLabelValue, setResourceTypeLabelsValue } from '@/utils/noneLabel';
+import { useTaskTypeSort } from '@/i18n/taskTypes';
+import { setNoneLabelValue, setResourceTypeLabelsValue, setTaskTypeSort } from '@/utils/noneLabel';
 import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolvedUITheme';
 import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
@@ -286,6 +287,7 @@ function AppContent() {
 
   // "(geen)"-bandlabel voor de gedeelde viewRows-pijplijn: de vertaalde
   // string wordt vanuit deze consument doorgegeven — de engine/store blijft i18n-vrij.
+  const taskTypeSort = useTaskTypeSort();
   const noneLabel = t('structure.none', { ns: 'task' });
   // Idem voor de bandkoppen bij groeperen op resourcetype — dezelfde sleutels als het
   // resourcepaneel en het rapport Resourcediagram.
@@ -296,9 +298,10 @@ function AppContent() {
   }), [t]);
   useEffect(() => {
     setNoneLabelValue(noneLabel);
+    setTaskTypeSort(taskTypeSort);
     setResourceTypeLabelsValue(resourceTypeLabels);
     useAppStore.getState().recomputeViewRows();
-  }, [noneLabel, resourceTypeLabels]);
+  }, [noneLabel, resourceTypeLabels, taskTypeSort]);
 
   // Systeemkleurschema volgen (thema 'Systeem'): één abonnement voor de hele app.
   useSystemColorSchemeSync();

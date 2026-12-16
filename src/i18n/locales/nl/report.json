@@ -505,6 +505,7 @@
       "summaryLayout_other": "{{layout}} ({{count}} rijen)",
       "layoutHint": "Een layout bepaalt alleen de rijen\nHet filter, de groepering en de sortering van de layout gelden meteen.\nAndere kolommen of balkopties van de layout neem je over met een knop.\nJe Gantt-diagram verandert niet.",
       "layoutHintLabel": "Wat verandert een layout?",
+      "layoutMissingCategory": "Het layoutfilter verwijst naar ontbrekende werkcategorieën ({{ids}}). Pas het filter aan in Layouts beheren.",
       "layoutMissingField_one": "Het filter van deze layout gebruikt een veld dat niet in dit project staat. Geen taak heeft daar een waarde, dus het rapport kan te weinig of te veel taken tonen. Pas het filter aan in Layouts beheren.",
       "layoutMissingField_other": "Het filter van deze layout gebruikt {{count}} velden die niet in dit project staan. Geen taak heeft daar een waarde, dus het rapport kan te weinig of te veel taken tonen. Pas het filter aan in Layouts beheren.",
       "layoutOwnColumns": "Deze layout heeft andere kolommen dan het rapport.",
