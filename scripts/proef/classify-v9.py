@@ -189,19 +189,27 @@ D |= {i for i in ents if ty[i] == 'IFCRELSEQUENCE' and r1(i, 4) in D and r1(i, 5
 cf_names, ac_types = set(), {}
 def strs(a): return re.findall(r"'((?:[^']|'')*)'", a)
 import json
-sm_ac, sm_cf = None, None  # v8: OPS_StructureMeta is de autoritaire bron (ifcReader.ts:2202-2215)
+sm_ac, sm_cf = None, None
+def written_name(definition, key, names):
+    group = names.get(key)
+    written = group.get(definition.get('id')) if isinstance(group, dict) else None
+    return written if isinstance(written, str) and written else definition.get('name')
 for i in ents:
     if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_StructureMeta' and chosen.get('OPS_StructureMeta') == i:
-        for x in refs[i]:
+        names = {}
+        for x in sorted(refs[i], key=lambda x: pname(x) != 'propertyNames'):
             if ty.get(x) != 'IFCPROPERTYSINGLEVALUE': continue
             m = re.search(r"IFCTEXT\('((?:[^']|'')*)'\)", ents[x][1])
             if not m: continue
             try: meta = json.loads(m.group(1).replace("''", "'").replace('\\\\', '\\'))
             except Exception: continue
             if not isinstance(meta, dict): continue
+            if pname(x) == 'propertyNames':
+                names = meta
+                continue
             if isinstance(meta.get('activityCodeTypes'), list):
-                sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
-            if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
+                sm_ac = {written_name(t, 'activityCodeTypes', names): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
+            if isinstance(meta.get('customFieldDefs'), list): sm_cf = {written_name(d, 'customFieldDefs', names) for d in meta['customFieldDefs']}
 for i in ents:
     if ty[i] != 'IFCPROPERTYSETTEMPLATE': continue
     for x in rl(i, 6):

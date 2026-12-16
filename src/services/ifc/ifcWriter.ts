@@ -28,7 +28,7 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodeWrittenNames, customFieldWrittenNames, writtenNamesRecord, type KeptStructureMembers, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
@@ -240,6 +240,7 @@ export interface WriterMergeIds {
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
   readonly keptAddresses?: ReadonlySet<OrganizationAddressKind>;
+  readonly keptStructureMembers?: KeptStructureMembers;
 }
 
 export interface SourceTaskTime {
@@ -1446,14 +1447,23 @@ function writeStructure(
   const metaArgs = structureMetaArgs(activityCodeTypes, customFieldDefs);
   if (metaArgs === null) return;
 
+  const fieldNames = customFieldWrittenNames(customFieldDefs, tasks, ctx.merge?.keptStructureMembers);
+  const codeNames = activityCodeWrittenNames(activityCodeTypes, ctx.merge?.keptStructureMembers);
   const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
+  const record = (fieldNames || codeNames) && writtenNamesRecord({
+    customFieldDefs: fieldNames && { defs: customFieldDefs, names: fieldNames },
+    activityCodeTypes: codeNames && { defs: activityCodeTypes, names: codeNames },
+  });
+  const namesRef = record ? `,#${addLine(ctx, '_ps_structnames',
+    `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.propertyNames)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(record)))}),$)`)}` : '';
   const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}))`);
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}${namesRef}))`);
   relDefines(OWNER_PSET_KEYS.StructureMeta.rel, projRef, metaSetId);
 
   const templateIds: number[] = [];
-  if (customFieldDefs.length > 0) {
-    const fieldTmplRefs = customFieldDefs.map(def => {
+  const writtenDefs = fieldNames ? customFieldDefs.map((def, i) => ({ ...def, name: fieldNames[i] })) : customFieldDefs;
+  if (writtenDefs.length > 0) {
+    const fieldTmplRefs = writtenDefs.map(def => {
       const id = addLine(ctx, `_cft_${def.id}`,
         `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'cft_' + def.id))},#${ownerHistId},${ifcStr(def.name)},$,.P_SINGLEVALUE.,${ifcStr(FIELD_MEASURE[def.type])},$,$,$,$,$,$)`);
       return `#${id}`;
@@ -1461,8 +1471,9 @@ function writeStructure(
     templateIds.push(addLine(ctx, '_psett_fields',
       `IFCPROPERTYSETTEMPLATE(${ifcStr(guidOf(ctx, 'psett_fields'))},#${ownerHistId},${ifcStr(PSET.CustomFields)},$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(${fieldTmplRefs.join(',')}))`));
   }
-  if (activityCodeTypes.length > 0) {
-    const codeTmplRefs = activityCodeTypes.map(t => {
+  const writtenTypes = codeNames ? activityCodeTypes.map((type, i) => ({ ...type, name: codeNames[i] })) : activityCodeTypes;
+  if (writtenTypes.length > 0) {
+    const codeTmplRefs = writtenTypes.map(t => {
       const labels = t.values.map(v => `IFCLABEL(${ifcRequiredStr(v.code)})`).join(',');
       const enumRef = t.values.length > 0
         ? `#${addLine(ctx, `_acte_${t.id}`, `IFCPROPERTYENUMERATION(${ifcRequiredStr(t.name)},(${labels}),$)`)}`
@@ -1479,8 +1490,8 @@ function writeStructure(
       `IFCRELDECLARES(${ifcStr(guidOf(ctx, 'decl_templates'))},#${ownerHistId},$,$,${projRef},(${templateIds.map(i => `#${i}`).join(',')}))`);
   }
 
-  const typeById = new Map(activityCodeTypes.map(t => [t.id, t]));
-  const defById = new Map(customFieldDefs.map(d => [d.id, d]));
+  const typeById = new Map(writtenTypes.map(t => [t.id, t]));
+  const defById = new Map(writtenDefs.map(d => [d.id, d]));
   for (const task of tasks) {
     const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => defById.has(defId));
     if (fieldEntries.length > 0) {
