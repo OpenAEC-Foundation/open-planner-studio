@@ -2045,7 +2045,8 @@ function ownOutputProblem(bytes: Uint8Array, out: StepIndex, outCls: Classificat
     : { ...view, lines: [...view.lines].map(line => adopted.get(line.id) ?? line), line: (id: number) => adopted.get(id) ?? view.line(id) };
   const ids = mergeIdPlan(out, outCls, own.stepIds, parsed.calendar.id, bytes);
   const domainGuids = withOrphanRowGuids(input, own.sourceRowGuid).ifcGlobalIds ?? {};
-  const reread = withOrphanRowGuids(parsed, id => domainGuids[ifcObjectSeed('task', id)]);
+  const reread = withOrphanRowGuids({ ...parsed, minuteModelPending: input.minuteModelPending },
+    id => domainGuids[ifcObjectSeed('task', id)]);
   const formPlan = sourceFormPlan(ids.plan, parsed, parsed, out, own.stepIds);
   const rewrite = writeIfcMergeLines(reread, { ...formPlan, rawOrphanTaskGuids: own.rawOrphanTaskGuids }, own.writtenAt);
   const carried = carriedPinnedRels(rewrite.idMap, ids.pinnedPsets);

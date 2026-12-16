@@ -12,6 +12,7 @@ import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { documentContentOf } from '@/state/documentSaveState';
 import { computeIfcOutputHere, prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { loadStore, openInStore } from './ifcAppRoute';
+import { makeBands } from '@/utils/effectiveWorkTime';
 import { ROOT } from './ifcBonsaiPin';
 import { canon, doubleMemberships, mergeProblems, openForeign, sameBytes, settle, shownAfterOpen } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
@@ -334,11 +335,25 @@ async function main(): Promise<void> {
 
   {
     const store = await opened(SOURCES['bonsai-4d.ifc']);
+    const state = store.getState;
+    const finish = () => task(state(), 'Wand A bouwen').time.earlyFinish;
+    eq('ontbrekende werktijden laten de einddatum uit de bron staan', [state().cpmResult?.errorInfo, finish()],
+      [{ code: 'calendarWithoutWorkTime', taskName: 'Wand A bouwen', calendarName: 'Werkweek' }, '2026-02-06T17:00']);
     ownCalendar(store.getState(), 'Wand A bouwen');
+    eq('F5 noemt de eigen kalender van de taak', [state().cpmResult?.errorInfo?.calendarName, finish()],
+      ['Eigen kalender', '2026-02-06T17:00']);
     const outcome = await savedStep('bonsai-4d.ifc: Wand A bouwen een eigen kalender en doorrekenen', store);
-    eq('de weigering heeft nog dezelfde redenen', outcome.all, ['bronvorm-leest-anders #undefined: 2 veld(en) in de vorm van de bron lezen na openen anders: '
-      + 'taak task-ifc-22icVZXFsEZ1Ius5rjnii6, time.earlyFinish: "2026-02-06T17:00" na herlezen in plaats van "2026-02-02T09:00"; '
-      + 'taak task-ifc-22icVZXFsEZ1Ius5rjnii6, time.lateFinish: "2026-02-06T17:00" na herlezen in plaats van "2026-02-02T09:00"']);
+    eq('de kalenderkeuze kan al worden opgeslagen', outcome.written, true);
+    const hours = { workStartHour: 9, workEndHour: 17, hoursPerDay: 8, workTime: makeBands([1, 2, 3, 4, 5], [{ start: 540, end: 1020 }]) };
+    state().updateCalendar(task(state(), 'Wand A bouwen').calendarId!, hours);
+    state().runCPM();
+    eq('de opvolger heeft nog geen werktijden', state().cpmResult?.errorInfo?.taskName, 'Wand B bouwen');
+    state().setCalendar({ ...state().calendar, ...hours });
+    state().runCPM();
+    eq('vijf werkdagen tot vrijdag, de opvolger begint maandag',
+      [state().cpmResult?.error, finish(), task(state(), 'Wand B bouwen').time.earlyStart],
+      [undefined, '2026-02-06T17:00', '2026-02-09T09:00']);
+    eq('de planning met werktijden leest hetzelfde terug', (await savedStep('bonsai-4d.ifc met werktijden', store)).written, true);
   }
 
   {
@@ -352,7 +367,7 @@ async function main(): Promise<void> {
     eq(`${at}: de tweede opslag schrijft`, [second.written, second.changes], [true, []]);
     store.getState().moveTaskTo(task(store.getState(), 'Wand A bouwen').id, { parentId: null, childIndex: 0 }, PHASES);
     const third = await savedStep(`${at}: Wand A bouwen bovenaan als wortel-taak, opslaan`, store);
-    eq(`${at}: de derde opslag weigert nog om dezelfde redenen`, third.all, ['planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: "hours" → "days"']);
+    eq(`${at}: de derde opslag bewaart de duur van de taak zonder kinderen`, third.written, true);
   }
 
   async function refusesOutput(label: string, source: string, act: (s: State) => void,
