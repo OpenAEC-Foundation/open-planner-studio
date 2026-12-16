@@ -692,7 +692,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
       if (route) await route.markTrace(page, 'ops:reload');
       const heapPhases = (process.env.OPS_MEET_HEAP_PROFILE ?? '').split(',');
       const heapFile = phase => `${process.env.OPS_MEET_CPU_PROFILE_DIR ?? '.'}/${process.env.OPS_MEET_SCENARIO ?? 'x'}-${dataset.tasks}-${phase}-${Date.now()}.heapprofile`;
-      const heapCdp = heapPhases.includes('recoveryOffer') || heapPhases.includes('recoveryRestore') ? await page.context().newCDPSession(page) : null;
+      const heapCdp = heapPhases.some(p => ['recoveryOffer', 'recoveryRestore', 'liveBeforeClick'].includes(p)) ? await page.context().newCDPSession(page) : null;
       const heapSample = async gc => {
         await heapCdp.send('HeapProfiler.enable');
         if (gc) await heapCdp.send('HeapProfiler.collectGarbage');
