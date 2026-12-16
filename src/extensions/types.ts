@@ -70,7 +70,9 @@ export interface ReadyExtension {
 }
 
 export interface ReadyStoredExtension {
+  fallback?: unknown;
   installationId?: string;
+  catalogInstalled?: boolean;
   id: string;
   manifest: ExtensionManifest;
   mainCode: string;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { loadWelcomeSeen, localStorageAvailable, welcomeSeenAtStartup } from '@/utils/settingsStore';
 import { loadAllExtensions } from '@/extensions';
+import { updateInstalledExtensions } from '@/extensions/extensionService';
 import { EXTENSIONS_ENABLED } from '@/utils/buildFlags';
 import type { RecoveryState } from './useRecoveryRestore';
 import { bootstrapTaskGridPreferences } from '@/state/taskGridBootstrap';
@@ -16,6 +17,7 @@ const logWelcomeCheck = (outcome: string) => appLog.emit('event', 'welkomst', `w
 
 export function useSettingsBootstrap(recoveryResolved: boolean, recovery: RecoveryState | null): void {
   const setUI = useAppStore(s => s.setUI);
+  const extensionsStarted = useRef(false);
   const taskGridChecked = useRef(false);
   const reloadLateTaskGrid = useCallback(async (keys: ReadonlySet<string>) => {
     if (!taskGridChecked.current || !keys.has('ops-taskGridPreferences')) return;
@@ -29,8 +31,9 @@ export function useSettingsBootstrap(recoveryResolved: boolean, recovery: Recove
 
   useEffect(() => {
     if (!welcomeSeenAtStartup() && skipWelcomeReason() === null) setUI({ welcomePending: true });
-    if (EXTENSIONS_ENABLED) {
-      void loadAllExtensions().catch(error => {
+    if (EXTENSIONS_ENABLED && !extensionsStarted.current) {
+      extensionsStarted.current = true;
+      void loadAllExtensions().then(() => updateInstalledExtensions()).catch(error => {
         console.error('Extensies laden mislukt:', error);
       });
     }

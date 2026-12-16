@@ -21,7 +21,7 @@ Think carefully before you install one. An extension is program code that runs w
 
 After installation the extension is enabled straight away. On the card in *Browse* it now says *Installed*. What the extension adds, you see in the app itself: a new button in the ribbon, or an import format in *File › Import*. Some extensions also show a message. You recognize it by the prefix *Extension* followed by the name of the extension.
 
-**Tutorials.** The tutorials are an extension. If you see the button *Install tutorials* under *Tutorials* in *Help*, it opens *File › Extensions* on *Browse*. The question after the first tour also installs this extension. Both routes show the same permission question; you can decline it. If the tutorials are already on your computer, the question does not install them again: another version is never put over yours. Only if the catalog has a newer version and yours does not start does the question update them, as described under *Update an extension* below.
+**Tutorials.** The tutorials are an extension. If you see the button *Install tutorials* under *Tutorials* in *Help*, it opens *File › Extensions* on *Browse*. The question after the first tour also installs this extension. Both routes show the same permission question; you can decline it. After installation the app checks for updates at startup as described under *Update an extension*.
 
 ### Install an extension from a file
 
@@ -39,7 +39,11 @@ Additional technical details are in the debug terminal. Turn it on with *Setting
 
 ### Update an extension
 
-An extension from the catalog gets new versions. The app compares the version you have with the one in the catalog. The app fetches the catalog when you open *File › Extensions* while an extension is installed, and when you choose the tab *Browse*; after that at most once every half hour. The app does not look for updates at startup, and it never installs anything without your click.
+At startup, the app checks for extension updates in the background. It automatically updates official catalog extensions such as Tutorials when the new version is compatible and the download matches the catalog checksum. The app asks for permission before granting any additional access. If a tutorial is running, the app leaves it in place and tries again at the next startup.
+
+Extensions you install from ZIP or JS files do not receive automatic updates. Older app versions did not record the installation source. The app recognizes those official packages by their contents, so an unchanged copy also receives updates.
+
+You can also start an update yourself, for example when the catalog lists no checksum.
 
 1. Choose *File › Extensions*. If there is a newer version, the tab *Installed* shows a number: how many extensions you can update.
 2. The card of the extension says *Version 1.2.2 is available* with the button *Update*. The same button is on the card in *Browse*, with *Installed: v1.2.1* below it.

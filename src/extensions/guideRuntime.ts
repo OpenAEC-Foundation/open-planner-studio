@@ -123,10 +123,24 @@ function enterStep(guide: ActiveGuide, stepIndex: number): void {
   runCheck(guide);
 }
 
+const unloadingExtensions = new Set<string>();
+
+export async function duringGuideUnload(id: string, unload: () => Promise<void>): Promise<void> {
+  unloadingExtensions.add(id);
+  try {
+    await unload();
+  } finally {
+    unloadingExtensions.delete(id);
+  }
+}
+
 export function startGuideSession(
   binding: GuideBinding,
   guide: { id: string; title: ExtHelpText; steps: readonly ExtGuideStep[] },
 ): void {
+  if (unloadingExtensions.has(binding.extensionId)) {
+    throw new Error(`Extensie "${binding.extensionId}" wordt bijgewerkt. Probeer het opnieuw.`);
+  }
   if (active && active.binding.extensionId !== binding.extensionId) {
     throw new Error(
       `Extensie "${binding.extensionId}": er loopt al een begeleiding van extensie "${active.binding.extensionId}"`,
