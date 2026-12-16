@@ -503,13 +503,22 @@ for (const [format, result] of richResults) {
     expect('IFC blijft buiten de lossy-funnel', result.ok && categoriesOf(result).length === 0);
   } else {
     expectCategories(`${format} meldt alleen werkelijk aanwezige retained/live categorieën in de return-envelope`,
-      format, result, sharedRich);
+      format, result, format === 'p6' ? sharedRich : sharedRich.filter(category => category !== 'udfs'));
   }
 }
 
 expect('succes-warnings blijven onderdeel van de bestaande exportAs-return-envelope',
   richResults.filter(([format]) => format !== 'ifc').every(([, result]) =>
     result.ok && 'warnings' in result && Array.isArray(result.warnings) && result.warnings.length === 1));
+
+resetProject('Los getal blijft verlies');
+const priced = store().addTask({ name: 'Prijs' });
+const priceField = store().addCustomField('Offerte', 'number');
+store().setTaskCustomField(priced, priceField, 55);
+for (const format of ['csv', 'mspdi'] as const) {
+  const outcome = await store().exportAs(format);
+  expect(`${format} waarschuwt voor een niet-ondersteund getalveld`, outcome.ok && categoriesOf(outcome).includes('udfs'));
+}
 
 function installRelationFixture(name: string, relation: { lagPercent?: number; lagUnit?: 'ELAPSEDTIME' }) {
   resetProject(name);

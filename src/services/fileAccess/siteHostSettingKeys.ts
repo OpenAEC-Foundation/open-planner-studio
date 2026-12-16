@@ -71,6 +71,7 @@ export const HOST_EXCLUDED_KEYS: readonly string[] = [
   'ops-mcpToken',
   'ops-downloadStats',
   'ops-autoSaveEnableCount',
+  'ops-weeklyMappings',
 ];
 
 export const HOST_EXCLUDED_PREFIXES: readonly string[] = [

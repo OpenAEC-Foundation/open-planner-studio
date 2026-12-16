@@ -471,7 +471,9 @@
     "ifcRepairedTaskGlobalId": "Task ‘{{task}}’ received a new GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Task ‘{{task}}’ now belongs only to ‘{{parent}}’.",
     "ifcMissingReference": "Missing IFC reference: {{reference}}.",
-    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed."
+    "externalOpenSourceUnread": "The open file {{file}} could not be read. Its anchors were not refreshed.",
+    "importedTextFields": "Imported as text fields — {{names}}",
+    "mspdiTextLimit": "MS Project XML has room for {{limit}} custom text fields. These fields were omitted — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Circular dependency between tasks: {{path}}",
@@ -2042,7 +2044,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "The app took over tasks with their structure, plus relationships, constraints, calendars, resources, assignments, progress, the status date and baseline 0.",
-        "limited": "Notes, activity codes and custom fields are not included. The project calculates with the Open Planner Studio profile, not as Microsoft Project.",
+        "limited": "The app reads custom text fields. Other custom fields, activity codes and notes are omitted. The project uses the Open Planner Studio calculation profile.",
         "save": "Save writes a new IFC file: your XML file does not change. You can write back with Export › MS Project XML."
       },
       "p6xml": {
@@ -2053,7 +2055,7 @@
       },
       "csv": {
         "name": "CSV file",
-        "kept": "The app read one task per row: name, WBS code, duration, dates, predecessors and progress.",
+        "kept": "The app read one task per row with its name, WBS code, duration, dates, predecessors, progress and selected text fields.",
         "limited": "A CSV contains no resources, calendars, constraints, deadlines or baselines. The project is called CSV Import.",
         "save": "Save writes a new IFC file: your CSV does not change. You can write back with Export › CSV (semicolon-separated)."
       }
@@ -2246,5 +2248,55 @@
     "noLogo": "No logo",
     "noContact": "No contact details",
     "sameStyle": "This project already uses this house style."
+  },
+  "csvColumns": {
+    "title": "Open CSV",
+    "hint": "Which extra columns do you want to keep as text fields?",
+    "column": "Column",
+    "sample": "Example from the file",
+    "all": "Select all text columns",
+    "open": "Open",
+    "selection": "{{selected}} of {{total}} selected"
+  },
+  "weekly": {
+    "title": "Update schedule from a weekly list",
+    "intro": "Compare a CSV or Excel file (.xlsx) with this project. Choose which tasks, dates and text to apply.",
+    "key": "Key in the list",
+    "target": "Match to",
+    "choose": "Choose a column",
+    "hint": "Choose a unique, stable key such as Project number. Empty cells never clear values. New tasks need a name, start and finish.",
+    "field": "New text field “{{name}}”",
+    "skip": "Skip",
+    "mapping": "Map columns",
+    "conflict": "Use each target field only once.",
+    "compare": "Compare",
+    "order": "Date order",
+    "strict": "Unambiguous dates only",
+    "dmy": "Day, month, year",
+    "mdy": "Month, day, year",
+    "unreadable": "Check that this is a readable CSV or .xlsx file with unique column headings and data below them. The limit is 16 MB and 50,000 rows.",
+    "added": "New tasks",
+    "absent": "Absent this week · kept",
+    "dates": "Date shifts",
+    "text": "Changed text",
+    "blocked": "Skipped",
+    "missing": "Missing key",
+    "duplicate": "Duplicate key in list or project",
+    "invalid": "Invalid or ambiguous date. Choose the date order if needed.",
+    "incomplete": "Name, start or finish missing",
+    "protected": "Dates kept because of progress or the type of task.",
+    "range": "Check date order, working time and duration.",
+    "weeks": "{{shift}} wk",
+    "noChanges": "No changes to apply.",
+    "manual": "New and rescheduled tasks will be scheduled manually. The app recalculates the schedule, which can affect linked tasks and work hours. Links are kept.",
+    "wbsManual": "Adding tasks turns off automatic WBS numbering to preserve the keys.",
+    "selected": "Selected {{selected}} of {{total}}",
+    "backup": "Save full backup",
+    "failed": "No backup saved. The schedule has not been updated.",
+    "received": "I have checked that I received “{{name}}”.",
+    "saved": "Backup saved as “{{name}}”.",
+    "stale": "The schedule has changed. Compare again before applying changes.",
+    "more": "Show next 100",
+    "longKey": "WBS code longer than {{limit}} characters"
   }
 }
