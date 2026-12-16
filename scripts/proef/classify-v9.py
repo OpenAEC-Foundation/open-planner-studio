@@ -299,7 +299,7 @@ def own_value(psn, n, tok):
     if found == 'absent': return True
     if kind != 'json': return found == kind
     if found != 'text': return False
-    if psn == 'OPS_StructureMeta' and n == 'structure': return True
+    if psn == 'OPS_StructureMeta' and n in ('structure', 'propertyNames'): return True
     if '\\' in tok: return True
     m = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", tok, re.I)
     text = m.group(1).replace("''", "'") if m else ''

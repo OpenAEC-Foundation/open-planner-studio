@@ -227,7 +227,7 @@ export interface OwnValueSource {
 }
 
 export const OWN_JSON_SPLITS_PARTLY: ReadonlySet<string> = new Set([PROP.StructureMeta.structureUpdate]);
-export const OWN_JSON_CARRIED_WHOLE: ReadonlySet<string> = new Set([PROP.StructureMeta.structure]);
+export const OWN_JSON_CARRIED_WHOLE: ReadonlySet<string> = new Set([PROP.StructureMeta.structure, PROP.StructureMeta.propertyNames]);
 
 export function ownValue(
   psetName: string, name: string, source: OwnValueSource,
@@ -927,17 +927,22 @@ export function writtenNamesRecord(sets: { readonly [K in keyof WrittenNamesReco
   return Object.keys(record).length > 0 ? record : undefined;
 }
 
-export function parseWrittenNamesRecord(value: unknown): WrittenNamesRecord | undefined {
+export function parseWrittenNamesRecord(value: unknown, carry?: () => void): WrittenNamesRecord | undefined {
   if (typeof value !== 'string') return undefined;
   let parsed: unknown;
-  try { parsed = JSON.parse(value); } catch { return undefined; }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  try { parsed = JSON.parse(value); } catch { carry?.(); return undefined; }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) { carry?.(); return undefined; }
   const out: Record<string, Record<string, string>> = {};
+  let expected = 0;
   for (const key of ['customFieldDefs', 'activityCodeTypes'] as const) {
     const names = (parsed as Record<string, unknown>)[key];
     if (names === null || typeof names !== 'object' || Array.isArray(names)) continue;
-    out[key] = Object.fromEntries(Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0));
+    const usable = Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0);
+    if (usable.length === 0) continue;
+    out[key] = Object.fromEntries(usable);
+    expected += 1 + usable.length;
   }
+  if (carry && (!expected || value.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length !== expected + 1)) carry();
   return out;
 }
 

@@ -2235,6 +2235,7 @@ function extractStructure(
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
   let writtenNames: WrittenNamesRecord | undefined;
+  let nameRecord: StepEntity | undefined;
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const fromTemplates = () => templates ??= structureTemplates(entities, entityMap);
   const evidence = (): StructureEvidence => ({
@@ -2249,7 +2250,11 @@ function extractStructure(
     const props = parseRefs(e.args[4] || '').map(ref => entityMap.get(ref))
       .filter((prop): prop is StepEntity => prop?.type === 'IFCPROPERTYSINGLEVALUE');
     const isRecord = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.propertyNames;
-    for (const prop of props.filter(isRecord)) writtenNames = parseWrittenNamesRecord(parseTypedValue(prop.args[2] || ''));
+    for (const prop of props.filter(isRecord)) {
+      if (nameRecord) carriedJson.add(nameRecord);
+      nameRecord = prop;
+      writtenNames = parseWrittenNamesRecord(parseTypedValue(prop.args[2] || ''), () => carriedJson.add(prop));
+    }
     const structures = props.filter(prop => !isRecord(prop));
     for (const prop of [...structures.filter(prop => !isUpdate(prop)), ...structures.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
@@ -2285,6 +2290,13 @@ function extractStructure(
     }
   }
 
+  if (nameRecord && writtenNames) {
+    for (const [defs, record] of [[customFieldDefs, writtenNames.customFieldDefs], [activityCodeTypes, writtenNames.activityCodeTypes]] as const) {
+      if (!record) continue;
+      const byId = new Map(defs.map(def => [def.id, def.name]));
+      if (Object.entries(record).some(([id, name]) => !byId.has(id) || name === byId.get(id))) carriedJson.add(nameRecord);
+    }
+  }
   const codeNames = recordedWrittenNames(activityCodeTypes, writtenNames?.activityCodeTypes);
   const typeByName = new Map(activityCodeTypes.map((t, i) => [codeNames[i], t]));
   const fieldNames = recordedWrittenNames(customFieldDefs, writtenNames?.customFieldDefs);

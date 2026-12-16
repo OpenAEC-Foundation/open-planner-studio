@@ -1124,6 +1124,7 @@ function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOp
   const args = new Map<CarriedOpsJson, (string | undefined)[]>();
   const keys = new Map<string, { keys: Set<string>; now: string | null }>();
   const updates: CarriedOpsJson[] = [];
+  const conflicts: CarriedOpsJson[] = [];
   for (const value of values) {
     if (value.superseded) continue;
     if (isStructureUpdate(value)) { updates.push(value); continue; }
@@ -1131,6 +1132,10 @@ function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOp
     const original = carriedRecord(value).record;
     args.set(value, value.owners.map((seed, at) => {
       const regenerated = value.regenerated?.[at] ?? null;
+      if (value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.propertyNames && regenerated !== now[at]) {
+        conflicts.push(value);
+        return original;
+      }
       if (!isMemberwise(value)) return regenerated === now[at] ? original : undefined;
       const memberwise = memberwiseCarried(value, regenerated, now[at]);
       if (memberwise.args !== undefined && memberwise.update.length > 0) {
@@ -1142,7 +1147,6 @@ function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOp
     }));
   }
   const merged = new Set<string>();
-  const conflicts: CarriedOpsJson[] = [];
   for (const value of updates) {
     const now = nowOf(value);
     args.set(value, value.owners.map((seed, at) => {
