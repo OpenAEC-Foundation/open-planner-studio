@@ -83,11 +83,11 @@ export function hourDurationIsDerived(task: Task, calendar: WorkCalendar): boole
 }
 
 export function derivesDays(task: Task, calendar: WorkCalendar): boolean {
-  return hourDurationIsDerived(task, calendar) && Object.is(task.time.scheduleDuration, hourTaskScheduleDuration(task.time.durationMinutes!, calendar));
+  return hourDurationIsDerived(task, calendar) && task.time.scheduleDuration === hourTaskScheduleDuration(task.time.durationMinutes!, calendar);
 }
 
 export function derivesRemaining(task: Task): boolean {
-  return remainingIsDerived(task.time) && Object.is(task.time.remainingTime, hourRemainingDays(task.time, task.time.remainingMinutes!));
+  return remainingIsDerived(task.time) && task.time.remainingTime === hourRemainingDays(task.time, task.time.remainingMinutes!);
 }
 
 function pathsById<T extends { readonly id: string }>(items: readonly T[], pathOf: (item: T) => string): Map<string, string> {
