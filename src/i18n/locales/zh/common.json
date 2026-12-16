@@ -5,9 +5,14 @@
   "autosave": {
     "label": "自动保存",
     "noFile": "请先保存此项目，然后才能使用自动保存。",
+    "pending": "首次保存到可写入的文件后，自动保存才会开始。",
+    "browserHint": "自动保存已开启。如果浏览器尚未获得写入权限，请先按 Ctrl+S 保存一次。",
     "onHint": "自动保存已开启：更改将写入此文件。",
     "offHint": "自动保存已关闭。崩溃恢复仍保持启用。",
-    "siteDisabled": "在站点上，“保存”(Ctrl+S) 会保存一个新版本。此处自动保存已关闭；崩溃恢复仍保持启用。"
+    "siteDisabled": "在站点上，“保存”(Ctrl+S) 会保存一个新版本。此处自动保存已关闭；崩溃恢复仍保持启用。",
+    "offer": "你经常开启自动保存。要为你新建或打开的每个项目都开启吗？之后的更改会直接保存到文件中。",
+    "accept": "默认开启",
+    "decline": "不用了，谢谢"
   },
   "notifications": {
     "dismiss": "关闭通知",
@@ -211,6 +216,7 @@
     "msProjectLostNotes_other": "{{count}} 条备注未导入。",
     "msProjectLostHyperlinks_other": "{{count}} 个超链接未导入。",
     "msProjectLostFixedCosts_other": "{{count}} 个任务的固定成本未导入。",
+    "msProjectLostBudgetCosts_other": "{{count}} 个分配的预算金额未导入。",
     "msProjectLostResourceRates_other": "{{count}} 个资源的费率未导入。",
     "minuteModelConverted_other": "{{document}}: {{count}} 个任务在转换后的开始或完成日期不同; 最大偏移为 {{days}} 个工作日. 按 Ctrl+Z 恢复已记录的日期.",
     "minuteModelCalendarRepaired": "日历 “{{calendar}}” 已修复: 结束时间或休息时间与已保存的工作时间不符.",
@@ -266,6 +272,14 @@
     "dependentProjectsFound": "依赖项目：{{projects}}。指向此项目的链接：{{links}}。",
     "dependentProjectsNone": "未找到与此进度计划有外部关系的项目。",
     "dependentProjectsFailed": "无法读取依赖项目所在的文件夹。",
+    "durationUnitConvertedToDays_other": "已将 {{count}} 个任务转换为天。",
+    "durationUnitConvertedToHours_other": "已将 {{count}} 个任务转换为小时。",
+    "durationUnitNoneToDays": "没有任务转换为天。",
+    "durationUnitNoneToHours": "没有任务转换为小时。",
+    "durationUnitSkippedDerived_other": "已跳过 {{count}} 个里程碑或吊床任务：它们没有自己的工期。",
+    "durationUnitSkippedFixedWork_other": "{{count}} 个固定工时任务仍以小时计。",
+    "durationUnitSkippedStale_other": "已跳过 {{count}} 个任务：请先计算计划（F5），因为转换取决于任务所在位置。",
+    "durationUnitSkippedNotExact_other": "{{count}} 个任务未转换：其工期、中断或进度无法在日历上精确换算成另一单位。",
     "costTypeChangeRefused": "资源库想在成本和另一种类型之间切换该资源的类型。该资源在此项目中有分配，因此类型保持不变。该资源现在显示为与资源库不一致。",
     "reportLayoutGone": "报表的布局已不存在。报表会再次显示所有任务。",
     "reportFontNoBold": "{{name}} 没有粗体样式。报表中的粗体文字将使用常规样式。",
@@ -275,11 +289,14 @@
     "ifcForeignOpenLarge": "此文件大于 {{limit}} MB。内存不足时保存可能失败，最近的更改可能因此丢失。",
     "ifcForeignOpenUnsafe": "此 IFC 文件无法安全归类。为避免保存时丢失数据，已停止打开。",
     "ifcForeignScanAfterOpen": "计划已打开并保持打开状态，包括你的更改。无法保存到此文件。使用另存为可只将计划保存到新文件。",
+    "ifcForeignRereadConflict": "打开后的检查中，应用读取此文件的一部分内容与最初不同。你的更改正好涉及该部分。这些更改会保留你所做的样子，但因此无法保存到此文件。请使用另存为，仅将计划保存到新文件。",
     "ifc2x3PlanningOnly": "IFC2X3 已作为计划打开。保存时不会包含其他程序的数据。",
     "ifcUnreadableJson_other": "此 IFC 文件中有 {{count}} 个已保存的 OPS 数据无法读取：{{items}}。计划不使用它们。保存时它们会保持文件中不变，直到你自己重新设置这些值。该文件可能来自 Open Planner Studio 0.1，那时它还没有把文本写成标准 STEP。",
     "ifcTextReadings_other": "此 IFC 文件中有 {{count}} 处文本的读取方式与 Open Planner Studio 0.1 不同。该文件来自 OPS 0.1，但也由另一个程序写入，因此这些文本按标准 STEP 读取。请检查它们：",
     "ifcTextReadingLine": "{{record}}，字段 {{field}}：按 “{{standard}}” 读取；OPS 0.1 读取为 “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}，字段 {{field}}：按标准 STEP，此文本不会在其结束引号处结束，因此按 OPS 0.1 的边界读取为 “{{standard}}”；OPS 0.1 读取为 “{{literal}}”",
+    "ifcWorkingExceptionsRepaired_other": "此 IFC 文件中有 {{count}} 个例外日被读取为工作日：{{items}}。另一个程序（例如 IfcOpenShell）对文件重新编号，之后指向工作例外日的引用不再指向这些例外日。因此，文件为其设定了工作时间（自身的或常规的）的例外日视为工作日。保存计划的更改后，这些引用会被重新写入。",
+    "ifcWorkingExceptionsRepairedNone_other": "此 IFC 文件的 {{count}} 个日历中，已没有例外日被读取为工作日：{{calendars}}。另一个程序（例如 IfcOpenShell）对文件重新编号，之后指向工作例外日的引用不再指向带工作时间的例外日。因此这些引用不起作用。保存计划的更改后，它们将被移除。",
     "ifcForeignReplaceBlocked": "未保存。这是你打开的文件。请使用“保存”来更新它，或使用“另存为”并输入新名称来保存副本。",
     "ifcForeignTargetChanged": "未保存。文件在此期间已被另一程序更改。你的更改仍保留在应用中。请选择“另存为”，将其保存到新文件中。",
     "ifcForeignTargetGone": "未保存。文件已被移动、删除或无法再读取。你的更改仍保留在应用中。请选择“另存为”，将其保存到新文件中。",
@@ -292,6 +309,7 @@
     "ifcSaveWorkerFailed": "IFC 文件未写入：后台准备过程被中断。你的更改仍保留在应用中。请重试。",
     "ifcForeignNewTargetOnly": "此 IFC 文件只能写入新的文件名。请选择一个尚不存在的名称。",
     "ifcForeignTargetOpenInTab": "未保存。该文件已在另一个标签页中打开。请关闭该标签页，或选择其他名称。",
+    "ifcForeignSourceNotSecured": "未保存。另一个标签页将此文件用作其建筑模型的源，应用无法为崩溃恢复单独保留该源的副本。请先将该标签页以其他名称保存，或将其关闭，然后再次保存。",
     "exportTargetOpenInTab": "未导出。该文件已在另一个标签页中打开。请关闭该标签页，或选择其他名称。",
     "exportTargetOpenDocument": "未导出。该文件已在一个标签页中打开。请选择其他名称，或先关闭该标签页。",
     "exportTargetOwnFile": "未导出。这是本计划的文件。请使用保存来更新它，或导出为其他名称。",
@@ -324,7 +342,9 @@
     },
     "ifcPlanningRepaired": "已修复 IFC 计划中的冲突",
     "ifcRepairedTaskGlobalId": "任务 ‘{{task}}’ 获得了新的 GlobalId：{{from}} → {{to}}。",
-    "ifcRepairedTaskParent": "任务 ‘{{task}}’ 现在只属于 ‘{{parent}}’。"
+    "ifcRepairedTaskParent": "任务 ‘{{task}}’ 现在只属于 ‘{{parent}}’。",
+    "ifcMissingReference": "缺少 IFC 引用：{{reference}}。",
+    "externalOpenSourceUnread": "无法读取已打开的文件 {{file}}。此源的锚点未刷新。"
   },
   "scheduleErrors": {
     "cycle": "任务之间存在循环依赖：{{path}}",
@@ -374,6 +394,9 @@
     "schedulingModeMenu": "计划模式",
     "manuallySchedule": "手动计划",
     "autoSchedule": "自动计划",
+    "durationUnitMenu": "工期单位",
+    "durationUnitDays": "天",
+    "durationUnitHours": "小时",
     "calendarMenu": "分配日历",
     "calendarProjectDefault": "项目日历",
     "progressMenu": "进度",
@@ -448,7 +471,7 @@
     "dissolveSummaryModeHint": "Dissolve 对摘要任务的处理方式。整个阶段：子任务一并移除，与“删除”相同。仅标题行：子任务上移一级并保留在原位。",
     "allowMixedDayHour": "允许混合按天/按小时计划",
     "defaultTaskDurationUnit": "新任务的默认工期单位",
-    "defaultTaskDurationUnitHint": "按天：工期按日历的工作日计算。按小时：工期按工作小时计算。现有任务不会改变。带固定工时的任务始终使用按小时。",
+    "defaultTaskDurationUnitHint": "按天：工期按日历的工作日计算。按小时：工期按工作小时计算。现有任务不会改变；计算出的阶段会以此单位显示其工期。带固定工时的任务始终使用按小时。",
     "defaultTaskDurationUnitDays": "天单位",
     "defaultTaskDurationUnitHours": "小时单位",
     "defaultTaskDurationUnitLocked": "{{profile}} 配置按小时计算工期. 因此新任务使用小时单位.",
@@ -473,6 +496,8 @@
     "weekStartSunday": "星期日",
     "autoFitColumns": "自动调整列宽",
     "autoFitColumnsHint": "任务表的每一列都会根据其内容调整宽度；你自己拖动过的列则保留你设定的宽度。",
+    "autoSaveByDefault": "默认开启自动保存",
+    "autoSaveByDefaultHint": "新建和重新打开的项目会自动把更改直接保存到文件。已打开的标签页保留其当前设置。",
     "autoCalcCPM": "自动计算",
     "autoCalcCPMHint": "计划过期时自动重新计算，无需等待按 F5。",
     "constructionMode": "启用施工模式",
@@ -540,7 +565,8 @@
       "planning": "计划",
       "notices": "通知",
       "advanced": "高级",
-      "about": "关于"
+      "about": "关于",
+      "houseStyle": "企业形象"
     },
     "groupsNav": "设置分组",
     "searchPlaceholder": "搜索设置…",
@@ -583,6 +609,7 @@
       "documentChrome": "标签, 文档, 项目, 切换, tabs, 胶囊",
       "ribbonWheel": "功能区, 鼠标滚轮, 标签",
       "autoFitColumns": "列, 列宽, 表格, 任务表, 宽度",
+      "autoSaveByDefault": "自动保存, 自动存储, 文件, 保存",
       "constructionMode": "施工, 施工日历, 假日, 建筑业假期, 模板, 阶段划分",
       "autoCalc": "计算, 重新计算, 计划, F5, CPM, 自动",
       "taskTypes": "任务类型, Task Type, Duration Type, 工时, 单位, MS Project, P6",
@@ -598,8 +625,11 @@
       "version": "版本, 更新, 升级, 有什么新功能",
       "tour": "导览, 说明, 介绍, 入门",
       "stats": "统计, 下载",
-      "benchmark": "基准测试, 性能, 速度"
-    }
+      "benchmark": "基准测试, 性能, 速度",
+      "houseStyle": "企业形象 标志 logo 公司 地址 电话 电子邮件 网站 联系 报表 品牌"
+    },
+    "houseStyle": "默认企业形象",
+    "houseStyleHint": "每个新项目在本设备上都会带上的公司、联系方式和标志。之后企业形象属于该项目，并随文件一起保存。"
   },
   "ai": {
     "start": "启动桥接",
@@ -711,7 +741,22 @@
     "closeBody": "“{{name}}”有尚未保存的更改。",
     "dontSave": "不保存",
     "changedOnDisk": "{{name}} 在此标签页之外已被更改。此标签页仍显示旧版本。请关闭此标签页并重新打开文件以查看新版本。",
-    "stillSaving": "仍在保存…"
+    "stillSaving": "仍在保存…",
+    "progress": "进度 {{percent}}",
+    "live": "来自已打开标签页的实时数据",
+    "createVariant": "创建变体",
+    "useVariant": "用作主计划",
+    "replacePlan": "你将用“{{variant}}”替换整个计划“{{main}}”。主计划的基线保留。自动保存将关闭。请自行保存新的主计划。",
+    "mainChanged": "自你创建变体以来，主计划已发生更改。替换后，这些后续更改将丢失。备份将包含这些更改。",
+    "backupFirst": "请先为当前主计划制作完整备份，包括未保存的编辑。",
+    "makeBackup": "创建备份",
+    "backupDone": "备份已保存为“{{file}}”。",
+    "checkDownload": "我已确认“{{file}}”下载完成。",
+    "variantUnavailable": "原始主计划已关闭或被替换，或文件不再兼容。你可以单独保存此变体。",
+    "variantStale": "计划已更改或正在保存。未进行任何替换。请重试。",
+    "backupStopped": "未创建完整备份。主计划未被替换。",
+    "variantDownload": "检查变体的下载",
+    "markSaved": "标记为已保存"
   },
   "feedback": {
     "title": "发送反馈",
@@ -813,7 +858,10 @@
       "smallerLabel": "更小的安装包",
       "largerLabel": "更大的安装包",
       "acknowledge": "知道了"
-    }
+    },
+    "recoveryIncomplete": "由于并非所有打开的项目都能安全保存，未安装更新。请解决下方问题后重试。",
+    "recoveryCalendarPrecision": "{{minutes}} 分钟的日历时间无法按原始源数据精确保存。",
+    "recoveryUnnamedProject": "未命名项目"
   },
   "statusWarnings": {
     "missedDeadlines": "已超过 {{count}} 个期限",
@@ -1087,7 +1135,11 @@
       "peak": "峰值",
       "capacity": "产能",
       "documents": "文档",
-      "selectHint": "选择一个资源以查看直方图。"
+      "selectHint": "选择一个资源以查看直方图。",
+      "counted": "已计入",
+      "excluded": "未计入",
+      "conflictDay": "过度分配于",
+      "openTask": "在 {{project}} 中打开任务"
     },
     "color": "颜色",
     "notForCost": "不适用于成本资源：它每个分配只有一个固定金额。",
@@ -1146,6 +1198,7 @@
       "DK": "丹麦",
       "NO": "挪威",
       "FI": "芬兰",
+      "MX": "墨西哥",
       "none": "无假日"
     },
     "preset": {
@@ -1233,7 +1286,8 @@
         "between": "介于",
         "isEmpty": "为空",
         "in": "属于以下之一"
-      }
+      },
+      "throughLevel": "直至级别"
     },
     "group": {
       "title": "分组",
@@ -1816,7 +1870,7 @@
     "fromThisPc": "从此电脑…",
     "saveTitle": "保存到站点",
     "nameLabel": "名称",
-    "saveHint": "项目将作为新的 IFC 文件保存到站点。之后，“保存”(Ctrl+S) 会在那里保存新版本。",
+    "saveHint": "项目将作为新文件保存到站点。之后，“保存”(Ctrl+S) 会在那里保存新版本。",
     "saveToSite": "保存到站点",
     "toThisPc": "保存到此电脑…"
   },
@@ -1967,6 +2021,7 @@
     },
     "writeRefused": "IFCX 文件未写入。此计划包含应用尚不会以 IFCX 保存的数据，或写入后的检查发现了差异。请使用 导出 → IFC 保存计划。",
     "nameMismatch": "这个名称与计划的格式不符。请为 IFC 选择以 .ifc 结尾的名称，或为 IFCX 选择以 .ifcx 结尾的名称。此文件中未写入任何内容。",
+    "nameMismatchWritten": "{{file}} 现在以 IFC 格式包含该计划。以 .ifcx 结尾的名称会作为 IFCX 打开：请将文件重命名为以 .ifc 结尾，以便再次打开。",
     "saveAs": {
       "title": "另存为 IFCX",
       "planOnlyBody": "IFCX 文件只包含计划，不含建筑模型，也不含其他程序的数据。打开的 IFC 文件不会改变。保存后，你将继续在 IFCX 文件中工作。",
@@ -2000,5 +2055,28 @@
     "bodyNew_other": "{{count}} 条计划外的 IFC 数据指向已从计划中删除的内容。新文件中将调整或删除这些数据。你打开的文件不会改变。",
     "dontAskAgain": "不再询问",
     "dontAskAgainHint": "可在 设置 → 通知 中重新开启。"
+  },
+  "houseStyle": {
+    "section": "企业形象：标志和联系方式",
+    "company": "公司",
+    "companyHint": "制作计划的机构。显示在报表中，位于标志和联系方式旁边。",
+    "addressLines": "地址（每行一个地址行）",
+    "postalCode": "邮政编码",
+    "town": "城市",
+    "country": "国家（地址）",
+    "phone": "电话",
+    "email": "电子邮件",
+    "website": "网站",
+    "logo": "标志",
+    "logoPick": "选择标志…",
+    "logoReplace": "更换标志…",
+    "logoRemove": "删除标志",
+    "logoHint": "PNG 或 JPEG。SVG 或其他图像会转换为 PNG。每边最多 1200 像素，且不超过 192 KB。",
+    "logoUnreadable": "此文件不是应用可读取的图像。请选择 PNG、JPEG 或 SVG。",
+    "logoTooLarge": "即使缩小，此标志仍大于 192 KB。请选择更简单或更小的图像。",
+    "useAppDefault": "使用应用默认值",
+    "makeAppDefault": "设为应用默认值",
+    "projectHint": "企业形象属于此项目，并随文件一起保存。此处的更改只影响此项目。",
+    "wizardHint": "已用“设置 → 企业形象”中的默认值填写。新项目将拥有自己的副本。"
   }
 }

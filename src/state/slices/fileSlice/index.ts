@@ -55,6 +55,7 @@ export interface FileSlice {
   ) => Promise<void>;
   saveFile: () => Promise<void>;
   saveFileForDocument: (documentId: string) => Promise<boolean>;
+  saveDocumentBackup: (documentId: string) => Promise<{ name: string; viaDownload?: boolean } | null>;
   saveFileAs: () => Promise<void>;
   confirmForeignChangesWrite: (prepared: PreparedIfcWrite, question: ForeignChangesQuestion) => Promise<boolean>;
   commitSavedDocument: (document: DocumentContentRef, savedSource: IFCSaveSource, destination?: SaveDestination, prepared?: PreparedIfcWrite, missingSourceSaveAs?: boolean, written?: TargetFingerprint | null, writtenName?: string) => boolean;

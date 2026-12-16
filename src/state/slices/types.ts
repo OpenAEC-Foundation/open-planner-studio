@@ -271,7 +271,6 @@ export type NotificationMessageKey =
   | 'notifications.foreignChangesDownloaded'
   | 'notifications.ifcSourceCopyFailed'
   | 'notifications.ifcForeignReplaceBlocked'
-  // Knownbug 1131 stap 2: Ctrl+S op het eigen bestand achter een handle.
   | 'notifications.ifcForeignTargetChanged'
   | 'notifications.ifcForeignTargetGone'
   | 'notifications.ifcForeignReplaceNotRecorded'
@@ -279,12 +278,10 @@ export type NotificationMessageKey =
   | 'notifications.exportPlanOnly'
   | 'notifications.ifcForeignReplaceFailed'
   | 'notifications.ifcForeignMergeRefused'
-  // Knownbug 1131 stap 4: de nieuwe naam bestond al, of de plaatsing liet een onbekende stand op schijf achter.
   | 'notifications.ifcForeignNewTargetOnly'
   // Fixronde 1 van #1019: Opslaan als over een bestaande naam koos een bestand dat in een ander tabblad open staat.
   | 'notifications.ifcForeignTargetOpenInTab'
   | 'notifications.ifcForeignSourceNotSecured'
-  // Knownbug 1907: Exporteren koos een bestand dat in een ander tabblad open staat.
   | 'notifications.exportTargetOpenInTab'
   // Review van #1064: een uitvoer zonder de planning (bibliotheek, rapport) koos een bestand dat in een tabblad open staat.
   | 'notifications.exportTargetOpenDocument'
@@ -294,11 +291,10 @@ export type NotificationMessageKey =
   | 'notifications.exportReplaceTargetGone'
   | 'notifications.exportReplaceNotRecorded'
   | 'notifications.exportReplaceFailed'
+  | 'notifications.exportFailed'
   | 'notifications.exportReplaceTargetTaken'
   | 'notifications.exportReplacePreviousStranded'
   | 'notifications.ifcForeignPlaceUnknown'
-  // Knownbug 1131 stap 5: het eigen bestand vervangen op de desktop (`state/ownFileReplace.ts`) en de restbestanden na
-  // een crash. Parameters: paden (`file`, `copy`, `target`, `temp`, `previous`, `path`).
   | 'notifications.ifcForeignReplaceOtherVersion'
   | 'notifications.ifcForeignReplaceUnsavedCopy'
   | 'notifications.ifcForeignReplaceTargetTaken'
@@ -343,6 +339,10 @@ export type NotificationMessageKey =
   | 'notifications.recoveryManifestBlocked'
   | 'notifications.recoveryStorageBlocked'
   | 'notifications.recoveryReadFailed'
+  | 'notifications.recoveryReaderUnavailable'
+  | 'notifications.recoveryReaderUnavailableWeb'
+  | 'notifications.dialogLoadFailed'
+  | 'notifications.recoverySavedAfter'
   | 'notifications.recoveryRestoreFailed'
   // Ingebed (#818): de host heeft `settings`, maar een lokale fout (geen opslag, neerzetten of teruglezen
   // faalde) zet het bewaren deze sessie uit.
@@ -1051,6 +1051,7 @@ export interface UIState {
   /** session — de openstaande vraag "alleen de planning" met haar reden (`services/ifc/planOnlyQuestion.ts`), of `null`.
    *  Het antwoord gaat via `state/planOnlyQuestionBridge.ts`. Een wachtende modale vraag: bevriest sneltoetsen. */
   pendingPlanOnlyQuestion: PlanOnlyReason | null;
+  pendingVariantDownload: string | null;
   pendingForeignChangesQuestion: ForeignChangesQuestion | null;
   foreignChangesQuestion: boolean;
   /** session — de uitleg na het openen van een ander formaat dan IFC (`FormatNoticeDialog`), of

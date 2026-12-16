@@ -131,7 +131,7 @@
       "workWindowFinish": "작업 창 종료",
       "workWindowStart": "작업 창 시작",
       "workRule": "작업 유형",
-      "assignmentPlannedUnits": "일별 계획 단위",
+      "assignmentPlannedUnits": "계획 단위",
       "assignmentPlannedWork": "계획 작업(시간)",
       "assignmentActualWork": "실제 작업(시간)",
       "assignmentRemainingWork": "잔여 작업(시간)"
@@ -184,6 +184,7 @@
       "calendarNotFound": "선택한 달력이 없습니다.",
       "calendarHours": "이 작업의 달력에 하루 근무 시간이 없습니다.",
       "durationConversionNotExact": "이 기간은 이 달력에서 다른 단위로 정확히 변환할 수 없습니다.",
+      "durationConversionNeedsCalculation": "먼저 일정을 계산하세요(F5): 변환 결과는 작업이 놓인 위치에 따라 달라집니다.",
       "fixedWorkIsHours": "고정 작업량인 작업은 항상 시간 단위를 사용합니다.",
       "milestoneRequired": "이 필드는 마일스톤에만 적용됩니다.",
       "milestoneUnavailable": "하위 작업이 있는 요약 작업은 마일스톤이 될 수 없습니다.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "이 리소스는 이미 작업에 배정되어 있습니다.",
       "assignmentDuplicateId": "이 배정이 여러 번 나타납니다.",
       "assignmentIdentity": "이 배정은 다른 리소스에 속합니다.",
-      "assignmentUnits": "하루 단위를 0보다 큰 숫자로 입력하세요.",
+      "assignmentUnits": "단위를 0보다 큰 숫자로 입력하세요.",
       "assignmentWork": "남은 작업량을 0보다 큰 숫자(시간)로 입력하세요(이름: 시간; …).",
       "assignmentCurve": "알려진 부하 곡선을 선택하세요.",
       "assignmentCostResource": "비용 리소스에는 금액만 있습니다: 단위, 곡선 또는 작업량은 없습니다.",
@@ -343,6 +344,7 @@
     "hours": "시간",
     "invalid": "일수 또는 시간 수를 입력하세요. 예: 2.5d 또는 12h",
     "conversionNotExact": "{{value}}은(는) 이 달력에서 다른 단위로 환산되지 않습니다. 단위는 바뀌지 않았습니다.",
+    "calculateFirst": "먼저 일정을 계산하세요(F5): 변환 결과는 작업이 놓인 위치에 따라 달라집니다.",
     "unitInfo": "선택한 단위는 이 작업에 속합니다. 일은 근무일을 세고, 시간은 달력 안의 근무 시간을 셉니다. 다른 달력은 단위나 입력한 기간을 바꾸지 않지만 완료 날짜는 바꿀 수 있습니다."
   },
   "dialog": {
@@ -678,6 +680,7 @@
     "sourceMissing": "소스가 로드되지 않음 — 새로 고치려면 다시 가져오세요",
     "pickTaskFirst": "외부 관계를 추가하려면 작업 하나를 선택하세요.",
     "refreshedToast": "앵커 {{refreshed}}개 새로 고침, {{missing}}개 오래됨",
+    "lastRibbonRefresh": "마지막 리본 새로고침",
     "noSourcesToast": "새로 고칠 수 있는 외부 소스가 없습니다(파일 경로 없음).",
     "notAvailableWeb": "소스 파일 읽기는 데스크톱 앱에서만 가능합니다. 수동 대체 방법을 사용하세요.",
     "source": "소스",

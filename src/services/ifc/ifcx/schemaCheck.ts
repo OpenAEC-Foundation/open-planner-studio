@@ -33,12 +33,13 @@ export function usesLegacyDocumentSchema(schemas: unknown): boolean {
   return isRecord(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
 }
 
-function hasCanadianGeneration(value: unknown): boolean {
-  return isRecord(value) && isRecord(value.generation) && value.generation.ruleSetId === 'CA';
+function hasGeneration(value: unknown, ruleSetId: string): boolean {
+  return isRecord(value) && isRecord(value.generation) && value.generation.ruleSetId === ruleSetId;
 }
 
 export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>): SchemaChoice {
   let canadianGeneration = false;
+  let mexicanGeneration = false;
   let baselineCosts = false;
   let houseStyle = false;
   let contractWeeks = false;
@@ -48,10 +49,11 @@ export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>)
     if (name === ATTRIBUTE.document && isRecord(value) && isRecord(value.schedulingOptions)
       && hasKey(value.schedulingOptions, 'keepPlannedStartForAsap')) asapOption = true;
     if (name === ATTRIBUTE.document && isRecord(value) && (hasKey(value, 'showContractWeeks') || hasKey(value, 'contractStartDate'))) contractWeeks = true;
-    if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;
+    if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'CA')) canadianGeneration = true;
+    if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'MX')) mexicanGeneration = true;
     if (name === ATTRIBUTE.opsBaseline && baselineCarriesCosts(value)) baselineCosts = true;
   }
-  return { canadianGeneration, baselineCosts, houseStyle, contractWeeks, asapOption };
+  return { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks, asapOption };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {

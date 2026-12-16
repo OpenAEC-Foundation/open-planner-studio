@@ -49,7 +49,8 @@
     "relationStyle": "Legătură determinantă / nedeterminantă",
     "categoriesMore_one": "… și încă {{count}} categorie",
     "categoriesMore_few": "… și încă {{count}} categorii",
-    "categoriesMore_other": "… și încă {{count}} de categorii"
+    "categoriesMore_other": "… și încă {{count}} de categorii",
+    "wbsLevel": "Nivel WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -77,6 +78,7 @@
   },
   "variance": {
     "title": "Raport de varianță",
+    "withBaseline": "Raport de varianță — {{name}}",
     "baselineStart": "Început referință",
     "baselineFinish": "Sfârșit referință",
     "currentStart": "Început calculat",
@@ -90,6 +92,9 @@
     "status_new": "Nouă",
     "status_dropped": "Eliminată",
     "noBaseline": "Nicio referință activă — salvați o referință sau setați una ca activă.",
+    "projectEndDelta_one": "Sfârșit proiect: {{delta}} zi lucrătoare",
+    "projectEndDelta_few": "Sfârșit proiect: {{delta}} zile lucrătoare",
+    "projectEndDelta_other": "Sfârșit proiect: {{delta}} de zile lucrătoare",
     "total": "Activități",
     "lateCount": "Întârziate",
     "earlyCount": "Devansate"
@@ -383,7 +388,10 @@
       "elements": "Elemente WBS",
       "activitiesLabel": "Activități",
       "levelSubtitle": "Până la nivelul {{level}}",
-      "empty": "Niciun element WBS."
+      "empty": "Niciun element WBS.",
+      "plannedCost": "Cost planificat",
+      "incompleteCost": "* Tarif standard sau sumă lipsește. Sunt incluse doar costurile cunoscute.",
+      "unavailableHours": "† Orele din atribuiri nu au putut fi calculate. Sunt incluse doar costurile cunoscute."
     },
     "progressCurve": {
       "title": "Curba de progres",
@@ -642,13 +650,28 @@
       "gridPages_other": "{{count}} de pagini: {{cols}} alăturate, {{rows}} în jos"
     },
     "headerFooter": {
-      "company": "Numele companiei în antet",
+      "company": "Companie",
       "author": "Autor (din proiect)",
       "repeat": "Pe fiecare pagină",
       "summaryEvery": "Antet și subsol pe fiecare pagină",
       "summaryHeaderOnly": "Antet pe fiecare pagină, subsol o singură dată",
       "summaryFooterOnly": "Subsol pe fiecare pagină, antet o singură dată",
-      "summaryOnce": "Antet și subsol o singură dată"
+      "summaryOnce": "Antet și subsol o singură dată",
+      "contact": "Date de contact",
+      "logo": "Logo",
+      "logoPosition": "Poziția logoului",
+      "logoPositions": {
+        "left": "Stânga",
+        "right": "Dreapta"
+      },
+      "logoSize": "Dimensiunea logoului",
+      "logoSizes": {
+        "small": "Mic",
+        "medium": "Mediu",
+        "large": "Mare"
+      },
+      "houseStyleHint": "Compania, logoul și datele de contact provin din proiect.",
+      "editHouseStyle": "Editare identitate vizuală"
     },
     "export": {
       "button": "Exportare PDF",

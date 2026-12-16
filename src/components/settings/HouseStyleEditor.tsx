@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { useAppStore } from '@/state/appStore';
 import type { ProjectContact } from '@/types/project';
 import { CONTACT_TEXT_KEYS, parseHouseStyle, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
@@ -23,6 +24,11 @@ const REFUSAL_KEYS = {
   unreadable: 'houseStyle.logoUnreadable',
   tooLarge: 'houseStyle.logoTooLarge',
 } as const satisfies Record<LogoImportRefusal, string>;
+
+export const houseStyleSearchTexts = (t: TFunction<'common'>): string[] => [
+  t('houseStyle.company'), t('houseStyle.addressLines'), ...CONTACT_TEXT_KEYS.map(key => t(CONTACT_LABEL_KEYS[key])),
+  t('houseStyle.logo'), t('houseStyle.logoPick'), t('houseStyle.logoReplace'), t('houseStyle.logoRemove'),
+];
 
 interface HouseStyleEditorProps {
   value: HouseStyle;

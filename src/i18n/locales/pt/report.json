@@ -49,7 +49,8 @@
     "relationStyle": "Determinante / não determinante",
     "categoriesMore_one": "… e {{count}} outra categoria",
     "categoriesMore_many": "… e {{count}} outras categorias",
-    "categoriesMore_other": "… e {{count}} outras categorias"
+    "categoriesMore_other": "… e {{count}} outras categorias",
+    "wbsLevel": "Nível WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -77,6 +78,7 @@
   },
   "variance": {
     "title": "Relatório de Variance",
+    "withBaseline": "Relatório de variance — {{name}}",
     "baselineStart": "Início da linha de base",
     "baselineFinish": "Fim da linha de base",
     "currentStart": "Início atual",
@@ -90,6 +92,9 @@
     "status_new": "Nova",
     "status_dropped": "Eliminada",
     "noBaseline": "Sem linha de base ativa — guarde uma linha de base ou defina uma como ativa.",
+    "projectEndDelta_one": "Fim do projeto: {{delta}} dia útil",
+    "projectEndDelta_many": "Fim do projeto: {{delta}} de dias úteis",
+    "projectEndDelta_other": "Fim do projeto: {{delta}} dias úteis",
     "total": "Tarefas",
     "lateCount": "Mais tarde",
     "earlyCount": "Mais cedo"
@@ -383,7 +388,10 @@
       "elements": "Elementos WBS",
       "activitiesLabel": "Atividades",
       "levelSubtitle": "Até ao nível {{level}}",
-      "empty": "Sem elementos WBS."
+      "empty": "Sem elementos WBS.",
+      "plannedCost": "Custo planeado",
+      "incompleteCost": "* Falta a tarifa ou o montante. Só são somados os custos conhecidos.",
+      "unavailableHours": "† Não foi possível calcular as horas de atribuição. Só são somados os custos conhecidos."
     },
     "progressCurve": {
       "title": "Curva de progresso",
@@ -642,13 +650,28 @@
       "gridPages_other": "{{count}} páginas: {{cols}} lado a lado, {{rows}} por baixo"
     },
     "headerFooter": {
-      "company": "Nome da empresa no cabeçalho",
+      "company": "Empresa",
       "author": "Autor (do projeto)",
       "repeat": "Em cada página",
       "summaryEvery": "Cabeçalho e rodapé em cada página",
       "summaryHeaderOnly": "Cabeçalho em cada página, rodapé uma vez",
       "summaryFooterOnly": "Rodapé em cada página, cabeçalho uma vez",
-      "summaryOnce": "Cabeçalho e rodapé uma vez"
+      "summaryOnce": "Cabeçalho e rodapé uma vez",
+      "contact": "Dados de contacto",
+      "logo": "Logótipo",
+      "logoPosition": "Posição do logótipo",
+      "logoPositions": {
+        "left": "Esquerda",
+        "right": "Direita"
+      },
+      "logoSize": "Tamanho do logótipo",
+      "logoSizes": {
+        "small": "Pequeno",
+        "medium": "Médio",
+        "large": "Grande"
+      },
+      "houseStyleHint": "Empresa, logótipo e dados de contacto vêm do projeto.",
+      "editHouseStyle": "Editar identidade visual"
     },
     "export": {
       "button": "Exportar PDF",

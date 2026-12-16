@@ -1274,7 +1274,7 @@ const STEP_CASES: readonly StepCase[] = [
       calendar.id === plan.calendar.id ? { ...calendar, hoursPerDay: calendar.hoursPerDay + 1 } : calendar) };
   } },
   { name: 'ronde 1: een ouder die niet bestaat', input: () => withTask(appPlan(), 'handmatig', task => ({ ...task, parentId: 'weg' })) },
-  { name: 'een taak in de kinderlijst van twee ouders (vroeger knownbug 2222)', refusedBy: { code: 'inconsistent', rule: 'R0' }, input: () => withTask(withPhase(appPlan()), 'binnen-een-dag', task => ({ ...task, isSummary: true, childIds: ['handmatig'] })) },
+  { name: 'een taak in de kinderlijst van twee ouders', refusedBy: { code: 'inconsistent', rule: 'R0' }, input: () => withTask(withPhase(appPlan()), 'binnen-een-dag', task => ({ ...task, isSummary: true, childIds: ['handmatig'] })) },
   { name: 'ronde 1: een relatie naar een taak die niet bestaat', refusedBy: { code: 'inconsistent', rule: 'C' }, input: () => {
     const plan = appPlan();
     return { ...plan, sequences: [...plan.sequences, { id: 'los', predecessorId: 'weg', successorId: 'handmatig', type: 'FINISH_START', lagDays: 0 }] };
@@ -2275,6 +2275,37 @@ test('Canada verruimt het IFCX-schema alleen wanneer een kalender Canadese gener
   assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
 });
 
+test('Mexico verruimt het IFCX-schema naar profiel 1.6.0 alleen wanneer een kalender Mexicaanse generatieherkomst heeft', () => {
+  const onDisk = readFileSync(join(fixturesDir, 'datumgevallen.ifcx'), 'utf8');
+  const original = readIfcx(encode(onDisk));
+  const calendarAttribute = 'openaec::ops::calendar';
+  const documentAttribute = 'openaec::ops::document';
+  const ruleSetsOf = (document: ReturnType<typeof documentOf>) =>
+    JSON.stringify(document.schemas[calendarAttribute]).match(/"(?:NL|CA|MX)"/g)?.join(',') ?? '';
+  const generatedFor = (country: 'CA' | 'MX', region: string) =>
+    ({ ...original.calendar, ...materializeHolidays({ country, region, bouwvak: 'geen' }, 2027, 2027) });
+  const mexico = { ...datePlan(), calendar: generatedFor('MX', 'OBRA') };
+  const text = writeIfcx(mexico, CLOCK);
+  const mexicoDocument = documentOf(text);
+  assert.equal(entryWith(mexicoDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
+  assert.equal(ruleSetsOf(mexicoDocument), '"NL","CA","MX"');
+  assertAsStep(readIfcx(encode(text)), mexico);
+  assert.deepEqual(ifcxSchemaProblems(mexicoDocument), []);
+
+  const canadaDocument = documentOf(writeIfcx({ ...datePlan(), calendar: generatedFor('CA', 'QC') }, CLOCK));
+  assert.equal(entryWith(canadaDocument, documentAttribute).attributes[documentAttribute].formatVersion, '1.1.0');
+  assert.equal(ruleSetsOf(canadaDocument), '"NL","CA"');
+  const mismatched = { ...mexicoDocument, schemas: { ...mexicoDocument.schemas, [calendarAttribute]: canadaDocument.schemas[calendarAttribute] } };
+  assert.deepEqual(readError(JSON.stringify(mismatched)).place, { attribute: calendarAttribute, field: 'schemas' });
+  entryWith(mexicoDocument, documentAttribute).attributes[documentAttribute].formatVersion = '1.5.0';
+  assert.equal(readError(JSON.stringify(mexicoDocument)).place?.field, 'formatVersion');
+
+  const resourceOnly = { ...datePlan(), resourceCalendars: [{ ...mexico.calendar, id: 'cal-mx' }] };
+  const resourceText = writeIfcx(resourceOnly, CLOCK);
+  assert.equal(entryWith(documentOf(resourceText), documentAttribute).attributes[documentAttribute].formatVersion, '1.6.0');
+  assertAsStep(readIfcx(encode(resourceText)), resourceOnly);
+});
+
 test('contactgegevens en logo verhogen het profiel naar 1.4.0 en alleen dan kent het documentschema ze', () => {
   const documentAttribute = 'openaec::ops::document';
   const plain = datePlan();
@@ -2308,11 +2339,14 @@ test('een bewaarde vroegste start in het P6-profiel overleeft het openen als IFC
       ...(enabled && { showContractWeeks: true, contractStartDate: '2026-01-07', contact: FIXTURE_CONTACT, logo: fixtureLogo('image/png') }),
       schedulingOptions: { lagCalendar: 'predecessor', keepPlannedStartForAsap: enabled },
     };
-    const input = { ...plain, project };
+    const calendar = enabled
+      ? { ...plain.calendar, ...materializeHolidays({ country: 'MX', region: 'OBRA', bouwvak: 'geen' }, 2027, 2027) }
+      : plain.calendar;
+    const input = { ...plain, project, calendar };
     const text = writeIfcx(input, CLOCK);
     const document = documentOf(text);
     const fields = entryWith(document, key).attributes[key];
-    assert.equal(fields.formatVersion, '1.6.0');
+    assert.equal(fields.formatVersion, '1.7.0');
     assert.deepEqual(ifcxSchemaProblems(document), []);
     const back = readIfcx(encode(text));
     assert.equal(back.project.schedulingOptions?.keepPlannedStartForAsap, enabled);
@@ -2321,7 +2355,7 @@ test('een bewaarde vroegste start in het P6-profiel overleeft het openen als IFC
     assert.deepEqual(back.project.logo, project.logo);
     assert.deepEqual(back.project.contact, project.contact);
     assertAsStep(back, input);
-    fields.formatVersion = '1.5.0';
+    fields.formatVersion = '1.6.0';
     assert.equal(readError(JSON.stringify(document)).place?.field, 'formatVersion');
   }
 });

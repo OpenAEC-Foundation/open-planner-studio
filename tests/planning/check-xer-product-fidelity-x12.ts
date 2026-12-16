@@ -2413,7 +2413,7 @@ function evaluateCells(
   if (debtInitFlag !== undefined && debtInitFlag !== '') {
     checks++;
     diffs.push('X12 cel-baseline: OPS_XER_CELLS_DEBT_INIT bestaat niet meer (eenmalig gebruikt op 2026-09-23, daarna verwijderd); '
-      + 'schuld kan alleen krimpen via OPS_XER_CELLS_WRITE (scripts/README.md, verboden omwegen)');
+      + 'schuld kan alleen krimpen via OPS_XER_CELLS_WRITE');
     return undefined;
   }
   if (!parsed.baseline || (parsed.problems.length > 0 && !legacyRepin)) {
@@ -2658,10 +2658,10 @@ else {
       stdoutIsBaseline = out.isFile() && out.ino === target.ino && out.dev === target.dev;
     } catch { }
     if (stdoutIsBaseline) {
-      console.error('XX OPS_XER_FIDELITY_REPORT=baseline mag niet naar xer-product-fidelity-baseline-v2.json schrijven — herpin met OPS_XER_V2_WRITE=1 (scripts/README.md)');
+      console.error('XX OPS_XER_FIDELITY_REPORT=baseline mag niet naar xer-product-fidelity-baseline-v2.json schrijven — herpin met OPS_XER_V2_WRITE=1');
       process.exit(1);
     }
-    process.stdout.write('RAPPORT — niet als baseline gebruiken; herpinnen uitsluitend via OPS_XER_V2_WRITE (scripts/README.md)\n');
+    process.stdout.write('RAPPORT — niet als baseline gebruiken; herpinnen uitsluitend via OPS_XER_V2_WRITE\n');
     const reportCells = tryBuildCellBaseline(cellSink, {
       manifestSha256: measured.manifestSha256,
       drivingPathOracle: new Map([...measurableSink].map(([key, value]) => [key, value.drivingPathOracle])),

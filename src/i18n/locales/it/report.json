@@ -49,7 +49,8 @@
     "relationStyle": "Determinante / non determinante",
     "categoriesMore_one": "… e {{count}} altra categoria",
     "categoriesMore_many": "… e {{count}} altre categorie",
-    "categoriesMore_other": "… e {{count}} altre categorie"
+    "categoriesMore_other": "… e {{count}} altre categorie",
+    "wbsLevel": "Livello WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
@@ -77,6 +78,7 @@
   },
   "variance": {
     "title": "Rapporto Variance",
+    "withBaseline": "Rapporto variance — {{name}}",
     "baselineStart": "Inizio baseline",
     "baselineFinish": "Fine baseline",
     "currentStart": "Inizio attuale",
@@ -90,6 +92,9 @@
     "status_new": "Nuova",
     "status_dropped": "Eliminata",
     "noBaseline": "Nessuna baseline attiva — salva una baseline o impostane una come attiva.",
+    "projectEndDelta_one": "Fine del progetto: {{delta}} giorno lavorativo",
+    "projectEndDelta_many": "Fine del progetto: {{delta}} di giorni lavorativi",
+    "projectEndDelta_other": "Fine del progetto: {{delta}} giorni lavorativi",
     "total": "Attività",
     "lateCount": "Più tardi",
     "earlyCount": "Più presto"
@@ -383,7 +388,10 @@
       "elements": "Elementi WBS",
       "activitiesLabel": "Attività",
       "levelSubtitle": "Fino al livello {{level}}",
-      "empty": "Nessun elemento WBS."
+      "empty": "Nessun elemento WBS.",
+      "plannedCost": "Costo pianificato",
+      "incompleteCost": "* Tariffa o importo mancante. Sono inclusi solo i costi noti.",
+      "unavailableHours": "† Non è stato possibile calcolare le ore di assegnazione. Sono inclusi solo i costi noti."
     },
     "progressCurve": {
       "title": "Curva di avanzamento",
@@ -642,13 +650,28 @@
       "gridPages_other": "{{count}} pagine: {{cols}} affiancate, {{rows}} una sotto l'altra"
     },
     "headerFooter": {
-      "company": "Nome azienda nell'intestazione",
+      "company": "Azienda",
       "author": "Autore (dal progetto)",
       "repeat": "Su ogni pagina",
       "summaryEvery": "Intestazione e piè di pagina su ogni pagina",
       "summaryHeaderOnly": "Intestazione su ogni pagina, piè di pagina una volta",
       "summaryFooterOnly": "Piè di pagina su ogni pagina, intestazione una volta",
-      "summaryOnce": "Intestazione e piè di pagina una volta"
+      "summaryOnce": "Intestazione e piè di pagina una volta",
+      "contact": "Dati di contatto",
+      "logo": "Logo",
+      "logoPosition": "Posizione del logo",
+      "logoPositions": {
+        "left": "Sinistra",
+        "right": "Destra"
+      },
+      "logoSize": "Dimensione del logo",
+      "logoSizes": {
+        "small": "Piccolo",
+        "medium": "Medio",
+        "large": "Grande"
+      },
+      "houseStyleHint": "Azienda, logo e dati di contatto provengono dal progetto.",
+      "editHouseStyle": "Modifica identità visiva"
     },
     "export": {
       "button": "Esporta PDF",
