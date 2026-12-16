@@ -703,9 +703,9 @@ test('bestandstools weigeren UNC/devicepaden vóór bestandstoegang', async () =
   assertEq(normalizeAbsolutePath(String.raw`C:\Users\tester\sub\..\plan.ifc`), 'C:/Users/tester/plan.ifc', 'driveletter blijft werken');
   assert(checkScope('C:/Users/tester', 'c:/users/TESTER/plan.ifc').ok, 'lokale Windows-scope blijft hoofdletterongevoelig');
   // 331: een lokale wortelmap mag bij tilde-expansie geen kunstmatig UNC-pad worden.
-  for (const [home, expected] of [['/', '/plan.ifc'], ['/home/tester/', '/home/tester/plan.ifc'],
-    ['C:/', 'C:/plan.ifc'], ['C:\\', 'C:/plan.ifc']]) {
-    for (const input of ['~/plan.ifc', String.raw`~\plan.ifc`]) {
+  for (const [home, expected] of [['/', '/project/plan.ifc'], ['/home/tester/', '/home/tester/project/plan.ifc'],
+    ['C:/', 'C:/project/plan.ifc'], ['C:\\', 'C:/project/plan.ifc']]) {
+    for (const input of ['~/project/plan.ifc', String.raw`~\project\plan.ifc`]) {
       const scope = checkScope(home, input);
       assert(scope.ok, `lokale tilde-expansie toegestaan: ${home} + ${input}`);
       if (scope.ok) assertEq(scope.path, expected, 'precies één scheidingsteken aan de wortel');

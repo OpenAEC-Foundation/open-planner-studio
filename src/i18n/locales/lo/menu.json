@@ -431,7 +431,6 @@
     "helpTutorialsInstall": "ຕິດຕັ້ງບົດຮຽນ",
     "helpDraft": "ຮ່າງ",
     "helpCopyPrompt": "ຄັດລອກຄຳສັ່ງ",
-    "helpPromptCopied": "ຄັດລອກແລ້ວ. ກະລຸນາວາງຄຳສັ່ງໃນ Claude ດຽວນີ້.",
     "helpPromptCopyFailed": "ການຄັດລອກບໍ່ສຳເລັດ. ກະລຸນາເລືອກຂໍ້ຄວາມດ້ານລຸ່ມ ແລ້ວຄັດລອກດ້ວຍຕົນທ່ານເອງ."
   },
   "export": {

@@ -11,6 +11,7 @@ const DOWNLOADS = [
   '- **Windows**: Download the `.exe` setup file',
   '- **macOS**: Download the `.dmg` file (universal - supports Intel and Apple Silicon)',
   '- **Linux**: Download the `.deb` package or `.AppImage`',
+  '- **Local MCP clients** — download `open-planner-studio-mcp-<version>.zip` for Cursor, Windsurf, Codex, GitHub Copilot in VS Code, Claude Code or another stdio client. See MCP → Connect for setup.',
   '- **Claude Desktop**: Download the `.mcpb` file and double-click it to connect Claude to the app, or to a working folder when the app is closed',
 ].join('\n');
 

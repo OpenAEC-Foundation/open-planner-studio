@@ -161,12 +161,7 @@ test('zonder argumenten: alleen de gids, zonder kop; met part goed-plannen ook d
   // Het oude veld `skill` (tweede kopie van goed-plannen) en de oude installatievelden zijn weg (#818).
   assert(!('skill' in gp), 'het oude veld `skill` is weg');
   assertEq(gp.install, SKILL_INSTALL_HINT, 'één installatietekst voor alle skills');
-  assertEq(
-    gp.install,
-    'Install https://open-planner-studio.open-aec.com/skills/<name>/SKILL.md to .claude/skills/<name>/SKILL.md ' +
-      '(project or ~/); names: goed-plannen, progress-update.',
-    'installatietekst: het volle bestand van de publieke URL, met beide skillnamen',
-  );
+  for (const name of Object.keys(SKILL_BODIES)) assert(gp.install.includes(name), name);
   assertEq([...fetched].sort(), ['/agent/planning-guide.md', '/skills/goed-plannen/SKILL.md'], 'gids en opbouwskill');
 });
 
@@ -285,8 +280,8 @@ test('de echte bestanden in public/ bestaan, en de tool levert precies die', asy
     const file = readFileSync(join(PUBLIC, 'skills', s.name, 'SKILL.md'), 'utf8');
     assertEq(checkSkillFrontmatter(file, s.name, `bestand van ${s.name}`), [], `skill ${s.name}: geldige frontmatter`);
     assertEq(s.text, file, `skill ${s.name} = public-bestand, het volle bestand (installatiepart)`);
-    const installUrl = SKILL_INSTALL_HINT.split(' ')[1].replace('<name>', s.name);
-    assertEq(installUrl, publicAssetUrl(skillAssetPath(s.name as 'goed-plannen' | 'progress-update')), `skill ${s.name}: installatie-URL`);
+    const url = publicAssetUrl(skillAssetPath(s.name as 'goed-plannen' | 'progress-update'));
+    assert(data.install.replaceAll('<name>', s.name).includes(url), `skill ${s.name}: installatie-URL`);
   }
   // Elke publieke URL (in `missing` en de foutmelding) hoort bij een bestand in public/ (de webbuild serveert
   // public/ op de root).

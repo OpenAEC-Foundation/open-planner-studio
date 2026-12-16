@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "نصب آموزش‌ها",
     "helpDraft": "پیش‌نویس",
     "helpCopyPrompt": "کپی پرامپت",
-    "helpPromptCopied": "کپی شد. حالا پرامپت را در Claude بچسبانید.",
     "helpPromptCopyFailed": "کپی کردن انجام نشد. متن زیر را انتخاب کنید و خودتان آن را کپی کنید."
   },
   "export": {

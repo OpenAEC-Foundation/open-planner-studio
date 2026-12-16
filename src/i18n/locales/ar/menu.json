@@ -441,7 +441,6 @@
     "helpTutorialsInstall": "تثبيت الدروس التعليمية",
     "helpDraft": "مسودة",
     "helpCopyPrompt": "نسخ الموجّه",
-    "helpPromptCopied": "تم النسخ. الصق الموجّه الآن في Claude.",
     "helpPromptCopyFailed": "تعذّر النسخ. حدّد النص أدناه وانسخه بنفسك."
   },
   "export": {

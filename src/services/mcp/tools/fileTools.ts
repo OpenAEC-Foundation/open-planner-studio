@@ -237,12 +237,12 @@ export async function realFs(): Promise<McpFileFs> {
       }),
     },
     writeNewUserBytes: async (p, bytes) => {
-      const dir = dirnameOf(p).replace(/\\/g, '/');
+      const dir = dirnameOf(p);
       if (dir) await mkdir(dir, { recursive: true });
       await writeNewUserBytesTauri(p, bytes);
     },
     writeTextFile: async (p, content, refuseBeforePlace) => {
-      const dir = dirnameOf(p).replace(/\\/g, '/');
+      const dir = dirnameOf(p);
       if (dir) await mkdir(dir, { recursive: true }); // no-op wanneer de map al bestaat
       await writeUserTextFileTauri(p, content, refuseBeforePlace);
     },
@@ -291,26 +291,14 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
 
 // --- Padnormalisatie + scope ---------------------------------------------------------------------
 
-/**
- * Normaliseer een ABSOLUUT pad: backslashes → `/`, `.`/lege segmenten weg, `..` opgelost, geen
- * afsluitende slash. Retourneert `null` voor een relatief pad of een `..` dat boven de wortel klimt —
- * beide zijn per definitie niet te scopen en worden geweigerd. Bewust een eigen implementatie: het
- * Node-`path`-pakket bestaat niet in de webview-build.
- */
+const networkPath = /^[\\/]{2}/;
+const windowsDrive = /^[A-Za-z]:[\\/]/;
+
 export function normalizeAbsolutePath(input: string): string | null {
-  const unified = input.replace(/\\/g, '/');
-  if (unified.startsWith('//')) return null;
-  let root = '';
-  let rest: string;
-  const drive = /^([A-Za-z]:)\//.exec(unified); // Windows: C:/…
-  if (drive) {
-    root = drive[1];
-    rest = unified.slice(drive[1].length);
-  } else if (unified.startsWith('/')) {
-    rest = unified;
-  } else {
-    return null; // relatief pad — er is geen werkmap-begrip aan deze kant van de bridge
-  }
+  if (networkPath.test(input)) return null;
+  const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
+  if (!root && !input.startsWith('/')) return null;
+  const rest = root ? input.slice(2).replace(/\\/g, '/') : input;
   const out: string[] = [];
   for (const seg of rest.split('/')) {
     if (seg === '' || seg === '.') continue;
@@ -333,10 +321,12 @@ type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string };
  * gebeurt op genormaliseerde paden; bij een Windows-driveletter hoofdletterongevoelig.
  */
 export function checkScope(home: string, input: string): ScopeCheck {
-  const expanded = input === '~' || input.startsWith('~/') || input.startsWith('~\\')
-    ? `${home.replace(/[\\/]+$/, '')}/${input.slice(2)}`
-    : input;
-  if ([expanded, home].some(path => path.replace(/\\/g, '/').startsWith('//'))) {
+  const windows = windowsDrive.test(home);
+  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
+  const expanded = path === '~' || path.startsWith('~/')
+    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
+    : path;
+  if (networkPath.test(expanded) || networkPath.test(home)) {
     return {
       ok: false,
       reason: 'UNC/network and Windows device paths are not supported by the file tools. ' +
@@ -353,7 +343,6 @@ export function checkScope(home: string, input: string): ScopeCheck {
         'that climbs above the root via \'..\', is refused).',
     };
   }
-  const windows = /^[A-Za-z]:/.test(target) || /^[A-Za-z]:/.test(root);
   const t = windows ? target.toLowerCase() : target;
   const r = windows ? root.toLowerCase() : root;
   const prefix = r.endsWith('/') ? r : `${r}/`;

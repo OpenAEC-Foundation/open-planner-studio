@@ -3,6 +3,7 @@ import {
 } from '@/utils/helpManifest';
 import { promptBlocksOf } from '@/utils/miniMarkdown';
 import { readLocal } from '@/utils/settingsStore';
+import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { fetchTextAsset } from '@/utils/textAsset';
 
 export const HELP_DOCS_LANG_KEY = 'ops-docs-locale';
@@ -18,8 +19,16 @@ async function docIndex(base: string, lang: HelpDocLang): Promise<HelpDocIndex |
   }
 }
 
+export async function fetchHelpArticle(base: string, id: string, lang: HelpDocLang) {
+  const text = await fetchTextAsset(`${base}docs/${lang}/${id}.md`);
+  if (id === AI_CONNECTION_HELP_ARTICLE_ID && !isHelpSourceLang(lang) && !promptBlocksOf(text)[0]?.includes('open-planner-studio-mcp-')) {
+    return { text: await fetchTextAsset(`${base}docs/en/${id}.md`), lang: 'en' as const };
+  }
+  return { text, lang };
+}
+
 const firstPrompt = async (base: string, id: string, lang: HelpDocLang): Promise<string | null> =>
-  promptBlocksOf(await fetchTextAsset(`${base}docs/${lang}/${id}.md`))[0] ?? null;
+  promptBlocksOf((await fetchHelpArticle(base, id, lang)).text)[0] ?? null;
 
 export async function loadHelpArticlePrompt(
   id: string,
