@@ -31,7 +31,7 @@ export interface ForeignIfcxPlanning {
 export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcxPlanning {
   const { header, nodes, leftBehind, planningContent, pathRepairs } = readPlanningSource(input);
   const of = (attribute: string) => nodes.filter(node => node.attributes.has(attribute));
-  const ids = new PlanningIdentities();
+  const ids = new PlanningIdentities(nodes);
   const [workplan, ...otherPlans] = of(ATTRIBUTE.workplan);
   leftBehind.workplans = otherPlans.map(node => node.path);
   const shared = workplan?.attributes.get(ATTRIBUTE.workplan);

@@ -69,6 +69,7 @@ async function main(): Promise<void> {
     return { wait, open: () => open() };
   }
   const mcpContext = (app: ReturnType<typeof createAppStoreContext>, expectedDocId: string | null) => ({
+    connectionMode: 'app' as const,
     app, transactions: createMcpTransactions(app), expectedDocId, tempIdMap: new Map(),
     paused: false, readOnly: false, ensureBackup: async () => null, markDuplicateBorn: () => {},
   });

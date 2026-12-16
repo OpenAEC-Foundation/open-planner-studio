@@ -437,7 +437,6 @@
     "helpTutorialsInstall": "Встановити навчальні посібники",
     "helpDraft": "чернетка",
     "helpCopyPrompt": "Копіювати промпт",
-    "helpPromptCopied": "Скопійовано. Тепер вставте промпт у Claude.",
     "helpPromptCopyFailed": "Копіювання не вдалося. Виберіть текст нижче та скопіюйте його самостійно."
   },
   "export": {

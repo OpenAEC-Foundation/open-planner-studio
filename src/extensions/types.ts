@@ -70,6 +70,7 @@ export interface ReadyExtension {
 }
 
 export interface ReadyStoredExtension {
+  installationId?: string;
   id: string;
   manifest: ExtensionManifest;
   mainCode: string;

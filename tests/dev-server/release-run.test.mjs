@@ -70,9 +70,11 @@ const run = (over = {}) => ({
 const assets = versie => ['Open.Planner.Studio_<v>_amd64.deb', 'Open.Planner.Studio_<v>_x64-setup.exe', 'latest.json', 'open-planner-studio-<v>.mcpb']
   .map(n => ({ name: n.replace('<v>', versie) }));
 
-function uitgeleverd({ snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' }), snapStap = 'success' } = {}) {
+function uitgeleverd({ mcpZip = false, snapLog = '  HEAD_BRANCH: v2026.47.0\n', snapStappen, snap = run({ id: 30, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' }), snapStap = 'success' } = {}) {
+  const bestanden = assets('2026.47.0');
+  if (mcpZip) bestanden.push({ name: 'open-planner-studio-mcp-2026.47.0.zip' });
   return [
-    [/releases\/tags\/v2026\.47\.0$/, { draft: false, prerelease: false, published_at: '2026-11-17T04:29:30Z', assets: assets('2026.47.0'), body: '- a\n\n### Downloads' }],
+    [/releases\/tags\/v2026\.47\.0$/, { draft: false, prerelease: false, published_at: '2026-11-17T04:29:30Z', assets: bestanden, body: '- a\n\n### Downloads' }],
     [/workflows\/release\.yml\/runs/, { workflow_runs: [run({ id: 10 })] }],
     [/actions\/runs\/10$/, run({ id: 10 })],
     [/workflows\/release-verify\.yml\/runs/, { workflow_runs: [run({ id: 20, event: 'workflow_run', head_branch: 'main', head_sha: SHA_MAIN, created_at: '2026-11-17T04:29:37Z' })] }],
@@ -101,6 +103,7 @@ const GIT_BASIS = [
   ['rev-parse origin/main', SHA_MAIN],
   ['ls-remote --tags', `${SHA_TAG}\trefs/tags/v2026.47.0\n${'c'.repeat(40)}\trefs/tags/v2026.45.0\n`],
   ['show origin/main:package.json', '{"version":"2026.47.0"}'],
+  [`show ${SHA_TAG}:.github/workflows/release.yml`, 'ASSET="open-planner-studio-${VERSION#v}.mcpb"'],
   ['merge-base --is-ancestor', true],
 ];
 
@@ -393,13 +396,24 @@ test('release (droog): ontbrekende release zonder run stopt vóór de dispatch',
   assert.equal(spoor.gh.some(a => a.startsWith('workflow run')), false);
 });
 
+test('lever: de huidige releaseworkflow vereist ook de losse MCP-server', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
+  const git = [[`show ${SHA_TAG}:.github/workflows/release.yml`, workflow]];
+  const controleer = mcpZip => {
+    const { ctx } = nep({ gh: uitgeleverd({ mcpZip }), git, http: HTTP });
+    lever(ctx, { tag: 'v2026.47.0', sha: SHA_TAG }, []);
+  };
+  assert.throws(() => controleer(false), e => e.code === 'uitlevering' && /MCP-server ontbreekt/.test(e.reden));
+  controleer(true);
+});
+
 test('lever: vlak na de tagpush wacht het script op de release-run en start geen tweede', () => {
   let rondes = 0;
   const gh = [
     [/workflows\/release\.yml\/runs/, () => ({ workflow_runs: rondes++ < 2 ? [] : [run({ id: 10 })] })],
     ...uitgeleverd().filter(([p]) => !String(p).includes('release\\.yml')),
   ];
-  const { ctx, spoor } = nep({ gh, http: HTTP });
+  const { ctx, spoor } = nep({ gh, git: GIT_BASIS, http: HTTP });
   const regels = [];
   lever(ctx, { tag: 'v2026.47.0', sha: SHA_TAG }, regels);
   assert.deepEqual(spoor.acts, []);

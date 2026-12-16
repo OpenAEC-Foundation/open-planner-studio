@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "Installera självstudier",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopiera prompt",
-    "helpPromptCopied": "Kopierat. Klistra in prompten i Claude nu.",
     "helpPromptCopyFailed": "Det gick inte att kopiera. Markera texten nedan och kopiera den själv."
   },
   "export": {

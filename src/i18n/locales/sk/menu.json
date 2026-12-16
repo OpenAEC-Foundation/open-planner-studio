@@ -437,7 +437,6 @@
     "helpTutorialsInstall": "Nainštalovať návody",
     "helpDraft": "koncept",
     "helpCopyPrompt": "Kopírovať prompt",
-    "helpPromptCopied": "Skopírované. Teraz vložte prompt do Claude.",
     "helpPromptCopyFailed": "Kopírovanie sa nepodarilo. Vyberte text nižšie a skopírujte ho sami."
   },
   "export": {

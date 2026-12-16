@@ -437,7 +437,6 @@
     "helpTutorialsInstall": "Установить обучающие материалы",
     "helpDraft": "черновик",
     "helpCopyPrompt": "Копировать промпт",
-    "helpPromptCopied": "Скопировано. Теперь вставьте промпт в Claude.",
     "helpPromptCopyFailed": "Не удалось скопировать. Выделите текст ниже и скопируйте его самостоятельно."
   },
   "export": {

@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "Asenna opetusohjelmat",
     "helpDraft": "luonnos",
     "helpCopyPrompt": "Kopioi kehote",
-    "helpPromptCopied": "Kopioitu. Liitä kehote nyt Claudeen.",
     "helpPromptCopyFailed": "Kopiointi ei onnistunut. Valitse alla oleva teksti ja kopioi se itse."
   },
   "export": {

@@ -18,6 +18,67 @@ const MASK = '••••••••••••••••';
 
 const SERVER_KEY = 'open-planner-studio';
 
+const CLIENTS = {
+  stdio: 'MCP (stdio)',
+  cursor: 'Cursor',
+  windsurf: 'Windsurf',
+  codex: 'Codex',
+  copilot: 'GitHub Copilot (VS Code)',
+  claudeCode: 'Claude Code',
+  claudeDesktop: 'Claude Desktop',
+  http: 'MCP (Streamable HTTP)',
+};
+
+type Client = keyof typeof CLIENTS;
+
+const emptyPaths = { node: '', bundle: '', root: '' };
+
+function localSetup(client: Client, profile: string, paths: typeof emptyPaths) {
+  const command = paths.node || '<NODE>';
+  const script = `${(paths.bundle || '<MCP_DIR>').replace(/\/$/, '')}/server/index.mjs`;
+  const root = paths.root || '<WORK_DIR>';
+  const server = { command, args: [script], env: { OPS_MCP_ROOT: root } };
+  const json = (config: object) => JSON.stringify(config, null, 2);
+  switch (client) {
+    case 'cursor':
+    case 'windsurf':
+      return {
+        target: client === 'cursor' ? '~/.cursor/mcp.json' : '~/.codeium/windsurf/mcp_config.json',
+        config: json({ mcpServers: { [SERVER_KEY]: server } }),
+      };
+    case 'copilot':
+      return {
+        target: profile,
+        config: json({ servers: { [SERVER_KEY]: { type: 'stdio', ...server } } }),
+      };
+    case 'codex': {
+      const toml = (path: string) => JSON.stringify(path).split('\x7f').join('\\u007f');
+      return {
+        target: '~/.codex/config.toml',
+        config: `[mcp_servers.${SERVER_KEY}]
+command = ${toml(command)}
+args = [${toml(script)}]
+env = { OPS_MCP_ROOT = ${toml(root)} }`,
+      };
+    }
+    case 'claudeCode': {
+      const windows = navigator.platform.startsWith('Win');
+      const quote = (path: string) => windows
+        ? `'${path.replace(/['\u2018-\u201b]/g, '$&$&')}'`
+        : `'${path.replace(/'/g, "'\\''")}'`;
+      return {
+        target: windows ? 'Claude Code CLI · PowerShell' : 'Claude Code CLI · Bash',
+        config: `claude mcp add ${SERVER_KEY} --scope user -e ${quote('OPS_MCP_ROOT=' + root)} -- ${quote(command)} ${quote(script)}`,
+      };
+    }
+    case 'stdio':
+      return { target: SERVER_KEY, config: json(server) };
+    case 'claudeDesktop':
+    case 'http':
+      return null;
+  }
+}
+
 function buildSnippet(endpoint: string, token: string): string {
   return JSON.stringify(
     {
@@ -36,6 +97,8 @@ function buildSnippet(endpoint: string, token: string): string {
 
 export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnectionDetailsDialogProps) {
   const { t, i18n } = useTranslation('common');
+  const [client, setClient] = useState<Client>('stdio');
+  const [paths, setPaths] = useState(emptyPaths);
   const [showToken, setShowToken] = useState(false);
   const [setupPrompt, setSetupPrompt] = useState<string | null>(null);
 
@@ -46,8 +109,19 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
       .catch(err => { console.error('[Verbindingsgegevens] setup-prompt uit Help laden mislukt:', err); });
     return () => { cancelled = true; };
   }, [i18n.language]);
-  const { copiedKey: copied, copy } = useCopyFeedback(1500);
+  const { copiedKey: copied, copy, resetCopied } = useCopyFeedback(1500);
 
+  const local = localSetup(client, t('ai.mcpProfile'), paths);
+  const pathInput = (key: keyof typeof paths, label: string, placeholder: string) => (
+    <label className="flex flex-col gap-1">
+      {label}
+      <input className="input" dir="ltr" spellCheck={false} placeholder={placeholder} value={paths[key]}
+        onChange={event => {
+          setPaths({ ...paths, [key]: event.target.value });
+          resetCopied();
+        }} />
+    </label>
+  );
   const endpoint = `http://localhost:${port}/mcp`;
   const authReal = `Authorization: Bearer ${token}`;
   const authShown = `Authorization: Bearer ${showToken ? token : MASK}`;
@@ -104,7 +178,6 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
 
   return (
     <Dialog
-      onBackdropClick={onClose}
       onCancel={onClose}
       panelClassName="bg-surface border border-border rounded-[14px] shadow-[var(--shadow-pop)] w-[560px] max-h-[88vh] flex flex-col overflow-hidden"
       panelProps={{ 'data-ops-ai-connection-dialog': true }}
@@ -112,59 +185,89 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
       <DialogHeader title={t('ai.connectionDetailsTitle')} onClose={onClose} help={{ articleId: AI_CONNECTION_HELP_ARTICLE_ID }} />
 
       <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
-        {setupPrompt !== null && (
+        {setupPrompt && (
           <div className="flex flex-col gap-1" data-ops-ai-setup-prompt="">
-            <span className="text-small leading-4 font-semibold text-text-primary">{t('ai.setupPrompt')}</span>
-            <span className="!text-body text-text-secondary">{t('ai.setupPromptHint')}</span>
+            <span className="!text-body text-text-secondary">{t('ai.mcpInstallHint')}</span>
             <PromptBlock text={setupPrompt} />
           </div>
         )}
+        <details onToggle={event => { if (!event.currentTarget.open) setShowToken(false); }}>
+          <summary className="cursor-pointer text-small font-semibold text-text-primary">{t('ai.mcpManual')}</summary>
+          <div className="pt-3 flex flex-col gap-4">
+            <label className="flex flex-col gap-1">
+              <span className="text-small leading-4 font-semibold text-text-primary">{t('ai.mcpClient')}</span>
+              <select className="input" value={client} onChange={event => {
+                setClient(event.target.value as Client);
+                setShowToken(false);
+              }}>
+                {Object.entries(CLIENTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            {local && section(
+              local.target,
+              t('ai.mcpLocalHint'),
+              <>
+                {pathInput('node', t('ai.mcpNode'), '<NODE>')}
+                {pathInput('bundle', t('ai.mcpBundle'), '<MCP_DIR>')}
+                {pathInput('root', t('ai.mcpRoot'), '<WORK_DIR>')}
+                <div className="flex items-start gap-2">
+                  <pre dir="ltr" className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
+                    {local.config}
+                  </pre>
+                  {copyButton(local.config, client)}
+                </div>
+              </>,
+            )}
+            {client === 'claudeDesktop' && <p className="!text-body text-text-secondary">{t('ai.mcpExtensionHint')}</p>}
+            {client === 'http' && <>
+              {section(
+                t('ai.endpoint'),
+                t('ai.endpointHint'),
+                <div className="flex items-center gap-2">
+                  {codeLine(endpoint)}
+                  {copyButton(endpoint, 'endpoint')}
+                </div>,
+              )}
 
-        {section(
-          t('ai.endpoint'),
-          t('ai.endpointHint'),
-          <div className="flex items-center gap-2">
-            {codeLine(endpoint)}
-            {copyButton(endpoint, 'endpoint')}
-          </div>,
-        )}
+              {section(
+                t('ai.auth'),
+                t('ai.authHint'),
+                <div className="flex items-center gap-2">
+                  {codeLine(authShown)}
+                  {toggleButton}
+                  {copyButton(authReal, 'auth')}
+                </div>,
+              )}
 
-        {section(
-          t('ai.auth'),
-          t('ai.authHint'),
-          <div className="flex items-center gap-2">
-            {codeLine(authShown)}
-            {toggleButton}
-            {copyButton(authReal, 'auth')}
-          </div>,
-        )}
+              {section(
+                t('ai.configSnippet'),
+                t('ai.configSnippetHint'),
+                <div className="flex items-start gap-2">
+                  <pre className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
+                    {snippetShown}
+                  </pre>
+                  {copyButton(snippetReal, 'snippet')}
+                </div>,
+              )}
 
-        {section(
-          t('ai.configSnippet'),
-          t('ai.configSnippetHint'),
-          <div className="flex items-start gap-2">
-            <pre className="flex-1 min-w-0 px-2 py-1 font-mono !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] overflow-x-auto select-all">
-              {snippetShown}
-            </pre>
-            {copyButton(snippetReal, 'snippet')}
-          </div>,
-        )}
+              {section(
+                t('ai.connectPrompt'),
+                t('ai.connectPromptHint'),
+                <div className="flex items-start gap-2">
+                  <p className="flex-1 min-w-0 px-2 py-1 !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] select-all">
+                    {promptShown}
+                  </p>
+                  {copyButton(promptReal, 'prompt')}
+                </div>,
+              )}
 
-        {section(
-          t('ai.connectPrompt'),
-          t('ai.connectPromptHint'),
-          <div className="flex items-start gap-2">
-            <p className="flex-1 min-w-0 px-2 py-1 !text-body leading-relaxed bg-surface-alt border border-border rounded-[8px] select-all">
-              {promptShown}
-            </p>
-            {copyButton(promptReal, 'prompt')}
-          </div>,
-        )}
-
-        <div className="flex items-start gap-2 !text-body text-text-secondary">
-          <Icon id="status.warning" size={14} className="shrink-0 mt-px" style={{ color: 'var(--theme-warning-text)' }} />
-          <span>{t('ai.tokenWarning')}</span>
-        </div>
+              <div className="flex items-start gap-2 !text-body text-text-secondary">
+                <Icon id="status.warning" size={14} className="shrink-0 mt-px" style={{ color: 'var(--theme-warning-text)' }} />
+                <span>{t('ai.tokenWarning')}</span>
+              </div>
+            </>}
+          </div>
+        </details>
       </div>
 
       <div className="flex justify-end px-4 py-3 border-t border-border">

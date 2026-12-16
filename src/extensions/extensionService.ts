@@ -1,15 +1,18 @@
 import { errorText } from '@/utils/errors';
-import type { ExtensionManifest, ReadyExtension, CatalogEntry } from './types';
+import type { ExtensionManifest, CatalogEntry } from './types';
 import { manifestFromJavaScript, parseCatalog, parseExtensionManifest } from './validation';
 import {
-  saveExtensionToDb,
-  enableExtension,
   disableExtension,
   getActivePlugins,
   cancelPendingEnable,
   indexedDbExtensionStorage,
+  readStoredExtension,
+  replaceStoredExtension,
+  withExtensionChange,
   type ExtensionStorage,
 } from './extensionLoader';
+import { addedPermissions, appMeetsMinVersion, compareVersions } from './extensionVersions';
+import { checkApiCompatibility } from './apiVersion';
 import { useAppStore } from '@/state/appStore';
 import { appLog } from '@/services/debug/appLog';
 import { askExtensionConsent, type ConsentSource, type ConsentVerification, type ExtensionConsentRequest } from './consent';
@@ -35,7 +38,14 @@ function networkErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
-export async function fetchCatalog(): Promise<void> {
+let catalogRequest: Promise<void> | undefined;
+
+export function fetchCatalog(): Promise<void> {
+  catalogRequest ??= loadCatalog().finally(() => { catalogRequest = undefined; });
+  return catalogRequest;
+}
+
+async function loadCatalog(): Promise<void> {
   const store = useAppStore.getState();
   const now = Date.now();
 
@@ -77,6 +87,7 @@ export interface InstallOptions {
   source?: ConsentSource;
   verification?: ConsentVerification;
   assumeConsent?: boolean;
+  update?: boolean;
 }
 
 export function buildConsentRequest(
@@ -84,8 +95,17 @@ export function buildConsentRequest(
   id: string,
   opts: InstallOptions,
   desktop: boolean = isTauri(),
+  previous?: Pick<ExtensionManifest, 'version' | 'permissions'> | null,
 ): ExtensionConsentRequest {
   return {
+    ...(previous
+      ? {
+        replaces: {
+          version: previous.version,
+          addedPermissions: addedPermissions(previous.permissions ?? [], manifest.permissions ?? []),
+        },
+      }
+      : {}),
     id,
     name: manifest.name,
     version: manifest.version,
@@ -99,20 +119,43 @@ export function buildConsentRequest(
   };
 }
 
+export function updateNeedsConsent(
+  previous: Pick<ExtensionManifest, 'permissions'>,
+  next: Pick<ExtensionManifest, 'permissions'>,
+  verification: ConsentVerification | undefined,
+): boolean {
+  return verification !== 'checksum'
+    || addedPermissions(previous.permissions ?? [], next.permissions ?? []).length > 0;
+}
+
 async function gateConsent(
   manifest: ExtensionManifest,
   id: string,
   opts: InstallOptions,
+  previous: ExtensionManifest | null = null,
 ): Promise<boolean> {
   if (opts.assumeConsent) return true;
-  const granted = await askExtensionConsent(buildConsentRequest(manifest, id, opts));
+  if (opts.update && previous && !updateNeedsConsent(previous, manifest, opts.verification)) {
+    appLog.emit('info', 'Extensies',
+      `Update van "${id}" (${previous.version} → ${manifest.version}) vraagt geen nieuwe permissies; geen toestemmingsvraag.`);
+    return true;
+  }
+  const granted = await askExtensionConsent(buildConsentRequest(manifest, id, opts, isTauri(), previous));
   if (!granted) {
     appLog.emit('info', 'Extensies', `Installatie van "${id}" geannuleerd door de gebruiker.`);
   }
   return granted;
 }
 
-export async function installFromCatalog(entry: CatalogEntry): Promise<InstallOutcome> {
+const catalogInstallsInFlight = new Set<string>();
+
+export async function installFromCatalog(
+  entry: CatalogEntry,
+  intent: 'install' | 'update' = 'install',
+  storage: ExtensionStorage = indexedDbExtensionStorage,
+): Promise<InstallOutcome> {
+  if (catalogInstallsInFlight.has(entry.id)) return 'failed';
+  catalogInstallsInFlight.add(entry.id);
   try {
     const bytes = await fetchWithIdleTimeout(entry.downloadUrl, {}, EXTENSION_DOWNLOAD_IDLE_TIMEOUT_MS, async (res, progress) => {
       if (!res.ok) throw new Error(`Download mislukt: HTTP ${res.status}`);
@@ -132,13 +175,21 @@ export async function installFromCatalog(entry: CatalogEntry): Promise<InstallOu
       {
         source: 'catalog',
         verification: oordeel.unverified ? 'unverified' : 'checksum',
+        update: intent === 'update',
       },
+      storage,
     );
   } catch (err) {
     console.error('[Extensies] Installeren vanuit catalogus mislukt:', err);
     appLog.emit('error', 'Extensies', networkErrorMessage(err, String(err)));
     return 'failed';
+  } finally {
+    catalogInstallsInFlight.delete(entry.id);
   }
+}
+
+export function updateFromCatalog(entry: CatalogEntry): Promise<InstallOutcome> {
+  return installFromCatalog(entry, 'update');
 }
 
 export interface DownloadVerdict {
@@ -208,30 +259,20 @@ export async function installFromJsFile(): Promise<InstallOutcome> {
         if (!parsed.ok) throw new Error(parsed.error);
         const manifest = parsed.value;
 
-        if (!await gateConsent(manifest, manifest.id, { source: 'js', verification: 'local' })) {
+        const previous = await readStoredExtension(manifest.id);
+        if (!await gateConsent(manifest, manifest.id, { source: 'js', verification: 'local' }, previous?.manifest ?? null)) {
           input.remove();
           resolve('declined');
           return;
         }
 
-        await saveExtensionToDb({
-          id: manifest.id,
-          manifest,
-          mainCode,
-          enabled: true,
-        });
-
-        const installed: ReadyExtension = {
-          kind: 'ready',
-          id: manifest.id,
-          manifest,
-          status: 'disabled',
-        };
-        useAppStore.getState().registerReadyExtension(installed);
-        await enableExtension(manifest.id);
+        const replaced = await replaceStoredExtension(
+          { id: manifest.id, manifest, mainCode, enabled: true },
+          { previous, keepPreviousOnLoadFailure: false },
+        );
 
         input.remove();
-        resolve('installed');
+        resolve(replaced ? 'installed' : 'failed');
       } catch (err) {
         console.error('[Extensies] Installeren vanuit JS mislukt:', err);
         input.remove();
@@ -251,6 +292,7 @@ export async function installFromZipBlob(
   blob: Blob,
   expected?: ExpectedExtensionIdentity,
   opts: InstallOptions = {},
+  storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<InstallOutcome> {
   try {
     const arrayBuffer = await blob.arrayBuffer();
@@ -295,40 +337,52 @@ export async function installFromZipBlob(
     }
     const hasAssets = Object.keys(assets).length > 0;
 
-    if (!await gateConsent(manifest, manifest.id, opts)) return 'declined';
+    const previous = await readStoredExtension(manifest.id, storage);
+    if (opts.update) assertUpdatable(manifest, previous);
+    else if (opts.source === 'catalog' && previous) return 'failed';
 
-    if (getActivePlugins().has(manifest.id)) {
-      await disableExtension(manifest.id);
-    }
+    if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
-    await saveExtensionToDb({
+    const replaced = await replaceStoredExtension({
       id: manifest.id,
       manifest,
       mainCode,
       enabled: true,
       ...(hasAssets ? { assets } : {}),
-    });
+    }, { previous, keepPreviousOnLoadFailure: opts.update === true }, storage);
 
-    const installed: ReadyExtension = {
-      kind: 'ready',
-      id: manifest.id,
-      manifest,
-      status: 'disabled',
-    };
-    useAppStore.getState().registerReadyExtension(installed);
-    await enableExtension(manifest.id);
-
-    return 'installed';
+    return replaced ? 'installed' : 'failed';
   } catch (err) {
     console.error('[Extensies] ZIP-installatie mislukt:', err);
     return 'failed';
   }
 }
 
+function assertUpdatable(
+  manifest: ExtensionManifest,
+  previous: { manifest: ExtensionManifest } | null,
+): void {
+  if (!previous) throw new Error(`"${manifest.id}" is niet geïnstalleerd en kan dus niet worden bijgewerkt`);
+  if (compareVersions(manifest.version, previous.manifest.version) <= 0) {
+    throw new Error(
+      `Versie ${manifest.version} van "${manifest.id}" is niet nieuwer dan de geïnstalleerde ${previous.manifest.version}`,
+    );
+  }
+  if (!appMeetsMinVersion(manifest.minAppVersion)) {
+    throw new Error(`Versie ${manifest.version} van "${manifest.id}" vereist app-versie ${manifest.minAppVersion}`);
+  }
+  const compat = checkApiCompatibility(manifest.apiVersion);
+  if (!compat.ok) throw new Error(compat.reason);
+}
+
 export async function removeExtension(
   id: string,
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<void> {
+  return withExtensionChange(id, () => removePackage(id, storage));
+}
+
+async function removePackage(id: string, storage: ExtensionStorage): Promise<void> {
   if (getActivePlugins().has(id)) {
     await disableExtension(id, storage);
   }

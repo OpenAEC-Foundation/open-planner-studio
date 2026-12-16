@@ -15,7 +15,6 @@ const ALLOWLIST = new Set([
   'src/components/dialogs/RecoveryDialog.tsx',
   'src/components/dialogs/StatsDialog.tsx',
   'src/components/dialogs/ShortcutsDialog.tsx',
-  'src/components/dialogs/AiConnectionDetailsDialog.tsx',
   'src/components/dialogs/NewOrOpenProjectDialog.tsx',
   'src/components/dialogs/ExtensionConsentDialog.tsx',
   'src/components/dialogs/JustUpdatedDialog.tsx',

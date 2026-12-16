@@ -29,8 +29,9 @@ Download the latest installer for your platform from the
 
 For **v2026.47.0**, the `.snap` file is available from the [GitHub release assets](https://github.com/OpenAEC-Foundation/open-planner-studio/releases/tag/v2026.47.0). This version is **not yet available in the Snap Store**; store publication is waiting for renewed publishing credentials.
 
-For Claude Desktop, install the release's `.mcpb` extension and choose a working folder. It works with
-the running app and without it. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
+For local MCP clients, extract `open-planner-studio-mcp-<version>.zip` and use Node.js 22 or later.
+Choose **MCP → Connect** for Cursor, Windsurf, Codex, GitHub Copilot in VS Code, Claude Code or
+generic stdio settings. Claude Desktop can install the `.mcpb` directly. See [Connecting an MCP client](docs://howto-ai-assistent-koppelen).
 
 ## Automatic updates
 

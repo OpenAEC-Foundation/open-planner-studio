@@ -64,5 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: open-planner-studio-mcpb
-          path: dist-mcpb/*.mcpb
+          path: |
+            dist-mcpb/*.mcpb
+            dist-mcpb/*.zip
           retention-days: 7

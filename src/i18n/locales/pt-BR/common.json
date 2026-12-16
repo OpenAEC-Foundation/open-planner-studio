@@ -905,8 +905,6 @@
     "connect": "Conectar",
     "connectHint": "Mostra os detalhes de conexão: endpoint, token, trecho de configuração e prompt de conexão.",
     "connectionDetailsTitle": "Detalhes de conexão",
-    "setupPrompt": "Deixe o Claude fazer",
-    "setupPromptHint": "Para o Claude Desktop e o Claude Code. Cole o prompt em uma nova conversa. Em seguida, o Claude instala a extensão sozinho. Você não precisa de token para isso.",
     "endpoint": "Endpoint",
     "endpointHint": "Transporte: HTTP com streaming",
     "auth": "Autenticação",

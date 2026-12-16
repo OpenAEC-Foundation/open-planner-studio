@@ -111,9 +111,9 @@ bridge and automatic updates.
   out of reach entirely.
 - **Desktop only, off by default** — the bridge runs in the desktop shell; it can optionally start
   automatically with the app.
-- **Claude Desktop extension** — the release includes a `.mcpb` bundle. While the desktop app runs
-  with its MCP bridge, Claude works in the open plan; when the app is closed, the bundle starts its own
-  planner on a working folder that you choose at install. It finds the app by itself: no token to paste.
+- **Local MCP clients** — choose MCP → Connect for a standard stdio setup, a client-specific
+  configuration or direct Streamable HTTP. The MCP ZIP and the Claude Desktop extension share
+  the same server. It finds the running bridge automatically and otherwise uses a working folder.
 - **Headless MCP server** — developers can build the same tools as a standalone Node program,
   with stdio or authenticated loopback HTTP transport and file access limited to a working folder.
   See [the headless MCP documentation](https://github.com/OpenAEC-Foundation/open-planner-studio/blob/main/docs/headless-mcp.md).

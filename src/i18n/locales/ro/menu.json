@@ -435,7 +435,6 @@
     "helpTutorialsInstall": "Instalare tutoriale",
     "helpDraft": "ciornă",
     "helpCopyPrompt": "Copiere prompt",
-    "helpPromptCopied": "Copiat. Lipiți acum promptul în Claude.",
     "helpPromptCopyFailed": "Copierea nu a reușit. Selectați textul de mai jos și copiați-l manual."
   },
   "export": {

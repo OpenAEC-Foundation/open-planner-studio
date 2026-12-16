@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "Инсталирай уроци",
     "helpDraft": "чернова",
     "helpCopyPrompt": "Копирай промпта",
-    "helpPromptCopied": "Копирано. Сега поставете промпта в Claude.",
     "helpPromptCopyFailed": "Копирането не успя. Изберете текста по-долу и го копирайте сами."
   },
   "export": {

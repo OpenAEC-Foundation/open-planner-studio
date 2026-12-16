@@ -433,7 +433,6 @@
     "helpTutorialsInstall": "Installer opplæringer",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopier prompt",
-    "helpPromptCopied": "Kopiert. Lim inn prompten i Claude nå.",
     "helpPromptCopyFailed": "Kopiering mislyktes. Merk teksten nedenfor og kopier den selv."
   },
   "export": {

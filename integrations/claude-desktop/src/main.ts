@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createPlannerProxy } from './proxy';
-import { CLAUDE_DESKTOP_SETTINGS_HINT, readBundleConfig } from './config';
+import { readBundleConfig } from './config';
 import { createAppFinder } from './discovery';
 import { createHeadlessStarter } from './headlessChild';
 
@@ -29,7 +29,6 @@ const proxy = createPlannerProxy(
       execPath: process.execPath,
       nodeVersion: process.versions.node,
       env: process.env,
-      settingsHint: CLAUDE_DESKTOP_SETTINGS_HINT,
       log,
     }),
     log,

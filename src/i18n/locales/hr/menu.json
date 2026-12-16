@@ -435,7 +435,6 @@
     "helpTutorialsInstall": "Instaliraj vodiče",
     "helpDraft": "nacrt",
     "helpCopyPrompt": "Kopiraj upit",
-    "helpPromptCopied": "Kopirano. Sada zalijepite upit u Claude.",
     "helpPromptCopyFailed": "Kopiranje nije uspjelo. Odaberite tekst ispod i sami ga kopirajte."
   },
   "export": {
