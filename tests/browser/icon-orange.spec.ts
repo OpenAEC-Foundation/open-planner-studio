@@ -27,7 +27,13 @@ function iconColourErrors(page: Page): Promise<string[]> {
     probe.style.color = 'var(--theme-accent)';
     document.body.append(probe);
     const accent = getComputedStyle(probe).color;
+    probe.style.color = 'var(--theme-critical-text)';
+    const red = getComputedStyle(probe).color;
+    probe.style.color = 'var(--theme-text)';
+    const ink = getComputedStyle(probe).color;
     probe.remove();
+    const critical = new Set(['edit.delete', 'activity.clear', 'capture.clear-annotations', 'planning.interruption-remove', 'status.resource-overallocated', 'status.error']);
+    const neutral = new Set(['input.confirm-draft', 'list.item-remove', 'planning.driving', 'status.success', 'status.bridge-live', 'status.info', 'status.warning', 'status.library-item-deviated', 'status.library-item-missing']);
     const colour = (path: SVGPathElement) => {
       const cs = getComputedStyle(path);
       return cs.stroke !== 'none' ? cs.stroke : cs.fill;
@@ -40,7 +46,11 @@ function iconColourErrors(page: Page): Promise<string[]> {
       const meant = paths.filter(path => /icon-accent/.test(`${path.getAttribute('stroke')} ${path.getAttribute('fill')}`));
       const orange = paths.filter(path => colour(path) === accent);
       const place = `${svg.dataset.icon} in ${String(svg.parentElement?.className ?? '').slice(0, 50)}`;
-      if (orange.length === paths.length) errors.push(`${place}: helemaal oranje`);
+      const id = svg.dataset.icon!;
+      if (!svg.closest(mono) && (critical.has(id) || neutral.has(id))) {
+        const wrong = paths.some(path => colour(path) !== (critical.has(id) ? red : meant.includes(path) ? accent : ink));
+        if (wrong) errors.push(`${place}: onverwachte kleuren ${paths.map(colour).join(', ')}`);
+      } else if (orange.length === paths.length) errors.push(`${place}: helemaal oranje`);
       else if (meant.length && !orange.length && !svg.closest(mono)) errors.push(`${place}: oranje deel niet oranje`);
     }
     return errors;

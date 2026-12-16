@@ -9,16 +9,45 @@
 /* Geen `color: inherit` hier: de kleur erft vanzelf. Deze regel staat buiten een CSS-laag en won daardoor van
    Tailwind-klassen in `@layer utilities`, zodat bijvoorbeeld `text-accent` op een icoon geen effect had. */
 
-/* Alles in de hoofdkleur: op een gekleurd vlak (actieve lintknop, primaire knop) of bij uitgeschakeld. */
+:where([data-theme="light"], [data-theme="dark"]) .oa-icon {
+  &:where(
+    [data-icon="input.confirm-draft"],
+    [data-icon="list.item-remove"],
+    [data-icon="planning.driving"],
+    [data-icon="status.success"],
+    [data-icon="status.bridge-live"],
+    [data-icon="status.info"],
+    [data-icon="status.warning"],
+    [data-icon="status.library-item-deviated"],
+    [data-icon="status.library-item-missing"]
+  ) {
+    --icon-ink: var(--theme-text);
+  }
+
+  &:where(
+    [data-icon="edit.delete"],
+    [data-icon="activity.clear"],
+    [data-icon="capture.clear-annotations"],
+    [data-icon="planning.interruption-remove"],
+    [data-icon="status.resource-overallocated"],
+    [data-icon="status.error"]
+  ) {
+    --icon-ink: var(--theme-critical-text);
+    --icon-accent: currentColor;
+  }
+}
+
+.oa-icon path {
+  color: var(--icon-ink, inherit);
+}
+
 .oa-icon--mono,
 :disabled > .oa-icon,
 [aria-disabled='true'] > .oa-icon {
+  --icon-ink: currentColor;
   --icon-accent: currentColor;
 }
 
-/* Statusiconen kleuren mee met de themarol (Style Repo `semantic_color`); de rol wint van `currentColor`.
-   Het kader krijgt de statuskleur, het teken erin blijft oranje (voorstel a, gekozen door Ethan op 2 november
-   2026; Blueprint `docs/iconen.md`, "Grijs en oranje"). */
 .oa-icon--error { color: var(--theme-critical-text); }
 .oa-icon--warning { color: var(--theme-warning-text); }
 .oa-icon--success { color: var(--theme-success-text, #16a34a); }
@@ -31,6 +60,7 @@
 .ops-toast .oa-icon,
 .btn--primary .oa-icon {
   color: inherit;
+  --icon-ink: currentColor;
   --icon-accent: currentColor;
 }
 
@@ -43,6 +73,7 @@
 .ribbon-btn.danger:hover .oa-icon,
 .ribbon-btn.disabled .oa-icon,
 .ribbon-btn:disabled .oa-icon {
+  --icon-ink: currentColor;
   --icon-accent: currentColor;
 }
 
