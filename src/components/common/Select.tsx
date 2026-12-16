@@ -294,20 +294,27 @@ export function Select({
   const runTypeahead = useCallback(
     (char: string) => {
       const ta = typeahead.current;
-      ta.buffer += char.toLowerCase();
+      const key = char.toLowerCase();
+      const repeat = combobox && ta.buffer === key;
+      const prefix = repeat ? key : ta.buffer + key;
+      const matches = (option: SelectOption) => !option.disabled && option.label.toLowerCase().startsWith(prefix);
+      const current = open ? highlight : selectedIndex;
+      const next = repeat ? options.findIndex((option, i) => i > current && matches(option)) : -1;
+      const match = next >= 0 ? next : options.findIndex(matches);
+      if (char === ' ' && (!ta.buffer || match < 0)) return false;
+      ta.buffer = prefix;
       if (ta.timer) window.clearTimeout(ta.timer);
       ta.timer = window.setTimeout(() => {
         ta.buffer = '';
         ta.timer = null;
       }, 600);
-      const match = options.findIndex(
-        o => !o.disabled && o.label.toLowerCase().startsWith(ta.buffer),
-      );
-      if (match < 0) return;
-      if (open) setHighlight(match);
-      else selectAt(match);
+      if (match >= 0) {
+        if (open) setHighlight(match);
+        else selectAt(match);
+      }
+      return true;
     },
-    [open, options, selectAt],
+    [combobox, highlight, open, options, selectAt, selectedIndex],
   );
 
   useEffect(() => {
@@ -319,6 +326,11 @@ export function Select({
   const onTriggerKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
     const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing;
+    if (combobox && printable && runTypeahead(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!open) {
       if (
         e.key === 'ArrowDown' ||
@@ -328,10 +340,6 @@ export function Select({
       ) {
         e.preventDefault();
         setOpen(true);
-      } else if (combobox && printable) {
-        e.preventDefault();
-        e.stopPropagation();
-        runTypeahead(e.key);
       }
       return;
     }
