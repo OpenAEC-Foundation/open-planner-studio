@@ -197,19 +197,23 @@ function blankTaskTimeSlots(ifc: string, name: string, slots: number[]): string 
     const opened = readXER(bytes);
     return 'kind' in opened ? opened.results[0] : opened;
   };
-  const check = (tag: string, parsed: ImportResult, anchor: string) => {
+  const check = (tag: string, parsed: ImportResult, anchor: string, projectStart = anchor) => {
     const t1 = byName(parsed.tasks, 'Zonder start');
     eq(`${tag}: taak zonder target_start_date ⇒ start = anker`, t1.time.scheduleStart.slice(0, 10), anchor);
     ok(`${tag}: nergens 1970 (${JSON.stringify(parsed.tasks.map(dates))}, project ${parsed.project.startDate})`,
       !parsed.tasks.some(t => t.time.scheduleStart.startsWith('1970') || t.time.scheduleFinish.startsWith('1970'))
       && !parsed.project.startDate.startsWith('1970'));
-    eq(`${tag}: projectstart = vroegste start, niet 1970`, parsed.project.startDate.slice(0, 10),
-      [anchor, byName(parsed.tasks, 'Normaal').time.scheduleStart.slice(0, 10)].sort()[0]);
+    eq(`${tag}: projectstart`, parsed.project.startDate.slice(0, 10), projectStart);
     eq(`${tag}: de melding telt één vervangen start`, parsed.xerMissingPlannedStarts, 1);
   };
   check('6a XER alleen plan_start_date', open(xer(['plan_start_date'], ['2015-01-05 08:00'], '2015-01-12')), '2015-01-05');
   check('6b XER alleen data_date', open(xer(['data_date', 'plan_start_date'], ['2015-01-07 08:00', ''], '2015-01-12')), '2015-01-07');
-  check('6c XER last_recalc_date wint van plan_start_date', open(xer(['last_recalc_date', 'plan_start_date'], ['2015-01-08 08:00', '2015-01-05 08:00'], '2015-01-12')), '2015-01-08');
+  const laterStatus = open(xer(['last_recalc_date', 'plan_start_date'], ['2015-01-08 08:00', '2015-01-05 08:00'], '2015-01-12'));
+  check('6c XER statusdatum vult alleen de ontbrekende taakstart aan', laterStatus, '2015-01-08', '2015-01-05');
+  S().applyOpenedImport(laterStatus, { filePath: null, recompute: false });
+  S().recalculate();
+  eq('6c XER na F5: taak begint op de statusdatum', byName(S().tasks, 'Zonder start').time.earlyStart, '2015-01-08T08:00');
+  eq('6c XER na F5: eerdere projectstart blijft behouden', S().project.startDate, '2015-01-05T08:00');
   check('6d XER zonder projectdatums ⇒ vroegste aanwezige start', open(xer(['plan_end_date'], [''], '2015-01-14')), '2015-01-14');
   const complete = open(xer(['plan_start_date'], ['2015-01-05 08:00'], '2015-01-12'));
   ok('6e XER: taak mét start telt niet mee', byName(complete.tasks, 'Normaal').time.scheduleStart.startsWith('2015-01-12'));

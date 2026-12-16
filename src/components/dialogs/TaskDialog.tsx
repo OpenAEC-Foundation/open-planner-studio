@@ -214,7 +214,7 @@ export function TaskDialog() {
     const input = {
       editingTaskId: editingTask ? editingTask.id : null,
       draft: draftRef.current,
-      startDate: editingTask ? startDateEdit : startDate,
+      startDate: startDateEdit,
       initialDuration: initialDurationRef.current,
       session: historyMarkRef.current,
       today: localTodayIso(),

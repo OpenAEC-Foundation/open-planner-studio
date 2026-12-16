@@ -10,6 +10,7 @@ import { normalizeComparedBaselines } from '@/types/baseline';
 import { projectForWbsRoundTrip } from '@/utils/wbs';
 import { hasOwn, isRecord } from '@/utils/guards';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
+import { LATEST_PROFILE_VERSION } from '@/services/ifc/ifcx/profile';
 import { serializeIfcx } from '@/services/ifc/ifcx/projection';
 import type { ImportResult } from '@/services/importTypes';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
@@ -17,6 +18,11 @@ import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { payloadFromImport } from '@/state/documentContract';
 
 export const CLOCK = new Date('2026-11-24T08:00:00.000Z');
+
+const [major, minor] = LATEST_PROFILE_VERSION.split('.').map(Number);
+export const NEXT_MINOR_PROFILE = `${major}.${minor + 1}.0`;
+export const NEXT_MAJOR_PROFILE = `${major + 1}.0.0`;
+export const FUTURE_PROFILES = [NEXT_MINOR_PROFILE, `${major}.${minor + 2}.0`, NEXT_MAJOR_PROFILE] as const;
 
 export const encode = (text: string) => new TextEncoder().encode(text);
 

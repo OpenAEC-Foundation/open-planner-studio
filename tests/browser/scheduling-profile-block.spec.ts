@@ -14,6 +14,9 @@ const XER = [
   '%T\tTASK',
   '%F\ttask_id\tproj_id\tclndr_id\ttask_code\ttask_name\ttask_type\tduration_type\tstatus_code\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttarget_start_date\ttarget_end_date',
   '%R\tT1\tP1\tC1\tA1\tNiet gestart\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-05\t2026-01-09',
+  '%R\tT2\tP1\tC1\tA2\tMontage\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-03-16\t2026-03-16',
+  '%T\tTASKPRED', '%F\ttask_pred_id\ttask_id\tpred_task_id\tproj_id\tpred_proj_id\tpred_type\tlag_hr_cnt',
+  '%R\tR1\tT2\tT1\tP1\tP1\tPR_FS\t0',
   '%E',
 ].join('\n');
 
@@ -192,6 +195,20 @@ test('profielblok: P6 ingeklapt en alleen-lezen, Nieuw profiel bewerkt en rekent
   await page.keyboard.press('Control+z');
   await expect.poll(() => profileOf(page).then(p => p?.id)).toBe('p6');
   await expect.poll(() => earlyStart(page)).toBe('2026-03-02');
+  const montage = () => page.evaluate(() =>
+    window.__OPS__!.store.getState().tasks.find(t => t.wbsCode === 'A2')?.time.earlyStart?.slice(0, 10));
+  await expect.poll(montage).toBe('2026-03-09');
+  await toProjectInfo(page);
+  const keepStart = page.locator('[data-ops-keep-planned-start]');
+  await expect(keepStart).not.toBeChecked();
+  await keepStart.check();
+  await page.getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  await expect.poll(montage).toBe('2026-03-16');
+  await toProjectInfo(page);
+  await expect(keepStart).toBeChecked();
+  await keepStart.uncheck();
+  await page.getByRole('button', { name: /^(Apply|Toepassen)$/ }).click();
+  await expect.poll(montage).toBe('2026-03-09');
 });
 
 async function openOldIfc(page: Page): Promise<void> {

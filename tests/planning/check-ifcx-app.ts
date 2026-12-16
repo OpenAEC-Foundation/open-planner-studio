@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { installDeterminism } from './ifcPariteitKern';
+import { NEXT_MAJOR_PROFILE, NEXT_MINOR_PROFILE } from './ifcxProof';
 import { loadStore } from './ifcAppRoute';
 import { installNodeFileIpc } from './nodeFileIpc';
 import { InProcessWorker } from './inProcessSaveWorker';
@@ -230,7 +231,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   const profileDoc = JSON.parse(text(own));
   const documentEntry = profileDoc.data.find((entry: { attributes?: Record<string, unknown> }) => entry.attributes?.['openaec::ops::document']);
   const profilePath = join(dir, 'nieuwer-profiel.ifcx');
-  for (const future of ['1.8.0', '2.0.0']) {
+  for (const future of [NEXT_MINOR_PROFILE, NEXT_MAJOR_PROFILE]) {
     documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
     assert.deepEqual(errors(await openAt(profilePath, NO_FLAGS)), ['ifcx.open.newer']);
