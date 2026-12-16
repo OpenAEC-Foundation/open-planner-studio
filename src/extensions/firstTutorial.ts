@@ -43,15 +43,20 @@ export async function startFirstTutorial(
     status = deps.extensionStatus(extensionId);
   }
 
+  if (status === null || status === 'error') {
+    await deps.fetchCatalog();
+    status = deps.extensionStatus(extensionId);
+    if (status === 'loading') {
+      await deps.whenSettled(extensionId);
+      status = deps.extensionStatus(extensionId);
+    }
+  }
+
   if (status === 'disabled') {
     await deps.enable(extensionId);
     await deps.whenSettled(extensionId);
-    status = deps.extensionStatus(extensionId);
-    if (status !== 'enabled') return { kind: 'unavailable', reason: 'not-active' };
-  }
-
-  if (status !== 'enabled') {
-    await deps.fetchCatalog();
+    if (deps.extensionStatus(extensionId) !== 'enabled') return { kind: 'unavailable', reason: 'not-active' };
+  } else if (status !== 'enabled') {
     const { entries, error } = deps.catalog();
     const entry = entries.find(e => e.id === extensionId);
     const installedVersion = deps.installedVersion(extensionId);

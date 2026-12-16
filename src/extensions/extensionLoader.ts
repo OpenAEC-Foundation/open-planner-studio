@@ -43,11 +43,11 @@ export function cancelPendingEnable(id: string): boolean {
 
 const EXTENSION_ONLOAD_TIMEOUT_MS = 15_000;
 
-function withOnLoadTimeout(work: Promise<void> | void, id: string, timeoutMs: number): Promise<void> {
+function withHookTimeout(work: Promise<void> | void, id: string, timeoutMs: number, hook: 'onLoad' | 'onUnload'): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new Error(`onLoad van "${id}" reageerde niet binnen ${Math.ceil(timeoutMs / 1000)} s`));
+      reject(new Error(`${hook} van "${id}" reageerde niet binnen ${Math.ceil(timeoutMs / 1000)} s`));
     }, timeoutMs);
   });
   return Promise.race([Promise.resolve(work), timeout]).finally(() => clearTimeout(timer));
@@ -94,6 +94,7 @@ export interface ExtensionStorage {
   get(key: IDBValidKey): Promise<RawStoredExtension | undefined>;
   getAll(): Promise<RawStoredExtension[]>;
   save(extension: StoredExtension): Promise<void>;
+  setEnabled?(expected: ReadyStoredExtension, enabled: boolean): Promise<void>;
   remove(key: IDBValidKey): Promise<void>;
 }
 
@@ -176,10 +177,40 @@ export async function getExtensionRecordFromDb(
   });
 }
 
+function matchesPackage(current: ReadyStoredExtension | null, expected: ReadyStoredExtension): current is ReadyStoredExtension {
+  return current?.manifest.version === expected.manifest.version && current.mainCode === expected.mainCode;
+}
+
+async function setEnabledInDb(expected: ReadyStoredExtension, enabled: boolean): Promise<void> {
+  const db = await openExtensionDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('extensions', 'readwrite');
+    const store = tx.objectStore('extensions');
+    const request = store.get(expected.id);
+    request.onsuccess = () => {
+      const current = parseStoredExtension(request.result, expected.id);
+      if (current.ok && matchesPackage(current.value, expected)) {
+        store.put({ ...request.result, enabled });
+      }
+    };
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Opslaan van extensiestatus afgebroken'));
+  });
+}
+
+async function persistEnabled(storage: ExtensionStorage, expected: ReadyStoredExtension, enabled: boolean): Promise<void> {
+  if (storage.setEnabled) return storage.setEnabled(expected, enabled);
+  const current = await readStoredExtension(expected.id, storage);
+  if (matchesPackage(current, expected)) {
+    await storage.save(storableExtension(current, enabled));
+  }
+}
+
 export const indexedDbExtensionStorage: ExtensionStorage = {
   get: getExtensionRecordFromDb,
   getAll: getAllExtensionRecordsFromDb,
   save: saveExtensionToDb,
+  setEnabled: setEnabledInDb,
   remove: removeExtensionFromDb,
 };
 
@@ -311,7 +342,7 @@ async function activateExtension(
       appExtensionHost,
     );
 
-    await withOnLoadTimeout(plugin.onLoad(api), id, onLoadTimeoutMs);
+    await withHookTimeout(plugin.onLoad(api), id, onLoadTimeoutMs, 'onLoad');
 
     if (cancelledEnables.has(id)) {
       try { await plugin.onUnload?.(); } catch (unloadErr) {
@@ -325,17 +356,20 @@ async function activateExtension(
       try {
         await storage.save(candidate);
       } catch (error) {
-        await plugin.onUnload?.();
+        try {
+          await withHookTimeout(plugin.onUnload?.(), id, 2_000, 'onUnload');
+        } catch (unloadError) {
+          console.error(`[Extensies] Fout bij opruimen van "${id}":`, unloadError);
+        }
         throw error;
       }
     }
     activePlugins.set(id, { plugin, api });
     store.setExtensionStatus(id, 'enabled');
 
-    if (candidate) return;
-    stored.enabled = true;
+    if (candidate || stored.enabled) return;
     try {
-      await storage.save(storableExtension(stored, true));
+      await persistEnabled(storage, stored, true);
     } catch (persistErr) {
       reportStorageWriteFailure(id, persistErr);
     }
@@ -471,7 +505,7 @@ export async function disableExtension(
       return;
     }
     try {
-      await storage.save(storableExtension(parsed.value, false));
+      await persistEnabled(storage, parsed.value, false);
     } catch (persistErr) {
       reportStorageWriteFailure(id, persistErr);
     }
