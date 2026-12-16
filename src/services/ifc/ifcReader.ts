@@ -90,7 +90,7 @@ import { seedScalarBands } from '@/utils/effectiveWorkTime';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { calendarExceptionRefs, repairedWorkingExceptionRefs, workingExceptionIdsNeedRepair } from './workingExceptionIds';
 import {
-  DAILY_WORK_RECURRENCE, ifcDateToken as optDate, lookupOfDecodedRecords, parseIntList, periodMinutes, recurrencePeriods,
+  DAILY_WORK_RECURRENCE, WEEKLY_WORK_RECURRENCE, ifcDateToken as optDate, lookupOfDecodedRecords, parseIntList, periodMinutes, recurrencePeriods,
   regularWorkRecurrence, stepAggregateRefs, timePeriodMembers, workTimeDateRange,
 } from './workTimeRead';
 import {
@@ -2923,6 +2923,11 @@ function legacyScalarFromEffectiveBands(
 const declaredScalarCalendars = new WeakSet<WorkCalendar>();
 const literalTimeCalendars = new WeakSet<WorkCalendar>();
 const repairedWorkingExceptions = new WeakMap<WorkCalendar, readonly string[]>();
+const keyedExceptionRows = new WeakMap<WorkCalendar, { calendar: string; working: string[]; holidays: string[] }>();
+
+export function exceptionRowsOf(calendar: WorkCalendar) {
+  return keyedExceptionRows.get(calendar);
+}
 
 function extractCalendarExceptionMetadata(
   calStepId: string,
@@ -2930,7 +2935,7 @@ function extractCalendarExceptionMetadata(
   entityMap: Map<string, StepEntity>,
 ): {
   workingExceptionIds?: Set<string>;
-  workingExceptionKeys?: Set<string>;
+  workingExceptionKeys?: Map<string, number>;
   p6Source?: 'XER';
   p6NonWorkPenaltyDates?: string[];
   p6NonWorkPenaltyDatesState?: import('@/types/calendar').P6NonWorkPenaltyDatesState;
@@ -2938,7 +2943,7 @@ function extractCalendarExceptionMetadata(
   for (const props of opsCalendarPsetProps(calStepId, entities, entityMap)) {
     const result: {
       workingExceptionIds?: Set<string>;
-      workingExceptionKeys?: Set<string>;
+      workingExceptionKeys?: Map<string, number>;
       p6Source?: 'XER';
       p6NonWorkPenaltyDates?: string[];
       p6NonWorkPenaltyDatesState?: import('@/types/calendar').P6NonWorkPenaltyDatesState;
@@ -2951,7 +2956,7 @@ function extractCalendarExceptionMetadata(
       const name = stripQuotes(prop.args[0] || '');
       if (name !== PROP.Calendar.WorkingExceptionIds && name !== PROP.Calendar.WorkingExceptionKeysV1 && name !== PROP.Calendar.P6Source
         && name !== PROP.Calendar.P6NonWorkPenaltyDates && name !== PROP.Calendar.P6NonWorkPenaltyDatesState) continue;
-      if (name === PROP.Calendar.WorkingExceptionKeysV1) result.workingExceptionKeys = new Set();
+      if (name === PROP.Calendar.WorkingExceptionKeysV1) result.workingExceptionKeys = new Map();
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) continue;
       if (name === PROP.Calendar.P6NonWorkPenaltyDatesState) {
@@ -2966,7 +2971,9 @@ function extractCalendarExceptionMetadata(
         const parsed = JSON.parse(value);
         if (name === PROP.Calendar.WorkingExceptionKeysV1
           && Array.isArray(parsed) && parsed.every(x => typeof x === 'string')) {
-          result.workingExceptionKeys = new Set(parsed);
+          const counts = new Map<string, number>();
+          for (const key of parsed) counts.set(key, (counts.get(key) ?? 0) + 1);
+          result.workingExceptionKeys = counts;
         } else if (name === PROP.Calendar.WorkingExceptionIds
           && Array.isArray(parsed) && parsed.every(x => typeof x === 'string')) {
           result.workingExceptionIds = new Set(parsed);
@@ -3271,15 +3278,18 @@ function buildCalendarFromEntity(
   const repaired: string[] = [];
   const holidays: Holiday[] = [];
   const workingExceptions: WorkingException[] = [];
-  for (const ref of exceptionRefs) {
+  const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
+  const resolved = stableKeys?.size ? { calendar: cal.id, working: [] as string[], holidays: [] as string[] } : undefined;
+  const matches = new Map<string, { expected: number; count: number; listed: number }>();
+  const rows = exceptionRefs.flatMap(ref => {
     const wt = entityMap.get(ref);
-    if (!wt || wt.type !== 'IFCWORKTIME') continue;
+    if (!wt || wt.type !== 'IFCWORKTIME') return [];
     const range = workTimeDateRange(wt);
     const refuseException = () => {
       throw new IfcParseError('working-time', `Cannot read IFC exception time #${wt.id} in a date-bounded calendar exactly`);
     };
     if (calendar.boundedWorkingTimes && (!range || !optDate(wt.args[4]) || !optDate(wt.args[5]))) refuseException();
-    if (!range) continue;
+    if (!range) return [];
     const bands: { start: number; end: number }[] = [];
     const sourceClocks: [string, string][] = [];
     const excRecRef = parseRef(wt.args[3] || '');
@@ -3294,14 +3304,33 @@ function buildCalendarFromEntity(
         return period;
       });
     }
-    const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
-    const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
-    const isWorking = stableKeys !== undefined
-      ? recurrence?.type === 'IFCRECURRENCEPATTERN' && recurrence.args[0] === '.DAILY.'
-        && (stableKeys.has(calendarExceptionKey(identity))
-          || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
-      : workingIds?.has(ref);
+    const listed = workingIds?.has(ref) === true;
+    const daily = recurrence?.args[0] === '.DAILY.';
+    let match;
+    if (stableKeys && recurrence?.type === 'IFCRECURRENCEPATTERN'
+      && (daily || (bands.length > 0 && regularWorkRecurrence(recurrence)?.recurrence === WEEKLY_WORK_RECURRENCE))) {
+      const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
+      const normalized = calendarExceptionKey(identity);
+      const key = stableKeys.has(normalized) ? normalized : calendarExceptionKeyFromClocks(identity, sourceClocks);
+      const expected = stableKeys.get(key);
+      if (expected) {
+        match = matches.get(key) ?? { expected, count: 0, listed: 0 };
+        match.count++;
+        if (listed) match.listed++;
+        matches.set(key, match);
+      }
+    }
+    return [{ wt, range, bands, excRecRef, recurrence, refuseException, listed, match }];
+  });
+  for (const { wt, range, bands, excRecRef, recurrence, refuseException, listed, match } of rows) {
+    let isWorking = stableKeys === undefined ? listed : false;
+    if (match) {
+      if (match.count <= match.expected) isWorking = true;
+      else if (match.listed === match.expected) isWorking = listed;
+      else throw new IfcParseError('working-time', `Cannot identify the working exceptions matching IFC work time #${wt.id} unambiguously`);
+    }
     if (!isWorking) {
+      resolved?.holidays.push(wt.id);
       if (calendar.boundedWorkingTimes && excRecRef
         && (recurrence?.type !== 'IFCRECURRENCEPATTERN' || recurrence.args[0] !== '.DAILY.'
           || recurrence.args.slice(1).some((value, i) => value !== '$' && !(i === 4 && value === UNIT_RECURRENCE_INTERVAL_TOKEN)))) refuseException();
@@ -3313,6 +3342,7 @@ function buildCalendarFromEntity(
       refuseException();
     }
     const name = ifcSlotText(wt.args[0]) || 'Werkende uitzondering';
+    resolved?.working.push(wt.id);
     if (staleIds) repaired.push(name);
     workingExceptions.push({
       name,
@@ -3321,6 +3351,7 @@ function buildCalendarFromEntity(
     });
   }
   calendar.holidays = holidays;
+  if (resolved && resolved.working.length > 0) keyedExceptionRows.set(calendar, resolved);
   if (workingExceptions.length > 0) calendar.workingExceptions = workingExceptions;
   if (staleIds) repairedWorkingExceptions.set(calendar, repaired);
   if (calendarExceptionMetadata.p6Source === 'XER') {

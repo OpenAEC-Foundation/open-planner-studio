@@ -10,7 +10,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { scalarHourFromClock } from '@/services/subdayIo';
 import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
-import type { IfcStepReadResult, TaskTimeReading } from '../ifcReader';
+import { exceptionRowsOf, type IfcStepReadResult, type TaskTimeReading } from '../ifcReader';
 import { PER_TASK_PSET_BY_NAME, PROP, PSET, asciiJson, ifcJson } from '../ifcPsets';
 import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
@@ -159,6 +159,7 @@ export interface LossCheckInput {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
   readonly ownGone?: (chunk: number) => boolean;
+  readonly returned?: ReadonlySet<number>;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -386,6 +387,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
+      if (d.whole === 'ontbreekt' && input.returned?.has(d.chunk)) continue;
       const dropped = droppedStructureMember(ctx, d);
       if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
@@ -438,6 +440,7 @@ function describe(index: StepIndex, d: LossDiff, after: boolean): string {
 
 /** De paren van de P-stukken van de bron met de regels van een uitvoer. */
 interface Pairing {
+  readonly exceptions: ReadonlyMap<number, { working: readonly string[]; order: readonly number[] }>;
   readonly out: ReadonlyMap<number, OutLine>;
   /** Bronstuk, uitvoer-id: in de volgorde waarin ze gevonden zijn. */
   readonly pairs: readonly (readonly [number, number])[];
@@ -453,6 +456,29 @@ interface Pairing {
   readonly ambiguous: Uint8Array;
   /** P-stuk → de regel die het deelt met een ander P-stuk (fixronde 4, plek 26). */
   readonly shared: ReadonlyMap<number, number>;
+}
+
+function unchangedExceptions(input: LossCheckInput): Pairing['exceptions'] {
+  const { index, pristine, domain } = input;
+  const result = new Map<number, { working: string[]; order: number[] }>();
+  const calendars = new Map([domain.calendar, ...(domain.resourceCalendars ?? [])].map(c => [c.id, c]));
+  for (const cal of [pristine.calendar, ...(pristine.resourceCalendars ?? [])]) {
+    const rows = exceptionRowsOf(cal);
+    if (!rows) continue;
+    const c = index.chunkOf(rows.calendar);
+    if (c < 0) continue;
+    const current = calendars.get(input.bySource.get(Number(rows.calendar))?.id ?? cal.id);
+    if (!current || JSON.stringify([current.holidays, current.workingExceptions]) !== JSON.stringify([cal.holidays, cal.workingExceptions])) continue;
+    const order = [...rows.holidays, ...rows.working].map(id => index.chunkOf(id));
+    if (new Set(order).size !== order.length || order.some(t => t < 0 || input.cls.classes[t] !== 1)) continue;
+    const args = index.argTokens(c) ?? [];
+    const refs = args[workCalendarSlots(args).exceptionTimes]?.trim();
+    if (!refs?.startsWith('(') || !refs.endsWith(')')) continue;
+    const members = splitStepArgs(refs.slice(1, -1)).map(token => refOf(token.trim()));
+    const expected = new Set(order.map(t => Number(index.id(t))));
+    if (members.length === order.length && members.every(id => expected.delete(id))) result.set(c, { working: rows.working, order });
+  }
+  return result;
 }
 
 /** De keten van de owner history: alleen daarvan schrijft de writer een kopie naast een stuk dat niet P is (de
@@ -476,6 +502,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
   const out = new Map<number, OutLine>();
   for (const line of lines) out.set(line.id, line);
   const outDecode = stepText;
+  const exceptions = unchangedExceptions(input);
 
   // ── Paren ──
   const matched = new Uint8Array(n);
@@ -703,6 +730,11 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
         const k2 = map ? map[k] : -1;
         // Zonder bekende lay-out: alleen per type paren (de vergelijking meldt de lay-out).
         const outIds = k2 >= 0 ? refList(line.args[k2]) : map ? [] : line.args.flatMap(t => refList(t));
+        const order = line.type === 'IFCWORKCALENDAR' && k2 === 7 ? exceptions.get(s)?.order : undefined;
+        if (order && order.length === outIds.length && outIds.every(id => out.get(id)?.type === 'IFCWORKTIME')) {
+          order.forEach((time, j) => pair(time, outIds[j]));
+          continue;
+        }
         const assignments = line.type === 'IFCPROPERTYSET' && k2 === 4 && index.name(s) === PSET.Assignments;
         const keyOf = assignments && (!exactAssignments(s) || hasBareAssignmentKey(index, s)) ? assignmentKey : undefined;
         pairGroup(targets, outIds, keyOf, line.type === 'IFCWORKCALENDAR' && k2 === 7);
@@ -738,7 +770,7 @@ function pairOutput(input: LossCheckInput, lines: readonly OutLine[], exactAssig
     if (ps.length > 1) for (const s of ps) { ambiguous[s] = 1; if (!shared.has(s)) shared.set(s, o); }
   }
   inheritAmbiguity(input, ambiguous, matched);
-  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared };
+  return { out, pairs, pairedOut, sourceOf, matched, ambiguous, shared, exceptions };
 }
 
 /** Dezelfde bewerkings- en dubbelzinnigheidsregels voor verliesbewaking en identiteitsbehoud. */
@@ -753,6 +785,66 @@ function pairEditedOutput(input: LossCheckInput, lines: readonly OutLine[], p0: 
 export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap<number, number>; readonly o1: ReadonlyMap<number, number> } {
   const p0 = pairOutput(input, input.o0);
   return { o0: p0.sourceOf, o1: pairEditedOutput(input, input.o1, p0).sourceOf };
+}
+
+export function holidayPatterns(input: LossCheckInput, nextId: () => number) {
+  const { index, cls } = input;
+  const candidates: number[] = [];
+  for (const cal of cls.selection.calendars) {
+    const args = index.argTokens(cal) ?? [];
+    for (const time of index.refsAt(cal, workCalendarSlots(args).exceptionTimes)) {
+      if (time >= 0 && cls.classes[time] === 1 && index.type(time) === 'IFCWORKTIME' && index.refAt(time, 3) >= 0) candidates.push(time);
+    }
+  }
+  if (!candidates.length) return;
+  const patch = (p: Pairing, original?: Pairing) => {
+    const changes = new Map<number, OutLine>();
+    const copied = new Map<number, number>();
+    for (const time of candidates) {
+      const line = p.out.get(p.pairedOut.get(time)?.[0] ?? -1);
+      if (original && original.out.get(original.pairedOut.get(time)?.[0] ?? -1)?.args[3] !== '$') continue;
+      if (!line || p.ambiguous[time] || line.args[3] !== '$') continue;
+      const pattern = index.refAt(time, 3);
+      if (index.type(pattern) !== 'IFCRECURRENCEPATTERN' || p.ambiguous[pattern]) continue;
+      let id = copied.get(pattern) ?? p.pairedOut.get(pattern)?.[0];
+      if (cls.classes[pattern] !== 1) id = Number(index.id(pattern));
+      if (id === undefined) {
+        const args = index.argTokens(pattern);
+        if (!args || args.length !== 8) continue;
+        const periods = new Map<number, OutLine>();
+        for (const part of index.refsAt(pattern, 7)) {
+          if (part < 0 || cls.classes[part] !== 1 || index.type(part) !== 'IFCTIMEPERIOD' || p.matched[part] || copied.has(part)) continue;
+          const clocks = index.argTokens(part);
+          if (clocks?.length === 2 && index.outStart(part) === index.outEnd(part)) {
+            periods.set(part, { id: nextId(), type: 'IFCTIMEPERIOD', args: clocks });
+          }
+        }
+        const mapped = args.map(arg => mapToken(input, arg, p, c => copied.get(c) ?? periods.get(c)?.id));
+        if (!mapped.every((arg): arg is string => arg !== undefined)) continue;
+        for (const [part, period] of periods) {
+          changes.set(period.id, period);
+          copied.set(part, period.id);
+        }
+        id = nextId();
+        copied.set(pattern, id);
+        changes.set(id, { id, type: index.type(pattern), args: mapped });
+      }
+      const args = [...line.args];
+      args[3] = `#${id}`;
+      changes.set(line.id, { ...line, args });
+    }
+    return changes;
+  };
+  const p0 = pairOutput(input, input.o0);
+  const o0 = patch(p0);
+  if (!o0.size) return;
+  const p1 = pairEditedOutput(input, input.o1, p0);
+  const o1 = patch(p1, p0);
+  const missing = candidates.filter(time => {
+    const target = p1.pairedOut.get(time)?.[0];
+    return target !== undefined && o0.has(p0.pairedOut.get(time)?.[0] ?? -1) && !o1.has(target);
+  });
+  return { o0, o1, missing };
 }
 
 /** Eén stap ná de writer: eenduidig gekoppelde P-hulpregels houden hun bronidentiteit.
@@ -983,7 +1075,8 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
   const ownApp = ownerLine ? refOf(ownerLine.args[1]) : -1;
   const saveField = (s: number, o: number, type: string, k2: number): boolean => {
     if (!SAVE_FIELDS[type]?.includes(k2)) return false;
-    if (type === 'IFCOWNERHISTORY') return o === ownerOut;
+    if (type === 'IFCOWNERHISTORY') return o === ownerOut
+      && (cls.selection.workPlan < 0 || s === index.refAt(cls.selection.workPlan, 1));
     if (type === 'IFCAPPLICATION') return o === ownApp;
     return fixed.has(sid(s)) && !isOwnBaselineHead(index, s);
   };
@@ -1050,7 +1143,10 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     const ys = textIdList(b, outDecode);
     if (!xs || !ys) return same(s, a, b, false);
     const lookup = indexLookup(index);
-    const exceptions = calendarExceptionsOf(index, s, lookup);
+    const calendar = calendarOfExceptionIds(index, s);
+    const resolved = p.exceptions.get(calendar)?.working;
+    if (resolved) return xs.length === resolved.length && resolved.length === ys.length && resolved.every((id, i) => allowed(index.chunkOf(id)).includes(ys[i]));
+    const exceptions = calendarExceptionsOf(index, calendar, lookup);
     if (!exceptions) return xs.length === ys.length && xs.every((x, i) => allowed(index.chunkOf(String(x))).includes(ys[i]));
     return workingExceptionIdListMatches(xs.map(String), ys, exceptions, lookup, id => allowed(index.chunkOf(id)));
   };
@@ -1060,7 +1156,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
    *  en alleen met een naam die de bron in die pset niet had (anders is het een andere waarde, geen toevoeging). */
   const sameMembers = (s: number, a: string, b: string, unordered = false): boolean => {
     const all = a.startsWith('(') ? splitStepArgs(a.slice(1, -1)) : [];
-    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)))) : all;
+    const xs = index.name(s) === PSET.Calendar ? all.filter(x => !emptiedWorkingExceptionIds(index, index.chunkOf(x.trim().slice(1)), p)) : all;
     const ys = b.startsWith('(') ? splitStepArgs(b.slice(1, -1)) : [];
     const hit = new Set<number>();
     if (unordered) {
@@ -1141,7 +1237,9 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (saveField(s, o, type, k2) || writersSlot(s, k2, b.length, at)) continue;
       const bt = b[k2].trim();
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
+      const order = type === 'IFCWORKCALENDAR' && k2 === 7 ? p.exceptions.get(s)?.order : undefined;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : order ? same(s, `(${order.map(t => '#' + index.id(t)).join(',')})`, bt, false)
         : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
         : isTaskTypesSlot(s, type, k2) ? sameTaskTypes(s, at, bt)
@@ -1200,11 +1298,12 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     alive[x] = 1;
     for (let k = index.outStart(x); k < index.outEnd(x); k++) {
       const t = index.outTarget(k);
+      if (!matched[x] && index.outArg(k) === 1 && input.carriedChain?.all.has(t) && index.type(t) === 'IFCOWNERHISTORY') continue;
       if (t >= 0 && isP(t) && !alive[t] && !(inD[t] && !aliveD(t))) stack.push(t);
     }
   }
   for (let u = 0; u < n; u++) {
-    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u)) continue;
+    if (!alive[u] || matched[u] || emptiedCalendarMember(index, u, p)) continue;
     const first = (index.argTokens(u) ?? []).map(t => t.trim()).find(t => !isEmpty(t) && !t.startsWith('#') && !t.startsWith('(#')) ?? '';
     diffs.push({ chunk: u, arg: -1, source: first, out: '', whole: 'ontbreekt' });
   }
@@ -1336,13 +1435,13 @@ function sourceChunkOf(input: LossCheckInput, r: number, p: Pairing): number | u
 
 /** Het brontoken met elke verwijzing naar een P-stuk vervangen door zijn tegenhanger in `p` (een stuk dat niet P is, houdt
  *  zijn id). `undefined` als een P-stuk geen tegenhanger heeft, of geen eenduidige (BLOKKEERT 5). */
-function mapToken(input: LossCheckInput, token: string, p: Pairing): string | undefined {
+function mapToken(input: LossCheckInput, token: string, p: Pairing, copied?: (chunk: number) => number | undefined): string | undefined {
   let ok = true;
   const out = replaceRefsOutsideText(token, id => {
     const c = input.index.chunkOf(String(id));
     if (c < 0) { ok = false; return `#${id}`; }
     if (input.cls.classes[c] !== 1) return undefined;
-    const o = p.pairedOut.get(c)?.[0];
+    const o = copied?.(c) ?? p.pairedOut.get(c)?.[0];
     if (o === undefined || p.ambiguous[c]) { ok = false; return `#${id}`; }
     return `#${o}`;
   });
@@ -2367,6 +2466,26 @@ function explainRelation(ctx: O1Context, d: LossDiff, type: string, arg: number,
   if (changed.keys.has(`${obj}#@`)) return undefined;
   const has = (f: string) => changed.keys.has(`${obj}#${f}`) || changed.keys.has(`${obj}#*`);
   if (type === 'IFCRELNESTS' && arg === 2) return has('name') ? `${obj}#name` : undefined;
+  if (type === 'IFCRELDEFINESBYPROPERTIES' && arg === 5 && obj.startsWith('task:')) {
+    const source = index.refAt(d.chunk, 5), target = ctx.p.out.get(refOf(d.out));
+    if (source < 0 || !input.cls.pinnedPsets.includes(source) || target?.type !== 'IFCPROPERTYSET') return undefined;
+    const name = index.name(source) ?? '', descriptor = PER_TASK_PSET_BY_NAME.get(name);
+    const task = ctx.tasks1.get(obj.slice(5)), original = ctx.tasks0.get(obj.slice(5));
+    if (!task || !original || !descriptor || stepText(target.args[2]) !== name) return undefined;
+    const values = descriptor.write(task) ?? [];
+    if (JSON.stringify(descriptor.write(original) ?? []) === JSON.stringify(values)) return undefined;
+    const members = index.refsAt(source, 4).filter(c => input.cls.foreignMembers.includes(c)).map(c => Number(index.id(c)));
+    const kept = new Set(refList(target.args[4]));
+    if (kept.size === 0 || !members.every(id => kept.delete(id)) || kept.size !== values.length) return undefined;
+    const expected = new Map(values.map(value => [value.name, value.value]));
+    for (const id of kept) {
+      const line = ctx.p.out.get(id);
+      if (line?.type !== 'IFCPROPERTYSINGLEVALUE') return undefined;
+      const key = stepText(line.args[0]);
+      if (expected.get(key) !== line.args[2] || !expected.delete(key)) return undefined;
+    }
+    return `${obj}#${name}`;
+  }
   if (d.whole !== 'ontbreekt') return undefined;
   if (type === 'IFCRELNESTS') return has('childIds') ? `${obj}#childIds` : membersGone(ctx, d.chunk, type);
   if (type === 'IFCRELASSIGNSTOPROCESS' && mappedTables(input).has(d.chunk)) {
@@ -2785,23 +2904,25 @@ function indexLookup(index: StepIndex): StepLookup {
   });
 }
 
-function emptiedWorkingExceptionIds(index: StepIndex, prop: number): boolean {
+function emptiedWorkingExceptionIds(index: StepIndex, prop: number, p: Pairing): boolean {
   if (prop < 0 || index.type(prop) !== 'IFCPROPERTYSINGLEVALUE' || index.name(prop) !== PROP.Calendar.WorkingExceptionIds) return false;
   const ids = textIdList(index.argTokens(prop)?.[2] ?? '', stepText);
   const lookup = indexLookup(index);
-  const exceptions = calendarExceptionsOf(index, prop, lookup);
+  const calendar = calendarOfExceptionIds(index, prop);
+  if (p.exceptions.has(calendar)) return false;
+  const exceptions = calendarExceptionsOf(index, calendar, lookup);
   return !!ids && !!exceptions && workingExceptionIdListMatches(ids.map(String), [], exceptions, lookup, () => []);
 }
 
-function emptiedCalendarMember(index: StepIndex, chunk: number): boolean {
-  if (emptiedWorkingExceptionIds(index, chunk)) return true;
+function emptiedCalendarMember(index: StepIndex, chunk: number, p: Pairing): boolean {
+  if (emptiedWorkingExceptionIds(index, chunk, p)) return true;
   const set = index.type(chunk) === 'IFCRELDEFINESBYPROPERTIES' ? index.refAt(chunk, 5) : chunk;
   if (set < 0 || index.type(set) !== 'IFCPROPERTYSET' || index.name(set) !== PSET.Calendar) return false;
   const members = index.refsAt(set, 4);
-  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c));
+  return members.length > 0 && members.every(c => emptiedWorkingExceptionIds(index, c, p));
 }
 
-function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): string[] | undefined {
+function calendarOfExceptionIds(index: StepIndex, s: number): number {
   const calendars = new Set<number>();
   for (let k = index.inStart(s); k < index.inEnd(s); k++) {
     const pset = index.inSource(k);
@@ -2812,8 +2933,10 @@ function calendarExceptionsOf(index: StepIndex, s: number, lookup: StepLookup): 
       for (const owner of index.refsAt(rel, 4)) calendars.add(owner);
     }
   }
-  if (calendars.size !== 1) return undefined;
-  const calendar = [...calendars][0];
+  return calendars.size === 1 ? [...calendars][0] : -1;
+}
+
+function calendarExceptionsOf(index: StepIndex, calendar: number, lookup: StepLookup): string[] | undefined {
   const record = calendar < 0 || index.type(calendar) !== 'IFCWORKCALENDAR' ? undefined : lookup(index.id(calendar));
   return record && calendarExceptionRefs(record);
 }

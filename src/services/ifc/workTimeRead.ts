@@ -84,6 +84,7 @@ export function parseIntList(s: string): number[] {
 }
 
 export const DAILY_WORK_RECURRENCE = 'DAILY';
+export const WEEKLY_WORK_RECURRENCE = 'WEEKLY';
 
 export function regularWorkRecurrence(rec: StepRecord): { recurrence: 'DAILY' | 'WEEKLY'; weekdays?: number[] } | null {
   const recurrence = rec.args[0]?.toUpperCase();
@@ -93,7 +94,7 @@ export function regularWorkRecurrence(rec: StepRecord): { recurrence: 'DAILY' | 
   if (recurrence !== '.WEEKLY.') return null;
   const weekdays = parseIntList(rec.args[2] ?? '');
   if (weekdays.length === 0 || weekdays.some(day => day < 1 || day > 7)) return null;
-  return { recurrence: 'WEEKLY', weekdays: [...new Set(weekdays)].sort((a, b) => a - b) };
+  return { recurrence: WEEKLY_WORK_RECURRENCE, weekdays: [...new Set(weekdays)].sort((a, b) => a - b) };
 }
 
 export function periodMinutes(text: string, clock = parseIfcClock(text)): number | null {

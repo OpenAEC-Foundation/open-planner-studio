@@ -118,8 +118,11 @@ def ts_block(start):
     return PSETS_TS[at:PSETS_TS.index('\n}', at)]
 PSET_NAME = dict(re.findall(r"^  (\w+): '(OPS_\w+)',$", ts_block('export const PSET = {'), re.M))
 OWNER_KIND = {PSET_NAME[k]: v for k, v in re.findall(r"^  (\w+): '(project|schedule|calendar|resource|task)',$", ts_block('export const PSET_OWNER_KIND'), re.M)}
-KNOWN = set()
-for c in code.values(): KNOWN |= set(re.findall(r"'([A-Za-z][A-Za-z0-9_]*)'", c))
+PROP_CONSTANTS = dict(re.findall(r"export const (\w+_PROP) = '(\w+)';", code[os.path.join(SRC, 'dayMeasureIo.ts')]))
+FIXED_PROPERTIES = {
+    PSET_NAME[key]: {PROP_CONSTANTS[item] if item.endswith('_PROP') else item.strip("'") for item in re.findall(r"'\w+'|\w+_PROP", values)}
+    for key, values in re.findall(r"(\w+): propNames\(([^)]*)\)", ts_block('export const PROP = {'))
+}
 # v8: psets met sleutels uit de data. Een property is alleen eigen als de lezer haar gebruikt (ontwerp v8 §4.2):
 # OPS_Assignments: elke sleutel in GlobalId-vorm, <GlobalId>#n of kaal (oude writer), is eigen;
 # OPS_ActivityCodes/OPS_CustomFields: namen uit de JSON in OPS_StructureMeta, met terugval op het eigen template.
@@ -204,12 +207,15 @@ for i in ents:
                 sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
             if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_CustomFields':
-        cf_names |= {pname(x) for x in refs[i] if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE'}
-    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_ActivityCodes':
-        for x in refs[i]:
-            if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE':
-                en = r1(x, 7); ac_types[pname(x)] = set(strs(args[en][1])) if en in ents else set()
+    if ty[i] != 'IFCPROPERTYSETTEMPLATE': continue
+    for x in rl(i, 6):
+        if ty.get(x) != 'IFCSIMPLEPROPERTYTEMPLATE' or len(args[x]) < 5: continue
+        kind = args[x][4].strip().upper()
+        if name(i) == 'OPS_CustomFields' and kind == '.P_SINGLEVALUE.':
+            cf_names.add(pname(x))
+        elif name(i) == 'OPS_ActivityCodes' and kind == '.P_ENUMERATEDVALUE.':
+            en = r1(x, 7)
+            ac_types[pname(x)] = set(strs(args[en][1])) if ty.get(en) == 'IFCPROPERTYENUMERATION' and len(args[en]) > 1 else set()
 if sm_ac or sm_cf:  # de lezer valt terug op de templates als beide lijsten leeg zijn (ifcReader.ts:2219)
     ac_types, cf_names = (sm_ac or {}), (sm_cf or set())
 # pset -> objecten (via elke IfcRelDefinesByProperties) en toewijzingsparen (taak, resource-GlobalId) -> aantal
@@ -227,11 +233,24 @@ def prop_read(ps, pr):
         # v9: elke sleutel in GlobalId-vorm (kaal of met #n) is eigen (ontwerp v9 §4.2)
         return bool(re.fullmatch(r'[0-9A-Za-z_$]{22}(#\d+)?', n))
     if psn == 'OPS_ActivityCodes':
+        if ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n.endswith(' #id'): return n[:-4] in ac_types
         v = strs(args[pr][2]) if len(args[pr]) > 2 else []
-        return n in ac_types and bool(v) and v[0] in ac_types[n]
-    if psn == 'OPS_CustomFields': return n in cf_names
-    return n in KNOWN
+        return ty[pr] == 'IFCPROPERTYENUMERATEDVALUE' and n in ac_types and bool(v) and v[0] in ac_types[n]
+    if psn == 'OPS_CustomFields': return ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in cf_names
+    if psn == 'OPS_XerSourceArchive' and re.fullmatch(r'(ByteChunk|DiagnosticsChunk)[0-9]{6}', n):
+        return ty[pr] == 'IFCPROPERTYSINGLEVALUE'
+    return ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in FIXED_PROPERTIES.get(psn, ())
 # --- Stap 2: R ---
+task_props = defaultdict(set)
+for p, rels in pset_rels.items():
+    if ty.get(p) != 'IFCPROPERTYSET' or OWNER_KIND.get(name(p)) != 'task': continue
+    for r in rels:
+        objs = rl(r, 4)
+        if len(objs) != 1 or not re.fullmatch(r'\s*#\d+\s*', args[r][5]): continue
+        for prop in rl(p, 4):
+            if ty.get(prop) == 'IFCPROPERTYSINGLEVALUE' and pname(prop) in FIXED_PROPERTIES.get(name(p), ()):
+                task_props[(objs[0], name(p), prop)].add(p)
+shared_task_props = {(o, p) for (o, _, _), sets in task_props.items() if len(sets) > 1 for p in sets}
 def ok(i):
     T = ty[i]
     if T == 'IFCRELNESTS': return r1(i, 4) in D and all(x in D for x in rl(i, 5))
@@ -244,6 +263,7 @@ def ok(i):
         if p is None or ty.get(p) != 'IFCPROPERTYSET' or p in owned_rel or not re.fullmatch(r'\s*#\d+\s*', args[i][5]): return False
         if name(p) not in OWNER_KIND or len(objs) != 1: return False
         k, o = OWNER_KIND[name(p)], objs[0]
+        if (o, p) in shared_task_props: return False
         if k in owner_of: own = o == owner_of[k] and chosen.get(name(p)) == p
         else: own = o in D and (ty[o] == 'IFCTASK' if k == 'task' else ty[o] in RES if k == 'resource' else ty[o] == 'IFCWORKCALENDAR')
         if own: owned_rel[p] = i
