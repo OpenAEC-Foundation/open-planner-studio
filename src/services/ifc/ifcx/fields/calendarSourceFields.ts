@@ -26,8 +26,9 @@ function calendarField<K extends keyof WorkCalendar>(key: K, value: IfcxValue,
   );
 }
 
-export function carriesIfcTimePeriods(calendar: Pick<WorkCalendar, 'ifcTimePeriods'>): boolean {
-  return Array.isArray(calendar.ifcTimePeriods) && calendar.ifcTimePeriods.length > 0;
+export function carriesIfcTimePeriods(calendar: { readonly ifcTimePeriods?: unknown }): boolean {
+  const periods = calendar.ifcTimePeriods;
+  return periods !== undefined && !(Array.isArray(periods) && periods.length === 0);
 }
 
 export const CALENDAR_SOURCE_FIELDS: readonly CalendarField[] = [
