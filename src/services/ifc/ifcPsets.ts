@@ -821,25 +821,30 @@ export const ACTIVITY_CODE_ID_SUFFIX = ' #id';
 
 export const IFC_NAME_LIMIT = 255;
 
-const suffixed = (label: string, n: number): string => {
+const suffixed = (label: string, n: number, limit: number): string => {
   const suffix = ` (${n})`;
   const chars = [...label];
-  return (chars.length + suffix.length <= IFC_NAME_LIMIT ? label : chars.slice(0, IFC_NAME_LIMIT - suffix.length).join('')) + suffix;
+  return (chars.length + suffix.length <= limit ? label : chars.slice(0, limit - suffix.length).join('')) + suffix;
 };
 
 export function distinctPropertyNames(labels: readonly string[], options: {
   readonly reserved?: Iterable<string>;
   readonly keepsLabel?: (index: number) => boolean;
+  readonly needsValueId?: (index: number) => boolean;
 } = {}): string[] {
   const lastAt = new Map<string, number>();
   labels.forEach((label, i) => lastAt.set(label, i));
   const taken = new Set<string>([...labels, ...(options.reserved ?? [])]);
   const next = new Map<string, number>();
   return labels.map((label, i) => {
-    if (lastAt.get(label) === i && (options.keepsLabel?.(i) ?? true)) return label;
+    const withId = options.needsValueId?.(i);
+    const limit = IFC_NAME_LIMIT - (withId ? ACTIVITY_CODE_ID_SUFFIX.length : 0);
+    const freeId = (name: string) => !withId || !taken.has(name + ACTIVITY_CODE_ID_SUFFIX);
+    if (lastAt.get(label) === i && (label.length <= limit || [...label].length <= limit)
+      && freeId(label) && (options.keepsLabel?.(i) ?? true)) return label;
     let n = next.get(label) ?? 2;
-    let written = suffixed(label, n);
-    while (taken.has(written)) written = suffixed(label, ++n);
+    let written = suffixed(label, n, limit);
+    while (taken.has(written) || !freeId(written)) written = suffixed(label, ++n, limit);
     next.set(label, n + 1);
     taken.add(written);
     return written;
@@ -868,7 +873,7 @@ export function customFieldWrittenNames(
   const kept = structure?.members.get(PSET.CustomFields) ?? [];
   if (kept.length === 0) {
     const labels = defs.map(def => def.name);
-    return new Set(labels).size === labels.length ? undefined : distinctPropertyNames(labels);
+    return new Set(labels).size === labels.length && labels.every(l => l.length <= IFC_NAME_LIMIT) ? undefined : distinctPropertyNames(labels);
   }
   const fieldsOf = new Map(tasks.map(task => [task.id, task.customFields]));
   const replaces = (member: KeptSetMember, defId: string) => member.ownSet && member.replaceable && !structure!.sourceFieldIds.has(defId) && (member.template
@@ -877,6 +882,31 @@ export function customFieldWrittenNames(
   return distinctPropertyNames(defs.map(def => def.name), {
     reserved: kept.map(member => member.name),
     keepsLabel: i => kept.every(member => member.name !== defs[i].name || replaces(member, defs[i].id)),
+  });
+}
+
+export function activityCodeWrittenNames(
+  types: readonly { readonly name: string; readonly values: readonly { readonly code: string }[] }[],
+  structure?: KeptStructureMembers,
+): string[] | undefined {
+  if (!types.length) return undefined;
+  const kept = new Set<string>();
+  for (const member of structure?.members.get(PSET.ActivityCodes) ?? []) {
+    kept.add(member.name);
+    if (member.type === 'IFCPROPERTYSINGLEVALUE' && member.name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
+      kept.add(member.name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
+    }
+  }
+  const labels = types.map(type => type.name);
+  if (!kept.size && new Set(labels).size === labels.length
+    && labels.every(l => l.length <= IFC_NAME_LIMIT - ACTIVITY_CODE_ID_SUFFIX.length && !l.endsWith(ACTIVITY_CODE_ID_SUFFIX))) return undefined;
+  return distinctPropertyNames(labels, {
+    reserved: kept,
+    keepsLabel: i => !kept.has(labels[i]),
+    needsValueId: i => {
+      const values = types[i].values;
+      return values.length > 1 && new Set(values.map(v => v.code)).size !== values.length;
+    },
   });
 }
 

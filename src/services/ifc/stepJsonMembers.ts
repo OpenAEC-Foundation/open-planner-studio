@@ -238,6 +238,7 @@ export interface StructureEvidence {
   readonly activityCodeTypes: readonly { readonly name: string; readonly codes: readonly string[] }[];
   readonly customFieldDefs: readonly string[];
   readonly writtenFieldNames?: Readonly<Record<string, string>>;
+  readonly writtenCodeNames?: Readonly<Record<string, string>>;
 }
 
 export interface StepJsonReading {
@@ -261,18 +262,18 @@ const textOf = (value: unknown, key: string): unknown => isObject(value) ? value
 
 const unordered = (items: readonly unknown[]): string => JSON.stringify(items.map(item => JSON.stringify(item)).sort());
 
-function writtenFieldName(def: unknown, written: Readonly<Record<string, string>> | undefined): unknown {
+function writtenName(def: unknown, written: Readonly<Record<string, string>> | undefined): unknown {
   const id = textOf(def, 'id');
   return written && typeof id === 'string' && Object.prototype.hasOwnProperty.call(written, id) ? written[id] : textOf(def, 'name');
 }
 
 function structureShape(key: string, value: unknown, written?: Readonly<Record<string, string>>): string | undefined {
   if (!Array.isArray(value)) return undefined;
-  if (key === 'customFieldDefs') return unordered(value.map(def => writtenFieldName(def, written)));
+  if (key === 'customFieldDefs') return unordered(value.map(def => writtenName(def, written)));
   if (key !== 'activityCodeTypes') return undefined;
   return unordered(value.map(type => {
     const values = textOf(type, 'values');
-    return { name: textOf(type, 'name'), codes: Array.isArray(values) ? values.map(v => textOf(v, 'code')) : [] };
+    return { name: writtenName(type, written), codes: Array.isArray(values) ? values.map(v => textOf(v, 'code')) : [] };
   }));
 }
 
@@ -286,7 +287,8 @@ function fitted(key: string, primary: unknown, alternative: unknown, evidence: (
   const shape = structureShape(key, alternative);
   if (shape === undefined || shape === structureShape(key, primary)) return primary;
   const known = evidence();
-  return structureShape(key, alternative, known.writtenFieldNames) === evidenceShape(key, known) ? alternative : primary;
+  const names = key === 'customFieldDefs' ? known.writtenFieldNames : known.writtenCodeNames;
+  return structureShape(key, alternative, names) === evidenceShape(key, known) ? alternative : primary;
 }
 
 function literalMember(raw: string): unknown {

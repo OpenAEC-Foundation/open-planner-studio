@@ -28,7 +28,7 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, customFieldWrittenNames, writtenNamesRecord, type KeptStructureMembers, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodeWrittenNames, customFieldWrittenNames, writtenNamesRecord, type KeptStructureMembers, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
 import { parsedJson } from './jsonMembers';
 import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
@@ -1445,8 +1445,12 @@ function writeStructure(
   if (metaArgs === null) return;
 
   const fieldNames = customFieldWrittenNames(customFieldDefs, tasks, ctx.merge?.keptStructureMembers);
+  const codeNames = activityCodeWrittenNames(activityCodeTypes, ctx.merge?.keptStructureMembers);
   const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
-  const record = fieldNames && writtenNamesRecord({ customFieldDefs: { defs: customFieldDefs, names: fieldNames } });
+  const record = (fieldNames || codeNames) && writtenNamesRecord({
+    customFieldDefs: fieldNames && { defs: customFieldDefs, names: fieldNames },
+    activityCodeTypes: codeNames && { defs: activityCodeTypes, names: codeNames },
+  });
   const namesRef = record ? `,#${addLine(ctx, '_ps_structnames',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.propertyNames)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(record)))}),$)`)}` : '';
   const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
@@ -1464,8 +1468,9 @@ function writeStructure(
     templateIds.push(addLine(ctx, '_psett_fields',
       `IFCPROPERTYSETTEMPLATE(${ifcStr(guidOf(ctx, 'psett_fields'))},#${ownerHistId},${ifcStr(PSET.CustomFields)},$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(${fieldTmplRefs.join(',')}))`));
   }
-  if (activityCodeTypes.length > 0) {
-    const codeTmplRefs = activityCodeTypes.map(t => {
+  const writtenTypes = codeNames ? activityCodeTypes.map((type, i) => ({ ...type, name: codeNames[i] })) : activityCodeTypes;
+  if (writtenTypes.length > 0) {
+    const codeTmplRefs = writtenTypes.map(t => {
       const labels = t.values.map(v => `IFCLABEL(${ifcRequiredStr(v.code)})`).join(',');
       const enumRef = t.values.length > 0
         ? `#${addLine(ctx, `_acte_${t.id}`, `IFCPROPERTYENUMERATION(${ifcRequiredStr(t.name)},(${labels}),$)`)}`
@@ -1482,7 +1487,7 @@ function writeStructure(
       `IFCRELDECLARES(${ifcStr(guidOf(ctx, 'decl_templates'))},#${ownerHistId},$,$,${projRef},(${templateIds.map(i => `#${i}`).join(',')}))`);
   }
 
-  const typeById = new Map(activityCodeTypes.map(t => [t.id, t]));
+  const typeById = new Map(writtenTypes.map(t => [t.id, t]));
   const defById = new Map(writtenDefs.map(d => [d.id, d]));
   for (const task of tasks) {
     const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => defById.has(defId));

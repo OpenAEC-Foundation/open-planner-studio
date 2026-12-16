@@ -43,7 +43,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
 import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import {
-  customFieldWrittenNames, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
+  activityCodeWrittenNames, customFieldWrittenNames, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
   type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind,
 } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
@@ -1163,7 +1163,9 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const fieldDefs = input.customFieldDefs ?? [];
     const fieldNames = customFieldWrittenNames(fieldDefs, input.tasks, keptMembers) ?? fieldDefs.map(def => def.name);
     const outFields = new Set(fieldNames);
-    const outCodes = new Map((input.activityCodeTypes ?? []).map(t => [t.name, new Set(t.values.map(v => v.code))]));
+    const types = input.activityCodeTypes ?? [];
+    const codeNames = activityCodeWrittenNames(types, keptMembers) ?? types.map(type => type.name);
+    const outCodes = new Map(types.map((t, i) => [codeNames[i], new Set(t.values.map(v => v.code))]));
     const outStructure = { fields: outFields, codes: outCodes };
     const foreignMember = new Set(cls.foreignMembers);
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
@@ -1390,6 +1392,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
       sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, carriedEmpty, carriedPinned, releasedPinned, extraPsets,
       writtenFieldNames: new Map(fieldDefs.map((def, i) => [def.id, fieldNames[i]])),
+      writtenCodeNames: new Map(types.map((type, i) => [type.id, codeNames[i]])),
       returnedSet: (id: number, owner: number) => {
         const set = index.chunkOf(String(id));
         if (set < 0 || index.type(set) !== 'IFCPROPERTYSET') return;
@@ -1518,6 +1521,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     assignmentOrigin: built.origin, ownGone: departures.ownGone,
     ...(returning.some(p => p.adopted) ? { returned: new Set(returning.flatMap(p => (p.adopted && p.at !== undefined ? [index.chunkOf(String(p.at))] : []))) } : {}),
     writtenFieldNames: { o0: built0.writtenFieldNames, o1: built.writtenFieldNames },
+    writtenCodeNames: { o0: built0.writtenCodeNames, o1: built.writtenCodeNames },
     // Fixronde 1 van #886: "de planner wijzigde dit" tegenover wat de app na het openen liet zien, met de invoer van de
     // planner (niet `domain`, waarin de bronvorm al staat).
     ...(source.opened ? { plannerChanged } : {}),

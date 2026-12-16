@@ -399,7 +399,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
 export interface StructureDefinitions {
-  readonly codeTypes: readonly { name: string; codes: string[] }[];
+  readonly codeTypes: readonly { id?: unknown; name: string; codes: string[] }[];
   readonly fieldDefs: readonly { id?: unknown; name: string }[];
   readonly fieldsFromTemplates: boolean;
   readonly writtenNames: WrittenNamesRecord | undefined;
@@ -411,12 +411,13 @@ export function structureNames(index: StepIndex, registerPsets: ReadonlyMap<stri
   const definitions = structureDefinitions(index, registerPsets);
   const { codeTypes, fieldDefs, writtenNames } = definitions;
   const fields = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs).filter((name): name is string => name !== undefined);
-  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fields), legacyShared: legacySharedFieldNames(definitions) };
+  const codeNames = recordedWrittenNames(codeTypes, writtenNames?.activityCodeTypes);
+  return { codes: new Map(codeTypes.map((t, i) => [codeNames[i]!, new Set(t.codes)])), fields: new Set(fields), legacyShared: legacySharedFieldNames(definitions) };
 }
 
 export function legacySharedFieldNames({ fieldDefs, fieldsFromTemplates, writtenNames }: StructureDefinitions): ReadonlySet<string> {
   const shared = new Set<string>();
-  if (fieldsFromTemplates || writtenNames !== undefined) return shared;
+  if (fieldsFromTemplates || writtenNames?.customFieldDefs !== undefined) return shared;
   const seen = new Set<string>();
   for (const def of fieldDefs) {
     if (typeof def.id !== 'string') continue;
@@ -463,7 +464,7 @@ function structureTemplates(index: StepIndex): { codeTypes: { name: string; code
 }
 
 export function structureDefinitions(index: StepIndex, registerPsets: ReadonlyMap<string, number>): StructureDefinitions {
-  let codeTypes: { name: string; codes: string[] }[] = [];
+  let codeTypes: { id?: unknown; name: string; codes: string[] }[] = [];
   let fieldDefs: { id?: unknown; name: string }[] = [];
   let writtenNames: WrittenNamesRecord | undefined;
   const unreadable = new Set<string>();
@@ -471,6 +472,7 @@ export function structureDefinitions(index: StepIndex, registerPsets: ReadonlyMa
   const fromTemplates = () => templates ??= structureTemplates(index);
   const evidence = (): StructureEvidence => ({
     activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames, writtenFieldNames: writtenNames?.customFieldDefs,
+    writtenCodeNames: writtenNames?.activityCodeTypes,
   });
   const meta = registerPsets.get(PSET.StructureMeta);
   for (const i of meta === undefined ? [] : [meta]) {
@@ -498,10 +500,10 @@ export function structureDefinitions(index: StepIndex, registerPsets: ReadonlyMa
       }
       if (Array.isArray(meta.activityCodeTypes)) {
         codeTypes = meta.activityCodeTypes.map((t: unknown) => {
-          const o = (t && typeof t === 'object' ? t : {}) as { name?: unknown; values?: unknown };
+          const o = (t && typeof t === 'object' ? t : {}) as { id?: unknown; name?: unknown; values?: unknown };
           const values = Array.isArray(o.values) ? o.values : [];
           return {
-            name: typeof o.name === 'string' ? o.name : '',
+            id: o.id, name: typeof o.name === 'string' ? o.name : '',
             codes: values.map((v: unknown) => (v && typeof v === 'object' ? (v as { code?: unknown }).code : undefined))
               .filter((c): c is string => typeof c === 'string'),
           };

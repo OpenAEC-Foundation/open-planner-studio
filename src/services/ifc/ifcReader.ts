@@ -2240,6 +2240,7 @@ function extractStructure(
     activityCodeTypes: fromTemplates().codeTypes.map(t => ({ name: t.name, codes: t.codes })),
     customFieldDefs: fromTemplates().fields.map(f => f.name),
     writtenFieldNames: writtenNames?.customFieldDefs,
+    writtenCodeNames: writtenNames?.activityCodeTypes,
   });
 
   const isUpdate = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structureUpdate;
@@ -2283,7 +2284,8 @@ function extractStructure(
     }
   }
 
-  const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
+  const codeNames = recordedWrittenNames(activityCodeTypes, writtenNames?.activityCodeTypes);
+  const typeByName = new Map(activityCodeTypes.map((t, i) => [codeNames[i], t]));
   const fieldNames = recordedWrittenNames(customFieldDefs, writtenNames?.customFieldDefs);
   const defByName = new Map(customFieldDefs.map((d, i) => [fieldNames[i], d]));
 
