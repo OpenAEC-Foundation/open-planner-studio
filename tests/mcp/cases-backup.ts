@@ -219,14 +219,15 @@ test('een opgeslagen document deelt zijn backupmap over sessies heen; eerdere se
     };
     const service = createBackupService(deps);
     if (session === 12) files.set(await service.makeManualBackup(), 'Handmatig bewerkt');
+    else if (session === 13) files.set(await service.makeManualBackup(), 'IF');
     else await service.ensureBackup(docId, 'mutate');
   }
   const dirs = new Set([...files.keys()].map((p) => p.split('/').slice(0, -1).join('/')));
   assertEq(dirs.size, 1, `één map voor het bestand, kreeg ${[...dirs].join(', ')}`);
   assertEq(files.get(model), 'Gebouw', 'een los IFCX-model met een datum in de naam blijft staan');
-  assertEq(files.size, 22, 'naast het model en het bewerkte bestand blijven 20 intacte backups over');
+  assertEq(files.size, 23, 'naast het model, het bewerkte bestand en de afgebroken kopie blijven 20 intacte backups over');
   assert([...files.values()].includes('Handmatig bewerkt'), 'het bewerkte bestand blijft staan');
-  assert([...files.values()].includes('IFCX:4'), 'het bewerkte bestand verdringt geen intacte backup');
+  assert([...files.values()].includes('IFC:3'), 'de afgebroken IFC-kopie en de gewijzigde IFCX-kopie verdringen geen intacte backups');
   assert([...files.values()].includes('IFCX:24'), 'de nieuwste sessie staat er nog');
   assert(![...files.values()].includes('IFCX:0'), 'de oudste sessie is weg');
   const dir = [...dirs][0];
