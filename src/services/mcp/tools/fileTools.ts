@@ -63,7 +63,7 @@ import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '@/state/o
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { textWriteCheck, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import {
@@ -841,13 +841,11 @@ export const fileTools: McpToolDef[] = [
             `${documents.length === 1 ? '' : 's'}. Saving writes IFC.`,
           );
         }
-        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcUnreadableJson ?? []).map(entry => entry.label);
+        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => noticedUnreadableJson(r.ifcUnreadableJson)).map(entry => entry.label);
         if (unreadableJson.length > 0) {
           const one = unreadableJson.length === 1;
-          notices.push(`${unreadableJson.length} stored OPS value${one ? '' : 's'} in this IFC file could not be read: ` +
-            `${unreadableJson.join('; ')}. The schedule does not use ${one ? 'it' : 'them'}; saving keeps ${one ? 'it' : 'them'} unchanged ` +
-            'in the file until the value is set again. The file probably comes from Open Planner Studio 0.1, which did not yet write ' +
-            'text as standard STEP. Tell the user.');
+          notices.push(`${unreadableJson.length} stored OPS value${one ? '' : 's'} in this IFC file could not be read. ` +
+            `The schedule skips ${unreadableJson.join(', ')}. Saving keeps ${one ? 'this value' : 'each value'} in the file until it is set again. Tell the user.`);
         }
         const readings = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcTextReadings ?? []);
         if (readings.length > 0) {

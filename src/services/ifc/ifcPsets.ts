@@ -568,8 +568,9 @@ export const PER_TASK_PSETS: PerTaskPset[] = [
       for (const { name, value, unreadable } of props) {
         if (name !== PROP.TaskNotes.Notes || typeof value !== 'string' || !value) continue;
         try {
-          const parsed = JSON.parse(value);
-          if (Array.isArray(parsed)) {
+          const parsed: unknown = JSON.parse(value);
+          if (Array.isArray(parsed) && parsed.every(note => typeof note?.text === 'string'
+            && (note.id === undefined || typeof note.id === 'string') && (note.done === undefined || typeof note.done === 'boolean'))) {
             if (parsed.length > 0) task.notes = parsed;
             continue;
           }

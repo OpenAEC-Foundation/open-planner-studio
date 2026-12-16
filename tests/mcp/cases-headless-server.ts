@@ -1321,7 +1321,7 @@ test('B stdio de losse server neemt een externe pset en een gebouwmodel mee naar
   const oldCalendar = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender.ifc' });
   assert(/in this IFC file reads? differently than in Open Planner Studio 0\.1/.test(String(oldCalendar.notice ?? '')),
     `OPS 0.1-kalender, gemengd: de notice noemt de afwijkend gelezen teksten (${String(oldCalendar.notice)})`);
-  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read: Bouwkalender NL (LibraryOrigin). The schedule does not use it; saving keeps it unchanged'),
+  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read. The schedule skips Bouwkalender NL (LibraryOrigin). Saving keeps this value in the file'),
     `OPS 0.1-kalender: de notice noemt de onleesbare LibraryOrigin (${String(oldCalendar.notice)})`);
   assert(!String(oldSource.notice ?? '').includes('stored OPS value'), 'oude eigen bron zonder JSON-tekens: geen melding over een onleesbare OPS-waarde');
   assertEq(readdirSync(work).filter(f => f.includes('.ops-')), [], 'geen hulpbestand');

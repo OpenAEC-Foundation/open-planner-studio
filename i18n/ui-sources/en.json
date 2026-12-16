@@ -1843,7 +1843,9 @@
     "notifications.p6xmlImportUnassignedActivities_one": "19b2ef64150a3f72",
     "notifications.p6xmlImportUnassignedActivities_other": "34a478771a3daf6f",
     "notifications.exportP6Truncated_one": "95e5a50366fdaaa3",
-    "notifications.exportP6Truncated_other": "ae64ca54c96c61a4"
+    "notifications.exportP6Truncated_other": "ae64ca54c96c61a4",
+    "notifications.ifcUnreadableJson_one": "1a8798ad8e11e155",
+    "notifications.ifcUnreadableJson_other": "e8260846d407fdbe"
   },
   "task": {
     "contourDialog.title": "2c88619a7af281e3",

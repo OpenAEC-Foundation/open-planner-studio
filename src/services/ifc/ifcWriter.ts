@@ -1057,8 +1057,8 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
   const replaced = new Set<string>();
   let carriedKept = false;
   for (const member of members) {
-    if (!Object.hasOwn(after, member.key)) {
-      if (Object.hasOwn(before, member.key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(after, member.key)) {
+      if (Object.prototype.hasOwnProperty.call(before, member.key)) continue;
     } else if (!same(member.key)) {
       if (!replaced.has(member.key)) out.push(fresh(member.key));
       replaced.add(member.key);
