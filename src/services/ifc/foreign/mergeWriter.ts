@@ -52,7 +52,7 @@ import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
   changedScopes, dateTimeTexts, decimalKey, slotFieldChanged, slotHasFields, durationTexts, LAG_VALUE_FIELDS, lossCheck, parseOutLine, partialDateTime, preserveAuxiliaryIdentities, pristineDomain, pristineFromScan, refsOutsideText, replaceRefsOutsideText, taskField,
-  taskTimeSlotFields, isRootLine, pairedSources, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
+  taskTimeSlotFields, isRootLine, pairedSources, holidayPatterns, type LossCheckInput, type LossDiff, type OutLine, type SlotEdit,
 } from './lossCheck';
 import { elementLinksByTask, scanElementLinks } from './elementLinks';
 import { foreignOriginAmong, OWNED_BY_TABLE, scanSourceSlots, type SourcePieceSlots } from './sourceSlots';
@@ -1350,6 +1350,29 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       carriedChain: { all, shared: ids.sharedChain ?? new Set(), released: new Set((ids.historyChain ?? []).filter(c => !all.has(c))) } };
     emitted.clear();
     for (const line of lines) if (!line.drop) emitted.add(line.id);
+  }
+  let patternId: (() => number) | undefined;
+  const patterns = holidayPatterns(lossInput, () => {
+    patternId ??= freshAfter([...lines, ...built0.lines].map(l => l.id));
+    return patternId();
+  });
+  if (patterns) {
+    for (const time of patterns.missing) caseAt('niet-eenduidig', time, `${label(time)}: het herhalingspatroon kan na de bewerking bij een andere uitzondering horen`);
+    const apply = (output: typeof built, changes: ReadonlyMap<number, OutLine>) => {
+      for (const { id, type, args } of changes.values()) {
+        let line = output.byId.get(id);
+        if (!line) {
+          line = { id, type, args: [], text: '', drop: false };
+          output.byId.set(id, line);
+          output.lines.push(line);
+        }
+        setArgs(line, [...args]);
+      }
+    };
+    apply(built0, patterns.o0);
+    apply(built, patterns.o1);
+    for (const id of patterns.o1.keys()) emitted.add(id);
+    lossInput = { ...lossInput, o0: built0.lines.filter(l => !l.drop), o1: lines.filter(l => !l.drop) };
   }
   const { edits, output: checkedLines } = lossCheck(lossInput, f => caseAt(f.kind, f.chunk, f.detail, f.diff));
   // Waar (b) een bronwaarde terugzette, schrijft de writer het slot niet uit het domein. (c) toetst zo'n slot apart (de regel

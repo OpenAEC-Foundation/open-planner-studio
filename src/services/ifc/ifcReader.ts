@@ -3297,7 +3297,8 @@ function buildCalendarFromEntity(
     const stableKeys = calendarExceptionMetadata.workingExceptionKeys;
     const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
     const isWorking = stableKeys !== undefined
-      ? recurrence?.type === 'IFCRECURRENCEPATTERN' && recurrence.args[0] === '.DAILY.'
+      ? recurrence?.type === 'IFCRECURRENCEPATTERN'
+        && (recurrence.args[0] === '.DAILY.' || (bands.length > 0 && regularWorkRecurrence(recurrence)?.recurrence === 'WEEKLY'))
         && (stableKeys.has(calendarExceptionKey(identity))
           || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
       : workingIds?.has(ref);

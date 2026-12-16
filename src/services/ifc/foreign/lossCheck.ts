@@ -755,6 +755,66 @@ export function pairedSources(input: LossCheckInput): { readonly o0: ReadonlyMap
   return { o0: p0.sourceOf, o1: pairEditedOutput(input, input.o1, p0).sourceOf };
 }
 
+export function holidayPatterns(input: LossCheckInput, nextId: () => number) {
+  const { index, cls } = input;
+  const candidates: number[] = [];
+  for (const cal of cls.selection.calendars) {
+    const args = index.argTokens(cal) ?? [];
+    for (const time of index.refsAt(cal, workCalendarSlots(args).exceptionTimes)) {
+      if (time >= 0 && cls.classes[time] === 1 && index.type(time) === 'IFCWORKTIME' && index.refAt(time, 3) >= 0) candidates.push(time);
+    }
+  }
+  if (!candidates.length) return;
+  const patch = (p: Pairing, original?: Pairing) => {
+    const changes = new Map<number, OutLine>();
+    const copied = new Map<number, number>();
+    for (const time of candidates) {
+      const line = p.out.get(p.pairedOut.get(time)?.[0] ?? -1);
+      if (original && original.out.get(original.pairedOut.get(time)?.[0] ?? -1)?.args[3] !== '$') continue;
+      if (!line || p.ambiguous[time] || line.args[3] !== '$') continue;
+      const pattern = index.refAt(time, 3);
+      if (index.type(pattern) !== 'IFCRECURRENCEPATTERN' || p.ambiguous[pattern]) continue;
+      let id = copied.get(pattern) ?? p.pairedOut.get(pattern)?.[0];
+      if (cls.classes[pattern] !== 1) id = Number(index.id(pattern));
+      if (id === undefined) {
+        const args = index.argTokens(pattern);
+        if (!args || args.length !== 8) continue;
+        const periods = new Map<number, OutLine>();
+        for (const part of index.refsAt(pattern, 7)) {
+          if (part < 0 || cls.classes[part] !== 1 || index.type(part) !== 'IFCTIMEPERIOD' || p.matched[part] || copied.has(part)) continue;
+          const clocks = index.argTokens(part);
+          if (clocks?.length === 2 && index.outStart(part) === index.outEnd(part)) {
+            periods.set(part, { id: nextId(), type: 'IFCTIMEPERIOD', args: clocks });
+          }
+        }
+        const mapped = args.map(arg => mapToken(input, arg, p, c => copied.get(c) ?? periods.get(c)?.id));
+        if (!mapped.every((arg): arg is string => arg !== undefined)) continue;
+        for (const [part, period] of periods) {
+          changes.set(period.id, period);
+          copied.set(part, period.id);
+        }
+        id = nextId();
+        copied.set(pattern, id);
+        changes.set(id, { id, type: index.type(pattern), args: mapped });
+      }
+      const args = [...line.args];
+      args[3] = `#${id}`;
+      changes.set(line.id, { ...line, args });
+    }
+    return changes;
+  };
+  const p0 = pairOutput(input, input.o0);
+  const o0 = patch(p0);
+  if (!o0.size) return;
+  const p1 = pairEditedOutput(input, input.o1, p0);
+  const o1 = patch(p1, p0);
+  const missing = candidates.filter(time => {
+    const target = p1.pairedOut.get(time)?.[0];
+    return target !== undefined && o0.has(p0.pairedOut.get(time)?.[0] ?? -1) && !o1.has(target);
+  });
+  return { o0, o1, missing };
+}
+
 /** Eén stap ná de writer: eenduidig gekoppelde P-hulpregels houden hun bronidentiteit.
  * D en de bestaande vaste ids blijven staan. De regelvolgorde blijft die van de writer;
  * er gaan geen bronregels letterlijk terug. De werkelijke uitvoercontrole beslist daarna.
@@ -1337,13 +1397,13 @@ function sourceChunkOf(input: LossCheckInput, r: number, p: Pairing): number | u
 
 /** Het brontoken met elke verwijzing naar een P-stuk vervangen door zijn tegenhanger in `p` (een stuk dat niet P is, houdt
  *  zijn id). `undefined` als een P-stuk geen tegenhanger heeft, of geen eenduidige (BLOKKEERT 5). */
-function mapToken(input: LossCheckInput, token: string, p: Pairing): string | undefined {
+function mapToken(input: LossCheckInput, token: string, p: Pairing, copied?: (chunk: number) => number | undefined): string | undefined {
   let ok = true;
   const out = replaceRefsOutsideText(token, id => {
     const c = input.index.chunkOf(String(id));
     if (c < 0) { ok = false; return `#${id}`; }
     if (input.cls.classes[c] !== 1) return undefined;
-    const o = p.pairedOut.get(c)?.[0];
+    const o = copied?.(c) ?? p.pairedOut.get(c)?.[0];
     if (o === undefined || p.ambiguous[c]) { ok = false; return `#${id}`; }
     return `#${o}`;
   });
