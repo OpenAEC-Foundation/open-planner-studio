@@ -58,7 +58,7 @@ export class IfcForeignOpenError extends Error {
 }
 
 /** De Worker-keuze voor tests, en de herstelnaad voor een XER-archiefverwijzing (crashherstel, zoals de huidige route). */
-type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds'> & {
+type IfcBytesRouteOptions = ForeignScanRunOptions & Pick<IfcReadWithXerOptions, 'resolveXerArchiveReference' | 'repairPlanning' | 'preserveTaskGlobalIds' | 'preferProjectOwner'> & {
   scanIfcForSave?: ScanIfcForSave;
   /** Proefnaad binnen de bestaande leesopties: alleen lager dan de productiegrens, nooit hoger. */
   maxBytes?: number;
@@ -80,7 +80,7 @@ async function currentRoute(
   const text = ahead?.text ?? new TextDecoder('utf-8').decode(bytes);
   const textCoding = coding ?? stepTextCoding(text);
   const result = await readIFCWithXerReconstruction(text, labels, {
-    ...xerOptions(opts), ...grammarFor(ahead, text), projectTimestampFallback, stepTextCoding: textCoding,
+    ...stepReadOptions(opts), ...grammarFor(ahead, text), projectTimestampFallback, stepTextCoding: textCoding,
   });
   if (fallback.kind === 'schema' && fallback.schemaName === 'IFC2X3') {
     return { result: { ...result, ifcLegacySchemaLoss: true }, fallback };
@@ -145,7 +145,7 @@ export async function readBeforeScan(
   const scanFactsOut: { value?: () => ReaderScanFacts } = {};
   try {
     const { ifcPlanningRepairRecords: planningRepairRecords, ...result } = await readIFCWithXerReconstruction(ahead.text, labels, {
-      ...xerOptions(opts), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut, stepTextCoding: textCoding,
+      ...stepReadOptions(opts), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, scanFactsOut, stepTextCoding: textCoding,
       planningRepairRecords: true, ...planningRepairChoices(() => ahead.bytes),
     });
     const derive = scanFactsOut.value;
@@ -184,13 +184,9 @@ function factsFitScan(early: ReadBeforeScan, scan: ForeignScanResult): boolean {
   return sameIds(early.facts().planningTaskStepIds, chunkStepIds(scan, scan.selection.tasks));
 }
 
-/** Alleen de herstelnaad gaat naar de lezer; de Worker-keuze niet. */
-function xerOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
-  if (opts.preserveTaskGlobalIds || opts.repairPlanning === false) {
-    return { resolveXerArchiveReference: opts.resolveXerArchiveReference, preserveTaskGlobalIds: opts.preserveTaskGlobalIds,
-      repairPlanning: opts.repairPlanning };
-  }
-  return opts.resolveXerArchiveReference ? { resolveXerArchiveReference: opts.resolveXerArchiveReference } : {};
+function stepReadOptions(opts: IfcBytesRouteOptions): IfcReadWithXerOptions {
+  const { resolveXerArchiveReference, preserveTaskGlobalIds, repairPlanning, preferProjectOwner } = opts;
+  return { resolveXerArchiveReference, preserveTaskGlobalIds, repairPlanning, preferProjectOwner };
 }
 
 export const SCAN_WORKER_START_WAIT_MS = 100;
@@ -274,7 +270,8 @@ async function readScannedIfc(
 ): Promise<IfcBytesRead> {
   if (!scan.ok) return currentRoute(bytes, labels, opts, { kind: 'scanner', reason: scan.reason, message: scan.message }, scan, textCoding, ahead, projectTimestampFallback);
 
-  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan));
+  const houseStyleChunks = opts.preferProjectOwner ? scan.houseStyleChunks : undefined;
+  const readerText = scan.counts.V === 0 ? ahead.text : new TextDecoder('utf-8').decode(readerBytes(bytes, scan, houseStyleChunks));
   const reused = usableGrammar(ahead, readerText);
   if (!reused) ahead.grammar.releaseInstances();
   const grammar = reused ?? readStepGrammar(readerText);
@@ -292,7 +289,7 @@ async function readScannedIfc(
   const { ifcPlanningRepairRecords: planningRepairRecords, ...result }: IfcStepReadResult = fits
     ? { ...early.result, ifcPlanningRepairRecords: early.planningRepairRecords }
     : await readIFCWithXerReconstruction(readerText, labels, {
-      ...xerOptions(opts), ...readerOptions(scan), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
+      ...stepReadOptions(opts), ...readerOptions(scan), projectTimestampFallback, stepIdsOut, unusedAssignmentKeysOut, stepGrammarForContent: grammar, stepTextCoding: textCoding,
       planningRepairRecords: foreignObjectCount > 0, ...planningRepairChoices(() => bytes),
     });
   const stepIds = fits ? early.stepIds() : stepIdsOf(stepIdsOut);
@@ -304,7 +301,7 @@ async function readScannedIfc(
     planningRepairRecords,
   });
   if (typeof __OPS_IFC_MERGE_COMPARISON__ !== 'undefined' && __OPS_IFC_MERGE_COMPARISON__ && scan.mergeIndex) {
-    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, ...readerScan } = scan;
+    const { mergeIndex, sourceSlots: _slots, foreignReferences: _refs, stepElementLinks: _links, houseStyleChunks: _style, ...readerScan } = scan;
     return {
       result: { ...result, ifcSource },
       openingReceipt: { ...mergeIndex, scan: readerScan, sha256: ifcSource.sha256, schemaName },
