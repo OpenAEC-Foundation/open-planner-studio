@@ -21,7 +21,7 @@ import { hasOwn } from '@/utils/guards';
 import type { IfcxModelReferences, IfcxModelSource, IfcxSchedulesLink } from './modelReferences';
 import { taskWindow } from './dateProjection';
 import {
-  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
+  ATTRIBUTE, BASELINE_COST_PROFILE_VERSION, CANADIAN_CALENDAR_PROFILE_VERSION, CONTRACT_WEEK_PROFILE_VERSION, DEFAULT_HEADER_AUTHOR, HOUSE_STYLE_PROFILE_VERSION, IFC_TIME_PERIOD_PROFILE_VERSION, IFCX_DATA_VERSION, IFCX_VERSION, MEXICAN_CALENDAR_PROFILE_VERSION,
   MODEL_PROFILE_VERSION, OPS_PROFILE_VERSION, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
 } from './profile';
 
@@ -107,6 +107,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   ];
   const canadianGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'CA');
   const mexicanGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'MX');
+  const ifcTimePeriods = calendars.some(({ calendar }) => calendar.ifcTimePeriods !== undefined);
   const calendarPathById = new Map<string, string>();
   for (const node of calendars) if (!calendarPathById.has(node.calendar.id)) calendarPathById.set(node.calendar.id, node.path);
 
@@ -127,7 +128,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   const hasModelReferences = modelSource !== undefined || (elementLinks && input.tasks.some(task => elementLinks.get(task.id)?.length));
   const contractWeeks = input.project.showContractWeeks !== undefined || input.project.contractStartDate !== undefined;
   const documentSource: DocumentWriteSource = {
-    formatVersion: mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
+    formatVersion: ifcTimePeriods ? IFC_TIME_PERIOD_PROFILE_VERSION
+      : mexicanGeneration ? MEXICAN_CALENDAR_PROFILE_VERSION
       : contractWeeks ? CONTRACT_WEEK_PROFILE_VERSION
       : houseStyle ? HOUSE_STYLE_PROFILE_VERSION
       : baselineCosts ? BASELINE_COST_PROFILE_VERSION
@@ -234,7 +236,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
       author: project.author || DEFAULT_HEADER_AUTHOR, timestamp: writtenAt.toISOString(),
     },
     imports: [],
-    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, baselineCosts, houseStyle, contractWeeks }),
+    schemas: ownSchemas(used, { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks }),
     data,
   };
 }

@@ -962,6 +962,7 @@ function withOtherFields(plan: WriteIFCInput): WriteIFCInput {
     resourceCalendars: (plan.resourceCalendars ?? []).map(calendar => (calendar.id !== 'ploegendienst' ? calendar : {
       ...calendar, p6Source: 'XER', p6NonWorkPenaltyDates: ['2027-06-07'], p6NonWorkPenaltyDatesState: 'VALID_VALUES',
       libraryOrigin: { companyId: 'bedrijf-1', libraryItemId: 'kalender-1', poolVersion: 2, syncedHash: 'abc' },
+      ifcTimePeriods: [{ start: 450.5, end: 960, startText: '07:30.5:00', endText: '16:00:00', binding: 'week:1:0', layout: '[]', scalarStart: 7.5, scalarEnd: 16 }],
     })),
     tasks: plan.tasks.map(task => (task.id === 'fase' ? { ...task, ...phase }
       : task.id === 'binnen-een-dag' ? { ...task, ...leaf, customFields: { 'veld-getal': 4 } }

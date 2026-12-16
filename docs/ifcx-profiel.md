@@ -264,7 +264,7 @@ Een veld zonder "verplicht" mag ontbreken; `null` is nooit een geldige waarde.
 
 ### Werkplan
 
-`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`),
+`openaec::ops::document`: `formatVersion` (verplicht, `1.0.0`, `1.1.0`, `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` of `1.7.0`),
 `name` (verplicht), `description`, `calendar` (pad,
 verplicht: de projectkalender), `projectId`, `startDate` en `endDate` (de projectdatums zoals ingevoerd), `createdAt`,
 `modifiedAt`, `author`, `company`, `ifcSchema` (keuze `IFC4X3_ADD2`, `IFC4X3`, `IFC4`: het schema voor een opslag als
@@ -312,16 +312,17 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
-Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
+De schrijver kiest `1.7.0` als een project- of resourcekalender `ifcTimePeriods` draagt (de letterlijke tijden van een
+IFC-kalender, zie *Kalender*). Anders kiest hij `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst
+draagt (#1710). Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
 Alleen met zo'n instelling bevat het documentschema de twee velden voor contractweken.
 Zonder contractinstellingen kiest hij `1.4.0` als het project contactgegevens of een logo heeft (`contact`, `logo`, #1604).
 Anders kiest de schrijver `1.3.0` als minstens één baselinerij een bewaarde kostenverdeling (`costCurve`) heeft (#1295).
 Anders kiest hij `1.2.0` als er een bronverwijzing of minstens één koppeling op een aanwezige taak is. Zonder beide
 geldt `1.1.0` bij Canadese kalenderherkomst en anders `1.0.0`. Bronverwijzing en koppelingen mogen vanaf `1.2.0`, dus
-ook in `1.3.0`, `1.4.0`, `1.5.0` en `1.6.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
+ook in `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` en `1.7.0`. Voor `1.0.0` en `1.1.0` blijven de bestaande
 schrijfwijze en bytevergelijking gelden. De lezer weigert zowel een nieuw attribuut of veld in een oudere versie als een
-lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0` of `1.6.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
+lege verhoging naar `1.2.0`, `1.3.0`, `1.4.0`, `1.5.0`, `1.6.0` of `1.7.0`. Alleen gebruikte attributen krijgen hun schema. De kop houdt `ifcx_alpha` en
 `dataVersion: "1.0.0"` en `imports` blijft leeg. De proef heen en terug vergelijkt de bronverwijzing en de koppelingen
 afzonderlijk met de teruggelezen waarden.
 
@@ -368,8 +369,9 @@ van `{ name, startDate, endDate, bands }`), `generation` (`{ ruleSetId, region, 
 generatedToYear }`, waarmee de feestdagen zijn gemaakt. De twee jaren liggen tussen 1000 en 9999).
 Het oorspronkelijke kalenderschema legt de waarden voor `ruleSetId` vast. Zodra een project- of
 resourcekalender `CA` als generatieherkomst draagt, krijgt het kalenderschema `CA` als extra waarde. Draagt er een
-`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0`.
-Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst af. De lezer toetst
+`MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0`. Alleen als een kalender `ifcTimePeriods`
+draagt, noemt het kalenderschema dat veld, in profiel `1.7.0`; een bestand zonder blijft byte voor byte wat het was.
+Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst en `ifcTimePeriods` af. De lezer toetst
 het schema aan de herkomst en vergelijkt de profielversie met de herberekende projectie.
 
 `openaec::planning::calendar` (projectie): `name`, `description`, `predefinedType` (`FIRSTSHIFT`, `SECONDSHIFT`,
@@ -543,8 +545,12 @@ filePath, siteFileId }`).
 `p6ProjectId`, `p6TaskId`, `p6ExpectedFinish` (tekst), `p6ExplicitTargetWindow` en `p6SuspendResume` (ja/nee).
 
 `openaec::ops::calendar` (`calendarSourceFields.ts`): `p6Source` (keuze `XER`), `p6NonWorkPenaltyDates` (lijst van
-dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALUES`, `REJECTED`) en `libraryOrigin`
-(`{ companyId, libraryItemId, poolVersion, syncedHash }`).
+dagen), `p6NonWorkPenaltyDatesState` (keuze `ABSENT`, `VALID_EMPTY`, `VALID_VALUES`, `REJECTED`), `libraryOrigin`
+(`{ companyId, libraryItemId, poolVersion, syncedHash }`) en `ifcTimePeriods` (lijst van `{ start, end, startText,
+endText, binding, layout, scalarStart, scalarEnd }`, de laatste drie mogen ontbreken). `ifcTimePeriods` is de letterlijke
+tekst van een `IfcTimePeriod` die de IFC-lezer niet als gewone klok leest: seconden, een fractie, een tijdzone of de
+decimale uren en minuten die OPS tot en met v2026.8 schreef (`'9.123456:00:00'`, `'07:30.5:00'`). De planning staat in
+de werktijd; dit veld laat een latere IFC-opslag de tijd van de bron houden zoals hij er stond.
 
 `openaec::ops::sequence` (`sequenceSourceFields.ts`): `p6StartAtPredecessorFinishBoundary` (ja/nee).
 
@@ -933,8 +939,7 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 - `invalid`: een waarde in de projectie valt buiten haar domein (attribuut en veld in `fields`, het precieze veld
   eerst), een taak zonder duur (`openaec::ops::task.time.scheduleDuration`), een planning waarvan de letterlijke
   kalenders niet te bepalen zijn (`planning`), of een ongeldig moment van schrijven (`header.timestamp`);
-- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, het P6-bronarchief, de
-  periodes van een IFC-kalender (`calendar.ifcTimePeriods`), elk veld van project, kalender, taak, relatie, resource,
+- `unsupported`: de invoer heeft iets wat dit profiel nog niet draagt: de bibliotheek, het P6-bronarchief, elk veld van project, kalender, taak, relatie, resource,
   toewijzing, baseline of baselinerij dat geen veldgroep draagt (`unsupportedContent.ts`), en een onbekend lid in een
   veld dat als geheel wordt doorgegeven, met de veldnamen in `fields`.
 
@@ -1004,7 +1009,7 @@ fixtures (IFCX van buiten, IFC, MSPDI, P6 XML, XER en CSV, na openen en na F5, z
 OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste seed (één tot drie per planning, uit 37
 soorten), op een vaste klok. Voor elke planning: de schrijver schrijft of weigert met een `IfcxWriteRefusedError`; wat
 hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; en een tweede opslag geeft
-dezelfde bytes. Van de fixtures weigeren alleen de drie oude IFC-bestanden met kalenderperiodes, met `unsupported`.
+dezelfde bytes. Geen fixture wordt geweigerd.
 
 "De planning van het document" vergelijkt de proef zelf (`documentDifferences` in `ifcxProof.ts`), met eigen code en
 niet met een functie van de kern: objecten op hun GlobalId (want de schrijver hernoemt id's), verwijzingen via die

@@ -477,9 +477,6 @@ for (const [path, bytes] of sources) {
   plans.push(['benchmark met 300 taken na F5', saveInputOf(store)]);
 }
 
-const REFUSED_FIXTURES: Record<string, string> = Object.fromEntries(['periode-oude-minuutfractie-v2026.8.1', 'periode-oude-minuutfractie', 'periode-oude-scalarfractie-v2026.8.1']
-  .flatMap(name => ['na openen', 'na F5'].map(phase => [`tests/planning/fixtures/${name}.ifc ${phase}`, 'unsupported: calendar.ifcTimePeriods'])));
-
 test('elke planning uit de voorbeelden en de fixtures (IFC, IFCX, MSPDI, P6 XML, XER en CSV), na openen en na F5, slaat op als IFCX en leest terug als de planning van het document', () => {
   const wrong: string[] = [];
   const refused: Record<string, string> = {};
@@ -491,7 +488,7 @@ test('elke planning uit de voorbeelden en de fixtures (IFC, IFCX, MSPDI, P6 XML,
   for (const line of wrong) console.log(`   !! ${line}`);
   for (const [label, why] of Object.entries(refused)) console.log(`   -- ${label}: ${why}`);
   assert.deepEqual(wrong, []);
-  assert.deepEqual(refused, REFUSED_FIXTURES);
+  assert.deepEqual(refused, {});
   console.log(`   ${plans.length} planningen; niet te openen: ${unopened.join(', ')}`);
 });
 
