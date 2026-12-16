@@ -312,8 +312,8 @@ met `found: false` totdat de aanroeper het doel in het model bevestigt. Verwijde
 op. Interne verwijzingen, bijvoorbeeld naar een oudertaak of kalender, vereisen nog steeds een bestaand doel van
 de juiste soort in de planning.
 
-De schrijver kiest `1.8.0` als een project- of resourcekalender `ifcTimePeriods` draagt (de letterlijke tijden van een
-IFC-kalender, zie *Kalender*).
+De schrijver kiest `1.8.0` als een project- of resourcekalender minstens één periode in `ifcTimePeriods` draagt (de
+letterlijke tijden van een IFC-kalender, zie *Kalender*). Een lege lijst schrijft hij niet.
 Anders kiest hij `1.7.0` als de projectoptie `schedulingOptions.keepPlannedStartForAsap` aanwezig is (#1674). Ook een expliciet bewaarde waarde `false` blijft zo behouden. Zonder deze optie blijft het eerdere schema voor de rekenopties gelden.
 Anders kiest hij `1.6.0` als een project- of resourcekalender `MX` als generatieherkomst draagt (#1710).
 Anders kiest hij `1.5.0` als het project een instelling voor contractweken of een eigen contractstartdatum bevat (#1646).
@@ -372,7 +372,7 @@ generatedToYear }`, waarmee de feestdagen zijn gemaakt. De twee jaren liggen tus
 Het oorspronkelijke kalenderschema legt de waarden voor `ruleSetId` vast. Zodra een project- of
 resourcekalender `CA` als generatieherkomst draagt, krijgt het kalenderschema `CA` als extra waarde. Draagt er een
 `MX`, dan krijgt het `CA` en `MX` als extra waarden, in profiel `1.6.0` of hoger. Alleen als een kalender
-`ifcTimePeriods` draagt, noemt het kalenderschema dat veld, in profiel `1.8.0`; een bestand zonder blijft byte voor byte
+minstens één periode in `ifcTimePeriods` draagt, noemt het kalenderschema dat veld, in profiel `1.8.0`; een bestand zonder blijft byte voor byte
 wat het was.
 Ook in profiel `1.2.0` en hoger hangt die schemakeuze uitsluitend van de kalenderherkomst en `ifcTimePeriods` af. De lezer toetst
 het schema aan de herkomst en vergelijkt de profielversie met de herberekende projectie.
@@ -473,7 +473,8 @@ lijst `[minuten na from, opgetelde kosten, minuten, kosten, …]` (#1295). Het b
 heeft, en dan is de profielversie minstens `1.3.0`; zonder verdeling blijft het schema van `1.0.0` en schrijft de writer
 dezelfde bytes als vóór #1295. De lezer toetst het schema aan de inhoud en weigert een verdeling onder een oudere
 versie, een `1.3.0` zonder verdeling en een verdeling die niet de vorm hierboven heeft (minuten oplopend, `from` een
-geldig moment). Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
+geldig moment). De schrijver toetst een verdeling aan dezelfde regel (`isBaselineCostCurve`, in het waardeschema van
+`costCurve`) en weigert er een die de lezer niet zou lezen met `invalid`. Datums en tekst staan er zoals STEP ze in `OPS_Baselines` bewaart.
 
 `openaec::planning::baseline` (projectie): `name`, `start` (de datum van de vroegste start van de rijen) en `finish` (de
 datum van `projectEnd`), zoals STEP het baselineschema schrijft. Staat in een bestand met bronverwijzing een
@@ -679,7 +680,7 @@ schrijver de vorm die de lezer teruggeeft. De planning blijft dezelfde:
 - **Wat het model niet kent.** Onbekende leden van een feestdag, een werkblok of een werktijd en een onbekende sleutel
   op het hoogste niveau laat de schrijver vallen (besluit 3 van Trias); het verouderde `availability` van een resource
   ook. Een onbekend lid in een veld dat de schrijver als geheel doorgeeft (`schedulingOptions`, de structuurlijsten),
-  weigert hij met `unsupported`: daar zou een nieuw veld anders stil verdwijnen.
+  weigert hij met `unsupported`, met `true` en `false` als waarde: daar zou een nieuw veld anders stil verdwijnen.
 
 `project.calendarId` moet de projectkalender zijn; anders weigert de writer met `inconsistent`. Een XER-import houdt
 de P6-velden van een kalender niet meer in het document (`withoutXerCalendarFields` in de XER-lezer): die horen bij het
@@ -939,7 +940,8 @@ het veranderde bestand is en dat van het oude model verschilt, of weigert met he
 
 - `inconsistent`: R0, met de namen (zie *Paden en identiteit*);
   `inconsistent` ook als `project.calendarId` niet de projectkalender is, als een hernoemd id al bij een ander object
-  hoort, of als een baselinerij naar een verwijderde taak de GlobalId van een bestaande taak heeft;
+  hoort, als een baselinerij naar een verwijderde taak de GlobalId van een bestaande taak heeft, of als de taakboom
+  die hij uit de kinderlijsten afleidt een cyclus heeft (`parent`), met dezelfde toets als de lezer;
 - `invalid`: een waarde in de projectie valt buiten haar domein (attribuut en veld in `fields`, het precieze veld
   eerst), een taak zonder duur (`openaec::ops::task.time.scheduleDuration`), een planning waarvan de letterlijke
   kalenders niet te bepalen zijn (`planning`), of een ongeldig moment van schrijven (`header.timestamp`);
@@ -1014,7 +1016,8 @@ OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste see
 soorten), op een vaste klok. Voor elke planning: de schrijver schrijft of weigert met een `IfcxWriteRefusedError`; wat
 hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; doorgerekend zoals Openen
 dat doet (`prepareLoadedPayload` met `recompute: true`) plant ze elke taak op dezelfde vroege en late momenten als het
-document; en een tweede opslag geeft dezelfde bytes. Geen fixture wordt geweigerd.
+document; en een tweede opslag geeft dezelfde bytes. Geen fixture wordt geweigerd. De bronnen die de app niet opent,
+staan in de proef met naam; opent een andere bron niet, dan faalt de proef.
 
 "De planning van het document" vergelijkt de proef zelf (`documentDifferences` in `ifcxProof.ts`), met eigen code en
 niet met een functie van de kern: objecten op hun GlobalId (want de schrijver hernoemt id's), verwijzingen via die
