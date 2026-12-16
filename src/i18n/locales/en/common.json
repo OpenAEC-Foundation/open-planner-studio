@@ -802,7 +802,7 @@
     "readOnlyHint": "All mutating tools are refused while this is on.",
     "autoBackupOn": "Auto-backup: on",
     "autoBackupOff": "Auto-backup: off",
-    "autoBackupHint": "Automatically writes an IFC backup before the first MCP change per document.",
+    "autoBackupHint": "Automatically backs up each document in IFC or IFCX before the first MCP change.",
     "backupNow": "Back up now",
     "openFolder": "Open backup folder",
     "backupOk": "Backup created: {{name}}",

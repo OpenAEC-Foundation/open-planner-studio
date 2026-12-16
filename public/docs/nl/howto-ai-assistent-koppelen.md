@@ -137,7 +137,7 @@ Bij *Veiligheid* staan de knoppen waarmee jij de MCP-client begrenst:
 
 - *Pauzeren*: de MCP-client mag tijdelijk niets wijzigen, lezen mag nog wel. De bridge blijft actief. De knop wordt *Hervatten*.
 - *Alleen lezen*: alle wijzigende tools worden geweigerd zolang dit aanstaat.
-- *Auto-backup: aan*: vóór de eerste wijziging van de MCP-client in een document schrijft de app een IFC-backup. Dat staat standaard aan. Met de knop schakel je het uit, en dan staat er *Auto-backup: uit*. Dat gebeurt één keer per document per keer dat je de bridge start.
+- *Auto-backup: aan*: vóór de eerste wijziging van de MCP-client in een document schrijft de app een backup in IFC of IFCX. Dat staat standaard aan. Met de knop schakel je het uit, en dan staat er *Auto-backup: uit*. Dat gebeurt één keer per document per keer dat je de bridge start.
 - *Nu backup maken*: maakt meteen een backup van het actieve document. Daarna staat er *Backup gemaakt:* met de bestandsnaam.
 - *Backup-map openen*: opent de map met de backups.
 

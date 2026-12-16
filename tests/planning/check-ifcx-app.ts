@@ -41,6 +41,7 @@ import { taskElementLinks, uncheckedModelLinks } from '@/state/taskElementLinks'
 import { createSnapshot, documentDataChanged } from '@/state/snapshot';
 import { setSiteSaveAsker, resetSiteAskers } from '@/services/fileAccess/siteDialogs';
 import { fileToolDeps, realFs } from '@/services/mcp/tools/fileTools';
+import { backupTimeOf, createAppBackupService } from '@/services/mcp/backupService';
 import { resetPlanOnlyAsker, setPlanOnlyAsker, type PlanOnlyReason } from '@/services/ifc/planOnlyQuestion';
 import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
 import { fixture as maximalFixture } from './ifcRoundtripFixture';
@@ -478,6 +479,13 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     assert.deepEqual(changed.map(e => e.path), data.map(e => e.path));
     assert.deepEqual(changed.find(e => e.path === '/' + wall.id)?.attributes[ATTRIBUTE.links],
       [{ relation: 'schedules', target: '/bouw/Muur-01' }]);
+    const remaining = store.getState().tasks.find(task => task.name === 'Afwerken')!;
+    const key = `task:${remaining.id}`;
+    reopened.getState().deleteTask(wall.id);
+    assert.equal(await save(reopened), true);
+    const afterDelete = (await openAt(plan, NO_FLAGS)).getState();
+    assert.equal(afterDelete.ifcGlobalIds![key], store.getState().ifcGlobalIds![key]);
+    assert.equal(afterDelete.ifcxReferences?.sourcePaths?.[afterDelete.ifcGlobalIds![key]], wall.id);
     assert.deepEqual(bytesAt(path), bytes);
   } finally { ipc.dispose(); }
 });
@@ -557,7 +565,8 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       }
       writeFileSync(plan, withModel);
       if (status === 'alias van planning') symlinkSync(plan, path);
-      const store = await openAt(plan, NO_FLAGS);
+      const app = await openApp(plan, NO_FLAGS);
+      const { store } = app;
       assert.deepEqual(errors(store), []);
       assert.deepEqual(store.getState().ifcxReferences?.modelSource, original.modelSource);
       assert.equal(uncheckedModelLinks(store.getState()), status !== 'gelijk');
@@ -574,6 +583,15 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       store.getState().undo();
       assert.equal(links()?.length, 2);
       const tab = store.getState().activeDocumentId;
+      if (status === 'gelijk') {
+        const service = createAppBackupService(app, { autoBackupEnabled: async () => true });
+        for (const backup of [await service.makeManualBackup(), await service.ensureBackup(tab, 'mutate')]) {
+          assert(backup && backup.endsWith('.ifcx') && backupTimeOf(basename(backup)) !== null);
+          const copy = readIfcx(bytesAt(backup));
+          assert.deepEqual(copy.modelSource, original.modelSource);
+          assert.deepEqual(copy.elementLinks, original.elementLinks);
+        }
+      }
       store.getState().newDocument();
       store.getState().switchDocument(tab);
       assert.equal(links()?.[0].found, status === 'gelijk');

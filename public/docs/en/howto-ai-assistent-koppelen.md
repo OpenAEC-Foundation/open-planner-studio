@@ -137,7 +137,7 @@ Under *Safety* are the buttons with which you limit the MCP client:
 
 - *Pause*: the MCP client may temporarily change nothing, reading is still allowed. The bridge stays active. The button becomes *Resume*.
 - *Read-only*: all tools that change something are refused while this is on.
-- *Auto-backup: on*: before the first change by the MCP client in a document, the app writes an IFC backup. This is on by default. With the button you turn it off, and then it says *Auto-backup: off*. This happens once per document each time you start the bridge.
+- *Auto-backup: on*: before the first change by the MCP client in a document, the app writes a backup in IFC or IFCX. This is on by default. With the button you turn it off, and then it says *Auto-backup: off*. This happens once per document each time you start the bridge.
 - *Back up now*: makes a backup of the active document straight away. Afterwards it says *Backup created:* with the file name.
 - *Open backup folder*: opens the folder with the backups.
 

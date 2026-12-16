@@ -1,5 +1,6 @@
 import type { EnsureBackupFn, McpToolDef } from './contracts';
 import type { AppStoreContext } from '@/state/appStoreFactory';
+import type { DocumentFileFormat } from '@/state/documentContractTypes';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { foreignSourceBackupRecord } from '@/services/ifc/foreign/foreignSourceMark';
@@ -26,11 +27,10 @@ export interface BackupFs {
   remove(path: string): Promise<void>;
 }
 
-export interface BackupDoc {
-  ifc: string;
+export type BackupDoc = ({ ifc: string } | { ifcx: string }) & {
   projectName: string;
   filePath?: string | null;
-}
+};
 
 export interface BackupDeps {
   getFs: () => Promise<BackupFs>;
@@ -61,8 +61,8 @@ function stamp(ts: number): string {
   return new Date(ts).toISOString().replace(/[:.]/g, '-');
 }
 
-export function backupFileName(projectName: string, ts: number): string {
-  return `${sanitizeProjectName(projectName)}-${stamp(ts)}.ifc`;
+export function backupFileName(projectName: string, ts: number, format: DocumentFileFormat = 'ifc'): string {
+  return `${sanitizeProjectName(projectName)}-${stamp(ts)}.${format}`;
 }
 
 export function backupBucket(docId: string, filePath: string | null | undefined): string {
@@ -76,7 +76,7 @@ export function backupBucket(docId: string, filePath: string | null | undefined)
   return `file-${sanitizeProjectName(base).slice(0, 40)}-${hash.toString(16).padStart(8, '0')}`;
 }
 
-const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z\.ifc$/;
+const TS_SUFFIX = /-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z\.ifcx?$/;
 export function backupTimeOf(fileName: string): number | null {
   const m = fileName.match(TS_SUFFIX);
   if (!m) return null;
@@ -139,9 +139,9 @@ export function createBackupService(deps: BackupDeps): BackupService {
     const docDir = await fs.join(base, BACKUP_ROOT, bucket);
     await fs.mkdir(docDir);
     const now = deps.now();
-    const name = backupFileName(doc.projectName, now);
+    const name = backupFileName(doc.projectName, now, 'ifcx' in doc ? 'ifcx' : 'ifc');
     const path = await fs.join(docDir, name);
-    await fs.writeTextFile(path, doc.ifc);
+    await fs.writeTextFile(path, 'ifcx' in doc ? doc.ifcx : doc.ifc);
     writtenThisSession.add(name);
     try {
       await prune(fs, docDir, bucketKeepsYearly(bucket), now);
@@ -223,12 +223,15 @@ function realDeps(app: AppStoreContext): BackupDeps {
       const state = app.store.getState();
       const found = state.getOpenDocumentPayloads().find((d) => d.id === docId);
       if (!found) return null;
-      const recoveryForeignSource = foreignSourceBackupRecord(found.payload.foreignSourceMark);
-      return {
-        ifc: writeIFC({ ...buildWriteIFCInput(found.payload, 'planOnly'), ...(recoveryForeignSource ? { recoveryForeignSource } : {}) }),
-        projectName: found.payload.project.name,
-        filePath: found.payload.filePath,
-      };
+      const { payload } = found;
+      const input = buildWriteIFCInput(payload, 'planOnly');
+      const destination = { projectName: payload.project.name, filePath: payload.filePath };
+      if (payload.fileFormat === 'ifcx' || payload.ifcxReferences) {
+        const { writeIfcx } = await import('@/services/ifc/ifcx');
+        return { ...destination, ifcx: writeIfcx({ ...input, ...payload.ifcxReferences }) };
+      }
+      const recoveryForeignSource = foreignSourceBackupRecord(payload.foreignSourceMark);
+      return { ...destination, ifc: writeIFC({ ...input, ...(recoveryForeignSource ? { recoveryForeignSource } : {}) }) };
     },
     autoBackupEnabled: () => import('@/utils/settingsStore').then((m) => m.loadAiAutoBackup()),
     now: () => Date.now(),
