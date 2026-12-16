@@ -11,7 +11,9 @@ import {
   withExtensionChange,
   type ExtensionStorage,
 } from './extensionLoader';
-import { addedPermissions, appMeetsMinVersion, compareVersions } from './extensionVersions';
+import { getGuideView } from './guideRuntime';
+import { isCatalogInstallation } from './legacyCatalog';
+import { addedPermissions, appMeetsMinVersion, catalogUpdateFor, compareVersions } from './extensionVersions';
 import { checkApiCompatibility } from './apiVersion';
 import { useAppStore } from '@/state/appStore';
 import { appLog } from '@/services/debug/appLog';
@@ -24,8 +26,8 @@ import i18next from 'i18next';
 export { parseZipEntries };
 export type { ZipEntry };
 
-const CATALOG_URL =
-  'https://raw.githubusercontent.com/OpenAEC-Foundation/open-planner-studio-extensions/main/catalog.json';
+const CATALOG_ROOT = 'https://raw.githubusercontent.com/OpenAEC-Foundation/open-planner-studio-extensions/main/';
+const CATALOG_URL = `${CATALOG_ROOT}catalog.json`;
 const CATALOG_CACHE_MS = 30 * 60 * 1000;
 
 export const CATALOG_FETCH_TIMEOUT_MS = 20_000;
@@ -88,6 +90,8 @@ export interface InstallOptions {
   verification?: ConsentVerification;
   assumeConsent?: boolean;
   update?: boolean;
+  automatic?: boolean;
+  officialCatalog?: boolean;
 }
 
 export function buildConsentRequest(
@@ -147,11 +151,37 @@ async function gateConsent(
   return granted;
 }
 
+function officialEntry(entry: CatalogEntry): boolean {
+  return entry.repository === 'https://github.com/OpenAEC-Foundation/open-planner-studio-extensions'
+    && entry.downloadUrl.startsWith(`${CATALOG_ROOT}extensions/`);
+}
+
+export async function updateInstalledExtensions(storage: ExtensionStorage = indexedDbExtensionStorage): Promise<void> {
+  const installed = useAppStore.getState().installedExtensions;
+  if (!Object.keys(installed).length) return;
+  await fetchCatalog();
+  const { catalogError, catalogEntries } = useAppStore.getState();
+  if (catalogError) return;
+  for (const entry of catalogEntries) {
+    const ext = installed[entry.id];
+    if (!ext || !entry.sha256 || !officialEntry(entry)) continue;
+    if (catalogUpdateFor(ext.manifest.version, entry).kind !== 'available') continue;
+    try {
+      const current = await readStoredExtension(entry.id, storage);
+      if (!current || !await isCatalogInstallation(current, sha256Hex)) continue;
+      if (getGuideView()?.extensionId === entry.id) continue;
+      await installFromCatalog(entry, 'automatic', storage);
+    } catch (error) {
+      appLog.emit('warn', 'Extensies', errorText(error));
+    }
+  }
+}
+
 const catalogInstallsInFlight = new Set<string>();
 
 export async function installFromCatalog(
   entry: CatalogEntry,
-  intent: 'install' | 'update' = 'install',
+  intent: 'install' | 'update' | 'automatic' = 'install',
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<InstallOutcome> {
   if (catalogInstallsInFlight.has(entry.id)) return 'failed';
@@ -175,7 +205,9 @@ export async function installFromCatalog(
       {
         source: 'catalog',
         verification: oordeel.unverified ? 'unverified' : 'checksum',
-        update: intent === 'update',
+        update: intent !== 'install',
+        automatic: intent === 'automatic',
+        officialCatalog: officialEntry(entry),
       },
       storage,
     );
@@ -341,10 +373,17 @@ export async function installFromZipBlob(
     if (opts.update) assertUpdatable(manifest, previous);
     else if (opts.source === 'catalog' && previous) return 'failed';
 
+    if (opts.automatic) {
+      if (!opts.officialCatalog || opts.verification !== 'checksum' || !previous) return 'failed';
+      if (!await isCatalogInstallation(previous, sha256Hex)) return 'failed';
+      if (useAppStore.getState().ui.pendingExtensionConsent || getGuideView()?.extensionId === manifest.id) return 'declined';
+    }
     if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
+    if (opts.automatic && getGuideView()?.extensionId === manifest.id) return 'declined';
     const replaced = await replaceStoredExtension({
       id: manifest.id,
+      catalogInstalled: opts.source === 'catalog' && opts.officialCatalog === true,
       manifest,
       mainCode,
       enabled: true,

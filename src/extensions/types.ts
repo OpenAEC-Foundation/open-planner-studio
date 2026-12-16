@@ -71,6 +71,7 @@ export interface ReadyExtension {
 
 export interface ReadyStoredExtension {
   installationId?: string;
+  catalogInstalled?: boolean;
   id: string;
   manifest: ExtensionManifest;
   mainCode: string;
