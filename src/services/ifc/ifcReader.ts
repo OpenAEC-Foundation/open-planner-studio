@@ -90,7 +90,7 @@ import { seedScalarBands } from '@/utils/effectiveWorkTime';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { calendarExceptionRefs, repairedWorkingExceptionRefs, workingExceptionIdsNeedRepair } from './workingExceptionIds';
 import {
-  DAILY_WORK_RECURRENCE, ifcDateToken as optDate, lookupOfDecodedRecords, parseIntList, periodMinutes, recurrencePeriods,
+  DAILY_WORK_RECURRENCE, WEEKLY_WORK_RECURRENCE, ifcDateToken as optDate, lookupOfDecodedRecords, parseIntList, periodMinutes, recurrencePeriods,
   regularWorkRecurrence, stepAggregateRefs, timePeriodMembers, workTimeDateRange,
 } from './workTimeRead';
 import {
@@ -3298,7 +3298,7 @@ function buildCalendarFromEntity(
     const identity = { name: ifcSlotText(wt.args[0]), ...range, bands };
     const isWorking = stableKeys !== undefined
       ? recurrence?.type === 'IFCRECURRENCEPATTERN'
-        && (recurrence.args[0] === '.DAILY.' || (bands.length > 0 && regularWorkRecurrence(recurrence)?.recurrence === 'WEEKLY'))
+        && (recurrence.args[0] === '.DAILY.' || (bands.length > 0 && regularWorkRecurrence(recurrence)?.recurrence === WEEKLY_WORK_RECURRENCE))
         && (stableKeys.has(calendarExceptionKey(identity))
           || stableKeys.has(calendarExceptionKeyFromClocks(identity, sourceClocks)))
       : workingIds?.has(ref);

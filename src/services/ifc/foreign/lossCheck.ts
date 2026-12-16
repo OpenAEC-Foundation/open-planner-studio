@@ -159,6 +159,7 @@ export interface LossCheckInput {
   readonly sourceDayLagIds?: ReadonlySet<string>;
   readonly assignmentOrigin: AssignmentOrigin;
   readonly ownGone?: (chunk: number) => boolean;
+  readonly returned?: ReadonlySet<number>;
   /** Wat de planner wijzigde: de sleutels van `changedScopes` tegenover wat de app na het openen liet zien
    *  (`ifcSource.opened`; fixronde 1 van #886). Zonder: tegenover de lezing van de bron (`changed`). */
   readonly plannerChanged?: ReadonlySet<string>;
@@ -386,6 +387,7 @@ export function lossCheck(input: LossCheckInput, report: (f: LossFinding) => voi
     output = { lines: editedLines, pairing: p1b };
     const differences = compareOutput(input, p1b, input.owner1);
     for (const d of differences) {
+      if (d.whole === 'ontbreekt' && input.returned?.has(d.chunk)) continue;
       const dropped = droppedStructureMember(ctx, d);
       if (dropped) { say(d, true, dropped); continue; }
       if (ownGroupCarries(d.chunk) || (!lost.has(d.chunk) && following.some(f => f.follows(ctx, d)))) continue;
@@ -1261,6 +1263,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     alive[x] = 1;
     for (let k = index.outStart(x); k < index.outEnd(x); k++) {
       const t = index.outTarget(k);
+      if (!matched[x] && index.outArg(k) === 1 && input.carriedChain?.all.has(t) && index.type(t) === 'IFCOWNERHISTORY') continue;
       if (t >= 0 && isP(t) && !alive[t] && !(inD[t] && !aliveD(t))) stack.push(t);
     }
   }
@@ -2428,6 +2431,26 @@ function explainRelation(ctx: O1Context, d: LossDiff, type: string, arg: number,
   if (changed.keys.has(`${obj}#@`)) return undefined;
   const has = (f: string) => changed.keys.has(`${obj}#${f}`) || changed.keys.has(`${obj}#*`);
   if (type === 'IFCRELNESTS' && arg === 2) return has('name') ? `${obj}#name` : undefined;
+  if (type === 'IFCRELDEFINESBYPROPERTIES' && arg === 5 && obj.startsWith('task:')) {
+    const source = index.refAt(d.chunk, 5), target = ctx.p.out.get(refOf(d.out));
+    if (source < 0 || !input.cls.pinnedPsets.includes(source) || target?.type !== 'IFCPROPERTYSET') return undefined;
+    const name = index.name(source) ?? '', descriptor = PER_TASK_PSET_BY_NAME.get(name);
+    const task = ctx.tasks1.get(obj.slice(5)), original = ctx.tasks0.get(obj.slice(5));
+    if (!task || !original || !descriptor || stepText(target.args[2]) !== name) return undefined;
+    const values = descriptor.write(task) ?? [];
+    if (JSON.stringify(descriptor.write(original) ?? []) === JSON.stringify(values)) return undefined;
+    const members = index.refsAt(source, 4).filter(c => input.cls.foreignMembers.includes(c)).map(c => Number(index.id(c)));
+    const kept = new Set(refList(target.args[4]));
+    if (kept.size === 0 || !members.every(id => kept.delete(id)) || kept.size !== values.length) return undefined;
+    const expected = new Map(values.map(value => [value.name, value.value]));
+    for (const id of kept) {
+      const line = ctx.p.out.get(id);
+      if (line?.type !== 'IFCPROPERTYSINGLEVALUE') return undefined;
+      const key = stepText(line.args[0]);
+      if (expected.get(key) !== line.args[2] || !expected.delete(key)) return undefined;
+    }
+    return `${obj}#${name}`;
+  }
   if (d.whole !== 'ontbreekt') return undefined;
   if (type === 'IFCRELNESTS') return has('childIds') ? `${obj}#childIds` : membersGone(ctx, d.chunk, type);
   if (type === 'IFCRELASSIGNSTOPROCESS' && mappedTables(input).has(d.chunk)) {

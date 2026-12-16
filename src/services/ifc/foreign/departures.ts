@@ -1,4 +1,5 @@
 import { relationRoles } from '../ifcSlotTables';
+import { PER_TASK_PSET_BY_NAME } from '../ifcPsets';
 import type { WriteIFCInput } from '../ifcWriter';
 import { hasOwnOrigin, type Classification } from './classify';
 import { planningIdentities, planningIdentityInput } from './planningIdentity';
@@ -47,6 +48,7 @@ function planningView(input: WriteIFCInput) {
   const has = (o: DomainObject) => (o.kind === 'task' ? tasks.has(o.id) : o.kind === 'res' ? resources.has(o.id) : true);
   return {
     has,
+    task: (id: string) => tasks.get(id),
     parent: (o: DomainObject) => (o.kind === 'task' ? tasks.get(o.id)?.parentId : resources.get(o.id)?.parentId) ?? null,
     children: (id: string) => tasks.get(id)?.childIds ?? [],
     rows: (id: string): readonly Row[] => rows.get(id) ?? [],
@@ -494,6 +496,20 @@ export function departuresOf(index: StepIndex, cls: DepartureClasses, planning: 
   const leave = (chunks: readonly number[]): Departure => ({ leave: new Set(chunks.map(c => Number(index.id(c)))) });
   const departure = (relation: number): Departure => {
     const type = index.type(relation);
+    if (type === 'IFCRELDEFINESBYPROPERTIES' && index.lastArgIsPlainRef(relation)) {
+      const set = index.refAt(relation, 5);
+      if (set < 0 || index.type(set) !== 'IFCPROPERTYSET') return NOTHING;
+      const descriptor = PER_TASK_PSET_BY_NAME.get(index.name(set) ?? '');
+      if (!descriptor) return NOTHING;
+      const members = index.refsAt(relation, 4);
+      if (members.length < 2) return NOTHING;
+      return leave(members.filter(member => {
+        const obj = objectOf(member);
+        if (obj?.kind !== 'task') return false;
+        const older = was.task(obj.id), newer = now.task(obj.id);
+        return older && newer && JSON.stringify(descriptor.write(older)) !== JSON.stringify(descriptor.write(newer));
+      }));
+    }
     const roles = relationRoles(type);
     if (!roles || !STRUCTURAL.has(type)) return NOTHING;
     const members = index.refsAt(relation, roles.related).filter(m => inD[m] === 1);

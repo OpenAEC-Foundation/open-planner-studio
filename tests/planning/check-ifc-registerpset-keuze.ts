@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { installDeterminism } from './ifcPariteitKern';
 import { canon, cloneDomain, doubleMemberships, firstDiff, mergeProblems, openForeign, reopenPlain, shownAfterOpen, tryMerge, type Domain, type Opened } from './ifcMergeKern';
 import { storeEdit } from './ifcAppRoute';
+import { desktopRoute, type DesktopDocument } from './ifcDetachedRoute';
+import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
+import { psetOwners } from '@/services/ifc/foreign/mergeValidation';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { registerPsetKeys, writeIfcProjection } from '@/services/ifc/ifcWriter';
 import { PSET_OWNER_KIND_BY_NAME } from '@/services/ifc/ifcPsets';
@@ -22,7 +25,7 @@ const fixture = (name: string) => readFileSync(join(ROOT, 'tests/fixtures/ifc-fo
 const council = fixture('council/r8sol-zonder-lege-notitie-pset.ifc');
 const eigen = fixture('eigen-plus-model.ifc');
 const g = (tag: string) => `${tag}${'0'.repeat(22)}`.slice(0, 22);
-const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
+const atEnd = (t: string, lines: readonly string[]) => t.replace(/ENDSEC;\s*END-ISO-10303-21;\s*$/, () => `${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
 const after = (t: string, prefix: string, lines: readonly string[]) => {
   const at = t.indexOf(`\n${prefix}`);
   const end = t.indexOf('\n', at + 1);
@@ -30,12 +33,25 @@ const after = (t: string, prefix: string, lines: readonly string[]) => {
 };
 const replace = (t: string, from: string, to: string) => {
   if (!t.includes(from)) throw new Error(`regel ontbreekt: ${from}`);
-  return t.replace(from, to);
+  return t.replace(from, () => to);
 };
 const lineOf = (t: string, id: number) => t.split('\n').find(l => l.startsWith(`#${id}=`))!;
+type Kept = string | { readonly adopted: string };
+const adopted = (line: string): Kept => ({ adopted: line });
+const writerHistory = (out: string) => /^#\d+=IFCTASK\('[^']*',(#\d+),/m.exec(out)?.[1] ?? '?';
+const keptLine = (kept: Kept, out: string) => typeof kept === 'string' ? kept
+  : kept.adopted.replace(/^(#\d+=IFC\w+\('[^']*',)#\d+,/, (_, head: string) => `${head}${writerHistory(out)},`);
+function memberOwners(file: Uint8Array, id: string): string[] {
+  const index = scanForeignStep(file), member = index.chunkOf(id), owners = new Set<string>();
+  if (member < 0) return [];
+  for (let k = index.inStart(member); k < index.inEnd(member); k++) {
+    for (const owner of psetOwners(index, index.inSource(k))) owners.add(index.id(owner));
+  }
+  return [...owners].sort();
+}
 const rename = (d: Domain) => { d.project.name = 'Eigen projectnaam'; };
 
-async function saved(label: string, src: string, edit: (d: Domain) => Promise<Domain | void> | void, kept: readonly string[],
+async function saved(label: string, src: string, edit: (d: Domain) => Promise<Domain | void> | void, kept: readonly Kept[],
   check?: (reread: Opened, opened: Opened, out: string) => void): Promise<void> {
   const bytes = enc.encode(src);
   const opened = await openForeign(bytes);
@@ -49,7 +65,7 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
   eq(`${label}: invarianten`, mergeProblems(bytes, out, r.changes), []);
   eq(`${label}: geen nieuw dubbel lidmaatschap`, doubleMemberships(out).filter(k => !doubleMemberships(bytes).includes(k)), []);
   const lines = text(out).split('\n');
-  eq(`${label}: elke regel van een ander precies één keer`, kept.filter(l => lines.filter(x => x === l).length !== 1), []);
+  eq(`${label}: elke regel van een ander precies één keer`, kept.map(l => keptLine(l, text(out))).filter(l => lines.filter(x => x === l).length !== 1), []);
   const reread = await openForeign(out);
   const want = canon(await shownAfterOpen(d), reseed);
   const got = canon(reread, reseed);
@@ -87,7 +103,7 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), ["#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);"], (reread) => {
+  }), [adopted("#560=IFCRELDEFINESBYPROPERTIES('0g$VWXuTfHyRWZTqguuCOL',#6,$,$,(#13),#559);")], (reread) => {
     eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
   });
 }
@@ -197,7 +213,7 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), [shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13'), shared(90091, g('0Tweede0gedeeld'), '#13')], (reread) => {
+  }), [adopted(shared(560, '0g$VWXuTfHyRWZTqguuCOL', '#13')), shared(90091, g('0Tweede0gedeeld'), '#13')], (reread) => {
     eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
   });
 }
@@ -209,7 +225,7 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
   await saved(label, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     s.deleteTask(d.tasks.find(t => t.name === 'Set up site')!.id);
-  }), [rel('#13')], (reread) => {
+  }), [adopted(rel('#13'))], (reread) => {
     eq(`${label}: heropend zonder de taak`, [reread.project.name, reread.tasks.some(t => t.name === 'Set up site')], ['Eigen projectnaam', false]);
   });
 }
@@ -225,11 +241,13 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
     eq(`${label}: de baselinegegevens zijn weg`, out.split('\n').filter(l => /^#(319|320|321|322|90111)=/.test(l)), []);
   });
   const shared = (related: string) => `#90112=IFCRELDEFINESBYPROPERTIES('${g('0Gedeeld0baselines')}',#6,$,$,(${related}),#322);`;
-  const src = atEnd(eigen, [shared('#43,#47')]);
+  const note = "#90171=IFCPROPERTYSINGLEVALUE('VendorNote',$,IFCLABEL('van een ander'),$);";
+  const src = atEnd(replace(eigen, '(#319,#320,#321));', '(#319,#320,#321,#90171));'), [note, shared('#43,#47')]);
   await saved(`${label}, gedeeld met een taak`, src, (d) => storeEdit(d, s => {
     s.setProject({ name: 'Eigen projectnaam' });
     for (const b of [...s.baselines]) s.deleteBaseline(b.id);
-  }), [shared('#47'), lineOf(src, 322)], (reread) => {
+  }), [shared('#47'), note, lineOf(src, 322)], (reread, _opened, out) => {
+    eq(`${label}: het vreemde kenmerk blijft aan het schema en de taak`, memberOwners(enc.encode(out), '90171'), ['43', '47']);
     eq(`${label}, gedeeld met een taak: heropend zonder baselines`, reread.baselines?.length ?? 0, 0);
   });
 }
@@ -254,6 +272,36 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
   await saved(label, src, (d) => storeEdit(d, s => { s.updateCalendar(s.calendar.id, { workStartHour: 9, hoursPerDay: 7 }); }), [], (reread) => {
     eq(`${label}: heropend met de nieuwe kalender`, [reread.calendar.workStartHour, reread.calendar.hoursPerDay], [9, 7]);
   });
+}
+
+{
+  const title = 'Gedeelde notities met een eigenschap van een ander programma';
+  const empty = fixture('council/r7sol-vreemd-lid-bij-notitie.ifc');
+  const shared = replace(empty, '(#52),#9111);', '(#52,#54),#9111);');
+  const route = desktopRoute();
+  let opened: DesktopDocument | undefined;
+  try {
+    opened = await route.open(enc.encode(shared));
+    const doc = opened;
+    const state = doc.store.getState;
+    const task = state().tasks.find(t => t.name === 'Set up site')!;
+    const changed = [{ id: 'n1', text: 'Bouwhek plaatsen', done: false }];
+    const check = async (label: string, expected: string[]) => {
+      eq(`${title}, ${label}: opslaan`, await doc.ctrlS(), true);
+      const file = doc.file(), reread = await openForeign(file);
+      const notes = (name: string) => reread.tasks.find(t => t.name === name)?.notes?.map(n => n.text) ?? [];
+      eq(`${title}, ${label}: alleen de bewerkte taak verandert`, [notes(task.name), notes('Stakeholder management')], [expected, []]);
+      eq(`${title}, ${label}: beide taken houden het andere kenmerk`, memberOwners(file, '9100'), ['52', '54']);
+      eq(`${title}, ${label}: waarde intact`, lineOf(text(file), 9100), lineOf(shared, 9100));
+    };
+    state().updateTask(task.id, { notes: changed });
+    await check('toevoegen', ['Bouwhek plaatsen']);
+    state().updateTask(task.id, { notes: [] });
+    await check('wissen', []);
+    state().undo();
+    await check('ongedaan maken', ['Bouwhek plaatsen']);
+    eq(`${title}: geen weigering onderweg`, doc.refusals, []);
+  } finally { opened?.close(); route.dispose(); }
 }
 
 {
