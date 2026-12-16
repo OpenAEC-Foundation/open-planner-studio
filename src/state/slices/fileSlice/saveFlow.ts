@@ -281,7 +281,15 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return copy;
     }
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
-    if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
+    if (!isTauri() && snapshot.fileFormat === 'ifcx') {
+      const copy = await saveNewBytesDialog(name, writeBytes(write), filters, options);
+      if (copy?.viaDownload && snapshot.fileHandle) {
+        get().notify({ severity: 'info', messageKey: 'ifcx.downloadCopy',
+          params: { file: copy.name, original: snapshot.fileHandle.name }, durationMs: 15_000 });
+        return null;
+      }
+      return copy;
+    }
     const outcome = await saveDataDialog(name, writerData(write), filters, options);
     if (outcome?.ref?.kind === 'handle' && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
       get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
@@ -875,8 +883,11 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       if (!sameDocumentContent(get(), snapshotContent(state))) return false;
       await pushRecent(outcome.ref, outcome.name);
       if (!isTauri() && !activeVariant(state) && (!handleWriteFailed || outcome.viaDownload)) {
-        const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
-        if (notice) get().notify(notice);
+        if (format === 'ifcx') noticeIfDownloaded(outcome);
+        else {
+          const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
+          if (notice) get().notify(notice);
+        }
       }
       return saved;
     } catch (err) {

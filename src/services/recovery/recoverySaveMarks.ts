@@ -2,6 +2,7 @@ import type { FileRef } from '@/services/fileAccess/fileRef';
 import type { FileData } from '@/services/fileAccess/fileAccessTypes';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { isTauri } from '@/utils/platform';
+import { isIfcxName } from '@/utils/filePath';
 import type { RecoverySavedAfter } from './recoverySavedAfter';
 import { recordSavedAfter, recoveryNamesDocument, registerSaveMarks } from './recoveryStore';
 
@@ -46,9 +47,12 @@ export function savesBeforeCapture(capture: number, documentIds: Iterable<string
 }
 
 export async function markSaveBeforePlacement(documentId: string, capture: number, ref: FileRef, data: FileData): Promise<void> {
-  if (!isTauri() || ref.kind !== 'path' || (openRounds === 0 && !recoveryNamesDocument(documentId))) return;
+  if (openRounds === 0 && !recoveryNamesDocument(documentId)) return;
+  const target = ref.kind === 'path' && isTauri() ? { path: ref.path }
+    : ref.kind === 'handle' && !isTauri() && isIfcxName(ref.handle.name) ? { path: ref.handle.name, handle: ref.handle } : null;
+  if (!target) return;
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
-  const saved = { path: ref.path, sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength };
+  const saved = { ...target, sha256: await precomputeSha256(bytes), byteLength: bytes.byteLength };
   marks.set(documentId, [...marks.get(documentId) ?? [], { capture, saved }]);
   try {
     await recordSavedAfter(documentId);

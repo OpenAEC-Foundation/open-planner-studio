@@ -21,7 +21,9 @@ Het vraagteken rechtsboven in het venster opent dit artikel zonder dat je iets k
 
 **Je krijgt de stand van de laatste kopie.** Wat je in de laatste seconden voor de crash deed, kan ontbreken. Een project dat wijzigingen had, staat weer als *Niet opgeslagen* gemarkeerd. De geschiedenis van *Ongedaan maken* is leeg: je kunt geen stappen van vóór de crash terugdraaien. Zoom, scrollpositie en selectie worden opnieuw opgebouwd.
 
-**Op de desktop houdt een hersteld project zijn bestand, in de browser niet.** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand, met de herstelde stand. In de browser is een hersteld project niet meer aan zijn bestand gekoppeld: *Opslaan* vraagt waar het bestand moet komen. Ook de schakelaar *Automatisch opslaan* is dan grijs tot je het project één keer hebt opgeslagen.
+**Waar komt de herstelde planning terecht?** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand. Ook in de browser kan een herstelde IFCX-planning haar bestand bijwerken als je het met bestandstoegang opende. Dat werkt ook nadat het bestand uit *Recent* is verdwenen. De browser kan je opnieuw om toestemming vragen. Zonder gekoppeld bestand krijg je bij IFCX een download. Voor een gewone IFC-planning vraagt de browser na herstel waar je die wilt opslaan.
+
+Viel de app uit vlak na het opslaan, dan controleert ze of de opgeslagen versie nog op schijf staat. Op de desktop en bij een gekoppeld IFCX-bestand in de browser krijg je in dat geval een melding dat je het bestand kunt openen. Kan de app de opslag niet bevestigen, dan blijft de herstelkopie beschikbaar.
 
 **Een herstelde kopie van een project met een gebouwmodel vraagt waar ze moet komen.** Heb je een project met een gebouwmodel gedupliceerd en daarna het origineel opgeslagen terwijl de kopie openstond, dan bewaart de app het gebouwmodel van de kopie apart. Herstelt de kopie na een crash met dat bewaarde model, dan is ze op de desktop niet aan een bestand gekoppeld: *Opslaan* vraagt waar het bestand moet komen. Zo overschrijft de kopie het bijgewerkte origineel niet.
 

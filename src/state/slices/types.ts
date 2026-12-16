@@ -224,6 +224,7 @@ export type NotificationMessageKey =
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
   | 'ifcx.writeRefused'
+  | 'ifcx.downloadCopy'
   | 'ifcx.model.opened'
   | 'ifcx.model.unchecked'
   | 'ifcx.model.saveAsIfc'

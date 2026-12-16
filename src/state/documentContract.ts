@@ -85,6 +85,8 @@ export interface RecoveryIfcxMark {
   readonly format?: 'ifc';
   readonly modelLocation?: Exclude<FileRef, { kind: 'handle' }>;
   readonly targetRecentId?: string;
+  readonly targetHandle?: FileSystemFileHandle;
+  readonly modelHandle?: FileSystemFileHandle;
 }
 
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
@@ -352,7 +354,7 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
   return {
     ...payloadFromImport(d, d.filePath),
     foreignSourceMark: mark && d.foreignSourceHandle ? { ...mark, handle: d.foreignSourceHandle } : mark,
-    fileHandle: d.sourceRestored || d.ifcx?.targetRecentId ? d.fileHandle ?? null : null,
+    fileHandle: d.sourceRestored || d.ifcx?.targetRecentId || d.ifcx?.targetHandle ? d.fileHandle ?? null : null,
     siteFileId,
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,
     ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known } : {}),

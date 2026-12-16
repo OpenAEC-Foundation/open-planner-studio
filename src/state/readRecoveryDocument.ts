@@ -105,14 +105,18 @@ export async function readRecoveryDocument(
   const read = await readSnapshot(true);
   const accepted = ifcxIdentities || proved ? rows : null;
   let snapshot = recoveryInputFromParsed(accepted ? withRecoveryIdentities(read, accepted, ifcxIdentities) : read, meta);
+  const webTarget = !isTauri() && !snapshot.siteFileId && snapshot.ifcx?.format !== 'ifc' ? snapshot.ifcx?.targetHandle : undefined;
+  if (webTarget) snapshot.fileHandle = webTarget;
   if (document.ifcx?.references) {
     const references = readIfcxReferences(document.ifcx.references);
     if (references.modelSource && checkValue(MODEL_SOURCE_VALUE, references.modelSource)) throw new RecoveryManifestError('invalid-shape');
-    const recent = isTauri() ? [] : await loadRecents();
+    const recent = isTauri() ? [] : await loadRecents().catch(() => []);
     const target = recent.find(entry => entry.id === document.ifcx?.targetRecentId)?.ref;
-    const fileHandle = target?.kind === 'handle' ? target.handle : null;
+    const fileHandle = webTarget ?? (target?.kind === 'handle' ? target.handle : null);
     const plan = saveTargetRef({ siteFileId: snapshot.siteFileId ?? null, filePath: snapshot.filePath, fileHandle });
-    await findIfcxModel(references, plan, recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []),
+    const handles = recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []);
+    if (!isTauri() && snapshot.ifcx?.modelHandle) handles.unshift(snapshot.ifcx.modelHandle);
+    await findIfcxModel(references, plan, handles,
       path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs(), document.ifcx.modelLocation);
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
