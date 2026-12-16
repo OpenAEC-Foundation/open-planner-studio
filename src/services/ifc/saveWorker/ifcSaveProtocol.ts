@@ -1,5 +1,5 @@
 import { freeze } from 'immer';
-import { IfcCalendarTimePrecisionError, IfcMissingReferenceError, IfcParseError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError, IfcParseError } from '@/services/ifc/ifcErrors';
 import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import type { RenameIndex } from '@/services/ifc/foreign/mergeTaskNameVerification';
 import { StepScanError, type StepIndex } from '@/services/ifc/foreign/stepScanner';
@@ -72,7 +72,7 @@ export type IfcSaveResponse =
   | { readonly id: number; readonly error: IfcSaveWireError };
 
 const CONTENT_ERRORS = {
-  MergeNeedsPhase2Error, IfcCalendarTimePrecisionError, IfcMissingReferenceError, StepScanError, IfcParseError, XerSourceArchiveValidationError,
+  MergeNeedsPhase2Error, IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError, StepScanError, IfcParseError, XerSourceArchiveValidationError,
   IfcxWriteRefusedError, TypeError, RangeError, Error,
 } as const;
 type ContentErrorType = keyof typeof CONTENT_ERRORS;

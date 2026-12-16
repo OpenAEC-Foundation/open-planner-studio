@@ -1215,7 +1215,17 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
     for (const [line, { parent, at, members }] of attached) {
       const args = [...line.args];
-      args[at] = formatRefs(inSourceOrder(index, parent, at, refList(args[at]), members, byId));
+      const ownIds = refList(args[at]);
+      if (at === 4) {
+        const names = new Set(ownIds.map(id => stepText(byId.get(id)?.args[0])));
+        for (const id of members) {
+          const member = index.chunkOf(String(id));
+          if (names.has(index.name(member) ?? '')) {
+            caseAt('vreemd-lid', member, `${label(member)} heeft in ${label(parent)} de naam van een property die de writer zelf schrijft`);
+          }
+        }
+      }
+      args[at] = formatRefs(inSourceOrder(index, parent, at, ownIds, members, byId));
       setArgs(line, args);
     }
 

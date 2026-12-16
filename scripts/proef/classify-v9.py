@@ -10,7 +10,7 @@
 # tests/planning/check-ifc-foreign-classify.ts. De indeling zelf is die van PR #839 (ontwerp v17, commit 35268d437).
 # Benaderingen: het register komt uit de 'OPS_*'-namen in ifcPsets.ts/ifcWriter.ts; de bekende propertynamen zijn alle
 # tekstliteralen in src/services/ifc/*.ts (een ruime overmaat). De bouw haalt beide uit één bron in de code.
-import re, sys, os, glob
+import re, sys, os, glob, calendar
 from collections import defaultdict, Counter
 AS_JSON = '--json' in sys.argv[1:]
 if AS_JSON: sys.argv.remove('--json')
@@ -200,6 +200,7 @@ for i in ents:
             if not m: continue
             try: meta = json.loads(m.group(1).replace("''", "'").replace('\\\\', '\\'))
             except Exception: continue
+            if not isinstance(meta, dict): continue
             if isinstance(meta.get('activityCodeTypes'), list):
                 sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
             if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
@@ -221,6 +222,83 @@ for i in ents:
     if ty[i] == 'IFCRELASSIGNSTOPROCESS':
         for x in rl(i, 4):
             if ty.get(x) in RES: pairs[(r1(i, 6), args[x][0].strip("'"))] += 1
+OWN_VALUE_KINDS = {k: dict(re.findall(r"(\w+): '(\w+)'", v)) for k, v in re.findall(r"(OPS_\w+): \{([^}]*)\}", ts_block('export const OWN_VALUE_KINDS'))}
+def typed_kind(tok):
+    t = tok.strip()
+    if t in ('', '$'): return 'absent'
+    m = re.fullmatch(r'IFC\w+\s*\(([\s\S]*)\)', t, re.I)
+    if not m: return 'unknown'
+    inner = m.group(1).strip()
+    if inner == '$': return 'absent'
+    if inner in ('.T.', '.F.'): return 'boolean'
+    if inner.startswith("'"): return 'text'
+    return 'number' if re.match(r'[+-]?(\d+\.?\d*|\.\d+)', inner) else 'unknown'
+def json_value_end(t, i):
+    depth, k = 0, i
+    while k < len(t):
+        c = t[k]
+        if c == '"':
+            k += 1
+            while k < len(t) and t[k] != '"': k += 2 if t[k] == '\\' else 1
+            if k >= len(t): return -1
+        elif c in '{[': depth += 1
+        elif c in '}]':
+            if depth == 0: return k
+            depth -= 1
+        elif c == ',' and depth == 0: return k
+        k += 1
+    return -1
+def json_splits(t):
+    ws = ' \t\n\r'
+    def skip(i):
+        while i < len(t) and t[i] in ws: i += 1
+        return i
+    i = skip(0)
+    if i >= len(t) or t[i] != '{': return False
+    i = skip(i + 1)
+    if i < len(t) and t[i] == '}': return skip(i + 1) == len(t)
+    while True:
+        if i >= len(t) or t[i] != '"': return False
+        k = i + 1
+        while k < len(t) and t[k] != '"': k += 2 if t[k] == '\\' else 1
+        if k >= len(t): return False
+        try: json.loads(t[i:k + 1])
+        except Exception: return False
+        i = skip(k + 1)
+        if i >= len(t) or t[i] != ':': return False
+        start = skip(i + 1)
+        end = json_value_end(t, start)
+        if end < 0 or end == start: return False
+        i = skip(end)
+        if i < len(t) and t[i] == ',': i = skip(i + 1); continue
+        return i < len(t) and t[i] == '}' and skip(i + 1) == len(t)
+def reject_non_json(value):
+    raise ValueError(value)
+
+def own_value(psn, n, tok):
+    if psn == 'OPS_ProjectSettings' and n == 'ShowContractWeeks':
+        return bool(re.fullmatch(r'IFCBOOLEAN\s*\(\s*\.[TF]\.\s*\)', tok.strip(), re.I))
+    if psn == 'OPS_ProjectSettings' and n == 'ContractStartDate':
+        match = re.fullmatch(r"(IFCDATE|IFCTEXT)\s*\(\s*'(\d{4})-(\d\d)-(\d\d)'\s*\)", tok.strip(), re.I)
+        if not match: return False
+        year, month, day = map(int, match.groups()[1:])
+        return (1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]
+                and match[1].upper() == ('IFCDATE' if year >= 100 else 'IFCTEXT'))
+    kind = OWN_VALUE_KINDS.get(psn, {}).get(n)
+    if kind is None or kind == 'any': return True
+    found = typed_kind(tok)
+    if found == 'absent': return True
+    if kind != 'json': return found == kind
+    if found != 'text': return False
+    if psn == 'OPS_StructureMeta' and n == 'structure': return True
+    if '\\' in tok: return True
+    m = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", tok, re.I)
+    text = m.group(1).replace("''", "'") if m else ''
+    try:
+        json.loads(text, parse_constant=reject_non_json)
+        return True
+    except Exception:
+        return psn == 'OPS_StructureMeta' and n == 'structureUpdate' and json_splits(text)
 def prop_read(ps, pr):
     n = pname(pr); psn = name(ps)
     if psn in GUID_KEYED:  # de lezer zet de sleutels per GlobalId op volgorde van n in een wachtrij (ifcReader.ts:3455-3470)
@@ -230,6 +308,8 @@ def prop_read(ps, pr):
         v = strs(args[pr][2]) if len(args[pr]) > 2 else []
         return n in ac_types and bool(v) and v[0] in ac_types[n]
     if psn == 'OPS_CustomFields': return n in cf_names
+    if ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in OWN_VALUE_KINDS.get(psn, {}):
+        return own_value(psn, n, args[pr][2] if len(args[pr]) > 2 else '')
     return n in KNOWN
 # --- Stap 2: R ---
 def ok(i):

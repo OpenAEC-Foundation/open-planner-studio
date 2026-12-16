@@ -106,16 +106,19 @@ const baselineHeadLine = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.
 function refs(view: OwnLinesView, token: string | undefined): number[] {
   return refsOutsideText(token ?? '').filter(id => view.line(id) !== undefined || view.typeOf(id) === 'IFCPROJECT');
 }
-function withValue(view: OwnLinesView, pset: OutLine, ids: readonly number[]): number[] {
+function withValue(view: OwnLinesView, pset: OutLine, ids: readonly number[], restored?: ReadonlySet<number>): number[] {
   const name = unquote(pset.args[2]);
   return ids.filter(id => {
+    if (restored?.has(id)) return true;
     const line = view.line(id);
     return !(line?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(name, unquote(line.args[0]), line.args));
   });
 }
-function onlyEmptyValues(view: OwnLinesView, rel: OutLine): boolean {
+function onlyEmptyValues(view: OwnLinesView, rel: OutLine, restored?: ReadonlySet<number>): boolean {
   const pset = view.line(refs(view, rel.args[5])[0] ?? -1);
-  return pset?.type === 'IFCPROPERTYSET' && withValue(view, pset, refs(view, pset.args[4])).length === 0 && refs(view, pset.args[4]).length > 0;
+  if (pset?.type !== 'IFCPROPERTYSET') return false;
+  const members = refs(view, pset.args[4]);
+  return members.length > 0 && withValue(view, pset, members, restored).length === 0;
 }
 /**
  * Een ledenlijst die niet leeg is en uitsluitend naar vreemde stukken wijst. Zo'n pset of `IfcRelDeclares` schreef de
@@ -195,7 +198,7 @@ const MASKED = '«(b)»';
  * `taak:ObjectType|<GlobalId>`).
  */
 function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: number, at: string) => void,
-  masked?: (slot: string, id: number, token: string) => void): Map<string, string[]> {
+  masked?: (slot: string, id: number, token: string) => void, restored?: ReadonlySet<number>): Map<string, string[]> {
   const tree = (id: number, depth: number, at: string): string => {
     const l = view.line(id);
     if (!l) return view.typeOf(id) ?? `?#${id}`;
@@ -213,7 +216,8 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
     const list = /^\(([\s\S]*)\)$/.exec(t);
     if (list && /^#\d+(\s*,\s*#\d+)*$/.test(list[1].trim())) {
       const members = l.type === 'IFCPROPERTYSET' && k === 4;
-      const parts = (members ? withValue(view, l, refs(view, list[1])) : refs(view, list[1])).map(x => tree(x, depth + 1, below(at, k, x)));
+      const ids = refs(view, list[1]);
+      const parts = (members ? withValue(view, l, ids, restored) : ids).map(x => tree(x, depth + 1, below(at, k, x)));
       if (members) parts.sort();
       return `(${parts.join(',')})`;
     }
@@ -221,7 +225,7 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   });
   const groups = new Map<string, string[]>();
   const add = (g: string, t: string) => { const a = groups.get(g) ?? []; a.push(t); groups.set(g, a); };
-  for (const [g, roots] of groupRoots(view)) for (const l of roots) if (!onlyEmptyValues(view, l)) add(g, tree(l.id, 0, `${g}|${l.type}`));
+  for (const [g, roots] of groupRoots(view)) for (const l of roots) if (!onlyEmptyValues(view, l, restored)) add(g, tree(l.id, 0, `${g}|${l.type}`));
   for (const l of view.lines) {
     if (view.isBaselineHead(l)) {
       const at = `${BASELINE_HEADS}|${l.args[0].trim()}`;
@@ -304,12 +308,12 @@ export function restoredOwnSlots(view: OwnLinesView, edits: readonly Pick<SlotEd
 export function restoredOwnGroupDifference(output: OwnLinesView, rewritten: OwnLinesView, restored: RestoredOwnSlots):
   { group: string; detail: string } | undefined {
   const mask = new Set(restored.slots.map(s => s.place));
-  const read = (view: OwnLinesView) => {
+  const read = (view: OwnLinesView, ids?: ReadonlySet<number>) => {
     const at = new Map<string, { id: number; token: string }[]>();
-    const trees = groupTrees(view, mask, undefined, (slot, id, token) => { const a = at.get(slot) ?? []; a.push({ id, token }); at.set(slot, a); });
+    const trees = groupTrees(view, mask, undefined, (slot, id, token) => { const a = at.get(slot) ?? []; a.push({ id, token }); at.set(slot, a); }, ids);
     return { trees, at };
   };
-  const out = read(output), again = read(rewritten);
+  const out = read(output, new Set(restored.slots.map(s => s.id))), again = read(rewritten);
   const skip = new Set(restored.skip);
   for (const s of restored.slots) {
     const there = again.at.get(s.place) ?? [];

@@ -198,7 +198,7 @@ await scenario('review 1: een vreemd lid G#3 in de pset en een derde toewijzing:
     if (!(e instanceof MergeNeedsPhase2Error)) throw e;
     const details = e.cases.map(c => `${c.kind}: ${c.detail}`);
     ok(`review 1, vangnet: een eigen sleutel met de naam van een vreemd lid weigert met een dubbele naam (${details.slice(0, 2).join(' | ')})`,
-      details.some(d => /^uitvoer-controle: .*dubbel/.test(d)));
+      details.some(d => /^vreemd-lid: .*#9204 .*de naam van een property die de writer zelf schrijft/.test(d)));
   }
 }
 
