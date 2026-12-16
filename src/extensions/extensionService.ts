@@ -177,15 +177,39 @@ export async function updateInstalledExtensions(storage: ExtensionStorage = inde
   }
 }
 
-const catalogInstallsInFlight = new Set<string>();
+const catalogInstallsInFlight = new Map<string, {
+  automatic: boolean;
+  version: string;
+  sha256?: string;
+  result: Promise<InstallOutcome>;
+}>();
 
 export async function installFromCatalog(
   entry: CatalogEntry,
   intent: 'install' | 'update' | 'automatic' = 'install',
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<InstallOutcome> {
-  if (catalogInstallsInFlight.has(entry.id)) return 'failed';
-  catalogInstallsInFlight.add(entry.id);
+  const pending = catalogInstallsInFlight.get(entry.id);
+  if (pending) {
+    if (pending.automatic && intent === 'update' && pending.version === entry.version && pending.sha256 === entry.sha256) {
+      return pending.result;
+    }
+    return 'failed';
+  }
+  const result = downloadAndInstall(entry, intent, storage);
+  catalogInstallsInFlight.set(entry.id, { automatic: intent === 'automatic', version: entry.version, sha256: entry.sha256, result });
+  try {
+    return await result;
+  } finally {
+    catalogInstallsInFlight.delete(entry.id);
+  }
+}
+
+async function downloadAndInstall(
+  entry: CatalogEntry,
+  intent: 'install' | 'update' | 'automatic',
+  storage: ExtensionStorage,
+): Promise<InstallOutcome> {
   try {
     const bytes = await fetchWithIdleTimeout(entry.downloadUrl, {}, EXTENSION_DOWNLOAD_IDLE_TIMEOUT_MS, async (res, progress) => {
       if (!res.ok) throw new Error(`Download mislukt: HTTP ${res.status}`);
@@ -215,8 +239,6 @@ export async function installFromCatalog(
     console.error('[Extensies] Installeren vanuit catalogus mislukt:', err);
     appLog.emit('error', 'Extensies', networkErrorMessage(err, String(err)));
     return 'failed';
-  } finally {
-    catalogInstallsInFlight.delete(entry.id);
   }
 }
 
@@ -380,7 +402,6 @@ export async function installFromZipBlob(
     }
     if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
-    if (opts.automatic && getGuideView()?.extensionId === manifest.id) return 'declined';
     const replaced = await replaceStoredExtension({
       id: manifest.id,
       catalogInstalled: opts.source === 'catalog' && opts.officialCatalog === true,
@@ -388,7 +409,7 @@ export async function installFromZipBlob(
       mainCode,
       enabled: true,
       ...(hasAssets ? { assets } : {}),
-    }, { previous, keepPreviousOnLoadFailure: opts.update === true }, storage);
+    }, { previous, keepPreviousOnLoadFailure: opts.update === true, automatic: opts.automatic }, storage);
 
     return replaced ? 'installed' : 'failed';
   } catch (err) {

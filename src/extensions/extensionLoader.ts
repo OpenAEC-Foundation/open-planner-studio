@@ -1,3 +1,4 @@
+import { getGuideView } from './guideRuntime';
 import { errorText } from '@/utils/errors';
 import type {
   ExtensionManifest,
@@ -56,6 +57,7 @@ function withHookTimeout(work: Promise<void> | void, id: string, timeoutMs: numb
 const openExtensionDb = (): Promise<IDBDatabase> => openDb('ops-extensions', 'extensions');
 
 export interface StoredExtension {
+  fallback?: StoredExtension;
   installationId?: string;
   catalogInstalled?: boolean;
   id: string;
@@ -224,7 +226,10 @@ export const indexedDbExtensionStorage: ExtensionStorage = {
   get: getExtensionRecordFromDb,
   getAll: getAllExtensionRecordsFromDb,
   save: saveExtensionToDb,
-  setEnabled: (expected, enabled) => changeStoredPackage(expected, record => ({ ...record, enabled }), false),
+  setEnabled: (expected, enabled) => changeStoredPackage(expected, record => {
+    if (enabled) delete record.fallback;
+    return { ...record, enabled };
+  }, false),
   remove: removeExtensionFromDb,
 };
 
@@ -241,6 +246,12 @@ function storableExtension(
     enabled,
     ...(extension.assets !== undefined ? { assets: extension.assets } : {}),
   };
+}
+
+function fallbackPackage(ext: ReadyStoredExtension): StoredExtension | undefined {
+  if (!ext.fallback) return undefined;
+  const parsed = parseStoredExtension(ext.fallback, ext.id);
+  return parsed.ok ? storableExtension(parsed.value, false) : undefined;
 }
 
 function quarantineRecord(id: string, raw: RawStoredExtension, reason: string): void {
@@ -318,6 +329,8 @@ async function activateExtension(
   enablingDone.set(id, new Promise<void>((resolve) => { markDone = resolve; }));
 
   let api: ReturnType<typeof createExtensionApi> | undefined;
+  let trial: ReadyStoredExtension | undefined;
+  let retry = false;
 
   try {
     const raw = candidate ? { storageKey: id, value: candidate } : await storage.get(id);
@@ -328,6 +341,7 @@ async function activateExtension(
       return;
     }
     const stored = parsed.value;
+    if (intent === 'enable' && !stored.enabled && stored.fallback) trial = stored;
 
     store.setExtensionStatus(id, 'loading');
 
@@ -402,12 +416,28 @@ async function activateExtension(
     }
     const message = errorText(err);
     store.setExtensionStatus(id, 'error', message);
+    const fallback = trial && fallbackPackage(trial);
+    if (fallback && trial) {
+      try {
+        await storage.save(fallback, trial);
+        if (!cancelledEnables.has(id)) {
+          registerPackage(fallback);
+          retry = true;
+        }
+      } catch (restoreError) {
+        reportStorageWriteFailure(id, restoreError);
+      }
+    }
     console.error(`[Extensies] Activeren van "${id}" mislukt:`, err);
   } finally {
     enablingExtensions.delete(id);
     cancelledEnables.delete(id);
     enablingDone.delete(id);
-    markDone();
+    try {
+      if (retry) await enableExtension(id, storage, onLoadTimeoutMs);
+    } finally {
+      markDone();
+    }
   }
 }
 
@@ -434,6 +464,7 @@ export async function readStoredExtension(
 }
 
 export interface ReplaceOptions {
+  automatic?: boolean;
   previous: ReadyStoredExtension | null;
   keepPreviousOnLoadFailure: boolean;
 }
@@ -489,15 +520,20 @@ export async function replaceStoredExtension(
     const previous = await readStoredExtension(id, storage);
     if (opts.previous ? !matchesPackage(previous, opts.previous) : previous !== null) return false;
 
-    const status = useAppStore.getState().installedExtensions[id]?.status;
-    const enabled = status === 'enabled' || (status !== 'disabled' && previous?.enabled === true);
+    const card = useAppStore.getState().installedExtensions[id];
+    const status = card?.status;
+    const enabled = opts.automatic
+      ? previous?.enabled === true && !(status === 'disabled' && card.error)
+      : status === 'enabled' || (status !== 'disabled' && previous?.enabled === true);
     const updating = opts.keepPreviousOnLoadFailure && previous !== null;
     const replacement = {
       ...next,
       catalogInstalled: next.catalogInstalled ?? false,
       installationId: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
       enabled: updating ? enabled : next.enabled,
+      ...(updating && !enabled ? { fallback: fallbackPackage(previous) ?? storableExtension(previous, false) } : {}),
     };
+    if (opts.automatic && getGuideView()?.extensionId === id) return false;
     await unloadActivePlugin(id);
 
     if (updating && replacement.enabled) {
