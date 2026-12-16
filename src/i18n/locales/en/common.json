@@ -482,6 +482,7 @@
     "invalidHourDuration": "Invalid duration in hours for task '{{task}}'",
     "hourTaskWithoutWorkHours": "The calendar of hour task '{{task}}' has no valid working hours. In that calendar, check the working days, start, end and break.",
     "taskWithoutWorkHours": "The calendar of task '{{task}}' has no valid working hours. In that calendar, check the working days, start, end and break.",
+    "calendarWithoutWorkTime": "Set working hours in calendar “{{calendar}}” before scheduling task “{{task}}”.",
     "noWorkingHours": "The project calendar has no valid working hours. In that calendar, check the start, end and break.",
     "invalidStartDate": "Invalid start date for task '{{task}}'"
   },

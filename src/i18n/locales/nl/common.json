@@ -482,6 +482,7 @@
     "invalidHourDuration": "Ongeldige duur in uren voor taak '{{task}}'",
     "hourTaskWithoutWorkHours": "De kalender van urentaak '{{task}}' heeft geen geldige werktijden. Controleer in die kalender de werkdagen, het begin, het einde en de pauze.",
     "taskWithoutWorkHours": "De kalender van taak '{{task}}' heeft geen geldige werktijden. Controleer in die kalender de werkdagen, het begin, het einde en de pauze.",
+    "calendarWithoutWorkTime": "Taak ‘{{task}}’ kan pas worden berekend als je werktijden instelt in kalender ‘{{calendar}}’.",
     "noWorkingHours": "De projectkalender heeft geen geldige werktijden. Controleer in die kalender het begin, het einde en de pauze.",
     "invalidStartDate": "Ongeldige startdatum voor taak '{{task}}'"
   },

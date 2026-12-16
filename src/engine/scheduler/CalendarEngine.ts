@@ -1,4 +1,4 @@
-import { calendarForEngine, calendarHasOwnWorkBlocks } from '@/utils/effectiveWorkTime';
+import { calendarForEngine, calendarHasOwnWorkBlocks, effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { holidayEndDate, isHourModeCalendar, WorkCalendar, type WorkTimeBands } from '@/types/calendar';
 import {  parseDate, isoDayOfWeek, addCalendarDays, formatDate, diffCalendarDays, MS_PER_DAY, utcDayIndex , MS_PER_MIN } from '@/utils/dateUtils';
 
@@ -97,6 +97,7 @@ export class CalendarEngine {
   private standardWorkdayBands: { start: number; end: number }[] = [];
 
   readonly hasOwnWorkBlocks: boolean;
+  readonly hasWorkingTime: boolean;
 
   readonly isHourMode: boolean;
 
@@ -132,6 +133,9 @@ export class CalendarEngine {
       .filter((idx) => !this.workDayMask[isoDayOfWeek(new Date(idx * MS_PER_DAY))])
       .sort((a, b) => a - b);
     this.isHourMode = isHourModeCalendar(calendar);
+    this.hasWorkingTime = !!effectiveWorkTimeBands(calendar)
+      || this.bounded.some(rule => rule.weekdays.length > 0 && rule.bands.some(band => band.end > band.start))
+      || [...this.workingExceptionBandsByDay.values()].some(bands => bands.some(band => band.end > band.start));
     this.walksCandidateDays = this.bounded.length > 0 || (this.workDaysPerWeek === 0 && this.workingExceptionDaySet.size > 0);
     if (this.bounded.length > 0) {
       const byWeekday = { ...(calendar.workTime ?? EMPTY_WEEK).byWeekday };

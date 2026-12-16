@@ -13,6 +13,7 @@ import i18next from 'i18next';
 import ar from '@/i18n/locales/ar/common.json';
 import de from '@/i18n/locales/de/common.json';
 import en from '@/i18n/locales/en/common.json';
+import { makeBands } from '@/utils/effectiveWorkTime';
 import es from '@/i18n/locales/es/common.json';
 import fa from '@/i18n/locales/fa/common.json';
 import fr from '@/i18n/locales/fr/common.json';
@@ -98,6 +99,10 @@ const cases: { code: ScheduleErrorCode; result: CPMResult; legacy: string; info:
   // zelf zonder werktijd stopt de solve ook als geen taak hem gebruikt (statusdatum, projectstart, lag).
   { code: 'taskWithoutWorkHours', result: solve([task('a', 'Fundering')], [], bandless),
     legacy: 'Task "Fundering" has no valid working hours in its calendar', info: { code: 'taskWithoutWorkHours', taskName: 'Fundering' } },
+  { code: 'calendarWithoutWorkTime', result: solve([task('a', 'Wand A bouwen')], [],
+      { ...createDefaultCalendar(), name: 'Werkweek', workTime: makeBands([], []) }),
+    legacy: 'Cannot schedule task "Wand A bouwen" until working hours are set in calendar "Werkweek"',
+    info: { code: 'calendarWithoutWorkTime', taskName: 'Wand A bouwen', calendarName: 'Werkweek' } },
   { code: 'noWorkingHours', result: solveProject(opsSolveInput({ tasks: [{ ...task('a', 'Fundering'), calendarId: 'cal-eigen' } as Task], sequences: [],
       calendar: bandless, calendars: [bandless, { ...createDefaultCalendar(), id: 'cal-eigen' }] })),
     legacy: 'Project calendar has no valid working hours', info: { code: 'noWorkingHours' } },
@@ -136,8 +141,9 @@ for (const l of locales) {
     // de vertaalstraat vult hem vóór een release); wat er wél staat, moet kloppen.
     if (text === undefined && l !== 'nl' && l !== 'en') continue;
     truthy(`2 ${l}: scheduleErrors.${code} bestaat`, typeof text === 'string' && text.trim() !== '');
-    const want = code === 'cycle' ? ['{{path}}'] : code === 'noWorkingDays' || code === 'noWorkingHours' ? [] : ['{{task}}'];
-    eq(`2 ${l}: scheduleErrors.${code} placeholders`, (String(text).match(/\{\{\w+\}\}/g) ?? []), want);
+    const want = code === 'cycle' ? ['{{path}}'] : code === 'noWorkingDays' || code === 'noWorkingHours' ? []
+      : code === 'calendarWithoutWorkTime' ? ['{{calendar}}', '{{task}}'] : ['{{task}}'];
+    eq(`2 ${l}: scheduleErrors.${code} placeholders`, (String(text).match(/\{\{\w+\}\}/g) ?? []).sort(), want);
   }
 }
 

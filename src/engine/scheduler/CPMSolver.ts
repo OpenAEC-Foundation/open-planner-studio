@@ -136,6 +136,7 @@ function scheduleErrorLegacyText(info: ScheduleErrorInfo): string {
     case 'invalidHourDuration': return `Invalid hour duration for task "${name}"`;
     case 'hourTaskWithoutWorkHours': return `Hour-based task "${name}" has no valid working hours in its calendar`;
     case 'taskWithoutWorkHours': return `Task "${name}" has no valid working hours in its calendar`;
+    case 'calendarWithoutWorkTime': return `Cannot schedule task "${name}" until working hours are set in calendar "${info.calendarName}"`;
     case 'noWorkingHours': return 'Project calendar has no valid working hours';
     case 'invalidStartDate': return `Invalid start date for task "${name}"`;
   }
@@ -1163,8 +1164,14 @@ export class CPMSolver {
     }
 
     for (const task of this.tasks.values()) {
-      if (!this.calendarFor(task).isHourMode) {
+      const engine = this.calendarFor(task);
+      if (!engine.isHourMode) {
         return emptyResult({ code: 'taskWithoutWorkHours', taskName: task.name });
+      }
+      if (!engine.hasWorkingTime && !isElapsedTask(task) && !isZeroDurationMilestone(task)
+        && (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0) {
+        const calendar = resolveCalendar(task.calendarId, this.registry, this.projectCal);
+        return emptyResult({ code: 'calendarWithoutWorkTime', taskName: task.name, calendarName: calendar.name || calendar.id });
       }
     }
     if (!this.projectEngine.isHourMode) {
