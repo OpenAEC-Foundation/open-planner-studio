@@ -47,7 +47,7 @@ import { ALL_RECORDED_SLOT_KEYS, type WithheldTaskTimeField } from '@/services/i
 import { fixture as roundtripFixture } from './ifcRoundtripFixture';
 import {
   ASSIGNMENT_ID_NOT_COMPARED, attempt, CLOCK, documentOf, encode, modelDifferences, stepToIfcxDifferences, openedAsStep, projectionOf, publicRouteProblems,
-  saveInputViaApp, stepRoundtrip, timestampOf,
+  NEXT_MAJOR_PROFILE, saveInputViaApp, stepRoundtrip, timestampOf,
 } from './ifcxProof';
 import { checkVoltooid } from './checkKit';
 import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
@@ -459,7 +459,7 @@ const REFUSALS: readonly { name: string; code: IfcxReadErrorCode; change: (docum
     entryWith(d, 'openaec::planning::activity').attributes['openaec::planning::activity'].parent = entryWith(d, 'openaec::planning::sequence').path;
   } },
   { name: 'een andere ifcxVersion', code: 'version', change: d => { d.header.ifcxVersion = 'ifcx_beta'; } },
-  { name: 'een hogere profielversie', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion = '2.0.0'; } },
+  { name: 'een hogere profielversie', code: 'newer-profile', change: d => { entryWith(d, 'openaec::ops::document').attributes['openaec::ops::document'].formatVersion = NEXT_MAJOR_PROFILE; } },
   { name: 'twee bijdragen op één pad', code: 'foreign', change: d => { d.data.push(structuredClone(entryWith(d, 'openaec::planning::activity'))); } },
   { name: 'een pad dat geen identiteitspad is', code: 'foreign', change: d => { entryWith(d, 'openaec::planning::sequence').path = '/planning/work-0'; } },
   { name: 'een tekstpad van een compacte GlobalId', code: 'foreign', change: d => {
