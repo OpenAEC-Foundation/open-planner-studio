@@ -208,7 +208,7 @@ export function changedOnDiskShown(s: Pick<AppState, 'ui' | 'documents' | 'activ
 let modelWrites: BroadcastChannel | undefined;
 
 export async function forgetReplacedModel(get: () => AppState, name: string, picked?: FileSystemFileHandle): Promise<boolean> {
-  recordIfcxModelWrite();
+  recordIfcxModelWrite(name);
   let retry = false;
   for (const { id, payload } of get().getOpenDocumentPayloads()) {
     const refs = payload.ifcxReferences;

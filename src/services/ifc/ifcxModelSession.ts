@@ -18,15 +18,24 @@ interface ModelSession {
 }
 
 const sessions = new WeakMap<IfcxModelReferences, ModelSession>();
-let browserWrite = 0;
+const modelWrites = new Map<string, number>();
 
-export function recordIfcxModelWrite(): void {
-  browserWrite++;
+function beginModelRead(ref: FileRef | null): number | undefined {
+  if (ref?.kind !== 'handle') return undefined;
+  const name = ref.handle.name;
+  if (!modelWrites.has(name)) modelWrites.set(name, 0);
+  return modelWrites.get(name);
+}
+
+export function recordIfcxModelWrite(name: string): void {
+  const revision = modelWrites.get(name);
+  if (revision !== undefined) modelWrites.set(name, revision + 1);
 }
 
 export function modelReadOutdated(references?: IfcxModelReferences | null): boolean {
   const session = ifcxModelSession(references);
-  return session?.readAt !== undefined && session.readAt !== browserWrite;
+  return session?.readAt !== undefined && session.ref?.kind === 'handle'
+    && session.readAt !== modelWrites.get(session.ref.handle.name);
 }
 
 export function finishModelRead(references?: IfcxModelReferences | null): void {
@@ -46,11 +55,17 @@ export async function currentModelHash(handle: FileSystemFileHandle): Promise<st
 export async function recheckModelRead(references: IfcxModelReferences): Promise<void> {
   const session = sessions.get(references);
   if (session?.ref?.kind !== 'handle' || !session.elements) return;
-  const readAt = browserWrite;
-  const digest = await currentModelHash(session.ref.handle);
-  if (sessions.get(references) !== session || readAt !== browserWrite || !digest) return;
-  if (digest === references.modelSource?.sha256) session.readAt = readAt;
-  else bindIfcxModel(references, session.ref);
+  const ref = session.ref;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const readAt = beginModelRead(ref);
+    const digest = await currentModelHash(ref.handle);
+    if (sessions.get(references) !== session) return;
+    if (readAt !== modelWrites.get(ref.handle.name)) continue;
+    if (!digest) return;
+    if (digest === references.modelSource?.sha256) session.readAt = readAt;
+    else bindIfcxModel(references, ref);
+    return;
+  }
 }
 
 export function ifcxModelSession(references?: IfcxModelReferences | null): ModelSession | undefined {
@@ -59,7 +74,7 @@ export function ifcxModelSession(references?: IfcxModelReferences | null): Model
 
 export function bindIfcxModel(
   references: IfcxModelReferences, ref: FileRef | null, elements?: ModelElements, opened?: ProtectedPath['opened'],
-  readAt = browserWrite,
+  readAt = beginModelRead(ref),
 ): void {
   const checkedLinks = elements && references.elementLinks && new Map([...references.elementLinks].map(([id, links]) =>
     [id, links.map(link => ({ ...link, found: elements.has(link.target) }))]));
@@ -94,7 +109,7 @@ export async function findIfcxModel(
     firstCandidate ??= ref;
     try {
       if (ref.kind === 'path') opened = identityFs?.stat(ref.path).catch(() => undefined);
-      const readAt = browserWrite;
+      const readAt = beginModelRead(ref);
       const bytes = ref.kind === 'handle' ? new Uint8Array(await (await ref.handle.getFile()).arrayBuffer()) : await readPath(ref.path);
       if (!bytes) continue;
       const { readIfcxModelSource } = await import('./ifcx/modelSource');

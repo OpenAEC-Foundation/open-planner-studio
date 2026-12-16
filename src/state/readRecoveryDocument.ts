@@ -80,6 +80,7 @@ function sharedTaskGlobalIds(rows: readonly RecoveryIdentityRow[]): ReadonlySet<
 /** De hook gebruikt precies deze lezing; een ontbrekende/gewijzigde bron bewaart de planning. */
 export async function readRecoveryDocument(
   document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
+  modelChecks?: (() => Promise<void>)[],
 ): Promise<RecoveryDocInput> {
   const ifcxIdentities = !!document.ifcx?.references;
   const bytes = enabled ? new TextEncoder().encode(document.ifc) : null;
@@ -116,8 +117,11 @@ export async function readRecoveryDocument(
     const plan = saveTargetRef({ siteFileId: snapshot.siteFileId ?? null, filePath: snapshot.filePath, fileHandle });
     const handles = recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []);
     if (!isTauri() && snapshot.ifcx?.modelHandle) handles.unshift(snapshot.ifcx.modelHandle);
-    await findIfcxModel(references, plan, handles,
-      path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs(), document.ifcx.modelLocation);
+    const identityFs = await fileIdentityFs();
+    const check = () => findIfcxModel(references, plan, handles,
+      path => readBytesFromRef({ kind: 'path', path }), identityFs, document.ifcx?.modelLocation);
+    if (modelChecks) modelChecks.push(check);
+    else await check();
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
   if (!enabled) return snapshot;

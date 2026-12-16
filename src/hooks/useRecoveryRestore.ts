@@ -74,6 +74,7 @@ export function useRecoveryRestore(): RecoveryRestore {
         }
 
         const restored: RecoveryDocInput[] = [];
+        const modelChecks: (() => Promise<void>)[] = [];
         const entries: RecoveryEntry[] = [];
         let failed = readFailures.length;
         let reader: typeof import('@/state/readRecoveryDocument');
@@ -98,7 +99,7 @@ export function useRecoveryRestore(): RecoveryRestore {
         for (const d of loaded.docs) {
           try {
             const input = await readRecoveryDocument(d, loaded.archives,
-              ifcForeignContentEnabled(useAppStore.getState().ui.featureFlags), buildImportLabels(startupTRef.current));
+              ifcForeignContentEnabled(useAppStore.getState().ui.featureFlags), buildImportLabels(startupTRef.current), modelChecks);
             restored.push(input);
             entries.push({
               id: d.id,
@@ -130,6 +131,7 @@ export function useRecoveryRestore(): RecoveryRestore {
             void (async () => {
               let restoredAny = false;
               try {
+                for (const check of modelChecks) await check();
                 for (const { ifcxReferences } of restored) {
                   if (ifcxReferences && modelReadOutdated(ifcxReferences)) await recheckModelRead(ifcxReferences);
                 }

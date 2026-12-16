@@ -72,10 +72,13 @@ async function main(): Promise<void> {
     return runRecoveryTick(tracker, state.activeDocumentId, docs, serialize, () =>
       unchangedIfcxSaveTargets(docs, state, s.getState()));
   }
-  async function restore() {
+  async function restore(beforeConfirm?: () => void) {
     const loaded = await loadRecovery();
     const s = app();
-    const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false)));
+    const modelChecks: (() => Promise<void>)[] = [];
+    const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false, undefined, modelChecks)));
+    beforeConfirm?.();
+    for (const check of modelChecks) await check();
     assert.deepEqual(s.getState().restoreDocuments(inputs, loaded.activeDocumentId).skippedIds, []);
     assert.equal(s.getState().activeDocumentId, loaded.activeDocumentId);
     return s;
@@ -151,8 +154,9 @@ async function main(): Promise<void> {
     edit('Na handmatig opslaan');
     await tick(s);
     for (const blocked of [false, true]) {
-      ipc.faults.onCall = (cmd, path) => { if (blocked && cmd === 'plugin:fs|read_file' && path === model) throw new Error('Geen leesrecht'); };
-      const r = await restore();
+      const r = await restore(() => {
+        ipc.faults.onCall = (cmd, path) => { if (blocked && cmd === 'plugin:fs|read_file' && path === model) throw new Error('Geen leesrecht'); };
+      });
       assert.equal(r.getState().tasks.find(t => t.id === task)?.name, 'Na handmatig opslaan');
       assert.deepEqual(r.getState().ifcxReferences, s.getState().ifcxReferences);
       assert.deepEqual(saveTargetRef(r.getState()), { kind: 'path', path: plan });
