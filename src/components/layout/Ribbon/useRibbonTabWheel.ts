@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '@/state/appStore';
 import type { RibbonTab } from '@/state/slices/types';
-import { isBlockingDialogOpen } from '@/state/blockingDialogs';
+import { isBlockedByDialog } from '@/state/dialogStack';
 
 const STEP_PX = 50;
 const LINE_PX = 40;
@@ -29,7 +29,8 @@ export function useRibbonTabWheel(
     let accumulated = 0;
     let lastAt = 0;
     const onWheel = (e: WheelEvent) => {
-      if (!useAppStore.getState().ui.ribbonWheelSwitchesTabs) return;
+      const { ui } = useAppStore.getState();
+      if (!ui.ribbonWheelSwitchesTabs || isBlockedByDialog(ui)) return;
       if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
       e.preventDefault();
       if (e.timeStamp - lastAt > IDLE_RESET_MS) accumulated = 0;
@@ -40,11 +41,11 @@ export function useRibbonTabWheel(
       if (Math.abs(accumulated) < STEP_PX) return;
       const direction = accumulated > 0 ? 1 : -1;
       accumulated = 0;
-      const next = ribbonTabAfterWheel(latest.current.tabs, useAppStore.getState().ui.activeRibbonTab, direction);
+      const next = ribbonTabAfterWheel(latest.current.tabs, ui.activeRibbonTab, direction);
       if (!next) return;
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && focused !== document.body) focused.blur();
-      if (isBlockingDialogOpen(useAppStore.getState().ui)) return;
+      if (isBlockedByDialog(useAppStore.getState().ui)) return;
       latest.current.setActiveTab(next);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
