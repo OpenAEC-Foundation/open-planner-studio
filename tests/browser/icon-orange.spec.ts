@@ -47,7 +47,11 @@ function iconColourErrors(page: Page): Promise<string[]> {
       const orange = paths.filter(path => colour(path) === accent);
       const place = `${svg.dataset.icon} in ${String(svg.parentElement?.className ?? '').slice(0, 50)}`;
       const id = svg.dataset.icon!;
-      if (!svg.closest(mono) && (critical.has(id) || neutral.has(id))) {
+      const filled = svg.closest('.ops-toast, .btn--secondary:hover:not(:disabled)');
+      if (filled) {
+        const foreground = getComputedStyle(filled).color;
+        if (paths.some(path => colour(path) !== foreground)) errors.push(`${place}: wijkt af van de tekstkleur`);
+      } else if (!svg.closest(mono) && (critical.has(id) || neutral.has(id))) {
         const wrong = paths.some(path => colour(path) !== (critical.has(id) ? red : meant.includes(path) ? accent : ink));
         if (wrong) errors.push(`${place}: onverwachte kleuren ${paths.map(colour).join(', ')}`);
       } else if (orange.length === paths.length) errors.push(`${place}: helemaal oranje`);
@@ -144,6 +148,10 @@ for (const theme of ['light', 'dark'] as const) {
     await page.evaluate(() => window.__OPS__!.store.getState().openHelpArticle('howto-ai-assistent-koppelen'));
     await expect(page.locator('[data-help-prompt] svg[data-icon]').first()).toBeVisible();
     expect.soft(await iconColourErrors(page), 'Help met een promptblok').toEqual([]);
+
+    await page.evaluate(() => window.__OPS__!.store.getState().notify({ severity: 'error', messageKey: 'notifications.saveFailed' }));
+    await expect(page.locator('.ops-toast.toast-error [data-icon="status.error"]').first()).toBeVisible();
+    expect(await iconColourErrors(page), 'foutmelding').toEqual([]);
   });
 }
 

@@ -74,6 +74,9 @@ export function StatusBar() {
     label: tCommon(`statusWarnings.${w.key}`, { count: w.count }),
   }));
   const warningTotal = activeWarnings.reduce((sum, w) => sum + w.count, 0);
+  const warningIcon = (key: string) =>
+    key === 'overallocated' || (key === 'summary' && warningTotal === overallocatedCount)
+      ? 'status.resource-overallocated' : 'status.warning';
   const warningButton = (key: string, label: string, title: string) => (
     <button
       key={key}
@@ -83,7 +86,7 @@ export function StatusBar() {
       style={{ color: 'var(--theme-warning-text)' }}
       data-ops-status-warning={key}
     >
-      <Icon id="status.warning" size={16} />{label}
+      <Icon id={warningIcon(key)} size={16} />{label}
     </button>
   );
 
