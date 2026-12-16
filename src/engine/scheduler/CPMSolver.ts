@@ -1516,12 +1516,13 @@ export class CPMSolver {
       let boundedFinishFloor: Date | null = null;
       let timephasedFinishFloorIsDegenerateResnap = false;
 
+      const timephasedStartAnchor = task.timephasedStartAnchor;
       const noPreds = preds.length === 0;
       if (noPreds) {
         const rootElapsed = isElapsedTask(task);
         const rawOwnAnchor = parseInstant(task.time.scheduleStart);
         const rootAnchorIsBandEnd = this.isExactBandEnd(cal, rawOwnAnchor);
-        const timephasedAnchor = rootAnchorIsBandEnd ? undefined : task.timephasedStartAnchor;
+        const timephasedAnchor = rootAnchorIsBandEnd ? undefined : timephasedStartAnchor;
         timephasedFinishFloorIsDegenerateResnap = !!task.timephasedFinishFloor && rootAnchorIsBandEnd;
         earlyStart = rootElapsed
           ? parseInstant(task.time.scheduleStart)
@@ -1839,7 +1840,9 @@ export class CPMSolver {
       if (drivers && earlyFinish !== earlyFinishRaw && sfFinishFloorPredecessorId) {
         driver = { kind: 'relation', predecessorIds: [sfFinishFloorPredecessorId] };
       }
-      const tf = this.timephasedFinish(task, earlyStart, hardFinishPin, sfFinishFloor, timephasedFinishFloorIsDegenerateResnap);
+      const tf = this.timephasedFinish(
+        task, timephasedStartAnchor ? null : earlyStart, hardFinishPin, sfFinishFloor, timephasedFinishFloorIsDegenerateResnap,
+      );
       if (tf) {
         earlyFinish = tf;
         driver = DRIVER.other;
@@ -2050,7 +2053,7 @@ export class CPMSolver {
   }
 
   private timephasedFinish(
-    task: Task, earlyStart: Date, hardFinishPin: Date | null, sfFinishFloor: Date | null,
+    task: Task, unanchoredStart: Date | null, hardFinishPin: Date | null, sfFinishFloor: Date | null,
     finishFloorIsDegenerateResnap = false,
   ): Date | null {
     if (hardFinishPin) return null;
@@ -2065,9 +2068,8 @@ export class CPMSolver {
           const resEng = this.engineForCal(resCal);
           if (!resEng.isHourMode) continue;
           const walkMinutes = walk.workMinutes ?? durMin;
-          const followsTaskStart = walk.workMinutes === undefined && !task.timephasedStartAnchor
-            && walk.anchor === task.time.scheduleStart;
-          const walkStart = followsTaskStart ? earlyStart : parseInstant(walk.anchor);
+          const followsTaskStart = walk.workMinutes === undefined && walk.anchor === task.time.scheduleStart;
+          const walkStart = followsTaskStart && unanchoredStart ? unanchoredStart : parseInstant(walk.anchor);
           const { date: candidate, capped } = this.addMinutesChecked(resEng, walkStart, walkMinutes);
           if (capped) {
             this.recordCappedTask(task, resEng);
