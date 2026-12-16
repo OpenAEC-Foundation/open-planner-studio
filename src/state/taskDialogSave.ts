@@ -276,7 +276,7 @@ export function createTaskDialogSave(context: AppStoreContext): (input: TaskDial
 
     const newStart = (typeof startDate === 'object' ? startDate.date : startDate) ?? draft.time.scheduleStart;
     const enteredStart = typeof startDate === 'object' || (startDate && startDate !== draft.time.scheduleStart);
-    const snet = enteredStart
+    const snet = enteredStart && (!draft.constraint || draft.constraint.type === 'ASAP')
       ? startConstraintAfterEdit(draft, newStart, rootStartIsCalculated(draft, effectiveSchedulingOptions(S().project)))
       : undefined;
     S().addTask({

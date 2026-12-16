@@ -1,6 +1,7 @@
 import type { Sequence } from '@/types/sequence';
 import type { Task, TaskConstraint } from '@/types/task';
 import { expandSummaryRelations } from '@/engine/scheduler/expandSummaryRelations';
+import { invalidateForTimeBaseChange, taskHasActiveTimephasedSteering } from '@/utils/taskDefaults';
 import { computedStart } from '@/utils/taskDates';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
 import { asapFromNetwork, isUnstartedAsap } from './scheduler/asap';
@@ -19,8 +20,13 @@ export function predecessorDrivenTaskIds(
 }
 
 export function rootStartIsCalculated(task: Task, options: EffectiveSchedulingOptions): boolean {
-  return options.p6UseTaskPlannedStartFloor === true
-    && (task.constraint?.type === 'SNET' || (asapFromNetwork(options) && isUnstartedAsap(task)));
+  if (!options.p6UseTaskPlannedStartFloor) return false;
+  if (task.constraint?.type === 'SNET') return true;
+  if (!asapFromNetwork(options)) return false;
+  if (!taskHasActiveTimephasedSteering(task)) return isUnstartedAsap(task);
+  const edited = { ...task, time: { ...task.time } };
+  invalidateForTimeBaseChange(edited);
+  return isUnstartedAsap(edited);
 }
 
 export function calculatedStartIds(

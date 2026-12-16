@@ -1430,7 +1430,7 @@ export class CPMSolver {
 
   private asapRootStart(task: Task, cal: CalendarEngine): Date | null {
     if (!asapFromNetwork(this.options.schedulingOptions) || !isUnstartedAsap(task)) return null;
-    const base = this.projectStartRaw ?? (this.options.schedulingOptions.unstartedIgnoresStatusDate ? null : this.dataDate);
+    const base = this.projectStartRaw ?? (this.options.schedulingOptions.unstartedIgnoresStatusDate ? null : this.rawDataDate);
     return base && !isElapsedTask(task) ? this.snapOnOrAfter(cal, base) : base;
   }
 
@@ -1807,14 +1807,14 @@ export class CPMSolver {
           results.set(taskId, { es: displayedEarlyStart, ef });
           continue;
         }
-        if (
-          dataDate && t.completion === 0 && earlyStart < dataDate
-          && !this.options.schedulingOptions?.unstartedIgnoresStatusDate
-        ) {
-          this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);
-          earlyStart = asapFromNetwork(this.options.schedulingOptions) && isUnstartedAsap(task) && !isElapsedTask(task)
-            ? this.snapOnOrAfter(cal, dataDate) : dataDate;
-          driver = DRIVER.statusDate;
+        if (dataDate && t.completion === 0 && !this.options.schedulingOptions?.unstartedIgnoresStatusDate) {
+          const networkStart = asapFromNetwork(this.options.schedulingOptions) && isUnstartedAsap(task);
+          const floor = networkStart ? this.rawDataDate : dataDate;
+          if (floor && earlyStart < floor) {
+            this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);
+            earlyStart = networkStart && !isElapsedTask(task) ? this.snapOnOrAfter(cal, floor) : floor;
+            driver = DRIVER.statusDate;
+          }
         }
       }
 
