@@ -386,7 +386,9 @@ export function Select({
         break;
       default:
         if (printable) runTypeahead(e.key);
+        return;
     }
+    typeahead.current.buffer = '';
   };
 
   const rowHeight = virtual && open && rect && typeof document !== 'undefined' ? virtualRowHeight() : 0;
