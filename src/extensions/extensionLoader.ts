@@ -25,7 +25,7 @@ const appExtensionHost: ExtensionHostBinding = {
   importLabels: () => buildImportLabels((key) => i18next.t(key, { ns: 'common' })),
 };
 
-const activePlugins = new Map<string, { plugin: ExtensionPlugin; api: ReturnType<typeof createExtensionApi> }>();
+const activePlugins = new Map<string, { installationId?: string; plugin: ExtensionPlugin; api: ReturnType<typeof createExtensionApi> }>();
 
 const enablingExtensions = new Set<string>();
 const cancelledEnables = new Set<string>();
@@ -56,6 +56,7 @@ function withHookTimeout(work: Promise<void> | void, id: string, timeoutMs: numb
 const openExtensionDb = (): Promise<IDBDatabase> => openDb('ops-extensions', 'extensions');
 
 export interface StoredExtension {
+  installationId?: string;
   id: string;
   manifest: ExtensionManifest;
   mainCode: string;
@@ -178,7 +179,12 @@ export async function getExtensionRecordFromDb(
 }
 
 function matchesPackage(current: ReadyStoredExtension | null, expected: ReadyStoredExtension): current is ReadyStoredExtension {
-  return current?.manifest.version === expected.manifest.version && current.mainCode === expected.mainCode;
+  return current !== null && current.installationId === expected.installationId
+    && current.manifest.version === expected.manifest.version && current.mainCode === expected.mainCode;
+}
+
+function packageChanged(id: string): Error {
+  return new Error(`Extensie "${id}" is intussen vervangen of verwijderd.`);
 }
 
 async function setEnabledInDb(expected: ReadyStoredExtension, enabled: boolean): Promise<void> {
@@ -191,6 +197,8 @@ async function setEnabledInDb(expected: ReadyStoredExtension, enabled: boolean):
       const current = parseStoredExtension(request.result, expected.id);
       if (current.ok && matchesPackage(current.value, expected)) {
         store.put({ ...request.result, enabled });
+      } else {
+        reject(packageChanged(expected.id));
       }
     };
     tx.oncomplete = () => resolve();
@@ -201,9 +209,8 @@ async function setEnabledInDb(expected: ReadyStoredExtension, enabled: boolean):
 async function persistEnabled(storage: ExtensionStorage, expected: ReadyStoredExtension, enabled: boolean): Promise<void> {
   if (storage.setEnabled) return storage.setEnabled(expected, enabled);
   const current = await readStoredExtension(expected.id, storage);
-  if (matchesPackage(current, expected)) {
-    await storage.save(storableExtension(current, enabled));
-  }
+  if (!matchesPackage(current, expected)) throw packageChanged(expected.id);
+  await storage.save(storableExtension(current, enabled));
 }
 
 export const indexedDbExtensionStorage: ExtensionStorage = {
@@ -220,6 +227,7 @@ function storableExtension(
 ): StoredExtension {
   return {
     id: extension.id,
+    installationId: extension.installationId,
     manifest: extension.manifest,
     mainCode: extension.mainCode,
     enabled,
@@ -278,22 +286,23 @@ export function enableExtension(
   storage: ExtensionStorage = indexedDbExtensionStorage,
   onLoadTimeoutMs: number = EXTENSION_ONLOAD_TIMEOUT_MS,
 ): Promise<void> {
-  return activateExtension(id, storage, onLoadTimeoutMs);
+  return activateExtension(id, storage, onLoadTimeoutMs, 'enable');
 }
 
 async function activateExtension(
   id: string,
   storage: ExtensionStorage = indexedDbExtensionStorage,
   onLoadTimeoutMs: number = EXTENSION_ONLOAD_TIMEOUT_MS,
-  candidate?: StoredExtension,
+  intent: 'enable' | 'restore' | StoredExtension = 'restore',
 ): Promise<void> {
   const store = useAppStore.getState();
 
+  const candidate = typeof intent === 'object' ? intent : undefined;
   if (activePlugins.has(id)) return;
   if (enablingExtensions.has(id)) {
     if (!cancelledEnables.has(id)) return;
     await enablingDone.get(id);
-    return activateExtension(id, storage, onLoadTimeoutMs, candidate);
+    return activateExtension(id, storage, onLoadTimeoutMs, intent);
   }
   enablingExtensions.add(id);
   cancelledEnables.delete(id);
@@ -364,12 +373,12 @@ async function activateExtension(
         throw error;
       }
     }
-    activePlugins.set(id, { plugin, api });
+    activePlugins.set(id, { plugin, api, installationId: stored.installationId });
     store.setExtensionStatus(id, 'enabled');
 
-    if (candidate || stored.enabled) return;
+    if (intent !== 'enable') return;
     try {
-      await persistEnabled(storage, stored, true);
+      await serializeChange(statusWrites, id, () => persistEnabled(storage, stored, true));
     } catch (persistErr) {
       reportStorageWriteFailure(id, persistErr);
     }
@@ -423,16 +432,22 @@ export interface ReplaceOptions {
 
 const pendingChanges = new Map<string, Promise<void>>();
 
-export async function withExtensionChange<T>(id: string, change: () => Promise<T>): Promise<T> {
-  const previous = pendingChanges.get(id);
+const statusWrites = new Map<string, Promise<void>>();
+
+export function withExtensionChange<T>(id: string, change: () => Promise<T>): Promise<T> {
+  return serializeChange(pendingChanges, id, change);
+}
+
+async function serializeChange<T>(queue: Map<string, Promise<void>>, id: string, change: () => Promise<T>): Promise<T> {
+  const previous = queue.get(id);
   let release!: () => void;
   const done = new Promise<void>(resolve => { release = resolve; });
-  pendingChanges.set(id, done);
+  queue.set(id, done);
   try {
     if (previous) await previous;
     return await change();
   } finally {
-    if (pendingChanges.get(id) === done) pendingChanges.delete(id);
+    if (queue.get(id) === done) queue.delete(id);
     release();
   }
 }
@@ -457,7 +472,11 @@ export async function replaceStoredExtension(
     const status = useAppStore.getState().installedExtensions[id]?.status;
     const enabled = status === 'enabled' || (status !== 'disabled' && previous?.enabled === true);
     const updating = opts.keepPreviousOnLoadFailure && previous !== null;
-    const replacement = updating ? { ...next, enabled } : next;
+    const replacement = {
+      ...next,
+      installationId: bytesToHex(crypto.getRandomValues(new Uint8Array(16))),
+      enabled: updating ? enabled : next.enabled,
+    };
     await unloadActivePlugin(id);
 
     if (updating && replacement.enabled) {
@@ -468,18 +487,18 @@ export async function replaceStoredExtension(
       appLog.emit('error', 'Extensies',
         `Versie ${next.manifest.version} van "${id}" kon niet worden bijgewerkt (${reason}); versie ${previous.manifest.version} is behouden.`);
       registerPackage(previous);
-      await enableExtension(id, storage);
+      await activateExtension(id, storage);
       return false;
     }
 
     try {
       await storage.save(replacement);
     } catch (err) {
-      if (previous && enabled) await enableExtension(id, storage);
+      if (previous && enabled) await activateExtension(id, storage);
       throw err;
     }
     registerPackage(replacement);
-    if (replacement.enabled) await enableExtension(id, storage);
+    if (replacement.enabled) await activateExtension(id, storage);
     return true;
   });
 }
@@ -488,29 +507,24 @@ export async function disableExtension(
   id: string,
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<void> {
+  const active = activePlugins.get(id);
   await unloadActivePlugin(id);
-
-  const store = useAppStore.getState();
-  store.setExtensionStatus(id, 'disabled');
+  useAppStore.getState().setExtensionStatus(id, 'disabled');
 
   try {
-    const raw = await storage.get(id);
-    if (!raw) {
-      reportStorageWriteFailure(id, new Error(`Extensie "${id}" niet gevonden in opslag`));
-      return;
-    }
-    const parsed = parseStoredExtension(raw.value, raw.storageKey);
-    if (!parsed.ok) {
-      quarantineRecord(id, raw, parsed.error);
-      return;
-    }
-    try {
+    await serializeChange(statusWrites, id, async () => {
+      const raw = await storage.get(id);
+      if (!raw) throw packageChanged(id);
+      const parsed = parseStoredExtension(raw.value, raw.storageKey);
+      if (!parsed.ok) {
+        quarantineRecord(id, raw, parsed.error);
+        return;
+      }
+      if (active && active.installationId !== parsed.value.installationId) throw packageChanged(id);
       await persistEnabled(storage, parsed.value, false);
-    } catch (persistErr) {
-      reportStorageWriteFailure(id, persistErr);
-    }
-  } catch (readErr) {
-    reportStorageWriteFailure(id, readErr);
+    });
+  } catch (error) {
+    reportStorageWriteFailure(id, error);
   }
 }
 
@@ -554,7 +568,7 @@ export async function loadAllExtensions(
       useAppStore.getState().registerReadyExtension(installed);
 
       if (ext.enabled) {
-        await enableExtension(ext.id, storage);
+        await activateExtension(ext.id, storage);
       }
     } catch (err) {
       const reason = errorText(err);
