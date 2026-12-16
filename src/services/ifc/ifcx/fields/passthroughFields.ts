@@ -19,7 +19,7 @@ export function copyAs(spec: IfcxValue, value: unknown, written?: string): unkno
   const source = value as Readonly<Record<string, unknown>>;
   if (written !== undefined) {
     for (const key of Object.keys(source)) {
-      if (hasKey(spec.members, key) || !carriesValue(source[key]) || source[key] === false) continue;
+      if (hasKey(spec.members, key) || !carriesValue(source[key])) continue;
       throw new IfcxWriteRefusedError('unsupported', `IFCX draagt ${written}.${key} niet`, [`${written}.${key}`]);
     }
   }
