@@ -11,11 +11,13 @@ import { projectForWbsRoundTrip } from '@/utils/wbs';
 import { hasOwn, isRecord } from '@/utils/guards';
 import { ownFileFor } from '@/services/ifc/ifcx/ownFile';
 import { LATEST_PROFILE_VERSION } from '@/services/ifc/ifcx/profile';
-import { serializeIfcx } from '@/services/ifc/ifcx/projection';
+import { derivesDays, derivesRemaining, serializeIfcx } from '@/services/ifc/ifcx/projection';
+import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import type { ImportResult } from '@/services/importTypes';
 import { syncProjectCalendar } from '@/state/syncProjectCalendar';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import { payloadFromImport } from '@/state/documentContract';
+import { prepareLoadedPayload } from '@/state/documentActivation';
 
 export const CLOCK = new Date('2026-11-24T08:00:00.000Z');
 
@@ -191,8 +193,8 @@ const finite = (value: unknown): value is number => typeof value === 'number' &&
 
 function effectiveLag(days: unknown, minutes: unknown, percent: unknown): Model | undefined {
   if (finite(percent)) return { percent };
+  if (finite(minutes)) return minutes !== 0 ? { minutes } : undefined;
   if (finite(days) && days !== 0) return { days };
-  if (finite(minutes) && minutes !== 0) return { minutes };
   return undefined;
 }
 
@@ -218,7 +220,7 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
   }
   const library = (model.resourceCalendars ?? []).filter((calendar: Model) => calendar.id !== model.calendar.id);
   const calendarIds = new Set<string>([model.calendar.id, ...library.map((calendar: Model) => calendar.id)]);
-  const knownCalendar = (id: string | null | undefined) => (id != null && calendarIds.has(id) ? id : undefined);
+  const knownCalendar = (id: string | null | undefined) => (id && calendarIds.has(id) ? id : undefined);
   const taskIds = new Set<string>(model.tasks.map((task: Model) => task.id));
   const parentOf = new Map<string, string>();
   for (const task of model.tasks) for (const child of task.childIds ?? []) if (taskIds.has(child)) parentOf.set(child, task.id);
@@ -232,8 +234,8 @@ function asDocument(model: Model, guidOf: (kind: string, id: string) => string |
       const { resourceIds: _derived, status: _status, calendarId, parentId: _parent, childIds, ...rest } = withDefaults(task);
       const time = withDefaults(task.time);
       for (const key of RECALCULATION_CACHE_KEYS) delete time[key];
-      if (time.durationUnit === 'hours' && time.durationMinutes !== undefined) delete time.scheduleDuration;
-      if (time.durationUnit === 'hours' && time.remainingMinutes !== undefined) delete time.remainingTime;
+      if (time.scheduleDuration === undefined || derivesDays(task, resolveCalendar(task.calendarId, library, model.calendar))) delete time.scheduleDuration;
+      if (time.remainingTime === undefined || derivesRemaining(task)) delete time.remainingTime;
       const named = recorded && hasOwn(recorded, task.id) ? recorded[task.id] : undefined;
       const held = withheld && hasOwn(withheld, task.id) ? withheld[task.id] : [];
       if (rest.timephasedContours) {
@@ -280,6 +282,26 @@ export type RoundTrip = { refused: string } | { problems: string[] };
 const clone = (given: Given) => structuredClone(given) as never;
 
 
+function recalculated(model: Given | IfcxImportResult): Map<string, string> {
+  let payload;
+  try {
+    payload = prepareLoadedPayload(payloadFromImport(structuredClone(model) as ImportResult, null), { recompute: true });
+  } catch (error) {
+    return new Map([['', `doorrekenen gooit: ${String(error).slice(0, 120)}`]]);
+  }
+  const { error } = payload.cpmResult ?? {};
+  if (error) return new Map([['', `doorrekenen weigert: ${error}`]]);
+  return new Map(payload.tasks.map(task => [task.id, [task.time.earlyStart, task.time.earlyFinish, task.time.lateStart, task.time.lateFinish].join(' ')]));
+}
+
+function recalculatedDifferences(given: Given, back: IfcxImportResult): string[] {
+  const before = recalculated(given), after = recalculated(back);
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter(id => before.get(id) !== after.get(id))
+    .slice(0, 5)
+    .map(id => `${id || 'planning'}: ${before.get(id) ?? 'afwezig'} → ${after.get(id) ?? 'afwezig'}`);
+}
+
 export function roundTrip(given: Given): RoundTrip {
   let written: { content: string; literalCalendarIds: string[] };
   try {
@@ -298,6 +320,8 @@ export function roundTrip(given: Given): RoundTrip {
   if (back.ifcPlanningRepairs?.length) problems.push('de lezer moest de uitvoer herstellen');
   const lost = documentDifferences(given, back, written.literalCalendarIds);
   if (lost.length) problems.push(`de planning na heen en terug is niet die van het document: ${lost.join('; ')}`);
+  const moved = recalculatedDifferences(given, back);
+  if (moved.length) problems.push(`na doorrekenen plant de gelezen planning anders dan het document: ${moved.join('; ')}`);
   const again = writeIfcx(back, CLOCK);
   if (again !== written.content) {
     let at = 0;

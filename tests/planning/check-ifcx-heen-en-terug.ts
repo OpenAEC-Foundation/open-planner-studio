@@ -171,7 +171,7 @@ function mutate(given: Given): string {
   const kind = pick(['task', 'time', 'time', 'time', 'seq', 'seq-add', 'seq-del', 'res', 'asg', 'asg-move', 'asg-add', 'cal', 'project', 'task-del-leaf', 'parent',
     'baseline', 'constraint', 'note', 'code', 'holiday', 'task-cal', 'res-cal', 'gid-del', 'lit', 'add-task', 'milestone', 'sched',
     'hours', 'hours', 'progress', 'progress', 'extlink', 'avail', 'avail', 'res-cost', 'rename', 'rename', 'rename', 'rename', 'leveling', 'leveling',
-    'lib-cal', 'lib-cal', 'gid-steal', 'gid-steal', 'orphan', 'orphan', 'recorded', 'meta']);
+    'lib-cal', 'lib-cal', 'gid-steal', 'gid-steal', 'orphan', 'orphan', 'recorded', 'meta', 'xer-lag', 'xer-lag']);
   if (kind === 'recorded' && tasks.length) {
     const task = pick(tasks);
     const fields = pick([undefined, [], ['scheduleStart'], ['scheduleStart', 'scheduleFinish', 'earlyStart'], ['x'], ['scheduleDuration', 'remainingTime']]);
@@ -364,6 +364,22 @@ function mutate(given: Given): string {
   if (kind === 'task' && tasks.length) return mutateObject(pick(tasks), TASK_KEYS, 'task');
   if (kind === 'time' && tasks.length) return mutateObject(pick(tasks).time, TIME_KEYS, 'time');
   if (kind === 'seq' && given.sequences.length) return mutateObject(pick(given.sequences), SEQ_KEYS, 'seq');
+  if (kind === 'xer-lag' && given.sequences.length) {
+    const sequence = pick(given.sequences as Given[]);
+    const minutes = pick([30, 120, 240, -60, 0]);
+    Object.assign(sequence, { lagMinutes: minutes, lagDays: pick([minutes / 480, minutes / 240, 0.5]) });
+    delete sequence.lagPercent;
+    const predecessor = tasks.find(task => task.id === sequence.predecessorId);
+    if (predecessor && rnd() < 0.5) {
+      const halfDay = { ...structuredClone(given.calendar), id: 'halve-dag', name: 'Halve dag', hoursPerDay: 4, workEndHour: given.calendar.workStartHour + 4 };
+      if (halfDay.workTime) halfDay.workTime = { byWeekday: Object.fromEntries(Object.entries(halfDay.workTime.byWeekday as Record<string, { start: number }[]>)
+        .map(([day, bands]) => [day, bands.slice(0, 1).map(({ start }) => ({ start, end: start + 240 }))])) };
+      const library = (given.resourceCalendars ??= []) as Given[];
+      if (!library.some(calendar => calendar.id === halfDay.id)) library.push(halfDay);
+      predecessor.calendarId = halfDay.id;
+    }
+    return `xer-lag ${sequence.lagDays}d/${minutes}min${predecessor?.calendarId === 'halve-dag' ? ' halve dag' : ''}`;
+  }
   if (kind === 'seq-add' && tasks.length > 1) {
     const a = pick(tasks), b = pick(tasks);
     given.sequences.push({ id: `nieuw-${Math.floor(rnd() * 1e6)}`, predecessorId: a.id, successorId: b.id, type: pick(['FINISH_START', 'START_START', 'FINISH_FINISH']), lagDays: pick([0, 1, 0.5]) });

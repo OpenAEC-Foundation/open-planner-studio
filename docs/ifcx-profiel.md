@@ -400,11 +400,11 @@ leidt het af uit de toewijzingen met dezelfde functie als de STEP-lezer (`recons
 min `unrecorded` (zie *Wat de STEP-lezer naast het model teruggeeft*).
 
 `time` draagt de precieze tijden: `durationUnit` (keuze `days`, `hours`), `scheduleDuration` (werkdagen; bij een uurtaak
-met minuten op een kalender met werktijd ontbreekt het, want STEP leidt het dan uit de minuten af en de lezer doet
-dat ook), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
+met minuten op een kalender met werktijd ontbreekt het als het gelijk is aan wat de lezer uit de minuten afleidt,
+`hourTaskScheduleDuration`; wijkt het af, dan staat het er en leidt de lezer niets af), `durationMinutes`, de momenten `scheduleStart`, `scheduleFinish`, `resume`, `stop`, `earlyStart`, `earlyFinish`,
 `lateStart`, `lateFinish`, `actualStart`, `actualFinish`, de spelingen `freeFloat` en `totalFloat` (werkdagen) met
 `freeFloatMinutes` en `totalFloatMinutes`, `isCritical`, `actualDuration`, `remainingTime` (werkdagen; ontbreekt bij een uurtaak met
-`remainingMinutes`, om dezelfde reden) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
+`remainingMinutes` als het gelijk is aan `hourRemainingDays`, op dezelfde manier) en `remainingMinutes`. Verplicht zijn `durationUnit`, `scheduleStart`,
 `scheduleFinish`, de vroege en late momenten, `freeFloat`, `totalFloat` en `isCritical`; `scheduleDuration` ook, behalve
 bij de afgeleide uurtaak (R4 weigert het daar).
 
@@ -663,16 +663,17 @@ Waar het document een vorm heeft die voor de planning niets betekent, of die de 
 schrijver de vorm die de lezer teruggeeft. De planning blijft dezelfde:
 
 - **Afgeleide waarden.** De status volgt uit de voortgang en de werkelijke datums (`derivedTaskStatus`), zoals de lezer
-  haar afleidt. De duur in dagen van een urentaak volgt uit de minuten (`hourTaskScheduleDuration`) en de rest in dagen
-  uit de restminuten (`hourRemainingDays`). `interferingFloat`, `isNearCritical` en `floatPath` zijn uitkomsten van het
+  haar afleidt. Ontbreekt de duur of de rest in dagen van een urentaak, dan vult de schrijver ze uit de minuten
+  (`hourTaskScheduleDuration`, `hourRemainingDays`); een waarde die het document heeft, houdt hij. `interferingFloat`, `isNearCritical` en `floatPath` zijn uitkomsten van het
   doorrekenen en `progressBeforeRecalculation` het geheugen tot de volgende F5; die schrijft de schrijver niet.
-- **Een verwijzing zonder doel.** De kalender van een taak of resource die niet bestaat, betekent de projectkalender
-  (`resolveCalendar`) en valt weg; een ploeg die niet bestaat valt weg; een actieve baseline of een vergelijkingsplaats
+- **Een verwijzing zonder doel.** De kalender van een taak of resource die niet bestaat of leeg is, betekent de
+  projectkalender (`resolveCalendar`) en valt weg; een ploeg die niet bestaat valt weg; een actieve baseline of een vergelijkingsplaats
   met een baseline die niet bestaat, wordt geen baseline.
 - **De boom komt uit de kinderlijsten**, zoals bij STEP: een kind dat niet bestaat valt uit de lijst, een dubbel kind
   telt één keer, en de ouder van een taak is de taak die haar in de lijst noemt. Een taak onder twee ouders weigert R0.
-- **De lag** zoals de planner haar rekent (`resolveEffectiveLagDays`): een percentage gaat voor, daarna dagen; minuten
-  tellen alleen bij 0 dagen. Een lag die geen eindig getal is, telt als 0.
+- **De lag** zoals het profiel haar draagt (`withCarriedLag`): een percentage gaat voor, daarna minuten, daarna dagen,
+  de volgorde waarin de planner haar rekent (`resolveLagMinutes`). Een XER-lag met dagen en minuten houdt zo de minuten
+  op de kalender van de voorganger. Een lag die geen eindig getal is, telt als 0.
 - **De standaardwaarden** schrijft de schrijver niet: prioriteit 500, `durationType` `WORKTIME`, voortgang 0, een inzet
   van 1 per dag, de verdeling `UNIFORM`, `lagMinutes` 0, en `maxUnits` 1 van een resource. De lezer vult ze weer in.
 - **Wat het model niet kent.** Onbekende leden van een feestdag, een werkblok of een werktijd en een onbekende sleutel
@@ -922,8 +923,8 @@ domeinvelden kiest wat hij in één slot schrijft:
 | Feit | Domeinvelden | STEP-slot | Precies veld |
 |---|---|---|---|
 | lag | `lagDays`, `lagMinutes`, `lagPercent` | `IfcLagTime.LagValue` (verhouding, of duur in minuten of dagen) | `lag` `{ amount, unit }` |
-| duur van een uurtaak | `durationMinutes`, `scheduleDuration` | `ScheduleDuration` in minuten | `time.durationMinutes`; `scheduleDuration` leidt de lezer af zoals STEP (`hourTaskScheduleDuration`) |
-| restduur van een uurtaak | `remainingMinutes`, `remainingTime` | `RemainingTime` in minuten | `time.remainingMinutes`; `remainingTime` leidt de lezer af zoals STEP (`hourRemainingDays`) |
+| duur van een uurtaak | `durationMinutes`, `scheduleDuration` | `ScheduleDuration` in minuten | `time.durationMinutes`; `scheduleDuration` alleen als het afwijkt van `hourTaskScheduleDuration` |
+| restduur van een uurtaak | `remainingMinutes`, `remainingTime` | `RemainingTime` in minuten | `time.remainingMinutes`; `remainingTime` alleen als het afwijkt van `hourRemainingDays` |
 
 De spelingen (`totalFloat` met `totalFloatMinutes`, `freeFloat` met `freeFloatMinutes`) staan er niet in: STEP bewaart
 daar beide waarden (het slot in minuten en een eigen record met de dagen), dus het zijn twee feiten.
@@ -1009,10 +1010,11 @@ schrijven alleen codes en plaatsen in het eigen programma en de eigen bestanden,
 `check-ifcx-heen-en-terug.ts` bewijst de eigenschap van *De route* in de CI, niet tijdens het opslaan. Ze loopt over
 de voorbeelden (ook met codes, eigen velden en baselines), de eigen IFCX-fixtures, de ingelezen planningen uit de
 fixtures (IFCX van buiten, IFC, MSPDI, P6 XML, XER en CSV, na openen en na F5, zoals de app ze opslaat), de oude
-OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste seed (één tot drie per planning, uit 37
+OPS-exports, de benchmark van 300 taken na F5, en 900 mutaties met een vaste seed (één tot drie per planning, uit 38
 soorten), op een vaste klok. Voor elke planning: de schrijver schrijft of weigert met een `IfcxWriteRefusedError`; wat
-hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; en een tweede opslag geeft
-dezelfde bytes. Geen fixture wordt geweigerd.
+hij schrijft, leest de lezer zonder herstel; de gelezen planning is die van het document; doorgerekend zoals Openen
+dat doet (`prepareLoadedPayload` met `recompute: true`) plant ze elke taak op dezelfde vroege en late momenten als het
+document; en een tweede opslag geeft dezelfde bytes. Geen fixture wordt geweigerd.
 
 "De planning van het document" vergelijkt de proef zelf (`documentDifferences` in `ifcxProof.ts`), met eigen code en
 niet met een functie van de kern: objecten op hun GlobalId (want de schrijver hernoemt id's), verwijzingen via die

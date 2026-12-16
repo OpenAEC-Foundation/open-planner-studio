@@ -2,14 +2,15 @@ import { ifcObjectSeed } from '../ifcWriter';
 import type { Task } from '@/types/task';
 import type { WorkCalendar } from '@/types/calendar';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
-import { effHoursPerDay } from '@/utils/taskDuration';
+import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
+import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { writeFields } from './fieldTable';
 import { pathOfGlobalId } from './identityPath';
 import { intendedGlobalIds, type GlobalIdOfObject, type PlanningModel } from './identity';
 import { placesNeededForOrder } from './childOrder';
 import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_SHARED_FIELDS } from './fields/calendarFields';
-import { TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
+import { remainingIsDerived, TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
 import { unrecordedOf } from './recordedFields';
 import { SEQUENCE_FIELDS, SEQUENCE_SHARED_FIELDS, sharedLagOf } from './fields/sequenceFields';
 import { RESOURCE_FIELDS, RESOURCE_SHARED_FIELDS } from './fields/resourceFields';
@@ -78,6 +79,14 @@ function childPlaces(tasks: readonly Task[], taskPathById: ReadonlyMap<string, s
 
 export function hourDurationIsDerived(task: Task, calendar: WorkCalendar): boolean {
   return task.time.durationUnit === 'hours' && task.time.durationMinutes !== undefined && effHoursPerDay(calendar) > 0;
+}
+
+export function derivesDays(task: Task, calendar: WorkCalendar): boolean {
+  return hourDurationIsDerived(task, calendar) && Object.is(task.time.scheduleDuration, hourTaskScheduleDuration(task.time.durationMinutes!, calendar));
+}
+
+export function derivesRemaining(task: Task): boolean {
+  return remainingIsDerived(task.time) && Object.is(task.time.remainingTime, hourRemainingDays(task.time, task.time.remainingMinutes!));
 }
 
 function pathsById<T extends { readonly id: string }>(items: readonly T[], pathOf: (item: T) => string): Map<string, string> {
@@ -171,7 +180,8 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
     const place = places.get(task.id);
     const source: TaskWriteSource = {
       task, path: taskPaths[index], span: taskWindow(task),
-      derivesDays: hourDurationIsDerived(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)),
+      derivesDays: derivesDays(task, resolveCalendar(task.calendarId, resourceCalendars, input.calendar)),
+      derivesRemaining: derivesRemaining(task),
       unrecorded: unrecordedOf(task, input.recordedFields && hasOwn(input.recordedFields, task.id) ? input.recordedFields[task.id] : undefined),
       ...(parentPath !== undefined ? { parentPath } : {}),
       ...(calendarPath !== undefined ? { calendarPath } : {}),

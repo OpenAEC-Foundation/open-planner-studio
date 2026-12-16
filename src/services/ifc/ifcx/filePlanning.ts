@@ -11,6 +11,7 @@ import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { hourRemainingDays } from '@/engine/taskMutationRules';
 import { derivedTaskStatus, remainingIsDerived } from './fields/taskFields';
+import { withCarriedLag } from './fields/sequenceFields';
 import { hourDurationIsDerived } from './projection';
 import { intendedGlobalIds } from './identity';
 import { IfcxWriteRefusedError } from './ifcxErrors';
@@ -43,18 +44,15 @@ function renamed(kind: IfcObjectKind, prefix: string, ids: readonly string[], in
   return out;
 }
 
-function settledLag({ lagMinutes, lagPercent, ...sequence }: Sequence): Sequence {
-  if (isFiniteNumber(lagPercent)) return { ...sequence, lagDays: 0, lagPercent };
-  const lagDays = isFiniteNumber(sequence.lagDays) ? sequence.lagDays : 0;
-  if (lagDays !== 0 || !isFiniteNumber(lagMinutes) || lagMinutes === 0) return { ...sequence, lagDays };
-  return { ...sequence, lagDays, lagMinutes };
-}
-
 function settledTime(task: Task, calendar: WorkCalendar): TaskTime {
   const time = { ...task.time };
   for (const key of RECALCULATION_CACHE_KEYS) delete (time as unknown as Record<string, unknown>)[key];
-  if (hourDurationIsDerived(task, calendar) && isFiniteNumber(time.durationMinutes)) time.scheduleDuration = hourTaskScheduleDuration(time.durationMinutes, calendar);
-  if (remainingIsDerived(time) && isFiniteNumber(time.remainingMinutes)) time.remainingTime = hourRemainingDays(time, time.remainingMinutes);
+  if (time.scheduleDuration === undefined && hourDurationIsDerived(task, calendar) && isFiniteNumber(time.durationMinutes)) {
+    time.scheduleDuration = hourTaskScheduleDuration(time.durationMinutes, calendar);
+  }
+  if (time.remainingTime === undefined && remainingIsDerived(time) && isFiniteNumber(time.remainingMinutes)) {
+    time.remainingTime = hourRemainingDays(time, time.remainingMinutes);
+  }
   if (time.scheduleDuration === undefined) {
     throw new IfcxWriteRefusedError('invalid', `Taak ${task.id} heeft geen duur`, ['openaec::ops::task.time.scheduleDuration']);
   }
@@ -74,7 +72,7 @@ function settledTree(tasks: readonly Task[], calendarIds: ReadonlySet<string>): 
     const { calendarId, ...rest } = task;
     return {
       ...rest, parentId: parentOf.get(task.id) ?? null, childIds: childLists.get(task.id)!,
-      ...(calendarId != null && calendarIds.has(calendarId) ? { calendarId } : {}),
+      ...(calendarId && calendarIds.has(calendarId) ? { calendarId } : {}),
     };
   });
 }
@@ -83,7 +81,7 @@ function settledResources(resources: readonly Resource[], calendarIds: ReadonlyS
   const ids = new Set(resources.map(resource => resource.id));
   return resources.map(({ calendarId, parentId, availability: _deprecated, ...resource }) => ({
     ...resource,
-    ...(calendarId != null && calendarIds.has(calendarId) ? { calendarId } : {}),
+    ...(calendarId && calendarIds.has(calendarId) ? { calendarId } : {}),
     ...(parentId != null && ids.has(parentId) ? { parentId } : {}),
   }));
 }
@@ -158,7 +156,7 @@ export function filePlanning(given: Given, intended: ReadonlyMap<string, string>
     }
     return next;
   });
-  const sequences = given.sequences.map(sequence => ({ ...settledLag(sequence), id: sequenceIds.get(sequence.id)! }) as Sequence);
+  const sequences = given.sequences.map(sequence => ({ ...withCarriedLag(sequence), id: sequenceIds.get(sequence.id)! }) as Sequence);
 
   const liveTasks = new Set(given.tasks.map(task => task.id));
   const taskGuid = (id: string) => given.ifcGlobalIds?.[ifcObjectSeed('task', id)] || ifcGuid128(ifcObjectSeed('task', id));
