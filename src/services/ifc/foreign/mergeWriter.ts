@@ -211,7 +211,7 @@ function emittedChain(index: StepIndex, ids: MergeIdPlan, o1: readonly OwnLine[]
   const kept = new Set<number>();
   for (const line of o1) {
     if (line.drop || !isRootLine(line)) continue;
-    const s = sourceOf.get(line.id);
+    const s = ids.pinnedPsets.has(line.id) ? index.chunkOf(String(line.id)) : sourceOf.get(line.id);
     if (s !== undefined && carried.has(index.refAt(s, 1))) kept.add(index.refAt(s, 1));
   }
   for (const history of carried) {
@@ -583,6 +583,11 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
     }
   }
   const carriedHistories = [...carried];
+  if (isP(planHistory) && !carried.has(planHistory)
+    && [...pinnedPsets.keys()].some(set => index.refAt(index.chunkOf(String(set)), 1) === planHistory)) {
+    keep.set('_owner', sid(planHistory));
+    reserved.add(sid(planHistory));
+  }
   const seen = new Set<number>();
   for (const history of carriedHistories) {
     const replacedOwner = appDuplicate !== undefined && index.refAt(history, 1) === appDuplicate.duplicate;
@@ -885,7 +890,9 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         for (let k = index.outStart(c); k < index.outEnd(c); k++) if (isP(index.outTarget(k))) return undefined;
         return byId.has(m) ? undefined : index.argTokens(c);
       });
-      if (!tokens || tokens.length !== 5 || isP(index.refAt(set, 1)) || memberTokens.some(t => t === undefined)) continue;
+      const history = index.refAt(set, 1);
+      if (!tokens || tokens.length !== 5 || memberTokens.some(t => t === undefined)) continue;
+      if (isP(history) && written.idMap.get('_owner') !== sid(history) && !ids.carriedHistories?.includes(history)) continue;
       const carriedLines = [
         ...pinned.members.map((m, k) => parseLine(`#${m}=${index.type(index.chunkOf(String(m)))}(${memberTokens[k]!.join(',')});`)),
         parseLine(`#${id}=IFCPROPERTYSET(${tokens.join(',')});`),
