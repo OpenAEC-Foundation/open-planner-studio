@@ -187,7 +187,12 @@ async function main(): Promise<void> {
   // (a): een groep met een bronwaarde van (b) is niet gedragen, ook niet in zijn andere stukken. (c) toetst de rest van zo'n
   // groep, en het slot zelf apart (PR A).
   await one('niet gedragen: omschrijving op de codetemplates, alleen de projectbeschrijving', describedTemplates, beschrijving, 'schrijft');
-  await one('niet gedragen: omschrijving op de codetemplates, code hernoemen (1585)', describedTemplates, se(s => { s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Hernoemde code'); }), 'weigert');
+  const descriptionOwners = (bytes: Uint8Array) => linesOfBytes(bytes)
+    .filter(l => (l.type === 'IFCSIMPLEPROPERTYTEMPLATE' || l.type === 'IFCPROPERTYSET') && l.args[3]?.trim() === DESCRIPTION)
+    .map(l => l.args[0].trim()).sort();
+  const renamed = await one('omschrijving op de codetemplates, code hernoemen (1585)', describedTemplates,
+    se(s => { s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Hernoemde code'); }), 'schrijft');
+  if (renamed.o.ok) assert.deepEqual(descriptionOwners(renamed.o.bytes), descriptionOwners(describedTemplates));
   await one('grens: onbekend definitieveld, typegroei', unknownField, d => applyEdit(fixedCatalogEdits()[1], d), 'weigert');
   await one('grens: onbekend definitieveld, taak met dat type wissen', unknownField, se(s => { s.deleteTask(s.tasks.find((t: any) => t.customTaskTypeId === 'type-7d-a').id); }), 'weigert');
   await one('grens: onbekende baselinesleutel, een andere baseline wissen', unknownKey, se(s => { s.deleteBaseline(s.baselines[1].id); }), 'schrijft');
@@ -1104,18 +1109,14 @@ async function main(): Promise<void> {
     // Een slot dat (b) terugzet en dat de planner wijzigde, weigert zoals tot nu: een onbekend veld in de typedefinities (JSON,
     // de lezer draagt een deel) en een nieuw type (blok 2, "grens: onbekend definitieveld, typegroei").
     await one('per slot: onbekend definitieveld (b) en een nieuw type', unknownField, d => applyEdit(fixedCatalogEdits()[1], d), 'weigert');
-    // De review van #1095, punt 2: met een omschrijving op `OPS_StructureMeta` valt die groep in de verliescontrole helemaal
-    // buiten de toets, zoals op de basis. Het eerste eigen veld toevoegen en een activiteitscodetype hernoemen weigeren daar
-    // (`IfcRelDeclares` en de templatelijst verschillen, en geen oude verklaring dekt dat), en dat blijft zo.
     {
       const described = withPsetDescription(single, PSET.StructureMeta);
       for (const [what, edit] of [
         ['het eerste eigen veld toevoegen', se(s => { s.addCustomField('Kostencode voor de review', 'text'); })],
         ['een activiteitscodetype hernoemen', se(s => { s.renameActivityCodeType(s.activityCodeTypes[0].id, 'Code andere naam'); })],
       ] as const) {
-        const { o } = await one(`per groep: omschrijving op OPS_StructureMeta, ${what}`, described, edit, 'weigert');
-        if (!o.ok) ok(`per groep: omschrijving op OPS_StructureMeta, ${what}: weigert in de verliescontrole, zoals op de basis`,
-          o.kinds.join(',') === 'niet-gedragen', `${o.kinds.join(',')}: ${o.detail}`);
+        const { o } = await one(`per groep: omschrijving op OPS_StructureMeta, ${what}`, described, edit, 'schrijft');
+        if (o.ok) assert.deepEqual(descriptionOwners(o.bytes), descriptionOwners(described));
       }
     }
     // Een omschrijving op een property waarvan de handeling de waarde zet (`ModifiedAt` verandert bij elke bewerking): de

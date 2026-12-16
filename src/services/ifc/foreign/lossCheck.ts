@@ -1267,6 +1267,22 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
     });
   };
 
+  const addsTemplate = (s: number, a: string, b: string): boolean => {
+    if (index.refAt(s, 4) !== cls.selection.project || !hasOwnOrigin(index, s)
+      || !/^\(\s*#\d+\s*\)$/.test(a) || !/^\(\s*#\d+\s*,\s*#\d+\s*\)$/.test(b)) return false;
+    const current = index.refAt(s, 5);
+    if (current < 0 || index.type(current) !== 'IFCPROPERTYSETTEMPLATE') return false;
+    const ids = refList(b);
+    const kept = ids.findIndex(id => allowed(current).includes(id));
+    if (kept < 0 || ids[0] === ids[1]) return false;
+    const added = out.get(ids[1 - kept]);
+    if (added?.type !== 'IFCPROPERTYSETTEMPLATE') return false;
+    const was = index.name(current), name = outDecode(added.args[2] ?? '');
+    const before = input.opened ?? input.pristine;
+    return name === PSET.CustomFields && was === PSET.ActivityCodes && !before.customFieldDefs?.length && !!input.domain.customFieldDefs?.length
+      || name === PSET.ActivityCodes && was === PSET.CustomFields && !before.activityCodeTypes?.length && !!input.domain.activityCodeTypes?.length;
+  };
+
   const sameOldLagValue = (a: string, b: string): boolean => {
     const source = stepText(a);
     const written = durationInner(b);
@@ -1317,6 +1333,7 @@ function compareOutput(input: LossCheckInput, p: Pairing, ownerOut: number | und
       if (k2 === 0 && isGuidToken(at) && isGuidToken(bt) && isRootLine(line) && ownAuxGuid(s)) continue;
       const order = type === 'IFCWORKCALENDAR' && k2 === 7 ? p.exceptions.get(s)?.order : undefined;
       const ok = type === 'IFCPROPERTYSET' && k2 === 4 ? sameMembers(s, at, bt)
+        : type === 'IFCRELDECLARES' && k2 === 5 ? same(s, at, bt, false) || addsTemplate(s, at, bt)
         : order ? same(s, `(${order.map(t => '#' + index.id(t)).join(',')})`, bt, false)
         : type === 'IFCPROPERTYSETTEMPLATE' && k2 === 6 ? sameMembers(s, at, bt, true)
         : isIdListSlot(index, s, type, k2) ? sameIdList(s, at, bt)
