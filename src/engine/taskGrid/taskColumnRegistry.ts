@@ -7,7 +7,7 @@ import type { Baseline, BaselineTask } from '@/types/baseline';
 import { RESOURCE_CURVES, isCostResource, resourceDrivesDuration, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef, CustomFieldValue } from '@/types/structure';
 import type { ConstraintType, MilestoneKind, Task, TaskStatus, TaskType } from '@/types/task';
-import { customTaskTypeOptions, customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
+import { OTHER_CATEGORY, customTaskTypeOptions, customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
 import type {
   CellValidationError,
   CellEditRoute,
@@ -880,8 +880,10 @@ function parseTokens(text: string): string[] {
 function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[] {
   const customTaskTypes = input.customTaskTypes ?? [];
   const categoryOptions = [...enumOptions('taskType', TASK_TYPES), ...customTaskTypeOptions(customTaskTypes)];
-  const categoryValues = categoryOptions.map(option => option.value);
+  const categoryValues = [...categoryOptions.map(option => option.value), OTHER_CATEGORY];
+  const parseBuiltin = enumParser(TASK_TYPES);
   const customTaskTypeIds = customTaskTypes.map(type => type.id);
+  const validateCustomId = enumValidator(customTaskTypeIds, true);
   const columns: TaskColumnDescriptor[] = [
     readonlyColumn({ id: 'task.id', labelKey: 'taskGrid.columns.taskId', category: 'technical', valueKind: 'text', read: task => task.id }),
     editableColumn({ id: 'task.name', labelKey: 'taskGrid.columns.name', category: 'task', valueKind: 'text', editorKind: 'text', defaultWidth: 220, read: task => task.name, parse: parseText, validate: value => typeof value === 'string' && value.trim() ? success(value) : failure('required', value) }),
@@ -892,7 +894,9 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
       valueKind: 'enum', editorKind: 'enum', editorOptions: categoryOptions,
       read: task => task.taskType === 'USERDEFINED' && task.customTaskTypeId && customTaskTypeIds.includes(task.customTaskTypeId)
         ? customTaskTypeValue(task.customTaskTypeId) : task.taskType,
-      parse: enumParser(categoryValues), validate: enumValidator(categoryValues),
+      parse: (text, task, ctx) => categoryValues.includes(text.trim())
+        ? success(text.trim()) : parseBuiltin(text, task, ctx),
+      validate: enumValidator(categoryValues),
     }),
     editableColumn({
       id: 'task.customTaskTypeId', labelKey: 'taskGrid.columns.customTaskType', category: 'task',
@@ -902,8 +906,8 @@ function fixedTaskColumns(input: TaskColumnRegistryInput): TaskColumnDescriptor[
         ...customTaskTypes.map(type => ({ value: type.id, label: type.name })),
       ],
       read: task => task.customTaskTypeId,
-      parse: enumParser(customTaskTypeIds, true),
-      validate: enumValidator(customTaskTypeIds, true),
+      parse: (text, task, ctx) => validateCustomId(text.trim() || undefined, task, ctx),
+      validate: validateCustomId,
     }),
     editableColumn({ id: 'task.status', labelKey: 'taskGrid.columns.status', category: 'progress', valueKind: 'enum', editorKind: 'enum', editorOptions: enumOptions('taskStatus', TASK_STATUSES), route: 'task-progress', ...SUMMARY_PROGRESS_READ_ONLY, read: task => task.status, parse: enumParser(TASK_STATUSES), validate: enumValidator(TASK_STATUSES) }),
     editableColumn({ id: 'task.isMilestone', labelKey: 'taskGrid.columns.milestone', category: 'planning', valueKind: 'boolean', editorKind: 'boolean', route: 'task-milestone', read: task => task.isMilestone, parse: parseBoolean, validate: validateBoolean }),

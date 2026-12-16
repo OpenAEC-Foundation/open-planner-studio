@@ -17,6 +17,7 @@ interface ViewRowsState {
   };
   ui: { collapsedTaskIds: readonly string[] };
   activityCodeTypes: ViewContext['activityCodeTypes'];
+  customTaskTypes?: ViewContext['customTaskTypes'];
   customFieldDefs: ViewContext['customFieldDefs'];
   resources: ViewContext['resources'];
   assignments: ViewContext['assignments'];
@@ -33,6 +34,7 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
     },
     ctx: {
       activityCodeTypes: state.activityCodeTypes,
+      customTaskTypes: state.customTaskTypes,
       customFieldDefs: state.customFieldDefs,
       resources: state.resources,
       assignments: state.assignments,

@@ -212,6 +212,7 @@ function derivePayloadViewRows(payload: Readonly<DocumentPayload>): ViewRow[] {
   };
   const ctx: ViewContext = {
     activityCodeTypes: payload.activityCodeTypes,
+    customTaskTypes: payload.customTaskTypes,
     customFieldDefs: payload.customFieldDefs,
     resources: payload.resources,
     assignments: payload.assignments,

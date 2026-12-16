@@ -23,6 +23,7 @@ export function useFieldCatalogCtx(): FieldCatalogCtx {
       isNearCritical: tTask('table.isNearCritical'), floatPath: tTask('table.floatPath'),
       activeDuring: tTask('table.activeDuring'), status: tTask('taskGrid.columns.status'),
     },
+    projectCategoryLabel: tTask('taskType.projectGroup'),
     taskTypeLabels,
     taskStatusLabels: {
       NOT_STARTED: tTask('taskStatus.NOT_STARTED'),

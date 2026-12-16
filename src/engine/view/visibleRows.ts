@@ -121,6 +121,9 @@ function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldVa
 }
 
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+  if (field.src === 'builtin' && field.key === 'taskType' && task.taskType === 'USERDEFINED') {
+    return ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId)?.name ?? task.taskType;
+  }
   if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
