@@ -209,4 +209,27 @@ test('formaatuitleg: P6 XML en CSV openen met uitleg; onleesbare imports geven a
       ],
     });
     await notice(page).locator('[data-ops-format-notice-close]').click();
+    const beforeColumns = await documentCount(page);
+    const chooseColumns = async () => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
+      await (await chooser).setFiles({
+        name: 'weeklijst.csv', mimeType: 'text/csv',
+        buffer: Buffer.from('Naam;Start;Projectnr;Actiehouder\nBrug;2026-03-02;0012;Opdrachtgever'),
+      });
+      return page.locator('[data-ops-csv-columns]');
+    };
+    const dialog = await chooseColumns();
+    await expect(dialog).toContainText('0012');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(await documentCount(page)).toBe(beforeColumns);
+    await chooseColumns();
+    await dialog.getByRole('checkbox', { name: 'Actiehouder' }).uncheck();
+    await dialog.locator('[data-ops-csv-open]').click();
+    await expect.poll(() => documentCount(page)).toBe(beforeColumns + 1);
+    expect(await page.evaluate(() => {
+      const state = window.__OPS__!.store.getState();
+      return [state.customFieldDefs.map(def => def.name), Object.values(state.tasks[0].customFields ?? {})];
+    })).toEqual([['Projectnr'], ['0012']]);
   });

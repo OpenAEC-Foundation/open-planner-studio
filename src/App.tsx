@@ -6,7 +6,7 @@ import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
 import {
-  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
+  installCsvColumnAsker, installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
 } from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
@@ -92,6 +92,7 @@ const ExtensionConsentDialog = EXTENSIONS_ENABLED
   : () => null;
 const ActualStartDialog = lazy(() => import('@/components/dialogs/ActualStartDialog').then(m => ({ default: m.ActualStartDialog })));
 const PhaseAssignmentDialog = lazy(() => import('@/components/dialogs/PhaseAssignmentDialog').then(m => ({ default: m.PhaseAssignmentDialog })));
+const CsvColumnsDialog = lazy(() => import('@/components/dialogs/CsvColumnsDialog').then(m => ({ default: m.CsvColumnsDialog })));
 const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').then(m => ({ default: m.SiteOpenDialog })));
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
@@ -113,6 +114,7 @@ const BenchmarkDialog = lazy(() => import('@/components/dialogs/BenchmarkDialog'
 const StatsDialog = lazy(() => import('@/components/dialogs/StatsDialog').then(m => ({ default: m.StatsDialog })));
 const SettingsDelayDialog = lazy(() => import('@/components/dialogs/SettingsDelayDialog').then(m => ({ default: m.SettingsDelayDialog })));
 const PoolImportDialog = lazy(() => import('@/components/dialogs/PoolImportDialog').then(m => ({ default: m.PoolImportDialog })));
+const WeeklyDialog = lazy(() => import('@/components/dialogs/WeeklyDialog').then(m => ({ default: m.WeeklyDialog })));
 const ProgressImportDialog = lazy(() => import('@/components/dialogs/ProgressImportDialog').then(m => ({ default: m.ProgressImportDialog })));
 const LibraryLinkDialog = lazy(() => import('@/components/dialogs/LibraryLinkDialog').then(m => ({ default: m.LibraryLinkDialog })));
 const TourOverlay = lazy(() => import('@/components/tour/TourOverlay').then(m => ({ default: m.TourOverlay })));
@@ -160,6 +162,8 @@ function AppContent() {
   const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
   const pendingVariantDownload = useAppStore(s => s.ui.pendingVariantDownload);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
+  const showCsvColumns = useAppStore(s => s.ui.pendingCsvColumns !== null);
+  const showWeeklyDialog = useAppStore(s => s.ui.showWeeklyDialog);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
@@ -224,7 +228,7 @@ function AppContent() {
 
   // Opslag via de site (issue #309): de vragen "Openen van de site" / "Opslaan op de site" aan hun
   // dialogen koppelen. Zonder deze registratie valt de vraag terug op "van/op deze pc" (veilig).
-  useEffect(() => { installSiteDialogAskers(); }, []);
+  useEffect(() => { installSiteDialogAskers(); installCsvColumnAsker(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
   useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); installVariantDownloadAsker(); }, []);
@@ -371,6 +375,7 @@ function AppContent() {
       {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
       <SiteOpenDialog />
       <SiteSaveDialog />
+      {showCsvColumns && <CsvColumnsDialog />}
       {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
       <IfcSchemaQuestionDialog />
       <PlanOnlyQuestionDialog />
@@ -551,6 +556,7 @@ function AppContent() {
         {EXTENSIONS_ENABLED && showTutorialOffer && <TutorialOfferDialog />}
         {UPDATES_AVAILABLE && <UpdateDialog />}
         <PoolImportDialog />
+        {showWeeklyDialog && <WeeklyDialog />}
         {/* Voorwaardelijk gemount — anders dan PoolImportDialog, die permanent
             gemount blijft en intern op `!open` teruggeeft. Bij deze dialoog is dat verschil van
             belang: een unmount is de schoonste reset van zijn lokale state (sheet/rijen/overrides),

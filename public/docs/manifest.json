@@ -242,6 +242,14 @@
       "kind": "howto"
     },
     {
+      "id": "howto-weeklijst",
+      "title": {
+        "nl": "De planning bijwerken uit een weeklijst",
+        "en": "Updating the schedule from a weekly list"
+      },
+      "kind": "howto"
+    },
+    {
       "id": "howto-voortgang-importeren",
       "title": {
         "nl": "Voortgang uit een spreadsheet importeren",

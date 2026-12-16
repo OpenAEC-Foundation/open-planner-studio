@@ -1,5 +1,7 @@
 import { bindIfcxModel, findIfcxModel, ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
+import { selectCsvColumns } from '../../csvColumnQuestion';
+import { MSPDI_TEXT_LIMIT } from '@/services/msproject/mspdiTextFields';
 import { writeCSV } from '@/services/csv/csvWriter';
 import { CsvDateImportError } from '@/services/csv/csvDateImportError';
 import { flattenOrder, inferWbsAutoNumberOnOpen } from '@/utils/wbs';
@@ -553,13 +555,20 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
     };
   };
 
+  const columnWait = (waitWhile?: () => boolean) => ({
+    blocked: () => get().ui.pendingCsvColumns != null || !!waitWhile?.(),
+    pollMs: OPEN_WAIT_POLL_MS,
+  });
+
   const openSiteChoice = async (choice: Extract<SiteOpenChoice, { kind: 'site' }>, labels?: ImportLabels) => {
     const readOptions = formatReadOptions();
     const opened = await openSiteFile(choice.id, { binaryExtensions: binaryExtensions(readOptions), version: choice.version });
     const releaseScan = openingScan(readOptions);
     try {
-      const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+      const document = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
         { ...readOptions, deferForeignScan: true });
+      const parsed = await selectCsvColumns(opened.name, document, columnWait());
+      if (!parsed) return;
       const modelRef = !isMultiDocumentImport(parsed) && parsed.ifcxModel ? { kind: 'site' as const, id: choice.id } : null;
       const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
         ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
@@ -1118,7 +1127,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         ? { filePath: null, fileHandle: null, siteFileId: null }
         : saveTargetFor(readFormatForFile(source.name), source.ref, source.name);
 
-      return get().applyOpenedImport(parsed, {
+      const applied = get().applyOpenedImport(parsed, {
         autoSaveRead: source.autoSaveRead,
         filePath: target.filePath,
         fileHandle: target.fileHandle,
@@ -1130,6 +1139,12 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
       });
+      if (!isMultiDocumentImport(parsed) && parsed.suggestedProfileId === 'ops'
+        && /\.(?:csv|xml)$/i.test(source.name) && parsed.customFieldDefs?.length) {
+        get().notify({ severity: 'info', messageKey: 'notifications.importedTextFields',
+          params: { names: parsed.customFieldDefs.map(field => field.name).join(', ') } });
+      }
+      return applied;
     },
 
     openFile: async (labels) => {
@@ -1172,8 +1187,10 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       try {
         lookup?.startAutoSaveLookup?.(get());
         for (const notice of remnantNotices(opened.replaceRemnants ?? [])) get().notify(notice);
-        const parsed = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
+        const document = await parseOpenedFile({ name: opened.name, text: opened.content, bytes: opened.bytes }, labels,
           { ...readOptions, fingerprintIfc: options?.fingerprintIfc, deferForeignScan: true });
+        const parsed = await selectCsvColumns(opened.name, document, columnWait(options?.waitWhile));
+        if (!parsed) return;
         const ifcRepairNotice = 'ifcPlanningRepairs' in parsed && parsed.ifcPlanningRepairs
           ? (await import('@/state/ifcPlanningRepairNotice')).ifcPlanningRepairNotice(parsed.ifcPlanningRepairs) : undefined;
         if (!isMultiDocumentImport(parsed) && parsed.ifcxRead && parsed.ifcxReferences?.modelSource) {
@@ -1294,7 +1311,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             state.project, state.calendar, state.tasks,
             state.sequences, state.resources, state.assignments, state.customTaskTypes,
             unrecordedExportGate(state.recordedDates, state.datesAsRecorded),
-            parseableHourSuffix(hourSuffix),
+            parseableHourSuffix(hourSuffix), undefined, state.customFieldDefs,
           );
           ext = 'csv';
           filters = [{ name: 'CSV Files', extensions: ['csv'] }];
@@ -1307,7 +1324,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
             const written = mspdi.writeMSPDIWithReport(
               state.project, state.calendar, state.tasks,
               state.sequences, state.resources, state.assignments, state.calendars,
-              state.baselines, state.activeBaselineId, state.customTaskTypes,
+              state.baselines, state.activeBaselineId, state.customTaskTypes, state.customFieldDefs,
             );
             payload = written.xml;
             invalidXmlChars = written.invalidXmlChars;
@@ -1407,6 +1424,11 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       const notices: (NotifyInput | null)[] = [];
       let completeReport = false;
       try {
+        if (format === 'mspdi') {
+          const omitted = state.customFieldDefs.filter(def => def.type === 'text').slice(MSPDI_TEXT_LIMIT);
+          if (omitted.length) notices.push({ severity: 'info', sticky: true, messageKey: 'notifications.mspdiTextLimit',
+            params: { limit: MSPDI_TEXT_LIMIT, names: omitted.map(def => def.name).join(', ') } });
+        }
         const lossFormat = format === 'mspdi' ? 'MSPDI' : format.toUpperCase();
         const categories = warnings.flatMap(warning => warning.categories);
         const lossNotice = xerLoss ? exportXerLossNotice(xerLoss, categories)

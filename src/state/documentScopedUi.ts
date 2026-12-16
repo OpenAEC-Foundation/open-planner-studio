@@ -14,6 +14,7 @@ export function resetDocumentScopedUI(s: DocumentScopedUiState): void {
   s.ui.pendingRelationAssign = null;
   s.ui.showLibraryLinkDialog = false;
   s.ui.libraryRefreshNotice = null;
+  s.ui.showWeeklyDialog = false;
   s.ui.showProgressImportDialog = false;
   s.ui.pendingPhaseAssignmentQuestion = null;
   clearRefusals(s.ui);
