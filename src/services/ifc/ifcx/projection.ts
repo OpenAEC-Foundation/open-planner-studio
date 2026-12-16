@@ -10,6 +10,7 @@ import { intendedGlobalIds, type GlobalIdOfObject, type PlanningModel } from './
 import { placesNeededForOrder } from './childOrder';
 import { DOCUMENT_FIELDS, SCHEDULE_SHARED_FIELDS, WORKPLAN_SHARED_FIELDS, type DocumentWriteSource } from './fields/documentFields';
 import { CALENDAR_FIELDS, CALENDAR_SHARED_FIELDS } from './fields/calendarFields';
+import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
 import { remainingIsDerived, TASK_FIELDS, TASK_SHARED_FIELDS, type TaskWriteSource } from './fields/taskFields';
 import { unrecordedOf } from './recordedFields';
 import { SEQUENCE_FIELDS, SEQUENCE_SHARED_FIELDS, sharedLagOf } from './fields/sequenceFields';
@@ -116,7 +117,7 @@ export function composeIfcxDocument(input: PlanningModel & IfcxModelReferences, 
   ];
   const canadianGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'CA');
   const mexicanGeneration = calendars.some(({ calendar }) => calendar.generation?.ruleSetId === 'MX');
-  const ifcTimePeriods = calendars.some(({ calendar }) => calendar.ifcTimePeriods !== undefined);
+  const ifcTimePeriods = calendars.some(({ calendar }) => carriesIfcTimePeriods(calendar));
   const calendarPathById = new Map<string, string>();
   for (const node of calendars) if (!calendarPathById.has(node.calendar.id)) calendarPathById.set(node.calendar.id, node.path);
 
