@@ -820,10 +820,6 @@
       "16h",
       "37h",
       "40h"
-    ],
-    "ref-ai-tools": [
-      "<project name>-<timestamp>.ops-<hash>.ifc",
-      "<project name>-<timestamp>.ops-<hash>.ifcx"
     ]
   },
   "avoidSoft": {
