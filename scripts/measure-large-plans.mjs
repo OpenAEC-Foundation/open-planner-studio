@@ -199,7 +199,24 @@ const INIT_SCRIPT = `(() => {
   // tekenaanroep (dus inclusief wat dezelfde taak er nog synchroon achteraan doet).
   // Gewone start: eerste volledige Gantt-tekening, schil (lint met Openen plus die tekening) en de eerste
   // tekening met taken (de demoplanning van de webbouw). Alleen observeren.
-  nm.start = { gantt: null, shell: null, demo: null };
+  nm.start = { gantt: null, shell: null, demo: null, exampleFetch: null, exampleText: null };
+  const anchors = ${JSON.stringify((process.env.OPS_MEET_CPU_PROFILE ?? '').split(',').includes('ordinaryStart'))};
+  const __opsAnkerVoorbeeld = () => { const t = performance.now(); while (performance.now() - t < 1); };
+  const __opsAnkerDemo = () => { const t = performance.now(); while (performance.now() - t < 1); };
+  const origFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : input?.url ?? '';
+    const out = origFetch.call(this, input, init);
+    if (!url.includes('/examples/') || !url.endsWith('.ifc') || nm.start.exampleFetch != null) return out;
+    nm.start.exampleFetch = performance.now();
+    return out.then(res => {
+      const text = res.text;
+      res.text = function () {
+        return text.call(this).then(v => { nm.start.exampleText = performance.now(); if (anchors) __opsAnkerVoorbeeld(); return v; });
+      };
+      return res;
+    });
+  };
   const shellReady = () => {
     if (nm.start.shell != null || nm.start.gantt == null) return;
     for (const b of document.querySelectorAll('button.ribbon-btn')) {
@@ -212,7 +229,10 @@ const INIT_SCRIPT = `(() => {
     const now = performance.now();
     if (nm.start.gantt == null) nm.start.gantt = now;
     shellReady();
-    if (nm.start.demo == null && nm.start.shell != null && window.__OPS__ && window.__OPS__.store.getState().tasks.length > 0) nm.start.demo = now;
+    if (nm.start.demo == null && nm.start.shell != null && window.__OPS__ && window.__OPS__.store.getState().tasks.length > 0) {
+      nm.start.demo = now;
+      if (anchors) __opsAnkerDemo();
+    }
   };
   nm.paintLog = [];
   let inPaint = false;
@@ -452,6 +472,7 @@ async function oneRun(browser, baseUrl, dataset, ifcBuffer, repIndex, recordProg
         }
         if (s.question) throw new Error('de gewone start toonde een welkomst- of herstelvraag');
         r.phases.ordinaryStart = { ok: true, ms: r1(s.shell), fcpMs: r1(s.fcp), shellMs: r1(s.shell), ganttMs: r1(s.gantt), demoMs: r1(s.demo),
+          exampleFetchMs: r1(s.exampleFetch), exampleTextMs: r1(s.exampleText),
           longestTaskMs: r1(await longest(0, s.demo)),
           note: 'gewone start: navigatiestart → lint met Openen en de eerste Gantt-tekening (ms); demoMs: eerste tekening met taken' };
       } catch (error) {
