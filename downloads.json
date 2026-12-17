@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-17T10:01:13.003Z",
-  "downloads": 7347,
+  "generatedAt": "2026-12-17T12:01:30.410Z",
+  "downloads": 7351,
   "releases": [
     {
       "tag": "v2026.50.1",
@@ -11,21 +11,21 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 144,
-          "update": 239,
+          "install": 146,
+          "update": 243,
           "both": 0,
           "byKind": {
-            "exe": 144,
-            "nsis.zip": 239
+            "exe": 146,
+            "nsis.zip": 243
           }
         },
         "macos": {
-          "install": 45,
-          "update": 35,
+          "install": 46,
+          "update": 36,
           "both": 0,
           "byKind": {
-            "dmg": 45,
-            "app.tar.gz": 35
+            "dmg": 46,
+            "app.tar.gz": 36
           }
         },
         "linux": {
@@ -40,7 +40,7 @@
           }
         }
       },
-      "polls": 1571
+      "polls": 1609
     },
     {
       "tag": "v2026.50.0",
@@ -307,11 +307,11 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 1310,
+          "install": 1311,
           "update": 69,
           "both": 0,
           "byKind": {
-            "exe": 1310,
+            "exe": 1311,
             "nsis.zip": 69
           }
         },
@@ -1076,21 +1076,21 @@
   ],
   "totals": {
     "windows": {
-      "install": 4110,
-      "update": 2346,
+      "install": 4113,
+      "update": 2350,
       "both": 0,
       "byKind": {
-        "exe": 4110,
-        "nsis.zip": 2346
+        "exe": 4113,
+        "nsis.zip": 2350
       }
     },
     "macos": {
-      "install": 800,
-      "update": 341,
+      "install": 801,
+      "update": 342,
       "both": 0,
       "byKind": {
-        "dmg": 800,
-        "app.tar.gz": 341
+        "dmg": 801,
+        "app.tar.gz": 342
       }
     },
     "linux": {
@@ -1105,7 +1105,7 @@
       }
     }
   },
-  "polls": 26536,
+  "polls": 26574,
   "unknown": [
     "v2026.50.1: open-planner-studio-2026.50.1.mcpb",
     "v2026.50.0: open-planner-studio-2026.50.0.mcpb",
