@@ -4,6 +4,7 @@ export interface FileFilter {
 }
 
 import type { FileRef } from './fileRef';
+import type { ProtectedPath } from './fileIdentity';
 import type { StampOut } from './fileStamps';
 export type { FileRef } from './fileRef';
 
@@ -37,7 +38,11 @@ export interface SaveDialogOpts {
 
 export type SaveTargetCheck = (target: FileRef, emptiedByPicker?: boolean) => Promise<boolean>;
 
-export type RefuseBeforePlace = (() => boolean) & { readonly ready?: Promise<unknown> };
+export type RefuseBeforePlace = (() => boolean) & {
+  readonly ready?: Promise<unknown>;
+  readonly protectedPaths?: () => readonly ProtectedPath[];
+  readonly onProtectedTarget?: () => void;
+};
 
 export type FileData = string | Uint8Array;
 

@@ -192,12 +192,14 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     calls.push(call);
     faults.onCall?.(command, path);
     switch (command) {
+      case 'plugin:fs|fstat':
       case 'plugin:fs|stat':
       case 'plugin:fs|lstat': {
         let st: fs.Stats;
         if (faults.forbiddenMeta && faults.forbidden?.(String(path))) throw `forbidden path: ${path}`;
         try {
-          st = command === 'plugin:fs|stat' ? fs.statSync(String(path)) : fs.lstatSync(String(path));
+          st = command === 'plugin:fs|fstat' ? fs.fstatSync(handles.get(Number(a.rid))!.fd)
+            : command === 'plugin:fs|stat' ? fs.statSync(String(path)) : fs.lstatSync(String(path));
         } catch (error) {
           // plugin-fs 2.7.1 get_fs_metadata serialiseert ENOENT als deze string (zoals 2.5.0). Alleen Node's
           // concrete ENOENT omzetten: andere fouten mogen geen ontbrekend doel suggereren.
@@ -232,6 +234,10 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         handles.set(rid, { fd, path: p, written: 0, readAt: 0 });
         return rid;
       }
+      case 'plugin:fs|ftruncate':
+        fs.ftruncateSync(handles.get(Number(a.rid))!.fd, Number(a.len));
+        call.wrote = true;
+        return;
       case 'plugin:fs|write': {
         const h = handles.get(Number(a.rid));
         if (!h) throw new Error('Onbekende bestandshandle');

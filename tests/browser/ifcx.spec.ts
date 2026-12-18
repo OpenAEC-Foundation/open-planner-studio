@@ -241,12 +241,21 @@ test('IFCX en AutoSave: het eigen bestand volgt de bewerking, en na een crash bi
       return (readIfcx(new Uint8Array(await file.arrayBuffer())) as { tasks: { id: string; name: string }[] })
         .tasks.find(t => t.id === id)?.name ?? null;
     }, taskId);
-    await expect.poll(fileName, { timeout: 45_000, intervals: [1_000] }).toBe('Sloopwerk automatisch');
-    await expect.poll(() => activeDocument(page).then(d => d.isDirty)).toBe(false);
+    await expect.poll(() => activeDocument(page).then(d => d.isDirty), { timeout: 45_000, intervals: [1_000] }).toBe(false);
+    expect(await fileName()).toBe('Sloopwerk automatisch');
     expect(await errorKeys(page)).toEqual([]);
 
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await renameInGrid(page, taskId, 'Sloopwerk in kopie');
+    const copy = page.waitForEvent('download');
+    await page.keyboard.press('Control+Shift+s');
+    expect((await ifcxDownload(copy, /\.ifcx$/)).toString('utf8')).toContain('Sloopwerk in kopie');
+    expect(await fileName()).toBe('Sloopwerk automatisch');
+    expect((await activeDocument(page)).isDirty).toBe(true);
+    await page.keyboard.press('Control+s');
+    await expect.poll(() => activeDocument(page).then(d => d.isDirty)).toBe(false);
+    expect(await fileName()).toBe('Sloopwerk in kopie');
     await renameInGrid(page, taskId, 'Sloopwerk na crash');
     await expect.poll(() => recoverySnapshotHas(page, 'Sloopwerk na crash'), { timeout: 45_000, intervals: [1_000] }).toBe(true);
 
@@ -260,6 +269,9 @@ test('IFCX en AutoSave: het eigen bestand volgt de bewerking, en na een crash bi
     await expect(recovery).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().getOpenDocumentPayloads()
       .some(({ payload }) => payload.fileFormat === 'ifcx' && payload.tasks.some(t => t.name === 'Sloopwerk na crash')))).toBe(true);
+    await page.keyboard.press('Control+s');
+    await expect.poll(() => activeDocument(page).then(d => d.isDirty)).toBe(false);
+    expect(await fileName()).toBe('Sloopwerk na crash');
     expect(await errorKeys(page)).toEqual([]);
   });
 

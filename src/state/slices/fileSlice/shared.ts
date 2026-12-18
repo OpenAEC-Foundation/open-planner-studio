@@ -7,7 +7,8 @@ import {
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '../../ownFileReplace';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
-import { addRecent } from '@/services/fileAccess/recentFiles';
+import { addRecent, removeRecentRef } from '@/services/fileAccess/recentFiles';
+import { announceModelWrite, forgetReplacedModel } from '../../openDocumentFor';
 import { saveQuestionOpen } from '@/state/blockingDialogs';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { basename, isIfcxName } from '@/utils/filePath';
@@ -128,6 +129,7 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
   ): SaveTargetCheck => {
     const readers = permission ? capturedTargetReaders(permission.chosenTarget.current, writeTargetReaders) : writeTargetReaders;
     return async (target, emptiedByPicker = false) => {
+      if (emptiedByPicker) await pickerEmptied(target);
       const reason = await refusedWriteTarget(get(), target,
         { identityFs: fileIdentityFs, readers, openDocumentsExcept: exceptDocumentId, ...permission, ...(emptiedByPicker ? { emptiedByPicker } : {}) });
       if (!reason) return false;
@@ -140,8 +142,28 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     };
   };
 
-  const pushRecent = async (ref: FileRef | null, name: string) => {
-    if (!ref) return;
+  const replacedIfcx = (ref: FileRef | null, name: string, writtenFormat: string) =>
+    ref?.kind === 'handle' && writtenFormat !== 'ifcx' && isIfcxName(name);
+
+  const pickerEmptied = async (ref: FileRef) => {
+    if (ref.kind !== 'handle' || !isIfcxName(ref.handle.name)) return;
+    await forgetReplacedModel(get, ref.handle.name, ref.handle);
+    try {
+      const list = await removeRecentRef(ref, get().recentFiles);
+      set(s => { s.recentFiles = list; });
+    } finally {
+      announceModelWrite(ref.handle.name);
+    }
+  };
+
+  const afterPickerWrite = (outcome: SaveOutcome | null, format: string) => {
+    if (format === 'ifc' && outcome?.ref && replacedIfcx(outcome.ref, outcome.name, format)) {
+      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
+    }
+  };
+
+  const pushRecent = async (ref: FileRef | null, name: string, writtenFormat?: string) => {
+    if (!ref || (writtenFormat && replacedIfcx(ref, name, writtenFormat))) return;
     const list = await addRecent(ref, name, ref.kind === 'handle' && isIfcxName(name) && !!get().ifcxReferences);
     set((s) => { s.recentFiles = list; });
   };
@@ -223,6 +245,8 @@ export function createFileSliceShared({ runtime, set, get }: FileSliceDeps) {
     snapshotContent,
     foreignTargetCheck,
     pushRecent,
+    afterPickerWrite,
+    pickerEmptied,
     downloadNotice,
     noticeIfDownloaded,
     onOwnFile,

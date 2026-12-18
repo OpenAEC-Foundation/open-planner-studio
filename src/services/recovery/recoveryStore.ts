@@ -536,8 +536,9 @@ export function recoveryNamesDocument(documentId: string): boolean {
 }
 
 export function recordSavedAfter(documentId: string): Promise<void> {
-  if (!isTauri() || !saveMarks) return Promise.resolve();
+  if (!saveMarks) return Promise.resolve();
   return serializeRecoveryWrite(async () => {
+    if (!isTauri()) return recordWebSave(documentId);
     const { readTextFile } = await import('@tauri-apps/plugin-fs');
     const { appDataDir } = await import('@tauri-apps/api/path');
     const paths = await manifestPaths(await appDataDir());
@@ -565,32 +566,60 @@ function manifestPaths(dir: string): Promise<{ manifest: string; tmp: string }> 
   return paths;
 }
 
-function markedRow(document: RecoveryManifestDoc, capture: number | undefined): RecoveryManifestDoc {
+function markedRow<T extends RecoveryManifestDoc>(document: T, capture: number | undefined): T {
   return withSavedAfter(document, [...capture === undefined ? savedAfterFields(document).savedAfter ?? [] : [],
     ...saveMarks?.after(document.id, capture ?? null) ?? []]);
 }
 
-async function supersededBySave(docs: readonly LoadedRecoveryDoc[]): Promise<Map<string, string>> {
+function captureRows(input: RecoverySaveInput): Map<string, number> {
+  return new Map(input.documents.flatMap(document => {
+    const capture = input.skippedDocumentIds?.has(document.id) ? manifestCaptures.get(document.id) : input.captured;
+    return capture === undefined ? [] : [[document.id, capture] as const];
+  }));
+}
+
+function publishCaptures(captures: Map<string, number>, ids: readonly string[], round?: number): void {
+  manifestCaptures.clear();
+  for (const [id, capture] of captures) manifestCaptures.set(id, capture);
+  saveMarks?.published(new Map(ids.map(id => [id, captures.get(id) ?? null])), round ?? null);
+}
+
+async function afterVerifiedSaves(loaded: LoadedRecovery): Promise<LoadedRecovery> {
+  const { docs, activeDocumentId } = loaded;
   const out = new Map<string, string>();
-  const reads = new Map<string, Promise<Uint8Array | null>>();
-  const read = (path: string) => {
-    let bytes = reads.get(path);
+  const reads = new Map<string | FileSystemFileHandle, Promise<Uint8Array | null>>();
+  const readFileBytes = async (target: string | FileSystemFileHandle) => {
+    if (typeof target === 'string') return (await import('@tauri-apps/plugin-fs')).readFile(target);
+    return new Uint8Array(await (await target.getFile()).arrayBuffer());
+  };
+  const read = (mark: RecoverySavedAfter) => {
+    const target = isTauri() ? mark.path : mark.handle;
+    if (!target) return null;
+    let bytes = reads.get(target);
     if (!bytes) {
-      bytes = import('@tauri-apps/plugin-fs').then(({ readFile }) => readFile(path)).catch(() => null);
-      reads.set(path, bytes);
+      bytes = readFileBytes(target).catch(() => null);
+      reads.set(target, bytes);
     }
     return bytes;
   };
   for (const doc of docs) {
     for (const mark of doc.savedAfter ?? []) {
-      const bytes = await read(mark.path);
+      const bytes = await read(mark);
       if (bytes?.byteLength === mark.byteLength && await precomputeSha256(bytes) === mark.sha256) {
         out.set(doc.id, mark.path);
         break;
       }
     }
   }
-  return out;
+  if (out.size === 0) return loaded;
+  const kept = docs.filter(doc => !out.has(doc.id));
+  return { ...loaded, docs: kept,
+    activeDocumentId: activeDocumentId !== null && out.has(activeDocumentId) ? kept[0]?.id ?? null : activeDocumentId,
+    superseded: docs.flatMap(doc => {
+      const path = out.get(doc.id);
+      return path ? [{ doc, path }] : [];
+    }),
+  };
 }
 
 async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
@@ -643,10 +672,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
   }
   for (const d of plan.carryOver) adoptedIfc.add(d.ifc);
 
-  const captures = new Map(snapshotPlan.documents.flatMap(document => {
-    const capture = input.skippedDocumentIds?.has(document.id) ? manifestCaptures.get(document.id) : input.captured;
-    return capture === undefined ? [] : [[document.id, capture] as const];
-  }));
+  const captures = captureRows(input);
   const previousRows = new Map((prev?.documents ?? []).map(document => [document.id, document]));
   const documents = [
     ...snapshotPlan.documents.map(document => {
@@ -665,9 +691,7 @@ async function saveTauri(input: RecoverySaveInput): Promise<RecoveryWritten> {
     heartbeatAt: Date.now(),
   };
   await writeAtomic(manifestName, JSON.stringify(manifest));
-  manifestCaptures.clear();
-  for (const [id, capture] of captures) manifestCaptures.set(id, capture);
-  saveMarks?.published(new Map(documents.map(document => [document.id, captures.get(document.id) ?? null])), input.captured ?? null);
+  publishCaptures(captures, documents.map(d => d.id), input.captured);
   commitSourceCopies(archivedSources(snapshotPlan.documents));
 
   for (const sha of plan.deferredArchives) trackedArchives.add(sha);
@@ -805,17 +829,10 @@ async function loadTauri(): Promise<LoadedRecovery> {
         }
       }
       if (docs.length > 0 || readFailures.length > 0) {
-        const superseded = await supersededBySave(docs);
-        const kept = docs.filter(doc => !superseded.has(doc.id));
-        const active = manifest.activeDocumentId ?? null;
-        return {
-          activeDocumentId: active !== null && superseded.has(active) ? kept[0]?.id ?? null : active, docs: kept, readFailures,
-          ...(superseded.size > 0 ? { superseded: docs.flatMap(doc => {
-            const path = superseded.get(doc.id);
-            return path ? [{ doc, path }] : [];
-          }) } : {}),
+        return afterVerifiedSaves({
+          activeDocumentId: manifest.activeDocumentId ?? null, docs, readFailures,
           archives: await readArchivesTauri(dir, manifest.documents),
-        };
+        });
       }
     } else {
       console.error('Recovery: manifest onleesbaar of vormvreemd — terugval op directory-scan.');
@@ -1264,9 +1281,8 @@ function legacyWebDocument(record: WebDocRecord): RecoveryManifestDoc {
     isDirty: record.isDirty ?? true, datesAsRecorded: false };
 }
 
-async function webRecoveryInventory(db: IDBDatabase): Promise<{ keys: string[]; manifests: WebRecord[] }> {
+async function webRecoveryInventory(db: IDBDatabase, store = db.transaction(WEB_STORE, 'readonly').objectStore(WEB_STORE)): Promise<{ keys: string[]; manifests: WebRecord[] }> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(WEB_STORE, 'readonly'), store = tx.objectStore(WEB_STORE);
     const keys = store.getAllKeys(), indexed = store.index(WEB_KIND_INDEX).getAll('manifest');
     keys.onerror = indexed.onerror = () => reject(keys.error ?? indexed.error);
     let pending = 2;
@@ -1290,6 +1306,30 @@ async function webRecoveryInventory(db: IDBDatabase): Promise<{ keys: string[]; 
     };
     keys.onsuccess = indexed.onsuccess = done;
   });
+}
+
+async function recordWebSave(documentId: string): Promise<void> {
+  if (webStorageUnavailable || !recoveryNamesDocument(documentId)) return;
+  const { id, held } = await webSession();
+  const db = await openRecoveryDb();
+  const tx = db.transaction(WEB_STORE, 'readwrite');
+  const store = tx.objectStore(WEB_STORE);
+  const { manifests } = await webRecoveryInventory(db, store);
+  checkWebGenerations(manifests, [id, ...held]);
+  const sessions = restoredWebSources ? [id, ...held.slice().reverse()] : [id];
+  for (const session of sessions) {
+    const manifest = manifests.find(record => record.sessionId === session && record.kind === 'manifest') as WebManifestRecord | undefined;
+    const documents = manifest?.documents;
+    const row = documents?.find(document => document.id === documentId);
+    if (!documents || !row) continue;
+    if (!row.ifcx) return;
+    const marked = markedRow(row, manifestCaptures.get(documentId));
+    return new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('Herstelmanifest niet bijgewerkt.'));
+      store.put({ ...manifest, documents: documents.map(d => d === row ? marked : d) });
+    });
+  }
 }
 
 async function claimWebCleanup(
@@ -1529,6 +1569,8 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   const now = Date.now();
   const db = await openRecoveryDb();
   const cleanupClaims = await claimWebCleanup(db, retained, now);
+  const captures = captureRows(input);
+  let publishedIds: string[] = [];
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([WEB_STORE, WEB_ARCHIVE_STORE], 'readwrite');
     const store = tx.objectStore(WEB_STORE);
@@ -1679,11 +1721,12 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
             if (snapshot) store.put({ ...snapshot, id: key, sessionId: sid, docId: document.id } satisfies WebDocRecord);
             documents.push({ ...document, ifc: key });
           }
+          publishedIds = documents.map(d => d.id);
           const manifest: WebManifestRecord = {
             id: manifestKey(sid), kind: 'manifest', sessionId: sid,
             version: recoveryManifestVersion(documents),
             activeDocumentId: input.activeDocumentId,
-            documents,
+            documents: documents.map(d => d.ifcx ? markedRow(d, captures.get(d.id)) : d),
             addedAt: now,
           };
           store.put(manifest);
@@ -1723,6 +1766,7 @@ async function saveWeb(input: RecoverySaveInput, reusedCopies: ReadonlyMap<strin
   }).finally(() => {
     for (const release of cleanupClaims.values()) release();
   });
+  publishCaptures(captures, publishedIds, input.captured);
   if (handoffComplete) {
     restoredWebSources = undefined;
     if (consumeHeldAfterWebRestore) clearHeldWebSessions(session);
@@ -1802,6 +1846,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
         ...ifcSourceMetaFields(document),
         ...snapshotIdentityFields(document),
         ...ifcxMetaFields(document),
+        ...savedAfterFields(document),
         mtime: new Date(rec.addedAt),
         ...(typeof document.xerArchive === 'string' ? { xerArchive: document.xerArchive } : {}),
       });
@@ -1812,7 +1857,7 @@ async function loadWeb(): Promise<LoadedRecovery> {
     const bytes = doc.xerArchive ? allArchives.get(doc.xerArchive) : undefined;
     if (doc.xerArchive && bytes) archives.set(doc.xerArchive, bytes);
   }
-  return { activeDocumentId, docs, archives };
+  return afterVerifiedSaves({ activeDocumentId, docs, archives });
 }
 
 async function clearWeb(): Promise<WebSourceCleanup> {
@@ -1856,6 +1901,7 @@ async function clearWeb(): Promise<WebSourceCleanup> {
       };
     };
   });
+  manifestCaptures.clear();
   restoredWebSources = undefined;
   consumeHeldAfterWebRestore = false;
   clearHeldWebSessions(session);
@@ -1953,6 +1999,7 @@ export function retainRestoredRecovery(
         });
       }
     } else {
+      for (const doc of docs) if (doc.ifcx && !manifestCaptures.has(doc.id)) manifestCaptures.set(doc.id, 0);
       restoredWebSources = new Map(docs.filter(doc => doc.ifcSource && doc.sourceCopyDocumentKey).map(doc => [
         doc.id, { ifcSource: doc.ifcSource, sourceCopyDocumentKey: doc.sourceCopyDocumentKey,
           foreignSource: doc.foreignSource, sourceLoaded: loadedSourceIds?.has(doc.id) ?? true },
