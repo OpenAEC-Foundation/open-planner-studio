@@ -227,7 +227,7 @@ export function WarningsPanel() {
               <>
                 {error
                   ? <Icon id="status.error" size={13} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--error)' }} />
-                  : <Icon id="status.warning" size={13} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--theme-warning-text)' }} />}
+                  : <Icon id={w.kind === 'overallocation' ? 'status.resource-overallocated' : 'status.warning'} size={13} className="flex-shrink-0 mt-0.5" style={{ color: 'var(--theme-warning-text)' }} />}
                 <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                   <span className="text-text-primary font-medium truncate">{label}</span>
                   <span className="text-text-secondary whitespace-normal break-words">{describe(w)}</span>

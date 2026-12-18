@@ -28,7 +28,7 @@ import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { decodeQuotedSegments } from '../stepLexical';
 import { isBaselineWorkControl, lostPredefinedType, workControlSlots } from '../ifcWorkControlSlots';
 import { pushAll } from '@/utils/pushAll';
-import { ifcDateTime, WRITER_ENTITY_TYPES } from '../ifcWriter';
+import { ifcDateTimeValue, WRITER_ENTITY_TYPES } from '../ifcWriter';
 import { isAssignmentKeyName } from '../assignmentKeys';
 
 export type ChunkClass = 'P' | 'C' | 'A' | 'V';
@@ -103,6 +103,31 @@ export const REGISTER_PSET_NAMES: ReadonlySet<string> = new Set(FIXED_PROPERTIES
 const TEMPLATE_NAMES: ReadonlySet<string> = new Set(OWN_TEMPLATE_NAMES);
 const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
 
+export interface OwnStructure {
+  readonly codes: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly fields: ReadonlySet<string>;
+}
+
+export function isOwnPsetMember(index: StepIndex, structure: OwnStructure, psetName: string, prop: number): boolean {
+  const t = index.type(prop);
+  const name = index.name(prop) ?? '';
+  if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
+  if (psetName === PSET.ActivityCodes) {
+    if (t === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
+      return structure.codes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
+    }
+    const codes = structure.codes.get(name);
+    return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
+  }
+  if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
+  if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
+  if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
+  if (psetName === PSET.ProjectSettings && (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate)) {
+    return readContractWeekValue(name, decodeQuotedSegments(index.argTokens(prop)?.[2] ?? '')) !== undefined;
+  }
+  return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
+}
+
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
 function targetsAt(index: StepIndex, i: number, arg: number): number[] {
   const out: number[] = [];
@@ -160,7 +185,25 @@ export function ownedRelation(index: StepIndex, pset: number, relatedOf: (rel: n
     const related = relatedOf(rel);
     if (related.length === 1 && isOwner(related[0])) chosen = rel;
   }
-  return chosen;
+  return chosen >= 0 && sharesTaskProperty(index, pset, relatedOf(chosen)[0], relatedOf) ? -1 : chosen;
+}
+
+export function sharesTaskProperty(index: StepIndex, pset: number, owner: number,
+  relatedOf: (rel: number) => readonly number[]): boolean {
+  if (owner < 0 || index.type(owner) !== 'IFCTASK') return false;
+  const name = index.name(pset) ?? '';
+  const props = index.refsAt(pset, 4).filter(p => p >= 0 && index.inEnd(p) - index.inStart(p) > 1
+    && index.type(p) === 'IFCPROPERTYSINGLEVALUE' && FIXED_PROPERTIES.get(name)?.has(index.name(p) ?? ''));
+  if (!props.length) return false;
+  for (let k = index.inStart(owner); k < index.inEnd(owner); k++) {
+    const r = index.inSource(k);
+    if (index.inArg(k) !== 4 || index.type(r) !== 'IFCRELDEFINESBYPROPERTIES' || !index.lastArgIsPlainRef(r)) continue;
+    const peer = index.refAt(r, 5);
+    if (peer < 0 || peer === pset || index.type(peer) !== 'IFCPROPERTYSET' || index.name(peer) !== name) continue;
+    const owners = relatedOf(r);
+    if (owners.length === 1 && owners[0] === owner && index.refsAt(peer, 4).some(p => props.includes(p))) return true;
+  }
+  return false;
 }
 
 export function pinnedPsetOwner(index: StepIndex, isP: (i: number) => boolean, pset: number, project: number, liveSchedule: number): number {
@@ -324,7 +367,7 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
     if (!baseline[s] || !aggregated[s] || hasTasksUnder(s)) return false;
     const wc = index.workControl(s)!;
     return baselineItems.some(b => b.name === wc.name
-      && (!b.createdAt || wc.creationDate === ifcDateTime(b.createdAt).replace(/^'|'$/g, '')));
+      && (!b.createdAt || wc.creationDate === ifcDateTimeValue(b.createdAt)));
   });
   const liveSchedules = schedules.filter(s => live[s]);
 
@@ -490,26 +533,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   }
 
   // ── Stap 3: Own ──
-  const ownProperty = (psetName: string, prop: number): boolean => {
-    const t = index.type(prop);
-    const name = index.name(prop) ?? '';
-    if (psetName === PSET.Assignments) return t === 'IFCPROPERTYSINGLEVALUE' && isOwnAssignmentKey(name);
-    if (psetName === PSET.ActivityCodes) {
-      // Het waarde-id dat de writer bij een dubbele codetekst naast de enumeratie zet (`ifcWriter`, #885).
-      if (t === 'IFCPROPERTYSINGLEVALUE' && name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
-        return structure.codes.has(name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
-      }
-      const codes = structure.codes.get(name);
-      return t === 'IFCPROPERTYENUMERATEDVALUE' && codes !== undefined && codes.has((index.enumValues(prop) ?? [])[0] ?? '\u0000');
-    }
-    if (psetName === PSET.CustomFields) return t === 'IFCPROPERTYSINGLEVALUE' && structure.fields.has(name);
-    if (t !== 'IFCPROPERTYSINGLEVALUE') return false;
-    if (psetName === PSET.XerSourceArchive && isXerArchiveChunkKey(name)) return true;
-    if (psetName === PSET.ProjectSettings && (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate)) {
-      return readContractWeekValue(name, decodeQuotedSegments(index.argTokens(prop)?.[2] ?? '')) !== undefined;
-    }
-    return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
-  };
+  const ownProperty = (psetName: string, prop: number): boolean => isOwnPsetMember(index, structure, psetName, prop);
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {
     if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;
     const name = index.name(tmpl) ?? '';

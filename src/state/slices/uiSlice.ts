@@ -332,7 +332,7 @@ export const createUiSlice: AppSlice<UiSlice> = (set, get) => ({
       //     werkruimte bezet houdt, vroeg om die rail — geef de ruimte dus vrij. Het GEDOCKTE
       //     resource-paneel valt hier bewust buiten: dat deelt de werkruimte juist mét de Gantt.
       if (
-        updates.rightPanelCollapsed === false
+        (updates.rightPanelCollapsed === false || updates.showColumnsDialog === true)
         && showResourceNext && !dockedNext
         && updates.showResourcePanel === undefined
       ) {

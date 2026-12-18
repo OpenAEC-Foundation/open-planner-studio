@@ -116,12 +116,14 @@ const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:
 
 export function isStrictIsoDateTime(
   value: string,
-  format: { maxFractionDigits: number; offsetColonOptional?: boolean },
+  format: { maxFractionDigits: number; offsetColonOptional?: boolean; allowEndOfDay?: boolean },
 ): boolean {
   const m = ISO_DATE_TIME.exec(value);
   if (!m || !isExistingYmd(Number(m[1]), Number(m[2]), Number(m[3]))) return false;
   if (m[4] === undefined) return true;
-  if (Number(m[4]) > 23 || Number(m[5]) > 59 || (m[6] !== undefined && Number(m[6]) > 59)) return false;
+  const endOfDay = format.allowEndOfDay && m[4] === '24' && m[5] === '00'
+    && (m[6] === undefined || m[6] === '00') && !/[1-9]/.test(m[7] ?? '');
+  if (!endOfDay && (Number(m[4]) > 23 || Number(m[5]) > 59 || (m[6] !== undefined && Number(m[6]) > 59))) return false;
   if (m[7] !== undefined && m[7].length > format.maxFractionDigits) return false;
   if (m[8] !== undefined) {
     if (m[9] === '' && !format.offsetColonOptional) return false;

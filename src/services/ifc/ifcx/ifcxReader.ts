@@ -10,7 +10,7 @@ import { hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { reconstructResourceIds } from '@/services/importNormalize';
 import { checkValue, hasKey, readFields, VERSION_FORM } from './fieldTable';
 import { globalIdOfPath, isIdentityPath, pathOfGlobalId } from './identityPath';
-import { isCompleteTaskContribution, ownPathGlobalId, repairDuplicateTaskPaths, uniquePathGlobalId } from './pathUuid';
+import { availablePathGlobalId, isCompleteTaskContribution, ownPathGlobalId, repairDuplicateTaskPaths } from './pathUuid';
 import type { IfcPlanningRepair } from '../planningRepairs';
 import { resolveAcyclicParents } from '../acyclicParents';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
@@ -36,7 +36,7 @@ import {
 import { legacyDocumentProjection } from './legacyDocument';
 import { IfcxReadError, IfcxWriteRefusedError, type IfcxErrorPlace } from './ifcxErrors';
 import {
-  ATTRIBUTE, LATEST_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, type IfcxAttributeName,
+  ATTRIBUTE, LATEST_PROFILE_VERSION, MODEL_PROFILE_VERSION, OPS_NAMESPACE, profileAtLeast, OWN_HEADER_ID_PREFIX, SOURCE_IDENTITY_PROFILE_VERSION, type IfcxAttributeName,
 } from './profile';
 
 export type IfcxImportResult = CanonicalPlanning & IfcxModelReferences;
@@ -511,9 +511,21 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   const assignments = assignmentTargets.map(target => target.assignment);
   reconstructResourceIds(tasks, assignments);
   const usedGlobalIds = new Set([header.projectGlobalId]);
-  const globalIdAt = new Map(nodes.map(({ path }) => [path, modelSource
-    ? uniquePathGlobalId(path, kindAt.get(path)!, usedGlobalIds, globalIdOfPath(path))
-    : globalIdOfPath(path)!]));
+  const globalIdAt = new Map<string, string>();
+  const sourcePaths = new Map<string, string>();
+  for (const { path, attributes } of nodes) {
+    const identity = attributes.get(ATTRIBUTE.sourceIdentity);
+    if (identity && (!modelSource || !profileAtLeast(profileVersion, SOURCE_IDENTITY_PROFILE_VERSION))) {
+      throw invalid('Een bronidentiteit vereist een bronverwijzing en profiel 1.10.0 of hoger', { path, attribute: ATTRIBUTE.sourceIdentity });
+    }
+    const guid = identity?.globalId ?? (modelSource
+      ? availablePathGlobalId(path, kindAt.get(path)!, usedGlobalIds)
+      : globalIdOfPath(path)!);
+    usedGlobalIds.add(guid);
+    globalIdAt.set(path, guid);
+    const sourcePath = identity?.sourcePath ?? path;
+    if (sourcePath !== pathOfGlobalId(guid)) sourcePaths.set(guid, sourcePath);
+  }
   const ifcGlobalIds: Record<string, string> = {
     [ifcObjectSeed('proj', project.id)]: header.projectGlobalId,
     [ifcObjectSeed('wp', project.id)]: globalIdAt.get(workplan.path)!,
@@ -525,7 +537,6 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
   for (const target of resourceTargets) ifcGlobalIds[ifcObjectSeed('res', target.resource.id)] = globalIdAt.get(target.path)!;
   for (const target of assignmentTargets) ifcGlobalIds[ifcObjectSeed('asgn', target.assignment.id)] = globalIdAt.get(target.path)!;
   for (const target of baselineTargets) ifcGlobalIds[ifcObjectSeed('bl', target.baseline.id)] = globalIdAt.get(target.path)!;
-  const sourcePaths = Object.fromEntries([...globalIdAt].filter(([path, guid]) => path !== pathOfGlobalId(guid)).map(([path, guid]) => [guid, path]));
 
   const recordedFields: NonNullable<ImportResult['recordedFields']> = Object.create(null);
   for (const target of taskTargets) recordedFields[target.task.id] = recordedFieldsOf(target.task, target.unrecorded);
@@ -534,7 +545,7 @@ export function readIfcxText(text: string, checked = true): IfcxImportResult {
     project, calendar: projectCalendar, tasks, sequences, resources, assignments,
     ...(repairs ? { ifcPlanningRepairs: repairs } : {}),
     ...(modelSource !== undefined ? { modelSource } : {}),
-    ...(Object.keys(sourcePaths).length ? { sourcePaths } : {}),
+    ...(sourcePaths.size ? { sourcePaths: Object.fromEntries(sourcePaths) } : {}),
     ...(Object.keys(baselineStarts).length ? { baselineStarts } : {}),
     ...(elementLinks.size ? { elementLinks } : {}),
     ...(documentTarget.timeModel !== undefined ? { timeModel: documentTarget.timeModel } : {}),

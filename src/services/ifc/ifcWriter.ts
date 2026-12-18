@@ -149,18 +149,21 @@ function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']):
   return ids;
 }
 
+export function ifcDateTimeValue(iso: string): string {
+  if (iso.length === 10) return `${iso}T${IFC_TIME_ANCHOR}`;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return `${iso}:00`;
+  return iso;
+}
+
 export function ifcDateTime(iso: string): string {
-  if (!iso) return '$';
-  if (iso.length === 10) return `'${iso}T${IFC_TIME_ANCHOR}'`;
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return `'${iso}:00'`;
-  return `'${iso}'`;
+  return iso ? ifcStr(ifcDateTimeValue(iso)) : '$';
 }
 
 function ifcDateTimeHour(iso: string): string {
   if (!iso) return '$';
-  if (iso.length === 10) return `'${iso}T00:00:00'`;
-  if (iso.length === 16) return `'${iso}:00'`;
-  return `'${iso}'`;
+  if (iso.length === 10) return ifcStr(`${iso}T00:00:00`);
+  if (iso.length === 16) return ifcStr(`${iso}:00`);
+  return ifcStr(iso);
 }
 
 function taskDateTimeFormatter(task: Task): (iso: string) => string {
@@ -1825,7 +1828,7 @@ function writeCalendar(
   const holidayRefs: string[] = [];
   for (const holiday of cal.holidays) {
     const hId = addLine(ctx, `_holiday_${holiday.name}`,
-      `IFCWORKTIME(${ifcStr(holiday.name)},.PREDICTED.,$,$,'${holiday.startDate}','${holidayEndDate(holiday)}')`);
+      `IFCWORKTIME(${ifcStr(holiday.name)},.PREDICTED.,$,$,${ifcStr(holiday.startDate)},${ifcStr(holidayEndDate(holiday))})`);
     holidayRefs.push(`#${hId}`);
   }
 
@@ -1836,7 +1839,7 @@ function writeCalendar(
     const bandRefs = bandIds.length > 0 ? `(${bandIds.map((i) => `#${i}`).join(',')})` : '$';
     const excRecId = addLine(ctx, '_excrecurrence', `IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,${bandRefs})`);
     const wId = addLine(ctx, `_workexc_${exc.name}`,
-      `IFCWORKTIME(${ifcStr(exc.name)},.PREDICTED.,$,#${excRecId},'${exc.startDate}','${exc.endDate}')`);
+      `IFCWORKTIME(${ifcStr(exc.name)},.PREDICTED.,$,#${excRecId},${ifcStr(exc.startDate)},${ifcStr(exc.endDate)})`);
     workingExceptionRefs.push(`#${wId}`);
     workingExceptionStepIds.push(wId);
   }

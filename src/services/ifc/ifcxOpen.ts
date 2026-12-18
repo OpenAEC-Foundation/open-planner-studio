@@ -20,14 +20,14 @@ import { startsWithStepHeader, STEP_HEADER } from './stepDataSection';
 import { utf8BomLength } from './foreign/stepScanner';
 
 function importedPaths({ paths, planning }: ForeignIfcxPlanning): Record<string, string> {
-  const sourcePaths: Record<string, string> = {};
+  const sourcePaths = new Map<string, string>();
   for (const kind of Object.keys(objectKinds) as NodeKind[]) {
     for (const [id, path] of paths[kind]) {
       const guid = planning.ifcGlobalIds![ifcObjectSeed(objectKinds[kind], id)];
-      if (path !== pathOfGlobalId(guid)) sourcePaths[guid] = path;
+      if (path !== pathOfGlobalId(guid)) sourcePaths.set(guid, path);
     }
   }
-  return sourcePaths;
+  return Object.fromEntries(sourcePaths);
 }
 
 export async function openIfcx(bytes: Uint8Array, name: string, labels?: ImportLabels): Promise<ReadImportResult> {

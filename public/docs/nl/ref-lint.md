@@ -257,7 +257,7 @@ Het tabblad *MCP* bestaat alleen als [MCP-koppeling toestaan](settings://aiMode)
 
 - **Pauzeren** / **Hervatten** — weigert tijdelijk alle wijzigingen door de MCP-client; lezen blijft toegestaan en de bridge blijft actief. De knop licht rood op zolang het gepauzeerd is.
 - **Alleen lezen** — weigert alle wijzigende tools zolang dit aan staat.
-- **Auto-backup: aan** / **Auto-backup: uit** — maakt vóór de eerste MCP-wijziging per document automatisch een IFC-backup. Standaard: aan.
+- **Auto-backup: aan** / **Auto-backup: uit** — maakt vóór de eerste MCP-wijziging per document automatisch een backup in IFC of IFCX. Standaard: aan.
 - **Nu backup maken** — schrijft meteen een backup en meldt de bestandsnaam. Alleen in de desktop-app.
 - **Backup-map openen** — opent de map met de backups. Alleen in de desktop-app.
 

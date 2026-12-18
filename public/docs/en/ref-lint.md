@@ -257,7 +257,7 @@ The *MCP* tab only exists when [Allow MCP connection](settings://aiMode) is on (
 
 - **Pause** / **Resume** — temporarily refuses all changes by the MCP client; reading stays allowed and the bridge stays live. The button lights up red while paused.
 - **Read-only** — refuses all mutating tools while this is on.
-- **Auto-backup: on** / **Auto-backup: off** — automatically writes an IFC backup before the first MCP change per document. Default: on.
+- **Auto-backup: on** / **Auto-backup: off** — automatically writes a backup in IFC or IFCX before the first MCP change per document. Default: on.
 - **Back up now** — writes a backup straight away and reports the file name. Desktop app only.
 - **Open backup folder** — opens the folder with the backups. Desktop app only.
 

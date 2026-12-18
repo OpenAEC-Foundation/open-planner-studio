@@ -32,7 +32,10 @@ const isSharedAttribute = (name: string) => name.startsWith(PLANNING_NAMESPACE);
 
 function invalidAttributesIn(document: IfcxDocument, objectAt: () => Map<string, string>): IfcxWriteRefusedError | undefined {
   const paths = new Set<string>();
-  for (const entry of document.data) paths.add(entry.path);
+  for (const entry of document.data) {
+    if (!entry.path || paths.has(entry.path)) return refused([`Leeg of dubbel IFCX-pad: ${entry.path}`], ['path'], { path: entry.path });
+    paths.add(entry.path);
+  }
   const problemIn = (entry: IfcxEntry, shared: boolean): IfcxWriteRefusedError | undefined => {
     const attributes: Readonly<Record<string, unknown>> = entry.attributes;
     for (const name of Object.keys(attributes)) {

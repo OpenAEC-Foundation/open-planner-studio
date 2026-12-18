@@ -21,7 +21,7 @@ Denk goed na voordat je er een installeert. Een extensie is programmacode die dr
 
 Na de installatie is de extensie meteen ingeschakeld. Op de kaart in *Bladeren* staat nu *Geïnstalleerd*. Wat de extensie toevoegt, zie je in de app zelf: een nieuwe knop in het lint, of een importformaat in *Bestand › Importeren*. Sommige extensies tonen ook een melding. Die herken je aan het voorvoegsel *Extensie* met de naam van de extensie.
 
-**Tutorials.** De tutorials zijn een extensie. Zie je in *Help* onder *Tutorials* de knop *Tutorials installeren*, dan opent die *Bestand › Extensies* op *Bladeren*. Ook de vraag na de eerste rondleiding installeert deze extensie. Beide routes tonen dezelfde toestemmingsvraag; je kunt hem weigeren. Staan de tutorials al op je computer, dan installeert de vraag ze niet opnieuw: een andere versie wordt nooit over jouw versie heen gezet. Alleen als de catalogus een nieuwere versie heeft en jouw versie niet start, werkt de vraag ze bij zoals hieronder bij *Een extensie bijwerken*.
+**Tutorials.** De tutorials zijn een extensie. Zie je in *Help* onder *Tutorials* de knop *Tutorials installeren*, dan opent die *Bestand › Extensies* op *Bladeren*. Ook de vraag na de eerste rondleiding installeert deze extensie. Beide routes tonen dezelfde toestemmingsvraag; je kunt hem weigeren. De app controleert daarna bij het opstarten op updates zoals beschreven onder *Een extensie bijwerken*.
 
 ### Een extensie uit een bestand installeren
 
@@ -39,7 +39,11 @@ Aanvullende technische details staan in de debug-terminal. Zet die aan met *Inst
 
 ### Een extensie bijwerken
 
-Een extensie uit de catalogus krijgt nieuwe versies. De app vergelijkt de versie die jij hebt met die in de catalogus. De app haalt de catalogus op als je *Bestand › Extensies* opent terwijl er een extensie geïnstalleerd is, en als je het tabblad *Bladeren* kiest; daarna hoogstens eens per half uur. Bij het opstarten zoekt de app niet naar updates, en hij installeert nooit iets zonder jouw klik.
+Bij het opstarten controleert de app op de achtergrond of er updates zijn voor geïnstalleerde extensies. Officiële catalogusextensies zoals Tutorials worden automatisch bijgewerkt als de versie geschikt is voor de app en de download overeenkomt met de checksum in de catalogus. Voor extra permissies vraagt de app eerst toestemming. Een lopende tutorial wordt niet onderbroken. De app probeert het bij de volgende start opnieuw.
+
+Extensies die je zelf via ZIP of JS installeert, worden niet automatisch bijgewerkt. Oudere appversies bewaarden de herkomst niet. Bij die installaties herkent de app de officiële pakketten aan hun inhoud. Een ongewijzigde kopie van zo’n pakket krijgt dus ook updates.
+
+Je kunt ook zelf een update starten, bijvoorbeeld als de catalogus geen checksum vermeldt.
 
 1. Kies *Bestand › Extensies*. Is er een nieuwere versie, dan staat op het tabblad *Geïnstalleerd* een getal: het aantal extensies dat je kunt bijwerken.
 2. Op de kaart van de extensie staat *Versie 1.2.2 is beschikbaar* met de knop *Bijwerken*. Dezelfde knop staat op de kaart in *Bladeren*, met daaronder *Geïnstalleerd: v1.2.1*.
