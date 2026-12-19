@@ -77,7 +77,7 @@ import { entityValue, losesItsPlace } from './stepValue';
 import { freeStepIdGap, freshIds, freshRange, outsideFreshRange, type StepIdRange } from './freshStepIds';
 import { pushAll } from '@/utils/pushAll';
 import { MergeNeedsPhase2Error } from './mergeErrors';
-import { emptyOwnPsets, holdsOnlyEmptyValues, type EmptyOwnPset } from './emptyOwnValues';
+import { emptyOwnPsets, holdsOnlyEmptyValues, isEmptyOwnValue, type EmptyOwnPset } from './emptyOwnValues';
 export { MergeNeedsPhase2Error };
 import type { DayMeasureDurationKey } from '../dayMeasureIo';
 import { planningCanon, planningDifference, sameWrittenPlanning } from './planningCanon';
@@ -923,9 +923,28 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
         + ' aan andere objecten; de pset kan er niet uit zonder een koppeling van een ander te verliezen');
     }
     for (const [from, away] of release.leave) leave(from, away);
-    for (const set of releasedPinned.keys()) {
+    const removedTaskSets = new Map<number, number>();
+    const extraPsets = new Map<string, { owner: number; pset: number; rel: number; members: number[] }>();
+    for (const [set, owner] of releasedPinned) {
       const id = sid(set), pinned = ids.pinnedPsets.get(id)!;
-      if (!release.carried.has(set) || release.unsplittable.has(set)) continue;
+      if (release.unsplittable.has(set)) continue;
+      if (!release.carried.has(set)) {
+        if (!pinned.ownRel || index.type(owner) !== 'IFCTASK') continue;
+        const rel = ownRelationOf(index, set, owner, isP);
+        if (rel < 0) continue;
+        if (rule.gone.has(pinned.owner)) {
+          removedTaskSets.set(set, rel);
+          continue;
+        }
+        if (written.idMap.has(pinned.psetKey)) continue;
+        const name = index.name(set) ?? '';
+        const cleared = clearedTaskProperty(index, name, pinned);
+        if (!cleared || byId.has(cleared.id)) continue;
+        lines.push(cleared);
+        byId.set(cleared.id, cleared);
+        extraPsets.set(`${pinned.owner}|${name}`, { owner: pinned.owner, pset: set, rel, members: [cleared.id] });
+        continue;
+      }
       const tokens = index.argTokens(set);
       const memberTokens = pinned.members.map(m => {
         const c = index.chunkOf(String(m));
@@ -1216,7 +1235,6 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     const foreignMember = new Set(cls.foreignMembers);
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
     const ownPsetsOf = indexOwnPsets(lines, byId);
-    const extraPsets = new Map<string, { owner: number; pset: number; rel: number; members: number[] }>();
     const combineMembers = (previous: number[], members: number[], set: number) => {
       const merged = [...new Set([...previous, ...members])];
       const names = new Set<string>();
@@ -1290,7 +1308,6 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       return (setName === PSET.CustomFields || setName === PSET.ActivityCodes) && isOwnPsetMember(index, outStructure, setName, m);
     };
     const readAsOwnMembers = new Set<number>();
-    const removedTaskSets = new Map<number, number>();
     const attached = new Map<OwnLine, { parent: number; at: number; members: number[] }>();
     const attach = (line: OwnLine, parent: number, at: number, m: number) => {
       const entry = attached.get(line);
@@ -1309,13 +1326,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
           const line = carried ? ownPsetsOf.get(`${ids.pinnedPsets.get(sid(parent))!.owner}|${name}`)?.pset : byId.get(sid(parent));
           if (!line || line.drop) {
             const owner = releasedPinned.get(parent) ?? -1;
-            if (owner >= 0 && rule.gone.has(sid(owner))) {
-              if (carried) continue;
-              if (!release.carried.has(parent) && index.type(owner) === 'IFCTASK') {
-                const rel = ownRelationOf(index, parent, owner, isP);
-                if (rel >= 0) { removedTaskSets.set(parent, rel); continue; }
-              }
-            }
+            if (removedTaskSets.has(parent) || (carried && owner >= 0 && rule.gone.has(sid(owner)))) continue;
             if (owner >= 0 && retainedBinding(index, m, name, owner, releasedPinned)) continue;
             const ownerLine = owner >= 0 ? byId.get(sid(owner)) : undefined;
             if (owner < 0 || rule.gone.has(sid(owner)) || (isP(owner) && (!ownerLine || ownerLine.drop))) {
@@ -1425,9 +1436,10 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       const start = lines.length;
       for (const extra of extraPsets.values()) {
         const text = (chunk: number, arg: number) => ifcStr(stepText(index.argTokens(chunk)?.[arg]));
-        const psetId = nextId();
-        const guid = byId.has(sid(extra.pset)) || !isP(extra.pset)
-          ? ifcStr(ifcGuid128(`pset:${index.decodedGlobalId(extra.pset)}:${extra.owner}`)) : text(extra.pset, 0);
+        const original = sid(extra.pset);
+        const reuse = isP(extra.pset) && !byId.has(original);
+        const psetId = reuse && ids.pinnedPsets.get(original)?.owner === extra.owner ? original : nextId();
+        const guid = reuse ? text(extra.pset, 0) : ifcStr(ifcGuid128(`pset:${index.decodedGlobalId(extra.pset)}:${extra.owner}`));
         lines.push(parseLine(`#${psetId}=IFCPROPERTYSET(${guid},#${ownerHistory},${text(extra.pset, 2)},`
           + `${text(extra.pset, 3)},${formatRefs(extra.members)});`));
         const relGuid = extra.rel >= 0 ? text(extra.rel, 0) : ifcStr(ifcGuid128(`rel:${guid}:${extra.owner}`));
@@ -2105,7 +2117,8 @@ async function checkedBytes(bytes: Uint8Array, input: WriteIFCInput, source: Ifc
   try {
     const planning = { stepIds: source.stepIds, before: opened, after: bytes === source.bytes ? opened : input,
       ...(source.opened ? {} : { byRank: true as const }) };
-    actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning, restoredPsets: own?.restoredPsets });
+    const taskRestoration = source.detached && own && { pieces: source.detached.pieces, before: source.stepIds, after: own.stepIds };
+    actual = validateMergeOutput(index, cls, source.bytes, bytes, { changes, planning, restoredPsets: own?.restoredPsets, taskRestoration });
     if (actual.problems.length) throw new MergeNeedsPhase2Error(actual.problems.map(detail => ({ kind: 'uitvoer-controle', detail })));
     const bindings = assignmentBindingProblems(index, cls, actual.index, planning);
     if (bindings.length) throw new MergeNeedsPhase2Error(bindings.map(detail => ({ kind: 'toewijzing-verschoven', detail })));
@@ -2578,6 +2591,16 @@ function retainedBinding(index: StepIndex, member: number, name: string, owner: 
     if (index.name(set) === name && psetOwners(index, set).includes(owner)) return true;
   }
   return false;
+}
+
+function clearedTaskProperty(index: StepIndex, name: string, pinned: PinnedPset): OwnLine | undefined {
+  if (pinned.members.length !== 1) return;
+  const [id] = pinned.members, prop = index.chunkOf(String(id));
+  if (index.type(prop) !== 'IFCPROPERTYSINGLEVALUE') return;
+  const args = [...(index.argTokens(prop) ?? [])];
+  if (args.length !== 4) return;
+  args[2] = '$';
+  if (isEmptyOwnValue(name, index.name(prop) ?? '', args)) return parseLine(`#${id}=IFCPROPERTYSINGLEVALUE(${args.join(',')});`);
 }
 
 function ownRelationOf(index: StepIndex, pset: number, owner: number, isP: (chunk: number) => boolean): number {

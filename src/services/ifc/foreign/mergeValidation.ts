@@ -6,6 +6,7 @@ import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP } from '../ifcPsets';
 import { isKnownRootType, stepCommentStar, type StepIndex } from './stepScanner';
 import { scanForeignStep } from './oldOwnHeader';
 import type { ForeignChange, RestoredForeignPiece } from './changeList';
+import type { Detached } from './detachedTypes';
 import { entityValue, losesItsPlace, placeTriggers, serializeStepValue, withoutRemovedMembers } from './stepValue';
 
 export function psetOwners(index: StepIndex, pset: number, returned?: ReadonlyMap<string, Uint8Array>): number[] {
@@ -310,19 +311,25 @@ function valueWithHistory(source: StepIndex, chunk: number, history: string) {
   return entityValue(swapped, 0, swapped.length);
 }
 
-function restoredTaskOwners(source: StepIndex, index: StepIndex, restored: ReadonlyMap<number, Uint8Array>): Map<number, Set<string>> {
+interface TaskRestoration {
+  readonly pieces: Detached['pieces'];
+  readonly before: Readonly<Record<string, number>>;
+  readonly after: Readonly<Record<string, number>>;
+}
+
+function restoredTaskOwners(source: StepIndex, restored: ReadonlyMap<number, Uint8Array>, tasks?: TaskRestoration): Map<number, Set<string>> {
   const owners = new Map<number, Set<string>>();
-  for (const rel of restored.keys()) {
-    if (source.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
-    const out = index.chunkOf(source.id(rel)), set = source.refAt(rel, 5);
-    if (out < 0 || set < 0 || index.type(out) !== source.type(rel)) continue;
-    const target = index.refAt(out, 5);
-    if (target < 0 || index.id(target) !== source.id(set)) continue;
-    for (const task of index.refsAt(out, 4)) {
-      if (task < 0 || index.type(task) !== 'IFCTASK' || source.chunkOf(index.id(task)) >= 0) continue;
+  if (!tasks || !restored.size) return owners;
+  for (const [key, piece] of tasks.pieces) {
+    const rel = source.chunkOf(String(piece.at ?? key));
+    if (!restored.has(rel) || source.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+    const set = source.refAt(rel, 5);
+    if (set < 0 || source.type(set) !== 'IFCPROPERTYSET') continue;
+    for (const seed of piece.objects.values()) {
+      if (!seed.startsWith('task:') || tasks.before[seed] !== undefined || tasks.after[seed] === undefined) continue;
       let ids = owners.get(set);
       if (!ids) owners.set(set, ids = new Set());
-      ids.add(index.id(task));
+      ids.add(String(tasks.after[seed]));
     }
   }
   return owners;
@@ -738,7 +745,7 @@ export function releasedPinnedSets(source: StepIndex, sourceClasses: Classificat
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange;
-    restoredPsets?: ReadonlySet<number> } = {}): { index: StepIndex; classification: Classification; problems: string[];
+    restoredPsets?: ReadonlySet<number>; taskRestoration?: TaskRestoration } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
@@ -815,7 +822,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       if (member >= 0 && !isOwnPsetMember(source, structure, source.name(set) ?? '', member)) members.add(member);
     }
   }
-  const returningOwners = restoredTaskOwners(source, index, restored);
+  const returningOwners = restoredTaskOwners(source, restored, options.taskRestoration);
   for (const member of members) {
     if (listed.get(member)?.kind === 'vervallen') continue;
     const id = source.id(member), expected = bindings(source, id, added), shown = bindings(index, id, added);
