@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import { Icon, type IconId } from '@/components/icons';
 import { useAppStore } from '@/state/appStore';
 import { isTauri } from '@/utils/platform';
-import { startMcpServer, stopMcpServer } from '@/services/mcp/server';
 import { RibbonButton } from '@/components/layout/Ribbon/ribbonPrimitives';
 import { useRibbonDensity } from '@/components/layout/Ribbon/ribbonDensity';
 import type { McpServerStatus } from '@/services/mcp/contracts';
@@ -45,8 +44,7 @@ export function AiServerGroup() {
 
   const onToggle = () => {
     if (!tauri) return;
-    if (running) void stopMcpServer();
-    else void startMcpServer();
+    void import('@/services/mcp/server').then(server => running ? server.stopMcpServer() : server.startMcpServer());
   };
 
   const toggleButton = (

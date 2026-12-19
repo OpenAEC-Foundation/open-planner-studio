@@ -5,8 +5,7 @@ import { saveShowHistogram } from '@/utils/settingsStore';
 import { ZOOM_STEP } from '@/utils/ganttViewport';
 import i18n from '@/i18n/config';
 import { canRedo, canUndo } from '@/state/sessionHistory';
-import { isTaskListInView } from '@/state/ganttVisibility';
-import { selectionInView } from '@/state/relationActions';
+import { hasEditableSelection } from '@/state/relationActions';
 
 export interface Command {
   id: string;
@@ -15,8 +14,6 @@ export interface Command {
 }
 
 const hasSelection = (s: AppState): boolean => s.selectedTaskIds.length > 0;
-
-export const hasEditableSelection = (s: AppState): boolean => hasSelection(s) && isTaskListInView(s.ui) && selectionInView(s);
 
 export const COMMANDS = {
   undo: {

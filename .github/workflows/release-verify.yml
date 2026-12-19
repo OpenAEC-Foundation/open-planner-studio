@@ -3,7 +3,6 @@ name: Verify Release
 # Controleert de assets van een gepubliceerde release op schone GitHub-runners
 # (issue #429): updater-handtekeningen, digests, installeren, starten en de
 # platformhandtekeningen (Authenticode, Developer ID/notarisatie).
-# Uitleg en uitkomsten: docs/release-verificatie.md.
 #
 # Triggers:
 # - release: published — alleen als iemand een release met de hand publiceert.

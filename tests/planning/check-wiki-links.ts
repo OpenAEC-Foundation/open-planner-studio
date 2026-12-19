@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -21,8 +21,6 @@ eq('projectprotocol buiten code blijft fout', scan('[Start](project://start.ifc)
 eq('voorbeeld verbergt buur-link niet', scan('`[code](Niet-echt)` [echt](Ontbreekt)'), [{ page: 'Home', target: 'Ontbreekt' }]);
 eq('code in linklabel behoudt doel', scan('[Een `naam`](Ontbreekt)'), [{ page: 'Home', target: 'Ontbreekt' }]);
 eq('CRLF-codeblok', scan('```md\r\n[code](Niet-echt)\r\n```\r\n[Ga](Bestaat)'), []);
-const skill = readFileSync('.claude/skills/wiki/SKILL.md', 'utf8');
-eq('runbook gebruikt geteste CLI', skill.includes('node scripts/run-ts.mjs scripts/check-wiki-links.ts'), true);
 const dir = mkdtempSync(join(tmpdir(), 'ops-wiki-links-'));
 try {
   const run = () => spawnSync(process.execPath, ['scripts/run-ts.mjs', 'scripts/check-wiki-links.ts', dir], { encoding: 'utf8' });

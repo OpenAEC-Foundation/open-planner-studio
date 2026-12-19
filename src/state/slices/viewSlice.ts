@@ -12,7 +12,7 @@ import type {
 } from './types';
 import { dropBrokenLayouts, liveSessionLayouts, switchLayoutOff, switchLayoutOn } from '@/engine/view/layoutPresets';
 import { currentLayoutParts, currentOverlays, overlaysToUi } from '../layoutView';
-import type { LayoutOverlays } from '@/types/view';
+import type { FitRequest, LayoutOverlays } from '@/types/view';
 import { persistOverlays } from '../overlaySettings';
 import { taskGridSurfaceForRibbonTab } from '@/engine/taskGrid/preferences';
 import {
@@ -46,7 +46,7 @@ export interface ViewSlice {
   setTimeScale: (scale: TimeScale) => void;
   setScroll: (x: number, y: number) => void;
   setViewStartDate: (date: string) => void;
-  requestFitToProject: () => void;
+  requestFitToProject: (request: FitRequest) => void;
   clearPendingFit: () => void;
   focusOnTask: (taskId: string, opts?: { preserveZoom?: boolean }) => void;
   clearPendingFocusTask: () => void;
@@ -163,14 +163,17 @@ export const createViewSlice = (runtime: StoreRuntime): AppSlice<ViewSlice> => (
       s.view.viewStartDate = date;
     }),
 
-  requestFitToProject: () =>
+  requestFitToProject: (request) =>
     set((s) => {
       s.view.pendingFit = true;
+      if (request === 'explicit') s.view.pendingFitExplicit = true;
+      else delete s.view.pendingFitExplicit;
     }),
 
   clearPendingFit: () =>
     set((s) => {
       s.view.pendingFit = false;
+      delete s.view.pendingFitExplicit;
     }),
 
   focusOnTask: (taskId, opts) => {

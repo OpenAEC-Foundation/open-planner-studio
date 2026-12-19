@@ -54,6 +54,12 @@ export interface IfcTextReading {
   readonly boundary?: true;
 }
 
+export interface IfcWorkingExceptionRepair {
+  readonly calendarId: string;
+  readonly calendar: string;
+  readonly exceptions: readonly string[];
+}
+
 export interface XerTableReportMetadata {
   encoding: XerSourceEncoding;
   endMarkerSeen: boolean;
@@ -249,7 +255,6 @@ export interface ImportLabels {
    * `i18n/importLabels.ts`.
    */
   unassignedResource?: string;
-  /** Uitleg bij tijdelijk geweigerde IFC-bouwmodellen (knownbug 110). */
   ifcBuildingModelUnsupported?: string;
   ifcAmbiguousTextBoundaries?: string;
 }
@@ -351,15 +356,8 @@ export interface ImportResult {
    *  een ander formaat) krijgen `ifcGuid128`.
    *  Audit 2026-09-26. */
   ifcGlobalIds?: Readonly<Record<string, string>>;
-  /** Per baselinerij zonder levende taak (de rij houdt haar oude id, een "weesrij"): de GlobalId die `readIFC` ervoor
-   *  aannam, gesleuteld op die id. Precies de waarde waarmee `extractBaselines` de rij probeerde te koppelen. Alleen de
-   *  merge-route leest dit (PR 12e van #804, was knownbug 1702): zo houdt een weesrij bij een merge-opslag de GlobalId
-   *  van de bron, zonder tweede afleiding. Bewust geen documentveld: `payloadFromImport` neemt het niet over, en het gaat
-   *  dus niet naar het document, undo, herstel of de gewone writer. */
   baselineOrphanGuids?: Readonly<Record<string, string>>;
   baselineRawOrphanTaskGuids?: Readonly<Record<string, unknown>>;
-  /** De kalenders die in het geopende IFC `LiteralTimes = .T.` hadden (`OPS_Calendar`, alleen `readIFC`). Knownbug 1026;
-   *  het waarom en de afwijking van T17 staan bij `DocumentPayload.ifcLiteralCalendarIds`. */
   ifcLiteralCalendarIds?: string[];
   /** De OORSPRONKELIJKE bron van de vastlegging in een
    *  EIGEN IFC — alleen gevuld door `readIFC` uit `OPS_ImportProvenance.SourceFormat`. Een eigen IFC
@@ -389,6 +387,7 @@ export interface ImportResult {
   ifcLegacySchemaLoss?: true;
   ifcUnreadableJson?: readonly UnreadableOpsJson[];
   ifcTextReadings?: readonly IfcTextReading[];
+  ifcWorkingExceptionRepairs?: readonly IfcWorkingExceptionRepair[];
   /** Alleen `readIFC` op een herstel-IFC of MCP-backup (#804 fase 1a, fixronde 1 en 3): de pset
    *  `OPS_RecoveryForeignSource`, de vingerafdruk van een bron met een vreemd deel (in een backup met het doel). Alleen
    *  crashherstel en de MCP-backup schrijven hem; een gewone opslag of export niet. Nooit schrijfinvoer. */
@@ -506,6 +505,7 @@ export interface MsProjectImportReport {
   hyperlinks: number;
   /** Taken met vaste kosten ≠ 0. */
   fixedCosts: number;
+  budgetCosts?: number;
   /** Resources met een tarief dat niet is overgenomen. MSPDI: overwerktarief, kosten per gebruik,
    *  tarieftabel B–E of een tariefwijziging in tabel A (het standaardtarief komt mee); `.mpp`: elk
    *  tarief ≠ 0 (de lezer leest geen tarieven). */

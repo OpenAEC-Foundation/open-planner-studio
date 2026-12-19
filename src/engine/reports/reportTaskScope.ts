@@ -1,6 +1,6 @@
 import type { Task } from '@/types/task';
 import type { FilterNode } from '@/types/view';
-import { evaluate, type ViewContext } from '@/engine/view/filterEval';
+import { matchesLeaf, type ViewContext } from '@/engine/view/filterEval';
 import { leavesWithAncestors } from '@/engine/view/visibleRows';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import type { ReportContext } from './reportCommon';
@@ -15,7 +15,7 @@ export interface ScopedCountOptions {
 
 export function narrowReportContext<C extends ReportContext>(ctx: C, filter: FilterNode | null, viewCtx: ViewContext): C {
   if (!filter) return ctx;
-  const selected = leavesWithAncestors(ctx.tasks, leaf => evaluate(filter, leaf, viewCtx));
+  const selected = leavesWithAncestors(ctx.tasks, matchesLeaf(ctx.tasks, filter, viewCtx));
   return { ...ctx, tasks: ctx.tasks.filter(t => selected.has(t.id)), scope: { projectTasks: ctx.tasks } };
 }
 

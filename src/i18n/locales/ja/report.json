@@ -1,11 +1,6 @@
 {
   "title": "レポート",
   "summary": "概要",
-  "tasks": "タスク：",
-  "leafTasks": "末端タスク：",
-  "critical": "クリティカル：",
-  "relations": "関係：",
-  "settings": "設定",
   "paper": "用紙：",
   "orientation": "概要：",
   "landscape": "横向き",
@@ -15,22 +10,12 @@
   "showDependencies": "依存関係",
   "showWeekends": "週末",
   "showLegend": "凡例",
-  "showTaskNames": "バー上のタスク名",
-  "showCompletion": "進捗を表示",
-  "truncateTaskNames": "タスク名を省略する",
   "taskNameColumnWidthHint": "名前列は最も長いタスク名に合わせて調整されます",
   "showBaselineOverlay": "ベースライン オーバーレイを表示",
-  "autoFit": "用紙に自動調整",
-  "zoom": "ズーム：",
   "repeatHeader": "各ページにヘッダーを繰り返す",
   "repeatFooter": "各ページにフッターを繰り返す",
   "reportFontFamilyLabel": "フォント：",
   "timelineColumns_other": "{{count}} ページ",
-  "company": "会社：",
-  "companyPlaceholder": "会社名",
-  "author": "作成者：",
-  "print": "印刷...",
-  "exportPDF": "PDF エクスポート",
   "fileSuffix": {
     "gantt": "スケジュール",
     "resourceGantt": "リソース図",
@@ -60,11 +45,11 @@
     "float": "フロート",
     "completion": "完了",
     "relationStyle": "駆動 / 非駆動",
-    "categoriesMore_other": "… 他{{count}}カテゴリ"
+    "categoriesMore_other": "… 他{{count}}カテゴリ",
+    "wbsLevel": "WBS レベル {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "単位/日",
     "curve": "カーブ",
     "taskName": "タスク名",
     "start": "開始",
@@ -89,6 +74,7 @@
   },
   "variance": {
     "title": "差異レポート",
+    "withBaseline": "差異レポート — {{name}}",
     "baselineStart": "ベースライン開始",
     "baselineFinish": "ベースライン終了",
     "currentStart": "現在の開始",
@@ -102,7 +88,7 @@
     "status_new": "新規",
     "status_dropped": "削除",
     "noBaseline": "アクティブなベースラインがありません — ベースラインを保存するか、いずれかをアクティブに設定してください。",
-    "projectEndDelta": "プロジェクト終了：{{delta}} 稼働日",
+    "projectEndDelta_other": "プロジェクト終了日：{{delta}} 稼働日",
     "total": "タスク",
     "lateCount": "遅延",
     "earlyCount": "前倒し"
@@ -138,15 +124,14 @@
   "statusLine_statusDate": "ステータス日付線",
   "statusLine_progress": "進捗線",
   "statusLineHint": "先にステータス日付を設定してください",
-  "followView": "ビューに追従（フィルター・グループ化・並べ替え）",
   "statusDateLabel": "ステータス日付",
   "progressDateLabel": "進捗日",
   "resourceGantt": {
     "pageBreakPerResource": "リソースごとに改ページ",
     "includeUnassigned": "リソース未割当のタスクを含める",
     "groupByType": "リソースの種類でグループ化",
-    "showAssignmentColumns": "単位/日とカーブを表示",
-    "columnsDropped": "「単位/日」と「カーブ」の列は省略されました：表がタイムラインに残す幅が足りません。より大きい用紙か横向き、小さい文字サイズ、または幅の狭い表にすると余裕ができます。",
+    "showAssignmentColumns": "「{{units}}」と「{{curve}}」の列を表示",
+    "columnsDropped": "「{{units}}」と「{{curve}}」の列は省略されました：表がタイムラインに残す幅が足りません。より大きい用紙か横向き、小さい文字サイズ、または幅の狭い表にすると余裕ができます。",
     "emptyPeriod": "カスタム期間にタスクがありません — 別の日付を選ぶか、「カスタム期間」をオフにしてください。",
     "outsidePeriod": "期間外：",
     "empty": "リソースの割当がありません — まずタスクにリソースを割り当ててください。",
@@ -378,7 +363,6 @@
     "resourceAssignments": {
       "title": "リソース割当",
       "resource": "リソース",
-      "units": "単位/日",
       "resources": "リソース",
       "assignments": "割当",
       "unassigned": "リソース未割当のタスク",
@@ -398,7 +382,10 @@
       "elements": "WBS 要素",
       "activitiesLabel": "アクティビティ",
       "levelSubtitle": "レベル {{level}} まで",
-      "empty": "WBS 要素はありません。"
+      "empty": "WBS 要素はありません。",
+      "plannedCost": "計画されたコスト",
+      "incompleteCost": "* 単価または金額がありません。既知のコストのみが合計されています。",
+      "unavailableHours": "† 割り当て時間を計算できませんでした。既知のコストのみが合計されています。"
     },
     "progressCurve": {
       "title": "進捗曲線",
@@ -615,14 +602,28 @@
       "gridPages_other": "{{count}} ページ：横に {{cols}}、縦に {{rows}}"
     },
     "headerFooter": {
-      "company": "ヘッダーの会社名",
-      "companyHint": "このレポートにのみ適用されます。プロジェクトのデータは変わりません。",
+      "company": "会社",
       "author": "作成者（プロジェクトから）",
       "repeat": "各ページに表示",
       "summaryEvery": "ヘッダーとフッターを各ページに表示",
       "summaryHeaderOnly": "ヘッダーは各ページに、フッターは1回表示",
       "summaryFooterOnly": "フッターは各ページに、ヘッダーは1回表示",
-      "summaryOnce": "ヘッダーとフッターを1回表示"
+      "summaryOnce": "ヘッダーとフッターを1回表示",
+      "contact": "連絡先情報",
+      "logo": "ロゴ",
+      "logoPosition": "ロゴの位置",
+      "logoPositions": {
+        "left": "左",
+        "right": "右"
+      },
+      "logoSize": "ロゴのサイズ",
+      "logoSizes": {
+        "small": "小",
+        "medium": "中",
+        "large": "大"
+      },
+      "houseStyleHint": "会社名、ロゴ、連絡先情報はプロジェクトから取得されます。",
+      "editHouseStyle": "ハウススタイルを編集"
     },
     "export": {
       "button": "PDF を書き出す",

@@ -50,7 +50,7 @@ interface RowValue {
 const COST_CURVE: IfcxValue = objectOf({
   from: { value: TEXT },
   points: { value: arrayOf(REAL) },
-});
+}, { name: 'een kostencurve: from als YYYY-MM-DDTHH:MM en een niet-lege lijst punten in paren, de eerste getallen oplopend', accepts: isBaselineCostCurve });
 
 const ROW_MEMBERS: Record<string, IfcxMember> = {
   task: { value: REFERENCE, optional: true },
@@ -90,7 +90,7 @@ function rowIn(value: RowValue): BaselineTask {
     ...(value.sourceTaskCode !== undefined ? { sourceTaskCode: value.sourceTaskCode } : {}),
     start: value.start, finish: value.finish, duration: value.duration, isMilestone: value.isMilestone === true,
     ...(value.milestoneKind !== undefined ? { milestoneKind: value.milestoneKind } : {}),
-    ...(isBaselineCostCurve(value.costCurve) ? { costCurve: value.costCurve } : {}),
+    ...(value.costCurve !== undefined ? { costCurve: value.costCurve } : {}),
   };
 }
 

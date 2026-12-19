@@ -1,3 +1,4 @@
+import { OTHER_CATEGORY, customTaskTypeOptions, customTaskTypeValue, distinguishTaskCategories, type CustomTaskType } from '@/types/taskType';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Resource } from '@/types/resource';
 import type { TaskStatus } from '@/types/task';
@@ -10,6 +11,8 @@ export interface FieldCatalogCtx {
   customFieldDefs: CustomFieldDef[];
   resources: Resource[];
   builtinLabels: Record<BuiltinFieldKey, string>;
+  customTaskTypes?: readonly CustomTaskType[];
+  projectCategoryLabel?: string;
   taskTypeLabels: Record<string, string>;
   taskStatusLabels: Record<TaskStatus, string>;
   resourceLabel: string;
@@ -48,12 +51,33 @@ export function filterFieldList(ctx: FieldCatalogCtx): FieldRef[] {
   ];
 }
 
+function categoryOperands(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter(item => typeof item === 'string') : typeof value === 'string' ? [value] : [];
+}
+
+function missingCategories(value: unknown, ctx: FieldCatalogCtx): string[] {
+  const known = new Set(ctx.customTaskTypes?.map(type => customTaskTypeValue(type.id)));
+  return categoryOperands(value).filter(id => id.startsWith('custom:') && !known.has(id));
+}
+
+export function missingFilterCategories(filter: FilterNode | null | undefined, ctx: FieldCatalogCtx): string[] {
+  const ids = new Set<string>();
+  const visit = (node: FilterNode) => {
+    if (node.kind === 'group') { node.children.forEach(visit); return; }
+    if (node.field.src !== 'builtin' || node.field.key !== 'taskType') return;
+    for (const value of missingCategories(node.value, ctx)) ids.add(value.slice('custom:'.length));
+  };
+  if (filter) visit(filter);
+  return [...ids];
+}
+
 export function missingFilterFields(filter: FilterNode | null | undefined, ctx: FieldCatalogCtx): FieldRef[] {
   const known = [...filterFieldList(ctx), ...sortFieldList(ctx)];
   const missing: FieldRef[] = [];
   const visit = (node: FilterNode) => {
     if (node.kind === 'group') { node.children.forEach(visit); return; }
-    if (known.some(field => fieldsEqual(field, node.field)) || missing.some(field => fieldsEqual(field, node.field))) return;
+    if (missing.some(field => fieldsEqual(field, node.field))) return;
+    if (known.some(field => fieldsEqual(field, node.field))) return;
     missing.push(node.field);
   };
   if (filter) visit(filter);
@@ -147,7 +171,7 @@ export function operatorsForKind(kind: FieldKind): FilterOperator[] {
 }
 
 export function selectOptions(
-  field: FieldRef, ctx: FieldCatalogCtx,
+  field: FieldRef, ctx: FieldCatalogCtx, selected?: unknown,
 ): { value: string; label: string }[] {
   if (field.src === 'activityCode') {
     const type = ctx.activityCodeTypes.find(t => t.id === field.typeId);
@@ -155,7 +179,17 @@ export function selectOptions(
     return type.values.map(v => ({ value: v.id, label: v.description ? `${v.code} — ${v.description}` : v.code }));
   }
   if (field.src === 'builtin' && field.key === 'taskType') {
-    return Object.entries(ctx.taskTypeLabels).map(([value, label]) => ({ value, label }));
+    const options = Object.entries(ctx.taskTypeLabels).map(([value, label]) => ({
+      value: value === 'USERDEFINED' ? OTHER_CATEGORY : value, label,
+    }));
+    if (categoryOperands(selected).includes('USERDEFINED')) {
+      options.push({ value: 'USERDEFINED', label: `${ctx.taskTypeLabels.USERDEFINED} + ${ctx.projectCategoryLabel ?? 'USERDEFINED'}` });
+    }
+    return distinguishTaskCategories([
+      ...options,
+      ...customTaskTypeOptions(ctx.customTaskTypes ?? []),
+      ...missingCategories(selected, ctx).map(value => ({ value, label: `⚠ ${value.slice('custom:'.length)}` })),
+    ]);
   }
   if (field.src === 'builtin' && field.key === 'status') {
     return Object.entries(ctx.taskStatusLabels).map(([value, label]) => ({ value, label }));

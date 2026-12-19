@@ -257,6 +257,7 @@ const NIET_HERSTELD: Partial<Record<keyof DocumentPayload, string>> = {
   activeTaskId: 'idem: weergavestand, geen IFC-data; payloadFromImport start vers',
   view: 'documentContract.ts RecoveryDocInput: view wordt vers opgebouwd',
   collapsedTaskIds: 'documentContract.ts payloadFromImport: "view/collapsedTaskIds vult de aanroeper"; geen IFC-data',
+  autoSaveStart: 'De AutoSave-keuze geldt alleen tijdens de geopende sessie',
   autoSaveToFile: 'documentContract.ts: "Runtime-only: nooit door IFC of recoverymetadata"',
   taskTypesVisible: 'documentContract.ts: "Niet gepersisteerd (bij laden opnieuw afgeleid)"',
   ifcGlobalIds: 'documentContract.ts: "Alleen readIFC vult hem" — een in de app gemaakt document heeft er vóór het eerste inlezen geen',

@@ -6,6 +6,55 @@ version has its own section (no gaps); the newest is at the top. It is deliberat
 running archive of every individual commit: within a version there is a curated description,
 grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentation`).
 
+## v2026.50.1 — 2026-12-14
+
+### Added
+
+- Schedule variants. Click **+** next to the tabs and choose *Create variant*: the copy opens in its own tab with no save location and AutoSave off. To adopt it, choose *Use as main schedule* from the variant's tab. The app first asks for a full backup of the current main schedule, including unsaved edits (a new file on the desktop, a confirmed download in the browser), warns if the main schedule changed since the variant was made, and only then replaces it. The main schedule keeps its baselines and save location, and Ctrl+Z undoes the replacement in one step. In the browser each variant or backup download gets its own code in the file name, and the tab only counts as saved once you confirm that download.
+- Working back from an end date. In *New project* you can leave the start date blank and enter only the end date. *Calculate backwards* in *Project settings* then proposes a start from the end of the working day on the project calendar, checked by scheduling a copy forwards with lag, task calendars and constraints, and shows which tasks drive the finish. *Use this start date* puts that date in the start-date field; *Apply* then sets it and moves the provisional task dates in one undoable step. For an existing schedule, *Check end date* compares the calculated finish with the end date, in working days, and names the task that conflicts. Nothing in the schedule changes, and no resource levelling runs.
+- House style. A default house style in the app settings (new *House style* group): company, address, phone, e-mail, website and a logo. Every new project gets a copy, which then belongs to the project and is saved in the IFC file; the address and contact details are written as the ordinary IFC address of the organisation. The Gantt report shows the logo in the header (position *Left* or *Right*, size *Small*, *Medium* or *Large*) and the contact details in the footer. *Project settings* has *Use the app default* and *Make this the app default*. A logo is limited to 1200 pixels per side and 192 KB and is scaled down when needed.
+- Contract weeks. With *Show contract weeks* in *Project settings*, the Gantt chart and the Gantt print (including the PDF) show contract weeks C1, C2, … below the calendar weeks. C1 is the week of the contract start, which follows the project start by default or can be a fixed date. The choice is saved in IFC and IFCX.
+- WBS levels. *Bar colors* has a new choice, *By WBS level*, with a colour per level of the task tree, on screen and in the report. Layouts and filters have *Up to level* to show only the first levels of the tree. The WBS summary report adds *Planned cost* per work package, from planned hours times hourly rates plus cost-resource amounts, marking missing rates or amounts.
+- Paste rows to create tasks. Ctrl+V on the grey *New task* row turns each copied row, for example from Excel, into a new task, filling the table columns from left to right as they appear on screen. A read-only column such as a calculated one keeps its place: its cell from the spreadsheet is skipped, so leave an empty cell there to keep the next values in line. Rows beyond the last existing task become new tasks too. Pasting is one *Undo* step, and if a cell in an editable column cannot be read the app pastes nothing and says why.
+- Convert the duration unit of a selection. Right-click a selection and choose *Duration unit › Days* or *Hours*, or use *Planning › Scheduling mode › Duration*. A selected phase brings its subtasks; tasks in progress keep their progress and breaks; hammocks and zero-duration milestones are skipped, and a notification counts what was converted.
+- *Turn on AutoSave by default* under *Workspace* in the app settings, for projects you create or open from then on. The third time you turn on AutoSave yourself, the app offers this once. With it on, local IFC files keep the version check: reopening the same local file takes you to its existing tab, and AutoSave stops if the file changed elsewhere.
+- Zoom buttons in the status bar: *Zoom out*, *Zoom in* and *Fit to project*, on every ribbon tab and disabled in views without a Gantt.
+- The *Open projects* overview shows the status date and progress of each open project, including unsaved edits, and distinguishes projects with the same name by file path or tab number. In the occupancy overview you choose a double-booked day to see which tasks in each project use the resource, and click a task to open it in its own project. Occupancy follows edits in your tabs before you save.
+- Self-hosting: every release now also publishes the web app as a Docker image, `ghcr.io/openaec-foundation/open-planner-studio`, for linux/amd64 and linux/arm64.
+
+### Changed
+
+- IFCX is no longer experimental: opening and saving `.ifcx` schedules and choosing IFC or IFCX in desktop *Save As* work without the former *Open and save IFCX* setting.
+- Baseline variance is now measured in working time on the project calendar and shown in work days with one decimal, in the task table, the Variance report and its PDF, and MCP. Three hours later on the same day is +0.4 at 8 hours per day; a finish that moves from Friday 16:00 to Monday 07:00 is 0. The Variance report title and PDF name the active baseline.
+- Report figures: phase and report progress weigh tasks by their exact duration, and *Planned* in the Progress report and the progress curve counts working time within the day on every calendar. *Actual* in the progress curve uses the same measure as *Planned*.
+- With *Duration display* set to *Automatic* (App settings › Formats), a phase whose duration is calculated from its tasks now shows that duration in the project's *Default measure for new tasks* (hours under the P6 and MSP profiles); in profiles where *Duration display* can be changed, an explicit choice still sets the unit, and profiles that count in workdays, such as OPS, always use the project measure. This applies in the *Duration* and *Remaining* columns, the Properties panel, the tooltip and the print: with the day measure, 22 working hours on an 8-hour calendar show as `2.75d`. The app converts with the working time per day of the project calendar, with 24 hours per day for a phase in elapsed time, and with the phase's own calendar for a duration recorded in the file in *Dates as recorded*. Only the display changes; dates, float and the saved file stay the same. Manually scheduled phases and hammocks keep their own unit, and the WBS summary shows phases in work days.
+- Assignment units are called *Units* everywhere, including the PDF export and the *Assign* window, and the *Units* column shrinks to the width its values need before assignment columns are dropped.
+- Several export notices now stay together in one notice, so extra information no longer pushes the loss report and its *Read more* link away.
+- In the Gantt report, company, author and contact details come from the project and are edited in *Project settings*; the separate *Company name in the header* field is gone.
+
+### Fixed
+
+- Manual tasks keep start, duration and finish together: typing or pasting a finish adjusts the duration, and changing the duration or the start moves the finish.
+- A finish pasted in the same row as a start is measured from that pasted start.
+- The date picker stays open when you click its month arrows.
+- The *Progress* percentage in the table uses the decimal separator of your language, when shown, copied and edited.
+- Extending a task and raising its progress in one edit now books the progress on the longer duration for a task with fixed duration and units, a labour resource and no recorded hour distribution.
+- MS Project XML: cost resources and their assignment amounts are kept on import, and project budget amounts that are not imported are listed in the import report.
+- IFC files from an older Open Planner Studio that IfcOpenShell renumbered open with their working exceptions and task order intact, with a message about the repaired exceptions, and can be saved again.
+- After undoing *Conversion to minutes* on an older file, saving writes a file that reopens in the same state.
+- A broken internal reference in a schedule now stops saving with *Missing IFC reference* instead of writing an invalid file. An update is no longer installed if the crash-recovery copy of every open project cannot be made; the update window lists the projects and the reason.
+- The *IFC* tab keeps unapplied edits per project tab and reports when it cannot generate the IFC text.
+- External relations in the browser: *Refresh source* works for a single remembered source file, and a source file that cannot be read no longer leaves an outdated file selected.
+- In the browser, *Save As* or *Export → IFC* to a name ending in `.ifcx` no longer leaves an empty file: the browser has already emptied the chosen file, so the app writes the schedule there as IFC and says so.
+- Experimental *Open IFC with a building model*: work done while the app still checks a file with a building model is kept when the check reads the file again, including edits, *Undo*, *Redo* and F5; only an edit to a part the check read differently blocks saving to that file, with a new message. Saving an original while a copy of it is open in another tab now keeps the copy's building model separately instead of refusing. Several more files with a building model now save.
+
+### Documentation
+
+- New guide *Setting up a house style*.
+- *Working with several projects at once* explains variants, *New project and Project settings* covers working back from the end date, contract weeks and the house style, and *Making and printing a report* and *Report types* describe the new header and footer, *By WBS level* and planned cost.
+- *Adding tasks and milestones*, *Plan a task in hours*, *Turning on AutoSave*, *Dragging, panning and zooming in the Gantt*, *Using the occupancy overview* and *Updating the app* describe the new routes; the IFCX passages no longer refer to an experimental setting.
+- *Plan a task in hours*, *App settings*, *Table columns* and *New project and Project settings* explain in which measure a calculated phase shows its duration.
+
 ## v2026.50.0 — 2026-12-07
 
 ### Added

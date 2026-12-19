@@ -17,6 +17,7 @@ export function p6SchedulingRulesDiffer(
     && tasks.some(t => t.time.actualFinish)) return true;
   const own2 = project.schedulingOptions ?? {};
   if (own2.leveling !== undefined) return true;
+  if (own2.keepPlannedStartForAsap) return true;
   if (own2.nearCriticalThreshold !== undefined) return true;
   const crit = options.criticalDefinition;
   if (crit && crit.mode === 'totalFloat' && crit.thresholdHours === undefined && (crit.threshold ?? 0) !== 0) return true;

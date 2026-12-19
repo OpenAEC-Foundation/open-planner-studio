@@ -20,11 +20,27 @@ Het project verschijnt in een eigen tabblad en is meteen actief. Ook *Nieuw* en 
 
 - Klik op het tabblad van het project.
 - Druk op Ctrl+1 tot en met Ctrl+9 (⌘ in plaats van Ctrl op macOS) voor het project op die plek in de rij, van links naar rechts geteld.
-- Klik links van de tabbladen op het menu-icoon (*Alle projecten*). Het overzicht *Open projecten* toont per project een kaart met naam, de bestandsnaam (als het project een bestand heeft), een miniatuur van de planning, het aantal taken, het aantal kritieke taken en de einddatum. Klik op een kaart om ernaartoe te gaan. Esc sluit het overzicht.
+- Klik links van de tabbladen op het menu-icoon (*Alle projecten*). Klik in *Open projecten* op een kaart om in dat project verder te werken. Esc sluit het overzicht.
+
+Op elke kaart zie je de projectnaam, eventueel de bestandsnaam, een miniatuur van de planning, het aantal taken en kritieke taken en de einddatum. Bij gelijke projectnamen zie je in dit overzicht en in *Bezetting* het bestandspad als dat beschikbaar is. Zijn de namen dan nog gelijk, dan zie je het nummer van het tabblad. Staat er *Verouderd*, open dan dat project en druk op F5 om de planning bij te werken.
+
+De statusdatum en voortgang komen rechtstreeks uit het tabblad, ook vóór het opslaan. Langere taken wegen zwaarder, net als bij de voortgang van een fase. Samenvattingstaken en hammocks tellen zelf niet mee. Een streepje betekent dat je geen statusdatum hebt ingesteld of dat er geen taken zijn om de voortgang te bepalen.
 
 Bij elk tabblad staat een gekleurd bolletje, dat bij het project hoort. Een tabblad met een stipje erachter heeft niet-opgeslagen wijzigingen.
 
 Passen niet alle tabbladen in de breedte, dan verschijnen tussen de tabbladen en het plusje twee pijlen (*Tabbladen naar het begin schuiven* en *Tabbladen naar het eind schuiven*). Elke klik schuift twee tabbladen op. Een pijl is grijs als je al aan het begin of het eind staat. Je kunt ook met het scrollwiel boven de tabbladen schuiven. Het tabblad dat je kiest, schuift altijd vanzelf in beeld.
+
+### Een variant uitproberen
+
+1. Open de hoofdplanning en klik op de **+** naast de tabbladen. Kies *Variant maken*. De kopie krijgt een eigen tabblad, zonder opslaglocatie. Automatisch opslaan staat uit.
+2. Werk in de kopie. Wil je het verschil in datums meten? Leg dan vóór het kopiëren een [baseline](docs://howto-baseline-opslaan-en-beheren) vast. Sla je een variant in de browser lokaal op, dan krijgt elke download een eigen code aan het eind van de bestandsnaam. Controleer of de download met de getoonde code klaar is, zet het vinkje en kies *Als opgeslagen markeren*. Bij annuleren blijft het tabblad met je niet-opgeslagen wijzigingen open. Wil je direct in dat bestand verder werken? Open het via *Openen* in een browser met toegang tot lokale bestanden.
+3. Besluit je voor de variant te kiezen? Klik vanuit de variant op **+** en kies *Als hoofdplanning gebruiken*. Controleer de namen. Als je de hoofdplanning intussen hebt gewijzigd, zie je een waarschuwing. Die latere wijzigingen vervallen bij het vervangen.
+4. Klik op *Reservekopie maken*. Kies in de desktopapp een nieuwe bestandsnaam. Controleer in de browser of de reservekopie met de getoonde code volledig is gedownload en vink de bevestiging aan. De reservekopie bevat de hele huidige hoofdplanning, inclusief wijzigingen die je nog niet hebt opgeslagen.
+5. Bevestig met *Als hoofdplanning gebruiken*. De hele planning wordt vervangen. De hoofdplanning houdt haar eigen baselines en opslaglocatie. Controleer het resultaat en sla zelf op. Automatisch opslaan staat uit.
+
+Met Ctrl+Z draai je de vervanging in één stap terug. Je kunt de reservekopie ook via *Openen* in een apart tabblad openen. Een baseline bevat alleen vergelijkingsgegevens en kan het volledige bestand niet herstellen.
+
+De koppeling geldt alleen voor de geopende tabbladen in deze sessie. Na sluiten of opnieuw openen kun je de variant nog als apart bestand gebruiken. Als de bron is vervangen of er geen volledige reservekopie mogelijk is, stopt de vervanging.
 
 ### Een project sluiten
 
@@ -56,7 +72,7 @@ Alle drie de stijlen openen hetzelfde overzicht, en Ctrl+1 tot en met Ctrl+9 wer
 
 **Ctrl+1 tot en met Ctrl+9 tellen op volgorde.** De sneltoets gaat naar het project op die plek in de rij. Sluit je een project, dan schuiven de andere plaatsen op. Heb je meer dan negen projecten open, dan bereik je de rest alleen via de tabbladen of het overzicht.
 
-**Bereken en Rapport werken op het actieve project.** Bereken (F5), *Exporteer PDF* en de rapporten gaan over het project dat nu actief is.
+**Bereken en Rapport werken op het actieve project.** Bereken (F5), *PDF exporteren* en de rapporten gaan over het project dat nu actief is.
 
 ## Zie ook
 

@@ -140,10 +140,6 @@ function schedule(doc: Doc, label = ''): Map<string, string> {
 }
 
 /** P1 + P2 voor één bronproject; geeft het aantal afwijkende activiteiten terug. */
-/** Een P6-kalender heeft altijd eigen werktijden. Een kalender van OPS zonder eigen werkblokken krijgt hier de
- *  blokken die uit begin, einde en uren per dag volgen: de XER-lezer leest elke kalender met werkblokken
- *  (knownbug 466), de P6 XML-lezer een eigen export zonder die blokken niet. Dat verschil zit in de rondgang via
- *  OPS, niet in een P6-bestand, en valt buiten deze toets. */
 function withWorkBlocks(cal: WorkCalendar): WorkCalendar {
   if (cal.workTime) return cal;
   return { ...cal, workTime: seedScalarWorkTime(cal.workDays, cal.workStartHour, cal.workEndHour, cal.hoursPerDay,

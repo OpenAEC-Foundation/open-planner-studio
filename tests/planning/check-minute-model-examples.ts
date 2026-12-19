@@ -119,7 +119,7 @@ if (UPDATE) {
   const out: Snapshot = {
     toelichting: 'Voorbeeldensnapshot van fase F0 (spec 2026-10-20-alleen-uren-design.md §6.3): per voorbeeld per taak '
       + '(WBS-code plus naam) es, ef, ls, lf en tf na Bereken, met de motor van F0. Gebruikt door '
-      + 'check-minute-model-examples.ts; bijwerken staat in tests/planning/README.md.',
+      + 'check-minute-model-examples.ts.',
     examples: now,
   };
   writeFileSync(SNAPSHOT, formatSnapshot(out));

@@ -55,7 +55,7 @@ test('IFC-schema: kiezen en opslaan, undo houdt het schema; schrijffout vóór t
     expect(await schemaOf(page)).toBeNull();
 
     await toProjectInfo(page);
-    await expect(page.locator('[data-ops-project-file-type]')).toHaveCount(0);
+    await expect(page.locator('[data-ops-project-file-type]')).toHaveAttribute('data-ops-project-file-type', 'ifc');
     // De standaard is IFC 4.3 ADD2 (besluit eigenaar 2026-10-13).
     await expect(trigger(page)).toHaveText(/^(IFC 4\.3 ADD2 \(default\)|IFC 4\.3 ADD2 \(standaard\))$/);
     if (SHOTS) {
@@ -105,9 +105,6 @@ test('IFC-schema: kiezen en opslaan, undo houdt het schema; schrijffout vóór t
     await pick(page, /^(IFC 4\.3 ADD2 \(default\)|IFC 4\.3 ADD2 \(standaard\))$/);
     await apply(page);
     await expect.poll(() => schemaOf(page)).toBe('IFC4X3_ADD2');
-    // Het gekozen schema ook bewaren als het bestaande bestand vergrendeld is (knownbug163).
-    // Alleen de opslaggrens is een fixture: een geweigerde oude handle en een synthetische kiezer.
-    // De kopie is een echte, in IndexedDB bewaarbare OPFS-handle; Ctrl+S en de melding blijven echt.
     ops.acceptError('Save failed:');
     await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();
@@ -175,10 +172,6 @@ test('IFC-schema: kiezen en opslaan, undo houdt het schema; schrijffout vóór t
     // Een nieuw project kreeg nooit een schemavraag.
     await expect(page.locator('[data-ops-ifc-schema-question]')).toHaveCount(0);
 
-    await page.evaluate(() => {
-      const s = window.__OPS__!.store.getState();
-      s.setUI({ featureFlags: { ...s.ui.featureFlags, ifcx: true } });
-    });
     await toProjectInfo(page);
     const fileType = page.locator('[data-ops-project-file-type]');
     const fileTypeField = fileType.getByRole('button', { name: /^(File type|Bestandstype)$/ });

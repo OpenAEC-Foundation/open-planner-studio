@@ -23,11 +23,6 @@ import { payloadFromInput, recoveryInputFromParsed, type RecoveryDocInput } from
 import { prepareLoadedPayload } from './documentActivation';
 import { recoverySourceDocument } from './recoverySourceDocument';
 
-/** Bronbytes + planningstekst: dezelfde bytes-openroute als Bestand → Openen, daarna de
- * snapshot als bewerkte stand, los van bron-I/O. De MCP-backup is een apart onderdeel 9c.
- * Knownbug 1131 stap 1: ook de versie van een onderbroken vervanging (`pendingSha256`) is een bewezen bron; het
- * document krijgt dan de gevonden versie als bron.
- */
 export async function recoveryDocumentWithSource(
   bytes: Uint8Array, snapshot: RecoveryDocInput, reference: RecoveryIfcSource, labels?: ImportLabels,
   preserveTaskGlobalIds?: ReadonlySet<string>,
@@ -85,6 +80,7 @@ function sharedTaskGlobalIds(rows: readonly RecoveryIdentityRow[]): ReadonlySet<
 /** De hook gebruikt precies deze lezing; een ontbrekende/gewijzigde bron bewaart de planning. */
 export async function readRecoveryDocument(
   document: LoadedRecoveryDoc, archives: ReadonlyMap<string, Uint8Array>, enabled: boolean, labels?: ImportLabels,
+  modelChecks?: (() => Promise<void>)[],
 ): Promise<RecoveryDocInput> {
   const ifcxIdentities = !!document.ifcx?.references;
   const bytes = enabled ? new TextEncoder().encode(document.ifc) : null;
@@ -110,15 +106,22 @@ export async function readRecoveryDocument(
   const read = await readSnapshot(true);
   const accepted = ifcxIdentities || proved ? rows : null;
   let snapshot = recoveryInputFromParsed(accepted ? withRecoveryIdentities(read, accepted, ifcxIdentities) : read, meta);
+  const webTarget = !isTauri() && !snapshot.siteFileId && snapshot.ifcx?.format !== 'ifc' ? snapshot.ifcx?.targetHandle : undefined;
+  if (webTarget) snapshot.fileHandle = webTarget;
   if (document.ifcx?.references) {
     const references = readIfcxReferences(document.ifcx.references);
     if (references.modelSource && checkValue(MODEL_SOURCE_VALUE, references.modelSource)) throw new RecoveryManifestError('invalid-shape');
-    const recent = isTauri() ? [] : await loadRecents();
+    const recent = isTauri() ? [] : await loadRecents().catch(() => []);
     const target = recent.find(entry => entry.id === document.ifcx?.targetRecentId)?.ref;
-    const fileHandle = target?.kind === 'handle' ? target.handle : null;
+    const fileHandle = webTarget ?? (target?.kind === 'handle' ? target.handle : null);
     const plan = saveTargetRef({ siteFileId: snapshot.siteFileId ?? null, filePath: snapshot.filePath, fileHandle });
-    await findIfcxModel(references, plan, recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []),
-      path => readBytesFromRef({ kind: 'path', path }), await fileIdentityFs(), document.ifcx.modelLocation);
+    const handles = recent.flatMap(entry => entry.ref.kind === 'handle' ? [entry.ref.handle] : []);
+    if (!isTauri() && snapshot.ifcx?.modelHandle) handles.unshift(snapshot.ifcx.modelHandle);
+    const identityFs = await fileIdentityFs();
+    const check = () => findIfcxModel(references, plan, handles,
+      path => readBytesFromRef({ kind: 'path', path }), identityFs, document.ifcx?.modelLocation);
+    if (modelChecks) modelChecks.push(check);
+    else await check();
     snapshot = { ...snapshot, fileHandle, ifcxReferences: references };
   }
   if (!enabled) return snapshot;

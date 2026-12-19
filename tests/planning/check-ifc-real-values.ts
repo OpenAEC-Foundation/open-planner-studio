@@ -1,6 +1,3 @@
-// Knownbugs 107/108: geldige REAL-literals, positieve Completion en verliesvrij heropenen.
-// De basisfix staat sinds PR #344 op main; deze batterij bewaakt alle betrokken writerpaden,
-// inclusief de aanwezigheidsregistratie en de exponentgrenzen van JavaScript-getallen.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

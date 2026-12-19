@@ -11,7 +11,7 @@ import {
   type RecordedTime,
 } from '@/engine/scheduler/recordedDates';
 import { computeViewRows, type ViewContext, type ViewRow, type ViewRowOpts } from '@/engine/view/visibleRows';
-import { getNoneLabelValue, getResourceTypeLabelsValue } from '@/utils/noneLabel';
+import { getNoneLabelValue, getResourceTypeLabelsValue, getTaskTypeSort } from '@/utils/noneLabel';
 import type { Company, CompanyPool } from '@/types/library';
 import type { ImportResult } from '@/services/importTypes';
 import type { Task } from '@/types/task';
@@ -212,11 +212,13 @@ function derivePayloadViewRows(payload: Readonly<DocumentPayload>): ViewRow[] {
   };
   const ctx: ViewContext = {
     activityCodeTypes: payload.activityCodeTypes,
+    customTaskTypes: payload.customTaskTypes,
     customFieldDefs: payload.customFieldDefs,
     resources: payload.resources,
     assignments: payload.assignments,
     noneLabel: getNoneLabelValue(),
     resourceTypeLabels: getResourceTypeLabelsValue(),
+    ...getTaskTypeSort(),
   };
   return computeViewRows(payload.tasks, opts, ctx);
 }

@@ -34,6 +34,8 @@ Elke baseline heeft een eigen kleur: de actieve is grijs, de tweede cyaan en de 
 
 De keuze hoort bij het project: de app bewaart hem in het projectbestand, en Ctrl+Z maakt een wijziging ongedaan. Het rapport tekent dezelfde strook als *Baseline-overlay tonen* aan staat.
 
+De titel van het *Variance-rapport* en de PDF vermeldt de actieve baseline. Extra lijnen in de Gantt veranderen die keuze niet. Een nieuwe taak heeft geen baseline-datums. Een vervallen taak heeft geen huidige datums. In beide gevallen staat er een streepje bij de afwijking. In de tabel blijft elke afwijkingskolom gekoppeld aan de baseline in de kolomkop.
+
 ### Een baseline hernoemen
 
 Pas in de lijst de naam aan. De wijziging geldt meteen; je hoeft niet op *Opslaan* te klikken.
@@ -44,7 +46,7 @@ Klik in de lijst op het prullenbakje bij de baseline. Verwijder je de actieve ba
 
 ### Afwijkingen in de takentabel
 
-Elke baseline heeft zes kolommen in de takentabel. Klik op de **+** rechts in de kop van de takenlijst (*Kolom toevoegen*) en open de categorie *Baseline*. Per baseline staan er *Geplande start*, *Gepland einde*, *Duur*, *Startafwijking*, *Eindafwijking* en *Duurafwijking*, met de naam van de baseline ervoor, bijvoorbeeld *Basisplanning — Eindafwijking*. De afwijkingen staan in werkdagen: een plus is later, een min is eerder. Een taak die niet in de baseline zit, toont een streepje (—) in die kolommen.
+Elke baseline heeft zes kolommen in de takentabel. Klik op de **+** rechts in de kop van de takenlijst (*Kolom toevoegen*) en open de categorie *Baseline*. Per baseline staan er *Geplande start*, *Gepland einde*, *Duur*, *Startafwijking*, *Eindafwijking* en *Duurafwijking*, met de naam van de baseline ervoor, bijvoorbeeld *Basisplanning — Eindafwijking*. *Startafwijking* en *Eindafwijking* staan in werkdagen met één decimaal, geteld in werktijd op de projectkalender; *Duurafwijking* is de huidige duur min de duur in de baseline. Een plus is later of langer, een min is eerder of korter. Een taak die niet in de baseline zit, toont een streepje (—) in die kolommen.
 
 ## Valkuilen en wat de app dan doet
 

@@ -6,6 +6,7 @@ import {
   registerCalendarBands,
 } from '@/services/subdayIo';
 import type { Holiday, WorkingException, WorkCalendar, WorkTimeBands } from '@/types/calendar';
+import type { XerOnlyCalendarFields } from '@/services/xerCalendarFields';
 import {
   parseXerNumber,
   type XerEncoding,
@@ -77,17 +78,10 @@ interface XerCalendarIssue {
   resolution: 'RECOVERED' | 'REJECTED' | 'UNLINKED';
 }
 
-type XerCalendarType = 'GLOBAL' | 'PROJECT' | 'RESOURCE' | 'UNKNOWN';
+type XerCalendarType = XerOnlyCalendarFields['calendarType'];
 
-export interface XerCalendar extends WorkCalendar {
-  calendarType: XerCalendarType;
-  rawCalendarType: string;
-  hoursPerWeek: number;
-  hoursPerMonth: number;
-  hoursPerYear: number;
-  baseCalendarId?: string;
+export interface XerCalendar extends WorkCalendar, XerOnlyCalendarFields {
   baseCalendar?: XerCalendar;
-  hourModeSource?: 'SHARED' | 'XER_CLOCK';
 }
 
 export interface XerCalendarReadResult {

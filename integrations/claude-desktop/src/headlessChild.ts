@@ -13,12 +13,11 @@ export interface HeadlessStarterOptions {
   execPath: string;
   nodeVersion: string;
   env: Record<string, string | undefined>;
-  settingsHint: string;
   log: (line: string) => void;
 }
 
 export function createHeadlessStarter(opts: HeadlessStarterOptions): HeadlessStarter {
-  const choose = `Ask the user to choose a working folder under "Working folder" in ${opts.settingsHint}.`;
+  const choose = 'Set OPS_MCP_ROOT to a schedule folder in the MCP client, or choose "Working folder" in the desktop extension.';
   return {
     root: opts.root,
     async start() {
@@ -27,15 +26,14 @@ export function createHeadlessStarter(opts: HeadlessStarterOptions): HeadlessSta
       }
       const major = Number(opts.nodeVersion.split('.')[0]);
       if (!Number.isInteger(major) || major < HEADLESS_MIN_NODE_MAJOR) {
-        throw new Error(`Working without the app needs Node.js ${HEADLESS_MIN_NODE_MAJOR} or newer, and this extension runs on `
-          + `Node.js ${opts.nodeVersion}. Ask the user to update Claude Desktop.`);
+        throw new Error(`Working without the app needs Node.js ${HEADLESS_MIN_NODE_MAJOR} or newer, and this server runs on `
+          + `Node.js ${opts.nodeVersion}. Update the Node runtime used by the MCP client.`);
       }
       let isFolder: boolean;
       try {
         isFolder = (await fsp.stat(opts.root)).isDirectory();
       } catch {
-        throw new Error(`The working folder '${opts.root}' does not exist. Ask the user to create it, or to choose another one `
-          + `under "Working folder" in ${opts.settingsHint}.`);
+        throw new Error(`The working folder '${opts.root}' does not exist. ${choose}`);
       }
       if (!isFolder) throw new Error(`'${opts.root}' is not a folder. ${choose}`);
       return spawnChannel(opts, opts.root);

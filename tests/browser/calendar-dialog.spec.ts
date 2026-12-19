@@ -560,6 +560,20 @@ test('generatiehint noemt het doeljaar inclusief buffer, niet een verzonnen proj
   });
   expect(quebec.holidays.some(h => h.startDate === '2026-09-30')).toBe(false);
 
+  await page.locator('[data-ops-ribbon-item="calendar"]').first().click();
+  await boliviaDialog.getByRole('button', { name: 'Generate holidays…', exact: true }).click();
+  await boliviaDialog.getByLabel('Country', { exact: true }).click();
+  await page.getByRole('option', { name: 'Mexico', exact: true }).click();
+  await boliviaDialog.getByLabel('Region', { exact: true }).click();
+  await page.getByRole('option', { name: 'Obra: LFT + días de costumbre', exact: true }).click();
+  await boliviaDialog.getByRole('button', { name: 'Generate', exact: true }).click();
+  await boliviaDialog.locator('[data-ops-cal-apply]').click();
+  await expect(boliviaDialog).toBeHidden();
+  const mexico = await page.evaluate(() => window.__OPS__!.store.getState().calendar);
+  expect(mexico.generation).toMatchObject({ ruleSetId: 'MX', region: 'OBRA' });
+  expect(mexico.holidays).toContainEqual({ name: 'Natalicio de Benito Juárez', startDate: '2026-03-16', endDate: '2026-03-16' });
+  expect(mexico.holidays).toContainEqual({ name: 'Día de la Virgen de Guadalupe', startDate: '2026-12-12', endDate: '2026-12-12' });
+
   for (const endDate of ['2029-12-31', '']) {
     await page.evaluate(async endDate => {
       const modulePath = '/src/engine/calendar/generateCalendarHolidays.ts';

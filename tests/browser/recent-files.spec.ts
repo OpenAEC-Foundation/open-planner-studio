@@ -22,11 +22,11 @@ test('Recent: leesfout meldt de reden en behoudt project en item; opnieuw prober
         invoke: async (cmd, args) => {
           if (cmd === 'plugin:path|resolve_directory' && args.directory === appDataDirectory) return appData;
           if (cmd === 'plugin:fs|read_dir' && args.path === appData) return [];
-          if (cmd !== 'plugin:fs|read_text_file' || args.path !== path) {
+          if (cmd !== 'plugin:fs|read_file' || args.path !== path) {
             throw new Error(`Onverwachte bestandsaanroep: ${cmd} ${args.path}`);
           }
           if (w.__recentReadFails) throw `forbidden path: ${path}`;
-          return new TextEncoder().encode(ifc);
+          return new TextEncoder().encode(`\uFEFF${ifc}`);
         },
       };
       window.__OPS__!.store.setState({ recentFiles: [{

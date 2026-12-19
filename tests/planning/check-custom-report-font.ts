@@ -245,6 +245,8 @@ async function main(): Promise<void> {
       if (!pdf) continue;
       const read = await readPdf(pdf);
       ok(read.images === 0, `G2 ${name}: de PDF bevat ${read.images} beeld(en); verwacht vector`);
+      ok(read.text.split('Made with Open Planner Studio by OpenAEC Foundation').length === 2,
+        `G2 ${name}: de Engelse vermelding staat precies één keer leesbaar in de PDF`);
       ok(read.text.includes(row), `G2 ${name}: "${row}" is niet als tekst uit te lezen; gelezen: ${JSON.stringify(read.text.slice(0, 200))}`);
       ok(read.text.endsWith('1 / 1'), `G5 ${name}: het paginanummer komt niet leesbaar terug; gelezen: ${JSON.stringify(read.text.slice(-40))}`);
       const numberFont = name === 'Koptisch' ? /^\/Helvetica$/ : /^\/Carlito-Regular-\d+$/;

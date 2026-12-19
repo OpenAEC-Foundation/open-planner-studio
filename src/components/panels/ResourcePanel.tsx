@@ -5,7 +5,7 @@ import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { Icon } from '@/components/icons';
 import { RESOURCE_TYPES as ALL_RESOURCE_TYPES, isCostResource, type Resource, type ResourceType, type AvailabilityStep } from '@/types/resource';
 import { localTodayIso } from '@/utils/dateUtils';
-import { ResourceCalendarDialog } from '@/components/dialogs/ResourceCalendarDialog';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { UnitsInput } from '@/components/common/UnitsInput';
 import { DateTextInput } from '@/components/common/DateTextInput';
 import { isResourceFieldLocked, matchByName, computeResourceHash, normalizeName } from '@/services/library/libraryOps';
@@ -15,6 +15,8 @@ import { useLiveGridNav } from './hooks/useLiveGridNav';
 import { controlKindOf, liveGridNavDirection } from '@/utils/gridNavigation';
 import { StatusBanner } from './StatusBanner';
 import { CommitColorInput } from '@/components/common/CommitInput';
+
+const loadResourceCalendarDialog = () => import('@/components/dialogs/ResourceCalendarDialog').then(m => m.ResourceCalendarDialog);
 
 const RESOURCE_TYPES = ALL_RESOURCE_TYPES;
 
@@ -158,6 +160,7 @@ export function ResourcePanel() {
   const inOccupancyView = linked && resourcesView === 'occupancy' && !!pool;
 
   const [calDialog, setCalDialog] = useState<{ id?: string; poolCompanyId?: string; linkResourceId?: string } | null>(null);
+  const ResourceCalendarDialog = useLoadedComponent(calDialog !== null, loadResourceCalendarDialog, () => setCalDialog(null));
   const [expandedSteps, setExpandedSteps] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmPoolDelete, setConfirmPoolDelete] = useState<string | null>(null);
@@ -502,7 +505,7 @@ export function ResourcePanel() {
       </div>
       )}
 
-      {calDialog !== null && (
+      {calDialog !== null && ResourceCalendarDialog && (
         <ResourceCalendarDialog
           calendarId={calDialog.id}
           poolCompanyId={calDialog.poolCompanyId}

@@ -1,3 +1,5 @@
+import { contractWeekStart } from '@/utils/contractWeeks';
+import { taskDepths } from '@/utils/wbs';
 import {
   useCallback,
   useEffect,
@@ -56,7 +58,8 @@ import {
   type GanttRenderOptionsSourceInput,
 } from './ganttRenderOptions';
 import { buildTrace } from '@/engine/taskGrid/trace';
-import { isLooseDayEndMilestone, predecessorDrivenTaskIds } from '@/engine/startEditConstraint';
+import { calculatedStartIds, isLooseDayEndMilestone } from '@/engine/startEditConstraint';
+import { asapFromNetwork } from '@/engine/scheduler/asap';
 import { useGanttRendererHost, useGanttRendererRefs } from './hooks/useGanttRendererHost';
 import { useGanttViewportCoordinator } from './hooks/useGanttViewportCoordinator';
 import { useGanttHistogramInteraction } from './hooks/useGanttHistogramInteraction';
@@ -125,10 +128,6 @@ export function GanttCanvas({
   const notify = useAppStore(s => s.notify);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
-  const isStartDrivenByPredecessor = useCallback(
-    (taskId: string) => predecessorDrivenTaskIds(tasks, allSequences).has(taskId),
-    [tasks, allSequences],
-  );
   const dependencyMode = useAppStore(s => s.ui.showDependencyMode);
   const splitMode = useAppStore(s => s.ui.showSplitMode);
   const setTaskSplits = useAppStore(s => s.setTaskSplits);
@@ -155,6 +154,7 @@ export function GanttCanvas({
   const fontScale = uiFontScale / 100;
   const rowHeight = Math.round(ROW_HEIGHT * fontScale);
   const headerHeight = Math.round(HEADER_HEIGHT * fontScale);
+  const contractStart = useAppStore(s => contractWeekStart(s.project));
   const weekStartDay = useAppStore(s => s.ui.weekStartDay);
   const enableQuarterHourZoom = useAppStore(s => s.ui.enableQuarterHourZoom);
   const scrollMode = useAppStore(s => s.ui.scrollMode);
@@ -177,6 +177,10 @@ export function GanttCanvas({
   const statusDate = useAppStore(s => s.project.statusDate);
   const schedulingProfile = useAppStore(s => s.project.schedulingProfile);
   const projectSchedulingOptions = useAppStore(s => s.project.schedulingOptions);
+  const isStartDrivenByPredecessor = useCallback(
+    (taskId: string) => calculatedStartIds(tasks, allSequences, { schedulingProfile, schedulingOptions: projectSchedulingOptions }).has(taskId),
+    [tasks, allSequences, schedulingProfile, projectSchedulingOptions],
+  );
   const looseDayEndMilestone = useCallback((taskId: string) => {
     const task = tasks.find(t => t.id === taskId);
     const dayEnd = effectiveSchedulingOptions({ schedulingProfile, schedulingOptions: projectSchedulingOptions })
@@ -189,6 +193,7 @@ export function GanttCanvas({
   const showFloatBand = useAppStore(s => s.ui.showFloatBand);
   const showBarDates = useAppStore(s => s.ui.showBarDates);
   const barColorSelection = useAppStore(s => s.ui.barColorSelection);
+  const wbsLevels = useMemo(() => barColorSelection.mode === 'wbsLevel' ? taskDepths(tasks) : undefined, [barColorSelection.mode, tasks]);
   const activityCodeTypes = useAppStore(s => s.activityCodeTypes);
   const customFieldDefs = useAppStore(s => s.customFieldDefs);
   const customTaskTypes = useAppStore(s => s.customTaskTypes);
@@ -357,7 +362,9 @@ export function GanttCanvas({
     deriveScheduleDurationFromMinutes(task.time, hoursPerDay);
     settleNewTaskMeasure(task, state.project, false, hoursPerDay);
     seedNewHourTaskFinish(task, undefined, calendar);
-    addTaskAtEnd({ ...partial, time: task.time });
+    const constraint = asapFromNetwork(effectiveSchedulingOptions(state.project))
+      ? { type: 'SNET' as const, date: task.time.scheduleStart } : undefined;
+    addTaskAtEnd({ ...partial, time: task.time, constraint });
   };
   const revealTaskIfOffscreen = useCallback((task: Task) => {
     const canvas = canvasRef.current;
@@ -542,7 +549,7 @@ export function GanttCanvas({
     showBarDates,
     barDateWords,
     rtl: textRtl,
-    barColorSelection,
+    barColorSelection, wbsLevels,
     activityCodeTypes,
     customFieldDefs,
     taskTypeLabels,
@@ -559,6 +566,7 @@ export function GanttCanvas({
     localizedMonths,
     localizedWeekdays,
     weekStartDay,
+    contractWeekStart: contractStart,
     timeNotation,
     dateNotation,
     enableQuarterHourZoom,
@@ -577,7 +585,7 @@ export function GanttCanvas({
     axis: sharedAxis,
     fontFamily: canvasFontFamily,
     fontScale,
-  }), [viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, durationDisplay, workdayDurationMeasure, durationSuffixes, tTask, durationDrag, uiTheme, compressNonWorkdays, sharedAxis, canvasFontFamily, fontScale]);
+  }), [viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, contractStart, wbsLevels, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, durationDisplay, workdayDurationMeasure, durationSuffixes, tTask, durationDrag, uiTheme, compressNonWorkdays, sharedAxis, canvasFontFamily, fontScale]);
 
   const secondaryRenderInput = useMemo<GanttRenderOptionsSourceInput | undefined>(() => (
     splitView ? {
@@ -599,7 +607,7 @@ export function GanttCanvas({
       showBarDates,
       barDateWords,
       rtl: textRtl,
-      barColorSelection,
+      barColorSelection, wbsLevels,
       activityCodeTypes,
       customFieldDefs,
       taskTypeLabels,
@@ -616,6 +624,7 @@ export function GanttCanvas({
       localizedMonths,
       localizedWeekdays,
       weekStartDay,
+      contractWeekStart: contractStart,
       timeNotation,
       dateNotation,
       enableQuarterHourZoom,
@@ -635,7 +644,7 @@ export function GanttCanvas({
       fontFamily: canvasFontFamily,
       fontScale,
     } : undefined
-  ), [splitView, viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, workdayDurationMeasure, tTask, uiTheme, compressNonWorkdays, canvasFontFamily, fontScale]);
+  ), [splitView, viewRows, sequences, calendar, effectiveView, selectedTaskIds, cpmResult, statusDate, showStatusDateLine, showProgressLine, showResourceAccent, showFloatBand, showBarDates, barDateWords, textRtl, barColorSelection, activityCodeTypes, customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, showBaselineOverlay, baselineOverlay, baselineComparisons, trace, rowHeight, headerHeight, localizedMonths, localizedWeekdays, contractStart, wbsLevels, weekStartDay, timeNotation, dateNotation, enableQuarterHourZoom, effectiveCalById, barSplitMode, workdayDurationMeasure, tTask, uiTheme, compressNonWorkdays, canvasFontFamily, fontScale]);
 
   useGanttRendererHost({
     containers: {
@@ -1043,6 +1052,9 @@ export function GanttCanvas({
           }}
           onSetManualScheduling={(manual) => {
             if (contextMenu.task) contextMenuBulk.setManualScheduling(contextMenu.task.id, manual);
+          }}
+          onSetDurationUnit={(unit) => {
+            if (contextMenu.task) contextMenuBulk.setDurationUnit(contextMenu.task.id, unit);
           }}
           onSetCalendar={(calendarId) => {
             if (contextMenu.task) contextMenuBulk.setCalendar(contextMenu.task.id, calendarId);

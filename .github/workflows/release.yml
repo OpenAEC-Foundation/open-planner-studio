@@ -62,7 +62,6 @@ jobs:
       # Eerst, want dit faalt in seconden: de ci.yml-pushrun op precies deze commit en de laatste
       # browserrun op main sinds vrijdag 22:00 moeten groen zijn. Elke stop geeft een `::error::`, ook
       # een fout van `gh`.
-      # De release-skill draait hetzelfde script vóór de tag.
       - name: Check CI and browser run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,7 +72,7 @@ jobs:
 
       # Besluit B5 (2026-10-10): een PR vraagt alleen nl + en, dus main mag met vertalingen
       # achterlopen; een release niet. Elke UI-sleutel moet in elke taal vertaald en actueel zijn
-      # (skill update-ui-lang, release-skill stap 2); docs in andere talen mogen achterlopen (2026-10-12).
+      # docs in andere talen mogen achterlopen (2026-10-12).
       # Bewust niet in `npm run verify`, anders wordt elke PR rood.
       - name: Verify translations (UI in alle talen compleet en actueel)
         run: npm run verify:translations
@@ -601,10 +600,6 @@ jobs:
 
           Write-Host "Windows updater entries set to the .nsis.zip with matching signature"
 
-  # De Claude Desktop-bundel (`.mcpb`): met de app via de bridge, zonder app via de ingebouwde headless
-  # server (#730); zonder signing.
-  # Bouwt met `npm run build:mcpb`, controleert het manifest met de officiële CLI (vaste versie,
-  # dezelfde als mcpb.yml) en zet het bestand als asset op de draft. Zie docs/mcp-verificatie.md.
   build-mcpb:
     needs: create-release
     timeout-minutes: 15
@@ -624,7 +619,7 @@ jobs:
       - name: Install dependencies (npm ci)
         run: npm ci
 
-      - name: Build and upload the Claude Desktop extension (.mcpb)
+      - name: Build and upload the MCP server and Claude Desktop extension
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.create-release.outputs.version }}
@@ -636,8 +631,10 @@ jobs:
           node scripts/build-mcpb.mjs --out "$RUNNER_TEMP/mcpb"
           npx --yes "$MCPB_CLI" validate "$RUNNER_TEMP/mcpb/bundle/manifest.json"
           ASSET="$RUNNER_TEMP/mcpb/open-planner-studio-${VERSION#v}.mcpb"
+          SERVER="$RUNNER_TEMP/mcpb/open-planner-studio-mcp-${VERSION#v}.zip"
           test -f "$ASSET"
-          gh release upload "$VERSION" "$ASSET" --clobber --repo "$REPO"
+          test -f "$SERVER"
+          gh release upload "$VERSION" "$ASSET" "$SERVER" --clobber --repo "$REPO"
 
   publish-release:
     timeout-minutes: 20
@@ -688,7 +685,7 @@ jobs:
       # maar op de draft. Elke platform-URL in latest.json wijst naar een asset
       # van deze release, elke signature is gelijk aan die .sig en verifieert
       # tegen de updater-pubkey, en alle tien platformsleutels zijn er. Bij een
-      # FOUT blijft de release een draft. Zie docs/release-verificatie.md.
+      # FOUT blijft de release een draft.
       - name: Controleer de draft vóór publicatie (verify-release.mjs --draft-id)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

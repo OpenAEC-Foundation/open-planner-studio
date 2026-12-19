@@ -99,6 +99,22 @@ test('spookregel: met pijltje omlaag erin en een naam typen', async ({ page, ops
   await page.keyboard.press('Enter');
 
   await expect.poll(() => state(page).then(s => s.tasks.map(task => task.name))).toEqual(['Fundering', 'Metselwerk', 'Dak']);
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => navigator.clipboard.writeText('Kozijnen\t3d\r\nAfbouw\t4d'));
+  const beforePaste = await state(page);
+  await ghostCell(page, 'task.name').click();
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => state(page).then(s => s.tasks.map(task => task.name)))
+    .toEqual(['Fundering', 'Metselwerk', 'Dak', 'Kozijnen', 'Afbouw']);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.slice(3).map(t => t.time.scheduleDuration)))
+    .toEqual([3, 4]);
+  expect((await state(page)).undoDepth).toBe(beforePaste.undoDepth + 1);
+  await expect(ghostRow(page)).toBeVisible();
+  await shot(page, 'spookregel-na-plakken');
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => state(page).then(s => s.tasks.map(task => task.name))).toEqual(['Fundering', 'Metselwerk', 'Dak']);
 });
 
 test('spookregel: na de naam op de duur van dezelfde regel klikken blijft in die nieuwe taak', async ({ page, ops: _ops }) => {

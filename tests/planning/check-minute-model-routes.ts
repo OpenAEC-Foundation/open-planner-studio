@@ -51,6 +51,8 @@ const expected: Record<string, string[]> = {
   'src/services/mcp/freshness.ts': ['bereken'],
   'src/services/mcp/tools/batchTool.ts': ['bewerking'],
   'src/state/documentActivation.ts': ['solveProject', 'solveProject'],
+  'src/state/currentPlacement.ts': ['solveProject'],
+  'src/state/finishAdvice.ts': ['solveProject'],
   'src/state/progressPlannedDates.ts': ['solveProject'],
   'src/state/runtime/createMcpTransactions.ts': ['bewerking'],
   'src/state/slices/documentSlice.ts': ['solveProject'],
@@ -60,6 +62,7 @@ const expected: Record<string, string[]> = {
   'src/state/slices/projectSlice.ts': ['bewerking', 'bewerking'],
   'src/state/slices/scheduleSlice.ts': ['solveProject', 'bereken', 'bereken', 'bewerking', 'bewerking'],
   'src/state/slices/schedulingProfileSlice.ts': ['bewerking'],
+  'src/state/weeklyUpdate.ts': ['bewerking'],
   'src/utils/qaScenes.ts': ['bereken', 'bereken'],
 };
 const failures: string[] = [];

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { buildImportLabels } from '@/i18n/importLabels';
+import { watchModelWrites } from '@/state/openDocumentFor';
 
 const FOCUS_THROTTLE_MS = 2000;
 const OPEN_DELAY_MS = 500;
@@ -10,6 +11,7 @@ export function useExternalSourceCheck(): void {
   const { t } = useTranslation('common');
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
   const filePath = useAppStore(s => s.filePath);
+  useEffect(() => watchModelWrites(useAppStore.getState), []);
 
   useEffect(() => {
     let last = 0;

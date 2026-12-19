@@ -243,7 +243,6 @@ const PICTURE_NOTE = latin1('{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\pard{\\*\\sh
 const UNICODE_NOTE = latin1('{\\rtf1\\ansi\\uc0\\u9629\\u20013\\par}');
 const EMPTY_NOTE = latin1('{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}{\\*\\generator Riched20;}\\viewkind4\\pard\\f0\\fs20\\par}');
 
-/** Knownbug 159: de backslashes zijn ge-escapete tekst in verborgen metadata, geen afbeeldingen. */
 const METADATA_NOTE = latin1(String.raw`{\rtf1\ansi{\info{\title \\pict}{\comment {\\object}}}\par}`);
 const OBJECT_NOTE = latin1('{\\rtf1\\ansi{\r\n\\object\\objemb{\\*\\objclass Package}{\\*\\objdata 0100}}\\par}');
 const BINARY_PICTURE_NOTE = latin1(String.raw`{\rtf1{\*\private\bin1 {}{\pict\pngblip 00}}`);
@@ -385,7 +384,6 @@ async function main(): Promise<void> {
   eq('1d alleen een afbeelding telt als inhoud', rtfHasVisibleText(PICTURE_NOTE), true);
   eq('1e alleen Unicode-tekst telt als tekst', rtfHasVisibleText(UNICODE_NOTE), true);
 
-  // Knownbug 159: groepsbestemmingen herkennen zonder escaped tekst of metadata als inhoud te tellen.
   eq('1f escaped pict/object in metadata', rtfHasVisibleText(METADATA_NOTE), false);
   eq('1g object met CR/LF vóór bestemming', rtfHasVisibleText(OBJECT_NOTE), true);
   eq('1h afbeelding na binaire accolade in verborgen groep', rtfHasVisibleText(BINARY_PICTURE_NOTE), true);
@@ -428,9 +426,6 @@ async function main(): Promise<void> {
   ];
   for (const [label, text, want] of noteCases) eq(`1i ${label}`, rtfHasVisibleText(latin1(text)), want);
 
-  // Knownbug 157: alle tokenizergevallen uit #505 ook via gedeelde VarMeta-offsets inlezen.
-  // Vier gevallen × twee verwijzingen per storage: met de huidige notities (max. 84 bytes)
-  // hoogstens 107 minisectoren en 21 gewone sectoren, onder de twee helpergrenzen van 128.
   const CASES_PER_IMPORT = 4;
   for (let start = 0; start < noteCases.length; start += CASES_PER_IMPORT) {
     const batch = noteCases.slice(start, start + CASES_PER_IMPORT);
@@ -543,7 +538,6 @@ async function main(): Promise<void> {
   eq('4e2 metadata: geen melding', msProjectImportNotice(resultsOf(parsed)), undefined);
   eq('4e3 metadata: geen melding in de store', S().ui.notifications.some(n => n.messageKey === 'notifications.msProjectImportLoss'), false);
 
-  // Knownbug 46: echte MPP-bytes → open/store → F5 → IFC → heropenen.
   for (const [raw, expected] of [[undefined, 0], [0, 0], [3, 3], [-2, -2], [36500, 36500], [36501, 0]] as const) {
     const imported = activeImportResult(await open('kritiek.mpp', buildMpp({ ...CLEAN, criticalSlackLimit: raw })));
     const want = { mode: 'totalFloat', threshold: expected };

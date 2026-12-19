@@ -1,35 +1,3 @@
-// Stap 1.5 (keuze 1 en het vangnet van keuze 6, Ethan 2026-11-03; `docs/relaties-tussen-projecten.md`):
-// een nieuwe versie van een bron geeft een balk, *Bekijken* toont de gevolgen, *Accepteren* zet ze als één
-// undo-stap, *Later* laat het plan staan. De app neemt niets vanzelf over.
-//
-// Wat deze check vastlegt:
-// 1. `externalAnchorChanges` telt alleen een ander anker of een andere status *brontaak ontbreekt*; een
-//    nieuwe herkomst alleen telt niet.
-// 2. `previewExternalRefresh` rekent het voorstel op een kopie: de taken die verschuiven, het einde en de duur.
-//    Het plan zelf verandert niet.
-// 3. De store-route: dezelfde versie ⇒ niets lezen; een nieuwe versie zonder wijziging ⇒ één keer lezen en
-//    geen balk; een nieuwe versie met wijziging ⇒ een balk met versie, auteur en aantal; *Later* ⇒ weg tot
-//    de volgende versie; *Accepteren* ⇒ één undo-stap, de balk weg, het venster dicht; *Alle externe
-//    relaties vernieuwen* haalt de balk ook weg. Een kopie met hetzelfde project-id op een ander pad telt
-//    niet mee. Een bron die niet te lezen is, of een relatief pad, geeft geen balk.
-// 4. Review #811: het venster vergelijkt het voorstel met wat de planner nu ziet (de getoonde datums en het
-//    projecteinde van de statusbalk), ook als het plan verouderd is. Accepteren geeft precies het voorstel.
-// 5. Hetzelfde in de weergave *Datums zoals opgeslagen*: de beginstand zijn de datums uit het bestand.
-// 6. Stap 1.8 (bronbestand kiezen in de browser): een koppeling zonder pad herkent haar bron op project-id.
-//    De sleutel in de balk is `project:<id>` (een bron met pad houdt het genormaliseerde pad). De balk en
-//    *Accepteren* raken alleen koppelingen zonder pad; *Alle externe relaties vernieuwen* leest zo'n bron met
-//    toestemmingsvraag, telt een bron die niet gelezen is, en een niet-gelezen bron houdt haar anker en pad.
-//    `readExternalSourceFile` geeft een bron zonder pad, met `lastModified` als versie.
-// 8. Review #858: Chromium eist bij elke `requestPermission` een recente klik. Twee bronnen met toestemming
-//    `prompt`: beide vragen starten meteen na de klik, niet na het antwoord op de eerste vraag.
-// 9. Review #858: na *Bronbestanden kiezen…* met een deel van de bestanden blijven de andere bronnen open.
-// 10. Review #858: een geblokkeerde IndexedDB laat vernieuwen niet hangen; een later geopende verbinding sluit.
-// 11. Stap 1.9 (een bron op de site): een koppeling met `siteFileId` leest haar bron via de site. De sleutel is
-//    `site:<id>`. Een bron op de site raakt alleen koppelingen met datzelfde site-id, nooit een koppeling met
-//    een pad of een ander site-id, ook niet bij hetzelfde project-id; andersom raakt geen andere bron een
-//    koppeling met een site-id. De balk vergelijkt de nieuwste versie uit `versions(id)` met `sourceVersion`
-//    en noemt het label en wie opsloeg. Vernieuwen leest `open(id)`; niet gelezen ⇒ het anker blijft, geteld.
-// 12. `readExternalSiteSource` geeft een bron zonder pad, met het site-id en de versie op de site.
 import { createAppStoreContext } from '@/state/appStore';
 import { externalAnchorChanges, previewExternalRefresh } from '@/engine/externalRefreshPreview';
 import {

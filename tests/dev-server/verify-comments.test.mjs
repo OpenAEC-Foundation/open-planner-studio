@@ -77,7 +77,7 @@ test('bereik: code in src, tests en scripts wel; docs, voorbeelden en gegenereer
   assert.equal(inScope('src/a/b.tsx'), true);
   assert.equal(inScope('scripts/x.mjs'), true);
   assert.equal(inScope('src/vite-env.d.ts'), true);
-  assert.equal(inScope('docs/superpowers/evidence/x.mjs'), false);
+  assert.equal(inScope('docs/evidence/x.mjs'), false);
   assert.equal(inScope('examples/extensions/x/main.js'), false);
   assert.equal(inScope('src/components/icons/b2/icons.generated.ts'), false);
   assert.equal(inScope('src/styles/globals.css'), false);

@@ -103,6 +103,8 @@ const ownCases = new Map<string, readonly MergePhase2Case[]>();
 /** Zonder bewerking, per bestand: de uitkomst op de oude testroute (de lezer direct). */
 const rawOutcome = new Map<string, string>();
 const FULL_RAW = process.env.OPS_TELLING_OUDE_ROUTE === '1';
+const EVERY_EDIT = process.env.OPS_TELLING_VOLLEDIG === '1';
+let filesWithForeignPart = 0;
 /** Met `OPS_TELLING_OUDE_ROUTE=1`: per bestand de telling op de oude route. */
 const rawTally = new Map<string, Map<EditKind, Tally>>();
 const rawOthers: string[] = [];
@@ -126,8 +128,6 @@ const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1
 const started = performance.now();
 let merges = 0;
 
-/** Bestanden die al bij openen geweigerd worden, met de reden (VERVOLG van Terra, fixronde 1 van #867): IFC2X3 valt
- *  buiten de bytes-route, en de huidige route weigert een model (knownbug 110). Elke andere fout bij openen is rood. */
 const REFUSED_AT_OPEN: Readonly<Record<string, IfcParseErrorReason>> = {
   'model-ifc2x3.ifc': 'building-model',
   // 1103 wordt nu ook met een wand vóór de indeling herkend; het bestand doorloopt hieronder alle bewerkingen.
@@ -170,7 +170,9 @@ for (const file of files) {
   if (!opened.ifcSource?.foreign) continue;
   bytesOf.set(shown, bytes);
   const max = ownPath(file) && !file.startsWith(`${OLD_OWN}/`) && file !== H7 ? MAX_PER_SOORT_EXTRA : MAX_PER_SOORT;
-  const perKind = await runEdits(shown, bytes, opened, APP, others, true, max);
+  const everyEdit = [...plannerEdits(opened, max), ...ordinaryEdits(opened)] as Edit[];
+  const perKind = await runEdits(shown, bytes, opened, APP, others, true, max,
+    EVERY_EDIT ? everyEdit : nothingAndOneEdit(everyEdit, filesWithForeignPart++));
   tally.set(shown, perKind);
   // De oude testroute: alleen zonder bewerking, of met `OPS_TELLING_OUDE_ROUTE=1` alles.
   try {
@@ -183,6 +185,14 @@ for (const file of files) {
   } catch (e) {
     rawOutcome.set(shown, `fout bij openen: ${(e as Error).message.slice(0, 80)}`);
   }
+}
+
+function nothingAndOneEdit(edits: readonly Edit[], fileNumber: number): Edit[] {
+  const applicable = edits.filter(edit => edit.kind !== 'niets' && edit.notApplicable === undefined);
+  const kinds = [...new Set(applicable.map(edit => edit.kind))];
+  const kind = kinds[fileNumber % Math.max(kinds.length, 1)];
+  const chosen = applicable.find(edit => edit.kind === kind);
+  return [...edits.filter(edit => edit.kind === 'niets'), ...(chosen ? [chosen] : [])];
 }
 
 /** De gewone bewerkingen op één bestand, met per bewerking één van de drie uitkomsten. `record`: de uitkomst zonder

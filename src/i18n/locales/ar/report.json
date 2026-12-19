@@ -1,11 +1,6 @@
 {
   "title": "التقرير",
   "summary": "الملخص",
-  "tasks": "المهام:",
-  "leafTasks": "المهام الطرفية:",
-  "critical": "الحرجة:",
-  "relations": "العلاقات:",
-  "settings": "الإعدادات",
   "paper": "الورق:",
   "orientation": "الاتجاه:",
   "landscape": "أفقي",
@@ -15,13 +10,8 @@
   "showDependencies": "التبعيات",
   "showWeekends": "عطلات نهاية الأسبوع",
   "showLegend": "وسيلة الإيضاح",
-  "showTaskNames": "أسماء المهام على الأشرطة",
-  "showCompletion": "إظهار نسبة الإنجاز",
-  "truncateTaskNames": "اقتطاع أسماء المهام",
   "taskNameColumnWidthHint": "يتكيف عمود الاسم مع أطول اسم مهمة",
   "showBaselineOverlay": "إظهار تراكب خط الأساس",
-  "autoFit": "ملاءمة تلقائية للورق",
-  "zoom": "تكبير:",
   "repeatHeader": "تكرار الرأس في كل صفحة",
   "repeatFooter": "تكرار التذييل في كل صفحة",
   "reportFontFamilyLabel": "الخط:",
@@ -31,11 +21,6 @@
   "timelineColumns_few": "{{count}} صفحات",
   "timelineColumns_many": "{{count}} صفحة",
   "timelineColumns_other": "{{count}} صفحة",
-  "company": "الشركة:",
-  "companyPlaceholder": "اسم الشركة",
-  "author": "المؤلف:",
-  "print": "طباعة...",
-  "exportPDF": "تصدير PDF",
   "fileSuffix": {
     "gantt": "الجدول الزمني",
     "resourceGantt": "مخطط-الموارد",
@@ -70,11 +55,11 @@
     "categoriesMore_two": "… وفئتان إضافيتان",
     "categoriesMore_few": "… و{{count}} فئات إضافية",
     "categoriesMore_many": "… و{{count}} فئة إضافية",
-    "categoriesMore_other": "… و{{count}} فئة إضافية"
+    "categoriesMore_other": "… و{{count}} فئة إضافية",
+    "wbsLevel": "مستوى WBS {{level}}"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "وحدة/يوم",
     "curve": "المنحنى",
     "taskName": "اسم المهمة",
     "start": "البداية",
@@ -99,6 +84,7 @@
   },
   "variance": {
     "title": "تقرير الانحراف",
+    "withBaseline": "تقرير الانحراف — {{name}}",
     "baselineStart": "بداية خط الأساس",
     "baselineFinish": "نهاية خط الأساس",
     "currentStart": "البداية الحالية",
@@ -112,7 +98,12 @@
     "status_new": "جديد",
     "status_dropped": "محذوف",
     "noBaseline": "لا يوجد خط أساس نشط — احفظ خط أساس أو اجعل أحدها نشطًا.",
-    "projectEndDelta": "نهاية المشروع: {{delta}} يوم عمل",
+    "projectEndDelta_zero": "نهاية المشروع: {{delta}} أيام عمل",
+    "projectEndDelta_one": "نهاية المشروع: {{delta}} يوم عمل",
+    "projectEndDelta_two": "نهاية المشروع: {{delta}} يوم عمل",
+    "projectEndDelta_few": "نهاية المشروع: {{delta}} أيام عمل",
+    "projectEndDelta_many": "نهاية المشروع: {{delta}} يومًا عمل",
+    "projectEndDelta_other": "نهاية المشروع: {{delta}} يوم عمل",
     "total": "المهام",
     "lateCount": "متأخر",
     "earlyCount": "مبكر"
@@ -148,15 +139,14 @@
   "statusLine_statusDate": "خط تاريخ الحالة",
   "statusLine_progress": "خط التقدم",
   "statusLineHint": "عيّن أولاً تاريخ حالة",
-  "followView": "متابعة العرض (تصفية، تجميع، فرز)",
   "statusDateLabel": "تاريخ الحالة",
   "progressDateLabel": "تاريخ الحالة",
   "resourceGantt": {
     "pageBreakPerResource": "كل مورد في صفحة جديدة",
     "includeUnassigned": "تضمين المهام بدون مورد",
     "groupByType": "تجميع حسب نوع المورد",
-    "showAssignmentColumns": "إظهار الوحدات/اليوم والمنحنى",
-    "columnsDropped": "تم حذف عمودي وحدة/يوم والمنحنى: لم يترك الجدول مساحة كافية لمحور الوقت. يوفر ورق أكبر أو اتجاه أفقي أو حجم خط أصغر أو جدول أضيق مساحة أكبر.",
+    "showAssignmentColumns": "إظهار عمودي {{units}} و{{curve}}",
+    "columnsDropped": "تم حذف عمودي {{units}} و{{curve}}: لم يترك الجدول مساحة كافية لمحور الوقت. يوفر ورق أكبر أو اتجاه أفقي أو حجم خط أصغر أو جدول أضيق مساحة أكبر.",
     "emptyPeriod": "لا توجد مهام في الفترة المخصصة — اختر تواريخ أخرى أو أوقف «فترة مخصصة».",
     "outsidePeriod": "خارج الفترة:",
     "empty": "لا توجد تعيينات موارد — عيّن الموارد للمهام أولاً.",
@@ -388,7 +378,6 @@
     "resourceAssignments": {
       "title": "تعيينات الموارد",
       "resource": "المورد",
-      "units": "وحدة/يوم",
       "resources": "الموارد",
       "assignments": "التعيينات",
       "unassigned": "مهام بدون مورد",
@@ -408,7 +397,10 @@
       "elements": "عناصر الهيكل",
       "activitiesLabel": "الأنشطة",
       "levelSubtitle": "حتى المستوى {{level}}",
-      "empty": "لا توجد عناصر."
+      "empty": "لا توجد عناصر.",
+      "plannedCost": "التكلفة المخططة",
+      "incompleteCost": "* السعر أو المبلغ مفقود. لا تُحتسب إلا التكلفة المعروفة.",
+      "unavailableHours": "† تعذّر احتساب ساعات التعيين. لا تُحتسب إلا التكلفة المعروفة."
     },
     "progressCurve": {
       "title": "منحنى التقدم",
@@ -730,14 +722,28 @@
       "gridPages_other": "{{count}} صفحة: {{cols}} بجانب بعض، {{rows}} تحت بعض"
     },
     "headerFooter": {
-      "company": "اسم الشركة في الرأس",
-      "companyHint": "لهذا التقرير فقط. تبقى بيانات المشروع كما هي.",
+      "company": "الشركة",
       "author": "المؤلف (من المشروع)",
       "repeat": "في كل صفحة",
       "summaryEvery": "الرأس والتذييل في كل صفحة",
       "summaryHeaderOnly": "الرأس في كل صفحة، والتذييل مرة واحدة",
       "summaryFooterOnly": "التذييل في كل صفحة، والرأس مرة واحدة",
-      "summaryOnce": "الرأس والتذييل مرة واحدة"
+      "summaryOnce": "الرأس والتذييل مرة واحدة",
+      "contact": "بيانات الاتصال",
+      "logo": "الشعار",
+      "logoPosition": "موضع الشعار",
+      "logoPositions": {
+        "left": "يسار",
+        "right": "يمين"
+      },
+      "logoSize": "حجم الشعار",
+      "logoSizes": {
+        "small": "صغير",
+        "medium": "متوسط",
+        "large": "كبير"
+      },
+      "houseStyleHint": "تُؤخذ الشركة والشعار وبيانات الاتصال من المشروع.",
+      "editHouseStyle": "تحرير الهوية المؤسسية"
     },
     "export": {
       "button": "صدّر PDF",

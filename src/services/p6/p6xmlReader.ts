@@ -1,6 +1,7 @@
 // Bron: MPXJ `XmlProjectReader`, `XmlProjectWriter` en `DurationTypeHelper` als referentie voor percentages en labels (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
+import { hasOwn } from '@/utils/guards';
 import { P6XmlImportError } from './p6xmlErrors';
 import { p6ConstraintFromCodeOrLabel } from './p6ConstraintTypes';
 import { Task, TaskConstraint, ConstraintType } from '@/types/task';
@@ -147,7 +148,8 @@ const P6_LEGACY_SEQUENCE_TYPE: Readonly<Record<string, SequenceType>> = {
 };
 
 function sequenceTypeFromP6Token(token: string): SequenceType {
-  return P6_LINK_TYPE_BY_NAME[token] ?? P6_LEGACY_SEQUENCE_TYPE[token] ?? 'FINISH_START';
+  return P6_LINK_TYPE_BY_NAME[token]
+    ?? (hasOwn(P6_LEGACY_SEQUENCE_TYPE, token) ? P6_LEGACY_SEQUENCE_TYPE[token] : 'FINISH_START');
 }
 
 const P6_DURATION_FIELDS = { duration: 'PlannedDuration', remaining: 'RemainingDuration' } as const;

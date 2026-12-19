@@ -1423,7 +1423,7 @@ function finishMinuteRun(): boolean {
   for (const [battery, list] of Object.entries(mmNotEqual)) {
     const want = pinned[battery];
     if (!Array.isArray(want)) {
-      console.log(`XX  minutenmodel ${MM_LABEL}: batterij ${battery} ontbreekt in minute-model-runs.json (zie tests/planning/README.md)`);
+      console.log(`XX  minutenmodel ${MM_LABEL}: batterij ${battery} ontbreekt in minute-model-runs.json`);
       ok = false;
       continue;
     }

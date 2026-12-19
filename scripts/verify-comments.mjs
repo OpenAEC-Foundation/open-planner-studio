@@ -382,9 +382,8 @@ function main(argv) {
     return 0;
   }
   if (added.length > 0) {
-    console.log(`\nXX  ${added.length} nieuwe commentaarregel(s) ten opzichte van ${base.slice(0, 9)}. Commentaar in code is verboden`);
-    console.log('    (docs/adr/0001-geen-commentaar-in-code.md): zeg het in de code (naam, type, test), leg een besluit vast');
-    console.log('    in docs/adr/ en een bekende grens in knownbugs.md. Bestaand commentaar mag je weghalen, niet herschrijven.');
+    console.log(`\nXX  ${added.length} nieuwe commentaarregel(s) ten opzichte van ${base.slice(0, 9)}. Commentaar in code is verboden:`);
+    console.log('    zeg het in de code (naam, type, test). Bestaand commentaar mag je weghalen, niet herschrijven.');
     return 1;
   }
   console.log(`OK  geen nieuw commentaar in ${changed.length} gewijzigde bestand(en) ten opzichte van ${base.slice(0, 9)}`);

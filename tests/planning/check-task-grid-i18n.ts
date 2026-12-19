@@ -6,7 +6,7 @@ import { checkVoltooid } from './checkKit';
 
 const LOCALES = [
   'ar', 'bg', 'cs', 'da', 'de', 'en', 'es', 'fa', 'fi', 'fr', 'hr', 'hu', 'it', 'ja', 'ko', 'lo', 'nb', 'nl', 'pl', 'pt',
-  'ro', 'ru', 'sk', 'sr', 'sv', 'tr', 'uk', 'zh',
+  'ro', 'ru', 'sk', 'sr', 'sv', 'tr', 'uk', 'zh', 'pt-BR',
 ] as const;
 
 const TASK_GRID_KEYS = [
@@ -60,7 +60,7 @@ const TASK_GRID_KEYS = [
   'taskGrid.history.autoFitColumn',
   'taskGrid.history.resetColumns',
   'taskGrid.summary.baselineMissing',
-  'properties.assignments.unitsPerDay',
+  'properties.assignments.units',
   'properties.assignments.curve',
   'properties.assignments.remove',
   'relations.jumpTask',
@@ -227,6 +227,7 @@ const relationColumnWords: Record<(typeof LOCALES)[number], readonly [string, st
   nl: ['voorganger', 'opvolger'],
   pl: ['Poprzedniki', 'Następniki'],
   pt: ['Predecessoras', 'Sucessoras'],
+  'pt-BR': ['Predecessoras', 'Sucessoras'],
   tr: ['Öncüller', 'Ardıllar'],
   zh: ['前置任务', '后续任务'],
   cs: ['Předchůdci', 'Následníci'],
@@ -343,7 +344,7 @@ ok('Dynamische baselinekolommen gebruiken gelokaliseerde veldnamen',
     && registry.includes('taskGrid.summary.baselineVarianceDuration')
     && !registry.includes('`${baseline.name} — ${fieldName}`'));
 ok('Cel-editor gebruikt bestaande assignment- en curvelabels plus adapterbooleans',
-  cellEditor.includes("properties.assignments.unitsPerDay")
+  cellEditor.includes("properties.assignments.units")
     && cellEditor.includes("properties.assignments.curve")
     && cellEditor.includes("properties.assignments.remove")
     && cellEditor.includes('CURVE_KEY[curve]')

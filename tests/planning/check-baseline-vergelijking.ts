@@ -468,6 +468,7 @@ function renderPrint(tasks: Task[], ov0: BaselineOverlay, comps: Comparisons, ov
   const st = { font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline };
   const noop = () => {};
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -739,7 +740,12 @@ eq(Math.round(barLayout(32, { resourceAccent: true, baselines: true }).barHeight
 }
 
 {
-  const sat = (() => { let d = m0; while (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6) d = addDays(d, 1); return d; })();
+  const holiday = (d: string) => S().calendar.holidays.some(h => h.startDate.slice(0, 10) <= d && d <= h.endDate.slice(0, 10));
+  const sat = (() => {
+    let d = m0;
+    while (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6 || holiday(addDays(d, -1))) d = addDays(d, 1);
+    return d;
+  })();
   const sun = addDays(sat, 1);
   const fri = addDays(sat, -1);
   const msOv = (iso: string): BaselineOverlay => new Map([[ms.id, { start: iso, finish: iso, isMilestone: true }]]);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { readRecoveryDocument } from '@/state/readRecoveryDocument';
+import { modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { documentTitle } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
@@ -14,6 +14,8 @@ import { notifyRecoveryError } from '@/state/recoveryManifestNotice';
 import { remnantNotices } from '@/state/ownFileReplace';
 import { settlePendingReplaces } from '@/services/fileAccess/replaceRecords';
 import { errorText } from '@/utils/errors';
+import { isTauri } from '@/utils/platform';
+import { basename } from '@/utils/filePath';
 
 export interface RecoveryState {
   entries: RecoveryEntry[];
@@ -28,6 +30,14 @@ interface RecoveryRestore {
   recovery: RecoveryState | null;
   recoveryResolved: boolean;
   autoSaveEnabled: MutableRefObject<boolean>;
+}
+
+async function loadRecoveryReader(): Promise<typeof import('@/state/readRecoveryDocument')> {
+  try {
+    return await import('@/state/readRecoveryDocument');
+  } catch {
+    return await import('@/state/readRecoveryDocument');
+  }
 }
 
 export function useRecoveryRestore(): RecoveryRestore {
@@ -52,6 +62,9 @@ export function useRecoveryRestore(): RecoveryRestore {
       try {
         const loaded = await loadRecovery();
         const readFailures = loaded.readFailures ?? [];
+        for (const { path } of loaded.superseded ?? []) {
+          useAppStore.getState().notify({ severity: 'info', messageKey: 'notifications.recoverySavedAfter', params: { file: basename(path) } });
+        }
         if (loaded.docs.length === 0 && readFailures.length === 0) { finish(); return; }
         for (const failure of readFailures) {
           useAppStore.getState().notify({
@@ -61,12 +74,32 @@ export function useRecoveryRestore(): RecoveryRestore {
         }
 
         const restored: RecoveryDocInput[] = [];
+        const modelChecks: (() => Promise<void>)[] = [];
         const entries: RecoveryEntry[] = [];
         let failed = readFailures.length;
+        let reader: typeof import('@/state/readRecoveryDocument');
+        try {
+          reader = await loadRecoveryReader();
+        } catch (err) {
+          console.error('Herstellezer niet geladen; de herstelkopieën blijven bewaard:', err);
+          useAppStore.getState().notify({
+            severity: 'error', messageKey: isTauri() ? 'notifications.recoveryReaderUnavailable' : 'notifications.recoveryReaderUnavailableWeb', detail: errorText(err),
+          });
+          try {
+            await holdRecoveryForLater();
+          } catch (holdErr) {
+            if (!notifyRecoveryError(holdErr, useAppStore.getState().notify)) {
+              console.error('Recovery: herstelkopieën vasthouden mislukt:', holdErr);
+            }
+          }
+          finish();
+          return;
+        }
+        const { readRecoveryDocument } = reader;
         for (const d of loaded.docs) {
           try {
             const input = await readRecoveryDocument(d, loaded.archives,
-              ifcForeignContentEnabled(useAppStore.getState().ui.featureFlags), buildImportLabels(startupTRef.current));
+              ifcForeignContentEnabled(useAppStore.getState().ui.featureFlags), buildImportLabels(startupTRef.current), modelChecks);
             restored.push(input);
             entries.push({
               id: d.id,
@@ -98,6 +131,10 @@ export function useRecoveryRestore(): RecoveryRestore {
             void (async () => {
               let restoredAny = false;
               try {
+                for (const check of modelChecks) await check();
+                for (const { ifcxReferences } of restored) {
+                  if (ifcxReferences && modelReadOutdated(ifcxReferences)) await recheckModelRead(ifcxReferences);
+                }
                 const skipped = restored.length > 0
                   ? useAppStore.getState().restoreDocuments(restored, loaded.activeDocumentId).skippedIds
                   : [];

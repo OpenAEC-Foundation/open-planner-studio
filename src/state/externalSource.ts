@@ -24,22 +24,6 @@ export interface ExternalSourceRead extends ExternalSourceDoc {
   author?: string;
 }
 
-/**
- * Maakt van een gelezen bestand de bron voor `refreshExternalAnchors`, via dezelfde laadgrens als
- * openen (knownbug 336): unieke id's, de omzetting naar het minutenmodel (`payloadFromImport`) en
- * een berekening zoals bij laden (`prepareLoadedPayload`). Zo draagt de brontaak de momenten die de
- * planner in dat project ziet. De kale lezer gaf een eigen IFC datums zonder tijd; de eigen taak
- * koos daar dan de verkeerde kant van de dag bij (een mijlpaal heeft één moment, D7).
- *
- * Ook de modus "datums zoals opgeslagen" volgt het openen (`applyRecordedDatesOnLoad`, met dezelfde
- * argumenten als `fileSlice.applyLoadedProject`): opent de bron in de modus, dan telt hij met de
- * opgeslagen datums, anders met de berekening (review PR #792 ronde 1). Een cyclus in de bron laat
- * de datums staan zoals gelezen (`solveProject` schrijft dan niets terug).
- *
- * Die berekening geeft elke brontaak late datums, ook als het bestand ze niet had. Een externe
- * opvolger rekent alleen met een late datum die het bestand zelf droeg; daarom onthoudt de bron per
- * taak welke late as er in het bestand stond (`lateDatesInFile`, review PR #794 ronde 1).
- */
 export function externalSourceFromImport(parsed: ImportResult, filePath: string): ExternalSourceRead {
   const { result } = ensureUniqueImportIds(parsed);
   const payload = payloadFromImport(result, filePath);

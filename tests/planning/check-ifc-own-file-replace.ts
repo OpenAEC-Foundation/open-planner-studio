@@ -1,11 +1,3 @@
-// #804, knownbug 1131 stap 5: het eigen bestand met een gebouwmodel op de desktop vervangen (ontwerp §4.10,
-// stappen 0 tot en met 6) en het afhandelen van restbestanden na een crash of fout (deel a), en Ctrl+S en *Opslaan* in
-// de sluitvraag op die vervanging, vanaf de productie-ingang (deel b, onderaan). Op echte bestanden in een tijdelijke
-// map, met de echte plugin-fs-client en het nagebootste `place_file_exclusive` (`nodeFileIpc.ts`); het herstelmanifest
-// en het herstelrecord van de vervanging staan als echte bestanden in een eigen app-datamap. Elke proef na een crash of
-// fout leest het record en het manifest opnieuw van schijf, ook na een volgende ronde; niets komt uit een eerder
-// ingelezen toestand. Bewijst niet dat de stap van het commando werkelijk exclusief en atomair is (dat doet
-// `cargo test place_file`), en niets van een echte desktopapp.
 import assert from 'node:assert/strict';
 import { documentContentOf } from '@/state/documentSaveState';
 import { createHash } from 'node:crypto';
@@ -1557,10 +1549,6 @@ for (const flag of [true, false]) {
   });
 }
 
-// ── Deel c: Opslaan als over een andere bestaande naam (#804 keuze 4, knownbug 1131 stap 8) ─────────────────────────
-// De planner kiest in de bestandskiezer een bestaand bestand en bevestigt daar het vervangen. De app vervangt het langs
-// dezelfde weg als Ctrl+S; de verwachte inhoud is wat er bij het begin van de opslag op het doel stond. Vanaf de
-// productie-ingang (`saveFileAs`), met de echte bestandskiezer-aanroep nagebootst.
 
 const isTempPath = (path: string) => /[\\/]save-[0-9a-z]+\.ops-save\.tmp$/.test(path);
 /** Een ander bestaand bestand naast het geopende, standaard een gewone planning van de app (de doelscan laat het toe). */
@@ -1714,8 +1702,6 @@ await check('Opslaan als over een gewone planning die in een ander tabblad open 
   } finally { internal.invoke = invoke; await tidy(c); }
 });
 
-// Knownbug 1898 (#1022): zonder werkende herstelronde gaf dezelfde keuze de melding van het crashherstel, omdat de controle
-// op open tabbladen pas na de eerste herstelronde draaide. Nu weigert de doelcontrole direct na de bestandskiezer al.
 await check('Opslaan als over een gewone planning die in een ander tabblad open staat, zonder herstelronde: de melding van een open tabblad', async () => {
   const c = await opened();
   const invoke = internal.invoke;
@@ -2433,7 +2419,7 @@ await check('fixronde 1, punt 3: Exporteren → IFC over het modelbestand van ee
       { identityFs: fileIdentityFs, readers: writeTargetReaders, openDocumentsExcept: s.activeDocumentId }), 'open-document');
   } finally { await tidy(c); }
 });
-await check('fixronde 1, punt 3 (knownbug 1897): Opslaan als over het eigen bestand: de melding wijst naar Opslaan', async () => {
+await check('fixronde 1, punt 3: Opslaan als over het eigen bestand: de melding wijst naar Opslaan', async () => {
   const c = await opened();
   try {
     clearNotices(c);
@@ -2627,12 +2613,6 @@ for (const flag of [true, false]) {
   });
 }
 
-// #1022 (knownbug 1893): Opslaan als van een document zonder vreemd deel over het bestand van een ander open tabblad.
-// Op main overschreef de gewone atomaire opslag het bestand zonder melding; daarna wezen beide tabbladen naar hetzelfde
-// bestand. Nu weigert de doelcontrole direct na de bestandskiezer dat doel, met de flag uit en aan, voor elk pad naar
-// hetzelfde bestand (ook via een link). Het eigen bestand en een bestand dat niet open staat, blijven gewoon.
-/** Twee gewone planningen in twee tabbladen: A (`model.ifc`, gewijzigd en actief) en B (`ander.ifc`, ook gewijzigd).
- *  `own`: de inhoud van A; met `bytes` is A een document met een gebouwmodel (knownbug 1907, alleen met de flag aan). */
 async function twoPlainTabs(flag: boolean, own: Uint8Array = plain) {
   const dir = join(work, `geval-${++cases}`);
   mkdirSync(dir);
@@ -2741,11 +2721,6 @@ for (const flag of [false, true]) {
   });
 }
 
-// Knownbug 1907 (vervolg op #1022): Exporteren over het bestand van een ander open tabblad. Op main vervangt de export
-// dat bestand zonder melding; tabblad B wijst er nog naar, en sluit de planner B zonder wijzigingen, dan staat zijn planning
-// nergens meer. Nu weigert dezelfde doelcontrole als bij Opslaan als (`refusedWriteTarget` met de open tabbladen) direct na
-// de bestandskiezer, voor elk formaat en elk document, met de flag uit en aan. Het eigen bestand en een bestand dat niet
-// open staat, blijven zoals main.
 /** Exporteren → `format`; de bestandskiezer kiest `path`. */
 async function exportTo(store: Case['store'], path: string, format: ExportFormat = 'ifc'): Promise<void> {
   const invoke = internal.invoke;
@@ -2755,7 +2730,7 @@ async function exportTo(store: Case['store'], path: string, format: ExportFormat
 const EXPORT_OPEN_IN_TAB = 'notifications.exportTargetOpenInTab';
 for (const flag of [false, true]) {
   const label = `flag ${flag ? 'aan' : 'uit'}`;
-  await check(`Knownbug 1907, ${label}: Exporteren → IFC van een gewone planning over het bestand van een ander tabblad: geweigerd, niets geschreven`, async () => {
+  await check(`${label}: Exporteren → IFC van een gewone planning over het bestand van een ander tabblad: geweigerd, niets geschreven`, async () => {
     const t = await twoPlainTabs(flag);
     const from = ipc.calls.length;
     await exportTo(t.store, t.target);
@@ -2763,7 +2738,7 @@ for (const flag of [false, true]) {
   });
   // De kiezer vult de extensie van het formaat aan (`ander.ifc` wordt `ander.ifc.csv`, een nieuw bestand); een ander
   // formaat komt dus bij het bestand van tabblad B via een naam met die extensie, hier een link.
-  await check(`Knownbug 1907, ${label}: Exporteren → CSV over het bestand van een ander tabblad (via link.csv): geweigerd, niets geschreven`, async () => {
+  await check(`${label}: Exporteren → CSV over het bestand van een ander tabblad (via link.csv): geweigerd, niets geschreven`, async () => {
     const t = await twoPlainTabs(flag);
     const link = join(t.dir, 'link.csv');
     symlinkSync(t.target, link);
@@ -2772,7 +2747,7 @@ for (const flag of [false, true]) {
     refusedOpenInTab(t, from, t.path, EXPORT_OPEN_IN_TAB);
   });
   for (const via of ['een symbolische link', 'een harde link'] as const) {
-    await check(`Knownbug 1907, ${label}: Exporteren → IFC over hetzelfde bestand via ${via}: ook geweigerd`, async () => {
+    await check(`${label}: Exporteren → IFC over hetzelfde bestand via ${via}: ook geweigerd`, async () => {
       const t = await twoPlainTabs(flag);
       const link = join(t.dir, 'link.ifc');
       if (via === 'een symbolische link') symlinkSync(t.target, link); else linkSync(t.target, link);
@@ -2781,7 +2756,7 @@ for (const flag of [false, true]) {
       refusedOpenInTab(t, from, t.path, EXPORT_OPEN_IN_TAB);
     });
   }
-  await check(`Knownbug 1907, ${label}: Exporteren → IFC over het eigen bestand terwijl een ander tabblad open staat: zoals main`, async () => {
+  await check(`${label}: Exporteren → IFC over het eigen bestand terwijl een ander tabblad open staat: zoals main`, async () => {
     const t = await twoPlainTabs(flag);
     await exportTo(t.store, t.path);
     const s = t.store.getState();
@@ -2790,7 +2765,7 @@ for (const flag of [false, true]) {
     assert.deepEqual([s.filePath, s.isDirty], [t.path, true], 'een export, geen opslag: het document blijft gewijzigd');
     assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
   });
-  await check(`Knownbug 1907, ${label}: Exporteren → IFC over een bestaand bestand dat niet open staat, met een ander tabblad open: vervangen zoals main`, async () => {
+  await check(`${label}: Exporteren → IFC over een bestaand bestand dat niet open staat, met een ander tabblad open: vervangen zoals main`, async () => {
     const t = await twoPlainTabs(flag);
     const free = join(t.dir, 'derde.ifc');
     writeFileSync(free, changedPlain);
@@ -2801,9 +2776,6 @@ for (const flag of [false, true]) {
     assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
   });
 }
-// Knownbug 1907 (uit #1047): de export legt bij het begin vast welk document exporteert. Wisselt de planner (of een
-// extensie of de AI-assistent) van tabblad terwijl de bestandskiezer open staat, dan blijft het bestand van tabblad B
-// geweigerd en het eigen bestand van A toegestaan, voor IFC en voor een ander formaat.
 /** Exporteren → `format` vanuit A; tijdens de bestandskiezer wordt tabblad B actief, daarna kiest de kiezer `path`. */
 async function exportWithSwitch(t: Awaited<ReturnType<typeof twoPlainTabs>>, path: string, format: ExportFormat): Promise<void> {
   const invoke = internal.invoke;
@@ -2816,7 +2788,7 @@ async function exportWithSwitch(t: Awaited<ReturnType<typeof twoPlainTabs>>, pat
   assert.equal(t.store.getState().activeDocumentId, t.secondId, 'tabblad B is actief geworden tijdens de kiezer');
 }
 for (const format of ['ifc', 'csv'] as const) {
-  await check(`Knownbug 1907: Exporteren → ${format.toUpperCase()} vanuit A, tabbladwissel naar B tijdens de kiezer, doel het bestand van B: geweigerd`, async () => {
+  await check(`Exporteren → ${format.toUpperCase()} vanuit A, tabbladwissel naar B tijdens de kiezer, doel het bestand van B: geweigerd`, async () => {
     const t = await twoPlainTabs(false);
     const link = join(t.dir, `link.${format}`);
     symlinkSync(t.target, link);
@@ -2829,7 +2801,7 @@ for (const format of ['ifc', 'csv'] as const) {
     assert.deepEqual(t.store.getState().recentFiles, [], 'niets in Recent');
   });
 }
-await check('Knownbug 1907: Exporteren → CSV vanuit A, tabbladwissel naar B tijdens de kiezer, doel het eigen bestand van A (via link.csv): zoals main', async () => {
+await check('Exporteren → CSV vanuit A, tabbladwissel naar B tijdens de kiezer, doel het eigen bestand van A (via link.csv): zoals main', async () => {
   const t = await twoPlainTabs(false);
   const link = join(t.dir, 'link.csv');
   symlinkSync(t.path, link);
@@ -2838,11 +2810,6 @@ await check('Knownbug 1907: Exporteren → CSV vanuit A, tabbladwissel naar B ti
   assert.notEqual(hash(readFileSync(t.path)), hash(plain), 'de export schrijft over het eigen bestand van A, zoals main');
   assert.equal(hash(readFileSync(t.target)), hash(changedPlain), 'het bestand van tabblad B is onaangeroerd');
 });
-// Knownbug 1907, review van #1064 ronde 1 (BLOKKEERT): een bibliotheekbestand bevat alleen de resourcebibliotheek, nooit
-// de planning. Daarom zondert de bibliotheekexport geen document uit: de tweede kiezer van Exporteren → IFC met de
-// resourcebibliotheek en de losse knop Bibliotheek → Exporteren weigeren elk bestand dat een open document als bestand
-// heeft, ook dat van het actieve tabblad A. Op main verving de bibliotheek `A.ifc` zonder melding; A bleef schoon en kon
-// zonder vraag sluiten. De eerste kiezer schrijft de planning van A en houdt de uitzondering voor A.
 const EXPORT_OPEN_DOCUMENT = 'notifications.exportTargetOpenDocument';
 /** Kiest bij elke bestandskiezer het volgende pad uit `picks`; geeft terug hoeveel kiezers er kwamen. */
 async function withPicks(picks: string[], action: () => Promise<unknown>): Promise<number> {
@@ -2878,7 +2845,7 @@ for (const flag of [false, true]) {
   const label = `flag ${flag ? 'aan' : 'uit'}`;
   for (const which of ['A', 'B'] as const) {
     const name = which === 'A' ? 'het bestand van het actieve tabblad A' : 'het bestand van tabblad B';
-    await check(`Knownbug 1907, ${label}: Exporteren → IFC met de resourcebibliotheek, tweede kiezer ${name}: geweigerd`, async () => {
+    await check(`${label}: Exporteren → IFC met de resourcebibliotheek, tweede kiezer ${name}: geweigerd`, async () => {
       const t = await tabsWithLibrary(flag);
       const projectPath = join(t.dir, 'uitgewisseld.ifc'), target = which === 'A' ? t.path : t.target;
       const before = hash(readFileSync(target));
@@ -2889,7 +2856,7 @@ for (const flag of [false, true]) {
       libraryRefused(t, target, before);
       assert.deepEqual(t.store.getState().recentFiles.map(r => r.ref), [{ kind: 'path', path: projectPath }], 'alleen de planning in Recent');
     });
-    await check(`Knownbug 1907, ${label}: Bibliotheek → Exporteren naar ${name}: geweigerd, niets geschreven`, async () => {
+    await check(`${label}: Bibliotheek → Exporteren naar ${name}: geweigerd, niets geschreven`, async () => {
       const t = await tabsWithLibrary(flag);
       const target = which === 'A' ? t.path : t.target;
       const before = hash(readFileSync(target)), from = ipc.calls.length;
@@ -2899,7 +2866,7 @@ for (const flag of [false, true]) {
       assert.deepEqual(t.store.getState().recentFiles, [], 'niets in Recent');
     });
   }
-  await check(`Knownbug 1907, ${label}: Exporteren → IFC met de resourcebibliotheek en Bibliotheek → Exporteren naar vrije namen: geschreven zoals main`, async () => {
+  await check(`${label}: Exporteren → IFC met de resourcebibliotheek en Bibliotheek → Exporteren naar vrije namen: geschreven zoals main`, async () => {
     const t = await tabsWithLibrary(flag);
     const projectPath = join(t.dir, 'uitgewisseld.ifc'), poolPath = join(t.dir, 'bibliotheek.ifc'), loose = join(t.dir, 'los.ifc');
     writeFileSync(loose, changedPlain);
@@ -2935,7 +2902,7 @@ await check('Exporteren naar CSV, MSPDI, P6-XML en XER onder een vrije naam: elk
   assert.deepEqual(t.errors(), [], 'geen melding');
 });
 
-await check('Knownbug 1907, flag aan: Exporteren → IFC van een document met een gebouwmodel over het bestand van een ander tabblad: geweigerd, niets geschreven', async () => {
+await check('flag aan: Exporteren → IFC van een document met een gebouwmodel over het bestand van een ander tabblad: geweigerd, niets geschreven', async () => {
   const t = await twoPlainTabs(true, bytes);
   const from = ipc.calls.length;
   await exportTo(t.store, t.target);
@@ -3011,10 +2978,6 @@ for (const moment of ['rekenen', 'herstelronde', 'plaatsing'] as const) {
   });
 }
 
-// ── #804 stap 6: knownbug 1896. Dezelfde inhoudscontrole (`refuseChangedDocumentWrite`) beslist op het laatste veilige
-// punt van elke schrijfroute: vóór het opzijzetten van een bestaande naam, vóór de exclusieve plaatsing of aanmaak van
-// een vrije naam, en vóór de hernoeming van de gewone atomaire opslag. De twee proeven met een gebouwmodel zijn die van
-// de review van #1020 (ronde 2); daarna dezelfde voor een gewoon document via de opslagworker. ──────────────────────
 function replaceThroughExtension(c: { context: Case['context']; store: Case['store']; id: string; state: Case['state'] }) {
   const { data } = createExtensionApi('review-r2', [], undefined, c.context, { app: c.context, showNotification() {} });
   data.loadProject({
@@ -3145,9 +3108,6 @@ for (const route of ['Ctrl+S op het eigen pad', 'Opslaan als over een bestaande 
   }
 }
 
-// ── #804 stap 6: knownbug 1902. Buiten het bereik van plugin-fs (buiten de thuismap) weigert plugin-fs zowel de aanmaak
-// van een hulpbestand als `lstat` erop (`forbiddenMeta`). Een geweigerde aanmaak wist het record meteen; een weigering
-// bij de start stelt het herstel uit (fixronde 1 van #1027, besluit Trias): record blijft, geen melding. ────────────
 const outsideHome = (c: { dir: string }) => {
   ipc.faults.forbidden = path => path.startsWith(`${c.dir}/`) && (isTempPath(path) || path.includes('.ops-vorige-'));
   ipc.faults.forbiddenMeta = true;
@@ -3736,8 +3696,8 @@ await check('Exporteren → IFC naar een vrije naam waar na de lezing direct na 
 });
 
 for (const saveAs of [false, true]) {
-  await check(`Grens (knownbug 2208): een bestand dat na de bevestiging en vóór de lezing op de gekozen naam verschijnt, ${saveAs
-    ? 'Opslaan als vervangt het (knownbug 1890)' : 'Exporteren → IFC vervangt het, zoals Opslaan als'}`, async () => {
+  await check(`Grens: een bestand dat na de bevestiging en vóór de lezing op de gekozen naam verschijnt, ${saveAs
+    ? 'Opslaan als vervangt het' : 'Exporteren → IFC vervangt het, zoals Opslaan als'}`, async () => {
     const c = await opened();
     try {
       const path = join(c.dir, 'nieuw.ifc');
@@ -3831,7 +3791,7 @@ await check('De laatste controles vóór de definitieve plaatsing en de aanroep 
   } finally { await tidy(c); }
 });
 
-await check('Grens (knownbug 2247): Exporteren → IFC over een bestaande naam, een bewerking terwijl de definitieve plaatsing onderweg is: de planning van de opdracht staat op het doel, de bewerking blijft in het document', async () => {
+await check('Grens: Exporteren → IFC over een bestaande naam, een bewerking terwijl de definitieve plaatsing onderweg is: de planning van de opdracht staat op het doel, de bewerking blijft in het document', async () => {
   const c = await opened();
   try {
     const target = otherFile(c);

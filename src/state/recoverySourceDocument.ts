@@ -2,7 +2,6 @@ import { isTauri } from '@/utils/platform';
 import type { DocumentPayload } from './documentContract';
 import type { AppState } from './appStoreFactory';
 import { ifcxSaveRevisionOf } from './documentSaveState';
-import { ifcxEnabled } from '@/utils/featureFlags';
 import { recoverySaveTarget } from './ifcForeignGuard';
 import { recoveryIfcSourceFields } from '@/services/recovery/recoveryIfcSource';
 import { pendingIfcSourceSha256 } from '@/services/recovery/recoveryPendingSource';
@@ -15,11 +14,12 @@ import { recentIdForHandle } from '@/services/fileAccess/recentFiles';
 import { saveTargetRef } from '@/services/fileAccess';
 
 /** De momentopname voor de hook: actuele bronmetadata, nooit een hash uit de serialisatiecache. */
-export function recoverySourceDocument(id: string, payload: DocumentPayload, enabled: boolean, withIfcx = false): RecoverySourceDocument {
-  const references = withIfcx && payload.ifcxReferences;
+export function recoverySourceDocument(id: string, payload: DocumentPayload, enabled: boolean): RecoverySourceDocument {
+  const references = payload.ifcxReferences;
   const copyRequired = !isTauri() && (!!payload.siteFileId || !payload.foreignSourceMark?.handle);
   const model = references && ifcxModelSession(references)?.ref;
   const targetRecentId = references && payload.fileHandle && recentIdForHandle(payload.fileHandle);
+  const targetHandle = !isTauri() && !payload.siteFileId && payload.fileFormat === 'ifcx' && payload.knownTargetFingerprint && payload.fileHandle;
   return {
     id,
     // Een inmiddels gewone planning (bijvoorbeeld een opgeslagen backup) heeft geen modelbron
@@ -41,6 +41,8 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
       ...(references && payload.fileFormat !== 'ifcx' ? { format: payload.fileFormat } : {}),
       ...(references ? { references: storeIfcxReferences(references) } : {}),
       ...(targetRecentId ? { targetRecentId } : {}),
+      ...(targetHandle ? { targetHandle } : {}),
+      ...(model?.kind === 'handle' ? { modelHandle: model.handle } : {}),
       ...(model && model.kind !== 'handle' ? { modelLocation: model } : {}),
     } } : {}),
   };
@@ -48,17 +50,17 @@ export function recoverySourceDocument(id: string, payload: DocumentPayload, ena
 
 export function unchangedIfcxSaveTargets(
   documents: readonly RecoverySourceDocument[], before: Pick<AppState, 'documents'>,
-  current: Pick<AppState, 'documents' | 'getOpenDocumentPayloads' | 'ui'>,
+  current: Pick<AppState, 'documents' | 'getOpenDocumentPayloads'>,
 ): boolean {
-  const linked = documents.filter(doc => doc.ifcx?.references);
+  const linked = documents.filter(doc => doc.ifcx?.references || doc.ifcx?.targetHandle);
   if (!linked.length) return true;
-  if (!ifcxEnabled(current.ui.featureFlags)) return false;
   const open = new Map(current.getOpenDocumentPayloads().map(doc => [doc.id, doc.payload]));
   return linked.every(doc => {
     const payload = open.get(doc.id);
-    return payload && payload.ifcxReferences && payload.filePath === doc.filePath
+    return payload && !!payload.ifcxReferences === !!doc.ifcx?.references && payload.filePath === doc.filePath
       && ifcxSaveRevisionOf(before, doc.id) === ifcxSaveRevisionOf(current, doc.id)
-      && (!payload.fileHandle || recentIdForHandle(payload.fileHandle) === doc.ifcx?.targetRecentId)
+      && (doc.ifcx?.targetHandle ? payload.fileHandle === doc.ifcx.targetHandle
+        : !payload.fileHandle || recentIdForHandle(payload.fileHandle) === doc.ifcx?.targetRecentId)
       && payload.knownTargetFingerprint === doc.ifcx?.known && payload.siteFileId === (doc.siteFileId ?? null)
       && payload.siteFileVersion === (doc.siteFileVersion ?? null);
   });

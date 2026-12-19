@@ -20,7 +20,7 @@ async function main(): Promise<void> {
   g.window = g.window ?? {}; // geen __TAURI_INTERNALS__, geen showOpenFilePicker
   g.document = { documentElement: { dir: 'ltr', lang: 'en' } };
 
-  const { isReadableFileName, readOptionsFor } = await import('@/services/formatRegistry');
+  const { isReadableFileName } = await import('@/services/formatRegistry');
   const {
     dragCarriesFiles, droppedFilesFromDataTransfer, droppedFilesFromPaths, splitDroppedFiles,
   } = await import('@/services/fileAccess/fileDrop');
@@ -45,10 +45,10 @@ async function main(): Promise<void> {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
   // ── A. Welke bestanden kan de app openen ────────────────────────────────────────────────────────
-  for (const name of ['plan.ifc', 'PLAN.IFC', 'p6.xer', 'msp.mpp', 'export.xml', 'lijst.csv', 'C:\\map\\Plan.XER', '/home/a/plan.v2.ifc']) {
+  for (const name of ['plan.ifc', 'PLAN.IFC', 'plan.ifcx', 'p6.xer', 'msp.mpp', 'export.xml', 'lijst.csv', 'C:\\map\\Plan.XER', '/home/a/plan.v2.ifc']) {
     check(isReadableFileName(name), `opent ${name}`);
   }
-  for (const name of ['tekening.pdf', 'ifc', 'notities', 'plan.ifc.bak', 'blad.xlsx', 'map.ifc/', '']) {
+  for (const name of ['tekening.pdf', 'ifc', 'ifcx', 'notities', 'plan.ifc.bak', 'blad.xlsx', 'map.ifc/', '']) {
     check(!isReadableFileName(name), `weigert ${JSON.stringify(name)}`);
   }
 
@@ -168,7 +168,7 @@ async function main(): Promise<void> {
       'het IFC-bestand kreeg zijn opslagdoel (zoals Bestand → Openen)');
     check(S().filePath === null, 'het CSV-bestand kreeg geen opslagdoel (zoals Bestand → Openen)');
     check(S().ui.pendingFormatNotice === 'csv', `de CSV krijgt de formaatuitleg, zoals bij Bestand → Openen (${S().ui.pendingFormatNotice})`);
-    const refusedNotes = noticesOf('notifications.fileDropRefused');
+    const refusedNotes = noticesOf('ifcx.fileDropRefused');
     check(refusedNotes.length === 1 && refusedNotes[0].severity === 'error' && refusedNotes[0].params?.names === 'tekening.pdf'
       && refusedNotes[0].helpArticleId === 'howto-bestand-openen-en-opslaan',
     `het onbekende formaat is gemeld, met de naam en de gids (${JSON.stringify(refusedNotes)})`);
@@ -181,26 +181,10 @@ async function main(): Promise<void> {
     const before = documentNames();
     reads.length = 0;
     await openDroppedFiles(useAppStore, [dropFile('tekening.pdf', 'x'), dropFile('notities', 'y')], labels, () => false);
-    const refusedNotes = noticesOf('notifications.fileDropRefused');
+    const refusedNotes = noticesOf('ifcx.fileDropRefused');
     check(reads.length === 0 && same(documentNames(), before), 'alleen onbekende formaten: niets gelezen of geopend');
     check(refusedNotes.length === 1 && refusedNotes[0].params?.names === 'tekening.pdf, notities',
       `één melding voor alle onbekende bestanden (${JSON.stringify(refusedNotes.map((n) => n.params))})`);
-  }
-
-  {
-    clearNotices();
-    const before = documentNames();
-    reads.length = 0;
-    await openDroppedFiles(useAppStore, [dropFile('tekening.pdf', 'x')], labels, () => false, { readOptions: readOptionsFor({ ifcx: true }) });
-    const ifcxRefused = noticesOf('ifcx.fileDropRefused');
-    check(reads.length === 0 && same(documentNames(), before), 'flag ifcx aan: het onbekende formaat is niet gelezen of geopend');
-    check(ifcxRefused.length === 1 && ifcxRefused[0].severity === 'error' && ifcxRefused[0].params?.names === 'tekening.pdf'
-      && ifcxRefused[0].helpArticleId === 'howto-bestand-openen-en-opslaan' && noticesOf('notifications.fileDropRefused').length === 0,
-    `flag ifcx aan: de melding is ifcx.fileDropRefused (${JSON.stringify(ifcxRefused)})`);
-    clearNotices();
-    await openDroppedFiles(useAppStore, [dropFile('tekening.pdf', 'x')], labels, () => false);
-    check(noticesOf('notifications.fileDropRefused').length === 1 && noticesOf('ifcx.fileDropRefused').length === 0,
-      'flag ifcx uit: de melding blijft notifications.fileDropRefused');
   }
 
   {

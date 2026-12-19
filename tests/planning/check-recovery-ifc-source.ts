@@ -925,8 +925,6 @@ async function main(): Promise<void> {
   }));
   console.log(`COMPAT-INVOER: ${evidenceDir}/compat-input.json; bestaande database v3 met uitsluitend records/xer-archives; bronkopie apart.`);
 
-  // ── #804, knownbug 1131 stap 1: herstel in twee stappen (`pendingSha256`) en de helper om een vervanging heen. ──
-  // Geen route roept de helper nog aan; deze proeven spelen de vervanging na met een echte schrijfactie op het doel.
   await clearRecovery();
   const producer = await openAt(bytes, null); durationEdit(producer);
   const nextVersion = await saveAs(producer, 'volgende-versie.ifc');

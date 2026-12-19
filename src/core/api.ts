@@ -16,7 +16,8 @@ export interface ScheduleWarning {
     | 'XER_ARCHIVE_DROPPED'
     | 'OPS_JSON_UNREADABLE'
     | 'OPS_01_TEXT_AMBIGUOUS'
-    | 'MINUTE_MODEL_CONVERTED';
+    | 'MINUTE_MODEL_CONVERTED'
+    | 'WORKING_EXCEPTIONS_REPAIRED';
   ids: string[];
   detail?: string;
   maxShiftWorkdays?: number;

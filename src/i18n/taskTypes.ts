@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TaskType } from '@/types/task';
 
@@ -14,16 +15,23 @@ const TASK_TYPE_KEYS: TaskType[] = [
 ];
 
 export function useTaskTypeLabels() {
-  const { t } = useTranslation('task');
+  const { t, i18n } = useTranslation('task');
 
-  const labels: Record<TaskType, string> = {} as Record<TaskType, string>;
-  for (const key of TASK_TYPE_KEYS) {
-    labels[key] = t(`taskType.${key}`);
-  }
+  const labels = useMemo(() => Object.fromEntries(
+    TASK_TYPE_KEYS.map(key => [key, t(`taskType.${key}`)]),
+  ) as Record<TaskType, string>, [t]);
 
   const options = TASK_TYPE_KEYS
     .filter(k => k !== 'USERDEFINED')
     .map(value => ({ value, label: labels[value] }));
 
-  return { labels, options };
+  return { labels, options, locale: i18n.language };
+}
+
+export function useTaskTypeSort() {
+  const { labels: taskTypeLabels, locale } = useTaskTypeLabels();
+  return useMemo(() => ({
+    taskTypeLabels,
+    taskTypeCollator: new Intl.Collator(locale, { numeric: true }),
+  }), [taskTypeLabels, locale]);
 }

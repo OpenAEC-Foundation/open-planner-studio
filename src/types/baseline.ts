@@ -12,6 +12,12 @@ export interface BaselineTask {
   costCurve?: BaselineCostCurve;
 }
 
+export type VarianceSide = 'start' | 'finish';
+
+export function isInstantBaselineMilestone(bt: Pick<BaselineTask, 'isMilestone' | 'duration'>): boolean {
+  return bt.isMilestone && bt.duration === 0;
+}
+
 export interface BaselineCostCurve {
   from: string;
   points: number[];

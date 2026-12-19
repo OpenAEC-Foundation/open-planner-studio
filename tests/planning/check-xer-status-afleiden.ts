@@ -126,7 +126,7 @@ eq('117-15 cel met alleen spaties + werkelijke start ⇒ lopend', progressOf(mx.
   ['STARTED', 0.5, '2026-08-03T08:00', null]);
 eq('117-16 lege cel zonder voortgang ⇒ niet gestart', progressOf(mx.get('NIETS')!),
   ['NOT_STARTED', 0, null, null]);
-eq('117-17 TK_NotStart met werkelijk einde blijft niet gestart op 0 % (knownbugs 115)', progressOf(mx.get('AFZ')!),
+eq('117-17 TK_NotStart met werkelijk einde blijft niet gestart op 0 %', progressOf(mx.get('AFZ')!),
   ['NOT_STARTED', 0, null, '2026-08-05T16:00']);
 eq('117-18 TK_Complete met alleen een start blijft voltooid zonder verzonnen AF', progressOf(mx.get('AS0')!),
   ['COMPLETED', 1, '2026-08-04T08:00', null]);
@@ -187,5 +187,5 @@ if (diffs.length > 0) {
   for (const diff of diffs) console.error(`XX  ${diff}`);
   process.exit(1);
 }
-console.log(`OK  XER-status-afleiden (knownbugs 117): ${checks} checks groen`);
+console.log(`OK  XER-status-afleiden: ${checks} checks groen`);
 checkVoltooid();

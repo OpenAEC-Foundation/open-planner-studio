@@ -65,9 +65,9 @@ fn reveal_window_fallback(app: tauri::AppHandle) {
 /// Proces-id van de app voor de webview, als initialisatiescript (issue #570).
 ///
 /// De MCP-plugin leest `runtime.json` en `open-files.json` in `<appDataDir>/mcp/` en herkent een
-/// achtergebleven bestand aan een proces-id dat niet meer leeft (`docs/mcp-ontdekking.md`). Geen
+/// achtergebleven bestand aan een proces-id dat niet meer leeft. Geen
 /// JS-API van Tauri of een plugin geeft dat id, en een command hiervoor zou nieuw publiek oppervlak
-/// zijn (AGENTS.md: precies vijf commands). Daarom zet deze plugin zonder commands het id vóór de
+/// zijn. Daarom zet deze plugin zonder commands het id vóór de
 /// eerste regel app-code als alleen-lezen `window.__OPS_PROCESS__.pid`, net zoals `tauri-plugin-os`
 /// zijn platformgegevens injecteert. Alleen het hoofdframe; het id is geen geheim.
 fn process_info_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
@@ -128,8 +128,7 @@ fn main() {
     // in plaats van één doorlopende keten.
     //
     // Uitzondering: een dev-instantie (`OPS_DEV_INSTANCE`, gezet door scripts/tauri-dev.mjs).
-    // Meerdere worktrees moeten hun desktop-build tegelijk kunnen draaien — dat is een
-    // vastgelegde werkwijze (zie AGENTS.md) — en die instanties zijn al van elkaar geïsoleerd
+    // Meerdere worktrees moeten hun desktop-build tegelijk kunnen draaien, en die instanties zijn al van elkaar geïsoleerd
     // via de worktree-slug in de recovery-bestandsnamen. De check staat bewust op runtime en
     // niet op `debug_assertions`, zodat deze tak gewoon meecompileert in `cargo check`.
     if std::env::var_os("OPS_DEV_INSTANCE").is_none() {
@@ -182,7 +181,7 @@ fn main() {
         // `install_kind` is wél in gebruik: platform-introspectie voor de in-app updater
         // (env-read, geen domeinlogica). De twee mcp_bridge-commands sturen de MCP-bridge.
         // `place_file_exclusive` plaatst één bestand exclusief onder een nieuwe naam in dezelfde
-        // map, alleen met een eigen hulpnaam en binnen de fs-scope (#804, knownbug 1131).
+        // map, alleen met een eigen hulpnaam en binnen de fs-scope (#804).
         .invoke_handler(tauri::generate_handler![
             commands::install_kind,
             commands::place_file::place_file_exclusive,

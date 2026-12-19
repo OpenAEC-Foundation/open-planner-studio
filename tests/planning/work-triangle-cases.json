@@ -1,6 +1,6 @@
 {
   "_readme": [
-    "De meetlat uit docs/superpowers/specs/2026-09-04-spec-taaktypes-opgeslagen-werk.md §9, als data.",
+    "De meetlat voor taaktypes en opgeslagen werk, als data.",
     "Gelezen door check-work-triangle.ts (NIET door harness.ts: de naam mist bewust het cases-*-prefix,",
     "want die glob voert een bestand aan de CPM-harnas en de batterij-inventaris in run.sh).",
     "Per case: `nr` = het nummer in de spec; `evidence` = documented (letterlijk in Microsoft-/Oracle-",

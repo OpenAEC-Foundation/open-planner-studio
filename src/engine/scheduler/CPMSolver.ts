@@ -37,6 +37,8 @@ import {
 import { taskCountsInWorkdays, lagCountsInWorkdays } from './conventions/durationMeasure';
 import { isFiniteNumber } from '@/utils/guards';
 import { isManuallyScheduled } from '@/utils/manualScheduling';
+import { isHardPin } from '@/engine/scheduler/constraintValidation';
+import { asapFromNetwork, isUnstartedAsap } from './asap';
 
 import type { CPMResult, CpmLateFinishSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, TaskDateDriver, CPMTaskResult, ScheduleErrorInfo } from './cpmResultTypes';
 export type { CPMResult, CpmProjectEndSource, CpmFreeFloatSource, CpmTaskBackwardFloatTrace, CpmBackwardFloatTrace, CPMPlannedFloorTrace, CPMTaskResult, ScheduleErrorCode, ScheduleErrorInfo } from './cpmResultTypes';
@@ -64,6 +66,7 @@ export interface CPMOptions {
   projectStartDate?: string;
   projectEndDate?: string;
   traceDateDrivers?: boolean;
+  provisionalTaskIds?: ReadonlySet<string>;
 }
 
 export function withEffectiveProjectEndAnchor(options: CPMOptions): CPMOptions {
@@ -133,9 +136,22 @@ function scheduleErrorLegacyText(info: ScheduleErrorInfo): string {
     case 'invalidHourDuration': return `Invalid hour duration for task "${name}"`;
     case 'hourTaskWithoutWorkHours': return `Hour-based task "${name}" has no valid working hours in its calendar`;
     case 'taskWithoutWorkHours': return `Task "${name}" has no valid working hours in its calendar`;
+    case 'calendarWithoutWorkTime': return `Cannot schedule task "${name}" until working hours are set in calendar "${info.calendarName}"`;
     case 'noWorkingHours': return 'Project calendar has no valid working hours';
     case 'invalidStartDate': return `Invalid start date for task "${name}"`;
   }
+}
+
+function missingWorkingTime(task: Task, engine: CalendarEngine): ScheduleErrorInfo {
+  return { code: 'calendarWithoutWorkTime', taskName: task.name, calendarName: engine.calendarName };
+}
+
+function hasFixedDates(task: Task): boolean {
+  return isManuallyScheduled(task) || isPinnedComplete(task.time);
+}
+
+function hasRecurringHours(engine: CalendarEngine): boolean {
+  return engine.hasWorkingTime && engine.hasRecurringWorkInBothDirections();
 }
 
 function emptyResult(errorInfo: ScheduleErrorInfo, cycleTaskIds?: string[]): CPMResult {
@@ -585,10 +601,19 @@ export class CPMSolver {
     return new Date(utcDayStart(start).getTime() - MS_PER_DAY + clockMs);
   }
 
-  private rootFloor(eng: CalendarEngine, scheduleStart: string, elapsedTask: boolean): Date {
-    const own = elapsedTask
-      ? parseInstant(scheduleStart)
-      : this.snapOnOrAfter(eng, parseInstant(scheduleStart));
+  private rootFloor(task: Task, eng: CalendarEngine): Date {
+    const time = task.time;
+    if (hasFixedDates(task) && !hasRecurringHours(eng)) {
+      const start = isManuallyScheduled(task) ? time.scheduleStart : time.actualStart ?? time.actualFinish ?? time.scheduleStart;
+      const own = parseInstant(start);
+      return this.projectStartRaw && this.projectStartRaw > own ? this.projectStartRaw : own;
+    }
+    const asap = this.asapRootStart(task, eng);
+    if (asap) return asap;
+    const start = parseInstant(time.scheduleStart);
+    const anchor = isZeroDurationMilestone(task) && !eng.hasOwnWorkBlocks && taskDurationUnit(task) !== 'hours'
+      ? this.dayFirstBandStart(eng, start) ?? start : start;
+    const own = isElapsedTask(task) ? anchor : this.snapOnOrAfter(eng, anchor);
     if (!this.projectStartRaw) return own;
     const floor = this.snapOnOrAfter(eng, this.projectStartRaw);
     return floor > own ? floor : own;
@@ -653,8 +678,7 @@ export class CPMSolver {
         default: return predEng;
       }
     },
-    resolveEffectiveLagDays: (seq, predTask, predEng) =>
-      resolveEffectiveLagDays(seq, predTask, predEng.hoursPerDay),
+    isZeroWorkLag: (seq, predTask, lagEng) => this.workingLag(seq, predTask, lagEng).amount === 0,
     resolveElapsedMinutes: (seq, predTask) => this.resolveElapsedMinutes(seq, predTask),
     shiftLagPred: (predEng, base, seq, predTask, sign) => this.shiftLagPred(predEng, base, seq, predTask, sign),
     startFromFinish: (eng, finish, task) => this.startFromFinish(eng, finish, task),
@@ -682,6 +706,10 @@ export class CPMSolver {
     eng: CalendarEngine, anchor: Date, amount: number, measure: 'workdays' | 'minutes', task: Task,
   ): Date {
     if (amount === 0 || Number.isNaN(amount)) return new Date(anchor.getTime());
+    if (!eng.hasWorkingTime) {
+      this.boundedCalendarFailure ??= missingWorkingTime(task, eng);
+      return new Date(anchor.getTime());
+    }
     if (measure === 'minutes' && !eng.hasFiniteWorkingTime()) {
       return amount > 0 ? eng.addWorkMinutes(anchor, amount) : eng.subtractWorkMinutes(anchor, -amount);
     }
@@ -705,6 +733,10 @@ export class CPMSolver {
     if (failure === this.boundedCalendarFailure) return candidate;
     this.boundedCalendarFailure = failure;
     return undefined;
+  }
+
+  private relationBound<T>(successor: Task, calculate: () => T): T | undefined {
+    return isPinnedComplete(successor.time) ? this.probeCalendarWalk(calculate) : calculate();
   }
 
   private addMinutesChecked(eng: CalendarEngine, start: Date, minutes: number): { date: Date; capped: boolean } {
@@ -842,14 +874,15 @@ export class CPMSolver {
     return date;
   }
 
+  private appliesLevelingDelay(task: Task, hasPredecessors: boolean): boolean {
+    return !!task.levelingDelay || (hasPredecessors && !!task.levelingDelayMinutes);
+  }
+
   private leveledEarlyStart(eng: CalendarEngine, task: Task, start: Date, hasPredecessors: boolean): Date {
-    if (task.levelingDelay) {
-      const shifted = this.shiftByLevelingDelay(eng, task, start, 1);
-      return isElapsedTask(task) ? shifted : this.snapSuccessorEarlyStart(eng, shifted, task);
-    }
-    if (!hasPredecessors || !task.levelingDelayMinutes) return start;
+    if (!this.appliesLevelingDelay(task, hasPredecessors)) return start;
     const shifted = this.shiftByLevelingDelay(eng, task, start, 1);
     if (isElapsedTask(task)) return shifted;
+    if (task.levelingDelay) return this.snapSuccessorEarlyStart(eng, shifted, task);
     return this.levelingDelayMinutesUseElapsedTime(task)
       ? this.snapOnOrAfter(eng, shifted)
       : this.snapSuccessorEarlyStart(eng, shifted, task);
@@ -971,6 +1004,9 @@ export class CPMSolver {
     predEng: CalendarEngine, base: Date, seq: Sequence, predTask: Task, sign: 1 | -1,
   ): Date {
     const { amount, measure } = this.workingLag(seq, predTask, predEng);
+    if (amount === 0 && sign > 0 && hasFixedDates(predTask) && !hasRecurringHours(predEng)) {
+      return new Date(base.getTime());
+    }
     if (measure === 'workdays' && sign * amount > 0) {
       return this.walkCalendar(predEng, predEng.nextWorkInstant(base), sign * amount, measure, predTask);
     }
@@ -1007,11 +1043,16 @@ export class CPMSolver {
     const boundedSuccessor = this.usesBoundedPlacement(succTask, succCal)
       && !isManuallyScheduled(succTask) && !this.hardPinFinish(succTask, succCal);
     const milestone = isZeroDurationMilestone(predTask);
-    if (boundedSuccessor && seq.type !== 'FINISH_FINISH') {
+    const checkHandoff = this.options.provisionalTaskIds && !boundedSuccessor && predCal !== succCal && this.seqConstraint.has(seq.id)
+      && seq.type === 'FINISH_START' && seq.lagUnit !== 'ELAPSEDTIME' && !lagCal.hasBoundedWorkingTimes();
+    if (checkHandoff || (boundedSuccessor && seq.type !== 'FINISH_FINISH')) {
       const finishSide = seq.type === 'START_FINISH';
       const successorBound = finishSide ? successor.lf : successor.ls;
-      const milestoneBound = milestone ? this.probeCalendarWalk(solveBound) : null;
-      const finishLimit = milestoneBound && milestoneBound < latestFinish ? milestoneBound : latestFinish;
+      const bound = milestone || checkHandoff ? this.probeCalendarWalk(solveBound) : null;
+      const finishLimit = bound && bound < latestFinish ? bound : latestFinish;
+      if (checkHandoff && bound && forwardConstraint(
+        this.relDeps, { es: earlyStart, ef: finishLimit }, predTask, seq, succTask, predCal, succCal, finishMilestone,
+      ) <= successorBound) return bound;
       const deadline = seq.lagUnit === 'ELAPSEDTIME'
         ? new Date(successorBound.getTime() - elapsedMilliseconds(this.resolveElapsedMinutes(seq, predTask)))
         : finishLimit;
@@ -1154,8 +1195,14 @@ export class CPMSolver {
     }
 
     for (const task of this.tasks.values()) {
-      if (!this.calendarFor(task).isHourMode) {
+      const engine = this.calendarFor(task);
+      if (!engine.isHourMode) {
         return emptyResult({ code: 'taskWithoutWorkHours', taskName: task.name });
+      }
+      if (!engine.hasWorkingTime && !hasFixedDates(task)
+        && !isElapsedTask(task) && !isZeroDurationMilestone(task)
+        && (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0) {
+        return emptyResult(missingWorkingTime(task, engine));
       }
     }
     if (!this.projectEngine.isHourMode) {
@@ -1291,6 +1338,19 @@ export class CPMSolver {
       completedOutOfSequenceEs: this.completedOutOfSequenceEs,
       completedPhysicalPoints: this.completedPhysicalPoints,
     });
+    if (this.options.provisionalTaskIds) {
+      let first: Date | undefined;
+      for (const id of this.options.provisionalTaskIds) {
+        const task = this.tasks.get(id);
+        const late = lateDates.get(id);
+        if (!task || !late) continue;
+        const delayed = this.appliesLevelingDelay(task, !!this.predecessors.get(id)?.length);
+        const anchor = delayed ? this.shiftByLevelingDelay(this.calendarFor(task), task, late.ls, -1) : late.ls;
+        if (!first || anchor < first) first = anchor;
+      }
+      if (this.boundedCalendarFailure) return emptyResult(this.boundedCalendarFailure);
+      if (first) result.latestProjectStart = formatDate(first);
+    }
     if (this.cappedTaskIds.length > 0) result.cappedTaskIds = [...new Set(this.cappedTaskIds)];
     if (externalSuccessorViolations.length > 0) result.externalSuccessorViolations = externalSuccessorViolations;
     if (this.externalLagCalendarFallbackIds.size > 0) {
@@ -1406,15 +1466,17 @@ export class CPMSolver {
     return result;
   }
 
+  private asapRootStart(task: Task, cal: CalendarEngine): Date | null {
+    if (!asapFromNetwork(this.options.schedulingOptions) || !isUnstartedAsap(task)) return null;
+    const base = this.projectStartRaw ?? (this.options.schedulingOptions.unstartedIgnoresStatusDate ? null : this.rawDataDate);
+    return base && !isElapsedTask(task) ? this.snapOnOrAfter(cal, base) : base;
+  }
+
   private forwardProjectStart(): Date | null {
     let projectStart: Date | null = null;
     for (const t of this.tasks.values()) {
       if ((this.predecessors.get(t.id) || []).length > 0) continue;
-      const eng = this.calendarFor(t);
-      const anchor = isZeroDurationMilestone(t) && !eng.hasOwnWorkBlocks && taskDurationUnit(t) !== 'hours'
-        ? this.dayFirstBandStart(eng, parseInstant(t.time.scheduleStart))?.toISOString().slice(0, 16) ?? t.time.scheduleStart
-        : t.time.scheduleStart;
-      const s = this.rootFloor(eng, anchor, isElapsedTask(t));
+      const s = this.rootFloor(t, this.calendarFor(t));
       if (!projectStart || s < projectStart) projectStart = s;
     }
     return projectStart;
@@ -1488,13 +1550,13 @@ export class CPMSolver {
       let boundedFinishFloor: Date | null = null;
       let timephasedFinishFloorIsDegenerateResnap = false;
 
+      const timephasedStartAnchor = task.timephasedStartAnchor;
       const noPreds = preds.length === 0;
       if (noPreds) {
         const rootElapsed = isElapsedTask(task);
         const rawOwnAnchor = parseInstant(task.time.scheduleStart);
         const rootAnchorIsBandEnd = this.isExactBandEnd(cal, rawOwnAnchor);
-        const timephasedAnchorIsDegenerateResnap = !!task.timephasedStartAnchor && rootAnchorIsBandEnd;
-        const timephasedAnchor = timephasedAnchorIsDegenerateResnap ? undefined : task.timephasedStartAnchor;
+        const timephasedAnchor = rootAnchorIsBandEnd ? undefined : timephasedStartAnchor;
         timephasedFinishFloorIsDegenerateResnap = !!task.timephasedFinishFloor && rootAnchorIsBandEnd;
         earlyStart = rootElapsed
           ? parseInstant(task.time.scheduleStart)
@@ -1502,6 +1564,11 @@ export class CPMSolver {
             ? parseInstant(timephasedAnchor)
             : this.ownAnchor(cal, task.time.scheduleStart, task);
         driver = DRIVER.ownStart;
+        const base = this.asapRootStart(task, cal);
+        if (base) {
+          earlyStart = base;
+          driver = this.projectStartRaw ? DRIVER.projectStart : DRIVER.statusDate;
+        }
         if (this.dataDate && this.isUnstartedAlapPositionedFromSuccessors(task, cal)) {
           earlyStart = this.snapOnOrAfter(cal, this.dataDate);
           driver = DRIVER.statusDate;
@@ -1535,10 +1602,11 @@ export class CPMSolver {
           }
           const constraintDate = relationFinishFloor
             ? this.boundedStartForFinishFloor(task, cal, networkStartFloor, relationFinishFloor) ?? networkStartFloor
-            : forwardConstraint(
+            : this.relationBound(task, () => forwardConstraint(
               this.relDeps, predResult, predTask, relSeq, task, predCal, cal,
               this.p6ZeroDurationUsesFinishBoundary(task, cal),
-            );
+            ));
+          if (!constraintDate) continue;
           this.seqConstraint.set(seq.id, constraintDate);
           if (this.finishFinishAtStartMilestoneLateFinish(seq, task, this.relationEngineFor(predTask), cal)) {
             c6FloatBoundaries.push([seq.id, forwardConstraint(
@@ -1570,13 +1638,16 @@ export class CPMSolver {
           const plannedFinish = parseInstant(task.time.scheduleFinish);
           const p6InvertedFinishBoundary = isZeroDurationMilestone(task)
             && task.milestoneKind === 'FINISH' && plannedFinish < plannedFloor;
+          const asap = isUnstartedAsap(task);
           const plannedWindowIsLater = p6InvertedFinishBoundary
             ? plannedFloor > earlyStart
             : plannedFloor.getTime() - earlyStart.getTime() > MS_PER_DAY
               && plannedFinish.getTime() - networkFinish.getTime() > MS_PER_DAY;
           const startedTaskSkipsFloor = this.options.schedulingOptions?.p6StartedTaskIgnoresPlannedStartFloor === true
             && !!task.time.actualStart && task.time.completion < 1;
-          const alapSkipsFloor = this.isUnstartedAlapPositionedFromSuccessors(task, cal);
+          const floorApplied = asap
+            ? this.options.schedulingOptions.keepPlannedStartForAsap === true && plannedFloor > earlyStart
+            : plannedWindowIsLater && !startedTaskSkipsFloor && !this.isUnstartedAlapPositionedFromSuccessors(task, cal);
           if (
             task.p6ActivityType !== undefined
             && task.p6ExplicitTargetWindow === true
@@ -1604,14 +1675,14 @@ export class CPMSolver {
                 targetStart: plannedFloor.toISOString().slice(0, 16),
                 targetFinish: plannedFinish.toISOString().slice(0, 16),
                 plannedWindowIsLater,
-                floorApplied: plannedWindowIsLater && !startedTaskSkipsFloor && !alapSkipsFloor,
+                floorApplied,
                 boundarySource,
                 ...(drivingSequence ? { boundarySequenceId: drivingSequence.id } : {}),
                 ...(drivingPredecessor ? { boundaryPredecessorTaskCode: drivingPredecessor.wbsCode } : {}),
               };
             }
           }
-          if (plannedWindowIsLater && !startedTaskSkipsFloor && !alapSkipsFloor) earlyStart = plannedFloor;
+          if (floorApplied) earlyStart = plannedFloor;
         }
         if (rawMax && projectStart && rawMax < projectStart) {
           for (const seq of preds) {
@@ -1664,7 +1735,8 @@ export class CPMSolver {
           const preserveP6ActualInstants = task.p6ProjectId !== undefined
             && this.options.schedulingOptions?.p6PreserveActualInstants === true;
           const actualStart = parseInstant(t.actualStart ?? t.actualFinish);
-          const preserveActualInstants = preserveP6ActualInstants || isElapsedTask(task) || isZeroDurationMilestone(task);
+          const preserveActualInstants = preserveP6ActualInstants || isElapsedTask(task) || isZeroDurationMilestone(task)
+            || !hasRecurringHours(progressCal);
           let es = preserveActualInstants
             ? actualStart
             : this.snapActualForward(progressCal, actualStart);
@@ -1772,13 +1844,14 @@ export class CPMSolver {
           results.set(taskId, { es: displayedEarlyStart, ef });
           continue;
         }
-        if (
-          dataDate && t.completion === 0 && earlyStart < dataDate && !hardFinishPin
-          && !this.options.schedulingOptions?.unstartedIgnoresStatusDate
-        ) {
-          this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);
-          earlyStart = dataDate;
-          driver = DRIVER.statusDate;
+        if (dataDate && t.completion === 0 && !hardFinishPin && !this.options.schedulingOptions?.unstartedIgnoresStatusDate) {
+          const networkStart = asapFromNetwork(this.options.schedulingOptions) && isUnstartedAsap(task);
+          const floor = networkStart ? this.rawDataDate : dataDate;
+          if (floor && earlyStart < floor) {
+            this.statusFloorAnchors?.set(taskId, undelayedEarlyStart);
+            earlyStart = networkStart && !isElapsedTask(task) ? this.snapOnOrAfter(cal, floor) : floor;
+            driver = DRIVER.statusDate;
+          }
         }
       }
 
@@ -1797,13 +1870,21 @@ export class CPMSolver {
       }
       const { date: earlyFinishRaw, capped } = this.addDurationChecked(cal, earlyStart, task);
       if (capped) this.recordCappedTask(task, cal);
-      let earlyFinish = !hardFinishPin && !boundedFinishFloor && sfFinishFloor && sfFinishFloor > earlyFinishRaw
-        ? sfFinishFloor
-        : earlyFinishRaw;
+      const finishPinAfterIdleGap = !capped && task.constraint?.type === 'MFO'
+        && hardFinishPin && earlyFinishRaw < hardFinishPin && earlyFinishRaw > earlyStart
+        && !isElapsedTask(task) && this.isExactBandEnd(cal, earlyFinishRaw)
+        && cal.workMinutesBetween(earlyFinishRaw, hardFinishPin) === 0;
+      let earlyFinish = finishPinAfterIdleGap
+        ? hardFinishPin
+        : !hardFinishPin && !boundedFinishFloor && sfFinishFloor && sfFinishFloor > earlyFinishRaw
+          ? sfFinishFloor
+          : earlyFinishRaw;
       if (drivers && earlyFinish !== earlyFinishRaw && sfFinishFloorPredecessorId) {
         driver = { kind: 'relation', predecessorIds: [sfFinishFloorPredecessorId] };
       }
-      const tf = this.timephasedFinish(task, hardFinishPin, sfFinishFloor, timephasedFinishFloorIsDegenerateResnap);
+      const tf = this.timephasedFinish(
+        task, timephasedStartAnchor ? null : earlyStart, hardFinishPin, sfFinishFloor, timephasedFinishFloorIsDegenerateResnap,
+      );
       if (tf) {
         earlyFinish = tf;
         driver = DRIVER.other;
@@ -1945,10 +2026,10 @@ export class CPMSolver {
           }
           const succCal = this.calendarFor(succ);
           const requiredFinish = seq.lagDays || seq.lagMinutes || seq.lagPercent
-            ? forwardFinishFloor(
+            ? this.relationBound(succ, () => forwardFinishFloor(
                 this.relDeps, predAS, pred, seq, succ, this.relationEngineFor(pred), succCal,
                 this.p6ZeroDurationUsesFinishBoundary(succ, succCal),
-              )
+              ))
             : predAS;
           if (requiredFinish && succAF < requiredFinish) out.push(seq.id);
           break;
@@ -1989,7 +2070,7 @@ export class CPMSolver {
 
   private hardPinStart(task: Task, eng: CalendarEngine): Date | null {
     const c = task.constraint;
-    if (!c?.hard || (c.type !== 'MSO' && c.type !== 'MFO')) return null;
+    if (!isHardPin(c)) return null;
     const d = this.constraintInstant(c, eng);
     if (!d) return null;
     const milestoneMoment = this.milestoneConstraintMoment(task, c, eng);
@@ -2002,7 +2083,7 @@ export class CPMSolver {
 
   private hardPinFinish(task: Task, eng: CalendarEngine): Date | null {
     const c = task.constraint;
-    if (!c?.hard || (c.type !== 'MSO' && c.type !== 'MFO')) return null;
+    if (!isHardPin(c)) return null;
     const d = this.constraintInstant(c, eng);
     if (!d) return null;
     const milestoneMoment = this.milestoneConstraintMoment(task, c, eng);
@@ -2014,7 +2095,7 @@ export class CPMSolver {
   }
 
   private timephasedFinish(
-    task: Task, hardFinishPin: Date | null, sfFinishFloor: Date | null,
+    task: Task, unanchoredStart: Date | null, hardFinishPin: Date | null, sfFinishFloor: Date | null,
     finishFloorIsDegenerateResnap = false,
   ): Date | null {
     if (hardFinishPin) return null;
@@ -2029,7 +2110,9 @@ export class CPMSolver {
           const resEng = this.engineForCal(resCal);
           if (!resEng.isHourMode) continue;
           const walkMinutes = walk.workMinutes ?? durMin;
-          const { date: candidate, capped } = this.addMinutesChecked(resEng, parseInstant(walk.anchor), walkMinutes);
+          const followsTaskStart = walk.workMinutes === undefined && walk.anchor === task.time.scheduleStart;
+          const walkStart = followsTaskStart && unanchoredStart ? unanchoredStart : parseInstant(walk.anchor);
+          const { date: candidate, capped } = this.addMinutesChecked(resEng, walkStart, walkMinutes);
           if (capped) {
             this.recordCappedTask(task, resEng);
             return null;
@@ -2044,7 +2127,7 @@ export class CPMSolver {
 
   private hardPinRespectedByActual(task: Task, eng: CalendarEngine): boolean {
     const c = task.constraint;
-    if (!c?.hard || (c.type !== 'MSO' && c.type !== 'MFO')) return false;
+    if (!isHardPin(c)) return false;
     const t = task.time;
     if (c.type === 'MSO') {
       if (!t.actualStart) return false;
@@ -2690,7 +2773,7 @@ export class CPMSolver {
       const configuredProjectEnd = parseInstant(dayEndInstant(blocksClock(this.projectCal), this.options.projectEndDate ?? '') ?? this.options.projectEndDate ?? '');
       if (!isNaN(configuredProjectEnd.getTime())) {
         projectEndOpensDay = false;
-        projectEnd = this.snapOnOrBefore(this.projectEngine, configuredProjectEnd);
+        projectEnd = this.options.provisionalTaskIds ? configuredProjectEnd : this.snapOnOrBefore(this.projectEngine, configuredProjectEnd);
         if (this.backwardFloatTrace) this.backwardFloatTrace.projectEndSource = 'useProjectEndDateForFloat';
       }
     }
@@ -2811,13 +2894,9 @@ export class CPMSolver {
         continue;
       }
 
-      if (task.isHammock) {
-        const ed = earlyDates.get(taskId)!;
-        results.set(taskId, { ls: new Date(ed.es.getTime()), lf: new Date(ed.ef.getTime()) });
-        continue;
-      }
-
-      if (task.manuallyScheduled) {
+      const predCal = this.calendarFor(task);
+      const keepActualDates = isPinnedComplete(task.time) && !isElapsedTask(task) && !hasRecurringHours(predCal);
+      if (task.isHammock || isManuallyScheduled(task) || keepActualDates) {
         const ed = earlyDates.get(taskId)!;
         results.set(taskId, { ls: new Date(ed.es.getTime()), lf: new Date(ed.ef.getTime()) });
         continue;
@@ -2834,7 +2913,6 @@ export class CPMSolver {
         continue;
       }
 
-      const predCal = this.calendarFor(task);
       let lateFinish = this.usesLastProjectDayStart(task, taskId, earlyDates.get(taskId)?.es)
         ? this.lastProjectDayStart(predCal, projectEnd, projectEndOpensDay) : projectEnd;
       let leveledLateStart: Date | undefined;
@@ -2863,12 +2941,13 @@ export class CPMSolver {
         const leveled = this.leveledFinishConstraint(
           seq, task, predCal, earlyDates.get(taskId), succTask, succCal, succResult,
         );
-        const constraintDate = leveled?.lf ?? this.backwardRelationFinish(
+        const constraintDate = leveled?.lf ?? this.relationBound(succTask, () => this.backwardRelationFinish(
           {
             ls: this.shiftByLevelingDelay(succCal, succTask, succResult.ls, -1),
             lf: this.shiftByLevelingDelay(succCal, succTask, succResult.lf, -1),
           }, lateSeq, remainingTask, succTask, predCal, succCal, lateFinish, earlyDates.get(taskId)!.es,
-        );
+        ));
+        if (!constraintDate) continue;
         if (constraintDate < lateFinish) {
           lateFinish = constraintDate;
           leveledLateStart = leveled?.ls;

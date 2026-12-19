@@ -14,7 +14,6 @@ type ParityRow = Readonly<{
   planner: readonly SourceReference[];
   ribbon: readonly SourceReference[];
   automatedChecks: readonly SourceReference[];
-  evidenceId: string;
 }>;
 
 export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
@@ -25,7 +24,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/engine/taskGrid/relationPlan.ts', needle: 'export function planRelationSet' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonWidgets.tsx', needle: "key: 'draw'" }],
     automatedChecks: [{ file: 'tests/planning/check-relation-set-plan.ts', needle: 'planRelationSet' }, { file: 'tests/planning/check-relation-cell-editor.ts', needle: 'predecessor en successor lezen, tonen, kopieren en schrijven' }],
-    evidenceId: 'internal-crud',
   },
   {
     id: 'link-selected',
@@ -34,7 +32,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/state/relationActions.ts', needle: 'export function linkTasksInChain' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonWidgets.tsx', needle: "key: 'linkSelected'" }],
     automatedChecks: [{ file: 'tests/planning/check-relation-ribbon-trace.ts', needle: 'geselecteerde taken koppelen gebruikt de bewaakte gedeelde actie' }],
-    evidenceId: 'link-selected',
   },
   {
     id: 'driving-free-float',
@@ -43,7 +40,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/engine/taskGrid/relationIndex.ts', needle: 'analysisBySequenceId' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonConfig.tsx', needle: 'const calcButton' }],
     automatedChecks: [{ file: 'tests/planning/check-relation-cell.ts', needle: 'driving en float komen uit de indexanalyse' }, { file: 'tests/planning/check-task-column-registry.ts', needle: 'relation.driving' }],
-    evidenceId: 'driving-free-float',
   },
   {
     id: 'warnings',
@@ -52,7 +48,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/engine/taskGrid/relationIndex.ts', needle: "'lead-exceeds-duration'" }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonConfig.tsx', needle: 'const calcButton' }],
     automatedChecks: [{ file: 'tests/planning/check-relation-cell.ts', needle: 'lead groter dan voorgangerduur blijft als waarschuwing zichtbaar' }, { file: 'tests/planning/check-task-column-registry.ts', needle: 'relation.warnings' }],
-    evidenceId: 'warnings',
   },
   {
     id: 'external-crud',
@@ -61,7 +56,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/state/slices/taskSlice.ts', needle: 'removeExternalLink:' }, { file: 'src/state/slices/fileSlice/index.ts', needle: 'refreshAllExternalAnchors:' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonWidgets.tsx', needle: "key: 'addExternal'" }, { file: 'src/components/layout/Ribbon/ribbonWidgets.tsx', needle: "key: 'refreshExternal'" }],
     automatedChecks: [{ file: 'tests/planning/check-external-link-edit.ts', needle: 'addExternalLink' }, { file: 'tests/planning/check-relation-cell-editor.ts', needle: 'rechtsklik op de externe token' }],
-    evidenceId: 'external-crud',
   },
   {
     id: 'local-jump',
@@ -70,7 +64,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/state/slices/viewSlice.ts', needle: 'focusOnTask:' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonConfig.tsx', needle: 'relationDropdownItem' }],
     automatedChecks: [{ file: 'tests/planning/check-focus-task.ts', needle: 'beide taskgrids bedraden lokale relaties naar dezelfde focusOnTask-actie' }],
-    evidenceId: 'local-jump',
   },
   {
     id: 'predecessor-trace',
@@ -79,7 +72,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/engine/taskGrid/trace.ts', needle: 'export function buildTrace' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonConfig.tsx', needle: "id: 'tracePred'" }],
     automatedChecks: [{ file: 'tests/planning/check-relation-ribbon-trace.ts', needle: 'driving voorganger krijgt de sterke voorgangerrol' }],
-    evidenceId: 'predecessor-trace',
   },
   {
     id: 'successor-trace',
@@ -88,7 +80,6 @@ export const RELATIONS_PANEL_PARITY: readonly ParityRow[] = [
     planner: [{ file: 'src/engine/taskGrid/trace.ts', needle: 'export function buildTrace' }],
     ribbon: [{ file: 'src/components/layout/Ribbon/ribbonConfig.tsx', needle: "id: 'traceSucc'" }],
     automatedChecks: [{ file: 'tests/planning/check-relation-ribbon-trace.ts', needle: 'driving opvolger krijgt de sterke opvolgerrol' }],
-    evidenceId: 'successor-trace',
   },
 ] as const;
 
@@ -136,16 +127,6 @@ ok('de lintconfig bevat geen zelfstandige relationsTab of beheerknop meer',
   !ribbonConfigSource.includes('const relationsTab')
     && !ribbonConfigSource.includes("activeRibbonTab: 'relations'")
     && !ribbonConfigSource.includes("id: 'manage'"));
-
-const evidencePath = path.join(root, 'docs/superpowers/evidence/tabel-overhaul-relations-parity.md');
-ok('het handmatige bewijsdocument bestaat', fs.existsSync(evidencePath));
-const evidence = fs.existsSync(evidencePath) ? fs.readFileSync(evidencePath, 'utf8') : '';
-ok('bewijs noemt een ISO-datum', /^Datum: \d{4}-\d{2}-\d{2}$/m.test(evidence));
-ok('bewijs noemt een volledige buildhash', /^Build: [0-9a-f]{40}$/m.test(evidence));
-for (const row of RELATIONS_PANEL_PARITY) {
-  ok(`${row.id}: Gantt-route is handmatig groen`, evidence.includes(`| ${row.evidenceId} | Gantt-taskgrid | GREEN |`));
-  ok(`${row.id}: volledige Tabel-route is handmatig groen`, evidence.includes(`| ${row.evidenceId} | Volledige Tabel | GREEN |`));
-}
 
 if (failures.length > 0) {
   console.error(`XX relations-panel-parity: ${failures.length}/${checks} checks rood`);

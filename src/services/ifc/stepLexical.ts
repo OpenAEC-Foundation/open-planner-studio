@@ -111,3 +111,22 @@ export function unescapeStepQuotes(body: string): string {
   }
   return out;
 }
+
+export function decodeQuotedSegments(arg: string): string {
+  let out = '';
+  let i = 0;
+  while (i < arg.length) {
+    const open = arg.indexOf("'", i);
+    if (open < 0) { out += arg.slice(i); break; }
+    out += arg.slice(i, open + 1);
+    const close = stepStringEnd(arg, open);
+    const j = close < 0 ? arg.length : close;
+    const body = arg.slice(open + 1, j);
+    out += body.indexOf('\\') >= 0
+      ? decodeStepText(unescapeStepQuotes(body)).replace(/'/g, "''")
+      : body;
+    if (j < arg.length) out += "'";
+    i = j + 1;
+  }
+  return out;
+}

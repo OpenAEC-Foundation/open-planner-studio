@@ -17,7 +17,6 @@
 # dubbel-claim. Dat scenario doet zich met een handvol worktrees niet voor, en de
 # HARDE backstop is `strictPort`: twee worktrees met dezelfde poort → de kernel laat
 # er maar één binden, de ander faalt schoon met EADDRINUSE (nooit een verkeerde build).
-# Zie docs/superpowers/specs/2026-07-23-dev-server-dual-guard-prevention-design.md §3.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DL="file://$ROOT/scripts/dev-lock.mjs"

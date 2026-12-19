@@ -3,6 +3,7 @@ import {
   ARABIC, L, NO_SPACE, avoidWords, countToken, escapeRe, hasWord, placeholders, nestings, termEntries, textsOf, unitMap, unitsOf,
   type Concept, type LangTermbase, type Style,
 } from './common';
+import { SETTINGS_GROUP_IDS } from '../../src/utils/settingIds';
 import { avoidHitsIn, isTranslated, type AvoidRule, type NsInput, type ReleaseGap, type UiSources } from './ui';
 
 export { avoidWords, hasWord };
@@ -265,11 +266,7 @@ export function buildEnLabelIndex(inputs: NsInput[], lang: string, sources: UiSo
 
 export const RIBBON_TABS = ['file', 'start', 'planning', 'resources', 'beeld', 'instellingen', 'table', 'ifc', 'report', 'ai'] as const;
 export const ribbonTabKey = (tab: string): string => `menu:ribbon.${tab === 'beeld' ? 'view' : tab === 'instellingen' ? 'settings' : tab}`;
-export const SETTINGS_TAB_KEYS = [
-  'common:settings.groups.appearance', 'common:settings.groups.notation', 'common:settings.groups.timeline',
-  'common:settings.groups.workspace', 'common:settings.groups.planning', 'common:settings.groups.notices',
-  'common:settings.groups.advanced', 'common:settings.groups.about',
-] as const;
+export const SETTINGS_TAB_KEYS: readonly string[] = SETTINGS_GROUP_IDS.map(group => `common:settings.groups.${group}`);
 export const TAB_KEYS: ReadonlySet<string> = new Set([...RIBBON_TABS.map(ribbonTabKey), ...SETTINGS_TAB_KEYS]);
 
 interface Classified {

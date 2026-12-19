@@ -3,6 +3,7 @@ import { clampedIntParser as parseClampedInt, enumParser as parseEnum, parseBool
 import { loadBarColorSelection } from '@/utils/barColorSettings';
 import { parseFormatNoticeHidden } from '@/services/formatNoticeKinds';
 import { parseFeatureFlagValues } from '@/utils/featureFlags';
+import { parseHouseStyle } from '@/utils/houseStyle';
 import type { UIState } from '@/state/slices/types';
 import type { PersistedTaskGridPreferencesV1 } from '@/types/taskGrid';
 import {
@@ -120,6 +121,7 @@ export const SETTINGS: SettingDescriptor[] = [
   setting({ key: 'autoCalcCPM', field: 'autoCalcCPM', parse: parseBoolean }),
 
   setting({ key: 'autoFitColumns', field: 'autoFitColumns', parse: parseBoolean }),
+  setting({ key: 'autoSaveByDefault', field: 'autoSaveByDefault', parse: parseBoolean }),
 
   setting({ key: 'dateNotation', field: 'dateNotation', parse: parseEnum(DATE_NOTATIONS) }),
   setting({ key: 'timeNotation', field: 'timeNotation', parse: parseEnum(TIME_NOTATIONS) }),
@@ -142,6 +144,8 @@ export const SETTINGS: SettingDescriptor[] = [
   setting({ key: 'foreignChangesQuestion', field: 'foreignChangesQuestion', parse: parseBoolean }),
 
   setting({ key: 'feedbackEmail', field: 'feedbackEmail', parse: parseFeedbackEmail }),
+
+  setting({ key: 'houseStyle', field: 'houseStyle', parse: parseHouseStyle }),
 ];
 
 export async function loadAllSettings(): Promise<Partial<UIState>> {

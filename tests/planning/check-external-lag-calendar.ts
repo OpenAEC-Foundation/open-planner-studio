@@ -1,22 +1,3 @@
-// Keuze 9 (Ethan, 2026-11-03; voorstel 6 uit #792): een externe lag telt in de lagkalender van het
-// project (`schedulingOptions.lagCalendar`), net als een interne lag. Staat de gekozen kalender in het
-// andere project (lagkalender `predecessor` bij een externe voorganger, `successor` bij een externe
-// opvolger), dan telt de lag in de kalender van de eigen taak en meldt de solver dat
-// (`externalLagCalendarFallbackTaskIds`, in het paneel Waarschuwingen `externalLagCalendar`).
-//
-// Bewijs per geval: dezelfde planning met een INTERNE relatie naar een taak op de plek van het anker
-// geeft dezelfde datums als de externe koppeling. Zo meet de check de regel "telt zoals een interne lag"
-// rechtstreeks, zonder de datums uit de solver over te schrijven.
-//
-// - `24hour` en `projectDefault`: de interne tegenhanger staat op een andere kalender dan de eigen taak.
-//   Niet bij een externe SF-voorganger: een interne SF-relatie legt daarnaast een ondergrens op de
-//   finish (`forwardFinishFloor`), die een externe koppeling niet kent (knownbug 846).
-// - `predecessor`/`successor`: de eigen kalender. Wijst de keuze naar de andere kant, dan is dat de
-//   terugval en staat de taak in de lijst; anders niet. Beide geven dezelfde datums, want beide rekenen
-//   met de eigen kalender. Ook hier rekent de koppeling zoals een interne relatie met die kalender: de lag
-//   loopt altijd via dezelfde loper als intern (`shiftLagPred`, review #808; dat loste knownbug 847 op).
-//   Niet bij een externe SF-voorganger (knownbug 846).
-// - Lag 0: nooit een melding, en elke lagkalender geeft dezelfde datums.
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { collectScheduleWarnings } from '@/engine/scheduler/scheduleWarnings';
@@ -200,12 +181,6 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
   eq('paneel Waarschuwingen: geen regel bij 24-uurs', none.map(w => w.kind), []);
 }
 
-// ── Review #808, scenario 1 letterlijk: een externe FS met 6 uur lag naar een eindmijlpaal. ─────────────
-// Projectkalender ma–vr 08–16, eigen kalender 08–14, lagkalender *Projectkalender*. De externe voorganger
-// eindigt vr 12 juni 16:00; FS met 6 uur lag. Intern geeft dat ma 15 juni 14:00: een geldig eindmoment van
-// de mijlpaal. Extern gaf het di 16 juni 08:00 (P6/MS Project). Een mijlpaal zonder soort volgt bij FS de
-// gewone regel; ook die vergelijken we met intern, behalve onder OPS: daar zet regel B6 een mijlpaal zonder
-// interne voorganger op het einde van de dag, ook als een externe voorganger haar plaatst (knownbug 877).
 for (const base of ['ops', 'p6', 'msproject'] as const) {
   for (const kind of ['FINISH', undefined] as const) {
     const tag = `${base}/eindmijlpaal ${kind ?? 'zonder soort'}`;
@@ -389,7 +364,7 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
         eq(`876 ${tag} tegenproef SS0 geeft dezelfde startgrens door`, snapshot(P).slice(1),
           ['2026-06-07T20:00', '2026-06-07T21:00', -120, true]);
       }
-      console.log(`Knownbug 876 ${tag}: P=${JSON.stringify(snapshot(P))} L=${JSON.stringify(snapshot(L))}`);
+      console.log(`Geval 876 ${tag}: P=${JSON.stringify(snapshot(P))} L=${JSON.stringify(snapshot(L))}`);
     }
   }
 }

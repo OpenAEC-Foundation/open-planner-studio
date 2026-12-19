@@ -1,11 +1,10 @@
 # Corpus van vreemde IFC-bestanden (#804 fase 0)
 
-Testbestanden voor de scanner en de indeling van ontwerp "Gebouwmodel behouden in IFC en IFCX"
-(`docs/superpowers/specs/2026-11-07-gebouwmodel-behouden-ifc-ifcx-design.md`, §10). De poort
+Testbestanden voor de scanner en de indeling van ontwerp "Gebouwmodel behouden in IFC en IFCX". De poort
 `tests/planning/check-ifc-foreign-classify.ts` legt per bestand de indeling vast. De workflow
 `.github/workflows/ifc-foreign.yml` valideert de geldige bestanden met
 IfcOpenShell, controleert dat het script ze byte-gelijk opnieuw maakt, en vergelijkt de TS-indeling met
-`scripts/proef/classify-v9.py`. De uitkomsten van fase 0 staan in `docs/superpowers/evidence/2026-11-ifc-fase0.md`.
+`scripts/proef/classify-v9.py`.
 
 ## Herkomst en licentie
 
@@ -43,7 +42,7 @@ python3 scripts/proef/maak-corpus.py --controleer tests/fixtures/ifc-foreign  # 
 
 Voor `oud-eigen-0.1-plus-model.ifc` opent het script de bron via een tijdelijke kopie met
 `FILE_SCHEMA(('IFC4X3_ADD2'))`: IfcOpenShell 0.9 opent de oude kop `FILE_SCHEMA(('IFC4X3'))` van onze eigen oude
-bestanden niet ("Unsupported schema"). Zie `knownbugs.md`.
+bestanden niet ("Unsupported schema").
 
 Provenance van `eigen-plus-model-oud-dubbel.ifc`: één keer gemaakt van `origin/main` (`98cddc9d6`), niet met dit
 script. In een throwaway-uitcheck van die commit: `eigen-plus-model.ifc` (`twoTasksAndChain`) openen in de teststore

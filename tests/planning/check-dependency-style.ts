@@ -82,6 +82,7 @@ function record(options: PrintOptions) {
   };
   const measure = (t: string) => t.length * 4.5;
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },

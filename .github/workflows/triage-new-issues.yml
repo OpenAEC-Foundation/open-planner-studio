@@ -5,8 +5,7 @@ name: Nieuwe issues naar triage
 # Dit is nodig omdat GitHub labels in een /issues/new-URL alleen toepast voor wie
 # triagerechten heeft; de feedbackknop in de app (feedbackService.ts) zet dus bij
 # een gewone gebruiker geen label. Issues van eigenaar, leden en collaborators
-# blijven ongemoeid: die labelen zelf. Betekenis van de labels:
-# `docs/agents/triage-labels.md`.
+# blijven ongemoeid: die labelen zelf.
 
 on:
   issues:

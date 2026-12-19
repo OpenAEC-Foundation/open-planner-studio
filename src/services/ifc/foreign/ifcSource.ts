@@ -100,8 +100,6 @@ export function hasForeignContent(source: IfcSource | null | undefined): boolean
   return source?.foreign === true;
 }
 
-/** Heeft dit document een gebouwmodel (#804, knownbug 1768 en 1740)? Vreemde inhoud is niet genoeg: een planning met
- *  alleen een eigenschappenset van een ander programma heeft er geen. De enige plek voor die vraag. */
 export function hasBuildingModel(source: IfcSource | null | undefined): boolean {
   return hasForeignContent(source) && source!.buildingModel;
 }

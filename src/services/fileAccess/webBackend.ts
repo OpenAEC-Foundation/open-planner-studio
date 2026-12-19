@@ -223,7 +223,7 @@ export async function saveDataDialogWeb(
         types: toAcceptTypes(filters),
         ...(opts?.preferDownloads ? { startIn: 'downloads' as const } : {}),
       });
-      if (await opts?.refuseTarget?.({ kind: 'handle', handle })) return null;
+      if (await opts?.refuseTarget?.({ kind: 'handle', handle }, true)) return null;
       if (!(await writeThroughHandle(handle, data, opts?.refuseBeforePlace))) return null;
       if (opts?.stampOut) verifiedHandleStamp(opts.stampOut, handle, data);
       return { ref: { kind: 'handle', handle }, name: handle.name };

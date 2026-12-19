@@ -793,8 +793,6 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
     for (const size of [1, 2, 3, 7]) eq(`${label} (stukken van ${size})`, await inChunks(bytes, size), want);
     sameDataSection(`verschiltest ${k}`, bytes);
     if (kind === 2) {
-      // Een onafhankelijke toets: het bestand past in de grammatica; met één datasectie weigert `readIFC` het model precies
-      // als de scanner "model" zegt (ronde 10: ook met `\S\'`, knownbug 1050).
       validSamples++;
       eq(`${label}: geldig`, fileValid(bytes), true);
       if (stepFileGrammar(decode(bytes)).dataSections === 1) eq(`${label}: model precies als readIFC weigert`, want === 'model', outcome === 'building-model');
@@ -870,14 +868,6 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   await every('DATA(…) met de wand, daarna DATA;: de scanner zegt model', before, 'model');
 }
 
-// ── 12. Review van #870, ronde 8 (Terra) ──────────────────────────────────────────────────────────────────────────
-// (a) Een kapot bestand opent alleen volgens de regel van main: geen DATAKOP met parameters (dan `no-data-section`, zoals
-//     main), en de lus stopt bij de eerste `ENDSEC;` (zoals main). Ziet de grammatica een modeltype vóór het punt waar
-//     het bestand breekt, dan weigert `readIFC` (zoals de doelcontrole 'model' zegt).
-// (b) Een geldig bestand waarin de entiteitenlus iets anders leest dan de grammatica (een regeleinde midden in een token,
-//     §5.6; `\S\'` in een string, §6.4.3). Ronde 10 (besluit Trias): `readIFC` opent zoals main; wat op main precies zo
-//     is, staat in knownbug 1061 (en 1050). Een tweede datasectie leest `readIFC` zoals main niet; de doelcontrole weigert
-//     dan, behalve over een eigen bestand.
 {
   const showcase = readFileSync(join(ROOT, 'public/examples/showcase-verbouwing-eengezinswoning.ifc'), 'utf8');
   const tasks = (text: string) => { try { return readIFC(text).tasks.length; } catch { return -1; } };
@@ -932,9 +922,8 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
   await every('ronde 8, Terra (b): de showcase in twee secties: de scanner', enc.encode(twee), 'unreadable');
   eq('ronde 8, Terra (b), twee secties, de taak in de tweede: geen datasectie (zoals main)',
     readOutcome(enc.encode(laatsteTaak(twee))), 'no-data-section');
-  // Eén sectie met IFC⏎TASK: main leest die taak niet; precies zo op main (knownbug 1061).
   const een1 = eenTaak(showcase);
-  eq('ronde 8, Terra (b), één sectie: geldig, opent zoals main met een taak minder (knownbug 1061)',
+  eq('ronde 8, Terra (b), één sectie: geldig, opent zoals main met een taak minder',
     [fileValid(enc.encode(een1)), readOutcome(enc.encode(een1)), tasks(een1)], [true, 'ok', allTasks - 1]);
   await every('ronde 8, Terra (b), één sectie: de scanner', enc.encode(een1), 'no-model');
   // Twee secties met `DATA;`: main leest alleen de eerste. Een eigen bestand: de doelcontrole volgt main. Van een ander
@@ -977,10 +966,6 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
       ['REFERENCE vóór ANCHOR', head + "REFERENCE;\n#5=<u>;\nENDSEC;\nANCHOR;\n<a>=1;\nENDSEC;\nDATA;\n#1=IFCX($);\nENDSEC;\nEND-ISO-10303-21;\n", false],
     ] as const) eq(`ronde 8, Sol: ${label}: ${valid ? 'past' : 'past niet'} in de grammatica`, fileValid(enc.encode(text)), valid);
   }
-  // Ronde 9 (Terra): een waarde, geen entiteit. De verwijzing van een taak naar haar tijden als `#4⏎8`: voor de norm
-  // `#48`, voor de lus van `parseSTEP` geen verwijzing; de taak krijgt zo een andere duur. Ronde 10 (besluit Trias): in
-  // één sectie is dat precies main (VERVOLG, knownbug 1061); de app opent het zoals main. In twee secties met `DATA(…)`
-  // vindt main geen datasectie. Zo ook de andere plekken waar de lexer van main anders leest dan de norm.
   {
     const task = /#(\d+)=IFCTASK\('[^']*',#\d+,'1\. Preparation',.*?,#(\d+),\.[A-Z]+\.\);/.exec(twee);
     if (!task) throw new Error('taak 1. Preparation niet gevonden');
@@ -988,7 +973,7 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
     const gesplitst = twee.replace(task[0], task[0].replace(`,${ref},`, `,${ref.slice(0, 2)}\n${ref.slice(2)},`));
     eq('ronde 9, Terra: #4⏎8 in de tweede sectie: geldig, geen datasectie (zoals main)', [fileValid(enc.encode(gesplitst)), readOutcome(enc.encode(gesplitst))], [true, 'no-data-section']);
     const een = showcase.replace(task[0], task[0].replace(`,${ref},`, `,${ref.slice(0, 2)}\n${ref.slice(2)},`));
-    eq('ronde 9: #4⏎8 in één sectie: geldig, opent zoals main (knownbug 1061)', [fileValid(enc.encode(een)), readOutcome(enc.encode(een))], [true, 'ok']);
+    eq('ronde 9: #4⏎8 in één sectie: geldig, opent zoals main', [fileValid(enc.encode(een)), readOutcome(enc.encode(een))], [true, 'ok']);
     const naam = (from: string, to: string) => showcase.replace("'1. Preparation'", () => to.replace('X', from));
     eq('ronde 9: de proef met een getal verandert de tekst', showcase.replace(/([(,])(\d)(\.)([,)])/, '$1$2\n$3$4') !== showcase, true);
     for (const [label, text, want] of [
@@ -1008,11 +993,9 @@ sameDataSection('E2 80 A8 midden in ongeldige UTF-8', new Uint8Array([0x27, 0xe2
       eq(`ronde 9: ${label}: readIFC`, readOutcome(enc.encode(text)), want);
     }
   }
-  // Knownbug 1050: `\S\'` in een taaknaam zonder model; op main opent dat met 0 taken. Ronde 10 (besluit Trias): precies
-  // main, dus zo blijft het tot de PR voor 1050.
   const sq = showcase.replace(/(=IFCTASK\('[^']*',#\d+,')/, "$1a\\S\\'");
   eq('ronde 8, 1050: \\S\\\' in een taaknaam: geldig', fileValid(enc.encode(sq)), true);
-  eq('ronde 8, 1050: \\S\\\' in een taaknaam: opent zoals main (knownbug 1050)', readOutcome(enc.encode(sq)), 'ok');
+  eq('ronde 8, 1050: \\S\\\' in een taaknaam: opent zoals main', readOutcome(enc.encode(sq)), 'ok');
 }
 
 // ── 13. Review van #870, ronde 11 (Opus) ──────────────────────────────────────────────────────────────────────────

@@ -148,18 +148,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "unități de atribuire pe zi",
-    "forms": [
-      "unități de atribuire pe zi",
-      "unitățile de atribuire pe zi"
-    ],
-    "avoid": [
-      "unități pe zi"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "referință",
     "forms": [

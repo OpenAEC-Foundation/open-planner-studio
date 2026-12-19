@@ -93,7 +93,7 @@ async function main(): Promise<void> {
     check(same(reads, ['/home/a/weg.ifc']), `alleen het IFC-pad is gelezen (${reads.join(', ')})`);
     const errors = S().ui.notifications.filter((n) => n.severity === 'error');
     check(errors.some((n) => (n.detail ?? '').includes('os error 2')), `het ontbrekende bestand is gemeld, met de reden (${JSON.stringify(errors.map((n) => n.detail))})`);
-    check(errors.some((n) => n.messageKey === 'notifications.fileDropRefused' && n.params?.names === 'tekening.pdf'),
+    check(errors.some((n) => n.messageKey === 'ifcx.fileDropRefused' && n.params?.names === 'tekening.pdf'),
       'het onbekende formaat is gemeld met de gewone weigering');
   }
 
@@ -301,6 +301,32 @@ async function main(): Promise<void> {
       `opslaan tijdens het afhandelen: de opgeslagen versie, met de taak (${S().tasks.map((t) => t.name).join(', ')})`);
     check(same(reads, [path, path]), `opslaan tijdens het afhandelen: na de schrijfbeurt opnieuw gelezen (${reads.join(', ')})`);
     check(tabsFor(path) === 1, 'opslaan tijdens het afhandelen: één tabblad');
+  }
+
+  {
+    const { installCsvColumnAsker, answerCsvColumns } = await import('@/state/pendingQuestion');
+    const { isBlockingDialogOpen } = await import('@/state/blockingDialogs');
+    installCsvColumnAsker();
+    const launch = (name: string) => {
+      const path = '/home/a/' + name + '.csv';
+      files.set(path, 'WBS,Name,Phase\n1,' + name + ',A');
+      return openLaunchFiles(useAppStore, [path], io, labels, () => isBlockingDialogOpen(S().ui));
+    };
+    const first = launch('Brug');
+    await sleep(0);
+    const second = launch('Kade');
+    await sleep(0);
+    for (const name of ['Brug', 'Kade']) {
+      for (let i = 0; i < 10 && !S().ui.pendingCsvColumns; i++) await sleep(OPEN_WAIT_POLL_MS);
+      const question = S().ui.pendingCsvColumns;
+      check(question?.name === name + '.csv', 'kolomkeuze blijft bij ' + name);
+      if (!question) break;
+      answerCsvColumns(question.columns.map(c => c.id));
+      await sleep(0);
+      check(S().tasks[0].name === name && S().ui.pendingFormatNotice === 'csv', 'opent na de eigen kolomkeuze: ' + name);
+      S().setUI({ pendingFormatNotice: null });
+    }
+    await Promise.all([first, second]);
   }
 
   console.log(failures === 0 ? 'launch-files: alles groen' : `launch-files: ${failures} fout(en)`);

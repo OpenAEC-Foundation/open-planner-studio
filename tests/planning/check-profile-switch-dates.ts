@@ -92,14 +92,28 @@ S().undo(); S().undo();
 const a2 = () => S().tasks.find(task => task.wbsCode === 'A2')!;
 eq('08- onder P6 toont A2 haar werkelijke start, haar rekenstart is de restwerkstart (A19)',
   [shownStart(a2()), a2().time.earlyStart], ['2026-02-23T08:00', '2026-03-02T08:00']);
+const a4 = () => S().tasks.find(task => task.wbsCode === 'A4')!;
+eq('08 P6: de relatie laat A4 op de peildatum beginnen, de geplande start blijft 9 maart',
+  [shownStart(a4()), a4().time.scheduleStart], ['2026-03-02T08:00', '2026-03-09T08:00']);
 const toOps = switchTo(ctx, 'ops');
-eq('08 P6 → OPS: 2 taken verschoven (A4, M1)', toOps.shifted, 2);
+eq('08 P6 → OPS: alleen M1 verschuift, A4 blijft op de peildatum',
+  [toOps.shifted, shownStart(a4())], [1, '2026-03-02T08:00']);
 eq('08a …en onder OPS staat M1 eerder, niet omgekeerd', [m1(ctx).earlyStart, m1(ctx).earlyFinish],
   ['2026-03-13T17:00', '2026-03-13T17:00']);
 eq('08b onder OPS staat A2 op haar werkelijke start (A19 uit)',
   S().tasks.find(task => task.wbsCode === 'A2')!.time.earlyStart, '2026-02-23T08:00');
 eq('08c …en dus is haar GETOONDE start in beide profielen gelijk', shownStart(a2()), '2026-02-23T08:00');
-eq('09 OPS → P6: 2 taken terug', switchTo(ctx, 'p6').shifted, 2);
+eq('09 OPS → P6: alleen M1 terug', switchTo(ctx, 'p6').shifted, 1);
+const original = S().project.schedulingOptions;
+S().applySchedulingSettings({
+  profile: S().project.schedulingProfile, options: { ...original, keepPlannedStartForAsap: true },
+});
+eq('09a P6 met ondergrens: A4 wacht tot maandag 9 maart', shownStart(a4()), '2026-03-09T08:00');
+eq('09b P6 met ondergrens → OPS: A4 en M1 verschuiven',
+  [switchTo(ctx, 'ops').shifted, shownStart(a4())], [2, '2026-03-02T08:00']);
+eq('09c terug naar P6: de ondergrens geldt weer',
+  [switchTo(ctx, 'p6').shifted, shownStart(a4())], [2, '2026-03-09T08:00']);
+S().applySchedulingSettings({ profile: S().project.schedulingProfile, options: original });
 
 switchTo(ctx, 'ops');
 const ifc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));

@@ -5,6 +5,7 @@ import type { Project, ProjectSchedulingOptions } from '@/types/project';
 import type { WorkCalendar, CalendarGeneration } from '@/types/calendar';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Baseline } from '@/types/baseline';
+import { FIXTURE_CONTACT, fixtureLogo } from './houseStyleFixture';
 import type { ImportResult } from '@/services/importTypes';
 
 const PROJ_GEN: Required<CalendarGeneration> = {
@@ -251,6 +252,7 @@ const SCHED_OPTS = {
   criticalDefinition: { mode: 'longestPath', threshold: -1, thresholdHours: -8 },
   totalFloatMode: 'finish',
   makeOpenEndedCritical: true,
+  keepPlannedStartForAsap: true,
   useExpectedFinishDates: false,
   p6CompletedLateFromRemainingWindow: true,
   useProjectEndDateForFloat: true,
@@ -267,10 +269,12 @@ const project = {
   id: 'proj-1', name: 'Nieuwbouw Testtoren', description: 'Beschrijving X',
   startDate: '2026-06-15', endDate: '2026-09-30', calendarId: 'projcal',
   createdAt: '2026-01-01T00:00:00.000Z', modifiedAt: '2026-06-01T00:00:00.000Z',
-  author: 'Ir. Testz', company: 'Bouw BV',
+  author: 'Ir. Testz', company: 'Bouw BV', contact: FIXTURE_CONTACT, logo: fixtureLogo('image/jpeg'),
   wbsAutoNumber: true, statusDate: '2026-07-25', progressMode: 'PROGRESS_OVERRIDE',
   defaultTaskDurationUnit: 'days',
   defaultWorkRule: 'FIXED_RATE',
+  showContractWeeks: true,
+  contractStartDate: '2026-01-07',
   companyId: 'c-fixture', companyName: 'Fixture Bouw BV',
   p6ProjectCode: 'OZB-14 1st Update',
   dependentProjectsFolder: '/projecten/Zuidas \\ fase \'2\'',

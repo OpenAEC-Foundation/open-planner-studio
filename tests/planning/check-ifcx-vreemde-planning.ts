@@ -111,7 +111,7 @@ assert.equal(facade.baselineStarts.get(baseline.id), '2027-03-01');
 assert.equal(facade.paths.baseline.get(baseline.id), '/nulmeting');
 assert.deepEqual([...facade.elementLinks], [[wall.id, [{ direction: 'output', target: '/bouw/Muur-01', found: false }]]]);
 assert.deepEqual(facade.leftBehind, {
-  attributes: [], fields: [], workplans: ['/ander'], linkRelations: [{ relation: 'inspects', count: 1 }],
+  attributes: [], fields: [], workplans: ['/ander'], schedules: [], linkRelations: [{ relation: 'inspects', count: 1 }],
 });
 
 const extended = read('uitbreidingen');
@@ -197,7 +197,7 @@ for (const [source, earlyStart, scheduleStart, asRecorded] of [
     assert.equal(state.datesAsRecorded, asRecorded);
     assert.equal(state.recordedDates?.times[parent.id], undefined);
     assert.deepEqual([parent.time.scheduleStart, shownStart(parent), shownFinish(parent), !!parent.manuallyScheduled],
-      [scheduleStart, '2027-03-01T07:00', '2027-03-05T00:00', false], 'Knownbug 2415: Pakket 0 zonder volledig vroeg paar volgt de kinderen');
+      [scheduleStart, '2027-03-01T07:00', '2027-03-05T00:00', false], 'Pakket 0 zonder volledig vroeg paar volgt de kinderen');
     if (source === preciseSource) assert.deepEqual(dates(state.tasks.slice(1)), dates(precise.planning.tasks.slice(1)));
   }
 }

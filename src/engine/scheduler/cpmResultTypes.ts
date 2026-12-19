@@ -23,6 +23,7 @@ export interface CPMResult {
   externalLagCalendarFallbackTaskIds?: string[];
   droppedSequenceIds?: string[];
   projectEnd: string;
+  latestProjectStart?: string;
   projectDuration: number;
   error?: string;
   errorInfo?: ScheduleErrorInfo;
@@ -103,11 +104,13 @@ export type ScheduleErrorCode =
   | 'invalidHourDuration'
   | 'hourTaskWithoutWorkHours'
   | 'taskWithoutWorkHours'
+  | 'calendarWithoutWorkTime'
   | 'noWorkingHours'
   | 'invalidStartDate';
 
 export interface ScheduleErrorInfo {
   code: ScheduleErrorCode;
   taskName?: string;
+  calendarName?: string;
   cycleNames?: string[];
 }

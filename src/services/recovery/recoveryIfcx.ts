@@ -24,23 +24,27 @@ export function readIfcxReferences(stored: string): IfcxModelReferences {
 export function ifcxMetaFields(record: object | null | undefined): { ifcx?: RecoveryIfcxMark } {
   const value = (record as { ifcx?: unknown } | null | undefined)?.ifcx;
   if (typeof value !== 'object' || value === null) return {};
-  const { known, references, targetRecentId, modelLocation, format } = value as RecoveryIfcxMark;
-  return { ifcx: { known: fingerprintOf(known), ...(references ? {
+  const { known, references, targetRecentId, targetHandle, modelHandle, modelLocation, format } = value as RecoveryIfcxMark;
+  const fingerprint = fingerprintOf(known);
+  return { ifcx: { known: fingerprint, ...(fingerprint && targetHandle?.kind === 'file' ? { targetHandle } : {}), ...(references ? {
+    ...(modelHandle?.kind === 'file' ? { modelHandle } : {}),
     references, ...(format === 'ifc' ? { format } : {}), ...(targetRecentId ? { targetRecentId } : {}), ...(modelLocation ? { modelLocation } : {}),
   } : {}) } };
 }
 
 function fingerprintOf(value: unknown): TargetFingerprint | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { sha256, byteLength, origin } = value as Record<string, unknown>;
+  const { sha256, byteLength, origin, utf8Bom } = value as Record<string, unknown>;
   return typeof sha256 === 'string' && sha256.length > 0 && typeof byteLength === 'number' && Number.isSafeInteger(byteLength)
-    && byteLength >= 0 && (origin === 'opened' || origin === 'written') ? { sha256, byteLength, origin } : null;
+    && byteLength >= 0 && (origin === 'opened' || origin === 'written')
+    ? { sha256, byteLength, origin, ...(utf8Bom === true ? { utf8Bom } : {}) } : null;
 }
 
 export function sameRecoveryIfcx(a: { ifcx?: RecoveryIfcxMark }, b: { ifcx?: RecoveryIfcxMark }): boolean {
   const x = a.ifcx?.known ?? null;
   const y = b.ifcx?.known ?? null;
   return !!a.ifcx === !!b.ifcx && x?.sha256 === y?.sha256 && x?.byteLength === y?.byteLength && x?.origin === y?.origin
-    && a.ifcx?.references === b.ifcx?.references && a.ifcx?.targetRecentId === b.ifcx?.targetRecentId
+    && x?.utf8Bom === y?.utf8Bom && a.ifcx?.references === b.ifcx?.references && a.ifcx?.targetRecentId === b.ifcx?.targetRecentId
+    && a.ifcx?.targetHandle === b.ifcx?.targetHandle && a.ifcx?.modelHandle === b.ifcx?.modelHandle
     && a.ifcx?.modelLocation === b.ifcx?.modelLocation && a.ifcx?.format === b.ifcx?.format;
 }

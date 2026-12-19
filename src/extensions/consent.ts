@@ -16,6 +16,7 @@ export interface ExtensionConsentRequest {
   source: ConsentSource;
   verification: ConsentVerification;
   isDesktop: boolean;
+  replaces?: { version: string; addedPermissions: string[] };
 }
 
 export type ConsentAsker = (request: ExtensionConsentRequest) => Promise<boolean>;

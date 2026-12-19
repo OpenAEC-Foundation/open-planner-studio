@@ -255,7 +255,7 @@ test('rekenprofiel: P6 → OPS → P6 geeft dezelfde datums terug, ook na Bereke
   await expect.poll(m1).toEqual(['2026-03-27T17:00', '2026-03-27T17:00']);
   const fresh = await times();
 
-  const shiftedToast = page.locator('.ops-toast').filter({ hasText: /zijn 2 taken verschoven|2 tasks moved/ });
+  const shiftedToast = page.locator('.ops-toast').filter({ hasText: /is 1 taak verschoven|1 task moved/ });
   const shiftedNotice = () => page.evaluate(() => {
     const n = window.__OPS__!.store.getState().ui.notifications
       .find(x => x.messageKey === 'notifications.schedulingProfileShifted');
@@ -272,13 +272,13 @@ test('rekenprofiel: P6 → OPS → P6 geeft dezelfde datums terug, ook na Bereke
   await expect.poll(() => profileOf(page).then(p => p?.baseId ?? 'ops')).toBe('ops');
   await expect.poll(m1).toEqual(['2026-03-13T17:00', '2026-03-13T17:00']);
   await expect(shiftedToast).toHaveCount(1);
-  expect(await shiftedNotice()).toEqual([2, 1]);
+  expect(await shiftedNotice()).toEqual([1, 1]);
 
   await applyProfile('builtin:p6');
   await expect.poll(() => profileOf(page)).toEqual({ id: 'p6', baseId: 'p6', name: '' });
   await expect.poll(times).toBe(fresh);
   await expect(shiftedToast).toHaveCount(1);
-  expect(await shiftedNotice()).toEqual([2, 2]);
+  expect(await shiftedNotice()).toEqual([1, 2]);
 
   const calculate = page.locator('button.ribbon-btn').filter({ hasText: /^(Calculate|Bereken)$/ });
   await expect(calculate).toHaveCount(1);

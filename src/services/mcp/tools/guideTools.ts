@@ -36,8 +36,8 @@ type GuidePart = keyof typeof GUIDE_PARTS;
 const DEFAULT_GUIDE_PART: GuidePart = 'guide';
 
 export const SKILL_INSTALL_HINT =
-  `Install ${GUIDE_PUBLIC_BASE}/skills/<name>/SKILL.md to .claude/skills/<name>/SKILL.md (project or ~/); ` +
-  `names: ${AGENT_SKILLS.map((s) => s.name).join(', ')}.`;
+  `If your client supports Agent Skills, install ${GUIDE_PUBLIC_BASE}/skills/<name>/SKILL.md as <name>/SKILL.md in its skills directory. Otherwise read the returned text directly. ` +
+  `Skills: ${AGENT_SKILLS.map((s) => s.name).join(', ')}.`;
 
 export function readingText(markdown: string): string {
   let text = markdown.replace(/\r\n/g, '\n');
@@ -56,6 +56,7 @@ interface MissingAsset {
 }
 
 interface PlanningGuidePayload {
+  connectionMode: McpContext['connectionMode'];
   languageNote?: string;
   guide?: string;
   skills?: { name: AgentSkillName; text: string }[];
@@ -140,7 +141,7 @@ export const guideTools: McpToolDef[] = [
             `Download instead: ${missing.map((m) => m.url).join(', ')}.`,
         );
       }
-      const data: PlanningGuidePayload = { ...texts };
+      const data: PlanningGuidePayload = { connectionMode: ctx.connectionMode, ...texts };
       if (GUIDE_PARTS[part].install) data.install = SKILL_INSTALL_HINT;
       if (a.language !== undefined && a.language !== 'en') {
         data.languageNote = 'English only; `language` is ignored.';

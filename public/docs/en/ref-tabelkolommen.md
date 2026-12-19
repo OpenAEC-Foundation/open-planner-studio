@@ -54,7 +54,7 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 - **Calendar** — the name of the task's calendar. Without its own calendar, the cell shows *Project calendar* followed by the name. Open the cell and choose a calendar by name; choose *Project calendar* to follow the project's calendar again. The stored value and copy/paste still use the calendar id, so identical names are not confused. An unknown id remains visible as a fallback and can be replaced by a valid choice.
 - **Duration type** — *Work time* (the duration counts in working days or working hours of the calendar) or *Elapsed time* (the duration counts in continuous clock time, without a calendar). Editable.
 - **Duration unit** — *Days* or *Hours*. Editable except on a summary task, hammock or milestone; switching only works if the conversion is exact.
-- **Duration** — the duration of the task, in the unit of the task or according to *Duration display* (*App settings*, group *Formats*). Editable: type `5d`, `12h` or `1h 30m`; also a number in the unit of the task. Read-only on a summary task, a hammock and a milestone with duration 0.
+- **Duration** — the duration of the task, in the unit of the task or according to *Duration display* (*App settings*, group *Formats*). Editable: type `5d`, `12h` or `1h 30m`; also a number in the unit of the task. Read-only on a summary task, a hammock and a milestone with duration 0. A calculated summary task shows its duration in the project's *Default measure for new tasks* (see [Plan a task in hours](docs://howto-taak-in-uren-plannen)).
 - **Start** — the displayed start, the same date as the Gantt bar. For a task that has started, that is the actual start. Editable. A task with a predecessor that you give a new start gets the constraint *Start no earlier than (SNET)* on that date. Read-only on a summary task or hammock, unless manually scheduled, and on a task that has started (*This task has started; its start is the actual start. Change it through the progress.*).
 - **Finish** — the displayed finish. For a completed task, that is the actual finish. Editable: a new finish becomes a new duration. The app refuses it for a milestone, a task in elapsed time and a task with breaks, and for a finish before the start (*The finish lies before the start.*). Read-only on a summary task or hammock, unless manually scheduled, and on a completed task (*This task is complete; its finish is the actual finish. Change it through the progress.*).
 - **Scheduled start** — the scheduling anchor the calculation starts from (not necessarily the displayed start). Editable; same effect as typing in *Start*.
@@ -80,8 +80,8 @@ The default is *Automatic*: on for a project with the *Primavera P6* scheduling 
 ## Resources
 
 - **Assigned resources** — the names of the assigned resources, separated by commas. Editable: adding a name assigns the resource with 1 unit per day, removing a name removes the assignment. Read-only on a milestone or summary task.
-- **Assignment units per day** — the units per resource, as `Name: 1; Name: 0.5`, with at most two decimals. The stored value stays exact. Editable on a task with assignments.
-- **Planned units per day** — the planned rate per resource, as `Name: 1.11`, with at most two decimals, like *Assignment units per day*. Only for an assignment from Primavera P6 with a different remaining rate; *Assignment units per day* then shows the remaining rate. Read-only.
+- **Units** — the units per resource, as `Name: 1; Name: 0.5`, with at most two decimals. The stored value stays exact. Editable on a task with assignments.
+- **Planned units** — the planned rate per resource, as `Name: 1.11`, with at most two decimals, like *Units*. Only for an assignment from Primavera P6 with a different remaining rate; *Units* then shows the remaining rate. Read-only.
 - **Assignment curve** — the curve per resource, as `Name: Uniform`. Editable on a task with assignments.
 - **Work window start** and **Work window finish** — the work window per resource, from an imported file, as `Name: date`. Read-only.
 - **Planned work (hours)** and **Actual work (hours)** — the planned and actual work per resource in hours, as `Name: 617.14`, with at most two decimals, from an imported file. Read-only.
@@ -122,7 +122,7 @@ See [Calculation options and conventions](docs://ref-rekenopties-en-conventies).
 For each baseline of the project, columns are added, with the name of the baseline in front of the column name (`<baseline> — Scheduled start`). They are read-only. A task that is not in the baseline shows a dash with the tooltip *Not present in this baseline*.
 
 - **Scheduled start**, **Scheduled finish** and **Duration** — the start, the finish and the duration as the baseline recorded them.
-- **Start variance** and **Finish variance** — the number of working days between the baseline and the displayed start or finish, in the calendar of the project; positive if the task is later.
+- **Start variance** and **Finish variance** — the working time between the baseline and the displayed start or finish, in working days with one decimal, in the calendar of the project; positive if the task is later. They count working minutes, not dates: three hours later on the same day is +0.4 at 8 hours per day. A baseline date without a time counts as the start of the day (start) or the end of the day (finish).
 - **Duration variance** — the current duration minus the duration in the baseline, in working days. Progress does not change the planned duration: a task planned at 2 working days that took 3 has a finish variance of +1 and a duration variance of 0.
 
 ## Custom

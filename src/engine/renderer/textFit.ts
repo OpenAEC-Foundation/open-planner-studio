@@ -28,14 +28,32 @@ export function wrapText(measurer: TextMeasurer, text: string, maxWidth: number)
       line = candidate;
       continue;
     }
-    if (line) lines.push(line);
-    line = word;
-    while (!fits(line)) {
-      const chars = Array.from(line);
-      let n = chars.length - 1;
-      while (n > 1 && !fits(chars.slice(0, n).join(''))) n--;
-      lines.push(chars.slice(0, n).join(''));
-      line = chars.slice(n).join('');
+    if (line) {
+      lines.push(line);
+      if (fits(word)) {
+        line = word;
+        continue;
+      }
+    }
+    const chars = Array.from(word);
+    let start = 0;
+    while (start < chars.length) {
+      const part = (length: number) => chars.slice(start, start + length).join('');
+      const remaining = chars.length - start;
+      let lo = 1, hi = 2;
+      while (hi < remaining && fits(part(hi))) {
+        lo = hi;
+        hi *= 2;
+      }
+      hi = Math.min(hi, remaining);
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (fits(part(mid))) lo = mid;
+        else hi = mid - 1;
+      }
+      line = part(lo);
+      start += lo;
+      if (start < chars.length) lines.push(line);
     }
   }
   if (line) lines.push(line);

@@ -1,27 +1,3 @@
-/**
- * #804, knownbug 1131 stap 5 (deel a): het eigen bestand van een document met een gebouwmodel op de desktop vervangen,
- * zonder dat ooit een versie verloren gaat die de app niet zelf gecontroleerd heeft (ontwerp §4.10, "Bestand buiten
- * de app vervangen", stappen 1 tot en met 5; stap 0 en 6 zijn het herstelrecord (`replaceRecords.ts`), het
- * herstelmanifest en de broncommit, `state/ownFileReplace.ts`).
- *
- * 1. De hele uitvoer in één `createNew`-aanroep naar `save-<id>.ops-save.tmp` in dezelfde map (geen directe aanmaak
- *    als terugval: dit is geen nieuwe naam).
- * 2. Het doel opnieuw vergelijken met de bron in het geheugen (`sourceTargetContent`, in stukken van 1 MiB). Daarna
- *    de laatste controle van de aanroeper (`refuseBeforePlace`, knownbug 1896): hoort de opslag nog bij de inhoud van
- *    het document? Zo niet, dan stopt de vervanging hier, met het doel ongemoeid.
- * 3. Het doel met `place_file_exclusive` naar `save-<id>.ops-vorige-<id>` in dezelfde map (kort en los van de doelnaam,
- *    zoals het tijdelijke bestand).
- * 4. Het tijdelijke bestand met `place_file_exclusive` naar het doel.
- * 5. `.ops-vorige` opnieuw vergelijken met de bron. Gelijk: verwijderen. Anders schreef een ander programma via een al
- *    open handle in het oude bestand: exclusief naar `<naam> (versie van ander programma <datum tijd>).ifc`.
- *
- * Geen stap vervangt een bestaand bestand; er is geen directe terugval (§4.10: buiten de scope, bij een gelinkt doel of
- * als een stap faalt, schrijft de app niet en biedt hij Opslaan als aan). Garantie: elke versie die op het doelpad
- * stond, staat daarna nog als bestand (op het doel, als `.ops-vorige` of onder de naam "versie van ander programma"),
- * of de vervanging stopt. Grens: een programma dat via een al open handle schrijft tussen de controle van stap 5 en het
- * verwijderen (daartussen sluit de app alleen nog de leeshandle), en de grens van het commando zelf (knownbugs
- * 1795 en 1799).
- */
 import { createOwnTemp, isForbiddenPathError, tauriUserFileFs, userFileDir, userFileTempPath } from './atomicWrite';
 import { errorText } from '@/utils/errors';
 import { missingTarget } from './fileIdentity';
@@ -104,10 +80,6 @@ export type OwnFileReplaceOutcome =
   | { code: 'replaced'; otherVersion: string | null; leftOver: string | null }
   /** Stap 2: op het doel staat niet meer de bron. Niets veranderd, het eigen tijdelijke bestand is weg. */
   | { code: 'target-changed'; content: Exclude<SourceTargetContent, 'same'> }
-  /** Vervangen kan hier niet veilig (gelinkt doel, buiten de scope, het bestandssysteem kent de exclusieve stap niet,
-   *  of het commando weigert): het doel staat er zoals het stond. Alleen Opslaan als. `nothingWritten` (knownbug 1902):
-   *  stap 1 mocht het tijdelijke bestand niet aanmaken (`forbidden path`, buiten de scope); er staat geen hulpbestand
-   *  van deze operatie, dus het herstelrecord mag meteen weg. */
   | { code: 'save-as-only'; why: string; nothingWritten?: true }
   /** De laatste controle van de aanroeper (`refuseBeforePlace`) weigerde na stap 2: niets verplaatst, het eigen
    *  tijdelijke bestand is weg (of blijft achter als verwijderen mislukte). De controle meldde zelf waarom. */
@@ -136,7 +108,6 @@ interface OwnFileReplaceInput {
   /** De modus van het oude bestand voor het nieuwe (Unix); de umask kan haar beperken. */
   mode?: number;
   label: ReplaceCopyLabel;
-  /** Knownbug 1896: vlak vóór stap 3, het opzijzetten van het doel. `true` = stoppen (uitkomst `stopped`). */
   refuseBeforePlace: RefuseBeforePlace;
   planningChanged?: () => boolean;
   replaceAllowed?: () => boolean;
@@ -208,8 +179,6 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
     return putBack({ code: 'failed', detail: describePlace(placed) }, placed);
   }
 
-  // Stap 5. Een aangetroffen symlink niet volgen of verwijderen. Dit is geen atomaire
-  // check: een wissel ná lstat blijft mogelijk (knownbug 1832).
   try {
     if ((await fs.lstat(previous)).isSymlink) return { code: 'replaced', otherVersion: null, leftOver: previous };
   } catch (error) {
@@ -261,30 +230,6 @@ export interface ReplaceRemnantsFs {
 /** `forbidden`: plugin-fs weigert het pad nu (buiten de scope). */
 type Seen = string | 'missing' | 'unreadable' | 'forbidden';
 
-/**
- * De restbestanden van één onderbroken vervanging afhandelen. Alleen `save-<id>.ops-save.tmp` en de vorige versie
- * (`save-<id>.ops-vorige-<id>`, in een record van een oudere versie `<naam>.ops-vorige-<id>`: `recordPreviousPath`)
- * met het id uit het record; een bestand met een ander id raakt dit niet aan. De naam bewijst
- * niets: eigendom volgt uit de inhoud (sha256) en de stand van het doel.
- * - `.ops-vorige` met `vorigeSha256` en het doel weg: de versie die stap 3 opzijzette, terwijl stap 4 niet op het doel
- *   kwam. Exclusief terug op het doel.
- * - `.ops-vorige` met `vorigeSha256` en een doel dat bestaat, met welke inhoud ook: blijft staan, met een melding. Ook
- *   de nieuwe uitvoer op het doel bewijst niet dat stap 4 slaagde (een ander kan dezelfde bytes daar gezet hebben, of
- *   de plaatsing gaf een fout terwijl de hernoeming gebeurde, knownbug 1795). Alleen stap 5 van een lopende operatie,
- *   na een bevestigde plaatsing, wist de gecontroleerde vorige versie.
- * - Het tijdelijke bestand met `pendingSha256` en het doel ook: een dubbel van wat op het doel staat. Weg.
- * - Het tijdelijke bestand met `pendingSha256` en het doel niet: de eigen nieuwe planning, die niet op het doel kwam
- *   (de herstelsnapshot kan tot 10 s achterlopen). Exclusief naar "niet opgeslagen planning"; niets gewist.
- * - Al het andere (een andere inhoud, onleesbaar, of een stap die faalde) blijft staan en wordt gemeld (`left-over`).
- * - Weigert plugin-fs het doel of een hulpnaam (`forbidden`), dan doet deze ronde niets: geen stap, geen melding, en
- *   het record blijft voor een latere start met toegang (uitgesteld herstel, review van #1027). Een weigering bewijst
- *   niet dat er niets staat: plugin-fs toetst het pad waar het nu werkelijk naartoe wijst (een verplaatste map achter
- *   een link valt erbuiten), een map die Afhankelijke projecten vrijgaf kan na een herstart ontbreken, en
- *   `persisted-scope` start bij een onleesbaar scopebestand zonder de bewaarde rechten. De melding "bleef staan" komt
- *   alleen voor een bestand dat de app zag staan. Een vervanging die aantoonbaar niets schreef, wist haar record al
- *   zelf (`nothingWritten`, `replaceOwnPathWithRecovery`).
- * `resolved`: er staat geen hulpbestand van de operatie meer; het record mag weg.
- */
 export async function settleReplaceRemnants(
   fs: ReplaceRemnantsFs, record: ReplaceRecord, label: ReplaceCopyLabel, sha256: (bytes: Uint8Array) => Promise<string>,
 ): Promise<{ events: RemnantEvent[]; resolved: boolean }> {

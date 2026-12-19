@@ -154,7 +154,7 @@ const totalOf = (id: string) => costsNow().byTask.get(id)?.total ?? 0;
   const costs = costsNow();
   const perResource = resourceCostTotals(S().resources, S().assignments, S().resourceLoadResult?.hours);
   near('na voortgang: zelfde totaal als de resourcetabel', (perResource[L] ?? 0) + (perResource[K] ?? 0), costs.total);
-  near('knownbug 2900: B loopt vóór en boekt toch al haar 160 u, het totaal blijft 11.800', costs.total, 11800);
+  near('B loopt vóór en boekt toch al haar 160 u, het totaal blijft 11.800', costs.total, 11800);
   const r = computeProgressCurve(ctx, costOptions(ctx));
   eq('kosten: weging en zonder melding', [r.weighting, r.costMissing], ['cost', false]);
   eq('kosten: alleen taken met kosten', r.weightedTasks, 4);
@@ -871,7 +871,7 @@ const ticksOrNone = (curves: Parameters<typeof curvePercentTicks>[0]): number[] 
   eq('ronde 9: schatting', r.plannedEstimate, true);
   near('ronde 9: na 4 van 12 werkuren 50 van 150', r.cost?.planned, 50);
   near('ronde 9: bewaarde verdeling geeft hetzelfde', computeProgressCurve(ctx, costOptions(ctx)).cost?.planned, 50);
-  near('ronde 9: werkdagen houden hun dagtelling', computeProgressCurve(legacy).plannedPct, 50);
+  near('ronde 9: de curve naar duur telt werkminuten, 4 van 12 werkuren', computeProgressCurve(legacy).plannedPct, 33.3);
 }
 
 {

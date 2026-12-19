@@ -1,5 +1,6 @@
 import { fileToolDeps } from '@/services/mcp/tools/fileTools';
 import { lowerForeignOpenWarnBytesForTests } from '@/services/ifc/foreignOpenSize';
+import { makeBands } from '@/utils/effectiveWorkTime';
 import { createHash } from 'node:crypto';
 // Headless MCP-server (issue #570, `headless/mcp-server/`): de `planner_*`-tools zonder app, op Node.
 //
@@ -317,7 +318,7 @@ test('A2 bevinding 1: schrijf- en rename-fout laten het origineel byte-gelijk, o
   writeFileSync(join(fsRoot, 'plan.ifc'), ORIGINAL);
 });
 
-test('knownbug 216: lange geldige doelnamen blijven schrijfbaar en fouten houden het origineel intact', async () => {
+test('lange geldige doelnamen blijven schrijfbaar en fouten houden het origineel intact', async () => {
   // De bestaande A2-suite toetst de POSIX-bestandslaag; dit is geen Windows MAX_PATH-bewijs.
   for (const name of ['a'.repeat(236) + '.ifc', 'é'.repeat(118) + '.ifc']) {
     assertEq(Buffer.byteLength(name, 'utf8'), 240, 'fixture: doelnaam van 240 bytes');
@@ -569,7 +570,6 @@ test('A2 bevinding 4: paden die alleen in hoofdletters verschillen tellen niet a
   assert(reason !== null && reason.includes('outside the working folder'), `link naar de map met kleine letters: ${reason}`);
 });
 
-// Knownbug 219: scopeverlies ná de voorcontrole blijft SCOPE door echte toolhandler en HTTP-client.
 test('A2 late scopeweigering bereikt de MCP-client bij import en export zonder buitenwerkmap-I/O', async () => {
   const originalGetFs = fileToolDeps.getFs;
   const outsideDir = join(tmp, 'scope-219-outside');
@@ -673,9 +673,7 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
   } finally { await client.close(); }
 });
 
-// Knownbug 1907 (review van #1064, besluit van de orkestrator): ook headless kan meerdere IFC's open hebben. Export van B
-// naar het bestand van A weigert, ook met `overwrite: true`; A blijft bytegelijk. B naar B en naar een vrije naam mag.
-test('A knownbug 1907: export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {
+test('A export_ifc over het bestand van een ander open document weigert; het eigen bestand en een vrije naam niet', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   try {
     const fileA = join(rootA, 'open-a.ifc'), fileB = join(rootA, 'open-b.ifc');
@@ -696,7 +694,7 @@ test('A knownbug 1907: export_ifc over het bestand van een ander open document w
   } finally { await client.close(); }
 });
 
-test('A knownbug 1136: een externe pset gaat mee naar een nieuwe naam; over de bron en een bestaande naam weigert de export', async () => {
+test('A een externe pset gaat mee naar een nieuwe naam; over de bron en een bestaande naam weigert de export', async () => {
   const { client } = await connectClient(httpA.url, { Authorization: `Bearer ${TOKEN}` });
   try {
     const sourceBytes = Buffer.from(withExternPset(readFileSync(EXAMPLE, 'utf8')));
@@ -1058,7 +1056,17 @@ test('A gebouwmodel: openen bewaart het model, een nieuwe naam krijgt het bytege
       writeFileSync(path, bytes);
       await ok(client, 'planner_import_schedule', { path });
       const task = app.store.getState().tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
-      await ok(client, 'planner_update_tasks', { updates: [{ id: task.id, fields: { duration: task.time.scheduleDuration + 1 } }] });
+      const change = { updates: [{ id: task.id, fields: { duration: task.time.scheduleDuration + 1 } }] };
+      if (name === 'bonsai-4d.ifc') {
+        const blocked = await refused(client, 'planner_update_tasks', change, 'VALIDATION', 'werktijden ontbreken');
+        assert(String(blocked.s.error).includes(task.name) && String(blocked.s.error).includes('Werkweek'), 'de fout noemt de taak en de kalender');
+        assertEq(app.store.getState().tasks.find(t => t.id === task.id)?.time.scheduleDuration, 5, 'de geblokkeerde wijziging is teruggedraaid');
+        await ok(client, 'planner_update_calendar', { calendars: [{
+          id: app.store.getState().calendar.id, workTime: makeBands([1, 2, 3, 4, 5], [{ start: 540, end: 1020 }]),
+        }] });
+        assertEq(app.store.getState().tasks.find(t => t.id === task.id)?.time.earlyFinish, '2026-02-06T17:00', 'vijf werkdagen eindigen vrijdag');
+      }
+      await ok(client, 'planner_update_tasks', change);
       return { bytes, path };
     };
     await longer('bonsai-4d.ifc');
@@ -1288,7 +1296,7 @@ test('B stdio bevinding 4: een link naar een map die alleen in hoofdletters vers
   assertEq(readdirSync(sibling), ['geheim.ifc'], 'naast de werkmap is niets geschreven');
 });
 
-test('B stdio knownbug 1136: de losse server neemt een externe pset en een gebouwmodel mee naar een nieuwe naam', async () => {
+test('B stdio de losse server neemt een externe pset en een gebouwmodel mee naar een nieuwe naam', async () => {
   const pset = Buffer.from(withExternPset(readFileSync(EXAMPLE, 'utf8')));
   const model = readFileSync(join(FOREIGN_FIXTURES, 'eigen-plus-model.ifc'));
   for (const [name, bytes] of [['extern', pset], ['model', model]] as const) {
@@ -1324,7 +1332,7 @@ test('B stdio knownbug 1136: de losse server neemt een externe pset en een gebou
   const oldCalendar = await ok(stdio, 'planner_import_schedule', { path: '~/oude-kalender.ifc' });
   assert(/in this IFC file reads? differently than in Open Planner Studio 0\.1/.test(String(oldCalendar.notice ?? '')),
     `OPS 0.1-kalender, gemengd: de notice noemt de afwijkend gelezen teksten (${String(oldCalendar.notice)})`);
-  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read: Bouwkalender NL (LibraryOrigin). The schedule does not use it; saving keeps it unchanged'),
+  assert(String(oldCalendar.notice ?? '').includes('1 stored OPS value in this IFC file could not be read. The schedule skips Bouwkalender NL (LibraryOrigin). Saving keeps this value in the file'),
     `OPS 0.1-kalender: de notice noemt de onleesbare LibraryOrigin (${String(oldCalendar.notice)})`);
   assert(!String(oldSource.notice ?? '').includes('stored OPS value'), 'oude eigen bron zonder JSON-tekens: geen melding over een onleesbare OPS-waarde');
   assertEq(readdirSync(work).filter(f => f.includes('.ops-')), [], 'geen hulpbestand');
@@ -1472,12 +1480,6 @@ test('XML byte-decoding (214): beide bytevolgordes, BOM, declaratie en ongeldige
 test('B stdio bevinding 3: MSPDI, P6 XML, CSV en XER openen in de losse server, met taken en datums', async () => {
   const source = readFileSync(EXAMPLE, 'utf8');
   writeFileSync(join(work, 'bron.ifc'), source);
-  // De bronbestanden komen uit de stand van de app na openen, zoals Exporteren ze schrijft
-  // (`fileSlice.ts`), niet uit de ruwe `readIFC`-uitvoer. Het voorbeeld is een bestand van vóór het
-  // minutenmodel: de app rekent het bij openen opnieuw door, en de urenmotor rekent de procentlag
-  // exact (B7), dus de berekende datums wijken af van de opgeslagen dagdatums. Een MSPDI uit de ruwe
-  // `readIFC`-uitvoer, met die opgeslagen datums, opent in "datums zoals opgeslagen" en toont dan niet
-  // de datums van het IFC. De ruwe writers verwachten genormaliseerde invoer (knownbugs 256).
   const app = createAppStoreContext();
   app.store.getState().openAsDocument(await parseOpenedFile({ name: 'bron.ifc', text: source }),
     { name: 'bron.ifc', ref: { kind: 'path', path: join(work, 'bron.ifc') } });

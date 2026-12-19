@@ -92,7 +92,7 @@ export function isShortcutBlockedByDialog(): boolean {
  * afsluiten (`appClosing`): het venster gaat weg, er wordt niets meer opgeslagen.
  */
 export function isGlobalShortcutFrozen(ui: UIState = useAppStore.getState().ui, savingDocumentId?: string): boolean {
-  return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null || ui.pendingPlanOnlyQuestion !== null
+  return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingVariantDownload !== null
     || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId))
     || ui.savingBeforeClose || ui.appClosing;
 }

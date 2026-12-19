@@ -1,7 +1,7 @@
 import { minuteModelWriteView } from './minuteModelWrite';
 import { MINUTE_MODEL_TIME_MODEL } from '@/state/migrations/minuteModel';
 import { calendarExceptionKey } from './calendarExceptionKey';
-import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from './ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcCarriedJsonConflictError, IfcMissingReferenceError } from './ifcErrors';
 import { invalidBoundedIfcClock, matchesIfcCalendarBaseBandLayout, parseIfcClock } from './ifcClock';
 import { Task } from '@/types/task';
 import { Sequence } from '@/types/sequence';
@@ -28,14 +28,16 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodeWrittenNames, customFieldWrittenNames, parseWrittenNamesRecord, recordedWrittenNames, writtenNamesRecord, type KeptStructureMembers, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { stepText } from './stepLexical';
 import { parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
+import { STRUCTURE_KEYS, needsOriginalStructureValue, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { shownFinish, shownStart } from '@/utils/taskDates';
 import { projectFileBase } from '@/utils/documents';
+import { normalizeContact } from '@/utils/houseStyle';
 import {
   XER_SOURCE_ARCHIVE_CHUNK_BYTES, XER_SOURCE_ARCHIVE_COMPACT_STORAGE_FORMAT,
   XER_SOURCE_ARCHIVE_COMPACT_STORAGE_SCHEMA_VERSION, XER_SOURCE_ARCHIVE_RECOVERY_REFERENCE_FORMAT,
@@ -60,9 +62,11 @@ import {
   type ExactMinutesKey, type ExactMinutesRecord,
 } from './dayMeasureIo';
 import type { PerTaskWriteOptions } from './ifcPsets';
+import type { OrganizationAddressKind } from './foreign/organizationAddresses';
 
 export const WRITER_ENTITY_TYPES: ReadonlySet<string> = new Set([
   'IFCPERSON', 'IFCORGANIZATION', 'IFCPERSONANDORGANIZATION', 'IFCAPPLICATION', 'IFCOWNERHISTORY',
+  'IFCPOSTALADDRESS', 'IFCTELECOMADDRESS',
   'IFCSIUNIT', 'IFCUNITASSIGNMENT', 'IFCCARTESIANPOINT', 'IFCAXIS2PLACEMENT3D', 'IFCGEOMETRICREPRESENTATIONCONTEXT',
   'IFCPROJECT', 'IFCWORKPLAN', 'IFCWORKSCHEDULE', 'IFCWORKCALENDAR', 'IFCWORKTIME', 'IFCRECURRENCEPATTERN',
   'IFCTIMEPERIOD', 'IFCTASK', 'IFCTASKTIME', 'IFCRELSEQUENCE', 'IFCLAGTIME',
@@ -121,18 +125,46 @@ export function ifcRequiredStr(s: string): string {
   return s ? ifcStr(s) : "''";
 }
 
+function ifcLabelList(values: readonly (string | undefined)[]): string {
+  const present = values.filter((v): v is string => !!v);
+  return present.length > 0 ? `(${present.map(ifcStr).join(',')})` : '$';
+}
+
+function ifcOptionalStr(value: string | undefined): string {
+  return value ? ifcStr(value) : '$';
+}
+
+function writeOrganizationAddresses(ctx: WriteContext, raw: Project['contact']): number[] {
+  const contact = normalizeContact(raw) ?? {};
+  const kept = ctx.merge?.keptAddresses;
+  const ids: number[] = [];
+  const lines = contact.addressLines ?? [];
+  if (lines.length > 0 || contact.town || contact.postalCode || contact.country || kept?.has('postal')) {
+    ids.push(addLine(ctx, '_org_postal',
+      `IFCPOSTALADDRESS(.OFFICE.,$,$,$,${ifcLabelList(lines)},$,${ifcOptionalStr(contact.town)},$,${ifcOptionalStr(contact.postalCode)},${ifcOptionalStr(contact.country)})`));
+  }
+  if (contact.phone || contact.email || contact.website || kept?.has('telecom')) {
+    ids.push(addLine(ctx, '_org_telecom',
+      `IFCTELECOMADDRESS(.OFFICE.,$,$,${ifcLabelList([contact.phone])},$,$,${ifcLabelList([contact.email])},${ifcOptionalStr(contact.website)},$)`));
+  }
+  return ids;
+}
+
+export function ifcDateTimeValue(iso: string): string {
+  if (iso.length === 10) return `${iso}T${IFC_TIME_ANCHOR}`;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return `${iso}:00`;
+  return iso;
+}
+
 export function ifcDateTime(iso: string): string {
-  if (!iso) return '$';
-  if (iso.length === 10) return `'${iso}T${IFC_TIME_ANCHOR}'`;
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(iso)) return `'${iso}:00'`;
-  return `'${iso}'`;
+  return iso ? ifcStr(ifcDateTimeValue(iso)) : '$';
 }
 
 function ifcDateTimeHour(iso: string): string {
   if (!iso) return '$';
-  if (iso.length === 10) return `'${iso}T00:00:00'`;
-  if (iso.length === 16) return `'${iso}:00'`;
-  return `'${iso}'`;
+  if (iso.length === 10) return ifcStr(`${iso}T00:00:00`);
+  if (iso.length === 16) return ifcStr(`${iso}:00`);
+  return ifcStr(iso);
 }
 
 function taskDateTimeFormatter(task: Task): (iso: string) => string {
@@ -208,6 +240,8 @@ export interface WriterMergeIds {
   readonly unusedAssignmentKeys?: ReadonlyMap<string, readonly UnusedAssignmentKey[]>;
   readonly foreignAssignmentKeyNames?: ReadonlyMap<string, readonly string[]>;
   readonly sourceTaskGlobalIds?: ReadonlyMap<string, string>;
+  readonly keptAddresses?: ReadonlySet<OrganizationAddressKind>;
+  readonly keptStructureMembers?: KeptStructureMembers;
 }
 
 export interface SourceTaskTime {
@@ -322,10 +356,10 @@ export function writeIFCForComparison(input: WriteIFCInput): string {
   return writeIfcParts(input, undefined, new Date('1970-01-01T00:00:00.000Z')).text;
 }
 
-export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date): {
+export function writeIFCWithChoices(input: WriteIFCInput, writtenAt?: Date, view?: PlainWriteView): {
   content: string; literalCalendarIds: string[]; issuedGlobalIds: ReadonlyMap<string, string>;
 } {
-  const { text, literalCalendarIds, issuedGlobalIds } = writeIfcParts(input, undefined, writtenAt);
+  const { text, literalCalendarIds, issuedGlobalIds } = writeIfcParts(input, undefined, writtenAt, undefined, undefined, view);
   return { content: text, literalCalendarIds, issuedGlobalIds };
 }
 
@@ -438,24 +472,30 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
 
 export function writeIfcMergeLines(input: WriteIFCInput, merge: WriterMergeIds, writtenAt?: Date): {
-  lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: readonly string[];
+  lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: readonly string[]; structure: WrittenStructure;
 } {
-  const { lines, idMap, literalCalendarIds } = writeIfcParts(input, merge, writtenAt);
-  return { lines, idMap, literalCalendarIds };
+  const { lines, idMap, literalCalendarIds, structure } = writeIfcParts(input, merge, writtenAt);
+  return { lines, idMap, literalCalendarIds, structure };
 }
 
 function writtenLiteralCalendarIds(calendar: WorkCalendar, resourceCalendars: readonly WorkCalendar[], literal: ReadonlySet<string>): string[] {
   return [...new Set([calendar, ...resourceCalendars].map(cal => cal.id))].filter(id => literal.has(id));
 }
 
-export function plainWriteLiteralCalendarIds(input: WriteIFCInput): string[] {
+export type PlainWriteView = ReturnType<typeof minuteModelWriteView>;
+
+export function plainWriteView(input: WriteIFCInput): PlainWriteView {
   const { tasks, calendar, resourceCalendars = [], baselines = [], ifcLiteralCalendarIds } = input;
-  const writeView = minuteModelWriteView({ tasks, calendar, resourceCalendars, baselines },
+  return minuteModelWriteView({ tasks, calendar, resourceCalendars, baselines },
     ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {});
-  return writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
+}
+
+export function plainWriteLiteralCalendarIds(input: WriteIFCInput, view: PlainWriteView = plainWriteView(input)): string[] {
+  return writtenLiteralCalendarIds(input.calendar, input.resourceCalendars ?? [], view.literalCalendarIds);
 }
 
 interface IfcWriteRows {
+  structure: WrittenStructure;
   lines: string[];
   idMap: ReadonlyMap<string, number>;
   literalCalendarIds: string[];
@@ -468,14 +508,12 @@ type IfcProjectedRows = IfcWriteRows & { header: string; allocationHigh: number;
 function writeIfcParts(input: WriteIFCInput, merge: WriterMergeIds | undefined, comparisonDate: Date, taskProperties: IfcProofTaskProperties,
   emitted: Map<string, number | number[]>):
   IfcProjectedRows;
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date):
-  IfcWriteRows & { text: string };
-function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties, emitted?: Map<string, number | number[]>):
-  IfcProjectedRows | (IfcWriteRows & { text: string }) {
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: undefined, emitted?: undefined,
+  plainView?: PlainWriteView): IfcWriteRows & { text: string };
+function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonDate?: Date, taskProperties?: IfcProofTaskProperties, emitted?: Map<string, number | number[]>,
+  plainView?: PlainWriteView): IfcProjectedRows | (IfcWriteRows & { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
-    activityCodeTypes = [],
-    customFieldDefs = [],
     customTaskTypes = [],
     resourceCalendars = [],
     baselines: sourceBaselines = [],
@@ -496,7 +534,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   } = input;
   const keptSpans = merge?.reuseTaskRows?.spans;
   const tasksToNormalize = keptSpans ? sourceTasks.filter(task => !keptSpans.has(task.id)) : sourceTasks;
-  const writeView = minuteModelWriteView({ tasks: tasksToNormalize, calendar, resourceCalendars, baselines: sourceBaselines }, {
+  const writeView = plainView ?? minuteModelWriteView({ tasks: tasksToNormalize, calendar, resourceCalendars, baselines: sourceBaselines }, {
     ...(ifcLiteralCalendarIds ? { keepLiteralCalendarIds: ifcLiteralCalendarIds } : {}),
     ...(merge?.sourceTaskTimes ? {
       sourceDurationTaskIds: new Set([...merge.sourceTaskTimes].filter(([, t]) => t.exactDays.has('ScheduleDuration')).map(([id]) => id)),
@@ -533,7 +571,9 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   ].join('\n');
 
   const personId = addLine(ctx, '_person', `IFCPERSON($,${ifcRequiredStr(project.author)},$,$,$,$,$,$)`);
-  const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,$)`);
+  const addressIds = writeOrganizationAddresses(ctx, project.contact);
+  const orgAddresses = addressIds.length > 0 ? `(${addressIds.map(id => `#${id}`).join(',')})` : '$';
+  const orgId = addLine(ctx, '_org', `IFCORGANIZATION($,${ifcRequiredStr(project.company)},$,$,${orgAddresses})`);
   const personOrgId = addLine(ctx, '_personorg', `IFCPERSONANDORGANIZATION(#${personId},#${orgId},$)`);
   let appId: number;
   if (merge?.appSourceId !== undefined) {
@@ -662,7 +702,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
       `IFCRELASSIGNSTOCONTROL(${ifcStr(guidOf(ctx, 'ctrl'))},#${ownerHistId},$,$,(${allTaskRefs}),$,#${workSchedId})`);
   }
 
-  writeStructure(ctx, project, tasks, activityCodeTypes, customFieldDefs, ownerHistId);
+  const structure = writeStructure(ctx, input, tasks, ownerHistId);
   writeTaskTypeMeta(ctx, tasks, customTaskTypes, ownerHistId);
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
@@ -674,10 +714,10 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   if (ifcUnreadableJson) writeCarriedJson(ctx, ifcUnreadableJson.flatMap(entry => entry.values), ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
-  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
+  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans, structure };
   return {
     text: merge ? '' : header + ctx.lines.join('\n') + IFC_FOOTER,
-    lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
+    lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids, structure,
   };
 }
 
@@ -797,26 +837,27 @@ function carriedLookup(lines: readonly string[], guids: ReadonlyMap<string, stri
   return { psets, psetsOf, props, ownerId };
 }
 
-function generatedProp(lookup: CarriedLookup, owner: number, value: CarriedOpsJson): { id: number; line: number; name: string } | undefined {
+function generatedProp(lookup: CarriedLookup, owner: number, value: CarriedOpsJson, name = value.name): { id: number; line: number; name: string } | undefined {
   for (const id of lookup.psetsOf.get(owner) ?? []) {
     const pset = lookup.psets.get(id);
     if (pset?.name !== value.pset) continue;
     for (const prop of pset.props) {
       const found = lookup.props.get(prop);
-      if (found?.name === value.name) return { id: prop, ...found };
+      if (found?.name === name) return { id: prop, ...found };
     }
   }
   return undefined;
 }
 
 const propArgs = (line: string): string => line.slice(line.indexOf('(') + 1, line.lastIndexOf(')'));
+const nowName = (value: CarriedOpsJson): string => (isStructureUpdate(value) ? PROP.StructureMeta.structure : value.name);
 
 export function generatedJsonArgs(input: WriteIFCInput): (value: CarriedOpsJson) => (string | null)[] {
   const { lines, idMap, issuedGlobalIds } = writeIfcParts({ ...input, ifcUnreadableJson: undefined });
   const lookup = carriedLookup(lines, issuedGlobalIds, idMap.get('_project'));
   return value => value.owners.map(seed => {
     const owner = lookup.ownerId(seed);
-    const prop = owner === undefined ? undefined : generatedProp(lookup, owner, value);
+    const prop = owner === undefined ? undefined : generatedProp(lookup, owner, value, nowName(value));
     return prop ? propArgs(lines[prop.line]) : null;
   });
 }
@@ -916,7 +957,7 @@ function ownedJsonArgs(value: CarriedOpsJson, owners: readonly unknown[]): (stri
   return value.owners.map((_, at) => {
     const owner = owners[2 * at];
     if (kind === 'project-structure') {
-      return value.name === PROP.StructureMeta.structure ? structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]) : null;
+      return structureMetaArgs(owner as ActivityCodeType[], owners[2 * at + 1] as CustomFieldDef[]);
     }
     if (kind === 'project-library-pool') return libraryPoolArgs(owner as WriteIFCInput['libraryPool']);
     if (owner === undefined) return null;
@@ -982,7 +1023,11 @@ function carriedRecord(value: CarriedOpsJson): CarriedRecord {
   let found = carriedRecords.get(value.args);
   if (!found) {
     const record = value.args.join(',');
-    carriedRecords.set(value.args, found = { record, span: textSpan(record) });
+    const raw = value.args[2] ?? '';
+    const quoted = /^\s*IFC\w+\s*\(\s*'[\s\S]*'\s*\)\s*$/i.test(raw);
+    const at = quoted ? value.args[0].length + value.args[1].length + 2 : 0;
+    const span = quoted ? { start: at + raw.indexOf("'") + 1, end: at + raw.lastIndexOf("'") } : undefined;
+    carriedRecords.set(value.args, found = { record, span });
   }
   return found;
 }
@@ -1016,15 +1061,15 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
   const replaced = new Set<string>();
   let carriedKept = false;
   for (const member of members) {
-    if (!(member.key in after)) {
-      if (member.key in before) continue;
+    if (!Object.prototype.hasOwnProperty.call(after, member.key)) {
+      if (Object.prototype.hasOwnProperty.call(before, member.key)) continue;
     } else if (!same(member.key)) {
       if (!replaced.has(member.key)) out.push(fresh(member.key));
       replaced.add(member.key);
       continue;
     }
     out.push(member.raw);
-    if (!STRUCTURE_KEYS.has(member.key) || !member.readable || readsLiterally(member, before[member.key])) carriedKept = true;
+    if (!STRUCTURE_KEYS.has(member.key) || needsOriginalStructureValue(member, before[member.key])) carriedKept = true;
   }
   if (!carriedKept) return { args: undefined, update: [] };
   for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
@@ -1044,21 +1089,53 @@ export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | nu
 const isMemberwise = (value: CarriedOpsJson): boolean => MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`);
 const isStructureUpdate = (value: CarriedOpsJson): boolean =>
   value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.structureUpdate;
+const isNameRecord = (value: CarriedOpsJson): boolean =>
+  value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.propertyNames;
+
+const freshMember = (key: string, value: unknown): string => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(value)}`));
+
+function updateCarried(
+  value: CarriedOpsJson, regenerated: string | null, now: string | null, planned: ReadonlySet<string> | undefined, first: boolean,
+): { args: string | undefined; merged: boolean; conflict?: true } {
+  const carried = carriedRecord(value);
+  const before = regenerated ? writtenJson(regenerated) : NO_STRUCTURE;
+  const after = (now === null ? undefined : writtenJson(now)) ?? NO_STRUCTURE;
+  const replace = new Set(planned);
+  if (before) for (const key of STRUCTURE_KEYS) if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) replace.add(key);
+  if (replace.size === 0) return { args: carried.record, merged: false };
+  const { span } = carried;
+  const reading = span && recordReading(carried, span);
+  if (!span || !reading?.members) {
+    if (reading && !reading.unknownMembers && [...reading.unseen].every(key => replace.has(key))) return { args: undefined, merged: false };
+    const stale = reading === undefined || [...replace].some(key => key in reading.values);
+    return { args: carried.record, merged: false, ...(stale || (planned?.size ?? 0) > 0 ? { conflict: true as const } : {}) };
+  }
+  const out = reading.members.filter(member => !replace.has(member.key)).map(member => member.raw);
+  if (out.length === 0) return { args: undefined, merged: false };
+  if (first) for (const key of STRUCTURE_KEYS) if (replace.has(key)) out.push(freshMember(key, after[key] ?? []));
+  return { args: `${carried.record.slice(0, span.start)}{${out.join(',')}}${carried.record.slice(span.end)}`, merged: first };
+}
 
 interface CarriedPlan {
   readonly args: ReadonlyMap<CarriedOpsJson, readonly (string | undefined)[]>;
   readonly updates: ReadonlyMap<string, string>;
+  readonly conflicts: readonly CarriedOpsJson[];
 }
 
 function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOpsJson) => readonly (string | null)[]): CarriedPlan {
   const args = new Map<CarriedOpsJson, (string | undefined)[]>();
   const keys = new Map<string, { keys: Set<string>; now: string | null }>();
   const updates: CarriedOpsJson[] = [];
+  const conflicts: CarriedOpsJson[] = [];
   for (const value of values) {
     if (value.superseded) continue;
     if (isStructureUpdate(value)) { updates.push(value); continue; }
-    const now = nowOf(value);
     const original = carriedRecord(value).record;
+    if (isNameRecord(value)) {
+      args.set(value, value.owners.map(() => original));
+      continue;
+    }
+    const now = nowOf(value);
     args.set(value, value.owners.map((seed, at) => {
       const regenerated = value.regenerated?.[at] ?? null;
       if (!isMemberwise(value)) return regenerated === now[at] ? original : undefined;
@@ -1071,16 +1148,23 @@ function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOp
       return memberwise.args;
     }));
   }
-  const written = new Map([...keys].map(([seed, found]) => {
+  const merged = new Set<string>();
+  for (const value of updates) {
+    const now = nowOf(value);
+    args.set(value, value.owners.map((seed, at) => {
+      const found = keys.get(seed);
+      const result = updateCarried(value, value.regenerated?.[at] ?? null, found?.now ?? now[at], found?.keys, !merged.has(seed));
+      if (result.merged) merged.add(seed);
+      if (result.conflict) conflicts.push(value);
+      return result.args;
+    }));
+  }
+  const written = new Map([...keys].filter(([seed]) => !merged.has(seed)).map(([seed, found]) => {
     const after = (found.now === null ? undefined : writtenJson(found.now)) ?? NO_STRUCTURE;
     const update = Object.fromEntries([...STRUCTURE_KEYS].filter(key => found.keys.has(key)).map(key => [key, after[key] ?? []]));
     return [seed, `${ifcStr(PROP.StructureMeta.structureUpdate)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(update)))}),$`] as const;
   }));
-  for (const value of updates) {
-    const original = carriedRecord(value).record;
-    args.set(value, value.owners.map(seed => (written.has(seed) ? undefined : original)));
-  }
-  return { args, updates: written };
+  return { args, updates: written, conflicts };
 }
 
 export function survivingUnreadableJson(input: WriteIFCInput, keepBaseline = false): readonly UnreadableOpsJson[] | undefined {
@@ -1156,8 +1240,12 @@ function writeCarriedJson(ctx: WriteContext, values: readonly CarriedOpsJson[], 
   };
   const owners = new Map(values.map(value => [value, value.owners.map(seed => lookup.ownerId(seed))]));
   const generated = new Map(values.map(value => [value, owners.get(value)!.map(owner => (owner === undefined ? undefined : generatedProp(lookup, owner, value)))]));
-  const nowArgs = new Map([...generated].map(([value, props]) => [value, props.map(prop => (prop ? propArgs(ctx.lines[prop.line]) : null))]));
+  const nowArgs = new Map(values.map(value => [value, owners.get(value)!.map(owner => {
+    const prop = owner === undefined ? undefined : generatedProp(lookup, owner, value, nowName(value));
+    return prop ? propArgs(ctx.lines[prop.line]) : null;
+  })]));
   const plan = carriedPlan(values, value => nowArgs.get(value)!);
+  if (plan.conflicts.length > 0) throw new IfcCarriedJsonConflictError(plan.conflicts[0].pset, plan.conflicts[0].name);
   interface Group { readonly seed: string; readonly owner: number; readonly value: CarriedOpsJson; readonly members: { readonly value: CarriedOpsJson; readonly at: number }[] }
   const groups = new Map<string, Group>();
   for (const value of values) {
@@ -1251,14 +1339,29 @@ function ifcTypedValue(type: CustomFieldType, value: CustomFieldValue): string {
   }
 }
 
-function writeStructure(
-  ctx: WriteContext,
-  project: Project,
-  tasks: Task[],
-  activityCodeTypes: ActivityCodeType[],
-  customFieldDefs: CustomFieldDef[],
-  ownerHistId: number,
-): void {
+interface WrittenStructure {
+  readonly fields: readonly CustomFieldDef[];
+  readonly codes: readonly ActivityCodeType[];
+}
+
+function retainedPropertyNames(entries: readonly UnreadableOpsJson[] | undefined) {
+  let value: CarriedOpsJson | undefined;
+  for (const entry of entries ?? []) {
+    for (const v of entry.values) if (!v.superseded && isNameRecord(v) && v.owners.some(seed => seed.startsWith('proj:'))) value = v;
+  }
+  if (!value) return undefined;
+  const { record, span } = carriedRecord(value);
+  return parseWrittenNamesRecord(span && stepText(record.slice(span.start - 1, span.end + 1))) ?? {};
+}
+
+function namedDefinitions<T extends { id: string; name: string }>(defs: T[], recorded: Readonly<Record<string, string>> | undefined): T[] {
+  if (!recorded) return defs;
+  const names = recordedWrittenNames(defs, recorded);
+  return defs.map((def, i) => ({ ...def, name: names[i] ?? def.name }));
+}
+
+function writeStructure(ctx: WriteContext, input: WriteIFCInput, tasks: Task[], ownerHistId: number): WrittenStructure {
+  const { project, activityCodeTypes = [], customFieldDefs = [] } = input;
   const projRef = ref(ctx, '_project');
   const relDefines = (key: string, objRef: string, setId: number) =>
     addLine(ctx, key,
@@ -1339,9 +1442,22 @@ function writeStructure(
     projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
   }
+  if (project.logo) {
+    projSettingProps.push(addLine(ctx, '_ps_logoformat',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.LogoFormat)},$,IFCLABEL(${ifcStr(project.logo.mime)}),$)`));
+    projSettingProps.push(addLine(ctx, '_ps_logodata',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.LogoData)},$,IFCTEXT(${ifcStr(project.logo.data)}),$)`));
+  }
   if (project.anchorsFromOpenDocuments) {
     projSettingProps.push(addLine(ctx, '_ps_anchorsfromopen',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.AnchorsFromOpenDocuments)},$,IFCBOOLEAN(.T.),$)`));
+  }
+  if (project.showContractWeeks !== undefined) {
+    projSettingProps.push(addLine(ctx, '_ps_showcontractweeks',
+      `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ShowContractWeeks)},$,IFCBOOLEAN(${project.showContractWeeks ? '.T.' : '.F.'}),$)`));
+  }
+  if (project.contractStartDate) {
+    projSettingProps.push(contractDateProp('_ps_contractstart', PROP.ProjectSettings.ContractStartDate, project.contractStartDate));
   }
   if (projSettingProps.length > 0) {
     const setId = addLine(ctx, OWNER_PSET_KEYS.ProjectSettings.pset,
@@ -1350,16 +1466,29 @@ function writeStructure(
   }
 
   const metaArgs = structureMetaArgs(activityCodeTypes, customFieldDefs);
-  if (metaArgs === null) return;
+  if (metaArgs === null) return { fields: [], codes: [] };
 
+  const retained = retainedPropertyNames(input.ifcUnreadableJson);
+  const fields = namedDefinitions(customFieldDefs, retained?.customFieldDefs);
+  const codes = namedDefinitions(activityCodeTypes, retained?.activityCodeTypes);
+  const fieldNames = customFieldWrittenNames(fields, tasks, ctx.merge?.keptStructureMembers);
+  const codeNames = activityCodeWrittenNames(codes, ctx.merge?.keptStructureMembers);
   const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
+  const record = (fieldNames || codeNames) && writtenNamesRecord({
+    customFieldDefs: fieldNames && { defs: fields, names: fieldNames },
+    activityCodeTypes: codeNames && { defs: codes, names: codeNames },
+  });
+  if (retained && record) throw new IfcCarriedJsonConflictError(PSET.StructureMeta, PROP.StructureMeta.propertyNames);
+  const namesRef = record ? `,#${addLine(ctx, '_ps_structnames',
+    `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.propertyNames)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(record)))}),$)`)}` : '';
   const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
-    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}))`);
+    `IFCPROPERTYSET(${ifcStr(guidOf(ctx, OWNER_PSET_KEYS.StructureMeta.guid))},#${ownerHistId},${ifcStr(PSET.StructureMeta)},$,(#${metaPropId}${namesRef}))`);
   relDefines(OWNER_PSET_KEYS.StructureMeta.rel, projRef, metaSetId);
 
   const templateIds: number[] = [];
-  if (customFieldDefs.length > 0) {
-    const fieldTmplRefs = customFieldDefs.map(def => {
+  const writtenDefs = fieldNames ? fields.map((def, i) => ({ ...def, name: fieldNames[i] })) : fields;
+  if (writtenDefs.length > 0) {
+    const fieldTmplRefs = writtenDefs.map(def => {
       const id = addLine(ctx, `_cft_${def.id}`,
         `IFCSIMPLEPROPERTYTEMPLATE(${ifcStr(guidOf(ctx, 'cft_' + def.id))},#${ownerHistId},${ifcStr(def.name)},$,.P_SINGLEVALUE.,${ifcStr(FIELD_MEASURE[def.type])},$,$,$,$,$,$)`);
       return `#${id}`;
@@ -1367,8 +1496,9 @@ function writeStructure(
     templateIds.push(addLine(ctx, '_psett_fields',
       `IFCPROPERTYSETTEMPLATE(${ifcStr(guidOf(ctx, 'psett_fields'))},#${ownerHistId},${ifcStr(PSET.CustomFields)},$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(${fieldTmplRefs.join(',')}))`));
   }
-  if (activityCodeTypes.length > 0) {
-    const codeTmplRefs = activityCodeTypes.map(t => {
+  const writtenTypes = codeNames ? codes.map((type, i) => ({ ...type, name: codeNames[i] })) : codes;
+  if (writtenTypes.length > 0) {
+    const codeTmplRefs = writtenTypes.map(t => {
       const labels = t.values.map(v => `IFCLABEL(${ifcRequiredStr(v.code)})`).join(',');
       const enumRef = t.values.length > 0
         ? `#${addLine(ctx, `_acte_${t.id}`, `IFCPROPERTYENUMERATION(${ifcRequiredStr(t.name)},(${labels}),$)`)}`
@@ -1385,8 +1515,8 @@ function writeStructure(
       `IFCRELDECLARES(${ifcStr(guidOf(ctx, 'decl_templates'))},#${ownerHistId},$,$,${projRef},(${templateIds.map(i => `#${i}`).join(',')}))`);
   }
 
-  const typeById = new Map(activityCodeTypes.map(t => [t.id, t]));
-  const defById = new Map(customFieldDefs.map(d => [d.id, d]));
+  const typeById = new Map(writtenTypes.map(t => [t.id, t]));
+  const defById = new Map(writtenDefs.map(d => [d.id, d]));
   for (const task of tasks) {
     const fieldEntries = Object.entries(task.customFields ?? {}).filter(([defId]) => defById.has(defId));
     if (fieldEntries.length > 0) {
@@ -1423,6 +1553,7 @@ function writeStructure(
       relDefines(`_rel_ac_${task.id}`, ref(ctx, `task_${task.id}`), setId);
     }
   }
+  return { fields: writtenDefs, codes: writtenTypes };
 }
 
 function writeLibraryPool(
@@ -1776,7 +1907,7 @@ function writeCalendar(
   const holidayRefs: string[] = [];
   for (const holiday of cal.holidays) {
     const hId = addLine(ctx, `_holiday_${holiday.name}`,
-      `IFCWORKTIME(${ifcStr(holiday.name)},.PREDICTED.,$,$,'${holiday.startDate}','${holidayEndDate(holiday)}')`);
+      `IFCWORKTIME(${ifcStr(holiday.name)},.PREDICTED.,$,$,${ifcStr(holiday.startDate)},${ifcStr(holidayEndDate(holiday))})`);
     holidayRefs.push(`#${hId}`);
   }
 
@@ -1787,7 +1918,7 @@ function writeCalendar(
     const bandRefs = bandIds.length > 0 ? `(${bandIds.map((i) => `#${i}`).join(',')})` : '$';
     const excRecId = addLine(ctx, '_excrecurrence', `IFCRECURRENCEPATTERN(.DAILY.,$,$,$,$,$,$,${bandRefs})`);
     const wId = addLine(ctx, `_workexc_${exc.name}`,
-      `IFCWORKTIME(${ifcStr(exc.name)},.PREDICTED.,$,#${excRecId},'${exc.startDate}','${exc.endDate}')`);
+      `IFCWORKTIME(${ifcStr(exc.name)},.PREDICTED.,$,#${excRecId},${ifcStr(exc.startDate)},${ifcStr(exc.endDate)})`);
     workingExceptionRefs.push(`#${wId}`);
     workingExceptionStepIds.push(wId);
   }

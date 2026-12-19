@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { setNoneLabelValue, setResourceTypeLabelsValue } from '@/utils/noneLabel';
+import { useTaskTypeSort } from '@/i18n/taskTypes';
+import { setNoneLabelValue, setResourceTypeLabelsValue, setTaskTypeSort } from '@/utils/noneLabel';
 import { useResolvedUITheme, useSystemColorSchemeSync } from '@/hooks/useResolvedUITheme';
 import { applyThemeAttributes } from '@/utils/theme';
 import { appLog } from '@/services/debug/appLog';
 import { installConsentDialogAsker } from '@/extensions/consentBridge';
 import {
-  installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers,
+  installCsvColumnAsker, installDependentAnchorAsker, installForeignChangesAsker, installIfcSchemaAsker, installPlanOnlyAsker, installSiteDialogAskers, installVariantDownloadAsker,
 } from '@/state/pendingQuestion';
 import { endWindowDragsForDocumentSwitch } from '@/hooks/listenWindowDrag';
 import { getGuideView, subscribeGuideView } from '@/extensions/guideRuntime';
@@ -51,6 +52,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useAppStore } from '@/state/appStore';
 import { UI_FONT_STACKS } from '@/utils/uiFont';
 import { fontsSettled, revealAppWindow } from '@/startup/appWindow';
+import { whenIdle } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import { Backstage, preloadBackstageSections } from '@/components/backstage/Backstage';
 import { StructureLockedNotice } from '@/components/layout/StructureLockedNotice';
 import { DependencyModeNotice } from '@/components/layout/DependencyModeNotice';
@@ -64,6 +66,7 @@ import { RecoverySessionStatus } from '@/components/layout/RecoverySessionStatus
 import { NotificationHost } from '@/components/layout/NotificationHost';
 import { FileDropOverlay } from '@/components/layout/FileDropOverlay';
 import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/DocumentChrome/documentTabNavigation';
+import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 
 // Code-splitting: componenten die pas achter een `ui.show*`-vlag, een ribbontab of een
 // overlay renderen worden lazy geladen, zodat hun code niet in de eager first-load-bundel zit maar
@@ -72,6 +75,8 @@ import { DOCUMENT_TABPANEL_ID, documentTabId } from '@/components/layout/Documen
 // exports ⇒ .then(m => ({ default: m.X })).
 // Elke lazy-render zit in een <Suspense fallback={null}> — een dialoog/overlay die 1 frame later
 // verschijnt is prima.
+const loadWelcomeDialog = () => import('@/components/dialogs/WelcomeDialog').then(m => m.WelcomeDialog);
+const loadRecoveryDialog = () => import('@/components/dialogs/RecoveryDialog').then(m => m.RecoveryDialog);
 const IFCPanel = lazy(() => import('@/components/panels/IFCPanel').then(m => ({ default: m.IFCPanel })));
 const ReportWorkspace = lazy(() => import('@/components/panels/ReportWorkspace').then(m => ({ default: m.ReportWorkspace })));
 const TaskDialog = lazy(() => import('@/components/dialogs/TaskDialog').then(m => ({ default: m.TaskDialog })));
@@ -88,10 +93,12 @@ const ExtensionConsentDialog = EXTENSIONS_ENABLED
   : () => null;
 const ActualStartDialog = lazy(() => import('@/components/dialogs/ActualStartDialog').then(m => ({ default: m.ActualStartDialog })));
 const PhaseAssignmentDialog = lazy(() => import('@/components/dialogs/PhaseAssignmentDialog').then(m => ({ default: m.PhaseAssignmentDialog })));
+const CsvColumnsDialog = lazy(() => import('@/components/dialogs/CsvColumnsDialog').then(m => ({ default: m.CsvColumnsDialog })));
 const SiteOpenDialog = lazy(() => import('@/components/dialogs/SiteOpenDialog').then(m => ({ default: m.SiteOpenDialog })));
 const FormatNoticeDialog = lazy(() => import('@/components/dialogs/FormatNoticeDialog').then(m => ({ default: m.FormatNoticeDialog })));
 const SiteSaveDialog = lazy(() => import('@/components/dialogs/SiteSaveDialog').then(m => ({ default: m.SiteSaveDialog })));
 const DependentAnchorWarningDialog = lazy(() => import('@/components/dialogs/DependentAnchorWarningDialog').then(m => ({ default: m.DependentAnchorWarningDialog })));
+const VariantDownloadDialog = lazy(() => import('@/components/dialogs/VariantDownloadDialog').then(m => ({ default: m.VariantDownloadDialog })));
 const PlanOnlyQuestionDialog = lazy(() => import('@/components/dialogs/PlanOnlyQuestionDialog').then(m => ({ default: m.PlanOnlyQuestionDialog })));
 const ForeignChangesQuestionDialog = lazy(() => import('@/components/dialogs/ForeignChangesQuestionDialog').then(m => ({ default: m.ForeignChangesQuestionDialog })));
 const IfcSchemaQuestionDialog = lazy(() => import('@/components/dialogs/IfcSchemaQuestionDialog').then(m => ({ default: m.IfcSchemaQuestionDialog })));
@@ -108,10 +115,9 @@ const BenchmarkDialog = lazy(() => import('@/components/dialogs/BenchmarkDialog'
 const StatsDialog = lazy(() => import('@/components/dialogs/StatsDialog').then(m => ({ default: m.StatsDialog })));
 const SettingsDelayDialog = lazy(() => import('@/components/dialogs/SettingsDelayDialog').then(m => ({ default: m.SettingsDelayDialog })));
 const PoolImportDialog = lazy(() => import('@/components/dialogs/PoolImportDialog').then(m => ({ default: m.PoolImportDialog })));
+const WeeklyDialog = lazy(() => import('@/components/dialogs/WeeklyDialog').then(m => ({ default: m.WeeklyDialog })));
 const ProgressImportDialog = lazy(() => import('@/components/dialogs/ProgressImportDialog').then(m => ({ default: m.ProgressImportDialog })));
 const LibraryLinkDialog = lazy(() => import('@/components/dialogs/LibraryLinkDialog').then(m => ({ default: m.LibraryLinkDialog })));
-const RecoveryDialog = lazy(() => import('@/components/dialogs/RecoveryDialog').then(m => ({ default: m.RecoveryDialog })));
-const WelcomeDialog = lazy(() => import('@/components/dialogs/WelcomeDialog').then(m => ({ default: m.WelcomeDialog })));
 const TourOverlay = lazy(() => import('@/components/tour/TourOverlay').then(m => ({ default: m.TourOverlay })));
 const TutorialOfferDialog = EXTENSIONS_ENABLED
   ? lazy(() => import('@/components/dialogs/TutorialOfferDialog').then(m => ({ default: m.TutorialOfferDialog })))
@@ -155,7 +161,10 @@ function AppContent() {
   const showBaselineDialog = useAppStore(s => s.ui.showBaselineDialog);
   const showMoveProjectDialog = useAppStore(s => s.ui.showMoveProjectDialog);
   const externalSourceReview = useAppStore(s => s.ui.externalSourceReview);
+  const pendingVariantDownload = useAppStore(s => s.ui.pendingVariantDownload);
   const pendingDependentAnchorWarning = useAppStore(s => s.ui.pendingDependentAnchorWarning !== null);
+  const showCsvColumns = useAppStore(s => s.ui.pendingCsvColumns !== null);
+  const showWeeklyDialog = useAppStore(s => s.ui.showWeeklyDialog);
   const showProgressImportDialog = useAppStore(s => s.ui.showProgressImportDialog);
   const showColumnsDialog = useAppStore(s => s.ui.showColumnsDialog);
   const showFilterDialog = useAppStore(s => s.ui.showFilterDialog);
@@ -182,13 +191,8 @@ function AppContent() {
   const guideActive = useSyncExternalStore(subscribeGuideView, guideActiveSnapshot);
 
 
-  // Het venster tonen (#895): de eerste weergave is vastgelegd en de lettertypen zijn binnen. Het venster
-  // start verborgen (`tauri.conf.json`); zie `startup/appWindow.ts`. Daarna de zware secties van Bestand
-  // vooraf laden.
   useEffect(() => {
-    void fontsSettled()
-      .then(() => revealAppWindow('gereed'))
-      .then(() => preloadBackstageSections());
+    void fontsSettled().then(() => revealAppWindow('gereed'));
   }, []);
 
   // Recovery-restore bij opstarten (Tauri én web): detectie + RecoveryDialog-callbacks; levert ook
@@ -203,8 +207,19 @@ function AppContent() {
   // Settings-bootstrap: hydrateert ~20 instellingen + extensies bij mount, en toont de
   // welkomstdialoog zodra de recovery-flow is afgehandeld.
   useSettingsBootstrap(recoveryResolved, recovery);
+  const welcomePending = useAppStore(s => s.ui.welcomePending);
+  const startupAnswered = recoveryResolved && recovery === null && !showWelcomeDialog && !welcomePending;
+  const WelcomeDialog = useLoadedComponent(showWelcomeDialog || welcomePending, loadWelcomeDialog,
+    () => useAppStore.getState().setUI({ welcomePending: false, showWelcomeDialog: false }));
+  const RecoveryDialog = useLoadedComponent(recovery !== null, loadRecoveryDialog, () => recovery?.onClose());
   // Demo-start (issue #276): de live browserbouw opent met een voorbeeldplanning; zie de hook.
-  useDemoStartExample(recoveryResolved, recovery);
+  const demoSettled = useDemoStartExample(recoveryResolved, recovery);
+  const backstagePreloaded = useRef(false);
+  useEffect(() => {
+    if (!startupAnswered || !demoSettled || backstagePreloaded.current) return;
+    backstagePreloaded.current = true;
+    void fontsSettled().then(() => whenIdle(() => void preloadBackstageSections()));
+  }, [startupAnswered, demoSettled]);
 
   // Toestemmingsvraag bij extensie-installatie bedraden. MOET eager en vroeg: de
   // faalstand van `askExtensionConsent` is WEIGEREN, dus zonder deze registratie zou een installatie
@@ -214,10 +229,10 @@ function AppContent() {
 
   // Opslag via de site (issue #309): de vragen "Openen van de site" / "Opslaan op de site" aan hun
   // dialogen koppelen. Zonder deze registratie valt de vraag terug op "van/op deze pc" (veilig).
-  useEffect(() => { installSiteDialogAskers(); }, []);
+  useEffect(() => { installSiteDialogAskers(); installCsvColumnAsker(); }, []);
   // De schemavraag bij opslaan (issue #292): zonder deze registratie houdt opslaan stil het schema van
   // het bestand (de veilige terugval), maar dan krijgt de gebruiker de keuze niet.
-  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); }, []);
+  useEffect(() => { installIfcSchemaAsker(); installPlanOnlyAsker(); installForeignChangesAsker(); installVariantDownloadAsker(); }, []);
   // Een lopend sleepgebaar hoort bij zijn document (review #1004, ronde 12): een documentwissel
   // beëindigt het, synchroon binnen de wissel.
   useEffect(() => useAppStore.subscribe((state, previous) => {
@@ -232,9 +247,6 @@ function AppContent() {
   // Desktop: een bestand dat bij het starten is meegegeven, of door een tweede start (issue #1091). Ook pas
   // na de herstelkeuze; tot dan houdt Rust de paden vast.
   useLaunchFiles(recoveryResolved, recovery);
-  // Dev-link `?open=<pad>` (alleen de browser op de dev-server, docs/dev-link.md): opent na de
-  // herstelkeuze een bestand uit de repo, bijv. `examples/…`, via de gewone openroute. Niet in Tauri-dev. Valt
-  // met de dynamische import uit elke productiebouw, net als de haken in main.tsx.
   useEffect(() => {
     if (import.meta.env.DEV && !isTauri() && recoveryResolved && recovery === null) {
       void import('@/utils/devOpenLink').then(({ openDevLinkOnce }) => openDevLinkOnce());
@@ -275,6 +287,7 @@ function AppContent() {
 
   // "(geen)"-bandlabel voor de gedeelde viewRows-pijplijn: de vertaalde
   // string wordt vanuit deze consument doorgegeven — de engine/store blijft i18n-vrij.
+  const taskTypeSort = useTaskTypeSort();
   const noneLabel = t('structure.none', { ns: 'task' });
   // Idem voor de bandkoppen bij groeperen op resourcetype — dezelfde sleutels als het
   // resourcepaneel en het rapport Resourcediagram.
@@ -285,9 +298,10 @@ function AppContent() {
   }), [t]);
   useEffect(() => {
     setNoneLabelValue(noneLabel);
+    setTaskTypeSort(taskTypeSort);
     setResourceTypeLabelsValue(resourceTypeLabels);
     useAppStore.getState().recomputeViewRows();
-  }, [noneLabel, resourceTypeLabels]);
+  }, [noneLabel, resourceTypeLabels, taskTypeSort]);
 
   // Systeemkleurschema volgen (thema 'Systeem'): één abonnement voor de hele app.
   useSystemColorSchemeSync();
@@ -344,8 +358,6 @@ function AppContent() {
   // wacht op de asynchrone instellingen-hydratatie en start hoogstens één keer per app-sessie).
   useAiAutostart();
 
-  // Register van open bestanden voor de MCP-plugin (`<appDataDir>/mcp/open-files.json`, Tauri-only,
-  // ook met de MCP-koppeling uit; zie docs/mcp-ontdekking.md).
   useMcpDiscovery();
 
   // Determine if we should show the gantt canvas or a full-panel view.
@@ -361,6 +373,22 @@ function AppContent() {
   const railHasPanel = showPropertiesPanel || (showResourcePanel && resourcePanelDocked) || showWarningsPanel
     || showScheduleShiftPanel;
 
+  const fileQuestions = (
+    <>
+      {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
+      <SiteOpenDialog />
+      <SiteSaveDialog />
+      {showCsvColumns && <CsvColumnsDialog />}
+      {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
+      <IfcSchemaQuestionDialog />
+      <PlanOnlyQuestionDialog />
+      {pendingVariantDownload && <VariantDownloadDialog file={pendingVariantDownload} />}
+      <ForeignChangesQuestionDialog />
+      {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
+      {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+    </>
+  );
+
   // Presentation mode: één wrapper-conditie i.p.v. losse `&& !presentationMode`-
   // guards door de hele boom — alle chrome (TitleBar/Ribbon/tabbar/brand-strip/rechterpaneel/
   // StatusBar/Backstage) valt weg; alleen de Gantt-kaart full-bleed (+ mini-map, indien aan) blijft.
@@ -372,6 +400,7 @@ function AppContent() {
           <GanttWorkspace />
         </div>
         <PresentationHint />
+        <Suspense fallback={null}>{fileQuestions}</Suspense>
         {/* Gebruikersmeldingen — óók in de presentatiemodus: hier is verder geen
             chrome, dus een stille opslaafout mag juist niet onzichtbaar worden. */}
         <NotificationHost />
@@ -503,6 +532,7 @@ function AppContent() {
         {showTourOverlay && <TourOverlay />}
       </Suspense>
 
+      {showWelcomeDialog && WelcomeDialog && <WelcomeDialog />}
       <Suspense fallback={null}>
         <TaskDialog />
         {showNewOrOpenProjectDialog && <NewOrOpenProjectDialog />}
@@ -524,12 +554,12 @@ function AppContent() {
         {showStatsDialog && <StatsDialog />}
         {/* Ingebed (#818): de instellingen van de host kwamen niet op tijd; de app wacht verder. */}
         {showSettingsDelayDialog && <SettingsDelayDialog />}
-        {showWelcomeDialog && <WelcomeDialog />}
         {/* Tutorialvraag na een voltooide rondleiding (eenmalig, `state/onboarding.ts`). Vóór de
             toestemmingsdialoog gemount: die stapelt er bij "Ja" bovenop. */}
         {EXTENSIONS_ENABLED && showTutorialOffer && <TutorialOfferDialog />}
         {UPDATES_AVAILABLE && <UpdateDialog />}
         <PoolImportDialog />
+        {showWeeklyDialog && <WeeklyDialog />}
         {/* Voorwaardelijk gemount — anders dan PoolImportDialog, die permanent
             gemount blijft en intern op `!open` teruggeeft. Bij deze dialoog is dat verschil van
             belang: een unmount is de schoonste reset van zijn lokale state (sheet/rijen/overrides),
@@ -547,35 +577,27 @@ function AppContent() {
         {/* "Taak wordt een samenvattingstaak": rendert alleen bij `ui.pendingPhaseAssignmentQuestion`; stapelt
             boven "Taak bewerken". */}
         <PhaseAssignmentDialog />
-        {/* Opslag via de site: renderen alleen bij `ui.pendingSiteOpen` / `ui.pendingSiteSave`. */}
-        <SiteOpenDialog />
-        <SiteSaveDialog />
-        {/* De schemavraag bij opslaan (issue #292): rendert alleen bij `ui.pendingIfcSchemaQuestion`. */}
-        <IfcSchemaQuestionDialog />
-        <PlanOnlyQuestionDialog />
-        <ForeignChangesQuestionDialog />
-        {/* Te krappe ankers van afhankelijke projecten vóór opslaan (stap 1.11). */}
-        {pendingDependentAnchorWarning && <DependentAnchorWarningDialog />}
+        {fileQuestions}
         {/* Uitleg na het openen van een ander formaat dan IFC; `key` = vinkje leeg bij elke nieuwe uitleg. */}
         {pendingFormatNotice && <FormatNoticeDialog key={pendingFormatNotice} kind={pendingFormatNotice} />}
         <LibraryLinkDialog />
-        {recovery && !(recoveryInHelp && helpOpen) && (
-          <RecoveryDialog
-            entries={recovery.entries}
-            discarding={recovery.discarding}
-            discardError={recovery.discardError}
-            onRestore={recovery.onRestore}
-            onDiscard={recovery.onDiscard}
-            onClose={recovery.onClose}
-            onHelp={() => setRecoveryInHelp(true)}
-          />
-        )}
         {/* Pas na de hele eerste-startervaring (`isOnboardingActive`): niet in het venster waarin de
             welkomst nog op komst is, niet onder de rondleiding (z 9997, zou de dialoog onklikbaar
             maken) en niet onder de tutorialvraag. */}
         {UPDATES_AVAILABLE && justUpdated && recoveryResolved && recovery === null && !showUpdateDialog && !onboardingActive
           && <JustUpdatedDialog />}
       </Suspense>
+      {recovery && RecoveryDialog && !(recoveryInHelp && helpOpen) && (
+        <RecoveryDialog
+          entries={recovery.entries}
+          discarding={recovery.discarding}
+          discardError={recovery.discardError}
+          onRestore={recovery.onRestore}
+          onDiscard={recovery.onDiscard}
+          onClose={recovery.onClose}
+          onHelp={() => setRecoveryInHelp(true)}
+        />
+      )}
 
       {/* Verversingssignaal: discreet, verdwijnt na 4s (zie effect hierboven). */}
       {libraryRefreshNotice != null && libraryRefreshNotice > 0 && (

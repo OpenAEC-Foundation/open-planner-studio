@@ -32,7 +32,7 @@ export function mspdiWallClock(raw: string): string | undefined {
   return `${y}-${mo}-${d}T${hh}:${mm}`;
 }
 
-type ConsumedExtendedAttribute = (fieldId: string, value: string) => boolean;
+type ConsumedExtendedAttribute = (fieldId: string, value: string, attr: Element) => boolean;
 
 export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedAttribute): MsProjectImportReport {
   const report = emptyMsProjectImportReport('mspdi');
@@ -73,7 +73,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
       const fieldId = directChildText(attr, 'FieldID');
       const value = directChildText(attr, 'Value');
       const lookup = directChildText(attr, 'ValueID') !== '' || directChildText(attr, 'ValueGUID') !== '';
-      if (!fieldId || (value === '' && !lookup) || isConsumed(fieldId, value)) continue;
+      if (!fieldId || (value === '' && !lookup) || (!lookup && isConsumed(fieldId, value, attr))) continue;
       customFieldIds.add(fieldId);
     }
     for (const code of directChildren(el, 'OutlineCode')) {
@@ -123,6 +123,7 @@ export function scanMspdiImportLoss(root: Element, isConsumed: ConsumedExtendedA
 
   for (const assignment of directChildren(directChild(root, 'Assignments') ?? root, 'Assignment')) {
     if (directChildText(assignment, 'Notes') !== '') report.notes++;
+    if (nonZero(directChildText(assignment, 'BudgetCost'))) report.budgetCosts = (report.budgetCosts ?? 0) + 1;
     collectBaselines(assignment);
     const own = baseline0Dates(assignment);
     if (own) {

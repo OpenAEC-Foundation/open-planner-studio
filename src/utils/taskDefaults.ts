@@ -5,7 +5,8 @@ import { sameValue } from '@/utils/sameValue';
 import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
 import type { LevelingResult } from '@/engine/scheduler/levelingTypes';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { addElapsedMinutes, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
+import { addElapsedMinutes, finishOfTaskDuration, splitTotalSpanMinutes } from '@/engine/scheduler/duration';
+import { taskCountsInWorkdays } from '@/engine/scheduler/conventions/durationMeasure';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { effHoursPerDay } from '@/utils/taskDuration';
 import { clipUserGapsToWork, splitUnitMinutes } from '@/engine/scheduler/splitEdit';
@@ -32,7 +33,7 @@ export function createDefaultTaskTime(
 ): TaskTime {
   const startDate = parseDate(start);
   const hourFinish = durationUnit === 'hours' && calendar
-    ? hourTaskInputFinish({ scheduleStart: start, durationMinutes: durationDays * 60, durationType: 'WORKTIME' }, calendar)
+    ? hourTaskInputFinish({ scheduleStart: start, durationMinutes: durationDays * 60, durationType: 'WORKTIME' }, calendar) ?? start
     : undefined;
   const finish = hourFinish
     ?? (durationDays > 0 && !isNaN(startDate.getTime())
@@ -70,7 +71,8 @@ export function hourTaskInputFinish(
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (!engine.isHourMode) return undefined;
   const total = splitTotalSpanMinutes(splitGaps, minutes);
-  return formatInstant(total > 0 ? engine.addWorkMinutes(start, total) : start, 'hour');
+  const finish = engine.addWorkMinutesChecked(start, total);
+  return finish.capped ? undefined : formatInstant(finish.date, 'hour');
 }
 
 export function hourInputFinishFollowsEdits(task: Task): boolean {
@@ -86,7 +88,34 @@ export function hourInputFinishFollowsEdits(task: Task): boolean {
 
 export interface HourInputFinishBasis {
   readonly key: string;
+  readonly scheduleStart: string;
   readonly scheduleFinish: string;
+  readonly manual: boolean;
+}
+
+function manualFinishFollowsEdits(task: Task): boolean {
+  return task.manuallyScheduled === true && !task.isSummary && task.childIds.length === 0 && !task.isHammock;
+}
+
+function manualInputFinish(
+  task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): string | undefined {
+  const start = parseInstant(task.time.scheduleStart);
+  if (Number.isNaN(start.getTime())) return undefined;
+  const engine = new CalendarEngine(calendarForEngine(calendar));
+  const workdays = taskCountsInWorkdays(task, { workdayDurationMeasure });
+  let capped = false;
+  const finish = finishOfTaskDuration(task, engine, start, workdays, (amount, measure) => {
+    const result = measure === 'workdays'
+      ? engine.addMeasuredWorkdaysChecked(start, amount)
+      : engine.addWorkMinutesChecked(start, amount);
+    capped = result.capped;
+    return result.date;
+  });
+  if (!capped) return formatInstant(finish, 'hour');
+  if (task.time.scheduleStart === before.scheduleStart) return undefined;
+  const span = parseInstant(before.scheduleFinish).getTime() - parseInstant(before.scheduleStart).getTime();
+  return span >= 0 ? formatInstant(new Date(start.getTime() + span), 'hour') : undefined;
 }
 
 export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
@@ -96,15 +125,32 @@ export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
       t.scheduleStart, t.durationUnit, t.durationMinutes, t.scheduleDuration, t.durationType,
       task.calendarId, task.isMilestone,
     ]),
+    scheduleStart: t.scheduleStart,
     scheduleFinish: t.scheduleFinish,
+    manual: task.manuallyScheduled === true,
   };
 }
 
-export function reconcileHourInputFinish(task: Task, before: HourInputFinishBasis, calendar: WorkCalendar): boolean {
+export function reconcileHourInputFinish(
+  task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): boolean {
   if (task.time.scheduleFinish !== before.scheduleFinish) return false;
-  if (hourInputFinishBasis(task).key === before.key) return false;
-  if (!hourInputFinishFollowsEdits(task)) return false;
-  const finish = hourTaskInputFinish(task.time, calendar, task.splitGaps);
+  const after = hourInputFinishBasis(task);
+  if (after.key === before.key || after.manual !== before.manual) return false;
+  const finish = manualFinishFollowsEdits(task) ? manualInputFinish(task, before, calendar, workdayDurationMeasure)
+    : hourInputFinishFollowsEdits(task) ? hourTaskInputFinish(task.time, calendar, task.splitGaps) : undefined;
+  if (!finish || finish === task.time.scheduleFinish) return false;
+  task.time.scheduleFinish = finish;
+  return true;
+}
+
+export function settleManualRow(
+  task: Task, basis: HourInputFinishBasis, explicitFinish: string | undefined,
+  calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): boolean {
+  if (!manualFinishFollowsEdits(task)) return false;
+  const finish = explicitFinish
+    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, basis, calendar, workdayDurationMeasure));
   if (!finish || finish === task.time.scheduleFinish) return false;
   task.time.scheduleFinish = finish;
   return true;
@@ -349,6 +395,16 @@ export function invalidateForTimeBaseChange(task: Task): boolean {
   const clearedWindow = clearTimephasedWindow(task);
   const clearedWalks = timephasedDurationWalksHaveFrozenWork(task) && clearTimephasedDurationWalks(task);
   return clearedWindow || clearedWalks;
+}
+
+export function applyTimephasedStartEdit(task: Task): boolean {
+  if (!taskHasActiveTimephasedSteering(task)) return false;
+  const lost = invalidateForTimeBaseChange(task);
+  const walks = task.timephasedDurationWalks;
+  const anchor = task.time.scheduleStart;
+  if (!walks?.some(walk => walk.anchor !== anchor)) return lost;
+  task.timephasedDurationWalks = walks.map(walk => ({ ...walk, anchor }));
+  return true;
 }
 
 export function invalidateForAssignmentChange(task: Task): boolean {

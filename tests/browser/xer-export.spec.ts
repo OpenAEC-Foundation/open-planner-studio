@@ -4,7 +4,7 @@
 // De spec leest de gedownloade bytes met de ECHTE productielezer (`readXER`, puur, geen store) en
 // toetst de melding in de toast. `window.__OPS__` LEEST alleen de store; de klikken zijn echt.
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures/ops';
+import { expect, seedProject, test } from './fixtures/ops';
 import { readXER } from '@/services/xer/xerReader';
 import { isMultiDocumentImport } from '@/services/importTypes';
 
@@ -86,9 +86,72 @@ test('XER-export: kaart Primavera P6 XER levert een leesbaar .xer en één verli
   // MS Project XML houdt de hint: daar past het profiel Microsoft Project.
   await expect(page.locator('[data-ops-export-profile-hint]')).toHaveText(/Primavera P6.*Microsoft Project/);
 
+  await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    const taskId = s.addTask({ name: 'Tekst\u0001' });
+    s.addResource({ name: 'Vergunning', type: 'COST', description: '', maxUnits: 1 });
+    s.updateTask(taskId, { notes: [{ id: 'export-note', text: 'Notitie', done: false }] });
+    s.setTaskSplits(taskId, [
+      { kind: 'work', minutes: 480 }, { kind: 'gap', minutes: 480, source: 'user' }, { kind: 'work', minutes: 480 },
+    ]);
+    s.setProject({ schedulingOptions: { ...s.project.schedulingOptions,
+      criticalDefinition: { mode: 'totalFloat', thresholdHours: 4 } } });
+    for (const n of [...window.__OPS__!.store.getState().ui.notifications]) s.dismissNotification(n.id);
+  });
+  expect(await page.evaluate(() => {
+    const task = window.__OPS__!.store.getState().tasks.find(t => t.name === 'Tekst\u0001')!;
+    return [!!task.splitGaps?.length, !!task.timephasedContours?.length, task.notes?.length];
+  })).toEqual([true, false, 1]);
   // Na de export geeft een melding hetzelfde advies, in dezelfde tekst als de hint.
   const mspdiDownload = page.waitForEvent('download');
   await page.locator('button').filter({ hasText: /^MS Project XML/ }).click();
   expect((await mspdiDownload).suggestedFilename()).toMatch(/\.xml$/);
   await expect(page.locator('.ops-toast').filter({ hasText: /Primavera P6.*Microsoft Project/ })).toBeVisible();
+  const combined = page.locator('.ops-toast').filter({
+    has: page.locator('[data-ops-toast-detail="notifications.exportCriticalHoursLost"]'),
+  });
+  await expect(combined).toHaveCount(1);
+  for (const key of ['notifications.exportSplitsLost', 'notifications.exportInvalidXmlChars',
+    'notifications.exportCostResourcesLost', 'menu:export.profileHint']) {
+    await expect(combined.locator(`[data-ops-toast-detail="${key}"]`)).toBeVisible();
+  }
+  await expect(combined.locator('.ops-toast-readmore').first()).toBeVisible();
+});
+
+test('export: laadt de MS Project-schrijver niet, dan melden lint en Bestand dat er niets is geëxporteerd', async ({ page, ops }) => {
+  ops.acceptError(/Failed to load resource/);
+  await seedProject(page, [{ name: 'Metselwerk', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 }]);
+  await page.route('**/src/services/msproject/mspdiWriter.ts*', route => route.abort());
+  let downloads = 0;
+  page.on('download', () => { downloads++; });
+  await page.locator('button.ribbon-btn').filter({ has: page.locator('.ribbon-btn-label', { hasText: /^(Export|Exporteren)$/ }) }).click();
+  await page.locator('button').filter({ hasText: /^MS Project XML/ }).click();
+  await expect(page.locator('.ops-toast').filter({ hasText: /Niet geëxporteerd|Not exported/ })).toBeVisible();
+  await page.locator('.ribbon-tab--file').first().click();
+  await page.locator('button.backstage-nav-item').filter({ hasText: /^(Export|Exporteren)$/ }).click();
+  await page.locator('button.backstage-export-card').filter({ has: page.locator('h4', { hasText: /^MS Project XML/ }) }).click();
+  await expect(page.locator('.backstage-empty')).toHaveText(/exportonderdeel kon niet laden|export component could not load/);
+  expect(downloads).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__OPS__!.store.setState(s => {
+    s.ui.notifications = [];
+    s.tasks[0].time.scheduleStart = '';
+    s.scheduleStale = true;
+  }));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.locator('button.ribbon-btn').filter({ has: page.locator('.ribbon-btn-label', { hasText: /^(Export|Exporteren)$/ }) }).click();
+    await page.locator('button').filter({ hasText: /^CSV$/ }).click();
+    await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.notifications
+      .find(n => n.dedupeKey === 'cpm-error')?.count)).toBe(attempt + 1);
+  }
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey)))
+    .toEqual(['notifications.scheduleFailed']);
+  await page.evaluate(() => window.__OPS__!.store.setState(s => { s.ui.notifications = []; }));
+  await page.locator('button.ribbon-btn').filter({ has: page.locator('.ribbon-btn-label', { hasText: /^(Export|Exporteren)$/ }) }).click();
+  await page.locator('button').filter({ hasText: /^CSV$/ }).click();
+  await expect(page.locator('.ops-toast')).toHaveCount(1);
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.notifications.map(n => n.messageKey)))
+    .toEqual(['notifications.scheduleFailed']);
+  expect(downloads).toBe(0);
 });

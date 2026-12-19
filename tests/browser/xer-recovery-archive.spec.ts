@@ -311,7 +311,7 @@ test('desktopherstel: tweede herstart bij commitfout en opnieuw verwerpen bij wi
 });
 
 test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft bewaard na nieuwe auto-save', async ({ page, ops }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   await page.addInitScript(() => { Object.defineProperty(window, 'Worker', { value: undefined, configurable: true }); });
   await page.goto('/icon.png');
   await page.route('**/src/services/recovery/recoveryStore.ts*', async route => {
@@ -331,11 +331,7 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
     ` });
   });
 
-  ops.acceptError('Failed to read recovery document: doc-corrupt');
-  for (const variant of ['parse', 'io'] as const) {
-  const sessionId = variant === 'io' ? 'oude-sessie-v1-io' : 'oude-sessie-v1';
-  if (variant === 'io') await page.goto('/icon.png');
-  await page.evaluate(async ({ xer, sid, temporaryReadFailure }) => {
+  const seedOldSession = (sessionId: string, temporaryReadFailure: boolean) => page.evaluate(async ({ xer, sid, temporaryReadFailure }) => {
     const readerPath = '/src/services/xer/xerReader.ts';
     const writerPath = '/src/services/ifc/ifcWriter.ts';
     const { readXER } = (await import(/* @vite-ignore */ readerPath)) as { readXER: (bytes: Uint8Array) => unknown };
@@ -378,7 +374,13 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
     sessionStorage.setItem('ops-recovery-session', sid);
     sessionStorage.removeItem('ops-recovery-session:held');
     localStorage.setItem('ops-welcomeSeen', 'true');
-  }, { xer: XER_TWO_PROJECTS, sid: sessionId, temporaryReadFailure: variant === 'io' });
+  }, { xer: XER_TWO_PROJECTS, sid: sessionId, temporaryReadFailure });
+
+  ops.acceptError('Failed to read recovery document: doc-corrupt');
+  for (const variant of ['parse', 'io'] as const) {
+  const sessionId = variant === 'io' ? 'oude-sessie-v1-io' : 'oude-sessie-v1';
+  if (variant === 'io') await page.goto('/icon.png');
+  await seedOldSession(sessionId, variant === 'io');
 
   await page.goto('/');
   await waitForOps(page);
@@ -421,6 +423,30 @@ test('crashherstel: oude v1-snapshot herstelt en I/O- of parsefoutkopie blijft b
     ]));
   }
   }
+
+  const READER_MODULE = '**/src/state/readRecoveryDocument.ts*';
+  ops.acceptError(/Herstellezer niet geladen/);
+  ops.acceptError(/Failed to fetch dynamically imported module/);
+  ops.acceptError(/Failed to load resource/);
+  await page.goto('/icon.png');
+  await seedOldSession('lezer-niet-geladen', false);
+  await page.route(READER_MODULE, route => route.abort());
+  await page.goto('/');
+  await waitForOps(page);
+  const recoveryDialog = page.locator('[data-ops-recovery-dialog]');
+  await expect(page.locator('.ops-toast', { hasText: /laad dit tabblad opnieuw om ze terug te zien|reload this tab to see them again/ })).toBeVisible({ timeout: 15_000 });
+  await expect(recoveryDialog).toHaveCount(0);
+  const afterFailure = 'Werk na een mislukte herstellezer';
+  await page.evaluate((name) => { window.__OPS__!.store.getState().addTask({ name }); }, afterFailure);
+  await expect.poll(() => readRecoveryDb(page, afterFailure), { timeout: 30_000, intervals: [500] })
+    .toMatchObject({ snapshotHasName: true });
+  expect((await readRecoveryDb(page, 'HerstelAlfa')).snapshotHasName, 'de oude kopie staat er nog').toBe(true);
+  await page.unroute(READER_MODULE);
+  await page.reload();
+  await waitForOps(page);
+  await expect(recoveryDialog.getByText('HerstelAlfa', { exact: false })).toBeVisible({ timeout: 15_000 });
+  await acceptRecovery(page);
+  expect((await openDocuments(page)).map(doc => doc.project).join(' ')).toContain('HerstelAlfa');
 
   for (const locale of ['nl', 'en']) {
     await page.goto('/icon.png');

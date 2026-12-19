@@ -48,6 +48,18 @@ function reset(): void {
   });
 }
 
+test('add_tasks: met en zonder duur volgt een nieuwe taak de voorlopige opleverdatum', async () => {
+  reset();
+  store.getState().createNewProject({ name: 'Brug', startDate: '', endDate: '2027-03-05', calendar: store.getState().calendar, phaseNames: [] });
+  okData(await call('planner_add_tasks', { tasks: [
+    { tempId: 'tmp-dek', name: 'Dek' }, { tempId: 'tmp-test', name: 'Test', duration: 2 },
+  ] }));
+  const starts = () => store.getState().tasks.map(t => t.time.scheduleStart.slice(0, 10));
+  assertEq(starts(), ['2027-03-05', '2027-03-05'], 'beide taken volgen de voorlopige start');
+  store.getState().applyProjectInfo({ startDate: '2027-03-01' }, undefined);
+  assertEq(starts(), ['2027-03-01', '2027-03-01'], 'beide taken volgen de overgenomen start');
+});
+
 test('add_tasks: urentaak van 1870 u op 8 u/dag met blokken van 10 u ⇒ dagengetal 187 (niet 233,75)', async () => {
   reset();
   const created = okData(await call('planner_add_tasks', {

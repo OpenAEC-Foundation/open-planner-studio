@@ -223,15 +223,15 @@ function predicateBySourceId(predicateLogs: readonly XerReplayPredicateLog[]): M
     '%F\tproj_id\tproj_short_name\tclndr_id\tlast_recalc_date\tplan_start_date',
     '%R\tP1\tPlanned floor trace\tC1\t2026-06-01 08:00\t2026-06-01 08:00',
     '%T\tTASK',
-    '%F\ttask_id\tproj_id\tclndr_id\ttask_code\ttask_name\ttask_type\tduration_type\tstatus_code\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttarget_start_date\ttarget_end_date',
-    '%R\tFB-P\tP1\tC1\tFB-PRED\tFloor bind pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-01 08:00\t2026-06-01 17:00',
-    '%R\tFB-S\tP1\tC1\tFB-SUCC\tFloor bind succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-04 08:00\t2026-06-04 17:00',
-    '%R\tOD-P\tP1\tC1\tOD-PRED\tOne day pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-01 08:00\t2026-06-01 17:00',
-    '%R\tOD-S\tP1\tC1\tOD-SUCC\tOne day succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-03 08:00\t2026-06-03 17:00',
-    '%R\tFN-P\tP1\tC1\tFN-PRED\tFinish not later pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-01 08:00\t2026-06-01 17:00',
-    '%R\tFN-S\tP1\tC1\tFN-SUCC\tFinish not later succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t24\t24\t2026-06-04 08:00\t2026-06-04 17:00',
-    '%R\tBC-P\tP1\tC2\tBC-PRED\tBoundary pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-02 07:00\t2026-06-02 15:00',
-    '%R\tBC-S\tP1\tC1\tBC-SUCC\tBoundary succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-02 15:00\t2026-06-03 15:00',
+    '%F\ttask_id\tproj_id\tclndr_id\ttask_code\ttask_name\ttask_type\tduration_type\tstatus_code\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttarget_start_date\ttarget_end_date\tcstr_type\tcstr_date',
+    '%R\tFB-P\tP1\tC1\tFB-PRED\tFloor bind pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-01 08:00\t2026-06-01 17:00\t\t',
+    '%R\tFB-S\tP1\tC1\tFB-SUCC\tFloor bind succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-04 08:00\t2026-06-04 17:00\t\t',
+    '%R\tOD-P\tP1\tC1\tOD-PRED\tOne day pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-01 08:00\t2026-06-01 17:00\t\t',
+    '%R\tOD-S\tP1\tC1\tOD-SUCC\tOne day succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-03 08:00\t2026-06-03 17:00\t\t',
+    '%R\tFN-P\tP1\tC1\tFN-PRED\tFinish not later pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-01 08:00\t2026-06-01 17:00\t\t',
+    '%R\tFN-S\tP1\tC1\tFN-SUCC\tFinish not later succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t24\t24\t2026-06-04 08:00\t2026-06-04 17:00\t\t',
+    '%R\tBC-P\tP1\tC2\tBC-PRED\tBoundary pred\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-02 07:00\t2026-06-02 15:00\tCS_MSOA\t2026-06-02 07:00',
+    '%R\tBC-S\tP1\tC1\tBC-SUCC\tBoundary succ\tTT_Task\tDT_FixedDUR\tTK_NotStart\t8\t8\t2026-06-02 15:00\t2026-06-03 15:00\t\t',
     '%T\tTASKPRED',
     '%F\ttask_pred_id\ttask_id\tpred_task_id\tproj_id\tpred_proj_id\tpred_type\tlag_hr_cnt',
     '%R\tR-FB\tFB-S\tFB-P\tP1\tP1\tPR_FS\t0',
@@ -244,7 +244,7 @@ function predicateBySourceId(predicateLogs: readonly XerReplayPredicateLog[]): M
   const baselineBySourceId = tasksBySourceId(traceReplay.baseline);
   const predicateLogs = predicateBySourceId(traceReplay.predicate);
   eq('task replay: planned-floor trace family projecteert baseline-uitkomsten en diagnosevelden via het replayharnas', {
-    floorBinds: {
+    plannedStartIsNotAConstraint: {
       earlyStart: baselineBySourceId.get('FB-S')?.earlyStart,
       earlyFinish: baselineBySourceId.get('FB-S')?.earlyFinish,
       source: predicateLogs.get('FB-S')?.source,
@@ -265,9 +265,9 @@ function predicateBySourceId(predicateLogs: readonly XerReplayPredicateLog[]): M
       source: predicateLogs.get('BC-S')?.source,
     },
   }, {
-    floorBinds: {
-      earlyStart: '2026-06-04T08:00',
-      earlyFinish: '2026-06-04T17:00',
+    plannedStartIsNotAConstraint: {
+      earlyStart: '2026-06-02T08:00',
+      earlyFinish: '2026-06-02T17:00',
       source: {
         profileId: 'p6',
         activityType: 'TT_Task',
@@ -276,7 +276,7 @@ function predicateBySourceId(predicateLogs: readonly XerReplayPredicateLog[]): M
         plannedFloorTraceTargetStart: '2026-06-04T08:00',
         plannedFloorTraceTargetFinish: '2026-06-04T17:00',
         plannedFloorTracePlannedWindowIsLater: true,
-        plannedFloorTraceFloorApplied: true,
+        plannedFloorTraceFloorApplied: false,
         plannedFloorTraceBoundarySource: 'relationship',
         plannedFloorTraceBoundarySequenceId: 'R-FB',
         plannedFloorTraceBoundaryPredecessorTaskCode: 'FB-PRED',

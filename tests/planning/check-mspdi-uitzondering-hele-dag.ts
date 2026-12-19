@@ -164,9 +164,9 @@ const calView = (p: DocumentPayload) => Object.fromEntries([p.calendar, ...p.cal
     }
     summary.push({ kind, rounds });
   }
-  console.log(`KNOWNBUG443_SUMMARY ${JSON.stringify(summary)}`);
+  console.log(`GEVAL443_SUMMARY ${JSON.stringify(summary)}`);
   if (process.env.GITHUB_ACTIONS === 'true') {
-    console.log(`::notice title=Knownbug 443::${JSON.stringify(summary)}`);
+    console.log(`::notice title=Meting 443::${JSON.stringify(summary)}`);
   }
 }
 

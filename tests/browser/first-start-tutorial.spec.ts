@@ -20,7 +20,7 @@ async function pauseHelpAsset(page: Page, url: string): Promise<() => void> {
 }
 
 test('voltooide rondleiding → tutorialvraag; Ja met een geïnstalleerde tutorials-extensie start tutorial 1', async ({ page, ops: _ops }) => {
-  await catalogUnavailable(page);
+  await page.route(CATALOG, route => route.fulfill({ json: { version: '1', lastUpdated: '2026-09-28', extensions: [] } }));
   await page.evaluate(async () => {
     await window.__OPS__!.extensions.installFromCode({
       id: 'tutorials', name: 'Tutorials', version: '1.0.0', apiVersion: '1.4', minAppVersion: '0.0.0',

@@ -63,6 +63,7 @@ export interface DocumentPayload {
   knownTargetFingerprint: TargetFingerprint | null;
   fileFormat: DocumentFileFormat;
   autoSaveToFile: boolean;
+  autoSaveStart: 'off' | 'on' | 'awaitingEdit';
   isDirty: boolean;
   xerImportMetadata: XerImportMetadata | null;
   xerSourceArchive: XerSourceArchive | null;
@@ -84,6 +85,8 @@ export interface RecoveryIfcxMark {
   readonly format?: 'ifc';
   readonly modelLocation?: Exclude<FileRef, { kind: 'handle' }>;
   readonly targetRecentId?: string;
+  readonly targetHandle?: FileSystemFileHandle;
+  readonly modelHandle?: FileSystemFileHandle;
 }
 
 export type RecoveryDocInput = ImportResult & Pick<ReadImportResult, 'ifcxReferences'> & {
@@ -192,6 +195,7 @@ export const DOCUMENT_FIELDS = [
   field({ key: 'knownTargetFingerprint', get: (s) => s.knownTargetFingerprint, set: (s, v) => { s.knownTargetFingerprint = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.knownTargetFingerprint ?? null }),
   field({ key: 'fileFormat', get: (s) => s.fileFormat, set: (s, v) => { s.fileFormat = v; }, fresh: (): DocumentFileFormat => 'ifc', snapshot: 'none', fromPayload: (p) => p.fileFormat ?? 'ifc' }),
   field({ key: 'autoSaveToFile', get: (s) => s.autoSaveToFile, set: (s, v) => { s.autoSaveToFile = v; }, fresh: () => false, snapshot: 'none', fromPayload: (p) => p.autoSaveToFile ?? false }),
+  field({ key: 'autoSaveStart', get: (s) => s.autoSaveStart, set: (s, v) => { s.autoSaveStart = v; }, fresh: () => 'off' as const, snapshot: 'none', fromPayload: (p) => p.autoSaveStart ?? 'off' }),
   field({ key: 'isDirty', get: (s) => s.isDirty, set: (s, v) => { s.isDirty = v; }, fresh: () => false, snapshot: 'none' }),
   field({ key: 'xerImportMetadata', get: (s) => s.xerImportMetadata, set: (s, v) => { s.xerImportMetadata = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerImportMetadata ?? null }),
   field({ key: 'xerSourceArchive', get: (s) => s.xerSourceArchive, set: (s, v) => { s.xerSourceArchive = v; }, fresh: () => null, snapshot: 'none', fromPayload: (p) => p.xerSourceArchive ?? null }),
@@ -332,9 +336,11 @@ export function hydratePayload(s: AppState, p: DocumentPayload): void {
   if (import.meta.env?.DEV) assertMinuteModelTaskDates(s.tasks);
 }
 
-export function freshPayload(): DocumentPayload {
+export function freshPayload(autoSaveToFile = false): DocumentPayload {
   const out: Record<string, unknown> = {};
   for (const f of DOCUMENT_FIELDS) out[f.key] = f.fresh();
+  out.autoSaveToFile = autoSaveToFile;
+  if (autoSaveToFile) out.autoSaveStart = 'on';
   return out as unknown as DocumentPayload;
 }
 
@@ -348,7 +354,7 @@ export function payloadFromInput(d: RecoveryDocInput): DocumentPayload {
   return {
     ...payloadFromImport(d, d.filePath),
     foreignSourceMark: mark && d.foreignSourceHandle ? { ...mark, handle: d.foreignSourceHandle } : mark,
-    fileHandle: d.sourceRestored || d.ifcx?.targetRecentId ? d.fileHandle ?? null : null,
+    fileHandle: d.sourceRestored || d.ifcx?.targetRecentId || d.ifcx?.targetHandle ? d.fileHandle ?? null : null,
     siteFileId,
     siteFileVersion: siteFileId ? d.siteFileVersion ?? null : null,
     ...(d.ifcx ? { fileFormat: d.ifcx.format ?? 'ifcx', knownTargetFingerprint: siteFileId ? null : d.ifcx.known } : {}),

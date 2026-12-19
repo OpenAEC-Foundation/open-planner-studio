@@ -5,10 +5,10 @@ import { createTaskGridAdapterDomain, type TaskGridAdapterDomain } from '@/engin
 import { resolveColumnLabel } from '@/engine/taskGrid/columnLabel';
 import { effectiveCalendarOf, effHoursPerDay } from '@/utils/taskDuration';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
 import { createBaselineOldDayCheck } from '@/engine/baselineOldDay';
 import { recordedGridBinding } from '@/state/recordedDatesSelectors';
-import { useEffectiveDurationDisplay, useLagHoursPerDay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, useLagHoursPerDay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 
 export function useReportColumnDomain(): { domain: TaskGridAdapterDomain; labelForColumn: (key: string) => string } {
   const { t: tTask, i18n: taskI18n } = useTranslation('task');
@@ -33,6 +33,7 @@ export function useReportColumnDomain(): { domain: TaskGridAdapterDomain; labelF
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
   const durationDisplay = useEffectiveDurationDisplay();
+  const phaseUnit = usePhaseDurationUnit();
   const lagHoursPerDay = useLagHoursPerDay();
   const countsWorkdays = useProfileCountsWorkdays();
   const textDirection = taskI18n.dir() === 'rtl' ? 'rtl' : 'ltr';
@@ -66,13 +67,14 @@ export function useReportColumnDomain(): { domain: TaskGridAdapterDomain; labelF
     timeNotation,
     calendarOptions,
     durationDisplay,
+    phaseUnit,
     lagHoursPerDay: lagHoursPerDay.internal,
     externalLagHoursPerDay: lagHoursPerDay.external,
     workdayDurationMeasure: countsWorkdays,
     numberLocale: taskI18n.language,
     effectiveHoursPerDay: task => effHoursPerDay(effectiveCalendarOf(task, calendar, calendars)),
     effectiveCalendar: task => effectiveCalendarOf(task, calendar, calendars),
-    signedWorkDaysBetween: (fromIso, toIso) => signedWorkDaysBetween(calendarEngine, fromIso, toIso),
+    baselineVarianceDays: (fromIso, toIso, side) => varianceWorkDays(calendarEngine, fromIso, toIso, side),
     baselineOldDay: createBaselineOldDayCheck(calendar, calendars),
     ...recordedGridBinding(recordedDates, datesAsRecorded),
     taskTypesUnlocked: showTaskTypes || taskTypesVisible,
@@ -86,7 +88,7 @@ export function useReportColumnDomain(): { domain: TaskGridAdapterDomain; labelF
     textDirection,
   }), [
     activityCodeTypes, assignments, baselines, calendar, calendarEngine, calendarOptions, calendars, cpmResult,
-    customFieldDefs, customTaskTypes, datesAsRecorded, dateNotation, timeNotation, durationDisplay, lagHoursPerDay, countsWorkdays,
+    customFieldDefs, customTaskTypes, datesAsRecorded, dateNotation, timeNotation, durationDisplay, phaseUnit, lagHoursPerDay, countsWorkdays,
     project.id, project.defaultWorkRule, project.wbsAutoNumber, recordedDates, resources, scheduleStale, sequences,
     showTaskTypes, taskTypesVisible, tCommon, tTask, taskI18n.language, tasks, textDirection, labelForColumn,
   ]);

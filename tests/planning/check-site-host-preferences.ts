@@ -219,7 +219,7 @@ async function main(): Promise<void> {
       'src/utils/settingsStore.ts|writeLocal', 'src/utils/settingsStore.ts|removeLocal',
       'src/utils/settingsStore.ts|setSetting', 'src/utils/settingsStore.ts|syncSettingToLocalStorage',
       'src/services/fileAccess/siteHostSettings.ts|apply',
-      'src/extensions/extensionApi.ts|set', 'src/extensions/extensionService.ts|removeExtension',
+      'src/extensions/extensionApi.ts|set', 'src/extensions/extensionService.ts|removePackage',
     ]);
     const allowed = (key: string) => !key.startsWith('ops-')
       || isHostPersistedKey(key) || HOST_EXCLUDED_KEYS.includes(key) || HOST_EXCLUDED_PREFIXES.some(p => key.startsWith(p));
@@ -654,14 +654,14 @@ async function main(): Promise<void> {
     await settle();
     await h.run(1000);
     await pending;
-    for (const key of ['ops-mcpToken', 'ops-mcpPort', 'ops-downloadStats', 'ops-ext:demo:x']) h.write(key, 'lokaal');
+    const local = ['ops-mcpToken', 'ops-mcpPort', 'ops-downloadStats', 'ops-weeklyMappings', 'ops-ext:demo:x'];
+    for (const key of local) h.write(key, 'lokaal');
     h.write('ops-theme', 'light');
     host.release();
     await settle();
     const asked = host.calls.filter(c => c.fn === 'get').map(c => c.key);
     check('D23 geen uitgesloten sleutel gelezen', asked.every(key => isHostPersistedKey(key)) && asked.length === HOST_PERSISTED_KEYS.length);
-    eq('D23 uitgesloten sleutels blijven lokaal staan', ['ops-mcpToken', 'ops-mcpPort', 'ops-downloadStats', 'ops-ext:demo:x'].map(k => h.storage.getItem(k)),
-      ['lokaal', 'lokaal', 'lokaal', 'lokaal']);
+    eq('D23 uitgesloten sleutels blijven lokaal staan', local.map(k => h.storage.getItem(k)), local.map(() => 'lokaal'));
     eq('D23 alleen het thema gaat terug', h.app(),
       { changed: ['ops-theme'], touched: ['ops-theme'], refresh: ['ops-theme'], reverted: true });
     await h.run(FLUSH_DELAY_MS);

@@ -15,7 +15,7 @@ export interface KnownTargetState {
 }
 
 export function guardedKnownTarget(state: KnownTargetState, ref: FileRef): TargetFingerprint | null {
-  return versionGuarded(state.featureFlags, state.format) && state.known !== null && ref.kind !== 'site' ? state.known : null;
+  return ref.kind !== 'site' && versionGuarded(state.featureFlags, state.format, state.known) ? state.known : null;
 }
 
 const isOpenedPlainSource = (known: TargetFingerprint, source: IfcSource | null): boolean => known.origin === 'opened'

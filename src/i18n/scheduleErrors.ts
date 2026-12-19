@@ -4,14 +4,14 @@ export type ScheduleErrorKey = `scheduleErrors.${ScheduleErrorCode}`;
 
 const CODES: Record<ScheduleErrorCode, true> = {
   cycle: true, noWorkingDays: true, invalidDayDuration: true, invalidHourDuration: true,
-  hourTaskWithoutWorkHours: true, taskWithoutWorkHours: true, noWorkingHours: true, invalidStartDate: true,
+  hourTaskWithoutWorkHours: true, taskWithoutWorkHours: true, calendarWithoutWorkTime: true, noWorkingHours: true, invalidStartDate: true,
 };
 export const SCHEDULE_ERROR_CODES = Object.keys(CODES) as ScheduleErrorCode[];
 
 export function scheduleErrorMessage(info: ScheduleErrorInfo): { key: ScheduleErrorKey; params: Record<string, string> } {
   return {
     key: `scheduleErrors.${info.code}`,
-    params: { task: info.taskName ?? '', path: (info.cycleNames ?? []).join(' → ') },
+    params: { task: info.taskName ?? '', path: (info.cycleNames ?? []).join(' → '), ...(info.calendarName && { calendar: info.calendarName }) },
   };
 }
 

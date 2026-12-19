@@ -64,11 +64,11 @@ export function droppedFilesFromPaths(paths: readonly string[], io: TauriOpenIO,
   }));
 }
 
-export function splitDroppedFiles(files: readonly DroppedFile[], readOptions?: FormatReadOptions): { openable: DroppedFile[]; refused: string[] } {
+export function splitDroppedFiles(files: readonly DroppedFile[]): { openable: DroppedFile[]; refused: string[] } {
   const openable: DroppedFile[] = [];
   const refused: string[] = [];
   for (const file of files) {
-    if (isReadableFileName(file.name, readOptions)) openable.push(file);
+    if (isReadableFileName(file.name)) openable.push(file);
     else refused.push(file.name);
   }
   return { openable, refused };

@@ -2,6 +2,8 @@ import { isRecord } from '@/utils/guards';
 import { checkValue, hasKey } from './fieldTable';
 import { isOwnAttributeName, OWN_ATTRIBUTE_VALUES, ownSchemas, type SchemaChoice } from './nodes';
 import { baselineCarriesCosts } from './fields/baselineFields';
+import { documentCarriesHouseStyle } from './fields/houseStyleFields';
+import { carriesIfcTimePeriods } from './fields/calendarSourceFields';
 import type { IfcxErrorPlace, IfcxReadErrorCode } from './ifcxErrors';
 import { ATTRIBUTE, OPS_NAMESPACE } from './profile';
 import { LEGACY_DOCUMENT_SCHEMA, LEGACY_DOCUMENT_VALUE } from './legacyDocument';
@@ -21,7 +23,7 @@ function canonicalJson(value: unknown): string {
 const ownNames = new Set(OWN_ATTRIBUTE_VALUES.keys());
 const schemaDefinitions = new Map<string, Record<string, unknown>>();
 function expectedSchemas(choice: SchemaChoice): Record<string, unknown> {
-  const key = `${choice.canadianGeneration}:${choice.baselineCosts}`;
+  const key = JSON.stringify(choice);
   let schemas = schemaDefinitions.get(key);
   if (!schemas) schemaDefinitions.set(key, schemas = ownSchemas(ownNames, choice));
   return schemas;
@@ -32,18 +34,29 @@ export function usesLegacyDocumentSchema(schemas: unknown): boolean {
   return isRecord(schemas) && canonicalJson(schemas[ATTRIBUTE.document]) === legacySchemaJson;
 }
 
-function hasCanadianGeneration(value: unknown): boolean {
-  return isRecord(value) && isRecord(value.generation) && value.generation.ruleSetId === 'CA';
+function hasGeneration(value: unknown, ruleSetId: string): boolean {
+  return isRecord(value) && isRecord(value.generation) && value.generation.ruleSetId === ruleSetId;
 }
 
 export function schemaChoiceOf(attributes: Iterable<readonly [string, unknown]>): SchemaChoice {
   let canadianGeneration = false;
+  let mexicanGeneration = false;
+  let ifcTimePeriods = false;
   let baselineCosts = false;
+  let houseStyle = false;
+  let contractWeeks = false;
+  let asapOption = false;
   for (const [name, value] of attributes) {
-    if (name === ATTRIBUTE.opsCalendar && hasCanadianGeneration(value)) canadianGeneration = true;
+    if (name === ATTRIBUTE.document && documentCarriesHouseStyle(value)) houseStyle = true;
+    if (name === ATTRIBUTE.document && isRecord(value) && isRecord(value.schedulingOptions)
+      && hasKey(value.schedulingOptions, 'keepPlannedStartForAsap')) asapOption = true;
+    if (name === ATTRIBUTE.document && isRecord(value) && (hasKey(value, 'showContractWeeks') || hasKey(value, 'contractStartDate'))) contractWeeks = true;
+    if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'CA')) canadianGeneration = true;
+    if (name === ATTRIBUTE.opsCalendar && hasGeneration(value, 'MX')) mexicanGeneration = true;
+    if (name === ATTRIBUTE.opsCalendar && isRecord(value) && carriesIfcTimePeriods(value)) ifcTimePeriods = true;
     if (name === ATTRIBUTE.opsBaseline && baselineCarriesCosts(value)) baselineCosts = true;
   }
-  return { canadianGeneration, baselineCosts };
+  return { canadianGeneration, mexicanGeneration, ifcTimePeriods, baselineCosts, houseStyle, contractWeeks, asapOption };
 }
 
 function unknownAttribute(name: string, place: IfcxErrorPlace, what: string): IfcxCheckProblem {

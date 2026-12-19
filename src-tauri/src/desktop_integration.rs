@@ -17,7 +17,7 @@
 //! de gebruiker of een hulpmiddel als AppImageLauncher gemaakt. `OPS_NO_DESKTOP_INTEGRATION`
 //! schakelt dit helemaal uit. Fouten zijn stil: zonder menu-item werkt de app gewoon.
 //!
-//! Dit is geen Tauri-command (geen nieuw publiek oppervlak, zie AGENTS.md); `main` roept
+//! Dit is geen Tauri-command (geen nieuw publiek oppervlak); `main` roept
 //! [`integrate_appimage`] één keer aan in een eigen thread.
 
 use std::ffi::OsStr;

@@ -1,3 +1,4 @@
+import { mspdiTextColumns } from './msproject/mspdiTextFields';
 import type { ExportFormat } from './formatRegistry';
 import type { XerImportMetadata } from './importTypes';
 import type { XerSourceArchive } from './xerSourceArchive';
@@ -262,8 +263,11 @@ function categoriesFor(
   }
   if (hasTypedDiagnostics(input.sourceArchive, input.importMetadata)) categories.push('typed-diagnostics');
   if (hasBaselineLoss(capabilities, input)) categories.push('baselines');
-  if (input.customFieldDefs.length > 0
-    || input.tasks.some(task => hasObjectValues(task.customFields))) categories.push('udfs');
+  const exportedText = new Set((format === 'csv' ? input.customFieldDefs.filter(def => def.type === 'text')
+    : format === 'mspdi' ? mspdiTextColumns(input.customFieldDefs).map(column => column.def) : []).map(def => def.id));
+  if (input.customFieldDefs.some(def => !exportedText.has(def.id))
+    || input.tasks.some(task => task.customFields && Object.entries(task.customFields)
+      .some(([id, value]) => value !== undefined && value !== '' && !exportedText.has(id)))) categories.push('udfs');
   if (input.activityCodeTypes.length > 0
     || input.tasks.some(task => hasObjectValues(task.activityCodes))) categories.push('activity-codes');
   if (!capabilities.notes && input.tasks.some(task => (task.notes?.length ?? 0) > 0)) categories.push('notes');

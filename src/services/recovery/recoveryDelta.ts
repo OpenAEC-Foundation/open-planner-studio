@@ -160,10 +160,11 @@ export class RecoveryDeltaTracker {
     activeDocumentId: string | null,
     documents: readonly RecoverySourceDocument[],
     serialize: SerializeRecovery,
+    rewrite?: () => boolean,
   ): Promise<RecoverySaveInput | null> {
     this.skipped.clear();
     const delta = this.delta(activeDocumentId, documents);
-    if (!delta.needsPersist) return null;
+    if (!delta.needsPersist && !rewrite?.()) return null;
     for (const document of delta.changedDocuments) {
       if (!this.cachedSnapshot(document)) {
         const tracked = tracksIdentities(document);
@@ -187,7 +188,8 @@ export class RecoveryDeltaTracker {
       }
     }
     const retained = this.recoverableDocuments(documents);
-    return this.prepare(this.recoverableActiveId(activeDocumentId, retained), retained, () => { throw new Error('Crashherstel-cache ontbreekt.'); });
+    return this.prepare(this.recoverableActiveId(activeDocumentId, retained), retained, () => { throw new Error('Crashherstel-cache ontbreekt.'); },
+      rewrite?.());
   }
 
   private recoverableDocuments(documents: readonly RecoverySourceDocument[]): RecoverySourceDocument[] {
@@ -253,9 +255,10 @@ export class RecoveryDeltaTracker {
     activeDocumentId: string | null,
     documents: readonly RecoverySourceDocument[],
     serialize: (source: IFCSaveSource, identities: boolean) => string | RecoverySnapshot,
+    rewrite = false,
   ): RecoverySaveInput | null {
     const delta = this.delta(activeDocumentId, documents);
-    if (!delta.needsPersist) return null;
+    if (!delta.needsPersist && !rewrite) return null;
     this.upserted = new Map();
     const upserts: RecoveryDocContent[] = delta.changedDocuments.map((document) => {
       const tracked = tracksIdentities(document);

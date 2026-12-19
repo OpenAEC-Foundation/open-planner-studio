@@ -11,7 +11,7 @@ import type { Task } from '@/types/task';
 import { localTodayIso } from '@/utils/dateUtils';
 import { shownStart, startAnchorAfterEdit } from '@/utils/taskDates';
 import { lengthen, loadStore, openInStore, storeEdit } from './ifcAppRoute';
-import { bonsaiPlanning, PIN_FILE, ROOT } from './ifcBonsaiPin';
+import { bonsaiPlanning, PIN_FILE, ROOT, withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { cloneDomain, openForeign, sameBytes, shownAfterOpen, tryMerge, type Domain, type MergeOutcome, type Opened } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { editScope, referenceGraph, regelC } from './ifcRegelC';
@@ -58,18 +58,21 @@ const R6_LONG = 'r6opus-twee-werkplannen.na.ifc met IfcTask en IfcLaborResource 
 const CALENDAR = append(patch(patch(B4D, 98, 6, '(#8100)'), 98, 7, '(#8110)'), ["#8100=IFCWORKTIME('Standard work week',.PREDICTED.,$,#8101,$,$);",
   '#8101=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#8102));', "#8102=IFCTIMEPERIOD('07:00:00','16:00:00');",
   "#8110=IFCWORKTIME('Vrij',.USERDEFINED.,'Bonsai oorsprong',$,'2026-02-18','2026-02-18');"].join('\n'));
-const SOURCES: readonly (readonly [string, string])[] = [
+const ORDINARY_SOURCES = [
   ['de pinbron', bonsaiPlanning(PIN_FILE).text],
-  ['bonsai-4d.ifc', B4D],
+  ['bonsai-4d.ifc', withBonsaiWorkWeek(B4D)],
+] as const;
+const SOURCES: readonly (readonly [string, string])[] = [
+  ...ORDINARY_SOURCES,
   ['r6opus-twee-werkplannen.na.ifc', R6],
   [R6_LONG, R6
     .replace(/^(#\d+=IFCTASK\('[^']*',#2,'[^']*',\$,\$,'[^']*',\$,\$,)/gm, '$1$,').replace(/^(#\d+=IFCLABORRESOURCE\('[^']*',#2,'[^']*',)/gm, '$1$,')],
-  ['twee inzetten van dezelfde ploeg', TWO_CREW],
+  ['twee inzetten van dezelfde ploeg', withBonsaiWorkWeek(TWO_CREW)],
   ['een kalender met een eigen werkweek en een vrije dag met herkomstlabel', CALENDAR],
   ['een kalender waarvan de werkweek haar herhaling deelt met een taaktijd', CALENDAR.replace(/^#110=IFCTASKTIME\((.*)\);$/m, '#110=IFCTASKTIMERECURRING($1,#8101);')],
   ['een gedeelde lag', SHARED_LAG],
   ['een gedeelde taaktijd', SHARED_TIME],
-  ['twee inzetten van dezelfde ploeg, de tweede van OPS', TWO_CREW_OPS],
+  ['twee inzetten van dezelfde ploeg, de tweede van OPS', withBonsaiWorkWeek(TWO_CREW_OPS)],
   ['een gedeelde lag, de tweede reeks van OPS', ofOps(SHARED_LAG, 8012)],
   ['een gedeelde taaktijd, de tweede taak van OPS', ofOps(SHARED_TIME, 108)],
 ];
@@ -335,7 +338,7 @@ function ordinaryWork(o: Opened): { readonly edits: readonly (readonly [string, 
 }
 const { buildWriteIFCInput } = await loadStore();
 const ordinary = new Map<string, string[]>();
-for (const [name, text] of [['de pinbron', SOURCES[0][1]], ['bonsai-4d.ifc', B4D]] as const) {
+for (const [name, text] of ORDINARY_SOURCES) {
   const bytes = new TextEncoder().encode(text), graph = referenceGraph(bytes);
   const o = await openForeign(bytes);
   const outcomes: string[] = [];

@@ -1,4 +1,4 @@
-export type IfcxReadErrorCode = 'not-ifcx' | 'version' | 'newer-profile' | 'foreign' | 'invalid' | 'no-planning';
+export type IfcxReadErrorCode = 'not-ifcx' | 'step' | 'version' | 'newer-profile' | 'foreign' | 'invalid' | 'no-planning';
 
 export interface IfcxErrorPlace {
   readonly path?: string;
@@ -20,7 +20,7 @@ export class IfcxReadError extends Error {
   }
 }
 
-export type IfcxWriteRefusedCode = 'unsupported' | 'inconsistent' | 'invalid' | 'self-check';
+export type IfcxWriteRefusedCode = 'unsupported' | 'inconsistent' | 'invalid';
 
 export class IfcxWriteRefusedError extends Error {
   readonly code: IfcxWriteRefusedCode;

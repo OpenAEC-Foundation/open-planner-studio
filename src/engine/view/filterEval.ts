@@ -1,3 +1,5 @@
+import { OTHER_CATEGORY, customTaskTypeValue, type CustomTaskType } from '@/types/taskType';
+import { taskDepths } from '@/utils/wbs';
 import { dayOf } from '@/utils/dateUtils';
 import type { Task } from '@/types/task';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
@@ -7,6 +9,9 @@ import type { FieldRef, FilterNode, FilterOperator } from '@/types/view';
 import { shownStart, shownFinish, shownSpanOverlapsDays } from '@/utils/taskDates';
 
 export interface ViewContext {
+  taskTypeCollator?: Intl.Collator;
+  taskTypeLabels?: Partial<Record<Task['taskType'], string>>;
+  customTaskTypes?: readonly CustomTaskType[];
   activityCodeTypes: ActivityCodeType[];
   customFieldDefs: CustomFieldDef[];
   resources: Resource[];
@@ -180,6 +185,23 @@ function evaluateActiveDuring(task: Task, value?: string | number | boolean | st
   return shownSpanOverlapsDays(task, value, value2);
 }
 
+export function filterLevel(filter: FilterNode | null): number | undefined {
+  const level = filter?.kind === 'group' ? filter.maxWbsLevel : undefined;
+  return level && Number.isSafeInteger(level) && level > 0 ? level : undefined;
+}
+
+export function throughWbsLevel(tasks: readonly Task[], filter: FilterNode | null) {
+  const limit = filterLevel(filter);
+  if (!limit) return () => true;
+  const levels = taskDepths(tasks);
+  return (id: string) => (levels.get(id) ?? 1) <= limit;
+}
+
+export function matchesLeaf(tasks: readonly Task[], filter: FilterNode, ctx: ViewContext) {
+  const inRange = throughWbsLevel(tasks, filter);
+  return (leaf: Task) => inRange(leaf.id) && evaluate(filter, leaf, ctx);
+}
+
 export function evaluate(node: FilterNode, task: Task, ctx: ViewContext): boolean {
   if (node.kind === 'group') {
     if (node.children.length === 0) return true;
@@ -189,6 +211,13 @@ export function evaluate(node: FilterNode, task: Task, ctx: ViewContext): boolea
   }
   if (node.field.src === 'builtin' && node.field.key === 'activeDuring') {
     return evaluateActiveDuring(task, node.value, node.value2);
+  }
+  if (node.field.src === 'builtin' && node.field.key === 'taskType' && task.taskType === 'USERDEFINED') {
+    const id = task.customTaskTypeId;
+    const category = id && (!ctx.customTaskTypes || ctx.customTaskTypes.some(type => type.id === id))
+      ? customTaskTypeValue(id) : OTHER_CATEGORY;
+    if (node.operator === 'in') return applyOperator('in', [category, task.taskType], node.value);
+    if (node.value !== 'USERDEFINED') return applyOperator(node.operator, category, node.value);
   }
   const v = resolveField(node.field, task, ctx);
   if (node.field.src === 'builtin' && (node.field.key === 'start' || node.field.key === 'finish')

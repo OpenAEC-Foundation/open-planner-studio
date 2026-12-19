@@ -32,7 +32,7 @@ const TASK_TYPES = arrayOf(objectOf({
 function structureList<K extends keyof PlanningStructure>(key: K, value: IfcxValue): DocumentField {
   return {
     key, value, optional: true,
-    write: source => (source.structure[key].length > 0 ? copyAs(value, source.structure[key]) : undefined),
+    write: source => (source.structure[key].length > 0 ? copyAs(value, source.structure[key], key) : undefined),
     read: (stored, target) => { target.structure[key] = (stored === undefined ? [] : copyAs(value, stored)) as PlanningStructure[K]; },
   };
 }

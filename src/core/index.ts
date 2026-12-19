@@ -147,6 +147,12 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
     importWarnings.push({ code: 'OPS_01_TEXT_AMBIGUOUS', ids: [...new Set(readings.map(entry => entry.record))],
       detail: readings.map(entry => `${entry.record} ${entry.field}${entry.boundary ? ' (boundary)' : ''}: ${JSON.stringify(entry.standard)} / ${JSON.stringify(entry.literal)}`).join('; ') });
   }
+  const repairs = parsed.ifcWorkingExceptionRepairs ?? [];
+  if (repairs.length > 0) {
+    importWarnings.push({ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: repairs.map(entry => entry.calendarId),
+      detail: repairs.flatMap(entry => entry.exceptions.length === 0 ? [`(${entry.calendar})`]
+        : entry.exceptions.map(name => `${name} (${entry.calendar})`)).join('; ') });
+  }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });
   if (featureFlags) ctx.store.setState(s => { s.ui.featureFlags = { ...featureFlags }; });

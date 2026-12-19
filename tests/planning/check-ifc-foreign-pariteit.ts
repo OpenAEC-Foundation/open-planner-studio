@@ -115,7 +115,6 @@ for (const want of fixture.bestanden) {
     writeFileSync(target, saved.get(want.pad)!);
   }
 }
-// De weigering is echt die van het gebouwmodel (knownbug 110), niet een andere fout.
 for (const want of fixture.bestanden.filter(b => b.filePath === null && b.pad !== MARKED_BACKUP)) {
   const detail = String(want.meldingen[0]?.detail ?? '');
   checks++;

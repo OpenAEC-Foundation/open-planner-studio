@@ -45,6 +45,8 @@ If you want to see this window once more later, choose *Settings › Project ›
 
 **The update fails.** The window shows *Something went wrong while updating* with the technical reason below it, and the button *Try again*.
 
+**Not every open project can be kept.** If the app cannot make the recovery snapshot of one of your open projects, it does not install the update. The window then says *The update was not installed because not all open projects could be preserved. Fix the issues below and try again.*, with a line per project and the reason, for example *Missing IFC reference: …*. Your projects stay open as they were. Fix the problem in the project named there, or close that project, and click *Try again*.
+
 **You installed the app as a .deb package and the installation fails.** The window explains: *Update manually by running this command in a terminal, or download the latest package.* Under *Installation command* is the command, with the button *Copy command* (afterwards it says *Copied*). With *Open downloads page* you go to the download page of the latest version.
 
 **You have the app through the Snap Store.** The app then does not update itself and does not check at startup either. The Snap Store does that. In the window it says *This version is updated automatically via the Snap Store — you don't need to do anything.*

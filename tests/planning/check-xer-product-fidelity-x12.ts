@@ -1191,10 +1191,13 @@ async function productBaseline(
     const milestone = solved.find(task => task.taskCode === 'MILE');
     return [floor?.earlyStart, milestone?.lateStart, milestone?.lateFinish];
   };
+  eq('X12 P6: de voorganger bepaalt standaard de start van een nog niet begonnen taak',
+    resultOf(proven)[0], '2026-01-02T08:00');
+  proven.project.schedulingOptions = { ...proven.project.schedulingOptions, keepPlannedStartForAsap: true };
   const provenResult = resultOf(proven);
   const noSourceResult = resultOf(noSource);
   const offResult = resultOf(explicitOff);
-  eq('X12 taakvloer en nulduurconstraint vereisen XER-projectprovenance', {
+  eq('X12 met behoud van de geplande start gelden de taakvloer en de nulduurconstraint', {
     proven: provenResult,
     noSource: noSourceResult,
     explicitOff: offResult,
@@ -1657,6 +1660,11 @@ async function productBaseline(
   ));
   const projectionImport = readXER(projectionBytes);
   if (isMultiDocumentImport(projectionImport)) throw new Error('X12 P6-projectiefixture moet enkelproject zijn');
+  const asap = solveImported(projectionImport).tasks;
+  eq('X12 P6: bij meteen doorwerken op 6 januari zijn er twee vrije werkdagen voor X100',
+    [asap.find(t => t.taskCode === 'B100')?.earlyStart, asap.find(t => t.taskCode === 'X100')?.freeFloatMinutes],
+    ['2026-01-06T08:00', 960]);
+  projectionImport.project.schedulingOptions = { ...projectionImport.project.schedulingOptions, keepPlannedStartForAsap: true };
   const projected = solveImported(projectionImport).tasks;
   const projectedTask = (code: string) => projected.find(task => task.taskCode === code);
   eq('X12 er is geen brongebonden projectie meer: backward, lag en float spiegelen de forwardkant', {
@@ -1748,6 +1756,7 @@ async function productBaseline(
 
   const unprovenImport = readXER(projectionBytes);
   if (isMultiDocumentImport(unprovenImport)) throw new Error('X12 provenance-tegenvoorbeeld moet enkelproject zijn');
+  unprovenImport.project.schedulingOptions = { ...unprovenImport.project.schedulingOptions, keepPlannedStartForAsap: true };
   delete unprovenImport.calendar.p6Source;
   const unproven = solveImported(unprovenImport).tasks;
   const unprovenTask = (code: string) => unproven.find(task => task.taskCode === code);
@@ -1813,6 +1822,7 @@ async function productBaseline(
   ].join('\n'));
   const imported = readXER(bytes);
   if (isMultiDocumentImport(imported)) throw new Error('X12 effectieve-floatkalenderfixture moet enkelproject zijn');
+  imported.project.schedulingOptions = { ...imported.project.schedulingOptions, keepPlannedStartForAsap: true };
   const tenHourBands = [{ start: 7 * 60, end: 17 * 60 }];
   const effectiveCalendar = {
     ...imported.calendar,
@@ -2403,7 +2413,7 @@ function evaluateCells(
   if (debtInitFlag !== undefined && debtInitFlag !== '') {
     checks++;
     diffs.push('X12 cel-baseline: OPS_XER_CELLS_DEBT_INIT bestaat niet meer (eenmalig gebruikt op 2026-09-23, daarna verwijderd); '
-      + 'schuld kan alleen krimpen via OPS_XER_CELLS_WRITE (scripts/README.md, verboden omwegen)');
+      + 'schuld kan alleen krimpen via OPS_XER_CELLS_WRITE');
     return undefined;
   }
   if (!parsed.baseline || (parsed.problems.length > 0 && !legacyRepin)) {
@@ -2648,10 +2658,10 @@ else {
       stdoutIsBaseline = out.isFile() && out.ino === target.ino && out.dev === target.dev;
     } catch { }
     if (stdoutIsBaseline) {
-      console.error('XX OPS_XER_FIDELITY_REPORT=baseline mag niet naar xer-product-fidelity-baseline-v2.json schrijven — herpin met OPS_XER_V2_WRITE=1 (scripts/README.md)');
+      console.error('XX OPS_XER_FIDELITY_REPORT=baseline mag niet naar xer-product-fidelity-baseline-v2.json schrijven — herpin met OPS_XER_V2_WRITE=1');
       process.exit(1);
     }
-    process.stdout.write('RAPPORT — niet als baseline gebruiken; herpinnen uitsluitend via OPS_XER_V2_WRITE (scripts/README.md)\n');
+    process.stdout.write('RAPPORT — niet als baseline gebruiken; herpinnen uitsluitend via OPS_XER_V2_WRITE\n');
     const reportCells = tryBuildCellBaseline(cellSink, {
       manifestSha256: measured.manifestSha256,
       drivingPathOracle: new Map([...measurableSink].map(([key, value]) => [key, value.drivingPathOracle])),

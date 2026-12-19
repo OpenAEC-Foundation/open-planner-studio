@@ -28,6 +28,8 @@ Het geëxporteerde bestand bevat wel je planning: taken, relaties, kalenders, re
 
 **Een herstelde planning opslaan.** Had het bestand bij het openen twee taken met dezelfde GlobalId of een taak onder twee ouders, dan herstelt de app dat alleen in de planning die je ziet. Bewijst het oorspronkelijke bestand niet waar je wijziging in het model landt, dan schrijft de app het IFC-bestand niet en biedt ze *Planning apart opslaan* aan: na de vraag *Exporteren zonder gebouwmodel?* komt de volledige planning in een eigen bestand en blijft het IFC-bestand met het gebouwmodel ongewijzigd.
 
+**Werken terwijl de app het bestand nog controleert.** De app toont de planning zodra ze die gelezen heeft en controleert het bestand daarna verder op de achtergrond. Je kunt meteen werken: bewerkingen, *Ongedaan maken* en F5 uit die tijd blijven staan, ook in een kopie van het tabblad, en *Opslaan* naar het bestand blijft mogelijk. Leest de controle een deel van het bestand anders dan eerst en raakt je wijziging juist dat deel, dan blijft je wijziging staan, maar kan opslaan naar dit bestand niet; een melding zegt dat. Met *Opslaan als* bewaar je dan alleen de planning in een nieuw bestand.
+
 **Een MCP-client is verbonden.** Zet je de instelling om terwijl een MCP-client verbonden is, laat die dan zijn lijst met tools vernieuwen of verbind opnieuw; anders kan hij nog de oude uitleg van het exporteren gebruiken.
 
 **Koppelingen van een ander programma.** Koppelde een ander programma een taak aan bouwdelen, dan toont het paneel *Eigenschappen* aan hoeveel (zie [Taakdialoog en eigenschappenpaneel](docs://ref-taak-eigenschappen)).

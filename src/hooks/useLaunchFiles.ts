@@ -7,7 +7,7 @@ import { isDocumentLeaveBlocked } from '@/hooks/keyboard/shortcutRegistry';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
 import { fileIdentityFs } from '@/services/fileAccess';
 import { listenForLaunchFiles, openLaunchFiles } from '@/state/launchFiles';
-import { readOptionsFor } from '@/services/formatRegistry';
+import { documentReadOptions } from '@/state/openDocumentFor';
 import { appLog } from '@/services/debug/appLog';
 import type { RecoveryState } from './useRecoveryRestore';
 
@@ -25,7 +25,7 @@ export function useLaunchFiles(recoveryResolved: boolean, recovery: RecoveryStat
       }, (paths) => {
         void openLaunchFiles(
           useAppStore, paths, io, buildImportLabels((key) => i18n.t(key, { ns: 'common' })), isDocumentLeaveBlocked,
-          { readOptions: readOptionsFor(useAppStore.getState().ui.featureFlags), identityFs: fileIdentityFs },
+          { readOptions: documentReadOptions(useAppStore.getState()), identityFs: fileIdentityFs },
         );
       });
     })().catch((err: unknown) => appLog.emit('error', 'launch-files', 'luisteren naar meegegeven bestanden faalde', err));

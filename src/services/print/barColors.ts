@@ -1,4 +1,4 @@
-import { ensureCustomBarVisible, paletteColorForId, resourceDisplayColor } from '@/engine/renderer/resourcePalette';
+import { RESOURCE_PALETTE, ensureCustomBarVisible, paletteColorForId, resourceDisplayColor } from '@/engine/renderer/resourcePalette';
 import {
   effectiveBarColorSelection,
   resolveBarCategoryValues,
@@ -88,6 +88,27 @@ export function barCategoryDisplayColor(value: BarCategoryValue, palette: BarPal
   return value.color ?? paletteColorForId(value.key);
 }
 
+export function wbsLevelColor(level: number, selection: BarColorSelection): string {
+  return selection.levelColors?.[level] ?? RESOURCE_PALETTE[(level - 1) % RESOURCE_PALETTE.length];
+}
+
+function displayLevelColor(level: number, selection: BarColorSelection, context: BarColorContext): string {
+  return ensureCustomBarVisible(wbsLevelColor(level, selection), context.darkTheme === true);
+}
+
+export function wbsBarColor(task: Task, selection: BarColorSelection, context: BarColorContext): string {
+  return displayLevelColor(context.wbsLevels?.get(task.id) ?? 1, selection, context);
+}
+
+export function visibleWbsLevelColors(
+  tasks: readonly Task[], selection: BarColorSelection, context: BarColorContext, label: (level: number) => string = String,
+) {
+  const levels = new Set(tasks.map(task => context.wbsLevels?.get(task.id) ?? 1));
+  return [...levels].sort((a, b) => a - b).map(level => ({
+    label: label(level), color: displayLevelColor(level, selection, context),
+  }));
+}
+
 function computeSelectionColors(
   task: Task,
   selection: BarColorSelection,
@@ -101,6 +122,9 @@ function computeSelectionColors(
   }
 
   const outline = task.time.isCritical ? palette.critical : undefined;
+  if (selection.mode === 'wbsLevel') {
+    return { kind: 'solid', fill: wbsBarColor(task, selection, context), outline };
+  }
   if (selection.mode === 'auto') {
     return { kind: 'solid', fill: paletteColorForId(task.id), outline };
   }
