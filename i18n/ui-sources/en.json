@@ -347,6 +347,7 @@
     "scheduleErrors.invalidHourDuration": "ffddea24c4143194",
     "scheduleErrors.hourTaskWithoutWorkHours": "62cfa0a1c815161d",
     "scheduleErrors.taskWithoutWorkHours": "260b776a75c2eb47",
+    "scheduleErrors.calendarWithoutWorkTime": "078176a9579d8e6a",
     "scheduleErrors.noWorkingHours": "6f3a21d782d9e5f2",
     "scheduleErrors.invalidStartDate": "4376bda348ca4639",
     "yes": "231cb7330f9cd5ec",

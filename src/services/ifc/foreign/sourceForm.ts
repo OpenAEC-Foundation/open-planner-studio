@@ -174,9 +174,8 @@ function withRestores(domain: WriteIFCInput, restores: readonly Restore[]): Writ
   return { ...domain, tasks, ...(baselines ? { baselines } : {}) };
 }
 
-/** Wat heropenen van dit domein met de omzetting maakt (met `TimeModel`, zoals de merge schrijft: alleen de datums). */
 function reopened(input: WriteIFCInput) {
-  return migrated({ ...input, timeModel: MINUTE_MODEL_TIME_MODEL });
+  return migrated({ ...input, timeModel: input.minuteModelPending ? undefined : MINUTE_MODEL_TIME_MODEL });
 }
 
 /**

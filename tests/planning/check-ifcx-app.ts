@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, linkSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { installDeterminism } from './ifcPariteitKern';
@@ -1065,7 +1066,7 @@ for (const reopen of [false, true]) {
     try {
       const model = join(dir, `bonsai-${route}.ifc`);
       const target = join(dir, `bonsai-${route}.ifcx`);
-      const original = readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'));
+      const original = Buffer.from(withBonsaiWorkWeek(readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')));
       writeFileSync(model, original);
       const { store, timeline } = await tracedApp(FOREIGN_ON, ipc);
       await openInto(store, model);

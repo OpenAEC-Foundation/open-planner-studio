@@ -704,20 +704,20 @@ async function savedOutput(store: Store): Promise<Uint8Array> {
   catch (error) { throw new Error(`de merge weigerde: ${refusal(error)}`); }
 }
 
-interface ConversionCase { readonly name: string; readonly bytes: () => Uint8Array | Promise<Uint8Array>; readonly conversion: boolean; readonly emptyNotes?: true }
+interface ConversionCase { readonly name: string; readonly bytes: () => Uint8Array | Promise<Uint8Array>; readonly conversion: boolean; readonly emptyNotes?: true; readonly pending?: true }
 const CONVERSION_CASES: readonly ConversionCase[] = [
   { name: '2913 villa 0.1 met een tweede IfcApplication', conversion: true,
     bytes: () => enc.encode(withLine(read(VILLA), id => `#${id}=IFCAPPLICATION(#4,'2026','Revit','REVIT');`)) },
   { name: '2914 r7sol met TimeModel MINUTES-0, zonder de lege notitielijst', conversion: true, bytes: () => enc.encode(withoutEmptyNotes(r7Old())) },
   { name: '2914 r7sol met TimeModel MINUTES-0 en de lege notitielijst', conversion: true, emptyNotes: true, bytes: () => enc.encode(r7Old()) },
-  { name: '2905 bonsai-4d met vroege datums: opent al in de modus, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(withBonsaiEarlyDates(read(BONSAI))) },
-  { name: '2905 bonsai-4d zoals in de repo: geen vastgelegde rekendatums, dus geen omzettingsstap', conversion: false, bytes: () => enc.encode(read(BONSAI)) },
+  { name: '2905 bonsai-4d met vroege datums: de omzetting wacht op werktijden', conversion: false, pending: true, bytes: () => enc.encode(withBonsaiEarlyDates(read(BONSAI))) },
+  { name: '2905 bonsai-4d zonder vastgelegde rekendatums: de omzetting wacht op werktijden', conversion: false, pending: true, bytes: () => enc.encode(read(BONSAI)) },
   { name: 'kaal 0.1-bestand', conversion: true, bytes: () => enc.encode(read(VILLA)) },
   { name: 'kaal 0.1-bestand met een verzameltaak en een taak zonder rekendatums', conversion: true, bytes: () => enc.encode(withoutVillaEarlyDates(read(VILLA))) },
   { name: 'oud bestand met het XER-bronarchief, herberekend opgeslagen', conversion: true, bytes: xerArchiveWithoutTimeModel },
 ];
 
-for (const { name, bytes, conversion, emptyNotes } of CONVERSION_CASES) {
+for (const { name, bytes, conversion, emptyNotes, pending = false } of CONVERSION_CASES) {
   await check(`omzetting ongedaan, ${name}: Ctrl+Z direct na openen en Ctrl+S schrijft een bestand dat zo terugkomt`, async () => {
     const source = await bytes();
     const { store } = await openInStore(source, 'bron.ifc');
@@ -736,11 +736,11 @@ for (const { name, bytes, conversion, emptyNotes } of CONVERSION_CASES) {
     const { store: reopened } = await openInStore(written, 'bron.ifc');
     const r = reopened.getState();
     assert.equal(r.datesAsRecorded, s.datesAsRecorded, 'heropend in dezelfde modus');
-    assert.equal(r.minuteModelPending, false, 'heropend zonder open omzetting');
+    assert.equal(r.minuteModelPending, pending, 'bij heropenen wacht alleen een kalender zonder werktijden op omzetting');
     assert.equal(r.historyEvents.length, 0, 'heropenen maakt geen nieuwe stap');
     assert.deepEqual([r.recordedDates?.origin, r.recordedDates?.sourceFormat], [s.recordedDates?.origin, s.recordedDates?.sourceFormat], 'dezelfde herkomst');
     assert.deepEqual(shownWithDuration(reopened), shownWithDuration(store));
-    assert.equal(s.minuteModelPending, false, 'de stand vóór de omzetting is die van het heropende bestand');
+    assert.equal(s.minuteModelPending, pending, 'de stand vóór de omzetting is die van het heropende bestand');
     if (conversion) assert.equal(s.datesAsRecorded, true, 'ongedaan: de opgenomen datums');
   });
 }

@@ -12,6 +12,7 @@ import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { ifcJson, ifcStr } from '@/services/ifc/ifcPsets';
 import { checkVoltooid } from './checkKit';
+import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import * as K from '../../scripts/testmachine-804/kern';
 import * as A from '../../scripts/testmachine-804/artefacten';
 import type { AppState } from '@/state/appStoreFactory';
@@ -115,7 +116,16 @@ function vervangEens(tekst: string, oud: string, nieuw: string): string {
   return tekst.split(oud).join(nieuw);
 }
 
-async function main(): Promise<void> {
+async function main(werkmap: string): Promise<void> {
+  const metWerkweek = (naam: string) => {
+    const bron = readFileSync(join(root, 'tests/fixtures/ifc-foreign', naam), 'latin1');
+    const pad = join(werkmap, naam);
+    writeFileSync(pad, withBonsaiWorkWeek(bron), 'latin1');
+    return pad;
+  };
+  const bonsai = metWerkweek('bonsai-4d.ifc');
+  const tweeWerkplannen = metWerkweek('twee-werkplannen.ifc');
+  const latin1MetWerkweek = metWerkweek('latin1.ifc');
   await check('oraakel1: identieke invoer geeft geen diff', () => {
     const data = gegenereerdDomein();
     assert.equal(canonDeel(data), canonDeel(structuredClone(data)));
@@ -535,7 +545,7 @@ async function main(): Promise<void> {
     const map = mkdtempSync(join(tmpdir(), 'ops-tm804-assign-'));
     try {
       const startPad = join(map, 'start.ifc');
-      copyFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), startPad);
+      copyFileSync(bonsai, startPad);
       for (let hostNr = 0; hostNr < 2; hostNr++) {
         const host = await maakHost(map, true);
         const open = await callTool(host, 'planner_import_schedule', { path: startPad });
@@ -717,7 +727,6 @@ async function main(): Promise<void> {
     for (const mode of ['ifc', 'ifcx'] as const) assert.ok(!oraakel1(canonDeel(a), canonDeel(b), mode).ok, mode);
   });
 
-  const bonsai = join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc');
   const metMap = async (actie: (map: string) => Promise<void>) => {
     zetBrowserStub();
     const map = mkdtempSync(join(tmpdir(), 'ops-804-r3-'));
@@ -848,7 +857,7 @@ async function main(): Promise<void> {
 
   await check('R3.10 een gewiste taak laat stukken vervallen en inkorten volgens §4.7, met doorwerking en zonder meer', () => metMap(async map => {
     const pad = join(map, 'start.ifc');
-    copyFileSync(join(root, 'tests/fixtures/ifc-foreign/latin1.ifc'), pad);
+    copyFileSync(latin1MetWerkweek, pad);
     const host = await maakHost(map, true);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState;
@@ -1440,9 +1449,8 @@ async function main(): Promise<void> {
   }));
 
   await check('R7.1 run.ts --seed 319 --start twee-werkplannen (ronde 0): geen bewerking op een gewiste taak, en de ronde haalt export en heropenen', () => metMap(async map => {
-    const start = join(root, 'tests/fixtures/ifc-foreign/twee-werkplannen.ifc');
     const u = await speelRonde({ round: 0, rng: mulberry32((319 ^ Math.imul(1, 0x9e3779b9)) >>> 0), werkRoot: map, vlaggen: true, pogingsLabel: 'seed319',
-      start: { soort: 'vreemd', bestand: start, label: 'twee-werkplannen', genSeed: 0, grootte: 0 } });
+      start: { soort: 'vreemd', bestand: tweeWerkplannen, label: 'twee-werkplannen', genSeed: 0, grootte: 0 } });
     const gewist = u.edits.filter(e => e.tool === 'planner_delete_tasks');
     assert.ok(gewist.length > 0, `seed 319 wist nog steeds een taak: ${JSON.stringify(u.edits)}`);
     assert.ok(u.editResultaten.every(e => !K.onverwachteWeigering(e)), JSON.stringify(u.editResultaten));
@@ -1450,7 +1458,8 @@ async function main(): Promise<void> {
   }));
 
   await check('R7.2 de generator raakt in een ronde nooit een taak, relatie of toewijzing die een eerdere bewerking al weghaalde, en maakt geen dubbele relatie', () => metMap(async map => {
-    const bestanden = ['twee-werkplannen.ifc', 'bonsai-4d.ifc', 'latin1.ifc', 'crlf-commentaar.ifc', 'council/r5sol-parallelle-relaties.ifc'].map(n => join(root, 'tests/fixtures/ifc-foreign', n));
+    const bestanden = [tweeWerkplannen, bonsai, latin1MetWerkweek, metWerkweek('crlf-commentaar.ifc'),
+      join(root, 'tests/fixtures/ifc-foreign/council/r5sol-parallelle-relaties.ifc')];
     let rondes = 0, bewerkingen = 0, wissen = 0;
     const fouten: string[] = [];
     for (const bestand of bestanden) {
@@ -1558,7 +1567,7 @@ async function main(): Promise<void> {
   await check('R8.2 een COST-resource krijgt bij toewijzen costAmount en geen unitsPerDay; de echte tool neemt het aan (twee-werkplannen, seed 36)', () => metMap(async map => {
     const host = await maakHost(map, true);
     const pad = join(map, 'kosten.ifc');
-    copyFileSync(join(root, 'tests/fixtures/ifc-foreign/twee-werkplannen.ifc'), pad);
+    copyFileSync(tweeWerkplannen, pad);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const maak = await callTool(host, 'planner_manage_resources', { actions: [{ action: 'create', tempId: 'tmp-kosten', name: 'Leges', type: 'COST' }] });
     assert.ok(maak.ok && maak.itemRejections.length === 0, `${maak.error} ${JSON.stringify(maak.itemRejections)}`);
@@ -1761,7 +1770,7 @@ async function main(): Promise<void> {
       assert.ok(!na.ok && na.aangehecht === 1 && na.losgemaakt === (wat === 'erbij' ? 0 : 1), `na een echte export, eigenaar ${wat}: ${na.diffKind} ${na.voorbeelden.join(' | ')}`);
     }
 
-    const dubbel = join(root, 'tests/fixtures/ifc-foreign/dubbele-globalids.ifc');
+    const dubbel = metWerkweek('dubbele-globalids.ifc');
     const tweeling = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'r12-dubbel',
       start: { soort: 'vreemd', bestand: dubbel, label: 'dubbele-globalids', genSeed: 0, grootte: 0 },
       edits: [{ tool: 'planner_delete_tasks', args: { ids: ['task-ifc-22icVZXFsEZ1Ius5rjnii6'] } }] });
@@ -1977,5 +1986,6 @@ async function main(): Promise<void> {
   if (failedCount) process.exitCode = 1;
 }
 
-await main();
+const werkmap = mkdtempSync(join(tmpdir(), 'ops-804-werkweek-'));
+try { await main(werkmap); } finally { rmSync(werkmap, { recursive: true, force: true }); }
 checkVoltooid();

@@ -331,8 +331,10 @@ async function main(): Promise<void> {
     const on = await open(true, name, bytes);
     const s = on.getState();
     ok(`${name} met flag: geopend met het bestand als opslagdoel`, opened(on, name));
-    // Een oud document krijgt de melding van het minutenmodel, zoals zonder model; geen fout en geen weigering.
-    eq(`${name} met flag: geen fout na het openen`, notices(on).filter(n => n.severity === 'error'), []);
+    const errors = notices(on).filter(n => n.severity === 'error');
+    eq(`${name} met flag: alleen de ontbrekende werktijden blokkeren de berekening`,
+      errors.map(n => [n.messageKey, n.detailKey]), bytes === bonsai
+        ? [['notifications.scheduleFailed', 'scheduleErrors.calendarWithoutWorkTime']] : []);
     ok(`${name} met flag: bron met vreemd deel`, s.ifcSource?.foreign === true && s.ifcSource.bytes === bytes);
     eq(`${name} met flag: bron-hash`, s.ifcSource?.sha256, sha(bytes));
     ok(`${name} met flag: opslaan geweigerd`, ifcSaveBlocked(s));

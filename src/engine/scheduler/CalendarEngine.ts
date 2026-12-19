@@ -1,4 +1,4 @@
-import { calendarForEngine, calendarHasOwnWorkBlocks } from '@/utils/effectiveWorkTime';
+import { calendarForEngine, calendarHasOwnWorkBlocks, effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { holidayEndDate, isHourModeCalendar, WorkCalendar, type WorkTimeBands } from '@/types/calendar';
 import {  parseDate, isoDayOfWeek, addCalendarDays, formatDate, diffCalendarDays, MS_PER_DAY, utcDayIndex , MS_PER_MIN } from '@/utils/dateUtils';
 
@@ -97,6 +97,7 @@ export class CalendarEngine {
   private standardWorkdayBands: { start: number; end: number }[] = [];
 
   readonly hasOwnWorkBlocks: boolean;
+  readonly hasWorkingTime: boolean;
 
   readonly isHourMode: boolean;
 
@@ -113,10 +114,6 @@ export class CalendarEngine {
       bands: rule.bands ?? [{ start: 0, end: 1440 }],
     }));
 
-    this.workDayMask = new Array(8).fill(false);
-    for (const wd of this.calendar.workDays) this.workDayMask[wd] = true;
-    this.workDaysPerWeek = 0;
-    for (let wd = 1; wd <= 7; wd++) if (this.workDayMask[wd]) this.workDaysPerWeek++;
     this.holidaySet = new Set<string>();
     this.holidayDaySet = new Set<number>();
     this.buildHolidaySet();
@@ -124,6 +121,17 @@ export class CalendarEngine {
     this.workingExceptionSet = new Set<string>();
     this.workingExceptionBandsByDay = new Map<number, { start: number; end: number }[]>();
     this.buildWorkingExceptions();
+    const hasWeeklyHours = !!effectiveWorkTimeBands(calendar);
+    this.hasWorkingTime = hasWeeklyHours
+      || this.bounded.some(rule => rule.weekdays.length > 0 && rule.bands.some(band => band.end > band.start))
+      || [...this.workingExceptionBandsByDay.values()].some(bands => bands.some(band => band.end > band.start));
+    const datedOnly = this.hasWorkingTime && !hasWeeklyHours;
+    this.workDayMask = new Array(8).fill(false);
+    if (!datedOnly) {
+      for (const wd of calendar.workDays) this.workDayMask[wd] = true;
+    }
+    this.workDaysPerWeek = 0;
+    for (let wd = 1; wd <= 7; wd++) if (this.workDayMask[wd]) this.workDaysPerWeek++;
     this.holidayWorkdayIdxSorted = [...this.holidayDaySet]
       .filter((idx) => this.workDayMask[isoDayOfWeek(new Date(idx * MS_PER_DAY))]
         && !this.workingExceptionDaySet.has(idx))
@@ -449,6 +457,10 @@ export class CalendarEngine {
 
   get hoursPerDay(): number {
     return this.derivedHpd;
+  }
+
+  get calendarName(): string {
+    return this.calendar.name || this.calendar.id;
   }
 
   effectiveBandsOn(d: Date): ReadonlyArray<Readonly<{ start: number; end: number }>> {

@@ -1,5 +1,6 @@
 import { fileToolDeps } from '@/services/mcp/tools/fileTools';
 import { lowerForeignOpenWarnBytesForTests } from '@/services/ifc/foreignOpenSize';
+import { makeBands } from '@/utils/effectiveWorkTime';
 import { createHash } from 'node:crypto';
 // Headless MCP-server (issue #570, `headless/mcp-server/`): de `planner_*`-tools zonder app, op Node.
 //
@@ -1055,7 +1056,17 @@ test('A gebouwmodel: openen bewaart het model, een nieuwe naam krijgt het bytege
       writeFileSync(path, bytes);
       await ok(client, 'planner_import_schedule', { path });
       const task = app.store.getState().tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
-      await ok(client, 'planner_update_tasks', { updates: [{ id: task.id, fields: { duration: task.time.scheduleDuration + 1 } }] });
+      const change = { updates: [{ id: task.id, fields: { duration: task.time.scheduleDuration + 1 } }] };
+      if (name === 'bonsai-4d.ifc') {
+        const blocked = await refused(client, 'planner_update_tasks', change, 'VALIDATION', 'werktijden ontbreken');
+        assert(String(blocked.s.error).includes(task.name) && String(blocked.s.error).includes('Werkweek'), 'de fout noemt de taak en de kalender');
+        assertEq(app.store.getState().tasks.find(t => t.id === task.id)?.time.scheduleDuration, 5, 'de geblokkeerde wijziging is teruggedraaid');
+        await ok(client, 'planner_update_calendar', { calendars: [{
+          id: app.store.getState().calendar.id, workTime: makeBands([1, 2, 3, 4, 5], [{ start: 540, end: 1020 }]),
+        }] });
+        assertEq(app.store.getState().tasks.find(t => t.id === task.id)?.time.earlyFinish, '2026-02-06T17:00', 'vijf werkdagen eindigen vrijdag');
+      }
+      await ok(client, 'planner_update_tasks', change);
       return { bytes, path };
     };
     await longer('bonsai-4d.ifc');

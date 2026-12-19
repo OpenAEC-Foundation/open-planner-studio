@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -73,7 +74,7 @@ async function main(): Promise<void> {
   const fileBytes = (pad: string) => new Uint8Array(readFileSync(join(ROOT, pad)));
   const enc = new TextEncoder();
   const dec = (b: Uint8Array) => new TextDecoder('utf-8').decode(b);
-  const bonsai = fileBytes('tests/fixtures/ifc-foreign/bonsai-4d.ifc');
+  const bonsai = enc.encode(withBonsaiWorkWeek(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')));
   const eigenPlus = fileBytes('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
   const showcase = fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc');
   // Gesloten bron: alleen een externe pset en haar property, zonder gebouwmodel.

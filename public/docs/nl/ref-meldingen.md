@@ -54,6 +54,7 @@ De balk onderaan toont van links naar rechts:
 
 - *Kringverwijzing tussen taken: {pad}* — de relaties vormen een kring. De taken staan in het pad; draai of verwijder één relatie.
 - *De kalender heeft geen werkdagen ingesteld* — geef de kalender minstens één werkdag, zie [Kalendervensters](docs://ref-kalenders).
+- *Taak ‘{taak}’ kan pas worden berekend als je werktijden instelt in kalender ‘{kalender}’.* De kalender vermeldt werkdagen zonder werktijden. De berekening stopt en je bestaande datums blijven staan. Open de genoemde [kalender](docs://ref-kalenders), vul de werktijden in en reken opnieuw met **F5**. Een taak met een duur in kloktijd kan ook zonder werktijden worden berekend.
 - *Ongeldige duur in dagen voor taak '{taak}'* en *Ongeldige duur in uren voor taak '{taak}'* — de duur van de taak is geen geldig getal.
 - *De kalender van urentaak '{taak}' heeft geen geldige werktijden* en *De kalender van taak '{taak}' heeft geen geldige werktijden* — de kalender van de taak heeft geen werkblokken, en zijn begin, einde en pauze geven ook geen werktijd. Een voorbeeld is een pauze die de hele werkdag beslaat. De melding zegt erbij wat je controleert: de werkdagen, het begin, het einde en de pauze van die kalender, zie [Kalendervensters](docs://ref-kalenders).
 - *De projectkalender heeft geen geldige werktijden* — hetzelfde voor de projectkalender. Controleer daar het begin, het einde en de pauze.
