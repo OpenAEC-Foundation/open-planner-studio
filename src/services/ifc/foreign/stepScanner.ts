@@ -341,6 +341,30 @@ export class StepIndex {
     };
   }
 
+  propertyValueKind(i: number): 'boolean' | 'number' | 'text' | 'absent' | 'unknown' | undefined {
+    if (this.type(i) !== 'IFCPROPERTYSINGLEVALUE') return undefined;
+    const b = this.#bytes, end = this.#end[i];
+    let depth = 0, arg = 0, start = -1;
+    for (let k = openParenOf(b, this.#entStart[i]) + 1; k < end;) {
+      const c = b[k];
+      if (c === CH_QUOTE) {
+        const skip = skipQuotedOrComment(b, k);
+        if (skip > end) return undefined;
+        k = skip;
+        continue;
+      }
+      if (c === CH_SLASH || c > 127) return undefined;
+      if (c === CH_LPAREN) depth++;
+      else if (c === CH_RPAREN && depth-- === 0) return arg === 2 ? valueKindAt(b, start, k) : undefined;
+      else if (c === CH_COMMA && depth === 0 && ++arg >= 2) {
+        if (arg === 3) return valueKindAt(b, start, k);
+        start = k + 1;
+      }
+      k++;
+    }
+    return undefined;
+  }
+
   propertyText(i: number): string | undefined {
     if (this.type(i) !== 'IFCPROPERTYSINGLEVALUE') return undefined;
     const v = this.#rawArgs(i)?.[2] ?? '';
@@ -421,7 +445,8 @@ export const STEP_INDEX_FIELDS: ReadonlySet<string> = new Set([
   'count', 'entityCount', 'lineEnding', 'danglingRefCount',
   'kind', 'isEntity', 'start', 'end', 'entityStart', 'type', 'id', 'idLabel', 'chunkOf',
   'outStart', 'outEnd', 'outTarget', 'outArg', 'inStart', 'inEnd', 'inSource', 'inArg', 'refsAt', 'refAt',
-  'argCount', 'lastArgIsPlainRef', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyText', 'enumValues', 'application',
+  'argCount', 'lastArgIsPlainRef', 'globalId', 'decodedGlobalId', 'name', 'templateType', 'workControl', 'propertyValueKind', 'propertyText',
+  'enumValues', 'application',
   'cachePlanningArgs', 'matchingGlobalIds',
   'argTokens',
 ]);
@@ -453,6 +478,29 @@ const KNOWN_ROOT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export const isKnownRootType = (type: string): boolean => KNOWN_ROOT_TYPES.has(type);
+
+const isAsciiBlank = (c: number) => c === 32 || (c >= 9 && c <= 13);
+const isWordByte = (c: number) => (c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 122) || c === 95;
+
+function valueKindAt(b: Uint8Array, start: number, end: number): 'boolean' | 'number' | 'text' | 'absent' | 'unknown' {
+  while (start < end && isAsciiBlank(b[start])) start++;
+  while (end > start && isAsciiBlank(b[end - 1])) end--;
+  if (start === end || (end - start === 1 && b[start] === 36)) return 'absent';
+  if ((b[start] | 32) !== 105 || (b[start + 1] | 32) !== 102 || (b[start + 2] | 32) !== 99 || !isWordByte(b[start + 3])) return 'unknown';
+  let k = start + 4;
+  while (k < end && isWordByte(b[k])) k++;
+  while (k < end && isAsciiBlank(b[k])) k++;
+  if (b[k] !== CH_LPAREN || b[end - 1] !== CH_RPAREN || k >= end - 1) return 'unknown';
+  let a = k + 1, z = end - 1;
+  while (a < z && isAsciiBlank(b[a])) a++;
+  while (z > a && isAsciiBlank(b[z - 1])) z--;
+  if (z - a === 1 && b[a] === 36) return 'absent';
+  if (z - a === 3 && b[a] === 46 && (b[a + 1] === 84 || b[a + 1] === 70) && b[a + 2] === 46) return 'boolean';
+  if (b[a] === CH_QUOTE) return 'text';
+  let inner = '';
+  for (let q = a; q < z; q++) inner += String.fromCharCode(b[q]);
+  return Number.isFinite(parseFloat(inner)) ? 'number' : 'unknown';
+}
 
 function openParenOf(b: Uint8Array, at: number): number {
   let i = at + 1;

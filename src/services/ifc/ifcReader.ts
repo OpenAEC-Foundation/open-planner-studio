@@ -3,7 +3,7 @@ import { decodeQuotedSegments, isStepControl, stepStringEnd, skipStepComment, sk
 import { isStepNameChar, isStepSpaceChar, parseStepRef as parseRef, parseStepRefs as parseRefs, toUpperAscii } from './stepCharClasses';
 import { parseIfcDuration } from './isoDuration';
 import { ifcCalendarBandLayout, parseIfcClock } from './ifcClock';
-import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, milestoneWasAtDayEnd, parseWrittenNamesRecord, recordedWrittenNames, type WrittenNamesRecord } from './ifcPsets';
 import { isAssignmentKeyName } from './assignmentKeys';
 import { calendarExceptionKey, calendarExceptionKeyFromClocks } from './calendarExceptionKey';
 import { Task, TaskTime, TaskType, TASK_TYPES } from '@/types/task';
@@ -315,10 +315,10 @@ export function readIFC(
   const libraryPoolOut: { value: import('@/types/library').CompanyPool | undefined } = { value: undefined };
   const projectStartRecorded = { value: false };
   const ifcSchemaMarkers: IfcSchemaMarkers = { confirmed: false };
-  const carriedStructure = new Set<StepEntity>();
+  const carriedJson = new Set<StepEntity>();
   const { activityCodeTypes, customFieldDefs } = extractStructure(
     entities, entityMap, project, taskById, taskStepIdMap, libraryPoolOut, projectStartRecorded, ifcSchemaMarkers,
-    settings.data, decoded, carriedStructure,
+    settings.data, decoded, carriedJson,
   );
   const ifcSchemaUnconfirmed = ifcSchemaUnconfirmedOnRead(fileSchemaName, ifcSchemaMarkers);
   if (ifcSchemaUnconfirmed) project.ifcSchemaUnconfirmed = ifcSchemaUnconfirmed;
@@ -412,7 +412,7 @@ export function readIFC(
     const exceptions = repairedWorkingExceptions.get(cal);
     return exceptions ? [{ calendarId: cal.id, calendar: cal.name, exceptions }] : [];
   });
-  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, carriedStructure, () => {
+  const ifcUnreadableJson = unreadableOpsJson(entities, entityMap, decoded, carriedJson, () => {
     let seedByGuid: Map<string, string> | undefined;
     return (object: StepEntity) => {
       if (object.type === 'IFCPROJECT') return ifcObjectSeed('proj', project.id);
@@ -457,11 +457,11 @@ function unreadableOpsJson(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,
   decoded: ReadonlyMap<StepEntity, readonly string[]>,
-  carriedStructure: ReadonlySet<StepEntity>,
+  carriedJson: ReadonlySet<StepEntity>,
   appSeeds: () => (object: StepEntity) => string | undefined,
 ): UnreadableOpsJson[] {
   const broken: { pset: StepEntity; psetName: string; name: string; args: readonly string[]; followedBy: string[]; companionKeys: string[] }[] = [];
-  if (decoded.size === 0 && carriedStructure.size === 0) return [];
+  if (decoded.size === 0 && carriedJson.size === 0) return [];
   const isStructure = (prop: StepEntity) => {
     const name = stripQuotes(prop.args[0] || '');
     return name === PROP.StructureMeta.structure || name === PROP.StructureMeta.structureUpdate;
@@ -477,13 +477,13 @@ function unreadableOpsJson(
     const found: { at: number; prop: StepEntity; name: string; args: readonly string[] }[] = [];
     refs.forEach((ref, at) => {
       const prop = entityMap.get(ref);
-      const args = prop && (decoded.get(prop) ?? (carriedStructure.has(prop) ? prop.args : undefined));
+      const args = prop && (decoded.get(prop) ?? (carriedJson.has(prop) ? prop.args : undefined));
       if (!prop || !args) return;
       const name = stripQuotes(prop.args[0] || '');
       if (!jsonProps.has(name)) return;
       const value = parseTypedValue(prop.args[2] || '');
       if (typeof value !== 'string' || !value) return;
-      if (parsedJson(value).ok && !carriedStructure.has(prop)) return;
+      if (parsedJson(value).ok && !carriedJson.has(prop)) return;
       found.push({ at, prop, name, args });
     });
     if (found.length === 0) continue;
@@ -1266,6 +1266,11 @@ function projectSettingsSets(entities: StepEntity[], entityMap: Map<string, Step
 
 interface ProjectSettingsChoice { readonly party: readonly StepEntity[]; readonly data: ReadonlySet<string> }
 
+export function hasProjectParty(props: ReadonlyMap<string, string>): boolean {
+  return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
+    && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
+}
+
 function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, StepEntity>, options: IfcReadOptions): ProjectSettingsChoice {
   const sets = projectSettingsSets(entities, entityMap);
   const bytesRoute = options.planningTaskStepIds !== undefined || options.scanFactsOut !== undefined;
@@ -1277,11 +1282,7 @@ function projectSettingsChoice(entities: StepEntity[], entityMap: Map<string, St
     const prop = entityMap.get(ref);
     return prop?.type === 'IFCPROPERTYSINGLEVALUE' ? [[stripQuotes(prop.args[0] || ''), prop.args[2] || ''] as const] : [];
   }));
-  const party = sets.filter(set => {
-    const props = values(set);
-    return parseTypedValue(props.get(PROP.ProjectSettings.ProjectDataInSettings) ?? '') === true
-      && props.has(PROP.ProjectSettings.Author) && props.has(PROP.ProjectSettings.Organization);
-  });
+  const party = sets.filter(set => hasProjectParty(values(set)));
   const block = [PROP.ProjectSettings.ProjectName, PROP.ProjectSettings.ProjectDescription];
   const data = party.filter(set => block.every(name => values(set).has(name)));
   return { party, data: new Set(data.map(set => set.id)) };
@@ -2166,7 +2167,7 @@ function structureMembers(raw: string, rawArg: string | undefined, unreadable: S
   const whole = parsedJson(raw);
   const body = rawArg === undefined ? undefined : QUOTED_TYPED_VALUE.exec(rawArg)?.[1];
   if (whole.ok) {
-    if (whole.value === null || typeof whole.value !== 'object' || Array.isArray(whole.value)) return { meta: {}, carried: false };
+    if (whole.value === null || typeof whole.value !== 'object' || Array.isArray(whole.value)) return { meta: {}, carried: true };
     const value = whole.value as Record<string, unknown>;
     const meta = body === undefined ? value : fittedStructure(value, body, evidence);
     return { meta, carried: meta !== value || Object.keys(value).some(key => !STRUCTURE_KEYS.has(key)) };
@@ -2227,27 +2228,38 @@ function extractStructure(
   ifcSchemaMarkers: IfcSchemaMarkers,
   projectDataSets: ReadonlySet<string>,
   rawArgs: ReadonlyMap<StepEntity, readonly string[]>,
-  carriedStructure: Set<StepEntity>,
+  carriedJson: Set<StepEntity>,
 ): { activityCodeTypes: ActivityCodeType[]; customFieldDefs: CustomFieldDef[] } {
   let activityCodeTypes: ActivityCodeType[] = [];
   let customFieldDefs: CustomFieldDef[] = [];
   const unreadableMembers = new Set<string>();
+  let writtenNames: WrittenNamesRecord | undefined;
+  let nameRecord: StepEntity | undefined;
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const fromTemplates = () => templates ??= structureTemplates(entities, entityMap);
   const evidence = (): StructureEvidence => ({
     activityCodeTypes: fromTemplates().codeTypes.map(t => ({ name: t.name, codes: t.codes })),
     customFieldDefs: fromTemplates().fields.map(f => f.name),
+    writtenFieldNames: writtenNames?.customFieldDefs,
+    writtenCodeNames: writtenNames?.activityCodeTypes,
   });
 
   const isUpdate = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structureUpdate;
   for (const e of registerPsetsRead(entities, entityMap, PSET.StructureMeta)) {
     const props = parseRefs(e.args[4] || '').map(ref => entityMap.get(ref))
       .filter((prop): prop is StepEntity => prop?.type === 'IFCPROPERTYSINGLEVALUE');
-    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
+    const isRecord = (prop: StepEntity) => stripQuotes(prop.args[0] || '') === PROP.StructureMeta.propertyNames;
+    for (const prop of props.filter(isRecord)) {
+      if (nameRecord) carriedJson.add(nameRecord);
+      nameRecord = prop;
+      writtenNames = parseWrittenNamesRecord(parseTypedValue(prop.args[2] || ''), () => carriedJson.add(prop));
+    }
+    const structures = props.filter(prop => !isRecord(prop));
+    for (const prop of [...structures.filter(prop => !isUpdate(prop)), ...structures.filter(isUpdate)]) {
       const raw = parseTypedValue(prop.args[2] || '');
       if (typeof raw !== 'string') continue;
       const { meta, carried } = structureMembers(raw, rawArgs.get(prop)?.[2], unreadableMembers, evidence);
-      if (stripQuotes(prop.args[0] || '') === PROP.StructureMeta.structure && carried) carriedStructure.add(prop);
+      if (carried || Object.values(meta).some(value => !Array.isArray(value))) carriedJson.add(prop);
       if (Array.isArray(meta.activityCodeTypes)) activityCodeTypes = meta.activityCodeTypes;
       if (Array.isArray(meta.customFieldDefs)) customFieldDefs = meta.customFieldDefs;
     }
@@ -2277,8 +2289,17 @@ function extractStructure(
     }
   }
 
-  const typeByName = new Map(activityCodeTypes.map(t => [t.name, t]));
-  const defByName = new Map(customFieldDefs.map(d => [d.name, d]));
+  if (nameRecord && writtenNames) {
+    for (const [defs, record] of [[customFieldDefs, writtenNames.customFieldDefs], [activityCodeTypes, writtenNames.activityCodeTypes]] as const) {
+      if (!record) continue;
+      const byId = new Map(defs.map(def => [def.id, def.name]));
+      if (Object.entries(record).some(([id, name]) => !byId.has(id) || name === byId.get(id))) carriedJson.add(nameRecord);
+    }
+  }
+  const codeNames = recordedWrittenNames(activityCodeTypes, writtenNames?.activityCodeTypes);
+  const typeByName = new Map(activityCodeTypes.map((t, i) => [codeNames[i], t]));
+  const fieldNames = recordedWrittenNames(customFieldDefs, writtenNames?.customFieldDefs);
+  const defByName = new Map(customFieldDefs.map((d, i) => [fieldNames[i], d]));
 
   const readSet = (pset: StepEntity, psetName: string, objectRefs: readonly string[]): void => {
     const props = parseRefs(pset.args[4] || '')
@@ -2289,7 +2310,11 @@ function extractStructure(
     if (perTask) {
       const singleValueProps = props
         .filter(p => p.type === 'IFCPROPERTYSINGLEVALUE')
-        .map(p => ({ name: stripQuotes(p.args[0] || ''), value: parseTypedValue(p.args[2] || ''), raw: p.args[2] || '' }));
+        .map(p => {
+          const raw = p.args[2] || '';
+          const unreadable = psetName === PSET.TaskNotes ? () => { carriedJson.add(p); } : undefined;
+          return { name: stripQuotes(p.args[0] || ''), value: parseTypedValue(raw), raw, unreadable };
+        });
       for (const objRef of objectRefs) {
         const taskId = taskStepIdMap.get(objRef);
         const task = taskId ? taskById.get(taskId) : undefined;

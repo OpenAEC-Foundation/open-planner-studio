@@ -41,11 +41,11 @@ const adopted = (line: string): Kept => ({ adopted: line });
 const writerHistory = (out: string) => /^#\d+=IFCTASK\('[^']*',(#\d+),/m.exec(out)?.[1] ?? '?';
 const keptLine = (kept: Kept, out: string) => typeof kept === 'string' ? kept
   : kept.adopted.replace(/^(#\d+=IFC\w+\('[^']*',)#\d+,/, (_, head: string) => `${head}${writerHistory(out)},`);
-function memberOwners(file: Uint8Array, id: string): string[] {
+function memberOwners(file: Uint8Array, id: string, byGuid = false): string[] {
   const index = scanForeignStep(file), member = index.chunkOf(id), owners = new Set<string>();
   if (member < 0) return [];
   for (let k = index.inStart(member); k < index.inEnd(member); k++) {
-    for (const owner of psetOwners(index, index.inSource(k))) owners.add(index.id(owner));
+    for (const owner of psetOwners(index, index.inSource(k))) owners.add(byGuid ? index.globalId(owner)! : index.id(owner));
   }
   return [...owners].sort();
 }
@@ -286,14 +286,25 @@ async function saved(label: string, src: string, edit: (d: Domain) => Promise<Do
     const state = doc.store.getState;
     const task = state().tasks.find(t => t.name === 'Set up site')!;
     const changed = [{ id: 'n1', text: 'Bouwhek plaatsen', done: false }];
+    const owners = memberOwners(doc.file(), '9100', true);
     const check = async (label: string, expected: string[]) => {
       eq(`${title}, ${label}: opslaan`, await doc.ctrlS(), true);
       const file = doc.file(), reread = await openForeign(file);
       const notes = (name: string) => reread.tasks.find(t => t.name === name)?.notes?.map(n => n.text) ?? [];
       eq(`${title}, ${label}: alleen de bewerkte taak verandert`, [notes(task.name), notes('Stakeholder management')], [expected, []]);
-      eq(`${title}, ${label}: beide taken houden het andere kenmerk`, memberOwners(file, '9100'), ['52', '54']);
+      eq(`${title}, ${label}: beide taken houden het andere kenmerk`, memberOwners(file, '9100', true), owners);
       eq(`${title}, ${label}: waarde intact`, lineOf(text(file), 9100), lineOf(shared, 9100));
     };
+    const second = state().tasks.find(t => t.name === 'Stakeholder management')!;
+    state().deleteTask(task.id);
+    eq(`${title}: opslaan na verwijderen`, await doc.ctrlS(), true);
+    eq(`${title}: het kenmerk blijft bij de andere taak`, memberOwners(doc.file(), '9100'), ['54']);
+    state().deleteTask(second.id);
+    eq(`${title}: opslaan zonder beide taken`, await doc.ctrlS(), true);
+    state().undo();
+    eq(`${title}: opslaan met één herstelde taak`, await doc.ctrlS(), true);
+    state().undo();
+    await check('beide taken hersteld', []);
     state().updateTask(task.id, { notes: changed });
     await check('toevoegen', ['Bouwhek plaatsen']);
     state().updateTask(task.id, { notes: [] });

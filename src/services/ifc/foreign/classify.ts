@@ -18,11 +18,11 @@
  * P-stuk, V = de rest.
  */
 import type { StepIndex } from './stepScanner';
-import { parsedJson } from '../jsonMembers';
+import { jsonMembers, parsedJson } from '../jsonMembers';
 import { STRUCTURE_KEYS, fittedStructure, stepJsonReading, type StructureEvidence } from '../stepJsonMembers';
 import {
   ACTIVITY_CODE_ID_SUFFIX, OWN_PSET_PROPERTY_NAMES, OWN_TEMPLATE_NAMES, PER_TASK_PSETS, PROP, PSET, readContractWeekValue, PSET_OWNER_KIND_BY_NAME, isOnePerOwnerPset,
-  isXerArchiveChunkName, readRegisterPset, registerPsetOwner, type PsetOwnerKind,
+  isXerArchiveChunkName, ownValue, readRegisterPset, typedValueKind, recordedWrittenNames, parseWrittenNamesRecord, type WrittenNamesRecord, registerPsetOwner, type PsetOwnerKind,
 } from '../ifcPsets';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import { decodeQuotedSegments } from '../stepLexical';
@@ -101,6 +101,7 @@ const FIXED_PROPERTIES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 /** De namen van alle eigen psets. */
 export const REGISTER_PSET_NAMES: ReadonlySet<string> = new Set(FIXED_PROPERTIES.keys());
 const TEMPLATE_NAMES: ReadonlySet<string> = new Set(OWN_TEMPLATE_NAMES);
+const OWN_JSON = { parses: (text: string) => parsedJson(text).ok, splits: (text: string) => jsonMembers(text) !== undefined };
 const RESOURCE_TYPES: ReadonlySet<string> = new Set(Object.keys(IFC_TO_RESOURCE_TYPE));
 
 export interface OwnStructure {
@@ -125,7 +126,12 @@ export function isOwnPsetMember(index: StepIndex, structure: OwnStructure, psetN
   if (psetName === PSET.ProjectSettings && (name === PROP.ProjectSettings.ShowContractWeeks || name === PROP.ProjectSettings.ContractStartDate)) {
     return readContractWeekValue(name, decodeQuotedSegments(index.argTokens(prop)?.[2] ?? '')) !== undefined;
   }
-  return FIXED_PROPERTIES.get(psetName)?.has(name) ?? false;
+  if (!FIXED_PROPERTIES.get(psetName)?.has(name)) return false;
+  return ownValue(psetName, name, {
+    kind: () => index.propertyValueKind(prop) ?? typedValueKind(index.argTokens(prop)?.[2] ?? ''),
+    token: () => index.argTokens(prop)?.[2] ?? '',
+    text: () => index.propertyText(prop),
+  }, OWN_JSON) ?? true;
 }
 
 /** Alle doelstukken op argumentpositie `arg`, ook verwijzingen naar een `#id` dat niet bestaat (-1). */
@@ -392,6 +398,54 @@ export function selectPlanning(index: StepIndex): PlanningSelection {
 }
 
 /** Namen van de codetypen en velden uit `OPS_StructureMeta`, met terugval op de templates (`extractStructure`). */
+export interface StructureDefinitions {
+  readonly codeTypes: readonly { id?: unknown; name: string; codes: string[] }[];
+  readonly fieldDefs: readonly { id?: unknown; name: string }[];
+  readonly fieldsFromTemplates: boolean;
+  readonly writtenNames: WrittenNamesRecord | undefined;
+}
+
+export function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>) {
+  return namesForDefinitions(structureDefinitions(index, registerPsets));
+}
+
+export function namesForDefinitions(definitions: StructureDefinitions): {
+  codes: Map<string, Set<string>>; fields: Set<string>; legacyShared: ReadonlySet<string>;
+} {
+  const { codeTypes, fieldDefs, writtenNames } = definitions;
+  const fields = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs).filter((name): name is string => name !== undefined);
+  const codeNames = recordedWrittenNames(codeTypes, writtenNames?.activityCodeTypes);
+  return { codes: new Map(codeTypes.map((t, i) => [codeNames[i]!, new Set(t.codes)])), fields: new Set(fields), legacyShared: legacySharedFieldNames(definitions) };
+}
+
+export function legacySharedFieldNames({ fieldDefs, fieldsFromTemplates, writtenNames }: StructureDefinitions): ReadonlySet<string> {
+  const shared = new Set<string>();
+  if (fieldsFromTemplates || writtenNames?.customFieldDefs !== undefined) return shared;
+  const seen = new Set<string>();
+  for (const def of fieldDefs) {
+    if (typeof def.id !== 'string') continue;
+    if (seen.has(def.name)) shared.add(def.name);
+    seen.add(def.name);
+  }
+  return shared;
+}
+
+export function shadowedFieldProperty(index: StepIndex, pset: number, prop: number, legacyShared: ReadonlySet<string>): boolean {
+  const name = index.name(prop) ?? '';
+  if (!legacyShared.has(name)) return false;
+  const members = index.refsAt(pset, 4);
+  const at = members.lastIndexOf(prop);
+  return members.slice(at + 1).some(m => m >= 0 && index.type(m) === 'IFCPROPERTYSINGLEVALUE' && (index.name(m) ?? '') === name);
+}
+
+export function carriesMoreThanValue(index: StepIndex, prop: number): boolean {
+  const args = index.argTokens(prop) ?? [];
+  if ((args[1]?.trim() ?? '$') !== '$' || (args[3]?.trim() ?? '$') !== '$') return true;
+  const referrers = new Set<number>();
+  for (let k = index.inStart(prop); k < index.inEnd(prop); k++) if (index.inSource(k) >= 0) referrers.add(index.inSource(k));
+  return referrers.size > 1;
+}
+
 function structureTemplates(index: StepIndex): { codeTypes: { name: string; codes: string[] }[]; fieldNames: string[] } {
   const codeTypes: { name: string; codes: string[] }[] = [];
   const fieldNames: string[] = [];
@@ -412,18 +466,25 @@ function structureTemplates(index: StepIndex): { codeTypes: { name: string; code
   return { codeTypes, fieldNames };
 }
 
-function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): { codes: Map<string, Set<string>>; fields: Set<string> } {
-  let codeTypes: { name: string; codes: string[] }[] = [];
-  let fieldNames: string[] = [];
+export function structureDefinitions(index: StepIndex, registerPsets: ReadonlyMap<string, number>): StructureDefinitions {
+  let codeTypes: { id?: unknown; name: string; codes: string[] }[] = [];
+  let fieldDefs: { id?: unknown; name: string }[] = [];
+  let writtenNames: WrittenNamesRecord | undefined;
   const unreadable = new Set<string>();
   let templates: ReturnType<typeof structureTemplates> | undefined;
   const fromTemplates = () => templates ??= structureTemplates(index);
-  const evidence = (): StructureEvidence => ({ activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames });
+  const evidence = (): StructureEvidence => ({
+    activityCodeTypes: fromTemplates().codeTypes, customFieldDefs: fromTemplates().fieldNames, writtenFieldNames: writtenNames?.customFieldDefs,
+    writtenCodeNames: writtenNames?.activityCodeTypes,
+  });
   const meta = registerPsets.get(PSET.StructureMeta);
   for (const i of meta === undefined ? [] : [meta]) {
     const props = index.refsAt(i, 4).filter(prop => index.type(prop) === 'IFCPROPERTYSINGLEVALUE');
     const isUpdate = (prop: number) => index.name(prop) === PROP.StructureMeta.structureUpdate;
-    for (const prop of [...props.filter(prop => !isUpdate(prop)), ...props.filter(isUpdate)]) {
+    const isRecord = (prop: number) => index.name(prop) === PROP.StructureMeta.propertyNames;
+    for (const prop of props.filter(isRecord)) writtenNames = parseWrittenNamesRecord(index.propertyText(prop));
+    const structures = props.filter(prop => !isRecord(prop));
+    for (const prop of [...structures.filter(prop => !isUpdate(prop)), ...structures.filter(isUpdate)]) {
       const raw = index.propertyText(prop);
       if (raw === undefined) continue;
       const whole = parsedJson(raw);
@@ -442,27 +503,27 @@ function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, num
       }
       if (Array.isArray(meta.activityCodeTypes)) {
         codeTypes = meta.activityCodeTypes.map((t: unknown) => {
-          const o = (t && typeof t === 'object' ? t : {}) as { name?: unknown; values?: unknown };
+          const o = (t && typeof t === 'object' ? t : {}) as { id?: unknown; name?: unknown; values?: unknown };
           const values = Array.isArray(o.values) ? o.values : [];
           return {
-            name: typeof o.name === 'string' ? o.name : '',
+            id: o.id, name: typeof o.name === 'string' ? o.name : '',
             codes: values.map((v: unknown) => (v && typeof v === 'object' ? (v as { code?: unknown }).code : undefined))
               .filter((c): c is string => typeof c === 'string'),
           };
         });
       }
       if (Array.isArray(meta.customFieldDefs)) {
-        fieldNames = meta.customFieldDefs
-          .map((d: unknown) => (d && typeof d === 'object' ? (d as { name?: unknown }).name : undefined))
-          .filter((x): x is string => typeof x === 'string');
+        fieldDefs = meta.customFieldDefs
+          .map((d: unknown) => (d && typeof d === 'object' ? d as { id?: unknown; name?: unknown } : {}))
+          .filter((d): d is { id?: unknown; name: string } => typeof d.name === 'string');
       }
     }
   }
-  const codesFromTemplates = codeTypes.length === 0 && (fieldNames.length === 0 || unreadable.has('activityCodeTypes'));
-  const fieldsFromTemplates = fieldNames.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
+  const codesFromTemplates = codeTypes.length === 0 && (fieldDefs.length === 0 || unreadable.has('activityCodeTypes'));
+  const fieldsFromTemplates = fieldDefs.length === 0 && (codeTypes.length === 0 || unreadable.has('customFieldDefs'));
   if (codesFromTemplates) pushAll(codeTypes, fromTemplates().codeTypes);
-  if (fieldsFromTemplates) pushAll(fieldNames, fromTemplates().fieldNames);
-  return { codes: new Map(codeTypes.map(t => [t.name, new Set(t.codes)])), fields: new Set(fieldNames) };
+  if (fieldsFromTemplates) pushAll(fieldDefs, fromTemplates().fieldNames.map(name => ({ name })));
+  return { codeTypes, fieldDefs, fieldsFromTemplates, writtenNames };
 }
 
 /** Stap 1 tot en met 4. */
@@ -533,7 +594,9 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
   }
 
   // ── Stap 3: Own ──
-  const ownProperty = (psetName: string, prop: number): boolean => isOwnPsetMember(index, structure, psetName, prop);
+  const ownProperty = (psetName: string, prop: number, pset: number): boolean =>
+    isOwnPsetMember(index, structure, psetName, prop)
+    && !(psetName === PSET.CustomFields && shadowedFieldProperty(index, pset, prop, structure.legacyShared) && carriesMoreThanValue(index, prop));
   const ownTemplateProperty = (templateName: string, tmpl: number): boolean => {
     if (index.type(tmpl) !== 'IFCSIMPLEPROPERTYTEMPLATE') return false;
     const name = index.name(tmpl) ?? '';
@@ -573,7 +636,7 @@ export function classify(index: StepIndex, selection: PlanningSelection = select
       const target = index.outTarget(k);
       if (target < 0) continue;
       if (memberArg >= 0 && index.outArg(k) === memberArg) {
-        const own = memberArg === 4 ? ownProperty(setName, target) : ownTemplateProperty(setName, target);
+        const own = memberArg === 4 ? ownProperty(setName, target, x) : ownTemplateProperty(setName, target);
         if (!own) { memberFlag[target] = 1; continue; }
       }
       stack.push(target);

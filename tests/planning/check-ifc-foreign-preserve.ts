@@ -631,33 +631,46 @@ await expectRefusal('de gedeelde kalender wijzigen', await settle(read('tests/fi
     "#1572=IFCPROPERTYSETTEMPLATE('21BEfWwU0ulhEEz0WA5oeQ',#6,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#1569,#1570,#1571,#9001));"),
   ["#9001=IFCSIMPLEPROPERTYTEMPLATE('0vreemdVeld00000000000',#6,'VendorVeld',$,.P_SINGLEVALUE.,'IfcLabel',$,$,$,$,$,$);",
     "#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"]));
-  await expectRefusal('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, 'uitvoer-controle', (d) => {
+  await expectRelease('een veld met de naam van een vreemd lid in twee gelijknamige templates', src, (d) => {
     d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1d', name: 'VendorVeld' }];
-  }, /#9001 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  }, [], (out, reread) => {
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het eigen template', /IFCPROPERTYSETTEMPLATE\('21BEfWwU0ulhEEz0WA5oeQ'[^;]*#9001[,)]/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: het blijft in het tweede template', text(out).includes("#9003=IFCPROPERTYSETTEMPLATE('0tweedeVeldTemplate000',#90005,'OPS_CustomFields',$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(#9001));"));
+    ok('vreemd lid in twee gelijknamige templates: het nieuwe veld krijgt een eigen naam naast het vreemde lid', /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(text(out)));
+    ok('vreemd lid in twee gelijknamige templates: na heropenen is het veld van de planner er', reread.customFieldDefs?.some(f => f.id === 'veld-1d' && f.name === 'VendorVeld') === true);
+  });
 }
 {
-  const src = enc.encode(withLines(replaceLine(replaceLine(showcaseApp, '#1588=',
-    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"), '#1589=',
-  "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);"), ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);"]));
-  await expectRefusal('een vreemd lid in een pset met twee eigenaren, en een veld met zijn naam', src, 'gemengde-relatie', (d) => {
-    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1c', name: 'VendorVeld' }];
-  }, /^IFCRELDEFINESBYPROPERTIES #1589: de pset OPS_CustomFields van IFCTASK #58 veranderde/);
-  const twoRels = enc.encode(withLines(replaceLine(showcaseApp, '#1588=',
-    "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));"),
-  ["#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);", "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"]));
+  const set = "#1588=IFCPROPERTYSET('3mAZv15nM_xFcVBM3NvzzE',#6,'OPS_CustomFields',$,(#1587,#9002));";
+  const member = "#9002=IFCPROPERTYSINGLEVALUE('VendorVeld',$,IFCLABEL('Revit'),$);";
+  const shared = "#1589=IFCRELDEFINESBYPROPERTIES('188lZ8h7Yy31YDHz5LPkqd',#6,$,$,(#58,#60),#1588);";
+  const extra = "#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);";
+  const base = replaceLine(showcaseApp, '#1588=', set);
+  const oneRel = enc.encode(withLines(replaceLine(base, '#1589=', shared), [member]));
+  const twoRels = enc.encode(withLines(base, [member, extra]));
+  const keepsMember = (written: string) => written.includes(member)
+    && /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',#\d+,'OPS_CustomFields',\$,\(#1587,#9002\)\);/.test(written);
   await expectRelease('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de projectnaam wijzigen', twoRels, (d) => {
     d.project.name = 'Andere projectnaam';
   }, [], (out) => {
-    ok('tweede relatie: de pset houdt haar vreemde lid', /\n#1588=IFCPROPERTYSET\('3mAZv15nM_xFcVBM3NvzzE',[^\n]*#9002\)\);/.test(text(out)));
-    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes("\n#9004=IFCRELDEFINESBYPROPERTIES('0tweedeEigenaarRel0000',#6,$,$,(#60),#1588);"));
+    ok('tweede relatie: de pset houdt haar vreemde lid', keepsMember(text(out)));
+    ok('tweede relatie: de vreemde relatie staat er ongewijzigd', text(out).includes(extra));
   });
   await expectRefusal('een vreemd lid in een pset die een tweede relatie deelt met een andere taak: de waarde van de eerste taak wijzigen', twoRels, 'gemengde-relatie', (d) => {
     const task = d.tasks.find(t => t.name === 'Obtain building permit')!;
     task.customFields = Object.fromEntries(Object.keys(task.customFields ?? {}).map(k => [k, 'nieuw']));
   }, /#9004: de pset OPS_CustomFields van IFCTASK #60 veranderde/);
-  await expectRefusal('een vreemd lid in een pset met twee eigen relaties, en een veld met zijn naam', twoRels, 'uitvoer-controle', (d) => {
-    d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
-  }, /#9002 vervalt, maar geen verwijderd stuk laat het vervallen/);
+  for (const [label, bytes, relation] of [['één relatie met twee taken', oneRel, shared], ['twee relaties met elk één taak', twoRels, extra]] as const) {
+    await expectRelease(`${label}: een veld met de naam van een gedeeld vreemd lid`, bytes, (d) => {
+      d.customFieldDefs = [...(d.customFieldDefs ?? []), { ...structuredClone(d.customFieldDefs![0]), id: 'veld-1e', name: 'VendorVeld' }];
+    }, [], (out, reread) => {
+      const written = text(out);
+      ok(`${label}: het vreemde lid blijft bij de oorspronkelijke taken`, keepsMember(written) && written.includes(relation));
+      ok(`${label}: het nieuwe veld krijgt een eigen naam naast het vreemde lid`, /IFCSIMPLEPROPERTYTEMPLATE\([^;]*'VendorVeld \(2\)'/.test(written));
+      ok(`${label}: na heropenen is het veld van de planner er`, reread.customFieldDefs?.some(f => f.id === 'veld-1e' && f.name === 'VendorVeld') === true);
+      ok(`${label}: het vreemde lid wordt geen waarde van het veld`, reread.tasks.every(t => t.customFields?.['veld-1e'] === undefined));
+    });
+  }
 }
 {
   // De laatste notitie van de taak met een vreemd lid in OPS_TaskNotes wissen: de writer schrijft die pset dan niet, en
@@ -1722,7 +1735,7 @@ for (const kind of ['TaskGuids', 'TaskTypes'] as const) {
     let refused = false;
     try { await prepareIfcWrite(d, broken.ifcSource!); } catch (e) {
       if (!(e instanceof MergeNeedsPhase2Error)) throw e;
-      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === 'niet-gedragen');
+      refused = e.cases.some(c => c.sourceId === oldLine.id && c.kind === (mutation === 'ongeldige-json' ? 'vreemd-lid' : 'niet-gedragen'));
     }
     ok(`${kind}: bronmutatie ${mutation} bij groei weigert op de kaart`, refused);
     console.log(`BEWIJS ${kind} bronmutatie ${mutation}: ${refused ? 'geweigerd' : 'FOUT'}`);
