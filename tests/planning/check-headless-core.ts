@@ -547,6 +547,13 @@ async function main(): Promise<void> {
 
   const foreignFixture = (name: string): string => join(root, 'tests/fixtures/ifc-foreign', name);
 
+  function checkMissingWorkTime(label: string, doc: PlannerDocument) {
+    let blocked: unknown;
+    try { doc.schedule(); } catch (e) { blocked = e; }
+    ok(`${label} werktijden ontbreken ⇒ SCHEDULE_FAILED`, blocked instanceof PlannerCoreError
+      && blocked.code === 'SCHEDULE_FAILED' && blocked.details.errorCode === 'calendarWithoutWorkTime', String(blocked));
+  }
+
   async function refusalOf(write: () => unknown): Promise<string> {
     try {
       await write();
@@ -598,7 +605,7 @@ async function main(): Promise<void> {
     try { utf8(source); } catch { validUtf8 = false; }
     ok('11 de fixture is geen geldige UTF-8', !validUtf8);
     const doc = await openIfcBytes(source);
-    doc.schedule();
+    checkMissingWorkTime('11', doc);
     ok('11a een rauw Latin-1-byte in een model van een ander programma komt byte-gelijk terug',
       sameBytes(await doc.toIfcBytes(), source));
   }
@@ -756,11 +763,7 @@ async function main(): Promise<void> {
     const stale = text.replace(timeOfWallA,
       "#109=IFCTASKTIME($,$,$,$,'P5D','2026-02-02T09:00:00','2026-02-06T17:00:00','2026-03-02T09:00:00','2026-03-06T17:00:00',");
     ok('14 fixture: een Bonsai-planning met een vroege start die de berekening niet geeft', stale !== text);
-    const withoutHours = await openIfcBytes(encoded(stale));
-    let blocked: unknown;
-    try { withoutHours.schedule(); } catch (e) { blocked = e; }
-    ok('14 werktijden ontbreken ⇒ SCHEDULE_FAILED', blocked instanceof PlannerCoreError
-      && blocked.code === 'SCHEDULE_FAILED' && blocked.details.errorCode === 'calendarWithoutWorkTime', String(blocked));
+    checkMissingWorkTime('14', await openIfcBytes(encoded(stale)));
     const doc = await openIfcBytes(encoded(withBonsaiWorkWeek(stale)));
     ok('14a de planning van het andere programma is te berekenen', doc.schedule().foreignContent?.objectCount === 155);
     const written = await doc.toIfcBytes();
