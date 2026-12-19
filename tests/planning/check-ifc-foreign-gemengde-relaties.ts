@@ -13,7 +13,7 @@ import { documentContentOf } from '@/state/documentSaveState';
 import { computeIfcOutputHere, prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { loadStore, openInStore } from './ifcAppRoute';
 import { makeBands } from '@/utils/effectiveWorkTime';
-import { ROOT } from './ifcBonsaiPin';
+import { ROOT, withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { canon, doubleMemberships, mergeProblems, openForeign, sameBytes, settle, shownAfterOpen } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
@@ -57,8 +57,6 @@ async function main(): Promise<void> {
   const withSecondCrew = (t: string) => append(patch(t, 120, 4, '(#118,#8700,#30)'),
     ["#8700=IFCLABORRESOURCE('0steigerPloeg000000000',#117,'Steigerploeg',$,$,$,$,$,$,$,.NOTDEFINED.);"]);
   const withDoubleCrew = (t: string) => append(t, ["#8710=IFCRELASSIGNSTOPROCESS('0tweedeToewijzing00000',#119,$,$,(#118),$,#104,$);"]);
-  const withWorkWeek = (t: string) => append(patch(t, 98, 6, '(#8600)'), ["#8600=IFCWORKTIME('Werkweek',.PREDICTED.,$,#8601,$,$);",
-    '#8601=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#8602));', "#8602=IFCTIMEPERIOD('07:00:00','16:00:00');"]);
   const SHARED_PSET = await settle(new Uint8Array(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/council/r5sol-gedeelde-calendar-pset.ifc'))));
 
   const SOURCES: Readonly<Record<string, Uint8Array>> = {
@@ -69,10 +67,10 @@ async function main(): Promise<void> {
     'Nests onder een schema': encode(withNestSchedule(B4D)),
     'Control onder een schema': encode(withControlSchedule(B4D)),
     'Nests van het tweede schema': encode(withSecondNest(B4D)),
-    'Control onder een kalender met werktijden': encode(patch(withWorkWeek(B4D), 122, 4, '(#104,#108,#131,#144,#160)')),
+    'Control onder een kalender met werktijden': encode(patch(withBonsaiWorkWeek(B4D), 122, 4, '(#104,#108,#131,#144,#160)')),
     'gedeelde pset (b)': SHARED_PSET,
   };
-  const COMBINED = encode(withWorkWeek(withSecondNest(withNestSchedule(withNestTask(B4D)))));
+  const COMBINED = encode(withBonsaiWorkWeek(withSecondNest(withNestSchedule(withNestTask(B4D)))));
 
   const { buildWriteIFCInput } = await loadStore();
   type Store = Awaited<ReturnType<typeof openInStore>>['store'];

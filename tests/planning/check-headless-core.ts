@@ -18,6 +18,7 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { fileURLToPath } from 'node:url';
 import { openIfc, openIfcBytes, PlannerCoreError, type PlannerDocument, type ScheduleSummary } from '@/core';
 import { createAppStoreContext } from '@/state/appStore';
@@ -755,7 +756,12 @@ async function main(): Promise<void> {
     const stale = text.replace(timeOfWallA,
       "#109=IFCTASKTIME($,$,$,$,'P5D','2026-02-02T09:00:00','2026-02-06T17:00:00','2026-03-02T09:00:00','2026-03-06T17:00:00',");
     ok('14 fixture: een Bonsai-planning met een vroege start die de berekening niet geeft', stale !== text);
-    const doc = await openIfcBytes(encoded(stale));
+    const withoutHours = await openIfcBytes(encoded(stale));
+    let blocked: unknown;
+    try { withoutHours.schedule(); } catch (e) { blocked = e; }
+    ok('14 werktijden ontbreken ⇒ SCHEDULE_FAILED', blocked instanceof PlannerCoreError
+      && blocked.code === 'SCHEDULE_FAILED' && blocked.details.errorCode === 'calendarWithoutWorkTime', String(blocked));
+    const doc = await openIfcBytes(encoded(withBonsaiWorkWeek(stale)));
     ok('14a de planning van het andere programma is te berekenen', doc.schedule().foreignContent?.objectCount === 155);
     const written = await doc.toIfcBytes();
     const line120 = (t: string) => t.match(/^#120=.*$/m)?.[0];
