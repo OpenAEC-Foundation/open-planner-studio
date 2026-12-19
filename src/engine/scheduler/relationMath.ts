@@ -47,7 +47,7 @@ export function calendarsAgreeOnSharedWorkdayBands(
 
 export interface RelationDeps {
   lagEngine(predEng: CalendarEngine, succEng: CalendarEngine): CalendarEngine;
-  resolveEffectiveLagDays(seq: Sequence, predTask: Task, predEng: CalendarEngine): number;
+  isZeroWorkLag(seq: Sequence, predTask: Task, lagEng: CalendarEngine): boolean;
   resolveElapsedMinutes(seq: Sequence, predTask: Task): number;
   shiftLagPred(predEng: CalendarEngine, base: Date, seq: Sequence, predTask: Task, sign: 1 | -1): Date;
   startFromFinish(eng: CalendarEngine, finish: Date, task: Task): Date;
@@ -179,7 +179,7 @@ export function finishFinishRequirement(
     return { finish: keepRaw ? raw : deps.snapOnOrAfter(se, raw), raw };
   }
   const lagged = deps.shiftLagPred(lagEng, anchor, seq, predTask, 1);
-  const zeroLag = lagged.getTime() === deps.snapOnOrAfter(lagEng, anchor).getTime();
+  const zeroLag = deps.isZeroWorkLag(seq, predTask, lagEng);
   const raw = zeroLag ? anchor : lagEng.prevWorkInstant(lagged);
   const isFinishMs = flags.succIsFinishMs || (isZeroDurationMilestone(successor) && !successor.milestoneKind);
   if (zeroLag && (isFinishMs || (flags.succIsStartMs && isDayTaskOnBands(deps, predTask)) || succElapsed)) {
@@ -216,7 +216,7 @@ function forwardHour(
         const raw = new Date(base.getTime() + elapsedMin());
         return succElapsed ? raw : deps.snapOnOrAfter(se, raw);
       }
-      if (succElapsed && deps.resolveEffectiveLagDays(seq, predTask, lagEng) === 0) return base;
+      if (succElapsed && deps.isZeroWorkLag(seq, predTask, lagEng)) return base;
       const lagged = deps.shiftLagPred(lagEng, base, seq, predTask, 1);
       return succElapsed ? lagged : deps.snapOnOrAfter(se, lagged);
     }
@@ -248,7 +248,7 @@ function forwardHour(
       if (seq.p6StartAtPredecessorFinishBoundary) return predResult.ef;
       const predDone = predResult.ef;
       const lagged = deps.shiftLagPred(lagEng, predDone, seq, predTask, 1);
-      const lagIsZero = lagged.getTime() === deps.snapOnOrAfter(lagEng, predDone).getTime();
+      const lagIsZero = deps.isZeroWorkLag(seq, predTask, lagEng);
       if (!succIsFinishMs && !predEndsBeginOfDay && !succIsStartMs && !succElapsed
         && lagIsZero
         && calendarsAgreeOnSharedWorkdayBands(pe, se, predDone)) {
@@ -296,8 +296,7 @@ function sfReqFinishHour(
     return rawElapsedFinish || succElapsed ? floor : deps.snapOnOrAfter(se, floor);
   }
   const lagged = deps.shiftLagPred(lagEng, startMoment, seq, predTask, 1);
-  if ((succIsFinishMs || succElapsed || daySuccessor)
-    && lagged.getTime() === deps.snapOnOrAfter(lagEng, startMoment).getTime()) {
+  if ((succIsFinishMs || succElapsed || daySuccessor) && deps.isZeroWorkLag(seq, predTask, lagEng)) {
     return startMoment;
   }
   return lagged;
@@ -354,7 +353,7 @@ function backwardHour(
         return deps.snapOnOrBefore(pe, new Date(succResult.ls.getTime() - elapsedMin()));
       }
       const lagged = deps.shiftLagPred(lagEng, succResult.ls, seq, predTask, -1);
-      const lagIsZero = lagged.getTime() === deps.snapOnOrAfter(lagEng, succResult.ls).getTime();
+      const lagIsZero = deps.isZeroWorkLag(seq, predTask, lagEng);
       const target = (predEndsBeginOfDay || succIsFinishMs) && lagIsZero
         ? succResult.ls
         : lagged;

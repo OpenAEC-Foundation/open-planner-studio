@@ -88,6 +88,7 @@ export function hourInputFinishFollowsEdits(task: Task): boolean {
 
 export interface HourInputFinishBasis {
   readonly key: string;
+  readonly scheduleStart: string;
   readonly scheduleFinish: string;
   readonly manual: boolean;
 }
@@ -96,7 +97,9 @@ function manualFinishFollowsEdits(task: Task): boolean {
   return task.manuallyScheduled === true && !task.isSummary && task.childIds.length === 0 && !task.isHammock;
 }
 
-function manualInputFinish(task: Task, calendar: WorkCalendar, workdayDurationMeasure: boolean): string | undefined {
+function manualInputFinish(
+  task: Task, before: HourInputFinishBasis, calendar: WorkCalendar, workdayDurationMeasure: boolean,
+): string | undefined {
   const start = parseInstant(task.time.scheduleStart);
   if (Number.isNaN(start.getTime())) return undefined;
   const engine = new CalendarEngine(calendarForEngine(calendar));
@@ -109,7 +112,10 @@ function manualInputFinish(task: Task, calendar: WorkCalendar, workdayDurationMe
     capped = result.capped;
     return result.date;
   });
-  return capped ? undefined : formatInstant(finish, 'hour');
+  if (!capped) return formatInstant(finish, 'hour');
+  if (task.time.scheduleStart === before.scheduleStart) return undefined;
+  const span = parseInstant(before.scheduleFinish).getTime() - parseInstant(before.scheduleStart).getTime();
+  return span >= 0 ? formatInstant(new Date(start.getTime() + span), 'hour') : undefined;
 }
 
 export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
@@ -119,6 +125,7 @@ export function hourInputFinishBasis(task: Task): HourInputFinishBasis {
       t.scheduleStart, t.durationUnit, t.durationMinutes, t.scheduleDuration, t.durationType,
       task.calendarId, task.isMilestone,
     ]),
+    scheduleStart: t.scheduleStart,
     scheduleFinish: t.scheduleFinish,
     manual: task.manuallyScheduled === true,
   };
@@ -130,7 +137,7 @@ export function reconcileHourInputFinish(
   if (task.time.scheduleFinish !== before.scheduleFinish) return false;
   const after = hourInputFinishBasis(task);
   if (after.key === before.key || after.manual !== before.manual) return false;
-  const finish = manualFinishFollowsEdits(task) ? manualInputFinish(task, calendar, workdayDurationMeasure)
+  const finish = manualFinishFollowsEdits(task) ? manualInputFinish(task, before, calendar, workdayDurationMeasure)
     : hourInputFinishFollowsEdits(task) ? hourTaskInputFinish(task.time, calendar, task.splitGaps) : undefined;
   if (!finish || finish === task.time.scheduleFinish) return false;
   task.time.scheduleFinish = finish;
@@ -143,7 +150,7 @@ export function settleManualRow(
 ): boolean {
   if (!manualFinishFollowsEdits(task)) return false;
   const finish = explicitFinish
-    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, calendar, workdayDurationMeasure));
+    ?? (hourInputFinishBasis(task).key === basis.key ? undefined : manualInputFinish(task, basis, calendar, workdayDurationMeasure));
   if (!finish || finish === task.time.scheduleFinish) return false;
   task.time.scheduleFinish = finish;
   return true;
