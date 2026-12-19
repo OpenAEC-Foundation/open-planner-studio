@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "Installera självstudier",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopiera prompt",
+    "helpPromptCopied": "Kopierat. Klistra in prompten i din AI-assistent.",
     "helpPromptCopyFailed": "Det gick inte att kopiera. Markera texten nedan och kopiera den själv."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "Installerar...",
     "installedBadge": "Installerad",
     "installError": "Installationen misslyckades.",
+    "update": "Uppdatera",
+    "updating": "Uppdaterar...",
+    "updateAvailable": "Version {{version}} är tillgänglig",
+    "updateNeedsApp": "Version {{version}} kräver ”Open Planner Studio” {{minVersion}} eller senare",
+    "updateNeedsApi": "Version {{version}} fungerar inte med den här versionen av ”Open Planner Studio”",
+    "updateError": "Uppdateringen misslyckades. Den installerade versionen används kvar.",
+    "installedVersion": "Installerad: v{{version}}",
+    "updatesAvailable_one": "{{count}} uppdatering tillgänglig",
+    "updatesAvailable_other": "{{count}} uppdateringar tillgängliga",
     "quarantined": "Karantän",
     "quarantineReason": "Orsak: {{reason}}",
     "quarantineRemove": "Ta bort från lagring",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "Kräver Open Planner Studio ≥ {{minVersion}} (aktuell version: {{appVersion}})",
     "missingPermission": "Tillägget ”{{extensionId}}” saknar behörighet: {{permission}}",
     "import": "Importera",
-    "importSubtitle": "Importera projektdata via installerade tillägg.",
+    "importSubtitle": "Uppdatera den öppna tidsplanen från en fil eller importera data med ett tillägg.",
     "importEmpty": "Inga importtillägg installerade. Lägg till ett under Tillägg."
   },
   "wizard": {

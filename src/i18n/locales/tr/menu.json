@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "Eğitimleri yükle",
     "helpDraft": "taslak",
     "helpCopyPrompt": "İstemi kopyalayın",
+    "helpPromptCopied": "Kopyalandı. İstemi yapay zeka asistanınıza yapıştırın.",
     "helpPromptCopyFailed": "Kopyalanamadı. Aşağıdaki metni seçin ve kendiniz kopyalayın."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "Yükleniyor...",
     "installedBadge": "Yüklü",
     "installError": "Yükleme başarısız oldu.",
+    "update": "Güncelle",
+    "updating": "Güncelleniyor...",
+    "updateAvailable": "Sürüm {{version}} kullanılabilir",
+    "updateNeedsApp": "Sürüm {{version}} için Open Planner Studio {{minVersion}} veya daha yeni bir sürüm gerekir",
+    "updateNeedsApi": "Sürüm {{version}} bu Open Planner Studio sürümüyle çalışmaz",
+    "updateError": "Güncelleme başarısız oldu. Yüklü sürüm kullanılmaya devam eder.",
+    "installedVersion": "Yüklü: v{{version}}",
+    "updatesAvailable_one": "Bir güncelleme kullanılabilir",
+    "updatesAvailable_other": "{{count}} güncelleme kullanılabilir",
     "quarantined": "Karantina",
     "quarantineReason": "Neden: {{reason}}",
     "quarantineRemove": "Depolamadan kaldır",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "Open Planner Studio ≥ {{minVersion}} gerektirir (mevcut sürüm: {{appVersion}})",
     "missingPermission": "Uzantı \"{{extensionId}}\" için izin eksik: {{permission}}",
     "import": "İçe aktar",
-    "importSubtitle": "Yüklü uzantılar aracılığıyla proje verilerini içe aktarın.",
+    "importSubtitle": "Açık planlamayı bir dosyadan güncelleyin veya bir uzantı kullanarak veri içe aktarın.",
     "importEmpty": "İçe aktarma uzantısı yüklü değil. Uzantılar bölümünden ekleyin."
   },
   "wizard": {

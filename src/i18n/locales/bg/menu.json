@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "Инсталирай уроци",
     "helpDraft": "чернова",
     "helpCopyPrompt": "Копирай промпта",
+    "helpPromptCopied": "Копирано. Поставете подканата във вашия AI асистент.",
     "helpPromptCopyFailed": "Копирането не успя. Изберете текста по-долу и го копирайте сами."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "Инсталиране...",
     "installedBadge": "Инсталирано",
     "installError": "Инсталацията не бе успешна.",
+    "update": "Актуализирай",
+    "updating": "Актуализиране...",
+    "updateAvailable": "Версия {{version}} е налична",
+    "updateNeedsApp": "Версия {{version}} изисква Open Planner Studio {{minVersion}} или по-нова",
+    "updateNeedsApi": "Версия {{version}} не работи с тази версия на Open Planner Studio",
+    "updateError": "Актуализирането не бе успешно. Инсталираната версия остава в употреба.",
+    "installedVersion": "Инсталирана: v{{version}}",
+    "updatesAvailable_one": "{{count}} актуализация е налична",
+    "updatesAvailable_other": "{{count}} актуализации са налични",
     "quarantined": "Карантина",
     "quarantineReason": "Причина: {{reason}}",
     "quarantineRemove": "Изтрий от хранилището",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "Изисква Open Planner Studio ≥ {{minVersion}} (текуща версия: {{appVersion}})",
     "missingPermission": "Разширение „{{extensionId}}“ няма разрешение: {{permission}}",
     "import": "Импортирай",
-    "importSubtitle": "Импортирайте данни за проекта чрез инсталираните разширения.",
+    "importSubtitle": "Актуализирайте отворения график от файл или импортирайте данни чрез разширение.",
     "importEmpty": "Няма инсталирани разширения за импорт. Добавете такова от Разширения."
   },
   "wizard": {

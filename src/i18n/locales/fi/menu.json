@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "Asenna opetusohjelmat",
     "helpDraft": "luonnos",
     "helpCopyPrompt": "Kopioi kehote",
+    "helpPromptCopied": "Kopioitu. Liitä kehote tekoälyavustajan keskusteluun.",
     "helpPromptCopyFailed": "Kopiointi ei onnistunut. Valitse alla oleva teksti ja kopioi se itse."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "Asennetaan...",
     "installedBadge": "Asennettu",
     "installError": "Asennus epäonnistui.",
+    "update": "Päivitä",
+    "updating": "Päivitetään…",
+    "updateAvailable": "Versio {{version}} on saatavilla",
+    "updateNeedsApp": "Versiolle {{version}} vaaditaan Open Planner Studio {{minVersion}} tai uudempi",
+    "updateNeedsApi": "Versio {{version}} ei toimi tämän version Open Planner Studio kanssa.",
+    "updateError": "Päivitys epäonnistui. Asennettu versio jää käyttöön.",
+    "installedVersion": "Asennettu: v{{version}}",
+    "updatesAvailable_one": "{{count}} päivitys saatavilla",
+    "updatesAvailable_other": "{{count}} päivitystä saatavilla",
     "quarantined": "Karanteeni",
     "quarantineReason": "Syy: {{reason}}",
     "quarantineRemove": "Poista tallennustilasta",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "Vaatii Open Planner Studio ≥ {{minVersion}} (nykyinen versio: {{appVersion}})",
     "missingPermission": "Laajennukselta \"{{extensionId}}\" puuttuu lupa: {{permission}}",
     "import": "Tuo",
-    "importSubtitle": "Tuo projektitietoja asennettujen laajennusten kautta.",
+    "importSubtitle": "Päivitä avoin aikataulu tiedostosta tai tuo tietoja laajennuksen avulla.",
     "importEmpty": "Tuontilaajennuksia ei ole asennettu. Lisää niitä kohdasta Laajennukset."
   },
   "wizard": {

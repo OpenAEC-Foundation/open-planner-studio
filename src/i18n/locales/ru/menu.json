@@ -437,6 +437,7 @@
     "helpTutorialsInstall": "Установить обучающие материалы",
     "helpDraft": "черновик",
     "helpCopyPrompt": "Копировать промпт",
+    "helpPromptCopied": "Скопировано. Вставьте промпт в диалог с ИИ-помощником.",
     "helpPromptCopyFailed": "Не удалось скопировать. Выделите текст ниже и скопируйте его самостоятельно."
   },
   "export": {
@@ -498,6 +499,17 @@
     "installing": "Установка...",
     "installedBadge": "Установлено",
     "installError": "Установка не удалась.",
+    "update": "Обновить",
+    "updating": "Обновление...",
+    "updateAvailable": "Версия {{version}} доступна",
+    "updateNeedsApp": "Версия {{version}} требует Open Planner Studio {{minVersion}} или новее",
+    "updateNeedsApi": "Версия {{version}} не работает с этой версией Open Planner Studio",
+    "updateError": "Обновление не удалось. Установленная версия продолжает использоваться.",
+    "installedVersion": "Установлена: v{{version}}",
+    "updatesAvailable_one": "{{count}} обновление доступно",
+    "updatesAvailable_few": "{{count}} обновления доступны",
+    "updatesAvailable_many": "{{count}} обновлений доступно",
+    "updatesAvailable_other": "{{count}} обновления доступно",
     "quarantined": "Карантин",
     "quarantineReason": "Причина: {{reason}}",
     "quarantineRemove": "Удалить из хранилища",
@@ -507,7 +519,7 @@
     "minAppVersionRequired": "Требуется Open Planner Studio ≥ {{minVersion}} (текущая версия: {{appVersion}})",
     "missingPermission": "Расширению «{{extensionId}}» не хватает разрешения: {{permission}}",
     "import": "Импорт",
-    "importSubtitle": "Импортируйте данные проекта через установленные расширения.",
+    "importSubtitle": "Обновите открытый график из файла или импортируйте данные через расширение.",
     "importEmpty": "Расширения импорта не установлены. Добавьте их в разделе «Расширения»."
   },
   "wizard": {

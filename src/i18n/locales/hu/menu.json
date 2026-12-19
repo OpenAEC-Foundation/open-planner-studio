@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "Oktatóanyagok telepítése",
     "helpDraft": "vázlat",
     "helpCopyPrompt": "Prompt másolása",
+    "helpPromptCopied": "Másolva. Illessze be a promptot az AI-segítőtársába.",
     "helpPromptCopyFailed": "Nem sikerült a másolás. Jelölje ki lent a szöveget, és másolja ki maga."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "Telepítés...",
     "installedBadge": "Telepítve",
     "installError": "A telepítés nem sikerült.",
+    "update": "Frissítés",
+    "updating": "Frissítés…",
+    "updateAvailable": "A(z) {{version}} verzió elérhető",
+    "updateNeedsApp": "A(z) {{version}} verzióhoz az Open Planner Studio {{minVersion}} vagy újabb verziója szükséges",
+    "updateNeedsApi": "A(z) {{version}} verzió nem működik az Open Planner Studio ezen verziójával",
+    "updateError": "A frissítés nem sikerült. A telepített verzió marad használatban.",
+    "installedVersion": "Telepítve: v{{version}}",
+    "updatesAvailable_one": "{{count}} frissítés elérhető",
+    "updatesAvailable_other": "{{count}} frissítés elérhető",
     "quarantined": "Karantén",
     "quarantineReason": "Ok: {{reason}}",
     "quarantineRemove": "Törlés a tárolóból",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "Megköveteli az Open Planner Studio ≥ {{minVersion}} verziót (jelenlegi verzió: {{appVersion}})",
     "missingPermission": "A(z) „{{extensionId}}” bővítményből hiányzik a jogosultság: {{permission}}",
     "import": "Importálás",
-    "importSubtitle": "Importálja a projektadatokat a telepített bővítményeken keresztül.",
+    "importSubtitle": "Frissítse a megnyitott ütemezést egy fájlból, vagy importáljon adatokat bővítmény segítségével.",
     "importEmpty": "Nincs telepített importbővítmény. Adjon hozzá egyet a Bővítmények részben."
   },
   "wizard": {
