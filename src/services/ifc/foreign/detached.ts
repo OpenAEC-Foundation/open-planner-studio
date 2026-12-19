@@ -144,7 +144,8 @@ export function restorablePieces(detached: Detached | undefined, idOf: (seed: st
   };
   const references = pieceReferences(pieces.map(([id, piece]) => ({ id, bytes: piece.bytes })), unified);
   const { dropped } = applyForeignRule(references, gone);
-  return pieces.filter(([key]) => !dropped.has(key)).map(([key, piece]) => {
+  const deferred = unreferencedTaskProperties(all, targetsOf, dropped);
+  return pieces.filter(([key]) => !dropped.has(key) && !deferred.has(key)).map(([key, piece]) => {
     const targets = targetsOf.get(key)!;
     const lost = new Set([...targets].filter(([, t]) => !t || ('piece' in t && dropped.has(t.piece))).map(([ref]) => ref));
     const bytes = withoutMissing(piece.bytes, lost);
@@ -156,19 +157,42 @@ export function restorablePieces(detached: Detached | undefined, idOf: (seed: st
   });
 }
 
+function unreferencedTaskProperties(pieces: ReadonlyMap<number, DetachedPiece>,
+  targetsOf: ReadonlyMap<number, ReadonlyMap<number, PieceTarget | undefined>>, dropped: ReadonlySet<number>): Set<number> {
+  const deferred = new Set<number>();
+  for (const key of dropped) {
+    const piece = pieces.get(key)!;
+    if (!piece.objects.size) continue;
+    const rel = pieceLine(piece.bytes);
+    if (rel?.type !== DEFINES) continue;
+    const target = targetsOf.get(key)?.get(refOf(rel.args[5]));
+    if (!target || !('piece' in target) || deferred.has(target.piece)) continue;
+    const set = pieceLine(pieces.get(target.piece)!.bytes);
+    if (set?.type !== 'IFCPROPERTYSET' || PSET_OWNER_KIND_BY_NAME.get(stepText(set.args[2])) !== 'task') continue;
+    deferred.add(target.piece);
+    for (const m of refList(set.args[4])) if (pieces.has(m)) deferred.add(m);
+  }
+  if (!deferred.size) return deferred;
+  const needed = [...pieces.keys()].filter(key => !dropped.has(key) && !deferred.has(key));
+  while (needed.length) {
+    for (const t of targetsOf.get(needed.pop()!)!.values()) if (t && 'piece' in t && deferred.delete(t.piece)) needed.push(t.piece);
+  }
+  return deferred;
+}
+
 interface RestoredOutput {
   readonly inPlace: ReadonlyMap<number, Uint8Array>;
   readonly appended: readonly Uint8Array[];
   readonly entries: readonly RestoredForeignPiece[];
   readonly placed: ReadonlyMap<number, number>;
-  readonly partialPsets: ReadonlySet<number>;
+  readonly restoredPsets: ReadonlySet<number>;
 }
 
-export function partialPropertySets(pieces: readonly RestorablePiece[], accept: (component: AdoptedComponent) => boolean): Set<number> {
-  const result = new Set<number>();
+export function returningTaskSets(pieces: readonly RestorablePiece[], accept: (component: AdoptedComponent) => boolean) {
+  const accepted = new Set<number>(), pending = new Set<number>();
   const byKey = new Map(pieces.map(p => [p.key, p]));
   for (const piece of pieces) {
-    if (piece.complete) continue;
+    if (!piece.targets.size || (piece.complete && piece.adopted)) continue;
     const rel = pieceLine(piece.bytes);
     if (rel?.type !== DEFINES || refList(rel.args[4]).length !== 1) continue;
     const owner = piece.targets.get(refList(rel.args[4])[0]);
@@ -183,16 +207,19 @@ export function partialPropertySets(pieces: readonly RestorablePiece[], accept: 
     }
     const objects = new Map([[refList(rel.args[4])[0], owner.seed]]);
     if (accept(group.map(p => [p.key, { bytes: p.bytes, objects: p === piece ? objects : new Map() }]))) {
-      for (const p of group) result.add(p.key);
+      for (const p of group) {
+        accepted.add(p.key);
+        if (!piece.complete) pending.add(p.key);
+      }
     }
   }
-  return result;
+  return { accepted, pending };
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, k) => byte === b[k]);
 
 export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: (seed: string) => number | undefined,
-  nextId: () => number, source: SourceView, taken: (id: number) => boolean, partial: ReadonlySet<number>): RestoredOutput {
+  nextId: () => number, source: SourceView, taken: (id: number) => boolean, accepted: ReadonlySet<number>): RestoredOutput {
   const placed = new Map<number, number>();
   for (const piece of pieces) placed.set(piece.key, piece.at !== undefined && !(piece.adopted && taken(piece.at)) ? piece.at : nextId());
   const inPlace = new Map<number, Uint8Array>(), appended: Uint8Array[] = [], entries: RestoredForeignPiece[] = [];
@@ -214,7 +241,7 @@ export function renderedRestorations(pieces: readonly RestorablePiece[], outOf: 
       entries.push({ kind: 'teruggezet', id, newBytes: entity });
     }
   }
-  return { inPlace, appended, entries, placed, partialPsets: new Set([...partial].map(key => placed.get(key)!)) };
+  return { inPlace, appended, entries, placed, restoredPsets: new Set([...accepted].map(key => placed.get(key)!)) };
 }
 
 function pieceLine(bytes: Uint8Array): { type: string; args: string[] } | undefined {
@@ -432,7 +459,7 @@ export interface CarriedRelation extends DetachedRelation {
 interface DetachedAfterWrite {
   readonly previous: Detached | undefined;
   readonly adoptedSets?: ReadonlyMap<number, Uint8Array>;
-  readonly partialPsets?: ReadonlySet<number>;
+  readonly pendingSets: ReadonlySet<number>;
   readonly restorable: readonly RestorablePiece[];
   readonly placed: ReadonlyMap<number, number>;
   readonly changes: readonly ForeignChange[];
@@ -448,7 +475,7 @@ export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefi
   const restored = new Map<number, number>();
   for (const piece of input.restorable) {
     const at = input.placed.get(piece.key);
-    if (piece.complete && at !== undefined && !input.partialPsets?.has(at)) restored.set(piece.key, at);
+    if (piece.complete && at !== undefined && !input.pendingSets.has(piece.key)) restored.set(piece.key, at);
   }
   const known = new Set<number>();
   for (const [key, piece] of input.previous?.pieces ?? []) {

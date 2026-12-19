@@ -310,6 +310,24 @@ function valueWithHistory(source: StepIndex, chunk: number, history: string) {
   return entityValue(swapped, 0, swapped.length);
 }
 
+function restoredTaskOwners(source: StepIndex, index: StepIndex, restored: ReadonlyMap<number, Uint8Array>): Map<number, Set<string>> {
+  const owners = new Map<number, Set<string>>();
+  for (const rel of restored.keys()) {
+    if (source.type(rel) !== 'IFCRELDEFINESBYPROPERTIES') continue;
+    const out = index.chunkOf(source.id(rel)), set = source.refAt(rel, 5);
+    if (out < 0 || set < 0 || index.type(out) !== source.type(rel)) continue;
+    const target = index.refAt(out, 5);
+    if (target < 0 || index.id(target) !== source.id(set)) continue;
+    for (const task of index.refsAt(out, 4)) {
+      if (task < 0 || index.type(task) !== 'IFCTASK' || source.chunkOf(index.id(task)) >= 0) continue;
+      let ids = owners.get(set);
+      if (!ids) owners.set(set, ids = new Set());
+      ids.add(index.id(task));
+    }
+  }
+  return owners;
+}
+
 function bindings(index: StepIndex, memberId: string, returned: ReadonlyMap<string, Uint8Array> = new Map()): Map<string, number> {
   const result = new Map<string, number>(), member = index.chunkOf(memberId);
   if (member < 0) return result;
@@ -720,7 +738,7 @@ export function releasedPinnedSets(source: StepIndex, sourceClasses: Classificat
 
 export function validateMergeOutput(source: StepIndex, sourceClasses: Classification, sourceBytes: Uint8Array,
   bytes: Uint8Array, options: { full?: boolean; changes?: readonly ForeignChange[]; planning?: PlanningChange;
-    partialPsets?: ReadonlySet<number> } = {}): { index: StepIndex; classification: Classification; problems: string[];
+    restoredPsets?: ReadonlySet<number> } = {}): { index: StepIndex; classification: Classification; problems: string[];
   counting: 'verschil' | 'volledig' } {
   const index = scanForeignStep(bytes), classification = classify(index), problems: string[] = [];
   const { listed, restored, added, rewritten } = listedPieces(source, sourceClasses, sourceBytes, options.changes ?? [], problems);
@@ -741,7 +759,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     if (!entity || (original >= 0 && sourceClasses.classes[original] !== 1)) actualAll[actualCount++] = i;
     else if (added.has(index.id(i))) {
       const want = added.get(index.id(i))!;
-      if ((classification.classes[i] === 1 && !options.partialPsets?.has(Number(index.id(i))))
+      if ((classification.classes[i] === 1 && !options.restoredPsets?.has(Number(index.id(i))))
         || !equalBytes(want, bytes, index.entityStart(i), index.end(i))) {
         problems.push(`teruggezet stuk #${index.id(i)}: in de uitvoer niet met de bytes van de wijzigingslijst`);
       }
@@ -797,6 +815,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
       if (member >= 0 && !isOwnPsetMember(source, structure, source.name(set) ?? '', member)) members.add(member);
     }
   }
+  const returningOwners = restoredTaskOwners(source, index, restored);
   for (const member of members) {
     if (listed.get(member)?.kind === 'vervallen') continue;
     const id = source.id(member), expected = bindings(source, id, added), shown = bindings(index, id, added);
@@ -804,6 +823,7 @@ export function validateMergeOutput(source: StepIndex, sourceClasses: Classifica
     for (let k = source.inStart(member); k < source.inEnd(member); k++) {
       const parent = source.inSource(k);
       if (source.inArg(k) !== 4 || source.type(parent) !== 'IFCPROPERTYSET') continue;
+      for (const owner of returningOwners.get(parent) ?? []) add(expected, JSON.stringify([owner, source.name(parent)]));
       const leaving = new Set<number>();
       const released = releases.owner.get(Number(source.id(parent)));
       if (released !== undefined) leaving.add(released);
