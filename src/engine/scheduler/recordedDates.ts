@@ -3,7 +3,7 @@ import { rollupSummaryTasks } from './applyCpmResult';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import type { WorkCalendar } from '@/types/calendar';
 import { engineForTaskCalendar, type CPMResult, type CPMTaskResult } from './CPMSolver';
-import { deadlineWarningBound } from './deadlineBound';
+import { deadlineBound } from './deadlineBound';
 import { resolveCalendar } from './resolveCalendar';
 import { writeSummaryProgress, type SummaryProgress } from './summaryProgress';
 import { CalendarEngine } from './CalendarEngine';
@@ -228,7 +228,7 @@ export function cpmResultFromRecorded(
     if (rec.isCritical) criticalPath.push(task.id);
     if (task.deadline) {
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
-      const bound = deadlineWarningBound(task.deadline, eng);
+      const bound = deadlineBound(task.deadline, eng);
       const finish = parseInstant(rec.finish);
       if (bound && !isNaN(finish.getTime()) && finish > bound) missedDeadlineTaskIds.push(task.id);
     }

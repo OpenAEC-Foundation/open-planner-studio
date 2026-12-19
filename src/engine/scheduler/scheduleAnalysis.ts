@@ -7,7 +7,7 @@ import { formatInstant } from '@/utils/dateUtils';
 import { drivingPredecessorWalker } from './graphWalk';
 import { projectDurationOf } from './projectDuration';
 import { isElapsedTask, isZeroDurationMilestone } from './duration';
-import { deadlineWarningBound } from './deadlineBound';
+import { deadlineBound } from './deadlineBound';
 import { isHardPin } from './constraintValidation';
 import { isLeafTask } from '@/utils/taskHierarchy';
 import { explainP6CompletedDataDateWindowResolved } from '@/engine/scheduler/p6CompletedTargetWindow';
@@ -282,7 +282,8 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
         const cd = constraintInstant(cc, cal);
         if (!cd) continue;
         const moment = milestoneLateMoment(task, cc, cal);
-        const dW = moment ?? snapOnOrBefore(cal, cd);
+        const exactFinishLimit = (cc.type === 'FNLT' || cc.type === 'MFO') && cc.date?.includes('T') && cal.isWorkInstant(cd);
+        const dW = moment ?? (exactFinishLimit ? cd : snapOnOrBefore(cal, cd));
         const dS = moment ?? (!isElapsedTask(task) && !isZeroDurationMilestone(task)
           ? snapOnOrAfter(cal, cd)
           : dW);
@@ -292,7 +293,7 @@ export function computeScheduleResults(input: ScheduleAnalysisInput): CPMResult 
           if (!violatedConstraintTaskIds.includes(taskId)) violatedConstraintTaskIds.push(taskId);
         }
       }
-      const dlW = deadlineWarningBound(task.deadline, cal);
+      const dlW = deadlineBound(task.deadline, cal);
       if (dlW && early.ef > dlW) missedDeadlineTaskIds.push(taskId);
     }
 

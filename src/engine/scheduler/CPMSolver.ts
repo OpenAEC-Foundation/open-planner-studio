@@ -1598,24 +1598,39 @@ export class CPMSolver {
             predTask, oosSeq, c6LagEng, this.completedPredecessorRelationWindow(predTask, rawPredResult),
           );
           const predCal = this.relationEngineFor(predTask);
-          const relationFinishFloor = usesBoundedPlacement && !hardFinishPin
+          const requiredFinish = relSeq.type === 'FINISH_FINISH' && this.requiredFinishAtShiftOpening.has(predTask.id)
             ? forwardBoundedFinishFloor(this.relDeps, predResult, predTask, relSeq, task, predCal, cal)
+            : null;
+          const previousWorkFinish = requiredFinish && cal.prevWorkInstantOrNull(requiredFinish);
+          const exactFinishStart = requiredFinish && previousWorkFinish && previousWorkFinish < requiredFinish
+            && !isElapsedTask(task) && !isZeroDurationMilestone(task)
+            && (!usesBoundedPlacement || cal.isWorkInstant(cal.nextWorkInstant(requiredFinish)))
+            ? this.probeCalendarWalk(() => {
+                const start = this.startFromFinish(cal, previousWorkFinish, task, true);
+                const placement = this.addDurationChecked(cal, start, task);
+                return !placement.capped && placement.date.getTime() === previousWorkFinish.getTime() ? start : null;
+              })
+            : null;
+          const relationFinishFloor = usesBoundedPlacement && !hardFinishPin
+            ? requiredFinish ?? forwardBoundedFinishFloor(this.relDeps, predResult, predTask, relSeq, task, predCal, cal)
             : null;
           if (relationFinishFloor && (!boundedFinishFloor || relationFinishFloor > boundedFinishFloor)) {
             boundedFinishFloor = relationFinishFloor;
           }
-          const constraintDate = relationFinishFloor
+          const constraintDate = exactFinishStart ?? (relationFinishFloor
             ? this.boundedStartForFinishFloor(task, cal, networkStartFloor, relationFinishFloor) ?? networkStartFloor
             : this.relationBound(task, () => forwardConstraint(
               this.relDeps, predResult, predTask, relSeq, task, predCal, cal,
               this.p6ZeroDurationUsesFinishBoundary(task, cal),
-            ));
+            )));
           if (!constraintDate) continue;
-          if (!hardFinishPin && relSeq.type === 'FINISH_FINISH' && this.requiredFinishAtShiftOpening.has(predTask.id)) {
-            const at = relationFinishFloor
-              ?? forwardBoundedFinishFloor(this.relDeps, predResult, predTask, relSeq, task, predCal, cal);
-            if (at && cal.isWorkInstant(at) && (!ffShiftOpening || at > ffShiftOpening.at)) {
-              ffShiftOpening = { at, predecessorId: predTask.id };
+          if (exactFinishStart && requiredFinish) {
+            if (hardFinishPin && task.constraint?.type === 'MFO' && requiredFinish > hardFinishPin
+              && !this.hardPinRespectedByActual(task, cal)) {
+              this.registerHardPinViolation(task.id);
+            }
+            if (!hardFinishPin && (!ffShiftOpening || requiredFinish > ffShiftOpening.at)) {
+              ffShiftOpening = { at: requiredFinish, predecessorId: predTask.id };
             }
           }
           this.seqConstraint.set(seq.id, constraintDate);
@@ -1881,8 +1896,8 @@ export class CPMSolver {
       }
       const { date: earlyFinishRaw, capped } = this.addDurationChecked(cal, earlyStart, task);
       if (capped) this.recordCappedTask(task, cal);
-      const finishPinAfterIdleGap = !capped && task.constraint?.type === 'MFO'
-        && hardFinishPin && earlyFinishRaw < hardFinishPin && earlyFinishRaw > earlyStart
+      const finishPinAfterIdleGap = !capped && task.constraint?.type === 'MFO' && task.constraint.date?.includes('T')
+        && hardFinishPin && parseInstant(task.constraint.date).getTime() === hardFinishPin.getTime() && earlyFinishRaw < hardFinishPin && earlyFinishRaw > earlyStart
         && !isElapsedTask(task) && cal.isWorkInstant(hardFinishPin)
         && cal.prevWorkInstantOrNull(hardFinishPin)?.getTime() === earlyFinishRaw.getTime()
         ? hardFinishPin : null;
@@ -2341,7 +2356,9 @@ export class CPMSolver {
       this.options.schedulingOptions?.p6PreserveZeroDurationConstraintInstants === true
       && isZeroDurationMilestone(task) && eng.hasOwnWorkBlocks && c.date?.includes('T');
     const dW = preserveMilestoneInstant ? d : this.snapOnOrBefore(eng, d);
-    if (c.type === 'FNLT' || c.type === 'MFO') return dW;
+    if (c.type === 'FNLT' || c.type === 'MFO') {
+      return c.date?.includes('T') && eng.isWorkInstant(d) ? d : dW;
+    }
     if (c.type === 'SNLT' || c.type === 'MSO') {
       if (c.type === 'SNLT' && eng.hasBoundedWorkingTimes() && !isElapsedTask(task) && !isZeroDurationMilestone(task)) {
         return this.usesMeasuredBoundedPlacement(task, eng) ? null
