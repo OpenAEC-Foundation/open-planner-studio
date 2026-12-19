@@ -179,7 +179,8 @@ export function finishFinishRequirement(
     return { finish: keepRaw ? raw : deps.snapOnOrAfter(se, raw), raw };
   }
   const lagged = deps.shiftLagPred(lagEng, anchor, seq, predTask, 1);
-  const zeroLag = deps.isZeroWorkLag(seq, predTask, lagEng);
+  const zeroLag = deps.isZeroWorkLag(seq, predTask, lagEng)
+    || lagged.getTime() === deps.snapOnOrAfter(lagEng, anchor).getTime();
   const raw = zeroLag ? anchor : lagEng.prevWorkInstant(lagged);
   const isFinishMs = flags.succIsFinishMs || (isZeroDurationMilestone(successor) && !successor.milestoneKind);
   if (zeroLag && (isFinishMs || (flags.succIsStartMs && isDayTaskOnBands(deps, predTask)) || succElapsed)) {
