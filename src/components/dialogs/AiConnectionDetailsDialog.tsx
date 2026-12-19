@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { Dialog, DialogHeader } from '@/components/common/Dialog';
+import { Select } from '@/components/common/Select';
 import { getTools, TOOL_PREFIX } from '@/services/mcp/toolRegistry';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { AI_CONNECTION_HELP_ARTICLE_ID } from '@/state/helpArticles';
@@ -30,6 +31,7 @@ const CLIENTS = {
 };
 
 type Client = keyof typeof CLIENTS;
+const CLIENT_OPTIONS = Object.entries(CLIENTS).map(([value, label]) => ({ value, label }));
 
 const emptyPaths = { node: '', bundle: '', root: '' };
 
@@ -196,12 +198,16 @@ export function AiConnectionDetailsDialog({ port, token, onClose }: AiConnection
           <div className="pt-3 flex flex-col gap-4">
             <label className="flex flex-col gap-1">
               <span className="text-small leading-4 font-semibold text-text-primary">{t('ai.mcpClient')}</span>
-              <select className="input" value={client} onChange={event => {
-                setClient(event.target.value as Client);
-                setShowToken(false);
-              }}>
-                {Object.entries(CLIENTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
+              <Select
+                role="combobox"
+                aria-label={t('ai.mcpClient')}
+                value={client}
+                options={CLIENT_OPTIONS}
+                onChange={value => {
+                  setClient(value as Client);
+                  setShowToken(false);
+                }}
+              />
             </label>
             {local && section(
               local.target,
