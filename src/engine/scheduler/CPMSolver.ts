@@ -1168,7 +1168,8 @@ export class CPMSolver {
       if (!engine.isHourMode) {
         return emptyResult({ code: 'taskWithoutWorkHours', taskName: task.name });
       }
-      if (!engine.hasWorkingTime && !isElapsedTask(task) && !isZeroDurationMilestone(task)
+      if (!engine.hasWorkingTime && !isManuallyScheduled(task) && !isPinnedComplete(task.time)
+        && !isElapsedTask(task) && !isZeroDurationMilestone(task)
         && (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0) {
         const calendar = resolveCalendar(task.calendarId, this.registry, this.projectCal);
         return emptyResult({ code: 'calendarWithoutWorkTime', taskName: task.name, calendarName: calendar.name || calendar.id });

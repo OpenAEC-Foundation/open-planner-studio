@@ -46,6 +46,7 @@ import { OPS_APP_VERSION, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, type PsetOwnerK
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
+import { COMPUTED_DATE_FALLBACKS } from '../ifcTaskSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, ownedRelation, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
@@ -641,6 +642,25 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
     if (!gap) throw error;
     return prepareIfcWriteIn(input, source, probe, observe, options, gap);
   }
+}
+
+function changedSourceFields(input: WriteIFCInput, opened: WriteIFCInput | undefined, pristine: ImportResult): ReadonlySet<string> {
+  const edited = changedScopes(input, opened ?? pristine).keys;
+  if (!pristine.recordedFields) return edited;
+  let changed: Set<string> | undefined;
+  for (const task of input.tasks) {
+    const key = `task:${task.id}#time`;
+    if (!edited.has(key)) continue;
+    const present = pristine.recordedFields[task.id];
+    if (!present) continue;
+    for (const [field, fallback] of COMPUTED_DATE_FALLBACKS) {
+      if (!present.includes(field) && edited.has(`${key}.${fallback}`) && task.time[field] !== task.time[fallback]) {
+        changed ??= new Set(edited);
+        changed.add(`${key}.${field}`);
+      }
+    }
+  }
+  return changed ?? edited;
 }
 
 async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe: OpenMergePlanning | undefined,
@@ -1350,7 +1370,7 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   let newlyLiteral = new Set<string>();
   let form = sourceFormWhereUnchanged(input, source.opened, pristine);
   let pending: Parameters<typeof caseAt>[] = [];
-  const plannerChanged = changedScopes(input, (source.opened ?? pristine) as unknown as ImportResult).keys;
+  const plannerChanged = changedSourceFields(input, source.opened, pristine);
   let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged);
   for (let round = 0; ; round++) {
     const next = new Set([...newlyLiteral, ...built.literalCalendarIds.filter(id => !literal0.has(domainIds.get(id) ?? id))]);
