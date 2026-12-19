@@ -740,7 +740,12 @@ eq(Math.round(barLayout(32, { resourceAccent: true, baselines: true }).barHeight
 }
 
 {
-  const sat = (() => { let d = m0; while (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6) d = addDays(d, 1); return d; })();
+  const holiday = (d: string) => S().calendar.holidays.some(h => h.startDate.slice(0, 10) <= d && d <= h.endDate.slice(0, 10));
+  const sat = (() => {
+    let d = m0;
+    while (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6 || holiday(addDays(d, -1))) d = addDays(d, 1);
+    return d;
+  })();
   const sun = addDays(sat, 1);
   const fri = addDays(sat, -1);
   const msOv = (iso: string): BaselineOverlay => new Map([[ms.id, { start: iso, finish: iso, isMilestone: true }]]);
