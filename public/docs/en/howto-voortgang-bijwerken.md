@@ -84,7 +84,7 @@ Every change to progress or the status date makes the schedule out of date: the 
 
 **A phase.** A phase has no progress of its own. In the panel it says *Derived from the subtasks: change progress there. The summary task follows after calculating (F5).* In the table the cell reports *The progress of a summary task is derived from its subtasks and cannot be changed here.*
 
-**Moving the status date later.** The remaining work of running tasks starts on the new status date, and work that has not started yet cannot lie before that date. So move it only together with an update of the progress. If you set a status date without also entering progress, all work that has not started yet moves to that date (except in the Microsoft Project profile).
+**Moving the status date later.** The remaining work of running tasks starts on the new status date. Move it together with a progress update. Unstarted work normally moves to the new status date, except in the Microsoft Project profile. The status date does not override a valid mandatory start or finish, even if that date is earlier.
 
 **A mistake.** Every progress change is one step for Ctrl+Z.
 
