@@ -64,7 +64,7 @@ import {
 } from './dayMeasureIo';
 import {
   IFC_TASKTIME_SLOTS, ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, TASK_SLOT, TASKTIME_SLOT, IFC_TASK_STATUS_RUNNING, taskSlots,
-  type RecordedFieldKey, type TaskTimeReadHelpers,
+  COMPUTED_DATE_FALLBACKS, type RecordedFieldKey, type TaskTimeReadHelpers,
 } from './ifcTaskSlots';
 import { normalizeImportedProgress, reconstructResourceIds } from '@/services/importNormalize';
 import { reconcileP6SuspendResume } from '@/utils/p6SuspendResume';
@@ -1967,11 +1967,10 @@ function fillEmptyComputedDateSlots(
 ): void {
   for (const t of tasks) {
     if (!taskTimeEntities.has(t.id)) continue;
-    const present = new Set(recordedFields[t.id] ?? []);
-    if (!present.has('earlyStart')) t.time.earlyStart = t.time.scheduleStart;
-    if (!present.has('earlyFinish')) t.time.earlyFinish = t.time.scheduleFinish;
-    if (!present.has('lateStart')) t.time.lateStart = t.time.scheduleStart;
-    if (!present.has('lateFinish')) t.time.lateFinish = t.time.scheduleFinish;
+    const present = recordedFields[t.id] ?? [];
+    for (const [field, fallback] of COMPUTED_DATE_FALLBACKS) {
+      if (!present.includes(field)) t.time[field] = t.time[fallback];
+    }
   }
 }
 

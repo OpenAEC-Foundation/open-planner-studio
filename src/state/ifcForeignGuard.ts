@@ -12,8 +12,8 @@ import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark
 import type { OwnBomVersion } from '@/services/ifc/foreign/targetForeignScan';
 import { ifcxTargetRefusal, isForeignSourceTarget, sameEntry, sameLocalFile, samePath, targetRefusal, type IfcxClassify, type TargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
-import { missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
-import type { FileRef, PickedSaveTarget } from '@/services/fileAccess/fileAccessTypes';
+import { compareWithProtectedPaths, missingTarget, type FileIdentityFs } from '@/services/fileAccess/fileIdentity';
+import type { FileRef, PickedSaveTarget, RefuseBeforePlace } from '@/services/fileAccess/fileAccessTypes';
 import { ByteWriteError } from '@/services/fileAccess/byteWrite';
 import type { DocumentPayload } from './documentContract';
 import { refusalNotice } from './refusalNotice';
@@ -441,15 +441,30 @@ export async function refusedWriteTarget(
 export type WriteTargetRefusal = 'open-source' | 'open-document' | 'building-model' | 'foreign-content' | 'unreadable-target'
   | 'source-not-secured';
 
-function modelRefs(s: WriteTargetState): FileRef[] {
-  return s.getOpenDocumentPayloads().flatMap(({ payload }) => ifcxModelSession(payload.ifcxReferences)?.ref ?? []);
+function modelRefs(s: WriteTargetState) {
+  return s.getOpenDocumentPayloads().map(({ payload }) => {
+    const model = ifcxModelSession(payload.ifcxReferences);
+    return model?.ref?.kind === 'path' ? { ...model.ref, opened: model.opened } : model?.ref;
+  }).filter(ref => ref != null);
+}
+
+export function protectIfcxModels(
+  get: () => WriteTargetState, refuse?: RefuseBeforePlace | null, onProtectedTarget?: () => void,
+): RefuseBeforePlace {
+  return Object.assign(() => refuse?.() ?? false, {
+    ready: refuse?.ready,
+    onProtectedTarget,
+    protectedPaths: () => modelRefs(get()).filter(ref => ref.kind === 'path'),
+  });
 }
 
 export function isIfcxModelPath(s: WriteTargetState, path: string): boolean {
   return modelRefs(s).some(ref => ref.kind === 'path' && samePath(ref.path, path));
 }
 
-async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityFs: WriteTargetDeps['identityFs']): Promise<boolean> {
+async function isIfcxModelTarget(
+  s: WriteTargetState, target: FileRef, { identityFs, writesIfcx }: Pick<WriteTargetDeps, 'identityFs' | 'writesIfcx'>,
+): Promise<boolean> {
   const refs = modelRefs(s);
   if (target.kind === 'site') return refs.some(ref => ref.kind === 'site' && ref.id === target.id);
   if (target.kind === 'handle') {
@@ -458,12 +473,15 @@ async function isIfcxModelTarget(s: WriteTargetState, target: FileRef, identityF
     }
     return false;
   }
-  const paths = refs.flatMap(ref => ref.kind === 'path' ? [ref.path] : []);
+  const paths = refs.filter(ref => ref.kind === 'path');
   if (!paths.length) return false;
-  if (paths.some(path => samePath(path, target.path))) return true;
+  if (paths.some(ref => samePath(ref.path, target.path))) return true;
   const fs = await identityFs();
-  for (const path of paths) if (await sameLocalFile(target.path, path, { identityFs: fs })) return true;
-  return false;
+  if (!fs) return !writesIfcx;
+  try {
+    const match = await compareWithProtectedPaths(fs, await fs.stat(target.path), paths);
+    return match === 'same' || (match === 'unknown' && !writesIfcx);
+  } catch (error) { return !missingTarget(error) && !writesIfcx; }
 }
 type OwnTargetVersion = { readonly documentId: string; readonly baseVersion?: string | null; readonly source: IfcSource };
 
@@ -500,7 +518,7 @@ async function identityRefusal(
   s: WriteTargetState, sources: Pick<WriteTargetState, 'getOpenDocumentPayloads'>, target: FileRef, deps: IdentityDeps,
   ownVersion?: OwnTargetVersion,
 ): Promise<WriteTargetRefusal | null | 'check-content'> {
-  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps.identityFs)) return 'open-source';
+  if (!(deps.emptiedByPicker && target.kind === 'handle') && await isIfcxModelTarget(s, target, deps)) return 'open-source';
   if (!deps.writesIfcx && target.kind !== 'handle' && await isOpenIfcxFile(s, target, deps.identityFs)) return 'open-document';
   const own = ownVersion && s.getOpenDocumentPayloads().find(d => d.id === ownVersion.documentId)?.payload;
   const ownSource = !!own && own.ifcSource === ownVersion.source && hasForeignContent(own.ifcSource)

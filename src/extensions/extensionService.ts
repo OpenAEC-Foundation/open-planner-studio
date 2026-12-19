@@ -2,7 +2,7 @@ import { errorText } from '@/utils/errors';
 import type { ExtensionManifest, CatalogEntry } from './types';
 import { manifestFromJavaScript, parseCatalog, parseExtensionManifest } from './validation';
 import {
-  disableExtension,
+  disableDuringChange,
   getActivePlugins,
   cancelPendingEnable,
   indexedDbExtensionStorage,
@@ -11,7 +11,9 @@ import {
   withExtensionChange,
   type ExtensionStorage,
 } from './extensionLoader';
-import { addedPermissions, appMeetsMinVersion, compareVersions } from './extensionVersions';
+import { getGuideView } from './guideRuntime';
+import { isCatalogInstallation } from './legacyCatalog';
+import { addedPermissions, appMeetsMinVersion, catalogUpdateFor, compareVersions } from './extensionVersions';
 import { checkApiCompatibility } from './apiVersion';
 import { useAppStore } from '@/state/appStore';
 import { appLog } from '@/services/debug/appLog';
@@ -24,8 +26,8 @@ import i18next from 'i18next';
 export { parseZipEntries };
 export type { ZipEntry };
 
-const CATALOG_URL =
-  'https://raw.githubusercontent.com/OpenAEC-Foundation/open-planner-studio-extensions/main/catalog.json';
+const CATALOG_ROOT = 'https://raw.githubusercontent.com/OpenAEC-Foundation/open-planner-studio-extensions/main/';
+const CATALOG_URL = `${CATALOG_ROOT}catalog.json`;
 const CATALOG_CACHE_MS = 30 * 60 * 1000;
 
 export const CATALOG_FETCH_TIMEOUT_MS = 20_000;
@@ -88,6 +90,9 @@ export interface InstallOptions {
   verification?: ConsentVerification;
   assumeConsent?: boolean;
   update?: boolean;
+  readonly automatic?: boolean;
+  manualUpdateRequested?: boolean;
+  officialCatalog?: boolean;
 }
 
 export function buildConsentRequest(
@@ -147,15 +152,72 @@ async function gateConsent(
   return granted;
 }
 
-const catalogInstallsInFlight = new Set<string>();
+function officialEntry(entry: CatalogEntry): boolean {
+  return entry.repository === 'https://github.com/OpenAEC-Foundation/open-planner-studio-extensions'
+    && entry.downloadUrl.startsWith(`${CATALOG_ROOT}extensions/`);
+}
+
+export async function updateInstalledExtensions(storage: ExtensionStorage = indexedDbExtensionStorage): Promise<void> {
+  const installed = useAppStore.getState().installedExtensions;
+  if (!Object.keys(installed).length) return;
+  await fetchCatalog();
+  const { catalogError, catalogEntries } = useAppStore.getState();
+  if (catalogError) return;
+  for (const entry of catalogEntries) {
+    const ext = installed[entry.id];
+    if (!ext || !entry.sha256 || !officialEntry(entry)) continue;
+    if (catalogUpdateFor(ext.manifest.version, entry).kind !== 'available') continue;
+    try {
+      const current = await readStoredExtension(entry.id, storage);
+      if (!current || !await isCatalogInstallation(current, sha256Hex)) continue;
+      if (getGuideView()?.extensionId === entry.id) continue;
+      await installFromCatalog(entry, 'automatic', storage);
+    } catch (error) {
+      appLog.emit('warn', 'Extensies', errorText(error));
+    }
+  }
+}
+
+const catalogInstallsInFlight = new Map<string, {
+  options: InstallOptions;
+  version: string;
+  sha256?: string;
+  result: Promise<InstallOutcome>;
+}>();
 
 export async function installFromCatalog(
   entry: CatalogEntry,
-  intent: 'install' | 'update' = 'install',
+  intent: 'install' | 'update' | 'automatic' = 'install',
   storage: ExtensionStorage = indexedDbExtensionStorage,
 ): Promise<InstallOutcome> {
-  if (catalogInstallsInFlight.has(entry.id)) return 'failed';
-  catalogInstallsInFlight.add(entry.id);
+  const pending = catalogInstallsInFlight.get(entry.id);
+  if (pending) {
+    if (pending.options.automatic && intent === 'update' && pending.version === entry.version && pending.sha256 === entry.sha256) {
+      pending.options.manualUpdateRequested = true;
+      return pending.result;
+    }
+    return 'failed';
+  }
+  const options: InstallOptions = {
+    source: 'catalog',
+    update: intent !== 'install',
+    automatic: intent === 'automatic',
+    officialCatalog: officialEntry(entry),
+  };
+  const result = downloadAndInstall(entry, options, storage);
+  catalogInstallsInFlight.set(entry.id, { options, version: entry.version, sha256: entry.sha256, result });
+  try {
+    return await result;
+  } finally {
+    catalogInstallsInFlight.delete(entry.id);
+  }
+}
+
+async function downloadAndInstall(
+  entry: CatalogEntry,
+  options: InstallOptions,
+  storage: ExtensionStorage,
+): Promise<InstallOutcome> {
   try {
     const bytes = await fetchWithIdleTimeout(entry.downloadUrl, {}, EXTENSION_DOWNLOAD_IDLE_TIMEOUT_MS, async (res, progress) => {
       if (!res.ok) throw new Error(`Download mislukt: HTTP ${res.status}`);
@@ -169,22 +231,17 @@ export async function installFromCatalog(
         `Catalogusentry "${entry.id}" heeft geen sha256; de download is niet geverifieerd.`);
     }
 
+    options.verification = oordeel.unverified ? 'unverified' : 'checksum';
     return await installFromZipBlob(
       new Blob([bytes as unknown as BlobPart]),
       { id: entry.id, version: entry.version },
-      {
-        source: 'catalog',
-        verification: oordeel.unverified ? 'unverified' : 'checksum',
-        update: intent === 'update',
-      },
+      options,
       storage,
     );
   } catch (err) {
     console.error('[Extensies] Installeren vanuit catalogus mislukt:', err);
     appLog.emit('error', 'Extensies', networkErrorMessage(err, String(err)));
     return 'failed';
-  } finally {
-    catalogInstallsInFlight.delete(entry.id);
   }
 }
 
@@ -341,15 +398,26 @@ export async function installFromZipBlob(
     if (opts.update) assertUpdatable(manifest, previous);
     else if (opts.source === 'catalog' && previous) return 'failed';
 
+    if (opts.automatic) {
+      if (!opts.officialCatalog || opts.verification !== 'checksum' || !previous) return 'failed';
+      if (!await isCatalogInstallation(previous, sha256Hex)) return 'failed';
+      if (!opts.manualUpdateRequested && (useAppStore.getState().ui.pendingExtensionConsent || getGuideView()?.extensionId === manifest.id)) return 'declined';
+    }
     if (!await gateConsent(manifest, manifest.id, opts, previous?.manifest ?? null)) return 'declined';
 
     const replaced = await replaceStoredExtension({
       id: manifest.id,
+      catalogInstalled: opts.source === 'catalog' && opts.officialCatalog === true,
       manifest,
       mainCode,
       enabled: true,
       ...(hasAssets ? { assets } : {}),
-    }, { previous, keepPreviousOnLoadFailure: opts.update === true }, storage);
+    }, {
+      previous,
+      keepPreviousOnLoadFailure: opts.update === true,
+      automatic: opts.automatic,
+      get manualUpdateRequested() { return opts.manualUpdateRequested; },
+    }, storage);
 
     return replaced ? 'installed' : 'failed';
   } catch (err) {
@@ -384,7 +452,7 @@ export async function removeExtension(
 
 async function removePackage(id: string, storage: ExtensionStorage): Promise<void> {
   if (getActivePlugins().has(id)) {
-    await disableExtension(id, storage);
+    await disableDuringChange(id, storage);
   }
   cancelPendingEnable(id);
 

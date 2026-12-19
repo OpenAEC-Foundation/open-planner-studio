@@ -23,6 +23,7 @@ import { prepareLoadedPayload } from '@/state/documentActivation';
 import { readRecoveryDocument, rewritesSnapshot } from '@/state/readRecoveryDocument';
 import { recoverySourceDocument } from '@/state/recoverySourceDocument';
 import { openInStore } from './ifcAppRoute';
+import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { openAt, saveAs as saveFileAs } from './recoveryIdentityFixture';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
@@ -401,7 +402,7 @@ async function assertPlanningApart(store: Store, name: string, records: string) 
   return reopened.store;
 }
 
-const bonsai = readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8');
+const bonsai = withBonsaiWorkWeek(readFileSync('tests/fixtures/ifc-foreign/bonsai-4d.ifc', 'utf8'));
 const duplicate = readFileSync('tests/fixtures/ifc-foreign/dubbele-globalids.ifc', 'utf8');
 const atStart = (text: string, ...records: string[]) => text.replace('DATA;\n', `DATA;\n${records.join('\n')}\n`);
 const atEnd = (text: string, ...records: string[]) => text.replace(/\nENDSEC;\s*END-ISO-10303-21;/, `\n${records.join('\n')}\nENDSEC;\nEND-ISO-10303-21;`);
@@ -531,7 +532,7 @@ await check('twee taken met dezelfde GlobalId, één in STEP-escape: na het wiss
 await check('na een geslaagde opslag noemt een latere weigering nog de records van het conflict (bevinding 3)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ops-herstelrecords-'));
   try {
-    const store = await openAt(encode(duplicate), join(dir, 'tweeling.ifc'));
+    const store = await openAt(encode(withBonsaiWorkWeek(duplicate)), join(dir, 'tweeling.ifc'));
     store.getState().setUI({ foreignChangesQuestion: false });
     editTask(store, 'Stucwerk');
     const saved = new TextDecoder().decode(await saveFileAs(store, join(dir, 'tweeling-opgeslagen.ifc')));

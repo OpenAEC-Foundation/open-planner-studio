@@ -53,7 +53,9 @@ export function readForeignIfcxPlanning(input: string | Uint8Array): ForeignIfcx
   const headerId = header.id as string | undefined;
   project.id = workplan ? ids.add('workplan', workplan.path, ops?.projectId as string | undefined)
     : headerId ? uuidOfSourcePath(headerId) : generateId('proj');
-  const schedule = of(ATTRIBUTE.schedule).find(node => node.attributes.get(ATTRIBUTE.schedule)?.workplan === workplan?.path);
+  const schedules = of(ATTRIBUTE.schedule);
+  const schedule = schedules.find(node => node.attributes.get(ATTRIBUTE.schedule)?.workplan === workplan?.path);
+  leftBehind.schedules = schedules.filter(node => node !== schedule).map(node => node.path);
   if (schedule) ids.add('schedule', schedule.path, project.id);
 
   const calendarNodes = of(ATTRIBUTE.calendar);

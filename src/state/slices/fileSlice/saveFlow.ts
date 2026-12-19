@@ -16,7 +16,7 @@ import {
   IFC_FOREIGN_NEW_TARGET_ONLY_NOTICE, IFC_FOREIGN_REPLACE_BLOCKED_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE,
   IFC_FOREIGN_TARGET_GONE_NOTICE, IFC_FOREIGN_TARGET_OPEN_IN_TAB_NOTICE, IFC_FOREIGN_TARGET_SAVE_NOTICE,
   IFC_FOREIGN_SOURCE_NOT_SECURED_NOTICE, sourceReferencesSecured, IFC_UNREADABLE_TARGET_SAVE_NOTICE,
-  downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, refusedTargetIdentity, refusedWriteTarget,
+  downloadCopyNotice, ifcFullWriteBlocked, ifcWriteBlockedNotice, isIfcxModelPath, newTargetWriteNotice, protectIfcxModels, refusedTargetIdentity, refusedWriteTarget,
 } from '../../ifcForeignGuard';
 import { askPlanOnly, type PlanOnlyConfirmation } from '@/services/ifc/planOnlyQuestion';
 import { hasBuildingModel, hasForeignContent, type PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -89,7 +89,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
   const {
     runtime, set, get,
     refuseForeignDocumentWrite, writerData, ifcxCopies, SAVE_CHANGED_NOTICE, snapshotContent,
-    pushRecent, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
+    pushRecent, pickerEmptied, afterPickerWrite, noticeIfDownloaded, onOwnFile, saveSourceForDocument, siteQuestionOpen, documentFileName,
     placePicked, writeBytes,
   } = shared;
   
@@ -200,6 +200,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       leaveContentToKnownTarget?: boolean; ownKnown?: TargetFingerprint | null; format?: DocumentFileFormat; securesSources?: boolean | 'start';
     } = {},
   ): SaveTargetCheck => async (target, emptiedByPicker = false) => {
+    if (emptiedByPicker) await pickerEmptied(target);
     if (write && refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) return true;
     const ownLocal = ownTarget && target.kind !== 'site' && hasForeignContent(snapshot.ifcSource);
     if (ownLocal && movedOwnTarget(snapshot, target)) return true;
@@ -255,7 +256,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         openDocumentsExcept: snapshot.activeDocumentId, missingSourceSaveAs, format: picked?.format,
       }),
       refuseDownload: () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs),
-      refuseBeforePlace: isTauri() ? () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs) : null,
+      refuseBeforePlace: isTauri() ? protectIfcxModels(get, () => refuseChangedDocumentWrite(snapshot, write, missingSourceSaveAs)) : null,
     };
     // De merge: alleen een nieuwe naam. De gewone writer overschrijft een bestaand bestand zoals altijd, atomair
     // (`saveDataDialog`, #804 stap 6: met de bytes van de worker).
@@ -281,11 +282,17 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
       return copy;
     }
     if (write.prepared) return saveNewBytesDialog(name, write.prepared.bytes, filters, options);
-    if (!isTauri() && snapshot.fileFormat === 'ifcx') return saveNewBytesDialog(name, writeBytes(write), filters, options);
-    const outcome = await saveDataDialog(name, writerData(write), filters, options);
-    if (outcome?.ref?.kind === 'handle' && !nameFitsFormat(outcome.name, attemptFormat(snapshot))) {
-      get().notify({ severity: 'info', messageKey: 'ifcx.nameMismatchWritten', params: { file: outcome.name }, sticky: true });
+    if (!isTauri() && snapshot.fileFormat === 'ifcx') {
+      const copy = await saveNewBytesDialog(name, writeBytes(write), filters, options);
+      if (copy?.viaDownload && snapshot.fileHandle) {
+        get().notify({ severity: 'info', messageKey: 'ifcx.downloadCopy',
+          params: { file: copy.name, original: snapshot.fileHandle.name }, durationMs: 15_000 });
+        return null;
+      }
+      return copy;
     }
+    const outcome = await saveDataDialog(name, writerData(write), filters, options);
+    afterPickerWrite(outcome, attemptFormat(snapshot));
     return outcome;
   };
 
@@ -805,7 +812,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
             try {
               const saved = write.prepared
                 ? await saveNewBytesToRef(ref, write.prepared.bytes, refuse)
-                : await saveToRef(ref, bomData ?? writerData(write), refuse, ref.kind === 'handle', placed);
+                : await saveToRef(ref, bomData ?? writerData(write), protectIfcxModels(get, refuse), ref.kind === 'handle', placed);
               return { saved, placed, refused: last.refused, unsettled };
             } catch (error) {
               if (pending) await pending;
@@ -873,10 +880,13 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
         ? commitSavedDocument(snapshotContent(state), state)
         : commitSavedDocument(snapshotContent(state), state, localDestination(outcome, format), write.prepared, false, fingerprint);
       if (!sameDocumentContent(get(), snapshotContent(state))) return false;
-      await pushRecent(outcome.ref, outcome.name);
+      await pushRecent(outcome.ref, outcome.name, format);
       if (!isTauri() && !activeVariant(state) && (!handleWriteFailed || outcome.viaDownload)) {
-        const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
-        if (notice) get().notify(notice);
+        if (format === 'ifcx') noticeIfDownloaded(outcome);
+        else {
+          const notice = browserSaveNotice({ hadFile, existingName: state.filePath ? basename(state.filePath) : null, outcome });
+          if (notice) get().notify(notice);
+        }
       }
       return saved;
     } catch (err) {
@@ -978,7 +988,7 @@ export function createFileSaveFlow(shared: FileSliceShared): FileSaveFlow {
           attempt.missingSourceSaveAs, fingerprint);
       }
       if (!sameDocumentContent(get(), snapshotContent(state))) return;
-      await pushRecent(outcome.ref, outcome.name);
+      await pushRecent(outcome.ref, outcome.name, attempt.format);
       if (!activeVariant(state)) noticeIfDownloaded(outcome);
     } catch (err) {
       if (siteName !== null) {

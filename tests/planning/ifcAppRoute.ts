@@ -67,7 +67,7 @@ export async function storeWith(d: WriteIFCInput) {
   const { store } = createAppStoreContext();
   store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const parsed = {
-    ...structuredClone(d), timeModel: MINUTE_MODEL_TIME_MODEL,
+    ...structuredClone(d), timeModel: d.minuteModelPending ? undefined : MINUTE_MODEL_TIME_MODEL,
     resourceCalendars: (d.resourceCalendars ?? []).filter(c => c.id !== d.project.calendarId).map(c => structuredClone(c)),
   } as ImportResult;
   store.getState().openAsDocument(parsed, { name: 'getoond.ifc', ref: null });

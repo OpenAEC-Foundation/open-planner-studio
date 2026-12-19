@@ -4,7 +4,7 @@ import type { IfcReadWithXerOptions } from '@/services/ifc/ifcReadWithXer';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { ImportLabels, ImportResult, OpenedImport } from '@/services/importTypes';
 import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
-import { basename, extensionOf, isIfcxName } from '@/utils/filePath';
+import { extensionOf } from '@/utils/filePath';
 import { openStarted } from '@/services/fileAccess/fileStamps';
 import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 
@@ -173,16 +173,13 @@ const READ_FORMATS: ReadFormat[] = [
 
 export function readFormatForFile(name: string): ReadFormat {
   const ext = extensionOf(name);
-  return READ_FORMATS.find((f) => f.extensions.includes(ext) && (f !== IFCX_FORMAT || isIfcxName(name))) ?? IFC_FORMAT;
+  return READ_FORMATS.find(f => f.extensions.includes(ext)) ?? IFC_FORMAT;
 }
 
 export const IFCX_FILE_FILTERS: readonly FileFilter[] = [{ name: IFCX_FORMAT.filterName, extensions: IFCX_FORMAT.extensions }];
 
 export function isReadableFileName(name: string): boolean {
-  const base = basename(name);
-  const dot = base.lastIndexOf('.');
-  if (dot < 0) return false;
-  const ext = base.slice(dot + 1).toLowerCase();
+  const ext = extensionOf(name);
   return READ_FORMATS.some((f) => f.extensions.includes(ext));
 }
 
@@ -249,6 +246,7 @@ export function importErrorMessageKey(
   | 'ifcx.open.unsupportedVersion'
   | 'ifcx.open.invalid'
   | 'ifcx.open.notIfcx'
+  | 'ifcx.open.step'
   | 'notifications.openFailed'
   | 'notifications.xmlUnknownSchedule'
   | 'notifications.mppEncrypted'
@@ -275,6 +273,7 @@ export function importErrorMessageKey(
     if (typed.code === 'version') return 'ifcx.open.unsupportedVersion';
     if (typed.code === 'newer-profile') return 'ifcx.open.newer';
     if (typed.code === 'not-ifcx') return 'ifcx.open.notIfcx';
+    if (typed.code === 'step') return 'ifcx.open.step';
     return 'ifcx.open.invalid';
   }
   if (typed?.code === 'IFC_FOREIGN_OPEN_REFUSED') return typed.fallback?.kind === 'schema'

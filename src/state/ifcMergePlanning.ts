@@ -8,8 +8,13 @@ import { MINUTE_MODEL_TIME_MODEL } from './migrations/minuteModel';
 export function openMergePlanning(input: WriteIFCInput, side: 'uitvoer' | 'domein'): WriteIFCInput {
   const parsed = structuredClone(input) as ImportResult;
   if (side === 'domein') {
-    parsed.timeModel = MINUTE_MODEL_TIME_MODEL;
+    parsed.timeModel = input.minuteModelPending ? undefined : MINUTE_MODEL_TIME_MODEL;
     parsed.resourceCalendars = parsed.resourceCalendars?.filter(c => c.id !== parsed.project.calendarId);
+    for (const { time } of parsed.tasks) {
+      delete time.interferingFloat;
+      delete time.isNearCritical;
+      delete time.floatPath;
+    }
     if (input.recordedSourceFormat) {
       parsed.recordedTimesOrigin = 'ifc-own';
       parsed.recordedFields = recordedFieldsWritten(input);

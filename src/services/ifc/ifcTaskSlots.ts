@@ -156,6 +156,11 @@ void _assertAlleRekenslots;
 
 export const RECORDED_INPUT_SLOT_KEYS = ['scheduleStart', 'scheduleFinish'] as const satisfies readonly (keyof TaskTimeInput)[];
 
+export const COMPUTED_DATE_FALLBACKS = [
+  ['earlyStart', 'scheduleStart'], ['earlyFinish', 'scheduleFinish'],
+  ['lateStart', 'scheduleStart'], ['lateFinish', 'scheduleFinish'],
+] as const;
+
 type RecordedInputSlotKey = typeof RECORDED_INPUT_SLOT_KEYS[number];
 
 export const RECORDED_SPAN_SLOT_KEYS = ['scheduleDuration'] as const satisfies readonly (keyof TaskTimeInput)[];
