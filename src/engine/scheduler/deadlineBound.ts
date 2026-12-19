@@ -2,7 +2,7 @@ import type { CalendarEngine } from './CalendarEngine';
 import {  parseDate, parseInstant, utcDayStart, MS_PER_DAY , MS_PER_MIN } from '@/utils/dateUtils';
 
 
-export function deadlineBound(deadline: string | undefined, eng: CalendarEngine): Date | null {
+export function deadlineBound(deadline: string | undefined, eng: CalendarEngine, preserveShiftOpening = false): Date | null {
   if (!deadline) return null;
   if (!eng.isHourMode) {
     const dl = parseDate(deadline);
@@ -10,7 +10,7 @@ export function deadlineBound(deadline: string | undefined, eng: CalendarEngine)
   }
   if (deadline.includes('T')) {
     const at = parseInstant(deadline);
-    return isNaN(at.getTime()) ? null : eng.isWorkInstant(at) ? at : eng.prevWorkInstant(at);
+    return isNaN(at.getTime()) ? null : preserveShiftOpening && eng.isWorkInstant(at) ? at : eng.prevWorkInstant(at);
   }
   const day = parseDate(deadline);
   if (isNaN(day.getTime())) return null;

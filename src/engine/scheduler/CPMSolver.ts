@@ -1325,6 +1325,7 @@ export class CPMSolver {
       dataDate: this.dataDate,
       truncatedLeadIds: this.truncatedLeadIds,
       hardPinViolatedIds: this.hardPinViolatedIds,
+      exactFinishLimits: this.requiredFinishAtShiftOpening,
       hammockNoFinishDriverIds: this.hammockNoFinishDriverIds,
       projectEngine: this.projectEngine,
       calendarFor: (t) => this.calendarFor(t),
@@ -2357,7 +2358,7 @@ export class CPMSolver {
       && isZeroDurationMilestone(task) && eng.hasOwnWorkBlocks && c.date?.includes('T');
     const dW = preserveMilestoneInstant ? d : this.snapOnOrBefore(eng, d);
     if (c.type === 'FNLT' || c.type === 'MFO') {
-      return c.date?.includes('T') && eng.isWorkInstant(d) ? d : dW;
+      return this.requiredFinishAtShiftOpening.has(task.id) && c.date?.includes('T') && eng.isWorkInstant(d) ? d : dW;
     }
     if (c.type === 'SNLT' || c.type === 'MSO') {
       if (c.type === 'SNLT' && eng.hasBoundedWorkingTimes() && !isElapsedTask(task) && !isZeroDurationMilestone(task)) {
@@ -2536,7 +2537,7 @@ export class CPMSolver {
         if (bound && bound < lf) lf = bound;
       }
     }
-    const dlW = deadlineBound(task.deadline, eng);
+    const dlW = deadlineBound(task.deadline, eng, this.requiredFinishAtShiftOpening.has(task.id));
     if (dlW && dlW < lf) lf = dlW;
     return lf;
   }
