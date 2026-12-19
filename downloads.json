@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "source": "github-releases",
   "repo": "OpenAEC-Foundation/open-planner-studio",
-  "generatedAt": "2026-12-19T20:01:27.878Z",
-  "downloads": 7518,
+  "generatedAt": "2026-12-19T22:01:09.640Z",
+  "downloads": 7523,
   "releases": [
     {
       "tag": "v2026.50.1",
@@ -11,36 +11,36 @@
       "prerelease": false,
       "os": {
         "windows": {
-          "install": 213,
+          "install": 214,
           "update": 319,
           "both": 0,
           "byKind": {
-            "exe": 213,
+            "exe": 214,
             "nsis.zip": 319
           }
         },
         "macos": {
-          "install": 65,
+          "install": 66,
           "update": 46,
           "both": 0,
           "byKind": {
-            "dmg": 65,
+            "dmg": 66,
             "app.tar.gz": 46
           }
         },
         "linux": {
           "install": 19,
           "update": 0,
-          "both": 219,
+          "both": 222,
           "byKind": {
             "snap": 19,
             "rpm": 32,
-            "AppImage": 102,
-            "deb": 85
+            "AppImage": 103,
+            "deb": 87
           }
         }
       },
-      "polls": 2534
+      "polls": 2560
     },
     {
       "tag": "v2026.50.0",
@@ -1076,36 +1076,36 @@
   ],
   "totals": {
     "windows": {
-      "install": 4195,
+      "install": 4196,
       "update": 2426,
       "both": 0,
       "byKind": {
-        "exe": 4195,
+        "exe": 4196,
         "nsis.zip": 2426
       }
     },
     "macos": {
-      "install": 822,
+      "install": 823,
       "update": 352,
       "both": 0,
       "byKind": {
-        "dmg": 822,
+        "dmg": 823,
         "app.tar.gz": 352
       }
     },
     "linux": {
       "install": 174,
       "update": 0,
-      "both": 2327,
+      "both": 2330,
       "byKind": {
         "snap": 174,
         "rpm": 319,
-        "AppImage": 1224,
-        "deb": 784
+        "AppImage": 1225,
+        "deb": 786
       }
     }
   },
-  "polls": 27499,
+  "polls": 27525,
   "unknown": [
     "v2026.50.1: open-planner-studio-2026.50.1.mcpb",
     "v2026.50.0: open-planner-studio-2026.50.0.mcpb",
