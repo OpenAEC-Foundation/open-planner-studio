@@ -2,6 +2,14 @@ import type { CalendarEngine } from './CalendarEngine';
 import {  parseDate, parseInstant, utcDayStart, MS_PER_DAY , MS_PER_MIN } from '@/utils/dateUtils';
 
 
+export function deadlineWarningBound(deadline: string | undefined, eng: CalendarEngine): Date | null {
+  if (eng.isHourMode && deadline?.includes('T')) {
+    const instant = parseInstant(deadline);
+    if (!isNaN(instant.getTime()) && eng.isWorkInstant(instant)) return instant;
+  }
+  return deadlineBound(deadline, eng);
+}
+
 export function deadlineBound(deadline: string | undefined, eng: CalendarEngine): Date | null {
   if (!deadline) return null;
   if (!eng.isHourMode) {
