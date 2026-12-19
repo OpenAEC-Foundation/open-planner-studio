@@ -405,10 +405,13 @@ export interface StructureDefinitions {
   readonly writtenNames: WrittenNamesRecord | undefined;
 }
 
-export function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>): {
+export function structureNames(index: StepIndex, registerPsets: ReadonlyMap<string, number>) {
+  return namesForDefinitions(structureDefinitions(index, registerPsets));
+}
+
+export function namesForDefinitions(definitions: StructureDefinitions): {
   codes: Map<string, Set<string>>; fields: Set<string>; legacyShared: ReadonlySet<string>;
 } {
-  const definitions = structureDefinitions(index, registerPsets);
   const { codeTypes, fieldDefs, writtenNames } = definitions;
   const fields = recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs).filter((name): name is string => name !== undefined);
   const codeNames = recordedWrittenNames(codeTypes, writtenNames?.activityCodeTypes);

@@ -190,6 +190,9 @@ cf_names, ac_types = set(), {}
 def strs(a): return re.findall(r"'((?:[^']|'')*)'", a)
 import json
 sm_ac, sm_cf = None, None
+def typed_text(token):
+    match = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", token, re.I)
+    return match[1].replace("''", "'") if match else None
 def written_name(definition, key, names):
     group = names.get(key)
     written = group.get(definition.get('id')) if isinstance(group, dict) else None
@@ -199,9 +202,9 @@ for i in ents:
         names = {}
         for x in sorted(refs[i], key=lambda x: pname(x) != 'propertyNames'):
             if ty.get(x) != 'IFCPROPERTYSINGLEVALUE': continue
-            m = re.search(r"IFCTEXT\('((?:[^']|'')*)'\)", ents[x][1])
-            if not m: continue
-            try: meta = json.loads(m.group(1).replace("''", "'").replace('\\\\', '\\'))
+            text = typed_text(args[x][2]) if len(args[x]) > 2 else None
+            if text is None: continue
+            try: meta = json.loads(text.replace('\\\\', '\\'))
             except Exception: continue
             if not isinstance(meta, dict): continue
             if pname(x) == 'propertyNames':
@@ -301,8 +304,7 @@ def own_value(psn, n, tok):
     if found != 'text': return False
     if psn == 'OPS_StructureMeta' and n in ('structure', 'propertyNames'): return True
     if '\\' in tok: return True
-    m = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", tok, re.I)
-    text = m.group(1).replace("''", "'") if m else ''
+    text = typed_text(tok) or ''
     try:
         json.loads(text, parse_constant=reject_non_json)
         return True

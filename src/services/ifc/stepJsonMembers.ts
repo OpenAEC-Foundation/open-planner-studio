@@ -297,8 +297,8 @@ function literalMember(raw: string): unknown {
   return parsed.ok && isObject(parsed.value) ? Object.values(parsed.value)[0] : undefined;
 }
 
-export function readsLiterally(member: StepJsonMember, planning: unknown): boolean {
-  if (!member.readable) return false;
+export function needsOriginalStructureValue(member: StepJsonMember, planning: unknown): boolean {
+  if (!member.readable || !Array.isArray(member.value)) return true;
   const literal = literalMember(member.raw);
   const shape = literal === undefined ? undefined : structureShape(member.key, literal);
   return shape !== undefined && shape !== structureShape(member.key, member.value) && shape === structureShape(member.key, planning);

@@ -12,7 +12,7 @@ import { readIFCWithXerReconstruction } from '../ifcReadWithXer';
 import { ifcObjectSeed, withRegeneratedJson, type WriteIFCInput } from '../ifcWriter';
 import { exceptionRowsOf, mappedResourceId, type IfcStepReadResult, type TaskTimeReading } from '../ifcReader';
 import { ACTIVITY_CODE_ID_SUFFIX, OPS_JSON_PROPS, PER_TASK_PSET_BY_NAME, PROP, PSET, recordedWrittenNames, asciiJson, ifcJson } from '../ifcPsets';
-import { STRUCTURE_KEYS, memberReadings, readsLiterally, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
+import { STRUCTURE_KEYS, memberReadings, needsOriginalStructureValue, stepJsonMembers, stepJsonReading, type StepJsonMember } from '../stepJsonMembers';
 import { WORK_CALENDAR_ARITY, WORK_CONTROL_SLOT, lostPredefinedType, workCalendarSlots, workControlSlots } from '../ifcWorkControlSlots';
 import { lagValueSlot } from '../ifcLagTimeSlots';
 import { LAG_TIME_SLOT } from '../ifcSequenceSlots';
@@ -2870,7 +2870,7 @@ function ownStructureRecord(input: LossCheckInput, chunk: number): boolean {
   const text = index.propertyText(chunk);
   const parsed = text === undefined ? undefined : parsedJson(text);
   if (!parsed?.ok || parsed.value === null || typeof parsed.value !== 'object' || Array.isArray(parsed.value)
-    || Object.keys(parsed.value).some(key => !STRUCTURE_KEYS.has(key))) return false;
+    || Object.entries(parsed.value).some(([key, value]) => !STRUCTURE_KEYS.has(key) || !Array.isArray(value))) return false;
   const tokens = index.argTokens(chunk)?.map(token => token.trim()).join(',');
   return !(input.pristine.ifcUnreadableJson ?? []).some(entry => entry.values.some(value => value.pset === PSET.StructureMeta
     && value.name === name && value.args.map(arg => arg.trim()).join(',') === tokens));
@@ -2918,7 +2918,7 @@ function droppedStructureMember(ctx: O1Context, d: LossDiff): string | undefined
   const after = outBody === undefined ? [] : stepJsonMembers(outBody, STRUCTURE_KEYS) ?? stepJsonMembers(outBody) ?? [];
   const planning: Record<string, unknown> = { activityCodeTypes: pristine.activityCodeTypes, customFieldDefs: pristine.customFieldDefs };
   const carried = (member: StepJsonMember) => !STRUCTURE_KEYS.has(member.key)
-    || (!ctx.changed.keys.has(member.key) && (!member.readable || readsLiterally(member, planning[member.key])));
+    || (!ctx.changed.keys.has(member.key) && needsOriginalStructureValue(member, planning[member.key]));
   const lost = before.find(member => carried(member) && !after.some(kept => kept.key === member.key && kept.raw === member.raw));
   return lost ? `het gedragen lid ${JSON.stringify(lost.key)} van de structuur valt weg of verandert` : undefined;
 }

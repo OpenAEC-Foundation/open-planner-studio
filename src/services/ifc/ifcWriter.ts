@@ -28,9 +28,10 @@ import { assignmentKeyName, unusedAssignmentKeyNames, type UnusedAssignmentKey }
 import {
   IFC_TIME_ANCHOR, FIELD_MEASURE, RESOURCE_TYPE_TO_IFC,
 } from './ifcConstants';
-import { ACTIVITY_CODE_ID_SUFFIX, activityCodeWrittenNames, customFieldWrittenNames, writtenNamesRecord, type KeptStructureMembers, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { ACTIVITY_CODE_ID_SUFFIX, activityCodeWrittenNames, customFieldWrittenNames, parseWrittenNamesRecord, recordedWrittenNames, writtenNamesRecord, type KeptStructureMembers, PSET, PROP, PER_TASK_PSETS, PER_TASK_PSET_BY_NAME, XER_ARCHIVE_CHUNK, xerArchiveChunkName, OPS_APP_VERSION, ifcStr, ifcJson, asciiJson, encodeStepText, ifcTypedReal, stepReal, ifcDateValue } from './ifcPsets';
+import { stepText } from './stepLexical';
 import { parsedJson } from './jsonMembers';
-import { STRUCTURE_KEYS, readsLiterally, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
+import { STRUCTURE_KEYS, needsOriginalStructureValue, stepJsonReading, type StepJsonReading } from './stepJsonMembers';
 import { decodeStepText } from './stepText';
 import { ifcSchemaQuestionFor } from './ifcSchemaQuestion';
 import { isSummaryTask } from '@/utils/taskHierarchy';
@@ -471,10 +472,10 @@ export function writeIfcProjection(input: WriteIFCInput, writtenAt: Date, merge?
 const IFC_FOOTER = '\nENDSEC;\nEND-ISO-10303-21;\n';
 
 export function writeIfcMergeLines(input: WriteIFCInput, merge: WriterMergeIds, writtenAt?: Date): {
-  lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: readonly string[];
+  lines: string[]; idMap: ReadonlyMap<string, number>; literalCalendarIds: readonly string[]; structure: WrittenStructure;
 } {
-  const { lines, idMap, literalCalendarIds } = writeIfcParts(input, merge, writtenAt);
-  return { lines, idMap, literalCalendarIds };
+  const { lines, idMap, literalCalendarIds, structure } = writeIfcParts(input, merge, writtenAt);
+  return { lines, idMap, literalCalendarIds, structure };
 }
 
 function writtenLiteralCalendarIds(calendar: WorkCalendar, resourceCalendars: readonly WorkCalendar[], literal: ReadonlySet<string>): string[] {
@@ -494,6 +495,7 @@ export function plainWriteLiteralCalendarIds(input: WriteIFCInput, view: PlainWr
 }
 
 interface IfcWriteRows {
+  structure: WrittenStructure;
   lines: string[];
   idMap: ReadonlyMap<string, number>;
   literalCalendarIds: string[];
@@ -512,8 +514,6 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   plainView?: PlainWriteView): IfcProjectedRows | (IfcWriteRows & { text: string }) {
   const {
     project, calendar, tasks: sourceTasks, sequences, resources, assignments,
-    activityCodeTypes = [],
-    customFieldDefs = [],
     customTaskTypes = [],
     resourceCalendars = [],
     baselines: sourceBaselines = [],
@@ -702,7 +702,7 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
       `IFCRELASSIGNSTOCONTROL(${ifcStr(guidOf(ctx, 'ctrl'))},#${ownerHistId},$,$,(${allTaskRefs}),$,#${workSchedId})`);
   }
 
-  writeStructure(ctx, project, tasks, activityCodeTypes, customFieldDefs, ownerHistId);
+  const structure = writeStructure(ctx, input, tasks, ownerHistId);
   writeTaskTypeMeta(ctx, tasks, customTaskTypes, ownerHistId);
   writeLibraryPool(ctx, ownerHistId, libraryPool);
 
@@ -714,10 +714,10 @@ function writeIfcParts(input: WriteIFCInput, merge?: WriterMergeIds, comparisonD
   if (ifcUnreadableJson) writeCarriedJson(ctx, ifcUnreadableJson.flatMap(entry => entry.values), ownerHistId);
 
   const literalCalendarIds = writtenLiteralCalendarIds(calendar, resourceCalendars, writeView.literalCalendarIds);
-  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans };
+  if (taskProperties) return { header, lines: ctx.lines, idMap: ctx.idMap, allocationHigh: ctx.nextId - 1, literalCalendarIds, issuedGlobalIds: ctx.guids, taskSpans, structure };
   return {
     text: merge ? '' : header + ctx.lines.join('\n') + IFC_FOOTER,
-    lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids,
+    lines: ctx.lines, idMap: ctx.idMap, literalCalendarIds, issuedGlobalIds: ctx.guids, structure,
   };
 }
 
@@ -1069,7 +1069,7 @@ function memberwiseCarried(value: CarriedOpsJson, regenerated: string | null, no
       continue;
     }
     out.push(member.raw);
-    if (!STRUCTURE_KEYS.has(member.key) || !member.readable || readsLiterally(member, before[member.key])) carriedKept = true;
+    if (!STRUCTURE_KEYS.has(member.key) || needsOriginalStructureValue(member, before[member.key])) carriedKept = true;
   }
   if (!carriedKept) return { args: undefined, update: [] };
   for (const key of Object.keys(after)) if (!members.some(member => member.key === key)) out.push(fresh(key));
@@ -1089,6 +1089,8 @@ export function noticedUnreadableJson(entries: readonly UnreadableOpsJson[] | nu
 const isMemberwise = (value: CarriedOpsJson): boolean => MEMBERWISE_JSON.has(`${value.pset}\u0000${value.name}`);
 const isStructureUpdate = (value: CarriedOpsJson): boolean =>
   value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.structureUpdate;
+const isNameRecord = (value: CarriedOpsJson): boolean =>
+  value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.propertyNames;
 
 const freshMember = (key: string, value: unknown): string => encodeStepText(asciiJson(`${JSON.stringify(key)}:${JSON.stringify(value)}`));
 
@@ -1128,14 +1130,14 @@ function carriedPlan(values: readonly CarriedOpsJson[], nowOf: (value: CarriedOp
   for (const value of values) {
     if (value.superseded) continue;
     if (isStructureUpdate(value)) { updates.push(value); continue; }
-    const now = nowOf(value);
     const original = carriedRecord(value).record;
+    if (isNameRecord(value)) {
+      args.set(value, value.owners.map(() => original));
+      continue;
+    }
+    const now = nowOf(value);
     args.set(value, value.owners.map((seed, at) => {
       const regenerated = value.regenerated?.[at] ?? null;
-      if (value.pset === PSET.StructureMeta && value.name === PROP.StructureMeta.propertyNames && regenerated !== now[at]) {
-        conflicts.push(value);
-        return original;
-      }
       if (!isMemberwise(value)) return regenerated === now[at] ? original : undefined;
       const memberwise = memberwiseCarried(value, regenerated, now[at]);
       if (memberwise.args !== undefined && memberwise.update.length > 0) {
@@ -1337,14 +1339,29 @@ function ifcTypedValue(type: CustomFieldType, value: CustomFieldValue): string {
   }
 }
 
-function writeStructure(
-  ctx: WriteContext,
-  project: Project,
-  tasks: Task[],
-  activityCodeTypes: ActivityCodeType[],
-  customFieldDefs: CustomFieldDef[],
-  ownerHistId: number,
-): void {
+interface WrittenStructure {
+  readonly fields: readonly CustomFieldDef[];
+  readonly codes: readonly ActivityCodeType[];
+}
+
+function retainedPropertyNames(entries: readonly UnreadableOpsJson[] | undefined) {
+  let value: CarriedOpsJson | undefined;
+  for (const entry of entries ?? []) {
+    for (const v of entry.values) if (!v.superseded && isNameRecord(v) && v.owners.some(seed => seed.startsWith('proj:'))) value = v;
+  }
+  if (!value) return undefined;
+  const { record, span } = carriedRecord(value);
+  return parseWrittenNamesRecord(span && stepText(record.slice(span.start - 1, span.end + 1))) ?? {};
+}
+
+function namedDefinitions<T extends { id: string; name: string }>(defs: T[], recorded: Readonly<Record<string, string>> | undefined): T[] {
+  if (!recorded) return defs;
+  const names = recordedWrittenNames(defs, recorded);
+  return defs.map((def, i) => ({ ...def, name: names[i] ?? def.name }));
+}
+
+function writeStructure(ctx: WriteContext, input: WriteIFCInput, tasks: Task[], ownerHistId: number): WrittenStructure {
+  const { project, activityCodeTypes = [], customFieldDefs = [] } = input;
   const projRef = ref(ctx, '_project');
   const relDefines = (key: string, objRef: string, setId: number) =>
     addLine(ctx, key,
@@ -1449,15 +1466,19 @@ function writeStructure(
   }
 
   const metaArgs = structureMetaArgs(activityCodeTypes, customFieldDefs);
-  if (metaArgs === null) return;
+  if (metaArgs === null) return { fields: [], codes: [] };
 
-  const fieldNames = customFieldWrittenNames(customFieldDefs, tasks, ctx.merge?.keptStructureMembers);
-  const codeNames = activityCodeWrittenNames(activityCodeTypes, ctx.merge?.keptStructureMembers);
+  const retained = retainedPropertyNames(input.ifcUnreadableJson);
+  const fields = namedDefinitions(customFieldDefs, retained?.customFieldDefs);
+  const codes = namedDefinitions(activityCodeTypes, retained?.activityCodeTypes);
+  const fieldNames = customFieldWrittenNames(fields, tasks, ctx.merge?.keptStructureMembers);
+  const codeNames = activityCodeWrittenNames(codes, ctx.merge?.keptStructureMembers);
   const metaPropId = addLine(ctx, '_ps_structmeta', `IFCPROPERTYSINGLEVALUE(${metaArgs})`);
   const record = (fieldNames || codeNames) && writtenNamesRecord({
-    customFieldDefs: fieldNames && { defs: customFieldDefs, names: fieldNames },
-    activityCodeTypes: codeNames && { defs: activityCodeTypes, names: codeNames },
+    customFieldDefs: fieldNames && { defs: fields, names: fieldNames },
+    activityCodeTypes: codeNames && { defs: codes, names: codeNames },
   });
+  if (retained && record) throw new IfcCarriedJsonConflictError(PSET.StructureMeta, PROP.StructureMeta.propertyNames);
   const namesRef = record ? `,#${addLine(ctx, '_ps_structnames',
     `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.StructureMeta.propertyNames)},$,IFCTEXT(${ifcStr(asciiJson(JSON.stringify(record)))}),$)`)}` : '';
   const metaSetId = addLine(ctx, OWNER_PSET_KEYS.StructureMeta.pset,
@@ -1465,7 +1486,7 @@ function writeStructure(
   relDefines(OWNER_PSET_KEYS.StructureMeta.rel, projRef, metaSetId);
 
   const templateIds: number[] = [];
-  const writtenDefs = fieldNames ? customFieldDefs.map((def, i) => ({ ...def, name: fieldNames[i] })) : customFieldDefs;
+  const writtenDefs = fieldNames ? fields.map((def, i) => ({ ...def, name: fieldNames[i] })) : fields;
   if (writtenDefs.length > 0) {
     const fieldTmplRefs = writtenDefs.map(def => {
       const id = addLine(ctx, `_cft_${def.id}`,
@@ -1475,7 +1496,7 @@ function writeStructure(
     templateIds.push(addLine(ctx, '_psett_fields',
       `IFCPROPERTYSETTEMPLATE(${ifcStr(guidOf(ctx, 'psett_fields'))},#${ownerHistId},${ifcStr(PSET.CustomFields)},$,.PSET_OCCURRENCEDRIVEN.,'IfcTask',(${fieldTmplRefs.join(',')}))`));
   }
-  const writtenTypes = codeNames ? activityCodeTypes.map((type, i) => ({ ...type, name: codeNames[i] })) : activityCodeTypes;
+  const writtenTypes = codeNames ? codes.map((type, i) => ({ ...type, name: codeNames[i] })) : codes;
   if (writtenTypes.length > 0) {
     const codeTmplRefs = writtenTypes.map(t => {
       const labels = t.values.map(v => `IFCLABEL(${ifcRequiredStr(v.code)})`).join(',');
@@ -1532,6 +1553,7 @@ function writeStructure(
       relDefines(`_rel_ac_${task.id}`, ref(ctx, `task_${task.id}`), setId);
     }
   }
+  return { fields: writtenDefs, codes: writtenTypes };
 }
 
 function writeLibraryPool(

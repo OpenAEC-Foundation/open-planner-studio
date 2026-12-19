@@ -40,6 +40,10 @@ interface ReturningAdopted {
   readonly carried: ReadonlyMap<number, DetachedPiece>;
 }
 
+function withoutMissing(bytes: Uint8Array, missing: ReadonlySet<number>): Uint8Array {
+  return missing.size ? withoutReferences(bytes, 0, skipBlank(bytes, 0), bytes.length, missing) : bytes;
+}
+
 function returningAdopted(detached: Detached, idOf: (seed: string) => number | undefined, source: SourceView,
   accept: (component: AdoptedComponent) => boolean): ReturningAdopted {
   const adopted = new Map<number, number>(), restoring = new Set<number>(), carried = new Map<number, DetachedPiece>();
@@ -77,15 +81,23 @@ function returningAdopted(detached: Detached, idOf: (seed: string) => number | u
     const component = new Map<number, DetachedPiece>([[key, detached.pieces.get(key)!]]), queue = [key];
     let whole = true;
     while (queue.length > 0 && whole) {
-      const piece = component.get(queue.pop()!)!;
+      const id = queue.pop()!;
+      const piece = component.get(id)!;
+      const missing = new Set<number>();
       for (const ref of pieceRefs(piece.bytes)) {
         const seed = piece.objects.get(ref), own = source.ownBytes(ref);
-        if (seed !== undefined) { if (idOf(seed) === undefined) whole = false; }
+        if (seed !== undefined) { if (idOf(seed) === undefined) missing.add(ref); }
         else if (component.has(ref) || restoring.has(ref)) continue;
         else if (adopted.has(ref)) { component.set(ref, detached.pieces.get(ref)!); queue.push(ref); }
         else if (detached.pieces.has(ref) || source.kept(ref)) continue;
         else if (own) { component.set(ref, { bytes: own, objects: new Map(), at: ref }); queue.push(ref); }
         else whole = false;
+      }
+      if (missing.size) {
+        const line = pieceLine(piece.bytes);
+        const owners = new Set(line?.type === DEFINES ? refList(line.args[4]) : []);
+        if (missing.size >= owners.size || [...missing].some(ref => !owners.has(ref))) whole = false;
+        else component.set(id, { ...piece, bytes: withoutMissing(piece.bytes, missing) });
       }
     }
     if (!whole || !accept([...component].sort(([a], [b]) => a - b))) continue;
@@ -135,7 +147,7 @@ export function restorablePieces(detached: Detached | undefined, idOf: (seed: st
   return pieces.filter(([key]) => !dropped.has(key)).map(([key, piece]) => {
     const targets = targetsOf.get(key)!;
     const lost = new Set([...targets].filter(([, t]) => !t || ('piece' in t && dropped.has(t.piece))).map(([ref]) => ref));
-    const bytes = lost.size === 0 ? piece.bytes : withoutReferences(piece.bytes, 0, skipBlank(piece.bytes, 0), piece.bytes.length, lost);
+    const bytes = withoutMissing(piece.bytes, lost);
     const kept = new Map<number, PieceTarget>();
     for (const [ref, t] of targets) if (t && !lost.has(ref)) kept.set(ref, t);
     if (restoring.has(key) || carried.has(key)) return { key, bytes, targets: kept, complete: lost.size === 0, at: adopted.get(key) ?? piece.at ?? key, adopted: true };
@@ -433,20 +445,23 @@ interface DetachedAfterWrite {
 
 export function detachedAfterWrite(input: DetachedAfterWrite): Detached | undefined {
   const pieces = new Map<number, DetachedPiece>();
-  const restorable = new Map(input.restorable.map(piece => [piece.key, piece]));
-  for (const [key, piece] of input.previous?.pieces ?? []) {
-    const at = input.placed.get(key) ?? piece.at;
-    if (restorable.get(key)?.complete && at !== undefined && !input.partialPsets?.has(at)) continue;
-    pieces.set(key, {
-      bytes: piece.bytes, objects: piece.objects,
-      ...(at !== undefined ? { at } : {}),
-    });
+  const restored = new Map<number, number>();
+  for (const piece of input.restorable) {
+    const at = input.placed.get(piece.key);
+    if (piece.complete && at !== undefined && !input.partialPsets?.has(at)) restored.set(piece.key, at);
   }
   const known = new Set<number>();
   for (const [key, piece] of input.previous?.pieces ?? []) {
-    known.add(key);
     const at = input.placed.get(key) ?? piece.at;
+    known.add(key);
     if (at !== undefined) known.add(at);
+    if (restored.has(key)) continue;
+    const target = (ref: number) => piece.objects.has(ref) ? ref : restored.get(ref) ?? ref;
+    const moved = restored.size > 0 && pieceRefs(piece.bytes).some(ref => ref !== target(ref));
+    pieces.set(key, {
+      bytes: moved ? renumberedPiece(piece.bytes, key, target) : piece.bytes, objects: piece.objects,
+      ...(at !== undefined ? { at } : {}),
+    });
   }
   for (const change of input.changes) {
     if (change.kind === 'teruggezet' || (change.kind === 'vervallen' && change.unusedKeyOfTask !== undefined) || known.has(change.id)) continue;

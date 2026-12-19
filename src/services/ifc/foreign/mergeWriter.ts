@@ -43,7 +43,7 @@ export type { MergePhase2Kind } from './mergePhase2Kind';
 import { registerPsetKeys, ifcGuid, ifcGuid128, ifcObjectSeed, survivingUnreadableJson, writeIFCWithChoices, writeIfcMergeLines, type SourceTaskTime, type WriteIFCInput, type WriterMergeIds } from '../ifcWriter';
 import { IFC_TO_RESOURCE_TYPE } from '../ifcConstants';
 import {
-  activityCodeWrittenNames, customFieldWrittenNames, OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr, recordedWrittenNames,
+  OPS_APP_VERSION, OWN_TEMPLATE_NAMES, PSET, PSET_OWNER_KIND_BY_NAME, ifcStr,
   type KeptSetMember, type KeptStructureMembers, type PsetOwnerKind,
 } from '../ifcPsets';
 import { decodeStepText } from '../stepText';
@@ -51,7 +51,7 @@ import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
 import { COMPUTED_DATE_FALLBACKS } from '../ifcTaskSlots';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
-import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
+import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
 import { assumedRowGuid, orphanRowsWithoutId, sourceFormProblems, sourceFormWhereUnchanged, withOrphanRowGuids } from './sourceForm';
 import {
@@ -404,6 +404,7 @@ function keptStructureMembers(index: StepIndex, cls: Pick<Classification, 'class
   taskOf: (chunk: number) => string | undefined): SourceStructureMembers {
   const { classes } = cls;
   const found: { setName: string; set: number; member: number; template: boolean; ownSet: boolean; task?: string; owner?: number }[] = [];
+  const shared = new Set<number>();
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
     const template = index.type(i) === 'IFCPROPERTYSETTEMPLATE';
@@ -413,24 +414,27 @@ function keptStructureMembers(index: StepIndex, cls: Pick<Classification, 'class
     const setName = index.name(i) ?? '';
     if (!OWN_TEMPLATE_NAMES.includes(setName)) continue;
     const ownSet = classes[i] === 1;
-    const owners = !template && ownSet ? psetOwners(index, i) : [];
-    const task = owners.length === 1 ? taskOf(owners[0]) : undefined;
-    const owner = owners.length === 1 && classes[owners[0]] === 1 ? { owner: Number(index.id(owners[0])) } : {};
+    const owners = template ? [] : psetOwners(index, i);
+    if (!ownSet && owners.length > 1 && owners.some(o => o >= 0 && taskOf(o) !== undefined)) shared.add(i);
+    const single = ownSet && owners.length === 1 ? owners[0] : undefined;
+    const task = single === undefined ? undefined : taskOf(single);
+    const owner = single !== undefined && classes[single] === 1 ? { owner: Number(index.id(single)) } : {};
     for (const m of members) {
       if (m < 0 || classes[m] === 1) continue;
       found.push({ setName, set: i, member: m, template, ownSet, ...(task !== undefined ? { task } : {}), ...owner });
     }
   }
   if (found.length === 0) return { members: new Map(), sourceFieldIds: new Set() };
-  const { fieldDefs, writtenNames } = structureDefinitions(index, cls.selection.registerPsets);
-  const fields = new Set(recordedWrittenNames(fieldDefs, writtenNames?.customFieldDefs));
-  const sourceFieldIds = new Set(fieldDefs.flatMap(def => (typeof def.id === 'string' ? [def.id] : [])));
+  const definitions = structureDefinitions(index, cls.selection.registerPsets);
+  const structure = namesForDefinitions(definitions);
+  const sourceFieldIds = new Set(definitions.fieldDefs.flatMap(def => (typeof def.id === 'string' ? [def.id] : [])));
   const members = new Map<string, SourceSetMember[]>();
   for (const { setName, set, member, ...rest } of found) {
+    if (shared.has(set) && isOwnPsetMember(index, structure, setName, member)) continue;
     let list = members.get(setName);
     if (!list) members.set(setName, list = []);
     const name = index.name(member) ?? '';
-    list.push({ ...rest, name, type: index.type(member), replaceable: !fields.has(name), set: Number(index.id(set)), member: Number(index.id(member)) });
+    list.push({ ...rest, name, type: index.type(member), replaceable: !structure.fields.has(name), set: Number(index.id(set)), member: Number(index.id(member)) });
   }
   return { members, sourceFieldIds };
 }
@@ -1201,12 +1205,9 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
       for (const line of ordered) lines.push(line);
     }
 
-    const fieldDefs = input.customFieldDefs ?? [];
-    const fieldNames = customFieldWrittenNames(fieldDefs, input.tasks, keptMembers) ?? fieldDefs.map(def => def.name);
-    const outFields = new Set(fieldNames);
-    const types = input.activityCodeTypes ?? [];
-    const codeNames = activityCodeWrittenNames(types, keptMembers) ?? types.map(type => type.name);
-    const outCodes = new Map(types.map((t, i) => [codeNames[i], new Set(t.values.map(v => v.code))]));
+    const { fields, codes } = written.structure;
+    const outFields = new Set(fields.map(def => def.name));
+    const outCodes = new Map(codes.map(t => [t.name, new Set(t.values.map(v => v.code))]));
     const outStructure = { fields: outFields, codes: outCodes };
     const foreignMember = new Set(cls.foreignMembers);
     // ── 5. Gemengde psets (§4.6 b): ongewijzigd ⇒ geen eigen pset voor dat D-object ──
@@ -1435,8 +1436,8 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
     }
     return { lines, writerLines, byId, keptHeads, owner: written.idMap.get('_owner'), taskIds, objects, idMap: written.idMap, literalCalendarIds: written.literalCalendarIds, raw, chosen,
       sourceDayLagIds: formPlan.sourceDayLagIds, origin, leaving, leavingAt, readAsOwnMembers, carriedEmpty, carriedPinned, releasedPinned, extraPsets,
-      writtenFieldNames: new Map(fieldDefs.map((def, i) => [def.id, fieldNames[i]])),
-      writtenCodeNames: new Map(types.map((type, i) => [type.id, codeNames[i]])),
+      writtenFieldNames: new Map(fields.map(def => [def.id, def.name])),
+      writtenCodeNames: new Map(codes.map(type => [type.id, type.name])),
       returnedSet: (id: number, owner: number) => {
         const set = index.chunkOf(String(id));
         if (set < 0 || index.type(set) !== 'IFCPROPERTYSET') return;
