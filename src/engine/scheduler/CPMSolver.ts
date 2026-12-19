@@ -1872,14 +1872,15 @@ export class CPMSolver {
       if (capped) this.recordCappedTask(task, cal);
       const finishPinAfterIdleGap = !capped && task.constraint?.type === 'MFO'
         && hardFinishPin && earlyFinishRaw < hardFinishPin && earlyFinishRaw > earlyStart
-        && !isElapsedTask(task) && this.isExactBandEnd(cal, earlyFinishRaw)
-        && cal.workMinutesBetween(earlyFinishRaw, hardFinishPin) === 0;
-      let earlyFinish = finishPinAfterIdleGap
-        ? hardFinishPin
-        : !hardFinishPin && !boundedFinishFloor && sfFinishFloor && sfFinishFloor > earlyFinishRaw
-          ? sfFinishFloor
-          : earlyFinishRaw;
-      if (drivers && earlyFinish !== earlyFinishRaw && sfFinishFloorPredecessorId) {
+        && !isElapsedTask(task) && cal.isWorkInstant(hardFinishPin)
+        && cal.prevWorkInstantOrNull(hardFinishPin)?.getTime() === earlyFinishRaw.getTime()
+        ? hardFinishPin : null;
+      const relationFinish = !hardFinishPin && !boundedFinishFloor && sfFinishFloor && sfFinishFloor > earlyFinishRaw
+        ? sfFinishFloor : null;
+      let earlyFinish = finishPinAfterIdleGap ?? relationFinish ?? earlyFinishRaw;
+      if (drivers && finishPinAfterIdleGap) {
+        driver = this.constraintDriver(task);
+      } else if (drivers && relationFinish && sfFinishFloorPredecessorId) {
         driver = { kind: 'relation', predecessorIds: [sfFinishFloorPredecessorId] };
       }
       const tf = this.timephasedFinish(
