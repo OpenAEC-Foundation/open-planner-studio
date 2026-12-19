@@ -33,7 +33,7 @@ export function createDefaultTaskTime(
 ): TaskTime {
   const startDate = parseDate(start);
   const hourFinish = durationUnit === 'hours' && calendar
-    ? hourTaskInputFinish({ scheduleStart: start, durationMinutes: durationDays * 60, durationType: 'WORKTIME' }, calendar)
+    ? hourTaskInputFinish({ scheduleStart: start, durationMinutes: durationDays * 60, durationType: 'WORKTIME' }, calendar) ?? start
     : undefined;
   const finish = hourFinish
     ?? (durationDays > 0 && !isNaN(startDate.getTime())
@@ -71,7 +71,8 @@ export function hourTaskInputFinish(
   const engine = new CalendarEngine(calendarForEngine(calendar));
   if (!engine.isHourMode) return undefined;
   const total = splitTotalSpanMinutes(splitGaps, minutes);
-  return formatInstant(total > 0 ? engine.addWorkMinutes(start, total) : start, 'hour');
+  const finish = engine.addWorkMinutesChecked(start, total);
+  return finish.capped ? undefined : formatInstant(finish.date, 'hour');
 }
 
 export function hourInputFinishFollowsEdits(task: Task): boolean {
@@ -100,7 +101,15 @@ function manualInputFinish(task: Task, calendar: WorkCalendar, workdayDurationMe
   if (Number.isNaN(start.getTime())) return undefined;
   const engine = new CalendarEngine(calendarForEngine(calendar));
   const workdays = taskCountsInWorkdays(task, { workdayDurationMeasure });
-  return formatInstant(finishOfTaskDuration(task, engine, start, workdays), 'hour');
+  let capped = false;
+  const finish = finishOfTaskDuration(task, engine, start, workdays, (amount, measure) => {
+    const result = measure === 'workdays'
+      ? engine.addMeasuredWorkdaysChecked(start, amount)
+      : engine.addWorkMinutesChecked(start, amount);
+    capped = result.capped;
+    return result.date;
+  });
+  return capped ? undefined : formatInstant(finish, 'hour');
 }
 
 export function hourInputFinishBasis(task: Task): HourInputFinishBasis {

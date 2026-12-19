@@ -142,6 +142,18 @@ function scheduleErrorLegacyText(info: ScheduleErrorInfo): string {
   }
 }
 
+function missingWorkingTime(task: Task, engine: CalendarEngine): ScheduleErrorInfo {
+  return { code: 'calendarWithoutWorkTime', taskName: task.name, calendarName: engine.calendarName };
+}
+
+function hasFixedDates(task: Task): boolean {
+  return isManuallyScheduled(task) || isPinnedComplete(task.time);
+}
+
+function hasRecurringHours(engine: CalendarEngine): boolean {
+  return engine.hasWorkingTime && engine.hasRecurringWorkInBothDirections();
+}
+
 function emptyResult(errorInfo: ScheduleErrorInfo, cycleTaskIds?: string[]): CPMResult {
   return {
     tasks: new Map(),
@@ -686,6 +698,10 @@ export class CPMSolver {
     eng: CalendarEngine, anchor: Date, amount: number, measure: 'workdays' | 'minutes', task: Task,
   ): Date {
     if (amount === 0 || Number.isNaN(amount)) return new Date(anchor.getTime());
+    if (!eng.hasWorkingTime) {
+      this.boundedCalendarFailure ??= missingWorkingTime(task, eng);
+      return new Date(anchor.getTime());
+    }
     if (measure === 'minutes' && !eng.hasFiniteWorkingTime()) {
       return amount > 0 ? eng.addWorkMinutes(anchor, amount) : eng.subtractWorkMinutes(anchor, -amount);
     }
@@ -976,6 +992,9 @@ export class CPMSolver {
     predEng: CalendarEngine, base: Date, seq: Sequence, predTask: Task, sign: 1 | -1,
   ): Date {
     const { amount, measure } = this.workingLag(seq, predTask, predEng);
+    if (amount === 0 && sign > 0 && hasFixedDates(predTask) && !hasRecurringHours(predEng)) {
+      return new Date(base.getTime());
+    }
     if (measure === 'workdays' && sign * amount > 0) {
       return this.walkCalendar(predEng, predEng.nextWorkInstant(base), sign * amount, measure, predTask);
     }
@@ -1168,11 +1187,10 @@ export class CPMSolver {
       if (!engine.isHourMode) {
         return emptyResult({ code: 'taskWithoutWorkHours', taskName: task.name });
       }
-      if (!engine.hasWorkingTime && !isManuallyScheduled(task) && !isPinnedComplete(task.time)
+      if (!engine.hasWorkingTime && !hasFixedDates(task)
         && !isElapsedTask(task) && !isZeroDurationMilestone(task)
         && (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0) {
-        const calendar = resolveCalendar(task.calendarId, this.registry, this.projectCal);
-        return emptyResult({ code: 'calendarWithoutWorkTime', taskName: task.name, calendarName: calendar.name || calendar.id });
+        return emptyResult(missingWorkingTime(task, engine));
       }
     }
     if (!this.projectEngine.isHourMode) {
@@ -1708,7 +1726,8 @@ export class CPMSolver {
           const preserveP6ActualInstants = task.p6ProjectId !== undefined
             && this.options.schedulingOptions?.p6PreserveActualInstants === true;
           const actualStart = parseInstant(t.actualStart ?? t.actualFinish);
-          const preserveActualInstants = preserveP6ActualInstants || isElapsedTask(task) || isZeroDurationMilestone(task);
+          const preserveActualInstants = preserveP6ActualInstants || isElapsedTask(task) || isZeroDurationMilestone(task)
+            || !hasRecurringHours(progressCal);
           let es = preserveActualInstants
             ? actualStart
             : this.snapActualForward(progressCal, actualStart);
@@ -2860,13 +2879,9 @@ export class CPMSolver {
         continue;
       }
 
-      if (task.isHammock) {
-        const ed = earlyDates.get(taskId)!;
-        results.set(taskId, { ls: new Date(ed.es.getTime()), lf: new Date(ed.ef.getTime()) });
-        continue;
-      }
-
-      if (task.manuallyScheduled) {
+      const predCal = this.calendarFor(task);
+      const keepActualDates = isPinnedComplete(task.time) && !isElapsedTask(task) && !hasRecurringHours(predCal);
+      if (task.isHammock || isManuallyScheduled(task) || keepActualDates) {
         const ed = earlyDates.get(taskId)!;
         results.set(taskId, { ls: new Date(ed.es.getTime()), lf: new Date(ed.ef.getTime()) });
         continue;
@@ -2883,7 +2898,6 @@ export class CPMSolver {
         continue;
       }
 
-      const predCal = this.calendarFor(task);
       let lateFinish = this.usesLastProjectDayStart(task, taskId, earlyDates.get(taskId)?.es)
         ? this.lastProjectDayStart(predCal, projectEnd, projectEndOpensDay) : projectEnd;
       let leveledLateStart: Date | undefined;

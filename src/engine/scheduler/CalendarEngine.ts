@@ -459,6 +459,10 @@ export class CalendarEngine {
     return this.derivedHpd;
   }
 
+  get calendarName(): string {
+    return this.calendar.name || this.calendar.id;
+  }
+
   effectiveBandsOn(d: Date): ReadonlyArray<Readonly<{ start: number; end: number }>> {
     const dayMs = this.dayStartMsOf(d.getTime());
     return this.bandsStartingOn(dayMs).map((b) => ({
