@@ -6,6 +6,53 @@ version has its own section (no gaps); the newest is at the top. It is deliberat
 running archive of every individual commit: within a version there is a curated description,
 grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentation`).
 
+## v2026.52.0 — 2026-12-21
+
+### Added
+
+- Updating from a weekly list. *File › Import › Update schedule from a weekly list* reads a CSV (comma or semicolon) or the first worksheet of an Excel file (.xlsx) and compares it with the open schedule. Choose a key column such as *Project number* and match it to a custom text field or the WBS code, map the name, start, finish and any text columns, and choose *Compare*. New tasks, date shifts (for example *+2 wk*), changed text and skipped rows are listed in groups you can tick off row by row; tasks missing from the list stay in the schedule. *Apply* only works after *Save full backup* (in the browser, after you confirm the download). New tasks and accepted dates become manually scheduled, links stay in place, and Ctrl+Z undoes the whole update. Dates of started or completed tasks, summary tasks, milestones, hammocks and split tasks are kept, blank cells never clear a value, and ambiguous dates such as `03/04/2026` wait until you choose the date order. The column mapping is remembered per project on this device.
+- Custom text columns in CSV and MS Project XML. Opening a CSV asks which extra columns to keep as custom text fields, with leading zeros such as `0012` intact; CSV export adds your custom text fields after the standard columns. MS Project XML reads plain task text from Text1 to Text30 with the alias as field name, and writes the first 22 custom text fields to Text2 to Text23, listing the fields that did not fit.
+- Header, footer and legend of the Gantt print. Each of the three boxes in the header and footer holds a project field (such as *Project name*, *Status date*, *Page number* or *Logo*), up to two lines of text, or a separate image such as a client stamp. Drag a box onto another to swap them, drag the dividers to set widths (Tab and the arrow keys work too), and click the header, footer or legend on the paper to open that part. The legend follows the print automatically, or with *Custom* you choose which items it explains, including bar colours by resource. Text and extra images stay in the project tab until you close it; the layout applies to Gantt prints on this device.
+- *Selected tasks* under *Tasks and grouping* prints only the tasks you selected, in schedule order, with their phases as one light grey heading. The timeline follows the selection.
+- *Copy house style…* in *Report › Header and footer* and in *Project settings* previews the company, logo and contact details of another IFC or IFCX project and, after *Replace house style*, uses them in this project.
+- The Arch E1 paper size (30 × 42 in) for every report.
+- *Keep the planned start from the file*, a project calculation option for profiles with *Planned start as an extra floor*, such as Primavera P6 (see Changed).
+- Extension updates. *File › Extensions* shows when a catalog extension has a newer version, with a count on the *Installed* tab and an *Update* button on the card. The app checks the new version as for an installation and asks permission again only for new permissions or a download without checksum. Settings and the enabled or disabled state are kept; if the update fails, the old version stays in use. Verified official catalog extensions such as the tutorials update in the background after startup, including older installations of the tutorials; a running tutorial is left alone until the next start. A version that needs a newer app says so instead.
+- MCP for any local client. *MCP › Connect* leads with one prompt to paste into your local assistant, which sets up and tests the connection itself. Manual setup covers Cursor, Windsurf, Codex, GitHub Copilot in VS Code, Claude Code and generic stdio settings, plus direct Streamable HTTP. Each release ships a standalone MCP server ZIP next to the Claude Desktop extension; both use the same server, which finds the running bridge or otherwise uses a working folder.
+- Brazilian Portuguese (Português (Brasil)) as the 29th interface language. The manual opens in Portuguese for it.
+- Mexico in the holiday generator: the mandatory rest days of the Federal Labour Law (article 74), the presidential handover and federal election days, and an optional set with the days the construction sector usually takes off.
+
+### Changed
+
+- Primavera P6 profile: an unstarted *As Soon As Possible* activity now starts from its predecessors, calendars and the status date, so it can move earlier than the planned start in the file. Use *Start no earlier than* for one task, or *Keep the planned start from the file* for all of them. Changing the start date of a new task adds a *Start no earlier than* constraint, and when an external predecessor is missing from an XER file, the task's planned start becomes its lower bound.
+- The *Work category* column and layout filters show the project's custom work categories by name and let you choose them directly. Sorting follows the names as shown in your language, copying gives the displayed category, and the Gantt report warns when a layout filter refers to a work category that no longer exists.
+- Every page of the Gantt print carries the small credit *Made with Open Planner Studio by OpenAEC Foundation* in the bottom margin. The *Logo position* choice and the separate repeat options are replaced by the header and footer boxes and *On each page*.
+- Icons use neutral and orange tones in light and dark themes, with solid red for deletion, overallocation and errors; High Contrast keeps the status bar warning readable.
+- The Spanish translation is complete.
+- The welcome and recovery questions appear sooner after startup, and IFCX files save faster.
+- IFCX keeps more of the schedule: the P6 planned-start choice, the literal time periods of a calendar, an explicit duration of an hour task, and the origin of a generated Mexican calendar. A file that uses these gets a newer IFCX profile, which older versions of the app do not open.
+
+### Fixed
+
+- A task on a calendar with working days but no working hours now stops the calculation with *Set working hours in calendar “…” before scheduling task “…”*. Existing dates stay, manual and completed dates stay as entered, tasks in elapsed time still calculate, and the schedule can still be saved.
+- After a crash just after saving, recovery no longer offers the older state and then lets Ctrl+S overwrite the newer file: the app says the file was saved after the last recovery point. If recovery cannot start, the previous copies are kept for the next start.
+- IFC files with a building model keep task properties shared by several tasks, their history, empty notes, same-named custom fields, activity codes and calendar days, and recurring days off, also through saving, AutoSave and partial *Undo*. An unreadable stored value no longer blocks export, and a change that would overwrite it is refused with a message.
+- IFCX keeps task identities, baselines and model links when saving and in MCP backups. In the browser *Save As* keeps the tab linked to its IFCX file, recovery checks the linked model again, and a classic IFC file named `.ifcx` gets a message to rename it.
+- A date without leading zeros, such as `2027-3-26` in an IFC file from another program, no longer lands a day early east of UTC.
+- Dragging task rows vertically no longer selects text, also in Safari, macOS and Linux.
+- Scrolling with the mouse wheel in an open dialog, such as *MCP › Connect*, no longer switches ribbon tabs.
+- *Columns* opened from the full *Resources* panel now shows the table.
+- The MCP client selector in *Connect* uses the app's own drop-down with typeahead, and MCP paths survive PowerShell and Linux setups. On Linux the AppImage opens the MCP backup folder.
+- A window or export component that fails to load now gives a message instead of the app's error screen.
+
+### Documentation
+
+- New guide *Updating the schedule from a weekly list*.
+- *Making and printing a report*, *Report types* and *Setting up a house style* describe the header and footer boxes, the legend, *Selected tasks*, *Copy house style…*, the page credit and Arch E1.
+- *Installing and managing an extension* explains updates; *Connecting an MCP client* is rewritten around the setup prompt and local clients.
+- *Calculation profiles and conventions* and *Calculation options and conventions* explain *Keep the planned start from the file*. *Import and export formats* and *Files and formats* cover custom text columns. *Generating holidays and the construction holiday*, *Calendar windows* and *New project and Project settings* add Mexico.
+- *Notifications and warnings* lists the new calendar, IFC and IFCX messages; *Recovering after a crash* explains where a recovered schedule is saved; *Table columns* and *Creating and using a layout* cover custom work categories.
+
 ## v2026.50.1 — 2026-12-14
 
 ### Added
