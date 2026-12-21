@@ -546,7 +546,7 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
   const pinnedPsetGuids = new Map<string, string>();
   const retainedPsetGuids = new Set<string>();
   let projectPartyInSettings = false;
-  let contactCleared = false;
+  let contactCleared: boolean | null | undefined;
   for (let i = 0; i < n; i++) {
     if (!index.isEntity(i) || index.type(i) !== 'IFCPROPERTYSET') continue;
     const name = index.name(i) ?? '';
@@ -569,7 +569,8 @@ export function mergeIdPlan(index: StepIndex, cls: { readonly classes: Uint8Arra
         if (m >= 0 && isP(m) && index.type(m) === 'IFCPROPERTYSINGLEVALUE') props.set(index.name(m) ?? '', index.argTokens(m)?.[2] ?? '');
       }
       projectPartyInSettings = hasProjectParty(props);
-      contactCleared = isContactCleared(props.get(PROP.ProjectSettings.ContactCleared));
+      const marker = props.get(PROP.ProjectSettings.ContactCleared);
+      if (marker !== undefined) contactCleared = marker.trim() === '$' ? null : isContactCleared(marker);
     }
     let foreignRel = false;
     let ownRel = -1;
