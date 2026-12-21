@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "Installer selvstudier",
     "helpDraft": "kladde",
     "helpCopyPrompt": "Kopiér prompt",
+    "helpPromptCopied": "Kopieret. Indsæt prompten i din AI-assistent.",
     "helpPromptCopyFailed": "Kopiering lykkedes ikke. Markér teksten nedenfor, og kopiér den selv."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "Installerer...",
     "installedBadge": "Installeret",
     "installError": "Installation mislykkedes.",
+    "update": "Opdater",
+    "updating": "Opdaterer…",
+    "updateAvailable": "Version {{version}} er tilgængelig",
+    "updateNeedsApp": "Version {{version}} kræver Open Planner Studio {{minVersion}} eller nyere",
+    "updateNeedsApi": "Version {{version}} fungerer ikke med denne version af Open Planner Studio",
+    "updateError": "Opdateringen mislykkedes. Den installerede version forbliver i brug.",
+    "installedVersion": "Installeret: v{{version}}",
+    "updatesAvailable_one": "{{count}} opdatering tilgængelig",
+    "updatesAvailable_other": "{{count}} opdateringer tilgængelige",
     "quarantined": "Karantæne",
     "quarantineReason": "Årsag: {{reason}}",
     "quarantineRemove": "Fjern fra lager",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "Kræver Open Planner Studio ≥ {{minVersion}} (aktuel version: {{appVersion}})",
     "missingPermission": "Udvidelsen \"{{extensionId}}\" mangler tilladelse: {{permission}}",
     "import": "Importer",
-    "importSubtitle": "Importer projektdata via installerede udvidelser.",
+    "importSubtitle": "Opdater den åbne tidsplan fra en fil, eller importér data med en udvidelse.",
     "importEmpty": "Ingen importudvidelser installeret. Tilføj en via Udvidelser."
   },
   "wizard": {

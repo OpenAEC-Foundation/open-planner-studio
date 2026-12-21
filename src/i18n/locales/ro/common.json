@@ -122,7 +122,11 @@
     "recoveryHoldBlocked": "Amânarea refacerii a eșuat. Copiile de refacere existente rămân. Salvați singur munca nouă și reîncărcați această pagină ca să vedeți din nou copiile de refacere.",
     "recoverySessionPaused": "Refacerea în urma unei căderi este suspendată, pentru că această filă nu poate stabili propria sesiune de refacere. Copiile de refacere existente rămân păstrate. Salvați manual munca dumneavoastră. Folosiți „Salvare ca” pentru un IFC cu model de clădire.",
     "recoveryReadFailed": "Fișierul restaurat nu a putut fi citit",
+    "recoverySavedAfter": "{{file}} a fost salvat după ultimul punct de recuperare. Recuperarea nu oferă această stare mai veche; deschideți fișierul pentru a continua lucrul.",
     "recoveryRestoreFailed": "Restaurarea a eșuat",
+    "recoveryReaderUnavailable": "Recuperarea nu a putut porni; copiile anterioare sunt păstrate pentru următoarea pornire",
+    "recoveryReaderUnavailableWeb": "Recuperarea nu a putut porni. Copiile anterioare sunt păstrate: reîncărcați această filă pentru a le vedea din nou. O filă nouă nu le va găsi.",
+    "dialogLoadFailed": "Această fereastră nu s-a putut încărca. Verificați conexiunea sau reîncărcați pagina.",
     "hostSettingsUnavailable": "Setările site-ului nu au fost încărcate. Setările pe care le modificați în această sesiune nu vor fi salvate.",
     "hostThemeUntilRestart": "Această temă se aplică până la repornirea planificatorului. După aceea, planificatorul urmează din nou tema SuperCloud.",
     "settingsLoadedLate": "Setările dumneavoastră au fost încărcate și aplicate.",
@@ -550,6 +554,8 @@
     "exportReplaceTargetGone": "Neexportat. Fișierul a fost mutat, șters sau nu mai poate fi citit. Exportați din nou.",
     "exportReplaceNotRecorded": "Neexportat. Fișierul nu poate fi înlocuit acum în siguranță, pentru că refacerea în urma unei căderi nu poate fi actualizată. Fișierul nu s-a schimbat. Exportați sub un nume nou.",
     "exportReplaceFailed": "Neexportat. Fișierul nu a putut fi înlocuit. Încercați să exportați din nou sau exportați sub un nume nou.",
+    "exportWriterUnavailable": "Nu s-a exportat. Componenta de export nu s-a putut încărca. Verificați conexiunea sau reîncărcați pagina.",
+    "exportFailed": "Nu s-a exportat",
     "exportReplaceTargetTaken": "Neexportat. În timpul exportului, un alt program a pus un fișier nou la {{target}}. Acum există trei fișiere: acel fișier nou la {{target}}, exportul din {{temp}} și versiunea anterioară din {{previous}}.",
     "exportReplacePreviousStranded": "Neexportat, iar versiunea anterioară a fișierului nu a putut fi pusă înapoi la locul ei. Acum se află în {{previous}}.",
     "ifcForeignPlaceUnknown": "Aplicația nu știe dacă fișierul a fost salvat corect: ceva s-a schimbat în dosar în timpul salvării. Modificările dumneavoastră rămân în aplicație. Verificați dacă fișierul este corect sau salvați din nou sub un nume nou.",
@@ -586,7 +592,9 @@
     "ifcRepairedTaskGlobalId": "Activitatea „{{task}}” a primit un nou GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Activitatea „{{task}}” aparține acum doar de „{{parent}}”.",
     "ifcMissingReference": "Referință IFC lipsă: {{reference}}.",
-    "externalOpenSourceUnread": "Fișierul deschis {{file}} nu a putut fi citit. Ancorele din această sursă nu au fost actualizate."
+    "externalOpenSourceUnread": "Fișierul deschis {{file}} nu a putut fi citit. Ancorele din această sursă nu au fost actualizate.",
+    "importedTextFields": "Importat ca câmpuri de text — {{names}}",
+    "mspdiTextLimit": "În MS Project XML încap {{limit}} câmpuri de text particularizate. Aceste câmpuri au fost omise — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Dependență circulară între activități: {{path}}",
@@ -861,7 +869,7 @@
       "dissolveSummaryMode": "desființare, activitate rezumat, etapă, subactivități, lanț, dependențe",
       "formatNotices": "explicație, notificare, import, deschidere, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "salvare, întrebare, model de clădire, IFC, legătură",
-      "aiMode": "AI, MCP, asistent, Claude, punte, conexiune",
+      "aiMode": "AI, MCP, asistent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, punte, conexiune",
       "aiAutostart": "AI, MCP, punte, pornire, automat",
       "debugTerminal": "depanare, jurnal, terminal, consolă, problemă",
       "classicViewControls": "coloane, filtru, grupare, sortare, Vizualizare, vechi",
@@ -892,17 +900,26 @@
     "regenerate": "Creare token nou",
     "regenerateConfirm": "Crearea unui token nou încheie toate conexiunile existente. Continuați?",
     "connect": "Conectare",
-    "connectHint": "Afișează datele de conectare: endpoint, token, fragmentul de configurare și promptul de conectare.",
+    "connectHint": "Copiați promptul pentru ca asistentul dumneavoastră să configureze conexiunea.",
     "connectionDetailsTitle": "Date de conectare",
+    "mcpManual": "Configurare manuală sau conectare prin HTTP",
+    "mcpClient": "Client MCP",
+    "mcpInstallHint": "Lipiți promptul într-o conversație nouă cu asistentul local. Acesta configurează conexiunea și o testează. Uneori trebuie să acordați permisiunea sau să reporniți programul.",
+    "mcpLocalHint": "Dezarhivați arhiva ZIP MCP. Completați căile complete fără ghilimele suplimentare. Exemplul de mai jos se adaptează. Păstrați celelalte servere.",
+    "mcpNode": "Node.js 22 sau o versiune ulterioară (node sau node.exe)",
+    "mcpBundle": "Dosarul dezarhivat care conține subdosarul server",
+    "mcpRoot": "Dosar de lucru pentru planificări",
+    "mcpExtensionHint": "Configurare manuală? Deschideți fișierul .mcpb al versiunii în Claude Desktop și alegeți dosarul de planificare sub Working folder.",
+    "mcpProfile": "VS Code · mcp.json din profilul de utilizator",
     "endpoint": "Endpoint",
     "endpointHint": "Transport: HTTP streamable",
     "auth": "Autentificare",
     "authHint": "Antet HTTP trimis la fiecare cerere",
     "configSnippet": "Fragment de configurare",
-    "configSnippetHint": "Lipiți acest text în configurația MCP a clientului dumneavoastră.",
+    "configSnippetHint": "Pentru clienții cu mcpServers și anteturi HTTP. Fragmentul copiat conține tokenul dumneavoastră.",
     "tokenWarning": "Acest token oferă acces la planul deschis. Nu-l distribuiți altora.",
     "connectPrompt": "Prompt de conectare",
-    "connectPromptHint": "Lipiți acest text în clientul MCP — acesta se va conecta singur.",
+    "connectPromptHint": "Acest prompt conține tokenul dumneavoastră. Folosiți-l doar într-un client local de încredere.",
     "connectPromptText": "Conectați-vă la un server MCP care rulează pe calculatorul meu: nume {{name}}, transport HTTP streamable, URL {{url}}, cu antetul Authorization: Bearer {{token}}. Adăugați-l în configurația MCP (de exemplu ca bloc mcpServers) și conectați-vă. Apoi solicitați lista instrumentelor pentru verificare: ar trebui să vedeți aproximativ {{count}} instrumente cu prefixul {{prefix}}. Rezumați pe scurt ce puteți face cu acest server. Înainte de a modifica ceva, citiți mai întâi ghidul de planificare prin instrumentul planner_get_planning_guide.",
     "statusDot": "Punte MCP: {{status}}"
   },
@@ -914,7 +931,7 @@
     "readOnlyHint": "Toate instrumentele care modifică datele sunt refuzate cât timp este activată această opțiune.",
     "autoBackupOn": "Backup automat: activat",
     "autoBackupOff": "Backup automat: oprit",
-    "autoBackupHint": "Creează automat o copie de rezervă IFC înainte de prima modificare MCP din fiecare document.",
+    "autoBackupHint": "Creează automat, înainte de prima modificare MCP din fiecare document, o copie de rezervă în IFC sau IFCX.",
     "backupNow": "Creare backup",
     "openFolder": "Deschidere dosar backup",
     "backupOk": "Backup creat: {{name}}",
@@ -1803,6 +1820,7 @@
     "title": "Instalați extensia?",
     "author": "Autor",
     "repository": "Depozit",
+    "replacesVersion": "Actualizează v{{from}} la v{{to}}.",
     "originHeading": "Proveniență",
     "sourceCatalog": "Din catalogul online de extensii",
     "sourceZip": "Dintr-un fișier ZIP de pe acest calculator",
@@ -1817,6 +1835,7 @@
     "declaredHeading": "Ce spune această extensie că folosește",
     "declaredNote": "Aceasta este declarația autorului, nu o restricție: codul poate face oricum mai mult.",
     "declaredNone": "Nimic declarat.",
+    "addedPermissions": "Nou în această versiune: {{permissions}}",
     "permImportSource": "importSource — toți octeții sursă originali ai fiecărui fișier importat (de exemplu un fișier Primavera brut), inclusiv câmpurile care nu ajung niciodată în proiect.",
     "permHelp": "help — poate adăuga articole de Ajutor, poate deschide proiectele incluse ca document nou și poate afișa un ghid care indică părți ale aplicației.",
     "cancel": "Anulare",
@@ -1918,7 +1937,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Început planificat ca limită inferioară suplimentară",
-      "help": "Începutul planificat contează ca limită inferioară, de îndată ce atât începutul, cât și sfârșitul sunt cu mai mult de o zi calendaristică mai târziu decât permite rețeaua. Pentru un jalon de sfârșit cu sfârșit planificat înainte de începutul planificat, este suficient un început planificat mai târziu. Nu se aplică unei activități în curs, dacă este activată opțiunea „Începutul planificat nu este limită pentru o activitate în curs”, și nici unei activități ALAP nepornite, care se poziționează după succesorii ei. Nu necesită proveniență XER."
+      "help": "Pentru activitățile nepornite cu „cât mai devreme posibil”, opțiunea „Păstrarea începutului planificat din fișier” stabilește dacă această dată se ia în calcul. Pentru celelalte activități, începutul planificat se ia în calcul ca limită inferioară dacă atât începutul, cât și sfârșitul sunt cu mai mult de o zi calendaristică mai târziu decât datele calculate. Pentru jaloanele de sfârșit cu date inversate, este suficient un început mai târziu. Pentru activitățile în curs și pentru cele „cât mai târziu posibil” se aplică reguli separate."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Jalon de sfârșit ca fereastră de limită",
@@ -2094,7 +2113,9 @@
       "days_few": "{{count}} zile lucrătoare",
       "days_other": "{{count}} de zile lucrătoare",
       "tfAuto": "Automat"
-    }
+    },
+    "keepPlannedStart": "Păstrarea începutului planificat din fișier",
+    "keepPlannedStartHint": "Implicit, activitățile nepornite cu „cât mai devreme posibil” pot începe mai devreme. Bifați această opțiune pentru a folosi începutul lor planificat ca cea mai timpurie dată permisă."
   },
   "dialogHelp": {
     "button": "Ajutor pentru acest element",
@@ -2174,7 +2195,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Aplicația a preluat activitățile cu structură, plus dependențe, restricții, calendare, resurse, atribuiri, progres, data raportului de stare și referința 0.",
-        "limited": "Notele, coduri de activitate și câmpuri particularizate nu sunt incluse. Proiectul calculează cu profilul Open Planner Studio, nu ca Microsoft Project.",
+        "limited": "Aplicația citește câmpurile de text particularizate. Celelalte câmpuri particularizate, coduri de activitate și notele nu sunt incluse. Proiectul calculează cu profilul de calcul Open Planner Studio.",
         "save": "Salvarea scrie un fișier IFC nou: fișierul XML nu se modifică. Scrierea înapoi este posibilă cu „Export › MS Project XML”."
       },
       "p6xml": {
@@ -2185,7 +2206,7 @@
       },
       "csv": {
         "name": "Fișier CSV",
-        "kept": "Aplicația a citit o activitate pe fiecare rând: nume, cod WBS, durată, datele, predecesori și progres.",
+        "kept": "Aplicația citește câte o activitate pe rând, cu numele, codul WBS, durata, datele, predecesorii, progresul și câmpurile de text alese.",
         "limited": "Un fișier CSV nu conține resurse, calendare, restricții, termene limită sau referințe. Proiectul se numește CSV Import.",
         "save": "Salvarea scrie un fișier IFC nou: fișierul CSV nu se modifică. Scrierea înapoi este posibilă cu „Export › CSV (separat prin punct și virgulă)”."
       }
@@ -2315,11 +2336,13 @@
       "unsupportedVersion": "Acest fișier IFCX are o versiune IFCX pe care aplicația nu o acceptă, deci nu se deschide.",
       "invalid": "Fișierul IFCX conține date nevalide și nu poate fi deschis.",
       "notIfcx": "Acest fișier nu este un fișier IFCX.",
+      "step": "Acesta este un fișier IFC cu extensia .ifcx. Modificați extensia în .ifc și deschideți din nou fișierul.",
       "noPlanning": "Acest fișier IFCX nu conține date de planificare acceptate sau elemente locale de clădire."
     },
     "writeRefused": "Fișierul IFCX nu a fost scris. Această planificare conține date pe care aplicația nu le salvează încă în IFCX, sau verificarea de după scriere a găsit o diferență. Salvați planificarea cu Exportare → IFC.",
     "nameMismatch": "Acest nume nu corespunde formatului planificării. Alegeți un nume cu extensia .ifc pentru IFC sau cu extensia .ifcx pentru IFCX. În acest fișier nu s-a scris nimic.",
     "nameMismatchWritten": "{{file}} conține acum planificarea ca IFC. Un nume terminat în .ifcx se deschide ca IFCX: redenumiți fișierul astfel încât să se termine în .ifc pentru a-l deschide din nou.",
+    "downloadCopy": "Copie descărcată ca „{{file}}”. Această filă rămâne legată de „{{original}}”. Cu Ctrl+S actualizați acel fișier de îndată ce aveți acces de scriere.",
     "saveAs": {
       "title": "Salvare ca IFCX",
       "planOnlyBody": "Fișierul IFCX conține doar planificarea, fără modelul de construcție și fără datele altor programe. Fișierul IFC deschis nu se modifică. După salvare, continuați lucrul în fișierul IFCX.",
@@ -2334,6 +2357,7 @@
     "model": {
       "opened": "Planificare nouă pentru {{file}}. Modelul rămâne neschimbat.",
       "unchecked": "Modelul {{file}} lipsește sau a fost modificat. Legăturile cu elementele de construcție nu au fost verificate.",
+      "checked": "Modelul {{file}} este din nou disponibil. Legăturile cu elementele de construcție au fost verificate din nou.",
       "saveAsIfc": "Salvați această planificare ca IFCX pentru a păstra referințele către model.",
       "ifcExportLoss": "Referința către model și legăturile cu elementele de construcție există doar în planificarea IFCX. Exportul IFC nu le conține."
     },
@@ -2342,6 +2366,7 @@
       "origin": "Proveniență conform antetului fișierului: {{origin}}.",
       "leftBehind": "Doar în {{file}}: {{items}}.",
       "workplans": "Alte planuri de lucru în fișierul sursă ({{total}}): {{paths}}.",
+      "schedules": "Alte planificări de lucru în fișierul sursă ({{total}}), la căile {{paths}}.",
       "manual": "Activități care, după modificarea unei date, sunt acum planificate manual: {{total}}.",
       "noTasks": "Nu s-au găsit date de planificare suportate."
     }
@@ -2379,6 +2404,66 @@
     "useAppDefault": "Utilizare implicită a aplicației",
     "makeAppDefault": "Setare ca implicită pentru aplicație",
     "projectHint": "Identitatea vizuală aparține acestui proiect și se transmite odată cu fișierul. O modificare aici afectează doar acest proiect.",
-    "wizardHint": "Completat cu valoarea implicită din Setări → Identitate vizuală. Proiectul nou primește propria copie."
+    "wizardHint": "Completat cu valoarea implicită din Setări → Identitate vizuală. Proiectul nou primește propria copie.",
+    "copyFrom": "Preluare identitate vizuală…",
+    "copyFromHint": "Alegeți un fișier IFC sau IFCX pentru a previzualiza identitatea vizuală.",
+    "replace": "Înlocuire identitate vizuală",
+    "replaceHint": "Aceasta înlocuiește firma, logoul și datele de contact ale acestui proiect.",
+    "reading": "Se citește identitatea vizuală…",
+    "noStyle": "Acest proiect nu conține nicio identitate vizuală.",
+    "unreadableStyle": "Identitatea vizuală nu a putut fi citită. Alegeți un proiect IFC sau IFCX valid.",
+    "noLogo": "Fără logo",
+    "noContact": "Fără date de contact",
+    "sameStyle": "Acest proiect folosește deja această identitate vizuală."
+  },
+  "csvColumns": {
+    "title": "Deschidere CSV",
+    "hint": "Ce coloane suplimentare doriți să păstrați ca câmpuri de text?",
+    "column": "Coloană",
+    "sample": "Exemplu din fișier",
+    "all": "Selectare toate coloanele de text",
+    "open": "Deschidere",
+    "selection": "{{selected}} din {{total}} selectate"
+  },
+  "weekly": {
+    "title": "Actualizare planificare dintr-o listă săptămânală",
+    "intro": "Comparați un fișier CSV sau Excel (.xlsx) cu acest proiect. Alegeți dumneavoastră ce activități, ce date și ce texte preluați.",
+    "key": "Cheie din listă",
+    "target": "Asociere cu",
+    "choose": "Alegeți o coloană",
+    "hint": "Alegeți o cheie unică și stabilă, de exemplu Număr proiect. Celulele goale nu șterg nimic. Pentru o activitate nouă sunt necesare numele, începutul și sfârșitul.",
+    "field": "Câmp de text nou „{{name}}”",
+    "skip": "Omitere",
+    "mapping": "Asociere coloane",
+    "conflict": "Folosiți fiecare câmp țintă o singură dată.",
+    "compare": "Comparare",
+    "order": "Ordinea datelor",
+    "strict": "Numai date fără ambiguitate",
+    "dmy": "Zi, lună, an",
+    "mdy": "Lună, zi, an",
+    "unreadable": "Verificați dacă acesta este un fișier CSV sau .xlsx care poate fi citit, cu anteturi de coloane unice și date sub ele. Limita este de 16 MB și 50.000 de rânduri.",
+    "added": "Activități noi",
+    "absent": "Lipsesc în această săptămână · rămân",
+    "dates": "Date deplasate",
+    "text": "Text modificat",
+    "blocked": "Omise",
+    "missing": "Cheie lipsă",
+    "duplicate": "Cheie duplicată în listă sau în proiect",
+    "invalid": "Dată nevalidă sau ambiguă. Alegeți, dacă este nevoie, ordinea datelor.",
+    "incomplete": "Lipsesc numele, începutul sau sfârșitul",
+    "protected": "Datele rămân din cauza progresului sau a tipului de activitate.",
+    "range": "Verificați ordinea, timpul de lucru și durata.",
+    "weeks": "{{shift}} săpt.",
+    "noChanges": "Nu există modificări de aplicat.",
+    "manual": "Activitățile noi și cele deplasate sunt planificate manual. Aplicația recalculează planificarea. Activitățile legate și orele de lucru se pot modifica astfel. Dependențele rămân.",
+    "wbsManual": "La activitățile noi, numerotarea automată WBS se dezactivează pentru a păstra cheile.",
+    "selected": "Selectat {{selected}} din {{total}}",
+    "backup": "Salvare copie completă",
+    "failed": "Nu s-a salvat nicio copie de rezervă. Planificarea nu a fost actualizată.",
+    "received": "Am verificat că am primit „{{name}}”.",
+    "saved": "Copie de rezervă salvată ca „{{name}}”.",
+    "stale": "Planificarea s-a modificat. Comparați din nou înainte de a aplica modificările.",
+    "more": "Afișare următoarele 100",
+    "longKey": "Cod WBS mai lung de {{limit}} caractere"
   }
 }

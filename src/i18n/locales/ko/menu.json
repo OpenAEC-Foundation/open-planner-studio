@@ -431,6 +431,7 @@
     "helpTutorialsInstall": "튜토리얼 설치",
     "helpDraft": "초안",
     "helpCopyPrompt": "프롬프트 복사",
+    "helpPromptCopied": "복사되었습니다. 프롬프트를 AI 도우미에 붙여넣으세요.",
     "helpPromptCopyFailed": "복사하지 못했습니다. 아래 텍스트를 선택한 뒤 직접 복사하세요."
   },
   "export": {
@@ -492,6 +493,14 @@
     "installing": "설치 중...",
     "installedBadge": "설치됨",
     "installError": "설치에 실패했습니다.",
+    "update": "업데이트",
+    "updating": "업데이트 중...",
+    "updateAvailable": "{{version}} 버전 사용 가능",
+    "updateNeedsApp": "{{version}} 버전에는 Open Planner Studio {{minVersion}} 이상이 필요합니다",
+    "updateNeedsApi": "{{version}} 버전은 이 Open Planner Studio 버전과 호환되지 않습니다",
+    "updateError": "업데이트에 실패했습니다. 설치된 버전이 계속 사용됩니다.",
+    "installedVersion": "설치됨: v{{version}}",
+    "updatesAvailable_other": "업데이트 {{count}}개 사용 가능",
     "quarantined": "격리",
     "quarantineReason": "이유: {{reason}}",
     "quarantineRemove": "저장소에서 제거",
@@ -501,7 +510,7 @@
     "minAppVersionRequired": "Open Planner Studio ≥ {{minVersion}} 버전이 필요합니다(현재 버전: {{appVersion}})",
     "missingPermission": "확장 프로그램 \"{{extensionId}}\"에 권한이 없습니다: {{permission}}",
     "import": "가져오기",
-    "importSubtitle": "설치된 확장 프로그램으로 프로젝트 데이터를 가져옵니다.",
+    "importSubtitle": "파일에서 열린 일정을 업데이트하거나 확장 프로그램으로 데이터를 가져오세요.",
     "importEmpty": "가져오기 확장 프로그램이 없습니다. 확장 프로그램에서 추가하세요."
   },
   "wizard": {

@@ -431,6 +431,7 @@
     "helpTutorialsInstall": "ຕິດຕັ້ງບົດຮຽນ",
     "helpDraft": "ຮ່າງ",
     "helpCopyPrompt": "ຄັດລອກຄຳສັ່ງ",
+    "helpPromptCopied": "ຄັດລອກແລ້ວ. ວາງ prompt ໃນຕົວຊ່ວຍ AI ຂອງທ່ານ.",
     "helpPromptCopyFailed": "ການຄັດລອກບໍ່ສຳເລັດ. ກະລຸນາເລືອກຂໍ້ຄວາມດ້ານລຸ່ມ ແລ້ວຄັດລອກດ້ວຍຕົນທ່ານເອງ."
   },
   "export": {
@@ -492,6 +493,14 @@
     "installing": "ກຳລັງຕິດຕັ້ງ...",
     "installedBadge": "ຕິດຕັ້ງແລ້ວ",
     "installError": "ການຕິດຕັ້ງລົ້ມເຫຼວ.",
+    "update": "ອັບເດດ",
+    "updating": "ກຳລັງອັບເດດ...",
+    "updateAvailable": "ເວີຊັນ {{version}} ພ້ອມໃຊ້ງານແລ້ວ",
+    "updateNeedsApp": "ເວີຊັນ {{version}} ຕ້ອງການ Open Planner Studio {{minVersion}} ຫຼື ໃໝ່ກວ່າ",
+    "updateNeedsApi": "ເວີຊັນ {{version}} ບໍ່ເຮັດວຽກກັບເວີຊັນນີ້ຂອງ Open Planner Studio",
+    "updateError": "ການອັບເດດລົ້ມເຫຼວ. ເວີຊັນທີ່ຕິດຕັ້ງຈະຍັງຄົງໃຊ້ຢູ່.",
+    "installedVersion": "ຕິດຕັ້ງແລ້ວ: v{{version}}",
+    "updatesAvailable_other": "{{count}} ອັບເດດທີ່ພ້ອມໃຊ້ງານ",
     "quarantined": "ກັກກັນໄວ້",
     "quarantineReason": "ເຫດຜົນ: {{reason}}",
     "quarantineRemove": "ລຶບອອກຈາກບ່ອນເກັບຂໍ້ມູນ",
@@ -501,7 +510,7 @@
     "minAppVersionRequired": "ຕ້ອງການ Open Planner Studio ≥ {{minVersion}} (ເວີຊັນປັດຈຸບັນ: {{appVersion}})",
     "missingPermission": "ສ່ວນເສີມ “{{extensionId}}” ຂາດສິດ: {{permission}}",
     "import": "ນຳເຂົ້າ",
-    "importSubtitle": "ນຳເຂົ້າຂໍ້ມູນໂຄງການຜ່ານສ່ວນເສີມທີ່ຕິດຕັ້ງໄວ້.",
+    "importSubtitle": "ອັບເດດແຜນງານທີ່ເປີດຢູ່ຈາກໄຟລ໌ ຫຼື ນຳເຂົ້າຂໍ້ມູນໂດຍໃຊ້ສ່ວນເສີມ.",
     "importEmpty": "ບໍ່ມີສ່ວນເສີມສຳລັບການນຳເຂົ້າ. ເພີ່ມສ່ວນເສີມຜ່ານເມນູສ່ວນເສີມ."
   },
   "wizard": {

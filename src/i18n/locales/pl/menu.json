@@ -437,6 +437,7 @@
     "helpTutorialsInstall": "Zainstaluj samouczki",
     "helpDraft": "szkic",
     "helpCopyPrompt": "Skopiuj prompt",
+    "helpPromptCopied": "Skopiowano. Wklej prompt do asystenta AI.",
     "helpPromptCopyFailed": "Nie udało się skopiować. Zaznacz poniższy tekst i skopiuj go samodzielnie."
   },
   "export": {
@@ -498,6 +499,17 @@
     "installing": "Instalowanie...",
     "installedBadge": "Zainstalowane",
     "installError": "Instalacja nie powiodła się.",
+    "update": "Aktualizuj",
+    "updating": "Aktualizowanie...",
+    "updateAvailable": "Dostępna jest wersja {{version}}",
+    "updateNeedsApp": "Wersja {{version}} wymaga Open Planner Studio {{minVersion}} lub nowszego",
+    "updateNeedsApi": "Wersja {{version}} nie działa z tą wersją Open Planner Studio",
+    "updateError": "Aktualizacja nie powiodła się. Zainstalowana wersja pozostaje w użyciu.",
+    "installedVersion": "Zainstalowana: v{{version}}",
+    "updatesAvailable_one": "{{count}} aktualizacja dostępna",
+    "updatesAvailable_few": "{{count}} aktualizacje dostępne",
+    "updatesAvailable_many": "{{count}} aktualizacji dostępnych",
+    "updatesAvailable_other": "{{count}} aktualizacji dostępnej",
     "quarantined": "Kwarantanna",
     "quarantineReason": "Powód: {{reason}}",
     "quarantineRemove": "Usuń z pamięci",
@@ -507,7 +519,7 @@
     "minAppVersionRequired": "Wymaga Open Planner Studio ≥ {{minVersion}} (bieżąca wersja: {{appVersion}})",
     "missingPermission": "Rozszerzenie \"{{extensionId}}\" nie ma uprawnienia: {{permission}}",
     "import": "Importuj",
-    "importSubtitle": "Importuj dane projektu za pomocą zainstalowanych rozszerzeń.",
+    "importSubtitle": "Zaktualizuj otwarty harmonogram z pliku lub zaimportuj dane za pomocą rozszerzenia.",
     "importEmpty": "Brak rozszerzeń importu. Dodaj je w sekcji Rozszerzenia."
   },
   "wizard": {

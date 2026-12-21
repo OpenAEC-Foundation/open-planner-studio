@@ -435,6 +435,7 @@
     "helpTutorialsInstall": "Instalar tutoriales",
     "helpDraft": "borrador",
     "helpCopyPrompt": "Copiar prompt",
+    "helpPromptCopied": "Copiado. Pegue la indicación en su asistente de IA.",
     "helpPromptCopyFailed": "No se pudo copiar. Seleccione el texto de abajo y cópielo usted mismo."
   },
   "export": {
@@ -496,6 +497,16 @@
     "installing": "Instalando...",
     "installedBadge": "Instalada",
     "installError": "La instalación falló.",
+    "update": "Actualizar",
+    "updating": "Actualizando...",
+    "updateAvailable": "La versión {{version}} está disponible",
+    "updateNeedsApp": "La versión {{version}} requiere Open Planner Studio {{minVersion}} o posterior",
+    "updateNeedsApi": "La versión {{version}} no funciona con esta versión de Open Planner Studio",
+    "updateError": "No se pudo actualizar. Se sigue usando la versión instalada.",
+    "installedVersion": "Instalada: v{{version}}",
+    "updatesAvailable_one": "{{count}} actualización disponible",
+    "updatesAvailable_many": "{{count}} de actualizaciones disponibles",
+    "updatesAvailable_other": "{{count}} actualizaciones disponibles",
     "quarantined": "Cuarentena",
     "quarantineReason": "Motivo: {{reason}}",
     "quarantineRemove": "Eliminar del almacenamiento",
@@ -505,7 +516,7 @@
     "minAppVersionRequired": "Requiere Open Planner Studio ≥ {{minVersion}} (versión actual: {{appVersion}})",
     "missingPermission": "La extensión \"{{extensionId}}\" no tiene el permiso: {{permission}}",
     "import": "Importar",
-    "importSubtitle": "Importa datos de proyecto mediante extensiones instaladas.",
+    "importSubtitle": "Actualice la planificación abierta desde un archivo o importe datos mediante una extensión.",
     "importEmpty": "No hay extensiones de importación instaladas. Añade una en Extensiones."
   },
   "wizard": {

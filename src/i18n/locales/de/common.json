@@ -107,7 +107,11 @@
     "recoveryHoldBlocked": "Das Zurückstellen der Wiederherstellung ist fehlgeschlagen. Die vorhandenen Wiederherstellungskopien bleiben erhalten. Speichern Sie neue Arbeit selbst und laden Sie diese Seite neu, um die Wiederherstellungskopien wieder zu sehen.",
     "recoverySessionPaused": "Die Absturzwiederherstellung ist pausiert, weil dieser Tab keine eigene Wiederherstellungssitzung anlegen kann. Vorhandene Wiederherstellungskopien bleiben erhalten. Speichern Sie Ihre Arbeit selbst. Verwenden Sie Speichern unter für eine IFC-Datei mit einem Gebäudemodell.",
     "recoveryReadFailed": "Wiederhergestellte Datei konnte nicht gelesen werden",
+    "recoverySavedAfter": "{{file}} wurde nach dem letzten Wiederherstellungspunkt gespeichert. Die Wiederherstellung bietet diesen älteren Stand nicht an; öffnen Sie die Datei, um weiterzuarbeiten.",
     "recoveryRestoreFailed": "Wiederherstellung fehlgeschlagen",
+    "recoveryReaderUnavailable": "Die Wiederherstellung konnte nicht starten; die vorherigen Kopien bleiben für den nächsten Start erhalten",
+    "recoveryReaderUnavailableWeb": "Die Wiederherstellung konnte nicht starten. Die vorherigen Kopien bleiben erhalten: Laden Sie diesen Tab neu, um sie wieder zu sehen. Ein neuer Tab findet sie nicht.",
+    "dialogLoadFailed": "Dieses Fenster konnte nicht geladen werden. Prüfen Sie die Verbindung oder laden Sie die Seite neu.",
     "hostSettingsUnavailable": "Die Einstellungen der Site wurden nicht geladen. Einstellungen, die Sie in dieser Sitzung ändern, werden nicht gespeichert.",
     "hostThemeUntilRestart": "Dieses Design gilt, bis Sie den Planer neu starten. Danach folgt der Planer wieder dem Design von SuperCloud.",
     "settingsLoadedLate": "Ihre Einstellungen wurden geladen und angewendet.",
@@ -434,6 +438,8 @@
     "exportReplaceTargetGone": "Nicht exportiert. Die Datei wurde verschoben oder gelöscht oder kann nicht mehr gelesen werden. Exportieren Sie erneut.",
     "exportReplaceNotRecorded": "Nicht exportiert. Die Datei kann jetzt nicht sicher ersetzt werden, weil die Absturzwiederherstellung nicht aktualisiert werden kann. Die Datei wurde nicht verändert. Exportieren Sie unter einem neuen Namen.",
     "exportReplaceFailed": "Nicht exportiert. Die Datei konnte nicht ersetzt werden. Versuchen Sie erneut zu exportieren oder exportieren Sie unter einem neuen Namen.",
+    "exportWriterUnavailable": "Nicht exportiert. Die Exportkomponente konnte nicht geladen werden. Prüfen Sie die Verbindung oder laden Sie die Seite neu.",
+    "exportFailed": "Nicht exportiert",
     "exportReplaceTargetTaken": "Nicht exportiert. Während des Exportierens hat ein anderes Programm eine neue Datei unter {{target}} abgelegt. Es gibt jetzt drei Dateien: diese neue Datei unter {{target}}, der Export in {{temp}} und die vorherige Version in {{previous}}.",
     "exportReplacePreviousStranded": "Nicht exportiert, und die vorherige Version der Datei konnte nicht an ihren Platz zurückgelegt werden. Sie liegt jetzt in {{previous}}.",
     "ifcForeignPlaceUnknown": "Die App weiß nicht, ob die Datei richtig gespeichert wurde: Beim Speichern hat sich etwas im Ordner geändert. Ihre Änderungen sind weiterhin in der App. Prüfen Sie, ob die Datei stimmt, oder speichern Sie erneut unter einem neuen Namen.",
@@ -465,7 +471,9 @@
     "ifcRepairedTaskGlobalId": "Vorgang „{{task}}“ erhielt eine neue GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Vorgang „{{task}}“ gehört jetzt nur noch zu „{{parent}}“.",
     "ifcMissingReference": "IFC-Verweis fehlt: {{reference}}.",
-    "externalOpenSourceUnread": "Die geöffnete Datei {{file}} konnte nicht gelesen werden. Ihre Anker aus dieser Quelle wurden nicht aktualisiert."
+    "externalOpenSourceUnread": "Die geöffnete Datei {{file}} konnte nicht gelesen werden. Ihre Anker aus dieser Quelle wurden nicht aktualisiert.",
+    "importedTextFields": "Als Textfelder übernommen — {{names}}",
+    "mspdiTextLimit": "MS Project XML bietet Platz für {{limit}} benutzerdefinierte Textfelder. Diese Felder wurden weggelassen — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Zirkelbezug zwischen Vorgängen: {{path}}",
@@ -739,7 +747,7 @@
       "dissolveSummaryMode": "auflösen, Sammelvorgang, Phase, Teilvorgänge, Kette, Beziehungen",
       "formatNotices": "Erklärung, Hinweis, importieren, öffnen, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "speichern, fragen, Gebäudemodell, IFC, Verknüpfung",
-      "aiMode": "KI, MCP, Assistent, Claude, Bridge, Verbindung",
+      "aiMode": "KI, MCP, Assistent, Claude, Cursor, Windsurf, Codex, GitHub Copilot, Bridge, Verbindung",
       "aiAutostart": "KI, MCP, Bridge, Start, automatisch",
       "debugTerminal": "Debug, Protokoll, Terminal, Konsole, Problem",
       "classicViewControls": "Spalten, Filter, Gruppieren, Sortieren, Ansicht, Veraltet",
@@ -770,17 +778,26 @@
     "regenerate": "Neuer Token",
     "regenerateConfirm": "Ein neuer Token trennt alle bestehenden Verbindungen. Fortfahren?",
     "connect": "Verbinden",
-    "connectHint": "Zeigt die Verbindungsdaten: Endpunkt, Token, Konfigurationsausschnitt und Verbindungs-Prompt.",
+    "connectHint": "Kopieren Sie den Prompt, damit Ihr Assistent die Verbindung einrichtet.",
     "connectionDetailsTitle": "Verbindungsdaten",
+    "mcpManual": "Selbst einrichten oder über HTTP verbinden",
+    "mcpClient": "MCP-Client",
+    "mcpInstallHint": "Fügen Sie den Prompt in einen neuen Chat mit Ihrem lokalen Assistenten ein. Dieser richtet die Verbindung ein und testet sie. Manchmal müssen Sie noch eine Berechtigung erteilen oder Ihr Programm neu starten.",
+    "mcpLocalHint": "Entpacken Sie die MCP-ZIP-Datei. Geben Sie die vollständigen Pfade ohne zusätzliche Anführungszeichen ein. Das Beispiel unten passt sich beim Tippen an. Behalten Sie Ihre anderen Server bei.",
+    "mcpNode": "Node.js 22 oder neuer (node oder node.exe)",
+    "mcpBundle": "Entpackter Ordner mit dem Unterordner server",
+    "mcpRoot": "Arbeitsordner für Terminpläne",
+    "mcpExtensionHint": "Selbst einrichten? Öffnen Sie die .mcpb-Datei der Version in Claude Desktop und wählen Sie unter „Working folder“ Ihren Ordner für Terminpläne.",
+    "mcpProfile": "VS Code · mcp.json in Ihrem Benutzerprofil",
     "endpoint": "Endpunkt",
     "endpointHint": "Transport: Streamable HTTP",
     "auth": "Authentifizierung",
     "authHint": "HTTP-Header bei jeder Anfrage",
     "configSnippet": "Konfigurationsausschnitt",
-    "configSnippetHint": "Fügen Sie dies in die MCP-Konfiguration Ihres Clients ein.",
+    "configSnippetHint": "Für Clients mit mcpServers und HTTP-Headern. Das kopierte Fragment enthält Ihr Token.",
     "tokenWarning": "Dieses Token gewährt Zugriff auf den geöffneten Plan. Geben Sie es nicht weiter.",
     "connectPrompt": "Verbindungs-Prompt",
-    "connectPromptHint": "Fügen Sie dies in Ihren MCP-Client ein. Er verbindet sich dann selbst.",
+    "connectPromptHint": "Dieser Prompt enthält Ihr Token. Verwenden Sie ihn nur in einem vertrauenswürdigen lokalen Client.",
     "connectPromptText": "Verbinde dich mit einem MCP-Server, der auf meinem Computer läuft: Name {{name}}, Transport Streamable HTTP, URL {{url}}, mit dem Header Authorization: Bearer {{token}}. Füge ihn deiner MCP-Konfiguration hinzu (zum Beispiel als mcpServers-Block) und stelle die Verbindung her. Rufe danach zur Kontrolle die Werkzeugliste ab: Du solltest etwa {{count}} Werkzeuge mit dem Präfix {{prefix}} sehen. Fasse kurz zusammen, was du mit diesem Server tun kannst. Lies vor jeder Änderung zuerst den Planungsleitfaden über das Werkzeug planner_get_planning_guide.",
     "statusDot": "MCP-Bridge: {{status}}"
   },
@@ -792,7 +809,7 @@
     "readOnlyHint": "Alle verändernden Werkzeuge werden abgelehnt, solange dies aktiv ist.",
     "autoBackupOn": "Auto-Backup: an",
     "autoBackupOff": "Auto-Backup: aus",
-    "autoBackupHint": "Erstellt vor der ersten MCP-Änderung pro Dokument automatisch eine IFC-Sicherung.",
+    "autoBackupHint": "Erstellt vor der ersten MCP-Änderung pro Dokument automatisch eine Sicherung im Format IFC oder IFCX.",
     "backupNow": "Jetzt sichern",
     "openFolder": "Backup-Ordner öffnen",
     "backupOk": "Backup erstellt: {{name}}",
@@ -1665,6 +1682,7 @@
     "title": "Erweiterung installieren?",
     "author": "Autor",
     "repository": "Repository",
+    "replacesVersion": "Aktualisiert v{{from}} auf v{{to}}.",
     "originHeading": "Herkunft",
     "sourceCatalog": "Aus dem Online-Erweiterungskatalog",
     "sourceZip": "Aus einer ZIP-Datei auf diesem Rechner",
@@ -1679,6 +1697,7 @@
     "declaredHeading": "Was diese Erweiterung zu nutzen angibt",
     "declaredNote": "Das ist die Angabe des Autors, keine Beschränkung — der Code kann ohnehin mehr.",
     "declaredNone": "Nichts angegeben.",
+    "addedPermissions": "Neu in dieser Version: {{permissions}}",
     "permImportSource": "importSource — die vollständigen ursprünglichen Quellbytes jeder importierten Datei (z. B. eine rohe Primavera-Datei), auch Felder, die nie ins Projekt gelangen.",
     "permHelp": "help — darf Hilfeartikel hinzufügen, mitgelieferte Projekte als neues Dokument öffnen und eine Anleitung zeigen, die auf Teile der App verweist.",
     "cancel": "Nicht installieren",
@@ -1780,7 +1799,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Geplanter Start als zusätzliche Untergrenze",
-      "help": "Der geplante Anfang gilt als Untergrenze, sobald Anfang und Ende mehr als einen Kalendertag später liegen, als das Netzwerk zulässt. Bei einem Endmeilenstein mit geplantem Ende vor dem geplanten Anfang genügt ein späterer geplanter Anfang. Ausgenommen sind ein laufender Vorgang, wenn „Geplanter Anfang ist keine Untergrenze für einen laufenden Vorgang“ eingeschaltet ist, und ein noch nicht begonnener ALAP-Vorgang, der anhand seiner Nachfolger platziert wird. Erfordert keine XER-Herkunft."
+      "help": "Bei noch nicht begonnenen Vorgängen mit ‚So früh wie möglich‘ entscheidet die Option ‚Geplanten Anfang aus der Datei beibehalten‘, ob dieses Datum gilt. Bei anderen Vorgängen gilt der geplante Anfang als untere Grenze, wenn sowohl Anfang als auch Ende mehr als einen Kalendertag später liegen als die berechneten Daten. Bei Endmeilensteinen mit umgekehrten Datumsangaben genügt ein späterer Anfang. Für laufende Vorgänge und ‚So spät wie möglich‘ gelten eigene Regeln."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Endmeilenstein als Grenzfenster",
@@ -1954,7 +1973,9 @@
       "days_one": "{{count}} Arbeitstag",
       "days_other": "{{count}} Arbeitstage",
       "tfAuto": "Automatisch"
-    }
+    },
+    "keepPlannedStart": "Geplanten Anfang aus der Datei beibehalten",
+    "keepPlannedStartHint": "Standardmäßig können noch nicht begonnene Vorgänge mit ‚So früh wie möglich‘ früher beginnen. Aktivieren Sie dies, um deren geplanten Anfang als frühestes Datum zu verwenden."
   },
   "dialogHelp": {
     "button": "Hilfe zu diesem Thema",
@@ -2034,7 +2055,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Die App hat Vorgänge mit Struktur übernommen, dazu Beziehungen, Einschränkungen, Kalender, Ressourcen, Zuweisungen, Fortschritt, das Statusdatum und Baseline 0.",
-        "limited": "Notizen, Aktivitätscodes und benutzerdefinierte Felder werden nicht übernommen. Das Projekt rechnet mit dem Profil Open Planner Studio, nicht als Microsoft Project.",
+        "limited": "Die App liest benutzerdefinierte Textfelder. Andere benutzerdefinierte Felder, Aktivitätscodes und Notizen werden nicht übernommen. Das Projekt rechnet mit dem Berechnungsprofil Open Planner Studio.",
         "save": "Speichern schreibt eine neue IFC-Datei: Ihre XML-Datei bleibt unverändert. Zurückschreiben ist möglich über Exportieren › MS Project XML."
       },
       "p6xml": {
@@ -2045,7 +2066,7 @@
       },
       "csv": {
         "name": "CSV-Datei",
-        "kept": "Die App las pro Zeile einen Vorgang: Name, PSP-Code, Dauer, Datumsangaben, Vorgänger und Fortschritt.",
+        "kept": "Die App las pro Zeile einen Vorgang mit Name, PSP-Code, Dauer, Datumsangaben, Vorgängern, Fortschritt und den gewählten Textfeldern.",
         "limited": "Eine CSV-Datei enthält keine Ressourcen, Kalender, Einschränkungen, Stichtage oder Baselines. Das Projekt heißt CSV Import.",
         "save": "Speichern schreibt eine neue IFC-Datei: Ihre CSV-Datei bleibt unverändert. Zurückschreiben ist möglich über Exportieren › CSV (semikolon-getrennt)."
       }
@@ -2165,11 +2186,13 @@
       "unsupportedVersion": "Diese IFCX-Datei hat eine IFCX-Version, die diese App nicht unterstützt, daher wird sie nicht geöffnet.",
       "invalid": "Die IFCX-Datei enthält ungültige Daten und kann nicht geöffnet werden.",
       "notIfcx": "Diese Datei ist keine IFCX-Datei.",
+      "step": "Dies ist eine IFC-Datei mit der Dateiendung .ifcx. Benennen Sie sie so um, dass sie auf .ifc endet, und öffnen Sie sie erneut.",
       "noPlanning": "Diese IFCX-Datei enthält keine unterstützten Planungsdaten oder lokalen Bauteile."
     },
     "writeRefused": "Die IFCX-Datei wurde nicht geschrieben. Dieser Terminplan enthält Daten, die die App noch nicht in IFCX speichert, oder die Prüfung nach dem Schreiben hat einen Unterschied gefunden. Speichern Sie den Terminplan mit Exportieren → IFC.",
     "nameMismatch": "Dieser Name passt nicht zum Dateiformat des Terminplans. Wählen Sie einen Namen mit der Endung .ifc für IFC oder .ifcx für IFCX. In diese Datei wurde nichts geschrieben.",
     "nameMismatchWritten": "{{file}} enthält jetzt den Terminplan als IFC. Ein Name, der auf .ifcx endet, öffnet als IFCX: Benennen Sie die Datei so um, dass sie auf .ifc endet, um sie wieder zu öffnen.",
+    "downloadCopy": "Kopie als ‚{{file}}‘ heruntergeladen. Dieser Tab bleibt mit ‚{{original}}‘ verbunden. Mit Strg+S aktualisieren Sie diese Datei, sobald Sie Schreibzugriff haben.",
     "saveAs": {
       "title": "Als IFCX speichern",
       "planOnlyBody": "Die IFCX-Datei enthält nur den Terminplan, ohne das Gebäudemodell und ohne Daten anderer Programme. Die geöffnete IFC-Datei bleibt unverändert. Nach dem Speichern arbeiten Sie in der IFCX-Datei weiter.",
@@ -2184,6 +2207,7 @@
     "model": {
       "opened": "Neuer Terminplan zu {{file}}. Das Modell bleibt unverändert.",
       "unchecked": "Das Modell {{file}} fehlt oder wurde geändert. Die Bauteilverknüpfungen sind nicht geprüft.",
+      "checked": "Das Modell {{file}} ist wieder verfügbar. Seine Bauteilverknüpfungen wurden erneut geprüft.",
       "saveAsIfc": "Speichern Sie diesen Terminplan als IFCX, um die Modellverweise zu erhalten.",
       "ifcExportLoss": "Der Modellverweis und die Bauteilverknüpfungen stehen nur im IFCX-Terminplan. Der IFC-Export enthält sie nicht."
     },
@@ -2192,6 +2216,7 @@
       "origin": "Herkunft laut Dateikopf: {{origin}}.",
       "leftBehind": "Nur in {{file}}: {{items}}.",
       "workplans": "Weitere Arbeitspläne in der Quelldatei ({{total}}): {{paths}}.",
+      "schedules": "Weitere Terminpläne in der Quelldatei ({{total}}) unter den Pfaden {{paths}}.",
       "manual": "Vorgänge, die durch ein geändertes Datum jetzt manuell geplant sind: {{total}}.",
       "noTasks": "Keine unterstützten Termindaten gefunden."
     }
@@ -2227,6 +2252,66 @@
     "useAppDefault": "Standard der App verwenden",
     "makeAppDefault": "Als Standard der App festlegen",
     "projectHint": "Das Corporate Design gehört zu diesem Projekt und wird mit der Datei gespeichert. Eine Änderung hier betrifft nur dieses Projekt.",
-    "wizardHint": "Ausgefüllt mit dem Standard aus Einstellungen → Corporate Design. Das neue Projekt erhält eine eigene Kopie."
+    "wizardHint": "Ausgefüllt mit dem Standard aus Einstellungen → Corporate Design. Das neue Projekt erhält eine eigene Kopie.",
+    "copyFrom": "Hausstil übernehmen…",
+    "copyFromHint": "Wählen Sie eine IFC- oder IFCX-Datei, um den Hausstil anzuzeigen.",
+    "replace": "Hausstil ersetzen",
+    "replaceHint": "Dies ersetzt das Unternehmen, das Logo und die Kontaktdaten dieses Projekts.",
+    "reading": "Hausstil wird gelesen…",
+    "noStyle": "Dieses Projekt enthält keinen Hausstil.",
+    "unreadableStyle": "Der Hausstil konnte nicht gelesen werden. Wählen Sie ein gültiges IFC- oder IFCX-Projekt.",
+    "noLogo": "Kein Logo",
+    "noContact": "Keine Kontaktdaten",
+    "sameStyle": "Dieses Projekt verwendet diesen Hausstil bereits."
+  },
+  "csvColumns": {
+    "title": "CSV öffnen",
+    "hint": "Welche zusätzlichen Spalten möchten Sie als Textfelder behalten?",
+    "column": "Spalte",
+    "sample": "Beispiel aus der Datei",
+    "all": "Alle Textspalten auswählen",
+    "open": "Öffnen",
+    "selection": "{{selected}} von {{total}} ausgewählt"
+  },
+  "weekly": {
+    "title": "Terminplan aus einer Wochenliste aktualisieren",
+    "intro": "Vergleichen Sie eine CSV- oder Excel-Datei (.xlsx) mit diesem Projekt. Wählen Sie selbst aus, welche Vorgänge, Datumsangaben und Texte Sie übernehmen.",
+    "key": "Schlüssel in der Liste",
+    "target": "Zuordnen zu",
+    "choose": "Spalte auswählen",
+    "hint": "Wählen Sie einen eindeutigen, festen Schlüssel, etwa „Projektnummer“. Leere Zellen entfernen nie Werte. Für einen neuen Vorgang sind Name, Anfang und Ende nötig.",
+    "field": "Neues Textfeld „{{name}}“",
+    "skip": "Überspringen",
+    "mapping": "Spalten zuordnen",
+    "conflict": "Verwenden Sie jedes Zielfeld nur einmal.",
+    "compare": "Vergleichen",
+    "order": "Datumsreihenfolge",
+    "strict": "Nur eindeutige Datumsangaben",
+    "dmy": "Tag, Monat, Jahr",
+    "mdy": "Monat, Tag, Jahr",
+    "unreadable": "Prüfen Sie, ob dies eine lesbare CSV- oder .xlsx-Datei ist mit eindeutigen Spaltenüberschriften und Daten darunter. Die Grenze liegt bei 16 MB und 50.000 Zeilen.",
+    "added": "Neue Vorgänge",
+    "absent": "Fehlen diese Woche · bleiben bestehen",
+    "dates": "Verschobene Datumsangaben",
+    "text": "Geänderter Text",
+    "blocked": "Übersprungen",
+    "missing": "Schlüssel fehlt",
+    "duplicate": "Doppelter Schlüssel in Liste oder Projekt",
+    "invalid": "Ungültiges oder mehrdeutiges Datum. Wählen Sie bei Bedarf die Datumsreihenfolge.",
+    "incomplete": "Name, Anfang oder Ende fehlt",
+    "protected": "Die Datumsangaben bleiben wegen des Fortschritts oder der Art des Vorgangs bestehen.",
+    "range": "Prüfen Sie Datumsreihenfolge, Arbeitszeit und Dauer.",
+    "weeks": "{{shift}} Wo",
+    "noChanges": "Keine Änderungen zum Anwenden.",
+    "manual": "Neue und verschobene Vorgänge werden manuell geplant. Die App wird den Terminplan neu berechnen. Verknüpfte Vorgänge und Arbeitszeiten können sich dadurch ändern. Beziehungen bleiben bestehen.",
+    "wbsManual": "Beim Hinzufügen neuer Vorgänge wird die automatische PSP-Nummerierung ausgeschaltet, damit die Schlüssel erhalten bleiben.",
+    "selected": "{{selected}} von {{total}} ausgewählt",
+    "backup": "Vollständige Sicherung speichern",
+    "failed": "Keine Sicherung gespeichert. Der Terminplan wurde nicht aktualisiert.",
+    "received": "Ich habe geprüft, dass ich „{{name}}“ erhalten habe.",
+    "saved": "Sicherung gespeichert als „{{name}}“.",
+    "stale": "Der Terminplan wurde geändert. Vergleichen Sie erneut, bevor Sie Änderungen anwenden.",
+    "more": "Nächste 100 anzeigen",
+    "longKey": "PSP-Code länger als {{limit}} Zeichen"
   }
 }

@@ -433,6 +433,7 @@
     "helpTutorialsInstall": "نصب آموزش‌ها",
     "helpDraft": "پیش‌نویس",
     "helpCopyPrompt": "کپی پرامپت",
+    "helpPromptCopied": "کپی شد. پرامپت را در دستیار هوش مصنوعی‌تان قرار دهید.",
     "helpPromptCopyFailed": "کپی کردن انجام نشد. متن زیر را انتخاب کنید و خودتان آن را کپی کنید."
   },
   "export": {
@@ -494,6 +495,15 @@
     "installing": "در حال نصب...",
     "installedBadge": "نصب‌شده",
     "installError": "نصب ناموفق بود.",
+    "update": "به‌روزرسانی",
+    "updating": "در حال به‌روزرسانی...",
+    "updateAvailable": "نسخهٔ {{version}} در دسترس است",
+    "updateNeedsApp": "نسخهٔ {{version}} به Open Planner Studio نسخهٔ {{minVersion}} یا جدیدتر نیاز دارد",
+    "updateNeedsApi": "نسخهٔ {{version}} با این نسخهٔ Open Planner Studio کار نمی‌کند",
+    "updateError": "به‌روزرسانی ناموفق بود. نسخهٔ نصب‌شده همچنان در حال استفاده است.",
+    "installedVersion": "نصب‌شده: v{{version}}",
+    "updatesAvailable_one": "{{count}} به‌روزرسانی در دسترس است",
+    "updatesAvailable_other": "{{count}} به‌روزرسانی در دسترس است",
     "quarantined": "قرنطینه",
     "quarantineReason": "دلیل: {{reason}}",
     "quarantineRemove": "حذف از فضای ذخیره‌سازی",
@@ -503,7 +513,7 @@
     "minAppVersionRequired": "نیازمند Open Planner Studio ≥ {{minVersion}} (نسخه فعلی: {{appVersion}})",
     "missingPermission": "افزونه \"{{extensionId}}\" مجوز ندارد: {{permission}}",
     "import": "درون‌ریزی",
-    "importSubtitle": "درون‌ریزی داده‌های پروژه از طریق افزونه‌های نصب‌شده.",
+    "importSubtitle": "برنامهٔ باز را از یک فایل به‌روز کنید یا با یک افزونه داده وارد کنید.",
     "importEmpty": "افزونه درون‌ریزی نصب نشده است. از بخش افزونه‌ها اضافه کنید."
   },
   "wizard": {
