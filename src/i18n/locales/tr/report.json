@@ -737,6 +737,7 @@
       "divide": "{{left}} ile {{right}} arasındaki sınır",
       "perPage": "Her sayfada",
       "appearsLater": "Bu öğe planlamada göründüğü anda seçiminiz açıklama için de geçerli olur.",
+      "alignment": "Hizalama",
       "projectField": "Proje alanı",
       "text": "Metin",
       "image": "Görsel",

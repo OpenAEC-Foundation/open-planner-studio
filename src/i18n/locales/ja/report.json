@@ -710,6 +710,7 @@
       "divide": "{{left}} と {{right}} の境界",
       "perPage": "各ページ",
       "appearsLater": "この項目がスケジュールに表示されると、選択内容が凡例にも適用されます。",
+      "alignment": "配置",
       "projectField": "プロジェクトフィールド",
       "text": "テキスト",
       "image": "画像",

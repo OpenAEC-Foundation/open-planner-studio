@@ -767,6 +767,7 @@
       "divide": "Divisor entre {{left}} e {{right}}",
       "perPage": "Em cada página",
       "appearsLater": "Assim que este item aparecer no planejamento, sua escolha também vale para a legenda.",
+      "alignment": "Alinhamento",
       "projectField": "Campo do projeto",
       "text": "Texto",
       "image": "Imagem",

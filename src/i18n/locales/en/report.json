@@ -737,6 +737,7 @@
       "divide": "Divider between {{left}} and {{right}}",
       "perPage": "On each page",
       "appearsLater": "Your choice applies as soon as this item appears in the chart.",
+      "alignment": "Alignment",
       "projectField": "Project field",
       "text": "Text",
       "image": "Image",

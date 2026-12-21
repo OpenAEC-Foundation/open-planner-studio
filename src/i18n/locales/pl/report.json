@@ -791,6 +791,7 @@
       "divide": "Granica między {{left}} a {{right}}",
       "perPage": "Na każdej stronie",
       "appearsLater": "Gdy ten element pojawi się w harmonogramie, twój wybór obowiązuje także dla legendy.",
+      "alignment": "Wyrównanie",
       "projectField": "Pole projektu",
       "text": "Tekst",
       "image": "Obraz",

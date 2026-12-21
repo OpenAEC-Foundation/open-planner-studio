@@ -764,6 +764,7 @@
       "divide": "Divisor entre {{left}} y {{right}}",
       "perPage": "En cada hoja",
       "appearsLater": "En cuanto este elemento aparezca en la planificación, su elección también se aplicará a la leyenda.",
+      "alignment": "Alineación",
       "projectField": "Campo del proyecto",
       "text": "Texto",
       "image": "Imagen",

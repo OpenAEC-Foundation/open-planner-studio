@@ -764,6 +764,7 @@
       "divide": "Limite entre {{left}} et {{right}}",
       "perPage": "Sur chaque feuille",
       "appearsLater": "Dès que cet élément apparaît dans le planning, votre choix s’applique aussi à la légende.",
+      "alignment": "Alignement",
       "projectField": "Champ du projet",
       "text": "Texte",
       "image": "Image",

@@ -356,6 +356,11 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await (await pickCompanyLogo).setFiles([]);
   await expect(page0.locator('image')).toHaveCount(0);
   await expect(headerPopover).toBeVisible();
+  const expandStyle = async () => {
+    const section = headerPopover.locator('[data-rs-style-options]');
+    if (await section.evaluate(el => !el.hasAttribute('open'))) await section.locator('summary').first().click();
+  };
+  await expandStyle();
   await headerPopover.locator('[data-rs-edit-house-style]').click();
   const houseStyle = page.locator('[data-ops-project-house-style]');
   await houseStyle.locator('summary').focus();
@@ -412,6 +417,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
     return { ifc: writeIFC(input), ifcx: writeIfcx(input), id: state.activeDocumentId, defaults: state.ui.houseStyle };
   });
   const pickStyle = async (ext: 'ifc' | 'ifcx', file: string) => {
+    if (!(await houseStyle.isVisible())) await expandStyle();
     const chooser = page.waitForEvent('filechooser');
     await page.locator('[data-ops-house-style-pick]:visible').last().click();
     await (await chooser).setFiles({ name: 'Kade.' + ext, mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
@@ -485,6 +491,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.keyboard.press('Control+z');
   await expect.poll(projectStyle).toEqual(originalStyle);
   if (!(await headerPopover.isVisible())) await headerStep.click();
+  await expandStyle();
   await headerPopover.locator('[data-rs-edit-house-style]').click();
   await expect(houseStyle).toHaveAttribute('open', '');
   await pickStyle('ifc', styles.ifc);
@@ -493,7 +500,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.locator('[data-ops-project-cancel]').click();
   expect(await projectStyle()).toEqual(originalStyle);
   if (!(await headerPopover.isVisible())) await headerStep.click();
-  await headerPopover.locator('.rs-zone-widths [data-rs-zone="left"]').click();
+  await headerPopover.locator('.rs-zone-list [data-rs-zone="left"]').click();
   await headerPopover.locator('[data-rs-field-choice] button').click();
   await page.locator('[role="option"][data-value="logo"]').click();
   const headerSlots = () => page.evaluate(() => JSON.parse(localStorage.getItem('ops-reportSettings') ?? '{}').zones.header);
@@ -531,7 +538,7 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.mouse.move(bandRect.x + bandRect.width * 0.3, dividerRect.y + dividerRect.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect.poll(headerSlots).toMatchObject({ cuts: [30, 75] });
-  await page.locator('.rs-zone-widths [role="slider"]').first().press('ArrowRight');
+  await divider.press('ArrowRight');
   await expect.poll(headerSlots).toMatchObject({ cuts: [31, 75] });
   const chooseBand = (value: string) => page.locator(`[data-rs-segmented="reportBand"] [data-rs-value="${value}"]`).click();
   await chooseBand('legend');
@@ -548,13 +555,16 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect.soft(page.locator('[data-rs-segmented="legendMode"]')).toBeVisible();
   await chooseBand('footer');
   await page.locator('[data-rs-option="show-footer"]').check();
-  await page.locator('.rs-zone-widths [data-rs-zone="center"]').click();
+  await page.locator('.rs-zone-list [data-rs-zone="center"]').click();
   await page.locator('[data-rs-field-choice] button').click();
   await page.locator('[role="option"][data-value="pageNumber"]').click();
   await expect(page0.locator('text', { hasText: /^1 \/ 1$/ })).toHaveAttribute('text-anchor', 'middle');
   const paperFooter = page.locator('[data-preview-page="0"] .rs-zone-on-paper[data-rs-band="footer"]');
   const extraImage = paperFooter.locator('[data-rs-zone="right"]');
-  const mode = (value: string) => page.locator(`[data-rs-segmented="zoneEditor"] [data-rs-value="${value}"]`).click();
+  const mode = async (value: string) => {
+    await page.locator('[data-rs-field-choice] button').click();
+    await page.locator(`[role="option"][data-value="custom-${value}"]`).click();
+  };
   await leftSlot.click();
   await mode('text');
   const note = page.locator('[data-rs-zone-text]');

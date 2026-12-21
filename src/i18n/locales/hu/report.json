@@ -737,6 +737,7 @@
       "divide": "Határ {{left}} és {{right}} között",
       "perPage": "Minden lapon",
       "appearsLater": "Amint ez az elem látható lesz az ütemezésben, a választás a jelmagyarázatra is vonatkozik.",
+      "alignment": "Igazítás",
       "projectField": "Projektmező",
       "text": "Szöveg",
       "image": "Kép",

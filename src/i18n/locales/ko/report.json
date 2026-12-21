@@ -710,6 +710,7 @@
       "divide": "{{left}} 및 {{right}} 사이 경계",
       "perPage": "각 페이지에",
       "appearsLater": "이 항목이 일정에 표시되면 선택 내용이 범례에도 적용됩니다.",
+      "alignment": "정렬",
       "projectField": "프로젝트 필드",
       "text": "텍스트",
       "image": "이미지",

@@ -737,6 +737,7 @@
       "divide": "Gräns mellan {{left}} och {{right}}",
       "perPage": "På varje sida",
       "appearsLater": "När det här objektet syns i tidsplanen gäller ditt val även för förklaringen.",
+      "alignment": "Justering",
       "projectField": "Projektfält",
       "text": "Text",
       "image": "Bild",

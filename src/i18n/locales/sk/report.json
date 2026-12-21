@@ -791,6 +791,7 @@
       "divide": "Hranica medzi {{left}} a {{right}}",
       "perPage": "Na každej strane",
       "appearsLater": "Keď sa táto položka zobrazí v pláne, váš výber platí aj pre legendu.",
+      "alignment": "Zarovnanie",
       "projectField": "Pole projektu",
       "text": "Text",
       "image": "Obrázok",

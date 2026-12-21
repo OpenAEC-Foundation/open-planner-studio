@@ -85,7 +85,7 @@ The schedule as a bar chart, with a table on the left and a timeline on the righ
 
 **Header** and **Footer** each have three boxes. By default the header shows project details on the left and the logo on the right. The footer shows the project name and print date on the left and contact details on the right. The centre boxes are empty. Choose *Empty* to clear a box. The logo and page number each have one position. Choosing a different box swaps the contents.
 
-**Position and width** selects the box to edit and sets its width. Each box keeps at least 12% of the width. Long text is shortened to fit. The layout applies to Gantt printouts on this device. Company, author, logo and contact details come from the open project.
+The sidebar shows the content and width of each box. Use **Width** to divide the space and **Alignment** to position the content within a box. Each box keeps at least 12% of the width. Long text is shortened to fit. The layout applies to Gantt printouts on this device. Company, author, logo and contact details come from the open project.
 
 **Logo size** offers *Small*, *Medium* (default) and *Large*. The logo fits inside its box. With *Large*, the header or footer takes more space.
 

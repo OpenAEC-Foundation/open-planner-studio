@@ -737,6 +737,7 @@
       "divide": "Grenze zwischen {{left}} und {{right}}",
       "perPage": "Auf jedem Blatt",
       "appearsLater": "Sobald dieses Element im Terminplan sichtbar ist, gilt Ihre Auswahl auch für die Legende.",
+      "alignment": "Ausrichtung",
       "projectField": "Projektfeld",
       "text": "Text",
       "image": "Bild",

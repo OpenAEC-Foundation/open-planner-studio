@@ -737,6 +737,7 @@
       "divide": "Raja kohteiden {{left}} ja {{right}} välillä",
       "perPage": "Jokaisella sivulla",
       "appearsLater": "Kun tämä kohta näkyy aikataulussa, valinta koskee myös selitettä.",
+      "alignment": "Tasaus",
       "projectField": "Projektikenttä",
       "text": "Teksti",
       "image": "Kuva",

@@ -764,6 +764,7 @@
       "divide": "Granica između {{left}} i {{right}}",
       "perPage": "Na svakoj stranici",
       "appearsLater": "Čim se ovaj element prikaže u rasporedu, vaš izbor vrijedi i za legendu.",
+      "alignment": "Poravnanje",
       "projectField": "Polje projekta",
       "text": "Tekst",
       "image": "Slika",

@@ -710,6 +710,7 @@
       "divide": "{{left}} 与 {{right}} 之间的分隔线",
       "perPage": "每页",
       "appearsLater": "一旦此项目出现在计划中，你的选择即对图例生效。",
+      "alignment": "对齐方式",
       "projectField": "项目字段",
       "text": "文本",
       "image": "图片",

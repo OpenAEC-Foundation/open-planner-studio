@@ -764,6 +764,7 @@
       "divide": "Limite entre {{left}} e {{right}}",
       "perPage": "Em cada página",
       "appearsLater": "Assim que este elemento aparecer no planeamento, a sua escolha também se aplica à legenda.",
+      "alignment": "Alinhamento",
       "projectField": "Campo do projeto",
       "text": "Texto",
       "image": "Imagem",

@@ -21,7 +21,7 @@ Voor een bestaand project open je *Instellingen › Project › Projectinstellin
 
 ## Huisstijl van een collega overnemen
 
-1. Kies *Huisstijl overnemen…* in *Rapport › Kop en voet › Kop* of *Voet*. Je vindt dezelfde knop in *Projectinstellingen* bij de huisstijl.
+1. Open *Huisstijl* onder *Rapport › Kop en voet › Kop* of *Voet* en kies *Huisstijl overnemen…*. Je vindt dezelfde knop in *Projectinstellingen* bij de huisstijl.
 2. Kies een IFC- of IFCX-project. Controleer het bedrijf, het logo en de contactgegevens in het voorbeeld. Je eigen planning blijft open.
 3. Kies *Huisstijl vervangen*. Een ontbrekend logo of adres in het voorbeeld verdwijnt ook uit jouw project. In *Projectinstellingen* bevestig je daarna nog met *Toepassen*. Vanuit *Rapport* kun je de wijziging in één keer ongedaan maken met Ctrl+Z.
 

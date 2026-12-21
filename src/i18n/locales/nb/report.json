@@ -737,6 +737,7 @@
       "divide": "Skillelinje mellom {{left}} og {{right}}",
       "perPage": "På hvert ark",
       "appearsLater": "Når denne delen vises i tidsplanen, gjelder valget ditt også for forklaringen.",
+      "alignment": "Justering",
       "projectField": "Prosjektfelt",
       "text": "Tekst",
       "image": "Bilde",

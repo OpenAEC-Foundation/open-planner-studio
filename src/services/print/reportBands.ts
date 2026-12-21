@@ -66,12 +66,14 @@ export function reportFields(projectName: string, options: PrintOptions, hours: 
 interface BandBox { top: number; height: number; width: number }
 
 function zoneBox(layout: BandLayout, pos: ZonePosition, box: BandBox, m: BandMetrics) {
+  const align = layout.align?.[pos] ?? pos;
   const [a, b] = zoneEdges(layout, pos);
   const x = box.width * a / 100;
   const w = box.width * (b - a) / 100;
   const pad = Math.min(m.s(10), w / 5);
   return {
-    x: pos === 'left' ? x + pad : pos === 'right' ? x + w - pad : x + w / 2,
+    align,
+    x: align === 'left' ? x + pad : align === 'right' ? x + w - pad : x + w / 2,
     y: box.top + box.height / 2, room: w - 2 * pad,
   };
 }
@@ -80,11 +82,11 @@ export function numberAnchor(zones: ReportZones, boxes: Record<ReportBand, BandB
   for (const band of ['header', 'footer'] as const) {
     const pos = ZONE_POSITIONS.find(key => zones[band][key] === 'pageNumber');
     if (!pos || !boxes[band].height) continue;
-    const { x, y, room } = zoneBox(zones[band], pos, boxes[band], m);
+    const { x, y, room, align } = zoneBox(zones[band], pos, boxes[band], m);
     d.font = m.font(8);
     const width = (text: string) => d.measureText(text).width / m.s(1);
     const digitWidths = [...'0123456789'].map(width);
-    return { x, y, align: pos, room, digitWidths, separatorWidth: width(' / ') };
+    return { x, y, align, room, digitWidths, separatorWidth: width(' / ') };
   }
   return undefined;
 }
@@ -119,19 +121,19 @@ export function drawBand(
   d.textBaseline = 'middle';
   for (const pos of ZONE_POSITIONS) {
     const field = layout[pos];
-    const { x, y, room } = zoneBox(layout, pos, box, m);
+    const { x, y, room, align } = zoneBox(layout, pos, box, m);
     const item = imageIn(field, options);
     if (item) {
       const logo = item.image;
       const scale = Math.min(m.s(LOGO_HEIGHT[item.size]) / logo.height, room / logo.width);
       const w = logo.width * scale;
       const h = logo.height * scale;
-      d.drawImage(logo, x - (pos === 'center' ? w / 2 : pos === 'right' ? w : 0), y - h / 2, w, h);
+      d.drawImage(logo, x - (align === 'center' ? w / 2 : align === 'right' ? w : 0), y - h / 2, w, h);
       continue;
     }
     const lines = typeof field === 'string' ? fields[field].filter(line => line.text)
       : field.kind === 'text' ? shortLines(d, m, field.text, room) : [];
-    d.textAlign = pos;
+    d.textAlign = align;
     const step = m.s(lines.length > 2 || header ? 16 : 13);
     for (const [index, line] of lines.entries()) {
       d.font = m.font(line.size, line.bold);

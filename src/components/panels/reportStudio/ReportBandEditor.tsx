@@ -11,11 +11,11 @@ import type { LegendEntry } from '@/services/print/reportLegend';
 import { contactFooterLines, REPORT_LOGO_SIZES } from '@/utils/houseStyle';
 import type { ReportSettings, ReportSettingsPatch } from '@/utils/reportSettings';
 import {
-  LEGEND_GROUPS, MAX_ZONE_TEXT_LENGTH, REPORT_BANDS, REPORT_FIELDS, ZONE_POSITIONS, assignZone, swapZones,
+  LEGEND_GROUPS, MAX_ZONE_TEXT_LENGTH, REPORT_BANDS, REPORT_FIELDS, ZONE_POSITIONS, assignZone, swapZones, zoneEdges, resizeZone, MIN_ZONE_PERCENT,
   type LegendGroup, type ZoneAddress, type ZoneContent,
 } from '@/utils/reportZones';
 import { StudioGroup, StudioSegmented, StudioSwitch } from './studioPrimitives';
-import { useZoneLabels, ZoneStrip, type BandSelection, type ZoneControls, type ZoneEditor } from './PaperZones';
+import { useZoneLabels, type BandSelection, type ZoneControls } from './PaperZones';
 import { markReportInput } from './studioPerf';
 
 interface Props {
@@ -119,7 +119,7 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
   const { t } = useTranslation('report');
   const companyMode = useCompanyResources();
   const l = useLabel();
-  const { label, address } = useZoneLabels();
+  const { label, address, place } = useZoneLabels();
   const { t: common } = useTranslation('common');
   const project = useReportProject();
   const companyId = useAppStore(s => companyMode && s.project.companyId && s.companies.some(c => c.id === s.project.companyId && c.style) ? s.project.companyId : undefined);
@@ -148,6 +148,14 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
     || (field === 'logo' && !project.logo) || (field === 'author' && !project.author)
     || (field === 'company' && !project.company) || (field === 'statusDate' && !project.statusDate);
   const destinations = REPORT_BANDS.flatMap(b => ZONE_POSITIONS.map(p => ({ band: b, position: p })));
+  const [start, end] = zoneEdges(layout, position);
+  const width = end - start;
+  const maxWidth = (position === 'right' ? 100 - layout.cuts[0] : position === 'left' ? layout.cuts[1] : 100 - start) - MIN_ZONE_PERCENT;
+  const setWidth = (next: number) => {
+    if (!Number.isFinite(next) || next === width) return;
+    const cuts = resizeZone(layout.cuts, position === 'left' ? 0 : 1, position === 'right' ? 100 - next : start + next);
+    change({ ...zones, [band]: { ...layout, cuts } });
+  };
   const index = destinations.findIndex(d => d.band === band && d.position === position);
   return (
     <>
@@ -165,27 +173,31 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
       </div>
       {layout.visible && (
         <>
-          <StudioGroup label={t('studio.zones.widths')}>
-            <ZoneStrip controls={controls} band={band} />
+          <div className="rs-zone-list" role="group" aria-label={t('studio.zones.widths')}>
+            {ZONE_POSITIONS.map(slot => {
+              const [a, b] = zoneEdges(layout, slot);
+              const value = layout[slot];
+              const caption = typeof value !== 'string' && value.kind === 'text' && value.text.trim() ? value.text : label(value);
+              return <button key={slot} data-rs-zone={slot} type="button" aria-pressed={slot === position} title={caption}
+                onClick={() => selectBand({ band, position: slot })}>
+                <span>{place(slot)}</span><strong className="truncate">{caption}</strong><span>{b - a}%</span>
+              </button>;
+            })}
+          </div>
+          <StudioGroup label={place(position) + ' · ' + t('studio.zones.field')}>
+            <div data-rs-field-choice>
+              <Select aria-label={t('studio.zones.field')} value={mode === 'field' ? typeof field === 'string' ? field : '' : 'custom-' + mode}
+                options={[...REPORT_FIELDS.map(value => ({ value, label: label(value) })),
+                  { value: 'custom-text', label: t('studio.zones.text') }, { value: 'custom-image', label: t('studio.zones.image') }]}
+                onChange={value => {
+                  if (value === 'custom-text' || value === 'custom-image') selectBand({ ...here, editor: value === 'custom-text' ? 'text' : 'image' });
+                  else {
+                    const item = REPORT_FIELDS.find(v => v === value);
+                    if (item) select(item);
+                  }
+                }} />
+            </div>
           </StudioGroup>
-          {companyMode ? <StudioGroup label={l('content')}>
-            <Select aria-label={l('content')} value={mode === 'field' ? typeof field === 'string' ? field : '' : 'custom-' + mode}
-              options={[...REPORT_FIELDS.map(value => ({ value, label: label(value) })),
-                { value: 'custom-text', label: l('customText') }, { value: 'custom-image', label: l('image') }]}
-              onChange={value => {
-                if (value === 'custom-text' || value === 'custom-image') selectBand({...here, editor: value === 'custom-text' ? 'text' : 'image'});
-                else {
-                  const item = REPORT_FIELDS.find(v => v === value);
-                  if (item) select(item);
-                }
-              }} />
-          </StudioGroup> : <StudioSegmented<ZoneEditor> dataKey="zoneEditor" ariaLabel={address(here)} value={mode}
-            options={[
-              { value: 'field', label: t('studio.zones.projectField') },
-              { value: 'text', label: t('studio.zones.text') },
-              { value: 'image', label: t('studio.zones.image') },
-            ]}
-            onChange={editor => selectBand({ ...here, editor })} />}
           {mode === 'text' && (
             <div className="rs-zone-text">
               <textarea rows={2} maxLength={MAX_ZONE_TEXT_LENGTH} data-rs-zone-text dir="auto"
@@ -231,34 +243,37 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
               onChange={size => put({ ...image, size })} />
           )}
           {mode !== 'field' && <div ref={editorEnd} className="rs-hint">{t('studio.zones.session')}</div>}
-          <div className={mode === 'field' ? 'rs-zone-fields' : undefined}>
-            {!companyMode && mode === 'field' && (
-              <StudioGroup label={t('studio.zones.field')}>
-                <div data-rs-field-choice>
-                  <Select aria-label={t('studio.zones.field')} value={typeof field === 'string' ? field : ''}
-                    placeholder={t('studio.zones.choose')}
-                    options={REPORT_FIELDS.map(value => ({ value, label: label(value) }))}
-                    onChange={value => {
-                      const chosen = REPORT_FIELDS.find(item => item === value);
-                      if (chosen) select(chosen);
-                    }} />
-                </div>
-              </StudioGroup>
-            )}
-            <StudioGroup label={t('studio.zones.move')}>
-              <Select aria-label={t('studio.zones.move')} value={String(index)}
-                options={destinations.map((to, i) => ({
-                  value: String(i), label: address(to), hint: label(zones[to.band][to.position]),
-                  disabled: !zones[to.band].visible,
-                }))}
-                onChange={value => {
-                  const to = destinations[Number(value)];
-                  if (!to) return;
-                  change(swapZones(zones, here, to));
-                  selectBand(to);
-                }} />
+          <div className="rs-zone-format">
+            <StudioGroup label={t('studio.zoom.width')}>
+              <label><input type="number" key={band + position + width} aria-label={t('studio.zoom.width')}
+                min={MIN_ZONE_PERCENT} max={maxWidth} defaultValue={width}
+                onKeyDown={e => {
+                  if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.value = String(width); }
+                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                }}
+                onBlur={e => { setWidth(e.currentTarget.valueAsNumber); e.currentTarget.value = String(width); }} />%</label>
+            </StudioGroup>
+            <StudioGroup label={t('studio.zones.alignment')}>
+              <StudioSegmented ariaLabel={t('studio.zones.alignment')} dataKey="alignment" value={layout.align?.[position] ?? position}
+                options={ZONE_POSITIONS.map(value => ({ value, label: place(value) }))}
+                onChange={value => change({ ...zones, [band]: { ...layout, align: { ...layout.align, [position]: value } } })} />
             </StudioGroup>
           </div>
+          <details className="rs-zone-more" key={band + position}>
+            <summary>{t('studio.zones.move')}…</summary>
+            <Select aria-label={t('studio.zones.move')} value={String(index)}
+              options={destinations.map((to, i) => ({
+                value: String(i), label: address(to), hint: label(zones[to.band][to.position]),
+                disabled: !zones[to.band].visible,
+              }))}
+              onChange={value => {
+                const to = destinations[Number(value)];
+                if (!to) return;
+                change(swapZones(zones, here, to));
+                selectBand(to);
+              }} />
+            <span className="rs-hint">{t('studio.zones.guide')}</span>
+          </details>
           {mode === 'field' && empty && field !== 'logo' && <div className="rs-hint">{t('studio.zones.missing')}</div>}
           {mode === 'field' && field === 'pageNumber' && <div className="rs-hint">{t('studio.zones.pageHint')}</div>}
           {mode === 'field' && field === 'author' && project.author && <div className="rs-hint truncate" dir="auto">{project.author}</div>}
@@ -269,10 +284,14 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
                 onChange={logoSize => patch({ logoSize }, 'logoSize')} />
             </StudioGroup>
           )}
-          <span className="rs-hint">{t('studio.zones.guide')}</span>
         </>
       )}
-      {!companyMode && <ProjectStyle />}
+      {!companyMode && (
+        <details className="rs-zone-more" data-rs-style-options>
+          <summary>{t('studio.zones.style')}</summary>
+          <ProjectStyle />
+        </details>
+      )}
     </>
   );
 }
