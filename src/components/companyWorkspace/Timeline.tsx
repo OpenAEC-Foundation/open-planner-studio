@@ -167,6 +167,7 @@ export function Timeline({
       <div
         key={id + ':' + (doc?.docId ?? '')}
         className="rt-row"
+        data-ops-occupancy-row={doc ? undefined : id}
         data-project={doc ? (doc === r.docs[r.docs.length - 1] ? 'last' : 'child') : undefined}
         data-expanded={!doc && expanded}
         style={{ width: full }}

@@ -48,7 +48,7 @@ export function ResourceTools({
             <Icon id="resource.workspace" size={16} />
             {l('projectResources')}
           </button>
-          <button aria-pressed={occupancy} onClick={() => setUI({ resourcesView: 'occupancy' })}>
+          <button data-ops-occupancy-view-button aria-pressed={occupancy} onClick={() => setUI({ resourcesView: 'occupancy' })}>
             <Icon id="company.library" size={16} />
             {l('utilisation')}
           </button>

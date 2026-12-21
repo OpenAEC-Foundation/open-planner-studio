@@ -405,6 +405,7 @@ export function Occupancy({
                             ? tasks.map((task) => (
                                 <button
                                   key={task.id}
+                                  aria-label={d.title + " · " + task.name + " · " + units(task.plannedUnits)}
                                   className="ops-textlink rp-link"
                                   onClick={() => visit(d.docId, task.id)}
                                 >

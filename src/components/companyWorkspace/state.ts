@@ -1,8 +1,4 @@
 import { create } from 'zustand';
-import { useAppStore } from '@/state/appStore';
-import { isFeatureEnabled } from '@/utils/featureFlags';
-
-export const useCompanyResources = () => useAppStore((s) => isFeatureEnabled(s.ui.featureFlags, 'companyResources'));
 
 export type CompanyPage = 'Resources' | 'Bezetting' | 'Kalenders' | 'Bedrijfsgegevens';
 export interface Selection {

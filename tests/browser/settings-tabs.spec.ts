@@ -15,7 +15,6 @@ const GROUP_LABELS: Record<string, RegExp> = {
   timeline: /^(Timeline|Tijdlijn)$/,
   workspace: /^(Workspace|Werkruimte)$/,
   planning: /^(Scheduling|Planning)$/,
-  houseStyle: /^(House style|Huisstijl)$/,
   notices: /^(Notices|Meldingen)$/,
   advanced: /^(Advanced|Geavanceerd)$/,
   about: /^(About|Over de app)$/,
@@ -29,8 +28,7 @@ const GROUP_SETTINGS: Record<string, string[]> = {
   timeline: ['compressNonWorkdays', 'quarterHourZoom', 'barSplitMode', 'scrollMode'],
   workspace: ['documentChrome', 'ribbonWheel', 'autoFitColumns', 'autoSaveByDefault'],
   planning: ['constructionMode', 'autoCalc', 'taskTypes', 'mixedDayHour', 'dissolveSummaryMode'],
-  houseStyle: ['houseStyle'],
-  notices: ['formatNotices'],
+  notices: ['formatNotices', 'foreignChangesQuestion'],
   advanced: ['aiMode', 'aiAutostart', 'debugTerminal', 'classicViewControls'],
   about: ['version', 'tour', 'stats', 'benchmark'],
 };

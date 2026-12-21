@@ -587,7 +587,7 @@ function commitOpenBoundaryForTest(): { refreshed: number; deviated: number; rem
   assert(changed >= 1, 'refreshBehindItems telt gewijzigde items');
   assert(after.resources.find(r => r.id === add.resourceId)?.costPerHour === 5, 'verversing neemt poolwaarde over');
   assert(after.historyEvents.filter(event => event.state === 'undone').length === 0, 'verversing WIST de redoStack (plan-eis 2)');
-  assert(after.isDirty === false, 'verversing zet GEEN isDirty (spec §3)');
+  assert(after.isDirty, 'gewijzigd bedrijfstarief moet worden opgeslagen');
 
   useAppStore.setState((st) => {
     const r = st.resources.find(r => r.id === add.resourceId);
@@ -1833,7 +1833,7 @@ for (const size of [1000, 5000]) {
   assert(useAppStore.getState().onOpenStatusForResource(boundaryResId) === null, 'F3 setup: vóór import bestaat het bedrijf lokaal niet ⇒ los-gedrag (null)');
 
   const undoBefore = useAppStore.getState().historyEvents.filter(event => event.state === 'applied').length;
-  const isDirtyBefore = useAppStore.getState().isDirty;
+  assert(!useAppStore.getState().isDirty, 'F3: schoon voor verversing');
 
   let importPublications = 0;
   const unsubscribe = useAppStore.subscribe(() => { importPublications++; });
@@ -1846,7 +1846,7 @@ for (const size of [1000, 5000]) {
   const afterBoundary = useAppStore.getState();
   assert(afterBoundary.resources.find(r => r.id === boundaryResId)?.costPerHour === 9, 'F3: het behind-item is stil ververst naar de nieuw-geïmporteerde poolwaarde');
   assert(afterBoundary.historyEvents.filter(event => event.state === 'applied').length === undoBefore, 'F3: geen undo-stap (grens 1 is niet-undoable, ongewijzigd gedrag)');
-  assert(afterBoundary.isDirty === isDirtyBefore, 'F3: isDirty blijft ongewijzigd (niet-undoable verversing zet geen isDirty)');
+  assert(afterBoundary.isDirty, 'F3: ververst tarief markeert project als gewijzigd');
   assert(afterBoundary.historyEvents.filter(event => event.state === 'undone').length === 0, 'F3: de redoStack is gewist door de stille verversing');
 }
 
@@ -1911,7 +1911,7 @@ for (const size of [1000, 5000]) {
   assert(durB === 16 / 3, `H6: slapend document — settle op zijn eigen taken ⇒ 16/3 d (kreeg ${durB})`);
   assert(payloadB.assignments.find(a => a.taskId === tB)!.remainingWorkMinutes === 32 * 60, 'H6: slapend document — werk blijft 32 u');
   assert(g().historyEvents.length === eventsBefore, 'H6: verversing + settle zijn niet-undoable (geen history-event)');
-  assert(!g().isDirty && !payloadB.isDirty, 'H6: verversing + settle zetten geen isDirty (actief noch slapend)');
+  assert(g().isDirty && payloadB.isDirty, 'H6: beide gewijzigde planningen moeten worden opgeslagen');
   assert(g().scheduleStale && payloadB.scheduleStale, 'H6: beide documenten staan op herberekenen');
   assert(JSON.stringify(durMsgs()) === '[1]', `H6: één melding voor het actieve document (kreeg ${JSON.stringify(durMsgs())})`);
   assert(g().documents.find(d => d.id === docB)!.pendingWorkRuleSettle?.changed === 1, 'H6: de melding voor het slapende document staat klaar');

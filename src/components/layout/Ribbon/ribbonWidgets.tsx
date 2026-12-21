@@ -1,4 +1,3 @@
-import { useCompanyResources } from '@/components/companyWorkspace/state';
 import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
 import { changeBarColorMode } from '@/types/barColor';
 import { CriticalBarColorsEditor } from '@/components/viewControls/CriticalBarColors';
@@ -1377,7 +1376,6 @@ export function DisplayGroupContent() {
 }
 
 export function OverallocationIndicator() {
-  const companyMode = useCompanyResources();
   const { t: tMenu } = useTranslation('menu');
   const resources = useAppStore(s => s.resources);
   const resourceLoadResult = useAppStore(s => s.resourceLoadResult);
@@ -1392,7 +1390,7 @@ export function OverallocationIndicator() {
       display: 'flex', alignItems: 'center', gap: 6, padding: '2px 8px',
       color: overallocatedCount > 0 ? 'var(--error)' : 'var(--theme-text-dim)',
     }}>
-      {overallocatedCount > 0 && (companyMode ? <span className="rp-over"><Icon id="resource.workspace" mono size={18}/></span> : <Icon id="status.resource-overallocated" size={16} />)}
+      {overallocatedCount > 0 && (<span className="rp-over"><Icon id="resource.workspace" mono size={18}/></span>)}
       <span>
         {overallocatedCount > 0
           ? tMenu('ribbon.overallocationCount', { count: overallocatedCount })

@@ -125,6 +125,7 @@ test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async (
   }, { companyId, crane, otherCrane });
 
   const openOccupancy = async () => {
+    for (const close of await page.locator("[data-ops-toast-close]").all()) await close.click();
     await page.locator('button.ribbon-tab').filter({ hasText: /^Resources$/ }).click();
     await page.locator('[data-ops-ribbon-item="openResourcePanel"]').click();
     await page.locator('[data-ops-occupancy-view-button]').click();
@@ -132,21 +133,24 @@ test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async (
   await openOccupancy();
   const row = page.locator(`[data-ops-occupancy-row="${crane}"]`);
   await expect(page.locator('[data-ops-occupancy-row]')).toHaveCount(2);
-  await expect(page.locator(`[data-ops-occupancy-row="${otherCrane}"] [data-ops-occupancy-conflict]`)).toHaveCount(0);
-  await expect(row.locator('[data-ops-occupancy-conflict]')).toBeVisible();
-  const sources = page.locator('[data-ops-occupancy-sources]');
+  await expect(page.locator(`[data-ops-occupancy-row="${otherCrane}"] .rt-side .rp-bad`)).toHaveCount(0);
+  await expect(row.locator('.rt-side .rp-bad')).toBeVisible();
+  const sources = page.locator('.rp-scope');
   await expect(sources).toContainText('Project B & bouw (B-BOUW)');
   await expect(sources).toContainText('Project C (C-AFBOUW)');
   await expect(sources).not.toContainText(/Excluded|Niet meegeteld/);
-  await row.locator('[data-ops-occupancy-conflict]').click();
-  const details = page.locator(`[data-ops-occupancy-docs="${crane}"]`);
+  await row.locator('.rt-side .rp-bad').click();
+  const details = page.locator(`.rp-bookings`);
   await expect(details).toContainText('Project B & bouw (B-BOUW)');
-  await expect(details.getByRole('button', { name: /Afbouw$/ })).toBeVisible();
-  await expect(details.getByRole('button', { name: /Oplevering$/ })).toHaveCount(0);
-  await details.getByRole('combobox').selectOption('2026-06-03');
-  await expect(details.getByRole('button', { name: /Oplevering$/ })).toBeVisible();
-  await expect(details.getByRole('button', { name: /Afbouw$/ })).toHaveCount(0);
-  await details.getByRole('button', { name: /Montage$/ }).click();
+  await expect(details.getByRole('button', { name: /Afbouw ·/ })).toBeVisible();
+  await expect(details.getByRole('button', { name: /Oplevering ·/ })).toHaveCount(0);
+  const nextShortage = page.locator('.rp-jump .rp-icon').last();
+  await nextShortage.click();
+  await expect(details.getByRole('button', { name: /Afbouw ·/ })).toBeVisible();
+  await nextShortage.click();
+  await expect(details.getByRole('button', { name: /Oplevering ·/ })).toBeVisible();
+  await expect(details.getByRole('button', { name: /Afbouw ·/ })).toHaveCount(0);
+  await details.getByRole('button', { name: /Montage ·/ }).click();
   await expect(tabB).toHaveAttribute('aria-selected', 'true');
   const name = page.locator('[data-ops-task-dialog] [data-ops-task-name]');
   await expect(name).toHaveValue('Montage');
@@ -162,10 +166,9 @@ test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async (
   await cards.filter({ hasText: 'C-AFBOUW' }).click();
   await expect(tabC).toHaveAttribute('aria-selected', 'true');
   await openOccupancy();
-  await row.locator('[data-ops-occupancy-expand]').click();
-  await expect(details.getByRole('button', { name: /Montage gevel$/ })).toBeVisible();
+  await expect(details.getByRole('button', { name: /Montage gevel ·/ })).toBeVisible();
 
-  await details.getByRole('button', { name: /Montage gevel$/ }).click();
+  await details.getByRole('button', { name: /Montage gevel ·/ }).click();
   await page.locator('[data-ops-task-save]').click();
   await page.evaluate(() => window.__OPS__!.store.getState().setFilePath('/North/Phase.ifc'));
   await tabC.click();
@@ -176,10 +179,10 @@ test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async (
     s.runCPM();
   });
   await openOccupancy();
-  await row.locator('[data-ops-occupancy-expand]').click();
+  await page.locator('.rp-jump .rp-icon').first().click();
   await expect(details.getByText('/South/Phase.ifc', { exact: true }).first()).toBeVisible();
-  await expect(details.getByRole('button', { name: /South.*Montage gevel$/ })).toBeVisible();
-  await details.getByRole('button', { name: /North.*Montage gevel$/ }).click();
+  await expect(details.getByRole('button', { name: /South.*Montage gevel ·/ })).toBeVisible();
+  await details.getByRole('button', { name: /North.*Montage gevel ·/ }).click();
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().filePath)).toBe('/North/Phase.ifc');
   await page.locator('[data-ops-task-save]').click();
   await page.locator('.ops-tabstrip-menu').click();
@@ -190,7 +193,7 @@ test('P6 XML: open projecten en dubbelboeking per taak met Naam (code)', async (
   await expect(page.getByRole('tab', { name: 'Phase' })).toHaveCount(1);
   await expect(sources).not.toContainText('North');
   await expect(sources).toContainText('Phase');
-  await expect(row.locator('[data-ops-occupancy-conflict]')).toHaveCount(0);
+  await expect(row.locator('.rt-side .rp-bad')).toHaveCount(0);
 });
 
 test('P6 XML: het herstelvenster noemt de documenten "Naam (code)", ook na hernoemen', async ({ page, ops: _ops }) => {

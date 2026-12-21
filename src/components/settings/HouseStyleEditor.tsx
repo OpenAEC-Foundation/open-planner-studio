@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
-import { useAppStore } from '@/state/appStore';
 import type { ProjectContact } from '@/types/project';
-import { CONTACT_TEXT_KEYS, parseHouseStyle, sameHouseStyle, type HouseStyle } from '@/utils/houseStyle';
+import { CONTACT_TEXT_KEYS, type HouseStyle } from '@/utils/houseStyle';
 import { importLogoFile, logoDataUrl, type LogoImportRefusal } from '@/services/houseStyle/logoImport';
-import { saveHouseStyle } from '@/utils/settingsStore';
-import { applySetting } from './applySetting';
 
 export const HOUSE_STYLE_INPUT_CLASS =
   'px-2 py-1.5 bg-surface border-[1.5px] border-[var(--theme-control-border)] rounded-[8px] text-text-primary focus:outline-none focus:border-accent focus:shadow-[0_0_0_3px_rgba(217,119,6,0.2)] transition-[border-color,box-shadow]';
@@ -24,11 +20,6 @@ const REFUSAL_KEYS = {
   unreadable: 'houseStyle.logoUnreadable',
   tooLarge: 'houseStyle.logoTooLarge',
 } as const satisfies Record<LogoImportRefusal, string>;
-
-export const houseStyleSearchTexts = (t: TFunction<'common'>): string[] => [
-  t('houseStyle.company'), t('houseStyle.addressLines'), ...CONTACT_TEXT_KEYS.map(key => t(CONTACT_LABEL_KEYS[key])),
-  t('houseStyle.logo'), t('houseStyle.logoPick'), t('houseStyle.logoReplace'), t('houseStyle.logoRemove'),
-];
 
 interface HouseStyleEditorProps {
   value: HouseStyle;
@@ -165,17 +156,4 @@ export function HouseStyleEditor({ value, onChange, onImportingChange, showCompa
       {logo}
     </div>
   );
-}
-
-export function HouseStyleSettingControl() {
-  const stored = useAppStore(s => s.ui.houseStyle);
-  const [draft, setDraft] = useState<HouseStyle>(stored);
-  useEffect(() => {
-    setDraft(current => (sameHouseStyle(parseHouseStyle(current) ?? {}, stored) ? current : stored));
-  }, [stored]);
-  const change = (next: HouseStyle) => {
-    setDraft(next);
-    applySetting('houseStyle', parseHouseStyle(next) ?? {}, saveHouseStyle);
-  };
-  return <HouseStyleEditor value={draft} onChange={change} showCompany scope="app" />;
 }

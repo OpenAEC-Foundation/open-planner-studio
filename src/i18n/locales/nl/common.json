@@ -579,8 +579,6 @@
     "experimentalSection": "Experimenteel",
     "experimentalEmpty": "Er zijn nu geen experimentele functies.",
     "experimentalHide": "Verbergen",
-    "companyResources": "Bedrijven en resources",
-    "companyResourcesHint": "Beheer huisstijl, resources en kalenders per bedrijf. Gekoppelde projecten volgen wijzigingen automatisch. Bekijk de bezetting van geopende projecten.",
     "demoTopbarAnimation": "Demo: animatie in de bovenbalk",
     "demoTopbarAnimationHint": "Een rustige oranje glansgolf in de bovenbalk. Laat zien hoe een experimentele schakelaar werkt.",
     "foreignChangesQuestion": "Vragen vóór opslaan als IFC-gegevens buiten de planning vervallen",

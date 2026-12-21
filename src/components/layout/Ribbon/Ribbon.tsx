@@ -1,4 +1,3 @@
-import { useCompanyResources } from '@/components/companyWorkspace/state';
 import { ReturnToOccupancy } from '@/components/companyWorkspace/ReturnToOccupancy';
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useAppStore } from '@/state/appStore';
@@ -338,7 +337,6 @@ function useRibbonAnchorMarkers(scrollRef: RefObject<HTMLElement | null>): void 
 }
 
 export function Ribbon() {
-  const companyMode = useCompanyResources();
   const { t: tMenu, i18n } = useTranslation('menu');
   const setUI = useAppStore(s => s.setUI);
   const activeTab = useAppStore(s => s.ui.activeRibbonTab);
@@ -367,7 +365,7 @@ export function Ribbon() {
 
   return (
     <>
-    {companyMode && <ReturnToOccupancy />}
+    <ReturnToOccupancy />
     <div ref={containerRef} className={`ribbon-container${densityClass}`}>
       <div className="ribbon-tabs" data-tour-anchor="ribbon-tabs">
         <button

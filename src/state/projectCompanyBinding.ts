@@ -21,11 +21,11 @@ interface ProjectCompanyState {
   project: Pick<Project, 'companyId' | 'companyName' | 'modifiedAt'>;
 }
 
-export function bindProjectCompany(s: CompanyDocument, company: Company, companyMode: boolean): void {
+export function bindProjectCompany(s: CompanyDocument, company: Company): void {
   s.project.companyId = company.id;
   s.project.companyName = company.name;
   s.project.modifiedAt = new Date().toISOString();
-  if (companyMode) syncCompanyStyle(s, company);
+  syncCompanyStyle(s, company);
 }
 
 export function clearProjectCompany(s: ProjectCompanyState): void {

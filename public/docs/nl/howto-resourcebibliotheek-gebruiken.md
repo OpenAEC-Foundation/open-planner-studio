@@ -17,22 +17,22 @@ Je werkt alleen met de bibliotheek als het project eraan gekoppeld is. Zonder ko
 Bij een nieuw project:
 
 1. Kies *Bestand › Nieuw*. Het venster *Nieuw project* opent.
-2. Kijk bij *Resourcebibliotheek*. Het veld staat op de standaardbibliotheek. Je kunt een andere kiezen, *geen bibliotheek (los project)* of *+ Nieuwe resourcebibliotheek…*.
+2. Kies je bedrijf of werk zonder koppeling.
 3. Klik op *Aanmaken*.
 
 Bij een bestaand project:
 
 1. Kies *Bestand › Projectinstellingen*.
-2. Kies bij *Resourcebibliotheek* de bibliotheek.
+2. Selecteer het bedrijf.
 3. Klik op *Toepassen*. Tot dat moment staat onderaan *Wijzigingen niet toegepast — klik op Toepassen om ze te bewaren.*
 
 Heeft het project al resources met dezelfde naam als een bibliotheekitem, dan opent het venster *Resourcebibliotheek koppelen* met de sectie *Herkennen*. Bij elke resource met een treffer staat *Voorstel: Metselaar*. Klik op *Koppelen* om die ene te koppelen, of op *Alle voorstellen koppelen* als er meer dan één voorstel is. De app vergelijkt namen zonder op hoofdletters of dubbele spaties te letten. Bij het koppelen neemt de resource naam, type, tarief, eenheid en omschrijving van het bibliotheekitem over. *Max. eenheden* blijft wat je in het project had. Het venster toont ook kalenders van het project die dezelfde naam hebben als een bibliotheekkalender. Met *Later beslissen* sluit je het venster zonder te koppelen.
 
 ### 2. Een resource in de bibliotheek zetten
 
-1. Kies *Resources › Beheer › Resources*. Het resourcepaneel neemt de werkruimte over. Het opent altijd op *Project*, ook bij een gekoppeld project.
-2. Kies rechtsboven *Bibliotheek*. Boven de tabel staat *Dit bewerkt de bibliotheek en geldt voor alle projecten — valt buiten ongedaan maken.*
-3. Klik op *Nieuwe resource in de bibliotheek*. Onderaan de tabel komt een lege rij.
+1. Kies *Bestand › Bedrijven* en selecteer het bedrijf.
+2. Open *Resources*.
+3. Klik op *Nieuwe resource*.
 4. Typ de naam, bijvoorbeeld *Metselaar*, en druk op Enter. De resource staat nu in de bibliotheek en er opent meteen een lege rij voor de volgende. Druk op Esc als je klaar bent. Zonder naam maakt de app niets aan.
 5. Vul de rest van de rij in. *Type* is standaard *Arbeid*. Bij *Max. eenheden* zet je hoeveel er van deze resource in totaal is, bijvoorbeeld 3 bij drie metselaars. Het bezettingsoverzicht gebruikt dit getal als capaciteit. *Tarief/uur* is optioneel. *Eenheid* kun je alleen invullen bij het type *Materiaal*. Bij *Kalender* kies je een kalender uit de bibliotheek, of *+ Resourcekalender* om er een te maken, zie [Een resourcekalender instellen](docs://howto-resourcekalender-instellen). Naam, tarief en eenheid bewaart de app als je het veld verlaat, de andere velden meteen.
 
@@ -40,8 +40,8 @@ Elke wijziging in de bibliotheek werkt direct door in de onbewerkte kopieën in 
 
 ### 3. Een resource aan je project toewijzen
 
-1. Kies in de weergave *Bibliotheek* bij de resource *Toewijzen aan project*. Boven de tabel staat *Toegevoegd.* Klik je nog een keer, dan staat er *Zit al in het project.* en komt er geen tweede kopie.
-2. Kies *Project*. De kopie staat in de tabel met een klein bibliotheekpictogram bij de naam, dat *Uit de bibliotheek* heet. Naam, type, tarief en eenheid staan als platte tekst. Houd je de muis erboven, dan zie je *Bibliotheekwaarde — bewerk in de Bibliotheekweergave, of maak deze resource los van de bibliotheek.* De kopie is een gewone resource in je projectbestand. Hij krijgt een herkomststempel: de aantekening uit welke bibliotheek en van welk item hij komt.
+1. Open je project en ga naar *Projectresources* in het resourcepaneel.
+2. Klik op de bedrijfsnaam en kies de resource die je wilt toevoegen.
 3. Stel *Max. eenheden* in voor dit project. Het veld begint met de waarde uit de bibliotheek en blijft in het project bewerkbaar.
 4. Hang de resource nu aan taken zoals bij elke andere resource, zie [Resources toewijzen met een curve](docs://howto-resource-toewijzen). *Resources › Toewijzing › Toewijzen* toont alleen resources die al in het project staan, dus wijs een bibliotheekresource eerst op deze manier aan het project toe.
 
@@ -51,7 +51,7 @@ Elke wijziging in de bibliotheek werkt direct door in de onbewerkte kopieën in 
 
 Dit doe je bij een resource die je in het project maakte en die je vaker gebruikt, zoals een gehuurde kraan.
 
-1. Kies in de weergave *Project* bij de resource *Naar de bibliotheek*. De knop staat alleen bij een resource met een naam die nog niet uit de bibliotheek komt, in een gekoppeld project.
+1. Klik met rechts op de projectresource en kies *Aan bedrijf toevoegen…*.
 2. Lees de melding boven de tabel.
 
 De melding kan drie dingen zeggen:
@@ -64,7 +64,7 @@ De melding kan drie dingen zeggen:
 
 Wil je in één project afwijken van de bibliotheek, bijvoorbeeld met een ander tarief, dan maak je de kopie los.
 
-1. Klik in de weergave *Project* aan het eind van de rij op het pictogram *Losmaken van de bibliotheek*.
+1. Klik met rechts op de resource en kies *Loskoppelen van bedrijf*.
 2. De resource is nu een gewone projectresource. Alle velden zijn bewerkbaar en hij volgt de bibliotheek niet meer. De kalender die met de resource is meegekomen gaat mee los, tenzij een andere resource in dit project hem nog volgt.
 
 Met *Ongedaan* (Ctrl+Z) haal je het losmaken terug.

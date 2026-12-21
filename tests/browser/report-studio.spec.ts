@@ -554,7 +554,10 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await expect(page0.locator('text', { hasText: /^1 \/ 1$/ })).toHaveAttribute('text-anchor', 'middle');
   const paperFooter = page.locator('[data-preview-page="0"] .rs-zone-on-paper[data-rs-band="footer"]');
   const extraImage = paperFooter.locator('[data-rs-zone="right"]');
-  const mode = (value: string) => page.locator(`[data-rs-segmented="zoneEditor"] [data-rs-value="${value}"]`).click();
+  const mode = async (value: string) => {
+    await page.locator('[data-rs-field-choice] button').click();
+    await page.locator(`[role="option"][data-value="custom-${value}"]`).click();
+  };
   await leftSlot.click();
   await mode('text');
   const note = page.locator('[data-rs-zone-text]');

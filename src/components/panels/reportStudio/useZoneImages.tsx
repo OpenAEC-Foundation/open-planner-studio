@@ -1,4 +1,3 @@
-import { isFeatureEnabled } from '@/utils/featureFlags';
 import { useCompanyWorkspace } from '@/components/companyWorkspace/state';
 import { useCallback, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
@@ -20,7 +19,7 @@ export function useZoneImages(zones: ReportZones, change: (next: ReportZones) =>
   const pickImage = useCallback((where: ZoneAddress, target: ImageTarget) => {
     const initial = useAppStore.getState();
     const company = initial.project.companyId;
-    if (isFeatureEnabled(initial.ui.featureFlags,'companyResources') && target === 'logo' && company && initial.companies.some(c => c.id === company && c.style)) {
+    if (target === 'logo' && company && initial.companies.some(c => c.id === company && c.style)) {
       useCompanyWorkspace.setState({company, page:'Bedrijfsgegevens', backTo:'report'});
       initial.setUI({activeRibbonTab:'file', backstageSection:'library'});
       return;

@@ -112,7 +112,6 @@ function localPool(
 }
 
 export function materializeBehindOnlyRefresh(input: {
-  companyMode?: boolean;
   payload: Readonly<DocumentPayload>;
   companies: readonly Company[];
   pools: Readonly<Record<string, CompanyPool>>;
@@ -129,7 +128,7 @@ export function materializeBehindOnlyRefresh(input: {
   }
 
   const company=input.companies.find(c=>c.id===pool.companyId);
-  if (input.companyMode && company?.style) syncCompanyStyle(payload, company);
+  if (company?.style) syncCompanyStyle(payload, company);
   let resourcesChanged = 0;
   const resources = payload.resources.map(resource => {
     if (resource.libraryOrigin?.companyId !== pool.companyId) return resource;
@@ -158,13 +157,13 @@ export function materializeBehindOnlyRefresh(input: {
     payload.recordedDates = recountShiftedAfterLibraryRefresh(payload);
   }
 
-  if (input.companyMode && (resourcesChanged || calendarsChanged)) markDocumentEdited(payload);
+  if (resourcesChanged || calendarsChanged) markDocumentEdited(payload);
   return {
     payload: keepUnchangedIdentity(payload, input.payload),
     calendarsChanged,
     resourcesChanged,
     workRuleSettle,
-    invalidateRedoScope: calendarsChanged + resourcesChanged > 0 || (input.companyMode === true && payload.project !== input.payload.project),
+    invalidateRedoScope: calendarsChanged + resourcesChanged > 0 || payload.project !== input.payload.project,
   };
 }
 
@@ -231,7 +230,6 @@ function derivePayloadViewRows(payload: Readonly<DocumentPayload>): ViewRow[] {
 }
 
 export function materializeLibraryBoundary(input: {
-  companyMode?: boolean;
   payload: Readonly<DocumentPayload>;
   companies: readonly Company[];
   pools: Readonly<Record<string, CompanyPool>>;

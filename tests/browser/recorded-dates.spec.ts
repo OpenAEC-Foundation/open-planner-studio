@@ -297,7 +297,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   await page.waitForTimeout(300);
   const initial6 = await case6();
   expect(initial6).toMatchObject({ name: 'B', start: '2026-03-16T07:00', mode: false, pending: true, stale: true, events: 0 });
-  await page.locator('div:has(> [data-ops-resources-view-toggle])').getByTitle(/^(Close|Sluiten)$/).click();
+  await page.locator(".rp-tools .rp-close").click();
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const case6Name = taskCell(page, initial6.id, 'task.name');
   await case6Name.click();

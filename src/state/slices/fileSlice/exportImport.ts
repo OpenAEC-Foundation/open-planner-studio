@@ -1,4 +1,3 @@
-import { isFeatureEnabled } from '@/utils/featureFlags';
 import { bindIfcxModel, findIfcxModel, finishModelRead, ifcxModelSession, modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { selectCsvColumns } from '../../csvColumnQuestion';
@@ -886,7 +885,6 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         applyRecordedDatesOnLoad(payload.tasks, prepared, parsed);
       }
       const activation = materializeLibraryBoundary({
-        companyMode: isFeatureEnabled(current.ui.featureFlags, 'companyResources'),
         payload: prepared,
         companies: current.companies,
         pools: current.pools,
@@ -899,7 +897,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       if (conversion) activation.payload = conversion.after;
       activation.payload.autoSaveStart = editing ? current.autoSaveStart : !payload.autoSaveToFile ? 'off'
         : activation.payload.isDirty ? 'awaitingEdit' : 'on';
-      const openedPayload = isFeatureEnabled(current.ui.featureFlags, 'companyResources') && opts.linkedOpen && !editing
+      const openedPayload = opts.linkedOpen && !editing
         ? prepared : activation.payload;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(openedPayload, 'merge') } };

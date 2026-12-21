@@ -579,8 +579,6 @@
     "experimentalSection": "Experimental",
     "experimentalEmpty": "There are no experimental features at the moment.",
     "experimentalHide": "Hide",
-    "companyResources": "Companies and resources",
-    "companyResourcesHint": "Manage branding, resources and calendars per company. Linked projects follow changes automatically. View utilisation across open projects.",
     "demoTopbarAnimation": "Demo: top bar animation",
     "demoTopbarAnimationHint": "A gentle orange shimmer across the top bar. Demonstrates how an experimental toggle works.",
     "foreignChangesQuestion": "Ask before saving when IFC items outside the schedule are removed",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCompanyResources, useCompanyWorkspace } from '../companyWorkspace/state';
+import { useCompanyWorkspace } from '../companyWorkspace/state';
 import { useLabel } from '../companyWorkspace/controls';
 import type { HouseStyle } from '@/utils/houseStyle';
 import { Icon } from '@/components/icons';
@@ -14,7 +14,6 @@ import type { CompanyPool } from '@/types/library';
 const TARGET_COMPANY_SELECT_ID = 'pool-import-target-company';
 
 export function PoolImportDialog() {
-  const companyMode = useCompanyResources();
   const { t } = useTranslation();
   const l = useLabel();
   const [style, setStyle] = useState<HouseStyle>();
@@ -62,7 +61,7 @@ export function PoolImportDialog() {
     const res = await openFileDialog([{ name: 'IFC', extensions: ['ifc'] }]);
     if (!res) return;
     try {
-      const pool = await readPoolIFC(res.content, companyMode ? setStyle : undefined);
+      const pool = await readPoolIFC(res.content, setStyle);
       setImported(pool);
       const preselection = resolvePoolImportPreselection(pool.companyId, companies);
       setTakeStyle(preselection.action === 'add');
@@ -86,10 +85,9 @@ export function PoolImportDialog() {
     if (imported) {
       const id = action === 'add' ? importPoolAsNewCompany(imported) : companyId;
       if (action === 'replace') replacePool(id, imported);
-      if (companyMode) {
-        if (style && takeStyle) useAppStore.getState().updateCompanyStyle(id, style);
-        useCompanyWorkspace.setState({company:id, page:'Bedrijfsgegevens'});
-      }
+
+      if (style && takeStyle) useAppStore.getState().updateCompanyStyle(id, style);
+      useCompanyWorkspace.setState({company:id, page:'Bedrijfsgegevens'});
     }
     close();
   };
@@ -101,7 +99,7 @@ export function PoolImportDialog() {
       panelProps={{ 'data-ops-pool-import-dialog': true }}
     >
       <DialogHeader
-        title={companyMode ? l('importCompanyLabel') : t('companyLibrary.importTitle')}
+        title={l('importCompanyLabel')}
         onClose={close}
         help={{ articleId: LIBRARY_IMPORT_HELP_ARTICLE_ID, confirmLeave: { dirty: imported !== null, onSave: confirm } }}
       />
@@ -115,7 +113,7 @@ export function PoolImportDialog() {
 
         {imported && (
           <div className="flex flex-col gap-2">
-            {companyMode && style && <label className="flex items-center gap-2">
+            {style && <label className="flex items-center gap-2">
               <input type="checkbox" checked={takeStyle} onChange={e=>setTakeStyle(e.target.checked)}/>
               {action === 'add' ? l('includeBrandingAndContactDetails')
                 : l('replaceExistingBrandingAndContactDetails')}
