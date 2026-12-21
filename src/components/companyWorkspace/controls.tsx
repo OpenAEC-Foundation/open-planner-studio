@@ -48,7 +48,6 @@ export function Picker({
       initialFocus={initialFocus}
       onConfirm={initialFocus && !disabled ? submit : undefined}
       onCancel={close}
-      onBackdropClick={close}
       focusedButtonOwnsEnter
     >
       <DialogHeader title={title} icon={<Icon id="company.library" size={16} />} onClose={close} />
