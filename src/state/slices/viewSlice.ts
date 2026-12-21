@@ -4,7 +4,7 @@ import { maxGanttZoom, TIMESCALE_ZOOM } from '@/engine/renderer/timelineTiers';
 import { getGanttChartWidth, clampGanttScroll } from '@/utils/ganttViewport';
 import { clamp } from '@/utils/collections';
 import {
-  allBandKeys, firstTaskOccurrence, type ViewRow,
+  allBandKeys, type ViewRow,
 } from '@/engine/view/visibleRows';
 import type {
   ViewState, TimeScale, AppSlice, FilterNode, GroupLevel, SortLevel,
@@ -22,22 +22,6 @@ import {
 import { deriveViewRows, viewRowInputs } from '../viewRows';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 export { deriveViewRows } from '../viewRows';
-
-export interface FocusTaskOccurrence {
-  taskId: string;
-  rowKey: string;
-  rowIndex: number;
-}
-
-export function resolveFirstVisibleFocusOccurrence(
-  rows: readonly ViewRow[],
-  taskId: string,
-): FocusTaskOccurrence | null {
-  const occurrence = firstTaskOccurrence(rows, taskId);
-  return occurrence === null
-    ? null
-    : { taskId, rowKey: occurrence.rowKey, rowIndex: occurrence.rowIndex };
-}
 
 export interface ViewSlice {
   view: ViewState;

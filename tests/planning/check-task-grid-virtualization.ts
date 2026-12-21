@@ -1,11 +1,9 @@
-import { taskColumnId } from '@/engine/taskGrid/fieldIds';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   computeVirtualWindow,
   minimalScrollTopForRow,
-  virtualizeTaskColumns,
 } from '@/engine/taskGrid/virtualization';
 import { checkVoltooid } from './checkKit';
 
@@ -65,19 +63,6 @@ for (const scrollTop of [0, 18, 36 * 20_000 + 17, ROWS * ROW_HEIGHT - VIEWPORT])
     minimalScrollTopForRow(24, 0, VIEWPORT, ROW_HEIGHT, ROWS, INSET), 25 * ROW_HEIGHT - (VIEWPORT - INSET));
   eq('Rij die boven de strook past, verandert scroll niet',
     minimalScrollTopForRow(23, 0, VIEWPORT, ROW_HEIGHT, ROWS, INSET), 0);
-}
-
-{
-  const columns = Array.from({ length: 12 }, (_, index) => ({
-    id: taskColumnId(`c${index}`), width: 100, pinned: index === 0 || index === 11,
-  }));
-  const visible = virtualizeTaskColumns(columns, 4, 8);
-  eq('Kolomwindow bevat gewone bereikindices', visible.map(column => column.id),
-    [columns[0], ...columns.slice(4, 8), columns[11]].map(column => column.id));
-  eq('Pinned kolom vóór window blijft gemount', visible.some(column => column.id === columns[0].id), true);
-  eq('Pinned kolom ná window blijft gemount', visible.some(column => column.id === columns[11].id), true);
-  eq('Kolomvirtualisatie dedupliceert overlap met pinned',
-    virtualizeTaskColumns(columns, 0, 2).map(column => column.id), [columns[0].id, columns[1].id, columns[11].id]);
 }
 
 {

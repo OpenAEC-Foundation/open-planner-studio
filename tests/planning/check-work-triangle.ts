@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
-  applyAssignmentAdded, applyAssignmentRemoved, applyDurationEdit, applyRuleChange, applySlotChange, applyTaskWorkEdit,
+  applyAssignmentAdded, applyAssignmentRemoved, applyDurationEdit, applyRuleChange, applySlotChange,
   applyUnitsEdit, applyWorkEdit, remainingWorkOf,
   type TriangleAssignment, type TriangleResult, type TriangleState,
 } from '@/engine/work/workTriangle';
@@ -37,7 +37,6 @@ type Edit =
   | { kind: 'duration'; days?: number; minutes?: number }
   | { kind: 'units'; id: string; units: number }
   | { kind: 'work'; id: string; hours: number }
-  | { kind: 'taskWork'; hours: number }
   | { kind: 'add'; id: string; units: number; material?: boolean }
   | { kind: 'remove'; id: string }
   | { kind: 'rule'; rule: WorkRule }
@@ -106,7 +105,6 @@ function apply(state: TriangleState, e: Edit): TriangleResult {
     case 'duration': return applyDurationEdit(state, e.minutes ?? (e.days ?? 0) * state.slotMinutes);
     case 'units': return applyUnitsEdit(state, e.id, e.units);
     case 'work': return applyWorkEdit(state, e.id, e.hours * 60);
-    case 'taskWork': return applyTaskWorkEdit(state, e.hours * 60);
     case 'add': return applyAssignmentAdded(state, { id: e.id, unitsPerDay: e.units, drivesDuration: !e.material });
     case 'remove': return applyAssignmentRemoved(state, e.id);
     case 'rule': return applyRuleChange(state, e.rule);
@@ -203,18 +201,6 @@ for (const from of WORK_RULES) {
   ok('materiaal: eerste werkresource erbij ⇒ afgeleid werk, duur ongewijzigd', r2.ok && r2.state.remainingMinutes === 2400 && r2.state.assignments[1].remainingWorkMinutes === undefined);
   const r3 = applyUnitsEdit({ ...s, rule: 'FIXED_WORK' }, 'm', 50);
   ok('materiaal: hoeveelheid wijzigen raakt de duur niet', r3.ok && r3.state.remainingMinutes === 2400 && r3.state.assignments[0].unitsPerDay === 50);
-}
-{
-  const s: TriangleState = { ...base, rule: 'FIXED_DURATION_RATE', assignments: [
-    { id: 'a', unitsPerDay: 1, drivesDuration: true, remainingWorkMinutes: 2400 },
-    { id: 'b', unitsPerDay: 0.5, drivesDuration: true, remainingWorkMinutes: 1200 },
-  ] };
-  const r = applyTaskWorkEdit(s, 7200);
-  ok('taakwerk (duur vast): 120 u verdeeld 80/40 ⇒ inzet 2,0 en 1,0', r.ok && r.state.remainingMinutes === 2400
-    && Math.abs(r.state.assignments[0].unitsPerDay - 2) < 1e-9 && Math.abs(r.state.assignments[1].unitsPerDay - 1) < 1e-9);
-  const r2 = applyTaskWorkEdit({ ...s, rule: 'FIXED_WORK' }, 7200);
-  ok('taakwerk (werk vast): 120 u verdeeld 80/40 ⇒ R = max(80/8, 40/4) = 10 d', r2.ok && r2.state.remainingMinutes === 4800
-    && r2.state.assignments.every((a) => Math.abs(a.unitsPerDay - (a.id === 'a' ? 1 : 0.5)) < 1e-9));
 }
 const sansFlag = (r: TriangleResult): string => JSON.stringify(r.ok ? { ...r.state, effortDriven: undefined } : r);
 {

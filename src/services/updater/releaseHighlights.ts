@@ -569,7 +569,3 @@ export function validateReleaseHighlightStats(catalog: ReleaseHighlightCatalog, 
     .filter(key => configured.stats[key] !== measured[key])
     .map(key => `${normalizedVersion}: ${key}=${configured.stats[key]} komt niet overeen met Git-meting ${measured[key]}`);
 }
-
-export function hasLocalizedReleaseContent(version: string): boolean {
-  return validateReleaseHighlightCatalog(RELEASE_HIGHLIGHT_CATALOG, version).length === 0;
-}

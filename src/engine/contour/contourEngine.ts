@@ -111,12 +111,6 @@ export function periodsSpanMinutes(periods: readonly TimephasedContourPeriod[]):
   return end;
 }
 
-export function periodsWorkMinutes(periods: readonly TimephasedContourPeriod[]): number {
-  let sum = 0;
-  for (const p of usablePeriods(periods)) sum += p.workMinutes;
-  return sum;
-}
-
 export function periodsToSlotWork(
   periods: readonly TimephasedContourPeriod[],
   slotMinutes: number,

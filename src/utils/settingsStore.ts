@@ -492,10 +492,6 @@ export async function loadSavedFilters(): Promise<SavedFilter[]> {
   return Array.isArray(raw) ? raw.filter(isValidSavedFilter) : [];
 }
 
-export async function saveSavedFilters(filters: SavedFilter[]): Promise<void> {
-  await setSetting('savedFilters', filters);
-}
-
 export async function saveShowClassicViewControls(value: boolean): Promise<void> {
   await setSetting('showClassicViewControls', value);
 }
@@ -598,15 +594,6 @@ export async function loadWorkTimePresets(): Promise<WorkTimePreset[]> {
 
 export async function saveWorkTimePresets(presets: WorkTimePreset[]): Promise<void> {
   await setSetting('workTimePresets', presets);
-}
-
-export async function loadLastLayoutId(): Promise<string | null> {
-  const v = await getSetting<string>('lastLayoutId');
-  return typeof v === 'string' && v ? v : null;
-}
-
-export async function saveLastLayoutId(id: string | null): Promise<void> {
-  await setSetting('lastLayoutId', id);
 }
 
 export async function loadWelcomeSeen(): Promise<boolean | undefined> {

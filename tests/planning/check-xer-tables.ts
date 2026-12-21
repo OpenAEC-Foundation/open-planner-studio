@@ -3,7 +3,6 @@ import { decodeWindows1252 } from '@/utils/windows1252';
 import {
   parseXerNumber,
   parseXerTables,
-  XER_TRANSPORT_KIND,
   type XerByteInput,
 } from '@/services/xer/xerTables';
 import { checkVoltooid } from './checkKit';
@@ -486,7 +485,6 @@ const reencodedCp1252 = parseXerTables(new TextEncoder().encode(
   new TextDecoder().decode(cp1252TransportFixture),
 ));
 eq('16 XER-consumercontract is uitsluitend ruwe bytes', {
-  transportKind: XER_TRANSPORT_KIND,
   stringInput: caughtXerError(() => parseXerTables('ERMHDR\t23.12' as unknown as XerByteInput)),
   direct: {
     encoding: directCp1252.report.encoding,
@@ -497,7 +495,6 @@ eq('16 XER-consumercontract is uitsluitend ruwe bytes', {
     name: reencodedCp1252.tables.get('PROJECT')?.rows[0]?.cells.proj_name,
   },
 }, {
-  transportKind: 'binary',
   stringInput: { name: 'XerImportError', xerCode: 'XER_INVALID_INPUT' },
   direct: { encoding: 'windows-1252', name: 'Prijs €' },
   reencoded: { encoding: 'utf-8', name: 'Prijs �' },

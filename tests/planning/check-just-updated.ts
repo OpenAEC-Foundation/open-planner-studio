@@ -12,7 +12,6 @@ import {
   defineReleaseHighlightCatalog,
   getReleaseHighlights,
   getReleaseHighlightsFromCatalog,
-  hasLocalizedReleaseContent,
   isSafeHighlightIcon,
   isStableReleaseTag,
   validateReleaseHighlightCatalog,
@@ -97,7 +96,7 @@ check('highlights: exact vier secundaire highlights', highlights?.secondary.leng
 check('highlights: alleen whitelisted iconen', !!highlights && [highlights.primary, ...highlights.secondary].every(item => isSafeHighlightIcon(item.icon)));
 check('highlights: stats zijn lokaal beschikbaar', highlights?.stats.commitsSincePrevious === 360 && highlights.stats.addedCodeLines === 45066);
 check('highlights: onbekende versie valt veilig terug', getReleaseHighlights('1900.1.1') === null);
-check('highlights: alle 14 locales hebben release-inhoud', hasLocalizedReleaseContent('2026.8.1'));
+check('highlights: alle 14 locales hebben release-inhoud', validateReleaseHighlightCatalog(RELEASE_HIGHLIGHT_CATALOG, '2026.8.1').length === 0);
 check('highlights: ook zichtbare rubrieklabels zijn vertaald', getReleaseHighlights('2026.8.1', 'nl')?.secondary[0]?.category === 'RESOURCEBIBLIOTHEKEN' && getReleaseHighlights('2026.8.1', 'ar')?.secondary[0]?.category === 'الموارد');
 check('highlights: alleen primary kan een gids hebben', !!highlights?.primary.docsId && highlights.secondary.every(item => !('docsId' in item)));
 

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ConventionKey, EffectiveSchedulingOptions, LegacySchedulingOptions, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile } from '@/types/project';
 import {
-  BUILT_IN_PROFILE_IDS, CONVENTIONS, CONVENTION_KEYS, CONVENTION_THEMES, isOffInEveryBuiltIn, builtInConventions, builtInProfile, defaultOptionsFor, diffAgainstBase, effectiveSchedulingOptions, isConventionKey, isDefaultProfile, legacyConventions, resolveConventions, switchProfile,
+  BUILT_IN_PROFILE_IDS, CONVENTIONS, CONVENTION_KEYS, CONVENTION_THEMES, isOffInEveryBuiltIn, builtInConventions, builtInProfile, defaultOptionsFor, diffAgainstBase, effectiveSchedulingOptions, isConventionKey, isDefaultProfile, resolveConventions, switchProfile,
 } from '@/engine/scheduler/conventions/registry';
 import { optionKeysOnly, legacyOptionsToProfile, legacyOptionsBlobFor, LEGACY_XER_ALWAYS_ON, LEGACY_XER_ALSO_ON_X12, legacyXerDefault } from '@/services/ifc/schedulingProfileMigration';
 import { XER_SCHEDULING_DEFAULTS } from '@/services/xer/xerScheduleOptions';
@@ -66,7 +66,6 @@ const OPS_ON: ReadonlySet<ConventionKey> = new Set<ConventionKey>(['milestoneWit
     eq(`10 msproject.${key}`, MSP[key], mspOnly);
     eq(`11 ops.${key}`, OPS[key], OPS_ON.has(key));
   }
-  same('12 legacyConventions == ops', legacyConventions(), OPS);
 }
 
 {

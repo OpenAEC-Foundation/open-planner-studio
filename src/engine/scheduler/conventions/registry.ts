@@ -146,10 +146,6 @@ export function builtInConventions(baseId: BuiltInProfileId): SchedulingConventi
   return conventionsFor(d => d.builtIn[baseId]);
 }
 
-export function legacyConventions(): SchedulingConventions {
-  return conventionsFor(d => d.legacyValue);
-}
-
 export function builtInProfile(id: BuiltInProfileId): SchedulingProfile {
   return { baseId: id, id, name: '', overrides: {} };
 }
