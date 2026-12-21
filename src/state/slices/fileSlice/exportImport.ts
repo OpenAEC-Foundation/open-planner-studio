@@ -1191,7 +1191,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (!isMultiDocumentImport(parsed) && parsed.ifcxReferences && modelReadOutdated(parsed.ifcxReferences)) {
           await recheckModelRead(parsed.ifcxReferences);
         }
-        const read = opened.ref ? readVersionOf(opened.ref, parsed) : null;
+        const withoutSource = readWithoutSource(opened, parsed);
+        const read = opened.ref ? readVersionOf(opened.ref, parsed, null, withoutSource) : null;
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
@@ -1209,7 +1210,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (options?.stale?.()) return;
 
         get().openAsDocument(parsed, {
-          name: opened.name, ref: opened.ref, ifcRepairNotice, readWithoutSource: readWithoutSource(opened, parsed),
+          name: opened.name, ref: opened.ref, ifcRepairNotice, readWithoutSource: withoutSource,
         });
         offerFormatNotice(opened.name, opened.content);
 

@@ -48,7 +48,9 @@ export function readWithoutSource(
   return { sha256: sha256Hex(bytes), byteLength: bytes.byteLength, origin: 'opened', ...(utf8BomLength(bytes) > 0 ? { utf8Bom: true as const } : {}) };
 }
 
-export function readVersionOf(ref: FileRef, parsed: OpenedImport, siteVersion?: string | null): ReadVersion | null {
+export function readVersionOf(
+  ref: FileRef, parsed: OpenedImport, siteVersion?: string | null, withoutSource?: TargetFingerprint,
+): ReadVersion | null {
   if (ref.kind === 'site') return siteVersion ? { kind: 'site', version: siteVersion } : null;
   if (isMultiDocumentImport(parsed)) return null;
   if (parsed.ifcxRead) return { kind: 'bytes', fingerprint: parsed.ifcxRead };
@@ -56,7 +58,8 @@ export function readVersionOf(ref: FileRef, parsed: OpenedImport, siteVersion?: 
   if (source) return { kind: 'bytes', fingerprint: { sha256: source.sha256, byteLength: source.bytes.byteLength } };
   const pending = parsed.pendingIfcSource;
   const sha256 = pending && knownSha256(pending.bytes);
-  return pending && sha256 ? { kind: 'bytes', fingerprint: { sha256, byteLength: pending.bytes.byteLength } } : null;
+  if (pending && sha256) return { kind: 'bytes', fingerprint: { sha256, byteLength: pending.bytes.byteLength } };
+  return !pending && withoutSource ? { kind: 'bytes', fingerprint: withoutSource } : null;
 }
 
 type ScanningTabs = Tabs & Pick<AppState, 'documents'>;

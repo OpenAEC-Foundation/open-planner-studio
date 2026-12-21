@@ -70,7 +70,7 @@ import {
   exportTargetPermission, ifcFullWriteBlocked, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
-import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
+import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
@@ -734,10 +734,12 @@ export const fileTools: McpToolDef[] = [
       if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
+      const withoutSource = fileToolDeps.mainRouteUnlessForeign ? undefined
+        : readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
       const tab = oneTab
-        ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
+        ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource)) : null;
       if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab, fileToolDeps.mainRouteUnlessForeign ? undefined : parsed);
-      const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });
+      const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref, readWithoutSource: withoutSource });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });
       // Drift-anker naar het RESULTERENDE document — anders zou de eerstvolgende
