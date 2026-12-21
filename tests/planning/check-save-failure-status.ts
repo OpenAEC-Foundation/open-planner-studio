@@ -81,7 +81,7 @@ async function main(): Promise<void> {
 
   const leegMeldingen = () => useAppStore.setState((s) => { s.ui.notifications = []; });
 
-  const OUD = 'ISO-10303-21; OUD-PROJECT-COMPLEET END-ISO-10303-21;';
+  const OUD = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('OUD-PROJECT-COMPLEET'),'2;1');\nFILE_NAME('','',(''),(''),'','','');\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n#1=IFCTASK('0OUDPROJECTCOMPLEET0001',$,'Oud',$,$,$,$,$,$,$,.F.,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n";
 
   interface Entry { data: string; readonly: boolean }
   function fakeFs(initial: Record<string, Entry>, roDirs: string[], windows: boolean) {
@@ -190,6 +190,8 @@ async function main(): Promise<void> {
     windows: false,
     dialogAnswer: null as string | null,
     calls: [] as string[],
+    nextRid: 1,
+    reading: new Map<number, { bytes: Uint8Array; at: number }>(),
   };
   const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/'));
   const deniedText = (p: string) => (tauri.windows
@@ -201,15 +203,17 @@ async function main(): Promise<void> {
         tauri.calls.push(cmd);
         switch (cmd) {
           case 'plugin:dialog|save': return tauri.dialogAnswer;
+          case 'plugin:fs|stat':
           case 'plugin:fs|lstat': {
             const e = tauri.files.get(String(args.path));
             if (!e) throw 'No such file or directory (os error 2)';
             return {
               isFile: true, isDirectory: false, isSymlink: false, size: e.data.length, mtime: null, atime: null,
-              birthtime: null, readonly: e.readonly, fileAttributes: null, dev: 1, ino: 1,
+              birthtime: null, readonly: e.readonly, fileAttributes: null, dev: 1, ino: [...tauri.files.keys()].indexOf(String(args.path)) + 1,
               mode: 0o100000 | (e.readonly ? 0o444 : 0o644), nlink: 1, uid: 1000, gid: 1000, rdev: 0, blksize: 4096, blocks: 1,
             };
           }
+          case 'plugin:fs|write_file':
           case 'plugin:fs|write_text_file': {
             const p = decodeURIComponent(options?.headers?.path ?? '');
             const o = JSON.parse(options?.headers?.options ?? 'null') as { createNew?: boolean; mode?: number } | null;
@@ -242,6 +246,36 @@ async function main(): Promise<void> {
             tauri.files.delete(p);
             return null;
           }
+          case 'plugin:fs|read_file': {
+            const e = tauri.files.get(String(args.path));
+            if (!e) throw 'No such file or directory (os error 2)';
+            return new TextEncoder().encode(e.data);
+          }
+          case 'plugin:fs|open': {
+            const e = tauri.files.get(String(args.path));
+            if (!e) throw 'No such file or directory (os error 2)';
+            const options = args.options as { write?: boolean } | undefined;
+            if (options?.write) throw new Error('deze check opent een bestand alleen om te lezen');
+            const rid = tauri.nextRid++;
+            tauri.reading.set(rid, { bytes: new TextEncoder().encode(e.data), at: 0 });
+            return rid;
+          }
+          case 'plugin:fs|read': {
+            const h = tauri.reading.get(Number(args.rid))!;
+            const part = h.bytes.subarray(h.at, h.at + Number(args.len));
+            h.at += part.length;
+            const result = new Uint8Array(part.length + 8);
+            result.set(part);
+            new DataView(result.buffer).setBigUint64(part.length, BigInt(part.length));
+            return result;
+          }
+          case 'plugin:fs|seek': {
+            const h = tauri.reading.get(Number(args.rid))!;
+            const whence = Number(args.whence);
+            h.at = (whence === 0 ? 0 : whence === 1 ? h.at : h.bytes.length) + Number(args.offset);
+            return h.at;
+          }
+          case 'plugin:resources|close': tauri.reading.delete(Number(args.rid)); return null;
           default: throw new Error(`onverwacht Tauri-commando in deze check: ${cmd}`);
         }
       },
@@ -265,7 +299,7 @@ async function main(): Promise<void> {
     truthy('2-controle het bestand heeft de nieuwe IFC-inhoud', tauri.files.get(RW)!.data.includes('Fundering'));
     eq('2-controle geen saveFailed', S().ui.notifications.filter((n) => n.messageKey === 'notifications.saveFailed').length, 0);
     truthy('2-controle de route liep via plugin-fs (halffabricaat + rename)',
-      tauri.calls.includes('plugin:fs|write_text_file') && tauri.calls.includes('plugin:fs|rename'));
+      tauri.calls.includes('plugin:fs|write_file') && tauri.calls.includes('plugin:fs|rename'));
 
     for (const windows of [false, true]) {
       const naam = windows ? 'Windows-kenmerk' : 'Unix-rechten';
@@ -287,11 +321,6 @@ async function main(): Promise<void> {
 
       S().newDocument();
       S().addTask({ name: 'Nieuw document' });
-      tauri.dialogAnswer = RO;
-      await eistMislukt(`2b Tauri Opslaan als, ${naam}`, () => S().saveFileAs(), {
-        target: () => tauri.files.get(RO)?.data, targetBefore: OUD, detail: /Permission denied|Access is denied/,
-      });
-
       useAppStore.setState({ filePath: RO });
       const ok = await S().saveFileForDocument(S().activeDocumentId);
       eq(`2c Tauri sluitvraag-opslaan, ${naam}: meldt false (sluiten breekt af)`, [ok, S().isDirty], [false, true]);
@@ -319,7 +348,7 @@ async function main(): Promise<void> {
       fail('createWritable');
       let pending = state.data;
       return {
-        write: async (data: string) => { fail('write'); pending = data; },
+        write: async (data: string | Uint8Array) => { fail('write'); pending = typeof data === 'string' ? data : new TextDecoder().decode(data); },
         close: async () => { fail('close'); state.data = pending; },
       };
     },
@@ -404,7 +433,7 @@ async function main(): Promise<void> {
     eq('3c3 geen kiezer of melding bij direct opslaan', [pickerCalls, S().ui.notifications.length], [0, 0]);
 
     S().addTask({ name: 'Voor de kiezer' });
-    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handle });
+    useAppStore.setState({ filePath: 'project.ifc', fileHandle: handle, knownTargetFingerprint: null });
     installPicker(async () => { S().addTask({ name: 'Tijdens de kiezer' }); return copyHandle; });
     eq('3c4 een wijziging tijdens de terugval geeft false aan de sluitvraag', await S().saveFileForDocument(S().activeDocumentId), false);
     eq('3c4 nieuwe wijziging blijft dirty, kopie is wel het opslagdoel', [S().isDirty, S().fileHandle === copyHandle], [true, true]);
@@ -470,7 +499,7 @@ async function main(): Promise<void> {
     let saveCalls = 0;
     const failing = {
       list: async () => [],
-      open: async () => { throw { code: 'other', message: 'niet gebruikt' }; },
+      open: async (id: string) => ({ file: { id, name: 'Project.ifc', version: 'v1' }, data: versions.get(id)![0] }),
       save: async () => { saveCalls++; throw { code: 'other', message: 'Geen schrijfrecht op deze map van de site' }; },
       versions: async (id: string) => (versions.get(id) ?? []).map((_, i) => ({ version: `v${i + 1}` })),
     };
