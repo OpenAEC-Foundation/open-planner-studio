@@ -216,7 +216,6 @@
     "relationLinkSelectedHint": "Kobler aktivitetene i rekkefølgen fra listen: hver aktivitet blir forgjenger til den neste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Velg minst to aktiviteter",
     "relationSelectionHidden": "Ikke alle valgte aktiviteter vises (filter eller sammenklappet fase)",
-    "relationChainOrderUnclear": "Rekkefølgen på de valgte aktivitetene er ikke fast: en aktivitet står både før og etter en annen (gruppering), eller to milepæler deler en sammenklappet serie",
     "relationAssignPredecessorsHint": "Velg forgjengere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAssignSuccessorsHint": "Velg etterfølgere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAddExternal": "Legg til kobling mellom prosjekter…",

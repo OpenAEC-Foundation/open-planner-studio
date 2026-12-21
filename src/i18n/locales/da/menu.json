@@ -216,7 +216,6 @@
     "relationLinkSelectedHint": "Sammenkæder opgaverne i listens rækkefølge: hver opgave bliver foregående opgave for den næste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Vælg mindst to opgaver",
     "relationSelectionHidden": "Ikke alle valgte opgaver er synlige (filter eller sammenfoldet fase)",
-    "relationChainOrderUnclear": "Rækkefølgen af de valgte opgaver er ikke fast: en opgave står både før og efter en anden (gruppering), eller to milepæle deler en sammenfoldet række",
     "relationAssignPredecessorsHint": "Vælg foregående opgaver til denne opgave fra en søgbar liste, med type og forsinkelse",
     "relationAssignSuccessorsHint": "Vælg efterfølgende opgaver til denne opgave fra en søgbar liste, med type og forsinkelse",
     "relationAddExternal": "Tilføj ekstern afhængighed…",

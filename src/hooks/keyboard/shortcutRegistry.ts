@@ -462,8 +462,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     run: (store) => store.selectAllTasks(),
   },
   {
-    // Issue #1000: zoals Ctrl+F2 in MS Project. Koppelt de selectie als keten (Eind-Start), in de
-    // volgorde op het scherm — dezelfde functie als "Geselecteerde taken koppelen" in het lint.
     id: 'edit.linkSelected',
     combo: { key: 'F2', mod: true },
     category: 'edit',

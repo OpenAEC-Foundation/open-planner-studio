@@ -80,27 +80,26 @@ ok('berekend zonder driving: gewone rollen, geen terugval naar sterke nadruk',
     && classifyTraceTask(calculatedEmpty, 'd') === 'successor');
 
 ok('zonder selectie zijn koppelen en extern toevoegen concreet niet beschikbaar', (() => {
-  const availability = relationActionAvailability(0, 0, true, true, true);
+  const availability = relationActionAvailability(0, 0, true, true);
   return !availability.linkSelected && !availability.addExternal && !availability.refreshExternal;
 })());
 ok('één selectie opent alleen de externe route', (() => {
-  const availability = relationActionAvailability(1, 0, true, true, true);
+  const availability = relationActionAvailability(1, 0, true, true);
   return !availability.linkSelected && availability.addExternal && !availability.refreshExternal;
 })());
 ok('twee selecties koppelen en bestaande externe links laten verversen', (() => {
-  const availability = relationActionAvailability(2, 1, true, true, true);
+  const availability = relationActionAvailability(2, 1, true, true);
   return availability.linkSelected && !availability.addExternal && availability.refreshExternal;
 })());
-ok('drie selecties koppelen als keten', relationActionAvailability(3, 0, true, true, true).linkSelected);
-ok('toewijzen alleen bij precies één taak', !relationActionAvailability(0, 0, true, true, true).assign
-  && relationActionAvailability(1, 0, true, true, true).assign && !relationActionAvailability(2, 0, true, true, true).assign);
+ok('drie selecties koppelen als keten', relationActionAvailability(3, 0, true, true).linkSelected);
+ok('toewijzen alleen bij precies één taak', !relationActionAvailability(0, 0, true, true).assign
+  && relationActionAvailability(1, 0, true, true).assign && !relationActionAvailability(2, 0, true, true).assign);
 ok('zonder takenlijst in beeld geen koppelen of toewijzen', (() => {
-  const availability = relationActionAvailability(3, 0, false, true, true);
-  const single = relationActionAvailability(1, 0, false, true, true);
+  const availability = relationActionAvailability(3, 0, false, true);
+  const single = relationActionAvailability(1, 0, false, true);
   return !availability.linkSelected && !single.assign && single.addExternal;
 })());
-ok('een verborgen geselecteerde taak zet koppelen uit', !relationActionAvailability(3, 0, true, false, true).linkSelected);
-ok('een volgorde die niet vastligt zet koppelen uit', !relationActionAvailability(3, 0, true, true, false).linkSelected);
+ok('een verborgen geselecteerde taak zet koppelen uit', !relationActionAvailability(3, 0, true, false).linkSelected);
 
 const beforeUi = useAppStore.getState();
 const selectionBefore = [...beforeUi.selectedTaskIds];

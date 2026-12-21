@@ -217,7 +217,6 @@
     "relationLinkSelectedHint": "Vincula las tareas en el orden de la lista: cada tarea pasa a ser predecesora de la siguiente (FS, desfase 0)",
     "relationSelectAtLeastTwo": "Seleccione al menos dos tareas",
     "relationSelectionHidden": "No todas las tareas seleccionadas están visibles (filtro o fase contraída)",
-    "relationChainOrderUnclear": "El orden de las tareas seleccionadas no está fijado: una tarea aparece tanto antes como después de otra (agrupación), o dos hitos comparten una serie contraída",
     "relationAssignPredecessorsHint": "Elija predecesores para esta tarea de una lista con búsqueda, con tipo y desfase",
     "relationAssignSuccessorsHint": "Elija sucesores para esta tarea de una lista con búsqueda, con tipo y desfase",
     "relationAddExternal": "Añadir relación externa…",

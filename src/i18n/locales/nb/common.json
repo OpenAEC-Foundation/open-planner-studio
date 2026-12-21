@@ -126,7 +126,6 @@
     "relationDuplicate": "Denne avhengigheten finnes allerede",
     "relationAncestorEndpoint": "En avhengighet mellom en aktivitet og dens egen overordnede hovedaktivitet er ikke tillatt.",
     "relationCycle": "Denne avhengigheten ville skape en syklus i tidsplanen ({{cycle}}) og er ikke opprettet.",
-    "relationChainOrderUnclear": "Aktivitetene er ikke koblet: rekkefølgen deres i listen er ikke fast. En valgt aktivitet står både før og etter en annen (gruppering), eller to valgte milepæler deler en sammenklappet serie. Fjern grupperingen, klapp serien ut, eller velg forgjengeren med «Tildel forgjengere».",
     "hierarchyCycle": "Denne flyttingen ville skape en syklus i tidsplanen ({{cycle}}): avhengighetene til en hovedaktivitet gjelder også for delaktivitetene. Ingenting er flyttet.",
     "relationsExcludedByHierarchy_one": "Etter flyttingen kobler {{count}} avhengighet en aktivitet til sin egen hovedaktivitet; den telles ikke lenger med i beregningen.",
     "relationsExcludedByHierarchy_other": "Etter flyttingen kobler {{count}} avhengigheter en aktivitet til sin egen hovedaktivitet; de telles ikke lenger med i beregningen.",

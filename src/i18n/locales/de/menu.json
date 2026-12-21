@@ -216,7 +216,6 @@
     "relationLinkSelectedHint": "Verknüpft die Vorgänge in der Reihenfolge der Liste: Jeder Vorgang wird Vorgänger des nächsten Vorgangs (FS, Zeitabstand 0)",
     "relationSelectAtLeastTwo": "Wählen Sie mindestens zwei Vorgänge aus",
     "relationSelectionHidden": "Nicht alle ausgewählten Vorgänge sind sichtbar (Filter oder eingeklappte Phase)",
-    "relationChainOrderUnclear": "Die Reihenfolge der ausgewählten Vorgänge ist nicht festgelegt: Ein Vorgang steht sowohl vor als auch nach einem anderen (Gruppierung), oder zwei Meilensteine teilen sich eine eingeklappte Reihe",
     "relationAssignPredecessorsHint": "Wählen Sie Vorgänger für diesen Vorgang aus einer durchsuchbaren Liste, mit Typ und Zeitabstand",
     "relationAssignSuccessorsHint": "Wählen Sie Nachfolger für diesen Vorgang aus einer durchsuchbaren Liste, mit Typ und Zeitabstand",
     "relationAddExternal": "Externe Beziehung hinzufügen…",

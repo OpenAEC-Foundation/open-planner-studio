@@ -217,7 +217,6 @@
     "relationLinkSelectedHint": "Povezuje zadatke u redoslijedu popisa: svaki zadatak postaje prethodnik sljedećeg (FS, vrijeme odgode 0)",
     "relationSelectAtLeastTwo": "Odaberite najmanje dva zadatka",
     "relationSelectionHidden": "Nisu vidljivi svi odabrani zadaci (filtar ili sažeta faza)",
-    "relationChainOrderUnclear": "Redoslijed odabranih zadataka nije fiksan: zadatak se nalazi i ispred i iza drugog zadatka (grupiranje) ili dvije kontrolne točke dijele sažeti niz",
     "relationAssignPredecessorsHint": "Odaberite prethodnike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
     "relationAssignSuccessorsHint": "Odaberite nasljednike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
     "relationAddExternal": "Dodaj međuzavisnost projekata…",

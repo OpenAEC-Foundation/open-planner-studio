@@ -218,7 +218,6 @@
     "relationLinkSelectedHint": "Połączy zadania w kolejności listy: każde zadanie staje się poprzednikiem następnego (FS, opóźnienie 0)",
     "relationSelectAtLeastTwo": "Wybierz co najmniej dwa zadania",
     "relationSelectionHidden": "Nie wszystkie wybrane zadania są widoczne (filtr lub zwinięta faza)",
-    "relationChainOrderUnclear": "Kolejność wybranych zadań nie jest ustalona: zadanie znajduje się zarówno przed, jak i po innym (grupowanie), albo dwa kamienie milowe dzielą zwinięty ciąg",
     "relationAssignPredecessorsHint": "Wybierz poprzedników tego zadania z przeszukiwalnej listy, z typem i opóźnieniem",
     "relationAssignSuccessorsHint": "Wybierz następników tego zadania z przeszukiwalnej listy, z typem i opóźnieniem",
     "relationAddExternal": "Dodaj relację zewnętrzną…",

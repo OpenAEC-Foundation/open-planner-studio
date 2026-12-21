@@ -110,7 +110,6 @@
     "relationDuplicate": "该关系已存在",
     "relationAncestorEndpoint": "不允许在任务与其自身的（上级）摘要任务之间建立关系。",
     "relationCycle": "此关系会在计划中形成循环（{{cycle}}），因此未创建。",
-    "relationChainOrderUnclear": "任务未链接：它们在列表中的顺序不固定。所选任务同时出现在另一任务之前和之后（分组），或者两个所选里程碑共用一个折叠的系列。请取消分组、展开该系列，或通过“分配前置任务”选择前置任务。",
     "hierarchyCycle": "此移动会在计划中形成循环（{{cycle}}）：摘要任务的关系同样适用于其子任务。未移动任何内容。",
     "relationsExcludedByHierarchy_other": "移动后，有 {{count}} 个关系将任务与其自身的上级摘要任务相连；这些关系不再参与计算。",
     "summaryRelationsDropped": "{{total}} 个关系未能计入计算。请检查前置任务和后续任务列。",

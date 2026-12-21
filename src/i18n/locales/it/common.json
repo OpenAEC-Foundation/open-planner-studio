@@ -142,7 +142,6 @@
     "relationDuplicate": "Questa relazione esiste già",
     "relationAncestorEndpoint": "Una relazione tra un'attività e la propria attività di riepilogo antenata non è consentita.",
     "relationCycle": "Questa relazione creerebbe un ciclo nella pianificazione ({{cycle}}) e non è stata creata.",
-    "relationChainOrderUnclear": "Le attività non sono collegate: il loro ordine nell'elenco non è fisso. Un'attività selezionata si trova sia prima sia dopo un'altra (raggruppamento), oppure due cardini selezionati condividono una serie compressa. Annulla il raggruppamento, espandi la serie oppure scegli il predecessore con «Assegna predecessori».",
     "hierarchyCycle": "Questo spostamento creerebbe un ciclo nella pianificazione ({{cycle}}): le relazioni di un'attività di riepilogo valgono anche per le sue sottoattività. Non è stato spostato nulla.",
     "relationsExcludedByHierarchy_one": "Dopo lo spostamento, {{count}} relazione collega un'attività alla propria attività di riepilogo antenata; non viene più considerata nel calcolo.",
     "relationsExcludedByHierarchy_many": "Dopo lo spostamento, {{count}} relazioni collegano un'attività alla propria attività di riepilogo antenata; non vengono più considerate nel calcolo.",

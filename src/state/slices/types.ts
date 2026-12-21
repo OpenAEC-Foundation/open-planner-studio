@@ -378,7 +378,6 @@ export type NotificationMessageKey =
   | 'notifications.relationCycle'
   // Ctrl+F2 / Geselecteerde taken koppelen: een gekozen taak staat meer dan eens in de lijst (groeperen op
   // resource), voor én na een andere gekozen taak. De keten wordt niet gelegd (review #1004, ronde 6).
-  | 'notifications.relationChainOrderUnclear'
   // Verhangen maakte een bestaande relatie tot voorouder-relatie (telt niet meer mee) — zie
   // `hierarchyRelationNotice.ts`. Meervoud, `count`.
   | 'notifications.relationsExcludedByHierarchy'

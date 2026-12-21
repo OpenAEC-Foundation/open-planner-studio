@@ -217,7 +217,6 @@
     "relationLinkSelectedHint": "Leagă activitățile în ordinea listei: fiecare activitate devine predecesorul celei următoare (FS, decalaj 0)",
     "relationSelectAtLeastTwo": "Selectați cel puțin două activități",
     "relationSelectionHidden": "Nu toate activitățile selectate sunt vizibile (filtru sau fază restrânsă)",
-    "relationChainOrderUnclear": "Ordinea activităților selectate nu este fixă: o activitate apare atât înaintea, cât și după o altă activitate (grupare), sau două jaloane selectate împart o serie restrânsă.",
     "relationAssignPredecessorsHint": "Alegeți predecesorii pentru această activitate dintr-o listă căutabilă, cu tip și decalaj",
     "relationAssignSuccessorsHint": "Alegeți succesorii pentru această activitate dintr-o listă căutabilă, cu tip și decalaj",
     "relationAddExternal": "Adăugare legătură între proiecte…",

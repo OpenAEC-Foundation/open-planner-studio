@@ -142,7 +142,6 @@
     "relationDuplicate": "Această dependență există deja",
     "relationAncestorEndpoint": "O dependență între o activitate și propria activitate rezumat părinte sau strămoș nu este permisă.",
     "relationCycle": "Această dependență ar crea un ciclu în planificare ({{cycle}}) și nu a fost creată.",
-    "relationChainOrderUnclear": "Activitățile nu au fost legate: ordinea lor în listă nu este fixă. O activitate selectată apare atât înaintea, cât și după o altă activitate (grupare), sau două jaloane selectate împart o serie restrânsă. Anulați gruparea, extindeți seria sau alegeți predecesorul prin „Atribuire predecesori”.",
     "hierarchyCycle": "Această mutare ar crea un ciclu în planificare ({{cycle}}): dependențele unei activități rezumat se aplică și subactivităților ei. Nimic nu a fost mutat.",
     "relationsExcludedByHierarchy_one": "După mutare, {{count}} dependență leagă o activitate de propria activitate rezumat; nu mai intră în calcul.",
     "relationsExcludedByHierarchy_few": "După mutare, {{count}} dependențe leagă activități de propriile activități rezumat; ele nu mai intră în calcul.",
