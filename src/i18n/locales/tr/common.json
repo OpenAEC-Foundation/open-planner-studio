@@ -787,7 +787,7 @@
     "mcpNode": "Node.js 22 veya üstü (node veya node.exe)",
     "mcpBundle": "server alt klasörünü içeren açılmış klasör",
     "mcpRoot": "Planlamalar için çalışma klasörü",
-    "mcpExtensionHint": "Kendiniz kurmak mı istiyorsunuz? Sürümün .mcpb dosyasını Claude Desktop’ta açın ve “Planlamalar için çalışma klasörü” altında planlama klasörünüzü seçin.",
+    "mcpExtensionHint": "Kendiniz kurmak mı istiyorsunuz? Sürümün .mcpb dosyasını Claude Desktop’ta açın ve Working folder altında planlama klasörünüzü seçin.",
     "mcpProfile": "VS Code · kullanıcı profilinizin mcp.json dosyası",
     "endpoint": "Uç nokta",
     "endpointHint": "Aktarım: akışlı HTTP",

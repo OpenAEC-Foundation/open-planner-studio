@@ -665,7 +665,7 @@
     "mcpNode": "Node.js 22 以降（node または node.exe）",
     "mcpBundle": "server サブフォルダーを含む解凍済みフォルダー",
     "mcpRoot": "スケジュールの作業フォルダー",
-    "mcpExtensionHint": "手動で設定しますか？ リリースの .mcpb ファイルを Claude Desktop で開き、「スケジュールの作業フォルダー」でスケジュールのフォルダーを選択してください。",
+    "mcpExtensionHint": "手動で設定しますか？ リリースの .mcpb ファイルを Claude Desktop で開き、「Working folder」でスケジュールのフォルダーを選択してください。",
     "mcpProfile": "VS Code · ユーザープロファイルの mcp.json",
     "endpoint": "エンドポイント",
     "endpointHint": "トランスポート: ストリーミング HTTP",

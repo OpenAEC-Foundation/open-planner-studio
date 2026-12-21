@@ -1031,7 +1031,7 @@
     "mcpNode": "Node.js 22 lub nowszy (node lub node.exe)",
     "mcpBundle": "Rozpakowany folder z podfolderem server",
     "mcpRoot": "Folder roboczy harmonogramów",
-    "mcpExtensionHint": "Ręczna konfiguracja? Otwórz plik .mcpb z wydania w Claude Desktop i wybierz swój folder z harmonogramami w polu „Folder roboczy harmonogramów”.",
+    "mcpExtensionHint": "Ręczna konfiguracja? Otwórz plik .mcpb z wydania w Claude Desktop i wybierz swój folder z harmonogramami w polu „Working folder”.",
     "mcpProfile": "VS Code · mcp.json z profilu użytkownika",
     "endpoint": "Punkt końcowy",
     "endpointHint": "Transport: strumieniowy HTTP",

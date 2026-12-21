@@ -909,7 +909,7 @@
     "mcpNode": "Node.js 22 ou version ultérieure (node ou node.exe)",
     "mcpBundle": "Dossier décompressé contenant le sous-dossier server",
     "mcpRoot": "Dossier de travail pour les plannings",
-    "mcpExtensionHint": "Configuration manuelle ? Ouvrez le fichier .mcpb de la version dans Claude Desktop et choisissez votre dossier de planning sous «Dossier de travail pour les plannings».",
+    "mcpExtensionHint": "Pour une configuration manuelle, ouvrez le fichier .mcpb de la version dans Claude Desktop et sélectionnez votre dossier de planning sous «Working folder».",
     "mcpProfile": "VS Code · mcp.json du profil utilisateur",
     "endpoint": "Point de terminaison",
     "endpointHint": "Transport : HTTP streamable",

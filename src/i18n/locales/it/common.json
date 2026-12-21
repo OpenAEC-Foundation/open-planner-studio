@@ -909,7 +909,7 @@
     "mcpNode": "Node.js 22 o versione successiva (node o node.exe)",
     "mcpBundle": "Cartella estratta che contiene la sottocartella server",
     "mcpRoot": "Cartella di lavoro per le pianificazioni",
-    "mcpExtensionHint": "Vuoi configurarlo da solo? Apri il file .mcpb della release in Claude Desktop e scegli la cartella delle pianificazioni in «Cartella di lavoro per le pianificazioni».",
+    "mcpExtensionHint": "Vuoi configurarlo da solo? Apri il file .mcpb della release in Claude Desktop e scegli la cartella delle pianificazioni in «Working folder».",
     "mcpProfile": "VS Code · mcp.json del tuo profilo utente",
     "endpoint": "Endpoint",
     "endpointHint": "Trasporto: HTTP in streaming",

@@ -1031,7 +1031,7 @@
     "mcpNode": "Node.js 22 або новіший (node або node.exe)",
     "mcpBundle": "Розпакована папка з підпапкою server",
     "mcpRoot": "Робоча папка для графіків",
-    "mcpExtensionHint": "Налаштовуєте вручну? Відкрийте файл .mcpb із релізу в Claude Desktop і виберіть свою папку графіків у полі «Робоча папка для графіків».",
+    "mcpExtensionHint": "Налаштовуєте вручну? Відкрийте файл .mcpb із релізу в Claude Desktop і виберіть свою папку графіків у полі «Working folder».",
     "mcpProfile": "VS Code · mcp.json вашого профілю користувача",
     "endpoint": "Endpoint",
     "endpointHint": "Транспорт: streamable HTTP",

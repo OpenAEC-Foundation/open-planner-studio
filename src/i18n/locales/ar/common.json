@@ -1275,7 +1275,7 @@
     "mcpNode": "Node.js 22 أو أحدث ‏(node أو node.exe)",
     "mcpBundle": "المجلد المفكوك الذي يحتوي على المجلد الفرعي server",
     "mcpRoot": "مجلد العمل للجداول الزمنية",
-    "mcpExtensionHint": "الإعداد يدويًا؟ افتح ملف .mcpb الخاص بالإصدار في Claude Desktop واختر مجلد جداولك الزمنية ضمن «مجلد العمل للجداول الزمنية».",
+    "mcpExtensionHint": "الإعداد يدويًا؟ افتح ملف .mcpb الخاص بالإصدار في Claude Desktop واختر مجلد الجداول الزمنية ضمن «مجلد العمل للجداول الزمنية».",
     "mcpProfile": "VS Code · mcp.json في ملف تعريف المستخدم",
     "endpoint": "نقطة النهاية",
     "endpointHint": "النقل: HTTP المتدفق",

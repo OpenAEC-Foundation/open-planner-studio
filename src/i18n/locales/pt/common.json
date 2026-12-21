@@ -909,7 +909,7 @@
     "mcpNode": "Node.js 22 ou mais recente (node ou node.exe)",
     "mcpBundle": "Pasta extraída com a subpasta server",
     "mcpRoot": "Pasta de trabalho para planeamentos",
-    "mcpExtensionHint": "Configurar manualmente? Abra o ficheiro .mcpb da versão no Claude Desktop e escolha a sua pasta de planeamentos em “Pasta de trabalho para planeamentos”.",
+    "mcpExtensionHint": "Configurar manualmente? Abra o ficheiro .mcpb da versão no Claude Desktop e escolha a sua pasta do planeamento em “Working folder”.",
     "mcpProfile": "VS Code · mcp.json do seu perfil de utilizador",
     "endpoint": "Ponto final",
     "endpointHint": "Transporte: HTTP em streaming",

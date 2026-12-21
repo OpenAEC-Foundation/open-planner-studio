@@ -909,7 +909,7 @@
     "mcpNode": "Node.js 22 ili noviji (node ili node.exe)",
     "mcpBundle": "Raspakirana mapa s podmapom server",
     "mcpRoot": "Radna mapa za rasporede",
-    "mcpExtensionHint": "Želite li sami postaviti? Otvorite .mcpb-datoteku izdanja u Claude Desktopu i pod „Radna mapa“ odaberite mapu s rasporedima.",
+    "mcpExtensionHint": "Želite li sami postaviti? Otvorite .mcpb-datoteku izdanja u Claude Desktopu i pod „Radna mapa“ odaberite mapu rasporeda.",
     "mcpProfile": "VS Code · mcp.json vašeg korisničkog profila",
     "endpoint": "Krajnja točka",
     "endpointHint": "Prijenos: streamable HTTP",
