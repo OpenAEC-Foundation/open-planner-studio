@@ -78,7 +78,7 @@ import { detectXerExportLoss, type XerExportLossWarning } from '@/services/xerEx
 import { claimProjectFileWrite, runProjectFileWrite, whenProjectFilePlacementSettled } from '@/services/fileAccess/writeCoordinator';
 import { replaceDocumentContent, sameDocumentContent } from '../../documentSaveState';
 import {
-  trackOpen, launchTabFor, openTabFor, readVersionOf, hashedForTabs, switchToOpenDocument, type OpenLookup,
+  trackOpen, launchTabFor, openTabFor, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument, type OpenLookup,
 } from '../../openDocumentFor';
 import type { ImportLabelT } from '@/i18n/importLabels';
 import { parseableHourSuffix } from '@/utils/durationFormat';
@@ -360,6 +360,7 @@ export interface ApplyLoadedProjectOpts {
   viewStartDate?: string;
   deferTaskTypesNotice?: boolean;
   ifcRepairNotice?: NotifyInput | false;
+  readWithoutSource?: TargetFingerprint;
 }
 
 export interface OpenedFileSource {
@@ -369,6 +370,7 @@ export interface OpenedFileSource {
   saveTarget?: false;
   fromSite?: boolean;
   ifcRepairNotice?: NotifyInput;
+  readWithoutSource?: TargetFingerprint;
 }
 
 export interface AppliedOpenedImport {
@@ -867,7 +869,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         && !!pendingTarget && pendingTarget.kind !== 'site';
       const read = parsed.ifcxRead ?? (ownSource
         ? { sha256: ownSource.sha256, byteLength: ownSource.bytes.byteLength, ...bomMark(ownSource.bytes),
-          ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) } : null);
+          ...(plainStepRead(ownSource) ? { plainStep: true as const } : {}) }
+        : pendingSource ? null : opts.readWithoutSource ?? null);
       payload.knownTargetFingerprint = editing ? current.knownTargetFingerprint
         : inheritsTarget || !read ? null : onOwnFile(payload, { ...read, origin: 'opened' });
       if (!editing && ownSource && !parsed.ifcxRead) fingerprintOfRead(payload.knownTargetFingerprint, ownSource.bytes);
@@ -1122,6 +1125,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         linkedOpen: true,
         fromSite: source.fromSite || source.ref?.kind === 'site',
         ...(source.ifcRepairNotice && { ifcRepairNotice: source.ifcRepairNotice }),
+        ...(source.readWithoutSource && { readWithoutSource: source.readWithoutSource }),
       });
       if (!isMultiDocumentImport(parsed) && parsed.suggestedProfileId === 'ops'
         && /\.(?:csv|xml)$/i.test(source.name) && parsed.customFieldDefs?.length) {
@@ -1205,7 +1209,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (options?.stale?.()) return;
 
         get().openAsDocument(parsed, {
-          name: opened.name, ref: opened.ref, ifcRepairNotice,
+          name: opened.name, ref: opened.ref, ifcRepairNotice, readWithoutSource: readWithoutSource(opened, parsed),
         });
         offerFormatNotice(opened.name, opened.content);
 

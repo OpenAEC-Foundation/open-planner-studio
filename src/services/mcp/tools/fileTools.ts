@@ -634,7 +634,7 @@ export const fileTools: McpToolDef[] = [
     description:
       'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
       'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +
-      'by this app, or for IFC in the app with "Open IFC with a building model" enabled, opening the same resolved path ' +
+      'by this app, or for IFC when the running app (not the headless planner) answers, opening the same resolved path ' +
       'inside the home folder switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
       'If the file differs from the version that tab last read or saved, the response also has `changedOnDisk: true` and the app ' +
       'shows the user a strip that says to close the tab and open the file again to see the new version. If the app does not ' +

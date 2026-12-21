@@ -2,7 +2,8 @@ import type { FileRef } from '@/services/fileAccess';
 import { sameEntry } from '@/services/fileAccess/foreignSourceTarget';
 import { readFormatForFile } from '@/services/formatRegistry';
 import { isMultiDocumentImport, type OpenedImport } from '@/services/importTypes';
-import { knownSha256, precomputeSha256 } from '@/services/xerSourceArchive';
+import { knownSha256, precomputeSha256, sha256Hex } from '@/services/xerSourceArchive';
+import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
 import type { AppState } from './appStoreFactory';
 import type { DocumentPayload, TargetFingerprint } from './documentContract';
 import { hasChangedOnDisk } from './documentSaveState';
@@ -36,6 +37,15 @@ export function readsOwnIfcx(parsed: OpenedImport): boolean {
 
 export function trackOpen(s: Tabs, ref: HandleRef, name = ref.handle.name): OpenLookup | null {
   return readFormatForFile(name).canBeSaveTarget ? startOpenLookup(s, ref) : null;
+}
+
+export function readWithoutSource(
+  opened: { name: string; ref: FileRef | null; content: string; bytes?: Uint8Array }, parsed: OpenedImport,
+): TargetFingerprint | undefined {
+  if (!opened.ref || opened.ref.kind === 'site' || readFormatForFile(opened.name).id !== 'ifc') return;
+  if (isMultiDocumentImport(parsed) || parsed.ifcxRead || parsed.ifcSource || parsed.pendingIfcSource) return;
+  const bytes = opened.bytes ?? new TextEncoder().encode(opened.content);
+  return { sha256: sha256Hex(bytes), byteLength: bytes.byteLength, origin: 'opened', ...(utf8BomLength(bytes) > 0 ? { utf8Bom: true as const } : {}) };
 }
 
 export function readVersionOf(ref: FileRef, parsed: OpenedImport, siteVersion?: string | null): ReadVersion | null {
