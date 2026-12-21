@@ -435,6 +435,7 @@
     "helpTutorialsInstall": "Инсталирај лекције",
     "helpDraft": "нацрт",
     "helpCopyPrompt": "Копирај промпт",
+    "helpPromptCopied": "Копирано. Залепите упит у свој АИ помоћник.",
     "helpPromptCopyFailed": "Копирање није успело. Изаберите текст испод и копирајте га сами."
   },
   "export": {
@@ -496,6 +497,16 @@
     "installing": "Инсталирање...",
     "installedBadge": "Инсталирано",
     "installError": "Инсталација није успела.",
+    "update": "Ажурирај",
+    "updating": "Ажурирање...",
+    "updateAvailable": "Верзија {{version}} је доступна",
+    "updateNeedsApp": "Верзија {{version}} захтева Open Planner Studio {{minVersion}} или новији",
+    "updateNeedsApi": "Верзија {{version}} не ради са овом верзијом Open Planner Studio",
+    "updateError": "Ажурирање није успело. Инсталирана верзија остаје у употреби.",
+    "installedVersion": "Инсталирано: в{{version}}",
+    "updatesAvailable_one": "{{count}} ажурирање доступно",
+    "updatesAvailable_few": "{{count}} ажурирања доступна",
+    "updatesAvailable_other": "{{count}} ажурирања доступно",
     "quarantined": "Карантин",
     "quarantineReason": "Разлог: {{reason}}",
     "quarantineRemove": "Уклони из складишта",
@@ -505,7 +516,7 @@
     "minAppVersionRequired": "Захтева Open Planner Studio ≥ {{minVersion}} (тренутна верзија: {{appVersion}})",
     "missingPermission": "Проширење „{{extensionId}}“ нема дозволу: {{permission}}",
     "import": "Увези",
-    "importSubtitle": "Увезите податке пројекта преко инсталираних проширења.",
+    "importSubtitle": "Ажурирајте отворени распоред из датотеке или увезите податке помоћу проширења.",
     "importEmpty": "Нису инсталирана проширења за увоз. Додајте једно преко Проширења."
   },
   "wizard": {
