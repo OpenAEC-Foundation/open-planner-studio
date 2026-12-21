@@ -46,8 +46,10 @@ function useCompanyEdits(id: string | undefined, resources: Resource[]) {
     setHistory({ rows: useAppStore.getState().pools[id].resources, past, future });
   };
   const submit = (rows: Resource[], field: keyof Resource, patch: Partial<Resource>) => {
-    const before: ResourcePatches = new Map(rows.map((row) => [row.id, { [field]: row[field] }]));
-    const after: ResourcePatches = new Map(rows.map((row) => [row.id, patch]));
+    const changed = rows.filter(row => row[field] !== patch[field]);
+    if (!changed.length) return;
+    const before: ResourcePatches = new Map(changed.map((row) => [row.id, { [field]: row[field] }]));
+    const after: ResourcePatches = new Map(changed.map((row) => [row.id, patch]));
     apply(after, [...(current?.past ?? []).slice(-49), { before, after }], []);
   };
   const last = current?.past[current.past.length - 1];

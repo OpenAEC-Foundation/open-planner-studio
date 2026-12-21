@@ -2858,7 +2858,10 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
-  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4 && field('contact')) return 'contactgegevens';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4) {
+    if (field('contact')) return 'contactgegevens';
+    if (input.appReplacement && d.source === '$' && normalizeContact(input.domain.project.contact)) return 'contactgegevens uit project overgenomen';
+  }
   return undefined;
 }
 

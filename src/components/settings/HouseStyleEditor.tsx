@@ -33,13 +33,14 @@ export const houseStyleSearchTexts = (t: TFunction<'common'>): string[] => [
 interface HouseStyleEditorProps {
   value: HouseStyle;
   onChange: (next: HouseStyle) => void;
+  onImportingChange?: (pending: boolean) => void;
   showCompany?: boolean;
   companyLabel?: string;
   companySections?: { general: string; address: string; contact: string; name: React.ReactNode };
   scope: 'app' | 'project';
 }
 
-export function HouseStyleEditor({ value, onChange, showCompany, companyLabel, companySections, scope }: HouseStyleEditorProps) {
+export function HouseStyleEditor({ value, onChange, onImportingChange, showCompany, companyLabel, companySections, scope }: HouseStyleEditorProps) {
   const { t } = useTranslation('common');
   const fileInput = useRef<HTMLInputElement>(null);
   const [refusal, setRefusal] = useState<LogoImportRefusal | null>(null);
@@ -52,6 +53,7 @@ export function HouseStyleEditor({ value, onChange, showCompany, companyLabel, c
   const pickLogo = async (file: File | undefined) => {
     if (!file) return;
     setImporting(true);
+    onImportingChange?.(true);
     try {
       const result = await importLogoFile(file);
       if ('logo' in result) {
@@ -62,6 +64,7 @@ export function HouseStyleEditor({ value, onChange, showCompany, companyLabel, c
       }
     } finally {
       setImporting(false);
+      onImportingChange?.(false);
       if (fileInput.current) fileInput.current.value = '';
     }
   };

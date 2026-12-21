@@ -1483,7 +1483,13 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   // de lezing van de bron (#886). Wat alleen het openen veranderde, schrijft de merge in de vorm van de bron
   // (`sourceForm.ts`); de verliesbewaking blijft met de bron vergelijken.
   // O0: het domein zoals de lezer het uit de bron las (de verliesbewaking hieronder).
-  const built0 = buildLines(pristine, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
+  const planHistory = cls.selection.workPlan >= 0 ? index.refAt(cls.selection.workPlan, 1) : -1;
+  const party = planHistory >= 0 ? index.refAt(planHistory, 0) : -1;
+  const planOrganisation = party >= 0 ? index.refAt(party, 1) : -1;
+  const inheritedContact = ids.appDuplicate && pristine.project.contact && planOrganisation >= 0
+    && index.argTokens(planOrganisation)?.[4]?.trim() === '$';
+  const originalPlan = inheritedContact ? { ...pristine, project: { ...pristine.project, contact: undefined } } : pristine;
+  const built0 = buildLines(originalPlan, () => {}, NOTHING_GONE, sourceDepartures(index, cls, source.stepIds, pristine));
   const departures = departuresOf(index, cls, { stepIds: source.stepIds, before: source.opened ?? pristine, after: input,
     ...(source.opened ? {} : { byRank: true as const }) });
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
@@ -1505,7 +1511,6 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   for (const a of pending) caseAt(...a);
   const ruleOut = withLeaving(rule, built.leaving, built.leavingAt, built.readAsOwnMembers, index, source.bytes);
   const adopted = adoptedRelations(index, cls, ruleOut, ids.pinnedPsets, built.idMap, built.byId, built.carriedPinned, built.releasedPinned, built.extraPsets);
-  const planHistory = cls.selection.workPlan < 0 ? -1 : index.refAt(cls.selection.workPlan, 1);
   const adoptedOwner = ids.carriedHistories?.includes(planHistory) && hasOwnOrigin(index, cls.selection.workPlan)
     ? sid(planHistory) : built.owner;
   for (const id of adopted) {

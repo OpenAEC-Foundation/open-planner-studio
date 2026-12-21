@@ -1533,8 +1533,12 @@ function extractProject(
     }
   }
   if (savedCompany) {
-    const workPlanOrg = organization(ownerParty(projectOwner(wp)));
-    org = [workPlanOrg, org].find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
+    const planOwner = projectOwner(wp);
+    const planOrg = organization(ownerParty(planOwner));
+    const separateApplications = owner && planOwner && parseRef(owner.args[1]) !== parseRef(planOwner.args[1]);
+    const legacyProjectContact = separateApplications && planOrg && !parseRefs(planOrg.args[4] ?? '').length;
+    const parties = legacyProjectContact ? [org, planOrg] : [planOrg, org];
+    org = parties.find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
   }
   if (org) contact = organizationContact(org, entityMap);
 
