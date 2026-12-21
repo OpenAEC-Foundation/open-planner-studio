@@ -105,7 +105,7 @@ async function browserDownloads(run: (downloads: () => Promise<string[]>) => Pro
 }
 
 type Opened = Awaited<ReturnType<typeof openInStore>>;
-const open = (content: string, foreign: boolean) => openInStore(encode(content), 'plan.ifc', { ifcForeignContent: foreign });
+const open = (content: string) => openInStore(encode(content), 'plan.ifc');
 const unreadable = (o: Opened) => o.store.getState().ifcUnreadableJson?.flatMap(entry => entry.values).filter(value => value.pset === 'OPS_StructureMeta') ?? [];
 const structureRecords = (content: string) => content.split('\n').filter(line => line.includes("IFCPROPERTYSINGLEVALUE('structure'")).join('\n');
 const errors = (o: Opened) => o.store.getState().ui.notifications.filter(n => n.severity !== 'info').map(n => [n.messageKey, n.params, n.detailLines]);
@@ -122,41 +122,37 @@ for (let tries = 0; stats.samples < SAMPLES; tries++) {
   if (!s.fieldsReadable) stats.fieldsUnreadable++;
   if (s.backslashBeforeQuote) stats.backslashBeforeQuote++;
   assert.equal(stepTextCoding(s.content), 'gemengd');
-  for (const foreign of [false, true]) {
-    const label = `monster ${stats.samples}, flag ${foreign ? 'aan' : 'uit'}`;
-    try {
-      await browserDownloads(async downloads => {
-        const opened = await open(s.content, foreign);
-        assert.equal(unreadable(opened).length, 1, `de structuur is onleesbaar en wordt gedragen: ${JSON.stringify(unreadable(opened).map(v => [v.pset, v.name]))}`);
-        const names = opened.store.getState().customFieldDefs.map(d => d.name);
-        opened.store.getState().addCustomField(s.first, 'text');
-        await opened.store.getState().saveFileAs();
-        const [first] = await downloads();
-        assert(first, `de eerste download: ${JSON.stringify(errors(opened))}`);
-        if (!s.codesReadable) assert(structureRecords(first).includes(s.codes), 'de eerste opslag houdt de onleesbare codes byte-gelijk');
-        const back = await open(first, foreign);
-        assert.deepEqual(back.store.getState().customFieldDefs.map(d => d.name), [...names, s.first], 'het eerste veld na heropenen');
-        assert.equal(unreadable(back).length, s.codesReadable ? 0 : 1, 'de melding na de eerste opslag');
-        back.store.getState().addCustomField('Tweede veld', 'text');
-        await back.store.getState().saveFileAs();
-        const all = await downloads();
-        assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(errors(back))}`);
-        if (!s.codesReadable) assert(structureRecords(all[1]).includes(s.codes), 'de tweede opslag houdt de onleesbare codes byte-gelijk');
-        for (const flag of [false, true]) {
-          const again = await open(all[1], flag);
-          assert.deepEqual(again.store.getState().customFieldDefs.map(d => d.name), [...names, s.first, 'Tweede veld'], `heropend met de flag ${flag ? 'aan' : 'uit'}: beide velden`);
-          assert.equal(unreadable(again).length, s.codesReadable ? 0 : 1, `heropend met de flag ${flag ? 'aan' : 'uit'}: de melding`);
-        }
-      });
-    } catch (error) {
-      failures.push(`${label}: ${(error as Error).message}\n  ${s.content.split('\n').find(line => line.includes("'structure'"))}`);
-    }
+  const label = `monster ${stats.samples}`;
+  try {
+    await browserDownloads(async downloads => {
+      const opened = await open(s.content);
+      assert.equal(unreadable(opened).length, 1, `de structuur is onleesbaar en wordt gedragen: ${JSON.stringify(unreadable(opened).map(v => [v.pset, v.name]))}`);
+      const names = opened.store.getState().customFieldDefs.map(d => d.name);
+      opened.store.getState().addCustomField(s.first, 'text');
+      await opened.store.getState().saveFileAs();
+      const [first] = await downloads();
+      assert(first, `de eerste download: ${JSON.stringify(errors(opened))}`);
+      if (!s.codesReadable) assert(structureRecords(first).includes(s.codes), 'de eerste opslag houdt de onleesbare codes byte-gelijk');
+      const back = await open(first);
+      assert.deepEqual(back.store.getState().customFieldDefs.map(d => d.name), [...names, s.first], 'het eerste veld na heropenen');
+      assert.equal(unreadable(back).length, s.codesReadable ? 0 : 1, 'de melding na de eerste opslag');
+      back.store.getState().addCustomField('Tweede veld', 'text');
+      await back.store.getState().saveFileAs();
+      const all = await downloads();
+      assert.equal(all.length, 2, `de tweede download: ${JSON.stringify(errors(back))}`);
+      if (!s.codesReadable) assert(structureRecords(all[1]).includes(s.codes), 'de tweede opslag houdt de onleesbare codes byte-gelijk');
+      const again = await open(all[1]);
+      assert.deepEqual(again.store.getState().customFieldDefs.map(d => d.name), [...names, s.first, 'Tweede veld'], `heropend: beide velden`);
+      assert.equal(unreadable(again).length, s.codesReadable ? 0 : 1, `heropend: de melding`);
+    });
+  } catch (error) {
+    failures.push(`${label}: ${(error as Error).message}\n  ${s.content.split('\n').find(line => line.includes("'structure'"))}`);
   }
 }
-console.log(`${stats.samples} onleesbare structuren (codes onleesbaar: ${stats.codesUnreadable}, velden onleesbaar: ${stats.fieldsUnreadable}, een tekst die op een backslash eindigt: ${stats.backslashBeforeQuote}), elk met beide flags`);
+console.log(`${stats.samples} onleesbare structuren (codes onleesbaar: ${stats.codesUnreadable}, velden onleesbaar: ${stats.fieldsUnreadable}, een tekst die op een backslash eindigt: ${stats.backslashBeforeQuote})`);
 for (const failure of failures.slice(0, 8)) console.error(`XX ${failure}`);
-if (failures.length > 0) console.error(`XX ${failures.length} van ${stats.samples * 2} monsters verliezen een gedragen lid`);
-else console.log('OK elk gedragen lid overleeft twee opslagen, met beide flags');
+if (failures.length > 0) console.error(`XX ${failures.length} van ${stats.samples} monsters verliezen een gedragen lid`);
+else console.log('OK elk gedragen lid overleeft twee opslagen');
 
 let misses = 0;
 const ok = (label: string, pass: boolean, detail = '') => {
@@ -164,7 +160,7 @@ const ok = (label: string, pass: boolean, detail = '') => {
   else { misses++; console.log(`XX ${label}${detail ? `: ${detail}` : ''}`); }
 };
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-const openBytes = (bytes: Uint8Array, foreign: boolean) => openInStore(bytes, 'plan.ifc', { ifcForeignContent: foreign });
+const openBytes = (bytes: Uint8Array) => openInStore(bytes, 'plan.ifc');
 const noticed = (o: Opened) => noticedUnreadableJson(o.store.getState().ifcUnreadableJson).length;
 const fieldNames = (o: Opened) => o.store.getState().customFieldDefs.map(d => d.name);
 const codeNames = (o: Opened) => o.store.getState().activityCodeTypes.map(t => [t.name, t.values.map(v => v.code)]);
@@ -182,24 +178,22 @@ async function save(o: Opened): Promise<Uint8Array | string> {
 
 async function templateCase(label: string, content: string, first: string, kept: readonly string[] = []) {
   assert.equal(stepTextCoding(content), 'gemengd', `${label}: gemengd`);
-  const opened = await openBytes(encode(content), true);
+  const opened = await openBytes(encode(content));
   const names = fieldNames(opened), codes = codeNames(opened), notices = noticed(opened);
   opened.store.getState().addCustomField(first, 'text');
   const once = await save(opened);
   if (typeof once === 'string') { ok(`${label}: de eerste opslag schrijft`, false, once); return; }
   for (const text of kept) ok(`${label}: de eerste opslag houdt ${text}`, structureRecords(decode(once)).includes(text), structureRecords(decode(once)));
-  for (const flag of [true, false]) {
-    const back = await openBytes(once, flag);
-    ok(`${label}: na de eerste opslag, flag ${flag ? 'aan' : 'uit'}: velden`, JSON.stringify(fieldNames(back)) === JSON.stringify([...names, first]), JSON.stringify(fieldNames(back)));
-    ok(`${label}: na de eerste opslag, flag ${flag ? 'aan' : 'uit'}: codes`, JSON.stringify(codeNames(back)) === JSON.stringify(codes), JSON.stringify(codeNames(back)));
-    ok(`${label}: na de eerste opslag, flag ${flag ? 'aan' : 'uit'}: geen nieuwe melding`, noticed(back) <= notices, `${noticed(back)} tegen ${notices}`);
-  }
-  const again = await openBytes(once, true);
+  const back = await openBytes(once);
+  ok(`${label}: na de eerste opslag: velden`, JSON.stringify(fieldNames(back)) === JSON.stringify([...names, first]), JSON.stringify(fieldNames(back)));
+  ok(`${label}: na de eerste opslag: codes`, JSON.stringify(codeNames(back)) === JSON.stringify(codes), JSON.stringify(codeNames(back)));
+  ok(`${label}: na de eerste opslag: geen nieuwe melding`, noticed(back) <= notices, `${noticed(back)} tegen ${notices}`);
+  const again = await openBytes(once);
   again.store.getState().addCustomField('Tweede veld', 'text');
   const twice = await save(again);
   if (typeof twice === 'string') { ok(`${label}: de tweede opslag schrijft`, false, twice); return; }
   for (const text of kept) ok(`${label}: de tweede opslag houdt ${text}`, structureRecords(decode(twice)).includes(text), structureRecords(decode(twice)));
-  const last = await openBytes(twice, true);
+  const last = await openBytes(twice);
   ok(`${label}: na de tweede opslag: velden en codes`, JSON.stringify([fieldNames(last), codeNames(last)])
     === JSON.stringify([[...names, first, 'Tweede veld'], codes]), JSON.stringify([fieldNames(last), codeNames(last)]));
 }
@@ -253,16 +247,14 @@ for (const [label, codes, fields, kept] of [
   const content = withOther(structureFile(codes, fields));
   assert(structureRecords(content).includes(OTHER), `${label}: het onbekende lid staat erin`);
   await templateCase(`sjabloon: ${label}`, content, 'Nieuw veld', kept);
-  for (const foreign of [true, false]) {
-    await browserDownloads(async downloads => {
-      const opened = await open(content, foreign);
-      opened.store.getState().addCustomField('Nieuw veld', 'text');
-      await opened.store.getState().saveFileAs();
-      const [first] = await downloads();
-      ok(`sjabloon: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, schrijft`, !!first, JSON.stringify(errors(opened)));
-      if (first) for (const text of kept) ok(`sjabloon: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, houdt ${text}`, structureRecords(first).includes(text), structureRecords(first));
-    });
-  }
+  await browserDownloads(async downloads => {
+    const opened = await open(content);
+    opened.store.getState().addCustomField('Nieuw veld', 'text');
+    await opened.store.getState().saveFileAs();
+    const [first] = await downloads();
+    ok(`sjabloon: ${label}: Opslaan als, schrijft`, !!first, JSON.stringify(errors(opened)));
+    if (first) for (const text of kept) ok(`sjabloon: ${label}: Opslaan als, houdt ${text}`, structureRecords(first).includes(text), structureRecords(first));
+  });
 }
 
 {
@@ -271,7 +263,7 @@ for (const [label, codes, fields, kept] of [
   const set = /(IFCPROPERTYSETTEMPLATE\('[^']*',#\d+,'OPS_CustomFields',\$,\.PSET_OCCURRENCEDRIVEN\.,'IfcTask',\()(#\d+),(#\d+)\)/.exec(content);
   assert(set, 'de sjabloonset van de velden met twee leden');
   const reversed = content.replace(set[0], `${set[1]}${set[3]},${set[2]})`);
-  const opened = await openBytes(encode(reversed), true);
+  const opened = await openBytes(encode(reversed));
   ok('sjabloon: omgekeerde sjabloonset: de velden in JSON-volgorde, met twee backslashes', JSON.stringify(fieldNames(opened)) === JSON.stringify([TWO, 'Veld']), JSON.stringify(fieldNames(opened)));
   await templateCase('sjabloon: omgekeerde sjabloonset', reversed, 'Nieuw veld');
 }
@@ -281,14 +273,14 @@ for (const [label, codes, fields, kept] of [
     { id: 'act-1', name: 'Fase', values: [] }], [{ id: 'cfd-0', name: 'Veld', type: 'text' }]);
   const set = /(IFCPROPERTYSETTEMPLATE\('[^']*',#\d+,'OPS_ActivityCodes',\$,\.PSET_OCCURRENCEDRIVEN\.,'IfcTask',\()(#\d+),(#\d+)\)/.exec(content);
   assert(set, 'de sjabloonset van de codes met twee leden');
-  const opened = await openBytes(encode(content.replace(set[0], `${set[1]}${set[3]},${set[2]})`)), true);
+  const opened = await openBytes(encode(content.replace(set[0], `${set[1]}${set[3]},${set[2]})`)));
   const codes = codeNames(opened);
   ok('sjabloon: omgekeerde codeset: de codetypen in JSON-volgorde, met twee backslashes', JSON.stringify(codes) === JSON.stringify([[TWO, ['A']], ['Fase', []]]), JSON.stringify(codes));
   opened.store.getState().addActivityCodeType('Nieuwe code');
   const once = await save(opened);
   if (typeof once === 'string') ok('sjabloon: omgekeerde codeset: een codetype erbij schrijft', false, once);
   else {
-    const back = await openBytes(once, true);
+    const back = await openBytes(once);
     ok('sjabloon: omgekeerde codeset: na heropenen', JSON.stringify(codeNames(back)) === JSON.stringify([...codes, ['Nieuwe code', []]]), JSON.stringify(codeNames(back)));
   }
 }
@@ -362,21 +354,19 @@ for (const [label, other, records] of ESCAPED) {
   const content = withOther(structureFile(codes, fields), other);
   assert(structureRecords(content).includes(other), `${label}: het onbekende lid staat erin`);
   await templateCase(`onbekend lid: ${label}`, content, 'Nieuw veld', [other]);
-  for (const foreign of [true, false]) {
-    await browserDownloads(async downloads => {
-      const opened = await open(content, foreign);
-      opened.store.getState().addCustomField('Nieuw veld', 'text');
-      await opened.store.getState().saveFileAs();
-      const [first] = await downloads();
-      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, schrijft`, !!first, JSON.stringify(errors(opened)));
-      if (!first) return;
-      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, houdt het lid`, structureRecords(first).includes(other), structureRecords(first));
-      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, ${records === 1 ? 'één structuurrecord met elk lid' : 'het onsplitsbare record, met de nieuwe leden in structureUpdate'}`,
-        structureRecords(first).split('\n').length === 1 && first.includes("IFCPROPERTYSINGLEVALUE('structureUpdate'") === (records === 2), structureRecords(first));
-      const back = await open(first, foreign);
-      ok(`onbekend lid: ${label}: Opslaan als, flag ${foreign ? 'aan' : 'uit'}, heropend: het nieuwe veld`, fieldNames(back).includes('Nieuw veld'), JSON.stringify(fieldNames(back)));
-    });
-  }
+  await browserDownloads(async downloads => {
+    const opened = await open(content);
+    opened.store.getState().addCustomField('Nieuw veld', 'text');
+    await opened.store.getState().saveFileAs();
+    const [first] = await downloads();
+    ok(`onbekend lid: ${label}: Opslaan als, schrijft`, !!first, JSON.stringify(errors(opened)));
+    if (!first) return;
+    ok(`onbekend lid: ${label}: Opslaan als, houdt het lid`, structureRecords(first).includes(other), structureRecords(first));
+    ok(`onbekend lid: ${label}: Opslaan als, ${records === 1 ? 'één structuurrecord met elk lid' : 'het onsplitsbare record, met de nieuwe leden in structureUpdate'}`,
+      structureRecords(first).split('\n').length === 1 && first.includes("IFCPROPERTYSINGLEVALUE('structureUpdate'") === (records === 2), structureRecords(first));
+    const back = await open(first);
+    ok(`onbekend lid: ${label}: Opslaan als, heropend: het nieuwe veld`, fieldNames(back).includes('Nieuw veld'), JSON.stringify(fieldNames(back)));
+  });
   for (const [edit, how] of [[addField, 'een nieuw veld'], [renameTask, 'een andere taaknaam']] as const) {
     await structureProbe(`onbekend lid: ${label}, ${how}`, content, [
       ['een weggevallen onbekend lid', record => record.replace(`${other},`, '')],
@@ -400,35 +390,31 @@ const VELD: CustomFieldDef[] = [{ id: 'cfd-0', name: 'Veld', type: 'text' }];
 const TAB = '"other":"a\tb"';
 
 async function chainCase(label: string, content: string, steps: readonly [string, (o: Opened) => void][], expect: (o: Opened) => string, kept: readonly string[]) {
-  const want = await (async () => { const o = await open(content, false); for (const [, step] of steps) step(o); return expect(o); })();
+  const want = await (async () => { const o = await open(content); for (const [, step] of steps) step(o); return expect(o); })();
   const sourceDuplicates = (content.match(/IFCPROPERTYSINGLEVALUE\('structure'/g) ?? []).length - 1;
   for (const route of ['Opslaan als', 'bewaakte merge'] as const) {
-    for (const foreign of route === 'bewaakte merge' ? [true] : [false, true]) {
-      const name = `${label}, ${route}, flag ${foreign ? 'aan' : 'uit'}`;
-      let text = content;
-      let stuck = '';
-      for (const [how, step] of steps) {
-        const opened = await open(text, foreign);
-        step(opened);
-        if (route === 'bewaakte merge') {
-          const out = await save(opened);
-          if (typeof out === 'string') { stuck = `${how}: ${out}`; break; }
-          text = decode(out);
-        } else {
-          let written: string | undefined;
-          await browserDownloads(async downloads => { await opened.store.getState().saveFileAs(); written = (await downloads())[0]; });
-          if (!written) { stuck = `${how}: ${JSON.stringify(errors(opened))}`; break; }
-          text = written;
-        }
-        ok(`${name}, na ${how}: geen dubbele propertynaam die de bron niet al had`, uniqueNameProblems(text).length <= sourceDuplicates, uniqueNameProblems(text).join('; '));
+    const name = `${label}, ${route}`;
+    let text = content;
+    let stuck = '';
+    for (const [how, step] of steps) {
+      const opened = await open(text);
+      step(opened);
+      if (route === 'bewaakte merge') {
+        const out = await save(opened);
+        if (typeof out === 'string') { stuck = `${how}: ${out}`; break; }
+        text = decode(out);
+      } else {
+        let written: string | undefined;
+        await browserDownloads(async downloads => { await opened.store.getState().saveFileAs(); written = (await downloads())[0]; });
+        if (!written) { stuck = `${how}: ${JSON.stringify(errors(opened))}`; break; }
+        text = written;
       }
-      if (stuck) { ok(`${name}: elke opslag schrijft`, false, stuck); continue; }
-      for (const text2 of kept) ok(`${name}: houdt ${text2}`, text.includes(text2), structureRecords(text));
-      for (const flag of [false, true]) {
-        const back = await open(text, flag);
-        ok(`${name}, heropend met de flag ${flag ? 'aan' : 'uit'}: velden en codes`, expect(back) === want, `${expect(back)} tegen ${want}`);
-      }
+      ok(`${name}, na ${how}: geen dubbele propertynaam die de bron niet al had`, uniqueNameProblems(text).length <= sourceDuplicates, uniqueNameProblems(text).join('; '));
     }
+    if (stuck) { ok(`${name}: elke opslag schrijft`, false, stuck); continue; }
+    for (const text2 of kept) ok(`${name}: houdt ${text2}`, text.includes(text2), structureRecords(text));
+    const back = await open(text);
+    ok(`${name}, heropend: velden en codes`, expect(back) === want, `${expect(back)} tegen ${want}`);
   }
 }
 const planning = (o: Opened) => JSON.stringify([fieldNames(o), codeNames(o)]);

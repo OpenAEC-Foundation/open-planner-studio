@@ -36,7 +36,7 @@ export async function markingWithImmer(): Promise<ImmerMarkingRun> {
     .replace(OPS_APP, (_, org: string) => `IFCAPPLICATION(${org},'0.1','Open Planner Studio','OPS')`);
   const end = written.lastIndexOf('ENDSEC;');
   const content = written.slice(0, end) + "#99001=IFCAPPLICATION(#4,'2026','Revit','REVIT');\n" + written.slice(end);
-  const { store, snapshot } = await openInStore(new TextEncoder().encode(content), 'plan.ifc', { ifcForeignContent: false });
+  const { store, snapshot } = await openInStore(new TextEncoder().encode(content), 'plan.ifc');
   const carried = marks(store.getState().ifcUnreadableJson).length;
   const actions: [string, () => void][] = [
     ['naam van een andere taak', () => store.getState().updateTask(other[0], { name: 'Nieuw' })],

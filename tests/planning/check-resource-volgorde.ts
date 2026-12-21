@@ -39,7 +39,7 @@ function consistent(label: string, v: View): void {
 async function reopenedOrdinary(state: AppState): Promise<View> {
   const { buildWriteIFCInput } = await loadStore();
   const bytes = new TextEncoder().encode(writeIFC(buildWriteIFCInput(state, 'merge')));
-  const { store } = await openInStore(bytes, 'opgeslagen.ifc', {});
+  const { store } = await openInStore(bytes, 'opgeslagen.ifc');
   return store.getState();
 }
 
@@ -111,7 +111,7 @@ async function twoTasks() {
   s().assignResource(t, q, 1);
   context.store.setState((st) => { st.assignments.push({ id: 'asgn-dubbel', taskId: t, resourceId: r, unitsPerDay: 0.5 }); });
   const { buildWriteIFCInput } = await loadStore();
-  const opened = await openInStore(new TextEncoder().encode(writeIFC(buildWriteIFCInput(s(), 'merge'))), 'dubbel.ifc', {});
+  const opened = await openInStore(new TextEncoder().encode(writeIFC(buildWriteIFCInput(s(), 'merge'))), 'dubbel.ifc');
   const o = () => opened.store.getState();
   eq('dubbele resource: na openen twee toewijzingen van R op T', o().assignments.filter(a => o().resources.find(x => x.id === a.resourceId)?.name === 'R').length, 2);
   const first = o().assignments.find(a => o().resources.find(x => x.id === a.resourceId)?.name === 'R')!;

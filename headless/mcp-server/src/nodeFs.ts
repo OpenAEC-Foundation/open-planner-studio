@@ -402,7 +402,6 @@ export async function createNodeFileFs(
       return path.extname(p).toLowerCase() === '.xml' ? decodeXmlBytes(bytes) : bytes.toString('utf8');
     },
     readFile: async (p) => new Uint8Array(await readChecked(p)),
-    protectExistingTargets: true,
     scanTarget: async p => {
       try { return await scanForeignTargetBytes(await readChecked(p, IFC_FOREIGN_SCAN_MAX_BYTES)); }
       catch (e) {

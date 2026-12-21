@@ -174,12 +174,10 @@ function saveWorker() {
   return { compute: client.compute, dispose: () => client.dispose() };
 }
 
-async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutputCompute, flag = true) {
+async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutputCompute) {
   const { createAppStoreContext } = await loadStore(), context = createAppStoreContext({ ifcSaveCompute: compute });
-  context.store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
-  await context.store.getState().openOpenedFile(flag
-    ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
+  await context.store.getState().openOpenedFile({ name, content: '', bytes: data, ref });
   await settledAfterOpen(context.store);
   return context;
 }
@@ -253,36 +251,6 @@ await check('onbekende versie (null): niet bewaken; Ctrl+S schrijft over een gew
     assert.deepEqual(errors(store), []);
     assert.deepEqual(known(store), onDisk(path));
     assert.notDeepEqual(onDisk(path), print(otherPlainBytes()));
-  } finally { ipc.dispose(); }
-});
-
-await check('met de flag uit: Ctrl+S en Automatisch opslaan schrijven over een gewijzigd bestand zoals main, ook als het tabblad een versie kent, en lezen het doel niet', async () => {
-  const ipc = desktop();
-  try {
-    let read = ipc.bytesRead();
-    const off = fileAt('flag-uit.ifc', plainBytes());
-    const { store: offStore } = await openAt({ kind: 'path', path: off }, plainBytes(), undefined, false);
-    edit(offStore);
-    writeFileSync(off, otherPlainBytes());
-    assert.equal(await ctrlS(offStore), true);
-    assert.notDeepEqual(onDisk(off), print(otherPlainBytes()));
-    assert.equal(ipc.bytesRead(), read, 'Ctrl+S met de flag uit las geen byte van het doel');
-    const later = fileAt('flag-later-uit.ifc', plainBytes());
-    const { store } = await openAt({ kind: 'path', path: later }, plainBytes());
-    assert.notEqual(known(store), null);
-    store.setState(s => { s.ui.featureFlags = {}; });
-    edit(store);
-    writeFileSync(later, otherPlainBytes());
-    read = ipc.bytesRead();
-    assert.equal(await ctrlS(store), true, 'Ctrl+S');
-    assert.notDeepEqual(onDisk(later), print(otherPlainBytes()));
-    edit(store);
-    writeFileSync(later, otherPlainBytes());
-    await autoSave(store).flush();
-    assert.equal(store.getState().isDirty, false, 'Automatisch opslaan');
-    assert.notDeepEqual(onDisk(later), print(otherPlainBytes()));
-    assert.equal(ipc.bytesRead(), read, 'met de flag uit lazen Ctrl+S en de ronde geen byte van het doel, ook met een bekende versie');
-    assert.deepEqual([...errors(offStore), ...errors(store)], []);
   } finally { ipc.dispose(); }
 });
 
@@ -561,7 +529,6 @@ await check('stop van de bewaking × geen eigen opslag: de stop blijft, ook na e
     assert.equal(await roundWritesLaterWork(stopped), false, 'de planner sloeg niet zelf op');
     assert.equal(notices(store, AUTOSAVE_CHANGED), 1);
     store.getState().forgetKnownTargetFingerprint(store.getState().activeDocumentId);
-    assert.equal(store.getState().ui.featureFlags.ifcForeignContent, true, 'de flag blijft aan');
     assert.equal(await roundWritesLaterWork(stopped), true, 'de versie werd onbekend: de stop vervalt en de ronde schrijft');
     assert.equal(notices(store, AUTOSAVE_CHANGED), 1);
   } finally { stopped.ipc.dispose(); }
@@ -596,15 +563,6 @@ await check('stop van de bewaking × Opslaan als naar hetzelfde pad met nieuw we
     assert.deepEqual(known(store), onDisk(path));
     assert.equal(store.getState().isDirty, true);
     assert.equal(await roundWritesLaterWork(stopped), true);
-  } finally { stopped.ipc.dispose(); }
-});
-
-await check('stop van de bewaking × de flag gaat uit: de stop vervalt en de ronde schrijft zoals main', async () => {
-  const stopped = await stoppedAutoSave('stop-flag-uit.ifc');
-  try {
-    stopped.store.setState(s => { s.ui.featureFlags = {}; });
-    assert.equal(await roundWritesLaterWork(stopped), true);
-    assert.equal(notices(stopped.store, AUTOSAVE_CHANGED), 1);
   } finally { stopped.ipc.dispose(); }
 });
 
@@ -656,99 +614,13 @@ await check('stop van de bewaking × volgorde 1, de export met de resourcebiblio
   } finally { picker.dispose(); }
 });
 
-await check('stop van de bewaking × de instelling gaat uit via setUI: de stop vervalt en de ronde schrijft zoals main', async () => {
-  const stopped = await stoppedAutoSave('stop-setui.ifc');
-  try {
-    stopped.store.getState().setUI({ featureFlags: {} });
-    assert.equal(known(stopped.store), null, 'setUI wist de vingerafdruk');
-    assert.equal(await roundWritesLaterWork(stopped), true);
-  } finally { stopped.ipc.dispose(); }
-});
-
 await check('stop van de bewaking × een onleesbaar bestand: dezelfde stop, en hij vervalt op dezelfde regels', async () => {
   const stopped = await stoppedAutoSave('stop-onleesbaar.ifc', true);
   try {
     assert.equal(await roundWritesLaterWork(stopped), false, 'gestopt');
-    stopped.store.setState(s => { s.ui.featureFlags = {}; });
+    stopped.store.getState().forgetKnownTargetFingerprint(stopped.store.getState().activeDocumentId);
     assert.equal(await roundWritesLaterWork(stopped), true);
   } finally { stopped.ipc.dispose(); }
-});
-
-await check('de flag gaat uit terwijl de vergelijking loopt: de poging houdt de stand van haar begin, dus Automatisch opslaan stopt en Ctrl+S weigert; de volgende poging loopt met de flag uit', async () => {
-  const ipc = desktop();
-  try {
-    const other = sameSizeOtherContent(plainBytes());
-    const autoPath = fileAt('tijdens-auto.ifc', plainBytes());
-    const { store: auto } = await openAt({ kind: 'path', path: autoPath }, plainBytes());
-    const controller = autoSave(auto);
-    edit(auto);
-    writeFileSync(autoPath, other);
-    ipc.once(/^plugin:fs\|read_file$/, () => { auto.setState(s => { s.ui.featureFlags = {}; }); });
-    await controller.flush();
-    assert.deepEqual(new Uint8Array(readFileSync(autoPath)), other, 'de ronde laat de versie van de ander staan');
-    assert.equal(auto.getState().isDirty, true);
-    assert.equal(notices(auto, AUTOSAVE_CHANGED), 1);
-    const later = edit(auto);
-    await controller.flush();
-    assert(holds(autoPath, later), 'de volgende ronde begint met de flag uit en schrijft zoals main');
-    const savePath = fileAt('tijdens-ctrl-s.ifc', plainBytes());
-    const { store } = await openAt({ kind: 'path', path: savePath }, plainBytes());
-    edit(store);
-    writeFileSync(savePath, other);
-    ipc.once(/^plugin:fs\|read_file$/, () => { store.setState(s => { s.ui.featureFlags = {}; }); });
-    assert.equal(await ctrlS(store), false);
-    assert.deepEqual(new Uint8Array(readFileSync(savePath)), other, 'Ctrl+S laat de versie van de ander staan');
-    assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged']);
-  } finally { ipc.dispose(); }
-});
-
-function flagProbe(on: boolean) {
-  const flags = {};
-  let yielded = true;
-  const writtenReads: boolean[] = [];
-  let guardReads = 0;
-  Object.defineProperty(flags, 'ifcForeignContent', {
-    enumerable: true,
-    get() {
-      const stack = new Error().stack ?? '';
-      if (/\bguardedKnownTarget\d*\b/.test(stack)) {
-        guardReads++;
-        yielded = false;
-        queueMicrotask(() => { yielded = true; });
-      } else if (/\bwrittenFingerprint\d*\b/.test(stack)) writtenReads.push(yielded);
-      return on;
-    },
-  });
-  return { flags, guardReads: () => guardReads, writtenAfterYield: () => writtenReads.at(-1) };
-}
-
-await check('geldt de bewaking niet (flag uit), dan wacht Ctrl+S en Automatisch opslaan nergens op tussen die toets en het schrijven, zoals main', async () => {
-  const limit = Error.stackTraceLimit;
-  Error.stackTraceLimit = 50;
-  const ipc = desktop();
-  try {
-    for (const on of [false, true]) {
-      const savePath = fileAt(`volgorde-ctrl-s-${on}.ifc`, plainBytes());
-      const { store } = await openAt({ kind: 'path', path: savePath }, plainBytes());
-      assert.notEqual(known(store), null, 'het tabblad kent een versie');
-      const probe = flagProbe(on);
-      store.setState(s => { s.ui.featureFlags = probe.flags; });
-      edit(store);
-      assert.equal(await ctrlS(store), true);
-      assert(probe.guardReads() > 0, 'Ctrl+S las de flag in de toets');
-      assert.equal(probe.writtenAfterYield(), on, `Ctrl+S, flag ${on ? 'aan: wel' : 'uit: geen'} wachtstap tussen toets en schrijven`);
-      const autoPath = fileAt(`volgorde-auto-${on}.ifc`, plainBytes());
-      const { store: auto } = await openAt({ kind: 'path', path: autoPath }, plainBytes());
-      const controller = autoSave(auto);
-      const autoProbe = flagProbe(on);
-      auto.setState(s => { s.ui.featureFlags = autoProbe.flags; });
-      edit(auto);
-      await controller.flush();
-      assert.equal(auto.getState().isDirty, false);
-      assert(autoProbe.guardReads() > 0, 'de ronde las de flag in de toets');
-      assert.equal(autoProbe.writtenAfterYield(), on, `Automatisch opslaan, flag ${on ? 'aan: wel' : 'uit: geen'} wachtstap tussen toets en schrijven`);
-    }
-  } finally { ipc.dispose(); Error.stackTraceLimit = limit; }
 });
 
 const newErrors = (store: Store) => {
@@ -1203,26 +1075,6 @@ await check('2212 pad: Opslaan als en Exporteren → IFC over een bestaand BOM-b
   } finally { ipc.dispose(); }
 });
 
-await check('2212 met de flag uit: Ctrl+S en Automatisch opslaan op een BOM-bestand doen wat main doet en lezen het doel niet', async () => {
-  const ipc = desktop();
-  try {
-    const own = placed('pad', withBom(ownPlanning)), twin = placed('pad', ownPlanning);
-    const { store } = await openAt(own.ref, withBom(ownPlanning), undefined, false);
-    const { store: main } = await openAt(twin.ref, ownPlanning, undefined, false);
-    const read = ipc.bytesRead();
-    for (const s of [store, main]) rename(s, 'Flag uit met BOM');
-    assert.equal(await ctrlS(main), true);
-    assert.equal(await ctrlS(store), true);
-    assert.deepEqual(own.bytes(), twin.bytes(), 'zoals main: de gewone schrijver zonder BOM');
-    for (const s of [store, main]) rename(s, 'Flag uit met BOM, automatisch');
-    for (const s of [store, main]) await autoSave(s).flush();
-    assert.equal(store.getState().isDirty, false);
-    assert.deepEqual(own.bytes(), twin.bytes());
-    assert.equal(ipc.bytesRead(), read, 'met de flag uit las de app geen byte van het doel');
-    assert.deepEqual(errors(store), []);
-  } finally { ipc.dispose(); }
-});
-
 await check('na het schrijven: een fijne stempel binnen het eigen schrijven bindt zonder teruglezen; daarbuiten en bij hele seconden vergelijkt de app het doel met de geschreven bytes', async () => {
   const written = plainBytes(), now = Date.now();
   const fine = (at: number) => (at % 1000 === 0 ? at - 1 : at);
@@ -1271,7 +1123,7 @@ await check('Ctrl+S met tekstuitvoer: de app zet de tekst één keer om en schri
   assert.deepEqual(known(store), print(encoded[0]), 'de bekende versie is die van die bytes');
 });
 
-await check('Ctrl+S via de eigen handle met de flag aan: een fijne stempel van het eigen schrijven leest het doel niet terug, een hele seconde leest het één keer', async () => {
+await check('Ctrl+S via de eigen handle: een fijne stempel van het eigen schrijven leest het doel niet terug, een hele seconde leest het één keer', async () => {
   const readsAfterSave = async (clock: () => number, expected: number) => {
     const handle = newHandle(plainBytes());
     const { store } = await openAt(handleRef(handle), plainBytes());

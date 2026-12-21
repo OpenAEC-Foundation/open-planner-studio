@@ -54,7 +54,6 @@ const bytes = encoder.encode(native.replace(/ENDSEC;\nEND-ISO/, relation + 'ENDS
 for (const scenario of ['duur', 'f5', 'datum', 'voortgang'] as const) {
   reseed(804);
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'taaktijden.ifc', content: '', bytes, ref: null });
   await settledAfterOpen(store);
   const before = store.getState();
@@ -237,12 +236,11 @@ let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
   const state = app.getState();
   await runRecoveryTick(tracker, state.activeDocumentId,
-    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)),
+    state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)),
     async source => { serialized++; return serializeRecoverySnapshot(source); });
 });
 try {
   writeFileSync(filepath, bytes);
-  app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await app.getState().openOpenedFile({ name: 'taaktijden.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   await settledAfterOpen(app);
   const opened = app.getState();
@@ -262,7 +260,7 @@ try {
   const oracleSnapshot = serializeRecoverySnapshot(state);
   let serializerEntered!: () => void;
   const serializerStarted = new Promise<void>(resolve => { serializerEntered = resolve; });
-  const initialRecoveryDocs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+  const initialRecoveryDocs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
   assert.equal(initialRecoveryDocs.find(d => d.id === document)?.ifcSource?.pendingSha256, undefined);
   const startedRecovery = runRecoveryTick(tracker, document, initialRecoveryDocs, async (_source, _identities, stop) => {
     serializerEntered();
@@ -280,8 +278,8 @@ try {
     const entry = saved.docs.find(d => d.id === document)!;
     assert.equal(entry.ifcSource?.pendingSha256, guarded.sha256);
     assert.ok(entry.ifc.includes('OPS_RecoveryForeignSource') && !entry.ifc.includes('Vreemde koppeling'));
-    const candidate = await readRecoveryDocument(entry, saved.archives, true);
-    const oracle = await readRecoveryDocument({ ...entry, ifc: oracleSnapshot }, saved.archives, true);
+    const candidate = await readRecoveryDocument(entry, saved.archives);
+    const oracle = await readRecoveryDocument({ ...entry, ifc: oracleSnapshot }, saved.archives);
     assert.deepEqual(candidate.tasks, oracle.tasks);
     assert.deepEqual(candidate.ifcGlobalIds, oracle.ifcGlobalIds);
     assert.equal(candidate.sourceRestored ?? false, version !== 'torn');

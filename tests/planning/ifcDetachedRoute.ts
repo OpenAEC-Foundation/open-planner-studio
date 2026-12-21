@@ -41,7 +41,7 @@ export function desktopRoute() {
   let chosen: string | null = null;
   win.__TAURI_INTERNALS__.invoke = async (...args) => (args[0] === 'plugin:dialog|save' ? chosen : invoke(...args));
   let files = 0;
-  async function open(bytes: Uint8Array, flag = true): Promise<DesktopDocument> {
+  async function open(bytes: Uint8Array): Promise<DesktopDocument> {
     const refusals: string[] = [];
     const compute: IfcOutputCompute = async job => {
       try { return await computeIfcOutputHere(job); }
@@ -50,13 +50,13 @@ export function desktopRoute() {
     const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext({ ifcSaveCompute: compute });
     const path = join(dir, `bestand-${++files}.ifc`);
     writeFileSync(path, bytes);
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; s.ui.foreignChangesQuestion = false; });
+    store.setState(s => { s.ui.foreignChangesQuestion = false; });
     await store.getState().openOpenedFile({ name: 'bron.ifc', content: new TextDecoder().decode(bytes), bytes, ref: { kind: 'path', path } });
     await settledAfterOpen(store);
     const tracker = new RecoveryDeltaTracker();
     const unregister = registerRecoveryFlush(async () => {
       const s = store.getState();
-      await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+      await runRecoveryTick(tracker, s.activeDocumentId, s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
     });
     let clock = 5_000_000;
     let controller: ReturnType<typeof createFileAutoSaveController> | undefined;

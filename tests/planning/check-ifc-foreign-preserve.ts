@@ -1009,10 +1009,6 @@ for (const t of SEARCH) {
   if (r) ok(`zoektocht: ${t.label}: de bronwaarde staat in de uitvoer (${t.keep})`, has(r.out, t.keep));
 }
 
-// ── 5c. BLOKKEERT 1: de vier projectvelden alleen bij een project dat niet P is ──
-// Een eigen bestand zonder model met `ProjectName` in OPS_ProjectSettings (de proef van de reviewers). Met de flag aan is
-// het project P: de lezer leest de naam uit het IfcProject, zoals main, en Opslaan is de gewone writer. Met de flag uit
-// bewaakt `check-ifc-foreign-pariteit.ts` hetzelfde tegen de uitvoer van main zelf.
 for (const name of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgebouw-zuidas.ifc']) {
   const bytes = read(`tests/planning/fixtures/projectnaam-in-settings/${name}`);
   const label = `${name} met ProjectName`;

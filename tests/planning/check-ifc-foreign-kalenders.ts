@@ -66,7 +66,6 @@ for (const scenario of ['werktijd', 'werktijd-met-pauze', 'uitzondering', 'taakk
     const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
     const activation = await followActivation(store, worker);
     stopActivation = activation.stop;
-    store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: scenario === 'taakkalender' ? literalBytes : bytes, ref: null });
     await settledAfterOpen(store);
     const before = store.getState(), source = before.ifcSource!;
@@ -180,7 +179,6 @@ async function openCalendarFixture(fileBytes: Uint8Array) {
   const worker = createIfcSaveWorker({ reuseMergeSource: true, createWorker: () => port });
   const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, scanIfcForSave: worker.scanIfcForSave });
   const activation = await followActivation(store, worker);
-  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes: fileBytes, ref: null });
   await settledAfterOpen(store);
   const before = store.getState(), source = before.ifcSource!;
@@ -331,11 +329,10 @@ let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
   const state = store.getState();
   await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-    recoverySourceDocument(id, payload, true)), async value => { serialized++; return serializeRecoverySnapshot(value); });
+    recoverySourceDocument(id, payload)), async value => { serialized++; return serializeRecoverySnapshot(value); });
 });
 try {
   writeFileSync(filepath, bytes);
-  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'kalender.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   await settledAfterOpen(store);
   const start = store.getState(), document = start.activeDocumentId;
@@ -351,7 +348,7 @@ try {
       assert.match(doc.ifcSource?.pendingSha256 ?? '', /^[a-f0-9]{64}$/);
       writeFileSync(filepath, bytes.subarray(0, 511));
       try {
-        const restored = await readRecoveryDocument(doc, pending.archives, true);
+        const restored = await readRecoveryDocument(doc, pending.archives);
         assert.equal(restored.resourceCalendars?.find(value => value.name === extra.name)?.workStartHour, 9);
         assert.equal(restored.filePath, null);
       } finally { writeFileSync(filepath, bytes); }

@@ -366,12 +366,11 @@ model later niet meer lezen, dan gebruikt ze de bestandsidentiteit van bij het o
 bestandsidentiteit weigert de desktop-app ook een mogelijke alias als bestandsgrootte en wijzigingstijd geen
 uitsluitsel geven. Bij schrijven via een link controleert ze het geopende bestand vóór het inkorten. De STEP-bron van een open document met een
 vreemd deel (`foreignSourceMark`) weigert ze ook, behalve het eigen bestand of de eigen siteversie van dat document
-(`ownVersion`, flag aan); een gewoon STEP-planningsbestand valt daar niet onder. Het bestand van een ander open
+(`ownVersion`); een gewoon STEP-planningsbestand valt daar niet onder. Het bestand van een ander open
 tabblad weigert ze apart als `'open-document'`. De inhoudscontrole van een ander bestaand doel loopt niet altijd: bij
 IFCX-schrijven classificeert `ifcxTargetRefusal` een doel op pad of handle (`'foreign-content'`), niet een sitedoel
 en niet een eigen lokaal doel met een bekende versie (`knownVersion`, bij Ctrl+S en AutoSave; daar toetst de
-schrijfroute het doel tegen dat kenmerk); bij STEP-schrijven scant de app alleen met de flag `ifcForeignContent` aan
-of als de aanroeper `protectExistingTargets` vraagt. Na die scan kan een gezien doel (pad en bytes uit de kiezer of de
+schrijfroute het doel tegen dat kenmerk); bij STEP-schrijven scant de app het doel altijd. Na die scan kan een gezien doel (pad en bytes uit de kiezer of de
 MCP-bestandslaag) met toegestane modelvervanging toch vervangen worden: *Opslaan als* op de desktop, en de IFC-export
 op de desktop en `planner_export_ifc` met `overwrite` van een bron met gebouwmodel. Automatisch opslaan schrijft een planning met bronverwijzing
 alleen naar bestand als die een eigen schrijfbaar IFCX-doel heeft (`src/services/actualAutosave/fileAutoSave.ts`).
@@ -380,7 +379,7 @@ omzetting voor `Map` (`storeIfcxReferences` in `src/services/recovery/recoveryIf
 manifestversie 6, de planningssnapshot in die set blijft STEP (`writeRecoverySnapshotParts` in
 `src/services/recovery/recoverySnapshotInput.ts`), en bij herstel leest de app de referenties uit het manifest,
 zoekt ze het model opnieuw (`findIfcxModel`) en voegt ze ze weer aan de snapshot toe
-(`src/state/readRecoveryDocument.ts`) — een oudere app of de flag uit weigert die set en laat hem staan
+(`src/state/readRecoveryDocument.ts`) — een oudere app weigert die set en laat hem staan
 (`src/services/recovery/recoveryManifest.ts`, `src/state/recoverySourceDocument.ts`).
 
 ### Werkschema

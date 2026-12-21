@@ -291,13 +291,13 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   eq('8d tegenproef: kloppende ids lezen gelijk, zonder herstel',
     [resolving.calendar.workingExceptions, libByName(resolving, 'Tweeploegen')?.workingExceptions, resolving.ifcWorkingExceptionRepairs],
     [rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, undefined]);
-  const repairNotices = async (text: string, flags: { ifcForeignContent: boolean }) => (await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags))
+  const repairNotices = async (text: string) => (await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc'))
     .store.getState().ui.notifications.filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => [n.severity, n.sticky ?? false, n.params]);
   const repairNotice = [['info', true, { count: 2, items: 'Inhaalzaterdag (Construction calendar NL); Zaterdagdienst (Tweeploegen)' }]];
-  eq('8d openen in de app meldt het herstel eenmaal, met de vlag uit', await repairNotices(MERGED, { ifcForeignContent: false }), repairNotice);
-  eq('8d openen met gebouwmodel en de vlag aan meldt het herstel eenmaal', await repairNotices(combined, { ifcForeignContent: true }), repairNotice);
+  eq('8d openen in de app meldt het herstel eenmaal', await repairNotices(MERGED), repairNotice);
+  eq('8d openen met gebouwmodel meldt het herstel eenmaal', await repairNotices(combined), repairNotice);
   eq('8d tegenproef: kloppende ids geven geen melding',
-    await repairNotices(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`), { ifcForeignContent: false }), []);
+    await repairNotices(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`)), []);
   const emptyIds = readIFC(MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('[]')`));
   eq('8d tegenproef: een lege lijst laat de uitzondering met werktijden een vrije dag, zoals main',
     [emptyIds.calendar.holidays.length, emptyIds.calendar.workingExceptions?.length ?? 0], [19, 0]);
@@ -311,16 +311,16 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   eq('8d een kloppend id op een wekelijks patroon met werktijd werkt, zonder herstel, zoals main',
     [listedWeekly.calendar.holidays, listedWeekly.calendar.workingExceptions, listedWeekly.ifcWorkingExceptionRepairs],
     [rOld.calendar.holidays, rOld.calendar.workingExceptions, undefined]);
-  eq('8d een kloppend id op een wekelijks patroon geeft geen melding', await repairNotices(weeklyListed, { ifcForeignContent: false }), []);
+  eq('8d een kloppend id op een wekelijks patroon geeft geen melding', await repairNotices(weeklyListed), []);
   const unlistedWeekly = readIFC(weeklyUnlisted);
   eq('8d herstelregel: een uitzondering die de oude writer niet zo schreef (wekelijks) wordt niet als werkend afgeleid',
     [unlistedWeekly.calendar.holidays.some(h => h.name === 'Inhaalzaterdag'), unlistedWeekly.calendar.workingExceptions,
       libByName(unlistedWeekly, 'Tweeploegen')?.workingExceptions, repairsOf(unlistedWeekly)],
     [true, undefined, libByName(rOld, 'Tweeploegen')?.workingExceptions, [PROJECT_EMPTIED, BOTH_REPAIRED[1]]]);
   eq('8d herstelregel: de melding noemt de werkende uitzondering en de kalender waar geen uitzondering meer werkt',
-    await repairNotices(weeklyUnlisted, { ifcForeignContent: false }), [['info', true, { count: 1, items: 'Zaterdagdienst (Tweeploegen)' }]]);
+    await repairNotices(weeklyUnlisted), [['info', true, { count: 1, items: 'Zaterdagdienst (Tweeploegen)' }]]);
   eq('8d herstelregel: de kalender zonder werkende uitzondering als detailregel',
-    (await openInStore(new TextEncoder().encode(weeklyUnlisted), 'samengevoegd.ifc', { ifcForeignContent: false })).store.getState().ui.notifications
+    (await openInStore(new TextEncoder().encode(weeklyUnlisted), 'samengevoegd.ifc')).store.getState().ui.notifications
       .filter(n => n.messageKey === 'notifications.ifcWorkingExceptionsRepaired').map(n => n.detailLines),
     [[{ messageKey: 'notifications.ifcWorkingExceptionsRepairedNone', params: { count: 1, calendars: 'Construction calendar NL' } }]]);
   const invalidListed = MERGED.replace(`IFCTEXT('["37"]')`, `IFCTEXT('["284","265"]')`).replace(`IFCTEXT('["192"]')`, `IFCTEXT('["358"]')`);
@@ -328,7 +328,7 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
   eq('8d een id op een feestdag naast een kloppend id: de feestdag blijft vrij, en de kalender telt als hersteld',
     [dropped.calendar.holidays, dropped.calendar.workingExceptions, libByName(dropped, 'Tweeploegen')?.workingExceptions, repairsOf(dropped)],
     [rOld.calendar.holidays, rOld.calendar.workingExceptions, libByName(rOld, 'Tweeploegen')?.workingExceptions, [BOTH_REPAIRED[0]]]);
-  eq('8d een weggelaten ongeldig id wordt gemeld', await repairNotices(invalidListed, { ifcForeignContent: false }),
+  eq('8d een weggelaten ongeldig id wordt gemeld', await repairNotices(invalidListed),
     [['info', true, { count: 1, items: 'Inhaalzaterdag (Construction calendar NL)' }]]);
   const opsHeader = MERGED.replace(/^FILE_NAME\(.*\);$/m, OLD.match(/^FILE_NAME\(.*\);$/m)![0]);
   ok('8c tegenproef: de FILE_NAME-kop van de oude OPS-writer in het samengevoegde bestand', opsHeader !== MERGED && opsHeader.includes("'Open Planner Studio 0.1'"));
@@ -353,8 +353,8 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
       .map(l => (JSON.parse(/IFCTEXT\('([^']*)'\)/.exec(l)?.[1] ?? 'null') as string[] | null)?.map(name));
   };
   async function openSaveReopen(label: string, files: { planning: string; model: string }, want: { ids: readonly (readonly string[])[]; notices: unknown[]; pattern?: string }) {
-    for (const [route, text, flags] of [['vlag uit', files.planning, { ifcForeignContent: false }], ['vlag aan met gebouwmodel', files.model, { ifcForeignContent: true }]] as const) {
-      const { store, snapshot } = await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc', flags);
+    for (const [route, text] of [['alleen planning', files.planning], ['met gebouwmodel', files.model]] as const) {
+      const { store, snapshot } = await openInStore(new TextEncoder().encode(text), 'samengevoegd.ifc');
       const opened = shown(store.getState());
       eq(`8o ${label}, ${route}: de melding bij openen`, noticesOf(store.getState()), want.notices);
       store.getState().setProject({ description: 'Omschrijving gewijzigd na het samenvoegen' });
@@ -367,7 +367,7 @@ for (const [label, ifc] of [['oud', OLD], ['nieuw', NEW]] as const) {
         eq(`8o ${label}: hetzelfde patroon bij de feestdag`, pattern?.args, lines(text).find(l => l.id === want.pattern)?.args);
       }
       eq(`8o ${label}, ${route}: WorkingExceptionIds na opslaan noemen de werkende uitzonderingen`, idLists(out), want.ids);
-      const again = await openInStore(new TextEncoder().encode(out), 'heropend.ifc', flags);
+      const again = await openInStore(new TextEncoder().encode(out), 'heropend.ifc');
       eq(`8o ${label}, ${route}: heropend zoals geopend, zonder herstelmelding`, [shown(again.store.getState()), noticesOf(again.store.getState())], [opened, []]);
     }
   }

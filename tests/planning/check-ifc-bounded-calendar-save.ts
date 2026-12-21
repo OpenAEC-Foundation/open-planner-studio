@@ -188,13 +188,12 @@ try {
   assert(source.includes(',#99003)'), 'de IFC-kalender verwijst naar de toegevoegde werktijd');
   assert(source.includes('#99003=IFCWORKTIME'), 'het bronbestand bevat de toegevoegde werktijd');
   assert.equal(readIFC(source).calendar.boundedWorkingTimes?.length, 1, 'de STEP-lezer levert de werkzaterdag');
-  for (const flag of [false, true]) {
+  {
     await clearRecovery();
-    const flags = { ifcForeignContent: flag };
-    const { store, snapshot } = await openInStore(new TextEncoder().encode(source), 'werkzaterdag.ifc', flags);
+    const { store, snapshot } = await openInStore(new TextEncoder().encode(source), 'werkzaterdag.ifc');
     const state = store.getState();
     const originalRules = state.calendar.boundedWorkingTimes;
-    assert.equal(originalRules?.length, 1, `de geopende projectkalender bevat de werkzaterdag bij vlagstand ${flag}`);
+    assert.equal(originalRules?.length, 1, `de geopende projectkalender bevat de werkzaterdag`);
     state.runCPM();
     assert.equal(store.getState().cpmResult?.error, undefined);
     assert.equal(store.getState().tasks[0].time.earlyFinish, '2026-06-13T12:00');
@@ -205,10 +204,10 @@ try {
     const changed = store.getState();
     const tracker = new RecoveryDeltaTracker();
     await runRecoveryTick(tracker, changed.activeDocumentId,
-      changed.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+      changed.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
     const loaded = await loadRecovery();
     assert.equal(loaded.docs.length, 1);
-    const restored = await readRecoveryDocument(loaded.docs[0], loaded.archives, flag);
+    const restored = await readRecoveryDocument(loaded.docs[0], loaded.archives);
     assert.equal(restored.calendar.name, 'Kalender bewerkt');
     assert.deepEqual(restored.calendar.boundedWorkingTimes, originalRules);
 
@@ -217,13 +216,13 @@ try {
         && error.code === 'unsupported' && error.fields.includes('calendar.boundedWorkingTimes'));
     const ipc = installNodeFileIpc({ appDataDir: dir });
     try {
-      const target = join(dir, `werkzaterdag-${flag}.ifc`);
+      const target = join(dir, 'werkzaterdag.ifc');
       const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
       const invoke = internals.invoke;
       internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
       await store.getState().saveFileAs();
       const output = readFileSync(target);
-      const { store: reopened } = await openInStore(output, 'heropend.ifc', flags);
+      const { store: reopened } = await openInStore(output, 'heropend.ifc');
       const current = reopened.getState();
       assert.equal(current.calendar.name, 'Kalender bewerkt');
       assert.deepEqual(current.calendar.boundedWorkingTimes, originalRules);
@@ -442,9 +441,9 @@ try {
       project: p6 ? { ...project, schedulingProfile: builtInProfile('p6') } : project,
       calendar, resourceCalendars: [taskCalendar], tasks, sequences, resources: [], assignments: [],
     });
-    for (const flag of [false, true]) {
+    {
       try {
-        const { store } = await openInStore(new TextEncoder().encode(file), `werkgrens-${index}.ifc`, { ifcForeignContent: flag });
+        const { store } = await openInStore(new TextEncoder().encode(file), `werkgrens-${index}.ifc`);
         const before = store.getState();
         const target = before.tasks.find(current => current.name === saturdayTask.name);
         assert(target && before.calendars.some(c => c.id === target.calendarId
@@ -494,7 +493,7 @@ try {
           assert.equal(after.cpmResult?.tasks.size, 0);
           assert.deepEqual(after.tasks.map(current => current.time), before.tasks.map(current => current.time));
         }
-      } catch (error) { placementFailures.push(`${name}, vlag ${flag}: ${String(error)}`); }
+      } catch (error) { placementFailures.push(`${name}: ${String(error)}`); }
     }
   }
   assert.deepEqual(placementFailures, [], 'IFC-openen en F5 respecteren de grenzen van de laatste dienst');
@@ -506,8 +505,8 @@ try {
   };
   const timedIfc = writeIFC({ project, calendar, resourceCalendars: [lastSaturday], tasks: [timedTask], sequences: [], resources: [], assignments: [] });
   const walkFailures: string[] = [];
-  for (const flag of [false, true]) {
-    const { store } = await openInStore(new TextEncoder().encode(timedIfc), 'uitgeputte-resourcekalender.ifc', { ifcForeignContent: flag });
+  {
+    const { store } = await openInStore(new TextEncoder().encode(timedIfc), 'uitgeputte-resourcekalender.ifc');
     const before = store.getState().tasks[0];
     assert.equal(before.timephasedDurationWalks?.[0]?.anchor, start, 'IFC levert de tijdgefaseerde duurwandeling');
     assert(store.getState().calendars.find(cal => cal.id === before.timephasedDurationWalks?.[0]?.resourceCalendarId)?.boundedWorkingTimes?.length);
@@ -517,7 +516,7 @@ try {
       assert.equal(after.cpmResult?.errorInfo?.code, 'taskWithoutWorkHours', 'F5 meldt dat de resourcekalender geen werktijd meer heeft');
       assert.equal(after.cpmResult?.tasks.size, 0, 'geen datums of speling uit de uitgeputte duurwandeling');
       assert.deepEqual(after.tasks[0].time, before.time, 'de taak houdt haar eerdere datums en speling');
-    } catch (error) { walkFailures.push(`${flag}: ${String(error)}`); }
+    } catch (error) { walkFailures.push(String(error)); }
   }
   assert.deepEqual(walkFailures, []);
 
@@ -531,18 +530,17 @@ try {
   };
   const expectedClocks = ['08:00:00+02:00', '12:00:00+02:00'];
   assert.deepEqual(offsetClocks(readIFC(offsetSource).calendar), expectedClocks, 'de aparte zaterdag heeft IFC-bronklokken');
-  for (const flag of [false, true]) {
+  {
     await clearRecovery();
-    const flags = { ifcForeignContent: flag };
-    const { store } = await openInStore(new TextEncoder().encode(offsetSource), 'werkzaterdag-offset.ifc', flags);
+    const { store } = await openInStore(new TextEncoder().encode(offsetSource), 'werkzaterdag-offset.ifc');
     const tracker = new RecoveryDeltaTracker();
     const tick = async () => {
       const state = store.getState();
       await runRecoveryTick(tracker, state.activeDocumentId,
-        state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+        state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
       const saved = await loadRecovery();
       assert.equal(saved.docs.length, 1);
-      return readRecoveryDocument(saved.docs[0], saved.archives, flag);
+      return readRecoveryDocument(saved.docs[0], saved.archives);
     };
     const original = store.getState().calendar;
     store.getState().updateCalendar(original.id, { name: 'Kalender voor weekwijziging' });
@@ -557,13 +555,13 @@ try {
 
     const ipc = installNodeFileIpc({ appDataDir: dir });
     try {
-      const target = join(dir, `werkzaterdag-offset-${flag}.ifc`);
+      const target = join(dir, 'werkzaterdag-offset.ifc');
       const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
       const invoke = internals.invoke;
       internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
       await store.getState().saveFileAs();
       const output = readFileSync(target);
-      const { store: reopened } = await openInStore(output, 'herstelde-basisweek.ifc', flags);
+      const { store: reopened } = await openInStore(output, 'herstelde-basisweek.ifc');
       assert.deepEqual(reopened.getState().calendar.workDays, [1, 2, 3, 4], 'Opslaan als bewaart de gewijzigde basisweek');
       assert.deepEqual(offsetClocks(reopened.getState().calendar), expectedClocks, 'Opslaan als bewaart de zaterdagklokken');
       assert.equal(reopened.getState().tasks[0].name, 'Bewerking na het uitschakelen van vrijdag', 'Opslaan als bewaart het latere werk');
@@ -583,9 +581,8 @@ try {
     tasks: [{ ...task, time: createDefaultTaskTime('2026-06-15T08:00', 2, 'hours', calendar), constraint: undefined }],
     sequences: [], resources: [], assignments: [],
   });
-  for (const flag of [false, true]) {
-    const flags = { ifcForeignContent: flag };
-    const { store } = await openInStore(new TextEncoder().encode(datedOnly), 'enige-werkzaterdag.ifc', flags);
+  {
+    const { store } = await openInStore(new TextEncoder().encode(datedOnly), 'enige-werkzaterdag.ifc');
     const imported = store.getState().calendars.find(candidate => candidate.name === lastSaturday.name);
     assert(imported);
     assert.deepEqual(imported.workDays, []);
@@ -612,12 +609,12 @@ try {
 
     const ipc = installNodeFileIpc({ appDataDir: dir });
     try {
-      const target = join(dir, `lege-werkweek-${flag}.ifc`);
+      const target = join(dir, 'lege-werkweek.ifc');
       const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
       const invoke = internals.invoke;
       internals.invoke = async (...args) => args[0] === 'plugin:dialog|save' ? target : invoke(...args);
       await store.getState().saveFileAs();
-      const { store: reopened } = await openInStore(readFileSync(target), 'lege-werkweek.ifc', flags);
+      const { store: reopened } = await openInStore(readFileSync(target), 'lege-werkweek.ifc');
       assert.deepEqual(reopened.getState().calendar.workDays, [], 'IFC heropent de via MCP geleegde werkweek');
       assert.equal(reopened.getState().calendar.boundedWorkingTimes, undefined);
       reopened.getState().runCPM();
@@ -627,5 +624,5 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
-console.log('OK #1962: F5, kalenderbewerking, crashherstel en opslaan en heropenen op schijf met beide vlagstanden');
+console.log('OK #1962: F5, kalenderbewerking, crashherstel en opslaan en heropenen op schijf');
 checkVoltooid();

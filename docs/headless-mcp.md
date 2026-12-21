@@ -83,8 +83,8 @@ Claude Code: `claude mcp add --transport http open-planner http://127.0.0.1:3878
 
 - **Eén planning in het geheugen.** De server begint met één leeg document. `planner_import_schedule`
   opent een bestand als document; `planner_new_document`, `planner_switch_document` en de andere
-  documenttools werken zoals in de app. In de app gaat `planner_import_schedule` met de featureflag
-  `ifcForeignContent` naar het tabblad dat een pad al open heeft en antwoordt met `alreadyOpen: true`. Alleen dezelfde padtekst telt, na de omzetting van het invoerpad binnen de thuismap
+  documenttools werken zoals in de app. In de app gaat `planner_import_schedule`
+  naar het tabblad dat een pad al open heeft en antwoordt met `alreadyOpen: true`. Alleen dezelfde padtekst telt, na de omzetting van het invoerpad binnen de thuismap
   (`checkScope`: `~/./kantoor.ifc` en het absolute pad zijn dan dezelfde tekst), na het parsen, zonder
   naar de schijf te kijken: een link of een anders geschreven pad naar hetzelfde bestand opent een eigen
   document, zoals main. Verschilt de gelezen versie (SHA-256 en grootte) van wat dat
@@ -152,8 +152,8 @@ logging gaat naar stderr.
    Een andere schrijfwijze van een bestaand pad wordt dus geweigerd, nooit toegelaten. De server weigert
    met `SCOPE`: een symlink of junction naar buiten, een dode link, en een bestand met meer dan één harde
    link (dan is niet te bewijzen dat elke naam in de werkmap ligt).
-De gedeelde doelcontrole beschermt een bestaand IFC met model of vreemde gegevens ook zonder appflag en zonder
-lopende desktop-app. `createNodeFileFs` levert daarvoor `scanTarget` en `protectExistingTargets`; de scan leest
+De gedeelde doelcontrole beschermt een bestaand IFC met model of vreemde gegevens ook zonder
+lopende desktop-app. `createNodeFileFs` levert daarvoor `scanTarget`; de scan leest
 via dezelfde root-, realpath-, mapobject- en `O_NOFOLLOW`-grenzen als de gewone leesroute. `overwrite: true` heft
 de inhoudsweigering niet op. Nieuwe bestanden en volledig eigen IFC-uitvoer blijven schrijfbaar. Een lees-/scanfout
 weigert; alleen bewezen ontbreken is een nieuw doel. De indeling gebruikt `scanForeign` (C/A/V), met de bestaande
@@ -288,13 +288,10 @@ krijgt bij `planner_import_schedule` precies één van drie standen, en `planner
    `VALIDATION`, als eerste controle van `planner_export_ifc` en dus vóór enige bestandsactie. Er staat daarna geen
    uitvoerbestand. De fout zegt waarom en wat de gebruiker kan doen: "… nothing was written. Reading and changing the
    schedule still work, but the changes made through this server stay in its memory only: neither route below includes
-   them, so make them again after the new import. What the user can do: if the file holds only a schedule (for example one
-   with an unusual header, or one saved by an older version), open it in the Open Planner Studio app with the experimental
-   setting "Open IFC with a building model" off and save it there. That setting is in Settings > Advanced > Experimental;
-   if that block is hidden, the setting keeps its last choice, and clicking the version number there at least twice a
-   second for 5 seconds (or holding Enter on it) shows the block. If the file does hold data from other programs, saving
-   in the app also keeps only the schedule; to keep that data, save the file again as IFC4 or IFC4X3 in the program that
-   made it and import it again."
+   them, so make them again after the new import. What the user can do: open the file in the Open
+   Planner Studio app and save it there; the app keeps data from other programs in IFC4 and IFC4X3 files, and says so
+   when it cannot open or keep a file. Otherwise save the file again as IFC4 or IFC4X3 in the program that made it and
+   import it again."
    Er komt ook geen MCP-backup: de headless host geeft de back-upbinding de controle `withheld` (dezelfde poort
    `ifcFullWriteBlocked`), `runMutateTool` slaat de back-up dan over en de wijziging gaat gewoon door. Elk antwoord van een
    wijzigende tool dat anders een back-up zou kunnen melden, zegt in de omhulling `backupWithheld`: "No AI backup was made:
@@ -306,10 +303,8 @@ en die de lezer van main toch opent (`data;` in kleine letters), een eigen besta
 dertien kapotte bestandsnamen uit `brokenNameFiles` (een losse apostrof in `FILE_NAME`). Deze vijftien vormen zijn een
 benoemde grens (besluit van de technisch eigenaar, na de review van #1219 ronde 2): Open Planner Studio schrijft ze zelf niet,
 de weigering is getypeerd en verliest niets, en dezelfde grens geldt al voor de doelcontrole en `openIfc`
-van de kern. Wat de app met zulke bestanden doet (nagegaan met de openroute en de schrijfvoorbereiding van de store): met de
-experimentele instelling uit opent de app ze en schrijft Opslaan de planning; met de instelling aan weigert de app ze te
-openen (`ifcForeignOpenUnsafe`). Een bestand met gegevens van een ander programma in stand 3 opent de app met de instelling
-uit ook, maar Opslaan laat die gegevens weg; met de instelling aan weigert ze een bestand met ids vanaf de
+van de kern. Wat de app met zulke bestanden doet (nagegaan met de openroute en de schrijfvoorbereiding van de store): de app weigert ze te
+openen (`ifcForeignOpenUnsafe`). Van de bestanden met gegevens van een ander programma in stand 3 weigert ze een bestand met ids vanaf de
 grens, en opent ze een IFC2X3 met de melding dat alleen de planning blijft. De andere kopvormen, een BOM, een BOM met een spatie, een los byte, een
 IFC2X3 en een oude eigen bron (versie `0.1`) zijn bewezen eigen. De proeven: `cases-headless-server.ts` ("A eigenschap" en
 "A 1136 ronde 1") en, tegen een werkmap van main, `cases-headless-pariteit.ts`.
@@ -371,8 +366,7 @@ eigen writer (`EARLIER_LIVE_SCHEDULE_NAME` in `targetForeignScan.ts`, naast de v
 Zulke bestanden blijven in stand 1, en de kern, de HTTP-API en de headless server schrijven ze zoals main
 (`check-headless-core.ts` punt 20 vergelijkt met de vastgelegde antwoorden van main in `headless/server/main-reference.json`).
 
-Daarvoor zet de host de flag `ifcForeignContent` in zijn eigen store, zoals de kern in de context van elk document, en
-`fileToolDeps.mainRouteUnlessForeign`. Dat tweede houdt drie dingen van de app met de flag buiten de headless server: de
+Daarvoor zet de host `fileToolDeps.mainRouteUnlessForeign`. Dat houdt drie dingen van de app buiten de headless server: de
 tooltekst van `planner_export_ifc` (die van main), het wisselen naar een open tabblad en het lezen van
 externe bronnen als bytes in `planner_refresh_external_links` (dat blijft de tekstroute van main). Een bestand in stand 2
 of 3 gaat door de poort, de bytes-route en zo nodig de tekstroute; een bestand in stand 1 door de poort en één lezing. De

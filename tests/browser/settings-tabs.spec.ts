@@ -370,8 +370,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await version.click();
   await expect(experimental).toBeVisible();
   await expect(experimental).toContainText('Demo: animatie in de bovenbalk');
-  // Elke echte flag is kiesbaar, ook ifcForeignContent met de technische IFC-markering.
-  await expect(experimental.getByRole('checkbox')).toHaveCount(2);
+  await expect(experimental.getByRole('checkbox')).toHaveCount(1);
   expect(await page.evaluate(() => localStorage.getItem('ops-experimentalSettingsVisible'))).toBe('true');
   await page.clock.resume();
 
@@ -384,8 +383,7 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   const demo = gearExperimental.locator('[data-ops-feature-flag="demo-topbar-animation"]');
   await expect(gearExperimental).toBeVisible();
   await expect(demo).not.toBeChecked();
-  await expect(gearExperimental.getByRole('checkbox')).toHaveCount(2);
-  await expect(gearExperimental.locator('[data-ops-feature-flag="ifcForeignContent"]')).not.toBeChecked();
+  await expect(gearExperimental.getByRole('checkbox')).toHaveCount(1);
   await demo.check();
   expect(await enabledDemo(page)).toBe(true);
   await expect(animation).toBeVisible();
@@ -556,13 +554,6 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
   await page.getByTitle(/^(App settings|App-instellingen)$/, { exact: true }).click();
   await group(gearDialog, 'about').click();
   await expect(demo).not.toBeChecked();
-  // De echte IFC-schakelaar bestuurt de bytes-route; schrijven blijft door de bestaande guard begrensd.
-  const ifcToggle = gearExperimental.locator('[data-ops-feature-flag="ifcForeignContent"]');
-  await expect(ifcToggle).not.toBeChecked();
-  await ifcToggle.check();
-  await expect(ifcToggle).toBeChecked();
-  expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(true);
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('ops-featureFlags') ?? '{}').ifcForeignContent)).toBe(true);
   await expect(gearExperimental.locator('[data-ops-feature-flag="ifcx"]')).toHaveCount(0);
   await gearDialog.locator('.modal-close-btn').click();
 
@@ -775,27 +766,11 @@ test('de drie instellingen-ingangen delen groepen, zoeken en verborgen, bewaarde
         await expect(changedFilter).toHaveAttribute('aria-pressed', 'false');
         return { counted, ids };
       };
-      const flagToggle = noticesDialog.locator('[data-ops-experimental-settings] [data-ops-feature-flag="ifcForeignContent"]');
       const questionSetting = noticesDialog.locator('[data-ops-setting="foreignChangesQuestion"]');
       const questionBox = questionSetting.locator('[data-ops-setting-foreign-changes-question]');
       const withQuestionOff = await changedRows();
       expect(withQuestionOff.ids).toContain('foreignChangesQuestion');
       expect(withQuestionOff.ids.length, 'de teller telt wat de lijst toont').toBe(withQuestionOff.counted);
-      await group(noticesDialog, 'about').click();
-      await flagToggle.uncheck();
-      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(false);
-      const flagOff = await changedRows();
-      expect(flagOff.ids, 'met de flag uit staat de vraag niet in de lijst').not.toContain('foreignChangesQuestion');
-      expect(flagOff.counted, 'en de teller telt haar niet mee').toBe(flagOff.ids.length);
-      expect(flagOff.counted).toBe(withQuestionOff.counted - 1);
-      await group(noticesDialog, 'notices').click();
-      await expect(questionSetting).toHaveCount(0);
-      expect(await page.evaluate(() => window.__OPS__!.store.getState().ui.foreignChangesQuestion), 'de keuze blijft bewaard').toBe(false);
-      expect(await page.evaluate(() => localStorage.getItem('ops-foreignChangesQuestion'))).toBe('false');
-      await group(noticesDialog, 'about').click();
-      await flagToggle.check();
-      await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.featureFlags.ifcForeignContent)).toBe(true);
-      expect(await changedRows(), 'met de flag weer aan geldt de bewaarde keuze weer').toEqual(withQuestionOff);
       await group(noticesDialog, 'notices').click();
       await expect(questionBox).not.toBeChecked();
       await expect(questionSetting).toHaveAttribute('data-ops-setting-changed', 'true');
