@@ -141,8 +141,8 @@ function CompanyPicker({ pool, close, added }: { pool: CompanyPool; close: () =>
       <div className="rp-list">
         {!!rows.length && (
           <div className="rp-choice-head">
-            <span>Resource</span>
-            <span>Type</span>
+            <span>{l('resource')}</span>
+            <span>{l('type')}</span>
             <span>{l('companyTotalLabel')}</span>
           </div>
         )}

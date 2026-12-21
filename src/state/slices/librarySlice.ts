@@ -292,9 +292,10 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     set(s=>{
       const c=s.companies.find(c=>c.id===id);
       if(!c)return;
+      const previous = { ...c };
       c.style = {contact: style.contact, logo: style.logo};
-      syncCompanyStyle(s, c);
-      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c);
+      syncCompanyStyle(s, c, previous);
+      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c, previous);
     });
     persist(get);
   },
@@ -303,12 +304,13 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     set((s) => {
       const c = s.companies.find(c => c.id === id);
       if (!c) return;
+      const previous = { ...c };
       c.name = name.trim() || c.name;
       if (s.pools[id]) s.pools[id].companyName = c.name;
       renameBoundProjectCompany(s, id, c.name);
       renameBoundCompanyInDocuments(s, id, c.name);
-      syncCompanyStyle(s, c);
-      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c);
+      syncCompanyStyle(s, c, previous);
+      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c, previous);
     });
     persist(get);
   },

@@ -33,6 +33,8 @@ De auteur, de indeling van het rapport en de standaard voor nieuwe projecten bli
 
 **Gekoppelde projecten.** Wijzig je de huisstijl bij het bedrijf, dan gebruiken gekoppelde projecten de nieuwe gegevens. Sla een gewijzigd project op om ze ook in het bestand te bewaren.
 
+Het ingebouwde standaardbedrijf en het demobedrijf bestaan op meerdere apparaten. Als de huisstijl van zo’n bedrijf afwijkt van die in het bestand, behoudt het project bij openen de eigen huisstijl. Je kunt die in *Projectinstellingen* bewerken.
+
 **Een te groot logo.** Een logo mag hoogstens 1200 pixels per zijde en 192 KB zijn. Is het groter, dan verkleint de app het. Blijft het daarna te groot, dan meldt de app dat en blijft het oude logo staan. Een foto wordt soms als JPEG bewaard om binnen de grens te blijven.
 
 **Een leeg logovak.** Klik in *Kop en voet* op *Logo kiezen* om het logo van dit project toe te voegen. Kies *Afbeelding* als je alleen voor dit rapport een stempel of een tweede logo wilt gebruiken.

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '@/components/icons';
 import { Select } from '@/components/common/Select';
-import { computeCalendarHash, normalizeName } from '@/services/library/libraryOps';
+import { calendarClockLayoutAllowsSync, computeCalendarHash, normalizeName } from '@/services/library/libraryOps';
 import { useAppStore } from '@/state/appStore';
 import type { WorkCalendar } from '@/types/calendar';
 import type { CompanyPool } from '@/types/library';
@@ -15,10 +15,11 @@ interface ImportProps {
 export function CalendarImport({ pool, calendars }: ImportProps) {
   const l = useLabel();
   const [picked, pick] = useState<string>();
-  const eligible = calendars.filter(
+  const linked = useAppStore((s) => s.project.companyId === pool.companyId);
+  const eligible = linked ? calendars.filter(
     ({ libraryOrigin: origin }) =>
       !origin || (origin.companyId === pool.companyId && !pool.calendars.some((c) => c.id === origin.libraryItemId)),
-  );
+  ) : calendars;
   const source = eligible.find((c) => c.id === picked);
   if (!eligible.length) return null;
   return (
@@ -30,6 +31,7 @@ export function CalendarImport({ pool, calendars }: ImportProps) {
       {source && (
         <CalendarTransfer
           key={source.id}
+          linked={linked}
           pool={pool}
           calendars={calendars}
           source={source}
@@ -45,11 +47,13 @@ export function CalendarImport({ pool, calendars }: ImportProps) {
 function CalendarTransfer({
   pool,
   calendars,
+  linked,
   source,
   options,
   pick,
   close,
 }: ImportProps & {
+  linked: boolean;
   source: WorkCalendar;
   options: WorkCalendar[];
   pick: (id: string) => void;
@@ -59,9 +63,9 @@ function CalendarTransfer({
   const project = useAppStore((s) => s.project.name);
   const matching = pool.calendars.filter((c) => normalizeName(c.name) === normalizeName(source.name));
   const identical = matching.filter((c) => computeCalendarHash(c) === computeCalendarHash(source));
-  const link = identical.length === 1 ? identical[0] : undefined;
+  const link = linked && identical.length === 1 ? identical[0] : undefined;
   const taken = new Set(
-    [...pool.calendars, ...calendars.filter((c) => c.id !== source.id)].map((c) => normalizeName(c.name)),
+    [...pool.calendars, ...calendars.filter((c) => linked && c.id !== source.id)].map((c) => normalizeName(c.name)),
   );
   const [name, rename] = useState(() => {
     if (!taken.has(normalizeName(source.name))) return source.name;
@@ -79,11 +83,17 @@ function CalendarTransfer({
     const s = useAppStore.getState();
     if (
       invalid ||
-      s.project.companyId !== pool.companyId ||
+      (s.project.companyId === pool.companyId) !== linked ||
+      !calendarClockLayoutAllowsSync(source) ||
       s.pools[pool.companyId] !== pool ||
       s.calendars !== calendars
     ) {
       return setError(true);
+    }
+    if (!linked) {
+      if (!s.addPoolCalendar(pool.companyId, { ...source, name: name.trim() })) return setError(true);
+      close();
+      return;
     }
     if (link) s.linkRecognizedItems([{ kind: 'calendar', projectId: source.id, poolId: link.id }]);
     const id = link?.id ?? s.promoteCalendarToPool(pool.companyId, source, name.trim());
@@ -96,12 +106,12 @@ function CalendarTransfer({
     <Picker
       title={l('addCalendarFromProject')}
       close={close}
-      accept={link ? l('linkCalendar') : l('addAndLink')}
+      accept={!linked ? l('addToCompany') : link ? l('linkCalendar') : l('addAndLink')}
       disabled={invalid}
       submit={submit}
     >
       <dl className="rp-transfer">
-        <dt>Project</dt>
+        <dt>{l('project')}</dt>
         <dd>{project || l('untitled')}</dd>
         <dt>{label}</dt>
         <dd>
@@ -119,6 +129,7 @@ function CalendarTransfer({
         <dt>{l('company')}</dt>
         <dd>{pool.companyName}</dd>
       </dl>
+      {!linked && <p>{l('theCurrentProjectStaysUnchanged')}</p>}
       {link ? (
         <p>{l('thisCompanyAlreadyHasAnIdentical')}</p>
       ) : (
@@ -135,7 +146,7 @@ function CalendarTransfer({
             </p>
           )}
           <label className="rp-calendar-field">
-            {l('nameInProjectAndCompany')}
+            {linked ? l('nameInProjectAndCompany') : l('name')}
             <input className="input" value={name} onChange={(e) => rename(e.target.value)} aria-invalid={invalid} />
             {invalid && (
               <span role="alert">{normalizeName(name) ? l('thisNameIsAlreadyInUseLabel') : l('enterAName')}</span>

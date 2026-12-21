@@ -23,6 +23,7 @@ export function NewCompany({
 }) {
   const l = useLabel();
   const companies = useAppStore((s) => s.companies);
+  const previousName = useAppStore((s) => s.ui.houseStyle.company?.trim());
   const input = useRef<HTMLInputElement>(null);
   const focusName = useCallback(() => input.current, []);
   const [name, setName] = useState(copy ?? '');
@@ -47,6 +48,11 @@ export function NewCompany({
           aria-describedby={name && issue ? 'rp-name-issue' : undefined}
         />
       </label>
+      {!copy && !name && previousName && !companyNameIssue(previousName, companies, l) && (
+        <button type="button" className="ops-textlink" onClick={() => setName(previousName)}>
+          {l('usePreviousName', { name: previousName })}
+        </button>
+      )}
       {name && issue && (
         <span id="rp-name-issue" role="alert">
           {issue}

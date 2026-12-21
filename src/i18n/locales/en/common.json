@@ -2437,7 +2437,6 @@
     "noResultsFor": "No results for",
     "none": "None",
     "of": " of ",
-    "openAProjectLinkedToThis": "Open a project linked to this company to add its calendars.",
     "openProjectsIncluded": "Open projects included",
     "openProjectsThatWillBeUnlinked": " Open projects that will be unlinked: {{linkedCount}}.",
     "outdatedSchedulesCheckTheCalculationFor": "Outdated schedules. Check the calculation for each project.",
@@ -2489,7 +2488,7 @@
     "thisCompanyHasNoCalendarsYet": "This company has no calendars yet.",
     "thisCompanyHasNoResourcesYet": "This company has no resources yet. Choose New resource and select “Also add to”.",
     "thisCompanyHasNoResourcesYetLabel": "This company has no resources yet.",
-    "thisNameAlreadyExistsChooseThe": "This name already exists. Choose the existing company resource.",
+    "thisNameAlreadyExistsChooseThe": "No unique company resource with the same name and type.",
     "thisNameIsAlreadyInUse": "This name is already in use at the company.",
     "thisNameIsAlreadyInUseLabel": "This name is already in use.",
     "thisNameIsAlsoSavedIn": "This name is also saved in the project file. The linked company supplies resources and calendars.",
@@ -2509,6 +2508,11 @@
     "applyCompanyBranding": "Apply branding",
     "confirmCompanyBranding": "Applying or copying branding replaces the company name, logo and contact details in all linked projects. Empty fields clear existing values.",
     "undoCompanyEdit": "Undo company bulk edit",
-    "redoCompanyEdit": "Redo company bulk edit"
+    "redoCompanyEdit": "Redo company bulk edit",
+    "linkResource": "Link resource",
+    "linkExistingResource": "Link “{{resource}}” to the matching resource at {{company}}? Company values will be applied and task assignments kept.",
+    "resource": "Resource",
+    "type": "Type",
+    "usePreviousName": "Use previous company name “{{name}}”"
   }
 }

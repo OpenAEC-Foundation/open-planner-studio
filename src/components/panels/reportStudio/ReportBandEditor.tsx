@@ -1,3 +1,4 @@
+import { companyManagesStyle } from '@/state/projectCompanyBinding';
 import { useReportProject } from '@/components/companyWorkspace/useReportProject';
 import { useLabel } from '@/components/companyWorkspace/controls';
 import { useLayoutEffect, useRef } from 'react';
@@ -120,7 +121,7 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
   const { label, address } = useZoneLabels();
   const { t: common } = useTranslation('common');
   const project = useReportProject();
-  const companyId = useAppStore(s => s.project.companyId && s.companies.some(c => c.id === s.project.companyId && c.style) ? s.project.companyId : undefined);
+  const companyId = useAppStore(s => s.project.companyId && s.companies.some(c => c.id === s.project.companyId && companyManagesStyle(s.project, c)) ? s.project.companyId : undefined);
   const { zones, change, selectBand } = controls;
   const { band, position } = here;
   const layout = zones[band];

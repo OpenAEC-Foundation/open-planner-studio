@@ -293,7 +293,7 @@ export function Timeline({
           }}
         >
           <div style={sideStyle}>
-            <strong>Resource</strong>
+            <strong>{l('resource')}</strong>
             {cols.map((k) => (
               <strong key={k} title={k === 'capacity' ? date : labels[k]}>
                 {labels[k]}

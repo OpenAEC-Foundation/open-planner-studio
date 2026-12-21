@@ -94,7 +94,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const labels: Record<string, string> = {
     color: l('colour'),
     name: l('name'),
-    type: 'Type',
+    type: l('type'),
     maxUnits: managed ? l('companyTotalLabel') : l('thisProject'),
     companyUnits: l('companyTotalLabel'),
     calendar: l('calendar'),

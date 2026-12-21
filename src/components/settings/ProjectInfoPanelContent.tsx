@@ -1,3 +1,4 @@
+import { companyManagesStyle } from '@/state/projectCompanyBinding';
 import { companyNameIssue } from '@/components/companyWorkspace/CompanyName';
 import { useLabel } from '@/components/companyWorkspace/controls';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -81,13 +82,12 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const setUI = useAppStore(s => s.setUI);
     const applyProjectInfo = useAppStore(s => s.applyProjectInfo);
 
-    const appHouseStyle = useAppStore(s => s.ui.houseStyle);
     const [name, setName] = useState(isNew ? '' : project.name);
     const [description, setDescription] = useState(isNew ? '' : project.description);
     const [author, setAuthor] = useState(isNew ? '' : project.author);
-    const [company, setCompany] = useState(isNew ? appHouseStyle.company ?? '' : project.company);
-    const [contact, setContact] = useState<ProjectContact | undefined>(isNew ? appHouseStyle.contact : project.contact);
-    const [logo, setLogo] = useState<ProjectLogo | undefined>(isNew ? appHouseStyle.logo : project.logo);
+    const [company, setCompany] = useState(isNew ? '' : project.company);
+    const [contact, setContact] = useState<ProjectContact | undefined>(isNew ? undefined : project.contact);
+    const [logo, setLogo] = useState<ProjectLogo | undefined>(isNew ? undefined : project.logo);
     const [houseStyleInitiallyOpen] = useState(() => !isEmptyHouseStyle({ contact, logo }));
     const [startDate, setStartDate] = useState(isNew ? localTodayIso() : project.startDate);
     const [showContractWeeks, setShowContractWeeks] = useState(!isNew && !!project.showContractWeeks);
@@ -462,7 +462,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </div>
 
-        {!pendingNewCompany && companies.some(c => c.id === linkedCompanyId && c.style) ?
+        {!pendingNewCompany && companies.some(c => c.id === linkedCompanyId && c.style && (isNew || linkedCompanyId !== project.companyId || companyManagesStyle(project, c))) ?
           <p className="settings-hint">{l('thisProjectUsesTheLinkedCompany')}</p> : <>
         <div className="flex flex-col gap-1">
           <label className="text-text-secondary font-medium">{l('companyNameOnReport')}</label>

@@ -210,7 +210,7 @@ test('onder het volledige resourcepaneel verwijderen Delete en Backspace geen ta
     activeRibbonTab: 'resources', showResourcePanel: true, resourcePanelDocked: false,
   }));
 
-  await pressDeleteKeys(page, page.getByRole('button', { name: 'New resource in project' }).first());
+  await pressDeleteKeys(page, page.locator('[data-ops-resource-add]'));
   expect(await taskCount(page)).toBe(3);
 });
 

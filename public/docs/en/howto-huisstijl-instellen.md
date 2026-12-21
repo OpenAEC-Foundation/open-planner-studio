@@ -33,6 +33,8 @@ The author, report layout and default for new projects stay the same.
 
 **Linked projects.** Changes to company branding apply to linked projects. Save the updated project to keep the new details in the file.
 
+The built-in default and demo companies exist on multiple devices. If their branding differs from the file, the project keeps its own branding when opened. You can edit it in *Project settings*.
+
 **A logo that is too large.** A logo may be at most 1200 pixels per side and 192 KB. If it is larger, the app scales it down. If it is still too large after that, the app says so and the old logo stays. A photo is sometimes kept as JPEG to stay within the limit.
 
 **An empty logo box.** In *Header and footer*, click *Choose logo* to add a logo to this project. Choose *Image* to use a stamp or a second logo just for this report.

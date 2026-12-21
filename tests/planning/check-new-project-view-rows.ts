@@ -80,10 +80,10 @@ eq('Nieuw laat het project met een contractdatum open', S().documents.some(d => 
   naamloos();
   eq('11 een project zonder ingevoerde gegevens blijft ongewijzigd en vervangbaar', [H().documents.length, H().isDirty], [blanco, false]);
   H().setUI({ houseStyle: { contact: FIXTURE_CONTACT } });
+  naamloos();
+  eq('12 oude apphuisstijl maakt een leeg project niet gewijzigd', [H().documents.length, H().isDirty], [blanco, false]);
   naamloos(FIXTURE_CONTACT);
-  eq('12 alleen de standaardhuisstijl van de app: ongewijzigd', [H().documents.length, H().isDirty], [blanco, false]);
-  naamloos({ ...FIXTURE_CONTACT, town: 'Gouda' });
-  eq('13 een eigen plaats naast de standaard: gewijzigd, in hetzelfde tabblad', [H().documents.length, H().isDirty], [blanco, true]);
+  eq('13 zelf ingevoerde contactgegevens gelijk aan de oude apphuisstijl zijn een wijziging in hetzelfde tabblad', [H().documents.length, H().isDirty], [blanco, true]);
   naamloos();
   eq('14 het volgende project krijgt een eigen tabblad', H().documents.length, blanco + 1);
 }

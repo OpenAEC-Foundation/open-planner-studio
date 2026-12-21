@@ -1,7 +1,7 @@
 import { useResourceGrid } from '../companyWorkspace/ResourceGrid';
 import { CompanyCapacity, CapacityInput, capacityValue } from '../companyWorkspace/CompanyCapacity';
 import { ResourceTools } from '../companyWorkspace/ResourceTools';
-import { useLabel } from '../companyWorkspace/controls';
+import { Picker, useLabel } from '../companyWorkspace/controls';
 import { useCompanyWorkspace } from '../companyWorkspace/state';
 import { useState, useMemo, useEffect, useCallback, type KeyboardEvent } from 'react';
 import { useAppStore } from '@/state/appStore';
@@ -13,7 +13,7 @@ import { localTodayIso } from '@/utils/dateUtils';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { UnitsInput } from '@/components/common/UnitsInput';
 import { DateTextInput } from '@/components/common/DateTextInput';
-import { isResourceFieldLocked, normalizeName } from '@/services/library/libraryOps';
+import { isResourceFieldLocked, matchByName, normalizeName } from '@/services/library/libraryOps';
 import { ResourceOccupancyView } from './ResourceOccupancyView';
 import { resourceDisplayColor, nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
 import { useLiveGridNav } from './hooks/useLiveGridNav';
@@ -156,6 +156,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
 
   const calendarChoices=pool?[...resourceCalendars,...pool.calendars.filter(c=>!resourceCalendars.some(p=>p.libraryOrigin?.companyId===pool.companyId&&p.libraryOrigin.libraryItemId===c.id)).map(c=>({id:'pool:'+c.id,name:pool.companyName+' · '+c.name}))]:resourceCalendars;
   const companyItems = useMemo(() => new Map(showCompanyUnits ? pool?.resources.map(item => [item.id, item]) : []), [pool, showCompanyUnits]);
+  const [linking, setLinking] = useState<{ resource: Resource; source: Resource }>();
   const [editing, setEditing] = useState<{resource: Resource; companyId: string; source?: Resource}>();
   const variantForView = useCallback((view: ResourceView): 'project' | 'pool' => (
     hasLinkedPool && view === 'company' ? 'pool' : 'project'
@@ -271,7 +272,9 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const onPromoteResource = (resource: Resource, units = resource.maxUnits) => {
     if (!companyId) return;
     if (pool && hasCompanyName(resource.name, pool.resources)) {
-      setProjectNotice(l('thisNameAlreadyExistsChooseThe'));
+      const source = matchByName(resource.name, pool.resources);
+      if (source && source.type === resource.type) setLinking({ resource, source });
+      else setProjectNotice(l('thisNameAlreadyExistsChooseThe'));
       return;
     }
     const result = promoteResourceToPool(companyId, units === resource.maxUnits ? resource : {...resource, maxUnits: units}, { dedupByName: true });
@@ -519,6 +522,16 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       </div>
       )}
 
+      {linking && pool && resources.includes(linking.resource) && companyItems.get(linking.source.id) === linking.source && (
+        <Picker title={l('linkResource')} accept={l('linkResource')} disabled={false}
+          close={() => setLinking(undefined)}
+          submit={() => {
+            useAppStore.getState().linkRecognizedItems([{ kind: 'resource', projectId: linking.resource.id, poolId: linking.source.id }]);
+            setLinking(undefined);
+          }}>
+          <p>{l('linkExistingResource', { resource: linking.resource.name, company: pool.companyName })}</p>
+        </Picker>
+      )}
       {editing && pool && editing.companyId === companyId && resources.includes(editing.resource)
         && (!editing.source || companyItems.get(editing.source.id) === editing.source) && (
         <CompanyCapacity company={pool.companyName} name={editing.resource.name} projectUnits={editing.resource.maxUnits}

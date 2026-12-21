@@ -278,7 +278,7 @@ export function Occupancy({
       )}
       {returning && !selected && (
         <div className="rp-detail" role="status">
-          {item?.name ?? 'Resource'} · {l('noLinkedBookingsLeftInThis')}
+          {item?.name ?? l('resource')} · {l('noLinkedBookingsLeftInThis')}
         </div>
       )}
       {selected && item && counted && (
@@ -379,7 +379,7 @@ export function Occupancy({
                 ) : (
                   <div className="rp-bookings">
                     <div className="rp-booking rp-captions">
-                      <span>Project</span>
+                      <span>{l('project')}</span>
                       <span>{l('plannedLabel')}</span>
                       <span>{l('tasksOnThisDay')}</span>
                       <span>{l('projectPeriodAndPeak')}</span>

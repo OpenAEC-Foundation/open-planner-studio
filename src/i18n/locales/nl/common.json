@@ -2437,7 +2437,6 @@
     "noResultsFor": "Geen resultaten voor",
     "none": "Geen",
     "of": " van ",
-    "openAProjectLinkedToThis": "Open een project van dit bedrijf om kalenders over te nemen.",
     "openProjectsIncluded": "Meegetelde open projecten",
     "openProjectsThatWillBeUnlinked": " Aantal open projecten dat wordt ontkoppeld: {{linkedCount}}.",
     "outdatedSchedulesCheckTheCalculationFor": "Verouderde planning. Controleer de berekening per project.",
@@ -2489,7 +2488,7 @@
     "thisCompanyHasNoCalendarsYet": "Dit bedrijf heeft nog geen kalenders.",
     "thisCompanyHasNoResourcesYet": "Dit bedrijf heeft nog geen resources. Kies Nieuwe resource en vink ‘Ook toevoegen aan’ aan.",
     "thisCompanyHasNoResourcesYetLabel": "Dit bedrijf heeft nog geen resources.",
-    "thisNameAlreadyExistsChooseThe": "Deze naam bestaat al. Kies de bestaande resource bij het bedrijf.",
+    "thisNameAlreadyExistsChooseThe": "Geen unieke bedrijfsresource met dezelfde naam en hetzelfde type.",
     "thisNameIsAlreadyInUse": "Deze naam bestaat al bij het bedrijf.",
     "thisNameIsAlreadyInUseLabel": "Deze naam is al in gebruik.",
     "thisNameIsAlsoSavedIn": "Deze naam wordt ook in het projectbestand opgeslagen. Het gekoppelde bedrijf levert de resources en kalenders.",
@@ -2509,6 +2508,11 @@
     "applyCompanyBranding": "Huisstijl toepassen",
     "confirmCompanyBranding": "Toepassen of overnemen vervangt de bedrijfsnaam, het logo en de contactgegevens in alle gekoppelde projecten. Lege velden wissen de bestaande gegevens.",
     "undoCompanyEdit": "Groepsbewerking ongedaan maken",
-    "redoCompanyEdit": "Groepsbewerking opnieuw uitvoeren"
+    "redoCompanyEdit": "Groepsbewerking opnieuw uitvoeren",
+    "linkResource": "Resource koppelen",
+    "linkExistingResource": "‘{{resource}}’ koppelen aan de gelijknamige resource van {{company}}? De bedrijfsgegevens worden overgenomen en de taaktoewijzingen blijven behouden.",
+    "resource": "Resource",
+    "type": "Type",
+    "usePreviousName": "Eerdere bedrijfsnaam ‘{{name}}’ gebruiken"
   }
 }

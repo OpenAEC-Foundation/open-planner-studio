@@ -39,7 +39,7 @@ export function LibrarySection() {
   const selectedId = company ?? projectId ?? defaultCompanyId;
   const setSelectedId = (id: string) => useCompanyWorkspace.setState({ company: id });
   const tabs: CompanyPage[] = ['Bedrijfsgegevens', 'Resources', 'Kalenders', 'Bezetting'];
-  const names = {Bedrijfsgegevens:l('companyDetails'), Resources:'Resources', Bezetting:l('utilisation'), Kalenders:l('calendars')};
+  const names = {Bedrijfsgegevens:l('companyDetails'), Resources:t('ribbon.resources', { ns: 'menu' }), Bezetting:l('utilisation'), Kalenders:l('calendars')};
   const [more, setMore] = useState(false);
   const [copy, setCopy] = useState<string>();
   const selected = companies.find(c => c.id === selectedId) ?? companies[0];
@@ -131,7 +131,7 @@ export function LibrarySection() {
             <div className="rp-calendar-header">
               <h3>{l('companyCalendars')}</h3>
               <div className="rp-line">
-                {selected.id === projectId && <CalendarImport key={selected.id} pool={pool} calendars={projectCalendars}/>}
+                <CalendarImport key={selected.id} pool={pool} calendars={projectCalendars}/>
                 <button className="btn btn--sm btn--primary" onClick={() => setEditingCalendarId('')}>
                   <Icon id="company.new" size={16}/>{l('newCalendar')}
                 </button>
@@ -161,9 +161,7 @@ export function LibrarySection() {
             </ul>
           </div>
 
-          {selected.id !== projectId && <p className="library-promote-hint">
-            {l('openAProjectLinkedToThis')}
-          </p>}</>}
+          </>}
         </section>
       </div>
 
