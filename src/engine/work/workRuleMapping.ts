@@ -39,19 +39,6 @@ export const P6_DURATION_TYPE_NAME: Record<WorkRule, string> = {
   FIXED_RATE: 'Fixed Units/Time',
 };
 
-const P6_NAME_TO_RULE: ReadonlyMap<string, WorkRule> = new Map(
-  (Object.entries(P6_DURATION_TYPE_NAME) as [WorkRule, string][]).map(([rule, name]) => [normalizeP6Name(name), rule]),
-);
-
-function normalizeP6Name(name: string): string {
-  return name.trim().toLowerCase().replace(/\s*&\s*/g, ' and ').replace(/\s+/g, ' ');
-}
-
-export function workRuleFromP6DurationType(name: string | null | undefined): WorkRule | undefined {
-  if (!name) return undefined;
-  return P6_NAME_TO_RULE.get(normalizeP6Name(name));
-}
-
 export const XER_DURATION_TYPE_TOKEN: Record<WorkRule, string> = {
   FIXED_DURATION_RATE: 'DT_FixedDrtn',
   FIXED_DURATION_WORK: 'DT_FixedDUR2',

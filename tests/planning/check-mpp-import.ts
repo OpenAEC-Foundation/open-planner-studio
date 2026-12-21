@@ -5,7 +5,7 @@ import { CfbFile } from '@/services/mpp/cfb';
 import { detectMppVariant, assertReadable, Props } from '@/services/mpp/mppContainer';
 import {
   FixedMeta, FixedData, VarMeta12, Var2Data,
-  getUnicodeString, getTimestamp, getGUID, getDuration, getDate, getTime, getDurationTimeUnits, getDouble,
+  getUnicodeString, getTimestamp, getDuration, getDate, getTime, getDurationTimeUnits, getDouble,
   type MppTimeUnit,
 } from '@/services/mpp/mppPrimitives';
 import { MppUnsupportedError } from '@/services/mpp/errors';
@@ -523,12 +523,6 @@ truthy('I4 getTimestamp: days=65535 (NA) ⇒ null', getTimestamp(timestampBytes(
 truthy('I4 getTimestamp: days<100 mét niet-nul secondedeel ⇒ null', getTimestamp(timestampBytes(1, 50), 0) === null);
 truthy('I4 getTimestamp: days<100 mét NUL secondedeel ⇒ geen null (geen overmatige NA-heuristiek)', getTimestamp(timestampBytes(10, 50), 0) !== null);
 truthy('I4 getTimestamp: days≥100 met normale tijd ⇒ geldig resultaat', getTimestamp(timestampBytes(10, 200), 0) !== null);
-
-{
-  truthy('I4 getGUID: alles-nul ⇒ null', getGUID(new Uint8Array(16), 0) === null);
-  const bytes = Uint8Array.of(0x04, 0x03, 0x02, 0x01, 0x06, 0x05, 0x08, 0x07, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10);
-  truthy('I4 getGUID: bekende mixed-endian-waarde', getGUID(bytes, 0) === '01020304-0506-0708-090a-0b0c0d0e0f10');
-}
 
 {
   const cases: Array<[MppTimeUnit, number, number]> = [

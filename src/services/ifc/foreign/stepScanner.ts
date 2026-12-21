@@ -8,10 +8,6 @@ export const COMPLEX_TYPE = '(COMPLEX)';
 
 type ChunkKind = 'kop' | 'data' | 'entiteit' | 'staart';
 
-export interface StepChunkScope {
-  readonly start: number;
-  readonly end: number;
-}
 const KIND_KOP = 0;
 const KIND_DATA = 1;
 const KIND_ENTITEIT = 2;

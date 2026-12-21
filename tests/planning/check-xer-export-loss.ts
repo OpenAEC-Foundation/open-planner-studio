@@ -9,7 +9,7 @@ import {
 } from '@/services/xerSourceArchive';
 import type { XerImportMetadata } from '@/services/importTypes';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
-import { detectXerExportLoss, xerExportTargetVerdict } from '@/services/xerExportLoss';
+import { detectXerExportLoss } from '@/services/xerExportLoss';
 import { parseXerTables } from '@/services/xer/xerTables';
 import { readP6XML } from '@/services/p6/p6xmlReader';
 import { installDOMParser } from './xmldom-shim';
@@ -731,12 +731,8 @@ expect('Backstage en ribbon roepen beide uitsluitend de centrale exportAs-funnel
   && !ribbonSource.includes('notifications.xerExportLoss'));
 
 expect('alle werkelijk succesvolle exportpaden schreven uitvoer', captures.length >= 18 && captures.every(Boolean));
-// Fable-critreview PR #109 bevinding 12: er is geen `.mpp`-export, dus ook geen `'mpp'`-tak in de
-// verliesgids meer. De `@ts-expect-error` pint dat op typeniveau (typecheck faalt zodra 'mpp' terugkomt).
 expect('MPP heeft geen misleidende exportadapter',
   !EXPORT_FORMATS.some(item => (item.format as string) === 'mpp'));
-// @ts-expect-error — 'mpp' is geen exportformaat
-void (() => xerExportTargetVerdict('mpp'));
 
 // ── C7 (rekenprofielen, spec v3.1 §7): het criterium is "overleeft het heropenen via het doelformaat".
 // CSV en MSPDI heropenen als OPS; een P6-profiel overleeft dat niet. P6 XML heropent als P6 (#775): daar

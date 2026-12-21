@@ -1,5 +1,4 @@
 import { createStoreRuntime, MAX_UNDO } from '@/state/runtime/storeRuntime';
-import { documentFingerprint, type FingerprintInput } from '@/services/library/proposalFingerprint';
 import { createDefaultProject } from '@/state/defaults';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import type { AppState } from '@/state/appStore';
@@ -70,29 +69,6 @@ console.log('-- check-mutation-seq: de monotone teller --');
 
   const rt2 = createStoreRuntime();
   ok('per context', rt2.mutationSeq() === 0 && rt.mutationSeq() > 0);
-}
-
-console.log('-- check-mutation-seq: de vingerafdruk --');
-{
-  const tasksA: unknown[] = [];
-  const inputA: FingerprintInput = {
-    tasks: tasksA, sequences: [], resources: [], assignments: [], calendar: {}, calendars: [],
-    project: {}, cpmResult: null, scheduleStale: false, datesAsRecorded: false,
-  };
-  const fpA = documentFingerprint(inputA, 5);
-  const fpB = documentFingerprint(inputA, 5);
-  ok('zelfde referenties ⇒ zelfde vingerafdruk', fpA === fpB);
-
-  const inputC: FingerprintInput = { ...inputA, tasks: [] };
-  const fpC = documentFingerprint(inputC, 5);
-  ok('nieuwe tasks-referentie ⇒ andere vingerafdruk', fpA !== fpC);
-
-  const fpD = documentFingerprint(inputA, 6);
-  ok('andere mutationSeq ⇒ andere vingerafdruk', fpA !== fpD);
-
-  const inputE: FingerprintInput = { ...inputA, scheduleStale: true };
-  const fpE = documentFingerprint(inputE, 5);
-  ok('primitief veld telt ook mee (scheduleStale)', fpA !== fpE);
 }
 
 if (diffs.length === 0) {

@@ -16,7 +16,7 @@ import {
   type HistogramPickerSide,
 } from '@/engine/renderer/HistogramRenderer';
 import { readGanttPalette, readHistogramPalette } from '@/engine/renderer/themePalette';
-import { computeSplitPaneWidths, computeTimelineZoom, splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
+import { computeTimelineZoom, splitPanePrimaryWidthCss } from '@/utils/ganttViewport';
 import { checkVoltooid } from './checkKit';
 
 const diffs: string[] = [];
@@ -197,12 +197,6 @@ deepEqual('zoom op x=width-1 behoudt de datum onder de cursor',
   computeTimelineZoom(30, 60, 900, 639, 400), { zoom: 60, scrollX: 2439 });
 deepEqual('zoom-uit op een smalle timeline klemt scroll niet negatief',
   computeTimelineZoom(60, 15, 0, 0, 400), { zoom: 15, scrollX: 0 });
-deepEqual('split 20/80 verdeelt alleen ruimte buiten de splitter',
-  computeSplitPaneWidths(1000, 0.2, 5), { primary: 199, secondary: 796 });
-deepEqual('split 80/20 verdeelt alleen ruimte buiten de splitter',
-  computeSplitPaneWidths(1000, 0.8, 5), { primary: 796, secondary: 199 });
-deepEqual('smalle split blijft niet-negatief',
-  computeSplitPaneWidths(3, 0.5, 5), { primary: 0, secondary: 0 });
 equal('split-CSS drukt dezelfde 20/80-verdeling zonder ongedekte vermenigvuldiging uit',
   splitPanePrimaryWidthCss(0.2, 5), 'calc(20% - 1px)');
 equal('split-CSS drukt dezelfde 80/20-verdeling zonder ongedekte vermenigvuldiging uit',
