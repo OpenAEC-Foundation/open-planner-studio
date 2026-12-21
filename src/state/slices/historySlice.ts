@@ -97,7 +97,7 @@ function applyHistoryEvent(
 
     for (const target of targets) {
       if (target.kind === 'document-data') {
-        const managedCompany = state.companies.find(c =>
+        const managedCompany = target.brandingChanged ? undefined : state.companies.find(c =>
           c.id === state.project.companyId && companyManagesStyle(state.project, c));
         restoreSnapshot(state, target.snapshot, { clearImportPristine: target.clearImportPristine });
 

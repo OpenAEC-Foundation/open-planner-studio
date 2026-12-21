@@ -1,4 +1,5 @@
 import { isDraft, original } from 'immer';
+import { sameHouseStyle } from '@/utils/houseStyle';
 import type { FinishSeed } from './documentSaveState';
 import { createSnapshot, restoreSnapshot, type Snapshot } from './snapshot';
 import type { TaskGridSurfaceId, TaskGridSurfacePreferences } from '@/types/taskGrid';
@@ -113,6 +114,7 @@ type MaterializedHistoryTarget =
       kind: 'document-data';
       documentId: string;
       snapshot: Snapshot;
+      brandingChanged: boolean;
       finishSeed?: FinishSeed | null;
       viewRows: ViewRow[];
       resourceLoadResult: ResourceLoadResult | null;
@@ -161,6 +163,7 @@ export function materializeHistoryTarget(
       kind: 'document-data',
       documentId: delta.documentId,
       snapshot,
+      brandingChanged: !sameHouseStyle(delta.before.project, delta.after.project),
       ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
       viewRows: deriveViewRows(isolated),
       resourceLoadResult: computeReliableResourceLoad(
