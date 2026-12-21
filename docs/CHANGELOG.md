@@ -28,7 +28,7 @@ grouped by whichever category applies (`Added`, `Changed`, `Fixed`, `Documentati
 - The *Work category* column and layout filters show the project's custom work categories by name and let you choose them directly. Sorting follows the names as shown in your language, copying gives the displayed category, and the Gantt report warns when a layout filter refers to a work category that no longer exists.
 - Every page of the Gantt print carries the small credit *Made with Open Planner Studio by OpenAEC Foundation* in the bottom margin. The *Logo position* choice and the separate repeat options are replaced by the header and footer boxes and *On each page*.
 - Icons use neutral and orange tones in light and dark themes, with solid red for deletion, overallocation and errors; High Contrast keeps the status bar warning readable.
-- The Spanish translation is complete.
+- The Spanish translation is complete, and the new windows and messages of this release (the weekly list, the header and footer boxes, extension updates and *MCP › Connect*) are translated into every interface language. The manual Claude Desktop hint in *Connect* names the extension's *Working folder* field as Claude Desktop shows it.
 - The welcome and recovery questions appear sooner after startup, and IFCX files save faster.
 - IFCX keeps more of the schedule: the P6 planned-start choice, the literal time periods of a calendar, an explicit duration of an hour task, and the origin of a generated Mexican calendar. A file that uses these gets a newer IFCX profile, which older versions of the app do not open.
 
