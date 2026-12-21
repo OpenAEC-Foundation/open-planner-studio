@@ -66,11 +66,35 @@ export function clearExtensionSettings(extensionId: string): void {
   for (const key of extensionSettingKeys(extensionId)) localStorage.removeItem(key);
 }
 
-export function snapshotExtensionSettings(extensionId: string): () => void {
-  const saved = extensionSettingKeys(extensionId).map((key) => [key, localStorage.getItem(key) ?? ''] as const);
-  return () => {
-    clearExtensionSettings(extensionId);
-    for (const [key, value] of saved) localStorage.setItem(key, value);
+export interface ExtensionSettingsStore {
+  read(key: string): string | null;
+  write(key: string, raw: string): void;
+  commit(): void;
+}
+
+export function liveExtensionSettings(extensionId: string): ExtensionSettingsStore {
+  const prefix = settingsPrefixOf(extensionId);
+  return {
+    read: (key) => localStorage.getItem(prefix + key),
+    write: (key, raw) => localStorage.setItem(prefix + key, raw),
+    commit: () => {},
+  };
+}
+
+export function stagedExtensionSettings(extensionId: string): ExtensionSettingsStore {
+  const live = liveExtensionSettings(extensionId);
+  let pending: Map<string, string> | null = new Map();
+  return {
+    read: (key) => (pending?.has(key) ? pending.get(key)! : live.read(key)),
+    write: (key, raw) => {
+      if (pending) pending.set(key, raw);
+      else live.write(key, raw);
+    },
+    commit: () => {
+      const staged = pending;
+      pending = null;
+      for (const [key, raw] of staged ?? []) live.write(key, raw);
+    },
   };
 }
 
@@ -80,6 +104,7 @@ export function createExtensionApi(
   assets: Record<string, Uint8Array> | undefined,
   document: AppStoreContext,
   host: ExtensionHostBinding,
+  settingsStore: ExtensionSettingsStore = liveExtensionSettings(extensionId),
 ): ExtensionApi {
   const cleanupFns: (() => void)[] = [];
   const batch = createBatchTransactions(document);
@@ -138,7 +163,6 @@ export function createExtensionApi(
     );
   };
 
-  const settingsPrefix = settingsPrefixOf(extensionId);
 
   const api: ExtensionApi = {
     extensionId,
@@ -282,14 +306,14 @@ export function createExtensionApi(
     settings: {
       get<T>(key: string, defaultValue: T): T {
         try {
-          const raw = localStorage.getItem(settingsPrefix + key);
+          const raw = settingsStore.read(key);
           return raw !== null ? (JSON.parse(raw) as T) : defaultValue;
         } catch {
           return defaultValue;
         }
       },
       set<T>(key: string, value: T) {
-        localStorage.setItem(settingsPrefix + key, JSON.stringify(value));
+        settingsStore.write(key, JSON.stringify(value));
       },
     },
 
