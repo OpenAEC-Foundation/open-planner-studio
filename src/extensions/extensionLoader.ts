@@ -7,7 +7,7 @@ import type {
   ReadyExtension,
   ReadyStoredExtension,
 } from './types';
-import { createExtensionApi, type ExtensionHostBinding } from './extensionApi';
+import { createExtensionApi, snapshotExtensionSettings, type ExtensionHostBinding } from './extensionApi';
 import { createExtensionNotifier } from './extensionNotifications';
 import { getExtensionSdk, installExtensionSdk } from './sdk';
 import { sanitizeManifestPermissions } from './permissions';
@@ -331,6 +331,7 @@ async function activateExtension(
 
   let api: ReturnType<typeof createExtensionApi> | undefined;
   let trial: ReadyStoredExtension | undefined;
+  let restoreSettings: (() => void) | undefined;
   let retry = false;
 
   try {
@@ -374,6 +375,7 @@ async function activateExtension(
       appExtensionHost,
     );
 
+    if (trial || typeof intent === 'object') restoreSettings = snapshotExtensionSettings(id);
     await withHookTimeout(plugin.onLoad(api), id, onLoadTimeoutMs, 'onLoad');
 
     if (cancelledEnables.has(id)) {
@@ -414,6 +416,11 @@ async function activateExtension(
       api?._cleanup();
     } catch (cleanupErr) {
       console.error(`[Extensies] Cleanup na mislukte activatie van "${id}" faalde:`, cleanupErr);
+    }
+    try {
+      restoreSettings?.();
+    } catch (restoreErr) {
+      console.error(`[Extensies] Instellingen van "${id}" terugzetten na mislukte update faalde:`, restoreErr);
     }
     const message = errorText(err);
     store.setExtensionStatus(id, 'error', message);

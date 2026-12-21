@@ -11,6 +11,7 @@ import {
   withExtensionChange,
   type ExtensionStorage,
 } from './extensionLoader';
+import { clearExtensionSettings } from './extensionApi';
 import { getGuideView } from './guideRuntime';
 import { isCatalogInstallation } from './legacyCatalog';
 import { addedPermissions, appMeetsMinVersion, catalogUpdateFor, compareVersions } from './extensionVersions';
@@ -459,14 +460,8 @@ async function removePackage(id: string, storage: ExtensionStorage): Promise<voi
   await storage.remove(id);
   useAppStore.getState().unregisterExtension(id);
 
-  const prefix = `ops-ext:${id}:`;
   try {
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(prefix)) keysToRemove.push(key);
-    }
-    keysToRemove.forEach((k) => localStorage.removeItem(k));
+    clearExtensionSettings(id);
   } catch { }
 }
 

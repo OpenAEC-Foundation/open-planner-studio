@@ -54,6 +54,26 @@ function revokeApi(api: Record<string, unknown>, extensionId: string): void {
   }
 }
 
+const settingsPrefixOf = (extensionId: string) => `ops-ext:${extensionId}:`;
+
+function extensionSettingKeys(extensionId: string): string[] {
+  const prefix = settingsPrefixOf(extensionId);
+  return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
+    .filter((key): key is string => key?.startsWith(prefix) === true);
+}
+
+export function clearExtensionSettings(extensionId: string): void {
+  for (const key of extensionSettingKeys(extensionId)) localStorage.removeItem(key);
+}
+
+export function snapshotExtensionSettings(extensionId: string): () => void {
+  const saved = extensionSettingKeys(extensionId).map((key) => [key, localStorage.getItem(key) ?? ''] as const);
+  return () => {
+    clearExtensionSettings(extensionId);
+    for (const [key, value] of saved) localStorage.setItem(key, value);
+  };
+}
+
 export function createExtensionApi(
   extensionId: string,
   permissions: ExtensionPermission[],
@@ -118,7 +138,7 @@ export function createExtensionApi(
     );
   };
 
-  const settingsPrefix = `ops-ext:${extensionId}:`;
+  const settingsPrefix = settingsPrefixOf(extensionId);
 
   const api: ExtensionApi = {
     extensionId,
