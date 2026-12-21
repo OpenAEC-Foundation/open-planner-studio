@@ -778,22 +778,24 @@ function pushEnPr(ctx, { pad, branch, versie, klaar }) {
   if (branch === 'main' || (!/^release\//.test(branch) && branch !== releaseBranchVanPr(ctx, versie))) throw new ReleaseStop('werkplek', `weiger te pushen naar ${branch || 'een losse HEAD'}`);
   const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
   const remote = ctx.gitOk(['rev-parse', '--verify', '--quiet', `origin/${branch}`], { cwd: pad }) ? ctx.git(['rev-parse', `origin/${branch}`], { cwd: pad }) : null;
-  let pr = openPrVanBranch(ctx, branch);
+  let pr = openPrVanBranch(ctx, branch, versie);
   if (pr && !klaar && !pr.isDraft) ctx.act(`PR #${pr.number} terug naar concept`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo, '--undo']));
   if (remote !== head) ctx.act(`push ${branch}`, () => ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: pad }));
   if (!pr) {
-    ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
+    const url = ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
       ...(klaar ? [] : ['--draft']), '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
-    pr = openPrVanBranch(ctx, branch);
-    if (!pr) throw new ReleaseStop('onverwacht', `de PR "Release v${versie}" is na het maken niet te vinden`);
+    const nummer = Number(/\/pull\/(\d+)/.exec(String(url))?.[1]);
+    if (!nummer) throw new ReleaseStop('onverwacht', `gh pr create gaf geen PR-adres terug: ${url}`);
+    pr = { number: nummer, isDraft: !klaar };
   }
   if (klaar && pr.isDraft) ctx.act(`PR #${pr.number} klaar voor review`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo]));
   return { nummer: pr.number };
 }
 
-function openPrVanBranch(ctx, branch) {
+function openPrVanBranch(ctx, branch, versie) {
   return ctx.ghJson(['pr', 'list', '--repo', ctx.repo, '--base', 'main', '--state', 'open', '--head', branch,
-    '--json', 'number,title,url,headRefName,isDraft'])[0];
+    '--json', 'number,title,isDraft,isCrossRepository'])
+    .find(pr => !pr.isCrossRepository && pr.title === `Release v${versie}`);
 }
 
 function releaseBranchVanPr(ctx, versie) {
