@@ -91,8 +91,6 @@ export interface QuarantinedExtension {
   status: 'quarantined';
 }
 
-export type ExtensionRecord = ReadyExtension | QuarantinedExtension;
-
 export interface ExtensionPlugin {
   onLoad(api: ExtensionApi): void | Promise<void>;
   onUnload?(): void | Promise<void>;

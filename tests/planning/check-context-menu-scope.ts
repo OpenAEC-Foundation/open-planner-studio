@@ -11,7 +11,7 @@ import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
 import { RIBBON_TABS, type RibbonGroupSpec } from '@/components/layout/Ribbon/ribbonConfig';
 import type { Task } from '@/types/task';
 import { historyDepthsForActiveScope } from '@/state/sessionHistory';
-import { answerActualStartQuestion } from '@/state/actualStartQuestion';
+import { answerActualStartQuestion } from '@/state/pendingQuestion';
 import { checkVoltooid } from './checkKit';
 
 async function main(): Promise<void> {

@@ -4094,13 +4094,6 @@ function extractTimephasedDurationWalksMeta(
   }
 }
 
-export function readSchedulingProfile(content: string): SchedulingProfile | undefined {
-  const entities = parseSTEP(content, readStepGrammar(content));
-  const entityMap = new Map<string, StepEntity>();
-  for (const e of entities) entityMap.set(e.id, e);
-  return extractSchedulingProfile(entities, entityMap);
-}
-
 function extractSchedulingProfile(
   entities: StepEntity[],
   entityMap: Map<string, StepEntity>,

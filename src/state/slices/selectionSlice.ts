@@ -17,21 +17,9 @@ import { appendChildLinks } from '@/state/taskTree';
 import { appendAssignments } from '@/state/assignmentMutations';
 import {
   milestonesInDrawnOrder,
-  normalizeTaskRowCursor,
   uniqueTaskIds,
-  type TaskRowCursor,
   type ViewRow,
 } from '@/engine/view/visibleRows';
-
-export function reconcileTaskCursorSelection(
-  rows: readonly ViewRow[],
-  cursor: TaskRowCursor | null,
-  selectTask: (taskId: string) => void,
-): TaskRowCursor | null {
-  const next = normalizeTaskRowCursor(rows, cursor);
-  if (cursor !== null && next !== null && next.taskId !== cursor.taskId) selectTask(next.taskId);
-  return next;
-}
 
 export interface TaskClipboard {
   documentId?: string;

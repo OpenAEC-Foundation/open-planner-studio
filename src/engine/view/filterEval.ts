@@ -80,10 +80,6 @@ export function resourceTypes(task: Task, ctx: ViewContext): ResourceType[] {
   return [...types].sort((a, b) => resourceTypeRank(a) - resourceTypeRank(b));
 }
 
-export function resourceCellValue(task: Task, ctx: ViewContext): string {
-  return resourceNames(task, ctx).join(', ');
-}
-
 export function resolveField(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
   switch (field.src) {
     case 'builtin':

@@ -1,5 +1,5 @@
 import './domStub';
-import { resourceNames, resourceCellValue, type ViewContext } from '@/engine/view/filterEval';
+import { resourceNames, type ViewContext } from '@/engine/view/filterEval';
 import { useAppStore } from '@/state/appStore';
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
@@ -41,7 +41,6 @@ for (const id of ['t1', 't2', 't3', 't4']) {
 eq('02 volgorde volgt de assignments, niet de resources', resourceNames(task('t1'), ctx), ['Kraan', 'Timmerman', 'Timmerman']);
 eq('03 verdwenen resource valt weg, geen lege string', resourceNames(task('t3'), ctx), []);
 eq('04 taak zonder toewijzingen', resourceNames(task('t4'), ctx), []);
-eq('05 de cel-weergave hangt op dezelfde join', resourceCellValue(task('t1'), ctx), 'Kraan, Timmerman, Timmerman');
 
 {
   const ctx2 = ctxWith(resources, [asg('t1', 'r3')]);

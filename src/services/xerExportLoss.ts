@@ -123,13 +123,6 @@ const EXPORT_CAPABILITIES: Readonly<Record<Exclude<ExportFormat, 'ifc' | Progres
   },
 };
 
-export function xerExportTargetVerdict(
-  format: ExportFormat,
-): 'lossless' | 'supported-lossy' {
-  if (format === 'ifc') return 'lossless';
-  return 'supported-lossy';
-}
-
 const hasObjectValues = (value: object | undefined): boolean =>
   value !== undefined && Object.values(value).some(item => item !== undefined && item !== '');
 

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeIFC } from '@/services/ifc/ifcWriter';
-import { readIFC, readSchedulingProfile } from '@/services/ifc/ifcReader';
+import { readIFC } from '@/services/ifc/ifcReader';
 import type { ImportResult } from '@/services/importTypes';
 import type { LegacySchedulingOptions, Project, ProjectSchedulingOptions, SchedulingOptions, SchedulingProfile } from '@/types/project';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
@@ -81,7 +81,6 @@ const CUSTOM: SchedulingProfile = {
 {
   const plain = writeIFC(fixture({ schedulingProfile: builtInProfile('p6') }));
   ok('00 writeIFC schrijft OPS_SchedulingProfile', plain.includes("'OPS_SchedulingProfile'"));
-  same('00b de losse lezer ziet dezelfde pset', readSchedulingProfile(plain), builtInProfile('p6'));
   same('00c readIFC zet het profiel', readIFC(plain).project.schedulingProfile, builtInProfile('p6'));
   eq('00d readIFC op een legacy-p6-blok migreert naar p6',
     readIFC(legacyIfc({ p6Source: 'XER' })).project.schedulingProfile?.baseId, 'p6');

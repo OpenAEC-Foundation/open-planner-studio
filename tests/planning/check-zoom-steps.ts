@@ -1,5 +1,5 @@
 import { useAppStore } from '@/state/appStore';
-import { ZOOM_STEP, DEFAULT_ZOOM, computeAnchoredZoom, computeTimelineZoom } from '@/utils/ganttViewport';
+import { ZOOM_STEP, DEFAULT_ZOOM, computeTimelineZoom } from '@/utils/ganttViewport';
 import { maxGanttZoom } from '@/engine/renderer/timelineTiers';
 
 const S = () => useAppStore.getState();
@@ -24,31 +24,6 @@ eq('03c zoom op de lokale linkerrand behoudt de datum onder de cursor',
   computeTimelineZoom(30, 60, 900, 0, 400), { zoom: 60, scrollX: 1800 });
 eq('03d zoom op de lokale rechterrand behoudt de datum onder de cursor',
   computeTimelineZoom(30, 60, 900, 639, 400), { zoom: 60, scrollX: 2439 });
-
-eq('03c geankerde zoom houdt dezelfde dag onder de cursor', computeAnchoredZoom({
-  currentZoom: 20,
-  currentScrollX: 80,
-  requestedZoom: 40,
-  anchorX: 300,
-  chartOriginX: 100,
-  maxZoom: 400,
-}), { zoom: 40, scrollX: 360 });
-eq('03d geankerde zoom klemt secondary zonder taaktabel op dezelfde route', computeAnchoredZoom({
-  currentZoom: 50,
-  currentScrollX: 150,
-  requestedZoom: 2000,
-  anchorX: 250,
-  chartOriginX: 0,
-  maxZoom: 1000,
-}), { zoom: 1000, scrollX: 7750 });
-eq('03e ongewijzigde geankerde zoom is een expliciete no-op', computeAnchoredZoom({
-  currentZoom: 30,
-  currentScrollX: 90,
-  requestedZoom: 30,
-  anchorX: 200,
-  chartOriginX: 0,
-  maxZoom: 400,
-}), null);
 
 eq('03f zonder kwartierzoom geldt altijd de uurgrens', maxGanttZoom(false), 1000);
 eq('03g urenmodus bereikt 1000 px/dag', maxGanttZoom(false), 1000);

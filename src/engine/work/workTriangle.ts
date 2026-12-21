@@ -170,25 +170,6 @@ export function applyWorkEdit(
   return validated({ ...state, remainingMinutes: R, assignments });
 }
 
-export function applyTaskWorkEdit(state: TriangleState, newTotalWorkMinutes: number): TriangleResult {
-  if (!isPositive(newTotalWorkMinutes)) return { ok: false, reason: 'invalid-work' };
-  if (drivingCount(state.assignments) === 0) return { ok: true, state };
-  const oldTotal = totalRemainingWork(state, state.assignments);
-  const split: TriangleAssignment[] = oldTotal > 0
-    ? state.assignments.map((a) => (a.drivesDuration
-      ? { ...a, remainingWorkMinutes: newTotalWorkMinutes * (remainingWorkOf(a, state.remainingMinutes) / oldTotal) }
-      : a))
-    : splitByUnits(state.assignments, newTotalWorkMinutes);
-  if (ruleProtectsDuration(state.rule)) {
-    const assignments = split.map((a) => (a.drivesDuration && a.remainingWorkMinutes !== undefined && a.remainingWorkMinutes > 0
-      ? { ...a, unitsPerDay: a.remainingWorkMinutes / state.remainingMinutes }
-      : a));
-    return validated({ ...state, assignments });
-  }
-  const R = derivedRemaining(state, split);
-  return validated({ ...state, remainingMinutes: R, assignments: split });
-}
-
 export function applyAssignmentAdded(
   state: TriangleState,
   added: { id: string; unitsPerDay: number; drivesDuration?: boolean },

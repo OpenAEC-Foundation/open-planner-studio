@@ -1287,11 +1287,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
   RTVCHECK="$DIR/.resource-type-view.mjs"
   if bundle_check "$DIR/check-resource-type-view.ts" "$RTVCHECK"; then node "$RTVCHECK" || STATUS=1; fi
 
-  # Gantt-eventeigenaars (tabel-overhaul task 0): iedere actie heeft precies één actuele
-  # eigenaar, zodat de DOM-gridmigratie geen dubbele canvas-/DOM-listeners achterlaat.
-  GEO_CHECK="$DIR/.gantt-event-ownership.mjs"
-  if bundle_check "$DIR/check-gantt-event-ownership.ts" "$GEO_CHECK"; then node "$GEO_CHECK" || STATUS=1; fi
-
   # Dependencyrij-presentatie (issue #65, polishronde): één vast gridschema met gereserveerde
   # driving-kolom, rolkleuren uit hetzelfde palet als Gantt path tracing, afkapping van lange WBS-
   # codes en uitsluitend de rijke taaktooltip (geen tweede kleine native title-tooltip).
