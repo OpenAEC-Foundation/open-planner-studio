@@ -212,7 +212,6 @@
     "ganttOnlyHint": "ガントチャートが表示されているときのみ使用できます",
     "taskListOnlyHint": "タスクテーブルが表示されているときのみ使用できます",
     "relationLinkSelected": "選択したタスクをリンク",
-    "relationLinkSelectedHint": "リストの順にタスクをリンクします。各タスクが次のタスクの先行タスクになります（FS、ラグ 0）",
     "relationSelectAtLeastTwo": "2つ以上のタスクを選択してください",
     "relationSelectionHidden": "選択したタスクの一部が表示されていません（フィルターまたは折りたたまれたフェーズ）",
     "relationAssignPredecessorsHint": "このタスクの先行タスクを、検索可能なリストから種類とラグを指定して選択します",

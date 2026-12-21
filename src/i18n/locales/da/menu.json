@@ -213,7 +213,6 @@
     "ganttOnlyHint": "Kun tilgængelig, når Gantt-diagrammet er synligt",
     "taskListOnlyHint": "Kun tilgængelig, når opgavetabellen er synlig",
     "relationLinkSelected": "Sammenkæd valgte opgaver",
-    "relationLinkSelectedHint": "Sammenkæder opgaverne i listens rækkefølge: hver opgave bliver foregående opgave for den næste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Vælg mindst to opgaver",
     "relationSelectionHidden": "Ikke alle valgte opgaver er synlige (filter eller sammenfoldet fase)",
     "relationAssignPredecessorsHint": "Vælg foregående opgaver til denne opgave fra en søgbar liste, med type og forsinkelse",

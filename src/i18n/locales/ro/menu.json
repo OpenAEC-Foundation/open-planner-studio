@@ -214,7 +214,6 @@
     "ganttOnlyHint": "Disponibil doar când diagrama Gantt este vizibilă",
     "taskListOnlyHint": "Disponibil doar când tabelul de activități este vizibil",
     "relationLinkSelected": "Legare activități selectate",
-    "relationLinkSelectedHint": "Leagă activitățile în ordinea listei: fiecare activitate devine predecesorul celei următoare (FS, decalaj 0)",
     "relationSelectAtLeastTwo": "Selectați cel puțin două activități",
     "relationSelectionHidden": "Nu toate activitățile selectate sunt vizibile (filtru sau fază restrânsă)",
     "relationAssignPredecessorsHint": "Alegeți predecesorii pentru această activitate dintr-o listă căutabilă, cu tip și decalaj",

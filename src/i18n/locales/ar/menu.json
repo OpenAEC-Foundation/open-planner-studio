@@ -217,7 +217,6 @@
     "ganttOnlyHint": "متاح فقط عندما يكون مخطط جانت ظاهرًا",
     "taskListOnlyHint": "متاح فقط عندما يكون جدول المهام ظاهرًا",
     "relationLinkSelected": "ربط المهام المحددة",
-    "relationLinkSelectedHint": "يربط المهام حسب ترتيب القائمة: تصبح كل مهمة مهمة سابقة للمهمة التي تليها (FS، تأخير 0)",
     "relationSelectAtLeastTwo": "حدّد مهمتين على الأقل",
     "relationSelectionHidden": "ليست كل المهام المحددة ظاهرة في العرض (مرشح أو مرحلة مطوية)",
     "relationAssignPredecessorsHint": "اختر المهام السابقة لهذه المهمة من قائمة قابلة للبحث، مع النوع والتأخير",

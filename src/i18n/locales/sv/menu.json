@@ -213,7 +213,6 @@
     "ganttOnlyHint": "Endast tillgänglig när Gantt-diagrammet visas",
     "taskListOnlyHint": "Endast tillgänglig när uppgiftstabellen är synlig",
     "relationLinkSelected": "Länka valda uppgifter",
-    "relationLinkSelectedHint": "Länkar uppgifterna i listans ordning: varje uppgift blir föregående för nästa (FS, fördröjning 0)",
     "relationSelectAtLeastTwo": "Välj minst två uppgifter",
     "relationSelectionHidden": "Inte alla valda uppgifter syns (filter eller ihopfälld fas)",
     "relationAssignPredecessorsHint": "Välj föregående för den här uppgiften i en sökbar lista, med typ och fördröjning",

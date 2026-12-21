@@ -472,7 +472,7 @@ function RelationMenu({ dependencyMode, refreshReport, close, onAddExternal, onR
       key: 'linkSelected',
       label: tMenu('ribbon.relationLinkSelected'),
       disabled: !availability.linkSelected,
-      title: availability.linkSelected ? tMenu('ribbon.relationLinkSelectedHint')
+      title: availability.linkSelected ? tMenu('ribbon.relationLinkSelectedOrderHint')
         : !taskListInView ? tMenu('ribbon.taskListOnlyHint')
         : selectedTaskIds.length < 2 ? tMenu('ribbon.relationSelectAtLeastTwo')
         : tMenu('ribbon.relationSelectionHidden'),

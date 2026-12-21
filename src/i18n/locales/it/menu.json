@@ -214,7 +214,6 @@
     "ganttOnlyHint": "Disponibile solo quando il diagramma di Gantt è visibile",
     "taskListOnlyHint": "Disponibile solo se la tabella attività è visibile",
     "relationLinkSelected": "Collega le attività selezionate",
-    "relationLinkSelectedHint": "Collega le attività nell'ordine dell'elenco: ogni attività diventa predecessore della successiva (FS, ritardo 0)",
     "relationSelectAtLeastTwo": "Seleziona almeno due attività",
     "relationSelectionHidden": "Non tutte le attività selezionate sono visibili (filtro o fase compressa)",
     "relationAssignPredecessorsHint": "Scegli i predecessori di questa attività da un elenco ricercabile, con tipo e ritardo",

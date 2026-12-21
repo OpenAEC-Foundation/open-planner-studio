@@ -214,7 +214,6 @@
     "ganttOnlyHint": "Disponible uniquement lorsque le diagramme de Gantt est visible",
     "taskListOnlyHint": "Disponible uniquement si le tableau des tâches est affiché",
     "relationLinkSelected": "Lier les tâches sélectionnées",
-    "relationLinkSelectedHint": "Liez les tâches dans l’ordre de la liste : chaque tâche devient le prédécesseur de la suivante (FS, décalage 0)",
     "relationSelectAtLeastTwo": "Sélectionnez au moins deux tâches",
     "relationSelectionHidden": "Toutes les tâches sélectionnées ne sont pas affichées (filtre ou phase réduite)",
     "relationAssignPredecessorsHint": "Choisissez les prédécesseurs de cette tâche dans une liste consultable, avec type et décalage",

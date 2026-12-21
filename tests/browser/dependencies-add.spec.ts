@@ -376,10 +376,10 @@ test('conceptrij: muiskeuze met richting Opvolger, een duplicaat wordt geweigerd
   await page.mouse.click(afbouwEnd.x + 16, afbouwRow!.y + afbouwRow!.height / 2);
   await page.keyboard.up('Shift');
   await expect.poll(() => state(page).then(s => s.selectedTaskIds)).toEqual([fundering, ruwbouw, afbouw]);
-  // Ronde 6: Fundering staat hier vóór Ruwbouw (ploeg 1) en erna (ploeg 2). De volgorde ligt niet
-  // vast, dus Ctrl+F2 legt niets en zegt waarom; het lint zet de knop uit.
   await page.keyboard.press('ControlOrMeta+F2');
-  await expect(page.locator('.ops-toast', { hasText: /order in the list is not fixed|volgorde in de lijst ligt niet vast/ })).toBeVisible();
+  await expect.poll(() => state(page).then(s => s.sequences.slice(2).map(q => [q.predecessorId, q.successorId])))
+    .toEqual([[fundering, afbouw], [ruwbouw, afbouw]]);
+  await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => state(page).then(s => s.sequences.slice(2).map(q => [q.predecessorId, q.successorId])))
     .toEqual([[fundering, afbouw]]);
 

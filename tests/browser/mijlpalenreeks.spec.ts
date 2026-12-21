@@ -196,12 +196,17 @@ test('mijlpalenreeks: Shift in de lijst begint waar de tijdlijn begint', async (
     return { work, first, last, handover, next };
   }, phase);
   const runKey = `milestones:${ids.first}`;
-  const relationCount = () => page.evaluate(() => window.__OPS__!.store.getState().sequences.length);
+  const relations = () => page.evaluate(() => window.__OPS__!.store.getState().sequences
+    .map(q => `${q.predecessorId}>${q.successorId}`));
   const pressLink = async () => {
-    const before = await relationCount();
+    const before = await relations();
+    const chain = await page.evaluate(() => [...window.__OPS__!.store.getState().selectedTaskIds]);
     await page.keyboard.press('ControlOrMeta+F2');
-    await page.waitForTimeout(300);
-    expect(await relationCount()).toBe(before);
+    const links = chain.slice(1).map((successor, index) => `${chain[index]}>${successor}`);
+    await expect.poll(relations).toEqual(expect.arrayContaining(links));
+    expect((await relations()).length).toBeGreaterThan(before.length);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(relations).toEqual(before);
   };
   await nameCell(page, ids.first).locator('.full-task-grid-disclosure').click();
   await expect(nameCell(page, runKey)).toContainText(/Mijlpalen \(3\)|Milestones \(3\)/);

@@ -214,7 +214,6 @@
     "ganttOnlyHint": "Dostupno samo kada je Gantt prikaz vidljiv",
     "taskListOnlyHint": "Dostupno samo kad je tablica zadataka vidljiva",
     "relationLinkSelected": "Poveži odabrane zadatke",
-    "relationLinkSelectedHint": "Povezuje zadatke u redoslijedu popisa: svaki zadatak postaje prethodnik sljedećeg (FS, vrijeme odgode 0)",
     "relationSelectAtLeastTwo": "Odaberite najmanje dva zadatka",
     "relationSelectionHidden": "Nisu vidljivi svi odabrani zadaci (filtar ili sažeta faza)",
     "relationAssignPredecessorsHint": "Odaberite prethodnike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
