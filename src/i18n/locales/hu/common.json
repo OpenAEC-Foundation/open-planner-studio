@@ -789,7 +789,7 @@
     "mcpNode": "Node.js 22 vagy újabb (node vagy node.exe)",
     "mcpBundle": "Kicsomagolt mappa, benne a „server” almappa",
     "mcpRoot": "Munkamappa az ütemezésekhez",
-    "mcpExtensionHint": "Kézi beállítás? Nyissa meg a kiadás .mcpb-fájlját a Claude Desktopban, és válassza ki az ütemezések mappáját a „Munkamappa az ütemezésekhez” alatt.",
+    "mcpExtensionHint": "Kézi beállítás? Nyissa meg a kiadás .mcpb-fájlját a Claude Desktopban, és válassza ki az ütemezések mappáját a „Working folder” alatt.",
     "mcpProfile": "VS Code · a felhasználói profil mcp.json",
     "endpoint": "Végpont",
     "endpointHint": "Átvitel: streamable HTTP",
