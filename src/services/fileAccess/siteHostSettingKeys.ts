@@ -72,6 +72,9 @@ export const HOST_EXCLUDED_KEYS: readonly string[] = [
   'ops-downloadStats',
   'ops-autoSaveEnableCount',
   'ops-weeklyMappings',
+  'ops-company-layout-v1-project',
+  'ops-company-layout-v1-company',
+  'ops-company-layout-v1-timeline',
 ];
 
 export const HOST_EXCLUDED_PREFIXES: readonly string[] = [

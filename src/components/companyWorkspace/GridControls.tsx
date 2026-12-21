@@ -14,10 +14,16 @@ export function drag(e: PointerEvent, apply: (x: number, y: number) => void) {
   };
 }
 
-export function useLayout<T>(key: string, initial: T) {
+const PROJECT_LAYOUT = 'ops-company-layout-v1-project';
+const COMPANY_LAYOUT = 'ops-company-layout-v1-company';
+const TIMELINE_LAYOUT = 'ops-company-layout-v1-timeline';
+
+const layoutKeys = { project: PROJECT_LAYOUT, company: COMPANY_LAYOUT, timeline: TIMELINE_LAYOUT };
+
+export function useLayout<T>(key: keyof typeof layoutKeys, initial: T) {
   const [value, set] = useState<T>(() => {
     try {
-      const value = JSON.parse(localStorage.getItem('ops-company-layout-v1-' + key) ?? 'null');
+      const value = JSON.parse(localStorage.getItem(layoutKeys[key]) ?? 'null');
       const names = (list: unknown) => Array.isArray(list) && list.every((k) => typeof k === 'string');
       if (!value || !names(value.hidden) || value.hidden.includes('name')) return initial;
       if (key === 'timeline') return Number.isFinite(value.width) ? value : initial;
@@ -38,7 +44,10 @@ export function useLayout<T>(key: string, initial: T) {
     (next: T) => {
       set(next);
       try {
-        localStorage.setItem('ops-company-layout-v1-' + key, JSON.stringify(next));
+        const json = JSON.stringify(next);
+        if (key === 'project') localStorage.setItem(PROJECT_LAYOUT, json);
+        else if (key === 'company') localStorage.setItem(COMPANY_LAYOUT, json);
+        else localStorage.setItem(TIMELINE_LAYOUT, json);
       } catch {
         return;
       }
