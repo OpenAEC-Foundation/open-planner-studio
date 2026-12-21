@@ -509,12 +509,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     runtime.mutate(set, (s) => {
       const company = s.companies.find(c => c.id === companyId);
       if (!company) return false;
-      bindProjectCompany(s, company);
-      if (isFeatureEnabled(s.ui.featureFlags, 'companyResources')) {
-        const previousStyle = isRebind && s.companies.find(c => c.id === previous)?.style;
-        if (company.style || previousStyle) syncCompanyStyle(s, company.style ? company : { ...company, style: {} });
-        else s.project.company = company.name;
-      }
+      const companyMode = isFeatureEnabled(s.ui.featureFlags, 'companyResources');
+      const previousCompany = isRebind ? s.companies.find(c => c.id === previous) : undefined;
+      bindProjectCompany(s, company, companyMode, previousCompany);
       if (isRebind) {
         stripLibraryOrigins(s, previous);
         refreshProjectCalendarCache(s);
