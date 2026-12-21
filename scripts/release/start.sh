@@ -16,7 +16,7 @@ if ! flock -n 9; then
   echo 'EXIT:2'
   exit 2
 fi
-git -C "$REPO" fetch --quiet origin main
+[[ $1 == --vrijgeven ]] || git -C "$REPO" fetch --quiet origin main
 if [[ $1 == --vrijgeven ]]; then
   S=$(mktemp -d "$STATE/herstel-XXXXXX")
   trap 'rm -rf -- "$S"' EXIT
