@@ -33,11 +33,14 @@ export const houseStyleSearchTexts = (t: TFunction<'common'>): string[] => [
 interface HouseStyleEditorProps {
   value: HouseStyle;
   onChange: (next: HouseStyle) => void;
+  onImportingChange?: (pending: boolean) => void;
   showCompany?: boolean;
+  companyLabel?: string;
+  companySections?: { general: string; address: string; contact: string; name: React.ReactNode };
   scope: 'app' | 'project';
 }
 
-export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseStyleEditorProps) {
+export function HouseStyleEditor({ value, onChange, onImportingChange, showCompany, companyLabel, companySections, scope }: HouseStyleEditorProps) {
   const { t } = useTranslation('common');
   const fileInput = useRef<HTMLInputElement>(null);
   const [refusal, setRefusal] = useState<LogoImportRefusal | null>(null);
@@ -50,6 +53,7 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
   const pickLogo = async (file: File | undefined) => {
     if (!file) return;
     setImporting(true);
+    onImportingChange?.(true);
     try {
       const result = await importLogoFile(file);
       if ('logo' in result) {
@@ -60,6 +64,7 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
       }
     } finally {
       setImporting(false);
+      onImportingChange?.(false);
       if (fileInput.current) fileInput.current.value = '';
     }
   };
@@ -77,19 +82,7 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
     </label>
   );
 
-  return (
-    <div className="flex flex-col gap-3 text-small leading-4" data-ops-house-style-editor={scope}>
-      {showCompany && (
-        <label className="flex flex-col gap-1">
-          <span className="text-text-secondary font-medium">{t('houseStyle.company')}</span>
-          <input
-            value={value.company ?? ''}
-            onChange={e => onChange({ ...value, company: e.target.value })}
-            className={HOUSE_STYLE_INPUT_CLASS}
-            data-ops-house-style-field="company"
-          />
-        </label>
-      )}
+  const address = <>
       <label className="flex flex-col gap-1">
         <span className="text-text-secondary font-medium">{t('houseStyle.addressLines')}</span>
         <textarea
@@ -105,11 +98,15 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
         {field('town')}
       </div>
       {field('country')}
+  </>;
+  const details = <>
       <div className="grid grid-cols-2 gap-3">
         {field('phone', 'tel')}
         {field('email', 'email')}
       </div>
       {field('website', 'url')}
+  </>;
+  const logo = (
       <div className="flex flex-col gap-1" data-ops-house-style-logo>
         <span className="text-text-secondary font-medium">{t('houseStyle.logo')}</span>
         <div className="flex items-center gap-2 flex-wrap">
@@ -143,6 +140,29 @@ export function HouseStyleEditor({ value, onChange, showCompany, scope }: HouseS
         <p className="settings-hint">{t('houseStyle.logoHint')}</p>
         {refusal && <p className="alert alert--warning" role="alert" data-ops-house-style-logo-refusal={refusal}>{t(REFUSAL_KEYS[refusal])}</p>}
       </div>
+  );
+  if (companySections) return <div className="rp-fields">
+    <section><h3>{companySections.general}</h3>{companySections.name}{logo}</section>
+    <section><h3>{companySections.address}</h3>{address}</section>
+    <section><h3>{companySections.contact}</h3>{details}</section>
+  </div>;
+
+  return (
+    <div className="flex flex-col gap-3 text-small leading-4" data-ops-house-style-editor={scope}>
+      {showCompany && (
+        <label className="flex flex-col gap-1">
+          <span className="text-text-secondary font-medium">{companyLabel ?? t('houseStyle.company')}</span>
+          <input
+            value={value.company ?? ''}
+            onChange={e => onChange({ ...value, company: e.target.value })}
+            className={HOUSE_STYLE_INPUT_CLASS}
+            data-ops-house-style-field="company"
+          />
+        </label>
+      )}
+      {address}
+      {details}
+      {logo}
     </div>
   );
 }

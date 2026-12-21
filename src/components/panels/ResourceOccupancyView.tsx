@@ -1,3 +1,5 @@
+import { Occupancy } from '../companyWorkspace/Occupancy';
+import { useCompanyResources } from '../companyWorkspace/state';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
@@ -79,6 +81,7 @@ export function resolveLibrarySliceCache(
 }
 
 export function ResourceOccupancyView({ companyId, pool }: { companyId: string; pool: CompanyPool }) {
+  const companyMode = useCompanyResources();
   const { t, i18n } = useTranslation('common');
 
   const documents = useAppStore(s => s.documents);
@@ -229,6 +232,9 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     () => new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
     [i18n.language],
   );
+
+  if (companyMode) return <Occupancy key={companyId} pool={pool} rows={rows} included={included} excluded={excluded} docColors={docColors} open={openBooking}
+    chart={(row, poolItem) => <OccupancyHistogram row={row} poolItem={poolItem} untitledLabel={untitledLabel} docColors={docColors} />} />;
 
   const selectedRow = selectedItem !== null ? rows.find(r => r.libraryItemId === selectedItem) : undefined;
   const selectedPoolItem = selectedRow ? pool.resources.find(r => r.id === selectedRow.libraryItemId) : undefined;

@@ -144,6 +144,7 @@ export interface LossCheckInput {
    *  de applicatie schrijfvelden. */
   readonly owner0?: number;
   readonly owner1?: number;
+  readonly inheritedContact?: boolean;
   readonly appReplacement?: { readonly retained: number; readonly duplicate: number; readonly org: number };
   readonly carriedChain?: { readonly all: ReadonlySet<number>; readonly shared: ReadonlySet<number>; readonly released: ReadonlySet<number> };
   /** Meetstand: elk verschil dat na (b) in O0 overblijft (alleen voor proeven en de telling). */
@@ -1835,6 +1836,7 @@ const PROJECT_SETTINGS_FIELDS: Readonly<Record<string, readonly string[]>> = {
   [PROP.ProjectSettings.Author]: ['author'],
   [PROP.ProjectSettings.Organization]: ['company'],
   [PROP.ProjectSettings.ProjectDataInSettings]: ['author', 'company'],
+  [PROP.ProjectSettings.ContactCleared]: ['contact'],
   [PROP.ProjectSettings.LogoFormat]: ['logo'],
   [PROP.ProjectSettings.LogoData]: ['logo'],
 };
@@ -2858,7 +2860,10 @@ function explainField(ctx: O1Context, d: LossDiff, type: string, arg: number): s
   const o = p.pairedOut.get(s)?.[0];
   if (type === 'IFCPERSON' && o === ctx.ownPerson && arg === 1 && field('author')) return 'auteur';
   if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 1 && field('company')) return 'bedrijf';
-  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4 && field('contact')) return 'contactgegevens';
+  if (type === 'IFCORGANIZATION' && o === ctx.ownOrg && arg === 4) {
+    if (field('contact')) return 'contactgegevens';
+    if (input.inheritedContact && d.source === '$' && normalizeContact(input.domain.project.contact)) return 'contactgegevens uit project overgenomen';
+  }
   return undefined;
 }
 

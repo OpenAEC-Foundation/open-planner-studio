@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/utils/featureFlags';
 import type { ReportZones } from '@/utils/reportZones';
 import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
 import { minuteModelTransition, minuteModelNotice, recordMinuteModelTransition, type MinuteModelTransition } from '../minuteModelTransition';
@@ -244,6 +245,7 @@ function activateOpenDocument(
   const before = target.payload;
   const incoming = promotion ?? before;
   const activation = materializeLibraryBoundary({
+    companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
     payload: incoming, companies: state.companies, pools: state.pools, mode: 'silent-switch',
   });
   set((s) => {
@@ -284,6 +286,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const outgoing = capturePayload(state);
     const newId = generateId('doc');
     const activation = materializeLibraryBoundary({
+      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: freshPayload(state.ui.autoSaveByDefault), companies: state.companies, pools: state.pools, mode: 'silent-switch',
     });
     set((s) => {
@@ -357,6 +360,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       ifcUnreadableJson: src.ifcUnreadableJson,
     };
     const activation = materializeLibraryBoundary({
+      companyMode: isFeatureEnabled(source.ui.featureFlags, 'companyResources'),
       payload: copy, companies: source.companies, pools: source.pools, mode: 'silent-switch',
     });
     const variant = asVariant ? {
@@ -409,6 +413,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     if (state.documents.length === 1) {
       const newId = generateId('doc');
       const activation = materializeLibraryBoundary({
+        companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
         payload: freshPayload(state.ui.autoSaveByDefault), companies: state.companies, pools: state.pools, mode: 'silent-switch',
       });
       set((s) => {
@@ -434,6 +439,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
     const neighbor = state.documents[idx + 1] ?? state.documents[idx - 1];
     const incoming = neighbor.payload!;
     const activation = materializeLibraryBoundary({
+      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: incoming, companies: state.companies, pools: state.pools, mode: 'silent-switch',
     });
     set((s) => {
@@ -540,6 +546,7 @@ export const createDocumentSlice: AppSliceFactory<DocumentSlice> = (runtime) => 
       try {
         const { raw: rawPayload, prepared: p } = restoredPayload(candidate);
         const a = materializeLibraryBoundary({
+          companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
           payload: p, companies: state.companies, pools: state.pools, mode: 'open-boundary',
         });
         conversion = minuteModelTransition(rawPayload, a.payload,

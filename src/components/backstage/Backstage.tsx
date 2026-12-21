@@ -1,3 +1,5 @@
+import { useLabel } from '@/components/companyWorkspace/controls';
+import { useCompanyResources, useCompanyWorkspace } from '@/components/companyWorkspace/state';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -54,6 +56,8 @@ function SectionLoading({ children }: { children: ReactNode }) {
 }
 
 export function Backstage() {
+  const companyMode = useCompanyResources();
+  const l = useLabel();
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
@@ -63,9 +67,14 @@ export function Backstage() {
   const { closeWithGuard } = useDocumentActions();
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
 
+  const [backTo] = useState(() => companyMode ? useCompanyWorkspace.getState().backTo : undefined);
   const closeBackstage = useCallback(() => {
-    setUI({ activeRibbonTab: 'start' });
-  }, [setUI]);
+    const target = section === 'library' && backTo;
+    setUI({ activeRibbonTab: target || 'start' });
+  }, [backTo, section, setUI]);
+  useEffect(() => {
+    if (companyMode) useCompanyWorkspace.setState({backTo:undefined});
+  }, [companyMode]);
 
   const projectInfoRef = useRef<ProjectInfoPanelContentHandle>(null);
   const [projectInfoDirty, setProjectInfoDirty] = useState(false);
@@ -135,7 +144,7 @@ export function Backstage() {
         {EXTENSIONS_ENABLED && (
           <NavItem icon={<Icon id="extensions.manage" size={14} />} label={tMenu('extensions.title')} active={section === 'extensions'} onClick={() => goTo('extensions')} />
         )}
-        <NavItem icon={<Icon id="company.library" size={14} />} label={tMenu('backstage.library')} active={section === 'library'} onClick={() => goTo('library')} />
+        <NavItem icon={<Icon id="company.library" size={14} />} label={companyMode ? l('companies') : tMenu('backstage.library')} active={section === 'library'} onClick={() => goTo('library')} />
 
         <div className="backstage-nav-divider" />
 

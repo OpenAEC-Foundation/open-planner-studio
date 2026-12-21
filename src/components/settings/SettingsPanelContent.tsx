@@ -1,3 +1,4 @@
+import { useCompanyResources } from '@/components/companyWorkspace/state';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
@@ -15,6 +16,7 @@ import { SettingRow, choiceOptionLabel } from './SettingRow';
 const HIGHLIGHT_MS = 2000;
 
 export function SettingsPanelContent() {
+  const companyMode = useCompanyResources();
   const { t, i18n } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
   const [group, setGroup] = useState<SettingsGroupId>('appearance');
@@ -40,6 +42,7 @@ export function SettingsPanelContent() {
   const filtering = terms.length > 0 || changedOnly;
 
   const visible = (entry: SettingEntry): boolean => {
+    if (companyMode && entry.group === 'houseStyle') return false;
     const met = available.has(entry.id);
     if (settingHidden(entry, met)) return false;
     if (!filtering && entry.id === revealed) return true;
@@ -110,7 +113,7 @@ export function SettingsPanelContent() {
   return (
     <div className="settings-content" ref={rootRef}>
       <nav className="settings-tabs" aria-label={t('settings.groupsNav')}>
-        {SETTINGS_GROUPS.map(g => (
+        {SETTINGS_GROUPS.filter(g => !companyMode || g !== 'houseStyle').map(g => (
           <button
             key={g}
             type="button"

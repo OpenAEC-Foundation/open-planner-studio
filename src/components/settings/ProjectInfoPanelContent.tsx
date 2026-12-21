@@ -1,3 +1,6 @@
+import { companyNameIssue } from '@/components/companyWorkspace/CompanyName';
+import { useLabel } from '@/components/companyWorkspace/controls';
+import { useCompanyResources } from '@/components/companyWorkspace/state';
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { sourceScanPending } from '@/state/documentSource';
@@ -120,6 +123,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const bindProjectToCompany = useAppStore(s => s.bindProjectToCompany);
     const unbindProject = useAppStore(s => s.unbindProject);
     const addCompany = useAppStore(s => s.addCompany);
+    const companyMode = useCompanyResources();
+    const l = useLabel();
     const [linkedCompanyId, setLinkedCompanyId] = useState<string>(isNew ? defaultCompanyId : (project.companyId ?? ''));
     const [companyTouched, setCompanyTouched] = useState(false);
     const [creatingCompany, setCreatingCompany] = useState(false);
@@ -233,7 +238,8 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
     const calSpan = useMemo(() => computeGenerateSpan(startDate || endDate, endDate || undefined), [startDate, endDate]);
 
     const invalidContractDate = showContractWeeks && !!contractStartDate && !contractDateValid;
-    const draftValid = hasValidProfileName(scheduling.profile) && validStart && validEnd && !invalidContractDate
+    const newCompanyIssue = companyMode && pendingNewCompany ? companyNameIssue(newCompanyName, companies, l) : undefined;
+    const draftValid = !newCompanyIssue && hasValidProfileName(scheduling.profile) && validStart && validEnd && !invalidContractDate
       && (!isNew || !!startDate || !!endDate);
     useEffect(() => { onValidityChange?.(draftValid); }, [draftValid, onValidityChange]);
 
@@ -276,8 +282,15 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           calendar.workEndHour = patch.workEndHour;
           calendar.hoursPerDay = patch.hoursPerDay;
         }
+        const linkedCompany = companyMode && effectiveLinkedCompanyId
+          ? useAppStore.getState().companies.find(c => c.id === effectiveLinkedCompanyId)
+          : undefined;
         createNewProject({
-          name, description, author, company, contact, logo, startDate, endDate, showContractWeeks, contractStartDate,
+          name, description, author,
+          company: linkedCompany?.style ? linkedCompany.name : company,
+          contact: linkedCompany?.style ? linkedCompany.style.contact : contact,
+          logo: linkedCompany?.style ? linkedCompany.style.logo : logo,
+          startDate, endDate, showContractWeeks, contractStartDate,
           calendar,
           phaseNames: templatePhases(template, tMenu),
           defaultTaskDurationUnit: defaultTaskDurationUnit,
@@ -358,6 +371,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       setNewCompanyName('');
     };
     const confirmNewCompany = () => {
+      if (newCompanyIssue) return;
       setCreatingCompany(false);
       setCompanyTouched(true);
     };
@@ -380,16 +394,16 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
             <input value={author} onChange={e => setAuthor(e.target.value)} className={inputCls} />
           </div>
           <div className="flex flex-col gap-1">
-            <label className="text-text-secondary font-medium">{tCommon('companyLibrary.linkedCompany')}</label>
+            <label className="text-text-secondary font-medium">{companyMode ? l('linkedCompany') : tCommon('companyLibrary.linkedCompany')}</label>
             <select
               value={(creatingCompany || pendingNewCompany) ? NEW_COMPANY_OPTION : linkedCompanyId}
               onChange={e => handleCompanySelectChange(e.target.value)}
               className={inputCls}
               data-ops-project-company-select
             >
-              <option value="">{tCommon('companyLibrary.noCompanyLinked')}</option>
+              <option value="">{companyMode ? l('noCompanyLinked') : tCommon('companyLibrary.noCompanyLinked')}</option>
               {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-              <option value={NEW_COMPANY_OPTION}>{tCommon('companyLibrary.addNewOption')}</option>
+              <option value={NEW_COMPANY_OPTION}>{companyMode ? l('newCompanyLabelLabel') : tCommon('companyLibrary.addNewOption')}</option>
             </select>
             {creatingCompany && (
               <div className="flex items-center gap-1.5 mt-1">
@@ -400,8 +414,9 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
                     if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); confirmNewCompany(); }
                     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelNewCompany(); }
                   }}
-                  placeholder={tCommon('companyLibrary.newCompany')}
-                  aria-label={tCommon('companyLibrary.companyName')}
+                  placeholder={companyMode ? l('companyName') : tCommon('companyLibrary.newCompany')}
+                  aria-label={companyMode ? l('companyName') : tCommon('companyLibrary.companyName')}
+                  aria-invalid={!!newCompanyIssue && !!newCompanyName}
                   className={inputCls}
                   autoFocus
                   data-ops-project-new-company-name
@@ -409,6 +424,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
                 <button
                   type="button"
                   onClick={confirmNewCompany}
+                  disabled={!!newCompanyIssue}
                   className="p-1 hover:bg-surface-hover rounded-[6px] shrink-0"
                   title={tCommon('ok')}
                   data-ops-project-new-company-confirm
@@ -426,6 +442,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
                 </button>
               </div>
             )}
+            {newCompanyIssue && newCompanyName && <span role="alert">{newCompanyIssue}</span>}
             {pendingNewCompany && !creatingCompany && (
               <div className="flex items-center gap-1.5 mt-1 text-text-secondary">
                 <span data-ops-project-new-company-pending>{newCompanyName.trim() || tCommon('companyLibrary.newCompany')}</span>
@@ -450,10 +467,12 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </div>
 
+        {companyMode && !pendingNewCompany && companies.some(c => c.id === linkedCompanyId && c.style) ?
+          <p className="settings-hint">{l('thisProjectUsesTheLinkedCompany')}</p> : <>
         <div className="flex flex-col gap-1">
-          <label className="text-text-secondary font-medium">{tCommon('houseStyle.company')}</label>
+          <label className="text-text-secondary font-medium">{companyMode ? l('companyNameOnReport') : tCommon('houseStyle.company')}</label>
           <input value={company} onChange={e => setCompany(e.target.value)} className={inputCls} data-ops-project-company />
-          <p className="settings-hint">{tCommon('houseStyle.companyHint')}</p>
+          <p className="settings-hint">{companyMode ? l('thisNameIsAlsoSavedIn') : tCommon('houseStyle.companyHint')}</p>
         </div>
 
         <details className="flex flex-col gap-2" data-ops-project-house-style open={houseStyleInitiallyOpen}
@@ -462,7 +481,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           <div className="flex flex-col gap-3 pt-2">
             <HouseStyleImport key={activeDocumentId} current={normalizedDraftHouseStyle} onApply={applyHouseStyleDraft} />
             <HouseStyleEditor value={draftHouseStyle} onChange={applyHouseStyleDraft} scope="project" />
-            {!isNew && (
+            {!isNew && !companyMode && (
               <div className="flex items-center gap-2 flex-wrap">
                 <button type="button" className="btn btn--secondary btn--sm" disabled={isEmptyHouseStyle(appHouseStyle) || sameHouseStyle(appHouseStyle, normalizedDraftHouseStyle)}
                   onClick={() => applyHouseStyleDraft(appHouseStyle)} data-ops-house-style-use-default>
@@ -474,9 +493,9 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
                 </button>
               </div>
             )}
-            <p className="settings-hint">{tCommon(isNew ? 'houseStyle.wizardHint' : 'houseStyle.projectHint')}</p>
+            <p className="settings-hint">{companyMode ? l('theseDetailsBelongToThisProject') : tCommon(isNew ? 'houseStyle.wizardHint' : 'houseStyle.projectHint')}</p>
           </div>
-        </details>
+        </details></>}
 
         <div key={draftRevision} className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1">
