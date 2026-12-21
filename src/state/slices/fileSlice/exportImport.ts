@@ -1,3 +1,4 @@
+import { isFeatureEnabled } from '@/utils/featureFlags';
 import { bindIfcxModel, findIfcxModel, finishModelRead, ifcxModelSession, modelReadOutdated, recheckModelRead } from '@/services/ifc/ifcxModelSession';
 import { ifcAssignmentWindowsNotice } from '@/state/ifcImportNotice';
 import { selectCsvColumns } from '../../csvColumnQuestion';
@@ -901,6 +902,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         applyRecordedDatesOnLoad(payload.tasks, prepared, parsed);
       }
       const activation = materializeLibraryBoundary({
+        companyMode: isFeatureEnabled(current.ui.featureFlags, 'companyResources'),
         payload: prepared,
         companies: current.companies,
         pools: current.pools,

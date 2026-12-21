@@ -16,6 +16,13 @@ export interface FeatureFlag {
 
 /** Voeg hier tijdelijke functies toe; de demo maakt de verborgen bediening zichtbaar toetsbaar. */
 export const FEATURE_FLAGS: FeatureFlag[] = [
+  {
+    id: 'companyResources',
+    nameKey: 'settings.companyResources',
+    descriptionKey: 'settings.companyResourcesHint',
+    writesNewIfcData: false,
+    texts: ['common:companyWorkspace.*'],
+  },
   // Demo-flag: alleen titelbalkdecoratie, zonder nieuwe documentgegevens.
   {
     id: 'demo-topbar-animation',

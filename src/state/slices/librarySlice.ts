@@ -1,3 +1,6 @@
+import { isFeatureEnabled } from '@/utils/featureFlags';
+import { syncCompanyStyle } from '../projectCompanyBinding';
+import { parseHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 import { errorText } from '@/utils/errors';
 import { castDraft, current } from 'immer';
 import i18next from 'i18next';
@@ -93,13 +96,14 @@ export interface LibrarySlice {
   libraryLoaded: boolean;
 
   initLibrary: () => Promise<void>;
+  updateCompanyStyle: (id:string,style:HouseStyle)=>void;
   addCompany: (name: string) => string;
   seedDemoLibrary: () => string;
   renameCompany: (id: string, name: string) => void;
   removeCompany: (id: string) => void;
   countDocumentsLinkedTo: (companyId: string) => number;
   setDefaultCompany: (id: string) => void;
-  promoteCalendarToPool: (companyId: string, calendar: import('@/types/calendar').WorkCalendar) => string | null;
+  promoteCalendarToPool: (companyId: string, calendar: import('@/types/calendar').WorkCalendar, name?: string) => string | null;
   promoteResourceToPool: (companyId: string, resource: import('@/types/resource').Resource, opts?: { dedupByName?: boolean }) => string | null;
   updatePoolCalendar: (companyId: string, calendarId: string, updates: Partial<import('@/types/calendar').WorkCalendar>) => void;
   updatePoolResource: (companyId: string, resourceId: string, updates: Partial<import('@/types/resource').Resource>) => void;
@@ -236,7 +240,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const raw = await loadLibrary();
     const lib = normalizeLoadedLibrary(raw);
     set((s) => {
-      s.companies = lib.companies;
+      s.companies = lib.companies.map(company => company.style
+        ? { ...company, style: parseHouseStyle(company.style) }
+        : company);
       s.defaultCompanyId = lib.defaultCompanyId;
       s.pools = lib.pools;
       for (const c of s.companies) {
@@ -281,6 +287,18 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     return DEMO_COMPANY_ID;
   },
 
+  updateCompanyStyle:(id,style)=>{
+    if(!isFeatureEnabled(get().ui.featureFlags, 'companyResources'))return;
+    set(s=>{
+      const c=s.companies.find(c=>c.id===id);
+      if(!c)return;
+      c.style = {contact: style.contact, logo: style.logo};
+      syncCompanyStyle(s, c);
+      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c);
+    });
+    persist(get);
+  },
+
   renameCompany: (id, name) => {
     set((s) => {
       const c = s.companies.find(c => c.id === id);
@@ -289,6 +307,10 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       if (s.pools[id]) s.pools[id].companyName = c.name;
       renameBoundProjectCompany(s, id, c.name);
       renameBoundCompanyInDocuments(s, id, c.name);
+      if (isFeatureEnabled(s.ui.featureFlags, 'companyResources')) {
+        syncCompanyStyle(s,c);
+        for(const doc of s.documents)if(doc.payload)syncCompanyStyle(doc.payload,c);
+      }
     });
     persist(get);
   },
@@ -327,7 +349,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     persist(get);
   },
 
-  promoteCalendarToPool: (companyId, calendar) => {
+  promoteCalendarToPool: (companyId, calendar, name) => {
     if (!calendarClockLayoutAllowsSync(calendar)) {
       get().notify({ severity: 'error', messageKey: 'notifications.librarySaveFailed', detail: calendar.name });
       return null;
@@ -336,16 +358,19 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     runtime.mutate(set, (s) => {
       const pool = s.pools[companyId];
       if (!pool) return false;
+      const idx = s.calendars.findIndex((c) => c.id === calendar.id);
+      if (name !== undefined && (idx < 0 || !name.trim() || s.project.companyId !== companyId)) return false;
       const id = generateId('cal');
       const { libraryOrigin: _drop, ...rest } = calendar;
-      pool.calendars.push({ ...structuredClone(rest), id });
+      pool.calendars.push({ ...structuredClone(rest), name: name ?? calendar.name, id });
       const bumped = bumpPool(pool);
       s.pools[companyId] = bumped;
-      const idx = s.calendars.findIndex((c) => c.id === calendar.id);
       newId = id;
       if (idx < 0) return false;
       const poolCal = bumped.calendars.find((c) => c.id === id)!;
-      assignCalendarLibraryOriginAt(s, idx, makeOrigin(bumped, id, computeCalendarHash(poolCal)));
+      const origin = makeOrigin(bumped, id, computeCalendarHash(poolCal));
+      if (name === undefined) assignCalendarLibraryOriginAt(s, idx, origin);
+      else replaceCalendarAt(s, idx, { ...current(s.calendars[idx]), name, libraryOrigin: origin });
       syncProjectCalendar(s);
     });
     persist(get);
@@ -485,6 +510,11 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       const company = s.companies.find(c => c.id === companyId);
       if (!company) return false;
       bindProjectCompany(s, company);
+      if (isFeatureEnabled(s.ui.featureFlags, 'companyResources')) {
+        const previousStyle = isRebind && s.companies.find(c => c.id === previous)?.style;
+        if (company.style || previousStyle) syncCompanyStyle(s, company.style ? company : { ...company, style: {} });
+        else s.project.company = company.name;
+      }
       if (isRebind) {
         stripLibraryOrigins(s, previous);
         refreshProjectCalendarCache(s);
@@ -603,7 +633,8 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   exportPoolIFC: (companyId) => {
     const pool = get().pools[companyId];
-    return pool ? writePoolIFC(pool) : null;
+    const style = isFeatureEnabled(get().ui.featureFlags, 'companyResources') ? get().companies.find(c => c.id === companyId)?.style : undefined;
+    return pool ? writePoolIFC(pool, style) : null;
   },
 
   replacePool: (companyId, pool) => {
@@ -616,6 +647,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     };
     const pools = { ...state.pools, [companyId]: normalized };
     const activation = materializeLibraryBoundary({
+      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: capturePayload(state),
       companies: state.companies,
       pools,
@@ -645,6 +677,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const normalized = { ...normalizePoolShape(id, pool, companies), companyName: name };
     const pools = { ...state.pools, [id]: normalized };
     const activation = materializeLibraryBoundary({
+      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: capturePayload(state),
       companies,
       pools,
@@ -670,6 +703,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const state = get();
     if (state.project.companyId !== companyId) return 0;
     const activation = materializeLibraryBoundary({
+      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: capturePayload(state),
       companies: state.companies,
       pools: state.pools,
@@ -717,9 +751,16 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         let resChanged = 0;
         const items = ress.map((res) => {
           if (res.libraryOrigin?.companyId !== companyId) return res;
-          if (classifyResourceOnOpen(res, pool) !== 'behind') return res;
+          const source=isFeatureEnabled(s.ui.featureFlags, 'companyResources') ? pool.resources.find(item=>item.id===res.libraryOrigin?.libraryItemId) : undefined;
+          if (classifyResourceOnOpen(res, pool) !== 'behind') {
+            if (!source || source.color === res.color) return res;
+            resChanged++;
+            return {...res, color:source.color};
+          }
           resChanged++;
-          return applyResourceUpdate(res, pool, assignments);
+          const updated=applyResourceUpdate(res, pool, assignments);
+          if(source)updated.color=source.color;
+          return updated;
         });
         return { items, resChanged };
       };
@@ -730,6 +771,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const docChanged = cals.calChanged + ress.resChanged;
         invalidateDocumentRedo(s, s.activeDocumentId);
         if (docChanged > 0) {
+          if(isFeatureEnabled(s.ui.featureFlags, 'companyResources'))markDocumentEdited(s);
           if (ress.resChanged > 0) replaceResources(s, ress.items);
           if (cals.calChanged > 0) {
             activeSettle = replaceCalendarsFromLibrary(s, cals.items);
@@ -752,6 +794,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const docChanged = cals.calChanged + ress.resChanged;
         invalidateDocumentRedo(s, doc.id);
         if (docChanged > 0) {
+          if(isFeatureEnabled(s.ui.featureFlags, 'companyResources'))markDocumentEdited(payload);
           if (ress.resChanged > 0) replaceDocumentResources(s, doc.id, ress.items);
           if (cals.calChanged > 0) {
             const settled = replaceCalendarsFromLibrary(payload, cals.items);

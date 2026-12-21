@@ -1,3 +1,4 @@
+import { useCompanyResources } from '@/components/companyWorkspace/state';
 import { useMemo, useRef } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +28,7 @@ const FOLD_ORDER = [
 ] as const;
 
 export function StatusBar() {
+  const companyMode = useCompanyResources();
   const { t } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const tasks = useAppStore(s => s.tasks);
@@ -83,7 +85,7 @@ export function StatusBar() {
       onClick={openWarnings}
       title={title}
       className="px-1 rounded hover:bg-surface-hover inline-flex items-center gap-1"
-      style={{ color: 'var(--theme-warning-text)' }}
+      style={{ color: companyMode && key === 'overallocated' ? 'var(--error)' : 'var(--theme-warning-text)' }}
       data-ops-status-warning={key}
     >
       <Icon id={warningIcon(key)} size={16} className="text-inherit" />{label}

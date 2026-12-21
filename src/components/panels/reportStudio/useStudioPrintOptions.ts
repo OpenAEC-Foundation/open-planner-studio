@@ -1,3 +1,4 @@
+import { useReportProject } from '@/components/companyWorkspace/useReportProject';
 import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +41,7 @@ export function useStudioPrintOptions(
   const tasks = useAppStore(s => s.tasks);
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
-  const project = useAppStore(s => s.project);
+  const project = useReportProject();
   const contactLines = useMemo(() => contactFooterLines(project.company, project.contact), [project.company, project.contact]);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);

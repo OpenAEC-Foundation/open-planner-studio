@@ -1,3 +1,4 @@
+import { useReportProject } from '@/components/companyWorkspace/useReportProject';
 import { WbsLevelColorsEditor } from '@/components/viewControls/WbsLevels';
 import { changeBarColorMode } from '@/types/barColor';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -130,7 +131,7 @@ export function GanttReportStudio({ zoom }: { zoom: PaperZoom }) {
   const tasks = useAppStore(s => s.tasks);
   const sequences = useAppStore(s => s.sequences);
   const calendar = useAppStore(s => s.calendar);
-  const project = useAppStore(s => s.project);
+  const project = useReportProject();
 
   const viewRows = useAppStore(s => s.viewRows);
   const selectedIds = useAppStore(s => s.selectedTaskIds);
