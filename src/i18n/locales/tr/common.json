@@ -107,7 +107,11 @@
     "recoveryHoldBlocked": "Çökme kurtarma ertelenemedi. Mevcut kurtarma kopyaları korunuyor. Yeni çalışmanızı kendiniz kaydedin ve kurtarma kopyalarını yeniden görmek için bu sayfayı yeniden yükleyin.",
     "recoverySessionPaused": "Bu sekme kendi kurtarma oturumunu başlatamadığı için çökme kurtarma duraklatıldı. Mevcut kurtarma kopyaları korunuyor. Çalışmanızı kendiniz kaydedin. Yapı modeli içeren bir IFC için “Farklı kaydet” kullanın.",
     "recoveryReadFailed": "Kurtarılan dosya okunamadı",
+    "recoverySavedAfter": "{{file}} son kurtarma noktasından sonra kaydedildi. Kurtarma bu eski durumu sunmaz; çalışmaya devam etmek için dosyayı açın.",
     "recoveryRestoreFailed": "Geri yükleme başarısız",
+    "recoveryReaderUnavailable": "Kurtarma başlatılamadı; önceki kopyalar bir sonraki başlatmaya kadar saklanır",
+    "recoveryReaderUnavailableWeb": "Kurtarma başlatılamadı. Önceki kopyalar saklanır: bunları yeniden görmek için bu sekmeyi yeniden yükleyin. Yeni bir sekme bunları bulamaz.",
+    "dialogLoadFailed": "Bu pencere yüklenemedi. Bağlantıyı kontrol edin veya sayfayı yeniden yükleyin.",
     "hostSettingsUnavailable": "Sitenin ayarları yüklenmedi. Bu oturumda ayarlarda yaptığınız değişiklikler kaydedilmez.",
     "hostThemeUntilRestart": "Bu tema, planlayıcıyı yeniden başlatana kadar geçerli. Bundan sonra planlayıcı yine SuperCloud temasını izler.",
     "settingsLoadedLate": "Ayarlarınız yüklendi ve uygulandı.",
@@ -434,6 +438,8 @@
     "exportReplaceTargetGone": "Dışa aktarılmadı. Dosya taşındı, silindi veya artık okunamıyor. Yeniden dışa aktarın.",
     "exportReplaceNotRecorded": "Dışa aktarılmadı. Dosya şu anda güvenli biçimde değiştirilemez, çünkü çökme kurtarma güncellenemiyor. Dosya değişmedi. Yeni bir ada dışa aktarın.",
     "exportReplaceFailed": "Dışa aktarılmadı. Dosya değiştirilemedi. Yeniden dışa aktarmayı deneyin veya yeni bir ada dışa aktarın.",
+    "exportWriterUnavailable": "Dışa aktarılmadı. Dışa aktarma bileşeni yüklenemedi. Bağlantıyı kontrol edin veya sayfayı yeniden yükleyin.",
+    "exportFailed": "Dışa aktarılmadı",
     "exportReplaceTargetTaken": "Dışa aktarılmadı. Dışa aktarma sırasında başka bir program {{target}} konumuna yeni bir dosya yazdı. Şimdi üç dosya var: {{target}} konumundaki yeni dosya, {{temp}} içindeki dışa aktarma ve {{previous}} içindeki önceki sürüm.",
     "exportReplacePreviousStranded": "Dışa aktarılmadı ve dosyanın önceki sürümü yerine geri konulamadı. Şimdi {{previous}} içinde.",
     "ifcForeignPlaceUnknown": "Uygulama dosyanın doğru kaydedilip kaydedilmediğini bilmiyor: kayıt sırasında klasörde bir şey değişti. Değişiklikleriniz hâlâ uygulamada. Dosyanın doğru olup olmadığını kontrol edin veya yeni bir adla tekrar kaydedin.",
@@ -465,7 +471,9 @@
     "ifcRepairedTaskGlobalId": "‘{{task}}’ görevi yeni bir GlobalId aldı: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "‘{{task}}’ görevi artık yalnızca ‘{{parent}}’ altında.",
     "ifcMissingReference": "IFC başvurusu eksik: {{reference}}.",
-    "externalOpenSourceUnread": "Açılan dosya {{file}} okunamadı. Bu kaynaktaki çapalar yenilenmedi."
+    "externalOpenSourceUnread": "Açılan dosya {{file}} okunamadı. Bu kaynaktaki çapalar yenilenmedi.",
+    "importedTextFields": "Metin alanı olarak aktarıldı — {{names}}",
+    "mspdiTextLimit": "MS Project XML: {{limit}} özel metin alanı sığar. Bu alanlar atlandı — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Görevler arasında döngüsel ilişki: {{path}}",
@@ -739,7 +747,7 @@
       "dissolveSummaryMode": "dağıt, özet görev, faz, alt görevler, zincir, ilişkiler",
       "formatNotices": "açıklama, bildirim, içe aktar, aç, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "kaydet, sor, yapı modeli, IFC, bağlantı",
-      "aiMode": "AI, MCP, asistan, Claude, köprü, bağlantı",
+      "aiMode": "AI, MCP, asistan, Claude, Cursor, Windsurf, Codex, GitHub Copilot, köprü, bağlantı",
       "aiAutostart": "AI, MCP, köprü, başlatma, otomatik",
       "debugTerminal": "hata ayıklama, log, terminal, console, sorun",
       "classicViewControls": "sütunlar, filtre, grupla, sırala, Görünüm, eski",
@@ -770,17 +778,26 @@
     "regenerate": "Yeni token",
     "regenerateConfirm": "Yeni bir token oluşturmak mevcut tüm bağlantıları kesecek. Devam edilsin mi?",
     "connect": "Bağlan",
-    "connectHint": "Bağlantı bilgilerini gösterir: uç nokta, token, yapılandırma parçası ve bağlantı istemi.",
+    "connectHint": "Bağlantıyı asistanınızın kurması için istemi kopyalayın.",
     "connectionDetailsTitle": "Bağlantı bilgileri",
+    "mcpManual": "Kendiniz kurun veya HTTP ile bağlanın",
+    "mcpClient": "MCP istemcisi",
+    "mcpInstallHint": "İstemi yerel asistanınızla yeni bir sohbete yapıştırın. Asistan bağlantıyı kurar ve test eder. Erişim izni vermeniz veya programınızı yeniden başlatmanız gerekebilir.",
+    "mcpLocalHint": "MCP zip dosyasını açın. Tam yolları çevreleyen tırnak işaretleri olmadan girin. Aşağıdaki örnek yazdıkça güncellenir. Diğer sunucularınızı koruyun.",
+    "mcpNode": "Node.js 22 veya üstü (node veya node.exe)",
+    "mcpBundle": "server alt klasörünü içeren açılmış klasör",
+    "mcpRoot": "Planlamalar için çalışma klasörü",
+    "mcpExtensionHint": "Kendiniz kurmak mı istiyorsunuz? Sürümün .mcpb dosyasını Claude Desktop’ta açın ve “Planlamalar için çalışma klasörü” altında planlama klasörünüzü seçin.",
+    "mcpProfile": "VS Code · kullanıcı profilinizin mcp.json dosyası",
     "endpoint": "Uç nokta",
     "endpointHint": "Aktarım: akışlı HTTP",
     "auth": "Kimlik doğrulama",
     "authHint": "Her istekle gönderilen HTTP başlığı",
     "configSnippet": "Yapılandırma parçası",
-    "configSnippetHint": "Bunu istemcinizin MCP yapılandırmasına yapıştırın.",
+    "configSnippetHint": "mcpServers ve HTTP üstbilgileri olan istemciler için. Kopyalanan parça token’inizi içerir.",
     "tokenWarning": "Bu belirteç açık plana erişim sağlar; başkalarıyla paylaşmayın.",
     "connectPrompt": "Bağlantı istemi",
-    "connectPromptHint": "Bunu MCP-istemcinize yapıştırın; istemci kendisi bağlanır.",
+    "connectPromptHint": "Bu istem token’inizi içerir. Yalnızca güvenilir yerel bir istemcide kullanın.",
     "connectPromptText": "Bilgisayarımda çalışan bir MCP sunucusuna bağlan: ad {{name}}, aktarım akışlı HTTP, URL {{url}}, Authorization: Bearer {{token}} başlığıyla. Bunu MCP yapılandırmana ekle (örneğin mcpServers bloğu olarak) ve bağlan. Ardından kontrol için araç listesini iste: {{prefix}} ön ekine sahip yaklaşık {{count}} araç görmelisin. Bu sunucuyla neler yapabileceğini kısaca özetle. Herhangi bir şeyi değiştirmeden önce planner_get_planning_guide aracıyla planlama kılavuzunu oku.",
     "statusDot": "MCP-köprüsü: {{status}}"
   },
@@ -792,7 +809,7 @@
     "readOnlyHint": "Bu açıkken tüm değiştiren araçlar reddedilir.",
     "autoBackupOn": "Otomatik yedekleme: açık",
     "autoBackupOff": "Otomatik yedekleme: kapalı",
-    "autoBackupHint": "Her belge için ilk MCP değişikliğinden önce otomatik olarak bir IFC yedeği oluşturur.",
+    "autoBackupHint": "İlk MCP değişikliğinden önce her belge için otomatik olarak IFC veya IFCX yedeği oluşturur.",
     "backupNow": "Şimdi yedekle",
     "openFolder": "Yedekleme klasörünü aç",
     "backupOk": "Yedekleme oluşturuldu: {{name}}",
@@ -1665,6 +1682,7 @@
     "title": "Uzantı kurulsun mu?",
     "author": "Yazar",
     "repository": "Depo",
+    "replacesVersion": "v{{from}} sürümünü v{{to}} sürümüne günceller.",
     "originHeading": "Kaynak",
     "sourceCatalog": "Çevrimiçi uzantı kataloğundan",
     "sourceZip": "Bu bilgisayardaki bir ZIP dosyasından",
@@ -1679,6 +1697,7 @@
     "declaredHeading": "Bu uzantının kullandığını belirttikleri",
     "declaredNote": "Bu, yazarın beyanıdır, bir kısıtlama değil — kod yine de fazlasını yapabilir.",
     "declaredNone": "Hiçbir şey belirtilmemiş.",
+    "addedPermissions": "Bu sürümde yeni: {{permissions}}",
     "permImportSource": "importSource — içe aktarılan her dosyanın eksiksiz özgün kaynak baytları (örneğin ham bir Primavera dosyası), projeye hiç ulaşmayan alanlar dahil.",
     "permHelp": "help — Yardım makaleleri ekleyebilir, birlikte gelen projeleri yeni belge olarak açabilir ve uygulamanın bölümlerini gösteren bir rehber görüntüleyebilir.",
     "cancel": "Kurma",
@@ -1780,7 +1799,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Planlanan başlangıç ek alt sınır olarak",
-      "help": "Planlanan başlangıç, hem başlangıç hem de bitiş ağın izin verdiğinden bir takvim gününden fazla sonraya düştüğünde alt sınır sayılır. Planlanan bitişi planlanan başlangıcından önce olan bir bitiş kilometre taşında, daha sonraki bir planlanan başlangıç yeterlidir. Bu kural, ‘Planlanan başlangıç, devam eden bir görev için alt sınır değildir’ açıksa devam eden bir görev için geçerli değildir; ardıllarına göre yerleştirilen, henüz başlamamış bir ALAP görevi için de geçerli değildir. XER kökeni gerektirmez."
+      "help": "Henüz başlamamış “mümkün olduğunca erken” görevlerde “Dosyadaki planlanmış başlangıcı koru” seçeneği bu tarihin geçerli olup olmadığını belirler. Diğer görevlerde planlanmış başlangıç, hem başlangıç hem de bitiş hesaplanan tarihlerden bir takvim gününden fazla sonraya düşerse alt sınır sayılır. Ters tarihli bitiş kilometre taşları için daha sonraki bir başlangıç yeterlidir. Devam eden görevler ve “mümkün olduğunca geç” görevler için ayrı kurallar geçerlidir."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Bitiş kilometre taşı sınır penceresi olarak",
@@ -1954,7 +1973,9 @@
       "days_one": "{{count}} iş günü",
       "days_other": "{{count}} iş günü",
       "tfAuto": "Otomatik"
-    }
+    },
+    "keepPlannedStart": "Dosyadaki planlanmış başlangıcı koru",
+    "keepPlannedStartHint": "Varsayılan olarak, henüz başlamamış “mümkün olduğunca erken” görevler daha erken başlayabilir. Bunu işaretleyin: bu görevlerin planlanmış başlangıcı en erken izin verilen tarih olarak kullanılır."
   },
   "dialogHelp": {
     "button": "Bu konuyla ilgili yardım",
@@ -2034,7 +2055,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "Uygulama yapısıyla birlikte görevleri; ayrıca ilişkileri, kısıtlamaları, takvimleri, kaynakları, atamaları, ilerlemeyi, durum tarihini ve temel plan 0’ı aktardı.",
-        "limited": "Notlar, etkinlik kodları ve özel alanlar aktarılmaz. Proje, Open Planner Studio profiliyle hesaplanır, Microsoft Project gibi değil.",
+        "limited": "Uygulama özel metin alanlarını okur. Diğer özel alanlar, etkinlik kodları ve notlar aktarılmaz. Proje, Open Planner Studio hesaplama profili ile çalışır.",
         "save": "Kaydet yeni bir IFC dosyası yazar: XML dosyanız değişmez. Geri yazmak için Dışa aktar › MS Project XML seçeneğini kullanın."
       },
       "p6xml": {
@@ -2045,7 +2066,7 @@
       },
       "csv": {
         "name": "CSV dosyası",
-        "kept": "Uygulama her satırdan bir görev okudu: ad, WBS kodu, süre, tarihler, öncüller ve ilerleme.",
+        "kept": "Uygulama her satırdan bir görev okudu: ad, WBS kodu, süre, tarihler, öncüller, ilerleme ve seçilen metin alanları.",
         "limited": "Bir CSV dosyasında kaynaklar, takvimler, kısıtlamalar, son tarihler veya temel planlar bulunmaz. Proje CSV Import adını alır.",
         "save": "Kaydet yeni bir IFC dosyası yazar: CSV dosyanız değişmez. Geri yazmak için Dışa aktar › CSV (noktalı virgülle ayrılmış) seçeneğini kullanın."
       }
@@ -2165,11 +2186,13 @@
       "unsupportedVersion": "Bu IFCX dosyası, bu uygulamanın desteklemediği bir IFCX sürümüne sahip; bu yüzden açılmıyor.",
       "invalid": "IFCX dosyası geçersiz veri içeriyor ve açılamıyor.",
       "notIfcx": "Bu dosya bir IFCX dosyası değil.",
+      "step": "Bu, .ifcx uzantılı bir IFC dosyası. Uzantıyı .ifc olarak değiştirin ve dosyayı yeniden açın.",
       "noPlanning": "Bu IFCX dosyası desteklenen planlama verisi veya yerel yapı öğeleri içermiyor."
     },
     "writeRefused": "IFCX dosyası yazılmadı. Bu planlama, uygulamanın henüz IFCX'te saklamadığı veriler içeriyor veya yazmadan sonraki kontrol bir fark buldu. Planlamayı Dışa aktar → IFC ile saklayın.",
     "nameMismatch": "Bu ad planlamanın dosya biçimiyle eşleşmiyor. IFC için .ifc, IFCX için .ifcx ile biten bir ad seçin. Bu dosyaya hiçbir şey yazılmadı.",
     "nameMismatchWritten": "{{file}} artık planlamayı IFC olarak içeriyor. Adı .ifcx ile biten bir dosya IFCX olarak açılır: dosyayı yeniden açmak için adını .ifc ile bitecek şekilde değiştirin.",
+    "downloadCopy": "Kopya “{{file}}” adıyla indirildi. Bu sekme “{{original}}” ile bağlı kalır. Yazma erişiminiz olduğunda o dosyayı güncellemek için Ctrl+S kullanın.",
     "saveAs": {
       "title": "IFCX olarak kaydet",
       "planOnlyBody": "IFCX dosyası yalnızca planlamayı içerir; yapı modelini ve diğer programaların verilerini içermez. Açık IFC dosyası değişmez. Kaydettikten sonra IFCX dosyasıyla çalışmaya devam edersiniz.",
@@ -2184,6 +2207,7 @@
     "model": {
       "opened": "{{file}} için yeni planlama. Model değişmez.",
       "unchecked": "{{file}} modeli eksik veya değiştirilmiş. Yapı elemanı bağlantıları denetlenmedi.",
+      "checked": "{{file}} modeli yeniden kullanılabilir. Yapı elemanı bağlantıları yeniden kontrol edildi.",
       "saveAsIfc": "Model başvurularını korumak için bu planlamayı IFCX olarak kaydedin.",
       "ifcExportLoss": "Model başvurusu ve yapı elemanı bağlantıları yalnızca IFCX planlamasında kalır. IFC dışa aktarımı bunları içermez."
     },
@@ -2192,6 +2216,7 @@
       "origin": "Dosya başlığında belirtilen köken: {{origin}}.",
       "leftBehind": "Yalnızca {{file}} dosyasında: {{items}}.",
       "workplans": "Kaynak dosyadaki diğer iş planları ({{total}}): {{paths}}.",
+      "schedules": "Kaynak dosyadaki diğer planlamalar ({{total}}) şu yollarda: {{paths}}.",
       "manual": "Tarihi değiştiği için şimdi elle planlanmış görevler: {{total}}.",
       "noTasks": "Desteklenen planlama verisi bulunamadı."
     }
@@ -2227,6 +2252,66 @@
     "useAppDefault": "Uygulamanın varsayılanını kullanın",
     "makeAppDefault": "Uygulamanın varsayılanı olarak ayarlayın",
     "projectHint": "Kurumsal kimlik bu projeye aittir ve dosyayla birlikte taşınır. Buradaki bir değişiklik yalnızca bu projeyi etkiler.",
-    "wizardHint": "Ayarlar → Kurumsal kimlik bölümündeki varsayılana göre doldurulur. Yeni proje kendi kopyasını alır."
+    "wizardHint": "Ayarlar → Kurumsal kimlik bölümündeki varsayılana göre doldurulur. Yeni proje kendi kopyasını alır.",
+    "copyFrom": "Kurumsal kimliği kopyala…",
+    "copyFromHint": "Kurumsal kimliğini önizlemek için bir IFC veya IFCX dosyası seçin.",
+    "replace": "Kurumsal kimliği değiştir",
+    "replaceHint": "Bu, bu projenin şirketini, logosunu ve iletişim bilgilerini değiştirir.",
+    "reading": "Kurumsal kimlik okunuyor…",
+    "noStyle": "Bu projede kurumsal kimlik yok.",
+    "unreadableStyle": "Kurumsal kimlik okunamadı. Geçerli bir IFC veya IFCX projesi seçin.",
+    "noLogo": "Logo yok",
+    "noContact": "İletişim bilgisi yok",
+    "sameStyle": "Bu proje bu kurumsal kimliği zaten kullanıyor."
+  },
+  "csvColumns": {
+    "title": "CSV aç",
+    "hint": "Hangi ek sütunları metin alanı olarak tutmak istersiniz?",
+    "column": "Sütun",
+    "sample": "Dosyadan örnek",
+    "all": "Tüm metin sütunlarını seç",
+    "open": "Aç",
+    "selection": "{{total}} sütundan {{selected}} seçili"
+  },
+  "weekly": {
+    "title": "Haftalık listeden planlamayı güncelle",
+    "intro": "Bir CSV veya Excel dosyasını (.xlsx) bu projeyle karşılaştırın. Hangi görevlerin, tarihlerin ve metinlerin uygulanacağını kendiniz seçin.",
+    "key": "Listedeki anahtar",
+    "target": "Eşleştirilecek",
+    "choose": "Bir sütun seçin",
+    "hint": "Proje numarası gibi benzersiz ve sabit bir anahtar seçin. Boş hücreler hiçbir şeyi silmez. Yeni bir görev için ad, başlangıç ve bitiş gerekir.",
+    "field": "Yeni metin alanı “{{name}}”",
+    "skip": "Atla",
+    "mapping": "Sütunları eşleştir",
+    "conflict": "Her hedef alanı yalnızca bir kez kullanın.",
+    "compare": "Karşılaştır",
+    "order": "Tarih sırası",
+    "strict": "Yalnızca net tarihler",
+    "dmy": "Gün, ay, yıl",
+    "mdy": "Ay, gün, yıl",
+    "unreadable": "Bunun, benzersiz sütun başlıkları ve altında veriler olan okunabilir bir CSV veya .xlsx dosyası olup olmadığını kontrol edin. Sınır 16 MB ve 50.000 satır.",
+    "added": "Yeni görevler",
+    "absent": "Bu hafta eksik · yerinde kalır",
+    "dates": "Kaydırılan tarihler",
+    "text": "Değişen metin",
+    "blocked": "Atlandı",
+    "missing": "Anahtar eksik",
+    "duplicate": "Listede veya projede yinelenen anahtar",
+    "invalid": "Geçersiz veya belirsiz tarih. Gerekirse tarih sırasını seçin.",
+    "incomplete": "Ad, başlangıç veya bitiş eksik",
+    "protected": "Tarihler ilerleme veya görev türü nedeniyle yerinde kalır.",
+    "range": "Tarih sırasını, çalışma saatlerini ve süreyi kontrol edin.",
+    "weeks": "{{shift}} hf",
+    "noChanges": "Uygulanacak değişiklik yok.",
+    "manual": "Yeni ve kaydırılan görevler elle planlanır. Planlama, uygulama tarafından yeniden hesaplanır. Bu nedenle ilişkili görevler ve çalışma saatleri değişebilir. İlişkiler yerinde kalır.",
+    "wbsManual": "Yeni görevlerde anahtarları korumak için otomatik WBS numaralandırması kapatılır.",
+    "selected": "{{total}} içinden {{selected}} seçildi",
+    "backup": "Tam yedeği kaydet",
+    "failed": "Yedek kaydedilmedi. Planlama güncellenmedi.",
+    "received": "“{{name}}” dosyasını aldığımı onaylıyorum.",
+    "saved": "Yedek “{{name}}” olarak kaydedildi.",
+    "stale": "Planlama değişti. Değişiklikleri uygulamadan önce yeniden karşılaştırın.",
+    "more": "Sonraki 100’ü göster",
+    "longKey": "WBS kodu {{limit}} karakterden uzun"
   }
 }

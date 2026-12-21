@@ -431,6 +431,7 @@
     "helpTutorialsInstall": "チュートリアルをインストール",
     "helpDraft": "下書き",
     "helpCopyPrompt": "プロンプトをコピー",
+    "helpPromptCopied": "コピーしました。プロンプトを AI アシスタントに貼り付けてください。",
     "helpPromptCopyFailed": "コピーできませんでした。下のテキストを選択して、ご自身でコピーしてください。"
   },
   "export": {
@@ -492,6 +493,14 @@
     "installing": "インストール中...",
     "installedBadge": "インストール済み",
     "installError": "インストールに失敗しました。",
+    "update": "更新",
+    "updating": "更新中...",
+    "updateAvailable": "バージョン {{version}} が利用可能です",
+    "updateNeedsApp": "バージョン {{version}} には Open Planner Studio {{minVersion}} 以降が必要です",
+    "updateNeedsApi": "バージョン {{version}} はこのバージョンの Open Planner Studio では動作しません",
+    "updateError": "更新に失敗しました。インストール済みのバージョンが引き続き使用されます。",
+    "installedVersion": "インストール済み: v{{version}}",
+    "updatesAvailable_other": "{{count}} 件の更新が利用可能",
     "quarantined": "隔離",
     "quarantineReason": "理由: {{reason}}",
     "quarantineRemove": "ストレージから削除",
@@ -501,7 +510,7 @@
     "minAppVersionRequired": "Open Planner Studio ≥ {{minVersion}} が必要です（現在のバージョン: {{appVersion}}）",
     "missingPermission": "拡張機能「{{extensionId}}」に必要な権限がありません: {{permission}}",
     "import": "インポート",
-    "importSubtitle": "インストール済みの拡張機能でプロジェクトデータをインポート。",
+    "importSubtitle": "ファイルから開いているスケジュールを更新するか、拡張機能を使ってデータをインポートしてください。",
     "importEmpty": "インポート用拡張機能がありません。拡張機能から追加してください。"
   },
   "wizard": {

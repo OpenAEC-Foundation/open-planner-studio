@@ -122,7 +122,11 @@
     "recoveryHoldBlocked": "Il rinvio del recupero non è riuscito. Le copie di recupero esistenti restano. Salva tu il nuovo lavoro e ricarica questa pagina per rivedere le copie di recupero.",
     "recoverySessionPaused": "Il recupero in caso di arresto anomalo è sospeso perché questa scheda non ha potuto avviare una propria sessione di recupero. Le copie di recupero esistenti restano conservate. Salva il tuo lavoro manualmente. Usa Salva come per un IFC con modello edilizio.",
     "recoveryReadFailed": "Impossibile leggere il file ripristinato",
+    "recoverySavedAfter": "{{file}} è stato salvato dopo l'ultimo punto di ripristino. Il ripristino non propone quella versione precedente; apri il file per continuare a lavorare.",
     "recoveryRestoreFailed": "Ripristino non riuscito",
+    "recoveryReaderUnavailable": "Impossibile avviare il ripristino; le copie precedenti restano conservate per il prossimo avvio",
+    "recoveryReaderUnavailableWeb": "Impossibile avviare il ripristino. Le copie precedenti restano conservate: ricarica questa scheda per vederle di nuovo. Una nuova scheda non le trova.",
+    "dialogLoadFailed": "Questa finestra non si è caricata. Controlla la connessione o ricarica la pagina.",
     "hostSettingsUnavailable": "Le impostazioni del sito non sono state caricate. Le impostazioni che modifichi in questa sessione non verranno salvate.",
     "hostThemeUntilRestart": "Questo tema vale finché non riavvii il pianificatore. Dopodiché il pianificatore segue di nuovo il tema di SuperCloud.",
     "settingsLoadedLate": "Le tue impostazioni sono state caricate e applicate.",
@@ -550,6 +554,8 @@
     "exportReplaceTargetGone": "Non esportato. Il file è stato spostato o eliminato, oppure non è più leggibile. Esporta di nuovo.",
     "exportReplaceNotRecorded": "Non esportato. Il file non può essere sostituito in modo sicuro al momento, perché il recupero in caso di arresto anomalo non può essere aggiornato. Il file non è cambiato. Esporta con un nuovo nome.",
     "exportReplaceFailed": "Non esportato. Il file non ha potuto essere sostituito. Riprova a esportare, oppure esporta con un nuovo nome.",
+    "exportWriterUnavailable": "Non esportato. Il componente di esportazione non si è caricato. Controlla la connessione o ricarica la pagina.",
+    "exportFailed": "Non esportato",
     "exportReplaceTargetTaken": "Non esportato. Durante l'esportazione un altro programma ha messo un nuovo file su {{target}}. Ora ci sono tre file: quel nuovo file su {{target}}, l'esportazione in {{temp}} e la versione precedente in {{previous}}.",
     "exportReplacePreviousStranded": "Non esportato, e la versione precedente del file non ha potuto essere rimessa al suo posto. Ora si trova in {{previous}}.",
     "ifcForeignPlaceUnknown": "L'app non sa se il file è stato salvato correttamente: durante il salvataggio nella cartella è cambiato qualcosa. Le tue modifiche sono ancora nell'app. Controlla se il file è corretto, oppure salva di nuovo con un nuovo nome.",
@@ -586,7 +592,9 @@
     "ifcRepairedTaskGlobalId": "L'attività ‘{{task}}’ ha ricevuto un nuovo GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "L'attività ‘{{task}}’ ora appartiene solo a ‘{{parent}}’.",
     "ifcMissingReference": "Riferimento IFC mancante: {{reference}}.",
-    "externalOpenSourceUnread": "Impossibile leggere il file aperto {{file}}. Gli ancoraggi di questa fonte non sono stati aggiornati."
+    "externalOpenSourceUnread": "Impossibile leggere il file aperto {{file}}. Gli ancoraggi di questa fonte non sono stati aggiornati.",
+    "importedTextFields": "Importato come campi di testo — {{names}}",
+    "mspdiTextLimit": "In MS Project XML c'è spazio per {{limit}} campi di testo personalizzati. Questi campi sono stati omessi — {{names}}"
   },
   "scheduleErrors": {
     "cycle": "Dipendenza circolare tra attività: {{path}}",
@@ -861,7 +869,7 @@
       "dissolveSummaryMode": "dissolvere, attività di riepilogo, fase, sottoattività, catena, relazioni",
       "formatNotices": "spiegazione, avviso, importare, aprire, XER, MPP, P6, MS Project, CSV",
       "foreignChangesQuestion": "salva, chiedi, modello edilizio, IFC, collegamento",
-      "aiMode": "AI, MCP, assistente, Claude, bridge, collegamento",
+      "aiMode": "AI, MCP, assistente, Claude, Cursor, Windsurf, Codex, GitHub Copilot, bridge, collegamento",
       "aiAutostart": "AI, MCP, bridge, avvio, automatico",
       "debugTerminal": "debug, log, terminale, console, problema",
       "classicViewControls": "colonne, filtro, raggruppa, ordina, Vista, legacy",
@@ -892,17 +900,26 @@
     "regenerate": "Nuovo token",
     "regenerateConfirm": "Generare un nuovo token interrompe tutte le connessioni esistenti. Continuare?",
     "connect": "Connetti",
-    "connectHint": "Mostra i dettagli di connessione: endpoint, token, frammento di configurazione e prompt di connessione.",
+    "connectHint": "Copia il prompt per far configurare il collegamento al tuo assistente.",
     "connectionDetailsTitle": "Dettagli di connessione",
+    "mcpManual": "Imposta manualmente o collega tramite HTTP",
+    "mcpClient": "Client MCP",
+    "mcpInstallHint": "Incolla il prompt in una nuova chat con il tuo assistente locale. Lo configura e lo verifica. A volte devi ancora dare l'autorizzazione o riavviare il programma.",
+    "mcpLocalHint": "Estrai il file ZIP MCP. Inserisci i percorsi completi senza virgolette aggiuntive. L'esempio qui sotto si aggiorna mentre scrivi. Conserva gli altri server.",
+    "mcpNode": "Node.js 22 o versione successiva (node o node.exe)",
+    "mcpBundle": "Cartella estratta che contiene la sottocartella server",
+    "mcpRoot": "Cartella di lavoro per le pianificazioni",
+    "mcpExtensionHint": "Vuoi configurarlo da solo? Apri il file .mcpb della release in Claude Desktop e scegli la cartella delle pianificazioni in «Cartella di lavoro per le pianificazioni».",
+    "mcpProfile": "VS Code · mcp.json del tuo profilo utente",
     "endpoint": "Endpoint",
     "endpointHint": "Trasporto: HTTP in streaming",
     "auth": "Autenticazione",
     "authHint": "Header HTTP inviato con ogni richiesta",
     "configSnippet": "Frammento di configurazione",
-    "configSnippetHint": "Incolla questo nella configurazione MCP del tuo client.",
+    "configSnippetHint": "Per client con mcpServers e intestazioni HTTP. Il frammento copiato contiene il tuo token.",
     "tokenWarning": "Questo token dà accesso al piano aperto. Non condividerlo con altri.",
     "connectPrompt": "Prompt di connessione",
-    "connectPromptHint": "Incolla questo nel tuo client MCP: si collega da solo.",
+    "connectPromptHint": "Questo prompt contiene il tuo token. Usalo solo in un client locale di cui ti fidi.",
     "connectPromptText": "Connettiti a un server MCP in esecuzione sul mio computer: nome {{name}}, trasporto HTTP in streaming, URL {{url}}, con l'header Authorization: Bearer {{token}}. Aggiungilo alla tua configurazione MCP (per esempio come blocco mcpServers) e collegati. Poi chiedi l'elenco degli strumenti come verifica: dovresti vedere circa {{count}} strumenti con il prefisso {{prefix}}. Riassumi brevemente cosa puoi fare con questo server. Prima di modificare qualcosa, leggi la guida alla pianificazione con lo strumento planner_get_planning_guide.",
     "statusDot": "Bridge MCP: {{status}}"
   },
@@ -914,7 +931,7 @@
     "readOnlyHint": "Tutti gli strumenti di modifica vengono rifiutati finché questa opzione è attiva.",
     "autoBackupOn": "Backup automatico: attivo",
     "autoBackupOff": "Backup automatico: disattivo",
-    "autoBackupHint": "Crea automaticamente un backup IFC prima della prima modifica MCP per ogni documento.",
+    "autoBackupHint": "Crea automaticamente un backup in IFC o IFCX prima della prima modifica MCP per ogni documento.",
     "backupNow": "Esegui backup ora",
     "openFolder": "Apri cartella di backup",
     "backupOk": "Backup creato: {{name}}",
@@ -1803,6 +1820,7 @@
     "title": "Installare l'estensione?",
     "author": "Autore",
     "repository": "Repository",
+    "replacesVersion": "Aggiorna v{{from}} a v{{to}}.",
     "originHeading": "Provenienza",
     "sourceCatalog": "Dal catalogo estensioni online",
     "sourceZip": "Da un file ZIP su questo computer",
@@ -1817,6 +1835,7 @@
     "declaredHeading": "Ciò che questa estensione dichiara di usare",
     "declaredNote": "È la dichiarazione dell'autore, non una restrizione: il codice può comunque fare di più.",
     "declaredNone": "Nulla di dichiarato.",
+    "addedPermissions": "Novità di questa versione: {{permissions}}",
     "permImportSource": "importSource — i byte di origine completi di ogni file importato (ad esempio un file Primavera grezzo), compresi i campi che non arrivano mai nel progetto.",
     "permHelp": "help — può aggiungere articoli della Guida, aprire progetti inclusi come nuovo documento e mostrare una guida che indica parti dell’app.",
     "cancel": "Non installare",
@@ -1918,7 +1937,7 @@
     },
     "p6UseTaskPlannedStartFloor": {
       "label": "Inizio pianificato come limite inferiore aggiuntivo",
-      "help": "L'inizio pianificato vale come limite inferiore quando inizio e fine cadono entrambi più di un giorno di calendario dopo quanto consente la rete. Per un cardine di fine con fine pianificata prima dell'inizio pianificato basta un inizio pianificato più tardi. Non vale per un'attività in corso, se «L'inizio pianificato non è un limite minimo per un'attività in corso» è attivo, né per un'attività ALAP non iniziata posizionata dai suoi successori. Non richiede provenienza XER."
+      "help": "Per le attività non ancora iniziate con «il più presto possibile», l'opzione «Mantieni l'inizio pianificato dal file» determina se questa data conta. Per le altre attività l'inizio pianificato vale come limite inferiore quando inizio e fine cadono entrambi più di un giorno di calendario dopo le date calcolate. Per i cardini di fine con date invertite basta un inizio successivo. Per le attività in corso e per le attività «il più tardi possibile» valgono regole separate."
     },
     "p6FinishMilestoneBoundaryWindow": {
       "label": "Cardine finale come finestra di limite",
@@ -2094,7 +2113,9 @@
       "days_many": "{{count}} giorni lavorativi",
       "days_other": "{{count}} giorni lavorativi",
       "tfAuto": "Automatico"
-    }
+    },
+    "keepPlannedStart": "Mantieni l'inizio pianificato dal file",
+    "keepPlannedStartHint": "Per impostazione predefinita, le attività non ancora iniziate con «il più presto possibile» possono anticipare. Seleziona questa opzione per usare il loro inizio pianificato come data minima consentita."
   },
   "dialogHelp": {
     "button": "Guida su questo argomento",
@@ -2174,7 +2195,7 @@
       "mspdi": {
         "name": "MS Project XML",
         "kept": "L'app ha importato le attività con la loro struttura, più relazioni, vincoli, calendari, risorse, assegnazioni, avanzamento, la data di stato e la baseline 0.",
-        "limited": "Le note, i codici attività e i campi personalizzati non vengono inclusi. Il progetto calcola con il profilo Open Planner Studio, non come Microsoft Project.",
+        "limited": "L'app legge i campi di testo personalizzati. Altri campi personalizzati, codici attività e note non vengono inclusi. Il progetto calcola con il profilo di calcolo Open Planner Studio.",
         "save": "Salvando viene scritto un nuovo file IFC: il tuo file XML non cambia. Per riscriverlo in XML usa Esporta › MS Project XML."
       },
       "p6xml": {
@@ -2185,7 +2206,7 @@
       },
       "csv": {
         "name": "File CSV",
-        "kept": "L'app ha letto un'attività per riga: nome, codice WBS, durata, date, predecessori e avanzamento.",
+        "kept": "L'app ha letto un'attività per riga: nome, codice WBS, durata, date, predecessori, avanzamento e i campi di testo scelti.",
         "limited": "Un CSV non contiene risorse, calendari, vincoli, scadenze o baseline. Il progetto si chiama CSV Import.",
         "save": "Salvando viene scritto un nuovo file IFC: il tuo CSV non cambia. Per riscriverlo in CSV usa Esporta › CSV (separato da punto e virgola)."
       }
@@ -2315,11 +2336,13 @@
       "unsupportedVersion": "Questo file IFCX ha una versione IFCX che questa app non supporta, quindi non si apre.",
       "invalid": "Il file IFCX contiene dati non validi e non può essere aperto.",
       "notIfcx": "Questo file non è un file IFCX.",
+      "step": "Questo è un file IFC con estensione .ifcx. Cambia l'estensione in .ifc e apri di nuovo il file.",
       "noPlanning": "Questo file IFCX non contiene dati di pianificazione supportati né elementi edilizi locali."
     },
     "writeRefused": "Il file IFCX non è stato scritto. Questa pianificazione contiene dati che l'app non conserva ancora in IFCX, oppure il controllo dopo la scrittura ha trovato una differenza. Conserva la pianificazione con Esporta → IFC.",
     "nameMismatch": "Questo nome non corrisponde al formato della pianificazione. Scegli un nome che termina con .ifc per IFC o con .ifcx per IFCX. In questo file non è stato scritto nulla.",
     "nameMismatchWritten": "{{file}} ora contiene la pianificazione come IFC. Un nome che termina in .ifcx si apre come IFCX: rinomina il file in modo che termini con .ifc per riaprirlo.",
+    "downloadCopy": "Copia scaricata come «{{file}}». Questa scheda resta collegata a «{{original}}». Con Ctrl+S aggiorni quel file non appena hai accesso in scrittura.",
     "saveAs": {
       "title": "Salva come IFCX",
       "planOnlyBody": "Il file IFCX contiene solo la pianificazione, senza il modello dell'edificio e senza i dati di altri programmi. Il file IFC aperto non cambia. Dopo il salvataggio continui a lavorare nel file IFCX.",
@@ -2334,6 +2357,7 @@
     "model": {
       "opened": "Nuova pianificazione per {{file}}. Il modello resta invariato.",
       "unchecked": "Il modello {{file}} manca o è stato modificato. I collegamenti agli elementi non sono verificati.",
+      "checked": "Il modello {{file}} è di nuovo disponibile. I collegamenti agli elementi sono stati ricontrollati.",
       "saveAsIfc": "Salva questa pianificazione come IFCX per mantenere i riferimenti al modello.",
       "ifcExportLoss": "Il riferimento al modello e i collegamenti agli elementi restano solo nella pianificazione IFCX. L'esportazione IFC non li include."
     },
@@ -2342,6 +2366,7 @@
       "origin": "Origine indicata nell'intestazione del file: {{origin}}.",
       "leftBehind": "Solo in {{file}}: {{items}}.",
       "workplans": "Altri piani di lavoro nel file sorgente ({{total}}): {{paths}}.",
+      "schedules": "Altre pianificazioni di lavoro nel file di origine ({{total}}) ai percorsi {{paths}}.",
       "manual": "Attività passate alla pianificazione manuale perché una data è cambiata: {{total}}.",
       "noTasks": "Nessun dato di pianificazione supportato trovato."
     }
@@ -2379,6 +2404,66 @@
     "useAppDefault": "Usa il predefinito dell’app",
     "makeAppDefault": "Imposta come predefinito dell’app",
     "projectHint": "Lo stile aziendale appartiene a questo progetto e viaggia con il file. Una modifica qui riguarda solo questo progetto.",
-    "wizardHint": "Compilato con il predefinito di Impostazioni → Stile aziendale. Il nuovo progetto riceve una copia propria."
+    "wizardHint": "Compilato con il predefinito di Impostazioni → Stile aziendale. Il nuovo progetto riceve una copia propria.",
+    "copyFrom": "Copia identità visiva…",
+    "copyFromHint": "Scegli un file IFC o IFCX per vedere in anteprima la sua identità visiva.",
+    "replace": "Sostituisci identità visiva",
+    "replaceHint": "Questo sostituisce l'azienda, il logo e i dati di contatto di questo progetto.",
+    "reading": "Lettura identità visiva…",
+    "noStyle": "Questo progetto non contiene un'identità visiva.",
+    "unreadableStyle": "Impossibile leggere l'identità visiva. Scegli un progetto IFC o IFCX valido.",
+    "noLogo": "Nessun logo",
+    "noContact": "Nessun dato di contatto",
+    "sameStyle": "Questo progetto usa già questa identità visiva."
+  },
+  "csvColumns": {
+    "title": "Apri CSV",
+    "hint": "Quali colonne extra vuoi conservare come campi di testo?",
+    "column": "Colonna",
+    "sample": "Esempio dal file",
+    "all": "Seleziona tutte le colonne di testo",
+    "open": "Apri",
+    "selection": "{{selected}} di {{total}} selezionate"
+  },
+  "weekly": {
+    "title": "Aggiorna pianificazione da una lista settimanale",
+    "intro": "Confronta un file CSV o Excel (.xlsx) con questo progetto. Scegli tu quali attività, date e testi applicare.",
+    "key": "Chiave nella lista",
+    "target": "Collega a",
+    "choose": "Scegli una colonna",
+    "hint": "Scegli una chiave unica e stabile, come Numero progetto. Le celle vuote non cancellano mai valori. Per una nuova attività servono nome, inizio e fine.",
+    "field": "Nuovo campo di testo «{{name}}»",
+    "skip": "Salta",
+    "mapping": "Collega colonne",
+    "conflict": "Usa ogni campo di destinazione una sola volta.",
+    "compare": "Confronta",
+    "order": "Ordine delle date",
+    "strict": "Solo date non ambigue",
+    "dmy": "Giorno, mese, anno",
+    "mdy": "Mese, giorno, anno",
+    "unreadable": "Controlla che sia un file CSV o .xlsx leggibile, con intestazioni di colonna uniche e dati sotto. Il limite è 16 MB e 50.000 righe.",
+    "added": "Nuove attività",
+    "absent": "Assenti questa settimana · rimangono",
+    "dates": "Date spostate",
+    "text": "Testo modificato",
+    "blocked": "Saltate",
+    "missing": "Chiave mancante",
+    "duplicate": "Chiave duplicata nella lista o nel progetto",
+    "invalid": "Data non valida o ambigua. Se serve, scegli l'ordine delle date.",
+    "incomplete": "Nome, inizio o fine mancante",
+    "protected": "Le date restano invariate per via dell'avanzamento o del tipo di attività.",
+    "range": "Controlla ordine, orari di lavoro e durata.",
+    "weeks": "{{shift}} sett.",
+    "noChanges": "Nessuna modifica da applicare.",
+    "manual": "Le attività nuove e quelle spostate vengono pianificate manualmente. L'app ricalcola la pianificazione. Questo può cambiare le attività collegate e gli orari di lavoro. Le relazioni restano.",
+    "wbsManual": "Con le nuove attività la numerazione WBS automatica si disattiva per conservare le chiavi.",
+    "selected": "Selezionate {{selected}} di {{total}}",
+    "backup": "Salva backup completo",
+    "failed": "Nessun backup salvato. La pianificazione non è stata aggiornata.",
+    "received": "Ho controllato di aver ricevuto «{{name}}».",
+    "saved": "Backup salvato come «{{name}}».",
+    "stale": "La pianificazione è cambiata. Confronta di nuovo prima di applicare le modifiche.",
+    "more": "Mostra altri 100",
+    "longKey": "Codice WBS più lungo di {{limit}} caratteri"
   }
 }

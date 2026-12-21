@@ -437,6 +437,7 @@
     "helpTutorialsInstall": "Nainštalovať návody",
     "helpDraft": "koncept",
     "helpCopyPrompt": "Kopírovať prompt",
+    "helpPromptCopied": "Skopírované. Vložte výzvu do svojho AI asistenta.",
     "helpPromptCopyFailed": "Kopírovanie sa nepodarilo. Vyberte text nižšie a skopírujte ho sami."
   },
   "export": {
@@ -498,6 +499,17 @@
     "installing": "Inštalácia...",
     "installedBadge": "Nainštalované",
     "installError": "Inštalácia zlyhala.",
+    "update": "Aktualizovať",
+    "updating": "Aktualizuje sa...",
+    "updateAvailable": "Verzia {{version}} je k dispozícii",
+    "updateNeedsApp": "Verzia {{version}} vyžaduje Open Planner Studio verzie {{minVersion}} alebo novšej",
+    "updateNeedsApi": "Verzia {{version}} nefunguje s touto verziou Open Planner Studio",
+    "updateError": "Aktualizácia sa nepodarila. Nainštalovaná verzia zostáva v používaní.",
+    "installedVersion": "Nainštalovaná: v{{version}}",
+    "updatesAvailable_one": "{{count}} aktualizácia k dispozícii",
+    "updatesAvailable_few": "{{count}} aktualizácie k dispozícii",
+    "updatesAvailable_many": "{{count}} aktualizácie k dispozícii",
+    "updatesAvailable_other": "{{count}} aktualizácií k dispozícii",
     "quarantined": "Karanténa",
     "quarantineReason": "Dôvod: {{reason}}",
     "quarantineRemove": "Odstrániť z úložiska",
@@ -507,7 +519,7 @@
     "minAppVersionRequired": "Vyžaduje Open Planner Studio ≥ {{minVersion}} (aktuálna verzia: {{appVersion}})",
     "missingPermission": "Rozšírenie „{{extensionId}}“ nemá oprávnenie: {{permission}}",
     "import": "Importovať",
-    "importSubtitle": "Importujte údaje projektu cez nainštalované rozšírenia.",
+    "importSubtitle": "Aktualizujte otvorený plán zo súboru alebo importujte údaje pomocou rozšírenia.",
     "importEmpty": "Nie sú nainštalované žiadne rozšírenia na import. Pridajte ich v sekcii Rozšírenia."
   },
   "wizard": {

@@ -441,6 +441,7 @@
     "helpTutorialsInstall": "تثبيت الدروس التعليمية",
     "helpDraft": "مسودة",
     "helpCopyPrompt": "نسخ الموجّه",
+    "helpPromptCopied": "تم النسخ. الصق الموجّه في مساعد الذكاء الاصطناعي لديك.",
     "helpPromptCopyFailed": "تعذّر النسخ. حدّد النص أدناه وانسخه بنفسك."
   },
   "export": {
@@ -502,6 +503,19 @@
     "installing": "جارٍ التثبيت...",
     "installedBadge": "مثبّتة",
     "installError": "فشل التثبيت.",
+    "update": "تحديث",
+    "updating": "جارٍ التحديث…",
+    "updateAvailable": "الإصدار {{version}} متاح",
+    "updateNeedsApp": "يتطلب الإصدار {{version}} الإصدار {{minVersion}} من Open Planner Studio أو أحدث",
+    "updateNeedsApi": "لا يعمل الإصدار {{version}} مع هذا الإصدار من Open Planner Studio",
+    "updateError": "تعذّر التحديث. يبقى الإصدار المثبّت قيد الاستخدام.",
+    "installedVersion": "مثبَّت: الإصدار v{{version}}",
+    "updatesAvailable_zero": "لا توجد تحديثات متاحة",
+    "updatesAvailable_one": "تحديث واحد متاح",
+    "updatesAvailable_two": "تحديثان متاحان",
+    "updatesAvailable_few": "{{count}} تحديثات متاحة",
+    "updatesAvailable_many": "{{count}} تحديثًا متاحًا",
+    "updatesAvailable_other": "{{count}} تحديث متاح",
     "quarantined": "الحجر",
     "quarantineReason": "السبب: {{reason}}",
     "quarantineRemove": "إزالة من التخزين",
@@ -511,7 +525,7 @@
     "minAppVersionRequired": "يتطلب Open Planner Studio ≥ {{minVersion}} (الإصدار الحالي: {{appVersion}})",
     "missingPermission": "الإضافة \"{{extensionId}}\" تفتقر إلى الإذن: {{permission}}",
     "import": "استيراد",
-    "importSubtitle": "استيراد بيانات المشروع عبر الإضافات المثبّتة.",
+    "importSubtitle": "حدّث الجدول الزمني المفتوح من ملف، أو استورد البيانات عبر إضافة.",
     "importEmpty": "لا توجد إضافات استيراد مثبّتة. أضف واحدة عبر الإضافات."
   },
   "wizard": {

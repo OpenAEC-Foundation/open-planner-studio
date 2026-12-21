@@ -435,6 +435,7 @@
     "helpTutorialsInstall": "Instalare tutoriale",
     "helpDraft": "ciornă",
     "helpCopyPrompt": "Copiere prompt",
+    "helpPromptCopied": "Copiat. Lipiți promptul în asistentul de inteligență artificială.",
     "helpPromptCopyFailed": "Copierea nu a reușit. Selectați textul de mai jos și copiați-l manual."
   },
   "export": {
@@ -496,6 +497,16 @@
     "installing": "Se instalează...",
     "installedBadge": "Instalată",
     "installError": "Instalarea nu a reușit.",
+    "update": "Actualizare",
+    "updating": "Se actualizează…",
+    "updateAvailable": "Versiunea {{version}} este disponibilă",
+    "updateNeedsApp": "Versiunea {{version}} necesită Open Planner Studio {{minVersion}} sau o versiune ulterioară",
+    "updateNeedsApi": "Versiunea {{version}} nu funcționează cu această versiune a Open Planner Studio",
+    "updateError": "Actualizarea nu a reușit. Versiunea instalată rămâne în uz.",
+    "installedVersion": "Instalată: v{{version}}",
+    "updatesAvailable_one": "{{count}} actualizare disponibilă",
+    "updatesAvailable_few": "{{count}} actualizări disponibile",
+    "updatesAvailable_other": "{{count}} de actualizări disponibile",
     "quarantined": "Carantină",
     "quarantineReason": "Motiv: {{reason}}",
     "quarantineRemove": "Ștergere din stocare",
@@ -505,7 +516,7 @@
     "minAppVersionRequired": "Necesită Open Planner Studio ≥ {{minVersion}} (versiunea curentă: {{appVersion}})",
     "missingPermission": "Extensia „{{extensionId}}” nu are permisiunea: {{permission}}",
     "import": "Importare",
-    "importSubtitle": "Importați date de proiect prin extensiile instalate.",
+    "importSubtitle": "Actualizați planificarea deschisă dintr-un fișier sau importați date printr-o extensie.",
     "importEmpty": "Nu este instalată nicio extensie de import. Adăugați una din Extensii."
   },
   "wizard": {
