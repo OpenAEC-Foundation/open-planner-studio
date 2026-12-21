@@ -45,10 +45,10 @@ function slotAt(e: PointerEvent): ZoneAddress | null {
   return band && position ? { band, position } : null;
 }
 
-type Drag = { from: ZoneAddress; to: ZoneAddress | null; startX: number; startY: number };
+type Drag = { from: ZoneAddress; to: ZoneAddress | null; startX: number; startY: number; moved: boolean };
 
 function movedFromPress(e: PointerEvent, drag: Drag) {
-  return Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= 4;
+  return drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= 4;
 }
 
 type DragState = { current: Drag | null; set: (value: Drag | null) => void };
@@ -120,12 +120,15 @@ function ZoneStrip({ controls, band, drag }: {
               const active = e.currentTarget.ownerDocument.activeElement;
               if (active instanceof HTMLInputElement && active.hasAttribute('data-rs-zone-width')) active.blur();
               e.currentTarget.setPointerCapture(e.pointerId);
-              drag.set({ from: here, to: null, startX: e.clientX, startY: e.clientY });
+              drag.set({ from: here, to: null, startX: e.clientX, startY: e.clientY, moved: false });
             }}
             onPointerMove={e => {
               if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const to = movedFromPress(e, drag.current) ? slotAt(e) : null;
-              if (target?.band !== to?.band || target?.position !== to?.position) drag.set({ ...drag.current, to });
+              if (!movedFromPress(e, drag.current)) return;
+              const to = slotAt(e);
+              if (!drag.current.moved || target?.band !== to?.band || target?.position !== to?.position) {
+                drag.set({ ...drag.current, to, moved: true });
+              }
             }}
             onPointerUp={e => {
               if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
