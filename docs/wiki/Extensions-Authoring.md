@@ -430,6 +430,25 @@ For a standalone `.js` file the manifest may be a comment block at the top:
 - **Raw host globals.** `__TAURI_INTERNALS__`, `__TAURI__` and `__OPS__` are shadowed as `undefined` inside
   extension code.
 
+### Updating from the catalog
+
+The app compares the installed `version` with the catalog version, numerically per part (`1.10.0` is
+newer than `1.9.0`, `1.2` equals `1.2.0`). Only a newer catalog version whose `minAppVersion` and
+`apiVersion` fit this app gets an **Update** button; otherwise the card says why. An older or equal
+catalog version is never put over an installed one.
+
+An update takes the same route as an install (download, `sha256`, manifest check, exact identity), and
+the package must be newer than the installed version and fit this app before anything is replaced.
+Consent is asked again only when the new manifest declares permissions the old one did not have, or
+when the catalog entry has no `sha256`. The enabled or disabled state and `api.settings` are kept. If
+the download, the check, saving or the new version's `onLoad` fails, the old version is restored and
+keeps running. Verified official catalog extensions, such as the tutorials, are also updated in the
+background after startup. Raise `version` in both the manifest and the catalog for every release, and
+expect users to approve a new permission again.
+
+A ZIP or JS file over an installed extension also replaces it, but always asks for consent and enables
+it.
+
 ## Limitations
 
 - There is no JavaScript sandbox: extension code runs via `new Function(...)` and has access to `window`,

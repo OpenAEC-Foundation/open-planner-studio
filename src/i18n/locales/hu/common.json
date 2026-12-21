@@ -407,8 +407,8 @@
     "ifcForeignScanAfterOpen": "Az ütemezés már meg volt nyitva, és nyitva marad a módosításaival együtt. Ebbe a fájlba nem lehet menteni. A Mentés másként paranccsal csak az ütemezést mentheti új fájlba.",
     "ifcForeignRereadConflict": "A megnyitás utáni ellenőrzéskor az alkalmazás a fájl egy részét másként olvasta be, mint először. Az Ön módosításai éppen erre a részre vonatkoznak. Ezek megmaradnak úgy, ahogy létrehozta őket, de ebbe a fájlba ezért nem lehet menteni. A „Mentés másként” paranccsal csak az ütemezést mentheti új fájlba.",
     "ifc2x3PlanningOnly": "Az IFC2X3 ütemezésként lett megnyitva. Más program adatai nem kerülnek bele mentéskor.",
-    "ifcUnreadableJson_one": "{{count}} mentett OPS-érték ebben az IFC-fájlban nem olvasható: {{items}}. Az ütemezés nem használja. Mentéskor változatlanul marad a fájlban, amíg Ön magát nem állítja be újra az értéket. A fájl valószínűleg az Open Planner Studio 0.1 verzióból származik, amely a szöveget még nem szabványos STEP-ként írta.",
-    "ifcUnreadableJson_other": "{{count}} mentett OPS-érték ebben az IFC-fájlban nem olvasható: {{items}}. Az ütemezés nem használja őket. Mentéskor változatlanul maradnak a fájlban, amíg Ön ilyen értéket maga újra be nem állít. A fájl valószínűleg az Open Planner Studio 0.1 verzióból származik, amely a szöveget még nem szabványos STEP-ként írta.",
+    "ifcUnreadableJson_one": "{{count}} mentett OPS-érték ebben az IFC-fájlban nem olvasható. Az ütemezés kihagyja: {{items}}. Mentéskor ez az érték a fájlban marad, amíg Ön újra be nem állítja.",
+    "ifcUnreadableJson_other": "{{count}} mentett OPS-érték ebben az IFC-fájlban nem olvasható. Az ütemezés kihagyja: {{items}}. Mentéskor mindegyik érték a fájlban marad, amíg Ön újra be nem állítja.",
     "ifcTextReadings_one": "{{count}} szöveg ebben az IFC-fájlban másként olvasódik, mint az Open Planner Studio 0.1 verzióban. A fájl az OPS 0.1 verzióból származik, és egy másik program is írta, ezért ez a szöveg szabványos STEP-ként olvasódik. Ellenőrizze:",
     "ifcTextReadings_other": "{{count}} szöveg ebben az IFC-fájlban másként olvasódik, mint az Open Planner Studio 0.1 verzióban. A fájl az OPS 0.1 verzióból származik, és egy másik program is írta, ezért ezek a szövegek szabványos STEP-ként olvasódnak. Ellenőrizze őket:",
     "ifcTextReadingLine": "{{record}}, mező {{field}}: szabványos STEP-ként olvasva: „{{standard}}”; az OPS 0.1 ezt olvasta: „{{literal}}”",
@@ -471,6 +471,7 @@
     "ifcRepairedTaskGlobalId": "A(z) „{{task}}” tevékenység új GlobalId-t kapott: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "A(z) „{{task}}” tevékenység mostantól csak a(z) „{{parent}}” alatt áll.",
     "ifcMissingReference": "Hiányzó IFC-hivatkozás: {{reference}}.",
+    "ifcStructureConflict": "Ez a módosítás felülírná az olvashatatlan adatokat ebben: {{property}}. Vonja vissza az egyéni mezőkön vagy a tevékenységkódokon végzett módosítást, majd mentse újra.",
     "externalOpenSourceUnread": "A megnyitott fájl („{{file}}”) nem olvasható be. Ennek a forrásnak a horgonyait nem frissítettük.",
     "importedTextFields": "Szövegmezőként átvéve — {{names}}",
     "mspdiTextLimit": "Az MS Project XML {{limit}} egyéni szövegmezőt tud befogadni. Ezek a mezők kimaradtak — {{names}}"
@@ -482,6 +483,7 @@
     "invalidHourDuration": "Érvénytelen, órában megadott időtartam a(z) „{{task}}” tevékenységnél",
     "hourTaskWithoutWorkHours": "A(z) „{{task}}” óraalapú tevékenység naptárában nincsenek érvényes munkaórák. Ellenőrizze ebben a naptárban a munkanapokat, a kezdést, a véget és a szünetet.",
     "taskWithoutWorkHours": "A(z) „{{task}}” tevékenység naptárának nincs érvényes munkaideje. Ellenőrizze abban a naptárban a munkanapokat, a kezdést, a véget és a szünetet.",
+    "calendarWithoutWorkTime": "A(z) „{{task}}” tevékenység csak akkor számítható ki, ha Ön munkaórákat állít be a(z) „{{calendar}}” naptárban.",
     "noWorkingHours": "A projektnaptárnak nincs érvényes munkaideje. Ellenőrizze abban a naptárban a kezdést, a véget és a szünetet.",
     "invalidStartDate": "Érvénytelen kezdődátum a(z) '{{task}}' tevékenységnél"
   },

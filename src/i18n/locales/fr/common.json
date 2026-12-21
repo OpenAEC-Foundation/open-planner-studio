@@ -519,9 +519,9 @@
     "ifcForeignScanAfterOpen": "Le planning était déjà ouvert et reste ouvert, avec vos modifications. L'enregistrement dans ce fichier n'est pas possible. Utilisez « Enregistrer sous » pour ne conserver que le planning dans un nouveau fichier.",
     "ifcForeignRereadConflict": "Lors de la vérification après l'ouverture, l'application a lu une partie de ce fichier différemment de la première fois. Vos modifications concernent justement cette partie. Elles restent telles que vous les avez faites, mais l'enregistrement dans ce fichier n'est donc pas possible. Avec « Enregistrer sous », vous ne conservez que le planning dans un nouveau fichier.",
     "ifc2x3PlanningOnly": "IFC2X3 a été ouvert comme planning. Les données d’autres programmes ne seront pas incluses lors de l’enregistrement.",
-    "ifcUnreadableJson_one": "{{count}} donnée OPS enregistrée dans ce fichier IFC ne peut pas être lue : {{items}}. Le planning ne l'utilise pas. Lors de l'enregistrement, elle reste inchangée dans le fichier jusqu'à ce que vous la définissiez à nouveau vous-même. Le fichier provient probablement d'Open Planner Studio 0.1, qui n'écrivait pas encore le texte en STEP standard.",
-    "ifcUnreadableJson_many": "{{count}} de données OPS enregistrées dans ce fichier IFC ne peuvent pas être lues : {{items}}. Le planning ne les utilise pas. Lors de l'enregistrement, elles restent inchangées dans le fichier jusqu'à ce que vous définissiez à nouveau une telle donnée vous-même. Le fichier provient probablement d'Open Planner Studio 0.1, qui n'écrivait pas encore le texte en STEP standard.",
-    "ifcUnreadableJson_other": "{{count}} données OPS enregistrées dans ce fichier IFC ne peuvent pas être lues : {{items}}. Le planning ne les utilise pas. Lors de l'enregistrement, elles restent inchangées dans le fichier jusqu'à ce que vous définissiez à nouveau une telle donnée vous-même. Le fichier provient probablement d'Open Planner Studio 0.1, qui n'écrivait pas encore le texte en STEP standard.",
+    "ifcUnreadableJson_one": "{{count}} donnée OPS enregistrée dans ce fichier IFC ne peut pas être lue. Le planning ignore {{items}}. Lors de l'enregistrement, cette donnée reste dans le fichier jusqu'à ce que vous la définissiez à nouveau vous-même.",
+    "ifcUnreadableJson_many": "{{count}} de données OPS enregistrées dans ce fichier IFC ne peuvent pas être lues. Le planning ignore {{items}}. Lors de l'enregistrement, chaque donnée reste dans le fichier jusqu'à ce que vous la définissiez à nouveau vous-même.",
+    "ifcUnreadableJson_other": "{{count}} données OPS enregistrées dans ce fichier IFC ne peuvent pas être lues. Le planning ignore {{items}}. Lors de l'enregistrement, chaque donnée reste dans le fichier jusqu'à ce que vous la définissiez à nouveau vous-même.",
     "ifcTextReadings_one": "{{count}} texte de ce fichier IFC se lit autrement que dans Open Planner Studio 0.1. Le fichier provient d'OPS 0.1 et a aussi été écrit par un autre programme, donc ce texte est lu comme STEP standard. Vérifiez-le :",
     "ifcTextReadings_many": "{{count}} de textes de ce fichier IFC se lisent autrement que dans Open Planner Studio 0.1. Le fichier provient d'OPS 0.1 et a aussi été écrit par un autre programme, donc ces textes sont lus comme STEP standard. Vérifiez-les :",
     "ifcTextReadings_other": "{{count}} textes de ce fichier IFC se lisent autrement que dans Open Planner Studio 0.1. Le fichier provient d'OPS 0.1 et a aussi été écrit par un autre programme, donc ces textes sont lus comme STEP standard. Vérifiez-les :",
@@ -592,6 +592,7 @@
     "ifcRepairedTaskGlobalId": "La tâche « {{task}} » a reçu un nouveau GlobalId : {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "La tâche « {{task}} » n'appartient plus qu'à « {{parent}} ».",
     "ifcMissingReference": "Référence IFC manquante : {{reference}}.",
+    "ifcStructureConflict": "Cette modification écraserait des données illisibles dans {{property}}. Annulez la modification apportée aux champs personnalisés ou aux codes d'activité, puis enregistrez à nouveau.",
     "externalOpenSourceUnread": "Le fichier ouvert {{file}} n'a pas pu être lu. Les ancres de cette source n'ont pas été actualisées.",
     "importedTextFields": "Importés comme champs de texte — {{names}}",
     "mspdiTextLimit": "Dans MS Project XML, {{limit}} champs de texte personnalisés sont disponibles. Ces champs ont été omis — {{names}}"
@@ -603,6 +604,7 @@
     "invalidHourDuration": "Durée en heures non valide pour la tâche '{{task}}'",
     "hourTaskWithoutWorkHours": "Le calendrier de la tâche en heures '{{task}}' n'a pas d'horaires de travail valides. Vérifiez dans ce calendrier les jours ouvrés, le début, la fin et la pause.",
     "taskWithoutWorkHours": "Le calendrier de la tâche « {{task}} » n'a pas d'horaires de travail valides. Dans ce calendrier, vérifiez les jours ouvrés, le début, la fin et la pause.",
+    "calendarWithoutWorkTime": "La tâche « {{task}} » ne peut être calculée que si vous définissez les horaires de travail dans le calendrier « {{calendar}} ».",
     "noWorkingHours": "Le calendrier du projet n'a pas d'horaires de travail valides. Dans ce calendrier, vérifiez le début, la fin et la pause.",
     "invalidStartDate": "Date de début non valide pour la tâche '{{task}}'"
   },

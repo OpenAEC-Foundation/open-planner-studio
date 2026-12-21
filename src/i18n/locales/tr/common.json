@@ -407,8 +407,8 @@
     "ifcForeignScanAfterOpen": "Planlama zaten açıktı ve değişikliklerinizle birlikte açık kalır. Bu dosyaya kaydetmek mümkün değil. “Farklı kaydet” ile yalnızca planlamayı yeni bir dosyaya kaydedersiniz.",
     "ifcForeignRereadConflict": "Dosya denetimi açıldıktan sonra uygulama bu dosyanın bir kısmını ilk okuduğundan farklı okudu. Yaptığınız değişiklikler tam da bu kısmı etkiliyor. Değişiklikler yaptığınız gibi kalır, ancak bu nedenle bu dosyaya kaydetmek mümkün değil. Yalnızca planlamayı yeni bir dosyada tutmak için “Farklı kaydet” komutunu kullanın.",
     "ifc2x3PlanningOnly": "IFC2X3 planlama olarak açıldı. Kaydederken diğer programların verileri dahil edilmeyecek.",
-    "ifcUnreadableJson_one": "Bu IFC dosyasında kaydedilmiş {{count}} OPS-verisi okunamıyor: {{items}}. Planlama bunu kullanmaz. Kaydederken bu veri, siz bu değeri kendiniz yeniden ayarlayana kadar dosyada değişmeden kalır. Dosya muhtemelen Open Planner Studio 0.1'den geliyor; bu sürüm metni henüz standart STEP olarak yazmıyordu.",
-    "ifcUnreadableJson_other": "Bu IFC dosyasında kaydedilmiş {{count}} OPS-verisi okunamıyor: {{items}}. Planlama bunları kullanmaz. Kaydederken bu veriler, siz bu değerlerden birini kendiniz yeniden ayarlayana kadar dosyada değişmeden kalır. Dosyalar muhtemelen Open Planner Studio 0.1'den geliyor; bu sürüm metni henüz standart STEP olarak yazmıyordu.",
+    "ifcUnreadableJson_one": "Bu IFC dosyasında kaydedilmiş {{count}} OPS verisi okunamıyor. Planlama {{items}} atlar. Kaydettiğinizde bu veri, siz onu yeniden ayarlayana kadar dosyada kalır.",
+    "ifcUnreadableJson_other": "Bu IFC dosyasında kaydedilmiş {{count}} OPS verisi okunamıyor. Planlama {{items}} atlar. Kaydettiğinizde her veri, siz onu yeniden ayarlayana kadar dosyada kalır.",
     "ifcTextReadings_one": "Bu IFC dosyasındaki {{count}} metin, Open Planner Studio 0.1'dekinden farklı okunuyor. Dosya OPS 0.1'den geliyor ve başka bir program tarafından da yazıldığı için bu metin standart STEP olarak okunuyor. Kontrol edin:",
     "ifcTextReadings_other": "Bu IFC dosyasındaki {{count}} metin, Open Planner Studio 0.1'dekinden farklı okunuyor. Dosya OPS 0.1'den geliyor ve başka bir program tarafından da yazıldığı için bu metinler standart STEP olarak okunuyor. Kontrol edin:",
     "ifcTextReadingLine": "{{record}}, alan {{field}}: “{{standard}}” olarak okundu; OPS 0.1 “{{literal}}” okumuştu",
@@ -471,6 +471,7 @@
     "ifcRepairedTaskGlobalId": "‘{{task}}’ görevi yeni bir GlobalId aldı: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "‘{{task}}’ görevi artık yalnızca ‘{{parent}}’ altında.",
     "ifcMissingReference": "IFC başvurusu eksik: {{reference}}.",
+    "ifcStructureConflict": "Bu değişiklik {{property}} içindeki okunamayan verilerin üzerine yazardı. Özel alanlar veya etkinlik kodları üzerindeki değişikliği geri alın ve yeniden kaydedin.",
     "externalOpenSourceUnread": "Açılan dosya {{file}} okunamadı. Bu kaynaktaki çapalar yenilenmedi.",
     "importedTextFields": "Metin alanı olarak aktarıldı — {{names}}",
     "mspdiTextLimit": "MS Project XML: {{limit}} özel metin alanı sığar. Bu alanlar atlandı — {{names}}"
@@ -482,6 +483,7 @@
     "invalidHourDuration": "'{{task}}' görevi için geçersiz saat cinsinden süre",
     "hourTaskWithoutWorkHours": "'{{task}}' saat görevinin takviminde geçerli çalışma saatleri yok. Bu takvimde iş günlerini, başlangıcı, bitişi ve molayı kontrol edin.",
     "taskWithoutWorkHours": "'{{task}}' görevinin takvimi geçerli çalışma saatlerine sahip değil. Bu takvimde iş günlerini, başlangıcı, bitişi ve molayı kontrol edin.",
+    "calendarWithoutWorkTime": "‘{{task}}’ görevi ancak ‘{{calendar}}’ takvimi için çalışma saatlerini ayarladığınızda hesaplanabilir.",
     "noWorkingHours": "Proje takvimi geçerli çalışma saatlerine sahip değil. Bu takvimde başlangıcı, bitişi ve molayı kontrol edin.",
     "invalidStartDate": "'{{task}}' görevi için geçersiz başlangıç tarihi"
   },

@@ -519,9 +519,9 @@
     "ifcForeignScanAfterOpen": "Planificarea era deja deschisă și rămâne deschisă, cu modificările dumneavoastră. Salvarea în acest fișier nu este posibilă. Cu „Salvare ca” salvați doar planificarea într-un fișier nou.",
     "ifcForeignRereadConflict": "La verificarea după deschidere, aplicația a citit o parte a acestui fișier diferit față de prima dată. Modificările dvs. afectează tocmai acea parte. Ele rămân cum le-ați făcut, dar salvarea în acest fișier nu este posibilă din acest motiv. Folosiți „Salvare ca“ pentru a păstra doar planificarea într-un fișier nou.",
     "ifc2x3PlanningOnly": "IFC2X3 a fost deschis ca planificare. Datele de la alte aplicații nu sunt incluse la salvare.",
-    "ifcUnreadableJson_one": "{{count}} valoare OPS salvată în acest fișier IFC nu poate fi citită: {{items}}. Planificarea nu o folosește. La salvare rămâne neschimbată în fișier, până când o setați dumneavoastră din nou. Fișierul provine probabil din Open Planner Studio 0.1, care nu scria încă textul ca STEP obișnuit.",
-    "ifcUnreadableJson_few": "{{count}} valori OPS salvate în acest fișier IFC nu pot fi citite: {{items}}. Planificarea nu le folosește. La salvare rămân neschimbate în fișier, până când le setați dumneavoastră din nou. Fișierul provine probabil din Open Planner Studio 0.1, care nu scria încă textul ca STEP obișnuit.",
-    "ifcUnreadableJson_other": "{{count}} de valori OPS salvate în acest fișier IFC nu pot fi citite: {{items}}. Planificarea nu le folosește. La salvare rămân neschimbate în fișier, până când le setați dumneavoastră din nou. Fișierul provine probabil din Open Planner Studio 0.1, care nu scria încă textul ca STEP obișnuit.",
+    "ifcUnreadableJson_one": "{{count}} valoare OPS salvată în acest fișier IFC nu poate fi citită. Planificarea omite {{items}}. La salvare, valoarea rămâne în fișier până o setați din nou.",
+    "ifcUnreadableJson_few": "{{count}} valori OPS salvate în acest fișier IFC nu pot fi citite. Planificarea omite {{items}}. La salvare, valorile rămân în fișier până le setați din nou.",
+    "ifcUnreadableJson_other": "{{count}} de valori OPS salvate în acest fișier IFC nu pot fi citite. Planificarea omite {{items}}. La salvare, fiecare valoare rămâne în fișier până o setați din nou.",
     "ifcTextReadings_one": "{{count}} text din acest fișier IFC se citește altfel decât în Open Planner Studio 0.1. Fișierul provine din OPS 0.1 și a fost scris și de un alt program, deci acest text se citește ca STEP obișnuit. Verificați-l:",
     "ifcTextReadings_few": "{{count}} texte din acest fișier IFC se citesc altfel decât în Open Planner Studio 0.1. Fișierul provine din OPS 0.1 și a fost scris și de un alt program, deci aceste texte se citesc ca STEP obișnuit. Verificați-le:",
     "ifcTextReadings_other": "{{count}} de texte din acest fișier IFC se citesc altfel decât în Open Planner Studio 0.1. Fișierul provine din OPS 0.1 și a fost scris și de un alt program, deci aceste texte se citesc ca STEP obișnuit. Verificați-le:",
@@ -592,6 +592,7 @@
     "ifcRepairedTaskGlobalId": "Activitatea „{{task}}” a primit un nou GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Activitatea „{{task}}” aparține acum doar de „{{parent}}”.",
     "ifcMissingReference": "Referință IFC lipsă: {{reference}}.",
+    "ifcStructureConflict": "Această modificare ar suprascrie date necitibile în {{property}}. Anulați modificarea făcută la câmpuri particularizate sau la coduri de activitate și salvați din nou.",
     "externalOpenSourceUnread": "Fișierul deschis {{file}} nu a putut fi citit. Ancorele din această sursă nu au fost actualizate.",
     "importedTextFields": "Importat ca câmpuri de text — {{names}}",
     "mspdiTextLimit": "În MS Project XML încap {{limit}} câmpuri de text particularizate. Aceste câmpuri au fost omise — {{names}}"
@@ -603,6 +604,7 @@
     "invalidHourDuration": "Durată în ore nevalidă pentru activitatea „{{task}}”",
     "hourTaskWithoutWorkHours": "Calendarul pentru activitatea pe ore „{{task}}” nu are ore de lucru valide. Verificați în acest calendar zilele lucrătoare, începutul, sfârșitul și pauza.",
     "taskWithoutWorkHours": "Calendarul activității „{{task}}” nu are ore de lucru valide. Verificați în acest calendar zilele lucrătoare, începutul, sfârșitul și pauza.",
+    "calendarWithoutWorkTime": "Activitatea „{{task}}” poate fi calculată abia după ce setați orele de lucru în calendarul „{{calendar}}”.",
     "noWorkingHours": "Calendarul proiectului nu are ore de lucru valide. Verificați în acest calendar începutul, sfârșitul și pauza.",
     "invalidStartDate": "Dată de început nevalidă pentru activitatea „{{task}}”"
   },

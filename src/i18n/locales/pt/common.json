@@ -519,9 +519,9 @@
     "ifcForeignScanAfterOpen": "O planeamento já estava aberto e continua aberto, com as suas alterações. Não é possível guardar neste ficheiro. Use Guardar como para guardar só o planeamento num novo ficheiro.",
     "ifcForeignRereadConflict": "Após a verificação ao abrir, a aplicação leu uma parte deste ficheiro de forma diferente da primeira vez. As suas alterações afetam justamente essa parte. Continuam como as fez, mas por isso não é possível guardar neste ficheiro. Utilize Guardar como para guardar apenas o planeamento num novo ficheiro.",
     "ifc2x3PlanningOnly": "O IFC2X3 foi aberto como planeamento. Os dados de outras aplicações não serão incluídos ao guardar.",
-    "ifcUnreadableJson_one": "{{count}} valor OPS guardado neste ficheiro IFC não pode ser lido: {{items}}. O planeamento não o usa. Ao guardar, fica inalterado no ficheiro, até que você defina esse valor de novo. O ficheiro provavelmente vem do Open Planner Studio 0.1, que ainda não escrevia o texto como STEP normal.",
-    "ifcUnreadableJson_many": "{{count}} valores OPS guardados neste ficheiro IFC não podem ser lidos: {{items}}. O planeamento não os usa. Ao guardar, ficam inalterados no ficheiro, até que você defina esses valores de novo. O ficheiro provavelmente vem do Open Planner Studio 0.1, que ainda não escrevia o texto como STEP normal.",
-    "ifcUnreadableJson_other": "{{count}} valores OPS guardados neste ficheiro IFC não podem ser lidos: {{items}}. O planeamento não os usa. Ao guardar, ficam inalterados no ficheiro, até que você defina esses valores de novo. O ficheiro provavelmente vem do Open Planner Studio 0.1, que ainda não escrevia o texto como STEP normal.",
+    "ifcUnreadableJson_one": "{{count}} valor OPS guardado neste ficheiro IFC não pode ser lido. O planeamento ignora {{items}}. Ao guardar, este valor mantém-se no ficheiro até que o defina novamente.",
+    "ifcUnreadableJson_many": "{{count}} valores OPS guardados neste ficheiro IFC não podem ser lidos. O planeamento ignora {{items}}. Ao guardar, cada valor mantém-se no ficheiro até que o defina novamente.",
+    "ifcUnreadableJson_other": "{{count}} valores OPS guardados neste ficheiro IFC não podem ser lidos. O planeamento ignora {{items}}. Ao guardar, cada valor mantém-se no ficheiro até que o defina novamente.",
     "ifcTextReadings_one": "{{count}} texto neste ficheiro IFC é lido de forma diferente do que no Open Planner Studio 0.1. O ficheiro vem do OPS 0.1 e também foi escrito por outro programa, por isso este texto é lido como STEP normal. Verifique-o:",
     "ifcTextReadings_many": "{{count}} textos neste ficheiro IFC são lidos de forma diferente do que no Open Planner Studio 0.1. O ficheiro vem do OPS 0.1 e também foi escrito por outro programa, por isso estes textos são lidos como STEP normal. Verifique-os:",
     "ifcTextReadings_other": "{{count}} textos neste ficheiro IFC são lidos de forma diferente do que no Open Planner Studio 0.1. O ficheiro vem do OPS 0.1 e também foi escrito por outro programa, por isso estes textos são lidos como STEP normal. Verifique-os:",
@@ -592,6 +592,7 @@
     "ifcRepairedTaskGlobalId": "A tarefa ‘{{task}}’ recebeu um novo GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "A tarefa ‘{{task}}’ pertence agora apenas a ‘{{parent}}’.",
     "ifcMissingReference": "Referência IFC em falta: {{reference}}.",
+    "ifcStructureConflict": "Esta alteração substituiria dados ilegíveis em {{property}}. Desfaça a alteração aos campos personalizados ou aos códigos de atividade e volte a guardar.",
     "externalOpenSourceUnread": "Não foi possível ler o ficheiro aberto {{file}}. As âncoras desta fonte não foram atualizadas.",
     "importedTextFields": "Importado como campos de texto — {{names}}",
     "mspdiTextLimit": "Em MS Project XML cabem {{limit}} campos de texto personalizados. Estes campos foram omitidos — {{names}}"
@@ -603,6 +604,7 @@
     "invalidHourDuration": "Duração em horas inválida para a tarefa '{{task}}'",
     "hourTaskWithoutWorkHours": "O calendário da tarefa horária '{{task}}' não tem horário de trabalho válido. Verifique nesse calendário os dias úteis, o início, o fim e a pausa.",
     "taskWithoutWorkHours": "O calendário da tarefa '{{task}}' não tem horários de trabalho válidos. Verifique nesse calendário os dias úteis, o início, o fim e a pausa.",
+    "calendarWithoutWorkTime": "Defina os horários de trabalho no calendário “{{calendar}}” para que a tarefa “{{task}}” possa ser planeada.",
     "noWorkingHours": "O calendário do projeto não tem horários de trabalho válidos. Verifique nesse calendário o início, o fim e a pausa.",
     "invalidStartDate": "Data de início inválida para a tarefa '{{task}}'"
   },
