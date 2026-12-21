@@ -789,7 +789,7 @@
     "mcpNode": "Node.js 22 tai uudempi (node tai node.exe)",
     "mcpBundle": "Purettu kansio, jossa on server-alikansio",
     "mcpRoot": "Työkansio aikatauluille",
-    "mcpExtensionHint": "Itse määrittäminen? Avaa julkaisun .mcpb-tiedosto Claude Desktopissa ja valitse aikataulukansio kohdasta ”Työkansio aikatauluille”.",
+    "mcpExtensionHint": "Itse määrittäminen? Avaa julkaisun .mcpb-tiedosto Claude Desktopissa ja valitse aikataulukansio kohdasta ”Working folder”.",
     "mcpProfile": "VS Code · käyttäjäprofiilisi mcp.json",
     "endpoint": "Päätepiste",
     "endpointHint": "Kuljetustapa: streamable HTTP",
