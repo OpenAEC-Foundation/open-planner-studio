@@ -1196,6 +1196,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         if (options?.existingDocument) {
           const launched = options.existingDocument();
           if (launched !== null) {
+            if (options.stale?.()) return;
             switchToOpenDocument(get(), launchTabFor(get(), launched, read), parsed);
             return;
           }
