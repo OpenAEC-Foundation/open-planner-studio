@@ -898,7 +898,7 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
       activation.payload.autoSaveStart = editing ? current.autoSaveStart : !payload.autoSaveToFile ? 'off'
         : activation.payload.isDirty ? 'awaitingEdit' : 'on';
       const openedPayload = opts.linkedOpen && !editing
-        ? prepared : activation.payload;
+        ? { ...prepared, minuteModelPending: activation.payload.minuteModelPending } : activation.payload;
       if (ownSource && !editing && hasForeignContent(ownSource) && activation.payload.ifcSource === ownSource) {
         activation.payload = { ...activation.payload, ifcSource: { ...ownSource, opened: buildWriteIFCInput(openedPayload, 'merge') } };
       }
