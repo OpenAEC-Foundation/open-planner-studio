@@ -1,3 +1,4 @@
+import type { Resource } from '@/types/resource';
 import { isFeatureEnabled } from '@/utils/featureFlags';
 import { syncCompanyStyle } from '../projectCompanyBinding';
 import { parseHouseStyle, type HouseStyle } from '@/utils/houseStyle';
@@ -106,6 +107,7 @@ export interface LibrarySlice {
   promoteCalendarToPool: (companyId: string, calendar: import('@/types/calendar').WorkCalendar, name?: string) => string | null;
   promoteResourceToPool: (companyId: string, resource: import('@/types/resource').Resource, opts?: { dedupByName?: boolean }) => string | null;
   updatePoolCalendar: (companyId: string, calendarId: string, updates: Partial<import('@/types/calendar').WorkCalendar>) => void;
+  updatePoolResources: (companyId: string, changes: ReadonlyMap<string, Partial<Resource>>) => void;
   updatePoolResource: (companyId: string, resourceId: string, updates: Partial<import('@/types/resource').Resource>) => void;
   removePoolCalendar: (companyId: string, calendarId: string) => void;
   removePoolResource: (companyId: string, resourceId: string) => void;
@@ -436,13 +438,22 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
   },
 
   updatePoolResource: (companyId, resourceId, updates) => {
+    get().updatePoolResources(companyId, new Map([[resourceId, updates]]));
+  },
+
+  updatePoolResources: (companyId, changes) => {
+    const pool = get().pools[companyId];
+    if (!pool || !changes.size) return;
+    const indexes = new Map(pool.resources.map((resource, index) => [resource.id, index]));
+    if ([...changes.keys()].some(id => !indexes.has(id))) return;
     set((s) => {
-      const pool = s.pools[companyId];
-      const idx = pool?.resources.findIndex(r => r.id === resourceId) ?? -1;
-      if (!pool || idx < 0) return;
-      Object.assign(pool.resources[idx], updates);
-      if (isCostResource(pool.resources[idx])) clearCostResourceFields(pool.resources[idx]);
-      s.pools[companyId] = bumpPool(pool);
+      const draft = s.pools[companyId];
+      for (const [id, patch] of changes) {
+        const resource = draft.resources[indexes.get(id)!];
+        Object.assign(resource, patch);
+        if (isCostResource(resource)) clearCostResourceFields(resource);
+      }
+      s.pools[companyId] = bumpPool(draft);
     });
     persist(get);
     get().refreshAllDocumentsFromPool(companyId);
@@ -510,8 +521,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
       const company = s.companies.find(c => c.id === companyId);
       if (!company) return false;
       const companyMode = isFeatureEnabled(s.ui.featureFlags, 'companyResources');
-      const previousCompany = isRebind ? s.companies.find(c => c.id === previous) : undefined;
-      bindProjectCompany(s, company, companyMode, previousCompany);
+      bindProjectCompany(s, company, companyMode);
       if (isRebind) {
         stripLibraryOrigins(s, previous);
         refreshProjectCalendarCache(s);
@@ -748,16 +758,9 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         let resChanged = 0;
         const items = ress.map((res) => {
           if (res.libraryOrigin?.companyId !== companyId) return res;
-          const source=isFeatureEnabled(s.ui.featureFlags, 'companyResources') ? pool.resources.find(item=>item.id===res.libraryOrigin?.libraryItemId) : undefined;
-          if (classifyResourceOnOpen(res, pool) !== 'behind') {
-            if (!source || source.color === res.color) return res;
-            resChanged++;
-            return {...res, color:source.color};
-          }
+          if (classifyResourceOnOpen(res, pool) !== 'behind') return res;
           resChanged++;
-          const updated=applyResourceUpdate(res, pool, assignments);
-          if(source)updated.color=source.color;
-          return updated;
+          return applyResourceUpdate(res, pool, assignments);
         });
         return { items, resChanged };
       };

@@ -2510,6 +2510,10 @@
     "viewUtilisation": "Bezetting bekijken",
     "week": "Week",
     "useProjectBranding": "Logo en contactgegevens uit dit project overnemen",
-    "usePreviousBranding": "Vorige app-huisstijl overnemen"
+    "usePreviousBranding": "Vorige app-huisstijl overnemen",
+    "applyCompanyBranding": "Huisstijl toepassen",
+    "confirmCompanyBranding": "Toepassen of overnemen vervangt de bedrijfsnaam, het logo en de contactgegevens in alle gekoppelde projecten. Lege velden wissen de bestaande gegevens.",
+    "undoCompanyEdit": "Groepsbewerking ongedaan maken",
+    "redoCompanyEdit": "Groepsbewerking opnieuw uitvoeren"
   }
 }

@@ -1,4 +1,13 @@
-import { Children, Fragment, useMemo, useState, type ReactNode, type MouseEvent, type KeyboardEvent } from 'react';
+import {
+  Children,
+  Fragment,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type MouseEvent,
+  type KeyboardEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Resource } from '@/types/resource';
 import { createBatchTransactions } from '@/state/runtime/createBatchTransactions';
@@ -24,6 +33,51 @@ const widths: Record<string, number> = {
   origin: 155,
 };
 type Layout = { order: string[]; hidden: string[]; widths: Record<string, number> };
+type ResourcePatches = Map<string, Partial<Resource>>;
+type CompanyChange = { before: ResourcePatches; after: ResourcePatches };
+
+function useCompanyEdits(id: string | undefined, resources: Resource[]) {
+  const [history, setHistory] = useState<{ rows: Resource[]; past: CompanyChange[]; future: CompanyChange[] }>();
+  const current = history?.rows === resources ? history : undefined;
+  const apply = (changes: ResourcePatches, past: CompanyChange[], future: CompanyChange[]) => {
+    const state = useAppStore.getState();
+    if (!id || state.pools[id]?.resources !== resources) return;
+    state.updatePoolResources(id, changes);
+    setHistory({ rows: useAppStore.getState().pools[id].resources, past, future });
+  };
+  const submit = (rows: Resource[], field: keyof Resource, patch: Partial<Resource>) => {
+    const before: ResourcePatches = new Map(rows.map((row) => [row.id, { [field]: row[field] }]));
+    const after: ResourcePatches = new Map(rows.map((row) => [row.id, patch]));
+    apply(after, [...(current?.past ?? []).slice(-49), { before, after }], []);
+  };
+  const last = current?.past[current.past.length - 1];
+  const next = current?.future[current.future.length - 1];
+  const undo =
+    current && last ? () => apply(last.before, current.past.slice(0, -1), [...current.future, last]) : undefined;
+  const redo =
+    current && next ? () => apply(next.after, [...current.past, next], current.future.slice(0, -1)) : undefined;
+  useEffect(() => {
+    if (!id) return;
+    const keydown = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input,textarea,[contenteditable=true],[role=dialog]')
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (key === 'y' || event.shiftKey) redo?.();
+      else undo?.();
+    };
+    window.addEventListener('keydown', keydown, true);
+    return () => window.removeEventListener('keydown', keydown, true);
+  });
+  return { submit, undo, redo };
+}
+
 export function useResourceGrid(base: string[], managed?: string, draft = false) {
   const companyMode = useCompanyResources();
   const l = useLabel();
@@ -36,6 +90,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const projectCalendars = useAppStore((s) => s.calendars);
   const calendar = managed ? company?.calendars : projectCalendars;
   const source = useMemo(() => (managed ? (company?.resources ?? []) : resources), [managed, company, resources]);
+  const companyEdits = useCompanyEdits(managed, source);
   const labels: Record<string, string> = {
     color: l('colour'),
     name: l('name'),
@@ -290,7 +345,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       (value.trim() !== '' && Number.isFinite(+value) && (+value > 0 || (+value === 0 && bulk === 'costPerHour')));
     const eligible = chosen.filter(
       (r) =>
-        !(r.libraryOrigin && ['costPerHour', 'color'].includes(bulk)) &&
+        !(r.libraryOrigin && bulk === 'costPerHour') &&
         (r.type !== 'COST' || bulk === 'color') &&
         (bulk !== 'parent' || r.type !== 'CREW'),
     );
@@ -300,8 +355,12 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       let name = r.name + l('copy'),
         i = 2;
       while (source.some((x) => x.name === name)) name = r.name + ' (' + i++ + ')';
-      if (managed) state.addPoolResource(managed, { ...rest, name });
-      else state.addResource({ ...rest, name });
+      if (!managed) return state.addResource({ ...rest, name });
+      const copyId = state.addPoolResource(managed, { ...rest, name });
+      if (!copyId || r.type === 'COST') return;
+      const calendarId = company?.calendars.find((c) => c.id === r.calendarId)?.id;
+      const parentId = source.find((res) => res.type === 'CREW' && res.id === r.parentId)?.id;
+      if (calendarId || parentId) state.updatePoolResource(managed, copyId, { calendarId, parentId });
     };
     return (
       <>
@@ -332,6 +391,16 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
               if (e.key === 'Escape') setFilter({ key: '', term: '' });
             }}
           />
+        )}
+        {companyEdits.undo && (
+          <button className="btn btn--secondary btn--sm" onClick={companyEdits.undo}>
+            {l('undoCompanyEdit')}
+          </button>
+        )}
+        {companyEdits.redo && (
+          <button className="btn btn--secondary btn--sm" onClick={companyEdits.redo}>
+            {l('redoCompanyEdit')}
+          </button>
         )}
         {chosen.length > 1 && (
           <button className="btn btn--secondary btn--sm" onClick={() => start('calendar')}>
@@ -391,21 +460,20 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
             accept={l('apply') + ' (' + eligible.length + ')'}
             disabled={!valid || !eligible.length}
             submit={() => {
-              const apply = () => {
-                for (const r of eligible) {
-                  const changes =
-                    bulk === 'calendar'
-                      ? { calendarId: value || undefined }
-                      : bulk === 'parent'
-                        ? { parentId: value || undefined }
-                        : bulk === 'color'
-                          ? { color: value }
-                          : { [bulk]: Number(value) };
-                  if (managed) state.updatePoolResource(managed, r.id, changes);
-                  else state.updateResource(r.id, changes);
-                }
+              const field = bulk === 'parent' ? 'parentId' : bulk === 'calendar' ? 'calendarId' : bulk;
+              const changes = {
+                [field]:
+                  bulk === 'calendar' || bulk === 'parent'
+                    ? value || undefined
+                    : bulk === 'color'
+                      ? value
+                      : Number(value),
               };
-              if (managed || eligible.length < 2) apply();
+              const apply = () => {
+                for (const r of eligible) state.updateResource(r.id, changes);
+              };
+              if (managed) companyEdits.submit(eligible, field as keyof Resource, changes);
+              else if (eligible.length < 2) apply();
               else createBatchTransactions(appStoreContext).withTransaction(apply, l('editResources'));
               edit('');
               select([]);

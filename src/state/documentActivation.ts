@@ -133,17 +133,9 @@ export function materializeBehindOnlyRefresh(input: {
   let resourcesChanged = 0;
   const resources = payload.resources.map(resource => {
     if (resource.libraryOrigin?.companyId !== pool.companyId) return resource;
-    const source=input.companyMode?pool.resources.find(r=>r.id===resource.libraryOrigin?.libraryItemId):undefined;
-    const status = classifyResourceOnOpen(resource, pool);
-    if (status !== 'behind') {
-      if (!source || source.color === resource.color) return resource;
-      resourcesChanged++;
-      return {...resource, color:source.color};
-    }
+    if (classifyResourceOnOpen(resource, pool) !== 'behind') return resource;
     resourcesChanged++;
-    const next=applyResourceUpdate(resource, pool, payload.assignments);
-    if(source)next.color=source.color;
-    return next;
+    return applyResourceUpdate(resource, pool, payload.assignments);
   });
   if (resourcesChanged > 0) payload.resources = resources;
 

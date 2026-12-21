@@ -287,9 +287,9 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           : undefined;
         createNewProject({
           name, description, author,
-          company: linkedCompany?.name ?? company,
-          contact: linkedCompany ? linkedCompany.style?.contact : contact,
-          logo: linkedCompany ? linkedCompany.style?.logo : logo,
+          company: linkedCompany?.style ? linkedCompany.name : company,
+          contact: linkedCompany?.style ? linkedCompany.style.contact : contact,
+          logo: linkedCompany?.style ? linkedCompany.style.logo : logo,
           startDate, endDate, showContractWeeks, contractStartDate,
           calendar,
           phaseNames: templatePhases(template, tMenu),
@@ -467,7 +467,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </div>
 
-        {companyMode && (pendingNewCompany || companies.some(c=>c.id===linkedCompanyId)) ?
+        {companyMode && !pendingNewCompany && companies.some(c => c.id === linkedCompanyId && c.style) ?
           <p className="settings-hint">{l('thisProjectUsesTheLinkedCompany')}</p> : <>
         <div className="flex flex-col gap-1">
           <label className="text-text-secondary font-medium">{companyMode ? l('companyNameOnReport') : tCommon('houseStyle.company')}</label>

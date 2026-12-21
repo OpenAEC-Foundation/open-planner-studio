@@ -1532,7 +1532,7 @@ function extractProject(
       }
     }
   }
-  if (options.preferProjectOwner && savedCompany) {
+  if (savedCompany) {
     const workPlanOrg = organization(ownerParty(projectOwner(wp)));
     org = [workPlanOrg, org].find(candidate => candidate && ifcSlotText(candidate.args[1]) === company);
   }

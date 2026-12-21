@@ -41,7 +41,9 @@ export function Timeline({
   const { zoom, date } = view;
   const [left, scroll] = useState(0);
   const [width, size] = useState(1000);
-  const [limit, more] = useState(Math.max(80, Math.ceil(view.scroll / 30) + 40));
+  const [limit, more] = useState(() =>
+    Math.max(80, Math.ceil(view.scroll / 30) + 40, rows.findIndex((r) => r.libraryItemId === view.resource) + 1),
+  );
   const cols = Object.keys(labels).filter((k) => !layout.hidden.includes(k));
   const fixed = Math.min(Math.max(160, layout.width), Math.max(160, width - 140));
   const cell = zoom === 'day' ? 74 : 106;

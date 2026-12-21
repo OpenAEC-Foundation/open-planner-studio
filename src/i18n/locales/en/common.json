@@ -2510,6 +2510,10 @@
     "viewUtilisation": "View utilisation",
     "week": "Week",
     "useProjectBranding": "Use logo and contact details from this project",
-    "usePreviousBranding": "Use previous app branding"
+    "usePreviousBranding": "Use previous app branding",
+    "applyCompanyBranding": "Apply branding",
+    "confirmCompanyBranding": "Applying or copying branding replaces the company name, logo and contact details in all linked projects. Empty fields clear existing values.",
+    "undoCompanyEdit": "Undo company bulk edit",
+    "redoCompanyEdit": "Redo company bulk edit"
   }
 }

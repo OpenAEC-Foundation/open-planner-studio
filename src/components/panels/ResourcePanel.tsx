@@ -576,11 +576,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                     onCancelRemove={() => setConfirmDelete(null)}
                     onCalendarChange={value => onCalendarChange(r, value)}
                     onEditCalendar={() => {
-                      if (!r.calendarId) return;
-                      const origin = companyMode && resourceCalendars.find(c=>c.id === r.calendarId)?.libraryOrigin;
-                      if (origin && pool && origin.companyId === pool.companyId && pool.calendars.some(c=>c.id === origin.libraryItemId)) {
-                        setCalDialog({id:origin.libraryItemId, poolCompanyId:pool.companyId});
-                      } else setCalDialog({id:r.calendarId});
+                      if (r.calendarId) setCalDialog({ id: r.calendarId });
                     }}
                     onUnlink={() => unlinkResourceFromLibrary(r.id)}
                     onPromoteToLibrary={linked && companyId ? () => {
@@ -730,14 +726,12 @@ function ResourceRow({
   }:undefined;
   const cells=[
         <td className="px-1 py-1">
-          {companyMode && locked && companyItem ?
-            <button type="button" className="rp-swatch" title={sourceLabel} onClick={editSource} style={{background:resourceDisplayColor(companyItem)}}/> :
           <CommitColorInput
             label={t('resource.color')}
             value={resourceDisplayColor(resource)}
             onCommit={color => onPatch({ color })}
             className={companyMode ? "rp-swatch" : "block h-6 w-8 cursor-pointer rounded border border-border bg-transparent p-0"}
-          />}
+          />
         </td>,
         <td className="px-2 py-1">
           <div className="flex items-center gap-1 min-w-0">
