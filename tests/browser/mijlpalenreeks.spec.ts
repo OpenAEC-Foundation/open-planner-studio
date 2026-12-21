@@ -222,7 +222,7 @@ test('mijlpalenreeks: Shift in de lijst begint waar de tijdlijn begint', async (
   await expect(nameCell(page, runKey)).toContainText(/Mijlpalen \(2\)|Milestones \(2\)/);
   await expect(nameCell(page, ids.handover)).toContainText('Oplevering');
   await nameCell(page, ids.work).click({ modifiers: ['Shift'] });
-  await expect.poll(() => selected(page)).toEqual([ids.work, ids.first, ids.last, ids.handover].sort());
+  await expect.poll(async () => (await state(page)).selectedTaskIds).toEqual([ids.work, ids.first, ids.last, ids.handover]);
   await pressLink([[ids.first, ids.last], [ids.last, ids.handover]]);
 
   await nameCell(page, ids.work).click();
