@@ -713,7 +713,7 @@
       "printed": "Print date",
       "field": "Content",
       "move": "Move to",
-      "guide": "Click a box to fill it. Drag boxes to swap them. Move a divider with the mouse or arrow keys.",
+      "guide": "Click a box to fill it. Drag boxes to swap them. Drag a divider or enter a percentage in Width.",
       "missing": "This field is empty in this project.",
       "showLegend": "Show legend",
       "auto": "Automatic",

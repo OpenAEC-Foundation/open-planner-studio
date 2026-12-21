@@ -713,7 +713,7 @@
       "printed": "Nyomtatás dátuma",
       "field": "Tartalom",
       "move": "Áthelyezés ide",
-      "guide": "Kattintson egy mezőre a kitöltéséhez. Húzza a mezőket egymás helyére a felcseréléshez. Az elválasztó vonalat az egérrel vagy a nyílbillentyűkkel mozgassa.",
+      "guide": "Kattintson egy mezőre a kitöltéséhez. Húzza a mezőket egymás helyére a felcseréléshez. Húzza el az elválasztóvonalat, vagy adjon meg egy százalékos értéket a Szélesség mezőben.",
       "missing": "Ez a mező még üres a projektben.",
       "showLegend": "Jelmagyarázat megjelenítése",
       "auto": "Automatikus",

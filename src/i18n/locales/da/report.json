@@ -713,7 +713,7 @@
       "printed": "Udskriftsdato",
       "field": "Indhold",
       "move": "Flyt til",
-      "guide": "Klik på en boks for at udfylde den. Træk boksene for at bytte dem. Flyt en skillelinje med musen eller piletasterne.",
+      "guide": "Klik på en boks for at udfylde den. Træk boksene for at bytte dem. Træk i en skillelinje, eller angiv en procent i feltet Bredde.",
       "missing": "Dette felt er stadig tomt i projektet.",
       "showLegend": "Vis forklaring",
       "auto": "Automatisk",

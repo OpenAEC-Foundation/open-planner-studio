@@ -538,7 +538,13 @@ test('rapport-studio: klik op het papier opent de stap, kolom toevoegen, zijbalk
   await page.mouse.move(bandRect.x + bandRect.width * 0.3, dividerRect.y + dividerRect.height / 2, { steps: 4 });
   await page.mouse.up();
   await expect.poll(headerSlots).toMatchObject({ cuts: [30, 75] });
-  await divider.press('ArrowRight');
+  await leftSlot.click();
+  const widthInput = page.locator('[data-rs-zone-width]');
+  await page.locator('[data-rs-field-choice] button').focus();
+  await page.keyboard.press('Tab');
+  await expect(widthInput).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
   await expect.poll(headerSlots).toMatchObject({ cuts: [31, 75] });
   const chooseBand = (value: string) => page.locator(`[data-rs-segmented="reportBand"] [data-rs-value="${value}"]`).click();
   await chooseBand('legend');

@@ -713,7 +713,7 @@
       "printed": "Druckdatum",
       "field": "Inhalt",
       "move": "Verschieben nach",
-      "guide": "Klicken Sie auf ein Feld, um es zu füllen. Ziehen Sie die Felder, um sie zu tauschen. Verschieben Sie eine Trennlinie mit der Maus oder den Pfeiltasten.",
+      "guide": "Klicken Sie auf ein Feld, um es zu füllen. Ziehen Sie die Felder, um sie zu tauschen. Ziehen Sie eine Trennlinie oder geben Sie unter „Breite“ einen Prozentsatz ein.",
       "missing": "Dieses Feld ist im Projekt noch leer.",
       "showLegend": "Legende anzeigen",
       "auto": "Automatisch",

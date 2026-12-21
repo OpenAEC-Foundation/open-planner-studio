@@ -245,7 +245,7 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
           {mode !== 'field' && <div ref={editorEnd} className="rs-hint">{t('studio.zones.session')}</div>}
           <div className="rs-zone-format">
             <StudioGroup label={t('studio.zoom.width')}>
-              <label><input type="number" key={band + position + width} aria-label={t('studio.zoom.width')}
+              <label><input type="number" data-rs-zone-width key={band + position + width} aria-label={t('studio.zoom.width')}
                 min={MIN_ZONE_PERCENT} max={maxWidth} defaultValue={width}
                 onKeyDown={e => {
                   if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.value = String(width); }
@@ -259,7 +259,7 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
                 onChange={value => change({ ...zones, [band]: { ...layout, align: { ...layout.align, [position]: value } } })} />
             </StudioGroup>
           </div>
-          <details className="rs-zone-more" key={band + position}>
+          <details className="rs-zone-more">
             <summary>{t('studio.zones.move')}…</summary>
             <Select aria-label={t('studio.zones.move')} value={String(index)}
               options={destinations.map((to, i) => ({

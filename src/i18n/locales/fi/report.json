@@ -713,7 +713,7 @@
       "printed": "Tulostuspäivä",
       "field": "Sisältö",
       "move": "Siirrä kohteeseen",
-      "guide": "Napsauta ruutua täyttääksesi sen. Vedä ruutuja vaihtaaksesi niitä keskenään. Siirrä jakoviivaa hiirellä tai nuolinäppäimillä.",
+      "guide": "Napsauta ruutua täyttääksesi sen. Vedä ruutuja vaihtaaksesi niitä keskenään. Vedä jakoviivaa tai kirjoita prosenttiluku Leveys-kenttään.",
       "missing": "Tämä kenttä on tyhjä tässä projektissa.",
       "showLegend": "Näytä selite",
       "auto": "Automaattinen",

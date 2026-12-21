@@ -767,7 +767,7 @@
       "printed": "Data wydruku",
       "field": "Zawartość",
       "move": "Przenieś do",
-      "guide": "Kliknij pole, aby je wypełnić. Przeciągnij pola, aby zamienić je miejscami. Przesuń linię podziału myszą lub klawiszami strzałek.",
+      "guide": "Kliknij pole, aby je wypełnić. Przeciągnij pola, aby zamienić je miejscami. Przeciągnij linię podziału lub wpisz wartość procentową w polu Szerokość.",
       "missing": "To pole jest jeszcze puste w projekcie.",
       "showLegend": "Pokaż legendę",
       "auto": "Automatycznie",

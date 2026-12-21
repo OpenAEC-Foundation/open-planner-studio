@@ -740,7 +740,7 @@
       "printed": "Data tipăririi",
       "field": "Conținut",
       "move": "Mutare la",
-      "guide": "Faceți clic pe o casetă pentru a o completa. Trageți casetele pentru a le schimba între ele. Mutați o linie de separare cu mouse-ul sau cu tastele săgeată.",
+      "guide": "Faceți clic pe o casetă pentru a o completa. Trageți casetele pentru a le schimba între ele. Trageți un separator sau introduceți un procent în câmpul Lățime.",
       "missing": "Acest câmp este încă gol în proiect.",
       "showLegend": "Afișare legendă",
       "auto": "Automat",

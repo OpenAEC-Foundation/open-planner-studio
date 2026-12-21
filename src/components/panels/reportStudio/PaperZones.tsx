@@ -112,6 +112,8 @@ function ZoneStrip({ controls, band, drag }: {
             onPointerDown={e => {
               if (e.button !== 0 || !e.isPrimary) return;
               e.preventDefault();
+              const active = e.currentTarget.ownerDocument.activeElement;
+              if (active instanceof HTMLInputElement && active.hasAttribute('data-rs-zone-width')) active.blur();
               e.currentTarget.setPointerCapture(e.pointerId);
               drag.set({ from: here, to: null });
             }}

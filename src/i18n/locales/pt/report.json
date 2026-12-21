@@ -740,7 +740,7 @@
       "printed": "Data de impressão",
       "field": "Conteúdo",
       "move": "Mover para",
-      "guide": "Clique numa caixa para a preencher. Arraste as caixas para trocar umas pelas outras. Mova uma linha divisória com o rato ou as teclas de seta.",
+      "guide": "Clique numa caixa para a preencher. Arraste as caixas para trocar umas pelas outras. Arraste um separador ou introduza uma percentagem no campo Largura.",
       "missing": "Este campo ainda está vazio no projeto.",
       "showLegend": "Mostrar legenda",
       "auto": "Automático",

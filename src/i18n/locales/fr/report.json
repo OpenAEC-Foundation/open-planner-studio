@@ -740,7 +740,7 @@
       "printed": "Date d’impression",
       "field": "Contenu",
       "move": "Déplacer vers",
-      "guide": "Cliquez sur une case pour la remplir. Faites glisser les cases pour les échanger. Déplacez une ligne de séparation avec la souris ou les touches fléchées.",
+      "guide": "Cliquez sur une case pour la remplir. Faites glisser les cases pour les échanger. Faites glisser un séparateur ou saisissez un pourcentage dans le champ Largeur.",
       "missing": "Ce champ est encore vide dans le projet.",
       "showLegend": "Afficher la légende",
       "auto": "Automatique",

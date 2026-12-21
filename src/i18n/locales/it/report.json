@@ -740,7 +740,7 @@
       "printed": "Data di stampa",
       "field": "Contenuto",
       "move": "Sposta in",
-      "guide": "Fai clic su un riquadro per compilarlo. Trascina i riquadri per scambiarli. Sposta un separatore con il mouse o con i tasti freccia.",
+      "guide": "Fai clic su un riquadro per compilarlo. Trascina i riquadri per scambiarli. Trascina un divisore o inserisci una percentuale nel campo Larghezza.",
       "missing": "Questo campo è ancora vuoto nel progetto.",
       "showLegend": "Mostra legenda",
       "auto": "Automatico",

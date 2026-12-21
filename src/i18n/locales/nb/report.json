@@ -713,7 +713,7 @@
       "printed": "Utskriftsdato",
       "field": "Innhold",
       "move": "Flytt til",
-      "guide": "Klikk på en rute for å fylle den ut. Dra rutene for å bytte dem. Flytt skillelinjen med musen eller piltastene.",
+      "guide": "Klikk på en rute for å fylle den ut. Dra rutene for å bytte dem. Dra en skillelinje eller angi en prosent i feltet Bredde.",
       "missing": "Dette feltet er fortsatt tomt i prosjektet.",
       "showLegend": "Vis forklaring",
       "auto": "Automatisk",
