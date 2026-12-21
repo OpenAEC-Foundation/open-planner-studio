@@ -228,6 +228,7 @@ export interface WriterMergeIds {
   readonly reserved: ReadonlySet<number>;
   readonly projectSourceId?: number;
   readonly appSourceId?: number;
+  readonly contactCleared?: boolean;
   readonly projectPartyInSettings?: boolean;
   readonly baselineHeads: ReadonlyMap<string, number>;
   readonly pinnedPsetGuids?: ReadonlyMap<string, string>;
@@ -1438,6 +1439,10 @@ function writeStructure(ctx: WriteContext, input: WriteIFCInput, tasks: Task[], 
     for (const [key, name, value] of projectData) {
       projSettingProps.push(addLine(ctx, key,
         `IFCPROPERTYSINGLEVALUE(${ifcStr(name)},$,${value ? `IFCTEXT(${ifcStr(value)})` : '$'},$)`));
+    }
+    if (ctx.merge.contactCleared && !normalizeContact(project.contact)) {
+      projSettingProps.push(addLine(ctx, '_ps_contactcleared',
+        `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ContactCleared)},$,IFCBOOLEAN(.T.),$)`));
     }
     projSettingProps.push(addLine(ctx, '_ps_projectdatainsettings',
       `IFCPROPERTYSINGLEVALUE(${ifcStr(PROP.ProjectSettings.ProjectDataInSettings)},$,IFCBOOLEAN(.T.),$)`));
