@@ -1,13 +1,20 @@
+import { companyManagesStyle } from '@/state/projectCompanyBinding';
+import type { Company } from '@/types/library';
+import type { Project } from '@/types/project';
 import { useMemo } from 'react';
 import { useAppStore } from '@/state/appStore';
 
+export function reportCompany({ project, companies }: { project: Project; companies: readonly Company[] }) {
+  return companies.find(c => c.id === project.companyId && companyManagesStyle(project, c));
+}
+
 export function useReportProject() {
   const project = useAppStore((s) => s.project);
-  const id = project.companyId;
-  const name = useAppStore((s) => (id ? s.pools[id]?.companyName : undefined));
-  const style = useAppStore((s) => (id ? s.companies.find((c) => c.id === id)?.style : undefined));
+  const company = useAppStore(reportCompany);
   return useMemo(
-    () => (name && style ? { ...project, company: name, contact: style.contact, logo: style.logo } : project),
-    [project, name, style],
+    () => company?.style
+      ? { ...project, company: company.name, contact: company.style.contact, logo: company.style.logo }
+      : project,
+    [project, company],
   );
 }

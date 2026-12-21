@@ -85,7 +85,7 @@ De planning als balkenplan, met een tabel links en een tijdlijn rechts, over mee
 
 **Kop** en **Voet** hebben ieder drie vakken. Links in de kop staan standaard de projectgegevens, rechts het logo. Links in de voet staan de projectnaam en afdrukdatum, rechts de contactgegevens. De middelste vakken zijn leeg. Kies *Leeg* om een vak vrij te maken. Het logo en het paginanummer hebben elk één plek. Kies je een andere plek, dan wisselen de vakken van inhoud.
 
-**Plaats en breedte** bepaalt welk vak je bewerkt en hoeveel ruimte het krijgt. Een vak houdt minstens 12% van de breedte. Tekst die te lang is, wordt ingekort. De indeling geldt voor de Gantt-afdrukken op dit apparaat. Bedrijf, auteur, logo en contact komen uit het geopende project.
+De zijbalk toont per vak de inhoud en de breedte. Met **Breedte** verdeel je de ruimte en met **Uitlijning** bepaal je waar de inhoud binnen het vak staat. Een vak houdt minstens 12% van de breedte. Tekst die te lang is, wordt ingekort. De indeling geldt voor de Gantt-afdrukken op dit apparaat. Bedrijf, auteur, logo en contact komen uit het geopende project.
 
 **Grootte van het logo** heeft drie standen, *Klein*, *Middel* (standaard) en *Groot*. Het logo past binnen het gekozen vak. Bij *Groot* neemt de kop of voet meer hoogte in.
 

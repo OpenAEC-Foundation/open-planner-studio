@@ -45,13 +45,18 @@ function slotAt(e: PointerEvent): ZoneAddress | null {
   return band && position ? { band, position } : null;
 }
 
-type Drag = { from: ZoneAddress; to: ZoneAddress | null };
+type Drag = { from: ZoneAddress; to: ZoneAddress | null; startX: number; startY: number; moved: boolean };
+
+function movedFromPress(e: PointerEvent, drag: Drag) {
+  return drag.moved || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) >= 4;
+}
+
 type DragState = { current: Drag | null; set: (value: Drag | null) => void };
 
-export function ZoneStrip({ controls, band, drag }: {
+function ZoneStrip({ controls, band, drag }: {
   controls: ZoneControls;
   band: ReportBand;
-  drag?: DragState;
+  drag: DragState;
 }) {
   const { t } = useTranslation('report');
   const { label, place, address } = useZoneLabels();
@@ -61,8 +66,8 @@ export function ZoneStrip({ controls, band, drag }: {
   const layout = resize ? { ...old, cuts: resize.cuts } : old;
   const strip = useRef<HTMLDivElement>(null);
   const resizing = resize !== null;
-  const dragging = !!drag?.current;
-  const cancelDrag = drag?.set;
+  const dragging = !!drag.current;
+  const cancelDrag = drag.set;
   useEffect(() => {
     if (!resizing && !dragging) return;
     const escape = (event: KeyboardEvent) => {
@@ -91,13 +96,13 @@ export function ZoneStrip({ controls, band, drag }: {
   };
 
   return (
-    <div ref={strip} className={drag ? 'rs-zone-strip rs-zone-on-paper' : 'rs-zone-strip rs-zone-widths'}
-      dir="ltr" role={drag ? undefined : 'group'} aria-label={drag ? undefined : t('studio.zones.widths')} data-rs-band={band}
+    <div ref={strip} className="rs-zone-strip rs-zone-on-paper"
+      dir="ltr" data-rs-band={band}
       onClick={e => e.stopPropagation()}>
       {ZONE_POSITIONS.map(position => {
         const [start, end] = zoneEdges(layout, position);
         const here = { band, position };
-        const target = drag?.current?.to;
+        const target = drag.current?.to;
         const chosen = selection.band === band && selection.position === position;
         const content = old[position];
         const prompt = content === 'logo' && !controls.hasLogo ? t('studio.zones.pickLogo')
@@ -106,36 +111,33 @@ export function ZoneStrip({ controls, band, drag }: {
         const full = t('studio.zones.fieldPosition', { position: address(here), field: label(old[position]) });
         return (
           <button type="button" key={position} className="rs-zone-slot" aria-label={full} title={full}
-            aria-pressed={chosen} tabIndex={drag ? -1 : 0} data-rs-zone={position} data-rs-paper-slot={drag ? band : undefined}
+            aria-pressed={chosen} tabIndex={-1} data-rs-zone={position} data-rs-paper-slot={band}
             data-destination={target?.band === band && target.position === position || undefined}
             style={{ left: start + '%', width: end - start + '%' }}
-            onClick={() => { if (!drag) selectBand(here); }}
             onPointerDown={e => {
-              if (!drag || e.button !== 0 || !e.isPrimary) return;
+              if (e.button !== 0 || !e.isPrimary) return;
               e.preventDefault();
+              const active = e.currentTarget.ownerDocument.activeElement;
+              if (active instanceof HTMLInputElement && active.hasAttribute('data-rs-zone-width')) active.blur();
               e.currentTarget.setPointerCapture(e.pointerId);
-              drag.set({ from: here, to: null });
+              drag.set({ from: here, to: null, startX: e.clientX, startY: e.clientY, moved: false });
             }}
             onPointerMove={e => {
-              if (!drag?.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              if (!movedFromPress(e, drag.current)) return;
               const to = slotAt(e);
-              if (target?.band !== to?.band || target?.position !== to?.position) drag.set({ ...drag.current, to });
+              if (!drag.current.moved || target?.band !== to?.band || target?.position !== to?.position) {
+                drag.set({ ...drag.current, to, moved: true });
+              }
             }}
             onPointerUp={e => {
-              if (!drag?.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
-              const to = slotAt(e);
+              if (!drag.current || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+              const to = movedFromPress(e, drag.current) ? slotAt(e) : drag.current.from;
               if (to) selectOrSwap(to, drag.current.from);
               drag.set(null);
             }}
-            onLostPointerCapture={() => drag?.set(null)}>
-            {drag && prompt && <span className="rs-zone-invite"><span aria-hidden="true">+</span> <span>{prompt}</span></span>}
-            {!drag && (
-              <>
-                <span className="rs-zone-place" dir="auto">{place(position)}</span>
-                <span className="rs-zone-initial" aria-hidden="true">{Array.from(place(position))[0]}</span>
-                <span>{end - start}%</span>
-              </>
-            )}
+            onLostPointerCapture={() => drag.set(null)}>
+            {prompt && <span className="rs-zone-invite"><span aria-hidden="true">+</span> <span>{prompt}</span></span>}
           </button>
         );
       })}
@@ -147,7 +149,7 @@ export function ZoneStrip({ controls, band, drag }: {
           <div className="rs-zone-divider" key={index} data-resizing={resize?.index === index || undefined}
             style={{ left: layout.cuts[index] + '%' }} role="slider" aria-orientation="horizontal"
             aria-label={title} aria-valuemin={min} aria-valuemax={max} aria-valuenow={layout.cuts[index]}
-            aria-valuetext={layout.cuts[index] + '%'} tabIndex={drag ? -1 : 0} title={title}
+            aria-valuetext={layout.cuts[index] + '%'} tabIndex={-1} title={title}
             onKeyDown={e => {
               const step = e.shiftKey ? 5 : 1;
               const value = old.cuts[index];

@@ -23,7 +23,7 @@ Select the company in *New project* or *Project settings*. Until the company has
 
 This option is available for projects without managed company branding.
 
-1. Choose *Copy house style…* under *Report › Header and footer › Header* or *Footer*. The same action is available under house style in *Project settings*.
+1. Open *House style* under *Report › Header and footer › Header* or *Footer* and choose *Copy house style…*. The same action is available under house style in *Project settings*.
 2. Select an IFC or IFCX project. Check the company, logo and contact details in the preview. Your own schedule stays open.
 3. Choose *Replace house style*. A logo or address missing from the preview is also removed from your project. In *Project settings*, finish with *Apply*. From *Report*, Ctrl+Z undoes the entire change.
 
