@@ -519,9 +519,9 @@
     "ifcForeignScanAfterOpen": "Raspored je već bio otvoren i ostaje otvoren, s vašim promjenama. Spremanje u ovu datoteku nije moguće. Upotrijebite Spremi kao da biste u novu datoteku spremili samo raspored.",
     "ifcForeignRereadConflict": "Pri provjeri nakon otvaranja aplikacija je pročitala dio ove datoteke drugačije nego prvi put. Vaše promjene upravo se odnose na taj dio. Ostaju onakve kakve ste ih napravili, ali spremanje u ovu datoteku zato nije moguće. Za spremanje samo rasporeda u novu datoteku upotrijebite Spremi kao.",
     "ifc2x3PlanningOnly": "IFC2X3 je otvoren kao raspored. Podaci drugih programa neće biti uključeni pri spremanju.",
-    "ifcUnreadableJson_one": "{{count}} spremljen OPS-podatak u ovoj IFC-datoteci nije čitljiv: {{items}}. Raspored ga ne koristi. Pri spremanju ostaje nepromijenjen u datoteci, dok ga sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
-    "ifcUnreadableJson_few": "{{count}} spremljena OPS-podatka u ovoj IFC-datoteci nisu čitljiva: {{items}}. Raspored ih ne koristi. Pri spremanju ostaju nepromijenjena u datoteci, dok ih sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
-    "ifcUnreadableJson_other": "{{count}} spremljenih OPS-podataka u ovoj IFC-datoteci nisu čitljivi: {{items}}. Raspored ih ne koristi. Pri spremanju ostaju nepromijenjeni u datoteci, dok ih sami ponovno ne postavite. Datoteka vjerojatno dolazi iz Open Planner Studio 0.1, koji tekst još nije zapisivao kao običan STEP.",
+    "ifcUnreadableJson_one": "{{count}} spremljen OPS-podatak u ovoj IFC-datoteci nije čitljiv. Raspored preskače {{items}}. Pri spremanju ostaje u datoteci dok ga vi sami ponovno ne postavite.",
+    "ifcUnreadableJson_few": "{{count}} spremljena OPS-podatka u ovoj IFC-datoteci nisu čitljiva. Raspored preskače {{items}}. Pri spremanju svaki ostaje u datoteci dok ga vi sami ponovno ne postavite.",
+    "ifcUnreadableJson_other": "{{count}} spremljenih OPS-podataka u ovoj IFC-datoteci nisu čitljivi. Raspored preskače {{items}}. Pri spremanju svaki ostaje u datoteci dok ga vi sami ponovno ne postavite.",
     "ifcTextReadings_one": "{{count}} tekst u ovoj IFC-datoteci čita se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ovaj tekst čita kao običan STEP. Provjerite ga:",
     "ifcTextReadings_few": "{{count}} teksta u ovoj IFC-datoteci čitaju se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ti tekstovi čitaju kao običan STEP. Provjerite ih:",
     "ifcTextReadings_other": "{{count}} tekstova u ovoj IFC-datoteci čitaju se drukčije nego u Open Planner Studio 0.1. Datoteka potječe iz OPS 0.1, ali ju je napisao i drugi program, pa se ti tekstovi čitaju kao običan STEP. Provjerite ih:",
@@ -592,6 +592,7 @@
     "ifcRepairedTaskGlobalId": "Zadatak „{{task}}“ dobio je novi GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Zadatak „{{task}}“ sada pripada samo zadatku „{{parent}}“.",
     "ifcMissingReference": "Nedostaje IFC referenca: {{reference}}.",
+    "ifcStructureConflict": "Ova promjena bi prepisala nečitljive podatke u {{property}}. Poništite promjenu prilagođenog polja ili šifre zadatka i ponovno spremite.",
     "externalOpenSourceUnread": "Otvorenu datoteku {{file}} nije bilo moguće pročitati. Sidra iz ovog izvora nisu osvježena.",
     "importedTextFields": "Uvezeno kao tekstualna polja — {{names}}",
     "mspdiTextLimit": "U MS Project XML-u ima mjesta za {{limit}} prilagođenih tekstualnih polja. Ova polja su izostavljena — {{names}}"
@@ -603,6 +604,7 @@
     "invalidHourDuration": "Neispravno trajanje u satima za zadatak '{{task}}'",
     "hourTaskWithoutWorkHours": "Kalendar zadatka u satima '{{task}}' nema valjanih radnih sati. Provjerite u tom kalendaru radne dane, početak, završetak i pauzu.",
     "taskWithoutWorkHours": "Kalendar zadatka '{{task}}' nema valjanih radnih sati. Provjerite u tom kalendaru radne dane, početak, završetak i pauzu.",
+    "calendarWithoutWorkTime": "Zadatak „{{task}}“ može se izračunati tek kada u kalendaru „{{calendar}}“ budu postavljeni radni sati.",
     "noWorkingHours": "Kalendar projekta nema valjanih radnih sati. Provjerite u tom kalendaru početak, završetak i pauzu.",
     "invalidStartDate": "Neispravan datum početka za zadatak '{{task}}'"
   },

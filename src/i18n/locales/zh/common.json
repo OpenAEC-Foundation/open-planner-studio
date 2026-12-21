@@ -295,7 +295,7 @@
     "ifcForeignScanAfterOpen": "计划已打开并保持打开状态，包括你的更改。无法保存到此文件。使用另存为可只将计划保存到新文件。",
     "ifcForeignRereadConflict": "打开后的检查中，应用读取此文件的一部分内容与最初不同。你的更改正好涉及该部分。这些更改会保留你所做的样子，但因此无法保存到此文件。请使用另存为，仅将计划保存到新文件。",
     "ifc2x3PlanningOnly": "IFC2X3 已作为计划打开。保存时不会包含其他程序的数据。",
-    "ifcUnreadableJson_other": "此 IFC 文件中有 {{count}} 个已保存的 OPS 数据无法读取：{{items}}。计划不使用它们。保存时它们会保持文件中不变，直到你自己重新设置这些值。该文件可能来自 Open Planner Studio 0.1，那时它还没有把文本写成标准 STEP。",
+    "ifcUnreadableJson_other": "此 IFC 文件中有 {{count}} 条已保存的 OPS 数据无法读取。计划会跳过 {{items}}。保存时，这些数据会保留在文件中，直到你重新设置它们。",
     "ifcTextReadings_other": "此 IFC 文件中有 {{count}} 处文本的读取方式与 Open Planner Studio 0.1 不同。该文件来自 OPS 0.1，但也由另一个程序写入，因此这些文本按标准 STEP 读取。请检查它们：",
     "ifcTextReadingLine": "{{record}}，字段 {{field}}：按 “{{standard}}” 读取；OPS 0.1 读取为 “{{literal}}”",
     "ifcTextReadingBoundaryLine": "{{record}}，字段 {{field}}：按标准 STEP，此文本不会在其结束引号处结束，因此按 OPS 0.1 的边界读取为 “{{standard}}”；OPS 0.1 读取为 “{{literal}}”",
@@ -350,6 +350,7 @@
     "ifcRepairedTaskGlobalId": "任务 ‘{{task}}’ 获得了新的 GlobalId：{{from}} → {{to}}。",
     "ifcRepairedTaskParent": "任务 ‘{{task}}’ 现在只属于 ‘{{parent}}’。",
     "ifcMissingReference": "缺少 IFC 引用：{{reference}}。",
+    "ifcStructureConflict": "此更改会覆盖 {{property}} 中无法读取的数据。请撤销对自定义字段或活动代码的更改，然后再次保存。",
     "externalOpenSourceUnread": "无法读取已打开的文件 {{file}}。此源的锚点未刷新。",
     "importedTextFields": "已导入为文本字段 — {{names}}",
     "mspdiTextLimit": "MS Project XML 最多可容纳 {{limit}} 个自定义文本字段。以下字段已省略 — {{names}}"
@@ -361,6 +362,7 @@
     "invalidHourDuration": "任务“{{task}}”的小时工期无效",
     "hourTaskWithoutWorkHours": "小时任务“{{task}}”的日历中没有有效的工作时间。请在该日历中检查工作日、开始时间、结束时间和休息时间。",
     "taskWithoutWorkHours": "任务 '{{task}}' 的日历没有有效的工作时间。请在该日历中检查工作日、开始时间、结束时间和休息时间。",
+    "calendarWithoutWorkTime": "只有在日历“{{calendar}}”中设置工作时间后，任务“{{task}}”才能计算。",
     "noWorkingHours": "项目日历没有有效的工作时间。请在该日历中检查开始时间、结束时间和休息时间。",
     "invalidStartDate": "任务“{{task}}”的开始日期无效"
   },

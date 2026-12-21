@@ -407,8 +407,8 @@
     "ifcForeignScanAfterOpen": "Tidsplanen var redan öppen och förblir öppen, med dina ändringar. Att spara till den här filen är inte möjligt. Med Spara som sparar du bara tidsplanen i en ny fil.",
     "ifcForeignRereadConflict": "Vid kontrollen efter öppnandet läste appen en del av den här filen annorlunda än först. Dina ändringar berör just den delen. De finns kvar som du gjorde dem, men det går därför inte att spara till den här filen. Använd ”Spara som” för att spara bara tidsplanen i en ny fil.",
     "ifc2x3PlanningOnly": "IFC2X3 öppnades som tidsplan. Data från andra program tas inte med vid sparning.",
-    "ifcUnreadableJson_one": "{{count}} sparat OPS-värde i den här IFC-filen kan inte läsas: {{items}}. Tidsplanen använder det inte. Vid sparande lämnas det oförändrat i filen tills du själv anger värdet igen. Filen kommer troligen från Open Planner Studio 0.1, som ännu inte skrev text som vanlig STEP.",
-    "ifcUnreadableJson_other": "{{count}} sparade OPS-värden i den här IFC-filen kan inte läsas: {{items}}. Tidsplanen använder dem inte. Vid sparande lämnas de oförändrade i filen tills du själv anger ett sådant värde igen. Filen kommer troligen från Open Planner Studio 0.1, som ännu inte skrev text som vanlig STEP.",
+    "ifcUnreadableJson_one": "{{count}} sparat OPS-värde i den här IFC-filen kan inte läsas. Tidsplanen hoppar över {{items}}. Vid sparande lämnas det oförändrat i filen tills du själv anger värdet igen.",
+    "ifcUnreadableJson_other": "{{count}} sparade OPS-värden i den här IFC-filen kan inte läsas. Tidsplanen hoppar över {{items}}. Vid sparande lämnas varje värde oförändrat i filen tills du själv anger dem igen.",
     "ifcTextReadings_one": "{{count}} text i den här IFC-filen läses annorlunda än i Open Planner Studio 0.1. Filen kommer från OPS 0.1 och har också skrivits av ett annat program, så den här texten läses som vanlig STEP. Kontrollera den:",
     "ifcTextReadings_other": "{{count}} texter i den här IFC-filen läses annorlunda än i Open Planner Studio 0.1. Filen kommer från OPS 0.1 och har också skrivits av ett annat program, så dessa texter läses som vanlig STEP. Kontrollera dem:",
     "ifcTextReadingLine": "{{record}}, fält {{field}}: läst som ”{{standard}}”; OPS 0.1 läste ”{{literal}}”",
@@ -471,6 +471,7 @@
     "ifcRepairedTaskGlobalId": "Uppgift ”{{task}}” fick ett nytt GlobalId: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Uppgift ”{{task}}” tillhör nu bara ”{{parent}}”.",
     "ifcMissingReference": "IFC-referens saknas: {{reference}}.",
+    "ifcStructureConflict": "Den här ändringen skulle skriva över oläsbara data i {{property}}. Ångra ändringen i egna fält eller uppgiftskoder och spara igen.",
     "externalOpenSourceUnread": "Den öppnade filen {{file}} kunde inte läsas. Ankarna från den här källan har inte uppdaterats.",
     "importedTextFields": "Importerad som textfält — {{names}}",
     "mspdiTextLimit": "MS Project XML har plats för {{limit}} egna textfält. Dessa fält har utelämnats — {{names}}"
@@ -482,6 +483,7 @@
     "invalidHourDuration": "Ogiltig varaktighet i timmar för uppgift '{{task}}'",
     "hourTaskWithoutWorkHours": "Kalendern för timuppgiften ”{{task}}” har inga giltiga arbetstider. Kontrollera arbetsdagarna, starten, slutet och rasten i den kalendern.",
     "taskWithoutWorkHours": "Kalendern för uppgiften ”{{task}}” har inga giltiga arbetstider. Kontrollera i den kalendern arbetsdagarna, starten, slutet och rasten.",
+    "calendarWithoutWorkTime": "Uppgiften ”{{task}}” kan bara beräknas om du ställer in arbetstider i kalendern ”{{calendar}}”.",
     "noWorkingHours": "Projektkalendern har inga giltiga arbetstider. Kontrollera i den kalendern starten, slutet och rasten.",
     "invalidStartDate": "Ogiltigt startdatum för uppgift '{{task}}'"
   },

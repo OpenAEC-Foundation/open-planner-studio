@@ -295,7 +295,7 @@
     "ifcForeignScanAfterOpen": "일정은 이미 열려 있으며 변경 내용과 함께 계속 열려 있습니다. 이 파일에는 저장할 수 없습니다. 다른 이름으로 저장을 사용하면 일정만 새 파일에 저장됩니다.",
     "ifcForeignRereadConflict": "열기 후 파일 확인에서 앱이 이 파일의 일부를 처음과 다르게 읽었습니다. 변경 사항이 바로 그 부분에 닿아 있습니다. 변경 사항은 만든 그대로 남아 있지만, 이 파일에는 저장할 수 없습니다. 일정만 새 파일에 저장하려면 \"다른 이름으로 저장\"을 사용하세요.",
     "ifc2x3PlanningOnly": "IFC2X3은 일정으로 열렸습니다. 다른 프로그램의 데이터는 저장할 때 포함되지 않습니다.",
-    "ifcUnreadableJson_other": "이 IFC 파일에 저장된 OPS 값 {{count}}개를 읽을 수 없습니다: {{items}}. 일정은 이 값을 사용하지 않습니다. 저장하면 직접 다시 설정하기 전까지 파일에 그대로 남습니다. 이 파일은 텍스트를 아직 일반 STEP으로 기록하지 않던 Open Planner Studio 0.1에서 만들어졌을 가능성이 높습니다.",
+    "ifcUnreadableJson_other": "이 IFC 파일에 저장된 OPS 값 {{count}}개를 읽을 수 없습니다. 일정은 {{items}}을(를) 건너뜁니다. 저장해도 각 값은 직접 다시 설정하기 전까지 파일에 남습니다.",
     "ifcTextReadings_other": "이 IFC 파일의 텍스트 {{count}}개가 Open Planner Studio 0.1과 다르게 읽힙니다. 이 파일은 OPS 0.1에서 왔고 다른 프로그램에서도 기록되었으므로 이 텍스트는 일반 STEP으로 읽습니다. 확인하세요:",
     "ifcTextReadingLine": "{{record}}, 필드 {{field}}: “{{standard}}”로 읽음; OPS 0.1은 “{{literal}}”로 읽었음",
     "ifcTextReadingBoundaryLine": "{{record}}, 필드 {{field}}: 일반 STEP에서는 이 텍스트가 닫는 따옴표에서 끝나지 않으므로, OPS 0.1의 경계로 “{{standard}}”로 읽음; OPS 0.1은 “{{literal}}”로 읽었음",
@@ -350,6 +350,7 @@
     "ifcRepairedTaskGlobalId": "작업 ‘{{task}}’이(가) 새 GlobalId를 받았습니다: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "작업 ‘{{task}}’은(는) 이제 ‘{{parent}}’ 아래에만 있습니다.",
     "ifcMissingReference": "IFC 참조가 없습니다: {{reference}}.",
+    "ifcStructureConflict": "이 변경으로 {{property}}의 읽을 수 없는 데이터가 덮어써집니다. 사용자 지정 필드 또는 활동 코드의 변경을 실행 취소한 후 다시 저장하세요.",
     "externalOpenSourceUnread": "열린 파일 {{file}}을(를) 읽을 수 없었습니다. 이 원본의 앵커는 새로 고쳐지지 않았습니다.",
     "importedTextFields": "텍스트 필드로 가져옴 — {{names}}",
     "mspdiTextLimit": "MS Project XML에는 사용자 지정 텍스트 필드를 {{limit}}개까지 담을 수 있습니다. 다음 필드는 제외되었습니다 — {{names}}"
@@ -361,6 +362,7 @@
     "invalidHourDuration": "작업 '{{task}}'의 시간 단위 기간이 올바르지 않습니다",
     "hourTaskWithoutWorkHours": "시간 작업 '{{task}}'의 달력에 유효한 근무 시간이 없습니다. 그 달력에서 근무일, 시작 시간, 종료 시간, 휴식 시간을 확인하세요.",
     "taskWithoutWorkHours": "작업 '{{task}}'의 달력에 유효한 근무 시간이 없습니다. 그 달력에서 근무일, 시작, 종료, 휴식 시간을 확인하세요.",
+    "calendarWithoutWorkTime": "작업 ‘{{task}}’은(는) 달력 ‘{{calendar}}’에 근무 시간을 설정하기 전까지 계산할 수 없습니다.",
     "noWorkingHours": "프로젝트 달력에 유효한 근무 시간이 없습니다. 그 달력에서 시작, 종료, 휴식 시간을 확인하세요.",
     "invalidStartDate": "작업 '{{task}}'의 시작일이 올바르지 않습니다"
   },

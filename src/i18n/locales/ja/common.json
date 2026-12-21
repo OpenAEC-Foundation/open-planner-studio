@@ -295,7 +295,7 @@
     "ifcForeignScanAfterOpen": "スケジュールはすでに開かれており、変更を含めたまま開いたままになります。このファイルへの保存はできません。「名前を付けて保存」を使うと、スケジュールだけを新しいファイルに保存できます。",
     "ifcForeignRereadConflict": "開いた後のファイル確認で、アプリはこのファイルの一部を最初とは異なる内容として読み取りました。あなたの変更はまさにその部分に関わっています。変更は作成したままの状態で残りますが、そのため、このファイルへの保存はできません。新しいファイルにスケジュールだけを残すには、「名前を付けて保存」を使ってください。",
     "ifc2x3PlanningOnly": "IFC2X3 はスケジュールとして開きました。他のプログラムのデータは保存時に含まれません。",
-    "ifcUnreadableJson_other": "この IFC ファイルには、読み取れない保存済み OPS データが {{count}} 件あります: {{items}}。スケジュールはそれを使用しません。保存しても、ご自身で再設定するまではファイル内で変更されずに残ります。このファイルは Open Planner Studio 0.1 で作成されたものと思われます。0.1 では、テキストを標準の STEP 形式でまだ書き出していませんでした。",
+    "ifcUnreadableJson_other": "この IFC ファイルに保存されている OPS の値 {{count}} 件を読み取れません。スケジュールは {{items}} をスキップします。保存しても、ご自身で再設定するまでは各値がファイルに残ります。",
     "ifcTextReadings_other": "この IFC ファイルの {{count}} 件のテキストは、Open Planner Studio 0.1 での読み方と異なります。このファイルは OPS 0.1 から作成されたもので、別のプログラムでも書き込まれているため、これらのテキストは標準の STEP として読み込まれます。ご確認ください:",
     "ifcTextReadingLine": "{{record}}、フィールド {{field}}: 「{{standard}}」として読み込み。OPS 0.1 では「{{literal}}」と読んでいました",
     "ifcTextReadingBoundaryLine": "{{record}}、フィールド {{field}}: 標準 STEP ではこのテキストは閉じの引用符で終わらないため、OPS 0.1 の区切りを使って「{{standard}}」として読み込みます。OPS 0.1 では「{{literal}}」と読んでいました",
@@ -350,6 +350,7 @@
     "ifcRepairedTaskGlobalId": "タスク「{{task}}」に新しい GlobalId が割り当てられました: {{from}} → {{to}}。",
     "ifcRepairedTaskParent": "タスク「{{task}}」は「{{parent}}」の下にのみ所属するようになりました。",
     "ifcMissingReference": "IFC参照がありません: {{reference}}。",
+    "ifcStructureConflict": "この変更により、{{property}} 内の読み取れないデータが上書きされます。カスタムフィールドまたはアクティビティコードの変更を取り消してから、もう一度保存してください。",
     "externalOpenSourceUnread": "開いたファイル {{file}} を読み取れませんでした。このソースのアンカーは更新されていません。",
     "importedTextFields": "テキストフィールドとしてインポートしました — {{names}}",
     "mspdiTextLimit": "MS Project XML には {{limit}} 個のカスタムテキストフィールドを格納できます。次のフィールドは省略されました — {{names}}"
@@ -361,6 +362,7 @@
     "invalidHourDuration": "タスク「{{task}}」の時間単位の期間が無効です",
     "hourTaskWithoutWorkHours": "時間タスク「{{task}}」のカレンダーに有効な稼働時間がありません。そのカレンダーで稼働日、開始時刻、終了時刻、休憩を確認してください。",
     "taskWithoutWorkHours": "タスク '{{task}}' のカレンダーに有効な稼働時間がありません。そのカレンダーで、稼働日、開始、終了、休憩を確認してください。",
+    "calendarWithoutWorkTime": "タスク「{{task}}」は、カレンダー「{{calendar}}」で稼働時間を設定するまで計算できません。",
     "noWorkingHours": "プロジェクトカレンダーに有効な稼働時間がありません。そのカレンダーで、開始、終了、休憩を確認してください。",
     "invalidStartDate": "タスク「{{task}}」の開始日が無効です"
   },

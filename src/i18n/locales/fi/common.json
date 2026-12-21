@@ -407,8 +407,8 @@
     "ifcForeignScanAfterOpen": "Aikataulu oli jo avoinna ja pysyy avoinna muutoksinesi. Tallentaminen tähän tiedostoon ei ole mahdollista. Komennolla Tallenna nimellä tallennat vain aikataulun uuteen tiedostoon.",
     "ifcForeignRereadConflict": "Tiedoston tarkistuksessa avaamisen jälkeen sovellus luki osan tästä tiedostosta eri tavalla kuin alussa. Muutoksesi koskevat juuri tätä osaa. Ne säilyvät sellaisina kuin ne tehtiin, mutta tallentaminen tähän tiedostoon ei siksi ole mahdollista. «Tallenna nimellä» -toiminnolla tallennat vain aikataulun uuteen tiedostoon.",
     "ifc2x3PlanningOnly": "IFC2X3 avattiin aikatauluna. Muiden ohjelmien tietoja ei sisällytetä tallennettaessa.",
-    "ifcUnreadableJson_one": "{{count}} tallennettu OPS-arvo tässä IFC-tiedostossa ei ole luettavissa: {{items}}. Aikataulu ei käytä sitä. Tallennettaessa arvo säilyy tiedostossa muuttumattomana, kunnes asetat sen itse uudelleen. Tiedosto on todennäköisesti peräisin ohjelmasta Open Planner Studio 0.1, joka ei vielä kirjoittanut tekstiä tavallisena STEP-muotona.",
-    "ifcUnreadableJson_other": "{{count}} tallennettua OPS-arvoa tässä IFC-tiedostossa ei ole luettavissa: {{items}}. Aikataulu ei käytä niitä. Tallennettaessa ne säilyvät tiedostossa muuttumattomina, kunnes asetat tällaisen arvon itse uudelleen. Tiedosto on todennäköisesti peräisin ohjelmasta Open Planner Studio 0.1, joka ei vielä kirjoittanut tekstiä tavallisena STEP-muotona.",
+    "ifcUnreadableJson_one": "{{count}} tallennettu OPS-arvo tässä IFC-tiedostossa ei ole luettavissa. Aikataulu ohittaa {{items}}. Tallennettaessa arvo säilyy tiedostossa muuttumattomana, kunnes se asetetaan itse uudelleen.",
+    "ifcUnreadableJson_other": "{{count}} tallennettua OPS-arvoa tässä IFC-tiedostossa ei ole luettavissa. Aikataulu ohittaa {{items}}. Tallennettaessa arvot säilyvät tiedostossa muuttumattomina, kunnes ne asetetaan itse uudelleen.",
     "ifcTextReadings_one": "{{count}} teksti tässä IFC-tiedostossa luetaan eri tavalla kuin ohjelmassa Open Planner Studio 0.1. Tiedosto on peräisin OPS 0.1:stä, ja sen on kirjoittanut myös toinen ohjelma, joten tämä teksti luetaan tavallisena STEP-muotona. Tarkista se:",
     "ifcTextReadings_other": "{{count}} tekstiä tässä IFC-tiedostossa luetaan eri tavalla kuin ohjelmassa Open Planner Studio 0.1. Tiedosto on peräisin OPS 0.1:stä, ja sen on kirjoittanut myös toinen ohjelma, joten nämä tekstit luetaan tavallisena STEP-muotona. Tarkista ne:",
     "ifcTextReadingLine": "{{record}}, kenttä {{field}}: luettu muodossa ”{{standard}}”; OPS 0.1 luki ”{{literal}}”",
@@ -471,6 +471,7 @@
     "ifcRepairedTaskGlobalId": "Tehtävä ”{{task}}” sai uuden GlobalId:n: {{from}} → {{to}}.",
     "ifcRepairedTaskParent": "Tehtävä ”{{task}}” kuuluu nyt vain kohteeseen ”{{parent}}”.",
     "ifcMissingReference": "IFC-viite puuttuu: {{reference}}.",
+    "ifcStructureConflict": "Tämä muutos korvaisi lukukelvottomat tiedot kohteessa {{property}}. Kumoa muutos mukautettujen kenttien tai tehtäväkoodien osalta ja tallenna uudelleen.",
     "externalOpenSourceUnread": "Avattua tiedostoa {{file}} ei voitu lukea. Tämän lähteen ankkureita ei ole päivitetty.",
     "importedTextFields": "Tuotu tekstikenttinä — {{names}}",
     "mspdiTextLimit": "MS Project XML -muotoon mahtuu {{limit}} mukautettua tekstikenttää. Nämä kentät on jätetty pois — {{names}}"
@@ -482,6 +483,7 @@
     "invalidHourDuration": "Virheellinen kesto tunteina tehtävälle '{{task}}'",
     "hourTaskWithoutWorkHours": "Tuntitehtävällä {{task}} ei ole kelvollisia työtunteja kalenterissaan. Tarkista kyseisestä kalenterista työpäivät, alku, loppu ja tauko.",
     "taskWithoutWorkHours": "Tehtävän ”{{task}}” kalenterissa ei ole kelvollisia työtunteja. Tarkista siinä kalenterissa työpäivät, alku, loppu ja tauko.",
+    "calendarWithoutWorkTime": "Aseta kalenterin ”{{calendar}}” työtunnit, ennen kuin tehtävää ”{{task}}” voidaan laskea.",
     "noWorkingHours": "Projektin kalenterissa ei ole kelvollisia työtunteja. Tarkista siinä kalenterissa alku, loppu ja tauko.",
     "invalidStartDate": "Virheellinen aloituspäivä tehtävälle '{{task}}'"
   },
