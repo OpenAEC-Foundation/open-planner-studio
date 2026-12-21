@@ -64,14 +64,15 @@ export function selectUnits(input: NsInput, lang: string, mode: Selection, sourc
   const out: { unit: Unit; previous?: UnitText }[] = [];
   for (const u of unitsOf(input.nl)) {
     const t = target.get(u.key);
-    const complete = isTranslated(t, u, lang, hashes) && uiFixedTextError(lang, input.ns, u.key, t?.text) === undefined;
+    const translated = isTranslated(t, u, lang, hashes);
+    const fixedTextOk = uiFixedTextError(lang, input.ns, u.key, t?.text) === undefined;
     if (mode === 'all') { out.push({ unit: u }); continue; }
     if (mode === 'missing' || mode === 'open') {
-      if (!complete) { out.push({ unit: u }); continue; }
+      if (!translated || !fixedTextOk) { out.push({ unit: u }); continue; }
       if (mode === 'missing') continue;
     }
     const h = hashes[u.key];
-    if (complete && (h === undefined || h !== hashUnit(u.text))) out.push({ unit: u, previous: t!.text });
+    if (translated && (h === undefined || h !== hashUnit(u.text))) out.push({ unit: u, previous: t!.text });
   }
   return out;
 }
