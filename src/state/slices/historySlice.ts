@@ -210,11 +210,13 @@ export const createHistorySlice: AppSliceFactory<HistorySlice> = (runtime) => (s
     for (const session of runs) {
       const first = session[0].deltas[0] as DocumentDataHistoryDelta;
       const last = session[session.length - 1].deltas[0] as DocumentDataHistoryDelta;
+      const brandingChanged = session.some(event =>
+        event.deltas.some(delta => delta.kind === 'document-data' && delta.brandingChanged));
       const finishSeed = session.map(event => (event.deltas[0] as DocumentDataHistoryDelta).finishSeed).find(Boolean);
       replaced.set(session[0].id, withoutSessionKey({
         ...session[0],
         label: session.length > 1 ? label : session[0].label,
-        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, ...(finishSeed ? { finishSeed } : {}) }],
+        deltas: [{ kind: 'document-data', documentId, before: first.before, after: last.after, brandingChanged, ...(finishSeed ? { finishSeed } : {}) }],
       }));
       for (const event of session.slice(1)) dropped.add(event.id);
     }

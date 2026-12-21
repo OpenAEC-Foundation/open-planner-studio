@@ -74,6 +74,7 @@ export type SessionHistoryDelta =
       documentId: string;
       before: Snapshot;
       after: Snapshot;
+      brandingChanged?: boolean;
       nonEdit?: true;
       finishSeed?: FinishSeed;
     }
@@ -163,7 +164,7 @@ export function materializeHistoryTarget(
       kind: 'document-data',
       documentId: delta.documentId,
       snapshot,
-      brandingChanged: !sameHouseStyle(delta.before.project, delta.after.project),
+      brandingChanged: !!delta.brandingChanged,
       ...(delta.finishSeed ? { finishSeed: side === 'before' ? delta.finishSeed : null } : {}),
       viewRows: deriveViewRows(isolated),
       resourceLoadResult: computeReliableResourceLoad(
@@ -403,12 +404,15 @@ export function recordSessionHistoryDeltas(
     label: label.trim() || 'Wijziging',
     state: 'applied',
     deltas: deltas.map(delta => {
-      if (delta.kind !== 'document-data' || delta.before.project.startDate || !delta.after.project.startDate) return delta;
+      if (delta.kind !== 'document-data') return delta;
+      const brandingChanged = !sameHouseStyle(delta.before.project, delta.after.project);
+      const recorded = brandingChanged ? { ...delta, brandingChanged } : delta;
+      if (delta.before.project.startDate || !delta.after.project.startDate) return recorded;
       const entry = state.documents.find(d => d.id === delta.documentId);
-      if (!entry?.finishSeed) return delta;
+      if (!entry?.finishSeed) return recorded;
       const finishSeed = entry.finishSeed;
       delete entry.finishSeed;
-      return { ...delta, finishSeed };
+      return { ...recorded, finishSeed };
     }) as [SessionHistoryDelta, ...SessionHistoryDelta[]],
     ...(sessionKey ? { sessionKey } : {}),
   };
