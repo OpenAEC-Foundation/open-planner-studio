@@ -272,8 +272,8 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const onPromoteResource = (resource: Resource, units = resource.maxUnits) => {
     if (!companyId) return;
     if (pool && hasCompanyName(resource.name, pool.resources)) {
-      const source = matchByName(resource.name, pool.resources);
-      if (source && source.type === resource.type) setLinking({ resource, source });
+      const source = matchByName(resource.name, pool.resources.filter(item => item.type === resource.type));
+      if (source) setLinking({ resource, source });
       else setProjectNotice(l('thisNameAlreadyExistsChooseThe'));
       return;
     }

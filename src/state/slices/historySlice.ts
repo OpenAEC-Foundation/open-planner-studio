@@ -1,4 +1,4 @@
-import { syncCompanyStyle } from '../projectCompanyBinding';
+import { companyManagesStyle, syncCompanyStyle } from '../projectCompanyBinding';
 import { restoreFinishSeed } from '../documentSaveState';
 import { restoreSnapshot } from '../snapshot';
 import {
@@ -97,10 +97,12 @@ function applyHistoryEvent(
 
     for (const target of targets) {
       if (target.kind === 'document-data') {
+        const managedCompany = state.companies.find(c =>
+          c.id === state.project.companyId && companyManagesStyle(state.project, c));
         restoreSnapshot(state, target.snapshot, { clearImportPristine: target.clearImportPristine });
 
         const company = state.companies.find(c => c.id === state.project.companyId);
-        if (company) syncCompanyStyle(state, company);
+        if (company) syncCompanyStyle(state, company, company.id === managedCompany?.id ? null : company);
         if (target.finishSeed !== undefined) restoreFinishSeed(state, target.documentId, target.finishSeed);
         applyDerivedResults(state, target, { copyViewRows: false });
       } else if (target.kind === 'document-view') {

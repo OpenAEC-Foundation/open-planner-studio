@@ -238,8 +238,13 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
       && (!isNew || !!startDate || !!endDate);
     useEffect(() => { onValidityChange?.(draftValid); }, [draftValid, onValidityChange]);
 
+    const managedStyle = !pendingNewCompany && companies.some(c => c.id === linkedCompanyId && c.style
+      && (isNew || linkedCompanyId !== project.companyId || companyManagesStyle(project, c)));
+    const metadataPatch = projectInfoPatch(project, managedStyle
+      ? { ...draftMeta, company: project.company, contact: project.contact, logo: project.logo }
+      : draftMeta);
     const dirty = !isNew && (
-      !validStart || !validEnd || invalidContractDate || Object.keys(projectInfoPatch(project, draftMeta)).length > 0
+      !validStart || !validEnd || invalidContractDate || Object.keys(metadataPatch).length > 0
       || (calcTouched && !sameSettings({ profile: project.schedulingProfile, options: project.schedulingOptions }, scheduling))
       || pendingNewCompany
       || (companyTouched && linkedCompanyId !== (project.companyId ?? ''))
@@ -305,7 +310,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
         });
       } else {
         applyProjectInfo(
-          projectInfoPatch(project, draftMeta),
+          metadataPatch,
           calcTouched ? scheduling : undefined,
         );
         if (effectiveCompanyTouched) {
@@ -462,7 +467,7 @@ export const ProjectInfoPanelContent = forwardRef<ProjectInfoPanelContentHandle,
           </div>
         </div>
 
-        {!pendingNewCompany && companies.some(c => c.id === linkedCompanyId && c.style && (isNew || linkedCompanyId !== project.companyId || companyManagesStyle(project, c))) ?
+        {managedStyle ?
           <p className="settings-hint">{l('thisProjectUsesTheLinkedCompany')}</p> : <>
         <div className="flex flex-col gap-1">
           <label className="text-text-secondary font-medium">{l('companyNameOnReport')}</label>
