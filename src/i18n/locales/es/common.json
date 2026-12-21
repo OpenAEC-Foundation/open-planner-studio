@@ -142,7 +142,6 @@
     "relationDuplicate": "Esa relación ya existe",
     "relationAncestorEndpoint": "No se permite una relación entre una tarea y su propia tarea de resumen antecesora.",
     "relationCycle": "Esta relación crearía un ciclo en la planificación ({{cycle}}) y no se ha creado.",
-    "relationChainOrderUnclear": "Las tareas no se han vinculado: su orden en la lista no está fijado. Una tarea seleccionada aparece tanto antes como después de otra (agrupación), o dos hitos seleccionados comparten una serie contraída. Quite la agrupación, expanda la serie o elija el predecesor con «Asignar predecesores».",
     "hierarchyCycle": "Este traslado crearía un ciclo en la planificación ({{cycle}}): las relaciones de una tarea de resumen también se aplican a sus subtareas. No se ha movido nada.",
     "relationsExcludedByHierarchy_one": "Tras el traslado, {{count}} relación vincula una tarea con su propia tarea de resumen antecesora; ya no se tiene en cuenta en el cálculo.",
     "relationsExcludedByHierarchy_many": "Tras el traslado, {{count}} relaciones vinculan una tarea con su propia tarea de resumen antecesora; ya no se tienen en cuenta en el cálculo.",

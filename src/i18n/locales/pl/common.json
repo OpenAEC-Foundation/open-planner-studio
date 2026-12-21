@@ -158,7 +158,6 @@
     "relationDuplicate": "Taka relacja już istnieje",
     "relationAncestorEndpoint": "Relacja między zadaniem a jego własnym nadrzędnym zadaniem sumarycznym jest niedozwolona.",
     "relationCycle": "Ta relacja utworzyłaby cykl w harmonogramie ({{cycle}}) i nie została utworzona.",
-    "relationChainOrderUnclear": "Zadania nie zostały połączone: ich kolejność na liście nie jest ustalona. Wybrane zadanie znajduje się zarówno przed, jak i po innym (grupowanie), albo dwa wybrane kamienie milowe dzielą zwinięty ciąg. Usuń grupowanie, rozwiń ciąg albo wybierz poprzedników poleceniem Przypisz poprzedników.",
     "hierarchyCycle": "To przeniesienie utworzyłoby cykl w harmonogramie ({{cycle}}): relacje zadania sumarycznego dotyczą również jego podzadań. Niczego nie przeniesiono.",
     "relationsExcludedByHierarchy_one": "Po przeniesieniu {{count}} relacja łączy zadanie z jego własnym nadrzędnym zadaniem sumarycznym; nie jest już uwzględniana w obliczeniach.",
     "relationsExcludedByHierarchy_few": "Po przeniesieniu {{count}} relacje łączą zadanie z jego własnym nadrzędnym zadaniem sumarycznym; nie są już uwzględniane w obliczeniach.",

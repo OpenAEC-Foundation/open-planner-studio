@@ -158,7 +158,6 @@
     "relationDuplicate": "Tato závislost již existuje",
     "relationAncestorEndpoint": "Závislost mezi úkolem a jeho vlastním nadřazeným souhrnným úkolem (i vyšším) není povolena.",
     "relationCycle": "Tato závislost by v plánu vytvořila cyklus ({{cycle}}) a nebyla vytvořena.",
-    "relationChainOrderUnclear": "Úkoly nebyly propojeny: jejich pořadí v seznamu není pevně dané. Vybraný úkol je v seznamu zároveň před i za jiným úkolem (seskupení), nebo dva vybrané milníky sdílejí sbalenou řadu. Zrušte seskupení, rozbalte řadu, nebo vyberte předchůdce pomocí příkazu „Přiřadit předchůdce…“.",
     "hierarchyCycle": "Toto přesunutí by vytvořilo cyklus v plánu ({{cycle}}): závislosti souhrnného úkolu platí také pro jeho dílčí úkoly. Nic nebylo přesunuto.",
     "relationsExcludedByHierarchy_one": "Po přesunutí spojuje {{count}} závislost úkol s jeho vlastním souhrnným úkolem; ta se již do výpočtu nezapočítává.",
     "relationsExcludedByHierarchy_few": "Po přesunutí spojují {{count}} závislosti úkol s jeho vlastním souhrnným úkolem; ty se již do výpočtu nezapočítávají.",

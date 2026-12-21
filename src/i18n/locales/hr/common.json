@@ -142,7 +142,6 @@
     "relationDuplicate": "Ta ovisnost već postoji",
     "relationAncestorEndpoint": "Ovisnost između zadatka i njegovog vlastitog (pra)nadređenog zadatka sažetka nije dopuštena.",
     "relationCycle": "Ova ovisnost bi stvorila ciklus u rasporedu ({{cycle}}) i nije stvorena.",
-    "relationChainOrderUnclear": "Zadaci nisu povezani: njihov redoslijed na popisu nije fiksan. Odabrani zadatak nalazi se i ispred i iza drugog zadatka (grupiranje) ili dvije odabrane kontrolne točke dijele sažeti niz. Poništite grupiranje, proširite niz ili odaberite prethodnika naredbom „Dodijeli prethodnike“.",
     "hierarchyCycle": "Ovo premještanje bi stvorilo ciklus u rasporedu ({{cycle}}): ovisnosti zadatka sažetka vrijede i za njegove podzadatke. Ništa nije premješteno.",
     "relationsExcludedByHierarchy_one": "Nakon premještanja {{count}} ovisnost povezuje zadatak s njegovim vlastitim zadatkom sažetka; ona se više ne uzima u izračun.",
     "relationsExcludedByHierarchy_few": "Nakon premještanja {{count}} ovisnosti povezuju zadatak s njegovim vlastitim zadatkom sažetka; one se više ne uzimaju u izračun.",

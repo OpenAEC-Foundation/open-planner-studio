@@ -126,7 +126,6 @@
     "relationDuplicate": "Det här sambandet finns redan",
     "relationAncestorEndpoint": "Ett samband mellan en uppgift och en av dess sammanfattningsuppgifter högre upp är inte tillåtet.",
     "relationCycle": "Det här sambandet skulle ge ett cirkelberoende i tidsplanen ({{cycle}}). Det har inte skapats.",
-    "relationChainOrderUnclear": "Uppgifterna har inte länkats: deras ordning i listan är inte fast. En vald uppgift står både före och efter en annan (gruppering), eller två valda milstolpar delar en ihopfälld serie. Ta bort grupperingen, fäll ut serien eller välj föregående via Tilldela föregående.",
     "hierarchyCycle": "Den här flytten skulle skapa ett cirkelberoende i tidsplanen ({{cycle}}): samband för en sammanfattningsuppgift gäller även för dess underuppgifter. Ingenting har flyttats.",
     "relationsExcludedByHierarchy_one": "Efter flytten kopplar {{count}} samband en uppgift till dess egen sammanfattningsuppgift; det räknas inte längre med i beräkningen.",
     "relationsExcludedByHierarchy_other": "Efter flytten kopplar {{count}} samband uppgifter till sina egna sammanfattningsuppgifter; de räknas inte längre med i beräkningen.",

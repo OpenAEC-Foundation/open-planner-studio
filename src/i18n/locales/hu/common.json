@@ -126,7 +126,6 @@
     "relationDuplicate": "Ez a kapcsolat már létezik",
     "relationAncestorEndpoint": "Nem engedélyezett kapcsolat egy tevékenység és a saját szülő- vagy nagyszülő-összefoglaló tevékenysége között.",
     "relationCycle": "Ez a kapcsolat ciklust hozna létre az ütemezésben ({{cycle}}), ezért nem jött létre.",
-    "relationChainOrderUnclear": "A tevékenységek nincsenek összekapcsolva: sorrendjük a listában nincs rögzítve. Egy kiválasztott tevékenység egy másik előtt és után is áll (csoportosítás), vagy két kiválasztott mérföldkő egy összecsukott sorozatot oszt meg. Szüntesse meg a csoportosítást, bontsa ki a sorozatot, vagy válassza ki az elődöket az „Előd hozzárendelése” paranccsal.",
     "hierarchyCycle": "Ez az áthelyezés ciklust hozna létre az ütemezésben ({{cycle}}): egy összefoglaló tevékenység kapcsolatai az altevékenységeire is vonatkoznak. Semmi nem lett áthelyezve.",
     "relationsExcludedByHierarchy_one": "Az áthelyezés után {{count}} kapcsolat köt össze egy tevékenységet a saját összefoglaló tevékenységével. Ez már nem számít bele a számításba.",
     "relationsExcludedByHierarchy_other": "Az áthelyezés után {{count}} kapcsolat köt össze tevékenységet a saját összefoglaló tevékenységével. Ezek már nem számítanak bele a számításba.",

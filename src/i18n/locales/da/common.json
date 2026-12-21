@@ -126,7 +126,6 @@
     "relationDuplicate": "Denne afhængighed findes allerede",
     "relationAncestorEndpoint": "En afhængighed mellem en opgave og dens egen (over)ordnede hovedopgave er ikke tilladt.",
     "relationCycle": "Denne afhængighed ville skabe en cyklus i tidsplanen ({{cycle}}), og den er ikke oprettet.",
-    "relationChainOrderUnclear": "Opgaverne er ikke sammenkædet: deres rækkefølge på listen er ikke fast. En valgt opgave står både før og efter en anden (gruppering), eller to valgte milepæle deler en sammenfoldet serie. Ophæv grupperingen, fold serien ud, eller vælg den foregående opgave med »Tildel foregående opgaver«.",
     "hierarchyCycle": "Denne flytning ville skabe en cyklus i tidsplanen ({{cycle}}): afhængighederne for en hovedopgave gælder også for dens underopgaver. Der er ikke ændret noget.",
     "relationsExcludedByHierarchy_one": "Efter flytningen forbinder {{count}} afhængighed en opgave med sin egen hovedopgave; den tæller ikke længere med i beregningen.",
     "relationsExcludedByHierarchy_other": "Efter flytningen forbinder {{count}} afhængigheder en opgave med sin egen hovedopgave; de tæller ikke længere med i beregningen.",

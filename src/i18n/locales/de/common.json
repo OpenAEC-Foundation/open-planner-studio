@@ -126,7 +126,6 @@
     "relationDuplicate": "Diese Beziehung besteht bereits",
     "relationAncestorEndpoint": "Eine Beziehung zwischen einem Vorgang und seinem eigenen übergeordneten Sammelvorgang ist nicht zulässig.",
     "relationCycle": "Diese Beziehung würde einen Zyklus im Terminplan erzeugen ({{cycle}}) und wurde nicht erstellt.",
-    "relationChainOrderUnclear": "Die Vorgänge wurden nicht verknüpft: Ihre Reihenfolge in der Liste ist nicht festgelegt. Ein ausgewählter Vorgang steht sowohl vor als auch nach einem anderen Vorgang (Gruppierung), oder zwei ausgewählte Meilensteine liegen in einer eingeklappten Reihe. Heben Sie die Gruppierung auf, klappen Sie die Reihe aus, oder wählen Sie den Vorgänger über „Vorgänger zuweisen“.",
     "hierarchyCycle": "Diese Verschiebung würde einen Zyklus im Terminplan erzeugen ({{cycle}}): Die Beziehungen eines Sammelvorgangs gelten auch für seine Teilvorgänge. Es wurde nichts verschoben.",
     "relationsExcludedByHierarchy_one": "Nach dem Verschieben verbindet {{count}} Beziehung einen Vorgang mit seinem eigenen übergeordneten Sammelvorgang; sie fließt nicht mehr in die Berechnung ein.",
     "relationsExcludedByHierarchy_other": "Nach dem Verschieben verbinden {{count}} Beziehungen einen Vorgang mit seinem eigenen übergeordneten Sammelvorgang; sie fließen nicht mehr in die Berechnung ein.",

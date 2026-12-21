@@ -142,7 +142,6 @@
     "relationDuplicate": "Essa relação já existe",
     "relationAncestorEndpoint": "Não é permitida uma relação entre uma tarefa e sua própria tarefa de resumo ancestral (pai ou avô).",
     "relationCycle": "Esta relação criaria um ciclo no planejamento ({{cycle}}) e não foi criada.",
-    "relationChainOrderUnclear": "As tarefas não foram vinculadas: a ordem delas na lista não é fixa. Uma tarefa selecionada aparece antes e depois de outra (agrupamento), ou dois marcos selecionados compartilham uma série recolhida. Desfaça o agrupamento, expanda a série ou escolha a predecessora com Atribuir predecessoras.",
     "hierarchyCycle": "Esta movimentação criaria um ciclo no planejamento ({{cycle}}): as relações de uma tarefa de resumo também se aplicam às suas subtarefas. Nada foi movido.",
     "relationsExcludedByHierarchy_one": "Após a movimentação, {{count}} relação vincula uma tarefa à sua própria tarefa de resumo; ela não conta mais no cálculo.",
     "relationsExcludedByHierarchy_many": "Após a movimentação, {{count}} relações vinculam uma tarefa à sua própria tarefa de resumo; elas não contam mais no cálculo.",

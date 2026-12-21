@@ -126,7 +126,6 @@
     "relationDuplicate": "Tämä riippuvuus on jo olemassa",
     "relationAncestorEndpoint": "Riippuvuus tehtävän ja sen oman tai sen yläpuolisen yhteenvetotehtävän välillä ei ole sallittu.",
     "relationCycle": "Tämä riippuvuus loisi aikatauluun kehän ({{cycle}}), joten sitä ei luotu.",
-    "relationChainOrderUnclear": "Tehtäviä ei linkitty, koska niiden järjestys luettelossa ei ole kiinteä. Valittu tehtävä on sekä ennen että jälkeen toisen tehtävän (ryhmittely), tai kaksi valittua välitavoitetta jakavat supistetun sarjan. Pura ryhmittely, laajenna sarja tai valitse edeltäjä komennolla Määritä edeltäjät.",
     "hierarchyCycle": "Tämä siirtymä loisi aikatauluun kehän ({{cycle}}): yhteenvetotehtävän riippuvuudet koskevat myös sen alitehtäviä. Mitään ei siirretty.",
     "relationsExcludedByHierarchy_one": "Siirron jälkeen {{count}} riippuvuus liittää tehtävän sen omaan yhteenvetotehtävään. Se ei enää ole mukana laskennassa.",
     "relationsExcludedByHierarchy_other": "Siirron jälkeen {{count}} riippuvuutta liittää tehtävän sen omaan yhteenvetotehtävään. Ne eivät enää ole mukana laskennassa.",
