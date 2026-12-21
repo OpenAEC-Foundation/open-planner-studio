@@ -167,6 +167,7 @@ export function Timeline({
       <div
         key={id + ':' + (doc?.docId ?? '')}
         className="rt-row"
+        data-ops-occupancy-row={doc ? undefined : id}
         data-project={doc ? (doc === r.docs[r.docs.length - 1] ? 'last' : 'child') : undefined}
         data-expanded={!doc && expanded}
         style={{ width: full }}
@@ -292,7 +293,7 @@ export function Timeline({
           }}
         >
           <div style={sideStyle}>
-            <strong>Resource</strong>
+            <strong>{l('resource')}</strong>
             {cols.map((k) => (
               <strong key={k} title={k === 'capacity' ? date : labels[k]}>
                 {labels[k]}

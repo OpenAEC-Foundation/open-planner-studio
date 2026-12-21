@@ -1,6 +1,5 @@
-import { useReportProject } from '@/components/companyWorkspace/useReportProject';
+import { reportCompany, useReportProject } from '@/components/companyWorkspace/useReportProject';
 import { useLabel } from '@/components/companyWorkspace/controls';
-import { useCompanyResources } from '@/components/companyWorkspace/state';
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/components/common/Select';
@@ -117,12 +116,11 @@ function ProjectStyle() {
 
 function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'> & { here: ZoneAddress }) {
   const { t } = useTranslation('report');
-  const companyMode = useCompanyResources();
   const l = useLabel();
   const { label, address, place } = useZoneLabels();
   const { t: common } = useTranslation('common');
   const project = useReportProject();
-  const companyId = useAppStore(s => companyMode && s.project.companyId && s.companies.some(c => c.id === s.project.companyId && c.style) ? s.project.companyId : undefined);
+  const companyId = useAppStore(reportCompany)?.id;
   const { zones, change, selectBand } = controls;
   const { band, position } = here;
   const layout = zones[band];
@@ -286,7 +284,7 @@ function FieldEditor({ controls, settings, patch, here }: Omit<Props, 'entries'>
           )}
         </>
       )}
-      {!companyMode && (
+      {!companyId && (
         <details className="rs-zone-more" data-rs-style-options>
           <summary>{t('studio.zones.style')}</summary>
           <ProjectStyle />

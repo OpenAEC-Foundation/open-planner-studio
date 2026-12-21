@@ -1,3 +1,4 @@
+import { isReservedCompanyId } from '@/services/library/libraryOps';
 import type { Project } from '@/types/project';
 import type { Company } from '@/types/library';
 import { sameHouseStyle, normalizeContact } from '@/utils/houseStyle';
@@ -9,7 +10,13 @@ interface CompanyDocument {
   importPristine: boolean;
 }
 
-export function syncCompanyStyle(doc: CompanyDocument, company: Company) {
+export function companyManagesStyle(project: Project, company: Company) {
+  return !!company.style && (!isReservedCompanyId(company.id)
+    || sameHouseStyle(project, { ...company.style, company: company.name }));
+}
+
+export function syncCompanyStyle(doc: CompanyDocument, company: Company, previous: Company | null = company) {
+  if (previous?.style && !companyManagesStyle(doc.project, previous)) return;
   if (!company.style || doc.project.companyId !== company.id) return;
   const next = { company: company.name, contact: normalizeContact(company.style.contact), logo: company.style.logo };
   if (sameHouseStyle(doc.project, next)) return;
@@ -21,11 +28,11 @@ interface ProjectCompanyState {
   project: Pick<Project, 'companyId' | 'companyName' | 'modifiedAt'>;
 }
 
-export function bindProjectCompany(s: CompanyDocument, company: Company, companyMode: boolean): void {
+export function bindProjectCompany(s: CompanyDocument, company: Company): void {
   s.project.companyId = company.id;
   s.project.companyName = company.name;
   s.project.modifiedAt = new Date().toISOString();
-  if (companyMode) syncCompanyStyle(s, company);
+  syncCompanyStyle(s, company, null);
 }
 
 export function clearProjectCompany(s: ProjectCompanyState): void {

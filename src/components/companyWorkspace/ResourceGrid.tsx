@@ -15,7 +15,6 @@ import { appStoreContext, useAppStore } from '@/state/appStore';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
 import { Columns, drag, useLayout } from './GridControls';
 import { Picker, useLabel } from './controls';
-import { useCompanyResources } from './state';
 import { typeKeys } from './ResourceTools';
 
 const widths: Record<string, number> = {
@@ -81,7 +80,6 @@ function useCompanyEdits(id: string | undefined, resources: Resource[]) {
 }
 
 export function useResourceGrid(base: string[], managed?: string, draft = false) {
-  const companyMode = useCompanyResources();
   const l = useLabel();
   const { t, i18n } = useTranslation('common');
   const project = useAppStore((s) => s.project);
@@ -96,7 +94,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   const labels: Record<string, string> = {
     color: l('colour'),
     name: l('name'),
-    type: 'Type',
+    type: l('type'),
     maxUnits: managed ? l('companyTotalLabel') : l('thisProject'),
     companyUnits: l('companyTotalLabel'),
     calendar: l('calendar'),
@@ -141,7 +139,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
   };
   const values = useMemo(() => {
     const map = new Map<string, Record<string, string | number | undefined>>();
-    if (!companyMode) return map;
+
     const counts = new Map<string, Set<string>>();
     for (const a of assignments) {
       if (!counts.has(a.resourceId)) counts.set(a.resourceId, new Set());
@@ -178,14 +176,14 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
       map.set(r.id, row);
     }
     return map;
-  }, [source, assignments, loads, company, calendar, resources, t, managed, l, companyMode]);
+  }, [source, assignments, loads, company, calendar, resources, t, managed, l]);
   const raw = (r: Resource, k: string) => values.get(r.id)?.[k];
   const display = (r: Resource, k: string) => {
     const v = raw(r, k);
     return typeof v === 'number' ? v.toLocaleString(i18n.language, { maximumFractionDigits: 4 }) : (v ?? '—');
   };
   function arrange(rows: Resource[]) {
-    if (!companyMode) return rows;
+
     const result = filter.term
       ? rows.filter((r) => display(r, filter.key).toLowerCase().includes(filter.term.toLowerCase()))
       : rows;
@@ -209,6 +207,7 @@ export function useResourceGrid(base: string[], managed?: string, draft = false)
         {columns.map((k) => (
           <th
             key={k}
+            data-ops-resource-total-head={k === "total" || undefined}
             style={{ width: width(k) }}
             draggable={!draft && k !== 'actions'}
             onDragStart={(e) => e.dataTransfer.setData('application/ops-column', k)}

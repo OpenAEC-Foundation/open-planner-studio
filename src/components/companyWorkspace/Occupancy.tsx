@@ -278,7 +278,7 @@ export function Occupancy({
       )}
       {returning && !selected && (
         <div className="rp-detail" role="status">
-          {item?.name ?? 'Resource'} · {l('noLinkedBookingsLeftInThis')}
+          {item?.name ?? l('resource')} · {l('noLinkedBookingsLeftInThis')}
         </div>
       )}
       {selected && item && counted && (
@@ -379,7 +379,7 @@ export function Occupancy({
                 ) : (
                   <div className="rp-bookings">
                     <div className="rp-booking rp-captions">
-                      <span>Project</span>
+                      <span>{l('project')}</span>
                       <span>{l('plannedLabel')}</span>
                       <span>{l('tasksOnThisDay')}</span>
                       <span>{l('projectPeriodAndPeak')}</span>
@@ -405,6 +405,7 @@ export function Occupancy({
                             ? tasks.map((task) => (
                                 <button
                                   key={task.id}
+                                  aria-label={d.title + " · " + task.name + " · " + units(task.plannedUnits)}
                                   className="ops-textlink rp-link"
                                   onClick={() => visit(d.docId, task.id)}
                                 >

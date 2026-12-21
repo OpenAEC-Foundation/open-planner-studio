@@ -1,9 +1,9 @@
 import { useResourceGrid } from '../companyWorkspace/ResourceGrid';
 import { CompanyCapacity, CapacityInput, capacityValue } from '../companyWorkspace/CompanyCapacity';
 import { ResourceTools } from '../companyWorkspace/ResourceTools';
-import { useLabel } from '../companyWorkspace/controls';
-import { useCompanyResources, useCompanyWorkspace } from '../companyWorkspace/state';
-import { Fragment, useState, useMemo, useEffect, useCallback, type KeyboardEvent } from 'react';
+import { Picker, useLabel } from '../companyWorkspace/controls';
+import { useCompanyWorkspace } from '../companyWorkspace/state';
+import { useState, useMemo, useEffect, useCallback, type KeyboardEvent } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { resourceCostTotals } from '@/utils/resourceCostTotals';
@@ -13,12 +13,11 @@ import { localTodayIso } from '@/utils/dateUtils';
 import { useLoadedComponent } from '@/hooks/useLoadedComponent';
 import { UnitsInput } from '@/components/common/UnitsInput';
 import { DateTextInput } from '@/components/common/DateTextInput';
-import { isResourceFieldLocked, matchByName, computeResourceHash, normalizeName } from '@/services/library/libraryOps';
+import { isResourceFieldLocked, matchByName, normalizeName } from '@/services/library/libraryOps';
 import { ResourceOccupancyView } from './ResourceOccupancyView';
 import { resourceDisplayColor, nextFreePaletteColor } from '@/engine/renderer/resourcePalette';
 import { useLiveGridNav } from './hooks/useLiveGridNav';
 import { controlKindOf, liveGridNavDirection } from '@/utils/gridNavigation';
-import { StatusBanner } from './StatusBanner';
 import { CommitColorInput } from '@/components/common/CommitInput';
 
 const loadResourceCalendarDialog = () => import('@/components/dialogs/ResourceCalendarDialog').then(m => m.ResourceCalendarDialog);
@@ -62,13 +61,13 @@ type ResourceView = 'company' | 'project' | 'occupancy';
 type PendingResourceDraft = { variant: 'project' | 'pool'; draft: ResourceDraft };
 type SetUI = ReturnType<typeof useAppStore.getState>['setUI'];
 
-function useResourceViewReset(companyId: string | undefined, linked: boolean, setUI: SetUI, companyMode: boolean): void {
+function useResourceViewReset(companyId: string | undefined, linked: boolean, setUI: SetUI): void {
   useEffect(() => {
     const view = useAppStore.getState().ui.resourcesView;
-    if (companyMode ? view === 'company' : view !== 'project') {
+    if (view === 'company') {
       setUI({ resourcesView: 'project' });
     }
-  }, [companyId, linked, setUI, companyMode]);
+  }, [companyId, linked, setUI]);
 }
 
 function usePendingResourceDraft({
@@ -98,9 +97,6 @@ function usePendingResourceDraft({
 const cellInput = 'input !text-body !px-1.5 !py-1 w-full';
 const cellStatic = 'block !text-body !px-1.5 !py-1 w-full truncate text-text-secondary';
 
-const TH = 'text-left px-2 py-1.5 font-semibold border-b border-border';
-const TH_RIGHT = 'text-right px-2 py-1.5 font-semibold border-b border-border';
-
 type ResourceColumn = 'companyUnits' | 'color' | 'name' | 'type' | 'maxUnits' | 'calendar' | 'costPerHour' | 'total' | 'unit' | 'parent' | 'actions';
 function resourceColumns(showTotal: boolean, showParent: boolean, companyUnits = false): ResourceColumn[] {
   return [
@@ -115,41 +111,7 @@ function resourceColumns(showTotal: boolean, showParent: boolean, companyUnits =
 const PROJECT_COLUMNS = resourceColumns(true, true);
 const LINKED_COLUMNS = resourceColumns(true, true, true);
 
-function ResourceTableHead({ columns }: { columns: ResourceColumn[] }) {
-  const { t } = useTranslation('common');
-  const companyMode = useCompanyResources();
-  const l = useLabel();
-  const cell = (col: ResourceColumn) => {
-    switch (col) {
-      case 'color':
-        return (
-          <th key={col} className="border-b border-border px-1 py-1.5" style={{ width: companyMode ? 32 : 44 }} title={t('resource.color')} aria-label={t('resource.color')}>
-            {!companyMode && <span className="block h-2.5 w-full rounded-sm" style={{ background: 'var(--theme-border)' }} />}
-          </th>
-        );
-      case 'name': return <th key={col} className={TH} style={{ minWidth: 160 }}>{t('resource.name')}</th>;
-      case 'type': return <th key={col} className={TH} style={{ width: 130 }}>{t('resource.typeLabel')}</th>;
-      case 'companyUnits': return <th key={col} className={TH_RIGHT} style={{width: 105}}>{l('companyTotalLabel')}</th>;
-      case 'maxUnits': return <th key={col} className={TH_RIGHT} style={{ width: 110 }}>{columns.includes('companyUnits') ? l('thisProject') : companyMode && !columns.includes('total') ? l('companyTotalLabel') : t('resource.maxUnits')}</th>;
-      case 'calendar': return <th key={col} className={TH} style={{ width: 160 }}>{t('resource.calendarId')}</th>;
-      case 'costPerHour': return <th key={col} className={TH_RIGHT} style={{ width: 90 }}>{t('resource.costPerHour')}</th>;
-      case 'total': return <th key={col} className={TH_RIGHT} style={{ width: 100 }} title={t('resource.totalHint')} data-ops-resource-total-head>{companyMode ? l('cost') : t('resource.total')}</th>;
-      case 'unit': return <th key={col} className={TH} style={{ width: 90 }}>{t('resource.unitOfMeasure')}</th>;
-      case 'parent': return <th key={col} className={TH} style={{ width: 120 }}>{t('resource.parent')}</th>;
-      case 'actions': return <th key={col} className="border-b border-border" style={{ width: columns.includes('companyUnits') ? 140 : 190 }} />;
-    }
-  };
-  return (
-    <thead>
-      <tr className="sticky top-0 z-10" style={{ background: 'var(--theme-surface-alt)' }}>
-        {columns.map(cell)}
-      </tr>
-    </thead>
-  );
-}
-
 export function ResourcePanel({ managedId }: { managedId?: string }) {
-  const companyMode = useCompanyResources();
   const l = useLabel();
   const [query, search] = useState('');
   const [picker, setPicker] = useState(false);
@@ -168,7 +130,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const companies = useAppStore(s => s.companies);
   const pools = useAppStore(s => s.pools);
   const currentView = useAppStore(s => s.ui.resourcesView);
-  const resourcesView = managedId ? 'company' : companyMode && currentView === 'company' ? 'project' : currentView;
+  const resourcesView = managedId ? 'company' : currentView === 'company' ? 'project' : currentView;
   const pendingNewResource = useAppStore(s => s.ui.pendingNewResource);
   const addPoolResource = useAppStore(s => s.addPoolResource);
   const removePoolResource = useAppStore(s => s.removePoolResource);
@@ -189,20 +151,21 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const [projectNotice, setProjectNotice] = useState<string | null>(null);
   const [pendingNew, setPendingNew] = useState<PendingResourceDraft | null>(null);
   const hasLinkedPool = linked && !!pool;
-  const showCompanyUnits = companyMode && hasLinkedPool && !managedId;
+  const showCompanyUnits = hasLinkedPool && !managedId;
   const projectColumns = showCompanyUnits ? LINKED_COLUMNS : PROJECT_COLUMNS;
 
-  const calendarChoices=companyMode&&pool?[...resourceCalendars,...pool.calendars.filter(c=>!resourceCalendars.some(p=>p.libraryOrigin?.companyId===pool.companyId&&p.libraryOrigin.libraryItemId===c.id)).map(c=>({id:'pool:'+c.id,name:pool.companyName+' · '+c.name}))]:resourceCalendars;
+  const calendarChoices=pool?[...resourceCalendars,...pool.calendars.filter(c=>!resourceCalendars.some(p=>p.libraryOrigin?.companyId===pool.companyId&&p.libraryOrigin.libraryItemId===c.id)).map(c=>({id:'pool:'+c.id,name:pool.companyName+' · '+c.name}))]:resourceCalendars;
   const companyItems = useMemo(() => new Map(showCompanyUnits ? pool?.resources.map(item => [item.id, item]) : []), [pool, showCompanyUnits]);
+  const [linking, setLinking] = useState<{ resource: Resource; source: Resource }>();
   const [editing, setEditing] = useState<{resource: Resource; companyId: string; source?: Resource}>();
   const variantForView = useCallback((view: ResourceView): 'project' | 'pool' => (
     hasLinkedPool && view === 'company' ? 'pool' : 'project'
   ), [hasLinkedPool]);
   const openDraft = useCallback((view: ResourceView) => {
-    if (companyMode) setProjectNotice(null);
+    setProjectNotice(null);
     const variant = variantForView(view);
-    setPendingNew(previous => companyMode && previous?.variant === variant ? previous : { variant, draft: freshDraft() });
-  }, [variantForView,companyMode]);
+    setPendingNew(previous => previous?.variant === variant ? previous : { variant, draft: freshDraft() });
+  }, [variantForView]);
 
   const commitPendingNew = (): string | null => {
     if (!pendingNew) return null;
@@ -232,7 +195,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       }
     } else if (variant === 'project') {
       newId = addResource(base);
-      if (companyMode && draft.shareWith && newId) {
+      if (draft.shareWith && newId) {
         const current = useAppStore.getState();
         const target = current.pools[draft.shareWith];
         const resource = current.resources.find(r => r.id === newId);
@@ -252,12 +215,12 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   const baseColumns=inPoolView ? resourceColumns(false, !!pool?.resources.length) : projectColumns;
   const layout=useResourceGrid(baseColumns,managedId,!!pendingNew);
   const items=inPoolView && pool ? pool.resources : resources;
-  const shown=layout.arrange(companyMode && query ? items.filter(r => normalizeName(r.name).includes(normalizeName(query))) : items);
+  const shown=layout.arrange(query ? items.filter(r => normalizeName(r.name).includes(normalizeName(query))) : items);
   const gridRowIds=shown.map(r=>r.id);
   if(pendingNew)gridRowIds.push(DRAFT_ROW_ID);
-  const activeFields=companyMode ? layout.columns.map(k=>k==='costPerHour'?'cost':k).filter((k):k is GridField=>GRID_FIELDS.some(f=>f===k)) : GRID_FIELDS;
+  const activeFields=layout.columns.map(k=>k==='costPerHour'?'cost':k).filter((k):k is GridField=>GRID_FIELDS.some(f=>f===k));
 
-  const totalIndex=(companyMode?layout.columns:projectColumns).indexOf('total');
+  const totalIndex = layout.columns.indexOf('total');
   const appendRow = useCallback((): boolean => {
     if (pendingNew) return false;
     openDraft(managedId ? 'company' : useAppStore.getState().ui.resourcesView);
@@ -302,41 +265,30 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
 
   const onAssignFromCompany = (resourceId: string) => {
     const result = addLibraryResourceToProject(companyId!, resourceId);
-    if (companyMode) {
-      setPoolNotice(result.resourceId ? null : l('couldNotAddResource'));
-      return;
-    }
-    setPoolNotice(result.added ? t('companyLibrary.added') : t('companyLibrary.alreadyInProject'));
+
+    setPoolNotice(result.resourceId ? null : l('couldNotAddResource'));
   };
 
   const onPromoteResource = (resource: Resource, units = resource.maxUnits) => {
     if (!companyId) return;
-    const existingMatch = matchByName(resource.name, pool?.resources ?? []);
-    const identical = existingMatch ? computeResourceHash(resource) === computeResourceHash(existingMatch) : false;
-    if (companyMode && pool && hasCompanyName(resource.name, pool.resources)) {
-      setProjectNotice(l('thisNameAlreadyExistsChooseThe'));
+    if (pool && hasCompanyName(resource.name, pool.resources)) {
+      const source = matchByName(resource.name, pool.resources.filter(item => item.type === resource.type));
+      if (source) setLinking({ resource, source });
+      else setProjectNotice(l('thisNameAlreadyExistsChooseThe'));
       return;
     }
     const result = promoteResourceToPool(companyId, units === resource.maxUnits ? resource : {...resource, maxUnits: units}, { dedupByName: true });
-    if (companyMode) {
-      setProjectNotice(result ? resource.name + l('addedTo') + pool?.companyName : l('couldNotAddResource'));
-      return;
-    }
-    setProjectNotice(
-      !existingMatch ? t('companyLibrary.added')
-        : identical ? t('companyLibrary.linkedToExisting')
-          : t('companyLibrary.linkedToExistingDiffers'),
-    );
+
+    setProjectNotice(result ? resource.name + l('addedTo') + pool?.companyName : l('couldNotAddResource'));
   };
 
-  useResourceViewReset(companyId, linked, setUI, companyMode);
+  useResourceViewReset(companyId, linked, setUI);
 
   usePendingResourceDraft({ pendingNewResource: pendingNewResource && !managedId, openDraft, requestFocus, setUI });
 
   const crews = resources.filter(r => r.type === 'CREW');
   const poolCrews = pool ? pool.resources.filter(r => r.type === 'CREW') : [];
   const poolShowParentColumn = (pool?.resources.length ?? 0) > 0;
-  const poolColumns = resourceColumns(false, poolShowParentColumn);
 
   const numberFmt = useMemo(
     () => new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
@@ -381,7 +333,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   };
 
   const onCalendarChange = (resource: Resource, value: string) => {
-    if(companyMode && pool && value.startsWith('pool:')){
+    if(pool && value.startsWith('pool:')){
       const result=useAppStore.getState().addLibraryCalendarToProject(pool.companyId,value.slice(5));
       if(result.calendarId)updateResource(resource.id,{calendarId:result.calendarId});
       return;
@@ -410,10 +362,10 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
     autoColor: string,
   ) => (
     <PendingNewRow
-      layout={companyMode ? layout : undefined}
+      layout={layout}
       autoColor={autoColor}
       draft={pendingNew?.draft ?? freshDraft()}
-      company={companyMode && linked && variant === 'project' ? pool : undefined}
+      company={linked && variant === 'project' ? pool : undefined}
       isPool={variant === 'pool'}
       showTotalColumn={showTotalColumn}
       showParentColumn={showParentColumn}
@@ -428,64 +380,29 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
   );
 
   return (
-    <div className="flex flex-col flex-1 overflow-hidden text-small leading-4" data-rp-grid={companyMode || undefined}>
-      {companyMode ? <ResourceTools tools={layout.toolbar(shown)} pool={pool} managed={!!managedId} occupancy={resourcesView === 'occupancy'}
-        query={query} search={search} add={() => { search(''); onAddClick(); }} picker={picker} setPicker={setPicker} /> :
-      <div className="flex items-center justify-between h-9 px-3 border-b border-border flex-shrink-0">
-        <span className="ui-card-header !text-small !leading-4">{t('resource.panel.title')}</span>
-        <div className="flex items-center gap-2">
-          {linked && (
-            <div className="flex items-center rounded-[8px] border border-border overflow-hidden" data-ops-resources-view-toggle>
-              {([
-                ['company', t('companyLibrary.companyView')],
-                ['project', t('companyLibrary.projectView')],
-                ['occupancy', t('resource.occupancyView')],
-              ] as const).map(([view, label]) => (
-                <button
-                  key={view}
-                  className={`px-2 py-1 ${resourcesView === view ? 'bg-surface-hover font-semibold' : ''}`}
-                  onClick={() => setUI({ resourcesView: view })}
-                  data-ops-occupancy-view-button={view === 'occupancy' ? true : undefined}
-                >{label}</button>
-              ))}
-            </div>
-          )}
-          {!inOccupancyView && (
-            <button onClick={onAddClick} className="btn btn--sm btn--primary flex items-center gap-1" data-ops-resource-add>
-              <Icon id="resource.new" size={13} /> {inPoolView ? t('resource.panel.addRowLibrary') : t('resource.panel.addRow')}
-            </button>
-          )}
-          <button
-            onClick={() => setUI({ showResourcePanel: false })}
-            className="p-1 hover:bg-surface-hover rounded"
-            title={t('close')}
-          >
-            <Icon id="ui.close" size={15} />
-          </button>
-        </div>
-      </div>}
+    <div className="flex flex-col flex-1 overflow-hidden text-small leading-4" data-rp-grid>
+      <ResourceTools tools={layout.toolbar(shown)} pool={pool} managed={!!managedId} occupancy={resourcesView === 'occupancy'}
+        query={query} search={search} add={() => { search(''); onAddClick(); }} picker={picker} setPicker={setPicker} />
 
-      {companyMode && query && !inOccupancyView && !gridRowIds.length && <div className="rp rp-empty">{l('noResultsFor')} ‘{query}’. <button className="ops-textlink" onClick={()=>search('')}>{l('clearSearch')}</button></div>}
-      {companyMode && resourcesView === 'occupancy' && !inOccupancyView ?
+      {query && !inOccupancyView && !gridRowIds.length && <div className="rp rp-empty">{l('noResultsFor')} ‘{query}’. <button className="ops-textlink" onClick={()=>search('')}>{l('clearSearch')}</button></div>}
+      {resourcesView === 'occupancy' && !inOccupancyView ?
         <div className="rp rp-empty">{l('linkACompanyToSeeUtilisation')}
           <button className="btn btn--secondary btn--sm" onClick={() => setUI({showProjectInfoDialog: true})}>{l('linkCompany')}</button></div> :
       inOccupancyView && pool && companyId ? (
         <ResourceOccupancyView companyId={companyId} pool={pool} />
       ) : inPoolView && pool ? (
         <div className="flex-1 overflow-auto" ref={grid.gridRef}>
-          {!companyMode && <StatusBanner tone="warning" bannerProps={{ 'data-ops-company-view-hint': true }}>
-            {t('companyLibrary.companyViewHint')}
-          </StatusBanner>}
+
           {poolNotice && (
             <p className="flex items-center gap-1.5 px-2" style={{ color: 'var(--success)' }} data-ops-pool-assign-notice>
-              {!companyMode && <Icon id="status.success" size={13} />} {poolNotice}
+              {poolNotice}
             </p>
           )}
           {pool.resources.length === 0 && pendingNew?.variant !== 'pool' ? (
-            <div className="p-4 text-text-secondary">{companyMode ? l('thisCompanyHasNoResourcesYetLabel') : t('companyLibrary.noResources')}</div>
+            <div className="p-4 text-text-secondary">{l('thisCompanyHasNoResourcesYetLabel')}</div>
           ) : (
-            <table style={companyMode?layout.tableStyle:undefined} className={companyMode?"rg-table w-full":"w-full border-collapse"}>
-              {companyMode ? layout.header : <ResourceTableHead columns={poolColumns} />}
+            <table style={layout.tableStyle} className="rg-table w-full">
+              {layout.header}
               <tbody>
                 {shown.map(r => {
                   const stepsOpen = expandedSteps === r.id;
@@ -495,9 +412,9 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                       key={r.id}
                       resource={r}
                       variant="pool"
-                      layout={companyMode ? layout : undefined} shown={shown}
+                      layout={layout} shown={shown}
                       inProject={!!managedId && companyId === project.companyId && assigned.has(r.id)}
-                      colCount={companyMode ? layout.columns.length : poolColumns.length}
+                      colCount={layout.columns.length}
                       crews={poolCrews}
                       calendarOptions={pool.calendars}
                       stepsOpen={stepsOpen}
@@ -518,7 +435,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                     />
                   );
                 })}
-                {companyMode && !pendingNew && <tr><td colSpan={layout.columns.length}><button className="rg-add" onClick={onAddClick}>＋ {l('newResource')}</button></td></tr>}
+                {!pendingNew && <tr><td colSpan={layout.columns.length}><button className="rg-add" onClick={onAddClick}>＋ {l('newResource')}</button></td></tr>}
               {pendingNew?.variant === 'pool' && draftRow('pool', false, poolShowParentColumn, pool.calendars, poolCrews, nextFreePaletteColor(pool.resources))}
               </tbody>
             </table>
@@ -528,21 +445,21 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       <div className="flex-1 overflow-auto" ref={grid.gridRef}>
         {projectNotice && (
           <p className="flex items-center gap-1.5 px-2 pt-2" style={{ color: 'var(--success)' }} role="status" data-ops-project-promote-notice>
-            {!companyMode && <Icon id="status.success" size={13} />} {projectNotice}
+            {projectNotice}
           </p>
         )}
         {resources.length === 0 && pendingNew?.variant !== 'project' ? (
           linked ? (
             <div className="p-4 text-text-secondary" data-ops-resource-empty-linked>
-              <p>{companyMode ? l('noResourcesInThisProjectYet') : t('resource.panel.emptyLinkedTitle')}</p>
-              <p className="mt-1">{companyMode ? l('chooseACompanyResourceOrCreate') : t('resource.panel.emptyLinkedHint')}</p>
+              <p>{l('noResourcesInThisProjectYet')}</p>
+              <p className="mt-1">{l('chooseACompanyResourceOrCreate')}</p>
             </div>
           ) : (
             <div className="p-4 text-text-secondary">{t('resource.panel.empty')}</div>
           )
         ) : (
-          <table style={companyMode?layout.tableStyle:undefined} className={companyMode?"rg-table w-full":"w-full border-collapse"}>
-            {companyMode ? layout.header : <ResourceTableHead columns={projectColumns} />}
+          <table style={layout.tableStyle} className="rg-table w-full">
+            {layout.header}
             <tbody>
               {shown.map(r => {
                 const stepsOpen = expandedSteps === r.id;
@@ -554,12 +471,12 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                     key={r.id}
                     resource={r}
                     variant="project"
-                      layout={companyMode ? layout : undefined} shown={shown}
+                      layout={layout} shown={shown}
                     companyColumn={showCompanyUnits}
                     companyItem={source}
                     sourceCompany={source && pool ? pool.companyName : undefined}
                     editCompany={source && companyId ? () => setEditing({resource:r, companyId, source}) : undefined}
-                    colCount={companyMode ? layout.columns.length : projectColumns.length}
+                    colCount={layout.columns.length}
                     crews={crews}
                     calendarOptions={calendarChoices}
                     stepsOpen={stepsOpen}
@@ -580,7 +497,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                     }}
                     onUnlink={() => unlinkResourceFromLibrary(r.id)}
                     onPromoteToLibrary={linked && companyId ? () => {
-                      if (companyMode && pool && !isCostResource(r) && !hasCompanyName(r.name, pool.resources)) setEditing({resource:r, companyId});
+                      if (pool && !isCostResource(r) && !hasCompanyName(r.name, pool.resources)) setEditing({resource:r, companyId});
                       else onPromoteResource(r);
                     } : undefined}
                     cellProps={grid.cellProps}
@@ -588,15 +505,15 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
                   />
                 );
               })}
-              {companyMode && !pendingNew && <tr><td colSpan={layout.columns.length}><button className="rg-add" onClick={onAddClick}>＋ {l('newResource')}</button></td></tr>}
+              {!pendingNew && <tr><td colSpan={layout.columns.length}><button className="rg-add" onClick={onAddClick}>＋ {l('newResource')}</button></td></tr>}
               {pendingNew?.variant === 'project' && draftRow('project', true, true, resourceCalendars, crews, nextFreePaletteColor(resources))}
             </tbody>
             {grandTotal !== undefined && totalIndex>=0 && (
               <tfoot>
                 <tr className="border-t border-border font-semibold">
-                  <td className="px-2 py-1.5 text-text-secondary" colSpan={Math.max(totalIndex,1)}>{companyMode ? l('resourceCostsForEntireProject') : t('resource.total')}</td>
+                  <td className="px-2 py-1.5 text-text-secondary" colSpan={Math.max(totalIndex,1)}>{l('resourceCostsForEntireProject')}</td>
                   <td className="px-2 py-1.5 text-right" data-ops-resource-grand-total>{numberFmt.format(grandTotal)}</td>
-                  <td colSpan={(companyMode?layout.columns:projectColumns).length - totalIndex - 1} />
+                  <td colSpan={layout.columns.length - totalIndex - 1} />
                 </tr>
               </tfoot>
             )}
@@ -605,6 +522,16 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       </div>
       )}
 
+      {linking && pool && resources.includes(linking.resource) && companyItems.get(linking.source.id) === linking.source && (
+        <Picker title={l('linkResource')} accept={l('linkResource')} disabled={false}
+          close={() => setLinking(undefined)}
+          submit={() => {
+            useAppStore.getState().linkRecognizedItems([{ kind: 'resource', projectId: linking.resource.id, poolId: linking.source.id }]);
+            setLinking(undefined);
+          }}>
+          <p>{l('linkExistingResource', { resource: linking.resource.name, company: pool.companyName })}</p>
+        </Picker>
+      )}
       {editing && pool && editing.companyId === companyId && resources.includes(editing.resource)
         && (!editing.source || companyItems.get(editing.source.id) === editing.source) && (
         <CompanyCapacity company={pool.companyName} name={editing.resource.name} projectUnits={editing.resource.maxUnits}
@@ -619,7 +546,7 @@ export function ResourcePanel({ managedId }: { managedId?: string }) {
       {calDialog !== null && ResourceCalendarDialog && (
         <ResourceCalendarDialog
           calendarId={calDialog.id}
-          companyName={companyMode && calDialog.poolCompanyId ? pools[calDialog.poolCompanyId]?.companyName : undefined}
+          companyName={calDialog.poolCompanyId ? pools[calDialog.poolCompanyId]?.companyName : undefined}
           poolCompanyId={calDialog.poolCompanyId}
           onCreated={calDialog.linkResourceId ? (calendarId) => linkNewCalendar(calDialog, calendarId) : undefined}
           onClose={() => setCalDialog(null)}
@@ -637,7 +564,7 @@ function ResourceRow({
   onCalendarChange, onEditCalendar, onAssignToProject, onUnlink, onPromoteToLibrary,
   cellProps, rowProps,
 }: {
-  layout?: ReturnType<typeof useResourceGrid>;
+  layout: ReturnType<typeof useResourceGrid>;
   shown:Resource[];
   resource: Resource;
   variant: 'project' | 'pool';
@@ -677,9 +604,8 @@ function ResourceRow({
   const isMaterial = resource.type === 'MATERIAL';
   const isCost = isCostResource(resource);
   const notForCost = <span className={cellStatic} title={t('resource.notForCost')} data-ops-resource-not-for-cost>—</span>;
-  const companyMode = useCompanyResources();
   const l = useLabel();
-  const promoteLabel = companyMode ? l('addToCompany') : t('resource.promoteToLibrary');
+  const promoteLabel = l('addToCompany');
   const isPool = variant === 'pool';
   const onOpenStatusForResource = useAppStore(s => s.onOpenStatusForResource);
   const setUI = useAppStore(s => s.setUI);
@@ -687,7 +613,7 @@ function ResourceRow({
 
   const locked = !isPool && isResourceFieldLocked(openStatus);
 
-  const sourceLabel = companyMode && sourceCompany
+  const sourceLabel = sourceCompany
     ? l('editAt') + sourceCompany + ' · ' + (companyItem?.name || resource.name)
     : t('resource.inheritedFieldHint');
   const [nameDraft, setNameDraft] = useState(resource.name);
@@ -730,7 +656,7 @@ function ResourceRow({
             label={t('resource.color')}
             value={resourceDisplayColor(resource)}
             onCommit={color => onPatch({ color })}
-            className={companyMode ? "rp-swatch" : "block h-6 w-8 cursor-pointer rounded border border-border bg-transparent p-0"}
+            className="rp-swatch"
           />
         </td>,
         <td className="px-2 py-1">
@@ -749,14 +675,14 @@ function ResourceRow({
                 placeholder={t('resource.name')}
               />
             )}
-            {locked && (companyMode && companyItem && resource.libraryOrigin ?
+            {locked && (companyItem && resource.libraryOrigin ?
               <button type="button" className="shrink-0 inline-flex items-center text-text-secondary" data-ops-resource-inherited
                 title={sourceLabel} aria-label={sourceLabel} onClick={editSource}>
                 <Icon id="company.library" size={16}/>
               </button> :
               <span className="shrink-0 inline-flex items-center text-text-secondary" data-ops-resource-inherited
-                title={companyMode ? l('companyResource') : t('resource.fromLibraryBadge')}>
-                {companyMode ? <Icon id="company.library" size={16}/> : <Icon id="status.library-linked" size={12}/>}
+                title={l('companyResource')}>
+                <Icon id="company.library" size={16}/>
               </span>
             )}
             {openStatus === 'deviated' && (
@@ -818,7 +744,7 @@ function ResourceRow({
           <div className="flex items-center gap-1 justify-end">
             <UnitsInput
               value={resource.maxUnits}
-              ariaLabel={companyColumn ? l('thisProject') : companyMode && isPool ? l('companyTotalLabel') : t('resource.maxUnits')}
+              ariaLabel={companyColumn ? l('thisProject') : isPool ? l('companyTotalLabel') : t('resource.maxUnits')}
               onCommit={n => onPatch({ maxUnits: n })}
               gridCell={cellProps(resource.id, 'maxUnits')['data-ops-grid-cell']}
               onKeyDown={cellProps(resource.id, 'maxUnits').onKeyDown}
@@ -935,7 +861,7 @@ function ResourceRow({
                 onClick={onAssignToProject}
                 className="btn btn--sm btn--secondary !py-0.5 !px-1.5 !text-small"
               >
-                {companyMode ? l('addToProject') : t('companyLibrary.assignFromCompany')}
+                {l('addToProject')}
               </button>
             )}
             {!isPool && !resource.libraryOrigin && normalizeName(resource.name) !== '' && onPromoteToLibrary && !confirmingDelete && (
@@ -951,7 +877,7 @@ function ResourceRow({
             {!isPool && !!resource.libraryOrigin && onUnlink && !confirmingDelete && (
               <button
                 onClick={onUnlink}
-                title={companyMode ? l('unlinkFromCompany') : t('resource.unlinkFromLibrary')}
+                title={l('unlinkFromCompany')}
                 className="p-1 rounded hover:bg-surface-hover text-text-secondary"
                 data-ops-resource-unlink
               >
@@ -994,12 +920,12 @@ function ResourceRow({
       <tr
         className="border-b border-border-light hover:bg-surface-hover"
         data-ops-pool-resource-row={isPool ? true : undefined}
-        {...rowProps(resource.id)} {...layout?.events(resource,shown,{
+        {...rowProps(resource.id)} {...layout.events(resource,shown,{
           remove:onRequestRemove,steps:onToggleSteps,calendar:onEditCalendar,promote:onPromoteToLibrary,
           unlink:onUnlink,assign:onAssignToProject,company:editSource,occupancy
         })}
       >
-        {layout ? layout.cells(resource,cells) : cells.map((cell,i)=><Fragment key={i}>{cell}</Fragment>)}
+        {layout.cells(resource, cells)}
       </tr>
       {confirmingDelete && (
         <tr style={{ background: 'var(--theme-surface-alt)' }} data-ops-pool-delete-confirm={isPool ? true : undefined}>
@@ -1027,7 +953,7 @@ function PendingNewRow({
   draft, company, isPool, showTotalColumn, showParentColumn, calendarOptions, crews, autoColor,
   onChange, onCommit, onCancel, onMove, onReveal,
 }: {
-  layout?: ReturnType<typeof useResourceGrid>;
+  layout: ReturnType<typeof useResourceGrid>;
   autoColor: string;
   draft: ResourceDraft;
   company?: import('@/types/library').CompanyPool;
@@ -1043,7 +969,6 @@ function PendingNewRow({
   onReveal: () => void;
 }) {
   const { t, i18n } = useTranslation('common');
-  const companyMode = useCompanyResources();
   const l = useLabel();
   const duplicate = company && hasCompanyName(draft.name, company.resources);
   const sharing = company && !duplicate && draft.shareWith === company.companyId && draft.type !== 'COST';
@@ -1080,7 +1005,7 @@ function PendingNewRow({
           title={t('resource.color')}
           value={draft.color ?? autoColor}
           onChange={e => onChange({ color: e.target.value })}
-          className={companyMode ? "rp-swatch" : "block h-6 w-8 cursor-pointer rounded border border-border bg-transparent p-0"}
+          className="rp-swatch"
         />
       </td>
       <td className="px-2 py-1">
@@ -1119,7 +1044,7 @@ function PendingNewRow({
           ) : (
             <UnitsInput
               value={draft.maxUnits}
-              ariaLabel={company ? l('thisProject') : companyMode && isPool ? l('companyTotalLabel') : t('resource.maxUnits')}
+              ariaLabel={company ? l('thisProject') : isPool ? l('companyTotalLabel') : t('resource.maxUnits')}
               onCommit={n => onChange({ maxUnits: n })}
               gridCell={cell('maxUnits')['data-ops-grid-cell']}
               onKeyDown={onKeyDown}
@@ -1193,12 +1118,12 @@ function PendingNewRow({
           </select>
         </td>
       )}
-      <td className="px-1 py-1">{companyMode && <div className="flex justify-end gap-1">
+      <td className="px-1 py-1"><div className="flex justify-end gap-1">
         <button className="btn btn--sm btn--primary" disabled={!draft.name.trim() || invalidTotal} onClick={onCommit}>
           <Icon id="input.confirm-draft" size={14}/>{l('add')}
         </button>
         <button className="rp-icon" aria-label={t('cancel')} onClick={onCancel}><Icon id="ui.close" size={14}/></button>
-      </div>}</td>
+      </div></td>
   </>;
   return (
     <tr
@@ -1209,7 +1134,7 @@ function PendingNewRow({
       onBlur={onBlur}
       onFocus={onReveal}
     >
-      {layout ? layout.cells(null,fields.props.children) : fields}
+      {layout.cells(null, fields.props.children)}
     </tr>
   );
 }

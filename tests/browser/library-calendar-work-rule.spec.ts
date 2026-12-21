@@ -124,10 +124,13 @@ test('bibliotheekkalender bewerken: werkdag tot 14:00 ververst de gekoppelde pro
     s().setUI({ activeRibbonTab: 'resources', showResourcePanel: true, resourcePanelDocked: false });
   }, { cid: companyId, poolId: poolCalendarId });
 
-  await page.getByRole('button', { name: /^(Library|Bibliotheek)$/ }).click();
+  await page.locator('.ribbon-tab--file').click();
+  await page.locator('.backstage-nav-item').filter({ hasText: /^(Companies|Bedrijven)$/ }).click();
+  await page.locator('.library-section .rp-tabs').first().getByRole('button', { name: /^Resources/ }).click();
   const row = page.locator('tr[data-ops-pool-resource-row]').filter({ has: page.locator('input[value="Bibliotheekploeg"]') });
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: /^(Edit…|Bewerken…)$/ }).click();
+  await row.click({ button: 'right' });
+  await page.locator('.rg-menu').getByRole('button', { name: /Edit calendar|Kalender bewerken/i }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const workEnd = dialog.locator('[data-ops-work-end]');
@@ -142,12 +145,12 @@ test('bibliotheekkalender bewerken: werkdag tot 14:00 ververst de gekoppelde pro
   expect(st.hoursPerDay).toBe(6);
   expect(st.duration).toBeCloseTo(16 / 3, 12);
   expect(st.work).toBe(32 * 60);
-  expect(st.dirty).toBe(false);
+  expect(st.dirty).toBe(true);
   expect(st.stale).toBe(true);
   await expect(durationNotice(page)).toHaveCount(1);
 });
 
-test('bibliotheekhint verwijst alleen naar kalenders en de knop promoveert een projectkalender', async ({ page, ops: _ops }) => {
+test('bedrijf neemt de projectkalender over en behoudt de projectkopie bij verwijderen', async ({ page, ops: _ops }) => {
   for (const locale of ['nl', 'en']) {
     const fixture = await page.evaluate(async locale => {
       const localePath = '/src/i18n/config.ts';
@@ -156,25 +159,20 @@ test('bibliotheekhint verwijst alleen naar kalenders en de knop promoveert een p
       const s = window.__OPS__!.store.getState();
       const companyId = s.addCompany(`Kalenderhint ${locale}`);
       s.setDefaultCompany(companyId);
+      s.bindProjectToCompany(companyId);
       const calendar = window.__OPS__!.store.getState().calendars[0];
       return { companyId, calendarName: calendar.name, calendarId: calendar.id };
     }, locale);
     await page.locator('.ribbon-tab--file').click();
-    await page.locator('.backstage-nav-item').filter({ hasText: /^(Library|Bibliotheek)$/ }).click();
+    await page.locator('.backstage-nav-item').filter({ hasText: /^(Companies|Bedrijven)$/ }).click();
     const section = page.locator('.library-section');
-    await expect(section.locator('.library-promote-hint')).toHaveText(locale === 'nl'
-      ? 'Promoveer een projectkalender naar de bibliotheek met de knop “+ Uit project” hierboven.'
-      : 'Promote a project calendar to the library with the “+ From project” button above.');
-    const toggle = section.locator('.library-promote-toggle');
-    await toggle.click();
-    const panel = section.locator('[data-ops-promote-calendar-panel]');
-    await expect(panel).toBeVisible();
-    await toggle.click();
-    await expect(panel).toBeHidden();
-    await toggle.click();
-    const row = panel.locator('li').filter({ hasText: fixture.calendarName }).first();
-    await row.locator('button').click();
-    await expect(row.locator('.library-promote-linked')).toBeVisible();
+    await section.locator('.rp-tabs').first().getByRole('button', { name: /^(Calendars|Kalenders)/ }).click();
+    const transfer = async () => {
+      await section.locator('.rp-calendar-header .btn--secondary').click();
+      await page.locator('.rp-picker .btn--primary').click();
+      await expect(section.locator('.rp-linked')).toBeVisible();
+    };
+    await transfer();
     await expect.poll(() => page.evaluate(id => {
       const pool = window.__OPS__!.store.getState().pools[id];
       return { calendars: pool.calendars.map(c => c.name), resources: pool.resources.length };
@@ -228,9 +226,8 @@ test('bibliotheekhint verwijst alleen naar kalenders en de knop promoveert een p
     await expect(confirm).toBeHidden();
     await expect.poll(poolState).toEqual([]);
     expect(await projectCopy()).toEqual(beforeCopy);
-    await expect(row.locator('.library-promote-linked')).toHaveCount(0);
-    await row.locator('button').click();
-    await expect(row.locator('.library-promote-linked')).toBeVisible();
+    await expect(section.locator('.rp-linked')).toHaveCount(0);
+    await transfer();
     const promotedAgain = await poolState();
     expect(promotedAgain.map(c => c.name)).toEqual([fixture.calendarName]);
     expect(promotedAgain[0].id).not.toBe(beforeRemove[0].id);

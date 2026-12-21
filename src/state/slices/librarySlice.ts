@@ -1,5 +1,4 @@
 import type { Resource } from '@/types/resource';
-import { isFeatureEnabled } from '@/utils/featureFlags';
 import { syncCompanyStyle } from '../projectCompanyBinding';
 import { parseHouseStyle, type HouseStyle } from '@/utils/houseStyle';
 import { errorText } from '@/utils/errors';
@@ -290,13 +289,13 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
   },
 
   updateCompanyStyle:(id,style)=>{
-    if(!isFeatureEnabled(get().ui.featureFlags, 'companyResources'))return;
     set(s=>{
       const c=s.companies.find(c=>c.id===id);
       if(!c)return;
+      const previous = { ...c };
       c.style = {contact: style.contact, logo: style.logo};
-      syncCompanyStyle(s, c);
-      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c);
+      syncCompanyStyle(s, c, previous);
+      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c, previous);
     });
     persist(get);
   },
@@ -305,14 +304,13 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     set((s) => {
       const c = s.companies.find(c => c.id === id);
       if (!c) return;
+      const previous = { ...c };
       c.name = name.trim() || c.name;
       if (s.pools[id]) s.pools[id].companyName = c.name;
       renameBoundProjectCompany(s, id, c.name);
       renameBoundCompanyInDocuments(s, id, c.name);
-      if (isFeatureEnabled(s.ui.featureFlags, 'companyResources')) {
-        syncCompanyStyle(s,c);
-        for(const doc of s.documents)if(doc.payload)syncCompanyStyle(doc.payload,c);
-      }
+      syncCompanyStyle(s, c, previous);
+      for (const doc of s.documents) if (doc.payload) syncCompanyStyle(doc.payload, c, previous);
     });
     persist(get);
   },
@@ -520,8 +518,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     runtime.mutate(set, (s) => {
       const company = s.companies.find(c => c.id === companyId);
       if (!company) return false;
-      const companyMode = isFeatureEnabled(s.ui.featureFlags, 'companyResources');
-      bindProjectCompany(s, company, companyMode);
+      bindProjectCompany(s, company);
       if (isRebind) {
         stripLibraryOrigins(s, previous);
         refreshProjectCalendarCache(s);
@@ -640,7 +637,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
 
   exportPoolIFC: (companyId) => {
     const pool = get().pools[companyId];
-    const style = isFeatureEnabled(get().ui.featureFlags, 'companyResources') ? get().companies.find(c => c.id === companyId)?.style : undefined;
+    const style = get().companies.find(c => c.id === companyId)?.style;
     return pool ? writePoolIFC(pool, style) : null;
   },
 
@@ -654,7 +651,6 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     };
     const pools = { ...state.pools, [companyId]: normalized };
     const activation = materializeLibraryBoundary({
-      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: capturePayload(state),
       companies: state.companies,
       pools,
@@ -684,7 +680,6 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const normalized = { ...normalizePoolShape(id, pool, companies), companyName: name };
     const pools = { ...state.pools, [id]: normalized };
     const activation = materializeLibraryBoundary({
-      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: capturePayload(state),
       companies,
       pools,
@@ -710,7 +705,6 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
     const state = get();
     if (state.project.companyId !== companyId) return 0;
     const activation = materializeLibraryBoundary({
-      companyMode: isFeatureEnabled(state.ui.featureFlags, 'companyResources'),
       payload: capturePayload(state),
       companies: state.companies,
       pools: state.pools,
@@ -771,7 +765,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const docChanged = cals.calChanged + ress.resChanged;
         invalidateDocumentRedo(s, s.activeDocumentId);
         if (docChanged > 0) {
-          if(isFeatureEnabled(s.ui.featureFlags, 'companyResources'))markDocumentEdited(s);
+          markDocumentEdited(s);
           if (ress.resChanged > 0) replaceResources(s, ress.items);
           if (cals.calChanged > 0) {
             activeSettle = replaceCalendarsFromLibrary(s, cals.items);
@@ -794,7 +788,7 @@ export const createLibrarySlice: AppSliceFactory<LibrarySlice> = (runtime) => (s
         const docChanged = cals.calChanged + ress.resChanged;
         invalidateDocumentRedo(s, doc.id);
         if (docChanged > 0) {
-          if(isFeatureEnabled(s.ui.featureFlags, 'companyResources'))markDocumentEdited(payload);
+          markDocumentEdited(payload);
           if (ress.resChanged > 0) replaceDocumentResources(s, doc.id, ress.items);
           if (cals.calChanged > 0) {
             const settled = replaceCalendarsFromLibrary(payload, cals.items);

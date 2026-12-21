@@ -1,4 +1,3 @@
-import { useCompanyResources } from '@/components/companyWorkspace/state';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -514,11 +513,6 @@ const toggleHistogramButton: RibbonButtonSpec = {
   },
 };
 
-function NewResourceIcon() {
-  const companyMode = useCompanyResources();
-  return <Icon id={companyMode ? 'company.new' : 'resource.new'} size={24} />;
-}
-
 const resourcesTab: RibbonTabConfig = [
   {
     id: 'resourceManagement', labelKey: 'menu:ribbon.resourceManagement',
@@ -526,7 +520,7 @@ const resourcesTab: RibbonTabConfig = [
       openResourcePanelButton,
       dockResourcePanelButton,
       {
-        kind: 'button', id: 'newResource', icon: <NewResourceIcon />, labelKey: 'menu:ribbon.newResource',
+        kind: 'button', id: 'newResource', icon: <Icon id="company.new" size={24} />, labelKey: 'menu:ribbon.newResource',
         use: uiAction({ showResourcePanel: true, resourcePanelDocked: false, pendingNewResource: true }),
       },
     ],
