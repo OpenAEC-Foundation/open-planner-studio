@@ -145,7 +145,7 @@ const docA = S().activeDocumentId;
 const recovered = await readRecoveryDocument({
   id: docA, ifc: serializeRecoverySnapshot(S()), filePath: null,
   isDirty: S().isDirty, datesAsRecorded: S().datesAsRecorded, mtime: null,
-}, new Map(), false);
+}, new Map());
 const fresh = createAppStoreContext().store;
 eq('herstel: geen document overgeslagen', fresh.getState().restoreDocuments([recovered], docA).skippedIds, []);
 eq('herstel: bevestigde naam terug', fresh.getState().customTaskTypes, [{ id: 'ctt-gevel', name: 'GEVELCONTROLE', color: C[0] }]);
@@ -307,9 +307,11 @@ async function autoSaveRace(silent: boolean): Promise<boolean> {
   const st = store.getState;
   const entered = deferred<void>();
   const release = deferred<void>();
+  const onDisk = writeIFCForComparison(buildWriteIFCInput(st(), 'merge'));
   const handle = {
     kind: 'file', name: 'Planning.ifc',
     async queryPermission() { return 'granted'; },
+    async getFile() { return new File([onDisk], 'Planning.ifc'); },
     async isSameEntry(other: unknown) { return other === this; },
     async createWritable() {
       return {

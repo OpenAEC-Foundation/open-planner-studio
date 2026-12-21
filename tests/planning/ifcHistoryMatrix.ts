@@ -26,7 +26,7 @@ export interface MatrixCase {
 export interface MatrixReading { readonly project: string; readonly name: string; readonly description: string; readonly added: string | null }
 export type MatrixOpen = MatrixReading | { readonly blocked: string };
 export type MatrixRound =
-  | { readonly ok: true; readonly bytes: Uint8Array; readonly histories: readonly number[]; readonly aan: MatrixOpen; readonly uit: MatrixOpen }
+  | { readonly ok: true; readonly bytes: Uint8Array; readonly histories: readonly number[]; readonly reading: MatrixReading }
   | { readonly ok: false; readonly refusal: string };
 export interface MatrixOutcome { readonly id: string; readonly opened: MatrixReading; readonly first: MatrixRound; readonly second?: MatrixRound }
 
@@ -110,22 +110,12 @@ function reading(opened: Opened, taskId: string, addedId: string | undefined): M
   };
 }
 
-async function reopen(bytes: Uint8Array, foreign: boolean, taskId: string, addedId: string | undefined): Promise<MatrixOpen> {
-  try {
-    return reading(await openInStore(bytes, 'bron.ifc', { ifcForeignContent: foreign }), taskId, addedId);
-  } catch (error) {
-    const reason = (error as { reason?: unknown }).reason;
-    if (typeof reason === 'string') return { blocked: reason };
-    throw error;
-  }
-}
-
 async function round(sourceHistories: readonly number[], taskId: string, addedId: string | undefined, saved: Saved): Promise<MatrixRound> {
   if (!saved.ok) return saved;
   const present = new Set(ownerHistoryIds(new TextDecoder().decode(saved.bytes)));
   return {
     ok: true, bytes: saved.bytes, histories: sourceHistories.filter(id => present.has(id)),
-    aan: await reopen(saved.bytes, true, taskId, addedId), uit: await reopen(saved.bytes, false, taskId, addedId),
+    reading: reading(await openInStore(saved.bytes, 'bron.ifc'), taskId, addedId),
   };
 }
 
@@ -152,6 +142,6 @@ export async function runMatrixCase(root: string, c: MatrixCase): Promise<Matrix
 }
 
 export function withoutBytes(outcome: MatrixOutcome): unknown {
-  const strip = (r: MatrixRound | undefined) => (r === undefined ? undefined : r.ok ? { ok: true, histories: r.histories, aan: r.aan, uit: r.uit } : r);
+  const strip = (r: MatrixRound | undefined) => (r === undefined ? undefined : r.ok ? { ok: true, histories: r.histories, reading: r.reading } : r);
   return { id: outcome.id, opened: outcome.opened, first: strip(outcome.first), ...(outcome.second ? { second: strip(outcome.second) } : {}) };
 }

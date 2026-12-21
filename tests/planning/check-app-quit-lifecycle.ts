@@ -133,7 +133,6 @@ const modules: Record<string, unknown> = {
   '@/state/appStore': await import('@/state/appStore'),
   '@/state/recoverySourceDocument': await import('@/state/recoverySourceDocument'),
   '@/state/documentSource': await import('@/state/documentSource'),
-  '@/utils/featureFlags': await import('@/utils/featureFlags'),
   '@/utils/platform': await import('@/utils/platform'),
   '@/utils/displayDate': await import('@/utils/displayDate'),
   '@/services/recovery/recoveryDelta': await import('@/services/recovery/recoveryDelta'),
@@ -271,7 +270,6 @@ async function check(name: string, action: () => Promise<void>) {
     edge.clear.release.resolve();
     edge.discovery.release.resolve();
     edge.record.release.resolve();
-    useAppStore.setState((st) => { st.ui.featureFlags = {}; });
     state().setUI({ showBaselineDialog: false, showUpdateDialog: false, pendingCloseDocId: null });
     await until(() => false, 20);
     unmount();
@@ -455,9 +453,7 @@ const renameTask = (name: string) => {
   const task = state().tasks.find((t) => !t.childIds.length && !t.isMilestone)!;
   state().updateTask(task.id, { name });
 };
-/** Eén document met een gebouwmodel uit een eigen bestand (flag aan), met een bewerking; de rest gaat dicht. */
 const foreignDocument = async () => {
-  useAppStore.setState((st) => { st.ui.featureFlags = { ifcForeignContent: true }; });
   const empty = state().newDocument();
   for (const other of state().getOpenDocumentPayloads().map((d) => d.id)) if (other !== empty) state().closeDocument(other);
   const target = join(dir, `model-${++fileNumber}.ifc`);

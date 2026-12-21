@@ -41,7 +41,7 @@ import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import { settledUnchanged } from '@/state/documentSource';
 import { documentContentOf } from '@/state/documentSaveState';
-import { detectXmlFlavor, parseOpenedFile, readFormatForFile, readFormatInput, readOptionsFor, type FormatInput, type FormatReadOptions } from '@/services/formatRegistry';
+import { detectXmlFlavor, parseOpenedFile, readFormatForFile, readFormatInput, type FormatInput, type FormatReadOptions } from '@/services/formatRegistry';
 import { IFC_FOREIGN_OPEN_WARN_MIB, opensLargeForeignSource } from '@/services/ifc/foreignOpenSize';
 import { buildExportIFCInput, sameIFCSource } from '@/state/ifcSaveInput';
 import { exportHitsOwnFile } from '@/state/savedLiteralCalendars';
@@ -71,10 +71,8 @@ import {
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
 import { openTabFor, readsOwnIfcx, readVersionOf, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 
-/** #804: IFC-uitvoer blijft geweigerd met ontbrekende bronbytes of de flag uit (`state/ifcForeignGuard.ts`). */
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
 
@@ -82,33 +80,22 @@ const UNKEPT_SOURCE_REFUSAL = 'The file this document was opened from has, or ma
   'server cannot keep: for example an IFC2X3 file with such data, a value from another program in a schedule field, or a ' +
   'file it could not read completely. An IFC written now could lose that data, so nothing was written. Reading and ' +
   'changing the schedule still work, but the changes made through this server stay in its memory only: neither route ' +
-  'below includes them, so make them again after the new import. What the user can do: if the file holds only a schedule ' +
-  '(for example one with an unusual header, or one saved by an older version), open it in the Open Planner Studio app with ' +
-  'the experimental setting "Open IFC with a building model" off and save it there. That setting is in Settings > ' +
-  'Advanced > Experimental; if that block is hidden, the setting keeps its last choice, and clicking the version number ' +
-  'there at least twice a second for 5 seconds (or holding Enter on it) shows the block. If the file does hold data from other ' +
-  'programs, saving in the app also keeps only the ' +
-  'schedule; to keep that data, save the file again as IFC4 or IFC4X3 in the program that made it and import it again.';
+  'below includes them, so make them again after the new import. What the user can do: open the file in the Open ' +
+  'Planner Studio app and save it there; the app keeps data from other programs in IFC4 and IFC4X3 files, and says so ' +
+  'when it cannot open or keep a file. Otherwise save the file again as IFC4 or IFC4X3 in the program that made it and ' +
+  'import it again.';
 
 function foreignContentRefusal(ctx: McpContext): string {
   return fileToolDeps.mainRouteUnlessForeign && ctx.app.store.getState().foreignSourceMark?.sourceMissing
     ? UNKEPT_SOURCE_REFUSAL : FOREIGN_CONTENT_REFUSAL;
 }
 
-/** #804 fase 1a, fixronde 1: het pad is het bronbestand van een open document met een vreemd deel. Blijft na fase 1c. */
-const FOREIGN_SOURCE_TARGET_REFUSAL = (path: string) => `'${path}' is the source file of an open document that also ` +
-  'contains a building model or data from other programs. Writing here would replace that content with only the ' +
-  'schedule. Export to another path.';
-
 const OPEN_DOCUMENT_TARGET_REFUSAL = (path: string) => `'${path}' is the file of another open document. Writing here ` +
   'would replace that document\'s file. Export to another path, or close that document first.';
 
-/** #804 fixronde 2: het bestaande bestand op het pad bevat zelf een gebouwmodel (flag `ifcForeignContent` aan). */
 const BUILDING_MODEL_TARGET_REFUSAL = (path: string) => `'${path}' already contains a building model. Writing here ` +
   'would replace the model with only the schedule. Export to another path.';
 
-/** Review van #870: een bestaand STEP-bestand op het pad waarin de app geen datasectie volgens ISO 10303-21 vindt. De app
- *  kan niet zien of er een gebouwmodel in staat, dus schrijft hij er niet over (flag `ifcForeignContent` aan). */
 const UNREADABLE_TARGET_REFUSAL = (path: string) => `'${path}' is an IFC/STEP file the app cannot read reliably; it may ` +
   'contain a building model. Writing here could replace that model with only the schedule. Export to another path.';
 
@@ -133,8 +120,7 @@ const NOT_SAFELY_REPLACEABLE = (path: string) => `'${path}' cannot be replaced s
 function writeTargetError(ctx: McpContext, path: string, reason: WriteTargetRefusal | null): McpToolResult | null {
   switch (reason) {
     case null: return null;
-    case 'open-source': return toolError(ctx, 'VALIDATION', ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags)
-      ? OWN_FILE_TARGET_REFUSAL(path) : FOREIGN_SOURCE_TARGET_REFUSAL(path));
+    case 'open-source': return toolError(ctx, 'VALIDATION', OWN_FILE_TARGET_REFUSAL(path));
     case 'open-document': case 'source-not-secured': return toolError(ctx, 'VALIDATION', OPEN_DOCUMENT_TARGET_REFUSAL(path));
     case 'foreign-content': return toolError(ctx, 'VALIDATION', `'${path}' already contains data from other programs. Export to another path.`);
     case 'building-model': return toolError(ctx, 'VALIDATION', BUILDING_MODEL_TARGET_REFUSAL(path));
@@ -150,7 +136,6 @@ function replaceError(ctx: McpContext, path: string, result: OwnPathReplaceResul
     case 'stopped': return stopped ?? toolError(ctx, 'VALIDATION', DOCUMENT_CHANGED_DURING_EXPORT);
     case 'planning-changed': return toolError(ctx, 'VALIDATION', `The document changed during the export. '${path}' was not replaced; ` +
       'the file is as it was. Retry the export.');
-    case 'replace-withdrawn': return toolError(ctx, 'VALIDATION', FOREIGN_CONTENT_REFUSAL);
     case 'target-changed': return toolError(ctx, 'VALIDATION', TARGET_CHANGED(path));
     case 'save-as-only': return toolError(ctx, 'VALIDATION', NOT_SAFELY_REPLACEABLE(path));
     case 'not-recorded': return toolError(ctx, 'INTERNAL', `'${path}' cannot be replaced safely right now, because crash recovery ` +
@@ -177,8 +162,6 @@ function replacedNotice(path: string, result: Extract<OwnPathReplaceResult, { co
 
 /** Minimale bestandssysteem-abstractie voor de twee bestands-tools. */
 export interface McpFileFs extends FileIdentityFs {
-  /** De headless host beschermt bestaande doelen ook zonder UI-flag. */
-  readonly protectExistingTargets?: boolean;
   readonly warnsLargeForeignSource?: boolean;
   /** Wortel van de toegestane scope (`$HOME`). */
   homeDir(): Promise<string>;
@@ -206,7 +189,7 @@ export interface McpFileFs extends FileIdentityFs {
 interface UserFileReplace {
   observe(path: string): Promise<PickedSaveTarget['current'] | 'missing'>;
   replace(path: string, prepared: { bytes: Uint8Array; sha256: string }, expected: Uint8Array, guards: {
-    stopBeforeWrite: () => Promise<boolean>; refuseBeforePlace: RefuseBeforePlace; planningChanged: () => boolean; replaceAllowed: () => boolean;
+    stopBeforeWrite: () => Promise<boolean>; refuseBeforePlace: RefuseBeforePlace; planningChanged: () => boolean;
   }): Promise<OwnPathReplaceResult>;
 }
 
@@ -254,8 +237,8 @@ export const fileToolDeps: { getFs: () => Promise<McpFileFs>; mainRouteUnlessFor
   getFs: realFs, mainRouteUnlessForeign: false,
 };
 
-export function appForeignContentRoute(ctx: McpContext): boolean {
-  return ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags) && !fileToolDeps.mainRouteUnlessForeign;
+export function appForeignContentRoute(): boolean {
+  return !fileToolDeps.mainRouteUnlessForeign;
 }
 
 async function keptForeignContent(input: FormatInput): Promise<OpenedImport | null> {
@@ -432,7 +415,7 @@ export const fileTools: McpToolDef[] = [
   {
     name: 'planner_export_ifc',
     description: exportIfcDescription(false),
-    describe: ctx => exportIfcDescription(appForeignContentRoute(ctx)),
+    describe: () => exportIfcDescription(appForeignContentRoute()),
     kind: 'other',
     batchable: false, // export_ifc/import_schedule zijn uitgesloten van batch
     inputSchema: {
@@ -508,7 +491,7 @@ export const fileTools: McpToolDef[] = [
       const ref = { kind: 'path', path } as const;
       const pathReaders = () => (fs.scanTarget ? { scanPath: (p: string) => fs.scanTarget!(p) } : {});
       const identityDeps = {
-        identityFs: async () => fs, openDocumentsExcept: checked.activeDocumentId, protectExistingTargets: fs.protectExistingTargets,
+        identityFs: async () => fs, openDocumentsExcept: checked.activeDocumentId,
       };
       const identity = await refusedTargetIdentity(checked, ref, identityDeps);
       const live = ctx.app.store.getState();
@@ -588,7 +571,6 @@ export const fileTools: McpToolDef[] = [
                 const now = ctx.app.store.getState();
                 return now.activeDocumentId !== state.activeDocumentId || !sameIFCSource(state, now) || now.ifcSource !== state.ifcSource;
               },
-              replaceAllowed: () => ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags),
             });
             const failure = replaceError(ctx, path, result, stopped);
             if (failure) return failure;
@@ -708,10 +690,7 @@ export const fileTools: McpToolDef[] = [
       let readOptions: FormatReadOptions = {};
       const keepsForeignOnly = fileToolDeps.mainRouteUnlessForeign && readFormatForFile(path).id === 'ifc';
       try {
-        // Gedeelde isBinary?readFile:readTextFile-tak,
-        // óók hier — `fs` (McpFileFs) is structureel compatibel met `readFormatInput`'s `FormatIO`.
-        // #804 fase 1a: met de flag `ifcForeignContent` leest IFC als bytes, zoals Bestand → Openen.
-        readOptions = { ...readOptionsFor(ctx.app.store.getState().ui.featureFlags), ifcBytes: keepsForeignOnly || appForeignContentRoute(ctx) };
+        readOptions = { ifcBytes: keepsForeignOnly || appForeignContentRoute() };
         input = await readFormatInput(path, fs, readOptions);
       } catch (e) {
         const code = e instanceof ScopeEscapeError ? 'SCOPE' : e instanceof FileTextDecodingError ? 'VALIDATION' : 'NOT_FOUND';
@@ -751,7 +730,7 @@ export const fileTools: McpToolDef[] = [
       // Lezen en parsen kunnen seconden duren: controleer pauze/alleen-lezen/dialoog opnieuw vlak
       // vóór het openen, anders opent de AI alsnog een document nadat de gebruiker hem stopte.
       const ref: FileRef = { kind: 'path', path };
-      const oneTab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget;
+      const oneTab = (appForeignContentRoute() || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget;
       if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;

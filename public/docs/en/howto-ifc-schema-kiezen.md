@@ -23,7 +23,7 @@ The three choices:
 
 ## Pitfalls and what the app does
 
-**Opening an IFC file with a building model.** Turn on *Open IFC with a building model* (see [App settings](docs://ref-instellingen)). If the schema field is locked, the app keeps the building model's schema when saving as IFC.
+**Opening an IFC file with a building model.** See [Working with an IFC file that has a building model](docs://howto-ifc-met-gebouwmodel). If the schema field is locked, the app keeps the building model's schema when saving as IFC.
 
 **Confirming an IFC schema for the first time.** If you open an IFC4 or IFC 4.3 schedule without a building model or data from other programs and the schema has yet to be confirmed, the app keeps that schema until you make a choice. The first time you use *Save* or *Save As*, it first asks whether you keep the schema of the file or go to IFC 4.3 ADD2. *Keep IFC4* (or *Keep IFC 4.3*) is the button that Enter chooses. If you close the question with Esc or the cross, the app saves nothing.
 

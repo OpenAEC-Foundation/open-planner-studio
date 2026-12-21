@@ -271,7 +271,6 @@ export type NotificationMessageKey =
   | 'notifications.ifcTextReadingBoundaryLine'
   | 'notifications.ifcForeignSaveBlocked'
   | 'notifications.ifcForeignSourceMissing'
-  | 'notifications.ifcForeignSourceMissingFlagOff'
   | 'notifications.foreignLinksDropped'
   | 'notifications.foreignChangesWritten'
   | 'notifications.foreignChangesDownloaded'

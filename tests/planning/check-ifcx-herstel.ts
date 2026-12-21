@@ -52,10 +52,8 @@ async function main(): Promise<void> {
       }
     }
   } });
-  function app(ifcForeignContent?: boolean) {
-    const { store } = createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx });
-    if (ifcForeignContent !== undefined) store.getState().setUI({ featureFlags: { ...store.getState().ui.featureFlags, ifcForeignContent } });
-    return store;
+  function app() {
+    return createAppStoreContext({ ifcSaveCompute: worker.compute, ifcxClassify: worker.classifyIfcx }).store;
   }
   type Store = ReturnType<typeof app>;
   const open = async (s: Store, path: string, ref: FileRef | null = { kind: 'path', path }) => {
@@ -68,7 +66,7 @@ async function main(): Promise<void> {
     compute: worker.compute, classifyIfcx: worker.classifyIfcx }).flush();
   function tick(s: Store, tracker = new RecoveryDeltaTracker(), serialize?: Parameters<typeof runRecoveryTick>[3]) {
     const state = s.getState();
-    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, false));
+    const docs = state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
     return runRecoveryTick(tracker, state.activeDocumentId, docs, serialize, () =>
       unchangedIfcxSaveTargets(docs, state, s.getState()));
   }
@@ -76,7 +74,7 @@ async function main(): Promise<void> {
     const loaded = await loadRecovery();
     const s = app();
     const modelChecks: (() => Promise<void>)[] = [];
-    const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false, undefined, modelChecks)));
+    const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, undefined, modelChecks)));
     beforeConfirm?.();
     for (const check of modelChecks) await check();
     assert.deepEqual(s.getState().restoreDocuments(inputs, loaded.activeDocumentId).skippedIds, []);
@@ -240,7 +238,7 @@ async function main(): Promise<void> {
     const taskName = (st: Store, id: string) => st.getState().tasks.find(t => t.id === id)?.name;
     const restart = async () => {
       const loaded = await loadRecovery();
-      const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives, false)));
+      const inputs = await Promise.all(loaded.docs.map(d => readRecoveryDocument(d, loaded.archives)));
       const r = app();
       if (inputs.length > 0) r.getState().restoreDocuments(inputs, loaded.activeDocumentId);
       return { r, loaded };
@@ -268,20 +266,18 @@ async function main(): Promise<void> {
       return st.getState().saveFileAs().finally(() => intercept(null));
     };
 
-    type Case = { file: string; bytes: Buffer; flag: boolean; write: (st: Store) => Promise<unknown>; label: string };
+    type Case = { file: string; bytes: Buffer; write: (st: Store) => Promise<unknown>; label: string };
     const autoSave = (st: Store) => { st.getState().setAutoSaveToFile(true); return auto(st); };
     const cases: Case[] = [
-      { file: plan, bytes: planBytes, flag: false, write: save, label: 'IFCX, Ctrl+S' },
-      { file: ifc, bytes: ifcBytes, flag: false, write: save, label: 'IFC, Ctrl+S' },
-      { file: ifc, bytes: ifcBytes, flag: true, write: save, label: 'IFC met de flag, Ctrl+S' },
-      { file: ifc, bytes: ifcBytes, flag: false, write: autoSave, label: 'IFC, Automatisch opslaan' },
-      { file: plan, bytes: planBytes, flag: false, write: autoSave, label: 'IFCX, Automatisch opslaan' },
-      { file: ifc, bytes: ifcBytes, flag: false, write: st => saveAs(st, ifc), label: 'IFC, Opslaan als over het eigen pad' },
-      { file: ifc, bytes: ifcBytes, flag: true, write: st => saveAs(st, ifc), label: 'IFC met de flag, Opslaan als over het eigen pad' },
+      { file: plan, bytes: planBytes, write: save, label: 'IFCX, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, write: save, label: 'IFC, Ctrl+S' },
+      { file: ifc, bytes: ifcBytes, write: autoSave, label: 'IFC, Automatisch opslaan' },
+      { file: plan, bytes: planBytes, write: autoSave, label: 'IFCX, Automatisch opslaan' },
+      { file: ifc, bytes: ifcBytes, write: st => saveAs(st, ifc), label: 'IFC, Opslaan als over het eigen pad' },
     ];
     for (const c of cases) {
       writeFileSync(c.file, c.bytes);
-      const st = app(c.flag);
+      const st = app();
       await open(st, c.file);
       const id = st.getState().activeDocumentId;
       const task = st.getState().tasks[0].id;

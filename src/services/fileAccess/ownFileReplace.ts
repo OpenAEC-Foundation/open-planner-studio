@@ -92,8 +92,7 @@ export type OwnFileReplaceOutcome =
   | { code: 'target-taken'; target: string; temp: string; previous: string }
   /** Stap 4 faalde om een andere reden en ook het terugzetten van de vorige versie lukte niet: die staat in `previous`. */
   | { code: 'previous-stranded'; previous: string; detail: string }
-  | { code: 'planning-changed' }
-  | { code: 'replace-withdrawn' };
+  | { code: 'planning-changed' };
 
 interface OwnFileReplaceInput {
   /** Het doel: het eigen bestand van het document. */
@@ -110,7 +109,6 @@ interface OwnFileReplaceInput {
   label: ReplaceCopyLabel;
   refuseBeforePlace: RefuseBeforePlace;
   planningChanged?: () => boolean;
-  replaceAllowed?: () => boolean;
 }
 
 /** Is het doel een link (symbolisch, of een harde link met meer namen)? Dan vervangt de app niet (§4.10). Een doel dat
@@ -168,7 +166,6 @@ export async function replaceOwnFileBytes(fs: OwnFileReplaceFs, input: OwnFileRe
     return outcome;
   };
   if (input.planningChanged?.()) return putBack({ code: 'planning-changed' });
-  if (input.replaceAllowed?.() === false) return putBack({ code: 'replace-withdrawn' });
 
   // Stap 4.
   const placed = await fs.place(temp, path);

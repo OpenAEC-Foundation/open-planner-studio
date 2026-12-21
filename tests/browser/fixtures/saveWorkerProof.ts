@@ -9,7 +9,6 @@ import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
 import { computeIfcOutputHere, type IfcOutput, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { createAppStoreContext } from '@/state/appStoreFactory';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { FEATURE_FLAGS } from '@/utils/featureFlags';
 
 /** Eén vaste schrijfklok voor beide kanten, zodat dezelfde bytes ook dezelfde seconde hebben. */
 const FIXED_NOW = Date.UTC(2026, 10, 18, 12, 0, 0);
@@ -115,10 +114,7 @@ async function checkedWorkerProof(workerUrl: string, document: string, job: Extr
 }
 
 async function saveWorkerProof(text: string) {
-  // Zoals tests/planning/ifcAppRoute.ts: de flag bruikbaar maken en aanzetten.
-  FEATURE_FLAGS.find(f => f.id === 'ifcForeignContent')!.writesNewIfcData = false;
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'eigen-plus-model.ifc', content: '', bytes: new TextEncoder().encode(text), ref: null });
   const opened = store.getState();
   if (!opened.ifcSource?.foreign) throw new Error('Het bestand opende zonder vreemd deel.');

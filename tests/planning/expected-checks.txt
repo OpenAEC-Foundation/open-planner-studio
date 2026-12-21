@@ -212,7 +212,6 @@ check-ifc-foreign-ongebruikte-sleutels.ts los
 check-ifc-foreign-open.ts los
 check-ifc-foreign-opgeslagen-datums.ts los
 check-ifc-foreign-oude-eigen.ts los
-check-ifc-foreign-pariteit.ts los
 check-ifc-foreign-preserve.ts los
 check-ifc-foreign-projectinstellingen.ts los
 check-ifc-foreign-regel-c.ts los

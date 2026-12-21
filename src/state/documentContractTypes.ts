@@ -6,7 +6,6 @@ export interface TargetFingerprint {
   readonly origin: 'opened' | 'written';
   readonly utf8Bom?: true;
   readonly plainStep?: true;
-  readonly autoSave?: true;
 }
 
 export type DocumentFileFormat = 'ifc' | 'ifcx';

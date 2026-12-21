@@ -24,7 +24,6 @@ import { notifyToastLayoutChange } from '@/components/layout/toastPlacement';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import './Backstage.css';
 
 const loadSettingsPanel = () => import('@/components/settings/SettingsPanelContent');
@@ -405,7 +404,7 @@ function ExportSection() {
   const setUI = useAppStore(s => s.setUI);
   const companyId = useAppStore(s => s.project.companyId);
   const [alsoPool, setAlsoPool] = useState(false);
-  const modelPresent = useAppStore(s => hasForeignContent(s.ifcSource) && ifcForeignContentEnabled(s.ui.featureFlags));
+  const modelPresent = useAppStore(s => hasForeignContent(s.ifcSource));
   const [withoutModel, setWithoutModel] = useState(false);
 
   useEffect(() => {

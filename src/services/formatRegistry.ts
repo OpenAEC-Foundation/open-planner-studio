@@ -6,7 +6,6 @@ import type { ImportLabels, ImportResult, OpenedImport } from '@/services/import
 import type { FileFilter, FileRef } from '@/services/fileAccess/fileAccessTypes';
 import { extensionOf } from '@/utils/filePath';
 import { openStarted } from '@/services/fileAccess/fileStamps';
-import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 
 export interface FormatInput { name: string; text?: string; bytes?: Uint8Array }
 
@@ -27,9 +26,7 @@ export interface FormatReadOptions {
   scanIfcForSave?: import('@/services/ifc/foreign/foreignScan').ScanIfcForSave;
 }
 
-export function readOptionsFor(featureFlags: Readonly<FeatureFlagValues>): FormatReadOptions {
-  return { ifcBytes: ifcForeignContentEnabled(featureFlags) };
-}
+export const DOCUMENT_READ_OPTIONS: Readonly<FormatReadOptions> = Object.freeze({ ifcBytes: true });
 
 function xmlRootElement(content: string): { localName: string; namespace: string } | null {
   let i = content.charCodeAt(0) === 0xfeff ? 1 : 0;

@@ -45,7 +45,6 @@ for (const scenario of ['resource-tarief', 'resource-eerste-tarief', 'resource-s
   'toewijzing-tarief', 'toewijzing-nieuw', 'toewijzing-wissen', 'toewijzing-verplaatsen', 'toewijzing-contour', 'toewijzing-uniform'] as const) {
   reseed(804);
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: null });
   await settledAfterOpen(store);
   const before = store.getState(), source = before.ifcSource!;
@@ -160,11 +159,10 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, stepResour
   const unregister = registerRecoveryFlush(async () => {
     const state = store.getState();
     await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-      recoverySourceDocument(id, payload, true)), async source => { serialized++; return serializeRecoverySnapshot(source); });
+      recoverySourceDocument(id, payload)), async source => { serialized++; return serializeRecoverySnapshot(source); });
   });
   try {
     writeFileSync(filepath, content);
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes: content, ref: { kind: 'path', path: filepath } });
     await settledAfterOpen(store);
     const start = store.getState(), document = start.activeDocumentId, source = start.ifcSource!;
@@ -189,7 +187,7 @@ async function saveWithRecovery(content: Uint8Array, foreign: string, stepResour
         if (guarded) assert.equal(pending, guarded.sha256);
         writeFileSync(filepath, content.subarray(0, 511));
         try {
-          const restored = await readRecoveryDocument(doc, saved.archives, true);
+          const restored = await readRecoveryDocument(doc, saved.archives);
           assert.equal(edited(restored), wanted);
           assert.equal(restored.filePath, null);
         } finally { writeFileSync(filepath, content); }
@@ -255,11 +253,10 @@ async function provenStore(content: Uint8Array, run: (route: {
   const unregister = registerRecoveryFlush(async () => {
     const state = store.getState();
     await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-      recoverySourceDocument(id, payload, true)), async source => serializeRecoverySnapshot(source));
+      recoverySourceDocument(id, payload)), async source => serializeRecoverySnapshot(source));
   });
   try {
     writeFileSync(filepath, content);
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes: content, ref: { kind: 'path', path: filepath } });
     await settledAfterOpen(store);
     assert.ok(await activation.proof());

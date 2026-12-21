@@ -15,7 +15,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`);
   const fixtures = [
     ['public/examples/showcase-verbouwing-eengezinswoning.ifc', 'task-mvp6eel2x2ge26', 'Start of refurbishment', 'Set up site', 20, []],
-    ['tests/fixtures/ifcx/eigen/datumgevallen.ifcx', 'binnen-een-dag', 'Taak binnen-een-dag', 'Taak handmatig', 4, ['ifcForeignContent', 'ifcx']],
+    ['tests/fixtures/ifcx/eigen/datumgevallen.ifcx', 'binnen-een-dag', 'Taak binnen-een-dag', 'Taak handmatig', 4, ['ifcx']],
   ];
   for (const [fixture, taskId, original, other, tasks, flags] of fixtures) {
     const format = fixture.split('.').at(-1);

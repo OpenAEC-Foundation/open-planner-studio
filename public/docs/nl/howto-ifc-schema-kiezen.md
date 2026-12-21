@@ -23,7 +23,7 @@ De drie keuzes:
 
 ## Valkuilen en wat de app dan doet
 
-**Een IFC-bestand met een gebouwmodel openen.** Daarvoor moet *IFC met gebouwmodel openen* aan staan (zie [App-instellingen](docs://ref-instellingen)). Is het schemaveld vergrendeld, dan bewaart de app het schema van het gebouwmodel bij opslaan als IFC.
+**Een IFC-bestand met een gebouwmodel openen.** Zie [Werken met een IFC-bestand met een gebouwmodel](docs://howto-ifc-met-gebouwmodel). Is het schemaveld vergrendeld, dan bewaart de app het schema van het gebouwmodel bij opslaan als IFC.
 
 **Een IFC-schema voor het eerst bevestigen.** Open je een IFC4- of IFC 4.3-planning zonder gebouwmodel of gegevens van andere programma’s en is het schema nog niet bevestigd, dan behoudt de app dat schema tot je een keuze maakt. Bij de eerste keer *Opslaan* of *Opslaan als* vraagt ze eerst of je het schema van het bestand houdt of naar IFC 4.3 ADD2 gaat. *IFC4 houden* (of *IFC 4.3 houden*) is de knop die Enter kiest. Sluit je de vraag met Esc of het kruisje, dan slaat de app niets op.
 

@@ -180,7 +180,7 @@ const REFUSAL_KEYS = [
   'durationUnitNoneToDays', 'durationUnitNoneToHours',
   'phaseRefusedNoAssignableChild', 'phaseRefusedDuplicateResource', 'taskEditRevertBlocked', 'pasteSkippedReadOnly',
   'relationsSkippedOnInsert', 'relationsSkippedOnDissolve', 'schedulingTemplateLimit', 'phaseQuestionOutdated', 'ambiguousThousands',
-  'ifcForeignSaveBlocked', 'ifcForeignSourceMissing', 'ifcForeignSourceMissingFlagOff',
+  'ifcForeignSaveBlocked', 'ifcForeignSourceMissing',
   'ifcForeignReplaceBlocked',
   'ifcForeignTargetChanged', 'ifcForeignTargetGone', 'ifcForeignReplaceNotRecorded',
   'ifcForeignReplaceSaveAsOnly',
@@ -253,7 +253,6 @@ for (const [label, notice] of [
 }
 const REFUSAL_SOUND = /niet toegepast|niet aangemaakt|niet gewijzigd|niets gewijzigd|niets verplaatst|kan geen|kan niet|kunnen geen|niet toegestaan|bestaat al|overgeslagen|niet teruggedraaid|verschuift niet|verschuiven niet|niet opgeslagen|niet verwijderd|geweigerd|niet mogelijk|niet ingelezen|niet overgenomen|kon niet|konden niet|niet aangepast/i;
 const nlCommon = JSON.parse(readFileSync(fileURLToPath(new URL('../../src/i18n/locales/nl/common.json', import.meta.url)), 'utf8')) as { notifications: Record<string, unknown> };
-const enCommon = JSON.parse(readFileSync(fileURLToPath(new URL('../../src/i18n/locales/en/common.json', import.meta.url)), 'utf8')) as { notifications: Record<string, unknown> };
 const soundsLike = new Set<string>();
 for (const [key, text] of Object.entries(nlCommon.notifications)) {
   if (typeof text === 'string' && REFUSAL_SOUND.test(text)) soundsLike.add(key.replace(/_(zero|one|two|few|many|other)$/, ''));
@@ -295,12 +294,8 @@ for (const file of files) {
 }
 eq('4z elke weigeringssleutel is in de bron gevonden', REFUSAL_KEYS.filter(k => !found.has(k)), []);
 
-eq('1596: bron-ontbreekt noemt met de flag aan wel Opslaan als, met de flag uit niet',
-  [String(nlCommon.notifications.ifcForeignSourceMissing).includes('Opslaan als'),
-    String(nlCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Opslaan als')], [true, false]);
-eq('review #1444: bron-ontbreekt met de flag uit raadt niet aan het IFC-bestand te openen (de lezer weigert het dan)',
-  [String(nlCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Open het'),
-    String(enCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Open the')], [false, false]);
+eq('1596: bron-ontbreekt noemt Opslaan als',
+  String(nlCommon.notifications.ifcForeignSourceMissing).includes('Opslaan als'), true);
 
 if (diffs.length > 0) {
   for (const d of diffs) console.log(`XX  ${d}`);

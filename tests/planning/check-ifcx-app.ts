@@ -12,11 +12,11 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import {
-  binaryExtensions, isReadableFileName, openDialogFilters, parseOpenedFile, readFormatForFile, readOptionsFor, readsAsBytes,
+  binaryExtensions, isReadableFileName, openDialogFilters, parseOpenedFile, readFormatForFile, DOCUMENT_READ_OPTIONS, readsAsBytes,
 } from '@/services/formatRegistry';
 import { splitDroppedFiles } from '@/services/fileAccess/fileDrop';
 import { documentFileFilters, isIfcxName, nameWithFormat } from '@/state/ifcxGuard';
-import { computeIfcOutputHere, documentSaveCompute, type IfcOutputCompute } from '@/state/prepareIfcOutput';
+import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { readIfcx, classifyIfcx, writeIfcx } from '@/services/ifc/ifcx';
 import { ATTRIBUTE } from '@/services/ifc/ifcx/profile';
 import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
@@ -48,7 +48,6 @@ import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchema
 import { fixture as maximalFixture } from './ifcRoundtripFixture';
 import { getTool } from '@/services/mcp/toolRegistry';
 import { createMcpTransactions } from '@/state/runtime/createMcpTransactions';
-import type { FeatureFlagValues } from '@/utils/featureFlags';
 import type { FileRef } from '@/services/fileAccess';
 import type { Task } from '@/types/task';
 import { checkVoltooid } from './checkKit';
@@ -70,8 +69,6 @@ const text = (data: Uint8Array) => new TextDecoder().decode(data);
 const isIfcxText = (data: Uint8Array) => text(data).startsWith('{') && JSON.parse(text(data)).header.ifcxVersion === 'ifcx_alpha';
 const isStep = (data: Uint8Array) => text(data).startsWith('ISO-10303-21;');
 const bytesAt = (path: string) => new Uint8Array(readFileSync(path));
-const NO_FLAGS: FeatureFlagValues = {};
-const FOREIGN_ON: FeatureFlagValues = { ifcForeignContent: true };
 const IFC_FILTER = { name: 'IFC Files', extensions: ['ifc'] };
 const IFCX_FILTER = { name: 'IFCX Files', extensions: ['ifcx'] };
 const ownStep = new TextEncoder().encode(writeIFC(buildWriteIFCInput(documentDataFromImport(structuredClone(readIfcx(own))), 'planOnly')));
@@ -125,11 +122,10 @@ type SaveWorker = ReturnType<typeof saveWorker>;
 
 const workerOf = new WeakMap<object, SaveWorker>();
 const appOf = new WeakMap<object, { runtime: { ifcSaveCompute?: IfcOutputCompute; ifcxClassify?: (bytes: Uint8Array) => Promise<'own' | 'foreign' | 'not-ifcx' | 'unreadable'> } }>();
-async function newApp(flags: FeatureFlagValues, worker: SaveWorker | null = saveWorker(), wrap?: (compute: IfcOutputCompute) => IfcOutputCompute) {
+async function newApp(worker: SaveWorker | null = saveWorker(), wrap?: (compute: IfcOutputCompute) => IfcOutputCompute) {
   const { createAppStoreContext } = await loadStore();
   const compute = worker && (wrap ? wrap(worker.client.compute) : worker.client.compute);
   const app = createAppStoreContext(worker ? { ifcSaveCompute: compute!, ifcxClassify: worker.client.classifyIfcx } : {});
-  app.store.setState(s => { s.ui.featureFlags = { ...flags }; });
   if (worker) workerOf.set(app.store, worker);
   appOf.set(app.store, app);
   return app;
@@ -139,16 +135,16 @@ type Store = App['store'];
 async function openInto(store: Store, path: string) {
   const ref: FileRef = { kind: 'path', path };
   const data = bytesAt(path);
-  const opened = readsAsBytes(path, readOptionsFor(store.getState().ui.featureFlags)) ? { content: '', bytes: data } : { content: text(data) };
+  const opened = readsAsBytes(path, DOCUMENT_READ_OPTIONS) ? { content: '', bytes: data } : { content: text(data) };
   await store.getState().openOpenedFile({ name: basename(path), ...opened, ref });
   await settledAfterOpen(store);
 }
-async function openApp(path: string, flags: FeatureFlagValues, worker?: SaveWorker | null, wrap?: (compute: IfcOutputCompute) => IfcOutputCompute) {
-  const app = await newApp(flags, worker === undefined ? saveWorker() : worker, wrap);
+async function openApp(path: string, worker?: SaveWorker | null, wrap?: (compute: IfcOutputCompute) => IfcOutputCompute) {
+  const app = await newApp(worker === undefined ? saveWorker() : worker, wrap);
   await openInto(app.store, path);
   return app;
 }
-const openAt = async (path: string, flags: FeatureFlagValues, worker?: SaveWorker | null) => (await openApp(path, flags, worker)).store;
+const openAt = async (path: string, worker?: SaveWorker | null) => (await openApp(path, worker)).store;
 const save = (store: Store) => store.getState().saveFileForDocument(store.getState().activeDocumentId);
 const autosaveOf = (store: Store) => createFileAutoSaveController({
   getState: store.getState, enabled: () => true,
@@ -156,7 +152,6 @@ const autosaveOf = (store: Store) => createFileAutoSaveController({
 });
 const errors = (store: Store) => store.getState().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey);
 const clearNotices = (store: Store) => store.setState(s => { s.ui.notifications = []; });
-const setFlags = (store: Store, flags: FeatureFlagValues) => store.setState(s => { s.ui.featureFlags = { ...flags }; });
 function shiftFirstTask(store: Store): string {
   const task = store.getState().tasks.find(t => t.childIds.length === 0 && !t.isMilestone)!;
   store.getState().updateTask(task.id, { time: { ...task.time, scheduleDuration: task.time.scheduleDuration + 1 } });
@@ -177,31 +172,29 @@ async function exportViaMcp(app: App, path: string) {
   try { return await getTool('planner_export_ifc')!.handler({ path, overwrite: true }, mcpContext(app)); }
   finally { fileToolDeps.getFs = getFs; }
 }
-async function recoverInto(store: Store, flags: FeatureFlagValues): Promise<Store> {
+async function recoverInto(store: Store): Promise<Store> {
   await clearRecovery();
   const tracker = new RecoveryDeltaTracker();
   const unregister = registerRecoveryFlush(async () => {
     const s = store.getState();
     await runRecoveryTick(tracker, s.activeDocumentId,
-      s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, !!s.ui.featureFlags.ifcForeignContent)));
+      s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
   });
   try { await flushRecoveryNow(); } finally { unregister(); }
   const loaded = await loadRecovery();
   assert.deepEqual(loaded.docs.map(doc => doc.id), store.getState().getOpenDocumentPayloads().map(doc => doc.id));
-  const restored = (await newApp(flags)).store;
+  const restored = (await newApp()).store;
   const inputs = [];
-  for (const doc of loaded.docs) inputs.push(await readRecoveryDocument(doc, loaded.archives, false));
+  for (const doc of loaded.docs) inputs.push(await readRecoveryDocument(doc, loaded.archives));
   assert.equal(restored.getState().restoreDocuments(inputs, loaded.activeDocumentId).skippedIds.length, 0);
   return restored;
 }
 
 await check('leesopties, filters, slepen en de schrijftaak: IFCX staat er altijd bij; één naamregel (ifcx zonder punt is geen IFCX)', async () => {
-  const plain = readOptionsFor({});
-  assert.deepEqual(plain, { ifcBytes: false });
-  assert.deepEqual(readOptionsFor({ ifcForeignContent: true }), { ifcBytes: true });
+  assert.deepEqual(DOCUMENT_READ_OPTIONS, { ifcBytes: true });
   assert.deepEqual(openDialogFilters()[0].extensions, ['ifc', 'ifcx', 'csv', 'xml', 'mpp', 'xer']);
   assert(openDialogFilters().some(f => f.name === 'IFCX Files'));
-  assert.deepEqual(binaryExtensions(plain), ['ifcx', 'mpp', 'xer']);
+  assert.deepEqual(binaryExtensions(DOCUMENT_READ_OPTIONS), ['ifc', 'ifcx', 'mpp', 'xer']);
   assert.equal(isReadableFileName('plan.IFCX'), true);
   assert.equal(readFormatForFile('plan.ifcx').id, 'ifcx');
   assert.equal(readFormatForFile('plan.ifcx').canBeSaveTarget, true);
@@ -212,8 +205,6 @@ await check('leesopties, filters, slepen en de schrijftaak: IFCX staat er altijd
   }
   assert.deepEqual(documentFileFilters('ifc'), [{ name: 'IFC Files', extensions: ['ifc'] }]);
   assert.deepEqual(documentFileFilters('ifcx'), [{ name: 'IFCX Files', extensions: ['ifcx'] }]);
-  assert.equal(documentSaveCompute({}, computeIfcOutputHere, 'ifc'), computeIfcOutputHere, 'de schrijftaak voor STEP is die van main');
-  assert.equal(documentSaveCompute({}, undefined, 'ifc'), computeIfcOutputHere, 'zonder worker rekent STEP hier, zoals main');
   const split = splitDroppedFiles([{ name: 'plan.ifcx', read: async () => { throw new Error('niet lezen'); } }]);
   assert.deepEqual(split.refused, []);
   assert.deepEqual(split.openable.map(f => f.name), ['plan.ifcx']);
@@ -228,7 +219,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   versionDoc.header.ifcxVersion = 'ifcx_beta';
   const versionPath = join(dir, 'andere-versie.ifcx');
   writeFileSync(versionPath, JSON.stringify(versionDoc));
-  const versionStore = await openAt(versionPath, NO_FLAGS);
+  const versionStore = await openAt(versionPath);
   assert.deepEqual(errors(versionStore), ['ifcx.open.unsupportedVersion']);
 
   const profileDoc = JSON.parse(text(own));
@@ -237,7 +228,7 @@ await check('een onbekende IFCX-versie meldt ifcx.open.unsupportedVersion; een n
   for (const future of [NEXT_MINOR_PROFILE, NEXT_MAJOR_PROFILE]) {
     documentEntry.attributes[ATTRIBUTE.document].formatVersion = future;
     writeFileSync(profilePath, JSON.stringify(profileDoc));
-    assert.deepEqual(errors(await openAt(profilePath, NO_FLAGS)), ['ifcx.open.newer']);
+    assert.deepEqual(errors(await openAt(profilePath)), ['ifcx.open.newer']);
   }
 });
 
@@ -247,7 +238,7 @@ await check('modelbron openen en een eigen planning ernaast opslaan en heropenen
     const model = facade;
     const path = join(dir, 'gevel.ifcx'), plan = join(dir, 'gevel - planning.ifcx');
     writeFileSync(path, model);
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     assert.deepEqual(errors(store), []);
     assert.equal(store.getState().tasks.length, 0);
     assert.equal(store.getState().filePath, null);
@@ -268,7 +259,7 @@ await check('modelbron openen en een eigen planning ernaast opslaan en heropenen
     const written = readIfcx(bytesAt(plan));
     assert.deepEqual(written.modelSource, { fileName: 'gevel.ifcx', sha256: hash(model) });
     assert.equal(written.tasks.find(t => t.id === id)?.name, 'Gevel plaatsen');
-    const reopened = await openAt(plan, NO_FLAGS);
+    const reopened = await openAt(plan);
     const jobs = workerOf.get(store)!.jobs();
     for (const job of jobs) {
       assert.equal(job.kind, 'writer');
@@ -309,17 +300,17 @@ await check('modelbron openen en een eigen planning ernaast opslaan en heropenen
     mixed.data.push({ path: 'taak', attributes: { 'openaec::planning::activity': {} } });
     const mixedPath = join(dir, 'gemengd.ifcx');
     writeFileSync(mixedPath, JSON.stringify(mixed));
-    assert.equal((await openAt(mixedPath, NO_FLAGS)).getState().tasks.length, 1);
+    assert.equal((await openAt(mixedPath)).getState().tasks.length, 1);
     const unknown = { path: 'weer', attributes: { 'openaec::planning::weather': {} } };
     mixed.data = [...mixed.data.slice(0, -1), unknown];
     writeFileSync(mixedPath, JSON.stringify(mixed));
-    const unknownWithModel = await openAt(mixedPath, NO_FLAGS);
+    const unknownWithModel = await openAt(mixedPath);
     assert.equal(unknownWithModel.getState().tasks.length, 0);
     assert(unknownWithModel.getState().ui.notifications.find(n => n.messageKey === 'ifcx.model.opened')
       ?.detailLines?.some(line => line.messageKey === 'ifcx.import.noTasks'));
     mixed.data = [unknown];
     writeFileSync(mixedPath, JSON.stringify(mixed));
-    const unknownAlone = await openAt(mixedPath, NO_FLAGS);
+    const unknownAlone = await openAt(mixedPath);
     assert.deepEqual(errors(unknownAlone), ['ifcx.open.noPlanning']);
     assert.match(unknownAlone.getState().ui.notifications.find(n => n.severity === 'error')?.detail ?? '', /openaec::planning::weather/);
   } finally { ipc.dispose(); }
@@ -337,7 +328,7 @@ await check('vreemde planning zonder bewerking: eerste opslag naast de bron en n
   const ipc = desktop();
   try {
     const { path, bytes, plan } = foreignFile('werkpakketten');
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     ipc.choose(path);
     const before = ipc.calls.length;
     const savedToSource = await save(store);
@@ -348,7 +339,7 @@ await check('vreemde planning zonder bewerking: eerste opslag naast de bron en n
     assert.equal(await save(store), true);
     assert.equal(store.getState().filePath, plan);
     const saved = bytesAt(plan);
-    const reopened = await openAt(plan, NO_FLAGS);
+    const reopened = await openAt(plan);
     const dates = (s: Store) => s.getState().tasks.map(t => [t.id, t.name, shownStart(t), shownFinish(t), t.parentId, ...t.childIds]);
     assert.deepEqual(dates(reopened), dates(store));
     assert.equal(await save(reopened), true);
@@ -368,7 +359,7 @@ await check('vreemde planning zonder bewerking: eerste opslag naast de bron en n
     assert.equal(reopened.getState().scheduleStale, true);
     assert.equal(await save(reopened), true);
     assert.equal(successorStart(readIfcx(bytesAt(plan)).tasks), beforeLag);
-    const calculated = await openAt(plan, NO_FLAGS);
+    const calculated = await openAt(plan);
     const shifted = successorStart(calculated.getState().tasks);
     assert(shifted > beforeLag, `De opvolger moet na heropenen verschuiven vanaf ${beforeLag}, getoond ${shifted}`);
     assert.equal(await save(calculated), true);
@@ -383,7 +374,7 @@ await check('vreemde planning zonder model: datums, hiërarchie en bronpaden bij
   const ipc = desktop();
   try {
     const { path, bytes, plan } = foreignFile('werkpakketten');
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     assert.deepEqual(errors(store), []);
     const [parent, first, second] = store.getState().tasks;
     const dates = (s: Store) => s.getState().tasks.slice(0, 3).map(t => [shownStart(t), shownFinish(t)]);
@@ -425,7 +416,7 @@ await check('vreemde planning zonder model: datums, hiërarchie en bronpaden bij
     assert.equal(data.find(e => e.path === '/planning/work-1')?.attributes[ATTRIBUTE.activity]?.name, 'Stellen noordzijde');
     assert(isUuidPath(data.find(e => e.attributes[ATTRIBUTE.activity]?.name === 'Opleveren')!.path));
     assert.equal(data.find(e => e.attributes[ATTRIBUTE.sequence])?.path, '/planning/rel-1');
-    const reopened = await openAt(plan, NO_FLAGS);
+    const reopened = await openAt(plan);
     assert.deepEqual(errors(reopened), []);
     assert.deepEqual(reopened.getState().ifcxReferences?.modelSource, { fileName: basename(path), sha256: hash(bytes) });
     assert.deepEqual(dates(reopened), windows);
@@ -446,7 +437,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
   const ipc = desktop();
   try {
     const { path, bytes, plan } = foreignFile('gevel');
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     assert.deepEqual(errors(store), []);
     assert.ok(!store.getState().ui.notifications.some(n => n.messageKey === 'notifications.ifcPlanningRepaired'));
     const wall = store.getState().tasks[0];
@@ -478,7 +469,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     assert.deepEqual(paths(ATTRIBUTE.baseline), ['/nulmeting']);
     assert.deepEqual(data.find(e => e.path === '/nulmeting')?.attributes[ATTRIBUTE.baseline],
       { name: 'Contract', start: '2027-03-01', finish: '2027-03-05' });
-    const reopened = await openAt(plan, NO_FLAGS);
+    const reopened = await openAt(plan);
     checkPlanning(reopened);
     const saved = bytesAt(plan);
     assert.equal(await save(reopened), true);
@@ -493,7 +484,7 @@ await check('vreemde planning met model: muur en alle planningsobjecten houden h
     const key = `task:${remaining.id}`;
     reopened.getState().deleteTask(wall.id);
     assert.equal(await save(reopened), true);
-    const afterDelete = (await openAt(plan, NO_FLAGS)).getState();
+    const afterDelete = (await openAt(plan)).getState();
     assert.equal(afterDelete.ifcGlobalIds![key], store.getState().ifcGlobalIds![key]);
     assert.equal(afterDelete.ifcxReferences?.sourcePaths?.[afterDelete.ifcGlobalIds![key]], wall.id);
     assert.deepEqual(bytesAt(path), bytes);
@@ -504,15 +495,15 @@ await check('vreemde planning met model na crashherstel: de eerste opslag behoud
   const ipc = desktop();
   try {
     const { path, bytes, plan } = foreignFile('gevel');
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     const wall = store.getState().tasks.find(task => task.name === 'Metselen')!;
     store.getState().updateTask(wall.id, { name: 'Buitenmuur metselen' });
-    const restored = await recoverInto(store, NO_FLAGS);
+    const restored = await recoverInto(store);
     assert.equal(restored.getState().filePath, null);
     ipc.choose(plan);
     assert.equal(await save(restored), true);
     assert.equal(ipc.dialogs.at(-1)?.defaultPath, plan);
-    const reopened = await openAt(plan, NO_FLAGS);
+    const reopened = await openAt(plan);
     const { assignments, baselines, ifcxReferences, ifcGlobalIds, tasks } = reopened.getState();
     assert.equal(tasks.find(task => task.id === wall.id)?.name, 'Buitenmuur metselen');
     assert.deepEqual([
@@ -525,7 +516,7 @@ await check('vreemde planning met model na crashherstel: de eerste opslag behoud
 
 await check('vreemde planning met uitbreidingen: de melding vóór opslaan noemt de namen en aantallen', async () => {
   const { path, bytes, plan } = foreignFile('uitbreidingen');
-  const store = await openAt(path, NO_FLAGS);
+  const store = await openAt(path);
   const notice = store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.import.opened');
   assert.equal(notice?.sticky, true);
   assert.deepEqual(notice?.detailLines, [
@@ -539,16 +530,16 @@ await check('vreemde planning met uitbreidingen: de melding vóór opslaan noemt
 
 await check('vreemde planning met gewijzigde datums: twee taken zijn omgezet naar handmatig', async () => {
   const { path } = foreignFile('precieze-taken');
-  const store = await openAt(path, NO_FLAGS);
+  const store = await openAt(path);
   assert.equal(store.getState().recordedDates, null);
   assert.deepEqual(store.getState().ui.notifications.find(n => n.messageKey === 'ifcx.import.opened')?.detailLines,
     [{ messageKey: 'ifcx.import.manual', params: { total: 2 } }]);
 });
 
 await check('vreemde planning met alleen de oude attribuutnaam of een ongeldig bekend veld: reden bij openen', async () => {
-  const old = await openAt(foreignFile('oud-attribuut').path, NO_FLAGS);
+  const old = await openAt(foreignFile('oud-attribuut').path);
   assert.deepEqual(errors(old), ['ifcx.open.noPlanning']);
-  const invalid = await openAt(foreignFile('ongeldig-veld').path, NO_FLAGS);
+  const invalid = await openAt(foreignFile('ongeldig-veld').path);
   assert.deepEqual(errors(invalid), ['ifcx.open.invalid']);
   assert.match(invalid.getState().ui.notifications.find(n => n.severity === 'error')?.detail ?? '', /\/planning\/work-0 openaec::planning::activity start/);
 });
@@ -575,7 +566,7 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
       }
       writeFileSync(plan, withModel);
       if (status === 'alias van planning') symlinkSync(plan, path);
-      const store = await openAt(plan, NO_FLAGS);
+      const store = await openAt(plan);
       assert.deepEqual(errors(store), []);
       assert.deepEqual(store.getState().ifcxReferences?.modelSource, original.modelSource);
       assert.equal(uncheckedModelLinks(store.getState()), status !== 'gelijk');
@@ -621,11 +612,11 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
         store.getState().tasks.find(task => task.id === edited)!.time.scheduleDuration);
       assert.deepEqual(written.modelSource, original.modelSource);
       assert.deepEqual(written.elementLinks, original.elementLinks);
-      const recovery = await recoverInto(store, NO_FLAGS);
+      const recovery = await recoverInto(store);
       assert.equal(recovery.getState().filePath, plan);
       assert.deepEqual(recovery.getState().ifcxReferences, store.getState().ifcxReferences);
       assert.equal(uncheckedModelLinks(recovery.getState()), status !== 'gelijk');
-      const reopened = await openAt(plan, NO_FLAGS);
+      const reopened = await openAt(plan);
       assert.equal(await save(reopened), true);
       assert.deepEqual(readIfcx(bytesAt(plan)).elementLinks, original.elementLinks);
       assert.deepEqual(readIfcx(bytesAt(plan)).modelSource, original.modelSource);
@@ -640,7 +631,7 @@ await check('modelkoppelingen bij het heropenen met een gelijk, gewijzigd of ont
         const lossNotices = (store: typeof reopened) => store.getState().ui.notifications.filter(n => n.messageKey === 'ifcx.model.ifcExportLoss').length;
         assert.equal(lossNotices(reopened), 1);
         assert.deepEqual(bytesAt(plan), beforeExport);
-        const plain = await openAt(step, NO_FLAGS);
+        const plain = await openAt(step);
         assert.equal(plain.getState().ifcxReferences, null);
         const copy = join(folder, 'kopie.ifc');
         ipc.choose(copy);
@@ -691,7 +682,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     const planAlias = join(folder, 'planningalias.ifc');
     symlinkSync(plan, planAlias);
     for (const schema of ['IFC4X3_ADD2', 'IFC4'] as const) {
-      const app = await openApp(plan, schema === 'IFC4' ? FOREIGN_ON : NO_FLAGS);
+      const app = await openApp(plan);
       const { store } = app;
       const target = join(folder, `planning-${schema}.ifc`);
       const id = store.getState().tasks[0].id;
@@ -735,7 +726,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
       assert.equal(store.getState().fileFormat, 'ifc');
       assert.equal(store.getState().ifcxReferences, null);
       assert.equal(store.getState().isDirty, false);
-      const reopened = await openAt(target, NO_FLAGS);
+      const reopened = await openAt(target);
       assert.deepEqual(errors(reopened), []);
       assert.equal(reopened.getState().ifcxReferences, null);
       assert.deepEqual(reopened.getState().tasks.map(t => [t.id, t.name]), store.getState().tasks.map(t => [t.id, t.name]));
@@ -773,7 +764,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     const linksOnly = join(folder, 'alleen-koppelingen.ifcx');
     const original = readIfcx(withModel);
     writeFileSync(linksOnly, writeIfcx({ ...buildWriteIFCInput(documentDataFromImport(original), 'merge'), elementLinks: original.elementLinks }));
-    const app = await openApp(linksOnly, NO_FLAGS);
+    const app = await openApp(linksOnly);
     assert.equal(app.store.getState().ifcxReferences?.modelSource, undefined);
     const exported = join(folder, 'koppelingen-export.ifc');
     ipc.choose(exported);
@@ -791,7 +782,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     writeFileSync(plainIfcx, own);
     for (const [source, copyName] of [[plainIfcx, 'gewoon-ifcx.ifc'], [join(folder, 'planning-IFC4.ifc'), 'gewoon-ifc.ifc']]) {
       reasons.length = 0;
-      const plain = await openAt(source, NO_FLAGS);
+      const plain = await openAt(source);
       const copy = join(folder, copyName);
       ipc.choose(copy);
       await plain.getState().saveFileAs();
@@ -815,7 +806,7 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
     } }),
   } });
   try {
-    const { store } = await newApp(NO_FLAGS);
+    const { store } = await newApp();
     await store.getState().openOpenedFile({ name: 'planning-met-model.ifcx', content: '', bytes: withModel, ref: null });
     await settledAfterOpen(store);
     await store.getState().saveFileAs();
@@ -834,44 +825,42 @@ await check('modelplanning opslaan als IFC: annuleren, omzetten, bewerken en ong
   }
 });
 
-for (const [label, flags] of [['zonder ifcForeignContent', NO_FLAGS], ['met ifcForeignContent', FOREIGN_ON]] as const) {
-  await check(`${label}: openen legt formaat en versie vast; Ctrl+S schrijft IFCX in de worker, met de bekende versie en zonder classificatie`, async () => {
-    const ipc = desktop();
-    try {
-      const path = join(dir, `ctrl-s-${flags.ifcForeignContent ? 'met' : 'zonder'}.ifcx`); writeFileSync(path, own);
-      const store = await openAt(path, flags);
-      const sw = workerOf.get(store)!;
-      assert.equal(store.getState().filePath, path);
-      assert.equal(store.getState().fileFormat, 'ifcx');
-      assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(own), byteLength: own.byteLength, origin: 'opened' },
-        'de lezer legt de versie vast, ook met ifcForeignContent uit');
-      const id = shiftFirstTask(store);
-      const duration = store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration;
-      assert.equal(await save(store), true);
-      assert.deepEqual(errors(store), []);
-      const written = bytesAt(path);
-      assert(isIfcxText(written), 'het bestand is IFCX');
-      assert.equal(readIfcx(written).tasks.find(t => t.id === id)!.time.scheduleDuration, duration);
-      assert.equal(store.getState().isDirty, false);
-      assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(written), byteLength: written.byteLength, origin: 'written' });
-      assert.deepEqual(store.getState().ui.notifications.filter(n => n.messageKey.startsWith('notifications.foreignChanges')), [],
-        'geen telling van vreemde gegevens (#1199): een IFCX-document heeft geen vreemd deel');
-      assert.deepEqual(sw.jobs().map(j => j.kind === 'writer' && j.format), ['ifcx'], 'de worker rekende IFCX');
-      assert.equal(sw.classified(), 0, 'het eigen doel met een bekende versie gaat niet door de classificatie');
-      const tabs = store.getState().getOpenDocumentPayloads().length;
-      await openInto(store, path);
-      assert.equal(store.getState().getOpenDocumentPayloads().length, tabs, 'opnieuw openen geeft geen tweede tabblad');
-      const from = ipc.calls.length;
-      const reopened = await openAt(path, flags);
-      assert.equal(reopened.getState().ifcxReferences, null);
-      assert(!reopened.getState().ui.notifications.some(n => n.messageKey.startsWith('ifcx.model.')));
-      assert(!ipc.calls.slice(from).some(c => c.command === 'plugin:fs|read_file' && c.path?.startsWith(dir) && c.path !== path));
-      assert.equal(shown(reopened.getState().tasks), shown(store.getState().tasks), 'heropend: dezelfde datums');
-      assert.deepEqual([...(readIfcx(written).ifcLiteralCalendarIds ?? [])].sort(),
-        [...(store.getState().ifcLiteralCalendarIds ?? [])].sort(), 'de letterlijke kalenders van het bestand zijn vastgelegd');
-    } finally { ipc.dispose(); }
-  });
-}
+await check(`openen legt formaat en versie vast; Ctrl+S schrijft IFCX in de worker, met de bekende versie en zonder classificatie`, async () => {
+  const ipc = desktop();
+  try {
+    const path = join(dir, `ctrl-s.ifcx`); writeFileSync(path, own);
+    const store = await openAt(path);
+    const sw = workerOf.get(store)!;
+    assert.equal(store.getState().filePath, path);
+    assert.equal(store.getState().fileFormat, 'ifcx');
+    assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(own), byteLength: own.byteLength, origin: 'opened' },
+      'de lezer legt de versie vast');
+    const id = shiftFirstTask(store);
+    const duration = store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration;
+    assert.equal(await save(store), true);
+    assert.deepEqual(errors(store), []);
+    const written = bytesAt(path);
+    assert(isIfcxText(written), 'het bestand is IFCX');
+    assert.equal(readIfcx(written).tasks.find(t => t.id === id)!.time.scheduleDuration, duration);
+    assert.equal(store.getState().isDirty, false);
+    assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(written), byteLength: written.byteLength, origin: 'written' });
+    assert.deepEqual(store.getState().ui.notifications.filter(n => n.messageKey.startsWith('notifications.foreignChanges')), [],
+      'geen telling van vreemde gegevens (#1199): een IFCX-document heeft geen vreemd deel');
+    assert.deepEqual(sw.jobs().map(j => j.kind === 'writer' && j.format), ['ifcx'], 'de worker rekende IFCX');
+    assert.equal(sw.classified(), 0, 'het eigen doel met een bekende versie gaat niet door de classificatie');
+    const tabs = store.getState().getOpenDocumentPayloads().length;
+    await openInto(store, path);
+    assert.equal(store.getState().getOpenDocumentPayloads().length, tabs, 'opnieuw openen geeft geen tweede tabblad');
+    const from = ipc.calls.length;
+    const reopened = await openAt(path);
+    assert.equal(reopened.getState().ifcxReferences, null);
+    assert(!reopened.getState().ui.notifications.some(n => n.messageKey.startsWith('ifcx.model.')));
+    assert(!ipc.calls.slice(from).some(c => c.command === 'plugin:fs|read_file' && c.path?.startsWith(dir) && c.path !== path));
+    assert.equal(shown(reopened.getState().tasks), shown(store.getState().tasks), 'heropend: dezelfde datums');
+    assert.deepEqual([...(readIfcx(written).ifcLiteralCalendarIds ?? [])].sort(),
+      [...(store.getState().ifcLiteralCalendarIds ?? [])].sort(), 'de letterlijke kalenders van het bestand zijn vastgelegd');
+  } finally { ipc.dispose(); }
+});
 
 const NOT_IN_KERN_TASK_FIELDS = [
   'customTaskTypeId', 'levelingDelay', 'levelingDelayMinutes', 'levelingDelayElapsed', 'splitGaps', 'timephasedFinishFloor',
@@ -908,7 +897,7 @@ for (const example of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgeb
   await check(`IFCX en STEP uit dezelfde planning (${example}): dezelfde planning vlak vóór de activering en na doorrekenen; de laadgrens verandert niets aan readIfcx`, async () => {
     const kern = kernPlanning(readIFC(readFileSync(join(root, 'public/examples', example), 'utf8')));
     const stepText = writeIFC(kern);
-    const options = readOptionsFor(NO_FLAGS);
+    const options = DOCUMENT_READ_OPTIONS;
     const fromStep = await parseOpenedFile({ name: 'plan.ifc', text: stepText }, undefined, options);
     assert(!isMultiDocumentImport(fromStep));
     const opened = buildWriteIFCInput(payloadFromImport(structuredClone(fromStep), null), 'planOnly');
@@ -926,7 +915,7 @@ for (const example of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgeb
     }
     const asIfcx = join(dir, `uit-planning-${example}.ifcx`), asStep = join(dir, `uit-planning-${example}`);
     writeFileSync(asIfcx, ifcxBytes); writeFileSync(asStep, stepText);
-    const a = await openAt(asIfcx, NO_FLAGS), b = await openAt(asStep, NO_FLAGS);
+    const a = await openAt(asIfcx), b = await openAt(asStep);
     assert.deepEqual(errors(a), []); assert.deepEqual(errors(b), []);
     sameFields(planningOf(buildWriteIFCInput(a.getState(), 'planOnly')), planningOf(buildWriteIFCInput(b.getState(), 'planOnly')), 'na doorrekenen');
     assert.equal(shown(a.getState().tasks), shown(b.getState().tasks), 'de getoonde datums');
@@ -935,32 +924,30 @@ for (const example of ['showcase-verbouwing-eengezinswoning.ifc', '03-kantoorgeb
 }
 
 await check('Opslaan als (desktop): voorgestelde naam op .ifcx, het IFCX-filter voorop, uitvoer IFCX', async () => {
-  for (const flags of [NO_FLAGS, FOREIGN_ON]) {
-    const ipc = desktop();
-    try {
-      const path = join(dir, `bron-als-${flags.ifcForeignContent ? 'met' : 'zonder'}.ifcx`); writeFileSync(path, own);
-      const store = await openAt(path, flags);
-      shiftFirstTask(store);
-      const target = join(dir, `nieuw-${flags.ifcForeignContent ? 'met' : 'zonder'}.ifcx`); ipc.choose(target);
-      await store.getState().saveFileAs();
-      assert.deepEqual(errors(store), []);
-      assert.equal(ipc.dialogs.length, 1);
-      assert(ipc.dialogs[0].defaultPath?.endsWith('.ifcx'), `voorgestelde naam ${ipc.dialogs[0].defaultPath}`);
-      assert.deepEqual(ipc.dialogs[0].filters, [IFCX_FILTER, IFC_FILTER], 'het type van het document voorop, daarna IFC');
-      const written = bytesAt(target);
-      assert(isIfcxText(written));
-      assert.equal(store.getState().filePath, target);
-      assert.equal(store.getState().fileFormat, 'ifcx');
-      assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(written), byteLength: written.byteLength, origin: 'written' });
-      assert.equal(hash(bytesAt(path)), hash(own), 'het oude bestand bleef staan');
-    } finally { ipc.dispose(); }
-  }
+  const ipc = desktop();
+  try {
+    const path = join(dir, `bron-als.ifcx`); writeFileSync(path, own);
+    const store = await openAt(path);
+    shiftFirstTask(store);
+    const target = join(dir, `nieuw.ifcx`); ipc.choose(target);
+    await store.getState().saveFileAs();
+    assert.deepEqual(errors(store), []);
+    assert.equal(ipc.dialogs.length, 1);
+    assert(ipc.dialogs[0].defaultPath?.endsWith('.ifcx'), `voorgestelde naam ${ipc.dialogs[0].defaultPath}`);
+    assert.deepEqual(ipc.dialogs[0].filters, [IFCX_FILTER, IFC_FILTER], 'het type van het document voorop, daarna IFC');
+    const written = bytesAt(target);
+    assert(isIfcxText(written));
+    assert.equal(store.getState().filePath, target);
+    assert.equal(store.getState().fileFormat, 'ifcx');
+    assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(written), byteLength: written.byteLength, origin: 'written' });
+    assert.equal(hash(bytesAt(path)), hash(own), 'het oude bestand bleef staan');
+  } finally { ipc.dispose(); }
 });
 
 type Timeline = string[];
-async function tracedApp(flags: FeatureFlagValues, ipc: ReturnType<typeof desktop>) {
+async function tracedApp(ipc: ReturnType<typeof desktop>) {
   const timeline: Timeline = [];
-  const app = await newApp(flags, saveWorker(), compute => (job, stop) => {
+  const app = await newApp(saveWorker(), compute => (job, stop) => {
     timeline.push(`${job.kind === 'merge' ? 'merge' : job.format ?? 'ifc'}@${ipc.dialogs.length}`);
     return compute(job, stop);
   });
@@ -978,63 +965,61 @@ const maximalPath = join(dir, 'maximale-fixture.ifc');
 writeFileSync(maximalPath, writeIFC(maximalFixture));
 
 for (const [name, sourcePath] of [['voorbeeld', examplePath], ['maximale fixture', maximalPath]] as const) {
-  for (const [label, flags] of [['zonder ifcForeignContent', NO_FLAGS], ['met ifcForeignContent', FOREIGN_ON]] as const) {
-    await check(`omzetten (${name}, ${label}): IFC → IFCX en IFCX → IFC met Opslaan als, telkens heropenen en Ctrl+S; de uitvoer van het gekozen type pas na het venster`, async () => {
-      const ipc = desktop();
-      try {
-        const slug = `${name}-${flags.ifcForeignContent ? 'met' : 'zonder'}`.replace(/ /g, '-');
-        const start = join(dir, `${slug}.ifc`); writeFileSync(start, readFileSync(sourcePath));
-        const original = bytesAt(start);
-        const { store, timeline } = await tracedApp(flags, ipc);
-        await openInto(store, start);
-        assert.deepEqual(errors(store), []);
-        assert.equal(store.getState().fileFormat, 'ifc');
-        shiftFirstTask(store);
-        const asIfcx = join(dir, `${slug}-om.ifcx`); ipc.choose(asIfcx);
-        await store.getState().saveFileAs();
-        assert.deepEqual(errors(store), []);
-        assert.deepEqual(ipc.dialogs[0].filters, [IFC_FILTER, IFCX_FILTER], 'IFC voorop bij een IFC-document');
-        assert(ipc.dialogs[0].defaultPath?.endsWith('.ifc'), 'de voorgestelde naam houdt het type van het document');
-        assert.deepEqual(timeline, ['ifc@0', 'ifcx@1'], 'eerst de uitvoer van het document, na het venster IFCX');
-        const written = bytesAt(asIfcx);
-        assert(isIfcxText(written), 'het nieuwe bestand is IFCX');
-        assert.equal(store.getState().filePath, asIfcx);
-        assert.equal(store.getState().fileFormat, 'ifcx');
-        assert.equal(store.getState().isDirty, false);
-        assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(written), byteLength: written.byteLength, origin: 'written' });
-        assert.equal(hash(bytesAt(start)), hash(original), 'het IFC-bestand bleef staan');
-        const reopenedIfcx = await openAt(asIfcx, flags);
-        assert.deepEqual(errors(reopenedIfcx), []);
-        assert.equal(shown(reopenedIfcx.getState().tasks), shown(store.getState().tasks), 'heropend als IFCX: dezelfde datums');
-        shiftFirstTask(store);
-        assert.equal(await save(store), true, 'Ctrl+S na het omzetten');
-        assert.deepEqual(errors(store), []);
-        const saved = bytesAt(asIfcx);
-        assert(isIfcxText(saved) && hash(saved) !== hash(written), 'Ctrl+S schrijft IFCX naar het nieuwe bestand');
-        assert.deepEqual(timeline.slice(2), ['ifcx@1']);
+  await check(`omzetten (${name}): IFC → IFCX en IFCX → IFC met Opslaan als, telkens heropenen en Ctrl+S; de uitvoer van het gekozen type pas na het venster`, async () => {
+    const ipc = desktop();
+    try {
+      const slug = name.replace(/ /g, '-');
+      const start = join(dir, `${slug}.ifc`); writeFileSync(start, readFileSync(sourcePath));
+      const original = bytesAt(start);
+      const { store, timeline } = await tracedApp(ipc);
+      await openInto(store, start);
+      assert.deepEqual(errors(store), []);
+      assert.equal(store.getState().fileFormat, 'ifc');
+      shiftFirstTask(store);
+      const asIfcx = join(dir, `${slug}-om.ifcx`); ipc.choose(asIfcx);
+      await store.getState().saveFileAs();
+      assert.deepEqual(errors(store), []);
+      assert.deepEqual(ipc.dialogs[0].filters, [IFC_FILTER, IFCX_FILTER], 'IFC voorop bij een IFC-document');
+      assert(ipc.dialogs[0].defaultPath?.endsWith('.ifc'), 'de voorgestelde naam houdt het type van het document');
+      assert.deepEqual(timeline, ['ifc@0', 'ifcx@1'], 'eerst de uitvoer van het document, na het venster IFCX');
+      const written = bytesAt(asIfcx);
+      assert(isIfcxText(written), 'het nieuwe bestand is IFCX');
+      assert.equal(store.getState().filePath, asIfcx);
+      assert.equal(store.getState().fileFormat, 'ifcx');
+      assert.equal(store.getState().isDirty, false);
+      assert.deepEqual(store.getState().knownTargetFingerprint, { sha256: hash(written), byteLength: written.byteLength, origin: 'written' });
+      assert.equal(hash(bytesAt(start)), hash(original), 'het IFC-bestand bleef staan');
+      const reopenedIfcx = await openAt(asIfcx);
+      assert.deepEqual(errors(reopenedIfcx), []);
+      assert.equal(shown(reopenedIfcx.getState().tasks), shown(store.getState().tasks), 'heropend als IFCX: dezelfde datums');
+      shiftFirstTask(store);
+      assert.equal(await save(store), true, 'Ctrl+S na het omzetten');
+      assert.deepEqual(errors(store), []);
+      const saved = bytesAt(asIfcx);
+      assert(isIfcxText(saved) && hash(saved) !== hash(written), 'Ctrl+S schrijft IFCX naar het nieuwe bestand');
+      assert.deepEqual(timeline.slice(2), ['ifcx@1']);
 
-        const back = join(dir, `${slug}-terug.ifc`); ipc.choose(back);
-        await store.getState().saveFileAs();
-        assert.deepEqual(errors(store), []);
-        assert.deepEqual(ipc.dialogs[1].filters, [IFCX_FILTER, IFC_FILTER], 'IFCX voorop bij een IFCX-document');
-        assert(ipc.dialogs[1].defaultPath?.endsWith('.ifcx'));
-        assert.deepEqual(timeline.slice(3), ['ifcx@1', 'ifc@2']);
-        const step = bytesAt(back);
-        assert(isStep(step), 'terug als STEP');
-        assert.equal(headerSchema(step), headerSchema(original), 'het schema uit Projectinstellingen, dat van het oorspronkelijke bestand');
-        assert.equal(store.getState().filePath, back);
-        assert.equal(store.getState().fileFormat, 'ifc');
-        assert.equal(store.getState().isDirty, false);
-        assert.equal(hash(bytesAt(asIfcx)), hash(saved), 'het IFCX-bestand bleef staan');
-        const reopenedStep = await openAt(back, flags);
-        assert.deepEqual(errors(reopenedStep), []);
-        assert.equal(shown(reopenedStep.getState().tasks), shown(store.getState().tasks), 'heropend als IFC: dezelfde datums');
-        shiftFirstTask(store);
-        assert.equal(await save(store), true);
-        assert(isStep(bytesAt(back)) && hash(bytesAt(back)) !== hash(step), 'Ctrl+S schrijft daarna STEP');
-      } finally { ipc.dispose(); }
-    });
-  }
+      const back = join(dir, `${slug}-terug.ifc`); ipc.choose(back);
+      await store.getState().saveFileAs();
+      assert.deepEqual(errors(store), []);
+      assert.deepEqual(ipc.dialogs[1].filters, [IFCX_FILTER, IFC_FILTER], 'IFCX voorop bij een IFCX-document');
+      assert(ipc.dialogs[1].defaultPath?.endsWith('.ifcx'));
+      assert.deepEqual(timeline.slice(3), ['ifcx@1', 'ifc@2']);
+      const step = bytesAt(back);
+      assert(isStep(step), 'terug als STEP');
+      assert.equal(headerSchema(step), headerSchema(original), 'het schema uit Projectinstellingen, dat van het oorspronkelijke bestand');
+      assert.equal(store.getState().filePath, back);
+      assert.equal(store.getState().fileFormat, 'ifc');
+      assert.equal(store.getState().isDirty, false);
+      assert.equal(hash(bytesAt(asIfcx)), hash(saved), 'het IFCX-bestand bleef staan');
+      const reopenedStep = await openAt(back);
+      assert.deepEqual(errors(reopenedStep), []);
+      assert.equal(shown(reopenedStep.getState().tasks), shown(store.getState().tasks), 'heropend als IFC: dezelfde datums');
+      shiftFirstTask(store);
+      assert.equal(await save(store), true);
+      assert(isStep(bytesAt(back)) && hash(bytesAt(back)) !== hash(step), 'Ctrl+S schrijft daarna STEP');
+    } finally { ipc.dispose(); }
+  });
 }
 
 await check('IFCX → IFC schrijft het schema uit Projectinstellingen, zonder schemavraag', async () => {
@@ -1044,7 +1029,7 @@ await check('IFCX → IFC schrijft het schema uit Projectinstellingen, zonder sc
   try {
     for (const schema of ['IFC4', 'IFC4X3'] as const) {
       const path = join(dir, `schema-${schema}.ifcx`); writeFileSync(path, own);
-      const store = await openAt(path, NO_FLAGS);
+      const store = await openAt(path);
       store.getState().applyProjectInfo({ ifcSchema: schema }, undefined);
       assert.equal(store.getState().project.ifcSchema, schema);
       const target = join(dir, `schema-${schema}.ifc`); ipc.choose(target);
@@ -1068,7 +1053,7 @@ for (const reopen of [false, true]) {
       const target = join(dir, `bonsai-${route}.ifcx`);
       const original = Buffer.from(withBonsaiWorkWeek(readFileSync(join(root, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')));
       writeFileSync(model, original);
-      const { store, timeline } = await tracedApp(FOREIGN_ON, ipc);
+      const { store, timeline } = await tracedApp(ipc);
       await openInto(store, model);
       assert.deepEqual(errors(store), []);
       assert(store.getState().ifcSource?.foreign);
@@ -1118,7 +1103,7 @@ for (const reopen of [false, true]) {
       assert.equal(store.getState().foreignSourceMark?.sourceMissing, false);
       assert.equal(store.getState().isDirty, false);
 
-      const current = reopen ? await openAt(target, FOREIGN_ON) : store;
+      const current = reopen ? await openAt(target) : store;
       if (reopen) {
         assert.equal(shown(current.getState().tasks), shown(store.getState().tasks));
       } else {
@@ -1169,7 +1154,7 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
     const malformed = marked.replace('"ifcSchemaUnconfirmed":"IFC4"', '"ifcSchemaUnconfirmed":42');
     assert.equal(classifyIfcx(new TextEncoder().encode(malformed)), 'unreadable');
     assert.equal(classifyIfcx(new TextEncoder().encode(marked.trimEnd())), 'unreadable', 'ook het oude profiel toetst de bytes');
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     const back = join(dir, 'oude-schemavraag-terug.ifc');
     ipc.choose(back);
     await store.getState().saveFileAs();
@@ -1190,7 +1175,7 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
     assert.ok(legacyCanada.includes('"ifcSchemaUnconfirmed"'), 'de oude velddefinitie staat in de invoer');
     writeFileSync(canadaPath, legacyCanada);
     assert.equal(classifyIfcx(bytesAt(canadaPath)), 'own', 'oud documentschema met Canadese kalender is een eigen bestand');
-    const caStore = await openAt(canadaPath, NO_FLAGS);
+    const caStore = await openAt(canadaPath);
     assert.deepEqual(errors(caStore), [], 'oud documentschema met Canadese kalender opent zonder melding');
     const caCalendar = caStore.getState().calendar;
     assert.equal(caCalendar.generation?.ruleSetId, 'CA');
@@ -1202,7 +1187,7 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
     assert.ok(!text(savedCanada).includes('"ifcSchemaUnconfirmed"'), 'na opslaan is de teruggezette definitie weg');
     const savedDocument = JSON.parse(text(savedCanada));
     assert.deepEqual(savedDocument.schemas[ATTRIBUTE.document], canadaDocument.schemas[ATTRIBUTE.document], 'na opslaan is het documentschema het huidige');
-    const caReopened = await openAt(canadaPath, NO_FLAGS);
+    const caReopened = await openAt(canadaPath);
     assert.deepEqual(errors(caReopened), []);
     assert.deepEqual(caReopened.getState().calendar, caCalendar, 'de Canadese kalender komt met dezelfde feestdagen terug');
     assert.equal(shown(caReopened.getState().tasks), caTasks, 'de taakdatums zijn gelijk na heropenen');
@@ -1212,7 +1197,7 @@ await check('een eerder geschreven IFCX met een open vraag kan rechtstreeks teru
 });
 
 await check('een oude STEP-herstelsnapshot of IFC-bewerking in een IFCX-tabblad neemt de schemavraag niet over', async () => {
-  const { store } = await newApp(NO_FLAGS);
+  const { store } = await newApp();
   const snapshot = readIFC(writeIFC(maximalFixture));
   assert.equal(snapshot.project.ifcSchemaUnconfirmed, 'IFC4');
   const recovered = { ...snapshot, id: 'herstel-ifcx', filePath: null, isDirty: true, datesAsRecorded: false, ifcx: { known: null } };
@@ -1228,7 +1213,7 @@ await check('een oude STEP-herstelsnapshot of IFC-bewerking in een IFCX-tabblad 
 await check('een open schemavraag bij IFC naar IFC komt vóór de kiezer', async () => {
   const ipc = desktop();
   try {
-    const { store, timeline } = await tracedApp(NO_FLAGS, ipc);
+    const { store, timeline } = await tracedApp(ipc);
     await openInto(store, maximalPath);
     const asked: string[] = [];
     setIfcSchemaAsker(async question => {
@@ -1253,7 +1238,7 @@ await check('een planning uit een XER-import naar IFCX: de melding over het P6-b
   try {
     const xerPath = join(dir, 'p6-import.xer');
     writeFileSync(xerPath, readFileSync(join(root, 'tests/browser/fixtures/xer/zonder-bijzonderheden.xer')));
-    const { store, timeline } = await tracedApp(NO_FLAGS, ipc);
+    const { store, timeline } = await tracedApp(ipc);
     await store.getState().openOpenedFile({ name: 'p6-import.xer', content: '', bytes: bytesAt(xerPath), ref: { kind: 'path', path: xerPath } });
     await settledAfterOpen(store);
     assert.deepEqual(errors(store), []);
@@ -1287,7 +1272,7 @@ await check('een planning uit een XER-import naar IFCX: de melding over het P6-b
     assert.equal(await save(store), true, 'Ctrl+S daarna weigert niet op het archief');
     assert.deepEqual(errors(store), []);
     assert(isIfcxText(bytesAt(target)));
-    const reopened = await openAt(target, NO_FLAGS);
+    const reopened = await openAt(target);
     assert.deepEqual(errors(reopened), []);
     assert.equal(shown(reopened.getState().tasks), shown(store.getState().tasks));
     assert.equal(reopened.getState().tasks.find(t => t.id === renamed)?.name, 'Hernoemd na IFCX');
@@ -1306,7 +1291,7 @@ await check('de extensie volgt het gekozen type', async () => {
       [ifcxPath, 'naar-ifc.ifc', 'naar-ifc.ifc', 'ifc'],
     ];
     for (const [source, chosen, expected, format] of cases) {
-      const store = await openAt(source, NO_FLAGS);
+      const store = await openAt(source);
       ipc.choose(join(dir, chosen));
       await store.getState().saveFileAs();
       assert.deepEqual(errors(store), [], chosen);
@@ -1317,50 +1302,45 @@ await check('de extensie volgt het gekozen type', async () => {
   } finally { ipc.dispose(); }
 });
 
-for (const [label, flags] of [['zonder ifcForeignContent', NO_FLAGS], ['met ifcForeignContent', FOREIGN_ON]] as const) {
-  await check(`hetzelfde type (${label}): Opslaan als naar een nieuwe en een bestaande naam en Ctrl+S rekenen STEP vóór het venster en bieden beide typen`, async () => {
-    const ipc = desktop();
-    try {
-      const slug = label.replace(/ /g, '-');
-      const source = join(dir, `${slug}-zelfde-bron.ifc`); writeFileSync(source, ownStep);
-      const existing = join(dir, `${slug}-zelfde-bestaand.ifc`); writeFileSync(existing, ownStep);
-      const { store, timeline } = await tracedApp(flags, ipc);
-      await openInto(store, source);
-      for (const target of [join(dir, `${slug}-zelfde-nieuw.ifc`), existing]) {
-        shiftFirstTask(store);
-        ipc.choose(target);
-        await store.getState().saveFileAs();
-        assert.deepEqual(errors(store), []);
-        assert.equal(store.getState().filePath, target);
-        assert(isStep(bytesAt(target)));
-      }
+await check(`hetzelfde type: Opslaan als naar een nieuwe en een bestaande naam en Ctrl+S rekenen STEP vóór het venster en bieden beide typen`, async () => {
+  const ipc = desktop();
+  try {
+    const source = join(dir, 'zelfde-bron.ifc'); writeFileSync(source, ownStep);
+    const existing = join(dir, 'zelfde-bestaand.ifc'); writeFileSync(existing, ownStep);
+    const { store, timeline } = await tracedApp(ipc);
+    await openInto(store, source);
+    for (const target of [join(dir, 'zelfde-nieuw.ifc'), existing]) {
       shiftFirstTask(store);
-      assert.equal(await save(store), true);
-      assert(isStep(bytesAt(existing)));
-      assert.deepEqual(timeline, ['ifc@0', 'ifc@1', 'ifc@2'], 'dezelfde berekeningen, vóór het venster');
-      assert.deepEqual(ipc.dialogs.map(d => d.filters), [[IFC_FILTER, IFCX_FILTER], [IFC_FILTER, IFCX_FILTER]], 'beide typen in het venster');
-    } finally { ipc.dispose(); }
-  });
-}
+      ipc.choose(target);
+      await store.getState().saveFileAs();
+      assert.deepEqual(errors(store), []);
+      assert.equal(store.getState().filePath, target);
+      assert(isStep(bytesAt(target)));
+    }
+    shiftFirstTask(store);
+    assert.equal(await save(store), true);
+    assert(isStep(bytesAt(existing)));
+    assert.deepEqual(timeline, ['ifc@0', 'ifc@1', 'ifc@2'], 'dezelfde berekeningen, vóór het venster');
+    assert.deepEqual(ipc.dialogs.map(d => d.filters), [[IFC_FILTER, IFCX_FILTER], [IFC_FILTER, IFCX_FILTER]], 'beide typen in het venster');
+  } finally { ipc.dispose(); }
+});
 
 await check('hetzelfde type bij een IFCX-document: één berekening vóór het venster, geen vraag', async () => {
   const ipc = desktop();
   try {
-    for (const flags of [NO_FLAGS, FOREIGN_ON]) {
-      const path = join(dir, `zelfde-type-${flags.ifcForeignContent ? 'met' : 'zonder'}.ifcx`); writeFileSync(path, own);
-      const { store, timeline } = await tracedApp(flags, ipc);
-      await openInto(store, path);
-      shiftFirstTask(store);
-      const before = ipc.dialogs.length;
-      const target = join(dir, `zelfde-type-${flags.ifcForeignContent ? 'met' : 'zonder'}-kopie.ifcx`); ipc.choose(target);
-      await withPlanOnlyAnswers({}, async asked => {
-        await store.getState().saveFileAs();
-        assert.deepEqual(asked, []);
-      });
-      assert.deepEqual(errors(store), []);
-      assert.deepEqual(timeline, [`ifcx@${before}`]);
-      assert(isIfcxText(bytesAt(target)));
-    }
+    const path = join(dir, `zelfde-type.ifcx`); writeFileSync(path, own);
+    const { store, timeline } = await tracedApp(ipc);
+    await openInto(store, path);
+    shiftFirstTask(store);
+    const before = ipc.dialogs.length;
+    const target = join(dir, `zelfde-type-kopie.ifcx`); ipc.choose(target);
+    await withPlanOnlyAnswers({}, async asked => {
+      await store.getState().saveFileAs();
+      assert.deepEqual(asked, []);
+    });
+    assert.deepEqual(errors(store), []);
+    assert.deepEqual(timeline, [`ifcx@${before}`]);
+    assert(isIfcxText(bytesAt(target)));
   } finally { ipc.dispose(); }
 });
 
@@ -1368,7 +1348,7 @@ await check('Automatisch opslaan naar het bestand schrijft een IFCX-document als
   const ipc = desktop();
   try {
     const path = join(dir, 'autosave.ifcx'); writeFileSync(path, own);
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     const sw = workerOf.get(store)!;
     store.setState(s => { s.autoSaveToFile = true; });
     const id = shiftFirstTask(store), duration = store.getState().tasks.find(t => t.id === id)!.time.scheduleDuration;
@@ -1388,7 +1368,7 @@ await check('geen stapeling: een tik tijdens een lopende IFCX-schrijfbeurt start
   const ipc = desktop();
   try {
     const path = join(dir, 'stapeling.ifcx'); writeFileSync(path, own);
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     store.setState(s => { s.autoSaveToFile = true; });
     shiftFirstTask(store);
     let running = 0, most = 0, started = 0, release: () => void = () => {};
@@ -1420,12 +1400,12 @@ await check('crash na een bewerking, herstel, Ctrl+S: IFCX, byte-gelijk aan een 
   try {
     const plain = join(dir, 'zonder-crash.ifcx'), crashed = join(dir, 'met-crash.ifcx');
     writeFileSync(plain, own); writeFileSync(crashed, own);
-    const reference = await openAt(plain, NO_FLAGS);
+    const reference = await openAt(plain);
     shiftFirstTask(reference);
     assert.equal(await save(reference), true);
-    const store = await openAt(crashed, NO_FLAGS);
+    const store = await openAt(crashed);
     shiftFirstTask(store);
-    const restored = await recoverInto(store, NO_FLAGS);
+    const restored = await recoverInto(store);
     assert.equal(restored.getState().filePath, crashed);
     assert.equal(restored.getState().fileFormat, 'ifcx', 'het formaat overleeft crashherstel');
     assert.deepEqual(restored.getState().knownTargetFingerprint, store.getState().knownTargetFingerprint, 'de versie ook');
@@ -1441,9 +1421,9 @@ await check('na herstel: een andere versie op het pad vóór de eerste opslag we
   const ipc = desktop(mkdtempSync(join(tmpdir(), 'ops-ifcx-herstel-ander-')));
   try {
     const path = join(dir, 'herstel-ander.ifcx'); writeFileSync(path, own);
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     shiftFirstTask(store);
-    const restored = await recoverInto(store, NO_FLAGS);
+    const restored = await recoverInto(store);
     writeFileSync(path, other);
     assert.equal(await save(restored), false);
     assert.deepEqual(errors(restored), ['notifications.ifcForeignTargetChanged']);
@@ -1451,36 +1431,34 @@ await check('na herstel: een andere versie op het pad vóór de eerste opslag we
   } finally { ipc.dispose(); }
 });
 
-for (const [label, flags] of [['zonder ifcForeignContent', NO_FLAGS], ['met ifcForeignContent', FOREIGN_ON]] as const) {
-  await check(`${label}: een tweede instantie zet een andere geldige IFCX op het pad vóór de eerste opslag: weigert, de andere versie blijft`, async () => {
-    const ipc = desktop();
-    try {
-      const path = join(dir, `tweede-instantie-${flags.ifcForeignContent ? 'met' : 'zonder'}.ifcx`); writeFileSync(path, own);
-      const store = await openAt(path, flags);
-      shiftFirstTask(store);
-      assert.equal(classifyIfcx(other), 'own', 'de andere versie is zelf een geldige eigen IFCX');
-      writeFileSync(path, other);
-      ipc.faults.writeErrorAfter = 3;
-      assert.equal(await save(store), false);
-      ipc.faults.writeErrorAfter = null;
-      assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged'], 'een andere versie wint van een schijf vol op het tijdelijke bestand');
-      assert.equal(hash(bytesAt(path)), hash(other));
-      clearNotices(store);
-      assert.equal(await save(store), false);
-      assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged']);
-      assert.equal(hash(bytesAt(path)), hash(other));
-      store.setState(s => { s.autoSaveToFile = true; }); clearNotices(store);
-      await autosaveOf(store).flush();
-      assert.deepEqual(errors(store), ['notifications.ifcForeignAutoSaveTargetChanged']);
-      assert.equal(hash(bytesAt(path)), hash(other));
-      assert.equal(store.getState().isDirty, true);
-      const tabs = store.getState().getOpenDocumentPayloads().length;
-      await openInto(store, path);
-      assert.equal(store.getState().getOpenDocumentPayloads().length, tabs, 'opnieuw openen wisselt naar het bestaande tabblad');
-      assert.equal(changedOnDiskShown(store.getState()), true, 'en zegt dat het bestand veranderde');
-    } finally { ipc.dispose(); }
-  });
-}
+await check(`een tweede instantie zet een andere geldige IFCX op het pad vóór de eerste opslag: weigert, de andere versie blijft`, async () => {
+  const ipc = desktop();
+  try {
+    const path = join(dir, `tweede-instantie.ifcx`); writeFileSync(path, own);
+    const store = await openAt(path);
+    shiftFirstTask(store);
+    assert.equal(classifyIfcx(other), 'own', 'de andere versie is zelf een geldige eigen IFCX');
+    writeFileSync(path, other);
+    ipc.faults.writeErrorAfter = 3;
+    assert.equal(await save(store), false);
+    ipc.faults.writeErrorAfter = null;
+    assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged'], 'een andere versie wint van een schijf vol op het tijdelijke bestand');
+    assert.equal(hash(bytesAt(path)), hash(other));
+    clearNotices(store);
+    assert.equal(await save(store), false);
+    assert.deepEqual(errors(store), ['notifications.ifcForeignTargetChanged']);
+    assert.equal(hash(bytesAt(path)), hash(other));
+    store.setState(s => { s.autoSaveToFile = true; }); clearNotices(store);
+    await autosaveOf(store).flush();
+    assert.deepEqual(errors(store), ['notifications.ifcForeignAutoSaveTargetChanged']);
+    assert.equal(hash(bytesAt(path)), hash(other));
+    assert.equal(store.getState().isDirty, true);
+    const tabs = store.getState().getOpenDocumentPayloads().length;
+    await openInto(store, path);
+    assert.equal(store.getState().getOpenDocumentPayloads().length, tabs, 'opnieuw openen wisselt naar het bestaande tabblad');
+    assert.equal(changedOnDiskShown(store.getState()), true, 'en zegt dat het bestand veranderde');
+  } finally { ipc.dispose(); }
+});
 
 const foreignIfcx = (() => {
   const document = JSON.parse(text(own));
@@ -1500,7 +1478,7 @@ await check('doelbescherming: een bestaand IFCX van een ander, onleesbaar of afg
     try {
       const target = join(dir, `doel-${kind}.ifcx`); writeFileSync(target, content);
       const path = join(dir, `bron-voor-doel-${kind}.ifcx`); writeFileSync(path, own);
-      const store = await openAt(path, NO_FLAGS);
+      const store = await openAt(path);
       const sw = workerOf.get(store)!;
       shiftFirstTask(store); clearNotices(store);
       ipc.choose(target);
@@ -1525,8 +1503,8 @@ await check('Opslaan als over een leeg bestand of een andere eigen IFCX mag; een
   const ipc = desktop();
   try {
     const path = join(dir, 'bron-voor-eigen-doel.ifcx'); writeFileSync(path, own);
-    for (const [kind, content, classified] of [['leeg', new Uint8Array(), 0], ['eigen', other, 1]] as const) {
-      const store = await openAt(path, NO_FLAGS);
+    for (const [kind, content, classified] of [['leeg', new Uint8Array(), 0], ['eigen', other, 2]] as const) {
+      const store = await openAt(path);
       const sw = workerOf.get(store)!;
       shiftFirstTask(store);
       const target = join(dir, `doel-${kind}.ifcx`); writeFileSync(target, content); ipc.choose(target);
@@ -1542,7 +1520,7 @@ await check('de worker start niet: IFCX geeft de bestaande opslagfout en rekent 
   const ipc = desktop();
   try {
     const path = join(dir, 'zonder-worker.ifcx'); writeFileSync(path, own);
-    const store = await openAt(path, NO_FLAGS, saveWorker('none'));
+    const store = await openAt(path, saveWorker('none'));
     shiftFirstTask(store); clearNotices(store);
     assert.equal(await save(store), false);
     assert.deepEqual(errors(store), ['notifications.ifcSaveWorkerFailed']);
@@ -1556,13 +1534,13 @@ await check('de worker start niet: IFCX geeft de bestaande opslagfout en rekent 
     assert.deepEqual(errors(store), ['notifications.ifcSaveWorkerFailed']);
     assert.equal(hash(bytesAt(path)), hash(own));
     assert.equal(store.getState().isDirty, true);
-    const unmarked = (await newApp(NO_FLAGS, null)).store;
+    const unmarked = (await newApp(null)).store;
     await openInto(unmarked, path);
     shiftFirstTask(unmarked); clearNotices(unmarked);
     assert.equal(await save(unmarked), false, 'een context zonder worker schrijft geen IFCX');
     assert.deepEqual(errors(unmarked), ['notifications.ifcSaveWorkerFailed']);
     const stepPath = join(dir, 'zonder-worker.ifc'); writeFileSync(stepPath, ownStep);
-    const step = await openAt(stepPath, NO_FLAGS, saveWorker('none'));
+    const step = await openAt(stepPath, saveWorker('none'));
     shiftFirstTask(step);
     assert.equal(await save(step), true);
     assert.deepEqual(errors(step), []);
@@ -1577,7 +1555,6 @@ await check('zonder classificatie in de worker weigert een IFCX-document een onb
     const sw = saveWorker();
     const { createAppStoreContext } = await loadStore();
     const { store } = createAppStoreContext({ ifcSaveCompute: sw.client.compute });
-    setFlags(store, NO_FLAGS);
     await openInto(store, path);
     shiftFirstTask(store);
     const target = join(dir, 'zonder-classificatie-doel.ifcx'); writeFileSync(target, other); ipc.choose(target);
@@ -1591,7 +1568,7 @@ await check('het P6-bronarchief van een XER-import: IFCX draagt het niet, de ker
   const ipc = desktop();
   try {
     const path = join(dir, 'resource.ifcx'); writeFileSync(path, own);
-    const store = await openAt(path, NO_FLAGS);
+    const store = await openAt(path);
     const sw = workerOf.get(store)!;
     const imported = readXER(new Uint8Array(readFileSync(join(root, 'tests/browser/fixtures/xer/zonder-bijzonderheden.xer'))));
     assert(!('kind' in imported) && imported.xerSourceArchive && imported.xer, 'het XER-bestand geeft één document met bronarchief');
@@ -1636,7 +1613,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
   win.showOpenFilePicker = async () => [];
   win.showSaveFilePicker = async () => { pickerCalls++; return pickedHandle; };
   try {
-    const store = (await newApp(NO_FLAGS)).store;
+    const store = (await newApp()).store;
     await store.getState().openOpenedFile({ name: 'download.ifcx', content: '', bytes: own, ref: null });
     await settledAfterOpen(store);
     assert.equal(store.getState().filePath, 'download.ifcx');
@@ -1651,7 +1628,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(downloads.length, 2);
     assert.equal(downloads[1].name, downloads[0].name, 'Opslaan als stelt de naam van het document voor, op .ifcx');
     assert.equal(pickerCalls, 0, 'een IFCX-document opent de opslaankiezer van de browser niet');
-    const step = (await newApp(NO_FLAGS)).store;
+    const step = (await newApp()).store;
     await step.getState().openOpenedFile({ name: 'stap.ifc', content: text(ownStep), ref: null });
     await settledAfterOpen(step);
     const stepTab = step.getState().activeDocumentId;
@@ -1681,7 +1658,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(writes, beforeWrites + 1);
     assert.equal(step.getState().fileHandle, pickedHandle, 'de gekozen kopie is het nieuwe schrijfdoel');
     assert.equal(downloads.length, beforeModel + 1);
-    const imported = (await newApp(NO_FLAGS)).store;
+    const imported = (await newApp()).store;
     const source = foreignFile('werkpakketten');
     await imported.getState().openOpenedFile({ name: basename(source.path), content: '', bytes: source.bytes, ref: null });
     await settledAfterOpen(imported);
@@ -1692,7 +1669,7 @@ await check('browser: een IFCX-document slaat een nieuw doel op als download met
     assert.equal(await save(imported), true);
     assert.equal(await downloads.at(-1)!.blob.text(), firstCopy);
     const older = firstCopy.replace(JSON.parse(firstCopy).header.timestamp, '2026-01-01T12:00:00.000Z');
-    const reopened = (await newApp(NO_FLAGS)).store;
+    const reopened = (await newApp()).store;
     await reopened.getState().openOpenedFile({ name: copy.name, content: '', bytes: new TextEncoder().encode(older), ref: null });
     await settledAfterOpen(reopened);
     assert.deepEqual(errors(reopened), []);
@@ -1712,7 +1689,7 @@ await check('browser: de opslaankiezer heeft het gekozen bestand al leeggemaakt;
   const pickedFile = (name: string, entry: object = {}) => {
     const chunks: string[] = [];
     const handle = { kind: 'file', name, entry,
-      getFile: async () => new File([], name),
+      getFile: async () => new File([written.get(handle as unknown as FileSystemFileHandle) ?? ''], name),
       createWritable: async () => ({
         write: async (data: string | Uint8Array) => { chunks.push(typeof data === 'string' ? data : text(data)); },
         close: async () => { written.set(handle as unknown as FileSystemFileHandle, chunks.join('')); },
@@ -1727,7 +1704,7 @@ await check('browser: de opslaankiezer heeft het gekozen bestand al leeggemaakt;
   win.showOpenFilePicker = async () => [];
   win.showSaveFilePicker = async () => picked;
   try {
-    const store = (await newApp(NO_FLAGS)).store;
+    const store = (await newApp()).store;
     await store.getState().openOpenedFile({ name: 'stap.ifc', content: text(ownStep), ref: null });
     await settledAfterOpen(store);
     const stepTab = store.getState().activeDocumentId;
@@ -1783,7 +1760,7 @@ await check('browser: de opslaankiezer heeft het gekozen bestand al leeggemaakt;
   }
 });
 
-await check('browser: Openen, Recent en slepen met een andere handle voor hetzelfde IFCX-bestand maken zonder ifcForeignContent het bestaande tabblad actief, met zijn wijziging; een gewone .ifc opent zoals main een tweede tabblad', async () => {
+await check('browser: Openen, Recent en slepen met een andere handle voor hetzelfde IFCX-bestand maken het bestaande tabblad actief, met zijn wijziging', async () => {
   const { buildImportLabels } = await import('@/i18n/importLabels');
   const { openDroppedFiles } = await import('@/state/fileDrop');
   const labels = buildImportLabels((key) => key);
@@ -1810,17 +1787,17 @@ await check('browser: Openen, Recent en slepen met een andere handle voor hetzel
       await settledAfterOpen(store);
       return;
     }
-    const readOptions = readOptionsFor(store.getState().ui.featureFlags);
+    const readOptions = DOCUMENT_READ_OPTIONS;
     const data = new Uint8Array(await (await handle.getFile()).arrayBuffer());
     await openDroppedFiles(store, [{ name: handle.name, read: async (beforeRead) => {
       const ref = { kind: 'handle', handle } as const;
       beforeRead?.(ref);
       return { name: handle.name, ...(readsAsBytes(handle.name, readOptions) ? { content: '', bytes: data } : { content: text(data) }), ref };
-    } }], labels, () => false, { readOptions });
+    } }], labels, () => false);
   };
-  const opened = async (flags: FeatureFlagValues, name: string, bytes: Uint8Array, route: Route) => {
+  const opened = async (name: string, bytes: Uint8Array, route: Route) => {
     const handles = handlesTo(name, bytes);
-    const store = (await newApp(flags)).store;
+    const store = (await newApp()).store;
     await openVia(store, 'Openen', handles());
     const first = store.getState().activeDocumentId;
     const taskId = shiftFirstTask(store);
@@ -1832,7 +1809,7 @@ await check('browser: Openen, Recent en slepen met een andere handle voor hetzel
   const fileTabs = (store: Store) => store.getState().getOpenDocumentPayloads().filter(d => d.payload.fileHandle !== null).length;
   try {
     for (const route of ['Openen', 'Recent', 'slepen'] as const) {
-      const model = (await newApp(NO_FLAGS)).store;
+      const model = (await newApp()).store;
       let firstReadable = true;
       await openVia(model, route, handlesTo('model.ifcx', facade, () => firstReadable)());
       assert.equal(model.getState().ifcxReferences?.modelSource?.sha256, hash(facade));
@@ -1851,7 +1828,7 @@ await check('browser: Openen, Recent en slepen met een andere handle voor hetzel
       await openVia(model, route, handlesTo('planning-met-model.ifcx', withModel)());
       assert.equal(uncheckedModelLinks(model.getState()), false, `${route}: het tweede gelijknamige model heeft de juiste hash`);
       assert.deepEqual(taskElementLinks(model.getState(), model.getState().tasks[0].id)?.map(link => link.found), [true, false]);
-      const { store, first, taskId, edited } = await opened(NO_FLAGS, 'plan.ifcx', own, route);
+      const { store, first, taskId, edited } = await opened('plan.ifcx', own, route);
       assert.deepEqual(errors(store), [], route);
       assert.equal(fileTabs(store), 1, `${route}: geen tweede tabblad voor hetzelfde bestand`);
       assert.equal(store.getState().activeDocumentId, first, `${route}: het bestaande tabblad is actief`);
@@ -1859,13 +1836,6 @@ await check('browser: Openen, Recent en slepen met een andere handle voor hetzel
       assert.equal(store.getState().tasks.find(t => t.id === taskId)!.time.scheduleDuration, edited, `${route}: de wijziging blijft`);
       assert.equal(store.getState().isDirty, true, route);
       assert.equal(changedOnDiskShown(store.getState()), false, `${route}: het bestand op schijf is niet veranderd`);
-    }
-    for (const route of ['Openen', 'Recent', 'slepen'] as const) {
-      const { store, first } = await opened(NO_FLAGS, 'plan.ifc', ownStep, route);
-      assert.deepEqual(errors(store), [], route);
-      assert.equal(fileTabs(store), 2, `${route}: zoals main met ifcForeignContent uit een tweede tabblad`);
-      assert.notEqual(store.getState().activeDocumentId, first, route);
-      assert.equal(store.getState().fileFormat, 'ifc');
     }
   } finally {
     delete win.showOpenFilePicker;
@@ -1887,7 +1857,7 @@ await check('site: Ctrl+S schrijft IFCX naar het eigen bestand; Opslaan als norm
   let asked = 'kopie';
   setSiteSaveAsker(async () => ({ kind: 'site', name: asked }));
   try {
-    const store = (await newApp(NO_FLAGS)).store;
+    const store = (await newApp()).store;
     assert.equal(await store.getState().openFromSite('bron'), true,
       `site opent: ${JSON.stringify(store.getState().ui.notifications.map(n => [n.messageKey, n.detail]))}`);
     assert.equal(store.getState().siteFileId, 'bron');
@@ -1916,7 +1886,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
   const ipc = desktop();
   try {
     const path = join(dir, 'export-bron.ifcx'); writeFileSync(path, own);
-    const app = await openApp(path, NO_FLAGS);
+    const app = await openApp(path);
     const store = app.store;
     const target = join(dir, 'export.ifc'); ipc.choose(target);
     await store.getState().exportAs('ifc');
@@ -1949,7 +1919,7 @@ await check('Exporteren → IFC van een IFCX-document blijft STEP; het eigen IFC
 
 await check('een STEP-bestand met de naam .ifcx opent niet als IFCX-document', async () => {
   const path = join(dir, 'step-met-ifcx-naam.ifcx'); writeFileSync(path, ownStep);
-  const store = await openAt(path, NO_FLAGS);
+  const store = await openAt(path);
   assert.deepEqual(errors(store), ['ifcx.open.step']);
   assert.notEqual(store.getState().filePath, path);
   assert.equal(hash(bytesAt(path)), hash(ownStep));
@@ -1957,68 +1927,62 @@ await check('een STEP-bestand met de naam .ifcx opent niet als IFCX-document', a
 
 type Route = 'Ctrl+S' | 'Automatisch opslaan' | 'na crashherstel' | 'na tabbladwissel' | 'na dupliceren' | 'MCP-export met overwrite';
 const ROUTES: Route[] = ['Ctrl+S', 'Automatisch opslaan', 'na crashherstel', 'na tabbladwissel', 'na dupliceren', 'MCP-export met overwrite'];
-const READS = [
-  { read: 'ifc', open: NO_FLAGS }, { read: 'ifc', open: FOREIGN_ON }, { read: 'ifcx', open: NO_FLAGS }, { read: 'ifcx', open: FOREIGN_ON },
-] as const;
-const SAVES: FeatureFlagValues[] = [NO_FLAGS, FOREIGN_ON];
+const READS = ['ifc', 'ifcx'] as const;
 
 await check('regel F: elke schrijfroute naar het eigen doel schrijft het gelezen formaat, of laat het doel byte-gelijk met een melding', async () => {
   let cases = 0;
   const outcomes: Record<string, number> = {};
-  for (const { read, open } of READS) {
-    for (const saveFlags of SAVES) {
-      for (const route of ROUTES) {
-        const label = `${read}, open ${JSON.stringify(open)}, opslaan ${JSON.stringify(saveFlags)}, ${route}`;
-        const ipc = desktop();
-        try {
-          const path = join(dir, `regel-f-${cases}.${read}`);
-          const start = read === 'ifcx' ? own : ownStep;
-          writeFileSync(path, start);
-          const app = await openApp(path, open);
-          let store = app.store;
-          assert.deepEqual(errors(store), [], `${label}: opent`);
-          assert.equal(store.getState().fileFormat, read, `${label}: het gelezen formaat`);
-          shiftFirstTask(store);
-          setFlags(store, saveFlags);
-          clearNotices(store);
-          let refusedByTool = false;
-          if (route === 'Ctrl+S') await save(store);
-          else if (route === 'Automatisch opslaan') {
-            store.setState(s => { s.autoSaveToFile = true; });
-            await autosaveOf(store).flush();
-          } else if (route === 'na crashherstel') {
-            store = await recoverInto(store, saveFlags);
-            await save(store);
-          } else if (route === 'na tabbladwissel') {
-            const id = store.getState().activeDocumentId;
-            store.getState().newDocument();
-            store.getState().switchDocument(id);
-            assert.equal(store.getState().fileFormat, read, `${label}: het formaat na de wissel`);
-            await save(store);
-          } else if (route === 'na dupliceren') {
-            const id = store.getState().activeDocumentId;
-            store.getState().duplicateDocument();
-            assert.equal(store.getState().fileFormat, read, `${label}: de kopie houdt het formaat`);
-            assert.equal(store.getState().filePath, null, `${label}: de kopie heeft geen doel`);
-            store.getState().switchDocument(id);
-            await save(store);
-          } else {
-            const result = await exportViaMcp(app, path);
-            refusedByTool = !result.ok;
-          }
-          const after = bytesAt(path);
-          const unchanged = hash(after) === hash(start);
-          const wroteRead = !unchanged && (read === 'ifcx' ? isIfcxText(after) : isStep(after));
-          const noticed = errors(store).length > 0 || refusedByTool;
-          assert(wroteRead || (unchanged && noticed),
-            `${label}: ${unchanged ? 'ongewijzigd zonder melding' : `het andere formaat geschreven (${text(after).slice(0, 20)})`}; ${JSON.stringify(errors(store))}`);
-          const expectWrite = read === 'ifc' || route !== 'MCP-export met overwrite';
-          assert.equal(wroteRead, expectWrite, `${label}: ${expectWrite ? 'schrijft' : 'weigert'}; ${JSON.stringify(errors(store))}`);
-          const key = `${read}:${wroteRead ? 'geschreven' : 'geweigerd'}`;
-          outcomes[key] = (outcomes[key] ?? 0) + 1;
-          cases++;
-        } finally { ipc.dispose(); }
-      }
+  for (const read of READS) {
+    for (const route of ROUTES) {
+      const label = `${read}, ${route}`;
+      const ipc = desktop();
+      try {
+        const path = join(dir, `regel-f-${cases}.${read}`);
+        const start = read === 'ifcx' ? own : ownStep;
+        writeFileSync(path, start);
+        const app = await openApp(path);
+        let store = app.store;
+        assert.deepEqual(errors(store), [], `${label}: opent`);
+        assert.equal(store.getState().fileFormat, read, `${label}: het gelezen formaat`);
+        shiftFirstTask(store);
+        clearNotices(store);
+        let refusedByTool = false;
+        if (route === 'Ctrl+S') await save(store);
+        else if (route === 'Automatisch opslaan') {
+          store.setState(s => { s.autoSaveToFile = true; });
+          await autosaveOf(store).flush();
+        } else if (route === 'na crashherstel') {
+          store = await recoverInto(store);
+          await save(store);
+        } else if (route === 'na tabbladwissel') {
+          const id = store.getState().activeDocumentId;
+          store.getState().newDocument();
+          store.getState().switchDocument(id);
+          assert.equal(store.getState().fileFormat, read, `${label}: het formaat na de wissel`);
+          await save(store);
+        } else if (route === 'na dupliceren') {
+          const id = store.getState().activeDocumentId;
+          store.getState().duplicateDocument();
+          assert.equal(store.getState().fileFormat, read, `${label}: de kopie houdt het formaat`);
+          assert.equal(store.getState().filePath, null, `${label}: de kopie heeft geen doel`);
+          store.getState().switchDocument(id);
+          await save(store);
+        } else {
+          const result = await exportViaMcp(app, path);
+          refusedByTool = !result.ok;
+        }
+        const after = bytesAt(path);
+        const unchanged = hash(after) === hash(start);
+        const wroteRead = !unchanged && (read === 'ifcx' ? isIfcxText(after) : isStep(after));
+        const noticed = errors(store).length > 0 || refusedByTool;
+        assert(wroteRead || (unchanged && noticed),
+          `${label}: ${unchanged ? 'ongewijzigd zonder melding' : `het andere formaat geschreven (${text(after).slice(0, 20)})`}; ${JSON.stringify(errors(store))}`);
+        const expectWrite = read === 'ifc' || route !== 'MCP-export met overwrite';
+        assert.equal(wroteRead, expectWrite, `${label}: ${expectWrite ? 'schrijft' : 'weigert'}; ${JSON.stringify(errors(store))}`);
+        const key = `${read}:${wroteRead ? 'geschreven' : 'geweigerd'}`;
+        outcomes[key] = (outcomes[key] ?? 0) + 1;
+        cases++;
+      } finally { ipc.dispose(); }
     }
   }
   console.log(`  REGEL F: ${cases} gevallen ${JSON.stringify(outcomes)}`);

@@ -38,7 +38,7 @@ def measure(head, builds, cache, scenario, size, rep):
                "--format", fmt, "--model", model, "--dataset-dir", str(cache / f"{fmt}-{model}-{size}"),
                "--step-timeout-s", "95", "--dist", str(builds[revision] / "dist"), "--out", str(path)]
     if enabled:
-        command += ["--flags", "ifcForeignContent,ifcx"]
+        command += ["--flags", "ifcx"]
     record = {"scenario": scenario, "size": size, "repeat": rep, "revision": revision, "flags": enabled,
               "format": fmt, "modelMB": model, "command": command}
     log = path.with_suffix(".log")

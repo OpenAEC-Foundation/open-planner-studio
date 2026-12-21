@@ -7,7 +7,7 @@ import type { StepIdsOut } from '@/services/ifc/ifcReader';
 import { brokenNameFiles, dataKopBestanden, paramDataFile } from './ifcDoelBestanden';
 import { fakeScanWorker, fakeScanWorkerStats, type FakeScanWorkerMode } from './fakeScanWorker';
 import type { ForeignScanWorker } from '@/services/ifc/foreign/foreignScanRunner';
-import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRow } from './ifcOudeKopVergelijking';
+import { oldHeaderTable, compareOldHeaderTable, type OldHeaderRoute, type OldHeaderRow } from './ifcOudeKopVergelijking';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
 import { indexOfStepDataSection } from '@/services/ifc/stepDataSection';
 import { checkVoltooid } from './checkKit';
@@ -23,8 +23,7 @@ async function main(): Promise<void> {
   console.error = () => {};
 
   const { createAppStoreContext } = await import('@/state/appStoreFactory');
-  const { FEATURE_FLAGS, ifcForeignContentEnabled } = await import('@/utils/featureFlags');
-  const { binaryExtensions, readsAsBytes } = await import('@/services/formatRegistry');
+  const { binaryExtensions, readsAsBytes, DOCUMENT_READ_OPTIONS } = await import('@/services/formatRegistry');
   const { readIfcBytesDetailed, readIfcBytes } = await import('@/services/ifc/foreign/ifcBytesRoute');
   const { scanForeign, scanForeignToOpen } = await import('@/services/ifc/foreign/foreignScan');
   const { scanStep } = await import('@/services/ifc/foreign/stepScanner');
@@ -58,25 +57,17 @@ async function main(): Promise<void> {
   const FOREIGN = 'tests/fixtures/ifc-foreign';
   const SAVE_BLOCKED_KEY = 'notifications.ifcForeignSaveBlocked';
 
-  // ── 1. De flag ──────────────────────────────────────────────────────────────────────────────────────────────────
-  const flag = FEATURE_FLAGS.find(f => f.id === 'ifcForeignContent');
-  ok('flag: geregistreerd', flag !== undefined);
-  ok('flag: technische markering behouden, standaard uit en met een bewaarde keuze aan',
-    flag?.writesNewIfcData === true && !ifcForeignContentEnabled({}) && ifcForeignContentEnabled({ ifcForeignContent: true }));
-  eq('flag: zonder flag leest de bestandslaag IFC als tekst', [binaryExtensions().includes('ifc'), readsAsBytes('plan.ifc')], [false, false]);
-  eq('flag: met de flag als bytes (ook een onbekende extensie valt op IFC terug)',
-    [binaryExtensions({ ifcBytes: true }).includes('ifc'), readsAsBytes('plan.ifc', { ifcBytes: true }), readsAsBytes('plan', { ifcBytes: true })],
+  eq('de bestandslaag leest IFC als bytes (ook een onbekende extensie valt op IFC terug)',
+    [binaryExtensions(DOCUMENT_READ_OPTIONS).includes('ifc'), readsAsBytes('plan.ifc', DOCUMENT_READ_OPTIONS), readsAsBytes('plan', DOCUMENT_READ_OPTIONS)],
     [true, true, true]);
-  ok('flag: met de testkeuze aan', ifcForeignContentEnabled({ ifcForeignContent: true }));
 
   /** Open `bytes` als Bestand → Openen in een verse store (of `into`), met dezelfde leeskeuze als de bestandslaag. */
-  async function open(flagOn: boolean, name: string, bytes: Uint8Array, into?: Store): Promise<Store> {
+  async function open(name: string, bytes: Uint8Array, into?: Store): Promise<Store> {
     reseed(0x804);
     const context = into ? undefined : createAppStoreContext();
     const store = into ?? context!.store;
     if (context) contexts.set(store, context);
-    store.setState(s => { s.ui.featureFlags = flagOn ? { ifcForeignContent: true } : {}; });
-    const asBytes = readsAsBytes(name, { ifcBytes: flagOn });
+    const asBytes = readsAsBytes(name, DOCUMENT_READ_OPTIONS);
     await store.getState().openOpenedFile({ name, content: asBytes ? '' : dec(bytes), ...(asBytes ? { bytes } : {}), ref: null });
     await settledAfterOpen(store);
     return store;
@@ -120,11 +111,10 @@ async function main(): Promise<void> {
     return out;
   }
 
-  // #916 fixronde 1: de echte route Openen → Ctrl+S → volledig heropenen, met beide flagstanden.
   {
     const original = dec(fileBytes('tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'));
     const body = original.slice(original.indexOf('\nDATA;\n') + 7);
-    for (const fields of oudeKopVelden) for (const wall of [false, true]) for (const flagOn of [false, true]) {
+    for (const fields of oudeKopVelden) for (const wall of [false, true]) {
       const [name, author, company] = fields;
       const ownBody = body.split("O''Hara Tower").join(name.replace(/'/g, "''"));
       const text = oudeKop(name, author, company) + ownBody.replace('\nENDSEC;\nEND-ISO', '\n' + (wall ? oudeWand : '') + 'ENDSEC;\nEND-ISO');
@@ -143,26 +133,18 @@ async function main(): Promise<void> {
       };
       reseed(0x804);
       const store = createAppStoreContext().store;
-      store.setState(s => { s.ui.featureFlags = flagOn ? { ifcForeignContent: true } : {}; });
-      const label = `oude kop ${JSON.stringify(fields)} wand=${wall} flag=${flagOn}`;
-      await store.getState().openOpenedFile({ name: handle.name, content: flagOn ? '' : text,
-        ...(flagOn ? { bytes: enc.encode(text) } : {}), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+      const label = `oude kop ${JSON.stringify(fields)} wand=${wall}`;
+      await store.getState().openOpenedFile({ name: handle.name, content: '',
+        bytes: enc.encode(text), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
       await settledAfterOpen(store);
       const state = store.getState();
-      if (wall && !flagOn) {
-        eq(`${label}: weigert als gebouwmodel`, [state.fileHandle, state.ui.notifications.map(n => n.messageKey)],
-          [null, ['notifications.openFailed']]);
-        ok(`${label}: modelweigering`, String(state.ui.notifications[0]?.detail ?? '').includes('building model'));
-        eq(`${label}: bron intact`, data, text);
-        continue;
-      }
       eq(`${label}: alle taken en juiste naam`, [state.tasks.length, state.project.name], [20, name]);
-      if (flagOn) ok(`${label}: ${wall ? 'bytes-route zonder terugval' : 'zonder vreemd deel geen bron vastgehouden'}`,
+      ok(`${label}: ${wall ? 'bytes-route zonder terugval' : 'zonder vreemd deel geen bron vastgehouden'}`,
         wall ? state.ifcSource?.foreign === true : state.ifcSource === null && state.foreignSourceMark === null);
       // Onafhankelijke controle: dezelfde DATA onder een correct gequote kop via de gewone app-route.
       const escaped = oudeKop(...fields.map(f => f.replace(/'/g, "''")) as [string, string, string]);
       const controlText = escaped + text.slice(oudeKop(...fields).length);
-      const control = await open(flagOn, 'controle.ifc', enc.encode(controlText));
+      const control = await open('controle.ifc', enc.encode(controlText));
       const planning = saved(control);
       eq(`${label}: volledige planning gelijk aan correcte kop`, saved(store), planning);
       await state.saveFile();
@@ -174,8 +156,8 @@ async function main(): Promise<void> {
       // Ctrl+S bevestigt ook de bestaande minutenomzetting; vergelijk met de daardoor vastgelegde toestand.
       const writtenPlanning = saved(store);
       if (!wall) eq(`${label}: opslag schrijft volledige gewone planning`, writes[0], writtenPlanning);
-      const reopened = await open(flagOn, 'heropend.ifc', enc.encode(data));
-      const reference = await open(flagOn, 'controle-heropend.ifc', enc.encode(wall ? controlText : writtenPlanning));
+      const reopened = await open('heropend.ifc', enc.encode(data));
+      const reference = await open('controle-heropend.ifc', enc.encode(wall ? controlText : writtenPlanning));
       eq(`${label}: heropenen geeft volledige planning`, saved(reopened), saved(reference));
       eq(`${label}: heropenen behoudt taken`, reopened.getState().tasks.length, 20);
     }
@@ -190,7 +172,7 @@ async function main(): Promise<void> {
       + body.replace('\nENDSEC;\nEND-ISO', '\nENDSEC;\nDATA;\n' + oudeWand + 'ENDSEC;\nEND-ISO');
     const bytes = enc.encode(text);
     eq('1137: dezelfde bytes als het reviewerbestand', sha(bytes), 'b824f45f24cd49caa2fb427036062d8da680c35f08434ae16357a303b9e8e482');
-    for (const flagOn of [false, true]) {
+    {
       let data = text;
       const writes: string[] = [];
       const handle = {
@@ -205,33 +187,27 @@ async function main(): Promise<void> {
         },
       };
       const store = createAppStoreContext().store;
-      store.setState(s => { s.ui.featureFlags = flagOn ? { ifcForeignContent: true } : {}; });
-      await store.getState().openOpenedFile({ name: handle.name, content: flagOn ? '' : text,
-        ...(flagOn ? { bytes } : {}), ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
+      await store.getState().openOpenedFile({ name: handle.name, content: '',
+        bytes, ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
       await settledAfterOpen(store);
       const state = store.getState();
-      if (flagOn) {
-        eq('1137 flag aan: geen document of taken', [state.fileHandle, state.filePath, state.tasks.length], [null, null, 0]);
-        eq('1137 flag aan: melding in het ene kanaal', state.ui.notifications.map(n => n.messageKey), ['notifications.ifcForeignOpenUnsafe']);
-        const error = await readIfcBytesDetailed(bytes).catch((e: unknown) => e) as { code?: string; fallback?: { kind: string; reason: string } };
-        eq('1137 flag aan: getypeerde scannerweigering', [error.code, error.fallback?.kind, error.fallback?.reason],
-          ['IFC_FOREIGN_OPEN_REFUSED', 'scanner', 'tekst-zonder-einde']);
-        eq('1137 flag aan: nul writes en alle bronbytes intact', [writes.length, sha(data)], [0, sha(text)]);
-      } else {
-        ok('1137 flag uit: main opent twintig taken', state.fileHandle === handle && state.tasks.length === 20);
-        await state.saveFile();
-        eq('1137 flag uit: bestaande schuld 1061 onveranderd, één write zonder wand', [writes.length, data.includes('=IFCWALL(')], [1, false]);
-      }
+      eq('1137: geen document of taken', [state.fileHandle, state.filePath, state.tasks.length], [null, null, 0]);
+      eq('1137: melding in het ene kanaal', state.ui.notifications.map(n => n.messageKey), ['notifications.ifcForeignOpenUnsafe']);
+      const error = await readIfcBytesDetailed(bytes).catch((e: unknown) => e) as { code?: string; fallback?: { kind: string; reason: string } };
+      eq('1137: getypeerde scannerweigering', [error.code, error.fallback?.kind, error.fallback?.reason],
+        ['IFC_FOREIGN_OPEN_REFUSED', 'scanner', 'tekst-zonder-einde']);
+      eq('1137: nul writes en alle bronbytes intact', [writes.length, sha(data)], [0, sha(text)]);
     }
   }
 
   // #916 fixronde 2: de hele gemaakte-koppentabel tegen vers gemeten productcode van main 1c95a8546 (na #917).
   {
-    const reference = JSON.parse(readFileSync(join(ROOT, 'tests/planning/fixtures/oude-kop-main.json'), 'utf8')) as { basis: string; rows: OldHeaderRow[] };
+    const reference = JSON.parse(readFileSync(join(ROOT, 'tests/planning/fixtures/oude-kop-main.json'), 'utf8')) as {
+      basis: string; rows: (Omit<OldHeaderRow, 'routes'> & { routes: (OldHeaderRoute & { flag: boolean })[] })[] };
     eq('fix2 referentie: de gemeten main-commit', reference.basis, '1c95a8546fbe5fecb52e66a715402b08a256d0d5');
+    const mainRows: OldHeaderRow[] = reference.rows.map(row => ({
+      ...row, routes: row.routes.filter(route => route.flag).map(({ flag: _flag, ...route }) => route) }));
     const rows = await oldHeaderTable(ROOT);
-    // E6 verandert bij precies deze al bestaande gemaakte gevallen de tekstterugval in een scannerweigering (1128).
-    // Pin beide uitkomsten: flag uit blijft de volledige main-rij; flag aan moet weigeren met nul writes en bronbehoud.
     const scannerRefusals = new Set([
       'naam-10', 'naam-11', 'naam-12', 'naam-15', 'naam-17', 'naam-18', 'naam-19', 'naam-21',
       ...[6, 9, 10].flatMap(n => [0, 1, 2].map(field => `Sol-entiteit-${n}-veld-${field}`)),
@@ -240,58 +216,52 @@ async function main(): Promise<void> {
     ]);
     eq('E6 oude koppentabel: ieder vastgelegd geval bestaat', [...scannerRefusals].filter(name => !rows.some(row => row.name === name)), []);
     for (const row of rows.filter(row => scannerRefusals.has(row.name))) {
-      eq(`E6 ${row.name}: beide vaste instellingen`, row.routes.map(route => route.flag), [false, true]);
-      const on = row.routes.find(route => route.flag)!;
+      eq(`E6 ${row.name}: één route`, row.routes.length, 1);
+      const on = row.routes[0];
       eq(`E6 ${row.name}: weigering vóór documentactivatie en beide opslagacties`,
         [on.opened, on.tasks, on.payload, on.writes, on.saveAsWrites, on.intact, on.saveAsSourceIntact, on.reopen],
         [false, 0, '', [], [], true, true, null]);
       const notices = on.notices as Array<{ severity: string; messageKey: string; detail?: string }>;
       eq(`E6 ${row.name}: exacte scannerweigering`, notices.map(n => [n.severity, n.messageKey, n.detail]),
         [['error', 'notifications.ifcForeignOpenUnsafe', 'IFC open refused: unsafe scanner fallback']]);
-      const before = reference.rows.find(r => r.name === row.name)!.routes.find(route => route.flag)!;
+      const before = mainRows.find(r => r.name === row.name)!.routes[0];
       eq(`E6 ${row.name}: modelscan onveranderd`, on.target, before.target);
       eq(`PR 4 ${row.name}: onafhankelijke doelweigering, nul writes en bron intact`,
         [on.asTargetRefusal, on.targetWrites, on.targetIntact], [true, [], true]);
-      console.log(`E6 SCANNERGEVAL ${row.name}: getypeerd geweigerd, nul writes, bron intact; flag uit tegen main getoetst`);
+      console.log(`E6 SCANNERGEVAL ${row.name}: getypeerd geweigerd, nul writes, bron intact`);
     }
-    // Alleen de hierboven exact getoetste flag-aan-route heeft een nieuw beleid. Alle flag-uit-rijen blijven in de
-    // bestaande byte-/payloadvergelijking, en alle andere flag-aan-rijen houden de oorspronkelijke drie strenge eisen.
-    const comparable = (rows: OldHeaderRow[]) => rows.map(row => scannerRefusals.has(row.name)
-      ? { ...row, routes: row.routes.filter(route => !route.flag) } : row);
-    const table = compareOldHeaderTable(comparable(reference.rows), comparable(rows));
+    const comparable = (rows: OldHeaderRow[]) => rows.map(row => scannerRefusals.has(row.name) ? { ...row, routes: [] } : row);
+    const table = compareOldHeaderTable(comparable(mainRows), comparable(rows));
 
     eq('fix2 algemene vergelijking: nul anders', table.problems, []);
     eq('fix2 algemene vergelijking: ieder geval ingedeeld', table.same + table.repaired + table.safer + table.protectedTarget + table.modelRefused, table.cases);
-    eq('fix2 (e): alleen de wand in een tweede sectie met een herkende kop van hoogstens 64 KiB', table.evidence.filter(line => line.includes(': (e) ')).map(line => line.slice(0, line.indexOf(':'))),
-      [false, true].flatMap(unicode => [-1, 0].map(delta => `grens-${unicode}-${delta}-wand-tweede-sectie`)));
     // E6 kan de vroegere (d)-opening al vóór activatie weigeren. Bewaak de (d)-vergelijking daarom apart
     // met dezelfde bestaande invoer: alleen de twee doelacties geblokkeerd, alle opening-/nieuwe-doelvelden uit main.
     // De echte onafhankelijke doelweigering van dit geval is hierboven al getoetst.
-    const protectedRow = reference.rows.find(row => scannerRefusals.has(row.name)
-      && row.routes.some(r => r.flag && r.writes.length > 0 && r.targetWrites.length > 0));
+    const protectedRow = mainRows.find(row => scannerRefusals.has(row.name)
+      && row.routes.some(r => r.writes.length > 0 && r.targetWrites.length > 0));
     eq('PR 4: bestaande tabel bevat een geval met aanvullende doelbescherming', protectedRow !== undefined, true);
     if (protectedRow) {
-      const targetOnly = structuredClone(reference.rows);
-      const route = targetOnly.find(row => row.name === protectedRow.name)!.routes.find(r => r.flag)!;
+      const targetOnly = structuredClone(mainRows);
+      const route = targetOnly.find(row => row.name === protectedRow.name)!.routes[0];
       Object.assign(route, { writes: [], intact: true, saveAsSourceIntact: true, foreignRetained: true,
         targetWrites: [], targetIntact: true, saveTargetRefusal: true, asTargetRefusal: true });
       eq('PR 4: alleen de aanvullende doelweigering valt onder (d)',
-        compareOldHeaderTable(reference.rows, targetOnly).protectedTarget, 1);
+        compareOldHeaderTable(mainRows, targetOnly).protectedTarget, 1);
       for (const field of ['payload', 'writes', 'saveAsWrites'] as const) {
         const changed = structuredClone(targetOnly);
-        const changedRoute = changed.find(row => row.name === protectedRow.name)!.routes.find(r => r.flag)!;
+        const changedRoute = changed.find(row => row.name === protectedRow.name)!.routes[0];
         if (field === 'payload') changedRoute.payload = 'andere opening';
         else changedRoute[field].push('ongewenste write');
         eq(`PR 4: doelweigering verbergt geen wijziging in ${field}`,
-          compareOldHeaderTable(reference.rows, changed).other > 0, true);
+          compareOldHeaderTable(mainRows, changed).other > 0, true);
       }
     }
     for (const line of table.evidence) console.log('TABELGEVAL ' + line);
-    console.log(`TABEL oude kop: ${table.cases} gevallen, (a) ${table.same} gelijk aan main, (b) ${table.repaired} lege-projectreparatie, (c) ${table.safer} veiliger met drie bewijzen, (d) ${table.protectedTarget} alleen doelbescherming, (e) ${table.modelRefused} modelweigering als bij de wand in de eerste sectie, ${table.other} anders; ${scannerRefusals.size} flag-aan-routes apart exact als E6-scannerweigering getoetst`);
+    console.log(`TABEL oude kop: ${table.cases} gevallen, (a) ${table.same} gelijk aan main, (b) ${table.repaired} lege-projectreparatie, (c) ${table.safer} veiliger met drie bewijzen, (d) ${table.protectedTarget} alleen doelbescherming, (e) ${table.modelRefused} modelweigering als bij de wand in de eerste sectie, ${table.other} anders; ${scannerRefusals.size} routes apart exact als E6-scannerweigering getoetst`);
 
   }
 
-  // ── 2 en 3. Modelbestanden zonder en met de flag ───────────────────────────────────────────────────────────────
   const bonsai = fileBytes(`${FOREIGN}/bonsai-4d.ifc`);
   const eigenPlus = fileBytes(`${FOREIGN}/eigen-plus-model.ifc`);
   // Meer DATA-secties: de wand #99999 staat in de tweede sectie. Vóór de fix las `readIFC` maar tot de eerste `ENDSEC;`:
@@ -299,11 +269,6 @@ async function main(): Promise<void> {
   const twoData = fileBytes(`${FOREIGN}/council/fix3-twee-data.ifc`);
   // Sol en Terra (review van #870): dezelfde, met parameters bij beide sectiekoppen. Vóór de fix: `no-data-section`.
   const twoDataParam = enc.encode(paramDataFile(dec(twoData)));
-  // De tabel van de kopvormen uit ISO 10303-21 (`DATA_KOP_VORMEN`), ook gemengd, en op een model in de enige sectie.
-  // Ronde 10 (besluit Trias): `readIFC` leest precies zoals main, dus alleen `DATA;` is een sectiekop. Een vorm waarin
-  // main een `DATA;` vindt aan het begin van de eerste sectie, gaat door de lus hieronder. De andere opent met de flag
-  // aan niet (hieronder apart): geen `DATA;`, of alleen het `DATA;` van de tweede sectie (de varianten `-eerste`; main leest
-  // dan alleen die sectie, met de wand, en weigert het model).
   const kopVormen = [
     ['fix3-param.ifc', twoDataParam] as const,
     ...dataKopBestanden(dec(twoData), 'scanner').map(([name, text]) => [`fix3-${name}.ifc`, enc.encode(text)] as const),
@@ -323,68 +288,49 @@ async function main(): Promise<void> {
     ['eigen-plus-1151.ifc', hidden(dec(eigenPlus))],
     ...kopVormen.filter(([name, bytes]) => mainVindtData(name, bytes)),
   ] as const) {
-    const off = await open(false, name, bytes);
-    ok(`${name} zonder flag: geweigerd`, !opened(off, name));
-    ok(`${name} zonder flag: de modelweigering`, String(off.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
-    eq(`${name} zonder flag: geen bron`, off.getState().ifcSource, null);
-
-    const on = await open(true, name, bytes);
+    const on = await open(name, bytes);
     const s = on.getState();
-    ok(`${name} met flag: geopend met het bestand als opslagdoel`, opened(on, name));
+    ok(`${name}: geopend met het bestand als opslagdoel`, opened(on, name));
     const errors = notices(on).filter(n => n.severity === 'error');
-    eq(`${name} met flag: alleen de ontbrekende werktijden blokkeren de berekening`,
+    eq(`${name}: alleen de ontbrekende werktijden blokkeren de berekening`,
       errors.map(n => [n.messageKey, n.detailKey]), bytes === bonsai
         ? [['notifications.scheduleFailed', 'scheduleErrors.calendarWithoutWorkTime']] : []);
-    ok(`${name} met flag: bron met vreemd deel`, s.ifcSource?.foreign === true && s.ifcSource.bytes === bytes);
-    eq(`${name} met flag: bron-hash`, s.ifcSource?.sha256, sha(bytes));
-    ok(`${name} met flag: opslaan geweigerd`, ifcSaveBlocked(s));
-    // De lezer op het eigen deel (zonder V, met zijn eigen keuze van taken, via dezelfde open-route zonder flag) geeft
-    // dezelfde planning.
-    const reference = await open(false, name, enc.encode(ownPartText(bytes)));
-    ok(`${name}: het eigen deel opent zonder flag`, opened(reference, name));
-    eq(`${name} met flag: dezelfde planning als de lezer op het eigen deel`, sha(saved(on)), sha(saved(reference)));
+    ok(`${name}: bron met vreemd deel`, s.ifcSource?.foreign === true && s.ifcSource.bytes === bytes);
+    eq(`${name}: bron-hash`, s.ifcSource?.sha256, sha(bytes));
+    ok(`${name}: opslaan geweigerd`, ifcSaveBlocked(s));
+    const reference = await open(name, enc.encode(ownPartText(bytes)));
+    ok(`${name}: het eigen deel opent`, opened(reference, name));
+    eq(`${name}: dezelfde planning als de lezer op het eigen deel`, sha(saved(on)), sha(saved(reference)));
   }
-  // Ronde 10: een kopvorm zonder `DATA;` aan het begin van de eerste sectie voor main. Zonder flag weigert de modelweigering (de grammatica ziet de wand);
-  // met de flag leest de lezer van het eigen deel zoals main: geen datasectie, of alleen de tweede (met de wand). Het
-  // bestand opent dan niet, zonder bron: niets om op te slaan, dus niets kwijt (besluit Ethan: de flag moet veilig zijn).
   for (const [name, bytes] of kopVormen.filter(([name, bytes]) => !mainVindtData(name, bytes))) {
-    const off = await open(false, name, bytes);
-    ok(`${name} zonder flag: geweigerd`, !opened(off, name));
-    ok(`${name} zonder flag: de modelweigering`, String(off.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
-    const on = await open(true, name, bytes);
-    ok(`${name} met flag: opent niet (zoals main)`, !opened(on, name));
-    eq(`${name} met flag: geen bron`, on.getState().ifcSource, null);
-    ok(`${name} met flag: een foutmelding`, notices(on).some(n => n.severity === 'error'));
+    const on = await open(name, bytes);
+    ok(`${name}: opent niet (zoals main)`, !opened(on, name));
+    eq(`${name}: geen bron`, on.getState().ifcSource, null);
+    ok(`${name}: een foutmelding`, notices(on).some(n => n.severity === 'error'));
   }
-  // Ronde 3 (Sol en Terra): `DATA (` in een kapotte bestandsnaam is geen sectiekop; het model blijft herkend. De scanner
-  // van de flag weigert een tekst met één apostrof (`tekst-zonder-einde`) en valt terug op de gewone route: ook dan geweigerd.
-  // Ook de kopvormen die de scanner van de flag weigert (`scannerWeigert`): de gewone route weigert dan het model.
   for (const [name, text] of [
     ...brokenNameFiles(dec(eigenPlus)).map(([n, t]) => [`eigen-plus-${n}`, t] as [string, string]),
     ...dataKopBestanden(dec(eigenPlus), 'scannerWeigert').map(([n, t]) => [`eigen-plus-${n}`, t] as [string, string]),
     ...dataKopBestanden(dec(twoData), 'scannerWeigert').map(([n, t]) => [`fix3-${n}`, t] as [string, string]),
   ]) {
-    for (const flag of [false, true]) {
-      const store = await open(flag, `${name}.ifc`, enc.encode(text));
-      ok(`${name} ${flag ? 'met' : 'zonder'} flag: geweigerd`, !opened(store, `${name}.ifc`));
-      ok(`${name} ${flag ? 'met' : 'zonder'} flag: de modelweigering`,
-        String(store.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
-    }
+    const store = await open(`${name}.ifc`, enc.encode(text));
+    ok(`${name}: geweigerd`, !opened(store, `${name}.ifc`));
+    ok(`${name}: de modelweigering`, String(store.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
   }
   {
     // `eigen-plus-model` is `showcase-verbouwing-eengezinswoning.ifc` plus een model: dezelfde planning als de bron alleen.
-    const on = await open(true, 'eigen-plus-model.ifc', eigenPlus);
-    const showcase = await open(false, 'showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
-    eq('eigen-plus-model met flag: dezelfde planning als het eigen bestand zonder model',
+    const on = await open('eigen-plus-model.ifc', eigenPlus);
+    const showcase = await open('showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
+    eq('eigen-plus-model: dezelfde planning als het eigen bestand zonder model',
       sha(planningOf(buildWriteIFCInput(on.getState(), 'merge'))), sha(planningOf(buildWriteIFCInput(showcase.getState(), 'planOnly'))));
-    eq('eigen-plus-model met flag: aantal objecten in het vreemde deel (C + A + V)', on.getState().ifcSource?.foreignObjectCount, 13 + 0 + 77);
-    const b = await open(true, 'bonsai-4d.ifc', bonsai);
-    eq('bonsai-4d met flag: aantal objecten in het vreemde deel (C + A + V)', b.getState().ifcSource?.foreignObjectCount, 15 + 13 + 127);
+    eq('eigen-plus-model: aantal objecten in het vreemde deel (C + A + V)', on.getState().ifcSource?.foreignObjectCount, 13 + 0 + 77);
+    const b = await open('bonsai-4d.ifc', bonsai);
+    eq('bonsai-4d: aantal objecten in het vreemde deel (C + A + V)', b.getState().ifcSource?.foreignObjectCount, 15 + 13 + 127);
     // Review van #1002 ronde 2: de bron draagt of er een gebouwmodel is, uit de scan die haar accepteerde.
-    eq('eigen-plus-model met flag: de bron heeft een gebouwmodel', on.getState().ifcSource?.buildingModel, true);
-    eq('bonsai-4d met flag: de bron heeft een gebouwmodel', b.getState().ifcSource?.buildingModel, true);
+    eq('eigen-plus-model: de bron heeft een gebouwmodel', on.getState().ifcSource?.buildingModel, true);
+    eq('bonsai-4d: de bron heeft een gebouwmodel', b.getState().ifcSource?.buildingModel, true);
     const scan = scanForeign(bonsai);
-    eq('bonsai-4d met flag: de taken van selectPlanning', b.getState().tasks.length, scan.ok ? scan.selection.tasks.length : -1);
+    eq('bonsai-4d: de taken van selectPlanning', b.getState().tasks.length, scan.ok ? scan.selection.tasks.length : -1);
   }
 
   {
@@ -413,66 +359,48 @@ async function main(): Promise<void> {
     eq('oude kop: geen vreemd deel zonder toevoeging', detail.result.ifcSource?.foreign, false);
     const withWall = enc.encode(dec(bytes).replace('ENDSEC;\nEND-ISO-10303-21;',
       "#999999=IFCWALL('0abcdefghijkmnopqrstuv',$,'Wand',$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;"));
-    const wallOn = await open(true, 'oude-kop-wand.ifc', withWall);
-    ok('1103 met flag: bron met wand opent', opened(wallOn, 'oude-kop-wand.ifc') && wallOn.getState().ifcSource?.foreign === true);
-    ok('1103 met flag: opslagblokkade blijft dicht', ifcSaveBlocked(wallOn.getState()));
-    eq('1103 met flag: oorspronkelijke modelbytes blijven de bron', wallOn.getState().ifcSource?.sha256, sha(withWall));
-    const wallOff = await open(false, 'oude-kop-wand.ifc', withWall);
-    ok('1103 zonder flag: modelweigering onveranderd', !opened(wallOff, 'oude-kop-wand.ifc'));
+    const wallOn = await open('oude-kop-wand.ifc', withWall);
+    ok('1103: bron met wand opent', opened(wallOn, 'oude-kop-wand.ifc') && wallOn.getState().ifcSource?.foreign === true);
+    ok('1103: opslagblokkade blijft dicht', ifcSaveBlocked(wallOn.getState()));
+    eq('1103: oorspronkelijke modelbytes blijven de bron', wallOn.getState().ifcSource?.sha256, sha(withWall));
   }
 
-  // ── 4. Eigen bestanden: met en zonder flag byte-gelijk ─────────────────────────────────────────────────────────
-  /** Eigen bestanden met bewust een vreemd deel (zie OWN_EXCEPTIONS in check-ifc-foreign-classify.ts). Met de flag openen
-   *  ze met een vreemd deel en weigert opslaan; zonder flag `opensWithoutFlag`. */
-  const OWN_FOREIGN: Record<string, { opensWithoutFlag: boolean }> = {
-    'tests/planning/fixtures/werkdag-einde-tussenwaarde.ifc': { opensWithoutFlag: true },
-    'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc': { opensWithoutFlag: false },
-    'tests/planning/fixtures/oude-tags/main-df9eafc7d-woongebouw-nieuwbouw.ifc': { opensWithoutFlag: true },
-    'tests/planning/fixtures/oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc': { opensWithoutFlag: true },
-  };
+  const OWN_FOREIGN = new Set([
+    'tests/planning/fixtures/werkdag-einde-tussenwaarde.ifc',
+    'tests/planning/fixtures/ifc-arity-oude-writer-merged.ifc',
+    'tests/planning/fixtures/oude-tags/main-df9eafc7d-woongebouw-nieuwbouw.ifc',
+    'tests/planning/fixtures/oude-tags/v2026.7.2-woongebouw-nieuwbouw.ifc',
+  ]);
   const listIfc = (dir: string, recursive = false): string[] => readdirSync(join(ROOT, dir)).sort().flatMap((n) => {
     const pad = `${dir}/${n}`;
     if (statSync(join(ROOT, pad)).isDirectory()) return recursive ? listIfc(pad, true) : [];
     return n.endsWith('.ifc') ? [pad] : [];
   });
   const ownFiles = [...listIfc('public/examples'), ...listIfc('examples'), ...listIfc('tests/planning/fixtures', true)];
-  let ownEqual = 0;
+  let ownOpened = 0;
   let ownForeign = 0;
   for (const pad of ownFiles) {
     const name = basename(pad);
-    const bytes = fileBytes(pad);
-    const off = await open(false, name, bytes);
-    const on = await open(true, name, bytes);
-    const foreign = OWN_FOREIGN[pad];
+    const on = await open(name, fileBytes(pad));
     const src = on.getState().ifcSource;
-    if (foreign) {
+    if (OWN_FOREIGN.has(pad)) {
       ownForeign++;
-      ok(`${pad}: met flag geopend, met een vreemd deel en opslaan geweigerd`, opened(on, name) && src?.foreign === true && ifcSaveBlocked(on.getState()));
-      eq(`${pad}: zonder flag zoals nu`, opened(off, name), foreign.opensWithoutFlag);
-      if (foreign.opensWithoutFlag) {
-        eq(`${pad}: dezelfde planning met en zonder flag`, sha(saved(on)), sha(saved(off)));
-      }
+      ok(`${pad}: geopend, met een vreemd deel en opslaan geweigerd`, opened(on, name) && src?.foreign === true && ifcSaveBlocked(on.getState()));
       continue;
     }
-    eq(`${pad}: opslagdoel met en zonder flag`, on.getState().filePath, off.getState().filePath);
-    eq(`${pad}: meldingen met en zonder flag`, notices(on), notices(off));
-    if (!opened(off, name)) continue;
-    ok(`${pad}: met flag geen bron en geen kenmerk zonder vreemd deel`, src === null && on.getState().foreignSourceMark === null);
-    ok(`${pad}: met flag opslaan toegestaan`, !ifcSaveBlocked(on.getState()));
-    eq(`${pad}: zonder flag geen bron`, off.getState().ifcSource, null);
-    const a = saved(on);
-    const b = saved(off);
-    eq(`${pad}: wat Opslaan schrijft is byte-gelijk met en zonder flag`, [sha(a), a.length], [sha(b), b.length]);
-    if (a === b) ownEqual++;
+    if (!opened(on, name)) continue;
+    ownOpened++;
+    ok(`${pad}: geen bron en geen kenmerk zonder vreemd deel`, src === null && on.getState().foreignSourceMark === null);
+    ok(`${pad}: opslaan toegestaan`, !ifcSaveBlocked(on.getState()));
   }
-  eq('eigen bestanden: elke uitzondering bestaat nog', Object.keys(OWN_FOREIGN).filter(p => !ownFiles.includes(p)), []);
+  eq('eigen bestanden: elke uitzondering bestaat nog', [...OWN_FOREIGN].filter(p => !ownFiles.includes(p)), []);
 
   // ── 5. Ongedragen merge en de overige IFC-routes blijven geweigerd ──────────────────────────────────────────────────
   let pickerCalls = 0;
   win.showOpenFilePicker = () => { throw new Error('niet in deze test'); };
   win.showSaveFilePicker = async () => { pickerCalls++; throw new DOMException('geannuleerd', 'AbortError'); };
   {
-    const store = await open(true, 'proef-bonsai-achtig.ifc', fileBytes(`${FOREIGN}/council/proef-bonsai-achtig.ifc`));
+    const store = await open('proef-bonsai-achtig.ifc', fileBytes(`${FOREIGN}/council/proef-bonsai-achtig.ifc`));
     const S = () => store.getState();
     S().addTask({ name: 'Nieuwe taak' });
     const dirty = S().isDirty;
@@ -501,15 +429,15 @@ async function main(): Promise<void> {
     eq('opslaan: CSV-export komt tot de opslagdialoog, zonder nieuwe melding', [pickerCalls, blockedNotices().length], [1, 0]);
     pickerCalls = 0;
     // Zonder vreemd deel wordt niets geweigerd: Opslaan als komt tot de dialoog.
-    const own = await open(true, 'showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
+    const own = await open('showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'));
     await own.getState().saveFileAs();
-    eq('opslaan: een eigen bestand met flag komt tot de opslagdialoog, zonder melding',
+    eq('opslaan: een eigen bestand komt tot de opslagdialoog, zonder melding',
       [pickerCalls, own.getState().ui.notifications.filter(n => n.messageKey === SAVE_BLOCKED_KEY).length], [1, 0]);
   }
 
   // ── 6. Bronbytes buiten herstel, MCP-backup en undo ────────────────────────────────────────────────────────────
   {
-    const store = await open(true, 'bonsai-4d.ifc', bonsai);
+    const store = await open('bonsai-4d.ifc', bonsai);
     const S = () => store.getState();
     const source = S().ifcSource;
     const modelIds = modelGlobalIds(bonsai);
@@ -568,7 +496,7 @@ async function main(): Promise<void> {
     ok('documentwissel: de bron komt terug', S().ifcSource === source);
     ok('documentpayload: de bron reist per referentie', capturePayload(S()).ifcSource === source);
     // Een ander bestand openen op een eigen doel vervangt de bron.
-    await open(true, 'showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'), store);
+    await open('showcase.ifc', fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc'), store);
     ok('openen: een ander gewoon bestand vervangt de bron en houdt geen bronbytes vast', S().ifcSource === null);
   }
 
@@ -583,18 +511,14 @@ async function main(): Promise<void> {
       for (const foreign of [false, true]) {
         const bytes = enc.encode(foreign ? withPset(base) : base);
         const name = `kop-${schema || 'ontbreekt'}-${foreign}.ifc`;
-        const off = await open(false, name, bytes);
-        ok(`${name}: zonder flag opent zoals main`, opened(off, name));
-        if (foreign) ok(`${name}: main laat de externe pset bij schrijven weg`, !saved(off).includes('ExternPakket'));
-        const on = await open(true, name, bytes);
+        const on = await open(name, bytes);
         if (foreign) {
-          ok(`${name}: met flag ontstaat geen document`, !opened(on, name) && on.getState().tasks.length === 0);
+          ok(`${name}: er ontstaat geen document`, !opened(on, name) && on.getState().tasks.length === 0);
           eq(`${name}: getypeerde openingsmelding`, on.getState().ui.notifications[0]?.messageKey, 'notifications.ifcForeignOpenSchema');
           const error = await readIfcBytes(bytes).catch((e: unknown) => e) as { code?: string; fallback?: { kind: string } };
           eq(`${name}: getypeerde reden`, [error.code, error.fallback?.kind], ['IFC_FOREIGN_OPEN_REFUSED', 'schema']);
         } else {
-          ok(`${name}: zonder vreemd deel opent met flag`, opened(on, name));
-          eq(`${name}: gewone opslag blijft bytegelijk`, saved(on), saved(off));
+          ok(`${name}: zonder vreemd deel opent`, opened(on, name));
           ok(`${name}: gewone opslag niet geblokkeerd`, !ifcSaveBlocked(on.getState()));
         }
       }
@@ -613,7 +537,7 @@ async function main(): Promise<void> {
         const store = createAppStoreContext().store;
         store.getState().openAsDocument(r.result, { name: 'groot-eigen.ifc', ref: null });
         ok('te groot eigen: IFC-opslag toegestaan', !ifcSaveBlocked(store.getState()));
-        eq('te groot eigen: zelfde opslag als main', saved(store), saved(await open(false, 'groot-eigen.ifc', bytes)));
+        eq('te groot eigen: zelfde opslag als de gewone opening', saved(store), saved(await open('groot-eigen.ifc', bytes)));
       }
     }
     // Dezelfde hele DATA-staart met een kapotte oude kop: zonder vreemd deel bruikbaar, met vreemd deel geweigerd.
@@ -621,30 +545,22 @@ async function main(): Promise<void> {
       const oldHeader = dec(fileBytes('tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'));
       const malformed = foreign ? withPset(oldHeader) : oldHeader;
       const bytes = enc.encode(malformed);
-      const off = await open(false, 'scanner-uit.ifc', bytes);
-      const on = await open(true, 'scanner-aan.ifc', bytes);
-      ok(`scanner ${foreign}: main opent`, opened(off, 'scanner-uit.ifc'));
+      const on = await open('scanner-aan.ifc', bytes);
       if (foreign) {
         // Nu veilig geweigerd; na de oude-kop-PR mag dit ook met een bewaarde bron en de bestaande opslagblokkade openen.
         ok('oude kop met externe pset: geen verliesgevend document', !opened(on, 'scanner-aan.ifc')
           || (on.getState().ifcSource?.foreign === true && ifcSaveBlocked(on.getState())));
-        ok('oude kop met externe pset: zonder flag laat gewone opslag de pset weg', !saved(off).includes('ExternPakket'));
       } else {
         ok('oude kop zonder vreemd deel: eindverwachting opent zoals main (1103)', opened(on, 'scanner-aan.ifc'));
       }
       const scan = scanForeign(bytes);
-      console.log(`GEMETEN oude kop: foreign=${foreign}, scan=${scan.ok ? 'ok' : scan.reason}, flag-uit=${opened(off, 'scanner-uit.ifc')}, flag-aan=${opened(on, 'scanner-aan.ifc')}, blocked=${ifcSaveBlocked(on.getState())}`);
-      if (!foreign) {
-        ok('scanner eigen: opslag blijft vrij', !ifcSaveBlocked(on.getState()));
-        eq('scanner eigen: gewone opslag bytegelijk', saved(on), saved(off));
-      }
+      console.log(`GEMETEN oude kop: foreign=${foreign}, scan=${scan.ok ? 'ok' : scan.reason}, geopend=${opened(on, 'scanner-aan.ifc')}, blocked=${ifcSaveBlocked(on.getState())}`);
+      if (!foreign) ok('scanner eigen: opslag blijft vrij', !ifcSaveBlocked(on.getState()));
       // IFC2X3 blijft de expliciete uitzondering: planning met melding, de modelweigering is hieronder beproefd.
       const legacy = enc.encode((foreign ? withPset(plain) : plain).replace(/FILE_SCHEMA\(.*?\);/, "FILE_SCHEMA(('IFC2X3'));"));
-      const legacyOn = await open(true, 'legacy.ifc', legacy);
-      const legacyOff = await open(false, 'legacy.ifc', legacy);
-      ok(`IFC2X3 ${foreign}: met en zonder flag geopend`, opened(legacyOn, 'legacy.ifc') && opened(legacyOff, 'legacy.ifc'));
+      const legacyOn = await open('legacy.ifc', legacy);
+      ok(`IFC2X3 ${foreign}: geopend`, opened(legacyOn, 'legacy.ifc'));
       ok(`IFC2X3 ${foreign}: expliciete verliesmelding`, notices(legacyOn).some(n => n.messageKey === 'notifications.ifc2x3PlanningOnly' && n.sticky));
-      eq(`IFC2X3 ${foreign}: opslag zoals main`, saved(legacyOn), saved(legacyOff));
     }
     // Bestaande Worker-naad: alleen de selectie af laten wijken. De bytes, de lezer en de app-route blijven echt.
     const originalWorker = globalThis.Worker;
@@ -665,21 +581,19 @@ async function main(): Promise<void> {
         }
         globalThis.Worker = DifferentSelectionWorker as unknown as typeof Worker;
         const bytes = enc.encode(foreign ? withPset(plain) : plain);
-        const on = await open(true, 'selectie-aan.ifc', bytes);
-        const off = await open(false, 'selectie-uit.ifc', bytes);
-        ok(`selectie ${foreign}: main opent`, opened(off, 'selectie-uit.ifc'));
-        ok(`selectie ${foreign}: met flag geopend, de scan komt na het openen`, opened(on, 'selectie-aan.ifc'));
-        eq(`selectie ${foreign}: veilige uitkomst met flag, na de scan geweigerd alleen met een vreemd deel`, refusedAfterScan(on), foreign);
+        const on = await open('selectie-aan.ifc', bytes);
+        ok(`selectie ${foreign}: geopend, de scan komt na het openen`, opened(on, 'selectie-aan.ifc'));
+        eq(`selectie ${foreign}: veilige uitkomst, na de scan geweigerd alleen met een vreemd deel`, refusedAfterScan(on), foreign);
         if (foreign) {
           eq('selectie vreemd: getypeerde melding', on.getState().ui.notifications[0]?.messageKey, 'notifications.ifcForeignOpenUnsafe');
           ok('selectie vreemd: opslaan naar de bron geblokkeerd, geen bron', ifcSaveBlocked(on.getState()) && on.getState().ifcSource === null);
-        } else eq('selectie eigen: bytegelijk', saved(on), saved(off));
+        }
       }
     } finally { globalThis.Worker = originalWorker; }
     const { ifcSchemaQuestionFor, ifcSchemaBlocksSilentWrite } = await import('@/services/ifc/ifcSchemaQuestion');
     for (const schema of ['IFC4', 'IFC4X3', 'IFC4X3_ADD1', 'IFC4X3_ADD2', 'IFC4X3_TC1']) {
       const bytes = enc.encode(withPset(plain.replace(/FILE_SCHEMA\(.*?\);/, `FILE_SCHEMA(('${schema}'));`)));
-      const store = await open(true, `schema-${schema}.ifc`, bytes);
+      const store = await open(`schema-${schema}.ifc`, bytes);
       const S = () => store.getState();
       const before = S().project.ifcSchema;
       const source = S().ifcSource;
@@ -707,8 +621,6 @@ async function main(): Promise<void> {
       S().undo(); S().redo();
       eq(`${schema}: undo en redo behouden schema en bron`, [S().project.ifcSchema, S().ifcSource === source], [before, true]);
       ok(`${schema}: opslagblokkade blijft dicht`, ifcSaveBlocked(S()));
-      const off = await open(false, `schema-uit-${schema}.ifc`, bytes);
-      ok(`${schema}: zonder flag blijft keuze mogelijk`, off.getState().setIfcSchema(before === 'IFC4' ? 'IFC4X3' : 'IFC4'));
     }
   }
 
@@ -727,7 +639,7 @@ async function main(): Promise<void> {
     const overLimit = enc.encode(withPerson(showcase, '2147483648'));
     const r2 = await readIfcBytesDetailed(overLimit).catch((e: Error) => e);
     ok('fase 1c: #2147483648 weigert de onzekere terugval', r2 instanceof Error);
-    const store = await open(true, 'grens.ifc', overLimit);
+    const store = await open('grens.ifc', overLimit);
     ok('fase 1c: de store maakt geen onbeveiligd document: na de scan geweigerd, opslaan naar de bron geblokkeerd',
       refusedAfterScan(store) && store.getState().ifcSource === null && ifcSaveBlocked(store.getState()));
     eq('fase 1c: getypeerde scannerweigering in het meldingenkanaal', store.getState().ui.notifications[0]?.messageKey,
@@ -740,7 +652,7 @@ async function main(): Promise<void> {
     let refusal = '';
     try { await readIfcBytes(bonsaiOver); } catch (e) { refusal = (e as Error).message; }
     ok('afwijking 7: een model dat de scanner weigert, blijft geweigerd', refusal.includes('building model'));
-    const bonsaiStore = await open(true, 'bonsai-over.ifc', bonsaiOver);
+    const bonsaiStore = await open('bonsai-over.ifc', bonsaiOver);
     ok('afwijking 7: de store weigert het, met de modelweigering', !opened(bonsaiStore, 'bonsai-over.ifc')
       && String(bonsaiStore.getState().ui.notifications[0]?.detail ?? '').includes('building model'));
     // Schema (§4.11): IFC2X3 met model blijft geweigerd.
@@ -890,7 +802,7 @@ async function main(): Promise<void> {
     D().setTaskActivityCode(task, type, first);
     D().moveActivityCodeValue(type, second, -1);
     const bytes = enc.encode(writeIFC(buildWriteIFCInput(D(), 'planOnly')));
-    const on = await open(true, 'dubbele-codes.ifc', bytes);
+    const on = await open('dubbele-codes.ifc', bytes);
     const st = on.getState();
     const ty = st.activityCodeTypes.find(t => t.name === 'Status');
     eq('dubbele codetekst via bytes: de taak houdt haar waarde',
@@ -905,7 +817,7 @@ async function main(): Promise<void> {
     for (const d of diffs.slice(0, 60)) console.log(`   - ${d}`);
     process.exit(1);
   }
-  console.log(`OK  ifc-foreign-open: alle checks groen (${checks}; ${ownEqual} eigen bestanden byte-gelijk met en zonder flag, `
+  console.log(`OK  ifc-foreign-open: alle checks groen (${checks}; ${ownOpened} eigen bestanden zonder bron geopend, `
     + `${ownForeign} eigen bestanden met een bewust vreemd deel)`);
   checkVoltooid();
   process.exit(0);

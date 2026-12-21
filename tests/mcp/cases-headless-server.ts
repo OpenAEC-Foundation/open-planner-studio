@@ -648,7 +648,6 @@ test('A doelbescherming: model en externe pset blijven bytegelijk zonder draaien
     const foreign = withExternPset(own);
     writeFileSync(join(rootA, 'eigen-bron.ifc'), own);
     await ok(client, 'planner_import_schedule', { path: join(rootA, 'eigen-bron.ifc') });
-    assertEq(app.store.getState().ui.featureFlags.ifcForeignContent, true, 'headless zet de flag in zijn eigen store');
     for (const [name, bytes] of [
       ['model', readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/model-ifc4.ifc'))],
       ['externe-pset', Buffer.from(foreign)],

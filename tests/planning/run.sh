@@ -533,15 +533,8 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     node "$XERMANIFESTLVL" || STATUS=1
   fi
 
-  # #804 fase 1a: met de flag ifcForeignContent uit byte-gelijk aan main. De verwachting komt uit de code van main
-  # (scripts/proef/maak-main-pariteit.mjs, met TZ=Europe/Amsterdam): daarom een vaste tijdzone, buiten de matrix.
-  IFCFOREIGNPARITEIT="$DIR/.ifc-foreign-pariteit.mjs"
-  if bundle_check "$DIR/check-ifc-foreign-pariteit.ts" "$IFCFOREIGNPARITEIT"; then
-    TZ=Europe/Amsterdam node "$IFCFOREIGNPARITEIT" || STATUS=1
-  fi
-
   # #804 fase 1b: hoe vaak de merge-writer weigert (bijsturing 1, punt 2): ruim 1200 merges met herlezen, ongeveer een
-  # minuut. Een meting, geen tijdzonetest: één keer, buiten de matrix, met dezelfde vaste tijdzone als de pariteitscheck.
+  # minuut. Een meting, geen tijdzonetest: één keer, buiten de matrix, met een vaste tijdzone.
   IFCFOREIGNTELLING="$DIR/.ifc-foreign-merge-telling.mjs"
   if bundle_check "$DIR/check-ifc-foreign-merge-telling.ts" "$IFCFOREIGNTELLING"; then
     TZ=Europe/Amsterdam node "$IFCFOREIGNTELLING" || STATUS=1

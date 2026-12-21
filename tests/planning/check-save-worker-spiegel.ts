@@ -655,7 +655,7 @@ await check('de app geeft de basis bij openen en bij een nieuw tabblad, aan het 
   stop();
 });
 
-await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis zodra de scan klaar is, zonder tweede rustmoment', async () => {
+await check('een IFC dat nog gescand wordt, krijgt zijn basis zodra de scan klaar is, zonder tweede rustmoment', async () => {
   const maker = createAppStoreContext().store;
   maker.getState().openAsDocument(generateBenchmarkProject(120), { name: 'bron.ifc', ref: null });
   const written = await computeIfcOutputHere({ kind: 'writer', input: buildWriteIFCInput(maker.getState(), 'merge') });
@@ -663,7 +663,6 @@ await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis z
   const seeds: { document: string; pending: boolean }[] = [];
   const queue: (() => void)[] = [];
   const app = createAppStoreContext().store;
-  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
   const A = () => app.getState();
   const stop = giveSaveWorkerDocumentBases(app, {
     seed: document => { seeds.push({ document, pending: sourceScanPending(A(), document) }); },
@@ -691,16 +690,9 @@ await check('met de flag aan: een IFC dat nog gescand wordt, krijgt zijn basis z
   stop();
 });
 
-await check('een gewone documentupdate zonder vlagwijziging raadpleegt de modelvlag niet', () => {
+await check('een gewone documentupdate vergeet geen modelbewijs', () => {
   const app = createAppStoreContext().store;
-  let flagReads = 0;
-  const featureFlags = new Proxy({}, {
-    getOwnPropertyDescriptor: (target, key) => {
-      if (key === 'ifcForeignContent') flagReads++;
-      return Reflect.getOwnPropertyDescriptor(target, key);
-    },
-  });
-  const before = { ...app.getState(), ui: { ...app.getState().ui, featureFlags } };
+  const before = app.getState();
   const after = { ...before, isDirty: true };
   const stop = giveSaveWorkerDocumentBases({
     getState: () => after,
@@ -714,7 +706,6 @@ await check('een gewone documentupdate zonder vlagwijziging raadpleegt de modelv
     onMergeRetired: () => () => {},
   }, () => {});
   stop();
-  assert.equal(flagReads, 0);
 });
 
 await check('een opslag vóór de basis, dan een ander tabblad, dan het opgeslagen tabblad sluiten: de spiegel verdwijnt aan beide kanten', async () => {
@@ -797,7 +788,6 @@ await check('een model opgeslagen in een ander tabblad vervangt de worker: het p
   const drain = () => { while (idleQueue.length) idleQueue.shift()!(); };
   const reg = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); genWorkers.push(w); return w; }, idle });
   const app = createAppStoreContext().store;
-  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
   const A = () => app.getState();
   const stop = giveSaveWorkerDocumentBases(app, reg, idle);
   A().openAsDocument(generateBenchmarkProject(10_000), { name: 'plan-10000.ifc', ref: null });
@@ -835,7 +825,6 @@ await check('een model opgeslagen terwijl het planningstabblad al weer actief is
   const drain = () => { while (idleQueue.length) idleQueue.shift()!(); };
   const reg = createIfcSaveWorker({ createWorker: () => { const w = new InProcessWorker('auto'); genWorkers.push(w); return w; }, idle });
   const app = createAppStoreContext().store;
-  app.setState(s => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
   const A = () => app.getState();
   const stop = giveSaveWorkerDocumentBases(app, reg, idle);
   A().openAsDocument(generateBenchmarkProject(1_000), { name: 'plan-1000.ifc', ref: null });

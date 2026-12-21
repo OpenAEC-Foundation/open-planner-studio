@@ -352,7 +352,7 @@ async function main(werkmap: string): Promise<void> {
     try {
       const startPad = join(map, 'start.ifc');
       writeFileSync(startPad, gegenereerdeIfc(42, 8));
-      const host = await maakHost(map, true);
+      const host = await maakHost(map);
       const open = await callTool(host, 'planner_import_schedule', { path: startPad });
       assert.ok(open.ok, `openen moet lukken: ${open.error}`);
       const taakId = host.app.store.getState().tasks[0].id;
@@ -547,7 +547,7 @@ async function main(werkmap: string): Promise<void> {
       const startPad = join(map, 'start.ifc');
       copyFileSync(bonsai, startPad);
       for (let hostNr = 0; hostNr < 2; hostNr++) {
-        const host = await maakHost(map, true);
+        const host = await maakHost(map);
         const open = await callTool(host, 'planner_import_schedule', { path: startPad });
         assert.ok(open.ok, `openen moet lukken (host ${hostNr}): ${open.error}`);
         const st = host.app.store.getState();
@@ -741,7 +741,7 @@ async function main(werkmap: string): Promise<void> {
   await check('R3.4 verwijderen bij #104 geeft geen recht op #151 en opnieuw toewijzen trekt de vrijstelling in', () => metMap(async map => {
     const pad = join(map, 'start.ifc');
     copyFileSync(bonsai, pad);
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
@@ -770,7 +770,7 @@ async function main(werkmap: string): Promise<void> {
   await check('R3.5 een levende tweede kalender #984 houdt haar vreemde verwijzingen', () => metMap(async map => {
     const pad = join(map, 'kalender.ifc');
     metWand(join(root, 'public/examples/showcase-appartementencomplex.ifc'), pad);
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState();
     const ids = st.ifcSource!.stepIds;
@@ -797,7 +797,7 @@ async function main(werkmap: string): Promise<void> {
   await check("R3.7 historische O'Hara-kop overleeft hernoemen, exporteren en heropenen bytegelijk", () => metMap(async map => {
     const pad = join(map, 'oud.ifc');
     metWand(join(root, 'tests/planning/fixtures/oude-tags/v2026.7.12-ohara-showcase-verbouwing-eengezinswoning.ifc'), pad);
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState();
     const u = await speelRonde({ round: 0, rng: mulberry32(1), werkRoot: map, vlaggen: true, pogingsLabel: 'kop',
@@ -836,7 +836,7 @@ async function main(werkmap: string): Promise<void> {
         start: { soort: 'vreemd', bestand: bonsai, label: 'Bonsai', genSeed: 0, grootte: 0 },
         edits: [{ tool: 'planner_add_tasks', args: { tasks: [{ tempId: 'tmp-nieuw', name: 'Unieke testtaak', duration: 3 }] } }] });
       assert.ok(u.exportOk && u.heropenIfcOk && u.bewerkt);
-      const host = await maakHost(u.rondeMap, true);
+      const host = await maakHost(u.rondeMap);
       assert.ok((await callTool(host, 'planner_import_schedule', { path: join(u.rondeMap, 'uit.ifc') })).ok);
       const st = host.app.store.getState;
       const voor = K.canonTekst(st());
@@ -858,7 +858,7 @@ async function main(werkmap: string): Promise<void> {
   await check('R3.10 een gewiste taak laat stukken vervallen en inkorten volgens §4.7, met doorwerking en zonder meer', () => metMap(async map => {
     const pad = join(map, 'start.ifc');
     copyFileSync(latin1MetWerkweek, pad);
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
@@ -926,7 +926,7 @@ async function main(werkmap: string): Promise<void> {
     return pad;
   };
   const verplaatsStucwerk = async (map: string, pad: string, label: string) => {
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
@@ -960,7 +960,7 @@ async function main(werkmap: string): Promise<void> {
 
   await check('R4.2b een verplaatsing naar of binnen een gemengde Nests mag de blijvers vertrekken laten, nooit het vreemde lid', () => metMap(async map => {
     const pad = tweedeSchema(map, true);
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
     const st = host.app.store.getState;
     const bron = st().ifcSource!;
@@ -1181,7 +1181,7 @@ async function main(werkmap: string): Promise<void> {
   }));
 
   await check('R5.2 de vreemde stukken houden in de uitvoer hun onderlinge bronvolgorde; alleen P-stukken en nieuwe ids staan buiten die volgorde', () => metMap(async map => {
-    const hostA = await maakHost(map, true);
+    const hostA = await maakHost(map);
     const startPad = join(map, 'bonsai.ifc');
     copyFileSync(bonsai, startPad);
     assert.ok((await callTool(hostA, 'planner_import_schedule', { path: startPad })).ok);
@@ -1244,7 +1244,7 @@ async function main(werkmap: string): Promise<void> {
   };
   const vervanger = (soort: string, n: number) => `${n}Vervangen${soort}`.padEnd(22, '0').slice(0, 22);
   const bonsaiIds = async (map: string) => {
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     const pad = join(map, 'ids.ifc');
     copyFileSync(bonsai, pad);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
@@ -1386,7 +1386,7 @@ async function main(werkmap: string): Promise<void> {
 
   await check('R6.3 bij een model zonder taken maakt de generator een eerste taak, die export en heropenen in IFC en IFCX overleeft', () => metMap(async map => {
     const model = join(root, 'tests/fixtures/ifc-foreign/model-ifc4x3.ifc');
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     const pad = join(map, 'model.ifc');
     copyFileSync(model, pad);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
@@ -1464,7 +1464,7 @@ async function main(werkmap: string): Promise<void> {
     const fouten: string[] = [];
     for (const bestand of bestanden) {
       for (let seed = 1; seed <= 60; seed++) {
-        const host = await maakHost(map, true);
+        const host = await maakHost(map);
         const pad = join(map, `r72-${seed}-${bestand.split('/').pop()}`);
         copyFileSync(bestand, pad);
         assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);
@@ -1565,7 +1565,7 @@ async function main(werkmap: string): Promise<void> {
   }));
 
   await check('R8.2 een COST-resource krijgt bij toewijzen costAmount en geen unitsPerDay; de echte tool neemt het aan (twee-werkplannen, seed 36)', () => metMap(async map => {
-    const host = await maakHost(map, true);
+    const host = await maakHost(map);
     const pad = join(map, 'kosten.ifc');
     copyFileSync(tweeWerkplannen, pad);
     assert.ok((await callTool(host, 'planner_import_schedule', { path: pad })).ok);

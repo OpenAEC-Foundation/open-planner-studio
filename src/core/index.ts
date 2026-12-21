@@ -10,7 +10,6 @@ import type { ImportResult } from '@/services/importTypes';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcOutput, type IfcOutput } from '@/state/prepareIfcOutput';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
-import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { textWriteCheck, type TextWriteRefusal } from '@/services/ifc/foreign/targetForeignScan';
 import type {
@@ -41,8 +40,6 @@ export class PlannerCoreError extends Error {
 const STEP_HEADER = 'ISO-10303-21;';
 const STEP_HEADER_BYTES = new TextEncoder().encode(STEP_HEADER);
 const ASCII_WHITESPACE: ReadonlySet<number> = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20]);
-
-const BYTES_ROUTE_FLAGS: FeatureFlagValues = { ifcForeignContent: true };
 
 export async function openIfc(text: string): Promise<PlannerDocument> {
   if (typeof text !== 'string') {
@@ -88,7 +85,7 @@ async function documentKeepingForeignContent(bytes: Uint8Array): Promise<Planner
   try {
     const parsed = await readIfcBytes(bytes, {}, { createWorker: () => null });
     if (!hasForeignContent(parsed.ifcSource)) return null;
-    opened = openParsed(parsed, BYTES_ROUTE_FLAGS);
+    opened = openParsed(parsed);
   } catch {
     return null;
   }
@@ -129,7 +126,7 @@ interface OpenedCoreDocument {
   readonly importWarnings: readonly ScheduleWarning[];
 }
 
-function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): OpenedCoreDocument {
+function openParsed(parsed: ImportResult): OpenedCoreDocument {
   if (parsed.tasks.length === 0) {
     throw new PlannerCoreError('NO_TASKS', 'The IFC file contains no tasks');
   }
@@ -155,7 +152,6 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });
-  if (featureFlags) ctx.store.setState(s => { s.ui.featureFlags = { ...featureFlags }; });
   let opened: ReturnType<AppState['openAsDocument']>;
   try {
     opened = ctx.store.getState().openAsDocument(parsed, { name: 'document.ifc', ref: null, saveTarget: false });

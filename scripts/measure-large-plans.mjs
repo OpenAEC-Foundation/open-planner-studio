@@ -65,7 +65,7 @@ const format = opt('--format', 'ifc');
 const model = opt('--model', 'none');
 const flags = opt('--flags', '').split(',').filter(Boolean);
 if (!['ifc', 'ifcx'].includes(format) || (model !== 'none' && !(Number.isFinite(Number(model)) && Number(model) > 0))
-  || flags.some(id => !['ifcForeignContent', 'ifcx'].includes(id)) || !(Number.isFinite(STEP_TIMEOUT_MS) && STEP_TIMEOUT_MS > 0)) throw new Error('ongeldige meetinstellingen');
+  || flags.some(id => id !== 'ifcx') || !(Number.isFinite(STEP_TIMEOUT_MS) && STEP_TIMEOUT_MS > 0)) throw new Error('ongeldige meetinstellingen');
 if (SIZES.some(s => !Number.isInteger(s) || s < 10) || !Number.isInteger(REPEATS) || REPEATS < 1) {
   console.error('ongeldige --sizes of --repeats'); process.exit(2);
 }
