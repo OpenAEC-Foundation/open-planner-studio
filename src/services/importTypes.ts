@@ -379,8 +379,6 @@ export interface ImportResult {
   xerOrigin?: 'xer-archive';
   /** Alleen XER: exact, gedeeld en immutable bronarchief; nooit solverinvoer. */
   xerSourceArchive?: XerSourceArchive;
-  /** Alleen de IFC-bytes-route (#804 fase 1a, flag `ifcForeignContent`): de bron met indeling (§4.8). Afwezig op de
-   *  route zonder flag, bij een ander formaat en als de bytes-route terugvalt op de huidige route (afwijking 7). */
   ifcSource?: IfcSource;
   pendingIfcSource?: PendingIfcSource;
   /** IFC2X3 zonder model via de bytes-route: §4.11 staat alleen planning toe, met verliesmelding bij openen. */

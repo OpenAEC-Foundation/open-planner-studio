@@ -11,7 +11,6 @@
 //   modelronde vóór hem, dan schrijft hij direct daarna;
 // - een ronde met een gebouwmodel (`runYieldingProjectFileWrite`) krijgt haar beurt en wijkt alleen voor een handmatige
 //   actie; na haar grens (`YieldingTurn.pass`) loopt ze af.
-// Met de flag uit bestaan er geen modelrondes en is de rij dezelfde als vóór stap 8.
 import { createSerialQueue } from '@/services/asyncUtil';
 
 const writeQueue = createSerialQueue();

@@ -17,13 +17,12 @@ async function getTask(taskId: string): Promise<Record<string, unknown>> {
 }
 
 async function openBonsai(content: string) {
-  useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await S().openOpenedFile({ name: 'bonsai-4d.ifc', content: '', bytes: new TextEncoder().encode(content), ref: null });
   assertEq(S().ifcSource?.foreign, true, 'het model opent met zijn bron');
   return (name: string) => S().tasks.find(t => t.name === name)!.id;
 }
 
-test('planner_get_task: dezelfde koppelingen als het taakpaneel, alleen met de flag', async () => {
+test('planner_get_task: dezelfde koppelingen als het taakpaneel', async () => {
   const idOf = await openBonsai(BONSAI);
   const wallA = await getTask(idOf('Wand A bouwen'));
   assertEq(wallA.elementLinks, {
@@ -35,10 +34,6 @@ test('planner_get_task: dezelfde koppelingen als het taakpaneel, alleen met de f
   }, 'Wand A: uitvoer en invoer, één bouwdeel');
   const roughWork = await getTask(idOf('Ruwbouw'));
   assertEq('elementLinks' in roughWork, false, 'een taak zonder koppeling heeft geen veld');
-
-  useAppStore.setState(s => { s.ui.featureFlags = {}; });
-  const withoutFlag = await getTask(idOf('Wand A bouwen'));
-  assertEq('elementLinks' in withoutFlag, false, 'zonder flag geen veld, ook met de bron nog in het document');
 });
 
 test('planner_get_task: een doel dat niet in het bestand staat, telt als niet gevonden', async () => {

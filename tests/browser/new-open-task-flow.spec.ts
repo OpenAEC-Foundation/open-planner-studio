@@ -173,7 +173,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await expect(page.locator('[data-ops-tabstrip]')).toContainText('gesleept');
 
   await page.evaluate(async (text) => {
-    window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kantoor.ifc', { create: true });
     const writable = await handle.createWritable();
@@ -223,7 +222,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await kantoor.click();
   await expect(strip).toBeVisible();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
-  await page.evaluate(() => window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; }));
 });
 
 test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijziging', async ({ page, ops: _ops }) => {
@@ -284,7 +282,7 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
   await page.evaluate(async (text) => {
     const store = window.__OPS__!.store;
-    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    store.getState().setUI({ foreignChangesQuestion: false });
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kiezer.ifc', { create: true });
     const writable = await handle.createWritable();

@@ -57,7 +57,7 @@ export function installPickers({ flags, file }) {
 export async function prepareFiles(page, dataset, flags) {
   await page.evaluate(async ({ dataset, flags }) => {
     const values = window.__OPS__.store.getState().ui.featureFlags ?? {};
-    if (['ifcx', 'ifcForeignContent'].some(id => Boolean(values[id]) !== flags.includes(id))) throw new Error('Opgeslagen schakelaars zijn niet geladen');
+    if (Boolean(values.ifcx) !== flags.includes('ifcx')) throw new Error('Opgeslagen schakelaars zijn niet geladen');
     const root = await navigator.storage.getDirectory();
     for (const name of [dataset.file, dataset.format === 'ifcx' && dataset.modelFile].filter(Boolean)) {
       const response = await fetch('/__dataset/' + name);

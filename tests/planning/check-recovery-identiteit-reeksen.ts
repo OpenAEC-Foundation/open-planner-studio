@@ -126,9 +126,9 @@ function foreignIds(read: RecoveryDocInput, own: Own): string[] {
   return wrong;
 }
 
-const WEB_KINDS = ['verschuif', 'ronde', 'mislukt:snapshot', 'mislukt:manifest', 'terug', 'opnieuw', 'tab', 'rotatie', 'opruimen', 'flag', 'bronkopie'];
+const WEB_KINDS = ['verschuif', 'ronde', 'mislukt:snapshot', 'mislukt:manifest', 'terug', 'opnieuw', 'tab', 'rotatie', 'opruimen', 'bronkopie'];
 const DESKTOP_KINDS = ['verschuif', 'ronde', 'mislukt:ifc-openen', 'mislukt:ifc-plaatsen', 'mislukt:manifest-openen', 'mislukt:manifest-plaatsen',
-  'terug', 'opnieuw', 'tab', 'rotatie', 'opruimen', 'flag', 'opruimfout'];
+  'terug', 'opnieuw', 'tab', 'rotatie', 'opruimen', 'opruimfout'];
 const verdicts = { eigen: 0, main: 0, leeg: 0 };
 
 async function runSequence(route: 'browser' | 'desktop', steps: readonly string[], n: number) {
@@ -159,7 +159,7 @@ async function runSequence(route: 'browser' | 'desktop', steps: readonly string[
       .filter(id => id.endsWith('-dup-2')).map(id => ({ kind, first: id.slice(0, -'-dup-2'.length), second: id })));
     assert.equal(duplicates.length, 3, 'een paar per soort: resource, kalender en relatie');
     const tracker = new RecoveryDeltaTracker();
-    let flag = true, latest = null as { ifc: string; field: string; flag: boolean } | null;
+    let latest = null as { ifc: string; field: string } | null;
     const expected = new Map<string, string>();
     const modelPayload = () => live.getState().getOpenDocumentPayloads().find(d => d.id === modelId)!.payload;
     const fieldText = (field: unknown) => JSON.stringify(field ?? null);
@@ -168,12 +168,12 @@ async function runSequence(route: 'browser' | 'desktop', steps: readonly string[
       return (kind === 'res' ? s.resources : kind === 'cal' ? s.calendars : s.sequences).some(o => o.id === id);
     };
     const round = async () => {
-      const docs = live.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, flag));
+      const docs = live.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
       try {
         if (await runRecoveryTick(tracker, live.getState().activeDocumentId, docs, undefined, () => true, () => {})) {
           const written = (await loadRecovery()).docs.find(d => d.id === modelId);
           assert(written, `${route} reeks ${n}: na een geslaagde ronde staat het document op schijf`);
-          latest = { ifc: written.ifc, field: fieldText(written.snapshotIdentities), flag };
+          latest = { ifc: written.ifc, field: fieldText(written.snapshotIdentities) };
           expected.set(written.ifc, objectsOf(modelPayload()));
         }
         return 'geslaagd';
@@ -209,9 +209,6 @@ async function runSequence(route: 'browser' | 'desktop', steps: readonly string[
       } else if (step === 'opruimen') {
         await tracker.runExclusive(async () => { try { await clearOwnRecovery(); } finally { tracker.forgetPersisted(); } });
         if (ipc) latest = null;
-      } else if (step === 'flag') {
-        flag = !flag;
-        live.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; });
       } else if (step === 'bronkopie') {
         failCopy = true;
         try { await round(); } finally { failCopy = false; }
@@ -231,7 +228,7 @@ async function runSequence(route: 'browser' | 'desktop', steps: readonly string[
         assert.equal(stored.snapshotIdentities.sha256, hash(Buffer.from(stored.ifc)), `${label}: de bewaarde koppeling hoort bij de bewaarde snapshot`);
       }
       const { ifcSource: _source, sourceCopyDocumentKey: _copy, ...planOnly } = stored;
-      const read = await readRecoveryDocument(planOnly, loaded.archives, flag);
+      const read = await readRecoveryDocument(planOnly, loaded.archives);
       const objects = expected.get(stored.ifc);
       if (objects !== undefined) {
         assert.equal(objectsOf(prepareLoadedPayload(payloadFromInput(read), { recompute: false })), objects,
@@ -239,10 +236,10 @@ async function runSequence(route: 'browser' | 'desktop', steps: readonly string[
       }
       const wrong = foreignIds(read, own);
       if (wrong.length === 0) { verdicts.eigen++; continue; }
-      const main = await readRecoveryDocument({ ...planOnly, snapshotIdentities: undefined }, loaded.archives, flag);
+      const main = await readRecoveryDocument({ ...planOnly, snapshotIdentities: undefined }, loaded.archives);
       assert.deepEqual(planning(read), planning(main), `${label}: een herstel dat niet het eigen is, is precies dat van main (${wrong.join('; ')})`);
       const newest = latest !== null && latest.ifc === stored.ifc && latest.field === fieldText(stored.snapshotIdentities);
-      assert(!(flag && newest && latest?.flag), `${label}: de laatst geschreven versie, geschreven met de flag aan, herstelt elk object zijn eigen id (${wrong.join('; ')})`);
+      assert(!newest, `${label}: de laatst geschreven versie herstelt elk object zijn eigen id (${wrong.join('; ')})`);
       verdicts.main++;
     }
   } finally {
@@ -252,16 +249,16 @@ async function runSequence(route: 'browser' | 'desktop', steps: readonly string[
 }
 
 const afterFailure = (kinds: readonly string[]) => kinds.filter(k => k.startsWith('mislukt:')).map(k => ['ronde', 'verschuif', k, 'terug', 'tab']);
-const web = sequences(WEB_KINDS, [...afterFailure(WEB_KINDS), ['flag', 'ronde', 'flag', 'ronde']], 804, 12, 12);
+const web = sequences(WEB_KINDS, afterFailure(WEB_KINDS), 804, 12, 12);
 for (const [n, steps] of web.list.entries()) await runSequence('browser', steps, n);
 const webSteps = web.list.reduce((sum, steps) => sum + steps.length, 0);
 console.log(`BROWSER: ${web.list.length} reeksen, ${webSteps} stappen, ${web.pairs} van ${WEB_KINDS.length ** 2} paren van opeenvolgende stappen.`);
-const disk = sequences(DESKTOP_KINDS, [...afterFailure(DESKTOP_KINDS), ['flag', 'ronde', 'flag', 'ronde']], 1198, 12, 12);
+const disk = sequences(DESKTOP_KINDS, afterFailure(DESKTOP_KINDS), 1198, 12, 12);
 for (const [n, steps] of disk.list.entries()) await runSequence('desktop', steps, n);
 const diskSteps = disk.list.reduce((sum, steps) => sum + steps.length, 0);
 console.log(`DESKTOP: ${disk.list.length} reeksen, ${diskSteps} stappen, ${disk.pairs} van ${DESKTOP_KINDS.length ** 2} paren van opeenvolgende stappen.`);
 assert.equal(web.pairs, WEB_KINDS.length ** 2);
 assert.equal(disk.pairs, DESKTOP_KINDS.length ** 2);
-assert(verdicts.eigen > 0 && verdicts.main > 0, 'beide uitkomsten komen voor');
+assert(verdicts.eigen > 0, 'het eigen herstel komt voor');
 console.log(`OK  recovery-identiteit-reeksen: na elke stap het eigen herstel (${verdicts.eigen}x) of precies dat van main (${verdicts.main}x), ${verdicts.leeg}x niets op schijf; nooit een object met het id van een ander.`);
 checkVoltooid();

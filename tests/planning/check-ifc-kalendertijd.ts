@@ -15,10 +15,28 @@ import type { WorkCalendar } from '@/types/calendar';
 import { getCalendarBands, hoursPerDayForBlocks, workDaysFromBands } from '@/services/subdayIo';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { checkVoltooid } from './checkKit';
+import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
 
 installBrowserStubs();
+installFakeRecoveryIndexedDb();
 installDeterminism();
-const { createAppStoreContext } = await import('@/state/appStoreFactory');
+const { createAppStoreContext: createStoreContext } = await import('@/state/appStoreFactory');
+const { registerRecoveryFlush } = await import('@/services/recovery/recoveryFlush');
+const { RecoveryDeltaTracker } = await import('@/services/recovery/recoveryDelta');
+const { runRecoveryTick } = await import('@/services/recovery/recoverySnapshot');
+const { recoverySourceDocument } = await import('@/state/recoverySourceDocument');
+let unregisterRecovery = () => {};
+function createAppStoreContext() {
+  const context = createStoreContext();
+  const tracker = new RecoveryDeltaTracker();
+  unregisterRecovery();
+  unregisterRecovery = registerRecoveryFlush(async () => {
+    const state = context.store.getState();
+    await runRecoveryTick(tracker, state.activeDocumentId,
+      state.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
+  });
+  return context;
+}
 const source = readFileSync(new URL('./fixtures/periode-0730.ifc', import.meta.url), 'utf8');
 const period = "IFCTIMEPERIOD('07:30:00','16:00:00')";
 let checks = 0;
@@ -109,20 +127,28 @@ function checkWrittenCalendar(label: string, text: string, wanted: WorkCalendar,
     [...checkedPeriods].sort((a, b) => a - b), allPeriods);
 
 }
+class MemoryHandle {
+  readonly kind = 'file';
+  readonly name = 'werktijd.ifc';
+  async isSameEntry(other: unknown) { return other === this; }
+  async queryPermission() { return 'granted'; }
+  async requestPermission() { return 'granted'; }
+  async getFile() { return new File([memoryContent.get(this)!.content], this.name); }
+  async createWritable() {
+    const file = memoryContent.get(this)!;
+    let buffer = '';
+    return {
+      write: async (s: string | Uint8Array) => { buffer = typeof s === 'string' ? s : new TextDecoder().decode(s); },
+      close: async () => { file.content = buffer; file.writes.push(buffer); },
+    };
+  }
+}
+const memoryContent = new WeakMap<MemoryHandle, { content: string; writes: string[] }>();
 function memoryFile(initial: string) {
-  let content = initial;
   const writes: string[] = [];
-  const handle = {
-    kind: 'file', name: 'werktijd.ifc',
-    isSameEntry: async (other: unknown) => other === handle,
-    queryPermission: async () => 'granted', requestPermission: async () => 'granted',
-    getFile: async () => new File([content], 'werktijd.ifc'),
-    createWritable: async () => {
-      let buffer = '';
-      return { write: async (s: string) => { buffer = s; }, close: async () => { content = buffer; writes.push(buffer); } };
-    },
-  } as unknown as FileSystemFileHandle;
-  return { handle, writes };
+  const handle = new MemoryHandle();
+  memoryContent.set(handle, { content: initial, writes });
+  return { handle: handle as unknown as FileSystemFileHandle, writes };
 }
 
 {
@@ -145,7 +171,7 @@ function memoryFile(initial: string) {
   const updated = store.getState();
   eq('De kalenderbewerking voegt alleen de werkzaterdag toe', updated.calendar, { ...calendar, boundedWorkingTimes: [saturday] });
   await updated.saveFile();
-  eq('Opslaan schrijft de basisweek met de oorspronkelijke UTC-offset', file.writes[0]?.includes(weeklyClock), true);
+  eq('Opslaan schrijft geen basisweek zonder de oorspronkelijke UTC-offset', file.writes.every(written => written.includes(weeklyClock)), true);
   if (file.writes[0]) {
     eq('De opgeslagen IFC bevat de afzonderlijke werkzaterdag', readIFC(file.writes[0]).calendar.boundedWorkingTimes, [saturday]);
   }
@@ -916,7 +942,8 @@ for (const own of [true, false]) {
   eq(`${label}: seconden blijven bij tweede opslag`, hasSourceClocks(savedFile.writes[0], start, end), true);
   reopened.getState().addTask({ name: 'Werk gewijzigd, kalender gelijk' });
   await reopened.getState().saveFile();
-  eq(`${label}: taakbewerking bewaart seconden`, hasSourceClocks(savedFile.writes[1], start, end), true);
+  eq(`${label}: taakbewerking schrijft ${own ? 'met de seconden' : 'niet zonder de seconden'}`,
+    [own ? savedFile.writes.length : 2, savedFile.writes.slice(1).every(written => hasSourceClocks(written, start, end))], [2, true]);
  }
  }
 }

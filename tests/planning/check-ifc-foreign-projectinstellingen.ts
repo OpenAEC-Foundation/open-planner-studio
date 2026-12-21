@@ -71,7 +71,6 @@ for (const [show, dateToken, expectedDate, beforeProjectStart, shared] of [
     ? ids.replace(start, `${added},${start}`) : `${ids},${added}`))
     .replace(/ENDSEC;\nEND-ISO/, records.join('\n') + '\nENDSEC;\nEND-ISO');
   const { store } = createAppStoreContext();
-  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes: encode.encode(input), ref: null });
   await settledAfterOpen(store);
   const state = store.getState();
@@ -109,7 +108,6 @@ const edits = [
 for (const edit of edits) {
   reseed(804);
   const { store } = createAppStoreContext();
-  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: null });
   await settledAfterOpen(store);
   const start = store.getState(), source = start.ifcSource!;
@@ -254,11 +252,10 @@ let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
   const state = store.getState();
   await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-    recoverySourceDocument(id, payload, true)), async value => { serialized++; return serializeRecoverySnapshot(value); });
+    recoverySourceDocument(id, payload)), async value => { serialized++; return serializeRecoverySnapshot(value); });
 });
 try {
   writeFileSync(filepath, bytes);
-  store.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: { kind: 'path', path: filepath } });
   await settledAfterOpen(store);
   const start = store.getState(), document = start.activeDocumentId;
@@ -273,7 +270,7 @@ try {
       assert.match(doc.ifcSource?.pendingSha256 ?? '', /^[a-f0-9]{64}$/);
       writeFileSync(filepath, bytes.subarray(0, 511));
       try {
-        const restored = await readRecoveryDocument(doc, saved.archives, true);
+        const restored = await readRecoveryDocument(doc, saved.archives);
         assert.equal(restored.project.name, 'Herstelbare projectnaam');
         assert.equal(restored.filePath, null);
       } finally { writeFileSync(filepath, bytes); }
@@ -332,11 +329,10 @@ const progressTracker = new RecoveryDeltaTracker();
 const unregisterProgress = registerRecoveryFlush(async () => {
   const state = progressStore.getState();
   await runRecoveryTick(progressTracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-    recoverySourceDocument(id, payload, true)), async value => serializeRecoverySnapshot(value));
+    recoverySourceDocument(id, payload)), async value => serializeRecoverySnapshot(value));
 });
 try {
   writeFileSync(progressPath, bytes);
-  progressStore.setState(state => { state.ui.featureFlags = { ifcForeignContent: true }; });
   await progressStore.getState().openOpenedFile({ name: 'project.ifc', content: '', bytes, ref: { kind: 'path', path: progressPath } });
   await settledAfterOpen(progressStore);
   assert.ok(await progressActivation.proof());

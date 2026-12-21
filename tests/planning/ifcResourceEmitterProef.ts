@@ -13,7 +13,6 @@ const { writeIFCWithChoices } = await import('@/services/ifc/ifcWriter');
 
 const { bytes, date, stepResource } = await resourceFixture(190000);
 const { store } = createAppStoreContext();
-store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
 await store.getState().openOpenedFile({ name: 'resources.ifc', content: '', bytes, ref: null });
 await settledAfterOpen(store);
 const before = store.getState(), source = before.ifcSource!;

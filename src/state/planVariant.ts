@@ -79,7 +79,7 @@ export function preparePromotion(
     || main.ifcxReferences?.modelSource?.fileName !== state.ifcxReferences?.modelSource?.fileName
     || main.ifcxReferences?.modelSource?.sha256 !== state.ifcxReferences?.modelSource?.sha256
     || main.xerSourceArchive !== state.xerSourceArchive || main.project.id !== state.project.id
-    || ifcFullWriteBlocked(state) || ifcFullWriteBlocked({ ...main, ui: state.ui })) return null;
+    || ifcFullWriteBlocked(state) || ifcFullWriteBlocked(main)) return null;
 
   const keepName = state.project.name === link.generatedName || state.project.name === main.project.name;
   const sameMain = unchangedDocument(state, mainId), sameVariant = unchangedDocument(state, variantId);
@@ -102,7 +102,7 @@ export function preparePromotion(
       if (main.ifcSource) {
         const compatible = await runProjectFileWrite(async () => {
           if (!current(get())) return false;
-          const output = await prepareIfcOutput({ ...promoted, ui: live.ui }, buildWriteIFCInput(promoted, 'merge'),
+          const output = await prepareIfcOutput(promoted, buildWriteIFCInput(promoted, 'merge'),
             undefined, computeForDocument(compute, mainId));
           return !!output.prepared && !writtenForeignChangeCount(output.prepared);
         }, () => false).catch(() => false);

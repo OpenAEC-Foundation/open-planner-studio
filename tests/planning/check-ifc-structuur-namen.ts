@@ -35,9 +35,7 @@ async function check(label: string, run: () => Promise<void>) {
 }
 
 type Opened = Awaited<ReturnType<typeof openInStore>>;
-const FLAGS = [false, true] as const;
-const flagName = (on: boolean) => (on ? 'aan' : 'uit');
-const open = (content: string, foreign: boolean) => openInStore(encode(content), 'plan.ifc', { ifcForeignContent: foreign });
+const open = (content: string) => openInStore(encode(content), 'plan.ifc');
 const saveAs = async (o: Opened) => {
   const source = o.store.getState().ifcSource;
   return decode(source ? (await prepareIfcWrite(cloneDomain(o.snapshot(o.store)), source)).bytes : encode(writeIFC(cloneDomain(o.snapshot(o.store)))));
@@ -105,10 +103,10 @@ const PROBES = [
   ['een per lid deelbare codestructuur', PROBE],
   ['een ondeelbare codestructuur', swap(PROBE, '"customFieldDefs":', '"to\\\\u0065":"\\\\X2\\\\00FC\\\\X0\\\\","customFieldDefs":')],
 ] as const;
-for (const [omschrijving, probe] of PROBES) for (const foreign of FLAGS) {
-  await check(`bevinding 1 van ronde 4: gemengd 0.1-bestand met codetype Phase \\\\ server en ${omschrijving} die onleesbaar is, flag ${flagName(foreign)}: de toewijzing blijft na een andere wijziging, opslaan en heropenen`, async () => {
+for (const [omschrijving, probe] of PROBES) {
+  await check(`bevinding 1 van ronde 4: gemengd 0.1-bestand met codetype Phase \\\\ server en ${omschrijving} die onleesbaar is: de toewijzing blijft na een andere wijziging, opslaan en heropenen`, async () => {
     assert.equal(stepTextCoding(probe), 'gemengd');
-    const opened = await open(probe, foreign);
+    const opened = await open(probe);
     assert.equal(unreadable(opened).length, 1, 'de codestructuur is onleesbaar en wordt gedragen');
     const s = opened.store.getState();
     assert.equal(s.activityCodeTypes[0]?.name, 'Phase \\ server', 'het codetype gelezen zoals de taakeigenschap');
@@ -116,12 +114,10 @@ for (const [omschrijving, probe] of PROBES) for (const foreign of FLAGS) {
     assert.equal(before.filter(task => task.codes.length > 0).length, 2, `twee taken met een code: ${JSON.stringify(before)}`);
     opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
     const saved = await saveAs(opened);
-    for (const flag of FLAGS) {
-      const back = await open(saved, flag);
-      assert.equal(back.store.getState().project.description, 'Nieuwe omschrijving');
-      assert.deepEqual(back.store.getState().activityCodeTypes.map(t => t.name), ['Phase \\ server'], `heropend met de flag ${flagName(flag)}: het codetype`);
-      assert.deepEqual(assignments(back), before, `heropend met de flag ${flagName(flag)}: dezelfde toewijzingen`);
-    }
+    const back = await open(saved);
+    assert.equal(back.store.getState().project.description, 'Nieuwe omschrijving');
+    assert.deepEqual(back.store.getState().activityCodeTypes.map(t => t.name), ['Phase \\ server'], `heropend: het codetype`);
+    assert.deepEqual(assignments(back), before, `heropend: dezelfde toewijzingen`);
   });
 }
 
@@ -164,44 +160,40 @@ for (let tries = 0; stats.samples < SAMPLES; tries++) {
   if (!names.some(name => decodeStepText(name) !== name)) continue;
   stats.samples++;
   stats.differing += names.filter(name => decodeStepText(name) !== name).length;
-  for (const foreign of FLAGS) {
-    const label = `monster ${stats.samples}, flag ${flagName(foreign)}`;
-    try {
-      const opened = await open(content, foreign);
-      if (unreadable(opened).length > 0) stats.unreadable++;
-      const s = opened.store.getState();
-      assert.deepEqual(s.activityCodeTypes.map(type => [type.name, type.values.map(v => v.code)]),
-        activityCodeTypes.map(type => [decodeStepText(type.name), type.values.map(v => decodeStepText(v.code))]), 'de codetypen in de standaardlezing');
-      assert.deepEqual(s.customFieldDefs.map(def => def.name), customFieldDefs.map(def => decodeStepText(def.name)), 'de velden in de standaardlezing');
-      const want = tasks.map(task => ({
-        codes: activityCodeTypes.flatMap((type, t) => (task.activityCodes?.[type.id] === undefined ? [] : [`${t}:${type.values.findIndex(v => v.id === task.activityCodes![type.id])}`])),
-        fields: customFieldDefs.flatMap((def, d) => (task.customFields?.[def.id] === undefined ? [] : [`${d}:${task.customFields[def.id]}`])),
-      }));
-      const byGuid = new Map(s.tasks.map((task, i) => [task.id, assignments(opened)[i]]));
-      const got = tasks.map(task => byGuid.get(task.id));
-      assert.deepEqual(got, want, 'elke toewijzing gelezen');
-      stats.assignments += want.reduce((n, task) => n + task.codes.length + task.fields.length, 0);
-      opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
-      if (stats.samples === 1) {
-        const i = tasks.findIndex(task => !task.childIds.length);
-        for (const value of ['Ruwbouw', 'Afwerking']) {
-          const field = s.addCustomField('Fase', 'text');
-          const type = s.addActivityCodeType('Fase');
-          s.setTaskCustomField(tasks[i].id, field, value);
-          s.setTaskActivityCode(tasks[i].id, type, s.addActivityCodeValue(type, { code: value }));
-          want[i].fields.push(`${opened.store.getState().customFieldDefs.length - 1}:${value}`);
-          want[i].codes.push(`${opened.store.getState().activityCodeTypes.length - 1}:0`);
-        }
+  const label = `monster ${stats.samples}`;
+  try {
+    const opened = await open(content);
+    if (unreadable(opened).length > 0) stats.unreadable++;
+    const s = opened.store.getState();
+    assert.deepEqual(s.activityCodeTypes.map(type => [type.name, type.values.map(v => v.code)]),
+      activityCodeTypes.map(type => [decodeStepText(type.name), type.values.map(v => decodeStepText(v.code))]), 'de codetypen in de standaardlezing');
+    assert.deepEqual(s.customFieldDefs.map(def => def.name), customFieldDefs.map(def => decodeStepText(def.name)), 'de velden in de standaardlezing');
+    const want = tasks.map(task => ({
+      codes: activityCodeTypes.flatMap((type, t) => (task.activityCodes?.[type.id] === undefined ? [] : [`${t}:${type.values.findIndex(v => v.id === task.activityCodes![type.id])}`])),
+      fields: customFieldDefs.flatMap((def, d) => (task.customFields?.[def.id] === undefined ? [] : [`${d}:${task.customFields[def.id]}`])),
+    }));
+    const byGuid = new Map(s.tasks.map((task, i) => [task.id, assignments(opened)[i]]));
+    const got = tasks.map(task => byGuid.get(task.id));
+    assert.deepEqual(got, want, 'elke toewijzing gelezen');
+    stats.assignments += want.reduce((n, task) => n + task.codes.length + task.fields.length, 0);
+    opened.store.getState().setProject({ description: 'Nieuwe omschrijving' });
+    if (stats.samples === 1) {
+      const i = tasks.findIndex(task => !task.childIds.length);
+      for (const value of ['Ruwbouw', 'Afwerking']) {
+        const field = s.addCustomField('Fase', 'text');
+        const type = s.addActivityCodeType('Fase');
+        s.setTaskCustomField(tasks[i].id, field, value);
+        s.setTaskActivityCode(tasks[i].id, type, s.addActivityCodeValue(type, { code: value }));
+        want[i].fields.push(`${opened.store.getState().customFieldDefs.length - 1}:${value}`);
+        want[i].codes.push(`${opened.store.getState().activityCodeTypes.length - 1}:0`);
       }
-      const saved = await saveAs(opened);
-      for (const flag of FLAGS) {
-        const back = await open(saved, flag);
-        const backByGuid = new Map(back.store.getState().tasks.map((task, i) => [task.id, assignments(back)[i]]));
-        assert.deepEqual(tasks.map(task => backByGuid.get(task.id)), want, `heropend met de flag ${flagName(flag)}: elke toewijzing`);
-      }
-    } catch (error) {
-      failures.push(`${label}: ${(error as Error).message.split('\n').slice(0, 12).join('\n')}`);
     }
+    const saved = await saveAs(opened);
+    const back = await open(saved);
+    const backByGuid = new Map(back.store.getState().tasks.map((task, i) => [task.id, assignments(back)[i]]));
+    assert.deepEqual(tasks.map(task => backByGuid.get(task.id)), want, `heropend: elke toewijzing`);
+  } catch (error) {
+    failures.push(`${label}: ${(error as Error).message.split('\n').slice(0, 12).join('\n')}`);
   }
   stats.mixed++;
 }
@@ -209,10 +201,10 @@ console.log(`${stats.samples} gemengde 0.1-monsters, ${stats.differing} namen di
 for (const failure of failures.slice(0, 6)) console.error(`XX ${failure}`);
 if (failures.length > 0) {
   failed++;
-  console.error(`XX ${failures.length} van ${stats.samples * 2} monsters lezen een gedeelde naam verschillend of verliezen een toewijzing`);
+  console.error(`XX ${failures.length} van ${stats.samples} monsters lezen een gedeelde naam verschillend of verliezen een toewijzing`);
 } else {
   passed++;
-  console.log('OK elke naam die structuur en taakeigenschap delen, leest in beide gelijk, met beide flags, ook na opslaan');
+  console.log('OK elke naam die structuur en taakeigenschap delen, leest in beide gelijk, ook na opslaan');
 }
 
 console.log(`\n${passed} geslaagd, ${failed} mislukt`);

@@ -1,5 +1,4 @@
 import { whenIdle, type Idle, type IfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { AppState, AppStore } from './appStoreFactory';
 import { documentContentOf } from './documentSaveState';
@@ -46,17 +45,9 @@ export function giveSaveWorkerDocumentBases(
     idle(giveBase);
   };
   const unsubscribe = store.subscribe((state, previous) => {
-    if (worker.forgetRename) {
-      const { featureFlags } = state.ui;
-      const oldFlags = previous.ui.featureFlags;
-      if (featureFlags !== oldFlags && ifcForeignContentEnabled(oldFlags) && !ifcForeignContentEnabled(featureFlags)) {
-        for (const { id, payload } of state.getOpenDocumentPayloads()) {
-          if (payload.ifcSource?.foreign) worker.forgetRename(id);
-        }
-      } else if (previous.ifcSource?.foreign && state.ifcSource !== previous.ifcSource
-        && state.activeDocumentId === previous.activeDocumentId && ifcForeignContentEnabled(featureFlags)) {
-        worker.forgetRename(state.activeDocumentId, state.ifcSource ?? undefined);
-      }
+    if (worker.forgetRename && previous.ifcSource?.foreign && state.ifcSource !== previous.ifcSource
+      && state.activeDocumentId === previous.activeDocumentId) {
+      worker.forgetRename(state.activeDocumentId, state.ifcSource ?? undefined);
     }
     if (scanned !== null && !sourceScanPending(state, scanned)) {
       scanned = null;
@@ -70,8 +61,7 @@ export function giveSaveWorkerDocumentBases(
         worker.forget(entry.id);
       }
     }
-    if (worker.bindOpeningSource && state.ifcSource?.foreign && state.ifcSource.opened && state.ifcSource !== previous.ifcSource
-      && ifcForeignContentEnabled(state.ui.featureFlags)) {
+    if (worker.bindOpeningSource && state.ifcSource?.foreign && state.ifcSource.opened && state.ifcSource !== previous.ifcSource) {
       void worker.bindOpeningSource(state.activeDocumentId, state.ifcSource);
     }
     if (pristine !== null && (pristine !== state.activeDocumentId || !isActivePristine(state))) {

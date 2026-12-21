@@ -16,10 +16,10 @@ export interface RecoveryIfcSource extends ForeignSourceFingerprint {
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 export function recoveryIfcSourceFields(
-  source: IFCSaveSource, target: FileRef | null, enabled: boolean, pendingSha256?: string,
+  source: IFCSaveSource, target: FileRef | null, pendingSha256?: string,
 ): { ifcSource?: RecoveryIfcSource } {
   const current = source.ifcSource;
-  if (!enabled || !current?.foreign || source.foreignSourceMark?.sourceMissing) return {};
+  if (!current?.foreign || source.foreignSourceMark?.sourceMissing) return {};
   const handle = source.foreignSourceMark?.handle;
   const isSaveTarget = target?.kind === 'handle' && target.handle === handle;
   return { ifcSource: { sha256: current.sha256, byteLength: current.bytes.length, foreign: true,

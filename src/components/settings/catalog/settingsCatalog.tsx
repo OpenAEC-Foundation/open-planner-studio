@@ -16,7 +16,6 @@ import { AI_MODE_AVAILABLE, DOWNLOAD_STATS_AVAILABLE } from '@/utils/buildFlags'
 import { displayDate } from '@/utils/displayDate';
 import { localTodayIso } from '@/utils/dateUtils';
 import { FORMAT_NOTICE_KINDS } from '@/services/formatNoticeKinds';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { applyAutoCalcCPM, applySetting, applyTheme } from '../applySetting';
 import { LANGUAGE_OPTIONS, LanguageSelect } from '../settingControls';
 import {
@@ -210,7 +209,6 @@ const ENTRIES: readonly SettingEntry[] = [
     kind: 'toggle', id: 'foreignChangesQuestion', group: 'notices', labelKey: 'settings.foreignChangesQuestion',
     hintKey: 'settings.foreignChangesQuestionHint', keywordsKey: 'settings.keywords.foreignChangesQuestion',
     binding: bind('foreignChangesQuestion', saveForeignChangesQuestion),
-    requires: { met: s => ifcForeignContentEnabled(s.ui.featureFlags), reasonKey: 'settings.ifcForeignContent', hide: 'always' },
     inputProps: { 'data-ops-setting-foreign-changes-question': '' },
   },
   {

@@ -6,6 +6,7 @@ import { handleMcpMessage } from '@/services/mcp/dispatcher';
 import { fileToolDeps, type McpFileFs } from '@/services/mcp/tools/fileTools';
 import type { McpContext, McpToolResult, McpToolOk } from '@/services/mcp/contracts';
 import { writeIFC } from '@/services/ifc/ifcWriter';
+import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 
 const S = () => useAppStore.getState();
@@ -27,6 +28,7 @@ const fs: McpFileFs = {
     if (v === undefined) throw new Error(`ENOENT: ${p}`);
     return new TextEncoder().encode(v);
   },
+  scanTarget: async (p) => (files.has(p) ? await scanForeignTargetBytes(new TextEncoder().encode(files.get(p)!)) : null),
 };
 fileToolDeps.getFs = async () => fs;
 

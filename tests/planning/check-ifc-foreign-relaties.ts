@@ -52,7 +52,6 @@ const bytes = encode.encode(native.replace(/ENDSEC;\nEND-ISO/, relation + 'ENDSE
 for (const scenario of ['toevoegen', 'verwijderen', 'type', 'dagvertraging', 'minuten', 'percentage'] as const) {
   reseed(804);
   const { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await store.getState().openOpenedFile({ name: 'relaties.ifc', content: '', bytes, ref: null });
   await settledAfterOpen(store);
   const before = store.getState(), source = before.ifcSource!;
@@ -142,11 +141,10 @@ let serialized = 0;
 const unregister = registerRecoveryFlush(async () => {
   const state = app.getState();
   await runRecoveryTick(tracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-    recoverySourceDocument(id, payload, true)), async source => { serialized++; return serializeRecoverySnapshot(source); });
+    recoverySourceDocument(id, payload)), async source => { serialized++; return serializeRecoverySnapshot(source); });
 });
 try {
   writeFileSync(filepath, bytes);
-  app.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   await app.getState().openOpenedFile({ name: 'relaties.ifc', content: '', bytes: bytes, ref: { kind: 'path', path: filepath } });
   await settledAfterOpen(app);
   const start = app.getState(), document = start.activeDocumentId;
@@ -167,8 +165,8 @@ try {
       assert.ok(doc.ifc.includes('OPS_RecoveryForeignSource') && !doc.ifc.includes('Vreemde koppeling'));
       writeFileSync(filepath, bytes.subarray(0, 511));
       try {
-        const restored = await readRecoveryDocument(doc, saved.archives, true);
-        const oracle = await readRecoveryDocument({ ...doc, ifc: snapshot }, saved.archives, true);
+        const restored = await readRecoveryDocument(doc, saved.archives);
+        const oracle = await readRecoveryDocument({ ...doc, ifc: snapshot }, saved.archives);
         assert.deepEqual(restored.sequences, oracle.sequences);
         assert.deepEqual(restored.ifcGlobalIds, oracle.ifcGlobalIds);
         assert.equal(restored.filePath, null);
@@ -267,14 +265,13 @@ try {
   const unregisterBrowser = registerRecoveryFlush(async () => {
     const state = store.getState();
     await runRecoveryTick(browserTracker, state.activeDocumentId, state.getOpenDocumentPayloads().map(({ id, payload }) =>
-      recoverySourceDocument(id, payload, true)), async source => serializeRecoverySnapshot(source));
+      recoverySourceDocument(id, payload)), async source => serializeRecoverySnapshot(source));
   });
   const unhandled: unknown[] = [];
   const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
   process.on('unhandledRejection', onUnhandled);
   const turns = async () => { for (let i = 0; i < 15; i++) await new Promise(resolve => setImmediate(resolve)); };
   try {
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await store.getState().openOpenedFile({ name: handle.name, content: '', bytes: file,
       ref: { kind: 'handle', handle: handle as unknown as FileSystemFileHandle } });
     await settledAfterOpen(store);

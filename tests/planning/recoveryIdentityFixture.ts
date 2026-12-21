@@ -43,10 +43,9 @@ export function desktop(appDataDir?: string) {
   return { ...ipc, choose: (p: string) => { target = p; } };
 }
 
-export async function freshStore(enabled = true): Promise<Store> {
-  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: enabled }; });
-  return store;
+export async function freshStore(): Promise<Store> {
+  const { createAppStoreContext } = await loadStore();
+  return createAppStoreContext().store;
 }
 
 export async function openAt(data: Uint8Array, path: string | null): Promise<Store> {
@@ -64,45 +63,45 @@ export async function saveAs(store: Store, target: string): Promise<Uint8Array> 
   return new Uint8Array(readFileSync(target));
 }
 
-export function mainSnapshot(payload: IFCSaveSource, enabled = true): string {
-  const mainSource = enabled && payload.ifcSource && !payload.ifcSource.foreign && payload.foreignSourceMark?.sourceMissing === undefined
+export function mainSnapshot(payload: IFCSaveSource): string {
+  const mainSource = payload.ifcSource && !payload.ifcSource.foreign && payload.foreignSourceMark?.sourceMissing === undefined
     ? { ...payload, foreignSourceMark: null } : payload;
   const mark = mainSource.foreignSourceMark;
   return writeIFC({ ...buildWriteIFCInput(mainSource, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference',
     ...(mark ? { recoveryForeignSource: { sha256: mark.sha256, byteLength: mark.byteLength } } : {}) });
 }
 
-export function pinMain(loaded: Loaded, store: Store, label: string, enabled = true) {
+export function pinMain(loaded: Loaded, store: Store, label: string) {
   let pinned = 0;
   for (const { id, payload } of store.getState().getOpenDocumentPayloads()) {
     const doc = loaded.docs.find(d => d.id === id);
     if (!doc) continue;
-    assert.equal(doc.ifc, mainSnapshot(payload, enabled), `${label}: de snapshot is precies die van main`);
+    assert.equal(doc.ifc, mainSnapshot(payload), `${label}: de snapshot is precies die van main`);
     pinned++;
   }
   assert(pinned > 0, `${label}: er is een snapshot vergeleken`);
 }
 
-export function recoveryDocuments(store: Store, enabled: boolean, onDesktop: boolean) {
+export function recoveryDocuments(store: Store, onDesktop: boolean) {
   const capture = onDesktop ? desktop() : null;
-  try { return store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, enabled)); }
+  try { return store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)); }
   finally { capture?.dispose(); }
 }
 
-export async function tick(store: Store, label: string, enabled = true, onDesktop = true, serialize?: Serialize) {
-  const docs = recoveryDocuments(store, enabled, onDesktop);
+export async function tick(store: Store, label: string, onDesktop = true, serialize?: Serialize) {
+  const docs = recoveryDocuments(store, onDesktop);
   await runRecoveryTick(new RecoveryDeltaTracker(), store.getState().activeDocumentId, docs, serialize, undefined, () => {});
   const loaded = await loadRecovery();
-  pinMain(loaded, store, label, enabled);
+  pinMain(loaded, store, label);
   return loaded;
 }
 
-export async function restore(loaded: Loaded, enabled = true, appDataDir?: string | null): Promise<Store> {
+export async function restore(loaded: Loaded, appDataDir?: string | null): Promise<Store> {
   const store = await freshStore();
   const ipc = appDataDir === null ? null : desktop(appDataDir);
   try {
     const inputs = [];
-    for (const doc of loaded.docs) inputs.push(await readRecoveryDocument(doc, loaded.archives, enabled));
+    for (const doc of loaded.docs) inputs.push(await readRecoveryDocument(doc, loaded.archives));
     assert.equal(store.getState().restoreDocuments(inputs, loaded.activeDocumentId).skippedIds.length, 0);
   } finally { ipc?.dispose(); }
   return store;

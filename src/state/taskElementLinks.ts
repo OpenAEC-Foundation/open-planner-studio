@@ -1,11 +1,9 @@
 import type { ElementLink } from '@/services/ifc/foreign/elementLinkTypes';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
-import { ifcForeignContentEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
 import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
 
 interface ElementLinkState {
-  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
   readonly ifcSource: IfcSource | null;
   readonly ifcxReferences?: IfcxModelReferences | null;
 }
@@ -19,7 +17,6 @@ export function taskElementLinks(state: ElementLinkState, taskId: string): reado
   if (state.ifcxReferences) {
     return (ifcxModelSession(state.ifcxReferences)?.checkedLinks ?? state.ifcxReferences.elementLinks)?.get(taskId);
   }
-  if (!ifcForeignContentEnabled(state.ui.featureFlags)) return undefined;
   return state.ifcSource?.elementLinks.get(taskId) ?? state.ifcSource?.detached?.objects.get(`task:${taskId}`)?.links;
 }
 

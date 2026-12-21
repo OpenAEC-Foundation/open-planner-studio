@@ -27,7 +27,7 @@ const tasks: Task[] = [
 const xml = writeP6XMLWithReport(project, calendar, tasks, [], [], []).xml;
 assert.equal((xml.match(/<WBS>/g) ?? []).length, 2, 'de export schrijft beide WBS-elementen');
 
-const { store } = await openInStore(new TextEncoder().encode(xml), 'lege-wbs.xml', {});
+const { store } = await openInStore(new TextEncoder().encode(xml), 'lege-wbs.xml');
 store.getState().runCPM();
 const s = store.getState();
 const ctx: ReportContext = {
@@ -61,7 +61,7 @@ store.getState().runCPM();
 const w = store.getState();
 const onlyWbs = writeP6XMLWithReport(w.project, w.calendar, [...w.tasks], [...w.sequences], [...w.resources], [...w.assignments]).xml;
 assert.equal((onlyWbs.match(/<Activity>/g) ?? []).length, 0, 'na het wissen van de laatste activiteit schrijft de export alleen WBS');
-const { store: reopened } = await openInStore(new TextEncoder().encode(onlyWbs), 'alleen-wbs.xml', {});
+const { store: reopened } = await openInStore(new TextEncoder().encode(onlyWbs), 'alleen-wbs.xml');
 assert.deepEqual(
   reopened.getState().tasks.map(task => [task.name, task.isSummary === true]).sort(),
   [['Reserve', true], ['Ruwbouw', true]],
