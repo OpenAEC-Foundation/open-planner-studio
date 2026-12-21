@@ -17,7 +17,11 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
    - `RELEASE-KLAAR`: done, report.
    - `RELEASE-TAAK vertalen`: translate (below) in the worktree it names, commit, start again.
    - `RELEASE-TAAK browserreparatie`: repair (below), start again.
-   - `RELEASE-STOP <code>`: stop and report it word for word.
+   - `RELEASE-STOP review-nee`: fix in the release texts what a real user would run into, push,
+     answer the reviewer with `/decided`, start again.
+   - Another `RELEASE-STOP <code>`: report it word for word. When the cause is a fault you can fix
+     (in the script, a test, CI), fix it at the root in a PR, follow that to the merge, start again.
+     Leave the rest to Ethan.
 3. Starting again resumes where it stopped. Never start a second run next to a running one.
 
 ## Translate

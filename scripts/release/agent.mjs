@@ -30,6 +30,8 @@ ${opvolger}
 Bron is de volledige commitlijst sinds ${prev} (hieronder). Lees bij twijfel de commit zelf met \`git show <sha>\`. Verzin niets wat niet in de commits staat.
 Bij hervatten kan v${versie} al teksten hebben. Toets ze opnieuw aan alle wijzigingen tot en met ${base}. Werk de bestaande bestanden, sectie en het versieblok op hun plek bij. Behoud wat klopt en maak geen dubbele versie. Beschrijf wat een planner aan de wijziging merkt.
 
+Een tekst belooft nooit meer dan de code doet. Lees bij elke bewering de diff en neem de grenzen mee die daar staan: voor welke taken, talen, clients of platforms het geldt, onder welke voorwaarde, achter welke instelling (met de naam zoals de gebruiker hem ziet) en wat nog niet werkt. Weet je een grens niet zeker, schrijf dan smaller.
+
 Schrijf:
 1. docs/release-notes/v${versie}.md: 3 tot 6 korte bullets in het Engels, weinig opmaak, alleen de inhoud (scripts/release-notes.mjs voegt de kop en Downloads toe). Kijk naar de vorige bestanden in docs/release-notes/ voor de vorm.
 2. Bovenaan docs/CHANGELOG.md (onder de titel, boven de vorige versie) een uitgebreide Engelse sectie met precies de kop \`## v${versie} — <datum van vandaag, JJJJ-MM-DD>\` en waar passend Added / Changed / Fixed / Documentation. Geen commitdump en geen Unreleased-kop.
