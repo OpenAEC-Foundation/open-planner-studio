@@ -784,8 +784,9 @@ function pushEnPr(ctx, { pad, branch, versie, klaar }) {
   if (!pr) {
     ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
       ...(klaar ? [] : ['--draft']), '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
-    pr = releasePr(ctx, `v${versie}`, 'open')[0];
-    if (!pr) throw new ReleaseStop('onverwacht', `de PR "Release v${versie}" is na het maken niet te vinden`);
+    pr = wachtOfNull(ctx, `de nieuwe PR "Release v${versie}" in de zoekindex`,
+      () => releasePr(ctx, `v${versie}`, 'open')[0], { intervalMs: 30_000, maxMs: 10 * MINUUT });
+    if (!pr) throw new ReleaseStop('onverwacht', `de PR "Release v${versie}" is 10 minuten na het maken niet te vinden`);
   }
   if (klaar && pr.isDraft) ctx.act(`PR #${pr.number} klaar voor review`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo]));
   return { nummer: pr.number };
