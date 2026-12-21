@@ -21,7 +21,7 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
      answer the reviewer with `/decided`, start again.
    - Another `RELEASE-STOP <code>`: report it word for word. When the cause is a fault you can fix
      (in the script, a test, CI), fix it at the root in a PR, follow that to the merge, start again.
-     Leave the rest to Ethan.
+     The same stop again means the fix does not reach this run: report it. Leave the rest to Ethan.
 3. Starting again resumes where it stopped. Never start a second run next to a running one.
 
 ## Translate
