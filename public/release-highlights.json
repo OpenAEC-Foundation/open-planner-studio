@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-21T01:37:20.422Z",
+  "generated": "2026-12-21T02:08:34.771Z",
   "releases": [
     {
       "version": "2026.52.0",
       "tag": "v2026.52.0",
       "stats": {
         "daysSincePrevious": 6,
-        "commitsSincePrevious": 325,
-        "addedCodeLines": 14996
+        "commitsSincePrevious": 330,
+        "addedCodeLines": 15007
       },
       "highlights": {
         "nl": {
