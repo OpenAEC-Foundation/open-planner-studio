@@ -59,7 +59,7 @@ const code = (version: string, failOnLoad = false) => `
   const log = globalThis.__updLog;
   module.exports = {
     onLoad(api) {
-      ${failOnLoad ? `throw new Error('kapot in ${version}');` : ''}
+      ${failOnLoad ? `api.settings.set('keuze', { versie: '${version}' }); throw new Error('kapot in ${version}');` : ''}
       log.push('load ${version}:' + api.settings.get('keuze', 'geen'));
     },
     onUnload() { log.push('unload ${version}'); },
@@ -165,7 +165,7 @@ localStorage.setItem(`ops-ext:${ID}:keuze`, JSON.stringify('blauw'));
   eq('A6 nieuwe versie start niet', await update('1.1.0', {}, true), 'failed');
   eq('A6 oude versie teruggezet en weer actief', [stored(), live()],
     [{ version: '1.0.0', enabled: true }, { status: 'enabled', version: '1.0.0', active: true }]);
-  eq('A6 volgorde', log, ['unload 1.0.0', 'load 1.0.0:blauw']);
+  eq('A6 volgorde, de oude versie krijgt zijn eigen instellingen terug', log, ['unload 1.0.0', 'load 1.0.0:blauw']);
 }
 {
   await reset(true);
