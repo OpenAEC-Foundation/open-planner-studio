@@ -20,6 +20,7 @@ import type { ExtensionApi, ExtensionPermission } from '@/extensions/types';
 import {
   createExtensionApi,
   type ExtensionHostBinding,
+  type ExtensionSettingsStore,
 } from '@/extensions/extensionApi';
 import type { AppStoreContext } from '@/state/appStore';
 import { EXTENSION_API_VERSION, checkApiCompatibility } from '@/extensions/apiVersion';
@@ -1030,13 +1031,14 @@ async function main(): Promise<void> {
       assets: Record<string, Uint8Array> | undefined,
       document: AppStoreContext,
       host: ExtensionHostBinding,
+      settingsStore?: ExtensionSettingsStore,
     ];
     const exacteParameters: IsExact<
       Parameters<typeof createExtensionApi>,
       ExpectedCreateExtensionApiParameters
     > = true;
     const exactResultaat: IsExact<ReturnType<typeof createExtensionApi>, ExtensionApi> = true;
-    eq('37 createExtensionApi heeft exact vijf contextvaste parameters', exacteParameters, true);
+    eq('37 createExtensionApi heeft exact vijf contextvaste parameters en een optionele instellingenopslag', exacteParameters, true);
     eq('37a createExtensionApi retourneert exact ExtensionApi', exactResultaat, true);
     eq('37b createExtensionApi heeft runtime-arity vijf', createExtensionApi.length, 5);
 
