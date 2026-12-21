@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "open-planner-studio",
-  "generated": "2026-12-21T02:08:34.771Z",
+  "generated": "2026-12-21T06:21:14.646Z",
   "releases": [
     {
       "version": "2026.52.0",
@@ -30,7 +30,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6-activiteiten volgen de logica",
-              "description": "Niet-gestarte activiteiten starten vanuit hun voorgangers; met één optie houd je de geplande start.",
+              "description": "Niet-gestarte ASAP-activiteiten starten vanuit hun voorgangers; met één optie houd je de geplande start.",
               "icon": "relations"
             },
             {
@@ -65,7 +65,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6 activities follow the logic",
-              "description": "Unstarted activities start from their predecessors; one option keeps the planned start.",
+              "description": "Unstarted ASAP activities start from their predecessors; one option keeps the planned start.",
               "icon": "relations"
             },
             {
@@ -100,7 +100,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Les activités P6 suivent la logique",
-              "description": "Les activités non commencées partent de leurs prédécesseurs ; une option conserve le début planifié.",
+              "description": "Les activités ASAP non commencées partent de leurs prédécesseurs ; une option conserve le début planifié.",
               "icon": "relations"
             },
             {
@@ -135,7 +135,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6-Vorgänge folgen der Logik",
-              "description": "Nicht begonnene Vorgänge starten nach ihren Vorgängern; eine Option behält den geplanten Anfang.",
+              "description": "Nicht begonnene ASAP-Vorgänge starten nach ihren Vorgängern; eine Option behält den geplanten Anfang.",
               "icon": "relations"
             },
             {
@@ -170,7 +170,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Las actividades P6 siguen la lógica",
-              "description": "Las actividades sin iniciar parten de sus predecesoras; una opción conserva el inicio planificado.",
+              "description": "Las actividades ASAP sin iniciar parten de sus predecesoras; una opción conserva el inicio planificado.",
               "icon": "relations"
             },
             {
@@ -205,7 +205,7 @@
             {
               "category": "Primavera P6",
               "title": "P6 作业遵循逻辑关系",
-              "description": "未开始的作业从紧前作业开始；一个选项可保留计划开始日期。",
+              "description": "未开始的 ASAP 作业从紧前作业开始；一个选项可保留计划开始日期。",
               "icon": "relations"
             },
             {
@@ -240,7 +240,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Le attività P6 seguono la logica",
-              "description": "Le attività non iniziate partono dai predecessori; un’opzione mantiene l’inizio pianificato.",
+              "description": "Le attività ASAP non iniziate partono dai predecessori; un’opzione mantiene l’inizio pianificato.",
               "icon": "relations"
             },
             {
@@ -275,7 +275,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "As atividades P6 seguem a lógica",
-              "description": "As atividades por iniciar partem das predecessoras; uma opção mantém o início planeado.",
+              "description": "As atividades ASAP por iniciar partem das predecessoras; uma opção mantém o início planeado.",
               "icon": "relations"
             },
             {
@@ -310,7 +310,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Działania P6 zgodne z logiką",
-              "description": "Nierozpoczęte działania startują od poprzedników; jedna opcja zachowuje planowany start.",
+              "description": "Nierozpoczęte działania ASAP startują od poprzedników; jedna opcja zachowuje planowany start.",
               "icon": "relations"
             },
             {
@@ -345,7 +345,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6 etkinlikleri mantığı izler",
-              "description": "Başlamamış etkinlikler öncüllerinden başlar; bir seçenek planlanan başlangıcı korur.",
+              "description": "Başlamamış ASAP etkinlikleri öncüllerinden başlar; bir seçenek planlanan başlangıcı korur.",
               "icon": "relations"
             },
             {
@@ -380,7 +380,7 @@
             {
               "category": "Primavera P6",
               "title": "أنشطة P6 تتبع المنطق",
-              "description": "تبدأ الأنشطة غير المبدوءة من أنشطتها السابقة، وخيار واحد يحتفظ بالبدء المخطط.",
+              "description": "تبدأ الأنشطة ASAP غير المبدوءة من أنشطتها السابقة، وخيار واحد يحتفظ بالبدء المخطط.",
               "icon": "relations"
             },
             {
@@ -415,7 +415,7 @@
             {
               "category": "Primavera P6",
               "title": "P6 アクティビティはロジックに従う",
-              "description": "未着手のアクティビティは先行タスクから開始し、オプションで計画開始日を保持できます。",
+              "description": "未着手のASAPアクティビティは先行タスクから開始し、オプションで計画開始日を保持できます。",
               "icon": "relations"
             },
             {
@@ -450,7 +450,7 @@
             {
               "category": "Primavera P6",
               "title": "P6 액티비티가 논리를 따름",
-              "description": "시작하지 않은 액티비티는 선행 작업에 따라 시작하며, 옵션으로 계획 시작일을 유지할 수 있습니다.",
+              "description": "시작하지 않은 ASAP 액티비티는 선행 작업에 따라 시작하며, 옵션으로 계획 시작일을 유지할 수 있습니다.",
               "icon": "relations"
             },
             {
@@ -485,7 +485,7 @@
             {
               "category": "Primavera P6",
               "title": "فعالیت‌های P6 از منطق پیروی می‌کنند",
-              "description": "فعالیت‌های آغازنشده از پیش‌نیازهایشان شروع می‌شوند؛ یک گزینه شروع برنامه‌ریزی‌شده را نگه می‌دارد.",
+              "description": "فعالیت‌های ASAP آغازنشده از پیش‌نیازهایشان شروع می‌شوند؛ یک گزینه شروع برنامه‌ریزی‌شده را نگه می‌دارد.",
               "icon": "relations"
             },
             {
@@ -520,7 +520,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Работы P6 следуют логике",
-              "description": "Неначатые работы стартуют от предшественников; одна опция сохраняет плановое начало.",
+              "description": "Неначатые ASAP-работы стартуют от предшественников; одна опция сохраняет плановое начало.",
               "icon": "relations"
             },
             {
@@ -555,7 +555,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Роботи P6 слідують логіці",
-              "description": "Нерозпочаті роботи стартують від попередників; одна опція зберігає запланований початок.",
+              "description": "Нерозпочаті ASAP-роботи стартують від попередників; одна опція зберігає запланований початок.",
               "icon": "relations"
             },
             {
@@ -590,7 +590,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Činnosti P6 sledují logiku",
-              "description": "Nezahájené činnosti začínají podle předchůdců; jedna volba zachová plánovaný začátek.",
+              "description": "Nezahájené činnosti ASAP začínají podle předchůdců; jedna volba zachová plánovaný začátek.",
               "icon": "relations"
             },
             {
@@ -625,7 +625,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Činnosti P6 sledujú logiku",
-              "description": "Nezačaté činnosti začínajú podľa predchodcov; jedna voľba zachová plánovaný začiatok.",
+              "description": "Nezačaté činnosti ASAP začínajú podľa predchodcov; jedna voľba zachová plánovaný začiatok.",
               "icon": "relations"
             },
             {
@@ -660,7 +660,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6 активности прате логику",
-              "description": "Активности које нису започете крећу од претходника; једна опција задржава планирани почетак.",
+              "description": "Активности ASAP које нису започете крећу од претходника; једна опција задржава планирани почетак.",
               "icon": "relations"
             },
             {
@@ -695,7 +695,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6 aktivnosti prate logiku",
-              "description": "Nezapočete aktivnosti kreću od prethodnika; jedna opcija zadržava planirani početak.",
+              "description": "Nezapočete ASAP aktivnosti kreću od prethodnika; jedna opcija zadržava planirani početak.",
               "icon": "relations"
             },
             {
@@ -730,7 +730,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Дейностите в P6 следват логиката",
-              "description": "Незапочнатите дейности стартират от предшествениците си; една опция запазва планираното начало.",
+              "description": "Незапочнатите ASAP дейности стартират от предшествениците си; една опция запазва планираното начало.",
               "icon": "relations"
             },
             {
@@ -765,7 +765,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "A P6-tevékenységek a logikát követik",
-              "description": "A meg nem kezdett tevékenységek az elődeiktől indulnak; egy beállítás megtartja a tervezett kezdést.",
+              "description": "A meg nem kezdett ASAP-tevékenységek az elődeiktől indulnak; egy beállítás megtartja a tervezett kezdést.",
               "icon": "relations"
             },
             {
@@ -800,7 +800,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "Activitățile P6 urmează logica",
-              "description": "Activitățile neîncepute pornesc de la predecesori; o opțiune păstrează începutul planificat.",
+              "description": "Activitățile ASAP neîncepute pornesc de la predecesori; o opțiune păstrează începutul planificat.",
               "icon": "relations"
             },
             {
@@ -835,7 +835,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6-aktiviteter följer logiken",
-              "description": "Ej påbörjade aktiviteter startar från sina föregångare; ett alternativ behåller den planerade starten.",
+              "description": "Ej påbörjade ASAP-aktiviteter startar från sina föregångare; ett alternativ behåller den planerade starten.",
               "icon": "relations"
             },
             {
@@ -870,7 +870,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6-aktiviteter følger logikken",
-              "description": "Aktiviteter som ikke er startet, starter fra forgjengerne; ett valg beholder planlagt start.",
+              "description": "ASAP-aktiviteter som ikke er startet, starter fra forgjengerne; ett valg beholder planlagt start.",
               "icon": "relations"
             },
             {
@@ -905,7 +905,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6-aktiviteter følger logikken",
-              "description": "Ikke-startede aktiviteter starter fra deres forgængere; én indstilling bevarer den planlagte start.",
+              "description": "Ikke-startede ASAP-aktiviteter starter fra deres forgængere; én indstilling bevarer den planlagte start.",
               "icon": "relations"
             },
             {
@@ -940,7 +940,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "P6-toiminnot seuraavat logiikkaa",
-              "description": "Aloittamattomat toiminnot alkavat edeltäjiensä mukaan; yksi asetus säilyttää suunnitellun alun.",
+              "description": "Aloittamattomat ASAP-toiminnot alkavat edeltäjiensä mukaan; yksi asetus säilyttää suunnitellun alun.",
               "icon": "relations"
             },
             {
@@ -975,7 +975,7 @@
             {
               "category": "Primavera P6",
               "title": "ກິດຈະກຳ P6 ເຮັດຕາມລຳດັບວຽກ",
-              "description": "ກິດຈະກຳທີ່ຍັງບໍ່ເລີ່ມ ຈະເລີ່ມຕາມວຽກກ່ອນໜ້າ; ມີຕົວເລືອກໜຶ່ງເພື່ອຮັກສາວັນເລີ່ມຕາມແຜນ.",
+              "description": "ກິດຈະກຳ ASAP ທີ່ຍັງບໍ່ເລີ່ມ ຈະເລີ່ມຕາມວຽກກ່ອນໜ້າ; ມີຕົວເລືອກໜຶ່ງເພື່ອຮັກສາວັນເລີ່ມຕາມແຜນ.",
               "icon": "relations"
             },
             {
@@ -1010,7 +1010,7 @@
             {
               "category": "PRIMAVERA P6",
               "title": "As atividades do P6 seguem a lógica",
-              "description": "Atividades não iniciadas partem das predecessoras; uma opção mantém o início planejado.",
+              "description": "Atividades ASAP não iniciadas partem das predecessoras; uma opção mantém o início planejado.",
               "icon": "relations"
             },
             {

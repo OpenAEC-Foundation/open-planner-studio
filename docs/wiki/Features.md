@@ -24,7 +24,8 @@ bridge and automatic updates.
 - **Calculation profiles** — one scheduling engine, three schools: Primavera P6, Microsoft Project and
   Open Planner Studio. A profile is a named set of conventions (per project, switchable, with custom
   profiles as templates); the file's own calculation options stay per project. Under Primavera P6,
-  unstarted activities follow their logic unless you choose to keep the planned start from the file.
+  unstarted *As Soon As Possible* activities follow their logic unless you choose to keep the planned
+  start from the file.
 - **Dates as recorded** — when the app's own calculation differs from what a P6 or Microsoft Project file
   recorded, you can show the recorded dates instead and compare.
 - **Working back from an end date** — start a new project from its delivery date only, let the app propose a start date by calculating backwards, or check an existing schedule against its end date and see which task drives the finish. See [New project and Project settings](docs://ref-projectinfo).
