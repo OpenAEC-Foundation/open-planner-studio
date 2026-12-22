@@ -4,7 +4,6 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assignShards } from './browser-shards.mjs';
 
 const BASE_ZONE = '-';
 const SEP = '\x1f';
@@ -101,13 +100,19 @@ export function runSeconds(run, durations, zoneCount) {
 
 export function runsOfShard(plan, k, n, durations) {
   const runs = allRuns(plan);
-  const weights = {};
-  for (const run of runs) {
-    const seconds = runSeconds(run, durations, plan.zones.length);
-    if (seconds !== undefined) weights[runKey(run)] = seconds;
+  const measured = new Map(runs.map(run => [run, runSeconds(run, durations, plan.zones.length)]));
+  const known = [...measured.values()].filter(seconds => seconds > 0).sort((a, b) => a - b);
+  const median = known.length > 0 ? known[Math.floor(known.length / 2)] : 1;
+  const estimate = (run) => (measured.get(run) > 0 ? measured.get(run) : median);
+  const byKey = (a, b) => (runKey(a) < runKey(b) ? -1 : runKey(a) > runKey(b) ? 1 : 0);
+  const load = Array(n).fill(0);
+  const shardOf = new Map();
+  for (const run of [...runs].sort((a, b) => estimate(b) - estimate(a) || byKey(a, b))) {
+    const lightest = load.indexOf(Math.min(...load));
+    shardOf.set(run, lightest);
+    load[lightest] += estimate(run);
   }
-  const keys = new Set(assignShards(runs.map(runKey), weights, n)[k - 1].files);
-  return runs.filter(run => keys.has(runKey(run)));
+  return runs.filter(run => shardOf.get(run) === k - 1);
 }
 
 export function longestFirst(runs, durations, zoneCount) {

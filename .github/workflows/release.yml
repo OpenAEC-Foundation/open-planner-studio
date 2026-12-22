@@ -30,8 +30,7 @@ jobs:
   # Release-gate. Hij test niets dubbel (besluit eigenaar, 2026-10-31): de poorten draaien in ci.yml,
   # en deze job kijkt of die groen zijn, met `scripts/release-ci-check.mjs`. Zonder deze controle
   # wordt een tag die bovenop een commit met een rode suite staat gewoon gebouwd, gesigneerd,
-  # gepubliceerd en via de auto-updater naar alle bestaande installaties gepusht. Wat na de
-  # browserrun van vrijdagavond op main komt, krijgt geen browsertest; de eigenaar aanvaardt dat.
+  # gepubliceerd en via de auto-updater naar alle bestaande installaties gepusht.
   # De vertalingen en de controles op de tag draaien alleen hier en blijven dus staan. De
   # versievergelijking hieronder vangt bovendien een vergeten `npm run bump`:
   # als tag en package.json/tauri.conf.json niet synchroon lopen, vergelijkt de

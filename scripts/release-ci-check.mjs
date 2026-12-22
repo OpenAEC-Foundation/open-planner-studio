@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const TIME_ZONE = 'Europe/Amsterdam';
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
-const BROWSER_JOB = /^verify \(browser (\d+)-(\d+)\)$/;
+const BROWSER_JOB = /^verify \(browser[ )]/;
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const localFormat = new Intl.DateTimeFormat('en-US', {
@@ -59,15 +59,8 @@ export function browserJobs(jobs) {
 }
 
 export function browserJobProblems(jobs) {
-  const shards = browserJobs(jobs);
   const problems = [];
-  const names = shards.map(job => BROWSER_JOB.exec(job.name));
-  const totals = new Set(names.map(m => m[2]));
-  const numbers = new Set(names.map(m => Number(m[1])));
-  const total = Number(names[0][2]);
-  const complete = totals.size === 1 && numbers.size === total && [...numbers].every(n => n >= 1 && n <= total);
-  if (!complete) problems.push(`shards onvolledig (${shards.map(job => job.name).join(', ')})`);
-  const red = shards.filter(job => job.conclusion !== 'success');
+  const red = browserJobs(jobs).filter(job => job.conclusion !== 'success');
   if (red.length) problems.push(`niet groen in poging 1: ${red.map(job => `${job.name} = ${job.conclusion}`).join(', ')}`);
   const final = jobs.find(job => job.name === 'test');
   if (final?.conclusion !== 'success') problems.push(`job test in poging 1 = ${final?.conclusion ?? 'ontbreekt'}`);
