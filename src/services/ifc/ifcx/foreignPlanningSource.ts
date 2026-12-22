@@ -2,14 +2,17 @@ import { isRecord } from '@/utils/guards';
 import { checkValue, hasKey, NON_EMPTY_TEXT, type IfcxValue } from './fieldTable';
 import { IfcxReadError, type IfcxErrorPlace } from './ifcxErrors';
 import { decodeIfcx, parseIfcx } from './ifcxInput';
-import { isModelPath } from './modelReferences';
+import { isModelPath, WORK_REFERENCES_VALUE, WORK_VALUE, type IfcxWork, type IfcxWorkReference } from './modelReferences';
+import { otherImports, schemaVersionsOf } from './schemaImport';
 import { OWN_ATTRIBUTE_VALUES } from './nodes';
 import { ATTRIBUTE, OPS_NAMESPACE, PLANNING_NAMESPACE } from './profile';
+import { foreignPathGlobalId, isCompleteTaskContribution, repairDuplicateTaskPaths } from './pathUuid';
 
 export interface ForeignPlanningLoss {
   attributes: { attribute: string; count: number }[];
   fields: { attribute: string; field: string; count: number }[];
   workplans: string[];
+  schedules: string[];
   linkRelations: { relation: string; count: number }[];
 }
 
@@ -21,6 +24,7 @@ export interface SourceNode {
   attributes: Map<string, Record<string, unknown>>;
   label?: string;
   links: string[];
+  workReferences?: readonly IfcxWorkReference[];
 }
 
 export function invalidField(place: IfcxErrorPlace, detail: string): never {
@@ -69,26 +73,60 @@ function taskLinks(raw: unknown, path: string, other: Map<string, number>): stri
   return targets;
 }
 
-export function readPlanningSource(input: string | Uint8Array) {
-  const { header, data } = parseIfcx(typeof input === 'string' ? input : decodeIfcx(input));
+function planningAttributesByPath(data: readonly unknown[], detectRepair = true): Map<string, Map<string, unknown>> | undefined {
   const byPath = new Map<string, Map<string, unknown>>();
   for (const entry of data) {
     if (!isRecord(entry) || typeof entry.path !== 'string' || !entry.path) invalidField({ field: 'path' }, 'Een entry heeft geen pad');
-    const attrs = byPath.get(entry.path) ?? new Map<string, unknown>();
+    const previous = byPath.get(entry.path);
+    const attrs = previous ?? new Map<string, unknown>();
     byPath.set(entry.path, attrs);
     if (entry.attributes === undefined) continue;
     if (!isRecord(entry.attributes)) invalidField({ path: entry.path, field: 'attributes' }, 'Verwacht attributen op dit pad');
+    if (previous && detectRepair && isCompleteTaskContribution(entry.path, entry.attributes)) return;
     for (const [name, value] of Object.entries(entry.attributes)) {
-      if (name.startsWith(PLANNING_NAMESPACE) || specs.has(name) || name === LINKS || name === LABEL) attrs.set(name, value);
+      if (name.startsWith(PLANNING_NAMESPACE) || specs.has(name) || name === LINKS || name === LABEL
+        || name === ATTRIBUTE.work || name === ATTRIBUTE.workReference) attrs.set(name, value);
     }
+  }
+  return byPath;
+}
+
+export function readPlanningSource(input: string | Uint8Array) {
+  const document = parseIfcx(typeof input === 'string' ? input : decodeIfcx(input));
+  const { header, data } = document;
+  let repaired: ReturnType<typeof repairDuplicateTaskPaths>;
+  let byPath = planningAttributesByPath(data);
+  if (!byPath) {
+    repaired = repairDuplicateTaskPaths(data, foreignPathGlobalId);
+    byPath = planningAttributesByPath(repaired?.data ?? data, false)!;
   }
 
   const nodes: SourceNode[] = [];
   const unknownAttributes = new Map<string, number>();
   const unknownFields = new Map<string, Map<string, number>>();
   const otherLinks = new Map<string, number>();
+  const addFields = (attribute: string, fields: ReadonlySet<string>) => {
+    if (!fields.size) return;
+    const counts = unknownFields.get(attribute) ?? new Map<string, number>();
+    for (const field of fields) addCount(counts, field);
+    unknownFields.set(attribute, counts);
+  };
+  const workPart = (spec: IfcxValue, attribute: string, raw: unknown): unknown => {
+    if (raw === undefined) return undefined;
+    const extra = new Set<string>();
+    const known = knownPart(spec, raw, extra);
+    if (checkValue(spec, known)) {
+      addCount(unknownAttributes, attribute);
+      return undefined;
+    }
+    addFields(attribute, extra);
+    return known;
+  };
+  const work = new Map<string, IfcxWork>();
   let hasKnown = false;
   for (const [path, attrs] of byPath) {
+    const workAtPath = workPart(WORK_VALUE, ATTRIBUTE.work, attrs.get(ATTRIBUTE.work)) as IfcxWork | undefined;
+    if (workAtPath) work.set(path, workAtPath);
     if (![...attrs.keys()].some(name => name.startsWith(PLANNING_NAMESPACE))) continue;
     const node: SourceNode = { path, attributes: new Map(), links: [] };
     for (const [attribute, raw] of attrs) {
@@ -104,11 +142,7 @@ export function readPlanningSource(input: string | Uint8Array) {
       const problem = checkValue(spec, known);
       if (problem) invalidField({ path, attribute, field: problem.field || attribute }, problem.kind === 'invalid' ? problem.detail : 'Onbekend veld');
       node.attributes.set(attribute, known as Record<string, unknown>);
-      if (shared && extra.size) {
-        const counts = unknownFields.get(attribute) ?? new Map<string, number>();
-        for (const field of extra) addCount(counts, field);
-        unknownFields.set(attribute, counts);
-      }
+      if (shared) addFields(attribute, extra);
     }
     if (node.attributes.has(ATTRIBUTE.activity)) {
       if (attrs.has(LABEL)) {
@@ -117,14 +151,16 @@ export function readPlanningSource(input: string | Uint8Array) {
         node.label = label;
       }
       if (attrs.has(LINKS)) node.links = taskLinks(attrs.get(LINKS), path, otherLinks);
+      node.workReferences = workPart(WORK_REFERENCES_VALUE, ATTRIBUTE.workReference, attrs.get(ATTRIBUTE.workReference)) as SourceNode['workReferences'];
     }
     nodes.push(node);
   }
   const leftBehind: ForeignPlanningLoss = {
     attributes: [...unknownAttributes].map(([attribute, count]) => ({ attribute, count })),
     fields: [...unknownFields].flatMap(([attribute, counts]) => [...counts].map(([field, count]) => ({ attribute, field, count }))),
-    workplans: [], linkRelations: [...otherLinks].map(([relation, count]) => ({ relation, count })),
+    workplans: [], schedules: [], linkRelations: [...otherLinks].map(([relation, count]) => ({ relation, count })),
   };
   const planningContent = hasKnown ? 'known' : unknownAttributes.size ? 'unknown-only' : 'none';
-  return { header, nodes, leftBehind, planningContent } as const;
+  return { header, nodes, work, otherImports: otherImports(document.imports), schemaVersions: schemaVersionsOf(document),
+    leftBehind, planningContent, pathRepairs: repaired?.repairs } as const;
 }

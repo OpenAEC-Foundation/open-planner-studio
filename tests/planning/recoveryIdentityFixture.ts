@@ -15,6 +15,7 @@ import { readRecoveryDocument } from '@/state/readRecoveryDocument';
 import { buildWriteIFCInput, type IFCSaveSource } from '@/state/ifcSaveInput';
 import type { RecoverySnapshot } from '@/services/recovery/recoverySnapshotInput';
 import { ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
@@ -42,16 +43,16 @@ export function desktop(appDataDir?: string) {
   return { ...ipc, choose: (p: string) => { target = p; } };
 }
 
-export async function freshStore(enabled = true): Promise<Store> {
-  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: enabled }; });
-  return store;
+export async function freshStore(): Promise<Store> {
+  const { createAppStoreContext } = await loadStore();
+  return createAppStoreContext().store;
 }
 
 export async function openAt(data: Uint8Array, path: string | null): Promise<Store> {
   if (path) writeFileSync(path, data);
   const store = await freshStore();
   await store.getState().openOpenedFile({ name: 'bron.ifc', content: '', bytes: data, ref: path ? { kind: 'path', path } : null });
+  await settledAfterOpen(store);
   return store;
 }
 
@@ -62,45 +63,45 @@ export async function saveAs(store: Store, target: string): Promise<Uint8Array> 
   return new Uint8Array(readFileSync(target));
 }
 
-export function mainSnapshot(payload: IFCSaveSource, enabled = true): string {
-  const mainSource = enabled && payload.ifcSource && !payload.ifcSource.foreign && payload.foreignSourceMark?.sourceMissing === undefined
+export function mainSnapshot(payload: IFCSaveSource): string {
+  const mainSource = payload.ifcSource && !payload.ifcSource.foreign && payload.foreignSourceMark?.sourceMissing === undefined
     ? { ...payload, foreignSourceMark: null } : payload;
   const mark = mainSource.foreignSourceMark;
   return writeIFC({ ...buildWriteIFCInput(mainSource, 'planOnly'), xerSourceArchiveStorage: 'recovery-reference',
     ...(mark ? { recoveryForeignSource: { sha256: mark.sha256, byteLength: mark.byteLength } } : {}) });
 }
 
-export function pinMain(loaded: Loaded, store: Store, label: string, enabled = true) {
+export function pinMain(loaded: Loaded, store: Store, label: string) {
   let pinned = 0;
   for (const { id, payload } of store.getState().getOpenDocumentPayloads()) {
     const doc = loaded.docs.find(d => d.id === id);
     if (!doc) continue;
-    assert.equal(doc.ifc, mainSnapshot(payload, enabled), `${label}: de snapshot is precies die van main`);
+    assert.equal(doc.ifc, mainSnapshot(payload), `${label}: de snapshot is precies die van main`);
     pinned++;
   }
   assert(pinned > 0, `${label}: er is een snapshot vergeleken`);
 }
 
-export function recoveryDocuments(store: Store, enabled: boolean, onDesktop: boolean) {
+export function recoveryDocuments(store: Store, onDesktop: boolean) {
   const capture = onDesktop ? desktop() : null;
-  try { return store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, enabled)); }
+  try { return store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)); }
   finally { capture?.dispose(); }
 }
 
-export async function tick(store: Store, label: string, enabled = true, onDesktop = true, serialize?: Serialize) {
-  const docs = recoveryDocuments(store, enabled, onDesktop);
+export async function tick(store: Store, label: string, onDesktop = true, serialize?: Serialize) {
+  const docs = recoveryDocuments(store, onDesktop);
   await runRecoveryTick(new RecoveryDeltaTracker(), store.getState().activeDocumentId, docs, serialize, undefined, () => {});
   const loaded = await loadRecovery();
-  pinMain(loaded, store, label, enabled);
+  pinMain(loaded, store, label);
   return loaded;
 }
 
-export async function restore(loaded: Loaded, enabled = true, appDataDir?: string | null): Promise<Store> {
+export async function restore(loaded: Loaded, appDataDir?: string | null): Promise<Store> {
   const store = await freshStore();
   const ipc = appDataDir === null ? null : desktop(appDataDir);
   try {
     const inputs = [];
-    for (const doc of loaded.docs) inputs.push(await readRecoveryDocument(doc, loaded.archives, enabled));
+    for (const doc of loaded.docs) inputs.push(await readRecoveryDocument(doc, loaded.archives));
     assert.equal(store.getState().restoreDocuments(inputs, loaded.activeDocumentId).skippedIds.length, 0);
   } finally { ipc?.dispose(); }
   return store;
@@ -182,8 +183,10 @@ export async function sharedGlobalIdSource(dir: string) {
   const calendars = entities(built, 'IFCWORKCALENDAR'), calendarA = calendars.find(c => c.name === "'Ploeg A'")!, calendarB = calendars.find(c => c.name === "'Ploeg B'")!;
   const [sequenceA, sequenceB] = entities(built, 'IFCRELSEQUENCE').filter(e => occurrences(e.guid) === 1);
   const [taskA, taskB] = entities(built, 'IFCTASK').filter(e => occurrences(e.guid) === 1);
-  const pairs = [[scaffolders, crane], [calendarA, calendarB], [sequenceA, sequenceB], [taskA, taskB]] as const;
-  for (const [first, second] of pairs) assert(first && second && occurrences(first.guid) === 1, 'de bouwbron heeft van elke soort een paar');
+  const pairs = [[scaffolders, crane], [calendarA, calendarB], [sequenceA, sequenceB]] as const;
+  for (const [first, second] of [...pairs, [taskA, taskB] as const]) {
+    assert(first && second && occurrences(first.guid) === 1, 'de bouwbron heeft van elke soort een paar');
+  }
   assert(occurrences(crane.guid) > 1, 'de tweede resource heeft een verwijzing (de toewijzing)');
   const H = ifcGuid128(`res:res-ifc-${scaffolders.guid}`);
   const index = scanForeignStep(built);
@@ -209,7 +212,9 @@ export async function sharedGlobalIdSource(dir: string) {
       end,
     ].join('\n')), c => c.charCodeAt(0));
   };
-  const source = withForeignSet([...pairs.map(([first, second]) => [second.guid, first.guid] as const), [third.guid, H]]);
+  const sharedNonTaskIds = [...pairs.map(([first, second]) => [second.guid, first.guid] as const), [third.guid, H] as const];
+  const source = withForeignSet([...sharedNonTaskIds, [taskA.guid, calendarA.guid], [taskB.guid, sequenceA.guid]]);
+  const legacySource = withForeignSet([...sharedNonTaskIds, [taskB.guid, taskA.guid]]);
   assert.equal(resourceLine(source, THIRD)!.guid, H, 'de derde resource draagt H = ifcGuid128("res:res-ifc-" + G)');
-  return { model, source, scaffolders, crane, third, calendarA, calendarB, H, withForeignSet };
+  return { model, source, legacySource, legacyTaskGuid: taskA.guid, scaffolders, crane, third, calendarA, calendarB, H, withForeignSet };
 }

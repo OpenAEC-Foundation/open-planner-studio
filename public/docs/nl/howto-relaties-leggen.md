@@ -22,11 +22,11 @@ Er zijn vier manieren om een relatie te leggen. Ze maken dezelfde relatie; kies 
 
 Handig als je in de takenlijst werkt, of een reeks taken in één keer achter elkaar wilt zetten.
 
-1. Zet de taken in de takenlijst in de volgorde van de keten: de voorganger boven de opvolger.
-2. Klik op de eerste taak, houd Ctrl (op een Mac ⌘) ingedrukt en klik op de andere taken. Taken die onder elkaar staan, selecteer je ook met Shift.
+1. Klik op de eerste taak van de keten.
+2. Houd Ctrl (op een Mac ⌘) ingedrukt en klik de andere taken aan in de volgorde van de keten. Taken die al in de goede volgorde onder elkaar staan, selecteer je ook met Shift.
 3. Druk op Ctrl+F2 (op een Mac ⌘+F2), of kies *Start › Taken › Relatie ▾ › Geselecteerde taken koppelen*. Dezelfde knop staat ook op *Planning › Relaties*.
 
-De app legt tussen elke taak en de volgende een Eind-Start-relatie zonder lag, in de volgorde van de lijst op je scherm: de bovenste wordt voorganger van de volgende, die van de daaropvolgende, enzovoort. De volgorde waarin je klikt telt niet. Je ziet ze als pijlen in de Gantt en in de kolom *Voorgangers*; een melding komt er alleen als de app een relatie weigert. Bestaat een van de relaties al, dan meldt de app dat en komen de andere er wel bij. Eén keer *Ongedaan* haalt ze allemaal weg. De knop werkt vanaf twee geselecteerde taken.
+De app legt tussen elke taak en de volgende een Eind-Start-relatie zonder lag, in de volgorde waarin je ze selecteert: de eerste wordt voorganger van de tweede, die van de derde, enzovoort. Waar de taken in de lijst staan, telt niet. Je ziet ze als pijlen in de Gantt en in de kolom *Voorgangers*; een melding komt er alleen als de app een relatie weigert. Bestaat een van de relaties al, dan meldt de app dat en komen de andere er wel bij. Eén keer *Ongedaan* haalt ze allemaal weg. De knop werkt vanaf twee geselecteerde taken.
 
 ### Een relatie tekenen in de Gantt
 
@@ -61,7 +61,7 @@ Handig als je snel werkt met het toetsenbord en de WBS-nummers kent.
 
 1. Klik op de **+** rechts in de kop van de takenlijst (*Kolom toevoegen*) en kies onder *Relaties* de kolom *Voorgangers*. De kolom *Opvolgers* werkt hetzelfde.
 2. Klik in de kolom *Voorgangers* op de cel van de opvolger.
-3. Typ het WBS-nummer van de voorganger, een spatie en het type, bijvoorbeeld `2.6 FS`. Een lag zet je er direct achter: `2.6 FS+1d`. Meer voorgangers scheid je met een puntkomma of komma: `3.1 FS; 3.2 SS+2d`.
+3. Typ het WBS-nummer van de voorganger en het type, bijvoorbeeld `2.6 FS`; de spatie mag je weglaten (`2.6FS`). Een lag zet je er direct achter: `2.6 FS+1d`. Meer voorgangers scheid je met een puntkomma of komma: `3.1 FS; 3.2 SS+2d`.
 4. Druk op Enter.
 
 Wat je typt, vervangt de hele cel. Staan er al voorgangers in, typ die dan mee (zie de valkuilen). Druk je in de cel op Enter of F2 in plaats van te typen, dan opent een invoerveld dat de bestaande relaties laat staan: je zoekt er een taak op WBS-nummer of naam, en kiest per relatie het type en de lag.
@@ -87,7 +87,7 @@ Een nieuwe relatie verschuift nog geen balken; de statusbalk meldt *Verouderd �
 
 ## Valkuilen en wat de app dan doet
 
-**De keten volgt de lijst.** *Geselecteerde taken koppelen* koppelt van boven naar beneden zoals de lijst nu staat, ook als je hem sorteert of groepeert. Moet een latere taak juist voorganger worden, sorteer dan anders, of kies *Voorgangers toewijzen…* of *Opvolgers toewijzen…* in het rechtermuismenu. Bij groeperen op resource staat een taak in elke ploeg. Staat een gekozen taak zo zowel boven als onder een andere gekozen taak, dan ligt de volgorde niet vast en koppelt de app niets; je krijgt dan een melding. Hetzelfde geldt voor twee gekozen mijlpalen in één ingeklapte mijlpalenreeks: klap de reeks dan eerst uit.
+**De keten volgt je klikvolgorde.** *Geselecteerde taken koppelen* koppelt in de volgorde waarin je de taken selecteert, ook als de lijst gesorteerd of gegroepeerd is. Een reeks die je met Shift, een kader in de Gantt of Ctrl+A selecteert, komt erbij in de volgorde van de lijst, van boven naar beneden. Klik je eerst taak B en dan met Ctrl taak A, dan wordt B de voorganger van A, ook als A hoger in de lijst staat.
 
 **Typen in de kolom wist wat er stond.** Staat in de cel `3.4 FS; 3.2 FS` en typ je alleen `3.2 FS`, dan is de relatie met 3.4 weg, zonder melding. Typ alle voorgangers mee, gebruik Enter of F2 om aan te vullen, of zet het terug met Ctrl+Z.
 

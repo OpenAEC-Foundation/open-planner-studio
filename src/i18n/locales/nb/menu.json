@@ -40,6 +40,18 @@
     "milestoneTitle": "Ny milepæl",
     "relationTitle": "Legg til avhengighet",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplanmodus",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planlegg de valgte aktivitetene manuelt: de beholder gjeldende start og slutt.",
+    "autoScheduleTitle": "Planlegg de valgte aktivitetene automatisk igjen: avhengigheter, begrensninger og kalenderen bestemmer datoene deres.",
+    "durationUnit": "Varighet",
+    "durationUnitTitle": "Varighetsenheten for de valgte aktivitetene gjøres om til dager eller timer.",
+    "durationUnitDays": "I dager",
+    "durationUnitHours": "I timer",
+    "durationUnitDaysTitle": "Gjør varigheten for de valgte aktivitetene om til dager. Hovedaktiviteter, milepæler og hengekøyer forblir uendret: varigheten deres følger av andre aktiviteter.",
+    "durationUnitHoursTitle": "Gjør varigheten for de valgte aktivitetene om til timer. Hovedaktiviteter, milepæler og hengekøyer forblir uendret: varigheten deres følger av andre aktiviteter.",
+    "durationUnitNoSelection": "Velg først aktivitetene du vil endre varighetsenheten for.",
     "calculate": "Beregn",
     "calculateTitle": "Beregn CPM (F5)",
     "zoom": "Zoom",
@@ -201,10 +213,8 @@
     "ganttOnlyHint": "Bare tilgjengelig når Gantt-diagrammet vises",
     "taskListOnlyHint": "Bare tilgjengelig når aktivitetstabellen er synlig",
     "relationLinkSelected": "Koble valgte aktiviteter",
-    "relationLinkSelectedHint": "Kobler aktivitetene i rekkefølgen fra listen: hver aktivitet blir forgjenger til den neste (FS, forsinkelse 0)",
     "relationSelectAtLeastTwo": "Velg minst to aktiviteter",
     "relationSelectionHidden": "Ikke alle valgte aktiviteter vises (filter eller sammenklappet fase)",
-    "relationChainOrderUnclear": "Rekkefølgen på de valgte aktivitetene er ikke fast: en aktivitet står både før og etter en annen (gruppering), eller to milepæler deler en sammenklappet serie",
     "relationAssignPredecessorsHint": "Velg forgjengere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAssignSuccessorsHint": "Velg etterfølgere for denne aktiviteten fra en søkbar liste, med type og forsinkelse",
     "relationAddExternal": "Legg til kobling mellom prosjekter…",
@@ -229,24 +239,28 @@
     "addLayout": "Nytt oppsett",
     "toggleRelations": "Avhengighetslinjer",
     "relationFindDependents": "Finn avhengige prosjekter…",
-    "relationFindDependentsHint": "Søk i en mappe etter prosjekter med en ekstern kobling til denne planen."
+    "relationFindDependentsHint": "Søk i en mappe etter prosjekter med en ekstern kobling til denne planen.",
+    "screenColors_wbsLevel": "Etter WBS-nivå"
   },
   "ifc": {
     "title": "IFC-editor",
     "generate": "Generer IFC",
     "apply": "Bruk",
     "copy": "Kopier",
-    "lines": "linjer"
+    "lines": "linjer",
+    "generateFailed": "Generering av IFC-kode mislyktes."
   },
   "projectInfo": {
     "title": "Prosjektinnstillinger",
     "name": "Prosjektnavn",
-    "number": "Prosjektnummer",
     "description": "Beskrivelse",
     "author": "Forfatter",
-    "company": "Firma",
     "startDate": "Startdato",
     "endDate": "Sluttdato",
+    "showContractWeeks": "Vis kontraktuker",
+    "contractStartDate": "Kontraktstartdato",
+    "followProjectStart": "Følg prosjektstart",
+    "contractWeeksHint": "Uken som inneholder kontraktstarten, er C1. Nummereringen fortsetter over årsskiftet, også i Gantt-utskrift.",
     "defaultWorkRule": "Standardaktivitetstype",
     "defaultWorkRuleHint": "Aktiviteter satt til ‘Prosjektstandard’ følger dette valget. Aktiviteter med en egen aktivitetstype beholder valget sitt.",
     "anchorsFromOpenDocuments": "Hent ankere fra åpne dokumenter",
@@ -291,6 +305,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Filen inneholder data fra et annet program. Derfor beholdes skjemaet fra det opprinnelige filhodet."
+    },
+    "finish": {
+      "target": "Sluttdatoen er en måldato. Appen håndhever ikke leveransen.",
+      "wizard": "Kjenner du bare sluttdatoen? Fjern startdatoen. Legg til aktiviteter og avhengigheter etter opprettelsen, og se på seneste start i Prosjektinnstillinger.",
+      "empty": "Legg først til en aktivitet med varighet. Så lenge prosjektstarten er tom, får nye aktiviteter foreløpig den opprinnelige sluttdatoen som start.",
+      "noWork": "Legg til en aktivitet eller milepæl for å kontrollere sluttdatoen.",
+      "latest": "Seneste start {{start}}",
+      "use": "Bruk denne startdatoen",
+      "apply": "Med «Bruk» flyttes de foreløpige aktivitetsdatoene, og appen omberegner tidsplanen.",
+      "fits": "Oppnåelig. Beregnet slutt {{finish}}.",
+      "late": "For sent. Beregnet slutt {{finish}}.",
+      "driver": "Det som styrer slutten",
+      "basis": "Måldato {{target}} i {{calendar}}. Kontrollen bruker de samme kalenderne som F5 og eksisterende utjevningsforsinkelser. Ressurstilgjengeligheten kontrolleres ikke på nytt.",
+      "error": "Ingen pålitelig resultat. Kontroller beregningen med F5, avhengighetene og arbeidstimene.",
+      "conflict": "Kontroller begrensningen eller avhengigheten ved {{task}}. Beregningen kan ikke oppfylle den.",
+      "changed": "Bruk de endrede prosjektinnstillingene først for å kontrollere sluttdatoen.",
+      "actual": "Denne tidsplanen har fremdrift. Kontrollen bruker de nåværende aktivitetsdatoene og lar det utførte stå.",
+      "clear": "Fjern startdato",
+      "back": "Beregn baklengs",
+      "check": "Kontroller sluttdato",
+      "calculated": "Beregnet slutt {{finish}}."
     }
   },
   "newProject": {
@@ -396,7 +431,7 @@
     "helpTutorialsInstall": "Installer opplæringer",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopier prompt",
-    "helpPromptCopied": "Kopiert. Lim inn prompten i Claude nå.",
+    "helpPromptCopied": "Kopiert. Lim prompten inn i KI-assistenten din.",
     "helpPromptCopyFailed": "Kopiering mislyktes. Merk teksten nedenfor og kopier den selv."
   },
   "export": {
@@ -458,6 +493,15 @@
     "installing": "Installerer...",
     "installedBadge": "Installert",
     "installError": "Installeringen mislyktes.",
+    "update": "Oppdater",
+    "updating": "Oppdaterer…",
+    "updateAvailable": "Versjon {{version}} er tilgjengelig",
+    "updateNeedsApp": "Versjon {{version}} krever Open Planner Studio {{minVersion}} eller nyere",
+    "updateNeedsApi": "Versjon {{version}} fungerer ikke med denne versjonen av Open Planner Studio",
+    "updateError": "Oppdateringen mislyktes. Den installerte versjonen fortsetter å brukes.",
+    "installedVersion": "Installert: v{{version}}",
+    "updatesAvailable_one": "{{count}} oppdatering tilgjengelig",
+    "updatesAvailable_other": "{{count}} oppdateringer tilgjengelige",
     "quarantined": "Karantene",
     "quarantineReason": "Årsak: {{reason}}",
     "quarantineRemove": "Fjern fra lagringen",
@@ -467,7 +511,7 @@
     "minAppVersionRequired": "Krever Open Planner Studio ≥ {{minVersion}} (gjeldende versjon: {{appVersion}})",
     "missingPermission": "Utvidelsen «{{extensionId}}» mangler tillatelse: {{permission}}",
     "import": "Importer",
-    "importSubtitle": "Importer prosjektdata via installerte utvidelser.",
+    "importSubtitle": "Oppdater den åpne tidsplanen fra en fil, eller importer data med en utvidelse.",
     "importEmpty": "Ingen importutvidelser er installert. Legg til en via Utvidelser."
   },
   "wizard": {
@@ -496,5 +540,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Slå fullskjerm av/på",
     "bringAllToFront": "Flytt alle til forgrunnen"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtype",
+      "fileTypeHint": "Velg en annen filtype i desktop-appen med Fil → Lagre som.",
+      "schemaForIfcx": "IFCX har ingen IFC-skjema. Dette skjemaet gjelder hvis du senere lagrer tidsplanen som IFC."
+    }
   }
 }

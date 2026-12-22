@@ -196,7 +196,7 @@ const isoHours = (minutes: number) => `PT${Math.floor(minutes / 60)}H${minutes %
       }),
       importMetadata: null,
       project: { schedulingOptions: { criticalDefinition: cd }, schedulingProfile: undefined } as never,
-      tasks: [], sequences: [], assignments: [], activityCodeTypes: [], customFieldDefs: [], baselines: [], activeBaselineId: null,
+      tasks: [], sequences: [], assignments: [], calendar: createDefaultCalendar(), resourceCalendars: [], activityCodeTypes: [], customFieldDefs: [], baselines: [], activeBaselineId: null,
     })[0]?.categories.includes('schedule-options-and-provenance') ?? false;
   same('§3 detector: hele dagdrempel is geen verlies', lossFor({ mode: 'totalFloat', threshold: 2 }), false);
   same('§3 detector: thresholdHours is verlies', lossFor({ mode: 'totalFloat', threshold: 1, thresholdHours: 4 }), true);

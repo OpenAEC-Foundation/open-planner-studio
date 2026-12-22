@@ -2,38 +2,10 @@ import type { Holiday, HolidayCountry } from '@/types/holiday';
 import { addCalendarDays, formatDate, isoDayOfWeek } from '@/utils/dateUtils';
 import { CA_SET } from './canadianHolidays';
 
+import type { HolidayDef, HolidaySet } from './holidayRules';
+export type { HolidayRule, HolidayDef, HolidaySet } from './holidayRules';
 export { HOLIDAY_COUNTRIES } from '@/types/holiday';
 export type { HolidayCountry } from '@/types/holiday';
-
-export type HolidayRule =
-  | { kind: 'fixed'; month: number; day: number; days?: number;
-      substitute?: 'nl-kingsday' | 'weekend-to-monday' | 'us-federal' | 'sunday-to-monday' | 'ca-boxing-day' }
-  | { kind: 'easter'; offset: number; days?: number }
-  | { kind: 'nth-weekday'; month: number; weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7;
-      nth: 1 | 2 | 3 | 4 | 'last' }
-  | { kind: 'weekday-before'; month: number; day: number; weekday: number }
-  | { kind: 'weekday-on-after'; month: number; day: number; weekday: number };
-
-export interface HolidayDef {
-  id: string;
-  name: string;
-  rule: HolidayRule;
-  ruleByYear?: Readonly<Partial<Record<number, HolidayRule>>>;
-  onlyYear?: number;
-  regions?: string[];
-  optional?: boolean;
-  lustrumOnly?: boolean;
-  fromYear?: number;
-  untilYear?: number;
-  excludedYears?: readonly number[];
-}
-
-export interface HolidaySet {
-  country: HolidayCountry;
-  regions?: { id: string; name: string }[];
-  defs: HolidayDef[];
-  nationalDefs?: HolidayDef[];
-}
 
 interface RegionalBreakTable {
   id: 'nl-bouwvak';
@@ -142,6 +114,7 @@ export function generateHolidays(
         if (!region || !def.regions.includes(region)) continue;
       }
       if (def.lustrumOnly && y % 5 !== 0) continue;
+      if (def.cycle && (((y - def.cycle.anchor) % def.cycle.every) + def.cycle.every) % def.cycle.every !== 0) continue;
       if (def.fromYear !== undefined && y < def.fromYear) continue;
       if (def.untilYear !== undefined && y > def.untilYear) continue;
       if (def.excludedYears?.includes(y)) continue;
@@ -499,10 +472,48 @@ const FI_SET: HolidaySet = {
   ],
 };
 
+export const MX_SET: HolidaySet = {
+  country: 'MX',
+  regions: [{ id: 'OBRA', name: 'Obra: LFT + días de costumbre' }],
+  defs: [
+    { id: 'mx-ano-nuevo', name: 'Año Nuevo', rule: { kind: 'fixed', month: 1, day: 1 } },
+    { id: 'mx-constitucion', name: 'Día de la Constitución', rule: { kind: 'nth-weekday', month: 2, weekday: 1, nth: 1 }, fromYear: 2006 },
+    { id: 'mx-constitucion-fija', name: 'Día de la Constitución', rule: { kind: 'fixed', month: 2, day: 5 }, untilYear: 2005 },
+    { id: 'mx-benito-juarez', name: 'Natalicio de Benito Juárez', rule: { kind: 'nth-weekday', month: 3, weekday: 1, nth: 3 }, fromYear: 2006 },
+    { id: 'mx-benito-juarez-fijo', name: 'Natalicio de Benito Juárez', rule: { kind: 'fixed', month: 3, day: 21 }, untilYear: 2005 },
+    { id: 'mx-trabajo', name: 'Día del Trabajo', rule: { kind: 'fixed', month: 5, day: 1 } },
+    { id: 'mx-jornada-electoral', name: 'Jornada electoral federal', rule: { kind: 'nth-weekday', month: 6, weekday: 7, nth: 1 },
+      cycle: { every: 3, anchor: 2024 }, fromYear: 2021 },
+    { id: 'mx-jornada-electoral-2015', name: 'Jornada electoral federal', rule: { kind: 'nth-weekday', month: 6, weekday: 7, nth: 1 },
+      fromYear: 2015, untilYear: 2015 },
+    { id: 'mx-jornada-electoral-julio', name: 'Jornada electoral federal', rule: { kind: 'nth-weekday', month: 7, weekday: 7, nth: 1 },
+      cycle: { every: 3, anchor: 2000 }, fromYear: 2000, untilYear: 2012 },
+    { id: 'mx-jornada-electoral-2018', name: 'Jornada electoral federal', rule: { kind: 'nth-weekday', month: 7, weekday: 7, nth: 1 },
+      fromYear: 2018, untilYear: 2018 },
+    { id: 'mx-independencia', name: 'Día de la Independencia', rule: { kind: 'fixed', month: 9, day: 16 } },
+    { id: 'mx-transmision-ejecutivo', name: 'Transmisión del Poder Ejecutivo Federal', rule: { kind: 'fixed', month: 10, day: 1 },
+      cycle: { every: 6, anchor: 2024 }, fromYear: 2024 },
+    { id: 'mx-transmision-ejecutivo-dic', name: 'Transmisión del Poder Ejecutivo Federal', rule: { kind: 'fixed', month: 12, day: 1 },
+      cycle: { every: 6, anchor: 2000 }, untilYear: 2018 },
+    { id: 'mx-revolucion', name: 'Día de la Revolución', rule: { kind: 'nth-weekday', month: 11, weekday: 1, nth: 3 }, fromYear: 2006 },
+    { id: 'mx-revolucion-fija', name: 'Día de la Revolución', rule: { kind: 'fixed', month: 11, day: 20 }, untilYear: 2005 },
+    { id: 'mx-navidad', name: 'Navidad', rule: { kind: 'fixed', month: 12, day: 25 } },
+    { id: 'mx-jueves-santo', name: 'Jueves Santo', rule: { kind: 'easter', offset: -3 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-viernes-santo', name: 'Viernes Santo', rule: { kind: 'easter', offset: -2 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-santa-cruz', name: 'Día de la Santa Cruz', rule: { kind: 'fixed', month: 5, day: 3 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-muertos', name: 'Día de Muertos', rule: { kind: 'fixed', month: 11, day: 2 }, regions: ['OBRA'], optional: true },
+    { id: 'mx-guadalupe', name: 'Día de la Virgen de Guadalupe', rule: { kind: 'fixed', month: 12, day: 12 }, regions: ['OBRA'], optional: true },
+  ],
+};
+
 export const HOLIDAY_SETS: Record<HolidayCountry, HolidaySet> = {
   NL: NL_SET, DE: DE_SET, BE: BE_SET, FR: FR_SET, UK: UK_SET, AT: AT_SET, CH: CH_SET, US: US_SET, CA: CA_SET, BO: BO_SET,
-  ES: ES_SET, IT: IT_SET, PL: PL_SET, PT: PT_SET, CZ: CZ_SET, SE: SE_SET, DK: DK_SET, NO: NO_SET, FI: FI_SET,
+  ES: ES_SET, IT: IT_SET, PL: PL_SET, PT: PT_SET, CZ: CZ_SET, SE: SE_SET, DK: DK_SET, NO: NO_SET, FI: FI_SET, MX: MX_SET,
 };
+
+export function isHolidayCountry(country: string): country is HolidayCountry {
+  return Object.prototype.hasOwnProperty.call(HOLIDAY_SETS, country);
+}
 
 function bouwvakApprox(year: number, weekOffset: number): { start: string; end: string } {
   let d = utc(year, 7, 1);
@@ -544,11 +555,15 @@ const NL_BOUWVAK: RegionalBreakTable = {
   },
 };
 
+export function isBouwvakRegion(choice: string): choice is keyof RegionalBreakTable['byRegion'] {
+  return Object.prototype.hasOwnProperty.call(NL_BOUWVAK.byRegion, choice);
+}
+
 export function generateRegionalBreak(
-  choice: 'noord' | 'midden' | 'zuid', fromYear: number, toYear: number,
+  choice: keyof RegionalBreakTable['byRegion'], fromYear: number, toYear: number,
 ): Holiday[] {
+  if (!isBouwvakRegion(choice)) return [];
   const region = NL_BOUWVAK.byRegion[choice];
-  if (!region) return [];
   const label = choice === 'noord' ? 'Noord' : choice === 'midden' ? 'Midden' : 'Zuid';
   const out: Holiday[] = [];
   for (let y = fromYear; y <= toYear; y++) {

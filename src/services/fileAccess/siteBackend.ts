@@ -1,8 +1,9 @@
-import type { FileData, OpenDialogOpts, OpenedFile } from './index';
+import type { FileData, OpenDialogOpts, OpenedFile } from './fileAccessTypes';
 import { getSiteStorage, type SiteFileInfo, type SiteStorage, type SiteVersionInfo } from './siteHost';
 import { isConflictCopyAnswer } from './superCloudHost';
 import { extensionOf } from '@/utils/filePath';
 import { bytesBlob, ByteWriteError } from './byteWrite';
+import { siteStamp, stampedRead } from './fileStamps';
 
 export const SITE_SAVE_MIME = 'application/x-step';
 
@@ -49,7 +50,10 @@ export async function openSiteFile(id: string, opts?: OpenDialogOpts & { version
   }
   const ref = requested === undefined && !readOnly ? { kind: 'site' as const, id } : null;
   if ((opts?.binaryExtensions ?? []).includes(extensionOf(file.name))) {
-    return { name: file.name, content: '', bytes: await siteDataToBytes(answer.data), ref, file, version, readOnly };
+    const bytes = await siteDataToBytes(answer.data);
+    return {
+      name: file.name, content: '', bytes: version ? stampedRead(bytes, siteStamp(id, version), { kind: 'site', id }) : bytes, ref, file, version, readOnly,
+    };
   }
   return { name: file.name, content: await siteDataToText(answer.data), ref, file, version, readOnly };
 }

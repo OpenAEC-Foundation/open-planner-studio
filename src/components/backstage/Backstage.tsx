@@ -1,3 +1,5 @@
+import { useLabel } from '@/components/companyWorkspace/controls';
+import { useCompanyWorkspace } from '@/components/companyWorkspace/state';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -5,7 +7,7 @@ import { useAppStore, ExportFormat } from '@/state/appStore';
 import { EXPORT_FORMATS } from '@/services/formatRegistry';
 import { ExportProfileHint } from '@/components/common/ExportProfileHint';
 import { BackstageSection } from '@/state/slices/types';
-import { ProjectInfoPanelContent, type ProjectInfoPanelContentHandle } from '@/components/settings/ProjectInfoPanelContent';
+import type { ProjectInfoPanelContentHandle } from '@/components/settings/ProjectInfoPanelContent';
 import { useDocumentActions } from '@/components/layout/DocumentChrome/useDocumentCards';
 import { ExtensionIcon } from '@/components/common/ExtensionIcon';
 import type { ExtensionImporter } from '@/state/slices/extensionSlice';
@@ -24,22 +26,23 @@ import { notifyToastLayoutChange } from '@/components/layout/toastPlacement';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
 import { scheduleErrorText } from '@/i18n/scheduleErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import './Backstage.css';
 
 const loadSettingsPanel = () => import('@/components/settings/SettingsPanelContent');
 const loadExtensionManager = EXTENSIONS_ENABLED ? () => import('@/components/backstage/ExtensionManagerPanel') : null;
 const loadHelpPanel = () => import('@/components/backstage/HelpPanel');
 const loadLibrarySection = () => import('./LibrarySection');
+const loadProjectInfoPanel = () => import('@/components/settings/ProjectInfoPanelContent');
 const SettingsPanelContent = lazy(() => loadSettingsPanel().then(m => ({ default: m.SettingsPanelContent })));
 const ExtensionManagerPanel = loadExtensionManager
   ? lazy(() => loadExtensionManager().then(m => ({ default: m.ExtensionManagerPanel })))
   : () => null;
 const HelpPanel = lazy(() => loadHelpPanel().then(m => ({ default: m.HelpPanel })));
 const LibrarySection = lazy(() => loadLibrarySection().then(m => ({ default: m.LibrarySection })));
+const ProjectInfoPanelContent = lazy(() => loadProjectInfoPanel().then(m => ({ default: m.ProjectInfoPanelContent })));
 
 export function preloadBackstageSections(): Promise<void> {
-  return Promise.all([loadSettingsPanel(), loadExtensionManager?.(), loadHelpPanel(), loadLibrarySection()])
+  return Promise.all([loadSettingsPanel(), loadExtensionManager?.(), loadHelpPanel(), loadLibrarySection(), loadProjectInfoPanel()])
     .then(() => undefined, () => undefined);
 }
 
@@ -53,6 +56,7 @@ function SectionLoading({ children }: { children: ReactNode }) {
 }
 
 export function Backstage() {
+  const l = useLabel();
   const { t: tMenu } = useTranslation('menu');
   const { t: tCommon } = useTranslation('common');
   const setUI = useAppStore(s => s.setUI);
@@ -62,9 +66,14 @@ export function Backstage() {
   const { closeWithGuard } = useDocumentActions();
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
 
+  const [backTo] = useState(() => useCompanyWorkspace.getState().backTo);
   const closeBackstage = useCallback(() => {
-    setUI({ activeRibbonTab: 'start' });
-  }, [setUI]);
+    const target = section === 'library' && backTo;
+    setUI({ activeRibbonTab: target || 'start' });
+  }, [backTo, section, setUI]);
+  useEffect(() => {
+    useCompanyWorkspace.setState({backTo:undefined});
+  }, []);
 
   const projectInfoRef = useRef<ProjectInfoPanelContentHandle>(null);
   const [projectInfoDirty, setProjectInfoDirty] = useState(false);
@@ -134,7 +143,7 @@ export function Backstage() {
         {EXTENSIONS_ENABLED && (
           <NavItem icon={<Icon id="extensions.manage" size={14} />} label={tMenu('extensions.title')} active={section === 'extensions'} onClick={() => goTo('extensions')} />
         )}
-        <NavItem icon={<Icon id="company.library" size={14} />} label={tMenu('backstage.library')} active={section === 'library'} onClick={() => goTo('library')} />
+        <NavItem icon={<Icon id="company.library" size={14} />} label={l('companies')} active={section === 'library'} onClick={() => goTo('library')} />
 
         <div className="backstage-nav-divider" />
 
@@ -403,7 +412,7 @@ function ExportSection() {
   const setUI = useAppStore(s => s.setUI);
   const companyId = useAppStore(s => s.project.companyId);
   const [alsoPool, setAlsoPool] = useState(false);
-  const modelPresent = useAppStore(s => hasForeignContent(s.ifcSource) && ifcForeignContentEnabled(s.ui.featureFlags));
+  const modelPresent = useAppStore(s => hasForeignContent(s.ifcSource));
   const [withoutModel, setWithoutModel] = useState(false);
 
   useEffect(() => {
@@ -511,7 +520,9 @@ function ProjectInfoSection({ panelRef, onApply, dirty, onDirtyChange, canSubmit
       <p className="backstage-subtitle">{tMenu('backstage.projectInfoSubtitle')}</p>
 
       <div className="backstage-form">
-        <ProjectInfoPanelContent ref={panelRef} mode="edit" onDone={onApply} onValidityChange={onValidityChange} onDirtyChange={onDirtyChange} />
+        <SectionLoading>
+          <ProjectInfoPanelContent ref={panelRef} mode="edit" onDone={onApply} onValidityChange={onValidityChange} onDirtyChange={onDirtyChange} />
+        </SectionLoading>
 
         <div
           className={`backstage-actions backstage-actions--stack${dirty ? ' is-dirty' : ''}`}
@@ -548,6 +559,7 @@ function SettingsSection() {
 }
 
 function ImportSection() {
+  const { t } = useTranslation('common');
   const { t: tMenu } = useTranslation('menu');
   const importers = useAppStore(s => s.extensionImporters);
   const setUI = useAppStore(s => s.setUI);
@@ -579,6 +591,14 @@ function ImportSection() {
       <h2 className="backstage-title">{tMenu('extensions.import')}</h2>
       <p className="backstage-subtitle">{tMenu('extensions.importSubtitle')}</p>
       <div className="backstage-export-grid">
+        <button className="backstage-export-card" data-ops-weekly-card
+          onClick={() => setUI({ activeRibbonTab: 'start', showWeeklyDialog: true })}>
+          <span className="backstage-export-icon"><Icon id="file.import" size={20} /></span>
+          <span className="backstage-export-info">
+            <h4>{t('weekly.title')}</h4>
+            <p>{t('weekly.intro')}</p>
+          </span>
+        </button>
         <button
           className="backstage-export-card"
           onClick={openProgressImport}

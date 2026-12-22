@@ -10,7 +10,9 @@ import { BaselineLegend, useBaselineLegendLayers } from '@/components/canvas/Bas
 import { calendarClock, momentLabel } from '@/utils/taskDateLabel';
 import { formatClock } from '@/utils/displayTime';
 import { saveStatusOf } from '@/state/documentSaveState';
+import { useDocumentCards } from '@/components/layout/DocumentChrome/useDocumentCards';
 import { useStatusFold } from './useStatusFold';
+import { StatusZoomButton } from './StatusZoomControls';
 
 const FOLD_ORDER = [
   'view',
@@ -22,6 +24,8 @@ const FOLD_ORDER = [
   'end',
   'saveState',
   'stale',
+  'zoomControls',
+  'roomForFullName',
 ] as const;
 
 export function StatusBar() {
@@ -46,6 +50,10 @@ export function StatusBar() {
   const setUI = useAppStore(s => s.setUI);
   const dd = useDisplayDate();
   const projectCalendar = useAppStore(s => s.calendar);
+
+  const filePath = useAppStore(s => s.filePath);
+  const activeCard = useDocumentCards().find(card => card.isActive);
+  const documentName = activeCard?.fileName ?? activeCard?.title ?? '';
 
   const barRef = useRef<HTMLDivElement>(null);
   const baselineLayers = useBaselineLegendLayers();
@@ -72,16 +80,19 @@ export function StatusBar() {
     label: tCommon(`statusWarnings.${w.key}`, { count: w.count }),
   }));
   const warningTotal = activeWarnings.reduce((sum, w) => sum + w.count, 0);
+  const warningIcon = (key: string) =>
+    key === 'overallocated' || (key === 'summary' && warningTotal === overallocatedCount)
+      ? 'status.resource-overallocated' : 'status.warning';
   const warningButton = (key: string, label: string, title: string) => (
     <button
       key={key}
       onClick={openWarnings}
       title={title}
       className="px-1 rounded hover:bg-surface-hover inline-flex items-center gap-1"
-      style={{ color: 'var(--theme-warning-text)' }}
+      style={{ color: key === 'overallocated' ? 'var(--error)' : 'var(--theme-warning-text)' }}
       data-ops-status-warning={key}
     >
-      <Icon id="status.warning" size={16} />{label}
+      <Icon id={warningIcon(key)} size={16} className="text-inherit" />{label}
     </button>
   );
 
@@ -105,7 +116,7 @@ export function StatusBar() {
   const baselineNames = baselineLayers.map(l => l.name);
 
   const level = useStatusFold(barRef, FOLD_ORDER.length, [
-    tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
+    documentName, tasksText, milestonesText, criticalText, endText, staleText, selectionText, scaleText, saveStateText,
     ...baselineNames, ...activeWarnings.map(w => w.label), aiMode, debugTerminalEnabled,
   ].join('|'), zoomText);
   const folded = (part: typeof FOLD_ORDER[number]) => FOLD_ORDER.indexOf(part) < level;
@@ -124,10 +135,17 @@ export function StatusBar() {
   return (
     <div
       ref={barRef}
-      className="flex items-center overflow-hidden whitespace-nowrap bg-surface-alt border-t border-border px-3 !text-body text-text-secondary select-none gap-4"
+      className={`flex items-center overflow-hidden whitespace-nowrap bg-surface-alt border-t border-border px-3 !text-body text-text-secondary select-none ${folded('roomForFullName') ? 'gap-2' : 'gap-4'}`}
       style={{ height: 'var(--statusbar-height)' }}
       data-tour-anchor="status-bar"
     >
+      <span
+        dir="auto"
+        title={filePath ?? documentName}
+        className={`${folded('roomForFullName') ? 'min-w-0' : 'flex-none'} max-w-[40%] truncate font-semibold text-text-primary`}
+      >
+        {documentName}
+      </span>
       {!folded('counts') && <span>{tasksText}</span>}
       {!folded('counts') && <span>{milestonesText}</span>}
       {criticalText && !folded('critical') && <span style={{ color: 'var(--theme-critical-text)' }}>{criticalText}</span>}
@@ -148,7 +166,14 @@ export function StatusBar() {
       <div className="flex-1" />
       <BaselineLegend layers={baselineLayers} namesHidden={folded('baselineNames')} />
       {!folded('view') && <span style={{ color: 'var(--theme-text-muted)' }}>{scaleText}</span>}
-      {!folded('view') && <span style={{ color: 'var(--theme-text-muted)' }}>{zoomText}</span>}
+      {!folded('zoomControls') && (
+        <div className="flex items-center gap-0.5" data-ops-status-zoom-controls>
+          <StatusZoomButton control="out" />
+          {!folded('view') && <span style={{ color: 'var(--theme-text-muted)' }}>{zoomText}</span>}
+          <StatusZoomButton control="in" />
+          <StatusZoomButton control="fit" />
+        </div>
+      )}
       {saveStatus && !folded('saveState') && (
         <span
           data-ops-save-status={saveStatus.kind}

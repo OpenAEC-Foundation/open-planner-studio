@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { parseVersion } from '../bump-version.js';
 import { DroogStop, ReleaseStop, ReleaseTaak } from './uitkomst.mjs';
+import { hervatMerges, laatReleaseDoor, metMergepauze, pauzeerMerges } from './mergepauze.mjs';
 import { api, runs, volgRun, wacht, wachtOfNull, wachtOpChecks, wachtOpReview, schrijfVerslag } from './github.mjs';
 import { tekstOpdracht, herstelOpdracht, websiteOpdracht, TEKST_PADEN, WEBSITE_TEKST_PADEN, TEKST_TOOLS, WEBSITE_TOOLS } from './agent.mjs';
 
@@ -57,6 +58,7 @@ export function wachtOpReparatie(ctx) {
     const open = ctx.ghJson(['api', 'graphql', '-f', `query=${query}`])?.data?.repository?.issues?.nodes;
     if (!Array.isArray(open)) throw new Error('onverwacht antwoord op de vraag naar het reparatie-issue');
     if (open.length === 0) return true;
+    hervatMerges(ctx);
     const blok = open.find(i => (i.comments.nodes[0]?.body ?? '').startsWith('REPARATIE GEBLOKKEERD'));
     if (blok) throw new ReleaseStop('reparatie-geblokkeerd', `de reparatie meldt een blokkade in issue #${blok.number}`);
     return undefined;
@@ -68,14 +70,19 @@ export function wachtOpNacht(ctx, regels) {
   let gemeld = false;
   wacht(ctx, 'de nachtvertaling', () => {
     const mtime = ctx.fs.mtimeMs(markering);
-    if (mtime !== null && ctx.now() - mtime < DAG) return undefined;
+    if (mtime !== null && ctx.now() - mtime < DAG) {
+      hervatMerges(ctx);
+      return undefined;
+    }
     if (mtime !== null && !gemeld) {
       regels.push(`De markering van de nachtvertaling is ouder dan 24 uur en is genegeerd (${markering}).`);
       gemeld = true;
     }
     const vandaag = amsterdamDatum(ctx.now());
     const prs = ctx.ghJson(['pr', 'list', '--repo', ctx.repo, '--state', 'open', '--head', `vertalingen/${vandaag}`, '--json', 'number']);
-    return prs.length === 0 ? true : undefined;
+    if (prs.length === 0) return true;
+    hervatMerges(ctx);
+    return undefined;
   }, { intervalMs: 5 * MINUUT, maxMs: Infinity });
 }
 
@@ -192,17 +199,22 @@ export function lever(ctx, { tag, sha }, regels) {
     return jobs.flatMap(j => j.steps ?? []).find(s => s.name === naam)?.conclusion ?? 'ontbreekt';
   };
   const snap = vervolg('snap.yml', 'snap.yml', 'snap-mislukt',
-    run => (run.conclusion === 'success' && stapVan(run, 'Publish to Snap Store') === 'success') || snapLoginVerlopen(ctx, run),
+    run => (run.conclusion === 'success' && ['success', 'skipped'].includes(stapVan(run, 'Publish to Snap Store'))) || snapLoginVerlopen(ctx, run),
     'snap-ontbreekt');
   if (snap.conclusion === 'success') {
-    regels.push(`Snap: [${snap.id}](${snap.html_url}) groen, Publish to Snap Store gelukt.`);
+    if (stapVan(snap, 'Publish to Snap Store') === 'success') {
+      regels.push(`Snap: [${snap.id}](${snap.html_url}) groen, Publish to Snap Store gelukt.`);
+    } else {
+      regels.push(`Snap: [${snap.id}](${snap.html_url}) groen; publiceren naar de Snap Store doet snap-stable-sync.yml, elke zes uur.`);
+      meldMislukteSnapSync(ctx, regels);
+    }
   } else {
     const tekst = `Snap ${tag}: de .snap is gebouwd, maar de Snap Store weigert de verlopen login (${snap.html_url}); de Snap Store kreeg ${tag} niet.`;
     regels.push(tekst);
     ctx.meld('snap-login', tekst);
   }
 
-  regels.push(controleerAssets(ctx, { tag, versie, release }));
+  regels.push(controleerAssets(ctx, { tag, sha, versie }));
   regels.push(wiki(ctx, { tag, sha, versie }));
 }
 
@@ -226,6 +238,14 @@ export function hoortBijTag(ctx, run, tag) {
     .some(j => jobLog(ctx, j.id).split('\n').some(r => r.replace(/^\S+\s+/, '').trim() === regel));
 }
 
+function meldMislukteSnapSync(ctx, regels) {
+  const laatste = runs(ctx, 'snap-stable-sync.yml', { event: 'schedule', status: 'completed' })[0];
+  if (laatste?.conclusion !== 'failure') return;
+  const tekst = `De laatste snap-stable-sync.yml is mislukt (${laatste.html_url}); de Snap Store loopt mogelijk achter.`;
+  regels.push(tekst);
+  ctx.meld('snap-sync', tekst);
+}
+
 export const SNAP_LOGIN_VERLOPEN = 'credentials are no longer valid for the Snap Store';
 export function snapLoginVerlopen(ctx, run) {
   if (run.conclusion !== 'failure') return false;
@@ -234,18 +254,30 @@ export function snapLoginVerlopen(ctx, run) {
   return rood.length === 1 && rood[0].stap === 'Publish to Snap Store' && jobLog(ctx, rood[0].job.id).includes(SNAP_LOGIN_VERLOPEN);
 }
 
-function controleerAssets(ctx, { tag, versie, release }) {
+function controleerAssets(ctx, { tag, sha, versie }) {
   const fout = reden => { throw new ReleaseStop('uitlevering', `${tag}: ${reden}`); };
   const stabiel = api(ctx, `repos/${ctx.repo}/releases?per_page=30`).filter(r => gepubliceerd(r) && STABIELE_TAG.test(r.tag_name));
   const vorige = stabiel.filter(r => vergelijk(r.tag_name, tag) < 0).sort((a, b) => vergelijk(b.tag_name, a.tag_name))[0];
   const nieuwste = !stabiel.some(r => vergelijk(r.tag_name, tag) > 0);
-  if (vorige) {
-    const norm = (naam, v) => naam.split(v).join('<versie>');
-    const nu = new Set(release.assets.map(a => norm(a.name, versie)));
-    const mist = vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n));
-    if (mist.length) fout(`assets ontbreken tegenover ${vorige.tag_name}: ${mist.join(', ')}`);
-  }
+  const norm = (naam, v) => naam.split(v).join('<versie>');
+  const ontbrekend = rel => {
+    if (!rel) return ['de release zelf'];
+    if (!vorige) return [];
+    const nu = new Set(rel.assets.map(a => norm(a.name, versie)));
+    return vorige.assets.map(a => norm(a.name, vorige.tag_name.slice(1))).filter(n => !nu.has(n));
+  };
+  let release = null;
+  const compleet = wachtOfNull(ctx, `alle assets van ${tag}`, () => {
+    release = leesRelease(ctx, tag);
+    return ontbrekend(release).length ? undefined : release;
+  }, { intervalMs: MINUUT, maxMs: 30 * MINUUT });
+  if (!compleet) fout(`assets ontbreken na 30 minuten tegenover ${vorige?.tag_name ?? 'niets'}: ${ontbrekend(release).join(', ')}`);
+  release = compleet;
   if (!release.assets.some(a => a.name === `open-planner-studio-${versie}.mcpb`)) fout('de .mcpb-bundel ontbreekt');
+  const workflow = ctx.git(['show', `${sha}:.github/workflows/release.yml`]);
+  if (workflow.includes('open-planner-studio-mcp-') && !release.assets.some(a => a.name === `open-planner-studio-mcp-${versie}.zip`)) {
+    fout('de MCP-server ontbreekt');
+  }
   if (!/### Downloads/.test(release.body ?? '')) fout('de releasebody mist het Downloads-blok');
   const latest = JSON.parse(ctx.gh(['release', 'download', tag, '--repo', ctx.repo, '-p', 'latest.json', '-O', '-']));
   if (latest.version !== versie && latest.version !== tag) fout(`latest.json noemt versie ${latest.version}`);
@@ -519,8 +551,12 @@ export function tekstControles(ctx, pad, versie) {
 }
 
 export function teksten(ctx, pad, info) {
-  const { versie } = info;
-  if (!tekstAf(ctx, pad, versie)) {
+  const { versie, base } = info;
+  const basis = `Release-text-base: v${versie} ${base}`;
+  const schrijven = !tekstAf(ctx, pad, versie) || !ctx.git([
+    'log', '--first-parent', '-1', '--format=%H', '--fixed-strings', `--grep=${basis}`, `${base}..HEAD`,
+  ], { cwd: pad });
+  if (schrijven) {
     const commits = ctx.git(['log', '--oneline', '--no-decorate', `${info.prev}..${info.base}`], { cwd: pad });
     const antwoord = ctx.claude(tekstOpdracht({ ...info, commits }), { cwd: pad, ...TEKST_TOOLS });
     if (!antwoord.ok) throw new ReleaseStop('tekst-agent', antwoord.fout);
@@ -538,7 +574,7 @@ export function teksten(ctx, pad, info) {
     fouten = tekstControles(ctx, pad, versie);
     if (fouten.length) throw new ReleaseStop('tekst-checks', fouten.map(f => f.split('\n')[0]).join('; '));
   }
-  commitAlles(ctx, pad, `Release v${versie}: teksten en documentatie`);
+  commitAlles(ctx, pad, `Release v${versie}: teksten en documentatie`, schrijven ? basis : null);
 }
 
 export function vulCijfers(ctx, pad, { versie, prev, base }) {
@@ -553,20 +589,25 @@ export function vulCijfers(ctx, pad, { versie, prev, base }) {
   return true;
 }
 
-function commitAlles(ctx, pad, bericht) {
+function commitAlles(ctx, pad, bericht, tekstBasis = null) {
   const paden = gewijzigdePaden(ctx, pad);
-  if (paden.length === 0) return false;
+  if (!paden.length && !tekstBasis) return false;
   ctx.log(ctx.git(['status', '-sb'], { cwd: pad }));
   ctx.act(`commit "${bericht}"`, () => {
-    ctx.git(['add', '--', ...paden], { cwd: pad });
-    ctx.git(['commit', '--quiet', '-m', `${bericht}\n\nGemaakt door het releasescript, gestart door een AI-assistent.`], { cwd: pad });
+    if (paden.length) ctx.git(['add', '--', ...paden], { cwd: pad });
+    ctx.git(['commit', '--quiet', '-m', `${bericht}\n\nGemaakt door het releasescript, gestart door een AI-assistent.`,
+      ...(tekstBasis ? ['--allow-empty', '-m', tekstBasis] : [])], { cwd: pad });
   });
   return true;
 }
 
 export function release(ctx) {
-  const regels = [];
   controleerOrigin(ctx);
+  return metMergepauze(ctx, () => releaseStappen(ctx));
+}
+
+function releaseStappen(ctx) {
+  const regels = [];
   haal(ctx);
 
   wachtOpReparatie(ctx);
@@ -596,12 +637,20 @@ export function release(ctx) {
   wachtOpNacht(ctx, regels);
   haal(ctx);
 
-  const kandidaat = kiesKandidaat(ctx, { prev, tags });
-  const base = ctx.git(['rev-parse', 'origin/main']);
+  let kandidaat = kiesKandidaat(ctx, { prev, tags });
+  let base = ctx.git(['rev-parse', 'origin/main']);
   if (!ctx.gitOk(['merge-base', '--is-ancestor', vorige.sha, base])) throw new ReleaseStop('kandidaat', `${prev} is geen voorouder van origin/main`);
   if (kandidaat.mode === 'nieuw' && Number(ctx.git(['rev-list', '--count', `${prev}..${base}`])) === 0) {
     const site = afgeschreven ? null : website(ctx, { tag: prev, versie: prev.slice(1) });
     return `niets veranderd sinds ${prev}${site?.open ? `; website open: ${site.regel}` : ''}${meldingTekst(ctx)}`;
+  }
+  pauzeerMerges(ctx);
+  haal(ctx);
+  const vast = ctx.git(['rev-parse', 'origin/main']);
+  if (vast !== base) {
+    if (!ctx.gitOk(['merge-base', '--is-ancestor', base, vast])) throw new ReleaseStop('main-beweegt', 'main is herschreven tijdens de mergepauze');
+    base = vast;
+    kandidaat = kiesKandidaat(ctx, { prev, tags });
   }
   groeneMain(ctx, base);
 
@@ -698,8 +747,6 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
     commitAlles(ctx, pad, `Release v${versie}: versie`);
   }
   const info = { versie, prev, base, afgeschreven, pad };
-  teksten(ctx, pad, info);
-
   const prBranch = ctx.git(['branch', '--show-current'], { cwd: pad });
 
   for (let ronde = 1; ; ronde++) {
@@ -711,11 +758,14 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
         if (!ctx.gitOk(['merge', '--no-edit', '--quiet', nuBase], { cwd: pad })) throw new ReleaseStop('merge-conflict', `origin/main mergen gaf een conflict in ${pad}`);
       });
     }
-    if (vulCijfers(ctx, pad, { versie, prev, base: nuBase })) commitAlles(ctx, pad, `Release v${versie}: releasecijfers`);
+    if (ronde === 1 || info.base !== nuBase) {
+      info.base = nuBase;
+      teksten(ctx, pad, info);
+    } else if (vulCijfers(ctx, pad, info)) commitAlles(ctx, pad, `Release v${versie}: releasecijfers`);
     const vertaald = ctx.run('npm', ['run', 'verify:translations'], { cwd: pad }).status === 0;
     const { nummer } = pushEnPr(ctx, { pad, branch: prBranch, versie, info, klaar: vertaald });
     if (!vertaald) {
-      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); volg update-ui-lang daar, commit en start het script opnieuw`);
+      throw new ReleaseTaak('vertalen', `verify:translations is rood in ${pad} (branch ${prBranch}); vertaal daar, commit en start het script opnieuw`);
     }
     const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
     wachtOpChecks(ctx, { sha: head, event: 'pull_request', label: `PR-CI op ${head.slice(0, 12)}`, stopcode: 'pr-ci-rood' });
@@ -724,6 +774,7 @@ function releasePrKlaarmaken(ctx, { kandidaat, prev, base, afgeschreven }) {
     if (ctx.git(['rev-parse', 'origin/main']) !== nuBase) continue;
     if (vergelijkCijfers(ctx, pad, { versie, prev, base: nuBase })) continue;
     schrijfVerslag(ctx, { nummer, tag: `v${versie}`, kop: 'PR groen; squashmerge', regels: [`PR-head \`${head}\` groen en goedgekeurd door de reviewer.`, `Basis \`${nuBase}\`.`, ...(info.tekstAntwoord ? [`Tekstagent: ${info.tekstAntwoord}`] : [])] });
+    laatReleaseDoor(ctx, head);
     ctx.act(`PR #${nummer} squashmergen op ${head}`, () =>
       ctx.gh(['pr', 'merge', String(nummer), '--repo', ctx.repo, '--squash', '--match-head-commit', head]));
     return { versie, nummer };
@@ -740,17 +791,24 @@ function pushEnPr(ctx, { pad, branch, versie, klaar }) {
   if (branch === 'main' || (!/^release\//.test(branch) && branch !== releaseBranchVanPr(ctx, versie))) throw new ReleaseStop('werkplek', `weiger te pushen naar ${branch || 'een losse HEAD'}`);
   const head = ctx.git(['rev-parse', 'HEAD'], { cwd: pad });
   const remote = ctx.gitOk(['rev-parse', '--verify', '--quiet', `origin/${branch}`], { cwd: pad }) ? ctx.git(['rev-parse', `origin/${branch}`], { cwd: pad }) : null;
-  let pr = releasePr(ctx, `v${versie}`, 'open')[0];
+  let pr = openPrVanBranch(ctx, branch);
   if (pr && !klaar && !pr.isDraft) ctx.act(`PR #${pr.number} terug naar concept`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo, '--undo']));
   if (remote !== head) ctx.act(`push ${branch}`, () => ctx.git(['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: pad }));
   if (!pr) {
-    ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
+    const url = ctx.act(`PR "Release v${versie}" maken`, () => ctx.gh(['pr', 'create', '--repo', ctx.repo, '--base', 'main', '--head', branch,
       ...(klaar ? [] : ['--draft']), '--title', `Release v${versie}`, '--body', `De wekelijkse release v${versie}.\n\nGemaakt door het releasescript (\`scripts/release/run.mjs\`), gestart door een AI-assistent. De voortgang staat in de reactie met \`<!-- ops-release:v${versie} -->\`.`]));
-    pr = releasePr(ctx, `v${versie}`, 'open')[0];
-    if (!pr) throw new ReleaseStop('onverwacht', `de PR "Release v${versie}" is na het maken niet te vinden`);
+    const nummer = Number(/\/pull\/(\d+)/.exec(String(url))?.[1]);
+    if (!nummer) throw new ReleaseStop('onverwacht', `gh pr create gaf geen PR-adres terug: ${url}`);
+    pr = { number: nummer, isDraft: !klaar };
   }
   if (klaar && pr.isDraft) ctx.act(`PR #${pr.number} klaar voor review`, () => ctx.gh(['pr', 'ready', String(pr.number), '--repo', ctx.repo]));
   return { nummer: pr.number };
+}
+
+function openPrVanBranch(ctx, branch) {
+  return ctx.ghJson(['pr', 'list', '--repo', ctx.repo, '--base', 'main', '--state', 'open', '--head', branch,
+    '--json', 'number,title,isDraft,isCrossRepository'])
+    .find(pr => !pr.isCrossRepository);
 }
 
 function releaseBranchVanPr(ctx, versie) {

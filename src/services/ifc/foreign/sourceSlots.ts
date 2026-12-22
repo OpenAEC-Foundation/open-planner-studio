@@ -2,22 +2,15 @@ import { inSchemaLayout, slotTableOf, slotTablesHaveOwnerHistory } from '../ifcS
 import { hasOwnOrigin } from './classify';
 import type { StepIndex } from './stepScanner';
 
-export interface SourcePieceSlots {
-  readonly entity: string;
-  readonly table: string;
-  readonly slots: ReadonlyMap<string, string>;
-  readonly owned?: SourcePieceSlots;
-}
-
-export type SourceSlots = ReadonlyMap<number, SourcePieceSlots>;
-
+import type { SourcePieceSlots, SourceSlots } from './sourceSlotsTypes';
+export type { SourcePieceSlots, SourceSlots } from './sourceSlotsTypes';
 export const OWNED_BY_TABLE: ReadonlyMap<string, { readonly slot: string; readonly table: string }> = new Map([
   ['IfcTask', { slot: 'taskTime', table: 'IfcTaskTime' }],
   ['IfcRelSequence', { slot: 'timeLag', table: 'IfcLagTime' }],
 ]);
 
 function pieceAt(index: StepIndex, chunk: number): SourcePieceSlots | undefined {
-  if (chunk < 0 || !index.isEntity(chunk) || index.literalText(chunk)) return undefined;
+  if (chunk < 0 || !index.isEntity(chunk)) return undefined;
   const args = index.argTokens(chunk);
   if (!args || args.some(token => token.includes('\uFFFD'))) return undefined;
   const entity = index.type(chunk);

@@ -3,7 +3,7 @@ import { rollupSummaryTasks } from './applyCpmResult';
 import { isLeafTask, isSummaryTask } from '@/utils/taskHierarchy';
 import type { WorkCalendar } from '@/types/calendar';
 import { engineForTaskCalendar, type CPMResult, type CPMTaskResult } from './CPMSolver';
-import { deadlineBound } from './deadlineBound';
+import { missesDeadline } from './deadlineBound';
 import { resolveCalendar } from './resolveCalendar';
 import { writeSummaryProgress, type SummaryProgress } from './summaryProgress';
 import { CalendarEngine } from './CalendarEngine';
@@ -22,13 +22,30 @@ export interface RecordedTime {
   freeFloatMinutes?: number;
   isCritical?: boolean;
   summaryProgress?: SummaryProgress;
-  hammockDuration?: Pick<TaskTimeInput, 'scheduleDuration' | 'durationUnit' | 'durationMinutes'>;
+  spanDuration?: Pick<TaskTimeInput, 'scheduleDuration' | 'durationUnit' | 'durationMinutes'>;
 }
 
-export function captureHammockDuration(task: Task): RecordedTime['hammockDuration'] {
-  if (!task.isHammock) return undefined;
+export function hasSpanDuration(task: Task): boolean {
+  return task.isHammock === true || isSummaryTask(task);
+}
+
+export function captureSpanDuration(task: Task): RecordedTime['spanDuration'] {
+  if (!hasSpanDuration(task)) return undefined;
   return { scheduleDuration: task.time.scheduleDuration, durationUnit: task.time.durationUnit,
     durationMinutes: task.time.durationMinutes };
+}
+
+export function recordedModeBase(tasks: readonly Task[], solved: readonly Task[], times: Record<string, RecordedTime>): Task[] {
+  const byId = new Map(solved.map(t => [t.id, t]));
+  return tasks.map((task) => {
+    const calculated = byId.get(task.id);
+    const rec = times[task.id];
+    if (calculated && !rec) return { ...task, time: { ...calculated.time }, status: calculated.status };
+    if (calculated && rec && !rec.spanDuration && hasSpanDuration(task)) {
+      return { ...task, time: { ...task.time, ...captureSpanDuration(calculated) } };
+    }
+    return { ...task, time: { ...task.time } };
+  });
 }
 
 type _Expect<T extends true> = T;
@@ -85,6 +102,8 @@ export interface RecordedDatesState extends RecordedDates {
   sourceFormat?: 'xer' | 'p6xml' | 'mspdi' | 'mpp' | 'ifc';
 }
 
+export type RecordedSourceFormat = NonNullable<RecordedDatesState['sourceFormat']>;
+
 export function captureRecordedDates(
   tasks: Task[],
   recordedFields: Record<string, readonly (keyof TaskTimeComputed | keyof TaskTimeInput)[]> | undefined,
@@ -97,7 +116,7 @@ export function captureRecordedDates(
     for (const [id, rec] of Object.entries(recordedTimes)) {
       const task = byId.get(id);
       if (!task) continue;
-      times[id] = task.isHammock ? { ...rec, hammockDuration: captureHammockDuration(task) } : rec;
+      times[id] = hasSpanDuration(task) ? { ...rec, spanDuration: captureSpanDuration(task) } : rec;
     }
     return { times, total: Object.keys(times).length };
   }
@@ -133,7 +152,7 @@ export function captureRecordedDates(
       ...(has.has('totalFloat') && t.totalFloatMinutes !== undefined ? { totalFloatMinutes: t.totalFloatMinutes } : {}),
       ...(has.has('freeFloat') && t.freeFloatMinutes !== undefined ? { freeFloatMinutes: t.freeFloatMinutes } : {}),
       isCritical: has.has('isCritical') ? t.isCritical : undefined,
-      ...(task.isHammock ? { hammockDuration: captureHammockDuration(task) } : {}),
+      ...(has.has('scheduleDuration') && hasSpanDuration(task) ? { spanDuration: captureSpanDuration(task) } : {}),
       ...(isSummaryTask(task)
         ? {
             summaryProgress: {
@@ -209,9 +228,7 @@ export function cpmResultFromRecorded(
     if (rec.isCritical) criticalPath.push(task.id);
     if (task.deadline) {
       const eng = engineForTaskCalendar(engines, resolveCalendar(task.calendarId, calendars, calendar));
-      const bound = deadlineBound(task.deadline, eng);
-      const finish = parseInstant(rec.finish);
-      if (bound && !isNaN(finish.getTime()) && finish > bound) missedDeadlineTaskIds.push(task.id);
+      if (missesDeadline(parseInstant(rec.finish), task.deadline, eng)) missedDeadlineTaskIds.push(task.id);
     }
     if (!projectStart || rec.start < projectStart) projectStart = rec.start;
     if (rec.finish > projectEnd) projectEnd = rec.finish;
@@ -286,10 +303,10 @@ export function applyRecordedTimesToTasks(
     task.time.freeFloatMinutes = rec.freeFloatMinutes;
     task.time.isCritical = rec.isCritical ?? false;
     if (rec.summaryProgress) writeSummaryProgress(task, rec.summaryProgress);
-    if (task.isHammock && rec.hammockDuration) {
-      task.time.scheduleDuration = rec.hammockDuration.scheduleDuration;
-      task.time.durationUnit = rec.hammockDuration.durationUnit;
-      task.time.durationMinutes = rec.hammockDuration.durationMinutes;
+    if (rec.spanDuration && hasSpanDuration(task)) {
+      task.time.scheduleDuration = rec.spanDuration.scheduleDuration;
+      task.time.durationUnit = rec.spanDuration.durationUnit;
+      task.time.durationMinutes = rec.spanDuration.durationMinutes;
     }
     task.time.interferingFloat = undefined;
     task.time.isNearCritical = undefined;

@@ -27,7 +27,29 @@ function request<T>(initial: T, compute: () => T, observe?: (result: T) => void)
   return req;
 }
 
+export function installTestRecoverySession(): void {
+  if (typeof sessionStorage === 'undefined') {
+    const values = new Map<string, string>();
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, writable: true, value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+      removeItem: (key: string) => { values.delete(key); },
+    } });
+  }
+  if (typeof navigator !== 'undefined' && navigator.locks) return;
+  const held = new Set<string>();
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { locks: {
+    async request(name: string, _options: unknown, callback: (lock: object | null) => unknown) {
+      if (held.has(name)) return callback(null);
+      held.add(name);
+      try { return await callback({ name }); }
+      finally { held.delete(name); }
+    },
+  } } });
+}
+
 export function installFakeRecoveryIndexedDb(hooks: FakeRecoveryIdbHooks = {}): FakeRecoveryIdb {
+  installTestRecoverySession();
   const databases = new Map<string, { version: number; stores: Set<string> }>();
   const stores = new Map<string, Map<string, unknown>>();
   const indexes = new Map<string, Map<string, string>>();

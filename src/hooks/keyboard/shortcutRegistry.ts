@@ -92,7 +92,7 @@ export function isShortcutBlockedByDialog(): boolean {
  * afsluiten (`appClosing`): het venster gaat weg, er wordt niets meer opgeslagen.
  */
 export function isGlobalShortcutFrozen(ui: UIState = useAppStore.getState().ui, savingDocumentId?: string): boolean {
-  return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null || ui.pendingPlanOnlyQuestion !== null
+  return ui.pendingActualStartQuestion !== null || ui.pendingPhaseAssignmentQuestion !== null || ui.pendingPlanOnlyQuestion !== null || ui.pendingVariantDownload !== null
     || (ui.pendingForeignChangesQuestion !== null && !otherDocumentAutoSaveQuestion(ui, savingDocumentId))
     || ui.savingBeforeClose || ui.appClosing;
 }
@@ -204,9 +204,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     labelKey: 'menu:ribbon.open',
     // `openFile` opent doorgaans in een NIEUW document — dat is zelf een documentwissel
     // en moet dus dicht zolang een blokkerende dialoog (bv. de voortgangsimportdialoog) openstaat.
-    // Zelfde guard als `documentSwitchShortcuts`. Let op: in PRODUCTIEBUILDS vangt de browser-
-    // sneltoets-voorpoort in `useKeyboardShortcuts.ts` Ctrl+O al vóór dit register af — díe tak heeft
-    // zijn EIGEN `!isAnyDialogOpen()`-guard nodig, deze `when` alleen dekt dev/test.
     when: () => !isDocumentLeaveBlocked(),
     run: COMMANDS.open.run,
   },
@@ -465,8 +462,6 @@ export const SHORTCUTS: ShortcutDef[] = [
     run: (store) => store.selectAllTasks(),
   },
   {
-    // Issue #1000: zoals Ctrl+F2 in MS Project. Koppelt de selectie als keten (Eind-Start), in de
-    // volgorde op het scherm — dezelfde functie als "Geselecteerde taken koppelen" in het lint.
     id: 'edit.linkSelected',
     combo: { key: 'F2', mod: true },
     category: 'edit',

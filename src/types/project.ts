@@ -32,6 +32,7 @@ export interface SchedulingOptions {
   clampNegativeFreeFloat?: boolean;
   p6ZeroDurationUsesPlannedBoundary?: boolean;
   p6UseTaskPlannedStartFloor?: boolean;
+  keepPlannedStartForAsap?: boolean;
   p6FinishMilestoneBoundaryWindow?: boolean;
   p6PreserveActualInstants?: boolean;
   p6UseRemainingStartForProgress?: boolean;
@@ -128,6 +129,25 @@ export function projectIfcSchema(project: Pick<Project, 'ifcSchema'>): IfcSchema
   return isIfcSchemaId(project.ifcSchema) ? project.ifcSchema : DEFAULT_IFC_SCHEMA;
 }
 
+export interface ProjectContact {
+  addressLines?: string[];
+  postalCode?: string;
+  town?: string;
+  country?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+}
+
+export type ProjectLogoMime = 'image/png' | 'image/jpeg';
+
+export interface ProjectLogo {
+  mime: ProjectLogoMime;
+  data: string;
+  width: number;
+  height: number;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -142,6 +162,8 @@ export interface Project {
   defaultTaskDurationUnit?: import('@/types/task').TaskDurationUnit;
   defaultWorkRule?: import('@/types/workRule').WorkRule;
   wbsAutoNumber?: boolean;
+  showContractWeeks?: boolean;
+  contractStartDate?: string;
   statusDate?: string;
   progressMode?: ProgressMode;
   schedulingOptions?: ProjectSchedulingOptions;
@@ -153,5 +175,7 @@ export interface Project {
   p6ProjectCode?: string;
   dependentProjectsFolder?: string;
   anchorsFromOpenDocuments?: boolean;
+  contact?: ProjectContact;
+  logo?: ProjectLogo;
 }
 

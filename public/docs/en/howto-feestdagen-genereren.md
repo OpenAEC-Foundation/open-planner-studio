@@ -14,7 +14,7 @@ The **construction holiday** (*bouwvak*) is the collective holiday in the Dutch 
 
 1. Choose *Planning › Calendar › Calendar* and pick on the left the calendar the holidays must go into.
 2. Click *Generate holidays…*. Under the button a block with the choices opens.
-3. Choose the *Country*: Netherlands, Germany, Belgium, France, United Kingdom, Austria, Switzerland, United States, Canada, Bolivia, Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway, Finland, or *No holidays*. For a number of countries a *Region* list appears as well, for example a federal state in Germany. *National* leaves only the holidays that apply everywhere.
+3. Choose the *Country*: Netherlands, Germany, Belgium, France, United Kingdom, Austria, Switzerland, United States, Canada, Bolivia, Mexico, Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway, Finland, or *No holidays*. For a number of countries a *Region* list appears as well, for example a federal state in Germany. *National* leaves only the holidays that apply everywhere.
 4. For the Netherlands, choose the *Construction holiday*: *None* (default), *North*, *Central* or *South*. The construction holiday appears as one period in the list, for example *Bouwvak (Noord)*, three weeks from Monday to Friday. You only see this choice if *Construction mode* is on.
 5. Under the choices is a summary, such as *21 holidays, 2026–2028*. Click it to see the dates.
 6. Click *Generate*. The *Holidays* list is now filled.
@@ -27,6 +27,8 @@ For the United States the app puts the 11 federal holidays in the list each year
 For Canada, choose a province or territory to use its general public holidays. Choose *Federal* for the federal holidays. For federal weekend holidays, the app uses the next available weekday, with separate days for Christmas and Boxing Day. The regional calendars use the holiday dates. Edit the list to reflect substitute days under your work schedule, local days off and collective agreements. Québec uses Good Friday. If your project takes Easter Monday off instead, change the date in the list.
 
 For Bolivia, *National* lists the nationwide public holidays. Choose *La Paz*, *Potosí*, or *Santa Cruz* to add the public holidays of that department. In Potosí, for example, the list includes 10 November 2026. The generator uses the recurring rules and includes the known temporary changes for 2026, such as the move from 22 to 23 January. Check the local dates for other years and departments and edit the list where needed.
+
+For Mexico, *National* lists the mandatory rest days of the Federal Labour Law (LFT, article 74): 1 January, the first Monday of February, the third Monday of March, 1 May, 16 September, the third Monday of November and 25 December. It adds 1 October in the years of the presidential handover (2024, 2030, …) and the Sunday of the federal election (2027, 2030, …). Choose *Obra: LFT + días de costumbre* to also add the days the construction sector usually takes off: Holy Thursday, Good Friday, 3 May (Día de la Santa Cruz), 2 November and 12 December. Local election days and days off agreed in a collective agreement are not included: add them yourself.
 
 For Spain, Italy, Poland, Portugal, Czechia, Sweden, Denmark, Norway and Finland, the app lists national public holidays in the country's own language. Add any regional holidays your project needs, such as holidays in Spain's autonomous communities and Italian patron saints' days.
 

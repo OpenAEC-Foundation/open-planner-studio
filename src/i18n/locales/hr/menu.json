@@ -40,6 +40,18 @@
     "milestoneTitle": "Nova kontrolna točka",
     "relationTitle": "Dodaj ovisnost",
     "schedule": "Raspored",
+    "scheduleMode": "Način rasporeda",
+    "manualSchedule": "Ručno",
+    "autoSchedule": "Automatski",
+    "manualScheduleTitle": "Odabrani zadaci ručno se raspoređuju: zadržat će trenutačni početak i završetak.",
+    "autoScheduleTitle": "Odabrani zadaci ponovno se raspoređuju automatski: ovisnosti, ograničenja i kalendar određuju njihove datume.",
+    "durationUnit": "Trajanje",
+    "durationUnitTitle": "Pretvorite jedinicu trajanja odabranih zadataka u dane ili sate.",
+    "durationUnitDays": "U danima",
+    "durationUnitHours": "U satima",
+    "durationUnitDaysTitle": "Pretvorite trajanje odabranih zadataka u dane. Zadaci sažetka, kontrolne točke i hamaci ostaju nepromijenjeni: njihovo trajanje proizlazi iz drugih zadataka.",
+    "durationUnitHoursTitle": "Pretvorite trajanje odabranih zadataka u sate. Zadaci sažetka, kontrolne točke i hamaci ostaju nepromijenjeni: njihovo trajanje proizlazi iz drugih zadataka.",
+    "durationUnitNoSelection": "Najprije odaberite zadatke čiju jedinicu trajanja želite pretvoriti.",
     "calculate": "Izračunaj",
     "calculateTitle": "Izračunaj CPM (F5)",
     "zoom": "Zumiranje",
@@ -202,10 +214,8 @@
     "ganttOnlyHint": "Dostupno samo kada je Gantt prikaz vidljiv",
     "taskListOnlyHint": "Dostupno samo kad je tablica zadataka vidljiva",
     "relationLinkSelected": "Poveži odabrane zadatke",
-    "relationLinkSelectedHint": "Povezuje zadatke u redoslijedu popisa: svaki zadatak postaje prethodnik sljedećeg (FS, vrijeme odgode 0)",
     "relationSelectAtLeastTwo": "Odaberite najmanje dva zadatka",
     "relationSelectionHidden": "Nisu vidljivi svi odabrani zadaci (filtar ili sažeta faza)",
-    "relationChainOrderUnclear": "Redoslijed odabranih zadataka nije fiksan: zadatak se nalazi i ispred i iza drugog zadatka (grupiranje) ili dvije kontrolne točke dijele sažeti niz",
     "relationAssignPredecessorsHint": "Odaberite prethodnike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
     "relationAssignSuccessorsHint": "Odaberite nasljednike za ovaj zadatak s popisa s mogućnošću pretraživanja, uz vrstu i vrijeme odgode",
     "relationAddExternal": "Dodaj međuzavisnost projekata…",
@@ -230,24 +240,28 @@
     "addLayout": "Novi izgled",
     "toggleRelations": "Linije ovisnosti",
     "relationFindDependents": "Pronađi ovisne projekte…",
-    "relationFindDependentsHint": "Pretraži mapu za projekte s vanjskom vezom prema ovom planu."
+    "relationFindDependentsHint": "Pretraži mapu za projekte s vanjskom vezom prema ovom planu.",
+    "screenColors_wbsLevel": "Po WBS razini"
   },
   "ifc": {
     "title": "IFC uređivač",
     "generate": "Generiraj IFC",
     "apply": "Primijeni",
     "copy": "Kopiraj",
-    "lines": "redaka"
+    "lines": "redaka",
+    "generateFailed": "Generiranje IFC-koda nije uspjelo."
   },
   "projectInfo": {
     "title": "Postavke projekta",
     "name": "Naziv projekta",
-    "number": "Broj projekta",
     "description": "Opis",
     "author": "Autor",
-    "company": "Tvrtka",
     "startDate": "Datum početka",
     "endDate": "Datum završetka",
+    "showContractWeeks": "Prikaži ugovorne tjedne",
+    "contractStartDate": "Datum početka ugovora",
+    "followProjectStart": "Prati datum početka projekta",
+    "contractWeeksHint": "Tjedan u kojem je početak ugovora je C1. Brojanje se nastavlja i nakon promjene godine, uključujući Gantt ispis.",
     "defaultWorkRule": "Zadana vrsta zadatka",
     "defaultWorkRuleHint": "Zadaci postavljeni na ‘Standard projekta’ slijede ovaj izbor. Zadaci s vlastitom vrstom zadatka zadržavaju svoj izbor.",
     "anchorsFromOpenDocuments": "Uzimaj sidra iz otvorenih dokumenata",
@@ -292,6 +306,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (zadano)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Datoteka sadrži podatke drugog programa, pa se shema iz njezina izvornog zaglavlja zadržava."
+    },
+    "finish": {
+      "target": "Datum završetka je ciljni datum. Aplikacija ne osigurava njegovo poštivanje.",
+      "wizard": "Poznajete samo datum završetka? Obrišite datum početka. Nakon stvaranja projekta dodajte zadatke i ovisnosti te provjerite kasni početak u postavkama projekta.",
+      "empty": "Prvo dodajte zadatak s trajanjem. Dok je datum početka projekta prazan, novi zadaci privremeno dobivaju izvorni datum završetka kao početak.",
+      "noWork": "Dodajte zadatak ili kontrolnu točku da biste provjerili datum završetka.",
+      "latest": "Kasni početak: {{start}}",
+      "use": "Preuzmi datum početka",
+      "apply": "Pomoću „Primijeni“ pomiču se privremeni datumi zadataka i pokreće ponovno izračunavanje rasporeda.",
+      "fits": "Izvedivo. Izračunati završetak je {{finish}}.",
+      "late": "Prekasno. Izračunati završetak je {{finish}}.",
+      "driver": "Što određuje završetak",
+      "basis": "Ciljni datum {{target}} prema {{calendar}}. Provjera koristi iste kalendare kao F5 i postojeća kašnjenja zbog uravnoteživanja. Dostupnost resursa se ne provjerava ponovno.",
+      "error": "Rezultat nije pouzdan. Provjerite izračun pomoću F5, ovisnosti i radnih sati.",
+      "conflict": "Provjerite ograničenje ili ovisnost kod {{task}}. Izračun to ne može zadovoljiti.",
+      "changed": "Prvo primijenite promijenjene postavke projekta da biste provjerili datum završetka.",
+      "actual": "Ovaj raspored sadrži napredak. Provjera koristi postojeće datume zadataka i ostavlja izvršeni posao netaknutim.",
+      "clear": "Obriši datum početka",
+      "back": "Izračunaj unatrag",
+      "check": "Provjeri datum završetka",
+      "calculated": "Izračunati završetak je {{finish}}."
     }
   },
   "newProject": {
@@ -398,7 +433,7 @@
     "helpTutorialsInstall": "Instaliraj vodiče",
     "helpDraft": "nacrt",
     "helpCopyPrompt": "Kopiraj upit",
-    "helpPromptCopied": "Kopirano. Sada zalijepite upit u Claude.",
+    "helpPromptCopied": "Kopirano. Zalijepite upit u AI pomoćnika.",
     "helpPromptCopyFailed": "Kopiranje nije uspjelo. Odaberite tekst ispod i sami ga kopirajte."
   },
   "export": {
@@ -460,6 +495,16 @@
     "installing": "Instaliranje...",
     "installedBadge": "Instalirano",
     "installError": "Instalacija nije uspjela.",
+    "update": "Ažuriraj",
+    "updating": "Ažuriranje...",
+    "updateAvailable": "Verzija {{version}} je dostupna",
+    "updateNeedsApp": "Verzija {{version}} zahtijeva Open Planner Studio {{minVersion}} ili noviji",
+    "updateNeedsApi": "Verzija {{version}} ne radi s ovom verzijom Open Planner Studio",
+    "updateError": "Ažuriranje nije uspjelo. Instalirana verzija ostaje u upotrebi.",
+    "installedVersion": "Instalirano: v{{version}}",
+    "updatesAvailable_one": "{{count}} ažuriranje dostupno",
+    "updatesAvailable_few": "{{count}} ažuriranja dostupna",
+    "updatesAvailable_other": "{{count}} ažuriranja dostupno",
     "quarantined": "Karantena",
     "quarantineReason": "Razlog: {{reason}}",
     "quarantineRemove": "Ukloni iz pohrane",
@@ -469,7 +514,7 @@
     "minAppVersionRequired": "Zahtijeva Open Planner Studio ≥ {{minVersion}} (trenutačna verzija: {{appVersion}})",
     "missingPermission": "Proširenje \"{{extensionId}}\" nema dopuštenje: {{permission}}",
     "import": "Uvezi",
-    "importSubtitle": "Uvezite podatke projekta putem instaliranih proširenja.",
+    "importSubtitle": "Ažurirajte otvoreni raspored iz datoteke ili uvezite podatke pomoću proširenja.",
     "importEmpty": "Nema instaliranih proširenja za uvoz. Dodajte jedno u Proširenjima."
   },
   "wizard": {
@@ -498,5 +543,12 @@
     "cut": "Izreži",
     "fullscreen": "Cijeli zaslon",
     "bringAllToFront": "Sve u prvi plan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Vrsta datoteke",
+      "fileTypeHint": "Drugu vrstu datoteke odaberite u desktop-aplikaciji putem Datoteka → Spremi kao.",
+      "schemaForIfcx": "IFCX nema IFC shemu. Ova shema vrijedi kad raspored kasnije spremite kao IFC."
+    }
   }
 }

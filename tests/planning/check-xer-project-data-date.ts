@@ -1,3 +1,5 @@
+import { readIFCWithXerReconstruction } from '@/services/ifc/ifcReadWithXer';
+import { writeIFC } from '@/services/ifc/ifcWriter';
 import { solveProject } from '@/engine/scheduler/solveProject';
 import { setConvention } from './p6SemanticsOff';
 import { explainCompletedXerLoeActualFinishEligibilityResolved } from '@/engine/scheduler/p6CompletedRouteTrace';
@@ -50,6 +52,43 @@ function fixture(fields: readonly string[], values: Readonly<Record<string, stri
     '%R\tT1\tP1\tA1\tBronactiviteit\t2026-01-02\t2026-01-03',
     '%E',
   ]);
+}
+
+for (const [external, recorded, expected, planned = '2026-06-17 08:00'] of [
+  [false, '', '2026-06-01'],
+  [true, '2026-06-02 08:00', '2026-06-17'],
+  [true, '2026-06-17 08:00', '2026-06-17'],
+  [true, '2026-06-19 08:00', '2026-06-17'],
+  [true, '', '2026-06-17'],
+  [true, '2026-06-19 08:00', '2026-06-01', ''],
+] as const) {
+  const result = read(bytes([
+    'ERMHDR\t23.12\t2026-01-01\t\t\t\t\t\tEUR',
+    '%T\tCALENDAR', '%F\tclndr_id\tclndr_name\tclndr_data', '%R\tC1\tStandaard\t',
+    '%T\tPROJECT', '%F\tproj_id\tproj_short_name\tclndr_id\tplan_start_date\tlast_recalc_date',
+    '%R\tP1\tPlanning\tC1\t2026-06-01 08:00\t2026-06-01 08:00',
+    '%T\tTASK',
+    '%F\ttask_id\tproj_id\ttask_code\ttask_name\ttask_type\ttarget_start_date\ttarget_end_date\ttarget_drtn_hr_cnt\texternal_early_start_date',
+    `%R\tA\tP1\tA\tMontage\tTT_Task\t${planned}\t2026-06-17 16:00\t8\t${recorded}`,
+    ...(external ? [
+      '%R\tB\tP1\tB\tStart\tTT_Task\t2026-06-01 08:00\t2026-06-01 16:00\t8\t',
+      '%T\tTASKPRED', '%F\ttask_pred_id\tproj_id\ttask_id\tpred_proj_id\tpred_task_id\tpred_type\tlag_hr_cnt',
+      '%R\t1\tP1\tA\tP2\tEX\tPR_FS\t0',
+    ] : []),
+    '%E',
+  ]));
+  for (const plan of [result, await readIFCWithXerReconstruction(writeIFC(result))]) {
+    const solution = solveProject({
+      tasks: plan.tasks, sequences: plan.sequences, calendar: plan.calendar,
+      calendars: plan.resourceCalendars ?? [], ...solveOptionsFor(plan.project),
+    });
+    if (solution.error) throw new Error(solution.error);
+    const task = plan.tasks.find(t => t.name === 'Montage')!;
+    const format = plan === result ? 'XER' : 'IFC';
+    const label = external ? `ontbrekende voorganger, gepland ${planned || 'leeg'}, externe rekenuitvoer ${recorded || 'leeg'}` : 'eerder beginnen op de projectstart';
+    eq(`${format} ${label}`, solution.tasks.get(task.id)?.earlyStart.slice(0, 10), expected);
+    if (!planned) eq(`${format} geen vaste afspraak uit een afgeleide start`, task.constraint, undefined);
+  }
 }
 
 const cases = [

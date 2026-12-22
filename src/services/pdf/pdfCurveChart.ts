@@ -21,7 +21,7 @@ export interface CurveChartSpec {
   xTicks: { day: string; label: string }[];
   yTicks: { pct: number; label: string }[];
   ariaLabel: string;
-  footnote?: string;
+  footnotes?: readonly string[];
 }
 
 export const CURVE_CHART_WIDTH = 760;
@@ -51,7 +51,9 @@ export function layoutCurveChart(spec: CurveChartSpec, width = CURVE_CHART_WIDTH
   const d0 = dayNum(spec.from);
   const d1 = Math.max(d0 + 1, dayNum(spec.to));
   const xOf = (day: string) => plot.x + ((dayNum(day) - d0) / (d1 - d0)) * plot.w;
-  const yOf = (pct: number) => plot.y + plot.h - (Math.min(100, Math.max(0, pct)) / 100) * plot.h;
+  const yLo = Math.min(0, ...spec.yTicks.map(t => t.pct));
+  const yHi = Math.max(100, ...spec.yTicks.map(t => t.pct));
+  const yOf = (pct: number) => plot.y + plot.h - ((Math.min(yHi, Math.max(yLo, pct)) - yLo) / (yHi - yLo)) * plot.h;
   const pts = (list: CurveChartPoint[]): Pt[] => list.map(p => [xOf(p.day), yOf(p.pct)] as const);
   const inRange = (day: string) => dayNum(day) >= d0 && dayNum(day) <= d1;
   const markerX = spec.marker && inRange(spec.marker.day) ? xOf(spec.marker.day) : undefined;

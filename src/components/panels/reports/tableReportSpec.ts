@@ -1,8 +1,10 @@
 import type { PdfTableColumn, PdfSectionedReportSpec, PdfReportKpi } from '@/services/pdf/pdfTable';
 import type { CurveChartSpec } from '@/services/pdf/pdfCurveChart';
+import type { DateMarkerLabel } from '@/hooks/useDateMarkers';
 
 export interface ReportColumn<Row> extends PdfTableColumn<Row> {
   key: string;
+  marker?(row: Row): DateMarkerLabel | undefined;
 }
 
 export interface ReportSection<Row = unknown> {
@@ -29,6 +31,7 @@ export interface TableReportSpec {
   kpis?: ReportKpi[];
   chart?: { spec?: CurveChartSpec; emptyText?: string };
   sections: ReportSection[];
+  footnote?: string;
   fileSuffix: string;
 }
 
@@ -45,6 +48,7 @@ export function toPdfSpec(spec: TableReportSpec): PdfSectionedReportSpec {
     kpis: spec.kpis,
     chart: spec.chart,
     sections: spec.sections.map(s => ({ heading: s.heading, columns: s.columns, rows: s.rows, emptyText: s.emptyText })),
+    footnote: spec.footnote,
   };
 }
 

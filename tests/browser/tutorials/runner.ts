@@ -1,6 +1,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
 import type { OpsDevBridge } from '@/utils/devBridge';
 import {
   pick, type Action, type Check, type Lang, type Shot, type Snap, type Step, type Target, type TutorialScript, type Txt,
@@ -48,18 +49,39 @@ export function resolveTarget(page: Page, target: Target, lang: Lang): Locator {
     return taskRow(page, pick(target.taskName, lang)).locator('[data-grid-column-id="task.name"]').first();
   }
   if ('cell' in target) return tableCell(page, pick(target.cell.task, lang), pick(target.cell.column, lang));
+  if ('reportCell' in target) {
+    const row = xq(pick(target.reportCell.row, lang));
+    const column = xq(pick(target.reportCell.column, lang));
+    return base(target.within).locator(
+      `xpath=.//table[thead/tr/th[normalize-space(.)=${column}]]/tbody/tr[td[normalize-space(.)=${row}]]`
+      + `/td[count(ancestor::table[1]/thead/tr/th[normalize-space(.)=${column}]/preceding-sibling::th)+1]`,
+    ).first();
+  }
+  if ('summary' in target) {
+    return base(target.within).locator(
+      `xpath=.//*[@data-ops-report-summary-block]//span[normalize-space(.)=${xq(pick(target.summary, lang))}]/following-sibling::*[1]`,
+    ).first();
+  }
+  if ('assignmentUnits' in target) {
+    return base(target.within).locator('[data-ops-assignment-row]')
+      .filter({ has: page.locator('[data-ops-assignment-name]', { hasText: exactRe(pick(target.assignmentUnits, lang)) }) })
+      .locator('input.assignment-units').first();
+  }
   return page.getByRole('dialog').last();
 }
 
 const xq = (s: string) => (s.includes("'") ? `"${s}"` : `'${s}'`);
 
+const namedRow = (task: string) =>
+  `.//*[@data-grid-column-id='task.name'][normalize-space(.)=${xq(task)} or .//*[contains(@class,'full-task-grid-name-label')][normalize-space(.)=${xq(task)}]]`;
+
 function taskRow(page: Page, task: string): Locator {
-  return page.locator(`xpath=//*[@role='grid']//*[@role='row'][.//*[@data-grid-column-id='task.name'][normalize-space(.)=${xq(task)}]]`).first();
+  return page.locator(`xpath=//*[@role='grid']//*[@role='row'][${namedRow(task)}]`).first();
 }
 
 function tableCell(page: Page, task: string, column: string): Locator {
   const col = `//*[@role='grid']//*[@role='columnheader'][normalize-space(.)=${xq(column)}]/@aria-colindex`;
-  return page.locator(`xpath=//*[@role='grid']//*[@role='row'][.//*[@data-grid-column-id='task.name'][normalize-space(.)=${xq(task)}]]/*[@role='gridcell'][@aria-colindex=${col}]`).first();
+  return page.locator(`xpath=//*[@role='grid']//*[@role='row'][${namedRow(task)}]/*[@role='gridcell'][@aria-colindex=${col}]`).first();
 }
 
 async function ribbonItem(page: Page, id: string, label: Txt | undefined, lang: Lang): Promise<Locator> {
@@ -88,6 +110,18 @@ async function act(page: Page, action: Action, opts: RunOptions, where: string):
     await act(page, action.download, opts, where);
     const file = await pending;
     expect(file.suggestedFilename(), `${where}: bestandsnaam van de download`).toBe(pick(action.filename, lang));
+    if (action.pdf) {
+      const pdf = await PDFDocument.load(readFileSync(await file.path()));
+      expect(pdf.getPageCount(), `${where}: aantal pagina's van de PDF`).toBe(action.pdf.pages);
+      const [width, height] = action.pdf.pageSize;
+      for (const [i, p] of pdf.getPages().entries()) {
+        const size = p.getSize();
+        expect(Math.round(size.width), `${where}: breedte van pagina ${i + 1}`).toBe(width);
+        expect(Math.round(size.height), `${where}: hoogte van pagina ${i + 1}`).toBe(height);
+      }
+      await file.delete();
+      return;
+    }
     await file.cancel().catch(() => undefined);
     return;
   }
@@ -275,8 +309,9 @@ async function verify(page: Page, check: Check, lang: Lang, where: string): Prom
     return;
   }
   if ('see' in check) {
-    await expect(resolveTarget(page, check.see, lang), `${where}: tekst "${pick(check.text, lang)}"`)
-      .toContainText(pick(check.text, lang), { timeout: CHECK_TIMEOUT });
+    const target = expect(resolveTarget(page, check.see, lang), `${where}: tekst "${pick(check.text, lang)}"`);
+    if (check.exact) await target.toHaveText(exactRe(pick(check.text, lang)), { timeout: CHECK_TIMEOUT });
+    else await target.toContainText(pick(check.text, lang), { timeout: CHECK_TIMEOUT });
     return;
   }
   if ('notSee' in check) {
@@ -317,13 +352,11 @@ async function capture(page: Page, shot: Shot, lang: Lang, dir: string, quality:
   if (shot.maxHeight) bottom = Math.min(bottom, y + shot.maxHeight);
   x = Math.round(x); y = Math.round(y);
   const clip = { x, y, width: Math.round(right) - x, height: Math.round(bottom) - y };
-  if (!shot.keepToasts) {
-    const toasts = page.locator('.ops-toast-stack > *');
-    for (let i = 0; i < 10 && (await toasts.count()) > 0; i++) {
-      await toasts.first().locator('[data-ops-toast-close]').click();
-    }
-    await expect(toasts).toHaveCount(0);
+  const toasts = page.locator('.ops-toast-stack > *');
+  for (let i = 0; i < 10 && (await toasts.count()) > 0; i++) {
+    await toasts.first().locator('[data-ops-toast-close]').click();
   }
+  await expect(toasts).toHaveCount(0);
   await page.mouse.move(vp.width - 2, 2);
   const png = await page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
   const webp = await toWebp(page, png, quality);

@@ -1,22 +1,3 @@
-// Keuze 9 (Ethan, 2026-11-03; voorstel 6 uit #792): een externe lag telt in de lagkalender van het
-// project (`schedulingOptions.lagCalendar`), net als een interne lag. Staat de gekozen kalender in het
-// andere project (lagkalender `predecessor` bij een externe voorganger, `successor` bij een externe
-// opvolger), dan telt de lag in de kalender van de eigen taak en meldt de solver dat
-// (`externalLagCalendarFallbackTaskIds`, in het paneel Waarschuwingen `externalLagCalendar`).
-//
-// Bewijs per geval: dezelfde planning met een INTERNE relatie naar een taak op de plek van het anker
-// geeft dezelfde datums als de externe koppeling. Zo meet de check de regel "telt zoals een interne lag"
-// rechtstreeks, zonder de datums uit de solver over te schrijven.
-//
-// - `24hour` en `projectDefault`: de interne tegenhanger staat op een andere kalender dan de eigen taak.
-//   Niet bij een externe SF-voorganger: een interne SF-relatie legt daarnaast een ondergrens op de
-//   finish (`forwardFinishFloor`), die een externe koppeling niet kent (knownbug 846).
-// - `predecessor`/`successor`: de eigen kalender. Wijst de keuze naar de andere kant, dan is dat de
-//   terugval en staat de taak in de lijst; anders niet. Beide geven dezelfde datums, want beide rekenen
-//   met de eigen kalender. Ook hier rekent de koppeling zoals een interne relatie met die kalender: de lag
-//   loopt altijd via dezelfde loper als intern (`shiftLagPred`, review #808; dat loste knownbug 847 op).
-//   Niet bij een externe SF-voorganger (knownbug 846).
-// - Lag 0: nooit een melding, en elke lagkalender geeft dezelfde datums.
 import { CPMSolver } from '@/engine/scheduler/CPMSolver';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { collectScheduleWarnings } from '@/engine/scheduler/scheduleWarnings';
@@ -200,12 +181,6 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
   eq('paneel Waarschuwingen: geen regel bij 24-uurs', none.map(w => w.kind), []);
 }
 
-// ── Review #808, scenario 1 letterlijk: een externe FS met 6 uur lag naar een eindmijlpaal. ─────────────
-// Projectkalender ma–vr 08–16, eigen kalender 08–14, lagkalender *Projectkalender*. De externe voorganger
-// eindigt vr 12 juni 16:00; FS met 6 uur lag. Intern geeft dat ma 15 juni 14:00: een geldig eindmoment van
-// de mijlpaal. Extern gaf het di 16 juni 08:00 (P6/MS Project). Een mijlpaal zonder soort volgt bij FS de
-// gewone regel; ook die vergelijken we met intern, behalve onder OPS: daar zet regel B6 een mijlpaal zonder
-// interne voorganger op het einde van de dag, ook als een externe voorganger haar plaatst (knownbug 877).
 for (const base of ['ops', 'p6', 'msproject'] as const) {
   for (const kind of ['FINISH', undefined] as const) {
     const tag = `${base}/eindmijlpaal ${kind ?? 'zonder soort'}`;
@@ -357,6 +332,39 @@ for (const base of ['ops', 'p6', 'msproject'] as const) {
     for (const [label, links] of [['eerst de schending', [early, predLag]], ['eerst de lag', [predLag, early]]] as const) {
       const r = verdict(task('L', '2026-06-01', 2, 'project', { constraint: pinAt('2026-06-08T08:00'), externalLinks: [...links] }), base, 'predecessor');
       eq(`${base}/pin/voorgangers, ${label}: schending en melding`, [r.violated, r.fallback], [['L'], ['L']]);
+    }
+  }
+}
+
+{
+  const es = '2026-06-07T22:00';
+  const elapsedTask = (id: string, hours: number, links?: ExternalLink[]) => task(id, es, 1, 'project', {
+    time: { ...createDefaultTaskTime(es, hours, 'hours'), durationType: 'ELAPSEDTIME' },
+    ...(links ? { externalLinks: links } : {}),
+  });
+  const anchorDate = '2026-06-08T20:00';
+  const link: ExternalLink = {
+    id: 'x876', direction: 'successor', relType: 'FS', anchorDate, lagDays: 0, sourceMissing: false,
+    sourceRef: { projectId: 'ander', taskId: 'S' },
+  };
+  const seq: Sequence = { id: 'ss876', predecessorId: 'P', successorId: 'L', type: SEQ_TYPE.SS, lagDays: 0 };
+  const snapshot = (t: NonNullable<ReturnType<ReturnType<typeof solve>['tasks']['get']>>) => (
+    [t.earlyStart, t.lateStart, t.lateFinish, t.totalFloatMinutes, t.isCritical]
+  );
+  for (const base of ['ops', 'p6', 'msproject'] as const) {
+    for (const lagCalendar of LAG_CALENDARS) {
+      const tag = `${base}/${lagCalendar}`;
+      const r = solve([elapsedTask('P', 1), elapsedTask('L', 24, [link])], [seq], base, lagCalendar);
+      const P = r.tasks.get('P')!;
+      const L = r.tasks.get('L')!;
+      eq(`876 ${tag} beide vroege starts`, [P.earlyStart, L.earlyStart], [es, es]);
+      eq(`876 ${tag} L houdt externe grens`, snapshot(L).slice(1, 4),
+        ['2026-06-07T20:00', anchorDate, -120]);
+      if (lagCalendar === '24hour') {
+        eq(`876 ${tag} tegenproef SS0 geeft dezelfde startgrens door`, snapshot(P).slice(1),
+          ['2026-06-07T20:00', '2026-06-07T21:00', -120, true]);
+      }
+      console.log(`Geval 876 ${tag}: P=${JSON.stringify(snapshot(P))} L=${JSON.stringify(snapshot(L))}`);
     }
   }
 }

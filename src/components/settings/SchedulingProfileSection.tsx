@@ -192,6 +192,7 @@ export function SchedulingProfileSection({ mode, value, onChange }: SchedulingPr
       case 'criticalDefinition': return tMenu('projectInfo.calc.criticalDefinition');
       case 'totalFloatMode': return tMenu('projectInfo.calc.totalFloatMode');
       case 'makeOpenEndedCritical': return tMenu('projectInfo.calc.makeOpenEndedCritical');
+      case 'keepPlannedStartForAsap': return t('schedulingProfile.keepPlannedStart');
       case 'nearCriticalThreshold': return tMenu('projectInfo.calc.nearCritical');
       case 'floatPaths': return tMenu('projectInfo.calc.floatPaths');
       case 'lagCalendar': return tMenu('projectInfo.calc.lagCalendar');
@@ -213,6 +214,7 @@ export function SchedulingProfileSection({ mode, value, onChange }: SchedulingPr
         return tMenu(v === 'smallest' ? 'projectInfo.calc.tfSmallest'
           : v === 'start' ? 'projectInfo.calc.tfStart' : 'projectInfo.calc.tfFinish');
       }
+      case 'keepPlannedStartForAsap':
       case 'makeOpenEndedCritical': return onOff(d[side]);
       case 'nearCriticalThreshold': {
         const v = d[side];
@@ -460,6 +462,20 @@ export function SchedulingProfileSection({ mode, value, onChange }: SchedulingPr
               data-ops-scheduling-apply-defaults>
               {t('schedulingProfile.optionsDeviate.useDefaults', { name: brand(baseId) })}
             </button>
+          </div>
+        )}
+
+        {conventions.p6UseTaskPlannedStartFloor && (
+          <div className="flex flex-col gap-1">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" className="accent-accent" checked={!!so.keepPlannedStartForAsap}
+                onChange={e => patchOptions({ ...so, keepPlannedStartForAsap: e.target.checked || undefined })}
+                aria-describedby="ops-keep-planned-start-hint" data-ops-keep-planned-start />
+              {t('schedulingProfile.keepPlannedStart')}
+            </label>
+            <span id="ops-keep-planned-start-hint" className="text-small text-text-secondary ps-5">
+              {t('schedulingProfile.keepPlannedStartHint')}
+            </span>
           </div>
         )}
 

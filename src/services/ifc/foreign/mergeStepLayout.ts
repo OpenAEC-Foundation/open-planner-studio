@@ -1,0 +1,147 @@
+import { readIndexedIfcEntity } from '../ifcReader';
+import { refsOutsideText } from './lossCheck';
+import { MAX_STEP_ID, StepIndex, type StepIndexData } from './stepScanner';
+
+export interface StepPlacements {
+  readonly original: Int32Array;
+  readonly shifts: Int32Array;
+  readonly written: ReadonlyMap<number, { readonly id: number; readonly start: number; readonly end: number }>;
+}
+
+const decode = new TextDecoder('utf-8', { fatal: true });
+
+function sameReferenceTargets(source: StepIndexData, previous: number, targets: readonly number[], args: readonly number[]): boolean {
+  const start = source.outOff[previous];
+  if (source.outOff[previous + 1] - start !== targets.length) return false;
+  const changed = new Map<number, Map<number, number>>();
+  for (let k = 0; k < targets.length; k++) {
+    const argument = args[k], previousId = source.idNum[source.outTarget[start + k]], id = targets[k];
+    if (source.outArg[start + k] !== argument) return false;
+    if (previousId === id) continue;
+    const counts = changed.get(argument) ?? new Map<number, number>();
+    counts.set(previousId, (counts.get(previousId) ?? 0) - 1);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    changed.set(argument, counts);
+  }
+  for (const counts of changed.values()) for (const delta of counts.values()) if (delta !== 0) return false;
+  return true;
+}
+
+export function stepIndexForPlacement(bytes: Uint8Array, source: StepIndexData, placements: StepPlacements,
+  entityKind: number, sameIds: boolean, maxId?: number): { index: StepIndex; oldToNew: Int32Array } | undefined {
+  const { original, shifts, written } = placements;
+  const count = original.length;
+  const kind = new Uint8Array(count);
+  const start = new Int32Array(count), end = new Int32Array(count), entStart = new Int32Array(count);
+  const typeCode = new Int32Array(count), idNum = new Int32Array(count);
+  const names = [...source.typeNames], typeIds = new Map(names.map((name, i) => [name, i]));
+  const capacity = maxId === undefined ? 0 : maxId + 1;
+  const denseLength = sameIds ? source.byNum instanceof Int32Array ? source.byNum.length : 0 : capacity;
+  const dense = denseLength > 0 && denseLength <= count * 8 + 1024 ? new Int32Array(denseLength).fill(-1) : undefined;
+  const sparse = dense ? undefined : new Map<number, number>();
+  const oldToNew = new Int32Array(source.kind.length).fill(-1);
+  const oldByNum = source.byNum;
+  const originalForId = (id: number) => oldByNum instanceof Int32Array ? (oldByNum[id] ?? -1) : (oldByNum.get(id) ?? -1);
+  const outOff = new Int32Array(count + 1);
+  const emitted = new Map<number, { targets: number[]; args: number[] }>();
+  let total = 0;
+  for (let i = 0; i < count; i++) {
+    const sourceChunk = original[i];
+    outOff[i] = total;
+    if (sourceChunk >= 0) {
+      const shift = shifts[i];
+      if (oldToNew[sourceChunk] !== -1) return undefined;
+      oldToNew[sourceChunk] = i;
+      kind[i] = source.kind[sourceChunk];
+      start[i] = source.start[sourceChunk] + shift;
+      end[i] = source.end[sourceChunk] + shift;
+      entStart[i] = source.entStart[sourceChunk] < 0 ? -1 : source.entStart[sourceChunk] + shift;
+      typeCode[i] = source.typeCode[sourceChunk];
+      idNum[i] = source.idNum[sourceChunk];
+      total += source.outOff[sourceChunk + 1] - source.outOff[sourceChunk];
+    } else {
+      const piece = written.get(i);
+      if (!piece) return undefined;
+      const entityStart = piece.start + 1;
+      const entity = readIndexedIfcEntity(decode.decode(bytes.subarray(entityStart, piece.end)));
+      if (!entity || entity.id !== String(piece.id)) return undefined;
+      const previous = originalForId(piece.id);
+      if (sameIds && previous < 0 || previous >= 0 && oldToNew[previous] !== -1) return undefined;
+      if (previous >= 0) oldToNew[previous] = i;
+      let code = typeIds.get(entity.type);
+      if (code === undefined) {
+        code = names.length;
+        names.push(entity.type);
+        typeIds.set(entity.type, code);
+      }
+      kind[i] = entityKind;
+      start[i] = piece.start;
+      entStart[i] = entityStart;
+      end[i] = piece.end;
+      typeCode[i] = code;
+      idNum[i] = piece.id;
+      const targets: number[] = [], args: number[] = [];
+      entity.args.forEach((value, argument) => {
+        if (!value.includes('#')) return;
+        for (const id of refsOutsideText(value)) {
+          targets.push(id);
+          args.push(argument);
+        }
+      });
+      if (sameIds && (code !== source.typeCode[previous] || !sameReferenceTargets(source, previous, targets, args))) return undefined;
+      emitted.set(i, { targets, args });
+      total += targets.length;
+    }
+    const id = idNum[i];
+    if (id >= 0) {
+      if (id > MAX_STEP_ID) return undefined;
+      if (dense) {
+        if (id >= dense.length || dense[id] !== -1) return undefined;
+        dense[id] = i;
+      } else {
+        if (sparse!.has(id)) return undefined;
+        sparse!.set(id, i);
+      }
+    }
+    if (i > 0 && start[i] !== end[i - 1] || end[i] <= start[i] || end[i] > bytes.length) return undefined;
+  }
+  if (start[0] !== 0 || end[count - 1] !== bytes.length || sameIds && count !== source.kind.length) return undefined;
+  outOff[count] = total;
+  const outTarget = new Int32Array(total), outArg = new Int32Array(total);
+  const inOff = new Int32Array(count + 1);
+  for (let i = 0; i < count; i++) {
+    const sourceChunk = original[i];
+    let at = outOff[i];
+    if (sourceChunk >= 0) {
+      for (let k = source.outOff[sourceChunk]; k < source.outOff[sourceChunk + 1]; k++) {
+        const target = oldToNew[source.outTarget[k]];
+        if (target === undefined || target < 0) return undefined;
+        outTarget[at] = target;
+        outArg[at++] = source.outArg[k];
+        inOff[target + 1]++;
+      }
+    } else {
+      const refs = emitted.get(i)!;
+      for (let k = 0; k < refs.targets.length; k++) {
+        const id = refs.targets[k];
+        const target = dense ? dense[id] : sparse!.get(id);
+        if (target === undefined || target < 0) return undefined;
+        outTarget[at] = target;
+        outArg[at++] = refs.args[k];
+        inOff[target + 1]++;
+      }
+    }
+  }
+  for (let k = 0; k < count; k++) inOff[k + 1] += inOff[k];
+  const fill = inOff.slice(0, count);
+  const inSource = new Int32Array(inOff[count]), inArg = new Int32Array(inOff[count]);
+  for (let k = 0; k < count; k++) {
+    for (let r = outOff[k]; r < outOff[k + 1]; r++) {
+      const at = fill[outTarget[r]]++;
+      inSource[at] = k;
+      inArg[at] = outArg[r];
+    }
+  }
+  return { index: new StepIndex({ bytes, kind, start, end, entStart, typeCode, typeNames: names, idNum, byNum: dense ?? sparse!,
+    outOff, outTarget, outArg, inOff, inSource, inArg, lineEnding: source.lineEnding, danglingRefCount: 0 }), oldToNew };
+}

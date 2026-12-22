@@ -8,7 +8,6 @@
     "from": "Fra",
     "to": "Til",
     "days": "Dager",
-    "unitsPerDay": "Tildelingsenheter (enh./dag)",
     "hoursPerDayCol": "Timer/dag",
     "actual": "Faktisk (t)",
     "hoursTotal": "Timer",
@@ -62,7 +61,6 @@
       "assignmentId": "Tilordnings-id",
       "assignmentResourceId": "Ressurs-id for tilordning",
       "assignmentTaskId": "Aktivitets-id for tilordning",
-      "assignmentUnits": "Tildelingsenheter per dag",
       "calendar": "Kalender",
       "childIds": "Underordnede id",
       "color": "Farge",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Slutt arbeidsvindu",
       "workWindowStart": "Start arbeidsvindu",
       "workRule": "Aktivitetstype",
-      "assignmentPlannedUnits": "Planlagte tildelingsenheter per dag",
+      "assignmentPlannedUnits": "Planlagte tildelingsenheter",
       "assignmentPlannedWork": "Planlagt arbeid (timer)",
       "assignmentActualWork": "Faktisk arbeid (timer)",
       "assignmentRemainingWork": "Gjenstående arbeid (timer)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Den valgte kalenderen finnes ikke.",
       "calendarHours": "Kalenderen for denne aktiviteten har ingen arbeidstimer per dag.",
       "durationConversionNotExact": "Denne varigheten kan ikke regnes nøyaktig om til den andre enheten på denne kalenderen.",
+      "durationConversionNeedsCalculation": "Beregn tidsplanen først (F5): omregningen avhenger av hvor aktiviteten ligger.",
       "fixedWorkIsHours": "En aktivitet med fast arbeid bruker alltid timemålet.",
       "milestoneRequired": "Dette feltet gjelder bare for milepæler.",
       "milestoneUnavailable": "En hovedaktivitet med delaktiviteter kan ikke bli en milepæl.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Velg først en begrensningstype før du skriver inn en begrensningsdato.",
       "constraintHardUnavailable": "En hard begrensning krever en begrensningstype med en dato.",
       "hammockUnavailable": "Denne aktiviteten kan ikke bli en hengekøyeaktivitet.",
+      "manualSchedulingSummary": "En hovedaktivitet følger delaktivitetene sine og kan ikke være manuelt planlagt. Sett aktivitetene under den til manuelt.",
+      "manualSchedulingHammock": "En hengekøye følger avhengighetene sine og kan ikke være manuelt planlagt.",
       "activityCode": "Velg en verdi fra denne aktivitetskoden.",
       "activityCodeAmbiguous": "Denne verdien for aktivitetskoden finnes flere ganger. Velg den fra listen.",
       "activityCodeTypeNotFound": "Denne aktivitetskoden finnes ikke lenger.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Denne ressursen er allerede tilordnet aktiviteten.",
       "assignmentDuplicateId": "Denne tilordningen finnes flere ganger.",
       "assignmentIdentity": "Denne tilordningen hører til en annen ressurs.",
-      "assignmentUnits": "Skriv inn tildelingsenheter per dag som et tall større enn 0.",
+      "assignmentUnits": "Skriv inn tildelingsenhetene som et tall større enn 0.",
       "assignmentWork": "Skriv inn gjenstående arbeid i timer som et tall større enn 0 (navn: timer; …).",
       "assignmentCurve": "Velg en kjent belastningskurve.",
       "assignmentCostResource": "En kostnadsressurs har bare et beløp: ingen tildelingsenheter, kurve eller arbeid.",
@@ -269,6 +270,12 @@
       "pin": "Fest",
       "unpin": "Løsne",
       "autoFit": "Autotilpass",
+      "sortColumn": "Sorter etter {{column}} (Shift+klikk legger til et nivå)",
+      "sortAscending": "Sorter stigende",
+      "sortDescending": "Sorter synkende",
+      "clearSort": "Fjern sortering på denne kolonnen",
+      "sortRankAscending": "Sorteringsnivå {{level}}, stigende",
+      "sortRankDescending": "Sorteringsnivå {{level}}, synkende",
       "search": "Søk",
       "searchResults": "Søkeresultater",
       "noResults": "Ingen resultater"
@@ -341,6 +348,7 @@
     "hours": "Timer",
     "invalid": "Skriv inn et antall dager eller timer, for eksempel 2,5d eller 12t.",
     "conversionNotExact": "{{value}} kan ikke regnes om til den andre enheten på denne kalenderen. Enheten er ikke endret.",
+    "calculateFirst": "Beregn tidsplanen først (F5): omregningen avhenger av hvor aktiviteten ligger.",
     "unitInfo": "Den valgte enheten gjelder for denne aktiviteten. Dager teller arbeidsdager. Timer teller arbeidstimer i kalenderen. En annen kalender endrer ikke enheten eller den angitte varigheten, men den kan endre sluttdatoen."
   },
   "dialog": {
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planlagt ankerdato. Den beregnede starten følger av tidsplanlogikken.",
     "duration": "Varighet (dager)",
     "constraint": "Begrensning",
+    "summaryConstraintWarning": "Begrensninger og tidsfrister på en hovedaktivitet tas ikke med i beregningen. Kontroller datoene for hovedaktiviteten og tidsplanen manuelt.",
     "constraintDate": "Begrensningsdato",
     "hardPin": "Obligatorisk (fastlåsing)",
     "hardPinTip": "Bare for MSO/MFO. Låser datoen hardt og overstyrer avhengighetslogikken (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primær og sekundær begrensning kan ikke begrense samme side."
     },
     "hammock": "Hengekøye (avledet varighet)",
+    "manuallyScheduled": "Manuelt planlagt",
+    "manuallyScheduledHint": "Start og slutt blir stående: avhengigheter, begrensninger og kalenderen flytter ikke denne aktiviteten. Etterfølgere følger likevel datoene.",
     "hammockDerivedHint": "Avledet varighet: spennet mellom den startstyrende og den sluttstyrende avhengigheten (skrivebeskyttet).",
     "startDriver": "Startstyrende avhengighet",
     "finishDriver": "Sluttstyrende avhengighet",
@@ -499,7 +510,6 @@
       "resource": "Ressurs",
       "add": "Tildel ressurs",
       "remove": "Fjern",
-      "unitsPerDay": "Enh./dag",
       "units": "Tildelingsenheter",
       "curve": "Kurve",
       "amount": "Beløp",
@@ -551,6 +561,13 @@
       "leveling": "utjevning",
       "unitDays": "arbeidsdager",
       "unitHours": "timer"
+    },
+    "elementLinks": {
+      "linked_one": "Koblet til {{count}} bygningselement",
+      "linked_other": "Koblet til {{count}} bygningselementer",
+      "notFound_one": "{{count}} av dem ikke funnet i denne filen",
+      "notFound_other": "{{count}} av dem ikke funnet i denne filen",
+      "unchecked": "Bygningselementkoblingene er ikke kontrollert."
     }
   },
   "relations": {
@@ -675,6 +692,7 @@
     "sourceMissing": "kilde ikke lastet. Importer på nytt for å oppdatere.",
     "pickTaskFirst": "Velg først én aktivitet for å legge til en kobling mellom prosjekter.",
     "refreshedToast": "{{refreshed}} anker(e) oppdatert, {{missing}} utdatert",
+    "lastRibbonRefresh": "Siste oppdatering via båndet",
     "noSourcesToast": "Ingen oppdaterbare eksterne kilder (filbane mangler).",
     "notAvailableWeb": "Kildefiler kan bare leses i skrivebordsappen. Bruk reserveløsningen.",
     "source": "Kilde",
@@ -756,5 +774,16 @@
     "successor": "Etterfølger der",
     "predecessor": "Forgjenger der",
     "anchor": "regner med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Faktisk start, registrert som fremdrift",
+    "actualFinish": "Faktisk slutt, registrert som fremdrift",
+    "constraint": "Begrensning på denne datoen: {{type}}, {{date}}",
+    "legend": "A = faktisk dato · * = begrensning"
+  },
+  "barDates": {
+    "range": "{{start}} til {{finish}}",
+    "from": "fra {{start}}",
+    "until": "til {{finish}}"
   }
 }

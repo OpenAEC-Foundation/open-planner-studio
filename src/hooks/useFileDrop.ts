@@ -8,16 +8,14 @@ import {
   dragCarriesFiles, droppedFilesFromDataTransfer, droppedFilesFromPaths, type DroppedFile,
 } from '@/services/fileAccess/fileDrop';
 import { tauriOpenIO } from '@/services/fileAccess/tauriOpenPath';
-import { readOptionsFor, type FormatReadOptions } from '@/services/formatRegistry';
+import { DOCUMENT_READ_OPTIONS } from '@/services/formatRegistry';
 import { openDroppedFiles } from '@/state/fileDrop';
-
-const dropReadOptions = () => readOptionsFor(useAppStore.getState().ui.featureFlags);
 
 const FILE_DRAG_IDLE_MS = 1500;
 
-function openDropped(files: DroppedFile[], readOptions: FormatReadOptions): void {
+function openDropped(files: DroppedFile[]): void {
   void openDroppedFiles(
-    useAppStore, files, buildImportLabels((key) => i18n.t(key, { ns: 'common' })), isDocumentLeaveBlocked, { readOptions },
+    useAppStore, files, buildImportLabels((key) => i18n.t(key, { ns: 'common' })), isDocumentLeaveBlocked,
   );
 }
 
@@ -39,8 +37,7 @@ export function useFileDrop(): boolean {
             setActive(false);
           } else if (payload.type === 'drop') {
             setActive(false);
-            const readOptions = dropReadOptions();
-            openDropped(droppedFilesFromPaths(payload.paths, io, readOptions), readOptions);
+            openDropped(droppedFilesFromPaths(payload.paths, io, DOCUMENT_READ_OPTIONS));
           }
         });
         if (disposed) stop();
@@ -86,8 +83,7 @@ export function useFileDrop(): boolean {
       if (!event.dataTransfer || !dragCarriesFiles(event.dataTransfer)) return;
       event.preventDefault();
       hide();
-      const readOptions = dropReadOptions();
-      openDropped(droppedFilesFromDataTransfer(event.dataTransfer, readOptions), readOptions);
+      openDropped(droppedFilesFromDataTransfer(event.dataTransfer, DOCUMENT_READ_OPTIONS));
     };
     window.addEventListener('dragenter', onDragEnter);
     window.addEventListener('dragover', onDragOver);

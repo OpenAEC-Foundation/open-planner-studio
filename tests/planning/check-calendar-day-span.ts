@@ -111,7 +111,7 @@ function cell(taskId: string, column = 'task.time.calendarDays'): { text?: strin
   });
   const row = s.viewRows.find(r => r.kind === 'task' && r.task.id === taskId)!;
   const c = adapter.getCell(row.rowKey, taskColumnId(column));
-  return { text: c?.text, copyText: c?.copyText, readOnly: c?.readOnly };
+  return { text: c?.text, copyText: adapter.copyCell(row.rowKey, taskColumnId(column)) ?? undefined, readOnly: c?.readOnly };
 }
 eq('cel A: kaal getal', cell(A), { text: '12', copyText: '12', readOnly: true });
 eq('cel M: mijlpaal 0', cell(M), { text: '0', copyText: '0', readOnly: true });

@@ -2,7 +2,7 @@
 # Review #839: één scanner die tekst kent (ook '' en commentaar binnen tekst) voor statements, secties en entiteiten;
 # entiteiten mogen over meer regels lopen. Weigert (exit 1) invoer zonder STEP-kop of END-ISO-10303-21, met tekst of
 # commentaar zonder einde, secties in een andere volgorde (ook HEADER of DATA zonder ENDSEC), een onbekend statement,
-# een `#id` dat twee keer voorkomt, een `#id` boven 2147483647 (knownbug 1007), of zonder entiteiten. Volgt de
+# een `#id` dat twee keer voorkomt, een `#id` boven 2147483647, of zonder entiteiten. Volgt de
 # uitzondering "live-schema van eigen herkomst sluit baselinebomen altijd uit" (spec §4.2 stap 1). Complexe instanties
 # (#n=(A()B())) telt hij als type COMPLEX, zonder verdere indeling.
 # Fase-0-voorproef (ontwerp #804 v9 §4.2). Draaien: python3 -I scripts/proef/classify-v9.py <bestand.ifc> [--json]
@@ -10,7 +10,7 @@
 # tests/planning/check-ifc-foreign-classify.ts. De indeling zelf is die van PR #839 (ontwerp v17, commit 35268d437).
 # Benaderingen: het register komt uit de 'OPS_*'-namen in ifcPsets.ts/ifcWriter.ts; de bekende propertynamen zijn alle
 # tekstliteralen in src/services/ifc/*.ts (een ruime overmaat). De bouw haalt beide uit één bron in de code.
-import re, sys, os, glob
+import re, sys, os, glob, calendar
 from collections import defaultdict, Counter
 AS_JSON = '--json' in sys.argv[1:]
 if AS_JSON: sys.argv.remove('--json')
@@ -67,7 +67,7 @@ for st, body in sts[2:-1]:
     if not (m or m2): fout(f'onbekend statement in DATA: {body[:40]!r}')
     n_id = int((m or m2).group(1))
     if n_id in ents: fout(f'#{n_id} komt twee keer voor')
-    # Knownbug 1007: de TS-scanner rekent in int32 en weigert een `#id` boven 2^31 − 1 met de reden `id-te-groot`.
+    # De TS-scanner rekent in int32 en weigert een `#id` boven 2^31 − 1 met de reden `id-te-groot`.
     if n_id > 2147483647: fout(f'#{n_id} is groter dan 2147483647 (id-te-groot)')
     ents[n_id] = (m.group(2), m.group(3)) if m else ('COMPLEX', m2.group(2)); pos[n_id] = st
 if staat == 'kop': fout('HEADER zonder ENDSEC')
@@ -112,8 +112,12 @@ code = {f: open(f, encoding='utf-8').read() for f in glob.glob(os.path.join(SRC,
 REG = set()
 for f in ('ifcPsets.ts', 'ifcWriter.ts'):
     REG |= set(re.findall(r"'(OPS_[A-Za-z0-9]+)'", code[os.path.join(SRC, f)]))
-KNOWN = set()
-for c in code.values(): KNOWN |= set(re.findall(r"'([A-Za-z][A-Za-z0-9_]*)'", c))
+PSETS_TS = code[os.path.join(SRC, 'ifcPsets.ts')]
+def ts_block(start):
+    at = PSETS_TS.index(start)
+    return PSETS_TS[at:PSETS_TS.index('\n}', at)]
+PSET_NAME = dict(re.findall(r"^  (\w+): '(OPS_\w+)',$", ts_block('export const PSET = {'), re.M))
+OWNER_KIND = {PSET_NAME[k]: v for k, v in re.findall(r"^  (\w+): '(project|schedule|calendar|resource|task)',$", ts_block('export const PSET_OWNER_KIND'), re.M)}
 # v8: psets met sleutels uit de data. Een property is alleen eigen als de lezer haar gebruikt (ontwerp v8 §4.2):
 # OPS_Assignments: elke sleutel in GlobalId-vorm, <GlobalId>#n of kaal (oude writer), is eigen;
 # OPS_ActivityCodes/OPS_CustomFields: namen uit de JSON in OPS_StructureMeta, met terugval op het eigen template.
@@ -157,10 +161,21 @@ plans = {min(allplans, key=lambda i: pos[i])} if allplans else set()  # de lezer
 agg_sched = set()
 for i in ents:
     if ty[i] == 'IFCRELAGGREGATES' and r1(i, 4) in plans: agg_sched |= {x for x in rl(i, 5) if x in sched}
+proj = {i for i in ents if ty[i] == 'IFCPROJECT'}
+pset_rels = defaultdict(list)
+for i in ents:
+    if ty[i] == 'IFCRELDEFINESBYPROPERTIES':
+        for x in rl(i, 5): pset_rels[x].append(i)
+owner_of = {'project': min(proj, key=lambda i: pos[i]) if proj else None, 'schedule': min(live, key=lambda i: pos[i]) if live else None}
+chosen = {}
+for i in sorted(ents, key=lambda i: pos[i]):
+    if ty[i] != 'IFCPROPERTYSET' or OWNER_KIND.get(name(i)) not in owner_of or name(i) in chosen: continue
+    o = owner_of[OWNER_KIND[name(i)]]
+    if o is not None and any(o in rl(r, 4) for r in pset_rels[i]): chosen[name(i)] = i
 # v6: een BASELINE-schema is alleen D als (Name, CreationDate) gelijk is aan (name, createdAt) van een item in OPS_Baselines
 bl_keys = set()
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_Baselines':
+    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_Baselines' and chosen.get('OPS_Baselines') == i:
         for x in refs[i]:
             if ty.get(x) == 'IFCPROPERTYSINGLEVALUE' and pname_raw(x) == 'Baselines':
                 bl_keys |= set(re.findall(r'"name":"((?:[^"\\]|\\.)*)","createdAt":"([^"]*)"', ents[x][1]))
@@ -170,30 +185,44 @@ own_base = {b for b in base & agg_sched if (name(b), args[b][6].strip("'")) in b
 live_d = ({min(live, key=lambda i: pos[i])} if live else set()) | {i for i in live if len(args[i]) > 1 and app_of(r1(i, 1)) == 'OPS'}
 D = plans | live_d | own_base | (alltasks - excl) | {i for i in ents if ty[i] in RES or ty[i] == 'IFCWORKCALENDAR'}
 D |= {i for i in ents if ty[i] == 'IFCRELSEQUENCE' and r1(i, 4) in D and r1(i, 5) in D}  # v6: IfcRelSequence is D
-proj = {i for i in ents if ty[i] == 'IFCPROJECT'}
 # Bekende namen voor OPS_CustomFields: de property-templates onder het eigen template
 cf_names, ac_types = set(), {}
 def strs(a): return re.findall(r"'((?:[^']|'')*)'", a)
 import json
-sm_ac, sm_cf = None, None  # v8: OPS_StructureMeta is de autoritaire bron (ifcReader.ts:2202-2215)
+sm_ac, sm_cf = None, None
+def typed_text(token):
+    match = re.fullmatch(r"\s*IFC\w+\s*\(\s*'([\s\S]*)'\s*\)\s*", token, re.I)
+    return match[1].replace("''", "'") if match else None
+def written_name(definition, key, names):
+    group = names.get(key)
+    written = group.get(definition.get('id')) if isinstance(group, dict) else None
+    return written if isinstance(written, str) and written else definition.get('name')
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_StructureMeta':
-        for x in refs[i]:
+    if ty[i] == 'IFCPROPERTYSET' and name(i) == 'OPS_StructureMeta' and chosen.get('OPS_StructureMeta') == i:
+        names = {}
+        for x in sorted(refs[i], key=lambda x: pname(x) != 'propertyNames'):
             if ty.get(x) != 'IFCPROPERTYSINGLEVALUE': continue
-            m = re.search(r"IFCTEXT\('((?:[^']|'')*)'\)", ents[x][1])
-            if not m: continue
-            try: meta = json.loads(m.group(1).replace("''", "'").replace('\\\\', '\\'))
+            text = typed_text(args[x][2]) if len(args[x]) > 2 else None
+            if text is None: continue
+            try: meta = json.loads(text.replace('\\\\', '\\'))
             except Exception: continue
+            if not isinstance(meta, dict): continue
+            if pname(x) == 'propertyNames':
+                names = meta
+                continue
             if isinstance(meta.get('activityCodeTypes'), list):
-                sm_ac = {t.get('name'): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
-            if isinstance(meta.get('customFieldDefs'), list): sm_cf = {d.get('name') for d in meta['customFieldDefs']}
+                sm_ac = {written_name(t, 'activityCodeTypes', names): {v.get('code') for v in t.get('values', [])} for t in meta['activityCodeTypes']}
+            if isinstance(meta.get('customFieldDefs'), list): sm_cf = {written_name(d, 'customFieldDefs', names) for d in meta['customFieldDefs']}
 for i in ents:
-    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_CustomFields':
-        cf_names |= {pname(x) for x in refs[i] if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE'}
-    if ty[i] == 'IFCPROPERTYSETTEMPLATE' and name(i) == 'OPS_ActivityCodes':
-        for x in refs[i]:
-            if ty.get(x) == 'IFCSIMPLEPROPERTYTEMPLATE':
-                en = r1(x, 7); ac_types[pname(x)] = set(strs(args[en][1])) if en in ents else set()
+    if ty[i] != 'IFCPROPERTYSETTEMPLATE': continue
+    for x in rl(i, 6):
+        if ty.get(x) != 'IFCSIMPLEPROPERTYTEMPLATE' or len(args[x]) < 5: continue
+        kind = args[x][4].strip().upper()
+        if name(i) == 'OPS_CustomFields' and kind == '.P_SINGLEVALUE.':
+            cf_names.add(pname(x))
+        elif name(i) == 'OPS_ActivityCodes' and kind == '.P_ENUMERATEDVALUE.':
+            en = r1(x, 7)
+            ac_types[pname(x)] = set(strs(args[en][1])) if ty.get(en) == 'IFCPROPERTYENUMERATION' and len(args[en]) > 1 else set()
 if sm_ac or sm_cf:  # de lezer valt terug op de templates als beide lijsten leeg zijn (ifcReader.ts:2219)
     ac_types, cf_names = (sm_ac or {}), (sm_cf or set())
 # pset -> objecten (via elke IfcRelDefinesByProperties) en toewijzingsparen (taak, resource-GlobalId) -> aantal
@@ -205,17 +234,107 @@ for i in ents:
     if ty[i] == 'IFCRELASSIGNSTOPROCESS':
         for x in rl(i, 4):
             if ty.get(x) in RES: pairs[(r1(i, 6), args[x][0].strip("'"))] += 1
+OWN_VALUE_KINDS = {k: dict(re.findall(r"(\w+): '(\w+)'", v)) for k, v in re.findall(r"(OPS_\w+): \{([^}]*)\}", ts_block('export const OWN_VALUE_KINDS'))}
+def typed_kind(tok):
+    t = tok.strip()
+    if t in ('', '$'): return 'absent'
+    m = re.fullmatch(r'IFC\w+\s*\(([\s\S]*)\)', t, re.I)
+    if not m: return 'unknown'
+    inner = m.group(1).strip()
+    if inner == '$': return 'absent'
+    if inner in ('.T.', '.F.'): return 'boolean'
+    if inner.startswith("'"): return 'text'
+    return 'number' if re.match(r'[+-]?(\d+\.?\d*|\.\d+)', inner) else 'unknown'
+def json_value_end(t, i):
+    depth, k = 0, i
+    while k < len(t):
+        c = t[k]
+        if c == '"':
+            k += 1
+            while k < len(t) and t[k] != '"': k += 2 if t[k] == '\\' else 1
+            if k >= len(t): return -1
+        elif c in '{[': depth += 1
+        elif c in '}]':
+            if depth == 0: return k
+            depth -= 1
+        elif c == ',' and depth == 0: return k
+        k += 1
+    return -1
+def json_splits(t):
+    ws = ' \t\n\r'
+    def skip(i):
+        while i < len(t) and t[i] in ws: i += 1
+        return i
+    i = skip(0)
+    if i >= len(t) or t[i] != '{': return False
+    i = skip(i + 1)
+    if i < len(t) and t[i] == '}': return skip(i + 1) == len(t)
+    while True:
+        if i >= len(t) or t[i] != '"': return False
+        k = i + 1
+        while k < len(t) and t[k] != '"': k += 2 if t[k] == '\\' else 1
+        if k >= len(t): return False
+        try: json.loads(t[i:k + 1])
+        except Exception: return False
+        i = skip(k + 1)
+        if i >= len(t) or t[i] != ':': return False
+        start = skip(i + 1)
+        end = json_value_end(t, start)
+        if end < 0 or end == start: return False
+        i = skip(end)
+        if i < len(t) and t[i] == ',': i = skip(i + 1); continue
+        return i < len(t) and t[i] == '}' and skip(i + 1) == len(t)
+def reject_non_json(value):
+    raise ValueError(value)
+
+def own_value(psn, n, tok):
+    if psn == 'OPS_ProjectSettings' and n == 'ShowContractWeeks':
+        return bool(re.fullmatch(r'IFCBOOLEAN\s*\(\s*\.[TF]\.\s*\)', tok.strip(), re.I))
+    if psn == 'OPS_ProjectSettings' and n == 'ContractStartDate':
+        match = re.fullmatch(r"(IFCDATE|IFCTEXT)\s*\(\s*'(\d{4})-(\d\d)-(\d\d)'\s*\)", tok.strip(), re.I)
+        if not match: return False
+        year, month, day = map(int, match.groups()[1:])
+        return (1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1]
+                and match[1].upper() == ('IFCDATE' if year >= 100 else 'IFCTEXT'))
+    kind = OWN_VALUE_KINDS.get(psn, {}).get(n)
+    if kind is None or kind == 'any': return True
+    found = typed_kind(tok)
+    if found == 'absent': return True
+    if kind != 'json': return found == kind
+    if found != 'text': return False
+    if psn == 'OPS_StructureMeta' and n in ('structure', 'propertyNames'): return True
+    if '\\' in tok: return True
+    text = typed_text(tok) or ''
+    try:
+        json.loads(text, parse_constant=reject_non_json)
+        return True
+    except Exception:
+        return psn == 'OPS_StructureMeta' and n == 'structureUpdate' and json_splits(text)
 def prop_read(ps, pr):
     n = pname(pr); psn = name(ps)
     if psn in GUID_KEYED:  # de lezer zet de sleutels per GlobalId op volgorde van n in een wachtrij (ifcReader.ts:3455-3470)
         # v9: elke sleutel in GlobalId-vorm (kaal of met #n) is eigen (ontwerp v9 §4.2)
         return bool(re.fullmatch(r'[0-9A-Za-z_$]{22}(#\d+)?', n))
     if psn == 'OPS_ActivityCodes':
+        if ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n.endswith(' #id'): return n[:-4] in ac_types
         v = strs(args[pr][2]) if len(args[pr]) > 2 else []
-        return n in ac_types and bool(v) and v[0] in ac_types[n]
-    if psn == 'OPS_CustomFields': return n in cf_names
-    return n in KNOWN
+        return ty[pr] == 'IFCPROPERTYENUMERATEDVALUE' and n in ac_types and bool(v) and v[0] in ac_types[n]
+    if psn == 'OPS_CustomFields': return ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in cf_names
+    if psn == 'OPS_XerSourceArchive' and re.fullmatch(r'(ByteChunk|DiagnosticsChunk)[0-9]{6}', n):
+        return ty[pr] == 'IFCPROPERTYSINGLEVALUE'
+    return (ty[pr] == 'IFCPROPERTYSINGLEVALUE' and n in OWN_VALUE_KINDS.get(psn, {})
+            and own_value(psn, n, args[pr][2] if len(args[pr]) > 2 else ''))
 # --- Stap 2: R ---
+task_props = defaultdict(set)
+for p, rels in pset_rels.items():
+    if ty.get(p) != 'IFCPROPERTYSET' or OWNER_KIND.get(name(p)) != 'task': continue
+    for r in rels:
+        objs = rl(r, 4)
+        if len(objs) != 1 or not re.fullmatch(r'\s*#\d+\s*', args[r][5]): continue
+        for prop in rl(p, 4):
+            if ty.get(prop) == 'IFCPROPERTYSINGLEVALUE' and pname(prop) in OWN_VALUE_KINDS.get(name(p), {}):
+                task_props[(objs[0], name(p), prop)].add(p)
+shared_task_props = {(o, p) for (o, _, _), sets in task_props.items() if len(sets) > 1 for p in sets}
 def ok(i):
     T = ty[i]
     if T == 'IFCRELNESTS': return r1(i, 4) in D and all(x in D for x in rl(i, 5))
@@ -224,11 +343,24 @@ def ok(i):
     if T == 'IFCRELAGGREGATES': return r1(i, 4) in plans and all(x in D and x in sched for x in rl(i, 5))
     if T == 'IFCRELDECLARES': return r1(i, 4) in proj and all(ty.get(x) == 'IFCPROPERTYSETTEMPLATE' and name(x) in REG for x in rl(i, 5))
     if T == 'IFCRELDEFINESBYPROPERTIES':
-        p = r1(i, 5); return all(x in D or x in proj for x in rl(i, 4)) and p is not None and ty.get(p) == 'IFCPROPERTYSET' and name(p) in REG
+        p, objs = r1(i, 5), rl(i, 4)
+        if p is None or ty.get(p) != 'IFCPROPERTYSET' or p in owned_rel or not re.fullmatch(r'\s*#\d+\s*', args[i][5]): return False
+        if name(p) not in OWNER_KIND or len(objs) != 1: return False
+        k, o = OWNER_KIND[name(p)], objs[0]
+        if (o, p) in shared_task_props: return False
+        if k in owner_of: own = o == owner_of[k] and chosen.get(name(p)) == p
+        else: own = o in D and (ty[o] == 'IFCTASK' if k == 'task' else ty[o] in RES if k == 'resource' else ty[o] == 'IFCWORKCALENDAR')
+        if own: owned_rel[p] = i
+        return own
     return False
-R = {i for i in ents if ty[i].startswith('IFCREL') and ok(i)}
+owned_rel = {}
+R = {i for i in sorted(ents, key=lambda i: pos[i]) if ty[i].startswith('IFCREL') and i not in D and ok(i)}
 # --- Stap 3: Own ---
-Own, todo, vreemd_lid = set(), list(D | R), set()
+inbound = defaultdict(list)
+for i in ents:
+    for x in refs[i]: inbound[x].append(i)
+pinned = {p for p in set(chosen.values()) | set(owned_rel) if any(x != owned_rel.get(p) for x in inbound[p])}
+Own, todo, vreemd_lid = set(), list(D | R) + list(chosen.values()), set()
 PROPS = ('IFCPROPERTYSINGLEVALUE', 'IFCPROPERTYENUMERATEDVALUE', 'IFCSIMPLEPROPERTYTEMPLATE')
 while todo:
     x = todo.pop()
@@ -253,10 +385,10 @@ while todo:
     if x in seen or x not in ents: continue
     seen.add(x)
     if x in Own: Ext.add(x)
-    if x in D or x in R: continue  # Ext stopt bij D ∪ R (die houden hun #id)
+    if x in D or x in R or x in pinned: continue  # Ext stopt bij D ∪ R en de vaste psets (die houden hun #id)
     todo += refs[x]
-P = D | R | (Own - Ext)
-C = (Own & Ext) - D - R
+P = D | R | pinned | (Own - Ext)
+C = (Own & Ext) - D - R - pinned
 A = {i for i in ents if i not in Own and any(r in P for r in refs[i])}
 V = set(ents) - P - C - A
 if AS_JSON:

@@ -40,6 +40,18 @@
     "milestoneTitle": "Nouveau jalon",
     "relationTitle": "Ajouter une dépendance",
     "schedule": "Planification",
+    "scheduleMode": "Mode de planning",
+    "manualSchedule": "Manuel",
+    "autoSchedule": "Automatique",
+    "manualScheduleTitle": "Planifier manuellement les tâches sélectionnées : elles gardent leur début et leur fin actuels.",
+    "autoScheduleTitle": "Replanifier automatiquement les tâches sélectionnées : les relations, les contraintes et le calendrier déterminent leurs dates.",
+    "durationUnit": "Durée",
+    "durationUnitTitle": "Convertir l’unité de durée des tâches sélectionnées en jours ou en heures.",
+    "durationUnitDays": "En jours",
+    "durationUnitHours": "En heures",
+    "durationUnitDaysTitle": "Convertir la durée des tâches sélectionnées en jours. Les tâches récapitulatives, les jalons et les hamacs restent inchangés : leur durée découle d’autres tâches.",
+    "durationUnitHoursTitle": "Convertir la durée des tâches sélectionnées en heures. Les tâches récapitulatives, les jalons et les hamacs restent inchangés : leur durée découle d’autres tâches.",
+    "durationUnitNoSelection": "Sélectionnez d’abord les tâches dont vous voulez convertir l’unité de durée.",
     "calculate": "Calculer",
     "calculateTitle": "Exécuter CPM (F5)",
     "zoom": "Zoom",
@@ -202,10 +214,8 @@
     "ganttOnlyHint": "Disponible uniquement lorsque le diagramme de Gantt est visible",
     "taskListOnlyHint": "Disponible uniquement si le tableau des tâches est affiché",
     "relationLinkSelected": "Lier les tâches sélectionnées",
-    "relationLinkSelectedHint": "Liez les tâches dans l’ordre de la liste : chaque tâche devient le prédécesseur de la suivante (FS, décalage 0)",
     "relationSelectAtLeastTwo": "Sélectionnez au moins deux tâches",
     "relationSelectionHidden": "Toutes les tâches sélectionnées ne sont pas affichées (filtre ou phase réduite)",
-    "relationChainOrderUnclear": "L'ordre des tâches sélectionnées n'est pas fixe : une tâche se trouve à la fois avant et après une autre (regroupement), ou deux jalons partagent une série réduite",
     "relationAssignPredecessorsHint": "Choisissez les prédécesseurs de cette tâche dans une liste consultable, avec type et décalage",
     "relationAssignSuccessorsHint": "Choisissez les successeurs de cette tâche dans une liste consultable, avec type et décalage",
     "relationAddExternal": "Ajouter une relation externe…",
@@ -230,24 +240,28 @@
     "addLayout": "Nouvelle disposition",
     "toggleRelations": "Lignes de liaison",
     "relationFindDependents": "Rechercher les projets dépendants…",
-    "relationFindDependentsHint": "Rechercher dans un dossier les projets ayant une relation externe avec ce planning."
+    "relationFindDependentsHint": "Rechercher dans un dossier les projets ayant une relation externe avec ce planning.",
+    "screenColors_wbsLevel": "Par niveau WBS"
   },
   "ifc": {
     "title": "Éditeur IFC",
     "generate": "Générer IFC",
     "apply": "Appliquer",
     "copy": "Copier",
-    "lines": "lignes"
+    "lines": "lignes",
+    "generateFailed": "Échec de la génération du code IFC."
   },
   "projectInfo": {
     "title": "Paramètres du projet",
     "name": "Nom du projet",
-    "number": "Numéro de projet",
     "description": "Description",
     "author": "Auteur",
-    "company": "Entreprise",
     "startDate": "Date de début",
     "endDate": "Date de fin",
+    "showContractWeeks": "Afficher les semaines de contrat",
+    "contractStartDate": "Date de début du contrat",
+    "followProjectStart": "Suivre le début du projet",
+    "contractWeeksHint": "La semaine de la date de début du contrat est C1. La numérotation se poursuit après le changement d’année, y compris dans l’impression du «Diagramme de Gantt».",
     "defaultWorkRule": "Type de tâche par défaut",
     "defaultWorkRuleHint": "Les tâches définies sur « Valeur par défaut du projet » suivent ce choix. Les tâches ayant leur propre type de tâche conservent leur choix.",
     "anchorsFromOpenDocuments": "Prendre les ancres dans les documents ouverts",
@@ -292,6 +306,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (par défaut)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Ce fichier contient des données d'une autre application. C'est pourquoi le schéma de son en-tête d'origine est conservé."
+    },
+    "finish": {
+      "target": "La date de fin est une date cible. L’application ne l’impose pas.",
+      "wizard": "Vous ne connaissez que la date de fin ? Effacez la date de début. Après la création, ajoutez des tâches et des relations, puis vérifiez le début au plus tard dans les Paramètres du projet.",
+      "empty": "Ajoutez d’abord une tâche avec une durée. Tant que le début du projet n’est pas renseigné, les nouvelles tâches commencent provisoirement à la date de fin d’origine.",
+      "noWork": "Ajoutez une tâche ou un jalon pour vérifier la date de fin.",
+      "latest": "Début au plus tard le {{start}}",
+      "use": "Utiliser cette date de début",
+      "apply": "Avec «Appliquer», les dates provisoires des tâches sont décalées et l’application recalcule le planning.",
+      "fits": "Réalisable. Fin calculée le {{finish}}.",
+      "late": "En retard. Fin calculée le {{finish}}.",
+      "driver": "Ce qui détermine la fin",
+      "basis": "Date cible {{target}} selon {{calendar}}. La vérification utilise les mêmes calendriers que F5 et les retards de nivellement existants. La disponibilité des ressources n’est pas revérifiée.",
+      "error": "Résultat non fiable. Vérifiez le calcul avec F5, les relations et les horaires de travail.",
+      "conflict": "Vérifiez la contrainte ou la relation sur {{task}}. Le calcul ne peut pas la respecter.",
+      "changed": "Appliquez d’abord les paramètres du projet modifiés pour vérifier la date de fin.",
+      "actual": "Ce planning contient de l’avancement. La vérification utilise les dates de tâches existantes et conserve les dates réelles.",
+      "clear": "Effacer la date de début",
+      "back": "Calculer à rebours",
+      "check": "Vérifier la fin",
+      "calculated": "Fin calculée le {{finish}}."
     }
   },
   "newProject": {
@@ -398,7 +433,7 @@
     "helpTutorialsInstall": "Installer les tutoriels",
     "helpDraft": "brouillon",
     "helpCopyPrompt": "Copier le prompt",
-    "helpPromptCopied": "Copié. Collez maintenant le prompt dans Claude.",
+    "helpPromptCopied": "Copié. Collez l’invite dans votre assistant IA.",
     "helpPromptCopyFailed": "La copie a échoué. Sélectionnez le texte ci-dessous et copiez-le vous-même."
   },
   "export": {
@@ -460,6 +495,16 @@
     "installing": "Installation...",
     "installedBadge": "Installée",
     "installError": "Échec de l'installation.",
+    "update": "Mettre à jour",
+    "updating": "Mise à jour en cours…",
+    "updateAvailable": "La version {{version}} est disponible",
+    "updateNeedsApp": "La version {{version}} nécessite Open Planner Studio {{minVersion}} ou une version ultérieure",
+    "updateNeedsApi": "La version {{version}} ne fonctionne pas avec cette version d’Open Planner Studio",
+    "updateError": "La mise à jour a échoué. La version installée reste utilisée.",
+    "installedVersion": "Installée : v{{version}}",
+    "updatesAvailable_one": "{{count}} mise à jour disponible",
+    "updatesAvailable_many": "{{count}} de mises à jour disponibles",
+    "updatesAvailable_other": "{{count}} mises à jour disponibles",
     "quarantined": "Quarantaine",
     "quarantineReason": "Raison : {{reason}}",
     "quarantineRemove": "Supprimer du stockage",
@@ -469,7 +514,7 @@
     "minAppVersionRequired": "Requiert Open Planner Studio ≥ {{minVersion}} (version actuelle : {{appVersion}})",
     "missingPermission": "Il manque à l’extension « {{extensionId}} » l’autorisation : {{permission}}",
     "import": "Importer",
-    "importSubtitle": "Importez des données de projet via les extensions installées.",
+    "importSubtitle": "Mettez à jour le planning ouvert à partir d’un fichier ou importez des données via une extension.",
     "importEmpty": "Aucune extension d'import installée. Ajoutez-en une via Extensions."
   },
   "wizard": {
@@ -498,5 +543,12 @@
     "cut": "Couper",
     "fullscreen": "Basculer en plein écran",
     "bringAllToFront": "Tout mettre au premier plan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Type de fichier",
+      "fileTypeHint": "Pour utiliser un autre type de fichier, choisissez Fichier → Enregistrer sous dans l'application de bureau.",
+      "schemaForIfcx": "IFCX n'a pas de schéma IFC. Ce schéma s'applique lorsque vous enregistrerez plus tard le planning au format IFC."
+    }
   }
 }

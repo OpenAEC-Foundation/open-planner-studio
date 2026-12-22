@@ -14,7 +14,7 @@ import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
 import { prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { loadStore, openInStore } from './ifcAppRoute';
-import { bonsaiPlanning, PIN_FILE } from './ifcBonsaiPin';
+import { bonsaiPlanning, PIN_FILE, withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { desktopRoute, endDifferences, refusalText } from './ifcDetachedRoute';
 import { openForeign } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
@@ -154,7 +154,7 @@ async function oneSaveAtTheEnd(bytes: Uint8Array, plan: readonly Step[]): Promis
 type Base = 'één opslag aan het eind' | 'de bron zonder detached';
 interface KnownRefusal { readonly bug: string; readonly kind: string; readonly base: Base }
 const KNOWN_REFUSALS: readonly KnownRefusal[] = [
-  { bug: 'knownbug 2371', kind: 'niet-eenduidig', base: 'de bron zonder detached' },
+  { bug: 'detached-weigering', kind: 'niet-eenduidig', base: 'de bron zonder detached' },
   { bug: 'alle taken van bonsai-4d.ifc gewist', kind: 'planning-na-openen', base: 'één opslag aan het eind' },
 ];
 const knownAs = (refusal: string, base: Base) =>
@@ -214,6 +214,7 @@ for (const [name, bytes] of FIXTURES) {
 
 const B4D = FIXTURES[0][1];
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const scheduledBonsai = encode(withBonsaiWorkWeek(decode(B4D)));
 const lineWith = (bytes: Uint8Array, guid: string) => decode(bytes).split(/\r?\n/).find(l => l.includes(`('${guid}'`));
 const taskNamed = (store: Store, name: string) => store.getState().tasks.find(t => t.name === name)!.id;
 const stepOf = (doc: { store: Store }, seed: string) => doc.store.getState().ifcSource!.stepIds[seed];
@@ -232,10 +233,10 @@ interface Pinned { readonly lines: number; readonly first: string; readonly sha2
 const pinnedOf = (text: string): Pinned =>
   ({ lines: text.split('\n').length, first: text.split('\n')[0].slice(0, 160), sha256: createHash('sha256').update(text).digest('hex') });
 
-await check('knownbug 2371 vastgelegd: Wand A bouwen wissen, Ctrl+S, Wand B bouwen wissen, Ctrl+S weigert met precies de fout van de bron zonder detached; zonder tussentijdse opslag schrijft het', async () => {
+await check('Wand A bouwen wissen, Ctrl+S, Wand B bouwen wissen, Ctrl+S weigert met precies de fout van de bron zonder detached; zonder tussentijdse opslag schrijft het', async () => {
   const pinned: Pinned = {
-    lines: 29, first: 'niet-eenduidig: IFCRELASSIGNSTOCONTROL #248, argument 1 na de bewerking: #232 → #101',
-    sha256: 'ec188c754240d53653f621cc160432ea46f077f9bd95eef01e1cc080597391dc',
+    lines: 29, first: 'niet-eenduidig: IFCRELASSIGNSTOCONTROL #243, argument 1 na de bewerking: #230 → #101',
+    sha256: 'c85fc97cc48fe384d7db86f94bb0d8c230b3a254384fc5a89fb6788b8b9c12e6',
   };
   for (const base of [false, true]) {
     const doc = await route.open(B4D);
@@ -255,9 +256,9 @@ await check('knownbug 2371 vastgelegd: Wand A bouwen wissen, Ctrl+S, Wand B bouw
 await check('alle taken van bonsai-4d.ifc wissen en opslaan weigert met planning-na-openen (Ruwbouw is na heropenen terug), met precies de fout van één opslag aan het eind', async () => {
   const pinned: Pinned = {
     lines: 1, first: 'planning-na-openen: planning.tasks.0: undefined → {"id":"task-ifc-2XY6ipXO2O0kN0H4kEt7RW","name":"Ruwbouw","description":"","wbsCode":"1","taskType":"CONSTRUCTI',
-    sha256: '85fa0b0fdff3cbcdb724b2e3405afceb082044f6e2312d0eefa1667546e97809',
+    sha256: 'a7903ac1731f609de7240aae47f2264af2276bfff56ee0c105af17547827b28e',
   };
-  const doc = await route.open(B4D);
+  const doc = await route.open(scheduledBonsai);
   try {
     for (const name of ['Ruwbouw', 'Stucwerk']) doc.store.getState().deleteTask(taskNamed(doc.store, name));
     assert.deepEqual(doc.store.getState().tasks, []);
@@ -388,14 +389,14 @@ await check('geheugen: detached bewaart eigen kopieën, geen deel van de buffer 
 });
 
 await check('Exporteren naar een ander doel en Exporteren zonder gebouwmodel verbruiken detached niet; Opslaan als neemt het mee', async () => {
-  const doc = await route.open(B4D);
+  const doc = await route.open(scheduledBonsai);
   doc.store.getState().deleteTask(taskNamed(doc.store, 'Wand A bouwen'));
   await doc.ctrlS();
   const kept = doc.store.getState().ifcSource!;
   doc.store.getState().undo();
   const exported = route.choose('export.ifc');
   await doc.store.getState().exportAs('ifc');
-  assert.deepEqual(await endDifferences(await atTheEnd(B4D, deleteAndUndo('Wand A bouwen')), new Uint8Array(readFileSync(exported))), [], 'de export heeft het vreemde deel van de planning die de planner ziet');
+  assert.deepEqual(await endDifferences(await atTheEnd(scheduledBonsai, deleteAndUndo('Wand A bouwen')), new Uint8Array(readFileSync(exported))), [], 'de export heeft het vreemde deel van de planning die de planner ziet');
   assert.equal(doc.store.getState().ifcSource, kept, 'de export vervangt de bron niet');
   setPlanOnlyAsker(async () => true);
   route.choose('zonder-model.ifc');
@@ -409,7 +410,7 @@ await check('Exporteren naar een ander doel en Exporteren zonder gebouwmodel ver
   assert.equal(doc.store.getState().ifcSource!.detached?.pieces.size, 5, 'Opslaan als neemt detached mee');
   doc.store.getState().undo();
   await doc.ctrlS();
-  const expected = await atTheEnd(B4D, store => { deleteAndUndo('Wand A bouwen')(store); store.getState().redo(); store.getState().undo(); });
+  const expected = await atTheEnd(scheduledBonsai, store => { deleteAndUndo('Wand A bouwen')(store); store.getState().redo(); store.getState().undo(); });
   assert.deepEqual(await endDifferences(expected, new Uint8Array(readFileSync(as))), [], 'Ctrl+S op het nieuwe bestand zet terug');
   doc.close();
 });
@@ -455,7 +456,7 @@ await check('het taakpaneel tussen Ctrl+Z en de volgende opslag toont de koppeli
   doc.close();
 });
 
-await check('flag aan, niets gewist: geen detached en geen teruggezet stuk', async () => {
+await check('niets gewist: geen detached en geen teruggezet stuk', async () => {
   const doc = await route.open(B4D);
   const stuc = doc.store.getState().tasks.find(t => t.name === 'Stucwerk')!;
   doc.store.getState().updateTask(stuc.id, { time: { ...stuc.time, scheduleDuration: stuc.time.scheduleDuration + 1 } });

@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
 import { hitPaperRegion, type PageRegions, type PaperRect, type PaperRegionId } from '@/services/print/reportPaper';
 import type { ReportPaperModel } from './useReportPaper';
-import { markReportPaperCommitted } from './studioPerf';
+import { PaperZones } from './PaperZones';
 
 export type PaperTarget = PaperRegionId | 'page';
 
 export interface PaperPick {
   target: PaperTarget;
+  offset?: number;
+  legend?: boolean;
   column?: string;
   anchor: { x: number; y: number };
 }
@@ -26,7 +28,9 @@ const PAGES_PAD = 24;
 const PAGES_PAD_TOP = 30;
 const PX_PER_PT = 96 / 72;
 
-type PaperFit = { fit: 'page' | 'width' | 'row' } | { scale: number };
+export type PaperFit = { fit: 'page' | 'width' | 'row' } | { scale: number };
+
+export type PaperZoom = [PaperFit, (fit: PaperFit) => void];
 
 export interface FabZone { width: number; height: number }
 
@@ -41,9 +45,10 @@ function pct(v: number, of: number): string {
 const EMPTY_PAGES: ReadonlySet<number> = new Set();
 
 export function ReportPaperView({
-  paper, stale, loading, selected, onPick, regionLabel, columnLabel, status, actions, onVisible,
+  zoom, paper, stale, loading, selected, onPick, regionLabel, columnLabel, status, actions, onVisible,
   fabZone = null, hint, banner, notice,
 }: {
+  zoom: PaperZoom;
   paper: ReportPaperModel | null;
   stale: boolean;
   loading: boolean;
@@ -63,7 +68,7 @@ export function ReportPaperView({
   const wrapRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
-  const [fit, setFit] = useState<PaperFit>({ fit: 'page' });
+  const [fit, setFit] = zoom;
   const [hover, setHover] = useState<HoverState | null>(null);
   const pendingScroll = useRef<{ ratio: number; px: number; py: number } | null>(null);
 
@@ -121,7 +126,7 @@ export function ReportPaperView({
       pendingScroll.current = { ratio: target / prev, px, py };
     }
     setFit({ scale: target });
-  }, []);
+  }, [setFit]);
 
   const pendingPage = useRef<number | null>(null);
   const chooseFit = useCallback((mode: 'page' | 'width' | 'row') => {
@@ -130,7 +135,7 @@ export function ReportPaperView({
       pendingPage.current = node ? mostVisiblePage(node) : null;
     }
     setFit({ fit: mode });
-  }, []);
+  }, [setFit]);
 
   useLayoutEffect(() => {
     const node = viewportRef.current;
@@ -228,10 +233,6 @@ export function ReportPaperView({
     return set;
   }, [inView, near, nearDrawn, paperId]);
 
-  useLayoutEffect(() => {
-    if (paper && !stale) markReportPaperCommitted();
-  }, [paper, stale]);
-
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === '+' || e.key === '=') { e.preventDefault(); stepZoom(1); }
@@ -250,7 +251,13 @@ export function ReportPaperView({
     if (!current || rect.width === 0) return null;
     const x = ((e.clientX - rect.left) / rect.width) * current.layout.pageWidthPt;
     const y = ((e.clientY - rect.top) / rect.height) * current.layout.pageHeightPt;
-    const hit = hitPaperRegion(current.pageRegions(pageIndex), x, y);
+    const regions = current.pageRegions(pageIndex);
+    const hit = hitPaperRegion(regions, x, y);
+    if (hit && (hit.id === 'header' || hit.id === 'footer')) {
+      const field = regions.bands[hit.id];
+      if (field && y >= field.y) return { target: hit.id, offset: (x - field.x) / field.w * 100 };
+      if (hit.id === 'footer') return { target: hit.id, legend: true };
+    }
     return hit ? { target: hit.id as PaperTarget, column: hit.column } : { target: 'page' as PaperTarget };
   }, []);
 
@@ -471,6 +478,7 @@ const PaperPage = memo(function PaperPage({
           {selectedRects.map((r, i) => <div key={`s${i}`} className="rs-region" data-kind="selected" style={rectStyle(r)} />)}
           {hoverRects.map((r, i) => <div key={`h${i}`} className="rs-region" style={rectStyle(r)} data-rs-hover={hover?.target} />)}
           {columnRects.map((r, i) => <div key={`c${i}`} className="rs-region" data-kind="column" style={rectStyle(r)} />)}
+          {regions && svg !== null && <PaperZones bands={regions.bands} rectStyle={rectStyle} />}
           {index === 0 && regions && REGION_ORDER.map(id => {
             const r = regions.regions.find(region => region.id === id)?.rects[0];
             if (!r) return null;
@@ -485,7 +493,7 @@ const PaperPage = memo(function PaperPage({
                 onClick={e => {
                   e.stopPropagation();
                   const rect = e.currentTarget.getBoundingClientRect();
-                  onKeyPick({ target: id, anchor: { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } });
+                  onKeyPick({ target: id, legend: id === 'footer' && !regions.bands.footer, anchor: { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } });
                 }}
               />
             );

@@ -1,6 +1,8 @@
+import { setCsvColumnAsker, type CsvColumnQuestion, type CsvColumnsAnswer } from './csvColumnQuestion';
 import { useAppStore } from '@/state/appStore';
 import type { ActualStartQuestionItem, ActualStartQuestionRequest } from './slices/types';
 import type { TightAnchor } from '@/engine/dependentProjects';
+import { setVariantDownloadAsker } from './planVariant';
 import { setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
 import {
   setIfcSchemaAsker, type IfcSchemaAnswer, type IfcSchemaQuestion,
@@ -76,6 +78,20 @@ defineQuestionKind<ForeignChangesQuestion>('foreignChanges', {
   cancel: CANCEL_FOREIGN_CHANGES,
 });
 
+defineQuestionKind<CsvColumnQuestion>('csvColumns', {
+  show: (payload) => useAppStore.getState().setUI({ pendingCsvColumns: payload }),
+  hide: () => useAppStore.getState().setUI({ pendingCsvColumns: null }),
+  cancel: null,
+});
+
+export function installCsvColumnAsker(): void {
+  setCsvColumnAsker(request => askQuestion<CsvColumnsAnswer>('csvColumns', request));
+}
+
+export function answerCsvColumns(choice: CsvColumnsAnswer): void {
+  answerQuestion('csvColumns', choice);
+}
+
 defineQuestionKind<SiteOpenRequest>('siteOpen', {
   show: (payload) => useAppStore.getState().setUI({ pendingSiteOpen: payload }),
   hide: () => useAppStore.getState().setUI({ pendingSiteOpen: null }),
@@ -93,6 +109,20 @@ defineQuestionKind<TightAnchor[]>('dependentAnchor', {
   hide: () => useAppStore.getState().setUI({ pendingDependentAnchorWarning: null }),
   cancel: false,
 });
+
+defineQuestionKind<string>('variantDownload', {
+  show: file => useAppStore.getState().setUI({ pendingVariantDownload: file }),
+  hide: () => useAppStore.getState().setUI({ pendingVariantDownload: null }),
+  cancel: false,
+});
+
+export function installVariantDownloadAsker(): void {
+  setVariantDownloadAsker(file => askQuestion<boolean>('variantDownload', file));
+}
+
+export function answerVariantDownload(confirmed: boolean): void {
+  answerQuestion('variantDownload', confirmed);
+}
 
 defineQuestionKind<PlanOnlyReason>('planOnly', {
   show: (payload) => useAppStore.getState().setUI({ pendingPlanOnlyQuestion: payload }),

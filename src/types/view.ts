@@ -17,7 +17,7 @@ export type FilterOperator =
   | 'contains' | 'startsWith' | 'between' | 'isEmpty' | 'in';
 
 export type FilterNode =
-  | { kind: 'group'; op: 'AND' | 'OR'; children: FilterNode[] }
+  | { kind: 'group'; op: 'AND' | 'OR'; children: FilterNode[]; maxWbsLevel?: number }
   | {
       kind: 'rule';
       field: FieldRef;
@@ -88,6 +88,8 @@ export interface SplitViewState {
   secondaryScrollX: number;
 }
 
+export type FitRequest = 'explicit' | 'automatic';
+
 export interface ViewState {
   scrollX: number;
   scrollY: number;
@@ -103,6 +105,7 @@ export interface ViewState {
   showRelations?: boolean;
   layoutSession?: LayoutSession;
   pendingFit?: boolean;
+  pendingFitExplicit?: boolean;
   pendingFocusTaskId?: string;
   pendingFocusTaskPreserveZoom?: boolean;
 }

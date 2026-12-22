@@ -14,7 +14,6 @@ import {
   normalizePersistedTaskGridPreferences,
   recordRecentTaskColumnId,
   resolveLayoutColumnsForProject,
-  visibleTaskGridColumns,
 } from '@/engine/taskGrid/preferences';
 import {
   loadLayouts,
@@ -142,9 +141,6 @@ async function main(): Promise<void> {
     ],
     scrollX: 45,
   };
-  eq('Project A rendert alleen beschikbare ids',
-    visibleTaskGridColumns(rememberedSurface, new Set([projectAColumn])).map(column => column.id),
-    [projectAColumn]);
   eq('Filteren voor project A vernietigt project B en onbekend niet', rememberedSurface.columns.map(column => column.id),
     [projectAColumn, projectBColumn, 'plugin.unknown']);
 
@@ -162,6 +158,12 @@ async function main(): Promise<void> {
       { field: { src: 'builtin', key: 'finish' }, visible: true, width: 102 },
     ], 'project:1').map(column => column.id),
     ['task.time.start', 'task.time.finish']);
+  const legacyStatus: ColumnConfig[] = [{ field: { src: 'builtin', key: 'status' }, visible: true, width: 100 }];
+  eq('Een opgeslagen Status-kolom blijft bij de documentmigratie behouden',
+    legacyDocumentColumnsToTaskGridPreferences(legacyStatus, 'project:1'),
+    [{ id: 'task.status', width: 100, pinned: false }]);
+  eq('Een opgeslagen Status-kolom krijgt bij de layoutmigratie de gewone kolom',
+    legacyLayoutColumnsToTaskGridPreferences(legacyStatus).map(column => column.id), ['task.status']);
   const legacyGlobal = legacyLayoutColumnsToTaskGridPreferences(legacyDocumentColumns);
   eq('Globale layoutmigratie raadt geen project voor dynamische refs', legacyGlobal.map(column => column.id),
     ['task.name', 'legacy-activity-code:fase%3A1']);

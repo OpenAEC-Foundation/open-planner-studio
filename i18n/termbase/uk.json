@@ -137,16 +137,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "одиниці призначення на день",
-    "forms": [
-      "одиниці призначення на день",
-      "одиниць призначення на день",
-      "одиницям призначення на день"
-    ],
-    "source": "model",
-    "status": "model"
-  },
   "baseline": {
     "term": "базовий план",
     "forms": [

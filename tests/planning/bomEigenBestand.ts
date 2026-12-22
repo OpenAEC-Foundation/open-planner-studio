@@ -4,17 +4,18 @@ import { basename, dirname, join } from 'node:path';
 import { createCloseDocumentDialogActions } from '@/components/layout/DocumentChrome/closeDocumentActions';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import type { FileRef } from '@/services/fileAccess';
+import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
 import type { SiteStorage } from '@/services/fileAccess/siteHost';
 import { resetBrowserSaveNoticeForTests } from '@/state/browserSaveNotice';
 import type { AppNotification } from '@/state/slices/types';
 import { outputFromResult, runIfcSaveJob } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { precomputeSha256 } from '@/services/xerSourceArchive';
 import type { TargetFingerprint } from '@/state/documentContract';
 import { computeIfcOutputHere, type IfcOutputCompute } from '@/state/prepareIfcOutput';
 import { loadStore } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { installNodeFileIpc } from './nodeFileIpc';
+import { settledAfterOpen } from './scanNaOpenen';
 
 export const UTF8_BOM = [0xef, 0xbb, 0xbf] as const;
 export const addBom = (data: Uint8Array) => new Uint8Array(Buffer.concat([Buffer.from(UTF8_BOM), data]));
@@ -30,7 +31,6 @@ export type Kind = 'pad' | 'handle';
 export type Compute = 'hier' | 'worker';
 export type How = 'Ctrl+S' | 'Automatisch opslaan' | 'sluitvraag';
 export const MOMENTS = ['recht', 'rekenen', 'hash', 'lezing-1', 'lezing-2', 'lezing-3', 'schrijven'] as const;
-export const FLAG_MOMENTS = ['recht', 'rekenen', 'lezing-1', 'lezing-2', 'lezing-3', 'schrijven'] as const;
 export type Moment = typeof MOMENTS[number] | 'bomversie' | 'kiezer';
 export type Fingerprint = 'klopt' | 'anders' | 'geen';
 
@@ -44,6 +44,7 @@ export interface StepTrace {
   readonly dirty: boolean;
   readonly events: string;
   readonly extra?: Readonly<Record<string, unknown>>;
+  readonly openingProof?: true;
 }
 
 export interface Files {
@@ -123,7 +124,9 @@ class Tracker {
     this.withBomOutput = addBom(bytes);
   }
   digest(data: Uint8Array) {
-    if (new Error().stack?.includes('isOwnBomVersion')) { this.note('hash-bomversie', 'bomversie'); return; }
+    const stack = new Error().stack ?? '';
+    if (stack.includes('verifiedHandleStamp')) { this.note('hash-na-schrijven'); return; }
+    if (stack.includes('isOwnBomVersion')) { this.note('hash-bomversie', 'bomversie'); return; }
     const plain = !!this.output && sameBytes(data, this.output);
     const bom = !!this.withBomOutput && sameBytes(data, this.withBomOutput);
     if (plain || bom) this.note('hash-uitvoer', (this.withBom ? bom : plain) ? 'hash' : undefined);
@@ -168,7 +171,8 @@ class Handle {
     return this.request;
   }
   async getFile() {
-    this.tracker.read('lezen');
+    if (new Error().stack?.includes('verifiedHandleStamp')) this.tracker.note('lezen-na-schrijven');
+    else this.tracker.read('lezen');
     if (this.readError) throw this.readError;
     if (!this.box.bytes) throw new DOMException('weg', 'NotFoundError');
     return new File([new Uint8Array(this.box.bytes).buffer], this.name);
@@ -266,9 +270,9 @@ function placeInBrowser(tracker: Tracker, data: Uint8Array | null, appBom: boole
 async function openStore(data: Uint8Array, ref: FileRef, compute?: IfcOutputCompute): Promise<Store> {
   const { createAppStoreContext } = await loadStore();
   const { store } = createAppStoreContext(compute ? { ifcSaveCompute: compute } : undefined);
-  store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
   const name = ref.kind === 'path' ? basename(ref.path) : 'planning.ifc';
   await store.getState().openOpenedFile({ name, content: '', bytes: data, ref });
+  await settledAfterOpen(store);
   return store;
 }
 
@@ -305,11 +309,17 @@ function computeFor(mode: Compute, tracker: Tracker, control: { fail: boolean })
       const result = await runIfcSaveJob({ kind: 'writer', input: job.input });
       if (result.kind !== 'writer') return outputFromResult(job, result);
       tracker.setOutput(result.bytes);
-      return outputFromResult(job, job.hashBytes ? { ...result, sha256: await precomputeSha256(result.bytes) } : result);
+      return outputFromResult(job, result);
     } finally {
       tracker.inCompute = false;
     }
   };
+}
+
+function provedByOpening(s: ReturnType<Store['getState']>): boolean {
+  const known = s.knownTargetFingerprint;
+  return s.fileFormat !== 'ifcx' && known?.origin === 'opened'
+    && known.plainStep === true && !hasForeignContent(s.ifcSource);
 }
 
 function fingerprintOf(known: TargetFingerprint | null, disk: Uint8Array | null): Fingerprint {
@@ -337,8 +347,6 @@ export interface Run {
   byOther(data: Uint8Array): void;
   inBomWorld(data: Uint8Array): Uint8Array;
   at(moment: Moment, action: () => void): void;
-  flag(on: boolean): void;
-  attemptWithFlagOff(): void;
   save(step: string, how: How, after?: () => Record<string, unknown>): Promise<void>;
   record(step: string, outcome: boolean | null, extra?: Record<string, unknown>): void;
   picker(answer: 'nieuw bestand' | 'geannuleerd'): void;
@@ -373,54 +381,29 @@ export const CHANGES: readonly (readonly [string, ((files: Files) => Uint8Array)
   ['een gebouwmodel zonder BOM', files => files.model],
   ['het eigen bestand onveranderd', null],
 ];
-export const SWITCHES = ['uit', 'uit en weer aan'] as const;
-type Switch = typeof SWITCHES[number] | 'aan';
-export const switchBaseline = (name: string) => name.replace(/; wissel [^;]+$/, '');
-export const isSwitch = (name: string) => switchBaseline(name) !== name;
 export const atBomVersion = (name: string) => name.includes(' bij bomversie');
 
 function attempt(
-  how: typeof ROUTES[number], origin: typeof ORIGINS[number], startOn: boolean, change: string,
-  data: ((files: Files) => Uint8Array) | null, early: boolean, at: Moment | null, flip: Switch | null, flipAt: Moment | null,
+  how: typeof ROUTES[number], origin: typeof ORIGINS[number], change: string,
+  data: ((files: Files) => Uint8Array) | null, early: boolean, at: Moment | null,
 ): Scenario {
   const what = early ? `vooraf ${change}` : at ? `${change} bij ${at}` : change;
-  const moments = [at, flipAt].filter((m): m is Moment => m !== null);
   return {
-    name: `${how}, ${origin}, flag ${startOn ? 'aan' : 'uit'}: ${what}${flip ? `; wissel ${flip} bij ${flipAt}` : ''}`, opening: false,
-    kinds: moments.includes('recht') ? ['handle'] : undefined,
-    computes: at === 'bomversie' || moments.every(m => m === 'rekenen' || m === 'hash') ? undefined : ['hier'],
+    name: `${how}, ${origin}, flag aan: ${what}`, opening: false,
+    kinds: at === 'recht' ? ['handle'] : undefined,
+    computes: at === null || at === 'bomversie' || at === 'rekenen' || at === 'hash' ? undefined : ['hier'],
     run: async r => {
       await fromOrigin(r, origin);
-      if (!startOn) r.attemptWithFlagOff();
       r.rename();
       const external = data ? data(r.files) : null;
       let placed = false;
       const put = () => { if (external) { r.byOther(external); placed = true; } };
       if (early) put();
       if (at && !early) r.at(at, put);
-      if (flip && flipAt) {
-        r.at(flipAt, () => {
-          r.flag(flip === 'aan');
-          if (flip === 'uit en weer aan') r.flag(true);
-        });
-      }
       await r.save(how, how, () => {
         const disk = r.place.read();
         return { extern: !external ? 'geen' : !placed ? 'niet geplaatst' : disk && sameBytes(disk, external) ? 'byte voor byte' : 'overschreven' };
       });
-    },
-  };
-}
-
-function withSwitch(base: Scenario, flip: Switch, at: Moment): Scenario {
-  return {
-    ...base, name: `${base.name}; wissel ${flip} bij ${at}`,
-    run: async r => {
-      r.at(at, () => {
-        r.flag(flip === 'aan');
-        if (flip === 'uit en weer aan') r.flag(true);
-      });
-      await base.run(r);
     },
   };
 }
@@ -464,6 +447,7 @@ export function scenarios(): Scenario[] {
         const before = r.store.getState().getOpenDocumentPayloads().length;
         const name = r.place.ref.kind === 'path' ? basename(r.place.ref.path) : 'planning.ifc';
         await r.store.getState().openOpenedFile({ name, content: '', bytes: r.place.read()!, ref: r.place.ref });
+        await settledAfterOpen(r.store);
         const s = r.store.getState();
         r.record('opnieuw geopend', null, {
           extraTabs: s.getOpenDocumentPayloads().length - before,
@@ -552,9 +536,6 @@ export function scenarios(): Scenario[] {
       r.rename(); await r.save('Ctrl+S', 'Ctrl+S');
     },
   });
-  for (const base of list.filter(c => c.name === 'recht geweigerd, de kiezer kiest een nieuw bestand, één poging' || c.name === 'het rechtverzoek faalt')) {
-    for (const flip of SWITCHES) list.push(withSwitch(base, flip, 'kiezer'));
-  }
   for (const how of ROUTES) {
     for (const origin of ORIGINS) {
       for (const [content, change] of VOORAF) {
@@ -563,23 +544,12 @@ export function scenarios(): Scenario[] {
           run: async r => { await fromOrigin(r, origin); r.rename(); change(r); await r.save(how, how); },
         });
       }
-      for (const startOn of origin === 'geopend' ? [true, false] : [true]) {
-        for (const [change, data] of CHANGES) {
-          list.push(attempt(how, origin, startOn, change, data, !!data, null, null, null));
-          if (data) for (const at of startOn ? MOMENTS : FLAG_MOMENTS) list.push(attempt(how, origin, startOn, change, data, false, at, null, null));
-          for (const flipAt of FLAG_MOMENTS) {
-            for (const flip of startOn ? SWITCHES : ['aan' as const]) {
-              if (data) list.push(attempt(how, origin, startOn, change, data, false, flipAt, flip, flipAt));
-              list.push(attempt(how, origin, startOn, change, data, !!data, null, flip, flipAt));
-            }
-          }
-        }
+      for (const [change, data] of CHANGES) {
+        list.push(attempt(how, origin, change, data, !!data, null));
+        if (data) for (const at of MOMENTS) list.push(attempt(how, origin, change, data, false, at));
       }
       if (origin === 'geopend') {
-        for (const [change, data] of CHANGES) {
-          if (!data) continue;
-          for (const flip of [null, ...SWITCHES]) list.push(attempt(how, origin, true, change, data, false, 'bomversie', flip, flip ? 'lezing-1' : null));
-        }
+        for (const [change, data] of CHANGES) if (data) list.push(attempt(how, origin, change, data, false, 'bomversie'));
       }
       for (const moment of MOMENTS) {
         list.push({
@@ -606,7 +576,6 @@ export function scenarios(): Scenario[] {
           },
         };
         list.push(failed);
-        if (failure === 'schrijfstroom' && how === 'Ctrl+S') for (const flip of SWITCHES) list.push(withSwitch(failed, flip, 'kiezer'));
       }
     }
   }
@@ -630,20 +599,19 @@ async function runScenario(
     const store = await openStore(start, place.ref, computeOut);
     const autoSave = createFileAutoSaveController({ getState: store.getState, enabled: () => true, compute: computeOut });
     let renames = 0;
-    let bomWithFlag = true;
     const placeOf = () => {
       const s = store.getState();
       return places.find(p => (p.ref.kind === 'handle' ? s.fileHandle === p.ref.handle : p.ref.kind === 'path' && s.filePath === p.ref.path)) ?? null;
     };
     const stable = (text: string) => text.split(root).join('<root>').replace(/<root>\/pad-[^/"\\\s]+/g, '<map>')
       .replace(/save-[a-z0-9]+\.ops-save\.tmp/g, '<tijdelijk>');
-    const record = (step: string, outcome: boolean | null, extra?: Record<string, unknown>) => {
+    const record = (step: string, outcome: boolean | null, extra?: Record<string, unknown>, openingProof = false) => {
       const s = store.getState();
       const target = placeOf() ?? place;
       const disk = target.read();
       if (disk && tracker.output && sameBytes(withoutBom(disk), tracker.output)) {
         target.byApp = true;
-        target.expectBom = target.appBom && bomWithFlag;
+        target.expectBom = target.appBom;
       }
       steps.push({
         step, outcome,
@@ -654,6 +622,7 @@ async function runScenario(
         dirty: s.isDirty,
         events: tracker.take().join(' '),
         ...(extra ? { extra } : {}),
+        ...(openingProof ? { openingProof: true as const } : {}),
       });
       store.setState(st => { st.ui.notifications = []; });
     };
@@ -666,11 +635,10 @@ async function runScenario(
       byOther: data => { place.byApp = false; place.otherBom = hasBom(data); place.put(data); },
       inBomWorld: data => (withBom ? addBom(data) : data),
       at: (moment, action) => tracker.arm(moment, action),
-      flag: on => store.getState().setUI({ featureFlags: on ? { ifcForeignContent: true } : {} }),
-      attemptWithFlagOff: () => { store.getState().setUI({ featureFlags: {} }); bomWithFlag = false; },
       record,
       save: async (step, how, after) => {
         let outcome: boolean;
+        const proof = provedByOpening(store.getState());
         if (how === 'Ctrl+S') outcome = await store.getState().saveFileForDocument(store.getState().activeDocumentId);
         else if (how === 'sluitvraag') outcome = await closeQuestionSave(store);
         else {
@@ -679,7 +647,7 @@ async function runScenario(
           outcome = !store.getState().isDirty;
         }
         const extra = { ...tracker.settle(), ...after?.() };
-        record(step, outcome, Object.keys(extra).length ? extra : undefined);
+        record(step, outcome, Object.keys(extra).length ? extra : undefined, proof);
       },
       picker: answer => {
         win.showOpenFilePicker = async () => [];
@@ -695,6 +663,7 @@ async function runScenario(
         const id = store.getState().activeDocumentId;
         const ref = place.twin();
         await store.getState().openOpenedFile({ name: 'ander.ifc', content: '', bytes: place.read()!, ref });
+        await settledAfterOpen(store);
         const s = store.getState();
         record('ander tabblad geopend', null, { tabs: s.getOpenDocumentPayloads().length, otherActive: s.activeDocumentId !== id });
         if (s.activeDocumentId !== id) await store.getState().switchDocument(id);
@@ -771,7 +740,6 @@ export function inputHashes(files: Files): Record<string, string> {
 
 export const BOUNDARIES = [
   'extern een andere planning met BOM, in de wereld van het bestand', 'extern de geopende planning terug zonder BOM',
-  'onbekende versie na flag uit en aan',
 ] as const;
 
 export async function runBoundaries(root: string, files: Files, withBom: boolean): Promise<Record<string, StepTrace[]>> {
@@ -785,10 +753,6 @@ export async function runBoundaries(root: string, files: Files, withBom: boolean
         out[`${kind} | ${name}`] = await runScenario(root, files, withBom, kind, 'hier', files.lf, {
           name,
           run: async r => {
-            if (name === 'onbekende versie na flag uit en aan') {
-              r.store.getState().setUI({ featureFlags: {} });
-              r.store.getState().setUI({ featureFlags: { ifcForeignContent: true } });
-            }
             if (name === 'extern een andere planning met BOM, in de wereld van het bestand') r.byOther(r.inBomWorld(files.other));
             if (name === 'extern de geopende planning terug zonder BOM') r.byOther(files.lf);
             r.rename();
@@ -820,7 +784,6 @@ export async function runBoundaries(root: string, files: Files, withBom: boolean
 async function siteCase(data: Uint8Array): Promise<StepTrace[]> {
   const { createAppStoreContext } = await loadStore();
   const { store } = createAppStoreContext();
-  store.getState().setUI({ featureFlags: { ifcForeignContent: true } });
   const win = browserWindow();
   let version = 'v1';
   let onSite = data;
@@ -871,8 +834,8 @@ function bomHashBeforeWrite(tokens: readonly string[], at: number): boolean {
 
 export function waitPoints(events: string): string {
   const tokens = events ? events.split(' ') : [];
-  return tokens.filter((token, i) => token !== 'hash-bomversie' || bomHashBeforeWrite(tokens, i)).join(' ')
-    .replace(/hash-uitvoer(?: hash-uitvoer)+/g, 'hash-uitvoer');
+  const stampOfOwnWrite = (token: string) => token === 'stat:tijdelijk' || token.endsWith('-na-schrijven');
+  return tokens.filter((token, i) => !stampOfOwnWrite(token) && token !== 'hash-uitvoer' && (token !== 'hash-bomversie' || bomHashBeforeWrite(tokens, i))).join(' ');
 }
 
 export const lastWaitIsBomHash = (events: string) => {
@@ -880,19 +843,153 @@ export const lastWaitIsBomHash = (events: string) => {
   return tokens.some((token, i) => token === 'hash-bomversie' && bomHashBeforeWrite(tokens, i));
 };
 
-export function differences(main: readonly StepTrace[], pr: readonly StepTrace[], switched: string | null = null): string[] {
+const fired = (step: StepTrace | undefined) => (step?.extra as { ingreep?: boolean } | undefined)?.ingreep === true;
+
+export function unreachedAfterProof(m: StepTrace, p: StepTrace | undefined): boolean {
+  return !!p?.openingProof && fired(m) && !fired(p);
+}
+
+const TARGET_CONTENT = /(?:^| )(?:read_file|open):doel(?= |$)/;
+export const stampSkipped = (m: StepTrace, p: StepTrace | undefined): boolean =>
+  !!p && TARGET_CONTENT.test(m.events) && / stat:doel(?= |$)/.test(` ${p.events}`) && !TARGET_CONTENT.test(p.events);
+
+const UNREADABLE_TARGET = 'error:notifications.ifcUnreadableTarget';
+export function unreachedAfterStamp(m: StepTrace, p: StepTrace | undefined): boolean {
+  if (!stampSkipped(m, p)) return false;
+  return fired(m) ? !fired(p) : m.outcome !== true && m.notices.length > 0 && m.notices.every(n => n.startsWith(UNREADABLE_TARGET));
+}
+
+export const placedNothing = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern === 'niet geplaatst';
+
+export function withoutOpeningScan(events: string): string {
+  const tokens = events ? events.split(' ') : [];
+  const start = tokens.findIndex(token => /^open:(?:doel|koppeling)$|^lezen$/.test(token));
+  if (start < 0) return events;
+  let end = start + 1;
+  if (tokens[start] !== 'lezen') {
+    while (end < tokens.length && /^(?:read|seek|hash-bomversie)$/.test(tokens[end])) end++;
+    if (tokens[end] !== 'close') return events;
+    end++;
+  } else if (tokens[end] === 'hash-bomversie') end++;
+  return [...tokens.slice(0, start), ...tokens.slice(end)].join(' ');
+}
+
+const SCAN_START = /^open:(?:doel|koppeling)$|^lezen$/;
+const KNOWN_READ = /^(?:stat|read_file):(?:doel|koppeling)$|^lezen$|^hash$/;
+
+function proofReadBeforeMainCheck(main: string, pr: string): boolean {
+  const m = main ? main.split(' ') : [], p = pr ? pr.split(' ') : [];
+  const at = m.findIndex(token => SCAN_START.test(token));
+  const extra = p.length - m.length;
+  return at >= 0 && extra > 0 && p.slice(0, at).join(' ') === m.slice(0, at).join(' ')
+    && p.slice(at, at + extra).every(token => KNOWN_READ.test(token)) && p.slice(at + extra).join(' ') === m.slice(at).join(' ');
+}
+
+const stampedWaitPoints = (main: string, pr: string): boolean =>
+  waitPoints(pr) === waitPoints(main).replace(/stat:doel read_file:doel hash(?= |$)/, 'stat:doel');
+
+const ownBytesWaitPoints = (main: string, pr: string): boolean =>
+  waitPoints(pr) === waitPoints(main).replace(/((?:^| )(?:read_file:doel|lezen)) hash(?= |$)/g, '$1');
+
+export function proofWaitPoints(main: string, pr: string): boolean {
+  const m = waitPoints(main), p = waitPoints(pr);
+  return p === m || p === waitPoints(withoutOpeningScan(main)) || proofReadBeforeMainCheck(m, p);
+}
+
+function unreachedDifferences(p: StepTrace): string[] {
+  const extra = p.extra as { extern?: string } | undefined;
+  const found: string[] = [];
+  if (p.outcome !== true) found.push(`uitkomst ${p.outcome}`);
+  if (p.notices.length) found.push(`meldingen ${JSON.stringify(p.notices)}`);
+  if (p.fingerprint !== 'klopt') found.push(`kenmerk ${p.fingerprint}`);
+  if (extra?.extern !== undefined && extra.extern !== 'niet geplaatst') found.push(`extern ${extra.extern}`);
+  return found.map(f => `${p.step}: het moment van main komt na het bewijs van openen niet voor, dus gewoon schrijven, maar ${f}`);
+}
+
+const FIRST_WRITE = /^write(?:_text)?_file:(?:tijdelijk|doel|koppeling)$|^schrijven$/;
+const PREPARES = /^lstat:(?:doel|koppeling)$|^schrijfstroom$|^recht-vragen$/;
+const CHECKS = (token: string) => KNOWN_READ.test(token) || token === 'hash-uitvoer';
+const ATTEMPT_END = (token: string | undefined) => token === undefined || FIRST_WRITE.test(token) || token === 'kiezer';
+const WINDOW_END = (token: string) => ATTEMPT_END(token) || token === 'afbreken' || /^open:(?:doel|koppeling)$/.test(token);
+
+export function lstatBesideCheck(events: string): string {
+  const tokens = events ? events.split(' ') : [];
+  const found = tokens.findIndex(WINDOW_END);
+  const end = found < 0 ? tokens.length : found;
+  let start = end;
+  while (start > 0 && (PREPARES.test(tokens[start - 1]) || CHECKS(tokens[start - 1]))) start--;
+  const window = tokens.slice(start, end);
+  const rest = tokens[end] === 'afbreken' ? tokens.slice(end + 1) : tokens.slice(end);
+  if (!ATTEMPT_END(tokens[end])) return [...tokens.slice(0, start), ...window.filter(token => !PREPARES.test(token)), ...rest].join(' ');
+  const from = window.findIndex((token, i) => PREPARES.test(token) && window.slice(i + 1).some(t => KNOWN_READ.test(t)));
+  if (from < 0) return events;
+  const later = window.slice(from);
+  return [...tokens.slice(0, start), ...window.slice(0, from), ...later.filter(token => !PREPARES.test(token)),
+    ...later.filter(token => PREPARES.test(token)), ...rest].join(' ');
+}
+
+const TEMP_WRITE = /^write(?:_text)?_file:tijdelijk$|^schrijven$/;
+const PLACES = /^(?:rename|sluiten)$|^write(?:_text)?_file:(?:doel|koppeling)$/;
+const DROPS = /^(?:afbreken|remove:tijdelijk)$/;
+const READS_BESIDE_WRITE = /^(?:stat|read_file|open):(?:doel|koppeling)$|^(?:lezen|hash|hash-uitvoer|read|seek|close)$/;
+const PREPARED = (token: string) => PREPARES.test(token) || token === 'hash-uitvoer';
+
+export const withoutPlacedStamp = (events: string): string =>
+  events.replace(/((?:^| )(?:rename|sluiten|write(?:_text)?_file:(?:doel|koppeling))) stat:(?:doel|koppeling)(?= |$)/g, '$1');
+
+export function writeBesideCheck(events: string, dropUnplaced: boolean): string {
+  const tokens = events ? events.split(' ') : [];
+  const out: string[] = [];
+  for (let i = 0; i < tokens.length;) {
+    let end = i + 1;
+    while (TEMP_WRITE.test(tokens[i]) && end < tokens.length && READS_BESIDE_WRITE.test(tokens[end])) end++;
+    if (!TEMP_WRITE.test(tokens[i]) || end >= tokens.length || !(PLACES.test(tokens[end]) || DROPS.test(tokens[end]))) { out.push(tokens[i++]); continue; }
+    let start = out.length;
+    while (start > 0 && PREPARED(out[start - 1])) start--;
+    const prepared = out.splice(start);
+    const dropped = DROPS.test(tokens[end]);
+    const after = dropped && tokens[end + 1] === 'hash' ? 1 : 0;
+    out.push(...tokens.slice(i + 1, end), ...tokens.slice(end + 1, end + 1 + after),
+      ...(dropped && dropUnplaced ? [] : [...prepared, tokens[i], tokens[end]]));
+    i = end + 1 + after;
+  }
+  return out.join(' ');
+}
+
+const externOf = (step: StepTrace) => (step.extra as { extern?: string } | undefined)?.extern;
+
+export const keepsWhereMainOverwrote = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
+  && externOf(p) === 'byte voor byte' && p.outcome !== true && p.notices.length > 0
+  && p.notices.every(n => n.startsWith('error:notifications.ifc'));
+
+export function hashedAfterPlacement(events: string): boolean {
+  const tokens = events ? events.split(' ') : [];
+  const placedAt = tokens.findIndex(token => PLACES.test(token));
+  return placedAt >= 0 && tokens.includes('hash-uitvoer') && tokens.every((token, i) => token !== 'hash-uitvoer' || i > placedAt);
+}
+
+export const keepsWhatLandsAfterOwnPlacement = (m: StepTrace, p: StepTrace): boolean => externOf(m) === 'overschreven'
+  && externOf(p) === 'byte voor byte' && m.outcome === true && p.outcome === true && p.fingerprint === 'anders'
+  && hashedAfterPlacement(p.events);
+
+export function differences(main: readonly StepTrace[], pr: readonly StepTrace[]): string[] {
   if (main.length !== pr.length) return [`aantal stappen ${main.length} ≠ ${pr.length}`];
   const out: string[] = [];
-  const withoutIngreep = (extra: StepTrace['extra']) => (extra ? Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'ingreep')) : {});
   main.forEach((m, i) => {
     const p = pr[i];
-    const clearedBySetting = switched !== null && switched !== 'aan' && p.outcome !== true && p.fingerprint === 'geen';
+    if (unreachedAfterProof(m, p) || unreachedAfterStamp(m, p)) { out.push(...unreachedDifferences(p)); return; }
+    if (keepsWhereMainOverwrote(m, p)) return;
+    const keptAfterPlacement = keepsWhatLandsAfterOwnPlacement(m, p);
     for (const field of ['step', 'outcome', 'notices', 'disk', 'fingerprint', 'dirty', 'extra'] as const) {
-      if (field === 'fingerprint' && clearedBySetting) continue;
-      const [a, b] = field === 'extra' && switched !== null ? [withoutIngreep(m.extra), withoutIngreep(p.extra)] : [m[field], p[field]];
+      if (keptAfterPlacement && (field === 'disk' || field === 'fingerprint' || field === 'extra')) continue;
+      const [a, b] = [m[field], p[field]];
       if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${m.step}: ${field} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     }
-    if (waitPoints(m.events) !== waitPoints(p.events)) out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"`);
+    const sameWaits = (events: string) => (p.openingProof ? proofWaitPoints(m.events, events)
+      : waitPoints(m.events) === waitPoints(events) || stampedWaitPoints(m.events, events) || ownBytesWaitPoints(m.events, events));
+    if (![false, true].some(drop => sameWaits(lstatBesideCheck(writeBesideCheck(withoutPlacedStamp(p.events), drop))))) {
+      out.push(`${m.step}: wachtpunten "${m.events}" ≠ "${p.events}"${p.openingProof ? ' (ook niet zonder de scan of met de bewijslezing ervoor)' : ''}`);
+    }
     if (lastWaitIsBomHash(p.events)) out.push(`${m.step}: de hash van de BOM-versie is het laatste wachtpunt vóór het schrijven`);
     if (m.bomOk === false || p.bomOk === false) out.push(`${m.step}: de BOM klopt niet (main ${m.bomOk}, PR ${p.bomOk})`);
   });

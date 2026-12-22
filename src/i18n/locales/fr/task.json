@@ -8,7 +8,6 @@
     "from": "Du",
     "to": "Au",
     "days": "Jours",
-    "unitsPerDay": "Effort (unités/jour)",
     "hoursPerDayCol": "Heures/jour",
     "actual": "Réalisé (h)",
     "hoursTotal": "Heures",
@@ -62,7 +61,6 @@
       "assignmentId": "ID d’affectation",
       "assignmentResourceId": "ID de ressource de l’affectation",
       "assignmentTaskId": "ID de tâche de l’affectation",
-      "assignmentUnits": "Unités d’affectation par jour",
       "calendar": "Calendrier",
       "childIds": "ID des tâches enfants",
       "color": "Couleur",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Fin de fenêtre de travail",
       "workWindowStart": "Début de fenêtre de travail",
       "workRule": "Type de tâche",
-      "assignmentPlannedUnits": "Unités planifiées par jour",
+      "assignmentPlannedUnits": "Unités planifiées",
       "assignmentPlannedWork": "Travail prévu (heures)",
       "assignmentActualWork": "Travail réel (heures)",
       "assignmentRemainingWork": "Travail restant (heures)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Le calendrier choisi n'existe pas.",
       "calendarHours": "Le calendrier de cette tâche n'a pas d'heures de travail par jour.",
       "durationConversionNotExact": "Cette durée ne peut pas être convertie dans l’autre unité sur ce calendrier.",
+      "durationConversionNeedsCalculation": "Calculez d'abord le planning (F5) : la conversion dépend de l'endroit où se situe la tâche.",
       "fixedWorkIsHours": "Une tâche à travail fixe est toujours exprimée en heures.",
       "milestoneRequired": "Ce champ ne s'applique qu'aux jalons.",
       "milestoneUnavailable": "Une tâche récapitulative avec des sous-tâches ne peut pas devenir un jalon.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Définissez un type de contrainte avant de saisir une date de contrainte.",
       "constraintHardUnavailable": "Une contrainte stricte nécessite un type de contrainte avec une date.",
       "hammockUnavailable": "Cette tâche ne peut pas devenir une tâche hamac.",
+      "manualSchedulingSummary": "Une tâche récapitulative suit ses sous-tâches et ne peut pas être planifiée manuellement. Passez les tâches situées en dessous en mode manuel.",
+      "manualSchedulingHammock": "Un hamac suit ses relations et ne peut pas être planifié manuellement.",
       "activityCode": "Choisissez une valeur de ce code d'activité.",
       "activityCodeAmbiguous": "Cette valeur de code d'activité apparaît plusieurs fois. Choisissez-la dans la liste.",
       "activityCodeTypeNotFound": "Ce code d'activité n'existe plus.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Cette ressource est déjà affectée à la tâche.",
       "assignmentDuplicateId": "Cette affectation apparaît plusieurs fois.",
       "assignmentIdentity": "Cette affectation appartient à une autre ressource.",
-      "assignmentUnits": "Saisissez les unités d’affectation par jour sous forme de nombre supérieur à 0.",
+      "assignmentUnits": "Saisissez les unités sous forme de nombre supérieur à 0.",
       "assignmentWork": "Saisissez le travail restant en heures sous forme de nombre supérieur à 0 (nom : heures ; …).",
       "assignmentCurve": "Choisissez une courbe de charge connue.",
       "assignmentCostResource": "Une ressource de coût n'a qu'un montant : pas d'unités, de courbe ni de travail.",
@@ -269,6 +270,12 @@
       "pin": "Épingler",
       "unpin": "Désépingler",
       "autoFit": "Ajuster automatiquement",
+      "sortColumn": "Trier par {{column}} (Maj+clic ajoute un niveau)",
+      "sortAscending": "Tri croissant",
+      "sortDescending": "Tri décroissant",
+      "clearSort": "Effacer le tri de cette colonne",
+      "sortRankAscending": "Niveau de tri {{level}}, croissant",
+      "sortRankDescending": "Niveau de tri {{level}}, décroissant",
       "search": "Rechercher",
       "searchResults": "Résultats de recherche",
       "noResults": "Aucun résultat"
@@ -345,6 +352,7 @@
     "hours": "Heures",
     "invalid": "Saisissez un nombre de jours ou d’heures, par exemple 2,5d ou 12h.",
     "conversionNotExact": "{{value}} ne peut pas être converti dans l’autre unité sur ce calendrier. L’unité n’a pas changé.",
+    "calculateFirst": "Calculez d'abord le planning (F5) : la conversion dépend de l'endroit où se situe la tâche.",
     "unitInfo": "L'unité choisie appartient à cette tâche. Les jours comptent les jours ouvrés ; les heures comptent les heures de travail du calendrier. Un autre calendrier ne change ni l'unité ni la durée saisie, mais peut changer la date de fin."
   },
   "dialog": {
@@ -417,6 +425,7 @@
     "scheduleStartHint": "Date d'ancrage planifiée — le début calculé résulte de la logique de planification.",
     "duration": "Durée (jours)",
     "constraint": "Contrainte",
+    "summaryConstraintWarning": "Les contraintes et échéances d'une phase ne sont pas prises en compte dans le calcul. Vérifiez manuellement les dates de la phase et le planning.",
     "constraintDate": "Date de contrainte",
     "hardPin": "Obligatoire (logique de verrouillage)",
     "hardPinTip": "Uniquement pour MSO/MFO — verrouille la date de force et outrepasse la logique des relations (P6 Mandatory).",
@@ -432,6 +441,8 @@
       "secondary-same-side": "Les contraintes primaire et secondaire ne peuvent pas borner le même côté."
     },
     "hammock": "Hammock (durée dérivée)",
+    "manuallyScheduled": "Planifiée manuellement",
+    "manuallyScheduledHint": "Le début et la fin restent en place : les relations, les contraintes et le calendrier ne déplacent pas cette tâche. Les successeurs tiennent toutefois compte de ces dates.",
     "hammockDerivedHint": "Durée dérivée — l'intervalle entre le driver de début et de fin (lecture seule).",
     "startDriver": "Driver de début",
     "finishDriver": "Driver de fin",
@@ -509,7 +520,6 @@
       "resource": "Ressource",
       "add": "Affecter une ressource",
       "remove": "Supprimer",
-      "unitsPerDay": "Unités/j",
       "units": "Unités",
       "curve": "Courbe",
       "amount": "Montant",
@@ -561,6 +571,15 @@
       "leveling": "nivellement",
       "unitDays": "jours ouvrés",
       "unitHours": "heures"
+    },
+    "elementLinks": {
+      "linked_one": "Lié à {{count}} élément de bâtiment",
+      "linked_many": "Lié à {{count}} éléments de bâtiment",
+      "linked_other": "Lié à {{count}} éléments de bâtiment",
+      "notFound_one": "{{count}} d'entre eux introuvable dans ce fichier",
+      "notFound_many": "{{count}} d'entre eux introuvables dans ce fichier",
+      "notFound_other": "{{count}} d'entre eux introuvables dans ce fichier",
+      "unchecked": "Liaisons aux éléments non vérifiées."
     }
   },
   "relations": {
@@ -685,6 +704,7 @@
     "sourceMissing": "source non chargée — réimportez pour actualiser",
     "pickTaskFirst": "Sélectionnez une seule tâche pour ajouter une relation externe.",
     "refreshedToast": "{{refreshed}} ancrage(s) actualisé(s), {{missing}} obsolète(s)",
+    "lastRibbonRefresh": "Dernière actualisation depuis le ruban",
     "noSourcesToast": "Aucune source externe actualisable (chemin de fichier manquant).",
     "notAvailableWeb": "La lecture des fichiers source n'est possible que dans l'application de bureau ; utilisez la solution de secours manuelle.",
     "source": "Source",
@@ -779,5 +799,16 @@
     "successor": "Successeur là-bas",
     "predecessor": "Prédécesseur là-bas",
     "anchor": "utilise {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Début réel, saisi comme avancement",
+    "actualFinish": "Fin réelle, saisie comme avancement",
+    "constraint": "Contrainte sur cette date : {{type}}, {{date}}",
+    "legend": "A = date réelle · * = contrainte"
+  },
+  "barDates": {
+    "range": "{{start}} à {{finish}}",
+    "from": "à partir de {{start}}",
+    "until": "jusqu'au {{finish}}"
   }
 }

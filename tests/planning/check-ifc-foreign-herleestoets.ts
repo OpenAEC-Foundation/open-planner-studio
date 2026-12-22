@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { sameValue } from '@/utils/sameValue';
 import { planningIdentityInput } from '@/services/ifc/foreign/planningIdentity';
+import { planningDifference, sameWrittenPlanning } from '@/services/ifc/foreign/planningCanon';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatedModel } from './ifcGeneratedModel';
 import { storeWith, loadStore, storeEdit } from './ifcAppRoute';
 import { readbackDifference } from './ifcReadbackEquality';
-import { ifcGuid, writeIFC } from '@/services/ifc/ifcWriter';
+import { ifcGuid, ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { readFileSync } from 'node:fs';
 import { installDeterminism } from './ifcPariteitKern';
 import { canon, cloneDomain, applyEdit, EditNotAppliedError, ordinaryEdits, plannerEdits, mergeProblems, openForeign, shownAfterOpen, tryMerge } from './ifcMergeKern';
@@ -107,7 +108,27 @@ const saved = await tryMerge(d, source);
 // E23/E24: dezelfde fixture met een andere getypeerde weigering is rood; groepen volgen de uitkomst.
 {
   const { matchesRefusal, tallyGroup, TALLY_GROUPS } = await import('./ifcMergeTellingKern');
-  const input = await openForeign(new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc', import.meta.url))));
+  const notesBytes = new Uint8Array(readFileSync(new URL('../fixtures/ifc-foreign/council/r7sol-vreemd-lid-bij-notitie.ifc', import.meta.url)));
+  const notes = await openForeign(notesBytes);
+  const notesEdited = await storeEdit(cloneDomain(notes), state => {
+    state.setProject({ description: `${notes.project.description ?? ''} (herleestoets)` });
+  });
+  const notesSaved = await tryMerge(notesEdited, notes.ifcSource!);
+  assert(notesSaved.ok, 'de lege notitielijst schrijft na een echte bewerking');
+  const lines = (b: Uint8Array) => new TextDecoder().decode(b).split('\n');
+  const before = lines(notesBytes), after = lines(notesSaved.bytes), at = (all: string[], id: number) => all.find(l => l.startsWith(`#${id}=`));
+  for (const id of [9100, 9110, 9111, 9112]) assert.equal(at(after, id), at(before, id), `#${id} bytegelijk`);
+  assert.equal(after.filter(l => l.includes("'OPS_TaskNotes'")).length, 1, 'één OPS_TaskNotes');
+  assert.equal(after.filter(l => l.startsWith('#') && l.endsWith(',#9111);')).length, 1, 'één relatie naar de pset');
+  const notesReopened = await openForeign(notesSaved.bytes);
+  assert(sameWrittenPlanning(notesEdited, notesReopened), `heropend gelijk: ${planningDifference(notesEdited, notesReopened)}`);
+  const duplicate = new TextDecoder().decode(bytes).replace('ENDSEC;\nEND-ISO', () => [
+    "#9039=IFCPROPERTYSINGLEVALUE('HoursPerDay',$,IFCREAL(8.),$);",
+    "#9040=IFCPROPERTYSET('0yQpbypZj4u9f68zIkoEO1',#6,'OPS_Calendar',$,(#9039));",
+    "#9041=IFCRELDEFINESBYPROPERTIES('0EGdQpeHVqDZMJewwgwnUd',#6,$,$,(#38),#9040);",
+    'ENDSEC;\nEND-ISO',
+  ].join('\n'));
+  const input = await openForeign(new TextEncoder().encode(duplicate));
   const untouched = await tryMerge(cloneDomain(input), input.ifcSource!);
   assert(untouched.ok, 'zonder bewerking gaan de gecontroleerde bronbytes terug');
   assert.deepEqual(untouched.bytes, input.ifcSource!.bytes);
@@ -115,10 +136,14 @@ const saved = await tryMerge(d, source);
     state.setProject({ description: `${input.project.description ?? ''} (herleestoets)` });
   });
   const result = await tryMerge(edited, input.ifcSource!);
-  assert(!result.ok, 'de bekende, gemaakte lege-notitiefixture weigert na een echte bewerking');
-  const expected = { reason: 'lege notitielijst, knownbug 1101', cases: [
-    'niet-gedragen | 9111 | IFCPROPERTYSET #9111 (OPS_TaskNotes), argument 4 | 4 |  |  | 4 | false',
-    'niet-gedragen | 9110 | IFCPROPERTYSINGLEVALUE #9110 (Notes) | -1 | ontbreekt |  |  | false',
+  assert(!result.ok, 'twee sets voor dezelfde kalender zijn niet eenduidig');
+  const expected = { reason: 'twee kalenderinstellingen', cases: [
+    'niet-eenduidig | 41 | IFCRELDEFINESBYPROPERTIES #41 | -1 | gedeeld |  |  | true',
+    'niet-eenduidig | 9041 | IFCRELDEFINESBYPROPERTIES #9041 | -1 | gedeeld |  |  | true',
+    'niet-eenduidig | 40 | IFCPROPERTYSET #40 (OPS_Calendar) | -1 | gedeeld |  |  | true',
+    'niet-eenduidig | 9040 | IFCPROPERTYSET #9040 (OPS_Calendar) | -1 | gedeeld |  |  | true',
+    'niet-eenduidig | 39 | IFCPROPERTYSINGLEVALUE #39 (HoursPerDay) | -1 | gedeeld |  |  | true',
+    'niet-eenduidig | 9039 | IFCPROPERTYSINGLEVALUE #9039 (HoursPerDay) | -1 | gedeeld |  |  | true',
   ] };
   assert(matchesRefusal(result.error.cases, expected));
   assert(matchesRefusal([...result.error.cases].reverse(), expected), 'meldingvolgorde is geen ander geval');
@@ -130,7 +155,7 @@ const saved = await tryMerge(d, source);
   assert.equal(tallyGroup('weigert (planning-na-openen)'), TALLY_GROUPS[1], 'planning-na-openen komt in de weigeraarsgroep');
   assert.equal(tallyGroup('schrijft'), TALLY_GROUPS[0]);
   assert.equal(tallyGroup(undefined), TALLY_GROUPS[2]);
-  console.log('OK E23/E24: echte fixture, andere soort/velden/dubbele melding rood; groep volgt werkelijke uitkomst');
+  console.log('OK E23/E24: lege notitielijst schrijft bytegelijk; echte weigerfixture, andere soort/velden/dubbele melding rood; groep volgt werkelijke uitkomst');
 }
 
 // E20: beproef de zuivere getalbewaking zelf, ook waar de writer-canon al eerder zou weigeren.
@@ -207,6 +232,18 @@ const saved = await tryMerge(d, source);
   orphanBack.baselines![0].tasks.find(t => t.taskId === 'derde')!.duration += 1e-12;
   assert.match(numberProblem(onlyOrphans, before, onlyOrphans, orphanBack) ?? '', /task:derde.*duration/,
     'ook verweesde regels blijven op taskId gekoppeld als de eerste regel vervalt');
+  const oldRelation = { ...structuredClone(before), sequences: [
+    { id: 'sessierelatie', predecessorId: 'eerste', successorId: 'blijft', type: 'FINISH_START' as const, lagDays: 2.5 },
+  ] };
+  const newRelation = structuredClone(oldRelation);
+  const guid = ifcGuid128('seq:sessierelatie');
+  newRelation.sequences[0].id = `seq-ifc-${guid}`;
+  newRelation.ifcGlobalIds = { ...newRelation.ifcGlobalIds, [`seq:seq-ifc-${guid}`]: guid };
+  assert.equal(numberProblem(oldRelation, oldRelation, oldRelation, newRelation), undefined,
+    'een relatie houdt haar numerieke waarde bij overgang van sessiesleutel naar IFC-id');
+  newRelation.sequences[0].lagDays += 1e-12;
+  assert.match(numberProblem(oldRelation, oldRelation, oldRelation, newRelation) ?? '', /sequences\[id:seq-ifc-.*lagDays/,
+    'dezelfde relatie wordt na heropenen op haar exacte vertraging getoetst');
   console.log('OK E20: baseline op taskId, eerste regel weg, andere volgorde en dubbele voorkomens');
 }
 

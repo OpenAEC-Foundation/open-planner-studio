@@ -1,11 +1,6 @@
 {
   "title": "Raport",
   "summary": "Podsumowanie",
-  "tasks": "Zadania:",
-  "leafTasks": "Zadania końcowe:",
-  "critical": "Krytyczne:",
-  "relations": "Relacje:",
-  "settings": "Ustawienia",
   "paper": "Papier:",
   "orientation": "Orientacja:",
   "landscape": "Poziomo",
@@ -15,13 +10,8 @@
   "showDependencies": "Zależności",
   "showWeekends": "Weekendy",
   "showLegend": "Legenda",
-  "showTaskNames": "Nazwy zadań na paskach",
-  "showCompletion": "Pokaż postęp",
-  "truncateTaskNames": "Skracaj nazwy zadań",
   "taskNameColumnWidthHint": "Kolumna nazwy dopasowuje się do najdłuższej nazwy zadania",
   "showBaselineOverlay": "Pokaż nakładkę planu bazowego",
-  "autoFit": "Dopasuj do papieru",
-  "zoom": "Powiększenie:",
   "repeatHeader": "Powtarzaj nagłówek na każdej stronie",
   "repeatFooter": "Powtarzaj stopkę na każdej stronie",
   "reportFontFamilyLabel": "Czcionka:",
@@ -29,11 +19,6 @@
   "timelineColumns_few": "{{count}} strony",
   "timelineColumns_many": "{{count}} stron",
   "timelineColumns_other": "{{count}} strony",
-  "company": "Firma:",
-  "companyPlaceholder": "Nazwa firmy",
-  "author": "Autor:",
-  "print": "Drukuj...",
-  "exportPDF": "Eksportuj PDF",
   "fileSuffix": {
     "gantt": "harmonogram",
     "resourceGantt": "diagram-zasobów",
@@ -66,11 +51,12 @@
     "categoriesMore_one": "… i {{count}} kategoria więcej",
     "categoriesMore_few": "… i {{count}} kategorie więcej",
     "categoriesMore_many": "… i {{count}} kategorii więcej",
-    "categoriesMore_other": "… i {{count}} kategorii więcej"
+    "categoriesMore_other": "… i {{count}} kategorii więcej",
+    "wbsLevel": "Poziom WBS {{level}}",
+    "criticalOutline": "Ścieżka krytyczna (obrys)"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Jedn./d",
     "curve": "Krzywa",
     "taskName": "Nazwa zadania",
     "start": "Początek",
@@ -95,6 +81,7 @@
   },
   "variance": {
     "title": "Raport Variance",
+    "withBaseline": "Raport variance — {{name}}",
     "baselineStart": "Początek planu bazowego",
     "baselineFinish": "Koniec planu bazowego",
     "currentStart": "Bieżący początek",
@@ -108,7 +95,10 @@
     "status_new": "Nowe",
     "status_dropped": "Usunięte",
     "noBaseline": "Brak aktywnego planu bazowego — zapisz plan bazowy lub ustaw jeden jako aktywny.",
-    "projectEndDelta": "Koniec projektu: {{delta}} dni robocze",
+    "projectEndDelta_one": "Koniec projektu: {{delta}} dzień roboczy",
+    "projectEndDelta_few": "Koniec projektu: {{delta}} dni robocze",
+    "projectEndDelta_many": "Koniec projektu: {{delta}} dni roboczych",
+    "projectEndDelta_other": "Koniec projektu: {{delta}} dnia roboczego",
     "total": "Zadania",
     "lateCount": "Później",
     "earlyCount": "Wcześniej"
@@ -144,15 +134,14 @@
   "statusLine_statusDate": "Linia daty statusu",
   "statusLine_progress": "Linia postępu",
   "statusLineHint": "Najpierw ustaw datę statusu",
-  "followView": "Podążaj za widokiem (filtr, grupowanie, sortowanie)",
   "statusDateLabel": "Data statusu",
   "progressDateLabel": "Data postępu",
   "resourceGantt": {
     "pageBreakPerResource": "Każdy zasób na nowej stronie",
     "includeUnassigned": "Uwzględnij zadania bez zasobu",
     "groupByType": "Grupuj według typu zasobu",
-    "showAssignmentColumns": "Pokaż jednostki/dzień i krzywą",
-    "columnsDropped": "Pominięto kolumny Jedn./d i Krzywa: tabela zostawiała za mało miejsca na oś czasu. Więcej miejsca da większy papier lub orientacja pozioma, mniejsza czcionka albo węższa tabela.",
+    "showAssignmentColumns": "Pokaż kolumny {{units}} i {{curve}}",
+    "columnsDropped": "Pominięto kolumny {{units}} i {{curve}}: tabela zostawiała za mało miejsca na oś czasu. Więcej miejsca da większy papier lub orientacja pozioma, mniejsza czcionka albo węższa tabela.",
     "emptyPeriod": "Brak zadań we własnym okresie — wybierz inne daty lub wyłącz Własny okres.",
     "outsidePeriod": "Poza okresem:",
     "empty": "Brak przypisań zasobów — najpierw przypisz zasoby do zadań.",
@@ -200,7 +189,16 @@
       "includeCompleted": "Uwzględnij ukończone zadania",
       "wbsLevel": "Poziom:",
       "wbsLevelAll": "Pełny WBS",
-      "includeActivities": "Pokaż czynności"
+      "includeActivities": "Pokaż czynności",
+      "taskSource": "Zadania:",
+      "taskSourceAll": "Wszystkie zadania",
+      "taskSourceView": "Zgodnie z widokiem",
+      "taskSourceViewText": "Z filtrem bieżącego diagramu Gantt.",
+      "taskSourceLayout": "Układ: {{name}}",
+      "taskSourceLayoutUnresolved": "Układ (jeszcze nie odczytany)",
+      "weighting": "Ważenie:",
+      "weighting_workDays": "Dni robocze",
+      "weighting_cost": "Koszt"
     },
     "periodPresets": {
       "nextWeek": "Następny tydzień",
@@ -375,7 +373,6 @@
     "resourceAssignments": {
       "title": "Przydziały zasobów",
       "resource": "Zasób",
-      "units": "Jedn./dzień",
       "resources": "Zasoby",
       "assignments": "Przydziały",
       "unassigned": "Zadania bez zasobu",
@@ -395,13 +392,20 @@
       "elements": "Elementy WBS",
       "activitiesLabel": "Czynności",
       "levelSubtitle": "Do poziomu {{level}}",
-      "empty": "Brak elementów WBS."
+      "empty": "Brak elementów WBS.",
+      "plannedCost": "Planowane koszty",
+      "incompleteCost": "* Brakuje stawki lub kwoty. Dodano tylko znane koszty.",
+      "unavailableHours": "† Nie udało się obliczyć godzin przydziałów. Dodano tylko znane koszty."
     },
     "progressCurve": {
       "title": "Krzywa postępu",
+      "costSubtitle": "Ważone kosztem",
       "kpiComplete": "Ukończono",
       "kpiPlanned_baseline": "planowane {{value}}",
       "kpiPlanned_current": "planowane {{value}} (bieżący harmonogram)",
+      "kpiEarnedCost": "Wypracowany koszt (szacunek)",
+      "kpiCostDetail": "planowane {{planned}}",
+      "totalCost": "Całkowity koszt",
       "kpiLate": "Opóźnione",
       "kpiLateCritical": "w tym krytycznych: {{value}}",
       "kpiNegativeFloat": "Ujemny zapas",
@@ -419,15 +423,38 @@
       "noMilestone": "brak otwartego kamienia milowego",
       "chartLabel": "Krzywa S skumulowanego postępu",
       "seriesPlanned": "Planowane (plan bazowy)",
+      "seriesPlannedEstimate": "Planowane (plan bazowy, szacunek)",
       "seriesActual": "Rzeczywiste",
+      "seriesActualEstimate": "Rzeczywiste (szacunek)",
       "seriesEarly": "Najwcześniejsze terminy",
       "band": "Pasmo docelowe: od najwcześniejszych do późnych terminów",
+      "bandCredits": "Pasmo docelowe: koszt przy wczesnych i późnych terminach",
       "actualFootnote": "Rzeczywista krzywa jest przybliżona: dla każdego zadania liniowo od rzeczywistego rozpoczęcia do bieżącego ukończenia.",
+      "costActualFootnote": "Rzeczywiste jest szacunkiem na podstawie wpisanego procentu ukończenia: dla każdego zadania część kosztu przypadająca na to ukończenie, rozłożona w czasie tak, jak praca jest zaksięgowana, od rzeczywistego rozpoczęcia do daty statusu lub rzeczywistego zakończenia.",
+      "costFootnote": "100% = bieżący całkowity koszt ({{total}}).",
+      "costBaselineSavedFootnote": "Planowane podąża za rozkładem kosztów zapisanym przy zapisie planu bazowego; późniejsze zmiany w harmonogramie nie zmieniają tej linii.",
+      "costBaselineEstimateFootnote": "Planowane jest szacunkiem: ten plan bazowy nie zawiera zapisanego rozkładu kosztów (starszy lub zaimportowany plan bazowy). Dla każdego zadania bieżący koszt jest równomiernie rozłożony w godzinach pracy między zapisanym rozpoczęciem a zapisanym zakończeniem. Zapisz plan bazowy ponownie, aby uzyskać dokładną linię.",
+      "creditBandFootnote": "Ten projekt ma kwoty kredytowe. Pasmo docelowe pokazuje wtedy dwa scenariusze kosztów: wszystkie zadania na wczesnych terminach i wszystkie zadania na późnych terminach. Harmonogram bez opóźnienia może wypaść poza nie, na przykład gdy kredyt przypada wcześnie, a praca późno. Rzeczywiste poniżej pasma nie oznacza wtedy koniecznie opóźnienia.",
       "emptyChart": "Brak zadań z czasem trwania: nie ma krzywej do narysowania.",
+      "noCostChart": "Ten projekt nie ma kosztów: nie ma krzywej kosztów do narysowania.",
+      "costNotPositiveChart": "Koszty sumują się do zera lub mniej: nie ma krzywej kosztów do narysowania.",
+      "costNearZeroChart": "Koszty sumują się do prawie zera: zbyt blisko zera, by narysować krzywą kosztów.",
       "noBaselineNote": "Brak aktywnego planu bazowego: nie ma krzywej planowanej. Wartości planowane pochodzą z bieżącego harmonogramu.",
       "noProgressNote": "Nie wprowadzono jeszcze postępu: rzeczywista krzywa wynosi 0%.",
+      "noCostNote": "Ten projekt nie ma kosztów. Podaj zasobom stawkę godzinową albo przypisz zasób kosztowy z kwotą, albo wybierz Ważenie: Dni robocze.",
+      "costNotPositiveNote": "Koszty tego projektu sumują się do {{total}}: ujemne stawki (kredyty) całkowicie znoszą dodatnie koszty lub są od nich większe. Nie ma wtedy użytecznych 100%, więc nie ma krzywej kosztów. Wybierz Ważenie: Dni robocze albo sprawdź ujemne stawki.",
+      "costNearZeroNote": "Koszty tego projektu sumują się do {{total}}: ujemne stawki (kredyty) prawie całkowicie znoszą dodatnie koszty. Ta suma jest zbyt bliska zera, by narysować krzywą kosztów. Wybierz Ważenie: Dni robocze albo sprawdź ujemne stawki.",
+      "noCostKpi": "brak kosztów",
+      "costNotPositiveKpi": "koszt zero lub ujemny",
+      "costNearZeroKpi": "koszt zbyt blisko zera",
       "riskHeading": "Zadania zagrożone: opóźnione lub z ujemnym zapasem",
       "riskEmpty": "Brak opóźnionych zadań i brak ujemnego zapasu."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} z {{total}} zadań, filtrowanych zgodnie z widokiem.",
+      "noteLayout": "{{shown}} z {{total}} zadań, filtrowanych układem ‘{{name}}’.",
+      "held_loading": "Układ tego raportu jest jeszcze odczytywany. Raport i PDF pojawią się, gdy filtr będzie znany.",
+      "held_unreadable": "Układów nie udało się odczytać, więc filtr tego raportu jest nieznany. Wybierz Zadania: Wszystkie zadania albo inne źródło, albo otwórz raport później ponownie."
     }
   },
   "reportFontFamily": {
@@ -496,6 +523,7 @@
       "summaryLayout_other": "{{layout}} ({{count}} wiersza)",
       "layoutHint": "Układ określa tylko wiersze\nFiltr, grupowanie i sortowanie układu obowiązują od razu.\nInne kolumny lub opcje pasków układu przejmiesz przyciskiem.\nTwój wykres Gantta się nie zmienia.",
       "layoutHintLabel": "Co zmienia układ?",
+      "layoutMissingCategory": "Filtr układu wskazuje brakujące rodzaje robót ({{ids}}). Zmień filtr w: „Zarządzaj układami”.",
       "layoutMissingField_one": "Filtr tego układu używa pola, którego nie ma w tym projekcie. Żadne zadanie nie ma tam wartości, więc raport może pokazać za mało albo za dużo zadań. Zmień filtr w Zarządzaj układami.",
       "layoutMissingField_few": "Filtr tego układu używa {{count}} pól, których nie ma w tym projekcie. Żadne zadanie nie ma tam wartości, więc raport może pokazać za mało albo za dużo zadań. Zmień filtr w Zarządzaj układami.",
       "layoutMissingField_many": "Filtr tego układu używa {{count}} pól, których nie ma w tym projekcie. Żadne zadanie nie ma tam wartości, więc raport może pokazać za mało albo za dużo zadań. Zmień filtr w Zarządzaj układami.",
@@ -509,7 +537,11 @@
       "appliedBars": "{{layout}}: opcje pasków przejęte.",
       "appliedBoth": "{{layout}}: kolumny i opcje pasków przejęte.",
       "resourceGroup": "Według zasobu",
-      "typeLevelFromLayout": "Układ grupuje już według typu zasobu."
+      "typeLevelFromLayout": "Układ grupuje już według typu zasobu.",
+      "selected": "Wybrane zadania",
+      "selectedText": "Tylko twoje zaznaczenie. Fazy nadrzędne są widoczne w jasnoszarym kolorze powyżej zadań.",
+      "selectFirst": "Najpierw zaznacz jedno lub więcej zadań w harmonogramie.",
+      "summarySelected": "Wybrane zadania ({{count}})"
     },
     "columns": {
       "summary_one": "{{count}} kolumna",
@@ -562,7 +594,7 @@
       "onBars": "Na paskach",
       "names": "Nazwy zadań przy paskach",
       "dates": "Daty przy paskach",
-      "datesSub": "Data początku po lewej, data zakończenia po prawej stronie paska",
+      "datesSub": "Jeden napis na każdy pasek: nazwa | początek do zakończenia, wewnątrz paska, jeśli się mieści, w przeciwnym razie za nim",
       "completion": "Postęp na pasku",
       "completionSub": "Wykonana część, ciemna na pasku",
       "criticalSub": "Krytyczne linie relacji na czerwono i ścieżka krytyczna w legendzie. Kolor pasków wybierzesz w „Kolory pasków”.",
@@ -648,14 +680,28 @@
       "gridPages_other": "{{count}} strony: {{cols}} obok siebie, {{rows}} pod sobą"
     },
     "headerFooter": {
-      "company": "Nazwa firmy w nagłówku",
-      "companyHint": "Tylko dla tego raportu. Dane projektu pozostają bez zmian.",
+      "company": "Firma",
       "author": "Autor (z projektu)",
       "repeat": "Na każdej stronie",
       "summaryEvery": "Nagłówek i stopka na każdej stronie",
       "summaryHeaderOnly": "Nagłówek na każdej stronie, stopka raz",
       "summaryFooterOnly": "Stopka na każdej stronie, nagłówek raz",
-      "summaryOnce": "Nagłówek i stopka raz"
+      "summaryOnce": "Nagłówek i stopka raz",
+      "contact": "Dane kontaktowe",
+      "logo": "Logo",
+      "logoPosition": "Położenie logo",
+      "logoPositions": {
+        "left": "Po lewej",
+        "right": "Po prawej"
+      },
+      "logoSize": "Rozmiar logo",
+      "logoSizes": {
+        "small": "Mały",
+        "medium": "Średni",
+        "large": "Duży"
+      },
+      "houseStyleHint": "Firma, logo i dane kontaktowe pochodzą z projektu.",
+      "editHouseStyle": "Edytuj styl firmowy"
     },
     "export": {
       "button": "Eksportuj PDF",
@@ -703,6 +749,63 @@
       "outside_many": "{{count}} zadań jest poza okresem i nie ma ich w raporcie.",
       "outside_other": "{{count}} zadania jest poza okresem i nie ma ich w raporcie.",
       "own": "Własny okres"
+    },
+    "zones": {
+      "header": "Nagłówek",
+      "footer": "Stopka",
+      "center": "Środek",
+      "showHeader": "Pokaż nagłówek",
+      "showFooter": "Pokaż pola stopki",
+      "empty": "Puste",
+      "projectInfo": "Dane projektu",
+      "projectName": "Nazwa projektu",
+      "projectPrint": "Projekt i data wydruku",
+      "reportType": "Typ raportu",
+      "author": "Autor",
+      "period": "Okres projektu",
+      "pageNumber": "Numer strony",
+      "printed": "Data wydruku",
+      "field": "Zawartość",
+      "move": "Przenieś do",
+      "guide": "Kliknij pole, aby je wypełnić. Przeciągnij pola, aby zamienić je miejscami. Przeciągnij linię podziału lub wpisz wartość procentową w polu Szerokość.",
+      "missing": "To pole jest jeszcze puste w projekcie.",
+      "showLegend": "Pokaż legendę",
+      "auto": "Automatycznie",
+      "custom": "Ręcznie",
+      "legendHint": "Na papier trafia tylko to, co pokazuje harmonogram. Wybór możesz też zrobić z wyprzedzeniem dla innych projektów.",
+      "bars": "Kolory pasków",
+      "critical": "Krytyczne i prawie krytyczne",
+      "relations": "Linie relacji",
+      "weekend": "Weekend",
+      "holiday": "Święto lub dzień wolny",
+      "status": "Linia statusu lub linia postępu",
+      "style": "Styl firmowy",
+      "none": "Nagłówek i stopka ukryte",
+      "pageHint": "Bez własnego miejsca numer strony pojawia się w dolnym marginesie.",
+      "above": "Nagłówek {{position}}",
+      "below": "Stopka {{position}}",
+      "fieldPosition": "{{position}}, {{field}}",
+      "headerOnly": "Tylko nagłówek",
+      "footerOnly": "Tylko stopka",
+      "widths": "Położenie i szerokość",
+      "divide": "Granica między {{left}} a {{right}}",
+      "perPage": "Na każdej stronie",
+      "appearsLater": "Gdy ten element pojawi się w harmonogramie, twój wybór obowiązuje także dla legendy.",
+      "alignment": "Wyrównanie",
+      "projectField": "Pole projektu",
+      "text": "Tekst",
+      "image": "Obraz",
+      "pickLogo": "Wybierz logo",
+      "choose": "Wybierz zawartość",
+      "type": "Wpisz tekst",
+      "example": "Do realizacji\nRewizja B · 12 maja 2027",
+      "lines": "Maksymalnie dwie linie",
+      "replaceImage": "Inny obraz…",
+      "chooseImage": "Wybierz obraz…",
+      "clear": "Wyczyść",
+      "tooLarge": "Obraz po zmniejszeniu nadal przekracza 192 kB. Wybierz prostszy obraz.",
+      "imageSize": "Rozmiar obrazu",
+      "session": "Własny tekst i dodane obrazy trafiają do PDF. Pozostają tutaj, dopóki nie zamkniesz projektu."
     }
   },
   "customFont": {
@@ -728,6 +831,23 @@
       "postscriptOutlines": "zarysy PostScript (.otf); eksport PDF jeszcze ich nie obsługuje",
       "noRegular": "tylko kursywa, brak zwykłego kroju pisma",
       "unreadable": "nie jest plikiem czcionki, który da się odczytać"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA architektoniczny (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} cal"
     }
   }
 }

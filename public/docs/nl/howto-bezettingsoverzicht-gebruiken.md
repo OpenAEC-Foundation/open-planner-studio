@@ -19,28 +19,28 @@ Het overzicht telt alleen resources die uit de resourcebibliotheek komen, in pro
 ### 2. Open het overzicht
 
 1. Ga naar een van de projecten en kies *Resources › Beheer › Resources*.
-2. Kies rechtsboven *Bezetting*. Het overzicht hoort bij de bibliotheek van het project waarin je staat. In dit paneel kun je niets wijzigen: het is een leesvenster.
+2. Open *Bezetting* in het resourcepaneel of bij *Bestand › Bedrijven*. Boven de tabel zie je welke geopende projecten meetellen.
 
 ### 3. Lees de tabel
 
-Elke resource uit de bibliotheek die in minstens één geopend project geboekt is, krijgt een rij. Resources zonder boeking staan er niet. De rijen met de meeste dubbel geboekte dagen staan bovenaan, daarna alfabetisch.
+Kies *Ook zonder boekingen* om alle bedrijfsresources te zien. Een lege rij betekent alleen dat er geen boekingen in de meegetelde projecten zijn.
 
-- *Documenten* zegt in hoeveel projecten de resource geboekt is, bijvoorbeeld *2 documenten*.
-- *Periode* loopt van de eerste tot en met de laatste dag met belasting, geschreven als jjjj-mm-dd, bijvoorbeeld *2027-06-07 – 2027-06-14*.
-- *Piek / Capaciteit* zet de hoogste dagbelasting van alle projecten samen tegenover de capaciteit van de resource in de bibliotheek, bijvoorbeeld *4,0 / 3,0*. Is er minstens één dubbel geboekte dag, dan staat het in het rood.
-- Een rode markering achter de rij, bijvoorbeeld *3 dagen dubbel geboekt*, telt de dagen waarop de som groter is dan de capaciteit. Houd je de muis erboven, dan zie je de datums.
+- Kies dag, week of maand. Bij een week of maand zie je de hoogste dagbezetting in die periode.
+- *Piek* is de hoogste dagbezetting over de hele planning.
+- Een rood uitroepteken geeft aan dat er in de periode een tekort is.
+- Klik op het aantal dagen met een tekort om erheen te springen.
 
 ### 4. Kijk per project
 
-1. Klik op het pijltje voor de naam van een resource. De rij klapt open.
-2. Bovenaan staan de dubbel geboekte datums, de eerste vijf en daarna *… en 3 meer* als het er meer zijn. Eronder staat per project de naam met de periode en de piek van dat ene project, bijvoorbeeld *Woningen Noord 2027-06-07 – 2027-06-11 Piek: 2,0*.
-3. Klik op de rij zelf om onderaan een histogram te zien. Elk project heeft een eigen kleur en de staven staan op elkaar. De gestippelde lijn is de capaciteit van de bibliotheek. Verandert die in de tijd, dan zie je trapjes. Dagen die dubbel geboekt zijn, krijgen een rode band achter de staven. Klik nog een keer op de rij om het histogram weer te sluiten. Zonder gekozen rij staat er *Selecteer een resource om het histogram te zien.*
+1. Klap de resource uit om per project de bezetting te zien.
+2. Kies een dag. Onderaan zie je de taken van die dag en kun je een taak openen.
+3. Kies *Histogram* om de bijdragen van de projecten en de capaciteit te vergelijken.
 
 ### 5. Los het op
 
 Het overzicht laat het probleem zien, maar lost het niet op. Je hebt twee mogelijkheden:
 
-- Schuif een taak in een van de projecten, of geef haar minder eenheden per dag. Reken daarna dat project opnieuw door met F5.
+- Schuif een taak in een van de projecten, of geef haar minder inzet. Reken daarna dat project opnieuw door met F5.
 - Komt er echt een metselaar bij, zet dan *Max. eenheden* van de resource in de bibliotheek hoger. Dat doe je in *Resources › Beheer › Resources*, weergave *Bibliotheek*.
 
 *Nivelleren* in het lint helpt hier niet: dat kijkt naar de resources van het ene project waarin je staat, zie [Overbezetting oplossen](docs://howto-overbezetting-oplossen).

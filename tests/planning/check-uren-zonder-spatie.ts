@@ -105,7 +105,7 @@ for (const [lang, u] of [['nl', 'u'], ['en', 'h']] as const) {
 
   const cell = durationCell(A)!;
   eq(`${lang} 1a kolom Duur toont 80${u}`, cell.text, `80${u}`);
-  eq(`${lang} 1b kopieertekst Duur is 80${u}`, cell.copyText, `80${u}`);
+  eq(`${lang} 1b kopieertekst Duur is 80${u}`, adapter().copyCell(rowKeyOf(A), DURATION), `80${u}`);
   const pred = adapter().getCell(rowKeyOf(B), PREDECESSORS)!;
   eq(`${lang} 1c voorgangerscel toont de lag als +2${u}`, pred.text, `${wbsA} FS+2${u}`);
   S().updateSequence(seqAB(), { lagDays: 0, lagMinutes: undefined });

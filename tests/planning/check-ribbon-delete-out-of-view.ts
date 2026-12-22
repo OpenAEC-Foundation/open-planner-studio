@@ -2,7 +2,8 @@ import './domStub';
 import fs from 'node:fs';
 import path from 'node:path';
 import { useAppStore } from '@/state/appStore';
-import { COMMANDS, hasEditableSelection, isCommandEnabled } from '@/state/commands';
+import { COMMANDS, isCommandEnabled } from '@/state/commands';
+import { hasEditableSelection } from '@/state/relationActions';
 import { isTaskListInView } from '@/state/ganttVisibility';
 import {
   RIBBON_TABS, type RibbonButtonSpec, type RibbonGroupSpec, type RibbonItemSpec,

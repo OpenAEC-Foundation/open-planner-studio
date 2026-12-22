@@ -357,7 +357,7 @@ const run = (out: string) => checkDocs(PKG.pkg, PKG.src, out);
   };
   const get = (o: JsonObject, path: string): unknown => path.split('.').reduce<unknown>((x, k) => (x as JsonObject | undefined)?.[k], o);
   const langs = readdirSync(resolve(root, 'i18n/termbase')).filter(f => f.endsWith('.json') && f !== 'concepts.json').map(f => f.replace('.json', ''));
-  eq('15d 26 talen in de termbase', langs.length, 26);
+  eq('15d 27 talen in de termbase', langs.length, 27);
   for (const lang of langs) {
     const style = (JSON.parse(readFileSync(resolve(root, `i18n/termbase/${lang}.json`), 'utf8')) as LangTermbase)._style;
     ok(`15e ${lang}: _style.docs bestaat`, typeof style?.docs === 'string' && style.docs.includes("'Choose *Save*.'"));

@@ -12,7 +12,7 @@ import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { scanForeignStep } from '@/services/ifc/foreign/oldOwnHeader';
 import { fakeScanWorker, fakeScanWorkerStats } from './fakeScanWorker';
 import { elementLinkCounts, taskElementLinks } from '@/state/taskElementLinks';
-import { cloneDomain, openForeign } from './ifcMergeKern';
+import { cloneDomain, openForeign, openForeignRaw } from './ifcMergeKern';
 import { lengthen, lengthenedTask, openInStore, recalculated } from './ifcAppRoute';
 import { installDeterminism } from './ifcPariteitKern';
 import { arrayAndCollectionOperations } from './operationCount';
@@ -144,20 +144,20 @@ await check('eigen planning met model: de bron na opslaan komt van de writer en 
   assert.deepEqual(reopened.ifcSource!.elementLinks, written.source.elementLinks, 'heropenen geeft dezelfde koppelingen');
 });
 
-await check('alleen met de flag: zonder flag ziet paneel en MCP geen koppeling', async () => {
+await check('paneel en MCP zien de koppelingen uit de bron', async () => {
   const { store, idOf } = await openedLinks(BONSAI);
   const id = idOf('Wand A bouwen');
   assert.deepEqual(taskElementLinks(store.getState(), id), [output(WALL_A), input(WALL_A)]);
   assert.strictEqual(taskElementLinks(store.getState(), id), store.getState().ifcSource!.elementLinks.get(id),
     'de lijst uit de bron zelf, zodat een selector stabiel blijft');
-  store.setState(s => { s.ui.featureFlags = {}; });
-  assert.equal(taskElementLinks(store.getState(), id), undefined);
   assert.equal(taskElementLinks(store.getState(), 'onbekend'), undefined);
 });
 
 await check('een planning zonder vreemd deel: een bron zonder koppelingen', async () => {
-  const { links } = await openedLinks(text('public/examples/03-kantoorgebouw-zuidas.ifc'));
-  assert.equal(links.size, 0);
+  const content = text('public/examples/03-kantoorgebouw-zuidas.ifc');
+  const { store } = await openInStore(bytesOf(content));
+  assert.equal(store.getState().ifcSource, null, 'de app houdt van een gewone planning geen bron vast');
+  assert.equal((await openForeignRaw(bytesOf(content))).ifcSource!.elementLinks.size, 0);
 });
 
 await check('taak-id constructor en __proto__: veilig in de kaart, na klonen zoals in de Worker, en in de selector', async () => {
@@ -171,7 +171,7 @@ await check('taak-id constructor en __proto__: veilig in de kaart, na klonen zoa
     assert.deepEqual(kaart.get('__proto__'), [input('B')], label);
     assert.equal(kaart.get('toString'), undefined, `${label}: een taak zonder koppeling`);
     assert.equal(kaart.size, 2, label);
-    const state = { ui: { featureFlags: { ifcForeignContent: true } }, ifcSource: { elementLinks: kaart } as IfcSource };
+    const state = { ifcSource: { elementLinks: kaart } as IfcSource };
     assert.deepEqual(taskElementLinks(state, 'constructor'), [output('A')], label);
     assert.deepEqual(taskElementLinks(state, '__proto__'), [input('B')], label);
     for (const inherited of ['toString', 'hasOwnProperty', 'valueOf']) {

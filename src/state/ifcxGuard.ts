@@ -1,9 +1,8 @@
-import { saveTargetRef, type FileFilter, type SaveTargetFields } from '@/services/fileAccess';
+import type { FileFilter } from '@/services/fileAccess';
 import type { IfcxWriteRefusedError } from '@/services/ifc/ifcx/ifcxErrors';
 import { IFCX_FILE_FILTERS } from '@/services/formatRegistry';
-import { ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { isIfcxName } from '@/utils/filePath';
-import type { DocumentFileFormat } from './documentContract';
+import type { DocumentFileFormat } from './documentContractTypes';
 import type { IFCWriteInput } from './ifcSaveInput';
 import { refusalNotice } from './refusalNotice';
 import type { NotificationDetailLine, NotifyInput } from './slices/types';
@@ -11,20 +10,9 @@ import type { ReadImportResult } from '@/services/importTypes';
 
 export type { DocumentFileFormat };
 
-type FormatOwner = { readonly fileFormat: DocumentFileFormat };
-type Flags = Readonly<FeatureFlagValues>;
-
 export const IFC_FILE_FILTERS: FileFilter[] = [{ name: 'IFC Files', extensions: ['ifc'] }];
 
 export { isIfcxName };
-
-export function outputFormat(document: FormatOwner, featureFlags: Flags): DocumentFileFormat {
-  return document.fileFormat === 'ifcx' && ifcxEnabled(featureFlags) ? 'ifcx' : 'ifc';
-}
-
-export function namesFollowFormat(document: FormatOwner, featureFlags: Flags): boolean {
-  return document.fileFormat === 'ifcx' || ifcxEnabled(featureFlags);
-}
 
 export function nameFitsFormat(name: string, format: DocumentFileFormat): boolean {
   return isIfcxName(name) === (format === 'ifcx');
@@ -55,12 +43,6 @@ export function fileNameWithFormat(base: string, format: DocumentFileFormat): st
   return `${base}.${format}`;
 }
 
-export function ifcxWriteBlocked(document: FormatOwner & SaveTargetFields, featureFlags: Flags): boolean {
-  return document.fileFormat === 'ifcx' && !ifcxEnabled(featureFlags) && saveTargetRef(document) !== null;
-}
-
-export const IFCX_FLAG_OFF_NOTICE: NotifyInput = refusalNotice({ messageKey: 'ifcx.flagOff', dedupeKey: 'ifcx-flag-off' });
-
 export const IFCX_NAME_MISMATCH_NOTICE: NotifyInput = refusalNotice({ messageKey: 'ifcx.nameMismatch', dedupeKey: 'ifcx-name-mismatch' });
 
 export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInput {
@@ -71,8 +53,11 @@ export function ifcxWriteRefusedNotice(error: IfcxWriteRefusedError): NotifyInpu
 export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportResult['ifcxImport']>): NotifyInput {
   const { leftBehind, convertedToManual, origin, planningContent } = summary;
   const detailLines: NotificationDetailLine[] = [];
-  const header = [origin.author, origin.id].filter(Boolean).join(' · ');
+  const { imported, inHeader } = origin.schemaVersions;
+  const schema = imported ?? inHeader;
+  const header = [origin.author, origin.id, schema && `ifcx-schema ${schema}`].filter(Boolean).join(' · ');
   if (!origin.hasOpsDocument && header) detailLines.push({ messageKey: 'ifcx.import.origin', params: { origin: header } });
+  if (imported && inHeader && imported !== inHeader) detailLines.push({ messageKey: 'ifcx.import.schemaVersions', params: { imported, inHeader } });
   if (planningContent === 'unknown-only') detailLines.push({ messageKey: 'ifcx.import.noTasks' });
   const items = [
     ...leftBehind.attributes.map(({ attribute, count }) => `${attribute} (×${count})`),
@@ -82,6 +67,8 @@ export function ifcxImportNotice(file: string, summary: NonNullable<ReadImportRe
   if (items.length) detailLines.push({ messageKey: 'ifcx.import.leftBehind', params: { file, items: items.join(', ') } });
   if (leftBehind.workplans.length) detailLines.push({ messageKey: 'ifcx.import.workplans',
     params: { total: leftBehind.workplans.length, paths: leftBehind.workplans.join(', ') } });
+  if (leftBehind.schedules.length) detailLines.push({ messageKey: 'ifcx.import.schedules',
+    params: { total: leftBehind.schedules.length, paths: leftBehind.schedules.join(', ') } });
   if (convertedToManual) detailLines.push({ messageKey: 'ifcx.import.manual', params: { total: convertedToManual } });
   return { severity: 'info', messageKey: planningContent === 'known' ? 'ifcx.import.opened' : 'ifcx.model.opened',
     params: { file }, detailLines, sticky: true };

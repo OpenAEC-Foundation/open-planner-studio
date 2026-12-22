@@ -23,6 +23,10 @@ export async function sourceTargetContentOfHandle(
   } catch (error) {
     return (error as { name?: unknown } | null)?.name === 'NotFoundError' ? 'missing' : 'unreadable';
   }
+  return sourceTargetContentOfFile(file, expected);
+}
+
+export async function sourceTargetContentOfFile(file: File, expected: Uint8Array): Promise<SourceTargetContent> {
   if (file.size !== expected.length) return 'changed';
   let offset = 0;
   try {
@@ -37,4 +41,12 @@ export async function sourceTargetContentOfHandle(
   } catch {
     return 'unreadable';
   }
+}
+
+export function readChunks(read: (buffer: Uint8Array) => Promise<number | null>): () => Promise<Uint8Array | null> {
+  return async () => {
+    const buffer = new Uint8Array(TARGET_CHUNK_BYTES);
+    const n = await read(buffer);
+    return n === null || n === 0 ? null : buffer.subarray(0, n);
+  };
 }

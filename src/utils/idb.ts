@@ -1,18 +1,10 @@
-/**
- * Piepklein rauw-IndexedDB-helpertje. Elke database heeft één object-store met
- * `keyPath: 'id'`. ALLE toegang via de `idb*`-functies zit in try/catch: een IDB-fout (private-mode,
- * quota) geeft daar een stille terugval. Wie fouten wél moet zien (extensieopslag, crashherstel),
- * gebruikt alleen de verbinding: `openDb` / `openDbStores`. Die laatste weigert een geblokkeerde
- * upgrade expliciet; recovery geeft die fout door aan zijn centrale meldingsroute.
- */
-
 const dbPromises = new Map<string, Promise<IDBDatabase>>();
 
 /** De (gecachete) verbinding met `dbName`, met één object-store `storeName` (standaard keyPath
  *  `id`; de bibliotheek gebruikt `key`). Een versie-upgrade uit een andere tab of instantie sluit
  *  de verbinding; de volgende aanroep opent opnieuw. Gooit bij een openingsfout. */
 export function openDb(dbName: string, storeName: string, keyPath = 'id'): Promise<IDBDatabase> {
-  const cacheKey = `${dbName}::${storeName}`;
+  const cacheKey = `${dbName}::${storeName}::${keyPath}`;
   const existing = dbPromises.get(cacheKey);
   if (existing) return existing;
   const p: Promise<IDBDatabase> = new Promise((resolve, reject) => {
@@ -144,22 +136,50 @@ export async function idbGetAll<T>(dbName: string, storeName: string): Promise<T
   }
 }
 
-/** Schrijf/vervang een record (moet een `id`-veld hebben). Faalt stil.
- *  Param bewust alleen `{ id: string }` (niet `& Record<string, unknown>`): interfaces krijgen
- *  geen impliciete index-signature en zouden anders niet toewijsbaar zijn — structural typing
- *  laat de overige velden gewoon toe. */
-export async function idbPut(dbName: string, storeName: string, value: { id: string }): Promise<void> {
+export async function idbGet<T>(dbName: string, storeName: string, key: string, keyPath = 'id'): Promise<T | null> {
   try {
-    const db = await openDb(dbName, storeName);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(storeName, 'readwrite');
-      tx.objectStore(storeName).put(value);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+    const db = await openDb(dbName, storeName, keyPath);
+    return await new Promise<T | null>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readonly');
+      const req = tx.objectStore(storeName).get(key);
+      req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
+      req.onerror = () => reject(req.error);
     });
+  } catch {
+    return null;
+  }
+}
+
+export async function idbPut<V extends Record<K, unknown>, K extends string = 'id'>(
+  dbName: string,
+  storeName: string,
+  value: V,
+  keyPath?: K,
+): Promise<void> {
+  try {
+    await idbPutOrThrow(dbName, storeName, value, keyPath);
   } catch {
     /* stil falen */
   }
+}
+
+export async function idbPutOrThrow<V extends Record<K, unknown>, K extends string = 'id'>(
+  dbName: string,
+  storeName: string,
+  value: V,
+  keyPath?: K,
+): Promise<void> {
+  const db = await openDb(dbName, storeName, keyPath ?? 'id');
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const req = tx.objectStore(storeName).put(value);
+    const fail = (cause: unknown) => {
+      reject(cause ?? new Error(`IndexedDB ${dbName}/${storeName}: schrijfbewerking afgebroken zonder error`));
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => fail(tx.error ?? req.error);
+    tx.onabort = () => fail(tx.error ?? req.error);
+  });
 }
 
 /** Verwijder een record op id. Faalt stil. */

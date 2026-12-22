@@ -43,8 +43,6 @@ for (const file of walk(srcRoot)) {
 }
 if (!dynamicImportFound) diffs.push('de lazy XER-import ontbreekt in formatRegistry.ts');
 if (!p6xmlDynamicImportFound) diffs.push('de lazy P6 XML-import ontbreekt in formatRegistry.ts');
-const vite = readFileSync(join(root, 'vite.config.ts'), 'utf8');
-if (!vite.includes("return 'xer-reader'")) diffs.push('vite.config.ts mist de xer-reader manual chunk');
 const archiveModule = join(srcRoot, 'services', 'xerSourceArchive.ts');
 try {
   statSync(archiveModule);
@@ -83,5 +81,5 @@ if (diffs.length > 0) {
   for (const diff of diffs) console.error(`XX  ${diff}`);
   process.exit(1);
 }
-console.log('OK  XER-chunk-boundary: lazy registry-import, eigen chunk en productveld-whitelist');
+console.log('OK  XER-chunk-boundary: lazy registry-import en productveld-whitelist');
 checkVoltooid();

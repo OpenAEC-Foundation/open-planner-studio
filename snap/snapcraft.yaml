@@ -1,7 +1,7 @@
 name: open-planner-studio
 base: core22
 # Versie wordt in CI overschreven met het release-versienummer (zie .github/workflows/snap.yml).
-version: '2026.48.0'
+version: '2026.52.0'
 title: Open Planner Studio
 summary: Construction scheduling with Gantt charts and Critical Path Method
 description: |
@@ -49,7 +49,7 @@ description: |
 
   Also included:
   - An extension system for adding custom ribbon buttons and behavior
-  - 28 languages, including right-to-left support for Arabic and Persian
+  - 29 languages, including right-to-left support for Arabic and Persian
 
   Open Planner Studio is free and open source (LGPL-3.0-or-later), part of
   the OpenAEC Foundation family of applications, and built with Tauri for

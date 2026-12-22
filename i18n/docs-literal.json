@@ -793,7 +793,7 @@
       "+4h"
     ],
     "ref-instellingen": [
-      "2.25d(18h)"
+      "2.25d"
     ],
     "ref-tabelkolommen": [
       "← 1.2",
@@ -820,9 +820,6 @@
       "16h",
       "37h",
       "40h"
-    ],
-    "ref-ai-tools": [
-      "<project name>-<timestamp>.ifc"
     ]
   },
   "avoidSoft": {

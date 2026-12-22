@@ -1,10 +1,12 @@
+import { useReportProject } from '@/components/companyWorkspace/useReportProject';
+import { contractWeekStart } from '@/utils/contractWeeks';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
-import { useEffectiveDurationDisplay, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, usePhaseDurationUnit, useProfileCountsWorkdays } from '@/hooks/useDurationMeasure';
 import { useFieldCatalogCtx } from '@/components/viewControls/useFieldCatalogCtx';
 import {
-  buildPrintRows, createTableColumnMeasureCache, curveCellFont, measureCurveColumnWidth, measureTableColumnWidths,
+  buildPrintRows, createTableColumnMeasureCache, curveCellFont, measureCurveColumnWidth, measureTableColumnWidths, measureUnitsValueWidth,
   measureTaskNameColumnWidth, nameCellFont,
   type PrintOptions, type PrintTableColumn, type TableColumnWidths, type TableHeaderLabels,
 } from '@/services/print/printPreview';
@@ -18,6 +20,8 @@ import type { ReportTextMetrics } from '@/services/pdf/reportTextMeasure';
 import type { ReportSettings } from '@/utils/reportSettings';
 import { reportFontStack, type ReportFontChoice } from '@/services/pdf/reportFont';
 import { reportBarColors } from './reportLayouts';
+import { contactFooterLines } from '@/utils/houseStyle';
+import type { BarDateWords } from '@/engine/renderer/barDateLabel';
 
 export interface StudioFont {
   id: ReportFontChoice;
@@ -27,7 +31,6 @@ export interface StudioFont {
 
 export function useStudioPrintOptions(
   settings: ReportSettings,
-  companyName: string,
   tableColumns: readonly PrintTableColumn[],
   font: StudioFont | null,
   rowSource: StudioRowSource,
@@ -38,9 +41,11 @@ export function useStudioPrintOptions(
   const tasks = useAppStore(s => s.tasks);
   const calendar = useAppStore(s => s.calendar);
   const calendars = useAppStore(s => s.calendars);
-  const project = useAppStore(s => s.project);
+  const project = useReportProject();
+  const contactLines = useMemo(() => contactFooterLines(project.company, project.contact), [project.company, project.contact]);
   const dateNotation = useAppStore(s => s.ui.dateNotation);
   const timeNotation = useAppStore(s => s.ui.timeNotation);
+  const contractStart = contractWeekStart(project);
   const weekStartDay = useAppStore(s => s.ui.weekStartDay);
   const cpmResult = useAppStore(s => s.cpmResult);
   const resources = useAppStore(s => s.resources);
@@ -52,6 +57,7 @@ export function useStudioPrintOptions(
   const screenBarColors = useAppStore(s => s.ui.barColorSelection);
   const barColorSelection = reportBarColors(settings, screenBarColors);
   const durationDisplay = useEffectiveDurationDisplay();
+  const phaseUnit = usePhaseDurationUnit();
   const workdayDurationMeasure = useProfileCountsWorkdays();
   const durationSuffixes = useMemo(() => durationSuffixesFrom(tCommon), [tCommon]);
   const fieldCtx = useFieldCatalogCtx();
@@ -76,15 +82,16 @@ export function useStudioPrintOptions(
   const tableHeaders = useMemo<TableHeaderLabels>(() => ({
     wbs: t('tableHeaders.wbs'),
     taskName: t('tableHeaders.taskName'),
-    unitsPerDay: t('tableHeaders.unitsPerDay'),
+    unitsPerDay: tTask('properties.assignments.units'),
     curve: t('tableHeaders.curve'),
     start: t('tableHeaders.start'),
     end: t('tableHeaders.end'),
     duration: t('tableHeaders.duration'),
     completion: t('tableHeaders.completion', { defaultValue: 'Volt.' }),
-  }), [t]);
+  }), [t, tTask]);
 
   const reportRows = rowSource.rows;
+  const noSelection = useAppStore(s => settings.selectedOnly && !s.selectedTaskIds.length);
   const resource = rowSource.resource;
   const rowFields = useMemo(
     () => studioRowPrintFields(rowSource, { showDeps: settings.showDeps, showCritical: settings.showCritical }),
@@ -123,7 +130,7 @@ export function useStudioPrintOptions(
     () => createTableColumnMeasureCache(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
-      durationDisplay, durationSuffixes, calendar, calendars, fontStack],
+      durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, fontStack],
   );
 
   const columnWidths = useMemo<TableColumnWidths | undefined>(() => {
@@ -132,14 +139,25 @@ export function useStudioPrintOptions(
       printRows,
       {
         showCompletion: settings.showCompletion, assignmentColumns, dateNotation, timeNotation, numberLocale: locale, tableHeaders,
-        labels: { daySuffix }, durationDisplay, durationSuffixes, calendar, calendars, tableColumns,
+        labels: { daySuffix }, durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns,
         fontFamily: fontStack,
       },
       (text, font) => metrics.measure(text, font),
       measureCache,
     );
   }, [metrics, printRows, settings.showCompletion, assignmentColumns, dateNotation, timeNotation, locale, tableHeaders, daySuffix,
-    durationDisplay, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
+    durationDisplay, phaseUnit, durationSuffixes, calendar, calendars, tableColumns, fontStack, measureCache]);
+
+  const unitsValueWidth = useMemo(() => {
+    if (!metrics || !assignmentColumns) return undefined;
+    return measureUnitsValueWidth(printRows, { numberLocale: locale, fontFamily: fontStack }, (text, font) => metrics.measure(text, font));
+  }, [metrics, assignmentColumns, printRows, locale, fontStack]);
+
+  const barDateWords = useMemo<BarDateWords>(() => ({
+    range: (start, finish) => tTask('barDates.range', { start, finish }),
+    from: start => tTask('barDates.from', { start }),
+    until: finish => tTask('barDates.until', { finish }),
+  }), [tTask]);
 
   return useMemo<PrintOptions | null>(() => {
     if (!fontReady) return null;
@@ -147,18 +165,25 @@ export function useStudioPrintOptions(
       showFloat: settings.showFloat,
       showWeekends: settings.showWeekends,
       showLegend: settings.showLegend,
+      legendGroups: settings.legendGroups,
+      zones: settings.zones,
+      reportTitle: t(resource ? 'reportType.resourceGantt' : 'reportType.gantt'),
       showTaskNames: settings.showTaskNames,
       showCompletion: settings.showCompletion,
       showBarDates: settings.showBarDates,
+      barDateWords,
+      rtl: i18n.dir(locale) === 'rtl',
       showBaselineOverlay: settings.showBaselineOverlay,
       autoFit: settings.autoFit,
       customZoom: settings.customZoom,
       paperSize: settings.paperSize,
       orientation: settings.orientation,
-      companyName,
+      companyName: project.company,
+      ...(project.logo ? { logo: project.logo, logoSize: settings.logoSize } : {}),
+      contactLines: contactLines,
       taskNameColumnWidth: settings.truncateTaskNames ? settings.taskNameColumnWidth : (autoNameWidth ?? settings.taskNameColumnWidth),
       labels: {
-        noTasks: resource && tasks.length > 0
+        noTasks: noSelection ? t('studio.tasks.selectFirst') : resource && tasks.length > 0
           ? (resource.result.counts.inPeriod === 0 && resource.result.counts.outsidePeriod > 0 ? t('resourceGantt.emptyPeriod') : t('resourceGantt.empty'))
           : rowSource.window && tasks.length > 0 && reportRows?.length === 0 ? t('resourceGantt.emptyPeriod') : t('noTasks'),
         printed: t('printed'),
@@ -172,6 +197,9 @@ export function useStudioPrintOptions(
           float: t('legend.float'),
           completion: t('legend.completion'),
           relationStyle: t('legend.relationStyle'),
+          weekend: t('studio.zones.weekend'),
+          holiday: t('studio.zones.holiday'),
+          status: t(settings.statusLine === 'progress' ? 'statusLine_progress' : 'studio.bars.statusLine'),
         },
         tableHeaders,
         today: t('today', { defaultValue: 'Vandaag' }),
@@ -191,6 +219,7 @@ export function useStudioPrintOptions(
       dateNotation,
       timeNotation,
       weekStartDay,
+      contractWeekStart: contractStart,
       compressNonWorkdays: settings.compressNonWorkdays,
       timelineColumns: settings.timelineColumns,
       reportFontScale: settings.reportFontScale,
@@ -213,24 +242,27 @@ export function useStudioPrintOptions(
       curveLabels,
       curveColumnWidth,
       columnWidths,
+      unitsValueWidth,
       tableColumns,
       numberLocale: locale,
       durationDisplay,
+      phaseUnit,
       durationSuffixes,
       calendars,
       workdayDurationMeasure,
       barColorsLegendLabels: {
-        criticalOutline: t('legend.criticalOutline', { defaultValue: 'Kritiek pad (rand)' }),
+        criticalOutline: t('legend.criticalOutline'),
+        wbsLevel: (level: number) => t('legend.wbsLevel', { level }),
         categoriesMore: (count: number) => t('legend.categoriesMore', { count }),
       },
     };
-  }, [fontReady, settings.showFloat, settings.showWeekends, settings.showLegend,
-    settings.showTaskNames, settings.showCompletion, settings.showBarDates, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
+  }, [fontReady, noSelection, settings.showFloat, settings.showWeekends, settings.showLegend,
+    settings.showTaskNames, settings.showCompletion, settings.showBarDates, barDateWords, i18n, settings.showBaselineOverlay, settings.autoFit, settings.customZoom,
     settings.paperSize, settings.orientation, settings.truncateTaskNames, settings.taskNameColumnWidth,
     settings.compressNonWorkdays, settings.timelineColumns, settings.reportFontScale, settings.statusLine,
-    companyName, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
-    project.endDate, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
+    project.company, project.logo, settings.zones, settings.legendGroups, settings.logoSize, contactLines, autoNameWidth, t, tTask, tableHeaders, daySuffix, locale, project.startDate,
+    project.endDate, contractStart, project.author, project.statusDate, dateNotation, timeNotation, weekStartDay, cpmResult, barColorSelection,
     fieldCtx.activityCodeTypes, fieldCtx.customFieldDefs, taskTypeLabels, customTaskTypes, resources, assignments, baselineOverlay,
-    baselineComparisons, baselineNames, columnWidths, tableColumns, durationDisplay, durationSuffixes, calendars,
+    baselineComparisons, baselineNames, columnWidths, unitsValueWidth, tableColumns, durationDisplay, phaseUnit, durationSuffixes, calendars,
     workdayDurationMeasure, fontStack, rowFields, resource, curveLabels, curveColumnWidth, tasks.length, rowSource.window, reportRows]);
 }

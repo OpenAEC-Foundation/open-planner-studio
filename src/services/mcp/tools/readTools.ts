@@ -511,7 +511,9 @@ function getTask(s: AppState, args: GetTaskArgs) {
 
 function elementLinkFields(s: AppState, taskId: string) {
   const links = taskElementLinks(s, taskId);
-  return links && links.length > 0 ? { elementLinks: { ...elementLinkCounts(links), links } } : {};
+  if (!links?.length) return {};
+  const shown = s.ifcxReferences ? links.map(({ target, found }) => ({ target, found })) : links;
+  return { elementLinks: { ...elementLinkCounts(links), links: shown } };
 }
 
 function getCriticalPath(s: AppState, args: PageArgs) {
@@ -708,7 +710,7 @@ function getResourceHistogram(ctx: McpContext, args: HistogramArgs, freshen: () 
       calendars: s.calendars,
       cpmResult: s.cpmResult,
       bucket: 'dag',
-      schedulingOptions: effectiveSchedulingOptions(s.project),
+      schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
     });
     const round2 = (v: number) => Math.round(v * 100) / 100;
     const resources = dayReport.resources.map((r) => {
@@ -770,7 +772,7 @@ function getResourceHistogram(ctx: McpContext, args: HistogramArgs, freshen: () 
     from,
     to,
     bucket,
-    schedulingOptions: effectiveSchedulingOptions(s.project),
+    schedulingOptions: effectiveSchedulingOptions(s.project), statusDate: s.project.statusDate,
   });
   const resources = report.resources.map((r) => ({
     resourceId: r.resourceId,
@@ -819,7 +821,7 @@ function compareBaseline(s: AppState, args: PageArgs) {
   const cal = new CalendarEngine(s.calendar);
   const currentEnd = s.cpmResult?.projectEnd || undefined;
   const variance = computeVariance(s.tasks, baseline, cal, currentEnd);
-  const deviations = variance.rows.filter((r) => r.status !== 'onSchedule');
+  const deviations = variance.rows.filter((r) => r.status === 'new' || r.status === 'dropped' || !!r.deltaStart || !!r.deltaFinish);
   const page = optionalPage(deviations, args);
   return {
     baselineId: baseline.id,
@@ -918,8 +920,9 @@ export const readTools: McpToolDef[] = [
     description:
       'Project metadata, counts (`criticalTasks`: leaf tasks), calendars, status date, `schedule.projectEnd`/' +
       '`projectDuration`. Reads of dates, float, critical path or load refresh a stale schedule first (no undo ' +
-      'step; `scheduleRecalculated: true`). `statusDate` is the DATA DATE: it pushes unstarted work forward and ' +
-      'can set the project end. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
+      'step; `scheduleRecalculated: true`). `statusDate` is the DATA DATE: it can push unstarted work forward ' +
+      'except work that stays pinned by MSO/MFO with `constraint.hard: true`. It can move the project end even ' +
+      'without progress; use it for progress. Imported `schedulingOptions.leveling` is inactive. `statistics.externalRelations` ' +
       'counts links to tasks in other project files; `externalSources`: links and missing source tasks per source project.',
     kind: 'read',
     batchable: true,
@@ -974,10 +977,10 @@ export const readTools: McpToolDef[] = [
       '`sourceMissing: true` = source task not found, the link keeps its anchor. Refresh with ' +
       'planner_refresh_external_links. A link on a summary task (phase) applies to every task in it ' +
       '(`inheritedExternalLinks`, with `fromTaskId`). `calendar.effectiveId` is written as `calendarId` (unless ' +
-      '`calendar.isProjectDefault`). `elementLinks` (only for an IFC file with a building model, read-only): ' +
+      '`calendar.isProjectDefault`). `elementLinks` (only for a schedule linked to a building model, read-only): ' +
       '`elements` = building elements linked to the task, `notFound` = how many of them are not in the file, `links` = ' +
-      'each link with `direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct), ' +
-      '`target` (GlobalId, or `#<id>` when not found) and `found`. Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
+      'each link with `target` (GlobalId, `#<id>` when not found, or the path in an IFCX schedule), `found` and, only for IFC, ' +
+      '`direction` (`input` from IfcRelAssignsToProcess, `output` from IfcRelAssignsToProduct). Not errors: NEGATIVE `totalFloat` puts late dates before early ones; a ' +
       'completed task with `actualFinish` in non-working time ends on the previous working day ' +
       '(`progress.actualFinishAdjusted`).',
     kind: 'read',
@@ -1056,9 +1059,11 @@ export const readTools: McpToolDef[] = [
   {
     name: 'planner_compare_baseline',
     description:
-      'Tasks that deviate from the ACTIVE baseline (refused without one): `late`/`early`/`new`/`dropped`, plus ' +
-      '`projectEndDelta`. Deltas are working days on the CURRENT project calendar: after a calendar change ' +
-      'trust the direction, not the size.' + optionalPageNote('deviations'),
+      'Tasks whose start or finish deviates from the ACTIVE baseline (refused without one), plus `new`/`dropped` ' +
+      'tasks and `projectEndDelta`. `status` follows the finish (`late`/`early`/`onSchedule`), so a task that only ' +
+      'starts later is listed as `onSchedule` with its `deltaStart`. Deltas are working days with one decimal (working minutes on the CURRENT project ' +
+      'calendar divided by its workday, later is positive; under 0.05 d counts as on schedule): after a ' +
+      'calendar change trust the direction, not the size.' + optionalPageNote('deviations'),
     kind: 'read',
     batchable: true,
     inputSchema: OPTIONAL_PAGE_SCHEMA,
@@ -1069,7 +1074,7 @@ export const readTools: McpToolDef[] = [
     name: 'planner_analyze_delay',
     description:
       'Delay against the ACTIVE baseline (refused without one). The delivery impact is `projectEndDelta` ' +
-      '(working days; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +
+      '(working days with one decimal; `projectEndDeltaAvailable: false` = unknown, not 0); NEVER add up the deltas of ' +
       '`criticalShifters` (that double-counts a cascade).' + optionalPageNote('criticalShifters'),
     kind: 'read',
     batchable: true,

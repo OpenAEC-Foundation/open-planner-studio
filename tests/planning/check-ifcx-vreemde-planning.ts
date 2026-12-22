@@ -24,7 +24,7 @@ for (const name of readdirSync(dir).filter(name => name.endsWith('.ifcx'))) {
 const work = read('werkpakketten');
 const { planning, paths } = work;
 assert.equal(work.planningContent, 'known');
-assert.deepEqual(work.origin, { id: 'urn:voorbeeld:werkpakketten', author: 'Planbureau', hasOpsDocument: false });
+assert.deepEqual(work.origin, { id: 'urn:voorbeeld:werkpakketten', author: 'Planbureau', hasOpsDocument: false, schemaVersions: {} });
 assert.equal(planning.timeModel, MINUTE_MODEL_TIME_MODEL);
 assert.equal(planning.recordedTimesOrigin, 'ifc');
 assert.equal(paths.workplan.size, 0);
@@ -76,7 +76,7 @@ for (const tasks of [planning.tasks, loaded.tasks]) {
   for (const task of tasks) {
     assert.equal(task.manuallyScheduled, true);
     assert.equal(task.time.durationType, 'ELAPSEDTIME');
-    assert.deepEqual(planning.recordedFields?.[task.id], ['scheduleStart', 'scheduleFinish']);
+    assert.deepEqual(planning.recordedFields?.[task.id], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
   }
 }
 assert.deepEqual(work, readForeignIfcxPlanning(fixture('werkpakketten').toString('utf8')));
@@ -109,9 +109,9 @@ assert.equal(baseline.name, 'Contract');
 assert.equal(baseline.projectEnd, '2027-03-05T00:00');
 assert.equal(facade.baselineStarts.get(baseline.id), '2027-03-01');
 assert.equal(facade.paths.baseline.get(baseline.id), '/nulmeting');
-assert.deepEqual([...facade.elementLinks], [[wall.id, [{ direction: 'output', target: '/bouw/Muur-01', found: false }]]]);
+assert.deepEqual([...facade.references.elementLinks!], [[wall.id, [{ direction: 'output', target: '/bouw/Muur-01', found: false }]]]);
 assert.deepEqual(facade.leftBehind, {
-  attributes: [], fields: [], workplans: ['/ander'], linkRelations: [{ relation: 'inspects', count: 1 }],
+  attributes: [], fields: [], workplans: ['/ander'], schedules: [], linkRelations: [{ relation: 'inspects', count: 1 }],
 });
 
 const extended = read('uitbreidingen');
@@ -197,7 +197,7 @@ for (const [source, earlyStart, scheduleStart, asRecorded] of [
     assert.equal(state.datesAsRecorded, asRecorded);
     assert.equal(state.recordedDates?.times[parent.id], undefined);
     assert.deepEqual([parent.time.scheduleStart, shownStart(parent), shownFinish(parent), !!parent.manuallyScheduled],
-      [scheduleStart, '2027-03-01T07:00', '2027-03-05T00:00', false], 'Knownbug 2415: Pakket 0 zonder volledig vroeg paar volgt de kinderen');
+      [scheduleStart, '2027-03-01T07:00', '2027-03-05T00:00', false], 'Pakket 0 zonder volledig vroeg paar volgt de kinderen');
     if (source === preciseSource) assert.deepEqual(dates(state.tasks.slice(1)), dates(precise.planning.tasks.slice(1)));
   }
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { expect, seedProject, state, test } from './fixtures/ops';
+import { barPoint, expect, seedProject, state, test } from './fixtures/ops';
 
 test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen document', async ({ page, ops }) => {
   const before = await state(page);
@@ -18,23 +18,12 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   expect((await state(page)).documentIds).toEqual(before.documentIds);
   await page.locator('[data-ops-project-cancel]').click();
 
-  // Dezelfde route: een bestaand bestand openen mag bij weigering geen document veranderen.
   const planning = readFileSync(resolve('public/examples/10-villa-wassenaar.ifc'), 'utf8');
-  const combined = planning.replace('DATA;', "DATA;\n#900001=IFCWALL('0YvctVUKr0kugbFTf53O9L',$,'Muur',$,$,$,$,$,.NOTDEFINED.);");
-  ops.acceptError(/Failed to open file:.*building model objects/);
   const open = async (text: string, name = 'planning.ifc') => {
     const chooser = page.waitForEvent('filechooser');
     await page.locator('button.ribbon-btn').filter({ hasText: /^(Open|Openen)$/ }).click();
     await (await chooser).setFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await open(combined);
-    const toast = page.locator('.ops-toast', { hasText: 'This IFC file contains building model objects.' });
-    await expect(toast).toBeVisible();
-    expect((await state(page)).documentIds).toEqual(before.documentIds);
-    expect((await state(page)).tasks).toEqual(before.tasks);
-    await toast.locator('[data-ops-toast-close]').click();
-  }
   // Onbekende XML: Engelse technische details, maar een vertaalde melding voor de planner.
   ops.acceptError(/Failed to open file:.*Unknown XML format/);
   for (const [locale, message] of [
@@ -140,7 +129,7 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await expect(overlay).toBeVisible();
   expect(await fire(pdf, 'drop', '[data-ops-file-drop-overlay]')).toBe(true);
   await expect(overlay).toBeHidden({ timeout: 1000 });
-  const refused = page.locator('.ops-toast', { hasText: 'Not opened: tekening.pdf. The app only opens IFC, XML, MPP, XER and CSV.' });
+  const refused = page.locator('.ops-toast', { hasText: 'Not opened: tekening.pdf. The app only opens IFC, IFCX, XML, MPP, XER and CSV.' });
   await expect(refused).toBeVisible();
   expect((await state(page)).documentIds).toEqual(beforeDrop.documentIds);
   await refused.locator('[data-ops-toast-close]').click();
@@ -173,7 +162,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await expect(page.locator('[data-ops-tabstrip]')).toContainText('gesleept');
 
   await page.evaluate(async (text) => {
-    window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: true }; });
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kantoor.ifc', { create: true });
     const writable = await handle.createWritable();
@@ -223,7 +211,6 @@ test('document-plus kiest eerst nieuw of bestaand; annuleren verandert geen docu
   await kantoor.click();
   await expect(strip).toBeVisible();
   expect(await page.evaluate(() => window.__OPS__!.store.getState().tasks.map(t => t.name))).toEqual(kantoorWork);
-  await page.evaluate(() => window.__OPS__!.store.setState((s) => { s.ui.featureFlags = { ...s.ui.featureFlags, ifcForeignContent: false }; }));
 });
 
 test('Taak toevoegen selecteert, onthult en richt de nieuwe taak zonder zoomwijziging', async ({ page, ops: _ops }) => {
@@ -284,7 +271,7 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   const model = readFileSync(resolve('tests/fixtures/ifc-foreign/eigen-plus-model.ifc'), 'utf8');
   await page.evaluate(async (text) => {
     const store = window.__OPS__!.store;
-    store.getState().setUI({ featureFlags: { ifcForeignContent: true }, foreignChangesQuestion: false });
+    store.getState().setUI({ foreignChangesQuestion: false });
     const root = await navigator.storage.getDirectory();
     const handle = await root.getFileHandle('kiezer.ifc', { create: true });
     const writable = await handle.createWritable();
@@ -338,4 +325,129 @@ test('Ctrl+S via een handvat uit de bestandskiezer: schrijftoestemming gevraagd,
   const saved = await leesKiezer();
   expect(saved.tekst).toContain('Kiezerwijziging');
   console.log(`Ctrl+S via kiezer-handvat: ${duurMs} ms, ${requests.length} toestemmingsvraag(en) (${requests.map(r => `${r.name} ${r.mode}`).join(', ')}), OPFS: ${saved.namen.join(', ')}`);
+});
+
+test('variant via document-plus: gewijzigde hoofdplanning eerst downloaden, daarna vervangen en ongedaan maken', async ({ page, ops: _ops }) => {
+  test.setTimeout(60_000);
+  const projectName = 'Brug ' + 'Ĳ'.repeat(250);
+  const [id] = await seedProject(page, [
+    { name: 'Eén ploeg', start: '2026-03-02', finish: '2026-03-06', durationDays: 5 },
+  ], projectName);
+  const main = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    s.setViewStartDate('2026-03-02');
+    s.setZoom(18);
+    s.setScroll(0, 0);
+    s.saveBaseline('Contract');
+    return s.activeDocumentId;
+  });
+  const plus = page.locator('[data-ops-tabstrip] .ops-tabstrip-add');
+  const rename = async (name: string) => {
+    const point = await barPoint(page, id);
+    await page.mouse.dblclick(point.x, point.y);
+    const dialog = page.locator('[data-ops-task-dialog]');
+    await dialog.locator('[data-ops-task-name]').fill(name);
+    await dialog.locator('[data-ops-task-save]').click();
+    await expect(dialog).toBeHidden();
+  };
+  await plus.click();
+  await page.getByRole('button', { name: 'Create variant' }).click();
+  const copy = await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return { id: s.activeDocumentId, target: s.filePath, auto: s.autoSaveToFile, dirty: s.isDirty };
+  });
+  expect(copy).toEqual({ id: expect.any(String), target: null, auto: false, dirty: true });
+  expect(copy.id).not.toBe(main);
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { configurable: true, value: () => { throw new Error('folder picker'); } });
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: () => { throw new Error('save picker'); } });
+  });
+  const closeVariant = async () => {
+    await page.locator('.ops-tab-group').filter({ has: page.locator(`[data-ops-tab="${copy.id}"]`) }).locator('.ops-tab-close').click();
+    await page.locator('[data-ops-close-choice="save"]').click();
+  };
+  const receipt = page.getByRole('checkbox', { name: /finished downloading/ });
+  const confirmDownload = page.getByRole('button', { name: 'Mark as saved' });
+  const dirty = () => page.evaluate(() => window.__OPS__!.store.getState().isDirty);
+  const unconfirmed = page.waitForEvent('download');
+  await closeVariant();
+  await (await unconfirmed).delete();
+  await expect(receipt).toBeVisible();
+  await expect(confirmDownload).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-ops-close-dialog]')).toBeHidden();
+  expect((await state(page)).activeDocumentId).toBe(copy.id);
+  expect(await dirty()).toBe(true);
+  const names = new Set<string>();
+  const downloadVariant = async (shortcut: string, task: string) => {
+    const downloaded = page.waitForEvent('download');
+    if (shortcut !== 'close') await page.keyboard.press(shortcut);
+    else await closeVariant();
+    const file = await downloaded;
+    expect(Buffer.byteLength(file.suggestedFilename())).toBeLessThanOrEqual(240);
+    expect(file.suggestedFilename()).toMatch(/ \(variant 2\) - [a-z0-9]+\.ifc$/);
+    expect(names.has(file.suggestedFilename())).toBe(false);
+    names.add(file.suggestedFilename());
+    await expect(receipt).toHaveAccessibleName(`I checked that “${file.suggestedFilename()}” finished downloading.`);
+    expect(readFileSync((await file.path())!, 'utf8')).toContain(task);
+    expect(await page.evaluate(() => window.__OPS__!.store.getState().fileHandle)).toBeNull();
+    await expect(confirmDownload).toBeDisabled();
+    expect(await dirty()).toBe(true);
+    await receipt.check();
+    await confirmDownload.click();
+    if (shortcut !== 'close') await expect.poll(dirty).toBe(false);
+    else await expect.poll(() => state(page).then(s => s.documentIds)).not.toContain(copy.id);
+  };
+  await downloadVariant('Control+Shift+s', 'IFCTASK');
+  await rename('Twee ploegen');
+  await page.evaluate(() => {
+    document.documentElement.requestFullscreen = () => Promise.reject(new Error('Fullscreen denied'));
+  });
+  await page.locator('.ribbon-tab').filter({ hasText: /^View$/ }).click();
+  await page.getByRole('button', { name: 'Presentation', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.presentationMode)).toBe(true);
+  expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await downloadVariant('Control+s', 'Twee ploegen');
+  await page.keyboard.press('F11');
+  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().ui.presentationMode)).toBe(false);
+  await page.locator('[data-ops-ribbon-tab="start"]').click();
+  await page.locator(`[data-ops-tab="${main}"]`).click();
+  expect((await state(page)).tasks[0].name).toBe('Eén ploeg');
+  await rename('Nieuwe afspraak');
+  await page.locator(`[data-ops-tab="${copy.id}"]`).click();
+  const promote = page.getByRole('button', { name: 'Use as main schedule' });
+  await plus.click();
+  await promote.click();
+  await expect(page.getByRole('alert')).toContainText('has changed since');
+  await page.keyboard.press('Escape');
+  expect((await state(page)).activeDocumentId).toBe(copy.id);
+  await plus.click();
+  await promote.click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Create backup' }).click();
+  const saved = await download;
+  expect(Buffer.byteLength(saved.suggestedFilename())).toBeLessThanOrEqual(240);
+  expect(saved.suggestedFilename()).toMatch(/ - backup - [a-z0-9]+\.ifc$/);
+  await expect(receipt).toHaveAccessibleName(`I checked that “${saved.suggestedFilename()}” finished downloading.`);
+  await expect(promote).toBeDisabled();
+  await page.getByRole('checkbox', { name: /finished downloading/ }).check();
+  await promote.click();
+  await expect.poll(() => state(page).then(s => s.activeDocumentId)).toBe(main);
+  expect((await state(page)).tasks[0].name).toBe('Twee ploegen');
+  expect(await page.evaluate(() => {
+    const s = window.__OPS__!.store.getState();
+    return [s.project.name, s.isDirty, s.autoSaveToFile, s.baselines.map(b => b.name)];
+  })).toEqual([projectName, true, false, ['Contract']]);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Twee ploegen');
+  await page.locator(`[data-ops-tab="${copy.id}"]`).click();
+  await rename('Drie ploegen');
+  await downloadVariant('close', 'Drie ploegen');
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('button.ribbon-btn').filter({ hasText: /^Open$/ }).click();
+  await (await chooser).setFiles({ name: saved.suggestedFilename(), mimeType: 'application/octet-stream', buffer: readFileSync((await saved.path())!) });
+  await expect.poll(() => state(page).then(s => s.tasks[0].name)).toBe('Nieuwe afspraak');
+  expect(await page.evaluate(() => window.__OPS__!.store.getState().baselines.map(b => b.name))).toEqual(['Contract']);
 });

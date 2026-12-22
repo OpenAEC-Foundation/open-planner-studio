@@ -3,32 +3,27 @@ import type { CompanyLibrary } from '@/types/library';
 import { createDefaultLibrary } from '@/types/library';
 import { writeTextFileAtomic } from '@/services/fileAccess/atomicWrite';
 import { createSerialQueue } from '@/services/asyncUtil';
-import { openDb } from '@/utils/idb';
+import { idbGet, idbPutOrThrow } from '@/utils/idb';
 
 const LIBRARY_FILE = 'ops-library.json';
 
-const openLibraryDb = (): Promise<IDBDatabase> => openDb('ops-library', 'library', 'key');
+const DB = 'ops-library';
+const STORE = 'library';
+const KEY_PATH = 'key';
+const RECORD_KEY = 'library';
+
+interface LibraryRecord {
+  key: string;
+  value: CompanyLibrary;
+}
 
 async function loadWeb(): Promise<CompanyLibrary | null> {
-  if (typeof indexedDB === 'undefined') return null;
-  const db = await openLibraryDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('library', 'readonly');
-    const req = tx.objectStore('library').get('library');
-    req.onsuccess = () => resolve((req.result as { key: string; value: CompanyLibrary } | undefined)?.value ?? null);
-    req.onerror = () => reject(req.error);
-  });
+  const record = await idbGet<LibraryRecord>(DB, STORE, RECORD_KEY, KEY_PATH);
+  return record?.value ?? null;
 }
 
 async function saveWeb(lib: CompanyLibrary): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  const db = await openLibraryDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('library', 'readwrite');
-    tx.objectStore('library').put({ key: 'library', value: lib });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await idbPutOrThrow(DB, STORE, { key: RECORD_KEY, value: lib }, KEY_PATH);
 }
 
 async function loadTauri(): Promise<CompanyLibrary | null> {
@@ -52,7 +47,7 @@ async function saveTauri(lib: CompanyLibrary): Promise<void> {
 }
 
 export async function loadLibrary(): Promise<CompanyLibrary> {
-  const loaded = isTauri() ? await loadTauri() : await loadWeb().catch(() => null);
+  const loaded = isTauri() ? await loadTauri() : await loadWeb();
   return loaded ?? createDefaultLibrary();
 }
 

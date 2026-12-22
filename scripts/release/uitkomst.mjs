@@ -26,7 +26,7 @@ export class DroogStop extends Error {
 }
 
 export const STOPCODES = new Set([
-  'al-actief', 'origin', 'weekendstop', 'reparatie-geblokkeerd', 'geen-tag', 'wacht-te-lang',
+  'al-actief', 'origin', 'weekendstop', 'mergepauze', 'reparatie-geblokkeerd', 'geen-tag', 'wacht-te-lang',
   'release-ontbreekt', 'release-rood', 'release-verify-rood', 'snap-mislukt', 'snap-ontbreekt',
   'uitlevering', 'wiki',
   'kandidaat', 'main-ci-rood', 'main-ci-ontbreekt', 'werkplek', 'inhoud-ontbreekt',

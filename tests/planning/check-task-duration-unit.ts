@@ -12,7 +12,6 @@ import { saveAllowMixedDayHour } from '@/utils/settingsStore';
 import {
   formatTaskDurationInput,
   parseTaskDurationInput,
-  convertTaskDurationUnit,
   proposeTaskDurationConversion,
 } from '@/utils/taskDurationInput';
 import { hasConcreteWorkBlocks } from '@/services/subdayIo';
@@ -166,8 +165,8 @@ eq('auto toont dagtaak in dagen', formatTaskDurationDisplay(day2, h8, 'auto'), '
 eq('auto toont 12 uur als uren', formatTaskDurationDisplay(hour12, h8, 'auto'), '12h');
 eq('auto toont ook een exact volle urentaak in haar gekozen eenheid', formatTaskDurationDisplay(task('hours', 16), h8, 'auto'), '16h');
 eq('pure helper respecteert urenbron ook na kalenderwissel', taskDurationMinutes(hour12, h10), 720);
-eq('geforceerde dagenweergave houdt uurbron herkenbaar', formatTaskDurationDisplay(hour12, h8, 'days'), '1.5d(12h)');
-eq('geforceerde urenweergave houdt dagbron herkenbaar', formatTaskDurationDisplay(day2, h8, 'hours'), '16h(2d)');
+eq('geforceerde dagenweergave toont alleen dagen (#1288)', formatTaskDurationDisplay(hour12, h8, 'days'), '1.5d');
+eq('geforceerde urenweergave toont alleen uren (#1288)', formatTaskDurationDisplay(day2, h8, 'hours'), '16h');
 
 deepEq('suffix d kiest dagen', parseTaskDurationInput('2d', 'hours'), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
 deepEq('voluit days kiest dagen', parseTaskDurationInput('4 days', 'hours'), { unit: 'days', scheduleDuration: 4, explicitUnit: true });
@@ -211,9 +210,9 @@ deepEq('2d op H8 krijgt exact 16h als voorstel', proposeTaskDurationConversion(d
 deepEq('0h wordt exact 0d en niet stil een werkdag', proposeTaskDurationConversion(task('hours', 0), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 0, explicitUnit: true });
 deepEq('12h wordt exact 1,5d (breuk, geen afronding)', proposeTaskDurationConversion(hour12, 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
 deepEq('16h wordt exact naar 2d voorgesteld', proposeTaskDurationConversion(task('hours', 16), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
-deepEq('eenheidswissel 16h → dagen geeft meteen 2d', convertTaskDurationUnit(task('hours', 16), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
-deepEq('eenheidswissel 2d → uren geeft meteen 16h', convertTaskDurationUnit(day2, 'hours', h8, OPS_MEASURE), { unit: 'hours', durationMinutes: 960, explicitUnit: true });
-deepEq('eenheidswissel 12h → dagen op H8 geeft exact 1,5d', convertTaskDurationUnit(hour12, 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
+deepEq('eenheidswissel 16h → dagen geeft meteen 2d', proposeTaskDurationConversion(task('hours', 16), 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 2, explicitUnit: true });
+deepEq('eenheidswissel 2d → uren geeft meteen 16h', proposeTaskDurationConversion(day2, 'hours', h8, OPS_MEASURE), { unit: 'hours', durationMinutes: 960, explicitUnit: true });
+deepEq('eenheidswissel 12h → dagen op H8 geeft exact 1,5d', proposeTaskDurationConversion(hour12, 'days', h8, OPS_MEASURE), { unit: 'days', scheduleDuration: 1.5, explicitUnit: true });
 
 const context = createAppStoreContext();
 const store = context.store;

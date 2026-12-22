@@ -18,6 +18,7 @@ function lines(report: MsProjectImportReport): [number, LineKey][] {
     [report.externalTasks, 'notifications.msProjectLostExternalTasks'],
     [report.inactiveTasks, 'notifications.msProjectLostInactiveTasks'],
     [report.manualTasks, 'notifications.msProjectLostManualTasks'],
+    [report.manualScheduleTexts, 'notifications.msProjectLostManualScheduleTexts'],
     [report.levelingDelays, 'notifications.msProjectLostLevelingDelays'],
     [report.baselines, report.format === 'mspdi'
       ? 'notifications.msProjectLostExtraBaselines'
@@ -28,6 +29,7 @@ function lines(report: MsProjectImportReport): [number, LineKey][] {
     [report.notes, 'notifications.msProjectLostNotes'],
     [report.hyperlinks, 'notifications.msProjectLostHyperlinks'],
     [report.fixedCosts, 'notifications.msProjectLostFixedCosts'],
+    [report.budgetCosts ?? 0, 'notifications.msProjectLostBudgetCosts'],
     [report.resourceRates, 'notifications.msProjectLostResourceRates'],
   ];
 }

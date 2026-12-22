@@ -1,7 +1,3 @@
-// #804 stap 4: de opslagworker zelf (bytes, fouten, levensduur). De worker is hier een dubbel in dit proces
-// (`inProcessSaveWorker.ts`) die de echte handler draait en berichten verstuurt zoals een browser. Knownbug 1936: na elk
-// antwoord op een merge stopt de worker en krijgt het volgende verzoek een nieuwe. Een latere startfout is bij een merge
-// een fout; een gewoon verzoek valt dan terug zoals op main.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -21,7 +17,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const reseed = installDeterminism();
 await loadStore();
 const { prepareIfcOutput, computeIfcOutputHere } = await import('@/state/prepareIfcOutput');
-const { handleIfcSaveRequest, wireError, errorFromWire } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
+const { handleIfcSaveRequest, wireError, errorFromWire, resultFits } = await import('@/services/ifc/saveWorker/ifcSaveProtocol');
 const { createIfcSaveWorker, ifcSaveTimeoutMs } = await import('@/services/ifc/saveWorker/ifcSaveWorker');
 const { IfcSaveWorkerError } = await import('@/services/ifc/saveWorker/ifcSaveWorkerError');
 const { MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
@@ -48,7 +44,12 @@ function checkWithTimers(name: string, action: () => Promise<void>) {
 const startTimeoutMs = 50;
 const requestTimeoutMs = 3_000;
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-const turn = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const turn = async () => {
+  for (let i = 0; i < 40; i++) {
+    await Promise.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+};
 const read = (rel: string) => new Uint8Array(readFileSync(join(root, rel)));
 
 type Outcome = { readonly output: IfcOutput } | { readonly error: unknown };
@@ -181,7 +182,7 @@ await check('pariteit: een gegenereerd plan van 1.000 taken, gewone writer en me
   console.log(`   (1000 taken, merge, twee keer beide routes: ${Math.round(performance.now() - start)} ms)`);
 });
 
-await check('de levensduur over alle verzoeken hierboven: een gewoon verzoek houdt de worker, na elke merge een nieuwe (knownbug 1936)', () => {
+await check('de levensduur over alle verzoeken hierboven: een gewoon verzoek houdt de worker, na elke merge een nieuwe', () => {
   const requests = shared.flatMap(w => w.requests);
   assert.ok(requests.length >= 20, `${requests.length} verzoeken`);
   assert.deepEqual(requests.map(r => r.id), requests.map((_r, i) => i + 1), 'oplopende verzoeknummers, ook over de workers heen');
@@ -231,7 +232,6 @@ await check('dezelfde fouten over de grens: writer, scanner en de merge zelf', a
     const viaWorker = await outcome(() => saveWorker.compute(job));
     assert.ok('error' in main && main.error instanceof kind, `${label}: de hoofdthread gooit ${kind.name} (${'error' in main ? String(main.error) : 'geen fout'})`);
     sameError('error' in viaWorker ? viaWorker.error : undefined, main.error, label);
-    // Knownbug 1936: een fout van de gewone writer laat de worker staan; na een fout van de merge stopt hij.
     const worker = shared.at(-1)!;
     assert.equal(worker.requests.at(-1)!.job.kind, job.kind, `${label}: deze worker rekende het verzoek`);
     assert.equal(worker.terminated, job.kind === 'merge', `${label}: ${job.kind === 'merge' ? 'gestopt' : 'blijft staan'}`);
@@ -279,6 +279,27 @@ await checkWithTimers('de worker start niet: de hoofdthread rekent en geeft hetz
     assert.equal(sha(mergeJob.source.bytes), mergeJob.source.sha256, `${label}: bron intact`);
     client.dispose();
   }
+});
+
+await check('een worker die nooit start, terwijl elke wekker te laat komt: na één keer opnieuw wachten valt hij terug', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  try {
+    const client = createIfcSaveWorker({ createWorker: () => new InProcessWorker('silent'), startTimeoutMs });
+    let settled = false;
+    const run = outcome(() => client.compute(writerJob)).finally(() => { settled = true; });
+    await turn();
+    let lateAlarms = 0;
+    while (!settled && lateAlarms < 5) {
+      mock.timers.setTime(Date.now() + startTimeoutMs + 1_000);
+      mock.timers.tick(0);
+      lateAlarms++;
+      await turn();
+    }
+    assert.equal(lateAlarms, 2, 'de eerste te late wekker wacht nog één keer, de tweede geeft op');
+    const fallback = await run;
+    sameOutcome(fallback, await outcome(() => computeIfcOutputHere(writerJob)), 'terugval na de tweede te late wekker');
+    client.dispose();
+  } finally { mock.timers.reset(); }
 });
 
 await checkWithTimers('de worker sterft, overschrijdt de tijd of antwoordt verkeerd: een fout, de hoofdthread rekent niet opnieuw', async () => {
@@ -437,7 +458,7 @@ const mainOf = {
   writer: await outcome(() => computeIfcOutputHere(writerJob)),
 };
 
-await check('knownbug 1936: na elk antwoord op een merge stopt de worker, pas als het antwoord binnen is; een gewoon verzoek houdt hem', async () => {
+await check('na elk antwoord op een merge stopt de worker, pas als het antwoord binnen is; een gewoon verzoek houdt hem', async () => {
   const cases: Array<[string, IfcSaveJob, Outcome]> = [
     ['geslaagd, nieuwe bytes', changedMergeJob, mainOf.changed],
     ['geslaagd, ongewijzigd', mergeJob, mainOf.merge],
@@ -522,7 +543,7 @@ await check('twee verzoeken in de rij: het tweede wacht zijn beurt af, krijgt na
 const onMainThread = (result: Outcome) => 'output' in result && !result.output.prepared && result.output.bytes === undefined
   && typeof result.output.content === 'string';
 
-await checkWithTimers('knownbug 1936: een latere startfout. Een gewoon verzoek valt terug zoals op main, een merge wordt een fout', async () => {
+await checkWithTimers('een latere startfout. Een gewoon verzoek valt terug zoals op main, een merge wordt een fout', async () => {
   const broken: WorkerKind[] = ['silent', 'load-fails', 'throws', 'null'];
   // Wat er vóór de mislukte start gebeurde, telkens met een gestarte worker: een merge (de worker stopte gewoon, het geval
   // van de review van #1111: daarna de flag uit en een gewone planning), of een verzoek dat stierf, verliep of afgebroken
@@ -659,6 +680,25 @@ await check('de bron gaat als kopie heen: de buffers op de hoofdthread blijven b
   assert.ok(mergeJob.source.chunkStarts.length > 0 && mergeJob.source.classes.length > 0);
   assert.notEqual(port.requests[0]!.job.kind === 'merge' && port.requests[0]!.job.source.bytes, mergeJob.source.bytes, 'een eigen kopie');
   client.dispose();
+});
+
+await check('de worker hasht zijn bytes niet: het antwoord draagt geen hash en een antwoord met een hash past niet', async () => {
+  const port = new InProcessWorker('auto');
+  const client = createIfcSaveWorker({ createWorker: () => port });
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest.bind(subtle);
+  const hashed: number[] = [];
+  const spy = mock.method(subtle, 'digest', (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    hashed.push(data.byteLength);
+    return digest(algorithm, data);
+  });
+  try {
+    const output = await client.compute(writerJob);
+    const bytes = output.bytes!;
+    assert.equal(hashed.filter(n => n === bytes.byteLength).length, 0, 'de worker hasht niet');
+    assert.equal(output.sha256, undefined, 'geen hash in het antwoord');
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [] }), true);
+    assert.equal(resultFits(writerJob, { kind: 'writer', bytes, literalCalendarIds: [], sha256: sha(bytes) }), false, 'een antwoord met een hash past niet');
+  } finally { spy.mock.restore(); client.dispose(); }
 });
 
 await check('de rekentijd groeit mee met de bron', () => {

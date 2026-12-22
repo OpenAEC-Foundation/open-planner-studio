@@ -268,6 +268,71 @@ eq('462 lange telling via de prefixsom: 22 nachten minus laatste staart plus 18 
   overlap.workMinutesBetween(I('2026-06-01'), I('2026-07-01')), 11280);
 eq('462 omgekeerd is de telling negatief', overlap.workMinutesBetween(sun, sat), -1440);
 
+const boundedSaturday = {
+  name: 'Halve zaterdag', startDate: '2026-07-11', endDate: '2026-07-11',
+  bands: [{ start: 480, end: 720 }],
+};
+const engBoundedException = new CalendarEngine({
+  ...cal('BoundedException', w5([{ start: 480, end: 960 }])),
+  boundedWorkingTimes: [boundedSaturday, { ...boundedSaturday, name: 'Late maandag', startDate: '2026-07-06',
+    endDate: '2026-07-06', bands: [{ start: 900, end: 1080 }] }],
+  workingExceptions: [
+    { name: 'Standaard werkdag', startDate: '2026-07-11', endDate: '2026-07-11' },
+    { name: 'Normale maandag', startDate: '2026-07-06', endDate: '2026-07-06' },
+  ],
+});
+eq('Een werkende zaterdag zonder eigen uren krijgt de standaarddag ondanks een korter begrensd werkpatroon',
+  engBoundedException.workMinutesBetween(I('2026-07-11'), I('2026-07-12')), 480);
+eq('Een werkende maandag zonder eigen uren houdt de gewone weekdag zonder uitbreiding door de begrensde uren',
+  engBoundedException.workMinutesBetween(I('2026-07-06'), I('2026-07-07')), 480);
+const engBoundedOnlyException = new CalendarEngine({
+  ...cal('BoundedOnlyException', w5([]), [], 8, []),
+  boundedWorkingTimes: [boundedSaturday],
+  workingExceptions: [{ name: 'Toch open', startDate: '2026-07-12', endDate: '2026-07-12' }],
+});
+eq('Een werkende uitzondering zonder basisweek gebruikt de bestaande standaardblokken van de begrensde kalender',
+  engBoundedOnlyException.workMinutesBetween(I('2026-07-12'), I('2026-07-13')), 240);
+eq('Zonder basisweek blijft een gewone dag buiten de periode vrij',
+  engBoundedOnlyException.workMinutesBetween(I('2026-07-13'), I('2026-07-14')), 0);
+
+const engBoundedOverlap = new CalendarEngine({
+  ...cal('BoundedOverlap', w5([{ start: 480, end: 720 }, { start: 600, end: 840 }])),
+  boundedWorkingTimes: [boundedSaturday],
+});
+eq('Een basisdag met overlappende uren telt elk moment één keer terwijl het begrensde werkpatroon inactief is',
+  engBoundedOverlap.workMinutesBetween(I('2026-07-06'), I('2026-07-07')), 360);
+eq('Een basisdag met overlappende uren heeft zes uur per dag', engBoundedOverlap.hoursPerDay, 6);
+
+const boundedClosure = {
+  ...cal('BoundedClosure', w5([{ start: 480, end: 960 }]),
+    [{ name: 'Lange sluiting', startDate: '2026-07-06', endDate: '2027-12-31' }]),
+  boundedWorkingTimes: [boundedSaturday],
+};
+const engBoundedClosure = new CalendarEngine(boundedClosure);
+const firstClosed = I('2026-07-06');
+const lastClosed = I('2027-12-31T23:59');
+eq('Dagzoeker passeert een lange sluiting', formatDate(engBoundedClosure.nextWorkDay(firstClosed)), '2028-01-03');
+eq('Minutenzoeker vindt het begin van dezelfde dag na een lange sluiting',
+  F(engBoundedClosure.nextWorkInstant(firstClosed)), '2028-01-03T08:00');
+eq('Minutenzoeker vindt het einde van de laatste werkdag vóór een lange sluiting',
+  F(engBoundedClosure.prevWorkInstant(lastClosed)), '2026-07-03T16:00');
+const addedAfterClosure = engBoundedClosure.addWorkMinutesChecked(firstClosed, 60);
+eq('Een uur vooruit na een lange sluiting is volledig ingepland', addedAfterClosure.capped, false);
+eq('Een uur vooruit na een lange sluiting eindigt om 09:00', F(addedAfterClosure.date), '2028-01-03T09:00');
+const subtractedBeforeClosure = engBoundedClosure.subtractWorkMinutesChecked(lastClosed, 60);
+eq('Een uur terug vóór een lange sluiting is volledig ingepland', subtractedBeforeClosure.capped, false);
+eq('Een uur terug vóór een lange sluiting begint om 15:00', F(subtractedBeforeClosure.date), '2026-07-03T15:00');
+eq('Zoeken aan beide kanten van de sluiting materialiseert geen tussenliggende gesloten dagen',
+  engBoundedClosure.materializationCount() < 20, true);
+const engClosureWithWorkingException = new CalendarEngine({
+  ...boundedClosure,
+  workingExceptions: [{ name: 'Halverwege open', startDate: '2027-05-01', endDate: '2027-05-01' }],
+});
+eq('Minutenzoeker slaat een werkende uitzondering binnen een lange sluiting vooruit niet over',
+  F(engClosureWithWorkingException.nextWorkInstant(firstClosed)), '2027-05-01T08:00');
+eq('Minutenzoeker slaat een werkende uitzondering binnen een lange sluiting achteruit niet over',
+  F(engClosureWithWorkingException.prevWorkInstant(lastClosed)), '2027-05-01T16:00');
+
 if (diffs.length === 0) {
   console.log(`OK  calendar-hours-check: alle checks groen (${checks})`);
   checkVoltooid();

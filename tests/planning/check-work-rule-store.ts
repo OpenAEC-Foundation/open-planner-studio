@@ -1086,8 +1086,8 @@ console.log('-- (v) Fable-critreview #170 bevinding 3: een contourbewerking houd
     outcomes.push({ rule, started, target, before, after });
   }
   const summary = JSON.stringify(outcomes);
-  console.log('KNOWNBUG358_SUMMARY', summary);
-  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Knownbug 358::${summary}`);
+  console.log('GEVAL358_SUMMARY', summary);
+  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Meting 358::${summary}`);
 }
 
 console.log(`\n${checks} checks, ${diffs.length} afwijking(en)`);

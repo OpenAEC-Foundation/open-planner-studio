@@ -41,6 +41,12 @@ Right-click the header and choose *Pin*. Pinned columns jump to the front and st
 
 Drag a column header to another place. A pinned column you move among the pinned columns, an ordinary column among the ordinary columns.
 
+### Sorting by a column
+
+Click a column header to sort the tasks by that column. The first click sorts ascending (▲), the second descending (▼) and the third turns the sorting off again. With Shift+click you add a column as the next sort level; the number after the arrow then shows the level. The menu of the header (right mouse button, or Shift+F10 on the keyboard) also has *Sort ascending*, *Sort descending* and *Clear sort on this column*.
+
+The WBS tree stays in place within each phase: the app sorts tasks that belong to the same phase. The sorting is the same as that of a layout, so you can keep it with *New layout* in the *Layout* group.
+
 ### Back to the default
 
 Open the *Choose column* window and click *Reset to default* at the bottom. The button is grey if the columns already are the default. For the table on the *Table* tab, a column for every activity code and custom field of the project is added as well, even if you had removed those earlier. Those columns belong to the project the code or field is in. You can read about those codes and fields in [Codes and custom fields](docs://howto-codes-en-velden).
@@ -54,6 +60,8 @@ Open the *Choose column* window and click *Reset to default* at the bottom. The 
 **A layout puts columns back.** If a layout has the *Columns* part ticked, a click on the layout button puts the columns of the task table next to the Gantt back to the saved state. The table on the *Table* tab is left alone. See [Creating and using a layout](docs://howto-layouts-gebruiken).
 
 **Columns are on your device, not in the project.** The app keeps your column choice for all your projects on this device and does not store it in the project file. It also does not make the project "modified". You can undo every column change with *Undo* (Ctrl+Z); the steps are called, for example, *Add column Deadline* and *Resize column Task name*.
+
+**A column does not sort.** Only columns with a field that you can also sort in a layout respond to a click, such as WBS, name, start, finish, completion, float, activity codes, custom fields and resources. A header that sorts shows a hand when you move over it. The *Duration* column does not sort from its header: it shows hours or days, depending on the task and the view, and a click could give an order other than the one you see in the column. To sort on duration, use a layout, as described in [Creating and using a layout](docs://howto-layouts-gebruiken).
 
 ## See also
 

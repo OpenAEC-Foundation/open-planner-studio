@@ -137,20 +137,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "kuormitusaste päivässä",
-    "forms": [
-      "kuormitusaste päivässä",
-      "kuormitusasteen päivässä",
-      "kuormitusastetta päivässä"
-    ],
-    "avoid": [
-      "prosenttia päivässä",
-      "kohdistusyksiköt päivässä"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "perustaso",
     "forms": [

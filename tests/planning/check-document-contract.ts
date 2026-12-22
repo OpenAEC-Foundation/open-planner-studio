@@ -160,6 +160,13 @@ const taskB = {
   id: 'tb', name: 'B', parentId: null, childIds: [], resourceIds: ['ra'], isMilestone: false,
   time: createDefaultTaskTime('2030-01-02', 1),
 } as unknown as Task;
+const carriedStructure = {
+  owners: ['2OPSPROJECT000000000001'], pset: 'OPS_StructureMeta', name: 'structure',
+  args: ["'structure'", '$', "IFCTEXT('{\"activityCodeTypes\":[{\"name\":\"C:\\\\Site\\\\\"}],\"customFieldDefs\":[]}')", '$'],
+  followedBy: [], regenerated: [null],
+};
+const unreadableA = [{ label: 'OPS_StructureMeta.structure', ids: ['#40'], values: [carriedStructure] }];
+const unreadableB = [{ label: 'OPS_StructureMeta.structure', ids: ['#40'], values: [{ ...carriedStructure, superseded: true }] }];
 const valuesA: Record<string, unknown> = {
   project: projA,
   calendar: calX,
@@ -182,6 +189,7 @@ const valuesA: Record<string, unknown> = {
   recordedDates: { times: { a: { start: '2026-01-01', finish: '2026-01-05' } }, shifted: 1, total: 1 },
   datesAsRecorded: true,
   minuteModelPending: true,
+  ifcUnreadableJson: unreadableA,
 };
 const valuesB: Record<string, unknown> = {
   project: projB,
@@ -205,6 +213,7 @@ const valuesB: Record<string, unknown> = {
   recordedDates: null,
   datesAsRecorded: false,
   minuteModelPending: false,
+  ifcUnreadableJson: unreadableB,
 };
 const setSnapshotFields = (vals: Record<string, unknown>) => {
   useAppStore.setState((s) => {
@@ -527,8 +536,6 @@ eq('e loadState: filePath ONGEMOEID', S().filePath, '/tmp/behouden.ifc');
 eq('e loadState: undo-stack vers leeg', S().historyEvents.filter(event => event.state === 'applied').length, 0);
 truthy('e loadState: isDirty false na in-place load', S().isDirty === false);
 
-// Knownbug 127: IFC-editorinhoud is een documentbewerking, geen vervangende load. De UI-route
-// (echte klik op Toepassen) staat in document-switch.spec.ts; hier de opslag-/undocontracten.
 for (const target of ['path', 'handle', 'site', 'untitled'] as const) {
   for (const wasDirty of [false, true]) {
     const { store } = createAppStoreContext({ emitHostEvents: false });

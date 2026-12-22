@@ -1,4 +1,4 @@
-import { isCostResource, isValidCostAmount, isValidUnits, RESOURCE_CURVES, type Resource, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
+import { isCostResource, isValidCostAmount, isValidUnits, RESOURCE_CURVES, resourceIdsInOrder, type Resource, type ResourceAssignment, type ResourceCurve } from '@/types/resource';
 import type { Task } from '@/types/task';
 import { groupBy } from '@/utils/collections';
 import type { CellValidationError, GridResult, TaskAssignmentToken } from '@/types/taskGrid';
@@ -277,10 +277,7 @@ export function applyTaskAssignmentPlan(
   for (const taskId of plan.touchedTaskIds) {
     const task = tasksById.get(taskId);
     if (!task) continue;
-    const resourceIds = new Set(
-      (assignmentsByTaskId.get(taskId) ?? []).map(assignment => assignment.resourceId),
-    );
-    task.resourceIds = [...resourceIds];
+    task.resourceIds = resourceIdsInOrder(assignmentsByTaskId.get(taskId) ?? []);
   }
 
   const timephasedGuidanceLostTaskIds: string[] = [];

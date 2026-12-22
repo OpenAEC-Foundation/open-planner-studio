@@ -20,7 +20,7 @@ Het voorbeeld is het buitenspouwblad: 6 werkdagen, één metselaar, 48 uur.
 
 Je kunt in de tabel werken of in de strook erboven.
 
-- Typ een andere *Inzet (eenh./dag)* in een fase. De kolommen *Uren/dag* en *Uren* rekenen mee.
+- Typ een andere *Inzet* in een fase. De kolommen *Uren/dag* en *Uren* rekenen mee.
 - Wijzig het aantal *Dagen* van een fase. De laatste fase loopt altijd tot het einde van de taak en krijgt de dagen die overblijven.
 - Kies *Splitsen* om een fase in tweeën te delen, bij 6 dagen in 3 en 3. Kies *Samenvoegen* om een fase samen te voegen met de volgende.
 - In de strook sleep je een grens om een fase langer of korter te maken, sleep je de bovenrand voor de inzet en dubbelklik je op een dag om een fase te splitsen.

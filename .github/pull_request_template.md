@@ -9,7 +9,7 @@
 ### How it was verified
 
 <!-- `npm run verify` is the gate. CI runs it without the browser suite; the deploy
-     and release gates read that result (see AGENTS.md). Note below what
+     and release gates read that result. Note below what
      you ran and what came out of it. Tested by hand in the app? Say what you
      clicked. -->
 
@@ -24,7 +24,7 @@
 
 - [ ] **Project data** — round-trips through the IFC layer, and tested?
 - [ ] **Scheduling logic** — case added to `tests/planning/`?
-- [ ] **User-visible text** — goes through `t(...)`, and `nl` and `en` filled in (the translation pipeline fills the other 26 locales before a release)?
+- [ ] **User-visible text** — goes through `t(...)`, and `nl` and `en` filled in (the translation pipeline fills the other locales before a release)?
 - [ ] **`@tauri-apps/*`** — behind `isTauri()` or a dynamic import, so the browser
       build keeps working?
 - [ ] **User-visible feature** — in-app guide in `public/docs/{nl,en}/` (plus manifest
@@ -34,5 +34,5 @@
 ### Documentation
 
 <!-- Does this change the architecture, a command, or behaviour that is described
-     elsewhere? Then update AGENTS.md (or .claude/rules/), docs/CHANGELOG.md or the in-app
+     elsewhere? Then update docs/CHANGELOG.md or the in-app
      docs in this PR. If not: "n/a". -->

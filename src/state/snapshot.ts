@@ -15,7 +15,7 @@ export type Snapshot = Pick<
   | 'project' | 'calendar' | 'tasks' | 'sequences' | 'resources' | 'assignments' | 'calendars'
   | 'activityCodeTypes' | 'customFieldDefs' | 'customTaskTypes' | 'cpmResult'
   | 'scheduleStale' | 'baselines' | 'activeBaselineId' | 'comparedBaselineIds' | 'recordedDates' | 'datesAsRecorded'
-  | 'minuteModelPending' | 'ifcGlobalIds' | 'ifcxReferences'
+  | 'minuteModelPending' | 'ifcGlobalIds' | 'ifcxReferences' | 'ifcUnreadableJson'
 >;
 
 type SnapshotRoleKey = Extract<typeof DOCUMENT_FIELDS[number], { snapshot: 'data' | 'derived' }>['key'];
@@ -60,6 +60,7 @@ export function migrateSnapshot(raw: Snapshot): Snapshot {
     customTaskTypes: raw.customTaskTypes ?? [],
     ifcGlobalIds: raw.ifcGlobalIds ?? null,
     ifcxReferences: raw.ifcxReferences ?? null,
+    ifcUnreadableJson: raw.ifcUnreadableJson ?? null,
     cpmResult: raw.cpmResult ?? null,
     scheduleStale: raw.scheduleStale ?? false,
     baselines: raw.baselines ?? [],
@@ -86,10 +87,14 @@ export function documentDataChanged(before: Snapshot, after: Snapshot): boolean 
       if (!sameValue(left?.modelSource, right?.modelSource)) return true;
       if (!sameValue(left?.sourcePaths, right?.sourcePaths)) return true;
       if (!sameValue(left?.baselineStarts, right?.baselineStarts)) return true;
-      const links = left?.elementLinks, other = right?.elementLinks;
-      if (links === other) return false;
-      if (links?.size !== other?.size) return true;
-      return [...links ?? []].some(([id, targets]) => !sameValue(targets, other?.get(id)));
+      if (!sameValue(left?.otherImports, right?.otherImports)) return true;
+      const maps = (references: typeof left): (ReadonlyMap<string, unknown> | undefined)[] =>
+        [references?.elementLinks, references?.work, references?.workReferences];
+      const others = maps(right);
+      return maps(left).some((map, index) => {
+        const other = others[index];
+        return map !== other && (map?.size !== other?.size || [...map ?? []].some(([id, value]) => !sameValue(value, other?.get(id))));
+      });
     }
     return !sameValue(b[f.key], a[f.key]);
   });

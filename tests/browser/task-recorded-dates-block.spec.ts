@@ -22,7 +22,7 @@ const XER = [
   '%T\tTASK',
   `%F\t${HEADER}`,
   '%R\tT1\tP1\tC1\tA1\tDeviates\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-02\t2026-01-09\t2026-01-05\t2026-01-12\t2026-01-10\t2026-01-17\t40\t8',
-  '%R\tT2\tP1\tC1\tA2\tStays\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-02-02\t2026-02-06\t2026-02-02\t2026-02-06\t2026-02-02\t2026-02-06\t0\t0',
+  '%R\tT2\tP1\tC1\tA2\tStays\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-01\t2026-01-07\t2026-01-01\t2026-01-07\t2026-01-01\t2026-01-07\t0\t0',
   '%R\tT3\tP1\tC1\tA3\tEarlyOnly\tTT_Task\tDT_FixedDUR\tTK_NotStart\t16\t16\t2026-03-01\t2026-03-03\t2026-03-01\t2026-03-03\t\t\t\t',
   '%E',
 ].join('\n');

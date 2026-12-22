@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { writeIFC } from '@/services/ifc/ifcWriter';
-import { readIfcFromText } from '@/services/formatRegistry';
+import { resetDependentAnchorAsker, setDependentAnchorAsker } from '@/state/dependentAnchorQuestion';
+import { changedOnDiskShown } from '@/state/openDocumentFor';
+import { resetIfcSchemaAsker, setIfcSchemaAsker } from '@/services/ifc/ifcSchemaQuestion';
+import { DOCUMENT_READ_OPTIONS, readIfcFromText, readsAsBytes } from '@/services/formatRegistry';
 import { createIfcSaveWorker } from '@/services/ifc/saveWorker/ifcSaveWorker';
 import type { IfcSaveResponse, IfcSaveResult } from '@/services/ifc/saveWorker/ifcSaveProtocol';
 import { computeIfcOutputHere, type IfcOutputCompute, type IfcSaveJob } from '@/state/prepareIfcOutput';
 import { IfcSaveWorkerError } from '@/services/ifc/saveWorker/ifcSaveWorkerError';
-import { isProjectFileWriteBusy } from '@/services/fileAccess/writeCoordinator';
+import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 import type { FileRef } from '@/services/fileAccess';
 import { createFileAutoSaveController } from '@/services/actualAutosave/fileAutoSave';
 import { resetSiteAskers, setSiteSaveAsker } from '@/services/fileAccess/siteDialogs';
@@ -28,6 +29,8 @@ import { installNodeFileIpc } from './nodeFileIpc';
 import { installDeterminism } from './ifcPariteitKern';
 import { InProcessWorker } from './inProcessSaveWorker';
 import { checkVoltooid } from './checkKit';
+import { settledAfterOpen, until } from './scanNaOpenen';
+import { STAMP_TICK_MS, writtenBytesOf } from '@/services/fileAccess/fileStamps';
 
 installDeterminism();
 await loadStore();
@@ -62,6 +65,21 @@ const known = (store: Store, id?: string) => {
   return fingerprint && { sha256: fingerprint.sha256, byteLength: fingerprint.byteLength };
 };
 const origin = (store: Store, id?: string) => fingerprintOf(store, id)?.origin ?? null;
+const writtenStampConfirmed = (store: Store) => until(() => {
+  const fingerprint = fingerprintOf(store);
+  return !!fingerprint && writtenBytesOf(fingerprint) === undefined;
+}, 'de stempel van het geschreven bestand is bevestigd');
+async function digestsOf<T>(path: string, run: () => Promise<T>): Promise<{ result: T; digests: { sha256: string; onDisk: boolean }[] }> {
+  const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+  const digests: { sha256: string; onDisk: boolean }[] = [];
+  subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data as ArrayBuffer);
+    const hashed = sha(bytes);
+    digests.push({ sha256: hashed, onDisk: onDisk(path).sha256 === hashed });
+    return digest.call(subtle, algorithm, data);
+  }) as SubtleCrypto['digest'];
+  try { return { result: await run(), digests }; } finally { subtle.digest = digest; }
+}
 let added = 0;
 const edit = (store: Store) => {
   store.getState().addTask({ name: `Toegevoegd voor de schijfversie ${++added}` });
@@ -75,8 +93,17 @@ const quietly = async <T,>(run: () => Promise<T>): Promise<T> => {
   try { return await run(); } finally { console.error = realError; }
 };
 
+const settled = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 5)); };
 const handleFiles = new Map<string, Uint8Array>();
+const writtenAt = new WeakMap<Uint8Array, number>();
+let handleClock = 0;
+const lastModifiedOf = (data: Uint8Array): number => {
+  let at = writtenAt.get(data);
+  if (at === undefined) writtenAt.set(data, at = ++handleClock);
+  return at;
+};
 let onHandleWrite: ((name: string) => void) | null = null;
+let onGetFile: ((name: string) => void) | null = null;
 class FakeHandle {
   readonly kind = 'file';
   constructor(readonly name: string) {}
@@ -84,9 +111,12 @@ class FakeHandle {
   async queryPermission() { return 'granted'; }
   async requestPermission() { return 'granted'; }
   async getFile() {
+    const during = onGetFile;
+    onGetFile = null;
+    during?.(this.name);
     const data = handleFiles.get(this.name);
     if (!data) throw new DOMException('weg', 'NotFoundError');
-    return new File([new Uint8Array(data).buffer], this.name);
+    return new File([new Uint8Array(data).buffer], this.name, { lastModified: lastModifiedOf(data) });
   }
   async createWritable() {
     const name = this.name, parts: Uint8Array[] = [];
@@ -122,7 +152,7 @@ function recoveryRounds(store: Store) {
   return registerRecoveryFlush(async () => {
     const s = store.getState();
     await runRecoveryTick(tracker, s.activeDocumentId,
-      s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true)));
+      s.getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload)));
   });
 }
 
@@ -170,17 +200,16 @@ function saveWorker() {
   const client = createIfcSaveWorker({ createWorker: () => { const worker = new RecordingWorker(); workers.push(worker); return worker; } });
   return {
     compute: client.compute, dispose: () => client.dispose(),
-    jobs: (): IfcSaveJob[] => workers.flatMap(worker => worker.requests.map(request => request.job)),
+    jobs: (): IfcSaveJob[] => workers.flatMap(worker => worker.jobs),
     results: (): IfcSaveResult[] => workers.flatMap(worker => worker.answers.flatMap(answer => 'result' in answer ? [answer.result] : [])),
   };
 }
 
-async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutputCompute, flag = true) {
+async function openAt(ref: FileRef | null, data: Uint8Array, compute?: IfcOutputCompute) {
   const { createAppStoreContext } = await loadStore(), context = createAppStoreContext({ ifcSaveCompute: compute });
-  context.store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
   const name = ref?.kind === 'path' ? basename(ref.path) : 'bron.ifc';
-  await context.store.getState().openOpenedFile(flag
-    ? { name, content: '', bytes: data, ref } : { name, content: new TextDecoder().decode(data), ref });
+  await context.store.getState().openOpenedFile({ name, content: '', bytes: data, ref });
+  await settledAfterOpen(context.store);
   return context;
 }
 const fileAt = (name: string, data: Uint8Array) => {
@@ -189,6 +218,118 @@ const fileAt = (name: string, data: Uint8Array) => {
   return path;
 };
 
+await check('Standaard AutoSave schrijft een openingsreparatie pas na een bewerking', async () => {
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.getState().setUI({ autoSaveByDefault: true });
+  const content = new TextDecoder().decode(otherPlainBytes()).replace('1tOTGtWTg8bYqp7BjjuF0J', '3tnheN$v5p_jlZahOp7ksg');
+  const bytes = new TextEncoder().encode(content);
+  const handle = newHandle(bytes);
+  await store.getState().openOpenedFile({ name: handle.name, content, ref: handleRef(handle) });
+  assert.equal(store.getState().isDirty, true);
+  assert.equal(store.getState().autoSaveToFile, true);
+  const controller = createFileAutoSaveController({ getState: store.getState, enabled: () => true });
+  await controller.flush();
+  assert.deepEqual(onHandle(handle), print(bytes));
+  assert.equal(store.getState().isDirty, true);
+  edit(store);
+  await controller.flush();
+  assert.equal(store.getState().isDirty, false);
+  assert.notDeepEqual(onHandle(handle), print(bytes));
+});
+
+await check('Standaard AutoSave keert op de desktop terug naar het geopende bestand', async () => {
+  const ipc = desktop(), path = fileAt('opnieuw.ifc', otherPlainBytes());
+  try {
+    const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+    store.getState().setUI({ autoSaveByDefault: true });
+    const open = () => store.getState().openOpenedFile({
+      name: basename(path), ref: { kind: 'path', path }, content: readFileSync(path, 'utf8'),
+    });
+    await open();
+    const first = store.getState().activeDocumentId;
+    edit(store);
+    await open();
+    assert.equal(store.getState().activeDocumentId, first);
+    assert.equal(store.getState().isDirty, true);
+  } finally { ipc.dispose(); }
+});
+
+async function withOpenPicker(handle: FakeHandle, run: (store: Store) => Promise<void>) {
+  const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+  store.getState().setUI({ autoSaveByDefault: true });
+  const win = window as unknown as Record<string, unknown>;
+  win.showOpenFilePicker = async () => [new FakeHandle(handle.name)];
+  win.showSaveFilePicker = () => { throw new Error('niet gebruikt'); };
+  try { await run(store); }
+  finally {
+    onGetFile = null;
+    delete win.showOpenFilePicker;
+    delete win.showSaveFilePicker;
+  }
+}
+
+await check('Een handmatig aangezette AutoSave blijft de enige schrijver na wijzigen van de standaard', async () => {
+  const file = newHandle(otherPlainBytes());
+  await withOpenPicker(file, async store => {
+    store.getState().setUI({ autoSaveByDefault: false });
+    await store.getState().openFile();
+    store.getState().setAutoSaveToFile(true);
+    const original = store.getState().activeDocumentId;
+    edit(store);
+    const first = store.getState().tasks.at(-1)!.name;
+    store.getState().setUI({ autoSaveByDefault: true });
+    await store.getState().openFile();
+    assert.equal(store.getState().activeDocumentId, original);
+    assert.equal(store.getState().getOpenDocumentPayloads().filter(t => t.payload.fileHandle?.name === file.name).length, 1);
+    edit(store);
+    const second = store.getState().tasks.at(-1)!.name;
+    await settledAfterOpen(store);
+    await createFileAutoSaveController({ getState: store.getState, enabled: () => true }).flush();
+    const saved = await readIfcFromText(new TextDecoder().decode(handleFiles.get(file.name)!));
+    for (const name of [first, second]) assert(saved.tasks.some(t => t.name === name), name);
+  });
+});
+
+await check('Een ongewijzigd bestand met BOM heropent ook na uitzetten van de standaard zonder waarschuwing', async () => {
+  const file = newHandle(new Uint8Array([0xef, 0xbb, 0xbf, ...withoutLiteralBytes()]));
+  await withOpenPicker(file, async store => {
+    await store.getState().openFile();
+    const id = store.getState().activeDocumentId;
+    store.getState().setUI({ autoSaveByDefault: false });
+    await store.getState().openFile();
+    assert.equal(store.getState().activeDocumentId, id);
+    assert.equal(changedOnDiskShown(store.getState()), false);
+    handleFiles.set(file.name, otherPlainBytes());
+    await store.getState().openFile();
+    assert.equal(changedOnDiskShown(store.getState()), true);
+  });
+});
+
+await check('Uitzetten van de standaard tijdens het lezen opent een geldig IFC zonder AutoSave', async () => {
+  const file = newHandle(withoutLiteralBytes());
+  await withOpenPicker(file, async store => {
+    onGetFile = () => store.getState().setUI({ autoSaveByDefault: false });
+    await store.getState().openFile();
+    assert.equal(store.getState().fileHandle?.name, file.name);
+    assert.equal(store.getState().autoSaveToFile, false);
+    assert(store.getState().tasks.length > 0);
+  });
+});
+
+await check('Standaard AutoSave houdt twee Windows-bestanden met alleen een andere hoofdletter uit elkaar', async () => {
+  const ipc = desktop();
+  try {
+    const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
+    store.getState().setUI({ autoSaveByDefault: true });
+    for (const [name, data] of [['Plan.ifc', otherPlainBytes()], ['plan.ifc', withoutLiteralBytes()]] as const) {
+      const path = 'C:\\Werk\\' + name;
+      await store.getState().openOpenedFile({ name, content: new TextDecoder().decode(data), ref: { kind: 'path', path } });
+      assert.equal(store.getState().filePath, path);
+    }
+    assert.equal(store.getState().documents.length, 2);
+  } finally { ipc.dispose(); }
+});
+
 await check('openen van een eigen pad of handle: het veld is de SHA-256 van de gelezen bytes', async () => {
   const ipc = desktop();
   try {
@@ -196,8 +337,8 @@ await check('openen van een eigen pad of handle: het veld is de SHA-256 van de g
     const { store } = await openAt({ kind: 'path', path }, plainBytes());
     assert.deepEqual(known(store), onDisk(path));
     assert.equal(origin(store), 'opened', 'openen: de bytes kwamen van het doel');
-    const source = store.getState().ifcSource!;
-    assert.deepEqual(known(store), { sha256: source.sha256, byteLength: source.bytes.byteLength }, 'de hash en de bytes van de bron, geen tweede berekening');
+    assert.equal(store.getState().ifcSource, null, 'een gewone planning houdt geen bronbytes vast');
+    assert.equal(fingerprintOf(store)?.plainStep, true, 'de lezing bewees één geldige STEP-planning');
   } finally { ipc.dispose(); }
   const handle = newHandle(modelBytes);
   const { store } = await openAt(handleRef(handle), modelBytes);
@@ -205,19 +346,15 @@ await check('openen van een eigen pad of handle: het veld is de SHA-256 van de g
   assert.equal(origin(store), 'opened');
 });
 
-await check('onbekend bij openen zonder eigen bestand, van de site, met de flag uit, in een kopie, na laden in hetzelfde tabblad en na herstel', async () => {
+await check('onbekend bij openen zonder eigen bestand, van de site, in een kopie, na laden in hetzelfde tabblad en na herstel', async () => {
   const { store: withoutTarget } = await openInStore(plainBytes());
-  assert(withoutTarget.getState().ifcSource, 'de bytes-route liep');
+  assert(readsAsBytes('bron.ifc', DOCUMENT_READ_OPTIONS), 'de bytes-route liep');
   assert.deepEqual(known(withoutTarget), null, 'de browser zonder handle heeft geen eigen bestand');
   const { store: site } = await openAt({ kind: 'site', id: 'bron' }, plainBytes());
   assert.equal(site.getState().siteFileId, 'bron');
   assert.deepEqual(known(site), null, 'op de site is siteFileVersion de versie');
   const ipc = desktop();
   try {
-    const offPath = fileAt('open-flag-uit.ifc', plainBytes());
-    const { store: off } = await openAt({ kind: 'path', path: offPath }, plainBytes(), undefined, false);
-    assert.equal(off.getState().filePath, offPath);
-    assert.deepEqual(known(off), null, 'met de flag uit blijft het veld leeg');
     const own = fileAt('kopie-bron.ifc', plainBytes());
     const { store } = await openAt({ kind: 'path', path: own }, plainBytes());
     const original = store.getState().activeDocumentId;
@@ -253,17 +390,16 @@ for (const route of ['opslagworker', 'hoofdthread', 'worker start niet'] as cons
       for (const round of [1, 2]) {
         const before = onDisk(path).byteLength;
         edit(store);
-        assert.equal(await ctrlS(store), true, `ronde ${round}`);
+        const { result, digests } = await digestsOf(path, () => ctrlS(store));
+        assert.equal(result, true, `ronde ${round}`);
         assert.notEqual(onDisk(path).byteLength, before, `ronde ${round}: de grootte veranderde`);
         assert.deepEqual(known(store), onDisk(path), `ronde ${round}`);
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
+        const ours = digests.filter(entry => entry.sha256 === known(store)!.sha256);
+        assert.deepEqual(ours.map(entry => entry.onDisk), [true], `ronde ${round}: één hash van de geschreven bytes, pas als ze op schijf staan`);
       }
       assert.notDeepEqual(known(store), opened);
-      if (sw) {
-        assert.deepEqual(sw.jobs().map(job => job.kind === 'writer' && job.hashBytes), [true, true], 'de job vraagt de hash');
-        const last = sw.results().at(-1)!;
-        assert.equal(last.kind === 'writer' ? last.sha256 : undefined, onDisk(path).sha256, 'de worker rekende hem');
-      }
+      if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && !('sha256' in result)), [true, true], 'de worker antwoordt zonder hash');
       assert.deepEqual(errors(store), []);
     } finally { ipc.dispose(); sw?.dispose(); fallback?.dispose(); }
   });
@@ -296,6 +432,147 @@ await check('rij 8, Ctrl+S die eindigt terwijl het tabblad slaapt: de hash komt 
     assert.deepEqual(errors(store), []);
   } finally { ipc.dispose(); }
 });
+
+function holdWriteQueue() {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const preceding = runProjectFileWrite(() => gate, () => undefined);
+  return { release, preceding };
+}
+
+for (const [label, hasModel, saveAs] of [
+  ['gecontroleerde IFC', false, false],
+  ['IFC met gebouwmodel', true, false],
+  ['Opslaan als', false, true],
+] as const) {
+  await check(`1814, wachtende desktopopslag na tabbladwissel: ${label}`, async () => {
+    const ipc = desktop();
+    const data = hasModel ? modelBytes : plainBytes();
+    const path = fileAt('wachtende-opslag.ifc', data), otherPath = fileAt('ander-tabblad.ifc', otherPlainBytes());
+    const chosen = join(dir, 'wachtende-opslag-als.ifc');
+    ipc.choose(chosen);
+    const queue = holdWriteQueue();
+    try {
+      const { store } = await openAt({ kind: 'path', path }, data);
+      const original = store.getState().activeDocumentId;
+      const taskIds = new Set(store.getState().tasks.map(task => task.id));
+      edit(store);
+      const task = store.getState().tasks.find(candidate => !taskIds.has(candidate.id));
+      assert(task);
+      const waiting = saveAs ? store.getState().saveFileAs() : ctrlS(store);
+      assert.equal(store.getState().documents.find(doc => doc.id === original)?.saveState?.saving, 1);
+      const other = store.getState().duplicateDocument();
+      store.getState().setFilePath(otherPath);
+      edit(store);
+      const before = onDisk(path), otherBefore = onDisk(otherPath);
+      const callStart = ipc.calls.length;
+      queue.release();
+      assert.equal(await waiting, saveAs ? undefined : false);
+      const state = store.getState();
+      const inactive = state.documents.find(doc => doc.id === original)!;
+      assert.equal(state.activeDocumentId, other);
+      assert.equal(state.isDirty, true);
+      assert.equal(inactive.payload!.isDirty, true);
+      assert.equal(inactive.saveState?.saving ?? 0, 0);
+      assert.deepEqual(onDisk(path), before);
+      assert.deepEqual(onDisk(otherPath), otherBefore);
+      assert.equal(existsSync(chosen), false);
+      assert.equal(ipc.picks(), 0);
+      assert.deepEqual(ipc.calls.slice(callStart).filter(call => call.wrote || /rename|remove|place_file_exclusive/.test(call.command)), []);
+      assert.deepEqual(state.ui.notifications.filter(n => n.severity === 'error').map(n => [n.messageKey, n.detail]),
+        [['notifications.saveFailed', basename(path)]]);
+      if (!hasModel && !saveAs) {
+        store.getState().switchDocument(original);
+        assert.equal(await ctrlS(store), true);
+        assert.equal(store.getState().isDirty, false);
+        const reopened = await readIfcFromText(readFileSync(path, 'utf8'));
+        assert(reopened.tasks.some(candidate => candidate.id === task.id && candidate.name === task.name));
+        assert.deepEqual(onDisk(otherPath), otherBefore);
+      }
+    } finally {
+      queue.release();
+      await queue.preceding;
+      ipc.dispose();
+    }
+  });
+}
+
+await check('1814, een wachtende Ctrl+S voor een browserhandle meldt de bestandsnaam en schrijft niets', async () => {
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  const original = store.getState().activeDocumentId, before = onHandle(handle);
+  edit(store);
+  const queue = holdWriteQueue();
+  try {
+    const waiting = ctrlS(store);
+    const other = store.getState().duplicateDocument();
+    queue.release();
+    assert.equal(await waiting, false);
+    const state = store.getState();
+    assert.equal(state.activeDocumentId, other);
+    assert.equal(state.documents.find(doc => doc.id === original)?.payload?.isDirty, true);
+    assert.deepEqual(onHandle(handle), before);
+    assert.deepEqual(state.ui.notifications.filter(n => n.severity === 'error').map(n => [n.messageKey, n.detail]),
+      [['notifications.saveFailed', 'bron.ifc']]);
+  } finally { queue.release(); await queue.preceding; }
+});
+
+for (const route of ['schemavraag', 'ankervraag', 'geen basisversie'] as const) {
+  await check(`1814, wachtende Ctrl+S op de site: ${route}`, async () => {
+    const win = window as unknown as Record<string, unknown>;
+    const requests: { id?: string; baseVersion?: string; text: string }[] = [];
+    let questions = 0;
+    setIfcSchemaAsker(async () => { questions++; return 'IFC4'; });
+    setDependentAnchorAsker(async () => { questions++; return true; });
+    const readMethods = { list: async () => [], versions: async () => [], open: async () => null };
+    win.openaecHost = { storage: {
+      ...readMethods,
+      save: async ({ id, baseVersion, data }: { id?: string; baseVersion?: string; data: Blob }) => {
+        requests.push({ id, baseVersion, text: await data.text() });
+        return { id: 'bron', name: 'bron.ifc', version: 'v2' };
+      },
+    } };
+    const queue = holdWriteQueue();
+    try {
+      const data = plainBytes();
+      const { store } = await openAt({ kind: 'site', id: 'bron' }, data);
+      store.setState(s => {
+        s.siteFileVersion = route === 'geen basisversie' ? null : 'v1';
+        if (route === 'schemavraag') s.project.ifcSchemaUnconfirmed = 'IFC4';
+      });
+      const original = store.getState().activeDocumentId;
+      const taskName = 'Gewijzigde taak in de wachtende siteversie';
+      store.getState().addTask({ name: taskName });
+      if (route === 'ankervraag') {
+        store.getState().runCPM();
+        const task = store.getState().tasks.find(candidate => candidate.name === taskName);
+        assert(task);
+        store.getState().setUI({ dependentProjects: [{
+          documentId: original, projectId: store.getState().project.id,
+          links: [{ projectId: 'afnemer', projectName: 'Afnemer', taskId: 'a1', taskName: 'Aansluiting',
+            ownTaskId: task.id, linkId: 'x', direction: 'predecessor', relType: 'FS', anchorDate: '2000-01-01T00:00' }],
+        }] });
+      }
+      const waiting = ctrlS(store);
+      const other = store.getState().duplicateDocument();
+      queue.release();
+      assert.equal(await waiting, false);
+      const state = store.getState();
+      assert.equal(state.activeDocumentId, other);
+      const saved = state.documents.find(doc => doc.id === original)?.payload;
+      assert.equal(saved?.isDirty, true);
+      assert.equal(questions, 0);
+      assert.deepEqual(requests, []);
+      assert.deepEqual(errors(store), ['notifications.saveFailed']);
+    } finally {
+      queue.release();
+      await queue.preceding;
+      delete win.openaecHost;
+      resetIfcSchemaAsker();
+      resetDependentAnchorAsker();
+    }
+  });
+}
 
 await check('rij 8, Ctrl+S van een gewone planning via de eigen handle, met en zonder opslagworker', async () => {
   for (const sw of [saveWorker(), null]) {
@@ -481,14 +758,16 @@ for (const route of ['opslagworker', 'hoofdthread'] as const) {
       for (const round of [1, 2]) {
         const before = onDisk(path).byteLength;
         edit(store);
-        await controller.flush();
+        const { digests } = await digestsOf(path, () => controller.flush());
         assert.equal(store.getState().isDirty, false, `ronde ${round} schreef`);
         assert.notEqual(onDisk(path).byteLength, before, `ronde ${round}: de grootte veranderde`);
         assert.deepEqual(known(store), onDisk(path), `ronde ${round}`);
         assert.equal(origin(store), 'written', `ronde ${round}: zelf geschreven`);
+        const ours = digests.filter(entry => entry.sha256 === known(store)!.sha256);
+        assert.deepEqual(ours.map(entry => entry.onDisk), [true], `ronde ${round}: één hash van de geschreven bytes, pas als ze op schijf staan`);
       }
       assert.notDeepEqual(known(store), opened);
-      if (sw) assert.deepEqual(sw.jobs().map(job => job.kind === 'writer' && job.hashBytes), [true, true]);
+      if (sw) assert.deepEqual(sw.results().map(result => result.kind === 'writer' && !('sha256' in result)), [true, true], 'de worker antwoordt zonder hash');
     } finally { ipc.dispose(); sw?.dispose(); }
   });
 }
@@ -617,71 +896,6 @@ await check('ronde 1: de resourcebibliotheek over de eigen handle in de browser 
   } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
 });
 
-await check('openen: gaat de flag uit tussen het lezen van de bytes en het activeren, dan onbekend', async () => {
-  const ipc = desktop(), path = fileAt('open-flag-wissel.ifc', plainBytes());
-  try {
-    const { createAppStoreContext } = await loadStore(), { store } = createAppStoreContext();
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-    let waited = false;
-    await store.getState().openOpenedFile({ name: basename(path), content: '', bytes: plainBytes(), ref: { kind: 'path', path } }, undefined, {
-      waitWhile: () => {
-        if (waited) return false;
-        waited = true;
-        store.setState(s => { s.ui.featureFlags = {}; });
-        return true;
-      },
-    });
-    assert.equal(waited, true);
-    assert.equal(store.getState().filePath, path);
-    assert.deepEqual(known(store), null);
-  } finally { ipc.dispose(); }
-});
-
-await check('met de flag uit: geen hash in verzoek of antwoord van de worker, het veld blijft onbekend, de bytes zoals main ze schrijft', async () => {
-  const sw = saveWorker(), ipc = desktop(), own = fileAt('flag-uit.ifc', plainBytes());
-  try {
-    const { store } = await openAt({ kind: 'path', path: own }, plainBytes(), sw.compute, false);
-    assert.deepEqual(known(store), null, 'openen');
-    edit(store);
-    const viaCtrlS = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
-    assert.equal(await ctrlS(store), true);
-    assert.equal(readFileSync(own, 'utf8'), viaCtrlS, 'Ctrl+S');
-    assert.deepEqual(known(store), null, 'Ctrl+S');
-    edit(store);
-    const viaSaveAs = writeIFC(buildWriteIFCInput(store.getState(), 'merge')), target = join(dir, 'flag-uit-als.ifc');
-    ipc.choose(target);
-    await store.getState().saveFileAs();
-    assert.equal(store.getState().filePath, target);
-    assert.equal(readFileSync(target, 'utf8'), viaSaveAs, 'Opslaan als');
-    assert.deepEqual(known(store), null, 'Opslaan als');
-    store.getState().setAutoSaveToFile(true);
-    edit(store);
-    const viaAutoSave = writeIFC(buildWriteIFCInput(store.getState(), 'merge'));
-    await createFileAutoSaveController({ getState: store.getState, enabled: () => true, compute: sw.compute }).flush();
-    assert.equal(readFileSync(target, 'utf8'), viaAutoSave, 'Automatisch opslaan');
-    assert.deepEqual(known(store), null, 'Automatisch opslaan');
-    assert.deepEqual(sw.jobs().map(job => Object.keys(job)), [['kind', 'input'], ['kind', 'input'], ['kind', 'input']]);
-    assert.deepEqual(sw.results().map(result => Object.keys(result)),
-      [['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds'], ['kind', 'bytes', 'literalCalendarIds']]);
-  } finally { ipc.dispose(); sw.dispose(); }
-});
-
-await check('de flag gaat midden in de sessie aan: onbekend tot de eerste opslag met de flag aan; weer uit: onbekend na de volgende opslag', async () => {
-  const ipc = desktop(), own = fileAt('flag-later.ifc', plainBytes());
-  try {
-    const { store } = await openAt({ kind: 'path', path: own }, plainBytes(), undefined, false);
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-    assert.deepEqual(known(store), null);
-    edit(store);
-    assert.equal(await ctrlS(store), true);
-    assert.deepEqual(known(store), onDisk(own));
-    store.setState(s => { s.ui.featureFlags = {}; });
-    edit(store);
-    assert.equal(await ctrlS(store), true);
-    assert.deepEqual(known(store), null);
-  } finally { ipc.dispose(); }
-});
-
 await check('een mislukte schrijfactie naar het eigen pad maakt het veld onbekend; een geweigerde opslag laat het staan', async () => {
   const ipc = desktop(), own = fileAt('mislukt.ifc', plainBytes());
   try {
@@ -740,82 +954,79 @@ const exportCells: Record<'linux' | 'windows', Record<ExportTarget, Record<Expor
 };
 
 for (const platform of ['linux', 'windows'] as const) {
-  for (const flag of [true, false] as const) {
-    await check(`A2-tabel, desktop ${platform}${flag ? '' : ', flag uit'}: elke exportroute naar het eigen bestand, een alias, een ander bestand en annuleren`, async () => {
-      const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
-      const { createMcpContext } = await import('@/services/mcp/context');
-      const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
-      const previousFs = fileToolDeps.getFs;
-      fileToolDeps.getFs = async () => ({
-        homeDir: async () => dir, exists: async (p: string) => existsSync(p),
-        stat: async (p: string) => {
-          const info = statSync(p);
-          return { isFile: info.isFile(), dev: platform === 'windows' ? null : info.dev, ino: platform === 'windows' ? null : info.ino };
-        },
-        scanTarget: async () => null,
-        writeTextFile: async (p: string, content: string) => { writeFileSync(p, content); },
-        readTextFile: async (p: string) => readFileSync(p, 'utf8'), readFile: async (p: string) => new Uint8Array(readFileSync(p)),
-      });
-      const ipc = desktop();
-      const seen: string[] = [];
-      try {
-        for (const target of ['eigen', 'alias', 'ander', 'annuleren'] as const) {
-          for (const route of exportRoutes) {
-            const expected = exportCells[platform][target][route];
-            if (expected === 'n.v.t.') continue;
-            const label = `${platform}, ${route}, ${target}${flag ? '' : ', flag uit'}`;
-            const own = fileAt(`tabel-${platform}-${flag}-${route}-${target}.ifc`, plainBytes());
-            const alias = join(dir, `tabel-${platform}-${flag}-${route}-${target}-alias.ifc`);
-            symlinkSync(own, alias);
-            const other = join(dir, `tabel-${platform}-${flag}-${route}-${target}-ander.ifc`);
-            const elsewhere = join(dir, `tabel-${platform}-${flag}-${route}-${target}-elders.ifc`);
-            const context = await openAt({ kind: 'path', path: own }, plainBytes(), undefined, flag);
-            const store = context.store;
-            const companyId = store.getState().seedDemoLibrary();
-            store.getState().setProject({ companyId, companyName: 'Proefbedrijf' });
-            edit(store);
-            assert.equal(await ctrlS(store), true, `${label}: opslaan vooraf`);
-            if (!flag) store.setState(s => { s.knownTargetFingerprint = { ...onDisk(own), origin: 'written' }; });
-            const before = known(store), onDiskBefore = onDisk(own);
-            assert.deepEqual(before, onDiskBefore, `${label}: vooraf kent het tabblad zijn bestand`);
-            edit(store);
-            ipc.faults.noIdentity = platform === 'windows';
-            const chosen = target === 'eigen' ? own : target === 'alias' ? alias : target === 'ander' ? other : null;
-            const start = ipc.picks();
-            ipc.onPick(() => {});
-            try {
-              if (route === 'exportAs') { ipc.choose(chosen); await store.getState().exportAs('ifc'); }
-              if (route === 'pool-project') {
-                ipc.choose(chosen);
-                ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(null); });
-                await store.getState().exportProjectWithPool();
-              }
-              if (route === 'pool-library') {
-                ipc.choose(elsewhere);
-                ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(chosen); });
-                await store.getState().exportProjectWithPool();
-              }
-              if (route === 'library') { ipc.choose(chosen); await store.getState().exportLibrary(companyId); }
-              if (route === 'mcp') {
-                const tool = fileTools.find(t => t.name === 'planner_export_ifc')!;
-                await tool.handler({ path: chosen!, overwrite: true },
-                  createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
-              }
-            } finally { ipc.faults.noIdentity = false; }
-            const ownChanged = !isDeepStrictEqual(onDisk(own), onDiskBefore);
-            if (target === 'ander') assert.equal(existsSync(other), true, `${label}: de export schreef het andere bestand`);
-            if (target === 'ander' || target === 'annuleren') assert.equal(ownChanged, false, `${label}: het eigen bestand is niet geschreven`);
-            if (target === 'eigen' || target === 'alias') assert.equal(ownChanged, expected !== 'geweigerd', `${label}: ${expected === 'geweigerd' ? 'geweigerd vóór het schrijven' : 'het eigen bestand is geschreven'}`);
-            const updated = flag && expected === 'bijgewerkt';
-            assert.deepEqual(known(store), updated ? onDisk(own) : before, `${label}: ${updated ? 'bijgewerkt' : 'behouden'}`);
-            if (updated) assert.notDeepEqual(known(store), before, `${label}: een nieuwe vingerafdruk`);
-            seen.push(`${label}: ${updated ? 'bijgewerkt' : 'behouden'}`);
-          }
-        }
-      } finally { fileToolDeps.getFs = previousFs; ipc.dispose(); }
-      console.log(`TABEL ${seen.join(' | ')}`);
+  await check(`A2-tabel, desktop ${platform}: elke exportroute naar het eigen bestand, een alias, een ander bestand en annuleren`, async () => {
+    const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
+    const { createMcpContext } = await import('@/services/mcp/context');
+    const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
+    const previousFs = fileToolDeps.getFs;
+    fileToolDeps.getFs = async () => ({
+      homeDir: async () => dir, exists: async (p: string) => existsSync(p),
+      stat: async (p: string) => {
+        const info = statSync(p);
+        return { isFile: info.isFile(), dev: platform === 'windows' ? null : info.dev, ino: platform === 'windows' ? null : info.ino };
+      },
+      scanTarget: async () => null,
+      writeTextFile: async (p: string, content: string) => { writeFileSync(p, content); },
+      readTextFile: async (p: string) => readFileSync(p, 'utf8'), readFile: async (p: string) => new Uint8Array(readFileSync(p)),
     });
-  }
+    const ipc = desktop();
+    const seen: string[] = [];
+    try {
+      for (const target of ['eigen', 'alias', 'ander', 'annuleren'] as const) {
+        for (const route of exportRoutes) {
+          const expected = exportCells[platform][target][route];
+          if (expected === 'n.v.t.') continue;
+          const label = `${platform}, ${route}, ${target}`;
+          const own = fileAt(`tabel-${platform}-${route}-${target}.ifc`, plainBytes());
+          const alias = join(dir, `tabel-${platform}-${route}-${target}-alias.ifc`);
+          symlinkSync(own, alias);
+          const other = join(dir, `tabel-${platform}-${route}-${target}-ander.ifc`);
+          const elsewhere = join(dir, `tabel-${platform}-${route}-${target}-elders.ifc`);
+          const context = await openAt({ kind: 'path', path: own }, plainBytes());
+          const store = context.store;
+          const companyId = store.getState().seedDemoLibrary();
+          store.getState().setProject({ companyId, companyName: 'Proefbedrijf' });
+          edit(store);
+          assert.equal(await ctrlS(store), true, `${label}: opslaan vooraf`);
+          const before = known(store), onDiskBefore = onDisk(own);
+          assert.deepEqual(before, onDiskBefore, `${label}: vooraf kent het tabblad zijn bestand`);
+          edit(store);
+          ipc.faults.noIdentity = platform === 'windows';
+          const chosen = target === 'eigen' ? own : target === 'alias' ? alias : target === 'ander' ? other : null;
+          const start = ipc.picks();
+          ipc.onPick(() => {});
+          try {
+            if (route === 'exportAs') { ipc.choose(chosen); await store.getState().exportAs('ifc'); }
+            if (route === 'pool-project') {
+              ipc.choose(chosen);
+              ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(null); });
+              await store.getState().exportProjectWithPool();
+            }
+            if (route === 'pool-library') {
+              ipc.choose(elsewhere);
+              ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(chosen); });
+              await store.getState().exportProjectWithPool();
+            }
+            if (route === 'library') { ipc.choose(chosen); await store.getState().exportLibrary(companyId); }
+            if (route === 'mcp') {
+              const tool = fileTools.find(t => t.name === 'planner_export_ifc')!;
+              await tool.handler({ path: chosen!, overwrite: true },
+                createMcpContext(context, createMcpTransactions(context), { ensureBackup: async () => null, markDuplicateBorn: () => {} }));
+            }
+          } finally { ipc.faults.noIdentity = false; }
+          const ownChanged = !isDeepStrictEqual(onDisk(own), onDiskBefore);
+          if (target === 'ander') assert.equal(existsSync(other), true, `${label}: de export schreef het andere bestand`);
+          if (target === 'ander' || target === 'annuleren') assert.equal(ownChanged, false, `${label}: het eigen bestand is niet geschreven`);
+          if (target === 'eigen' || target === 'alias') assert.equal(ownChanged, expected !== 'geweigerd', `${label}: ${expected === 'geweigerd' ? 'geweigerd vóór het schrijven' : 'het eigen bestand is geschreven'}`);
+          const updated = expected === 'bijgewerkt';
+          assert.deepEqual(known(store), updated ? onDisk(own) : before, `${label}: ${updated ? 'bijgewerkt' : 'behouden'}`);
+          if (updated) assert.notDeepEqual(known(store), before, `${label}: een nieuwe vingerafdruk`);
+          seen.push(`${label}: ${updated ? 'bijgewerkt' : 'behouden'}`);
+        }
+      }
+    } finally { fileToolDeps.getFs = previousFs; ipc.dispose(); }
+    console.log(`TABEL ${seen.join(' | ')}`);
+  });
 }
 
 await check('A2-tabel, browser: de eigen handle krijgt de vingerafdruk van de geschreven bytes; een andere handle, een falende isSameEntry, een download en annuleren behouden', async () => {
@@ -1052,54 +1263,51 @@ await check('een ongewijzigd document naar een andere naam: de geschreven bytes 
   } finally { ipc.dispose(); }
 });
 
-for (const flag of [false, true] as const) {
-  await check(`de bestandsaanroepen op het eigen bestand na een export naar een ander bestand of annuleren, flag ${flag ? 'aan: alleen één stat per geschreven deel' : 'uit: geen enkele'}`, async () => {
-    const { fileToolDeps, run } = await mcpTool();
-    const previousFs = fileToolDeps.getFs;
-    fileToolDeps.getFs = mcpFs(p => p, dir, true);
-    const ipc = desktop();
-    try {
-      for (const target of ['ander', 'annuleren'] as const) {
-        for (const route of exportRoutes) {
-          if (route === 'mcp' && target === 'annuleren') continue;
-          const label = `${route}, ${target}`;
-          const own = fileAt(`aanroepen-${flag}-${route}-${target}.ifc`, withoutLiteralBytes());
-          const other = join(dir, `aanroepen-${flag}-${route}-${target}-ander.ifc`);
-          const elsewhere = join(dir, `aanroepen-${flag}-${route}-${target}-elders.ifc`);
-          const context = await openAt({ kind: 'path', path: own }, withoutLiteralBytes(), undefined, flag);
-          const store = context.store;
-          const companyId = store.getState().seedDemoLibrary();
-          store.getState().setProject({ companyId, companyName: 'Proefbedrijf' });
-          edit(store);
-          assert.equal(await ctrlS(store), true);
-          if (!flag) store.setState(s => { s.knownTargetFingerprint = { ...onDisk(own), origin: 'written' }; });
-          const before = known(store);
-          edit(store);
-          const chosen = target === 'ander' ? other : null;
-          const start = ipc.picks(), from = ipc.calls.length;
-          ipc.onPick(() => {});
-          if (route === 'exportAs') { ipc.choose(chosen); await store.getState().exportAs('ifc'); }
-          if (route === 'pool-project') {
-            ipc.choose(chosen);
-            ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(null); });
-            await store.getState().exportProjectWithPool();
-          }
-          if (route === 'pool-library') {
-            ipc.choose(elsewhere);
-            ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(chosen); });
-            await store.getState().exportProjectWithPool();
-          }
-          if (route === 'library') { ipc.choose(chosen); await store.getState().exportLibrary(companyId); }
-          if (route === 'mcp') assert.equal((await run(context, other)).ok, true);
-          const ownCalls = ipc.calls.slice(from).filter(c => c.path === own).map(c => c.command);
-          const parts = route === 'pool-library' ? (target === 'ander' ? 2 : 1) : target === 'ander' ? 1 : 0;
-          assert.deepEqual(ownCalls, flag ? Array(parts).fill('plugin:fs|stat') : [], `${label}: de aanroepen op het eigen bestand`);
-          assert.deepEqual(known(store), before, `${label}: het veld blijft`);
+await check('de bestandsaanroepen op het eigen bestand na een export naar een ander bestand of annuleren: alleen één stat per geschreven deel', async () => {
+  const { fileToolDeps, run } = await mcpTool();
+  const previousFs = fileToolDeps.getFs;
+  fileToolDeps.getFs = mcpFs(p => p, dir, true);
+  const ipc = desktop();
+  try {
+    for (const target of ['ander', 'annuleren'] as const) {
+      for (const route of exportRoutes) {
+        if (route === 'mcp' && target === 'annuleren') continue;
+        const label = `${route}, ${target}`;
+        const own = fileAt(`aanroepen-${route}-${target}.ifc`, withoutLiteralBytes());
+        const other = join(dir, `aanroepen-${route}-${target}-ander.ifc`);
+        const elsewhere = join(dir, `aanroepen-${route}-${target}-elders.ifc`);
+        const context = await openAt({ kind: 'path', path: own }, withoutLiteralBytes());
+        const store = context.store;
+        const companyId = store.getState().seedDemoLibrary();
+        store.getState().setProject({ companyId, companyName: 'Proefbedrijf' });
+        edit(store);
+        assert.equal(await ctrlS(store), true);
+        const before = known(store);
+        edit(store);
+        const chosen = target === 'ander' ? other : null;
+        const start = ipc.picks(), from = ipc.calls.length;
+        ipc.onPick(() => {});
+        if (route === 'exportAs') { ipc.choose(chosen); await store.getState().exportAs('ifc'); }
+        if (route === 'pool-project') {
+          ipc.choose(chosen);
+          ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(null); });
+          await store.getState().exportProjectWithPool();
         }
+        if (route === 'pool-library') {
+          ipc.choose(elsewhere);
+          ipc.onPick(() => { if (ipc.picks() === start + 2) ipc.choose(chosen); });
+          await store.getState().exportProjectWithPool();
+        }
+        if (route === 'library') { ipc.choose(chosen); await store.getState().exportLibrary(companyId); }
+        if (route === 'mcp') assert.equal((await run(context, other)).ok, true);
+        const ownCalls = ipc.calls.slice(from).filter(c => c.path === own).map(c => c.command);
+        const parts = route === 'pool-library' ? (target === 'ander' ? 2 : 1) : target === 'ander' ? 1 : 0;
+        assert.deepEqual(ownCalls, Array(parts).fill('plugin:fs|stat'), `${label}: de aanroepen op het eigen bestand`);
+        assert.deepEqual(known(store), before, `${label}: het veld blijft`);
       }
-    } finally { fileToolDeps.getFs = previousFs; ipc.dispose(); }
-  });
-}
+    }
+  } finally { fileToolDeps.getFs = previousFs; ipc.dispose(); }
+});
 
 await check('volgorde 1: de export met de resourcebibliotheek schrijft beide delen over de eigen handle; daarna volgt de vingerafdruk de bytes op die handle', async () => {
   const win = window as unknown as Record<string, unknown>;
@@ -1213,25 +1421,6 @@ await check('de schrijfrij: elke exportroute schrijft het eigen doel en legt de 
   } finally { fileToolDeps.getFs = previousFs; ipc.dispose(); }
 });
 
-await check('de flag uitzetten via de instelling wist de vingerafdruk van elk tabblad; weer aanzetten brengt geen oude waarde terug', async () => {
-  const ipc = desktop(), first = fileAt('flag-uit-eerste.ifc', plainBytes()), second = fileAt('flag-uit-tweede.ifc', otherPlainBytes());
-  try {
-    const { store } = await openAt({ kind: 'path', path: first }, plainBytes());
-    const firstId = store.getState().activeDocumentId;
-    await store.getState().openOpenedFile({ name: basename(second), content: '', bytes: otherPlainBytes(), ref: { kind: 'path', path: second } });
-    assert.notEqual(store.getState().activeDocumentId, firstId);
-    assert.deepEqual(known(store, firstId), onDisk(first), 'het slapende tabblad');
-    assert.deepEqual(known(store), onDisk(second), 'het actieve tabblad');
-    store.getState().setUI({ featureFlags: { ...store.getState().ui.featureFlags, ifcForeignContent: false } });
-    assert.deepEqual([known(store, firstId), known(store)], [null, null]);
-    store.getState().setUI({ featureFlags: { ...store.getState().ui.featureFlags, ifcForeignContent: true } });
-    assert.deepEqual([known(store, firstId), known(store)], [null, null], 'weer aan: onbekend tot de volgende opslag');
-    edit(store);
-    assert.equal(await ctrlS(store), true);
-    assert.deepEqual(known(store), onDisk(second));
-  } finally { ipc.dispose(); }
-});
-
 await check('2203 na #1179: Opslaan als over een bestaand bestand en Exporteren → IFC over een bestaand bestand leggen de herkomst juist vast; een gebouwmodel dat daarna op het eigen doel verschijnt, blijft staan', async () => {
   const ipc = desktop();
   try {
@@ -1278,6 +1467,256 @@ await check('2203 na #1179: Opslaan als over een bestaand bestand en Exporteren 
     } finally { unregister(); await clearRecovery(); }
   } finally { modelIpc.dispose(); }
 });
+
+const unreadableTarget = () => new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n');
+type TargetRoute = 'pad' | 'handle';
+async function plainOwnTarget(route: TargetRoute, name: string) {
+  if (route === 'pad') {
+    const ipc = desktop(), path = fileAt(`${name}.ifc`, plainBytes());
+    const { store } = await openAt({ kind: 'path', path }, plainBytes());
+    const scansBefore = ipc.calls.length;
+    const opensIn = (calls: typeof ipc.calls) => calls
+      .filter(call => call.command === 'plugin:fs|open' && call.path === path && call.options?.read && !call.options.write).length;
+    const opens = () => opensIn(ipc.calls.slice(scansBefore));
+    const contentReadsIn = (calls: typeof ipc.calls) => opensIn(calls) + calls.filter(call => call.command === 'plugin:fs|read_file' && call.path === path).length;
+    return {
+      store, dispose: () => ipc.dispose(),
+      granule: (ms: number | null) => { ipc.faults.mtimeGranuleMs = ms; },
+      put: (data: Uint8Array) => {
+        const before = statSync(path).mtimeMs;
+        writeFileSync(path, data);
+        utimesSync(path, new Date(), new Date(before + 1000));
+      },
+      sameStamp: (data: Uint8Array) => {
+        const { mtime } = statSync(path);
+        writeFileSync(path, data);
+        utimesSync(path, new Date(), mtime);
+      },
+      raw: () => new Uint8Array(readFileSync(path)),
+      remove: () => rmSync(path),
+      aged: () => utimesSync(path, new Date(), new Date(Date.now() - 10 * STAMP_TICK_MS)),
+      now: () => onDisk(path),
+      fullScans: opens,
+      contentReads: () => contentReadsIn(ipc.calls.slice(scansBefore)),
+      readsUpToWrite: () => {
+        const calls = ipc.calls.slice(scansBefore);
+        let placed = calls.length;
+        while (placed > 0 && calls[placed - 1].command !== 'plugin:fs|rename') placed--;
+        return contentReadsIn(calls.slice(0, placed));
+      },
+      beforeNextWrite: () => {},
+    };
+  }
+  const handle = newHandle(plainBytes());
+  const { store } = await openAt(handleRef(handle), plainBytes());
+  const stream = File.prototype.stream, arrayBuffer = File.prototype.arrayBuffer;
+  let streams = 0, buffers = 0;
+  File.prototype.stream = function (this: File) { if (this.name === handle.name) streams++; return stream.call(this); };
+  File.prototype.arrayBuffer = function (this: File) { if (this.name === handle.name) buffers++; return arrayBuffer.call(this); };
+  let atWrite: number | null = null;
+  onHandleWrite = name => { if (name === handle.name) atWrite = streams + buffers; };
+  return {
+    store, dispose: () => { File.prototype.stream = stream; File.prototype.arrayBuffer = arrayBuffer; onHandleWrite = null; },
+    put: (data: Uint8Array) => { handleFiles.set(handle.name, data); },
+    sameStamp: (data: Uint8Array) => {
+      writtenAt.set(data, lastModifiedOf(handleFiles.get(handle.name)!));
+      handleFiles.set(handle.name, data);
+    },
+    raw: () => handleFiles.get(handle.name)!,
+    remove: () => { handleFiles.delete(handle.name); },
+    aged: () => {},
+    granule: (_ms: number | null) => {},
+    now: () => onHandle(handle),
+    fullScans: () => streams,
+    contentReads: () => streams + buffers,
+    readsUpToWrite: () => atWrite ?? streams + buffers,
+    beforeNextWrite: () => { atWrite = null; },
+  };
+}
+
+for (const route of ['pad', 'handle'] as const) {
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: de eerste Ctrl+S vergelijkt het doel met de geverifieerde bron en scant het niet opnieuw`, async () => {
+    const own = await plainOwnTarget(route, 'eerste-opslag-zonder-scan');
+    try {
+      assert.equal(origin(own.store), 'opened');
+      assert.equal(own.store.getState().ifcSource, null, 'een gewone planning houdt geen bronbytes vast');
+      assert.equal(fingerprintOf(own.store)?.plainStep, true, 'de vingerafdruk is die van de geverifieerde lezing');
+      edit(own.store);
+      assert.equal(await ctrlS(own.store), true);
+      assert.equal(own.fullScans(), 0, 'geen enkele herbouw van de vreemde-inhoudsindex op een ongewijzigd doel');
+      assert.equal(origin(own.store), 'written');
+      assert.deepEqual(known(own.store), own.now());
+      assert.deepEqual(errors(own.store), []);
+    } finally { own.dispose(); }
+  });
+
+  const refusals: { readonly name: string; readonly target: () => Uint8Array | null; readonly notice: string | null }[] = [
+    { name: 'een andere gewone planning op het doel', target: otherPlainBytes, notice: 'notifications.ifcForeignTargetChanged' },
+    { name: 'een gebouwmodel op het doel', target: () => modelBytes, notice: 'notifications.ifcForeignTargetSave' },
+    { name: 'een onleesbaar STEP-doel', target: unreadableTarget, notice: 'notifications.ifcUnreadableTargetSave' },
+  ];
+  for (const refusal of refusals) {
+    await check(`vlaggen aan, gewone planning via het eigen ${route}, ${refusal.name}: de eerste Ctrl+S weigert zoals de volledige doelscan`, async () => {
+      const own = await plainOwnTarget(route, `eerste-opslag-${refusal.notice!.split('.')[1]}`);
+      try {
+        const other = refusal.target()!;
+        own.put(other);
+        edit(own.store);
+        assert.equal(await quietly(() => ctrlS(own.store)), false);
+        assert.deepEqual(errors(own.store), [refusal.notice]);
+        assert.deepEqual(own.now(), print(other), 'het doel bleef zoals het was');
+        assert(own.fullScans() >= 1, 'een afwijkend doel krijgt de volledige doelscan');
+        assert.equal(origin(own.store), 'opened', 'de vingerafdruk blijft die van het openen');
+        assert.equal(own.store.getState().isDirty, true);
+      } finally { own.dispose(); }
+    });
+  }
+
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: na Ctrl+S kent de vingerafdruk een tik later de stempel van het geschreven bestand; de volgende Ctrl+S leest het doel dan niet, een wijziging van buitenaf weigert nog steeds`, async () => {
+    const own = await plainOwnTarget(route, 'tweede-opslag-zonder-lezen');
+    try {
+      edit(own.store);
+      assert.equal(await ctrlS(own.store), true);
+      own.aged();
+      await writtenStampConfirmed(own.store);
+      const before = own.contentReads();
+      own.beforeNextWrite();
+      edit(own.store);
+      assert.equal(await ctrlS(own.store), true);
+      assert.equal(own.readsUpToWrite() - before, 0, 'de tweede Ctrl+S leest het eigen doel niet vóór het schrijven');
+      assert.deepEqual(known(own.store), own.now());
+      await settled();
+      const other = otherPlainBytes();
+      own.put(other);
+      edit(own.store);
+      assert.equal(await quietly(() => ctrlS(own.store)), false);
+      assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+      assert.deepEqual(own.now(), print(other), 'het doel bleef zoals het was');
+    } finally { own.dispose(); }
+  });
+
+  if (route === 'pad') {
+    for (const granule of [1000, 2000]) {
+      await check(`vlaggen aan, gewone planning via het eigen pad, stempels in hele ${granule / 1000} s: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel en vergelijkt het met de zojuist geschreven bytes, zonder hash; een even grote vreemde versie met dezelfde stempel weigert`, async () => {
+        const own = await plainOwnTarget(route, `binnen-een-tik-${granule}`);
+        const subtle = globalThis.crypto.subtle, digest = subtle.digest;
+        try {
+          own.granule(granule);
+          edit(own.store);
+          assert.equal(await ctrlS(own.store), true);
+          const first = known(own.store)!;
+          let targetDigests = 0;
+          subtle.digest = ((algorithm: AlgorithmIdentifier, data: BufferSource) => {
+            if (data.byteLength === first.byteLength) targetDigests++;
+            return digest.call(subtle, algorithm, data);
+          }) as SubtleCrypto['digest'];
+          const before = own.contentReads();
+          edit(own.store);
+          assert.equal(await ctrlS(own.store), true);
+          assert(own.contentReads() > before, 'binnen de tik leest de toets het doel');
+          assert.equal(targetDigests, 0, 'en hasht het niet');
+          assert.deepEqual(known(own.store), own.now());
+          const raw = own.raw();
+          const foreign = new TextEncoder().encode(new TextDecoder().decode(raw).replace('Toegevoegd voor de schijfversie', 'Toegevoegt voor de schijfversie'));
+          assert.equal(foreign.byteLength, raw.byteLength, 'even groot');
+          own.sameStamp(foreign);
+          edit(own.store);
+          assert.equal(await quietly(() => ctrlS(own.store)), false);
+          assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+          assert.deepEqual(own.now(), print(foreign), 'het doel bleef zoals het was');
+        } finally { subtle.digest = digest; own.dispose(); }
+      });
+    }
+
+    await check('vlaggen aan, gewone planning via het eigen pad, stempels met milliseconden: binnen één tik na Ctrl+S leest de volgende Ctrl+S het doel niet; een vreemde versie met een andere stempel weigert', async () => {
+      const own = await plainOwnTarget(route, 'binnen-een-tik-fijn');
+      try {
+        own.granule(null);
+        edit(own.store);
+        assert.equal(await ctrlS(own.store), true);
+        await writtenStampConfirmed(own.store);
+        const before = own.contentReads();
+        own.beforeNextWrite();
+        edit(own.store);
+        assert.equal(await ctrlS(own.store), true);
+        assert.equal(own.readsUpToWrite() - before, 0, 'binnen de tik leest de toets het doel niet');
+        assert.deepEqual(known(own.store), own.now());
+        await writtenStampConfirmed(own.store);
+        const other = otherPlainBytes();
+        own.put(other);
+        edit(own.store);
+        assert.equal(await quietly(() => ctrlS(own.store)), false);
+        assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+        assert.deepEqual(own.now(), print(other), 'het doel bleef zoals het was');
+      } finally { own.dispose(); }
+    });
+  }
+
+  if (route === 'handle') {
+    await check('vlaggen aan, gewone planning via de eigen handle: verandert het bestand tussen het schrijven en de stempel, dan krijgt de vingerafdruk geen stempel en weigert de volgende Ctrl+S', async () => {
+      const own = await plainOwnTarget(route, 'stempel-na-wijziging');
+      try {
+        edit(own.store);
+        const written = onHandleWrite;
+        onHandleWrite = name => {
+          written?.(name);
+          onGetFile = () => {
+            const now = new TextDecoder().decode(handleFiles.get(name)!);
+            const foreign = new TextEncoder().encode(now.replace('Toegevoegd voor de schijfversie', 'Toegevoegt voor de schijfversie'));
+            assert.equal(foreign.byteLength, handleFiles.get(name)!.byteLength, 'even groot');
+            handleFiles.set(name, foreign);
+          };
+        };
+        assert.equal(await ctrlS(own.store), true);
+        onHandleWrite = written;
+        await settled();
+        const foreign = own.now();
+        edit(own.store);
+        assert.equal(await quietly(() => ctrlS(own.store)), false);
+        assert.deepEqual(errors(own.store), ['notifications.ifcForeignTargetChanged']);
+        assert.deepEqual(own.now(), foreign, 'het doel bleef zoals het was');
+      } finally { onGetFile = null; own.dispose(); }
+    });
+  }
+
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: na Automatisch opslaan leest de volgende ronde een tik later het doel niet`, async () => {
+    const own = await plainOwnTarget(route, 'auto-tweede-ronde');
+    try {
+      own.store.getState().setAutoSaveToFile(true);
+      const controller = createFileAutoSaveController({ getState: own.store.getState, enabled: () => true });
+      edit(own.store);
+      await controller.flush();
+      own.aged();
+      await writtenStampConfirmed(own.store);
+      const before = own.contentReads();
+      own.beforeNextWrite();
+      edit(own.store);
+      await controller.flush();
+      assert.equal(own.store.getState().isDirty, false, 'de tweede ronde schreef');
+      assert.equal(own.readsUpToWrite() - before, 0, 'de tweede ronde leest het eigen doel niet vóór het schrijven');
+      assert.deepEqual(known(own.store), own.now());
+    } finally { own.dispose(); }
+  });
+
+  await check(`vlaggen aan, gewone planning via het eigen ${route}: Automatisch opslaan scant een ongewijzigd doel niet en weigert een gebouwmodel`, async () => {
+    const own = await plainOwnTarget(route, 'auto-zonder-scan');
+    try {
+      own.store.getState().setAutoSaveToFile(true);
+      const controller = createFileAutoSaveController({ getState: own.store.getState, enabled: () => true });
+      edit(own.store);
+      await controller.flush();
+      assert.equal(own.store.getState().isDirty, false, 'de ronde schreef');
+      assert.equal(own.fullScans(), 0, 'geen herbouw op een ongewijzigd doel');
+      assert.equal(origin(own.store), 'written');
+      own.put(modelBytes);
+      edit(own.store);
+      await quietly(() => controller.flush());
+      assert.equal(own.store.getState().isDirty, true, 'een gebouwmodel op het doel wordt niet overschreven');
+      assert.deepEqual(own.now(), print(modelBytes));
+      assert(own.fullScans() >= 1);
+    } finally { own.dispose(); }
+  });
+}
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`Tabblad kent de schijfversie: ${passed} geslaagd, ${failed} mislukt.`);

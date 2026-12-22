@@ -70,7 +70,8 @@ function harness(initial: AppQuitDocument[]) {
 
 {
   const h = harness([{ id: 'a', isDirty: false }, { id: 'b', isDirty: false }]);
-  eq('1 CloseRequested wordt overgenomen', h.controller.requestQuit(), true);
+  h.controller.requestQuit();
+  eq('1 CloseRequested zet afsluiten in gang', h.controller.active, true);
   await h.settle();
   eq('1 schone exit: volgorde', h.log, ['poort-dicht', 'herstel-uit', 'herstel-gewist', 'venster-dicht', 'poort-open']);
 }
@@ -179,7 +180,8 @@ for (const closeActive of [true, false]) {
 {
   const h = harness([{ id: 'a', isDirty: false }]);
   const release = h.hold();
-  eq('8 CloseRequested wordt overgenomen', h.controller.requestQuit(), true);
+  h.controller.requestQuit();
+  eq('8 CloseRequested zet afsluiten in gang', h.controller.active, true);
   await h.settle();
   eq('8 eerst wachten met de aanduiding; het herstel blijft', [h.log, h.world.recoveryOn], [['aanduiding-aan'], true]);
   h.controller.requestQuit();

@@ -25,8 +25,7 @@ async function main(): Promise<void> {
   const { droppedFilesFromDataTransfer, droppedFilesFromPaths } = await import('@/services/fileAccess/fileDrop');
   const { tauriOpenIO } = await import('@/services/fileAccess/tauriOpenPath');
   const { readOpenedPath, fileIdentityFs } = await import('@/services/fileAccess');
-  const { ifcForeignContentEnabled } = await import('@/utils/featureFlags');
-  const { allReadFormats } = await import('@/services/formatRegistry');
+  const { allReadFormats, DOCUMENT_READ_OPTIONS } = await import('@/services/formatRegistry');
   const { fileToolDeps, realFs } = await import('@/services/mcp/tools/fileTools');
   const { getTool } = await import('@/services/mcp/toolRegistry');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
@@ -56,25 +55,24 @@ async function main(): Promise<void> {
     return upto.filter((e, i) => e !== 'toets' || upto[i - 1] !== 'toets');
   };
 
-  function newApp(flag: boolean) {
+  function newApp() {
     reseed(0x1957);
-    const app = createAppStoreContext();
-    if (flag) app.store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-    return app;
+    return createAppStoreContext();
   }
-  const newStore = (flag: boolean): Store => newApp(flag).store;
+  const newStore = (): Store => newApp().store;
   function gate() {
     let open!: () => void;
     const wait = new Promise<void>((resolve) => { open = resolve; });
     return { wait, open: () => open() };
   }
   const mcpContext = (app: ReturnType<typeof createAppStoreContext>, expectedDocId: string | null) => ({
+    connectionMode: 'app' as const,
     app, transactions: createMcpTransactions(app), expectedDocId, tempIdMap: new Map(),
     paused: false, readOnly: false, ensureBackup: async () => null, markDuplicateBorn: () => {},
   });
 
   function planIfc(name: string, task: string): string {
-    const store = newStore(false);
+    const store = newStore();
     store.getState().newProject();
     store.getState().setProject({ name, startDate: '2026-01-05' });
     store.getState().addTask({ name: task });
@@ -83,7 +81,7 @@ async function main(): Promise<void> {
   const kantoorIfc = planIfc('Kantoor', 'Fundering');
   const schoolIfc = planIfc('School', 'Dak');
   const csvText = (() => {
-    const store = newStore(false);
+    const store = newStore();
     store.getState().newProject();
     store.getState().setProject({ name: 'Lijst', startDate: '2026-01-05' });
     store.getState().addTask({ name: 'Rij' });
@@ -91,7 +89,6 @@ async function main(): Promise<void> {
     return writeCSV(s.project, s.calendar, s.tasks, s.sequences, s.resources, s.assignments);
   })();
 
-  const readOptions = (store: Store) => ({ ifcBytes: ifcForeignContentEnabled(store.getState().ui.featureFlags) });
   const notices = (store: Store): string[][] => [
     ...store.getState().ui.notifications.map(n => [n.severity, n.messageKey]),
     ...store.getState().documents.filter(d => d.changedOnDisk).map(() => ['tabblad', CHANGED]),
@@ -123,7 +120,7 @@ async function main(): Promise<void> {
     const state = (docs: Array<[string, Partial<Payload>]>): Tab[] => docs.map(([id, p]) => ({
       id, payload: { filePath: null, fileHandle: null, siteFileId: null, siteFileVersion: null, knownTargetFingerprint: V1, ...p },
     }));
-    const asTabs = (tabs: Tab[]) => ({ getOpenDocumentPayloads: () => tabs }) as unknown as Parameters<typeof openTabFor>[0];
+    const asTabs = (tabs: Tab[]) => ({ getOpenDocumentPayloads: () => tabs, documents: [] }) as unknown as Parameters<typeof openTabFor>[0];
     type Ref = Parameters<typeof openTabFor>[1];
     const choose = (tabs: Tab[], ref: Ref, version: Parameters<typeof openTabFor>[3] = read(), lookup: Parameters<typeof openTabFor>[2] = null) =>
       openTabFor(asTabs(tabs), ref, lookup, version);
@@ -145,7 +142,7 @@ async function main(): Promise<void> {
       ['doc-csv', { filePath: null }],
     ]);
     eq('A1 hetzelfde pad, dezelfde versie: wisselen zonder melding', choose(docs, path('/plan/a.ifc')), { id: 'doc-pad', changedOnDisk: false, provenSame: true });
-    eq('A2 een link (een andere padtekst) telt niet (knownbug 2063)', decide(docs, path('/plan/link-a.ifc')), null);
+    eq('A2 een link (een andere padtekst) telt niet', decide(docs, path('/plan/link-a.ifc')), null);
     eq('A4 POSIX is hoofdlettergevoelig', decide(docs, path('/plan/A.ifc')), null);
     eq('A5 geen normalisatie: een anders geschreven pad telt niet (ook op Windows)',
       [decide(docs, path('/plan/./a.ifc')), decide(docs, path('/plan/x/../a.ifc')), decide(docs, path('c:\\Werk\\.\\Plan.ifc'))], [null, null, null]);
@@ -266,11 +263,11 @@ async function main(): Promise<void> {
         }
         await store.getState().openRecentFile(entry.id, labels);
       } else {
-        await openDroppedFiles(store, droppedFilesFromPaths([file], io, readOptions(store)), labels, () => false, { readOptions: readOptions(store) });
+        await openDroppedFiles(store, droppedFilesFromPaths([file], io, DOCUMENT_READ_OPTIONS), labels, () => false);
       }
     };
     try {
-      const store = newStore(true);
+      const store = newStore();
       const S = () => store.getState();
       dialogAnswer = kantoor;
       await S().openFile(labels);
@@ -313,7 +310,7 @@ async function main(): Promise<void> {
       S().redo();
 
       clearNotices(store);
-      await openDroppedFiles(store, droppedFilesFromPaths([kopie, kopie], io, { ifcBytes: true }), labels, () => false, { readOptions: { ifcBytes: true } });
+      await openDroppedFiles(store, droppedFilesFromPaths([kopie, kopie], io, { ifcBytes: true }), labels, () => false);
       const c = S().activeDocumentId;
       eq('B3 kopie: een eigen tabblad', [S().documents.length, tab(store, c)?.filePath, tab(store, c)?.project], [3, kopie, 'School']);
       eq('B3 tweede neerzetting van dezelfde kopie: naar dat tabblad, geen melding', [S().documents.length, notices(store)], [3, []]);
@@ -366,7 +363,7 @@ async function main(): Promise<void> {
       eq('B7 1909: de lezing is ouder dan wat het tabblad opsloeg; de melding met de knop', notices(store), [['tabblad', CHANGED]]);
 
       for (const during of ['wachtende neerzetting'] as const) {
-        const st = newStore(true);
+        const st = newStore();
         const T = () => st.getState();
         dialogAnswer = kantoor;
         await T().openFile(labels);
@@ -383,11 +380,11 @@ async function main(): Promise<void> {
           let calls = 0;
           let blocked = true;
           release = () => { blocked = false; };
-          opening = openDroppedFiles(st, droppedFilesFromPaths([kantoor], io, readOptions(st)), labels, () => {
+          opening = openDroppedFiles(st, droppedFilesFromPaths([kantoor], io, DOCUMENT_READ_OPTIONS), labels, () => {
             if (++calls === 1) return false;
             resolve();
             return blocked;
-          }, { readOptions: readOptions(st) });
+          });
         });
         await halted;
         T().switchDocument(a);
@@ -408,7 +405,7 @@ async function main(): Promise<void> {
       }
 
       {
-        const st = newStore(true);
+        const st = newStore();
         const T = () => st.getState();
         const outside = join(dir, 'andere-map');
         mkdirSync(join(outside, 'sub'), { recursive: true });
@@ -434,67 +431,10 @@ async function main(): Promise<void> {
       }
 
       {
-        const { readFileSync } = await import('node:fs');
-        type Route = 'openen' | 'recent' | 'slepen' | 'MCP';
-        const race = async (flag: boolean, route: Route, closeAfterSave: boolean) => {
-          writeFileSync(kantoor, kantoorIfc);
-          const app = newApp(flag);
-          const st = app.store;
-          const T = () => st.getState();
-          dialogAnswer = school;
-          await T().openFile(labels);
-          const saving = T().activeDocumentId;
-          T().addTask({ name: 'Net opgeslagen werk' });
-          st.setState(s => { s.recentFiles = [{ id: 'r', ref: { kind: 'path', path: kantoor }, name: 'kantoor.ifc', addedAt: 1 }]; });
-          const saveAs = async () => {
-            T().switchDocument(saving);
-            saveAnswer = kantoor;
-            await T().saveFileAs();
-            if (closeAfterSave && !T().isDirty) T().closeDocument(saving);
-          };
-          let gated = false, inSave = false, reads = 0;
-          const outer = internals.invoke;
-          internals.invoke = async (command, args, options) => {
-            const at = (args as { path?: string } | undefined)?.path;
-            if (!gated && command === 'plugin:fs|stat' && at === kantoor) {
-              gated = true; inSave = true;
-              try { await saveAs(); } finally { inSave = false; }
-            }
-            if (!inSave && /^plugin:fs\|read_(text_)?file$/.test(command) && at === kantoor) reads++;
-            return outer(command, args, options);
-          };
-          const getFs = fileToolDeps.getFs;
-          fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
-          clearNotices(st);
-          try {
-            if (route === 'MCP') await getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, T().activeDocumentId));
-            else if (route === 'recent') await T().openRecentFile('r', labels);
-            else await openVia(st, route);
-          } finally {
-            internals.invoke = outer;
-            fileToolDeps.getFs = getFs;
-          }
-          if (!gated) await saveAs();
-          return { st, T, saving, gated, reads };
-        };
-        for (const route of ['openen', 'recent', 'slepen'] as const) {
-          {
-            const { st, T, saving } = await race(false, route, false);
-            eq(`R2 ${route} flag uit: zoals main weigert Opslaan als, het werk blijft gewijzigd, het bestand bytegelijk`, [
-              readFileSync(kantoor, 'utf8') === kantoorIfc, tab(st, saving)?.isDirty,
-              T().getOpenDocumentPayloads().filter(d => d.payload.filePath === kantoor).length,
-              notices(st).some(n => n[1] === 'notifications.ifcForeignTargetOpenInTab'),
-            ], [true, true, 1, true]);
-          }
-        }
-        writeFileSync(kantoor, kantoorIfc);
-      }
-
-      {
         const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
         for (const route of ['openen', 'recent', 'slepen', 'MCP'] as const) {
           writeFileSync(kantoor, kantoorIfc);
-          const app = newApp(true);
+          const app = newApp();
           const st = app.store;
           const T = () => st.getState();
           await openVia(st, 'openen', school);
@@ -536,7 +476,7 @@ async function main(): Promise<void> {
       {
         const { readFileSync, unlinkSync } = await import('node:fs');
         writeFileSync(kantoor, kantoorIfc);
-        const app = newApp(true);
+        const app = newApp();
         const st = app.store;
         const T = () => st.getState();
         await openVia(st, 'openen', kantoor);
@@ -584,7 +524,7 @@ async function main(): Promise<void> {
       {
         const { readFileSync } = await import('node:fs');
         writeFileSync(kantoor, kantoorIfc);
-        const app = newApp(true);
+        const app = newApp();
         const st = app.store;
         const T = () => st.getState();
         await openVia(st, 'openen', school);
@@ -648,7 +588,7 @@ async function main(): Promise<void> {
         const editTask = SHORTCUTS.find(shortcut => shortcut.id === 'edit.editTask')!;
         for (const route of ['openen', 'recent'] as const) {
           writeFileSync(kantoor, kantoorIfc);
-          const st = newStore(true);
+          const st = newStore();
           const T = () => st.getState();
           await openVia(st, 'openen', kantoor);
           await openVia(st, 'openen', school);
@@ -693,7 +633,7 @@ async function main(): Promise<void> {
         const aliasTarget = join(other, 'kantoor.ifc');
         writeFileSync(aliasTarget, schoolIfc);
         writeFileSync(kantoor, kantoorIfc);
-        const st = newStore(true);
+        const st = newStore();
         const T = () => st.getState();
         await openVia(st, 'openen', alias);
         const aliasId = T().activeDocumentId;
@@ -708,50 +648,10 @@ async function main(): Promise<void> {
         ], [true, 'School', false, 'Kantoor', kantoor, []]);
       }
 
-      for (const route of ['openen', 'recent', 'slepen', 'MCP'] as const) {
-        writeFileSync(kantoor, kantoorIfc);
-        const app = newApp(false);
-        const st = app.store;
-        const T = () => st.getState();
-        await openVia(st, 'openen', kantoor);
-        const kantoorTab = T().activeDocumentId;
-        await openVia(st, 'openen', school);
-        st.setState(s => { s.recentFiles = [{ id: 'k', ref: { kind: 'path', path: kantoor }, name: 'kantoor.ifc', addedAt: 1 }]; });
-        clearNotices(st);
-        const reading = gate(), release = gate();
-        let reads = 0, stats = 0;
-        const outer = internals.invoke;
-        internals.invoke = async (command, args, options) => {
-          const at = (args as { path?: string } | undefined)?.path;
-          if (command === 'plugin:fs|stat') stats++;
-          if (at === kantoor && /^plugin:fs\|read_(text_)?file$/.test(command)) { reads++; reading.open(); await release.wait; }
-          return outer(command, args, options);
-        };
-        const getFs = fileToolDeps.getFs;
-        fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
-        let opening: Promise<unknown>;
-        if (route === 'MCP') opening = Promise.resolve(getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, T().activeDocumentId)));
-        else if (route === 'recent') opening = T().openRecentFile('k', labels);
-        else opening = openVia(st, route, kantoor);
-        try {
-          await reading.wait;
-          st.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-          release.open();
-          await opening;
-          eq(`P4 ${route} (Sol, ronde 6): de flag gaat aan tijdens het lezen; geen wissel, zoals main`, [
-            reads, stats, T().activeDocumentId === kantoorTab, T().documents.length, T().project.name, notices(st).filter(n => n[1] === CHANGED),
-          ], [1, 0, false, 3, 'Kantoor', []]);
-        } finally {
-          release.open();
-          internals.invoke = outer;
-          fileToolDeps.getFs = getFs;
-        }
-      }
-
       {
         const { linkSync } = await import('node:fs');
         writeFileSync(kantoor, kantoorIfc);
-        const st = newStore(true);
+        const st = newStore();
         const T = () => st.getState();
         await openVia(st, 'openen', kantoor);
         const kantoorTab = T().activeDocumentId;
@@ -790,7 +690,7 @@ async function main(): Promise<void> {
         const modelBytes = readFileSync('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
         const groot = join(dir, 'model-groot.ifc');
         writeFileSync(groot, modelBytes);
-        const app = newApp(true);
+        const app = newApp();
         const st = app.store;
         const T = () => st.getState();
         dialogAnswer = groot;
@@ -834,40 +734,13 @@ async function main(): Promise<void> {
         for (const e of T().recentFiles.filter(e => e.ref.kind === 'path' && e.ref.path === groot)) await removeRecent(e.id);
       }
 
-      for (const route of ['openen', 'recent', 'slepen'] as const) {
-        writeFileSync(kantoor, kantoorIfc);
-        const st = newStore(true);
-        const T = () => st.getState();
-        dialogAnswer = school;
-        await T().openFile(labels);
-        st.setState(s => { s.recentFiles = [{ id: 'r', ref: { kind: 'path', path: kantoor }, name: 'kantoor.ifc', addedAt: 1 }]; });
-        let flipped = false;
-        const outer = internals.invoke;
-        internals.invoke = async (command, args, options) => {
-          if (!flipped && /^plugin:fs\|read_(text_)?file$/.test(command) && (args as { path?: string }).path === kantoor) {
-            flipped = true;
-            st.setState(s => { s.ui.featureFlags = {}; });
-          }
-          return outer(command, args, options);
-        };
-        clearNotices(st);
-        try {
-          if (route === 'recent') await T().openRecentFile('r', labels);
-          else await openVia(st, route);
-        } finally { internals.invoke = outer; }
-        eq(`R7 ${route} (Sol, ronde 10): flag uit tijdens het lezen ⇒ zoals main parst de app met de actuele flag: openFailed, School blijft`, [
-          flipped, T().project.name, T().tasks.map(t => t.name), T().filePath,
-          notices(st).filter(n => n[0] === 'error').map(n => n[1]),
-        ], [true, 'School', ['Dak'], school, ['notifications.openFailed']]);
-      }
-
       {
         const { readFileSync } = await import('node:fs');
         const ifcFormat = allReadFormats().find(f => f.extensions.includes('ifc'))!;
         const parse = ifcFormat.read;
-        for (const flag of [true, false]) {
+        {
           writeFileSync(kantoor, kantoorIfc);
-          const app = newApp(flag);
+          const app = newApp();
           const st = app.store;
           const T = () => st.getState();
           dialogAnswer = school;
@@ -933,11 +806,11 @@ async function main(): Promise<void> {
             fileToolDeps.getFs = getFs;
           }
           const data = result.ok ? result.data as { documentId: string; filePath: string } : null;
-          eq(`R4 MCP flag ${flag ? 'aan' : 'uit'}: opslag na het parsen; MCP opende Kantoor en las één keer`, [
+          eq('R4 MCP: opslag na het parsen; MCP opende Kantoor en las één keer', [
             parsed, saveStarted, data?.filePath, tab(st, data?.documentId ?? '')?.project, reads, bytesWhenAnswered === kantoorIfc,
             openAtFirstTurn,
           ], [true, true, kantoor, 'Kantoor', 1, true, true]);
-          eq(`R4 MCP flag ${flag ? 'aan' : 'uit'}: zoals main weigert Opslaan als, School blijft gewijzigd, kantoor bytegelijk`, [
+          eq('R4 MCP: Opslaan als weigert, School blijft gewijzigd, kantoor bytegelijk', [
             statHeld, placementHeld, readFileSync(kantoor, 'utf8') === kantoorIfc, tab(st, savingTab)?.isDirty,
             tab(st, savingTab)?.filePath, T().getOpenDocumentPayloads().filter(d => d.payload.filePath === kantoor).length,
             notices(st).some(n => n[1] === 'notifications.ifcForeignTargetOpenInTab'),
@@ -954,7 +827,7 @@ async function main(): Promise<void> {
         for (const uiAt of [school]) for (const offset of orders) {
           writeFileSync(kantoor, kantoorIfc);
           writeFileSync(school, schoolIfc);
-          const app = newApp(true);
+          const app = newApp();
           const st = app.store;
           const T = () => st.getState();
           dialogAnswer = kantoor;
@@ -1034,7 +907,7 @@ async function main(): Promise<void> {
 
       {
         writeFileSync(kantoor, kantoorIfc);
-        const st = newStore(true);
+        const st = newStore();
         const T = () => st.getState();
         dialogAnswer = school;
         await T().openFile(labels);
@@ -1067,9 +940,9 @@ async function main(): Promise<void> {
 
       {
         const { openLaunchFiles } = await import('@/state/launchFiles');
-        const launchOptions = (store: Store) => ({ readOptions: readOptions(store), identityFs: fileIdentityFs });
-        const launchCase = async (flag: boolean) => {
-          const st = newStore(flag);
+        const launchOptions = { readOptions: DOCUMENT_READ_OPTIONS, identityFs: fileIdentityFs };
+        const launchCase = async () => {
+          const st = newStore();
           const T = () => st.getState();
           dialogAnswer = kantoor;
           await T().openFile(labels);
@@ -1083,10 +956,10 @@ async function main(): Promise<void> {
           return { st, T, first, before, other };
         };
         for (const [how, path] of [['pad', kantoor], ['link', link]] as const) {
-          const { st, T, first, before, other } = await launchCase(true);
+          const { st, T, first, before, other } = await launchCase();
           st.setState(s => { s.recentFiles = []; });
           clearNotices(st);
-          await openLaunchFiles(st, [path], io, labels, () => false, launchOptions(st));
+          await openLaunchFiles(st, [path], io, labels, () => false, launchOptions);
           eq(`B10 tweede start, ${how}: naar het open tabblad, dezelfde versie, geen melding`, [
             T().activeDocumentId, T().documents.length, notices(st),
           ], [first, 2, []]);
@@ -1095,7 +968,7 @@ async function main(): Promise<void> {
           eq(`B10 tweede start, ${how}: het andere tabblad onveranderd`, tab(st, other)?.filePath, school);
         }
         {
-          const st = newStore(true);
+          const st = newStore();
           const T = () => st.getState();
           dialogAnswer = school;
           await T().openFile(labels);
@@ -1103,7 +976,7 @@ async function main(): Promise<void> {
           let waiting!: () => void;
           const entered = new Promise<void>((r) => { waiting = r; });
           st.setState(s => { s.recentFiles = []; });
-          const launching = openLaunchFiles(st, [kantoor], io, labels, () => { waiting(); return blocked; }, launchOptions(st));
+          const launching = openLaunchFiles(st, [kantoor], io, labels, () => { waiting(); return blocked; }, launchOptions);
           await entered;
           dialogAnswer = kantoor;
           await T().openFile(labels);
@@ -1119,8 +992,8 @@ async function main(): Promise<void> {
           ], [late, 2, []]);
           eq('B10 tabblad dat tijdens het wachten opende: Recent zoals main', T().recentFiles[0]?.ref, { kind: 'path', path: school });
         }
-        for (const flag of [true, false]) {
-          const st = newStore(flag);
+        {
+          const st = newStore();
           const T = () => st.getState();
           dialogAnswer = school;
           await T().openFile(labels);
@@ -1128,56 +1001,24 @@ async function main(): Promise<void> {
           let waiting!: () => void;
           const entered = new Promise<void>((r) => { waiting = r; });
           const before = ipc.calls.length;
-          const launching = openLaunchFiles(st, [kantoor], io, labels, () => { waiting(); return blocked; }, launchOptions(st));
+          const launching = openLaunchFiles(st, [kantoor], io, labels, () => { waiting(); return blocked; }, launchOptions);
           await entered;
           T().addTask({ name: 'Gewijzigd in School' });
           await T().saveFile();
           blocked = false;
           await launching;
           const reads = ipc.calls.slice(before).filter(c => /^plugin:fs\|read_(text_)?file$/.test(c.command) && c.path === kantoor).length;
-          eq(`B10 flag ${flag ? 'aan' : 'uit'}: opslag in een ander tabblad tijdens het wachten; twee lezingen, zoals main`, [
+          eq('B10: opslag in een ander tabblad tijdens het wachten; twee lezingen', [
             T().filePath, T().project.name, T().isDirty, reads,
           ], [kantoor, 'Kantoor', false, 2]);
           writeFileSync(school, schoolIfc);
-        }
-        {
-          const ifcFormat = allReadFormats().find(f => f.extensions.includes('ifc'))!;
-          const parse = ifcFormat.read;
-          for (const route of ['startlink', 'openen'] as const) {
-            const { st, T, first } = await launchCase(true);
-            clearNotices(st);
-            ifcFormat.read = async (input, l, o) => {
-              st.setState(s => { s.ui.featureFlags = {}; });
-              return parse(input, l, o);
-            };
-            try {
-              if (route === 'startlink') await openLaunchFiles(st, [link], io, labels, () => false, launchOptions(st));
-              else await openVia(st, 'openen');
-            } finally { ifcFormat.read = parse; }
-            eq(route === 'startlink'
-              ? 'B10 flag uit tijdens het parsen, startbestand: naar het open tabblad, zoals main'
-              : 'B10 / R9-4 flag uit tijdens het parsen, openen (Sol, ronde 9): de tabkeuze leest de actuele flag ⇒ een tweede tabblad, zoals main', [
-              T().activeDocumentId === first, T().documents.length, ifcForeignContentEnabled(T().ui.featureFlags),
-              notices(st).filter(n => n[1] === CHANGED).length,
-            ], [route === 'startlink', route === 'startlink' ? 2 : 3, false, 0]);
-          }
-        }
-        {
-          const { st, T, first, before } = await launchCase(false);
-          clearNotices(st);
-          await openLaunchFiles(st, [kantoor], io, labels, () => false, launchOptions(st));
-          eq('B10 flag uit: de startroute wisselt zoals main, zonder melding', [
-            T().activeDocumentId, T().documents.length, notices(st).filter(n => n[1] === CHANGED),
-          ], [first, 2, []]);
-          eq('B10 flag uit: dat tabblad houdt zijn inhoud', tab(st, first), before);
         }
       }
 
       {
         const { openLaunchFiles } = await import('@/state/launchFiles');
-        const ipcFlagOn = new Map<string, string[]>();
-        for (const flag of [true, false]) for (const route of ['openen', 'recent', 'slepen', 'MCP', 'start'] as const) {
-          const app = newApp(flag);
+        for (const route of ['openen', 'recent', 'slepen', 'MCP', 'start'] as const) {
+          const app = newApp();
           const st = app.store;
           const T = () => st.getState();
           dialogAnswer = kantoor;
@@ -1187,22 +1028,19 @@ async function main(): Promise<void> {
           await T().openFile(labels);
           st.setState(s => { s.recentFiles = [{ id: 'r', ref: { kind: 'path', path: kantoor }, name: 'kantoor.ifc', addedAt: 1 }]; });
           const outer = internals.invoke;
-          const ipcSeen: string[] = [];
-          let active = false;
           internals.invoke = async (command, args, options) => {
             const at = (args as { path?: string } | undefined)?.path;
-            if (!active && events) ipcSeen.push(`${command.replace(/read_text_file$/, 'read_file')} ${at === kantoor ? 'kantoor' : at ?? ''}`);
             if (command === 'plugin:fs|stat') record('toets');
             if (at === kantoor && /^plugin:fs\|read_(text_)?file$/.test(command)) record('lees');
             return outer(command, args, options);
           };
-          const unsubscribe = st.subscribe((next, previous) => { if (next.activeDocumentId !== previous.activeDocumentId) { record('actief'); active = true; } });
+          const unsubscribe = st.subscribe((next, previous) => { if (next.activeDocumentId !== previous.activeDocumentId) record('actief'); });
           const getFs = fileToolDeps.getFs;
           fileToolDeps.getFs = async () => ({ ...await realFs(), homeDir: async () => dir });
           events = [];
           try {
             if (route === 'MCP') await getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, T().activeDocumentId));
-            else if (route === 'start') await openLaunchFiles(st, [kantoor], io, labels, () => false, { readOptions: readOptions(st), identityFs: fileIdentityFs });
+            else if (route === 'start') await openLaunchFiles(st, [kantoor], io, labels, () => false, { readOptions: DOCUMENT_READ_OPTIONS, identityFs: fileIdentityFs });
             else if (route === 'recent') await T().openRecentFile('r', labels);
             else await openVia(st, route);
           } finally {
@@ -1212,17 +1050,15 @@ async function main(): Promise<void> {
           }
           const seq = events;
           events = null;
-          console.log(JSON.stringify({ proef: 'T1 volgorde', route, flag, seq }));
+          console.log(JSON.stringify({ proef: 'T1 volgorde', route, seq }));
           if (route === 'start') {
-            eq(`T1 ${route} flag ${flag ? 'aan' : 'uit'}: lezen, toets, parsen, activeren (main)`, orderOf(seq), ['lees', 'toets', 'parse', 'actief']);
+            eq(`T1 ${route}: lezen, toets, parsen, activeren`, orderOf(seq), ['lees', 'toets', 'parse', 'actief']);
           } else {
-            eq(`T1 ${route} flag ${flag ? 'aan' : 'uit'}: lezen, parsen, activeren zoals main; geen stat in de hele actie`, [
+            eq(`T1 ${route}: lezen, parsen, activeren; geen stat in de hele actie`, [
               orderOf(seq), seq.includes('toets'),
             ], [['lees', 'parse', 'actief'], false]);
-            if (flag) ipcFlagOn.set(route, ipcSeen);
-            else eq(`D1 ${route}: met de flag aan dezelfde bestandsaanroepen als met de flag uit (main), tot het activeren`, ipcFlagOn.get(route), ipcSeen);
           }
-          eq(`T1 ${route} flag ${flag ? 'aan' : 'uit'}: één lezing in de hele actie`, seq.filter(e => e === 'lees').length, 1);
+          eq(`T1 ${route}: één lezing in de hele actie`, seq.filter(e => e === 'lees').length, 1);
         }
       }
 
@@ -1238,16 +1074,16 @@ async function main(): Promise<void> {
             const r = await getTool('planner_import_schedule')!.handler({ path: kantoor }, mcpContext(app, st.getState().activeDocumentId));
             return r.ok ? r.data as Record<string, unknown> : { fout: r };
           }
-          if (route === 'start') await openLaunchFiles(st, [kantoor], io, labels, () => false, { readOptions: readOptions(st), identityFs: fileIdentityFs });
+          if (route === 'start') await openLaunchFiles(st, [kantoor], io, labels, () => false, { readOptions: DOCUMENT_READ_OPTIONS, identityFs: fileIdentityFs });
           else if (route === 'recent') {
             st.setState(s => { s.recentFiles = [{ id: 'v', ref: { kind: 'path', path: kantoor }, name: 'kantoor.ifc', addedAt: 1 }]; });
             await st.getState().openRecentFile('v', labels);
           } else await openVia(st, route);
           return null;
         };
-        const setup = async (flagAtOpen = true, work = true) => {
+        const setup = async (work = true) => {
           writeFileSync(kantoor, kantoorIfc);
-          const app = newApp(flagAtOpen);
+          const app = newApp();
           const st = app.store;
           const T = () => st.getState();
           await openVia(st, 'openen', kantoor);
@@ -1255,14 +1091,13 @@ async function main(): Promise<void> {
           if (work) T().addTask({ name: 'Eigen werk' });
           T().newDocument();
           await openVia(st, 'openen', school);
-          st.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
           clearNotices(st);
           return { app, st, T, a, count: T().documents.length };
         };
         const marked = (st: Store, id: string) => hasChangedOnDisk(st.getState(), id);
         const shown = (st: Store) => changedOnDiskShown(st.getState());
         const changedTab = async (dirty: boolean) => {
-          const ctx = await setup(true, dirty);
+          const ctx = await setup(dirty);
           writeFileSync(kantoor, changedIfc);
           await openVia(ctx.st, 'openen', kantoor);
           clearNotices(ctx.st);
@@ -1292,22 +1127,8 @@ async function main(): Promise<void> {
               eq(`V5 ${route}: nog eens openen ⇒ nog steeds één strook`, notices(st), [['tabblad', CHANGED]]);
             }
             {
-              const { app, st, T, a, count } = await setup(false);
-              const data = await reopen(app, route);
-              if (route === 'start') {
-                eq('V6 start: het tabblad kent zijn versie niet ⇒ zoals main naar dat tabblad, geen melding (2064)', [
-                  T().activeDocumentId === a, T().documents.length - count, notices(st),
-                ], [true, 0, []]);
-              } else {
-                eq(`V6 ${route}: het tabblad kent zijn versie niet ⇒ een tweede tabblad met het bestand, zoals main`, [
-                  T().activeDocumentId !== a, T().documents.length - count, T().filePath, T().tasks.map(t => t.name), tab(st, a)?.tasks,
-                  notices(st).filter(n => n[1] === CHANGED), route === 'MCP' ? data?.alreadyOpen : null,
-                ], [true, 1, kantoor, ['Fundering'], ['Fundering', 'Eigen werk'], [], route === 'MCP' ? undefined : null]);
-              }
-            }
-            {
               writeFileSync(kantoor, kantoorIfc);
-              const app = newApp(true);
+              const app = newApp();
               const st = app.store;
               const T = () => st.getState();
               await openVia(st, 'openen', kantoor);
@@ -1323,44 +1144,6 @@ async function main(): Promise<void> {
               eq(`V7 ${route} (ronde 7): openen, bewerken, Ctrl+S, opnieuw openen ⇒ naar het tabblad, geen melding`, [
                 ...saved, T().activeDocumentId === a, T().documents.length - count, notices(st),
               ], [false, true, true, 0, []]);
-            }
-          }
-
-          for (const route of ['openen', 'recent', 'slepen', 'MCP'] as const) {
-            const { app, st, T, a, count } = await setup();
-            writeFileSync(kantoor, changedIfc);
-            const outer = internals.invoke;
-            let flipped = false;
-            internals.invoke = async (command, args, options) => {
-              const result = await outer(command, args, options);
-              if (!flipped && /^plugin:fs\|read_(text_)?file$/.test(command) && (args as { path?: string } | undefined)?.path === kantoor) {
-                flipped = true;
-                st.setState(s => { s.ui.featureFlags = {}; });
-              }
-              return result;
-            };
-            const getFsOuter = fileToolDeps.getFs;
-            const fs = await realFs();
-            fileToolDeps.getFs = async () => ({ ...fs, homeDir: async () => dir, readFile: async (path: string) => {
-              const bytes = await fs.readFile(path);
-              if (path === kantoor && !flipped) { flipped = true; st.setState(s => { s.ui.featureFlags = {}; }); }
-              return bytes;
-            } });
-            try {
-              await reopen(app, route);
-            } finally {
-              internals.invoke = outer;
-              fileToolDeps.getFs = getFsOuter;
-            }
-            if (route === 'MCP') {
-              eq('R9-4 MCP (Sol, ronde 9): de flag gaat uit tussen het lezen en de tabkeuze ⇒ een tweede tabblad met het bestand, zoals main', [
-                flipped, T().activeDocumentId !== a, T().documents.length - count, T().tasks.map(t => t.name), tab(st, a)?.tasks, marked(st, a),
-              ], [true, true, 1, ['Extern opgeslagen werk'], ['Fundering', 'Eigen werk'], false]);
-            } else {
-              eq(`R10-4 ${route} (Sol, ronde 10): de flag gaat uit tussen het lezen en het parsen ⇒ zoals main een leesfout, geen tabblad erbij en geen wissel`, [
-                flipped, T().activeDocumentId !== a, T().documents.length - count, T().tasks.map(t => t.name), tab(st, a)?.tasks, marked(st, a),
-                T().ui.notifications.filter(n => n.severity === 'error').map(n => n.messageKey),
-              ], [true, true, 0, ['Dak'], ['Fundering', 'Eigen werk'], false, ['notifications.openFailed']]);
             }
           }
 
@@ -1381,16 +1164,6 @@ async function main(): Promise<void> {
             eq('K9 (#1168): een export over het eigen bestand ⇒ het tabblad kent de nieuwe versie en de strook is weg', [
               before, exported, T().activeDocumentId === a, marked(st, a), shown(st), readFileSync(kantoor, 'utf8').includes('Extern opgeslagen werk'),
             ], [true, true, true, false, false, false]);
-          }
-
-          {
-            const { st, T, a } = await changedTab(false);
-            const before = marked(st, a);
-            T().setUI({ featureFlags: {} });
-            T().setUI({ featureFlags: { ifcForeignContent: true } });
-            eq('K10 (#1168): de flag uit en weer aan ⇒ het tabblad kent geen versie meer en de strook komt niet terug', [
-              before, T().activeDocumentId === a, T().knownTargetFingerprint, marked(st, a), shown(st),
-            ], [true, true, null, false, false]);
           }
 
           {
@@ -1432,36 +1205,11 @@ async function main(): Promise<void> {
             ], [true, [false, false], [true, true], false]);
             writeFileSync(kantoor, kantoorIfc);
           }
-
-          {
-            const { st, T, a } = await changedTab(false);
-            st.setState(s => { s.ui.featureFlags = {}; });
-            eq('K5 de flag gaat uit ⇒ de strook is weg', [shown(st), T().tasks.map(t => t.name), T().activeDocumentId === a],
-              [false, ['Fundering'], true]);
-          }
         } finally {
           fileToolDeps.getFs = getFs;
           writeFileSync(kantoor, kantoorIfc);
         }
       }
-
-      const offStore = newStore(false);
-      const O = () => offStore.getState();
-      dialogAnswer = kantoor;
-      await O().openFile(labels);
-      O().addTask({ name: 'Onopgeslagen werk' });
-      let count = 1;
-      for (const how of ['openen', 'link', 'recent', 'slepen'] as const) {
-        clearNotices(offStore);
-        await openVia(offStore, how);
-        count++;
-        eq(`B6 flag uit, ${how}: een tweede tabblad`, O().documents.length, count);
-        eq(`B6 flag uit, ${how}: het nieuwe tabblad is actief, met de inhoud van het bestand`,
-          [O().tasks.map(t => t.name), O().isDirty], [['Fundering'], false]);
-        eq(`B6 flag uit, ${how}: geen melding`, notices(offStore).filter(n => n[1] === CHANGED), []);
-      }
-      eq('B6 flag uit: alle tabbladen wijzen naar kantoor (of de link)', O().getOpenDocumentPayloads().map(d => d.payload.filePath),
-        [kantoor, kantoor, link, kantoor, kantoor]);
     } finally {
       ipc.dispose();
     }
@@ -1498,11 +1246,11 @@ async function main(): Promise<void> {
         dropped.arrayBuffer = () => { if (name === 'kantoor.ifc') record('lees'); return content.arrayBuffer(); };
         dropped.text = () => { if (name === 'kantoor.ifc') record('lees'); return content.text(); };
         const dt = { items: [{ kind: 'file', getAsFile: () => dropped, getAsFileSystemHandle: async () => handle }] };
-        await openDroppedFiles(store, droppedFilesFromDataTransfer(dt as never, readOptions(store)), labels, () => false, { readOptions: readOptions(store) });
+        await openDroppedFiles(store, droppedFilesFromDataTransfer(dt as never, DOCUMENT_READ_OPTIONS), labels, () => false);
       }
     };
 
-    const store = newStore(true);
+    const store = newStore();
     const S = () => store.getState();
     await openVia(store, 'openen');
     const a = S().activeDocumentId;
@@ -1563,8 +1311,8 @@ async function main(): Promise<void> {
       store.setState(s => { s.ui.pendingFormatNotice = null; });
     }
 
-    for (const flag of [true, false]) for (const how of ['openen', 'recent', 'slepen'] as const) {
-      const st = newStore(flag);
+    for (const how of ['openen', 'recent', 'slepen'] as const) {
+      const st = newStore();
       await openVia(st, 'openen');
       st.getState().newDocument();
       await openVia(st, 'openen', 'school.ifc');
@@ -1581,15 +1329,15 @@ async function main(): Promise<void> {
       }
       const seq = events;
       events = null;
-      console.log(JSON.stringify({ proef: 'T2 volgorde', how, flag, seq }));
-      eq(`T2 ${how} flag ${flag ? 'aan' : 'uit'}: lezen, parsen, activeren zoals main; de toets ${flag ? 'gestart' : 'niet'} vóór het activeren`, [
+      console.log(JSON.stringify({ proef: 'T2 volgorde', how, seq }));
+      eq(`T2 ${how}: lezen, parsen, activeren; de toets gestart vóór het activeren`, [
         orderOf(seq.filter(e => e !== 'toets')), seq.slice(0, seq.indexOf('actief')).includes('toets'),
-      ], [['lees', 'parse', 'actief'], flag]);
-      eq(`T2 ${how} flag ${flag ? 'aan' : 'uit'}: één lezing`, seq.filter(e => e === 'lees').length, 1);
+      ], [['lees', 'parse', 'actief'], true]);
+      eq(`T2 ${how}: één lezing`, seq.filter(e => e === 'lees').length, 1);
     }
 
     for (const how of ['openen', 'recent', 'slepen'] as const) {
-      const st = newStore(true);
+      const st = newStore();
       const S = () => st.getState();
       await openVia(st, 'openen');
       st.getState().newDocument();
@@ -1620,19 +1368,6 @@ async function main(): Promise<void> {
         unsubscribe();
         await opening.catch(() => undefined);
       }
-    }
-
-    const offStore = newStore(false);
-    const O = () => offStore.getState();
-    await openVia(offStore, 'openen');
-    O().addTask({ name: 'Onopgeslagen werk' });
-    let count = 1;
-    for (const how of ['openen', 'recent', 'slepen'] as const) {
-      clearNotices(offStore);
-      await openVia(offStore, how);
-      count++;
-      eq(`C4 flag uit, ${how}: een tweede tabblad`, [O().documents.length, O().tasks.map(t => t.name), O().isDirty], [count, ['Fundering'], false]);
-      eq(`C4 flag uit, ${how}: geen melding`, notices(offStore).filter(n => n[1] === CHANGED), []);
     }
   }
 

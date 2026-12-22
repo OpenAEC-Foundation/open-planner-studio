@@ -6,7 +6,7 @@ import { checkVoltooid } from './checkKit';
 
 const LOCALES = [
   'ar', 'bg', 'cs', 'da', 'de', 'en', 'es', 'fa', 'fi', 'fr', 'hr', 'hu', 'it', 'ja', 'ko', 'lo', 'nb', 'nl', 'pl', 'pt',
-  'ro', 'ru', 'sk', 'sr', 'sv', 'tr', 'uk', 'zh',
+  'ro', 'ru', 'sk', 'sr', 'sv', 'tr', 'uk', 'zh', 'pt-BR',
 ] as const;
 
 const TASK_GRID_KEYS = [
@@ -60,7 +60,7 @@ const TASK_GRID_KEYS = [
   'taskGrid.history.autoFitColumn',
   'taskGrid.history.resetColumns',
   'taskGrid.summary.baselineMissing',
-  'properties.assignments.unitsPerDay',
+  'properties.assignments.units',
   'properties.assignments.curve',
   'properties.assignments.remove',
   'relations.jumpTask',
@@ -227,6 +227,7 @@ const relationColumnWords: Record<(typeof LOCALES)[number], readonly [string, st
   nl: ['voorganger', 'opvolger'],
   pl: ['Poprzedniki', 'Następniki'],
   pt: ['Predecessoras', 'Sucessoras'],
+  'pt-BR': ['Predecessoras', 'Sucessoras'],
   tr: ['Öncüller', 'Ardıllar'],
   zh: ['前置任务', '后续任务'],
   cs: ['Předchůdci', 'Následníci'],
@@ -296,7 +297,13 @@ const fullGrid = fs.readFileSync(path.join(root, 'src/components/task-grid/FullT
 const cellEditor = fs.readFileSync(path.join(root, 'src/components/task-grid/TaskCellEditor.tsx'), 'utf8');
 const ganttWorkspace = fs.readFileSync(path.join(root, 'src/components/canvas/GanttWorkspace.tsx'), 'utf8');
 const taskTooltip = fs.readFileSync(path.join(root, 'src/components/canvas/TaskTooltipContent.tsx'), 'utf8');
-const externalLinkDialog = fs.readFileSync(path.join(root, 'src/components/dialogs/ExternalLinkDialog.tsx'), 'utf8');
+const externalLinkDir = path.join(root, 'src/components/dialogs/externalLink');
+const externalLinkDialog = [
+  'src/components/dialogs/ExternalLinkDialog.tsx',
+  ...fs.readdirSync(externalLinkDir)
+    .filter((name) => /\.(?:ts|tsx)$/.test(name))
+    .map((name) => `src/components/dialogs/externalLink/${name}`),
+].map((file) => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
 const relationCell = fs.readFileSync(path.join(root, 'src/engine/taskGrid/relationCell.ts'), 'utf8');
 const registry = registrySource;
 const navigation = fs.readFileSync(path.join(root, 'src/engine/taskGrid/navigation.ts'), 'utf8');
@@ -337,7 +344,7 @@ ok('Dynamische baselinekolommen gebruiken gelokaliseerde veldnamen',
     && registry.includes('taskGrid.summary.baselineVarianceDuration')
     && !registry.includes('`${baseline.name} — ${fieldName}`'));
 ok('Cel-editor gebruikt bestaande assignment- en curvelabels plus adapterbooleans',
-  cellEditor.includes("properties.assignments.unitsPerDay")
+  cellEditor.includes("properties.assignments.units")
     && cellEditor.includes("properties.assignments.curve")
     && cellEditor.includes("properties.assignments.remove")
     && cellEditor.includes('CURVE_KEY[curve]')

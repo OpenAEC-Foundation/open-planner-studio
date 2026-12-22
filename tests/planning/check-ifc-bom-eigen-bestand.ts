@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  atBomVersion, differences, inputHashes, isSwitch, loadFiles, recorded, runBoundaries, runCases, sha256, switchBaseline, SWITCHES,
+  atBomVersion, differences, inputHashes, loadFiles, recorded, runBoundaries, runCases, sha256,
+  placedNothing, stampSkipped,
   type Recording, type StepTrace,
 } from './bomEigenBestand';
 import { checkVoltooid } from './checkKit';
+
+const extern = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern;
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const recording = JSON.parse(readFileSync(join(repo, 'tests/planning/fixtures/main-bom-eigen-bestand.json'), 'utf8')) as Recording;
@@ -30,9 +33,32 @@ function expect(name: string, side: string, steps: readonly StepTrace[] | undefi
   check(`${name} (${side})`, found);
 }
 
-const extern = (step: StepTrace | undefined) => (step?.extra as { extern?: string } | undefined)?.extern;
-const flipOf = (name: string) => /; wissel (.+) bij [^;]+$/.exec(name)?.[1] ?? null;
+const writtenOnceAsBytes = (steps: readonly StepTrace[] | undefined): StepTrace[] | undefined =>
+  steps?.map(step => ({ ...step, events: step.events.replace(/(^| )write_text_file:/g, '$1write_file:') }));
+const flagOffOrSwitch = (name: string) => name.includes(', flag uit: ') || / wissel [^;]+$/.test(name);
 const UNREADABLE = ['error:notifications.ifcUnreadableTargetSave'];
+
+function earlierMoment(name: string): string | null {
+  const at = /bij (lezing-(\d+)|bomversie)(?=;|$)/.exec(name);
+  if (!at) return null;
+  const to = at[1] === 'bomversie' ? 'lezing-1' : Number(at[2]) > 1 ? `lezing-${Number(at[2]) - 1}` : null;
+  return to && name.split(`bij ${at[1]}`).join(`bij ${to}`);
+}
+
+function keptAtProofRead(pr: Record<string, StepTrace[]>, name: string, i: number): string | null {
+  let at: string | null = name;
+  while (at && pr[at]?.[i]?.openingProof && placedNothing(pr[at][i])) at = earlierMoment(at);
+  if (at && !pr[at] && at.includes(' | worker | ')) at = at.replace(' | worker | ', ' | hier | ');
+  const step = at ? pr[at]?.[i] : undefined;
+  if (!at || !step) return `${name}: geen poging bij de lezing van het bewijs van openen`;
+  return step.outcome === false && extern(step) === 'byte voor byte' ? null : `${name} → ${at}: uitkomst ${step.outcome}, extern ${extern(step)}`;
+}
+function keptBeforeStamp(pr: Record<string, StepTrace[]>, name: string, i: number): string | null {
+  const at = name.replace(/bij lezing-\d+/g, 'bij rekenen');
+  const step = pr[at]?.[i];
+  if (at === name || !step) return `${name}: geen poging met de ingreep vóór de stempel`;
+  return step.outcome === false && extern(step) === 'byte voor byte' ? null : `${name} → ${at}: uitkomst ${step.outcome}, extern ${extern(step)}`;
+}
 const CHANGED = ['error:notifications.ifcForeignTargetChanged'];
 
 try {
@@ -43,10 +69,8 @@ try {
     changed.map(k => `${k} is veranderd; maak de opname opnieuw met scripts/proef/maak-main-bom-eigen-bestand.mjs`));
   if (changed.length === 0) {
     const pr = await runCases(root, files, true, only);
-    const names = only ? Object.keys(pr) : [...new Set([...Object.keys(recording.cases), ...Object.keys(pr)])];
-    const expectation = (name: string) => recorded(recording, isSwitch(name) ? switchBaseline(name) : name);
-    let switches = 0, fired = 0;
-    const corner = new Map<string, number>();
+    const names = only ? Object.keys(pr) : [...new Set([...Object.keys(recording.cases).filter(name => !flagOffOrSwitch(name)), ...Object.keys(pr)])];
+    const expectation = (name: string) => recorded(recording, name);
     for (const name of names) {
       const mine = pr[name];
       if (atBomVersion(name)) {
@@ -54,42 +78,34 @@ try {
           !mine ? ['niet gedraaid'] : mine.flatMap(step => (extern(step) === 'overschreven' ? [`${step.step}: overschreven`] : [])));
         continue;
       }
-      const main = expectation(name);
-      const flip = flipOf(name);
-      check(`2212 ${name}: ${flip ? 'met een wissel zoals dezelfde poging zonder wissel op main' : 'met BOM zoals main zonder BOM'}`,
-        !main ? ['niet in de opname van main'] : !mine ? ['niet gedraaid'] : differences(main, mine, flip));
-      if (!flip || !mine) continue;
-      switches++;
-      if (mine.some(step => (step.extra as { ingreep?: boolean } | undefined)?.ingreep === true)) fired++;
-      const before = recorded(recording, name)?.at(-1), after = mine.at(-1);
-      if (before && after && (before.outcome !== after.outcome || JSON.stringify(before.notices) !== JSON.stringify(after.notices)
-        || before.disk !== after.disk)) {
-        const label = (step: StepTrace) => `${step.outcome ? 'schrijft' : 'weigert'}${step.notices.length ? ` (${step.notices.map(n => n.split(' ')[0].replace('error:notifications.', '')).join(', ')})` : ''}`;
-        const key = `wissel ${flip}: main ${label(before)} → PR ${label(after)}`;
-        corner.set(key, (corner.get(key) ?? 0) + 1);
-      }
+      const main = name.includes(' | hier | ') ? writtenOnceAsBytes(expectation(name)) : expectation(name);
+      check(`2212 ${name}: met BOM zoals main zonder BOM`,
+        !main ? ['niet in de opname van main'] : !mine ? ['niet gedraaid'] : differences(main, mine));
     }
-    console.log(`..  ${switches} gevallen met een flagwissel, waarvan ${fired} met de wissel echt midden in de poging`);
-    for (const [key, count] of [...corner].sort()) console.log(`..  hoek van de flagwissel, anders dan main nu: ${count}× ${key}`);
 
     const left = names.flatMap(name => {
       if (atBomVersion(name)) return [];
       return (expectation(name) ?? []).flatMap((step, i) => (extern(step) === 'byte voor byte' ? [{ name, i }] : []));
     });
     check(`2212 waar main de bytes van een ander liet staan, staan ze er na de PR byte voor byte nog (${left.length} gevallen)`,
-      left.filter(({ name, i }) => extern(pr[name]?.[i]) !== 'byte voor byte').map(({ name }) => name));
+      left.flatMap(({ name, i }) => {
+        if (extern(pr[name]?.[i]) === 'byte voor byte') return [];
+        const step = pr[name]?.[i], main = expectation(name)?.[i];
+        if (main && stampSkipped(main, step) && placedNothing(step)) {
+          const kept = keptBeforeStamp(pr, name, i);
+          return kept ? [kept] : [];
+        }
+        if (!step?.openingProof || !placedNothing(step)) return [name];
+        const kept = keptAtProofRead(pr, name, i);
+        return kept ? [kept] : [];
+      }));
 
     const kinds = ['pad', 'handle'] as const, routes = ['Ctrl+S', 'Automatisch opslaan'] as const;
-    const twelve = kinds.flatMap(kind => routes.flatMap(how => ['', ...SWITCHES.map(flip => `; wissel ${flip} bij lezing-1`)].map(flip =>
-      `LF | ${kind} | hier | ${how}, geopend, flag aan: een andere planning met BOM bij lezing-1${flip}`)));
-    const eight = kinds.flatMap(kind => (['hier', 'worker'] as const).flatMap(compute => routes.map(how =>
-      `LF | ${kind} | ${compute} | ${how}, geopend, flag aan: een gebouwmodel zonder BOM bij bomversie; wissel uit bij lezing-1`)))
-      .filter(name => !only || only.test(name));
-    check(`2212 de acht gevallen van de review van ronde 4 (${eight.length} gedraaid): het gebouwmodel dat tijdens de BOM-hash verschijnt, blijft byte voor byte staan`,
-      eight.filter(name => extern(pr[name]?.at(-1)) !== 'byte voor byte').map(name => `PR ${name}`));
+    const roundThree = kinds.flatMap(kind => routes.map(how =>
+      `LF | ${kind} | hier | ${how}, geopend, flag aan: een andere planning met BOM bij lezing-1`));
     if (!only) {
-      check('2212 de twaalf gevallen van de review van ronde 3: weigeren en de andere planning met BOM laten staan, op main en de PR',
-        twelve.flatMap(name => [expectation(name), pr[name]].flatMap((steps, side) => {
+      check('2212 de gevallen van de review van ronde 3: weigeren en de andere planning met BOM laten staan, op main en de PR',
+        roundThree.flatMap(name => [expectation(name), pr[name]].flatMap((steps, side) => {
           const last = steps?.at(-1);
           return last && last.outcome === false && extern(last) === 'byte voor byte' ? [] : [`${side ? 'PR' : 'main'} ${name}`];
         })));
@@ -107,9 +123,6 @@ try {
       const terug = at('extern de geopende planning terug zonder BOM');
       expect(`2212 grens ${terug}: main schrijft`, 'main', recording.boundaries[terug], { outcome: true, notices: [] });
       expect(`2212 grens ${terug}: de PR weigert het als gewijzigd doel`, 'PR', edges[terug], { outcome: false, notices: CHANGED, disk: opened });
-      const onbekend = at('onbekende versie na flag uit en aan');
-      expect(`2358 grens ${onbekend}: main schrijft`, 'main', recording.boundaries[onbekend], { outcome: true, notices: [] });
-      expect(`2358 grens ${onbekend}: de PR weigert het als onleesbaar doel`, 'PR', edges[onbekend], { outcome: false, notices: UNREADABLE });
     }
     const kiezer = 'handle | recht geweigerd, een andere planning met BOM in de wereld van het bestand';
     expect(`2358 grens ${kiezer}: main opent de kiezer en slaat op`, 'main', recording.boundaries[kiezer],

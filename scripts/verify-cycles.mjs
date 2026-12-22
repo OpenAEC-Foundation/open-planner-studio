@@ -2,6 +2,7 @@
 import esbuild from 'esbuild';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -32,13 +33,7 @@ const result = await esbuild.build({
       build.onResolve({ filter: /^ops:/ }, (args) => ({ path: args.path, external: true }));
     },
   }],
-  define: {
-    'import.meta.env.DEV': 'false',
-    'import.meta.env.PROD': 'true',
-    'import.meta.env.MODE': '"production"',
-    '__APP_VERSION__': '"0.0.0"',
-    '__OPS_DEV_INSTANCE__': '""',
-  },
+  define: esbuildNodeDefines('', { '__APP_VERSION__': '"0.0.0"' }),
 });
 
 const isOwn = (p) => (p.startsWith('src/') || p.startsWith('headless/mcp-server/src/') || p.startsWith('integrations/'))

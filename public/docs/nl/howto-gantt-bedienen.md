@@ -59,7 +59,7 @@ Meer over selecteren staat in [Taken selecteren, verwijderen en ongedaan maken](
 
 1. Gebruik *Zoomen +* en *Zoomen -* (*Start › Zoomen*), of de toetsen + en -. Het wiel zoomt ook; wanneer, hangt af van je scrollmodus (zie [App-instellingen](docs://ref-instellingen)).
 2. Wil je het hele project in beeld, kies dan *Beeld › Tijdschaal › Passend maken op project* of druk op Ctrl+0. *Herstellen* (op het tabblad *Beeld*) of de toets 0 zet de zoom terug op de standaard.
-3. Rechts onderin de statusbalk staat de zoom in pixels per dag, bijvoorbeeld *Zoom: 15px/dag*.
+3. Rechts onderin de statusbalk staat de zoom in pixels per dag, bijvoorbeeld *Zoom: 15px/dag*. Ernaast staan drie knoppen: *Uitzoomen* (−), *Inzoomen* (+) en *Passend maken op project*. Ze doen hetzelfde als de knoppen in het lint en staan er op elk tabblad van het lint. In de weergaven zonder Gantt (*Tabel*, *IFC* en *Rapport*, en met het resourcepaneel op het volle scherm) staan ze uit.
 
 Hoe verder je uitzoomt, hoe minder rasterlijnen er staan. Bij 8 pixels per dag of meer staat er een lijn voor elke dag, met een dikkere lijn op de weekgrens. Tussen 2 en 8 pixels per dag blijft alleen de weekgrens over. Onder 2 pixels per dag, op jaarniveau, zijn het alleen nog de maandgrenzen. Anders zou het canvas een egaal streeppatroon worden waarin de balken verdwijnen. De grijze weekenden en vrije dagen, en de weekbanden die om en om getint zijn, blijven op elk niveau staan; zij dragen de weekstructuur als de lijnen wegvallen. In de tijdlijnkop verschijnen de weeknummers en dagnummers pas als er ruimte voor is, en vanaf 40 pixels per dag staat er ook de weekdag voor het dagnummer.
 

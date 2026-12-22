@@ -1,6 +1,6 @@
 import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
-import { RECORDED_SLOT_KEYS, type RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
+import { RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, type RecordedFieldKey } from '@/services/ifc/ifcTaskSlots';
 import { createScratchDocumentContext } from './runtime/scratchDocument';
 import { buildWriteIFCInput } from './ifcSaveInput';
 import { MINUTE_MODEL_TIME_MODEL } from './migrations/minuteModel';
@@ -8,8 +8,13 @@ import { MINUTE_MODEL_TIME_MODEL } from './migrations/minuteModel';
 export function openMergePlanning(input: WriteIFCInput, side: 'uitvoer' | 'domein'): WriteIFCInput {
   const parsed = structuredClone(input) as ImportResult;
   if (side === 'domein') {
-    parsed.timeModel = MINUTE_MODEL_TIME_MODEL;
+    parsed.timeModel = input.minuteModelPending ? undefined : MINUTE_MODEL_TIME_MODEL;
     parsed.resourceCalendars = parsed.resourceCalendars?.filter(c => c.id !== parsed.project.calendarId);
+    for (const { time } of parsed.tasks) {
+      delete time.interferingFloat;
+      delete time.isNearCritical;
+      delete time.floatPath;
+    }
     if (input.recordedSourceFormat) {
       parsed.recordedTimesOrigin = 'ifc-own';
       parsed.recordedFields = recordedFieldsWritten(input);
@@ -24,7 +29,7 @@ function recordedFieldsWritten(input: WriteIFCInput): Record<string, RecordedFie
   const out: Record<string, RecordedFieldKey[]> = {};
   for (const task of input.tasks) {
     const withheld = input.withheldTaskTimeFields?.[task.id] ?? [];
-    out[task.id] = RECORDED_SLOT_KEYS.filter(key => !withheld.includes(key));
+    out[task.id] = [...RECORDED_SLOT_KEYS.filter(key => !withheld.includes(key)), ...RECORDED_SPAN_SLOT_KEYS];
   }
   return out;
 }

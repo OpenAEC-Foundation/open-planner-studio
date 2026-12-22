@@ -8,6 +8,7 @@ import { askActualStart } from '@/state/pendingQuestion';
 import { Field } from './shared';
 import { durationSuffixesFrom, formatRemainingDurationText } from '@/utils/taskDuration';
 import { isSummaryTask } from '@/utils/taskHierarchy';
+import { useEffectiveDurationDisplay, usePhaseDurationUnit, useTaskHoursPerDay } from '@/hooks/useDurationMeasure';
 
 let progressSeq = 0;
 
@@ -22,6 +23,9 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
 }) {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');
+  const hoursPerDay = useTaskHoursPerDay(task);
+  const durationDisplay = useEffectiveDurationDisplay();
+  const phaseUnit = usePhaseDurationUnit();
   const [actualError, setActualError] = useState<EntryRefusal | null>(null);
   const dragKey = useRef<string | undefined>(undefined);
   const derived = isSummaryTask(task);
@@ -173,7 +177,7 @@ export function TaskProgressFields({ task, onSetProgress, onSetActualStart, onSe
           </div>
           <Field label={t('properties.progress.remaining')}>
             <input
-              value={formatRemainingDurationText(task, { suffixes: durationSuffixesFrom(tCommon), locale: i18n.language })}
+              value={formatRemainingDurationText(task, hoursPerDay, { display: durationDisplay, phaseUnit, suffixes: durationSuffixesFrom(tCommon), locale: i18n.language })}
               disabled
               className="input !text-small !leading-4 !px-2.5 !py-1.5 opacity-60"
             />

@@ -4,7 +4,7 @@ Doel: je werk terughalen nadat de app of je browser onverwacht stopte en je niet
 
 ## Wanneer je dit nodig hebt
 
-De laptop viel uit, de app liep vast of het browsertabblad crashte, en je had de laatste wijzigingen nog niet opgeslagen. Zodra er ergens een wijziging is, bewaart de app op de achtergrond herstelkopieën van al je open projecten, hoogstens eens per tien seconden. Die kopie staat los van je projectbestand. Wat het verschil is met opslaan en automatisch opslaan, staat in [Bestanden en formaten](docs://uitleg-bestanden).
+De laptop viel uit, de app liep vast of het browsertabblad crashte, en je had de laatste wijzigingen nog niet opgeslagen. Als crashherstel beschikbaar is, bewaart de app na een wijziging op de achtergrond herstelkopieën van al je open projecten, hoogstens eens per tien seconden. Die kopie staat los van je projectbestand. Wat het verschil is met opslaan en automatisch opslaan, staat in [Bestanden en formaten](docs://uitleg-bestanden).
 
 ## Stappen
 
@@ -21,7 +21,11 @@ Het vraagteken rechtsboven in het venster opent dit artikel zonder dat je iets k
 
 **Je krijgt de stand van de laatste kopie.** Wat je in de laatste seconden voor de crash deed, kan ontbreken. Een project dat wijzigingen had, staat weer als *Niet opgeslagen* gemarkeerd. De geschiedenis van *Ongedaan maken* is leeg: je kunt geen stappen van vóór de crash terugdraaien. Zoom, scrollpositie en selectie worden opnieuw opgebouwd.
 
-**Op de desktop houdt een hersteld project zijn bestand, in de browser niet.** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand, met de herstelde stand. In de browser is een hersteld project niet meer aan zijn bestand gekoppeld: *Opslaan* vraagt waar het bestand moet komen. Ook de schakelaar *Automatisch opslaan* is dan grijs tot je het project één keer hebt opgeslagen.
+**Waar komt de herstelde planning terecht?** Op de desktop schrijft *Opslaan* naar het oorspronkelijke bestand. Ook in de browser kan een herstelde IFCX-planning haar bestand bijwerken als je het met bestandstoegang opende. Dat werkt ook nadat het bestand uit *Recent* is verdwenen. De browser kan je opnieuw om toestemming vragen. Zonder gekoppeld bestand krijg je bij IFCX een download. Voor een gewone IFC-planning vraagt de browser na herstel waar je die wilt opslaan.
+
+Viel de app uit vlak na het opslaan, dan controleert ze of de opgeslagen versie nog op schijf staat. Op de desktop en bij een gekoppeld IFCX-bestand in de browser krijg je in dat geval een melding dat je het bestand kunt openen. Kan de app de opslag niet bevestigen, dan blijft de herstelkopie beschikbaar.
+
+**Een herstelde kopie van een project met een gebouwmodel vraagt waar ze moet komen.** Heb je een project met een gebouwmodel gedupliceerd en daarna het origineel opgeslagen terwijl de kopie openstond, dan bewaart de app het gebouwmodel van de kopie apart. Herstelt de kopie na een crash met dat bewaarde model, dan is ze op de desktop niet aan een bestand gekoppeld: *Opslaan* vraagt waar het bestand moet komen. Zo overschrijft de kopie het bijgewerkte origineel niet.
 
 **Een project in de weergave *Datums zoals opgeslagen* blijft in die weergave.** Zie [Datums zoals opgeslagen](docs://uitleg-datums-zoals-opgeslagen).
 
@@ -36,6 +40,10 @@ Het vraagteken rechtsboven in het venster opent dit artikel zonder dat je iets k
 **De herstelgegevens hebben een onbekende versie of een ongeldige indeling.** Deze appversie kan die herstelset niet veilig lezen of bijwerken en toont een waarschuwing. De kopieën blijven bewaard, ook bij bewerken of afsluiten. Open dezelfde appversie die de kopieën maakte of een nieuwere versie en probeer opnieuw. Sla nieuw werk zelf op: voor de geblokkeerde herstelset worden geen nieuwe kopieën vastgelegd. In de browser blijven onbekende kopieën van andere tabbladen ook na zeven dagen staan; gedeelde archiefblobs worden dan niet opgeruimd. Andere ondersteunde tabbladen kunnen hun eigen kopieën blijven bijwerken.
 
 **De herstelopslag is tijdelijk geblokkeerd.** Een ander tabblad of een andere open verbinding houdt de upgrade van de browseropslag tegen. De app toont hiervoor een blijvende melding; dit betekent niet dat de bestaande kopieën beschadigd zijn. Ze blijven staan, maar deze pagina kan ze niet lezen of bijwerken en maakt geen nieuwe herstelkopieën. Sla je werk eerst zelf op, sluit andere tabbladen met deze app en laad deze pagina opnieuw om herstel opnieuw te proberen. Alleen het andere tabblad sluiten hervat crashherstel op deze pagina niet.
+
+**Crashherstel is gepauzeerd.** De browser kan voor dit tabblad geen eigen herstelsessie vastleggen. De app laat bestaande kopieën staan en maakt hier geen nieuwe kopieën. Sla je werk zelf op. Gebruik *Opslaan als* naar een nieuw bestand voor een IFC met gebouwmodel. Laad daarna hetzelfde tabblad opnieuw als de browser de sessie weer kan vastleggen. Open de app via HTTPS als crashherstel op een gewoon HTTP-adres buiten localhost is gepauzeerd.
+
+**Uitstellen van herstel is mislukt.** De app bewaart de bestaande kopieën en pauzeert nieuwe herstelrondes. Sla nieuw werk zelf op en laad hetzelfde tabblad opnieuw om de kopieën weer te zien. Je kunt dan alsnog herstellen of de keuze uitstellen.
 
 **Een kopie is beschadigd of tijdelijk niet leesbaar.** De app meldt *Hersteld bestand kon niet worden gelezen*, met de reden erbij, en biedt de overige projecten aan. Kies je *Herstellen*, dan blijven de onleesbare kopieën bewaard. Op desktop wordt een oude, wel herstelde kopie pas opgeruimd nadat een nieuwe herstelkopie veilig is vastgelegd. Is geen enkele kopie leesbaar, dan toont het venster alleen *Kopieën bewaren* en *Kopieën verwijderen*. Bewaren, Enter, Escape of sluiten laat de kopieën staan voor een latere herstelpoging. Verwijderen wist ze definitief; het venster waarschuwt dat dit niet ongedaan kan worden gemaakt.
 

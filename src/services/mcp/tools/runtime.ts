@@ -61,9 +61,9 @@ const BLOCKING_UI_FLAGS = [
   'showCalendarDialog', 'showUpdateDialog', 'showNewProjectDialog', 'showFeedbackDialog',
   'showStructureDialog', 'showLevelingDialog', 'showBaselineDialog', 'showColumnsDialog',
   'showFilterDialog', 'showLayoutsDialog', 'showProjectOverview', 'presentationMode',
-  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showProgressImportDialog', 'pendingActualStartQuestion',
-  'pendingPhaseAssignmentQuestion', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
-  'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning', 'savingBeforeClose', 'appClosing',
+  'showTourOverlay', 'showWelcomeDialog', 'showTutorialOffer', 'showWeeklyDialog', 'showProgressImportDialog', 'pendingActualStartQuestion',
+  'pendingPhaseAssignmentQuestion', 'pendingCsvColumns', 'pendingSiteOpen', 'pendingSiteSave', 'pendingIfcSchemaQuestion',
+  'pendingVariantDownload', 'pendingPlanOnlyQuestion', 'pendingForeignChangesQuestion', 'pendingDependentAnchorWarning', 'savingBeforeClose', 'appClosing',
 ] as const;
 
 function blockingDialogName(ui: UIState): string | null {
@@ -170,6 +170,7 @@ export async function runMutateTool(
   fn: () => MutationOutcome,
   opts?: {
     beforeTransaction?: () => void;
+    afterTransaction?: () => void;
   },
 ): Promise<McpToolResult> {
   const preErr = preBackupGuards(ctx);
@@ -204,6 +205,7 @@ export async function runMutateTool(
     return toolError(ctx, mapTransactionError(res.error), res.error);
   }
 
+  opts?.afterTransaction?.();
   const envelope = buildEnvelope(ctx);
   if (backupPath) envelope.backupCreated = backupPath;
   if (backupWithheld) envelope.backupWithheld = backupWithheld;

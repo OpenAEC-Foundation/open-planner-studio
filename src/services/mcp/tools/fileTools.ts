@@ -37,9 +37,11 @@ import { ScopeEscapeError } from '../fileScopeError';
 import { FileTextDecodingError } from '../fileTextError';
 import { isTauri } from '@/utils/platform';
 import { prepareIfcOutput, IfcWriteBlockedError } from '@/state/prepareIfcOutput';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent } from '@/services/ifc/foreign/ifcSource';
-import { detectXmlFlavor, parseOpenedFile, readFormatForFile, readFormatInput, readOptionsFor, type FormatInput, type FormatReadOptions } from '@/services/formatRegistry';
+import { settledUnchanged } from '@/state/documentSource';
+import { documentContentOf } from '@/state/documentSaveState';
+import { detectXmlFlavor, parseOpenedFile, readFormatForFile, readFormatInput, type FormatInput, type FormatReadOptions } from '@/services/formatRegistry';
 import { IFC_FOREIGN_OPEN_WARN_MIB, opensLargeForeignSource } from '@/services/ifc/foreignOpenSize';
 import { buildExportIFCInput, sameIFCSource } from '@/state/ifcSaveInput';
 import { exportHitsOwnFile } from '@/state/savedLiteralCalendars';
@@ -61,19 +63,16 @@ import { replaceOwnPathWithRecovery, type OwnPathReplaceResult } from '@/state/o
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { capturedTargetReaders } from '@/services/fileAccess/foreignSourceTarget';
 import { textWriteCheck, type TargetForeignScan } from '@/services/ifc/foreign/targetForeignScan';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { AppState } from '@/state/appStore';
 import type { ForeignSourceMark } from '@/services/ifc/foreign/foreignSourceMark';
 import {
-  exportTargetPermission, ifcFullWriteBlocked, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
+  exportTargetPermission, ifcFullWriteBlocked, protectIfcxModels, refusedTargetContent, refusedTargetIdentity, refusedWriteTarget,
   type WriteTargetDeps, type WriteTargetRefusal,
 } from '@/state/ifcForeignGuard';
-import { openTabFor, readsOwnIfcx, readVersionOf, switchToOpenDocument } from '@/state/openDocumentFor';
-import { ifcForeignContentEnabled, ifcxEnabled } from '@/utils/featureFlags';
-import { namesFollowFormat } from '@/state/ifcxGuard';
+import { openTabFor, readsOwnIfcx, readVersionOf, readWithoutSource, hashedForTabs, switchToOpenDocument } from '@/state/openDocumentFor';
 import { writtenForeignChangeCount } from '@/state/foreignChangesWrittenNotice';
 
-/** #804: IFC-uitvoer blijft geweigerd met ontbrekende bronbytes of de flag uit (`state/ifcForeignGuard.ts`). */
 const FOREIGN_CONTENT_REFUSAL = 'The active document contains a building model or data from other programs. The app cannot ' +
   'save or export it as IFC yet, because the IFC would lose that content. Other export formats still work.';
 
@@ -81,35 +80,22 @@ const UNKEPT_SOURCE_REFUSAL = 'The file this document was opened from has, or ma
   'server cannot keep: for example an IFC2X3 file with such data, a value from another program in a schedule field, or a ' +
   'file it could not read completely. An IFC written now could lose that data, so nothing was written. Reading and ' +
   'changing the schedule still work, but the changes made through this server stay in its memory only: neither route ' +
-  'below includes them, so make them again after the new import. What the user can do: if the file holds only a schedule ' +
-  '(for example one with an unusual header, or one saved by an older version), open it in the Open Planner Studio app with ' +
-  'the experimental setting "Open IFC with a building model" off and save it there. That setting is in Settings > ' +
-  'Advanced > Experimental; if that block is hidden, the setting keeps its last choice, and clicking the version number ' +
-  'there at least twice a second for 5 seconds (or holding Enter on it) shows the block. If the file does hold data from other ' +
-  'programs, saving in the app also keeps only the ' +
-  'schedule; to keep that data, save the file again as IFC4 or IFC4X3 in the program that made it and import it again.';
+  'below includes them, so make them again after the new import. What the user can do: open the file in the Open ' +
+  'Planner Studio app and save it there; the app keeps data from other programs in IFC4 and IFC4X3 files, and says so ' +
+  'when it cannot open or keep a file. Otherwise save the file again as IFC4 or IFC4X3 in the program that made it and ' +
+  'import it again.';
 
 function foreignContentRefusal(ctx: McpContext): string {
   return fileToolDeps.mainRouteUnlessForeign && ctx.app.store.getState().foreignSourceMark?.sourceMissing
     ? UNKEPT_SOURCE_REFUSAL : FOREIGN_CONTENT_REFUSAL;
 }
 
-/** #804 fase 1a, fixronde 1: het pad is het bronbestand van een open document met een vreemd deel. Blijft na fase 1c. */
-const FOREIGN_SOURCE_TARGET_REFUSAL = (path: string) => `'${path}' is the source file of an open document that also ` +
-  'contains a building model or data from other programs. Writing here would replace that content with only the ' +
-  'schedule. Export to another path.';
-
-/** Knownbug 1907: het pad is het bestand van een ander open document (zoals Opslaan als in de app, #1022). Geldt in de
- *  app en in de headless server, die ook meerdere documenten open kan hebben (review van #1064). */
 const OPEN_DOCUMENT_TARGET_REFUSAL = (path: string) => `'${path}' is the file of another open document. Writing here ` +
   'would replace that document\'s file. Export to another path, or close that document first.';
 
-/** #804 fixronde 2: het bestaande bestand op het pad bevat zelf een gebouwmodel (flag `ifcForeignContent` aan). */
 const BUILDING_MODEL_TARGET_REFUSAL = (path: string) => `'${path}' already contains a building model. Writing here ` +
   'would replace the model with only the schedule. Export to another path.';
 
-/** Review van #870: een bestaand STEP-bestand op het pad waarin de app geen datasectie volgens ISO 10303-21 vindt. De app
- *  kan niet zien of er een gebouwmodel in staat, dus schrijft hij er niet over (flag `ifcForeignContent` aan). */
 const UNREADABLE_TARGET_REFUSAL = (path: string) => `'${path}' is an IFC/STEP file the app cannot read reliably; it may ` +
   'contain a building model. Writing here could replace that model with only the schedule. Export to another path.';
 
@@ -134,22 +120,22 @@ const NOT_SAFELY_REPLACEABLE = (path: string) => `'${path}' cannot be replaced s
 function writeTargetError(ctx: McpContext, path: string, reason: WriteTargetRefusal | null): McpToolResult | null {
   switch (reason) {
     case null: return null;
-    case 'open-source': return toolError(ctx, 'VALIDATION', ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags)
-      ? OWN_FILE_TARGET_REFUSAL(path) : FOREIGN_SOURCE_TARGET_REFUSAL(path));
-    case 'open-document': return toolError(ctx, 'VALIDATION', OPEN_DOCUMENT_TARGET_REFUSAL(path));
+    case 'open-source': return toolError(ctx, 'VALIDATION', OWN_FILE_TARGET_REFUSAL(path));
+    case 'open-document': case 'source-not-secured': return toolError(ctx, 'VALIDATION', OPEN_DOCUMENT_TARGET_REFUSAL(path));
     case 'foreign-content': return toolError(ctx, 'VALIDATION', `'${path}' already contains data from other programs. Export to another path.`);
     case 'building-model': return toolError(ctx, 'VALIDATION', BUILDING_MODEL_TARGET_REFUSAL(path));
     case 'unreadable-target': return toolError(ctx, 'VALIDATION', UNREADABLE_TARGET_REFUSAL(path));
   }
 }
 
+const DOCUMENT_CHANGED_DURING_EXPORT = 'The document changed during the export. Nothing was written. Retry the export.';
+
 function replaceError(ctx: McpContext, path: string, result: OwnPathReplaceResult, stopped: McpToolResult | null): McpToolResult | null {
   switch (result.code) {
     case 'replaced': return null;
-    case 'stopped': return stopped ?? toolError(ctx, 'VALIDATION', 'The document changed during the export. Nothing was written. Retry the export.');
+    case 'stopped': return stopped ?? toolError(ctx, 'VALIDATION', DOCUMENT_CHANGED_DURING_EXPORT);
     case 'planning-changed': return toolError(ctx, 'VALIDATION', `The document changed during the export. '${path}' was not replaced; ` +
       'the file is as it was. Retry the export.');
-    case 'replace-withdrawn': return toolError(ctx, 'VALIDATION', FOREIGN_CONTENT_REFUSAL);
     case 'target-changed': return toolError(ctx, 'VALIDATION', TARGET_CHANGED(path));
     case 'save-as-only': return toolError(ctx, 'VALIDATION', NOT_SAFELY_REPLACEABLE(path));
     case 'not-recorded': return toolError(ctx, 'INTERNAL', `'${path}' cannot be replaced safely right now, because crash recovery ` +
@@ -176,13 +162,11 @@ function replacedNotice(path: string, result: Extract<OwnPathReplaceResult, { co
 
 /** Minimale bestandssysteem-abstractie voor de twee bestands-tools. */
 export interface McpFileFs extends FileIdentityFs {
-  /** De headless host beschermt bestaande doelen ook zonder UI-flag. */
-  readonly protectExistingTargets?: boolean;
   readonly warnsLargeForeignSource?: boolean;
   /** Wortel van de toegestane scope (`$HOME`). */
   homeDir(): Promise<string>;
   exists(path: string): Promise<boolean>;
-  writeTextFile(path: string, content: string): Promise<void>;
+  writeTextFile(path: string, content: string, refuseBeforePlace?: RefuseBeforePlace): Promise<void>;
   writeNewUserBytes?(path: string, bytes: Uint8Array): Promise<void>;
   readTextFile(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
@@ -205,7 +189,7 @@ export interface McpFileFs extends FileIdentityFs {
 interface UserFileReplace {
   observe(path: string): Promise<PickedSaveTarget['current'] | 'missing'>;
   replace(path: string, prepared: { bytes: Uint8Array; sha256: string }, expected: Uint8Array, guards: {
-    stopBeforeWrite: () => Promise<boolean>; refuseBeforePlace: RefuseBeforePlace; planningChanged: () => boolean; replaceAllowed: () => boolean;
+    stopBeforeWrite: () => Promise<boolean>; refuseBeforePlace: RefuseBeforePlace; planningChanged: () => boolean;
   }): Promise<OwnPathReplaceResult>;
 }
 
@@ -236,14 +220,14 @@ export async function realFs(): Promise<McpFileFs> {
       }),
     },
     writeNewUserBytes: async (p, bytes) => {
-      const dir = dirnameOf(p).replace(/\\/g, '/');
+      const dir = dirnameOf(p);
       if (dir) await mkdir(dir, { recursive: true });
       await writeNewUserBytesTauri(p, bytes);
     },
-    writeTextFile: async (p, content) => {
-      const dir = dirnameOf(p).replace(/\\/g, '/');
+    writeTextFile: async (p, content, refuseBeforePlace) => {
+      const dir = dirnameOf(p);
       if (dir) await mkdir(dir, { recursive: true }); // no-op wanneer de map al bestaat
-      await writeUserTextFileTauri(p, content); // `overwrite: true` mag een bestaand IFC nooit afkappen
+      await writeUserTextFileTauri(p, content, refuseBeforePlace);
     },
   };
 }
@@ -253,8 +237,8 @@ export const fileToolDeps: { getFs: () => Promise<McpFileFs>; mainRouteUnlessFor
   getFs: realFs, mainRouteUnlessForeign: false,
 };
 
-export function appForeignContentRoute(ctx: McpContext): boolean {
-  return ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags) && !fileToolDeps.mainRouteUnlessForeign;
+export function appForeignContentRoute(): boolean {
+  return !fileToolDeps.mainRouteUnlessForeign;
 }
 
 async function keptForeignContent(input: FormatInput): Promise<OpenedImport | null> {
@@ -273,7 +257,7 @@ interface HeadlessIfcRead {
 
 async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): Promise<HeadlessIfcRead> {
   const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
-  const check = textWriteCheck(text);
+  const check = await textWriteCheck(text);
   if (typeof check !== 'function') {
     const kept = await keptForeignContent({ name, bytes });
     if (kept) return { parsed: kept, unkept: () => null };
@@ -290,27 +274,14 @@ async function headlessIfcRead(path: string, name: string, bytes: Uint8Array): P
 
 // --- Padnormalisatie + scope ---------------------------------------------------------------------
 
-/**
- * Normaliseer een ABSOLUUT pad: backslashes → `/`, `.`/lege segmenten weg, `..` opgelost, geen
- * afsluitende slash. Retourneert `null` voor een relatief pad of een `..` dat boven de wortel klimt —
- * beide zijn per definitie niet te scopen en worden geweigerd. Bewust een eigen implementatie: het
- * Node-`path`-pakket bestaat niet in de webview-build.
- */
+const networkPath = /^[\\/]{2}/;
+const windowsDrive = /^[A-Za-z]:[\\/]/;
+
 export function normalizeAbsolutePath(input: string): string | null {
-  const unified = input.replace(/\\/g, '/');
-  // UNC- en devicepaden mogen niet stil een lokaal POSIX-pad worden (knownbug 213).
-  if (unified.startsWith('//')) return null;
-  let root = '';
-  let rest: string;
-  const drive = /^([A-Za-z]:)\//.exec(unified); // Windows: C:/…
-  if (drive) {
-    root = drive[1];
-    rest = unified.slice(drive[1].length);
-  } else if (unified.startsWith('/')) {
-    rest = unified;
-  } else {
-    return null; // relatief pad — er is geen werkmap-begrip aan deze kant van de bridge
-  }
+  if (networkPath.test(input)) return null;
+  const root = windowsDrive.test(input) ? input.slice(0, 2) : '';
+  if (!root && !input.startsWith('/')) return null;
+  const rest = root ? input.slice(2).replace(/\\/g, '/') : input;
   const out: string[] = [];
   for (const seg of rest.split('/')) {
     if (seg === '' || seg === '.') continue;
@@ -333,10 +304,12 @@ type ScopeCheck = { ok: true; path: string } | { ok: false; reason: string };
  * gebeurt op genormaliseerde paden; bij een Windows-driveletter hoofdletterongevoelig.
  */
 export function checkScope(home: string, input: string): ScopeCheck {
-  const expanded = input === '~' || input.startsWith('~/') || input.startsWith('~\\')
-    ? `${home.replace(/[\\/]+$/, '')}/${input.slice(2)}`
-    : input;
-  if ([expanded, home].some(path => path.replace(/\\/g, '/').startsWith('//'))) {
+  const windows = windowsDrive.test(home);
+  const path = input.startsWith('~\\') ? input.replace(/\\/g, '/') : input;
+  const expanded = path === '~' || path.startsWith('~/')
+    ? `${home.replace(windows ? /[\\/]+$/ : /\/+$/, '')}/${path.slice(2)}`
+    : path;
+  if (networkPath.test(expanded) || networkPath.test(home)) {
     return {
       ok: false,
       reason: 'UNC/network and Windows device paths are not supported by the file tools. ' +
@@ -353,7 +326,6 @@ export function checkScope(home: string, input: string): ScopeCheck {
         'that climbs above the root via \'..\', is refused).',
     };
   }
-  const windows = /^[A-Za-z]:/.test(target) || /^[A-Za-z]:/.test(root);
   const t = windows ? target.toLowerCase() : target;
   const r = windows ? root.toLowerCase() : root;
   const prefix = r.endsWith('/') ? r : `${r}/`;
@@ -443,7 +415,7 @@ export const fileTools: McpToolDef[] = [
   {
     name: 'planner_export_ifc',
     description: exportIfcDescription(false),
-    describe: ctx => exportIfcDescription(appForeignContentRoute(ctx)),
+    describe: () => exportIfcDescription(appForeignContentRoute()),
     kind: 'other',
     batchable: false, // export_ifc/import_schedule zijn uitgesloten van batch
     inputSchema: {
@@ -460,6 +432,10 @@ export const fileTools: McpToolDef[] = [
       // Volle guard incl. drift: we schrijven de inhoud van het ACTIEVE document weg.
       const blocked = guardNonTransactional(ctx);
       if (blocked) return blocked;
+      const asking = ctx.app.store.getState();
+      if (!(await settledUnchanged(ctx.app.store.getState, documentContentOf(asking, asking.activeDocumentId)!))) {
+        return postAwaitGuards(ctx) ?? guardNonTransactional(ctx) ?? toolError(ctx, 'VALIDATION', DOCUMENT_CHANGED_DURING_EXPORT);
+      }
       if (ifcFullWriteBlocked(ctx.app.store.getState())) return toolError(ctx, 'VALIDATION', foreignContentRefusal(ctx));
       const raw = (args ?? {}) as { path?: unknown; overwrite?: unknown };
       if (typeof raw.path !== 'string' || raw.path.trim() === '') {
@@ -469,8 +445,7 @@ export const fileTools: McpToolDef[] = [
         return toolError(ctx, 'VALIDATION', 'Parameter \'overwrite\' must be true or false.');
       }
       const overwrite = raw.overwrite === true;
-      const asked = ctx.app.store.getState();
-      if (namesFollowFormat(asked, asked.ui.featureFlags) && isIfcxName(raw.path.trim())) {
+      if (isIfcxName(raw.path.trim())) {
         return toolError(ctx, 'VALIDATION', IFCX_EXPORT_REFUSAL);
       }
 
@@ -513,14 +488,10 @@ export const fileTools: McpToolDef[] = [
       if (lateBlocked) return lateBlocked;
       const checked = ctx.app.store.getState();
       const refused = await refuseSilentSchemaChange(ctx, fs, path);
-      // Fixronde 1: niet over het bronbestand van een document met een vreemd deel (ook een ander open document, en ook
-      // na crashherstel, via het kenmerk). Pad of bestandsidentiteit, zoals de schemacontrole hierboven. Fixronde 2: met
-      // de flag aan ook niet over een bestaand bestand met een gebouwmodel (dezelfde doelcontrole als Opslaan als).
-      // Knownbug 1907: ook niet over het bestand van een ander open document, in de app en headless.
       const ref = { kind: 'path', path } as const;
       const pathReaders = () => (fs.scanTarget ? { scanPath: (p: string) => fs.scanTarget!(p) } : {});
       const identityDeps = {
-        identityFs: async () => fs, openDocumentsExcept: checked.activeDocumentId, protectExistingTargets: fs.protectExistingTargets,
+        identityFs: async () => fs, openDocumentsExcept: checked.activeDocumentId,
       };
       const identity = await refusedTargetIdentity(checked, ref, identityDeps);
       const live = ctx.app.store.getState();
@@ -569,9 +540,6 @@ export const fileTools: McpToolDef[] = [
           : 'This file host cannot create an exclusive new byte file. Nothing was written.');
       const ifcSchema = fileToolDeps.mainRouteUnlessForeign && output.prepared ? output.prepared.source.schemaName : projectIfcSchema(input.project);
       const question = ifcSchemaQuestionFor(state.project, state.ifcSource);
-      // Knownbug 1026 (review #872 ronde 3 en 4, Terra): een export over het eigen bestand legt de letterlijke kalenders
-      // vast, zoals Opslaan; een aantoonbaar ander bestand niet (`exportHitsOwnFile`). Schrijven en vastleggen staan onder
-      // dezelfde lock als Opslaan en AutoSave, zodat AutoSave er niet tussendoor de ankertekst schrijft.
       let replaceNotice: string | undefined;
       const changedWhileWaiting = (): McpToolResult | null => {
         const blocked = postAwaitGuards(ctx) ?? guardNonTransactional(ctx);
@@ -603,15 +571,13 @@ export const fileTools: McpToolDef[] = [
                 const now = ctx.app.store.getState();
                 return now.activeDocumentId !== state.activeDocumentId || !sameIFCSource(state, now) || now.ifcSource !== state.ifcSource;
               },
-              replaceAllowed: () => ifcForeignContentEnabled(ctx.app.store.getState().ui.featureFlags),
             });
             const failure = replaceError(ctx, path, result, stopped);
             if (failure) return failure;
             if (result.code === 'replaced') replaceNotice = replacedNotice(path, result);
           } else if (output.prepared) await fs.writeNewUserBytes!(path, output.prepared.bytes);
-          else await fs.writeTextFile(path, output.content);
+          else await fs.writeTextFile(path, output.content, protectIfcxModels(ctx.app.store.getState));
         } catch (e) {
-          // Knownbug 1131 stap 4: de nieuwe naam bestond intussen, of de plaatsing liet een onbekende stand achter.
           if (e instanceof ByteWriteError && e.reason === 'create-new') return toolError(ctx, 'VALIDATION',
             `'${path}' exists now; it did not exist when the export checked it. Nothing was written there. Check that file, and ${fs.replaceUserBytes
               ? 'export again with overwrite: true if you mean to replace it.' : 'export again to a new file name.'}`);
@@ -643,7 +609,7 @@ export const fileTools: McpToolDef[] = [
           tasks: state.tasks.length,
           /** Werkelijke uitkomst: stond er al een bestand op dit pad dat nu vervangen is? */
           overwritten: existed,
-          ...(state.ifcxReferences && ifcxEnabled(state.ui.featureFlags) ? {
+          ...(state.ifcxReferences ? {
             notice: 'The model reference and element links stay in the IFCX schedule. The IFC export omits them.',
           } : {}),
           ...(replaceNotice ? { replaceNotice } : {}),
@@ -666,10 +632,10 @@ export const fileTools: McpToolDef[] = [
   {
     name: 'planner_import_schedule',
     description:
-      'Open a schedule file (.ifc, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
-      'new active tab (an empty, unchanged active tab is reused); nothing is merged. In the app, with the experimental ' +
-      'setting "Open IFC with a building model" on, an IFC path that is already open in a tab (the same path text after it is resolved ' +
-      'inside the home folder) switches to that tab instead and returns it with `alreadyOpen: true`; that tab keeps its own content. ' +
+      'Open a schedule file (.ifc, .ifcx, .xml from P6 or MS Project, .csv, .xer, .mpp) inside the home folder in a ' +
+      'new active tab, reusing an empty unchanged tab when available. Documents stay separate. For an IFCX schedule saved ' +
+      'by this app, or for IFC when the running app (not the headless planner) answers, opening the same resolved path ' +
+      'inside the home folder switches to the existing tab and returns `alreadyOpen: true`. The tab keeps its own content. ' +
       'If the file differs from the version that tab last read or saved, the response also has `changedOnDisk: true` and the app ' +
       'shows the user a strip that says to close the tab and open the file again to see the new version. If the app does not ' +
       'know which version that tab has, the ' +
@@ -724,10 +690,7 @@ export const fileTools: McpToolDef[] = [
       let readOptions: FormatReadOptions = {};
       const keepsForeignOnly = fileToolDeps.mainRouteUnlessForeign && readFormatForFile(path).id === 'ifc';
       try {
-        // Gedeelde isBinary?readFile:readTextFile-tak,
-        // óók hier — `fs` (McpFileFs) is structureel compatibel met `readFormatInput`'s `FormatIO`.
-        // #804 fase 1a: met de flag `ifcForeignContent` leest IFC als bytes, zoals Bestand → Openen.
-        readOptions = { ...readOptionsFor(ctx.app.store.getState().ui.featureFlags), ifcBytes: keepsForeignOnly || appForeignContentRoute(ctx) };
+        readOptions = { ifcBytes: keepsForeignOnly || appForeignContentRoute() };
         input = await readFormatInput(path, fs, readOptions);
       } catch (e) {
         const code = e instanceof ScopeEscapeError ? 'SCOPE' : e instanceof FileTextDecodingError ? 'VALIDATION' : 'NOT_FOUND';
@@ -766,13 +729,17 @@ export const fileTools: McpToolDef[] = [
       // (`format`, voor de respons en de notices).
       // Lezen en parsen kunnen seconden duren: controleer pauze/alleen-lezen/dialoog opnieuw vlak
       // vóór het openen, anders opent de AI alsnog een document nadat de gebruiker hem stopte.
+      const ref: FileRef = { kind: 'path', path };
+      const oneTab = (appForeignContentRoute() || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget;
+      if (oneTab) await hashedForTabs(() => ctx.app.store.getState(), ref, null, parsed);
       const lateBlocked = postAwaitGuards(ctx);
       if (lateBlocked) return lateBlocked;
-      const ref: FileRef = { kind: 'path', path };
-      const tab = (appForeignContentRoute(ctx) || readsOwnIfcx(parsed)) && readFormatForFile(path).canBeSaveTarget
-        ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed)) : null;
-      if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab);
-      const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref });
+      const withoutSource = fileToolDeps.mainRouteUnlessForeign ? undefined
+        : readWithoutSource({ name: path, ref, content, bytes: input.bytes }, parsed);
+      const tab = oneTab
+        ? openTabFor(ctx.app.store.getState(), ref, null, readVersionOf(ref, parsed, null, withoutSource)) : null;
+      if (tab !== null) switchToOpenDocument(ctx.app.store.getState(), tab, fileToolDeps.mainRouteUnlessForeign ? undefined : parsed);
+      const opened = tab !== null ? null : ctx.app.store.getState().openAsDocument(parsed, { name: path, ref, readWithoutSource: withoutSource });
       const mark = opened && unkept ? unkept(ctx.app.store.getState()) : null;
       if (mark) ctx.app.store.setState((s) => { s.foreignSourceMark = mark; });
       // Drift-anker naar het RESULTERENDE document — anders zou de eerstvolgende
@@ -843,6 +810,34 @@ export const fileTools: McpToolDef[] = [
             `${documents.length === 1 ? '' : 's'} as ${documents.length} document` +
             `${documents.length === 1 ? '' : 's'}. Saving writes IFC.`,
           );
+        }
+        const unreadableJson = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => noticedUnreadableJson(r.ifcUnreadableJson)).map(entry => entry.label);
+        if (unreadableJson.length > 0) {
+          const one = unreadableJson.length === 1;
+          notices.push(`${unreadableJson.length} stored OPS value${one ? '' : 's'} in this IFC file could not be read. ` +
+            `The schedule skips ${unreadableJson.join(', ')}. Saving keeps ${one ? 'this value' : 'each value'} in the file until it is set again. Tell the user.`);
+        }
+        const readings = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcTextReadings ?? []);
+        if (readings.length > 0) {
+          notices.push(`${readings.length} text${readings.length === 1 ? '' : 's'} in this IFC file read${readings.length === 1 ? 's' : ''} differently ` +
+            'than in Open Planner Studio 0.1. The file comes from OPS 0.1 and was also written by another program, so ' +
+            `${readings.length === 1 ? 'it is' : 'they are'} read as standard STEP: ` +
+            readings.map(r => `${r.record}, field ${r.field}: ${r.boundary ? 'standard STEP does not end this text at its closing quote, so it is read with the OPS 0.1 boundary as' : 'read as'} "${r.standard}"; OPS 0.1 read "${r.literal}"`).join('; ') +
+            '. Tell the user and ask them to check these texts.');
+        }
+        const repairs = (isMultiDocumentImport(parsed) ? parsed.results : [parsed]).flatMap(r => r.ifcWorkingExceptionRepairs ?? []);
+        const repaired = repairs.flatMap(({ calendar, exceptions }) => exceptions.map(name => `${name} (${calendar})`));
+        const emptied = repairs.filter(({ exceptions }) => exceptions.length === 0).map(({ calendar }) => calendar);
+        if (repaired.length > 0) {
+          notices.push(`${repaired.length} calendar exception${repaired.length === 1 ? '' : 's'} in this IFC file read${repaired.length === 1 ? 's' : ''} as working: ` +
+            `${repaired.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
+            'no longer pointed to those exceptions; an exception that the file gives working hours, its own or the normal ones, therefore counts as working. ' +
+            'Saving after a change to the schedule writes the references again. Tell the user.');
+        }
+        if (emptied.length > 0) {
+          notices.push(`In ${emptied.length} calendar${emptied.length === 1 ? '' : 's'} in this IFC file no exception reads as a working day any more: ` +
+            `${emptied.join('; ')}. Another program, such as IfcOpenShell, renumbered the file, so the references to the working exceptions ` +
+            'no longer pointed to exceptions with working hours, and they do not count. Saving after a change to the schedule drops them. Tell the user.');
         }
         if (format !== 'IFC') {
           notices.push('The document has NO save target yet: saving writes IFC, so the source file is not overwritten — the user chooses a path when saving.');

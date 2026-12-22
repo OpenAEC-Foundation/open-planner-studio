@@ -1,11 +1,10 @@
-import type { ElementLink } from '@/services/ifc/foreign/elementLinks';
+import type { ElementLink } from '@/services/ifc/foreign/elementLinkTypes';
 import type { IfcSource } from '@/services/ifc/foreign/ifcSource';
-import { ifcForeignContentEnabled, ifcxEnabled, type FeatureFlagValues } from '@/utils/featureFlags';
 import { ifcxModelSession } from '@/services/ifc/ifcxModelSession';
+import { linkedElements } from '@/services/ifc/ifcx/linkedElements';
 import type { IfcxModelReferences } from '@/services/ifc/ifcx/modelReferences';
 
 interface ElementLinkState {
-  readonly ui: { readonly featureFlags: Readonly<FeatureFlagValues> };
   readonly ifcSource: IfcSource | null;
   readonly ifcxReferences?: IfcxModelReferences | null;
 }
@@ -16,11 +15,15 @@ interface ElementLinkCounts {
 }
 
 export function taskElementLinks(state: ElementLinkState, taskId: string): readonly ElementLink[] | undefined {
-  if (state.ifcxReferences && ifcxEnabled(state.ui.featureFlags)) {
-    return (ifcxModelSession(state.ifcxReferences)?.checkedLinks ?? state.ifcxReferences.elementLinks)?.get(taskId);
+  if (state.ifcxReferences) {
+    return (ifcxModelSession(state.ifcxReferences)?.checkedLinks ?? linkedElements(state.ifcxReferences))?.get(taskId);
   }
-  if (!ifcForeignContentEnabled(state.ui.featureFlags)) return undefined;
   return state.ifcSource?.elementLinks.get(taskId) ?? state.ifcSource?.detached?.objects.get(`task:${taskId}`)?.links;
+}
+
+export function linkedTaskIds({ elementLinks, detached }: IfcSource): ReadonlySet<string> {
+  const detachedTasks = [...detached?.objects ?? []].flatMap(([seed, { links }]) => links && seed.startsWith('task:') ? [seed.slice('task:'.length)] : []);
+  return new Set([...elementLinks.keys(), ...detachedTasks]);
 }
 
 export function elementLinkCounts(links: readonly ElementLink[]): ElementLinkCounts {
@@ -30,5 +33,5 @@ export function elementLinkCounts(links: readonly ElementLink[]): ElementLinkCou
 }
 
 export function uncheckedModelLinks(state: ElementLinkState): boolean {
-  return !!state.ifcxReferences && ifcxEnabled(state.ui.featureFlags) && !ifcxModelSession(state.ifcxReferences)?.elements;
+  return !!state.ifcxReferences && !ifcxModelSession(state.ifcxReferences)?.elements;
 }

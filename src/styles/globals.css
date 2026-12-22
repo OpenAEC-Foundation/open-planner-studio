@@ -97,6 +97,44 @@
   user-select: none;
 }
 
+.task-grid-column-header[data-grid-sortable="true"] {
+  padding-left: 8px;
+  padding-right: 15px;
+  cursor: pointer;
+}
+
+.task-grid-column-header[data-grid-sortable="true"] .task-grid-remove-column {
+  right: 1px;
+  width: 14px;
+}
+
+.task-grid-column-header[data-grid-sorted="true"] {
+  padding-left: 2px;
+  container: task-grid-sorted-header / inline-size;
+}
+
+.task-grid-column-header[data-grid-sorted="true"] .task-grid-column-sort {
+  margin-inline-start: 2px;
+}
+
+@container task-grid-sorted-header (max-width: 2.2em) {
+  .task-grid-column-header[data-grid-sorted="true"] .task-grid-column-sort {
+    margin-inline-start: 0;
+  }
+}
+
+.task-grid-column-sort {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin-inline-start: 4px;
+  color: var(--theme-accent);
+  font-size: var(--text-caption);
+  letter-spacing: 0;
+  line-height: 1;
+}
+
 .task-grid-column-label,
 .task-grid-cell-content,
 .task-grid-group-label {
@@ -116,6 +154,21 @@
 .task-grid-cell-content:has(.task-grid-editor-host) {
   flex: 1 1 auto;
   overflow: visible;
+}
+
+.date-marker {
+  flex-shrink: 0;
+  margin-inline-start: 2px;
+  color: var(--theme-text-muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+}
+
+.date-marker::before {
+  content: attr(data-date-marker-glyph);
 }
 
 .task-grid-cell {
@@ -202,6 +255,18 @@
 
 .task-grid-data-row[data-grid-dragging="true"] {
   opacity: 0.56;
+}
+
+/* Rijsleep (`useTableRowDrag`): het hele gebaar geen tekstselectie; de grijphand alleen bij een
+   echte sleep, niet bij een geweigerde poging in een gesorteerde of gegroepeerde weergave. */
+[data-ops-row-dragging],
+[data-ops-row-dragging] * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+[data-ops-row-dragging="active"] .task-grid-data-row {
+  cursor: grabbing;
 }
 
 .task-grid-data-row[data-grid-row-selected="true"]::before,
@@ -1072,6 +1137,10 @@
   white-space: nowrap;
 }
 
+.task-grid-relation-detail {
+  white-space: pre;
+}
+
 .task-grid-relation-icon {
   display: inline-flex;
   align-items: center;
@@ -1423,8 +1492,7 @@ button.task-grid-relation-reference {
    (`themePalette.ts` leest de opgeloste waarde) werken zonder dat ze iets van `--oa-*` weten.
    Wat de tokens niet kennen (balktinten, weekendarcering, relatierollen, de lichte rasterlijn)
    blijft een eigen OPS-waarde, per thema vastgezet. Volgende PR's vervangen `--theme-*` stap voor
-   stap door `--oa-*`; dit blok is de overgang. Spec: docs/superpowers/specs/2026-10-23-openaec-
-   style-repo-harmonisatie.md, fase B.
+   stap door `--oa-*`; dit blok is de overgang.
 
    Sleutel is `data-oa-theme`, niet `data-theme`: een element met een eigen `data-oa-theme` krijgt
    zo zowel de tokens als de brug opnieuw. `:root` staat erbij zodat een `<html>` zonder attribuut
@@ -2409,6 +2477,10 @@ body {
 
 .ops-toast.toast-info {
   background: var(--info);
+}
+
+.ops-toast--still {
+  animation: none;
 }
 
 .ops-toast.toast-error {

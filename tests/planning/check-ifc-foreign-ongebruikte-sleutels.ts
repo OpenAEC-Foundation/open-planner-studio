@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installDeterminism } from './ifcPariteitKern';
-import { cloneDomain, mergeProblems, openForeign, settle, type Domain, type Opened } from './ifcMergeKern';
+import { cloneDomain, mergeProblems, openForeign, openForeignRaw, settle, type Domain, type Opened } from './ifcMergeKern';
 import { storeEdit } from './ifcAppRoute';
 import { checkMergeOutput, MergeNeedsPhase2Error, prepareIfcWrite } from '@/services/ifc/foreign/mergeWriter';
 import type { IfcSource, PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
@@ -198,7 +198,7 @@ await scenario('review 1: een vreemd lid G#3 in de pset en een derde toewijzing:
     if (!(e instanceof MergeNeedsPhase2Error)) throw e;
     const details = e.cases.map(c => `${c.kind}: ${c.detail}`);
     ok(`review 1, vangnet: een eigen sleutel met de naam van een vreemd lid weigert met een dubbele naam (${details.slice(0, 2).join(' | ')})`,
-      details.some(d => /^uitvoer-controle: .*dubbel/.test(d)));
+      details.some(d => /^vreemd-lid: .*#9204 .*de naam van een property die de writer zelf schrijft/.test(d)));
   }
 }
 
@@ -281,10 +281,10 @@ if (kept) {
   ok('flag uit (de route van main): de gewone writer geeft met de ongebruikte sleutels dezelfde bytes als zonder', plainWith === plainWithout);
   ok(`flag uit (de route van main): de ongebruikte sleutels vallen weg, zoals op main (${show(assignmentKeysOf(latin1(plainWith), TASK_GUID))})`,
     show(assignmentKeysOf(latin1(plainWith), TASK_GUID)) === show([own0, own1]));
-  const flagOn = await openForeign(latin1(withKeys));
-  ok('flag aan zonder vreemd deel: geen vreemd deel, dus de gewone writer (knownbug 2210)', flagOn.ifcSource?.foreign === false);
-  ok(`review 2: flag aan zonder vreemd deel: de bron heeft geen lijst ongebruikte sleutels, zoals op main (${show(flagOn.ifcSource?.unusedKeys)})`,
-    flagOn.ifcSource !== undefined && !('unusedKeys' in flagOn.ifcSource));
+  const flagOn = await openForeign(latin1(withKeys)), flagOnSource = (await openForeignRaw(latin1(withKeys))).ifcSource;
+  ok('flag aan zonder vreemd deel: geen vreemd deel, dus de gewone writer', flagOn.ifcSource === undefined && flagOnSource?.foreign === false);
+  ok(`review 2: flag aan zonder vreemd deel: de bron heeft geen lijst ongebruikte sleutels, zoals op main (${show(flagOnSource?.unusedKeys)})`,
+    flagOnSource !== undefined && !('unusedKeys' in flagOnSource));
 }
 
 {
@@ -295,7 +295,7 @@ if (kept) {
     domain.project.description = `${domain.project.description} (proef grens)`;
     try {
       const prepared = await prepareIfcWrite(domain, opened.ifcSource!);
-      ok(`grens, ${label}: verwacht een weigering (knownbug 2210), maar de merge schreef: ${show(assignmentKeysOf(prepared.bytes, TASK_GUID))}`, false);
+      ok(`grens, ${label}: verwacht een weigering, maar de merge schreef: ${show(assignmentKeysOf(prepared.bytes, TASK_GUID))}`, false);
     } catch (e) {
       if (!(e instanceof MergeNeedsPhase2Error)) throw e;
       ok(`grens, ${label}: weigert met niet-gedragen of niet-eenduidig (${e.cases.slice(0, 2).map(c => `${c.kind}: ${c.detail}`).join(' | ')})`,

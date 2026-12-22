@@ -31,9 +31,10 @@ import { notifyStartEdit, type StartEditNotice } from '@/state/startConstraintNo
 import { ROW_DRAG_THRESHOLD } from './constants';
 import {
   dagslotMinutes, dagslotMinutesBetween, dagslotMoment, dagslotWorkMinimum, dragWorkdaySteps, hourSnapMinutesFor, snapTimelineDate,
-  splitWorkdayStart, splitWorkdayMinutes, splitWorkMinimum, splitWorkdayUnits,
+  splitLabelAmount, splitWorkdayStart, splitWorkdayMinutes, splitWorkMinimum,
 } from './timelineSnap';
 import { listenWindowDrag } from '@/hooks/listenWindowDrag';
+import type { SplitLabelAmount } from '@/utils/taskDuration';
 import { finishIsActual, startIsActual, shownFinish, shownStart } from '@/utils/taskDates';
 import { BASELINES_PROGRESS_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { refusalNotice } from '@/state/refusalNotice';
@@ -77,8 +78,7 @@ export interface SplitDragLabel {
   x: number;
   top: number;
   kind: 'gap' | 'work';
-  units: number;
-  hourMode: boolean;
+  amount: SplitLabelAmount;
 }
 
 export function editableSplitPieces(task: Task, calendar: WorkCalendar, segmentCount: number): SplitPiece[] | null {
@@ -498,10 +498,7 @@ export function useBarDrag({
         : result.pieces.filter(p => p.kind === 'work')[split.index]?.minutes ?? 0;
       if (top !== null) {
         setSplitLabel({
-          x, top, kind: split.kind, hourMode: !split.dayZoom && split.axisKind === 'minutes' && split.hoursUnit,
-          units: split.axisKind === 'dagslots' ? Math.round((edited / dagslotMinutes(split.eng)) * 100) / 100
-            : split.dayZoom ? splitWorkdayUnits(split.pieceStart, edited, split.eng, split.cal)
-              : split.unitMinutes > 0 ? Math.round(edited / split.unitMinutes) : 0,
+          x, top, kind: split.kind, amount: splitLabelAmount(split, split.pieceStart, edited),
         });
       }
     };

@@ -19,7 +19,7 @@ for (const profile of ['ops', 'p6', 'msproject'] as const) for (const start of [
  const opts = { projectStartDate: '2026-06-01', schedulingOptions: effectiveSchedulingOptions({ schedulingProfile: builtInProfile(profile) }) };
  const chain = new CPMSolver([a, make('B', start)], [fs], calendar, [], opts).solve();
  const finish = start.endsWith('T07:00') ? '2026-06-02T07:00' : '2026-06-02T00:00';
- eq(`${profile}, ${start}: 24 uur en opvolger niet een dag te laat`, [chain.tasks.get('A')!.earlyFinish, chain.tasks.get('B')!.earlyStart], [finish, '2026-06-02T07:00']);
+ eq(`${profile}, ${start}: 24 uur en opvolger niet een dag te laat`, [chain.tasks.get('A')!.earlyFinish, chain.tasks.get('B')!.earlyStart], [profile === 'p6' ? '2026-06-02T07:00' : finish, '2026-06-02T07:00']);
  const exact = new CPMSolver([{ ...a, constraint: { type: 'FNLT', date: finish } }], [], calendar, [], opts).solve();
  eq(`${profile}, ${start}: FNLT op exact eindmoment geeft geen negatieve speling of schending`, [exact.tasks.get('A')!.totalFloat, exact.violatedConstraintTaskIds], [0, []]);
  const earlier = new CPMSolver([{ ...a, constraint: { type: 'FNLT', date: '2026-06-01' } }], [], calendar, [], opts).solve();

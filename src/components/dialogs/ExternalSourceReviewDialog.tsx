@@ -18,12 +18,6 @@ type ReviewState =
   | { kind: 'failed' }
   | { kind: 'read'; source: ExternalSourceDoc; locator: ExternalSourceLocator; version: string };
 
-/**
- * *Bekijken* bij een nieuwe versie van een bron (keuze 1, Ethan 2026-11-03; stap 1.5 in
- * `docs/relaties-tussen-projecten.md` en 5.2 punt 2): de app leest de bron opnieuw, ververst de ankers in
- * een kopie van het plan, rekent die door en toont per koppeling het oude en het nieuwe anker en wat er in
- * het eigen plan verschuift. *Accepteren* zet het resultaat als één undo-stap; *Later* laat het plan staan.
- */
 export function ExternalSourceReviewDialog() {
   const { t, i18n } = useTranslation('task');
   const { t: tCommon } = useTranslation('common');

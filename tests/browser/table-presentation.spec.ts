@@ -295,6 +295,7 @@ test('tabel: relatiechips krijgen één kleur per richting, sturend als sterkere
   await expect(predecessorsCell.locator('[data-icon="planning.driving-unknown"]')).toHaveCount(0);
   const drivingWbs = await page.evaluate(id => window.__OPS__!.store.getState().tasks.find(task => task.id === id)!.wbsCode, drivingPredId);
   const mainWbs = await page.evaluate(id => window.__OPS__!.store.getState().tasks.find(task => task.id === id)!.wbsCode, mainId);
+  expect(await drivingChip.locator('.task-grid-relation-detail').innerText()).toMatch(/^ FS\+2/);
   await expect(taskCell(page, mainId, 'relation.driving')).toHaveText(`← ${drivingWbs}`);
   await expect(taskCell(page, drivingPredId, 'relation.driving')).toHaveText(`→ ${mainWbs}`);
   await slackChip.locator('.task-grid-relation-jump').hover();

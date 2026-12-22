@@ -177,7 +177,8 @@ export function DatePickerPanel({ anchorRef, value, onPick, onClose, ignoreRef, 
       onClick={e => e.stopPropagation()}
       onMouseDown={e => {
         e.stopPropagation();
-        if (!(e.target as HTMLElement).closest('button')) e.preventDefault();
+        e.preventDefault();
+        if (e.button === 0) (e.target as Element).closest('button')?.focus({ preventScroll: true });
       }}
     >
       <div className="ops-date-picker__head">

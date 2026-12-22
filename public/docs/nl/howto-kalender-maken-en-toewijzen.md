@@ -51,7 +51,7 @@ Alleen de taken zonder eigen kalender gaan mee.
 
 ## Valkuilen en wat de app dan doet
 
-**Geen werkdagen.** Zet je alle weekdagen uit, dan kan de app niet rekenen. Bij het doorrekenen meldt hij *De kalender heeft geen werkdagen ingesteld*.
+**Geen werkdagen.** Als alle weekdagen uit staan en de kalender ook geen datumgebonden werktijd uit IFC bevat, meldt de app bij het doorrekenen *De kalender heeft geen werkdagen ingesteld*. Een geïmporteerde kalender met alleen datumgebonden werktijd rekent binnen die perioden.
 
 **Ongeldige invoer.** Een pauze buiten de werkdag, een begintijd na de eindtijd of een feestdag met een onjuiste datum krijgt een rode melding bij het veld, en *Toepassen* is uitgeschakeld tot je het herstelt. Bij een ongeldige pauze of feestdag staat er ook een waarschuwingsteken bij de kalender in de lijst (*Deze kalender bevat ongeldige invoer*).
 

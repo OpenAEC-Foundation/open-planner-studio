@@ -8,7 +8,6 @@
     "from": "Od",
     "to": "Do",
     "days": "Dny",
-    "unitsPerDay": "Jednotky přiřazení (jedn./den)",
     "hoursPerDayCol": "Hodiny/den",
     "actual": "Skutečná práce (h)",
     "hoursTotal": "Hodiny",
@@ -62,7 +61,6 @@
       "assignmentId": "ID přiřazení",
       "assignmentResourceId": "ID zdroje přiřazení",
       "assignmentTaskId": "ID úkolu přiřazení",
-      "assignmentUnits": "Jednotky přiřazení za den",
       "calendar": "Kalendář",
       "childIds": "ID podřízených úkolů",
       "color": "Barva",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Dokončení pracovního okna",
       "workWindowStart": "Zahájení pracovního okna",
       "workRule": "Typ úkolu",
-      "assignmentPlannedUnits": "Plánované jednotky přiřazení za den",
+      "assignmentPlannedUnits": "Plánované jednotky přiřazení",
       "assignmentPlannedWork": "Plánovaná práce (hodiny)",
       "assignmentActualWork": "Skutečná práce (hodiny)",
       "assignmentRemainingWork": "Zbývající práce (hodiny)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Zvolený kalendář neexistuje.",
       "calendarHours": "Kalendář tohoto úkolu nemá pracovní hodiny za den.",
       "durationConversionNotExact": "Tuto dobu trvání nelze v tomto kalendáři převést na druhou jednotku.",
+      "durationConversionNeedsCalculation": "Nejprve proveďte přepočítání plánu (F5): převod závisí na tom, kde se úkol nachází.",
       "fixedWorkIsHours": "Úkol typu pevná práce má vždy jednotku hodin.",
       "milestoneRequired": "Toto pole platí jen pro milníky.",
       "milestoneUnavailable": "Souhrnný úkol s dílčími úkoly nemůže být milník.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Nejdřív nastavte typ omezení, pak zadejte datum omezení.",
       "constraintHardUnavailable": "Pevné omezení vyžaduje typ omezení s datem.",
       "hammockUnavailable": "Tento úkol nemůže být překlenovací úkol.",
+      "manualSchedulingSummary": "Souhrnný úkol následuje své dílčí úkoly a nelze ho plánovat ručně. Nastavte úkoly pod ním na ručně plánované.",
+      "manualSchedulingHammock": "Překlenovací úkol následuje své závislosti a nelze ho ručně plánovat.",
       "activityCode": "Vyberte hodnotu z tohoto kódu aktivity.",
       "activityCodeAmbiguous": "Tato hodnota kódu aktivity se vyskytuje víckrát. Vyberte ji ze seznamu.",
       "activityCodeTypeNotFound": "Tento kód aktivity už neexistuje.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Tento zdroj je už úkolu přiřazen.",
       "assignmentDuplicateId": "Toto přiřazení se vyskytuje víckrát.",
       "assignmentIdentity": "Toto přiřazení patří k jinému zdroji.",
-      "assignmentUnits": "Zadejte jednotky přiřazení za den jako číslo větší než 0.",
+      "assignmentUnits": "Zadejte jednotky přiřazení jako číslo větší než 0.",
       "assignmentWork": "Zadejte zbývající práci v hodinách jako číslo větší než 0 (název: hodiny; …).",
       "assignmentCurve": "Vyberte známou křivku přetížení.",
       "assignmentCostResource": "Nákladový zdroj má pouze částku: žádné jednotky přiřazení, křivku ani práci.",
@@ -269,6 +270,12 @@
       "pin": "Připnout",
       "unpin": "Odepnout",
       "autoFit": "Přizpůsobit",
+      "sortColumn": "Seřadit podle {{column}} (Shift+klik přidá úroveň)",
+      "sortAscending": "Seřadit vzestupně",
+      "sortDescending": "Seřadit sestupně",
+      "clearSort": "Zrušit řazení v tomto sloupci",
+      "sortRankAscending": "Úroveň řazení {{level}}, vzestupně",
+      "sortRankDescending": "Úroveň řazení {{level}}, sestupně",
       "search": "Hledat",
       "searchResults": "Výsledky hledání",
       "noResults": "Žádné výsledky"
@@ -349,6 +356,7 @@
     "hours": "Hodiny",
     "invalid": "Zadejte počet dnů nebo hodin, například 2,5d nebo 12h.",
     "conversionNotExact": "{{value}} nelze v tomto kalendáři převést na druhou jednotku. Jednotka se nezměnila.",
+    "calculateFirst": "Nejprve proveďte přepočítání plánu (F5): převod závisí na tom, kde se úkol nachází.",
     "unitInfo": "Zvolená jednotka patří k tomuto úkolu. Dny se počítají jako pracovní dny; hodiny se počítají jako pracovní hodiny v rámci kalendáře. Jiný kalendář nezmění jednotku ani zadanou dobu trvání, ale může změnit datum dokončení."
   },
   "dialog": {
@@ -421,6 +429,7 @@
     "scheduleStartHint": "Plánované kotevní datum – vypočítané zahájení vyplývá z logiky plánování.",
     "duration": "Doba trvání (dny)",
     "constraint": "Omezení",
+    "summaryConstraintWarning": "Omezení a konečné termíny u souhrnného úkolu se do výpočtu nezahrnují. Zkontrolujte data souhrnného úkolu a naplánujte je ručně.",
     "constraintDate": "Datum omezení",
     "hardPin": "Povinný (pevné ukotvení)",
     "hardPinTip": "Pouze u MSO/MFO – pevně ukotví datum a přepíše logiku závislostí (P6 Mandatory).",
@@ -436,6 +445,8 @@
       "secondary-same-side": "Primární a sekundární omezení nesmí omezovat stejnou stranu."
     },
     "hammock": "Překlenovací úkol (odvozená doba trvání)",
+    "manuallyScheduled": "Ručně plánováno",
+    "manuallyScheduledHint": "Začátek a dokončení zůstanou na místě: závislosti, omezení ani kalendář tento úkol nepřesunou. Následníci se však řídí jeho daty.",
     "hammockDerivedHint": "Odvozená doba trvání – rozpětí mezi hnací vazbou zahájení a hnací vazbou dokončení (jen pro čtení).",
     "startDriver": "Hnací vazba zahájení",
     "finishDriver": "Hnací vazba dokončení",
@@ -519,7 +530,6 @@
       "resource": "Zdroj",
       "add": "Přiřadit zdroj",
       "remove": "Odstranit",
-      "unitsPerDay": "Jedn./den",
       "units": "Jednotky přiřazení",
       "curve": "Křivka",
       "amount": "Částka",
@@ -571,6 +581,17 @@
       "leveling": "vyrovnání",
       "unitDays": "pracovní dny",
       "unitHours": "hodiny"
+    },
+    "elementLinks": {
+      "linked_one": "Propojeno s {{count}} stavebním prvkem",
+      "linked_few": "Propojeno s {{count}} stavebními prvky",
+      "linked_many": "Propojeno s {{count}} stavebními prvky",
+      "linked_other": "Propojeno s {{count}} stavebními prvky",
+      "notFound_one": "{{count}} z nich nenalezen v tomto souboru",
+      "notFound_few": "{{count}} z nich nenalezeny v tomto souboru",
+      "notFound_many": "{{count}} z nich nenalezeny v tomto souboru",
+      "notFound_other": "{{count}} z nich nenalezeno v tomto souboru",
+      "unchecked": "Propojení se stavebními prvky nebylo zkontrolováno."
     }
   },
   "relations": {
@@ -695,6 +716,7 @@
     "sourceMissing": "zdroj není načten — pro obnovení znovu importujte",
     "pickTaskFirst": "Nejprve vyberte jeden úkol, ke kterému přidáte vazbu mezi projekty.",
     "refreshedToast": "Obnoveno kotev: {{refreshed}}, zastaralé: {{missing}}",
+    "lastRibbonRefresh": "Poslední obnovení přes pás karet",
     "noSourcesToast": "Žádné zdroje vhodné k obnovení (chybí cesta k souboru).",
     "notAvailableWeb": "Čtení zdrojových souborů je možné jen v desktopové aplikaci; použijte ruční záložní způsob.",
     "source": "Zdroj",
@@ -802,5 +824,16 @@
     "successor": "Následník tam",
     "predecessor": "Předchůdce tam",
     "anchor": "počítá s {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Skutečné zahájení, zadané jako průběh",
+    "actualFinish": "Skutečné dokončení, zadané jako průběh",
+    "constraint": "Omezení k tomuto datu: {{type}}, {{date}}",
+    "legend": "A = skutečné datum · * = omezení"
+  },
+  "barDates": {
+    "range": "{{start}} až {{finish}}",
+    "from": "od {{start}}",
+    "until": "do {{finish}}"
   }
 }

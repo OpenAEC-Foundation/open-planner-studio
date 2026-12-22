@@ -141,8 +141,8 @@ const recordedOf = (r: ImportResult, wbs: string): RecordedTime | undefined => {
   const bReopened = reopened.tasks.find(t => t.wbsCode === '1.2')!.id;
   const aReopened = reopened.tasks.find(t => t.wbsCode === '1.1')!.id;
   eq('6b het opgeslagen bestand draagt voor B alleen de vroege slots en de invoerslots (geen late/speling/kritiek)',
-    reopened.recordedFields?.[bReopened], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish']);
-  eq('6c …terwijl A (volledig vastgelegd) al zijn negen slots houdt', reopened.recordedFields?.[aReopened]?.length, 9);
+    reopened.recordedFields?.[bReopened], ['earlyStart', 'earlyFinish', 'scheduleStart', 'scheduleFinish', 'scheduleDuration']);
+  eq('6c …terwijl A (volledig vastgelegd) al zijn negen slots en de duur houdt', reopened.recordedFields?.[aReopened]?.length, 10);
   S().newProject();
   const voorHeropen = meldingen();
   S().applyOpenedImport(reopened, { filePath: null, recompute: true });
@@ -156,7 +156,7 @@ const recordedOf = (r: ImportResult, wbs: string): RecordedTime | undefined => {
   S().runCPM();
   const savedOutside = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
   const bOutside = savedOutside.tasks.find(t => t.wbsCode === '1.2')!.id;
-  eq('6h buiten de modus opgeslagen: alle negen slots (echte CPM-uitvoer)', savedOutside.recordedFields?.[bOutside]?.length, 9);
+  eq('6h buiten de modus opgeslagen: alle negen slots en de duur (echte CPM-uitvoer)', savedOutside.recordedFields?.[bOutside]?.length, 10);
 }
 
 {
@@ -220,7 +220,7 @@ const recordedOf = (r: ImportResult, wbs: string): RecordedTime | undefined => {
   eq('9a0 tegenproef: verse import legt 2 taken vast (A, B), C niet', S().recordedDates?.total, 2);
   const savedInMode = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   const re = readIFC(savedInMode);
-  eq('9a C (geen vastlegging) wordt zonder rekenslots opgeslagen', re.recordedFields?.[wbsId(re, '1.3')], ['scheduleStart', 'scheduleFinish']);
+  eq('9a C (geen vastlegging) wordt zonder rekenslots opgeslagen', re.recordedFields?.[wbsId(re, '1.3')], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
   S().newProject();
   S().applyOpenedImport(re, { filePath: null, recompute: true });
   eq('9b N vastgelegd ⇒ N na heropenen (2, niet 3)', [S().recordedDates?.total, S().datesAsRecorded], [2, true]);
@@ -255,7 +255,7 @@ const recordedOf = (r: ImportResult, wbs: string): RecordedTime | undefined => {
   eq('9d0 voorwaarde: met samenvatting in de modus, alleen de bladen vastgelegd', [S().datesAsRecorded, S().recordedDates?.total], [true, 2]);
   const savedSummary = readIFC(writeIFC(buildWriteIFCInput(S(), 'planOnly')));
   eq('9d0b de samenvatting (geen eigen vastlegging) wordt zonder rekenslots opgeslagen',
-    savedSummary.recordedFields?.[savedSummary.tasks.find(t => t.name === 'S')!.id], ['scheduleStart', 'scheduleFinish']);
+    savedSummary.recordedFields?.[savedSummary.tasks.find(t => t.name === 'S')!.id], ['scheduleStart', 'scheduleFinish', 'scheduleDuration']);
   S().newProject();
   S().applyOpenedImport(savedSummary, { filePath: null, recompute: true });
   eq('9d met samenvatting: 2 vastgelegd ⇒ 2 na heropenen (de fase telt niet mee)', [S().recordedDates?.total, S().datesAsRecorded], [2, true]);

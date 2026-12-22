@@ -1,54 +1,9 @@
-// #804 fase 1a, fixronde 1 (review van #864, ronde 1): drie verliesroutes met de flag `ifcForeignContent`. Headless
-// tegen de echte store, met de echte bestandslaag (browser: een nep-`showSaveFilePicker` met handles; Tauri: de echte
-// plugin-JS met nep-IPC naar Node-fs; site: een nep-`window.openaecHost`). Bewaakt:
-//   1. BLOKKEERT 1: wisselt het actieve document tijdens het wachten van Opslaan of Opslaan als (de afhankelijke
-//      projecten), dan stopt opslaan stil: geen dialoog, niets geschreven, geen melding over een model;
-//   2. BLOKKEERT 2: een export (elk formaat) of Opslaan als naar het bronbestand van een open document met een vreemd
-//      deel weigert, met de rode melding, vóór het schrijven; elke route herkent dat bestand (handle: `isSameEntry`; pad:
-//      hetzelfde pad of dezelfde bestandsidentiteit; site: hetzelfde `siteFileId`), en een ander bestand mag;
-//   3. BLOKKEERT 3: na crashherstel (snapshot, manifest, lezen, herstellen) heeft het document het kenmerk van de bron,
-//      zonder bronbytes en zonder handle; een export naar het oude bestand weigert. Fixronde 2 van #886 (Sol, besluit
-//      Trias): elke IFC-uitvoer weigert, ook naar een nieuw bestand en ook met de flag uit, en de volgende snapshot draagt
-//      het kenmerk nog; een eigen planning zonder model herstelt en slaat op (flag uit en aan); een oude snapshot zonder
-//      kenmerk werkt zoals altijd;
-//   4. het kenmerk in het documentcontract: buiten undo, mee bij wissel en kopie, niet in een gewone opslag;
-//   5. fixronde 2 (review van #864, ronde 2): de app leest het gekozen bestaande doel zelf. Een IFC met een gebouwmodel
-//      krijgt geen planning eroverheen: na herstel ook een gewijzigde modelversie (Sol: één ander byte, een extra
-//      commentaarregel), een modelbestand dat niet open is, en bij AutoSave (twee documenten, één doel: model intact, A
-//      gewijzigd, precies één melding, geen nieuwe poging). Een bestaand CSV, een eigen IFC en een doel dat de app niet
-//      kan lezen, mogen. Per route (handle, Tauri-pad via plugin-fs `read`, site) en voor de dev-bridge; met de flag uit
-//      geen inhoudscontrole;
-//   6. fixronde 3, BLOKKEERT 1: een lange kop (Sol: 2 MiB + 1 commentaar na `HEADER;`) geeft geen vrijbrief: Opslaan
-//      als, export (IFC, CSV) en AutoSave weigeren, via de handle-route (stroom in stukken van 64 KiB) en het Tauri-pad
-//      (plugin-fs `read` in stukken van 1 MiB); dezelfde lange kop zonder model mag, na het hele bestand;
-//   7. fixronde 3, BLOKKEERT 2: een MCP-backup houdt het kenmerk (vingerafdruk en doel in de pset). De backup openen in
-//      een nieuwe sessie: Ctrl+S wordt Opslaan als, de bron als doel weigert (handle: inhoud; Tauri: pad, ook na een
-//      wijziging van de bron), een ander bestand mag en krijgt de pset nooit; de pset telt als eigen planning (100 % P);
-//      fase 1c PR 9d: met de flag aan is de bron ontbrekend, iedere IFC-route weigert en CSV blijft mogelijk;
-//   8. fixronde 3: hoogstens één `getFile()` en één SHA-256 van het doel per controle;
-//   9. fixronde 4: Terra's bestand (kapotte kop, alles op één regel) en Sol's bestand (kapotte kop, `#30=\nIFCWALL(`)
-//      als doel: Opslaan als, CSV-export en AutoSave schrijven niet, de bestaande tekst blijft, A blijft gewijzigd; per
-//      route (handle en Tauri-pad). Review van #870, ronde 6 (besluit Trias): een kapotte kop, ook van een eigen
-//      planning, en een STEP-bestand zonder DATA-sectie weigeren met de melding 'niet goed te lezen' (de scanner zegt
-//      'unreadable'), zonder terugspoelen. Een eigen bestand met `#900000=IFCWALL(` in commentaar of `#9=IFCWALL(` in een
-//      meerregelige string als doel: er komt een write.
-//      Ook `council/fix3-twee-data.ifc` (een wand in de tweede DATA-sectie) als doel, ook met parameters bij beide
-//      sectiekoppen (`DATA('…',(…));`): geen write.
-//  10. opslaan in de achtergrond, stap 2 (9c): de indeling van het doel draait in de scanworker. Bytes, stroom en
-//      FSA-bestand geven met een geïnjecteerde Worker (ook een die niet start, niet antwoordt of een fout geeft) precies de
-//      uitkomst van de synchrone weg van de kern; boven 300 MiB 'unreadable' zonder Worker; `targetRefusal` gebruikt de
-//      module-Worker van `globalThis`;
-//  11. fixronde 1 van #985 (9d): een Worker die niet start, houdt de doelcontrole en het schrijfslot hoogstens de korte
-//      starttijd op (productiewaarde); na een startbevestiging geldt de ruime rekentijd; late berichten doen niets; de
-//      echte handler van `foreignScan.worker.ts` antwoordt in de matrix van 9c;
-//  12. knownbug 1758 (9c, 9e): ook de modelscan van het doel draait in de scanworker. Een Worker die halverwege breekt,
-//      geeft de uitkomst van de hoofdthread (opnieuw vanaf het begin); het antwoord van de modelscan komt aantoonbaar uit
-//      de Worker; de vroege stop leest in de Worker dezelfde stukken als op de hoofdthread.
-// Exit 0 = alles groen.
+import { mayBePlainTarget } from '@/services/fileAccess/fileStamps';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { fileURLToPath } from 'node:url';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { installFakeRecoveryIndexedDb } from './fakeRecoveryIndexedDb';
@@ -57,6 +12,8 @@ import { openSecondTabOn } from './sameFileTabFixture';
 import { fakeScanWorker, fakeScanWorkerStats, LATE_MS } from './fakeScanWorker';
 import { brokenNameFiles, commentFile, dataKopBestanden, paramDataFile, solFile, solFileAllSplit, stringFile, terraFile, verstopteWandBestanden } from './ifcDoelBestanden';
 import { checkVoltooid } from './checkKit';
+import { oudeKop } from './ifcOudeKop';
+import { settledAfterOpen, until } from './scanNaOpenen';
 
 async function main(): Promise<void> {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -70,7 +27,7 @@ async function main(): Promise<void> {
   console.warn = () => {};
 
   const { createAppStoreContext } = await import('@/state/appStoreFactory');
-  const { readsAsBytes, readIfcFromText } = await import('@/services/formatRegistry');
+  const { readsAsBytes, readIfcFromText, DOCUMENT_READ_OPTIONS } = await import('@/services/formatRegistry');
   const { IfcForeignOpenError, readIfcBytesDetailed } = await import('@/services/ifc/foreign/ifcBytesRoute');
   const { writeIFC } = await import('@/services/ifc/ifcWriter');
   const { buildWriteIFCInput } = await import('@/state/ifcSaveInput');
@@ -100,7 +57,7 @@ async function main(): Promise<void> {
   const fileBytes = (pad: string) => new Uint8Array(readFileSync(join(ROOT, pad)));
   const enc = new TextEncoder();
   const dec = (b: Uint8Array) => new TextDecoder('utf-8').decode(b);
-  const bonsai = fileBytes('tests/fixtures/ifc-foreign/bonsai-4d.ifc');
+  const bonsai = enc.encode(withBonsaiWorkWeek(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/bonsai-4d.ifc'), 'utf8')));
   const eigenPlus = fileBytes('tests/fixtures/ifc-foreign/eigen-plus-model.ifc');
   const showcase = fileBytes('public/examples/showcase-verbouwing-eengezinswoning.ifc');
   // Gesloten bron: alleen een externe pset en haar property, zonder gebouwmodel.
@@ -109,10 +66,7 @@ async function main(): Promise<void> {
     "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\nENDSEC;\nEND-ISO-10303-21;"));
   const SAVE_BLOCKED = 'notifications.ifcForeignSaveBlocked';
   const SOURCE_MISSING = 'notifications.ifcForeignSourceMissing';
-  const SOURCE_MISSING_FLAG_OFF = 'notifications.ifcForeignSourceMissingFlagOff';
   const TARGET_SAVE = 'notifications.ifcForeignTargetSave';
-  /** Een eigen app-datamap voor de nagebootste bestandslaag: Opslaan als over een bestaand bestand legt met de flag aan
-   *  het herstelrecord van de vervanging daar vast (fixronde 2 van #1071). */
   const tempAppData = () => mkdtempSync(join(tmpdir(), 'ops-804-appdata-'));
   const OPEN_IN_TAB_SAVE = 'notifications.ifcForeignTargetOpenInTab';
   const TARGET_EXPORT = 'notifications.ifcForeignTargetExport';
@@ -120,7 +74,7 @@ async function main(): Promise<void> {
   const KNOWN_TARGET_AUTOSAVE = 'notifications.ifcForeignAutoSaveTargetChanged';
   const UNREADABLE_SAVE = 'notifications.ifcUnreadableTargetSave';
   const UNREADABLE_AUTOSAVE = 'notifications.ifcUnreadableTargetAutoSave';
-  const MODEL_KEYS = [SAVE_BLOCKED, SOURCE_MISSING, SOURCE_MISSING_FLAG_OFF, TARGET_SAVE, TARGET_EXPORT, TARGET_AUTOSAVE];
+  const MODEL_KEYS = [SAVE_BLOCKED, SOURCE_MISSING, TARGET_SAVE, TARGET_EXPORT, TARGET_AUTOSAVE];
 
 
   /** Een nep-FSA-handle met echte `isSameEntry` (zelfde object), `getFile` en `createWritable`. Functies erin: een
@@ -130,9 +84,10 @@ async function main(): Promise<void> {
     let data = initial;
     let streamed = 0;
     const writes: string[] = [];
-    let writables = 0;
+    let writables = 0, aborted = 0;
     let permissionQueries = 0;
     let unreadable = false;
+    let failWritable = false;
     const handle = {
       kind: 'file' as const,
       name,
@@ -157,10 +112,16 @@ async function main(): Promise<void> {
       },
       createWritable: async () => {
         writables++;
+        if (failWritable) {
+          failWritable = false;
+          unreadable = false;
+          throw new DOMException('geen schrijfstroom', 'NoModificationAllowedError');
+        }
         let buffer = '';
         return {
           write: async (chunk: unknown) => { buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
           close: async () => { data = enc.encode(buffer); writes.push(buffer); unreadable = false; },
+          abort: async () => { aborted++; },
         };
       },
       queryPermission: async () => { permissionQueries++; return 'granted' as const; },
@@ -168,7 +129,7 @@ async function main(): Promise<void> {
     };
     Object.setPrototypeOf(handle, FileHandleLike.prototype);
     return {
-      handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, text: () => dec(data),
+      handle: handle as unknown as FileSystemFileHandle, writes, writables: () => writables, unclosed: () => writables - aborted, text: () => dec(data),
       /** Een ander programma vervangt het bestand. */
       replace: (bytes: Uint8Array) => { data = bytes; },
       permissionQueries: () => permissionQueries,
@@ -176,6 +137,7 @@ async function main(): Promise<void> {
       streamedChunks: () => streamed,
       /** `getFile()` faalt tot de eerste write (fixronde 2: een doel dat de app vóór het schrijven niet kan lezen). */
       unreadableUntilWrite: () => { unreadable = true; },
+      unreadableUntilFailedWritable: () => { unreadable = true; failWritable = true; },
     };
   }
   type FakeHandle = ReturnType<typeof fakeHandle>;
@@ -189,13 +151,12 @@ async function main(): Promise<void> {
     return pick.handle;
   };
 
-  /** Open `bytes` als Bestand → Openen (met de flag), in een verse store of `into`. */
-  async function open(name: string, bytes: Uint8Array, ref: import('@/services/fileAccess').FileRef | null, into?: Store, flag = true): Promise<Store> {
+  async function open(name: string, bytes: Uint8Array, ref: import('@/services/fileAccess/fileAccessTypes').FileRef | null, into?: Store): Promise<Store> {
     reseed(0x804);
     const store = into ?? createAppStoreContext().store;
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; });
-    const asBytes = readsAsBytes(name, { ifcBytes: flag });
+    const asBytes = readsAsBytes(name, DOCUMENT_READ_OPTIONS);
     await store.getState().openOpenedFile({ name, content: asBytes ? '' : dec(bytes), ...(asBytes ? { bytes } : {}), ref });
+    await settledAfterOpen(store);
     return store;
   }
   const modelNotices = (store: Store) => store.getState().ui.notifications.filter(n => MODEL_KEYS.includes(n.messageKey));
@@ -297,19 +258,14 @@ async function main(): Promise<void> {
     pick = null;
   }
 
-  // ── 2a'. #1022, browser: Opslaan als over het bestand van een ander tabblad (knownbug 1893) ──────────────────────────
-  // De opslaankiezer van Chromium maakt een gekozen bestaand bestand al leeg vóór de handle terugkomt (knownbug 1899);
-  // weigeren zou het andere tabblad dan een leeg bestand nalaten. Daarom vergelijkt de doelcontrole hier geen handles met
-  // de open tabbladen, en maakt Opslaan als het bestand af. Deze proef legt vast wat de planner dan overhoudt: een
-  // volledig bestand met de planning van A (niet leeg), en twee tabbladen op hetzelfde bestand. Met de flag uit en aan.
-  for (const flag of [false, true]) {
-    const label = `#1022 browser, flag ${flag ? 'aan' : 'uit'}`;
+  {
+    const label = '#1022 browser';
     const fileB = fakeHandle('planning-b.ifc', showcase);
-    const store = await open('planning-a.ifc', showcase, null, undefined, flag);
+    const store = await open('planning-a.ifc', showcase, null);
     const S = () => store.getState();
     const idA = S().activeDocumentId;
     S().addTask({ name: 'Werk in tabblad A' });
-    await open('planning-b.ifc', showcase, { kind: 'handle', handle: fileB.handle }, store, flag);
+    await open('planning-b.ifc', showcase, { kind: 'handle', handle: fileB.handle }, store);
     const idB = S().activeDocumentId;
     S().addTask({ name: 'Werk in tabblad B' });
     S().switchDocument(idA);
@@ -397,7 +353,6 @@ async function main(): Promise<void> {
     ok('herstel: de herstelkopie heeft geen vreemd deel (het kenmerk is eigen data)', parsed.ifcSource?.foreign === false);
     const d = loaded.docs[0];
     const restored = createAppStoreContext().store;
-    restored.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     restored.getState().restoreDocuments([recoveryInputFromParsed(parsed, {
       id: d.id, filePath: d.filePath, siteFileId: d.siteFileId ?? null, siteFileVersion: d.siteFileVersion ?? null,
       foreignSource: d.foreignSource ?? null, isDirty: d.isDirty, datesAsRecorded: d.datesAsRecorded,
@@ -440,33 +395,30 @@ async function main(): Promise<void> {
       id: 'twee', filePath: null, foreignSource: { filePath: 'bonsai-4d.ifc', siteFileId: null }, isDirty: true, datesAsRecorded: false,
     })], 'twee');
     await twice.getState().saveFileAs();
-    eq('herstel, tweede keer: het kenmerk blijft en Opslaan als weigert (ook met de flag uit)',
-      [twice.getState().foreignSourceMark?.sourceMissing, fresh.writables(), noticeCount(twice, SOURCE_MISSING_FLAG_OFF)], [true, 0, 1]);
+    eq('herstel, tweede keer: het kenmerk blijft en Opslaan als weigert',
+      [twice.getState().foreignSourceMark?.sourceMissing, fresh.writables()], [true, 0]);
     ok('herstel: het kenmerk blijft tot het document sluit', R().foreignSourceMark?.sha256 === sha(bonsai));
     pick = null;
   }
 
-  // ── 3a. Fixronde 2 (eis van Trias): een eigen planning zonder model herstelt en slaat gewoon op, flag uit en aan ─────
-  for (const flag of [false, true]) {
-    const label = flag ? 'flag aan' : 'flag uit';
+  {
     reseed(0x804);
     const own = createAppStoreContext().store;
-    if (flag) own.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     await own.getState().openOpenedFile({ name: 'showcase.ifc', content: dec(showcase), ref: null });
+    await settledAfterOpen(own);
     own.getState().addTask({ name: 'Eigen werk van voor de crash' });
     const snapshot = serializeRecoverySnapshot(own.getState());
-    ok(`eigen planning (${label}): geen kenmerk in de snapshot`, !snapshot.includes('OPS_RecoveryForeignSource'));
+    ok('eigen planning: geen kenmerk in de snapshot', !snapshot.includes('OPS_RecoveryForeignSource'));
     const back = createAppStoreContext().store;
-    if (flag) back.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
-    back.getState().restoreDocuments([recoveryInputFromParsed(await readIfcFromText(snapshot, {}, { ifcBytes: flag }), {
+    back.getState().restoreDocuments([recoveryInputFromParsed(await readIfcFromText(snapshot, {}, DOCUMENT_READ_OPTIONS), {
       id: 'eigen', filePath: null, isDirty: true, datesAsRecorded: false,
     })], 'eigen');
     const target = fakeHandle('eigen-na-herstel.ifc', new Uint8Array());
     pick = target;
     await back.getState().saveFileAs();
-    eq(`eigen planning (${label}): na herstel schrijft Opslaan als, zonder melding`,
+    eq('eigen planning: na herstel schrijft Opslaan als, zonder melding',
       [back.getState().foreignSourceMark, target.writes.length, back.getState().isDirty, noticeKeys(back)], [null, 1, false, []]);
-    ok(`eigen planning (${label}): de planning staat erin`, target.text().includes('Eigen werk van voor de crash'));
+    ok('eigen planning: de planning staat erin', target.text().includes('Eigen werk van voor de crash'));
     pick = null;
   }
 
@@ -481,7 +433,7 @@ async function main(): Promise<void> {
       id: 'oud', filePath: null, isDirty: true, datesAsRecorded: false,
     })], 'oud');
     eq('oude snapshot: geen kenmerk', store.getState().foreignSourceMark, null);
-    const anyFile = fakeHandle('bonsai-4d.ifc', bonsai);
+    const anyFile = fakeHandle('eigen.ifc', showcase);
     pick = anyFile;
     await store.getState().saveFileAs();
     eq('oude snapshot: Opslaan als werkt zoals altijd', [anyFile.writes.length, noticeKeys(store)], [1, []]);
@@ -524,9 +476,9 @@ async function main(): Promise<void> {
     try {
       const store = createAppStoreContext().store;
       reseed(0x804);
-      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       // Openen gaat in Tauri via het pad; de store-route is dezelfde als in de browser.
       await store.getState().openOpenedFile({ name: 'model.ifc', content: '', bytes: bonsai, ref: { kind: 'path', path: modelPath } });
+      await settledAfterOpen(store);
       const S = () => store.getState();
       eq('Tauri: het kenmerk kent het pad', [S().foreignSourceMark?.filePath, S().ifcSource?.foreign], [modelPath, true]);
       const unchanged = () => sha(readFileSync(modelPath));
@@ -563,7 +515,6 @@ async function main(): Promise<void> {
       dialogAnswer = modelPath;
       await restored.getState().saveFileAs();
       eq('Tauri herstel: Opslaan als naar het oude pad geweigerd', [unchanged(), restored.getState().filePath], [sha(bonsai), null]);
-      ok('Tauri herstel: met de melding van een vreemd deel zonder Opslaan als (flag uit, knownbug 1596)', modelNotices(restored).some(n => n.messageKey === SOURCE_MISSING_FLAG_OFF));
       dialogAnswer = join(dir, 'link.csv');
       const tauriCsv = await restored.getState().exportAs('csv');
       eq('Tauri herstel: export via een link naar het oude pad geweigerd', [tauriCsv, unchanged()], [{ ok: true, warnings: [], cancelled: true }, sha(bonsai)]);
@@ -608,9 +559,6 @@ async function main(): Promise<void> {
     eq('contract: een eigen bestand zonder model heeft geen kenmerk', S().foreignSourceMark, null);
   }
 
-  // ── 5. Fixronde 2 (review van #864, ronde 2): de app leest het gekozen bestaande doel zelf ─────────────────────────
-  // Besluit Trias (wrakko, 9 november 2026): bevat een bestaand doel dat de app kan lezen een gebouwmodel (een IFC met
-  // `IfcProduct`/`IfcTypeProduct`), dan schrijft de app niet. PR 4: ook C/A/V of onleesbaar ⇒ weigeren; alleen met de flag aan.
   const modelIfc4 = fileBytes('tests/fixtures/ifc-foreign/model-ifc4.ifc');
   /** Sol's twee scenario's na herstel: dezelfde lengte met één ander byte, en een extra commentaarregel. */
   const oneByteChanged = (() => {
@@ -630,7 +578,6 @@ async function main(): Promise<void> {
   {
     const parsed = await readIfcFromText(recoveryText, {}, { ifcBytes: true });
     const store = createAppStoreContext().store;
-    store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     store.getState().restoreDocuments([recoveryInputFromParsed(parsed, {
       id: 'hersteld', filePath: null, foreignSource: { filePath: 'bonsai-4d.ifc', siteFileId: null }, isDirty: true, datesAsRecorded: false,
     })], 'hersteld');
@@ -664,24 +611,11 @@ async function main(): Promise<void> {
     pick = ownIfc;
     await R().exportAs('csv');
     eq('herstel 2: een bestaande eigen IFC (geen model) als doel mag', ownIfc.writes.length, 1);
-    // PR 4: niet leesbaar is met de flag aan geen bewijs voor een veilig doel.
     const locked = fakeHandle('vergrendeld.ifc', modelIfc4);
     locked.unreadableUntilWrite();
     pick = locked;
     await R().exportAs('csv');
     eq('herstel 2: onleesbaar doel weigert zonder write', [locked.writes.length, locked.writables(), noticeCount(store, 'notifications.ifcUnreadableTargetExport')], [0, 0, 1]);
-    pick = null;
-  }
-
-  // ── 5b. Met de flag uit: geen inhoudscontrole (de app blijft byte-gelijk aan main) ─────────────────────────────────
-  {
-    reseed(0x804);
-    const store = createAppStoreContext().store;
-    await store.getState().openOpenedFile({ name: 'showcase.ifc', content: dec(showcase), ref: null });
-    const target = fakeHandle('ander-model.ifc', modelIfc4);
-    pick = target;
-    await store.getState().saveFileAs();
-    eq('flag uit: Opslaan als naar een modelbestand schrijft, zoals op main', [target.writes.length, noticeKeys(store)], [1, []]);
     pick = null;
   }
 
@@ -732,12 +666,24 @@ async function main(): Promise<void> {
     // Het eigen bestand van een document wordt buiten de app een modelbestand (dat niet open is).
     const own = fakeHandle('eigen.ifc', showcase);
     const store = await open('eigen.ifc', showcase, { kind: 'handle', handle: own.handle });
+    const { refusedTargetIdentity } = await import('@/state/ifcForeignGuard');
+    const identityHandle = fakeHandle('eigen-identiteit.ifc', externalPset).handle;
+    const state = (await open('eigen-identiteit.ifc', externalPset, { kind: 'handle', handle: identityHandle })).getState();
+    const otherHandle = fakeHandle('eigen-identiteit.ifc', externalPset).handle;
+    let entryCalls = 0;
+    identityHandle.isSameEntry = async other => { entryCalls++; return other === identityHandle || other === otherHandle; };
+    const ownVersion = { documentId: state.activeDocumentId, source: state.ifcSource! };
+    const identityFs = async () => undefined;
+    eq('identiek handle-object heeft geen IPC voor doelidentiteit nodig',
+      [await refusedTargetIdentity(state, { kind: 'handle', handle: identityHandle }, { identityFs }, ownVersion), entryCalls], [null, 0]);
+    eq('een tweede handle naar hetzelfde bestand wordt precies eenmaal vergeleken',
+      [await refusedTargetIdentity(state, { kind: 'handle', handle: otherHandle }, { identityFs }, ownVersion), entryCalls], [null, 1]);
     store.getState().setAutoSaveToFile(true);
     own.replace(modelIfc4);
     store.getState().addTask({ name: 'Werk' });
     await createFileAutoSaveController({ getState: () => store.getState(), enabled: () => true }).flush();
-    eq('AutoSave: een eigen doel dat nu een model bevat: niets geschreven, gewijzigd, één melding',
-      [own.writables(), own.text() === dec(modelIfc4), store.getState().isDirty, noticeCount(store, TARGET_AUTOSAVE)], [0, true, true, 1]);
+    eq('AutoSave: een eigen doel dat nu een model bevat: niets geplaatst (de schrijfstroom die naast de toets liep, is afgebroken zonder het doel te vervangen), gewijzigd, één melding',
+      [own.unclosed(), own.writes.length, own.text() === dec(modelIfc4), store.getState().isDirty, noticeCount(store, TARGET_AUTOSAVE)], [0, 0, true, true, 1]);
     // PR 4: ook AutoSave weigert een onleesbaar bestaand doel.
     const locked = fakeHandle('eigen-3.ifc', showcase);
     const store3 = await open('eigen-3.ifc', showcase, { kind: 'handle', handle: locked.handle });
@@ -747,17 +693,29 @@ async function main(): Promise<void> {
     store3.getState().addTask({ name: 'Werk' });
     await createFileAutoSaveController({ getState: () => store3.getState(), enabled: () => true }).flush();
     eq('AutoSave: onleesbaar doel weigert zonder write', [locked.writes.length, store3.getState().isDirty, noticeCount(store3, UNREADABLE_AUTOSAVE)], [0, true, 1]);
-    // Met de flag uit: AutoSave schrijft zoals op main.
-    const plainTarget = fakeHandle('eigen-2.ifc', showcase);
-    reseed(0x804);
-    const plain = createAppStoreContext().store;
-    await plain.getState().openOpenedFile({ name: 'eigen-2.ifc', content: dec(showcase), ref: { kind: 'handle', handle: plainTarget.handle } });
-    plain.getState().setAutoSaveToFile(true);
-    plainTarget.replace(modelIfc4);
-    plain.getState().addTask({ name: 'Werk' });
-    await createFileAutoSaveController({ getState: () => plain.getState(), enabled: () => true }).flush();
-    eq('AutoSave met de flag uit: schrijft zoals op main', [plainTarget.writes.length, plain.getState().isDirty, noticeKeys(plain)], [1, false, []]);
   }
+  {
+    const { createFileAutoSaveController } = await import('@/services/actualAutosave/fileAutoSave');
+    const own = fakeHandle('eigen-schrijfstroom.ifc', showcase);
+    const store = await open('eigen-schrijfstroom.ifc', showcase, { kind: 'handle', handle: own.handle });
+    store.getState().setAutoSaveToFile(true);
+    store.getState().addTask({ name: 'Werk' });
+    own.unreadableUntilFailedWritable();
+    await createFileAutoSaveController({ getState: () => store.getState(), enabled: () => true }).flush();
+    eq('AutoSave: de toets van het eigen doel faalt en de schrijfstroom ook: één poging, niets geschreven, de inhoud gelijk, gewijzigd',
+      [own.writables(), own.writes.length, own.text() === dec(showcase), store.getState().isDirty], [1, 0, true, true]);
+  }
+  {
+    const own = fakeHandle('eigen-ctrl-s.ifc', showcase);
+    const store = await open('eigen-ctrl-s.ifc', showcase, { kind: 'handle', handle: own.handle });
+    store.getState().addTask({ name: 'Werk' });
+    own.unreadableUntilFailedWritable();
+    pick = null;
+    await store.getState().saveFile();
+    eq('Ctrl+S: de toets van het eigen doel faalt en de schrijfstroom ook: één poging naar het doel, niets geschreven, de inhoud gelijk, gewijzigd',
+      [own.writables(), own.writes.length, own.text() === dec(showcase), store.getState().isDirty], [1, 0, true, true]);
+  }
+
 
   // ── 5d. Tauri: het doel als stroom via plugin-fs `read` (echte plugin-JS, nep-IPC naar Node-fs) ─────────────────────
   {
@@ -788,8 +746,8 @@ async function main(): Promise<void> {
     try {
       reseed(0x804);
       const store = createAppStoreContext().store;
-      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       await store.getState().openOpenedFile({ name: 'eigen.ifc', content: dec(showcase), ref: { kind: 'path', path: ownPath } });
+      await settledAfterOpen(store);
       const S = () => store.getState();
       eq('Tauri 2: een eigen bestand, zonder vreemd deel', [S().filePath, S().foreignSourceMark], [ownPath, null]);
       // #804 keuze 4: Opslaan als vervangt een bevestigd modelbestand (onderaan); Exporteren → IFC blijft weigeren.
@@ -820,7 +778,6 @@ async function main(): Promise<void> {
       await S().saveFile();
       eq('Tauri 2: Ctrl+S naar het eigen bestand met nu een model geweigerd', [sha(readFileSync(ownPath)), S().isDirty],
         [sha(modelIfc4), true]);
-      // PR 4: niet leesbaar is met de flag aan geen bewijs voor een veilig doel.
       ipc.faults.readError = new Error('Input/output error (os error 5)');
       await S().saveFile();
       ipc.faults.readError = null;
@@ -884,6 +841,268 @@ async function main(): Promise<void> {
     delete win.openaecHost;
   }
 
+  {
+    let content: Uint8Array = new Uint8Array(0);
+    let lastModified = 5_000;
+    let reads = 0, readsAtWrite: number | null = null;
+    const handle = {
+      kind: 'file' as const,
+      name: 'export.ifc',
+      isSameEntry: async (other: unknown) => other === handle,
+      getFile: async () => {
+        const file = new File([content as BlobPart], 'export.ifc', { lastModified });
+        for (const read of ['stream', 'slice', 'arrayBuffer', 'text', 'bytes'] as const) {
+          const real = (file as unknown as Record<string, (...args: unknown[]) => unknown>)[read]?.bind(file);
+          if (real) Object.defineProperty(file, read, { value: (...args: unknown[]) => { reads++; return real(...args); } });
+        }
+        return file;
+      },
+      createWritable: async () => {
+        let buffer = '';
+        return {
+          write: async (chunk: unknown) => { buffer += typeof chunk === 'string' ? chunk : dec(chunk as Uint8Array); },
+          close: async () => { readsAtWrite ??= reads; content = enc.encode(buffer); lastModified++; },
+          abort: async () => {},
+        };
+      },
+      queryPermission: async () => 'granted' as const,
+      requestPermission: async () => 'granted' as const,
+    };
+    Object.setPrototypeOf(handle, FileHandleLike.prototype);
+    const store = await open('eigen.ifc', showcase, null);
+    const S = () => store.getState();
+    pick = { handle: handle as unknown as FileSystemFileHandle } as FakeHandle;
+    await S().exportAs('ifc');
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setTimeout(resolve, 5));
+    S().addTask({ name: 'Werk voor de tweede export' });
+    reads = 0;
+    readsAtWrite = null;
+    const second = await S().exportAs('ifc');
+    eq('stempel, browser: de tweede export naar de eigen export leest het doel niet vóór het schrijven',
+      [second.ok && !('cancelled' in second && second.cancelled), readsAtWrite ?? reads, dec(content).includes('Werk voor de tweede export')], [true, 0, true]);
+    content = modelIfc4;
+    lastModified++;
+    reads = 0;
+    const refused = await S().exportAs('ifc');
+    eq('stempel, browser: een gebouwmodel op dat doel wordt gelezen en geweigerd',
+      [refused, reads > 0, sha(content)], [{ ok: true, warnings: [], cancelled: true }, true, sha(modelIfc4)]);
+    pick = null;
+  }
+
+  {
+    const versions: Record<string, { version: number; data: Uint8Array }> = { S1: { version: 1, data: showcase } };
+    let downloads = 0;
+    let versionsFail = false;
+    const saves: string[] = [];
+    win.openaecHost = { storage: {
+      list: async () => [],
+      open: async (id: string) => {
+        downloads++;
+        const file = versions[id];
+        return { file: { id, name: `${id}.ifc`, version: `v${file.version}` }, data: file.data };
+      },
+      save: async (request: { id?: string; name: string; data: Blob; baseVersion?: string }) => {
+        const id = request.id ?? 'S2';
+        const file = versions[id];
+        if (file && request.baseVersion !== `v${file.version}`) throw { code: 'conflict', message: 'andere versie' };
+        versions[id] = { version: (file?.version ?? 0) + 1, data: new Uint8Array(await request.data.arrayBuffer()) };
+        saves.push(id);
+        return { id, name: request.name, version: `v${versions[id].version}` };
+      },
+      versions: async (id: string) => {
+        if (versionsFail) throw new Error('geen verbinding');
+        return [{ version: `v${versions[id].version}` }];
+      },
+    } };
+    reseed(0x804);
+    const store = createAppStoreContext().store;
+    const S = () => store.getState();
+    await S().openFromSite('S1');
+    await settledAfterOpen(store);
+    let before = downloads;
+    S().addTask({ name: 'Site werk' });
+    await S().saveFile();
+    eq('stempel, site: de eerste Ctrl+S na openen haalt het site-bestand niet opnieuw op',
+      [downloads - before, saves, S().isDirty, dec(versions.S1.data).includes('Site werk')], [0, ['S1'], false, true]);
+    before = downloads;
+    S().addTask({ name: 'Meer site werk' });
+    await S().saveFile();
+    eq('stempel, site: Ctrl+S na de eigen versie haalt niets op', [downloads - before, saves, S().isDirty], [0, ['S1', 'S1'], false]);
+    versionsFail = true;
+    before = downloads;
+    S().addTask({ name: 'Werk zonder versielijst' });
+    await S().saveFile();
+    versionsFail = false;
+    eq('stempel, site: zonder versielijst van de host wordt het doel opgehaald en gewoon opgeslagen',
+      [downloads - before, saves.length, S().isDirty, noticeCount(store, UNREADABLE_SAVE)], [1, 3, false, 0]);
+    versions.S1 = { version: versions.S1.version + 1, data: modelIfc4 };
+    before = downloads;
+    S().addTask({ name: 'Werk na een andere versie' });
+    await S().saveFile();
+    eq('stempel, site: een nieuwe versie van een ander met een model wordt opgehaald en geweigerd',
+      [downloads - before > 0, saves.length, noticeCount(store, TARGET_SAVE) > 0, S().isDirty, sha(versions.S1.data)],
+      [true, 3, true, true, sha(modelIfc4)]);
+    delete win.openaecHost;
+  }
+
+  {
+    const { readOpenedPath } = await import('@/services/fileAccess');
+    const { knownTargetContentOfPathTauri } = await import('@/services/fileAccess/tauriBackend');
+    const { utimesSync } = await import('node:fs');
+    const dir = mkdtempSync(join(tmpdir(), 'ops-804-stempel-'));
+    const ownPath = join(dir, 'eigen.ifc');
+    const exportPath = join(dir, 'export.ifc');
+    const otherPath = join(dir, 'ander.ifc');
+    writeFileSync(ownPath, showcase);
+    const savedWindow = (globalThis as { window?: unknown }).window;
+    const ipc = installNodeFileIpc({ appDataDir: tempAppData() });
+    const tauriWin = (globalThis as unknown as { window: Record<string, unknown> }).window;
+    tauriWin.parent = tauriWin;
+    let dialogAnswer: string | null = null;
+    const internals = tauriWin.__TAURI_INTERNALS__ as { invoke: (c: string, a: unknown, o?: unknown) => Promise<unknown> };
+    const innerInvoke = internals.invoke;
+    internals.invoke = async (command, args, options) => {
+      if (command === 'plugin:dialog|save') return dialogAnswer;
+      return innerInvoke(command, args, options);
+    };
+    try {
+      reseed(0x804);
+      const store = createAppStoreContext().store;
+      const S = () => store.getState();
+      const backgroundTurns = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
+      const statsOf = (path: string, after: number) => ipc.calls.slice(after).filter(c => c.command === 'plugin:fs|stat' && c.path === path).length;
+      const recent = Math.floor(Date.now() / 1000) * 1000 + 1_000;
+      utimesSync(ownPath, new Date(recent), new Date(recent));
+      const ownAt = ipc.calls.length;
+      await S().openOpenedFile(await readOpenedPath(ownPath, true));
+      await settledAfterOpen(store);
+      await until(() => statsOf(ownPath, ownAt) >= 1, 'de stat na het openen van het eigen bestand');
+      await backgroundTurns();
+      const ownOpened = ipc.calls.slice(ownAt).some(c => c.command === 'plugin:fs|open' && c.path === ownPath);
+      let from = ipc.bytesRead();
+      S().addTask({ name: 'Eerste werk' });
+      await S().saveFile();
+      eq('stempel, Tauri: een bestand met een wijzigingstijd in hele seconden die nog geen tik oud is, krijgt bij openen geen stempel en wordt niet teruggelezen; de eerste Ctrl+S leest het nog één keer',
+        [statsOf(ownPath, ownAt) > 0, ownOpened,
+          ipc.bytesRead() - from, S().isDirty, readFileSync(ownPath, 'utf8').includes('Eerste werk')],
+        [true, false, showcase.byteLength, false, true]);
+      const stillPath = join(dir, 'stil.ifc');
+      writeFileSync(stillPath, showcase);
+      utimesSync(stillPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const still = createAppStoreContext().store;
+      const beforeOpen = ipc.calls.length;
+      const openedStill = await readOpenedPath(stillPath, true);
+      const readAt = ipc.calls.length;
+      await still.getState().openOpenedFile(openedStill);
+      eq('stempel, Tauri: openen zelf vraagt geen stat; die volgt pas na het openen, op een rustmoment',
+        [statsOf(stillPath, beforeOpen), still.getState().filePath], [0, stillPath]);
+      await settledAfterOpen(still);
+      await until(() => statsOf(stillPath, readAt) === 2, 'de stempel van het geopende bestand is bevestigd');
+      eq('stempel, Tauri: na het openen een stat, een lezing in stukken en een tweede stat van het geopende bestand; geen read_file',
+        [ipc.calls.slice(readAt).filter(c => c.path === stillPath).map(c => c.command), ipc.calls.slice(readAt).some(c => c.command === 'plugin:fs|read_file')],
+        [['plugin:fs|stat', 'plugin:fs|open', 'plugin:fs|stat'], false]);
+      from = ipc.bytesRead();
+      still.getState().addTask({ name: 'Werk op een stil bestand' });
+      await still.getState().saveFile();
+      eq('stempel, Tauri: een bestand dat ruim vóór het lezen veranderde, krijgt de stempel; de eerste Ctrl+S leest het niet terug',
+        [ipc.bytesRead() - from, still.getState().isDirty, readFileSync(stillPath, 'utf8').includes('Werk op een stil bestand')], [0, false, true]);
+      const ifcxPath = join(dir, 'plan.ifcx');
+      writeFileSync(ifcxPath, readFileSync(join(ROOT, 'tests/fixtures/ifcx/eigen/verbouwing-eengezinswoning-kern.ifcx')));
+      utimesSync(ifcxPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const plan = createAppStoreContext().store;
+      const ifcxOpened = await readOpenedPath(ifcxPath, true);
+      const ifcxAt = ipc.calls.length;
+      const ifcxFrom = ipc.bytesRead();
+      await plan.getState().openOpenedFile(ifcxOpened);
+      await settledAfterOpen(plan);
+      await backgroundTurns();
+      const controlPath = join(dir, 'controle.ifc');
+      writeFileSync(controlPath, showcase);
+      utimesSync(controlPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const control = createAppStoreContext().store;
+      const controlAt = ipc.calls.length;
+      await control.getState().openOpenedFile(await readOpenedPath(controlPath, true));
+      await settledAfterOpen(control);
+      await until(() => statsOf(controlPath, controlAt) === 2, 'de stempel van het controlebestand na het IFCX-plan is bevestigd');
+      const ifcxCalls = ipc.calls.slice(ifcxAt).filter(c => c.path === ifcxPath).map(c => c.command);
+      const ifcxBytesAfterOpen = ipc.bytesRead() - ifcxFrom - 2 * showcase.byteLength;
+      console.log(`..  stempel, Tauri: een IFCX-plan van ${ifcxOpened.bytes?.byteLength} bytes geopend; daarna ${ifcxCalls.length} aanroepen op dat bestand`
+        + ` (${ifcxCalls.join(', ') || 'geen'}) en ${ifcxBytesAfterOpen} bytes gelezen, terwijl een later geopend IFC-bestand zijn stempel al kreeg`);
+      eq('stempel, Tauri: een IFCX-plan openen leest het bestand daarna niet opnieuw en vraagt er geen stat van: geen afnemer voor een stempel',
+        [plan.getState().fileFormat, plan.getState().tasks.length > 0, ifcxCalls, ifcxBytesAfterOpen], ['ifcx', true, [], 0]);
+      writeFileSync(otherPath, showcase);
+      utimesSync(otherPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const other = createAppStoreContext().store;
+      const otherAt = ipc.calls.length;
+      await other.getState().openOpenedFile(await readOpenedPath(otherPath, true));
+      await settledAfterOpen(other);
+      await until(() => statsOf(otherPath, otherAt) === 2, 'de stempel van het andere bestand is bevestigd');
+      const opened = other.getState().knownTargetFingerprint!;
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: de eerste vergelijking na openen leest het doel niet en is gelijk',
+        [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', 0]);
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: een bevestigde versie is zonder teruglezen gelijk', [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from], ['same', 0]);
+      const flipped = showcase.slice();
+      flipped[flipped.length - 20] ^= 1;
+      writeFileSync(otherPath, flipped);
+      utimesSync(otherPath, new Date(Date.UTC(2026, 0, 3)), new Date(Date.UTC(2026, 0, 3)));
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: een andere versie met dezelfde grootte en een andere wijzigingstijd is weer gelezen en anders',
+        [await knownTargetContentOfPathTauri(otherPath, opened), ipc.bytesRead() - from > 0], ['changed', true]);
+
+      const swapPath = join(dir, 'vervangen.ifc');
+      writeFileSync(swapPath, showcase);
+      utimesSync(swapPath, new Date(Date.UTC(2026, 0, 2)), new Date(Date.UTC(2026, 0, 2)));
+      const swapped = createAppStoreContext().store;
+      const swapRead = await readOpenedPath(swapPath, true);
+      const replacement = showcase.slice();
+      replacement[replacement.length - 20] ^= 1;
+      writeFileSync(`${swapPath}.nieuw`, replacement);
+      utimesSync(`${swapPath}.nieuw`, new Date(Date.UTC(2026, 0, 1)), new Date(Date.UTC(2026, 0, 1)));
+      const { renameSync } = await import('node:fs');
+      renameSync(`${swapPath}.nieuw`, swapPath);
+      const swapAt = ipc.calls.length;
+      await swapped.getState().openOpenedFile(swapRead);
+      await settledAfterOpen(swapped);
+      await until(() => statsOf(swapPath, swapAt) >= 1, 'de stat na het openen van het vervangen bestand');
+      await backgroundTurns();
+      await backgroundTurns();
+      from = ipc.bytesRead();
+      eq('stempel, Tauri: vervangt een ander het bestand tussen lezen en stat door een even groot bestand met een oudere wijzigingstijd, dan krijgt de lezing geen stempel en leest de eerste vergelijking het doel',
+        [await knownTargetContentOfPathTauri(swapPath, swapped.getState().knownTargetFingerprint!), ipc.bytesRead() - from > 0], ['changed', true]);
+
+      dialogAnswer = exportPath;
+      const firstExportAt = ipc.calls.length;
+      await S().exportAs('ifc');
+      const exportCalls = ipc.calls.slice(firstExportAt);
+      const renameAt = exportCalls.findIndex(c => c.command === 'plugin:fs|rename');
+      eq('stempel, Tauri: de export vraagt geen stempel van het eigen hulpbestand',
+        [renameAt >= 0, exportCalls.filter(c => c.command === 'plugin:fs|stat' && c.path?.endsWith('.ops-save.tmp')).length], [true, 0]);
+      utimesSync(exportPath, new Date(Date.UTC(2026, 0, 4)), new Date(Date.UTC(2026, 0, 4)));
+      await until(() => mayBePlainTarget({ kind: 'path', path: exportPath }), 'de export is als eigen gewone planning bevestigd');
+      const confirmCalls = ipc.calls.slice(firstExportAt + renameAt + 1);
+      eq('stempel, Tauri: met wijzigtijden in hele seconden bevestigen een stat direct na de plaatsing, een stat een tik later en een lezing van het doel in stukken van 1 MiB de stempel',
+        [confirmCalls.filter(c => c.path === exportPath).map(c => c.command), confirmCalls.some(c => c.command === 'plugin:fs|read'), confirmCalls.some(c => c.command === 'plugin:fs|read_file')],
+        [['plugin:fs|stat', 'plugin:fs|stat', 'plugin:fs|open'], true, false]);
+      from = ipc.bytesRead();
+      S().addTask({ name: 'Werk voor de tweede export' });
+      const second = await S().exportAs('ifc');
+      eq('stempel, Tauri: de tweede export naar de eigen export leest het doel niet',
+        [second.ok && !('cancelled' in second && second.cancelled), ipc.bytesRead() - from, readFileSync(exportPath, 'utf8').includes('Werk voor de tweede export')],
+        [true, 0, true]);
+      writeFileSync(exportPath, modelIfc4);
+      from = ipc.bytesRead();
+      const refused = await S().exportAs('ifc');
+      eq('stempel, Tauri: een gebouwmodel op dat doel wordt gelezen en geweigerd',
+        [refused, ipc.bytesRead() - from > 0, sha(readFileSync(exportPath))], [{ ok: true, warnings: [], cancelled: true }, true, sha(modelIfc4)]);
+    } finally {
+      ipc.dispose();
+      (globalThis as { window?: unknown }).window = savedWindow;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
   // ── 5f. Dev-bridge `saveToPath`: dezelfde doelcontrole vóór de write ─────────────────────────────────────────────────
   {
     // De dev-bridge laadt de i18n-config (taalrichting op `document`): een kleine stub, alleen voor dit deel.
@@ -891,7 +1110,6 @@ async function main(): Promise<void> {
     const { useAppStore } = await import('@/state/appStore');
     const { saveToPathWithIO } = await import('@/utils/devBridge');
     const G = () => useAppStore.getState();
-    useAppStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
     reseed(0x804);
     await G().openOpenedFile({ name: 'bron.ifc', content: '', bytes: bonsai, ref: { kind: 'path', path: '/werk/bron.ifc' } });
     ok('dev-bridge: de bron heeft een vreemd deel', G().foreignSourceMark?.filePath === '/werk/bron.ifc');
@@ -912,8 +1130,6 @@ async function main(): Promise<void> {
       [bronResult.includes('gebouwmodel'), modelResult.includes('gebouwmodel'), written], [true, true, []]);
     eq('dev-bridge: een eigen of nieuw bestand mag', [await attempt('/werk/eigen.ifc'), await attempt('/werk/nieuw.ifc'), written],
       ['geschreven', 'geschreven', ['/werk/eigen.ifc', '/werk/nieuw.ifc']]);
-    useAppStore.setState(s => { s.ui.featureFlags = {}; });
-    eq('dev-bridge met de flag uit: een modelbestand mag, zoals op main', [await attempt('/werk/model.ifc'), written.length], ['geschreven', 3]);
   }
 
   // ── 6. Fixronde 3, BLOKKEERT 1: een lange kop omzeilt de doelcontrole niet (Sol's bestand) ───────────────────────────
@@ -984,8 +1200,8 @@ async function main(): Promise<void> {
     try {
       reseed(0x804);
       const store = createAppStoreContext().store;
-      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       await store.getState().openOpenedFile({ name: 'eigen.ifc', content: dec(showcase), ref: { kind: 'path', path: ownPath } });
+      await settledAfterOpen(store);
       const S = () => store.getState();
       S().addTask({ name: 'Eigen werk' });
       // #804 keuze 4: Opslaan als op de desktop vervangt een bevestigd doel met een model (`check-ifc-own-file-replace.ts`);
@@ -1068,7 +1284,6 @@ async function main(): Promise<void> {
       sha256: sha(externBytes), byteLength: externBytes.length, target: { filePath: "C:\\Users\\Jan's map\\modèl één.ifc", siteFileId: 'S-1' },
     });
   }
-  // 7b. Handle-route (browser), flag uit: bestaand gedrag blijft gelijk.
   {
     const orig = fakeHandle('extern.ifc', externBytes);
     const ctxA = createAppStoreContext();
@@ -1081,86 +1296,35 @@ async function main(): Promise<void> {
         backup.includes('ExternInformatie')], [true, true, true, false]);
     // Een nieuwe sessie: een verse store opent de backup.
     const backupFile = fakeHandle('backup.ifc', enc.encode(backup));
-    const store = await open('backup.ifc', enc.encode(backup), { kind: 'handle', handle: backupFile.handle }, undefined, false);
+    const store = await open('backup.ifc', enc.encode(backup), { kind: 'handle', handle: backupFile.handle });
     const S = () => store.getState();
     const mark = S().foreignSourceMark;
     eq('backup geopend: het kenmerk van de bron, zonder handle; geen opslagdoel',
       [mark?.sha256, mark?.byteLength, mark?.filePath, mark?.handle, S().filePath, S().fileHandle],
       [sha(externBytes), externBytes.length, 'extern.ifc', null, null, null]);
     eq('backup geopend: de pset is eigen planning (100 % P, geen vreemd deel)', S().ifcSource?.foreign ?? false, false);
-    // Ctrl+S wordt Opslaan als; de bron als doel weigert.
-    S().addTask({ name: 'Werk in de backup' });
-    pick = orig;
-    const pickerBefore = pickerCalls;
-    await S().saveFile();
-    eq('backup: Ctrl+S opent Opslaan als en weigert de bron', [pickerCalls - pickerBefore, orig.writables(), backupFile.writables(),
-      S().isDirty, noticeCount(store, TARGET_SAVE)], [1, 0, 0, true, 1]);
-    await S().saveFileAs();
-    const ifcExport = await S().exportAs('ifc');
-    const csvExport = await S().exportAs('csv');
-    eq('backup: Opslaan als en export (IFC, CSV) naar de bron geweigerd, de bron is ongewijzigd',
-      [orig.writables(), ifcExport, csvExport, orig.text() === dec(externBytes), noticeCount(store, TARGET_EXPORT) >= 2],
-      [0, { ok: true, warnings: [], cancelled: true }, { ok: true, warnings: [], cancelled: true }, true, true]);
-    // Een ander bestand mag, en krijgt alleen planning: nooit de pset.
-    const other = fakeHandle('ander.ifc', new Uint8Array());
-    pick = other;
-    const exported = await S().exportAs('ifc');
-    await S().saveFileAs();
-    S().addTask({ name: 'Nog meer werk' });
-    await S().saveFile();
-    pick = null;
-    eq('backup: een ander bestand mag (export, Opslaan als, Ctrl+S), zonder de pset',
-      [exported.ok && !('cancelled' in exported && exported.cancelled), other.writes.length,
-        other.writes.some(w => w.includes(PSET_NAME)), S().fileHandle === other.handle, S().isDirty], [true, 3, false, true, false]);
-    eq('backup: het kenmerk blijft na Opslaan als in een ander bestand', S().foreignSourceMark?.sha256, sha(externBytes));
     // Een gewone opslag van de bron zelf (met een kenmerk) schrijft de pset ook niet.
     const plainSave = writeIFC(buildWriteIFCInput(ctxA.store.getState(), 'merge'));
     ok('backup: buildWriteIFCInput schrijft de pset nooit', !plainSave.includes(PSET_NAME));
   }
-  // 7c. Tauri-pad, flag uit: het doel uit de pset (`SourcePath`); de bron mag intussen veranderd zijn.
   {
     const dir = mkdtempSync(join(tmpdir(), 'ops-804-backup-'));
     const externPath = join(dir, 'extern.ifc');
     writeFileSync(externPath, externBytes);
     const backupPath = join(dir, 'backup.ifc');
-    const otherPath = join(dir, 'ander.ifc');
     const savedWindow = (globalThis as { window?: unknown }).window;
     const ipc = installNodeFileIpc({ appDataDir: tempAppData() });
     const tauriWin = (globalThis as unknown as { window: Record<string, unknown> }).window;
     tauriWin.parent = tauriWin;
-    let dialogAnswer: string | null = null;
-    let dialogs = 0;
-    const internals = tauriWin.__TAURI_INTERNALS__ as { invoke: (c: string, a: unknown, o?: unknown) => Promise<unknown> };
-    const innerInvoke = internals.invoke;
-    internals.invoke = async (command, args, options) => {
-      if (command === 'plugin:dialog|save') { dialogs++; return dialogAnswer; }
-      return innerInvoke(command, args, options);
-    };
     try {
       const ctxA = createAppStoreContext();
       await open('extern.ifc', externBytes, { kind: 'path', path: externPath }, ctxA.store);
       const backup = await backupOf(ctxA);
       writeFileSync(backupPath, backup);
-      const store = await open('backup.ifc', enc.encode(backup), { kind: 'path', path: backupPath }, undefined, false);
+      const store = await open('backup.ifc', enc.encode(backup), { kind: 'path', path: backupPath });
       const S = () => store.getState();
       eq('Tauri, backup geopend: het kenmerk met het pad van de bron; geen opslagdoel',
         [S().foreignSourceMark?.filePath, S().filePath], [externPath, null]);
-      // Een ander programma wijzigt de bron: de inhoud klopt niet meer, het pad wel.
-      writeFileSync(externPath, `${dec(externBytes)}/* gewijzigd */\n`);
-      const changed = sha(readFileSync(externPath));
-      S().addTask({ name: 'Werk in de backup' });
-      dialogAnswer = externPath;
-      await S().saveFile();
-      await S().saveFileAs();
-      const ifcExport = await S().exportAs('ifc');
-      eq('Tauri, backup: Ctrl+S opent de dialoog; Opslaan als en export naar de bron geweigerd',
-        [dialogs, sha(readFileSync(externPath)), ifcExport, S().filePath, readFileSync(backupPath, 'utf8') === backup],
-        [3, changed, { ok: true, warnings: [], cancelled: true }, null, true]);
-      dialogAnswer = otherPath;
-      await S().saveFileAs();
-      const otherText = existsSync(otherPath) ? readFileSync(otherPath, 'utf8') : '';
-      eq('Tauri, backup: een ander bestand mag, zonder de pset',
-        [S().filePath, otherText.includes('Werk in de backup'), otherText.includes(PSET_NAME)], [otherPath, true, false]);
     } finally {
       ipc.dispose();
       (globalThis as { window?: unknown }).window = savedWindow;
@@ -1168,16 +1332,14 @@ async function main(): Promise<void> {
     }
   }
 
-  // 7d. #804 fase 1c: echte MCP-backup met gebouwmodel, openen zonder bronbytes.
-  // Dezelfde open- en opslagacties voor handles en paden; flag uit en gewone backups blijven schrijfbaar.
   const { createFileAutoSaveController: backupAutoSave } = await import('@/services/actualAutosave/fileAutoSave');
   const { createCloseDocumentDialogActions: backupCloseActions } = await import('@/components/layout/DocumentChrome/closeDocumentActions');
   const { createMcpContext } = await import('@/services/mcp/context');
   const { createMcpTransactions } = await import('@/state/runtime/createMcpTransactions');
   const { fileTools, fileToolDeps } = await import('@/services/mcp/tools/fileTools');
   const { setSiteSaveAsker, resetSiteAskers } = await import('@/services/fileAccess/siteDialogs');
-  for (const route of ['handle', 'pad'] as const) for (const foreign of [true, false]) for (const flag of [true, false]) {
-    const label = `backup 9d, ${route}, ${foreign ? 'gebouwmodel' : 'gewone planning'}, flag ${flag ? 'aan' : 'uit'}`;
+  for (const route of ['handle', 'pad'] as const) for (const foreign of [true, false]) {
+    const label = `backup 9d, ${route}, ${foreign ? 'gebouwmodel' : 'gewone planning'}`;
     const bytes = foreign ? eigenPlus : showcase;
     const dir = mkdtempSync(join(tmpdir(), 'ops-backup-9d-'));
     const sourcePath = join(dir, 'bron.ifc'), backupPath = join(dir, 'backup.ifc'), otherPath = join(dir, 'ander.ifc');
@@ -1199,7 +1361,7 @@ async function main(): Promise<void> {
     try {
       const ctxA = createAppStoreContext();
       await open('bron.ifc', bytes, route === 'pad' ? { kind: 'path', path: sourcePath }
-        : { kind: 'handle', handle: orig.handle }, ctxA.store, foreign || flag);
+        : { kind: 'handle', handle: orig.handle }, ctxA.store);
       eq(`${label}: de echte bron geopend`, ctxA.store.getState().ifcSource?.foreign === true, foreign);
       const backup = await backupOf(ctxA);
       writeFileSync(backupPath, backup);
@@ -1208,10 +1370,10 @@ async function main(): Promise<void> {
         [readIFC(backup).tasks.length > 0, backup.includes(PSET_NAME), backup.includes('IFCWALL(')], [true, foreign, false]);
       const ctxB = createAppStoreContext();
       const store = await open('backup.ifc', enc.encode(backup), route === 'pad' ? { kind: 'path', path: backupPath }
-        : { kind: 'handle', handle: backupFile.handle }, ctxB.store, flag);
+        : { kind: 'handle', handle: backupFile.handle }, ctxB.store);
       const S = () => store.getState();
-      const blocked = foreign && flag;
-      eq(`${label}: ontbrekende bron alleen met flag aan en bronkenmerk`, S().foreignSourceMark?.sourceMissing === true, blocked);
+      const blocked = foreign;
+      eq(`${label}: ontbrekende bron alleen met bronkenmerk`, S().foreignSourceMark?.sourceMissing === true, blocked);
       eq(`${label}: gewoon openen meldt niets`, noticeKeys(store), []);
       S().addTask({ name: 'Werk uit de backup 9d' });
       pick = other;
@@ -1344,7 +1506,7 @@ async function main(): Promise<void> {
       };
     }
     const tick = async (store: Store) => {
-      const docs = store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+      const docs = store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
       const internals = activeWindow.__TAURI_INTERNALS__;
       delete activeWindow.__TAURI_INTERNALS__;
       try { await runRecoveryTick(new RecoveryDeltaTracker(), store.getState().activeDocumentId, docs); return await loadRecovery(); }
@@ -1352,9 +1514,8 @@ async function main(): Promise<void> {
     };
     const restore = async (loaded: Awaited<ReturnType<typeof loadRecovery>>): Promise<Store> => {
       const inputs = [];
-      for (const d of loaded.docs) inputs.push(await readRecoveryDocument(d, loaded.archives, true));
+      for (const d of loaded.docs) inputs.push(await readRecoveryDocument(d, loaded.archives));
       const restored = createAppStoreContext().store;
-      restored.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       restored.getState().restoreDocuments(inputs, loaded.activeDocumentId);
       return restored;
     };
@@ -1501,15 +1662,14 @@ async function main(): Promise<void> {
       },
     } };
     const tick = async (store: Store) => {
-      const docs = store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload, true));
+      const docs = store.getState().getOpenDocumentPayloads().map(({ id, payload }) => recoverySourceDocument(id, payload));
       await runRecoveryTick(new RecoveryDeltaTracker(), store.getState().activeDocumentId, docs);
       return loadRecovery();
     };
     const restore = async (loaded: Awaited<ReturnType<typeof loadRecovery>>): Promise<Store> => {
       const inputs = [];
-      for (const d of loaded.docs) inputs.push(await readRecoveryDocument(d, loaded.archives, true));
+      for (const d of loaded.docs) inputs.push(await readRecoveryDocument(d, loaded.archives));
       const restored = createAppStoreContext().store;
-      restored.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
       restored.getState().restoreDocuments(inputs, loaded.activeDocumentId);
       return restored;
     };
@@ -1541,16 +1701,15 @@ async function main(): Promise<void> {
       await S().saveFile();
       eq(`${label}: Ctrl+S schrijft een nieuwe versie van het nieuwe sitebestand`, saves, [null, 'nieuw1']);
       ok(`${label}: met de nieuwe taak`, dec(siteData.nieuw1).includes('Ctrl+S op de site 9e'));
-      // Het oorspronkelijke sitebestand als doel: weigert op de inhoud (flag aan) én op het kenmerk (flag uit).
-      for (const flag of [true, false]) {
-        store.setState(s => { s.ui.featureFlags = { ifcForeignContent: flag }; s.siteFileId = 'origineel'; s.siteFileVersion = 'v1'; });
-        S().addTask({ name: `Naar het oorspronkelijke sitebestand 9e ${flag}` });
+      {
+        store.setState(s => { s.siteFileId = 'origineel'; s.siteFileVersion = 'v1'; });
+        S().addTask({ name: 'Naar het oorspronkelijke sitebestand 9e' });
         const notices = noticeCount(store, TARGET_SAVE);
         await S().saveFile();
-        eq(`${label}: oorspronkelijk sitebestand als doel geweigerd (flag ${flag ? 'aan' : 'uit'})`,
+        eq(`${label}: oorspronkelijk sitebestand als doel geweigerd`,
           [saves, sha(siteData.origineel), noticeCount(store, TARGET_SAVE) > notices], [[null, 'nieuw1'], sha(eigenPlus), true]);
       }
-      store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; s.siteFileId = 'nieuw1'; s.siteFileVersion = 'v3'; });
+      store.setState(s => { s.siteFileId = 'nieuw1'; s.siteFileVersion = 'v3'; });
       store = await restore(await tick(store)); S = () => store.getState();
       eq(`${label}: crash erna houdt het nieuwe sitedoel en de bescherming`,
         [S().foreignSourceMark?.sourceMissing, S().foreignSourceMark?.siteFileId, S().siteFileId], [false, 'origineel', 'nieuw1']);
@@ -1620,10 +1779,6 @@ async function main(): Promise<void> {
       ...dataKopBestanden(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/council/fix3-twee-data.ifc'), 'utf8'))
         .map(([name, text]) => ({ name: `twee-data-${name}`, bytes: enc.encode(text), refuse: 'model' as const })),
       ...dataKopBestanden(modelText).map(([name, text]) => ({ name: `model-${name}`, bytes: enc.encode(text), refuse: 'model' as const })),
-      // PR 4: de hele C/A/V-indeling moet slagen. De 26 ondersteunde eigen kopvormen blijven schrijfbaar;
-      // de 16 al als scannerWeigert benoemde vormen krijgen 'unreadable' (96 routeasserties, knownbug 1134).
-      // Dit zijn gemaakte vormen: kleine letters buiten de norm, of de bestaande scannergrens bij afdruk-/stuurtekens
-      // en ANCHOR. De gewone lezer en de route met de flag uit veranderen niet.
       ...dataKopBestanden(ownText, 'scanner').map(([name, text]) => ({ name: `eigen-${name}`, bytes: enc.encode(text), refuse: null })),
       ...dataKopBestanden(ownText, 'scannerWeigert').map(([name, text]) => ({ name: `eigen-${name}`, bytes: enc.encode(text), refuse: 'unreadable' as const })),
       // #916: alle 13 kapotte naamvormen onder de huidige IFC4X3_ADD2-kop vallen buiten het exact gemeten oude
@@ -1663,15 +1818,6 @@ async function main(): Promise<void> {
           eq(`E6 ${t.name}: scannerweigering via het meldingenkanaal`,
             state.ui.notifications.map(n => [n.messageKey, n.severity, n.detail]),
             [['notifications.ifcForeignOpenUnsafe', 'error', 'IFC open refused: unsafe scanner fallback']]);
-          // Flag uit houdt de gewone route: twintig taken en één gewone opslag, zoals vóór E6.
-          const offSource = fakeHandle(`${t.name}-uit.ifc`, t.bytes);
-          const off = createAppStoreContext().store;
-          off.setState(s => { s.ui.featureFlags = {}; });
-          await off.getState().openOpenedFile({ name: `${t.name}-uit.ifc`, content: dec(t.bytes),
-            ref: { kind: 'handle', handle: offSource.handle } });
-          await off.getState().saveFile();
-          eq(`E6 ${t.name}: flag uit opent en slaat op zoals main`,
-            [off.getState().tasks.length, offSource.writes.length, noticeCount(off, 'notifications.ifcForeignOpenUnsafe')], [20, 1, 0]);
         } else {
           const opened = await open(`${t.name}.ifc`, t.bytes, null);
           eq(`fixronde 4, ${t.name}: opent zoals main, met 20 taken en zonder modelweigering`,
@@ -1761,8 +1907,8 @@ async function main(): Promise<void> {
         writeFileSync(csvPath, t.bytes);
         reseed(0x804);
         const store = createAppStoreContext().store;
-        store.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
         await store.getState().openOpenedFile({ name: 'eigen.ifc', content: ownText, ref: { kind: 'path', path: ownPath } });
+        await settledAfterOpen(store);
         const S = () => store.getState();
         S().addTask({ name: 'Eigen werk' });
         const seeks = ipc.seeks();
@@ -1792,8 +1938,8 @@ async function main(): Promise<void> {
         writeFileSync(autoPath, showcase);
         reseed(0x804);
         const autoStore = createAppStoreContext().store;
-        autoStore.setState(s => { s.ui.featureFlags = { ifcForeignContent: true }; });
         await autoStore.getState().openOpenedFile({ name: 'auto.ifc', content: ownText, ref: { kind: 'path', path: autoPath } });
+        await settledAfterOpen(autoStore);
         const A = () => autoStore.getState();
         A().setAutoSaveToFile(true);
         writeFileSync(autoPath, t.bytes);
@@ -1812,15 +1958,10 @@ async function main(): Promise<void> {
       (globalThis as { window?: unknown }).window = savedWindow;
       rmSync(dir, { recursive: true, force: true });
     }
-    // 9c. Stap 2 van achtergrond opslaan en knownbug 1758: de modelscan en de indeling van het doel draaien in de
-    // scanworker (`withScanWorker`), niet op de hoofdthread. Elke asynchrone ingang (bytes, stroom, FSA-bestand) geeft met
-    // een geïnjecteerde Worker (de echte handler) precies wat de synchrone weg van de kern geeft, ook als de Worker niet
-    // start, niet antwoordt, halverwege breekt of een fout geeft (dan rekent de hoofdthread vanaf het begin). Geen
-    // scanuitkomst is nooit 'no-model'.
     {
       const { scanForeignTargetBytes, scanForeignTargetBytesAsync, scanForeignTargetSource, scanForeignTargetBlob } =
         await import('@/services/ifc/foreign/targetForeignScan');
-      const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelScan');
+      const { scanTargetBytes } = await import('@/services/ifc/foreign/targetModelVerdict');
       const { IFC_FOREIGN_SCAN_MAX_BYTES } = await import('@/services/ifc/foreign/foreignScan');
       const { targetRefusal } = await import('@/services/fileAccess/foreignSourceTarget');
       type RunOptions = import('@/services/ifc/foreign/foreignScanRunner').ForeignScanRunOptions;
@@ -1866,6 +2007,7 @@ async function main(): Promise<void> {
         ['geen Worker', () => null],
       ] as const;
       const csv = enc.encode('Naam;Duur\nFundering;5\n');
+      const ops01 = fileBytes('tests/planning/fixtures/tekstcodering/v2026.9.0-voorbeeld-10-villa-wassenaar.ifc');
       const startsWithBom = (bytes: Uint8Array) => bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
       const cases: Array<{ name: string; bytes: Uint8Array; want?: Scan }> = [
         { name: 'eigen planning', bytes: showcase, want: 'no-model' },
@@ -1877,15 +2019,17 @@ async function main(): Promise<void> {
         { name: 'eigen planning met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...showcase]), want: 'unreadable' },
         { name: 'UTF-8-BOM, witruimte en commentaar vóór de kop, onleesbaar zoals main',
           bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...enc.encode(`\n  /* kop */ ${dec(showcase)}`)]), want: 'unreadable' },
+        { name: 'puur OPS 0.1-voorbeeld', bytes: ops01, want: 'no-model' },
+        { name: 'puur OPS 0.1-voorbeeld met UTF-8-BOM, onleesbaar zoals main', bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...ops01]), want: 'unreadable' },
         { name: 'CSV', bytes: csv, want: 'not-ifc' },
         // De STEP-scanner van de indeling weigert, de modelscan niet: 'unreadable' uit de indeling zelf.
         ...dataKopBestanden(dec(showcase), 'scannerWeigert').slice(0, 2)
           .map(([name, text]) => ({ name: `indeling weigert ${name}`, bytes: enc.encode(text), want: 'unreadable' as const })),
       ];
       for (const c of cases) {
-        const sync = scanForeignTargetBytes(c.bytes);
+        const sync = await scanForeignTargetBytes(c.bytes);
         eq(`9c ${c.name}: synchrone uitkomst`, sync, c.want);
-        const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
+        const classifies = await scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
         for (const [mode, createWorker] of modes) {
           // Korte grenzen alleen waar de modus erop wacht; 9d toetst de productiewaarde van de starttimer.
           const opts: RunOptions = { createWorker, startTimeoutMs: mode === 'stil' || mode === 'laat' ? 20 : 2_000,
@@ -1900,12 +2044,12 @@ async function main(): Promise<void> {
           const viaBlob = await scanForeignTargetBlob(new Blob([c.bytes as BlobPart]), opts);
           eq(`9c ${c.name}, Worker ${mode}: bytes, stroom en bestand gelijk aan de synchrone weg`, [viaBytes, viaSource, viaBlob], [sync, sync, sync]);
           eq(`9c ${c.name}, Worker ${mode}: de stroom is gesloten`, stream.closed(), 1);
-          const made = mode === 'start gooit' || mode === 'geen Worker' ? 0 : 3;
+          const made = mode === 'start gooit' || mode === 'geen Worker' || c.bytes.length === 0 ? 0 : 3;
           eq(`9c ${c.name}, Worker ${mode}: één Worker per scan, daarna gestopt`,
             [stats.workers - workers, stats.terminated - terminated], [made, made]);
           if (mode === 'ok') {
             eq(`9c ${c.name}, Worker ok: de modelscan in de Worker, de indeling ${classifies ? 'ook' : 'niet nodig'}`,
-              [stats.steps - steps >= 3, stats.classify - classify], [true, classifies ? 3 : 0]);
+              [c.bytes.length === 0 ? stats.steps - steps === 0 : stats.steps - steps >= 3, stats.classify - classify], [true, classifies ? 3 : 0]);
           }
         }
       }
@@ -1924,21 +2068,71 @@ async function main(): Promise<void> {
         eq('9c te groot: bestand unreadable zonder te lezen', await scanForeignTargetBlob(hugeBlob, { createWorker: () => fakeScanWorker('ok', stats) }), 'unreadable');
         eq('9c te groot: geen indeling gevraagd', stats.classify - classify, 0);
       }
+      {
+        const workers = stats.workers;
+        const emptyBlob = { size: 0, stream: () => { throw new Error('niet lezen'); }, slice: () => { throw new Error('niet lezen'); } } as unknown as Blob;
+        const empty = await scanForeignTargetBlob(emptyBlob, { createWorker: () => fakeScanWorker('ok', stats) });
+        const opened = segmentSource([]);
+        const emptyStream = await scanForeignTargetSource(opened.source, { createWorker: () => fakeScanWorker('ok', stats) });
+        eq('9c leeg of net aangemaakt doel: niets gelezen, geen Worker, dezelfde uitkomst als de synchrone weg, de stroom gesloten',
+          [empty, emptyStream, stats.workers - workers, opened.closed()], [await scanForeignTargetBytes(new Uint8Array(0)), await scanForeignTargetBytes(new Uint8Array(0)), 0, 1]);
+      }
+      {
+        const { handleStamp, plainTargetAt } = await import('@/services/fileAccess/fileStamps');
+        const { knownTargetContentOfHandle } = await import('@/services/fileAccess/knownTargetContent');
+        let content: Uint8Array = showcase;
+        let lastModified = 1_000;
+        let reads = 0;
+        const getFile = async () => {
+          const file = new File([content as BlobPart], 'eigen.ifc', { lastModified });
+          for (const read of ['stream', 'slice', 'arrayBuffer', 'text', 'bytes'] as const) {
+            const real = (file as unknown as Record<string, (...args: unknown[]) => unknown>)[read]?.bind(file);
+            if (real) Object.defineProperty(file, read, { value: (...args: unknown[]) => { reads++; return real(...args); } });
+          }
+          return file;
+        };
+        const written = { kind: 'file' as const, name: 'eigen.ifc', getFile, isSameEntry: async (other: unknown) => other === written || other === picked };
+        const picked = { kind: 'file' as const, name: 'eigen.ifc', getFile, isSameEntry: async (other: unknown) => other === written || other === picked };
+        const asHandle = (h: typeof written) => h as unknown as FileSystemFileHandle;
+        const change = (next: Uint8Array) => { content = next; lastModified++; };
+
+        plainTargetAt({ kind: 'handle', handle: asHandle(written) }, handleStamp(await getFile()));
+        const unchanged = await targetRefusal({ kind: 'handle', handle: asHandle(picked) });
+        eq('9c eigen planning net geschreven, doel ongewijzigd: geen weigering, niets gelezen', [unchanged, reads], [null, 0]);
+        change(modelIfc4);
+        const model = await targetRefusal({ kind: 'handle', handle: asHandle(picked) });
+        eq('9c daarna een gebouwmodel op dat doel: gelezen en geweigerd', [model, reads > 0], ['model', true]);
+
+        change(showcase);
+        reads = 0;
+        const fingerprint = { sha256: createHash('sha256').update(showcase).digest('hex'), byteLength: showcase.byteLength, origin: 'written' as const };
+        const unstamped = await knownTargetContentOfHandle(asHandle(written), fingerprint);
+        const unstampedReads = reads;
+        reads = 0;
+        const same = await knownTargetContentOfHandle(asHandle(written), fingerprint);
+        eq('9c bekende versie: de eerste keer gelezen, daarna zolang het bestand niet veranderde ongelezen gelijk',
+          [unstamped, unstampedReads > 0, same, reads], ['same', true, 'same', 0]);
+        const flipped = showcase.slice();
+        flipped[flipped.length - 20] ^= 1;
+        change(flipped);
+        eq('9c bekende versie: een andere versie met dezelfde grootte is weer gelezen en anders',
+          [await knownTargetContentOfHandle(asHandle(written), fingerprint), reads > 0], ['changed', true]);
+      }
       // De app zelf (`targetRefusal`, site en handle) gebruikt de module-Worker als die er is: met een nep-`Worker` op
       // `globalThis` (zoals de webview) gaat de indeling erdoor, met dezelfde weigering als zonder Worker.
       const originalWorker = globalThis.Worker;
       try {
         for (const c of cases) {
           const refusal = (scan: Scan) => (scan === 'model' || scan === 'foreign' || scan === 'unreadable' ? scan : null);
-          const want = refusal(scanForeignTargetBytes(c.bytes));
-          const classifies = scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
+          const want = refusal(await scanForeignTargetBytes(c.bytes));
+          const classifies = await scanTargetBytes(c.bytes) === 'no-model' && !startsWithBom(c.bytes);
           globalThis.Worker = class { constructor() { return fakeScanWorker('ok', stats); } } as unknown as typeof Worker;
           const workers = stats.workers;
           const classify = stats.classify;
           const site = await targetRefusal({ kind: 'site', id: 'doel' }, { readSite: async () => c.bytes });
           const handle = await targetRefusal({ kind: 'handle', handle: fakeHandle('doel.ifc', c.bytes).handle });
           eq(`9c ${c.name}: site en handle weigeren gelijk, modelscan en indeling via de Worker`,
-            [site, handle, stats.workers - workers, stats.classify - classify], [want, want, 2, classifies ? 2 : 0]);
+            [site, handle, stats.workers - workers, stats.classify - classify], [want, want, c.bytes.length === 0 ? 0 : 2, classifies ? 2 : 0]);
           globalThis.Worker = class { constructor() { return fakeScanWorker('indeling', stats); } } as unknown as typeof Worker;
           const failing = await targetRefusal({ kind: 'site', id: 'doel' }, { readSite: async () => c.bytes });
           eq(`9c ${c.name}: een fout uit de Worker geeft dezelfde weigering`, failing, want);
@@ -1953,8 +2147,23 @@ async function main(): Promise<void> {
         const other = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}), ownBomVersion: { ...version, sha256: '0'.repeat(64) } });
         const none = await refusedTargetContent(asHandle(c.bytes), { readers: () => ({}) });
         const unreadable = startsWithBom(c.bytes) ? 'unreadable-target' : withoutBom;
-        eq(`9c ${c.name}: knownbug 2212, het doel met precies de vastgelegde eigen BOM-versie scant zoals hetzelfde bestand zonder BOM; elke andere BOM-versie en een doel zonder vastgelegde versie blijven onleesbaar`,
+        eq(`9c ${c.name}: het doel met precies de vastgelegde eigen BOM-versie scant zoals hetzelfde bestand zonder BOM; elke andere BOM-versie en een doel zonder vastgelegde versie blijven onleesbaar`,
           [own, other, none], [withoutBom, unreadable, unreadable]);
+      }
+      const { bytesReadFrom, plainTargetRead } = await import('@/services/fileAccess/fileStamps');
+      for (const c of cases.filter(c => startsWithBom(c.bytes))) {
+        const bomHandle = {
+          kind: 'file' as const, name: 'met-bom.ifc',
+          isSameEntry: async (other: unknown) => other === bomHandle,
+          getFile: async () => new File([c.bytes as BlobPart], 'met-bom.ifc', { lastModified: 1_700_000_000_123 }),
+        };
+        const target = { kind: 'handle', handle: bomHandle as unknown as FileSystemFileHandle } as const;
+        const unrelated = await refusedTargetContent(target, { readers: () => ({}) });
+        const file = await bomHandle.getFile();
+        plainTargetRead(bytesReadFrom(file, new Uint8Array(await file.arrayBuffer()), target.handle));
+        const afterOpen = await refusedTargetContent(target, { readers: () => ({}) });
+        eq(`9c ${c.name}: geopend als gewone planning en daarna als ander doel gecontroleerd, blijft het zonder bewijs van de eigen versie onleesbaar`,
+          [unrelated, afterOpen], ['unreadable-target', 'unreadable-target']);
       }
     }
     // 9d. Fixronde 1 van #985 (Sol): een Worker die niet start, houdt de opslag niet twee minuten op. De runner wacht kort
@@ -1999,8 +2208,6 @@ async function main(): Promise<void> {
         t0 = performance.now();
         let refusedAt = 0;
         let queuedAt = 0;
-        // Het meetpunt ligt ín de beurt, vóór het slot vrijkomt. Een `.then` op de belofte van de beurt loopt pas als de
-        // gebeurtenislus eraan toekomt, en dat kan ná de start van de volgende beurt zijn (knownbug 1954: 3018 tegen 3021 ms).
         const save = runProjectFileWrite(async () => {
           const r = await targetRefusal({ kind: 'site', id: 'doel' }, { readSite: async () => externalPset });
           refusedAt = performance.now() - t0;
@@ -2012,7 +2219,7 @@ async function main(): Promise<void> {
         const refusal = await save;
         await queued;
         eq('9d stille Worker: dezelfde weigering als zonder Worker, Worker gestopt, slot vrij',
-          [refusal, refusal === scanForeignTargetBytes(externalPset), stats.terminated - before, isProjectFileWriteBusy()], ['foreign', true, 1, false]);
+          [refusal, refusal === await scanForeignTargetBytes(externalPset), stats.terminated - before, isProjectFileWriteBusy()], ['foreign', true, 1, false]);
         ok(`9d stille Worker: weigering na de starttijd en ruim binnen een seconde erna (${Math.round(refusedAt)} ms)`,
           refusedAt >= FOREIGN_SCAN_START_TIMEOUT_MS - 5 && refusedAt < FOREIGN_SCAN_START_TIMEOUT_MS + 1000);
         console.log(`..  9d stille Worker: weigering na ${Math.round(refusedAt)} ms, volgende opslag na ${Math.round(queuedAt)} ms (starttijd ${FOREIGN_SCAN_START_TIMEOUT_MS} ms); gestart en stil: ${Math.round(afterStart)} ms`);
@@ -2020,8 +2227,6 @@ async function main(): Promise<void> {
           queuedAt >= refusedAt && queuedAt < FOREIGN_SCAN_START_TIMEOUT_MS + 1000);
       } finally { globalThis.Worker = originalWorker; }
     }
-    // 9e. Knownbug 1758: de modelscan in de Worker. Het antwoord van de modelscan komt uit de Worker, en de vroege stop
-    // blijft: de hoofdthread leest in de Worker-route precies de stukken die hij op de hoofdthread zou lezen.
     {
       const { scanForeignTargetBytesAsync, scanForeignTargetSource, scanForeignTargetBlob } = await import('@/services/ifc/foreign/targetForeignScan');
       const stats = fakeScanWorkerStats();
@@ -2084,7 +2289,15 @@ async function main(): Promise<void> {
       const { refusedWriteTarget } = await import('@/state/ifcForeignGuard');
       const scan = scanForeign(externalPset);
       ok('1c: de pset is volgens de open-scanner vreemd', scan.ok && scan.counts.V > 0);
-      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4]] as const) {
+      const oudFixture = readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/oud-eigen-0.1-plus-model.ifc'), 'utf8');
+      const oudModel = new TextEncoder().encode(oudeKop('Villa') + oudFixture.slice(oudFixture.indexOf('\nDATA;\n') + 7)
+        .replace("'Set up site'", "'Pad C:\\S\\'"));
+      eq('1c oud-model: oude kop, letterlijk pad op \\S\\ en een wand; de lezer weigert het als gebouwmodel',
+        (() => { try { readIFC(new TextDecoder().decode(oudModel)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
+      const oudModelCrlf = new TextEncoder().encode(new TextDecoder().decode(oudModel).replace(/\n/g, '\r\n'));
+      eq('1c oud-model-crlf: dezelfde oude kop met CRLF; de lezer weigert het als gebouwmodel',
+        (() => { try { readIFC(new TextDecoder().decode(oudModelCrlf)); return 'opent'; } catch (e) { return (e as { reason?: string }).reason; } })(), 'building-model');
+      for (const [name, bytes] of [['pset', externalPset], ['model', modelIfc4], ['oud-model', oudModel], ['oud-model-crlf', oudModelCrlf]] as const) {
         const target = join(dir, `${name}.ifc`);
         const alias = join(dir, `${name}-link.ifc`);
         writeFileSync(target, bytes);

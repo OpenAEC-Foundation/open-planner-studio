@@ -1,5 +1,3 @@
-import type { TaskColumnId } from '@/types/taskGrid';
-
 interface VirtualWindowInput {
   totalRows: number;
   rowHeight: number;
@@ -77,20 +75,4 @@ export function minimalScrollTopForRow(
   if (rowTop < current) return rowTop;
   if (rowBottom > current + visibleHeight) return Math.min(maxScrollTop, rowBottom - visibleHeight);
   return current;
-}
-
-interface VirtualTaskColumn {
-  id: TaskColumnId;
-  width: number;
-  pinned: boolean;
-}
-
-export function virtualizeTaskColumns<T extends VirtualTaskColumn>(
-  columns: readonly T[],
-  startIndex: number,
-  endIndexExclusive: number,
-): T[] {
-  const start = Math.max(0, Math.floor(startIndex));
-  const end = Math.max(start, Math.min(columns.length, Math.floor(endIndexExclusive)));
-  return columns.filter((column, index) => column.pinned || (index >= start && index < end));
 }

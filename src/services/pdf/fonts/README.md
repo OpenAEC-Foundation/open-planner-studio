@@ -15,8 +15,7 @@ UI-font-pakket (CSS/woff2 voor de schermweergave — geen bron voor deze TTF's, 
 
 **Waarvoor**: PDF-embedding via `pdf-lib` + `fontkit` 3 (`fontkit.ts`, `fontLoader.ts`; tot #1050 `@pdf-lib/fontkit`), zodat de
 Gantt-/mijlpalen-/variance-export vectorgrafisch en met selecteerbare tekst kan renderen in
-plaats van als ingebedde raster-afbeelding. Zie `docs/superpowers/specs/2026-07-22-vector-pdf-export-design.md`
-voor het volledige ontwerp en `docs/CHANGELOG.md` voor het gebruikersgerichte resultaat.
+plaats van als ingebedde raster-afbeelding. Zie `docs/CHANGELOG.md` voor het gebruikersgerichte resultaat.
 
 **Licentie**: Inter is vrijgegeven onder de SIL Open Font License, versie 1.1. De volledige
 licentietekst — inclusief de verplichte copyright-regel van The Inter Project Authors — staat
@@ -103,7 +102,7 @@ Liberation Mono is de letter met vaste breedte, voor codes en getallen die recht
 
 **Een letter toevoegen**: zet het ongewijzigde upstreambestand (regular + bold, statische `glyf`-TTF)
 in deze map met de licentietekst, voeg een regel toe aan `REPORT_FONTS` en `REPORT_FONT_IDS`, en een
-label in alle 28 `report.json`-locales (`reportFontFamily.<id>`). `check-report-font.ts` (deel C)
+label in `report.json` van elke taal in `src/i18n/locales.ts` (`reportFontFamily.<id>`). `check-report-font.ts` (deel C)
 toetst dan vanzelf of fontkit hem leest, of hij de letters van alle talen dekt en of de vector-PDF
 slaagt. Let op: een bestand met een leeg laatste glyph (zoals Space Grotesk uit `docs/branding/`)
 laat fontkit vastlopen bij volledig inbedden; deel C vangt dat.

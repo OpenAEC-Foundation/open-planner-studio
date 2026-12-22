@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, state, test } from './fixtures/ops';
 
+test.use({ viewport: { width: 1600, height: 900 } });
+
 const FIXTURE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'statusdatum-1700.xml'), 'utf8');
 
 async function openFixture(page: Page): Promise<void> {

@@ -58,10 +58,7 @@ function fixture(profile: Profile) {
     const calendar = effectiveCalendarOf(task, s.calendar, s.calendars);
     const countsWorkdays = profileCountsWorkdays(s.project);
     if (edit === 'eenheid uren') {
-      const next = convertTaskDurationUnit(task, 'hours', calendar, { workdayDurationMeasure: countsWorkdays });
-      if (!next || next.unit !== 'hours') return null;
-      const minutes = next.durationMinutes ?? 0;
-      return { ...task.time, durationUnit: 'hours', durationMinutes: minutes, scheduleDuration: hourTaskScheduleDuration(minutes, calendar) };
+      return convertTaskDurationUnit(task, 'hours', calendar, { workdayDurationMeasure: countsWorkdays })?.time ?? null;
     }
     const context = taskDurationInputContext(task, { countsWorkdays, hoursPerDay: effHoursPerDay(calendar), display: 'auto' });
     const parsed = parseTaskDurationInput(edit, task.time.durationUnit, context);

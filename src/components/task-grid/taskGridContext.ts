@@ -8,6 +8,14 @@ export interface DataGridColumnModel {
   width: number;
   pinned: boolean;
   align?: 'start' | 'center' | 'end';
+  headerTooltip?: string;
+  sort?: DataGridColumnSort | null;
+}
+
+export interface DataGridColumnSort {
+  dir: 'asc' | 'desc';
+  level: number;
+  levels: number;
 }
 
 export interface DataGridDataRowModel {
@@ -41,6 +49,7 @@ export interface DataGridError {
 export interface DataGridCellModel {
   text: string;
   content?: ReactNode;
+  adornment?: ReactNode;
   readOnly: boolean;
   stale?: boolean;
   statusText?: string;
@@ -59,6 +68,11 @@ export interface DataGridLabels {
   pinColumn: string;
   unpinColumn: string;
   autoFitColumn: string;
+  sortColumn: (label: string) => string;
+  sortAscending: string;
+  sortDescending: string;
+  clearSort: string;
+  sortRank: (level: number, dir: 'asc' | 'desc') => string;
 }
 
 interface TaskGridContextValue {

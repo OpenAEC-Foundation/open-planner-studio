@@ -3,14 +3,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fixedScaleStartDayWidth, renderReport, REPORT_MIN_DAY_WIDTH, type PrintOptions, type RenderReportResult } from '@/services/print/printPreview';
-import { computeTileLayout, footerLayoutWidthFor, footerRelayoutWidth, reportTileInput } from '@/services/print/tileLayout';
+import { computeTileLayout, footerLayoutWidthFor, footerRelayoutWidth, pageWindows, reportTileInput } from '@/services/print/tileLayout';
 import type { Draw2D, TextAlign, TextBaseline } from '@/services/pdf/draw2d';
 import {
   clipOpToWindow, fontClassCss, opsInWindow, opsToSvg, opToSvg, REPORT_PAGE_TEXT_RULE, reportFontClass, reportFontRule,
   SvgRecordingDraw2D, type SvgOp, type SvgTextMetrics,
 } from '@/services/pdf/svgDraw2d';
 import { createReportPaperRecorder, ganttTileOptions, recordReportPaper } from '@/services/print/reportPaperModel';
-import { hitPaperRegion, pageLabel, pageWindows, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
+import { hitPaperRegion, pageLabel, reportPageSvg, reportPaperRegions } from '@/services/print/reportPaper';
+import { DEFAULT_REPORT_ZONES } from '@/utils/reportZones';
 import { readIFC } from '@/services/ifc/ifcReader';
 import { ARABIC_REPORT_UNICODE_RANGE, reportFontStack } from '@/services/pdf/reportFont';
 import { layoutRuns } from '@/services/pdf/bidiShape';
@@ -24,6 +25,7 @@ import { buildPrintRows, measureTableColumnWidths, measureTaskNameColumnWidth, n
 import type { PdfVectorDraw2D } from '@/services/pdf/pdfVectorDraw2d';
 import type { Task } from '@/types/task';
 import { checkVoltooid } from './checkKit';
+import { fixtureLogo } from './houseStyleFixture';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -45,13 +47,15 @@ const metrics: SvgTextMetrics = createReportTextMetrics(interFonts);
 type Expected =
   | { k: 'rect'; x: number; y: number; w: number; h: number; paint: string; lw?: number; dash: string }
   | { k: 'path'; bbox: [number, number, number, number]; paint: string; lw?: number; dash: string }
-  | { k: 'text'; text: string; x: number; y: number; font: string; fill: string; align: TextAlign; baseline: TextBaseline };
+  | { k: 'text'; text: string; x: number; y: number; font: string; fill: string; align: TextAlign; baseline: TextBaseline }
+  | { k: 'image'; x: number; y: number; w: number; h: number; data: string };
 
 function expectedOps(run: (mk: (w: number, h: number) => Draw2D) => RenderReportResult) {
   const ops: Expected[] = [];
   const st = { font: '10px sans-serif', fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline, dash: '' };
   let pts: { x: number; y: number }[] = [];
   const d2d: Draw2D = {
+    drawImage(image, x, y, w, h) { ops.push({ k: 'image', x, y, w, h, data: image.data }); },
     get font() { return st.font; }, set font(v) { st.font = v; },
     get fillStyle() { return st.fillStyle; }, set fillStyle(v) { st.fillStyle = v; },
     get strokeStyle() { return st.strokeStyle; }, set strokeStyle(v) { st.strokeStyle = v; },
@@ -115,6 +119,10 @@ function compare(label: string, expected: Expected[], rec: SvgRecordingDraw2D): 
       if (e.text !== o.text || !near(e.x, o.x) || !near(y, o.y) || anchor !== o.anchor || e.fill !== o.fill || rec.fonts[o.font] !== e.font) {
         fail(`${where}: tekst ${JSON.stringify(e)} ↔ ${JSON.stringify({ ...o, font: rec.fonts[o.font] })}`); return;
       }
+    } else if (e.k === 'image' && o.k === 'image') {
+      if (!(near(e.x, o.x) && near(e.y, o.y) && near(e.w, o.w) && near(e.h, o.h)) || !o.href.endsWith(e.data)) {
+        fail(`${where}: afbeelding ${JSON.stringify({ ...e, data: e.data.slice(0, 12) })} ↔ ${JSON.stringify({ ...o, href: o.href.slice(0, 40) })}`); return;
+      }
     }
   }
 }
@@ -129,6 +137,7 @@ const baseOptions = (over: Partial<PrintOptions> = {}): PrintOptions => ({
   statusLine: 'statusDate', statusDate: project.project.startDate,
   ...over,
 });
+const HOUSE_STYLE_CONTACT_LINES = ['Bouw BV · Bouwstraat 12 · 2611 AB Delft', '+31 15 123 45 67 · planning@voorbeeld.nl · https://voorbeeld.nl'];
 const renderWith = (options: PrintOptions) => (mk: (w: number, h: number) => Draw2D) =>
   renderReport(mk, project.tasks, project.sequences, project.calendar, project.project.name, options);
 
@@ -140,6 +149,10 @@ const variants: [string, PrintOptions][] = [
     { key: 'task.name', builtin: 'name' }, { key: 'x.kolom', header: 'Eigen <kop>', align: 'center', cells: new Map([[project.tasks[0].id, 'a & b']]) },
   ] })],
   ['letter Carlito', baseOptions({ fontFamily: reportFontStack('carlito') })],
+  ['logo links, groot, met contact', baseOptions({
+    logo: fixtureLogo('image/png'), logoPosition: 'left', logoSize: 'large', contactLines: HOUSE_STYLE_CONTACT_LINES,
+  })],
+  ['logo rechts, JPEG', baseOptions({ logo: fixtureLogo('image/jpeg'), logoPosition: 'right', logoSize: 'medium' })],
 ];
 for (const [label, options] of variants) {
   let svg: SvgRecordingDraw2D | undefined;
@@ -152,6 +165,222 @@ for (const [label, options] of variants) {
     `${label}: zelfde maten met beide backends`);
   ok(ops.length > 200, `${label}: genoeg opdrachten om te vergelijken (${ops.length})`);
   compare(label, ops, svg);
+}
+
+{
+  const plain = expectedOps(renderWith(baseOptions()));
+  const texts = (ops: Expected[]) => ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text').map(op => op.text);
+  ok(!plain.ops.some(op => op.k === 'image'), 'huisstijl: zonder logo tekent de kop geen afbeelding');
+  ok(!texts(plain.ops).includes('Open Planner Studio'), 'huisstijl: de Engelse vermelding in de marge is de enige merknaam');
+  ok(plain.result.projectHeaderHeight === 64, `huisstijl: zonder logo blijft de kop 64 hoog (kreeg ${plain.result.projectHeaderHeight})`);
+  const logo = fixtureLogo('image/png');
+  const heights: number[] = [];
+  for (const logoSize of ['small', 'medium', 'large'] as const) {
+    const run = expectedOps(renderWith(baseOptions({ logo, logoSize, logoPosition: 'right' })));
+    heights.push(run.result.projectHeaderHeight ?? 0);
+    const images = run.ops.filter((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(images.length === 1, `huisstijl ${logoSize}: één logo in de kop (kreeg ${images.length})`);
+    const image = images[0];
+    if (image) {
+      ok(near(image.w / image.h, logo.width / logo.height), `huisstijl ${logoSize}: het logo houdt zijn verhouding`);
+      ok(image.y >= 0 && image.y + image.h <= (run.result.projectHeaderHeight ?? 0), `huisstijl ${logoSize}: het logo past in de kop`);
+      ok(near(image.x + image.w, run.result.width - 10, 1), `huisstijl ${logoSize}: rechts uitgelijnd op de kantlijn`);
+    }
+    ok(!texts(run.ops).slice(0, 4).includes('Open Planner Studio'), `huisstijl ${logoSize}: een logo rechts vervangt het merk in de kop`);
+  }
+  ok(heights[0] === 64 && heights[1] === 64 && heights[2] === 88, `huisstijl: alleen het grote logo laat de kop groeien (${heights.join(', ')})`);
+  const left = expectedOps(renderWith(baseOptions({ logo, logoSize: 'large', logoPosition: 'left', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const leftImage = left.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+  const name = left.ops.find((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.text !== 'Open Planner Studio');
+  ok(!!leftImage && !!name && name.x >= leftImage.x + leftImage.w, 'huisstijl links: de projectnaam begint rechts van het logo');
+  ok(!texts(left.ops).includes('Open Planner Studio'), 'huisstijl links: logo en contact krijgen geen dubbele merknaam');
+  for (const line of HOUSE_STYLE_CONTACT_LINES) ok(texts(left.ops).includes(line), `huisstijl: contactregel in de voet (${line})`);
+
+  const wide = baseOptions({ paperSize: 'A4', orientation: 'portrait', autoFit: false, customZoom: 30, logo, logoSize: 'large', logoPosition: 'right' });
+  const firstPass = expectedOps(renderWith(wide)).result;
+  const sheets = computeTileLayout(reportTileInput(firstPass, ganttTileOptions(wide, true, false)));
+  const sheetWidth = footerRelayoutWidth(sheets, firstPass.width);
+  ok(sheets.cols > 1 && sheetWidth !== undefined, `huisstijl over meer bladen: de kop krijgt de breedte van het eerste blad, ook zonder herhaalde voet (${sheets.cols} kolommen)`);
+  if (sheetWidth !== undefined) {
+    const narrowed = expectedOps(renderWith({ ...wide, footerLayoutWidth: sheetWidth }));
+    const sheetImage = narrowed.ops.find((op): op is Extract<Expected, { k: 'image' }> => op.k === 'image');
+    ok(!!sheetImage && near(sheetImage.x + sheetImage.w, sheetWidth - 10, 1) && sheetImage.x >= 0,
+      `huisstijl over meer bladen: het logo staat rechts binnen het eerste blad (${sheetImage ? sheetImage.x + sheetImage.w : '-'} ≤ ${sheetWidth})`);
+    ok(!!sheetImage && sheetImage.w <= sheetWidth * 0.4 + 1e-6, 'huisstijl over meer bladen: het logo is hoogstens 40% van het blad breed');
+  }
+  const plainSheets = computeTileLayout(reportTileInput(expectedOps(renderWith({ ...wide, logo: undefined })).result, ganttTileOptions(wide, true, false)));
+  ok(footerLayoutWidthFor(plainSheets) === sheetWidth, 'ook zonder logo passen de kop en de eenmalige voet op één blad');
+
+  const wideLogo = { ...fixtureLogo('image/png'), width: 700, height: 100 };
+  const twoSheets = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
+    logo: wideLogo, logoPosition: 'right', logoSize: 'large',
+  }), true, true, metrics);
+  const logoBox = twoSheets.recording.ops.find(op => op.k === 'image')?.b;
+  ok(twoSheets.layout.cols === 2 && !!logoBox, `huisstijl, twee tijdlijnbladen: één logo over ${twoSheets.layout.cols} bladen`);
+  if (logoBox) {
+    for (let sheet = 0; sheet < twoSheets.layout.cols; sheet++) {
+      const touching = pageWindows(twoSheets.layout, sheet).filter(w => logoBox[2] > w.srcX && logoBox[0] < w.srcX + w.srcW
+        && logoBox[3] > w.srcY && logoBox[1] < w.srcY + w.srcH);
+      const whole = touching.filter(w => logoBox[0] >= w.srcX - 1e-6 && logoBox[2] <= w.srcX + w.srcW + 1e-6
+        && logoBox[1] >= w.srcY - 1e-6 && logoBox[3] <= w.srcY + w.srcH + 1e-6);
+      ok(touching.length === 1 && whole.length === 1,
+        `huisstijl, twee tijdlijnbladen: blad ${sheet + 1} toont het hele logo één keer en geen stuk ervan (${touching.length} vensters raken het, ${whole.length} heel)`);
+    }
+  }
+
+  for (const repeatFooter of [true, false]) {
+    const paper = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Project links', baseOptions({
+      paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, logo: wideLogo, logoSize: 'large',
+      projectAuthor: 'Planner rechts', reportTitle: 'Type midden', showLegend: false,
+      zones: {
+        header: { visible: true, left: 'projectName', center: 'reportType', right: 'author', cuts: [30, 70] },
+        footer: { visible: true, left: 'logo', center: 'pageNumber', right: 'empty', cuts: [40, 65] },
+      },
+    }), true, repeatFooter, metrics);
+    const { layout, recording } = paper;
+    const total = layout.rows * layout.cols;
+    for (let i = 0; i < total; i++) {
+      const svg = reportPageSvg(recording, layout, i);
+      const hasFooter = repeatFooter || i >= total - layout.cols;
+      for (const label of ['Project links', 'Type midden', 'Planner rechts', `${i + 1} / ${total}`]) {
+        ok(svg.split('>' + label + '</text>').length === 2, `blad ${i + 1} heeft precies één ${label}`);
+      }
+      ok((svg.match(/<image /g) ?? []).length === (hasFooter ? 1 : 0), `één heel logo op elk blad met voet (herhalen ${repeatFooter}, blad ${i + 1})`);
+      const number = pageLabel(layout, i);
+      ok(hasFooter ? number.align === 'center' && number.y < layout.pageHeightPt - layout.marginPt : number.align === 'right',
+        `blad ${i + 1}: nummer in het gekozen vak of in de marge als de voet ontbreekt`);
+    }
+  }
+  const numbered = (cuts: [number, number]) => recordReportPaper([project.tasks.find(t => !t.childIds.length)!], [], project.calendar, 'Project', baseOptions({
+    paperSize: 'A4', orientation: 'landscape', autoFit: false, customZoom: 2, taskNameColumnWidth: 40,
+    tableColumns: [{ key: 'task.name', builtin: 'name' }], timeWindow: { from: '2026-03-02', to: '2026-03-03' },
+    projectAuthor: 'I', showLegend: false,
+    zones: {
+      header: { visible: false, left: 'empty', center: 'empty', right: 'empty', cuts: [33, 66] },
+      footer: { visible: true, left: 'pageNumber', center: 'author', right: 'empty', cuts },
+    },
+  }), true, true, metrics);
+  const fitting = numbered([56, 80]);
+  const fitted = pageLabel(fitting.layout, 0);
+  ok(fitted.align === 'left' && fitted.y < fitting.layout.pageHeightPt - fitting.layout.marginPt
+    && reportPageSvg(fitting.recording, fitting.layout, 0).includes('>1 / 1</text>'), 'het smalle nummer 1 / 1 past in het gekozen linkervak');
+  const narrow = numbered([12, 24]);
+  const narrowNumber = pageLabel(narrow.layout, 0);
+  ok(narrowNumber.align === 'right' && narrowNumber.y > narrow.layout.pageHeightPt - narrow.layout.marginPt
+    && reportPageSvg(narrow.recording, narrow.layout, 0).includes('>1 / 1</text>'), 'paginanummer in de marge als het eigen vak te smal is');
+  const annotated = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Project', baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, logo: wideLogo, showLegend: true,
+    zones: {
+      header: {
+        visible: true, left: 'logo', center: { kind: 'text', text: 'Ter controle\nA & B' },
+        right: { kind: 'image', image: fixtureLogo('image/jpeg'), size: 'large' }, cuts: [30, 70],
+      },
+      footer: {
+        visible: true, left: { kind: 'image', image: fixtureLogo('image/png'), size: 'small' },
+        center: 'pageNumber', right: { kind: 'text', text: 'Revisie C\n<concept>' }, cuts: [35, 65],
+      },
+    },
+  }), true, true, metrics);
+  const annotatedSheets = annotated.layout.cols * annotated.layout.rows;
+  for (let i = 0; i < annotatedSheets; i++) {
+    const svg = reportPageSvg(annotated.recording, annotated.layout, i);
+    ok((svg.match(/<image /g) ?? []).length === 3 && svg.includes('data:image/jpeg'),
+      `eigen afbeeldingen en projectlogo passen op blad ${i + 1}`);
+    for (const text of ['Ter controle', 'A &amp; B', 'Revisie C', '&lt;concept&gt;', `${i + 1} / ${annotatedSheets}`]) {
+      ok(svg.split('>' + text + '</text>').length === 2, `eigen regels en bladnummer op blad ${i + 1} staan elk één keer op papier (${text})`);
+    }
+  }
+
+  const hidden = recordReportPaper(project.tasks, project.sequences, project.calendar, 'Zonder kop', baseOptions({
+    logo, showLegend: false, zones: {
+      header: { ...DEFAULT_REPORT_ZONES.header, visible: false },
+      footer: { ...DEFAULT_REPORT_ZONES.footer, visible: false },
+    },
+  }), true, true, metrics);
+  const hiddenPage = reportPageSvg(hidden.recording, hidden.layout, 0);
+  ok(!hiddenPage.includes('Zonder kop') && !hiddenPage.includes('<image ') && hiddenPage.includes('Made with Open Planner Studio')
+    && hidden.result.headerHeight === 44 && hidden.result.footerHeight === 0, 'zonder kop en voet blijven tijdas en vermelding staan');
+
+  const leftLogo = recordReportPaper(project.tasks, project.sequences, project.calendar, project.project.name, baseOptions({
+    paperSize: 'A4', orientation: 'portrait', autoFit: true, timelineColumns: 2, taskNameColumnWidth: 400,
+    logo: wideLogo, logoPosition: 'left', logoSize: 'large',
+    companyName: 'Bouwcombinatie Noordelijke Randstad Infrastructuur en Utiliteitsbouw B.V.',
+  }), true, true, metrics);
+  const headerPx = leftLogo.layout.projectHeaderPx;
+  const headerTexts = leftLogo.recording.ops.filter((op): op is Extract<typeof op, { k: 'text' }> => op.k === 'text' && op.b[3] <= headerPx + 1e-6);
+  const logoLeft = leftLogo.recording.ops.find(op => op.k === 'image');
+  const company = headerTexts.find(op => op.text.startsWith('Bouwcombinatie'));
+  ok(leftLogo.layout.cols === 2 && !!logoLeft && !!company, `logo links, twee tijdlijnbladen: logo en bedrijfsregel in de kop over ${leftLogo.layout.cols} bladen`);
+  const shownWhole = (sheet: number, b: readonly number[]) => {
+    const spans = pageWindows(leftLogo.layout, sheet).filter(w => b[3] > w.srcY && b[1] < w.srcY + w.srcH)
+      .map(w => ({ from: w.srcX, to: w.srcX + w.srcW, page: w.dstX - w.srcX * leftLogo.layout.scale }))
+      .sort((x, y) => x.from - y.from);
+    const runs: { from: number; to: number; page: number }[] = [];
+    for (const span of spans) {
+      const last = runs[runs.length - 1];
+      if (last && Math.abs(last.to - span.from) < 1e-6 && Math.abs(last.page - span.page) < 1e-6) last.to = span.to;
+      else runs.push({ ...span });
+    }
+    return runs.some(run => b[0] >= run.from - 1e-6 && b[2] <= run.to + 1e-6);
+  };
+  for (let sheet = 0; sheet < leftLogo.layout.cols; sheet++) {
+    for (const [label, op] of [['het logo', logoLeft], ['de bedrijfsregel', company]] as const) {
+      if (op) ok(shownWhole(sheet, op.b), `logo links, twee tijdlijnbladen: blad ${sheet + 1} toont ${label} helemaal (${op.b[0].toFixed(0)}–${op.b[2].toFixed(0)})`);
+    }
+  }
+
+  const longName = 'Nieuwbouw multifunctioneel gezondheidscentrum met parkeergarage en woningen, fase 2, aan de Rijksstraatweg te Wassenaar';
+  const footerRun = expectedOps((mk) => renderReport(mk, project.tasks, project.sequences, project.calendar, longName,
+    baseOptions({ paperSize: 'A4', orientation: 'portrait', contactLines: HOUSE_STYLE_CONTACT_LINES })));
+  const footerTop = footerRun.result.height - footerRun.result.footerHeight;
+  const footerTexts = footerRun.ops.filter((op): op is Extract<Expected, { k: 'text' }> => op.k === 'text' && op.y >= footerTop);
+  const rows = new Map<number, typeof footerTexts>();
+  for (const text of footerTexts) rows.set(Math.round(text.y), [...(rows.get(Math.round(text.y)) ?? []), text]);
+  let overlaps = 0;
+  for (const row of rows.values()) {
+    const spans = row.map(text => {
+      const width = metrics.measure(text.text, text.font);
+      return { left: text.align === 'right' ? text.x - width : text.x, right: text.align === 'right' ? text.x : text.x + width };
+    })
+      .sort((a, b) => a.left - b.left);
+    for (let i = 1; i < spans.length; i++) if (spans[i].left < spans[i - 1].right - 0.5) overlaps++;
+  }
+  ok(footerTexts.length >= 4 && overlaps === 0, `huisstijl: een lange projectnaam en het contact overlappen niet in de voet (${overlaps} overlappingen in ${footerTexts.length} teksten)`);
+  ok(footerTexts.some(text => text.text.startsWith('Nieuwbouw') && text.text.endsWith('…')), 'huisstijl: de lange projectnaam in de voet wordt ingekort');
+}
+
+{
+  const branch = Array.from({ length: 4 }, (_, i) => ({
+    ...project.tasks.find(t => !t.isSummary && !t.isMilestone)!,
+    id: String(i), name: `Taak ${i}`, isSummary: i < 3,
+    parentId: i ? String(i - 1) : null, childIds: i < 3 ? [String(i + 1)] : [],
+  }));
+  branch[3].time = { ...branch[3].time, isCritical: true };
+  const longName = 'Renovation of the north annex and link corridor of the main railway station';
+  const extraRows = Array.from({ length: 60 }, (_, i) => ({ ...branch[3], id: `extra${i}`, parentId: null }));
+  for (const [width, repeat, tasks] of [[380, false, branch], [140, false, branch],
+    [140, false, [...branch, ...extraRows]], [140, true, [...branch, ...extraRows]]] as const) {
+    const { layout, recording } = recordReportPaper([...tasks], [], project.calendar, longName, baseOptions({
+      paperSize: 'A4', orientation: 'portrait', timelineColumns: 2, reportFontScale: 125,
+      tableColumns: [{ key: 'task.name', builtin: 'name' }], taskNameColumnWidth: width,
+      contactLines: HOUSE_STYLE_CONTACT_LINES, barColorSelection: { mode: 'wbsLevel' },
+      barColorsLegendLabels: { criticalOutline: 'Kritiek pad (rand)', wbsLevel: level => `WBS-niveau ${level}` },
+    }), true, repeat, metrics);
+    const labels = ['Kritiek pad (rand)', 'Speling', ...branch.map((_, i) => `WBS-niveau ${i + 1}`)];
+    const entries = recording.ops.filter(op => op.k === 'text' && labels.includes(op.text));
+    ok(layout.cols === 2 && (tasks.length === 4 || layout.rows > 1), 'WBS: twee tijdlijnbladen naast elkaar en alle rijen');
+    const total = layout.rows * layout.cols;
+    for (let sheet = 0; sheet < total; sheet++) {
+      const svg = reportPageSvg(recording, layout, sheet);
+      const hasFooter = repeat || sheet >= total - layout.cols;
+      const windows = pageWindows(layout, sheet);
+      ok(labels.every(label => svg.split(label).length === (hasFooter ? 2 : 1))
+        && (!hasFooter || entries.every(({ b }) => windows.some(w => b[0] >= w.srcX && b[2] <= w.srcX + w.srcW
+          && b[1] >= w.srcY && b[3] <= w.srcY + w.srcH))),
+      `WBS: niveaus, kritiek pad en speling volledig op de juiste bladen (breedte ${width}, herhalen ${repeat}, blad ${sheet + 1}/${total})`);
+    }
+  }
 }
 
 for (const [label, options, rh, rf] of [
@@ -196,6 +425,11 @@ for (const [label, options, rh, rf] of [
   ok(nested === windows.length, `blad: één geneste svg per venster (${nested} ↔ ${windows.length})`);
   ok(windows.length === 3, `blad: kop, body en voet als venster (kreeg ${windows.length})`);
   const label = pageLabel(layout, 0);
+  for (const page of [0, total - 1]) {
+    const sheet = reportPageSvg(recording, layout, page, { rtl: true });
+    ok(sheet.split('Made with Open Planner Studio by OpenAEC Foundation').length === 2,
+      `blad ${page + 1}: één Engelse vermelding, ook bij een rechts-naar-linksrapport`);
+  }
   ok(label.text === `1 / ${total}` && svg0.includes(`>1 / ${total}</text>`), 'blad: paginanummer zoals de PDF');
   ok(svg0.includes('Bouw &amp; &lt;Co&gt; "BV"') && !svg0.includes('<Co>'), 'blad: tekst ge-escapet');
   ok(svg0.includes(`<rect width="${r2(layout.pageWidthPt)}" height="${r2(layout.pageHeightPt)}" fill="#ffffff"/>`), 'blad: wit papier, ook in donker thema');
@@ -350,6 +584,10 @@ for (const [label, options, rh, rf] of [
     ['A4 staand, tijdlijn over 2', interFonts, INTER, { paperSize: 'A4', orientation: 'portrait', timelineColumns: 2 }, false, true],
     ['vaste schaal, zonder herhaling', interFonts, INTER, { autoFit: false, customZoom: 18 }, false, false],
     ['Carlito met Inter als terugval', carlitoFonts, CARLITO, { fontFamily: reportFontStack('carlito') }, true, true],
+    ['huisstijl: logo groot, contact, tijdlijn over 2', interFonts, INTER, {
+      logo: fixtureLogo('image/jpeg'), logoPosition: 'right', logoSize: 'large', contactLines: HOUSE_STYLE_CONTACT_LINES,
+      paperSize: 'A4', timelineColumns: 2,
+    }, false, true],
   ];
   const subsetFont = async (bytes: Uint8Array) => bytes;
   for (const [label, fonts, files, over, fullNames, repeat] of variants) {
@@ -359,7 +597,7 @@ for (const [label, options, rh, rf] of [
     const svgTexts = paper.recording.ops.filter((op): op is Extract<SvgOp, { k: 'text' }> => op.k === 'text');
 
     const passes: { notes: DrawnText[]; d2d?: PdfVectorDraw2D }[] = [];
-    await paginateVectorToPdfBytes(
+    const pdfBytes = await paginateVectorToPdfBytes(
       (make, footerLayoutWidth) => {
         const pass: { notes: DrawnText[]; d2d?: PdfVectorDraw2D } = { notes: [] };
         passes.push(pass);
@@ -408,6 +646,27 @@ for (const [label, options, rh, rf] of [
       ok(svgTexts.some(t => /^\d{2}-\d{2}-\d{4}/.test(t.text)), 'standaard: er staan datums in de tabel');
     }
     if (fullNames) ok(svgTexts.some(t => t.text === renamed.get(leaves[1].id)), `${label}: met "Volledig" staat de lange naam er heel`);
+    const pdfText = Buffer.from(pdfBytes).toString('latin1');
+    const embeddedImages = (pdfText.match(/\/Subtype\s*\/Image/g) ?? []).length;
+    if (!options.logo) {
+      ok(embeddedImages === 0, `${label}: zonder logo geen afbeelding in de PDF (${embeddedImages})`);
+      continue;
+    }
+    ok(embeddedImages === 1, `${label}: het logo staat één keer in de PDF, ook over meer bladen (${embeddedImages})`);
+    const svgImages = paper.recording.ops.filter((op): op is Extract<SvgOp, { k: 'image' }> => op.k === 'image');
+    const pdfOps = last?.d2d?.operators ?? [];
+    const drawn = pdfOps.flatMap((op, i) => {
+      if (op.toString().trim() !== '/IM0 Do') return [];
+      const [w, , , h, x, y] = pdfOps[i - 1].toString().trim().split(/\s+/).slice(0, 6).map(Number);
+      return [{ x, y: paper.result.height - y - h, w, h }];
+    });
+    ok(svgImages.length === 1 && drawn.length === 1, `${label}: één logo op papier en in de PDF (${svgImages.length} ↔ ${drawn.length})`);
+    if (svgImages[0] && drawn[0]) {
+      const [a, b] = [svgImages[0], drawn[0]];
+      ok(near(a.x, b.x, 0.01) && near(a.y, b.y, 0.01) && near(a.w, b.w, 0.01) && near(a.h, b.h, 0.01),
+        `${label}: het logo staat op papier en in de PDF op dezelfde plek (${[a.x, a.y, a.w, a.h].join(',')} ↔ ${[b.x, b.y, b.w, b.h].join(',')})`);
+    }
+    for (const line of HOUSE_STYLE_CONTACT_LINES) ok(last.notes.some(t => t.text === line), `${label}: contactregel in de PDF (${line})`);
   }
 }
 

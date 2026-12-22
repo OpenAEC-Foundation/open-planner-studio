@@ -373,9 +373,9 @@ export async function callTool(host: HeadlessHost, name: string, args: Record<st
   return { ok: true, data: null, error: null, code: null, itemRejections: [] };
 }
 
-export async function maakHost(root: string, vlaggen: boolean): Promise<HeadlessHost> {
+export async function maakHost(root: string): Promise<HeadlessHost> {
   mkdirSync(join(root, '.data'), { recursive: true });
-  const host = await createHeadlessHost({
+  return createHeadlessHost({
     root,
     dataDir: join(root, '.data'),
     backup: false,
@@ -383,8 +383,6 @@ export async function maakHost(root: string, vlaggen: boolean): Promise<Headless
     assets: {},
     discoveryDirs: [],
   });
-  host.app.store.setState((s) => { s.ui.featureFlags = { ifcForeignContent: vlaggen, ifcx: vlaggen }; });
-  return host;
 }
 
 const VASTE_KLOK = new Date('1970-01-01T00:00:00.000Z');
@@ -1845,7 +1843,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
     schrijfNieuw(startPad, opts.start.soort === 'gegenereerd' ? gegenereerdeIfc(opts.start.genSeed, opts.start.grootte) : readFileSync(opts.start.bestand!));
     fase = 'open';
     injecteer();
-    const hostA = await maakHost(rondeMap, opts.vlaggen);
+    const hostA = await maakHost(rondeMap);
     const open = await callTool(hostA, 'planner_import_schedule', { path: startPad });
     basis.openOk = open.ok;
     basis.openError = open.error;
@@ -1926,7 +1924,7 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           basis.oraakel2 = oraakel2(bron, ifcBytes, verdween, vertrek);
         }
         fase = 'ifc-heropenen-host';
-        const hostB = await maakHost(rondeMap, opts.vlaggen);
+        const hostB = await maakHost(rondeMap);
         fase = 'ifc-heropenen';
         const heropenIfc = await callTool(hostB, 'planner_import_schedule', { path: ifcPad });
         basis.heropenIfcOk = heropenIfc.ok;
@@ -1955,7 +1953,6 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
         const job: IfcSaveJob = {
           kind: 'writer',
           input: refs ? { ...invoer, ...refs } : invoer,
-          hashBytes: true,
           format: 'ifcx',
         };
         fase = 'ifcx-serialiseren';
@@ -1972,9 +1969,9 @@ export async function speelRonde(opts: SpeelOpties): Promise<RondeUitkomst> {
           fase = 'ifcx-lezen';
           const bytes = new Uint8Array(readFileSync(ifcxPad));
           fase = 'ifcx-parsen';
-          const parsed = await parseOpenedFile({ name: 'uit.ifcx', bytes }, undefined, { ifcx: true });
+          const parsed = await parseOpenedFile({ name: 'uit.ifcx', bytes });
           fase = 'ifcx-heropenen-host';
-          const hostC = await maakHost(rondeMap, opts.vlaggen);
+          const hostC = await maakHost(rondeMap);
           fase = 'ifcx-heropenen';
           hostC.app.store.getState().openAsDocument(parsed, { name: 'uit.ifcx', ref: null, saveTarget: false });
           fase = 'ifcx-herberekenen';

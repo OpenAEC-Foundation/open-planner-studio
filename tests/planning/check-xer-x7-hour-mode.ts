@@ -34,8 +34,8 @@ function read(rows: string[]): ImportResult {
   return opened;
 }
 
-function solve(imported: ImportResult): Map<string, string | undefined> {
-  const result = solveProject({
+function schedule(imported: ImportResult) {
+  return solveProject({
     tasks: imported.tasks,
     sequences: imported.sequences,
     calendar: imported.calendar,
@@ -48,6 +48,10 @@ function solve(imported: ImportResult): Map<string, string | undefined> {
     }),
     projectStartDate: imported.project.startDate,
   });
+}
+
+function solve(imported: ImportResult): Map<string, string | undefined> {
+  const result = schedule(imported);
   return new Map(imported.tasks.map(task => [task.wbsCode, result.tasks.get(task.id)?.earlyFinish]));
 }
 
@@ -202,7 +206,8 @@ if (isMultiDocumentImport(finishDaysOpened)) throw new Error('finishdagfixture g
 const finishDaysReloaded = readIFC(writeIFC(finishDaysOpened));
 const openedFinishByCode = new Map(finishDaysOpened.tasks.map(candidate => [candidate.wbsCode, candidate]));
 const reloadedFinishByCode = new Map(finishDaysReloaded.tasks.map(candidate => [candidate.wbsCode, candidate]));
-const solvedFinishDays = solve(finishDaysReloaded);
+const blocked = schedule(finishDaysReloaded);
+const solvedFinishDays = solve({ ...finishDaysReloaded, tasks: finishDaysReloaded.tasks.filter(task => task.wbsCode !== 'F') });
 const finishDayResult = (code: string): [string | undefined, string | undefined, string | undefined] => [
   openedFinishByCode.get(code)?.p6ExpectedFinish,
   reloadedFinishByCode.get(code)?.p6ExpectedFinish,
@@ -218,8 +223,9 @@ eq('finishdag d: gewone zaterdag gebruikt vorige effectieve werkdag',
   finishDayResult('S'), ['2026-08-15', '2026-08-15', '2026-08-14T16:00']);
 eq('finishdag e: timestamp op niet-werkdag blijft exact en wordt nooit gesnapt',
   finishDayResult('T'), ['2026-08-12T13:15', '2026-08-12T13:15', '2026-08-12T13:15']);
-eq('finishdag f: bandloze kalender slaat override begrensd over zonder middernacht te verzinnen',
-  finishDayResult('F'), ['2026-08-12', '2026-08-12', '2026-08-06T09:45']);
+eq('finishdag f: de verwachte einddatum blijft bewaard, zonder werktijden blokkeert de berekening',
+  [openedFinishByCode.get('F')?.p6ExpectedFinish, reloadedFinishByCode.get('F')?.p6ExpectedFinish, blocked.errorInfo],
+  ['2026-08-12', '2026-08-12', { code: 'calendarWithoutWorkTime', taskName: 'Geen werkbandpunt', calendarName: 'Geen werk' }]);
 
 if (diffs.length > 0) {
   console.error(`XER-X7-uurmodus: ${diffs.length}/${checks} checks rood`);

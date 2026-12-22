@@ -62,6 +62,7 @@ function renderHeaderOps(
   scrollX: number,
   compress: boolean,
   enableQuarterHourZoom = false,
+  contractWeekStart?: string,
 ): TextOp[] {
   const { ctx, ops } = makeCtx();
   const st = S();
@@ -77,9 +78,23 @@ function renderHeaderOps(
     headerHeight: HEADER_H,
     compressNonWorkdays: compress,
     weekStartDay: 'monday',
+    contractWeekStart,
     enableQuarterHourZoom,
   }).render();
   return ops.filter((o) => o.y < HEADER_H);
+}
+
+{
+  for (const compress of [false, true]) {
+    const historic = renderHeaderOps(18, 0, compress, false, '0099-06-08');
+    eq('contractweken tellen vanaf het hele viercijferige jaar', historic.some(op => op.text === 'C100570'), true);
+    const ops = renderHeaderOps(18, 0, compress, false, '2026-12-30');
+    const first = ops.find(op => op.text === 'C1');
+    const second = ops.find(op => op.text === 'C2');
+    eq('contractweek 1 onder de laatste kalenderweek van 2026', ops.some(op => op.text === 'W53' && op.x === first?.x && op.y < first.y), true);
+    eq('contractweek 2 loopt door in 2027', ops.some(op => op.text === 'W1' && op.x === second?.x && op.y < second.y), true);
+    eq('geen telling vóór de contractstart', ops.some(op => /^C-?\d+$/.test(op.text) && op.x < (first?.x ?? 0)), false);
+  }
 }
 
 {

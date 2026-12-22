@@ -7,11 +7,11 @@ Het resourcepaneel is waar je resources beheert: wie en wat er beschikbaar is, m
 - **Volledig paneel** — *Resources › Beheer › Resources* of *Beeld › Panelen › Resources*. Het neemt de werkruimte over; het kruisje rechtsboven sluit het.
 - **Resourcedock** — *Resources › Beheer › Resourcedock* of *Beeld › Panelen › Resourcedock*: een compacte lijst in de rechterkolom naast de Gantt. Zie hieronder.
 - **Histogram** — *Resources › Histogram › Histogram* of *Beeld › Panelen › Histogram*: een strook onder de Gantt. Zie hieronder.
-- **Weergaven** — hoort je project bij een resourcebibliotheek, dan staat rechtsboven in het paneel een keuze tussen *Bibliotheek*, *Project* en *Bezetting*. Zonder bibliotheek is er alleen de projecttabel. Bij elke keer openen begint het paneel op *Project*, zodat je niet ongemerkt in de gedeelde bibliotheek belandt.
+- Open *Bezetting* in het resourcepaneel of bij *Bestand › Bedrijven*. Boven de tabel zie je welke geopende projecten meetellen.
 
 ## Nieuwe resource
 
-- **Nieuwe resource in het project** (in de weergave *Bibliotheek* *Nieuwe resource in de bibliotheek*) — knop rechtsboven. Opent onderaan de tabel een conceptrij. Er ontstaat pas iets zodra je een naam invult en de rij verlaat (of Enter drukt); leeg wegklikken of Esc laat niets achter, geen resource en geen stap onder *Ongedaan*. Je mag de velden in elke volgorde invullen; alles gaat in één keer mee. Enter of pijl omlaag legt de rij vast en opent een verse conceptrij; Shift+Enter of pijl omhoog legt hem vast en gaat terug de tabel in. In de conceptrij ontbreken de uitklapper voor capaciteit, het kalenderpotlood en de prullenbak, want die werken op een resource die nog niet bestaat. De knop *Nieuwe resource* op *Resources › Beheer* doet hetzelfde.
+- **Nieuwe resource** — voeg een resource toe aan het project. Bij een gekoppeld bedrijf kun je die ook meteen bij het bedrijf opslaan.
 - **Rasternavigatie** — in de tabel verplaatsen Enter en Shift+Enter, en pijl omhoog en omlaag, de cursor tussen de rijen. Enter op de laatste rij opent een nieuwe conceptrij.
 
 ## De weergave Project
@@ -29,31 +29,28 @@ De tabel met wat dit project gebruikt. Elke rij is een resource. Wijzigingen aan
 - **Eenheid** — de maateenheid van het materiaal, bijvoorbeeld `m³`. Alleen invulbaar bij het type *Materiaal* (tooltip *Alleen in te vullen bij resources van het type Materiaal.*). Effect: een label; het rekent niet mee.
 - **Ploeg** — de ploeg waar de resource bij hoort, uit de resources van het type *Ploeg*. Standaard: *Geen*. Effect: alleen groepering; de capaciteit en belasting van een ploeg zijn niet de som van haar leden.
 - **Verwijderen** (de prullenbak) — verwijdert de resource. Heeft ze toewijzingen, dan vraagt de app eerst *'…' heeft … toewijzing(en) — verwijderen?* met een vinkje om te bevestigen en een kruisje om te annuleren.
-- **Naar de bibliotheek** — alleen als het project bij een resourcebibliotheek hoort, bij een resource met een naam die nog niet uit de bibliotheek komt. Zet haar in de bibliotheek, of koppelt haar aan een bestaand item met dezelfde naam, en meldt wat er gebeurde (*Toegevoegd.*, *Bestond al in de bibliotheek — nu gekoppeld.* of *Gekoppeld aan het bestaande bibliotheekitem — de waarden verschillen, zie de markering.*).
-- **Losmaken van de bibliotheek** — het losmaak-icoon bij een resource die uit de bibliotheek komt. Haalt de herkomst weg, waarna alle velden weer vrij zijn.
-
-Zonder resources staat er *Nog geen resources. Voeg er een toe om te beginnen.* Hoort het project bij een bibliotheek, dan staat er *Dit project gebruikt nog geen resources uit de bibliotheek.* met een hint.
+- Klik met rechts op de projectresource en kies *Aan bedrijf toevoegen…*.
+- Klik met rechts op de resource en kies *Loskoppelen van bedrijf*.
 
 ### Resources uit de bibliotheek
 
 Een resource die uit de bibliotheek komt, heeft een bibliotheek-icoontje (*Uit de bibliotheek*). Haar *Naam*, *Type*, *Tarief/uur* en *Eenheid* zijn dan platte tekst (*Bibliotheekwaarde — bewerk in de Bibliotheekweergave, of maak deze resource los van de bibliotheek.*), want de bibliotheek bepaalt wat de resource is. *Kleur*, *Max. eenheden*, de capaciteitsstappen, *Kalender* en *Ploeg* blijven te bewerken, want het project bepaalt hoeveel en wanneer. Wijzig je die velden in het project, dan telt dat niet als afwijking van de bibliotheek. De inhoud van een kalender die met de resource is meegekomen, volgt wel de bibliotheek. Twee badges kunnen erbij staan: *wijkt af — beslis* (een klik opent het venster *Resourcebibliotheek koppelen*) en *niet meer in de bibliotheek*, met de knop *Verwijder uit project*.
 
-## De weergave Bibliotheek
+## Bedrijfsresources
 
-Alleen als het project bij een resourcebibliotheek hoort. Zie [De resourcebibliotheek gebruiken](docs://howto-resourcebibliotheek-gebruiken) en [Resourcebibliotheken beheren en delen](docs://howto-bibliotheken-beheren). Bovenaan staat een gekleurde melding: *Dit bewerkt de bibliotheek en geldt voor alle projecten — valt buiten ongedaan maken.* De tabel heeft dezelfde velden als de weergave *Project* met deze verschillen:
+Kies *Bestand › Bedrijven* en selecteer het bedrijf. Open *Resources*.
 
 - Er is geen kolom *Totaal*: dat is een berekening van één project.
 - De kolom *Ploeg* staat er zodra de bibliotheek resources heeft.
 - De kolom *Kalender* biedt de kalenders van de bibliotheek, met *Geen kalender* als standaard.
 - **Toewijzen aan project** — zet de resource in het project, met een kopie van haar kalender. Meldt *Toegevoegd.* of *Zit al in het project.*
 - **Verwijderen** — vraagt *'…' verwijderen uit de bibliotheek? Dit geldt voor alle projecten en is niet ongedaan te maken.*
-- Zonder resources staat er *Nog geen resources in de pool.*
 
-## De weergave Bezetting
+## Bezetting
 
-Een leesvenster over alle geopende documenten: welke bibliotheekresources er waar geboekt zijn. Er is geen knop voor een nieuwe resource. Zie [Het bezettingsoverzicht gebruiken](docs://howto-bezettingsoverzicht-gebruiken).
+Open *Bezetting* in het resourcepaneel of bij *Bestand › Bedrijven*. Boven de tabel zie je welke geopende projecten meetellen.
 
-- **Tabel** — per bibliotheekresource: *Naam*, *Documenten* (het aantal documenten waarin ze staat), *Periode* en *Piek / Capaciteit* (de hoogste gezamenlijke belasting tegenover de capaciteit op die dag). Een rood *N dagen dubbel geboekt* betekent dat de resource in meerdere documenten samen meer heeft dan haar capaciteit. Het pijltje bij een naam klapt de documenten uit, elk met periode en piek; een klik op een rij toont het histogram van die resource (*Selecteer een resource om het histogram te zien.*).
+- Klap een resource uit voor de bezetting per project. Selecteer een dag voor de bijbehorende taken.
 - **Wat meetelt** — alleen documenten die in deze app geopend zijn (*Dit overzicht ziet alleen de documenten die in dit programma geopend zijn.*). Een document dat niet is doorgerekend, krijgt een melding bij zijn regel. Het actieve document telt mee met zijn laatst berekende cijfers (*Verouderd: dit zijn de laatst berekende cijfers — druk F5 in dit document.*). Een ander document rekent het overzicht alvast door (*Alvast doorgerekend voor dit overzicht — het document zelf toont oudere datums tot je daar F5 drukt of 'Automatisch berekenen' aanzet.*); staat *Automatisch berekenen* aan, dan rekent het overzicht die documenten echt door. Lukt het doorrekenen niet, dan telt het document niet mee (*Telt niet mee: planning niet doorgerekend — activeer dit document en druk F5.*). Zonder geboekte resources staat er *Geen bibliotheekresources geboekt in de geopende documenten.*
 - **Volgorde** — resources met dubbele boekingen staan bovenaan, de meeste conflictdagen eerst, daarna alfabetisch.
 
@@ -69,7 +66,7 @@ Een strook onder de Gantt die per dag de belasting van een resource toont. Aan- 
 - **Staven** — één staaf per dag: de belasting in eenheden. Een lijn toont de capaciteit; het deel van de staaf boven de capaciteit is rood. Linksboven staat de hoogste waarde met *eenheden*. *Alle resources* telt de belasting en de capaciteit van alle resources op, behalve materiaal.
 - **Tooltip** — houd de muis even stil boven een dag: *N taken dragen bij op {datum}* met de namen van maximaal acht taken. Bij een gekozen resource en een dag waarop haar kalender niet werkt, staat er ook *Werkt volgens kalender "…" niet op deze dag*.
 - **Meldingen in de strook** — *Herbereken (F5) om de belasting te tonen* zolang er geen belasting is, *Nog geen resources* zonder resources, en *⚠ Planning verouderd — herbereken (F5)* rechtsboven als de planning verouderd is.
-- **Wat er meetelt** — de eenheden per dag van elke toewijzing, verdeeld over de werkdagen van de taak volgens de *Curve* (of de *Urenverdeling*); alleen bladtaken en geen mijlpalen. De belasting ververst na *Bereken* en na wijzigingen aan resources en toewijzingen; wijzig je de datums van taken, dan telt dat pas mee na *Bereken*.
+- **Wat er meetelt** — de inzet van elke toewijzing, verdeeld over de werkdagen van de taak volgens de *Curve* (of de *Urenverdeling*); alleen bladtaken en geen mijlpalen. De belasting ververst na *Bereken* en na wijzigingen aan resources en toewijzingen; wijzig je de datums van taken, dan telt dat pas mee na *Bereken*.
 
 ## Overbezetting
 

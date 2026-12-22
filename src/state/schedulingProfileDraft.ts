@@ -1,5 +1,5 @@
 import type {
-  BuiltInProfileId, ConventionKey, ProjectSchedulingOptions, SchedulingConventions, SchedulingProfile,
+  BuiltInProfileId, ConventionKey, Project, ProjectSchedulingOptions, SchedulingConventions, SchedulingProfile,
 } from '@/types/project';
 import {
   CONVENTION_KEYS, builtInProfile, defaultOptionsFor, diffAgainstBase, isBuiltInProfileId,
@@ -162,7 +162,7 @@ export function withDefaultOptions(
 
 const EDITABLE_OPTION_KEYS = [
   'criticalDefinition', 'totalFloatMode', 'makeOpenEndedCritical', 'nearCriticalThreshold', 'floatPaths',
-  'lagCalendar', 'startToStartLagFrom',
+  'lagCalendar', 'startToStartLagFrom', 'keepPlannedStartForAsap',
 ] as const satisfies readonly Exclude<keyof ProjectSchedulingOptions, SourceOnlyOptionKey>[];
 type EditableOptionKey = typeof EDITABLE_OPTION_KEYS[number];
 
@@ -170,6 +170,7 @@ export interface EffectiveOptions {
   criticalDefinition: { mode: 'longestPath' } | { mode: 'totalFloat'; value: number; unit: 'hours' | 'days' };
   totalFloatMode: TotalFloatModeUi;
   makeOpenEndedCritical: boolean;
+  keepPlannedStartForAsap: boolean;
   nearCriticalThreshold: number | null;
   floatPaths: { method: 'FREE_FLOAT' | 'TOTAL_FLOAT'; maxPaths: number } | null;
   lagCalendar: NonNullable<ProjectSchedulingOptions['lagCalendar']>;
@@ -185,6 +186,7 @@ export function effectiveOptions(options: ProjectSchedulingOptions | undefined):
         : { mode: 'totalFloat', value: crit?.threshold ?? 0, unit: 'days' },
     totalFloatMode: totalFloatModeToUi(o.totalFloatMode),
     makeOpenEndedCritical: !!o.makeOpenEndedCritical,
+    keepPlannedStartForAsap: !!o.keepPlannedStartForAsap,
     nearCriticalThreshold: o.nearCriticalThreshold ?? null,
     floatPaths: fp?.enabled ? { method: fp.method ?? 'FREE_FLOAT', maxPaths: fp.maxPaths ?? 10 } : null,
     lagCalendar: o.lagCalendar ?? 'predecessor',
@@ -211,6 +213,7 @@ export function optionDeviations(
   const standard = effectiveOptions(defaultOptionsFor((profile ?? builtInProfile('ops')).baseId));
   const out: OptionDeviation[] = [];
   for (const key of EDITABLE_OPTION_KEYS) {
+    if (key === 'keepPlannedStartForAsap' && !resolveConventions(profile).p6UseTaskPlannedStartFloor) continue;
     if (!sameEffective(key, current[key], standard[key])) {
       out.push({ key, current: current[key], standard: standard[key] } as OptionDeviation);
     }
@@ -252,4 +255,14 @@ export function ssLagHasHourPlanning(
   if (options?.lagCalendar === '24hour') return true;
   if (options?.lagCalendar === 'projectDefault') return isHourModeCalendar(calendar);
   return fileHasHourData(tasks, [calendar, ...calendars]);
+}
+
+export function applySchedulingProfileToProject(
+  s: { project: Pick<Project, 'schedulingProfile' | 'schedulingOptions' | 'modifiedAt'> },
+  profile: SchedulingProfile | undefined,
+  options: ProjectSchedulingOptions | undefined,
+): void {
+  s.project.schedulingProfile = profile ? { ...copyProfile(profile), name: profile.name.trim() } : undefined;
+  s.project.schedulingOptions = options;
+  s.project.modifiedAt = new Date().toISOString();
 }

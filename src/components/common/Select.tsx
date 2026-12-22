@@ -17,6 +17,7 @@ export type SelectOption = {
   disabled?: boolean;
   description?: string;
   hint?: string;
+  group?: string;
 };
 
 interface SelectProps {
@@ -27,6 +28,7 @@ interface SelectProps {
   valueLabel?: string;
   disabled?: boolean;
   id?: string;
+  role?: 'combobox';
   'aria-label'?: string;
   className?: string;
   autoOpen?: boolean;
@@ -35,9 +37,12 @@ interface SelectProps {
   fitWidestOption?: boolean;
   initialTypeahead?: string;
   onReselect?: (value: string) => void;
+  describeValue?: boolean;
+  hintAsDescription?: boolean;
 }
 
 interface MenuRect {
+  container: Element;
   left: number;
   right: number;
   rtl: boolean;
@@ -77,6 +82,7 @@ export function Select({
   valueLabel,
   disabled = false,
   id,
+  role,
   className,
   'aria-label': ariaLabel,
   autoOpen = false,
@@ -85,8 +91,11 @@ export function Select({
   fitWidestOption = false,
   onReselect,
   initialTypeahead,
+  describeValue = false,
+  hintAsDescription = false,
 }: SelectProps) {
   const reactId = useId();
+  const combobox = role === 'combobox';
   const listboxId = `${id ?? reactId}-listbox`;
 
   const [open, setOpen] = useState(autoOpen);
@@ -106,6 +115,9 @@ export function Select({
 
   const selectedIndex = options.findIndex(o => o.value === value);
   const descriptionId = (i: number) => `${listboxId}-desc-${i}`;
+  const optionLabelId = (i: number) => `${listboxId}-opt-${i}-label`;
+  const optionHintId = (i: number) => `${listboxId}-opt-${i}-hint`;
+  const valueId = `${listboxId}-value`;
   const selectedLabel = selectedIndex >= 0 ? options[selectedIndex].label : valueLabel;
 
   const firstEnabled = options.findIndex(o => !o.disabled);
@@ -125,6 +137,7 @@ export function Select({
     const openUp = spaceBelow < Math.min(MENU_MAX_HEIGHT, 160) && spaceAbove > spaceBelow;
     const maxHeight = Math.min(MENU_MAX_HEIGHT, openUp ? spaceAbove : spaceBelow);
     setRect({
+      container: (combobox && el.closest('[role="dialog"]')) || document.body,
       left: r.left,
       right: r.right,
       rtl: getComputedStyle(el).direction === 'rtl',
@@ -133,7 +146,7 @@ export function Select({
       maxHeight: Math.max(maxHeight, 80),
       openUp,
     });
-  }, []);
+  }, [combobox]);
 
   const onScrollOrResize = useCallback((e: Event) => {
     if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
@@ -146,6 +159,15 @@ export function Select({
   }, [open, computeRect]);
 
   useWindowResizeScroll(onScrollOrResize, open);
+
+  useEffect(() => {
+    if (!combobox || !open || !triggerRef.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setOpen(false);
+    });
+    observer.observe(triggerRef.current);
+    return () => observer.disconnect();
+  }, [combobox, open]);
 
   useLayoutEffect(() => {
     if (!open || !rect || !menuRef.current) return;
@@ -184,6 +206,7 @@ export function Select({
   }, []);
 
   useEffect(() => {
+    typeahead.current.buffer = '';
     if (open) {
       setHighlight(selectedIndexRef.current);
       setScrollTop(0);
@@ -271,29 +294,43 @@ export function Select({
   const runTypeahead = useCallback(
     (char: string) => {
       const ta = typeahead.current;
-      ta.buffer += char.toLowerCase();
+      const key = char.toLowerCase();
+      const repeat = combobox && ta.buffer === key;
+      const prefix = repeat ? key : ta.buffer + key;
+      const matches = (option: SelectOption) => !option.disabled && option.label.toLowerCase().startsWith(prefix);
+      const current = open ? highlight : selectedIndex;
+      const next = repeat ? options.findIndex((option, i) => i > current && matches(option)) : -1;
+      const match = next >= 0 ? next : options.findIndex(matches);
+      if (char === ' ' && (!ta.buffer || match < 0)) return false;
+      ta.buffer = prefix;
       if (ta.timer) window.clearTimeout(ta.timer);
       ta.timer = window.setTimeout(() => {
         ta.buffer = '';
         ta.timer = null;
       }, 600);
-      const match = options.findIndex(
-        o => !o.disabled && o.label.toLowerCase().startsWith(ta.buffer),
-      );
-      if (match >= 0) setHighlight(match);
+      if (match >= 0) {
+        if (open) setHighlight(match);
+        else selectAt(match);
+      }
+      return true;
     },
-    [options],
+    [combobox, highlight, open, options, selectAt, selectedIndex],
   );
 
   useEffect(() => {
     if (!open || !initialTypeahead) return;
-    typeahead.current.buffer = '';
     runTypeahead(initialTypeahead);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onTriggerKeyDown = (e: React.KeyboardEvent) => {
     if (disabled) return;
+    const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing;
+    if (combobox && printable && runTypeahead(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!open) {
       if (
         e.key === 'ArrowDown' ||
@@ -348,10 +385,10 @@ export function Select({
         setOpen(false);
         break;
       default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          runTypeahead(e.key);
-        }
+        if (printable) runTypeahead(e.key);
+        return;
     }
+    typeahead.current.buffer = '';
   };
 
   const rowHeight = virtual && open && rect && typeof document !== 'undefined' ? virtualRowHeight() : 0;
@@ -372,6 +409,8 @@ export function Select({
         role="option"
         data-value={opt.value}
         aria-selected={isSelected}
+        aria-labelledby={hintAsDescription && opt.hint ? optionLabelId(i) : undefined}
+        aria-describedby={hintAsDescription && opt.hint ? optionHintId(i) : undefined}
         aria-disabled={opt.disabled || undefined}
         aria-setsize={virtual ? options.length : undefined}
         aria-posinset={virtual ? i + 1 : undefined}
@@ -390,8 +429,8 @@ export function Select({
       >
         {opt.hint ? (
           <span className="ops-select__option-text">
-            <span className="ops-select__option-label">{opt.label}</span>
-            <span className="ops-select__option-hint">{opt.hint}</span>
+            <span id={optionLabelId(i)} className="ops-select__option-label">{opt.label}</span>
+            <span id={optionHintId(i)} className="ops-select__option-hint">{opt.hint}</span>
           </span>
         ) : (
           <span className="ops-select__option-label">{opt.label}</span>
@@ -414,6 +453,7 @@ export function Select({
       </div>
     );
   };
+  const activeId = open && highlight >= 0 ? `${listboxId}-opt-${highlight}` : undefined;
   const menu =
     open && rect && typeof document !== 'undefined'
       ? createPortal(
@@ -421,9 +461,8 @@ export function Select({
             ref={menuRef}
             id={listboxId}
             role="listbox"
-            aria-activedescendant={
-              highlight >= 0 ? `${listboxId}-opt-${highlight}` : undefined
-            }
+            aria-label={combobox ? ariaLabel : undefined}
+            aria-activedescendant={combobox ? undefined : activeId}
             className="ops-select__menu"
             onScroll={virtual ? e => setScrollTop(e.currentTarget.scrollTop) : undefined}
             style={{
@@ -446,12 +485,19 @@ export function Select({
                   ? <span id={descriptionId(highlight)} hidden>{options[highlight].description}</span>
                   : null}
               </>
-            ) : options.map(renderOption)}
+            ) : options.map((opt, i) => (
+              opt.group !== undefined && opt.group !== options[i - 1]?.group
+                ? [
+                    <div key={`group-${i}`} role="presentation" className="ops-select__group" data-ops-select-group={opt.group}>{opt.group}</div>,
+                    renderOption(opt, i),
+                  ]
+                : renderOption(opt, i)
+            ))}
             {!virtual && options.map((opt, i) => opt.description
               ? <span key={`desc-${opt.value}`} id={descriptionId(i)} hidden>{opt.description}</span>
               : null)}
           </div>,
-          document.body,
+          rect.container,
         )
       : null;
 
@@ -461,6 +507,8 @@ export function Select({
         ref={triggerRef}
         type="button"
         id={id}
+        role={role}
+        aria-activedescendant={combobox ? activeId : undefined}
         className={'ops-select__trigger' + (className ? ` ${className}` : '')}
         disabled={disabled}
         data-value={value}
@@ -470,20 +518,29 @@ export function Select({
         aria-label={ariaLabel}
         aria-invalid={ariaInvalid}
         aria-describedby={
-          [ariaDescribedBy, open && highlight >= 0 && options[highlight]?.description ? descriptionId(highlight) : undefined]
-            .filter(Boolean).join(' ') || undefined
+          [
+            ariaDescribedBy,
+            describeValue && selectedLabel !== undefined ? valueId : undefined,
+            open && highlight >= 0 && options[highlight]?.description ? descriptionId(highlight) : undefined,
+          ].filter(Boolean).join(' ') || undefined
         }
-        onClick={() => !disabled && setOpen(o => !o)}
+        onClick={e => {
+          if (disabled) return;
+          if (combobox) e.currentTarget.focus({ preventScroll: true });
+          setOpen(o => !o);
+        }}
         onKeyDown={onTriggerKeyDown}
         onBlur={e => {
           const next = e.relatedTarget as Node | null;
           if (next && (menuRef.current?.contains(next) || triggerRef.current?.contains(next))) {
             return;
           }
+          typeahead.current.buffer = '';
           setOpen(false);
         }}
       >
         <span
+          id={valueId}
           className={
             'ops-select__value' +
             (selectedLabel === undefined ? ' is-placeholder' : '') +

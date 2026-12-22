@@ -49,11 +49,15 @@ function fixture(profile: Profile) {
     workdayDurationMeasure: profileCountsWorkdays(S().project), numberLocale: 'nl',
     callbacks: { onCommitEdit: (_target, intents) => S().runGridMutation(intents) },
   });
-  const cell = (id: string, column: string) => adapter().getCell(id, taskColumnId(column))!;
+  const cell = (id: string, column: string) => {
+    const a = adapter();
+    const columnId = taskColumnId(column);
+    return { ...a.getCell(id, columnId)!, editText: a.editCellText(id, columnId), copyText: a.copyCell(id, columnId) };
+  };
   const commit = (id: string, column: string, text?: string) => {
     const a = adapter();
     const columnId = taskColumnId(column);
-    const editText = text ?? a.getCell(id, columnId)!.editText;
+    const editText = text ?? a.editCellText(id, columnId)!;
     return commitTaskCellEditorValue({ adapter: a, cell: { rowKey: id, columnId }, text: editText, messageForError: k => k });
   };
   return { S, of, adapter, cell, commit };

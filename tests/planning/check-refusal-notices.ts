@@ -22,7 +22,7 @@ import { useAppStore } from '@/state/appStore';
 import { MAX_NOTIFICATIONS } from '@/state/slices/uiSlice';
 import { durationBelowDoneWorkNotice } from '@/state/progressEntryNotice';
 import { startEditNotifications } from '@/state/startConstraintNotice';
-import { milestoneRefusalNotices, phaseRefusalNotice } from '@/state/structuralTransition';
+import { manualSchedulingRefusalNotices, milestoneRefusalNotices, phaseRefusalNotice } from '@/state/structuralTransition';
 import { notifyHierarchyCycle } from '@/state/hierarchyRelationNotice';
 import { createRelationWithFeedback } from '@/state/relationActions';
 import { REFUSED_NAMES_SHOWN } from '@/state/refusalNotice';
@@ -64,6 +64,15 @@ const describe = { tasks: [], resources: [], assignments: [] };
 eq('1g phaseRefusedNoAssignableChild', kind(phaseRefusalNotice(describe, { kind: 'noAssignableChild', phaseId: 'p' })), RED);
 eq('1h phaseRefusedDuplicateResource',
   kind(phaseRefusalNotice(describe, { kind: 'duplicateResource', phaseId: 'p', childId: 'c', resourceId: 'r' })), RED);
+eq('1i manualSchedulingRefusedSummary + Hammock + Many',
+  [
+    ...manualSchedulingRefusalNotices([{ id: 'f', name: 'F', refusal: 'summary' }, { id: 'h', name: 'H', refusal: 'hammock' }]),
+    ...manualSchedulingRefusalNotices([{ id: 'f', name: 'F', refusal: 'summary' }, { id: 'g', name: 'G', refusal: 'summary' }]),
+  ].map(n => [n.messageKey, kind(n)]),
+  [
+    ['notifications.manualSchedulingRefusedSummary', RED], ['notifications.manualSchedulingRefusedHammock', RED],
+    ['notifications.manualSchedulingRefusedSummaryMany', RED],
+  ]);
 const captured: NotifyInput[] = [];
 notifyHierarchyCycle({ tasks: [], notify: (n) => captured.push(n) }, ['a', 'b', 'a']);
 eq('1i hierarchyCycle', [captured[0]?.messageKey, kind(captured[0])], ['notifications.hierarchyCycle', RED]);
@@ -166,54 +175,68 @@ const REFUSAL_KEYS = [
   'startBlockedByConstraint', 'startBlockedByConstraintNoDate', 'startBlockedByConstraintMany',
   'dragStartIsActual', 'dragDatesAreActual', 'milestoneRefusedAssignments', 'milestoneRefusedSummary',
   'milestoneRefusedAssignmentsMany', 'milestoneRefusedSummaryMany',
+  'manualSchedulingRefusedSummary', 'manualSchedulingRefusedSummaryMany',
+  'manualSchedulingRefusedHammock', 'manualSchedulingRefusedHammockMany',
+  'durationUnitNoneToDays', 'durationUnitNoneToHours',
   'phaseRefusedNoAssignableChild', 'phaseRefusedDuplicateResource', 'taskEditRevertBlocked', 'pasteSkippedReadOnly',
   'relationsSkippedOnInsert', 'relationsSkippedOnDissolve', 'schedulingTemplateLimit', 'phaseQuestionOutdated', 'ambiguousThousands',
-  'ifcForeignSaveBlocked', 'ifcForeignSourceMissing', 'ifcForeignSourceMissingFlagOff',
+  'ifcForeignSaveBlocked', 'ifcForeignSourceMissing',
   'ifcForeignReplaceBlocked',
   'ifcForeignTargetChanged', 'ifcForeignTargetGone', 'ifcForeignReplaceNotRecorded',
-  // Knownbug 1131 stap 5: vervangen kan hier niet veilig (gelinkt doel, buiten de scope, geen exclusieve stap).
   'ifcForeignReplaceSaveAsOnly',
   'ifcForeignMergeRefused',
   'ifcSaveChangedWhileWaiting',
   'ifcForeignTargetSave',
   // Fixronde 1 van #1019: Opslaan als over een bestand dat in een ander tabblad open staat.
   'ifcForeignTargetOpenInTab',
+  'ifcForeignSourceNotSecured',
   'ifcForeignTargetExport',
   'ifcForeignTargetAutoSave',
+  'externalOpenSourceUnread',
 ];
 const NOT_A_REFUSAL: Record<string, string> = {
   mppInvalidContainer: 'echte importfout (ongeldige bestandsstructuur), geen documentgebonden bewerkingsweigering',
   ifcForeignOpenSchema: 'echte importfout (onbekend schema met vreemde inhoud); er is geen document geactiveerd',
   ifcForeignOpenUnsafe: 'echte importfout (inhoud niet veilig in te delen); er is geen document geactiveerd',
+  ifcForeignScanAfterOpen: 'detailregel onder dezelfde importfout als ifcForeignOpenUnsafe/-Schema, als de scan pas na openen weigert; het document blijft open met een ontbrekende bron',
+  ifcAssignmentWindowsConflict: 'echte importfout (werkvensters niet eenduidig toe te wijzen); er is geen document geactiveerd',
   extensionInstallFailed: 'app-globale installatiefout (bijv. ongeldig bestand of opslag); geen documentgebonden weigering',
   extHelpProjectOpenFailed: 'storing (bestand niet te openen), echte fout',
   siteSaveConflict: 'opslaan geweigerd door de site: data staat op het spel, blijft een echte fout die nooit weggeduwd wordt',
   ifcSourceCopyFailed: 'opslagfout van de bronkopie; de planner kan doorwerken, geen geweigerde bewerking',
-  ifcForeignReplaceFailed: 'storing (het eigen bestand kon niet worden geschreven, knownbug 1131 stap 2), echte fout',
-  ifcForeignDownloadCopy: 'het werk staat heel in een gedownloade kopie (knownbug 1768); gewone info zoals savedViaDownload, het document blijft gewijzigd',
-  ifcForeignReplaceTargetTaken: 'storing met drie bestanden op schijf (knownbug 1131 stap 5); de paden moeten blijven staan',
-  ifcForeignReplacePreviousStranded: 'storing: de vorige versie staat niet meer op het doel (knownbug 1131 stap 5); het pad moet blijven staan',
+  ifcForeignReplaceFailed: 'storing (het eigen bestand kon niet worden geschreven), echte fout',
+  ifcForeignDownloadCopy: 'het werk staat heel in een gedownloade kopie; gewone info zoals savedViaDownload, het document blijft gewijzigd',
+  ifcForeignReplaceTargetTaken: 'storing met drie bestanden op schijf; de paden moeten blijven staan',
+  ifcForeignReplacePreviousStranded: 'storing: de vorige versie staat niet meer op het doel; het pad moet blijven staan',
   exportReplaceFailed: 'storing (Exporteren → IFC kon het bestaande bestand niet vervangen, #804), echte fout',
   exportReplaceTargetTaken: 'storing met drie bestanden op schijf bij Exporteren → IFC (#804); de paden moeten blijven staan',
   exportReplacePreviousStranded: 'storing bij Exporteren → IFC: de vorige versie staat niet meer op het doel (#804); het pad moet blijven staan',
   recoveryReadFailed: 'storing bij herstel', recoveryDocumentsSkipped: 'storing bij herstel',
+  recoveryReaderUnavailable: 'storing bij herstel (de herstellezer laadde niet); de kopieën blijven bewaard',
+  recoveryReaderUnavailableWeb: 'storing bij herstel (de herstellezer laadde niet); de kopieën blijven bewaard voor dit tabblad',
+  dialogLoadFailed: 'storing (een venster laadde niet, bijvoorbeeld na een deploy of bij een haperend netwerk), echte fout',
+  exportWriterUnavailable: 'storing (de exportschrijver laadde niet), echte fout',
   scheduleFailed: 'storing (planning onberekenbaar)', ifcParseFailed: 'storing (bestand onleesbaar)',
   librarySaveFailed: 'storing (opslag)', schedulingTemplateStorageFailed: 'storing (opslag vol)',
-  layoutsNotSaved: 'storing (opslag van de layouts niet te lezen of vol, knownbug 1362), echte fout',
+  layoutsNotSaved: 'storing (opslag van de layouts niet te lezen of vol), echte fout',
   schedulingTemplateDeleteFailed: 'storing (opslag vol)',
   dependentProjectsFailed: 'storing (map met afhankelijke projecten niet te lezen, stap 1.11), echte fout',
   xerImportEmptyProjectsSkipped: 'openingsmelding bij import (eigenaarsbesluit: niet rood)',
   summaryRelationsDropped: 'openingsmelding bij import (eigenaarsbesluit: niet rood)',
   p6xmlImportUnassignedActivities: 'openingsmelding bij import (eigenaarsbesluit: niet rood)',
   // Importverslag MS Project (#391): detailregels onder een openingsmelding, zoals P6 XML.
-  ...Object.fromEntries(['Baselines', 'ExtraBaselines', 'BaselineWorkCost', 'AssignmentBaselineDates', 'CustomFields', 'Notes', 'Hyperlinks', 'FixedCosts', 'ResourceRates',
-    'Subprojects', 'ExternalTasks', 'ManualTasks', 'LevelingDelays', 'InactiveTasks', 'CriticalSlack']
+  ...Object.fromEntries(['Baselines', 'ExtraBaselines', 'BaselineWorkCost', 'AssignmentBaselineDates', 'CustomFields', 'Notes', 'Hyperlinks', 'FixedCosts', 'BudgetCosts', 'ResourceRates',
+    'Subprojects', 'ExternalTasks', 'ManualTasks', 'ManualScheduleTexts', 'LevelingDelays', 'InactiveTasks', 'CriticalSlack']
     .map(c => [`msProjectLost${c}`, 'openingsmelding bij import (eigenaarsbesluit: niet rood)'])),
   notAppliedTaskNames: 'detailregel onder een weigering', notAppliedTaskNamesMore: 'detailregel onder een weigering',
   refusedRelationNames: 'detailregel onder een weigering', refusedRelationNamesMore: 'detailregel onder een weigering',
   refusedTaskNames: 'detailregel onder een weigering', refusedTaskNamesMore: 'detailregel onder een weigering',
   remainingWorkRecomputed: 'geslaagde duurwijziging; het restwerk is echt herrekend',
   remainingWorkRecomputedMany: 'geslaagde duurwijziging; het restwerk is echt herrekend',
+  durationUnitSkippedDerived: 'detailregel onder de melding van de duureenheid (#1565): onder de info na een geslaagde omzetting of onder de weigering durationUnitNoneTo*',
+  durationUnitSkippedFixedWork: 'detailregel onder de melding van de duureenheid (#1565)',
+  durationUnitSkippedNotExact: 'detailregel onder de melding van de duureenheid (#1565)',
+  durationUnitSkippedStale: 'detailregel onder de melding van de duureenheid (#1565)',
 };
 // De twee restwerkmeldingen raken REFUSAL_SOUND nu niet; de uitzondering hierboven legt vast dat
 // dat zo hoort. Hier: ze blijven info, zonder weigeringsvlag (review #380).
@@ -230,7 +253,6 @@ for (const [label, notice] of [
 }
 const REFUSAL_SOUND = /niet toegepast|niet aangemaakt|niet gewijzigd|niets gewijzigd|niets verplaatst|kan geen|kan niet|kunnen geen|niet toegestaan|bestaat al|overgeslagen|niet teruggedraaid|verschuift niet|verschuiven niet|niet opgeslagen|niet verwijderd|geweigerd|niet mogelijk|niet ingelezen|niet overgenomen|kon niet|konden niet|niet aangepast/i;
 const nlCommon = JSON.parse(readFileSync(fileURLToPath(new URL('../../src/i18n/locales/nl/common.json', import.meta.url)), 'utf8')) as { notifications: Record<string, unknown> };
-const enCommon = JSON.parse(readFileSync(fileURLToPath(new URL('../../src/i18n/locales/en/common.json', import.meta.url)), 'utf8')) as { notifications: Record<string, unknown> };
 const soundsLike = new Set<string>();
 for (const [key, text] of Object.entries(nlCommon.notifications)) {
   if (typeof text === 'string' && REFUSAL_SOUND.test(text)) soundsLike.add(key.replace(/_(zero|one|two|few|many|other)$/, ''));
@@ -272,12 +294,8 @@ for (const file of files) {
 }
 eq('4z elke weigeringssleutel is in de bron gevonden', REFUSAL_KEYS.filter(k => !found.has(k)), []);
 
-eq('1596: bron-ontbreekt noemt met de flag aan wel Opslaan als, met de flag uit niet',
-  [String(nlCommon.notifications.ifcForeignSourceMissing).includes('Opslaan als'),
-    String(nlCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Opslaan als')], [true, false]);
-eq('review #1444: bron-ontbreekt met de flag uit raadt niet aan het IFC-bestand te openen (de lezer weigert het dan)',
-  [String(nlCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Open het'),
-    String(enCommon.notifications.ifcForeignSourceMissingFlagOff).includes('Open the')], [false, false]);
+eq('1596: bron-ontbreekt noemt Opslaan als',
+  String(nlCommon.notifications.ifcForeignSourceMissing).includes('Opslaan als'), true);
 
 if (diffs.length > 0) {
   for (const d of diffs) console.log(`XX  ${d}`);

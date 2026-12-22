@@ -1,6 +1,7 @@
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { parseDate, MS_PER_DAY } from '@/utils/dateUtils';
-import { buildWorkdayAxis, buildCalendarAxis } from '@/engine/renderer/workdayAxis';
+import { buildWorkdayAxis, buildCalendarAxis, isCompressedEffective, resolveGanttAxis } from '@/engine/renderer/workdayAxis';
+import { shiftByDisplayedColumns } from '@/engine/renderer/barDragMath';
 import { dateToX as calendarDateToX } from '@/engine/renderer/timeAxis';
 import type { WorkCalendar } from '@/types/calendar';
 import { checkVoltooid } from './checkKit';
@@ -187,6 +188,34 @@ close('xToDate∘dateToX(do09 12:00) inverteert', axis.xToDate(xAtNoon).getTime(
     eq(`CalendarAxis.dateToX(${label}) == oude dateToX`, calAxis.dateToX(date), calendarDateToX(date, MON06, TABLE_WIDTH, ZOOM, SCROLL_X));
   }
   eq('CalendarAxis.daySpan == kalenderdagen', calAxis.daySpan(MON06, MON13), 7);
+}
+
+{
+  const saturday = { name: 'Werkzaterdag', startDate: '2026-07-11', endDate: '2026-07-11', bands: [{ start: 480, end: 720 }] };
+  const finite = new CalendarEngine({ ...calendar, workDays: [], boundedWorkingTimes: [saturday] });
+  const compressed = isCompressedEffective(finite, true);
+  eq('Eén werkzaterdag vraagt kalenderkolommen', compressed, false);
+  const axis = resolveGanttAxis({
+    calendar: finite, compressNonWorkdays: true, origin: SAT11,
+    chartOriginX: TABLE_WIDTH, zoom: ZOOM, scrollX: SCROLL_X,
+  });
+  for (const [step, expected] of [[-1, FRI10], [1, SUN12]] as const) {
+    const x = TABLE_WIDTH - SCROLL_X + step * ZOOM;
+    eq('Naast de werkzaterdag blijft de as op de kalender: ' + step, axis.xToDate(x).getTime(), expected.getTime());
+    eq('Slepen volgt dezelfde kalenderkolommen: ' + step,
+      shiftByDisplayedColumns(finite, SAT11, step, compressed).getTime(), expected.getTime());
+  }
+  const recurring = { ...saturday, recurrence: 'WEEKLY' as const, weekdays: [6] };
+  const past = { ...recurring, startDate: undefined };
+  const future = { ...recurring, endDate: undefined };
+  for (const rule of [past, future]) {
+    const oneSided = new CalendarEngine({ ...calendar, workDays: [], boundedWorkingTimes: [rule] });
+    eq('Eenzijdige begrenzing gebruikt kalenderkolommen', isCompressedEffective(oneSided, true), false);
+  }
+  const twoSided = new CalendarEngine({ ...calendar, workDays: [], boundedWorkingTimes: [past, future] });
+  eq('Werkpatronen met terugkerend werk aan weerszijden blijven comprimeerbaar', isCompressedEffective(twoSided, true), true);
+  const regularWeek = new CalendarEngine({ ...calendar, boundedWorkingTimes: [saturday] });
+  eq('Een gewone werkweek met een extra werkzaterdag blijft comprimeerbaar', isCompressedEffective(regularWeek, true), true);
 }
 
 if (diffs.length === 0) {

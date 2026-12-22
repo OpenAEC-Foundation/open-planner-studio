@@ -163,26 +163,28 @@ for (const [label, cpm, expected, expectedDriving] of drivingCases) {
     });
     const cell = adapter.getCell('occurrence-a', taskColumnId('relation.driving'))!;
     eq(`${label}, ${surfaceId}: kolomtekst en klembord onderscheiden de drie toestanden`,
-      [cell.text, cell.copyText], [expected, expected]);
+      [cell.text, adapter.copyCell('occurrence-a', taskColumnId('relation.driving'))], [expected, expected]);
     eq(`${label}, ${surfaceId}: onbekende analyse heeft uitleg`, cell.tooltip,
       expected === 'Onbekend' ? 'Bepalende relaties onbekend zonder berekening.' : undefined);
     eq(`${label}, ${surfaceId}: interne relatiechip kent de analysestatus`,
       buildTaskRelationAnalysisItems(task, adapter.context).map(item => item.driving), [expectedDriving]);
     const predecessorCell = adapter.getCell('occurrence-a', taskColumnId('relation.predecessors'))!;
+    const predecessorCopy = adapter.copyCell('occurrence-a', taskColumnId('relation.predecessors'))!;
     eq(`${label}, ${surfaceId}: relatiecel blijft leesbaar en kopieerbaar`,
-      [predecessorCell.text, predecessorCell.copyText, predecessorCell.editText], ['1.0 FS', '1.0 FS', '1.0 FS']);
-    const paste = adapter.planEdit('occurrence-a', taskColumnId('relation.predecessors'), predecessorCell.copyText);
+      [predecessorCell.text, predecessorCopy, adapter.editCellText('occurrence-a', taskColumnId('relation.predecessors'))],
+      ['1.0 FS', '1.0 FS', '1.0 FS']);
+    const paste = adapter.planEdit('occurrence-a', taskColumnId('relation.predecessors'), predecessorCopy);
     ok(`${label}, ${surfaceId}: gekopieerde relatie blijft geldig als plakinvoer`, paste.ok);
   }
 }
 eq('Boolean-editor krijgt een taalneutrale canonieke startwaarde',
-  personalDates.getCell('occurrence-a', taskColumnId('task.isMilestone'))?.editText,
+  personalDates.editCellText('occurrence-a', taskColumnId('task.isMilestone')),
   'false');
 eq('Booleans krijgen voor schermweergave het locale label van de surface',
   englishBooleans.getCell('occurrence-a', taskColumnId('task.isMilestone'))?.text,
   'No');
 eq('Booleans krijgen voor klembord dezelfde lokale tekst als op het scherm',
-  englishBooleans.getCell('occurrence-a', taskColumnId('task.isMilestone'))?.copyText,
+  englishBooleans.copyCell('occurrence-a', taskColumnId('task.isMilestone')),
   'No');
 eq('Statusenum wordt in de zichtbare cel vertaald',
   localizedEnums.getCell('occurrence-a', taskColumnId('task.status'))?.text,
@@ -192,21 +194,21 @@ eq('Taaktype-enum wordt in de zichtbare cel vertaald',
   'Bouw');
 eq('Assignmentcurve wordt in de zichtbare cel vertaald maar houdt zijn canonieke edittekst', (() => {
   const cell = localizedAssignmentCurve.getCell('occurrence-a', taskColumnId('assignment.curve'));
-  return { text: cell?.text, editText: cell?.editText };
+  return { text: cell?.text, editText: localizedAssignmentCurve.editCellText('occurrence-a', taskColumnId('assignment.curve')) };
 })(), { text: 'Ploeg Noord: Vroeg belast', editText: 'Ploeg Noord: FRONT_LOADED' });
 eq('Datumeditor start in de persoonlijke notatie',
-  personalDates.getCell('occurrence-a', taskColumnId('task.time.scheduleStart'))?.editText,
+  personalDates.editCellText('occurrence-a', taskColumnId('task.time.scheduleStart')),
   '01-01-2026');
 eq('Normale datumcel gebruikt dezelfde persoonlijke notatie als de editor',
   personalDates.getCell('occurrence-a', taskColumnId('task.time.scheduleStart'))?.text,
   '01-01-2026');
 eq('Ook maand-dag-jaar gebruikt voor cel en editor exact dezelfde persoonlijke notatie', (() => {
   const cell = americanDates.getCell('occurrence-a', taskColumnId('task.time.scheduleStart'));
-  return [cell?.text, cell?.editText];
+  return [cell?.text, americanDates.editCellText('occurrence-a', taskColumnId('task.time.scheduleStart'))];
 })(), ['01-01-2026', '01-01-2026']);
 eq('Ook jaar-maand-dag gebruikt voor cel en editor exact dezelfde persoonlijke notatie', (() => {
   const cell = isoOrderedDates.getCell('occurrence-a', taskColumnId('task.time.scheduleStart'));
-  return [cell?.text, cell?.editText];
+  return [cell?.text, isoOrderedDates.editCellText('occurrence-a', taskColumnId('task.time.scheduleStart'))];
 })(), ['2026-01-01', '2026-01-01']);
 eq('Een gewone tekstcel houdt de volledige celtekst beschikbaar als bestaande tooltip',
   gantt.getCell('occurrence-a', taskColumnId('task.description'))?.title,
@@ -215,8 +217,12 @@ eq('Datumtitel bewaart de volledige canonieke waarde inclusief seconden en tijdz
   preciseDates.getCell('occurrence-a', taskColumnId('task.time.scheduleStart'))?.title,
   '2026-01-01T08:30:45.123Z');
 eq('Datumcel blijft ondanks de volledige titel in persoonlijke minuutprecisie staan', (() => {
-  const cell = preciseDates.getCell('occurrence-a', taskColumnId('task.time.scheduleStart'));
-  return [cell?.text, cell?.editText, cell?.copyText];
+  const column = taskColumnId('task.time.scheduleStart');
+  return [
+    preciseDates.getCell('occurrence-a', column)?.text,
+    preciseDates.editCellText('occurrence-a', column),
+    preciseDates.copyCell('occurrence-a', column),
+  ];
 })(), ['01-01-2026 08:30', '01-01-2026 08:30', '01-01-2026 08:30']);
 const personalDatePlan = personalDates.planEdit(
   'occurrence-a', taskColumnId('task.time.scheduleStart'), '07-01-2026',
@@ -297,8 +303,10 @@ for (const source of componentSources) {
     });
     const cell = adapter.getCell(task.id, taskColumnId('task.calendarId'))!;
     eq('kalendercel toont naam of onbekend-id als terugval: ' + calendarId, cell.text, label);
-    eq('kalendereditor behoudt id ook bij dubbele namen: ' + calendarId, cell.editText, calendarId ?? '');
-    eq('kalenderklembord behoudt canoniek id: ' + calendarId, cell.copyText, calendarId ?? '');
+    eq('kalendereditor behoudt id ook bij dubbele namen: ' + calendarId,
+      adapter.editCellText(task.id, taskColumnId('task.calendarId')), calendarId ?? '');
+    eq('kalenderklembord behoudt canoniek id: ' + calendarId,
+      adapter.copyCell(task.id, taskColumnId('task.calendarId')), calendarId ?? '');
     eq('kalender heeft een keuzelijst: ' + calendarId,
       adapter.descriptorsById.get(taskColumnId('task.calendarId'))?.editorKind, 'enum');
   }

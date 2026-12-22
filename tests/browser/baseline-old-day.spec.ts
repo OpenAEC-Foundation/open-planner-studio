@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures/ops';
 
+test.use({ viewport: { width: 1600, height: 900 } });
+
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = readFileSync(join(here, 'fixtures', 'ifc', 'oude-baseline.ifc'));
 const CHOOSER = /^(Choose column|Kolom kiezen)$/;

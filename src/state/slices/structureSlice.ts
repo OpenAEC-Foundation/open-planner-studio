@@ -1,11 +1,12 @@
 import type { ActivityCodeType, ActivityCodeValue, CustomFieldDef, CustomFieldType, CustomFieldValue } from '@/types/structure';
 import { assignTaskActivityCode, assignTaskCustomField } from '@/engine/taskMutationRules';
-import { customTaskTypeClashes, customTaskTypeInUse, renamedCustomTaskTypes } from '@/services/taskTypes/customTaskTypeRules';
+import { customTaskTypeClashes, customTaskTypeInUse } from '@/services/taskTypes/customTaskTypeRules';
 import type { CustomTaskType, CustomTaskTypeDraft } from '@/types/taskType';
 import { enteringDocument } from '@/services/taskTypes/customTaskTypeColors';
 import { generateId } from '@/utils/id';
-import { rewriteDocumentHistorySnapshots } from '../sessionHistory';
-import type { Snapshot } from '../snapshot';
+import { publishUnusedProjectTaskTypeRename } from '../projectTaskTypeRename';
+import { pruneViewGroupSort } from '../viewArrangement';
+import { pruneTaskActivityCode, pruneTaskCustomField } from '../collectionFields';
 import type { AppState } from '../appStore';
 import type { AppSliceFactory } from './types';
 
@@ -85,17 +86,7 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
     const state = get();
     const check = checkProjectTaskTypeRename(state, documentId, id, name, false);
     if (check.status !== 'allowed') return check;
-    const renamed = new Map<readonly CustomTaskType[], CustomTaskType[] | null>();
-    const rename = (types: readonly CustomTaskType[]): CustomTaskType[] | null => {
-      if (!renamed.has(types)) renamed.set(types, renamedCustomTaskTypes(types, id, check.name));
-      return renamed.get(types)!;
-    };
-    const historyEvents = rewriteDocumentHistorySnapshots(state.historyEvents, documentId, (snapshot: Snapshot) => {
-      if (customTaskTypeInUse(snapshot.tasks, id)) return snapshot;
-      const customTaskTypes = rename(snapshot.customTaskTypes);
-      return customTaskTypes ? { ...snapshot, customTaskTypes } : snapshot;
-    });
-    set({ customTaskTypes: rename(state.customTaskTypes)!, historyEvents });
+    publishUnusedProjectTaskTypeRename(set, state, documentId, id, check.name);
     return { status: 'renamed' };
   },
 
@@ -121,11 +112,8 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
     runtime.mutate(set, (s) => {
       if (!s.activityCodeTypes.some(x => x.id === id)) return false;
       s.activityCodeTypes = s.activityCodeTypes.filter(x => x.id !== id);
-      for (const task of s.tasks) {
-        if (task.activityCodes && id in task.activityCodes) delete task.activityCodes[id];
-      }
-      s.view.group = s.view.group.filter(g => !(g.field.src === 'activityCode' && g.field.typeId === id));
-      s.view.sort = s.view.sort.filter(g => !(g.field.src === 'activityCode' && g.field.typeId === id));
+      pruneTaskActivityCode(s, id);
+      pruneViewGroupSort(s, f => f.src === 'activityCode' && f.typeId === id);
     });
     get().recomputeViewRows();
   },
@@ -167,9 +155,7 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
       const t = s.activityCodeTypes.find(x => x.id === typeId);
       if (!t || !t.values.some(v => v.id === valueId)) return false;
       t.values = t.values.filter(v => v.id !== valueId);
-      for (const task of s.tasks) {
-        if (task.activityCodes?.[typeId] === valueId) delete task.activityCodes[typeId];
-      }
+      pruneTaskActivityCode(s, typeId, valueId);
     });
     get().recomputeViewRows();
   },
@@ -207,11 +193,8 @@ export const createStructureSlice: AppSliceFactory<StructureSlice> = (runtime) =
     runtime.mutate(set, (s) => {
       if (!s.customFieldDefs.some(x => x.id === id)) return false;
       s.customFieldDefs = s.customFieldDefs.filter(x => x.id !== id);
-      for (const task of s.tasks) {
-        if (task.customFields && id in task.customFields) delete task.customFields[id];
-      }
-      s.view.group = s.view.group.filter(g => !(g.field.src === 'customField' && g.field.defId === id));
-      s.view.sort = s.view.sort.filter(g => !(g.field.src === 'customField' && g.field.defId === id));
+      pruneTaskCustomField(s, id);
+      pruneViewGroupSort(s, f => f.src === 'customField' && f.defId === id);
     });
     get().recomputeViewRows();
   },

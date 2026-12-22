@@ -1,5 +1,6 @@
 const PREFIX = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [SchedulingView]'),'2;1');\nFILE_NAME('";
-const AFTER_LINE = "\nFILE_SCHEMA(('IFC4X3'));\nENDSEC;\nDATA;\n";
+const AFTER_LINE = "\nFILE_SCHEMA(('IFC4X3'));\nENDSEC;\n";
+const DATA_LINE = 'DATA;\n';
 const NAME_DATE = ".ifc','";
 const DATE_AUTHOR = "',('";
 const AUTHOR_COMPANY = "'),('";
@@ -20,14 +21,19 @@ function uniqueAt(line: string, part: string): number {
 
 export function recognizeOldOwnHeader(content: string | Uint8Array, complete = true): OldOwnHeader | 'main' | null | undefined {
   const codeAt = (i: number) => typeof content === 'string' ? content.charCodeAt(i) : content[i];
-  const match = (at: number, fixed: string): boolean | undefined => {
-    const n = Math.min(fixed.length, content.length - at);
-    for (let i = 0; i < n; i++) if (codeAt(at + i) !== fixed.charCodeAt(i)) return false;
-    return n === fixed.length ? true : complete ? false : undefined;
+  const match = (at: number, fixed: string): number | false | undefined => {
+    let i = at;
+    for (let k = 0; k < fixed.length; k++, i++) {
+      const want = fixed.charCodeAt(k);
+      if (want === 0x0a && i < content.length && codeAt(i) === 0x0d) i++;
+      if (i >= content.length) return complete ? false : undefined;
+      if (codeAt(i) !== want) return false;
+    }
+    return i;
   };
-  const prefix = match(0, PREFIX);
-  if (prefix !== true) return prefix === false ? null : undefined;
-  const endLine = typeof content === 'string' ? content.indexOf('\n', PREFIX.length) : content.indexOf(0x0a, PREFIX.length);
+  const lineStart = match(0, PREFIX);
+  if (typeof lineStart !== 'number') return lineStart === false ? null : undefined;
+  const endLine = typeof content === 'string' ? content.indexOf('\n', lineStart) : content.indexOf(0x0a, lineStart);
   if (endLine < 0) {
     const size = typeof content === 'string' ? enc.encode(content.slice(0, OLD_OWN_HEADER_PREFIX_MAX)).length : content.length;
     return complete || size >= OLD_OWN_HEADER_PREFIX_MAX ? null : undefined;
@@ -35,10 +41,13 @@ export function recognizeOldOwnHeader(content: string | Uint8Array, complete = t
   if (endLine >= OLD_OWN_HEADER_PREFIX_MAX) return null;
   const prefixBytes = typeof content === 'string' ? enc.encode(content.slice(0, endLine + 1)).length : endLine + 1;
   if (prefixBytes > OLD_OWN_HEADER_PREFIX_MAX) return null;
-  const tail = match(endLine, AFTER_LINE);
-  if (tail !== true) return tail === false ? null : undefined;
-  const line = typeof content === 'string' ? content.slice(PREFIX.length, endLine)
-    : byteText.decode(content.subarray(PREFIX.length, endLine));
+  const lineEnd = endLine > lineStart && codeAt(endLine - 1) === 0x0d ? endLine - 1 : endLine;
+  const dataStart = match(lineEnd, AFTER_LINE);
+  if (typeof dataStart !== 'number') return dataStart === false ? null : undefined;
+  const tail = match(dataStart, DATA_LINE);
+  if (typeof tail !== 'number') return tail === false ? null : undefined;
+  const line = typeof content === 'string' ? content.slice(lineStart, lineEnd)
+    : byteText.decode(content.subarray(lineStart, lineEnd));
   if (!line.endsWith(END_NAME)) return null;
   const nameEnd = uniqueAt(line, NAME_DATE);
   if (nameEnd < 0) return null;
@@ -57,7 +66,7 @@ export function recognizeOldOwnHeader(content: string | Uint8Array, complete = t
   let mainOnly = false;
   for (const [start, end] of fields) {
     const value = line.slice(start, end);
-    const text = typeof content === 'string' ? value : utf8.decode(content.subarray(PREFIX.length + start, PREFIX.length + end));
+    const text = typeof content === 'string' ? value : utf8.decode(content.subarray(lineStart + start, lineStart + end));
     for (let i = 0; i < text.length; i++) {
       const code = text.charCodeAt(i);
       if (code === 0x0d || code === 0x0a) return null;
@@ -67,6 +76,17 @@ export function recognizeOldOwnHeader(content: string | Uint8Array, complete = t
     if (/'\s*[,)]|[(,]\s*'/.test(value)) mainOnly = true;
   }
   if (mainOnly) return 'main';
-  const end = endLine + AFTER_LINE.length;
-  return { dataStart: end - 'DATA;\n'.length, fields: fields.map(([a, b]) => [PREFIX.length + a, PREFIX.length + b]) };
+  return { dataStart, fields: fields.map(([a, b]) => [lineStart + a, lineStart + b]) };
+}
+
+export function withoutOldOwnHeaderFields(content: string): string {
+  const header = recognizeOldOwnHeader(content);
+  if (!header || header === 'main') return content;
+  let out = '';
+  let from = 0;
+  for (const [start, end] of header.fields) {
+    out += content.slice(from, start) + 'x'.repeat(end - start);
+    from = end;
+  }
+  return out + content.slice(from);
 }

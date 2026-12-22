@@ -161,10 +161,9 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     beforeOpen: null as ((path: string) => void) | null,
     /** Paden buiten de scope: `open` en `write_file` weigeren ze met de tekst van plugin-fs. */
     forbidden: null as ((path: string) => boolean) | null,
-    /** Ook `stat` en `lstat` toetsen `forbidden`, zoals plugin-fs elke aanroep aan dezelfde scope toetst (knownbug 1902).
-     *  Standaard uit, zodat de oudere proeven hun nabootsing houden. */
     forbiddenMeta: false,
     noIdentity: false,
+    mtimeGranuleMs: 1000 as number | null,
     mapPath: null as ((path: string) => string) | null,
     onCall: null as ((command: string, path: string | undefined) => void) | null,
     writeErrorAfter: null as number | null,
@@ -193,12 +192,14 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
     calls.push(call);
     faults.onCall?.(command, path);
     switch (command) {
+      case 'plugin:fs|fstat':
       case 'plugin:fs|stat':
       case 'plugin:fs|lstat': {
         let st: fs.Stats;
         if (faults.forbiddenMeta && faults.forbidden?.(String(path))) throw `forbidden path: ${path}`;
         try {
-          st = command === 'plugin:fs|stat' ? fs.statSync(String(path)) : fs.lstatSync(String(path));
+          st = command === 'plugin:fs|fstat' ? fs.fstatSync(handles.get(Number(a.rid))!.fd)
+            : command === 'plugin:fs|stat' ? fs.statSync(String(path)) : fs.lstatSync(String(path));
         } catch (error) {
           // plugin-fs 2.7.1 get_fs_metadata serialiseert ENOENT als deze string (zoals 2.5.0). Alleen Node's
           // concrete ENOENT omzetten: andere fouten mogen geen ontbrekend doel suggereren.
@@ -209,7 +210,7 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         }
         return {
           isFile: st.isFile(), isDirectory: st.isDirectory(), isSymlink: st.isSymbolicLink(),
-          size: st.size, mtime: st.mtimeMs, atime: st.atimeMs, birthtime: st.birthtimeMs,
+          size: st.size, mtime: faults.mtimeGranuleMs ? Math.floor(st.mtimeMs / faults.mtimeGranuleMs) * faults.mtimeGranuleMs : st.mtimeMs, atime: st.atimeMs, birthtime: st.birthtimeMs,
           readonly: (st.mode & 0o222) === 0, fileAttributes: null,
           dev: faults.noIdentity ? null : st.dev, ino: faults.noIdentity ? null : st.ino, mode: st.mode, nlink: st.nlink,
           uid: st.uid, gid: st.gid, rdev: st.rdev, blksize: st.blksize, blocks: st.blocks,
@@ -233,6 +234,10 @@ export function installNodeFileIpc(options: { appDataDir?: string } = {}) {
         handles.set(rid, { fd, path: p, written: 0, readAt: 0 });
         return rid;
       }
+      case 'plugin:fs|ftruncate':
+        fs.ftruncateSync(handles.get(Number(a.rid))!.fd, Number(a.len));
+        call.wrote = true;
+        return;
       case 'plugin:fs|write': {
         const h = handles.get(Number(a.rid));
         if (!h) throw new Error('Onbekende bestandshandle');

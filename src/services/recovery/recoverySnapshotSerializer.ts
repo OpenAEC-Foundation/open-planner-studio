@@ -1,4 +1,4 @@
-import { IfcCalendarTimePrecisionError } from '@/services/ifc/ifcErrors';
+import { IfcCalendarTimePrecisionError, IfcMissingReferenceError } from '@/services/ifc/ifcErrors';
 import { createSerialQueue } from '@/services/asyncUtil';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import { recoverySnapshotInput, writeRecoverySnapshot, type RecoverySnapshot } from './recoverySnapshotInput';
@@ -19,10 +19,11 @@ export function createRecoverySnapshotSerializer(
   const queue = createSerialQueue();
   let rejectActive: ((error: Error) => void) | null = null;
 
-  const serialize = (source: IFCSaveSource, identities = false): Promise<RecoverySnapshot> => {
+  const serialize = (source: IFCSaveSource, identities = false, stop?: AbortSignal): Promise<RecoverySnapshot> => {
     const snapshot = recoverySnapshotInput(source, identities);
     return queue.run(async () => {
       if (disposed) throw new Error('Crashherstel-serialisatie is gestopt.');
+      stop?.throwIfAborted();
       if (!worker && !unavailable) {
         try { worker = createWorker(); } catch { unavailable = true; }
         if (!worker) unavailable = true;
@@ -31,28 +32,38 @@ export function createRecoverySnapshotSerializer(
       const activeWorker = worker;
       const id = ++nextId;
       let timeout: ReturnType<typeof setTimeout> | undefined;
+      const abort = stop && (() => rejectActive?.(stop.reason));
       try {
         return await new Promise<RecoverySnapshot>((resolve, reject) => {
           rejectActive = reject;
+          if (abort) stop.addEventListener('abort', abort, { once: true });
           timeout = setTimeout(() => reject(new Error('Crashherstel-worker antwoordde niet binnen 60 seconden.')), 60_000);
           activeWorker.onmessage = ({ data }: MessageEvent<RecoveryWorkerResponse>) => {
             if (data.id !== id) return;
-            if ('error' in data) reject(data.calendarTimeMinutes !== undefined
-              ? new IfcCalendarTimePrecisionError(data.calendarTimeMinutes) : new RecoverySerializationError(data.error));
-            else resolve(data.identities ? { ifc: data.ifc, identities: data.identities } : { ifc: data.ifc });
+            if ('error' in data) {
+              if (data.missingReferenceKey !== undefined) reject(new IfcMissingReferenceError(data.missingReferenceKey));
+              else if (data.calendarTimeMinutes !== undefined) reject(new IfcCalendarTimePrecisionError(data.calendarTimeMinutes));
+              else reject(new RecoverySerializationError(data.error));
+            } else resolve(data.identities ? { ifc: data.ifc, identities: data.identities } : { ifc: data.ifc });
           };
           activeWorker.onerror = (event) => { event.preventDefault(); reject(new Error(event.message)); };
           activeWorker.onmessageerror = () => reject(new Error('Crashherstel-worker kon het antwoord niet lezen.'));
           activeWorker.postMessage({ id, snapshot } satisfies RecoveryWorkerRequest);
         });
       } catch (error) {
-        if (error instanceof RecoverySerializationError || error instanceof IfcCalendarTimePrecisionError) throw error;
+        if (stop?.aborted) {
+          activeWorker.terminate();
+          worker = null;
+          throw stop.reason;
+        }
+        if (error instanceof RecoverySerializationError || error instanceof IfcCalendarTimePrecisionError || error instanceof IfcMissingReferenceError) throw error;
         activeWorker.terminate();
         worker = null;
         unavailable = true;
         if (disposed) throw error;
         return writeRecoverySnapshot(snapshot);
       } finally {
+        if (abort) stop.removeEventListener('abort', abort);
         clearTimeout(timeout);
         rejectActive = null;
         activeWorker.onmessage = null;

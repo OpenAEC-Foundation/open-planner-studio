@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTaskDateText } from '@/hooks/displayDate';
-import { useEffectiveDurationDisplay } from '@/hooks/useDurationMeasure';
+import { useEffectiveDurationDisplay, usePhaseDurationUnit } from '@/hooks/useDurationMeasure';
 import { useAppStore } from '@/state/appStore';
 import { durationSuffixesFrom, effectiveCalendarOf, formatTaskDurationDisplay, formatWorkDaysText } from '@/utils/taskDuration';
 import { Task } from '@/types/task';
@@ -27,6 +27,7 @@ export function TaskTooltipContent({ task }: { task: Task }) {
   const projectCalendar = useAppStore((s) => s.calendar);
   const calendars = useAppStore((s) => s.calendars);
   const durationDisplay = useEffectiveDurationDisplay();
+  const phaseUnit = usePhaseDurationUnit();
 
   const taskDate = useTaskDateText();
   const suffixes = durationSuffixesFrom(tCommon);
@@ -36,6 +37,7 @@ export function TaskTooltipContent({ task }: { task: Task }) {
     durationDisplay,
     suffixes,
     i18n.language,
+    phaseUnit,
   );
   const formatTooltipDate = (dateStr: string, side: 'start' | 'end') => taskDate(task, dateStr, side) || '-';
 

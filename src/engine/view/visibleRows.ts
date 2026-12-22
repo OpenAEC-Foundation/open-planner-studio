@@ -3,7 +3,7 @@ import type {
   FieldRef, FilterNode, GroupLevel, SortLevel, ViewState,
 } from '@/state/slices/types';
 import {
-  asNum, assignedResources, evaluate, resolveField, resourceNames, resourceTypeRank, resourceTypes,
+  asNum, assignedResources, evaluate, throughWbsLevel, resolveField, resourceNames, resourceTypeRank, resourceTypes,
   type FieldValue, type ViewContext,
 } from './filterEval';
 import { isLeafTask } from '@/utils/taskHierarchy';
@@ -63,13 +63,73 @@ function cmpValues(a: FieldValue, b: FieldValue): number {
   if (ea) return 1;
   if (eb) return -1;
   const na = asNum(a), nb = asNum(b);
-  if (na !== undefined && nb !== undefined) return na - nb;
+  if (na !== undefined && nb !== undefined) return na < nb ? -1 : na > nb ? 1 : 0;
+  if (na !== undefined) return -1;
+  if (nb !== undefined) return 1;
   const sa = Array.isArray(a) ? a.join(', ') : String(a);
   const sb = Array.isArray(b) ? b.join(', ') : String(b);
   return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
+type WbsToken = bigint | string;
+
+function wbsTokens(segment: string): WbsToken[] {
+  return (segment.match(/\d+|\D+/g) ?? []).map(part => (/^\d/.test(part) ? BigInt(part) : part));
+}
+
+function compareWbsTokens(a: WbsToken, b: WbsToken): number {
+  if (typeof a === 'bigint' && typeof b === 'string') return -1;
+  if (typeof a === 'string' && typeof b === 'bigint') return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareTokenLists(a: readonly WbsToken[], b: readonly WbsToken[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const c = compareWbsTokens(a[i], b[i]);
+    if (c !== 0) return c;
+  }
+  return a.length - b.length;
+}
+
+function compareWbsCodes(a: string, b: string): number {
+  const sa = a.split('.'), sb = b.split('.');
+  for (let i = 0; i < Math.min(sa.length, sb.length); i++) {
+    const c = compareTokenLists(wbsTokens(sa[i]), wbsTokens(sb[i]));
+    if (c !== 0) return c;
+  }
+  if (sa.length !== sb.length) return sa.length - sb.length;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function isWbsField(field: FieldRef): boolean {
+  return field.src === 'builtin' && field.key === 'wbsCode';
+}
+
+function compareSortValues(field: FieldRef, a: FieldValue, b: FieldValue, ctx: ViewContext): number {
+  if (field.src === 'builtin' && field.key === 'taskType' && ctx.taskTypeCollator && typeof a === 'string' && typeof b === 'string') {
+    return ctx.taskTypeCollator.compare(a, b);
+  }
+  if (isWbsField(field) && typeof a === 'string' && typeof b === 'string' && a !== '' && b !== '') {
+    return compareWbsCodes(a, b);
+  }
+  return cmpValues(a, b);
+}
+
+function activityCodeRank(typeId: string, task: Task, ctx: ViewContext): FieldValue {
+  const valueId = task.activityCodes?.[typeId];
+  if (!valueId) return undefined;
+  const type = ctx.activityCodeTypes.find(t => t.id === typeId);
+  const idx = type ? type.values.findIndex(v => v.id === valueId) : -1;
+  return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+}
+
 function sortValue(field: FieldRef, task: Task, ctx: ViewContext): FieldValue {
+  if (field.src === 'builtin' && field.key === 'taskType') {
+    const named = task.taskType === 'USERDEFINED' && task.customTaskTypeId
+      ? ctx.customTaskTypes?.find(type => type.id === task.customTaskTypeId) : undefined;
+    return named?.name ?? ctx.taskTypeLabels?.[task.taskType] ?? task.taskType;
+  }
+  if (field.src === 'activityCode') return activityCodeRank(field.typeId, task, ctx);
   if (field.src === 'resourceType') {
     const types = resourceTypes(task, ctx);
     return types.length > 0 ? resourceTypeRank(types[0]) : undefined;
@@ -83,7 +143,7 @@ export function sortTasks(tasks: Task[], sort: SortLevel[], ctx: ViewContext): T
     .map((t, i) => [t, i] as const)
     .sort(([a, ia], [b, ib]) => {
       for (const lvl of sort) {
-        const c = cmpValues(sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx));
+        const c = compareSortValues(lvl.field, sortValue(lvl.field, a, ctx), sortValue(lvl.field, b, ctx), ctx);
         if (c !== 0) return lvl.dir === 'asc' ? c : -c;
       }
       return ia - ib;
@@ -230,10 +290,12 @@ export function computeViewRows(tasks: Task[], opts: ViewRowOpts, ctx: ViewConte
   const { filter, group, sort, collapsedTaskIds, collapsedGroupKeys, within } = opts;
   const byId = new Map(tasks.map(t => [t.id, t]));
 
-  const selected = filter === null && !within ? null : leavesWithAncestors(
-    tasks, leaf => (filter === null || evaluate(filter, leaf, ctx)) && (!within || within(leaf)), byId);
-  const visible = { has: (id: string) => selected === null || selected.has(id) };
-  const dimmed = { get: (id: string) => filter !== null && selected?.get(id) === true };
+  const rules = filter?.kind === 'group' && !filter.children.length ? null : filter;
+  const selected = !rules && !within ? null : leavesWithAncestors(
+    tasks, leaf => (!rules || evaluate(rules, leaf, ctx)) && (!within || within(leaf)), byId);
+  const inRange = throughWbsLevel(tasks, filter);
+  const visible = { has: (id: string) => inRange(id) && (selected === null || selected.has(id)) };
+  const dimmed = { get: (id: string) => rules !== null && selected?.get(id) === true };
 
   if (group.length > 0) {
     const rows: ViewRow[] = [];
@@ -340,29 +402,6 @@ export function firstRowIndexByTask(rows: ViewRow[]): Map<string, number> {
 
 export type TaskViewRow = Extract<ViewRow, { kind: 'task' }>;
 
-export function firstTaskOccurrence(
-  rows: readonly ViewRow[],
-  taskId: string,
-): { rowKey: string; rowIndex: number; row: TaskViewRow } | null {
-  const rowIndex = rows.findIndex(row => row.kind === 'task' && row.task.id === taskId);
-  if (rowIndex < 0) return null;
-  const row = rows[rowIndex] as TaskViewRow;
-  return { rowKey: row.rowKey, rowIndex, row };
-}
-
-export function taskRowsInRange(
-  rows: readonly ViewRow[],
-  fromRowKey: string,
-  toRowKey: string,
-): TaskViewRow[] {
-  const fromIndex = rows.findIndex(row => row.rowKey === fromRowKey);
-  const toIndex = rows.findIndex(row => row.rowKey === toRowKey);
-  if (fromIndex < 0 || toIndex < 0) return [];
-  const start = Math.min(fromIndex, toIndex);
-  const end = Math.max(fromIndex, toIndex);
-  return rows.slice(start, end + 1).filter((row): row is TaskViewRow => row.kind === 'task');
-}
-
 export function milestoneAnchorDate(task: Task): string {
   return shownStart(task) || shownFinish(task) || '';
 }
@@ -382,34 +421,4 @@ export function uniqueTaskIds(rows: readonly ViewRow[]): string[] {
     else if (row.kind === 'milestones') for (const t of row.tasks) ids.add(t.id);
   }
   return [...ids];
-}
-
-export interface TaskRowCursor {
-  rowKey: string;
-  rowIndex: number;
-  taskId: string;
-}
-
-export function normalizeTaskRowCursor(
-  rows: readonly ViewRow[],
-  cursor: TaskRowCursor | null,
-): TaskRowCursor | null {
-  if (cursor === null) return null;
-  const exactIndex = rows.findIndex(row => row.kind === 'task' && row.rowKey === cursor.rowKey);
-  if (exactIndex >= 0) {
-    const row = rows[exactIndex] as TaskViewRow;
-    return { rowKey: row.rowKey, rowIndex: exactIndex, taskId: row.task.id };
-  }
-
-  let nearest: TaskRowCursor | null = null;
-  let nearestDistance = Number.POSITIVE_INFINITY;
-  rows.forEach((row, rowIndex) => {
-    if (row.kind !== 'task') return;
-    const distance = Math.abs(rowIndex - cursor.rowIndex);
-    if (distance < nearestDistance) {
-      nearest = { rowKey: row.rowKey, rowIndex, taskId: row.task.id };
-      nearestDistance = distance;
-    }
-  });
-  return nearest;
 }

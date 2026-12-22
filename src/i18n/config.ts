@@ -19,7 +19,8 @@ export const LANGUAGE_LABELS: Record<Locale, [string, string]> = {
   es: ['ES', 'Español'],
   zh: ['ZH', '中文'],
   it: ['IT', 'Italiano'],
-  pt: ['PT', 'Português'],
+  pt: ['PT', 'Português (Portugal)'],
+  'pt-BR': ['PT-BR', 'Português (Brasil)'],
   pl: ['PL', 'Polski'],
   tr: ['TR', 'Türkçe'],
   ar: ['AR', 'العربية'],
@@ -45,6 +46,8 @@ export const LANGUAGE_LABELS: Record<Locale, [string, string]> = {
 const BROWSER_LANGUAGE_ALIASES: Record<string, Locale> = { no: 'nb', nn: 'nb' };
 
 export function localeFromBrowserLanguage(tag: string | undefined): Locale | null {
+  const exact = supportedLanguages.find(l => l.toLowerCase() === tag?.toLowerCase());
+  if (exact) return exact;
   const base = tag?.split('-')[0]?.toLowerCase();
   if (!base) return null;
   const lng = BROWSER_LANGUAGE_ALIASES[base] ?? base;
@@ -64,7 +67,7 @@ void i18n
     lng: 'en',
     fallbackLng: 'en',
     supportedLngs: supportedLanguages,
-    load: 'languageOnly',
+    load: 'currentOnly',
     ns: ['common', 'task', 'report', 'menu'],
     defaultNS: 'common',
     interpolation: { escapeValue: false },

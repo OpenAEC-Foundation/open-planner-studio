@@ -8,7 +8,6 @@
     "from": "Från",
     "to": "Till",
     "days": "Dagar",
-    "unitsPerDay": "Tilldelningsenheter/dag",
     "hoursPerDayCol": "Timmar/dag",
     "actual": "Verkligt (h)",
     "hoursTotal": "Timmar",
@@ -62,7 +61,6 @@
       "assignmentId": "Tilldelnings-ID",
       "assignmentResourceId": "Resurs-ID för tilldelning",
       "assignmentTaskId": "Uppgifts-ID för tilldelning",
-      "assignmentUnits": "Tilldelningsenheter per dag",
       "calendar": "Kalender",
       "childIds": "Underordnade uppgifts-ID",
       "color": "Färg",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Slut på arbetsfönster",
       "workWindowStart": "Start på arbetsfönster",
       "workRule": "Uppgiftstyp",
-      "assignmentPlannedUnits": "Planerade tilldelningsenheter per dag",
+      "assignmentPlannedUnits": "Planerade tilldelningsenheter",
       "assignmentPlannedWork": "Planerat arbete (timmar)",
       "assignmentActualWork": "Verkligt arbete (timmar)",
       "assignmentRemainingWork": "Återstående arbete (timmar)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Den valda kalendern finns inte.",
       "calendarHours": "Kalendern för den här uppgiften har inga arbetstimmar per dag.",
       "durationConversionNotExact": "Den här varaktigheten kan inte räknas om till den andra enheten i den här kalendern.",
+      "durationConversionNeedsCalculation": "Beräkna tidsplanen först (F5): omvandlingen beror på var uppgiften ligger.",
       "fixedWorkIsHours": "En uppgift med fast arbete mäts alltid i timmar.",
       "milestoneRequired": "Det här fältet gäller bara för milstolpar.",
       "milestoneUnavailable": "En sammanfattningsuppgift med underuppgifter kan inte bli en milstolpe.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Ange först en restriktionstyp innan du anger ett restriktionsdatum.",
       "constraintHardUnavailable": "En hård restriktion kräver en restriktionstyp med ett datum.",
       "hammockUnavailable": "Den här uppgiften kan inte bli en hängmattauppgift.",
+      "manualSchedulingSummary": "En sammanfattningsuppgift följer sina underuppgifter och kan inte vara manuellt schemalagd. Ställ in uppgifterna under den på manuellt schemalagda.",
+      "manualSchedulingHammock": "En hängmatta följer sina samband och kan inte vara manuellt schemalagd.",
       "activityCode": "Välj ett värde från den här uppgiftskoden.",
       "activityCodeAmbiguous": "Det här värdet för uppgiftskoden förekommer mer än en gång. Välj det i listan.",
       "activityCodeTypeNotFound": "Den här uppgiftskoden finns inte längre.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Den här resursen är redan tilldelad till uppgiften.",
       "assignmentDuplicateId": "Den här tilldelningen förekommer mer än en gång.",
       "assignmentIdentity": "Den här tilldelningen hör till en annan resurs.",
-      "assignmentUnits": "Ange tilldelningsenheter per dag som ett tal större än 0.",
+      "assignmentUnits": "Ange tilldelningsenheterna som ett tal större än 0.",
       "assignmentWork": "Ange återstående arbete i timmar som ett tal större än 0 (namn: timmar; …).",
       "assignmentCurve": "Välj en känd belastningskurva.",
       "assignmentCostResource": "En kostnadsresurs har bara ett belopp: ingen tilldelningsenhet, kurva eller arbete.",
@@ -269,6 +270,12 @@
       "pin": "Fäst",
       "unpin": "Lossa",
       "autoFit": "Anpassa automatiskt",
+      "sortColumn": "Sortera efter {{column}} (Skift+klick lägger till en nivå)",
+      "sortAscending": "Sortera stigande",
+      "sortDescending": "Sortera fallande",
+      "clearSort": "Rensa sortering på den här kolumnen",
+      "sortRankAscending": "Sorteringsnivå {{level}}, stigande",
+      "sortRankDescending": "Sorteringsnivå {{level}}, fallande",
       "search": "Sök",
       "searchResults": "Sökresultat",
       "noResults": "Inga resultat"
@@ -341,6 +348,7 @@
     "hours": "Timmar",
     "invalid": "Ange ett antal dagar eller timmar, till exempel 2,5d eller 12h.",
     "conversionNotExact": "{{value}} kan inte räknas om till den andra enheten i den här kalendern. Enheten har inte ändrats.",
+    "calculateFirst": "Beräkna tidsplanen först (F5): omvandlingen beror på var uppgiften ligger.",
     "unitInfo": "Den valda enheten hör till den här uppgiften. Dagar räknar arbetsdagar; timmar räknar arbetstider i kalendern. En annan kalender ändrar varken enheten eller den angivna varaktigheten. Slutdatumet kan däremot ändras."
   },
   "dialog": {
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planerat ankardatum. Den beräknade starten följer av tidsplanslogiken.",
     "duration": "Varaktighet (dagar)",
     "constraint": "Restriktion",
+    "summaryConstraintWarning": "Restriktioner och måldatum på en sammanfattningsuppgift tas inte med i beräkningen. Kontrollera fasdatumen och tidsplanen manuellt.",
     "constraintDate": "Restriktionsdatum",
     "hardPin": "Obligatorisk (pinlogik)",
     "hardPinTip": "Endast vid MSO/MFO. Fäster datumet hårt och åsidosätter sambandslogiken (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primär och sekundär får inte begränsa samma sida."
     },
     "hammock": "Hängmatta (härledd varaktighet)",
+    "manuallyScheduled": "Manuellt schemalagd",
+    "manuallyScheduledHint": "Start och slut står kvar: samband, restriktioner och kalendern flyttar inte den här uppgiften. Efterföljande uppgifter följer ändå dess datum.",
     "hammockDerivedHint": "Härledd varaktighet: spannet mellan startdrivande och slutdrivande samband (skrivskyddat).",
     "startDriver": "Startdrivande samband",
     "finishDriver": "Slutdrivande samband",
@@ -499,7 +510,6 @@
       "resource": "Resurs",
       "add": "Tilldela resurs",
       "remove": "Ta bort",
-      "unitsPerDay": "Enh./dag",
       "units": "Tilldelningsenhet",
       "curve": "Kurva",
       "amount": "Belopp",
@@ -551,6 +561,13 @@
       "leveling": "utjämning",
       "unitDays": "arbetsdagar",
       "unitHours": "timmar"
+    },
+    "elementLinks": {
+      "linked_one": "Kopplad till {{count}} byggelement",
+      "linked_other": "Kopplad till {{count}} byggelement",
+      "notFound_one": "{{count}} av dem hittades inte i den här filen",
+      "notFound_other": "{{count}} av dem hittades inte i den här filen",
+      "unchecked": "Kopplingarna är inte kontrollerade."
     }
   },
   "relations": {
@@ -675,6 +692,7 @@
     "sourceMissing": "källan inte inläst — importera igen för att uppdatera",
     "pickTaskFirst": "Välj först en uppgift för att lägga till ett externt samband.",
     "refreshedToast": "Ankare uppdaterade: {{refreshed}}, inaktuella: {{missing}}",
+    "lastRibbonRefresh": "Senaste uppdatering via menyfliksområdet",
     "noSourcesToast": "Inga källor att uppdatera (sökväg till fil saknas).",
     "notAvailableWeb": "Källfiler kan bara läsas i desktopappen; använd den manuella reserven.",
     "source": "Källa",
@@ -756,5 +774,16 @@
     "successor": "Efterföljande där",
     "predecessor": "Föregående där",
     "anchor": "räknar med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Verklig start, angiven som framdrift",
+    "actualFinish": "Verkligt slut, angivet som framdrift",
+    "constraint": "Restriktion på det här datumet: {{type}}, {{date}}",
+    "legend": "A = verkligt datum · * = restriktion"
+  },
+  "barDates": {
+    "range": "{{start}} till {{finish}}",
+    "from": "från {{start}}",
+    "until": "till {{finish}}"
   }
 }

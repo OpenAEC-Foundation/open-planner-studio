@@ -1,9 +1,10 @@
 import type { Task } from '@/types/task';
 import type { Resource, ResourceAssignment } from '@/types/resource';
 import { taskMilestoneTransition, type MilestoneRefusal } from '@/engine/taskMilestoneTransition';
+import { applyManualScheduling, isManuallyScheduled, type ManualSchedulingRefusal } from '@/utils/manualScheduling';
 import { relocateAssignment, removeAssignment } from './assignmentMutations';
 import type { NotifyInput, PhaseAssignmentQuestion, PhaseAssignmentQuestionItem } from './slices/types';
-import { STRUCTURE_HELP_ARTICLE_ID } from '@/state/helpArticles';
+import { MANUAL_SCHEDULING_HELP_ARTICLE_ID, STRUCTURE_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { refusalNotice, refusedNamesLine, refusedSetKey } from './refusalNotice';
 
 const MAX_NAME = 40;
@@ -27,6 +28,7 @@ export type PhaseAssignmentMode = 'ask' | PhaseAssignmentChoice;
 export interface PhaseTransition {
   phaseId: string;
   clearMilestone: boolean;
+  clearManual: boolean;
   assignmentIds: string[];
   disposition: PhaseAssignmentChoice;
   targetTaskId: string | null;
@@ -101,7 +103,7 @@ export function planPhaseTransitions(
     const phase = s.tasks.find(t => t.id === gain.phaseId);
     if (!phase) continue;
     const assignments = s.assignments.filter(a => a.taskId === phase.id);
-    if (!phase.isMilestone && assignments.length === 0) continue;
+    if (!phase.isMilestone && !isManuallyScheduled(phase) && assignments.length === 0) continue;
     let targetTaskId: string | null = null;
     if (assignments.length > 0 && choice === 'move') {
       targetTaskId = firstAssignableChild(gain, shape);
@@ -118,6 +120,7 @@ export function planPhaseTransitions(
     transitions.push({
       phaseId: phase.id,
       clearMilestone: phase.isMilestone,
+      clearManual: isManuallyScheduled(phase),
       assignmentIds: assignments.map(a => a.id),
       disposition: choice,
       targetTaskId,
@@ -170,6 +173,7 @@ export function applyPhaseTransitions(
     const phase = s.tasks.find(t => t.id === transition.phaseId);
     if (!phase) continue;
     if (transition.clearMilestone) Object.assign(phase, taskMilestoneTransition(phase, false));
+    if (transition.clearManual) applyManualScheduling(phase, false);
     if (transition.disposition === 'remove') {
       for (const id of transition.assignmentIds) {
         const assignment = s.assignments.find(a => a.id === id);
@@ -192,6 +196,7 @@ export interface PhaseTransitionReport {
   phaseId: string;
   phaseName: string;
   milestoneCleared: boolean;
+  manualSchedulingCleared?: true;
   assignmentsMovedTo?: { taskId: string; taskName: string; resourceIds: string[]; resourceNames: string[] };
 }
 
@@ -205,6 +210,7 @@ export function describePhaseTransitions(
       phaseId: transition.phaseId,
       phaseName: taskName(s, transition.phaseId),
       milestoneCleared: transition.clearMilestone,
+      ...(transition.clearManual ? { manualSchedulingCleared: true as const } : {}),
       ...(transition.targetTaskId && moved.length > 0 ? {
         assignmentsMovedTo: {
           taskId: transition.targetTaskId,
@@ -278,6 +284,19 @@ export function phaseTransitionNotices(
       helpArticleId: STRUCTURE_HELP_ARTICLE_ID,
     });
   }
+  const manual = transitions.filter(t => t.clearManual);
+  if (manual.length > 0) {
+    notices.push({
+      severity: 'info',
+      messageKey: manual.length === 1
+        ? 'notifications.manualSchedulingClearedOnPhase'
+        : 'notifications.manualSchedulingClearedOnPhaseMany',
+      params: manual.length === 1
+        ? { phase: shortName(taskName(s, manual[0].phaseId)) }
+        : { count: manual.length },
+      helpArticleId: MANUAL_SCHEDULING_HELP_ARTICLE_ID,
+    });
+  }
   return notices;
 }
 
@@ -319,6 +338,25 @@ export function milestoneRefusalNotices(
       params: group.length === 1 ? { task: shortName(group[0].name) } : { count: group.length },
       ...(group.length > 1 ? { detailLines: refusedNamesLine(group.map(r => shortName(r.name)), 'untouched') } : {}),
       dedupeKey: refusedSetKey(`milestone-refused-${reason}`, group.map(r => r.id)),
+    }));
+  }
+  return notices;
+}
+
+export function manualSchedulingRefusalNotices(
+  refused: readonly { id: string; name: string; refusal: ManualSchedulingRefusal }[],
+): NotifyInput[] {
+  const notices: NotifyInput[] = [];
+  for (const reason of ['summary', 'hammock'] as const) {
+    const group = refused.filter(r => r.refusal === reason);
+    if (group.length === 0) continue;
+    notices.push(refusalNotice({
+      messageKey: group.length === 1
+        ? (reason === 'summary' ? 'notifications.manualSchedulingRefusedSummary' : 'notifications.manualSchedulingRefusedHammock')
+        : (reason === 'summary' ? 'notifications.manualSchedulingRefusedSummaryMany' : 'notifications.manualSchedulingRefusedHammockMany'),
+      params: group.length === 1 ? { task: shortName(group[0].name) } : { count: group.length },
+      ...(group.length > 1 ? { detailLines: refusedNamesLine(group.map(r => shortName(r.name)), 'untouched') } : {}),
+      dedupeKey: refusedSetKey(`manual-scheduling-refused-${reason}`, group.map(r => r.id)),
     }));
   }
   return notices;

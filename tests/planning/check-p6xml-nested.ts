@@ -135,6 +135,14 @@ eq('10m C: geen baselines', docs[1].baselines, undefined);
 eq('10n readP6XML = het eerste document (B), mét baselines', [r.project.name, (r.baselines ?? []).length], ['Project B & bouw', 2]);
 const act = (id: number) => `<Activity><ObjectId>${id}</ObjectId><Id>A${id}</Id><Name>A${id}</Name><PlannedDuration>8</PlannedDuration>
   <PlannedStartDate>2026-03-02T08:00:00</PlannedStartDate><PlannedFinishDate>2026-03-02T17:00:00</PlannedFinishDate></Activity>`;
+for (const [type, expected] of [['toString', 'FINISH_START'], ['constructor', 'FINISH_START'], ['PR_SS', 'START_START']]) {
+  const withRelation = readP6XML(`<?xml version="1.0"?><APIBusinessObjects>
+    <Project><ObjectId>1</ObjectId><Id>P1</Id><Name>Relaties</Name>${act(11)}${act(12)}
+      <Relationship><ObjectId>77</ObjectId><PredecessorActivityObjectId>11</PredecessorActivityObjectId>
+        <SuccessorActivityObjectId>12</SuccessorActivityObjectId><Type>${type}</Type><Lag>0</Lag></Relationship>
+    </Project></APIBusinessObjects>`);
+  eq(`#1482 P6-relatietype ${type}`, withRelation.sequences.map(seq => typeof seq.type === 'string' ? seq.type : typeof seq.type), [expected]);
+}
 const twoProjects = readP6XMLDocuments(`<?xml version="1.0"?><APIBusinessObjects>
   <Project><ObjectId>1</ObjectId><Name>Klein</Name>${act(11)}</Project>
   <Project><ObjectId>2</ObjectId><Name>Groot</Name>${act(21)}${act(22)}${act(23)}</Project></APIBusinessObjects>`);

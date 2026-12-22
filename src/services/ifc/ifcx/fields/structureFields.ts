@@ -2,14 +2,9 @@ import type { ActivityCodeType, CustomFieldDef, CustomFieldType, CustomFieldValu
 import type { CustomTaskType, Task } from '@/types/task';
 import { arrayOf, BOOLEAN, objectOf, REAL, TEXT, type IfcxField, type IfcxMember, type IfcxValue } from '../fieldTable';
 import { copyAs, enumOfTable, optional, passthroughField, required } from './passthroughFields';
-import type { DocumentReadTarget, DocumentWriteSource } from './documentFields';
-import type { TaskReadTarget, TaskWriteSource } from './taskFields';
-
-export interface PlanningStructure {
-  activityCodeTypes: ActivityCodeType[];
-  customFieldDefs: CustomFieldDef[];
-  customTaskTypes: CustomTaskType[];
-}
+import type { DocumentReadTarget, DocumentWriteSource, PlanningStructure } from './documentTargets';
+import type { TaskReadTarget, TaskWriteSource } from './taskTargets';
+export type { PlanningStructure } from './documentTargets';
 
 type DocumentField = IfcxField<DocumentWriteSource, DocumentReadTarget>;
 type TaskField = IfcxField<TaskWriteSource, TaskReadTarget>;
@@ -37,7 +32,7 @@ const TASK_TYPES = arrayOf(objectOf({
 function structureList<K extends keyof PlanningStructure>(key: K, value: IfcxValue): DocumentField {
   return {
     key, value, optional: true,
-    write: source => (source.structure[key].length > 0 ? copyAs(value, source.structure[key]) : undefined),
+    write: source => (source.structure[key].length > 0 ? copyAs(value, source.structure[key], key) : undefined),
     read: (stored, target) => { target.structure[key] = (stored === undefined ? [] : copyAs(value, stored)) as PlanningStructure[K]; },
   };
 }

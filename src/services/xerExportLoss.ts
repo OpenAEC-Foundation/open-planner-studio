@@ -1,3 +1,4 @@
+import { mspdiTextColumns } from './msproject/mspdiTextFields';
 import type { ExportFormat } from './formatRegistry';
 import type { XerImportMetadata } from './importTypes';
 import type { XerSourceArchive } from './xerSourceArchive';
@@ -12,6 +13,8 @@ import type { Sequence } from '@/types/sequence';
 import type { ResourceAssignment } from '@/types/resource';
 import type { ActivityCodeType, CustomFieldDef } from '@/types/structure';
 import type { Baseline } from '@/types/baseline';
+import type { WorkCalendar } from '@/types/calendar';
+import { mspdiReopensAsManual, type MspdiManualExportTask } from './msproject/mspdiManual';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 
 type XerLossyExportFormat = Exclude<ExportFormat, 'ifc'>;
@@ -42,9 +45,11 @@ export interface XerExportLossInput {
   readonly sourceArchive: XerSourceArchive | null;
   readonly importMetadata: XerImportMetadata | null;
   readonly project: Pick<Project, 'progressMode' | 'schedulingOptions' | 'schedulingProfile'>;
-  readonly tasks: readonly Pick<Task, 'activityCodes' | 'customFields' | 'notes' | 'externalLinks' | 'constraint' | 'constraint2' | 'manuallyScheduled' | 'isHammock' | 'isSummary' | 'childIds' | 'p6ExpectedFinish' | 'time'>[];
+  readonly tasks: readonly (Pick<Task, 'activityCodes' | 'customFields' | 'notes' | 'externalLinks' | 'constraint' | 'constraint2' | 'manuallyScheduled' | 'isHammock' | 'isSummary' | 'childIds' | 'p6ExpectedFinish' | 'time'> & MspdiManualExportTask)[];
   readonly sequences: readonly Pick<Sequence, 'lagPercent' | 'lagUnit'>[];
-  readonly assignments: readonly Pick<ResourceAssignment, 'curve' | 'unitsPerDay'>[];
+  readonly assignments: readonly Pick<ResourceAssignment, 'curve' | 'unitsPerDay' | 'taskId' | 'actualWorkMinutes'>[];
+  readonly calendar: WorkCalendar;
+  readonly resourceCalendars: WorkCalendar[];
   readonly activityCodeTypes: readonly ActivityCodeType[];
   readonly customFieldDefs: readonly CustomFieldDef[];
   readonly baselines: readonly Baseline[];
@@ -60,6 +65,7 @@ interface ExportCapabilities {
   readonly schedulingOptions: 'none' | 'critical-slack-limit' | 'p6';
   readonly notes: boolean;
   readonly hammocks: boolean;
+  readonly unstartedManualTasks: boolean;
   readonly reopenProfile: BuiltInProfileId;
 }
 
@@ -76,6 +82,7 @@ const EXPORT_CAPABILITIES: Readonly<Record<Exclude<ExportFormat, 'ifc' | Progres
     schedulingOptions: 'none',
     notes: false,
     hammocks: false,
+    unstartedManualTasks: false,
     reopenProfile: 'ops',
   },
   mspdi: {
@@ -87,6 +94,7 @@ const EXPORT_CAPABILITIES: Readonly<Record<Exclude<ExportFormat, 'ifc' | Progres
     schedulingOptions: 'critical-slack-limit',
     notes: false,
     hammocks: false,
+    unstartedManualTasks: true,
     reopenProfile: 'ops',
   },
   p6: {
@@ -98,6 +106,7 @@ const EXPORT_CAPABILITIES: Readonly<Record<Exclude<ExportFormat, 'ifc' | Progres
     schedulingOptions: 'p6',
     notes: false,
     hammocks: true,
+    unstartedManualTasks: false,
     reopenProfile: 'p6',
   },
   xer: {
@@ -109,16 +118,10 @@ const EXPORT_CAPABILITIES: Readonly<Record<Exclude<ExportFormat, 'ifc' | Progres
     schedulingOptions: 'none',
     notes: true,
     hammocks: true,
+    unstartedManualTasks: false,
     reopenProfile: 'p6',
   },
 };
-
-export function xerExportTargetVerdict(
-  format: ExportFormat,
-): 'lossless' | 'supported-lossy' {
-  if (format === 'ifc') return 'lossless';
-  return 'supported-lossy';
-}
 
 const hasObjectValues = (value: object | undefined): boolean =>
   value !== undefined && Object.values(value).some(item => item !== undefined && item !== '');
@@ -253,8 +256,11 @@ function categoriesFor(
   }
   if (hasTypedDiagnostics(input.sourceArchive, input.importMetadata)) categories.push('typed-diagnostics');
   if (hasBaselineLoss(capabilities, input)) categories.push('baselines');
-  if (input.customFieldDefs.length > 0
-    || input.tasks.some(task => hasObjectValues(task.customFields))) categories.push('udfs');
+  const exportedText = new Set((format === 'csv' ? input.customFieldDefs.filter(def => def.type === 'text')
+    : format === 'mspdi' ? mspdiTextColumns(input.customFieldDefs).map(column => column.def) : []).map(def => def.id));
+  if (input.customFieldDefs.some(def => !exportedText.has(def.id))
+    || input.tasks.some(task => task.customFields && Object.entries(task.customFields)
+      .some(([id, value]) => value !== undefined && value !== '' && !exportedText.has(id)))) categories.push('udfs');
   if (input.activityCodeTypes.length > 0
     || input.tasks.some(task => hasObjectValues(task.activityCodes))) categories.push('activity-codes');
   if (!capabilities.notes && input.tasks.some(task => (task.notes?.length ?? 0) > 0)) categories.push('notes');
@@ -271,7 +277,9 @@ function categoriesFor(
     categories.push('p6-relation-lag-degradation');
   }
   if (input.tasks.some(task => hasConstraintLoss(capabilities, task))) categories.push('constraints');
-  if (input.tasks.some(task => task.manuallyScheduled)) categories.push('manual-scheduling');
+  if (input.tasks.some(task => task.manuallyScheduled && !(capabilities.unstartedManualTasks
+    && mspdiReopensAsManual(task, input.assignments, input.calendar, input.resourceCalendars,
+      effectiveSchedulingOptions(input.project))))) categories.push('manual-scheduling');
   if (!capabilities.hammocks && input.tasks.some(task => task.isHammock)) categories.push('hammock-tasks');
   return categories;
 }

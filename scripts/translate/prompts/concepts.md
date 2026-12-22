@@ -5,7 +5,7 @@ from the user interface and the user guides of Open Planner Studio, a constructi
 (CPM, Gantt, resources, baselines, progress; comparable to MS Project and Primavera P6).
 
 ## Rules
-- Read only the package. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only the package. Do not open, search or list any other file.
 - Write only `{{PACKAGE_DIR}}/{{ID}}.out.json`.
 - Output: a JSON array of concepts. Each concept:
   `{ "id": "total-float", "kind": "term", "nl": "totale speling", "en": ["total float", "total slack"],

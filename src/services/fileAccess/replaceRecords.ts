@@ -1,37 +1,13 @@
-/**
- * #804, knownbug 1131 stap 5: het herstelrecord van een vervanging van het eigen bestand op de desktop (ontwerp §4.10
- * stap 0, "Restbestanden na een crash"). Eén bestand per operatie in de appDataDir, `recovery[.<slug>].replace.<id>.json`,
- * los van het herstelmanifest: dat blijft versie 5, dus een oudere app leest haar herstelset zoals altijd en laat dit
- * bestand staan (het past niet in haar naamvormen, `isOwnFile` in `recoveryPaths.ts`). Ook de snapshotopruiming van deze
- * app (sessierotatie, wissen na de herstelkeuze, schoon afsluiten) raakt het niet: die werkt alleen op die naamvormen.
- *
- * Het record ontstaat vóór stap 1 en verdwijnt pas als er geen hulpbestand van de operatie meer staat. Bij de start en
- * vóór een lokaal pad gelezen wordt, handelt `settlePendingReplaces` de records af (`settleReplaceRemnants`: eigendom
- * alleen op inhoud). Zonder record voor een pad raakt dat de projectmap niet aan: alleen de appDataDir wordt gelezen.
- */
 import { ownRecoveryNames, recoveryTmpSuffix } from '@/services/recovery/recoveryPaths';
 import { replaceCopyLabel } from '@/i18n/replaceCopyName';
 import { precomputeSha256 } from '@/services/xerSourceArchive';
 import { isTauri } from '@/utils/platform';
 import { writeTextFileAtomic } from './atomicWrite';
 import {
-  settleReplaceRemnants, tauriReplaceRemnantsFs, type RemnantEvent, type ReplaceRemnantsFs,
+  settleReplaceRemnants, tauriReplaceRemnantsFs, type ReplaceRemnantsFs,
 } from './ownFileReplace';
-
-/** Wat herstel van één vervanging moet weten: het doel, het id van de hulpnamen en de twee versies. */
-export interface ReplaceRecord {
-  /** Het id van `save-<id>.ops-save.tmp` en `save-<id>.ops-vorige-<id>`. */
-  id: string;
-  /** Het doel: het eigen bestand van het document. */
-  path: string;
-  /** De versie die de app in stap 2 op het doel controleerde (de bron in het geheugen). */
-  vorigeSha256: string;
-  /** De versie die op het doel zou komen (de voorbereide uitvoer). */
-  pendingSha256: string;
-  /** Geschreven door een versie van vóór fixronde 3 van #1071 (record versie 1): de vorige versie heet daar
-   *  `<naam>.ops-vorige-<id>` (`recordPreviousPath`). Alleen het herstel leest deze vorm; een nieuw record heeft haar niet. */
-  legacyPreviousName?: true;
-}
+import type { RemnantEvent, ReplaceRecord } from './fileAccessTypes';
+export type { ReplaceRecord } from './fileAccessTypes';
 
 export interface ReplaceRecordStore {
   write(record: ReplaceRecord): Promise<void>;

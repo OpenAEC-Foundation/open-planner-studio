@@ -96,9 +96,7 @@ function importFixture(): ImportResult {
 
 function solveWith(overrides?: Partial<SchedulingOptions>, remainingLag = false) {
   const imported = structuredClone(importFixture());
-  if (overrides) {
-    imported.project.schedulingOptions = { ...imported.project.schedulingOptions, ...overrides };
-  }
+  imported.project.schedulingOptions = { ...imported.project.schedulingOptions, keepPlannedStartForAsap: true, ...overrides };
   setConvention(imported, 'p6CompletedRemainingLag', remainingLag);
   for (const seq of imported.sequences) {
     if (seq.predecessorId === 'SSP' || seq.predecessorId === 'FSP') {
@@ -301,7 +299,7 @@ function solveWith(overrides?: Partial<SchedulingOptions>, remainingLag = false)
       });
       const calendar = scalar(imported.calendar);
       const calendars = (imported.resourceCalendars ?? []).map(scalar);
-      const label = `knownbug 186 B3=${useWindow} bruikbare werkuren=${usable}`;
+      const label = `B3=${useWindow} bruikbare werkuren=${usable}`;
       eq(label + ': geen eigen werkblokken', new CalendarEngine(calendar).hasOwnWorkBlocks, false);
       eq(label + ': effectieve urenroute', new CalendarEngine(calendar).isHourMode, usable);
       const result = solveProject({
@@ -321,7 +319,7 @@ function solveWith(overrides?: Partial<SchedulingOptions>, remainingLag = false)
           code === 'hourTaskWithoutWorkHours' || code === 'taskWithoutWorkHours' || code === 'noWorkingHours', true);
         eq(label + ': geen datums berekend', result.tasks.size, 0);
       }
-      console.log('KNOWNBUG186', JSON.stringify({ useWindow, usable, taskCount: result.tasks.size, code }));
+      console.log('GEVAL186', JSON.stringify({ useWindow, usable, taskCount: result.tasks.size, code }));
     }
   }
 }

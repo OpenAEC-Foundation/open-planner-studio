@@ -1,11 +1,6 @@
 {
   "title": "Raportti",
   "summary": "Yhteenveto",
-  "tasks": "Tehtävät:",
-  "leafTasks": "Lehtitehtävät:",
-  "critical": "Kriittiset:",
-  "relations": "Riippuvuudet:",
-  "settings": "Asetukset",
   "paper": "Paperi:",
   "orientation": "Suuntaus:",
   "landscape": "Vaaka",
@@ -15,23 +10,13 @@
   "showDependencies": "Riippuvuudet",
   "showWeekends": "Viikonloput",
   "showLegend": "Selite",
-  "showTaskNames": "Tehtävien nimet palkeissa",
-  "showCompletion": "Näytä valmiusaste",
-  "truncateTaskNames": "Katkaise tehtävien nimet",
   "taskNameColumnWidthHint": "Nimisarake mukautuu pisimpään tehtävän nimeen",
   "showBaselineOverlay": "Näytä perustason suunnitelman peitto",
-  "autoFit": "Automaattinen sovitus",
-  "zoom": "Zoomaus:",
   "repeatHeader": "Toista ylätunniste joka sivulla",
   "repeatFooter": "Toista alatunniste joka sivulla",
   "reportFontFamilyLabel": "Fontti:",
   "timelineColumns_one": "{{count}} sivu",
   "timelineColumns_other": "{{count}} sivua",
-  "company": "Yritys:",
-  "companyPlaceholder": "Yrityksen nimi",
-  "author": "Tekijä:",
-  "print": "Tulosta...",
-  "exportPDF": "Vie PDF",
   "fileSuffix": {
     "gantt": "aikataulu",
     "resourceGantt": "resurssikaavio",
@@ -62,11 +47,12 @@
     "completion": "Valmis",
     "relationStyle": "Ohjaava riippuvuus / ei-ohjaava",
     "categoriesMore_one": "… ja {{count}} luokka lisää",
-    "categoriesMore_other": "… ja {{count}} luokkaa lisää"
+    "categoriesMore_other": "… ja {{count}} luokkaa lisää",
+    "wbsLevel": "WBS-taso {{level}}",
+    "criticalOutline": "Kriittinen polku (reunaviiva)"
   },
   "tableHeaders": {
     "wbs": "WBS",
-    "unitsPerDay": "Kuormitusaste/pv",
     "curve": "Käyrä",
     "taskName": "Tehtävän nimi",
     "start": "Alku",
@@ -91,6 +77,7 @@
   },
   "variance": {
     "title": "Eroraportti",
+    "withBaseline": "Eroraportti — {{name}}",
     "baselineStart": "Perustason alku",
     "baselineFinish": "Perustason loppu",
     "currentStart": "Nykyinen alku",
@@ -104,7 +91,8 @@
     "status_new": "Uusi",
     "status_dropped": "Poistunut",
     "noBaseline": "Ei aktiivista perustasoa — tallenna perustaso tai aseta yksi aktiiviseksi.",
-    "projectEndDelta": "Projektin päättymispäivä: {{delta}} työpäivää",
+    "projectEndDelta_one": "Projektin päättymispäivä: {{delta}} työpäivä",
+    "projectEndDelta_other": "Projektin päättymispäivä: {{delta}} työpäivää",
     "total": "Tehtävät",
     "lateCount": "Myöhässä",
     "earlyCount": "Etuajassa"
@@ -140,15 +128,14 @@
   "statusLine_statusDate": "Raportointipäivän viiva",
   "statusLine_progress": "Edistymisviiva",
   "statusLineHint": "Aseta ensin raportointipäivä",
-  "followView": "Seuraa näkymää (suodatin, ryhmittely, järjestys)",
   "statusDateLabel": "Raportointipäivä",
   "progressDateLabel": "Edistymispäivä",
   "resourceGantt": {
     "pageBreakPerResource": "Jokainen resurssi omalle sivulle",
     "includeUnassigned": "Sisällytä tehtävät ilman resurssia",
     "groupByType": "Ryhmittele resurssityypin mukaan",
-    "showAssignmentColumns": "Näytä kuormitusaste/pv ja käyrä",
-    "columnsDropped": "Sarakkeet Kuormitusaste/pv ja Käyrä on jätetty pois: taulukko jätti aikajanalle liian vähän tilaa. Suurempi paperi tai vaakasuunta, pienempi fonttikoko tai kapeampi taulukko antaa lisää tilaa.",
+    "showAssignmentColumns": "Näytä sarakkeet {{units}} ja {{curve}}",
+    "columnsDropped": "Sarakkeet {{units}} ja {{curve}} on jätetty pois: taulukko jätti aikajanalle liian vähän tilaa. Suurempi paperi tai vaakasuunta, pienempi fonttikoko tai kapeampi taulukko antaa lisää tilaa.",
     "emptyPeriod": "Omalla aikajaksolla ei ole tehtäviä — valitse muut päivämäärät tai poista Oma aikajakso käytöstä.",
     "outsidePeriod": "Aikajakson ulkopuolella:",
     "empty": "Ei resurssikohdistuksia — kohdista ensin resursseja tehtäviin.",
@@ -196,7 +183,16 @@
       "includeCompleted": "Sisällytä valmiit tehtävät",
       "wbsLevel": "Taso:",
       "wbsLevelAll": "Koko WBS",
-      "includeActivities": "Näytä tehtävät"
+      "includeActivities": "Näytä tehtävät",
+      "taskSource": "Tehtävät:",
+      "taskSourceAll": "Kaikki tehtävät",
+      "taskSourceView": "Näkymän mukaan",
+      "taskSourceViewText": "Nykyisen Gantt-kaavion suodattimella.",
+      "taskSourceLayout": "Asettelu: {{name}}",
+      "taskSourceLayoutUnresolved": "Asettelu (ei vielä luettu)",
+      "weighting": "Painotus:",
+      "weighting_workDays": "Työpäivät",
+      "weighting_cost": "Kustannukset"
     },
     "periodPresets": {
       "nextWeek": "Seuraava viikko",
@@ -371,7 +367,6 @@
     "resourceAssignments": {
       "title": "Resurssikohdistukset",
       "resource": "Resurssi",
-      "units": "Kuormitusaste/pv",
       "resources": "Resurssit",
       "assignments": "Resurssikohdistukset",
       "unassigned": "Tehtävät ilman resurssia",
@@ -391,13 +386,20 @@
       "elements": "WBS-elementit",
       "activitiesLabel": "Tehtävät",
       "levelSubtitle": "Enintään taso {{level}}",
-      "empty": "Ei WBS-elementtejä."
+      "empty": "Ei WBS-elementtejä.",
+      "plannedCost": "Suunniteltu kustannus",
+      "incompleteCost": "* Normaalihinta tai summa puuttuu. Mukana ovat vain tunnetut kustannukset.",
+      "unavailableHours": "† Resurssikohdistusten tunteja ei voitu laskea. Mukana ovat vain tunnetut kustannukset."
     },
     "progressCurve": {
       "title": "Edistymiskäyrä",
+      "costSubtitle": "Kustannuspainotettu",
       "kpiComplete": "Valmis",
       "kpiPlanned_baseline": "suunniteltu {{value}}",
       "kpiPlanned_current": "suunniteltu {{value}} (nykyinen aikataulu)",
+      "kpiEarnedCost": "Ansaitut kustannukset (arvio)",
+      "kpiCostDetail": "suunniteltu {{planned}}",
+      "totalCost": "Kokonaiskustannukset",
       "kpiLate": "Myöhässä",
       "kpiLateCritical": "joista kriittisiä: {{value}}",
       "kpiNegativeFloat": "Negatiivinen pelivara",
@@ -411,15 +413,38 @@
       "noMilestone": "ei avointa välitavoitetta",
       "chartLabel": "S-käyrä kumulatiivisesta edistymisestä",
       "seriesPlanned": "Suunniteltu (perustaso)",
+      "seriesPlannedEstimate": "Suunniteltu (perustaso, arvio)",
       "seriesActual": "Todellinen",
+      "seriesActualEstimate": "Todellinen (arvio)",
       "seriesEarly": "Varhaiset päivät",
       "band": "Tavoitevyöhyke: varhaiset ja myöhäiset päivämäärät",
+      "bandCredits": "Tavoitekaista: kustannukset aikaisimmilla ja myöhäisillä päivämäärillä",
       "actualFootnote": "Todellinen käyrä on arvio: jokaisen tehtävän osalta lineaarisesti toteutuneesta alkamispäivästä nykyiseen valmiusasteeseen.",
+      "costActualFootnote": "Todellinen on arvio syötetystä prosenttia valmiina -arvosta: tehtävittäin se osa kustannuksista, joka vastaa kyseistä valmiusastetta, jaettuna ajalle niin kuin työ on kirjattu, toteutuneesta alkamispäivästä raportointipäivään tai toteutuneeseen valmistumispäivään.",
+      "costFootnote": "100 % = nykyiset kokonaiskustannukset ({{total}}).",
+      "costBaselineSavedFootnote": "Suunniteltu seuraa perustason tallennettua kustannusten jakautumista; myöhemmät muutokset aikataulussa eivät muuta tätä viivaa.",
+      "costBaselineEstimateFootnote": "Suunniteltu on arvio: tämä perustaso ei tallenna kustannusten jakautumista (vanhempi tai tuotu perustaso). Tehtävittäin nykyiset kustannukset jaetaan tasaisesti tallennetun alkamispäivän ja loppupäivän väliseen työaikaan. Tallenna perustaso uudelleen, jotta saat tarkan viivan.",
+      "creditBandFootnote": "Tässä projektissa on hyvityksiä. Tavoitekaista näyttää silloin kaksi kustannusskenaariota: kaikki tehtävät aikaisimmilla päivämäärillään ja kaikki tehtävät myöhäisillä päivämäärillään. Aikataulu ilman viivästystä voi jäädä tämän ulkopuolelle, esimerkiksi kun hyvitys tulee aikaisin ja työ myöhään. Todellinen kaistan alapuolella ei siis välttämättä tarkoita viivästystä.",
       "emptyChart": "Ei tehtäviä, joilla on kesto: käyrää ei voi piirtää.",
+      "noCostChart": "Tässä projektissa ei ole kustannuksia: kustannuskäyrää ei voi piirtää.",
+      "costNotPositiveChart": "Kustannukset laskevat yhteen nollaan tai alle: kustannuskäyrää ei voi piirtää.",
+      "costNearZeroChart": "Kustannukset laskevat yhteen lähes nollaan: liian lähellä nollaa kustannuskäyrän piirtämiseen.",
       "noBaselineNote": "Ei aktiivista perustasoa: suunniteltua käyrää ei ole. Suunniteltu tulee nykyisestä aikataulusta.",
       "noProgressNote": "Edistymistä ei ole vielä syötetty: todellinen käyrä on 0 %.",
+      "noCostNote": "Tässä projektissa ei ole kustannuksia. Anna resursseille normaalihinta tunnilta tai liitä kustannusresurssi summalla, tai valitse Painotus: Työpäivät.",
+      "costNotPositiveNote": "Tämän projektin kustannukset laskevat yhteen summaan {{total}}: negatiiviset normaalihinnat (hyvitykset) kumoavat positiiviset kustannukset kokonaan tai ylittävät ne. Silloin ei ole käyttökelpoista 100 %:a eikä siis kustannuskäyrää. Valitse Painotus: Työpäivät tai tarkista negatiiviset normaalihinnat.",
+      "costNearZeroNote": "Tämän projektin kustannukset laskevat yhteen summaan {{total}}: negatiiviset normaalihinnat (hyvitykset) kumoavat positiiviset kustannukset lähes kokonaan. Tuo summa on liian lähellä nollaa kustannuskäyrän piirtämiseen. Valitse Painotus: Työpäivät tai tarkista negatiiviset normaalihinnat.",
+      "noCostKpi": "ei kustannuksia",
+      "costNotPositiveKpi": "kustannukset ≤ 0",
+      "costNearZeroKpi": "kustannukset liian lähellä nollaa",
       "riskHeading": "Riskitehtävät: myöhässä tai negatiivinen pelivara",
       "riskEmpty": "Ei myöhässä olevia tehtäviä eikä negatiivista pelivaraa."
+    },
+    "taskSource": {
+      "noteView": "{{shown}} / {{total}} tehtävää, suodatettu näkymän mukaan.",
+      "noteLayout": "{{shown}} / {{total}} tehtävää, suodatettu asettelulla ‘{{name}}’.",
+      "held_loading": "Tämän raportin asettelua luetaan vielä. Raportti ja PDF seuraavat, kun suodatin on tiedossa.",
+      "held_unreadable": "Asetteluja ei voitu lukea, joten tämän raportin suodatin on tuntematon. Valitse ”Tehtävät”-kohdassa ”Kaikki tehtävät” tai muu lähde, tai avaa raportti myöhemmin uudelleen."
     }
   },
   "reportFontFamily": {
@@ -480,6 +505,7 @@
       "summaryLayout_other": "{{layout}} ({{count}} riviä)",
       "layoutHint": "Asettelu määrittää vain rivit\nAsettelun suodatin, ryhmittely ja lajittelu tulevat heti voimaan.\nMuut sarakkeet tai palkkivaihtoehdot asettelusta otetaan käyttöön painikkeella.\nGantt-kaavio ei muutu.",
       "layoutHintLabel": "Mitä asettelu muuttaa?",
+      "layoutMissingCategory": "Asettelusuodatin viittaa työlajeja, joita ei enää ole ({{ids}}). Muuta suodatinta kohdassa ”Hallitse asetteluja”.",
       "layoutMissingField_one": "Tämän asettelun suodatin käyttää kenttää, jota ei ole tässä projektissa. Yhdelläkään tehtävällä ei ole siinä arvoa, joten raportti voi näyttää liian vähän tai liian monta tehtävää. Muuta suodatinta kohdassa Hallitse asetteluja.",
       "layoutMissingField_other": "Tämän asettelun suodatin käyttää {{count}} kenttää, jotka eivät ole tässä projektissa. Yhdelläkään tehtävällä ei ole siinä arvoa, joten raportti voi näyttää liian vähän tai liian monta tehtävää. Muuta suodatinta kohdassa Hallitse asetteluja.",
       "layoutOwnColumns": "Tässä asettelussa on eri sarakkeet kuin raportissa.",
@@ -491,7 +517,11 @@
       "appliedBars": "{{layout}}: palkkivaihtoehdot otettu käyttöön.",
       "appliedBoth": "{{layout}}: sarakkeet ja palkkivaihtoehdot otettu käyttöön.",
       "resourceGroup": "Resurssin mukaan",
-      "typeLevelFromLayout": "Asettelu ryhmittelee jo resurssityypin mukaan."
+      "typeLevelFromLayout": "Asettelu ryhmittelee jo resurssityypin mukaan.",
+      "selected": "Valitut tehtävät",
+      "selectedText": "Vain valintasi. Ylätason vaiheet näkyvät vaaleanharmaina tehtävien yllä.",
+      "selectFirst": "Valitse ensin yksi tai useampi tehtävä aikataulusta.",
+      "summarySelected": "Valitut tehtävät ({{count}})"
     },
     "columns": {
       "summary_one": "{{count}} sarake",
@@ -534,7 +564,7 @@
       "onBars": "Palkkien päällä",
       "names": "Tehtävien nimet palkkien vieressä",
       "dates": "Päivämäärät palkkien vieressä",
-      "datesSub": "Alkupäivä palkin vasemmalla puolella, loppupäivä oikealla puolella",
+      "datesSub": "Yksi tunniste per palkki: nimi | alku – loppu, palkin sisällä jos mahtuu, muuten sen jälkeen",
       "completion": "Edistyminen palkissa",
       "completionSub": "Valmis osa näkyy palkissa tummana",
       "criticalSub": "Kriittiset riippuvuusviivat näkyvät punaisina, ja kriittinen polku on selitteessä. Palkkien värin valitset kohdassa Palkkien värit.",
@@ -602,14 +632,28 @@
       "gridPages_other": "{{count}} sivua: {{cols}} vierekkäin, {{rows}} allekkain"
     },
     "headerFooter": {
-      "company": "Yrityksen nimi ylätunnisteessa",
-      "companyHint": "Vain tälle raportille. Projektitiedot pysyvät samoina.",
+      "company": "Yritys",
       "author": "Tekijä (projektista)",
       "repeat": "Joka sivulla",
       "summaryEvery": "Ylätunniste ja alatunniste joka sivulla",
       "summaryHeaderOnly": "Ylätunniste joka sivulla, alatunniste kerran",
       "summaryFooterOnly": "Alatunniste joka sivulla, ylätunniste kerran",
-      "summaryOnce": "Ylätunniste ja alatunniste kerran"
+      "summaryOnce": "Ylätunniste ja alatunniste kerran",
+      "contact": "Yhteystiedot",
+      "logo": "Logo",
+      "logoPosition": "Logon sijainti",
+      "logoPositions": {
+        "left": "Vasemmalla",
+        "right": "Oikealla"
+      },
+      "logoSize": "Logon koko",
+      "logoSizes": {
+        "small": "Pieni",
+        "medium": "Keskikoko",
+        "large": "Suuri"
+      },
+      "houseStyleHint": "Yritys, logo ja yhteystiedot tulevat projektista.",
+      "editHouseStyle": "Muokkaa yritysilmettä"
     },
     "export": {
       "button": "Vie PDF",
@@ -651,6 +695,63 @@
       "outside_one": "{{count}} tehtävä on aikajakson ulkopuolella eikä ole raportissa.",
       "outside_other": "{{count}} tehtävää on aikajakson ulkopuolella eikä ole raportissa.",
       "own": "Oma aikajakso"
+    },
+    "zones": {
+      "header": "Ylätunniste",
+      "footer": "Alatunniste",
+      "center": "Keskiosa",
+      "showHeader": "Näytä ylätunniste",
+      "showFooter": "Näytä alatunnisteen kentät",
+      "empty": "Tyhjä",
+      "projectInfo": "Projektitiedot",
+      "projectName": "Projektin nimi",
+      "projectPrint": "Projekti ja tulostuspäivä",
+      "reportType": "Raporttityyppi",
+      "author": "Tekijä",
+      "period": "Projektin aikajakso",
+      "pageNumber": "Sivunumero",
+      "printed": "Tulostuspäivä",
+      "field": "Sisältö",
+      "move": "Siirrä kohteeseen",
+      "guide": "Napsauta ruutua täyttääksesi sen. Vedä ruutuja vaihtaaksesi niitä keskenään. Vedä jakoviivaa tai kirjoita prosenttiluku Leveys-kenttään.",
+      "missing": "Tämä kenttä on tyhjä tässä projektissa.",
+      "showLegend": "Näytä selite",
+      "auto": "Automaattinen",
+      "custom": "Itse valittu",
+      "legendHint": "Paperille tulee vain se, minkä aikataulu näyttää. Asetuksia voi valita myös muille projekteille etukäteen.",
+      "bars": "Palkkien värit",
+      "critical": "Kriittinen ja lähes kriittinen",
+      "relations": "Riippuvuusviivat",
+      "weekend": "Viikonloppu",
+      "holiday": "Vapaapäivä",
+      "status": "Tila- tai edistymisviiva",
+      "style": "Yritysilme",
+      "none": "Ylä- ja alatunniste pois käytöstä",
+      "pageHint": "Ilman omaa paikkaa sivunumero on alamarginaalissa.",
+      "above": "Ylätunniste {{position}}",
+      "below": "Alatunniste {{position}}",
+      "fieldPosition": "{{position}}, {{field}}",
+      "headerOnly": "Vain ylätunniste",
+      "footerOnly": "Vain alatunniste",
+      "widths": "Paikka ja leveys",
+      "divide": "Raja kohteiden {{left}} ja {{right}} välillä",
+      "perPage": "Jokaisella sivulla",
+      "appearsLater": "Kun tämä kohta näkyy aikataulussa, valinta koskee myös selitettä.",
+      "alignment": "Tasaus",
+      "projectField": "Projektikenttä",
+      "text": "Teksti",
+      "image": "Kuva",
+      "pickLogo": "Valitse logo",
+      "choose": "Valitse sisältö",
+      "type": "Kirjoita teksti",
+      "example": "Toteutukseen\nRevisio B · 12. toukokuuta 2027",
+      "lines": "Enintään kaksi riviä",
+      "replaceImage": "Vaihda kuva…",
+      "chooseImage": "Valitse kuva…",
+      "clear": "Tyhjennä",
+      "tooLarge": "Kuva on pienentämisen jälkeenkin yli 192 kt. Valitse yksinkertaisempi kuva.",
+      "imageSize": "Kuvan koko",
+      "session": "Oma teksti ja erilliset kuvat tulevat PDF-tiedostoon. Ne pysyvät täällä, kunnes projekti suljetaan."
     }
   },
   "customFont": {
@@ -676,6 +777,23 @@
       "postscriptOutlines": "PostScript-ääriviivat (.otf); PDF-vienti ei vielä tue niitä",
       "noRegular": "vain kursiivi, ei tavallista tyyliä",
       "unreadable": "ei luettavaa kirjasintiedostoa"
+    }
+  },
+  "paperSize": {
+    "group": {
+      "isoA": "ISO A",
+      "isoB": "ISO B",
+      "ansi": "USA (ANSI)",
+      "arch": "USA arkkitehtuuri (ARCH)"
+    },
+    "name": {
+      "Letter": "Letter",
+      "Legal": "Legal",
+      "Tabloid": "Tabloid (ANSI B)"
+    },
+    "size": {
+      "mm": "{{width}} × {{height}} mm",
+      "in": "{{width}} × {{height}} tuumaa"
     }
   }
 }

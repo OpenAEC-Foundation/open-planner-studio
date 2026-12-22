@@ -123,15 +123,6 @@
     "source": "model",
     "status": "arbitrated"
   },
-  "assignment-units": {
-    "term": "tilldelningsenheter per dag",
-    "forms": [
-      "tilldelningsenheter per dag",
-      "tilldelningsenhet per dag"
-    ],
-    "source": "model",
-    "status": "arbitrated"
-  },
   "baseline": {
     "term": "baslinje",
     "forms": [

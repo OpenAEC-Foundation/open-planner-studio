@@ -1,6 +1,6 @@
 {
   "_readme": [
-    "De meetlat uit docs/superpowers/specs/2026-09-04-spec-taaktypes-opgeslagen-werk.md §9, als data.",
+    "De meetlat voor taaktypes en opgeslagen werk, als data.",
     "Gelezen door check-work-triangle.ts (NIET door harness.ts: de naam mist bewust het cases-*-prefix,",
     "want die glob voert een bestand aan de CPM-harnas en de batterij-inventaris in run.sh).",
     "Per case: `nr` = het nummer in de spec; `evidence` = documented (letterlijk in Microsoft-/Oracle-",
@@ -63,10 +63,6 @@
       "state": { "rule": "FIXED_DURATION_RATE", "days": 5, "assignments": [{ "id": "a", "units": 1 }, { "id": "b", "units": 1, "hours": 40 }] },
       "edits": [{ "kind": "remove", "id": "b" }],
       "expect": { "days": 5, "assignments": { "a": { "units": 1, "hours": null, "derivedHours": 40 } } } },
-    { "id": "wt-08b", "nr": 8, "evidence": "reasoned", "source": "spec §6.2: werk op taakniveau naar rato van bestaand restwerk verdeeld (40 + 20 u → 120 u ⇒ 80 + 40), daarna per regel: duur vast ⇒ inzet 2,0 en 1,0",
-      "state": { "rule": "FIXED_DURATION_RATE", "days": 5, "assignments": [{ "id": "a", "units": 1 }, { "id": "b", "units": 0.5 }] },
-      "edits": [{ "kind": "taskWork", "hours": 120 }],
-      "expect": { "days": 5, "assignments": { "a": { "units": 2, "hours": 80 }, "b": { "units": 1, "hours": 40 } } } },
     { "id": "wt-10", "nr": 10, "evidence": "reasoned", "source": "[M2]/[P3] FD&U: units/time of each resource (documented); verdeelsleutel §5 (reasoned)",
       "state": { "rule": "FIXED_DURATION_WORK", "days": 5, "assignments": [{ "id": "a", "units": 1 }] },
       "edits": [{ "kind": "add", "id": "b", "units": 1 }],

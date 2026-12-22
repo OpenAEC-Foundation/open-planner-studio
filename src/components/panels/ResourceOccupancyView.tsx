@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Occupancy } from '../companyWorkspace/Occupancy';
+import { useEffect, useMemo, useRef } from 'react';
 import { useAppStore } from '@/state/appStore';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/icons';
@@ -12,15 +13,12 @@ import {
   type OccupancyDocInput,
   type OccupancyRow,
 } from '@/services/library/occupancy';
-import { documentTitle, untitledOrdinals, displayDocumentTitle, DOC_PALETTE } from '@/utils/documents';
+import { documentTitle, untitledOrdinals, displayDocumentTitle, overviewTitles, DOC_PALETTE } from '@/utils/documents';
 import { documentProjectCode } from '@/utils/documentProjectCode';
 import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { effectiveSchedulingOptions } from '@/engine/scheduler/conventions/registry';
 import { parseDate, formatDate, addCalendarDays, diffDays } from '@/utils/dateUtils';
-import { StatusBanner } from './StatusBanner';
 import { isAutoCalcHeld, onAutoCalcReleased } from '@/state/editHold';
-
-const MAX_CONFLICT_DATES_SHOWN = 5;
 
 export interface LibrarySlice {
   resources: Resource[];
@@ -40,6 +38,7 @@ type OccupancyPayload = Pick<
   | 'calendar'
   | 'calendars'
   | 'scheduleStale'
+  | 'cpmResult'
 >;
 
 interface LibrarySliceCache {
@@ -91,6 +90,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
   const activeCalendar = useAppStore(s => s.calendar);
   const activeCalendars = useAppStore(s => s.calendars);
   const activeScheduleStale = useAppStore(s => s.scheduleStale);
+  const activeCpmResult = useAppStore(s => s.cpmResult);
 
   const autoCalcCPM = useAppStore(s => s.ui.autoCalcCPM);
   const activeDocumentId = useAppStore(s => s.activeDocumentId);
@@ -124,9 +124,10 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     calendar: activeCalendar,
     calendars: activeCalendars,
     scheduleStale: activeScheduleStale,
+    cpmResult: activeCpmResult,
   }), [
     activeProject, activeFilePath, activeXerImportMetadata, activeResources, activeAssignments, activeTasks, activeSequences,
-    activeCalendar, activeCalendars, activeScheduleStale,
+    activeCalendar, activeCalendars, activeScheduleStale, activeCpmResult,
   ]);
 
   const openDocumentPayloads = useMemo(
@@ -158,11 +159,15 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     }
   }, [autoCalcCPM, staleSleepingCount, recalculateStaleSleepingDocuments]);
 
-  const { rows, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors } = useMemo(() => {
+  const { rows, included, excluded, docColors } = useMemo(() => {
     const payloads = openDocumentPayloads;
     const rawTitles = payloads.map(({ payload }) =>
       documentTitle(payload.filePath, payload.project.name, documentProjectCode(payload.project, payload.xerImportMetadata)));
     const ordinals = untitledOrdinals(rawTitles);
+    const titles = overviewTitles(
+      rawTitles.map((raw, i) => displayDocumentTitle(raw, ordinals[i], untitledLabel)),
+      payloads.map(({ payload }) => payload.filePath),
+    );
     const inputs: OccupancyDocInput[] = payloads.map(({ id, payload }, i) => {
       const isActive = id === activeDocumentId;
       const resolved = resolveLibrarySliceCache(sliceCacheRef.current, payload, companyId, pool);
@@ -170,7 +175,7 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
       const { slice } = resolved;
       return {
         docId: id,
-        title: displayDocumentTitle(rawTitles[i], ordinals[i], untitledLabel),
+        title: titles[i],
         scheduleStale: payload.scheduleStale,
         companyId: payload.project.companyId ?? null,
         resources: slice.resources,
@@ -179,6 +184,8 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
         calendar: payload.calendar,
         calendars: payload.calendars,
         loadOptions: effectiveSchedulingOptions(payload.project),
+        statusDate: payload.project.statusDate,
+        remainingStartByTaskId: payload.cpmResult?.remainingStartByTaskId,
         skipEphemeralSolve: isActive,
         ...(isActive ? {} : {
           solveInput: occupancySolveInputFor(payload),
@@ -188,228 +195,34 @@ export function ResourceOccupancyView({ companyId, pool }: { companyId: string; 
     const result = computeLibraryOccupancy(companyId, pool, inputs);
     const sorted = [...result.rows].sort((a, b) =>
       (b.conflictDays.length - a.conflictDays.length) || a.name.localeCompare(b.name, i18n.language));
-    let anyUncountedStale = false;
-    let anyCountedStale = false;
-    let anyStaleAsShown = false;
+    const countedIds = new Set<string>();
     const docColors = new Map<string, string>();
     for (const row of sorted) {
       for (const doc of row.docs) {
-        if (!doc.counted) anyUncountedStale = true;
-        else if (doc.scheduleStale) {
-          if (doc.ephemeralComputed) anyCountedStale = true;
-          else anyStaleAsShown = true;
-        }
+        if (doc.counted) countedIds.add(doc.docId);
         if (!docColors.has(doc.docId)) {
           docColors.set(doc.docId, DOC_PALETTE[docColors.size % DOC_PALETTE.length]);
         }
       }
     }
-    return { rows: sorted, anyUncountedStale, anyCountedStale, anyStaleAsShown, docColors };
+    const included = inputs.filter(doc => countedIds.has(doc.docId));
+    const excluded = inputs.filter(doc => !countedIds.has(doc.docId));
+    return { rows: sorted, included, excluded, docColors };
   }, [
     openDocumentPayloads, activeDocumentId, pool, companyId, untitledLabel, i18n.language,
   ]);
 
-  const [expandedItem, setExpandedItem] = useState<string | null>(null);
-  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  return <Occupancy key={companyId} pool={pool} rows={rows} included={included} excluded={excluded} docColors={docColors} open={openBooking}
+    chart={(row, poolItem) => <OccupancyHistogram row={row} poolItem={poolItem} untitledLabel={untitledLabel} docColors={docColors} />} />;
 
-  const unitsFmt = useMemo(
-    () => new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
-    [i18n.language],
-  );
+}
 
-  const selectedRow = selectedItem !== null ? rows.find(r => r.libraryItemId === selectedItem) : undefined;
-  const selectedPoolItem = selectedRow ? pool.resources.find(r => r.id === selectedRow.libraryItemId) : undefined;
-  const selectedAllUncounted = selectedRow !== undefined && selectedRow.docs.every(d => !d.counted);
-
-  const rowPeriod = (row: OccupancyRow): string => {
-    let first: string | null = null;
-    let last: string | null = null;
-    for (const d of row.docs) {
-      if (d.firstDay !== null && (first === null || d.firstDay < first)) first = d.firstDay;
-      if (d.lastDay !== null && (last === null || d.lastDay > last)) last = d.lastDay;
-    }
-    return first !== null && last !== null ? `${first} – ${last}` : '—';
-  };
-
-  const conflictDatesLabel = (row: OccupancyRow): string => {
-    const shown = row.conflictDays.slice(0, MAX_CONFLICT_DATES_SHOWN);
-    const rest = row.conflictDays.length - shown.length;
-    return rest > 0
-      ? `${shown.join(', ')} ${t('resource.occupancy.moreDays', { count: rest })}`
-      : shown.join(', ');
-  };
-
-  return (
-    <div className="flex-1 overflow-auto" data-ops-occupancy-view>
-      {anyUncountedStale ? (
-        <StatusBanner tone="warning" bannerProps={{ 'data-ops-occupancy-stale-banner': true }}>
-          {t('resource.occupancy.staleBanner')}
-        </StatusBanner>
-      ) : anyStaleAsShown ? (
-        <StatusBanner tone="dim" bannerProps={{ 'data-ops-occupancy-stale-as-shown-banner': true }}>
-          {t('resource.occupancy.staleAsShownBanner')}
-        </StatusBanner>
-      ) : anyCountedStale && (
-        <StatusBanner tone="dim" bannerProps={{ 'data-ops-occupancy-stale-computed-banner': true }}>
-          {t('resource.occupancy.staleComputedBanner')}
-        </StatusBanner>
-      )}
-
-      {rows.length === 0 ? (
-        <div className="p-4 text-text-secondary" data-ops-occupancy-empty>{t('resource.occupancy.empty')}</div>
-      ) : (
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="sticky top-0 z-10" style={{ background: 'var(--theme-surface-alt)' }}>
-              <th className="text-left px-2 py-1.5 font-semibold border-b border-border" style={{ minWidth: 160 }}>{t('resource.name')}</th>
-              <th className="text-left px-2 py-1.5 font-semibold border-b border-border" style={{ width: 120 }}>{t('resource.occupancy.documents')}</th>
-              <th className="text-left px-2 py-1.5 font-semibold border-b border-border" style={{ width: 190 }}>{t('resource.occupancy.period')}</th>
-              <th className="text-right px-2 py-1.5 font-semibold border-b border-border" style={{ width: 130 }}>
-                {t('resource.occupancy.peak')} / {t('resource.occupancy.capacity')}
-              </th>
-              <th className="text-left px-2 py-1.5 font-semibold border-b border-border" style={{ width: 190 }} />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(row => {
-              const open = expandedItem === row.libraryItemId;
-              const isSelected = selectedItem === row.libraryItemId;
-              const allUncounted = row.docs.every(d => !d.counted);
-              const hasConflict = row.conflictDays.length > 0 && !allUncounted;
-              return (
-                <Fragment key={row.libraryItemId}>
-                  <tr
-                    className={`border-b border-border-light cursor-pointer ${isSelected ? 'bg-surface-hover' : 'hover:bg-surface-hover'}`}
-                    onClick={() => setSelectedItem(isSelected ? null : row.libraryItemId)}
-                    aria-selected={isSelected}
-                    data-ops-occupancy-row={row.libraryItemId}
-                  >
-                    <td className="px-2 py-1.5">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <button
-                          onClick={e => { e.stopPropagation(); setExpandedItem(open ? null : row.libraryItemId); }}
-                          title={t('resource.occupancy.documents')}
-                          className="p-0.5 rounded hover:bg-surface-hover text-text-secondary flex-shrink-0"
-                          data-ops-occupancy-expand
-                        >
-                          {open ? <Icon id="tree.collapse" size={13} /> : <Icon id="tree.expand" size={13} className="ops-icon-inline-flip" />}
-                        </button>
-                        <span className="truncate font-medium">{row.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-2 py-1.5 text-text-secondary">
-                      {t('resource.occupancy.docCount', { count: row.docs.length })}
-                    </td>
-                    <td className="px-2 py-1.5 tabular-nums text-text-secondary">{rowPeriod(row)}</td>
-                    <td
-                      className="px-2 py-1.5 text-right tabular-nums"
-                      style={hasConflict ? { color: 'var(--error)' } : undefined}
-                    >
-                      {allUncounted ? '—' : <>{unitsFmt.format(row.totalPeak)} / {unitsFmt.format(row.capacityAtPeak)}</>}
-                    </td>
-                    <td className="px-2 py-1.5">
-                      {hasConflict && (
-                        <span
-                          className="badge badge--red"
-                          title={conflictDatesLabel(row)}
-                          data-ops-occupancy-conflict
-                        >
-                          {t('resource.occupancy.conflictDays', { count: row.conflictDays.length })}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                  {open && (
-                    <tr style={{ background: 'var(--theme-surface-alt)' }} data-ops-occupancy-docs={row.libraryItemId}>
-                      <td colSpan={5} className="px-3 py-2">
-                        <div className="flex flex-col gap-1">
-                          {hasConflict && (
-                            <span className="!text-small" style={{ color: 'var(--error)' }}>
-                              {conflictDatesLabel(row)}
-                            </span>
-                          )}
-                          {row.docs.map(doc => (
-                            <div key={doc.docId} className="flex items-center gap-2 min-w-0">
-                              <span
-                                className="inline-block w-2.5 h-2.5 rounded-sm flex-shrink-0"
-                                style={{ background: docColors.get(doc.docId) }}
-                                aria-hidden
-                              />
-                              <span className="truncate font-medium">{doc.title || untitledLabel}</span>
-                              <span className="tabular-nums text-text-secondary">
-                                {doc.counted && doc.firstDay !== null && doc.lastDay !== null
-                                  ? `${doc.firstDay} – ${doc.lastDay}` : '—'}
-                              </span>
-                              <span className="tabular-nums text-text-secondary">
-                                {t('resource.occupancy.peak')}: {doc.counted ? unitsFmt.format(doc.peak) : '—'}
-                              </span>
-                              {!doc.counted ? (
-                                <span
-                                  className="inline-flex items-center gap-1 flex-shrink-0"
-                                  style={{ color: 'var(--theme-warning-text)' }}
-                                  title={t('resource.occupancy.staleDoc')}
-                                  data-ops-occupancy-stale-doc
-                                >
-                                  <Icon id="status.warning" size={12} aria-hidden />
-                                  <span className="!text-small">{t('resource.occupancy.staleDoc')}</span>
-                                </span>
-                              ) : doc.scheduleStale && (
-                                <span
-                                  className="inline-flex items-center gap-1 flex-shrink-0 text-text-secondary"
-                                  title={doc.ephemeralComputed
-                                    ? t('resource.occupancy.staleComputedDoc')
-                                    : t('resource.occupancy.staleAsShownDoc')}
-                                  {...(doc.ephemeralComputed
-                                    ? { 'data-ops-occupancy-stale-computed-doc': '' }
-                                    : { 'data-ops-occupancy-stale-as-shown-doc': '' })}
-                                >
-                                  <Icon id={doc.ephemeralComputed ? 'status.schedule-preview' : 'status.schedule-last-result'} size={12} aria-hidden />
-                                  <span className="!text-small">
-                                    {doc.ephemeralComputed
-                                      ? t('resource.occupancy.staleComputedDoc')
-                                      : t('resource.occupancy.staleAsShownDoc')}
-                                  </span>
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-
-      {rows.length > 0 && (
-        <div className="px-3 py-2 border-t border-border" data-ops-occupancy-histogram-section>
-          {selectedRow && selectedPoolItem ? (
-            selectedAllUncounted ? (
-              <p
-                className="flex items-center gap-1.5"
-                style={{ color: 'var(--theme-warning-text)' }}
-                data-ops-occupancy-chart-stale
-              >
-                <Icon id="status.warning" size={13} className="shrink-0" aria-hidden />
-                {t('resource.occupancy.staleDoc')}
-              </p>
-            ) : (
-              <OccupancyHistogram row={selectedRow} poolItem={selectedPoolItem} untitledLabel={untitledLabel} docColors={docColors} />
-            )
-          ) : (
-            <p className="text-text-secondary">{t('resource.occupancy.selectHint')}</p>
-          )}
-        </div>
-      )}
-
-      <p className="px-3 py-2 !text-small" style={{ color: 'var(--theme-text-muted)' }} data-ops-occupancy-machine-only>
-        {t('resource.occupancy.machineOnly')}
-      </p>
-    </div>
-  );
+function openBooking(docId: string, taskId: string) {
+  useAppStore.getState().switchDocument(docId);
+  const state = useAppStore.getState();
+  if (state.activeDocumentId !== docId || !state.tasks.some(task => task.id === taskId)) return;
+  state.focusOnTask(taskId);
+  state.setUI({ showResourcePanel: false, activeRibbonTab: 'resources', showTaskDialog: true, editingTaskId: taskId });
 }
 
 const CHART = {

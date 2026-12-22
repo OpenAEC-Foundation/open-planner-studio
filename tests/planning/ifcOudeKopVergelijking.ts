@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { installBrowserStubs, installDeterminism } from './ifcPariteitKern';
 import { oudeKop, oudeKopVelden, oudeWand } from './ifcOudeKop';
-import { scanTargetBytes } from '@/services/ifc/foreign/targetModelScan';
+import { scanTargetBytes } from '@/services/ifc/foreign/targetModelVerdict';
 import { capturePayload } from '@/state/documentContract';
 import { createAppStoreContext } from '@/state/appStoreFactory';
+import { settledAfterOpen } from './scanNaOpenen';
 
 type Fields = [string, string, string];
 export interface OldHeaderCase { name: string; text: string; }
@@ -88,7 +89,7 @@ function memoryFile(initial: string) {
   return { handle: handle as unknown as FileSystemFileHandle, writes, text: () => text };
 }
 export interface OldHeaderRoute {
-  flag: boolean; opened: boolean; tasks: number; payload: string; notices: unknown;
+  opened: boolean; tasks: number; payload: string; notices: unknown;
   target: string; writes: string[]; intact: boolean; reopen: { opened: boolean; tasks: number; payload: string } | null;
   // saveAsWrites gaat over dit geopende document; targetWrites over een andere planning naar dit bestaande doel.
   saveAsWrites: string[]; saveAsSourceIntact: boolean;
@@ -125,16 +126,19 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
   // Opslagblokkade en volledige bronintegriteit worden hieronder apart via writes en intact vergeleken.
   const payload = (store: ReturnType<typeof createAppStoreContext>['store']) => {
     const captured = capturePayload(store.getState());
-    const { ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known, fileFormat, ifcxReferences, ...rest } = captured;
+    const { ifcSource: _source, foreignSourceMark: _mark, fileHandle: _handle, knownTargetFingerprint: _known,
+      fileFormat, ifcxReferences, ifcUnreadableJson, autoSaveStart, ...planning } = captured;
+    if ('autoSaveStart' in captured && autoSaveStart !== 'off') throw new Error('oude kop: AutoSave staat standaard aan bij openen');
+    const rest = ifcUnreadableJson === null ? planning : { ...planning, ifcUnreadableJson };
     if (fileFormat !== 'ifc') throw new Error(`oude kop: een STEP-bestand werd een ${fileFormat}-document`);
     if ('ifcxReferences' in captured && ifcxReferences !== null) throw new Error('oude kop: een STEP-bestand kreeg IFCX-verwijzingen');
     return sha(JSON.stringify(stable({ ...rest, assignments: rest.assignments.map(({ id: _id, ...a }) => a) })));
   };
-  const open = async (text: string, flag: boolean, file: ReturnType<typeof memoryFile>) => {
+  const open = async (text: string, file: ReturnType<typeof memoryFile>) => {
     reseed(804); const store = createAppStoreContext().store;
-    store.setState(s => { s.ui.featureFlags = flag ? { ifcForeignContent: true } : {}; });
     const error = console.error; console.error = () => {};
-    try { await store.getState().openOpenedFile({ name: 'proef.ifc', content: flag ? '' : text, ...(flag ? { bytes: enc.encode(text) } : {}), ref: { kind: 'handle', handle: file.handle } }); } finally { console.error = error; }
+    try { await store.getState().openOpenedFile({ name: 'proef.ifc', content: '', bytes: enc.encode(text), ref: { kind: 'handle', handle: file.handle } }); } finally { console.error = error; }
+    await settledAfterOpen(store);
     return store;
   };
   const targetRefused = (store: ReturnType<typeof createAppStoreContext>['store']) => store.getState().ui.notifications
@@ -142,9 +146,9 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
   const rows: OldHeaderRow[] = [];
   for (const c of oldHeaderCases(root).filter(c => c.name === workerData.oldHeaderCase.name)) {
     const routes: OldHeaderRoute[] = [];
-    for (const flag of [false, true]) {
+    {
       const file = memoryFile(c.text);
-      const store = await open(c.text, flag, file);
+      const store = await open(c.text, file);
       const state = store.getState();
       const opened = state.fileHandle === file.handle;
       const before = { opened, tasks: state.tasks.length, payload: opened ? payload(store) : '',
@@ -165,15 +169,15 @@ export async function oldHeaderTable(root: string): Promise<OldHeaderRow[]> {
       win.showSaveFilePicker = async () => saveAs.handle;
       try { if (opened) await store.getState().saveFileAs(); } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
       const saveAsSourceIntact = file.text() === c.text;
-      const reopened = opened ? await open(file.text(), flag, file) : null;
+      const reopened = opened ? await open(file.text(), file) : null;
       const reopen = reopened ? { opened: reopened.getState().fileHandle === file.handle, tasks: reopened.getState().tasks.length, payload: payload(reopened) } : null;
       // De bestaande doelen van Sol: echte Opslaan als vanuit een andere, veilige planning.
-      const safe = await open(baseline, flag, memoryFile(baseline));
+      const safe = await open(baseline, memoryFile(baseline));
       const target = memoryFile(c.text);
       win.showOpenFilePicker = async () => [];
       win.showSaveFilePicker = async () => target.handle;
       try { await safe.getState().saveFileAs(); } finally { delete win.showOpenFilePicker; delete win.showSaveFilePicker; }
-      routes.push({ flag, ...before, target: scanTargetBytes(enc.encode(c.text)), writes: saveWrites, intact, saveAsWrites: saveAs.writes.map(sha), saveAsSourceIntact,
+      routes.push({ ...before, target: await scanTargetBytes(enc.encode(c.text)), writes: saveWrites, intact, saveAsWrites: saveAs.writes.map(sha), saveAsSourceIntact,
         foreign, sourceBytesEqual, hasForeignBytes: foreignParts.length > 0, foreignRetained, reopen, targetWrites: target.writes.map(sha), targetIntact: target.text() === c.text, saveTargetRefusal, asTargetRefusal: targetRefused(safe) });
     }
     rows.push({ name: c.name, input: sha(c.text), routes });
@@ -198,7 +202,7 @@ if (!isMainThread && workerData?.oldHeaderCase) {
 export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRow[]) {
   const problems: string[] = [];
   const evidence: string[] = [];
-  let same = 0, repaired = 0, safer = 0, protectedTarget = 0;
+  let same = 0, repaired = 0, safer = 0, protectedTarget = 0, modelRefused = 0;
   const equal = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
   // Een nieuw geregistreerde eigen bron zonder vreemd deel verandert de open-/opslaguitkomst niet.
   // Bij een vreemd deel blijft de bytegelijkheid juist onderdeel van de vergelijking.
@@ -214,11 +218,12 @@ export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRo
   for (const row of current) {
     const previous = main.find(r => r.name === row.name);
     if (!previous || previous.input !== row.input) { problems.push(`${row.name}: invoer wijkt af`); continue; }
-    let allowed = row.routes.length === previous.routes.length, repair = false, safe = false, protect = false;
+    let allowed = row.routes.length === previous.routes.length, repair = false, safe = false, protect = false, model = false;
+    const firstSection = row.name.endsWith('-wand-tweede-sectie') ? main.find(r => r.name === row.name.replace(/-tweede-sectie$/, '')) : undefined;
     const routeCategories: string[] = [];
     for (let i = 0; i < row.routes.length; i++) {
       const got = row.routes[i], before = previous.routes[i];
-      if (!before || before.flag !== got.flag) { allowed = false; problems.push(`${row.name}: instelling/route wijkt af`); continue; }
+      if (!before) { allowed = false; problems.push(`${row.name}: route wijkt af`); continue; }
       if (equal(observable(got), observable(before))) { routeCategories[i] = 'a'; continue; }
       const control = controls[row.name.startsWith('Terra-wand-') ? 1 : 0]?.routes[i];
       const fullPlanning = controls[0]?.routes[i];
@@ -237,25 +242,31 @@ export function compareOldHeaderTable(main: OldHeaderRow[], current: OldHeaderRo
           || (got.targetWrites.length === 0 && got.targetIntact));
       // De nieuwe T-weigering is geen ruimere kopherkenning: geen enkele afwijking in openen toestaan.
       // Beide echte bestaande-doelpogingen moeten getypeerd weigeren en alle doelbytes behouden.
-      const newlyProtected = got.flag && equal(outsideExistingTarget(got), outsideExistingTarget(before))
+      const newlyProtected = equal(outsideExistingTarget(got), outsideExistingTarget(before))
         && before.writes.length > 0 && before.targetWrites.length > 0
         && got.saveTargetRefusal === true && got.asTargetRefusal === true
         && got.writes.length === 0 && got.targetWrites.length === 0
         && got.intact && got.saveAsSourceIntact && got.targetIntact && got.foreignRetained
         && got.reopen?.opened === got.opened && got.reopen?.tasks === got.tasks;
+      const wallInFirstSection = firstSection?.routes[i];
+      const sameModelRefusal = !!wallInFirstSection && !wallInFirstSection.opened
+        && !got.opened && got.tasks === 0 && got.writes.length === 0 && got.saveAsWrites.length === 0
+        && got.intact && got.saveAsSourceIntact && (got.target === before.target || got.target === 'model')
+        && equal({ ...observable(got), target: null }, { ...observable(wallInFirstSection), target: null });
       if (emptyRepaired && targetSafe) { repair = true; routeCategories[i] = 'b'; }
       else if (saferRoute && targetSafe) { safe = true; routeCategories[i] = 'c'; }
       else if (newlyProtected && targetSafe) { protect = true; routeCategories[i] = 'd'; }
+      else if (sameModelRefusal && targetSafe) { model = true; routeCategories[i] = 'e'; }
       else {
         allowed = false; routeCategories[i] = 'ROOD';
         const keys = Object.keys(got) as (keyof OldHeaderRoute)[];
         const changed = keys.filter(k => !equal(got[k], before[k])).join(', ');
-        problems.push(`${row.name} flag=${got.flag}: buiten (a)/(b)/(c)/doelbescherming (${changed}); taken ${before.tasks}->${got.tasks}; doel ${before.target}->${got.target}; writes ${got.writes.length}/${got.saveAsWrites.length}; bron gelijk ${got.intact && got.saveAsSourceIntact}`);
+        problems.push(`${row.name}: buiten (a)/(b)/(c)/doelbescherming (${changed}); taken ${before.tasks}->${got.tasks}; doel ${before.target}->${got.target}; writes ${got.writes.length}/${got.saveAsWrites.length}; bron gelijk ${got.intact && got.saveAsSourceIntact}`);
       }
     }
-    const category = !allowed ? 'ROOD' : protect ? 'd' : safe ? 'c' : repair ? 'b' : 'a';
-    if (allowed) { if (protect) protectedTarget++; else if (safe) safer++; else if (repair) repaired++; else same++; }
-    evidence.push(`${row.name}: (${category}) ` + row.routes.map((r, i) => `flag=${r.flag} (${routeCategories[i]}) taken=${r.tasks} (main ${previous.routes[i]?.tasks}), writes Opslaan=${r.writes.length}, Opslaan als=${r.saveAsWrites.length}, bronbytes gelijk=${r.intact && r.saveAsSourceIntact}, vreemd=${r.foreign}, bronregistratie gelijk=${r.sourceBytesEqual}`).join(' | '));
+    const category = !allowed ? 'ROOD' : model ? 'e' : protect ? 'd' : safe ? 'c' : repair ? 'b' : 'a';
+    if (allowed) { if (model) modelRefused++; else if (protect) protectedTarget++; else if (safe) safer++; else if (repair) repaired++; else same++; }
+    evidence.push(`${row.name}: (${category}) ` + row.routes.map((r, i) => `(${routeCategories[i]}) taken=${r.tasks} (main ${previous.routes[i]?.tasks}), writes Opslaan=${r.writes.length}, Opslaan als=${r.saveAsWrites.length}, bronbytes gelijk=${r.intact && r.saveAsSourceIntact}, vreemd=${r.foreign}, bronregistratie gelijk=${r.sourceBytesEqual}`).join(' | '));
   }
-  return { cases: current.length, same, repaired, safer, protectedTarget, other: current.length - same - repaired - safer - protectedTarget, problems, evidence };
+  return { cases: current.length, same, repaired, safer, protectedTarget, modelRefused, other: current.length - same - repaired - safer - protectedTarget - modelRefused, problems, evidence };
 }

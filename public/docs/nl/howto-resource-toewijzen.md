@@ -6,7 +6,7 @@ Doel: een resource op een taak zetten, met een inzet per dag en een curve die be
 
 Zodra je wilt zien wie wanneer waar werkt: de metselaar op het buitenspouwblad, de kraan op de kanaalplaten. Zonder toewijzing is er geen belasting en dus ook geen histogram of overbezetting.
 
-Twee vaktermen. De **inzet** (in het paneel de kolom *Inzet*, in het venster *Toewijzen* het veld *Eenh./dag*) is hoeveel van de resource er per werkdag aan de taak werkt: 1 is één metselaar, 2 zijn er twee, 0,5 is een halve dag. De **curve** bepaalt hoe het totaal, inzet maal duur, over de werkdagen van de taak wordt verdeeld. Werk is zelden gelijkmatig: bij een muur is het begin rustig, het midden druk en het einde weer rustig.
+Twee vaktermen. De **inzet** (in het paneel en in het venster *Toewijzen* het veld *Inzet*) is hoeveel van de resource er per werkdag aan de taak werkt: 1 is één metselaar, 2 zijn er twee, 0,5 is een halve dag. De **curve** bepaalt hoe het totaal, inzet maal duur, over de werkdagen van de taak wordt verdeeld. Werk is zelden gelijkmatig: bij een muur is het begin rustig, het midden druk en het einde weer rustig.
 
 Het buitenspouwblad duurt 6 werkdagen. Met één metselaar en de curve *Uniform* is dat 1 eenheid op elk van de 6 dagen, samen 6. Met de curve *Klokvorm* blijven het samen 6 eenheden, maar de verdeling wordt 0, 1, 2, 2, 1 en 0.
 
@@ -18,7 +18,7 @@ Je kunt een resource op twee manieren toewijzen. De resource moet al bestaan (zi
 
 1. Selecteer één taak in de takenlijst. Het moet een gewone taak zijn, geen fase. Op een mijlpaal toont het venster alleen kostenresources.
 2. Kies *Resources › Toewijzing › Toewijzen ▾*.
-3. Vul in het venster de *Eenh./dag* in (standaard 1) en kies de *Curve* (standaard *Uniform*). Ze gelden voor de resource die je nu kiest.
+3. Vul in het venster de *Inzet* in (standaard 1) en kies de *Curve* (standaard *Uniform*). Ze gelden voor de resource die je nu kiest.
 4. Klik op de resource. Het venster sluit en de toewijzing staat er.
 
 Voor een tweede resource open je het venster opnieuw. Resources die al op de taak staan, ontbreken in de lijst.

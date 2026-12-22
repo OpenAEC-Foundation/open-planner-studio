@@ -24,6 +24,8 @@ import { decodeStepText } from '../stepText';
 import { PSET } from '../ifcPsets';
 import { isRootLine, refsOutsideText, type OutLine, type SlotEdit } from './lossCheck';
 import type { StepIndex } from './stepScanner';
+import { isOwnBaselineHead } from './classify';
+import { isEmptyOwnValue } from './emptyOwnValues';
 
 /** De tweede vorm van `OPS_Baselines`: de baselinekoppen en de aggregatie waarin ze staan (die van het eigen werkplan). */
 export const BASELINE_HEADS = `kop:${PSET.Baselines}`;
@@ -34,17 +36,12 @@ export const TASK_OBJECT_TYPES = `taak:ObjectType`;
  *  `lossCheck.ts` (op pset); `openedOwnGroups` in `mergeWriter.ts` toetst per vorm dat het openen hem niet veranderde. */
 export const SECOND_FORMS: ReadonlyMap<string, string> = new Map([[PSET.Baselines, BASELINE_HEADS], [PSET.TaskTypes, TASK_OBJECT_TYPES]]);
 
-/**
- * Een kijk op een reeks regels. `line(id)`: een eigen regel (van de writer), anders `undefined`. `typeOf(id)`: het
- * entiteittype van elk stuk, ook een vreemd (zoals een `IfcProject` van een ander programma). `aggregatedIn`: per id dat in
- * een `IfcRelAggregates` staat (eigen of vreemd), het geheel van elke aggregatie waarin het staat: `eigen <type>` als dat
- * geheel een eigen regel is, anders `vreemd <type>` (PR 12c, knownbug 1705: de kop hoort in die van het eigen werkplan).
- */
 interface OwnLinesView {
   readonly lines: Iterable<OutLine>;
   line(id: number): OutLine | undefined;
   typeOf(id: number): string | undefined;
   readonly aggregatedIn: ReadonlyMap<number, readonly string[]>;
+  isBaselineHead(line: OutLine): boolean;
 }
 
 /** Het geheel van een aggregatie, zoals `aggregatedIn` het noemt. */
@@ -65,7 +62,7 @@ export function linesView(lines: readonly OutLine[], fallbackType: (id: number) 
     const whole = refsOutsideText(l.args[4] ?? '')[0];
     for (const id of refsOutsideText(l.args[5] ?? '')) addTo(aggregatedIn, id, wholeOf(whole !== undefined && byId.has(whole), whole === undefined ? undefined : typeOf(whole)));
   }
-  return { lines, line: id => byId.get(id), typeOf, aggregatedIn };
+  return { lines, line: id => byId.get(id), typeOf, aggregatedIn, isBaselineHead: baselineHeadLine };
 }
 
 /**
@@ -75,6 +72,7 @@ export function linesView(lines: readonly OutLine[], fallbackType: (id: number) 
 export function indexView(index: StepIndex, own: (chunk: number) => boolean): OwnLinesView {
   const lines: OutLine[] = [];
   const aggregatedIn = new Map<number, string[]>();
+  const heads = new Set<number>();
   for (let i = 0; i < index.count; i++) {
     if (!index.isEntity(i)) continue;
     if (index.type(i) === 'IFCRELAGGREGATES') {
@@ -83,11 +81,14 @@ export function indexView(index: StepIndex, own: (chunk: number) => boolean): Ow
     }
     if (!own(i)) continue;
     const args = index.argTokens(i);
-    if (args) lines.push({ id: Number(index.id(i)), type: index.type(i), args });
+    if (!args) continue;
+    const id = Number(index.id(i));
+    lines.push({ id, type: index.type(i), args });
+    if (isOwnBaselineHead(index, i)) heads.add(id);
   }
   const byId = new Map(lines.map(l => [l.id, l]));
   const typeOf = (id: number) => { const c = index.chunkOf(String(id)); return c >= 0 ? index.type(c) : undefined; };
-  return { lines, line: id => byId.get(id), typeOf, aggregatedIn };
+  return { lines, line: id => byId.get(id), typeOf, aggregatedIn, isBaselineHead: l => heads.has(l.id) };
 }
 
 /** Typen die een object zijn (geen deel van een groep): in de boomvorm staat alleen hun type. */
@@ -96,7 +97,7 @@ const OBJECT_TYPES: ReadonlySet<string> = new Set(['IFCPROJECT', 'IFCWORKPLAN', 
 const ROOT_TYPES: ReadonlySet<string> = new Set(['IFCPROPERTYSET', 'IFCRELDEFINESBYPROPERTIES', 'IFCPROPERTYSETTEMPLATE',
   'IFCSIMPLEPROPERTYTEMPLATE', 'IFCRELDECLARES']);
 
-const isBaselineHead = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.some(a => a.trim() === '.BASELINE.');
+const baselineHeadLine = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.some(a => a.trim() === '.BASELINE.');
 /**
  * De verwijzingen in een argument die meetellen: buiten tekst (`refsOutsideText`), en alleen naar een eigen regel of naar
  * het `IfcProject` (de writer verwijst ook naar een project van een ander programma). Een verwijzing naar een ander stuk is
@@ -104,6 +105,20 @@ const isBaselineHead = (l: OutLine) => l.type === 'IFCWORKSCHEDULE' && l.args.so
  */
 function refs(view: OwnLinesView, token: string | undefined): number[] {
   return refsOutsideText(token ?? '').filter(id => view.line(id) !== undefined || view.typeOf(id) === 'IFCPROJECT');
+}
+function withValue(view: OwnLinesView, pset: OutLine, ids: readonly number[], restored?: ReadonlySet<number>): number[] {
+  const name = unquote(pset.args[2]);
+  return ids.filter(id => {
+    if (restored?.has(id)) return true;
+    const line = view.line(id);
+    return !(line?.type === 'IFCPROPERTYSINGLEVALUE' && isEmptyOwnValue(name, unquote(line.args[0]), line.args));
+  });
+}
+function onlyEmptyValues(view: OwnLinesView, rel: OutLine, restored?: ReadonlySet<number>): boolean {
+  const pset = view.line(refs(view, rel.args[5])[0] ?? -1);
+  if (pset?.type !== 'IFCPROPERTYSET') return false;
+  const members = refs(view, pset.args[4]);
+  return members.length > 0 && withValue(view, pset, members, restored).length === 0;
 }
 /**
  * Een ledenlijst die niet leeg is en uitsluitend naar vreemde stukken wijst. Zo'n pset of `IfcRelDeclares` schreef de
@@ -122,7 +137,7 @@ function unquote(token: string | undefined): string {
 function anchor(view: OwnLinesView, id: number): boolean {
   if (view.typeOf(id) === 'IFCPROJECT') return true;
   const l = view.line(id);
-  return !!l && l.type === 'IFCWORKSCHEDULE' && !isBaselineHead(l);
+  return !!l && l.type === 'IFCWORKSCHEDULE' && !view.isBaselineHead(l);
 }
 
 /** De wortels per groep: de eigen `IfcRelDefinesByProperties` naar een anker, en de eigen `IfcRelDeclares` van templates. */
@@ -155,7 +170,7 @@ export function ownGroupMembers(view: OwnLinesView): Map<number, string> {
     for (const a of l.args) for (const r of refs(view, a)) walk(r, g);
   };
   for (const [g, roots] of groupRoots(view)) for (const l of roots) walk(l.id, g);
-  for (const l of view.lines) if (isBaselineHead(l)) out.set(l.id, BASELINE_HEADS);
+  for (const l of view.lines) if (view.isBaselineHead(l)) out.set(l.id, BASELINE_HEADS);
   return out;
 }
 
@@ -183,11 +198,11 @@ const MASKED = '«(b)»';
  * `taak:ObjectType|<GlobalId>`).
  */
 function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: number, at: string) => void,
-  masked?: (slot: string, id: number, token: string) => void): Map<string, string[]> {
+  masked?: (slot: string, id: number, token: string) => void, restored?: ReadonlySet<number>): Map<string, string[]> {
   const tree = (id: number, depth: number, at: string): string => {
     const l = view.line(id);
     if (!l) return view.typeOf(id) ?? `?#${id}`;
-    if (OBJECT_TYPES.has(l.type)) return isBaselineHead(l) ? 'IFCWORKSCHEDULE[BASELINE]' : l.type;
+    if (OBJECT_TYPES.has(l.type)) return view.isBaselineHead(l) ? 'IFCWORKSCHEDULE[BASELINE]' : l.type;
     if (depth > 12) return `${l.type}(…)`;
     place?.(id, at);
     return `${l.type}(${argsOf(l, depth, at).join(',')})`;
@@ -201,7 +216,8 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
     const list = /^\(([\s\S]*)\)$/.exec(t);
     if (list && /^#\d+(\s*,\s*#\d+)*$/.test(list[1].trim())) {
       const members = l.type === 'IFCPROPERTYSET' && k === 4;
-      const parts = refs(view, list[1]).map(x => tree(x, depth + 1, below(at, k, x)));
+      const ids = refs(view, list[1]);
+      const parts = (members ? withValue(view, l, ids, restored) : ids).map(x => tree(x, depth + 1, below(at, k, x)));
       if (members) parts.sort();
       return `(${parts.join(',')})`;
     }
@@ -209,11 +225,9 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   });
   const groups = new Map<string, string[]>();
   const add = (g: string, t: string) => { const a = groups.get(g) ?? []; a.push(t); groups.set(g, a); };
-  for (const [g, roots] of groupRoots(view)) for (const l of roots) add(g, tree(l.id, 0, `${g}|${l.type}`));
+  for (const [g, roots] of groupRoots(view)) for (const l of roots) if (!onlyEmptyValues(view, l, restored)) add(g, tree(l.id, 0, `${g}|${l.type}`));
   for (const l of view.lines) {
-    // De kop met de aggregaties waarin hij staat (knownbug 1705): een kop in een andere aggregatie dan die van het eigen
-    // werkplan (die van het project, of een vreemde) leest anders dan wat de writer schrijft.
-    if (isBaselineHead(l)) {
+    if (view.isBaselineHead(l)) {
       const at = `${BASELINE_HEADS}|${l.args[0].trim()}`;
       place?.(l.id, at);
       add(BASELINE_HEADS, `${[...view.aggregatedIn.get(l.id) ?? ['los']].sort().join('+')}|${l.args[0].trim()}|${argsOf(l, 0, at, 2).join(',')}`);
@@ -237,15 +251,6 @@ function groupTrees(view: OwnLinesView, mask: ReadonlySet<string>, place?: (id: 
   return groups;
 }
 
-/**
- * Per groep een gesorteerde lijst boomvormen, zonder GlobalId en owner history; een object staat er alleen met zijn type.
- * Alleen eigen leden tellen mee (`refs`: een vreemd lid van een pset, template of relatie niet). `TaskGuids` telt helemaal
- * mee, ook de sleutel en de GlobalId van een weesrij (PR 12e, was knownbug 1706): de merge houdt die GlobalId
- * (`withOrphanRowGuids` in `sourceForm.ts`), dus een extra sleutel, een ontbrekende of een andere waarde leest anders dan
- * wat de writer schrijft. Een baselinekop staat er met zijn GlobalId (was knownbug 1746): de writer leidt die af uit het id van
- * zijn baseline, dus twee verwisselde koppen, of de kop van een gewiste baseline in de plaats van een blijvende, lezen ook
- * bij gelijke inhoud anders.
- */
 export function ownGroupTrees(view: OwnLinesView): Map<string, string[]> {
   return groupTrees(view, new Set());
 }
@@ -264,16 +269,6 @@ export interface RestoredOwnSlots {
   readonly slots: readonly RestoredOwnSlot[];
 }
 
-/**
- * Wijs de slots aan die (b) terugzette (`edits`, regel en argument in `view`: O1 zonder de bronwaarden; de plaats hangt niet
- * aan de waarde van het slot). Een slot krijgt zijn plaats in de boom van zijn groep als de regel op precies één plaats in een
- * boom staat, geen andere regel op die plaats staat (twee properties of twee psets met dezelfde naam, twee koppen of taken met
- * dezelfde GlobalId), het slot niet in die plaats zelf zit (de naam of de GlobalId), en de bronwaarde en de waarde van de
- * writer geen verwijzing bevatten (dan hangt er een deel van de boom aan, of verandert de hernummering de waarde). Een slot
- * van een soort die de lezer deels draagt (`partial`: lijst, JSON, samengestelde tekst) wijst hij nooit aan: de lezer leest
- * die bronwaarde mee, dus de rest van de groep kan na heropenen anders teruglezen (knownbug 1770). Eén slot zonder plaats
- * zet zijn hele groep in `skip`: dan slaat (c) haar over, zoals vóór PR A.
- */
 export function restoredOwnSlots(view: OwnLinesView, edits: readonly Pick<SlotEdit, 'id' | 'arg' | 'token' | 'partial'>[],
   chosen: readonly Pick<SlotEdit, 'id' | 'arg' | 'token'>[] = []): RestoredOwnSlots {
   if (edits.length === 0 && chosen.length === 0) return { skip: new Set(), slots: [] };
@@ -293,7 +288,7 @@ export function restoredOwnSlots(view: OwnLinesView, edits: readonly Pick<SlotEd
     const fromMap = 'chosen' in e;
     if (fromMap && e.arg === 1 && isRootLine(line)) continue;
     const [at, ...more] = placesOf.get(e.id) ?? [];
-    const inPlace = e.arg === NAME_ARG[line.type] || ((isBaselineHead(line) || line.type === 'IFCTASK') && e.arg === 0);
+    const inPlace = e.arg === NAME_ARG[line.type] || ((view.isBaselineHead(line) || line.type === 'IFCTASK') && e.arg === 0);
     const partial = 'partial' in e && e.partial === true;
     if (!partial && at !== undefined && more.length === 0 && holders.get(at) === 1 && !inPlace
       && (fromMap ? outside(e.token) : plain(e.token) && plain(line.args[e.arg]))) {
@@ -313,12 +308,12 @@ export function restoredOwnSlots(view: OwnLinesView, edits: readonly Pick<SlotEd
 export function restoredOwnGroupDifference(output: OwnLinesView, rewritten: OwnLinesView, restored: RestoredOwnSlots):
   { group: string; detail: string } | undefined {
   const mask = new Set(restored.slots.map(s => s.place));
-  const read = (view: OwnLinesView) => {
+  const read = (view: OwnLinesView, ids?: ReadonlySet<number>) => {
     const at = new Map<string, { id: number; token: string }[]>();
-    const trees = groupTrees(view, mask, undefined, (slot, id, token) => { const a = at.get(slot) ?? []; a.push({ id, token }); at.set(slot, a); });
+    const trees = groupTrees(view, mask, undefined, (slot, id, token) => { const a = at.get(slot) ?? []; a.push({ id, token }); at.set(slot, a); }, ids);
     return { trees, at };
   };
-  const out = read(output), again = read(rewritten);
+  const out = read(output, new Set(restored.slots.map(s => s.id))), again = read(rewritten);
   const skip = new Set(restored.skip);
   for (const s of restored.slots) {
     const there = again.at.get(s.place) ?? [];

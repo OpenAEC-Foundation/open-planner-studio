@@ -142,6 +142,21 @@ export function setGapLength(pieces: readonly SplitPiece[], gapIndex: number, mi
   return { ok: true, pieces: pieces.map((p, k) => (k === i ? { kind: 'gap', minutes: next, source: 'user' } : p)) };
 }
 
+export function snapEnteredMinutes(minutes: number, unitMinutes: number): number {
+  const next = snap(minutes, unitMinutes);
+  return minutes > 0 && !(next > EPS) ? unitMinutes : next;
+}
+
+export function shownMinimum(minutes: number, shownUnitMinutes: number): number {
+  return Math.floor((minutes / shownUnitMinutes) * 100 + 1e-9) / 100;
+}
+
+export function enteredAfterWorkMinutes(units: number, shownUnitMinutes: number, earlierWork: number, unitMinutes: number): number | null {
+  if (!Number.isFinite(units) || units < shownMinimum(earlierWork + unitMinutes, shownUnitMinutes)) return null;
+  const minutes = units * shownUnitMinutes - earlierWork;
+  return minutes > 0 ? snapEnteredMinutes(minutes, unitMinutes) : null;
+}
+
 export function setWorkLength(pieces: readonly SplitPiece[], workIndex: number, minutes: number, unitMinutes: number, minimumMinutes = unitMinutes): SplitEditResult {
   const i = arrayIndexOf(pieces, 'work', workIndex);
   if (i < 0) return { ok: false, reason: 'index-out-of-range' };

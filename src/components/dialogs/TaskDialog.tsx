@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { newTaskStart } from '@/state/finishAdvice';
 import { useAppStore } from '@/state/appStore';
 import type { HistorySessionMark } from '@/state/slices/historySlice';
 import { phaseAssignmentQuestionForTaskDialog } from '@/state/slices/taskSlice';
@@ -13,7 +14,7 @@ import { localTodayIso } from '@/utils/dateUtils';
 import type { ProgressEdit, ProgressEntryResult } from '@/engine/progressEntry';
 import {
   planTaskDialogProgress, prepareTaskDialogSaveProgress, saveTaskDialog,
-  type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
+  dialogUnitConversion, type TaskDialogDraft, type TaskDialogInitialDuration, type TaskDialogStartEdit,
 } from '@/state/taskDialogSave';
 import { shownStart, startIsActual } from '@/utils/taskDates';
 import { hasMilestoneBlockingAssignments, milestoneRefusal } from '@/engine/taskMilestoneTransition';
@@ -37,6 +38,7 @@ import { TaskAssignmentsSection } from '@/components/task-sections/TaskAssignmen
 import { TaskWorkRuleField } from '@/components/task-sections/TaskWorkRuleField';
 import { TaskCodesFieldsSection } from '@/components/task-sections/TaskCodesFieldsSection';
 import { TaskDurationField } from '@/components/task-sections/TaskDurationField';
+import { durationUnitPatch } from '@/utils/durationUnitChange';
 import { TASK_PROPERTIES_HELP_ARTICLE_ID } from '@/state/helpArticles';
 import { defaultTaskMeasure } from '@/state/newTaskMeasure';
 
@@ -61,15 +63,16 @@ export function TaskDialog() {
   const setUI = useAppStore(s => s.setUI);
   const setTaskWorkRule = useAppStore(s => s.setTaskWorkRule);
   const project = useAppStore(s => s.project);
+  const taskStart = useAppStore(newTaskStart);
   const constructionMode = useAppStore(s => s.ui.constructionMode);
 
 
   const editingTask = editingTaskId ? tasks.find(t => t.id === editingTaskId) : null;
 
   const newTaskUnit = defaultTaskMeasure(project);
-  const [draft, setDraft] = useState<TaskDialogDraft>(() => blankDraft(project.startDate, constructionMode, newTaskUnit));
+  const [draft, setDraft] = useState<TaskDialogDraft>(() => blankDraft(taskStart, constructionMode, newTaskUnit));
   const [saveProgressError, setSaveProgressError] = useState<'afterStatusDate' | 'actualFinishBeforeStart'>();
-  const onChange = (patch: Partial<Task>) => {
+  const onChange = (patch: Partial<TaskDialogDraft>) => {
     setSaveProgressError(undefined);
     const state = useAppStore.getState();
     setDraft(d => {
@@ -83,7 +86,7 @@ export function TaskDialog() {
   };
 
   const [startDateEdit, setStartDateEdit] = useState<TaskDialogStartEdit>();
-  const originalStart = editingTask ? shownStart(editingTask) : project.startDate;
+  const originalStart = editingTask ? shownStart(editingTask) : taskStart;
   const startDate = startDateEdit?.date ?? originalStart;
   const initialDurationRef = useRef<TaskDialogInitialDuration | null>(null);
   const calendars = useAppStore(s => s.calendars);
@@ -137,10 +140,10 @@ export function TaskDialog() {
         unit: editingTask.time.durationUnit, scheduleDuration: editingTask.time.scheduleDuration, durationMinutes: editingTask.time.durationMinutes,
       };
     } else {
-      setDraft(blankDraft(project.startDate, constructionMode, newTaskUnit));
+      setDraft(blankDraft(taskStart, constructionMode, newTaskUnit));
     }
 
-  }, [showTaskDialog, editingTaskId, editingTask, sessionKey, project.startDate, constructionMode, newTaskUnit, historyMark, finishSession]);
+  }, [showTaskDialog, editingTaskId, editingTask, sessionKey, taskStart, constructionMode, newTaskUnit, historyMark, finishSession]);
 
   const initialFocus = useCallback(() => {
     const el = nameInputRef.current;
@@ -211,7 +214,7 @@ export function TaskDialog() {
     const input = {
       editingTaskId: editingTask ? editingTask.id : null,
       draft: draftRef.current,
-      startDate: editingTask ? startDateEdit : startDate,
+      startDate: startDateEdit,
       initialDuration: initialDurationRef.current,
       session: historyMarkRef.current,
       today: localTodayIso(),
@@ -343,7 +346,12 @@ export function TaskDialog() {
             </Field>
 
             <Field label={t('duration.label')}>
-              <TaskDurationField task={draft} calendar={effCal} onChange={onChange} />
+              <TaskDurationField
+                task={draft} calendar={effCal} onChange={onChange}
+                onConvertUnit={(_, conversion) => onChange({
+                  ...durationUnitPatch(conversion), unitConversion: dialogUnitConversion(draft, conversion),
+                })}
+              />
             </Field>
           </div>
           <TaskWorkRuleField

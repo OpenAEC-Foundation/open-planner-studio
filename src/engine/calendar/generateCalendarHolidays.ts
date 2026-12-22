@@ -1,6 +1,6 @@
 import type { Holiday, CalendarGeneration } from '@/types/calendar';
 import {
-  HOLIDAY_SETS, generateHolidays, generateRegionalBreak,
+  HOLIDAY_SETS, generateHolidays, generateRegionalBreak, isBouwvakRegion,
   type HolidayCountry,
 } from './holidays';
 import { parseDate } from '@/utils/dateUtils';
@@ -31,15 +31,13 @@ export function materializeHolidays(
   }
   const set = HOLIDAY_SETS[params.country];
   const holidays = generateHolidays(set, params.region, fromYear, toYear);
-  const bouwvakActive = params.country === 'NL' && params.bouwvak !== 'geen';
-  if (bouwvakActive) {
-    holidays.push(...generateRegionalBreak(params.bouwvak as 'noord' | 'midden' | 'zuid', fromYear, toYear));
-  }
+  const breakChoice = params.country === 'NL' && isBouwvakRegion(params.bouwvak) ? params.bouwvak : undefined;
+  if (breakChoice) holidays.push(...generateRegionalBreak(breakChoice, fromYear, toYear));
   holidays.sort((a, b) => a.startDate.localeCompare(b.startDate));
   const generation: CalendarGeneration = {
     ruleSetId: params.country,
     region: params.region,
-    breakChoice: bouwvakActive ? (params.bouwvak as 'noord' | 'midden' | 'zuid') : undefined,
+    breakChoice,
     generatedFromYear: fromYear,
     generatedToYear: toYear,
   };

@@ -11,7 +11,7 @@ export function isPinnedInProgress(time: TaskTime): boolean {
   return (!!time.actualStart || time.completion > 0) && time.completion < 1;
 }
 
-export function taskDurationUnit(task: Task): 'days' | 'hours' {
+export function taskDurationUnit(task: Pick<Task, 'time'>): 'days' | 'hours' {
   const legacy = task.time as Task['time'] & { durationUnit?: 'days' | 'hours' };
   return legacy.durationUnit ?? (legacy.durationMinutes != null ? 'hours' : 'days');
 }
@@ -60,7 +60,7 @@ export function writeDerivedSpan(task: Task, es: Date, ef: Date, cal: SpanCalend
   }
 }
 
-export function durationMinutesOf(task: Task, effCal: DurationCalendar): number {
+export function durationMinutesOf(task: Pick<Task, 'time'>, effCal: DurationCalendar): number {
   if (taskDurationUnit(task) === 'hours') return task.time.durationMinutes ?? 0;
   return task.time.scheduleDuration * effCal.hoursPerDay * 60;
 }
@@ -136,14 +136,19 @@ export function splitTotalSpanDays(task: Task, eng: DurationCalendar): number {
   return base + extraMinutes / (eng.hoursPerDay * 60);
 }
 
-export function finishOfTaskDuration(task: Task, eng: CalendarEngine, start: Date, workdays: boolean): Date {
+export function finishOfTaskDuration(
+  task: Task, eng: CalendarEngine, start: Date, workdays: boolean,
+  walk?: (amount: number, measure: 'workdays' | 'minutes') => Date,
+): Date {
   if (isZeroDurationMilestone(task)) return new Date(start.getTime());
   if (isElapsedTask(task)) return addElapsedMinutes(start, elapsedMinutesOf(task, eng));
   if (workdays) {
     const days = splitTotalSpanDays(task, eng);
-    return days > 0 ? eng.addMeasuredWorkdays(start, days) : new Date(start.getTime());
+    if (!(days > 0)) return new Date(start.getTime());
+    return walk ? walk(days, 'workdays') : eng.addMeasuredWorkdays(start, days);
   }
   const minutes = durationMinutesOf(task, eng);
   const work = taskDurationUnit(task) === 'hours' ? minutes : Math.round(minutes);
-  return eng.addWorkMinutes(start, splitTotalSpanMinutes(task.splitGaps, work));
+  const span = splitTotalSpanMinutes(task.splitGaps, work);
+  return walk ? walk(span, 'minutes') : eng.addWorkMinutes(start, span);
 }

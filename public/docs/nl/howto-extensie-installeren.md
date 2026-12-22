@@ -1,6 +1,6 @@
 # Een extensie installeren en beheren
 
-Doel: een extensie installeren, de toestemmingsvraag lezen, en de extensie later uitschakelen of verwijderen.
+Doel: een extensie installeren, de toestemmingsvraag lezen, de extensie bijwerken naar een nieuwe versie, en haar later uitschakelen of verwijderen.
 
 ## Wanneer je dit nodig hebt
 
@@ -21,7 +21,7 @@ Denk goed na voordat je er een installeert. Een extensie is programmacode die dr
 
 Na de installatie is de extensie meteen ingeschakeld. Op de kaart in *Bladeren* staat nu *Geïnstalleerd*. Wat de extensie toevoegt, zie je in de app zelf: een nieuwe knop in het lint, of een importformaat in *Bestand › Importeren*. Sommige extensies tonen ook een melding. Die herken je aan het voorvoegsel *Extensie* met de naam van de extensie.
 
-**Tutorials.** De tutorials zijn een extensie. Zie je in *Help* onder *Tutorials* de knop *Tutorials installeren*, dan opent die *Bestand › Extensies* op *Bladeren*. Ook de vraag na de eerste rondleiding installeert deze extensie. Beide routes tonen dezelfde toestemmingsvraag; je kunt hem weigeren.
+**Tutorials.** De tutorials zijn een extensie. Zie je in *Help* onder *Tutorials* de knop *Tutorials installeren*, dan opent die *Bestand › Extensies* op *Bladeren*. Ook de vraag na de eerste rondleiding installeert deze extensie. Beide routes tonen dezelfde toestemmingsvraag; je kunt hem weigeren. De app controleert daarna bij het opstarten op updates zoals beschreven onder *Een extensie bijwerken*.
 
 ### Een extensie uit een bestand installeren
 
@@ -36,6 +36,24 @@ Een ZIP-bestand moet een `manifest.json` en het hoofdbestand van de extensie bev
 Kan de app het ZIP- of JS-bestand niet installeren, bijvoorbeeld omdat een ZIP-bestand beschadigd is, dan toont de app de foutmelding *De extensie kon niet worden geïnstalleerd. Controleer het bestand en probeer opnieuw.* Annuleer je de bestandskeuze of weiger je de toestemmingsvraag, dan verschijnt er geen foutmelding.
 
 Aanvullende technische details staan in de debug-terminal. Zet die aan met *Instellingen › Project › App-instellingen*, groep *Geavanceerd*, [Debug-terminal inschakelen](settings://debugTerminal), en open hem met de knop *Debug-terminal tonen* in de statusbalk. Daar staat dan bijvoorbeeld *[Extensies] ZIP-installatie mislukt: Error: Geen manifest.json gevonden in ZIP*.
+
+### Een extensie bijwerken
+
+Bij het opstarten controleert de app op de achtergrond of er updates zijn voor geïnstalleerde extensies. Officiële catalogusextensies zoals Tutorials worden automatisch bijgewerkt als de versie geschikt is voor de app en de download overeenkomt met de checksum in de catalogus. Voor extra permissies vraagt de app eerst toestemming. Een lopende tutorial wordt niet onderbroken. De app probeert het bij de volgende start opnieuw.
+
+Extensies die je zelf via ZIP of JS installeert, worden niet automatisch bijgewerkt. Oudere appversies bewaarden de herkomst niet. Bij die installaties herkent de app de officiële pakketten aan hun inhoud. Een ongewijzigde kopie van zo’n pakket krijgt dus ook updates.
+
+Je kunt ook zelf een update starten, bijvoorbeeld als de catalogus geen checksum vermeldt.
+
+1. Kies *Bestand › Extensies*. Is er een nieuwere versie, dan staat op het tabblad *Geïnstalleerd* een getal: het aantal extensies dat je kunt bijwerken.
+2. Op de kaart van de extensie staat *Versie 1.2.2 is beschikbaar* met de knop *Bijwerken*. Dezelfde knop staat op de kaart in *Bladeren*, met daaronder *Geïnstalleerd: v1.2.1*.
+3. Klik op *Bijwerken*.
+
+De app downloadt de nieuwe versie en controleert haar op dezelfde manier als bij een nieuwe installatie. Vraagt de nieuwe versie geen permissies die de oude niet had, dan werkt de app haar meteen bij. Komen er permissies bij, of geeft de catalogus geen checksum, dan zie je eerst de toestemmingsvraag, met *Werkt v1.2.1 bij naar v1.2.2.* en in het rood de nieuwe permissies. Weiger je, dan blijft de oude versie staan.
+
+Je instellingen van de extensie blijven bewaard. Een uitgeschakelde extensie blijft uitgeschakeld; een ingeschakelde start meteen in de nieuwe versie. Mislukt de download of de controle, of start de nieuwe versie niet, dan blijft de oude versie geïnstalleerd en werkt ze zoals voorheen. Onder de kaart staat dan *Bijwerken is mislukt. De geïnstalleerde versie blijft in gebruik.*
+
+Heeft de nieuwe versie een nieuwere app nodig, dan staat er geen knop maar bijvoorbeeld *Versie 1.3.0 vereist Open Planner Studio 2026.52.1 of nieuwer*. Werk dan eerst de app bij. Heb jij een nieuwere versie dan de catalogus, bijvoorbeeld uit een ZIP-bestand, dan biedt de app niets aan.
 
 ### De toestemmingsvraag lezen
 

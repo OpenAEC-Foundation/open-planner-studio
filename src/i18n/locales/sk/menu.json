@@ -40,6 +40,18 @@
     "milestoneTitle": "Vytvoriť medzník",
     "relationTitle": "Pridať závislosť",
     "schedule": "Plán",
+    "scheduleMode": "Režim plánu",
+    "manualSchedule": "Ručne",
+    "autoSchedule": "Automaticky",
+    "manualScheduleTitle": "Vybrané úlohy naplánovať ručne: zachovajú aktuálny začiatok a dokončenie.",
+    "autoScheduleTitle": "Vybrané úlohy znova naplánovať automaticky: závislosti, obmedzenia a kalendár určia ich dátumy.",
+    "durationUnit": "Trvanie",
+    "durationUnitTitle": "Previesť jednotku trvania vybraných úloh na dni alebo hodiny.",
+    "durationUnitDays": "Na dni",
+    "durationUnitHours": "Na hodiny",
+    "durationUnitDaysTitle": "Previesť trvanie vybraných úloh na dni. Súhrnné úlohy, medzníky a hamaky zostanú nezmenené: ich trvanie vyplýva z iných úloh.",
+    "durationUnitHoursTitle": "Previesť trvanie vybraných úloh na hodiny. Súhrnné úlohy, medzníky a hamaky zostanú nezmenené: ich trvanie vyplýva z iných úloh.",
+    "durationUnitNoSelection": "Najprv vyberte úlohy, ktorých jednotku trvania chcete previesť.",
     "calculate": "Prepočítať",
     "calculateTitle": "Prepočítať CPM (F5)",
     "zoom": "Priblíženie",
@@ -203,10 +215,8 @@
     "ganttOnlyHint": "Dostupné len vtedy, keď je Gantt zobrazený.",
     "taskListOnlyHint": "Dostupné iba vtedy, keď je tabuľka úloh zobrazená",
     "relationLinkSelected": "Prepojiť vybrané úlohy",
-    "relationLinkSelectedHint": "Prepojí úlohy v poradí zoznamu: každá úloha sa stane predchádzajúcou úlohou pre nasledujúcu (FS, oneskorenie 0)",
     "relationSelectAtLeastTwo": "Vyberte aspoň dve úlohy",
     "relationSelectionHidden": "Nie všetky vybrané úlohy sú zobrazené (filter alebo zbalená fáza)",
-    "relationChainOrderUnclear": "Poradie vybraných úloh nie je pevné: úloha je pred aj za inou úlohou (zoskupenie), alebo dva medzníky zdieľajú zbalenú postupnosť",
     "relationAssignPredecessorsHint": "Vyberte predchádzajúce úlohy pre túto úlohu zo zoznamu s vyhľadávaním, s typom a oneskorením",
     "relationAssignSuccessorsHint": "Vyberte nasledujúce úlohy pre túto úlohu zo zoznamu s vyhľadávaním, s typom a oneskorením",
     "relationAddExternal": "Pridať prepojenie medzi projektmi…",
@@ -231,24 +241,28 @@
     "addLayout": "Vytvoriť rozloženie",
     "toggleRelations": "Čiary závislostí",
     "relationFindDependents": "Nájsť závislé projekty…",
-    "relationFindDependentsHint": "Vyhľadať v priečinku projekty s prepojením na tento harmonogram."
+    "relationFindDependentsHint": "Vyhľadať v priečinku projekty s prepojením na tento harmonogram.",
+    "screenColors_wbsLevel": "Podľa úrovne WBS"
   },
   "ifc": {
     "title": "Editor IFC",
     "generate": "Generovať IFC",
     "apply": "Použiť",
     "copy": "Kopírovať",
-    "lines": "riadkov"
+    "lines": "riadkov",
+    "generateFailed": "Kód IFC sa nepodarilo vygenerovať."
   },
   "projectInfo": {
     "title": "Nastavenia projektu",
     "name": "Názov projektu",
-    "number": "Číslo projektu",
     "description": "Popis",
     "author": "Autor",
-    "company": "Spoločnosť",
     "startDate": "Dátum začiatku",
     "endDate": "Dátum dokončenia",
+    "showContractWeeks": "Zobraziť zmluvné týždne",
+    "contractStartDate": "Dátum začiatku zmluvy",
+    "followProjectStart": "Sledovať začiatok projektu",
+    "contractWeeksHint": "Týždeň, ktorý obsahuje začiatok zmluvy, je C1. Číslovanie pokračuje aj po zmene roka, aj v tlači zostavy „Gantt-zostava“.",
     "defaultWorkRule": "Predvolený typ úlohy",
     "defaultWorkRuleHint": "Úlohy nastavené na „Štandard projektu“ nasledujú túto voľbu. Úlohy s vlastným typom úlohy si ponechajú svoju voľbu.",
     "anchorsFromOpenDocuments": "Brať kotvy z otvorených dokumentov",
@@ -293,6 +307,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (predvolené)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Súbor obsahuje údaje z inej aplikácie. Preto sa zachováva schéma z jeho pôvodnej hlavičky."
+    },
+    "finish": {
+      "target": "Dátum dokončenia je cieľový dátum. Aplikácia ho nevynucuje.",
+      "wizard": "Poznáte len dátum dokončenia? Vymažte dátum začiatku. Po vytvorení pridajte úlohy a závislosti a pozrite si neskorý začiatok v Nastaveniach projektu.",
+      "empty": "Najprv pridajte úlohu s trvaním. Kým je začiatok projektu prázdny, nové úlohy dostanú dočasne pôvodný dátum dokončenia ako začiatok.",
+      "noWork": "Pridajte úlohu alebo medzník a overte dátum dokončenia.",
+      "latest": "Začať najneskôr {{start}}",
+      "use": "Prevziať dátum začiatku",
+      "apply": "Tlačidlom „Použiť“ sa posunú predbežné dátumy úloh a aplikácia plán znova prepočíta.",
+      "fits": "Splniteľné. Vypočítané dokončenie {{finish}}.",
+      "late": "Neskoro. Vypočítané dokončenie {{finish}}.",
+      "driver": "Čo určuje dokončenie",
+      "basis": "Cieľový dátum {{target}} podľa {{calendar}}. Kontrola používa rovnaké kalendáre ako F5 a existujúce oneskorenia pri vyvažovaní. Dostupnosť zdrojov sa znova neoverí.",
+      "error": "Výsledok nie je spoľahlivý. Skontrolujte výpočet pomocou F5, závislosti a pracovnú dobu.",
+      "conflict": "Skontrolujte obmedzenie alebo závislosť pri {{task}}. Výpočet tomu nemôže vyhovieť.",
+      "changed": "Najprv použite zmenené nastavenia projektu, potom overte dátum dokončenia.",
+      "actual": "Tento plán obsahuje postup. Kontrola používa existujúce dátumy úloh a skutočne vykonanú prácu ponechá tak, ako je.",
+      "clear": "Vymazať dátum začiatku",
+      "back": "Prepočítať spätne",
+      "check": "Overiť dátum dokončenia",
+      "calculated": "Vypočítané dokončenie {{finish}}."
     }
   },
   "newProject": {
@@ -400,7 +435,7 @@
     "helpTutorialsInstall": "Nainštalovať návody",
     "helpDraft": "koncept",
     "helpCopyPrompt": "Kopírovať prompt",
-    "helpPromptCopied": "Skopírované. Teraz vložte prompt do Claude.",
+    "helpPromptCopied": "Skopírované. Vložte výzvu do svojho AI asistenta.",
     "helpPromptCopyFailed": "Kopírovanie sa nepodarilo. Vyberte text nižšie a skopírujte ho sami."
   },
   "export": {
@@ -462,6 +497,17 @@
     "installing": "Inštalácia...",
     "installedBadge": "Nainštalované",
     "installError": "Inštalácia zlyhala.",
+    "update": "Aktualizovať",
+    "updating": "Aktualizuje sa...",
+    "updateAvailable": "Verzia {{version}} je k dispozícii",
+    "updateNeedsApp": "Verzia {{version}} vyžaduje Open Planner Studio verzie {{minVersion}} alebo novšej",
+    "updateNeedsApi": "Verzia {{version}} nefunguje s touto verziou Open Planner Studio",
+    "updateError": "Aktualizácia sa nepodarila. Nainštalovaná verzia zostáva v používaní.",
+    "installedVersion": "Nainštalovaná: v{{version}}",
+    "updatesAvailable_one": "{{count}} aktualizácia k dispozícii",
+    "updatesAvailable_few": "{{count}} aktualizácie k dispozícii",
+    "updatesAvailable_many": "{{count}} aktualizácie k dispozícii",
+    "updatesAvailable_other": "{{count}} aktualizácií k dispozícii",
     "quarantined": "Karanténa",
     "quarantineReason": "Dôvod: {{reason}}",
     "quarantineRemove": "Odstrániť z úložiska",
@@ -471,7 +517,7 @@
     "minAppVersionRequired": "Vyžaduje Open Planner Studio ≥ {{minVersion}} (aktuálna verzia: {{appVersion}})",
     "missingPermission": "Rozšírenie „{{extensionId}}“ nemá oprávnenie: {{permission}}",
     "import": "Importovať",
-    "importSubtitle": "Importujte údaje projektu cez nainštalované rozšírenia.",
+    "importSubtitle": "Aktualizujte otvorený plán zo súboru alebo importujte údaje pomocou rozšírenia.",
     "importEmpty": "Nie sú nainštalované žiadne rozšírenia na import. Pridajte ich v sekcii Rozšírenia."
   },
   "wizard": {
@@ -500,5 +546,12 @@
     "cut": "Vystrihnúť",
     "fullscreen": "Prepnúť celú obrazovku",
     "bringAllToFront": "Priniesť všetko do popredia"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Typ súboru",
+      "fileTypeHint": "Iný typ súboru zvolíte v desktopovej aplikácii cez „Súbor → Uložiť ako“.",
+      "schemaForIfcx": "IFCX nemá schému IFC. Táto schéma platí, ak plán neskôr uložíte ako IFC."
+    }
   }
 }

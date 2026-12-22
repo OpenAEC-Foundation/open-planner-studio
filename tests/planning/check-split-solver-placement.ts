@@ -215,8 +215,8 @@ measureCase('twee gaten vanaf wo 11:00', 'ops', task('g4', '2026-06-03T11:00', 3
   }
   eq('255: alle drie de gevallen gemeten', observations.length, cases.length);
   const summary = JSON.stringify(observations);
-  console.log('KNOWNBUG255_SUMMARY', summary);
-  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Knownbug 255::${summary}`);
+  console.log('GEVAL255_SUMMARY', summary);
+  if (process.env.GITHUB_ACTIONS === 'true') console.log(`::notice title=Meting 255::${summary}`);
 }
 
 for (const f of failures) console.error(`XX ${f}`);

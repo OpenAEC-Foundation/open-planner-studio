@@ -54,6 +54,7 @@ function makeD2D(): { d2d: Draw2D; count(): number } {
   let pending = false;
   const stv = { font: '10px x', fillStyle: '', strokeStyle: '', lineWidth: 0, textAlign: 'left' as TextAlign, textBaseline: 'alphabetic' as TextBaseline };
   const d2d: Draw2D = {
+    drawImage() {},
     get font() { return stv.font; }, set font(v) { stv.font = v; },
     get fillStyle() { return stv.fillStyle; }, set fillStyle(v) { stv.fillStyle = v; },
     get strokeStyle() { return stv.strokeStyle; }, set strokeStyle(v) { stv.strokeStyle = v; },

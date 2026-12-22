@@ -48,6 +48,53 @@ function linkedPackageRoots(modules: string): string[] {
 import { worktreeRoot, readRecordedPort } from './scripts/dev-port.mjs';
 // @ts-expect-error — headless-bundle.mjs is plain JS zonder types
 import { STUBBED, stubModuleSource, zustandWithoutReactSource } from './scripts/lib/headless-bundle.mjs';
+import { assertNoIfcComparison } from './scripts/lib/ifc-comparison-bundle.mjs';
+
+function ifcComparisonBoundary(): Plugin {
+  return {
+    name: 'ops-ifc-comparison-boundary',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const [file, output] of Object.entries(bundle)) {
+        if (output.type === 'chunk') assertNoIfcComparison(output.code, file);
+      }
+    },
+  };
+}
+
+function preloadStartupStore(): Plugin {
+  let base = '/';
+  return {
+    name: 'ops-preload-startup-store',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const chunks = Object.values(ctx.bundle ?? {}).flatMap((output) => (output.type === 'chunk' ? [output] : []));
+        const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const walk = (name: string, into: Set<string>) => {
+          if (into.has(name)) return;
+          into.add(name);
+          for (const dependency of byName.get(name)?.imports ?? []) walk(dependency, into);
+        };
+        const loadedByEntry = new Set<string>();
+        for (const chunk of chunks) if (chunk.isEntry) walk(chunk.fileName, loadedByEntry);
+        const startup = new Set<string>();
+        for (const chunk of chunks) {
+          if (chunk.moduleIds.some((id) => /[\\/]src[\\/]startup[\\/]initialSettings\.ts$/.test(id))) walk(chunk.fileName, startup);
+        }
+        return [...startup].filter((name) => !loadedByEntry.has(name)).map((name) => ({
+          tag: 'link',
+          attrs: { rel: 'modulepreload', crossorigin: true, href: base + name },
+          injectTo: 'head' as const,
+        }));
+      },
+    },
+  };
+}
 
 /**
  * De grens van de workerbundels (#804 stap 4), dezelfde als die van de headless kern (`scripts/lib/headless-bundle.mjs`).
@@ -85,9 +132,10 @@ const PLATFORM_MODE = 'platform';
 const PLATFORM_OUT_DIR = 'dist-platform';
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react()],
+  plugins: [react(), ifcComparisonBoundary(), preloadStartupStore()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __OPS_IFC_MERGE_COMPARISON__: 'false',
     // Per-worktree instance slug (set by scripts/tauri-dev.mjs); '' in a plain
     // build. Used to isolate the auto-save recovery file across worktrees.
     __OPS_DEV_INSTANCE__: JSON.stringify(process.env.OPS_DEV_INSTANCE ?? ''),
@@ -103,7 +151,7 @@ export default defineConfig(({ mode }) => ({
   },
   // Web Workers (nivelleren op de achtergrond, `services/leveling/`): ES-modules, zodat een worker
   // die engine-code met dynamische imports meeneemt ook in de productiebuild bundelt.
-  worker: { format: 'es', plugins: () => [workerBoundary()] },
+  worker: { format: 'es', plugins: () => [workerBoundary(), ifcComparisonBoundary()] },
   server: {
     // Port comes from scripts/tauri-dev.mjs (OPS_DEV_PORT) so the desktop
     // window's devUrl always matches. strictPort makes a clash fail loudly
@@ -158,12 +206,6 @@ export default defineConfig(({ mode }) => ({
             const m = id.match(/\/locales\/([^/]+)\//);
             return m ? `locale-${m[1]}` : 'locales';
           }
-          // MPP-lezer (CFB-container + fieldmaps, fase 3.8 e1, T8): alleen dynamisch geïmporteerd
-          // via de mpp-entry in formatRegistry.ts, dus een eigen chunk houdt hem uit de main graf.
-          if (id.includes('/src/services/mpp/')) return 'mpp-reader';
-          // XER-lezer: byteparser, kalenderdecoder en semantische reader worden alleen via de
-          // registry geladen en blijven samen in een eigen lazy chunk.
-          if (id.includes('/src/services/xer/')) return 'xer-reader';
           if (id.includes('/node_modules/')) {
             // React runtime (react, react-dom, its scheduler dep).
             if (

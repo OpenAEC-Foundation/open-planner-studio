@@ -1,6 +1,6 @@
 import type {
   SITE_CONFLICT_CODE, SiteFileInfo, SiteStorage, SiteVersionInfo,
-} from './siteHost';
+} from './fileAccessTypes';
 
 export type HostVersion = string | number;
 

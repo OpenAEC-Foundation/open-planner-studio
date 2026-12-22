@@ -145,7 +145,7 @@ const docA = S().activeDocumentId;
 const recovered = await readRecoveryDocument({
   id: docA, ifc: serializeRecoverySnapshot(S()), filePath: null,
   isDirty: S().isDirty, datesAsRecorded: S().datesAsRecorded, mtime: null,
-}, new Map(), false);
+}, new Map());
 const fresh = createAppStoreContext().store;
 eq('herstel: geen document overgeslagen', fresh.getState().restoreDocuments([recovered], docA).skippedIds, []);
 eq('herstel: bevestigde naam terug', fresh.getState().customTaskTypes, [{ id: 'ctt-gevel', name: 'GEVELCONTROLE', color: C[0] }]);
@@ -179,7 +179,32 @@ S().updateTask(kozijnTask, { name: 'Kozijn plaatsen' });
 useAppStore.setState({ isDirty: false });
 const events = () => [S().historyEvents.length, S().nextHistorySequence, applied()];
 const eventsBefore = events();
+const catalogSlots = (): object[] => {
+  const slots: object[] = [];
+  for (const event of S().historyEvents) {
+    for (const delta of event.deltas) {
+      if (delta.kind !== 'document-data' || delta.documentId !== docC) continue;
+      slots.push(delta.before.customTaskTypes as object, delta.after.customTaskTypes as object);
+    }
+  }
+  return slots;
+};
+const slotsBeforeRename = catalogSlots();
 eq('stil: uitslag', S().renameUnusedProjectTaskType(docC, 'ctt-stel', '  Stelkozijnen  '), { status: 'renamed' });
+const slotsAfterRename = catalogSlots();
+let identityBreaks = 0;
+for (let i = 0; i < slotsBeforeRename.length; i++) {
+  for (let j = i + 1; j < slotsBeforeRename.length; j++) {
+    if (slotsBeforeRename[i] !== slotsBeforeRename[j]) continue;
+    const a = slotsAfterRename[i];
+    const b = slotsAfterRename[j];
+    if (a !== b && a !== slotsBeforeRename[i] && b !== slotsBeforeRename[i]) identityBreaks++;
+  }
+}
+eq('stil: gedeelde catalogusarrays in history blijven gedeeld (identity)', identityBreaks, 0);
+const renamedAfter = new Set(slotsAfterRename.filter((slot, i) => slot !== slotsBeforeRename[i]));
+const renamedBefore = new Set(slotsBeforeRename.filter((slot, i) => slotsAfterRename[i] !== slot));
+eq('stil: hernoemde catalogi: per gedeelde basis hooguit één array', renamedAfter.size <= renamedBefore.size, true);
 eq('stil: nieuwe naam in het project', projectNames(), ['ctt-kozijn=Kozijnen', 'ctt-stel=Stelkozijnen']);
 eq('stil: document niet gewijzigd', S().isDirty, false);
 eq('stil: geen ongedaan-maakstap', events(), eventsBefore);
@@ -282,9 +307,11 @@ async function autoSaveRace(silent: boolean): Promise<boolean> {
   const st = store.getState;
   const entered = deferred<void>();
   const release = deferred<void>();
+  const onDisk = writeIFCForComparison(buildWriteIFCInput(st(), 'merge'));
   const handle = {
     kind: 'file', name: 'Planning.ifc',
     async queryPermission() { return 'granted'; },
+    async getFile() { return new File([onDisk], 'Planning.ifc'); },
     async isSameEntry(other: unknown) { return other === this; },
     async createWritable() {
       return {

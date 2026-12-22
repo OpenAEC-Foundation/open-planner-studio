@@ -4,7 +4,7 @@ import { maxGanttZoom, TIMESCALE_ZOOM } from '@/engine/renderer/timelineTiers';
 import { getGanttChartWidth, clampGanttScroll } from '@/utils/ganttViewport';
 import { clamp } from '@/utils/collections';
 import {
-  allBandKeys, firstTaskOccurrence, type ViewRow,
+  allBandKeys, type ViewRow,
 } from '@/engine/view/visibleRows';
 import type {
   ViewState, TimeScale, AppSlice, FilterNode, GroupLevel, SortLevel,
@@ -12,7 +12,7 @@ import type {
 } from './types';
 import { dropBrokenLayouts, liveSessionLayouts, switchLayoutOff, switchLayoutOn } from '@/engine/view/layoutPresets';
 import { currentLayoutParts, currentOverlays, overlaysToUi } from '../layoutView';
-import type { LayoutOverlays } from '@/types/view';
+import type { FitRequest, LayoutOverlays } from '@/types/view';
 import { persistOverlays } from '../overlaySettings';
 import { taskGridSurfaceForRibbonTab } from '@/engine/taskGrid/preferences';
 import {
@@ -23,22 +23,6 @@ import { deriveViewRows, viewRowInputs } from '../viewRows';
 import type { StoreRuntime } from '../runtime/storeRuntime';
 export { deriveViewRows } from '../viewRows';
 
-export interface FocusTaskOccurrence {
-  taskId: string;
-  rowKey: string;
-  rowIndex: number;
-}
-
-export function resolveFirstVisibleFocusOccurrence(
-  rows: readonly ViewRow[],
-  taskId: string,
-): FocusTaskOccurrence | null {
-  const occurrence = firstTaskOccurrence(rows, taskId);
-  return occurrence === null
-    ? null
-    : { taskId, rowKey: occurrence.rowKey, rowIndex: occurrence.rowIndex };
-}
-
 export interface ViewSlice {
   view: ViewState;
   viewRows: ViewRow[];
@@ -46,7 +30,7 @@ export interface ViewSlice {
   setTimeScale: (scale: TimeScale) => void;
   setScroll: (x: number, y: number) => void;
   setViewStartDate: (date: string) => void;
-  requestFitToProject: () => void;
+  requestFitToProject: (request: FitRequest) => void;
   clearPendingFit: () => void;
   focusOnTask: (taskId: string, opts?: { preserveZoom?: boolean }) => void;
   clearPendingFocusTask: () => void;
@@ -163,14 +147,17 @@ export const createViewSlice = (runtime: StoreRuntime): AppSlice<ViewSlice> => (
       s.view.viewStartDate = date;
     }),
 
-  requestFitToProject: () =>
+  requestFitToProject: (request) =>
     set((s) => {
       s.view.pendingFit = true;
+      if (request === 'explicit') s.view.pendingFitExplicit = true;
+      else delete s.view.pendingFitExplicit;
     }),
 
   clearPendingFit: () =>
     set((s) => {
       s.view.pendingFit = false;
+      delete s.view.pendingFitExplicit;
     }),
 
   focusOnTask: (taskId, opts) => {

@@ -12,7 +12,8 @@ import type { WriteIFCInput } from '@/services/ifc/ifcWriter';
 import { documentContentOf } from '@/state/documentSaveState';
 import { computeIfcOutputHere, prepareIfcOutput } from '@/state/prepareIfcOutput';
 import { loadStore, openInStore } from './ifcAppRoute';
-import { ROOT } from './ifcBonsaiPin';
+import { makeBands } from '@/utils/effectiveWorkTime';
+import { ROOT, withBonsaiWorkWeek } from './ifcBonsaiPin';
 import { canon, doubleMemberships, mergeProblems, openForeign, sameBytes, settle, shownAfterOpen } from './ifcMergeKern';
 import { installDeterminism } from './ifcPariteitKern';
 import { checkVoltooid } from './checkKit';
@@ -56,8 +57,6 @@ async function main(): Promise<void> {
   const withSecondCrew = (t: string) => append(patch(t, 120, 4, '(#118,#8700,#30)'),
     ["#8700=IFCLABORRESOURCE('0steigerPloeg000000000',#117,'Steigerploeg',$,$,$,$,$,$,$,.NOTDEFINED.);"]);
   const withDoubleCrew = (t: string) => append(t, ["#8710=IFCRELASSIGNSTOPROCESS('0tweedeToewijzing00000',#119,$,$,(#118),$,#104,$);"]);
-  const withWorkWeek = (t: string) => append(patch(t, 98, 6, '(#8600)'), ["#8600=IFCWORKTIME('Werkweek',.PREDICTED.,$,#8601,$,$);",
-    '#8601=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#8602));', "#8602=IFCTIMEPERIOD('07:00:00','16:00:00');"]);
   const SHARED_PSET = await settle(new Uint8Array(readFileSync(join(ROOT, 'tests/fixtures/ifc-foreign/council/r5sol-gedeelde-calendar-pset.ifc'))));
 
   const SOURCES: Readonly<Record<string, Uint8Array>> = {
@@ -68,10 +67,10 @@ async function main(): Promise<void> {
     'Nests onder een schema': encode(withNestSchedule(B4D)),
     'Control onder een schema': encode(withControlSchedule(B4D)),
     'Nests van het tweede schema': encode(withSecondNest(B4D)),
-    'Control onder een kalender met werktijden': encode(patch(withWorkWeek(B4D), 122, 4, '(#104,#108,#131,#144,#160)')),
+    'Control onder een kalender met werktijden': encode(patch(withBonsaiWorkWeek(B4D), 122, 4, '(#104,#108,#131,#144,#160)')),
     'gedeelde pset (b)': SHARED_PSET,
   };
-  const COMBINED = encode(withWorkWeek(withSecondNest(withNestSchedule(withNestTask(B4D)))));
+  const COMBINED = encode(withBonsaiWorkWeek(withSecondNest(withNestSchedule(withNestTask(B4D)))));
 
   const { buildWriteIFCInput } = await loadStore();
   type Store = Awaited<ReturnType<typeof openInStore>>['store'];
@@ -112,7 +111,7 @@ async function main(): Promise<void> {
     const domain = buildWriteIFCInput(store.getState(), 'merge');
     const planning = (id: number) => { const c = si.chunkOf(String(id)); return c >= 0 && sc.selection.inD[c] === 1; };
     const gone = (id: number) => planning(id) && oi.chunkOf(String(id)) < 0;
-    const departure = departuresOf(si, sc.selection.inD, { stepIds, before: opened, after: domain });
+    const departure = departuresOf(si, sc, { stepIds, before: opened, after: domain });
     const leaves = (relation: number) => { const d = departure(relation); return 'leave' in d ? d.leave : new Set<number>(); };
     const listed = new Set(changes.map(c => c.id));
     const unlisted: string[] = [];
@@ -207,7 +206,12 @@ async function main(): Promise<void> {
     { source: 'bonsai-4d.ifc', label: 'Process onder een taak: een toewijzing gewist', act: s => { s.unassignResource(s.assignments[0].id); },
       list: ['gewijzigd #120'], then: (out, src) => eq('Process onder een taak, gewist: #120 houdt de wand', lineOf(out, 120), lineOf(src, 120).replace('(#118,#30)', '(#30)')) },
     { source: 'bonsai-4d.ifc', label: 'Process onder een taak: een tweede ploeg erbij', act: s => { s.assignResource(task(s, 'Wand A bouwen').id, s.addResource(NEW_CREW), 1); },
-      list: ['gewijzigd #120'] },
+      list: [], then: (out, src) => {
+        eq('Process onder een taak, tweede ploeg erbij: #120 blijft bytegelijk', lineOf(out, 120), lineOf(src, 120));
+        const rows = decode(out).split('\n');
+        const own = rows.findIndex(l => /=IFCRELASSIGNSTOPROCESS\(/.test(l) && /,#104,/.test(l) && !l.startsWith('#120='));
+        eq('Process onder een taak, tweede ploeg erbij: de eigen toewijzing staat direct na #120', own - 1, rows.findIndex(l => l.startsWith('#120=')));
+      } },
     { source: 'Process met twee ploegen', label: 'Process onder een taak: één van twee ploegen gewist', act: s => {
       s.unassignResource(s.assignments.find(a => s.resources.find(r => r.id === a.resourceId)?.name === 'Metselploeg')!.id);
     }, list: ['gewijzigd #120'], then: (out, src) => eq('Process met twee ploegen, gewist: de andere ploeg en de wand blijven', lineOf(out, 120), lineOf(src, 120).replace('(#118,#8700,#30)', '(#8700,#30)')) },
@@ -276,7 +280,7 @@ async function main(): Promise<void> {
   }
 
   {
-    const at = 'bonsai-4d.ifc: een toewijzing gewist, opslaan, Ctrl+Z, opslaan, heropenen (knownbug 2355)';
+    const at = 'bonsai-4d.ifc: een toewijzing gewist, opslaan, Ctrl+Z, opslaan, heropenen';
     const src = SOURCES['bonsai-4d.ifc'];
     const store = await opened(src);
     store.getState().unassignResource(store.getState().assignments[0].id);
@@ -323,22 +327,36 @@ async function main(): Promise<void> {
   {
     const store = await opened(SOURCES['gedeelde pset (b)']);
     store.getState().setCalendar({ ...store.getState().calendar, hoursPerDay: 7 });
-    const outcome = await savedStep('knownbug 2385, gedeelde pset (b): andere uren per dag op de gedeelde kalender', store);
-    eq('knownbug 2385: weigert zoals main', outcome.all, ['gemengde-relatie #52: IFCRELDEFINESBYPROPERTIES #52: de pset OPS_Calendar van IFCWORKCALENDAR #46 veranderde (of de writer deelt haar)']);
+    const outcome = await savedStep('gedeelde pset (b): andere uren per dag op de gedeelde kalender', store);
+    eq('weigert zoals main', outcome.all, ['gemengde-relatie #52: IFCRELDEFINESBYPROPERTIES #52: de pset OPS_Calendar van IFCWORKCALENDAR #46 veranderde (of de writer deelt haar)']);
   }
 
   {
     const store = await opened(SOURCES['bonsai-4d.ifc']);
+    const state = store.getState;
+    const finish = () => task(state(), 'Wand A bouwen').time.earlyFinish;
+    eq('ontbrekende werktijden laten de einddatum uit de bron staan', [state().cpmResult?.errorInfo, finish()],
+      [{ code: 'calendarWithoutWorkTime', taskName: 'Wand A bouwen', calendarName: 'Werkweek' }, '2026-02-06T17:00']);
     ownCalendar(store.getState(), 'Wand A bouwen');
-    const outcome = await savedStep('knownbug 2378, bonsai-4d.ifc: Wand A bouwen een eigen kalender en doorrekenen', store);
-    eq('knownbug 2378: de weigering heeft nog dezelfde redenen', outcome.all, ['bronvorm-leest-anders #undefined: 2 veld(en) in de vorm van de bron lezen na openen anders: '
-      + 'taak task-ifc-22icVZXFsEZ1Ius5rjnii6, time.earlyFinish: "2026-02-06T17:00" na herlezen in plaats van "2026-02-02T09:00"; '
-      + 'taak task-ifc-22icVZXFsEZ1Ius5rjnii6, time.lateFinish: "2026-02-06T17:00" na herlezen in plaats van "2026-02-02T09:00"']);
+    eq('F5 noemt de eigen kalender van de taak', [state().cpmResult?.errorInfo?.calendarName, finish()],
+      ['Eigen kalender', '2026-02-06T17:00']);
+    const outcome = await savedStep('bonsai-4d.ifc: Wand A bouwen een eigen kalender en doorrekenen', store);
+    eq('de kalenderkeuze kan al worden opgeslagen', outcome.written, true);
+    const hours = { workStartHour: 9, workEndHour: 17, hoursPerDay: 8, workTime: makeBands([1, 2, 3, 4, 5], [{ start: 540, end: 1020 }]) };
+    state().updateCalendar(task(state(), 'Wand A bouwen').calendarId!, hours);
+    state().runCPM();
+    eq('de opvolger heeft nog geen werktijden', state().cpmResult?.errorInfo?.taskName, 'Wand B bouwen');
+    state().setCalendar({ ...state().calendar, ...hours });
+    state().runCPM();
+    eq('vijf werkdagen tot vrijdag, de opvolger begint maandag',
+      [state().cpmResult?.error, finish(), task(state(), 'Wand B bouwen').time.earlyStart],
+      [undefined, '2026-02-06T17:00', '2026-02-09T09:00']);
+    eq('de planning met werktijden leest hetzelfde terug', (await savedStep('bonsai-4d.ifc met werktijden', store)).written, true);
   }
 
   {
     const store = await opened(SOURCES['bonsai-4d.ifc']);
-    const at = 'knownbug 2379, bonsai-4d.ifc';
+    const at = 'bonsai-4d.ifc';
     store.getState().deleteTask(task(store.getState(), 'Wand B bouwen').id);
     const first = await savedStep(`${at}: Wand B bouwen gewist, opslaan`, store);
     eq(`${at}: de eerste opslag schrijft`, [first.written, first.changes], [true, ['gewijzigd #116', 'gewijzigd #122', 'vervallen #178']]);
@@ -347,7 +365,7 @@ async function main(): Promise<void> {
     eq(`${at}: de tweede opslag schrijft`, [second.written, second.changes], [true, []]);
     store.getState().moveTaskTo(task(store.getState(), 'Wand A bouwen').id, { parentId: null, childIndex: 0 }, PHASES);
     const third = await savedStep(`${at}: Wand A bouwen bovenaan als wortel-taak, opslaan`, store);
-    eq(`${at}: de derde opslag weigert nog om dezelfde redenen`, third.all, ['planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: "hours" → "days"']);
+    eq(`${at}: de derde opslag bewaart de duur van de taak zonder kinderen`, third.written, true);
   }
 
   async function refusesOutput(label: string, source: string, act: (s: State) => void,
@@ -375,6 +393,12 @@ async function main(): Promise<void> {
   await refusesOutput('het hele stuk vervalt terwijl er vreemde leden over zijn', 'bonsai-4d.ifc', unassigned,
     (out, changes) => [out.replace(`${line120(out)}\n`, ''), changes.map(c => c.id === 120 && c.kind !== 'teruggezet' ? { kind: 'vervallen' as const, id: c.id, oldBytes: c.oldBytes } : c)]);
   await refusesOutput('de wijziging staat niet op de wijzigingslijst', 'bonsai-4d.ifc', unassigned, (out, changes) => [out, changes.filter(c => c.id !== 120)]);
+  await refusesOutput('een tweede ploeg erbij, en de eigen toewijzing staat vóór #120', 'bonsai-4d.ifc',
+    s => { s.assignResource(task(s, 'Wand A bouwen').id, s.addResource(NEW_CREW), 1); }, (out, changes) => {
+      const own = out.split('\n').find(l => /=IFCRELASSIGNSTOPROCESS\(/.test(l) && /,#104,/.test(l) && !l.startsWith('#120='))!;
+      const without = out.replace(`${own}\n`, '');
+      return [without.replace(line120(without), l => `${own}\n${l}`), changes];
+    });
   await refusesOutput('een vreemd lid gaat mee uit het stuk', 'bonsai-4d.ifc', unassigned, (out, changes) => {
     const trimmed = line120(out).replace('(#30)', '()');
     return [out.replace(line120(out), () => trimmed), changes.map(c => c.id === 120 && c.kind === 'gewijzigd' ? { ...c, newBytes: encode(decode(c.newBytes).replace('(#30)', '()')) } : c)];
@@ -534,8 +558,8 @@ async function main(): Promise<void> {
     "reeks 804d, stap 3": [
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 1 na de bewerking: #8608 → #101",
       "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622, argument 4 na de bewerking: (#104) → (#100)",
-      "niet-eenduidig #102: IFCRELASSIGNSTOCONTROL #102: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8558) als een ander stuk van de bron",
-      "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8558) als een ander stuk van de bron",
+      "niet-eenduidig #102: IFCRELASSIGNSTOCONTROL #102: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
+      "niet-eenduidig #8622: IFCRELASSIGNSTOCONTROL #8622: heeft in de uitvoer na de bewerking dezelfde tegenhanger (#8559) als een ander stuk van de bron",
     ],
     "reeks 804d, stap 5": [
       "planning-na-openen #undefined: taak task-ifc-2lNOVVAc3x$DPP3aHgo958.time.durationUnit: \"hours\" → \"days\"",
@@ -567,7 +591,7 @@ async function main(): Promise<void> {
       for (const kind of outcome.kinds) kinds.set(kind.split(' ')[0], (kinds.get(kind.split(' ')[0]) ?? 0) + 1);
       const key = `reeks ${seed.toString(16)}, stap ${step + 1}`;
       refusedSteps.push(key);
-      eq(`${at}: alleen een weigering met de redenen van vandaag (knownbug 2378, 2379 of 2356 b)`, outcome.all, TODAY[key] ?? []);
+      eq(`${at}: alleen een weigering met de redenen van vandaag (2379 of 2356 b)`, outcome.all, TODAY[key] ?? []);
       sequenceLog.push(`${at}: geweigerd ${JSON.stringify(outcome.all)}`);
       store.getState().undo();
       undoable--;

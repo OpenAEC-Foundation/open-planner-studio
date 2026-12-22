@@ -32,6 +32,8 @@ De layout staat nu als knop in het lint, maar is nog niet toegepast. Klik op de 
 
 ### Het filter instellen
 
+Kies bij *Tot en met niveau* bijvoorbeeld *2* om alleen de bovenste twee niveaus van de taakboom te tonen. De bovenste taken zijn niveau 1. Eigen WBS-codes en groeperingen veranderen het niveau niet. Kies *Volledige WBS* om de grens weg te halen. Met extra filterregels zie je tot die grens de takken waarin taken aan de regels voldoen. Een gegroepeerde weergave toont alleen bladtaken binnen de grens.
+
 Onder *Filteren* bouw je regels. Klik op *+ regel*, kies een *Veld*, een *Operator* en een waarde. Wil je alleen de kritieke taken: veld *Kritiek*, operator *is gelijk aan*, waarde *Ja*. De velden zijn onder meer *Taaknaam*, *Start*, *Einde*, *Totale speling*, *Voortgang*, *Status* en *Mijlpaal*, plus je eigen activiteitscodes en velden en *Resources*. De operatoren hangen af van het soort veld: bij tekst kun je bijvoorbeeld *bevat* kiezen, bij getallen en datums *tussen*.
 
 Welke operatoren je krijgt, hangt af van het soort veld:
@@ -39,7 +41,7 @@ Welke operatoren je krijgt, hangt af van het soort veld:
 - Tekst (*Taaknaam*, *WBS*): *is gelijk aan*, *is ongelijk aan*, *bevat*, *begint met* en *is leeg*.
 - Getal en datum (*Totale speling*, *Start*, *Voortgang*): *is gelijk aan*, *is ongelijk aan*, *kleiner dan*, *kleiner of gelijk aan*, *groter dan*, *groter of gelijk aan*, *tussen* en *is leeg*. Bij *tussen* staan er twee velden: bij een getal met *Van* en *Tot* als hint, bij een datum zonder hint (de eerste datum is het begin, de tweede het einde).
 - Ja/nee (*Kritiek*, *Mijlpaal*, *Bijna kritiek*): *is gelijk aan* en *is ongelijk aan*, met als waarde *Ja* of *Nee*.
-- Keuze (*Werksoort*, een activiteitscode): *is gelijk aan*, *is ongelijk aan*, *is een van* (met aanvinkbare waarden) en *is leeg*.
+- Keuze (*Werksoort*, een activiteitscode): *is gelijk aan*, *is ongelijk aan*, *is een van* (met aanvinkbare waarden) en *is leeg*. Bij *Werksoort* staan ook de eigen werksoorten van het project tussen de waarden.
 - *Resources*: *is een van* en *is leeg*.
 - *In uitvoering*: alleen *tussen*, met twee datums (van en tot).
 

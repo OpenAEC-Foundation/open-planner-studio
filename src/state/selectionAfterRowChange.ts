@@ -90,3 +90,8 @@ export function selectNeighbourAfterRemoval(
     ? { rowKey: s.ui.gridActiveRowKey, taskIds: [neighbour.task.id], selection }
     : null;
 }
+
+export function selectSingleTask(s: { selectedTaskIds: string[]; activeTaskId: string | null }, taskId: string): void {
+  s.selectedTaskIds = [taskId];
+  s.activeTaskId = taskId;
+}

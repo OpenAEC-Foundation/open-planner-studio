@@ -1,11 +1,12 @@
 import { clamp } from '@/utils/collections';
 import type { MeasuredDuration } from '@/utils/taskDuration';
-import { dayOf, parseDate } from '@/utils/dateUtils';
+import { dayOf } from '@/utils/dateUtils';
 import { latestFinish } from '@/utils/taskDates';
-import { signedWorkDaysBetween } from '@/engine/variance';
+import { varianceWorkDays } from '@/engine/variance';
+import { isElapsedTask } from '@/engine/scheduler/duration';
 import {
-  type ReportContext, type ProgressState, durationDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, onHourCalendar, progressState, scheduleSlip,
-  remainingDays, remainingMeasure, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
+  type ReportContext, type ProgressState, durationWeightDays, elapsedWorkFraction, isNearCritical, activityTasks, makeEngineCache, progressState, scheduleSlip,
+  remainingDays, remainingMeasure, taskHoursPerDay, resolvePeriodFor, round1, statusMoment, taskFinish, taskStart,
 } from './reportCommon';
 import { type ReportingPeriod, periodDays, windowEnd } from './reportingPeriod';
 
@@ -21,6 +22,7 @@ export interface ProgressRow {
   completion: number;
   remainingDays: number;
   remaining: MeasuredDuration;
+  hoursPerDay: number;
   totalFloat: number;
   isCritical: boolean;
   isNearCritical: boolean;
@@ -69,7 +71,6 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     : periodTo;
   const engines = makeEngineCache(ctx);
   const baseMap = new Map(ctx.baseline ? ctx.baseline.tasks.map(b => [b.taskId, b]) : []);
-  const refDate = parseDate(ref);
   const moment = statusMoment(ctx);
 
   const leaves = activityTasks(ctx.tasks);
@@ -95,6 +96,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       completion: t.time.completion,
       remainingDays: remainingDays(ctx, t),
       remaining: remainingMeasure(t),
+      hoursPerDay: taskHoursPerDay(ctx, t),
       totalFloat: t.time.totalFloat,
       isCritical: state !== 'complete' && t.time.isCritical,
       isNearCritical: state !== 'complete' && isNearCritical(t, opts.nearCriticalDays),
@@ -103,16 +105,11 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
       status,
     });
 
-    const weight = durationDays(ctx, t);
+    const weight = durationWeightDays(ctx, t);
     if (weight <= 0) continue;
     const start = bt ? bt.start : taskStart(t);
     const finish = bt ? bt.finish : taskFinish(t);
-    const eng = engines.forTask(t);
-    let plannedFrac: number;
-    if (onHourCalendar(ctx, t) || (moment && eng.isHourMode)) plannedFrac = elapsedWorkFraction(eng, start, finish, ref, moment);
-    else if (refDate < parseDate(start)) plannedFrac = 0;
-    else if (refDate >= parseDate(finish)) plannedFrac = 1;
-    else plannedFrac = clamp(eng.workDaysBetween(parseDate(start), refDate) / weight, 0, 1);
+    const plannedFrac = elapsedWorkFraction(engines.forTask(t), start, finish, ref, moment, isElapsedTask(t));
     if (bt) baselineWeighted = true;
     weightSum += weight;
     plannedSum += weight * plannedFrac;
@@ -128,7 +125,7 @@ export function computeProgressReport(ctx: ReportContext, opts: ProgressReportOp
     : ctx.baseline?.projectEnd;
   const projectEngine = engines.project;
   const finishVarianceDays = baselineFinish && forecastFinish
-    ? signedWorkDaysBetween(projectEngine, baselineFinish, forecastFinish)
+    ? varianceWorkDays(projectEngine, baselineFinish, forecastFinish, 'finish')
     : undefined;
 
   const completedInPeriod = all.filter(r => {

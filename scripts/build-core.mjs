@@ -2,6 +2,8 @@
 import esbuild from 'esbuild';
 import ts from 'typescript';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { esbuildNodeDefines } from './lib/esbuild-node-defines.mjs';
+import { assertNoIfcComparison } from './lib/ifc-comparison-bundle.mjs';
 import { forbiddenInputs, headlessStubPlugin, metafileInputs } from './lib/headless-bundle.mjs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,16 +31,11 @@ const result = await esbuild.build({
   alias: { '@': join(root, 'src') },
   plugins: [stubPlugin],
   metafile: true,
+  minifySyntax: true,
   legalComments: 'eof',
   logLevel: 'warning',
   banner: { js: `// ${CORE_PACKAGE_NAME} ${appPkg.version} — ${appPkg.license}. Gebouwd met scripts/build-core.mjs; niet met de hand bewerken.` },
-  define: {
-    'import.meta.env.DEV': 'false',
-    'import.meta.env.PROD': 'true',
-    'import.meta.env.MODE': '"production"',
-    '__OPS_DEV_INSTANCE__': '"core"',
-    '__OPS_CORE_VERSION__': JSON.stringify(appPkg.version),
-  },
+  define: esbuildNodeDefines('core', { '__OPS_CORE_VERSION__': JSON.stringify(appPkg.version) }),
 });
 
 const inputs = metafileInputs(result.metafile);
@@ -47,6 +44,9 @@ if (leaks.length > 0) {
   console.error(`XX de kernbundel bevat ${leaks.length} verboden input(s):\n  ${leaks.join('\n  ')}`);
   process.exit(1);
 }
+
+const coreCode = readFileSync(join(outDir, 'index.mjs'), 'utf8');
+assertNoIfcComparison(coreCode, 'de kernbundel');
 
 const declarations = [['src/core/index.ts', 'index.d.ts'], ['src/core/api.ts', 'api.d.ts']];
 for (const [src, out] of declarations) {

@@ -99,6 +99,7 @@ const PROJECT_VERDICTS = {
   createdAt: 'keep',
   modifiedAt: 'keep',
   author: 'n/a', company: 'n/a', wbsAutoNumber: 'n/a',
+  showContractWeeks: 'n/a', contractStartDate: 'keep',
   statusDate: 'shift',
   progressMode: 'n/a', schedulingOptions: 'n/a', schedulingProfile: 'n/a',
   defaultTaskDurationUnit: 'n/a',
@@ -109,6 +110,8 @@ const PROJECT_VERDICTS = {
   p6ProjectCode: 'n/a',
   dependentProjectsFolder: 'n/a',
   anchorsFromOpenDocuments: 'n/a',
+  contact: 'n/a',
+  logo: 'n/a',
 } satisfies Record<keyof Project, MoveVerdict>;
 
 const RESOURCE_VERDICTS = {
@@ -138,6 +141,7 @@ const BASELINE_TASK_VERDICTS = {
   taskId: 'n/a', sourceTaskId: 'n/a', sourceTaskCode: 'n/a',
   start: 'shift', finish: 'shift',
   duration: 'n/a', isMilestone: 'n/a', milestoneKind: 'n/a',
+  costCurve: 'shift',
 } satisfies Record<keyof BaselineTask, MoveVerdict>;
 
 void TASK_TIME_VERDICTS; void TASK_VERDICTS; void TASK_CONSTRAINT_VERDICTS;
@@ -241,6 +245,7 @@ export function shiftBaseline(baseline: Baseline, delta: number): Baseline {
       ...bt,
       start: shiftIso(bt.start, delta),
       finish: shiftIso(bt.finish, delta),
+      ...(bt.costCurve ? { costCurve: { ...bt.costCurve, from: shiftIso(bt.costCurve.from, delta) } } : {}),
     })),
   };
 }

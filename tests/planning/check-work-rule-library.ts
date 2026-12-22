@@ -93,7 +93,7 @@ console.log('-- (a) refreshAllDocumentsFromPool, actief document --');
   const hAfter = JSON.parse(hBefore) as { time: Task['time']; asg: ResourceAssignment };
   hAfter.time.scheduleDuration = 600 / (6 * 60);
   eq('a3 urentaak: byte-identiek op het dagengetal na (600 min ÷ 6 u)', JSON.stringify({ time: taskOf(f, f.h).time, asg: asgOf(f, f.h) }), JSON.stringify(hAfter));
-  eq('a4 niet-undoable zoals de verversing: geen undo-stap, geen isDirty, wel stale', [appliedEvents(f) - ev0, f.S().isDirty, f.S().scheduleStale], [0, false, true]);
+  eq('a4 geen undo-stap, wel gewijzigd en opnieuw berekenen', [appliedEvents(f) - ev0, f.S().isDirty, f.S().scheduleStale], [0, true, true]);
   eq('a5 één melding "1 taak" (dezelfde als de kalenderdialoog)', msgs(f, DUR_KEY), [1]);
   quiet(f.store);
   const pr = f.S().addPoolResource(f.cid, { name: 'Los', type: 'LABOR', description: '', maxUnits: 1 })!;
@@ -125,7 +125,7 @@ console.log('-- (b) refreshAllDocumentsFromPool, SLAPEND document --');
   const pt = payloadOf().tasks.find((x) => x.id === f.t)!;
   const pa = payloadOf().assignments.find((a) => a.taskId === f.t)!;
   eq('b1 slapende payload: settle op zijn eigen taken (8→7→6 u ⇒ 16/3 d, werk 32 u)', [payloadOf().calendar.hoursPerDay, pt.time.scheduleDuration, pa.remainingWorkMinutes], [6, 16 / 3, 32 * 60]);
-  eq('b2 …niet-undoable en niet gewijzigd: geen history, isDirty blijft false, wel stale', [f.S().historyEvents.length - ev0, payloadOf().isDirty, payloadOf().scheduleStale], [0, false, true]);
+  eq('b2 slapend project gewijzigd en opnieuw berekenen zonder history', [f.S().historyEvents.length - ev0, payloadOf().isDirty, payloadOf().scheduleStale], [0, true, true]);
   eq('b3 geen melding zolang het document slaapt (het actieve document is niet geraakt)', msgs(f, DUR_KEY), []);
   f.S().switchDocument(docA);
   eq('b4 bij activeren: één samenvattende melding voor het document, de taak één keer geteld', msgs(f, DUR_KEY), [1]);
@@ -190,7 +190,7 @@ console.log('-- (f) activatiegrens: openen van een bestand dat achterloopt, en w
   quiet(f.store);
   f.S().applyLoadedProject(readIFC(ifc), { linkedOpen: true, recompute: true, filePath: null });
   eq('f1 openen: kalender ververst naar 6 u en Vaste inzet ⇒ 16/3 d, werk 32 u', [f.S().calendar.hoursPerDay, dur(f, f.t), asgOf(f, f.t).remainingWorkMinutes], [6, 16 / 3, 32 * 60]);
-  eq('f2 …standaardregel blijft 4 d; melding "1 taak"; niet gewijzigd', [dur(f, f.q), msgs(f, DUR_KEY), f.S().isDirty], [4, [1], false]);
+  eq('f2 standaardregel blijft 4 d, melding en gewijzigde kalender', [dur(f, f.q), msgs(f, DUR_KEY), f.S().isDirty], [4, [1], true]);
 }
 {
   const f = fixture();
@@ -206,7 +206,7 @@ console.log('-- (f) activatiegrens: openen van een bestand dat achterloopt, en w
   f.S().switchDocument(docA);
   eq('f4-duur activeren: ververst naar 6 u en Vaste inzet ⇒ 16/3 d', [f.S().calendar.hoursPerDay, dur(f, f.t)], [6, 16 / 3]);
   eq('f4-melding activeren: melding "1 taak"', msgs(f, DUR_KEY), [1]);
-  eq('f5 …activeren is geen bewerking: niet gewijzigd', f.S().isDirty, false);
+  eq('f5 activeren ververst de kalender en markeert het project als gewijzigd', f.S().isDirty, true);
 }
 
 console.log('-- (g) idempotentie: heropenen zonder opslaan geeft hetzelfde resultaat --');
@@ -220,7 +220,7 @@ console.log('-- (g) idempotentie: heropenen zonder opslaan geeft hetzelfde resul
     q: [dur(f, f.q), asgOf(f, f.q).remainingWorkMinutes, asgOf(f, f.q).unitsPerDay],
   });
   const afterRefresh = snap();
-  eq('g1 voorwaarde: verversing gaf 16/3 d en liet het document ongewijzigd', [afterRefresh.t[0], f.S().isDirty], [16 / 3, false]);
+  eq('g1 verversing gaf 16/3 d en markeerde het project als gewijzigd', [afterRefresh.t[0], f.S().isDirty], [16 / 3, true]);
   const again = materializeBehindOnlyRefresh({ payload: capturePayload(f.S()), companies: f.S().companies, pools: f.S().pools });
   eq('g2 dezelfde grens nogmaals: 0 kalenders ververst, taken ongemoeid', [again.calendarsChanged, again.payload.tasks === f.S().tasks], [0, true]);
   f.S().applyLoadedProject(readIFC(ifc), { linkedOpen: true, recompute: true, filePath: null });

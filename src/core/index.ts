@@ -2,15 +2,14 @@ import { errorText } from '@/utils/errors';
 import { createAppStoreContext, type AppState } from '@/state/appStoreFactory';
 import { readIFCWithXerReconstruction } from '@/services/formatRegistry';
 import { readIfcBytes } from '@/services/ifc/foreign/ifcBytesRoute';
-import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeWriter';
+import { MergeNeedsPhase2Error } from '@/services/ifc/foreign/mergeErrors';
 import { hasForeignContent, type IfcSource } from '@/services/ifc/foreign/ifcSource';
 import { utf8BomLength } from '@/services/ifc/foreign/stepScanner';
-import { writeIFC } from '@/services/ifc/ifcWriter';
+import { noticedUnreadableJson, writeIFC } from '@/services/ifc/ifcWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
 import { prepareIfcOutput, type IfcOutput } from '@/state/prepareIfcOutput';
 import type { CPMResult } from '@/engine/scheduler/CPMSolver';
-import type { FeatureFlagValues } from '@/utils/featureFlags';
 import { isSummaryTask } from '@/utils/taskHierarchy';
 import { textWriteCheck, type TextWriteRefusal } from '@/services/ifc/foreign/targetForeignScan';
 import type {
@@ -42,8 +41,6 @@ const STEP_HEADER = 'ISO-10303-21;';
 const STEP_HEADER_BYTES = new TextEncoder().encode(STEP_HEADER);
 const ASCII_WHITESPACE: ReadonlySet<number> = new Set([0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20]);
 
-const BYTES_ROUTE_FLAGS: FeatureFlagValues = { ifcForeignContent: true };
-
 export async function openIfc(text: string): Promise<PlannerDocument> {
   if (typeof text !== 'string') {
     throw new PlannerCoreError('INVALID_INPUT', 'IFC input must be a string');
@@ -59,7 +56,7 @@ export async function openIfc(text: string): Promise<PlannerDocument> {
     throw new PlannerCoreError('IFC_READ_FAILED', `Could not read IFC: ${errorText(err)}`);
   }
   const opened = openParsed(parsed);
-  const check = textWriteCheck(body);
+  const check = await textWriteCheck(body);
   const atOpen = opened.state();
   let refusal: TextWriteRefusal | null | undefined = typeof check === 'function' ? undefined : check;
   const toIfc = (): string => {
@@ -88,7 +85,7 @@ async function documentKeepingForeignContent(bytes: Uint8Array): Promise<Planner
   try {
     const parsed = await readIfcBytes(bytes, {}, { createWorker: () => null });
     if (!hasForeignContent(parsed.ifcSource)) return null;
-    opened = openParsed(parsed, BYTES_ROUTE_FLAGS);
+    opened = openParsed(parsed);
   } catch {
     return null;
   }
@@ -129,7 +126,7 @@ interface OpenedCoreDocument {
   readonly importWarnings: readonly ScheduleWarning[];
 }
 
-function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): OpenedCoreDocument {
+function openParsed(parsed: ImportResult): OpenedCoreDocument {
   if (parsed.tasks.length === 0) {
     throw new PlannerCoreError('NO_TASKS', 'The IFC file contains no tasks');
   }
@@ -137,9 +134,24 @@ function openParsed(parsed: ImportResult, featureFlags?: FeatureFlagValues): Ope
   const importWarnings: ScheduleWarning[] = parsed.xerArchiveIssue
     ? [{ code: 'XER_ARCHIVE_DROPPED', ids: [], detail: parsed.xerArchiveIssue.code }]
     : [];
+  const unreadableJson = noticedUnreadableJson(parsed.ifcUnreadableJson);
+  if (unreadableJson.length > 0) {
+    importWarnings.push({ code: 'OPS_JSON_UNREADABLE', ids: [...new Set(unreadableJson.flatMap(entry => entry.ids))],
+      detail: unreadableJson.map(entry => entry.label).join('; ') });
+  }
+  const readings = parsed.ifcTextReadings ?? [];
+  if (readings.length > 0) {
+    importWarnings.push({ code: 'OPS_01_TEXT_AMBIGUOUS', ids: [...new Set(readings.map(entry => entry.record))],
+      detail: readings.map(entry => `${entry.record} ${entry.field}${entry.boundary ? ' (boundary)' : ''}: ${JSON.stringify(entry.standard)} / ${JSON.stringify(entry.literal)}`).join('; ') });
+  }
+  const repairs = parsed.ifcWorkingExceptionRepairs ?? [];
+  if (repairs.length > 0) {
+    importWarnings.push({ code: 'WORKING_EXCEPTIONS_REPAIRED', ids: repairs.map(entry => entry.calendarId),
+      detail: repairs.flatMap(entry => entry.exceptions.length === 0 ? [`(${entry.calendar})`]
+        : entry.exceptions.map(name => `${name} (${entry.calendar})`)).join('; ') });
+  }
 
   const ctx = createAppStoreContext({ emitHostEvents: false });
-  if (featureFlags) ctx.store.setState(s => { s.ui.featureFlags = { ...featureFlags }; });
   let opened: ReturnType<AppState['openAsDocument']>;
   try {
     opened = ctx.store.getState().openAsDocument(parsed, { name: 'document.ifc', ref: null, saveTarget: false });

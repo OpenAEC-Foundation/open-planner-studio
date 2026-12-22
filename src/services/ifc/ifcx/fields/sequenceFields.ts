@@ -1,28 +1,10 @@
 import type { LagUnit, Sequence, SequenceType } from '@/types/sequence';
 import { enumOf, NON_EMPTY_TEXT, objectOf, REAL, REFERENCE, type IfcxField, type IfcxValue, type SharedField } from '../fieldTable';
 import { SEQUENCE_SOURCE_FIELDS, SEQUENCE_SOURCE_KEYS_CARRIED } from './sequenceSourceFields';
-
-export interface SequenceWriteSource {
-  readonly sequence: Sequence;
-  readonly path: string;
-  readonly predecessorPath: string;
-  readonly successorPath: string;
-  readonly shared: SharedLag;
-}
-
-export interface SequenceReadTarget {
-  readonly sequence: Sequence;
-  readonly path: string;
-  predecessorPath: string;
-  successorPath: string;
-}
+import type { SequenceReadTarget, SequenceWriteSource, SharedLag } from './sequenceTargets';
+export type { SequenceReadTarget, SequenceWriteSource } from './sequenceTargets';
 
 type SequenceField = IfcxField<SequenceWriteSource, SequenceReadTarget>;
-
-interface SharedLag {
-  timeLag?: string;
-  timeLagRatio?: number;
-}
 
 export const LAG_AMOUNT_UNITS = ['DAYS', 'MINUTES', 'PERCENT'] as const;
 type LagAmountUnit = typeof LAG_AMOUNT_UNITS[number];
@@ -53,7 +35,7 @@ const finite = (value: number | undefined): value is number => typeof value === 
 function preciseLagOf(sequence: Sequence): PreciseLag | undefined {
   if (finite(sequence.lagPercent)) return { amount: sequence.lagPercent, unit: 'PERCENT' };
   if (finite(sequence.lagMinutes)) return { amount: sequence.lagMinutes, unit: 'MINUTES' };
-  return sequence.lagDays !== 0 ? { amount: sequence.lagDays, unit: 'DAYS' } : undefined;
+  return finite(sequence.lagDays) && sequence.lagDays !== 0 ? { amount: sequence.lagDays, unit: 'DAYS' } : undefined;
 }
 
 export function sharedLagOf(sequence: Sequence): SharedLag {
@@ -67,6 +49,13 @@ function applyPreciseLag(sequence: Sequence, lag: PreciseLag | undefined): void 
   sequence.lagDays = lag?.unit === 'DAYS' ? lag.amount : 0;
   if (lag?.unit === 'MINUTES') sequence.lagMinutes = lag.amount;
   if (lag?.unit === 'PERCENT') sequence.lagPercent = lag.amount;
+}
+
+export function withCarriedLag(sequence: Sequence): Sequence {
+  const { lagDays: _days, lagMinutes: _minutes, lagPercent: _percent, ...rest } = sequence;
+  const carried = { ...rest, lagDays: 0 };
+  applyPreciseLag(carried, preciseLagOf(sequence));
+  return carried;
 }
 
 export const SEQUENCE_SHARED_FIELDS: readonly SharedField<SequenceWriteSource>[] = [

@@ -72,7 +72,7 @@ function taskRowNames(state: AppState): string[] {
     open.payload.resources.some(resource => resource.id === removedProjectId), true);
   eq('Een echte refresh vraagt scopegerichte redo-invalidatie', open.invalidateRedoScope, true);
   eq('De pure materializer muteert zijn input niet', JSON.stringify(input), inputBefore);
-  eq('De pure materializer verandert dirty niet', open.payload.isDirty, false);
+  eq('Het ververste bedrijfstarief moet in het project worden opgeslagen', open.payload.isDirty, true);
   eq('De pure materializer leidt resourcebelasting af', open.resourceLoadResult === null, false);
 
   const silent = materializeLibraryBoundary({

@@ -181,6 +181,41 @@
   color: #fff;
 }
 
+.ext-tab-badge {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--theme-accent);
+  color: var(--theme-accent-on);
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.ext-tab.active .ext-tab-badge {
+  background: var(--theme-accent-on);
+  color: var(--theme-accent);
+}
+
+.ext-card-update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.ext-card-update-note {
+  margin: 4px 0 0;
+  font-size: var(--text-body);
+  color: var(--theme-text-dim);
+}
+
+.ext-card-update .ext-card-update-note { margin: 0; }
+
 .ext-installed-badge {
   font-size: var(--text-small);
   font-weight: 600;

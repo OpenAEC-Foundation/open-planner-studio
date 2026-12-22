@@ -101,15 +101,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "وحدات التعيين يوميًا",
-    "forms": [
-      "وحدات التعيين يوميًا",
-      "وحدة تعيين يومية"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "خط الأساس",
     "forms": [

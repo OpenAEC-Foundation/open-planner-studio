@@ -19,7 +19,7 @@ Klik je op *Bestand*, dan neemt een eigen scherm (de Backstage) de werkruimte ov
 - **Recent** — lijst met recent geopende projecten; een klik opent het. Alleen zichtbaar als de omgeving bestanden kan heropenen: in de desktop-app en in browsers die bestandstoegang bieden, zoals Chrome en Edge. In andere browsers staat de knop er wel, maar blijft de pagina leeg.
 - **Voorbeelden** — meegeleverde voorbeeldplanningen, verdeeld in *Volledige showcase-planningen* (badge *Alle functies*) en *Eenvoudige voorbeelden*. Een klik opent er een in een nieuw tabblad.
 - **Opslaan** — werkt het projectbestand bij als de app ernaar kan schrijven. Na import uit CSV, XML, MPP of XER bewaart de app de planning in een nieuw IFC-bestand. Bij lokaal opslaan in Firefox krijg je een download.
-- **Opslaan als** — bewaart een kopie van de planning. Met de experimentele instelling *IFCX openen en opslaan* aan kun je in de desktop-app ook het bestandstype kiezen. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan).
+- **Opslaan als** — bewaart een kopie van de planning. In de desktop-app kun je ook het bestandstype kiezen. Zie [Een bestand openen en opslaan](docs://howto-bestand-openen-en-opslaan).
 - **Exporteren** — kaarten per exportformaat, met een omschrijving. Een klik zet het project om en slaat het op, en brengt je terug naar *Start*. Heeft de planning een kring, dan staat de fout in de Backstage en blijf je daar. Is het project aan een resourcebibliotheek gekoppeld, dan staat eronder het vinkje *Bibliotheekbestand ernaast opslaan*; dat werkt alleen bij de IFC-kaart.
 - **Importeren** — bovenaan de kaart *Voortgang bijwerken uit een blad* (uitgeschakeld zonder taken), daaronder de importers die extensies toevoegen.
 - **Afdruk** — de knop *Open afdrukvoorbeeld* brengt je naar het tabblad *Rapport*.
@@ -70,12 +70,19 @@ De knop *Bereken* is dezelfde als op *Start*.
 - **Project verplaatsen…** — opent het venster *Project verplaatsen*. Uitgeschakeld zonder projectstartdatum. Zie [Project verplaatsen](docs://howto-project-verplaatsen).
 - **Waarschuwingspaneel** — toont of verbergt het paneel *Waarschuwingen* in de rechterkolom. De knop licht op zolang je het paneel ziet. Aanzetten klapt een ingeklapte kolom uit. Wat erin staat, lees je in [Meldingen en waarschuwingen](docs://ref-meldingen).
 
+### Planning › Planningswijze
+
+- **Handmatig** — plant de geselecteerde taken handmatig: ze houden hun huidige start en einde, en relaties, constraints en de kalender verschuiven ze niet meer. Licht op als alle geselecteerde taken handmatig gepland zijn.
+- **Automatisch** — plant de geselecteerde taken weer automatisch. Licht op als alle geselecteerde taken automatisch gepland zijn.
+
+Beide zijn uitgeschakeld zonder selectie. Een samenvattingstaak en een hammock worden niet handmatig; de app meldt dat. Zie [Een taak handmatig plannen](docs://howto-handmatig-plannen).
+
 ### Planning › Relaties
 
 De groep heeft de knop *Relatie ▾* en de knop *Taak splitsen* (zelfde als op *Start*). De acties van *Relatie ▾*:
 
 - **Relatie tekenen** — zet de relatiemodus aan of uit; een vinkje staat erbij als hij aan is, en de hoofdknop licht op. Aan: je sleept in de Gantt van de ene balk naar de andere om een relatie te leggen, en een strook onder het lint zegt hoe je stopt (*Stoppen* of Esc). Uitgeschakeld als de Gantt niet in beeld is.
-- **Geselecteerde taken koppelen** — legt een relatie Eind-Start zonder lag tussen elke geselecteerde taak en de volgende, in de volgorde van de lijst op het scherm; de bovenste wordt voorganger van de volgende, enzovoort. De klikvolgorde telt niet. Sneltoets Ctrl+F2. Alleen beschikbaar bij minstens twee geselecteerde taken (anders *Selecteer minstens twee taken*) en met de takenlijst in beeld (anders *Alleen beschikbaar als de takenlijst in beeld is*, bijvoorbeeld onder het volledige resourcepaneel). Staat een geselecteerde taak niet in beeld, bijvoorbeeld door een filter, dan staat de knop ook uit (*Niet alle geselecteerde taken staan in beeld*). Een dubbele relatie of een kring wordt geweigerd met een melding; de andere relaties komen er wel bij.
+- **Geselecteerde taken koppelen** — legt een relatie Eind-Start zonder lag tussen elke geselecteerde taak en de volgende, in de volgorde waarin je ze selecteert; de eerste wordt voorganger van de tweede, enzovoort. Een reeks met Shift telt van boven naar beneden. Sneltoets Ctrl+F2. Alleen beschikbaar bij minstens twee geselecteerde taken (anders *Selecteer minstens twee taken*) en met de takenlijst in beeld (anders *Alleen beschikbaar als de takenlijst in beeld is*, bijvoorbeeld onder het volledige resourcepaneel). Staat een geselecteerde taak niet in beeld, bijvoorbeeld door een filter, dan staat de knop ook uit (*Niet alle geselecteerde taken staan in beeld*). Een dubbele relatie of een kring wordt geweigerd met een melding; de andere relaties komen er wel bij.
 - **Voorgangers toewijzen…** en **Opvolgers toewijzen…** — openen in het paneel *Eigenschappen* het blok *Afhankelijkheden* met een zoekveld om andere taken te kiezen, met type en lag; de richting staat al goed. Alleen beschikbaar bij precies één geselecteerde taak (anders *Selecteer precies één taak*) en met de takenlijst in beeld.
 - **Externe relatie toevoegen…** — opent een venster om een externe voorganger of opvolger aan de geselecteerde taak toe te voegen. Alleen beschikbaar bij precies één geselecteerde taak (anders *Selecteer precies één taak*).
 - **Alle externe relaties vernieuwen** — ververst de ankers van alle externe relaties en meldt in het menu hoeveel er zijn bijgewerkt of ontbreken. Alleen beschikbaar als het project externe relaties heeft (anders *Dit project bevat geen externe relaties*).
@@ -127,7 +134,7 @@ Deze groep staat ook op *Tabel*.
 
 ### Resources › Toewijzing
 
-- **Toewijzen ▾** — wijst een resource toe aan de geselecteerde taak. Alleen beschikbaar bij precies één geselecteerde taak die een bladtaak is en geen mijlpaal; anders staat de knop grijs. In het menu stel je eerst *Eenh./dag* (standaard 1) en *Curve* (standaard *Uniform*) in; een klik op een resource wijst hem daarmee toe. Het menu toont alleen resources die nog niet aan de taak hangen. Zie [Resources toewijzen met een curve](docs://howto-resource-toewijzen).
+- **Toewijzen ▾** — wijst een resource toe aan de geselecteerde taak. Alleen beschikbaar bij precies één geselecteerde taak die een bladtaak is en geen mijlpaal; anders staat de knop grijs. In het menu stel je eerst *Inzet* (standaard 1) en *Curve* (standaard *Uniform*) in; een klik op een resource wijst hem daarmee toe. Het menu toont alleen resources die nog niet aan de taak hangen. Zie [Resources toewijzen met een curve](docs://howto-resource-toewijzen).
 
 ### Resources › Histogram
 
@@ -195,11 +202,11 @@ Deze groep heeft dezelfde naam als die op *Planning*, maar bevat de tekenopties 
 - **Statusdatumlijn** — tekent een gestippelde lijn op de statusdatum. Standaard: aan. Je ziet hem alleen als de voortgangslijn uit staat, want anders neemt die lijn zijn plaats in. Het label met de datum in de kop blijft wel staan zolang minstens één van de twee aan is. Het label volgt je datumnotatie, bijvoorbeeld 20-09-2006. Rekent de app in uren, dan staan lijn en label op het tijdstip en toont het label ook de tijd, bijvoorbeeld 20-09-2006 17:00.
 ### Beeld › Balken
 
-- **Balkkleuren** — kiest waarmee de balken zijn gekleurd: *Kritiek pad* (standaard), *Per taak — automatisch* of *Op categorie* met een keuze van het veld. Is dat veld niet in dit project, dan meldt het menu dat *Werksoort* tijdelijk wordt gebruikt. Buiten *Kritiek pad* markeert een rode rand het kritieke pad. Bij *Kritiek pad* kies je de kleuren voor kritieke, bijna-kritieke en gewone taken; *Herstel standaard* zet ze terug. De keuze wordt met een layout bewaard. Het rapport heeft eigen balkkleuren; alleen bij *Zoals de weergave* volgt het deze keuze. Zeer lichte of donkere kleuren worden voor de leesbaarheid aangepast aan de achtergrond.
-- **Resource-accent** — tekent een dun streepje in de resourcekleur onder elke bladbalk, verdeeld naar rato van de eenheden per dag. Standaard: uit.
+- **Balkkleuren** — kiest waarmee de balken zijn gekleurd: *Kritiek pad* (standaard), *Per taak — automatisch*, *Per WBS-niveau* of *Op categorie* met een keuze van het veld. Is dat veld niet in dit project, dan meldt het menu dat *Werksoort* tijdelijk wordt gebruikt. Bij *Per WBS-niveau* kies je voor elk niveau van de taakboom een kleur, ook voor fasen. De bovenste taken zijn niveau 1. Buiten *Kritiek pad* markeert een rode rand het kritieke pad. Bij *Kritiek pad* kies je de kleuren voor kritieke, bijna-kritieke en gewone taken; *Herstel standaard* zet ze terug. De keuze wordt met een layout bewaard. Het rapport heeft eigen balkkleuren; alleen bij *Zoals de weergave* volgt het deze keuze. Zeer lichte of donkere kleuren worden voor de leesbaarheid aangepast aan de achtergrond.
+- **Resource-accent** — tekent een dun streepje in de resourcekleur onder elke bladbalk, verdeeld naar rato van de inzet. Standaard: uit.
 - **Spelingsband** — tekent de groene band na een niet-kritieke balk, tot het laatste einde van de taak. Standaard: aan.
 - **Relatielijnen** — toont of verbergt de relatielijnen tussen taken. Standaard: aan. De keuze hoort bij het document en bij de layout.
-- **Datums bij balken** — zet de begindatum links van elke balk en de einddatum rechts ervan, in je datumnotatie. Een mijlpaal krijgt één datum, tussen het ruitje en de naam. Een naam achter de balk staat achter de einddatum; is er rechts te weinig plek, dan wordt hij afgekapt en vervalt zo nodig de einddatum. Standaard: uit. De keuze geldt voor de app, niet per document.
+- **Datums bij balken** — zet bij elke balk één label met de naam en de datums, zoals *Fundering | 05-01-2026 tot 09-01-2026*, in je datumnotatie. Links van de balk staat niets, zodat binnenkomende relatielijnen vrij blijven. Past het hele label in de balk, dan staat het erin: de naam links, de datums rechts. Loopt de balk buiten beeld, dan telt het deel dat je ziet. In een gesplitste balk of een balk in meer kleuren moeten de naam en de datums elk op een getekend deel van de balk staan, nooit over een pauze heen; elk krijgt de tekstkleur die leesbaar is op de kleur eronder. Past het niet, dan staat het hele label rechts achter de balk; het wordt nooit over de rand van de balk verdeeld. Een mijlpaal krijgt één datum, alleen naast zijn volledige naam. Een taak die op één dag begint en eindigt krijgt één datum; begint of eindigt hij midden op de dag, dan volgen beide tijden, zoals *05-01-2026 10:00 tot 14:00*. Een taak zonder einddatum toont alleen de begindatum. Past het label niet meer in het zichtbare deel van de Gantt, in of rechts van de balk, dan staat alleen de naam er, zoals zonder datums; een mijlpaal met een naam toont dan alleen zijn naam. Een samenvattingsbalk en een hammock dragen hun label altijd rechts achter de balk. Standaard: uit. De keuze geldt voor de app, niet per document.
 
 ## Instellingen
 
@@ -250,7 +257,7 @@ Het tabblad *MCP* bestaat alleen als [MCP-koppeling toestaan](settings://aiMode)
 
 - **Pauzeren** / **Hervatten** — weigert tijdelijk alle wijzigingen door de MCP-client; lezen blijft toegestaan en de bridge blijft actief. De knop licht rood op zolang het gepauzeerd is.
 - **Alleen lezen** — weigert alle wijzigende tools zolang dit aan staat.
-- **Auto-backup: aan** / **Auto-backup: uit** — maakt vóór de eerste MCP-wijziging per document automatisch een IFC-backup. Standaard: aan.
+- **Auto-backup: aan** / **Auto-backup: uit** — maakt vóór de eerste MCP-wijziging per document automatisch een backup in IFC of IFCX. Standaard: aan.
 - **Nu backup maken** — schrijft meteen een backup en meldt de bestandsnaam. Alleen in de desktop-app.
 - **Backup-map openen** — opent de map met de backups. Alleen in de desktop-app.
 

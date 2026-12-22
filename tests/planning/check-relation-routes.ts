@@ -5,10 +5,8 @@ import {
   createRelationDraftWithFeedback,
   createRelationsWithFeedback,
   createRelationWithFeedback,
-  chainOrder,
   linkTasksInChain,
   requestRelationAssign,
-  ribbonLinkSelectionOfStoreSnapshot,
   selectionInView,
 } from '@/state/relationActions';
 import { SHORTCUTS } from '@/hooks/keyboard/shortcutRegistry';
@@ -370,8 +368,8 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
   useAppStore.setState(state => { state.historyEvents = []; state.nextHistorySequence = 1; state.ui.notifications = []; });
   const depth = undoDepth();
   const ids = linkTasksInChain([d, a, b, c]);
-  eq('12.1 per schakel een id of null', ids.map(id => id === null ? null : 'id'), ['id', null, 'id']);
-  eq('12.2 de keten volgt het scherm, niet de klikvolgorde', pairs(), ['B→C', 'A→B', 'C→D']);
+  eq('12.1 per schakel een id of null', ids.map(id => id === null ? null : 'id'), ['id', 'id', null]);
+  eq('12.2 de keten volgt de klikvolgorde, niet het scherm', pairs(), ['B→C', 'D→A', 'A→B']);
   eq('12.3 alles Eind-Start zonder lag', S().sequences.slice(1).map(q => [q.type, q.lagDays]), [['FINISH_START', 0], ['FINISH_START', 0]]);
   eq('12.4 precies één undo-stap', undoDepth(), depth + 1);
   eq('12.5 de bestaande schakel meldt zich', notes().map(n => n.key), ['notifications.relationDuplicate']);
@@ -452,7 +450,7 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
   S().setSort([{ field: { src: 'builtin', key: 'name' }, dir: 'desc' }]);
   const before = S().sequences.length;
   linkTasksInChain([p, r, q]);
-  eq('12.26 bij een aflopende sortering volgt de keten het scherm', pairs().slice(before), ['R→Q', 'Q→P']);
+  eq('12.26 ook bij een sortering volgt de keten de klikvolgorde', pairs().slice(before), ['P→R', 'R→Q']);
   S().setSort([]);
 }
 
@@ -502,41 +500,13 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
   S().selectTasks([b], false, b, { rowKey: S().viewRows[6].rowKey, taskIds: [b] });
   S().selectTask(a, false, true, { rowKey: S().viewRows[2].rowKey });
   eq('13.25 een kader rond de onderste B, dan Shift A', S().selectedTaskIds.map(name), ['A', 'D', 'C', 'B']);
-  eq('13.27 A en D liggen vast', chainOrder(S().viewRows, [d, a])?.map(name), ['A', 'D']);
-  eq('13.28 B voor én na D ligt niet vast', chainOrder(S().viewRows, [d, b]), null);
-  S().selectTasks([d, b], false);
-  ok('13.28a rijen en selectie in de store zijn bevroren, dus de lintkeuze mag ze onthouden',
-    Object.isFrozen(S().viewRows) && Object.isFrozen(S().selectedTaskIds));
-  const ribbon = () => ribbonLinkSelectionOfStoreSnapshot(S());
-  eq('13.28b het lint ziet dat B voor én na D niet vastligt', ribbon(), { inView: true, chainOrderFixed: false });
-  ok('13.28c een tweede vraag op dezelfde stand geeft hetzelfde antwoord terug', ribbon() === ribbon());
-  S().selectTasks([d, a], false);
-  eq('13.28d een andere selectie op dezelfde rijen ligt wel vast', ribbon(), { inView: true, chainOrderFixed: true });
-  S().selectTasks([d, b], false);
-  eq('13.28e terug naar B en D ligt weer niet vast', ribbon(), { inView: true, chainOrderFixed: false });
-  let rowReads = 0;
-  const countedRows = new Proxy(S().viewRows, {
-    get(target, key, receiver) {
-      rowReads++;
-      return Reflect.get(target, key, receiver);
-    },
-  });
-  S().selectTask(d, false);
-  eq('13.28f met één gekozen taak kijkt het lint niet naar de rijen',
-    [ribbonLinkSelectionOfStoreSnapshot({ ...S(), viewRows: countedRows }), rowReads], [{ inView: true, chainOrderFixed: true }, 0]);
-  S().selectTasks([d, b], false);
-  const twoChosen = { ...S(), viewRows: countedRows };
-  ribbonLinkSelectionOfStoreSnapshot(twoChosen);
-  const readsOnFirstAsk = rowReads;
-  ribbonLinkSelectionOfStoreSnapshot(twoChosen);
-  ribbonLinkSelectionOfStoreSnapshot({ ...twoChosen, ui: { ...twoChosen.ui } });
-  ok(`13.28g bij twee gekozen taken leest het lint de rijen één keer per stand (${readsOnFirstAsk}, daarna ${rowReads})`,
-    readsOnFirstAsk > 0 && rowReads === readsOnFirstAsk);
   clearNotes();
   const chainBefore = S().sequences.length;
-  eq('13.29 dan legt Ctrl+F2 niets', linkTasksInChain([b, d]), []);
-  eq('13.30 en meldt waarom', notes().map(n => n.key), ['notifications.relationChainOrderUnclear']);
-  eq('13.31 er is geen relatie bijgekomen', S().sequences.length, chainBefore);
+  linkTasksInChain([d, b]);
+  eq('13.29 in een groepering koppelt Ctrl+F2 in klikvolgorde, ook als B vóór én na D staat',
+    pairs().slice(chainBefore), ['D→B']);
+  eq('13.30 zonder melding', notes().map(n => n.key), []);
+  S().undo();
   S().selectTask(b, false, false, { rowKey: S().viewRows[6].rowKey });
   requestRelationAssign(b, 'successor');
   eq('13.38 toewijzen houdt de gekozen rij als anker', S().ui.selectionAnchor?.rowKey, S().viewRows[6].rowKey);
@@ -712,21 +682,15 @@ function expectRefused(label: string, depth: number, cycle: string, parents: Rec
     S().selectTask(vroeg, false, false, { rowKey: run.rowKey });
     S().selectTask(laat, false, true, { rowKey: run.rowKey });
     eq('13.52 Shift van Vroeg naar Laat neemt Midden mee, zoals getekend', S().selectedTaskIds, [vroeg, midden, laat]);
-    eq('13.53 twee ruitjes op één rij: de volgorde ligt niet vast', chainOrder(S().viewRows, [vroeg, laat]), null);
     const before = S().sequences.length;
-    clearNotes();
-    eq('13.54 de keten koppelt dan niets', linkTasksInChain([vroeg, laat]), []);
-    eq('13.55 en meldt waarom', notes().map(n => n.key), ['notifications.relationChainOrderUnclear']);
-    eq('13.56 geen relatie erbij', S().sequences.length, before);
-    eq('13.57 één ruitje en de taak eronder liggen wel vast', chainOrder(S().viewRows, [na, laat]), [laat, na]);
+    linkTasksInChain([laat, vroeg]);
+    eq('13.53 twee ruitjes op één rij koppelen in klikvolgorde', pairs().slice(before), ['Laat→Vroeg']);
     const looseRows = S().viewRows.map(row => row.kind === 'milestones' ? { ...row, tasks: [...row.tasks] } : row);
     const looseRun = looseRows.find(row => row.kind === 'milestones');
     const loose = { selectedTaskIds: [vroeg, na], viewRows: looseRows };
     ok('13.58 Vroeg en Na staan in een losse rijlijst in beeld', selectionInView(loose));
-    eq('13.59 en liggen daar op volgorde', chainOrder(looseRows, [vroeg, na]), [vroeg, na]);
     if (looseRun?.kind === 'milestones') looseRun.tasks.splice(looseRun.tasks.findIndex(task => task.id === vroeg), 1);
     ok('13.60 haalt iemand Vroeg uit de reeksrij van die lijst, dan staat Vroeg niet meer in beeld', !selectionInView(loose));
-    eq('13.61 en telt alleen Na nog mee voor de volgorde', chainOrder(looseRows, [vroeg, na]), [na]);
   }
 }
 

@@ -40,6 +40,18 @@
     "milestoneTitle": "Ny milstolpe",
     "relationTitle": "Lägg till samband",
     "schedule": "Tidsplan",
+    "scheduleMode": "Tidsplaneringsläge",
+    "manualSchedule": "Manuell",
+    "autoSchedule": "Automatisk",
+    "manualScheduleTitle": "Planera de markerade uppgifterna manuellt: de behåller sin nuvarande start och slut.",
+    "autoScheduleTitle": "Planera de markerade uppgifterna automatiskt igen: samband, restriktioner och kalendern avgör deras datum.",
+    "durationUnit": "Varaktighet",
+    "durationUnitTitle": "Omvandla varaktighetsenheten för de markerade uppgifterna till dagar eller timmar.",
+    "durationUnitDays": "I dagar",
+    "durationUnitHours": "I timmar",
+    "durationUnitDaysTitle": "Omvandla varaktigheten för de markerade uppgifterna till dagar. Sammanfattningsuppgifter, milstolpar och hängmattor lämnas oförändrade: deras varaktighet följer av andra uppgifter.",
+    "durationUnitHoursTitle": "Omvandla varaktigheten för de markerade uppgifterna till timmar. Sammanfattningsuppgifter, milstolpar och hängmattor lämnas oförändrade: deras varaktighet följer av andra uppgifter.",
+    "durationUnitNoSelection": "Markera först de uppgifter vars varaktighetsenhet du vill omvandla.",
     "calculate": "Beräkna",
     "calculateTitle": "Beräkna CPM (F5)",
     "zoom": "Zoom",
@@ -201,10 +213,8 @@
     "ganttOnlyHint": "Endast tillgänglig när Gantt-diagrammet visas",
     "taskListOnlyHint": "Endast tillgänglig när uppgiftstabellen är synlig",
     "relationLinkSelected": "Länka valda uppgifter",
-    "relationLinkSelectedHint": "Länkar uppgifterna i listans ordning: varje uppgift blir föregående för nästa (FS, fördröjning 0)",
     "relationSelectAtLeastTwo": "Välj minst två uppgifter",
     "relationSelectionHidden": "Inte alla valda uppgifter syns (filter eller ihopfälld fas)",
-    "relationChainOrderUnclear": "Ordningen för de valda uppgifterna är inte fast: en uppgift står både före och efter en annan (gruppering), eller två milstolpar delar en ihopfälld serie",
     "relationAssignPredecessorsHint": "Välj föregående för den här uppgiften i en sökbar lista, med typ och fördröjning",
     "relationAssignSuccessorsHint": "Välj efterföljande för den här uppgiften i en sökbar lista, med typ och fördröjning",
     "relationAddExternal": "Lägga till externt samband…",
@@ -229,24 +239,28 @@
     "addLayout": "Ny layout",
     "toggleRelations": "Sambandslinjer",
     "relationFindDependents": "Sök beroende projekt…",
-    "relationFindDependentsHint": "Sök i en mapp efter projekt med ett externt samband till denna tidplan."
+    "relationFindDependentsHint": "Sök i en mapp efter projekt med ett externt samband till denna tidplan.",
+    "screenColors_wbsLevel": "Per WBS-nivå"
   },
   "ifc": {
     "title": "IFC-redigerare",
     "generate": "Generera IFC",
     "apply": "Tillämpa",
     "copy": "Kopiera",
-    "lines": "rader"
+    "lines": "rader",
+    "generateFailed": "Det gick inte att generera IFC-kod."
   },
   "projectInfo": {
     "title": "Projektinställningar",
     "name": "Projektnamn",
-    "number": "Projektnummer",
     "description": "Beskrivning",
     "author": "Författare",
-    "company": "Företag",
     "startDate": "Startdatum",
     "endDate": "Slutdatum",
+    "showContractWeeks": "Visa kontraktsveckor",
+    "contractStartDate": "Kontraktsstartdatum",
+    "followProjectStart": "Följ projektstart",
+    "contractWeeksHint": "Veckan med kontraktsstarten är C1. Numreringen fortsätter över årsskiftet, även i Gantt-utskrift.",
     "defaultWorkRule": "Standarduppgiftstyp",
     "defaultWorkRuleHint": "Uppgifter som står på ”Projektstandard” följer detta val. Uppgifter med en egen uppgiftstyp behåller sitt val.",
     "anchorsFromOpenDocuments": "Hämta ankare från öppna dokument",
@@ -291,6 +305,27 @@
       "optionIfc4x3Add2": "IFC 4.3 ADD2 (standard)",
       "optionIfc4": "IFC4",
       "foreignLocked": "Filen innehåller data från ett annat program. Därför behålls schemat från dess ursprungliga rubrik."
+    },
+    "finish": {
+      "target": "Slutdatumet är ett mål. Appen tvingar inte fram leveransen.",
+      "wizard": "Känner du bara till slutdatumet? Rensa startdatumet. Lägg till uppgifter och samband efter att projektet har skapats och kontrollera senaste start i Projektinställningar.",
+      "empty": "Lägg först till en uppgift med varaktighet. Så länge projektstarten är tom får nya uppgifter tillfälligt det ursprungliga slutdatumet som start.",
+      "noWork": "Lägg till en uppgift eller milstolpe för att kontrollera slutdatumet.",
+      "latest": "Senaste start {{start}}",
+      "use": "Använd startdatumet",
+      "apply": "Med Tillämpa flyttar appen de preliminära uppgiftsdatumen och beräknar om tidsplanen.",
+      "fits": "Möjligt. Beräknat slut {{finish}}.",
+      "late": "För sent. Beräknat slut {{finish}}.",
+      "driver": "Avgörande för leveransen",
+      "basis": "Målsatt datum {{target}} enligt {{calendar}}. Kontrollen använder samma kalendrar som F5 och förskjutningen pga utjämning som redan finns. Resursernas tillgänglighet kontrolleras inte på nytt.",
+      "error": "Inget tillförlitligt resultat. Kontrollera beräkningen med F5, samband och arbetstider.",
+      "conflict": "Kontrollera restriktionen eller sambandet vid {{task}}. Beräkningen kan inte uppfylla det.",
+      "changed": "Tillämpa först de ändrade projektinställningarna för att kontrollera slutdatumet.",
+      "actual": "Den här tidsplanen innehåller framdrift. Kontrollen använder de nuvarande uppgiftsdatumen och behåller det utförda arbetet som det är.",
+      "clear": "Rensa startdatum",
+      "back": "Beräkna baklänges",
+      "check": "Kontrollera slutdatum",
+      "calculated": "Beräknat slut {{finish}}."
     }
   },
   "newProject": {
@@ -396,7 +431,7 @@
     "helpTutorialsInstall": "Installera självstudier",
     "helpDraft": "utkast",
     "helpCopyPrompt": "Kopiera prompt",
-    "helpPromptCopied": "Kopierat. Klistra in prompten i Claude nu.",
+    "helpPromptCopied": "Kopierat. Klistra in prompten i din AI-assistent.",
     "helpPromptCopyFailed": "Det gick inte att kopiera. Markera texten nedan och kopiera den själv."
   },
   "export": {
@@ -458,6 +493,15 @@
     "installing": "Installerar...",
     "installedBadge": "Installerad",
     "installError": "Installationen misslyckades.",
+    "update": "Uppdatera",
+    "updating": "Uppdaterar...",
+    "updateAvailable": "Version {{version}} är tillgänglig",
+    "updateNeedsApp": "Version {{version}} kräver Open Planner Studio {{minVersion}} eller senare",
+    "updateNeedsApi": "Version {{version}} fungerar inte med den här versionen av Open Planner Studio",
+    "updateError": "Uppdateringen misslyckades. Den installerade versionen används fortfarande.",
+    "installedVersion": "Installerad: v{{version}}",
+    "updatesAvailable_one": "{{count}} uppdatering tillgänglig",
+    "updatesAvailable_other": "{{count}} uppdateringar tillgängliga",
     "quarantined": "Karantän",
     "quarantineReason": "Orsak: {{reason}}",
     "quarantineRemove": "Ta bort från lagring",
@@ -467,7 +511,7 @@
     "minAppVersionRequired": "Kräver Open Planner Studio ≥ {{minVersion}} (aktuell version: {{appVersion}})",
     "missingPermission": "Tillägget ”{{extensionId}}” saknar behörighet: {{permission}}",
     "import": "Importera",
-    "importSubtitle": "Importera projektdata via installerade tillägg.",
+    "importSubtitle": "Uppdatera den öppna tidsplanen från en fil eller importera data med ett tillägg.",
     "importEmpty": "Inga importtillägg installerade. Lägg till ett under Tillägg."
   },
   "wizard": {
@@ -496,5 +540,12 @@
     "cut": "Klipp ut",
     "fullscreen": "Växla helskärm",
     "bringAllToFront": "Flytta alla till framsidan"
+  },
+  "ifcx": {
+    "projectInfo": {
+      "fileType": "Filtyp",
+      "fileTypeHint": "Välj en annan filtyp i skrivbordsappen med Fil → Spara som.",
+      "schemaForIfcx": "IFCX har inget IFC-schema. Detta schema gäller om du senare sparar tidsplanen som IFC."
+    }
   }
 }

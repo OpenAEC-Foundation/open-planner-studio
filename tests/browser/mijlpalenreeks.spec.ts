@@ -196,12 +196,15 @@ test('mijlpalenreeks: Shift in de lijst begint waar de tijdlijn begint', async (
     return { work, first, last, handover, next };
   }, phase);
   const runKey = `milestones:${ids.first}`;
-  const relationCount = () => page.evaluate(() => window.__OPS__!.store.getState().sequences.length);
-  const pressLink = async () => {
-    const before = await relationCount();
+  const relations = () => page.evaluate(() => window.__OPS__!.store.getState().sequences
+    .map(q => `${q.predecessorId}>${q.successorId}`));
+  const pressLink = async (added: Array<[string, string]>) => {
+    const before = await relations();
     await page.keyboard.press('ControlOrMeta+F2');
-    await page.waitForTimeout(300);
-    expect(await relationCount()).toBe(before);
+    await expect.poll(async () => (await relations()).slice(before.length))
+      .toEqual(added.map(([from, to]) => `${from}>${to}`));
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(relations).toEqual(before);
   };
   await nameCell(page, ids.first).locator('.full-task-grid-disclosure').click();
   await expect(nameCell(page, runKey)).toContainText(/Mijlpalen \(3\)|Milestones \(3\)/);
@@ -219,8 +222,8 @@ test('mijlpalenreeks: Shift in de lijst begint waar de tijdlijn begint', async (
   await expect(nameCell(page, runKey)).toContainText(/Mijlpalen \(2\)|Milestones \(2\)/);
   await expect(nameCell(page, ids.handover)).toContainText('Oplevering');
   await nameCell(page, ids.work).click({ modifiers: ['Shift'] });
-  await expect.poll(() => selected(page)).toEqual([ids.work, ids.first, ids.last, ids.handover].sort());
-  await pressLink();
+  await expect.poll(async () => (await state(page)).selectedTaskIds).toEqual([ids.work, ids.first, ids.last, ids.handover]);
+  await pressLink([[ids.first, ids.last], [ids.last, ids.handover]]);
 
   await nameCell(page, ids.work).click();
   const first = await barPoint(page, ids.first);
@@ -236,5 +239,5 @@ test('mijlpalenreeks: Shift in de lijst begint waar de tijdlijn begint', async (
   await nameCell(page, runKey).click();
   await nameCell(page, ids.next).click({ modifiers: ['Shift'] });
   await expect.poll(() => selected(page)).toEqual([...series, ids.handover, ids.next].sort());
-  await pressLink();
+  await pressLink([[ids.first, ids.last], [ids.last, ids.handover], [ids.handover, ids.next]]);
 });

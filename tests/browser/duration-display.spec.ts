@@ -44,11 +44,11 @@ test('Duurweergave "Altijd uren": taakraster en Gantt-tooltip tonen dezelfde duu
     schedulingProfile: { baseId: 'p6', id: 'p6', name: '', overrides: {} },
   }));
   await recalc();
-  await expect(await tooltipDuration()).toHaveText('18h(2d)');
+  await expect(await tooltipDuration()).toHaveText('18h');
 
   await page.mouse.move(5, 5);
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
-  await expect(gridDuration()).toHaveText('18h(2d)');
+  await expect(gridDuration()).toHaveText('18h');
   await page.evaluate(() => window.__OPS__!.store.getState().setProject({
     schedulingProfile: { baseId: 'ops', id: 'ops', name: '', overrides: {} },
   }));

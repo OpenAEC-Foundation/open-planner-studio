@@ -5,7 +5,7 @@ has its current translation `previous` and, in `avoidHits`, the words in it that
 `terms` lists each concept with its `target`, its `forms` and its `avoid` words.
 
 ## Rules
-- Read only the package. Do not open, search or list any other file. Do not edit `knownbugs.md`.
+- Read only the package. Do not open, search or list any other file.
 - Write only `{{PACKAGE_DIR}}/{{ID}}.out.json`: `{ "<key>": "<text>" }`, and for a plural item
   `{ "<key>": { "<category>": "<text>", ... } }`. Exactly the keys of the package, no others.
 - Start from `previous`. Replace each word from `avoidHits` with the term from `terms` whose `avoid`

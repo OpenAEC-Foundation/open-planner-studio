@@ -189,6 +189,25 @@ function project(calendar: WorkCalendar): void {
   near('3g scherm = afdruk: alleen datums', printed.bar(2)?.x2, screen.bar('oud')?.x2 ?? Number.NaN);
 }
 
+{
+  project(STD);
+  const D = S().addTask({ name: 'Mijlpaal met duur', isMilestone: true, time: { durationUnit: 'days', scheduleDuration: 5 } as TaskTime });
+  S().runCPM();
+  const d = S().tasks.find(x => x.id === D)!;
+  eq('4 opzet: een mijlpaal met vijf dagen duur loopt van 1 tot en met 5 juni',
+    [d.isMilestone, d.time.scheduleDuration, d.time.earlyStart.slice(0, 10), d.time.earlyFinish.slice(0, 10)],
+    [true, 5, '2026-06-01', '2026-06-05']);
+  const zoom = 48;
+  const screen = renderScreen([d], zoom);
+  const printed = renderPrint([d], zoom, { showBarDates: false });
+  const sD = screen.bar(D);
+  eq('4a scherm: de mijlpaal met duur is een balk', sD !== null, true);
+  const pD = printed.bar(0);
+  near('4b scherm = afdruk: begin van de balk', pD?.x1, sD?.x1 ?? Number.NaN);
+  near('4c scherm = afdruk: einde van de balk', pD?.x2, sD?.x2 ?? Number.NaN);
+  eq('4d afdruk: geen ruit voor een mijlpaal met duur', printed.fills.filter(p => p.length === 4 && p[0].y < printed.rowHeight).length, 0);
+}
+
 if (diffs.length === 0) {
   console.log(`OK  print-bar-moments: alle checks groen (${checks})`);
   checkVoltooid();

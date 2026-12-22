@@ -64,6 +64,37 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   const dialog = page.locator('[data-ops-ai-connection-dialog]');
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
+  const client = dialog.getByRole('combobox', { name: /^MCP[ -]client$/ });
+  const chooseClient = async (name: string) => {
+    await client.click();
+    await dialog.getByRole('option', { name, exact: true }).click();
+    await expect(client).toHaveText(name);
+  };
+  await expect(dialog.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ })).toBeVisible();
+  await expect(client).toBeHidden();
+  await dialog.locator('summary').click();
+  const template = dialog.locator('details pre');
+  const command = '/home/example/Node 22/bin/node';
+  const bundle = '/home/example/MCP server';
+  const root = '/home/example/Planning "as built"';
+  await dialog.getByPlaceholder('<NODE>').fill(command);
+  await dialog.getByPlaceholder('<MCP_DIR>').fill(bundle);
+  await dialog.getByPlaceholder('<WORK_DIR>').fill(root);
+  const server = { command, args: [`${bundle}/server/index.mjs`], env: { OPS_MCP_ROOT: root } };
+  for (const name of ['MCP (stdio)', 'Cursor', 'Windsurf', 'GitHub Copilot (VS Code)', 'Codex', 'Claude Code']) {
+    await chooseClient(name);
+    const config = await template.innerText();
+    expect(config).toContain(command);
+    if (name === 'Codex') expect(config).toContain(`env = { OPS_MCP_ROOT = ${JSON.stringify(root)} }`);
+    else if (name === 'Claude Code') expect(config).toContain('claude mcp add open-planner-studio');
+    else if (name === 'MCP (stdio)') expect(JSON.parse(config)).toEqual(server);
+    else if (name === 'GitHub Copilot (VS Code)') expect(JSON.parse(config).servers['open-planner-studio']).toEqual({ type: 'stdio', ...server });
+    else expect(JSON.parse(config).mcpServers['open-planner-studio']).toEqual(server);
+    await expect(dialog).not.toContainText(SYNTHETIC_TOKEN);
+  }
+  await chooseClient('Claude Desktop');
+  await expect(dialog.locator('details')).toContainText('.mcpb');
+  await chooseClient('MCP (Streamable HTTP)');
   await expect(dialog).toContainText(MASK);
 
   await copyInSection(dialog, /^(Endpoint)$/).click();
@@ -92,8 +123,6 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
   expect(copied![4]).not.toContain(MASK);
 
   await dialog.getByRole('button', { name: /^(Close|Sluiten)$/ }).last().click();
-  // knownbugs #26: een mislukte start bindt geen poort. Na fouten kan de gebruiker herstellen,
-  // in zowel het volle lint als de compacte popover, zonder een echte bridge te starten.
   for (const compact of [false, true]) {
     await page.evaluate(compact => window.__OPS__!.store.getState().setUI({ ribbonCompact: compact }), compact);
     if (compact) await page.getByRole('button', { name: /^(Connect|Verbinden)$/ }).click();
@@ -114,14 +143,13 @@ test('AI-verbindingsgegevens maskeren de UI maar kopiëren elke bruikbare echte 
     if (compact) await page.keyboard.press('Escape');
   }
 
-  // De setup-prompt (extensie voor Claude, zonder token) staat bovenaan het venster, met dezelfde knop
-  // en tekst als in Help: één bron, het promptblok van het artikel. Uit elkaar gelopen ⇒ deze stap faalt.
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ ribbonCompact: false }));
   await page.getByRole('button', { name: /^(Connect|Verbinden)$/ }).click();
   await expect(dialog).toBeVisible();
   const setup = dialog.locator('[data-ops-ai-setup-prompt]');
   const setupText = await setup.locator('[data-help-prompt] pre').textContent();
-  expect(setupText).toContain('Open Planner Studio');
+  expect(setupText).toContain('open-planner-studio-mcp-');
+  expect(setupText).toContain('planner_get_planning_guide');
   expect(setupText).not.toContain(SYNTHETIC_TOKEN);
   await setup.getByRole('button', { name: /^(Copy prompt|Prompt kopiëren)$/ }).click();
   await expect(setup.getByRole('status')).toHaveText(/^(Copied|Gekopieerd)\./);

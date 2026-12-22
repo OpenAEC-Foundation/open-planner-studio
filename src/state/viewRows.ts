@@ -4,7 +4,8 @@ import {
   type ViewRow,
   type ViewRowOpts,
 } from '@/engine/view/visibleRows';
-import { getNoneLabelValue, getResourceTypeLabelsValue } from '@/utils/noneLabel';
+import type { ResourceLoadResult } from '@/engine/scheduler/ResourceLoad';
+import { getNoneLabelValue, getResourceTypeLabelsValue, getTaskTypeSort } from '@/utils/noneLabel';
 
 interface ViewRowsState {
   tasks: Parameters<typeof computeViewRows>[0];
@@ -16,6 +17,7 @@ interface ViewRowsState {
   };
   ui: { collapsedTaskIds: readonly string[] };
   activityCodeTypes: ViewContext['activityCodeTypes'];
+  customTaskTypes?: ViewContext['customTaskTypes'];
   customFieldDefs: ViewContext['customFieldDefs'];
   resources: ViewContext['resources'];
   assignments: ViewContext['assignments'];
@@ -32,11 +34,13 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
     },
     ctx: {
       activityCodeTypes: state.activityCodeTypes,
+      customTaskTypes: state.customTaskTypes,
       customFieldDefs: state.customFieldDefs,
       resources: state.resources,
       assignments: state.assignments,
       noneLabel: getNoneLabelValue(),
       resourceTypeLabels: getResourceTypeLabelsValue(),
+      ...getTaskTypeSort(),
     },
   };
 }
@@ -44,4 +48,34 @@ export function viewRowInputs(state: ViewRowsState): { opts: ViewRowOpts; ctx: V
 export function deriveViewRows(state: ViewRowsState): ViewRow[] {
   const { opts, ctx } = viewRowInputs(state);
   return computeViewRows(state.tasks, opts, ctx);
+}
+
+interface DerivedResultsState {
+  viewRows: ViewRow[];
+  resourceLoadResult: ResourceLoadResult | null;
+}
+
+export function frozenViewRows(rows: ViewRow[]): readonly ViewRow[] {
+  for (const row of rows) {
+    if (row.kind === 'milestones') Object.freeze(row.tasks);
+    Object.freeze(row);
+  }
+  return Object.freeze(rows);
+}
+
+export function setViewRows(s: { viewRows: ViewRow[] }, rows: readonly ViewRow[], copy = true): void {
+  s.viewRows = copy ? [...rows] : rows as ViewRow[];
+}
+
+export function setResourceLoadResult(s: { resourceLoadResult: ResourceLoadResult | null }, result: ResourceLoadResult | null): void {
+  s.resourceLoadResult = result;
+}
+
+export function applyDerivedResults(
+  s: DerivedResultsState,
+  derived: { viewRows: readonly ViewRow[]; resourceLoadResult: ResourceLoadResult | null },
+  opts?: { copyViewRows?: boolean },
+): void {
+  setViewRows(s, derived.viewRows, opts?.copyViewRows !== false);
+  setResourceLoadResult(s, derived.resourceLoadResult);
 }

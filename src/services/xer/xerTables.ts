@@ -3,7 +3,6 @@ import { decodeWindows1252 } from '@/utils/windows1252';
 
 
 export type XerEncoding = 'utf-8' | 'utf-16le' | 'utf-16be' | 'windows-1252' | 'windows-1251' | 'windows-1253' | 'windows-1256';
-export const XER_TRANSPORT_KIND = 'binary' as const;
 export type XerByteInput = Uint8Array;
 export type XerImportErrorCode =
   | 'XER_INVALID_INPUT'

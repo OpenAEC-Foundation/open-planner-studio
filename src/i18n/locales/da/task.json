@@ -8,7 +8,6 @@
     "from": "Fra",
     "to": "Til",
     "days": "Dage",
-    "unitsPerDay": "Tildelingsenheder pr. dag",
     "hoursPerDayCol": "Timer/dag",
     "actual": "Faktisk (t)",
     "hoursTotal": "Timer",
@@ -62,7 +61,6 @@
       "assignmentId": "Tildelings-id",
       "assignmentResourceId": "Ressource-id for tildeling",
       "assignmentTaskId": "Opgave-id for tildeling",
-      "assignmentUnits": "Tildelingsenheder pr. dag",
       "calendar": "Kalender",
       "childIds": "Underordnede opgave-id’er",
       "color": "Farve",
@@ -133,7 +131,7 @@
       "workWindowFinish": "Slutdato for arbejdsvindue",
       "workWindowStart": "Startdato for arbejdsvindue",
       "workRule": "Opgavetype",
-      "assignmentPlannedUnits": "Planlagte tildelingsenheder pr. dag",
+      "assignmentPlannedUnits": "Planlagte tildelingsenheder",
       "assignmentPlannedWork": "Planlagt arbejde (timer)",
       "assignmentActualWork": "Faktisk arbejde (timer)",
       "assignmentRemainingWork": "Resterende arbejde (timer)"
@@ -186,6 +184,7 @@
       "calendarNotFound": "Den valgte kalender findes ikke.",
       "calendarHours": "Kalenderen for denne opgave har ingen arbejdstimer pr. dag.",
       "durationConversionNotExact": "Denne varighed kan ikke omregnes til den anden enhed på denne kalender.",
+      "durationConversionNeedsCalculation": "Beregn tidsplanen først (F5): omregningen afhænger af, hvor opgaven ligger.",
       "fixedWorkIsHours": "En opgave med fast arbejde bruger altid timer som måleenhed.",
       "milestoneRequired": "Dette felt gælder kun for milepæle.",
       "milestoneUnavailable": "En hovedopgave med underopgaver kan ikke blive en milepæl.",
@@ -197,6 +196,8 @@
       "constraintDateUnavailable": "Angiv først en begrænsningstype, før du indtaster en begrænsningsdato.",
       "constraintHardUnavailable": "En hård begrænsning kræver en begrænsningstype med en dato.",
       "hammockUnavailable": "Denne opgave kan ikke blive en hængekøjeopgave.",
+      "manualSchedulingSummary": "En hovedopgave følger sine underopgaver og kan ikke være manuelt planlagt. Sæt de underliggende opgaver til manuelt planlagt.",
+      "manualSchedulingHammock": "En hængekøje følger sine afhængigheder og kan ikke være manuelt planlagt.",
       "activityCode": "Vælg en værdi fra denne opgavekode.",
       "activityCodeAmbiguous": "Denne værdi for opgavekoden forekommer flere gange. Vælg den fra listen.",
       "activityCodeTypeNotFound": "Denne opgavekode findes ikke længere.",
@@ -209,7 +210,7 @@
       "assignmentDuplicateResource": "Denne ressource er allerede tildelt opgaven.",
       "assignmentDuplicateId": "Denne tildeling forekommer flere gange.",
       "assignmentIdentity": "Denne tildeling hører til en anden ressource.",
-      "assignmentUnits": "Indtast tildelingsenheder pr. dag som et tal større end 0.",
+      "assignmentUnits": "Indtast tildelingsenhederne som et tal større end 0.",
       "assignmentWork": "Indtast resterende arbejde i timer som et tal større end 0 (navn: timer; …).",
       "assignmentCurve": "Vælg en kendt belastningskurve.",
       "assignmentCostResource": "En omkostningsressource har kun et beløb: ingen tildelingsenheder, kurve eller arbejde.",
@@ -269,6 +270,12 @@
       "pin": "Fastgør",
       "unpin": "Løsn",
       "autoFit": "Tilpas automatisk",
+      "sortColumn": "Sortér efter {{column}} (Shift+klik tilføjer et niveau)",
+      "sortAscending": "Sortér stigende",
+      "sortDescending": "Sortér faldende",
+      "clearSort": "Ryd sortering på denne kolonne",
+      "sortRankAscending": "Sorteringsniveau {{level}}, stigende",
+      "sortRankDescending": "Sorteringsniveau {{level}}, faldende",
       "search": "Søg",
       "searchResults": "Søgeresultater",
       "noResults": "Ingen resultater"
@@ -341,6 +348,7 @@
     "hours": "Timer",
     "invalid": "Indtast et antal dage eller timer, for eksempel 2,5d eller 12t.",
     "conversionNotExact": "{{value}} kan ikke omregnes til den anden enhed på denne kalender. Enheden er ikke ændret.",
+    "calculateFirst": "Beregn tidsplanen først (F5): omregningen afhænger af, hvor opgaven ligger.",
     "unitInfo": "Den valgte enhed hører til denne opgave. Dage tæller arbejdsdage; timer tæller arbejdstimer inden for kalenderen. En anden kalender ændrer ikke enheden eller den indtastede varighed, men den kan ændre slutdatoen."
   },
   "dialog": {
@@ -413,6 +421,7 @@
     "scheduleStartHint": "Planlagt ankerdato — den beregnede start følger af tidsplanens logik.",
     "duration": "Varighed (dage)",
     "constraint": "Begrænsning",
+    "summaryConstraintWarning": "Begrænsninger og deadlines på en hovedopgave indgår ikke i beregningen. Kontrollér hovedopgavens datoer og tidsplanen manuelt.",
     "constraintDate": "Begrænsningsdato",
     "hardPin": "Obligatorisk (pin-logik)",
     "hardPinTip": "Kun ved MSO/MFO — fastlåser datoen hårdt og overskriver afhængighedslogikken (P6 Mandatory).",
@@ -428,6 +437,8 @@
       "secondary-same-side": "Primær og sekundær må ikke begrænse samme side."
     },
     "hammock": "Hængekøje (afledt varighed)",
+    "manuallyScheduled": "Manuelt planlagt",
+    "manuallyScheduledHint": "Startdato og slutdato bliver stående: afhængigheder, begrænsninger og kalenderen flytter ikke denne opgave. Efterfølgende opgaver regner dog stadig ud fra dens datoer.",
     "hammockDerivedHint": "Afledt varighed — spændet mellem start- og slutbestemmende afhængighed (skrivebeskyttet).",
     "startDriver": "Startbestemmende afhængighed",
     "finishDriver": "Slutbestemmende afhængighed",
@@ -499,7 +510,6 @@
       "resource": "Ressource",
       "add": "Tildel ressource",
       "remove": "Slet",
-      "unitsPerDay": "Enh./dag",
       "units": "Tildelingsenheder",
       "curve": "Kurve",
       "amount": "Beløb",
@@ -551,6 +561,13 @@
       "leveling": "udjævning",
       "unitDays": "arbejdsdage",
       "unitHours": "timer"
+    },
+    "elementLinks": {
+      "linked_one": "Knyttet til {{count}} bygningselement",
+      "linked_other": "Knyttet til {{count}} bygningselementer",
+      "notFound_one": "{{count}} af dem ikke fundet i denne fil",
+      "notFound_other": "{{count}} af dem ikke fundet i denne fil",
+      "unchecked": "Forbindelserne til bygningselementerne er ikke kontrolleret."
     }
   },
   "relations": {
@@ -675,6 +692,7 @@
     "sourceMissing": "kilde ikke indlæst — importer igen for at opdatere",
     "pickTaskFirst": "Vælg først én opgave for at tilføje en ekstern afhængighed.",
     "refreshedToast": "Ankre opdateret: {{refreshed}}, forældet: {{missing}}",
+    "lastRibbonRefresh": "Sidste opdatering via båndet",
     "noSourcesToast": "Ingen eksterne kilder kan opdateres (filsti mangler).",
     "notAvailableWeb": "Kildefiler kan kun læses i desktop-appen; brug den manuelle reserve.",
     "source": "Kilde",
@@ -756,5 +774,16 @@
     "successor": "Efterfølgende opgave dér",
     "predecessor": "Foregående opgave dér",
     "anchor": "regner med {{date}}"
+  },
+  "dateMarkers": {
+    "actualStart": "Faktisk startdato, indtastet som fremdrift",
+    "actualFinish": "Faktisk slutdato, indtastet som fremdrift",
+    "constraint": "Begrænsning på denne dato: {{type}}, {{date}}",
+    "legend": "A = faktisk dato · * = begrænsning"
+  },
+  "barDates": {
+    "range": "{{start}} til {{finish}}",
+    "from": "fra {{start}}",
+    "until": "til {{finish}}"
   }
 }

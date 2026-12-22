@@ -97,14 +97,6 @@
     "source": "existing-ui",
     "status": "existing-ui"
   },
-  "assignment-units": {
-    "term": "واحدهای تخصیص در روز",
-    "forms": [
-      "واحدهای تخصیص در روز"
-    ],
-    "source": "existing-ui",
-    "status": "existing-ui"
-  },
   "baseline": {
     "term": "خط مبنا",
     "forms": [

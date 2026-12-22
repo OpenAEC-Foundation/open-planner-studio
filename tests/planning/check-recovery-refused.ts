@@ -1,3 +1,4 @@
+import { installTestRecoverySession } from './fakeRecoveryIndexedDb';
 import {
   clearOwnRecovery, clearRecovery, fullRecoverySave, holdRecoveryForLater, loadRecovery, saveRecovery,
   recoveryStorageUnavailable, RecoveryStorageUnavailableError,
@@ -20,15 +21,7 @@ let opens = 0;
 g.indexedDB = {
   open: () => { opens++; throw new DOMException('Access is denied for this document.', 'SecurityError'); },
 };
-g.sessionStorage = {
-  getItem: () => { throw new DOMException('sessionStorage geweigerd', 'SecurityError'); },
-  setItem: () => { throw new DOMException('sessionStorage geweigerd', 'SecurityError'); },
-  removeItem: () => { throw new DOMException('sessionStorage geweigerd', 'SecurityError'); },
-};
-Object.defineProperty(globalThis, 'navigator', {
-  configurable: true,
-  value: { locks: { request: () => Promise.reject(new DOMException('locks geweigerd', 'SecurityError')) } },
-});
+installTestRecoverySession();
 const infoLines: unknown[][] = [];
 const errorLines: unknown[][] = [];
 const originalInfo = console.info;

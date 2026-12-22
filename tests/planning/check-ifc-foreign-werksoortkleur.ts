@@ -1,10 +1,3 @@
-// Issue #856 (besluit 21 november 2026) op de route voor IFC met vreemde inhoud (#804, flag `ifcForeignContent`):
-// de kleur van een eigen werksoort staat in `OPS_TaskTypes` (veld `color` per definitie), en de writer schrijft haar
-// altijd. Een eigen bestand van vóór dat veld, met een vreemd deel, opent zoals eerst en krijgt bij openen een vaste
-// kleur; de verliescontrole telt die kleur als de enige toevoeging (`sameTaskTypes` en `explainOwnMapGrowth` in
-// `lossCheck.ts`). Opslaan moet dan gewoon kunnen, met en zonder bewerking van de werksoorten; het vreemde deel blijft
-// byte voor byte, de uitvoer draagt de kleur, en heropenen geeft dezelfde kleuren. Een bestand met het veld houdt precies
-// die kleur, ook als het de kleur is die het lezen zelf zou afleiden.
 import assert from 'node:assert/strict';
 import {
   applyEdit, cloneDomain, fixedCatalogEdits, mergeProblems, openForeign, ordinaryEdits, plannerEdits, savedCatalogStart,

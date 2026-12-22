@@ -1,4 +1,4 @@
-import type { FileRef } from '@/services/fileAccess';
+import type { FileRef } from '@/services/fileAccess/fileAccessTypes';
 import type { IFCSaveSource } from '@/state/ifcSaveInput';
 import type { KnownTargetState } from '@/state/knownTargetGuard';
 

@@ -22,11 +22,11 @@ There are four ways to add a relation. They create the same relation; pick whate
 
 Useful when you work in the task list, or want to put a series of tasks in a row in one go.
 
-1. Make sure the task list shows the tasks in the order of the chain: the predecessor above the successor.
-2. Click the first task, hold Ctrl (⌘ on a Mac) and click the other tasks. Tasks that are listed one below the other can also be selected with Shift.
+1. Click the first task of the chain.
+2. Hold Ctrl (⌘ on a Mac) and click the other tasks in the order of the chain. Tasks that are already listed one below the other in the right order can also be selected with Shift.
 3. Press Ctrl+F2 (⌘+F2 on a Mac), or choose *Home › Tasks › Link ▾ › Link selected tasks*. The same button is also on *Planning › Relations*.
 
-The app creates a Finish-Start relation without lag between each task and the next, in the order of the list on your screen: the top one becomes the predecessor of the next, that one of the one after, and so on. The order in which you click does not count. You see them as arrows in the Gantt and in the *Predecessors* column; a notification only appears if the app refuses a relation. If one of the relations already exists, the app says so and adds the others anyway. One *Undo* removes them all. The button works from two selected tasks.
+The app creates a Finish-Start relation without lag between each task and the next, in the order you select them: the first becomes the predecessor of the second, that one of the third, and so on. Where the tasks are in the list does not count. You see them as arrows in the Gantt and in the *Predecessors* column; a notification only appears if the app refuses a relation. If one of the relations already exists, the app says so and adds the others anyway. One *Undo* removes them all. The button works from two selected tasks.
 
 ### Drawing a relation in the Gantt
 
@@ -61,7 +61,7 @@ Useful when you work fast with the keyboard and know the WBS numbers.
 
 1. Click the **+** on the right of the task list header (*Add column*) and, under *Relations*, choose the *Predecessors* column. The *Successors* column works the same way.
 2. In the *Predecessors* column, click the cell of the successor.
-3. Type the predecessor's WBS number, a space and the type, for example `2.6 FS`. Put a lag straight after it: `2.6 FS+1d`. Separate several predecessors with a semicolon or comma: `3.1 FS; 3.2 SS+2d`.
+3. Type the predecessor's WBS number and the type, for example `2.6 FS`; you may leave out the space (`2.6FS`). Put a lag straight after it: `2.6 FS+1d`. Separate several predecessors with a semicolon or comma: `3.1 FS; 3.2 SS+2d`.
 4. Press Enter.
 
 What you type replaces the whole cell. If there are predecessors in it already, type them too (see the pitfalls). If you press Enter or F2 in the cell instead of typing, an input opens that keeps the existing relations: you search for a task by WBS number or name, and choose the type and lag for each relation.
@@ -87,7 +87,7 @@ A new relation does not move any bars yet; the status bar says *Out of date — 
 
 ## Pitfalls and what the app does
 
-**The chain follows the list.** *Link selected tasks* links from top to bottom as the list stands now, also when you sort or group it. If a later task should be the predecessor, sort differently, or choose *Assign predecessors…* or *Assign successors…* in the right-click menu. When you group by resource, a task appears under each crew. If a selected task then appears both above and below another selected task, the order is not fixed and nothing is linked; you get a message instead. The same applies to two selected milestones in one collapsed milestone series: expand the series first.
+**The chain follows your click order.** *Link selected tasks* links in the order you select the tasks, also when the list is sorted or grouped. A range you select with Shift, a frame in the Gantt or Ctrl+A is added in the order of the list, from top to bottom. If you click task B first and then task A with Ctrl, B becomes the predecessor of A, even when A is higher in the list.
 
 **Typing in the column wipes what was there.** If the cell holds `3.4 FS; 3.2 FS` and you type only `3.2 FS`, the relation with 3.4 is gone, without a message. Type all predecessors, use Enter or F2 to add to them, or undo with Ctrl+Z.
 

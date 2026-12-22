@@ -25,6 +25,7 @@ export interface WorkerTransportOptions<TResponse extends WorkerWireResponse> {
   nextId?: () => number;
   onStarted?: () => void;
   onAbort?: (stop: AbortSignal) => void;
+  onFail?: (error: Error) => void;
 }
 
 export interface WorkerAskOptions {
@@ -37,6 +38,8 @@ export interface WorkerTransport<TRequest extends { readonly id: number }, TResp
   ask<T>(body: WorkerRequestBody<TRequest>, fits: (data: TResponse) => T | undefined, opts: WorkerAskOptions): Promise<T>;
   close(reason: Error): void;
 }
+
+const MAIN_THREAD_BUSY_MS = 250;
 
 export function createWorkerTransport<TRequest extends { readonly id: number }, TResponse extends WorkerWireResponse>(
   options: WorkerTransportOptions<TResponse>,
@@ -53,17 +56,25 @@ export function createWorkerTransport<TRequest extends { readonly id: number }, 
     settle: (data: TResponse) => void;
   } | null = null;
   const fail = (error: Error) => {
+    const first = broken === null;
     broken ??= error;
     clearTimeout(timer);
     const current = pending;
     pending = null;
     current?.reject(broken);
+    if (first) options.onFail?.(broken);
   };
-  const arm = (limitMs: number) => {
+  const arm = (limitMs: number, rearmed = false) => {
     clearTimeout(timer);
-    timer = started
-      ? setTimeout(() => fail(hooks.requestTimeout(limitMs)), limitMs)
-      : setTimeout(() => fail(hooks.startTimeout()), startTimeoutMs);
+    const wait = started ? limitMs : startTimeoutMs;
+    const armedAt = Date.now();
+    timer = setTimeout(() => {
+      if (!rearmed && Date.now() - armedAt > wait + MAIN_THREAD_BUSY_MS) {
+        arm(limitMs, true);
+        return;
+      }
+      fail(started ? hooks.requestTimeout(limitMs) : hooks.startTimeout());
+    }, wait);
   };
   const onMessage = ({ data }: MessageEvent<TResponse>) => {
     if ('started' in data) {

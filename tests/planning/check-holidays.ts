@@ -3,7 +3,7 @@ import {
   NL_SET, DE_SET, UK_SET, US_SET, type HolidayCountry,
 } from '@/engine/calendar/holidays';
 import { formatDate, parseDate } from '@/utils/dateUtils';
-import { materializeHolidays } from '@/engine/calendar/generateCalendarHolidays';
+import { materializeHolidays, type BouwvakChoice } from '@/engine/calendar/generateCalendarHolidays';
 import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { checkVoltooid } from './checkKit';
 
@@ -42,6 +42,52 @@ function has(list: { name: string }[], name: string): boolean {
       '2027-01-01', '2027-01-22', '2027-02-08/2027-02-09', '2027-03-26', '2027-05-01',
       '2027-05-27', '2027-06-21', '2027-08-06', '2027-11-02', '2027-12-25',
     ].join(','));
+  }
+}
+
+{
+  const mexico = Object.values(HOLIDAY_SETS).find(set => String(set.country) === 'MX');
+  eq('Mexico beschikbaar in de feestdagengenerator', Boolean(mexico), true);
+  if (mexico) {
+    const dates = (year: number, region?: string) => generateHolidays(mexico, region, year, year)
+      .map(h => h.startDate)
+      .sort();
+    eq('MX 2026: LFT art. 74', dates(2026).join(','), [
+      '2026-01-01', '2026-02-02', '2026-03-16', '2026-05-01', '2026-09-16', '2026-11-16', '2026-12-25',
+    ].join(','));
+    eq('MX 2027: met federale verkiezingsdag', dates(2027).join(','), [
+      '2027-01-01', '2027-02-01', '2027-03-15', '2027-05-01', '2027-06-06', '2027-09-16', '2027-11-15', '2027-12-25',
+    ].join(','));
+    eq('MX 2024: machtsoverdracht 1 oktober en verkiezingen', dates(2024).join(','), [
+      '2024-01-01', '2024-02-05', '2024-03-18', '2024-05-01', '2024-06-02', '2024-09-16', '2024-10-01', '2024-11-18', '2024-12-25',
+    ].join(','));
+    eq('MX 2030: weer 1 oktober', dates(2030).includes('2030-10-01'), true);
+    eq('MX 2025 en 2026: geen 1 oktober', dates(2025).includes('2025-10-01') || dates(2026).includes('2026-10-01'), false);
+    eq('MX 2018: machtsoverdracht nog op 1 december', dates(2018).includes('2018-12-01'), true);
+    eq('MX verkiezingsdagen vóór 2024', [2000, 2003, 2006, 2009, 2012, 2015, 2018, 2021]
+      .map(year => dates(year).find(d => d.startsWith(`${year}-06`) || d.startsWith(`${year}-07`))).join(','), [
+      '2000-07-02', '2003-07-06', '2006-07-02', '2009-07-05', '2012-07-01', '2015-06-07', '2018-07-01', '2021-06-06',
+    ].join(','));
+    eq('MX 2019, 2020, 2022, 2023: geen federale verkiezingen', [2019, 2020, 2022, 2023]
+      .some(year => dates(year).some(d => d.startsWith(`${year}-06`) || d.startsWith(`${year}-07`))), false);
+    eq('MX 2024: geen 1 december meer', dates(2024).includes('2024-12-01'), false);
+    eq('MX 2005: vaste data vóór de hervorming van 2006', dates(2005).filter(d => d.startsWith('2005-02') || d.startsWith('2005-03') || d.startsWith('2005-11')).join(','),
+      '2005-02-05,2005-03-21,2005-11-20');
+    const obra2026 = dates(2026, 'OBRA').filter(date => !dates(2026).includes(date));
+    eq('MX obra 2026: gebruikelijke vrije dagen in de bouw', obra2026.join(','), [
+      '2026-04-02', '2026-04-03', '2026-05-03', '2026-11-02', '2026-12-12',
+    ].join(','));
+    eq('MX obra 2026: bevat ook alle wettelijke dagen', dates(2026).every(date => dates(2026, 'OBRA').includes(date)), true);
+    const engine = new CalendarEngine({
+      id: 'mx', name: 'Obra MX', description: '', workDays: [1, 2, 3, 4, 5, 6],
+      workStartHour: 8, workEndHour: 17, hoursPerDay: 8, holidays: generateHolidays(mexico, 'OBRA', 2026, 2026),
+    });
+    eq('MX maandag 16 maart 2026 is vrij', engine.isWorkDay(parseDate('2026-03-16')), false);
+    eq('MX zaterdag 12 december 2026 is vrij in de bouw', engine.isWorkDay(parseDate('2026-12-12')), false);
+    eq('MX zaterdag 5 december 2026 is een werkdag', engine.isWorkDay(parseDate('2026-12-05')), true);
+    const { generation } = materializeHolidays({ country: 'MX', region: 'OBRA', bouwvak: 'geen' }, 2026, 2027);
+    eq('MX herkomst bewaart regio', JSON.stringify(generation),
+      JSON.stringify({ ruleSetId: 'MX', region: 'OBRA', generatedFromYear: 2026, generatedToYear: 2027 }));
   }
 }
 
@@ -213,7 +259,7 @@ for (const country of ['DK', 'NO'] as const) {
 
 eq('HOLIDAY_COUNTRIES = sleutels van HOLIDAY_SETS',
   [...HOLIDAY_COUNTRIES].sort().join(','), Object.keys(HOLIDAY_SETS).sort().join(','));
-eq('aantal ondersteunde landen', HOLIDAY_COUNTRIES.length, 19);
+eq('aantal ondersteunde landen', HOLIDAY_COUNTRIES.length, 20);
 
 const canada = Object.values(HOLIDAY_SETS).find(set => String(set.country) === 'CA');
 eq('Canada beschikbaar in de feestdagengenerator', Boolean(canada), true);
@@ -277,6 +323,29 @@ if (canada) {
   eq('CA herkomst bewaart regio en jaarspanne', JSON.stringify(generation),
     JSON.stringify({ ruleSetId: 'CA', region: 'NU', generatedFromYear: 2026, generatedToYear: 2027 }));
   eq('CA herkomst werkt voor meer dan één jaar', holidays.filter(h => h.name === 'Nunavut Day').map(h => h.startDate).join(), '2026-07-09,2027-07-09');
+}
+
+{
+  const fallback = materializeHolidays({ country: 'NL', bouwvak: 'geen' }, 2026, 2026);
+  for (const invalid of ['constructor', '__proto__', 'onbekend']) {
+    try {
+      const result = materializeHolidays({ country: 'NL', bouwvak: invalid as BouwvakChoice }, 2026, 2026);
+      eq('ongeldige bouwvakregio ' + invalid + ' laat alleen de officiële feestdagen over',
+        JSON.stringify(result.holidays), JSON.stringify(fallback.holidays));
+      eq('ongeldige bouwvakregio ' + invalid + ' wordt geen generatie-instelling', result.generation?.breakChoice, undefined);
+    } catch (error) {
+      diffs.push('ongeldige bouwvakregio ' + invalid + ' breekt generatie af: ' + String(error));
+    }
+  }
+  for (const [region, label, start] of [
+    ['noord', 'Bouwvak (Noord)', '2026-07-20'],
+    ['midden', 'Bouwvak (Midden)', '2026-08-03'],
+    ['zuid', 'Bouwvak (Zuid)', '2026-07-27'],
+  ] as const) {
+    const result = materializeHolidays({ country: 'NL', bouwvak: region }, 2026, 2026);
+    eq(region + ' genereert het bouwvak', startOf(result.holidays, label), start);
+    eq(region + ' bewaart de bouwvakregio', result.generation?.breakChoice, region);
+  }
 }
 
 if (diffs.length === 0) {

@@ -1,19 +1,3 @@
-// #804, opslag van een groot gebouwmodel, ingreep 1 (knownbug 1936): na een geslaagde E2/E3 telt de uitvoercontrole alleen
-// wat tussen bron en uitvoer kan verschillen (`differenceCounts` in `mergeValidation.ts`). Bewaakt:
-//   1. de stelling waar dat op leunt: voor een stuk zonder `/*` in zijn bytes ziet de scanner dezelfde verwijzingen als de
-//      tekstregel (`argTokens`, dan `refsOutsideText`), en een stuk met `/*` telt als geraakt (`danglingMayChange`).
-//      a. vaste gevallen: commentaar, `''`, `#` in een string, ids boven 2^31 − 1, voorloopnullen, niet-ASCII, ongeldige
-//         UTF-8, een verwijzing direct na een haakje of komma, een regel over meerdere fysieke regels, en de twee vormen
-//         waarin commentaar tegen een verwijzing aan staat (`#/*c*/2`, `#1/*c*/2`; knownbug 1951);
-//      b. willekeurige regels uit stukjes, met een vast zaadje;
-//   2. de verschiltoets: op gemuteerde uitvoer van elk corpusbestand (`tests/fixtures/ifc-foreign`, ook `council/`, en
-//      `tests/planning/fixtures/oude-tags`) geeft `validateMergeOutput` dezelfde meldingen in dezelfde volgorde als met de
-//      volledige telling. Liep de telling op het verschil, dan geeft die voor elke sleutel die tussen bron en uitvoer
-//      verschilt dezelfde tellingen als de volledige, en de GlobalIds in dezelfde volgorde. Per soort melding: hoe vaak via
-//      de nieuwe weg, met een ondergrens;
-//   3. de echte opslagroute: commentaar tegen een verwijzing in een modelstuk naar een taak, de taak gewist: de opslag
-//      weigert met dezelfde melding als met de volledige telling.
-// Exit 0 = alles groen.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -356,8 +340,6 @@ for (const file of files) {
       const at = lead + slot;
       const setSlot = (value: string) => withChunk(original, index, n, nText.slice(0, at) + value + nText.slice(at + 1));
       const p = pick(P), pid = index.id(p);
-      // Commentaar tegen een verwijzing naar een P-stuk (knownbug 1951), in beide vormen; de uitvoer zonder dat P-stuk,
-      // en een uitvoer die het P-stuk houdt.
       for (const [form, value] of [['commentaar na #', `#/*c*/${pid}`], ['commentaar tussen de cijfers', `#${pid.slice(0, 1)}/*c*/${pid.slice(1)}`]] as const) {
         if (form === 'commentaar tussen de cijfers' && pid.length < 2) continue;
         const src = sourceOf(setSlot(value));

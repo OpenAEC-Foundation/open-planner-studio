@@ -4,6 +4,7 @@
 // verse context zonder documentbinding.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { checkSkillFrontmatter } from '../../scripts/lib/agent-skills-check';
 import { useAppStore, test, assert, assertEq, run } from './harness';
 import { AGENT_GUIDE_URL, GUIDE_PUBLIC_BASE, guideToolDeps } from '@/services/mcp/tools/guideTools';
 import { getTools } from '@/services/mcp/toolRegistry';
@@ -297,6 +298,14 @@ test('de gids past, ook met de standaardwaarde van part; een te grote gids geeft
     const failBoth = await failure(install(), 'planner_get_planning_guide', { part: 'both' });
     assertEq(failBoth?.code, 'te_groot', `code bij both, kreeg: ${failBoth?.message ?? 'geen fout'}`);
     assert(failBoth!.message.includes('part: "guide"'), `noemt de gids voor het opbouwen: ${failBoth!.message}`);
+    const progressUrl = `${GUIDE_PUBLIC_BASE}/skills/progress-update/SKILL.md`;
+    const failProgress = await failure(install(), 'planner_get_planning_guide', { part: 'progress-update' });
+    assertEq(failProgress?.code, 'te_groot', `code bij progress-update, kreeg: ${failProgress?.message ?? 'geen fout'}`);
+    for (const failed of [failBoth!, failProgress!]) {
+      assert(failed.message.includes(progressUrl), `noemt de publieke voortgangsskill: ${failed.message}`);
+    }
+    const progressSource = readFileSync(PUBLIC + progressUrl.slice(GUIDE_PUBLIC_BASE.length + 1), 'utf8');
+    assertEq(checkSkillFrontmatter(progressSource, 'progress-update', 'publieke voortgangsskill'), [], 'de uitweg levert de voortgangsskill, niet de opbouwgids');
     const build = (await install().run('planner_get_planning_guide', { part: 'guide' })) as { ok: boolean; data: { guide?: string } };
     assert(build.ok && fits(build) && (build.data.guide?.length ?? 0) > 1000, 'part guide past en levert de gids');
   } finally {

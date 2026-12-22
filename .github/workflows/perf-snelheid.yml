@@ -6,7 +6,6 @@ on:
     paths:
       - '.github/workflows/perf-snelheid.yml'
       - 'scripts/measure-large-plans*'
-      - 'docs/superpowers/evidence/resource-leveler-performance.mjs'
       - 'src/engine/scheduler/ResourceLeveler.ts'
       - 'tests/planning/check-leveler-differential.ts'
       - 'tests/planning/measure-leveler.ts'
@@ -43,18 +42,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Kernmeting met exacte voorstel- en CPM-pariteit en CPU-profiel
+      - name: Vergelijk alle voorstellen van de bestaande profielmatrix met de echte basisbron
         run: |
           set -euo pipefail
           mkdir -p evidence
           lscpu > evidence/cpu.txt
-          node --cpu-prof --cpu-prof-dir=evidence --cpu-prof-name=leveler.cpuprofile \
-            docs/superpowers/evidence/resource-leveler-performance.mjs \
-            --base "$BASE_REVISION" --sizes 1000,5000,10000 --warmups 2 --repeats 5 \
-            --out evidence/leveler.json 2>&1 | tee evidence/leveler.log
-      - name: Vergelijk alle voorstellen van de bestaande profielmatrix met de echte basisbron
-        run: |
-          set -euo pipefail
           source=src/engine/scheduler/ResourceLeveler.ts
           cp "$source" "$RUNNER_TEMP/ResourceLeveler-candidate.ts"
           trap 'cp "$RUNNER_TEMP/ResourceLeveler-candidate.ts" "$source"' EXIT

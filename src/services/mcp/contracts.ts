@@ -57,6 +57,7 @@ export interface McpBackupBinding {
 }
 
 export interface McpContext {
+  connectionMode: 'app' | 'headless';
   app: AppStoreContext;
   transactions: McpTransactions;
   expectedDocId: string | null;

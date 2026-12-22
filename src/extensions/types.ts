@@ -70,6 +70,9 @@ export interface ReadyExtension {
 }
 
 export interface ReadyStoredExtension {
+  fallback?: unknown;
+  installationId?: string;
+  catalogInstalled?: boolean;
   id: string;
   manifest: ExtensionManifest;
   mainCode: string;
@@ -87,8 +90,6 @@ export interface QuarantinedExtension {
   reason: string;
   status: 'quarantined';
 }
-
-export type ExtensionRecord = ReadyExtension | QuarantinedExtension;
 
 export interface ExtensionPlugin {
   onLoad(api: ExtensionApi): void | Promise<void>;

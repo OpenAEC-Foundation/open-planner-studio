@@ -39,6 +39,8 @@ The items are in this order. A line between groups is a separator in the menu.
 
 **Toggle milestone** — turns the task into a milestone, or back. The new state follows from the task you clicked on and applies to the whole scope: if that one is a task, all tasks in the scope become milestones. A summary task and a task with assignments do not become a milestone; the rest of the scope does, and you get a message per reason.
 
+**Scheduling mode ▸** — a submenu with *Manually schedule* and *Auto schedule*, for the whole scope. The current state of the task you clicked on has a check mark. A manually scheduled task keeps its current start and finish; a summary task and a hammock do not become manual, the rest of the scope does, and you get a message per reason. One *Undo* step. See [Manually scheduling a task](docs://howto-handmatig-plannen).
+
 **Assign calendar ▸** — a submenu with *Project calendar* (the task then has no calendar of its own) and below it the available calendars. The current choice has a check mark. A task that is already on that calendar does not count and makes no extra *Undo* step. See [Creating and assigning a calendar](docs://howto-kalender-maken-en-toewijzen).
 
 **Progress ▸** — a submenu with 0%, 25%, 50%, 75% and 100%. The current value has a check mark. A summary task has no progress of its own: if there is one in the scope, its leaf tasks get the percentage. Without a status date the app sets it to today, with a message. A task that is planned to start only after the status date and has no actual start yet first leads to a question about the actual start; if you cancel it, nothing changes. See [Updating progress](docs://howto-voortgang-bijwerken).

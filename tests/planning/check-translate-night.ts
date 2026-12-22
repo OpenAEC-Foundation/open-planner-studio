@@ -1,11 +1,3 @@
-/**
- * Vertaalstraat — de nachtvertaling (scripts/translate/night.ts, plan docs/superpowers/plans/2026-11-17-nachtvertalingen.md).
- *
- * Bewaakt: welke nl-eenheden "af" zijn (48 uur ongewijzigd op first-parent main, ook heen en terug telt als
- * veranderd; niet van een feature flag), dat de echte FEATURE_FLAGS.texts naar bestaande nl wijzen, dat
- * night-guard elke tussenliggende commit op een beschermd pad ziet (ook A → B → A), `prepare ui --open`
- * met `--only` als doorsnede, en het bundelen van pakketten. Git draait op een tijdelijke repo.
- */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -50,12 +42,8 @@ const ok = (label: string, cond: boolean) => { checks++; if (!cond) diffs.push(l
   const r = flagUnitKeys(FEATURE_FLAGS, nl);
   eq('FEATURE_FLAGS.texts: elk item staat in nl', r.errors, []);
   ok('FEATURE_FLAGS: elke flag heeft een veld texts', FEATURE_FLAGS.every(f => Array.isArray(f.texts)));
-  ok('ifcForeignContent: melding uit #804 is uitgesloten', r.keys.has('common:notifications.ifcForeignTargetSave'));
-  ok('ifcForeignContent: dialoog via voorvoegsel', r.keys.has('common:ifcExportWithoutModel.title'));
-  ok('ifcForeignContent: naam uit nameKey', r.keys.has('common:settings.ifcForeignContent'));
-  for (const k of ['Save', 'Export', 'AutoSave']) {
-    ok(`ifcForeignContent: onleesbaar doel (${k}) is uitgesloten`, r.keys.has(`common:notifications.ifcUnreadableTarget${k}`));
-  }
+  ok('demo-topbar-animation: naam uit nameKey', r.keys.has('common:settings.demoTopbarAnimation'));
+  ok('demo-topbar-animation: uitleg uit descriptionKey', r.keys.has('common:settings.demoTopbarAnimationHint'));
 }
 
 {

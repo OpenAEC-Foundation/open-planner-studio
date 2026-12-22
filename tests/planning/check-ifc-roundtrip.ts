@@ -1,9 +1,10 @@
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { checkIfcSchema, parseStep } from './ifcSchemaCheck';
 import { readIFC } from '@/services/ifc/ifcReader';
+import { IfcParseError } from '@/services/ifc/ifcErrors';
 import { readIfcBytesDetailed } from '@/services/ifc/foreign/ifcBytesRoute';
 import { solveProject } from '@/engine/scheduler/solveProject';
-import { ALL_RECORDED_SLOT_KEYS, IFC_TASKTIME_SLOTS, TASKTIME_SLOT, IFC_TASK_SLOTS, TASK_SLOT } from '@/services/ifc/ifcTaskSlots';
+import { ALL_RECORDED_SLOT_KEYS, RECORDED_SPAN_SLOT_KEYS, IFC_TASKTIME_SLOTS, TASKTIME_SLOT, IFC_TASK_SLOTS, TASK_SLOT } from '@/services/ifc/ifcTaskSlots';
 import type { Task, TaskTime, TaskSplitGap } from '@/types/task';
 import type { Sequence } from '@/types/sequence';
 import type { Resource, ResourceAssignment } from '@/types/resource';
@@ -140,6 +141,7 @@ const CALENDAR_CANON = {
       .map(e => canonize(WORKING_EXCEPTION_CANON, e, k)),
   },
   ifcTimePeriods: { get: (c: WorkCalendar) => c.ifcTimePeriods ?? [] },
+  boundedWorkingTimes: KEEP,
   p6Source: KEEP,
   p6NonWorkPenaltyDates: KEEP,
   p6NonWorkPenaltyDatesState: KEEP,
@@ -255,7 +257,7 @@ const PROJECT_CANON = {
   name: KEEP,
   description: KEEP, startDate: KEEP, endDate: KEEP,
   calendarId: { as: 'calendar', get: (p: Project, k: Keys) => k.cal(p.calendarId) },
-  createdAt: KEEP, modifiedAt: KEEP, author: KEEP, company: KEEP,
+  createdAt: KEEP, modifiedAt: KEEP, author: KEEP, company: KEEP, contact: KEEP, logo: KEEP,
   wbsAutoNumber: KEEP, statusDate: KEEP, progressMode: KEEP,
   schedulingOptions: {
     get: (p: Project, k: Keys) => (p.schedulingOptions?.leveling?.resources
@@ -271,6 +273,7 @@ const PROJECT_CANON = {
   schedulingProfile: KEEP,
   defaultTaskDurationUnit: KEEP,
   defaultWorkRule: KEEP,
+  showContractWeeks: KEEP, contractStartDate: KEEP,
   companyId: KEEP, companyName: KEEP,
   ifcSchema: KEEP,
   ifcSchemaUnconfirmed: KEEP,
@@ -282,7 +285,7 @@ const PROJECT_CANON = {
 const BASELINE_TASK_CANON = {
   taskId: { as: 'task', get: (bt: BaselineTask, k: Keys) => k.task(bt.taskId) },
   sourceTaskId: KEEP, sourceTaskCode: KEEP,
-  start: KEEP, finish: KEEP, duration: KEEP, isMilestone: KEEP, milestoneKind: KEEP,
+  start: KEEP, finish: KEEP, duration: KEEP, isMilestone: KEEP, milestoneKind: KEEP, costCurve: KEEP,
 } satisfies CanonSpec<BaselineTask>;
 
 const BASELINE_CANON = {
@@ -468,6 +471,77 @@ const hasP6BoundarySequence = (input: ImportResult) =>
 }
 
 {
+  const assignments: ResourceAssignment[] = [
+    { id: 'plain', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 1, curve: 'BELL' },
+    { id: 'cost', taskId: TX.id, resourceId: 'r-cost', unitsPerDay: 1, costAmount: 125.5 },
+    { id: 'window', taskId: TX.id, resourceId: 'r-mem', unitsPerDay: 0.5, curve: 'LATE_PEAK',
+      workWindowStart: '2026-03-04', workWindowFinish: '2026-03-05', plannedWorkMinutes: 240 },
+  ];
+  for (const schema of IFC_SCHEMAS) {
+    const written = writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments });
+    const processOrder = /^(#\d+=IFCRELASSIGNSTOPROCESS\([^\n]*?,\()(#\d+),(#\d+),\2(\),[^\n]+)$/m;
+    const reordered = written.replace(processOrder, '$1$2,$2,$3$4');
+    assert(reordered !== written, `1961 ${schema}: testvoorwaarde: twee gelijke resources met een kostenresource ertussen`);
+    const legacy = written.replace(/(IFCPROPERTYSINGLEVALUE\('[^']+)#2('.*,IFCTEXT\('0\.5\|LATE_PEAK'\),\$\))/, '$1$2');
+    assert(legacy !== written, `1961 ${schema}: testvoorwaarde: kale toewijzingssleutel voor de tweede toewijzing`);
+    for (const [label, ifc] of [
+      ['gewone uitvoer', written], ['andere volgorde tussen resources', reordered], ['kale toewijzingssleutel', legacy],
+    ]) {
+      const read = readIFC(ifc);
+      const workResource = read.resources.find(r => r.name === RMember.name);
+      const costResource = read.resources.find(r => r.name === 'Leges vergunning');
+      const work = read.assignments.filter(a => a.resourceId === workResource?.id);
+      const cost = read.assignments.find(a => a.resourceId === costResource?.id);
+      assert(read.assignments.length === 3 && work.length === 2
+        && work[0].unitsPerDay === 1 && work[0].curve === 'BELL'
+        && work[1].unitsPerDay === 0.5 && work[1].curve === 'LATE_PEAK' && cost?.costAmount === 125.5,
+      `1961 ${schema}, ${label}: beide werktoewijzingen en de kostentoewijzing behouden hun eigen inzet, curve en bedrag`);
+      assert(work[0]?.workWindowStart === undefined && work[0]?.workWindowFinish === undefined
+        && work[0]?.plannedWorkMinutes === undefined,
+      `1961 ${schema}, ${label}: de eerste toewijzing blijft zonder werkvenster en begroot werk`);
+      assert(work[1]?.workWindowStart === '2026-03-04' && work[1]?.workWindowFinish === '2026-03-05'
+        && work[1]?.plannedWorkMinutes === 240,
+      `1961 ${schema}, ${label}: de tweede toewijzing behoudt haar werkvenster en begroot werk`);
+    }
+  }
+}
+
+{
+  for (const schema of IFC_SCHEMAS) {
+    const assignments: ResourceAssignment[] = [
+      { id: 'legacy-1', taskId: TX.id, resourceId: RMember.id, unitsPerDay: 1, plannedWorkMinutes: 120 },
+      { id: 'legacy-2', taskId: TX.id, resourceId: RMember.id, unitsPerDay: 1, plannedWorkMinutes: 240 },
+    ];
+    const write = (rows: ResourceAssignment[]) =>
+      writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema }, assignments: rows });
+    const source = write(assignments);
+    const legacy = source.replace("'OPS_Assignments'", "'Extern_Assignments'");
+    const oldPositions = legacy.replace(/("[^"#]+)#([01])":\{/g,
+      (_, prefix: string, index: string) => prefix + '#' + (Number(index) + 7) + '":{');
+    assert(oldPositions !== legacy, `1961 ${schema}: de legacyvensters hebben oudere indices`);
+    const workMinutes = (input: ImportResult) => JSON.stringify(input.assignments.map(row => row.plannedWorkMinutes));
+    const read = readIFC(oldPositions);
+    assert(workMinutes(read) === '[120,240]' && workMinutes(readIFC(writeIFC(read))) === '[120,240]',
+      `1961 ${schema}: de volledige legacywachtrij met twee verschillende vensters rondt onveranderd`);
+
+    const single = write(assignments.slice(0, 1));
+    const alias = single.replace(/("([^"]+)#0":(\{[^}]+\}))/, '$1,"$2#00":$3');
+    assert(alias !== single && workMinutes(readIFC(alias)) === '[120]',
+      `1961 ${schema}: een equivalente spelling heeft geen tweede rij nodig`);
+
+    const ambiguous = source.replace(/"([^"]+)#1":(?=\{)/, '"$1#00":');
+    const shifted = source.replace(/"([^"]+)#1":(?=\{)/, '"$1#7":');
+    for (const invalid of [ambiguous, shifted]) {
+      assert(invalid !== source, `1961 ${schema}: de invoer heeft een venster zonder passende sleutel`);
+      let error: unknown;
+      try { readIFC(invalid); } catch (caught) { error = caught; }
+      assert(error instanceof IfcParseError && error.reason === 'assignment-windows',
+        `1961 ${schema}: een afzonderlijk venster zonder ondersteunde sleutel wordt geweigerd`);
+    }
+  }
+}
+
+{
   const orphanPenaltyIfc = writeIFC(fixture).split('\n')
     .filter(line => !line.includes("IFCPROPERTYSINGLEVALUE('P6Source'"))
     .join('\n');
@@ -614,8 +688,8 @@ const hasP6BoundarySequence = (input: ImportResult) =>
   collectDiffs('', canon(expectedInput), canon(rt1), diffs);
   assert(diffs.length === 0, `round-trip-afwijkingen (${diffs.length}):\n${diffs.map(d => `        - ${d}`).join('\n')}`);
 
-  assert(rt1.tasks.every(t => (rt1.recordedFields?.[t.id] ?? []).length === ALL_RECORDED_SLOT_KEYS.length),
-    '(1b) een door OPS zelf geschreven bestand moet ALLE negen slots (7 rekenslots + 2 invoerslots) als aanwezig melden');
+  assert(rt1.tasks.every(t => (rt1.recordedFields?.[t.id] ?? []).length === ALL_RECORDED_SLOT_KEYS.length + RECORDED_SPAN_SLOT_KEYS.length),
+    '(1b) een door OPS zelf geschreven bestand moet ALLE negen slots (7 rekenslots + 2 invoerslots) en de duur als aanwezig melden');
 }
 
 {
@@ -1280,8 +1354,6 @@ const hasP6BoundarySequence = (input: ImportResult) =>
 {
   const taskDialogPath = join(HERE, '..', '..', 'src', 'components', 'dialogs', 'TaskDialog.tsx');
   const src = readFileSync(taskDialogPath, 'utf8');
-  const taskDurationFieldPath = join(HERE, '..', '..', 'src', 'components', 'task-sections', 'TaskDurationField.tsx');
-  const taskDurationFieldSource = readFileSync(taskDurationFieldPath, 'utf8');
   const milestoneTransitionPath = join(HERE, '..', '..', 'src', 'engine', 'taskMilestoneTransition.ts');
   const milestoneTransitionSource = readFileSync(milestoneTransitionPath, 'utf8');
   const dialogSavePath = join(HERE, '..', '..', 'src', 'state', 'taskDialogSave.ts');
@@ -1292,9 +1364,16 @@ const hasP6BoundarySequence = (input: ImportResult) =>
     '(10d) TaskDialog.tsx moet Opslaan aan de gedeelde saveTaskDialog (state/taskDialogSave.ts) delegeren');
   assert(src.includes('<TaskDurationField'),
     '(10d) TaskDialog.tsx moet duurmutaties aan het gedeelde TaskDurationField delegeren');
-  const assignCount = (taskDurationFieldSource.match(/time\.durationMinutes = undefined;/g) ?? []).length;
-  assert(assignCount === 1,
-    `(10d) TaskDurationField.tsx moet de dagmodus precies 1× met \`time.durationMinutes = undefined;\` wissen — kreeg ${assignCount}`);
+  const { useAppStore } = await import('@/state/appStore');
+  const S = () => useAppStore.getState();
+  S().newProject();
+  const unitId = S().addTask({ name: 'T14b-10d-eenheid' });
+  S().updateTask(unitId, { time: { ...S().tasks.find(t => t.id === unitId)!.time, durationUnit: 'hours', durationMinutes: 720, scheduleDuration: 1.5 } });
+  S().runCPM();
+  S().setTasksDurationUnit([unitId], 'days');
+  const dayTime = S().tasks.find(t => t.id === unitId)!.time;
+  assert(dayTime.durationUnit === 'days' && dayTime.durationMinutes === undefined,
+    `(10d) de duureenheid naar dagen moet durationMinutes wissen — kreeg ${dayTime.durationUnit} ${dayTime.durationMinutes}`);
   assert(dialogSaveSource.includes('taskMilestoneTransition(editingTask, draft.isMilestone)'),
     '(10d) het dialoog-Opslaan (taskDialogSave.ts) moet de gedeelde mijlpaaltransitie gebruiken');
   assert(/durationMinutes:\s*undefined/.test(milestoneTransitionSource),
@@ -1693,6 +1772,46 @@ for (const schema of IFC_SCHEMAS) {
     const written = writeIFC(input);
     assert(JSON.stringify(calendarValues(readIFC(renumber(written)))) === JSON.stringify(calendarValues(readIFC(written))),
       `112: Unicode/quotes/reftekst en banden ${JSON.stringify(bands)} blijven behouden`);
+  }
+}
+
+{
+  const bare = { ...fixture, project: { ...fixture.project, contact: undefined, logo: undefined } };
+  const written = writeIFC(bare);
+  assert(!/IFCPOSTALADDRESS|IFCTELECOMADDRESS|'LogoData'/.test(written), 'huisstijl: zonder contact en logo schrijft de writer geen adres en geen logo');
+  assert(/IFCORGANIZATION\(\$,'Bouw BV',\$,\$,\$\);/.test(written), 'huisstijl: zonder contact blijft de organisatie zonder adressen');
+  const lines = written.split('\n');
+  const orgIndex = lines.findIndex(line => /=IFCORGANIZATION\(/.test(line));
+  const ids = lines.flatMap(line => /^#(\d+)=/.exec(line)?.[1] ?? []).map(Number);
+  const next = Math.max(...ids) + 1;
+  const foreignAddresses = [
+    `#${next}=IFCPOSTALADDRESS(.SITE.,'Bouwplaats',$,'Keet 3',('Kade 7','2e verdieping'),'Postbus 12','Rotterdam','Zuid-Holland','3011 AA','NL');`,
+    `#${next + 1}=IFCTELECOMADDRESS(.OFFICE.,$,$,('010 123 45 67','06 12345678'),('010 765 43 21'),$,('info@kade.nl'),'https://kade.nl');`,
+    `#${next + 2}=IFCPOSTALADDRESS(.HOME.,$,$,$,('Thuis 1'),$,'Utrecht',$,$,$);`,
+  ];
+  lines[orgIndex] = lines[orgIndex].replace(/,\$\);$/, `,(#${next},#${next + 1},#${next + 2}));`);
+  lines.splice(orgIndex, 0, ...foreignAddresses);
+  const foreign = readIFC(lines.join('\n'));
+  assert(JSON.stringify(foreign.project.contact) === JSON.stringify({
+    addressLines: ['Kade 7', '2e verdieping'], postalCode: '3011 AA', town: 'Rotterdam', country: 'NL',
+    phone: '010 123 45 67', email: 'info@kade.nl', website: 'https://kade.nl',
+  }), `huisstijl: adressen van een ander programma (IFC2X3-telecom zonder MessagingIDs) worden gelezen (${JSON.stringify(foreign.project.contact)})`);
+  const offices = written.split('\n');
+  offices[orgIndex] = offices[orgIndex].replace(/,\$\);$/, `,(#${next},#${next + 1},#${next + 2},#${next + 3}));`);
+  offices.splice(orgIndex, 0,
+    `#${next}=IFCPOSTALADDRESS(.OFFICE.,$,$,$,('Markt 1'),$,'Delft',$,$,$);`,
+    `#${next + 1}=IFCTELECOMADDRESS(.OFFICE.,$,$,$,$,$,('delft@bouw.nl'),$);`,
+    `#${next + 2}=IFCPOSTALADDRESS(.OFFICE.,$,$,$,('Kleiweg 3'),$,'Gouda',$,'2801 AA','NL');`,
+    `#${next + 3}=IFCTELECOMADDRESS(.OFFICE.,$,$,('0182 123 456'),$,$,('gouda@bouw.nl'),'https://gouda.example');`);
+  const twoOffices = readIFC(offices.join('\n'));
+  assert(JSON.stringify(twoOffices.project.contact) === JSON.stringify({ addressLines: ['Markt 1'], town: 'Delft', email: 'delft@bouw.nl' }),
+    `huisstijl: bij twee kantoren komt het contact uit het eerste postadres en het eerste telecomrecord, zonder velden van het tweede (${JSON.stringify(twoOffices.project.contact)})`);
+  const again = readIFC(writeIFC(foreign));
+  assert(JSON.stringify(again.project.contact) === JSON.stringify(foreign.project.contact), 'huisstijl: gelezen adressen gaan ongewijzigd een tweede ronde door');
+  for (const schema of IFC_SCHEMAS) {
+    const styled = readIFC(writeIFC({ ...fixture, project: { ...fixture.project, ifcSchema: schema } }));
+    assert(JSON.stringify([styled.project.contact, styled.project.logo]) === JSON.stringify([fixture.project.contact, fixture.project.logo]),
+      `huisstijl ${schema}: contact en logo komen terug`);
   }
 }
 

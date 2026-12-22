@@ -1,6 +1,6 @@
 import { replaceWithRecoveryPending } from '@/services/recovery/recoveryPendingSource';
 import {
-  linkedOwnFile, replaceHelpersGone, replaceOwnFileBytes, tauriOwnFileReplaceFs,
+  linkedOwnFile, overwriteOwnFileBytes, replaceHelpersGone, replaceOwnFileBytes, tauriOwnFileReplaceFs,
   type OwnFileReplaceFs, type OwnFileReplaceOutcome, type RemnantEvent,
 } from '@/services/fileAccess/ownFileReplace';
 import { tauriReplaceRecords, whileReplaceRuns, type ReplaceRecordStore } from '@/services/fileAccess/replaceRecords';
@@ -11,10 +11,12 @@ import { replaceCopyLabel } from '@/i18n/replaceCopyName';
 import {
   EXPORT_REPLACE_NEW_TARGET_ONLY_NOTICE, EXPORT_REPLACE_NOT_RECORDED_NOTICE, EXPORT_REPLACE_TARGET_CHANGED_NOTICE,
   EXPORT_REPLACE_TARGET_GONE_NOTICE, IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE, IFC_FOREIGN_PLACE_UNKNOWN_NOTICE, IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE,
-  IFC_FOREIGN_SAVE_BLOCKED_NOTICE, IFC_FOREIGN_TARGET_CHANGED_NOTICE, IFC_FOREIGN_TARGET_GONE_NOTICE,
+  IFC_FOREIGN_TARGET_CHANGED_NOTICE, IFC_FOREIGN_TARGET_GONE_NOTICE,
 } from './ifcForeignGuard';
 import { refusalNotice } from './refusalNotice';
 import type { NotifyInput } from './slices/types';
+import type { PreparedIfcWrite } from '@/services/ifc/foreign/ifcSource';
+import type { IFCSaveSource } from './ifcSaveInput';
 
 export type OwnPathReplaceResult = OwnFileReplaceOutcome | { code: 'not-recorded' }
   | { code: 'stopped' };
@@ -23,12 +25,13 @@ interface OwnPathReplaceInput {
   documentId: string | null;
   path: string;
   prepared: { bytes: Uint8Array; sha256: string };
+  recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: { bytes: Uint8Array; sha256: string };
   commit: () => void;
   stopBeforeWrite: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
   planningChanged?: () => boolean;
-  replaceAllowed?: () => boolean;
+  mayOverwriteWithoutHelpers?: () => Promise<boolean>;
   fs?: OwnFileReplaceFs;
   records?: ReplaceRecordStore;
   now?: Date;
@@ -49,6 +52,12 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
     }
     let outcome: OwnFileReplaceOutcome | undefined;
     let nothingWritten = false;
+    let recordDropped = false;
+    const dropRecord = async () => {
+      if (recordDropped) return;
+      recordDropped = true;
+      await records.remove(id).catch(error => console.error('Herstelrecord van de vervanging niet gewist:', error));
+    };
     const steps = {
       replace: async () => {
         if (await input.stopBeforeWrite()) {
@@ -60,19 +69,26 @@ export async function replaceOwnPathWithRecovery(input: OwnPathReplaceInput): Pr
           path: input.path, id, bytes: input.prepared.bytes, source: input.source.bytes,
           ...(target.mode === undefined ? {} : { mode: target.mode }), label: replaceCopyLabel(input.now),
           refuseBeforePlace: input.refuseBeforePlace,
-          planningChanged: input.planningChanged, replaceAllowed: input.replaceAllowed,
+          planningChanged: input.planningChanged,
         });
         nothingWritten = outcome.code === 'save-as-only' && outcome.nothingWritten === true;
+        if (outcome.code === 'save-as-only' && outcome.helpersImpossible && await input.mayOverwriteWithoutHelpers?.()) {
+          if (nothingWritten) await dropRecord();
+          outcome = await overwriteOwnFileBytes(fs, {
+            path: input.path, bytes: input.prepared.bytes, source: input.source.bytes,
+            refuseBeforePlace: input.refuseBeforePlace, planningChanged: input.planningChanged,
+          });
+        }
         return outcome.code === 'replaced';
       },
       commit: input.commit,
     };
     const recorded = input.documentId !== null
-      ? await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, steps)
+      ? await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, steps, input.recovery)
       : await steps.replace() ? (steps.commit(), 'replaced' as const) : 'not-replaced' as const;
     if (recorded === 'not-recorded' || nothingWritten
       || (outcome!.code !== 'unknown' && await replaceHelpersGone(fs, input.path, id))) {
-      await records.remove(id).catch(error => console.error('Herstelrecord van de vervanging niet gewist:', error));
+      await dropRecord();
     }
     return recorded === 'not-recorded' ? { code: 'not-recorded' } : outcome!;
   });
@@ -86,24 +102,36 @@ export async function replaceOwnHandleWithRecovery(input: {
   documentId: string;
   ref: Extract<FileRef, { kind: 'handle' }>;
   prepared: { bytes: Uint8Array; sha256: string };
+  recovery?: { input: IFCSaveSource; candidate: PreparedIfcWrite };
   source: Uint8Array;
+  mayStage?: () => Promise<boolean>;
   stopBeforeWrite: () => boolean;
+  sourcesSecured?: () => Promise<boolean>;
   refuseBeforePlace: RefuseBeforePlace;
   commit: () => void;
 }): Promise<OwnHandleReplaceResult> {
   let changed: Exclude<SourceTargetContent, 'same'> | undefined;
+  let stagingRefused = false;
   const outcome = await replaceWithRecoveryPending(input.documentId, input.prepared.sha256, {
-    replace: async () => {
+    stageBeforeRecovery: true,
+    replace: async ready => {
+      if (input.mayStage && !await input.mayStage()) {
+        stagingRefused = true;
+        return false;
+      }
       if (input.stopBeforeWrite()) return false;
       return replaceHandleWithBytes(input.ref, input.prepared.bytes, async () => {
+        if (!await ready) return false;
+        if (input.sourcesSecured && !await input.sourcesSecured()) return false;
         const content = await sourceTargetContent(input.ref, input.source);
         if (content !== 'same') changed = content;
         return content === 'same';
       }, input.refuseBeforePlace);
     },
     commit: input.commit,
-  });
+  }, input.recovery);
   if (outcome === 'replaced') return { code: 'replaced' };
+  if (stagingRefused) return { code: 'stopped' };
   if (outcome === 'not-recorded') return { code: 'not-recorded' };
   return changed ? { code: 'target-changed', content: changed } : { code: 'stopped' };
 }
@@ -117,7 +145,6 @@ export function ownPathReplaceNotices(result: OwnPathReplaceResult, path: string
     case 'not-recorded': return [IFC_FOREIGN_REPLACE_NOT_RECORDED_NOTICE];
     case 'stopped': return [];
     case 'planning-changed': return [IFC_EXPORT_CHANGED_WHILE_WAITING_NOTICE];
-    case 'replace-withdrawn': return [IFC_FOREIGN_SAVE_BLOCKED_NOTICE];
     case 'target-changed': return [result.content === 'changed' ? IFC_FOREIGN_TARGET_CHANGED_NOTICE : IFC_FOREIGN_TARGET_GONE_NOTICE];
     case 'save-as-only': return [refusalNotice({
       messageKey: 'notifications.ifcForeignReplaceSaveAsOnly', detail: result.why, dedupeKey: 'ifc-foreign-replace-save-as-only',
@@ -155,7 +182,6 @@ export function exportReplaceNotices(result: OwnPathReplaceResult, path: string)
     case 'replaced':
     case 'stopped':
     case 'planning-changed':
-    case 'replace-withdrawn':
     case 'unknown': return ownPathReplaceNotices(result, path);
   }
 }

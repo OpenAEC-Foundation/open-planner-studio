@@ -2,11 +2,11 @@ import { createDefaultUI } from '@/state/slices/uiSlice';
 import type { UIState, UITheme } from '@/state/slices/types';
 import type { AppState } from '@/state/appStore';
 import {
-  BAR_SPLIT_MODES, DATE_NOTATIONS, DISSOLVE_SUMMARY_MODES, DURATION_DISPLAYS, TIME_NOTATIONS, UI_FONT_FAMILIES, UI_FONT_SCALES,
+  BAR_SPLIT_MODES, DATE_MARKER_MODES, DATE_NOTATIONS, DISSOLVE_SUMMARY_MODES, DURATION_DISPLAYS, TIME_NOTATIONS, UI_FONT_FAMILIES, UI_FONT_SCALES,
 } from '@/state/slices/types';
 import {
-  saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveBarSplitMode, saveCompressNonWorkdays,
-  saveConstructionMode, saveDateNotation, saveDebugTerminalEnabled, saveDissolveSummaryMode, saveDocumentChromeStyle, saveDurationDisplay,
+  saveAiAutostart, saveAllowMixedDayHour, saveAutoFitColumns, saveAutoSaveByDefault, saveBarSplitMode, saveCompressNonWorkdays,
+  saveConstructionMode, saveDateMarkers, saveDateNotation, saveDebugTerminalEnabled, saveDissolveSummaryMode, saveDocumentChromeStyle, saveDurationDisplay,
   saveForeignChangesQuestion, saveFormatNoticeHidden, saveRibbonWheelSwitchesTabs, saveShowClassicViewControls, saveShowTaskTypes,
   saveTimeNotation, saveUIFontFamily, saveUIFontScale, saveZoomSettings, startTheme,
 } from '@/utils/settingsStore';
@@ -16,7 +16,6 @@ import { AI_MODE_AVAILABLE, DOWNLOAD_STATS_AVAILABLE } from '@/utils/buildFlags'
 import { displayDate } from '@/utils/displayDate';
 import { localTodayIso } from '@/utils/dateUtils';
 import { FORMAT_NOTICE_KINDS } from '@/services/formatNoticeKinds';
-import { ifcForeignContentEnabled } from '@/utils/featureFlags';
 import { applyAutoCalcCPM, applySetting, applyTheme } from '../applySetting';
 import { LANGUAGE_OPTIONS, LanguageSelect } from '../settingControls';
 import {
@@ -40,6 +39,7 @@ function options<T>(entries: readonly (readonly [T, CommonKey])[]): ChoiceOption
 
 const DATE_NOTATION_KEYS = { dmy: 'settings.dateNotationDmy', mdy: 'settings.dateNotationMdy', ymd: 'settings.dateNotationYmd' } as const;
 const TIME_NOTATION_KEYS = { '24h': 'settings.timeNotation24h', '12h': 'settings.timeNotation12h' } as const;
+const DATE_MARKER_KEYS = { auto: 'settings.dateMarkersAuto', on: 'settings.dateMarkersOn', off: 'settings.dateMarkersOff' } as const;
 const DURATION_KEYS = { auto: 'settings.durationDisplayAuto', days: 'settings.durationDisplayDays', hours: 'settings.durationDisplayHours' } as const;
 const DISSOLVE_SUMMARY_KEYS = { branch: 'settings.dissolveSummaryBranch', header: 'settings.dissolveSummaryHeader' } as const;
 const BAR_SPLIT_KEYS = { never: 'settings.barSplitNever', selection: 'settings.barSplitSelection', always: 'settings.barSplitAlways' } as const;
@@ -82,6 +82,12 @@ const ENTRIES: readonly SettingEntry[] = [
     kind: 'choice', id: 'timeNotation', group: 'notation', labelKey: 'settings.timeNotation', hintKey: 'settings.timeNotationHint',
     keywordsKey: 'settings.keywords.timeNotation', binding: bind('timeNotation', saveTimeNotation),
     options: options(TIME_NOTATIONS.map(n => [n, TIME_NOTATION_KEYS[n]] as const)),
+  },
+  {
+    kind: 'choice', id: 'dateMarkers', group: 'notation', labelKey: 'settings.dateMarkers', hintKey: 'settings.dateMarkersHint',
+    keywordsKey: 'settings.keywords.dateMarkers', binding: bind('dateMarkers', saveDateMarkers),
+    options: options(DATE_MARKER_MODES.map(m => [m, DATE_MARKER_KEYS[m]] as const)),
+    valueHintKeys: { auto: 'settings.dateMarkersAutoHint' },
   },
   {
     kind: 'choice', id: 'durationDisplay', group: 'notation', labelKey: 'settings.durationDisplay', hintKey: 'settings.durationDisplayHint',
@@ -160,6 +166,11 @@ const ENTRIES: readonly SettingEntry[] = [
     keywordsKey: 'settings.keywords.autoFitColumns', binding: bind('autoFitColumns', saveAutoFitColumns),
     inputProps: { 'data-ops-auto-fit-columns': '' },
   },
+  {
+    kind: 'toggle', id: 'autoSaveByDefault', group: 'workspace', labelKey: 'settings.autoSaveByDefault',
+    hintKey: 'settings.autoSaveByDefaultHint', keywordsKey: 'settings.keywords.autoSaveByDefault',
+    binding: bind('autoSaveByDefault', saveAutoSaveByDefault),
+  },
 
   {
     kind: 'toggle', id: 'constructionMode', group: 'planning', labelKey: 'settings.constructionMode',
@@ -197,7 +208,6 @@ const ENTRIES: readonly SettingEntry[] = [
     kind: 'toggle', id: 'foreignChangesQuestion', group: 'notices', labelKey: 'settings.foreignChangesQuestion',
     hintKey: 'settings.foreignChangesQuestionHint', keywordsKey: 'settings.keywords.foreignChangesQuestion',
     binding: bind('foreignChangesQuestion', saveForeignChangesQuestion),
-    requires: { met: s => ifcForeignContentEnabled(s.ui.featureFlags), reasonKey: 'settings.ifcForeignContent', hide: 'always' },
     inputProps: { 'data-ops-setting-foreign-changes-question': '' },
   },
 

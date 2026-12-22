@@ -7,7 +7,7 @@ const FIXTURE_HEADER = [
   'task_id', 'proj_id', 'clndr_id', 'task_code', 'task_name', 'task_type', 'duration_type',
   'status_code', 'target_drtn_hr_cnt', 'remain_drtn_hr_cnt', 'target_start_date', 'target_end_date',
   'early_start_date', 'early_end_date', 'late_start_date', 'late_end_date',
-  'total_float_hr_cnt', 'free_float_hr_cnt',
+  'total_float_hr_cnt', 'free_float_hr_cnt', 'cstr_type', 'cstr_date',
 ].join('\t');
 
 const XER_FIXTURE = [
@@ -20,8 +20,8 @@ const XER_FIXTURE = [
   '%R\tP1\tLaag3Browser\tC1\t2026-01-01\t2026-01-01',
   '%T\tTASK',
   `%F\t${FIXTURE_HEADER}`,
-  '%R\tT1\tP1\tC1\tA1\tDeviates\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-02\t2026-01-09\t2026-01-05\t2026-01-12\t2026-01-10\t2026-01-17\t40\t8',
-  '%R\tT3\tP1\tC1\tA3\tEarlyOnly\tTT_Task\tDT_FixedDUR\tTK_NotStart\t16\t16\t2026-03-01\t2026-03-03\t2026-03-01\t2026-03-03\t\t\t\t',
+  '%R\tT1\tP1\tC1\tA1\tDeviates\tTT_Task\tDT_FixedDUR\tTK_NotStart\t40\t40\t2026-01-02\t2026-01-09\t2026-01-05\t2026-01-12\t2026-01-10\t2026-01-17\t40\t8\t\t',
+  '%R\tT3\tP1\tC1\tA3\tEarlyOnly\tTT_Task\tDT_FixedDUR\tTK_NotStart\t16\t16\t2026-03-01\t2026-03-03\t2026-03-01\t2026-03-03\t\t\t\t\tCS_MSOA\t2026-03-02',
   '%T\tTASKPRED',
   '%F\ttask_pred_id\ttask_id\tpred_task_id\tproj_id\tpred_proj_id\tpred_type\tlag_hr_cnt',
   '%R\tR1\tT3\tT1\tP1\tP1\tPR_FS\t0',
@@ -193,7 +193,13 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   expect((await state(page)).selectedTaskIds).toEqual([ids.earlyOnly]);
 
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ autoCalcCPM: true }));
-  const ownOldIfc = externIfc('b5-browser').replace('DATA;', "DATA;\n#900=IFCAPPLICATION($,'0.2','Open Planner Studio','OPS');");
+  const ownOldIfc = externIfc('b5-browser').replace('ENDSEC;', "FILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;")
+    .replace('DATA;', [
+      'DATA;', "#901=IFCPERSON($,'',$,$,$,$,$,$);", "#902=IFCORGANIZATION($,'',$,$,$);", '#903=IFCPERSONANDORGANIZATION(#901,#902,$);',
+      "#904=IFCORGANIZATION($,'OpenAEC Foundation',$,$,$);", "#900=IFCAPPLICATION(#904,'0.2','Open Planner Studio','OPS');",
+      '#906=IFCOWNERHISTORY(#903,#900,$,.NOCHANGE.,$,$,$,1793019563);',
+    ].join('\n'))
+    .replace(/(IFC(?:PROJECT|TASK|RELSEQUENCE)\('[^']*'),\$/g, '$1,#906');
   await openViaFileChooser(page, 'oud-minutenmodel.ifc', 'application/x-step', ownOldIfc);
   await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().tasks.find(t => t.name === 'B')?.time.earlyStart))
     .toBe('2026-03-09T07:00');
@@ -206,7 +212,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
     const b = s.tasks.find(t => t.name === 'B')!;
     return { id: b.id, start: b.time.earlyStart, pending: s.minuteModelPending, stale: s.scheduleStale };
   });
-  expect(oldB).toMatchObject({ start: '2026-03-16T07:00', pending: true, stale: false });
+  expect(oldB).toMatchObject({ start: '2026-03-16T07:00', pending: false, stale: false });
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const nameCell = taskCell(page, oldB.id, 'task.name');
   await nameCell.click();
@@ -264,7 +270,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
     const s = window.__OPS__!.store.getState();
     return { start: s.tasks.find(t => t.name === 'B hernoemd')!.time.earlyStart, mode: s.datesAsRecorded,
       pending: s.minuteModelPending, stale: s.scheduleStale };
-  })).toEqual({ start: '2026-03-16T07:00', mode: true, pending: true, stale: false });
+  })).toEqual({ start: '2026-03-16T07:00', mode: true, pending: false, stale: false });
 
   await page.evaluate(() => window.__OPS__!.store.getState().setUI({ autoCalcCPM: false }));
   await page.evaluate(() => {
@@ -297,7 +303,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   await page.waitForTimeout(300);
   const initial6 = await case6();
   expect(initial6).toMatchObject({ name: 'B', start: '2026-03-16T07:00', mode: false, pending: true, stale: true, events: 0 });
-  await page.locator('div:has(> [data-ops-resources-view-toggle])').getByTitle(/^(Close|Sluiten)$/).click();
+  await page.locator(".rp-tools .rp-close").click();
   await page.getByRole('button', { name: /^(Table|Tabel)$/ }).click();
   const case6Name = taskCell(page, initial6.id, 'task.name');
   await case6Name.click();
@@ -312,7 +318,7 @@ test('datums zoals opgeslagen: een XER met restverschillen opent in de modus, me
   expect(await case6()).toMatchObject({ pending: false, stale: false, events: 2 });
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await case6()).mode).toBe(true);
-  expect(await case6()).toMatchObject({ name: 'B gewijzigd', start: '2026-03-16T07:00', pending: true, stale: false });
+  expect(await case6()).toMatchObject({ name: 'B gewijzigd', start: '2026-03-16T07:00', pending: false, stale: false });
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await case6()).name).toBe('B');
   await page.waitForTimeout(300);

@@ -429,6 +429,32 @@ eq('9h een ongeldige sha is geen blob', PROD.archiveSha('recovery.xerarchive.xyz
     self: SELF, ownWritten: [], adopted: [], names: PROD, ownWrittenArchives: [SHA_A],
   });
   eqSet('9q afsluiten: een vreemd manifest dat de blob noemt, houdt hem', exitForeign.remove, []);
+  const withSource = (owner: string, docs: { id: string; ifc: string; source: string }[]): RecoveryManifest => ({
+    ...manifest(owner, docs),
+    documents: docs.map((d) => ({ id: d.id, ifc: d.ifc, filePath: null, isDirty: true,
+      ifcSource: { foreign: true, sha256: d.source, byteLength: 1, archived: true } })),
+  });
+  const carriedSource = plan({
+    listing: ['recovery.documents.json', 'recovery.snapshot.doc-9.g1.ifc', blobA],
+    prev: withSource(OTHER, [{ id: 'doc-9', ifc: 'recovery.snapshot.doc-9.g1.ifc', source: SHA_A }]),
+    keep: [], keepArchives: [], ownWrittenArchives: [SHA_A],
+  });
+  eqSet('9r de apart bewaarde IFC-bron van een meegedragen vreemde regel blijft staan', carriedSource.remove, []);
+  const ownSource = plan({
+    listing: ['recovery.documents.json', blobA],
+    prev: withSource(SELF, [{ id: 'doc-1', ifc: 'recovery.snapshot.doc-1.g1.ifc', source: SHA_A }]),
+    keep: ['recovery.snapshot.doc-2.g1.ifc'], keepArchives: [], ownWrittenArchives: [],
+  });
+  eqSet('9s na een herstart: de bewaarde bron van een gesloten kopie verdwijnt', ownSource.remove, [blobA]);
+  const exitSource = planRecoveryExitClear({
+    listing: ['recovery.documents.json', blobA],
+    manifest: withSource(OTHER, [{ id: 'doc-x', ifc: 'recovery.doc-x.ifc', source: SHA_A }]),
+    self: SELF, ownWritten: [], adopted: [], names: PROD, ownWrittenArchives: [SHA_A],
+  });
+  eqSet('9t afsluiten: een vreemd manifest dat de bewaarde bron noemt, houdt hem', exitSource.remove, []);
+  eqSet('9u clear zonder listing vindt de bewaarde bron via het manifest',
+    planRecoveryClear([], withSource(SELF, [{ id: 'doc-1', ifc: 'recovery.doc-1.ifc', source: SHA_A }]), PROD),
+    ['recovery.doc-1.ifc', blobA]);
 
   {
     const old = 'recovery.snapshot.doc-1.oud.ifc';

@@ -50,6 +50,7 @@ export function computeResourceLoading(ctx: SolvedReportContext, opts: ResourceL
     to,
     bucket: opts.bucket === 'month' ? 'maand' : 'week',
     schedulingOptions: ctx.solveOptions.schedulingOptions,
+    statusDate: ctx.statusDate,
   });
   const byId = new Map(ctx.resources.map(r => [r.id, r]));
   const rows: ResourceLoadingRow[] = [];

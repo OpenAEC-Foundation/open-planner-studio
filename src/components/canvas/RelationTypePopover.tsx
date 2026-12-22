@@ -4,6 +4,7 @@ import { useClickOutside } from '@/hooks/useClickOutside';
 import { useEscapeKey } from '@/hooks/useEscapeKey';
 import { SequenceType, SEQUENCE_TYPE_OPTIONS, type Sequence } from '@/types/sequence';
 import { SequenceLagInput } from '@/components/common/SequenceLagInput';
+import { useLagShown } from '@/hooks/useDurationMeasure';
 import { RelationSentence, relationSentenceName } from '@/components/common/RelationSentence';
 import { Select } from '@/components/common/Select';
 import { useAppStore } from '@/state/appStore';
@@ -27,6 +28,7 @@ export function RelationTypePopover({
 }: RelationTypePopoverProps) {
   const { t } = useTranslation('task');
   const popoverRef = useRef<HTMLDivElement>(null);
+  const lagShown = useLagShown();
   const predecessor = useAppStore(s => s.tasks.find(task => task.id === sourceTaskId));
   const successor = useAppStore(s => s.tasks.find(task => task.id === targetTaskId));
   const [draft, setDraft] = useState<Omit<Sequence, 'id'>>({
@@ -96,6 +98,7 @@ export function RelationTypePopover({
         />
         <SequenceLagInput
           seq={sequence}
+          shown={lagShown.internal(sequence)}
           title={t('properties.lag')}
           className="input !text-small !px-1.5 !py-0 !h-6 !w-16 text-right"
           onCommit={patch => setDraft(current => ({ ...current, ...patch }))}

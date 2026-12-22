@@ -2,6 +2,7 @@ import type {
   Task, ConstraintType, TaskSplitGap, TaskTimephasedContour, TimephasedContourPeriod, MspTaskType, WorkRule,
   P6CompletePctType, P6DurationType, P6ActivityType,
 } from '@/types/task';
+import { isExistingYmd, isStrictIsoDateTime, parseInstant } from '@/utils/dateUtils';
 import { WORK_RULES } from '@/types/workRule';
 import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { importStatusDate } from '@/services/importDates';
@@ -84,11 +85,12 @@ export const PROP = {
   Summary: propNames('IsSummary'),
   ProjectSettings: propNames(
     'InternalProjectId', 'wbsAutoNumber', 'DefaultTaskDurationUnit', 'DefaultWorkRule', 'StatusDate', 'ProgressMode',
+    'ShowContractWeeks', 'ContractStartDate',
     'ProjectStartDate', 'ProjectEndDate', 'CreatedAt', 'ModifiedAt', 'CompanyId', 'CompanyName', 'IfcSchemaConfirmed',
     'IfcSchemaUnconfirmed', 'P6ProjectCode', 'DependentProjectsFolder', 'AnchorsFromOpenDocuments',
-    'ProjectName', 'ProjectDescription', 'Author', 'Organization',
+    'ProjectName', 'ProjectDescription', 'Author', 'Organization', 'ProjectDataInSettings', 'ContactCleared', 'LogoFormat', 'LogoData',
   ),
-  StructureMeta: propNames('structure'),
+  StructureMeta: propNames('structure', 'structureUpdate', 'propertyNames'),
   TaskTypes: propNames('TaskTypes'),
   CustomFields: propNames(),
   ActivityCodes: propNames(),
@@ -109,11 +111,142 @@ export const PROP = {
   Calendar: propNames(
     'LiteralTimes', 'RuleSetId', 'Region', 'BreakChoice', 'GeneratedFromYear', 'GeneratedToYear', 'LibraryOrigin',
     'HoursPerDay', 'WorkStartHour', 'WorkEndHour', 'SimpleBreakStart', 'SimpleBreakDuration', 'IsHourCalendar',
-    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
+    'WorkingExceptionKeysV1', 'WorkingExceptionIds', 'LegacyWorkTimeIds', 'P6Source', 'P6NonWorkPenaltyDates', 'P6NonWorkPenaltyDatesState',
   ),
   Library: propNames('pool'),
   Project: propNames('TimeModel'),
 } as const satisfies { readonly [K in keyof typeof PSET]: Readonly<Record<string, string>> };
+
+export const OPS_JSON_PROPS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([
+  [PSET.ExternalLink, new Set([PROP.ExternalLink.Links])],
+  [PSET.TaskNotes, new Set([PROP.TaskNotes.Notes])],
+  [PSET.Analysis, new Set([EXACT_FLOAT_PROP])],
+  [PSET.Splits, new Set([PROP.Splits.Splits])],
+  [PSET.DurationWalks, new Set([PROP.DurationWalks.DurationWalks])],
+  [PSET.Contours, new Set([PROP.Contours.Contours])],
+  [PSET.WorkRule, new Set([DAY_MEASURE_DURATIONS_PROP, EXACT_MINUTES_PROP])],
+  [PSET.StructureMeta, new Set([PROP.StructureMeta.structure, PROP.StructureMeta.structureUpdate, PROP.StructureMeta.propertyNames])],
+  [PSET.TaskTypes, new Set([PROP.TaskTypes.TaskTypes])],
+  [PSET.Resource, new Set([PROP.Resource.LibraryOrigin])],
+  [PSET.Timephased, new Set([PROP.Timephased.Windows])],
+  [PSET.Baselines, new Set([PROP.Baselines.Baselines, PROP.Baselines.ComparedBaselineIds, PROP.Baselines.TaskGuids])],
+  [PSET.SchedulingOptions, new Set([PROP.SchedulingOptions.SchedulingOptions])],
+  [PSET.SchedulingProfile, new Set([PROP.SchedulingProfile.SchedulingProfile])],
+  [PSET.Sequences, new Set([PROP.Sequences.P6StartAtPredecessorFinishBoundarySequenceGuids, DAY_MEASURE_LAGS_PROP, EXACT_MINUTE_LAGS_PROP])],
+  [PSET.Calendar, new Set([
+    PROP.Calendar.LibraryOrigin, PROP.Calendar.WorkingExceptionKeysV1, PROP.Calendar.WorkingExceptionIds, PROP.Calendar.P6NonWorkPenaltyDates,
+  ])],
+  [PSET.Library, new Set([PROP.Library.pool])],
+]);
+
+export type OwnValueKind = 'boolean' | 'number' | 'text' | 'json' | 'any';
+
+type OwnValueKinds = { readonly [K in keyof typeof PSET as typeof PSET[K]]: { readonly [N in keyof typeof PROP[K]]: OwnValueKind } };
+
+export const OWN_VALUE_KINDS: OwnValueKinds = {
+  OPS_TaskIdentity: { InternalTaskId: 'text' },
+  OPS_Constraints: { ConstraintType: 'text', ConstraintDate: 'text', Hard: 'boolean', ConstraintType2: 'text', ConstraintDate2: 'text', Deadline: 'text' },
+  OPS_ExternalLink: { Links: 'json' },
+  OPS_Hammock: { IsHammock: 'boolean' },
+  OPS_Milestone: { AtDayEnd: 'boolean', MilestoneKind: 'text', Mandatory: 'boolean' },
+  OPS_Leveling: { LevelingDelay: 'number', LevelingDelayMinutes: 'number', LevelingDelayElapsed: 'boolean' },
+  OPS_TaskNotes: { Notes: 'json' },
+  OPS_TaskAppearance: { Color: 'text' },
+  OPS_Analysis: { InterferingFloat: 'number', IsNearCritical: 'boolean', FloatPath: 'number', ExactFloat: 'json' },
+  OPS_TaskSplits: { Splits: 'json' },
+  OPS_ManualScheduling: { ManuallyScheduled: 'boolean' },
+  OPS_Resume: { Resume: 'text', Stop: 'text' },
+  OPS_TimephasedWindow: { FinishFloor: 'text', StartAnchor: 'text' },
+  OPS_TimephasedDurationWalks: { DurationWalks: 'json' },
+  OPS_TimephasedContours: { Contours: 'json' },
+  OPS_MspTaskType: { MspTaskType: 'text', EffortDriven: 'boolean' },
+  OPS_WorkRule: { WorkRule: 'text', DayMeasureDurations: 'json', ExactMinutes: 'json' },
+  OPS_P6Progress: {
+    ProjectId: 'text', TaskId: 'text', ExplicitTargetWindow: 'boolean', CompletePctType: 'text', ExpectedFinish: 'text', DurationType: 'text',
+    ActivityType: 'text', SuspendResume: 'boolean',
+  },
+  OPS_Summary: { IsSummary: 'boolean' },
+  OPS_ProjectSettings: {
+    InternalProjectId: 'text', wbsAutoNumber: 'boolean', DefaultTaskDurationUnit: 'text', DefaultWorkRule: 'text', StatusDate: 'text',
+    ProgressMode: 'text', ProjectStartDate: 'any', ProjectEndDate: 'any', CreatedAt: 'text', ModifiedAt: 'text', CompanyId: 'text',
+    CompanyName: 'text', IfcSchemaConfirmed: 'boolean', IfcSchemaUnconfirmed: 'text', P6ProjectCode: 'text', DependentProjectsFolder: 'text',
+    AnchorsFromOpenDocuments: 'boolean', ProjectName: 'any', ProjectDescription: 'any', Author: 'any', Organization: 'any',
+    ProjectDataInSettings: 'boolean', ContactCleared: 'boolean', LogoFormat: 'text', LogoData: 'text', ShowContractWeeks: 'boolean', ContractStartDate: 'text',
+  },
+  OPS_StructureMeta: { structure: 'json', structureUpdate: 'json', propertyNames: 'json' },
+  OPS_TaskTypes: { TaskTypes: 'json' },
+  OPS_CustomFields: {},
+  OPS_ActivityCodes: {},
+  OPS_Resource: {
+    MaxUnits: 'number', CostPerHour: 'number', UnitOfMeasure: 'text', Color: 'text', AvailabilitySteps: 'text', ParentGuid: 'text',
+    LibraryOrigin: 'json',
+  },
+  OPS_Assignments: {},
+  OPS_Timephased: { Windows: 'json' },
+  OPS_Baselines: { Baselines: 'json', ActiveBaselineId: 'text', ComparedBaselineIds: 'json', TaskGuids: 'json' },
+  OPS_SchedulingOptions: { SchedulingOptions: 'json' },
+  OPS_SchedulingProfile: { SchedulingProfile: 'json' },
+  OPS_ImportProvenance: { UnchangedSinceImport: 'any', SourceFormat: 'any' },
+  OPS_XerSourceArchive: {
+    SchemaVersion: 'any', Format: 'any', StorageFormat: 'any', ByteLength: 'any', Sha256: 'any', Encoding: 'any', Bom: 'any', Newline: 'any',
+    ByteChunkSize: 'any', ByteChunkCount: 'any', DiagnosticsByteLength: 'any', DiagnosticsSha256: 'any', DiagnosticsChunkCount: 'any',
+  },
+  OPS_XerDocument: { ArchiveSha256: 'any', SourceProjectId: 'any' },
+  OPS_RecoveryForeignSource: { Sha256: 'any', ByteLength: 'any', SourcePath: 'any', SourceSiteFileId: 'any' },
+  OPS_Sequences: { P6StartAtPredecessorFinishBoundarySequenceGuids: 'json', DayMeasureLags: 'json', ExactMinuteLags: 'json' },
+  OPS_Calendar: {
+    LiteralTimes: 'boolean', RuleSetId: 'text', Region: 'text', BreakChoice: 'text', GeneratedFromYear: 'number', GeneratedToYear: 'number',
+    LibraryOrigin: 'json', HoursPerDay: 'number', WorkStartHour: 'number', WorkEndHour: 'number', SimpleBreakStart: 'number',
+    SimpleBreakDuration: 'number', IsHourCalendar: 'boolean', WorkingExceptionKeysV1: 'any', WorkingExceptionIds: 'json',
+    LegacyWorkTimeIds: 'any', P6Source: 'text', P6NonWorkPenaltyDates: 'text', P6NonWorkPenaltyDatesState: 'text',
+  },
+  OPS_Library: { pool: 'json' },
+  OPS_Project: { TimeModel: 'text' },
+};
+
+const TYPED_VALUE = /^IFC\w+\s*\(([\s\S]*)\)$/i;
+
+export type TypedValueKind = 'boolean' | 'number' | 'text' | 'absent' | 'unknown';
+
+export function typedValueKind(token: string): TypedValueKind {
+  const trimmed = token.trim();
+  if (!trimmed || trimmed === '$') return 'absent';
+  const m = TYPED_VALUE.exec(trimmed);
+  if (!m) return 'unknown';
+  const inner = m[1].trim();
+  if (inner === '$') return 'absent';
+  if (inner === '.T.' || inner === '.F.') return 'boolean';
+  if (inner.startsWith("'")) return 'text';
+  return Number.isFinite(parseFloat(inner)) ? 'number' : 'unknown';
+}
+
+export interface OwnValueSource {
+  readonly kind: () => TypedValueKind;
+  readonly token: () => string;
+  readonly text: () => string | undefined;
+}
+
+export const OWN_JSON_SPLITS_PARTLY: ReadonlySet<string> = new Set([PROP.StructureMeta.structureUpdate]);
+export const OWN_JSON_CARRIED_WHOLE: ReadonlySet<string> = new Set([PROP.StructureMeta.structure, PROP.StructureMeta.propertyNames]);
+
+export function ownValue(
+  psetName: string, name: string, source: OwnValueSource,
+  json: { readonly parses: (text: string) => boolean; readonly splits: (text: string) => boolean },
+): boolean | undefined {
+  const kind = (OWN_VALUE_KINDS as Readonly<Record<string, Readonly<Record<string, OwnValueKind>>>>)[psetName]?.[name];
+  if (kind === undefined) return undefined;
+  if (kind === 'any') return true;
+  const found = source.kind();
+  if (found === 'absent') return true;
+  if (kind !== 'json') return found === kind;
+  if (found !== 'text') return false;
+  if (psetName === PSET.StructureMeta && OWN_JSON_CARRIED_WHOLE.has(name)) return true;
+  if (source.token().includes('\\')) return true;
+  const value = source.text();
+  if (value === undefined) return false;
+  if (json.parses(value)) return true;
+  return psetName === PSET.StructureMeta && OWN_JSON_SPLITS_PARTLY.has(name) && json.splits(value);
+}
 
 export const XER_ARCHIVE_CHUNK = { bytes: 'ByteChunk', diagnostics: 'DiagnosticsChunk' } as const;
 export type XerArchiveChunkPrefix = typeof XER_ARCHIVE_CHUNK[keyof typeof XER_ARCHIVE_CHUNK];
@@ -144,17 +277,38 @@ export function ifcJson(value: unknown): string {
 const IFC_DATE_FORM = /^(\d{4})-(\d{2})-(\d{2})$/;
 const IFC_DATE_TIME_FORM = /^(\d{4})-(\d{2})-(\d{2})T(?:[01]\d|2[0-3]):[0-5]\d$/;
 
+export function isTimephasedDate(value: unknown): value is string {
+  return typeof value === 'string'
+    && isStrictIsoDateTime(value, { maxFractionDigits: Infinity, offsetColonOptional: true, allowEndOfDay: true })
+    && Number.isFinite(parseInstant(value).getTime());
+}
+
 function isCalendarDate(m: RegExpExecArray): boolean {
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(Date.UTC(y, mo - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+  return isExistingYmd(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
+function typedDate(m: RegExpExecArray | null): boolean {
+  return !!m && Number(m[1]) >= 100 && isCalendarDate(m);
+}
+
+export function readContractWeekValue(name: string, raw = ''): boolean | string | undefined {
+  if (name === PROP.ProjectSettings.ShowContractWeeks) {
+    const value = /^IFCBOOLEAN\s*\(\s*(\.[TF]\.)\s*\)$/i.exec(raw.trim());
+    return value ? value[1].toUpperCase() === ifcBool(true) : undefined;
+  }
+  if (name !== PROP.ProjectSettings.ContractStartDate) return undefined;
+  const field = /^(IFCDATE|IFCTEXT)\s*\(\s*'([^']+)'\s*\)$/i.exec(raw.trim());
+  if (!field) return undefined;
+  const date = IFC_DATE_FORM.exec(field[2]);
+  if (!date || !isCalendarDate(date)) return undefined;
+  return field[1].toUpperCase() === (typedDate(date) ? 'IFCDATE' : 'IFCTEXT') ? field[2] : undefined;
 }
 
 export function ifcDateValue(value: string): string {
   const date = IFC_DATE_FORM.exec(value);
-  if (date && isCalendarDate(date)) return `IFCDATE(${ifcStr(value)})`;
+  if (typedDate(date)) return `IFCDATE(${ifcStr(value)})`;
   const dateTime = IFC_DATE_TIME_FORM.exec(value);
-  if (dateTime && isCalendarDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
+  if (typedDate(dateTime)) return `IFCDATETIME(${ifcStr(`${value}:00`)})`;
   return `IFCTEXT(${value ? ifcStr(value) : "''"})`;
 }
 
@@ -163,7 +317,6 @@ export function readIfcDate(rawArg: string, value: string, legacy: (v: string) =
 }
 
 export const OPS_APP_VERSION = '0.2';
-export const OPS_LEGACY_LITERAL_APP_VERSION = '0.1';
 
 const STEP_PLAIN = /^[\x20-\x26\x28-\x5B\x5D-\x7E]*$/;
 const hex = (n: number, width: number) => n.toString(16).toUpperCase().padStart(width, '0');
@@ -240,6 +393,7 @@ interface ReadProp {
   name: string;
   value: unknown;
   raw: string;
+  unreadable?: () => void;
 }
 
 export interface PerTaskWriteOptions {
@@ -411,12 +565,17 @@ export const PER_TASK_PSETS: PerTaskPset[] = [
       return [{ name: PROP.TaskNotes.Notes, value: `IFCTEXT(${ifcJson(notes)})` }];
     },
     apply(task, props) {
-      for (const { name, value } of props) {
+      for (const { name, value, unreadable } of props) {
         if (name !== PROP.TaskNotes.Notes || typeof value !== 'string' || !value) continue;
         try {
-          const parsed = JSON.parse(value);
-          if (Array.isArray(parsed) && parsed.length > 0) task.notes = parsed;
+          const parsed: unknown = JSON.parse(value);
+          if (Array.isArray(parsed) && parsed.every(note => typeof note?.text === 'string'
+            && (note.id === undefined || typeof note.id === 'string') && (note.done === undefined || typeof note.done === 'boolean'))) {
+            if (parsed.length > 0) task.notes = parsed;
+            continue;
+          }
         } catch { }
+        unreadable?.();
       }
     },
   },
@@ -515,8 +674,9 @@ export const PER_TASK_PSETS: PerTaskPset[] = [
     },
     apply(task, props) {
       for (const { name, value } of props) {
-        if (name === PROP.Window.FinishFloor && typeof value === 'string' && value) task.timephasedFinishFloor = value;
-        else if (name === PROP.Window.StartAnchor && typeof value === 'string' && value) task.timephasedStartAnchor = value;
+        if (!isTimephasedDate(value)) continue;
+        if (name === PROP.Window.FinishFloor) task.timephasedFinishFloor = value;
+        else if (name === PROP.Window.StartAnchor) task.timephasedStartAnchor = value;
       }
     },
   },
@@ -659,4 +819,208 @@ export const OWN_PSET_PROPERTY_NAMES: Readonly<Record<string, readonly string[]>
 
 export const ACTIVITY_CODE_ID_SUFFIX = ' #id';
 
+export const IFC_NAME_LIMIT = 255;
+
+const suffixed = (label: string, n: number, limit: number): string => {
+  const suffix = ` (${n})`;
+  const chars = [...label];
+  return (chars.length + suffix.length <= limit ? label : chars.slice(0, limit - suffix.length).join('')) + suffix;
+};
+
+export function distinctPropertyNames(labels: readonly string[], options: {
+  readonly reserved?: Iterable<string>;
+  readonly keepsLabel?: (index: number) => boolean;
+  readonly needsValueId?: (index: number) => boolean;
+} = {}): string[] {
+  const lastAt = new Map<string, number>();
+  labels.forEach((label, i) => lastAt.set(label, i));
+  const taken = new Set<string>([...labels, ...(options.reserved ?? [])]);
+  const next = new Map<string, number>();
+  return labels.map((label, i) => {
+    const withId = options.needsValueId?.(i);
+    const limit = IFC_NAME_LIMIT - (withId ? ACTIVITY_CODE_ID_SUFFIX.length : 0);
+    const freeId = (name: string) => !withId || !taken.has(name + ACTIVITY_CODE_ID_SUFFIX);
+    if (lastAt.get(label) === i && (label.length <= limit || [...label].length <= limit)
+      && freeId(label) && (options.keepsLabel?.(i) ?? true)) return label;
+    let n = next.get(label) ?? 2;
+    let written = suffixed(label, n, limit);
+    while (taken.has(written) || !freeId(written)) written = suffixed(label, ++n, limit);
+    next.set(label, n + 1);
+    taken.add(written);
+    return written;
+  });
+}
+
+export interface KeptSetMember {
+  readonly name: string;
+  readonly type: string;
+  readonly template: boolean;
+  readonly ownSet: boolean;
+  readonly replaceable: boolean;
+  readonly task?: string;
+}
+
+export interface KeptStructureMembers {
+  readonly members: ReadonlyMap<string, readonly KeptSetMember[]>;
+  readonly sourceFieldIds: ReadonlySet<string>;
+}
+
+export function customFieldWrittenNames(
+  defs: readonly { readonly id: string; readonly name: string }[],
+  tasks: readonly { readonly id: string; readonly customFields?: Readonly<Record<string, unknown>> }[],
+  structure?: KeptStructureMembers,
+): string[] | undefined {
+  const kept = structure?.members.get(PSET.CustomFields) ?? [];
+  if (kept.length === 0) {
+    const labels = defs.map(def => def.name);
+    return new Set(labels).size === labels.length && labels.every(l => l.length <= IFC_NAME_LIMIT) ? undefined : distinctPropertyNames(labels);
+  }
+  const fieldsOf = new Map(tasks.map(task => [task.id, task.customFields]));
+  const replaces = (member: KeptSetMember, defId: string) => member.ownSet && member.replaceable && !structure!.sourceFieldIds.has(defId) && (member.template
+    ? member.type === 'IFCSIMPLEPROPERTYTEMPLATE'
+    : member.type === 'IFCPROPERTYSINGLEVALUE' && member.task !== undefined && Object.prototype.hasOwnProperty.call(fieldsOf.get(member.task) ?? {}, defId));
+  return distinctPropertyNames(defs.map(def => def.name), {
+    reserved: kept.map(member => member.name),
+    keepsLabel: i => kept.every(member => member.name !== defs[i].name || replaces(member, defs[i].id)),
+  });
+}
+
+export function activityCodeWrittenNames(
+  types: readonly { readonly name: string; readonly values: readonly { readonly code: string }[] }[],
+  structure?: KeptStructureMembers,
+): string[] | undefined {
+  if (!types.length) return undefined;
+  const kept = new Set<string>();
+  for (const member of structure?.members.get(PSET.ActivityCodes) ?? []) {
+    kept.add(member.name);
+    if (member.type === 'IFCPROPERTYSINGLEVALUE' && member.name.endsWith(ACTIVITY_CODE_ID_SUFFIX)) {
+      kept.add(member.name.slice(0, -ACTIVITY_CODE_ID_SUFFIX.length));
+    }
+  }
+  const labels = types.map(type => type.name);
+  if (!kept.size && new Set(labels).size === labels.length
+    && labels.every(l => l.length <= IFC_NAME_LIMIT - ACTIVITY_CODE_ID_SUFFIX.length && !l.endsWith(ACTIVITY_CODE_ID_SUFFIX))) return undefined;
+  return distinctPropertyNames(labels, {
+    reserved: kept,
+    keepsLabel: i => !kept.has(labels[i]),
+    needsValueId: i => {
+      const values = types[i].values;
+      return values.length > 1 && new Set(values.map(v => v.code)).size !== values.length;
+    },
+  });
+}
+
+export interface WrittenNamesRecord {
+  readonly customFieldDefs?: Readonly<Record<string, string>>;
+  readonly activityCodeTypes?: Readonly<Record<string, string>>;
+}
+
+type WrittenSet = { readonly defs: readonly { readonly id: string; readonly name: string }[]; readonly names: readonly string[] };
+
+export function writtenNamesRecord(sets: { readonly [K in keyof WrittenNamesRecord]?: WrittenSet }): WrittenNamesRecord | undefined {
+  const record: Record<string, Record<string, string>> = {};
+  for (const [key, set] of Object.entries(sets)) {
+    if (!set) continue;
+    const differing = set.defs.flatMap((def, i) => (set.names[i] === def.name ? [] : [[def.id, set.names[i]] as const]));
+    if (differing.length > 0) record[key] = Object.fromEntries(differing);
+  }
+  return Object.keys(record).length > 0 ? record : undefined;
+}
+
+export function parseWrittenNamesRecord(value: unknown, carry?: () => void): WrittenNamesRecord | undefined {
+  if (typeof value !== 'string') return undefined;
+  let parsed: unknown;
+  try { parsed = JSON.parse(value); } catch { carry?.(); return undefined; }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) { carry?.(); return undefined; }
+  const out: Record<string, Record<string, string>> = {};
+  let expected = 0;
+  for (const key of ['customFieldDefs', 'activityCodeTypes'] as const) {
+    const names = (parsed as Record<string, unknown>)[key];
+    if (names === null || typeof names !== 'object' || Array.isArray(names)) continue;
+    const usable = Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0);
+    if (usable.length === 0) continue;
+    out[key] = Object.fromEntries(usable);
+    expected += 1 + usable.length;
+  }
+  if (carry && (!expected || value.replace(/"(?:[^"\\]|\\.)*"/g, '').split(':').length !== expected + 1)) carry();
+  return out;
+}
+
+export function recordedWrittenNames(
+  defs: readonly { readonly id?: unknown; readonly name?: unknown }[],
+  recorded: Readonly<Record<string, string>> | undefined,
+): (string | undefined)[] {
+  return defs.map(def => {
+    if (typeof def.name !== 'string') return undefined;
+    const written = recorded && typeof def.id === 'string' && Object.prototype.hasOwnProperty.call(recorded, def.id) ? recorded[def.id] : undefined;
+    return written ?? def.name;
+  });
+}
+
 export const OWN_TEMPLATE_NAMES: readonly string[] = [PSET.CustomFields, PSET.ActivityCodes];
+
+export type PsetOwnerKind = 'project' | 'schedule' | 'calendar' | 'resource' | 'task';
+
+export const PSET_OWNER_KIND: { readonly [K in keyof typeof PSET]: PsetOwnerKind } = {
+  TaskIdentity: 'task',
+  Constraints: 'task',
+  ExternalLink: 'task',
+  Hammock: 'task',
+  Milestone: 'task',
+  Leveling: 'task',
+  TaskNotes: 'task',
+  TaskAppearance: 'task',
+  Analysis: 'task',
+  Splits: 'task',
+  Manual: 'task',
+  Resume: 'task',
+  Window: 'task',
+  DurationWalks: 'task',
+  Contours: 'task',
+  MspTaskType: 'task',
+  WorkRule: 'task',
+  P6Progress: 'task',
+  Summary: 'task',
+  ProjectSettings: 'project',
+  StructureMeta: 'project',
+  TaskTypes: 'project',
+  CustomFields: 'task',
+  ActivityCodes: 'task',
+  Resource: 'resource',
+  Assignments: 'task',
+  Timephased: 'task',
+  Baselines: 'schedule',
+  SchedulingOptions: 'schedule',
+  SchedulingProfile: 'schedule',
+  ImportProvenance: 'schedule',
+  XerSourceArchive: 'project',
+  XerDocument: 'project',
+  RecoveryForeignSource: 'project',
+  Sequences: 'schedule',
+  Calendar: 'calendar',
+  Library: 'project',
+  Project: 'project',
+};
+
+export const PSET_OWNER_KIND_BY_NAME: ReadonlyMap<string, PsetOwnerKind> = new Map(
+  (Object.keys(PSET) as (keyof typeof PSET)[]).map(key => [PSET[key], PSET_OWNER_KIND[key]]),
+);
+
+const ONE_PSET_PER_OWNER_KINDS: ReadonlySet<PsetOwnerKind> = new Set<PsetOwnerKind>(['project', 'schedule']);
+
+export function isOnePerOwnerPset(name: string): boolean {
+  const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+  return kind !== undefined && ONE_PSET_PER_OWNER_KINDS.has(kind);
+}
+
+export type OnePerOwnerKind = 'project' | 'schedule';
+
+export function registerPsetOwner<T>(name: string, owners: { readonly [K in OnePerOwnerKind]: () => T | undefined }): T | undefined {
+  const kind = PSET_OWNER_KIND_BY_NAME.get(name);
+  return kind !== undefined && ONE_PSET_PER_OWNER_KINDS.has(kind) ? owners[kind as OnePerOwnerKind]() : undefined;
+}
+
+export function readRegisterPset<P>(psetsInFileOrder: Iterable<P>, relatedToOwner: (pset: P) => boolean): P | undefined {
+  for (const pset of psetsInFileOrder) if (relatedToOwner(pset)) return pset;
+  return undefined;
+}

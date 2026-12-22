@@ -1,4 +1,4 @@
-import type { HolidayDef, HolidayRule, HolidaySet } from './holidays';
+import type { HolidayDef, HolidayRule, HolidaySet } from './holidayRules';
 
 const thirdMondayInFebruary = { kind: 'nth-weekday', month: 2, weekday: 1, nth: 3 } as const;
 const firstMondayInAugust = { kind: 'nth-weekday', month: 8, weekday: 1, nth: 1 } as const;

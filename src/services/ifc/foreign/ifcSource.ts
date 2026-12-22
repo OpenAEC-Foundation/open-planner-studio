@@ -1,22 +1,8 @@
-/**
- * `ifcSource`: waar de IFC-bron woont (#804, ontwerp "Gebouwmodel behouden" §4.8). Een bladmodule met alleen het type
- * en twee kleine vragen, zodat store, documentcontract en meldingen het kunnen lezen zonder de scanner te laden.
- *
- * De bytes-route vult de openingsbron (`ifcBytesRoute.ts`, achter de flag `ifcForeignContent`). `prepareIfcWrite` levert
- * in fase 1c de bron van de gecontroleerde uitvoer; de store legt die pas na geslaagde opslag vast (PR 8b/11). Nog niet in
- * fase 1a (fase 2): `sourceSlots`, `jsonExtras`, `unusedKeys`, `idExceptions`, herkomstmerken, `elementLinks`,
- * `detached` en de wijzigingstijd op het doel. Bronherstel in 1c gebruikt een optioneel documentveld binnen manifest 5.
- *
- * De bronbytes blijven buiten undo (documentcontract, `snapshot: 'none'`), buiten de herstelsnapshot
- * (`recoverySnapshotInput` gebruikt writer-invoer die `ifcSource` weglaat) en buiten de MCP-backup (die schrijft
- * `writeIFC(buildWriteIFCInput(…))`, zonder dit veld). `check-ifc-foreign-open.ts` eist dat. Dat geldt ook voor
- * `opened` (vervolg-PR van #867): een verwijzing naar het domein van het document zoals het na openen was.
- */
 import type { WriteIFCInput } from '../ifcWriter';
 import type { ForeignChange, ForeignReferences } from './changeList';
-import type { Detached } from './detached';
-import type { TaskElementLinks } from './elementLinks';
-import type { SourceSlots } from './sourceSlots';
+import type { Detached } from './detachedTypes';
+import type { TaskElementLinks } from './elementLinkTypes';
+import type { SourceSlots } from './sourceSlotsTypes';
 import type { StepIndex } from './stepScanner';
 import type { UnusedKeysOfTask } from './unusedKeysOfTask';
 
@@ -34,6 +20,17 @@ export interface PreparedIfcWrite {
   /** Ruimte voor PR 6: een bewaarde uitvoerindex. Deze PR bewaart/hergebruikt hem nog niet. */
   readonly outputIndex?: StepIndex;
   readonly foreignChanges?: readonly ForeignChange[];
+  readonly recoveryPlan?: RecoveryPlanRanges;
+  readonly adoptedTaskGlobalIds?: Readonly<Record<string, string>>;
+}
+
+export interface RecoveryPlanRanges {
+  readonly ownedEnd: number;
+  readonly owner: number;
+  readonly project: number;
+  readonly nextId: number;
+  readonly markerGuid: string;
+  readonly relationGuid: string;
 }
 
 export interface IfcSource {
@@ -52,6 +49,7 @@ export interface IfcSource {
   /** Kaart domein-id → bron-`#id` (§4.3), gesleuteld op `ifcObjectSeed(soort, id)`: `task`, `res`, `seq`, `cal`
    *  (`cal:cal-default` is de projectkalender), en `proj`, `wp` en `ws` met het project-id. */
   readonly stepIds: Readonly<Record<string, number>>;
+  readonly planningRepairRecords?: readonly number[];
   /** Properties in een eigen pset (of property-templates in een eigen template) die de lezer niet leest (stukken). */
   readonly foreignMembers: readonly number[];
   readonly elementLinks: TaskElementLinks;
@@ -59,6 +57,7 @@ export interface IfcSource {
   readonly sourceSlots?: SourceSlots;
   readonly foreignReferences?: ForeignReferences;
   readonly detached?: Detached;
+  readonly renameProof?: { readonly version: 1; readonly sha256: string; readonly checked: 'full' | 'rename' | 'task-time' | 'task-structure' | 'relations' | 'resources' | 'calendars' | 'project-settings' };
   /** Is er een vreemd deel: een entiteit die niet P is (§3)? */
   readonly foreign: boolean;
   /** Aantal entiteiten dat niet P is (C, A en V), voor de melding van §4.15. */
@@ -69,6 +68,7 @@ export interface IfcSource {
   readonly buildingModel: boolean;
   /** Regeleinde van de bron. */
   readonly lineEnding: '\r\n' | '\n';
+  readonly singleValidStep?: true;
   /**
    * Het domein zoals de app het na het openen liet zien, in de vorm van de writer (`buildWriteIFCInput`): na de lezer,
    * de omzetting naar het minutenmodel en de herberekening bij openen (#886). De store zet het bij het openen
@@ -81,13 +81,10 @@ export interface IfcSource {
   readonly opened?: WriteIFCInput;
 }
 
-/** Heeft dit document een vreemd deel? Zonder bron (nieuw document, ander formaat, flag uit): nee. */
 export function hasForeignContent(source: IfcSource | null | undefined): boolean {
   return source?.foreign === true;
 }
 
-/** Heeft dit document een gebouwmodel (#804, knownbug 1768 en 1740)? Vreemde inhoud is niet genoeg: een planning met
- *  alleen een eigenschappenset van een ander programma heeft er geen. De enige plek voor die vraag. */
 export function hasBuildingModel(source: IfcSource | null | undefined): boolean {
   return hasForeignContent(source) && source!.buildingModel;
 }
