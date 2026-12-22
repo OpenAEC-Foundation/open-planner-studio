@@ -1,5 +1,6 @@
 // Bron: MPXJ `XmlProjectReader`, `XmlProjectWriter` en `DurationTypeHelper` als referentie voor percentages en labels (LGPL-2.1, github.com/joniles/mpxj).
 import { cachedCalendarEngine } from '@/engine/scheduler/engineCache';
+import { hasValidP6SuspendResume } from '@/utils/p6SuspendResume';
 import { nameWithProjectCode } from '@/utils/projectCodeName';
 import { hasOwn } from '@/utils/guards';
 import { P6XmlImportError } from './p6xmlErrors';
@@ -762,7 +763,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       : calObjIdToId.has(objId) ? [calObjIdToId.get(objId)!] : []))
     : null;
 
-  const actualDateRaw = (actEl: Element, field: 'ActualStartDate' | 'ActualFinishDate'): string =>
+  const actualDateRaw = (actEl: Element, field: 'ActualStartDate' | 'ActualFinishDate' | 'SuspendDate' | 'ResumeDate'): string =>
     !writtenByOps && getElementText(actEl, 'Status').trim() === 'Not Started' ? '' : getElementText(actEl, field);
 
   const cSignalCalIds = new Set<string>();
@@ -859,6 +860,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
     const remainingRaw = getElementText(actEl, 'RemainingDuration');
     const actualStart = parseTaskDate(actualStartRaw);
     const actualFinish = parseTaskDate(actualFinishRaw);
+    const stop = parseTaskDate(actualDateRaw(actEl, 'SuspendDate'));
+    const resume = parseTaskDate(actualDateRaw(actEl, 'ResumeDate'));
     const dayHoursPerDay = workdayIsWorkTime ? dayMeasureMinutesPerDay(effCal, false) / 60 : effHpd;
     const markerUnit = isHour ? 'hours' : 'days';
     const remainingHours = remainingRaw ? parseFloat(remainingRaw) : NaN;
@@ -953,6 +956,8 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
         isCritical: false,
         actualStart,
         actualFinish,
+        ...(stop ? { stop } : {}),
+        ...(resume ? { resume } : {}),
         remainingTime,
         ...(remainingMinutes != null ? { remainingMinutes } : {}),
         completion: percentComplete / 100,
@@ -960,6 +965,7 @@ function readP6XmlProject(scope: P6XmlScope): P6XmlProjectRead {
       resourceIds: [],
       ...(taskCalendarId ? { calendarId: taskCalendarId } : {}),
     };
+    if (hasValidP6SuspendResume({ ...task, p6SuspendResume: true })) task.p6SuspendResume = true;
 
     leafTasks.push(task);
     if (!p6DurationType && projectDefaultDurationType) inheritsDefaultDurationType.add(id);
