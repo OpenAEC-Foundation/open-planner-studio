@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppStore } from '@/state/appStore';
 import { Icon } from '@/components/icons';
 import { DATE_PICKER_ICONS, DatePickerPanel } from './DatePicker';
-import { parsePersonalDate } from '@/utils/displayDate';
+import { parsePersonalDate, parsePersonalDateTime } from '@/utils/displayDate';
 import type { DateNotation } from '@/state/slices/types';
 
 export function parseFlexibleDate(raw: string): string | null {
@@ -86,6 +86,10 @@ export function resolveDateCommit(
   return { kind: 'error' };
 }
 
+function sameSegments(a: SegState, b: SegState): boolean {
+  return a.day === b.day && a.month === b.month && a.year === b.year;
+}
+
 export function dateCommitValue(iso: string, value: string): string | null {
   const current = splitDateValue(value);
   if (iso === current.date) return null;
@@ -126,10 +130,15 @@ const SEP_STYLE: React.CSSProperties = {
   opacity: 0.55, padding: '0 1px', userSelect: 'none', flexShrink: 0,
 };
 
+function isFullySelected(el: HTMLInputElement): boolean {
+  return el.selectionStart === 0 && el.selectionEnd === el.value.length;
+}
+
 interface DateTextInputProps {
   value: string;
   onCommit: (iso: string) => void | false;
   required?: boolean;
+  acceptsTime?: boolean;
   invalid?: boolean;
   onDraftValidChange?: (valid: boolean) => void;
   className?: string;
@@ -144,7 +153,7 @@ interface DateTextInputProps {
 
 export function DateTextInput({
   value, onCommit, className = '', style, ariaLabel, title, disabled, placeholder, id,
-  commitMode = 'blur', required = false, invalid = false, onDraftValidChange,
+  commitMode = 'blur', required = false, acceptsTime = false, invalid = false, onDraftValidChange,
 }: DateTextInputProps) {
   const { t } = useTranslation('common');
   const notation = useAppStore(s => s.ui.dateNotation);
@@ -165,9 +174,21 @@ export function DateTextInput({
   const pickerPanelRef = useRef<HTMLDivElement>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
+  const segRef = useRef(seg);
+  segRef.current = seg;
+  const lastCommitted = useRef(value);
+
   useEffect(() => {
-    if (!groupFocused && !showError) setSeg(isoToSegments(value));
+    if (groupFocused || showError) return;
+    lastCommitted.current = value;
+    setSeg(isoToSegments(value));
   }, [value, groupFocused, showError]);
+
+  useEffect(() => {
+    if (!sameSegments(segRef.current, isoToSegments(lastCommitted.current))) return;
+    lastCommitted.current = value;
+    setSeg(isoToSegments(value));
+  }, [value]);
 
   const placeholders = useMemo(() => {
     const hint = placeholder ?? t('dateInput.placeholder');
@@ -194,12 +215,16 @@ export function DateTextInput({
     else focusSeg(idx, 'start');
   };
 
+  const commit = (next: string | null): boolean => {
+    if (next === null) return true;
+    if (onCommit(next) === false) return false;
+    lastCommitted.current = next;
+    return true;
+  };
+
   const commitFrom = (s: SegState, phase: DateCommitPhase): DateCommitResolution => {
     const res = resolveDateCommit(phase, commitMode, s, required);
-    if (res.kind === 'write') {
-      const next = dateCommitValue(res.iso, value);
-      if (next !== null && onCommit(next) === false) return { kind: 'revert' };
-    }
+    if (res.kind === 'write' && !commit(dateCommitValue(res.iso, lastCommitted.current))) return { kind: 'revert' };
     return res;
   };
 
@@ -212,7 +237,7 @@ export function DateTextInput({
     }
     if (res.kind === 'revert') {
       setShowError(false);
-      setSeg(isoToSegments(value));
+      setSeg(isoToSegments(lastCommitted.current));
       return { blocked: true };
     }
     setShowError(true);
@@ -245,8 +270,8 @@ export function DateTextInput({
       return;
     }
     if (e.key === 'Escape') {
-      const restored = isoToSegments(value);
-      const dirty = showError || JSON.stringify(restored) !== JSON.stringify(seg);
+      const restored = isoToSegments(lastCommitted.current);
+      const dirty = showError || !sameSegments(restored, seg);
       if (!dirty) return;
       e.preventDefault();
       e.stopPropagation();
@@ -256,7 +281,8 @@ export function DateTextInput({
     }
     if (e.key === '-' || e.key === '/' || e.key === '.') {
       e.preventDefault();
-      if (val.length > 0 && i < order.length - 1) focusSeg(i + 1, 'start');
+      const nothingTypedYet = isFullySelected(el);
+      if (!nothingTypedYet && i < order.length - 1) focusSeg(i + 1, 'all');
       return;
     }
     if (e.key === 'Backspace') {
@@ -273,16 +299,21 @@ export function DateTextInput({
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const text = e.clipboardData.getData('text');
-    const iso = parseFlexibleDate(text.trim());
-    if (!iso) return;
+  const handlePaste = (i: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text').trim();
+    const fitsSegment = /^\d*$/.test(text) && text.length <= order[i].maxLen;
+    if (fitsSegment) return;
     e.preventDefault();
-    const segs = isoToSegments(iso);
-    setSeg(segs);
+    const pasted = parsePersonalDateTime(text, notation);
+    const hasTime = pasted !== null && splitDateValue(pasted).time !== '';
+    if (pasted === null || (hasTime && !acceptsTime)) {
+      setShowError(true);
+      return;
+    }
+    setSeg(isoToSegments(pasted));
     setShowError(false);
-    const next = dateCommitValue(iso, value);
-    if (next !== null && onCommit(next) === false) setSeg(isoToSegments(value));
+    const next = hasTime ? pasted : dateCommitValue(pasted, lastCommitted.current);
+    if (!commit(next)) setSeg(isoToSegments(lastCommitted.current));
   };
 
   const handleGroupFocus = () => setGroupFocused(true);
@@ -302,8 +333,7 @@ export function DateTextInput({
     setPickerOpen(false);
     setSeg(isoToSegments(iso));
     setShowError(false);
-    const next = dateCommitValue(iso, value);
-    if (next !== null && onCommit(next) === false) setSeg(isoToSegments(value));
+    if (!commit(dateCommitValue(iso, lastCommitted.current))) setSeg(isoToSegments(lastCommitted.current));
   };
 
   const closePicker = (restoreFocus: boolean) => {
@@ -368,11 +398,14 @@ export function DateTextInput({
               onFocus={() => setActiveKind(def.kind)}
               onMouseUp={e => {
                 const el = e.currentTarget;
-                if (el.value.length > 0 && el.selectionStart === el.selectionEnd) el.select();
+                const draggedOverPart = el.selectionStart !== el.selectionEnd && !isFullySelected(el);
+                if (draggedOverPart) return;
+                e.preventDefault();
+                el.select();
               }}
               onChange={e => handleChange(i, e.target.value)}
               onKeyDown={e => handleKeyDown(i, e)}
-              onPaste={handlePaste}
+              onPaste={e => handlePaste(i, e)}
             />
           </Fragment>
         ))}

@@ -69,6 +69,37 @@ function draftWithPercentage(f: Fixture, draft: Task, value: number, startDate?:
   return plan.change?.task ?? draft;
 }
 
+for (const [rule, days] of [['FIXED_RATE', 10], ['FIXED_RATE', 12], [undefined, 10]] as const) {
+  const f = fixture(['Dialoog', 'Paneel']);
+  const [viaDialog, viaPanel] = f.ids;
+  const calendarId = f.S().addCalendar({ ...f.S().calendar, name: 'Halve dagen', hoursPerDay: 4 });
+  const resourceId = f.S().addResource({ name: 'Ploeg', type: 'LABOR', description: '', maxUnits: 2 });
+  for (const id of f.ids) f.S().assignResource(id, resourceId, 1);
+  f.ctx.store.setState(s => {
+    for (const task of s.tasks) {
+      task.workRule = rule;
+      task.timephasedDurationWalks = [{ anchor: '2026-03-02T08:00', resourceCalendarId: s.calendar.id, workMinutes: 6000 }];
+      task.status = 'STARTED';
+      Object.assign(task.time, { completion: 0.25, actualStart: '2026-03-02', remainingTime: 7.5 });
+    }
+  });
+  const input = f.open(viaDialog);
+  const undoBefore = f.undoDepth();
+  f.save({
+    ...input, initialDuration: { unit: 'days', scheduleDuration: 10 },
+    draft: { ...input.draft, calendarId, time: { ...input.draft.time, scheduleDuration: days } },
+  });
+  eq(`#1280 kalender in de dialoog (${rule ?? 'standaard'}, ${days} dagen): een undo-stap`, f.undoDepth() - undoBefore, 1);
+  f.S().setTaskCalendar(viaPanel, calendarId);
+  if (days !== 10) f.S().updateTask(viaPanel, { time: { ...f.task(viaPanel).time, scheduleDuration: days } });
+  const outcome = (id: string) => [
+    f.task(id).time.scheduleDuration, progressOf(f.task(id)), f.task(id).timephasedDurationWalks,
+    f.S().assignments.filter(a => a.taskId === id).map(a => [a.remainingWorkMinutes, a.unitsPerDay]),
+  ];
+  eq(`#1280 kalender in de dialoog (${rule ?? 'standaard'}, ${days} dagen): zelfde duur, voortgang en restwerk als het paneel`,
+    outcome(viaDialog), outcome(viaPanel));
+}
+
 for (const durationFirst of [true, false]) {
   const f = fixture(['Genivelleerd']);
   const [id] = f.ids;

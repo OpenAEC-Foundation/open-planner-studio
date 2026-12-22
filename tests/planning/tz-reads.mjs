@@ -14,9 +14,17 @@ const currentMoments = new WeakSet();
 const NOW_IN_LOCAL_TIME = new Set(['localTodayIso', 'localNowOnDayAxis', 'createDefaultCalendar', 'replaceCopyTime']);
 const readSites = new Set();
 
+function callerFrame() {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 4;
+  const stack = new Error().stack ?? '';
+  Error.stackTraceLimit = limit;
+  return stack.split('\n')[4];
+}
+
 function noteRead(api) {
   if (readSites.size >= READ_SITES_KEPT) return;
-  const caller = (new Error().stack ?? '').split('\n')[3]?.trim().replace(/^at /, '').replace(/ \(.*$/, '') ?? '?';
+  const caller = callerFrame()?.trim().replace(/^at /, '').replace(/ \(.*$/, '') ?? '?';
   if (NOW_IN_LOCAL_TIME.has(caller.replace(/^Object\./, '').replace(/ \[as .*\]$/, ''))) return;
   const site = `${api} in ${caller}`;
   if (readSites.has(site)) return;

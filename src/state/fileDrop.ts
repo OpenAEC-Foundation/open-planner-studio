@@ -27,7 +27,6 @@ export async function openDroppedFiles(
       messageKey: 'notifications.fileDropBlocked',
       params: { names: fileNameList(files.map((f) => f.name)) },
       dedupeKey: 'file-drop-blocked',
-      replaceOnDedupe: true,
     });
     return;
   }
@@ -39,7 +38,6 @@ export async function openDroppedFiles(
       params: { names: fileNameList(refused) },
       helpArticleId: 'howto-bestand-openen-en-opslaan',
       dedupeKey: 'file-drop-refused',
-      replaceOnDedupe: true,
     });
   }
   const waitWhile = () => isBlocked() || store.getState().ui.pendingFormatNotice !== null;
