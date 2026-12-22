@@ -65,7 +65,7 @@ const firstQuestion = () => document.querySelector<HTMLElement>('.feedback-dialo
 function DoneMark({ done }: { done: boolean }) {
   return (
     <span className="feedback-done-mark" data-step-done={done} aria-hidden>
-      {done && <Icon id="menu.item-checked" size={14} mono />}
+      {done && <Icon id="menu.item-checked" size={14} />}
     </span>
   );
 }

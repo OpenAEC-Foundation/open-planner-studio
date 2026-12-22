@@ -119,7 +119,7 @@
 .feedback-done-mark {
   align-self: center;
   margin-inline-start: auto;
-  color: var(--theme-accent);
+  color: var(--theme-text);
   line-height: 0;
 }
 
