@@ -456,8 +456,6 @@ if [ "$RUN_HOLIDAYS" -eq 1 ]; then
     node "$IFCFOREIGNRESOURCESEMITTERCHECK" || STATUS=1
   fi
 
-  # XER-formaatlaag (X2): corpusloze grammatica-/encoding-/CURRTYPE-fixtures. De productparser
-  # blijft bewust onafhankelijk van X1's xerGroundTruth/xerFidelity-orakelpad.
   XERTABLESCHECK="$DIR/.xer-tables.mjs"
   if bundle_check "$DIR/check-xer-tables.ts" "$XERTABLESCHECK"; then node "$XERTABLESCHECK" || STATUS=1; fi
 

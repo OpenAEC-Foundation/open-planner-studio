@@ -1097,7 +1097,7 @@ fixronde 7b (besluit van de technisch eigenaar, letterlijk): "De grens van vier 
 wordt in deze PR gemeten en in de CI-log gemeld, niet afgedwongen." Hoogstens vier keer IFC en hoogstens 4 s bij
 10.000 taken voor opslaan was een voorwaarde vóór "IFCX standaard aan"; de eigenaar besloot op 11 december 2026
 IFCX zonder die voorwaarde aan te zetten, met het snelheidswerk als eigen stap na de release.
-`check-ifcx-meting.ts` meet beide verhoudingen bij 10.000 taken, met dezelfde planning in hetzelfde proces: opslaan
+`check-ifcx-meting.ts` (sinds december 2026 verwijderd) mat beide verhoudingen bij 10.000 taken, met dezelfde planning in hetzelfde proces: opslaan
 als IFCX (`writeIfcx`) tegenover `writeIFC`, gemeld met de uitsplitsing per stap (`IFCX-stap opslaan, …`: de planning
 van het bestand, de projectie met de waardetoets, serialiseren), en openen
 als IFCX (`readIfcx` op de bytes) tegenover openen als IFC (de bytes decoderen en `readIFC`), met de grens. De absolute CPU-tijd staat alleen in de uitvoer; die hoort
@@ -1179,5 +1179,4 @@ faalt bij een veld of vorm zonder uitgevoerde mutatie, en bij een vorm zonder ge
 
 De proef is `tests/planning/check-ifcx-kern.ts`; de voorbeeldbestanden in `tests/fixtures/ifcx/eigen/` maak je opnieuw
 met `OPS_IFCX_FIXTURES_WRITE=1 bash tests/planning/run.sh check-ifcx-kern.ts` (de BOM-proef leest het voorbeeldbestand
-vóór het opnieuw geschreven is; draai daarna nog één keer zonder de variabele). De meting is
-`tests/planning/check-ifcx-meting.ts`; met `OPS_IFCX_MEASURE=1` geeft ze ook de tabel per stuk.
+vóór het opnieuw geschreven is; draai daarna nog één keer zonder de variabele).
