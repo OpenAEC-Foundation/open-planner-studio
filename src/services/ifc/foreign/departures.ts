@@ -239,53 +239,35 @@ function assignmentPlan(index: StepIndex, cls: DepartureClasses, ctx: Context): 
   return plan;
 }
 
-function ownSplit(own: readonly OwnRelation[], rows: readonly Row[]): OwnPart[] | undefined {
+function splitByFirstRow(own: readonly { readonly rows: readonly (string | undefined)[] }[], ids: readonly string[]): { k: number; count: number }[] {
   const partOf = new Map<string, number>();
   own.forEach((o, k) => { for (const id of o.rows) if (id !== undefined) partOf.set(id, k); });
   const used = new Set<number>(), out: { k: number; count: number }[] = [];
   let leading = 0;
-  for (const r of rows) {
-    const k = partOf.get(r.id);
+  for (const id of ids) {
+    const k = partOf.get(id);
     if (k !== undefined && !used.has(k)) {
       used.add(k);
       out.push({ k, count: 1 });
     } else if (out.length > 0) out[out.length - 1].count++;
     else leading++;
   }
-  if (out.length === 0) return undefined;
-  out[0].count += leading;
-  return out.map(({ k, count }) => ({ guid: own[k].guid, count, slot: undefined }));
+  if (out.length > 0) out[0].count += leading;
+  return out;
+}
+
+function ownSplit(own: readonly OwnRelation[], rows: readonly Row[]): OwnPart[] | undefined {
+  const split = splitByFirstRow(own, rows.map(r => r.id));
+  return split.length === 0 ? undefined : split.map(({ k, count }) => ({ guid: own[k].guid, count, slot: undefined }));
 }
 
 interface Container { readonly pos: number; readonly order: number; readonly held?: number; readonly own?: { readonly guid: string; readonly slot: number; readonly rows: readonly (string | undefined)[] } }
 
 function groupParts(members: readonly Container[], ids: readonly string[]): { parts: OwnPart[]; first: number } {
-  const origin = new Map<string, number>();
-  members.forEach((c, m) => { for (const id of c.own!.rows) if (id !== undefined) origin.set(id, m); });
-  const key = ids.map(id => origin.get(id) ?? -1);
-  const tails: number[] = [], prev = new Int32Array(ids.length).fill(-1);
-  for (let i = 0; i < ids.length; i++) {
-    if (key[i] < 0) continue;
-    let lo = 0, hi = tails.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (key[tails[mid]] <= key[i]) lo = mid + 1; else hi = mid; }
-    prev[i] = lo > 0 ? tails[lo - 1] : -1;
-    tails[lo] = i;
-  }
-  const kept = new Uint8Array(ids.length);
-  for (let i = tails.length > 0 ? tails[tails.length - 1] : -1; i >= 0; i = prev[i]) kept[i] = 1;
-  const parts: OwnPart[] = [];
-  let member = -1, leading = 0, first = members[0].pos;
-  for (let i = 0; i < ids.length; i++) {
-    if (kept[i] === 1 && key[i] !== member) {
-      member = key[i];
-      const own = members[member].own!;
-      if (parts.length === 0) first = members[member].pos;
-      parts.push({ guid: own.guid, count: parts.length === 0 ? leading + 1 : 1, slot: own.slot });
-    } else if (parts.length > 0) parts[parts.length - 1] = { ...parts[parts.length - 1], count: parts[parts.length - 1].count + 1 };
-    else leading++;
-  }
-  if (parts.length === 0) parts.push({ guid: members[0].own!.guid, count: leading, slot: members[0].own!.slot });
-  return { parts, first };
+  const split = splitByFirstRow(members.map(c => c.own!), ids);
+  if (split.length === 0) split.push({ k: 0, count: ids.length });
+  const places = split.map(({ k }) => members[k]).sort((x, y) => x.pos - y.pos);
+  return { parts: split.map(({ k, count }, i) => ({ guid: members[k].own!.guid, count, slot: places[i].own!.slot })), first: places[0].pos };
 }
 
 const SPREAD_LIMIT = 1 << 22;

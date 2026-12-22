@@ -460,8 +460,8 @@ function getTask(s: AppState, args: GetTaskArgs) {
     durationUnit: taskDurationUnit(task),
     durationType: tt.durationType,
     schedule: {
-      earlyStart: tt.earlyStart,
-      earlyFinish: tt.earlyFinish,
+      earlyStart: unrecorded?.includes('earlyStart') ? null : tt.earlyStart,
+      earlyFinish: unrecorded?.includes('earlyFinish') ? null : tt.earlyFinish,
       lateStart: unrecorded?.includes('lateStart') ? null : tt.lateStart,
       lateFinish: unrecorded?.includes('lateFinish') ? null : tt.lateFinish,
       totalFloat: unrecorded?.includes('totalFloat') ? null : tt.totalFloat,
