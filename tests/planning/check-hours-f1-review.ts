@@ -43,9 +43,9 @@ function fixture(start = 480, end = 960) {
 }
 
 // Punt 1: gebruik het geplande einde (#998) en behoud de werkelijke start, ook als die
-// later ligt. Bij 10:00 loopt het resterende halve werk vanaf de statusdag tot 12:00.
+// later ligt. Bij 10:00 loopt het resterende halve werk van de start tot 14:00.
 for (const [day, start, finish, ownCalendar] of [
-  ['2026-06-03', '2026-06-03T10:00', '2026-06-03T12:00', false],
+  ['2026-06-03', '2026-06-03T10:00', '2026-06-03T14:00', false],
   ['2026-06-03', '2026-06-03T18:00', '2026-06-03T18:00', false],
   ['2026-06-06', '2026-06-06T18:00', '2026-06-06T18:00', false],
   ['2026-06-03', '2026-06-03T18:00', '2026-06-03T18:00', true],
