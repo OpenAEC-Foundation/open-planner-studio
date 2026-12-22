@@ -28,8 +28,8 @@ tasks it hands back, and report. You never tag, bump or merge a release PR yours
 
 On Monday, first an `en` gap, which is no station's (the night leaves English alone): write the English yourself with
 `npm run i18n:add -- <ns>:<key> <file> --update`, the file holding `nl` and `en`. This clears that
-key in the other languages, so do it before preparing them. Then, for the 26 languages other than
-`nl` and `en`:
+key in the other languages, so do it before preparing them. Then, for every language in
+`src/i18n/locales.ts` other than `nl` and `en`:
 
 ```bash
 npm run translate -- prepare ui <lang> --open         # at night: --open --only <file>
