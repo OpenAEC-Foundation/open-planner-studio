@@ -50,7 +50,12 @@ import {
 import { decodeStepText } from '../stepText';
 import { stepText } from '../stepLexical';
 import { workCalendarSlots } from '../ifcWorkControlSlots';
-import { COMPUTED_DATE_FALLBACKS } from '../ifcTaskSlots';
+import { COMPUTED_DATE_FALLBACKS, TASK_SLOT } from '../ifcTaskSlots';
+import { emptyMissingScheduleDates, resolveMissingScheduleDates } from '@/services/importDates';
+import { firstById } from '@/utils/firstById';
+import { resolveCalendar } from '@/engine/scheduler/resolveCalendar';
+import { ownValue } from '@/utils/collections';
+import type { Task } from '@/types/task';
 import { relationRoles, slotTableNamed, slotTableOf } from '../ifcSlotTables';
 import { classify, hasOwnOrigin, isOwnBaselineHead, isOwnPsetMember, isUnreadableTaskJson, namesForDefinitions, ownedRelation, structureDefinitions, pinnedPsetOwner, type Classification, type StructureDefinitions } from './classify';
 import { DURATION_SLOT_LABEL, durationForm } from './durationForms';
@@ -754,23 +759,63 @@ export async function prepareIfcWrite(input: WriteIFCInput, source: IfcSource, p
   }
 }
 
+function sourceWithEdits(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult) {
+  const kept = <V>(now: V, shown: V, read: V): V => (sameValue(now, shown) ? read : now);
+  const shownTasks = firstById(opened.tasks), readTasks = firstById(pristine.tasks);
+  const tasks = input.tasks.flatMap(task => {
+    const shown = shownTasks.get(task.id), read = readTasks.get(task.id);
+    if (!shown || !read) return [];
+    const time = { ...read.time } as Record<string, unknown>;
+    for (const [field, value] of Object.entries(task.time)) {
+      time[field] = kept<unknown>(value, shown.time[field as keyof Task['time']], time[field]);
+    }
+    return [{ ...task, time: time as unknown as Task['time'] }];
+  });
+  const calendarIn = (planning: ImportResult | WriteIFCInput, task: Task | undefined) =>
+    resolveCalendar(task?.calendarId, planning.resourceCalendars ?? [], planning.calendar);
+  return {
+    tasks, startDate: kept(input.project.startDate, opened.project.startDate, pristine.project.startDate),
+    calendarOf: (task: Task) => kept(calendarIn(input, task), calendarIn(opened, shownTasks.get(task.id)), calendarIn(pristine, readTasks.get(task.id))),
+  };
+}
+
+function emptyDatesThatWouldMove(input: WriteIFCInput, opened: WriteIFCInput, pristine: ImportResult, edited: ReadonlySet<string>): string[] {
+  const missing = emptyMissingScheduleDates();
+  const keyOf = (id: string, field: string) => `task:${id}#time.${field}`;
+  for (const { id } of input.tasks) {
+    const present = ownValue(pristine.recordedFields, id);
+    if (!present) continue;
+    if (!present.includes('scheduleStart') && !edited.has(keyOf(id, 'scheduleStart'))) missing.start.add(id);
+    if (!present.includes('scheduleFinish') && !edited.has(keyOf(id, 'scheduleFinish'))) missing.finish.add(id);
+  }
+  if (missing.start.size + missing.finish.size === 0) return [];
+  const source = sourceWithEdits(input, opened, pristine), readTasks = firstById(pristine.tasks);
+  resolveMissingScheduleDates(source.tasks, missing, source.startDate, source.calendarOf);
+  const moved = (field: 'scheduleStart' | 'scheduleFinish', ids: ReadonlySet<string>) => source.tasks
+    .filter(task => ids.has(task.id) && task.time[field] !== readTasks.get(task.id)?.time[field]).map(task => keyOf(task.id, field));
+  return [...moved('scheduleStart', missing.start), ...moved('scheduleFinish', missing.finish)];
+}
+
+function hasTimeInSource(index: StepIndex, stepIds: Readonly<Record<string, number>>, taskId: string): boolean {
+  const step = ownValue(stepIds, `task:${taskId}`);
+  const time = step === undefined ? -1 : index.refAt(index.chunkOf(String(step)), TASK_SLOT.taskTime);
+  return time >= 0 && index.type(time) === 'IFCTASKTIME';
+}
+
 function changedSourceFields(input: WriteIFCInput, opened: WriteIFCInput | undefined, pristine: ImportResult): ReadonlySet<string> {
   const edited = changedScopes(input, opened ?? pristine).keys;
   if (!pristine.recordedFields) return edited;
-  let changed: Set<string> | undefined;
+  const changed = new Set([...edited, ...(opened ? emptyDatesThatWouldMove(input, opened, pristine, edited) : [])]);
   for (const task of input.tasks) {
     const key = `task:${task.id}#time`;
     if (!edited.has(key)) continue;
     const present = pristine.recordedFields[task.id];
     if (!present) continue;
     for (const [field, fallback] of COMPUTED_DATE_FALLBACKS) {
-      if (!present.includes(field) && edited.has(`${key}.${fallback}`) && task.time[field] !== task.time[fallback]) {
-        changed ??= new Set(edited);
-        changed.add(`${key}.${field}`);
-      }
+      if (!present.includes(field) && edited.has(`${key}.${fallback}`) && task.time[field] !== task.time[fallback]) changed.add(`${key}.${field}`);
     }
   }
-  return changed ?? edited;
+  return changed;
 }
 
 function withContact(input: WriteIFCInput, contact: ProjectContact | undefined): WriteIFCInput {
@@ -1562,16 +1607,17 @@ async function prepareIfcWriteIn(input: WriteIFCInput, source: IfcSource, probe:
   const pristineIds = planningIdentities(pristine).calendar, domainIds = planningIdentities(input).calendar;
   const literal0 = new Set(built0.literalCalendarIds.map(id => pristineIds.get(id) ?? id));
   let newlyLiteral = new Set<string>();
-  let form = sourceFormWhereUnchanged(input, source.opened, pristine);
-  let pending: Parameters<typeof caseAt>[] = [];
   const plannerChanged = changedSourceFields(input, source.opened, pristine);
+  const writesDate = (taskId: string, field: string) => plannerChanged.has(`task:${taskId}#time.${field}`) || !hasTimeInSource(index, source.stepIds, taskId);
+  let form = sourceFormWhereUnchanged(input, source.opened, pristine, undefined, writesDate);
+  let pending: Parameters<typeof caseAt>[] = [];
   let built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged, built0.nameClashes);
   for (let round = 0; ; round++) {
     const next = new Set([...newlyLiteral, ...built.literalCalendarIds.filter(id => !literal0.has(domainIds.get(id) ?? id))]);
     if (next.size === newlyLiteral.size) break;
     if (round === 3) throw new Error('mergeWriter: de kalenders die letterlijk worden, blijven veranderen');
     newlyLiteral = next;
-    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral);
+    form = sourceFormWhereUnchanged(input, source.opened, pristine, newlyLiteral, writesDate);
     pending = [];
     built = buildLines(form.input, (...a) => { pending.push(a); }, rule, departures, built0.raw, plannerChanged, built0.nameClashes);
   }

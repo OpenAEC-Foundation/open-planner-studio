@@ -6,7 +6,7 @@ import { planningDifference, sameWrittenPlanning } from '@/services/ifc/foreign/
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatedModel } from './ifcGeneratedModel';
-import { storeWith, loadStore, storeEdit } from './ifcAppRoute';
+import { openInStore, storeWith, loadStore, storeEdit } from './ifcAppRoute';
 import { readbackDifference } from './ifcReadbackEquality';
 import { ifcGuid, ifcGuid128, writeIFC } from '@/services/ifc/ifcWriter';
 import { readFileSync } from 'node:fs';
@@ -614,6 +614,28 @@ console.log('OK herleestoets: verplichte naad, afwijkende herberekening van de u
     }
     assert.deepEqual(bytes, before, '1103: de bronbytes blijven onveranderd');
     console.log('1103 GEVAL ' + JSON.stringify({ bewerking: edit.label, uitkomst: outcome.ok ? 'schrijft' : outcome.kinds }));
+  }
+}
+{
+  const bonsai = readFileSync(new URL('../fixtures/ifc-foreign/bonsai-4d.ifc', import.meta.url), 'latin1');
+  const from8To17 = ["#190100=IFCTIMEPERIOD('08:00:00','17:00:00');", '#190101=IFCRECURRENCEPATTERN(.WEEKLY.,$,(1,2,3,4,5),$,$,$,$,(#190100));',
+    "#190102=IFCWORKTIME('Week',.PREDICTED.,$,#190101,$,$);"].join('\n');
+  const bytes = new TextEncoder().encode(bonsai
+    .replace("'Werkweek',$,$,$,$,$", () => "'Werkweek',$,$,$,(#190102),$")
+    .replace(/#110=IFCTASKTIME\(.*\);/, () => "#110=IFCTASKTIME($,$,$,$,'P5D',$,$,$,$,$,$,$,$,$,$,$,$,$,$,$);")
+    .replace(/ENDSEC;\r?\nEND-ISO/, () => `${from8To17}\nENDSEC;\nEND-ISO`));
+  const shown = (tasks: readonly { name: string; time: { scheduleStart: string; scheduleFinish: string } }[]) =>
+    tasks.map(t => [t.name, t.time.scheduleStart, t.time.scheduleFinish]);
+  for (const [label, time] of [['rename', {}], ['longer', { scheduleDuration: 6 }], ['moved', { scheduleStart: '2026-02-04T09:00' }]] as const) {
+    const { store, snapshot } = await openInStore(bytes);
+    const withoutTime = store.getState().tasks.find(t => t.name === 'Stucwerk')!;
+    assert.equal(withoutTime.time.scheduleStart, '2026-02-02T08:00', 'a task without a time starts with the calendar');
+    const durationOnly = store.getState().tasks.find(t => t.name === 'Wand B bouwen')!;
+    store.getState().updateTask(durationOnly.id, { name: 'Renamed', time: { ...durationOnly.time, ...time } });
+    const saved = await tryMerge(snapshot(store) as Parameters<typeof tryMerge>[0], store.getState().ifcSource!);
+    assert(saved.ok, `${label}: a file with a task without dates saves: ${saved.ok ? '' : saved.error.message}`);
+    const reopened = await openInStore(saved.bytes);
+    assert.deepEqual(shown(reopened.store.getState().tasks), shown(store.getState().tasks), `${label}: the dates on screen come back`);
   }
 }
 checkVoltooid();
