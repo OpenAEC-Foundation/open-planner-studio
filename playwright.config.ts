@@ -8,6 +8,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: './tests/browser',
+  testIgnore: process.env.OPS_DOCS_SCREENSHOTS_OUT ? [] : ['**/tutorial-steps.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

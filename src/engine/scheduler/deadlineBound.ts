@@ -4,10 +4,6 @@ import {  parseDate, parseInstant, utcDayStart, MS_PER_DAY , MS_PER_MIN } from '
 
 export function deadlineBound(deadline: string | undefined, eng: CalendarEngine, preserveShiftOpening = false): Date | null {
   if (!deadline) return null;
-  if (!eng.isHourMode) {
-    const dl = parseDate(deadline);
-    return isNaN(dl.getTime()) ? null : eng.prevWorkDay(dl);
-  }
   if (deadline.includes('T')) {
     const at = parseInstant(deadline);
     return isNaN(at.getTime()) ? null : preserveShiftOpening && eng.isWorkInstant(at) ? at : eng.prevWorkInstant(at);
@@ -24,7 +20,7 @@ export function deadlineBound(deadline: string | undefined, eng: CalendarEngine,
 export function missesDeadline(
   finish: Date, deadline: string | undefined, eng: CalendarEngine, preserveShiftOpening = false,
 ): boolean {
-  const meetsExactDeadline = eng.isHourMode && deadline?.includes('T') && finish.getTime() === parseInstant(deadline).getTime();
+  const meetsExactDeadline = deadline?.includes('T') && finish.getTime() === parseInstant(deadline).getTime();
   const bound = deadlineBound(deadline, eng, preserveShiftOpening || Boolean(meetsExactDeadline));
   return bound !== null && finish > bound;
 }

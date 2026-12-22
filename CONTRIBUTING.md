@@ -36,16 +36,16 @@ npm run verify
 ```
 
 That is one definition, in `package.json`. CI runs its steps, split over parallel jobs by `scripts/verify-parts.mjs`;
-the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the browser run are green.
-CI leaves out the browser suite on an ordinary pull request or push: that suite runs every Friday evening,
-with the label `browsertests` or on a manual start. Agents run targeted checks locally and let CI run the
+the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the Friday run are green.
+CI runs every step, the browser suite included, on every pull request and push. The Friday evening run, also on a
+manual start, adds the full merge count. Agents run targeted checks locally and let CI run the
 gate on a draft PR. The steps, in this order:
 
 | component | what |
 |---|---|
 | `npm run typecheck` | `tsc --noEmit` over `src/` and over `scripts/`+`tests/` |
 | `npm run lint` | a minimal ESLint gate — promise-handling, control-regex and the React-hooks rules, **no style rules** |
-| `npm test` | the five behavior suites (`planning`, `library`, `mcp`, `dev-server`, `browser`) |
+| `npm test` | the four behavior suites (`planning`, `library`, `mcp`, `browser`) |
 | `npm run verify:examples` | the example projects in `examples/` |
 | `npm run verify:docs` | the in-app documentation (nl + en required, other locales checked when present) and the mechanical claims in README.md and CONTRIBUTING.md |
 | `npm run verify:i18n` | `en` complete, plural forms per CLDR category, key typing, fixed locale-file format |

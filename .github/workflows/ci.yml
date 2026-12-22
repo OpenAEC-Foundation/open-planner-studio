@@ -1,10 +1,8 @@
 name: CI
 
-# De browsersuite draait niet bij een gewone PR en niet bij een push op main (besluit eigenaar,
-# 2026-10-30): één run kostte 74 min rekentijd, waarvan 46 aan browsertests. Hij draait in drie
-# gevallen: elke vrijdagavond op main, handmatig op elke branch (`gh workflow run ci.yml --ref <branch>`,
-# ook als bewijs van de reparatie) en op een PR met het label `browsertests`. De gate van release.yml
-# leest of de pushrun en de laatste browserrun groen zijn.
+# Elke PR en elke push op main draait de hele `verify`, de browsersuite inbegrepen. Elke vrijdagavond op main, en
+# handmatig op elke branch (`gh workflow run ci.yml --ref <branch>`), draait daarbij ook de volledige merge-telling. De
+# gate van release.yml leest of de pushrun en de laatste vrijdag- of handmatige run groen zijn.
 on:
   push:
     branches:
@@ -12,10 +10,6 @@ on:
   pull_request:
     branches:
       - main
-    # `labeled` is de enige toevoeging; de andere drie zijn de standaardtypen. Elk label start een
-    # run, en GitHub kan daar niet op filteren: bij een ander label dan `browsertests` slaan alle
-    # jobs over (zie de `if`'s) en laat de concurrency hieronder de lopende CI staan.
-    types: [opened, synchronize, reopened, labeled]
   schedule:
     # Vrijdag 22:00 Nederlandse tijd (besluit eigenaar, 2026-10-31). Met `timezone` blijft dat zo na de
     # wisseling van zomer- en wintertijd.
@@ -36,13 +30,10 @@ permissions:
 # Bevinding O3: zonder dit draaien alle pushes op één branch tegelijk door.
 # Hier mág er wél geannuleerd worden — een afgebroken CI-run laat niets achter
 # (in tegenstelling tot release.yml/snap.yml, die daarom `false` gebruiken).
-# Het event zit in de naam, zodat een push op main de geplande of handmatige browserrun niet afbreekt
-# en omgekeerd; een afgebroken pushrun op main zou ook de deploy overslaan. Een ander label krijgt een
-# eigen groep per run: die run doet niets en mag de lopende CI van de PR niet annuleren. `browsertests`
-# zit wél in de groep van de PR: de labelrun vervangt een lopende run, zodat er nooit twee naast
-# elkaar draaien, ook niet als `opened` en `labeled` tegelijk binnenkomen.
+# Het event zit in de naam, zodat een push op main de geplande of handmatige run niet afbreekt en omgekeerd; een
+# afgebroken pushrun op main zou ook de deploy overslaan.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && format('-{0}', github.run_id) || '' }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,9 +43,7 @@ jobs:
   # uitvoer `rust`, die alleen de Rust-kant meetelt.
   changes:
     name: changes
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'pull_request')
-      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     outputs:
@@ -75,11 +64,7 @@ jobs:
   build-ubuntu:
     name: build (ubuntu-22.04)
     needs: changes
-    # Niet in de browser-only runs (gepland, handmatig) en niet bij een ander label.
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'pull_request')
-      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true'
     # Bevinding O6: zonder limiet loopt een hangende job door tot de 6-uursgrens van GitHub.
     timeout-minutes: 45
     runs-on: ubuntu-22.04
@@ -193,10 +178,7 @@ jobs:
   build-windows:
     name: build (windows-latest)
     needs: changes
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'pull_request')
-      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true'
     timeout-minutes: 45
     runs-on: windows-latest
     env: *tauri-build-env
@@ -205,10 +187,7 @@ jobs:
   build-macos:
     name: build (macos-latest)
     needs: changes
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'pull_request')
-      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-      && needs.changes.outputs.build == 'true'
+    if: needs.changes.outputs.build == 'true'
     timeout-minutes: 45
     runs-on: macos-latest
     env: *tauri-build-env
@@ -220,13 +199,9 @@ jobs:
   # blijft package.json de ene definitie (de reden dat hier eerst bewust één commando stond), terwijl
   # de wandkloktijd de langste job wordt in plaats van de som. live.yml draait zelf geen verify: die
   # deployt pas als deze workflow op main geslaagd is, en release.yml leest alleen of hij groen is
-  # (scripts/release-ci-check.mjs). De browsershards zijn hetzelfde `verify`-deel, maar staan in de eigen
-  # job `browser`: een `if` op jobniveau kan de matrix niet zien.
+  # (scripts/release-ci-check.mjs).
   verify:
     name: verify (${{ matrix.name }})
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'pull_request')
-      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
     timeout-minutes: 45
     runs-on: ubuntu-22.04
     strategy:
@@ -237,67 +212,59 @@ jobs:
             name: static
           - part: types
             name: types
-          # De planningssuite in zestien jobs, elk met twee processen tegelijk. Elke check draait één keer in UTC, alleen de
+          # De planningssuite in veertien jobs, elk met twee processen tegelijk. Elke check draait één keer in UTC, alleen de
           # checks in tests/planning/zone-checks.txt ook in de andere zones. scripts/planning-pool.mjs verdeelt de runs op
           # gemeten duur (tests/planning/check-durations.json), ook de zones van één check over verschillende jobs; een check
           # die langer duurt dan een job mag duren, draait in delen (CHECK_SLICES in tests/planning/run.sh). Samen dekken de
           # shards alles, en de job `test` telt dat na. Twee processen, niet vier: een runner heeft twee kernen met elk twee
           # threads. Gemeten op 2026-12-22 duurt een run met twee processen 0,58 keer zo lang als met vier, bij 86% van de
           # doorvoer, en de langste runs bepalen hoe lang een job duurt. Meer of minder shards: alleen deze regels aanpassen.
-          # De aanhalingstekens houden de regels `shard: k/4` uniek voor de browsershards; tests/dev-server/browser-shards.test.mjs
-          # muteert die.
           - part: planning
-            name: planning 1-16
-            shard: '1/16'
+            name: planning 1-14
+            shard: '1/14'
           - part: planning
-            name: planning 2-16
-            shard: '2/16'
+            name: planning 2-14
+            shard: '2/14'
           - part: planning
-            name: planning 3-16
-            shard: '3/16'
+            name: planning 3-14
+            shard: '3/14'
           - part: planning
-            name: planning 4-16
-            shard: '4/16'
+            name: planning 4-14
+            shard: '4/14'
           - part: planning
-            name: planning 5-16
-            shard: '5/16'
+            name: planning 5-14
+            shard: '5/14'
           - part: planning
-            name: planning 6-16
-            shard: '6/16'
+            name: planning 6-14
+            shard: '6/14'
           - part: planning
-            name: planning 7-16
-            shard: '7/16'
+            name: planning 7-14
+            shard: '7/14'
           - part: planning
-            name: planning 8-16
-            shard: '8/16'
+            name: planning 8-14
+            shard: '8/14'
           - part: planning
-            name: planning 9-16
-            shard: '9/16'
+            name: planning 9-14
+            shard: '9/14'
           - part: planning
-            name: planning 10-16
-            shard: '10/16'
+            name: planning 10-14
+            shard: '10/14'
           - part: planning
-            name: planning 11-16
-            shard: '11/16'
+            name: planning 11-14
+            shard: '11/14'
           - part: planning
-            name: planning 12-16
-            shard: '12/16'
+            name: planning 12-14
+            shard: '12/14'
           - part: planning
-            name: planning 13-16
-            shard: '13/16'
+            name: planning 13-14
+            shard: '13/14'
           - part: planning
-            name: planning 14-16
-            shard: '14/16'
-          - part: planning
-            name: planning 15-16
-            shard: '15/16'
-          - part: planning
-            name: planning 16-16
-            shard: '16/16'
+            name: planning 14-14
+            shard: '14/14'
           - part: suites
             name: suites
-          - part: mcp
-            name: mcp
+          - part: browser
+            name: browser
 
     steps:
       - uses: actions/checkout@v5
@@ -328,6 +295,10 @@ jobs:
         if: matrix.part == 'static'
         run: node scripts/verify-parts.mjs --check-ci .github/workflows/ci.yml
 
+      - name: Install Playwright Chromium (on the runner's own libraries, without apt)
+        if: matrix.part == 'browser'
+        run: npx playwright install --only-shell chromium
+
       - name: Verify (${{ matrix.name }})
         env:
           OPS_PLANNING_JOBS: 2
@@ -351,67 +322,11 @@ jobs:
           # Een herstart van één shard vervangt zijn eigen manifest en laat de andere staan.
           overwrite: true
 
-  # De browsersuite, het duurste deel van `verify`; wanneer die draait staat bovenaan dit bestand.
-  # Dezelfde voorwaarde staat in de job `test`, die rood wordt als de twee uiteenlopen.
-  browser:
-    name: verify (${{ matrix.name }})
-    if: >-
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-      || (contains(github.event.pull_request.labels.*.name, 'browsertests')
-      && (github.event.action != 'labeled' || github.event.label.name == 'browsertests'))
-    timeout-minutes: 45
-    runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # De browsersuite is de langste stap (~31 min testtijd in één job). Vier runners, elk met een
-          # eigen bewaakte Vite-server. De verdeling is op gemeten duur per spec
-          # (`--duration-shard`, scripts/browser-shards.mjs + tests/browser/spec-durations.json), niet
-          # Playwrights `--shard`: die knipt op aantal tests in bestandsvolgorde, waardoor alle lange
-          # tutorialspecs in shard 4 vielen (436/402/454/566 s in run 39275828606). De shards samen
-          # dekken altijd alle specs (tests/dev-server/browser-shards.test.mjs).
-          - part: browser
-            name: browser 1-4
-            shard: 1/4
-          - part: browser
-            name: browser 2-4
-            shard: 2/4
-          - part: browser
-            name: browser 3-4
-            shard: 3/4
-          - part: browser
-            name: browser 4-4
-            shard: 4/4
-
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: 'npm'
-
-      - name: Install frontend dependencies (npm ci)
-        run: npm ci
-
-      # Playwright --with-deps gebruikt apt-get update/install op dezelfde Jammy-bronnen.
-      - name: Select reachable APT source for Playwright
-        timeout-minutes: 5
-        run: bash scripts/ci-apt-update.sh
-
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps --only-shell chromium
-
-      - name: Verify (${{ matrix.name }})
-        run: node scripts/verify-parts.mjs ${{ matrix.part }} -- --duration-shard=${{ matrix.shard }}
-
       - name: Upload Playwright failure artifacts
-        if: failure()
+        if: failure() && matrix.part == 'browser'
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-ci-${{ matrix.part }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          name: playwright-ci-${{ github.run_attempt }}
           path: |
             playwright-report/
             test-results/
@@ -452,24 +367,19 @@ jobs:
 
   # Houdt de bestaande checknaam `test` (waar een verplichte-check-instelling op kan staan) en is
   # alleen groen als elk deel dat in deze run hoort groen is. Elk deel moet precies de verwachte
-  # uitkomst hebben: een afgebroken deel is rood, en een deel dat onverwacht overslaat ook. Alleen
-  # bij een ander label slaat ook deze job over: die run heeft niets om te beoordelen. Geef die
-  # lege run een eigen naam, zodat hij de laatste echte `test`-check niet verdringt (#552).
+  # uitkomst hebben: een afgebroken deel is rood, en een deel dat onverwacht overslaat ook.
   # Ook de builds: alle drie alleen als `changes` `build` meldt. Een build die overslaat terwijl hij
   # had moeten draaien, is hier rood.
   test:
-    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'browsertests' && 'label zonder controles' || 'test' }}
-    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'browsertests')
-    needs: [verify, browser, merge-telling, changes, build-ubuntu, build-windows, build-macos]
+    name: test
+    if: always()
+    needs: [verify, merge-telling, changes, build-ubuntu, build-windows, build-macos]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
       - name: All verify parts and builds green
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
-          VERIFY_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'success' || 'skipped' }}
-          BROWSER_RESULT: ${{ needs.browser.result }}
-          BROWSER_EXPECTED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'browsertests')) && 'success' || 'skipped' }}
           MERGE_TELLING_RESULT: ${{ needs.merge-telling.result }}
           MERGE_TELLING_EXPECTED: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'success' || 'skipped' }}
           CHANGES_RESULT: ${{ needs.changes.result }}
@@ -479,12 +389,11 @@ jobs:
           MACOS_RESULT: ${{ needs.build-macos.result }}
           BUILD_EXPECTED: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && needs.changes.outputs.build == 'true' && 'success' || 'skipped' }}
         run: |
-          echo "verify: $VERIFY_RESULT (verwacht: $VERIFY_EXPECTED)"
-          echo "browser: $BROWSER_RESULT (verwacht: $BROWSER_EXPECTED)"
+          echo "verify: $VERIFY_RESULT (verwacht: success)"
           echo "merge-telling: $MERGE_TELLING_RESULT (verwacht: $MERGE_TELLING_EXPECTED)"
           echo "changes: $CHANGES_RESULT (verwacht: $CHANGES_EXPECTED)"
           echo "build ubuntu: $UBUNTU_RESULT, build windows: $WINDOWS_RESULT, build macos: $MACOS_RESULT (verwacht: $BUILD_EXPECTED)"
-          test "$VERIFY_RESULT" = "$VERIFY_EXPECTED" && test "$BROWSER_RESULT" = "$BROWSER_EXPECTED" \
+          test "$VERIFY_RESULT" = success \
             && test "$MERGE_TELLING_RESULT" = "$MERGE_TELLING_EXPECTED" && test "$CHANGES_RESULT" = "$CHANGES_EXPECTED" \
             && test "$UBUNTU_RESULT" = "$BUILD_EXPECTED" && test "$WINDOWS_RESULT" = "$BUILD_EXPECTED" && test "$MACOS_RESULT" = "$BUILD_EXPECTED"
 
@@ -492,17 +401,14 @@ jobs:
       # wegvalt is hier rood, ook als elke shard groen is. Geen setup-node: de runner heeft Node, en dit
       # script gebruikt alleen de standaardbibliotheek.
       - name: Check out the expected list
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
         uses: actions/checkout@v5
         with:
           sparse-checkout: |
             scripts/planning-pool.mjs
-            scripts/browser-shards.mjs
             tests/planning/expected-checks.txt
           sparse-checkout-cone-mode: false
 
       - name: Download planning manifests
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
         uses: actions/download-artifact@v4
         with:
           pattern: planning-manifest-*
@@ -510,5 +416,4 @@ jobs:
           merge-multiple: true
 
       - name: Every planning check ran exactly once
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
         run: node scripts/planning-pool.mjs count tests/planning/expected-checks.txt planning-manifests/*.tsv

@@ -435,6 +435,15 @@ async function main(): Promise<void> {
   );
   eq('6b echte werk-taak op één dag ⇒ projectDuration 1', recWerk.projectDuration, 1);
 
+  const zonderDuur = mk('c', { scheduleDuration: 0, earlyStart: '2026-03-02T07:00', earlyFinish: '2026-03-02T16:00' });
+  eq('6c dagtaak zonder opgeslagen duur ⇒ projectDuration 1',
+    cpmResultFromRecorded({ c: { start: '2026-03-02T07:00', finish: '2026-03-02T16:00' } }, [zonderDuur], cal, []).projectDuration, 1);
+  const zonderVastlegging = mk('d', { earlyStart: '2026-03-02T07:00', earlyFinish: '2026-03-06T16:00' });
+  const gemengd = cpmResultFromRecorded(
+    { c: { start: '2026-03-03T07:00', finish: '2026-03-04T16:00' } }, [zonderDuur, zonderVastlegging], cal, []);
+  eq('6d een taak zonder vastlegging telt mee in projecteinde en projectduur',
+    [gemengd.projectEnd, gemengd.projectDuration], ['2026-03-06T16:00', 5]);
+
   const idOfWbs = (wbs: string) => S().tasks.find((t) => t.wbsCode === wbs)!.id;
   const earlyStartOf = (id: string) => S().tasks.find((t) => t.id === id)!.time.earlyStart;
 

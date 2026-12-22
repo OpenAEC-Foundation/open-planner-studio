@@ -91,6 +91,10 @@ export function editableSplitPieces(task: Task, calendar: WorkCalendar, segmentC
   return pieces;
 }
 
+function samePieces(a: readonly SplitPiece[], b: readonly SplitPiece[]): boolean {
+  return a.length === b.length && a.every((piece, k) => piece.kind === b[k].kind && piece.minutes === b[k].minutes);
+}
+
 export interface DragState {
   taskId: string;
   edge: 'left' | 'right' | 'body';
@@ -289,6 +293,17 @@ export function useBarDrag({
       updateTask(id, updates, opts);
     };
 
+    const revertGesture = () => {
+      if (gestureMarkRef.current) revertHistorySince(gestureMarkRef.current);
+      gestureMarkRef.current = null;
+    };
+    const barIsBackAtOrigin = () => {
+      revertGesture();
+      for (const rule of [startRuleRef.current, ...companionsRef.current.map(member => member.rule)]) {
+        if (rule) rule.snet = undefined;
+      }
+    };
+
     const draggedTask = getTask(dragState.taskId);
     if (!draggedTask) return;
     const hasInstants = dragState.originalStart.includes('T') && dragState.originalFinish.includes('T');
@@ -311,11 +326,11 @@ export function useBarDrag({
       return hadSnet ? { constraint: rule.original.constraint } : {};
     };
     const constraintForStart = (start: string): Partial<Task> => constraintFor(startRuleRef.current, start);
-    const startBlocked = (moved: boolean): boolean => {
+    const startBlocked = (): boolean => {
       const blocking = [startRuleRef.current, ...companionsRef.current.map(member => member.rule)]
         .filter((rule): rule is StartRuleGesture => !!rule?.blocking);
       if (blocking.length === 0) return false;
-      if (moved) for (const rule of blocking) rule.blockedTried = true;
+      for (const rule of blocking) rule.blockedTried = true;
       return true;
     };
 
@@ -341,7 +356,8 @@ export function useBarDrag({
           snapMinutes: quantumMin,
         });
       if (at.getTime() === original.getTime()) return null;
-      return formatInstant(milestoneDragLanding(engine, at, member.loose, quantumMin === 1440 ? 60 : quantumMin), 'hour');
+      const landing = milestoneDragLanding(engine, at, member.loose, quantumMin === 1440 ? 60 : quantumMin);
+      return landing.getTime() === original.getTime() ? null : formatInstant(landing, 'hour');
     };
     const applyMilestoneTarget = (member: MilestoneMember, next: string | null) => {
       const baseTime = getTask(member.taskId)?.time;
@@ -374,9 +390,17 @@ export function useBarDrag({
         ...companionsRef.current,
       ];
       const targets = members.map(member => milestoneTarget(member, pixelDelta));
-      if (startBlocked(targets.some((next, k) => next !== null && next !== members[k].originalStart))) return;
+      if (targets.every(next => next === null)) {
+        barIsBackAtOrigin();
+        return;
+      }
+      if (startBlocked()) return;
       members.forEach((member, k) => applyMilestoneTarget(member, targets[k]));
     };
+
+    const draggedEdgeMoved = (result: { start: Date; finish: Date }): boolean => dragState.edge === 'right'
+      ? result.finish.getTime() !== parseInstant(dragState.originalFinish).getTime()
+      : result.start.getTime() !== parseInstant(dragState.originalStart).getTime();
 
     const handleHourDrag = (event: MouseEvent) => {
       const canvas = canvasRef.current;
@@ -405,12 +429,16 @@ export function useBarDrag({
         pointerCurrent,
         snapMinutes: quantumMin,
       });
+      if (!draggedEdgeMoved(result)) {
+        barIsBackAtOrigin();
+        return;
+      }
+      if (dragState.edge !== 'right' && startBlocked()) return;
       const nextStart = formatInstant(result.start, 'hour');
       const nextFinish = formatInstant(result.finish, 'hour');
       const duration = daysAsHours
         ? { scheduleDuration: Math.round((result.durationMinutes / dayMinutes) * 1e6) / 1e6 }
         : { durationMinutes: result.durationMinutes };
-      if (dragState.edge !== 'right' && startBlocked(nextStart !== dragState.originalStart)) return;
       if (baseTime.scheduleStart === nextStart && baseTime.scheduleFinish === nextFinish
         && (daysAsHours ? baseTime.scheduleDuration === duration.scheduleDuration : baseTime.durationMinutes === result.durationMinutes)) return;
       writeTask(dragState.taskId, {
@@ -452,9 +480,13 @@ export function useBarDrag({
         pointerCurrent,
         snapMinutes: quantumMin,
       });
+      if (!draggedEdgeMoved(result)) {
+        barIsBackAtOrigin();
+        return;
+      }
+      if (dragState.edge !== 'right' && startBlocked()) return;
       const nextStart = formatInstant(result.start, 'hour');
       const nextFinish = formatInstant(result.finish, 'hour');
-      if (dragState.edge !== 'right' && startBlocked(nextStart !== dragState.originalStart)) return;
       if (baseTime.scheduleStart === nextStart && baseTime.scheduleFinish === nextFinish
         && baseTime.scheduleDuration === result.days) return;
       writeTask(dragState.taskId, {
@@ -491,8 +523,12 @@ export function useBarDrag({
         ? setGapLength(split.pieces0, split.index, gapMinutes, split.unitMinutes)
         : setWorkLength(split.pieces0, split.index, rawMinutes, split.unitMinutes, split.minimumMinutes);
       if (!result.ok) return;
-      openGestureSession();
-      setTaskSplits(dragState.taskId, result.pieces, { coalesceKey: undoKey });
+      if (samePieces(result.pieces, split.pieces0)) {
+        barIsBackAtOrigin();
+      } else {
+        openGestureSession();
+        setTaskSplits(dragState.taskId, result.pieces, { coalesceKey: undoKey });
+      }
       const edited = split.kind === 'gap'
         ? (result.pieces.length === split.pieces0.length ? result.pieces.filter(p => p.kind === 'gap')[split.index]?.minutes ?? 0 : 0)
         : result.pieces.filter(p => p.kind === 'work')[split.index]?.minutes ?? 0;
@@ -554,7 +590,11 @@ export function useBarDrag({
       const currentTime = getTask(dragState.taskId)?.time;
       if (!currentTime) return;
 
-      if (dragState.edge !== 'right' && startBlocked(daysDelta !== 0)) return;
+      if (daysDelta === 0) {
+        barIsBackAtOrigin();
+        return;
+      }
+      if (dragState.edge !== 'right' && startBlocked()) return;
 
       if (dragState.edge === 'body') {
         const newStart = shiftByDisplayedColumns(axisCalEngine, origStart, daysDelta, compressed);
@@ -632,8 +672,7 @@ export function useBarDrag({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
-      if (gestureMarkRef.current) revertHistorySince(gestureMarkRef.current);
-      gestureMarkRef.current = null;
+      revertGesture();
       undoKeyRef.current = null;
       startRuleRef.current = null;
       companionsRef.current = [];

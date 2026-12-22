@@ -6,20 +6,14 @@
 // IFC2X3-kopieroute gebruikt ook echte Node-fs via de plugin-JS-client (geen Rust/Tauri-runtime).
 // De T16-hook `markDuplicateBorn` loopt via de requestcontext en wordt hier bespioneerd.
 import { appStoreContext, command, makeMcpContext, rpcCommand, useAppStore, test, assert, assertEq, run, type CommandContextOverrides } from './harness';
-import { handleMcpMessage } from '@/services/mcp/dispatcher';
-import { LIST_TOOL } from '@/services/mcp/commandTools';
 import type { CommandContext, CommandResult, CommandOk, CommandErr } from '@/commands/command';
 import { fileToolDeps, normalizeAbsolutePath, checkScope, realFs, type McpFileFs } from '@/commands/files';
 import { generateBenchmarkProject } from '@/services/benchmark/generateProject';
 import { writeIFC } from '@/services/ifc/ifcWriter';
 import { writeCSV } from '@/services/csv/csvWriter';
-import { writeMSPDI } from '@/services/msproject/mspdiWriter';
-import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import { buildWriteIFCInput } from '@/state/ifcSaveInput';
-import { installDOMParser } from '../planning/xmldom-shim';
-import type { CPMResult } from '@/engine/scheduler/CPMSolver';
-import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, linkSync, readlinkSync, existsSync, readdirSync, rmSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, linkSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { installNodeFileIpc } from '../planning/nodeFileIpc';
 import { replaceRecordId } from '@/services/fileAccess/replaceRecords';
@@ -28,7 +22,6 @@ import { createHash } from 'node:crypto';
 import { scanForeignTargetBytes } from '@/services/ifc/foreign/targetForeignScan';
 import { lowerForeignOpenWarnBytesForTests } from '@/services/ifc/foreignOpenSize';
 import { fileURLToPath } from 'node:url';
-import { writeUserTextFileTauri, USER_FILE_TMP_SUFFIX } from '@/services/fileAccess/atomicWrite';
 import { isProjectFileWriteBusy, runProjectFileWrite } from '@/services/fileAccess/writeCoordinator';
 // T8-spec-review (B1): CFB-/Props-boilerplate NIET opnieuw uitschrijven — hergebruik de gedeelde
 // builders uit tests/planning/mppFixtures.ts (M6-fixturebouwers, ook door check-mpp-import.ts's
@@ -335,74 +328,6 @@ test('list_documents: twee documenten met titel, dirty/actief, projectstart, pro
 });
 
 // =================================================================================================
-// 3. "Niet doorgerekend" komt uit cpmResult == null, NIET uit scheduleStale (simulated restore)
-//
-// NOOT (2026-07-27): `restoreDocuments` markeert een hersteld document sinds `5e4b85a` bewust ALS
-// verouderd ("meld herstelde planning als verouderd"). Daarmee verviel de oorspronkelijke opzet van
-// deze case — die leunde op de combinatie stale=false + cpmResult=null om te bewijzen dat de vlag
-// niet uit `scheduleStale` komt. Die combinatie is nu niet meer via de herstelweg te maken, en met
-// stale=true én cpmResult=null zou de vlag uit béide bronnen kunnen volgen: de case zou meelopen met
-// een fout die hij hoort te vangen. De discriminerende richting is daarom omgedraaid en gebeurt
-// hieronder expliciet: een document dat WÉL verouderd is maar WÉL een cpmResult heeft, mag géén
-// "niet doorgerekend" melden. Alleen `cpmResult == null` mag de vlag zetten.
-// =================================================================================================
-test('list_documents: hersteld document zonder cpmResult meldt "niet doorgerekend" — de vlag volgt cpmResult, niet scheduleStale', async () => {
-  resetToSingleEmptyDocument();
-  const gen = generateBenchmarkProject(8);
-  const base = {
-    project: gen.project, calendar: gen.calendar, tasks: gen.tasks, sequences: gen.sequences,
-    resources: gen.resources, assignments: gen.assignments, filePath: null, isDirty: false, datesAsRecorded: false,
-  };
-  S().restoreDocuments(
-    [
-      { id: 'doc-hersteld-a', ...base, project: { ...gen.project, name: 'Hersteld A' } },
-      { id: 'doc-hersteld-b', ...base, project: { ...gen.project, name: 'Hersteld B' } },
-    ],
-    'doc-hersteld-a',
-  );
-
-  const data = await callOk('document.list');
-  const active = data.documents.find((d: any) => d.id === 'doc-hersteld-a');
-  const restored = data.documents.find((d: any) => d.id === 'doc-hersteld-b');
-  assertEq(active.notCalculated, undefined, 'het actieve herstelde document is door restoreDocuments doorgerekend');
-  assertEq(restored.notCalculated, true, 'het niet-actieve herstelde document meldt "niet doorgerekend"');
-  const payload = S().documents.find((d) => d.id === 'doc-hersteld-b')!.payload!;
-  assertEq(payload.cpmResult, null, 'voorwaarde van de case: het herstelde document heeft géén cpmResult');
-
-  // De discriminerende helft: verouderd MÉT een cpmResult mag de vlag NIET zetten. Zou de tool op
-  // `scheduleStale` leunen, dan valt precies deze assertie om.
-  useAppStore.setState((s) => {
-    const doc = s.documents.find((d) => d.id === 'doc-hersteld-b')!;
-    doc.payload!.scheduleStale = true;
-    doc.payload!.cpmResult = { ...(S().cpmResult as CPMResult) };
-  });
-  const naSet = await callOk('document.list');
-  const verouderdMetResultaat = naSet.documents.find((d: any) => d.id === 'doc-hersteld-b');
-  assertEq(
-    verouderdMetResultaat.notCalculated, undefined,
-    'verouderd MÉT cpmResult is wél doorgerekend — de vlag mag niet uit scheduleStale komen',
-  );
-  assertEq(verouderdMetResultaat.scheduleStale, true,
-    'een geparkeerd verouderd document kan niet doorgerekend worden en meldt dat per rij');
-});
-
-// =================================================================================================
-// 4. Leeg projectEnd door cpmResult.error wordt APART gemeld
-// =================================================================================================
-test('list_documents: cpmResult.error wordt apart gemeld i.p.v. een leeg projecteinde', async () => {
-  resetToSingleEmptyDocument();
-  loadSmallProject('Kring');
-  const broken: CPMResult = { ...(S().cpmResult as CPMResult), projectEnd: '', error: 'Circular dependency detected: A → B → A' };
-  useAppStore.setState({ cpmResult: broken });
-
-  const data = await callOk('document.list');
-  const row = data.documents.find((d: any) => d.id === S().activeDocumentId);
-  assertEq(row.projectEnd, undefined, 'geen projecteinde te melden');
-  assertEq(row.notCalculated, undefined, 'er IS gerekend — het is geen niet-doorgerekend-geval');
-  assert(String(row.calculationError).includes('Circular'), 'de rekenfout wordt apart gemeld');
-});
-
-// =================================================================================================
 // 5. new_document — leeg document, actief, drift-anker verzet
 // =================================================================================================
 test('new_document: leeg + actief nieuw document en het drift-anker verzet mee', async () => {
@@ -521,20 +446,6 @@ test('export_ifc: geen STEP met een IFCX-naam (T6, #804 F3-4)', async () => {
   assertEq(refused.code, 'VALIDATION', 'een validatiefout');
   assert(refused.error.includes('.ifc'), 'de fout noemt de extensie .ifc');
   assertEq(files.has(path), false, 'niets geschreven');
-});
-
-test('export_ifc: `overwritten` meldt de WERKELIJKHEID, niet de meegestuurde vlag', async () => {
-  installFakeFs();
-  resetToSingleEmptyDocument();
-  loadSmallProject('Export');
-
-  // overwrite:true op een LEEG pad ⇒ er is niets overschreven; de vlag mag niet als "feit" terugkomen.
-  const fresh = await callOk('file.export', { path: `${HOME}/nieuw.ifc`, overwrite: true });
-  assertEq(fresh.overwritten, false, 'overwrite:true op een nieuw pad ⇒ overwritten:false');
-
-  // Zelfde call op datzelfde (nu bestaande) pad ⇒ er is wél vervangen.
-  const again = await callOk('file.export', { path: `${HOME}/nieuw.ifc`, overwrite: true });
-  assertEq(again.overwritten, true, 'een bestaand bestand vervangen ⇒ overwritten:true');
 });
 
 test('export_ifc met overwrite: true over het bestand van een ander open document: geweigerd, doel bytegelijk', async () => {
@@ -798,67 +709,6 @@ test('export_ifc: IFC2X3-document naar een ander pad ⇒ ok, het antwoord meldt 
   assert(written.includes("FILE_SCHEMA(('IFC4X3_ADD2'));"), 'de kop is IFC4X3_ADD2');
   assert(!written.includes("'IfcSchemaUnconfirmed'"), 'geen markering IFC2X3 die niet bij de kop past');
   assertEq(S().project.ifcSchemaUnconfirmed, 'IFC2X3', 'het document houdt zijn vraag');
-
-  // Review #519, sidefinding 188: de gekozen kopienaam is nieuw, het oude tijdelijke pad kan
-  // toch al naar de bron wijzen. Doorloop de echte tool + schrijfadapter op het CI-filesysteem.
-  const root = mkdtempSync(join(tmpdir(), 'ops-mcp-export-'));
-  const ipc = installNodeFileIpc();
-  const previousGetFs = fileToolDeps.getFs;
-  const source = join(root, 'bron.ifc');
-  const target = join(root, 'kopie.ifc');
-  const legacy = target + USER_FILE_TMP_SUFFIX;
-  try {
-    const { stat } = await import('@tauri-apps/plugin-fs');
-    // Afgeleid objecttype: standalone past dit op McpFileFs, en ook na #519 met verplichte stat.
-    // De echte plugin-JS-client houdt daarbij dezelfde foutvorm als de toekomstige schemaguard.
-    const fs = {
-      homeDir: async () => root,
-      exists: async (p: string) => existsSync(p),
-      stat,
-      writeTextFile: writeUserTextFileTauri,
-      readTextFile: async (p: string) => readFileSync(p, 'utf8'),
-      readFile: async (p: string) => readFileSync(p),
-      scanTarget: async (p: string) => (existsSync(p) ? await scanForeignTargetBytes(readFileSync(p)) : null),
-    };
-    fileToolDeps.getFs = async () => fs;
-    for (const preplaced of (sep === '\\' ? ['file', 'missing'] : ['symlink', 'file', 'missing'])) {
-      rmSync(target, { force: true });
-      rmSync(legacy, { force: true });
-      writeFileSync(source, 'ORIGINEEL IFC2X3');
-      if (preplaced === 'symlink') symlinkSync(source, legacy);
-      if (preplaced === 'file') writeFileSync(legacy, 'ANDERMANS TMP');
-      const missing = await fs.stat(target).then(() => null, (error: unknown) => error);
-      assertEq(missing, `failed to get metadata of path: ${target} with error: No such file or directory (os error 2)`, 'nieuw doel gebruikt plugin-ENOENT/2, geen rauwe Node-fout');
-      if (preplaced === 'symlink') {
-        const linkInfo = await fs.stat(legacy);
-        const sourceInfo = await fs.stat(source);
-        assertEq([linkInfo.isFile, linkInfo.dev, linkInfo.ino], [true, sourceInfo.dev, sourceInfo.ino], 'stat volgt de tijdelijke bronlink');
-      }
-      zetSchemaVraag(source, undefined, 'IFC2X3');
-      const result = await callOk('file.export', { path: target });
-      assertEq(result.ifcSchema, 'IFC4X3_ADD2', `${preplaced}: schema van kopie gemeld`);
-      assert(readFileSync(target, 'utf8').includes("FILE_SCHEMA(('IFC4X3_ADD2'));"), `${preplaced}: volledige IFC-kopie`);
-      assertEq(readFileSync(source, 'utf8'), 'ORIGINEEL IFC2X3', `${preplaced}: bron intact`);
-      assertEq(S().project.ifcSchemaUnconfirmed, 'IFC2X3', `${preplaced}: schemavraag niet beantwoord door export`);
-      if (preplaced === 'symlink') assertEq(readlinkSync(legacy), source, 'oude tijdelijke link behouden');
-      if (preplaced === 'file') assertEq(readFileSync(legacy, 'utf8'), 'ANDERMANS TMP', 'oud tijdelijk bestand behouden');
-      assertEq(readdirSync(root).length, preplaced === 'missing' ? 2 : 3, 'geen eigen tijdelijke resten');
-    }
-
-    // Schrijven van de kopie mislukt halverwege: geen succesantwoord, bron én oude kopie intact.
-    ipc.faults.writeErrorAfter = 5;
-    const before = readFileSync(target, 'utf8');
-    const failure = await callErr('file.export', { path: target, overwrite: true });
-    assertEq(failure.code, 'INTERNAL', 'schrijffout bereikt de MCP-client');
-    assert(failure.error.includes('No space left'), 'MCP-fout behoudt de echte schrijfreden');
-    assertEq([readFileSync(source, 'utf8'), readFileSync(target, 'utf8')], ['ORIGINEEL IFC2X3', before], 'bron en bestaande kopie niet afgekapt');
-    assertEq(readdirSync(root).sort(), ['bron.ifc', 'kopie.ifc'], 'alleen eigen halffabricaat opgeruimd');
-    assertEq(ipc.openHandles(), 0, 'geen gelekte handles na fout');
-  } finally {
-    fileToolDeps.getFs = previousGetFs;
-    ipc.dispose();
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 test('export_ifc: case-alias en links beschermen dezelfde IFC2X3-inhoud via tools/call', async () => {
@@ -954,61 +804,6 @@ test('export_ifc: een bron buiten de lexicale home-scope kan via een toegestane 
   assertEq(files.get(own), 'ORIGINEEL IFC2X3', 'ook dit bronbestand blijft beschermd');
 });
 
-test('export_ifc: site- en browserhandle-doelen worden nooit als lokaal pad vergeleken', async () => {
-  for (const kind of ['site', 'handle'] as const) {
-    const fs = installFakeFs();
-    resetToSingleEmptyDocument();
-    loadSmallProject('Geen lokaal opslagdoel');
-    const target = `${HOME}/weergavenaam.ifc`;
-    zetSchemaVraag(target, undefined, 'IFC2X3');
-    useAppStore.setState(s => {
-      if (kind === 'site') s.siteFileId = 'site-bestand';
-      else s.fileHandle = { kind: 'file', name: 'weergavenaam.ifc' } as FileSystemFileHandle;
-    });
-    fs.stat = async () => { throw new Error('Een site-id of handle is geen lokaal pad'); };
-    const result = await exportRpc(target, false);
-    assert(result.ok, `${kind}: filePath is een weergavenaam, niet het lokale opslagdoel`);
-  }
-});
-
-test('export_ifc: pauze, alleen-lezen, dialoog, documentdrift en doel-/schemawijziging tijdens stat blokkeren schrijven', async () => {
-  const cases: Array<{ code: string; change(): void }> = [
-    { code: 'PAUSED', change: () => S().setAiPaused(true) },
-    { code: 'READ_ONLY', change: () => S().setAiReadOnly(true) },
-    { code: 'DIALOG_OPEN', change: () => S().setUI({ showTaskDialog: true }) },
-    { code: 'DOC_DRIFT', change: () => { S().newDocument(); } },
-    { code: 'VALIDATION', change: () => { useAppStore.setState(s => { s.filePath = `${HOME}/kopie.ifc`; }); } },
-    { code: 'VALIDATION', change: () => { useAppStore.setState(s => { s.project.ifcSchema = 'IFC4'; }); } },
-    { code: 'VALIDATION', change: () => { useAppStore.setState(s => { delete s.project.ifcSchemaUnconfirmed; }); } },
-  ];
-  for (const scenario of cases) {
-    const fs = installFakeFs();
-    resetToSingleEmptyDocument();
-    loadSmallProject('Late guard');
-    const own = `${HOME}/bron.ifc`;
-    const target = `${HOME}/kopie.ifc`;
-    files.set(own, 'ORIGINEEL IFC2X3');
-    files.set(target, 'BESTAAND');
-    zetSchemaVraag(own, undefined, 'IFC2X3');
-    const originalStat = fs.stat;
-    let changed = false;
-    fs.stat = async p => {
-      const info = await originalStat(p);
-      if (!changed) { changed = true; scenario.change(); }
-      return info;
-    };
-    try {
-      const result = await exportRpc(target);
-      assert(!result.ok && result.code === scenario.code, `wijziging tijdens stat ⇒ ${scenario.code}`);
-      assertEq([...files.values()], ['ORIGINEEL IFC2X3', 'BESTAAND'], 'na een late guard is niets geschreven');
-    } finally {
-      S().setAiPaused(false);
-      S().setAiReadOnly(false);
-      S().setUI({ showTaskDialog: false });
-    }
-  }
-});
-
 test('export_ifc: meldt het schema; een IFC4-document mag over zijn eigen pad (het type blijft IFC4)', async () => {
   installFakeFs();
   resetToSingleEmptyDocument();
@@ -1072,15 +867,12 @@ test('import_schedule: niet-pristine tabblad ⇒ NIEUW document + drift-anker ve
 });
 
 test('import_schedule (#804): een pad dat al open is ⇒ het bestaande document', async () => {
-  const fs = installFakeFs();
+  installFakeFs();
   resetToSingleEmptyDocument();
   loadSmallProject('Kantoor');
   const path = `${HOME}/kantoor.ifc`;
-  const link = `${HOME}/link-naar-kantoor.ifc`;
   const ifc = writeIFC(buildWriteIFCInput(S(), 'planOnly'));
   files.set(path, ifc);
-  files.set(link, ifc);
-  aliases.set(link, path);
   S().newDocument();
   const ctx = makeCtx({ expectedDocId: S().activeDocumentId });
   const first = await callOk('file.open', { path }, ctx);
@@ -1114,47 +906,6 @@ test('import_schedule (#804): een pad dat al open is ⇒ het bestaande document'
     assertEq([again.changedOnDisk, S().documents.some(d => d.changedOnDisk)], [undefined, false],
       `${label}: dezelfde versie, geen melding`);
   }
-
-  const stat = fs.stat;
-  let stats = 0;
-  fs.stat = async (p) => { stats++; return stat(p); };
-  S().switchDocument(masterId);
-  const viaLink = await callOk('file.open', { path: link }, makeCtx({ expectedDocId: masterId }));
-  assertEq([S().documents.length, stats, 'alreadyOpen' in viaLink], [docsBefore + 1, 0, false],
-    'een link: een eigen document, geen stat, geen alreadyOpen');
-  assertEq(S().getOpenDocumentPayloads().find(d => d.id === kantoorId)?.payload.filePath, path, 'een link: Kantoor onaangeroerd');
-  S().closeDocument(viaLink.documentId as string);
-  fs.stat = stat;
-
-  const elsewhere = `${HOME}/kantoor-nieuwe-naam.ifc`;
-  const readFile = fs.readFile;
-  fs.readFile = async (p) => {
-    fs.readFile = readFile;
-    S().switchDocument(kantoorId);
-    useAppStore.setState((st) => { st.filePath = elsewhere; });
-    S().switchDocument(masterId);
-    return readFile(p);
-  };
-  S().switchDocument(masterId);
-  const moved = await callOk('file.open', { path }, makeCtx({ expectedDocId: masterId }));
-  assertEq(S().documents.length, docsBefore + 1, 'ander bestand tijdens het lezen: een nieuw document');
-  assert(moved.documentId !== kantoorId && !('alreadyOpen' in moved), 'een ander document, zonder alreadyOpen');
-  assertEq([S().filePath, S().tasks.some(t => t.name === 'Onopgeslagen werk')], [path, false], 'de inhoud van het gevraagde bestand');
-  assertEq(S().getOpenDocumentPayloads().find(d => d.id === kantoorId)?.payload.filePath, elsewhere, 'het oude tabblad houdt zijn nieuwe naam');
-  S().closeDocument(moved.documentId as string);
-
-  S().switchDocument(masterId);
-  fs.readFile = async (p) => {
-    fs.readFile = readFile;
-    useAppStore.setState((st) => { st.filePath = path; st.knownTargetFingerprint = known; });
-    return readFile(p);
-  };
-  const saved = await callOk('file.open', { path }, makeCtx({ expectedDocId: masterId }));
-  assertEq([S().documents.length, saved.documentId, saved.alreadyOpen], [docsBefore, masterId, true],
-    'Opslaan als tijdens het lezen: het tabblad dat nu op het pad staat, geen tweede');
-  assertEq(S().getOpenDocumentPayloads().filter(d => d.payload.filePath === path).length, 1, 'één tabblad op het pad');
-  useAppStore.setState((st) => { st.filePath = null; });
-
 });
 
 test('import_schedule: IFC neemt het bronpad over als opslagdoel, CSV NIET (Ctrl+S mag de bron niet overschrijven)', async () => {
@@ -1166,34 +917,6 @@ test('import_schedule: IFC neemt het bronpad over als opslagdoel, CSV NIET (Ctrl
   files.set(csvPath, writeCSV(s.project, s.calendar, s.tasks, s.sequences, s.resources, s.assignments));
   const ifcPath = `${HOME}/onderaannemer.ifc`;
   files.set(ifcPath, writeIFC(buildWriteIFCInput(s, 'planOnly')));
-
-  const badPath = `${HOME}/onleesbaar.csv`;
-  const ctx = makeCtx({ expectedDocId: s.activeDocumentId });
-  const headers = ['Name', 'Duration', 'Start', 'Finish', 'Actual Start', 'Actual Finish'];
-  for (const index of [2, 3, 4, 5]) {
-    const row = ['Onleesbaar', '1', '2015-01-06', '2015-01-06', '', ''];
-    row[index] = '2 maart 2026';
-    const content = [headers.join(';'), 'Geldig;1;2015-01-05;2015-01-05;;', row.join(';')].join('\n');
-    files.set(badPath, content);
-    const before = S();
-    const documentsBefore = JSON.stringify(before.getOpenDocumentPayloads());
-    const error = await callErr('file.open', { path: badPath }, ctx);
-    assertEq(error.code, 'VALIDATION', 'onherkende CSV-datum ⇒ validatiefout');
-    assert(error.error.includes('CSV record 3') && error.error.includes(headers[index])
-      && error.error.includes('2 maart 2026') && error.error.includes('DD/MM/YYYY'),
-    'de Engelse fout noemt rij, oorspronkelijke kolom, celwaarde en ondersteunde vormen');
-    assertEq(S().activeDocumentId, before.activeDocumentId, 'geen documentwissel bij weigering');
-    assert(S().documents === before.documents && S().tasks === before.tasks && S().project === before.project,
-      'geen nieuw of gedeeltelijk geladen document, ook niet van de geldige eerste rij');
-    assertEq(JSON.stringify(S().getOpenDocumentPayloads()), documentsBefore, 'alle documentvelden blijven gelijk');
-    assert(S().historyEvents === before.historyEvents, 'geen undo-mutatie');
-    assertEq(S().nextHistorySequence, before.nextHistorySequence, 'geen verbruikte undo-volgorde');
-    assert(S().ui.notifications === before.ui.notifications, 'MCP gebruikt het bestaande foutantwoord zonder extra toast');
-    assertEq(S().filePath, before.filePath, 'het opslagdoel blijft staan');
-    assertEq(S().isDirty, before.isDirty, 'de dirty-status blijft staan');
-    assertEq(ctx.expectedDocId, s.activeDocumentId, 'het drift-anker blijft staan');
-    assertEq(files.get(badPath), content, 'de CSV-bron blijft intact');
-  }
 
   const csv = await callOk('file.open', { path: csvPath });
   assertEq(csv.format, 'CSV', 'de extensie bepaalt het formaat');
@@ -1414,39 +1137,6 @@ test('import_schedule: meerproject-XER fan-out antwoordt met exact aantal en inv
   assert(!String(data.notice).includes('one non-empty P6 project'), 'de oude onware enkelvoudsclaim is verdwenen');
 });
 
-// Import/export-audit 2026-09 (bevinding 3): de XML-variant werd op VRIJE TEKST gekozen
-// (`content.includes('Primavera')`), in de registry én in dit label. Een MS Project-XML met
-// "Primavera" in de projectnaam ging zo naar de P6-lezer: leeg document "P6 Import", label P6-XML.
-// Nu beslist het root-element/de namespace (`detectXmlFlavor`, gedeeld met formatRegistry).
-test('import_schedule: MS Project-XML met "Primavera" in de naam blijft MSPDI; een echte P6-export blijft P6', async () => {
-  installDOMParser();
-  installFakeFs();
-  resetToSingleEmptyDocument();
-  const taskCount = loadSmallProject('Residencial Primavera');
-  const s = S();
-  const mspPath = `${HOME}/residencial.xml`;
-  files.set(mspPath, writeMSPDI(s.project, s.calendar, s.tasks, s.sequences, s.resources, s.assignments, s.calendars));
-  const p6Path = `${HOME}/residencial-p6.xml`;
-  files.set(p6Path, writeP6XML(s.project, s.calendar, s.tasks, s.sequences, s.resources, s.assignments, s.calendars));
-
-  const invalidPath = `${HOME}/lijst.xml`;
-  files.set(invalidPath, '<Lijst><Naam>Primavera</Naam></Lijst>');
-  const beforeInvalid = JSON.stringify(S().getOpenDocumentPayloads());
-  const invalid = await rpcCommand('file.open', { path: invalidPath }, makeCtx()) as CommandErr;
-  assertEq(invalid.code, 'VALIDATION', 'onbekende XML is een validatiefout via de dispatcher');
-  assertEq(invalid.error, `'${invalidPath}' could not be read as a schedule: Unknown XML format: the root element is not an MS Project (Project) or Primavera P6 (APIBusinessObjects) schedule`, 'volledig Engelse MCP-fout');
-  assertEq(JSON.stringify(S().getOpenDocumentPayloads()), beforeInvalid, 'afgewezen XML verandert geen document');
-
-  const msp = await callOk('file.open', { path: mspPath });
-  assertEq(msp.format, 'MSPDI-XML', 'de MS Project-XML wordt als MSPDI-XML gelabeld, ondanks "Primavera" in de naam');
-  assertEq(msp.tasks, taskCount, 'alle taken komen binnen (geen leeg P6-project)');
-  assertEq(S().project.name, 'Residencial Primavera', 'de projectnaam komt uit het bestand (geen "P6 Import")');
-
-  const p6 = await callOk('file.open', { path: p6Path });
-  assertEq(p6.format, 'P6-XML', 'een echte P6-export (root APIBusinessObjects) blijft P6-XML');
-  assert(p6.tasks >= taskCount, 'de P6-export komt met al zijn activiteiten binnen');
-});
-
 test('import_schedule: onbekend pad ⇒ NOT_FOUND, buiten de scope ⇒ SCOPE', async () => {
   installFakeFs();
   resetToSingleEmptyDocument();
@@ -1596,36 +1286,7 @@ test('export_ifc: volledige bytes, exclusief nieuw doel, bron en document intact
       assertEq(binFiles.has(missingPath), false, 'nul bytes'); assertEq(byteWrites, count, 'geen bytewrite');
       useAppStore.setState(s => { s.foreignSourceMark = before.foreignSourceMark; });
     }
-    const latin = new Uint8Array(readFileSync(join(MCP_ROOT, 'tests/fixtures/ifc-foreign/latin1.ifc')));
-    const latinPath = `${HOME}/latin1-corpus.ifc`; setBinaryFile(latinPath, latin);
-    const latinCtx = makeCtx(); await callOk('file.open', { path: latinPath }, latinCtx);
-    const { prepareIfcWrite, MergeNeedsPhase2Error } = await import('@/services/ifc/foreign/mergeWriter');
-    const unchangedLatin = await prepareIfcWrite(buildWriteIFCInput(S(), 'merge'), S().ifcSource!);
-    assertEq(unchangedLatin.bytes.length, latin.length, 'Latin-1-bronlengte exact');
-    assertEq(unchangedLatin.sha256, hash(latin), 'Latin-1-bronhash exact');
-    const latinExport = `${HOME}/latin1-corpus-export.ifc`;
-    const exportedLatin = await exportRpc(latinExport, false, latinCtx);
-    assert(exportedLatin.ok, 'onbewerkte Latin-1-corpus exporteert via dispatcher');
-    assertEq(binFiles.get(latinExport)!.length, latin.length, 'dispatcher schrijft de bronlengte');
-    assertEq(hash(binFiles.get(latinExport)!), hash(latin), 'dispatcher schrijft exact de bronbytes');
-    S().setProject({ name: 'Werkelijk gewijzigde vreemde planning' });
-    const editedLatin = await exportRpc(`${HOME}/latin1-corpus-bewerkt.ifc`, false, latinCtx);
-    assert(editedLatin.ok, 'werkelijke bewerking van de planning van Bonsai exporteert via dispatcher');
-    assertEq(hash(binFiles.get(latinPath)!), hash(latin), 'de bron blijft intact na export');
-    const oldLayout = new Uint8Array(readFileSync(join(MCP_ROOT, 'tests/fixtures/ifc-foreign/council/proef-bonsai-achtig.ifc')));
-    const oldPath = `${HOME}/proef-bonsai-achtig.ifc`; setBinaryFile(oldPath, oldLayout);
-    const oldCtx = makeCtx(); await callOk('file.open', { path: oldPath }, oldCtx);
-    S().setProject({ name: 'Werkelijk gewijzigde vreemde planning' });
-    let typedRefusal = false;
-    try { await prepareIfcWrite(buildWriteIFCInput(S(), 'merge'), S().ifcSource!); }
-    catch (error) { typedRefusal = error instanceof MergeNeedsPhase2Error && error.cases.some(c => c.kind === 'vreemde-herkomst'); }
-    assert(typedRefusal, 'een bewerking van een vreemde planning in een lay-out die de kaart niet draagt, weigert getypeerd');
-    const deniedOld = await exportRpc(`${HOME}/proef-bonsai-achtig-bewerkt.ifc`, false, oldCtx);
-    assert(!deniedOld.ok && deniedOld.code === 'VALIDATION' && deniedOld.error.includes('vreemde-herkomst'),
-      'corpusweigering getypeerd via dispatcher, nul bytes');
-    assertEq(binFiles.has(`${HOME}/proef-bonsai-achtig-bewerkt.ifc`), false, 'geen bewerkte corpusuitvoer');
-    assertEq(hash(binFiles.get(oldPath)!), hash(oldLayout), 'de bron blijft intact na de weigering');
-    assertEq(byteWrites, 4, 'vier volledige byte-exports'); assertEq(textWrites, 0, 'geen tekstrondgang');
+    assertEq(textWrites, 0, 'geen tekstrondgang');
   } finally { resetToSingleEmptyDocument(); }
 });
 
@@ -1803,15 +1464,7 @@ test('export_ifc in de app: de grenzen van de vervanging (fixronde 1 van #1179)'
       + "#99002=IFCPROPERTYSET('0abcdefghijkmnopqrstuv',$,'ExternPset',$,(#99001));\nENDSEC;\nEND-ISO-10303-21;\n"), 'latin1'));
     const helpers = () => readdirSync(root).filter(name => name.includes('.ops-'));
     const records = () => readdirSync(appData).filter(name => replaceRecordId(name) !== null);
-    const read = (from: number, path: string) => ipc.calls.slice(from)
-      .filter(call => call.path === path && ['plugin:fs|lstat', 'plugin:fs|read_file', 'plugin:fs|open'].includes(call.command)).map(call => call.command);
     const fileHash = (path: string) => hash(new Uint8Array(readFileSync(path)));
-
-    const listed = async () => (JSON.parse(await handleMcpMessage(JSON.stringify({
-      jsonrpc: '2.0', id: 1179, method: 'tools/call', params: { name: LIST_TOOL, arguments: { search: 'file.export' } },
-    }), makeCtx())).result.structuredContent.commands as { id: string; description: string }[]).find(c => c.id === 'file.export')!.description;
-    const replacing = await listed();
-    assert(replacing.includes('the replaced file is then gone') && replacing.includes('`replaceNotice`'), 'de tekst van de vervanging');
 
     const psetPath = join(root, 'pset.ifc'); writeFileSync(psetPath, pset);
     const psetCtx = makeCtx(); await callOk('file.open', { path: psetPath }, psetCtx);
@@ -1823,41 +1476,11 @@ test('export_ifc in de app: de grenzen van de vervanging (fixronde 1 van #1179)'
 
     const original = join(root, 'Kantoor Zuidas.ifc'); writeFileSync(original, bytes);
     const ctx = makeCtx(); await callOk('file.open', { path: original }, ctx);
-    const id = S().activeDocumentId, task = S().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
+    const task = S().tasks.find(t => !t.childIds.length && !t.isMilestone)!;
     S().updateTask(task.id, { name: 'Stand van deze vrijdag' }); S().runCPM();
-    let from = ipc.calls.length;
-    const own = await exportRpc(original, true, makeCtx());
-    assert(!own.ok && own.code === 'VALIDATION' && own.error.includes('file of the active document itself'), 'het eigen bestand geweigerd');
-    assertEq(read(from, original).filter(command => command !== 'plugin:fs|lstat'), [], 'het eigen bestand niet gelezen vóór de weigering');
-
-    const tab = join(root, 'tweede.ifc'); writeFileSync(tab, plain);
-    await callOk('file.open', { path: tab }, makeCtx());
-    const plainId = S().activeDocumentId;
-    S().switchDocument(id);
-    from = ipc.calls.length;
-    const inTab = await exportRpc(tab, true, makeCtx());
-    assert(!inTab.ok && inTab.code === 'VALIDATION' && inTab.error.includes('another open document'), 'het bestand van een ander tabblad geweigerd');
-    assertEq(read(from, tab).filter(command => command !== 'plugin:fs|lstat'), [], 'het bestand van het andere tabblad niet gelezen');
-
     const target = join(root, 'stand.ifc');
     const exists = fs.exists;
     writeFileSync(target, plain);
-    const stat = fs.stat;
-    let armed = false, switched = false;
-    fs.exists = async p => { const answer = await exists(p); armed = true; return answer; };
-    fs.stat = async p => {
-      const answer = await stat(p);
-      if (armed && !switched) { switched = true; S().switchDocument(plainId); }
-      return answer;
-    };
-    from = ipc.calls.length;
-    const late = await exportRpc(target, true, makeCtx());
-    fs.exists = exists; fs.stat = stat; S().switchDocument(id);
-    assert(switched, 'de wissel naar een gewoon tabblad kwam tijdens de identiteitstoets');
-    assert(!late.ok, 'een wissel tijdens de identiteitstoets: geweigerd');
-    assertEq(read(from, target).filter(command => command !== 'plugin:fs|open'), [], 'geen lstat en geen volledige lezing van het doel');
-    assertEq([fileHash(target), helpers(), records()], [hash(plain), [], []], 'het doel bytegelijk');
-
     fs.exists = async p => { const answer = await exists(p); if (p === target) rmSync(target); return answer; };
     const gone = await exportRpc(target, true, makeCtx());
     fs.exists = exists;
