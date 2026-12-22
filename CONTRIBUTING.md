@@ -36,9 +36,9 @@ npm run verify
 ```
 
 That is one definition, in `package.json`. CI runs its steps, split over parallel jobs by `scripts/verify-parts.mjs`;
-the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the browser run are green.
-CI leaves out the browser suite on an ordinary pull request or push: that suite runs every Friday evening,
-with the label `browsertests` or on a manual start. Agents run targeted checks locally and let CI run the
+the site deploy waits for a green CI run on `main`, and the release gate checks that CI and the Friday run are green.
+CI runs every step, the browser suite included, on every pull request and push. The Friday evening run, also on a
+manual start, adds the full merge count. Agents run targeted checks locally and let CI run the
 gate on a draft PR. The steps, in this order:
 
 | component | what |
