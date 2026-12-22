@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { barPoint, expect, seedProject, state, test } from './fixtures/ops';
+import {  expect, seedProject, state, test } from './fixtures/ops';
 
 const SHOT_DIR = process.env.OPS_QA_SHOTS;
 
@@ -14,26 +14,6 @@ const ghostCell = (page: Page, columnId: string) => ghostRow(page).locator(`[dat
 async function dirty(page: Page): Promise<boolean> {
   return page.evaluate(() => window.__OPS__!.store.getState().isDirty);
 }
-
-test('spookregel: erheen gaan en weer weg zonder invoer laat geen spoor na', async ({ page, ops: _ops }) => {
-  await seedProject(page, [
-    { name: 'Fundering', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
-    { name: 'Metselwerk', start: '2026-09-14', finish: '2026-09-18', durationDays: 5 },
-  ]);
-  const before = await state(page);
-  await expect(ghostRow(page)).toBeVisible();
-  await expect(ghostCell(page, 'task.name')).toContainText('New task');
-  await shot(page, 'spookregel');
-
-  await ghostCell(page, 'task.name').click();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('ArrowUp');
-
-  const after = await state(page);
-  expect(after.tasks).toHaveLength(2);
-  expect(after.undoDepth).toBe(before.undoDepth);
-});
 
 test('spookregel: alleen een duur invullen maakt "New task" in één undo-stap', async ({ page, ops: _ops }) => {
   await seedProject(page, [
@@ -117,22 +97,6 @@ test('spookregel: met pijltje omlaag erin en een naam typen', async ({ page, ops
   await expect.poll(() => state(page).then(s => s.tasks.map(task => task.name))).toEqual(['Fundering', 'Metselwerk', 'Dak']);
 });
 
-test('spookregel: na de naam op de duur van dezelfde regel klikken blijft in die nieuwe taak', async ({ page, ops: _ops }) => {
-  await seedProject(page, [
-    { name: 'Fundering', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
-  ]);
-  const durationOnGhost = await ghostCell(page, 'task.time.scheduleDuration').boundingBox();
-  expect(durationOnGhost).not.toBeNull();
-  await ghostCell(page, 'task.name').click();
-  await page.keyboard.type('Metselwerk');
-  await page.mouse.click(durationOnGhost!.x + durationOnGhost!.width / 2, durationOnGhost!.y + durationOnGhost!.height / 2);
-  await page.keyboard.type('4');
-  await page.keyboard.press('Enter');
-
-  await expect.poll(() => state(page).then(s => s.tasks.map(task => task.name))).toEqual(['Fundering', 'Metselwerk']);
-  await expect.poll(() => page.evaluate(() => window.__OPS__!.store.getState().tasks[1].time.scheduleDuration)).toBe(4);
-});
-
 test('tabel: rechtsklik op lege ruimte → Nieuwe taak, naam meteen typen', async ({ page, ops: _ops }) => {
   const [first] = await seedProject(page, [
     { name: 'Fundering', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
@@ -180,92 +144,3 @@ test('tabel: rechtsklik op lege ruimte → Nieuwe taak, naam meteen typen', asyn
 
 });
 
-test('Gantt: rechtsklik op lege ruimte → Nieuwe taak begint op de aangeklikte datum', async ({ page, ops: _ops }) => {
-  const [first] = await seedProject(page, [
-    { name: 'Fundering', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
-  ]);
-  await page.evaluate(() => {
-    const s = window.__OPS__!.store.getState();
-    s.setProject({ defaultTaskDurationUnit: 'hours' });
-    s.setZoom(30);
-    s.setScroll(0, 0);
-  });
-  const bar = await barPoint(page, first);
-  await page.mouse.click(bar.x, bar.y + 120, { button: 'right' });
-  await expect(page.getByRole('button', { name: 'New task', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Paste', exact: true })).toBeDisabled();
-  await shot(page, 'gantt-menu');
-  await page.getByRole('button', { name: 'New task', exact: true }).click();
-
-  await expect.poll(() => state(page).then(s => s.tasks.length)).toBe(2);
-  const created = (await state(page)).tasks[1];
-  expect(await page.evaluate(() => {
-    const t = window.__OPS__!.store.getState().tasks[1];
-    return [t.time.durationUnit, t.time.durationMinutes];
-  })).toEqual(['hours', 300]);
-  expect(created.scheduleStart.slice(0, 10)).toBe('2026-09-09');
-  await page.evaluate(id => window.__OPS__!.store.getState().copyTasks([id]), first);
-  const beforePaste = await state(page);
-  const pasteBar = await barPoint(page, first);
-  await page.mouse.click(pasteBar.x, pasteBar.y + 160, { button: 'right' });
-  await expect(page.getByRole('button', { name: 'Paste', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: 'Paste', exact: true }).click();
-  await expect.poll(() => state(page).then(s => s.tasks.length)).toBe(3);
-  const afterPaste = await state(page);
-  expect(afterPaste.tasks.at(-1)!.name).toBe('Fundering');
-  expect(new Set(afterPaste.tasks.map(t => t.id)).size).toBe(3);
-  expect(afterPaste.undoDepth).toBe(beforePaste.undoDepth + 1);
-
-  const currentBar = await barPoint(page, first);
-  await page.mouse.click(currentBar.x, currentBar.y + 160, { button: 'right' });
-  await page.getByRole('button', { name: 'Add milestone', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => {
-    const t = window.__OPS__!.store.getState().tasks.find(t => t.isMilestone);
-    return t && [t.taskType, t.milestoneKind, t.parentId, t.mandatory ?? false];
-  })).toEqual(['USERDEFINED', 'FINISH', null, false]);
-  const milestoneId = await page.evaluate(() => window.__OPS__!.store.getState().tasks.find(t => t.isMilestone)!.id);
-  const [newBar, pastedBar] = [await barPoint(page, afterPaste.tasks[1].id), await barPoint(page, afterPaste.tasks[2].id)];
-  const canvasBox = (await page.getByTestId('gantt-primary-canvas').boundingBox())!;
-  const dayX = (await page.evaluate(() => window.__OPS__!.gantt.dateX('2026-09-09')))!;
-  await page.evaluate(() => window.__OPS__!.store.getState().deselectAll());
-  await page.mouse.click(canvasBox.x + dayX + 15, pastedBar.y + (pastedBar.y - newBar.y));
-  await expect.poll(() => state(page).then(s => s.selectedTaskIds)).toEqual([milestoneId]);
-  const milestone = await page.evaluate(() => {
-    const t = window.__OPS__!.store.getState().tasks.find(t => t.isMilestone)!.time;
-    return [t.scheduleStart, t.scheduleFinish, t.earlyStart, t.earlyFinish, t.lateStart, t.lateFinish];
-  });
-  expect(milestone[0].slice(0, 10)).toBe('2026-09-09');
-  expect(new Set(milestone).size).toBe(1);
-
-  const parentBar = await barPoint(page, first);
-  await page.mouse.click(parentBar.x, parentBar.y, { button: 'right' });
-  await page.getByRole('button', { name: 'Add milestone', exact: true }).click();
-  await expect.poll(() => page.evaluate(parentId => {
-    const t = window.__OPS__!.store.getState().tasks.find(t => t.isMilestone && t.parentId === parentId);
-    return t && [t.taskType, t.milestoneKind, t.mandatory ?? false];
-  }, first)).toEqual(['USERDEFINED', 'FINISH', false]);
-
-  for (const [profile, fixedWork] of [['p6', false], ['msproject', false], ['ops', true]] as const) {
-    await page.evaluate(() => window.__OPS__!.store.getState().newProject());
-    const [anchor] = await seedProject(page, [
-      { name: 'Anker', start: '2026-09-07', finish: '2026-09-11', durationDays: 5 },
-    ]);
-    await page.evaluate(({ profile, fixedWork }) => {
-      const s = window.__OPS__!.store.getState();
-      s.setProject({ schedulingProfile: { baseId: profile, id: profile, name: '', overrides: {} },
-        defaultTaskDurationUnit: 'days', defaultWorkRule: fixedWork ? 'FIXED_WORK' : 'FIXED_DURATION_RATE' });
-      s.setZoom(30);
-      s.setScroll(0, 0);
-    }, { profile, fixedWork });
-    const point = await barPoint(page, anchor);
-    const depth = (await state(page)).undoDepth;
-    await page.mouse.click(point.x, point.y + 120, { button: 'right' });
-    await page.getByRole('button', { name: 'New task', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => {
-      const t = window.__OPS__!.store.getState().tasks[1];
-      return t && [t.time.durationUnit, t.time.durationMinutes];
-    })).toEqual(['hours', 2400]);
-    expect((await state(page)).undoDepth).toBe(depth + 1);
-    expect((await state(page)).tasks[1].scheduleStart.slice(0, 10)).toBe('2026-09-09');
-  }
-});

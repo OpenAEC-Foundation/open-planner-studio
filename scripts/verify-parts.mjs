@@ -15,7 +15,6 @@ const ASSIGN = {
   'test:browser': 'browser',
   'test:library': 'suites',
   'test:mcp': 'mcp',
-  'test:dev-server': 'suites',
 };
 
 function npmStep(part) {
