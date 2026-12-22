@@ -353,8 +353,8 @@
       "projectDetails": "Projektleírás, szerző és cég",
       "truncatedNames_one": "{{count}} név vagy kód rövidült le a P6 által megengedett hosszra",
       "truncatedNames_other": "{{count}} név vagy kód rövidült le a P6 által megengedett hosszra",
-      "changedIds_one": "{{count}} üres vagy duplikált WBS-kód új tevékenységazonosítót kapott",
-      "changedIds_other": "{{count}} üres vagy duplikált WBS-kód új tevékenységazonosítót kapott",
+      "changedIds_one": "{{count}} üres vagy duplikált kódot egyedi kódra cseréltünk (tevékenységazonosító, WBS-kód vagy erőforrás-azonosító)",
+      "changedIds_other": "{{count}} üres vagy duplikált kódot egyedi kódra cseréltünk (tevékenységazonosító, WBS-kód vagy erőforrás-azonosító)",
       "nonLatinText_one": "{{count}} karakter nem fér bele a Windows-1252 kódlapba: a fájl UTF-8 kódolással lett mentve. Ellenőrizze a szöveget a P6-ba való importálás után.",
       "nonLatinText_other": "{{count}} karakter nem fér bele a Windows-1252 kódlapba: a fájl UTF-8 kódolással lett mentve. Ellenőrizze a szöveget a P6-ba való importálás után.",
       "sourceDetails": "Az eredeti XER-fájl olyan adatai, amelyeket az alkalmazás nem használ, például ismeretlen táblák és nyers görbék"

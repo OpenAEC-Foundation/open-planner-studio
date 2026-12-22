@@ -6,7 +6,7 @@ import type {
 import type { WorkCalendar } from '@/types/calendar';
 import { effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
 import { resourceDrivesDuration, type Resource } from '@/types/resource';
-import { reportSummaryAssignments, hasMsProjectImportLoss, type ImportLabels, type ImportResult } from '@/services/importTypes';
+import { hasMsProjectImportLoss, type ImportLabels, type ImportResult } from '@/services/importTypes';
 import { generateId } from '@/utils/id';
 import { formatDate, formatInstant, parseInstant, localTodayIso } from '@/utils/dateUtils';
 import { normalizeImportedProgress, deriveImportedWorkRules, reconstructResourceIds } from '@/services/importNormalize';
@@ -1055,7 +1055,6 @@ export function readMPP(bytes: Uint8Array, labels?: ImportLabels): ImportResult 
     taskUniqueIds: new Set(taskIdByUniqueId.keys()),
     resourceUniqueIds: new Set(resourceIdByUniqueId.keys()),
   });
-  reportSummaryAssignments(msProjectReport, tasks, assignments);
 
   return {
     project,

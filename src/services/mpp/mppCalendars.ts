@@ -2,7 +2,7 @@
 import type { WorkCalendar } from '@/types/calendar';
 import { createDefaultCalendar } from '@/engine/calendar/defaultCalendar';
 import { generateId } from '@/utils/id';
-import { canonicalizeBands, deriveHoursPerDay, promoteHourCalendars, registerCalendarBands, workDayFromBlocks, workDayFromSingleBlock } from '@/services/subdayIo';
+import { canonicalizeBands, deriveHoursPerDay, promoteHourCalendars, registerCalendarBands, scalarDayKeepsBlocks, workDayFromBlocks, workDayFromSingleBlock } from '@/services/subdayIo';
 import type { CfbFile } from './cfb';
 import type { Props } from './mppContainer';
 import { FixedData, FixedMeta, Var2Data, VarMeta12, getDate, getInt, getShort, getUnicodeString } from './mppPrimitives';
@@ -118,7 +118,7 @@ function buildCalendarFromDays(name: string, days: ReadonlyArray<DayResolution>,
   }
   if (hoursPerDayOverride !== null) cal.hoursPerDay = hoursPerDayOverride;
 
-  registerCalendarBands(cal, { canonical: bands, deviates });
+  registerCalendarBands(cal, { canonical: bands, deviates: deviates || !scalarDayKeepsBlocks(cal, bands) });
   return cal;
 }
 

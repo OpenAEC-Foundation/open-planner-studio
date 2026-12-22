@@ -442,10 +442,10 @@ async function main(): Promise<void> {
       <Assignment><UID>1</UID><TaskUID>1</TaskUID><ResourceUID>1</ResourceUID><Cost>1250.50</Cost></Assignment>
       <Assignment><UID>2</UID><TaskUID>2</TaskUID><ResourceUID>1</ResourceUID><Cost>100</Cost></Assignment>
     </Assignments>`);
-  const phaseResult = activeImportResult(await open('fasekosten.xml', phaseCost));
-  eq('kosten op een samenvattingstaak: het openingsverslag zegt dat ze niet meetellen',
-    msProjectImportNotice([phaseResult])?.detailLines?.map(line => [line.messageKey, line.params?.count]),
-    [['notifications.msProjectUncountedSummaryAssignments', 1]]);
+  await open('fasekosten.xml', phaseCost);
+  eq('kosten op een samenvattingstaak: een blijvende melding zegt dat ze niet meetellen',
+    S().ui.notifications.filter(n => n.messageKey === 'notifications.uncountedSummaryAssignments').map(n => [n.params?.count, n.sticky]),
+    [[1, true]]);
   eq('kosten op een samenvattingstaak: het resourcetotaal volgt de rapporten',
     [Object.values(resourceCostTotals(S().resources, S().assignments, undefined, S().tasks)),
       computeTaskCosts(S(), resolveConventions(undefined)).total], [[100], 100]);

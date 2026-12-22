@@ -3,6 +3,7 @@ import type { Task } from '@/types/task';
 import { groupBy } from '@/utils/collections';
 import type { CellValidationError, GridResult, TaskAssignmentToken } from '@/types/taskGrid';
 import { invalidateForAssignmentChange } from '@/utils/taskDefaults';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 
 type AssignmentPlanOperation =
   | {
@@ -83,7 +84,7 @@ export function planTaskAssignmentSet({
 }: PlanTaskAssignmentSetInput): GridResult<TaskAssignmentPlan, readonly CellValidationError[]> {
   const task = tasksById?.get(taskId) ?? tasks.find(candidate => candidate.id === taskId);
   if (!task) return failure('assignmentTaskNotFound', taskId);
-  if (task.childIds.length > 0) {
+  if (isSummaryTask(task)) {
     return failure('assignmentTaskUnavailable', taskId);
   }
 

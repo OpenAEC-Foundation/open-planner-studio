@@ -25,6 +25,7 @@ import { askSiteOpen, type SiteOpenChoice } from '@/services/fileAccess/siteDial
 import { withXerArchiveIssueNotice } from '@/state/xerArchiveIssueNotice';
 import { P6XmlImportError } from '@/services/p6/p6xmlErrors';
 import { withOpenNoticeSticky } from '@/state/openNoticeSticky';
+import { summaryAssignmentsNotice } from '@/state/summaryAssignmentsNotice';
 import { clearRefusals, refusalNotice } from '@/state/refusalNotice';
 import {
   EXPORT_LOSS_HELP_ARTICLE_ID, P6XML_IMPORT_HELP_ARTICLE_ID, RECORDED_DATES_HELP_ARTICLE_ID, XER_IMPORT_HELP_ARTICLE_ID,
@@ -1087,6 +1088,8 @@ export function createFileExportImport(shared: FileSliceShared, subscribe: (list
         notifyTaskTypesUnlockedClaimed(get().notify);
       }
 
+      const uncountedAssignments = withOpenNoticeSticky(summaryAssignmentsNotice(results));
+      if (uncountedAssignments) get().notify(uncountedAssignments);
       const jsonNotice = unreadableJsonNotice(results);
       if (jsonNotice) get().notify(jsonNotice);
       const readingsNotice = textReadingsNotice(results);

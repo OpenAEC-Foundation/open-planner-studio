@@ -3,15 +3,23 @@ import { ISO_WEEK_DAYS } from '@/utils/weekDays';
 import { clamp } from '@/utils/collections';
 
 const NOON = 12 * 60;
+const MINUTE_NOISE = 1e-6;
+
+function withoutHourNoise(minutes: number): number {
+  const whole = Math.round(minutes);
+  return Math.abs(minutes - whole) < MINUTE_NOISE ? whole : minutes;
+}
 
 export function seedScalarBands(
-  startMin: number,
-  endMin: number,
+  startMinRaw: number,
+  endMinRaw: number,
   hoursPerDay: number,
   simpleBreakStartMinute?: number,
   simpleBreakDurationMinutes?: number,
 ): { start: number; end: number }[] {
-  const span = endMin - startMin;
+  const startMin = withoutHourNoise(startMinRaw);
+  const endMin = withoutHourNoise(endMinRaw);
+  const span = withoutHourNoise(endMin - startMin);
   if (span <= 0) return [];
 
   if (simpleBreakStartMinute !== undefined || simpleBreakDurationMinutes !== undefined) {

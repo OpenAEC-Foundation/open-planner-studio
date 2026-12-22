@@ -2,6 +2,7 @@ import { readP6XML } from '@/services/p6/p6xmlReader';
 import { writeP6XML } from '@/services/p6/p6xmlWriter';
 import type { ImportResult } from '@/services/importTypes';
 import { solveProject } from '@/engine/scheduler/solveProject';
+import { effectiveWorkTimeBands } from '@/utils/effectiveWorkTime';
 import { opsSolveInput } from './legacySolveOptions';
 import { installDOMParser } from './xmldom-shim';
 import { checkVoltooid } from './checkKit';
@@ -64,6 +65,19 @@ function solvedFinish(xml: string): { band: unknown; finish: string | undefined;
 {
   const r = readP6XML(p6File({ start: '07:30:00', finish: '16:30:00', hpd: 9, hours: 9, plannedFinish: '2026-03-02T16:30:00' }));
   eq('1e exact 16:30 blijft 16:30', r.calendar.workTime?.byWeekday[1], [{ start: 450, end: 990 }]);
+}
+for (const [start, finish, hpd, block] of [
+  ['07:30:00', '15:59:00', 8, { start: 450, end: 960 }],
+  ['07:30:00', '15:59:00', 8.5, { start: 450, end: 960 }],
+  ['08:00:00', '15:29:00', 8, { start: 480, end: 930 }],
+  ['08:00:00', '16:59:00', 8, { start: 480, end: 1020 }],
+  ['08:20:00', '16:19:00', 8, { start: 500, end: 980 }],
+] as const) {
+  const undated = p6File({ start, finish, hpd, hours: hpd * 2, plannedFinish: '' })
+    .replace(/<Activity>[\s\S]*<\/Activity>/, activity => activity.replace(/<Planned(Start|Finish)Date>[^<]*<\/Planned\1Date>/g, ''));
+  const { calendar } = readP6XML(undated);
+  eq(`1f ${start}–${finish}, HoursPerDay ${hpd}: precies het blok uit het bestand`,
+    [effectiveWorkTimeBands(calendar)?.byWeekday[1], calendar.hoursPerDay], [[block], hpd]);
 }
 
 function roundTrip(r: ImportResult): { xml: string; back: ImportResult } {

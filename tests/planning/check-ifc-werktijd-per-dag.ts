@@ -222,7 +222,7 @@ function foreignIfc(
   const dateArg = (d: string | null) => (d ? `'${d}'` : '$');
   for (const [days, periods, dates] of groups) {
     const tps = periods.map(([s, e]) => { lines.push(`#${++id}=IFCTIMEPERIOD('${s}:00','${e}:00');`); return id; });
-    lines.push(`#${++id}=IFCRECURRENCEPATTERN(.WEEKLY.,$,(${days.join(',')}),$,$,$,$,(${tps.map((t) => `#${t}`).join(',')}));`);
+    lines.push(`#${++id}=IFCRECURRENCEPATTERN(.WEEKLY.,$,(${days.join(',')}),$,$,$,$,${tps.length > 0 ? `(${tps.map((t) => `#${t}`).join(',')})` : '$'});`);
     const dateArgs = dates ? `${dateArg(dates[0])},${dateArg(dates[1])}` : '$,$';
     lines.push(`#${++id}=IFCWORKTIME('Werktijd',.PREDICTED.,$,#${id - 1},${dateArgs});`);
     wtIds.push(id);
@@ -263,6 +263,9 @@ for (const layout of [9, 8] as const) {
     workDays: [1, 2, 3, 4, 5], workStartHour: 7, workEndHour: 15, hoursPerDay: 8,
     byWeekday: DAYS.map((d) => (d <= 4 ? [[420, 900]] : d === 5 ? [[420, 660]] : [])),
   });
+  const saturday = read([[[1, 2, 3, 4], [['07:00', '15:00']]], [[5], [['07:00', '11:00']]], [[6], []]]);
+  same(`§5b ${L} zaterdag zonder eigen tijden naast een korte vrijdag blijft een gewone werkdag`,
+    [saturday.workDays, saturday.workTime?.byWeekday[6]], [[1, 2, 3, 4, 5, 6], [{ start: 420, end: 900 }]]);
   const o = read([[[1, 2, 3, 4], [['07:00', '12:00'], ['12:30', '16:00']]], [[5], [['07:00', '11:00']]], [[5], [['08:00', '11:30']]]]);
   same(`§5c ${L} overlap op één weekdag: de vereniging van de tijdvakken`, o.workTime?.byWeekday[5], [{ start: 420, end: 690 }]);
   const s = read([[[1, 2, 3, 4, 5], [['08:00', '12:00'], ['13:00', '17:00']]], [[7], [['10:00', '14:00']]]]);

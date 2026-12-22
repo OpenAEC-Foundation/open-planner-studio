@@ -28,7 +28,6 @@ If the file contains tasks with splits, leveling or a resource-driven schedule, 
 - with MS Project XML: omitted budget amounts on assignments, such as the budget on the project summary task. These are not imported as ordinary costs;
 - hyperlinks;
 - the fixed costs of tasks;
-- assignments on summary tasks: the app keeps them, but does not count them in the load, the costs and the reports. Put them on a task below the phase if they must count;
 - the rates of resources: from an `.mpp` no rate at all, from MS Project XML only the standard rate;
 - only with MS Project XML: manually scheduled tasks that have started, lack a valid pair of manual dates, have manual dates that differ from their start and finish or from their early start and finish (`EarlyStart`, `EarlyFinish`, when present), or have recorded work that begins on an earlier calendar day than the task or that keeps no time when measured from the task start in its calendar (the app schedules them automatically), text typed as the start, finish or duration of a manually scheduled task (the app uses the dates from the file), inactive tasks (they are included in the calculation) and the leveling delay.
 

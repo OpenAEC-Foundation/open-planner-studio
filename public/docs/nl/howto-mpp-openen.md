@@ -28,7 +28,6 @@ Bevat het bestand taken met onderbrekingen, nivellering of een resource-gedreven
 - bij MS Project XML: niet-overgenomen budgetbedragen op toewijzingen, zoals het budget op de projectsamenvatting. Deze worden niet als gewone kosten geïmporteerd;
 - hyperlinks;
 - de vaste kosten van taken;
-- toewijzingen op samenvattingstaken: de app bewaart ze, maar telt ze niet mee in de belasting, de kosten en de rapporten. Zet ze op een taak onder de fase als ze moeten meetellen;
 - de tarieven van resources: uit een `.mpp` geen enkel tarief, uit MS Project XML alleen het standaardtarief;
 - alleen bij MS Project XML: handmatig geplande taken die begonnen zijn, geen geldig paar handmatige datums hebben, handmatige datums hebben die afwijken van hun begin en einde of van hun vroegste begin en einde (`EarlyStart`, `EarlyFinish`, als die er staan), of vastgelegd werk hebben dat op een eerdere kalenderdag begint dan de taak of dat, gemeten vanaf het begin van de taak in haar kalender, geen tijd overhoudt (de app plant ze automatisch), tekst die je bij een handmatig geplande taak als begin, einde of duur typte (de app neemt de datums uit het bestand), inactieve taken (ze tellen mee in de berekening) en de nivelleringsvertraging.
 

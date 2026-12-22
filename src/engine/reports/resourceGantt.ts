@@ -6,6 +6,7 @@ import { type AssignmentCurveState, assignmentCurveState, contouredAssignmentIds
 import { taskStart } from './reportCommon';
 import { taskInPeriod } from './reportPeriodRows';
 import type { ResolvedPeriod } from './reportingPeriod';
+import { isLeafTask } from '@/utils/taskHierarchy';
 
 export interface ResourceGanttInput {
   tasks: readonly Task[];
@@ -92,7 +93,7 @@ export function computeResourceGanttRows(
   ctx: ResourceGanttInput,
   opts: ResourceGanttRowsOptions,
 ): ResourceGanttRowsResult {
-  const allLeaves = ctx.tasks.filter(t => t.childIds.length === 0);
+  const allLeaves = ctx.tasks.filter(isLeafTask);
   const { window } = opts;
   const leaves = window ? allLeaves.filter(t => taskInPeriod(t, window)) : allLeaves;
   const leafById = new Map(leaves.map(t => [t.id, t]));

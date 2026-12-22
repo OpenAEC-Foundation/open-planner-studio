@@ -30,7 +30,7 @@ function task(id: string, patch: Partial<Task> = {}): Task {
   };
 }
 
-const tasks = [task('t-leaf'), task('t-summary', { childIds: ['t-child'] }), task('t-milestone', {
+const tasks = [task('t-leaf'), task('t-summary', { childIds: ['t-child'] }), task('t-empty-phase', { isSummary: true }), task('t-milestone', {
   isMilestone: true,
   time: { ...task('template').time, scheduleDuration: 0 },
 })];
@@ -84,6 +84,7 @@ eq('Expliciete UNIFORM wordt naar de canonieke lege curve genormaliseerd',
 for (const [label, taskId, tokens, code] of [
   ['onbekende taak', 't-missing', [], 'assignmentTaskNotFound'],
   ['summary', 't-summary', [], 'assignmentTaskUnavailable'],
+  ['fase zonder taken', 't-empty-phase', [{ resourceId: 'r-a', unitsPerDay: 1 }], 'assignmentTaskUnavailable'],
   ['mijlpaal met werk', 't-milestone', [{ resourceId: 'r-a', unitsPerDay: 1 }], 'assignmentTaskUnavailable'],
   ['onbekende resource', 't-leaf', [{ resourceId: 'r-missing', unitsPerDay: 1 }], 'assignmentResourceNotFound'],
   ['dubbele resource', 't-leaf', [{ resourceId: 'r-a', unitsPerDay: 1 }, { resourceId: 'r-a', unitsPerDay: 2 }], 'assignmentDuplicateResource'],

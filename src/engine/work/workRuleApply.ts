@@ -13,6 +13,7 @@ import { CalendarEngine } from '@/engine/scheduler/CalendarEngine';
 import { calendarForEngine } from '@/utils/effectiveWorkTime';
 import { formatInstant, parseInstant } from '@/utils/dateUtils';
 import { durationHoursPerDay, effHoursPerDay, hourTaskScheduleDuration } from '@/utils/taskDuration';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 import {
   applyDurationChangeRules, contourKeepsWork, effectiveEffortDriven,
   hourInputFinishBasis, invalidateForCalendarChange, reconcileHourInputFinish, rescaleTaskContours,
@@ -41,7 +42,7 @@ export function durationEditKeepsWorkOf(
 }
 
 export function workRuleApplies(task: Task): boolean {
-  return task.childIds.length === 0
+  return !isSummaryTask(task)
     && !task.isMilestone
     && task.isHammock !== true
     && task.time.durationType !== 'ELAPSEDTIME';

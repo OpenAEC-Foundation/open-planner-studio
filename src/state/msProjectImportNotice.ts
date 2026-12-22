@@ -30,7 +30,6 @@ function lines(report: MsProjectImportReport): [number, LineKey][] {
     [report.hyperlinks, 'notifications.msProjectLostHyperlinks'],
     [report.fixedCosts, 'notifications.msProjectLostFixedCosts'],
     [report.budgetCosts ?? 0, 'notifications.msProjectLostBudgetCosts'],
-    [report.uncountedSummaryAssignments ?? 0, 'notifications.msProjectUncountedSummaryAssignments'],
     [report.resourceRates, 'notifications.msProjectLostResourceRates'],
   ];
 }

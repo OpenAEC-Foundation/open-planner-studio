@@ -14,6 +14,7 @@ import { maxUnitsOn } from '@/engine/scheduler/ResourceLoad';
 import { expandSummaryRelations, leafTasksForSolve } from '@/engine/scheduler/expandSummaryRelations';
 import { computeLibraryOccupancy, solveClone, type OccupancyDocInput, type OccupancySolveInput } from './occupancy';
 import { parseDate, formatDate, addCalendarDays } from '@/utils/dateUtils';
+import { isSummaryTask } from '@/utils/taskHierarchy';
 
 export interface DistributionDocInput extends OccupancyDocInput {
   rank: number;
@@ -125,7 +126,7 @@ function scopeHasDemand(doc: DistributionDocInput, scopeTaskIds: string[]): bool
     const res = resById.get(a.resourceId);
     if (!res || !resourceIsLevelable(res)) continue;
     const task = tasksById.get(a.taskId);
-    if (!task || task.isMilestone || task.childIds.length > 0) continue;
+    if (!task || isSummaryTask(task) || task.isMilestone) continue;
     if (task.time.scheduleDuration <= 0) continue;
     return true;
   }

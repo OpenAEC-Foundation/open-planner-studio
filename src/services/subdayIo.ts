@@ -110,6 +110,27 @@ export function sharedWeekBlocks(bands: WorkTimeBands): ReadonlyArray<{ start: n
   return shared;
 }
 
+export function scalarDayKeepsBlocks(
+  cal: Pick<WorkCalendar, 'workStartHour' | 'workEndHour' | 'hoursPerDay' | 'simpleBreakStartMinute' | 'simpleBreakDurationMinutes'>,
+  bands: WorkTimeBands,
+): boolean {
+  const shared = sharedWeekBlocks(bands);
+  return !Array.isArray(shared) || sameBlocks(shared, seedScalarBands(
+    cal.workStartHour * 60, cal.workEndHour * 60, cal.hoursPerDay,
+    cal.simpleBreakStartMinute, cal.simpleBreakDurationMinutes,
+  ));
+}
+
+function withBlocksOnWorkDays(bands: WorkTimeBands, workDays: readonly number[]): WorkTimeBands {
+  const defaultDay = firstBlockedDay(bands);
+  if (!defaultDay) return bands;
+  const byWeekday = { ...bands.byWeekday };
+  for (const day of workDays) {
+    if (byWeekday[day as 1]?.length === 0) byWeekday[day as 1] = defaultDay.map(block => ({ ...block }));
+  }
+  return { byWeekday };
+}
+
 export function opsDayWithBreak(bands: WorkTimeBands): ReadonlyArray<{ start: number; end: number }> | undefined {
   const shared = sharedWeekBlocks(bands);
   return Array.isArray(shared) && shared.length === 2
@@ -283,7 +304,7 @@ export function promoteHourCalendar(
   if (cal.workTime) return true;
   const canonical = info?.canonical;
   const useCanonical = !!canonical && (preferCanonicalWhenEmpty || workDaysFromBands(canonical).length > 0);
-  const bands = useCanonical ? canonical! : synthBandsFromScalar(cal);
+  const bands = useCanonical ? withBlocksOnWorkDays(canonical!, cal.workDays) : synthBandsFromScalar(cal);
   cal.workTime = bands;
   const wd = workDaysFromBands(bands);
   if (wd.length > 0) cal.workDays = wd;
