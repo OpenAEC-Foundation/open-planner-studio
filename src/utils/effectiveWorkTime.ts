@@ -185,13 +185,9 @@ export function effectiveWorkTimeBands(calendar: WorkCalendar): WorkTimeBands | 
   return hasAnyBands(bands) ? bands : undefined;
 }
 
-export function onlyTimedWorkingExceptions(calendar: Pick<WorkCalendar, 'workDays' | 'workingExceptions'>): boolean {
-  return calendar.workDays.length === 0 && (calendar.workingExceptions ?? []).some(exc => (exc.bands?.length ?? 0) > 0);
-}
-
 export function calendarWithEffectiveWorkTime(calendar: WorkCalendar): WorkCalendar | undefined {
   const workTime = effectiveWorkTimeBands(calendar);
-  if (!workTime && (calendar.boundedWorkingTimes?.length || onlyTimedWorkingExceptions(calendar))) {
+  if (!workTime && (calendar.boundedWorkingTimes?.length || calendar.workDays.length === 0)) {
     return { ...calendar, workTime: calendar.workTime ?? makeBands([], []) };
   }
   return workTime ? { ...calendar, workTime } : undefined;

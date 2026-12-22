@@ -151,6 +151,11 @@ function hasFixedDates(task: Task): boolean {
   return isManuallyScheduled(task) || isPinnedComplete(task.time);
 }
 
+function needsWorkingTime(task: Task): boolean {
+  if (hasFixedDates(task) || isElapsedTask(task) || isZeroDurationMilestone(task)) return false;
+  return (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0;
+}
+
 function hasRecurringHours(engine: CalendarEngine): boolean {
   return engine.hasWorkingTime && engine.hasRecurringWorkInBothDirections();
 }
@@ -1176,7 +1181,7 @@ export class CPMSolver {
       return emptyResult({ code: 'cycle', cycleNames }, [...new Set(cycle)]);
     }
 
-    if (!this.projectEngine.hasWorkingDays()) {
+    if (!this.projectEngine.hasWorkingDays() && [...this.tasks.values()].some(needsWorkingTime)) {
       return emptyResult({ code: 'noWorkingDays' });
     }
 
@@ -1202,9 +1207,7 @@ export class CPMSolver {
       if (!engine.isHourMode) {
         return emptyResult({ code: 'taskWithoutWorkHours', taskName: task.name });
       }
-      if (!engine.hasWorkingTime && !hasFixedDates(task)
-        && !isElapsedTask(task) && !isZeroDurationMilestone(task)
-        && (taskDurationUnit(task) === 'hours' ? task.time.durationMinutes! : task.time.scheduleDuration) > 0) {
+      if (!engine.hasWorkingTime && needsWorkingTime(task)) {
         return emptyResult(missingWorkingTime(task, engine));
       }
     }
